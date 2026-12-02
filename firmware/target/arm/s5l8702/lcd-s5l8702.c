@@ -405,9 +405,10 @@ static void displaylcd_wait_dma(void)
         yield();
 }
 
-/* Update a fraction of the display. */
-void lcd_update_rect(int, int, int, int) ICODE_ATTR;
-void lcd_update_rect(int x, int y, int width, int height)
+/* A rectangle of the framebuffer to the display, as it is: with lcd_mutex
+   held and the LCD powered */
+static void displaylcd_rect(int x, int y, int width, int height) ICODE_ATTR;
+static void displaylcd_rect(int x, int y, int width, int height)
 {
     int pixels = width * height;
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
@@ -416,39 +417,51 @@ void lcd_update_rect(int x, int y, int width, int height)
     fb_data* p = FBADDR(x,y);
     uint16_t* out = lcd_dblbuf[0];
 
+    // XXX: We contemplate the case where the LCD has entered SLEEP,
+    //      the s5l_lcd_set_command_mode() writes LCD_CONFIG
+    // XXX: It is also possible that if the LCD clockgate has been disabled,
+    //      the LCD_CONFIG = xxx may still be blocked by the while(status == ok),
+    //      since it does not check the same status bit as when writing command/data
+
+    displaylcd_wait_dma();
+
+    displaylcd_setup(x, y, width, height);
+
+    /* Copy display bitmap to hardware */
+    if (LCD_WIDTH == width) {
+        /* Write all lines at once */
+        memcpy(out, p, pixels * 2);
+    } else {
+        do {
+            /* Write a single line */
+            memcpy(out, p, width * 2);
+            p += LCD_WIDTH;
+            out += width;
+        } while (--height);
+    }
+
+#if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
+    videoout_mirror_rgb565(lcd_dblbuf[0], x, y, width,
+                                  original_height, width);
+#endif
+    displaylcd_dma(pixels);
+}
+
+/* Update a fraction of the display. */
+void lcd_update_rect(int, int, int, int) ICODE_ATTR;
+void lcd_update_rect(int x, int y, int width, int height)
+{
+    lcd_update_filter_rect(x, y, width, height);
+    /* a screen drawn in full before it shows, as for the menus' slide: the
+       driver holds its updates, as the iPod Video's does; or, once the hold
+       is over, the whole screen */
+    if (lcd_update_held(&x, &y, &width, &height))
+        return;
+
     /* FIXME: ISR()->panicf()->lcd_update() blocks forever */
     mutex_lock(&lcd_mutex);
     if (lcd_ispowered)
-    {
-        // XXX: We contemplate the case where the LCD has entered SLEEP,
-        //      the s5l_lcd_set_command_mode() writes LCD_CONFIG
-        // XXX: It is also possible that if the LCD clockgate has been disabled,
-        //      the LCD_CONFIG = xxx may still be blocked by the while(status == ok),
-        //      since it does not check the same status bit as when writing command/data
-
-        displaylcd_wait_dma();
-
-        displaylcd_setup(x, y, width, height);
-
-        /* Copy display bitmap to hardware */
-        if (LCD_WIDTH == width) {
-            /* Write all lines at once */
-            memcpy(out, p, pixels * 2);
-        } else {
-            do {
-                /* Write a single line */
-                memcpy(out, p, width * 2);
-                p += LCD_WIDTH;
-                out += width;
-            } while (--height);
-        }
-
-#if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
-        videoout_mirror_rgb565(lcd_dblbuf[0], x, y, width,
-                                      original_height, width);
-#endif
-        displaylcd_dma(pixels);
-    }
+        displaylcd_rect(x, y, width, height);
     mutex_unlock(&lcd_mutex);
 }
 
@@ -596,12 +609,15 @@ void lcd_awake(void)
                                  // XXX: Do not change modes while data is being sent
     s5l_lcd_set_command_mode();
     lcd_run_seq(lcd_info->seq_awake);
-    lcd_ispowered = true;       // XXX: we have to put the lcd_ispowered before the lcd_update()
+    lcd_ispowered = true;
 
-    lcd_update();               // XXX: update the display and wait for the update to finish before returning,
-
-    displaylcd_wait_dma();      //      we should really do sleep_out + lcd_update + display_on,
-                                //      we can put a command in the sequence to do it
+    /* the framebuffer's whole picture, whatever lcd_update_held() would
+       hold: none of the updates while the LCD slept reached it. Waited for
+       before returning */
+    displaylcd_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+    // XXX: we should really do sleep_out + lcd_update + display_on,
+    //      we can put a command in the sequence to do it
+    displaylcd_wait_dma();
 
     mutex_unlock(&lcd_mutex);
     send_event(LCD_EVENT_ACTIVATION, NULL);
