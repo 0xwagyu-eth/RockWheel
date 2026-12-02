@@ -344,7 +344,13 @@ uint8_t *iap2_report_buf(void)
     if (!blk)
         return NULL;
     uint8_t *p = (uint8_t *)ALIGN_UP((uintptr_t)blk->report, 32);
+#ifdef UNCACHED_ADDR
     return UNCACHED_ADDR(p);
+#else
+    /* the USB driver writes the cache back before the controller reads it,
+       as the DesignWare driver does (usb_dw_epstart()) */
+    return p;
+#endif
 }
 
 struct mp3entry *iap2_reader_id3(void)
