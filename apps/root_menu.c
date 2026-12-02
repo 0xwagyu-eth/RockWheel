@@ -1290,11 +1290,12 @@ MENUITEM_RETURNVALUE(file_browser, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
 MENUITEM_RETURNVALUE(db_browser, ID2P(LANG_MUSIC), GO_TO_DBBROWSER,
                         item_callback, Icon_Audio);
 /* The main menu's Shuffle: with Shuffle Albums off in Settings > Main Menu
-   Shuffle Songs, which one press plays, as on a stock iPod; on the Video the
-   short word of a language whose Shuffle Songs is cut beside the pane in a
-   theme, which its ipodvideo text of LANG_SHUFFLE_SONGS_SHORT has, or else
-   Shuffle Songs itself; the photo's is menu.c's pane_name(). Spoken in full */
-#ifdef IPOD_VIDEO
+   Shuffle Songs, which one press plays, as on a stock iPod; on the Video and
+   the classic the short word of a language whose Shuffle Songs is cut beside
+   the pane in a theme, which its ipodvideo and ipod6g texts of
+   LANG_SHUFFLE_SONGS_SHORT have, or else Shuffle Songs itself; the photo's is
+   menu.c's pane_name(). Spoken in full */
+#if defined(IPOD_VIDEO) || defined(IPOD_6G)
 static char *get_shuffle_songs_name(int selected_item, void *data,
                                     char *buffer, size_t buffer_len)
 {
@@ -1363,10 +1364,10 @@ MENUITEM_RETURNVALUE(photos_item, ID2P(LANG_PHOTOS), GO_TO_PHOTOS,
 
 /* Now Playing, with the music stopped too, as on a stock iPod: there it goes
    on with the song to resume (wpsscrn()) */
-#ifdef IPOD_VIDEO
+#if defined(IPOD_VIDEO) || defined(IPOD_6G)
 /* Beside the pane, in every theme: the short name of a language whose Now
-   Playing is cut there in one, which its ipodvideo text of
-   LANG_NOW_PLAYING_SHORT has, or else Now Playing itself; the photo's is
+   Playing is cut there in one, which its ipodvideo and ipod6g texts of
+   LANG_NOW_PLAYING_SHORT have, or else Now Playing itself; the photo's is
    menu.c's pane_name(). Spoken in full */
 static char *get_wps_item_name(int selected_item, void *data,
                                char *buffer, size_t buffer_len)

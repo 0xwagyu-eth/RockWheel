@@ -23739,22 +23739,25 @@
 </phrase>
 <phrase>
   id: LANG_NOW_PLAYING_SHORT
-  desc: the main menu's row for Now Playing, beside the pane on the iPod photo and the iPod Video: a short name where Now Playing is cut there in a theme, else the same as Now Playing; spoken as Now Playing
+  desc: the main menu's row for Now Playing, beside the pane on the iPod photo, the iPod Video and the iPod classic: a short name where Now Playing is cut there in a theme, else the same as Now Playing; spoken as Now Playing
   user: core
   <source>
     *: none
     ipodcolor: "Now Playing"
     ipodvideo: "Now Playing"
+    ipod6g: "Now Playing"
   </source>
   <dest>
     *: none
     ipodcolor: "Odtwarzane"
     ipodvideo: "Odtwarzane"
+    ipod6g: "Odtwarzane"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
+    ipod6g: ""
   </voice>
 </phrase>
 <phrase>
@@ -24647,22 +24650,25 @@
 </phrase>
 <phrase>
   id: LANG_SHUFFLE_SONGS_SHORT
-  desc: the main menu's row for Shuffle Songs, beside the pane on the iPod photo and the iPod Video with Shuffle Albums off in Settings > Main Menu: where Shuffle Songs is cut there in a theme, the language's word for shuffle, the same as LANG_SHUFFLE_MENU, else the same as Shuffle Songs; one press shuffles the songs either way; spoken as Shuffle Songs
+  desc: the main menu's row for Shuffle Songs, beside the pane on the iPod photo, the iPod Video and the iPod classic with Shuffle Albums off in Settings > Main Menu: where Shuffle Songs is cut there in a theme, the language's word for shuffle, the same as LANG_SHUFFLE_MENU, else the same as Shuffle Songs; one press shuffles the songs either way; spoken as Shuffle Songs
   user: core
   <source>
     *: none
     ipodcolor: "Shuffle Songs"
     ipodvideo: "Shuffle Songs"
+    ipod6g: "Shuffle Songs"
   </source>
   <dest>
     *: none
     ipodcolor: "Mieszaj"
     ipodvideo: "Pomieszaj utwory"
+    ipod6g: "Pomieszaj utwory"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
+    ipod6g: ""
   </voice>
 </phrase>
 <phrase>
