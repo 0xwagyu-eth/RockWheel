@@ -25,7 +25,10 @@
                       TREBLE_CUTOFF_CAP | PRESCALER_CAP | LINEOUT_CAP | \
                       LIN_GAIN_CAP | MIC_GAIN_CAP)
 
-AUDIOHW_SETTING(VOLUME,       "dB", 0,  1, -60,  12, -25)
+/* The volume goes up to 0 dB, as the iPod Video's and photo's do. Of the
+   amplifier's 12 dB over it, 6 only make up for the EQ's precut */
+AUDIOHW_SETTING(VOLUME,       "dB", 0,  1, -60,   0, -25)
+#define AUDIOHW_VOLUME_HEADROOM 6 /* dB */
 AUDIOHW_SETTING(BASS,         "dB", 1, 15,-105, 120,   0)
 AUDIOHW_SETTING(TREBLE,       "dB", 1, 15,-105, 120,   0)
 AUDIOHW_SETTING(BASS_CUTOFF,    "", 0,  1,   1,   4,   2)
