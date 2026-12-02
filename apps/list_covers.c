@@ -232,13 +232,16 @@ static long last_input;
 #endif
 
 /* the reader's transfers give the CPU up at once (ata_dma_yield_always());
-   the UI's before a frame keep it as they wait (ata_spin_waits()) */
-#if !defined(SIMULATOR) && defined(HAVE_ATA_DMA) && (CONFIG_STORAGE & STORAGE_ATA)
+   the UI's before a frame keep it as they wait (ata_spin_waits()). Both are
+   firmware/drivers/ata.c's, which the iPod classic's own driver hasn't */
+#if !defined(SIMULATOR) && defined(HAVE_ATA_DMA) \
+    && (CONFIG_STORAGE & STORAGE_ATA) && !defined(IPOD_6G)
 #define READ_YIELDS 1
 #else
 #define READ_YIELDS 0
 #endif
-#if !defined(SIMULATOR) && (CONFIG_STORAGE & STORAGE_ATA) && defined(USEC_TIMER)
+#if !defined(SIMULATOR) && (CONFIG_STORAGE & STORAGE_ATA) \
+    && defined(USEC_TIMER) && !defined(IPOD_6G)
 #define READS_SPIN 1
 #else
 #define READS_SPIN 0
