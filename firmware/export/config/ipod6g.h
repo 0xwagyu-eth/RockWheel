@@ -75,7 +75,8 @@
 /* define this if the unit uses a scrollwheel for navigation */
 #define HAVE_SCROLLWHEEL
 #define HAVE_WHEEL_ACCELERATION
-#define WHEEL_ACCEL_START 270
+/* from a turn a second, as on the iPod Video and photo */
+#define WHEEL_ACCEL_START 360
 #define WHEEL_ACCELERATION 3
 
 /* Define this if you can detect headphones */
@@ -283,3 +284,20 @@
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY
+
+/* start with a logo on black, the way the stock firmware starts, instead
+   of the Rockbox logo: the iPod Video's, in the middle of the screen as
+   there, until this iPod's own boot screen gives its size and place */
+#define STOCK_BOOT_LOGO
+#define STOCK_BOOT_LOGO_Y 81
+
+#ifndef BOOTLOADER
+/* Six thread slots more than the 17. Made at boot: the main, backlight,
+   storage, USB, scroll, power, database, audio, buffering, codec, playlist,
+   serial iAP, PMU and Mikey threads, 14, and the dircache's while it builds.
+   On demand: the album cover reader, Cover Flow's, a voice file's, the iAP
+   worker once a car or dock over USB was used, a plugin left running: about
+   20 at most. A thread that can't be made costs playback, Cover Flow or the
+   cover's reader */
+#define TARGET_EXTRA_THREADS 6
+#endif
