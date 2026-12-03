@@ -1635,6 +1635,98 @@ static void sleep_set_clock(bool low)
     }
 }
 
+#ifdef HAVE_SLEEP_LOG
+/* The sleeps' battery for health.log (powermgmt.h), by the power thread:
+   numbers only, as its stack has no room for text; health_log.c makes the
+   lines as it flushes, at USB, at a power-off and as the next sleep begins,
+   never in the sleep itself */
+static struct sleep_log sleep_log_now;              /* the one going on */
+static struct sleep_log sleep_logs[SLEEP_LOG_KEPT]; /* ended, oldest first */
+static int sleep_logs_n;
+/* ended ones since boot, and of those the last that powermgmt_sleep_log()
+   gave: the flush writing them yields, and a sleep may end meanwhile */
+static unsigned int sleep_logs_total, sleep_logs_given;
+static unsigned char sleep_log_cause; /* the next one's, as it's asked for */
+#define SLEEP_LOG_CAUSE(c) (sleep_log_cause = (c))
+
+static void sleep_log_battery(struct sleep_log_battery *b)
+{
+    b->mv = voltage_now;
+    b->shown = percent_now;
+    b->measured = voltage_to_battery_level(voltage_now);
+}
+
+/* as the sleep begins */
+static void sleep_log_begin(void)
+{
+    memset(&sleep_log_now, 0, sizeof(sleep_log_now));
+    sleep_log_now.cause = sleep_log_cause;
+    sleep_log_now.begun = current_tick;
+    sleep_log_now.powered = power_input_present();
+    sleep_log_battery(&sleep_log_now.start);
+    sleep_log_cause = SLEEP_BY_OTHER;
+}
+
+/* each step of it: the voltage at each hour of a sleep on battery all
+   along; none once a power input came */
+static void sleep_log_step(long tick)
+{
+    struct sleep_log *l = &sleep_log_now;
+    if (power_input_present())
+        l->powered = true;
+    else if (!l->powered && l->hours < SLEEP_LOG_HOURS
+             && TIME_AFTER(tick, l->begun
+                                 + (long)(l->hours + 1) * SLEEP_HOUR_TICKS))
+        l->hourly_mv[l->hours++] = voltage_now;
+}
+
+/* as it ends by a use: kept for the next flush, the oldest dropped */
+static void sleep_log_woken(void)
+{
+    sleep_log_now.end = SLEEP_END_USE;
+    sleep_log_now.ended = current_tick;
+    sleep_log_battery(&sleep_log_now.stop);
+    if (sleep_logs_n == SLEEP_LOG_KEPT)
+    {
+        memmove(&sleep_logs[0], &sleep_logs[1],
+                (SLEEP_LOG_KEPT - 1) * sizeof(sleep_logs[0]));
+        sleep_logs_n--;
+    }
+    sleep_logs[sleep_logs_n++] = sleep_log_now;
+    sleep_logs_total++;
+}
+
+int powermgmt_sleep_log(struct sleep_log *logs, int max)
+{
+    int n = MIN(sleep_logs_n, max);
+    memcpy(logs, sleep_logs, n * sizeof(*logs));
+    sleep_logs_given = sleep_logs_total - sleep_logs_n + n;
+    if (sleeping && n < max && (shutdown_timeout || usb_inserted()))
+    {
+        struct sleep_log *l = &logs[n++];
+        *l = sleep_log_now;
+        l->end = !shutdown_timeout ? SLEEP_END_ASLEEP
+                 : l->off_why ? l->off_why : SLEEP_END_OFF;
+        l->ended = current_tick;
+        sleep_log_battery(&l->stop);
+    }
+    return n;
+}
+
+void powermgmt_sleep_log_written(void)
+{
+    /* those given still kept */
+    const int n = sleep_logs_n - (int)(sleep_logs_total - sleep_logs_given);
+    if (n <= 0)
+        return;
+    memmove(&sleep_logs[0], &sleep_logs[n],
+            (sleep_logs_n - n) * sizeof(sleep_logs[0]));
+    sleep_logs_n -= n;
+}
+#else
+#define SLEEP_LOG_CAUSE(c)
+#endif
+
 /* in the power thread */
 static void sleep_enter(bool pause, bool flush)
 {
@@ -1644,6 +1736,9 @@ static void sleep_enter(bool pause, bool flush)
         audio_pause();
     if (is_backlight_on(true))
         backlight_off();
+#ifdef HAVE_SLEEP_LOG
+    sleep_log_begin();
+#endif
     /* what's kept in memory to the disk, as a power-off would write it, so
        that a reset in the sleep loses none of it: by the UI thread, whose
        stack is big enough (misc.c), as it does a plugged headphone's */
@@ -1665,6 +1760,9 @@ static void sleep_enter(bool pause, bool flush)
 
 static void sleep_wake(void)
 {
+#ifdef HAVE_SLEEP_LOG
+    sleep_log_woken();
+#endif
     sleeping = false;
     sleep_woke_tick = current_tick;
     hang_hold(HANG_HOLD_ASLEEP, false);
@@ -1763,7 +1861,10 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
     {
         sleep_requested = false;
         if (!sleeping)
+        {
+            SLEEP_LOG_CAUSE(SLEEP_BY_PLAY);
             sleep_enter(true, true);
+        }
         else if (audio_stat == AUDIO_STATUS_PLAY)
             audio_pause();
         sleep_event_tick = last_event_tick;
@@ -1779,6 +1880,9 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
             sleep_wake();
             return;
         }
+#ifdef HAVE_SLEEP_LOG
+        sleep_log_step(tick);
+#endif
         /* not while PCM plays (the mixer's tail of silence after a pause, a
            plugin's sound), nor while the disk is in use: a transfer that began
            at 30 MHz isn't boosted (ata-pp5020.c); and again after a refused
@@ -1815,6 +1919,12 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
                if it's refused, and tried again a minute later */
             sleep_retry_tick = tick + SLEEP_RETRY_TICKS;
             sleep_set_clock(false);
+#ifdef HAVE_SLEEP_LOG
+            sleep_log_now.off_why =
+                sleep_off_requested ? SLEEP_END_OFF_HELD
+                : (most >= 0 && slept >= most) ? SLEEP_END_OFF_HOURS
+                : SLEEP_END_OFF_LOW;
+#endif
             sys_poweroff();
         }
         return;
@@ -1837,6 +1947,7 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
 #endif
        )
     {
+        SLEEP_LOG_CAUSE(SLEEP_BY_IDLE);
         sleep_enter(false, true);
     }
 }
@@ -1863,7 +1974,10 @@ static void handle_sleep_timer(void)
         {
             set_sleep_timer(0);
             if (!shutdown_timeout && !sleeping)
+            {
+                SLEEP_LOG_CAUSE(SLEEP_BY_TIMER);
                 sleep_enter(true, true);
+            }
             return;
         }
 #endif

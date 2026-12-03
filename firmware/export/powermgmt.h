@@ -214,6 +214,54 @@ void powermgmt_set_sleep_options(bool auto_sleep, bool lower_clock);
 /* from the power thread: into the sleep or out of it */
 void powermgmt_sleep_now(bool on);
 #endif
+#ifdef HAVE_SLEEP_LOG
+/* A sleep's battery, for health.log's lines while the target's
+   SLEEP_CURRENT_UA waits for a measurement: at its start, each hour of it on
+   battery, at its end. Numbers only, kept by the power thread. */
+#define SLEEP_LOG_HOURS 24
+#define SLEEP_LOG_KEPT  2   /* ended sleeps not yet written */
+enum
+{
+    SLEEP_BY_OTHER = 0,
+    SLEEP_BY_IDLE,
+    SLEEP_BY_PLAY,          /* sys_sleep(): a held Play, the main menu's
+                               Sleep, or Turn Off on a power input */
+    SLEEP_BY_TIMER,         /* the Sleep Timer */
+};
+enum
+{
+    SLEEP_END_USE = 0,      /* woken: a use, music, a power input */
+    SLEEP_END_ASLEEP,       /* going on: USB connected meanwhile */
+    SLEEP_END_OFF,          /* going on, a power-off on its way: */
+    SLEEP_END_OFF_HOURS,    /* ...Turn Off After Sleep's hours */
+    SLEEP_END_OFF_LOW,      /* ...a low battery's 10 minutes */
+    SLEEP_END_OFF_HELD,     /* ...a Play held on */
+};
+struct sleep_log_battery
+{
+    short mv;               /* the filter's voltage */
+    signed char shown;      /* the level shown, % */
+    signed char measured;   /* the voltage's level, %; -1 unknown */
+};
+struct sleep_log
+{
+    long begun, ended;      /* current_tick; ended: the copy's, going on */
+    unsigned char cause;    /* SLEEP_BY_ */
+    unsigned char end;      /* SLEEP_END_ */
+    unsigned char off_why;  /* the power-off it asked for, SLEEP_END_OFF_ */
+    bool powered;           /* on a power input at some time of it */
+    unsigned char hours;    /* hourly_mv taken, on battery from its start */
+    struct sleep_log_battery start, stop;
+    short hourly_mv[SLEEP_LOG_HOURS];
+};
+/* The ended sleeps not yet written, oldest first, then a copy of the one
+   going on (its end not SLEEP_END_USE) if USB is connected or a power-off is
+   on its way, as at the flushes that write them: their number, max at most.
+   From a thread of the CPU, as health.log's flush. */
+int powermgmt_sleep_log(struct sleep_log *logs, int max);
+/* the ended ones the last call gave, written: dropped */
+void powermgmt_sleep_log_written(void);
+#endif
 void cancel_shutdown(void);
 void shutdown_hw(enum shutdown_type sd_type);
 void sys_poweroff(void);

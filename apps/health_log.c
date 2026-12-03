@@ -844,6 +844,54 @@ static int battery_line(char *line, size_t size)
     return MIN(n, (int)size - 1);
 }
 
+#ifdef HAVE_SLEEP_LOG
+/* The sleeps' lines (powermgmt.c): the battery as each began, at each hour of
+   one on battery all along, and as it ended or as the flush finds it going
+   on, for the target's SLEEP_CURRENT_UA. Written as any flush's lines are:
+   at USB, at a power-off and as the next sleep begins. */
+#define SLEEP_LINE_MAX (240 + SLEEP_LOG_HOURS * 5) /* the longest about 355 */
+static struct sleep_log sleep_logs[SLEEP_LOG_KEPT + 1];
+
+static int sleep_line(char *line, size_t size, const struct sleep_log *l)
+{
+    static const char *const causes[] =
+        { "", " by idle", " by a held Play", " by the Sleep Timer" };
+    static const char *const ends[] =
+        { "woken", "asleep still, at USB", "asleep, powering off",
+          "asleep, powering off after Turn Off After Sleep's hours",
+          "asleep, powering off for a low battery",
+          "asleep, powering off for Play held" };
+    const long secs = (l->ended - l->begun) / HZ;
+    int len = snprintf(line, size, "%ld sleep%s: %ld s to %ld s after start"
+                       " (%ld min), %s; %d mV %d%% (%d%% by the voltage) to"
+                       " %d mV %d%% (%d%%); %s", current_tick / HZ,
+                       causes[l->cause < ARRAYLEN(causes) ? l->cause : 0],
+                       l->begun / HZ, l->ended / HZ, secs / 60,
+                       l->powered ? "on a power input at times" : "on battery",
+                       l->start.mv, l->start.shown, l->start.measured,
+                       l->stop.mv, l->stop.shown, l->stop.measured,
+                       ends[l->end < ARRAYLEN(ends) ? l->end : 0]);
+    if (l->hours && len < (int)size)
+        len += snprintf(line + len, size - len, "; mV each hour:");
+    for (int i = 0; i < l->hours && len < (int)size; i++)
+        len += snprintf(line + len, size - len, " %d", l->hourly_mv[i]);
+    len = MIN(len, (int)size - 2); /* cut: it still ends its line */
+    line[len++] = '\n';
+    line[len] = '\0';
+    return len;
+}
+
+/* all of them into text, its length; 0 for none */
+static int sleep_lines(char *text, size_t size)
+{
+    const int n = powermgmt_sleep_log(sleep_logs, ARRAYLEN(sleep_logs));
+    int len = 0;
+    for (int i = 0; i < n && size - len > SLEEP_LINE_MAX; i++)
+        len += sleep_line(text + len, SLEEP_LINE_MAX, &sleep_logs[i]);
+    return len;
+}
+#endif /* HAVE_SLEEP_LOG */
+
 #ifdef HAVE_USB_SESSION_LINE
 /* The disk's time with the computer, as it was given back and mounted
    again: a line when the computer wrote and didn't eject it, or left FAT[1]
@@ -917,6 +965,13 @@ void health_flush(void)
 #else
     const int cpu_len = 0;
 #endif
+#ifdef HAVE_SLEEP_LOG
+    static char sleeps[(SLEEP_LOG_KEPT + 1) * SLEEP_LINE_MAX + 1];
+    const int sleeps_len = sleep_lines(sleeps, sizeof(sleeps));
+#else
+    const char *sleeps = NULL;
+    const int sleeps_len = 0;
+#endif
     /* lines that come while this writes wait for the next time */
     const int len = notes_len;
     const int lost = notes_lost;
@@ -924,7 +979,7 @@ void health_flush(void)
     const unsigned int unnamed = songs_unnamed;
     if (!len && !drive_len && !usb_len && !fat_len && !kernel_len && !cpu_len
         && !memory_len && !files_len && !fonts_len && !dc_len && !tally_len
-        && !unnamed)
+        && !unnamed && !sleeps_len)
         return;
     const int battery_len = battery_line(battery, sizeof(battery));
 
@@ -969,6 +1024,7 @@ void health_flush(void)
     }
     ok = ok && (!memory_len || write(fd, memory, memory_len) == memory_len)
             && (!battery_len || write(fd, battery, battery_len) == battery_len)
+            && (!sleeps_len || write(fd, sleeps, sleeps_len) == sleeps_len)
             && (!drive_len || write(fd, drive, drive_len) == drive_len)
             && (!usb_len || write(fd, usb, usb_len) == usb_len)
             && (!fat_len || write(fd, fat, fat_len) == fat_len)
@@ -984,6 +1040,10 @@ void health_flush(void)
     if (close(fd) < 0 || !ok)
         return;
 
+#ifdef HAVE_SLEEP_LOG
+    if (sleeps_len)
+        powermgmt_sleep_log_written();
+#endif
     if (drive_len)
         ata_line_written();
     if (usb_len)
