@@ -74,9 +74,11 @@
    in the same place (show_logo_boot()), so the change to it doesn't show.
    The text goes on unseen, and a problem shows it (verbose) */
 #define QUIET_BOOT
-#ifdef STOCK_BOOT_LOGO
-#include "bitmaps/bootlogo.h"
+/* without the picture the screen would stay black until Rockbox's own */
+#ifndef STOCK_BOOT_LOGO
+#error "the quiet start draws the boot logo: STOCK_BOOT_LOGO is not defined"
 #endif
+#include "bitmaps/bootlogo.h"
 #endif
 
 #define ERR_RB      0
@@ -297,8 +299,8 @@ void fatal_error(int err)
             printf("and enter Rockbox firmware");
             break;
         case ERR_LBA28:
-            printf("Hold MENU+SELECT to reboot");
-            printf("and LEFT if you are REALLY sure");
+            printf("Slide Hold off, hold MENU+SELECT");
+            printf("to reboot into Rockbox");
             break;
     }
 
@@ -460,15 +462,16 @@ static bool of_has_lba48(void)
 
 /* The OF for the hold switch, with the storage up. An OF limited to LBA28
    trashes the partition table and file system of a drive of 2^28 sectors or
-   more (ad6cc2f099), so then only with LEFT held. Returns only if the OF
-   could not be loaded */
+   more (ad6cc2f099), so then it isn't started. Upstream let LEFT held say
+   otherwise, but with Hold on the wheel driver drops what is held and turns
+   the wheel off (button_read_device()), so no LEFT can come. Returns only if
+   the OF could not be loaded */
 static int hold_launch_onb(void)
 {
 #ifdef SYSCFG_MAX_ENTRIES
     struct storage_info sinfo;
     storage_get_info(0, &sinfo);
-    if (sinfo.num_sectors >= (1 << 28) && !of_has_lba48()
-            && !(button_read_device() & BUTTON_LEFT)) {
+    if (sinfo.num_sectors >= (1 << 28) && !of_has_lba48()) {
         printf("OF does not support LBA48");
         fatal_error(ERR_LBA28);
     }
@@ -1094,7 +1097,7 @@ void main(void)
     }
 #endif
 
-#if defined(QUIET_BOOT) && defined(STOCK_BOOT_LOGO)
+#ifdef QUIET_BOOT
     lcd_bmp(&bm_bootlogo, (LCD_WIDTH - BMPWIDTH_bootlogo) / 2,
             STOCK_BOOT_LOGO_Y);
 #endif
