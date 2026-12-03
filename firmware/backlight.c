@@ -221,8 +221,8 @@ static int remote_backlight_on_button_hold = 0;
 #ifdef HAVE_LCD_SLEEP
 #ifdef HAVE_LCD_SLEEP_SETTING
 /* Keep Picture's (settings_list.c), in ticks: 0, the LCD sleeps as the light
-   goes out; below 0, it stays awake (but in the Video's iPod sleep,
-   LCD_SLEEPS_ASLEEP) */
+   goes out; below 0, it stays awake (but in the Video's and the classic's
+   iPod sleep, LCD_SLEEPS_ASLEEP) */
 static int lcd_sleep_timeout = 10*HZ;
 #else
 /* Target defines needed value */
@@ -230,11 +230,23 @@ static int lcd_sleep_timeout = 10*HZ;
 #endif
 
 #if defined(HAVE_LCD_SLEEP_SETTING) && defined(HAVE_IDLE_SLEEP) \
-    && (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM)
+    && (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM \
+        || defined(HAVE_BACKLIGHT_HW_LIT))
 /* The Video's iPod sleep is dark, its LCD asleep whatever Keep Picture says,
    as a stock iPod's: with Always it would keep the BCM powered all the hours
-   of the sleep. The photo's panel sleeps only then (LCD_SLEEP_ASLEEP_ONLY) */
+   of the sleep. So is the classic's, its light's fade by its PMU. The photo's
+   panel sleeps only then (LCD_SLEEP_ASLEEP_ONLY) */
 #define LCD_SLEEPS_ASLEEP
+#endif
+
+#if defined(HAVE_BACKLIGHT_HW_LIT) \
+    && (CONFIG_BACKLIGHT_FADING != BACKLIGHT_FADING_PWM)
+/* the light out, its fade over (the classic's PMU dims it out itself): the
+   LCD put to sleep under it shows white */
+static inline bool backlight_out(void)
+{
+    return !backlight_hw_lit();
+}
 #endif
 
 static int lcd_sleep_timer SHAREDBSS_ATTR;
@@ -250,7 +262,11 @@ static void backlight_lcd_sleep_countdown(bool start)
 
     /* Start LCD sleep countdown, as the light has gone out */
     int timeout = lcd_sleep_timeout;
-#ifdef LCD_SLEEPS_ASLEEP
+    /* asleep, the Video's LCD sleeps at once, this called as its fade ends;
+       the classic's within a second of its PMU's fade's end, from
+       backlight_timeout_handler(), this being called as that fade begins */
+#if defined(LCD_SLEEPS_ASLEEP) \
+    && (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM)
     if (powermgmt_asleep())
         timeout = 0;
 #endif
@@ -565,7 +581,7 @@ static bool backlight_lit_now(void)
 {
 #if CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM
     return bl_dim_target != 0;
-#elif defined(LCD_SLEEP_ASLEEP_ONLY)
+#elif defined(LCD_SLEEP_ASLEEP_ONLY) || defined(HAVE_BACKLIGHT_HW_LIT)
     return backlight_hw_lit();
 #else
     return is_backlight_on(true);
@@ -749,7 +765,8 @@ void backlight_thread(void)
                 }
 #endif
 #if defined(HAVE_LCD_SLEEP) && !defined(LCD_SLEEP_ASLEEP_ONLY) \
-    && (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM)
+    && (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM \
+        || defined(HAVE_BACKLIGHT_HW_LIT))
                 /* Awake and dark (Show Shutdown Message off), the Video's
                    LCD controller would stay powered until the light's next
                    time: its sleep is counted down again, as the light's
@@ -757,8 +774,9 @@ void backlight_thread(void)
                    out (a fade's end starts the countdown in
                    backlight_isr()), never under a lit light: lit, the LCD
                    stays awake with it and sleeps as it goes out. The
-                   photo's panel stays on awake, by design; other targets
-                   are only unlocked. */
+                   classic's likewise, its light out by backlight_hw_lit().
+                   The photo's panel stays on awake, by design; other
+                   targets are only unlocked. */
                 if (backlight_out())
                     backlight_lcd_sleep_countdown(true);
 #endif
@@ -914,8 +932,9 @@ static void backlight_timeout_handler(void)
     /* the iPod's sleep begun in the dark, the LCD kept awake by Keep Picture
        (its time not over yet, or Always): to sleep too, within a second. A
        light going out in the sleep puts it to sleep at once
-       (backlight_lcd_sleep_countdown()); locked for a power-off, this isn't
-       reached, and the LCD it woke stays awake */
+       (backlight_lcd_sleep_countdown()), the classic's here, once its fade
+       is over; locked for a power-off, this isn't reached, and the LCD it
+       woke stays awake */
     if (powermgmt_asleep() && lcd_active() && backlight_out())
     {
         lcd_sleep_timer = 0;

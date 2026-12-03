@@ -87,6 +87,8 @@ void lcd_awake(void);
 /* from the power thread, as the iPod's sleep begins (false) and ends (true):
    the panel off, if the light is, or on again */
 void backlight_lcd_power(bool on);
+#endif
+#if defined(LCD_SLEEP_ASLEEP_ONLY) || defined(HAVE_BACKLIGHT_HW_LIT)
 /* the target's: whether the light is on now */
 bool backlight_hw_lit(void);
 #endif

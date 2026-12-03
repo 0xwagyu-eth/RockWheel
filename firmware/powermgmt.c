@@ -129,7 +129,8 @@ static long last_event_tick = 0;
    current, the target's SLEEP_CURRENT_UA; but no less than 2 hours, nor
    more than 12. Thus on an iPod Video (11.8 mA) 2.5 hours on a stock 600 mAh
    battery, 2 on a 400 mAh one, 12 on 3000 mAh; on an iPod photo (19.3 mA,
-   provisional) 2 hours on 700 mAh, 3.1 on 1200 mAh. */
+   provisional) 2 hours on 700 mAh, 3.1 on 1200 mAh; on an iPod classic
+   (15 mA, provisional) 2 hours on 550 mAh, 2.8 on 850 mAh. */
 #ifndef SLEEP_CURRENT_UA
 #error "HAVE_IDLE_SLEEP needs the target's SLEEP_CURRENT_UA"
 #endif
@@ -151,7 +152,8 @@ static long last_event_tick = 0;
 
 /* 24 MHz without the PLL while asleep, instead of 30 with it: 2.8 mA less,
    measured on an iPod Video. A DMA transfer meanwhile runs boosted
-   (ata-pp5020.c); PIO may run at 24 MHz, as in the bootloader. */
+   (ata-pp5020.c); PIO may run at 24 MHz, as in the bootloader. The iPod
+   classic's unboosted clock is its lowest, 54 MHz, either way. */
 #ifndef SLEEP_LOWER_CLOCK_DEFAULT
 #define SLEEP_LOWER_CLOCK_DEFAULT true
 #endif

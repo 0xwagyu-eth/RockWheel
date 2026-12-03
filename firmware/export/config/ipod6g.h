@@ -106,6 +106,11 @@
 #ifndef BOOTLOADER
 #define HAVE_LCD_SLEEP
 #define HAVE_LCD_SLEEP_SETTING
+/* The target tells whether its light is on, its PMU's fade out included
+   (backlight_hw_lit(), backlight-6g.c): in the iPod's sleep the LCD sleeps
+   whatever Keep Picture says, as the iPod Video's does, once the light is
+   out (backlight.c) */
+#define HAVE_BACKLIGHT_HW_LIT
 #endif
 
 #define CONFIG_KEYPAD IPOD_4G_PAD
@@ -145,6 +150,22 @@
 
 /* Define this if you have a software controlled poweroff */
 #define HAVE_SW_POWEROFF
+
+#ifndef BOOTLOADER
+/* Idle, a held Play and the Sleep Timer put the iPod to sleep, dark with all
+   kept in memory, as on the iPod Video, not Apple's hibernation; it powers
+   off after the hours Turn Off After Sleep sets, or sooner on a low battery
+   (powermgmt.c). Asleep it keeps the unboosted 54 MHz, the lowest of the
+   clocks system-s5l8702.c sets up, and the CS42L55 stays on: there's no
+   standby for it (HAVE_DAC_STANDBY) */
+#define HAVE_IDLE_SLEEP
+/* The sleep's current for Turn Off After Sleep's Auto, in microamps.
+   PROVISIONAL, not measured on a classic: above the iPod Video's 11.8 mA,
+   whose codec sleeps and clock drops, and under the 18 mA of CURRENT_NORMAL's
+   playback. Auto is then its shortest, 2 hours, on the 550 mAh battery, and
+   2.8 on the 850 mAh one. To be set from the night's measurement */
+#define SLEEP_CURRENT_UA 15000
+#endif
 
 /* Buffer for plugins and codecs. */
 #define PLUGIN_BUFFER_SIZE  0x200000 /* 2 MiB */
