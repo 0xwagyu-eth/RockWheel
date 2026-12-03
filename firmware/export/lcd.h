@@ -230,9 +230,11 @@ extern bool lcd_release_updates(void); /* true if they were held */
 extern bool lcd_own_updates(bool own);
 #ifdef HAVE_LCD_UPDATE_WAIT
 /* Waits, yielding, until the display has the last update's pixels: the next
-   update then copies the framebuffer before another thread runs. Called by a
-   thread before it composes a frame over what others draw, as the slide's,
-   for a scrolling line's step drawn meanwhile not to go out in it */
+   update then copies the framebuffer before another thread runs, unless the
+   display is woken or put to sleep meanwhile, which takes the driver's lock
+   first. Called by a thread before it composes a frame over what others draw,
+   as the slide's, for a scrolling line's step drawn meanwhile not to go out
+   in it */
 extern void lcd_update_wait(void);
 #else
 /* for a target whose updates have taken the pixels when they return */

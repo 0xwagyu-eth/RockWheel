@@ -97,7 +97,8 @@
 #ifndef SIMULATOR
 /* An update returns while its DMA still sends the copy, and the next one
    waits for that DMA before copying: a thread that composes frames waits
-   first (lcd_update_wait()), for no other thread's drawing to go out in them */
+   first (lcd_update_wait()), for a scrolling line's step not to go out in
+   them */
 #define HAVE_LCD_UPDATE_WAIT
 #endif
 #endif
