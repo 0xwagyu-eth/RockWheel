@@ -361,9 +361,27 @@ void settings_apply_skins(void);
 
 void settings_apply(bool read_disk);
 void settings_apply_pm_range(void);
-/* Surround's level to the DSP, and its precut's makeup to the volume
-   (settings_list.c) */
+/* Crossfeed's level and Crossfeed Delay to the DSP, Surround's level, and
+   their precuts' makeup to the volume (settings_list.c) */
+void crossfeed_apply(void);
 void surround_apply(void);
+/* Surround's and Crossfeed Delay's precuts as set: the analog makeup they
+   need, and that put on the volume at once */
+int dsp_makeup_value(void);
+void dsp_makeup_apply(void);
+/* Crossfeed Delay's precut at the settings' level, in tenths of a dB, with an
+   EQ of these bands, precut and on or off before it: c their curve if one is at
+   hand, else NULL. Alone, the level's own; after the EQ's, only what that
+   leaves of the two's joint peak, rounded as the EQ's own (eq_curve_precut()),
+   so that the two don't stack where they peak apart, and of the level's own,
+   for the EQ running dry */
+struct eq_curve;
+int crossfeed_delay_precut(const struct eq_curve *c,
+                           const struct eq_band_setting *bands,
+                           int eq_precut, bool eq_on);
+/* the EQ's precut and the delay's to the DSP, the one that grows first, so
+   that no buffer goes between them with less than both need */
+void dsp_precuts_set(int eq_precut, int delay_precut);
 #if defined(HAVE_BACKLIGHT) && CONFIG_CHARGING
 /* the timeout on external power from Backlight's and Always On When
    Charging's values, which may be ones being chosen, to the backlight and
@@ -1291,6 +1309,9 @@ struct user_settings
     /* Settings > Sound > Surround: Off or a level, enum surround_level
        (surround.h): the side of the stereo widened by a late copy of it */
     int surround_level;
+    /* Settings > Sound > Crossfeed Delay: the crossfed sound later still,
+       at every Crossfeed level (crossfeed.c) */
+    bool crossfeed_delay;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

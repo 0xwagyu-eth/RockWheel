@@ -31,5 +31,15 @@ enum crossfeed_type
 };
 
 void dsp_set_crossfeed_type(int type);
+/* Crossfeed Delay at the settings' level with a precut in tenths of a dB,
+   or off at CROSSFEED_TYPE_NONE */
+void dsp_set_crossfeed_delay(int level, int precut);
+/* Its precut as set, in tenths of a dB, for the analog volume to make up */
+int dsp_crossfeed_precut(void);
+/* a level's own precut, in tenths of a dB: the most the delay needs alone */
+int dsp_crossfeed_delay_own_precut(int level);
+/* the delay's worst gain at a frequency in Hz, for a full-scale sine on each
+   side at the worst phase between them: hundredths of a dB over full scale */
+int dsp_crossfeed_delay_gain(int level, int hz);
 
 #endif /* CROSSFEED_H */

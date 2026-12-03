@@ -25855,3 +25855,33 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_CROSSFEED_DELAY
+  desc: in Settings > Sound, the row under Stereo Crossfeed, On or Off: the crossfed sound reaches the other ear a little later still, as from speakers in a room. The language's word for a delay with its own name for crossfeed (LANG_CROSSFEED). ipodcolor: the iPod photo's rows of one line, where it must fit beside On or Off; where the whole name doesn't, the word for the delay alone, right under Stereo Crossfeed's row
+  user: core
+  <source>
+    *: "Crossfeed Delay"
+    ipodcolor: "Crossfeed Delay"
+  </source>
+  <dest>
+    *: "크로스피드 지연"
+    ipodcolor: "크로스피드 지연"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_CROSSFEED_DELAY
+  desc: the hint in the band under Settings > Sound while Crossfeed Delay is selected, in three lines at most: each channel's sound, fed to the opposite ear, reaches it a little later, as from speakers in front of the listener in a room
+  user: core
+  <source>
+    *: "Each side reaches the other ear a little later, as from speakers in a room."
+  </source>
+  <dest>
+    *: "방 안의 스피커처럼, 각 쪽의 소리가 반대쪽 귀에 조금 늦게 닿습니다."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

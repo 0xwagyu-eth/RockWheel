@@ -94,8 +94,13 @@ void eq_enabled_option_callback(bool enabled)
 static void eq_apply(void)
 {
     dsp_eq_enable(global_settings.eq_enabled);
-    dsp_set_eq_precut(global_settings.eq_precut);
+    /* with Crossfeed Delay's, which takes what the EQ's leaves */
+    dsp_precuts_set(global_settings.eq_precut,
+                    crossfeed_delay_precut(NULL, global_settings.eq_band_settings,
+                                           global_settings.eq_precut,
+                                           global_settings.eq_enabled));
     eq_makeup_now(global_settings.eq_enabled ? global_settings.eq_precut : 0);
+    dsp_makeup_apply();
     /* Update all bands */
     for(int i = 0; i < EQ_NUM_BANDS; i++) {
         dsp_set_eq_coefs(i, &global_settings.eq_band_settings[i]);

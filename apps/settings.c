@@ -1306,14 +1306,18 @@ void settings_apply(bool read_disk)
     audio_set_crossfade(global_settings.crossfade);
 #endif
     replaygain_update();
-    dsp_set_crossfeed_type(global_settings.crossfeed);
-
-    /* Configure software equalizer, hardware eq is handled in audio_init();
-       the user's presets read from the disk first, at boot and after USB */
+    /* the EQ as it plays, its bands checked, before Crossfeed Delay's share
+       of the precut is worked out from it: the user's presets read from the
+       disk first, at boot and after USB */
     eq_update_preset(read_disk);
+    crossfeed_apply();
+
+    /* Configure software equalizer, hardware eq is handled in audio_init() */
     dsp_eq_enable(global_settings.eq_enabled);
-    dsp_set_eq_precut(global_settings.eq_precut);
+    /* with Crossfeed Delay's share, as crossfeed_apply() set it */
+    dsp_precuts_set(global_settings.eq_precut, dsp_crossfeed_precut());
     eq_makeup_now(global_settings.eq_enabled ? global_settings.eq_precut : 0);
+    dsp_makeup_apply();
     for(int i = 0; i < EQ_NUM_BANDS; i++) {
         dsp_set_eq_coefs(i, &global_settings.eq_band_settings[i]);
     }

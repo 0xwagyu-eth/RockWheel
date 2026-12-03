@@ -114,9 +114,11 @@ MENUITEM_SETTING(hp_lo_select, &global_settings.hp_lo_select,NULL);
 MENUITEM_SETTING(power_mode, &global_settings.power_mode, NULL);
 #endif
 
-    /* Stereo Crossfeed and Surround, by levels, in Settings > Sound
-       (main_menu.c) */
+    /* Stereo Crossfeed and Surround, by levels, and Crossfeed Delay, in
+       Settings > Sound (main_menu.c) */
     MENUITEM_SETTING_SHARED(crossfeed, &global_settings.crossfeed, lowlatency_callback);
+    MENUITEM_SETTING_SHARED(crossfeed_delay, &global_settings.crossfeed_delay,
+                            lowlatency_callback);
     MENUITEM_SETTING_SHARED(surround, &global_settings.surround_level,
                             lowlatency_callback);
 

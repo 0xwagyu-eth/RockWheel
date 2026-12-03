@@ -56,6 +56,8 @@
 #include "rbunicode.h"
 #include "peakmeter.h"
 #include "menus/eq_menu.h"
+#include "eq_curve.h"
+#include "eq_editor.h"
 #if CONFIG_TUNER
 #include "radio.h"
 #endif
@@ -828,22 +830,108 @@ static int32_t getlang_unit_0_is_off(int value, int unit)
         return TALK_ID(value,unit);
 }
 
-static void crossfeed_apply(void)
+/* Surround's and Crossfeed Delay's precuts, made up on the analog volume */
+int dsp_makeup_value(void)
 {
+    return dsp_surround_precut() + dsp_crossfeed_precut();
+}
+
+void dsp_makeup_apply(void)
+{
+    /* what the EQ editor's steps left waiting to be heard is older */
+    eq_makeups_dsp_drop();
+    sound_set_dsp_makeup(dsp_makeup_value());
+}
+
+/* Crossfeed Delay's worst gain at the EQ curve's points, for the level it was
+   worked out for */
+static int16_t crossfeed_delay_gains[EQ_CURVE_POINTS];
+static int crossfeed_delay_gains_level = CROSSFEED_TYPE_NONE;
+
+static int crossfeed_delay_level(void)
+{
+    return global_settings.crossfeed_delay ? global_settings.crossfeed
+                                           : CROSSFEED_TYPE_NONE;
+}
+
+int crossfeed_delay_precut(const struct eq_curve *c,
+                           const struct eq_band_setting *bands,
+                           int eq_precut, bool eq_on)
+{
+    const int level = crossfeed_delay_level();
+    const int own = dsp_crossfeed_delay_own_precut(level);
+    if (!own || !eq_on)
+        return own;
+
+    if (crossfeed_delay_gains_level != level)
+    {
+        for (int i = 0; i < EQ_CURVE_POINTS; i++)
+            crossfeed_delay_gains[i] =
+                dsp_crossfeed_delay_gain(level, eq_curve_point_hz(i));
+        crossfeed_delay_gains_level = level;
+    }
+    const int peak = c ? eq_curve_peak_plus(c, bands, crossfeed_delay_gains)
+                       : eq_curve_peak_of_plus(bands, crossfeed_delay_gains);
+    const int joint = eq_curve_precut(peak);
+    /* at the precut's top the peak may be higher still */
+    if (joint >= EQ_CURVE_PRECUT_MAX)
+        return own;
+    /* the two together no less than the delay's own: while the EQ runs dry
+       (eq.c: the light mode under animations, the editor's compare), its
+       precut stays but its bands go, with the cuts the share counts on */
+    return MAX(0, MIN(own, MAX(joint, own) - eq_precut));
+}
+
+void dsp_precuts_set(int eq_precut, int delay_precut)
+{
+    const int level = crossfeed_delay_level();
+    if (delay_precut > dsp_crossfeed_precut())
+    {
+        dsp_set_crossfeed_delay(level, delay_precut);
+        dsp_set_eq_precut(eq_precut);
+    }
+    else
+    {
+        dsp_set_eq_precut(eq_precut);
+        dsp_set_crossfeed_delay(level, delay_precut);
+    }
+}
+
+void crossfeed_apply(void)
+{
+    /* the delay first, so that a crossfeed coming on starts with it */
+    dsp_set_crossfeed_delay(crossfeed_delay_level(),
+                            crossfeed_delay_precut(NULL,
+                                global_settings.eq_band_settings,
+                                global_settings.eq_precut,
+                                global_settings.eq_enabled));
     dsp_set_crossfeed_type(global_settings.crossfeed);
+    dsp_makeup_apply();
 }
 
 void surround_apply(void)
 {
     dsp_surround_enable(global_settings.surround_level);
-    sound_set_surround_makeup(dsp_surround_precut());
+    dsp_makeup_apply();
 }
 
-/* each level heard at once as it's chosen, the row changing in place */
+/* each level heard at once as it's chosen, the row changing in place, with
+   Crossfeed Delay's precut and its makeup, made while the music is paused */
 static void crossfeed_changed(int value)
 {
     (void)value;
     dsp_change_heard_now(crossfeed_apply);
+}
+
+/* the same as it's switched. A .cfg's line calls it too, config.cfg's at
+   boot before the playback is set up: no track to ask for then */
+static void crossfeed_delay_changed(bool value)
+{
+    (void)value;
+    if (audio_status() & AUDIO_STATUS_PLAY)
+        dsp_change_heard_now(crossfeed_apply);
+    else
+        crossfeed_apply();
 }
 
 /* with its precut's makeup on the volume, made while the music is paused:
@@ -2452,6 +2540,9 @@ const struct settings_list settings[] = {
                    "off,meier,medium,strong", crossfeed_changed, 4,
                    ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
                    ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
+    /* the fed sound later still, at every level (crossfeed.c) */
+    OFFON_SETTING(F_SOUNDSETTING, crossfeed_delay, LANG_CROSSFEED_DELAY, false,
+                  "crossfeed delay", crossfeed_delay_changed),
 
     /* equalizer */
     OFFON_SETTING(F_EQSETTING, eq_enabled, LANG_EQUALIZER_ENABLED, false,

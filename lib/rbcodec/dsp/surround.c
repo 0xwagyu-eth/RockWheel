@@ -46,7 +46,7 @@
  * hard to one side comes out 1 + g/2 times as loud. So while it is on, the
  * pre-gain amp cuts everything by at least that much (PGA_SURROUND_PRECUT),
  * and the analog volume makes it up (dsp_surround_precut(), sound.h's
- * sound_set_surround_makeup()). Anti-phase sound at full scale, rarer, can
+ * sound_set_dsp_makeup()). Anti-phase sound at full scale, rarer, can
  * still go over: by 1 + g against the precut.
  */
 

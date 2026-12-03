@@ -218,7 +218,7 @@ static struct
 {
     int volume;                       /* tenth dB */
     int eq_makeup;                    /* tenth dB */
-    int surround_makeup;              /* tenth dB */
+    int dsp_makeup;                   /* tenth dB */
     int balance;                      /* percent  */
 #if defined(AUDIOHW_HAVE_BASS)
     int bass;                         /* tenth dB */
@@ -310,12 +310,13 @@ static void write_prescaled_volume(void)
 #if defined(AUDIOHW_HAVE_MONO_VOLUME)
     audiohw_set_volume(volume);
 #else /* Stereo volume */
-    /* The software EQ's precut keeps its boosts from clipping, and Surround's
-       its wider side: the analog volume makes up for them as far as it goes,
-       so that a preset or Surround is no quieter than none */
+    /* The software EQ's precut keeps its boosts from clipping, Surround's
+       its wider side and Crossfeed Delay's its comb: the analog volume makes
+       up for them as far as it goes, so that a preset or an effect is no
+       quieter than none */
     if (volume > minvol)
         volume = MIN(volume + sound_prescaler.eq_makeup
-                     + sound_prescaler.surround_makeup,
+                     + sound_prescaler.dsp_makeup,
                      MAX(volume, hw_volume_max_cb()));
 
     int l = volume, r = volume;
@@ -423,9 +424,18 @@ void sound_set_eq_makeup(int tenth_db)
         set_prescaled_volume();
 }
 
-void sound_set_surround_makeup(int tenth_db)
+void sound_set_dsp_makeup(int tenth_db)
 {
-    sound_prescaler.surround_makeup = tenth_db;
+    sound_prescaler.dsp_makeup = tenth_db;
+    if (audio_is_initialized)
+        set_prescaled_volume();
+}
+
+void sound_set_makeups(int eq_tenth_db, int dsp_tenth_db)
+{
+    sound_prescaler.eq_makeup = eq_tenth_db;
+    if (dsp_tenth_db >= 0)
+        sound_prescaler.dsp_makeup = dsp_tenth_db;
     if (audio_is_initialized)
         set_prescaled_volume();
 }

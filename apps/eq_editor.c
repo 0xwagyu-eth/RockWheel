@@ -708,9 +708,12 @@ static int next_gain(int g, int dir)
    does: get_action() gives ACTION_NONE, nothing redrawn nor taken as a press),
    whose next get_action() puts them on (GUI_EVENT_ACTIONUPDATE), in its
    thread, as the codec's register can't be written from the tick. A makeup set
-   directly (eq_makeup_now()) drops them. */
+   directly (eq_makeup_now()) drops them. Each carries Crossfeed Delay's too,
+   whose precut takes what the EQ's leaves (crossfeed_delay_precut()): Surround's
+   and the delay's makeup then (dsp_makeup_value()), or -1 once one set directly
+   (dsp_makeup_apply()) is newer. */
 #define MAKEUPS 16
-static struct { int value; unsigned long mark; } makeups[MAKEUPS];
+static struct { int value; int dsp; unsigned long mark; } makeups[MAKEUPS];
 static int makeups_waiting;
 static bool editing;
 static struct timeout makeups_tmo;
@@ -742,7 +745,8 @@ static long makeups_due(void)
         until = pcmbuf_until_heard(makeups[done].mark);
         if (until)
             break;
-        sound_set_eq_makeup(makeups[done++].value);
+        sound_set_makeups(makeups[done].value, makeups[done].dsp);
+        done++;
     }
     makeups_waiting -= done;
     memmove(&makeups[0], &makeups[done], makeups_waiting * sizeof(*makeups));
@@ -763,17 +767,18 @@ static void makeups_event(unsigned short id, void *data)
     makeups_due();
 }
 
-static void makeup_put(int value)
+static void makeup_put(int value, int dsp)
 {
     const unsigned long mark = pcmbuf_mark();
     if (!makeups_waiting && !pcmbuf_until_heard(mark))
     {
-        sound_set_eq_makeup(value);
+        sound_set_makeups(value, dsp);
         return;
     }
     if (makeups_waiting == MAKEUPS)
         makeups_waiting--;
     makeups[makeups_waiting].value = value;
+    makeups[makeups_waiting].dsp = dsp;
     makeups[makeups_waiting++].mark = mark;
     add_event(GUI_EVENT_ACTIONUPDATE, makeups_event);
 }
@@ -784,17 +789,27 @@ void eq_makeup_now(int tenth_db)
     sound_set_eq_makeup(tenth_db);
 }
 
-/* the precut and its makeup as Custom's bands now have it */
+void eq_makeups_dsp_drop(void)
+{
+    for (int i = 0; i < makeups_waiting; i++)
+        makeups[i].dsp = -1;
+}
+
+/* the precut and its makeup as Custom's bands now have it, and Crossfeed
+   Delay's, which takes what the EQ's leaves */
 static void apply_precut(void)
 {
     const int precut = eq_curve_precut(eq_curve_peak(&curve, global_settings.eq_custom));
+    const int delay = crossfeed_delay_precut(&curve, global_settings.eq_custom,
+                                             precut, global_settings.eq_enabled);
     if (precut == global_settings.eq_custom_precut
-        && precut == (int)global_settings.eq_precut)
+        && precut == (int)global_settings.eq_precut
+        && delay == dsp_crossfeed_precut())
         return;
     global_settings.eq_custom_precut = precut;
     global_settings.eq_precut = precut;
-    dsp_set_eq_precut(precut);
-    makeup_put(global_settings.eq_enabled ? precut : 0);
+    dsp_precuts_set(precut, delay);
+    makeup_put(global_settings.eq_enabled ? precut : 0, dsp_makeup_value());
 }
 
 /* The chosen band so many steps on in the field the wheel changes, step by step

@@ -823,7 +823,7 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
    music sounds like in Sound, all of how it plays in Playback */
 MAKE_MENU(settings_sound, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_NOICON,
           &ipod_eq_row, &replaygain_type, &volume_limit, &crossfeed,
-          &surround, &balance);
+          &crossfeed_delay, &surround, &balance);
 
 #ifdef HAVE_PITCHCONTROL
 /* music's Pitch: its values in a list, the one chosen with Select heard at

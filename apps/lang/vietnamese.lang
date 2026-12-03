@@ -25839,3 +25839,33 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_CROSSFEED_DELAY
+  desc: in Settings > Sound, the row under Stereo Crossfeed, On or Off: the crossfed sound reaches the other ear a little later still, as from speakers in a room. The language's word for a delay with its own name for crossfeed (LANG_CROSSFEED). ipodcolor: the iPod photo's rows of one line, where it must fit beside On or Off; where the whole name doesn't, the word for the delay alone, right under Stereo Crossfeed's row
+  user: core
+  <source>
+    *: "Crossfeed Delay"
+    ipodcolor: "Crossfeed Delay"
+  </source>
+  <dest>
+    *: "Độ trễ crossfeed"
+    ipodcolor: "Độ trễ crossfeed"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_CROSSFEED_DELAY
+  desc: the hint in the band under Settings > Sound while Crossfeed Delay is selected, in three lines at most: each channel's sound, fed to the opposite ear, reaches it a little later, as from speakers in front of the listener in a room
+  user: core
+  <source>
+    *: "Each side reaches the other ear a little later, as from speakers in a room."
+  </source>
+  <dest>
+    *: "Mỗi bên đến tai kia chậm hơn một chút, như nghe loa trong phòng."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
