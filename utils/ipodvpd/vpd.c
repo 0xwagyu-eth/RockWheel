@@ -35,7 +35,8 @@ int vpd_collect(vpd_inquiry_fn inquiry, void *ctx, char *out,
     int len = 0;
 
     memset(list, 0, sizeof(list));
-    if (inquiry(ctx, VPD_LIST_PAGE, list) < 0) {
+    int sent = inquiry(ctx, VPD_LIST_PAGE, list);
+    if (sent < 0) {
         snprintf(err, errlen, "INQUIRY of page 0x%02x failed", VPD_LIST_PAGE);
         return -1;
     }
@@ -46,10 +47,16 @@ int vpd_collect(vpd_inquiry_fn inquiry, void *ctx, char *out,
                  list[3]);
         return -1;
     }
+    if (sent < 4 + pages) {
+        snprintf(err, errlen, "page 0x%02x: %d bytes sent of the %d its "
+                 "header gives", VPD_LIST_PAGE, sent, 4 + pages);
+        return -1;
+    }
     for (int i = 0; i < pages; i++) {
         const int page = list[4 + i];
         memset(buf, 0, sizeof(buf));
-        if (inquiry(ctx, page, buf) < 0) {
+        sent = inquiry(ctx, page, buf);
+        if (sent < 0) {
             snprintf(err, errlen, "INQUIRY of page 0x%02x failed", page);
             return -1;
         }
@@ -57,6 +64,12 @@ int vpd_collect(vpd_inquiry_fn inquiry, void *ctx, char *out,
         if (buf[1] != page || n > VPD_ALLOC - 4) {
             snprintf(err, errlen, "page 0x%02x came back as 0x%02x, %d bytes",
                      page, buf[1], n);
+            return -1;
+        }
+        /* the rest of the buffer is the zeros it was given, not the page */
+        if (sent < 4 + n) {
+            snprintf(err, errlen, "page 0x%02x: %d bytes sent of the %d its "
+                     "header gives", page, sent, 4 + n);
             return -1;
         }
         if (len + n > VPD_XML_MAX) {

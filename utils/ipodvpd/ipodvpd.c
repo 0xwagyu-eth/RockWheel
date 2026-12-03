@@ -159,7 +159,7 @@ static int mac_inquiry(void *ctx, int page, unsigned char *buf)
         && (*task)->ExecuteTaskSync(task, &sense, &status, &count)
             == kIOReturnSuccess
         && status == kSCSITaskStatus_GOOD)
-        result = 0;
+        result = count < VPD_ALLOC ? (int)count : VPD_ALLOC;
     (*task)->Release(task);
     return result;
 }

@@ -149,11 +149,12 @@ static int rockwheel_inquiry(void *ctx, int page, unsigned char *buf)
     if (n < 0)
         return -1; /* CHECK CONDITION, as usb_storage.c answers */
     memcpy(buf, transfer, MIN(n, VPD_ALLOC));
-    return 0;
+    return MIN(n, VPD_ALLOC);
 }
 
 /* a device that answers wrongly, by how */
-enum { BAD_PAGE, BAD_LENGTH, BAD_FAIL, BAD_EMPTY_LIST, BAD_TOO_MANY };
+enum { BAD_PAGE, BAD_LENGTH, BAD_FAIL, BAD_EMPTY_LIST, BAD_TOO_MANY,
+       BAD_SHORT, BAD_SHORT_LIST };
 static int bad_inquiry(void *ctx, int page, unsigned char *buf)
 {
     const int how = *(int *)ctx;
@@ -162,14 +163,18 @@ static int bad_inquiry(void *ctx, int page, unsigned char *buf)
         buf[3] = how == BAD_EMPTY_LIST ? 0 : how == BAD_TOO_MANY ? 100 : 2;
         for (int i = 0; i < buf[3]; i++)
             buf[4 + i] = 0xc2 + (i % 62);
-        return 0;
+        /* the header and the first of the two pages it lists */
+        return how == BAD_SHORT_LIST ? 5 : 4 + MIN(buf[3], VPD_ALLOC - 4);
     }
     if (how == BAD_FAIL && page == 0xc3)
         return -1;
     buf[1] = how == BAD_PAGE && page == 0xc3 ? 0xc4 : page;
     buf[3] = how == BAD_LENGTH ? 0xfc : how == BAD_TOO_MANY ? 0xfb : 0x10;
-    memset(buf + 4, 'x', MIN(buf[3], VPD_ALLOC - 4));
-    return 0;
+    /* the second page's header, and half of what it gives */
+    const int sent = how == BAD_SHORT && page == 0xc3 ? 4 + buf[3] / 2
+                     : 4 + MIN(buf[3], VPD_ALLOC - 4);
+    memset(buf + 4, 'x', sent - 4);
+    return sent;
 }
 
 int main(void)
@@ -226,8 +231,9 @@ int main(void)
 
     static const char *const names[] = { "a page under another's number",
         "a page longer than asked", "a failed INQUIRY", "an empty list",
-        "more than fits" };
-    for (int how = BAD_PAGE; how <= BAD_TOO_MANY; how++) {
+        "more than fits", "a page shorter than its header",
+        "a list shorter than its header" };
+    for (int how = BAD_PAGE; how <= BAD_SHORT_LIST; how++) {
         len = vpd_collect(bad_inquiry, &how, xml, err, sizeof(err));
         check(len < 0, names[how]);
         printf("  (%s)\n", err);

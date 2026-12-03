@@ -35,13 +35,15 @@
 void vpd_cdb(unsigned char cdb[6], int page);
 
 /* One INQUIRY of page into buf of VPD_ALLOC bytes, zeroed first by the
- * caller: 0, or -1 when the command failed */
+ * caller: the number of bytes the device sent, or -1 when the command
+ * failed */
 typedef int (*vpd_inquiry_fn)(void *ctx, int page, unsigned char *buf);
 
 /* The XML read page after page into out (VPD_XML_MAX + 1 bytes, ended with
  * a 0): its length, or -1 with the reason in err. A page whose header
- * doesn't name it, a list with no pages or more than fit, or a page past
- * the room is an error; nothing is guessed. */
+ * doesn't name it, fewer bytes sent than its header gives, a list with no
+ * pages or more than fit, or a page past the room is an error; nothing is
+ * guessed. */
 int vpd_collect(vpd_inquiry_fn inquiry, void *ctx, char *out,
                 char *err, size_t errlen);
 
