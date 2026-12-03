@@ -359,8 +359,10 @@ static void usb_core_control_request_handler(struct usb_ctrlrequest* req, uint8_
  * computing the length of the descriptor
  */
 
-#if defined(IPOD_COLOR) && defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
-/* the iPod photo's serial number is all made in usb_storage.c */
+#if (defined(IPOD_COLOR) || defined(IPOD_6G)) && defined(USB_IPOD_IDENTITY) \
+    && !defined(BOOTLOADER)
+/* the iPod photo's and the classic's serial number is all made in
+   usb_storage.c */
 #define USB_SERIAL_MADE_ELSEWHERE
 #endif
 #ifndef USB_SERIAL_MADE_ELSEWHERE
@@ -372,7 +374,7 @@ static void set_serial_descriptor(void)
 {
     /* Apple's disk mode's (usb_storage.c), which Finder checks against the
        description's GUID; without one, none, and the iPod restarts into
-       Apple's disk mode once connected */
+       Apple's disk mode once connected, or the classic is the plain drive */
     char serial[17];
     int i;
     if(!usb_storage_ipod_serial(serial)) {

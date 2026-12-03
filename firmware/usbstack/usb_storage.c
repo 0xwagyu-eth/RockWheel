@@ -2043,12 +2043,15 @@ static char ipod_xml[IPOD_XML_PAGE * IPOD_XML_PAGES + 1];
 static int ipod_xml_size;
 static char ipod_revision[5] = "1.62";
 
-#if defined(IPOD_VIDEO) || defined(IPOD_COLOR)
+#if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)
 #ifdef IPOD_VIDEO
 #include "ipod_sysinfo_5g.h"
-#else
+#elif defined(IPOD_COLOR)
 #include "ipod_sysinfo_photo.h"
 #include "hwcompat.h"
+#else
+#include "ipod_sysinfo_6g.h"
+#include "norboot-target.h"
 #endif
 
 /* Apple's SysCfg in the flash: "SCfg", the number of entries at 0x14, and
@@ -2056,9 +2059,42 @@ static char ipod_revision[5] = "1.62";
    read backwards */
 #ifdef IPOD_VIDEO
 #define IPOD_SYSCFG ((const unsigned char *)0x20004000)
-#else
+#elif defined(IPOD_COLOR)
 /* the iPod photo's: its hardware revision is at 0x84 of it (hwcompat.h) */
 #define IPOD_SYSCFG ((const unsigned char *)0x20002000)
+#else
+/* The classic's is at the start of its SPI flash, which isn't mapped:
+   syscfg_read() copies it, the same layout, the entries it holds no more
+   than SYSCFG_MAX_ENTRIES. Read once, with interrupts off, as the piezo's
+   interrupt changes the pins' register that the SPI's setup changes too;
+   about a millisecond. A SysCfg not read whole is none: no GUID, and the
+   computer gets the plain drive (usb_fallback.h). */
+static struct SysCfg ipod_syscfg_copy;
+
+static const unsigned char *ipod_syscfg(void)
+{
+    static bool read_once;
+    if(!read_once) {
+        const int oldlevel = disable_irq_save();
+        const ssize_t result = syscfg_read(&ipod_syscfg_copy);
+        restore_irq(oldlevel);
+        if(result != 0)
+            memset(&ipod_syscfg_copy, 0, sizeof(ipod_syscfg_copy));
+        else if(ipod_syscfg_copy.header.num_entries > SYSCFG_MAX_ENTRIES)
+            ipod_syscfg_copy.header.num_entries = SYSCFG_MAX_ENTRIES;
+        read_once = true;
+    }
+    return (const unsigned char *)&ipod_syscfg_copy;
+}
+#define IPOD_SYSCFG ipod_syscfg()
+#endif
+
+/* the RAM its description is made with, where it has the key (@RAM@): the
+   photo's has none */
+#ifdef IPOD_COLOR
+#define IPOD_XML_RAM 0
+#elif defined(IPOD_6G)
+#define IPOD_XML_RAM MEMORYSIZE
 #endif
 
 static const unsigned char *syscfg_entry(const unsigned char *cfg,
@@ -2092,14 +2128,19 @@ bool usb_storage_ipod_syscfg_text(const char *tag, char *text, size_t size)
     return n > 0;
 }
 
-#ifdef IPOD_COLOR
+#if defined(IPOD_COLOR) || defined(IPOD_6G)
 /* The FireWire GUID, as Apple's flash makes it of "FwId" (code at 0xee2c of
    an iPod Video's flash, which has both forms): where its fourth byte is 0,
    as on the iPod photo, its first three are the GUID's low 24 bits, under
    Apple's 0x000A270002; otherwise the eight from its fifth on are the whole
-   GUID, as on the iPod Video. False when that isn't Apple's, or is blank. */
+   GUID, as on the iPod Video. False when that isn't Apple's, or is blank.
+   The classic's is the whole form, as its disk mode's serial number is
+   (iPod classic 2.0.1); the short one, which no classic is known to have,
+   isn't taken there: a GUID made by guess would have Finder's database
+   refused by Apple's firmware (hash58). */
 static bool ipod_guid(const unsigned char *fw, uint32_t *high, uint32_t *low)
 {
+#ifndef IPOD_6G
     if(fw[3] == 0) {
         *low = fw[0] | fw[1] << 8 | (uint32_t)fw[2] << 16;
         if(*low == 0 || *low == 0xffffff)
@@ -2108,6 +2149,7 @@ static bool ipod_guid(const unsigned char *fw, uint32_t *high, uint32_t *low)
         *high = 0x000a2700;
         return true;
     }
+#endif
     *low = fw[4] | fw[5] << 8 | fw[6] << 16 | (uint32_t)fw[7] << 24;
     *high = fw[8] | fw[9] << 8 | fw[10] << 16 | (uint32_t)fw[11] << 24;
     return (*high & 0xffffff00) == 0x000a2700
@@ -2117,28 +2159,48 @@ static bool ipod_guid(const unsigned char *fw, uint32_t *high, uint32_t *low)
 /* The USB serial number as Apple's disk mode gives it on the iPod photo:
    "000000" and the GUID's low 24 bits where the flash keeps only those
    (Finder takes 0x000A270002 for the rest), else the whole GUID's 16 hex
-   digits. Into serial[17]; false without a GUID, and then the computer gets
-   Apple's disk mode, never a serial number of zeros. */
+   digits, as on the classic. Into serial[17]; false without a GUID, and
+   then the computer gets Apple's disk mode, or on the classic the plain
+   drive, never a serial number of zeros. */
 bool usb_storage_ipod_serial(char *serial)
 {
     const unsigned char *fw = syscfg_entry(IPOD_SYSCFG, "dIwF");
     uint32_t high, low;
     if(!fw || !ipod_guid(fw, &high, &low))
         return false;
+#ifndef IPOD_6G
     if(fw[3] == 0)
         snprintf(serial, 17, "000000%06lX", (unsigned long)(low & 0xffffff));
     else
+#endif
         snprintf(serial, 17, "%08lX%08lX", (unsigned long)high,
                  (unsigned long)low);
     return true;
 }
-#endif /* IPOD_COLOR */
+#endif /* IPOD_COLOR || IPOD_6G */
+
+#ifdef IPOD_6G
+/* What Apple's firmware describes the classic by: a GUID and a serial
+   number in its SysCfg. Without, no description can be made, and the
+   computer gets the plain drive (usb_fallback.h) */
+bool usb_storage_ipod_identity(void)
+{
+    char text[17];
+    return usb_storage_ipod_serial(text)
+           && usb_storage_ipod_syscfg_text("SrNm", text, sizeof(text));
+}
+#endif
 
 /* Without the file Apple's firmware gave, as on an iPod RockWheel was put on
    from scratch: the description of a 5.5G with this iPod's own serial
    number, FireWire GUID and RAM, which is all that differs between them.
    On the iPod photo, of an iPod photo with its serial number and FireWire
-   GUID, and the updater family Apple's firmware gives its revision. */
+   GUID, and the updater family Apple's firmware gives its revision; on the
+   classic, of an iPod classic with its serial number and GUID. */
+/* the template within the pages, with room for the iPod's values, which
+   are longer than their tokens (tools/ipod_sysinfo_template.py) */
+_Static_assert(sizeof(ipod_xml_template) + 64 <= sizeof(ipod_xml),
+               "the description is too long for its pages");
 static bool make_ipod_xml(const unsigned char *cfg, int ram_mb)
 {
     const unsigned char *sn = syscfg_entry(cfg, "mNrS");
@@ -2153,7 +2215,7 @@ static bool make_ipod_xml(const unsigned char *cfg, int ram_mb)
     serial[i] = '\0';
     if(i == 0)
         return false;
-#ifdef IPOD_COLOR
+#if defined(IPOD_COLOR) || defined(IPOD_6G)
     /* the GUID the USB serial number is made of */
     uint32_t high, low;
     if(!ipod_guid(fw, &high, &low))
@@ -2201,7 +2263,7 @@ static bool make_ipod_xml(const unsigned char *cfg, int ram_mb)
     return true;
 }
 
-#ifdef IPOD_COLOR
+#if defined(IPOD_COLOR) || defined(IPOD_6G)
 /* Whether the description read from the file is this iPod's: its
    FireWireGUID the one the USB serial number is made of. Another iPod's,
    copied or restored from a backup, would have Finder hang at Loading. */
@@ -2226,7 +2288,9 @@ static bool ipod_xml_is_ours(void)
     v += 8;
     return !strncasecmp(v, guid, 16) && v[16] == '<';
 }
+#endif
 
+#ifdef IPOD_COLOR
 /* The list after key in ipod_xml, from past its
    <array> (*from) to its </array> (returned), with no list inside it; NULL
    for any other shape */
@@ -2301,13 +2365,14 @@ static void ipod_xml_add_cover_format(void)
     ipod_xml_size += len;
 }
 #endif
-#endif /* IPOD_VIDEO || IPOD_COLOR */
+#endif /* IPOD_VIDEO || IPOD_COLOR || IPOD_6G */
 
 bool usb_storage_load_ipod_xml(void)
 {
-#ifdef IPOD_COLOR
+#if defined(IPOD_COLOR) || defined(IPOD_6G)
     /* Finder takes no iPod whose USB serial number disagrees with its
-       description's GUID: without a GUID, file or not, Apple's disk mode */
+       description's GUID: without a GUID, file or not, Apple's disk mode,
+       or on the classic the plain drive, which has none */
     char usb_serial[17];
     if(!usb_storage_ipod_serial(usb_serial))
         return false;
@@ -2316,8 +2381,8 @@ bool usb_storage_load_ipod_xml(void)
     if(fd < 0) {
 #ifdef IPOD_VIDEO
         if(!make_ipod_xml(IPOD_SYSCFG, probed_ramsize))
-#elif defined(IPOD_COLOR)
-        if(!make_ipod_xml(IPOD_SYSCFG, 0)) /* its description has no RAM */
+#else
+        if(!make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
 #endif
             return false;
     }
@@ -2326,10 +2391,12 @@ bool usb_storage_load_ipod_xml(void)
         close(fd);
         ipod_xml_size = n > 0 ? n : 0;
         ipod_xml[ipod_xml_size] = '\0';
-#ifdef IPOD_COLOR
+#if defined(IPOD_COLOR) || defined(IPOD_6G)
         /* another iPod's file: this one's own description instead */
-        if(!ipod_xml_is_ours() && !make_ipod_xml(IPOD_SYSCFG, 0))
+        if(!ipod_xml_is_ours() && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
             return false;
+#endif
+#ifdef IPOD_COLOR
         ipod_xml_add_cover_format();
 #endif
     }

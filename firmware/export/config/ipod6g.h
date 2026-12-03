@@ -259,6 +259,14 @@
 
 #define USB_READ_BUFFER_SIZE (1024*24)
 
+/* Rockbox's own USB mode answers as Apple's firmware does, with its names,
+   the FireWire GUID from this iPod's SysCfg as the serial number and a
+   description of an iPod classic, so that Finder sees an iPod classic and
+   syncs it. There is no Apple's disk mode to restart into: an iPod whose
+   SysCfg gives no GUID is shown to a computer as a plain drive instead
+   (usb_fallback.h) */
+#define USB_IPOD_IDENTITY
+
 /* Serial */
 #ifdef BOOTLOADER
 #if 0 /* Enable/disable LOGF_SERIAL for bootloader */

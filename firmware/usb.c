@@ -771,6 +771,13 @@ static void NORETURN_ATTR usb_thread(void)
                 disk_unmount_all();
                 try_reboot();
             }
+#elif defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
+            /* No Apple's disk mode to hand over to (the classic): the
+               description for the computer, which an iPod with its GUID
+               always has (usb_storage.c), as the plain drive needs none */
+            if(usb_host_present && exclusive_storage_requested
+               && !usb_fallback_plain())
+                usb_storage_load_ipod_xml();
 #endif
             if(usb_host_present && exclusive_storage_requested) {
                 usb_slave_mode(true);

@@ -872,7 +872,7 @@ static void read_about(void)
     volume_size(IF_MV(0,) &about.size_kib, &about.free_kib);
     about.kinds = disk_use_get(&about.audio, &about.photo_bytes);
 #if defined(USB_IPOD_IDENTITY) && !defined(SIMULATOR) \
-    && (defined(IPOD_VIDEO) || defined(IPOD_COLOR))
+    && (defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G))
     usb_storage_ipod_syscfg_text("SrNm", about.serial, sizeof(about.serial));
     usb_storage_ipod_syscfg_text("Mod#", about.model, sizeof(about.model));
 #elif defined(SIMULATOR)
