@@ -207,6 +207,9 @@ static void strip_draw(void)
     const unsigned fg = lcd_get_foreground();
     const int rows = bar_rows();
     const int y = STRIP_TOP + (STRIP_ROWS - rows) / 2;
+    /* for no scrolling line's step under it to go out over it (the slide's
+       reason, transition_run()) */
+    lcd_update_wait();
     draw_ground();
     draw_bar(y, rows);
     draw_suns(y, rows);

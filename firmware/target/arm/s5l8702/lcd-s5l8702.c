@@ -405,6 +405,17 @@ static void displaylcd_wait_dma(void)
         yield();
 }
 
+#ifdef HAVE_LCD_UPDATE_WAIT
+void lcd_update_wait(void)
+{
+    /* under the lock: an update another thread has begun, which may yield
+       for the DMA before it, copies and sends first, and is waited for */
+    mutex_lock(&lcd_mutex);
+    displaylcd_wait_dma();
+    mutex_unlock(&lcd_mutex);
+}
+#endif
+
 #ifdef HAVE_LCD_TINT
 /* count pixels from src to dst, each warmed by tint (lcd_set_tint()) as
    lcd_tint_pixel() warms it; both word-aligned, dst may be src

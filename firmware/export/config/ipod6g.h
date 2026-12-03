@@ -94,6 +94,12 @@
 /* Night Shift, Display's and Night Mode's: the pixels warmed on their way to
    the display (lcd_set_tint()), in the copy each update makes for its DMA */
 #define HAVE_LCD_TINT
+#ifndef SIMULATOR
+/* An update returns while its DMA still sends the copy, and the next one
+   waits for that DMA before copying: a thread that composes frames waits
+   first (lcd_update_wait()), for no other thread's drawing to go out in them */
+#define HAVE_LCD_UPDATE_WAIT
+#endif
 #endif
 
 /* Define this if the LCD can shut down */

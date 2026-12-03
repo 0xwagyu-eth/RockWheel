@@ -281,6 +281,10 @@ void transition_run(void)
     /* the new title and panel at once, the rest sliding; or the bar as long as
        the old one; or with Now Playing, all of both as they were */
     lcd_own_updates(true);
+    /* and before each frame: where an update returns while its DMA goes on,
+       the next waited for it after the frame was drawn, and a scrolling
+       line's step drawn meanwhile went out in the frame */
+    lcd_update_wait();
     if (moving.on)
         bar_draw(moving.from, bar_shift(0, width));
     if (top > 0 && !still && !whole)
@@ -299,6 +303,7 @@ void transition_run(void)
     {
         while (current_tick == now)
             yield();
+        lcd_update_wait();
         now = current_tick;
         t = MIN(now - start, SLIDE_TICKS);
         /* fast, then settling: an ease out of the third power */
