@@ -90,6 +90,12 @@
 #define LCD_DEPTH  16   /* pseudo 262.144 colors */
 #define LCD_PIXELFORMAT RGB565 /* rgb565 */
 
+#ifndef BOOTLOADER
+/* Night Shift, Display's and Night Mode's: the pixels warmed on their way to
+   the display (lcd_set_tint()), in the copy each update makes for its DMA */
+#define HAVE_LCD_TINT
+#endif
+
 /* Define this if the LCD can shut down */
 #define HAVE_LCD_SHUTDOWN
 

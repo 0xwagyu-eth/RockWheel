@@ -179,7 +179,7 @@ static void night_settings_off(bool by_schedule)
    over 6500 K's. A blackbody's values looked red rather than orange on the
    iPod Video's panel, so each is set again by the rule chosen there by eye
    at about 3000 K: green to the power 0.73, blue to 1.07, of its share. One
-   table for both iPods */
+   table for every iPod */
 static const unsigned char night_shift_gains[NIGHT_SHIFT_MAX / NIGHT_SHIFT_STEP][2] =
 {
     { 247, 227 }, /*  10 %, 5600 K */

@@ -405,6 +405,14 @@ static void displaylcd_wait_dma(void)
         yield();
 }
 
+#ifdef HAVE_LCD_TINT
+/* count pixels from src to dst, each warmed by tint (lcd_set_tint()) as
+   lcd_tint_pixel() warms it; both word-aligned, dst may be src
+   (lcd-asm-s5l8702.S) */
+extern void lcd_copy_tint(uint16_t *dst, const fb_data *src, int count,
+                          unsigned int tint);
+#endif
+
 /* A rectangle of the framebuffer to the display, as it is: with lcd_mutex
    held and the LCD powered */
 static void displaylcd_rect(int x, int y, int width, int height) ICODE_ATTR;
@@ -416,6 +424,10 @@ static void displaylcd_rect(int x, int y, int width, int height)
 #endif
     fb_data* p = FBADDR(x,y);
     uint16_t* out = lcd_dblbuf[0];
+#ifdef HAVE_LCD_TINT
+    /* read once: the rectangle goes out at one tint */
+    const unsigned int tint = lcd_tint;
+#endif
 
     // XXX: We contemplate the case where the LCD has entered SLEEP,
     //      the s5l_lcd_set_command_mode() writes LCD_CONFIG
@@ -428,6 +440,15 @@ static void displaylcd_rect(int x, int y, int width, int height)
     displaylcd_setup(x, y, width, height);
 
     /* Copy display bitmap to hardware */
+#ifdef HAVE_LCD_TINT
+    /* warmed as it's copied, whole rows from a word; else the rows copied as
+       they are, then warmed where they lie in lcd_dblbuf */
+    bool warmed = false;
+    if (tint && LCD_WIDTH == width && !((uintptr_t)p & 3)) {
+        lcd_copy_tint(out, p, pixels, tint);
+        warmed = true;
+    } else
+#endif
     if (LCD_WIDTH == width) {
         /* Write all lines at once */
         memcpy(out, p, pixels * 2);
@@ -439,6 +460,10 @@ static void displaylcd_rect(int x, int y, int width, int height)
             out += width;
         } while (--height);
     }
+#ifdef HAVE_LCD_TINT
+    if (tint && !warmed)
+        lcd_copy_tint(lcd_dblbuf[0], lcd_dblbuf[0], pixels, tint);
+#endif
 
 #if defined(HAVE_COMPOSITE_VIDEO_OUT) && !defined(BOOTLOADER)
     videoout_mirror_rgb565(lcd_dblbuf[0], x, y, width,
@@ -457,6 +482,15 @@ void lcd_update_rect(int x, int y, int width, int height)
        is over, the whole screen */
     if (lcd_update_held(&x, &y, &width, &height))
         return;
+#ifdef HAVE_LCD_TINT
+    /* after a change of tint, once: no part of the screen keeps the old */
+    if (lcd_tint_whole && lcd_tint_take_whole())
+    {
+        x = y = 0;
+        width = LCD_WIDTH;
+        height = LCD_HEIGHT;
+    }
+#endif
 
     /* FIXME: ISR()->panicf()->lcd_update() blocks forever */
     mutex_lock(&lcd_mutex);
