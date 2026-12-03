@@ -611,7 +611,7 @@
 </phrase>
 <phrase>
   id: LANG_CROSSFEED
-  desc: in Settings > Sound, the setting that feeds a little of each stereo channel into the other: named as a stereo setting (Stereo Crossfeed), with the language's own word for stereo; short, to fit beside its value (On, Off) on the iPod photo's rows of one line
+  desc: in Settings > Sound, the setting that feeds a little of each stereo channel into the other: named as a stereo setting (Stereo Crossfeed), with the language's own word for stereo; short, to fit beside its values (Off, Light, Medium, Strong) on the iPod photo's rows of one line
   user: core
   <source>
     *: "Stereo Crossfeed"
@@ -7192,58 +7192,58 @@
 </phrase>
 <phrase>
   id: LANG_CROSSFEED_DIRECT_GAIN
-  desc: in crossfeed settings
+  desc: deprecated
   user: core
   <source>
-    *: "Direct Gain"
+    *: ""
   </source>
   <dest>
-    *: "Rekta Gajno"
+    *: ""
   </dest>
   <voice>
-    *: "Rekta Gajno"
+    *: ""
   </voice>
 </phrase>
 <phrase>
   id: LANG_CROSSFEED_CROSS_GAIN
-  desc: in crossfeed settings
+  desc: deprecated
   user: core
   <source>
-    *: "Cross Gain"
+    *: ""
   </source>
   <dest>
-    *: "Transgajno"
+    *: ""
   </dest>
   <voice>
-    *: "Transgajno"
+    *: ""
   </voice>
 </phrase>
 <phrase>
   id: LANG_CROSSFEED_HF_ATTENUATION
-  desc: in crossfeed settings
+  desc: deprecated
   user: core
   <source>
-    *: "High-Frequency Attenuation"
+    *: ""
   </source>
   <dest>
-    *: "Alta-Frekvenco Atenuo"
+    *: ""
   </dest>
   <voice>
-    *: "Alta-Frekvenco Atenuo"
+    *: ""
   </voice>
 </phrase>
 <phrase>
   id: LANG_CROSSFEED_HF_CUTOFF
-  desc: in crossfeed settings
+  desc: deprecated
   user: core
   <source>
-    *: "High-Frequency Cutoff"
+    *: ""
   </source>
   <dest>
-    *: "Alta-Frekvenco Supertranĉo"
+    *: ""
   </dest>
   <voice>
-    *: "Alta-Frekvenco Supertranĉo"
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -7918,6 +7918,76 @@
   </dest>
   <voice>
     *: "Redukto de laciĝo"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SURROUND
+  desc: deprecated
+  user: core
+  <source>
+    *: ""
+  </source>
+  <dest>
+    *: ""
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SURROUND_FX1
+  desc: deprecated
+  user: core
+  <source>
+    *: ""
+  </source>
+  <dest>
+    *: ""
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SURROUND_FX2
+  desc: deprecated
+  user: core
+  <source>
+    *: ""
+  </source>
+  <dest>
+    *: ""
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SURROUND_METHOD2
+  desc: deprecated
+  user: core
+  <source>
+    *: ""
+  </source>
+  <dest>
+    *: ""
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SURROUND_MIX
+  desc: deprecated
+  user: core
+  <source>
+    *: ""
+  </source>
+  <dest>
+    *: ""
+  </dest>
+  <voice>
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -17730,5 +17800,75 @@
   <voice>
     *: none
     hold_button: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EFFECT_LIGHT
+  desc: a value of Settings > Sound > Stereo Crossfeed and of Surround, after Off: the effect's lightest level. One word beside both rows' names, so a form that agrees with both names or stands apart from them (an adverb, a level's word); short, as it goes beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Light"
+  </source>
+  <dest>
+    *: "Milda"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EFFECT_MEDIUM
+  desc: a value of Settings > Sound > Stereo Crossfeed and of Surround, after Light: the effect's middle level, in the same form as LANG_EFFECT_LIGHT and LANG_EFFECT_STRONG; short, as it goes beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Medium"
+  </source>
+  <dest>
+    *: "Meza"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EFFECT_STRONG
+  desc: a value of Settings > Sound > Stereo Crossfeed and of Surround, after Medium: the effect's strongest level, in the same form as LANG_EFFECT_LIGHT and LANG_EFFECT_MEDIUM; short, as it goes beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Strong"
+  </source>
+  <dest>
+    *: "Forta"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SOUND_SURROUND
+  desc: in Settings > Sound, the row under Stereo Crossfeed, Off or a level (Light, Medium, Strong): the part of the stereo spread across it given a slightly late copy of itself, so that music sounds wider and roomier, what is in the middle unchanged. The language's usual word for surround sound in a player's sound settings; short, to fit beside its value on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Surround"
+  </source>
+  <dest>
+    *: "Ĉirkaŭsono"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_SURROUND
+  desc: the hint in the band under Settings > Sound while Surround is selected, in three lines at most: what the user gets from it; the middle: what is centred in the stereo, a singer's voice, the bass
+  user: core
+  <source>
+    *: "Makes the stereo sound wider and roomier. Voices in the middle stay as they are."
+  </source>
+  <dest>
+    *: "Igas la stereofonion soni pli larĝa kaj spaca. Voĉoj en la mezo restas samaj."
+  </dest>
+  <voice>
+    *: ""
   </voice>
 </phrase>

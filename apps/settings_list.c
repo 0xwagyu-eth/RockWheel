@@ -828,18 +828,30 @@ static int32_t getlang_unit_0_is_off(int value, int unit)
         return TALK_ID(value,unit);
 }
 
-static void crossfeed_cross_set(int val)
+static void crossfeed_apply(void)
 {
-   (void)val;
-   dsp_set_crossfeed_cross_params(global_settings.crossfeed_cross_gain,
-                                  global_settings.crossfeed_hf_attenuation,
-                                  global_settings.crossfeed_hf_cutoff);
+    dsp_set_crossfeed_type(global_settings.crossfeed);
 }
 
-static void surround_set_factor(int val)
+void surround_apply(void)
 {
-    (void)val;
-    dsp_surround_set_cutoff(global_settings.surround_fx1, global_settings.surround_fx2);
+    dsp_surround_enable(global_settings.surround_level);
+    sound_set_surround_makeup(dsp_surround_precut());
+}
+
+/* each level heard at once as it's chosen, the row changing in place */
+static void crossfeed_changed(int value)
+{
+    (void)value;
+    dsp_change_heard_now(crossfeed_apply);
+}
+
+/* with its precut's makeup on the volume, made while the music is paused:
+   neither is heard on the other's music */
+static void surround_changed(int value)
+{
+    (void)value;
+    dsp_change_heard_now(surround_apply);
 }
 
 static void compressor_set(int val)
@@ -2433,27 +2445,13 @@ const struct settings_list settings[] = {
                    ID2P(LANG_CROSSFADE), ID2P(LANG_MIX)),
 #endif
 
-    /* crossfeed */
-    /* without "custom", whose delay colours what's in the middle */
+    /* crossfeed, by levels (enum crossfeed_type); Light is the old "meier",
+       which a config.cfg keeps. Rockbox's "custom", whose delay coloured
+       what's in the middle, is gone with its four settings. */
     CHOICE_SETTING(F_SOUNDSETTING, crossfeed, LANG_CROSSFEED, 0,"crossfeed",
-                   "off,meier", dsp_set_crossfeed_type, 2,
-                   ID2P(LANG_OFF), ID2P(LANG_ON)),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, crossfeed_direct_gain,
-                       LANG_CROSSFEED_DIRECT_GAIN, -15,
-                       "crossfeed direct gain", UNIT_DB, -60, 0, 5,
-                       db_format, get_dec_talkid,dsp_set_crossfeed_direct_gain),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, crossfeed_cross_gain,
-                       LANG_CROSSFEED_CROSS_GAIN, -60,
-                       "crossfeed cross gain", UNIT_DB, -120, -30, 5,
-                       db_format, get_dec_talkid, crossfeed_cross_set),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, crossfeed_hf_attenuation,
-                       LANG_CROSSFEED_HF_ATTENUATION, -160,
-                       "crossfeed hf attenuation", UNIT_DB, -240, -60, 5,
-                       db_format, get_dec_talkid, crossfeed_cross_set),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, crossfeed_hf_cutoff,
-                       LANG_CROSSFEED_HF_CUTOFF, 700,
-                       "crossfeed hf cutoff", UNIT_HERTZ, 500, 2000, 100,
-                       NULL, NULL, crossfeed_cross_set),
+                   "off,meier,medium,strong", crossfeed_changed, 4,
+                   ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
+                   ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
 
     /* equalizer */
     OFFON_SETTING(F_EQSETTING, eq_enabled, LANG_EQUALIZER_ENABLED, false,
@@ -2526,31 +2524,13 @@ const struct settings_list settings[] = {
     /* dithering */
     OFFON_SETTING(F_SOUNDSETTING, dithering_enabled, LANG_DITHERING, true,
                   "dithering enabled", dsp_dither_enable),
-    /* surround */
-     TABLE_SETTING(F_TIME_SETTING | F_SOUNDSETTING, surround_enabled,
-                  LANG_SURROUND, 0, "surround enabled", off,
-                  UNIT_MS, formatter_time_unit_0_is_off,
-                  getlang_time_unit_0_is_off,
-                  dsp_surround_enable, 6,
-                  0,5,8,10,15,30),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, surround_balance,
-                       LANG_BALANCE, 35,
-                       "surround balance", UNIT_PERCENT, 0, 99,
-                       1, NULL, NULL, dsp_surround_set_balance),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, surround_fx1,
-                       LANG_SURROUND_FX1, 3400,
-                       "surround_fx1", UNIT_HERTZ, 600, 8000,
-                       200, NULL, NULL, surround_set_factor),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, surround_fx2,
-                       LANG_SURROUND_FX2, 320,
-                       "surround_fx2", UNIT_HERTZ, 40, 400,
-                       40, NULL, NULL, surround_set_factor),
-    OFFON_SETTING(F_SOUNDSETTING, surround_method2, LANG_SURROUND_METHOD2, false,
-                  "side only", dsp_surround_side_only),
-    INT_SETTING_NOWRAP(F_SOUNDSETTING, surround_mix,
-                       LANG_SURROUND_MIX, 50,
-                       "surround mix", UNIT_PERCENT, 0, 100,
-                       5, NULL, NULL, dsp_surround_mix),
+    /* Surround, by levels (enum surround_level): the side-only Haas effect.
+       Rockbox's surround, a multi-tap delay of everything, is gone with its
+       six settings, which an old config.cfg's lines no longer set */
+    CHOICE_SETTING(F_SOUNDSETTING, surround_level, LANG_SOUND_SURROUND, 0,
+                   "surround", "off,light,medium,strong", surround_changed, 4,
+                   ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
+                   ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
     /* auditory fatigue reduction, kept off by settings_apply() */
     CHOICE_SETTING(F_SOUNDSETTING|F_NO_WRAP, afr_enabled,
                        LANG_AFR, 0,"afr enabled",

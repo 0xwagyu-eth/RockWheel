@@ -59,7 +59,7 @@ extern const struct menu_item_ex
 #ifdef HAVE_SCROBBLER
         lastfm_item,
 #endif
-        volume_limit, balance, crossfeed, afr_enabled, /* sound_menu.c  */
+        volume_limit, balance, crossfeed, surround, afr_enabled, /* sound_menu.c  */
         ipod_eq_menu, ipod_eq_row,                  /* eq_menu.c        */
 #ifdef HAVE_BACKLIGHT
         backlight_timeout, wake_screen_item, return_to_wps_item,

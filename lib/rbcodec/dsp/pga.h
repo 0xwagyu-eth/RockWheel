@@ -27,6 +27,7 @@ enum pga_gain_ids
 {
     PGA_EQ_PRECUT = 0,
     PGA_REPLAYGAIN,
+    PGA_SURROUND_PRECUT, /* while Surround is on (surround.c) */
     PGA_NUM_GAINS,
 };
 

@@ -20,15 +20,16 @@
 #ifndef CROSSFEED_H
 #define CROSSFEED_H
 
+/* Stereo Crossfeed's levels, the values of its setting (settings_list.c) */
 enum crossfeed_type
 {
     CROSSFEED_TYPE_NONE,
-    CROSSFEED_TYPE_MEIER,
-    CROSSFEED_TYPE_CUSTOM,
+    CROSSFEED_TYPE_LIGHT,   /* Jan Meier's circuit, the setting's old "meier" */
+    CROSSFEED_TYPE_MEDIUM,
+    CROSSFEED_TYPE_STRONG,
+    CROSSFEED_NUM_TYPES
 };
 
 void dsp_set_crossfeed_type(int type);
-void dsp_set_crossfeed_direct_gain(int gain);
-void dsp_set_crossfeed_cross_params(long lf_gain, long hf_gain, long cutoff);
 
 #endif /* CROSSFEED_H */

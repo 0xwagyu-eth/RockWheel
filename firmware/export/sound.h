@@ -48,6 +48,8 @@ void sound_set_volume_heard(int value);
 void sound_set_volume_muted(bool muted);
 /* How much the software EQ has cut the level by, for the analog volume to make up for */
 void sound_set_eq_makeup(int tenth_db);
+/* The same for Surround's precut (dsp_surround_precut()) */
+void sound_set_surround_makeup(int tenth_db);
 void sound_set_balance(int value);
 void sound_set_bass(int value);
 void sound_set_treble(int value);

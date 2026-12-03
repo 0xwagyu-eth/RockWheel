@@ -822,7 +822,8 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
 /* Settings in folders by subject, as an iPod nano 6G has them: all that the
    music sounds like in Sound, all of how it plays in Playback */
 MAKE_MENU(settings_sound, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_NOICON,
-          &ipod_eq_row, &replaygain_type, &volume_limit, &crossfeed, &balance);
+          &ipod_eq_row, &replaygain_type, &volume_limit, &crossfeed,
+          &surround, &balance);
 
 #ifdef HAVE_PITCHCONTROL
 /* music's Pitch: its values in a list, the one chosen with Select heard at

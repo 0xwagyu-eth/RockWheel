@@ -361,6 +361,9 @@ void settings_apply_skins(void);
 
 void settings_apply(bool read_disk);
 void settings_apply_pm_range(void);
+/* Surround's level to the DSP, and its precut's makeup to the volume
+   (settings_list.c) */
+void surround_apply(void);
 #if defined(HAVE_BACKLIGHT) && CONFIG_CHARGING
 /* the timeout on external power from Backlight's and Always On When
    Charging's values, which may be ones being chosen, to the backlight and
@@ -486,12 +489,15 @@ struct user_settings
     /* Replaygain */
     struct replaygain_settings replaygain_settings;
 
-    /* Crossfeed */
-    int crossfeed;                              /* crossfeed type */
-    unsigned int crossfeed_direct_gain;         /* dB x 10 */
-    unsigned int crossfeed_cross_gain;          /* dB x 10 */
-    unsigned int crossfeed_hf_attenuation;      /* dB x 10 */
-    unsigned int crossfeed_hf_cutoff;           /* Frequency in Hz */
+    /* Settings > Sound > Stereo Crossfeed: Off or a level, enum
+       crossfeed_type (crossfeed.h) */
+    int crossfeed;
+    /* unused: Rockbox's custom crossfeed, gone; kept where they are, so
+       that the fields after them keep their offsets */
+    unsigned int crossfeed_direct_gain;
+    unsigned int crossfeed_cross_gain;
+    unsigned int crossfeed_hf_attenuation;
+    unsigned int crossfeed_hf_cutoff;
 
     /* EQ */
     bool eq_enabled;            /* Enable equalizer */
@@ -1058,6 +1064,8 @@ struct user_settings
     int volume_adjust_norm_steps;
 #endif
 
+    /* unused: Rockbox's Haas surround, replaced by surround_level's; kept
+       where they are, so that the fields after them keep their offsets */
     int surround_enabled;
     int surround_balance;
     int surround_fx1;
@@ -1280,6 +1288,9 @@ struct user_settings
        iPod's single timer (backlight_timeout_plugged) */
     bool backlight_always_on_charging;
 #endif
+    /* Settings > Sound > Surround: Off or a level, enum surround_level
+       (surround.h): the side of the stereo widened by a late copy of it */
+    int surround_level;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

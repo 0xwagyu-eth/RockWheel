@@ -1026,7 +1026,6 @@ static void reset_hidden_settings(void)
 {
     static void * const hidden[] = {
         &global_settings.stereo_width,
-        &global_settings.surround_enabled,
         &global_settings.pbe,
         &global_settings.compressor_settings.threshold,
 #ifdef AUDIOHW_HAVE_BASS
@@ -1308,10 +1307,6 @@ void settings_apply(bool read_disk)
 #endif
     replaygain_update();
     dsp_set_crossfeed_type(global_settings.crossfeed);
-    dsp_set_crossfeed_direct_gain(global_settings.crossfeed_direct_gain);
-    dsp_set_crossfeed_cross_params(global_settings.crossfeed_cross_gain,
-                                   global_settings.crossfeed_hf_attenuation,
-                                   global_settings.crossfeed_hf_cutoff);
 
     /* Configure software equalizer, hardware eq is handled in audio_init();
        the user's presets read from the disk first, at boot and after USB */
@@ -1324,10 +1319,7 @@ void settings_apply(bool read_disk)
     }
 
     dsp_dither_enable(global_settings.dithering_enabled);
-    dsp_surround_set_balance(global_settings.surround_balance);
-    dsp_surround_set_cutoff(global_settings.surround_fx1, global_settings.surround_fx2);
-    dsp_surround_mix(global_settings.surround_mix);
-    dsp_surround_enable(global_settings.surround_enabled);
+    surround_apply();
     /* Fatigue Reduction cut 3 and 8 kHz after the EQ, undoing the presets made for
        earphones there, at a cost for every sample: off, as it is no longer in
        Settings, even where an older config.cfg turned it on */
