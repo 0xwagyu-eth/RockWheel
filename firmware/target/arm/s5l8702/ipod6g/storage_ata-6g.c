@@ -781,13 +781,10 @@ static int ata_power_up(void)
     return 0;
 }
 
-static void ata_power_down(void)
+/* the drive's power and pins off: ata_power_down()'s, and after a power-up
+   that failed, which left them on with ata_powered false */
+static void ata_power_cut(void)
 {
-    if (!ata_powered)
-        return;
-
-    logf("ata POWERDOWN %ld", current_tick);
-
     PCON(7) = 0;
     PCON(8) = 0;
     PCON(9) = 0;
@@ -795,6 +792,15 @@ static void ata_power_down(void)
     PCON(11) &= ~0xf;
     ide_power_enable(false);
     ata_powered = false;
+}
+
+static void ata_power_down(void)
+{
+    if (!ata_powered)
+        return;
+
+    logf("ata POWERDOWN %ld", current_tick);
+    ata_power_cut();
 }
 
 static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bool write)
@@ -923,7 +929,13 @@ static int ata_rw_chunk(uint64_t sector, uint32_t cnt, void* buffer, bool write)
    the step's own code above them) as ata.c's code for the same failure: -3
    the wait for RDY before the command, or CE-ATA's for idle or its command
    refused; -4 the status at the end; -5 the wait for DRQ; -6 an error in the
-   status as it began; -7 the DMA's end not coming, or CE-ATA's transfer */
+   status as it began; -7 the DMA's end not coming, or CE-ATA's transfer.
+   Only near ata.c's meanings, for health.log's readers: on CE-ATA every
+   transfer error is -7, "timeouts intrq" (its step's own code tells them
+   apart); -3 is reset and retried here, not counted as retried; an error
+   before DRQ is -6 here, -5 in ata.c; the bsy/rdy timeouts include 0.1 s
+   waits, ata.c's are 30 s and 10 s; a failed power-up a reset recovers
+   isn't counted */
 static int ata_chunk_code(int rc)
 {
     switch (rc & 3)
@@ -1028,7 +1040,7 @@ int ata_soft_reset(void)
     int rc;
     mutex_lock(&ata_mutex);
     if (!ata_powered)
-        PASS_RC(ata_power_up(), 1, 0);
+        PASS_RC_MTX(ata_power_up(), 1, 0, &ata_mutex);
     ata_set_active();
     if (ceata)
     {
@@ -1050,7 +1062,7 @@ int ata_soft_reset(void)
 int ata_hard_reset(void)
 {
     mutex_lock(&ata_mutex);
-    PASS_RC(ata_power_up(), 0, 0);
+    PASS_RC_MTX(ata_power_up(), 0, 0, &ata_mutex);
     ata_set_active();
     mutex_unlock(&ata_mutex);
     return 0;
@@ -1061,7 +1073,7 @@ static int ata_reset(void)
     int rc;
     mutex_lock(&ata_mutex);
     if (!ata_powered)
-        PASS_RC(ata_power_up(), 2, 0);
+        PASS_RC_MTX(ata_power_up(), 2, 0, &ata_mutex);
     ata_set_active();
     rc = ata_soft_reset();
     if (IS_ERR(rc))
@@ -1398,11 +1410,15 @@ int ata_event(long id, intptr_t data)
            comes on now, while it's looked at, rather than with what is read
            next. With data set (storage_wake_disk()) a hard disk spins up
            too, this thread waiting for it; a drive already on has its idle
-           time counted from now. One that fails to come on is powered up
-           again by the next transfer, as before. */
+           time counted from now. One that fails to come on is cut off
+           again, not left powered through a sleep with nothing to power it
+           down, and is powered up again by the next transfer, as before. */
         mutex_lock(&ata_mutex);
         if (!ata_powered && (data || ata_disk_isssd()))
-            ata_power_up();
+        {
+            if (IS_ERR(ata_power_up()))
+                ata_power_cut();
+        }
         else if (data && ata_powered)
             ata_set_active();
         mutex_unlock(&ata_mutex);
