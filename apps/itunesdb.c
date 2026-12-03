@@ -5527,7 +5527,9 @@ bool itunesdb_resumes(const char *path)
 #define ART_MAGIC       0x41494252 /* "RBIA" */
 /* 2: the format of each entry's frame, 3: and its album's slide, 4: and the
    covers of the slides, 5: slides of the larger size Cover Flow shows; 6, on
-   the classic: its slides and the pane's pictures of its 1060 frames */
+   the classic: its 1060 frames in formats[], and the pane's pictures of
+   them. Its slides of the 128 px frames are made again by their keys
+   (assign_slides()), not by this version. */
 #ifdef ITUNESDB_LARGE_REDUCED
 #define ART_VERSION     6
 #else
@@ -6465,6 +6467,14 @@ static void assign_slides(struct art_image *images, int art_count,
                 find_image(images, art_count, t->art);
             const struct art_format *f =
                 &art_hdr.formats[art_format_index(image->format)];
+#ifdef ITUNESDB_LARGE_REDUCED
+            /* the classic's, of the frame it is made of: one of the 128 px
+               frame, as before the 1060 was there or was taken, is made
+               again of the 1060 */
+            const int large = slide_large_format(image);
+            if (large >= 0)
+                f = &art_hdr.formats[large];
+#endif
             /* with the frame's size: Finder makes the large ones later, and
                a slide from a small one is made again when it has */
             uint64_t key = (uint64_t)t->album << 32
