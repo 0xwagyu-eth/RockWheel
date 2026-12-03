@@ -5526,14 +5526,15 @@ bool itunesdb_resumes(const char *path)
 #define ART_FILE        ROCKBOX_DIR "/itunesdb_art.dat"
 #define ART_MAGIC       0x41494252 /* "RBIA" */
 /* 2: the format of each entry's frame, 3: and its album's slide, 4: and the
-   covers of the slides, 5: slides of the larger size Cover Flow shows; 6, on
-   the classic: its 1060 frames in formats[], and the pane's pictures of
-   them. Its slides of the 128 px frames are made again by their keys
-   (assign_slides()), not by this version. */
+   covers of the slides, 5: slides of the larger size Cover Flow shows. The
+   classic's is one more, so that a bump here bumps it too: its 1060 frames
+   in formats[], and the pane's pictures of them. Its slides of the 128 px
+   frames are made again by their keys (assign_slides()), not by this. */
+#define ART_VERSION_ALL 5
 #ifdef ITUNESDB_LARGE_REDUCED
-#define ART_VERSION     6
+#define ART_VERSION     (ART_VERSION_ALL + 1)
 #else
-#define ART_VERSION     5
+#define ART_VERSION     ART_VERSION_ALL
 #endif
 #define ART_FORMATS     4
 /* Finder's larger frame of each of ART_FILE's entries, in their order, for
