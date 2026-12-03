@@ -234,8 +234,11 @@ struct embedded_cuesheet {
     enum character_encoding encoding;
 };
 
-/* where the embedded lyrics text is (ID3 USLT, MP4 (c)lyr); it is only
-   read when shown */
+/* where the embedded lyrics text is (ID3 USLT, MP4 (c)lyr, a Vorbis
+   comment, an APE item); it is only read when shown, by
+   embedded_lyrics_read(). pos is a file offset; in an Ogg track (by its
+   codectype) it is in a page of the comment packet and the size bytes go on
+   past the headers of the pages after it, which they don't count */
 struct embedded_lyrics {
     int size;
     off_t pos;
@@ -397,6 +400,8 @@ bool get_metadata_afmt(struct mp3entry* id3, int fd, const char* trackname, int 
 void adjust_mp3entry(struct mp3entry *entry, void *dest, const void *orig);
 void copy_mp3entry(struct mp3entry *dest, const struct mp3entry *orig);
 void wipe_mp3entry(struct mp3entry *id3);
+ssize_t embedded_lyrics_read(int fd, const struct mp3entry *id3, void *buf,
+                             size_t size);
 
 /* Called by the chapter readers with each chapter's start and its title as
  * UTF-8 */

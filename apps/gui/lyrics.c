@@ -136,13 +136,20 @@ static void decode(int n, enum character_encoding encoding)
 static bool read_embedded(const struct mp3entry *id3)
 {
     const struct embedded_lyrics *lyrics = &id3->embedded_lyrics;
-    int n = 0;
     int fd = open(id3->path, O_RDONLY);
     if (fd < 0)
         return false;
-    if (lseek(fd, lyrics->pos, SEEK_SET) == lyrics->pos)
-        n = read(fd, raw, MIN(lyrics->size, LYRICS_RAW_SIZE));
+    /* an Ogg track's across its pages: none if they aren't all there */
+    int n = embedded_lyrics_read(fd, id3, raw,
+                                 MIN(lyrics->size, LYRICS_RAW_SIZE));
     close(fd);
+    /* without the mark of a .lrc put in as it was */
+    if (lyrics->encoding == CHAR_ENC_UTF_8 && n >= 3
+        && raw[0] == 0xef && raw[1] == 0xbb && raw[2] == 0xbf)
+    {
+        n -= 3;
+        memmove(raw, raw + 3, n);
+    }
     if (n <= 0)
         return false;
     decode(n, lyrics->encoding);

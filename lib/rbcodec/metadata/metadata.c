@@ -588,6 +588,28 @@ void wipe_mp3entry(struct mp3entry *id3)
     memset(id3, 0, sizeof (struct mp3entry));
 }
 
+/* The first size bytes of the track's embedded lyrics into buf. Other
+   formats: the bytes as they are in the file; returns what read() returns.
+   An Ogg track: the value without the headers of the pages it goes on to,
+   only if all its recorded bytes are in the file; returns size or -1. */
+ssize_t embedded_lyrics_read(int fd, const struct mp3entry *id3, void *buf,
+                             size_t size)
+{
+    const off_t pos = id3->embedded_lyrics.pos;
+    switch (id3->codectype)
+    {
+        case AFMT_OGG_VORBIS:
+        case AFMT_SPEEX:
+        case AFMT_OPUS:
+            return ogg_read_packet_at(fd, pos, buf, size,
+                                      id3->embedded_lyrics.size);
+        default:
+            if (lseek(fd, pos, SEEK_SET) != pos)
+                return -1;
+            return read(fd, buf, size);
+    }
+}
+
 /* Glean what is possible from the filename alone - does not parse metadata */
 void fill_metadata_from_path(struct mp3entry *id3, const char *trackname)
 {

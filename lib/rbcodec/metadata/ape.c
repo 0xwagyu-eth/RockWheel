@@ -94,6 +94,7 @@ bool read_ape_tags(int fd, struct mp3entry* id3)
             + sizeof(id3->id3v1buf);
         unsigned int tag_remaining = header.length - APETAG_HEADER_LENGTH;
         unsigned int i;
+        int lyrics_rank = LYRICS_TAG_NONE; /* of the lyrics kept */
         /* each item is at least its header, so the tag's own length caps
            the count whatever the (file-given) item_count claims */
         unsigned int item_count = MIN(header.item_count,
@@ -145,7 +146,33 @@ bool read_ape_tags(int fd, struct mp3entry* id3)
 
             tag_remaining -= r + item.length;
 
-            if (APETAG_ITEM_TYPE(item.flags) == 0)
+            const int lyrics = APETAG_ITEM_TYPE(item.flags) == 0 ?
+                               lyrics_tag(name) : LYRICS_TAG_NONE;
+            if (lyrics != LYRICS_TAG_NONE)
+            {
+                /* read from the file when shown: only its start now, to
+                   tell synced from plain */
+                const off_t start = lseek(fd, 0, SEEK_CUR);
+                const long head = MIN(item.length, (long)sizeof(value) - 1);
+                if (start < 0 || read(fd, value, head) != head
+                    || lseek(fd, start + item.length, SEEK_SET) < 0)
+                {
+                    return false;
+                }
+                value[head] = '\0';
+
+                /* synced, else LYRICS, else UNSYNCED; ties to the first */
+                const int rank = lyrics_tag_rank(lyrics, value);
+                if (item.length > 0 && rank > lyrics_rank)
+                {
+                    lyrics_rank = rank;
+                    id3->has_embedded_lyrics = true;
+                    id3->embedded_lyrics.pos = start;
+                    id3->embedded_lyrics.size = item.length;
+                    id3->embedded_lyrics.encoding = CHAR_ENC_UTF_8;
+                }
+            }
+            else if (APETAG_ITEM_TYPE(item.flags) == 0)
             {
                 long len;
 
