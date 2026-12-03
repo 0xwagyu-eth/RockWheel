@@ -798,9 +798,12 @@ static void init(void)
     crash_log_boot();
     night_mode_boot();
 
+/* Not on the iPods (IPOD_4G_PAD): Hold at power-on is their bootloader's way
+   to Apple's firmware, and a Hold slid on after the bootloader had looked
+   cleared every setting here. Their "clear settings on hold" stays in the
+   settings, unused, so that user_settings keeps its layout */
 #if defined(BUTTON_REC) || \
     (CONFIG_KEYPAD == GIGABEAT_PAD) || \
-    (CONFIG_KEYPAD == IPOD_4G_PAD) || \
     (CONFIG_KEYPAD == IRIVER_H10_PAD)
     if (global_settings.clear_settings_on_hold &&
 #ifdef SETTINGS_RESET
