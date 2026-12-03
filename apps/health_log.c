@@ -881,16 +881,30 @@ static int sleep_line(char *line, size_t size, const struct sleep_log *l)
     return len;
 }
 
+/* health_sleep_flush()'s: the sleep going on, just begun, not given */
+static bool sleep_flush;
+
 /* all of them into text, its length; 0 for none */
 static int sleep_lines(char *text, size_t size)
 {
-    const int n = powermgmt_sleep_log(sleep_logs, ARRAYLEN(sleep_logs));
+    const int n = powermgmt_sleep_log(sleep_logs, ARRAYLEN(sleep_logs),
+                                      !sleep_flush);
     int len = 0;
     for (int i = 0; i < n && size - len > SLEEP_LINE_MAX; i++)
         len += sleep_line(text + len, SLEEP_LINE_MAX, &sleep_logs[i]);
     return len;
 }
 #endif /* HAVE_SLEEP_LOG */
+
+#ifdef HAVE_SLEEP_LOG
+void health_sleep_flush(void)
+{
+    /* read before the flush's first wait, its writes */
+    sleep_flush = true;
+    health_flush();
+    sleep_flush = false;
+}
+#endif
 
 #ifdef HAVE_USB_SESSION_LINE
 /* The disk's time with the computer, as it was given back and mounted

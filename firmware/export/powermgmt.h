@@ -254,11 +254,13 @@ struct sleep_log
     struct sleep_log_battery start, stop;
     short hourly_mv[SLEEP_LOG_HOURS];
 };
-/* The ended sleeps not yet written, oldest first, then a copy of the one
-   going on (its end not SLEEP_END_USE) if USB is connected or a power-off is
-   on its way, as at the flushes that write them: their number, max at most.
-   From a thread of the CPU, as health.log's flush. */
-int powermgmt_sleep_log(struct sleep_log *logs, int max);
+/* The ended sleeps not yet written, oldest first, then, with going_on, a
+   copy of the one going on (its end not SLEEP_END_USE) if USB is connected
+   or a power-off is on its way, as at the flushes that write them: their
+   number, max at most. Not going_on at a sleep's own flush (SYS_SLEEP_FLUSH),
+   where that sleep has just begun, on a charger's USB power too. From a
+   thread of the CPU, as health.log's flush. */
+int powermgmt_sleep_log(struct sleep_log *logs, int max, bool going_on);
 /* the ended ones the last call gave, written: dropped */
 void powermgmt_sleep_log_written(void);
 #endif

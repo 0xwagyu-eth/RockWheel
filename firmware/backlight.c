@@ -264,7 +264,8 @@ static void backlight_lcd_sleep_countdown(bool start)
     int timeout = lcd_sleep_timeout;
     /* asleep, the Video's LCD sleeps at once, this called as its fade ends;
        the classic's within a second of its PMU's fade's end, from
-       backlight_timeout_handler(), this being called as that fade begins */
+       backlight_timeout_handler(), this being called as that fade begins,
+       as with Keep Picture Off */
 #if defined(LCD_SLEEPS_ASLEEP) \
     && (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM)
     if (powermgmt_asleep())
@@ -278,6 +279,10 @@ static void backlight_lcd_sleep_countdown(bool start)
             /* Ensure lcd_sleep() is called from backlight_thread() */
 #if (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM)
             queue_post(&backlight_queue, LCD_SLEEP, 0);
+#elif defined(HAVE_BACKLIGHT_HW_LIT)
+            /* the classic's at the next timeout, after its PMU's fade: put
+               to sleep under the fading light, the LCD shows white */
+            lcd_sleep_timer = 1;
 #else
             lcd_sleep();
 #endif
@@ -748,11 +753,12 @@ void backlight_thread(void)
                        setting: by its timeout it stayed lit a whole one,
                        and with Always On, which has none, until the sleep
                        ended. Lit, it stays a few seconds for the refusal's
-                       message; dark already, do_backlight_off() at once
-                       puts the LCD that SYS_POWEROFF woke to sleep again.
-                       Either is a new time dark for backlight_off_since(),
-                       counted as one even if dark already: only Return to
-                       Now Playing reads it, and only with music playing. */
+                       message; dark already, do_backlight_off() puts the LCD
+                       that SYS_POWEROFF woke to sleep again, at once (the
+                       classic's within a second). Either is a new time dark
+                       for backlight_off_since(), counted as one even if dark
+                       already: only Return to Now Playing reads it, and only
+                       with music playing. */
                     if (backlight_lit_now())
                     {
                         if (backlight_timer <= 0
@@ -915,6 +921,14 @@ static void backlight_timeout_handler(void)
     else if(lcd_sleep_timer > 0)
     {
         lcd_sleep_timer -= BACKLIGHT_THREAD_TIMEOUT;
+#if defined(HAVE_BACKLIGHT_HW_LIT) \
+    && (CONFIG_BACKLIGHT_FADING != BACKLIGHT_FADING_PWM)
+        /* the classic's: never under its light, still fading out or lit
+           again: tried again at the next timeout */
+        if(lcd_sleep_timer <= 0 && !backlight_out())
+            lcd_sleep_timer = 1;
+        else
+#endif
         if(lcd_sleep_timer <= 0
 #if CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_PWM
            /* as at LCD_SLEEP: not under the light, which a fade's end may

@@ -71,6 +71,11 @@ void health_note_free(void);
    connects and at power off, and as the iPod falls asleep (SYS_SLEEP_FLUSH,
    misc.c); not during use */
 void health_flush(void);
+#ifdef HAVE_SLEEP_LOG
+/* SYS_SLEEP_FLUSH's: health_flush(), the sleep just begun not written as
+   going on (powermgmt_sleep_log()) */
+void health_sleep_flush(void);
+#endif
 
 /* As the computer lets the disk go, the volume mounted again: the time it
    had it is left out of the next line of the CPU's clocks, the USB stack's

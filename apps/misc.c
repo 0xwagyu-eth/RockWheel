@@ -1073,7 +1073,11 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
 #ifdef HAVE_CODEC_COP
             codec_cop_note_counts();
 #endif
+#ifdef HAVE_SLEEP_LOG
+            health_sleep_flush();
+#else
             health_flush();
+#endif
             call_storage_idle_notifys(true);
             return 0;
         }

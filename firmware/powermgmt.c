@@ -1696,12 +1696,13 @@ static void sleep_log_woken(void)
     sleep_logs_total++;
 }
 
-int powermgmt_sleep_log(struct sleep_log *logs, int max)
+int powermgmt_sleep_log(struct sleep_log *logs, int max, bool going_on)
 {
     int n = MIN(sleep_logs_n, max);
     memcpy(logs, sleep_logs, n * sizeof(*logs));
     sleep_logs_given = sleep_logs_total - sleep_logs_n + n;
-    if (sleeping && n < max && (shutdown_timeout || usb_inserted()))
+    if (going_on && sleeping && n < max
+        && (shutdown_timeout || usb_inserted()))
     {
         struct sleep_log *l = &logs[n++];
         *l = sleep_log_now;

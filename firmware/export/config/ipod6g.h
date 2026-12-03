@@ -107,7 +107,8 @@
 #define HAVE_LCD_SLEEP
 #define HAVE_LCD_SLEEP_SETTING
 /* The target tells whether its light is on, its PMU's fade out included
-   (backlight_hw_lit(), backlight-6g.c): in the iPod's sleep the LCD sleeps
+   (backlight_hw_lit(), backlight-6g.c): the LCD never sleeps under it, which
+   would show white, Keep Picture Off included; in the iPod's sleep it sleeps
    whatever Keep Picture says, as the iPod Video's does, once the light is
    out (backlight.c) */
 #define HAVE_BACKLIGHT_HW_LIT
