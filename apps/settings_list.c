@@ -1914,8 +1914,9 @@ const struct settings_list settings[] = {
 /* use this setting for user code even if there's no exchangable battery
  * support enabled */
 #if BATTERY_CAPACITY_INC > 0
-#if defined(IPOD_VIDEO) && !defined(SIMULATOR)
-    /* its easier to leave this one un-macro()ed for the time being */
+#if (defined(IPOD_VIDEO) || defined(IPOD_6G)) && !defined(SIMULATOR)
+    /* its easier to leave this one un-macro()ed for the time being; the
+       default by the model, thin or thick (battery_default_capacity()) */
     { F_T_INT|F_DEF_ISFUNC|F_INT_SETTING, &global_settings.battery_capacity,
         LANG_BATTERY_CAPACITY, FUNCTYPE(battery_default_capacity),
         "battery capacity" , {
@@ -1924,12 +1925,12 @@ const struct settings_list settings[] = {
                   .unit = UNIT_MAH, .step = BATTERY_CAPACITY_INC,
                   .min = BATTERY_CAPACITY_MIN, .max = BATTERY_CAPACITY_MAX,
                   .formatter = NULL, .get_talk_id = NULL }}}},
-#else /* IPOD_VIDEO */
+#else /* IPOD_VIDEO || IPOD_6G */
     INT_SETTING(0, battery_capacity, LANG_BATTERY_CAPACITY,
                 BATTERY_CAPACITY_DEFAULT, "battery capacity", UNIT_MAH,
                 BATTERY_CAPACITY_MIN, BATTERY_CAPACITY_MAX,
                 BATTERY_CAPACITY_INC, NULL, NULL, set_battery_capacity),
-#endif /* IPOD_VIDEO */
+#endif /* IPOD_VIDEO || IPOD_6G */
 #endif
 #ifdef HAVE_IDLE_SLEEP
     /* the hours of sleep on battery before it turns off, Auto by Battery

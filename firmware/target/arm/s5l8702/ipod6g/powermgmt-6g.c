@@ -24,6 +24,11 @@
 #include "power.h"
 #include "audiohw.h"
 #include "adc-target.h"
+#ifndef BOOTLOADER
+#include <string.h>
+#include "system.h"
+#include "usb.h"
+#endif
 
 unsigned short battery_level_disksafe = 3500;
 
@@ -70,5 +75,22 @@ void lineout_set(bool enable)
 {
     /* Call audio hardware driver implementation */
     audiohw_enable_lineout(enable);
+}
+#endif
+
+#ifndef BOOTLOADER
+/* Battery Capacity's default (settings_list.c): Apple's model number in the
+   SysCfg tells the thick 160 GB of 2007, MB145 and MB150, whose battery is
+   850 mAh, from the thin ones, whose is 550; its first letter, M or another,
+   isn't looked at. One that can't be read is taken as thin. A bigger battery
+   put in is set by hand, as on the Video. */
+int battery_default_capacity(void)
+{
+    char model[17];
+    if (usb_storage_ipod_syscfg_text("Mod#", model, sizeof(model))
+        && strlen(model) >= 5
+        && (!memcmp(model + 1, "B145", 4) || !memcmp(model + 1, "B150", 4)))
+        return BATTERY_CAPACITY_DEFAULT_THICK;
+    return BATTERY_CAPACITY_DEFAULT_THIN;
 }
 #endif

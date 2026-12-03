@@ -181,7 +181,11 @@
  *
  * It's possible to buy 3rd party batteries up to 3000mAh.
  */
-#define BATTERY_CAPACITY_DEFAULT 550 /* default battery capacity */
+#define BATTERY_CAPACITY_DEFAULT 550 /* only for variable initialisation */
+/* Battery Capacity's default by the model in SysCfg, as the iPod Video's
+   goes by its RAM (battery_default_capacity(), powermgmt-6g.c) */
+#define BATTERY_CAPACITY_DEFAULT_THIN  550
+#define BATTERY_CAPACITY_DEFAULT_THICK 850 /* the 160 GB of 2007 */
 #define BATTERY_CAPACITY_MIN     300 /* min. capacity selectable */
 #define BATTERY_CAPACITY_MAX     3000 /* max. capacity selectable */
 #define BATTERY_CAPACITY_INC      10 /* capacity increment */
@@ -196,6 +200,14 @@
 #define CURRENT_NORMAL     18  /* playback @48MHz clock, backlight off */
 #define CURRENT_BACKLIGHT  23  /* maximum brightness */
 #define CURRENT_RECORD      2  /* FIXME: placeholder value */
+/* The most the iPod draws from its battery, lit, playing at 216 MHz with
+   the hard disk seeking. PROVISIONAL, from no measurement or sheet of the
+   classic's: the disk about 400 (a 1.8" drive of the Video's Toshiba family,
+   1.1 to 1.3 W at 3.3 V), the rest about 100 (CURRENT_NORMAL's 18, the light's
+   23, the boost). A flash card draws far less, so the limit only allows a
+   faster fall than it needs. The level shown on battery falls no faster than
+   this would take a percent (powermgmt.c). */
+#define CURRENT_MAX_DRAW  500
 
 /* define this if the unit can be powered or charged via USB */
 #define HAVE_USB_POWER
