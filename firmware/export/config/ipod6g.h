@@ -264,8 +264,11 @@
    description of an iPod classic, so that Finder sees an iPod classic and
    syncs it. There is no Apple's disk mode to restart into: an iPod whose
    SysCfg gives no GUID is shown to a computer as a plain drive instead
-   (usb_fallback.h) */
+   (usb_fallback.h). Not in the bootloader's USB mode, which has neither
+   the GUID nor the description to go with Apple's names */
+#ifndef BOOTLOADER
 #define USB_IPOD_IDENTITY
+#endif
 
 /* Serial */
 #ifdef BOOTLOADER
