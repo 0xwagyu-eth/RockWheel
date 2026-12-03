@@ -94,6 +94,21 @@ static int legacy_codepage(int n)
     return high * 3 > letters ? WIN_1251 : WIN_1252;
 }
 
+/* n less a UTF-8 character cut at its end, as the 8 KB read cuts a
+   longer text */
+static int utf8_whole(int n)
+{
+    int i = n;
+    while (i > 0 && n - i < 3 && (raw[i - 1] & 0xc0) == 0x80)
+        i--;
+    if (i == 0)
+        return n;
+    unsigned char c = raw[i - 1];
+    int len = (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 :
+              (c & 0xf8) == 0xf0 ? 4 : 1;
+    return n - (i - 1) < len ? i - 1 : n;
+}
+
 /* the text from raw[] as UTF-8 */
 static void decode(int n, enum character_encoding encoding)
 {
@@ -110,6 +125,7 @@ static void decode(int n, enum character_encoding encoding)
             end = iso_decode_ex(raw, end, -1, n, sizeof(text) - 1);
             break;
         default:
+            n = utf8_whole(n);
             memcpy(text, raw, n);
             end += n;
             break;
