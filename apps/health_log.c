@@ -54,11 +54,13 @@
 #define HAVE_FILE_LINES /* file_get_counters(), font_get_failures() */
 #endif
 
-#if defined(HAVE_USBSTACK) && CONFIG_USBOTG == USBOTG_ARC \
+#if defined(HAVE_USBSTACK) && (CONFIG_USBOTG == USBOTG_ARC \
+    || CONFIG_USBOTG == USBOTG_DESIGNWARE) \
     && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "usb_drv.h"
 #include "usb.h"
-#define HAVE_USB_COUNTERS /* firmware/target/arm/usb-drv-arc.c is built */
+/* firmware/target/arm/usb-drv-arc.c or drivers/usb-designware.c is built */
+#define HAVE_USB_COUNTERS
 #endif
 
 #if defined(HAVE_FAT_LINES) && defined(HAVE_USBSTACK) \
@@ -275,6 +277,7 @@ static int usb_line(char *line, size_t size)
     const unsigned int untold = 0;
 #endif
 
+#if CONFIG_USBOTG == USBOTG_ARC
     usb_seen = c->resets + c->error_ints + c->halted + c->buffer_errors
                + c->xact_errors + c->prime_failed + untold;
     if (usb_seen == usb_noted)
@@ -284,6 +287,14 @@ static int usb_line(char *line, size_t size)
                 " %u; not taken %u", current_tick / HZ, c->resets,
                 c->error_ints, c->halted, c->buffer_errors, c->xact_errors,
                 c->prime_failed);
+#else
+    usb_seen = c->resets + c->ahb_errors + c->timeouts + untold;
+    if (usb_seen == usb_noted)
+        return 0;
+    int len = snprintf(line, size, "%ld usb: resets in use %u; AHB errors"
+                " %u; control transfers timed out %u", current_tick / HZ,
+                c->resets, c->ahb_errors, c->timeouts);
+#endif
     if (untold && len < (int)size)
         len += snprintf(line + len, size - len, "; connections ended with"
                         " a disk write failure untold %u", untold);

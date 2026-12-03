@@ -135,6 +135,17 @@ struct usb_drv_counters
     unsigned int prime_failed;  /* transfers the controller didn't take */
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
+#elif CONFIG_USBOTG == USBOTG_DESIGNWARE
+/* What went wrong on the bus since boot (usb-designware.c), as the ARC's */
+struct usb_drv_counters
+{
+    unsigned int resets;        /* bus resets of a connection in use, as
+                                   the ARC's counts them */
+    unsigned int ahb_errors;    /* the endpoints' DMA's AHB errors */
+    unsigned int timeouts;      /* control transfers to the host that it
+                                   didn't take in time */
+};
+const struct usb_drv_counters *usb_drv_get_counters(void);
 #endif
 #ifdef USB_HAS_ISOCHRONOUS
 /* returns the last received frame number (the 11-bit number contained in the last SOF):
