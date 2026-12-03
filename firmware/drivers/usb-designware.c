@@ -822,7 +822,8 @@ static void usb_dw_abort_endpoint(int epnum, enum usb_dw_epdir epdir)
     }
 }
 
-/* written in the interrupt only */
+/* written in the interrupt, and the two flags cleared by usb_dw_init() with
+   it masked */
 static struct usb_drv_counters counters;
 static bool bulk_done; /* a transfer other than control since the last bus reset */
 /* A bus reset after such transfers, counted only once a transfer other than
@@ -1270,6 +1271,11 @@ static void usb_dw_init(void)
 
     /* Disable IRQ during setup */
     usb_dw_target_disable_irq();
+
+    /* a connection's first reset begins it: left set from the last
+       connection, this counted that reset as one of a connection in use */
+    bulk_done = false;
+    reset_pending = false;
 
     /* Enable OTG clocks */
     usb_dw_target_enable_clocks();
