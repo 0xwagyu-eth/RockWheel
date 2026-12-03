@@ -78,7 +78,9 @@
 #ifndef STOCK_BOOT_LOGO
 #error "the quiet start draws the boot logo: STOCK_BOOT_LOGO is not defined"
 #endif
-#include "bitmaps/bootlogo.h"
+/* the same picture packed by bmp2rb -p (bootloader.make), as the bootloader
+   has to stay small (config/ipod6g.h) */
+#include "bitmaps/bootlogo_packed.h"
 #endif
 
 #define ERR_RB      0
@@ -101,6 +103,47 @@ extern uint32_t _movestart;
 extern uint32_t start_loc;
 
 extern int line;
+
+#ifdef QUIET_BOOT
+/* The boot logo where Rockbox's start draws it, pixel for pixel as lcd_bmp()
+   draws a native picture: the transparent colour leaves the frame as it is,
+   and the replace colour takes the foreground. bmp2rb -p's groups, row after row:
+   n < 128 is n+1 indices as they are, n >= 128 one index n-125 times */
+static void draw_boot_logo(void)
+{
+    const int x0 = (LCD_WIDTH - BMPWIDTH_bootlogo_packed) / 2;
+    const unsigned char *src = bootlogo_packed;
+    int left = BMPWIDTH_bootlogo_packed * BMPHEIGHT_bootlogo_packed;
+    int row = 0, col = 0;
+    fb_data *dst = FBADDR(x0, STOCK_BOOT_LOGO_Y);
+
+    while (left > 0)
+    {
+        const bool repeat = *src >= 128;
+        int n = repeat ? *src++ - 125 : *src++ + 1;
+        if (n > left)
+            n = left;
+        left -= n;
+        while (n--)
+        {
+            const unsigned int pixel = bootlogo_packed_palette[*src];
+            if (pixel != TRANSPARENT_COLOR)
+                *dst = pixel == REPLACEWITHFG_COLOR ? lcd_get_foreground()
+                                                    : pixel;
+            dst++;
+            if (!repeat)
+                src++;
+            if (++col == BMPWIDTH_bootlogo_packed)
+            {
+                col = 0;
+                dst = FBADDR(x0, STOCK_BOOT_LOGO_Y + ++row);
+            }
+        }
+        if (repeat)
+            src++;
+    }
+}
+#endif /* QUIET_BOOT */
 
 #ifndef S5L87XX_DEVELOPMENT_BOOTLOADER
 #ifdef HAVE_BOOTLOADER_USB_MODE
@@ -1098,8 +1141,7 @@ void main(void)
 #endif
 
 #ifdef QUIET_BOOT
-    lcd_bmp(&bm_bootlogo, (LCD_WIDTH - BMPWIDTH_bootlogo) / 2,
-            STOCK_BOOT_LOGO_Y);
+    draw_boot_logo();
 #endif
     lcd_update();
     sleep(HZ/40);  /* wait for lcd update */

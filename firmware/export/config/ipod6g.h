@@ -354,6 +354,16 @@
 #define STOCK_BOOT_LOGO
 #define STOCK_BOOT_LOGO_Y 81
 
+#ifdef BOOTLOADER
+/* Keep the bootloader small: it runs from IRAM, where one of 113,984 B left
+   under 5 KB free, and the installer needs unused NOR for it. So an
+   exception shows its address and a panic its message, neither the call
+   chain, and the bootloader draws only the mono system font and pictures
+   without an alpha channel */
+#define DISABLE_BACKTRACE
+#define DISABLE_ALPHA_BITMAP
+#endif
+
 #ifndef BOOTLOADER
 /* Six thread slots more than the 17. Made at boot: the main, backlight,
    storage, USB, scroll, power, database, audio, buffering, codec, playlist,
