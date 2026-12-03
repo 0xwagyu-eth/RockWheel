@@ -328,6 +328,12 @@ enum itunesdb_cover_reason {
    the photo's 1013) and the one Updating Library makes, as the menus' pane
    shows it */
 #define ITUNESDB_LARGE_SIDE LCD_HEIGHT
+#ifdef IPOD_6G
+/* The iPod classic's large frame, Finder's 1060, is 320x320: the pane shows
+   it at 240, reduced as it is loaded (itunesdb.c, large_reduced()), and
+   Cover Flow's slides are made of it halved (slide_large_format()) */
+#define ITUNESDB_LARGE_REDUCED
+#endif
 
 /* the cover Finder made for the file at path: none, as if Finder had made
    none, for a song of an album whose frames were all noise (cover_noise.h),
@@ -346,6 +352,10 @@ struct itunesdb_large_art {
     bool turned;        /* stored a quarter turn anticlockwise, as Finder
                            stores the iPod photo's format 1013: load() turns
                            it upright (square only) */
+#ifdef ITUNESDB_LARGE_REDUCED
+    bool reduced;       /* stored at four thirds of width by height, as the
+                           classic's 1060: load() reduces it */
+#endif
 };
 bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art);
 /* That frame of the cover at art, whichever's it is, Finder's or one made on

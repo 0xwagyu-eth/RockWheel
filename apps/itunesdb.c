@@ -189,7 +189,11 @@ static void note_art_song(int track, uint64_t dbid)
 /* Records start anywhere in a sector. Read from where the sector starts
    into an aligned buffer, the storage driver takes it all in one go;
    otherwise it goes a sector at a time through a buffer of its own */
+#if defined(MAX_PHYS_SECTOR_SIZE) && MAX_PHYS_SECTOR_SIZE > 2048
+#define READ_ALIGN      MAX_PHYS_SECTOR_SIZE /* the classic's 4 KB sectors */
+#else
 #define READ_ALIGN      2048  /* the largest sector there is */
+#endif
 #define CACHE_SIZE      65536 /* a multiple of READ_ALIGN */
 /* reads of files read through: 1 KB reads of the state and ids files took
    400 disk commands a sync */
@@ -5521,11 +5525,14 @@ bool itunesdb_resumes(const char *path)
 /* where each track's cover is, by path hash */
 #define ART_FILE        ROCKBOX_DIR "/itunesdb_art.dat"
 #define ART_MAGIC       0x41494252 /* "RBIA" */
-#define ART_VERSION     5   /* 2: the format of each entry's frame,
-                               3: and its album's slide,
-                               4: and the covers of the slides,
-                               5: slides of the larger size Cover Flow
-                                  shows */
+/* 2: the format of each entry's frame, 3: and its album's slide, 4: and the
+   covers of the slides, 5: slides of the larger size Cover Flow shows; 6, on
+   the classic: its slides and the pane's pictures of its 1060 frames */
+#ifdef ITUNESDB_LARGE_REDUCED
+#define ART_VERSION     6
+#else
+#define ART_VERSION     5
+#endif
 #define ART_FORMATS     4
 /* Finder's larger frame of each of ART_FILE's entries, in their order, for
    the menus' cover: a format the iPod's own covers don't have, which Finder
@@ -5538,6 +5545,23 @@ bool itunesdb_resumes(const char *path)
 #define LARGE_MAGIC     0x4c494252 /* "RBIL" */
 #define LARGE_VERSION   2   /* 2: the sum of the index it goes with */
 #define LARGE_PIXELS    (LCD_HEIGHT * LCD_HEIGHT) /* the most of a picture */
+#ifdef ITUNESDB_LARGE_REDUCED
+/* The classic's 1060 frames, 320x320, more than LARGE_PIXELS: a picture of
+   up to a third more each way is taken, its sides multiples of 4, and loaded
+   three quarters of its size (reduce_row()) */
+#define LARGE_REDUCED_SIDE (ITUNESDB_LARGE_SIDE * 4 / 3)
+static inline bool large_reduced(uint32_t width, uint32_t height)
+{
+    return width * height > LARGE_PIXELS && width <= LARGE_REDUCED_SIDE
+           && height <= LARGE_REDUCED_SIDE && !(width % 4) && !(height % 4);
+}
+#define LARGE_TAKEN(width, height) \
+    ((uint32_t)(width) * (height) <= LARGE_PIXELS \
+     || large_reduced(width, height))
+#else
+#define LARGE_TAKEN(width, height) \
+    ((uint32_t)(width) * (height) <= LARGE_PIXELS)
+#endif
 #define FRAME_SIDE      200
 #ifdef IPOD_COLOR
 /* The iPod photo's full-screen photo format, which its description also lists
@@ -5552,6 +5576,12 @@ bool itunesdb_resumes(const char *path)
 #endif
 #define FRAME_MAX       (FRAME_SIDE * FRAME_SIDE) /* the iPod Video's largest covers */
 #define SMALL_FRAME_MAX (100 * 100)  /* what they are checked against */
+#ifdef ITUNESDB_LARGE_REDUCED
+/* and the classic's 128 px frames, its slides' (slide_large_format()) */
+#define SMALL_RAW_PIXELS (128 * 128)
+#else
+#define SMALL_RAW_PIXELS SMALL_FRAME_MAX
+#endif
 /* Cover Flow's slides, one an album, made after the import from the cover
    of one of its first tracks: column after column as PictureFlow draws
    them, each in a slot of its own behind a header that says which it is */
@@ -5736,7 +5766,8 @@ struct art_image {
 #define COVERS_MAGIC     0x56434252 /* "RBCV" */
 #define COVERS_VERSION   3
 /* a frame's place: whole sectors, so that it's one read */
-#define COVER_SLOT       ((off_t)ALIGN_UP(FRAME_MAX * sizeof(fb_data), 2048))
+#define COVER_SLOT       ((off_t)ALIGN_UP(FRAME_MAX * sizeof(fb_data), \
+                                          READ_ALIGN))
 /* the numbers of their slides, past Finder's, which have 16 bits */
 #define COVER_SLIDE_BASE (1 << 20)
 /* places at most: a file's offsets stop at 2 GB, and a table read damaged
@@ -6041,7 +6072,7 @@ static bool read_image(off_t pos, off_t end, struct art_image *image)
                 && frames[i].vpad < frames[i].height && frames[i].vpad <= 255
                 && width >= 2 && height >= 2
                 && (!turned || width == height)
-                && width * height <= LARGE_PIXELS
+                && LARGE_TAKEN(width, height)
                 && pitch <= 2 * LCD_WIDTH
                 && frames[i].size == pitch * rows * 2
                 && (!large_hdr.format
@@ -6058,6 +6089,14 @@ static bool read_image(off_t pos, off_t end, struct art_image *image)
                 image->large.x = frames[i].hpad;
                 image->large.y = frames[i].vpad;
                 image->large.file = frames[i].file;
+#ifdef ITUNESDB_LARGE_REDUCED
+                /* a whole frame that halves into the frame's room: a format
+                   of the index, for the slides (slide_large_format()) */
+                if (!frames[i].hpad && !frames[i].vpad
+                    && !(width % 2) && !(height % 2)
+                    && (width / 2) * (height / 2) <= FRAME_MAX)
+                    art_format_of(frames[i].format, width, height);
+#endif
             }
             continue;
         }
@@ -6290,6 +6329,32 @@ static int count_albums(const uint32_t *order, int n)
     return albums;
 }
 
+#ifdef ITUNESDB_LARGE_REDUCED
+/* the classic's slide sources: of an image's 1060 frame, read halved
+   (get_slide_frame()), checked against its 128 px frame, as the Video's 200
+   px frames against their 100 px ones. The index of the large frame's format
+   in formats[], if its picture is that whole frame and its frame of the
+   lists fits small_raw; -1 for the image's frames as on the Video. */
+static int slide_large_format(const struct art_image *image)
+{
+    if (!image->large.file || image->large.x || image->large.y
+        || image->large.width != large_hdr.pitch)
+        return -1;
+    int large = -1, small = -1;
+    for (uint32_t i = 0; i < art_hdr.nformats; i++)
+    {
+        const struct art_format *f = &art_hdr.formats[i];
+        if (f->format == large_hdr.format && f->width == image->large.width
+            && f->height == image->large.height)
+            large = i;
+        if (f->format == image->format
+            && f->width * f->height <= SMALL_RAW_PIXELS)
+            small = i;
+    }
+    return small >= 0 ? large : -1;
+}
+#endif
+
 /* an album's slide: what it can be made of, from the first of its tracks */
 static void set_slide_sources(struct art_slide *slide,
                               struct art_image *images, int art_count,
@@ -6300,6 +6365,19 @@ static void set_slide_sources(struct art_slide *slide,
     {
         const struct art_image *image = find_image(images, art_count,
                                                    db.tracks[order[i]].art);
+#ifdef ITUNESDB_LARGE_REDUCED
+        const int large = slide_large_format(image);
+        if (large >= 0)
+        {
+            slide->source[i].large.offset = image->large.offset;
+            slide->source[i].large.file = image->large.file;
+            slide->source[i].large.format = large;
+            slide->source[i].small.offset = image->offset;
+            slide->source[i].small.file = image->file;
+            slide->source[i].small.format = art_format_index(image->format);
+            continue;
+        }
+#endif
         slide->source[i].large.offset = image->offset;
         slide->source[i].large.file = image->file;
         slide->source[i].large.format = art_format_index(image->format);
@@ -6927,6 +7005,11 @@ static char frame_path[64];     /* where the frame is from, "" for none */
 static uint32_t frame_offset;
 /* whether frame_buf is noise (cover_noise.h): -1 not told yet */
 static int8_t frame_noise = -1;
+#ifdef ITUNESDB_LARGE_REDUCED
+/* frame_buf is a large frame halved (get_slide_frame()), which get_frame()
+   doesn't take for the frame at its place */
+static bool frame_halved;
+#endif
 /* The albums found with covers of noise, for health.log: how many, and the
    first NOISE_NAMED of them by their slides, from 1, each once */
 #define NOISE_NAMED 4
@@ -7326,7 +7409,7 @@ bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art)
     /* as read_image() takes them, for a file that was damaged; the same
        checks as finder_entry_shown()'s */
     if (!read_it || !e.file || e.width < 2 || e.height < 2
-        || (uint32_t)e.width * e.height > LARGE_PIXELS
+        || !LARGE_TAKEN(e.width, e.height)
         || e.x + e.width > large_hdr.pitch
         || (size_t)snprintf(art->path, sizeof(art->path),
                             ARTWORK_DIR "/F%lu_%lu.ithmb",
@@ -7340,6 +7423,15 @@ bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art)
     art->width = e.width;
     art->height = e.height;
     art->turned = large_format_turned(large_hdr.format);
+#ifdef ITUNESDB_LARGE_REDUCED
+    /* the size load() gives */
+    art->reduced = large_reduced(e.width, e.height);
+    if (art->reduced)
+    {
+        art->width = e.width / 4 * 3;
+        art->height = e.height / 4 * 3;
+    }
+#endif
     return art->width == art->height || !art->turned;
 }
 
@@ -7358,9 +7450,18 @@ static void turn_square(fb_data *p, int n)
         }
 }
 
+#ifdef ITUNESDB_LARGE_REDUCED
+static int load_reduced(const struct itunesdb_large_art *art, int y,
+                        int rows, fb_data *pixels, bool whole);
+#endif
+
 int itunesdb_load_large_art(const struct itunesdb_large_art *art,
                             void *pixels)
 {
+#ifdef ITUNESDB_LARGE_REDUCED
+    if (art->reduced)
+        return load_reduced(art, 0, art->height, pixels, true);
+#endif
     const size_t row = art->pitch * sizeof(fb_data);
     const int rows_most = (sizeof(frame_raw) - 2 * READ_ALIGN) / row;
     if (rows_most < 1)
@@ -7427,6 +7528,11 @@ int itunesdb_load_large_art(const struct itunesdb_large_art *art,
 int itunesdb_load_large_art_rows(const struct itunesdb_large_art *art,
                                  int y, int rows, void *pixels)
 {
+#ifdef ITUNESDB_LARGE_REDUCED
+    if (art->reduced)
+        return y < 0 || rows < 1 || y + rows > art->height ? -1
+               : load_reduced(art, y, rows, pixels, false);
+#endif
     const size_t row = art->pitch * sizeof(fb_data);
     const int rows_most = (sizeof(frame_raw) - 2 * READ_ALIGN) / row;
     const int n = art->width;
@@ -7521,17 +7627,29 @@ static const fb_data *read_frame(const struct itunesdb_art *art,
     return ok ? (const fb_data *)(raw + skip) : NULL;
 }
 
+/* RGB565 spread over 32 bits, green up in the top half, so that there is
+   room above each channel to scale all three with one multiply */
+#define SPREAD_MASK 0x07e0f81f
+#define SPREAD(p)   (((uint32_t)(p) << 16 | (p)) & SPREAD_MASK)
+#define UNSPREAD(x) ((fb_data)((x) >> 16 | (x)))
+
 /* the frame, read only when it isn't the one read last */
 static const fb_data *get_frame(const struct itunesdb_art *art)
 {
     if (art->width * art->height > FRAME_MAX)
         return NULL;
     if (frame_buf && frame_offset == art->offset
+#ifdef ITUNESDB_LARGE_REDUCED
+        && !frame_halved
+#endif
         && !strcmp(frame_path, art->path))
         return frame_buf;
 
     frame_path[0] = '\0';
     frame_noise = -1;
+#ifdef ITUNESDB_LARGE_REDUCED
+    frame_halved = false;
+#endif
     frame_buf = read_frame(art, frame_raw, sizeof(frame_raw));
     if (!frame_buf)
         return NULL;
@@ -7539,6 +7657,106 @@ static const fb_data *get_frame(const struct itunesdb_art *art)
     frame_offset = art->offset;
     return frame_buf;
 }
+
+#ifdef ITUNESDB_LARGE_REDUCED
+/* the mean of four pixels a pixel, of two rows of a frame into one */
+#define HALVE_ROUND 0x00401002 /* 2 in each channel, to round */
+static void halve_row(const fb_data *a, const fb_data *b, fb_data *out,
+                      int width)
+{
+    for (int x = 0; x < width; x++, a += 2, b += 2)
+        *out++ = UNSPREAD(((SPREAD(a[0]) + SPREAD(a[1]) + SPREAD(b[0])
+                            + SPREAD(b[1]) + HALVE_ROUND) >> 2)
+                          & SPREAD_MASK);
+}
+
+/* The frame at art, too large for the room, halved each way into frame_raw:
+   its rows read a band at a time behind the half made. A band that is noise
+   as _rows() tells one (cover_noise.h), the stored pixels' tests that
+   halving would blur, makes it noise (frame_noise); the halved frame is told
+   by noise_of() else. NULL if a read failed. */
+static const fb_data *read_halved(const struct itunesdb_art *art)
+{
+    const int w = art->width / 2, h = art->height / 2;
+    const size_t made = ALIGN_UP(w * h * sizeof(fb_data), 512);
+    const size_t row = art->width * sizeof(fb_data);
+    const int band = (int)((sizeof(frame_raw) - made - 2 * READ_ALIGN) / row)
+                     & ~1;
+    if (band < 2 || made > sizeof(frame_raw))
+        return NULL;
+    unsigned char *raw = frame_raw + made;
+    fb_data *out = (fb_data *)frame_raw;
+    const int fd = open(art->path, O_RDONLY);
+    bool ok = fd >= 0, noise = false;
+    for (int r = 0; ok && r < art->height; r += band)
+    {
+        const int count = MIN(band, art->height - r);
+        const off_t from = (off_t)art->offset + (off_t)r * row;
+        const off_t start = from & ~(off_t)(READ_ALIGN - 1);
+        const size_t skip = from - start, size = count * row;
+        const size_t want = (skip + size + READ_ALIGN - 1)
+                            & ~(size_t)(READ_ALIGN - 1);
+        /* the last frame of a file may end before the sector does */
+        ok = lseek(fd, start, SEEK_SET) == start
+             && read(fd, raw, want) >= (ssize_t)(skip + size);
+        const fb_data *stored = (const fb_data *)(raw + skip);
+        if (ok && !noise
+            && (cover_noise_score(stored, art->width, count, 1, art->width,
+                                  COVER_NOISE_FRAME) >= COVER_NOISE_FRAME
+                || cover_noise_records(stored, art->width, count, art->width,
+                                       COVER_NOISE_RECORDS)
+                   >= COVER_NOISE_RECORDS))
+            noise = true;
+        for (int k = 0; ok && k < count; k += 2)
+            halve_row(stored + k * art->width, stored + (k + 1) * art->width,
+                      out + ((r + k) >> 1) * w, w);
+    }
+    if (fd >= 0)
+    {
+        if (!ok)
+            health_tally("cover frames read short");
+        close(fd);
+    }
+    if (!ok)
+        return NULL;
+    if (noise)
+    {
+        health_tally("cover frames that looked like noise");
+        frame_noise = 1;
+    }
+    return out;
+}
+
+/* A slide's frame (slide_frame()): as get_frame()'s, but a large one, the
+   classic's 1060 that slide_large_format() gave, read halved, art then of
+   the halved size. art as art_place() gave it. */
+static const fb_data *get_slide_frame(struct itunesdb_art *art)
+{
+    if (art->width * art->height <= FRAME_MAX)
+        return get_frame(art);
+    if ((art->width | art->height) & 1
+        || (art->width / 2) * (art->height / 2) > FRAME_MAX)
+        return NULL;
+    if (!frame_buf || frame_offset != art->offset || !frame_halved
+        || strcmp(frame_path, art->path))
+    {
+        frame_path[0] = '\0';
+        frame_noise = -1;
+        frame_halved = false;
+        frame_buf = read_halved(art);
+        if (!frame_buf)
+            return NULL;
+        frame_halved = true;
+        strmemccpy(frame_path, art->path, sizeof(frame_path));
+        frame_offset = art->offset;
+    }
+    art->width /= 2;
+    art->height /= 2;
+    return frame_buf;
+}
+#else
+#define get_slide_frame get_frame
+#endif
 
 /* The lags of the stride test (cover_noise.h) for a frame width pixels a
    row: the widths of the index's other formats and the large frame's
@@ -7586,12 +7804,6 @@ static bool frame_is_noise(const struct itunesdb_art *art,
         frame_noise = noise_of(frame, art);
     return frame_noise;
 }
-
-/* RGB565 spread over 32 bits, green up in the top half, so that there is
-   room above each channel to scale all three with one multiply */
-#define SPREAD_MASK 0x07e0f81f
-#define SPREAD(p)   (((uint32_t)(p) << 16 | (p)) & SPREAD_MASK)
-#define UNSPREAD(x) ((fb_data)((x) >> 16 | (x)))
 
 /* from a towards b by f in 32nds, every channel at once */
 static inline uint32_t lerp32(uint32_t a, uint32_t b, unsigned f)
@@ -7740,6 +7952,113 @@ static void shrink_frame(const fb_data *frame, int stride, int fw, int fh,
         }
     }
 }
+
+#ifdef ITUNESDB_LARGE_REDUCED
+/* Row py of a group of three of a reduced picture, from rows a and b of the
+   four stored for it (load_reduced()): each pixel the mean of the stored
+   ones it covers, as a box of four thirds a side does, by 3:1, 2:2 and 1:3
+   each way. Spread, a pixel's sixteen weights fit each channel's room. */
+#define REDUCE_ROUND 0x01004008 /* 8 in each channel, to round */
+static void reduce_row(const fb_data *a, const fb_data *b, int py,
+                       fb_data *out, int width)
+{
+    const uint32_t wa = 3 - py, wb = 1 + py;
+    for (int x = 0; x < width; x += 3, a += 4, b += 4)
+    {
+        for (int p = 0; p < 3; p++)
+        {
+            const uint32_t top = SPREAD(a[p]) * (3 - p)
+                                 + SPREAD(a[p + 1]) * (1 + p);
+            const uint32_t bottom = SPREAD(b[p]) * (3 - p)
+                                    + SPREAD(b[p + 1]) * (1 + p);
+            *out++ = UNSPREAD(((top * wa + bottom * wb + REDUCE_ROUND) >> 4)
+                              & SPREAD_MASK);
+        }
+    }
+}
+
+/* Rows y to y + rows - 1 of a reduced picture (art->reduced), its width a
+   row, into pixels: its stored rows read through the covers' own room a band
+   at a time, four for every three. Whole, for the pane: each band's stored
+   rows told noise by stride, of bands about as tall, and the picture as
+   load() tells it; a band, for a car's cover: its stored rows as _rows()
+   tells a band. The bytes, or -1. */
+static int load_reduced(const struct itunesdb_large_art *art, int y,
+                        int rows, fb_data *pixels, bool whole)
+{
+    const int stored_width = art->width / 3 * 4;
+    const size_t row = art->pitch * sizeof(fb_data);
+    /* the groups of four stored rows the rows wanted are of */
+    const int first = y / 3 * 4;
+    const int last = ((y + rows - 1) / 3 + 1) * 4;
+    int band = (int)((sizeof(frame_raw) - 2 * READ_ALIGN) / row) & ~3;
+    if (band < 4)
+        return -1;
+    const int bands = (last - first + band - 1) / band;
+    band = ((last - first + bands - 1) / bands + 3) & ~3;
+    lock_art();
+    frame_path[0] = '\0';
+    const int fd = open(art->path, O_RDONLY);
+    bool ok = fd >= 0, of_noise = false;
+    if (!ok)
+        health_tally("pane frames not opened");
+    int out = y / 3 * 3; /* the row the band's first group gives */
+    for (int r = first; ok && r < last; r += band)
+    {
+        const int count = MIN(band, last - r);
+        const off_t from = (off_t)art->offset + (off_t)(art->y + r) * row;
+        const off_t start = from & ~(off_t)(READ_ALIGN - 1);
+        const size_t skip = from - start, size = count * row;
+        const size_t want = (skip + size + READ_ALIGN - 1)
+                            & ~(size_t)(READ_ALIGN - 1);
+        /* the last frame of a file may end before the sector does */
+        ok = lseek(fd, start, SEEK_SET) == start
+             && read(fd, frame_raw, want) >= (ssize_t)(skip + size);
+        const fb_data *stored = (const fb_data *)(frame_raw + skip);
+        if (ok && (whole ? stride_noise(stored, art->pitch, count)
+                   : (cover_noise_score(stored + art->x, stored_width, count,
+                                        1, art->pitch, COVER_NOISE_FRAME)
+                          >= COVER_NOISE_FRAME
+                      || cover_noise_records(stored + art->x, stored_width,
+                                             count, art->pitch,
+                                             COVER_NOISE_RECORDS)
+                         >= COVER_NOISE_RECORDS)))
+        {
+            of_noise = true;
+            ok = false;
+        }
+        for (int k = 0; ok && k < count; k += 4, out += 3)
+        {
+            const fb_data *s = stored + k * art->pitch + art->x;
+            for (int p = 0; p < 3; p++)
+            {
+                if (out + p >= y && out + p < y + rows)
+                    reduce_row(s + p * art->pitch, s + (p + 1) * art->pitch,
+                               p, pixels + (out + p - y) * art->width,
+                               art->width);
+            }
+        }
+    }
+    if (fd >= 0)
+    {
+        if (!ok && !of_noise)
+            health_tally("pane frames read short");
+        close(fd);
+    }
+    mutex_unlock(&art_lock);
+    /* a picture of noise is none (cover_noise.h): the pane takes the 128 px
+       frame then, the car the same */
+    if (ok && whole
+        && cover_noise_frame(pixels, art->width, art->height, art->width))
+    {
+        ok = false;
+        of_noise = true;
+    }
+    if (of_noise)
+        health_tally("pane frames that looked like noise");
+    return ok ? (int)(rows * art->width * sizeof(fb_data)) : -1;
+}
+#endif /* ITUNESDB_LARGE_REDUCED */
 
 static void lock_art(void)
 {
@@ -7987,7 +8306,7 @@ int itunesdb_load_slide(const struct itunesdb_art *art, void *buf,
 
 /* a slot: its header, and the slide behind it with the rest blank */
 static unsigned char slide_slot[SLIDE_SLOT] STORAGE_ALIGN_ATTR;
-static unsigned char small_raw[SMALL_FRAME_MAX * sizeof(fb_data)
+static unsigned char small_raw[SMALL_RAW_PIXELS * sizeof(fb_data)
                                + 2 * READ_ALIGN] STORAGE_ALIGN_ATTR;
 
 /* the mean difference in brightness, about 0 to 187, from which frames are
@@ -8120,7 +8439,7 @@ static const fb_data *slide_frame(const struct art_slide *slide,
         struct itunesdb_art small;
         if (!f->file || !art_place(f->format, f->file, f->offset, art))
             break;
-        const fb_data *frame = get_frame(art);
+        const fb_data *frame = get_slide_frame(art);
         bool large = frame && !frame_empty(frame, art, empty);
         if (large && frame_is_noise(art, frame))
         {
@@ -8205,7 +8524,7 @@ static const fb_data *slide_frame(const struct art_slide *slide,
         const struct art_frame *f = &slide->source[unchecked].large;
         if (art_place(f->format, f->file, f->offset, art))
         {
-            const fb_data *frame = get_frame(art);
+            const fb_data *frame = get_slide_frame(art);
             if (!frame)
                 *failed = true;
             else if (!frame_empty(frame, art, empty)
@@ -8261,7 +8580,7 @@ static bool unsure_same(int index_fd, uint32_t i, uint16_t made)
     lock_art();
     if (f->file && art_place(f->format, f->file, f->offset, &art))
     {
-        const fb_data *frame = get_frame(&art);
+        const fb_data *frame = get_slide_frame(&art);
         if (frame)
             sums[0] = frame_sum(frame, &art);
     }
@@ -8541,7 +8860,7 @@ static bool slide_made_of_noise(int fd, int index_fd, uint32_t i, uint64_t key)
     bool large_noise = false;
     if (f->file && art_place(f->format, f->file, f->offset, &art))
     {
-        const fb_data *frame = get_frame(&art);
+        const fb_data *frame = get_slide_frame(&art);
         large_noise = frame && frame_is_noise(&art, frame);
     }
     /* the small one: noise, or a picture the unsure slide was made of */
@@ -11626,6 +11945,9 @@ static bool find_large_slot(uint32_t slot, int frame_w, int frame_h,
     large->width = lw;
     large->height = lh;
     large->turned = false;
+#ifdef ITUNESDB_LARGE_REDUCED
+    large->reduced = false;
+#endif
     return true;
 }
 
@@ -11936,6 +12258,9 @@ static bool finder_find_large(const char *path, const struct itunesdb_art *art,
     large->width = lw;
     large->height = lh;
     large->turned = false;
+#ifdef ITUNESDB_LARGE_REDUCED
+    large->reduced = false;
+#endif
     return true;
 }
 
@@ -11968,7 +12293,7 @@ static uint8_t *finder_own(void)
 static bool finder_entry_shown(const struct large_entry *e)
 {
     return e->file && e->width >= 2 && e->height >= 2
-           && (uint32_t)e->width * e->height <= LARGE_PIXELS
+           && LARGE_TAKEN(e->width, e->height)
            && e->x + e->width <= large_hdr.pitch
            && (e->width == e->height || !large_format_turned(large_hdr.format));
 }
