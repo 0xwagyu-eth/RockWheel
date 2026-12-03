@@ -84,6 +84,9 @@ static const bool ata_error_srst = true;
 
 static int ata_reset(void);
 
+/* since boot, for ata_get_counters() and health.log, in ata.c's terms */
+static struct ata_counters counters;
+
 #include "ata-common.c"
 
 static uint16_t ata_read_cbr(uint32_t volatile* reg)
@@ -109,7 +112,10 @@ static int ata_wait_for_not_bsy(long timeout)
         if (!(csd & BIT(7)))
             return 0;
         if (TIMEOUT_EXPIRED(startusec, timeout))
+        {
+            counters.bsy_timeouts++;
             RET_ERR(0);
+        }
         yield();
     }
 }
@@ -124,7 +130,10 @@ static int ata_wait_for_rdy(long timeout)
         if (dad & BIT(6))
             return 0;
         if (TIMEOUT_EXPIRED(startusec, timeout))
+        {
+            counters.rdy_timeouts++;
             RET_ERR(1);
+        }
         yield();
     }
 }
@@ -910,12 +919,49 @@ static int ata_rw_chunk(uint64_t sector, uint32_t cnt, void* buffer, bool write)
     return rc;
 }
 
+/* A chunk's error (ata_rw_chunk_internal(): its step in the low two bits,
+   the step's own code above them) as ata.c's code for the same failure: -3
+   the wait for RDY before the command, or CE-ATA's for idle or its command
+   refused; -4 the status at the end; -5 the wait for DRQ; -6 an error in the
+   status as it began; -7 the DMA's end not coming, or CE-ATA's transfer */
+static int ata_chunk_code(int rc)
+{
+    switch (rc & 3)
+    {
+        case 0:
+            return -3;
+        case 1:
+            if (ceata)
+                return -3;
+            return ((rc >> 2) & 3) == 1 ? -6 : -5;
+        case 2:
+            return -7;
+        default:
+            return -4;
+    }
+}
+
+/* a chunk's error, a reset and a retry following it, as ata.c counts its
+   -4 to -7 */
+static void ata_count_retry(int rc)
+{
+    const int code = ata_chunk_code(rc);
+    if (code <= -4)
+        counters.retried[-code - 4]++;
+}
+
 static int ata_transfer_sectors(uint64_t sector, int count, void* buffer, int write)
 {
-    if (!ata_powered)
-        ata_power_up();
+    const bool was_on = ata_powered;
+    /* the transfer tried all the same, its resets powering up again: if it
+       fails, it is counted as ata.c's that couldn't wake the drive (-2) */
+    const bool woke_failed = !ata_powered && IS_ERR(ata_power_up());
     if (sector + count > total_sectors)
+    {
+        counters.failed[0]++;
         RET_ERR(0);
+    }
+    const long began = current_tick;
     ata_set_active();
     if (ata_dma && write)
         commit_dcache();
@@ -932,7 +978,10 @@ static int ata_transfer_sectors(uint64_t sector, int count, void* buffer, int wr
         int rc = -1;
         rc = ata_rw_chunk(sector, cnt, buffer, write);
         if (rc && ata_error_srst)
+        {
+            ata_count_retry(rc);
             ata_reset();
+        }
         if (rc && ata_retries)
         {
             void* buf = buffer;
@@ -945,17 +994,29 @@ static int ata_transfer_sectors(uint64_t sector, int count, void* buffer, int wr
                 {
                     rc = ata_rw_chunk(sect, 1, buf, write);
                     if (rc && ata_error_srst)
+                    {
+                        ata_count_retry(rc);
                         ata_reset();
+                    }
                 }
                 if (rc)
                     break;
                 buf += log_sector_size;
             }
         }
+        if (rc)
+            counters.failed[(woke_failed ? 2 : -ata_chunk_code(rc)) - 1]++;
         PASS_RC(rc, 1, 1);
         buffer += log_sector_size * cnt;
         sector += cnt;
         count -= cnt;
+    }
+    /* not one that began with a power-up */
+    if (was_on)
+    {
+        const long took = current_tick - began;
+        if (took > counters.longest[write != 0])
+            counters.longest[write != 0] = took;
     }
     ata_set_active();
     return 0;
@@ -1172,6 +1233,11 @@ long ata_last_disk_activity(void)
     return ata_last_activity_value;
 }
 
+const struct ata_counters *ata_get_counters(void)
+{
+    return &counters;
+}
+
 int ata_init(void)
 {
     mutex_init(&ata_mutex);
@@ -1325,6 +1391,21 @@ int ata_event(long id, intptr_t data)
     else if (id == Q_STORAGE_SLEEP)
     {
         ata_last_activity_value = current_tick - ata_sleep_timeout + HZ / 5;
+    }
+    else if (id == Q_STORAGE_WAKE_AHEAD)
+    {
+        /* the screen has lit: flash, which only its power-up keeps waiting,
+           comes on now, while it's looked at, rather than with what is read
+           next. With data set (storage_wake_disk()) a hard disk spins up
+           too, this thread waiting for it; a drive already on has its idle
+           time counted from now. One that fails to come on is powered up
+           again by the next transfer, as before. */
+        mutex_lock(&ata_mutex);
+        if (!ata_powered && (data || ata_disk_isssd()))
+            ata_power_up();
+        else if (data && ata_powered)
+            ata_set_active();
+        mutex_unlock(&ata_mutex);
     }
     else if (id == SYS_USB_CONNECTED)
     {

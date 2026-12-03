@@ -32,10 +32,10 @@
 #include "powermgmt.h"
 #include "health_log.h"
 
-#if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_PLATFORM & PLATFORM_NATIVE) \
-    && !defined(IPOD_6G)
+#if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "ata.h"
-#define HAVE_ATA_COUNTERS /* firmware/drivers/ata.c is built */
+/* firmware/drivers/ata.c is built, or the classic's storage_ata-6g.c */
+#define HAVE_ATA_COUNTERS
 #endif
 
 #if CONFIG_PLATFORM & PLATFORM_NATIVE
