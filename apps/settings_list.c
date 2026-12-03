@@ -3285,6 +3285,12 @@ const struct settings_list settings[] = {
                   "main menu shuffle songs", NULL),
     OFFON_SETTING(0, main_menu_shuffle_albums, LANG_SHUFFLE_ALBUMS, false,
                   "main menu shuffle albums", NULL),
+#ifdef HAVE_IDLE_SLEEP
+    OFFON_SETTING(0, main_menu_sleep, LANG_SLEEP, false,
+                  "main menu sleep", NULL),
+#endif
+    OFFON_SETTING(0, main_menu_turn_off, LANG_TURN_OFF, false,
+                  "main menu turn off", NULL),
 #endif
     /* Settings > Now Playing Menu: all of it, as it was */
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_COVER_FLOW], LANG_COVER_FLOW, true,

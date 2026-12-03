@@ -1341,6 +1341,14 @@ MENUITEM_RETURNVALUE(audiobooks_item, ID2P(LANG_AUDIOBOOKS), GO_TO_AUDIOBOOKS,
                         item_callback, Icon_Audio);
 MENUITEM_RETURNVALUE(compilations_item, ID2P(LANG_COMPILATIONS),
                         GO_TO_COMPILATIONS, item_callback, Icon_Audio);
+/* Sleep and Turn Off, if Settings > Main Menu has them: each acts at once, as
+   Settings > Turn Off does, and the main menu stays, to wake on */
+#ifdef HAVE_IDLE_SLEEP
+MENUITEM_FUNCTION(sleep_item, MENU_EXITAFTERTHISMENU, ID2P(LANG_SLEEP),
+                  sleep_from_menu, item_callback, Icon_NOICON);
+#endif
+MENUITEM_FUNCTION(turn_off_root_item, MENU_EXITAFTERTHISMENU, ID2P(LANG_TURN_OFF),
+                  turn_off, item_callback, Icon_NOICON);
 #endif
 MENUITEM_RETURNVALUE(rocks_browser, ID2P(LANG_PLUGINS), GO_TO_BROWSEPLUGINS,
                         NULL, Icon_Plugin);
@@ -1422,6 +1430,10 @@ static struct menu_table menu_table[] = {
     { "genres", &genres_item },
     { "composers", &composers_item },
     { "audiobooks", &audiobooks_item },
+#ifdef HAVE_IDLE_SLEEP
+    { "sleep", &sleep_item },
+#endif
+    { "turn_off", &turn_off_root_item },
 #endif
     { "wps", &wps_item },
     { "settings", &menu_ },
@@ -1518,7 +1530,7 @@ void root_menu_set_default(void* setting, void* defaultval)
     char order[] = "bookmarks, database, cover_flow, search, playlists, artists, "
                    "albums, compilations, songs, podcasts, genres, composers, "
                    "audiobooks, photos, extras, radio, settings, shuffle_songs, "
-                   "shuffle, wps";
+                   "shuffle, sleep, turn_off, wps";
 #else
     char order[] = "bookmarks, database, photos, extras, radio, settings, shuffle_songs, shuffle, wps";
 #endif
@@ -1579,6 +1591,12 @@ static bool main_menu_has(const struct menu_item_ex *item)
     if (item == &shuffle_songs_item)
         return global_settings.main_menu_show[MAIN_MENU_SHUFFLE_SONGS]
                && !global_settings.main_menu_shuffle_albums;
+#ifdef HAVE_IDLE_SLEEP
+    if (item == &sleep_item)
+        return global_settings.main_menu_sleep;
+#endif
+    if (item == &turn_off_root_item)
+        return global_settings.main_menu_turn_off;
     for (unsigned i = 0; i < ARRAYLEN(main_menu_rows); i++)
     {
         if (main_menu_rows[i].item != item)

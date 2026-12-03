@@ -25890,3 +25890,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SLEEP
+  desc: an item of the main menu, after Shuffle Songs, hidden until Settings > Main Menu shows it, and its row there: puts the iPod to sleep at once, as a held Play does: the screen dark, the music paused. Apple's own word for it on iPods where it has one (a stock iPod's Settings > Main Menu > Sleep); short, to fit beside the main menu's pane
+  user: core
+  <source>
+    *: "Sleep"
+  </source>
+  <dest>
+    *: "Ruhezustand"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

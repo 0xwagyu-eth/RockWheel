@@ -1312,6 +1312,12 @@ struct user_settings
     /* Settings > Sound > Crossfeed Delay: the crossfed sound later still,
        at every Crossfeed level (crossfeed.c) */
     bool crossfeed_delay;
+#ifdef HAVE_TAGCACHE
+    /* Settings > Main Menu: Sleep and Turn Off, rows of the main menu after
+       Shuffle Songs, as a stock iPod's Sleep; Off at first */
+    bool main_menu_sleep;
+    bool main_menu_turn_off;
+#endif
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

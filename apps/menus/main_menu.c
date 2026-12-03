@@ -117,17 +117,41 @@ MENUITEM_FUNCTION_W_PARAM(save_sound_item, 0, ID2P(LANG_SAVE_SOUND),
 MENUITEM_FUNCTION(reset_settings_item, 0, ID2P(LANG_RESET),
                   reset_settings, NULL, Icon_NOICON);
 
+#ifdef HAVE_IDLE_SLEEP
+/* The sleep from a menu's row (the main menu's Sleep, Turn Off on a charger):
+   the screen dark at once, and the music paused before the menu reads a key
+   again (audio_pause() answers once it's paused), so that Return to Now Playing
+   leaves the menu as it is, to wake on; not on the Select that woke it from a
+   sleep, which ends on the same row */
+int sleep_from_menu(void)
+{
+    if (powermgmt_waking())
+        return 0;
+    sys_sleep();
+    if ((audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
+        == AUDIO_STATUS_PLAY)
+        audio_pause();
+    return 0;
+}
+#endif
+
 /* Turn Off: at once, with no question, the way a Play held past the sleep
    powers off (clean_shutdown()): all saved, the place too. On a charger, USB's
    too, where the iPod can't power off (clean_shutdown() skips it there), the
-   sleep a held Play gives there instead */
-static int turn_off(void)
+   sleep a held Play gives there instead; the main menu's Turn Off too */
+int turn_off(void)
 {
+#ifdef HAVE_IDLE_SLEEP
+    /* not on the Select that woke it from a sleep: it would sleep again at
+       once, or, taken off the charger meanwhile, power off */
+    if (powermgmt_waking())
+        return 0;
+#endif
 #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
     if (charger_inserted())
     {
 #ifdef HAVE_IDLE_SLEEP
-        sys_sleep();
+        sleep_from_menu();
 #else
         charging_splash();
 #endif

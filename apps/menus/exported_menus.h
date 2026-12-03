@@ -98,5 +98,9 @@ int browse_folder(void *param); /* in theme_menu.c as it is mostly used there */
    chosen as it leaves (apps/gui/volume_limit.c) */
 void volume_limit_screen(void);
 int language_screen(void); /* settings_menu.c: the list of languages */
+int turn_off(void); /* main_menu.c: Settings > Turn Off's action */
+#ifdef HAVE_IDLE_SLEEP
+int sleep_from_menu(void); /* main_menu.c: the main menu's Sleep */
+#endif
 
 #endif /*_EXPORTED_MENUS_H */

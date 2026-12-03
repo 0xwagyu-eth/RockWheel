@@ -200,6 +200,11 @@ void sys_sleep_poweroff(void);
    0 for Auto, from the battery's capacity; -1 for Never. Below 20 % it powers
    off after 10 minutes of sleep whatever this is. */
 void set_sleep_poweroff(int hours);
+/* Whether a press ending now may have begun in the sleep and woken the iPod:
+   asleep still, or awake again for less than a second, which a press that isn't
+   held (REPEAT_START) and the step that wakes it (POWER_THREAD_STEP_TICKS) fit
+   in. A menu's Sleep or Turn Off then doesn't act on the Select that woke it. */
+bool powermgmt_waking(void);
 /* The switches the battery measurement decides with (sleep_measure.c, not
    committed); the build itself keeps their defaults. */
 bool powermgmt_asleep(void);

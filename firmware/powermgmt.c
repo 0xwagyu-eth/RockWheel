@@ -157,6 +157,8 @@ static long last_event_tick = 0;
 #endif
 
 static bool sleeping;
+/* when the sleep last ended (powermgmt_waking()) */
+static long sleep_woke_tick;
 static long sleep_since;      /* the time on a power input doesn't count */
 static long sleep_event_tick; /* last_event_tick as it went to sleep */
 static long sleep_retry_tick;
@@ -1662,6 +1664,7 @@ static void sleep_enter(bool pause, bool flush)
 static void sleep_wake(void)
 {
     sleeping = false;
+    sleep_woke_tick = current_tick;
     hang_hold(HANG_HOLD_ASLEEP, false);
     sleep_off_requested = false;
     sleep_set_clock(false);
@@ -1696,6 +1699,11 @@ void sys_sleep_poweroff(void)
 bool powermgmt_asleep(void)
 {
     return sleeping;
+}
+
+bool powermgmt_waking(void)
+{
+    return sleeping || TIME_BEFORE(current_tick, sleep_woke_tick + HZ);
 }
 
 void set_sleep_poweroff(int hours)
