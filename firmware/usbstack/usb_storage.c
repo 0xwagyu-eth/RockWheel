@@ -2184,12 +2184,17 @@ bool usb_storage_ipod_serial(char *serial)
 #ifdef IPOD_6G
 /* What Apple's firmware describes the classic by: a GUID and a serial
    number in its SysCfg. Without, no description can be made, and the
-   computer gets the plain drive (usb_fallback.h) */
+   computer gets the plain drive (usb_fallback.h); so too while the
+   template is a provisional one, not made from a classic's own */
 bool usb_storage_ipod_identity(void)
 {
+#ifdef IPOD_SYSINFO_PROVISIONAL
+    return false;
+#else
     char text[17];
     return usb_storage_ipod_serial(text)
            && usb_storage_ipod_syscfg_text("SrNm", text, sizeof(text));
+#endif
 }
 #endif
 

@@ -6,6 +6,10 @@
    tools/ipod_sysinfo_template.py --classic from the SysInfoExtended an iPod
    classic gives in Apple's disk mode (utils/ipodvpd). @SERIAL@, @GUID@ and
    @RAM@ are the iPod's own. */
+/* so given to no computer: while this is defined, usb_storage_ipod_identity()
+   is false and every connection is the plain drive. The script's header
+   doesn't define it. */
+#define IPOD_SYSINFO_PROVISIONAL
 static const char ipod_xml_template[] =
 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 "<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"

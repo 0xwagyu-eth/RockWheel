@@ -19,7 +19,9 @@
 /* ipodvpd's reading, against the iPod classic's description as RockWheel
  * gives it: usb_storage.c's own code (extract_identity.py), built for the
  * classic over a made-up SysCfg, its pages read through vpd_collect(); and
- * against a device that answers wrongly. */
+ * against a device that answers wrongly. Built twice: with the tree's
+ * provisional ipod_sysinfo_6g.h, which gives no identity, and with one that
+ * tools/ipod_sysinfo_template.py --classic made from a dump, which does. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -102,6 +104,13 @@ bool usb_storage_load_ipod_xml(void);
 static int fill_ipod_vpd(int page);
 #include "identity_part.c"
 
+/* whether a SysCfg with a GUID and a serial number gives the identity */
+#ifdef IPOD_SYSINFO_PROVISIONAL
+#define IDENTITY false
+#else
+#define IDENTITY true
+#endif
+
 static int fails;
 static void check(bool ok, const char *what)
 {
@@ -174,6 +183,10 @@ int main(void)
     check(!memcmp(cdb, want_cdb, 6), "the only command: INQUIRY with EVPD");
 
     make_nor(9);
+    check(usb_storage_ipod_identity() == IDENTITY,
+          IDENTITY ? "a SysCfg with a GUID and a serial number: identity"
+                   : "the provisional template: no identity, the plain "
+                     "drive");
     check(usb_storage_load_ipod_xml(), "the classic's description made");
     int len = vpd_collect(rockwheel_inquiry, NULL, xml, err, sizeof(err));
     check(len == ipod_xml_size && !memcmp(xml, ipod_xml, len),
@@ -205,7 +218,9 @@ int main(void)
     nor[0x18 + 24 + 10] = 0x0b; /* the GUID under 000B27, not Apple's */
     check(!usb_storage_ipod_identity(), "a GUID not Apple's: no identity");
     make_nor(12);
-    check(usb_storage_ipod_identity()
+    char text[17];
+    check(usb_storage_ipod_serial(text)
+          && usb_storage_ipod_identity() == IDENTITY
           && ipod_syscfg_copy.header.num_entries == SYSCFG_MAX_ENTRIES,
           "more entries than the copy holds: the first, clamped");
 

@@ -13,7 +13,8 @@ which the main menu shows, and takes no other added format.
 With --classic, ipod_sysinfo_6g.h from an iPod classic's, as utils/ipodvpd
 reads it in Apple's disk mode: nothing added, as Finder writes the
 classic's 320x320 covers (1060) anyway, and RAM left as @RAM@ only if the
-description has the key.
+description has the key. Its header has no IPOD_SYSINFO_PROVISIONAL, which
+the provisional one in the tree has to keep the classic the plain drive.
 
     tools/ipod_sysinfo_template.py --classic SysInfoExtended firmware/usbstack/ipod_sysinfo_6g.h
 """
