@@ -605,7 +605,12 @@ void list_draw_hint(struct screen *display, struct viewport *band,
     }
     if (!text || !*text || font < 0)
         return;
-    if (ui_metric(UI_METRIC_HINT_RULE))
+    if (ui_metric(UI_METRIC_HINT_RULE) == 2)
+    {
+        display->set_foreground(ui_colour(UI_COLOUR_HINT_RULE));
+        display->hline(0, band->width - 1, 0);
+    }
+    else if (ui_metric(UI_METRIC_HINT_RULE))
     {
         display->set_foreground(ui_colour(UI_COLOUR_SEARCH_RULE));
         display->hline(HINT_X, band->width - HINT_X - 1, 0);
@@ -654,14 +659,61 @@ void list_draw_hint(struct screen *display, struct viewport *band,
 }
 
 #ifdef HAVE_LCD_COLOR
-/* thumb at least square: of 13000 songs it'd be a fraction of a pixel */
+/* A stock 5G's thumb (1.3's, measured), with UI_METRIC_SCROLLBAR_RIPPLE: its
+   rows the thumb's colours this much lighter or darker in turn, from its
+   top, as a native bitmap of those rows of the widest track, drawn down the
+   thumb again and again */
+static const signed char thumb_ripple[] = {
+    -5, -2, -1, 2, 3, 5, 3, 1, -1, -2, -4,
+};
+#define RIPPLE_ROWS ((int)ARRAYLEN(thumb_ripple))
+#define RIPPLE_W    MAX(LCD_WIDTH / 10, 25) /* the widest scrollbar_width's */
+static fb_data ripple_tile[RIPPLE_ROWS * RIPPLE_W];
+
+static int ripple_channel(int value, int step)
+{
+    return MIN(MAX(value + step, 0), 255);
+}
+
+static void draw_rippled_thumb(struct screen *display, int x, int y,
+                               int track_w, int thumb_h, bool left,
+                               const unsigned *thumb)
+{
+    for (int i = 0; i < track_w; i++)
+    {
+        const unsigned c = thumb[i * UI_SCROLLBAR_THUMB_STEPS / track_w];
+        const int column = left ? track_w - 1 - i : i;
+        for (int row = 0; row < RIPPLE_ROWS; row++)
+        {
+            const int step = thumb_ripple[row];
+            const unsigned rippled = LCD_RGBPACK(
+                ripple_channel(RGB_UNPACK_RED(c), step),
+                ripple_channel(RGB_UNPACK_GREEN(c), step),
+                ripple_channel(RGB_UNPACK_BLUE(c), step));
+#if LCD_STRIDEFORMAT == VERTICAL_STRIDE
+            ripple_tile[column * RIPPLE_ROWS + row] = FB_SCALARPACK(rippled);
+#else
+            ripple_tile[row * RIPPLE_W + column] = FB_SCALARPACK(rippled);
+#endif
+        }
+    }
+    const int stride = STRIDE(SCREEN_MAIN, RIPPLE_W, RIPPLE_ROWS);
+    for (int row = 0; row < thumb_h; row += RIPPLE_ROWS)
+        display->bitmap_part(ripple_tile, 0, 0, stride, x, y + row, track_w,
+                             MIN(RIPPLE_ROWS, thumb_h - row));
+}
+
+/* thumb at least square: of 13000 songs it'd be a fraction of a pixel; or,
+   rippled, 3 px as a stock 5G's */
 static void list_draw_scrollbar(struct screen *display, int w, int h, bool left,
                                 int items, int first, int last)
 {
     const int track_w = w - 1;
     if (track_w < 1 || h < 1 || items <= 0)
         return;
-    const int thumb_h = MAX(h * (last - first) / items, MIN(track_w, h));
+    const bool ripple = ui_metric(UI_METRIC_SCROLLBAR_RIPPLE);
+    const int thumb_h = MAX(h * (last - first) / items,
+                            MIN(ripple ? 3 : track_w, h));
     const int rest = items - (last - first);
     const int thumb_y = rest > 0 ? (h - thumb_h) * MAX(MIN(first, rest), 0) / rest : 0;
     /* the theme's: the track from inner to outer, the thumb across */
@@ -680,10 +732,15 @@ static void list_draw_scrollbar(struct screen *display, int w, int h, bool left,
             track[0][1] + (track[1][1] - track[0][1]) * i / d,
             track[0][2] + (track[1][2] - track[0][2]) * i / d));
         display->vline(x, 0, h - 1);
+        if (ripple)
+            continue;
         display->set_foreground(
             scrollbar_thumb[i * UI_SCROLLBAR_THUMB_STEPS / track_w]);
         display->vline(x, thumb_y, thumb_y + thumb_h - 1);
     }
+    if (ripple)
+        draw_rippled_thumb(display, left ? 0 : 1, thumb_y, track_w, thumb_h,
+                           left, scrollbar_thumb);
 }
 #endif
 
@@ -828,6 +885,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 #endif
 
     /* draw the scrollbar if its needed */
+    const bool hint_wide = screen == SCREEN_MAIN
+                           && ui_metric(UI_METRIC_HINT_WIDE);
     const int capsule = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_CAPSULE) : 0;
     const int bar_line = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_LINE) : 0;
     if (list->scrollbar != SCROLLBAR_OFF && !capsule && !bar_line)
@@ -843,18 +902,22 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             vp.height = linedes.height * nb_lines;
 #endif
 #ifdef HAVE_LCD_COLOR
-            /* to the bottom, beside the hints' band too: the same on each row */
-            if (screen == SCREEN_MAIN)
+            /* to the bottom, beside the hints' band too: the same on each
+               row. Or with the rows, the band under them across the screen
+               (UI_METRIC_HINT_WIDE), while it shows */
+            if (screen == SCREEN_MAIN && !(hint && hint_wide))
                 vp.height = parent->y + parent->height - list_text_vp->y;
 #endif
             list_text_vp->width -= SCROLLBAR_WIDTH;
-            band.width -= SCROLLBAR_WIDTH;
+            if (!hint_wide)
+                band.width -= SCROLLBAR_WIDTH;
             if (scrollbar_in_right)
                 vp.x += list_text_vp->width;
             else /* left */
             {
                 list_text_vp->x += SCROLLBAR_WIDTH;
-                band.x += SCROLLBAR_WIDTH;
+                if (!hint_wide)
+                    band.x += SCROLLBAR_WIDTH;
             }
             struct viewport *last = display->set_viewport(&vp);
 

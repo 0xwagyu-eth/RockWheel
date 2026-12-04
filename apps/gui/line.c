@@ -1990,23 +1990,34 @@ void line_draw_folder_tile(struct screen *display, int x, int y, int h)
     display->set_drawmode(DRMODE_SOLID);
 }
 
-/* Quick Scroll's box: as tall as three rows of the menus or two of 36 px, as
-   wide or as its text and a margin each side, its corners rounded */
+/* Quick Scroll's box: the theme's height (UI_METRIC_INITIAL_HEIGHT), as
+   wide or as its text and a margin each side, or the theme's width
+   (UI_METRIC_INITIAL_WIDTH), its corners rounded */
 #define INITIAL_HEIGHT ui_metric(UI_METRIC_INITIAL_HEIGHT)
+#define INITIAL_WIDTH  ui_metric(UI_METRIC_INITIAL_WIDTH)
 #define INITIAL_MARGIN ui_metric(UI_METRIC_INITIAL_MARGIN)
-#define INITIAL_RADIUS 11
+#define INITIAL_RADIUS_MAX 11
 #define INITIAL_CHARS  8   /* of its text, at most */
 
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-/* corner_cover() of each pixel of a corner, made once: the top left one's,
-   its rows from the top */
-static uint8_t initial_corner[INITIAL_RADIUS][INITIAL_RADIUS];
-
-static void initial_corner_make(void)
+/* the theme's radius, INITIAL_RADIUS_MAX for none */
+static int initial_radius(void)
 {
-    for (int y = 0; y < INITIAL_RADIUS; y++)
-        for (int x = 0; x < INITIAL_RADIUS; x++)
-            initial_corner[y][x] = corner_cover(INITIAL_RADIUS, x, y);
+    const int r = ui_metric(UI_METRIC_INITIAL_RADIUS);
+    return r > 0 ? MIN(r, INITIAL_RADIUS_MAX) : INITIAL_RADIUS_MAX;
+}
+
+/* corner_cover() of each pixel of a corner of that radius, made again when
+   it changes: the top left one's, its rows from the top */
+static uint8_t initial_corner[INITIAL_RADIUS_MAX][INITIAL_RADIUS_MAX];
+static int initial_corner_r;
+
+static void initial_corner_make(int r)
+{
+    for (int y = 0; y < r; y++)
+        for (int x = 0; x < r; x++)
+            initial_corner[y][x] = corner_cover(r, x, y);
+    initial_corner_r = r;
 }
 
 /* The blitter's alpha for a pixel of so many sixteenths of the colour over
@@ -2028,9 +2039,9 @@ static void initial_row(unsigned char *mask, int w, int opacity, int edge)
 {
     const unsigned a = initial_alpha(opacity);
     memset(mask, a | a << 4, (w + 1) / 2);
-    if (edge >= INITIAL_RADIUS)
+    if (edge >= initial_corner_r)
         return;
-    for (int i = 0; i < INITIAL_RADIUS; i++)
+    for (int i = 0; i < initial_corner_r; i++)
     {
         const unsigned c = initial_alpha(opacity * initial_corner[edge][i] / 16);
         set_nibble(mask, i, c);
@@ -2056,24 +2067,26 @@ bool line_font_has(int font, const char *text)
 
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
 /* the box: rows of its alpha, its corners rounded, a lighter top and a
-   darker bottom, as the selection's bar has */
+   darker bottom, as the selection's bar has, unless the theme's is flat */
 static void draw_initial_box(struct screen *display, int x, int y, int w, int h)
 {
     const unsigned colour = LIST_INITIAL_COLOUR;
     const int opacity = LIST_INITIAL_OPACITY;
+    const bool flat = ui_metric(UI_METRIC_INITIAL_FLAT);
     unsigned char middle[(LCD_WIDTH + 1) / 2], corner[(LCD_WIDTH + 1) / 2];
-    initial_row(middle, w, opacity, INITIAL_RADIUS);
+    initial_row(middle, w, opacity, INITIAL_RADIUS_MAX);
     display->set_drawmode(DRMODE_FG);
     for (int row = 0; row < h; row++)
     {
         const int edge = MIN(row, h - 1 - row);
         const unsigned char *mask = middle;
-        if (edge < INITIAL_RADIUS)
+        if (edge < initial_corner_r)
         {
             initial_row(corner, w, opacity, edge);
             mask = corner;
         }
-        display->set_foreground(row == 0 ? mix_color(colour, LCD_WHITE, 45)
+        display->set_foreground(flat ? colour
+                                : row == 0 ? mix_color(colour, LCD_WHITE, 45)
                                 : row == h - 1 ? mix_color(colour, LCD_BLACK, 35)
                                 : colour);
         lcd_alpha_bitmap_part(mask, 0, 0, w, x, y + row, w, 1);
@@ -2324,15 +2337,13 @@ void line_draw_initial(struct screen *display, int cx, int cy, const char *text,
     if (!pf)
         font_getstringsize(text, &width, NULL, text_font);
 
-    static bool corner_made;
-    if (!corner_made)
-    {
-        initial_corner_make();
-        corner_made = true;
-    }
-    const int w = MIN(MAX(INITIAL_HEIGHT, width + 2 * INITIAL_MARGIN), LCD_WIDTH);
+    if (initial_corner_r != initial_radius())
+        initial_corner_make(initial_radius());
+    const int fixed = INITIAL_WIDTH;
+    const int w = MIN(MAX(MAX(INITIAL_HEIGHT, fixed),
+                          width + 2 * INITIAL_MARGIN), LCD_WIDTH);
     const int h = INITIAL_HEIGHT;
-    const int x = cx - w / 2, y = cy - h / 2;
+    const int x = fixed ? cx - (w + 1) / 2 : cx - w / 2, y = cy - h / 2;
     const unsigned fg = display->get_foreground();
     /* a theme's key in relief, its skin's picture, the letter cut into it */
     const struct bitmap *key = skin_image("qskey");
@@ -2347,7 +2358,18 @@ void line_draw_initial(struct screen *display, int cx, int cy, const char *text,
     else
         draw_initial_box(display, x, y, w, h);
     display->set_foreground(ui_colour(UI_COLOUR_INITIAL_TEXT));
-    if (pf)
+    int left, right, top, bottom;
+    if (fixed && pf
+        && glyphs_ink(pf, false, ucs, n, 0, &left, &right, &top, &bottom, NULL)
+        && glyph_ink(font, 'H', &top, &bottom))
+    {
+        /* 1.3's: the ink's middle column on the box's, the capitals' on
+           its middle row, the odd pixel of either to the left and up */
+        draw_initial_glyphs(display, pf, font, ucs, n,
+                            x + w / 2 - (right - left + 1) / 2 - left,
+                            y + (h - 1) / 2 + (bottom - top + 1) / 2 - bottom);
+    }
+    else if (pf)
         draw_initial_glyphs(display, pf, font, ucs, n, cx - width / 2,
                             cy - initial_ink_middle(font, pf));
     else

@@ -73,7 +73,9 @@
             /* 5G's: a blue darker than its selection's, 8:1 on            \
                white, exact in RGB565 */                                   \
             [UI_COLOUR_HINT_TEXT]       = RGB(0x18, 0x49, 0xad),           \
-            [UI_COLOUR_HINT_BAND]       = RGB(0xe6, 0xe8, 0xec),           \
+            /* the hints on the ground, under a rule */                    \
+            [UI_COLOUR_HINT_BAND]       = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_HINT_RULE]       = RGB(0xc6, 0xcb, 0xce),           \
             [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),           \
             [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),           \
             [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),           \
@@ -81,7 +83,8 @@
             [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),           \
         },                                                                 \
         .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
-        .initial_opacity = 11,                                             \
+        /* Quick Scroll's box black at 74 %, as 1.3's */                   \
+        .initial_opacity = 12,                                             \
     }
 #endif
 
@@ -289,7 +292,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        Sans: names, values and sections' names in Bold 18, rows of 24 its
        cell, the capitals 5 rows under a row's top; second lines in Bold 14,
        an album's numbers and lengths in Regular 18; the hints in Inter
-       Regular, in a line of 21 as Bold 15's. No pane beside the menus. Now
+       Regular, in lines 20 apart. No pane beside the menus. Now
        Playing's cover flat, as 1.3's.
        Classic's colours, selection and scrollbar, the hints' blue apart,
        and the Colour row's colours made of them (accent_update()). Its
@@ -321,8 +324,14 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                start a column into their cell */
             [UI_METRIC_TEXT_INSET]           = 6,
             [UI_METRIC_ROW_TEXT_DY]          = -1,
-            [UI_METRIC_INITIAL_HEIGHT]       = 72,
+            /* Quick Scroll's box as 1.3's: 95 x 82, its corners of 8, one
+               tone, at x 112 to 206 and y 91 to 172 over the rows */
+            [UI_METRIC_INITIAL_HEIGHT]       = 82,
+            [UI_METRIC_INITIAL_WIDTH]        = 95,
             [UI_METRIC_INITIAL_MARGIN]       = 16,
+            [UI_METRIC_INITIAL_RADIUS]       = 8,
+            [UI_METRIC_INITIAL_FLAT]         = 1,
+            [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
             /* a value or the chevron ending 5 px before the scrollbar, or
                the screen's edge */
             [UI_METRIC_CHEVRON_MARGIN]       = 5,
@@ -330,9 +339,13 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_VALUE_MARGIN]         = 5,
             [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
             [UI_METRIC_VALUE_GAP]            = 8,
+            /* the hints under a rule across the screen, their first
+               baseline 16 rows under it, the next 20 apart */
             [UI_METRIC_HINT_X]               = 6,
-            [UI_METRIC_HINT_TOP]             = 6,
-            [UI_METRIC_HINT_PITCH]           = 21,
+            [UI_METRIC_HINT_TOP]             = 1,
+            [UI_METRIC_HINT_PITCH]           = 20,
+            [UI_METRIC_HINT_RULE]            = 2,
+            [UI_METRIC_HINT_WIDE]            = 1,
             [UI_METRIC_NAME_PART_CUT]        = 5,
             [UI_METRIC_SUBLINE_GAP]          = 3,
             [UI_METRIC_NAME_TEXT_DY]         = 2,
@@ -1683,7 +1696,7 @@ static const unsigned char tone_roles[] = {
     UI_COLOUR_INITIAL_BOX,
     UI_COLOUR_SCROLLBAR_EDGE, UI_COLOUR_SEARCH_FIELD, UI_COLOUR_SEARCH_RULE,
     UI_COLOUR_SELECTOR_START, UI_COLOUR_SELECTOR_END, UI_COLOUR_HINT_BAND,
-    UI_COLOUR_COVER_TILE,
+    UI_COLOUR_COVER_TILE, UI_COLOUR_HINT_RULE,
 };
 /* and the marks that take the hue with them, at their own lightness */
 static const unsigned char tone_marks[] = {

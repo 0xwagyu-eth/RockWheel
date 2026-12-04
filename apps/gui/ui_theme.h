@@ -160,6 +160,8 @@ enum ui_colour {
     /* the explicit badge after a song's name, with UI_METRIC_EXPLICIT_BADGE;
        the selection's text colour on the selected row */
     UI_COLOUR_BADGE,
+    /* the rule over the hints across their band, with UI_METRIC_HINT_RULE 2 */
+    UI_COLOUR_HINT_RULE,
     UI_COLOUR_COUNT
 };
 
@@ -236,7 +238,9 @@ enum ui_metric {
     UI_METRIC_GROUP_BAR,
     UI_METRIC_LEAD_COLUMN,    /* the least width of the column of numbers before names, 0 for none */
     UI_METRIC_SUBLINE_INK,    /* a second line starts where its name's ink does, not its cell */
-    UI_METRIC_HINT_RULE,      /* a line of a pixel over the hints, as wide as their text */
+    /* a line of a pixel over the hints: 1 as wide as their text, in
+       UI_COLOUR_SEARCH_RULE; 2 across their band, in UI_COLOUR_HINT_RULE */
+    UI_METRIC_HINT_RULE,
     UI_METRIC_ROW_TEXT_DY,    /* a name's shift from the middle of a row of one line */
     UI_METRIC_COVER_RADIUS,   /* Now Playing's covers' corners, 0 for square */
     UI_METRIC_ROW_COVER_RADIUS, /* a row's cover's or tile's corners, 0 for square */
@@ -332,6 +336,21 @@ enum ui_metric {
        (5G)'s, its songs' numbers and lengths and its settings' values on
        their names' baseline; 0 in the row's middle, the name alone moved */
     UI_METRIC_VALUES_WITH_NAME,
+    /* 1: the band of hints under the rows across the whole width, the
+       scrollbar ending with the rows while it shows, as Classic (5G)'s;
+       0 beside the scrollbar, which goes on down beside it (list.c) */
+    UI_METRIC_HINT_WIDE,
+    /* 1: the scrollbar's thumb as a stock 5G's, its rows a little lighter
+       and darker in turn over 11 rows, and 3 px long at least; 0 as long
+       as the track is wide at least */
+    UI_METRIC_SCROLLBAR_RIPPLE,
+    /* Quick Scroll's box (line.c) at least this wide, its letter in its
+       middle by the letter's ink, an odd width's extra column left of the
+       middle, as 1.3's; 0 as wide as it is high at least, the letter by its
+       advance */
+    UI_METRIC_INITIAL_WIDTH,
+    UI_METRIC_INITIAL_RADIUS, /* its corners' radius, 1 to 11; 0 for 11 */
+    UI_METRIC_INITIAL_FLAT,   /* 1: its rows one tone, no lit top or dark foot */
     UI_METRIC_COUNT
 };
 
