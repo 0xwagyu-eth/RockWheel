@@ -38,8 +38,11 @@ alone. `Classic-5G/README.md`, `Modern/README.md`, `Neo/README.md` and
 `fonts/` holds the fonts they use: Inter (https://rsms.me/inter/), converted with
 `tools/make_fonts.sh`, under the SIL Open Font License 1.1 (`fonts/OFL.txt`,
 installed as `Inter-OFL.txt`). The fonts it came with had no Cyrillic. Letters
-Inter doesn't have come from GNU Unifont, which Rockbox also carries in the
-top-level `fonts/` (`16-GNU-Unifont.fnt`). `53-Inter-Letters.fnt` is the large
+Inter doesn't have come from the Unifont Rockbox carries in the top-level
+`fonts/` (`16-GNU-Unifont.bdf`, here its basic plane as `16-GNU-Unifont.fnt`):
+UnifontExMono 15.0.06, UnifontEX's derivative of GNU Unifont 15.0.06-JP
+(https://github.com/stgiga/UnifontEX), which comes with its copyright line
+alone. `53-Inter-Letters.fnt` is the large
 letter of Quick Scroll over a long list: Inter Bold in 52 px, only the capitals
 of Latin, Greek and Cyrillic, the digits, "#" and the point, which Classic's
 pane beside the main menu also takes for the radio's frequency. The radio's
