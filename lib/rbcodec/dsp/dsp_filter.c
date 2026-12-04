@@ -127,6 +127,23 @@ void filter_bishelf_coefs(unsigned long cutoff_low, unsigned long cutoff_high,
 }
 
 
+/* sin(w0)/2Q as s1.30, Q times ten, and *cs cos(w0): at most max, the most the
+ * coefficients' formats hold. Beyond it they would wrap and play another filter
+ * than the band's (at 44.1 kHz Q 0.1 from 2.9 kHz up); held there, the band is
+ * as wide as they allow and keeps its gain at its centre (a shelf's at its
+ * ends), which is the same for any alpha. Below max the quotient is the 32-bit
+ * one to the bit, divided first as that is. */
+static long filter_alpha(unsigned long cutoff, unsigned long Q, long *cs,
+                         int64_t max)
+{
+    const uint32_t sin_div_q = (uint32_t)fp_sincos(cutoff, cs) / (2*Q);
+    const int64_t alpha = ((uint64_t)sin_div_q * 10) >> 1;
+    return alpha < max ? alpha : max;
+}
+
+/* As s1.30, alpha is below 2 */
+#define ALPHA_MAX 0x7fffffff
+
 /* Coef calculation taken from Audio-EQ-Cookbook.txt by Robert Bristow-Johnson.
  * Slightly faster calculation can be done by deriving forms which use tan()
  * instead of cos() and sin(), but the latter are far easier to use when doing
@@ -139,8 +156,8 @@ void filter_bishelf_coefs(unsigned long cutoff_low, unsigned long cutoff_high,
  * Calculate second order section peaking filter coefficients.
  * @param cutoff a value from 0 to 0x80000000, where 0 represents 0 Hz and
  * 0x80000000 represents the Nyquist frequency (samplerate/2).
- * @param Q Q factor value multiplied by ten. Lower bound is artificially set
- * at 0.5.
+ * @param Q Q factor value multiplied by ten. One too low for the formats at
+ * this cutoff plays as the lowest they hold (filter_alpha()).
  * @param db decibel value multiplied by ten, describing gain/attenuation at
  * peak freq. Max value is 24 dB.
  * @param c pointer to coefficient storage. Coefficients are s3.28 format.
@@ -151,7 +168,13 @@ void filter_pk_coefs(unsigned long cutoff, unsigned long Q, long db,
     long cs;
     const long one = 1 << 28; /* s3.28 */
     const long A = get_replaygain_int(db*5) << 5; /* 10^(db/40), s2.29 */
-    const long alpha = fp_sincos(cutoff, &cs)/(2*Q)*10 >> 1; /* s1.30 */
+    /* b0 = 1 + alpha A and a0 = 1 + alpha/A below 8, as s3.28 */
+    int64_t max = ((7LL << 59) - 1) / A;
+    if (max > 14LL*A - 1)
+        max = 14LL*A - 1;
+    if (max > ALPHA_MAX)
+        max = ALPHA_MAX;
+    const long alpha = filter_alpha(cutoff, Q, &cs, max); /* s1.30 */
     int32_t a0, a2, b0, b1; /* these are all s3.28 format */
     const long alphadivA = fp_div(alpha, A, 27);
     const long alphaA = FRACMUL(alpha, A);
@@ -189,7 +212,7 @@ void filter_ls_coefs(unsigned long cutoff, unsigned long Q, long db,
     const long one = 1 << 25; /* s6.25 */
     const long sqrtA = get_replaygain_int(db*5/2) << 2; /* 10^(db/80), s5.26 */
     const long A = FRACMUL_SHL(sqrtA, sqrtA, 8); /* s2.29 */
-    const long alpha = fp_sincos(cutoff, &cs)/(2*Q)*10 >> 1; /* s1.30 */
+    const long alpha = filter_alpha(cutoff, Q, &cs, ALPHA_MAX); /* s1.30 */
     const long ap1 = (A >> 4) + one;
     const long am1 = (A >> 4) - one;
     const long ap1_cs = FRACMUL(ap1, cs);
@@ -235,7 +258,7 @@ void filter_hs_coefs(unsigned long cutoff, unsigned long Q, long db,
     const long one = 1 << 25; /* s6.25 */
     const long sqrtA = get_replaygain_int(db*5/2) << 2; /* 10^(db/80), s5.26 */
     const long A = FRACMUL_SHL(sqrtA, sqrtA, 8); /* s2.29 */
-    const long alpha = fp_sincos(cutoff, &cs)/(2*Q)*10 >> 1; /* s1.30 */
+    const long alpha = filter_alpha(cutoff, Q, &cs, ALPHA_MAX); /* s1.30 */
     const long ap1 = (A >> 4) + one;
     const long am1 = (A >> 4) - one;
     const long ap1_cs = FRACMUL(ap1, cs);

@@ -327,7 +327,9 @@ bool eq_curve_band_fits(const struct eq_band_setting *s)
 {
     if (s->gain == 0)
         return true;
-    /* the rates the DSP's output can have here */
+    /* the rates the DSP's output has, save with a car's or a dock's USB
+       audio that takes only 32 kHz, or under a plugin: there a band too wide
+       for the filter's formats is narrowed to what they hold (dsp_filter.c) */
     return band_fits_at(s, 44100)
 #if defined(HAVE_PLAY_FREQ) || !defined(ROCKBOX)
         && band_fits_at(s, 48000)
