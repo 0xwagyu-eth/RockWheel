@@ -3643,17 +3643,14 @@ int lp_view(const char *file, int *selection)
                 if (is_clear_row(row))
                 {
                     /* as Reset Settings asks, Cancel first */
-                    static const struct opt_items items[] = {
-                        { STR(LANG_ON_THE_GO_CLEAR) }, { STR(LANG_CANCEL_0) },
-                    };
-                    int choice = 1;
-                    if (set_option(str(LANG_ON_THE_GO_CLEAR), &choice, RB_INT,
-                                   items, ARRAYLEN(items), NULL))
+                    const int choice = confirm_option(str(LANG_ON_THE_GO_CLEAR),
+                                                      STR(LANG_ON_THE_GO_CLEAR));
+                    if (choice < 0)
                     {
                         ret = PLAYLIST_VIEWER_USB;
                         break;
                     }
-                    if (choice == 0)
+                    if (choice > 0)
                     {
                         remove(OTG_FILE);
                         lp_index_forget(OTG_FILE);

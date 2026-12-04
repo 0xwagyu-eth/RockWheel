@@ -38,8 +38,55 @@
 #define RGB(r, g, b) 0
 #endif
 
-static const struct ui_theme ui_themes[] = {
-    { /* Classic */
+#ifdef UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s skins and backdrop (themes/Classic-5G), and its list's
+   font */
+#define CLASSIC5G_SKIN     "Classic-5G"
+#define CLASSIC5G_BACKDROP BACKDROP_DIR "/Classic5G_bd.bmp"
+#define CLASSIC5G_FONT     "24-RockWheel-Sans-Bold"
+
+/* Classic (5G)'s look, the dark one too until it has one of its own: Dark
+   Theme and Night Mode's hours keep its white lists, which its skin draws */
+#define CLASSIC5G_LOOK \
+    {                                                                      \
+        .skin = CLASSIC5G_SKIN,                                            \
+        .backdrop = CLASSIC5G_BACKDROP,                                    \
+        .colour = {                                                        \
+            [UI_COLOUR_TEXT]            = RGB(0x00, 0x00, 0x00),           \
+            [UI_COLOUR_GROUND]          = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_GROUP_TEXT]      = RGB(0x60, 0x66, 0x70),           \
+            [UI_COLOUR_GROUP_BAR]       = RGB(0xe6, 0xe8, 0xec),           \
+            [UI_COLOUR_VALUE]           = RGB(0x66, 0x66, 0x66),           \
+            [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_INITIAL_BOX]     = RGB(0x00, 0x00, 0x00),           \
+            [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),           \
+            [UI_COLOUR_SEARCH_SECOND]   = RGB(0x66, 0x66, 0x66),           \
+            [UI_COLOUR_SEARCH_FIELD]    = RGB(0xe6, 0xe8, 0xec),           \
+            [UI_COLOUR_SEARCH_RULE]     = RGB(0xd4, 0xd6, 0xda),           \
+            [UI_COLOUR_SEARCH_DIM]      = RGB(0xc8, 0xca, 0xce),           \
+            [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_SELECTOR_START,       \
+            [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_SELECTOR_END,         \
+            [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,        \
+            [UI_COLOUR_QUIET]           = RGB(0x66, 0x66, 0x66),           \
+            [UI_COLOUR_LEAD]            = RGB(0x66, 0x66, 0x66),           \
+            [UI_COLOUR_BITRATE]         = RGB(0x8a, 0x8d, 0x8a),           \
+            /* 5G's: a blue darker than its selection's, 8:1 on            \
+               white, exact in RGB565 */                                   \
+            [UI_COLOUR_HINT_TEXT]       = RGB(0x18, 0x49, 0xad),           \
+            [UI_COLOUR_HINT_BAND]       = RGB(0xe6, 0xe8, 0xec),           \
+            [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),           \
+            [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),           \
+            [UI_COLOUR_NOTE_TOP]        = RGB(0x60, 0x66, 0x70),           \
+            [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),           \
+        },                                                                 \
+        .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
+        .initial_opacity = 11,                                             \
+    }
+#endif
+
+static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
+    [UI_THEME_CLASSIC] = {
         .look = {
             {
                 .skin = UI_CLASSIC_SKIN,
@@ -237,12 +284,98 @@ static const struct ui_theme ui_themes[] = {
             RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
         },
     },
-    { /* Modern: its mockup's colours (work/mockups/ipod-ios13.html) as the
-         screen has them, in Neo's rows of 30 px and its fonts, without
-         hairlines between the rows (roadmap 1.4.1, A16): the selected one
-         under a flat band of the accent, in Settings a grey one. Small grey
-         text is Medium in #525152 (dark #B4B6BD): Regular in the mockup's
-         greys read as disabled on the LCD */
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    /* Classic (5G): a stock 5G's lists with firmware 1.3, in RockWheel
+       Sans: names, values and sections' names in Bold 18, rows of 24 its
+       cell, the capitals 5 rows under a row's top; second lines in Bold 14,
+       an album's numbers and lengths in Regular 18; the hints in Inter
+       Regular, in a line of 21 as Bold 15's. No pane beside the menus. Now
+       Playing's cover flat, as 1.3's.
+       Classic's colours, selection and scrollbar, the hints' blue apart,
+       and the Colour row's colours made of them (accent_update()). Its
+       dark look is the light one (CLASSIC5G_LOOK) */
+    [UI_THEME_CLASSIC_5G] = {
+        .look = {
+            CLASSIC5G_LOOK,
+            CLASSIC5G_LOOK,
+        },
+        .list_font = CLASSIC5G_FONT,
+        .selector_bevel = true,
+        .cover_colours = true,
+        .flat_cover = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/21-Inter-Regular.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/24-RockWheel-Sans-Regular.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/24-RockWheel-Sans-Regular.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/19-RockWheel-Sans-Bold.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/21-RockWheel-Sans-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/21-RockWheel-Sans-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_HEIGHT]           = 0,
+            /* a name's ink from x 7, as stock's: RockWheel Sans's capitals
+               start a column into their cell */
+            [UI_METRIC_TEXT_INSET]           = 6,
+            [UI_METRIC_ROW_TEXT_DY]          = -1,
+            [UI_METRIC_INITIAL_HEIGHT]       = 72,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            /* a value or the chevron ending 5 px before the scrollbar, or
+               the screen's edge */
+            [UI_METRIC_CHEVRON_MARGIN]       = 5,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 5,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
+            [UI_METRIC_VALUE_GAP]            = 8,
+            [UI_METRIC_HINT_X]               = 6,
+            [UI_METRIC_HINT_TOP]             = 6,
+            [UI_METRIC_HINT_PITCH]           = 21,
+            [UI_METRIC_NAME_PART_CUT]        = 5,
+            [UI_METRIC_SUBLINE_GAP]          = 3,
+            [UI_METRIC_NAME_TEXT_DY]         = 2,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            /* the cover on columns 0 to 35, the text's cell from 45 */
+            [UI_METRIC_ROW_COVER_GAP]        = 9,
+            [UI_METRIC_NO_PANE]              = 1,
+            /* an album's header in three rows, its name in a line: the
+               cover 6 px under their top, the texts' ink from x 75, their
+               baselines 22, 42 and 60 px under it (Bold 18, then Bold 15's
+               cells overlapping a little), cut where their ink would pass
+               x 305 beside the scrollbar (album_header.c leaves its width),
+               x 316 without one */
+            [UI_METRIC_HEADER_COVER_TOP]     = 6,
+            [UI_METRIC_HEADER_COVER_GAP]     = 8,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 2,
+            [UI_METRIC_HEADER_NAME_TOP]      = 4,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = -1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = -3,
+            [UI_METRIC_HEADER_FOOT]          = 6,
+            [UI_METRIC_HEADER_ONE_LINE]      = 1,
+            [UI_METRIC_VALUES_WITH_NAME]     = 1,
+            [UI_METRIC_CHEVRON_ALL]          = 1,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+        },
+        .scrollbar_thumb = {
+            RGB(0x29, 0x51, 0xad), RGB(0x4a, 0x8e, 0xd6),
+            RGB(0xa5, 0xc7, 0xef), RGB(0x94, 0xbe, 0xef),
+            RGB(0x63, 0xa2, 0xe7), RGB(0x6e, 0xac, 0xf7),
+            RGB(0x84, 0xc3, 0xff), RGB(0x9a, 0xdb, 0xff),
+            RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
+        },
+    },
+#endif /* UI_THEME_HAS_CLASSIC_5G */
+    /* Modern: its mockup's colours (work/mockups/ipod-ios13.html) as the
+       screen has them, in Neo's rows of 30 px and its fonts, without
+       hairlines between the rows (roadmap 1.4.1, A16): the selected one
+       under a flat band of the accent, in Settings a grey one. Small grey
+       text is Medium in #525152 (dark #B4B6BD): Regular in the mockup's
+       greys read as disabled on the LCD */
+    [UI_THEME_MODERN] = {
         .look = {
             {
                 .skin = "Modern",
@@ -550,9 +683,10 @@ static const struct ui_theme ui_themes[] = {
             RGB(0x75, 0x75, 0x7a),
         },
     },
-    { /* Neo: the colours its mockup's specification gives as the screen has
-         them; rows of 30 px with a flat selection. Its geometry is still
-         Classic's where the table has no metric for it */
+    /* Neo: the colours its mockup's specification gives as the screen has
+       them; rows of 30 px with a flat selection. Its geometry is still
+       Classic's where the table has no metric for it */
+    [UI_THEME_NEO] = {
         /* Its surfaces' colours here are not shown: each is the name of a
            surface, which the user's tone colours (tone_surfaces). Texts,
            glyphs and a message's plaque are as given */
@@ -865,12 +999,13 @@ static const struct ui_theme ui_themes[] = {
             RGB(0xa5, 0x9e, 0x94),
         },
     },
-    { /* Dieter: its approved mockups (rounds 3 to 5) as the screen has them:
-         warm greys lit from the top, on the backdrop the skins share
-         (themes/tools/make_dieter_theme.py, whose LOOKS these colours are);
-         a selected row a flat band with a lit top row and a shaded foot, a
-         dot in the user's signal colour in the left margin; small grey text
-         and covers square; nothing else in colour */
+    /* Dieter: its approved mockups (rounds 3 to 5) as the screen has them:
+       warm greys lit from the top, on the backdrop the skins share
+       (themes/tools/make_dieter_theme.py, whose LOOKS these colours are);
+       a selected row a flat band with a lit top row and a shaded foot, a
+       dot in the user's signal colour in the left margin; small grey text
+       and covers square; nothing else in colour */
+    [UI_THEME_DIETER] = {
         .look = {
             {
                 .skin = "Dieter",
@@ -1190,9 +1325,28 @@ const struct ui_theme *ui_theme_current(void)
     return &ui_themes[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC];
 }
 
+bool ui_theme_classic_family(void)
+{
+    return global_settings.ui_theme == UI_THEME_CLASSIC
+#ifdef UI_THEME_HAS_CLASSIC_5G
+           || global_settings.ui_theme == UI_THEME_CLASSIC_5G
+#endif
+           ;
+}
+
 const struct ui_theme_look *ui_theme_look(bool dark)
 {
     return &ui_theme_current()->look[dark];
+}
+
+bool ui_theme_dark(void)
+{
+#ifdef HAVE_LCD_COLOR
+    return RGB_UNPACK_GREEN(ui_theme_look(global_settings.dark_theme)
+                                ->colour[UI_COLOUR_GROUND]) < 128;
+#else
+    return global_settings.dark_theme;
+#endif
 }
 
 /* the section of the screen shown, whose colours Multicolor's are */
@@ -1254,9 +1408,9 @@ static int accent_choice = UI_ACCENT_DEFAULT;
 /* the theme's colours taken (ui_theme_to_settings()): at boot the setting's
    value comes first and is only kept */
 static bool accent_taken;
-/* Classic's colour now, NULL for its own blue and in another theme; and
-   made of it, the selection's ends, the scrollbar's thumb and its track by
-   look */
+/* Classic's colour now, Classic (5G)'s too, NULL for its own blue and in
+   another theme; and made of it, the selection's ends, the scrollbar's
+   thumb and its track by look */
 static const struct ui_accent *accent;
 static unsigned accent_selector[2];
 static unsigned accent_thumb[UI_SCROLLBAR_THUMB_STEPS];
@@ -1325,29 +1479,34 @@ static unsigned accent_colour(const struct ui_accent *a, unsigned colour,
 }
 
 /* Classic's colour as the theme, the setting and the section have it, and
-   what is made of it: true if it changed */
+   what is made of it from the theme's own entry, Classic's or Classic
+   (5G)'s: true if the colour changed, or the theme did */
 static bool accent_update(void)
 {
+    static const struct ui_theme *made_for;
     const struct ui_accent *const was = accent;
-    accent = global_settings.ui_theme == UI_THEME_CLASSIC
+    const struct ui_theme *const theme = ui_theme_current();
+    accent = ui_theme_classic_family()
              ? accent_of(accent_choice, tone_section) : NULL;
-    if (accent == was)
+    if (accent == was && theme == made_for)
         return false;
-    const struct ui_theme *const classic = &ui_themes[UI_THEME_CLASSIC];
+    made_for = theme;
     for (int i = 0; i < 2; i++)
         accent_selector[i] = accent
             ? accent_colour(accent, accent_base[i], false, false)
-            : classic->look[0].colour[UI_COLOUR_SELECTOR_START + i];
+            : theme->look[0].colour[UI_COLOUR_SELECTOR_START + i];
     for (int i = 0; i < UI_SCROLLBAR_THUMB_STEPS; i++)
-        accent_thumb[i] = accent ? accent_colour(accent, classic->scrollbar_thumb[i],
+        accent_thumb[i] = accent ? accent_colour(accent, theme->scrollbar_thumb[i],
                                                  true, false)
-                                 : classic->scrollbar_thumb[i];
+                                 : theme->scrollbar_thumb[i];
+    /* by look, as ui_theme_scrollbar_track() reads them: Classic (5G)'s
+       dark look has its light one's */
     for (int dark = 0; dark < 2; dark++)
         for (int i = 0; i < 2; i++)
         {
             int rgb[3];
             for (int k = 0; k < 3; k++)
-                rgb[k] = classic->look[dark].scrollbar_track[i][k];
+                rgb[k] = theme->look[dark].scrollbar_track[i][k];
             if (accent)
                 accent_rgb(accent, rgb, false, false);
             for (int k = 0; k < 3; k++)
@@ -1703,13 +1862,13 @@ static unsigned signal_of(int colour, bool dark)
 
 unsigned ui_theme_signal(void)
 {
-    return signal_of(global_settings.dieter_colour, global_settings.dark_theme);
+    return signal_of(global_settings.dieter_colour, ui_theme_dark());
 }
 
 unsigned ui_theme_signal_swatch(int colour, int quarter)
 {
     (void)quarter;
-    return signal_of(colour, global_settings.dark_theme);
+    return signal_of(colour, ui_theme_dark());
 }
 
 void ui_theme_signal_changed(void)
@@ -1763,7 +1922,7 @@ void ui_theme_set_accent(int colour)
     if (colour < 0 || colour >= UI_ACCENT_COUNT)
         colour = UI_ACCENT_DEFAULT;
     accent_choice = colour;
-    if (!accent_taken || global_settings.ui_theme != UI_THEME_CLASSIC || !accent_update())
+    if (!accent_taken || !ui_theme_classic_family() || !accent_update())
         return;
     accent_to_settings();
     /* the status line whole, and the lists' viewports anew, as a change of
@@ -1823,6 +1982,11 @@ unsigned ui_theme_settings_value(void)
     if (global_settings.ui_theme == UI_THEME_CLASSIC)
         return ui_colour(global_settings.dark_theme ? UI_COLOUR_SELECTOR_START
                                                     : UI_COLOUR_SELECTOR_END);
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    /* black, as a stock 5G's */
+    if (global_settings.ui_theme == UI_THEME_CLASSIC_5G)
+        return ui_colour(UI_COLOUR_TEXT);
+#endif
     if (ui_metric(UI_METRIC_SELECTION_SIGNAL))
         return ui_colour(UI_COLOUR_SIGNAL);
     return ui_colour(UI_COLOUR_ACCENT);
@@ -1996,7 +2160,7 @@ bool ui_theme_set_section(int section, bool status_line)
         return false;
     tone_section = section;
 #ifdef HAVE_ACCENT
-    if (global_settings.ui_theme == UI_THEME_CLASSIC)
+    if (ui_theme_classic_family())
     {
         if (accent_choice != UI_ACCENT_MULTICOLOR || !accent_update())
             return false;
@@ -2032,7 +2196,7 @@ bool ui_theme_set_section(int section, bool status_line)
 bool ui_theme_multicolor(void)
 {
 #ifdef HAVE_ACCENT
-    if (global_settings.ui_theme == UI_THEME_CLASSIC)
+    if (ui_theme_classic_family())
         return accent_choice == UI_ACCENT_MULTICOLOR;
 #endif
 #ifdef HAVE_COVER_TONE

@@ -68,17 +68,14 @@ static int show_info(void);
 /***********************************/
 /*    MANAGE SETTINGS MENU        */
 
-/* As on a stock iPod: a list to reset or not, on Cancel at first, and then the
-   language to have, which a reset keeps until another is chosen */
+/* As on a stock iPod: a list of Cancel and Reset, Cancel selected, and then
+   the language to have, which a reset keeps until another is chosen */
 static int reset_settings(void)
 {
-    static const struct opt_items items[] = {
-        { STR(LANG_RESET) }, { STR(LANG_CANCEL_0) },
-    };
-    int choice = 1;
-    if (set_option(str(LANG_RESET), &choice, RB_INT, items, ARRAYLEN(items), NULL))
+    const int choice = confirm_option(str(LANG_RESET), STR(LANG_RESET));
+    if (choice < 0)
         return 1;
-    if (choice != 0)
+    if (choice == 0)
         return 0;
 
     char lang[sizeof(global_settings.lang_file)];

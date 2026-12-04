@@ -1478,12 +1478,14 @@ bool menu_wide(void)
     return wide;
 }
 
-#ifdef UI_MAIN_MENU_PANE
 bool menu_theme_wide(void)
 {
-    return wide || !global_settings.menu_pane;
-}
+#ifdef UI_MAIN_MENU_PANE
+    if (!global_settings.menu_pane)
+        return true;
 #endif
+    return wide || ui_metric(UI_METRIC_NO_PANE);
+}
 
 void menu_set_wide(bool on)
 {

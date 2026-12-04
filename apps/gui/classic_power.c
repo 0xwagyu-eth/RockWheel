@@ -717,13 +717,13 @@ void classic_usb_icon_redraw(int level)
 
 void classic_power_prime(void)
 {
-    if (global_settings.ui_theme == UI_THEME_CLASSIC)
+    if (ui_theme_classic_family())
         ipod_usb_cache_letters(str(LANG_CONNECT_TO_POWER), FONT_UI);
 }
 
 bool classic_power_empty_screen(void)
 {
-    if (global_settings.ui_theme != UI_THEME_CLASSIC)
+    if (!ui_theme_classic_family())
         return false;
     /* the theme off, the whole screen this one's: nothing of the theme's,
        nor the shadow over the main menu's pane (menu_cover.c), comes over

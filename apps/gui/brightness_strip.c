@@ -81,7 +81,7 @@ static unsigned mix(unsigned a, unsigned b, int pct)
 
 static bool classic(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic_family();
 }
 
 /* a bar's fill for the brightness: its share of the most, as the volume's
@@ -122,7 +122,7 @@ static void draw_bar(int y, int rows)
     if (classic())
     {
         display->set_drawmode(DRMODE_SOLID);
-        display->set_foreground(global_settings.dark_theme
+        display->set_foreground(ui_theme_dark()
                                 ? LCD_RGBPACK(0x4a, 0x4e, 0x55)
                                 : LCD_RGBPACK(0x9c, 0xa2, 0xa5));
         display->drawrect(BAR_X - 1, y - 1, BAR_WIDTH + 2, rows + 2);
@@ -136,10 +136,9 @@ static void draw_sun(const unsigned char *alpha, int size, int x, int y)
     unsigned top, foot;
     if (classic())
     {
-        top = global_settings.dark_theme ? LCD_RGBPACK(0xf2, 0xf2, 0xf6)
-                                         : LCD_RGBPACK(0x5a, 0x5d, 0x63);
-        foot = global_settings.dark_theme ? LCD_RGBPACK(0xb8, 0xbc, 0xc4)
-                                          : LCD_RGBPACK(0x1e, 0x20, 0x24);
+        const bool dark = ui_theme_dark();
+        top = dark ? LCD_RGBPACK(0xf2, 0xf2, 0xf6) : LCD_RGBPACK(0x5a, 0x5d, 0x63);
+        foot = dark ? LCD_RGBPACK(0xb8, 0xbc, 0xc4) : LCD_RGBPACK(0x1e, 0x20, 0x24);
     }
     else
         top = foot = ui_colour(UI_COLOUR_GROUP_TEXT);

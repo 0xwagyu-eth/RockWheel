@@ -974,6 +974,10 @@ static const unsigned char chevron_alpha[] = {
     0x2d, 0x00, 0x90, 0xff, 0x5f, 0x00, 0xd3, 0xff, 0xff, 0x3a, 0xf7, 0xff,
     0xff, 0xff,
 };
+#ifdef UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s chevron, a stock 5G's */
+#include "classic5g_glyphs.h"
+#endif
 /* the speaker of the song playing, in the same format: made by
    themes/tools/make_list_glyphs.py */
 static const unsigned char speaker_alpha[] = {
@@ -1066,6 +1070,20 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
         [GLYPH_DOT]        = { dot_alpha, 7, 7, 0 },
         [GLYPH_HALF_DOT]   = { half_dot_alpha, 7, 7, 0 },
     },
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    /* Classic's but the chevron */
+    [UI_THEME_CLASSIC_5G] = {
+        [GLYPH_CHEVRON]    = { classic5g_chevron_alpha, CLASSIC5G_CHEVRON_W,
+                               CLASSIC5G_CHEVRON_H, 0 },
+        [GLYPH_SPEAKER]    = { speaker_alpha, 15, 12, 0 },
+        [GLYPH_PLAYLIST]   = { playlist_alpha, 13, 11, 0 },
+        [GLYPH_FOLDER]     = { folder_alpha, 13, 10, 0 },
+        [GLYPH_SMART]      = { smart_gear_alpha, 11, 11, 0 },
+        [GLYPH_SMALL_NOTE] = { small_note_alpha, 16, 19, 0 },
+        [GLYPH_DOT]        = { dot_alpha, 7, 7, 0 },
+        [GLYPH_HALF_DOT]   = { half_dot_alpha, 7, 7, 0 },
+    },
+#endif
     [UI_THEME_MODERN] = {
         [GLYPH_CHEVRON]    = { modern_chevron_alpha, MODERN_CHEVRON_W, MODERN_CHEVRON_H, 0 },
         [GLYPH_SPEAKER]    = { modern_speaker_alpha, MODERN_SPEAKER_W, MODERN_SPEAKER_H, 0 },
@@ -1300,9 +1318,11 @@ static void draw_value(struct screen *display, int y, struct line_desc *line)
     struct viewport *vp = *display->current_viewport;
     const int name_font = vp->font;
     /* in line with the name, in a row of two parts too */
-    /* but not with the theme's shift of a name in a row of one line */
+    /* but not with the theme's shift of a name in a row of one line, unless
+       the theme has its values on the name's line */
     y += height/2 - display->getcharheight()/2 + line->text_dy + line->value_shift
-         - (line->row_height <= 0 ? ui_metric(UI_METRIC_ROW_TEXT_DY) : 0);
+         - (line->row_height <= 0 && !ui_metric(UI_METRIC_VALUES_WITH_NAME)
+            ? ui_metric(UI_METRIC_ROW_TEXT_DY) : 0);
     int width;
     font_getstringsize(line->value, &width, NULL, line->value_font);
     const unsigned fg = display->get_foreground();
@@ -1671,9 +1691,11 @@ void line_draw_lead(struct screen *display, int font, int shift, int x, int y,
     const int name_font = vp->font;
     /* by the name it's before; in the name's part of a row of two lines, as
        a song's number in Classic's All Songs, the name's text moved in it
-       too (text_dy), which a row of one line leaves out */
+       too (text_dy), which a row of one line leaves out, unless the theme
+       has its values on the name's line */
     y += height/2 - display->getcharheight()/2 + shift
-         + (line->row_height > 0 ? line->text_dy : 0);
+         + (line->row_height > 0 || ui_metric(UI_METRIC_VALUES_WITH_NAME)
+            ? line->text_dy : 0);
     const unsigned fg = display->get_foreground();
 #ifdef HAVE_LCD_COLOR
     if (coloured(line, STYLE_COLORED|STYLE_COLORBAR|STYLE_GRADIENT))

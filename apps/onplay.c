@@ -2221,17 +2221,10 @@ void onplay_set_title(const char *title)
    playlist's Delete is, under the row's name, Cancel selected. */
 static bool delete_asked(const char *what)
 {
-    const struct opt_items items[] = {
-        { (const unsigned char *)what, -1 }, { STR(LANG_CANCEL_0) },
-    };
-    int choice = 1;
-    if (set_option(tree_menu_title, &choice, RB_INT, items, ARRAYLEN(items),
-                   NULL))
-    {
+    const int choice = confirm_option(tree_menu_title, (const unsigned char *)what, -1);
+    if (choice < 0)
         onplay_result = ONPLAY_MAINMENU;
-        return false;
-    }
-    return choice == 0;
+    return choice > 0;
 }
 static int episode_delete(void)
 {

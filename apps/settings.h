@@ -431,6 +431,11 @@ void set_file(const char* filename, char* setting);
 bool set_option(const char* string, const void* variable, enum optiontype type,
                 const struct opt_items* options, int numoptions, void (*function)(int));
 
+/* A confirmation under its title: Cancel, then the action (its string and
+   voice, as STR() gives them), Cancel selected. 1 for the action, 0 for
+   Cancel or Menu, -1 if USB took over */
+int confirm_option(const char *title, const unsigned char *action, int32_t voice_id);
+
 const char* setting_get_cfgvals(const struct settings_list *setting);
 
 /** global_settings and global_status struct definitions **/

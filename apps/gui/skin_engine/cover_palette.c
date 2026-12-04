@@ -382,7 +382,7 @@ static void tint_rgb(const int rgb[3], int out[3])
            darkest part, or on the dark theme as light as its lightest, so a
            coloured icon is ink as the theme's grey is, its smoothed edges going over. */
         const int weight = MIN(chroma, 64);
-        const int shade = global_settings.dark_theme ? 255 - (luma + (hi - luma) * weight / 64)
+        const int shade = ui_theme_dark() ? 255 - (luma + (hi - luma) * weight / 64)
                                                      : luma - (luma - lo) * weight / 64;
         const int level = MIN(shade * 255 / 236, 255);
         for (int i = 0; i < 3; i++)
@@ -412,7 +412,7 @@ static void tint_rgb(const int rgb[3], int out[3])
        had on its image's background, so that smoothed edges stay smooth. The dark
        theme's images are the other way up: its background is the ink's end. */
     static const int white[3] = { 255, 255, 255 }, black[3] = { 0, 0, 0 };
-    const bool dark = global_settings.dark_theme;
+    const bool dark = ui_theme_dark();
     const int target = MIN(screen_colours.accent_saturation ? 300 : 450,
                            contrast(rgb, dark ? black : white));
     const int *const back = dark ? screen_colours.ink : screen_colours.background;
@@ -609,7 +609,7 @@ static void tint_backdrop(void)
         for (int i = 0; i < 16; i++)
         {
             /* it would show on the dark theme's shades, which have no near grey to lose */
-            const int d = global_settings.dark_theme ? 8 : dither[i];
+            const int d = ui_theme_dark() ? 8 : dither[i];
             b->dithered[c][i] = FB_SCALARPACK(LCD_RGBPACK(red + d / 2, green + d / 4,
                                                           blue + d / 2));
         }
@@ -662,7 +662,7 @@ static void tint_header_rgb(const int rgb[3], int out[3])
         return;
     }
     /* the dark theme's grey images are the other way up */
-    if (global_settings.dark_theme)
+    if (ui_theme_dark())
         luma = 255 - luma;
     if (luma >= 191)
     {
@@ -848,7 +848,7 @@ static void fill_backdrop(void)
     {
         int rgb[3], out[3];
         unpack_rgb(src[(HEADER_HEIGHT - 1) * LCD_WIDTH + x], rgb);
-        header_shade(global_settings.dark_theme ? 110
+        header_shade(ui_theme_dark() ? 110
                      : (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2]) >> 8, out);
         b->backdrop[(HEADER_HEIGHT - 1) * LCD_WIDTH + x] = pack_nearest(out);
     }
@@ -1090,7 +1090,7 @@ static void make_screen_palette(struct cover_palette *palette, int hue, bool gre
     screen_colours.fill = false;
     screen_colours.hue = hue;
     screen_colours.accent_saturation = s * 598;
-    if (global_settings.dark_theme)
+    if (ui_theme_dark())
     {
         /* its images are light on dark, so what's dark is the background here */
         int *const low = screen_colours.ink, *const high = screen_colours.background;
@@ -1132,7 +1132,7 @@ static void make_text_palette(struct cover_palette *palette, int hue, bool grey)
 
     palette->whole_screen = false;
     screen_colours.fill = false;
-    if (global_settings.dark_theme)
+    if (ui_theme_dark())
     {
         readable_on_dark(hue, s * 652, 720, ink);
         readable_on(ink, dark_background, 700, ink);
@@ -1293,7 +1293,7 @@ static void make_tone_text_palette(struct cover_palette *palette, int hue)
         { { 652, 280 }, { 420, 350 }, { 285, 400 } },
         { { 652, 720 }, { 420, 720 }, { 285, 620 } },
     };
-    const short (*const role)[2] = roles[global_settings.dark_theme];
+    const short (*const role)[2] = roles[ui_theme_dark()];
     unsigned *const out[3] = { &palette->ink, &palette->secondary, &palette->muted };
     int rgb[3];
 
@@ -1575,7 +1575,7 @@ static int icon_ink(const int rgb[3])
     if (chroma > 25 && chroma * 1000 / (sum > 255 ? 510 - sum : sum) > 400)
         return 256;
     int luma = (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2]) >> 8;
-    if (global_settings.dark_theme)
+    if (ui_theme_dark())
         luma = 255 - luma;
     return luma >= 191 ? 0 : MIN((191 - luma) * 256 / (191 - 70), 256);
 }
@@ -1642,7 +1642,7 @@ unsigned cover_palette_text_colour_in(unsigned colour, const struct viewport *vp
 unsigned cover_palette_text_colour(unsigned colour)
 {
     const int green = RGB_UNPACK_GREEN(colour);
-    if (global_settings.dark_theme)
+    if (ui_theme_dark())
     {
         if (green >= 0xe0)
             return palette.ink;
@@ -1679,15 +1679,15 @@ unsigned cover_palette_mark_colour(unsigned colour, bool status)
         /* Fill: the theme's four greys, from the ink's to the palest, are
            the ink, the second text, the bar's fill and a quiet mark; the
            first two on the status line as they read on its shade */
-        const int level = global_settings.dark_theme ? 0xff - green : green;
+        const int level = ui_theme_dark() ? 0xff - green : green;
         if (level < 0x40)
             return status ? tone_fill.status_ink : palette.ink;
         if (level < 0x5c)
             return status ? tone_fill.status_secondary : palette.secondary;
-        return (global_settings.dark_theme ? green >= 0x80 : green < 0x80)
+        return (ui_theme_dark() ? green >= 0x80 : green < 0x80)
                ? tone_fill.bar : tone_fill.quiet;
     }
-    if (global_settings.dark_theme)
+    if (ui_theme_dark())
         return green >= 0xe0 ? palette.ink : green >= 0xa0 ? palette.secondary : colour;
     return green < 0x40 ? palette.ink : green < 0x70 ? palette.secondary : colour;
 }

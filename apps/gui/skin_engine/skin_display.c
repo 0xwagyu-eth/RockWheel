@@ -2110,6 +2110,7 @@ static void draw_cover_tinted_image(struct screen *display, const struct gui_img
     const int width = MIN(img->bm.width, LCD_WIDTH);
     const fb_data *row = (const fb_data *)img->bm.data
                          + img->bm.width * img->subimage_height * subimage;
+    const bool dark = ui_theme_dark();
 
     for (int y = 0; y < img->subimage_height; y++, row += img->bm.width)
     {
@@ -2119,13 +2120,13 @@ static void draw_cover_tinted_image(struct screen *display, const struct gui_img
                has them light on dark, by its lightest part, as a coloured star
                has the green of a shade near the background */
             const unsigned px = FB_UNPACK_SCALAR_LCD(row[x]);
-            const int level = global_settings.dark_theme
+            const int level = dark
                 ? MAX(MAX(RGB_UNPACK_RED(px), RGB_UNPACK_GREEN(px)), RGB_UNPACK_BLUE(px))
                 : RGB_UNPACK_GREEN(px);
             const int shade = level >> 2;
             /* the dark theme's lightest shade is the stars themselves */
             line[x] = shade < COVER_PALETTE_STAR_KEPT ? shades[shade]
-                : global_settings.dark_theme ? shades[COVER_PALETTE_STAR_KEPT - 1] : row[x];
+                : dark ? shades[COVER_PALETTE_STAR_KEPT - 1] : row[x];
         }
         display->bitmap_part(line, 0, 0, STRIDE(display->screen_type, width, 1),
                              img->x, img->y + y, width, 1);

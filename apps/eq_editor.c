@@ -162,7 +162,7 @@ static struct {
    in the dark is the gradient's lighter end, or the accent nearer white */
 static void make_colours(void)
 {
-    const bool dark = global_settings.dark_theme;
+    const bool dark = ui_theme_dark();
     const bool signal = ui_metric(UI_METRIC_SELECTION_SIGNAL);
     const unsigned start = ui_colour(UI_COLOUR_SELECTOR_START);
     col.ground = ui_colour(UI_COLOUR_GROUND);
@@ -441,15 +441,21 @@ static void make_layout(void)
     field_value_y = axis_y + axis_h + 20;
     field_label_y = field_value_y - 5 - font_get(fonts.field_label)->ascent;
 #else
-    const bool classic = global_settings.ui_theme == UI_THEME_CLASSIC;
+    const bool classic = ui_theme_classic_family();
     fonts.axis = font_of(UI_FONT_SUBLINE);
     fonts.field_label = fonts.label;
     fonts.field_value = fonts.value;
     axis_y = bottom + (classic ? 6 : 5);
     label_y = axis_y + font_get(fonts.axis)->height + (classic ? 3 : 4);
     value_y = label_y + 17;
-    field_label_y = label_y;
     field_value_y = value_y;
+    /* a band's fields: Classic's fonts end each name's line on the second
+       row of the chip of the one chosen (draw_fields(), from 2 px over its
+       value), the descenders of q, y and p on its first row; a taller name,
+       Classic (5G)'s, goes up to end there too rather than reach into the
+       chip, its value where it was */
+    const int name_h = font_get(fonts.field_label)->height;
+    field_label_y = MIN(label_y, field_value_y - name_h);
 #endif
 }
 

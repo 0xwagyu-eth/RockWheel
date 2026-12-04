@@ -1009,7 +1009,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     /* Classic's sections' names on the status line's ground (8a) */
     const bool classic_sections = list == pinned_sections && list->callback_is_group
                                   && screen == SCREEN_MAIN
-                                  && global_settings.ui_theme == UI_THEME_CLASSIC;
+                                  && ui_theme_classic_family();
 
     /* the rows at the end drawn as one, below */
     const int foot = list->nb_items - list->foot_rows;

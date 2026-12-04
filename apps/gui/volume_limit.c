@@ -106,7 +106,7 @@ static int seen_volume;  /* the volume as last drawn */
 
 static bool classic(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic_family();
 }
 
 /* the row as Now Playing has it: its bar there, its speakers ("v" and "V")
@@ -155,8 +155,9 @@ void volume_limit_row(struct volume_limit_row *r)
     }
 }
 
-/* the triangle's colour: Classic's blue, or its user's colour, as Settings'
-   values have it; another theme's bar's fill's, Dieter's signal */
+/* the triangle's colour, as Settings' values have it: Classic's blue or its
+   user's colour, Classic (5G)'s black; another theme's bar's fill's, Dieter's
+   signal */
 static unsigned triangle_colour(const struct volume_limit_row *r)
 {
     unsigned colour;

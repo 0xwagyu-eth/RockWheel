@@ -176,12 +176,14 @@ static bool hues_near(unsigned a, unsigned b)
 
 static bool classic(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC;
+    return ui_theme_classic_family();
 }
 
+/* the look shown is dark: not in Classic (5G), whose dark look is its
+   light one */
 static bool dark(void)
 {
-    return global_settings.dark_theme;
+    return ui_theme_dark();
 }
 
 /* The theme's colour for what is chosen, as the EQ's editor takes it: its

@@ -78,6 +78,20 @@ to their lines. Of the ideographs' other forms these fonts have those the 24,
 17 and 14 px ones differ in. `tools/font_coverage.py` lists what each file
 has, and draws a sheet of them.
 
+Classic (5G)'s fonts are RockWheel Sans, made by `tools/make_rockwheel_sans.sh`
+under the SIL Open Font License 1.1 (`RockWheel-Sans-OFL.txt`): PT Sans by
+ParaType with a straight l, under a name of its own, as PT Sans reserves its
+name for the unmodified font. PT Sans has Latin and Cyrillic. The other glyphs
+up to U+266F, Greek, Vietnamese and "℗" among them, come from Adobe's Source
+Sans 3 at PT Sans's x-height, and the stars from the Inter fonts above. Bold
+comes in 14, 15 and 18 px (`19-`, `21-` and `24-RockWheel-Sans-Bold`), Regular
+in 15 and 18 (`21-` and `24-RockWheel-Sans-Regular`). `36-RockWheel-Sans-Letters`
+is Quick Scroll's letter, Bold 27 with the same characters as
+`53-Inter-Letters`. The text fonts have Hebrew, Arabic, Thai, Hangul, the
+ideographs and kana as well, merged in as into the Inter fonts above and from
+the same typefaces, under the licences beside them: the ideographs and kana a
+pixel taller than the capitals, the others at the font's em.
+
 - **Modern**, **Neo** and **Dieter**: designed by Sergei Sarkisian for RockWheel.
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.

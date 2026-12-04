@@ -25,8 +25,6 @@
    role, one entry a theme, each with a light and a dark set. Values are read
    at the moment of use, the theme (global_settings.ui_theme) and Dark Theme
    with them. */
-/* in the order of the Theme row's values */
-enum { UI_THEME_CLASSIC, UI_THEME_MODERN, UI_THEME_NEO, UI_THEME_DIETER, UI_THEME_COUNT };
 
 #if (LCD_WIDTH == 220) && (LCD_HEIGHT == 176)
 /* The iPod photo's screen: each theme with fonts and metrics of its own here
@@ -38,10 +36,30 @@ enum { UI_THEME_CLASSIC, UI_THEME_MODERN, UI_THEME_NEO, UI_THEME_DIETER, UI_THEM
    the pane off (global_settings.menu_pane, menu_theme_wide()). */
 #define UI_MAIN_MENU_PANE
 #else
-/* Every theme's main menu and Music's have a pane beside the list: the
-   song's cover (menu_cover.c), or the Photos collage (photos_panel.c). */
+/* Every theme's main menu and Music's have a pane beside the list, but
+   Classic (5G)'s (UI_METRIC_NO_PANE): the song's cover (menu_cover.c), or
+   the Photos collage (photos_panel.c). */
 #define UI_MENU_PANE
+/* Classic (5G), a stock 5G's look with firmware 1.3 in RockWheel Sans
+   (themes/tools/make_classic5g_theme.py), on the Video; the iPod photo's
+   to come with an entry of its own in each theme's table (ui_theme.c,
+   line.c, cover_caution.c) and a value of the Theme setting
+   (settings_list.c) */
+#define UI_THEME_HAS_CLASSIC_5G
 #endif
+
+/* in the order of the Theme row's values: global_settings.ui_theme, which
+   plugins read, has their numbers, config.cfg their names */
+enum {
+    UI_THEME_CLASSIC,
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    UI_THEME_CLASSIC_5G,
+#endif
+    UI_THEME_MODERN,
+    UI_THEME_NEO,
+    UI_THEME_DIETER,
+    UI_THEME_COUNT
+};
 
 /* Classic's, where a constant is needed: the settings' defaults. Its skins
    and backdrops have the same names on either screen */
@@ -301,6 +319,19 @@ enum ui_metric {
        and Now Playing (line.c), in UI_COLOUR_BADGE, where its font's cap
        height has one (explicit_badge.h); 0 for none */
     UI_METRIC_EXPLICIT_BADGE,
+    /* 1: no pane beside the menus, every list across the screen
+       (menu_theme_wide()), and none of the pane's cover's memory taken
+       (menu_cover.c): Classic (5G)'s */
+    UI_METRIC_NO_PANE,
+    /* 1: an album's name in its header (album_header.c) in a line, cut with
+       "…" where it doesn't fit, as a stock 5G cuts its lines, the header
+       then always three rows: Classic (5G)'s; 0 for a line or two */
+    UI_METRIC_HEADER_ONE_LINE,
+    /* 1: a row of one line's value and lead (its number) moved with its
+       name by UI_METRIC_ROW_TEXT_DY (line.c), on the name's line: Classic
+       (5G)'s, its songs' numbers and lengths and its settings' values on
+       their names' baseline; 0 in the row's middle, the name alone moved */
+    UI_METRIC_VALUES_WITH_NAME,
     UI_METRIC_COUNT
 };
 
@@ -404,8 +435,19 @@ struct ui_theme {
 };
 
 const struct ui_theme *ui_theme_current(void);
+/* the theme is a stock iPod's look, Classic or Classic (5G), which share
+   what isn't in the table: the Colour row and its colours, All Songs'
+   sections and their names' ground, the equalizer's layout, and the
+   screens of About, the volume's limit, the brightness and the power */
+bool ui_theme_classic_family(void);
 /* of the current theme, or of its look by Dark Theme as it is now */
 const struct ui_theme_look *ui_theme_look(bool dark);
+/* Whether the look shown is a dark one, its ground dark (as list.c tells
+   it): with Dark Theme on, or in Night Mode's hours, in a theme that has a
+   dark look, which Classic (5G) hasn't (its dark look is its light one).
+   What is drawn light on dark, or takes a dark set of colours, asks this;
+   which of the theme's looks is shown goes by Dark Theme (ui_theme_look()) */
+bool ui_theme_dark(void);
 unsigned ui_colour(enum ui_colour role);
 int ui_metric(enum ui_metric metric);
 const char *ui_font_file(enum ui_font role);
@@ -470,11 +512,12 @@ bool ui_theme_accent_shown(void);
 /* A setting's value beside its name (menu_value_colour()), in the theme's
    colour: in Classic that of its selection, the darker end on the light
    ground and the lighter on the dark one (#2969D6 and #5A9AEF in Classic's
-   blue, as Multicolor has in Settings); Dieter's signal colour; in Modern
-   and Neo UI_COLOUR_ACCENT, Modern's pink and the tint of Neo's tone */
+   blue, as Multicolor has in Settings); in Classic (5G) black, as a stock
+   5G's; Dieter's signal colour; in Modern and Neo UI_COLOUR_ACCENT,
+   Modern's pink and the tint of Neo's tone */
 unsigned ui_theme_settings_value(void);
-/* Dieter's signal colour, the setting's value as it is now in the look of
-   Dark Theme now: what UI_COLOUR_SIGNAL is */
+/* Dieter's signal colour, the setting's value as it is now, for the look
+   shown, light or dark (ui_theme_dark()): what UI_COLOUR_SIGNAL is */
 unsigned ui_theme_signal(void);
 /* that colour as a mark beside its name in the list of them (quarter as
    ui_theme_colour_swatch(), all four the same) */

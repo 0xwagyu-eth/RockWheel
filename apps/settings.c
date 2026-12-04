@@ -1626,6 +1626,17 @@ bool set_option(const char* string, const void* variable, enum optiontype type,
     return true;
 }
 
+int confirm_option(const char *title, const unsigned char *action, int32_t voice_id)
+{
+    const struct opt_items items[] = {
+        { STR(LANG_CANCEL_0) }, { action, voice_id },
+    };
+    int choice = 0;
+    if (set_option(title, &choice, RB_INT, items, ARRAYLEN(items), NULL))
+        return -1;
+    return choice;
+}
+
 /*
  * Takes filename, removes the directory and the extension,
  * and then copies the basename into setting, unless the basename exceeds maxlen

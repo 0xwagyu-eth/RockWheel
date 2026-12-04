@@ -832,14 +832,11 @@ static enum pv_context_result delete_track(int current_track_index,
    On-The-Go's Clear Playlist is, Cancel first */
 static enum pv_context_result clear_queue(void)
 {
-    static const struct opt_items items[] = {
-        { STR(LANG_UP_NEXT_CLEAR_QUEUE) }, { STR(LANG_CANCEL_0) },
-    };
-    int choice = 1;
-    if (set_option(str(LANG_UP_NEXT_CLEAR_QUEUE), &choice, RB_INT, items,
-                   ARRAYLEN(items), NULL))
+    const int choice = confirm_option(str(LANG_UP_NEXT_CLEAR_QUEUE),
+                                      STR(LANG_UP_NEXT_CLEAR_QUEUE));
+    if (choice < 0)
         return PV_CONTEXT_USB;
-    if (choice != 0)
+    if (choice == 0)
         return PV_CONTEXT_UNCHANGED;
     if (playlist_queue_clear() <= 0)
         return PV_CONTEXT_PL_UPDATE;
@@ -1362,17 +1359,14 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
         if (on_clear && button == ACTION_STD_OK)
         {
             /* as Reset Settings asks, Cancel first */
-            static const struct opt_items items[] = {
-                { STR(LANG_ON_THE_GO_CLEAR) }, { STR(LANG_CANCEL_0) },
-            };
-            int choice = 1;
-            if (set_option(str(LANG_ON_THE_GO_CLEAR), &choice, RB_INT, items,
-                           ARRAYLEN(items), NULL))
+            const int choice = confirm_option(str(LANG_ON_THE_GO_CLEAR),
+                                              STR(LANG_ON_THE_GO_CLEAR));
+            if (choice < 0)
             {
                 ret = PLAYLIST_VIEWER_USB;
                 goto exit;
             }
-            if (choice == 0)
+            if (choice > 0)
             {
                 /* nothing of it to keep as it closes */
                 otg_clear();

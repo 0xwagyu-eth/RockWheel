@@ -20822,3 +20822,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_CLASSIC_5G
+  desc: a value of Theme under Settings > Appearance, after Classic: the look of a stock iPod 5G (iPod Video) with its firmware 1.3; 5G, the iPod's generation, kept as it is; short, it shows beside the row's name
+  user: core
+  <source>
+    *: "Classic (5G)"
+  </source>
+  <dest>
+    *: "Klasikinė (5G)"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

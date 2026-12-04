@@ -17,14 +17,14 @@
  ****************************************************************************/
 
 /* The header of an album's songs: its cover at the left, and beside it its
- * name, in a line or two, its album artist and "2019 · 16 songs · 58 min", in
- * the fonts of the theme's Now Playing. It takes the list's first rows, three
- * or four, which none can select, and scrolls away with the songs, as iOS's
- * does; the list's title names the album once it's gone (tree.c). A
- * playlist's songs have one too (library_playlists.c): its name and "24 songs
- * · 1 h 32 min" beside a collage of the covers of its first four albums with
- * one, chosen as its index is written, in two or three rows, as the rows'
- * height takes.
+ * name, in a line or two (in a line in Classic (5G)), its album artist and
+ * "2019 · 16 songs · 58 min", in the fonts of the theme's Now Playing. It
+ * takes the list's first rows, three or four, which none can select, and
+ * scrolls away with the songs, as iOS's does; the list's title names the album
+ * once it's gone (tree.c). A playlist's songs have one too
+ * (library_playlists.c): its name and "24 songs · 1 h 32 min" beside a collage
+ * of the covers of its first four albums with one, chosen as its index is
+ * written, in two or three rows, as the rows' height takes.
  *
  * The cover is only ever one made already: Finder's frame of the first song
  * (ArtworkDB), or for an album copied outside Finder the one Updating Library
@@ -308,9 +308,15 @@ static void fit_text(char *buf, size_t size, const char *text, size_t len,
 }
 
 /* The name in a line, or in two broken between words as a hint's lines are,
-   the second cut short if it's longer still: how many */
+   the second cut short if it's longer still: how many. In a line, cut short,
+   where the theme has it so */
 static int wrap_name(const char *name, int font, int width)
 {
+    if (ui_metric(UI_METRIC_HEADER_ONE_LINE))
+    {
+        fit_text(header.name[0], TEXT_BYTES, name, strlen(name), font, width);
+        return 1;
+    }
     const char *end = list_line_end(name, font, width);
     const char *rest = end;
     while (*rest == ' ')

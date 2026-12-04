@@ -163,13 +163,10 @@ const char *car_value_hint(int value);
 /* a value of USB's, its hint (menu.c) */
 const char *usb_value_hint(int value);
 #endif
-#ifdef UI_MAIN_MENU_PANE
-/* and as the theme lays it out (%LW, a wide backdrop): the main menu too
-   with Cover Beside Menu off */
+/* and as the theme lays it out (%LW, a wide backdrop): every screen in a
+   theme without the pane (UI_METRIC_NO_PANE); on the iPod photo the main
+   menu too with Cover Beside Menu off */
 bool menu_theme_wide(void);
-#else
-#define menu_theme_wide() menu_wide()
-#endif
 void menu_set_wide(bool wide);
 /* the same, the theme drawn so when it next is: for Now Playing next, which
    has the screen without it. Drawn at once, it took 110-230 ms then. */

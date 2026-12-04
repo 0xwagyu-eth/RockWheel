@@ -9226,11 +9226,11 @@ const unsigned char *tagtree_empty_text(struct tree_context *c)
 }
 
 /* All Songs' sections in rows of two lines (approved mockup 8i): Classic's
-   alone, as the theme is now; the other themes keep their own flat bars
-   over rows of one line */
+   and Classic (5G)'s alone, as the theme is now; the other themes keep
+   their own flat bars over rows of one line */
 static bool sections_two_lines(void)
 {
-    return entries_sections && global_settings.ui_theme == UI_THEME_CLASSIC;
+    return entries_sections && ui_theme_classic_family();
 }
 
 bool tagtree_rows_two_lines(struct tree_context *c)

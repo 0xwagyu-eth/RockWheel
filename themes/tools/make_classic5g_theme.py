@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Classic (5G), the Classic theme on the iPod Video as a stock 5G draws its
+screens with firmware 1.3: its skins and pictures, all of them made here,
+never edited by hand.
+
+    python3 themes/tools/make_classic5g_theme.py
+
+writes themes/Classic-5G/.rockbox: wps/Classic-5G.sbs (the title bar, over
+every list), backdrops/Classic5G_bd.bmp and the pictures in wps/Classic-5G;
+and apps/gui/classic5g_glyphs.h, the lists' chevron, which line.c draws.
+The pictures are classic5g_art.py's; the places are measured on a stock 5G's
+screen. The fonts are RockWheel Sans (make_rockwheel_sans.sh): the title in
+Bold 18, the line list's font, and Battery Percentage in Bold 14.
+
+Needs Pillow and numpy (classic5g_art.py).
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import classic5g_art as A  # noqa: E402
+import make_night_icon as night  # noqa: E402
+from merge_fonts import Fnt, ink  # noqa: E402
+
+ROOT = os.path.join(HERE, '..', 'Classic-5G', '.rockbox')
+NAME = 'Classic-5G'
+WPS = os.path.join(ROOT, 'wps')
+ART = os.path.join(WPS, NAME)
+FONTS = os.path.join(HERE, '..', 'fonts', '.rockbox', 'fonts')
+TITLE_FONT = '24-RockWheel-Sans-Bold'     # the list's font, font 1 of every skin
+LEVEL_FONT = '19-RockWheel-Sans-Bold'     # Battery Percentage
+W, H = 320, 240
+BAR = 24                                  # the title bar's rows, its line the last
+
+# the title bar's places, as 1.3's: the battery's body from x 288, the play
+# or pause glyph from x 8, the lock from x 27; the title centred on the
+# screen in the room the glyphs leave it, at most x 44-275
+BATT_XY = A.BATT_XY
+PLAY_XY = A.PLAY_XY
+LOCK_XY = A.LOCK_XY
+TITLE_HALF = 116
+TITLE_GAP = 8                             # between the title and what is right of it
+# Battery Percentage: its ink ending 3 px before the battery, the moon of
+# Night Mode 5 px left of its ink, or of the battery without it; the moon's
+# ink centred on row 11
+LEVEL_GAP = 3
+MOON_GAP = 5
+MOON_MIDDLE = 11
+
+HEADER = '# Made by themes/tools/make_classic5g_theme.py; not edited here.\n'
+GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_glyphs.h')
+
+
+# --- pictures ----------------------------------------------------------------------
+def expand(v, bits):
+    return (v << (8 - bits)) | (v >> (2 * bits - 8))
+
+
+def write_bmp16(path, rgb):
+    """an opaque picture whose colours are RGB565's already, the backdrop's
+    dither in it: 16-bit RGB565, top-down, as buildzip.pl writes the ones it
+    converts, which it leaves as they are (a 24-bit backdrop it dithers
+    again)"""
+    h, w = len(rgb), len(rgb[0])
+    data = b''
+    for row in rgb:
+        codes = [((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3) for r, g, b in row]
+        data += struct.pack('<%dH' % w, *codes) + (b'\0\0' if w & 1 else b'')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<2sIHHI', b'BM', 66 + len(data), 0, 0, 66))
+        f.write(struct.pack('<IiiHHIIiiII', 40, w, -h, 1, 16, 3, len(data), 0, 0, 0, 0))
+        f.write(struct.pack('<III', 0xF800, 0x07E0, 0x001F))
+        f.write(data)
+
+
+def to565(c):
+    r, g, b = (int(v) for v in c)
+    return (expand(r >> 3, 5), expand(g >> 2, 6), expand(b >> 3, 5))
+
+
+def write_bmp32(path, frames):
+    """pictures with alpha, one under another: 32-bit, each colour RGB565's
+    already, which the firmware's loader keeps; frames are (h, w, 4) uint8
+    of the same width"""
+    rows = [row for frame in frames for row in frame]
+    h, w = len(rows), len(rows[0])
+    data = b''
+    for row in reversed(rows):
+        for px in row:
+            r, g, b = to565(px[:3])
+            a = int(px[3])
+            data += bytes((b, g, r, a)) if a else b'\0\0\0\0'
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(b'BM' + struct.pack('<IHHI', 54 + len(data), 0, 0, 54))
+        f.write(struct.pack('<IiiHHIIiiII', 40, w, h, 1, 32, 0, len(data), 2835, 2835, 0, 0))
+        f.write(data)
+
+
+def padded(frame, w):
+    """a frame widened to w columns, transparent at its right"""
+    import numpy as np
+    out = np.zeros((frame.shape[0], w, 4), np.uint8)
+    out[:, :frame.shape[1]] = frame
+    return out
+
+
+def moon():
+    """Night Mode's moon, make_night_icon.py's crescent and shade, cut to its
+    ink, with its coverage as alpha"""
+    import numpy as np
+    n, s = night.SIZE, night.SCALE
+    top = night.CENTRE[1] - night.RADIUS
+    a = np.zeros((n, n, 4), np.uint8)
+    for y in range(n):
+        t = min(max((y + 0.5 - top) / (2 * night.RADIUS), 0), 1)
+        shade = [round(night.LIGHT[i] + (night.DARK[i] - night.LIGHT[i]) * t) for i in range(3)]
+        for x in range(n):
+            c = sum(night.covered(x + (sx + 0.5) / s, y + (sy + 0.5) / s)
+                    for sy in range(s) for sx in range(s)) / s ** 2
+            a[y, x, :3] = shade
+            a[y, x, 3] = round(c * 255)
+    ys, xs = np.nonzero(a[..., 3])
+    return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def backdrop():
+    bar = A.bar_ground(W)
+    rows = [[tuple(int(v) for v in bar[y, x]) for x in range(W)] for y in range(BAR)]
+    rows += [[(255, 255, 255)] * W for _ in range(H - BAR)]
+    write_bmp16(os.path.join(ROOT, 'backdrops', 'Classic5G_bd.bmp'), rows)
+
+
+# frames of the battery strip: its levels 0 to 20, then charging and charged
+BATTERY_FRAMES = [A.battery(level) for level in range(21)] + \
+    [A.battery(20, 'charging'), A.battery(20, 'charged')]
+LETTERS = 'abcdefghijklmnopqrstuvwxyz'
+
+
+def pictures():
+    write_bmp32(os.path.join(ART, 'Status Battery.bmp'), BATTERY_FRAMES)
+    play, pause = A.play(), A.pause()
+    width = max(play.shape[1], pause.shape[1])
+    write_bmp32(os.path.join(ART, 'Status Playing.bmp'), [padded(play, width), padded(pause, width)])
+    write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [A.lock()])
+    write_bmp32(os.path.join(ART, 'Status Night.bmp'), [MOON])
+
+
+MOON = moon()
+
+
+# --- text --------------------------------------------------------------------------
+class Font:
+    def __init__(self, name):
+        self.name = name
+        self.f = Fnt(os.path.join(FONTS, name + '.fnt'))
+
+    def advance(self, s):
+        return sum(self.f.width(ord(c)) for c in s)
+
+    def ink(self, s):
+        """the first and last ink columns of s drawn from 0: the columns at
+        least half covered, as the places on stock's screen are measured"""
+        x, first, last = 0, None, None
+        for c in s:
+            w, rows = ink(self.f, ord(c))
+            cols = [i for row in rows.values() for i, v in enumerate(row) if v < 8]
+            if cols:
+                first = x + min(cols) if first is None else first
+                last = x + max(cols)
+            x += w
+        return first, last
+
+
+LEVEL = Font(LEVEL_FONT)
+
+
+def level_layouts():
+    """Battery Percentage's places by its value: the viewport whose right
+    edge puts the "%" ink 3 px before the battery, and where its first ink
+    is at each value, grouped into runs of values alike"""
+    adv = LEVEL.advance('%')
+    last = LEVEL.ink('%')[1]
+    ink_right = BATT_XY[0] - LEVEL_GAP
+    vp_right = ink_right + (adv - 1 - last)          # the viewport's last column
+    runs = []
+    for v in range(101):
+        s = '%d%%' % v
+        first = LEVEL.ink(s)[0]
+        left = vp_right + 1 - LEVEL.advance(s) + first
+        if runs and runs[-1][2] == left:
+            runs[-1][1] = v
+        else:
+            runs.append([v, v, left])
+    return vp_right, runs
+
+
+def title_vp(right):
+    """the title's room: centred on the screen, as far right as right"""
+    half = min(TITLE_HALF, right - TITLE_GAP - W // 2)
+    return W // 2 - half, 2 * half
+
+
+# --- the status line ---------------------------------------------------------------
+def battery_choice(label):
+    levels = [min(20, 22 * l // 100) for l in range(0, 101)]
+    # %bl's 24 options: unknown, then (22 * level / 100) + 2, as skin_tokens.c
+    opts = [LETTERS[0]] + [LETTERS[min(20, k)] for k in range(23)]
+    assert levels[-1] == 20
+    lv = '|'.join('%%xd(%s%s)' % (label, o) for o in opts)
+    return '%%?bp<%%?bc<%%xd(%s%s)|%%xd(%s%s)>|%%?bl<%s>>' % (label, LETTERS[21], label, LETTERS[22], lv)
+
+
+def by_level(runs, fmt):
+    """a choice by the battery's level among the runs, fmt of each run's index"""
+    out = fmt(len(runs) - 1)
+    for i in reversed(range(len(runs) - 1)):
+        out = '%%?if(%%bl, <, %d)<%s|%s>' % (runs[i][1] + 1, fmt(i), out)
+    return out
+
+
+def bar_lines(title):
+    """the title bar's viewports over its backdrop's gradient, with title the
+    skin's text of the title"""
+    vp_right, runs = level_layouts()
+    lines = []
+    # which title and moon viewports: by Battery Percentage, its value and Night Mode
+    mw = MOON.shape[1]
+
+    def layout(i):
+        if i is None:
+            right = BATT_XY[0] - LEVEL_GAP
+        else:
+            right = runs[i][2] - MOON_GAP - 1
+        moon_x = right - mw + 1
+        return right, moon_x
+
+    lines.append('%?St(battery percentage)<%Vd(level)' +
+                 by_level(runs, lambda i: '%%?nN<%%Vd(n%d)%%Vd(tn%d)|%%Vd(t%d)>' % (i, i, i)) +
+                 '|%?nN<%Vd(n)%Vd(tn)|%Vd(t)>>')
+    line = '%nx%ac' + title
+    for i in [None] + list(range(len(runs))):
+        sfx = '' if i is None else str(i)
+        right, moon_x = layout(i)
+        x, w = title_vp(right)
+        lines += ['%%Vl(t%s,%d,0,%d,24,1)%%Vf(000000)' % (sfx, x, w), line]
+        x, w = title_vp(moon_x - MOON_GAP)
+        lines += ['%%Vl(tn%s,%d,0,%d,24,1)%%Vf(000000)' % (sfx, x, w), line]
+    lines.append('%xl(N,Status Night.bmp,0,0)')
+    moon_y = MOON_MIDDLE - MOON.shape[0] // 2
+    for i in [None] + list(range(len(runs))):
+        sfx = '' if i is None else str(i)
+        right, moon_x = layout(i)
+        lines += ['%%Vl(n%s,%d,%d,%d,%d,-)' % (sfx, moon_x, moon_y, MOON.shape[1], MOON.shape[0]), '%xd(N)']
+    # the level: right-aligned in its viewport, whose right end puts the
+    # "%" ink 3 px before the battery; its baseline on row 16
+    level_y = 16 - (LEVEL.f.ascent - 1)
+    lines += ['%%Vl(level,%d,%d,%d,%d,2)%%Vf(000000)' % (vp_right - 47, level_y, 48, LEVEL.f.height),
+              '%aR%?bl<|%bl%%>']
+    bh, bw = BATTERY_FRAMES[0].shape[:2]
+    lines += ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES),
+              '%%V(%d,%d,%d,%d,-)' % (BATT_XY[0], BATT_XY[1], bw, bh),
+              battery_choice('B')]
+    lines += ['%xl(P,Status Playing.bmp,0,0,2)',
+              '# in Classic\'s colour, if it has one other than its blue',
+              '%xA(P)',
+              '# play while it plays, fast forwards or rewinds; pause while paused, the radio\'s too',
+              '%%V(%d,%d,14,13,-)' % PLAY_XY,
+              '%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>',
+              '%xl(h,Status Hold.bmp,0,0)',
+              '%%V(%d,%d,10,14,-)' % LOCK_XY,
+              '%?mh<%xd(h)|>']
+    return lines
+
+
+def sbs():
+    lines = [HEADER.rstrip(),
+             '# Classic (5G)\'s title bar over every list, as a stock 5G\'s with 1.3: its gradient and line',
+             '# in the backdrop, the title centred in Bold 18 (the list\'s font), play or pause at the left,',
+             '# the lock beside it, the battery at the right; Battery Percentage in Bold 14 left of the',
+             '# battery, the moon of Night Mode left of that. The lists take the whole width under it.',
+             '%wd',
+             '%%Fl(2,%s.fnt)' % LEVEL_FONT,
+             '%Vi(wide,0,24,320,216,1)%Vf(000000)%Vb(FFFFFF)',
+             '%VI(wide)',
+             '# the title; in the main menu «iPod», as stock\'s']
+    lines += bar_lines('%?if(%Li, =, 33)<iPod|%Lt>')
+    return '\n'.join(lines) + '\n'
+
+
+# --- Now Playing -------------------------------------------------------------------
+# 1.3's places: "3 of 10" from x 16, its baseline on row 52; the cover 100 px
+# at (16, 65) in a frame of a pixel; the title, the artist and the album from
+# x 133, their baselines on rows 91, 120 and 149, cut at x 300; the bar's
+# track from x 17 to 302 on rows 186-200, its shadow under it to row 205, a
+# light column at either end; the times on row 227, what is played from x 17,
+# what is left ending at x 302
+NP_COUNT = (16, 52)
+NP_COVER = (16, 65, 100)
+NP_FRAME = (173, 170, 173)
+NP_TEXT_X, NP_BASES, NP_RIGHT = 133, (91, 120, 149), 300
+TRACK_X0, TRACK_X1, TRACK_Y = 17, 302, 186
+END_ROWS = [255, 255, 247, 239, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 239, 247, 255]
+NP_TIMES = 227
+SHUFFLE_XY = (284, 37)
+TEXT = Font(TITLE_FONT)
+
+
+def np_backdrop():
+    """Now Playing's: the title bar, the cover's frame and the bar's track,
+    which stay; the fill and the rest are the skin's"""
+    rows = [[(255, 255, 255)] * W for _ in range(H)]
+    bar = A.bar_ground(W)
+    for y in range(BAR):
+        rows[y] = [tuple(int(v) for v in bar[y, x]) for x in range(W)]
+    x, y, s = NP_COVER
+    for yy in range(y - 1, y + s + 1):
+        for xx in range(x - 1, x + s + 1):
+            rows[yy][xx] = to565(NP_FRAME)
+    for i, v in enumerate(A.TRACK_ROWS):
+        rows[TRACK_Y + i][TRACK_X0:TRACK_X1 + 1] = [to565((v, min(255, v + 1), v))] * (TRACK_X1 - TRACK_X0 + 1)
+    for i, v in enumerate(A.SHADOW_ROWS):
+        rows[TRACK_Y + 15 + i][TRACK_X0:TRACK_X1 + 1] = \
+            [to565((v, min(255, v + 1), v))] * (TRACK_X1 - TRACK_X0 + 1)
+    for i, v in enumerate(END_ROWS):
+        rows[TRACK_Y + i][TRACK_X0 - 1] = rows[TRACK_Y + i][TRACK_X1 + 1] = to565((v, v, v))
+    write_bmp16(os.path.join(ART, 'Now Playing.bmp'), rows)
+
+
+def np_pictures():
+    import numpy as np
+    tile = A.fill_tile(A.FILL_ROWS)
+    w = TRACK_X1 - TRACK_X0 + 1
+    reps = np.concatenate([tile] * (w // A.FILL_PERIOD + 1), axis=1)[:, :w]
+    fill = np.zeros(reps.shape[:2] + (4,), np.uint8)
+    fill[..., :3] = np.round(reps).astype(np.uint8)
+    fill[..., 3] = 255
+    write_bmp32(os.path.join(ART, 'Bar Fill.bmp'), [fill])
+    np_backdrop()
+    src = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square', 'Shuffle Icon.bmp')
+    with open(src, 'rb') as f, open(os.path.join(ART, 'Shuffle Icon.bmp'), 'wb') as g:
+        g.write(f.read())
+
+
+def text_vp(label, x_ink, base, width, align='%al', font=TEXT, fid=1, first='H'):
+    """a viewport for a line whose ink starts at x_ink (of the letter first),
+    its baseline on row base"""
+    lb = font.ink(first)[0]
+    return '%%Vl(%s,%d,%d,%d,%d,%d)%%Vf(000000)' % (label, x_ink - lb, base - (font.f.ascent - 1), width,
+                                                   font.f.height, fid)
+
+
+def wps():
+    lines = [HEADER.rstrip(),
+             '# Classic (5G)\'s Now Playing, as a stock 5G\'s with 1.3: "3 of 10", the cover, the title,',
+             '# the artist and the album, the bar and its times, under the title bar',
+             '%wd',
+             '%X(Now Playing.bmp)',
+             '%%Fl(2,%s.fnt)' % LEVEL_FONT,
+             '%Vd(info)%Vd(pb)']
+    lines += bar_lines('%Sx(Now Playing)')
+    x, y, s = NP_COVER
+    lines += ['%%Cl(0,0,%d,%d,c,c)' % (s, s),
+              '%%Vl(info,%d,%d,%d,%d,-)' % (x, y, s, s), '%Cd']
+    lines += [text_vp('info', NP_COUNT[0], NP_COUNT[1], 140, first='1'), '%nx%al%pp %Sx(of) %pe']
+    texts = ('%?it<%it|%fn>', '%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>', '%?id<%id|%Sx(Unknown Album)>')
+    for base, s_ in zip(NP_BASES, texts):
+        lines += [text_vp('info', NP_TEXT_X, base, NP_RIGHT - NP_TEXT_X + 2), '%nx%al' + s_]
+    lines += ['%xl(S,Shuffle Icon.bmp,0,0)',
+              '%%Vl(info,%d,%d,19,20,-)' % SHUFFLE_XY, '%?ps<%xd(S)|>']
+    # the bar's fill over the track in the backdrop, from its left end
+    lines += ['%%Vl(pb,%d,%d,%d,15,-)' % (TRACK_X0, TRACK_Y, TRACK_X1 - TRACK_X0 + 1),
+              '%%pb(0,0,%d,15,Bar Fill.bmp)' % (TRACK_X1 - TRACK_X0 + 1),
+              '%xA(Bar Fill.bmp)']
+    adv = TEXT.advance('0')
+    last = TEXT.ink('0')[1]
+    right = TRACK_X1 + (adv - 1 - last)
+    lines += [text_vp('pb', TRACK_X0, NP_TIMES, 140, first='0'), '%al%pc',
+              '%%Vl(pb,%d,%d,140,%d,1)%%Vf(000000)' % (right - 139, NP_TIMES - (TEXT.f.ascent - 1),
+                                                         TEXT.f.height),
+              '%ar-%pr']
+    return '\n'.join(lines) + '\n'
+
+
+# --- the firmware's glyphs ---------------------------------------------------------
+def alpha_table(name, cover):
+    """a glyph in Rockbox' alpha format: 4 bits a pixel from 0 opaque to 15
+    transparent, the low nibble first, rows running on without padding"""
+    nib = [15 - int(round(float(a) * 15)) for row in cover for a in row]
+    if len(nib) & 1:
+        nib.append(15)
+    data = [nib[i] | (nib[i + 1] << 4) for i in range(0, len(nib), 2)]
+    lines = ['static const unsigned char %s[] = {' % name]
+    for i in range(0, len(data), 12):
+        lines.append('    ' + ' '.join('0x%02x,' % v for v in data[i:i + 12]))
+    lines.append('};')
+    return lines
+
+
+def glyphs_h():
+    # a transparent row over it: centred in a row of 24 (line.c line_middle())
+    # its ink is on the row's rows 7 to 17, as stock's, its foot on the names'
+    # baseline
+    cover = [[0.0] * A.CHEVRON_W] + [list(r) for r in A.chevron()]
+    lines = ['/* Made by themes/tools/make_classic5g_theme.py; not edited here. */',
+             '/* Classic (5G)\'s chevron at a list row\'s end, as a stock 5G\'s: %dx%d,' % (A.CHEVRON_W, A.CHEVRON_H),
+             '   two strokes 2.3 px wide meeting at the right, under a transparent row',
+             '   that puts it on stock\'s rows when it is centred in a row of 24 (line.c) */',
+             '#define CLASSIC5G_CHEVRON_W %d' % A.CHEVRON_W,
+             '#define CLASSIC5G_CHEVRON_H %d' % (A.CHEVRON_H + 1)]
+    lines += alpha_table('classic5g_chevron_alpha', cover)
+    text = '\n'.join(lines) + '\n'
+    # written only when it changes, so that make doesn't rebuild line.c for nothing
+    if not os.path.exists(GLYPHS_H) or open(GLYPHS_H).read() != text:
+        with open(GLYPHS_H, 'w') as f:
+            f.write(text)
+
+
+def main():
+    glyphs_h()
+    backdrop()
+    pictures()
+    np_pictures()
+    for ext, text in (('sbs', sbs()), ('wps', wps())):
+        with open(os.path.join(WPS, NAME + '.' + ext), 'w') as f:
+            f.write(text)
+
+
+if __name__ == '__main__':
+    main()

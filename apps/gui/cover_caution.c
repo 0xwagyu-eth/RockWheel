@@ -87,6 +87,15 @@ static const struct look looks[UI_THEME_COUNT] = {
         { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
         MARK_CLASSIC_HEADER, 0, 0, true },
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    /* Classic's as yet */
+    [UI_THEME_CLASSIC_5G] = {
+        "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
+        NULL, { "normal", "stopped" }, "14-Inter-SemiBold",
+        { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
+        { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
+        MARK_CLASSIC_HEADER, 0, 0, true },
+#endif
     [UI_THEME_MODERN] = {
         "noart", "14-Inter-Medium",
         { LCD_RGBPACK(0x52, 0x51, 0x52), LCD_RGBPACK(0xb4, 0xb6, 0xbd) },

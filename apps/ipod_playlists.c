@@ -645,14 +645,9 @@ int ip_delete(const char *path, const char *title)
         snprintf(what, sizeof(what), str(LANG_DELETE_FOLDER_WITH), count);
     else
         strmemccpy(what, str(LANG_DELETE), sizeof(what));
-    const struct opt_items items[] = {
-        { (const unsigned char *)what, -1 }, { STR(LANG_CANCEL_0) },
-    };
-    int choice = 1;
-    if (set_option(title, &choice, RB_INT, items, ARRAYLEN(items), NULL))
-        return -1;
-    if (choice != 0)
-        return 0;
+    const int choice = confirm_option(title, (const unsigned char *)what, -1);
+    if (choice <= 0)
+        return choice;
     if (is_dir)
     {
         strmemccpy(p, path, sizeof(p));

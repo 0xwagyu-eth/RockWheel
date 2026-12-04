@@ -348,6 +348,19 @@ static const int backlight_fade[] = {0,100,200,300,500,1000,2000,3000,5000,10000
 
 static const char graphic_numeric[] = "graphic,numeric";
 
+/* the Theme setting's values in config.cfg and on the screen, in the order
+   of enum's (ui_theme.h) */
+#ifdef UI_THEME_HAS_CLASSIC_5G
+#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
+#define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
+                         ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
+                         ID2P(LANG_THEME_DIETER)
+#else
+#define UI_THEME_NAMES "classic,modern,neo,dieter"
+#define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_MODERN), \
+                         ID2P(LANG_THEME_NEO), ID2P(LANG_THEME_DIETER)
+#endif
+
 /* Default theme settings */
 #if (((LCD_WIDTH == 320) && (LCD_HEIGHT == 240)) \
      || ((LCD_WIDTH == 220) && (LCD_HEIGHT == 176))) && defined(HAVE_LCD_COLOR)
@@ -3191,9 +3204,8 @@ const struct settings_list settings[] = {
        music and loads the theme. Its list turns a copy, as every list is
        drawn in the theme the setting names */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, ui_theme, LANG_THEME,
-                   UI_THEME_CLASSIC, "ui theme", "classic,modern,neo,dieter", ui_theme_changed,
-                   UI_THEME_COUNT, ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_MODERN),
-                   ID2P(LANG_THEME_NEO), ID2P(LANG_THEME_DIETER)),
+                   UI_THEME_CLASSIC, "ui theme", UI_THEME_NAMES, ui_theme_changed,
+                   UI_THEME_COUNT, UI_THEME_PHRASES),
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
     /* Settings > General: Low, the default, a step 6 of the click wheel's 96
        places, 16 a turn, and the first 4 places of a touch dropped; Medium,

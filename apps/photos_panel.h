@@ -25,9 +25,9 @@
 #include "lcd.h"
 #include "gui/ui_theme.h"
 
-/* The collages below, only where the main menu has its pane (ui_theme.h). The
-   albums' ones only on the Video, where Photos' own menu has the pane too; the
-   iPod photo's is of the screen's whole width */
+/* The collages below, only where the main menu has its pane (ui_theme.h;
+   Classic (5G)'s has none). The albums' ones only on the Video, where Photos'
+   own menu has the pane too; the iPod photo's is of the screen's whole width */
 #if defined(UI_MENU_PANE) || defined(UI_MAIN_MENU_PANE)
 #define HAVE_PHOTOS_PANEL
 #endif

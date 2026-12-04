@@ -1838,13 +1838,10 @@ static int eq_file_delete(void)
 {
     const int at = eq_file_at;
     /* as Playlists' Delete asks, Cancel first */
-    const struct opt_items items[] = {
-        { STR(LANG_DELETE) }, { STR(LANG_CANCEL_0) },
-    };
-    int choice = 1;
-    if (set_option(eq_files_name(at), &choice, RB_INT, items, ARRAYLEN(items), NULL))
+    const int choice = confirm_option(eq_files_name(at), STR(LANG_DELETE));
+    if (choice < 0)
         return MENU_ATTACHED_USB;
-    if (choice != 0)
+    if (choice == 0)
         return 0;
     const bool chosen = eq_get_preset() == EQ_FILE
         && eq_files_path(at, eq_path, sizeof(eq_path))
@@ -2032,13 +2029,10 @@ static int eq_save_custom(void)
         {
             /* as Delete asks, under the name, Cancel first; Cancel or Menu
                goes back to the name */
-            const struct opt_items items[] = {
-                { STR(LANG_EQ_REPLACE) }, { STR(LANG_CANCEL_0) },
-            };
-            int choice = 1;
-            if (set_option(eq_name_buf, &choice, RB_INT, items, ARRAYLEN(items), NULL))
+            const int choice = confirm_option(eq_name_buf, STR(LANG_EQ_REPLACE));
+            if (choice < 0)
                 return MENU_ATTACHED_USB;
-            if (choice != 0)
+            if (choice == 0)
                 continue;
         }
         if (!eq_files_save(eq_name_buf, global_settings.eq_custom,
