@@ -315,6 +315,9 @@ common/file_internal.c
 common/disk.c
 common/fileobj_mgr.c
 #endif /* PLATFORM_NATIVE */
+#if (CONFIG_PLATFORM & PLATFORM_NATIVE) || defined(SIMULATOR)
+common/file_watch.c
+#endif
 #ifdef HAVE_DIRCACHE
 common/dircache.c
 #endif /* HAVE_DIRCACHE */

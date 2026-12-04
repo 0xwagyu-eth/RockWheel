@@ -21,8 +21,9 @@
 #include "gcc_extensions.h"
 
 /* What went wrong, in ROCKBOX_DIR "/health.log", for someone whose iPod
-   misbehaves to send: no song's name or path goes in a line, nor anything
-   that tells the very iPod. */
+   misbehaves to send: no song's name or path goes in a line, but that of a
+   song whose tags the library couldn't read, for its owner to find
+   (tagcache.c), nor anything that tells the very iPod. */
 
 /* A line, kept in memory with the seconds since boot. From threads of the
    CPU only, never from an interrupt or the COP; allocates nothing and
