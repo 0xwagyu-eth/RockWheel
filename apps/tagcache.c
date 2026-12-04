@@ -4128,6 +4128,8 @@ static int build_masterfd = -1;
 static bool sync_found;
 static volatile int import_phase;
 static volatile int import_done, import_total;
+/* the tracks the sync's reading read, for its scan's bar */
+static int import_tracks;
 
 /* Updating Library's phases for health.log: the time in each, and its done
    and total as it ended, the largest; noted on one line as it goes back to
@@ -12385,7 +12387,14 @@ static long temp_entries(void)
      database's commit id, entries and data size, and the size and FAT
      time of each of its files but those of the statistics and the dumps,
      of Finder's Sort fields and of iTunesDB, whose records the scan compares
-     the songs outside Finder's folder with (retag_differs()).
+     the songs outside Finder's folder with (retag_differs()). Without those
+     two, which every sync changes (Finder writes iTunesDB, its import the
+     Sort fields), it is the core one, kept apart.
+   An import whose iTunesDB lists the last import's songs with their tags
+   goes by it too (import_unchanged()): saved after an import of the same
+   songs (FP_AFTER_IMPORT, by the sum of their paths), with the files' sums
+   and the core identity unchanged since, it says the import's scan and
+   passes would find nothing, and they are left out.
    Read from the dircache in memory alone, nothing allocated; the simulator,
    which has none, reads its host's folders. The check runs if the scan's or
    the database's folder was set by hand, the dircache isn't ready whole, a
@@ -12393,24 +12402,35 @@ static long temp_entries(void)
    as deep as the check passes over, work is pending (a restore, a scan's file
    or a commit waiting, no room, the database or all its paths not in memory,
    an import due again), or none was saved. Saved, with the images' sum the
-   check found (outside_images), only by a check that went through
-   (fp_check_end()); kept in FP_FILE, read once at boot, with the unreadable
-   songs that check left out after it, the bytes their parse read read again
-   and summed at the decision to skip (fp_unreadable_same()). */
+   check found (outside_images), only by a check that went through, or by an
+   import that needed none (fp_check_end()); kept in FP_FILE, read once at
+   boot, with the unreadable songs that check left out after it, the bytes
+   their parse read read again and summed at the decision to skip
+   (fp_unreadable_same()). */
 #define FP_FILE    ROCKBOX_DIR "/library_check.dat"
 #define FP_MAGIC   0x50465752 /* "RWFP" */
-/* 2: the unreadable songs; 3: by the bytes their parse read, not all */
-#define FP_VERSION 3
+/* 2: the unreadable songs; 3: by the bytes their parse read, not all;
+   4: the core identity, and the import's songs */
+#define FP_VERSION 4
+/* saved by the check after an import whose scan left none of Finder's songs
+   out by a failure, a folder passed over or want of memory (fp_chain_due()),
+   or after one that needed none (fp_import_end()): the database then had
+   every song of that import's iTunesDB the scan could add, by its path,
+   whose file is there */
+#define FP_AFTER_IMPORT 0x1
 struct fp_record
 {
     uint32_t magic;
     uint32_t version;
     uint64_t outside, finder, identity;
+    uint64_t core;     /* the identity but for iTunesDB and the Sort fields */
+    uint64_t songs;    /* itunesdb_songs_sum() of that import, for its flag */
     uint32_t images;   /* the images' sum the check found */
     uint32_t files;    /* the files summed, for the log */
     /* the unreadable songs listed after it in FP_FILE, and crc_32() of
        that list */
     uint32_t unreadable, unreadable_crc;
+    uint32_t flags;    /* FP_AFTER_IMPORT */
     uint32_t crc;      /* crc_32() of the fields before it */
 };
 static struct fp_record fp_saved;
@@ -12423,8 +12443,12 @@ static bool fp_pending_valid;
 /* and the songs its walk met outside Finder's folder, as count_dir() counts
    them; -1 where it can't tell */
 static int fp_pending_songs;
+/* the check follows an import, and is saved with FP_AFTER_IMPORT */
+static bool fp_pending_after_import;
 
-enum { FP_OUTSIDE, FP_FINDER, FP_DATABASE, FP_ITUNES, FP_TAKE };
+/* the walks; the files of the import, apart from the rest of the identity,
+   after the one tagcache_folder_sum() sums by, which the car's table keeps */
+enum { FP_OUTSIDE, FP_FINDER, FP_DATABASE, FP_ITUNES, FP_TAKE, FP_IMPORTED };
 
 struct fp_sum
 {
@@ -12518,8 +12542,6 @@ static bool fp_entry(struct fp_sum *s, int mode, int depth, const char *path,
                 return false;
             if (!strcasecmp(name, TAGCACHE_FILE_TEMP))
                 s->doubt = "a scan's file waits for its commit";
-            if (!strcasecmp(name, "itunesdb_sort.dat"))
-                break;
             if (strncasecmp(name, "database_", 9)
                 || !strcasecmp(name, TAGCACHE_FILE_MASTER)
                 || !strcasecmp(name, TAGCACHE_FILE_CHANGELOG)
@@ -12532,6 +12554,11 @@ static bool fp_entry(struct fp_sum *s, int mode, int depth, const char *path,
             break;
         case FP_ITUNES:
             if (folder || strcasecmp(name, "iTunesDB"))
+                return false;
+            break;
+        case FP_IMPORTED:
+            /* Finder's Sort fields, which every import writes again */
+            if (folder || strcasecmp(name, "itunesdb_sort.dat"))
                 return false;
             break;
         case FP_TAKE:
@@ -12684,8 +12711,10 @@ static bool fp_files(struct fp_sum *outside, struct fp_sum *finder)
     return !outside->doubt && !finder->doubt;
 }
 
-/* the database as it is, and what the check goes by besides the files */
-static bool fp_identity(struct fp_sum *s)
+/* the database as it is, and what the check goes by besides the files;
+   the core one in *core, if given, as it is before the files every sync
+   changes: Finder's iTunesDB, and the Sort fields its import writes */
+static bool fp_identity(struct fp_sum *s, uint64_t *core)
 {
     fp_add_name(s, rbversion);
     fp_add_u32(s, FP_VERSION);
@@ -12694,13 +12723,20 @@ static bool fp_identity(struct fp_sum *s)
     fp_add_u32(s, current_tcmh.tch.entry_count);
     fp_add_u32(s, current_tcmh.tch.datasize);
     fp_walk(s, FP_DATABASE, tc_stat.db_path);
+    if (core)
+        *core = s->h;
+    if (!s->doubt)
+        fp_walk(s, FP_IMPORTED, tc_stat.db_path);
     if (!s->doubt)
         fp_walk(s, FP_ITUNES, "/iPod_Control/iTunes");
     return !s->doubt;
 }
 
-/* why the check can't be skipped, whatever the files: NULL if it can */
-static const char *fp_doubt(void)
+/* why the check can't be skipped, whatever the files: NULL if it can. For
+   an import's decision (importing), before its database is loaded and its
+   counts are in, which its pass is due for until then: those are asked
+   for at its save (fp_import_end(), fp_work_left()). */
+static const char *fp_doubt(bool importing)
 {
     if (strcmp(global_settings.tagcache_scan_paths, PATH_ROOTSTR))
         return "the scan's folders set by hand";
@@ -12711,11 +12747,16 @@ static const char *fp_doubt(void)
     if (no_space || tc_stat.commit_delayed || commit_no_memory
         || update_left_out)
         return "a commit put off";
-    if (!tc_stat.ready || !tc_stat.ramcache || tagcache_ram_pending())
+    if (importing)
+    {
+        if (!tc_stat.ready)
+            return "the database not ready";
+    }
+    else if (!tc_stat.ready || !tc_stat.ramcache || tagcache_ram_pending())
         return "the database not in memory";
-    if (!ram_paths_all())
+    else if (!ram_paths_all())
         return "the songs' paths not all in memory";
-    if (itunesdb_pass_due())
+    else if (itunesdb_pass_due())
         return "Finder's import due again";
 #ifdef HAVE_DIRCACHE
     struct dircache_info info;
@@ -12744,24 +12785,20 @@ static long fp_ms_since(unsigned long start)
     return (long)((fp_us() - start) / 1000);
 }
 
-/* The files' sums now, for the check about to run, kept for its save:
-   true, or false with a note of the doubt */
-static bool fp_files_now(const char *what, struct fp_record *now)
+/* The files' sums now, for the check about to run or an import's decision
+   (importing, fp_doubt()), kept for the save: NULL, or the doubt */
+static const char *fp_files_take(struct fp_record *now, bool importing)
 {
-    const unsigned long start = fp_us();
     struct fp_sum outside, finder;
     fp_sum_init(&outside);
     fp_sum_init(&finder);
-    const char *doubt = fp_doubt();
+    const char *doubt = fp_doubt(importing);
     if (!doubt && !fp_files(&outside, &finder))
         doubt = outside.doubt ? outside.doubt : finder.doubt;
-    const long ms = fp_ms_since(start);
     fp_pending_valid = false;
+    fp_pending_after_import = false;
     if (doubt)
-    {
-        health_note("%s: no fingerprint (%s), %ld ms", what, doubt, ms);
-        return false;
-    }
+        return doubt;
     memset(now, 0, sizeof(*now));
     now->outside = outside.h;
     now->finder = finder.h;
@@ -12769,7 +12806,18 @@ static bool fp_files_now(const char *what, struct fp_record *now)
     fp_pending = *now;
     fp_pending_songs = outside.ignores ? -1 : outside.songs;
     fp_pending_valid = true;
-    return true;
+    return NULL;
+}
+
+/* the same for a check: true, or false with a note of the doubt */
+static bool fp_files_now(const char *what, struct fp_record *now)
+{
+    const unsigned long start = fp_us();
+    const char *doubt = fp_files_take(now, false);
+    if (doubt)
+        health_note("%s: no fingerprint (%s), %ld ms", what, doubt,
+                    fp_ms_since(start));
+    return !doubt;
 }
 
 static int fp_outside_songs(void)
@@ -12783,10 +12831,13 @@ static unsigned char skip_content_buf[SKIP_CONTENT_BUF]
 
 /* The unreadable songs the last check that went through listed, after its
    record in FP_FILE: the bytes each one's parse read, read again and summed
-   as then, their number added to bytes and the microseconds the reads took
-   to reading. NULL if all are as they were, else why the check runs: one
-   changed, one not read again, or the list not whole. */
-static const char *fp_unreadable_same(uint32_t *bytes, unsigned long *reading)
+   as then, their number added to bytes and, on the UI thread, the
+   microseconds the reads took to reading; NULL on the database thread. NULL
+   if all are as they were, else why the check runs: one changed, one not
+   read again, or the list not whole. With keep, all of them in unreadable[]
+   as the check's own, for a save without one (import_unchanged()). */
+static const char *fp_unreadable_same(uint32_t *bytes, unsigned long *reading,
+                                      bool keep)
 {
     const int fd = open(FP_FILE, O_RDONLY);
     if (fd < 0)
@@ -12801,6 +12852,9 @@ static const char *fp_unreadable_same(uint32_t *bytes, unsigned long *reading)
     uint32_t crc = 0xffffffff;
     for (uint32_t i = 0; !why && i < fp_saved.unreadable; i++)
     {
+        /* the UI's (fp_check_skip()) and the database thread's
+           (import_unchanged()): never both, as tagcache_check_sync()
+           returns while an import's phase is set */
         static struct fp_unreadable u;
         if (read(fd, &u, sizeof(u)) != sizeof(u))
         {
@@ -12829,19 +12883,33 @@ static const char *fp_unreadable_same(uint32_t *bytes, unsigned long *reading)
         const int song = open(u.path, O_RDONLY);
         uint64_t sum;
         if (song < 0 || !ranges_sum(song, u.range, u.ranges, &sum,
-                                    skip_content_buf, SKIP_CONTENT_BUF,
-                                    reading))
+                                    reading ? skip_content_buf
+                                            : check_content_buf,
+                                    reading ? SKIP_CONTENT_BUF
+                                            : CHECK_CONTENT_BUF, reading))
             why = "an unreadable song not read again";
         else if (sum != u.sum)
             why = "an unreadable song's bytes";
+        else if (keep && i < UNREADABLE_MAX)
+            unreadable[i] = u;
         if (song >= 0)
             close(song);
     }
     if (!why && crc != fp_saved.unreadable_crc)
         why = "the unreadable songs' list damaged";
+    if (!why && keep && fp_saved.unreadable > UNREADABLE_MAX)
+        why = "the unreadable songs' list damaged";
     close(fd);
+    if (keep)
+    {
+        check_unreadable = unreadable_kept = why ? 0 : fp_saved.unreadable;
+        unreadable_bytes = why ? 0 : *bytes;
+        unreadable_named = unreadable_names_bytes = 0;
+        unreadable_too_big = unreadable_over_total = 0;
+    }
     return why;
 }
+
 #endif
 
 /* At tagcache_check_sync(), with the dircache built: true if nothing the
@@ -12854,7 +12922,7 @@ static bool fp_check_skip(void)
         return false;
     struct fp_sum identity;
     fp_sum_init(&identity);
-    if (!fp_identity(&identity))
+    if (!fp_identity(&identity, NULL))
     {
         fp_pending_valid = false;
         health_note("library check: no fingerprint (%s), %ld ms",
@@ -12883,7 +12951,7 @@ static bool fp_check_skip(void)
         /* the UI waits on it, with no screen */
         cpu_boost(true);
         const unsigned long reading = fp_us();
-        song = fp_unreadable_same(&bytes_again, &reading_us);
+        song = fp_unreadable_same(&bytes_again, &reading_us, false);
         read_again = fp_ms_since(reading);
         cpu_boost(false);
     }
@@ -12958,7 +13026,8 @@ static void fp_check_end(const char *incomplete)
     struct fp_record r = fp_pending;
     struct fp_sum identity;
     fp_sum_init(&identity);
-    if (!incomplete && !fp_identity(&identity))
+    uint64_t core = 0;
+    if (!incomplete && !fp_identity(&identity, &core))
         incomplete = identity.doubt;
     if (incomplete)
     {
@@ -12968,6 +13037,12 @@ static void fp_check_end(const char *incomplete)
     r.magic = FP_MAGIC;
     r.version = FP_VERSION;
     r.identity = identity.h;
+    r.core = core;
+    r.flags = 0;
+    if (fp_pending_after_import && itunesdb_songs_sum(&r.songs))
+        r.flags |= FP_AFTER_IMPORT;
+    else
+        r.songs = 0;
     r.images = outside_images;
     /* the unreadable songs after it, as many as check_incomplete() let by */
     const void *list = NULL;
@@ -13056,7 +13131,7 @@ bool tagcache_table_identity(uint64_t *sum, const char **doubt)
     const char *why = table_doubt();
     struct fp_sum s;
     fp_sum_init(&s);
-    if (!why && !fp_identity(&s))
+    if (!why && !fp_identity(&s, NULL))
         why = s.doubt;
     /* again after the walk's yields, a commit's load maybe begun meanwhile;
        then none until the pass is over. ram_paths_all() says the offsets
@@ -13152,6 +13227,22 @@ static bool update_and_reload(void)
 }
 
 #ifdef TAGCACHE_FINGERPRINT
+/* What is left to do that a fingerprint saved now would have skipped, for
+   a check's or an import's save: NULL for nothing */
+static const char *fp_work_left(void)
+{
+    if (db_file_exists(TAGCACHE_FILE_TEMP) || tc_stat.commit_delayed
+        || commit_no_memory || update_left_out || no_space)
+        return "a commit put off";
+    if (restore_pending)
+        return "a restore of the statistics pending";
+    if (!tc_stat.ready || !tc_stat.ramcache || !ram_paths_all())
+        return "the database not in memory";
+    if (order_stale())
+        return "the order to sort again";
+    return NULL;
+}
+
 /* Why the check just done may not stand for the files as they are, NULL if
    it can: it went through, nothing stopped it, and nothing is left for the
    next one */
@@ -13179,16 +13270,7 @@ static const char *check_incomplete(bool passes)
         return "Finder's folder not looked at";
     if (outside_unwalked)
         return "songs in folders the walk doesn't go through";
-    if (db_file_exists(TAGCACHE_FILE_TEMP) || tc_stat.commit_delayed
-        || commit_no_memory || update_left_out || no_space)
-        return "a commit put off";
-    if (restore_pending)
-        return "a restore of the statistics pending";
-    if (!tc_stat.ready || !tc_stat.ramcache || !ram_paths_all())
-        return "the database not in memory";
-    if (order_stale())
-        return "the order to sort again";
-    return NULL;
+    return fp_work_left();
 }
 #endif
 
@@ -13249,8 +13331,11 @@ static void check_outside(void)
 /* After an import that went through, on its screen: the check run on as
    tagcache_check_sync() would run it, its phase set and its files summed
    first; false where it wouldn't, or its fingerprint can't be saved, the
-   check then left to the next boot or USB */
-static bool fp_chain_due(void)
+   check then left to the next boot or USB. Whole: the import's scan and
+   passes left none of Finder's songs out, as for a read that failed, a
+   folder passed over or want of memory; its fingerprint then says so
+   (FP_AFTER_IMPORT). */
+static bool fp_chain_due(bool whole)
 {
     if (check_event_queue() || itunesdb_changed() || restore_pending
         || !global_settings.tagcache_ram || global_settings.tagcache_autoupdate
@@ -13265,9 +13350,119 @@ static bool fp_chain_due(void)
     struct fp_record now;
     if (!fp_files_now("library check after the import", &now))
         return false;
+    fp_pending_after_import = whole;
     health_note("library check after the import, %lu files",
                 (unsigned long)now.files);
     return true;
+}
+
+/* After a sync's reading, before its scan: true when neither the scan nor
+   the passes over the songs gone, nor the check after the import, would
+   find anything. iTunesDB lists the songs the last import had, with their
+   tags (itunesdb_songs_changed()); the last check that went through came
+   after an import of those same songs, whose scan left none out that it
+   could add (FP_AFTER_IMPORT); and since then no file the check reads
+   changed, nor the database but for its statistics (the core identity),
+   nor an unreadable song's bytes. The database then has every song this
+   iTunesDB lists that the scan could add, whose file is there, as the scan
+   would make it, and is as the files are outside Finder's folder. What the
+   scan leaves to its end is asked for too: a scan's file waiting, the songs
+   read once for their marks. The files' sums and the unreadable songs are
+   kept for the fingerprint saved after the counts (fp_import_end()), with
+   the images' sum that check found. A file changed in place with its name,
+   size and time is the check's own boundary. One line in health.log either
+   way. */
+static bool import_unchanged(void)
+{
+    const unsigned long start = fp_us();
+    char names[32];
+    snprintf(names, sizeof(names), TAGCACHE_FILE_INDEX, tag_filename);
+    uint64_t songs;
+    const char *why = itunesdb_songs_changed();
+    if (!why && !fp_saved_valid)
+        why = fp_saved_other ? "a fingerprint of another format"
+                             : "no fingerprint saved";
+    if (!why && (!(fp_saved.flags & FP_AFTER_IMPORT)
+                 || !itunesdb_songs_sum(&songs) || songs != fp_saved.songs))
+        why = "the last check not after an import of these songs";
+    if (!why && (!global_settings.tagcache_ram
+                 || global_settings.tagcache_autoupdate
+                 || (audio_status() & AUDIO_STATUS_PLAY)))
+        why = "the database's settings, or music playing";
+    if (!why && db_file_exists(TAGCACHE_FILE_TEMP))
+        why = "a scan's file waits for its commit";
+    if (!why && db_file_exists(names)
+        && (!db_file_exists(TAGCACHE_FILE_COMPILATIONS)
+            || !db_file_exists(TAGCACHE_FILE_ADVISORIES)))
+        why = "songs to read once for their marks";
+    if (why)
+    {
+        health_note("import: songs looked at (%s)", why);
+        return false;
+    }
+    /* the walk's wait, and the load after, are the library's update */
+    set_import_phase(TAGCACHE_IMPORT_LOADING);
+#ifdef HAVE_DIRCACHE
+    dircache_wait();
+#endif
+    struct fp_record now;
+    struct fp_sum identity;
+    fp_sum_init(&identity);
+    uint64_t core = 0;
+    why = fp_files_take(&now, true);
+    if (!why && !fp_identity(&identity, &core))
+        why = identity.doubt;
+    if (!why && now.outside != fp_saved.outside)
+        why = "songs outside Finder's folder changed";
+    if (!why && now.finder != fp_saved.finder)
+        why = "Finder's folder changed";
+    if (!why && core != fp_saved.core)
+        why = "the database changed";
+#ifdef TAGCACHE_READ_WATCH
+    uint32_t bytes = 0;
+    check_unreadable = unreadable_kept = 0;
+    unreadable_bytes = 0;
+    if (!why && fp_saved.unreadable)
+        why = fp_unreadable_same(&bytes, NULL, true);
+#endif
+    const long ms = fp_ms_since(start);
+    if (why)
+    {
+        fp_pending_valid = false;
+        health_note("import: songs looked at (%s), %ld ms", why, ms);
+        return false;
+    }
+    outside_images = fp_saved.images;
+    outside_images_valid = true;
+    health_note("import: no song changed, %lu files, %ld ms; scan and"
+                " checks left out", (unsigned long)now.files, ms);
+    return true;
+}
+
+/* For an import import_unchanged() let through, once its counts are in:
+   the fingerprint saved, as the check after it would save it */
+static void fp_import_end(void)
+{
+    const char *why = check_event_queue() ? "stopped by USB or a switch off"
+        : itunesdb_changed() || itunesdb_pass_due() ? "the import not done"
+        : fp_work_left();
+    fp_pending_after_import = true;
+    fp_check_end(why);
+}
+
+/* update_and_reload() for an import whose scan would find nothing: the Sort
+   fields a sync may change alone, and the database in memory */
+static bool reload_unchanged(void)
+{
+    itunesdb_forget_metadata();
+    set_import_phase(TAGCACHE_IMPORT_LOADING);
+    resort_if_stale();
+#ifdef HAVE_TC_RAMCACHE
+    reload_after_commit();
+    if (!tc_stat.ready)
+        tagcache_commit_finalize();
+#endif
+    return !no_space && db_file_exists(TAGCACHE_FILE_MASTER);
 }
 #endif
 
@@ -13653,11 +13848,9 @@ static void tagcache_thread(void)
         /* what playback needs first: it is quick, and the old covers point
            into ithmb files that Finder has rewritten */
         cpu_boost(true);
-        import_total = itunesdb_import_tracks(true, &import_done,
-                                              &import_total);
+        import_tracks = itunesdb_import_tracks(true, &import_done,
+                                               &import_total);
         cpu_boost(false);
-        import_done = 0;
-        set_import_phase(TAGCACHE_IMPORT_SCANNING);
         queue_post(&tagcache_queue, Q_IMPORT_ITUNES, 0);
     }
     else if (!itunesdb_load_tracks())
@@ -13812,32 +14005,55 @@ static void tagcache_thread(void)
             case Q_SYNCED:
                 /* as at boot after a sync */
                 cpu_boost(true);
-                import_total = itunesdb_import_tracks(true, &import_done,
-                                              &import_total);
+                import_tracks = itunesdb_import_tracks(true, &import_done,
+                                                       &import_total);
 #ifdef HAVE_TC_RAMCACHE
                 ram_kinds_refresh();
 #endif
                 cpu_boost(false);
-                import_done = 0;
-                set_import_phase(TAGCACHE_IMPORT_SCANNING);
                 /* fallthrough */
             case Q_IMPORT_ITUNES:
+            {
                 /* Finder has synced: the new files first, then what
                    iTunesDB says about them. Cut short, as by USB, all of
                    it is tried again: iTunesDB still differs from its stamp,
                    so after USB or at the next boot; the pass made again
                    over the same iTunesDB (itunesdb_pass_due()), at the next
-                   boot alone */
+                   boot alone. None of the files to look at when the sync
+                   changed no song, as one of playlists, plays or ratings
+                   alone: the counts only. */
                 cpu_boost(true);
+                /* the scan's bar by the songs read, from none */
+                import_total = import_tracks;
+                import_done = 0;
+#ifdef TAGCACHE_FINGERPRINT
+                const bool unchanged = import_unchanged();
+#else
+                const bool unchanged = false;
+#endif
+                if (!unchanged)
+                    set_import_phase(TAGCACHE_IMPORT_SCANNING);
+                /* the scan's and the passes', for the check after it */
+                check_failures = 0;
+#ifdef TAGCACHE_FINGERPRINT
+                if (!(unchanged ? reload_unchanged() : update_and_reload()))
+#else
                 if (!update_and_reload())
+#endif
                 {
+#ifdef TAGCACHE_FINGERPRINT
+                    fp_pending_valid = false; /* the sums are no check's */
+#endif
                     set_import_phase(TAGCACHE_IMPORT_NONE);
                     cpu_boost(false);
                     break;
                 }
-                check_skips_synced = true;
-                check_deleted_file_refs(true);
-                check_skips_synced = false;
+                if (!unchanged)
+                {
+                    check_skips_synced = true;
+                    check_deleted_file_refs(true);
+                    check_skips_synced = false;
+                }
                 import_done = import_total = 0;
                 set_import_phase(TAGCACHE_IMPORT_COUNTS);
                 bool imported = false;
@@ -13847,7 +14063,8 @@ static void tagcache_thread(void)
                     imported = true;
                     itunesdb_import();
                     /* and those of Finder's songs iTunesDB still lists */
-                    check_synced_files();
+                    if (!unchanged)
+                        check_synced_files();
                     /* a place the pass took from the Mac, for the lists */
                     states_generation++;
                     /* itunesdb.dat now matches, or there's no iTunesDB:
@@ -13875,8 +14092,18 @@ static void tagcache_thread(void)
 #ifdef TAGCACHE_FINGERPRINT
                 /* and the check of the songs outside Finder's folder, on
                    this screen, as the next boot or USB would run it: its
-                   fingerprint saved, they find nothing changed */
-                if (imported && fp_chain_due())
+                   fingerprint saved, they find nothing changed. Saved at
+                   once when it would find nothing */
+                if (unchanged)
+                {
+                    if (imported)
+                        fp_import_end();
+                    else
+                        fp_pending_valid = false;
+                }
+                else if (imported
+                         && fp_chain_due(!check_failures && !update_left_out
+                                         && !walk_too_deep && !walk_loops))
                     check_outside();
 #else
                 (void)imported;
@@ -13884,6 +14111,7 @@ static void tagcache_thread(void)
                 set_import_phase(TAGCACHE_IMPORT_NONE);
                 cpu_boost(false);
                 break ;
+            }
 
             case Q_COVERS_CHANGED:
                 /* unless USB, come first, has had it made */

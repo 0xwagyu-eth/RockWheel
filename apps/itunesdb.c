@@ -793,6 +793,9 @@ static struct {
                                and how many may be, the new ones' kept */
     bool catch_up;      /* the import a pass before IMPORT_PASS 3 owes */
     int fresh_left;     /* new ones still to come, about: their room kept */
+    /* the tracks read not known to the last import, and those known whose
+       digest isn't the one it had, recorded or not (songs_compare()) */
+    int fresh_seen, differ;
     /* the paths whose song is the last sync's by its dbid, sorted, then
        those another song or none has now (note_moved_songs()), for the scan
        to give a file's statistics only to the same song */
@@ -1220,6 +1223,10 @@ static void new_track_metadata(struct track *t, off_t end, bool explicit)
     const uint32_t old = known ? old_digest(t->st.hash) : 0;
     if (known && old == t->digest)
         return; /* the database has its tags as they are */
+    if (known)
+        meta.differ++;
+    else
+        meta.fresh_seen++;
     /* a known one whose tags in the database aren't known waits for the
        database in memory, each compared from the disk too slow; but not an
        explicit one at the import that catches up on the marks (catch_up),
@@ -1282,6 +1289,68 @@ static void metadata_end(void)
     meta.by_hash = core_get_data(meta.handle);
     meta.pool = (char *)meta.by_hash + meta_table_size(meta.capacity);
     meta.pool_size = meta.pool_used;
+}
+
+/* What the scan after a sync's reading has to do with iTunesDB's songs:
+   NULL when nothing, iTunesDB listing by path the songs the last import that
+   went through had, each with the digest it had; else why it has. Of the
+   reading just done, and of none until a sync's (itunesdb_songs_changed()).
+   With the sum of their paths' hashes, for any whole reading of a sync. */
+static const char *sync_songs_changed = "no sync read";
+static uint64_t sync_songs_sum;
+static bool sync_songs_summed;
+
+/* before metadata_end(), with the tracks read and sorted by hash */
+static const char *songs_compare(bool loaded)
+{
+    sync_songs_summed = false;
+    if (!loaded || !db.complete)
+        return "iTunesDB not read whole";
+    /* the distinct paths, in the order of their hashes: a path twice, as in
+       a damaged iTunesDB, once */
+    uint64_t sum = 0xcbf29ce484222325ull;
+    int paths = 0;
+    for (int i = 0; i < db.count; i++)
+    {
+        const uint64_t h = db.tracks[db.by_hash[i]].st.hash;
+        if (!h || (i > 0 && db.tracks[db.by_hash[i - 1]].st.hash == h))
+            continue;
+        paths++;
+        for (int b = 0; b < 64; b += 8)
+            sum = (sum ^ ((h >> b) & 0xff)) * 0x100000001b3ull;
+    }
+    sync_songs_sum = sum ^ (uint64_t)paths;
+    sync_songs_summed = true;
+    if (!meta.digesting || meta.known <= 0)
+        return "the last import's songs not known";
+    if (meta.tags_count < 0 || meta.tags_unread)
+        return "the last import's tags not known";
+    if (meta.catch_up)
+        return "explicit marks to take in";
+    if (meta.fresh_seen > 0)
+        return "songs new to the last import";
+    if (meta.differ > 0 || meta.count > 0)
+        return "songs' tags changed or not known";
+    /* none new: the same songs, if as many */
+    const uint64_t *known = core_get_data(meta.known_handle);
+    int was = 0;
+    for (int i = 0; i < meta.known; i++)
+    {
+        if (known[i] && (i == 0 || known[i] != known[i - 1]))
+            was++;
+    }
+    return was == paths ? NULL : "songs gone";
+}
+
+const char *itunesdb_songs_changed(void)
+{
+    return sync_songs_changed;
+}
+
+bool itunesdb_songs_sum(uint64_t *sum)
+{
+    *sum = sync_songs_summed ? sync_songs_sum : 0;
+    return sync_songs_summed;
 }
 
 /* the record of the file of this path hash, NULL for none */
@@ -12739,6 +12808,9 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
         write_tags_pending();
     else if (synced)
         remove(TAGS_PENDING);
+    sync_songs_changed = synced ? songs_compare(loaded) : "no sync read";
+    if (!synced)
+        sync_songs_summed = false;
     metadata_end();
     if (loaded)
     {

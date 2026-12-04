@@ -154,6 +154,15 @@ uint64_t itunesdb_path_hash_name(uint64_t dir_hash, const char *name);
    that iTunesDB is read only once. Returns the number of tracks read; done
    and total, which may be NULL, say how far it is meanwhile. */
 int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total);
+/* Of the last itunesdb_import_tracks(): NULL when it read a sync's iTunesDB
+   whole, and it lists by path the songs the last import that went through
+   had, each with the tags it had as far as the tracks' digests see them
+   (itunesdb_tags.dat); else why not, for health.log. Plays, ratings and
+   dates aren't compared: itunesdb_import() takes them in. */
+const char *itunesdb_songs_changed(void);
+/* and a sum of its songs' paths' hashes, which the database's fingerprint
+   keeps: false, the sum 0, for a reading not whole or not of a sync */
+bool itunesdb_songs_sum(uint64_t *sum);
 
 /* Reads what itunesdb_import_tracks() noted into memory, at boot before
    music plays. False when that was noted from another iTunesDB, or by a
