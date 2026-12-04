@@ -320,6 +320,20 @@ int sound_check_lang(int type);
    old music. */
 void dsp_change_heard_now(void (*change)(void));
 
+#ifdef HAVE_CAR_SETTING
+/* Effects in Car (car_effects): Off, a car's USB audio gets the music
+   without the effects for headphones and their precuts
+   (dsp_effects_bypass()), Sound Check kept; On, as the headphones. The
+   analog output, a dock's line out or the jack, keeps them either way: the
+   iPod can't tell what is on it. Followed as the sink switches
+   (car_effects_init()), as the setting changes and as settings are
+   applied, the buffered music decoded again then if the change is heard.
+   Static state alone: nothing allocated as music plays. */
+void car_effects_follow(void);
+/* at boot: the sink's switches followed from then on */
+void car_effects_init(void);
+#endif
+
 #ifdef HAVE_PITCHCONTROL
 /* How fast a podcast (kind 1) or an audiobook (kind 2) plays: its setting, NULL
    for music; how many values that has; one of them in per cent; and a speed's

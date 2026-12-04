@@ -1318,6 +1318,12 @@ struct user_settings
     bool main_menu_sleep;
     bool main_menu_turn_off;
 #endif
+#ifdef HAVE_CAR_SETTING
+    /* Settings > Sound > Effects in Car: On, a car's USB audio gets the EQ,
+       Crossfeed, Crossfeed Delay and Surround as the headphones do; Off at
+       first, the car gets the music without them (car_effects_follow()) */
+    bool car_effects;
+#endif
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

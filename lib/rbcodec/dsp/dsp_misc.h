@@ -30,6 +30,12 @@ void dsp_dither_set_light(bool light); /* in dsp_sample_output.c */
    then, which the decoder keeps up with on a fraction of the CPU */
 void dsp_set_light(bool light);
 
+/* The audio DSP's effects for the listener's headphones left out, with
+   their precuts, their settings as set (dsp_misc.c has which), or brought
+   back. Outside the processing, as a setting. True if what the DSP does to
+   the sound changed: one of them was doing something. */
+bool dsp_effects_bypass(bool bypass);
+
 /* Sound Check's On is TRACK, Off OFF, Albums SHUFFLE (apps/settings_list.c),
    in this order since On and Off were the setting's two values: a new order
    is the plugins' too (PLUGIN_API_REVISION) */

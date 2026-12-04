@@ -942,6 +942,17 @@ static void surround_changed(int value)
     dsp_change_heard_now(surround_apply);
 }
 
+#ifdef HAVE_CAR_SETTING
+/* in the car, heard at once, from the place heard; a .cfg's line calls it
+   too, config.cfg's at boot with the jack's sink, where it changes
+   nothing */
+static void car_effects_changed(bool value)
+{
+    (void)value;
+    car_effects_follow();
+}
+#endif
+
 static void compressor_set(int val)
 {
     (void)val;
@@ -2622,6 +2633,12 @@ const struct settings_list settings[] = {
                    "surround", "off,light,medium,strong", surround_changed, 4,
                    ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
                    ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
+#ifdef HAVE_CAR_SETTING
+    /* Effects in Car, Settings > Sound's last row: whether a car's USB audio
+       gets the EQ and the effects (car_effects_follow()) */
+    OFFON_SETTING(F_SOUNDSETTING, car_effects, LANG_EFFECTS_IN_CAR, false,
+                  "effects in car", car_effects_changed),
+#endif
     /* auditory fatigue reduction, kept off by settings_apply() */
     CHOICE_SETTING(F_SOUNDSETTING|F_NO_WRAP, afr_enabled,
                        LANG_AFR, 0,"afr enabled",

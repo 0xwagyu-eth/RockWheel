@@ -111,6 +111,9 @@ unsigned int audio_seeks_posted(void);
 unsigned int audio_seeks_taken(void);
 void audio_pre_ff_rewind_wait(void);
 void audio_skip(int direction);
+/* a skip asked for and not yet taken up: audio_current_track() is then the
+   track it would go to, previewed */
+bool audio_pcmbuf_skip_pending(void);
 
 void audio_set_cuesheet(bool enable);
 #ifdef HAVE_CROSSFADE

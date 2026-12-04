@@ -529,6 +529,9 @@ static void init(void)
     playlist_init();
     shortcuts_init();
     audio_init();
+#ifdef HAVE_CAR_SETTING
+    car_effects_init();
+#endif
     talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
     settings_apply_skins();
 
@@ -866,6 +869,10 @@ static void init(void)
     CHART(">audio_init");
     audio_init();
     CHART("<audio_init");
+#ifdef HAVE_CAR_SETTING
+    /* before USB starts, which the car's sink comes with */
+    car_effects_init();
+#endif
     talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
 
 #ifdef HAVE_WIFI

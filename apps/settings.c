@@ -1324,6 +1324,10 @@ void settings_apply(bool read_disk)
 
     dsp_dither_enable(global_settings.dithering_enabled);
     surround_apply();
+#ifdef HAVE_CAR_SETTING
+    /* the effects left out or not as the output and Effects in Car have it */
+    car_effects_follow();
+#endif
     /* Fatigue Reduction cut 3 and 8 kHz after the EQ, undoing the presets made for
        earphones there, at a cost for every sample: off, as it is no longer in
        Settings, even where an older config.cfg turned it on */

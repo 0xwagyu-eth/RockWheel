@@ -72,6 +72,11 @@ dsp_proc_slot_arr[DSP_NUM_PROC_STAGES+DSP_VOICE_NUM_PROC_STAGES] IBSS_ATTR;
 /* General DSP config */
 static struct dsp_config dsp_conf[DSP_COUNT] IBSS_ATTR;
 
+/* Stages left out of the processing though enabled, by id bit
+   (dsp_proc_bypass()). Read only as a stage is activated or bypassed, the
+   slot's NACT_BIT carrying it to the processing loop: not in IRAM */
+static uint32_t proc_mask_bypass[DSP_COUNT];
+
 static const dsp_proc_init_fn_type dsp_init_fn[] INITDATA_ATTR = {
     &dsp_timestretch_init,
     &dsp_resample_init,
@@ -277,6 +282,18 @@ bool dsp_proc_enabled(struct dsp_config *dsp, enum dsp_proc_ids id)
     return (dsp->proc_mask_enabled & BIT_N(id)) != 0;
 }
 
+/* A slot is passed over (NACT_BIT) while its stage is inactive or
+   bypassed */
+static void proc_slot_set_nact(struct dsp_config *dsp,
+                               struct dsp_proc_slot *s, uint32_t mask)
+{
+    if ((dsp->proc_mask_active & mask)
+        && !(proc_mask_bypass[dsp_get_id(dsp)] & mask))
+        s->mask &= ~NACT_BIT;
+    else
+        s->mask |= NACT_BIT;
+}
+
 /* Activate or deactivate a stage */
 void dsp_proc_activate(struct dsp_config *dsp, enum dsp_proc_ids id,
                        bool activate)
@@ -292,15 +309,41 @@ void dsp_proc_activate(struct dsp_config *dsp, enum dsp_proc_ids id,
     struct dsp_proc_slot *s = find_proc_slot(dsp, id);
 
     if (activate)
-    {
         dsp->proc_mask_active |= mask;
-        s->mask &= ~NACT_BIT;
-    }        
     else
-    {
         dsp->proc_mask_active &= ~mask;
-        s->mask |= NACT_BIT;
+
+    proc_slot_set_nact(dsp, s, mask);
+}
+
+/* Leave the stages in mask out of the processing, by id bit, and bring back
+   any bypassed before that aren't in it. Their settings and their enabled
+   and active states stay as set, so that one brought back goes on as set:
+   from silence, as after a seek (DSP_FLUSH to it alone), since its history
+   is of the sound from before it was left out. A bypassed stage still gets
+   format changes and settings. Called outside the processing, as a setting
+   is. Returns true if a stage active now starts or stops processing. */
+bool dsp_proc_bypass(struct dsp_config *dsp, uint32_t mask)
+{
+    uint32_t *bypass = &proc_mask_bypass[dsp_get_id(dsp)];
+    const uint32_t changed = (*bypass ^ mask) & dsp->proc_mask_enabled;
+
+    *bypass = mask;
+
+    for (struct dsp_proc_slot *s = dsp->proc_slots; s; s = s->next)
+    {
+        const uint32_t m = BIT_N(proc_db_entry(s)->id);
+
+        if (!(changed & m))
+            continue;
+
+        proc_slot_set_nact(dsp, s, m);
+
+        if (!(mask & m))
+            proc_db_entry(s)->configure(&s->proc_entry, dsp, DSP_FLUSH, 0);
     }
+
+    return (changed & dsp->proc_mask_active) != 0;
 }
 
 /* Is the stage specified by the id currently active? */

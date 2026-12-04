@@ -109,6 +109,11 @@
 #include "voice_thread.h"
 #include "scrobbler.h"
 #include "codec_cop.h"
+#include "pcmbuf.h"
+#include "pcm.h"
+#include "pcm_sink.h"
+#include "dsp_misc.h"
+#include "events.h"
 
 #ifdef BOOTFILE
 #if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) \
@@ -1638,6 +1643,66 @@ void dsp_change_heard_now(void (*change)(void))
     if (playing)
         audio_ff_rewind(id3->elapsed);
 }
+
+#ifdef HAVE_CAR_SETTING
+/* the music plays to a car's USB audio, iAP's or iAP2's */
+static bool output_is_car(void)
+{
+#ifdef USB_ENABLE_IAP
+    return pcm_current_sink() == PCM_SINK_IAP;
+#else
+    return false;
+#endif
+}
+
+/* What's in the PCM buffer, made for the output before or as the effects
+   were, decoded again from the place heard, as dsp_change_heard_now()
+   does, without waiting: from a car's thread too, whose session must not
+   wait on the audio thread's. Paused, it's done by the time the music
+   resumes. Not while a skip is pending: the track the skip previews isn't
+   the one heard (audio_current_track()), and the skip empties the buffer
+   anyway. Nor while a seek waits: audio_ff_rewind() would replace it, and
+   its target needn't be in elapsed yet, most posters leaving that to the
+   seek. A waiting seek posted with audio_pre_ff_rewind(), a chapter
+   jump's or one made here at a switch just before, empties the buffer
+   and decodes again with the effects as now set. One posted without it,
+   an iPhone Mode car's, a serial iAP accessory's, A-B repeat's or a
+   plugin's, leaves the audio already buffered to play out with the
+   effects from before. Accepted: a switch meets such a seek only until
+   the audio thread takes it up. */
+static void car_effects_heard_now(void)
+{
+    if (!(audio_status() & AUDIO_STATUS_PLAY) || !pcmbuf_unheard_ticks())
+        return;
+    /* it can wait on the id3 mutex: what waits is asked after it, nothing
+       yielding from there to the posts, so a seek can't come in between */
+    struct mp3entry *id3 = audio_current_track();
+    if (!id3 || audio_pcmbuf_skip_pending()
+        || audio_seeks_posted() != audio_seeks_taken())
+        return;
+    audio_pre_ff_rewind();
+    audio_ff_rewind(id3->elapsed);
+}
+
+void car_effects_follow(void)
+{
+    if (dsp_effects_bypass(output_is_car() && !global_settings.car_effects))
+        car_effects_heard_now();
+}
+
+/* on the thread that switched the sink (events.h) */
+static void car_sink_changed(unsigned short id, void *data)
+{
+    (void)id;
+    (void)data;
+    car_effects_follow();
+}
+
+void car_effects_init(void)
+{
+    add_event(SYS_EVENT_PCM_SINK_CHANGED, car_sink_changed);
+}
+#endif /* HAVE_CAR_SETTING */
 
 #ifdef HAVE_PITCHCONTROL
 int *speech_speed_setting(int kind)

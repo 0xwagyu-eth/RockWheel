@@ -34,5 +34,7 @@ enum pga_gain_ids
 
 void pga_set_gain(enum pga_gain_ids id, int32_t value);
 void pga_enable_gain(enum pga_gain_ids id, bool enable);
+/* the gains of mask (by id bit) left out, as set; 0 brings them all back */
+bool pga_bypass_gains(uint32_t mask);
 
 #endif /* PGA_H */

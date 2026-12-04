@@ -25822,3 +25822,19 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_EFFECTS_IN_CAR
+  desc: in Settings > Sound, the last row, On or Off beside it: whether a car playing the iPod's music over USB gets the EQ, Crossfeed and Surround too, or the music without them. The language's words for sound effects and for in the car, with its word for a car (LANG_CAR); short, to fit beside On or Off. ipodcolor: the iPod photo's rows of one line, where it must fit beside On or Off as well; where the whole name doesn't, a shorter form of it
+  user: core
+  <source>
+    *: "Effects in Car"
+    ipodcolor: "Effects in Car"
+  </source>
+  <dest>
+    *: "Efecte în mașină"
+    ipodcolor: "Efecte în mașină"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
