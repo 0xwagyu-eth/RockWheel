@@ -922,8 +922,10 @@ static int shuffle_choice(void)
 #endif
 /* the list for Resume Playback: playlist_resume()'s answer, without the
    load and its wait when it's in memory as a load would make it now: read
-   under the boot logo, on Updating Library or by the USB screen, whatever
-   screens were shown since (playlist_resumed()) */
+   after the boot as the main menu waits (playlist_preload_idle()) or before
+   Now Playing as the first screen (playlist_preload_now()), on Updating
+   Library after USB or by the USB screen, whatever screens were shown since
+   (playlist_resumed()) */
 static int resume_list(void)
 {
     return playlist_resumed() ? 0 : playlist_resume();
@@ -1985,7 +1987,10 @@ static int root_menu_setup_screens(void)
 /* The boot until the menu's loop, Updating Library's steps and the free
    space's count: their loops pass system events on, so an accessory's
    request for the saved playlist (SYS_IAP_LOAD_PLAYLIST) waits for them to
-   end, and the boot's own preload, at the end of those steps, to load it */
+   end. Updating Library after USB loads the list itself at the end of its
+   steps (playlist_preload()); the boot's load is owed to the main menu's
+   idle (playlist_preload_later()), and a request after the boot loads it
+   first. */
 static int library_busy = 1; /* the boot's */
 
 bool root_menu_playlist_ready(void)
@@ -2531,6 +2536,13 @@ static void library_no_space_show(void)
     backlight_on();
     shown_text = NULL; /* Updating Library's screen drawn whole again */
 
+    /* at boot, init()'s boost given back for as long as the press is waited
+       for, then held again for the boot's steps; after USB there is none */
+    const bool boot_boost = button_boot_boost_held();
+    if (boot_boost)
+    {
+        cpu_boost(false);
+    }
     while (true)
     {
         const long button = button_get(true);
@@ -2539,6 +2551,10 @@ static void library_no_space_show(void)
         {
             held_event = button;
             backlight_keep_on_aside(false);
+            if (boot_boost)
+            {
+                cpu_boost(true);
+            }
             return;
         }
         if (IS_SYSEVENT(button))
@@ -2554,6 +2570,10 @@ static void library_no_space_show(void)
     }
     library_press_over();
     backlight_keep_on_aside(false);
+    if (boot_boost)
+    {
+        cpu_boost(true);
+    }
 }
 
 #ifdef ITUNESDB_HAVE_ART
@@ -3263,7 +3283,8 @@ void root_menu(void)
        went out under the logo, and with Keep Picture Off the panel slept
        before the first screen was drawn */
     backlight_keep_on(false);
-    /* init()'s boost, held through the waits above, given back as the first
+    /* init()'s boost, held through the waits above but Not Enough Space's
+       wait for a press (library_no_space_show()), given back as the first
        screen waits for a button, once drawn: the language's, a setup
        screen's, the menu's, Now Playing's, a plugin's or a charging
        screen's. Not before: the waits poll the buttons for USB. A USB

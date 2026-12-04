@@ -881,7 +881,8 @@ static void init(void)
 
     /* The boost stays up through root_menu()'s waits, the boot's steps under
        the logo, most of whose work isn't boosted by itself (the library
-       check's walk, the playlists' marks, the cars' stamp): root_menu() hands
+       check's walk, the playlists' marks, the cars' stamp), but Not Enough
+       Space's wait for a press (library_no_space_show()): root_menu() hands
        it to the first wait for a button (button_unboost_at_wait()), the first
        screen drawn */
 

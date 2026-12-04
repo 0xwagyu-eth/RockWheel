@@ -1144,12 +1144,15 @@ static bool resume_playlist_wanted(void)
 }
 
 /* As resume_playlist_wanted(), but while RockWheel's boot or Updating
- * Library runs (root_menu_playlist_ready()), whose own preload may be
- * filling the list now, a resume point with nothing playing is enough: the
- * count so far may be a part of it, and the accessory isn't told that */
+ * Library runs (root_menu_playlist_ready()), or a quiet load fills the list
+ * (playlist_preload_running()), a resume point with nothing playing is
+ * enough: the count so far may be a part of the list, and the accessory
+ * isn't told that. Updating Library after USB loads it at the end of its
+ * steps; the boot's load is owed to the main menu's idle
+ * (playlist_preload_later()), which may be running it now. */
 static bool resume_playlist_maybe_wanted(void)
 {
-    if (!root_menu_playlist_ready())
+    if (!root_menu_playlist_ready() || playlist_preload_running())
         return global_status.resume_index != -1 &&
                !(audio_status() & AUDIO_STATUS_PLAY);
     return resume_playlist_wanted();
@@ -1166,11 +1169,12 @@ bool iap_resume_playlist_pending(void)
     if (resume_load_state == RESUME_POSTED ||
         resume_load_state == RESUME_LOADING)
         return true;
-    /* Once the boot is over with the list loaded, or nothing to load, it is
-     * done for this boot, as after a load: a later Updating Library, while
-     * the gate is closed, doesn't hold queries again */
+    /* Once the boot is over, and no quiet load is filling the list, as the
+     * boot's owed one at the main menu, with the list loaded or nothing to
+     * load, it is done for this boot, as after a load: a later Updating
+     * Library, while the gate is closed, doesn't hold queries again */
     if (resume_load_state == RESUME_IDLE && root_menu_playlist_ready()
-        && !resume_playlist_wanted())
+        && !playlist_preload_running() && !resume_playlist_wanted())
         resume_load_state = RESUME_DONE;
     return resume_load_state == RESUME_IDLE && resume_playlist_maybe_wanted();
 }
@@ -1184,8 +1188,12 @@ void iap_load_resume_playlist(void)
 {
     /* Not during RockWheel's boot or Updating Library's steps, whose loops
      * pass system events on: a load there would run in the middle of their
-     * work, and the boot's own preload at their end may load the list. The
-     * request is asked again until then (iap_wait_resume_playlist()). */
+     * work, and after USB, Updating Library's own preload at their end may
+     * load the list. The request is asked again until then
+     * (iap_wait_resume_playlist()). Asked during the boot's owed load at the
+     * main menu (playlist_preload_running()): its event stops that load,
+     * which is given up as soon as one waits, and the request's own load
+     * then reads the list whole. */
     if (resume_load_state != RESUME_IDLE || !root_menu_playlist_ready())
         return;
     resume_load_state = RESUME_POSTED;
@@ -1201,8 +1209,11 @@ bool iap_wait_resume_playlist(long timeout)
 
     while (resume_load_state != RESUME_DONE && TIME_BEFORE(current_tick, end))
     {
-        /* not asked yet: unless the boot's preload has loaded it meanwhile,
-         * which is known once RockWheel lets it be asked, asked then */
+        /* not asked yet: unless a preload has loaded it meanwhile, which is
+         * known once RockWheel lets it be asked and no quiet load is filling
+         * the list, asked then. After the boot its load may still be owed to
+         * the main menu, or running there: the request is then the first, or
+         * stops it and loads the list itself. */
         if (resume_load_state == RESUME_IDLE)
         {
             if (!resume_playlist_maybe_wanted())

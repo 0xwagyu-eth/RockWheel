@@ -57,17 +57,26 @@ static void button_boost(bool state)
     }
 }
 
-/* The boot's boost, held from init() through root_menu()'s waits and handed
+/* The boot's boost, held from init() through root_menu()'s waits, but Not
+   Enough Space's wait for a press (library_no_space_show()), and handed
    here by button_unboost_at_wait(): given back as the UI next waits for a
    button, on the CPU, which every screen does once it has drawn itself (a
    list's get_action(), a plugin's, USB's screen, the setup screens, Now
    Playing). Once. Read and written by the CPU's threads only, which switch
    only where one yields. */
 static bool unboost_at_wait;
+/* handed so: from then on the boost is the first wait's to give back */
+static bool boot_boost_handed;
 
 void button_unboost_at_wait(void)
 {
     unboost_at_wait = true;
+    boot_boost_handed = true;
+}
+
+bool button_boot_boost_held(void)
+{
+    return !boot_boost_handed;
 }
 
 void button_unboost_now(void)

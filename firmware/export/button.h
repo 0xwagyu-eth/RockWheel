@@ -96,9 +96,15 @@ intptr_t button_get_data(void);
 #ifdef HAVE_ADJUSTABLE_CPU_FREQ
 void button_unboost_at_wait(void);
 void button_unboost_now(void);
+/* True while the boot's steps still hold that boost, before it's handed to
+   the first wait. A wait of theirs for a press, unbounded, gives it back
+   around itself with cpu_boost(), not by button_unboost_at_wait(): armed a
+   second time, that would give back another holder's boost. */
+bool button_boot_boost_held(void);
 #else
 static inline void button_unboost_at_wait(void) {}
 static inline void button_unboost_now(void) {}
+static inline bool button_boot_boost_held(void) { return false; }
 #endif
 
 #ifdef HAVE_HEADPHONE_DETECTION

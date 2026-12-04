@@ -507,6 +507,9 @@ static struct {
    nor during playback, which doesn't run them. */
 #define KNOWN_FILE    ROCKBOX_DIR "/smart_known.dat"
 #define KNOWN_MAGIC   0x4e4b4d53 /* "SMKN" */
+/* Raised with any change of what the file holds or means, of the key, the
+   records or the hashes in them: the key's firmware is crc_32() of
+   rbversion, which two builds of one revision on one day share */
 #define KNOWN_VERSION 1
 
 /* The library the pass read: every song read_entry() took, by what the
@@ -603,6 +606,16 @@ static bool still_known(int i)
                || checked[i].plays == tagcache_runtime_generation(false));
 }
 
+/* need bytes of buf at its first 8-byte boundary, NULL if they don't fit:
+   buf, sp.in, comes after the songs' flags, a byte each, at any address,
+   and the ARM's loads and stores of a word need one of 4 */
+static void *known_room(void *buf, size_t size, size_t need)
+{
+    char *at = (char *)ALIGN_UP((uintptr_t)buf, 8);
+    const size_t skip = at - (char *)buf;
+    return size >= skip && size - skip >= need ? at : NULL;
+}
+
 /* KNOWN_FILE's records into checked[], for those not known right now, if
    it's of the library as key has it: each one's saved, if it was right then
    and its plays, for one by them, are as they were. buf for the records. */
@@ -615,14 +628,13 @@ static void known_load(const struct known_key *key, void *buf, size_t size)
     if (fd < 0)
         return;
     struct known_head head;
-    struct known_record *rec = buf;
     uint64_t kept;
     bool ok = read(fd, &head, sizeof(head)) == sizeof(head)
               && head.magic == KNOWN_MAGIC && head.version == KNOWN_VERSION
-              && head.records <= SMART_KNOWN
-              && head.records * sizeof(*rec) <= size;
-    const ssize_t bytes = ok ? head.records * sizeof(*rec) : 0;
-    ok = ok && read(fd, rec, bytes) == bytes
+              && head.records <= SMART_KNOWN;
+    const ssize_t bytes = ok ? head.records * sizeof(struct known_record) : 0;
+    struct known_record *rec = ok ? known_room(buf, size, bytes) : NULL;
+    ok = ok && rec && read(fd, rec, bytes) == bytes
          && read(fd, &kept, sizeof(kept)) == sizeof(kept)
          && kept == fnv_bytes(fnv_bytes(FNV_START, &head, sizeof(head)), rec,
                               bytes);
@@ -649,9 +661,8 @@ static void known_load(const struct known_key *key, void *buf, size_t size)
     }
 }
 
-/* the i-th record's, as right now or not */
-static const struct known_record *known_record_of(int i,
-                                                  struct known_record *rec)
+/* the i-th record, as right now or not */
+static void known_record_of(int i, struct known_record *rec)
 {
     memset(rec, 0, sizeof(*rec));
     if (still_known(i))
@@ -661,32 +672,36 @@ static const struct known_record *known_record_of(int i,
         rec->rule = checked[i].rule;
         rec->index = checked[i].index;
     }
-    return rec;
 }
 
 /* Those right now, of the rules file's first records, into KNOWN_FILE, of
-   the library as key has it, unless it has that already; through buf */
+   the library as key has it, unless it has that already: the file made
+   whole in buf, then written at once */
 static void known_save(const struct known_key *key, uint32_t records,
                        void *buf, size_t size)
 {
-    struct known_head head;
-    memset(&head, 0, sizeof(head));
-    head.magic = KNOWN_MAGIC;
-    head.version = KNOWN_VERSION;
-    head.key = *key;
-    head.records = MIN(records, SMART_KNOWN);
-    uint64_t sum = fnv_bytes(FNV_START, &head, sizeof(head));
-    struct known_record rec;
-    for (uint32_t i = 0; i < head.records; i++)
-        sum = fnv_bytes(sum, known_record_of(i, &rec), sizeof(rec));
+    const uint32_t n = MIN(records, SMART_KNOWN);
+    const size_t bytes = sizeof(struct known_head)
+                         + n * sizeof(struct known_record);
+    struct known_head *head = known_room(buf, size, bytes + sizeof(uint64_t));
+    if (!head)
+        return;
+    memset(head, 0, sizeof(*head));
+    head->magic = KNOWN_MAGIC;
+    head->version = KNOWN_VERSION;
+    head->key = *key;
+    head->records = n;
+    struct known_record *rec = (struct known_record *)(head + 1);
+    for (uint32_t i = 0; i < n; i++)
+        known_record_of(i, &rec[i]);
+    const uint64_t sum = fnv_bytes(FNV_START, head, bytes);
     if (sum == known_read_sum)
         return;
+    memcpy((char *)head + bytes, &sum, sizeof(sum));
+    /* a full disk only leaves the lists to be run again at the next pass */
     struct fw w;
-    bool ok = fw_open(&w, KNOWN_FILE, FW_CACHE, buf, size)
-              && fw_put(&w, &head, sizeof(head));
-    for (uint32_t i = 0; ok && i < head.records; i++)
-        ok = fw_put(&w, known_record_of(i, &rec), sizeof(rec));
-    ok = ok && fw_put(&w, &sum, sizeof(sum));
+    const bool ok = fw_open(&w, KNOWN_FILE, FW_OPTIONAL, NULL, 0)
+                    && fw_put(&w, head, bytes + sizeof(sum));
     if (fw_close(&w, ok))
         known_read_sum = sum;
 }
@@ -828,7 +843,9 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
         const bool live = file_exists(file) && smart_rules_supported(&rec.rules);
         const uint64_t rule = rule_hash(&rec, file);
         /* right as KNOWN_FILE has it: its record and its playlist as then,
-           its index as left, so choose() would leave it so */
+           its index as left, so choose() would leave it so. Not one whose
+           file waits to be written (state.pending), in a pass for the files:
+           written below. */
         if (keyed && i < SMART_KNOWN && checked[i].saved)
         {
             checked[i].saved = false;
@@ -837,7 +854,8 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
             {
                 n = lp_index_read(file, sp.songs, sp.max, &state);
                 index_read = true;
-                same = n >= 0 && index_hash(n, &state) == checked[i].index;
+                same = n >= 0 && !(files && state.pending)
+                       && index_hash(n, &state) == checked[i].index;
             }
             if (same)
             {

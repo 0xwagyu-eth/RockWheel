@@ -555,6 +555,9 @@ bool album_years_make(void)
 
 #define YEARS_FILE    ROCKBOX_DIR "/album_years.dat"
 #define YEARS_MAGIC   0x52594c41 /* "ALYR" */
+/* Raised with any change of what the file holds or means, of the key, the
+   table or how make() orders and dates the albums: the key's firmware is
+   crc_32() of rbversion, which two builds of one revision on one day share */
 #define YEARS_VERSION 1
 
 /* The file: this, then the albums (count of struct album), then their
@@ -719,7 +722,8 @@ bool album_years_save(void)
     h.table_hash = table_hash;
     memcpy(h.recent_no, recent_no, sizeof(h.recent_no));
     struct fw w;
-    bool ok = fw_open(&w, YEARS_FILE, FW_CACHE, NULL, 0)
+    /* a full disk only leaves it to be made again at the next boot */
+    bool ok = fw_open(&w, YEARS_FILE, FW_OPTIONAL, NULL, 0)
               && fw_put(&w, &h, sizeof(h));
     uint64_t sum = sum_add(KEY_START, &h, sizeof(h));
     if (ok && count > 0)

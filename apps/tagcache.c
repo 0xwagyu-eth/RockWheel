@@ -13887,9 +13887,9 @@ static void count_songs(void)
     struct master_header hdr;
     struct index_entry *entries = (struct index_entry *)tagr_buf;
     /* even: two entries are 208 bytes, thirteen cache lines, so every read
-       starts at a file offset that is a multiple of 16, its whole sectors
-       landing cache-aligned in tagr_buf, by DMA (tcrc_place_hdr()); with
-       157 every other read went by PIO */
+       is a multiple of 16 bytes and starts at a file offset that is one too,
+       its whole sectors landing cache-aligned in tagr_buf (aligned itself,
+       STORAGE_ALIGN_ATTR), by DMA; with 157 every other read went by PIO */
     const int per = (sizeof(tagr_buf) / sizeof(struct index_entry)) & ~1;
     int fd = open_master_fd(&hdr, false);
     if (fd < 0)

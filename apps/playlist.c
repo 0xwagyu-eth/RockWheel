@@ -4766,10 +4766,15 @@ bool playlist_preload(void)
     return playlist_resumed();
 }
 
+bool playlist_preload_running(void)
+{
+    return resume_quiet;
+}
+
 /* The boot's preload, owed from its Updating Library (playlist_preload_later())
    until it has run once as the boot's did, loaded or not, or the list is in
-   memory as a load would make it, or music plays; given up for a key, it's
-   owed still, PRELOAD_TRIES times at most */
+   memory as a load would make it, or music plays (start_playing()); given
+   up for a key, it's owed still, PRELOAD_TRIES tries in all */
 static bool preload_owed;
 static unsigned char preload_tries;
 #define PRELOAD_TRIES 4
@@ -5259,6 +5264,9 @@ static void start_playing(int start_index, unsigned long elapsed,
     struct playlist_info* playlist = &current_playlist;
     resume_path[0] = '\0'; /* another list, or this one going on */
     resumed = false;       /* it plays from here: passed, stepped over */
+    /* the boot's load no longer: preload_due() sees music only at the main
+       menu's idles, and this list, stopped before one, would be read over */
+    preload_owed = false;
 
     playlist_write_lock(playlist);
 
