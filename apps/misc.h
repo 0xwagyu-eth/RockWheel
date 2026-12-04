@@ -148,9 +148,13 @@ bool settings_parseline(char* line, char** name, char** value);
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter);
 long default_event_handler(long event);
 /* the work after a USB session, if it's still owed and its event
-   (SYS_USB_AFTER) may have been dropped by a clear of the queue since: for
-   the main menu's loop */
+   (SYS_USB_AFTER) is no longer queued: for the main menu's loop */
 void usb_after_session_work(void);
+/* get_action()'s, as a screen waits for its keys: that event posted again,
+   a few times at most, if it was lost before a screen read it, the work
+   owed still; and one read */
+void usb_after_poll(void);
+void usb_after_read(void);
 bool list_stop_handler(void);
 void car_adapter_mode_init(void) INIT_ATTR;
 void validate_start_directory_init(void) INIT_ATTR;

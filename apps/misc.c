@@ -457,11 +457,23 @@ static void system_restore_database(void)
 static unsigned int usb_sessions;
 /* The work after a USB session, owed from the session's end until the screen
    it returned to has drawn itself again and reads its events: SYS_USB_AFTER
-   has it done then, the screen with its text up meanwhile. A screen that
-   drops the event (button_clear_queue()) leaves it to the main menu's loop
+   has it done then, the screen with its text up meanwhile. The event lost
+   before a screen read it, to a clear of the queue (button_clear_queue())
+   or a full queue, is posted again as a screen next waits for its keys
+   (usb_after_poll()), a few times at most; one read and passed over, or
+   lost each time, leaves the work to the main menu's loop
    (usb_after_session_work()), or to the next session's end. */
 static bool usb_after_owed;
-static unsigned int usb_after_clears; /* button_queue_clears() at its post */
+/* The times the event may still be posted again: none once a screen has
+   read it. A few, for a clear as one screen ends and another as the next
+   opens; a screen that clears the queue at each of its waits leaves it to
+   the main menu's loop, rather than a post and a note at each */
+#define USB_AFTER_REPOSTS 3
+static int usb_after_reposts;
+/* USB's screens running, a session's or the charge-only one: nothing posted
+   again under them. A session's end posts its own event; after the
+   charge-only screen, the next get_action() posts it again if it's lost */
+static int usb_screens;
 
 /* The work: true if the screen should be drawn again, the library's screen
    having come over it or changed what the library lists */
@@ -513,9 +525,33 @@ static bool usb_after_run(void)
 
 void usb_after_session_work(void)
 {
-    /* not while the event waits: the menu is drawn first */
-    if (button_queue_clears() != usb_after_clears)
+    /* not while the event waits: the screen next is drawn first */
+    if (usb_after_owed && !button_queue_holds(SYS_USB_AFTER))
+    {
+        health_note("usb: the work after it owed, its event gone, run by the "
+                    "main menu's loop");
         usb_after_run();
+    }
+}
+
+void usb_after_poll(void)
+{
+    /* not under USB's screens, nor during the boot's steps or Updating
+       Library's (root_menu_playlist_ready()), whose loops would run it
+       within theirs: the screen after them has it */
+    if (!usb_after_owed || usb_after_reposts <= 0 || usb_screens > 0
+        || !root_menu_playlist_ready() || button_queue_full()
+        || button_queue_holds(SYS_USB_AFTER))
+        return;
+    usb_after_reposts--;
+    button_queue_post(SYS_USB_AFTER, 0);
+    health_note("usb: the work after it owed, its event lost from the "
+                "queue, posted again (%d left)", usb_after_reposts);
+}
+
+void usb_after_read(void)
+{
+    usb_after_reposts = 0;
 }
 
 /* SYS_USB_AFTER ahead of the events come since the session ended, as keys
@@ -531,10 +567,27 @@ static void usb_after_post(void)
         events[n] = button_get(false);
         data[n++] = button_get_data();
     }
+    /* A full queue, which the last of them back in would have overflowed,
+       dropping its oldest, SYS_USB_AFTER: the oldest event that isn't the
+       system's dropped instead (a press, a release, a wheel step or a
+       wake-up), as the queue drops its oldest, or the oldest of all if all
+       are the system's */
+    int drop = -1;
+    if (n == QUEUE_LENGTH)
+    {
+        drop = 0;
+        for (int i = 0; i < n; i++)
+            if (!IS_SYSEVENT(events[i]))
+            {
+                drop = i;
+                break;
+            }
+    }
     button_queue_post(SYS_USB_AFTER, 0);
     for (int i = 0; i < n; i++)
-        button_queue_post(events[i], data[i]);
-    usb_after_clears = button_queue_clears();
+        if (i != drop)
+            button_queue_post(events[i], data[i]);
+    usb_after_reposts = USB_AFTER_REPOSTS;
 }
 
 static bool clean_shutdown(enum shutdown_type sd_type,
@@ -889,6 +942,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
         {
             intptr_t seqnum = button_get_data();
             usb_sessions++;
+            usb_screens++;
             /* the other threads wait on USB, and the flush takes what it
                takes: no hang catcher until the USB screen ends, D2's count
                begun again then, as the calibration's "usb" phase was */
@@ -951,10 +1005,12 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                 backlight_keep_on_aside(false);
                 work_under = was_under;
                 work_under_set = was_set;
+                usb_screens--;
                 return SYS_USB_CONNECTED;
             }
 #endif
             backlight_keep_on_aside(false);
+            usb_screens--;
             /* the screen the session returned to, drawn by its caller as
                after any session, then the work as it reads SYS_USB_AFTER */
             usb_after_owed = true;
@@ -981,7 +1037,9 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                 return 0;
             if (callback != NULL)
                 callback(parameter);
+            usb_screens++;
             usb_charge_screen();
+            usb_screens--;
             return SYS_USB_CONNECTED;
 #endif
 

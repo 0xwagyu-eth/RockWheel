@@ -1423,9 +1423,17 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
         return brightness_strip(last, cur, 0);
 #endif
 
+    /* the work after USB, its event lost before a screen read it: posted
+       again, for this screen to read as it would have. Not within a long
+       operation's look for Menu (action_userabort()), which would run the
+       work in the middle of it, as a playlist's songs being added */
+    if (!asking_abort)
+        usb_after_poll();
     /*if button = none/special; returns immediately*/
     if (action_poll_button(last, cur))
     {
+        if (cur->button == SYS_USB_AFTER)
+            usb_after_read();
         return no_click(cur->button);
     }
 

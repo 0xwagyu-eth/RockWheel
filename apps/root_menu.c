@@ -2316,6 +2316,9 @@ void library_work_shown(void (*work)(void (*progress)(int done, int total)))
     library_update_count(UPDATE_COUNT_NONE, 0, 0);
     library_update_show(str(LANG_UPDATING_LIBRARY), 0);
     work(library_work_progress);
+    /* the presses made under it are its own, not for the screen under it:
+       dropped, their releases and the system's events kept */
+    button_clear_pressed();
     /* as Updating Library's own screen ends */
     lcd_set_background(global_settings.bg_color);
     lcd_set_foreground(global_settings.fg_color);
@@ -2704,12 +2707,17 @@ static void steps_note(void)
  * the step and how far that is under it, until it's done. Menu left it to
  * finish behind the menu, where it took the memory of music started then,
  * which stopped, and the caches made here weren't. */
+/* the boot's own, set by root_menu() for it: not one within it, as after USB */
+static bool update_at_boot;
+
 static bool library_update_screen(const char *words)
 {
     /* Raised here and lowered at the very end: no return before that, or
        accessories' loads of the saved playlist are held for good
        (root_menu_playlist_ready()) */
     library_busy++;
+    const bool at_boot = update_at_boot;
+    update_at_boot = false;
     /* for this screen, not one shown within it, as after USB */
     const char *outer = update_words;
     update_words = words;
@@ -2717,6 +2725,8 @@ static bool library_update_screen(const char *words)
     const bool light_held = screen_light_held;
     int done, total, phase;
     bool shown = false;
+    /* a screen of the car's table's own came (iap2_library_update()) */
+    bool car_shown = false;
     /* The check after USB of the songs outside Finder's folder shows only once
        it takes long or finds a change: a connection that copied none is over
        before the screen would come */
@@ -2942,13 +2952,19 @@ static bool library_update_screen(const char *words)
             step_end(STEP_PLAYLISTS);
         /* With Car's iPhone Mode, the songs and playlists an iAP2 car is sent,
            by the database and the playlists' indexes as they are now: read
-           from its copy, or made here and the copy written, and never as a
-           car connects; with it off, its copy, if there is one, made again
-           for a library changed since (firmware/usbstack/iap2/library.c) */
-        if (iap2_library_due() && !held_event)
+           from its copy, or made and the copy written, and never as a car
+           connects. Made under this screen if it came, or the boot's logo;
+           else, as after USB, under a screen of its own, never behind the
+           screen USB returned to. With it off, its copy, if there is one,
+           made again at the boot alone, for a library changed since; and
+           the memory a car's session kept after it was switched off given
+           back, should that session's end have been missed
+           (firmware/usbstack/iap2/library.c) */
+        if (iap2_library_due(at_boot) && !held_event)
         {
             step_begin();
-            iap2_library_update(library_playlists_go_on);
+            car_shown = iap2_library_update(library_playlists_go_on, at_boot,
+                                            shown);
             step_end(STEP_CARS);
         }
     }
@@ -3056,7 +3072,7 @@ static bool library_update_screen(const char *words)
     }
     update_words = outer;
     library_busy--;
-    return shown || imported;
+    return shown || imported || car_shown;
 }
 
 bool show_library_update(void)
@@ -3199,6 +3215,7 @@ void root_menu(void)
        meanwhile, was followed by. */
     if (!usb_checked)
         tagcache_check_sync();
+    update_at_boot = true;
     show_library_update();
     /* which of the playlists are synced, if USB or a switch off held during
        Updating Library left it before it read them: by the list as it is */

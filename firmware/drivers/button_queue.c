@@ -211,6 +211,14 @@ bool button_queue_full(void)
     return queue_full(&button_queue);
 }
 
+#ifdef HAVE_EXTENDED_MESSAGING_AND_NAME
+/* an event of id in the queue, not read yet */
+bool button_queue_holds(long id)
+{
+    return queue_peek_ex(&button_queue, NULL, 0, QPEEK_FILTER1(id));
+}
+#endif
+
 #ifdef SIMULATOR
 /* A thread waits for a button, the queue empty: the UI ready for the next
    key, for RBSIM_SCRIPT (button-sdl.c). On macOS it looks at the queue each
