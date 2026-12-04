@@ -52,6 +52,8 @@
 #include "brightness_strip.h"
 #include "wps.h"
 #include "plugin.h"
+#include "playlist.h"
+#include "root_menu.h"
 
 #ifdef HAVE_BACKLIGHT
 #include "backlight.h"
@@ -1428,7 +1430,20 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
        operation's look for Menu (action_userabort()), which would run the
        work in the middle of it, as a playlist's songs being added */
     if (!asking_abort)
+    {
         usb_after_poll();
+        /* The list to resume, owed since the boot (playlist_preload_later()),
+           read as the main menu waits for its keys, once drawn: not within a
+           long operation's look for Menu, a plugin, a slide, nor the boot's
+           steps; nor with a key in the last quarter second, the next one
+           likely; given up as one comes */
+        if (get_current_activity() == ACTIVITY_MAINMENU
+            && (cur->context & ~ALLOW_SOFTLOCK) == CONTEXT_MAINMENU
+            && !plugin_is_running() && !transition_active()
+            && root_menu_playlist_ready()
+            && !TIME_BEFORE(current_tick, action_last.tick + HZ / 4))
+            playlist_preload_idle();
+    }
     /*if button = none/special; returns immediately*/
     if (action_poll_button(last, cur))
     {

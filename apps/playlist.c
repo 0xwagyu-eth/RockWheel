@@ -263,6 +263,19 @@ static struct resume_inputs resume_inputs_now(void)
 static bool resume_quiet;
 static long resume_deadline;
 #define PRELOAD_TICKS (5 * HZ)
+/* and given up as soon as a key or an event waits, when it's the boot's
+   owed one, read as the main menu waits for its keys (playlist_preload_idle()):
+   the key is answered at once and the load tried again later */
+static bool resume_key_stops;
+static bool resume_key_stopped; /* and it was */
+
+static bool resume_key_waits(void)
+{
+    if (!resume_key_stops || button_queue_empty())
+        return false;
+    resume_key_stopped = true;
+    return true;
+}
 
 #define playlist_read_lock(p)       mutex_lock(&(p)->mutex)
 #define playlist_read_unlock(p)     mutex_unlock(&(p)->mutex)
@@ -839,7 +852,8 @@ static int add_indices_to_playlist(struct playlist_info* playlist,
     while(1)
     {
         /* a quiet load that takes too long is given up */
-        if (resume_quiet && TIME_AFTER(current_tick, resume_deadline))
+        if (resume_quiet && (TIME_AFTER(current_tick, resume_deadline)
+                             || resume_key_waits()))
         {
             result = -1;
             goto exit;
@@ -867,6 +881,12 @@ static int add_indices_to_playlist(struct playlist_info* playlist,
                 {
                     if ( playlist->amount >= playlist->max_playlist_size ) {
                         notify_buffer_full();
+                        result = -1;
+                        goto exit;
+                    }
+                    /* a key waits: the boot's owed load stops at once */
+                    if (resume_key_waits())
+                    {
                         result = -1;
                         goto exit;
                     }
@@ -4338,6 +4358,14 @@ int playlist_resume(void)
             /* Are we on a new line? */
             if((*p == '\n') || (*p == '\r'))
             {
+                /* a key waits: the boot's owed load stops at once, before
+                   the line, as at its time */
+                if (resume_key_waits())
+                {
+                    useraborted = true;
+                    exit_loop = true;
+                    break;
+                }
                 *p = '\0';
 
                 if (current_command != PLAYLIST_COMMAND_SHUFFLE
@@ -4687,8 +4715,9 @@ int playlist_resume(void)
     /* An order, a sort or a shuffle, by albums one pass over every track,
        can't be given up part way: those of the lines read above ran to
        their end, and so does the last one here, which a quiet load out of
-       time doesn't begin */
-    if (resume_quiet && TIME_AFTER(current_tick, resume_deadline))
+       time, or with a key waiting, doesn't begin */
+    if (resume_quiet && (TIME_AFTER(current_tick, resume_deadline)
+                         || resume_key_waits()))
     {
         result = -1;
         goto out;
@@ -4735,6 +4764,50 @@ bool playlist_preload(void)
     playlist_resume();
     resume_quiet = false;
     return playlist_resumed();
+}
+
+/* The boot's preload, owed from its Updating Library (playlist_preload_later())
+   until it has run once as the boot's did, loaded or not, or the list is in
+   memory as a load would make it, or music plays; given up for a key, it's
+   owed still, PRELOAD_TRIES times at most */
+static bool preload_owed;
+static unsigned char preload_tries;
+#define PRELOAD_TRIES 4
+
+static bool preload_due(void)
+{
+    if (preload_owed && (audio_status() || playlist_resumed()
+                         || preload_tries >= PRELOAD_TRIES))
+        preload_owed = false;
+    return preload_owed;
+}
+
+void playlist_preload_later(void)
+{
+    preload_owed = true;
+    preload_tries = 0;
+}
+
+void playlist_preload_now(void)
+{
+    if (!preload_due())
+        return;
+    preload_owed = false;
+    playlist_preload();
+}
+
+void playlist_preload_idle(void)
+{
+    if (!preload_due() || !button_queue_empty())
+        return;
+    preload_tries++;
+    resume_key_stops = true;
+    resume_key_stopped = false;
+    playlist_preload();
+    resume_key_stops = false;
+    /* not for a key: a load that failed, or no list, as the boot's would */
+    if (!resume_key_stopped)
+        preload_owed = false;
 }
 
 bool playlist_resumed(void)

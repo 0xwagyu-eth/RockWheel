@@ -162,6 +162,20 @@ int playlist_resume(void);
    aren't under that limit: each runs to its end, as for Resume Playback.
    True with the list loaded. */
 bool playlist_preload(void);
+/* The boot's: owed by its Updating Library rather than run under the logo,
+   so that the first screen comes first. Run by playlist_preload_idle() as
+   the main menu waits for its keys (get_action()), given up as soon as a
+   key or an event waits, which is answered then, and tried again later,
+   4 times at most; or at once by playlist_preload_now(), as for Now
+   Playing as the boot's first screen. Owed no longer once the list is in
+   memory (playlist_resumed()), however it got there, or music plays.
+   Resume Playback or Now Playing chosen meanwhile load it themselves, as
+   with no preload: "Loading..." (LANG_WAIT) over the menu until the song
+   starts; the progress, with how to abort (LANG_OFF_ABORT), only once one
+   read of the control file takes over half a second to go through. */
+void playlist_preload_later(void);
+void playlist_preload_idle(void);
+void playlist_preload_now(void);
 /* The current playlist is what playlist_resume() would read now: as it or
    playlist_preload() read it, with no change made through the playlist's
    functions since, and none since that load began to what it was made of:

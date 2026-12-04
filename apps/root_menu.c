@@ -3002,12 +3002,19 @@ static bool library_update_screen(const char *words)
        an eject; not with USB or a switch off waiting.
        Kept if it's still what a read would make (playlist_resumed()), as
        after a USB session whose check changed nothing: USB's screen read it
-       as the session ended. Not after an import, whatever it changed */
+       as the session ended. Not after an import, whatever it changed.
+       At boot it's owed instead, read as the main menu first waits for its
+       keys (playlist_preload_later()): the menu shows first. */
     if (imported || !playlist_resumed())
     {
         playlist_resume_forget();
         if (!held_event && usb_work_activity() == ACTIVITY_MAINMENU)
-            playlist_preload();
+        {
+            if (at_boot)
+                playlist_preload_later();
+            else
+                playlist_preload();
+        }
     }
     no_space |= library_take_no_room();
     /* an update's new songs left out for want of memory, the rest of the
@@ -3267,6 +3274,11 @@ void root_menu(void)
     if (settings_first_start())
         language_screen();
     next_screen = root_menu_setup_screens();
+    /* Now Playing first: the list read now, before it draws, as the boot
+       read it before it owed the load, rather than by Now Playing with its
+       "Loading..." */
+    if (next_screen == GO_TO_WPS)
+        playlist_preload_now();
     hang_run();
     library_busy--; /* the boot's steps are over */
 
@@ -3325,6 +3337,9 @@ void root_menu(void)
                    Playback */
                 if (!audio_status() && playlist_resume_gone())
                 {
+                    /* the boot's owed load first, quietly, as it was read
+                       before the menu showed */
+                    playlist_preload_now();
                     if (playlist_resumed() || playlist_resume() >= 0)
                         playlist_check_resume();
                 }
