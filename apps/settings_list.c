@@ -3225,12 +3225,13 @@ const struct settings_list settings[] = {
                    UI_THEME_CLASSIC, "ui theme", UI_THEME_NAMES, ui_theme_changed,
                    UI_THEME_COUNT, UI_THEME_PHRASES),
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
-    /* Settings > General: Low, the default, a step 6 of the click wheel's 96
-       places, 16 a turn, and the first 4 places of a touch dropped; Medium,
-       4, 24 a turn, and the 4 dropped; High, 4 and none dropped, the wheel as
-       it was (wheel_policy.h's order) */
+    /* Settings > General: Low, a step 6 of the click wheel's 96 places, 16 a
+       turn, and the first 4 places of a touch dropped; Medium, 4, 24 a turn,
+       and the 4 dropped; High, 4 and none dropped, the wheel as it was
+       (wheel_policy.h's order). The default is Medium on the classic and
+       Low on every other click wheel (WHEEL_SENSITIVITY_DEFAULT) */
     CHOICE_SETTING(0, wheel_sensitivity, LANG_WHEEL_SENSITIVITY,
-                   WHEEL_SENSITIVITY_LOW, "wheel sensitivity", "low,medium,high",
+                   WHEEL_SENSITIVITY_DEFAULT, "wheel sensitivity", "low,medium,high",
                    wheel_sensitivity_changed, 3, ID2P(LANG_WHEEL_SENSITIVITY_LOW),
                    ID2P(LANG_WHEEL_SENSITIVITY_MEDIUM), ID2P(LANG_WHEEL_SENSITIVITY_HIGH)),
 #endif

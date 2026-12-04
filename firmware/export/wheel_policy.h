@@ -196,6 +196,15 @@ const struct wheel_state *button_wheel_state(void);
 enum {
     WHEEL_SENSITIVITY_LOW, WHEEL_SENSITIVITY_MEDIUM, WHEEL_SENSITIVITY_HIGH
 };
+/* The setting's default: Medium on the classic, whose stock wheel the owner
+   found as quick as Medium, and whose stock decoder (6G) drops a touch's
+   first 4 places as Medium does; Low on every other click wheel, as the
+   5G's stock firmware feels */
+#ifdef IPOD_6G
+#define WHEEL_SENSITIVITY_DEFAULT WHEEL_SENSITIVITY_MEDIUM
+#else
+#define WHEEL_SENSITIVITY_DEFAULT WHEEL_SENSITIVITY_LOW
+#endif
 void button_wheel_sensitivity(int sensitivity);
 /* the one given last, which a plugin's run gives back after it */
 int button_wheel_get_sensitivity(void);

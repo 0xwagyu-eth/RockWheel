@@ -23613,7 +23613,7 @@
 </phrase>
 <phrase>
   id: LANG_WHEEL_SENSITIVITY_LOW
-  desc: a value of Settings > General > Wheel Sensitivity, its default: a row each 6 of the wheel's 96 places, and the first 4 places of a touch dropped, the least twitchy
+  desc: a value of Settings > General > Wheel Sensitivity: a row each 6 of the wheel's 96 places, and the first 4 places of a touch dropped, the least twitchy
   user: core
   <source>
     *: "Low"

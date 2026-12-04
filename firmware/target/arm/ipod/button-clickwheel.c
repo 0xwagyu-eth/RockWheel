@@ -69,11 +69,12 @@
 #else
 #define WHEEL_SENSITIVITY 4 /* default sensitivity */
 #endif
-/* Settings > General > Wheel Sensitivity: Low, the default, a step half as
-   far again, 6 of the 96 places (16 a turn, the nano's own), and the dead
-   zone at a touch's start (wheel_policy.c); Medium, WHEEL_SENSITIVITY's
-   step, 24 a turn, and the dead zone; High, that step and no dead zone, the
-   wheel as it was */
+/* Settings > General > Wheel Sensitivity, its default by the model
+   (wheel_policy.h's WHEEL_SENSITIVITY_DEFAULT): Low, a step half as far
+   again, 6 of the 96 places (16 a turn, the nano's own), and the dead zone
+   at a touch's start (wheel_policy.c); Medium, WHEEL_SENSITIVITY's step, 24
+   a turn, and the dead zone; High, that step and no dead zone, the wheel as
+   it was */
 #define WHEEL_STEP_LOW (WHEEL_SENSITIVITY * 3 / 2)
 
 /* Over WHEEL_ACCEL_START, a turn a second, each WHEEL_STAGE_USEC of it doubles
