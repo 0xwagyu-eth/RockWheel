@@ -139,6 +139,9 @@ enum ui_colour {
     /* the ticks round the disk's ring, with UI_METRIC_RING_TICKS */
     UI_COLOUR_RING_TICK,
     UI_COLOUR_RING_TICK_MINOR,
+    /* the explicit badge after a song's name, with UI_METRIC_EXPLICIT_BADGE;
+       the selection's text colour on the selected row */
+    UI_COLOUR_BADGE,
     UI_COLOUR_COUNT
 };
 
@@ -294,6 +297,10 @@ enum ui_metric {
        the firmware over all that is drawn on them, last, as the screen goes
        to the display. Classic's alone */
     UI_METRIC_PANE_SHADOW,
+    /* 1: an explicit song's name has the explicit badge after it in lists
+       and Now Playing (line.c), in UI_COLOUR_BADGE, where its font's cap
+       height has one (explicit_badge.h); 0 for none */
+    UI_METRIC_EXPLICIT_BADGE,
     UI_METRIC_COUNT
 };
 

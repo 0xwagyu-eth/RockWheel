@@ -95,7 +95,7 @@
 %xl(G,Ratings.bmp,0,0,11)
 %xl(g,Ratings RTL.bmp,66,0,11)
 %Vl(s00,168,74,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(s00,168,93,140,17,4)%Vf(FF345A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s00,168,111,140,14,5)%Vf(B4B6BD)
@@ -107,7 +107,7 @@
 %Vl(s00p,276,129,32,14,5)%Vf(FF345A)
 %ar%?kp<%kp|>
 %Vl(s01,168,64,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(s01,168,83,140,17,4)%Vf(FF345A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s01,168,101,140,14,5)%Vf(B4B6BD)
@@ -121,7 +121,7 @@
 %Vl(s01,168,138,140,14,5)%Vf(B4B6BD)
 %fB
 %Vl(s10,168,65,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(s10,168,84,140,17,4)%Vf(FF345A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s10,168,102,140,14,5)%Vf(B4B6BD)
@@ -135,7 +135,7 @@
 %Vl(s10,167,140,142,12,-)
 %?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
 %Vl(s11,168,56,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(s11,168,75,140,17,4)%Vf(FF345A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s11,168,93,140,14,5)%Vf(B4B6BD)
@@ -151,7 +151,7 @@
 %Vl(s11,168,146,140,14,5)%Vf(B4B6BD)
 %fB
 %Vl(e,168,64,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(e,168,83,140,17,4)%Vf(FF345A)
 %s%al%?id<%id|%Sx(Unknown Album)>
 %Vl(e,168,101,140,14,5)%Vf(B4B6BD)
@@ -161,7 +161,7 @@
 %Vl(e,168,138,140,14,5)%Vf(B4B6BD)
 %nx%al%kl%ar%?ks< %ks|>
 %Vl(b0,168,74,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(b0,168,93,140,17,4)%Vf(FF345A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b0,168,111,140,14,5)%Vf(B4B6BD)
@@ -169,7 +169,7 @@
 %Vl(b0,168,129,140,14,5)%Vf(B4B6BD)
 %al%pp %Sx(of) %pe
 %Vl(b1,168,64,140,18,3)%Vf(FFFFFF)
-%s%al%?it<%it|%fn>
+%s%al%?it<%it|%fn>%iE
 %Vl(b1,168,83,140,17,4)%Vf(FF345A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b1,168,101,140,14,5)%Vf(B4B6BD)

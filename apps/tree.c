@@ -170,9 +170,13 @@ static bool catalog_covers;
    list. Its title the list's above while it shows, the album's once it
    has scrolled away */
 static int album_rows;
+/* and those of its copyright at the list's end (album_header.c), which none
+   selects either, after the entries and their groups' names; 0 for none */
+static int album_foot;
 static bool album_title_shown;
 #else
 #define album_rows 0
+#define album_foot 0
 #endif
 
 /* the catalogue as Playlists shows it, not as one of it is picked */
@@ -315,11 +319,18 @@ static bool catalog_otg_row(int row)
     return catalog_otg && row == catalog_rows();
 }
 
-/* a group's name, or a row of an album's header, which none selects either */
+/* a row of an album's copyright, under its songs */
+static bool album_foot_row(int row)
+{
+    return album_foot && row >= catalog_rows();
+}
+
+/* a group's name, or a row of an album's header or copyright, which none
+   selects either */
 static bool tree_is_group(int row, void *data)
 {
     (void)data;
-    return row < album_rows || group_of(row) >= 0;
+    return row < album_rows || album_foot_row(row) || group_of(row) >= 0;
 }
 
 /* the row of an entry, after an album's header, the groups' names over it
@@ -381,8 +392,9 @@ static const char* tree_get_filename(int selected_item, void *data,
     if (id3db)
     {
         const int group = group_of(selected_item);
-        /* an album's header, which is drawn whole rather than by rows */
-        if (selected_item < album_rows)
+        /* an album's header or copyright, which are drawn whole rather than
+           by rows */
+        if (selected_item < album_rows || album_foot_row(selected_item))
             return "";
         /* a group's name, as "Disc 2" */
         if (group >= 0)
@@ -445,6 +457,27 @@ static bool tree_is_playing(int selected_item, void *data)
                                   gui_synclist_playing());
 }
 
+/* an explicit song's badge after its title, in any list of songs */
+static bool tree_is_explicit(int selected_item, void *data)
+{
+    struct tree_context *local_tc = (struct tree_context *)data;
+    return *local_tc->dirfilter == SHOW_ID3DB && !tree_is_group(selected_item, NULL)
+        && tagtree_row_is_explicit(local_tc, index_of(selected_item));
+}
+
+/* An album's copyright, as it came after the list was loaded: its rows at
+   the list's end, for the reader's text wrapped now */
+static void album_foot_update(struct gui_synclist *list)
+{
+    const int foot = album_header_foot_rows(list);
+    if (foot == album_foot)
+        return;
+    album_foot = foot;
+    gui_synclist_set_foot(list, album_foot, album_header_draw_foot);
+    gui_synclist_set_nb_items(list, catalog_rows() + (catalog_otg ? 1 : 0)
+                                    + album_foot);
+}
+
 /* an album's year before its name, in an artist's albums, and a song's
    number before its title, in an album's songs */
 static const char *tree_get_lead(int selected_item, void *data, char *buf,
@@ -483,7 +516,7 @@ static const char *tree_get_subline(int selected_item, void *data, char *buf,
     const int group = group_of(selected_item);
     if (group >= 0)
         return tagtree_group_subline(local_tc, group, buf, size);
-    return selected_item < album_rows ? NULL
+    return selected_item < album_rows || album_foot_row(selected_item) ? NULL
            : tagtree_entry_subline(local_tc, index_of(selected_item), buf, size);
 }
 
@@ -506,7 +539,7 @@ static int tree_get_cover(int selected_item, void *data, const fb_data **pixels)
                : n == 1 ? list_covers_get(albums[0], pixels)
                : list_covers_collage(albums, n, pixels);
     }
-    if (selected_item < album_rows)
+    if (selected_item < album_rows || album_foot_row(selected_item))
         return LIST_COVER_NONE;
     const int row = index_of(selected_item);
     const int n = tagtree_all_songs_albums(local_tc, row, albums, ALL_SONGS_LOOKS);
@@ -536,7 +569,8 @@ static void tree_covers_before_draw(struct gui_synclist *list)
         const bool forward = k < far ? down : !down;
         const int d = k < far ? k : k - far;
         const int row = forward ? start + shown + d : start - 1 - d;
-        if (row < 0 || row >= list->nb_items || row < album_rows)
+        if (row < 0 || row >= list->nb_items || row < album_rows
+            || album_foot_row(row))
             continue;
         /* a section's name's in All Songs, its album's or its first single's */
         int album = -1;
@@ -1162,6 +1196,7 @@ static int update_dir(void)
     /* an album's songs, under its header */
     album_rows = id3db ? album_header_open(&tc, list,
                                            tc.filesindir + group_count()) : 0;
+    album_foot = 0;
     album_title_shown = false;
     if (id3db)
     {
@@ -1223,6 +1258,11 @@ static int update_dir(void)
 
     catalog_count();
     gui_synclist_set_nb_items(list, catalog_rows() + (catalog_otg ? 1 : 0));
+#ifdef HAVE_TAGCACHE
+    /* an album's copyright under its songs, if it's there already */
+    if (album_rows)
+        album_foot_update(list);
+#endif
     /* the groups' names on bars of their own, as Settings has them; with an
        album's header, rows none selects too, whatever the album's discs */
     if (group_count() || album_rows)
@@ -1256,6 +1296,7 @@ static int update_dir(void)
     gui_synclist_set_has_children_callback(list, tree_has_children);
 #ifdef HAVE_TAGCACHE
     gui_synclist_set_playing_callback(list, id3db ? tree_is_playing : NULL);
+    gui_synclist_set_explicit_callback(list, id3db ? tree_is_explicit : NULL);
     gui_synclist_set_empty_text(list, id3db ? tagtree_empty_text(&tc) : NULL);
     /* as wide as the list's years or numbers need, if it has them */
     const int lead_digits = id3db ? tagtree_lead_digits(&tc) : 0;
@@ -1811,8 +1852,14 @@ static int dirbrowse(void)
         button = get_action(CONTEXT_TREE|ALLOW_SOFTLOCK, timeout);
         if (row_covers && button != ACTION_NONE)
             list_covers_input();
-        if ((album_rows && album_header_cover_came())
-            || (row_covers && list_covers_poll()))
+        bool came = row_covers && list_covers_poll();
+        if (album_rows && album_header_cover_came())
+        {
+            /* or its copyright, its rows then under the songs */
+            album_foot_update(&tree_lists);
+            came = true;
+        }
+        if (came)
             gui_synclist_draw(&tree_lists);
 #else
         button = get_action(CONTEXT_TREE|ALLOW_SOFTLOCK,

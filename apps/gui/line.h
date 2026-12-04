@@ -116,6 +116,12 @@ struct line_desc {
     int16_t end_width;
     void (*draw_end)(struct screen *display, int y, const struct line_desc *line);
     const void *end_data;
+    /* An explicit song's name: the theme's explicit badge after the line's
+       first text, a gap after its ink (UI_METRIC_EXPLICIT_BADGE), clear of a
+       list's scrollbar line. A text too wide for its room with the badge
+       ends in "…" before it; scrolling, it has the badge at the same place
+       and scrolls short of it. Left to right only */
+    bool badge;
 };
 
 /* default initializer, can be used for static initialitation also.
@@ -284,6 +290,9 @@ void line_fill_rounded_over(struct screen *display, int x, int y, int w, int h,
 /* The column of a text's first glyph in that font where its ink starts: for
    two texts in two fonts to start at the same pixel */
 int line_ink_left(int font, const char *text);
+/* The room the explicit badge takes after a text in the viewport's font on
+   the main screen, its gap before it too; 0 where none is drawn */
+int line_badge_room(struct screen *display);
 /* The corners of a picture w by h at x, y painted over in the ground's
    colour, to a rounding of radius r; nothing for 0 */
 void line_round_corners(struct screen *display, int x, int y, int w, int h, int r);

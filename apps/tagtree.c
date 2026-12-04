@@ -10517,6 +10517,31 @@ bool tagtree_row_is_playing(struct tree_context *c, int row, long playing)
     return queue && queue == tagtree_list_id(c->currtable, c->currextra, csi);
 }
 
+bool tagtree_row_is_explicit(struct tree_context *c, int row)
+{
+    if (c->currtable == TABLE_ROOT || row < 0 || row >= c->filesindir || !csi)
+        return false;
+    const struct tagentry *entry = tagtree_get_entry(c, row);
+    return entry && entry->newtable == TABLE_PLAYTRACK
+           && tagcache_track_explicit(entry->extraseek);
+}
+
+int tagtree_list_songs(struct tree_context *c, int32_t *idx, int n)
+{
+    if (c->currtable == TABLE_ROOT || !csi)
+        return 0;
+    int count = 0;
+    for (int row = c->special_entry_count; row < c->filesindir && count < n; row++)
+    {
+        const struct tagentry *entry = tagtree_get_entry(c, row);
+        if (!entry)
+            break;
+        if (entry->newtable == TABLE_PLAYTRACK)
+            idx[count++] = entry->extraseek;
+    }
+    return count;
+}
+
 /* The row of the song playing in this list, if it is the list the music is
    from, the one its speaker marks (tagtree_row_is_playing()): looked for from
    the row from on, where it usually is or a few rows after, and then from the

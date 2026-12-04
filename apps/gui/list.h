@@ -200,6 +200,9 @@ struct gui_synclist
     list_has_children *callback_has_children; /* can be NULL */
     list_is_group *callback_is_group; /* can be NULL */
     list_is_playing *callback_is_playing; /* can be NULL */
+    /* an explicit song's row, its name with the explicit badge after it
+       (line_desc.badge); can be NULL */
+    bool (*callback_is_explicit)(int item, void *data);
     /* the mark before a row's name, as enum line_mark (line.h); can be NULL */
     int (*callback_get_mark)(int item, void *data);
     /* a short text before a row's name, in a column of its own, as an
@@ -226,6 +229,11 @@ struct gui_synclist
        has scrolled. 0 for none */
     int block_rows;
     void (*callback_draw_block)(struct screen *display, int y, void *data);
+    /* and those at its end, as an album's copyright under its songs: the
+       last foot_rows of nb_items, which its owner has none select
+       (callback_is_group), drawn as one with their top at y. 0 for none */
+    int foot_rows;
+    void (*callback_draw_foot)(struct screen *display, int y, void *data);
     /* Rows of two lines, as an album's name over its year and artist: the
        second line's text written to buf, or NULL for a row of one line in
        the middle of the row's height. Can be NULL, for rows of one line */
@@ -338,6 +346,10 @@ extern void gui_synclist_set_value_callback(struct gui_synclist * lists,
         const char *widest);
 extern void gui_synclist_set_block(struct gui_synclist * lists, int rows,
         void (*draw_block)(struct screen *display, int y, void *data));
+extern void gui_synclist_set_foot(struct gui_synclist * lists, int rows,
+        void (*draw_foot)(struct screen *display, int y, void *data));
+extern void gui_synclist_set_explicit_callback(struct gui_synclist * lists,
+        bool (*is_explicit)(int item, void *data));
 /* How much narrower the rows' text is drawn with a scrollbar beside them,
    for the list with so many rows: the scrollbar's width, or 0 if it doesn't
    scroll or the theme's scrollbar is a capsule or a line, as list_draw() has

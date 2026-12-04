@@ -55,6 +55,7 @@
 #define MP4_clyr FOURCC(0xa9, 'l', 'y', 'r')
 #define MP4_covr FOURCC('c', 'o', 'v', 'r')
 #define MP4_cpil FOURCC('c', 'p', 'i', 'l')
+#define MP4_cprt FOURCC('c', 'p', 'r', 't')
 #define MP4_disk FOURCC('d', 'i', 's', 'k')
 #define MP4_drms FOURCC('d', 'r', 'm', 's')
 #define MP4_enca FOURCC('e', 'n', 'c', 'a')
@@ -71,6 +72,7 @@
 #define MP4_minf FOURCC('m', 'i', 'n', 'f')
 #define MP4_moov FOURCC('m', 'o', 'o', 'v')
 #define MP4_mp4a FOURCC('m', 'p', '4', 'a')
+#define MP4_rtng FOURCC('r', 't', 'n', 'g')
 #define MP4_soaa FOURCC('s', 'o', 'a', 'a')
 #define MP4_soal FOURCC('s', 'o', 'a', 'l')
 #define MP4_soar FOURCC('s', 'o', 'a', 'r')
@@ -543,6 +545,22 @@ static bool read_mp4_tags(int fd, struct mp3entry* id3,
                 id3->compilation = read_mp4_tag(fd, size, (char *)&cpil, 1) == 1
                                    && cpil;
             }
+            break;
+
+        case MP4_rtng:
+            {
+                /* iTunes' content advisory: a byte, 1 or 4 explicit, 2 clean */
+                unsigned char rtng = 0;
+                if (read_mp4_tag(fd, size, (char *)&rtng, 1) == 1)
+                    id3->advisory = id3_advisory_of(rtng);
+            }
+            break;
+
+        case MP4_cprt:
+            /* for the database only */
+            if (id3->read_copyright)
+                read_mp4_tag_string(fd, size, &buffer, &buffer_left,
+                    &id3->copyright);
             break;
 
         case MP4_trkn: {

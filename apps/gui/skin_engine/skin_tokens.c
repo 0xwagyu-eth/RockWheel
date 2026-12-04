@@ -479,6 +479,9 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                 return NULL;
             case SKIN_TOKEN_METADATA_COMMENT:
                 return id3->comment;
+            case SKIN_TOKEN_METADATA_EXPLICIT:
+                /* the badge where it's in a line (skin_render_line()) */
+                return tagcache_id3_explicit(id3) ? "E" : NULL;
             case SKIN_TOKEN_FILE_BITRATE:
                 if(id3->bitrate)
                     itoa_buf(buf, buf_size, id3->bitrate);

@@ -76,6 +76,7 @@
 #endif
 #include "smart_playlists.h"
 #include "library_playlists.h"
+#include "album_copyright.h"
 
 /* core_alloc(), and once more after the dircache is built if that fails:
    building it at boot takes all the free memory for a while, and an import
@@ -111,8 +112,12 @@ static bool memory_short;
    then which pass that was and the sum of the dates it set (struct imported):
    an older firmware wrote and reads the commit id alone */
 #define IMPORTED_FILE   ROCKBOX_DIR "/itunesdb_imported.dat"
-/* 2: the pass sets every song's dates from iTunesDB (update_entry()) */
-#define IMPORT_PASS     2
+/* 2: the pass sets every song's dates from iTunesDB (update_entry());
+   3: the import before it has the explicit songs' records made, and their
+   flags set by the scan (track_digest()), and the copyrights' file written:
+   a firmware updated from an older one does it once over the same iTunesDB,
+   with room for the records of all of them (metadata_room()) */
+#define IMPORT_PASS     3
 /* how far an import after a sync has got, until it's done: it waited once for
    a record of the plays Finder hasn't had, or its pass has begun */
 #define PROGRESS_FILE   ROCKBOX_DIR "/itunesdb_progress.dat"
@@ -123,6 +128,10 @@ static bool memory_short;
 
 /* the folder where Finder keeps the music */
 #define MUSIC_DIR       ITUNESDB_MUSIC_DIR
+
+/* where an mhit has the track's content advisory, a byte (ID3_ADVISORY_*,
+   and 4 for explicit too); iTunes 7's records and later, all that are read */
+#define ITUNESDB_ADVISORY_AT 0x92
 
 /* media types, which a track can have more than one of */
 #define MEDIA_PODCAST   0x04
@@ -232,6 +241,8 @@ struct track {
     uint32_t released;    /* track_released()'s */
     uint32_t digest;      /* of its tags (track_digest()) as the database has
                              them after this import, 0 for not known */
+    uint32_t copyright;   /* where its copyright's text is in the file of
+                             them (album_copyright.h), 0 for none */
     struct state_entry st;
     uint64_t dbid;   /* the song's, the same under another path after a sync */
 };
@@ -722,7 +733,7 @@ struct meta_record {
     uint16_t discnum;
     uint16_t size;      /* with the strings after it, a multiple of 8 */
     uint8_t rating;     /* 0..100 */
-    uint8_t unused;
+    uint8_t advisory;   /* ID3_ADVISORY_* */
     uint32_t playcount;
     uint32_t date;      /* of release, track_date()'s */
     uint32_t added;     /* as tag_dateadded, 0 for none */
@@ -780,6 +791,7 @@ static struct {
     bool compare_all;
     int retags, retag_room; /* the records of tracks whose digest differs,
                                and how many may be, the new ones' kept */
+    bool catch_up;      /* the import a pass before IMPORT_PASS 3 owes */
     int fresh_left;     /* new ones still to come, about: their room kept */
     /* the paths whose song is the last sync's by its dbid, sorted, then
        those another song or none has now (note_moved_songs()), for the scan
@@ -1026,10 +1038,13 @@ static uint32_t old_digest(uint64_t hash)
 
 /* The tags of a track that a record has, as iTunesDB has them: its strings'
    mhods (meta_mhods[], at 0 for none) hashed as they are, and its track and
-   disc numbers. Never 0. A change it can't see, as one past a string's
-   first 1024 bytes, is past what a record takes too. */
+   disc numbers; and its explicit mark (mhit+0x92), which changes the digest
+   only of a track that has it, so that the others' stayed as an older
+   firmware made them. Never 0. A change it can't see, as one past a
+   string's first 1024 bytes, is past what a record takes too. */
 static uint32_t track_digest(const off_t *tags_at, uint32_t tracknum,
-                             uint32_t discnum, const uint32_t *hashed)
+                             uint32_t discnum, const uint32_t *hashed,
+                             bool explicit)
 {
     uint32_t words[META_STRINGS + 2];
     for (int k = 0; k < META_STRINGS; k++)
@@ -1050,6 +1065,8 @@ static uint32_t track_digest(const off_t *tags_at, uint32_t tracknum,
         for (int b = 0; b < 32; b += 8)
             digest = (digest ^ ((words[i] >> b) & 0xff)) * 0x01000193;
     }
+    if (explicit)
+        digest = (digest ^ 'E') * 0x01000193;
     return digest ? digest : 1;
 }
 
@@ -1075,6 +1092,8 @@ static bool add_metadata(const struct track *t, off_t end)
     r.year = MIN(le32(p + 52), 0xffff);
     r.bitrate = MIN(le32(p + 56), 0xffff);
     r.discnum = MIN(le32(p + 92), 0xffff);
+    /* a byte: the next one is another field (purchased AAC) */
+    r.advisory = id3_advisory_of(p[ITUNESDB_ADVISORY_AT]);
     if (header_len >= 0x90)
     {
         r.date = track_date(r.year, le32(p + 0x8c));
@@ -1122,6 +1141,8 @@ static bool add_metadata(const struct track *t, off_t end)
     return true;
 }
 
+static uint32_t imported_pass(void);
+
 /* before iTunesDB is read for an import */
 static void metadata_begin(void)
 {
@@ -1137,6 +1158,7 @@ static void metadata_begin(void)
 #ifdef HAVE_TC_RAMCACHE
     meta.compare_all = tagcache_is_in_ram();
 #endif
+    meta.catch_up = imported_pass() < 3;
 }
 
 /* once the number of tracks is known: room for the records of all of them,
@@ -1154,6 +1176,11 @@ static void metadata_room(int tracks)
     /* and those the digests don't know, all compared at once */
     if (meta.compare_all)
         count = MIN(tracks, count + meta.tags_unknown);
+    /* all of them, once, for the import that catches up on the explicit
+       marks of a firmware before (IMPORT_PASS 3): the records only of those
+       whose digest changed, the explicit ones, but as many as they are */
+    if (meta.catch_up)
+        count = tracks;
     /* those whose tags changed, after the new ones' room */
     meta.retag_room = count - fresh;
     meta.fresh_left = fresh;
@@ -1179,11 +1206,11 @@ static void metadata_room(int tracks)
 }
 
 /* A track just read, its mhit, which ends at end, still in the cache, and
-   t->digest that of its tags now: a record of it if it's new, or if its
-   tags changed since the last import or aren't known as the database has
-   them; t->digest then what the database will have after this import's
-   scan: the old one, or 0, for one with no record */
-static void new_track_metadata(struct track *t, off_t end)
+   t->digest that of its tags now, explicit its mark: a record of it if it's
+   new, or if its tags changed since the last import or aren't known as the
+   database has them; t->digest then what the database will have after this
+   import's scan: the old one, or 0, for one with no record */
+static void new_track_metadata(struct track *t, off_t end, bool explicit)
 {
     if (!meta.digesting)
         return;
@@ -1194,9 +1221,12 @@ static void new_track_metadata(struct track *t, off_t end)
     if (known && old == t->digest)
         return; /* the database has its tags as they are */
     /* a known one whose tags in the database aren't known waits for the
-       database in memory */
+       database in memory, each compared from the disk too slow; but not an
+       explicit one at the import that catches up on the marks (catch_up),
+       which are few: marked at once */
     bool record = meta.reading && !meta.full && meta.handle > 0
-                  && (!known || old || meta.compare_all);
+                  && (!known || old || meta.compare_all
+                      || (meta.catch_up && explicit));
     /* not in the room of the new ones still to come, which would be read
        from their files: the next import's */
     if (record && known
@@ -1307,6 +1337,7 @@ bool itunesdb_get_metadata(uint64_t hash, struct mp3entry *id3,
     id3->year = r->year;
     id3->tracknum = r->tracknum;
     id3->discnum = r->discnum;
+    id3->advisory = r->advisory;
     /* as itunesdb_import() would set them right after */
     rt->playcount = r->playcount;
     rt->rating = r->rating / 10;
@@ -1582,6 +1613,9 @@ int itunesdb_read_notes(const char *path, char *buf, size_t size)
 /* the track at pos read, its mhit ending at end; where its notes are in
    iTunesDB, an episode's or a book's description or else its subtitle, 0 for
    none */
+/* an import reads iTunesDB: the tracks' copyrights to their file */
+static bool copyrights_writing;
+
 static off_t read_track(off_t pos, off_t end, struct track *track)
 {
     char path[MAX_PATH];
@@ -1601,8 +1635,12 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
     if (!p || header_len < 0x9c)
         return 0;
     int mhods = le32(p + 12);
-    /* for its digest, the record's numbers in it */
+    /* for its digest, the record's numbers in it, and its explicit mark: a
+       byte, 1 or 4 (iTunes' older value) explicit, 2 clean; the next byte is
+       another field (purchased AAC), which a 16-bit read would take in */
     const uint32_t tracknum = le32(p + 44), discnum = le32(p + 92);
+    const bool explicit =
+        id3_advisory_of(p[ITUNESDB_ADVISORY_AT]) == ID3_ADVISORY_EXPLICIT;
     track->id = le32(p + 16);
     track->st.rating = p[31];
     track->sound_check = le32(p + 76);
@@ -1660,7 +1698,7 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
     uint32_t album = 0, album_artist = 0, artist = 0;
     off_t name_at[SORTS] = { 0 }, sort_at[SORTS] = { 0 };
     bool sorted = false;
-    off_t notes_at = 0, subtitle_at = 0;
+    off_t notes_at = 0, subtitle_at = 0, copyright_at = 0;
     /* the strings a record has, the last of each type as add_metadata()
        takes them */
     off_t tags_at[META_STRINGS] = { 0 };
@@ -1694,6 +1732,8 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
         }
         else if (spoken && (type == 14 || type == 18) && mhod_filled(child))
             *(type == 14 ? &notes_at : &subtitle_at) = child;
+        else if (type == 39 && copyrights_writing)
+            copyright_at = child;
         else if (type == 2 && !track->path)
         {
             /* one cut short, or with no room left for it, would name no
@@ -1729,9 +1769,16 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
             hashed[META_ALBUM] = album;
             hashed[META_ARTIST] = artist;
             hashed[META_ALBUMARTIST] = album_artist;
-            track->digest = track_digest(tags_at, tracknum, discnum, hashed);
+            track->digest = track_digest(tags_at, tracknum, discnum, hashed,
+                                         explicit);
         }
-        new_track_metadata(track, end);
+        new_track_metadata(track, end, explicit);
+        if (copyright_at)
+        {
+            static char text[ALBUM_COPYRIGHT_MAX];
+            if (mhod_text(copyright_at, text, sizeof(text), NULL))
+                track->copyright = album_copyright_finder_text(text);
+        }
     }
     if (sorted)
         track_sort_fields(name_at, sort_at);
@@ -3402,6 +3449,20 @@ struct imported {
     uint32_t pass;      /* IMPORT_PASS */
     uint32_t dates_sum; /* the pending header's */
 };
+
+/* The pass of the last import that went through all of iTunesDB: 0 for an
+   older firmware's file, which has the commit id alone; IMPORT_PASS without
+   one, as when the database is made anew, whose songs are all new */
+static uint32_t imported_pass(void)
+{
+    struct imported was;
+    const int fd = open(IMPORTED_FILE, O_RDONLY);
+    if (fd < 0)
+        return IMPORT_PASS;
+    const bool ok = read(fd, &was, sizeof(was)) == sizeof(was);
+    close(fd);
+    return ok ? was.pass : 0;
+}
 
 /* Whether the tracks and their counts are those of the last import, and the database
    is the one it went through. Compares in the room of the index, not made yet. */
@@ -10836,14 +10897,14 @@ void itunesdb_scan_song(const char *path, uint32_t mtime,
     if ((audio_status() & AUDIO_STATUS_PLAY) || scan_full
         || scan_count >= SCAN_SONGS_MAX)
         return;
-    /* An ID3v2 tag whose Sort fields the scan read, which playback doesn't:
-       they take room in id3v2buf, where the picture's frame is read too, and
-       may change where it's found, or whether, which the song's check is
-       then compared with at playback. Without them the tag is read as
-       playback reads it. */
+    /* An ID3v2 tag whose Sort fields or copyright the scan read, which
+       playback doesn't: they take room in id3v2buf, where the picture's
+       frame is read too, and may change where it's found, or whether, which
+       the song's check is then compared with at playback. Without them the
+       tag is read as playback reads it. */
     if (id3->id3v2len
         && (id3->artist_sort || id3->albumartist_sort || id3->album_sort
-            || id3->title_sort || id3->composer_sort))
+            || id3->title_sort || id3->composer_sort || id3->copyright))
         return;
     if (scan_count >= scan_room)
     {
@@ -12646,9 +12707,30 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
 #endif
     sort_fields_begin();
     notes_begin();
+    uint32_t stamp_size, stamp_mtime;
+    copyrights_writing = db_stamp(&stamp_size, &stamp_mtime);
+    if (copyrights_writing)
+        album_copyright_finder_begin(stamp_size, stamp_mtime);
     bool loaded = db_load();
+    copyrights_writing = false;
     sort_fields_end(loaded);
     notes_end(loaded);
+    /* the songs with one, by their hashes; of the iTunesDB read, as the
+       file's stamp says: one read whole alone, or a song left out would
+       seem to have none */
+    if (loaded && db.complete && stamp_size == db_size
+        && stamp_mtime == db_mtime)
+    {
+        for (int i = 0; i < db.count; i++)
+        {
+            const struct track *t = &db.tracks[db.by_hash[i]];
+            if (t->copyright && t->st.hash)
+                album_copyright_finder_song(t->st.hash, t->copyright);
+        }
+        album_copyright_finder_end(true);
+    }
+    else
+        album_copyright_finder_end(false);
     /* not over a file that couldn't be read: it still knows the tracks this
        import couldn't tell changed, and an import with the database in
        memory compares them all anyway */

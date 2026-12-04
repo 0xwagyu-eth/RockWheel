@@ -459,6 +459,7 @@ bool get_metadata_afmt(struct mp3entry* id3, int fd, const char* trackname, int 
     /* Take our best guess at the codec type based on file extension */
     id3->codectype = audio_fmt; /* use probe_file_format(trackname); */
     id3->read_sort_fields = flags & METADATA_SORT_FIELDS;
+    id3->read_copyright = flags & METADATA_COPYRIGHT;
 
     /* default values for embedded cuesheets */
     id3->has_embedded_cuesheet = false;
@@ -571,6 +572,7 @@ void adjust_mp3entry(struct mp3entry *entry, void *dest, const void *orig)
     MOVE_ENTRY(entry->album_sort)
     MOVE_ENTRY(entry->title_sort)
     MOVE_ENTRY(entry->composer_sort)
+    MOVE_ENTRY(entry->copyright)
 }
 
 void copy_mp3entry(struct mp3entry *dest, const struct mp3entry *orig)

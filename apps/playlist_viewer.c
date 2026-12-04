@@ -1011,6 +1011,15 @@ static long pv_track_idx(struct playlist_entry *track)
     return track->idx;
 }
 
+/* an explicit song's badge after its title */
+static bool playlist_callback_explicit(int selected_item, void *data)
+{
+    if (pv_clear_row(selected_item) || pv_heading(selected_item))
+        return false;
+    const long idx = pv_track_idx(pv_get_track(data, selected_item));
+    return idx >= 0 && tagcache_track_explicit(idx);
+}
+
 /* Up Next with Covers in Lists, as Songs has its rows: the artist under the
    title and the album's cover at the left; a file the database hasn't, its
    name alone beside the note */
@@ -1152,6 +1161,9 @@ static void update_gui(struct gui_synclist * playlist_lists, bool init)
                   global_settings.playlist_viewer_icons?
                   &playlist_callback_icons:NULL);
     gui_synclist_set_playing_callback(playlist_lists, &playlist_callback_playing);
+#ifdef HAVE_TAGCACHE
+    gui_synclist_set_explicit_callback(playlist_lists, &playlist_callback_explicit);
+#endif
     update_playing();
     gui_synclist_set_title(playlist_lists, viewer.title, Icon_Playlist);
     gui_synclist_select_item(playlist_lists, viewer.selected_track);

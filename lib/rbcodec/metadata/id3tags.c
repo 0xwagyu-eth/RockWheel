@@ -524,6 +524,9 @@ static int parseuser( struct mp3entry* entry, char* tag, int bufferpos )
             length = strlen(value) + 1;
             strlcpy(tag, value, length);
             entry->albumartist = tag;
+        } else if (!strcasecmp(tag, "ITUNESADVISORY")) {
+            /* iTunes' content advisory: "1" explicit, "2" clean */
+            entry->advisory = id3_advisory_of(atoi(value));
         } else {
             /* Call parse_replaygain(). */
             parse_replaygain(tag, value, entry);
@@ -667,6 +670,9 @@ static const struct tag_resolver taglist[] = {
     { "TST",  3, offsetof(struct mp3entry, title_sort), NULL, false },
     { "TSOC", 4, offsetof(struct mp3entry, composer_sort), NULL, false },
     { "TSC",  3, offsetof(struct mp3entry, composer_sort), NULL, false },
+    /* the copyright, for the database only */
+    { "TCOP", 4, offsetof(struct mp3entry, copyright), NULL, false },
+    { "TCR",  3, offsetof(struct mp3entry, copyright), NULL, false },
 #ifdef HAVE_ALBUMART
     { "APIC", 4, 0, &parsealbumart, true },
     { "PIC",  3, 0, &parsealbumart, true },
@@ -1319,13 +1325,17 @@ retry_with_limit:
                 || ((version > ID3_VER_2_2) && (tr->tag_length != 4))) {
                 continue;
             }
-            /* a Sort field, whose pointers are the last of the entry's, only
-               as it asks for them, and with room for it: met with the buffer
+            /* a Sort field or the copyright, whose pointers are after
+               read_sort_fields, only as the entry asks for them
+               (read_copyright for the copyright), and with room for it: met
+               with the buffer
                full it's passed over, as without them, rather than starting
                the tag again with each item cut short, which would read the
                rest, the picture's frame too, otherwise than playback does */
             if (tr->offset > offsetof(struct mp3entry, read_sort_fields)
-                && (!entry->read_sort_fields || bufferpos >= buffersize - 1))
+                && (!(tr->offset == offsetof(struct mp3entry, copyright) ?
+                      entry->read_copyright : entry->read_sort_fields)
+                    || bufferpos >= buffersize - 1))
                 continue;
 
             if( !memcmp( header, tr->tag, tr->tag_length ) ) {

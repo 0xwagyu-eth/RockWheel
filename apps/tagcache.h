@@ -423,6 +423,12 @@ uint32_t tagcache_compilations_hash(void);
 bool tagcache_track_compilation(int idx_id);
 /* and its own mark, as iTunesDB or its tags have it */
 bool tagcache_song_compilation(int idx_id);
+/* An entry is explicit, as iTunes marks a song (FLAG_EXPLICIT): iTunesDB's
+   mark for one of Finder's songs, its tags' for another. From memory only;
+   false without the database there. And the track playing or buffered: by
+   its entry while it has one in memory, else by its file's tags */
+bool tagcache_track_explicit(int idx_id);
+bool tagcache_id3_explicit(const struct mp3entry *id3);
 /* a track's kind, or -1 when the kinds aren't in memory: for a plugin */
 int tagcache_kind_if_known(int idx_id);
 int tagcache_path_kind(const char *path);

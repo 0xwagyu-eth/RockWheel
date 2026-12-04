@@ -1357,6 +1357,16 @@ static bool row_is_group(int row, void *data)
     return row_group(row, &index) >= 0 && index < 0;
 }
 
+/* an explicit song's badge after its title */
+static bool row_is_explicit(int row, void *data)
+{
+    (void)data;
+    int index;
+    const int g = row_group(row, &index);
+    return g == GROUP_SONGS && index >= 0 && !see_all(g, index)
+           && tagcache_track_explicit(results[group_first[g] + index].idx_id);
+}
+
 static bool row_has_children(int row, void *data)
 {
     (void)data;
@@ -2971,6 +2981,7 @@ int music_search_screen(void *param)
     gui_synclist_set_icon_callback(&lists, NULL);
     gui_synclist_set_has_children_callback(&lists, row_has_children);
     lists.callback_is_group = row_is_group;
+    gui_synclist_set_explicit_callback(&lists, row_is_explicit);
     list_pin_groups(&lists);
     lists.callback_draw_item = menu_draw_value_line;
     /* whether the names' file is there for this database, and all of it in

@@ -216,6 +216,7 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     gui_list->callback_has_children = NULL;
     gui_list->callback_is_group = NULL;
     gui_list->callback_is_playing = NULL;
+    gui_list->callback_is_explicit = NULL;
     gui_list->callback_get_mark = NULL;
     gui_list->callback_get_lead = NULL;
     gui_list->lead_digits = 0;
@@ -225,6 +226,8 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     gui_list->value_font = -1;
     gui_list->block_rows = 0;
     gui_list->callback_draw_block = NULL;
+    gui_list->foot_rows = 0;
+    gui_list->callback_draw_foot = NULL;
     gui_list->callback_get_subline = NULL;
     gui_list->callback_get_cover = NULL;
     gui_list->callback_get_hint = NULL;
@@ -376,6 +379,19 @@ static bool gui_list_groups_above(struct gui_synclist *lists, int row)
     return true;
 }
 
+/* The same below the selection at row: on the last row the cursor can be on,
+   as an album's last song over its copyright (foot_rows) */
+static bool gui_list_groups_below(struct gui_synclist *lists, int row)
+{
+    for (int i = row + lists->selected_size; i < lists->nb_items; i++)
+    {
+        if (!lists->callback_is_group
+            || !lists->callback_is_group(i, lists->data))
+            return false;
+    }
+    return true;
+}
+
 /* sets up the list so the selection is shown correctly on the screen */
 static void gui_list_put_selection_on_screen(struct gui_synclist * gui_list,
                                              enum screen_type screen)
@@ -423,6 +439,15 @@ static void gui_list_put_selection_on_screen(struct gui_synclist * gui_list,
         && gui_list->selected_item + scroll_limit_down <= nb_lines
         && gui_list_groups_above(gui_list, gui_list->selected_item))
         new_start_item = 0;
+    /* On the last row the cursor can be on, with rows under it none
+       selects, the list's end: an album's copyright whole under its last
+       song */
+    else if (!gui_list->scroll_paginated && gui_list->foot_rows
+             && gui_list->selected_size < nb_lines
+             && gui_list->selected_item + gui_list->selected_size
+                >= gui_list->nb_items - gui_list->foot_rows
+             && gui_list->selected_item >= bottom)
+        new_start_item = bottom;
     if (new_start_item < 0)
         gui_list->start_item[screen] = 0;
     else if (new_start_item > bottom)
@@ -687,6 +712,19 @@ void gui_synclist_set_block(struct gui_synclist * lists, int rows,
 {
     lists->block_rows = draw_block ? rows : 0;
     lists->callback_draw_block = draw_block;
+}
+
+void gui_synclist_set_foot(struct gui_synclist * lists, int rows,
+        void (*draw_foot)(struct screen *display, int y, void *data))
+{
+    lists->foot_rows = draw_foot ? rows : 0;
+    lists->callback_draw_foot = draw_foot;
+}
+
+void gui_synclist_set_explicit_callback(struct gui_synclist * lists,
+        bool (*is_explicit)(int item, void *data))
+{
+    lists->callback_is_explicit = is_explicit;
 }
 
 void gui_synclist_set_subline_callback(struct gui_synclist * lists,
@@ -975,7 +1013,9 @@ bool gui_synclist_keyclick_callback(int action, void* data)
             return false;
     }
 
-    if (lists->selected_item == lists->nb_items - lists->selected_size)
+    /* the end too where only rows none selects follow, as an album's
+       copyright under its songs */
+    if (gui_list_groups_below(lists, lists->selected_item))
     {
         if (action == ACTION_STD_NEXTREPEAT)
             return false;

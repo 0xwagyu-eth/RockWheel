@@ -227,6 +227,9 @@ enum skin_token_type {
     SKIN_TOKEN_METADATA_VERSION,
     SKIN_TOKEN_METADATA_YEAR,
     SKIN_TOKEN_METADATA_COMMENT,
+    /* an explicit song: in a line, the explicit badge after its first text
+       (line_desc.badge), no text of its own; as a condition, true */
+    SKIN_TOKEN_METADATA_EXPLICIT,
 
     /* Mode */
     SKIN_TOKEN_REPEAT_MODE,

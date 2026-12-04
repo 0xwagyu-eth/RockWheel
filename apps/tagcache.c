@@ -100,6 +100,9 @@
 #include "lang.h"
 #include "eeprom_settings.h"
 #include "itunesdb.h"
+#ifndef __PCTOOL__
+#include "album_copyright.h"
+#endif
 #include "root_menu.h"
 #include "audio.h"
 #ifndef PLUGIN
@@ -214,6 +217,8 @@
    Finder's folder, which the entries a firmware before had made lack
    (compilations_due) */
 #define TAGCACHE_FILE_COMPILATIONS "database_compilations.tcd"
+/* The same for their explicit marks and copyrights (advisories_due) */
+#define TAGCACHE_FILE_ADVISORIES "database_advisory.tcd"
 
 /* The Sort fields and the order's mark are the firmware's: the commit's
    plugin and the PC's database tool sort by the names alone, and leave the
@@ -288,6 +293,11 @@ static int32_t initials_commit = -1;
    whose songs have iTunesDB's mark (ITUNESDB_COMPILATION). In the flags,
    which every format keeps as they are, as an older firmware does */
 #define FLAG_COMPILATION 0x0040
+/* Explicit, as iTunes marks a song (ID3_ADVISORY_EXPLICIT): iTunesDB's for
+   Finder's songs (mhit+0x92), the file's tags' for the others; kept in the
+   flags as FLAG_COMPILATION is. The badge after a song's title goes by it
+   (tagcache_track_explicit()) */
+#define FLAG_EXPLICIT    0x0080
 
 /* an entry of TAGCACHE_FILE_REPLACED, after its magic: the entry the scan
    added again, as it was then */
@@ -634,6 +644,11 @@ static bool synced_pass_done;
    marked */
 static bool compilations_due;
 static int compilations_found;
+/* and for their explicit marks and copyrights, once, until a whole scan has
+   (TAGCACHE_FILE_ADVISORIES); a mark not written, as with a disk's error,
+   leaves them for the next scan */
+static bool advisories_due;
+static bool advisories_lost;
 static bool db_file_exists(const char* filename);
 #endif
 
@@ -4783,9 +4798,12 @@ static bool entry_string(const struct index_entry *idx, int tag, char *buf,
    (itunesdb_has_record()), as add_tagcache() would write them, against
    the entry's, in memory or on the disk. id3 is the scan's room for them. A
    string that can't be read differs: the song is added again with them, its
-   statistics kept (carry_numbers()). */
-static bool NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
-                                    struct mp3entry *id3)
+   statistics kept (carry_numbers()). The explicit mark alone differing, as
+   an older firmware left it unread, is RETAG_MARK: set in its entry where it
+   is (index_flag_set()). */
+enum { RETAG_SAME, RETAG_TAGS, RETAG_MARK };
+static int NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
+                                   struct mp3entry *id3)
 {
     /* a string as long as there are, with its file's padding */
     static char buf[TAG_MAXLEN + TAGFILE_ENTRY_CHUNK_LENGTH + 1];
@@ -4794,7 +4812,7 @@ static bool NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
     long date, added;
     if (!get_index(masterfd, idx_id, &idx, true)
         || !itunesdb_get_metadata(hash, id3, &rt, &date, &added))
-        return false;
+        return RETAG_SAME;
     const bool has_artist = id3->artist && id3->artist[0];
     const char *albumartist = id3->albumartist;
     if (has_artist && (!albumartist || !albumartist[0]))
@@ -4818,10 +4836,13 @@ static bool NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
            songs have in another case now is taken so. */
         if (!entry_string(&idx, tags[k], buf, sizeof(buf))
             || strlen(buf) != len || memcmp(buf, w, len))
-            return true;
+            return RETAG_TAGS;
     }
-    return idx.tag_seek[tag_tracknumber] != id3->tracknum
-           || idx.tag_seek[tag_discnumber] != id3->discnum;
+    if (idx.tag_seek[tag_tracknumber] != id3->tracknum
+        || idx.tag_seek[tag_discnumber] != id3->discnum)
+        return RETAG_TAGS;
+    return ((idx.flag & FLAG_EXPLICIT) != 0)
+           != (id3->advisory == ID3_ADVISORY_EXPLICIT) ? RETAG_MARK : RETAG_SAME;
 }
 
 /* The statistics of a file's old entry, old, for the one the scan adds
@@ -5091,15 +5112,48 @@ static void scan_guard_end(void)
         scan_suspect_set = scan_reading_suspect = false;
 }
 
-/* The compilation mark of a song outside Finder's folder the database had
-   before the marks were read, from its tags, once (compilations_due): in
-   its entry where it is, on the disk and in memory, if it has one. id3 is
-   the scan's room for the tags */
+/* A flag of an entry where it is, on the disk and in memory, without its
+   numbers, which the database's thread alone changes, as it does this: the
+   entry's place in the master file read and written again. False if it
+   couldn't be */
+static bool index_flag_set(int idx_id, int flag, bool on)
+{
+    struct master_header mh;
+    struct index_entry idx;
+    const int fd = open_master_fd(&mh, true);
+    if (fd < 0)
+        return false;
+    bool ok = get_index(fd, idx_id, &idx, false);
+    if (ok && ((idx.flag & flag) != 0) != on)
+    {
+        idx.flag = on ? idx.flag | flag : idx.flag & ~flag;
+        const off_t at = idx_id * sizeof(struct index_entry)
+                         + sizeof(struct master_header);
+        ok = lseek(fd, at, SEEK_SET) == at
+             && write_index_entries(fd, &idx, 1) == sizeof(struct index_entry);
+    }
+    close(fd);
+#ifdef HAVE_TC_RAMCACHE
+    if (ok && tc_stat.ramcache && tcramcache.hdr
+        && idx_id < current_tcmh.tch.entry_count)
+    {
+        struct index_entry *ram = &tcramcache.hdr->indices[idx_id];
+        ram->flag = on ? ram->flag | flag : ram->flag & ~flag;
+    }
+#endif
+    return ok;
+}
+
+/* The compilation mark, the explicit mark and the copyright of a song outside
+   Finder's folder the database had before they were read, from its tags,
+   once (compilations_due, advisories_due): the marks in its entry where it
+   is, on the disk and in memory, if it has them, and the copyright noted
+   (album_copyright_scan_song()). id3 is the scan's room for the tags */
 static void compilation_read(int idx_id, const char *path, int afmt,
                              struct mp3entry *id3, off_t size,
                              unsigned long mtime)
 {
-    if (!compilations_due || itunesdb_synced_path(path))
+    if ((!compilations_due && !advisories_due) || itunesdb_synced_path(path))
         return;
     /* the check's bar steps by the songs whose tags it reads */
     if (scan_outside)
@@ -5108,12 +5162,24 @@ static void compilation_read(int idx_id, const char *path, int afmt,
             count_outside();
         import_done++;
     }
-    if (!scan_guard_begin(itunesdb_path_hash(path), afmt, size, mtime))
+    const uint64_t hash = itunesdb_path_hash(path);
+    if (!scan_guard_begin(hash, afmt, size, mtime))
         return;
     const bool got = get_metadata_afmt(id3, -1, path, afmt,
-                                       METADATA_EXCLUDE_ID3_PATH);
+                                       METADATA_EXCLUDE_ID3_PATH
+                                       | (advisories_due ? METADATA_COPYRIGHT
+                                                         : 0));
     scan_guard_end();
-    if (!got || !id3->compilation)
+    if (!got)
+        return;
+    if (advisories_due)
+    {
+        if (id3->advisory == ID3_ADVISORY_EXPLICIT
+            && !index_flag_set(idx_id, FLAG_EXPLICIT, true))
+            advisories_lost = true;
+        album_copyright_scan_song(hash, mtime, id3->copyright);
+    }
+    if (!compilations_due || !id3->compilation)
         return;
     struct master_header mh;
     struct index_entry idx;
@@ -5233,11 +5299,19 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
             /* but to its tags in iTunesDB, as another program than Finder
                makes, which a stock iPod shows: added again with them if
                the database's differ */
-            if (!itunesdb_has_record(hash)
-                || !retag_differs(idx_id, masterfd, hash, &id3))
+            const int retag = itunesdb_has_record(hash) ?
+                retag_differs(idx_id, masterfd, hash, &id3) : RETAG_SAME;
+            if (retag != RETAG_TAGS)
 #endif
             {
 #ifndef __PCTOOL__
+                /* the mark alone in its entry; not written, the song
+                   compared again by a later import, as one whose tags the
+                   database's aren't known to be */
+                if (retag == RETAG_MARK
+                    && !index_flag_set(idx_id, FLAG_EXPLICIT,
+                                       id3.advisory == ID3_ADVISORY_EXPLICIT))
+                    itunesdb_tags_forget(path);
                 compilation_read(idx_id, path, afmt, &id3, size, mtime);
 #endif
                 return ;
@@ -5295,6 +5369,12 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
     if (sort_fields)
         metadata_flags |= METADATA_SORT_FIELDS;
 #endif
+#ifndef __PCTOOL__
+    /* and their copyrights, which Finder's songs have from iTunesDB */
+    const bool outside = !itunesdb_synced_path(path);
+    if (outside)
+        metadata_flags |= METADATA_COPYRIGHT;
+#endif
     long date = 0, added = 0;
     bool finder = false;
 #ifndef __PCTOOL__
@@ -5343,6 +5423,13 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
 
     if (id3.compilation)
         entry.flag |= FLAG_COMPILATION;
+    if (id3.advisory == ID3_ADVISORY_EXPLICIT)
+        entry.flag |= FLAG_EXPLICIT;
+#ifndef __PCTOOL__
+    /* the copyright of a song whose tags were read, as its file is now */
+    if (!finder && outside)
+        album_copyright_scan_song(hash, mtime, id3.copyright);
+#endif
 
     /* Numeric tags */
     long year = id3.year;
@@ -8588,6 +8675,31 @@ bool tagcache_song_compilation(int idx_id)
 #endif
 }
 
+bool tagcache_track_explicit(int idx_id)
+{
+#ifdef HAVE_TC_RAMCACHE
+    if (!tc_stat.ready || !tc_stat.ramcache || !tcramcache.hdr || idx_id < 0
+        || idx_id >= current_tcmh.tch.entry_count)
+        return false;
+    return (tcramcache.hdr->indices[idx_id].flag
+            & (FLAG_EXPLICIT | FLAG_DELETED)) == FLAG_EXPLICIT;
+#else
+    (void)idx_id;
+    return false;
+#endif
+}
+
+bool tagcache_id3_explicit(const struct mp3entry *id3)
+{
+    if (!id3)
+        return false;
+#ifdef HAVE_TC_RAMCACHE
+    if (id3->tagcache_idx > 0 && tc_stat.ready && tc_stat.ramcache)
+        return tagcache_track_explicit(id3->tagcache_idx - 1);
+#endif
+    return id3->advisory == ID3_ADVISORY_EXPLICIT;
+}
+
 bool tagcache_kinds_known(void)
 {
 #ifdef HAVE_TC_RAMCACHE
@@ -11548,7 +11660,7 @@ static void count_outside(void)
     /* none new, the tags of some changed: by all those known, rather than
        full at the first; all of them when each is read once for its
        compilation mark */
-    const int fresh = compilations_due ? MAX(songs, 1)
+    const int fresh = compilations_due || advisories_due ? MAX(songs, 1)
                       : songs > outside_known ? songs - outside_known
                                               : MAX(outside_known, 1);
     import_total = 2 * fresh;
@@ -11660,6 +11772,10 @@ void do_tagcache_build(const char *path[])
     compilations_due = filenametag_fd >= 0
                        && !db_file_exists(TAGCACHE_FILE_COMPILATIONS);
     compilations_found = 0;
+    /* and for their explicit marks and copyrights */
+    advisories_due = filenametag_fd >= 0
+                     && !db_file_exists(TAGCACHE_FILE_ADVISORIES);
+    advisories_lost = false;
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
     /* as after a sync over USB: a table of the filename file took a second
        to make for 6800 songs, for nothing */
@@ -11803,6 +11919,23 @@ void do_tagcache_build(const char *path[])
             close(fd);
     }
     compilations_due = false;
+    /* The copyrights the scan read into their file, those of a scan cut
+       short kept for the next one's end. Notes lost, whose songs no scan
+       would read again, have every song's tags read once more, as their
+       explicit marks were (advisories_due) */
+    album_copyright_scan_close();
+    const int merged = ret ? album_copyright_scan_merge() : 0;
+    if (merged < 0)
+        remove_db_file(TAGCACHE_FILE_ADVISORIES);
+    else if (ret && !advisories_lost
+             && !db_file_exists(TAGCACHE_FILE_ADVISORIES))
+    {
+        const int fd = open_db_fd(TAGCACHE_FILE_ADVISORIES,
+                                  O_WRONLY | O_CREAT | O_TRUNC);
+        if (fd >= 0)
+            close(fd);
+    }
+    advisories_due = false;
 #ifdef HAVE_TC_RAMCACHE
     if (compilations_found > 0)
     {

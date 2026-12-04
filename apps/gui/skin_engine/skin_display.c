@@ -3049,6 +3049,10 @@ void write_line(struct screen *display, struct align_pos *format_align,
     center_xpos = (viewport_width - center_width) / 2;
 
     scroll_width = viewport_width;
+    /* an explicit song's name (%iE): the room of the badge after the left
+       text, as wide a text cut short or scrolling leaves it */
+    const int badge_room = linedes->badge && left_width ?
+                           line_badge_room(display) : 0;
 
     /* Checks for overlapping strings.
         If needed the overlapping strings will be merged, separated by a
@@ -3160,7 +3164,7 @@ void write_line(struct screen *display, struct align_pos *format_align,
         /* the one text of the line that is wider than the viewport (%nx);
            a line is drawn by the UI's thread alone */
         static char fitted[160];
-        int *width = left_width > viewport_width ? &left_width
+        int *width = left_width + badge_room > viewport_width ? &left_width
                    : center_width > viewport_width ? &center_width
                    : right_width > viewport_width ? &right_width : NULL;
         if (width)
@@ -3170,13 +3174,14 @@ void write_line(struct screen *display, struct align_pos *format_align,
                         : &format_align->right;
             const size_t len = strlcpy(fitted, *text, sizeof(fitted));
             skin_fit_with_ellipsis(fitted, MIN(len, sizeof(fitted) - 1), sizeof(fitted),
-                                   (*display->current_viewport)->font, viewport_width);
+                                   (*display->current_viewport)->font,
+                                   viewport_width - (width == &left_width ? badge_room : 0));
             *text = fitted;
             display->getstringsize((unsigned char *)fitted, width, &string_height);
         }
     }
 
-    if (scroll && ((left_width > scroll_width) ||
+    if (scroll && ((left_width + badge_room > scroll_width) ||
                    (center_width > scroll_width) ||
                    (right_width > scroll_width)))
     {

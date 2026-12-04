@@ -27,6 +27,7 @@
 #define METADATA_CLOSE_FD_ON_EXIT  (0x02) /* close the filedescriptor when finished */
 #define METADATA_EXCLUDE_NORMALIZE (0x04) /* don't normalize id3 text entries */
 #define METADATA_SORT_FIELDS       (0x08) /* read the Sort fields too */
+#define METADATA_COPYRIGHT         (0x10) /* read the copyright too */
 /* Audio file types. */
 /* NOTE: The values of the AFMT_* items are used for the %fc tag in the WPS
          - so new entries MUST be added to the end to maintain compatibility.
@@ -388,7 +389,27 @@ struct mp3entry {
     /* the file says it's part of a compilation, as iTunes marks one: TCMP
        or TCP (ID3v2), cpil (MP4), COMPILATION (Vorbis comments, APE) */
     bool compilation;
+
+    /* Its content advisory, as iTunes marks it (ID3_ADVISORY_*): rtng
+       (MP4), TXXX:ITUNESADVISORY (ID3v2), ITUNESADVISORY (Vorbis comments,
+       APE) */
+    unsigned char advisory;
+    /* and the copyright of its release, "(P) 2009 Label": cprt (MP4), TCOP
+       (ID3v2), COPYRIGHT (Vorbis comments, APE), the ASF header's. Read for
+       the database only (METADATA_COPYRIGHT), as the Sort fields are */
+    bool read_copyright;
+    char *copyright;
 };
+
+/* the values iTunes gives the advisory: 4 is its old "explicit" */
+#define ID3_ADVISORY_NONE     0
+#define ID3_ADVISORY_EXPLICIT 1
+#define ID3_ADVISORY_CLEAN    2
+static inline unsigned char id3_advisory_of(long value)
+{
+    return value == 1 || value == 4 ? ID3_ADVISORY_EXPLICIT
+           : value == 2 ? ID3_ADVISORY_CLEAN : ID3_ADVISORY_NONE;
+}
 
 unsigned int probe_file_format(const char *filename); /* returns audio_fmt */
 /* an MP4 file's sound was sold with a lock on it and can't be decoded here

@@ -427,7 +427,13 @@ static int asf_parse_header(int fd, struct mp3entry* id3,
                         asf_utf16LEdecode(fd, strlength[1], &id3buf, &id3buf_remaining);
                     }
 
-                    lseek(fd, strlength[2], SEEK_CUR); /* 2 - copyright */
+                    if (strlength[2] > 0 && id3->read_copyright) {
+                        /* 2 - copyright, for the database only */
+                        id3->copyright = id3buf;
+                        asf_utf16LEdecode(fd, strlength[2], &id3buf, &id3buf_remaining);
+                    }
+                    else
+                        lseek(fd, strlength[2], SEEK_CUR); /* 2 - copyright */
 
                     if (strlength[3] > 0) {  /* 3 - description */
                         id3->comment = id3buf;

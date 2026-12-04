@@ -1011,7 +1011,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                                   && screen == SCREEN_MAIN
                                   && global_settings.ui_theme == UI_THEME_CLASSIC;
 
-    for (int row = MAX(start, list->block_rows); row < end && row < list->nb_items; row++)
+    /* the rows at the end drawn as one, below */
+    const int foot = list->nb_items - list->foot_rows;
+    for (int row = MAX(start, list->block_rows); row < end && row < foot; row++)
     {
         i = row == start && pinned >= 0 ? pinned : row;
         const bool light_group = light && list->callback_is_group(i, list->data);
@@ -1187,6 +1189,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* the song playing, a speaker at the right end, on any row */
         if (list->callback_is_playing && list->callback_is_playing(i, list->data))
             style |= STYLE_PLAYING;
+        /* an explicit song's badge after its name */
+        linedes.badge = list->callback_is_explicit && screen == SCREEN_MAIN
+                        && list->callback_is_explicit(i, list->data);
 
         /* it's at the right end, over the start of right-to-left text */
         if ((is_selected || ui_metric(UI_METRIC_CHEVRON_ALL))
@@ -1358,6 +1363,11 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         linedes.row_height = 0;
         linedes.text_dy = row_text_dy;
     }
+    linedes.badge = false;
+    /* the foot, as much of it as shows: what's below the viewport cut off */
+    if (list->foot_rows && foot < end && screen == SCREEN_MAIN)
+        list->callback_draw_foot(display, (foot - start) * row_h + draw_offset,
+                                 list->data);
 #ifdef HAVE_LCD_COLOR
     line_set_bar(NULL);
 #endif

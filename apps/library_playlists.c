@@ -3022,6 +3022,13 @@ static bool lp_playing(int row, void *data)
            && gui_synclist_playing() == (long)lp.songs[song_of(row)].idx + 1;
 }
 
+/* an explicit song's badge after its title */
+static bool lp_explicit(int row, void *data)
+{
+    (void)data;
+    return is_song_row(row) && tagcache_track_explicit(lp.songs[song_of(row)].idx);
+}
+
 /* With Covers in Lists, a song's row as Songs has it: its artist under its
    title, and its album's cover at its left, from memory as it's drawn */
 static const char *lp_subline(int row, void *data, char *buf, size_t size)
@@ -3534,6 +3541,7 @@ int lp_view(const char *file, int *selection)
     gui_synclist_set_title(&list, title, Icon_Playlist);
     gui_synclist_set_icon_callback(&list, NULL);
     gui_synclist_set_playing_callback(&list, lp_playing);
+    gui_synclist_set_explicit_callback(&list, lp_explicit);
     gui_synclist_set_initial_callback(&list, lp_initial);
     /* the covers' memory, if turned on as music played, which has stopped;
        one line without them, as Songs has then. On-The-Go's Save Playlist

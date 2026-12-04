@@ -82,6 +82,7 @@ tagtree.c
 scrobbler.c
 #endif
 album_header.c
+album_copyright.c
 list_covers.c
 artist_rows.c
 music_search.c

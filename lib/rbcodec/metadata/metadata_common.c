@@ -344,7 +344,7 @@ long parse_tag(const char* name, char* value, struct mp3entry* id3,
         eENSEMBLE, eGROUPING, eCONTENTGROUP, eCONTENT_GROUP,
         eMUSICBRAINZ1, eMUSICBRAINZ2, eDESCRIPTION,
         eARTISTSORT, eALBUMARTISTSORT, eALBUMSORT, eTITLESORT, eCOMPOSERSORT,
-        eCOMPILATION,
+        eCOMPILATION, eITUNESADVISORY, eCOPYRIGHT,
         e_COUNT_TAG_COUNT
     };
 
@@ -363,6 +363,7 @@ long parse_tag(const char* name, char* value, struct mp3entry* id3,
       [eARTISTSORT] = "artistsort", [eALBUMARTISTSORT] = "albumartistsort",
       [eALBUMSORT] = "albumsort", [eTITLESORT] = "titlesort",
       [eCOMPOSERSORT] = "composersort", [eCOMPILATION] = "compilation",
+      [eITUNESADVISORY] = "itunesadvisory", [eCOPYRIGHT] = "copyright",
       [e_COUNT_TAG_COUNT] = NULL
     };
 
@@ -452,6 +453,17 @@ long parse_tag(const char* name, char* value, struct mp3entry* id3,
         /* "1", as iTunes' mark of one; the text isn't kept */
         id3->compilation = atoi(value) != 0;
         p = NULL;
+    }
+    else if (item == eITUNESADVISORY)
+    {
+        /* iTunes' content advisory: "1" explicit, "2" clean */
+        id3->advisory = id3_advisory_of(atoi(value));
+        p = NULL;
+    }
+    else if (item == eCOPYRIGHT)
+    {
+        /* for the database only */
+        p = id3->read_copyright ? &(id3->copyright) : NULL;
     }
     else
     {

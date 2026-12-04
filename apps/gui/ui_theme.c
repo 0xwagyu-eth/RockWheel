@@ -288,6 +288,9 @@ static const struct ui_theme ui_themes[] = {
                     [UI_COLOUR_GROUP_RULE]      = RGB(0xd6, 0xda, 0xde),
                     /* as Music's on the Mac */
                     [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0xef, 0xef, 0xf0),
+                    /* 6.67 to 1 on the ground, as Music's badge is 6.5 to
+                       1 on its black */
+                    [UI_COLOUR_BADGE]           = RGB(0x5a, 0x5d, 0x5a),
                 },
                 .scrollbar_track = { { 0xff, 0xff, 0xff }, { 0xff, 0xff, 0xff } },
                 .initial_opacity = 16,
@@ -334,6 +337,9 @@ static const struct ui_theme ui_themes[] = {
                     [UI_COLOUR_RING_TRACK]      = RGB(0x29, 0x2c, 0x31),
                     [UI_COLOUR_GROUP_RULE]      = RGB(0x29, 0x2c, 0x31),
                     [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0x2c, 0x2c, 0x2e),
+                    /* the quiet grey, as near as the screen has to Music's
+                       badge on its black */
+                    [UI_COLOUR_BADGE]           = RGB(0x8e, 0x8e, 0x93),
                 },
                 .scrollbar_track = { { 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x00 } },
                 .initial_opacity = 16,
@@ -437,6 +443,7 @@ static const struct ui_theme ui_themes[] = {
             [UI_METRIC_RING_TRACK]           = 1,
             [UI_METRIC_HEADER_CENTRED]       = 1,
             [UI_METRIC_CHEVRON_INSET]        = 6,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -533,6 +540,7 @@ static const struct ui_theme ui_themes[] = {
             [UI_METRIC_RING_TRACK]           = 1,
             [UI_METRIC_HEADER_CENTRED]       = 1,
             [UI_METRIC_CHEVRON_INSET]        = 8,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {

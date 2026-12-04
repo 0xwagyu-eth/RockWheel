@@ -895,7 +895,7 @@ def wps():
 
     # each line of the block: its viewport's font and colour, and its text
     line = {
-        "title": (3, "INK", "%s%al%?it<%it|%fn>"),
+        "title": (3, "INK", "%s%al%?it<%it|%fn>%iE"),
         "artist": (4, "ACCENTTEXT", "%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>"),
         "album": (5, "SMALL", "%s%al%?id<%id|%Sx(Unknown Album)>"),
         "show": (4, "ACCENTTEXT", "%s%al%?id<%id|%Sx(Unknown Album)>"),

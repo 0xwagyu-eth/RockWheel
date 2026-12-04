@@ -170,6 +170,11 @@ bool tagtree_row_is_playing(struct tree_context *c, int row, long playing);
 /* the row of the song playing, if this is the list the music is from, from
    the row from on; -1 for none */
 int tagtree_playing_row(struct tree_context *c, int from);
+/* a song's row of an explicit song (tagcache_track_explicit()) */
+bool tagtree_row_is_explicit(struct tree_context *c, int row);
+/* the songs of the list loaded, from its top: up to n of their entries'
+   numbers into idx; how many */
+int tagtree_list_songs(struct tree_context *c, int32_t *idx, int n);
 /* Play on a row: whether it plays it, as on a stock iPod, rather than pausing;
    and the selected one played, 2 (to Now Playing) if the music plays */
 bool tagtree_row_plays(struct tree_context *c, int row);
