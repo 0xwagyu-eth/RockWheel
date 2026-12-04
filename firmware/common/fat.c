@@ -268,6 +268,10 @@ static struct bpb
     /* a search read the whole FAT and found no free cluster: none is looked
        for again until one is freed or the volume is mounted again */
     uint8_t full;
+#ifndef BOOTLOADER
+    /* the boot sector's state byte as the mount read it (fat_host_marks()) */
+    uint8_t boot_state;
+#endif
 #ifdef HAVE_FAT16SUPPORT
     /* some functions are different for different FAT types */
     long BPB_FN_DECL(get_next_cluster, long);
@@ -1649,6 +1653,16 @@ static int fat_mount_internal(struct bpb *fat_bpb)
         fat_bpb->bpb_fsinfo    = secmult * BYTES2INT16(buf, BPB_FSINFO);
         fat_bpb->rootdirsector = cluster2sec(fat_bpb, fat_bpb->bpb_rootclus);
     }
+
+#ifndef BOOTLOADER
+    /* the byte a computer marks the volume in use by, while buf is still
+       the boot sector: FAT32's at 0x41, FAT16's at 0x25 (fat_host_marks()) */
+#ifdef HAVE_FAT16SUPPORT
+    fat_bpb->boot_state = buf[fat_bpb->is_fat16 ? 0x25 : 0x41];
+#else
+    fat_bpb->boot_state = buf[0x41];
+#endif
+#endif /* !BOOTLOADER */
 
     rc = bpb_is_sane(fat_bpb);
     if (rc < 0)
@@ -4161,6 +4175,50 @@ bool fat_size(IF_MV(int volume,) sector_t *size, sector_t *free)
 
     return true;
 }
+
+#ifndef BOOTLOADER
+/* FAT[1]'s two flags as the specification has them: set when the volume
+   was unmounted cleanly, and when no disk error was met */
+#define FAT32_CLEAN_MARK    0x08000000
+#define FAT32_NO_ERROR_MARK 0x04000000
+#define FAT16_CLEAN_MARK    0x8000
+#define FAT16_NO_ERROR_MARK 0x4000
+
+bool fat_host_marks(IF_MV(int volume,) struct fat_host_marks *m)
+{
+    struct bpb * const fat_bpb = FAT_BPB(volume);
+    if (!fat_bpb)
+        return false;
+
+    m->boot_state = fat_bpb->boot_state;
+    m->fat_read = m->fat_clean = m->fat_no_error = false;
+
+    /* the first FAT's first sector, through the cache as a cluster's entry
+       is read: nothing is marked to be written */
+    dc_lock_cache();
+    const void *sec = cache_sector(fat_bpb, fat_bpb->fatrgnstart);
+    if (sec)
+    {
+        m->fat_read = true;
+#ifdef HAVE_FAT16SUPPORT
+        if (fat_bpb->is_fat16)
+        {
+            const uint16_t e = letoh16(((const uint16_t *)sec)[1]);
+            m->fat_clean = e & FAT16_CLEAN_MARK;
+            m->fat_no_error = e & FAT16_NO_ERROR_MARK;
+        }
+        else
+#endif
+        {
+            const uint32_t e = letoh32(((const uint32_t *)sec)[1]);
+            m->fat_clean = e & FAT32_CLEAN_MARK;
+            m->fat_no_error = e & FAT32_NO_ERROR_MARK;
+        }
+    }
+    dc_unlock_cache();
+    return true;
+}
+#endif /* !BOOTLOADER */
 
 
 /** Misc. **/

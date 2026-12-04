@@ -61,6 +61,12 @@
 #define HAVE_USB_COUNTERS /* firmware/target/arm/usb-drv-arc.c is built */
 #endif
 
+#if defined(HAVE_FAT_LINES) && defined(HAVE_USBSTACK) \
+    && defined(USB_ENABLE_STORAGE) && defined(USB_IPOD_IDENTITY)
+#include "usb.h"
+#define HAVE_USB_SESSION_LINE /* usb_storage_session_ended(), in usb.c */
+#endif
+
 #define HEALTH_FILE     ROCKBOX_DIR "/health.log"
 #define HEALTH_OLD_FILE ROCKBOX_DIR "/health.old.log"
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
@@ -748,10 +754,46 @@ static int battery_line(char *line, size_t size)
     return MIN(n, (int)size - 1);
 }
 
+#ifdef HAVE_USB_SESSION_LINE
+/* The disk's time with the computer, as it was given back and mounted
+   again: a line when the computer wrote and didn't eject it, or left the
+   volume marked in use or marked a disk error, or FAT[1] couldn't be read.
+   A car that only reads never ejects, and on a clean volume neither mark
+   says in use: neither is noted. Only read: the boot sector's byte as the
+   mount read it, FAT[1] through the cache (fat_host_marks()). */
+static void usb_session_line(void)
+{
+    bool ejected;
+    unsigned long writes;
+    if (!usb_storage_session_ended(&ejected, &writes))
+        return;
+    struct fat_host_marks m;
+    const bool marks = volume_host_marks(IF_MV(0,) &m);
+    const bool marked = marks && (m.boot_state || !m.fat_read
+                                  || !m.fat_clean || !m.fat_no_error);
+    if ((ejected || !writes) && !marked)
+        return;
+    char fat[64];
+    if (!marks)
+        strcpy(fat, "not read, the volume not mounted");
+    else
+        snprintf(fat, sizeof(fat), "boot sector 0x%02x, FAT[1] %s%s",
+                 m.boot_state, !m.fat_read ? "not read"
+                 : m.fat_clean ? "clean" : "in use",
+                 m.fat_read && !m.fat_no_error ? ", a disk error marked" : "");
+    health_note("usb: the disk given back %s an eject, after %lu writes by"
+                " the computer; its marks: %s", ejected ? "with" : "without",
+                writes, fat);
+}
+#endif /* HAVE_USB_SESSION_LINE */
+
 void health_usb_ended(void)
 {
 #ifdef HAVE_CPU_TIME
     cpu_time_take(&cpu_taken); /* and dropped */
+#endif
+#ifdef HAVE_USB_SESSION_LINE
+    usb_session_line();
 #endif
 }
 

@@ -289,6 +289,46 @@ static inline void usb_configure_drivers(int for_state)
     }
 }
 
+#if defined(USB_ENABLE_STORAGE) && defined(USB_IPOD_IDENTITY) \
+    && !defined(BOOTLOADER)
+/* The disk's time with a computer (usb_storage_session_ended()): from its
+   handover to its return, through every bus reset and new configuration
+   between, which keep it the computer's. At its return the drivers have
+   disconnected, the writes behind done (usb_storage_disconnect()), and
+   the eject is the last connection's (usb_storage_init_connection()). */
+static struct
+{
+    unsigned long writes_before;  /* usb_storage_writes() at its handover */
+    unsigned long writes;         /* the computer's, at its return */
+    bool ejected;
+    bool ended;                   /* not yet taken */
+} usb_session;
+
+bool usb_storage_session_ended(bool *ejected, unsigned long *writes)
+{
+    if(!usb_session.ended)
+        return false;
+    usb_session.ended = false;
+    *ejected = usb_session.ejected;
+    *writes = usb_session.writes;
+    return true;
+}
+
+static void usb_session_mark(bool on)
+{
+    if(on)
+        usb_session.writes_before = usb_storage_writes();
+    else
+    {
+        usb_session.writes = usb_storage_writes() - usb_session.writes_before;
+        usb_session.ejected = usb_storage_ejected();
+        usb_session.ended = true;
+    }
+}
+#else
+#define usb_session_mark(on) ((void)(on))
+#endif
+
 static inline void usb_slave_mode(bool on)
 {
     int rc;
@@ -296,9 +336,11 @@ static inline void usb_slave_mode(bool on)
     if(on)
     {
         disk_unmount_all();
+        usb_session_mark(true);
     }
     else
     {
+        usb_session_mark(false);
         /* Entered exclusive mode */
         rc = disk_mount_all();
         if(rc <= 0) /* no partition */

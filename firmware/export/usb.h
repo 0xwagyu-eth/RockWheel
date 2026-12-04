@@ -354,6 +354,17 @@ bool usb_audio_get_active(void);
    after the write's answer, not yet told to the computer, since boot: one
    each, however many writes failed (usb_storage.c) */
 unsigned int usb_storage_ends_untold(void);
+/* WRITE commands with blocks the computers sent, since boot */
+unsigned long usb_storage_writes(void);
+#endif
+
+#if defined(HAVE_USBSTACK) && defined(USB_ENABLE_STORAGE) \
+    && defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
+/* The last time the disk was handed to a computer, as it was given back
+   (usb.c): whether the computer had ejected it, and the WRITE commands it
+   sent meanwhile. Set before SYS_USB_DISCONNECTED; true once for each such
+   time, false when there is none not yet taken. From the CPU's threads. */
+bool usb_storage_session_ended(bool *ejected, unsigned long *writes);
 #endif
 
 #if defined(USB_ENABLE_STORAGE) && defined(HAVE_MULTIDRIVE)

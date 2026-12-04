@@ -616,6 +616,18 @@ int volume_recount_free(IF_MV(int volume,) void *buf, unsigned long size,
     disk_writer_unlock();
     return rc;
 }
+
+/* a reader of the volume, as a file's read of the FAT is */
+bool volume_host_marks(IF_MV(int volume,) struct fat_host_marks *m)
+{
+    if (!CHECK_VOL(volume))
+        return false;
+
+    disk_reader_lock();
+    bool ok = fat_host_marks(IF_MV(volume,) m);
+    disk_reader_unlock();
+    return ok;
+}
 #endif
 
 unsigned int volume_get_cluster_size(IF_MV_NONVOID(int volume))

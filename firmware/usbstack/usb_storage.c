@@ -370,6 +370,13 @@ static int fill_ipod_vpd(int page);
 static void send_and_read_next(void);
 static bool ejected[NUM_DRIVES];
 static bool locked[NUM_DRIVES];
+/* WRITE commands with blocks taken in, since boot (usb_storage_writes()) */
+static unsigned long writes_taken;
+
+unsigned long usb_storage_writes(void)
+{
+    return writes_taken;
+}
 
 #ifdef USB_IPOD_IDENTITY
 /* The host has ejected all it was shown, so it's OK to disconnect */
@@ -1744,6 +1751,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 answer_no_blocks(cbw);
             }
             else {
+                writes_taken++;
 #ifdef WRITE_BEHIND
                 cur_cmd.force_unit_access = cbw->command_block[1] & 0x08;
                 receive_block_data(write_slot(),
@@ -1801,6 +1809,7 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 answer_no_blocks(cbw);
             }
             else {
+                writes_taken++;
 #ifdef WRITE_BEHIND
                 cur_cmd.force_unit_access = cbw->command_block[1] & 0x08;
                 receive_block_data(write_slot(),
