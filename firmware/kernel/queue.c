@@ -622,6 +622,44 @@ bool queue_post_behind(struct event_queue *q, long behind, long id,
     return post;
 }
 
+/* As queue_post(), from an interrupt too, unless the newest event q holds, not
+   yet read, has the same id: then nothing is posted and false is returned.
+   For an event that its reader handles the same way each time, whatever its
+   data, so that a second one just behind it adds nothing. Looked at and posted
+   under the queue's lock, as queue_post() is; full, it drops the oldest as
+   queue_post() does. */
+bool queue_post_unless_last(struct event_queue *q, long id, intptr_t data)
+{
+    int oldlevel = disable_irq_save();
+    corelock_lock(&q->cl);
+
+    unsigned int wr = q->write;
+    bool post = wr == q->read
+                || q->events[(wr - 1) & QUEUE_LENGTH_MASK].id != id;
+
+    if(post)
+    {
+        if(UNLIKELY(wr - q->read >= QUEUE_LENGTH))
+        {
+            KERNEL_ASSERT(false, "queue_post_unless_last ovf q=%p", q);
+            queue_make_room(q);
+        }
+
+        wr = q->write++ & QUEUE_LENGTH_MASK;
+
+        q->events[wr].id   = id;
+        q->events[wr].data = data;
+
+        queue_do_unblock_sender(q->send, wr);
+        queue_wake_waiter(q);
+    }
+
+    corelock_unlock(&q->cl);
+    restore_irq(oldlevel);
+
+    return post;
+}
+
 #ifdef HAVE_EXTENDED_MESSAGING_AND_NAME
 /* IRQ handlers are not allowed use of this function - we only aim to
    protect the queue integrity by turning them off. */

@@ -1018,13 +1018,25 @@ void backlight_close(void)
 }
 #endif /* BACKLIGHT_DRIVER_CLOSE */
 
+/* An ON lights the light by its settings as they are then, with a whole
+   timeout, so one just behind another adds nothing. The wheel posts one for
+   each of its packets while it's touched and lit, or touched 300 ms without a
+   press, and another as it steps. Folded at the head alone, they would pile
+   up behind any other event not yet read, and the full queue would drop that
+   one as its oldest (queue_make_room()): a brightness, a USB connection the
+   thread must acknowledge, a power-off's lock or its unlock. Folded at the
+   tail too, an ON is queued only behind another kind of event, or into an
+   empty queue. */
+static void backlight_post_on(void)
+{
+    queue_remove_from_head(&backlight_queue, BACKLIGHT_ON);
+    queue_post_unless_last(&backlight_queue, BACKLIGHT_ON, 0);
+}
+
 void backlight_on(void)
 {
     if(!ignore_backlight_on)
-    {
-        queue_remove_from_head(&backlight_queue, BACKLIGHT_ON);
-        queue_post(&backlight_queue, BACKLIGHT_ON, 0);
-    }
+        backlight_post_on();
 }
 
 void backlight_on_ignore(bool value, int timeout)
@@ -1143,8 +1155,7 @@ void backlight_hold_changed(bool hold_button)
         /* if unlocked or override in effect */
 
         /*backlight_on(); REMOVED*/
-        queue_remove_from_head(&backlight_queue, BACKLIGHT_ON);
-        queue_post(&backlight_queue, BACKLIGHT_ON, 0);
+        backlight_post_on();
     }
 }
 #endif /* HAS_BUTTON_HOLD */
