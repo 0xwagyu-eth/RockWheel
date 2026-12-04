@@ -1012,14 +1012,20 @@ void codec_cop_count(int afmt, bool cop, const char *why)
 }
 
 /* A run on the COP that the codec's own error ended after sound began or a
-   seek, as it ends on the CPU (run_codec_on_cop()): counted, and said once a
-   format until the next counts line, so that a playlist of such files
-   doesn't fill the RAM log and lose the counts line itself */
-void codec_cop_note_ended(int afmt)
+   seek, as it ends on the CPU (run_codec_on_cop()): counted, and the song
+   named, as many as health_note_song() lets; past them said once a format
+   until the next counts line, so that a playlist of such files doesn't
+   fill the RAM log and lose the counts line itself. Without a path, one
+   that gave no sound, only counted: run_codec() names it */
+void codec_cop_note_ended(int afmt, const char *path)
 {
     if ((unsigned)afmt >= AFMT_NUM_CODECS)
         return;
     ended_on_error++;
+    if (!path || health_note_song(path, "codec: %s ended on an error on the"
+                                  " COP after sound began or a seek",
+                                  get_codec_string(afmt)))
+        return;
     if (ended_said[afmt])
         return;
     ended_said[afmt] = true;

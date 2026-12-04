@@ -98,6 +98,85 @@ void health_note(const char *fmt, ...)
         notes_lost++;
 }
 
+/* The songs named since the last flush (health_note_song()), their lines'
+   bytes, of the notes' 2 KB, and their paths' hashes: the rest of what a
+   session notes keeps its room, and a song that fails again isn't named
+   again. Those past either limit, or whose line the notes have no room left
+   for, are counted, each time, since no hash of theirs is kept; the flush
+   says how many failed plays on a line of its own, which takes no room
+   among the notes. A path's last SONG_PATH_SHOWN bytes at most, so that
+   its file's name shows. */
+#define SONGS_NAMED_MAX   8
+#define SONGS_NAMED_BYTES 640
+#define SONG_PATH_SHOWN   96
+static int songs_named, songs_named_bytes;
+static unsigned int songs_unnamed;
+static uint32_t songs_hash[SONGS_NAMED_MAX]; /* songs_named of them */
+
+/* FNV-1a, to tell a path named before */
+static uint32_t song_hash(const char *path)
+{
+    uint32_t h = 2166136261u;
+    while (*path)
+        h = (h ^ (unsigned char)*path++) * 16777619u;
+    return h;
+}
+
+bool health_note_song(const char *path, const char *fmt, ...)
+{
+    /* a song named already: true, as for one named now; 0, for no path,
+       is never compared */
+    const uint32_t hash = path && path[0] ? song_hash(path) : 0;
+    for (int i = 0; hash && i < songs_named; i++)
+    {
+        if (songs_hash[i] == hash)
+            return true;
+    }
+
+    /* not on the stack, which the audio thread has little of: nothing in
+       here yields, so no other thread of the CPU comes in meanwhile */
+    static char line[NOTE_MAX];
+    va_list ap;
+    snprintf(line, sizeof(line), "%ld ", current_tick / HZ);
+    int len = strlen(line);
+    va_start(ap, fmt);
+    vsnprintf(line + len, sizeof(line) - len, fmt, ap);
+    va_end(ap);
+    len = strlen(line);
+
+    const char *shown = path && path[0] ? path : "?";
+    const char *cut = "";
+    const size_t plen = strlen(shown);
+    if (plen > SONG_PATH_SHOWN)
+    {
+        /* from a '/' among its last bytes, or from a character's first */
+        shown += plen - SONG_PATH_SHOWN;
+        const char *slash = strchr(shown, '/');
+        if (slash)
+            shown = slash;
+        else
+            while ((*shown & 0xc0) == 0x80)
+                shown++;
+        cut = "...";
+    }
+    snprintf(line + len, sizeof(line) - len, ": %s%s", cut, shown);
+    len = strlen(line);
+    line[len++] = '\n'; /* over the terminator, as health_note() does */
+
+    if (songs_named >= SONGS_NAMED_MAX
+        || songs_named_bytes + len > SONGS_NAMED_BYTES
+        || notes_len + len > (int)sizeof(notes))
+    {
+        songs_unnamed++;
+        return false;
+    }
+    memcpy(notes + notes_len, line, len);
+    notes_len += len;
+    songs_hash[songs_named++] = hash;
+    songs_named_bytes += len;
+    return true;
+}
+
 #ifdef HAVE_ATA_COUNTERS
 /* " -5:2 -7:9" for the codes from -first on that were counted */
 static void by_code(char *buf, size_t size, const unsigned int *count,
@@ -828,8 +907,11 @@ void health_flush(void)
     /* lines that come while this writes wait for the next time */
     const int len = notes_len;
     const int lost = notes_lost;
+    const int named = songs_named, named_bytes = songs_named_bytes;
+    const unsigned int unnamed = songs_unnamed;
     if (!len && !drive_len && !usb_len && !fat_len && !kernel_len && !cpu_len
-        && !memory_len && !files_len && !fonts_len && !dc_len && !tally_len)
+        && !memory_len && !files_len && !fonts_len && !dc_len && !tally_len
+        && !unnamed)
         return;
     const int battery_len = battery_line(battery, sizeof(battery));
 
@@ -864,6 +946,12 @@ void health_flush(void)
     if (ok && lost)
     {
         n = snprintf(text, sizeof(text), "%d more lines found no room\n", lost);
+        ok = write(fd, text, n) == n;
+    }
+    if (ok && unnamed)
+    {
+        n = snprintf(text, sizeof(text), "%u more failed plays of songs not"
+                     " named\n", unnamed);
         ok = write(fd, text, n) == n;
     }
     ok = ok && (!memory_len || write(fd, memory, memory_len) == memory_len)
@@ -908,4 +996,11 @@ void health_flush(void)
     notes_len -= len;
     memmove(notes, notes + len, notes_len);
     notes_lost -= lost;
+    /* the names written leave their room, and their songs may be named
+       again; those named since wait in the notes */
+    songs_named -= named;
+    memmove(songs_hash, songs_hash + named,
+            songs_named * sizeof(songs_hash[0]));
+    songs_named_bytes -= named_bytes;
+    songs_unnamed -= unnamed;
 }

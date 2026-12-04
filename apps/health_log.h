@@ -18,17 +18,30 @@
 #ifndef _HEALTH_LOG_H
 #define _HEALTH_LOG_H
 
+#include <stdbool.h>
 #include "gcc_extensions.h"
 
 /* What went wrong, in ROCKBOX_DIR "/health.log", for someone whose iPod
-   misbehaves to send: no song's name or path goes in a line, but that of a
-   song whose tags the library couldn't read, for its owner to find
-   (tagcache.c), nor anything that tells the very iPod. */
+   misbehaves to send: no song's name or path goes in a line, but for its
+   owner to find that of a song whose tags the library couldn't read, or one
+   deleted on the iPod whose entry in the database couldn't be written
+   (tagcache.c), or one that didn't play (health_note_song()); no album's
+   name, but those whose covers were found to be noise (itunesdb.c); nor
+   anything that tells the very iPod. */
 
 /* A line, kept in memory with the seconds since boot. From threads of the
    CPU only, never from an interrupt or the COP; allocates nothing and
    touches no file. */
 void health_note(const char *fmt, ...) ATTRIBUTE_PRINTF(1, 2);
+
+/* A line of a song that didn't play: fmt's text, then ": " and the end of
+   its path. Once a song, as many as 8, in 640 bytes of lines, until the
+   next flush, the rest of the notes keeping their room; the flush counts
+   the failed plays of songs past that, and of any whose line found the
+   notes full, each play, on a line of its own. True for one named, now or
+   before; false for one counted instead. As health_note(). */
+bool health_note_song(const char *path, const char *fmt, ...)
+    ATTRIBUTE_PRINTF(2, 3);
 
 /* One more of a kind of event, by its name, a string that lasts (a
    literal): the kinds counted since boot go on one line at the flush when

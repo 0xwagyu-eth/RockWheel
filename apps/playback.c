@@ -50,6 +50,7 @@
 #include "general.h"
 #include "iap-usb.h"
 #include "scrobbler.h"
+#include "health_log.h"
 #include <stdio.h>
 
 #ifdef HAVE_TAGCACHE
@@ -2734,6 +2735,19 @@ static int audio_finish_load_track(struct track_info *infop)
         /* This is an error condition. Track cannot be played without valid
            metadata; skip the track. */
         logf("No metadata");
+        /* its tags read, and not made sense of: named in the health log
+           while it has room, by its playlist entry's path, which the skip
+           below goes by too, as the mp3entry has none when its parse
+           failed (get_metadata_afmt()) */
+        if (bufgetid3(infop->id3_hid))
+        {
+            static char buf[MAX_PATH];
+            const char *path = playlist_peek(playlist_peek_offset, buf,
+                                             sizeof(buf));
+            if (path)
+                health_note_song(path, "codec: a song not played, its tags"
+                                 " not made out");
+        }
         trackstat = LOAD_TRACK_ERR_FINISH_FAILED;
         goto audio_finish_load_track_exit;
     }

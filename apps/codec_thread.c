@@ -37,6 +37,7 @@
 #include "settings.h"
 #include "misc.h" /* replaygain_update() */
 #include "codec_cop.h"
+#include "health_log.h"
 
 /* Define LOGF_ENABLE to enable logf output in this file */
 /*#define LOGF_ENABLE*/
@@ -578,10 +579,12 @@ static int run_codec_on_cop(const char **why)
     const bool resumes = codec_type == AFMT_FLAC ||
                          codec_type == AFMT_MP4_ALAC;
 
-    /* counted and said, as a fallback is, since nothing else shows it */
+    /* counted and said, as a fallback is, since nothing else shows it; one
+       that gave no sound goes without its path: run_codec() names it, as
+       ended before any sound */
     if (status == CODEC_ERROR && !at_end && (res.made_pcm || res.commanded)
         && !resumes && !codec_msg_waiting())
-        codec_cop_note_ended(codec_type);
+        codec_cop_note_ended(codec_type, run_made_pcm ? ci.id3->path : NULL);
 
     if (status == CODEC_COP_NOT_RUN)
         *why = res.why;
@@ -652,12 +655,14 @@ static void run_codec(void)
     }
 
     run_made_pcm = false;
+    bool on_cpu = true;
 #ifdef HAVE_CODEC_COP
     const char *why = NULL;
     status = encoder ? CODEC_COP_NOT_RUN : run_codec_on_cop(&why);
     if (!encoder)
         codec_cop_count(codec_type, status != CODEC_COP_NOT_RUN, why);
-    if (status == CODEC_COP_NOT_RUN)
+    on_cpu = status == CODEC_COP_NOT_RUN;
+    if (on_cpu)
         status = codec_run_proc();
 #else
     status = codec_run_proc();
@@ -670,6 +675,28 @@ static void run_codec(void)
 
         if (status == CODEC_ERROR && !run_made_pcm)
             status = CODEC_ERROR_SILENT;
+
+        /* a song the codec's own error ended, named in the health log while
+           it has room: one that gave no sound, and one that ended so on the
+           CPU after sound began (the COP's are, by run_codec_on_cop()), not
+           at its end, where some codecs end so; not a run a command stopped,
+           which a message waiting tells. MP3's decoder goes on past frames it
+           can't decode, and AAC's stops at damage in mid-file without an
+           error: neither is named */
+        if (queue_empty(&codec_queue))
+        {
+            const bool at_end = ci.curpos >= ci.filesize
+                || (ci.id3->length
+                    && ci.id3->elapsed + 1000 >= ci.id3->length);
+            if (status == CODEC_ERROR_SILENT)
+                health_note_song(ci.id3->path, "codec: %s ended on an error"
+                                 " before any sound, from its start or a"
+                                 " seek", get_codec_string(codec_type));
+            else if (status == CODEC_ERROR && on_cpu && !at_end)
+                health_note_song(ci.id3->path, "codec: %s ended on an error"
+                                 " on the CPU after sound began or a seek",
+                                 get_codec_string(codec_type));
+        }
 
         /* Notify audio that we're done for better or worse - advise of the
            status */
