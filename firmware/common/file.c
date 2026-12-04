@@ -1264,6 +1264,10 @@ int rbfs_modtime(const char *path, time_t modtime)
         FILE_ERROR(ERRNO, rc * 10 - 2);
     }
 
+    /* and in the dircache, whose entry had the time of the last write or of
+       its scan */
+    fileop_onmodtime_internal(&pathstr, modtime);
+
 file_error:
     if (open1rc >= 0)
         close_stream_internal(&pathstr);
