@@ -45,6 +45,18 @@ bool album_years_date_after(int32_t date, int32_t had);
 /* made for the library as it is now, the database in memory; false without
    it, or if there was no room */
 bool album_years_make(void);
+/* Kept on disk (/.rockbox/album_years.dat) between boots: the table made
+   at boot's or USB's Updating Library is saved there (album_years_save()),
+   and the next one reads it instead of making it (album_years_load()), if
+   the file is whole, of this firmware and of what make() would read now:
+   every song's album, album artist, date, year, date added, kind and
+   compilation mark, and the album and album artist names' files. False if
+   it isn't, and nothing is loaded: make() then. Where make() is called at
+   Updating Library, with no music playing: it takes the table's memory. */
+bool album_years_load(void);
+/* the table just made, for the library it was made of; not when made
+   outside Updating Library (the main menu's loop) */
+bool album_years_save(void);
 /* made, and for the library as it is */
 bool album_years_ready(void);
 /* an album's date and its year, by its name's and album artist's seeks; 0 if

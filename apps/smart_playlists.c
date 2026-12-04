@@ -37,6 +37,8 @@
 #include "lang.h"
 #include "library_playlists.h"
 #include "file_write.h"
+#include "crc32.h"
+#include "version.h"
 
 /* Live smart playlists, as the stock firmware keeps them: a song rated five
    stars on the iPod is in "5 Stars" at once, one played in "Recently Played",
@@ -464,6 +466,21 @@ static uint64_t songs_hash(int n)
     return h;
 }
 
+static uint64_t fnv_add(uint64_t h, uint32_t w)
+{
+    return (h ^ w) * 0x100000001b3ull;
+}
+
+static uint64_t fnv_bytes(uint64_t h, const void *data, size_t bytes)
+{
+    const uint8_t *p = data;
+    for (; bytes > 0; p++, bytes--)
+        h = fnv_add(h, *p);
+    return h;
+}
+
+#define FNV_START 0xcbf29ce484222325ull
+
 /* When each was last seen to be right, as of this boot: the changes to ratings
    and to plays then, by its place in the rules file. Those by ratings alone
    needn't be looked at after a song played. */
@@ -472,7 +489,94 @@ static struct {
     long ratings, plays;
     int commitid;           /* of the database then: a commit has other songs */
     bool known, by_plays;
+    /* With known, what KNOWN_FILE keeps of it: whether its playlist was
+       there with rules worked out here, its record's hash in the rules file,
+       and its index's as left (index_hash()). */
+    bool live;
+    uint64_t rule, index;
+    /* KNOWN_FILE says it was right, of the songs' numbers as they are now:
+       right still if its record and its index are as they were then */
+    bool saved;
 } checked[SMART_KNOWN];
+
+/* Which were right, kept between boots (checked[] is lost at a switch off):
+   written at the end of a whole pass at Updating Library, the boot's, USB's
+   or the import's; read at the next one's start, for those right then, if
+   the file is whole and of this firmware, and the songs' numbers are as
+   the rules read them then. Never written from a list opened (smart_prepare())
+   nor during playback, which doesn't run them. */
+#define KNOWN_FILE    ROCKBOX_DIR "/smart_known.dat"
+#define KNOWN_MAGIC   0x4e4b4d53 /* "SMKN" */
+#define KNOWN_VERSION 1
+
+/* The library the pass read: every song read_entry() took, by what the
+   rules and limits read of it */
+struct known_key {
+    uint32_t firmware;      /* crc_32() of rbversion */
+    int32_t commitid;
+    int32_t entries;        /* tagcache_entry_count() */
+    uint32_t count;         /* the songs */
+    uint64_t set;           /* each one's idx, length and kind */
+    uint64_t ratings;       /* idx and rating */
+    uint64_t plays;         /* idx, plays and last played: of those by plays */
+};
+
+/* The file: this, then records of known_record, then a 64-bit sum of all
+   before it (fnv_bytes()) */
+struct known_head {
+    uint32_t magic, version;
+    struct known_key key;
+    uint32_t records;       /* the rules file's first, SMART_KNOWN at most */
+    uint32_t unused;
+};
+
+struct known_record {
+    uint64_t rule, index;   /* as checked[] has them */
+    uint32_t flags;         /* KNOWN_* */
+    uint32_t unused;
+};
+#define KNOWN_RIGHT    1
+#define KNOWN_BY_PLAYS 2
+#define KNOWN_LIVE     4
+
+/* the sum of the file as read, 0 for none: written again only if other */
+static uint64_t known_read_sum;
+
+static void known_key_now(struct known_key *k, int commitid)
+{
+    memset(k, 0, sizeof(*k));
+    k->firmware = crc_32(rbversion, strlen(rbversion), 0xffffffff);
+    k->commitid = commitid;
+    k->entries = tagcache_entry_count();
+    k->count = sp.count;
+    uint64_t set = FNV_START, ratings = FNV_START, plays = FNV_START;
+    for (int i = 0; i < sp.count; i++)
+    {
+        const struct sp_entry *e = &sp.entries[i];
+        set = fnv_add(fnv_add(fnv_add(set, e->idx), e->length), e->kind);
+        ratings = fnv_add(fnv_add(ratings, e->idx), e->rating);
+        plays = fnv_add(fnv_add(fnv_add(plays, e->idx), e->plays), e->last);
+    }
+    k->set = set;
+    k->ratings = ratings;
+    k->plays = plays;
+}
+
+/* a record of the rules file, as its outcome goes by it */
+static uint64_t rule_hash(const struct smart_record *rec, const char *file)
+{
+    return fnv_bytes(fnv_bytes(FNV_START, rec, sizeof(*rec)), file,
+                     rec->path_len);
+}
+
+/* an index as lp_index_read() gives it, as choose() and lp_merge() read it */
+static uint64_t index_hash(int n, const struct lp_state *state)
+{
+    uint64_t h = fnv_add(fnv_add(FNV_START, n), state->sort);
+    for (int i = 0; i < n; i++)
+        h = fnv_add(fnv_add(h, sp.songs[i].idx), sp.songs[i].line);
+    return h;
+}
 
 static bool rules_by_plays(const struct smart_rules *r)
 {
@@ -497,6 +601,94 @@ static bool still_known(int i)
            && checked[i].ratings == tagcache_runtime_generation(true)
            && (!checked[i].by_plays
                || checked[i].plays == tagcache_runtime_generation(false));
+}
+
+/* KNOWN_FILE's records into checked[], for those not known right now, if
+   it's of the library as key has it: each one's saved, if it was right then
+   and its plays, for one by them, are as they were. buf for the records. */
+static void known_load(const struct known_key *key, void *buf, size_t size)
+{
+    known_read_sum = 0;
+    for (int i = 0; i < SMART_KNOWN; i++)
+        checked[i].saved = false;
+    const int fd = open(KNOWN_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    struct known_head head;
+    struct known_record *rec = buf;
+    uint64_t kept;
+    bool ok = read(fd, &head, sizeof(head)) == sizeof(head)
+              && head.magic == KNOWN_MAGIC && head.version == KNOWN_VERSION
+              && head.records <= SMART_KNOWN
+              && head.records * sizeof(*rec) <= size;
+    const ssize_t bytes = ok ? head.records * sizeof(*rec) : 0;
+    ok = ok && read(fd, rec, bytes) == bytes
+         && read(fd, &kept, sizeof(kept)) == sizeof(kept)
+         && kept == fnv_bytes(fnv_bytes(FNV_START, &head, sizeof(head)), rec,
+                              bytes);
+    close(fd);
+    if (!ok)
+        return;
+    known_read_sum = kept;
+    if (head.key.firmware != key->firmware || head.key.commitid != key->commitid
+        || head.key.entries != key->entries || head.key.count != key->count
+        || head.key.set != key->set || head.key.ratings != key->ratings)
+        return;
+    for (uint32_t i = 0; i < head.records; i++)
+    {
+        if (still_known(i) || !(rec[i].flags & KNOWN_RIGHT))
+            continue;
+        const bool by_plays = rec[i].flags & KNOWN_BY_PLAYS;
+        if (by_plays && head.key.plays != key->plays)
+            continue;
+        checked[i].saved = true;
+        checked[i].by_plays = by_plays;
+        checked[i].live = rec[i].flags & KNOWN_LIVE;
+        checked[i].rule = rec[i].rule;
+        checked[i].index = rec[i].index;
+    }
+}
+
+/* the i-th record's, as right now or not */
+static const struct known_record *known_record_of(int i,
+                                                  struct known_record *rec)
+{
+    memset(rec, 0, sizeof(*rec));
+    if (still_known(i))
+    {
+        rec->flags = KNOWN_RIGHT | (checked[i].by_plays ? KNOWN_BY_PLAYS : 0)
+                     | (checked[i].live ? KNOWN_LIVE : 0);
+        rec->rule = checked[i].rule;
+        rec->index = checked[i].index;
+    }
+    return rec;
+}
+
+/* Those right now, of the rules file's first records, into KNOWN_FILE, of
+   the library as key has it, unless it has that already; through buf */
+static void known_save(const struct known_key *key, uint32_t records,
+                       void *buf, size_t size)
+{
+    struct known_head head;
+    memset(&head, 0, sizeof(head));
+    head.magic = KNOWN_MAGIC;
+    head.version = KNOWN_VERSION;
+    head.key = *key;
+    head.records = MIN(records, SMART_KNOWN);
+    uint64_t sum = fnv_bytes(FNV_START, &head, sizeof(head));
+    struct known_record rec;
+    for (uint32_t i = 0; i < head.records; i++)
+        sum = fnv_bytes(sum, known_record_of(i, &rec), sizeof(rec));
+    if (sum == known_read_sum)
+        return;
+    struct fw w;
+    bool ok = fw_open(&w, KNOWN_FILE, FW_CACHE, buf, size)
+              && fw_put(&w, &head, sizeof(head));
+    for (uint32_t i = 0; ok && i < head.records; i++)
+        ok = fw_put(&w, known_record_of(i, &rec), sizeof(rec));
+    ok = ok && fw_put(&w, &sum, sizeof(sum));
+    if (fw_close(&w, ok))
+        known_read_sum = sum;
 }
 
 /* the place of each in the rules file, from the second on */
@@ -584,6 +776,11 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
 
     if (show)
         splash(0, ID2P(LANG_WAIT));
+    /* the library as the pass reads it: changed meanwhile, KNOWN_FILE isn't
+       gone by */
+    const int commitid_before = tagcache_get_commitid();
+    const long ratings_before = tagcache_runtime_generation(true);
+    const long plays_before = tagcache_runtime_generation(false);
     if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow
         || sp.count == 0)
     {
@@ -604,6 +801,17 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
     const long ratings = tagcache_runtime_generation(true);
     const long plays = tagcache_runtime_generation(false);
     const int commitid = tagcache_get_commitid();
+    /* A whole pass, at Updating Library: those KNOWN_FILE says were right
+       of these numbers are still, if their records and indexes are as then.
+       Into it again at the end. */
+    struct known_key key;
+    const bool keyed = !only && commitid == commitid_before
+                       && ratings == ratings_before && plays == plays_before;
+    if (keyed)
+    {
+        known_key_now(&key, commitid);
+        known_load(&key, sp.in, sp.in_size);
+    }
     char file[MAX_PATH];
     off_t pos = sizeof(head);
     struct smart_record rec;
@@ -615,17 +823,46 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
         bool right = true;
         struct lp_state state;
         int n = -1;
+        bool index_read = false;
+        uint64_t index = 0;     /* index_hash() of its index as on disk */
+        const bool live = file_exists(file) && smart_rules_supported(&rec.rules);
+        const uint64_t rule = rule_hash(&rec, file);
+        /* right as KNOWN_FILE has it: its record and its playlist as then,
+           its index as left, so choose() would leave it so */
+        if (keyed && i < SMART_KNOWN && checked[i].saved)
+        {
+            checked[i].saved = false;
+            bool same = checked[i].rule == rule && checked[i].live == live;
+            if (same && live)
+            {
+                n = lp_index_read(file, sp.songs, sp.max, &state);
+                index_read = true;
+                same = n >= 0 && index_hash(n, &state) == checked[i].index;
+            }
+            if (same)
+            {
+                checked[i].ratings = ratings;
+                checked[i].plays = plays;
+                checked[i].commitid = commitid;
+                checked[i].known = true;
+                yield();
+                continue;
+            }
+        }
         /* one gone or of rules not worked out here: nothing to do, known so,
            not looked at again each boot */
-        if (file_exists(file) && smart_rules_supported(&rec.rules))
+        if (live)
         {
-            n = lp_index_read(file, sp.songs, sp.max, &state);
+            if (!index_read)
+                n = lp_index_read(file, sp.songs, sp.max, &state);
             const bool fresh = n < 0;
             if (fresh)
                 n = lp_index_build(file, sp.songs, sp.max, sp.in, sp.in_size,
                                    &state);
             if (n < 0)
                 continue;
+            if (!fresh)
+                index = index_hash(n, &state);
             const uint64_t before = songs_hash(n);
             int kept;
             n = choose(&rec.rules, n, state.sort, &kept);
@@ -643,6 +880,7 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
                                                       : (void *)sp.in,
                                   MAX(chosen, sp.in_size));
                 right = lp_index_write(file, sp.songs, n, &state);
+                index = index_hash(n, &state);
             }
         }
         if (i < SMART_KNOWN && right)
@@ -652,10 +890,15 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
             checked[i].commitid = commitid;
             checked[i].known = true;
             checked[i].by_plays = rules_by_plays(&rec.rules);
+            checked[i].live = live;
+            checked[i].rule = rule;
+            checked[i].index = index;
         }
         yield();
     }
     close(fd);
+    if (keyed)
+        known_save(&key, head.count, sp.in, sp.in_size);
 }
 
 /* one at a time: the import's, on the database's thread, and a screen's */

@@ -14820,6 +14820,26 @@ bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size)
     strmemccpy(buf, ep->tag_data, size);
     return true;
 }
+
+uint64_t tagcache_tag_file_hash(int tag)
+{
+    if (!tc_stat.ramcache || tag < 0 || tag >= TAG_COUNT
+        || TAGCACHE_IS_NUMERIC(tag) || tag == tag_filename
+        || !tcramcache.hdr->tags[tag])
+        return 0;
+    const struct tagcache_header *tch =
+        (const struct tagcache_header *)tcramcache.hdr->tags[tag];
+    if (tch->datasize < 0)
+        return 0;
+    /* the entries are whole words, as the file pads them
+       (TAGFILE_ENTRY_CHUNK_LENGTH), and in memory where they are in it */
+    const uint32_t *w = (const uint32_t *)tch;
+    const size_t words = (sizeof(*tch) + (size_t)tch->datasize) / 4;
+    uint64_t h = 0xcbf29ce484222325ull ^ words;
+    for (size_t i = 0; i < words; i++)
+        h = (h ^ w[i]) * 0x100000001b3ull;
+    return h;
+}
 #endif
 
 int tagcache_get_max_commit_step(void)

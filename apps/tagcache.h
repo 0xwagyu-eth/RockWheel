@@ -596,6 +596,12 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
    it, of the database in memory as it is now: false without it, or for
    UNTAGGED, which is no name */
 bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size);
+/* A 64-bit hash of a tag's file as the database has it in memory, its
+   header and every entry: what's kept on disk by the seeks of its names
+   (album_years.c) knows by it that they still name the same. 0 without the
+   database in memory, or for a tag of numbers or of the files' names.
+   Without a yield. */
+uint64_t tagcache_tag_file_hash(int tag);
 #endif
 #endif
 #endif

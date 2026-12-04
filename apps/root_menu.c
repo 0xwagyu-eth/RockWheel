@@ -2859,8 +2859,18 @@ static bool library_update_screen(const char *words)
     /* the albums' years, which the lists of an artist's albums go by: before
        Songs is prepared, which is kept as they're made */
     step_begin();
-    const bool years_made = phase == TAGCACHE_IMPORT_NONE && !held_event
-                            && !album_years_ready() && album_years_make();
+    /* read back as the last Updating Library kept them, if of the library
+       as it is (album_years_load()); else made, and kept for the next boot */
+    bool years_made = false;
+    if (phase == TAGCACHE_IMPORT_NONE && !held_event && !album_years_ready())
+    {
+        years_made = album_years_load();
+        if (!years_made && album_years_make())
+        {
+            years_made = true;
+            album_years_save();
+        }
+    }
     if (years_made)
     {
         step_end(STEP_YEARS);
