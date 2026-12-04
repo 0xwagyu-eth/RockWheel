@@ -363,6 +363,10 @@ enum ui_metric {
        under its title bar (classic5g_power.c): Classic (5G)'s; 0 the
        theme's own (usb_screen.c, classic_power.c) */
     UI_METRIC_POWER_5G,
+    /* 1: Cover Flow's covers in a stock iPod's poses and motion, under the
+       title bar of Classic (5G)'s skin, their names in the UI font at a
+       stock 2.0.5's places (pictureflow.c): Classic (5G)'s; 0 RockWheel's */
+    UI_METRIC_COVERFLOW_STOCK,
     UI_METRIC_COUNT
 };
 

@@ -196,7 +196,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 122
+#define PLUGIN_API_REVISION 123
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1273,6 +1273,12 @@ struct plugin_api {
 #ifdef HAVE_TAGCACHE
     /* a file's entry in the database, -1 for none (tagcache.h) */
     long (*tagcache_find_entry)(const char *filename);
+#endif
+#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+    /* Classic (5G)'s title bar, as its skin's, and what it shows
+       (classic5g_power.h) */
+    void (*classic5g_title_bar)(const char *title, int font);
+    int (*classic5g_title_bar_state)(void);
 #endif
 };
 

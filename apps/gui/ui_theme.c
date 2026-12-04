@@ -355,6 +355,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SELECTION_DITHER]     = 1,
             [UI_METRIC_ABOUT_LIST]           = 1,
             [UI_METRIC_POWER_5G]             = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
             /* a value or the chevron ending 5 px before the scrollbar, or
                the screen's edge */
             [UI_METRIC_CHEVRON_MARGIN]       = 5,

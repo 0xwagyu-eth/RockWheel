@@ -449,6 +449,14 @@ struct slide_data {
     PFreal cx;
     PFreal cy;
     PFreal distance;
+    /* Classic (5G)'s covers (stock_motion): a cover posed is depth away
+       from the plane of the screen, and distance further, as seen by a
+       stock iPod's eye if near_eye (STOCK_FOCAL away), else by RockWheel's
+       (CAM_DIST); one not posed is placed by distance and angle as
+       RockWheel's covers are */
+    bool posed;
+    bool near_eye;
+    PFreal depth;
 };
 
 struct slide_cache {
@@ -655,6 +663,74 @@ static uint8_t reflect_table[REFLECT_HEIGHT];
 static struct slide_data center_slide;
 static struct slide_data left_slides[MAX_SLIDES_COUNT];
 static struct slide_data right_slides[MAX_SLIDES_COUNT];
+
+#if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
+/* Classic (5G)'s Cover Flow (UI_METRIC_COVERFLOW_STOCK): a stock iPod
+   Classic's, as AstraPod read it from Apple's code. A cover is a square
+   STOCK_SIDE units wide, the eye STOCK_EYE units in front of the plane
+   z = 0, and a point (x, y, z) shows x * STOCK_FOCAL / (STOCK_EYE - z) px
+   from the middle of the screen. The middle cover rests at z 72.5 facing
+   the eye, 128 px wide; the others stand beside it as walls edge on to
+   it, the nearest at x 55, then 15 further each, at z 40; all of them 9
+   units above the middle of the screen, their reflections half as tall
+   under them. A scroll starts every cover from where it is to its new
+   place at once, the whole way in 1 s eased out (E(t) = 1 - (1 - t)^5,
+   turning as it goes): another on the way starts them all again from
+   where they are then. Only those within STOCK_BAND units of the middle
+   are drawn; one coming into it starts from a wall 15 units beyond its
+   neighbour's start. RockWheel's open and close an album, as from the
+   middle one at rest. */
+#define PF_STOCK
+#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+#define PF_STOCK_BAR /* the skin's title bar, drawn by the core */
+#endif
+#define STOCK_EYE       160
+#define STOCK_FOCAL     (LCD_WIDTH / 2)
+#define STOCK_SIDE      70
+#define STOCK_HALF      (STOCK_SIDE / 2)
+#define STOCK_Y         (-9)    /* the covers' middle: up is less */
+#define STOCK_MIDDLE_Z  (PFREAL_ONE * 145 / 2)
+#define STOCK_WALL_X    55
+#define STOCK_WALL_GAP  15
+#define STOCK_WALL_Z    40
+#define STOCK_BAND      100
+#define STOCK_EASE_US   1000000
+#define STOCK_ONE       65536   /* the ease's whole way */
+/* clicks of the wheel a cover, those short of it kept either way */
+#define STOCK_WHEEL_DIV 4
+/* in the band at most: 14, as they are 15 units apart at least */
+#define STOCK_LIVE      16
+/* the walls on each side at rest */
+#define STOCK_REST_WALLS ((STOCK_BAND - STOCK_WALL_X - 1) / STOCK_WALL_GAP + 1)
+/* a slide, DISPLAY_WIDTH px, is a cover's STOCK_SIDE units: its middle
+   from the screen's and its depth for an eye this many px away */
+#define STOCK_CX(x)     ((x) * DISPLAY_WIDTH / STOCK_SIDE)
+#define STOCK_DEPTH(eye, z) \
+    ((eye) * (DISPLAY_WIDTH * (STOCK_EYE * PFREAL_ONE - (z)) / STOCK_SIDE \
+              - STOCK_FOCAL * PFREAL_ONE) / STOCK_FOCAL)
+/* the horizon, the screen's middle, in its rows from its top */
+#define STOCK_HORIZON(sh) ((sh) * (STOCK_HALF - STOCK_Y) * PFREAL_ONE / STOCK_SIDE)
+/* its reflection's rows, half its height: at a half at its top, to none */
+#define STOCK_REFLECT   MIN(DISPLAY_WIDTH / 2, REFLECT_HEIGHT)
+/* the cover's names, their caps' feet on a stock 2.0.5's rows */
+#define STOCK_CAPTION_FOOT  (LCD_HEIGHT * 203 / 240)
+#define STOCK_CAPTION_FOOT2 (LCD_HEIGHT * 221 / 240)
+static bool stock_motion;
+static uint8_t stock_reflect_table[REFLECT_HEIGHT];
+#else
+#define stock_motion false
+#endif
+#ifdef PF_STOCK_BAR
+/* what the title bar showed: the battery, the charger, the music */
+static int stock_bar_shown = -1;
+static bool stock_bar_changed(void)
+{
+    return stock_motion && rb->classic5g_title_bar_state() != stock_bar_shown;
+}
+#else
+static inline bool stock_bar_changed(void) { return false; }
+#endif
+
 static int slide_frame;
 static int step;
 static int target;
@@ -1458,6 +1534,12 @@ static void init_reflect_table(void)
         reflect_table[i] =
             (768 * (REFLECT_HEIGHT - i) + (5 * REFLECT_HEIGHT / 2)) /
             (5 * REFLECT_HEIGHT);
+#ifdef PF_STOCK
+    /* a half at its top edge, none at its foot, at the middle of each row */
+    for (i = 0; i < STOCK_REFLECT; i++)
+        stock_reflect_table[i] = (128 * (2 * (STOCK_REFLECT - i) - 1)
+                                  + STOCK_REFLECT) / (2 * STOCK_REFLECT);
+#endif
 }
 
 
@@ -4192,6 +4274,11 @@ static void reset_slides(void)
     center_slide.cy = 0;
     center_slide.distance = 0;
     center_slide.slide_index = center_index;
+#ifdef PF_STOCK
+    /* opened and closed as RockWheel's, by its eye, from where it rests */
+    center_slide.posed = stock_motion;
+    center_slide.depth = STOCK_DEPTH(CAM_DIST, STOCK_MIDDLE_Z);
+#endif
 
     int i;
     for (i = 0; i < pf_cfg.num_slides; i++) {
@@ -4335,6 +4422,10 @@ struct slide_cols {
     int xi, xend;       /* its columns */
     int offs;           /* its rows below the horizon, as the covers' DISPLAY_OFFS */
     bool reflect;       /* with its reflection under it */
+    bool posed;         /* its rows placed by horizon, not by offs */
+    bool near_eye;      /* seen from STOCK_FOCAL, not CAM_DIST */
+    PFreal horizon;
+    int reflect_rows;   /* at most */
     uint8_t reftab[REFLECT_HEIGHT];
 };
 
@@ -4425,12 +4516,15 @@ static int slide_cols_count;
 /**
   Ready a picture to be drawn as a slide is with the given alpha, in front of
   those readied before: so many of its rows below the horizon, and its
-  reflection under it if reflect
+  reflection under it if reflect. Posed, it is where the stock poses have
+  it instead, to a fraction of a row.
  */
 static void add_picture(const struct slide_data *slide, const struct dim *bmp,
                         const int alpha, int offs, bool reflect)
 {
-    if (slide->angle > 255 || slide->angle < -255)
+    /* posed, a wall is turned a right angle from the eye */
+    const int most = slide->posed ? IANGLE_MAX / 4 : IANGLE_MAX / 4 - 1;
+    if (slide->angle > most || slide->angle < -most)
         return;
 
     struct slide_cols *s = &slide_cols[slide_cols_count];
@@ -4442,23 +4536,42 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
     s->reflect = reflect;
     s->slide_left = -s->sw * PFREAL_HALF + PFREAL_HALF;
 
+#ifdef PF_STOCK
+    const uint8_t *table = slide->posed ? stock_reflect_table : reflect_table;
+    s->reflect_rows = slide->posed ? STOCK_REFLECT : REFLECT_HEIGHT;
+    const int cam = slide->near_eye ? STOCK_FOCAL : CAM_DIST;
+#else
+    const uint8_t *table = reflect_table;
+    s->reflect_rows = REFLECT_HEIGHT;
+    const int cam = CAM_DIST;
+#endif
+    const PFreal cam_r = cam << PFREAL_SHIFT;
+#ifdef PF_STOCK
+    s->posed = slide->posed;
+    s->horizon = STOCK_HORIZON(s->sh);
+#endif
+    s->near_eye = slide->near_eye;
     if (alpha == 256) { /* opaque -> copy table */
-        rb->memcpy(s->reftab, reflect_table, sizeof(s->reftab));
+        rb->memcpy(s->reftab, table, sizeof(s->reftab));
     } else {            /* precalculate faded table */
         int i, lalpha;
         for (i = 0; i < REFLECT_HEIGHT; i++) {
-            lalpha = reflect_table[i];
+            lalpha = table[i];
             s->reftab[i] = (MULUQ(lalpha, alpha) + 129) >> 8;
         }
     }
 
     PFreal cosr = fcos(slide->angle);
     PFreal sinr = fsin(slide->angle);
-    PFreal zo = PFREAL_ONE * slide->distance + CAM_DIST_R * 100 / pf_cfg.zoom
-        - CAM_DIST_R - fmuln(MAXSLIDE_LEFT_R, fabs(sinr), PFREAL_SHIFT - 2, 0);
+    PFreal zo;
+    if (slide->posed)
+        zo = slide->depth + PFREAL_ONE * slide->distance;
+    else
+        zo = PFREAL_ONE * slide->distance + CAM_DIST_R * 100 / pf_cfg.zoom
+            - CAM_DIST_R - fmuln(MAXSLIDE_LEFT_R, fabs(sinr), PFREAL_SHIFT - 2, 0);
     PFreal xs = s->slide_left;
-    PFreal xp = fdiv(CAM_DIST * (slide->cx + fmul(xs, cosr)),
-        (CAM_DIST_R + zo + fmul(xs,sinr)));
+    PFreal xp = fdiv(cam * (slide->cx + fmul(xs, cosr)),
+        (cam_r + zo + fmul(xs,sinr)));
 
     /* Since we're finding the screen position of the left edge of the slide,
      * we round up.
@@ -4469,10 +4582,10 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
     if (xi >= LCD_WIDTH) {
         return;
     }
-    s->xsnum = CAM_DIST * (slide->cx - xp) - fmuln(xp, zo, PFREAL_SHIFT - 2, 0);
-    s->xsden = fmuln(xp, sinr, PFREAL_SHIFT - 2, 0) - CAM_DIST * cosr;
+    s->xsnum = cam * (slide->cx - xp) - fmuln(xp, zo, PFREAL_SHIFT - 2, 0);
+    s->xsden = fmuln(xp, sinr, PFREAL_SHIFT - 2, 0) - cam * cosr;
     s->xs = fdiv(s->xsnum, s->xsden);
-    s->xsnumi = -CAM_DIST_R - zo;
+    s->xsnumi = -cam_r - zo;
     s->xsdeni = sinr;
     s->zo = zo;
     s->sinr = sinr;
@@ -4522,6 +4635,13 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
     const int alpha = s->alpha;
     int column = (xs - s->slide_left) / PFREAL_ONE;
     int dy = PFREAL_ONE;
+    /* by constants, which the compiler turns into multiplications */
+#ifdef PF_STOCK
+    if (!s->flat && s->near_eye)
+        dy = ((STOCK_FOCAL << PFREAL_SHIFT) + s->zo + fmul(xs, s->sinr)
+              + STOCK_FOCAL / 2) / STOCK_FOCAL; /* rounded: a wall's rows */
+    else
+#endif
     if (!s->flat)
         dy = (CAM_DIST_R + s->zo + fmul(xs, s->sinr)) / CAM_DIST;
     if (dy <= 0)
@@ -4529,8 +4649,13 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
 
     const pix_t *ptr = &s->src[column * sh];
 
-    /* from the horizon up */
+    /* from the horizon up; posed, from the middle of the row above it, so
+       that a row is drawn if its middle is on the slide */
     int p = (sh-1-s->offs) * PFREAL_ONE;
+#ifdef PF_STOCK
+    if (s->posed)
+        p = s->horizon - dy / 2;
+#endif
     int plim = MAX(0, p - (LCD_HEIGHT/2-1) * dy);
     p -= *up * dy;
     pix_t *pixel = col + ((LCD_HEIGHT/2)-1 - *up) * STRIP_STEP;
@@ -4570,9 +4695,13 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
 
     /* from the horizon down: the rest of the slide, then its reflection */
     p = (sh-s->offs) * PFREAL_ONE;
+#ifdef PF_STOCK
+    if (s->posed)
+        p = s->horizon + dy / 2;
+#endif
     plim = MIN(sh * PFREAL_ONE, p + (LCD_HEIGHT/2) * dy);
     int plim2 = !s->reflect ? plim
-              : MIN(MIN(sh + REFLECT_HEIGHT, sh * 2) * PFREAL_ONE,
+              : MIN(MIN(sh + s->reflect_rows, sh * 2) * PFREAL_ONE,
                     p + (LCD_HEIGHT/2) * dy);
     p += *down * dy;
     /* a slide too wide and low to reach the horizon starts at its top */
@@ -4684,6 +4813,238 @@ static void strip_to_buffer(const struct strip *st, int x0, int w)
 #endif
 
 
+#ifdef PF_STOCK
+/* a cover's place in the stock motion: x and z in units (PFREAL_ONE a
+   unit), yaw turned from facing the eye (IANGLE_MAX a turn, times
+   PFREAL_ONE), a wall on the right a quarter */
+struct stock_pose {
+    PFreal x, z, yaw;
+};
+/* where the covers in the band started from at the last scroll, from the
+   album stock_first on: those outside it from the nearest one's, as walls
+   15 units apart */
+static struct stock_pose stock_start[STOCK_LIVE];
+static int stock_first, stock_count;
+static unsigned long stock_t0;  /* the last scroll's, anim_now() */
+static int stock_ease;          /* how far they are now, to STOCK_ONE */
+
+static unsigned long anim_now(void);
+
+/* the place of a cover rel albums from the middle */
+static struct stock_pose stock_slot(int rel)
+{
+    struct stock_pose p = { 0, STOCK_MIDDLE_Z, 0 };
+    if (rel != 0)
+    {
+        const int side = rel > 0 ? 1 : -1;
+        p.x = side * (STOCK_WALL_X + STOCK_WALL_GAP * (abs(rel) - 1))
+              * PFREAL_ONE;
+        p.z = STOCK_WALL_Z * PFREAL_ONE;
+        p.yaw = side * (IANGLE_MAX / 4) * PFREAL_ONE;
+    }
+    return p;
+}
+
+/* E(t) = 1 - (1 - t)^5, t the time since the last scroll in seconds */
+static int stock_ease_at(unsigned long now)
+{
+    const unsigned long ms = (now - stock_t0) / 1000;
+    if (ms >= STOCK_EASE_US / 1000)
+        return STOCK_ONE;
+    if (ms == 0)
+        return 0;
+    /* 1 - t, under STOCK_ONE: its squares fit 32 bits */
+    const uint32_t u = STOCK_ONE - ms * STOCK_ONE / (STOCK_EASE_US / 1000);
+    const uint32_t u2 = (u * u) >> 16;
+    const uint32_t u4 = (u2 * u2) >> 16;
+    return STOCK_ONE - (int)((u4 * u) >> 16);
+}
+
+static struct stock_pose stock_start_of(int album)
+{
+    struct stock_pose p;
+    const int last = stock_first + stock_count - 1;
+    if (album < stock_first)
+    {
+        p = stock_start[0];
+        p.x -= (stock_first - album) * STOCK_WALL_GAP * PFREAL_ONE;
+    }
+    else if (album > last)
+    {
+        p = stock_start[stock_count - 1];
+        p.x += (album - last) * STOCK_WALL_GAP * PFREAL_ONE;
+    }
+    else
+        p = stock_start[album - stock_first];
+    return p;
+}
+
+static PFreal stock_lerp(PFreal from, PFreal to)
+{
+    return from + (PFreal)(((int64_t)(to - from) * stock_ease) >> 16);
+}
+
+/* where an album's cover is now, on its way to its place for center_index */
+static struct stock_pose stock_now(int album)
+{
+    const struct stock_pose from = stock_start_of(album);
+    const struct stock_pose to = stock_slot(album - center_index);
+    struct stock_pose p = { stock_lerp(from.x, to.x), stock_lerp(from.z, to.z),
+                            stock_lerp(from.yaw, to.yaw) };
+    return p;
+}
+
+/* at rest around center_index */
+static void stock_rest(void)
+{
+    const int first = MAX(0, center_index - STOCK_REST_WALLS);
+    const int last = MAX(center_index, MIN(number_of_slides - 1,
+                                           center_index + STOCK_REST_WALLS));
+    stock_ease = STOCK_ONE;
+    stock_first = first;
+    stock_count = last - first + 1;
+    for (int i = 0; i < stock_count; i++)
+        stock_start[i] = stock_slot(first + i - center_index);
+}
+
+/* The covers in the band now, those that came into it from beside their
+   neighbours; those that left it forgotten, or kept as they were if none is
+   in it. One that left it may come back at once beside its neighbour, as on
+   a stock iPod, which takes it out and puts it in again: so again, until
+   they are the same. A cover's x grows with its album, 15 units an album at
+   least: the first and the last in the band are found by halves. */
+static void stock_band(void)
+{
+    const PFreal band = STOCK_BAND * PFREAL_ONE;
+    for (int pass = 0; pass < 4; pass++)
+    {
+        int lo = 0, hi = number_of_slides;
+        while (lo < hi)
+        {
+            const int mid = (lo + hi) / 2;
+            if (stock_now(mid).x > -band)
+                hi = mid;
+            else
+                lo = mid + 1;
+        }
+        const int first = lo;
+        hi = number_of_slides;
+        while (lo < hi)
+        {
+            const int mid = (lo + hi) / 2;
+            if (stock_now(mid).x >= band)
+                hi = mid;
+            else
+                lo = mid + 1;
+        }
+        const int last = MIN(lo - 1, first + STOCK_LIVE - 1);
+        if (last < first
+            || (first == stock_first && last == stock_first + stock_count - 1))
+            return;
+        struct stock_pose start[STOCK_LIVE];
+        for (int a = first; a <= last; a++)
+            start[a - first] = stock_start_of(a);
+        rb->memcpy(stock_start, start, sizeof(start));
+        stock_first = first;
+        stock_count = last - first + 1;
+    }
+}
+
+/* Steps albums on from center_index, at the ends no further: every cover
+   from where it is now towards its new place, all of them from now */
+static void stock_scroll(int steps)
+{
+    const int to = fbound(0, center_index + steps, number_of_slides - 1);
+    if (to == center_index)
+        return;
+    const unsigned long now = anim_now();
+    stock_ease = stock_ease_at(now);
+    for (int i = 0; i < stock_count; i++)
+        stock_start[i] = stock_now(stock_first + i);
+    stock_t0 = now;
+    stock_ease = 0;
+    step = to > center_index ? 1 : -1;
+    center_index = target = to;
+    reset_slides();
+    pf_state = pf_scrolling;
+    rb->queue_remove_from_head(&thread_q, EV_WAKEUP);
+    rb->queue_post(&thread_q, EV_WAKEUP, 0);
+}
+
+/* once a frame as they move */
+static void stock_update(void)
+{
+    stock_ease = stock_ease_at(anim_now());
+    if (stock_ease < STOCK_ONE)
+    {
+        stock_band();
+        return;
+    }
+    stock_rest();
+    step = 0;
+    fade = 256;
+    pf_state = pf_idle;
+}
+
+/* the middle one in the stock poses, rather than as an album opens */
+static bool stock_middle_posed(void)
+{
+    return stock_motion && (pf_state == pf_idle || pf_state == pf_scrolling);
+}
+
+/* The covers in the band to be drawn, from the outermost in, the nearest
+   last (in front): the order AstraPod gives for a stock iPod's, which has a
+   depth buffer. The middle one's as an album opens or closes isn't. */
+static void stock_add_covers(void)
+{
+    struct stock_pose pose[STOCK_LIVE];
+    int order[STOCK_LIVE];
+    int n = 0, nearest = 0;
+    if (stock_count <= 0) /* never: stock_rest() and stock_band() keep one */
+        return;
+    for (int i = 0; i < stock_count; i++)
+        pose[i] = stock_now(stock_first + i);
+    for (int l = 0, r = stock_count - 1; l <= r; n++)
+        order[n] = abs(pose[l].x) > abs(pose[r].x) ? l++ : r--;
+    for (int i = 1; i < n; i++)
+        if (pose[order[i]].z > pose[order[nearest]].z)
+            nearest = i;
+    const int front = order[nearest];
+    for (int i = nearest; i < n - 1; i++)
+        order[i] = order[i + 1];
+    order[n - 1] = front;
+
+    const bool middle = stock_middle_posed();
+    const int alpha = 256 - extra_fade;
+    for (int i = 0; i < n && alpha > 0; i++)
+    {
+        const struct stock_pose *p = &pose[order[i]];
+        const int album = stock_first + order[i];
+        if ((album == center_index && !middle)
+            || abs(p->x) >= STOCK_BAND * PFREAL_ONE)
+            continue;
+        const struct dim *bmp = surface(album);
+        if (!bmp)
+            continue;
+        struct slide_data slide = {
+            .slide_index = album,
+            .angle = -((p->yaw + PFREAL_HALF) >> PFREAL_SHIFT),
+            .cx = STOCK_CX(p->x),
+            .posed = true,
+            .near_eye = true,
+            .depth = STOCK_DEPTH(STOCK_FOCAL, p->z),
+        };
+        add_picture(&slide, bmp, alpha, 0, true);
+    }
+}
+#else
+static inline void stock_scroll(int steps) { (void)steps; }
+static inline void stock_update(void) {}
+static inline void stock_rest(void) {}
+static inline bool stock_middle_posed(void) { return false; }
+static inline void stock_add_covers(void) {}
+#endif
+
 /**
   Jump to the given slide_index
  */
@@ -4701,6 +5062,8 @@ static inline void set_current_slide(const int slide_index)
     target = center_index;
     slide_frame = center_index << 16;
     reset_slides();
+    if (stock_motion)
+        stock_rest();
 }
 
 
@@ -4842,6 +5205,11 @@ static void update_scroll_animation(void);
  */
 static void show_previous_slide(void)
 {
+    if (stock_motion)
+    {
+        stock_scroll(-1);
+        return;
+    }
     seeking = false;
     if (step == 0) {
         if (center_index > 0) {
@@ -4874,6 +5242,11 @@ static void show_previous_slide(void)
  */
 static void show_next_slide(void)
 {
+    if (stock_motion)
+    {
+        stock_scroll(1);
+        return;
+    }
     seeking = false;
     if (step == 0) {
         if (center_index < number_of_slides - 1) {
@@ -5025,7 +5398,9 @@ static void render_all_slides(void)
                                  : 65536 - (slide_frame & 0xffff);
     const bool passing = roll_speed || abs(target - center_index) > 1;
     const bool incoming_front = !passing || towards > 32768;
-    if (step == 0) {
+    if (stock_motion)
+        stock_add_covers();
+    else if (step == 0) {
         /* no animation, boring plain rendering */
         for (index = nleft - 2; index >= 0; index--) {
             alpha = (index < nleft - 2) ? 256 : 128;
@@ -5076,7 +5451,7 @@ static void render_all_slides(void)
         add_picture(&card_slide, card, 256, card_offs(), false);
     else
 #endif
-    if (pf_state != pf_show_tracks)
+    if (pf_state != pf_show_tracks && !stock_middle_posed())
         add_slide(&center_slide, alpha);
     /* the cover coming to the middle over the one leaving it, as soon as it
        starts to, as on a stock iPod: added last, it's drawn in front */
@@ -5199,6 +5574,11 @@ static void update_scroll_animation(void)
 {
     if (step == 0)
         return;
+    if (stock_motion)
+    {
+        stock_update();
+        return;
+    }
 
     int speed = 16384;
     int i;
@@ -6925,7 +7305,8 @@ static void draw_album_text(void)
        name at once, as on a stock iPod. Faded out and in between albums, the
        names blinked as the covers rolled by. */
     albumtxt_index = center_index;
-    if ( pf_state == pf_scrolling ) {
+    /* the stock motion's middle is the new one's as it starts */
+    if ( pf_state == pf_scrolling && !stock_motion ) {
         /* where the covers are in this frame: slide_frame is set to a new
            centre as they reach it, which going left read as the whole way
            to the next one, and the album beyond showed for a frame */
@@ -6964,6 +7345,10 @@ static void draw_album_text(void)
         case ALBUM_NAME_BOTTOM:
         case ALBUM_AND_ARTIST_BOTTOM:
             albumtxt_y = (LCD_HEIGHT - (char_height * 5 / 2));
+#ifdef PF_STOCK
+            if (stock_motion)
+                albumtxt_y = STOCK_CAPTION_FOOT + 1 - rb->font_get(FONT_UI)->ascent;
+#endif
             break;
         case ALBUM_NAME_TOP:
         default:
@@ -6973,6 +7358,10 @@ static void draw_album_text(void)
 
     albumtxt_x = get_scroll_line_offset(PF_SCROLL_ALBUM);
 
+    /* on the reflections, as a stock iPod's: the cell of the line under
+       would cut this one's foot too, 18 px apart */
+    if (stock_motion)
+        rb->lcd_set_drawmode(DRMODE_FG);
 
     if ((pf_cfg.show_album_name == ALBUM_AND_ARTIST_TOP)
         || (pf_cfg.show_album_name == ALBUM_AND_ARTIST_BOTTOM)){
@@ -6989,6 +7378,10 @@ static void draw_album_text(void)
 #ifdef ITUNESDB_HAVE_ART
         /* the two lines close together, as on a stock iPod */
         int y_offset = COVER_FLOW_LINES;
+#ifdef PF_STOCK
+        if (stock_motion)
+            y_offset = STOCK_CAPTION_FOOT2 - STOCK_CAPTION_FOOT;
+#endif
 #else
         int y_offset = char_height + char_height/2;
 #endif
@@ -6996,6 +7389,8 @@ static void draw_album_text(void)
     } else {
         mylcd_putsxy(albumtxt_x, albumtxt_y, album_and_year);
     }
+    if (stock_motion)
+        rb->lcd_set_drawmode(DRMODE_SOLID);
 }
 
 /* The first frame on the screen: the music's buffer, not filled ahead while
@@ -7031,6 +7426,12 @@ static bool init(void)
 
     rb->memset(&cf_marks, 0, sizeof(cf_marks));
     cf_marks.opened_at = *rb->current_tick;
+#ifdef PF_STOCK
+    stock_motion = rb->ui_metric(UI_METRIC_COVERFLOW_STOCK);
+#ifdef PF_STOCK_BAR
+    stock_bar_shown = -1;
+#endif
+#endif
     fill_resumed = false;
     /* while it opens; then the main loop's, as the covers move */
     pf_boost(true);
@@ -7038,6 +7439,12 @@ static bool init(void)
     wants_to_quit = false;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
     pf_light = !rb->global_settings->dark_theme;
+#ifdef PF_STOCK
+    /* Classic (5G)'s look, light with Dark Theme too until it has a dark
+       one of its own */
+    if (stock_motion)
+        pf_light = RGB_UNPACK_GREEN(rb->ui_colour(UI_COLOUR_GROUND)) >= 128;
+#endif
 #endif
     pf_back = pf_light ? G_BRIGHT(255) : G_BRIGHT(0);
 
@@ -7526,6 +7933,23 @@ static void watch_wheel(bool lit)
     }
     if (!covers)
         wheel_clicks_part = 0; /* the tracks and a cover turning go by its events */
+#ifdef PF_STOCK
+    else if (stock_motion)
+    {
+        /* a cover each STOCK_WHEEL_DIV clicks, as a stock iPod's: no speed
+           of the wheel's, no glide; the clicks short of a cover kept, turned
+           back too, and a click a frame that steps */
+        wheel_clicks_part += moved;
+        const int steps = wheel_clicks_part / STOCK_WHEEL_DIV;
+        wheel_clicks_part -= steps * STOCK_WHEEL_DIV;
+        if (steps)
+        {
+            stock_scroll(steps);
+            rb->keyclick_click(true, steps > 0 ? BUTTON_SCROLL_FWD
+                                               : BUTTON_SCROLL_BACK);
+        }
+    }
+#endif
     else
     {
         int stepped = 0;
@@ -7546,6 +7970,11 @@ static void watch_wheel(bool lit)
                                                  : BUTTON_SCROLL_BACK);
     }
 
+    if (stock_motion)
+    {
+        wheel.let_go = false;
+        return;
+    }
     const int direction = wheel.travel > 0 ? 1 : -1;
     const int energy = wheel.energy;
 
@@ -7996,7 +8425,8 @@ static int pictureflow_main(void)
                 }
                 if (!lit || (idle_shown
                     && !(lines_moved & (1u << PF_SCROLL_ALBUM | 1u << PF_SCROLL_ARTIST))
-                    && idle_slides == slides_arrived && !pf_cfg.show_fps))
+                    && idle_slides == slides_arrived && !pf_cfg.show_fps
+                    && !stock_bar_changed()))
                 {
                     idle_shown = idle_shown && lit;
                     drawn = false;
@@ -8063,6 +8493,15 @@ static int pictureflow_main(void)
         if (drawn)
         {
             draw_album_text();
+#ifdef PF_STOCK_BAR
+            /* over the covers, but not over an album opening: its panel
+               comes up to row PANEL_Y */
+            if (stock_middle_posed())
+            {
+                stock_bar_shown = rb->classic5g_title_bar_state();
+                rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
+            }
+#endif
 #ifdef PF_SHOW_ON_COP
             if (frame_vp)
                 rb->lcd_set_viewport(frame_vp);
@@ -8315,7 +8754,10 @@ static int pictureflow_main(void)
             {
                 const int to = button == PF_ALBUM_FIRST ? 0 : number_of_slides - 1;
                 const int way = button == PF_ALBUM_FIRST ? -1 : 1;
-                if (to != center_index && !(seeking && target == to))
+                /* the stock motion's way there: the rest pass as they go */
+                if (stock_motion)
+                    stock_scroll(to - center_index);
+                else if (to != center_index && !(seeking && target == to))
                 {
                     roll_speed = 0;
                     roll_settling = false;

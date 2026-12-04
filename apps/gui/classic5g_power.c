@@ -18,7 +18,9 @@
 
 /* Classic (5G)'s USB and charging screens as a stock 5G's: on the white
    ground under 1.3's title bar, the red prohibition sign over "Do not
-   disconnect.", or the big green battery with its bolt or its plug.
+   disconnect.", or the big green battery with its bolt or its plug. And
+   that title bar alone, as the theme's skin has it, for Cover Flow
+   (classic5g_title_bar()).
 
    The bar's gradient is dithered here as the theme's backdrop has it; the
    pictures are classic5g_power_art.h's runs of pixels
@@ -36,6 +38,11 @@
 #include "font.h"
 #include "settings.h"
 #include "viewport.h"
+#include "power.h"
+#include "powermgmt.h"
+#include "status.h"
+#include "string-extra.h"
+#include "skin_engine/skin_display.h"
 #include "classic5g_power_art.h"
 
 /* 1.3's title bar: rows 0-22 from TOP to FOOT, row 23 its line; the
@@ -185,6 +192,88 @@ void classic5g_charge_draw(const char *s, int title_font, bool charging,
     draw_runs(classic5g_battery);
     draw_runs(charging ? classic5g_bolt : classic5g_plug);
     words(line, words_font);
+}
+
+/* What the skin's bar shows (Classic-5G.sbs): with the charger in, the
+   battery charging or charged; else the level of its 23 frames' 21 (%bl:
+   the first for an unknown level, the last two of 100 % alike), in columns
+   of the battery; and play or pause, nothing when stopped (%mp) */
+#define BAR_PLAYING     1
+#define BAR_PAUSED      2
+#define BAR_CHARGING    (1 << 2)
+#define BAR_CHARGED     (2 << 2)
+#define BAR_LEVEL_SHIFT 4
+#define BAR_LEVELS      20
+
+int classic5g_title_bar_state(void)
+{
+    int state;
+    const int mode = current_playmode();
+    if (mode == STATUS_STOP)
+        state = 0;
+    else if (mode == STATUS_PAUSE || mode == STATUS_RECORD_PAUSE
+             || mode == STATUS_RADIO_PAUSE)
+        state = BAR_PAUSED;
+    else
+        state = BAR_PLAYING;
+#if CONFIG_CHARGING
+    if (charger_input_state == CHARGER)
+        return state | (charging_state() ? BAR_CHARGING : BAR_CHARGED);
+#endif
+    const int level = battery_level();
+    if (level > 0)
+        state |= MIN(BAR_LEVELS, (BAR_LEVELS + 2) * level / 100)
+                 << BAR_LEVEL_SHIFT;
+    return state;
+}
+
+/* the battery's level in its columns: all of them full, in the ends'
+   green at the ends; red at 2 and less */
+static void bar_battery(int level)
+{
+    const int cols = level >= BAR_LEVELS ? BAR_LEVELS + 1 : level;
+    const unsigned short *tone = level <= 2 ? CLASSIC5G_BATTERY_RED
+                                            : CLASSIC5G_BATTERY_GREEN;
+    for (int row = 0; row < 10; row++)
+    {
+        fb_data *p = FBADDR(CLASSIC5G_BATTERY_X, CLASSIC5G_BATTERY_Y + row);
+        for (int x = 0; x < cols; x++)
+        {
+            const unsigned short c = cols == BAR_LEVELS + 1
+                                     && (x == 0 || x == BAR_LEVELS)
+                                     ? CLASSIC5G_BATTERY_GREEN_END[row]
+                                     : tone[row];
+            p[x] = FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
+        }
+    }
+}
+
+void classic5g_title_bar(const char *s, int font)
+{
+    const int state = classic5g_title_bar_state();
+    bar();
+    if (state & BAR_CHARGING)
+        draw_runs(classic5g_bar_charging);
+    else if (state & BAR_CHARGED)
+        draw_runs(classic5g_bar_charged);
+    else
+    {
+        draw_runs(classic5g_bar_battery);
+        bar_battery(state >> BAR_LEVEL_SHIFT);
+    }
+    if (state & BAR_PLAYING)
+        draw_runs(classic5g_bar_play);
+    else if (state & BAR_PAUSED)
+        draw_runs(classic5g_bar_pause);
+    /* in the room between the icons, as the skin's title */
+    char fitted[64];
+    int width;
+    strmemccpy(fitted, s, sizeof(fitted));
+    font_getstringsize(fitted, &width, NULL, font);
+    if (width > CLASSIC5G_TITLE_ROOM)
+        skin_fit_with_ellipsis(fitted, strlen(fitted), sizeof(fitted), font,
+                               CLASSIC5G_TITLE_ROOM);
+    title(fitted, font);
 }
 
 #endif

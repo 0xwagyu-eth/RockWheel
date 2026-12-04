@@ -482,15 +482,37 @@ def power_pictures():
            ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
            ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
            ('plug', 'the plug, over the battery', runs(plug, battery))]
-    for state in ('charging', 'charged'):
-        icon = A.battery(state=state)
+    def over_bar(icon, xy):
         img = bar.copy()
-        x, y = BATT_XY
+        x, y = xy
         m = icon[..., 3:] / 255.0
         h, w = icon.shape[:2]
         img[y:y + h, x:x + w] = (img[y:y + h, x:x + w] * (1 - m) + icon[..., :3] * m).astype(np.uint8)
-        out.append(('bar_' + state, 'the title bar\'s battery %s, over the bar' % state, runs(img, bar)))
+        return runs(img, bar)
+    for state in ('charging', 'charged'):
+        out.append(('bar_' + state, 'the title bar\'s battery %s, over the bar' % state,
+                    over_bar(A.battery(state=state), BATT_XY)))
+    out.append(('bar_battery', 'the title bar\'s battery empty, over the bar: its level\'s columns are '
+                'CLASSIC5G_BATTERY_*\'s', over_bar(A.battery(0), BATT_XY)))
+    out.append(('bar_play', 'the title bar\'s play glyph, over the bar', over_bar(A.play(), PLAY_XY)))
+    out.append(('bar_pause', 'the title bar\'s pause glyph, over the bar', over_bar(A.pause(), PLAY_XY)))
     return out
+
+
+def battery_tones():
+    """the title bar's battery's level, its rows' tones (classic5g_art.py
+    battery()): green, its ends' green when full, red at 2 of 20 and less"""
+    lines = ['/* the title bar\'s battery\'s level: its 21 columns from x %d, rows %d-%d,'
+             % (BATT_XY[0] + 1, BATT_XY[1] + 1, BATT_XY[1] + 10),
+             '   each row in the tone of its own; a level of 20 fills them all, its',
+             '   ends in the ends\' green, one of 2 and less is red */',
+             '#define CLASSIC5G_BATTERY_X %d' % (BATT_XY[0] + 1),
+             '#define CLASSIC5G_BATTERY_Y %d' % (BATT_XY[1] + 1)]
+    for name, tones in (('GREEN', A.GREEN_T), ('GREEN_END', A.GREEN_END), ('RED', A.RED_T)):
+        lines.append('static const unsigned short CLASSIC5G_BATTERY_%s[%d] = {' % (name, len(tones)))
+        lines.append('    ' + ' '.join('0x%04x,' % int(rgb565([[c]])[0][0]) for c in tones))
+        lines.append('};')
+    return lines
 
 
 def power_h():
@@ -501,6 +523,7 @@ def power_h():
              '   and one colour n times; CLASSIC5G_RUN_END after the last */',
              '#define CLASSIC5G_RUN_REPEAT 0x8000',
              '#define CLASSIC5G_RUN_END 0xffff']
+    lines += battery_tones()
     for name, comment, words in power_pictures():
         lines.append('/* %s */' % comment)
         lines.append('static const unsigned short classic5g_%s[] = {' % name)
