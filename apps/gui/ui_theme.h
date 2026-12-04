@@ -418,6 +418,13 @@ enum ui_section {
     UI_SECTION_COUNT
 };
 
+/* a scrollbar's colours measured, a column each, inner to outer, in 8-bit
+   parts: its track's and its thumb's (Classic (5G)'s, a stock 5G's) */
+struct ui_scrollbar_steps {
+    unsigned char track[UI_SCROLLBAR_THUMB_STEPS][3];
+    unsigned char thumb[UI_SCROLLBAR_THUMB_STEPS][3];
+};
+
 struct ui_theme_look {
     const char *skin;      /* the base name of its .wps, .sbs and .fms */
     const char *backdrop;
@@ -432,6 +439,9 @@ struct ui_theme_look {
        between are worked out from these, not from the screen's colours */
     unsigned char scrollbar_track[2][3];
     short initial_opacity;
+    /* or its columns' measured colours, which the scrollbar takes instead of
+       scrollbar_track and the theme's scrollbar_thumb; NULL for none */
+    const struct ui_scrollbar_steps *scrollbar_steps;
 };
 
 struct ui_theme {
@@ -552,6 +562,9 @@ unsigned ui_theme_accent(unsigned colour, bool status);
    parts, as the theme and its colour have them now */
 const unsigned *ui_theme_scrollbar_thumb(void);
 const unsigned char (*ui_theme_scrollbar_track(void))[3];
+/* or the look's measured columns (scrollbar_steps) in its colour now, which
+   come first; NULL for a look without */
+const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void);
 /* Now Playing's tone in a theme that has one: the hue of the playing
    track's cover on the whole screen, its surfaces and small text tinted with
    or without Tinted Background; a negative hue for the user's colour again.

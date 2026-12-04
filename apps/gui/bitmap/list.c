@@ -675,21 +675,27 @@ static int ripple_channel(int value, int step)
     return MIN(MAX(value + step, 0), 255);
 }
 
+/* the thumb's colours across it in 8-bit parts: the measured ones, which
+   the screen's would round, else the packed ones */
 static void draw_rippled_thumb(struct screen *display, int x, int y,
                                int track_w, int thumb_h, bool left,
-                               const unsigned *thumb)
+                               const unsigned *thumb,
+                               const struct ui_scrollbar_steps *steps)
 {
     for (int i = 0; i < track_w; i++)
     {
-        const unsigned c = thumb[i * UI_SCROLLBAR_THUMB_STEPS / track_w];
+        const int k = i * UI_SCROLLBAR_THUMB_STEPS / track_w;
+        const unsigned c = thumb[k];
+        const int r = steps ? steps->thumb[k][0] : (int)RGB_UNPACK_RED(c),
+                  g = steps ? steps->thumb[k][1] : (int)RGB_UNPACK_GREEN(c),
+                  b = steps ? steps->thumb[k][2] : (int)RGB_UNPACK_BLUE(c);
         const int column = left ? track_w - 1 - i : i;
         for (int row = 0; row < RIPPLE_ROWS; row++)
         {
             const int step = thumb_ripple[row];
-            const unsigned rippled = LCD_RGBPACK(
-                ripple_channel(RGB_UNPACK_RED(c), step),
-                ripple_channel(RGB_UNPACK_GREEN(c), step),
-                ripple_channel(RGB_UNPACK_BLUE(c), step));
+            const unsigned rippled = LCD_RGBPACK(ripple_channel(r, step),
+                                                 ripple_channel(g, step),
+                                                 ripple_channel(b, step));
 #if LCD_STRIDEFORMAT == VERTICAL_STRIDE
             ripple_tile[column * RIPPLE_ROWS + row] = FB_SCALARPACK(rippled);
 #else
@@ -716,9 +722,11 @@ static void list_draw_scrollbar(struct screen *display, int w, int h, bool left,
                             MIN(ripple ? 3 : track_w, h));
     const int rest = items - (last - first);
     const int thumb_y = rest > 0 ? (h - thumb_h) * MAX(MIN(first, rest), 0) / rest : 0;
-    /* the theme's: the track from inner to outer, the thumb across */
+    /* the theme's: the track from inner to outer, the thumb across; or the
+       columns of both measured */
     const unsigned char (*track)[3] = ui_theme_scrollbar_track();
     const unsigned *const scrollbar_thumb = ui_theme_scrollbar_thumb();
+    const struct ui_scrollbar_steps *const steps = ui_theme_scrollbar_steps();
     const int d = MAX(track_w - 1, 1);
 
     display->set_drawmode(DRMODE_SOLID);
@@ -727,20 +735,29 @@ static void list_draw_scrollbar(struct screen *display, int w, int h, bool left,
     for (int i = 0; i < track_w; i++)
     {
         const int x = left ? track_w - 1 - i : 1 + i;
-        display->set_foreground(LCD_RGBPACK(
-            track[0][0] + (track[1][0] - track[0][0]) * i / d,
-            track[0][1] + (track[1][1] - track[0][1]) * i / d,
-            track[0][2] + (track[1][2] - track[0][2]) * i / d));
+        const int k = i * UI_SCROLLBAR_THUMB_STEPS / track_w;
+        if (steps)
+            display->set_foreground(LCD_RGBPACK(steps->track[k][0],
+                                                steps->track[k][1],
+                                                steps->track[k][2]));
+        else
+            display->set_foreground(LCD_RGBPACK(
+                track[0][0] + (track[1][0] - track[0][0]) * i / d,
+                track[0][1] + (track[1][1] - track[0][1]) * i / d,
+                track[0][2] + (track[1][2] - track[0][2]) * i / d));
         display->vline(x, 0, h - 1);
         if (ripple)
             continue;
-        display->set_foreground(
-            scrollbar_thumb[i * UI_SCROLLBAR_THUMB_STEPS / track_w]);
+        unsigned c = scrollbar_thumb[k];
+        if (steps)
+            c = LCD_RGBPACK(steps->thumb[k][0], steps->thumb[k][1],
+                            steps->thumb[k][2]);
+        display->set_foreground(c);
         display->vline(x, thumb_y, thumb_y + thumb_h - 1);
     }
     if (ripple)
         draw_rippled_thumb(display, left ? 0 : 1, thumb_y, track_w, thumb_h,
-                           left, scrollbar_thumb);
+                           left, scrollbar_thumb, steps);
 }
 #endif
 

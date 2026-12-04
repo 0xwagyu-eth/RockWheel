@@ -45,6 +45,24 @@
 #define CLASSIC5G_BACKDROP BACKDROP_DIR "/Classic5G_bd.bmp"
 #define CLASSIC5G_FONT     "24-RockWheel-Sans-Bold"
 
+/* Classic (5G)'s scrollbar, a stock 5G's (1.3's) columns as its page
+   measured them: the track's, and the thumb's, whose rows list.c makes
+   lighter and darker in turn (UI_METRIC_SCROLLBAR_RIPPLE) */
+static const struct ui_scrollbar_steps classic5g_scrollbar = {
+    .track = {
+        { 198, 205, 210 }, { 206, 211, 214 }, { 214, 219, 222 },
+        { 214, 223, 231 }, { 222, 227, 231 }, { 223, 232, 239 },
+        { 231, 235, 239 }, { 236, 240, 244 }, { 239, 243, 248 },
+        { 239, 247, 255 },
+    },
+    .thumb = {
+        {  41,  81, 173 }, {  75, 138, 214 }, { 159, 196, 239 },
+        { 148, 189, 238 }, {  93, 158, 231 }, {  99, 166, 243 },
+        { 123, 189, 255 }, { 144, 212, 255 }, { 163, 238, 255 },
+        {  89, 112, 123 },
+    },
+};
+
 /* Classic (5G)'s look, the dark one too until it has one of its own: Dark
    Theme and Night Mode's hours keep its white lists, which its skin draws */
 #define CLASSIC5G_LOOK \
@@ -85,6 +103,7 @@
         .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
         /* Quick Scroll's box black at 74 %, as 1.3's */                   \
         .initial_opacity = 12,                                             \
+        .scrollbar_steps = &classic5g_scrollbar,                           \
     }
 #endif
 
@@ -294,8 +313,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        an album's numbers and lengths in Regular 18; the hints in Inter
        Regular, in lines 20 apart. No pane beside the menus. Now
        Playing's cover flat, as 1.3's.
-       Classic's colours, selection and scrollbar, the hints' blue apart,
-       and the Colour row's colours made of them (accent_update()). Its
+       Classic's colours and selection, the hints' blue apart, a stock 5G's
+       scrollbar (classic5g_scrollbar), and the Colour row's colours made of
+       them (accent_update()). Its
        dark look is the light one (CLASSIC5G_LOOK) */
     [UI_THEME_CLASSIC_5G] = {
         .look = {
@@ -373,12 +393,13 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
         },
+        /* its look's steps' thumb (classic5g_scrollbar), from which a
+           colour's is made (accent_update()) */
         .scrollbar_thumb = {
-            RGB(0x29, 0x51, 0xad), RGB(0x4a, 0x8e, 0xd6),
-            RGB(0xa5, 0xc7, 0xef), RGB(0x94, 0xbe, 0xef),
-            RGB(0x63, 0xa2, 0xe7), RGB(0x6e, 0xac, 0xf7),
-            RGB(0x84, 0xc3, 0xff), RGB(0x9a, 0xdb, 0xff),
-            RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
+            RGB( 41,  81, 173), RGB( 75, 138, 214), RGB(159, 196, 239),
+            RGB(148, 189, 238), RGB( 93, 158, 231), RGB( 99, 166, 243),
+            RGB(123, 189, 255), RGB(144, 212, 255), RGB(163, 238, 255),
+            RGB( 89, 112, 123),
         },
     },
 #endif /* UI_THEME_HAS_CLASSIC_5G */
@@ -1428,6 +1449,7 @@ static const struct ui_accent *accent;
 static unsigned accent_selector[2];
 static unsigned accent_thumb[UI_SCROLLBAR_THUMB_STEPS];
 static unsigned char accent_track[2][2][3];
+static struct ui_scrollbar_steps accent_steps[2];
 /* the pictures' colours seen last and what they came to, by a hash of the
    colour, half for the status line's: a colour no other comes to marks one
    unused, black's to white */
@@ -1525,6 +1547,32 @@ static bool accent_update(void)
             for (int k = 0; k < 3; k++)
                 accent_track[dark][i][k] = rgb[k];
         }
+    /* and a look's measured columns in the colour: the thumb's each, as the
+       thumb's above; the track the one between its ends above, as without
+       them. The measured track's columns are greys some of which are bluer:
+       the colour would tint those alone, a track of stripes */
+    for (int dark = 0; dark < 2; dark++)
+    {
+        const struct ui_scrollbar_steps *const steps =
+            theme->look[dark].scrollbar_steps;
+        if (!steps || !accent)
+            continue;
+        for (int i = 0; i < UI_SCROLLBAR_THUMB_STEPS; i++)
+        {
+            int rgb[3];
+            for (int k = 0; k < 3; k++)
+                rgb[k] = steps->thumb[i][k];
+            accent_rgb(accent, rgb, true, false);
+            for (int k = 0; k < 3; k++)
+            {
+                const int from = accent_track[dark][0][k];
+                const int to = accent_track[dark][1][k];
+                accent_steps[dark].thumb[i][k] = rgb[k];
+                accent_steps[dark].track[i][k] =
+                    from + (to - from) * i / (UI_SCROLLBAR_THUMB_STEPS - 1);
+            }
+        }
+    }
     for (unsigned i = 0; i < ARRAYLEN(accent_seen); i++)
     {
         accent_seen[i].from = LCD_BLACK;
@@ -1927,6 +1975,18 @@ const unsigned char (*ui_theme_scrollbar_track(void))[3]
         return accent_track[global_settings.dark_theme ? 1 : 0];
 #endif
     return ui_theme_look(global_settings.dark_theme)->scrollbar_track;
+}
+
+const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void)
+{
+    const int dark = global_settings.dark_theme ? 1 : 0;
+    const struct ui_scrollbar_steps *const steps =
+        ui_theme_look(dark)->scrollbar_steps;
+#ifdef HAVE_ACCENT
+    if (accent && steps)
+        return &accent_steps[dark];
+#endif
+    return steps;
 }
 
 void ui_theme_set_accent(int colour)
