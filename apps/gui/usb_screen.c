@@ -605,7 +605,7 @@ static void classic_usb_prepare(void)
     ipod_usb_cache_letters(classic_usb_name, font);
 }
 
-#ifdef UI_THEME_HAS_CLASSIC_5G
+#ifdef UI_CLASSIC_5G_POWER
 /* Classic (5G)'s: the name in the title bar's font, the UI's as its skin
    has it, whole letters of it and an ellipsis where it is wider than the
    room the bar's icons leave it, fitted now for the cache; the words in
@@ -1108,7 +1108,7 @@ bool car_screen_show(int percent)
         dieter_car_draw(screen, &words);
     else if (theme == UI_THEME_NEO)
         neo_car_draw(screen, &words);
-#ifdef UI_THEME_HAS_CLASSIC_5G
+#ifdef UI_CLASSIC_5G_POWER
     else if (classic5g_power())
     {
         /* its USB screen's title bar with the name, and its ground */
@@ -1152,7 +1152,7 @@ void car_screen_bar(int percent)
         dieter_car_bar();
         lcd_update_rect(DIETER_CAR_BAR_X, car_bar_y, DIETER_CAR_BAR_W, DIETER_CAR_SEGMENT_H);
     }
-#ifdef UI_THEME_HAS_CLASSIC_5G
+#ifdef UI_CLASSIC_5G_POWER
     else if (classic5g_power())
         classic5g_car_bar(percent);
 #endif
@@ -1571,7 +1571,7 @@ static void charge_draw_classic(struct screen *screen)
                         charge_words < 0 ? NULL : str(charge_words), IPOD_USB_WORDS_FONT);
 }
 
-#ifdef UI_THEME_HAS_CLASSIC_5G
+#ifdef UI_CLASSIC_5G_POWER
 /* Classic (5G)'s: the big battery whole, as a stock 5G's has it at every
    level; on a battery below the disk's safe level "Charging" and its bolt
    too, as it is all a stock 5G shows there */

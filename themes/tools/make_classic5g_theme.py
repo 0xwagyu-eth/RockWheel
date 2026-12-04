@@ -6,8 +6,10 @@ never edited by hand.
     python3 themes/tools/make_classic5g_theme.py
 
 writes themes/Classic-5G/.rockbox: wps/Classic-5G.sbs (the title bar, over
-every list), backdrops/Classic5G_bd.bmp and the pictures in wps/Classic-5G;
-and apps/gui/classic5g_glyphs.h, the lists' chevron, which line.c draws;
+every list) and .wps (Now Playing), backdrops/Classic5G_bd.bmp and the
+pictures in wps/Classic-5G; the same for the iPod photo's screen in
+themes/Classic-5G/220x176/.rockbox (use_photo()); and
+apps/gui/classic5g_glyphs.h, the lists' chevron, which line.c draws;
 apps/gui/classic5g_power_art.h, the USB and charging screens' pictures,
 which classic5g_power.c draws.
 The pictures are classic5g_art.py's; the places are measured on a stock 5G's
@@ -32,6 +34,7 @@ WPS = os.path.join(ROOT, 'wps')
 ART = os.path.join(WPS, NAME)
 FONTS = os.path.join(HERE, '..', 'fonts', '.rockbox', 'fonts')
 TITLE_FONT = '24-RockWheel-Sans-Bold'     # the list's font, font 1 of every skin
+TITLE_SIZE = 'Bold 18'
 LEVEL_FONT = '19-RockWheel-Sans-Bold'     # Battery Percentage
 W, H = 320, 240
 BAR = 24                                  # the title bar's rows, its line the last
@@ -44,6 +47,7 @@ PLAY_XY = A.PLAY_XY
 LOCK_XY = A.LOCK_XY
 TITLE_HALF = 116
 TITLE_GAP = 8                             # between the title and what is right of it
+TITLE_Y = 0                               # its viewport's top, its capitals on rows 6-18
 # Battery Percentage: its ink ending 3 px before the battery, the moon of
 # Night Mode 5 px left of its ink, or of the battery without it; the moon's
 # ink centred on row 11
@@ -249,9 +253,9 @@ def bar_lines(title):
         sfx = '' if i is None else str(i)
         right, moon_x = layout(i)
         x, w = title_vp(right)
-        lines += ['%%Vl(t%s,%d,0,%d,24,1)%%Vf(000000)' % (sfx, x, w), line]
+        lines += ['%%Vl(t%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, BAR - TITLE_Y), line]
         x, w = title_vp(moon_x - MOON_GAP)
-        lines += ['%%Vl(tn%s,%d,0,%d,24,1)%%Vf(000000)' % (sfx, x, w), line]
+        lines += ['%%Vl(tn%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, BAR - TITLE_Y), line]
     lines.append('%xl(N,Status Night.bmp,0,0)')
     moon_y = MOON_MIDDLE - MOON.shape[0] // 2
     for i in [None] + list(range(len(runs))):
@@ -282,12 +286,13 @@ def bar_lines(title):
 def sbs():
     lines = [HEADER.rstrip(),
              '# Classic (5G)\'s title bar over every list, as a stock 5G\'s with 1.3: its gradient and line',
-             '# in the backdrop, the title centred in Bold 18 (the list\'s font), play or pause at the left,',
+             '# in the backdrop, the title centred in %s (the list\'s font), play or pause at the left,'
+             % TITLE_SIZE,
              '# the lock beside it, the battery at the right; Battery Percentage in Bold 14 left of the',
              '# battery, the moon of Night Mode left of that. The lists take the whole width under it.',
              '%wd',
              '%%Fl(2,%s.fnt)' % LEVEL_FONT,
-             '%Vi(wide,0,24,320,216,1)%Vf(000000)%Vb(FFFFFF)',
+             '%%Vi(wide,0,%d,%d,%d,1)%%Vf(000000)%%Vb(FFFFFF)' % (BAR, W, H - BAR),
              '%VI(wide)',
              '# the title; in the main menu «iPod», as stock\'s']
     lines += bar_lines('%?if(%Li, =, 33)<iPod|%Lt>')
@@ -308,7 +313,9 @@ NP_TEXT_X, NP_BASES, NP_RIGHT = 133, (91, 120, 149), 300
 TRACK_X0, TRACK_X1, TRACK_Y = 17, 302, 186
 END_ROWS = [255, 255, 247, 239, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 239, 247, 255]
 NP_TIMES = 227
+TIMES_W = 140
 SHUFFLE_XY = (284, 37)
+SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square', 'Shuffle Icon.bmp')
 TEXT = Font(TITLE_FONT)
 
 
@@ -343,14 +350,21 @@ def np_pictures():
     fill[..., 3] = 255
     write_bmp32(os.path.join(ART, 'Bar Fill.bmp'), [fill])
     np_backdrop()
-    src = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square', 'Shuffle Icon.bmp')
-    with open(src, 'rb') as f, open(os.path.join(ART, 'Shuffle Icon.bmp'), 'wb') as g:
+    with open(SHUFFLE_SRC, 'rb') as f, open(os.path.join(ART, 'Shuffle Icon.bmp'), 'wb') as g:
         g.write(f.read())
 
 
-def text_vp(label, x_ink, base, width, align='%al', font=TEXT, fid=1, first='H'):
+def shuffle_size():
+    """the shuffle glyph's width and height, from its BMP's header"""
+    with open(SHUFFLE_SRC, 'rb') as f:
+        w, h = struct.unpack('<ii', f.read(26)[18:26])
+    return w, abs(h)
+
+
+def text_vp(label, x_ink, base, width, align='%al', font=None, fid=1, first='H'):
     """a viewport for a line whose ink starts at x_ink (of the letter first),
-    its baseline on row base"""
+    its baseline on row base, in font or the list's"""
+    font = font or TEXT
     lb = font.ink(first)[0]
     return '%%Vl(%s,%d,%d,%d,%d,%d)%%Vf(000000)' % (label, x_ink - lb, base - (font.f.ascent - 1), width,
                                                    font.f.height, fid)
@@ -372,8 +386,9 @@ def wps():
     texts = ('%?it<%it|%fn>', '%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>', '%?id<%id|%Sx(Unknown Album)>')
     for base, s_ in zip(NP_BASES, texts):
         lines += [text_vp('info', NP_TEXT_X, base, NP_RIGHT - NP_TEXT_X + 2), '%nx%al' + s_]
+    sw, sh = shuffle_size()
     lines += ['%xl(S,Shuffle Icon.bmp,0,0)',
-              '%%Vl(info,%d,%d,19,20,-)' % SHUFFLE_XY, '%?ps<%xd(S)|>']
+              '%%Vl(info,%d,%d,%d,%d,-)' % (SHUFFLE_XY + (sw, sh)), '%?ps<%xd(S)|>']
     # the bar's fill over the track in the backdrop, from its left end
     lines += ['%%Vl(pb,%d,%d,%d,15,-)' % (TRACK_X0, TRACK_Y, TRACK_X1 - TRACK_X0 + 1),
               '%%pb(0,0,%d,15,Bar Fill.bmp)' % (TRACK_X1 - TRACK_X0 + 1),
@@ -381,9 +396,9 @@ def wps():
     adv = TEXT.advance('0')
     last = TEXT.ink('0')[1]
     right = TRACK_X1 + (adv - 1 - last)
-    lines += [text_vp('pb', TRACK_X0, NP_TIMES, 140, first='0'), '%al%pc',
-              '%%Vl(pb,%d,%d,140,%d,1)%%Vf(000000)' % (right - 139, NP_TIMES - (TEXT.f.ascent - 1),
-                                                         TEXT.f.height),
+    lines += [text_vp('pb', TRACK_X0, NP_TIMES, TIMES_W, first='0'), '%al%pc',
+              '%%Vl(pb,%d,%d,%d,%d,1)%%Vf(000000)' % (right - TIMES_W + 1, NP_TIMES - (TEXT.f.ascent - 1),
+                                                        TIMES_W, TEXT.f.height),
               '%ar-%pr']
     return '\n'.join(lines) + '\n'
 
@@ -536,15 +551,60 @@ def power_h():
             f.write(text)
 
 
-def main():
-    glyphs_h()
-    power_h()
+# --- the iPod photo's 220x176 ------------------------------------------------------
+def use_photo():
+    """the places for the iPod photo's screen. Its skins take the Video's
+    title bar and pictures as they are, not scaled, as Classic's there do
+    (make_classic_220x176.py): the bar's 24 rows cut to the screen's width,
+    the battery 32 px from its right end, the title between the lock and
+    the battery in the list's Bold 14 (ui_theme.c), its capitals on rows
+    7-16. Now Playing's places are the Video's at about 0.7 of their
+    distances: "3 of 10" from x 11, its baseline on row 43; the cover 70 px
+    at (11, 51); the title, the artist and the album from x 93 on rows 69,
+    89 and 109, cut at x 206; the track and its shadow, their 20 rows as
+    they are, from x 12 to 207 at row 134; the times' baseline on row 168;
+    Classic's photo shuffle glyph, its 85 % of the Video's, ending at the
+    track's end"""
+    global ROOT, WPS, ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TEXT
+    global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
+    global NP_TIMES, TIMES_W, SHUFFLE_XY, SHUFFLE_SRC
+    ROOT = os.path.join(HERE, '..', 'Classic-5G', '220x176', '.rockbox')
+    WPS = os.path.join(ROOT, 'wps')
+    ART = os.path.join(WPS, NAME)
+    W, H = 220, 176
+    BATT_XY = (W - 32, A.BATT_XY[1])
+    assert BATT_XY[0] % 4 == A.BATT_XY[0] % 4     # the bar's dither under it the same
+    TITLE_FONT, TITLE_SIZE = '19-RockWheel-Sans-Bold', 'Bold 14'
+    TITLE_HALF = W // 2 - (A.LOCK_XY[0] + 17)     # from x 44, as on the Video
+    TITLE_Y = 2
+    TEXT = Font(TITLE_FONT)
+    NP_COUNT = (11, 43)
+    NP_COVER = (11, 51, 70)
+    NP_TEXT_X, NP_BASES, NP_RIGHT = 93, (69, 89, 109), 206
+    TRACK_X0, TRACK_X1, TRACK_Y = 12, 207, 134
+    NP_TIMES = 168
+    TIMES_W = 96
+    SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps',
+                               'iClassic-Square', 'Shuffle Icon.bmp')
+    sw, sh = shuffle_size()
+    SHUFFLE_XY = (TRACK_X1 + 1 - sw, NP_COUNT[1] - 13)
+
+
+def skins():
     backdrop()
     pictures()
     np_pictures()
     for ext, text in (('sbs', sbs()), ('wps', wps())):
         with open(os.path.join(WPS, NAME + '.' + ext), 'w') as f:
             f.write(text)
+
+
+def main():
+    glyphs_h()
+    power_h()
+    skins()
+    use_photo()
+    skins()
 
 
 if __name__ == '__main__':

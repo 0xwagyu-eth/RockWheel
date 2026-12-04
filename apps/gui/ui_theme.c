@@ -39,11 +39,16 @@
 #endif
 
 #ifdef UI_THEME_HAS_CLASSIC_5G
-/* Classic (5G)'s skins and backdrop (themes/Classic-5G), and its list's
-   font */
+/* Classic (5G)'s skins and backdrop (themes/Classic-5G, on the iPod photo
+   themes/Classic-5G/220x176), and its list's font: Bold 18, on the photo
+   Bold 14 */
 #define CLASSIC5G_SKIN     "Classic-5G"
 #define CLASSIC5G_BACKDROP BACKDROP_DIR "/Classic5G_bd.bmp"
+#ifdef UI_220X176
+#define CLASSIC5G_FONT     "19-RockWheel-Sans-Bold"
+#else
 #define CLASSIC5G_FONT     "24-RockWheel-Sans-Bold"
+#endif
 
 /* Classic (5G)'s scrollbar, a stock 5G's (1.3's) columns as its page
    measured them: the track's, and the thumb's, whose rows list.c makes
@@ -308,11 +313,11 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
     },
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G): a stock 5G's lists with firmware 1.3, in RockWheel
-       Sans: names, values and sections' names in Bold 18, rows of 24 its
-       cell, the capitals 5 rows under a row's top; second lines in Bold 14,
-       an album's numbers and lengths in Regular 18; the hints in Inter
-       Regular, in lines 20 apart. No pane beside the menus. Now
-       Playing's cover flat, as 1.3's.
+       Sans; on the Video names, values and sections' names in Bold 18,
+       rows of 24 its cell, the capitals 5 rows under a row's top; second
+       lines in Bold 14, an album's numbers and lengths in Regular 18; the
+       hints in Inter Regular, in lines 20 apart. No pane beside the
+       menus. Now Playing's cover flat, as 1.3's.
        Classic's colours and selection, the hints' blue apart, a stock 5G's
        scrollbar (classic5g_scrollbar), and the Colour row's colours made of
        them (accent_update()). Its
@@ -326,6 +331,84 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .selector_bevel = true,
         .cover_colours = true,
         .flat_cover = true,
+#ifdef UI_220X176
+        /* The iPod photo's, as Classic's there: the Video's title bar and
+           pictures as they are, not scaled (themes/Classic-5G/220x176); the
+           list in Bold 14 in rows of 19, its cell, eight of them under the
+           bar of 24; a row of two lines 38, four of them. RockWheel Sans has
+           no Regular 14 and no smaller Bold, nor Inter a Regular this small:
+           the values and numbers take Bold 14, the second lines and the
+           album header's lines the nearest Inter files, the hints Classic's
+           there, in a band as wide or wider than Classic's: none cut short
+           where Classic's isn't. The USB and charging screens are
+           Classic's, Cover Flow RockWheel's */
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/15-Inter-SemiBold.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_HEIGHT]           = 0,
+            /* a name's ink from x 5; the capitals 4 rows under a row's
+               top, its descenders a row over its foot */
+            [UI_METRIC_TEXT_INSET]           = 4,
+            [UI_METRIC_ROW_TEXT_DY]          = -1,
+            /* Quick Scroll's box the Video's at Classic's photo's ratio,
+               its letters the same */
+            [UI_METRIC_INITIAL_HEIGHT]       = 73,
+            [UI_METRIC_INITIAL_WIDTH]        = 84,
+            [UI_METRIC_INITIAL_MARGIN]       = 12,
+            [UI_METRIC_INITIAL_RADIUS]       = 8,
+            [UI_METRIC_INITIAL_FLAT]         = 1,
+            [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
+            [UI_METRIC_SELECTION_DITHER]     = 1,
+            [UI_METRIC_ABOUT_LIST]           = 1,
+            [UI_METRIC_CHEVRON_MARGIN]       = 5,
+            [UI_METRIC_LEAD_GAP]             = 6,
+            [UI_METRIC_VALUE_MARGIN]         = 5,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
+            [UI_METRIC_VALUE_GAP]            = 6,
+            /* the hints under a rule across the screen, their first
+               baseline 11 rows under it, the next 16 apart */
+            [UI_METRIC_HINT_X]               = 4,
+            [UI_METRIC_HINT_TOP]             = 1,
+            [UI_METRIC_HINT_PITCH]           = 16,
+            [UI_METRIC_HINT_RULE]            = 2,
+            [UI_METRIC_HINT_WIDE]            = 1,
+            /* 38 px: the name's cell of 19 whole and a row lower, the
+               second line's of 15 four rows under it */
+            [UI_METRIC_NAME_PART_CUT]        = 0,
+            [UI_METRIC_SUBLINE_GAP]          = 4,
+            [UI_METRIC_NAME_TEXT_DY]         = 1,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            /* the cover on columns 0 to 31, the text's cell from 39 */
+            [UI_METRIC_ROW_COVER_GAP]        = 7,
+            [UI_METRIC_NO_PANE]              = 1,
+            /* Classic's photo's header, its name in a line */
+            [UI_METRIC_HEADER_COVER_TOP]     = 4,
+            [UI_METRIC_HEADER_COVER_GAP]     = 7,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 5,
+            [UI_METRIC_HEADER_NAME_TOP]      = 2,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 1,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 1,
+            [UI_METRIC_HEADER_FOOT]          = 2,
+            [UI_METRIC_HEADER_COVER_SIZE]    = 44,
+            [UI_METRIC_HEADER_ONE_LINE]      = 1,
+            [UI_METRIC_VALUES_WITH_NAME]     = 1,
+            [UI_METRIC_CHEVRON_ALL]          = 1,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
+        },
+#else
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/21-Inter-Regular.fnt",
@@ -404,6 +487,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
         },
+#endif /* UI_220X176 */
         /* its look's steps' thumb (classic5g_scrollbar), from which a
            colour's is made (accent_update()) */
         .scrollbar_thumb = {

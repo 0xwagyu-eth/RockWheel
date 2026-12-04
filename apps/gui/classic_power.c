@@ -816,7 +816,7 @@ void classic_car_bar(int percent)
     lcd_update_rect(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H);
 }
 
-#ifdef UI_THEME_HAS_CLASSIC_5G
+#ifdef UI_CLASSIC_5G_POWER
 /* Classic (5G)'s: the block of the disc, the words and the bar in the
    middle of the rows under the title bar, as its mockup (classic-5g
    round 2) placed it; the foot of the words' capitals 17 rows under their
@@ -923,7 +923,7 @@ void classic5g_car_bar(int percent)
     c5g_track(percent);
     lcd_update_rect(C5G_TRACK_X - 1, c5g_track_y, C5G_TRACK_W + 2, C5G_TRACK_ROWS);
 }
-#endif /* UI_THEME_HAS_CLASSIC_5G */
+#endif /* UI_CLASSIC_5G_POWER */
 
 void classic_power_prime(void)
 {

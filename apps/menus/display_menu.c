@@ -354,8 +354,20 @@ MENUITEM_SETTING(moving_cover_item, &global_settings.moving_cover,
 #endif
 #ifdef UI_MAIN_MENU_PANE
 /* the iPod photo's main menu with its pane, or the screen's width: with
-   Album Art off too, as the pane then shows the note */
-MENUITEM_SETTING(menu_pane_item, &global_settings.menu_pane, NULL);
+   Album Art off too, as the pane then shows the note; none in a theme
+   without the pane */
+static int menu_pane_callback(int action,
+                              const struct menu_item_ex *this_item,
+                              struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && ui_metric(UI_METRIC_NO_PANE))
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(menu_pane_item, &global_settings.menu_pane,
+                 menu_pane_callback);
 #endif
 
 /* Appearance, a folder of Settings: all that changes the look, the theme

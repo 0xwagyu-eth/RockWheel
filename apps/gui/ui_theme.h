@@ -40,13 +40,16 @@
    Classic (5G)'s (UI_METRIC_NO_PANE): the song's cover (menu_cover.c), or
    the Photos collage (photos_panel.c). */
 #define UI_MENU_PANE
-/* Classic (5G), a stock 5G's look with firmware 1.3 in RockWheel Sans
-   (themes/tools/make_classic5g_theme.py), on the Video; the iPod photo's
-   to come with an entry of its own in each theme's table (ui_theme.c,
-   line.c, cover_caution.c) and a value of the Theme setting
-   (settings_list.c) */
-#define UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s USB and charging screens and Cover Flow's title bar, drawn
+   by the core at the Video's places (classic5g_power.c); the iPod photo has
+   Classic's (UI_METRIC_POWER_5G 0) */
+#define UI_CLASSIC_5G_POWER
 #endif
+/* Classic (5G), a stock 5G's look with firmware 1.3 in RockWheel Sans
+   (themes/tools/make_classic5g_theme.py), on either screen: an entry in
+   each theme's table (ui_theme.c, line.c, cover_caution.c) and a value of
+   the Theme setting (settings_list.c) */
+#define UI_THEME_HAS_CLASSIC_5G
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
    plugins read, has their numbers, config.cfg their names */

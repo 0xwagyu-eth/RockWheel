@@ -22,7 +22,7 @@
 #include <stdbool.h>
 #include "ui_theme.h"
 
-#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 /* Classic (5G)'s USB and charging screens as a stock 5G's
    (classic5g_power.c), in place of Classic's (classic_power.c) where the
    theme has them (UI_METRIC_POWER_5G). The draws draw into the whole

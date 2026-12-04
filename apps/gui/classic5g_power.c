@@ -32,7 +32,7 @@
 #include "config.h"
 #include "classic5g_power.h"
 
-#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 #include "system.h"
 #include "lcd.h"
 #include "font.h"

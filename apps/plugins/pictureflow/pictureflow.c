@@ -681,7 +681,7 @@ static struct slide_data right_slides[MAX_SLIDES_COUNT];
    neighbour's start. RockWheel's open and close an album, as from the
    middle one at rest. */
 #define PF_STOCK
-#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 #define PF_STOCK_BAR /* the skin's title bar, drawn by the core */
 #endif
 #define STOCK_EYE       160
@@ -7439,10 +7439,10 @@ static bool init(void)
     wants_to_quit = false;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
     pf_light = !rb->global_settings->dark_theme;
-#ifdef PF_STOCK
+#ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G)'s look, light with Dark Theme too until it has a dark
-       one of its own */
-    if (stock_motion)
+       one of its own: on the iPod photo too, without the stock motion */
+    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G)
         pf_light = RGB_UNPACK_GREEN(rb->ui_colour(UI_COLOUR_GROUND)) >= 128;
 #endif
 #endif

@@ -898,7 +898,8 @@ sub buildzip {
         %fonts_taken = map { $_ => 1 } qw(12-Inter-SemiBold 14-Inter-Bold
             14-Inter-Medium 14-Inter-SemiBold 15-Inter-Medium 15-Inter-SemiBold
             17-Inter-Bold 53-Inter-Letters 16-GNU-Unifont
-            64-Inter-Digits 25-Inter-Unit);
+            64-Inter-Digits 25-Inter-Unit
+            19-RockWheel-Sans-Bold 36-RockWheel-Sans-Letters);
     }
     theme_install($temp_dir, $width, $height, \%fonts_taken, @themedirs);
 

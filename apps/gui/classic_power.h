@@ -61,7 +61,7 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       const char *line0, const char *line1, int font, int percent);
 /* its bar again at percent; the display's rectangle updated */
 void classic_car_bar(int percent);
-/* Classic (5G)'s, on the Video (UI_THEME_HAS_CLASSIC_5G), over its USB
+/* Classic (5G)'s, on the Video (UI_CLASSIC_5G_POWER), over its USB
    screen's title bar and ground (classic5g_power.h's classic5g_car_frame()):
    the battery in that bar at the level, the disc with the car, the words in
    font in black, and Now Playing's bar at percent */

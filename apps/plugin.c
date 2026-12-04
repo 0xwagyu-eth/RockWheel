@@ -64,7 +64,7 @@
 #include "album_header.h"
 #include "album_years.h"
 #endif
-#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 #include "classic5g_power.h"
 #endif
 
@@ -1033,7 +1033,7 @@ static const struct plugin_api rockbox_api = {
 #ifdef HAVE_TAGCACHE
     tagcache_find_entry,
 #endif
-#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
     classic5g_title_bar,
     classic5g_title_bar_state,
 #endif
