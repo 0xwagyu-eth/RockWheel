@@ -6888,9 +6888,18 @@ static char frame_path[64];     /* where the frame is from, "" for none */
 static uint32_t frame_offset;
 /* whether frame_buf is noise (cover_noise.h): -1 not told yet */
 static int8_t frame_noise = -1;
-/* the frames the slides' making found noise, and the first slide of one,
-   from 1: for its note in health.log */
-static uint32_t noise_frames, noise_first;
+/* The albums found with covers of noise, for health.log: how many, and the
+   first NOISE_NAMED of them by their slides, from 1, each once */
+#define NOISE_NAMED 4
+struct noise_albums
+{
+    uint32_t count;
+    uint32_t slide[NOISE_NAMED];
+};
+/* the frames the slides' making found noise, and the albums they were of */
+static uint32_t noise_frames;
+static struct noise_albums noise_made;
+static void noise_album_add(struct noise_albums *n, uint32_t i);
 static bool stride_noise(const fb_data *pixels, int width, int height);
 /* one at a time: PictureFlow takes covers while playback does, the slides
    are made meanwhile, and the frame read last is shared */
@@ -8283,8 +8292,8 @@ static int make_slide(int fd, int index_fd, uint32_t i, uint64_t key,
     if (empty)
         health_tally("cover slides with an empty frame");
     noise_frames += noisy;
-    if (noisy && !noise_first)
-        noise_first = i + 1;
+    if (noisy)
+        noise_album_add(&noise_made, i);
     if (!frame && failed)
         return MAKE_FAILED;
     const int none = noisy ? MAKE_NOISE : MAKE_EMPTY;
@@ -8521,36 +8530,93 @@ static void remade_note(uint32_t i)
     close(fd);
 }
 
-/* The album of slide i, for health.log: of a song of it, by the database
-   in memory; "?" without. Through every song's path: once a making, and
+/* slide i, from 0, among the albums of noise, once */
+static void noise_album_add(struct noise_albums *n, uint32_t i)
+{
+    for (uint32_t k = 0; k < MIN(n->count, (uint32_t)NOISE_NAMED); k++)
+    {
+        if (n->slide[k] == i + 1)
+            return;
+    }
+    if (n->count < NOISE_NAMED)
+        n->slide[n->count] = i + 1;
+    n->count++;
+}
+
+/* the room for an album's name as health.log has it, its terminator
+   included: the name 39 bytes at most, a longer one cut at a character's
+   first byte, with "..." */
+#define NOISE_ALBUM_SHOWN 40
+
+/* The albums of n's slides, for health.log, "A; B", "the first 4: A; B; C;
+   D" past those named: of a song of each, by the database in memory; "?"
+   for one without. Through every song's path once: after a making, and
    only when one was noise. */
-static void slide_album(uint32_t i, char *buf, size_t size)
+static void noise_albums_text(const struct noise_albums *n, char *buf,
+                              size_t size)
 {
     static struct tagcache_search tcs;
-    static char path[MAX_PATH];
-    strmemccpy(buf, "?", size);
-    uint64_t hash = 0;
-    if (art_index.handle <= 0)
-        return;
-    const struct art_entry *e = core_get_data_pinned(art_index.handle);
-    for (uint32_t k = 0; k < art_index.count && !hash; k++)
+    static char path[MAX_PATH], album[MAX_PATH];
+    static char names[NOISE_NAMED][NOISE_ALBUM_SHOWN];
+    uint64_t hash[NOISE_NAMED] = { 0 };
+    const int named = MIN(n->count, (uint32_t)NOISE_NAMED);
+    for (int k = 0; k < named; k++)
+        strcpy(names[k], "?");
+
+    /* a song of each, by the index's entries that have its slide */
+    if (art_index.handle > 0)
     {
-        if (e[k].slide == i + 1)
-            hash = e[k].hash;
-    }
-    core_put_data_pinned((void *)e);
-    if (!hash || !tagcache_search(&tcs, tag_filename))
-        return;
-    while (tagcache_get_next(&tcs, path, sizeof(path)))
-    {
-        if (itunesdb_path_hash(path) == hash)
+        const struct art_entry *e = core_get_data_pinned(art_index.handle);
+        for (uint32_t j = 0; j < art_index.count; j++)
         {
-            if (!tagcache_retrieve(&tcs, tcs.idx_id, tag_album, buf, size))
-                strmemccpy(buf, "?", size);
-            break;
+            for (int k = 0; k < named; k++)
+            {
+                if (!hash[k] && e[j].slide == n->slide[k])
+                    hash[k] = e[j].hash;
+            }
         }
+        core_put_data_pinned((void *)e);
     }
-    tagcache_search_finish(&tcs);
+    int left = 0;
+    for (int k = 0; k < named; k++)
+        left += hash[k] != 0;
+    if (left && tagcache_search(&tcs, tag_filename))
+    {
+        while (left && tagcache_get_next(&tcs, path, sizeof(path)))
+        {
+            const uint64_t h = itunesdb_path_hash(path);
+            for (int k = 0; k < named; k++)
+            {
+                if (!hash[k] || hash[k] != h)
+                    continue;
+                if (tagcache_retrieve(&tcs, tcs.idx_id, tag_album, album,
+                                      sizeof(album)))
+                {
+                    /* cut where a character begins */
+                    size_t len = strlen(album);
+                    if (len >= NOISE_ALBUM_SHOWN)
+                    {
+                        len = NOISE_ALBUM_SHOWN - 4;
+                        while (len && (album[len] & 0xc0) == 0x80)
+                            len--;
+                        strcpy(album + len, "...");
+                    }
+                    strmemccpy(names[k], album, sizeof(names[k]));
+                }
+                hash[k] = 0; /* its song found */
+                left--;
+            }
+        }
+        tagcache_search_finish(&tcs);
+    }
+
+    int len = 0;
+    buf[0] = '\0';
+    if (n->count > NOISE_NAMED)
+        len = snprintf(buf, size, "the first %d: ", NOISE_NAMED);
+    for (int k = 0; k < named && len < (int)size; k++)
+        len += snprintf(buf + len, size - len, "%s%s", k ? "; " : "",
+                        names[k]);
 }
 
 void itunesdb_make_slides(volatile int *done, volatile int *total,
@@ -8595,14 +8661,17 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
     struct noise_pass pass;
     const bool passing = noise_pass_due(&pass);
     long pass_ticks = 0;
-    uint32_t pass_looked = 0, pass_found = 0, pass_first = 0, at = 0;
+    uint32_t pass_looked = 0, pass_found = 0, at = 0;
+    /* the albums of the slides it found, for health.log */
+    struct noise_albums pass_albums = { 0 };
     /* the first slide found noise whose making failed: looked at again */
     uint32_t redo = UINT32_MAX;
     /* the songs of an album found noise, or no longer so, have their covers
        made of their own pictures, or no longer: by the covers' making, which
        is then due */
     bool noise_changed = false;
-    noise_frames = noise_first = 0;
+    noise_frames = 0;
+    memset(&noise_made, 0, sizeof(noise_made));
     if (total)
         *total = count;
     cpu_boost(true);
@@ -8675,8 +8744,7 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
             {
                 pass_found++;
                 record = 0;
-                if (!pass_first)
-                    pass_first = i + 1;
+                noise_album_add(&pass_albums, i);
             }
         }
         if (!check_all && in_file && record && !older
@@ -8710,8 +8778,7 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
             {
                 made = false;
                 pass_found++;
-                if (!pass_first)
-                    pass_first = i + 1;
+                noise_album_add(&pass_albums, i);
             }
         }
         /* its colour taken as it is only with a record: one that says not
@@ -8819,12 +8886,15 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
     }
     else if (!stopped && !nospace)
         slides_left_short(failures);
-    char album[64];
+    /* the albums named, NOISE_NAMED of NOISE_ALBUM_SHOWN bytes at most:
+       each line within health_note()'s */
+    char albums[NOISE_NAMED * (NOISE_ALBUM_SHOWN + 2) + 16];
     if (noise_frames)
     {
-        slide_album(noise_first - 1, album, sizeof(album));
-        health_note("covers: %lu frames looked like noise, the first %s",
-                    (unsigned long)noise_frames, album);
+        noise_albums_text(&noise_made, albums, sizeof(albums));
+        health_note("covers: %lu frames looked like noise, of %lu albums: %s",
+                    (unsigned long)noise_frames,
+                    (unsigned long)noise_made.count, albums);
     }
     if (passing)
     {
@@ -8852,18 +8922,23 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
         if (why && ++pass.tries >= NOISE_TRIES)
             pass.done = 1;
         whole_file_write(NOISE_FILE, &pass, sizeof(pass));
-        if (pass_first)
-            slide_album(pass_first - 1, album, sizeof(album));
         health_note("covers: the check for noise of the slides made before %s%s"
-                    "%s, %lu looked at, %lu made again%s%s, the check %ld ms",
+                    "%s, %lu looked at, %lu made again, the check %ld ms",
                     !why && pass.done ? "done"
                     : why && pass.done ? "given up"
                     : why ? "left short, to go on at the next Updating Library"
                     : "cut short, to go on at the next Updating Library",
                     why ? ": " : "", why ? why : "",
                     (unsigned long)pass_looked, (unsigned long)pass_found,
-                    pass_first ? ", the first " : "", pass_first ? album : "",
                     (long)(pass_ticks * 1000 / HZ));
+        /* on a line of their own: the check's is long already */
+        if (pass_albums.count)
+        {
+            noise_albums_text(&pass_albums, albums, sizeof(albums));
+            health_note("covers: the slides the check found made of noise"
+                        " were of %lu albums: %s",
+                        (unsigned long)pass_albums.count, albums);
+        }
     }
     /* The covers' making at this Updating Library, for those songs; and for
        the albums of songs both Finder's and copied, whose cover of ours is
