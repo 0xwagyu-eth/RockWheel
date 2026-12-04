@@ -10079,11 +10079,45 @@ static void fix_ramcache(void* old_addr, void* new_addr)
         tcramcache.hdr->tags[i] += offpos;
 }
 
+/* The bytes before hdr in its allocation (tcrc_place_hdr()), which
+   tc_stat.ramcache_allocated is counted after: that, and so the kinds and
+   the names' bits at the allocation's end, are reckoned from hdr */
+static size_t tcrc_pad;
+
+#ifdef HAVE_CPU_CACHE_ALIGN
+#define TCRC_PAD_ROOM CACHEALIGN_SIZE
+#else
+#define TCRC_PAD_ROOM 0
+#endif
+
+/* hdr placed in its allocation so that the master index's entries are
+   cache-aligned. A read's whole sectors go straight into its buffer
+   (file.c), by DMA only if that memory is cache-aligned (ata_dma_setup()),
+   else by PIO, about three times as long a sector on the iPod Video. Each of
+   load_tagcache()'s reads starts at file offset 32 (the header) plus a
+   multiple of 512 entries of 104 bytes, so its first whole sector lands 480
+   bytes in: cache-aligned when the entries are. buflib's allocations are
+   only word-aligned, and a move can change that, so it is done again at
+   each load, with the allocation pinned. The header is cleared when it
+   moves: the load sets it. */
+static void tcrc_place_hdr(void)
+{
+    char *base = (char *)tcramcache.hdr - tcrc_pad;
+    char *at = base + offsetof(struct ramcache_header, indices);
+    const size_t pad = (char *)CACHEALIGN_UP(at) - at;
+    if (pad == tcrc_pad)
+        return;
+    tc_stat.ramcache_allocated += (ssize_t)tcrc_pad - (ssize_t)pad;
+    tcrc_pad = pad;
+    tcramcache.hdr = (struct ramcache_header *)(base + pad);
+    memset(tcramcache.hdr, 0, sizeof(struct ramcache_header));
+}
+
 static int move_cb(int handle, void* current, void* new)
 {
     (void)handle;
     fix_ramcache(current, new);
-    tcramcache.hdr = new;
+    tcramcache.hdr = (struct ramcache_header *)((char *)new + tcrc_pad);
     return BUFLIB_CB_OK;
 }
 
@@ -10097,6 +10131,7 @@ static bool allocate_tagcache(void)
     tc_stat.ramcache_allocated = 0;
     tcramcache.handle = 0;
     tcramcache.hdr = NULL;
+    tcrc_pad = 0;
     ram_kinds_count = 0;
     music_names_room = 0;
 
@@ -10113,7 +10148,8 @@ static bool allocate_tagcache(void)
      * some extra space for alignment fixes.
      */
     size_t alloc_size = tcmh.tch.datasize + 256 + TAGCACHE_RESERVE +
-        sizeof(struct ramcache_header) + TAG_COUNT*sizeof(void *);
+        sizeof(struct ramcache_header) + TAG_COUNT*sizeof(void *)
+        + TCRC_PAD_ROOM;
 #ifdef HAVE_DIRCACHE
     alloc_size += tcmh.tch.entry_count*sizeof(struct dircache_fileref);
 #endif
@@ -10132,6 +10168,7 @@ static bool allocate_tagcache(void)
     music_names_room = names_room;
 
     memset(tcramcache.hdr, 0, sizeof(struct ramcache_header));
+    tcrc_place_hdr();
     memcpy(&current_tcmh, &tcmh, sizeof current_tcmh);
     logf("tagcache: %d bytes allocated.", tc_stat.ramcache_allocated);
     /* Not the room for the files' names too, here at the start: as much again
@@ -10180,6 +10217,7 @@ static bool tagcache_dumpload(void)
     tcramcache.handle = handle;
     tcrc_buffer_lock();
     tcramcache.hdr = core_get_data(handle);
+    tcrc_pad = 0; /* the dump is of the bytes from hdr on */
     rc = read(fd, tcramcache.hdr, shdr.tc_stat.ramcache_allocated);
     tcrc_buffer_unlock();
 
@@ -10245,8 +10283,7 @@ static bool load_tagcache(void)
      * may become corrupt. */
 
     bool ok = false;
-    ssize_t bytesleft = tc_stat.ramcache_allocated - sizeof(struct ramcache_header)
-                        - ram_kinds_count - music_names_room;
+    ssize_t bytesleft;
     int fd;
 
     /* a commit borrowed the whole of it; each entry's is set as it loads */
@@ -10260,6 +10297,11 @@ static bool load_tagcache(void)
     logf("loading tagcache to ram...");
 
     tcrc_buffer_lock(); /* lock for the rest of the scan, simpler to handle */
+    /* pinned: the index's entries cache-aligned for DMA, as a move may have
+       left them not; the room counted after that, from hdr */
+    tcrc_place_hdr();
+    bytesleft = tc_stat.ramcache_allocated - sizeof(struct ramcache_header)
+                - ram_kinds_count - music_names_room;
 
     fd = open_db_fd(TAGCACHE_FILE_MASTER, O_RDONLY);
     if (fd < 0)
@@ -13844,7 +13886,11 @@ static void count_songs(void)
        free between scans and commits */
     struct master_header hdr;
     struct index_entry *entries = (struct index_entry *)tagr_buf;
-    const int per = sizeof(tagr_buf) / sizeof(struct index_entry);
+    /* even: two entries are 208 bytes, thirteen cache lines, so every read
+       starts at a file offset that is a multiple of 16, its whole sectors
+       landing cache-aligned in tagr_buf, by DMA (tcrc_place_hdr()); with
+       157 every other read went by PIO */
+    const int per = (sizeof(tagr_buf) / sizeof(struct index_entry)) & ~1;
     int fd = open_master_fd(&hdr, false);
     if (fd < 0)
         return;
