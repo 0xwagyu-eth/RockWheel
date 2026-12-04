@@ -761,6 +761,21 @@ static void list_draw_scrollbar(struct screen *display, int w, int h, bool left,
 }
 #endif
 
+void list_draw_scrollbar_in(struct screen *display, struct viewport *vp,
+                            bool left, int items, int first, int last)
+{
+    struct viewport *was = display->set_viewport(vp);
+#ifdef HAVE_LCD_COLOR
+    if (display->screen_type == SCREEN_MAIN)
+        list_draw_scrollbar(display, vp->width, vp->height, left, items,
+                            first, last);
+    else
+#endif
+    gui_scrollbar_draw(display, left ? 0 : 1, 0, vp->width - 1, vp->height,
+                       items, first, last, VERTICAL);
+    display->set_viewport(was);
+}
+
 static const struct gui_synclist *empty_list;
 static const unsigned char *empty_text;
 

@@ -355,6 +355,10 @@ enum ui_metric {
        4x4 ordered dither, each pixel by its place on the screen (line.c),
        as a stock 5G's: Classic (5G)'s; 0 each row one colour */
     UI_METRIC_SELECTION_DITHER,
+    /* 1: About a list as a stock 5G's (about_screen.c), the iPod's name in
+       its first row, then a row a figure, the wheel scrolling it: Classic
+       (5G)'s; 0 its cards */
+    UI_METRIC_ABOUT_LIST,
     UI_METRIC_COUNT
 };
 

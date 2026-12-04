@@ -30,7 +30,14 @@
    Battery and On Battery, read at each draw of the second card, which
    follows them while it shows; the sizes by kind were counted at Updating
    Library (disk_use.c), not now. Nothing is allocated, so it opens while
-   music plays. */
+   music plays.
+   Or, in Classic (5G) (UI_METRIC_ABOUT_LIST), a list as a stock 5G's:
+   the name in the middle of the first row, then a figure a row, stock's
+   first (Songs, Photos, Capacity, Free, Version, Serial, Model, Format),
+   then the others; no capacity bar and no cards, the wheel scrolling the
+   rows a row a step, Select doing nothing and Next and Previous the
+   music's, as in a list. Its battery rows follow the battery as the second
+   card's. */
 
 #include "config.h"
 #include <stdio.h>
@@ -113,7 +120,7 @@
 #define COLUMN_GAP      12  /* between the legend's columns */
 #define ROWS_FOOT_GAP   3   /* the least between the last row and the dots */
 #define CARDS           3
-#define MAX_ROWS        7
+#define MAX_ROWS        17  /* a card's, or the list's all */
 #define GLOSS_PCT       35  /* Classic's bar: white over its top part */
 /* a kind's colour as near as this to the theme's accent in hue, in
    degrees, the kind takes another */
@@ -710,6 +717,144 @@ static void draw(int card)
     display->set_viewport(last);
 }
 
+/** the list **/
+
+/* the list's rows, the name's first with no value */
+static int list_rows(struct row *rows)
+{
+    int n = 0;
+    char value[40];
+    const uint64_t size = (uint64_t)about.size_kib * 1024;
+    const uint64_t free_bytes = (uint64_t)about.free_kib * 1024;
+    const uint64_t used = size > free_bytes ? size - free_bytes : 0;
+    n = add_row(rows, n, about.name, "");
+    n = add_number(rows, n, LANG_SONGS, about.songs);
+    n = add_number(rows, n, LANG_PHOTOS, about.photos);
+    capacity_text(value, sizeof(value), size);
+    n = add_row(rows, n, str(LANG_ABOUT_CAPACITY), value);
+    size_text(value, sizeof(value), free_bytes);
+    n = add_row(rows, n, str(LANG_ABOUT_FREE), value);
+    n = add_row(rows, n, str(LANG_ABOUT_VERSION), rbversion);
+    if (about.serial[0])
+        n = add_row(rows, n, str(LANG_ABOUT_SERIAL), about.serial);
+    if (about.model[0])
+        n = add_row(rows, n, str(LANG_ABOUT_MODEL), about.model);
+    /* the iPod's disk is FAT32, which a stock iPod calls so */
+    n = add_row(rows, n, str(LANG_ABOUT_FORMAT), "Windows");
+    n = add_number(rows, n, LANG_ARTISTS, about.artists);
+    n = add_number(rows, n, LANG_ALBUMS, about.albums);
+    if (about.kinds)
+    {
+        /* as the cards' bar has them: the photos' space in neither */
+        const uint64_t audio = MIN(about.audio, used);
+        const uint64_t photos = MIN(about.photo_bytes, used - audio);
+        size_text(value, sizeof(value), audio);
+        n = add_row(rows, n, str(LANG_ABOUT_AUDIO), value);
+        size_text(value, sizeof(value), used - audio - photos);
+        n = add_row(rows, n, str(LANG_ABOUT_OTHER), value);
+    }
+    if (battery_level() >= 0)
+    {
+        snprintf(value, sizeof(value), "%d %%", battery_level());
+        n = add_row(rows, n, str(LANG_BATTERY_MENU), value);
+    }
+    if (!charger_inserted())
+    {
+        update_runtime();
+        snprintf(value, sizeof(value), "%d:%02d",
+                 global_status.runtime / 3600, global_status.runtime / 60 % 60);
+        n = add_row(rows, n, str(LANG_ABOUT_ON_BATTERY), value);
+    }
+    if (about.synced)
+    {
+        format_date_text(value, sizeof(value), DATE_DAY_MONTH_YEAR,
+                         about.sync.tm_year + 1900, about.sync.tm_mon + 1,
+                         about.sync.tm_mday);
+        n = add_row(rows, n, str(LANG_ABOUT_LAST_SYNC), value);
+    }
+    n = add_row(rows, n, "Rockbox", ABOUT_ROCKBOX);
+    return n;
+}
+
+/* the first row the list can start at, that leaves none empty under it,
+   kept by draw_list() for the wheel's click */
+static int list_last_first;
+
+/* the rows from first that fit, in the list's font and row height, each a
+   name and its value as the theme's settings: the value whole at the end
+   in their colour, the name cut short before it; the theme's scrollbar
+   beside them where they don't all fit, as a list's. Mirrored right to
+   left in the rows' columns, the bar where the setting has it. The first
+   row drawn, which a row gone (On Battery's on a charger) may have moved */
+static int draw_list(int first)
+{
+    struct screen *display = &screens[SCREEN_MAIN];
+    struct viewport *last = display->set_viewport(&vp);
+    display->clear_viewport();
+
+    struct row rows[MAX_ROWS];
+    const int n = list_rows(rows);
+    const int name_font = font_of(UI_FONT_LIST);
+    const int value_font = font_of(UI_FONT_MENU_VALUE);
+    const struct font *nf = font_get(name_font), *vf = font_get(value_font);
+    const int row_h = ui_metric(UI_METRIC_ROW_HEIGHT) > 0
+                      ? ui_metric(UI_METRIC_ROW_HEIGHT) : (int)nf->height;
+    const int shown = MAX(vp.height / row_h, 1);
+    list_last_first = MAX(n - shown, 0);
+    first = MAX(MIN(first, list_last_first), 0);
+    const bool bar = n > shown && global_settings.list_scrollbar
+                     && global_settings.scrollbar != SCROLLBAR_OFF
+                     && !ui_metric(UI_METRIC_SCROLLBAR_CAPSULE)
+                     && !ui_metric(UI_METRIC_SCROLLBAR_LINE);
+    const bool bar_left = global_settings.scrollbar == SCROLLBAR_LEFT;
+    const int rows_w = vp.width - (bar ? SCROLLBAR_WIDTH : 0);
+    const int rows_x = bar && bar_left ? SCROLLBAR_WIDTH : 0;
+    /* a place in the rows' columns as text() takes it, which mirrors it in
+       the viewport's */
+    const int from = rtl ? vp.width - rows_x - rows_w : rows_x;
+    const int inset = ui_metric(UI_METRIC_TEXT_INSET);
+    const int margin = ui_metric(UI_METRIC_VALUE_MARGIN);
+    const int gap = ui_metric(UI_METRIC_VALUE_GAP);
+    const unsigned text_c = ui_colour(UI_COLOUR_TEXT);
+    const unsigned value_c = ui_theme_settings_value();
+    char fitted[MAX_PATH];
+    for (int i = 0; i < shown && first + i < n; i++)
+    {
+        const struct row *r = &rows[first + i];
+        const int y = vp.y + i * row_h + (row_h - (int)nf->height) / 2
+                      + ui_metric(UI_METRIC_ROW_TEXT_DY);
+        if (first + i == 0)
+        {
+            /* the name in the middle */
+            const char *name = line_fit(r->name, name_font, rows_w - 2 * inset,
+                                        fitted, sizeof(fitted));
+            if (name)
+                text(name_font,
+                     from + (rows_w - text_width(name_font, name)) / 2, y,
+                     name, text_c);
+            continue;
+        }
+        const int value_x = rows_w - margin - text_width(value_font, r->value);
+        const char *name = line_fit(r->name, name_font, value_x - gap - inset,
+                                    fitted, sizeof(fitted));
+        if (name)
+            text(name_font, from + inset, y, name, text_c);
+        text(value_font, from + value_x, y + nf->ascent - vf->ascent,
+             r->value, value_c);
+    }
+    if (bar)
+    {
+        struct viewport b = vp;
+        b.x = vp.x + (bar_left ? 0 : rows_w);
+        b.width = SCROLLBAR_WIDTH;
+        list_draw_scrollbar_in(display, &b, bar_left, n, first, first + shown);
+    }
+    display->set_viewport(&vp);
+    display->update_viewport();
+    display->set_viewport(last);
+    return first;
+}
+
 static void read_about(void)
 {
     memset(&about, 0, sizeof(about));
@@ -737,17 +882,19 @@ static void read_about(void)
 #endif
 }
 
-/* the wheel clicks for nothing, as it does nothing */
+/* the cards' wheel clicks for nothing, as it does nothing; the list's
+   where it moves the rows, the first now at data */
 static bool click(int action, void *data)
 {
-    (void)data;
+    const int *first = data;
     switch (action)
     {
         case ACTION_STD_NEXT:
         case ACTION_STD_NEXTREPEAT:
+            return first && *first < list_last_first;
         case ACTION_STD_PREV:
         case ACTION_STD_PREVREPEAT:
-            return false;
+            return first && *first > 0;
         default:
             return true;
     }
@@ -773,17 +920,21 @@ bool about_screen(void)
     /* every place set here, mirrored by place() right to left */
     vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
 
-    int card = 0;
+    const bool list = ui_metric(UI_METRIC_ABOUT_LIST);
+    int card = 0, first = 0;
     int seen = battery_seen();
     bool done = false, usb = false, redraw = true;
     while (!done)
     {
         if (redraw)
         {
-            draw(card);
+            if (list)
+                first = draw_list(first);
+            else
+                draw(card);
             redraw = false;
         }
-        keyclick_set_callback(click, NULL);
+        keyclick_set_callback(click, list ? &first : NULL);
         const int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK, HZ / 2);
         /* a remote's Next and Previous, a dock's or the Radio Remote's, the
            music's as in a list: its user isn't looking at the screen */
@@ -798,12 +949,24 @@ bool about_screen(void)
                in a list */
             case ACTION_STD_OK:
             case ACTION_LIST_SKIPNEXT:
-                card = (card + 1) % CARDS;
-                redraw = true;
+                if (!list)
+                {
+                    card = (card + 1) % CARDS;
+                    redraw = true;
+                }
+                /* the list's Next and Previous the music's, as a list's;
+                   its Select nothing, as a stock 5G's */
+                else if (action == ACTION_LIST_SKIPNEXT)
+                    gui_list_skip_track(action);
                 break;
             case ACTION_LIST_SKIPPREV:
-                card = (card + CARDS - 1) % CARDS;
-                redraw = true;
+                if (!list)
+                {
+                    card = (card + CARDS - 1) % CARDS;
+                    redraw = true;
+                }
+                else
+                    gui_list_skip_track(action);
                 break;
             case ACTION_STD_CANCEL:
                 done = true;
@@ -828,15 +991,28 @@ bool about_screen(void)
                 redraw = true;
                 break;
             case ACTION_NONE:
-                /* the battery's level, its time on it, a charger */
-                if (card == 1 && battery_seen() != seen)
+                /* the battery's level, its time on it, a charger: the
+                   second card's rows, the list's */
+                if ((list || card == 1) && battery_seen() != seen)
                     redraw = true;
                 seen = battery_seen();
                 break;
             case ACTION_STD_NEXT:
             case ACTION_STD_NEXTREPEAT:
+                /* the list a row on, the cards nothing */
+                if (list && first < list_last_first)
+                {
+                    first++;
+                    redraw = true;
+                }
+                break;
             case ACTION_STD_PREV:
             case ACTION_STD_PREVREPEAT:
+                if (list && first > 0)
+                {
+                    first--;
+                    redraw = true;
+                }
                 break;
             default:
                 if (default_event_handler(action) == SYS_USB_CONNECTED)

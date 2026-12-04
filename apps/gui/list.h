@@ -357,6 +357,12 @@ extern void gui_synclist_set_explicit_callback(struct gui_synclist * lists,
    selection's side leaves less than the theme's gap: less than a block's
    margin. For a block measuring its texts before the list is drawn */
 extern int list_scrollbar_room(struct gui_synclist *list, int rows);
+/* The theme's scrollbar as a list's, in the whole of the viewport given
+   (SCROLLBAR_WIDTH wide), left its line on the right: for a screen of rows
+   of its own, About's list (about_screen.c). Of items, first to last
+   shown */
+extern void list_draw_scrollbar_in(struct screen *display, struct viewport *vp,
+                                   bool left, int items, int first, int last);
 /* Rows of two lines, their height that of the name's part and the second
    line's, in its font (list_two_lines_height()); and their covers */
 extern void gui_synclist_set_subline_callback(struct gui_synclist * lists,
