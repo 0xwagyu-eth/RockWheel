@@ -22,6 +22,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <stddef.h>
+
 /* The rules of a live smart playlist of iTunesDB (mhod 50 and 51), as far as
    the iPod keeps them up to date itself: by ratings, plays, when last played,
    length and kind, as the stock firmware does */
@@ -64,5 +66,40 @@ bool smart_rules_supported(const struct smart_rules *rules);
 void smart_update_after_import(void);
 void smart_update_at_boot(void);
 bool smart_prepare(const char *file);
+
+/* The iPod's own smart playlists, beside Finder's: a playlist of Playlists,
+   not the import's, whose file begins with "#EXTM3U" and then SMART_OWN_HEAD
+   and its conditions, which may go on over lines beginning SMART_OWN_MORE
+   (smart_playlists.c has their form). Their songs worked out as Finder's
+   are, by the database and the clock, into their indexes, at the same
+   times; their files written from those as Finder's are, the conditions
+   kept; a live one whose head has a line longer than the firmware writes,
+   as one made by hand may, written in the firmware's lines at Updating
+   Library's next whole pass, even with its songs in order. The import takes
+   a file for its own by the mark on its second line, or if an older
+   version's list of its playlists names it (itunesdb.c). */
+#define SMART_OWN_MARK "#RWSMART:"
+#define SMART_OWN_HEAD SMART_OWN_MARK "1:"
+#define SMART_OWN_MORE "#RWSMART+"
+struct fw;
+/* Whether a file is one of this version, by its head; with out, "#EXTM3U"
+   and its conditions written there again, in lines as the firmware makes
+   them, a BOM and each '\r' left out, as a file written again from its
+   index (lp_write_file()) keeps them. Through a small block on the
+   stack. */
+bool smart_own_copy_head(const char *file, struct fw *out);
+/* Which they are, kept in a file of them by Updating Library's pass over the
+   playlists, a whole one only (lp_index_all()): begin, then seen for each
+   playlist of the iPod's own, with its size and time from its folder and a
+   block of the pass's for reading its head, then end, whole if the pass
+   went through all of them. A file of them lost is made again at the next
+   pass, which isn't skipped then. */
+void smart_own_begin(void);
+void smart_own_seen(const char *file, long size, long time, char *buf,
+                    size_t buf_size);
+void smart_own_end(bool whole);
+/* after that pass: the songs of those it found new or changed, as before
+   the menu (smart_update_at_boot()), if there are any */
+void smart_update_found(void);
 
 #endif /* _SMART_PLAYLISTS_H_ */

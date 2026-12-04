@@ -22,6 +22,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <time.h>
 
 /* The playlists of the library, those the import writes, as Songs is: an
    index of each one's songs, by their entries in the database, made at
@@ -102,12 +103,18 @@ bool lp_in_file_order(const struct lp_song *songs, int count,
                       const struct lp_state *state);
 /* its file written from them, as they're listed, and their lines in it;
    through buf if it holds 4 KB at least, twice its own block (NULL if
-   none) */
+   none). Only the import's, and the iPod's own smart ones of this version,
+   whose conditions go with them (smart_own_copy_head()) */
 bool lp_write_file(const char *file, struct lp_song *songs, int count,
                    struct lp_state *state, void *buf, size_t size);
 /* the import's, as it writes one again, or one gone: its index no longer of
    it, and the next Updating Library's pass not skipped */
 void lp_index_forget(const char *file);
+/* the next Updating Library's pass over the playlists not skipped, though
+   nothing it sees changed */
+void lp_pass_due(void);
+/* a file's size and time, as its folder has them: false if it isn't there */
+bool lp_file_stamp(const char *file, long *size, time_t *time);
 /* before its file is read for its songs on a screen of the user's: written
    from its index if that's ahead of it */
 void lp_sync(const char *file);

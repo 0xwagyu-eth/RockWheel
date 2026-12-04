@@ -2964,7 +2964,9 @@ static bool library_update_screen(const char *words)
        the live smart ones by ratings and plays as they are, ready before they
        open, which would wait for them. Under what shows, a second at most:
        the files of the smart ones are written after a sync, by the import,
-       or as one starts to play. */
+       or as one starts to play, but for a live one of the iPod's own whose
+       head was made by hand with longer lines than the firmware's, written
+       here. */
     if (phase == TAGCACHE_IMPORT_NONE && !held_event)
     {
         if (shown && !letters_stale)
@@ -2977,6 +2979,8 @@ static bool library_update_screen(const char *words)
            their lists of songs are made */
         ip_gather_own();
         lp_index_all(library_playlists_go_on);
+        /* the iPod's own smart ones that pass found new or changed */
+        smart_update_found();
         /* noted only where it took long: it runs after every screen */
         if (current_tick - step_start >= HZ)
             step_end(STEP_PLAYLISTS);

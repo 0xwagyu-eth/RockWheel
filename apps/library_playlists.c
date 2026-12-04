@@ -136,30 +136,39 @@ static long file_size(const char *file)
     return size;
 }
 
-/* a file's time, as its folder has it, 0 if it isn't found there */
-static time_t file_time(const char *file)
+bool lp_file_stamp(const char *file, long *size, time_t *time)
 {
     char dir[MAX_PATH];
     strmemccpy(dir, file, sizeof(dir));
     char *name = strrchr(dir, '/');
     if (!name)
-        return 0;
+        return false;
     *name++ = '\0';
     DIR *d = opendir(dir[0] ? dir : "/");
     if (!d)
-        return 0;
-    time_t time = 0;
+        return false;
+    bool found = false;
     struct dirent *e;
-    while ((e = readdir(d)))
+    while (!found && (e = readdir(d)))
     {
         if (!strcasecmp(e->d_name, name))
         {
-            time = dir_get_info(d, e).mtime;
-            break;
+            const struct dirinfo info = dir_get_info(d, e);
+            *size = info.size;
+            *time = info.mtime;
+            found = true;
         }
     }
     closedir(d);
-    return time;
+    return found;
+}
+
+/* a file's time, as its folder has it, 0 if it isn't found there */
+static time_t file_time(const char *file)
+{
+    long size;
+    time_t time;
+    return lp_file_stamp(file, &size, &time) ? time : 0;
 }
 
 /* a path without the drive the browser names first on an iPod */
@@ -569,6 +578,11 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
         return false;
     rows_put(file, count, state);
     return true;
+}
+
+void lp_pass_due(void)
+{
+    remove(LP_MARK);
 }
 
 void lp_index_forget(const char *file)
@@ -997,9 +1011,12 @@ static uint32_t keep_unmatched(const char *file, struct fw *out)
 bool lp_write_file(const char *file, struct lp_song *songs, int count,
                    struct lp_state *state, void *buf, size_t size)
 {
-    /* the import's only: written with its mark, a playlist made on the iPod
-       would be taken for one and removed at the next sync */
-    if (!itunesdb_own_playlist(file))
+    /* the import's, with its mark, or one of the iPod's own smart ones of
+       this version, with its conditions: any other playlist made on the
+       iPod, written with the mark, would be taken for the import's and
+       removed at the next sync */
+    const bool library = itunesdb_own_playlist(file);
+    if (!library && !smart_own_copy_head(file, NULL))
         return false;
     const uint32_t sort = state->sort;
     char path[MAX_PATH];
@@ -1028,14 +1045,21 @@ bool lp_write_file(const char *file, struct lp_song *songs, int count,
     }
     struct fw out;
     fw_open(&out, file, FW_KEEP, block, block_size);
-    /* its head as the import writes it, which knows it as its own by that */
-    char head[sizeof(ITUNESDB_PLAYLIST_HEAD ITUNESDB_PLAYLIST_MARK) + 32];
-    int len = snprintf(head, sizeof(head), "%s%s\n", ITUNESDB_PLAYLIST_HEAD,
-                       ITUNESDB_PLAYLIST_MARK);
-    if (sort > ITUNESDB_SORT_MANUAL)
-        len += snprintf(head + len, sizeof(head) - len,
-                        ITUNESDB_PLAYLIST_SORT "%lu\n", (unsigned long)sort);
-    fw_put(&out, head, len);
+    if (library)
+    {
+        /* its head as the import writes it, which knows it as its own by
+           that */
+        char head[sizeof(ITUNESDB_PLAYLIST_HEAD ITUNESDB_PLAYLIST_MARK) + 32];
+        int len = snprintf(head, sizeof(head), "%s%s\n",
+                           ITUNESDB_PLAYLIST_HEAD, ITUNESDB_PLAYLIST_MARK);
+        if (sort > ITUNESDB_SORT_MANUAL)
+            len += snprintf(head + len, sizeof(head) - len,
+                            ITUNESDB_PLAYLIST_SORT "%lu\n", (unsigned long)sort);
+        fw_put(&out, head, len);
+    }
+    /* a smart one's, its conditions with it, from the file before */
+    else if (!smart_own_copy_head(file, &out))
+        out.ok = false;
     uint32_t written = 0;
     for (int i = 0; out.ok && i < count; i++)
     {
@@ -1051,7 +1075,9 @@ bool lp_write_file(const char *file, struct lp_song *songs, int count,
         if (!(i & 63))
             yield();
     }
-    const uint32_t kept = state->unmatched ? keep_unmatched(file, &out) : 0;
+    /* a smart one has only the songs its conditions choose */
+    const uint32_t kept = library && state->unmatched
+                          ? keep_unmatched(file, &out) : 0;
     bool ok = fw_end(&out);
     tagcache_search_finish(&tcs);
     /* none of its songs found, as with the database going: not empty for it */
@@ -2251,7 +2277,8 @@ static int index_folder(char *path, size_t len, int depth, bool mine)
             all.overflow = all.stopped = true; /* not all seen */
             break;
         }
-        const bool is_dir = dir_get_info(dir, e).attribute & ATTR_DIRECTORY;
+        const struct dirinfo info = dir_get_info(dir, e);
+        const bool is_dir = info.attribute & ATTR_DIRECTORY;
         if ((size_t)snprintf(path + len, MAX_PATH - len, "/%s", e->d_name)
             >= MAX_PATH - len)
         {
@@ -2275,6 +2302,9 @@ static int index_folder(char *path, size_t len, int depth, bool mine)
         }
         else if (ext && (!strcasecmp(ext, ".m3u8") || !strcasecmp(ext, ".m3u")))
         {
+            /* an own smart one, by its head, through the pass's block */
+            if (own && !strcasecmp(ext, ".m3u8"))
+                smart_own_seen(path, info.size, info.mtime, all.buf, all.size);
             struct lp_state state;
             int n = lp_index_read(path, NULL, 0, &state);
             if (n < 0 || index_has_gone(path))
@@ -2580,6 +2610,8 @@ void lp_index_all(bool (*go_on)(void))
     all.max = MIN((buf + size - (char *)all.songs) / sizeof(struct lp_song),
                   LP_MAX);
     cpu_boost(true);
+    /* and which the iPod's own smart ones are, as it goes */
+    smart_own_begin();
     index_folder(path, strlen(path), 0, false);
     /* On-The-Go too, out of the catalogue's folder */
     if (file_exists(OTG_FILE))
@@ -2603,6 +2635,10 @@ void lp_index_all(bool (*go_on)(void))
     }
     gone_set = NULL;
     gone_count = 0;
+    /* not if stopped for USB: a path too long or a folder too deep leaves
+       out only what's past it, a plain playlist then, and too many
+       playlists none */
+    smart_own_end(!all.stopped);
     if (!all.overflow)
     {
         /* the songs a sync moved or the database lost, out of or moved in
