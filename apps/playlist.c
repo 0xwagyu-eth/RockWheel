@@ -3892,6 +3892,13 @@ int playlist_next(int steps)
                 playlist->index = index;
             }
         }
+        /* else past the last song the music stops, an album's as any list's
+           (with Repeat All get_next_index() went round instead). What is to
+           follow an album started on its own, as a mix, is the choice to make
+           here, as the next folder is made, and so only with Repeat Off. A
+           manual Next at the last song asks playlist_check() first, which
+           would have to answer for it too, as it does for the next folder,
+           and the playlist would need a mark that it began as an album. */
         goto out;
     }
 

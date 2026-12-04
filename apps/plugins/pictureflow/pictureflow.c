@@ -6825,7 +6825,10 @@ static bool select_album(unsigned int album, unsigned int artist)
 #endif
 
 /*
- * Puts selected album's tracks into a newly created playlist and starts playing
+ * Puts selected album's tracks into a newly created playlist and starts playing.
+ * The playlist is the album alone, a single's too: past its last song the music
+ * stops, or with Repeat All the album plays again, with Repeat One its song
+ * (playlist_next()).
  */
 static bool start_playback_(bool return_to_WPS)
 {
@@ -6848,17 +6851,6 @@ static bool start_playback_(bool return_to_WPS)
 #endif
         return false;
     }
-
-#ifdef ITUNESDB_HAVE_ART
-    /* A single: within all songs, as an album of one would stop after it. Its
-       playlist was made at the import; without one, as any album. */
-    if (pf_tracks.count == 1
-        && rb->tagtree_play_song_in_library(get_track_filename(0)))
-    {
-        old_playlist = -1;
-        return true;
-    }
-#endif
 
     insert_whole_album = true;
     int start_index = pf_tracks.sel;
