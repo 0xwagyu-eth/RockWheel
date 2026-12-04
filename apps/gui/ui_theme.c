@@ -366,10 +366,17 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_HINT_PITCH]           = 20,
             [UI_METRIC_HINT_RULE]            = 2,
             [UI_METRIC_HINT_WIDE]            = 1,
-            [UI_METRIC_NAME_PART_CUT]        = 5,
-            [UI_METRIC_SUBLINE_GAP]          = 3,
-            [UI_METRIC_NAME_TEXT_DY]         = 2,
-            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            /* rows of two lines 36 px, six on the screen, as its page has
+               them: the name's baseline 15 rows under the row's top, the
+               second line's 31. The name's part 20 rows, to its descenders'
+               foot; the second line's cell from row 17, over the name's
+               part's last rows: only an accent over a capital reaches row
+               19, the descenders' last, and a name scrolling draws that row
+               again without it */
+            [UI_METRIC_NAME_PART_CUT]        = 4,
+            [UI_METRIC_SUBLINE_GAP]          = -3,
+            [UI_METRIC_NAME_TEXT_DY]         = -1,
+            [UI_METRIC_SUBLINE_TOP_DY]       = -3,
             /* the cover on columns 0 to 35, the text's cell from 45 */
             [UI_METRIC_ROW_COVER_GAP]        = 9,
             [UI_METRIC_NO_PANE]              = 1,
