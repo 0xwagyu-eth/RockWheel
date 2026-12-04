@@ -351,6 +351,10 @@ enum ui_metric {
     UI_METRIC_INITIAL_WIDTH,
     UI_METRIC_INITIAL_RADIUS, /* its corners' radius, 1 to 11; 0 for 11 */
     UI_METRIC_INITIAL_FLAT,   /* 1: its rows one tone, no lit top or dark foot */
+    /* 1: a gradient selection's rows dithered to the screen's colours by a
+       4x4 ordered dither, each pixel by its place on the screen (line.c),
+       as a stock 5G's: Classic (5G)'s; 0 each row one colour */
+    UI_METRIC_SELECTION_DITHER,
     UI_METRIC_COUNT
 };
 

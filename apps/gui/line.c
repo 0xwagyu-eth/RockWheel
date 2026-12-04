@@ -663,10 +663,63 @@ static void draw_bevel(struct screen *display, int x, int y, int width,
     display->set_foreground(fg);
 }
 
+#if LCD_DEPTH == 16
+/* classic_power.c's dither565(): a 4x4 ordered dither */
+static const unsigned char gradient_bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6,
+                                                  3, 11, 1, 9, 15, 7, 13, 5 };
+
+/* The rows of lcd_gradient_fillrect_part() dithered, with
+   UI_METRIC_SELECTION_DITHER: each row's colour in sixteenths of a level,
+   its pixels in RGB565 by their place on the screen, so that a strip of it
+   drawn again, as under a scrolling name, is the same. A row is a picture
+   of a pixel's height from the screen's column 0, its four colours in
+   turn */
+static void gradient_dithered(struct screen *display, int x, int y, int width,
+                              int height, unsigned start, unsigned end,
+                              int src_height, int skip)
+{
+    static fb_data row[LCD_WIDTH + 1];
+    const struct viewport *vp = *display->current_viewport;
+    const int from[3] = { RGB_UNPACK_RED(start) * 16,
+                          RGB_UNPACK_GREEN(start) * 16,
+                          RGB_UNPACK_BLUE(start) * 16 };
+    const int to[3] = { RGB_UNPACK_RED(end) * 16, RGB_UNPACK_GREEN(end) * 16,
+                        RGB_UNPACK_BLUE(end) * 16 };
+    /* a column past the width, as the gradient's rows */
+    const int sx = vp->x + x;
+    const int w = MIN(width + 1, LCD_WIDTH - sx);
+    if (height <= 0 || src_height <= 0 || w <= 0 || sx < 0)
+        return;
+    for (int i = 0; i < height; i++)
+    {
+        const int k = skip + i, sy = vp->y + y + i;
+        int c[3];
+        for (int j = 0; j < 3; j++)
+        {
+            const int n = from[j] * src_height + (to[j] - from[j]) * k;
+            c[j] = MIN(MAX((n + src_height / 2) / src_height, 0), 4080);
+        }
+        fb_data four[4];
+        for (int q = 0; q < 4; q++)
+        {
+            const int d = (2 * gradient_bayer[((sy & 3) << 2) | q] + 1) * 4080;
+            four[q] = FB_RGBPACK_LCD(MIN((c[0] * 992 + d) / 130560, 31),
+                                     MIN((c[1] * 2016 + d) / 130560, 63),
+                                     MIN((c[2] * 992 + d) / 130560, 31));
+        }
+        for (int j = 0; j < w; j++)
+            row[sx + j] = four[(sx + j) & 3];
+        display->bitmap_part(row, sx, 0, STRIDE(SCREEN_MAIN, LCD_WIDTH + 1, 1),
+                             x, y + i, w, 1);
+    }
+}
+#endif
+
 /* A gradient selection bar's rows from y, height of them, those of an item
    src_height high from its row skip, as lcd_gradient_fillrect_part() has
-   them. With list_selector_bevel: the look's bevel, or, for a look without
-   one (Classic's), a stock iPod's top line: its top row a line of the
+   them, dithered in a theme that has it (gradient_dithered()). With
+   list_selector_bevel: the look's bevel, or, for a look without one
+   (Classic's), a stock iPod's top line: its top row a line of the
    gradient's dark end, the gradient from its start on the row under it to
    its end on the last, and no edge at the foot. Without it (Modern's, Neo's)
    the plain gradient */
@@ -700,6 +753,13 @@ static void selection_gradient(struct screen *display, int x, int y,
             src_height -= 2;
         }
     }
+#if LCD_DEPTH == 16
+    if (display->screen_type == SCREEN_MAIN
+        && ui_metric(UI_METRIC_SELECTION_DITHER))
+        gradient_dithered(display, x, y, width, height, line->line_color,
+                          line->line_end_color, src_height, skip);
+    else
+#endif
     display->gradient_fillrect_part(x, y, width, height, line->line_color,
                                     line->line_end_color, src_height, skip);
     if (bevel)

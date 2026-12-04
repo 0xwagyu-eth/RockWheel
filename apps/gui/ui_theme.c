@@ -352,6 +352,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_INITIAL_RADIUS]       = 8,
             [UI_METRIC_INITIAL_FLAT]         = 1,
             [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
+            [UI_METRIC_SELECTION_DITHER]     = 1,
             /* a value or the chevron ending 5 px before the scrollbar, or
                the screen's edge */
             [UI_METRIC_CHEVRON_MARGIN]       = 5,
