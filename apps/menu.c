@@ -1993,9 +1993,10 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                     transition_begin(TRANSITION_FORWARD);
                     do_setting_from_menu(temp, vps);
                     /* back with a slide, but not off the old theme's
-                       screen into another, nor off Updating Library's, as
-                       iPhone Mode's table made when it's chosen: it comes
-                       up whole, as after a change in place */
+                       screen into another, nor off the car's (or Updating
+                       Library's) that iPhone Mode's table is made on when
+                       it's chosen: it comes up whole, as after a change in
+                       place */
                     if (global_settings.ui_theme == theme
 #ifdef HAVE_TAGCACHE
                         && library_work_screens() == work

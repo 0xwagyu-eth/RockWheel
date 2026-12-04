@@ -35,6 +35,24 @@ extern void gui_usb_screen_run(bool early_usb, intptr_t seqnum);
    cache-only mode (font_set_cache_only()) only looked up, each one not in
    a cache counted as a miss (classic_power.c's Connect to Power) */
 void ipod_usb_cache_letters(const char *text, int font);
+
+/* The car's screen while iPhone Mode's table is made (root_menu.c's
+   library_work_shown()): in the theme's look, as its USB screen, the
+   theme's car, "Preparing Car Connection" and a bar at percent, 0..100,
+   the battery at its level; the whole screen, the display updated. False,
+   and nothing drawn, in a theme without a car of its own (Neo, until its
+   drawing is made): Updating Library's screen stands for it there */
+bool car_screen_show(int percent);
+/* its bar again at percent, if that's another; its rectangle updated */
+void car_screen_bar(int percent);
+/* a capsule h high, its ends round, from x to x + end of a track w long,
+   in colour over what is there; w and h at most CAR_CAPSULE_MAX_W, _H. At
+   least twice CAR_CAPSULE_ENDS(h) long, only that many columns at each of
+   its ends let what is under it show: those between are whole */
+#define CAR_CAPSULE_MAX_W 160
+#define CAR_CAPSULE_MAX_H 8
+#define CAR_CAPSULE_ENDS(h) ((4 * (h) + 7) / 8)
+void car_capsule(int x, int y, int w, int h, int end, unsigned colour);
 #endif
 #ifdef HAVE_USB_ASK
 /* SYS_USB_CHARGE_HOST, and the main menu's loop: a computer that has the

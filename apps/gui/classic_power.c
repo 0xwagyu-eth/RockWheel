@@ -530,20 +530,21 @@ static struct col disc_colour(int p)
     return mix(STOP(cc_disc_gloss, p), STOP(cc_orange, p), (p - lo) * 4096 / (hi - lo));
 }
 
-static struct col disc_at(int y)
+/* row y's of the disc whose middle is at row middle */
+static struct col disc_at(int middle, int y)
 {
-    return disc_colour((y * 64 + 32 - (CC_DISC_CY - CC_DISC_R) * 64) * 4096
+    return disc_colour((y * 64 + 32 - (middle - CC_DISC_R) * 64) * 4096
                        / (2 * CC_DISC_R * 64));
 }
 
-/* The orange disc: a soft shadow a little low, a thin dark line round it, a
-   colour a row, a light ring at its edge and a rim light round its lower
-   half */
-static void disc(void)
+/* The orange disc, its middle at mx, my: a soft shadow a little low, a thin
+   dark line round it, a colour a row, a light ring at its edge and a rim
+   light round its lower half */
+static void disc(int mx, int my)
 {
-    const int cx = CC_DISC_CX * 64, cy = CC_DISC_CY * 64, r = CC_DISC_R * 64;
-    const int x0 = CC_DISC_CX - CC_DISC_R - 9, x1 = CC_DISC_CX + CC_DISC_R + 9;
-    const int y0 = CC_DISC_CY - CC_DISC_R - 4, y1 = CC_DISC_CY + CC_DISC_R + 10;
+    const int cx = mx * 64, cy = my * 64, r = CC_DISC_R * 64;
+    const int x0 = mx - CC_DISC_R - 9, x1 = mx + CC_DISC_R + 9;
+    const int y0 = my - CC_DISC_R - 4, y1 = my + CC_DISC_R + 10;
     const struct col edge = rgb(CC_DISC_EDGE), ring = rgb(CC_RING_LIGHT), rim = rgb(CC_RIM_LIGHT);
     for (int y = y0; y <= y1; y++)
     {
@@ -560,7 +561,7 @@ static void disc(void)
     for (int y = y0; y <= y1; y++)
     {
         const int dy = y * 64 + 32 - cy;
-        const struct col row = disc_at(y);
+        const struct col row = disc_at(my, y);
         const int low = dy * 4096 / r; /* 0 at the middle, 4096 at the foot */
         for (int x = x0; x <= x1; x++)
         {
@@ -594,17 +595,17 @@ static void connector(bool arrow)
     const struct col ink = rgb(CC_CONN_INK);
     conn_fill(CC_TIP_X, CC_TIP_Y, CC_TIP_W, CC_TIP_H);
     for (int x = CC_TIP_X + 1; x < CC_TIP_X + CC_TIP_W - 1; x++)
-        blend(x, CC_TIP_Y - 1, mix(disc_at(CC_TIP_Y - 1), WHITE, 2253), 3277); /* .55, .8 */
+        blend(x, CC_TIP_Y - 1, mix(disc_at(CC_DISC_CY, CC_TIP_Y - 1), WHITE, 2253), 3277); /* .55, .8 */
     for (int y = CC_TIP_Y + 1; y < CC_TIP_Y + CC_TIP_H; y++)
     {
-        const fb_data side = near565(mix(ink, disc_at(y), 1638)); /* 0.40 */
+        const fb_data side = near565(mix(ink, disc_at(CC_DISC_CY, y), 1638)); /* 0.40 */
         *FBADDR(CC_TIP_X + CC_TIP_SIDE, y) = side;
         *FBADDR(CC_TIP_X + CC_TIP_W - 1 - CC_TIP_SIDE, y) = side;
     }
     conn_fill(CC_HEAD_X, CC_HEAD_Y, CC_HEAD_W, CC_HEAD_H);
     /* the slot: an outline without corners in the disc's colour half
        through, a line in its middle */
-    const struct col line = mix(disc_at(CC_SLOT_Y + CC_SLOT_H / 2), ink, 1434); /* 0.35 */
+    const struct col line = mix(disc_at(CC_DISC_CY, CC_SLOT_Y + CC_SLOT_H / 2), ink, 1434); /* 0.35 */
     fill(CC_SLOT_X + 1, CC_SLOT_Y, CC_SLOT_W - 2, 1, line);
     fill(CC_SLOT_X + 1, CC_SLOT_Y + CC_SLOT_H - 1, CC_SLOT_W - 2, 1, line);
     fill(CC_SLOT_X, CC_SLOT_Y + 1, 1, CC_SLOT_H - 2, line);
@@ -700,7 +701,7 @@ void classic_usb_draw(const char *name, int name_font, int name_x, int level, bo
     bar(0, LCD_WIDTH);
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
     icon(level);
-    disc();
+    disc(CC_DISC_CX, CC_DISC_CY);
     connector(ejected);
     text_centred(head, head_font, CC_HEAD_TOP, CC_WORDS_INK);
     if (sub)
@@ -714,6 +715,231 @@ void classic_usb_icon_redraw(int level)
     icon(level);
     lcd_update_rect(CC_ICON_X, 0, CC_ICON_W + CC_ICON_TW, CC_BAR_H);
 }
+
+/* -------------------------------------------------------------- the car */
+
+/* The car's screens (usb_screen.c's car_screen_show()): Classic's, its USB
+   screen with the car on the disc and a bar under the words; Classic
+   (5G)'s in its own look, white under its title bar, the same disc and car,
+   Now Playing's bar. The car's masks and Classic (5G)'s numbers are
+   themes/tools/make_car_signs.py's */
+#include "car_signs.h"
+#if CLASSIC_CAR_DISC_R != CC_DISC_R
+#error "car_signs.h's car is for another disc: make_car_signs.py anew"
+#endif
+
+/* a mask's pixels over the screen at x0, y0 in c, each by its alpha; lit,
+   each pixel's own colour lightened instead, as the connector's tip */
+static void mask_over(const unsigned char *m, int w, int h, int x0, int y0,
+                      struct col c, bool lit)
+{
+    for (int y = 0; y < h; y++)
+    {
+        for (int x = 0; x < w; x++)
+        {
+            const int i = y * w + x, px = x0 + x, py = y0 + y;
+            const int a = 15 - ((m[i >> 1] >> ((i & 1) << 2)) & 15);
+            if (!a || px < 0 || py < 0 || px >= LCD_WIDTH || py >= LCD_HEIGHT)
+                continue;
+            blend(px, py, lit ? mix(pixel(px, py), WHITE, 2253) : c, a * 4096 / 15);
+        }
+    }
+}
+
+/* the car on the disc whose middle is at mx, my, front on: the line of
+   light over its roof, then its body in the connector's black */
+static void car(int mx, int my)
+{
+    mask_over(classic_car_lit_alpha, CLASSIC_CAR_LIT_W, CLASSIC_CAR_LIT_H,
+              mx + CLASSIC_CAR_LIT_DX, my + CLASSIC_CAR_LIT_DY, WHITE, true);
+    mask_over(classic_car_alpha, CLASSIC_CAR_W, CLASSIC_CAR_H,
+              mx + CLASSIC_CAR_DX, my + CLASSIC_CAR_DY, rgb(CC_CONN_INK), false);
+}
+
+/* Classic's bar: white on a dark track, as Updating Library's, round ended;
+   its gap from the words' cell */
+#ifdef UI_220X176
+#define CAR_BAR_W   96
+#define CAR_BAR_H   3
+#define CAR_BAR_GAP 8
+#else
+#define CAR_BAR_W   140
+#define CAR_BAR_H   4
+#define CAR_BAR_GAP 11
+#endif
+#define CAR_TRACK_INK 0x3b4047
+#define CAR_BAR_X ((LCD_WIDTH - CAR_BAR_W) / 2)
+
+static int car_bar_y;
+
+static void car_bar(int percent)
+{
+    /* the ground shows only at the track's round ends: theirs anew, the
+       columns between covered whole */
+    const int ends = CAR_CAPSULE_ENDS(CAR_BAR_H);
+    ground(CC_BAR_H, CAR_BAR_X, car_bar_y, ends, CAR_BAR_H);
+    ground(CC_BAR_H, CAR_BAR_X + CAR_BAR_W - ends, car_bar_y, ends, CAR_BAR_H);
+    car_capsule(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H, CAR_BAR_W,
+                LCD_RGBPACK(CAR_TRACK_INK >> 16, (CAR_TRACK_INK >> 8) & 0xff,
+                            CAR_TRACK_INK & 0xff));
+    if (percent > 0)
+        car_capsule(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H,
+                    MAX(CAR_BAR_H, (CAR_BAR_W * percent + 50) / 100),
+                    LCD_RGBPACK(CC_WORDS_INK >> 16, (CC_WORDS_INK >> 8) & 0xff,
+                                CC_WORDS_INK & 0xff));
+}
+
+void classic_car_draw(const char *name, int name_font, int name_x, int level,
+                      const char *line0, const char *line1, int font, int percent)
+{
+    cpu_boost(true);
+    ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
+    bar(0, LCD_WIDTH);
+    text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
+    icon(level);
+    disc(CC_DISC_CX, CC_DISC_CY);
+    car(CC_DISC_CX, CC_DISC_CY);
+    /* the words in the USB screens' bold line's place */
+    const int h = font_get(font)->height;
+    text_centred(line0, font, CC_HEAD_TOP, CC_WORDS_INK);
+    if (line1)
+        text_centred(line1, font, CC_HEAD_TOP + h, CC_WORDS_INK);
+    car_bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h + CAR_BAR_GAP;
+    car_bar(percent);
+    cpu_boost(false);
+}
+
+void classic_car_bar(int percent)
+{
+    car_bar(percent);
+    lcd_update_rect(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H);
+}
+
+#ifdef UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s: the block of the disc, the words and the bar in the
+   middle of the rows under the title bar, as its mockup (classic-5g
+   round 2) placed it; the foot of the words' capitals 17 rows under their
+   cells' tops, as its rows' and its title's */
+#define C5G_TOP        (C5G_BAR_ROWS + 1) /* the first row under the bar's line */
+#define C5G_WORDS_GAP  14   /* from the disc's foot to the words' cell */
+#define C5G_TRACK_GAP  10   /* from the words' cells to the bar */
+#define C5G_CAPS_FOOT  17
+#define C5G_TRACK_W    140
+#define C5G_TRACK_X    ((LCD_WIDTH - C5G_TRACK_W) / 2)
+#define C5G_TRACK_ROWS (ARRAYLEN(c5g_track_rows) + ARRAYLEN(c5g_shadow_rows))
+
+static int c5g_track_y;
+
+static void put(int x, int y, const unsigned char *c)
+{
+    *FBADDR(x, y) = near565((struct col){ c[0] * 16, c[1] * 16, c[2] * 16 });
+}
+
+static void put_rgb(int x, int y, unsigned long v)
+{
+    *FBADDR(x, y) = near565(rgb(v));
+}
+
+/* the title bar: its gradient's rows dithered, its line under them */
+static void c5g_title_bar(void)
+{
+    for (int y = 0; y < C5G_BAR_ROWS; y++)
+    {
+        const unsigned short *v = &c5g_bar_rows[3 * y];
+        const struct col c = { v[0], v[1], v[2] };
+        fb_data *p = FBADDR(0, y);
+        for (int x = 0; x < LCD_WIDTH; x++)
+            *p++ = dither565(c, x, y);
+    }
+    fill(0, C5G_BAR_ROWS, LCD_WIDTH, 1, rgb(C5G_BAR_LINE));
+}
+
+/* its battery at the level, 0..100, as its skin's frame for it */
+static void c5g_battery(int level)
+{
+    const int X = C5G_BATT_X, Y = C5G_BATT_Y;
+    const int frame = level < 0 ? 0 : MIN(20, 22 * MIN(level, 100) / 100);
+    const int cols = frame >= 20 ? 21 : frame;
+    for (int x = 0; x < 23; x++)
+    {
+        put(X + x, Y, &c5g_batt_top[3 * x]);
+        put(X + x, Y + 11, &c5g_batt_foot[3 * x]);
+    }
+    for (int i = 0; i < 10; i++)
+    {
+        put(X, Y + 1 + i, &c5g_batt_left[3 * i]);
+        put(X + 22, Y + 1 + i, &c5g_batt_right[3 * i]);
+        for (int x = 0; x < 21; x++)
+        {
+            const unsigned char *t = x >= cols ? c5g_batt_empty
+                : cols == 21 && (x == 0 || x == 20) ? c5g_batt_green_end
+                : frame <= 2 ? c5g_batt_red : c5g_batt_green;
+            put(X + 1 + x, Y + 1 + i, &t[3 * i]);
+        }
+    }
+    for (int i = 0; i < 6; i++)
+    {
+        put(X + 23, Y + 3 + i, &c5g_batt_term[6 * i]);
+        put(X + 24, Y + 3 + i, &c5g_batt_term[6 * i + 3]);
+    }
+    for (int x = 0; x < 24; x++)
+        put_rgb(X + x, Y + 12, x > 0 && x < 23 ? C5G_BATT_UNDER : C5G_BATT_UNDER_END);
+}
+
+/* Now Playing's bar: its track, its shadow and its light ends, the fill's
+   tile repeated from the left to percent */
+static void c5g_track(int percent)
+{
+    const int x0 = C5G_TRACK_X, x1 = x0 + C5G_TRACK_W - 1, y0 = c5g_track_y;
+    for (int i = 0; i < (int)C5G_TRACK_ROWS; i++)
+    {
+        const int v = (i < (int)ARRAYLEN(c5g_track_rows) ? c5g_track_rows[i]
+                       : c5g_shadow_rows[i - ARRAYLEN(c5g_track_rows)]) * 16;
+        fill(x0, y0 + i, C5G_TRACK_W, 1, (struct col){ v, MIN(4080, v + 16), v });
+    }
+    for (int i = 0; i < (int)ARRAYLEN(c5g_end_rows); i++)
+    {
+        const struct col c = { c5g_end_rows[i] * 16, c5g_end_rows[i] * 16,
+                               c5g_end_rows[i] * 16 };
+        fill(x0 - 1, y0 + i, 1, 1, c);
+        fill(x1 + 1, y0 + i, 1, 1, c);
+    }
+    const int done = (C5G_TRACK_W * MIN(MAX(percent, 0), 100) + 50) / 100;
+    for (int y = 0; y < C5G_FILL_ROWS; y++)
+        for (int x = 0; x < done; x++)
+            put(x0 + x, y0 + y, &c5g_fill_tile[3 * (y * C5G_FILL_PERIOD + x % C5G_FILL_PERIOD)]);
+}
+
+void classic5g_car_draw(const char *name, int name_x, int level, const char *line0,
+                        const char *line1, int font, int percent)
+{
+    cpu_boost(true);
+    fill(0, C5G_TOP, LCD_WIDTH, LCD_HEIGHT - C5G_TOP, WHITE);
+    c5g_title_bar();
+    c5g_battery(level);
+    const struct font *pf = font_get(font);
+    const int lines = line1 ? 2 : 1;
+    text(name, font, name_x, C5G_CAPS_FOOT + 1 - pf->ascent, 0x000000);
+    const int block = 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP
+                      + (int)ARRAYLEN(c5g_end_rows);
+    const int top = C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2;
+    disc(LCD_WIDTH / 2, top + CC_DISC_R);
+    car(LCD_WIDTH / 2, top + CC_DISC_R);
+    const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
+    text_centred(line0, font, words, 0x000000);
+    if (line1)
+        text_centred(line1, font, words + pf->height, 0x000000);
+    c5g_track_y = top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP;
+    c5g_track(percent);
+    cpu_boost(false);
+}
+
+void classic5g_car_bar(int percent)
+{
+    c5g_track(percent);
+    lcd_update_rect(C5G_TRACK_X - 1, c5g_track_y, C5G_TRACK_W + 2, C5G_TRACK_ROWS);
+}
+#endif /* UI_THEME_HAS_CLASSIC_5G */
 
 void classic_power_prime(void)
 {

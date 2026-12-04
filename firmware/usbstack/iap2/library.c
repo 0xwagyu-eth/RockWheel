@@ -949,9 +949,10 @@ static void on_screen_work(void (*progress)(int done, int total))
    playing, and at an Updating Library that showed nothing, as after USB:
    the copy read if it's of the library now; else, or for a hard disk
    asleep, whose spin-up the read would wait for, a screen of its own
-   first, Updating Library's, the table made under it and its copy written
-   (or the copy read first if it can be). The one place that screen comes
-   from. True if it came, for the screen under it to be drawn again */
+   first, the car's, or Updating Library's in a theme without one
+   (library_work_shown()), the table made under it and its copy written (or
+   the copy read first if it can be). The one place that screen comes from.
+   True if it came, for the screen under it to be drawn again */
 static bool table_on_screen(bool (*go_on)(void), const char *when)
 {
     const unsigned long start = now_us();
@@ -974,11 +975,11 @@ static bool table_on_screen(bool (*go_on)(void), const char *when)
     }
     library_work_shown(on_screen_work);
     if (on_screen.rc == IAP2_COPY_LOADED)
-        health_note("newer cars: %s, the table read under Updating Library "
+        health_note("newer cars: %s, the table read under its screen "
                     "(the disk asleep), %d songs, %ld ms", when, live,
                     ms_since(start));
     else
-        health_note("newer cars: %s, the table made under Updating Library "
+        health_note("newer cars: %s, the table made under its screen "
                     "(%s), %d songs, %ld ms, %s%s", when,
                     copy_said(why, on_screen.rc), ready ? live : 0,
                     ms_since(start),

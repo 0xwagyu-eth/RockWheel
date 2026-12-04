@@ -53,6 +53,22 @@ int classic_usb_icon_fill(int level);
 /* that battery again; the display's rectangle updated */
 void classic_usb_icon_redraw(int level);
 
+/* The car's screen while iPhone Mode's table is made: the bar with the
+   name and the battery as the USB screens', the disc with the car, the
+   words in font, line1 under line0 or none, and a bar at percent, 0..100,
+   under them */
+void classic_car_draw(const char *name, int name_font, int name_x, int level,
+                      const char *line0, const char *line1, int font, int percent);
+/* its bar again at percent; the display's rectangle updated */
+void classic_car_bar(int percent);
+/* Classic (5G)'s, on the Video (UI_THEME_HAS_CLASSIC_5G): its title bar
+   with the name at name_x and the battery at the level, all in font, the
+   theme's, the disc with the car on its white ground, the words in black,
+   and Now Playing's bar at percent */
+void classic5g_car_draw(const char *name, int name_x, int level, const char *line0,
+                        const char *line1, int font, int percent);
+void classic5g_car_bar(int percent);
+
 /* Connect to Power, Classic's in place of "Battery empty!" at a power-off
    on a battery too low for the disk: nothing is read from it, the words
    only if each of their glyphs is in memory, the art alone otherwise. The

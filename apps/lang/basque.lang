@@ -22243,3 +22243,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_CAR_PREPARING
+  desc: on the car's own screen while iPhone Mode (LANG_CAR_IPHONE) makes the library ready for a car, under a picture of a car and over a progress bar: the iPod prepares what the car reads, as a stock iPod says while it gets a connection ready. The language's word for a car (LANG_CAR). Usually one line on the iPod Video; on the iPod photo it may take two
+  user: core
+  <source>
+    *: "Preparing Car Connection"
+  </source>
+  <dest>
+    *: "Autoarekiko konexioa prestatzen"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

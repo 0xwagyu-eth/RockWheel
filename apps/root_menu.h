@@ -117,14 +117,16 @@ void library_update_covers_count(int done, int total, bool songs);
 /* USB or power off, come meanwhile: answered once Updating Library is over */
 void library_update_hold(long event);
 void library_update_songs_progress(int done, int total);
-/* Work of the library's done at once on Updating Library's screen, the bar
-   by the work's progress(): as the car's table is made when iPhone Mode is
+/* Work of the library's done at once on a screen of its own, the bar by
+   the work's progress(): as the car's table is made when iPhone Mode is
    chosen, music maybe playing, or at an Updating Library that showed
    nothing, as after USB, and its copy can't stand for it
-   (firmware/usbstack/iap2/library.c). Nothing else of the update runs, and
-   no event is read meanwhile but by the work itself, as Updating Library's
-   go_on given it after USB reads them: presses dropped, USB and a switch
-   off held for that screen to answer. The presses and wake-ups left at its
+   (firmware/usbstack/iap2/library.c). The screen is the car's in the
+   theme's look (usb_screen.c's car_screen_show()), or Updating Library's in
+   a theme without one. Nothing else of the update runs, and no event is
+   read meanwhile but by the work itself, as Updating Library's go_on given
+   it after USB reads them: presses dropped, USB and a switch off held for
+   that screen to answer. The presses and wake-ups left at its
    end are dropped too, their releases and the system's events kept. On the
    UI thread; the screen under it is the caller's to draw again, whole. Each
    is counted: a menu doesn't slide back off that screen to its list

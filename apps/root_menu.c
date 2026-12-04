@@ -2065,12 +2065,13 @@ static void library_update_count(int kind, int done, int total)
     count_total = total;
 }
 
-/* The light held on while Updating Library's screen shows, at the boot,
-   after USB, as iPhone Mode is chosen or the library sorted for a language:
-   its timeout counts from the screen after it (backlight_keep_on()). Taken
-   as the screen is first drawn, let go as the screen that took it ends
-   (screen_light_end()); set aside while Not Enough Space waits for a press,
-   and under a USB session answered meanwhile (misc.c) */
+/* The light held on while Updating Library's screen shows, or the car's,
+   at the boot, after USB, as iPhone Mode is chosen or the library sorted
+   for a language: its timeout counts from the screen after it
+   (backlight_keep_on()). Taken as the screen is first drawn, let go as the
+   screen that took it ends (screen_light_end()); set aside while Not Enough
+   Space waits for a press, and under a USB session answered meanwhile
+   (misc.c) */
 static bool screen_light_held;
 
 static void screen_light_hold(void)
@@ -2228,7 +2229,8 @@ static void library_update_show(const char *text, int percent)
    Library's words, each with a bar of its own: Cover Flow's album list; the
    covers of songs Finder made none for, copied or synced, then the lists'
    and the artists' covers; Songs; Search's letters. And work of the
-   library's on that screen out of Updating Library (library_work_shown()) */
+   library's out of Updating Library (library_work_shown()): on that screen
+   in a theme without a car's own */
 enum { UPDATE_STEP_ALBUMS, UPDATE_STEP_COVERS, UPDATE_STEP_SONGS,
        UPDATE_STEP_LETTERS, UPDATE_STEP_WORK };
 /* the step library_update_forward() drew last, none at each screen's start:
@@ -2295,10 +2297,28 @@ static void library_letters_progress(int done, int total)
     library_update_forward(UPDATE_STEP_LETTERS, done, total);
 }
 
+#ifdef USB_IPOD_IDENTITY
+/* library_work_shown()'s: whether its work is under the car's screen, and
+   that screen's bar, which only goes forward, as Updating Library's */
+static bool work_car_screen;
+static int car_percent;
+#endif
+
 /* library_work_shown()'s: and the UI going on, for the hang catcher */
 static void library_work_progress(int done, int total)
 {
-    library_update_forward(UPDATE_STEP_WORK, done, total);
+#ifdef USB_IPOD_IDENTITY
+    if (work_car_screen)
+    {
+        if (total > 0)
+        {
+            car_percent = MAX(car_percent, 100 * MIN(done, total) / total);
+            car_screen_bar(car_percent);
+        }
+    }
+    else
+#endif
+        library_update_forward(UPDATE_STEP_WORK, done, total);
     hang_ui_alive();
 }
 
@@ -2316,10 +2336,23 @@ void library_work_shown(void (*work)(void (*progress)(int done, int total)))
     const bool light_held = screen_light_held;
     FOR_NB_SCREENS(i)
         viewportmanager_theme_enable(i, false, NULL);
+    /* none of Updating Library's screen up: drawn whole, here or as the
+       next after the car's */
     shown_text = NULL;
     forward_step = -1;
     library_update_count(UPDATE_COUNT_NONE, 0, 0);
-    library_update_show(str(LANG_UPDATING_LIBRARY), 0);
+#ifdef USB_IPOD_IDENTITY
+    /* the car's own screen, or Updating Library's in a theme without one */
+    car_percent = 0;
+    work_car_screen = car_screen_show(0);
+    if (work_car_screen)
+    {
+        backlight_on();
+        screen_light_hold();
+    }
+    else
+#endif
+        library_update_show(str(LANG_UPDATING_LIBRARY), 0);
     work(library_work_progress);
     /* the presses made under it are its own, not for the screen under it:
        dropped, their releases and the system's events kept */
