@@ -973,6 +973,17 @@ static void scratch_mem_init(void *mem)
 }
 
 static int audiobuf_handle;
+/* shrink_callback() runs inside another thread's allocation, which holds the
+   block's handle and place, and the stop it waits for yields: the audio
+   thread first finishes what it has in hand and what was queued before the
+   stop. Until the callback has laid the block out, no fill frees it or
+   allocates another (audio_fill_file_buffer() refuses), and a start so turned
+   away, which loaded nothing, goes on from the place it asked for
+   (audio_stop_to_go_on()). (A, O) */
+static bool audiobuf_shrinking = false;
+static bool audiobuf_fill_refused = false; /* the last fill's, for a start */
+static bool audiobuf_start_refused = false;
+static unsigned long audiobuf_refused_elapsed, audiobuf_refused_offset;
 #define AUDIO_BUFFER_RESERVE (256*1024)
 static size_t filebuflen;
 static size_t filebuflen_most; /* since boot, for health.log */
@@ -1096,6 +1107,9 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
                                      filter_list);
     bool stopped = false;
 
+    audiobuf_shrinking = true;
+    audiobuf_start_refused = false;
+
     /* don't call audio_hard_stop() as it frees this handle */
     if (thread_self() == audio_thread_id)
     {   /* inline case Q_AUDIO_STOP (audio_hard_stop() response
@@ -1116,9 +1130,19 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
     voice_stop();
 #endif
 
+    /* freed while it waited (audio_hard_stop()): the space is free already,
+       and nothing goes on */
+    if (audiobuf_handle != handle)
+    {
+        audiobuf_shrinking = false;
+        reload_held = false;
+        return BUFLIB_CB_OK;
+    }
+
     /* we should be free to change the buffer now */
     if (give_up)
     {
+        audiobuf_shrinking = false;
         buffer_state = AUDIOBUF_STATE_TRASHED;
         audiobuf_handle = core_free(audiobuf_handle);
         return BUFLIB_CB_OK;
@@ -1137,6 +1161,8 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
             audio_reset_buffer_noalloc(start + wanted_size);
             break;
     }
+    audiobuf_shrinking = false;
+
     if (stopped || (play_queued && reload_held))
     {
         /* post, to make subsequent calls not break the resume position */
@@ -2954,6 +2980,12 @@ static int audio_fill_file_buffer(void)
     if (buffer_state != AUDIOBUF_STATE_INITIALIZED ||
         !pcmbuf_is_same_size())
     {
+        /* shrink_callback() lays it out once the music has stopped */
+        if (audiobuf_shrinking)
+        {
+            audiobuf_fill_refused = true;
+            return LOAD_TRACK_ERR_FAILED;
+        }
         audio_reset_buffer();
     }
 
@@ -3668,6 +3700,7 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
     }
 
     /* Fill the buffer */
+    audiobuf_fill_refused = false;
     int trackstat = audio_fill_file_buffer();
 
     if (trackstat >= LOAD_TRACK_OK)
@@ -3682,6 +3715,19 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
             /* Only if actually changing tracks... */
             if (!(flags & AUDIO_START_RESTART))
                 audio_playlist_track_change();
+        }
+    }
+    else if (audiobuf_fill_refused)
+    {
+        /* Turned away as the audio buffer gives way: the stop its callback
+           waits for has it go on from here. Nothing loads before that stop;
+           a restart meanwhile takes its place from the playing id3, empty
+           after a start from stopped, so the first place stays */
+        if (!audiobuf_start_refused)
+        {
+            audiobuf_start_refused = true;
+            audiobuf_refused_elapsed = resume.elapsed;
+            audiobuf_refused_offset = resume.offset;
         }
     }
     else
@@ -3764,8 +3810,11 @@ static bool audio_stop_to_go_on(void)
     if (play_status == PLAY_STOPPED)
         return false;
     const struct mp3entry *id3 = id3_get(PLAYING_ID3);
+    /* a start the audio buffer turned away as it gave way: its own place */
+    const bool refused = audiobuf_shrinking && audiobuf_start_refused;
     reload_resume = (struct audio_resume_info){
-        .elapsed = id3->elapsed, .offset = id3->offset,
+        .elapsed = refused ? audiobuf_refused_elapsed : id3->elapsed,
+        .offset = refused ? audiobuf_refused_offset : id3->offset,
         .paused = play_status == PLAY_PAUSED, .goes_on = true,
         .sounded = !audio_paused_unheard() };
     reload_held = true;
