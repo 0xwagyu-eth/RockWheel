@@ -21,8 +21,9 @@ writes three headers in apps/gui:
   theme's three grille holes (round 3, A), on the Video and on the photo;
   Classic's black car on its USB screen's orange disc (round 1, A), with the
   lit line over its roof, for the Video's disc and the photo's; and for
-  Classic (5G), whose screen is drawn on its own, the numbers of its title
-  bar's gradient and battery and of Now Playing's bar, from classic5g_art.py.
+  Classic (5G), whose screen is drawn on its USB screen's title bar and
+  ground (classic5g_power.c), the numbers of that bar's height and of its
+  battery and Now Playing's bar, from classic5g_art.py.
 
 The masks are in Rockbox's alpha format, as an anti-aliased font's glyphs:
 4 bits a pixel from 0 opaque to 15 clear, the low nibble first, the rows
@@ -459,13 +460,9 @@ def screen_part(out, scr):
 
 def c5g_part(out):
     """Classic (5G)'s numbers: its title bar's rows and battery, Now Playing's bar"""
-    out.append('/* Classic (5G)\'s title bar, as its backdrop has it: the gradient\'s rows in')
-    out.append('   sixteenths of the 8-bit levels, dithered as they are drawn, then its line */')
+    out.append('/* Classic (5G)\'s title bar\'s rows, its line under them: the USB screen\'s')
+    out.append('   (classic5g_power.c), which draws them */')
     out.append('#define C5G_BAR_ROWS %d' % C5.BAR_ROWS)
-    rows = C5.grad_rows(C5.BAR_TOP, C5.BAR_BOT, C5.BAR_ROWS, 1)[:, 0]
-    array(out, 'c5g_bar_rows', [int(v) for v in np.round(rows * 16).ravel()], per=9, fmt='%d',
-          ctype='unsigned short')
-    out.append('#define C5G_BAR_LINE 0x%02x%02x%02x' % C5.BAR_LINE)
     bx, by = C5.BATT_XY
     out.append('/* its battery at C5G_BATT_X, _Y by the level, as its skin\'s: the frame\'s')
     out.append('   rows and columns, the terminal\'s two columns, the line under it; inside,')

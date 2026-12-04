@@ -359,6 +359,10 @@ enum ui_metric {
        its first row, then a row a figure, the wheel scrolling it: Classic
        (5G)'s; 0 its cards */
     UI_METRIC_ABOUT_LIST,
+    /* 1: the USB and charging screens as a stock 5G's, on the white ground
+       under its title bar (classic5g_power.c): Classic (5G)'s; 0 the
+       theme's own (usb_screen.c, classic_power.c) */
+    UI_METRIC_POWER_5G,
     UI_METRIC_COUNT
 };
 

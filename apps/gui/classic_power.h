@@ -61,12 +61,12 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       const char *line0, const char *line1, int font, int percent);
 /* its bar again at percent; the display's rectangle updated */
 void classic_car_bar(int percent);
-/* Classic (5G)'s, on the Video (UI_THEME_HAS_CLASSIC_5G): its title bar
-   with the name at name_x and the battery at the level, all in font, the
-   theme's, the disc with the car on its white ground, the words in black,
-   and Now Playing's bar at percent */
-void classic5g_car_draw(const char *name, int name_x, int level, const char *line0,
-                        const char *line1, int font, int percent);
+/* Classic (5G)'s, on the Video (UI_THEME_HAS_CLASSIC_5G), over its USB
+   screen's title bar and ground (classic5g_power.h's classic5g_car_frame()):
+   the battery in that bar at the level, the disc with the car, the words in
+   font in black, and Now Playing's bar at percent */
+void classic5g_car_draw(int level, const char *line0, const char *line1, int font,
+                        int percent);
 void classic5g_car_bar(int percent);
 
 /* Connect to Power, Classic's in place of "Battery empty!" at a power-off

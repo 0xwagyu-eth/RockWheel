@@ -7,7 +7,9 @@ never edited by hand.
 
 writes themes/Classic-5G/.rockbox: wps/Classic-5G.sbs (the title bar, over
 every list), backdrops/Classic5G_bd.bmp and the pictures in wps/Classic-5G;
-and apps/gui/classic5g_glyphs.h, the lists' chevron, which line.c draws.
+and apps/gui/classic5g_glyphs.h, the lists' chevron, which line.c draws;
+apps/gui/classic5g_power_art.h, the USB and charging screens' pictures,
+which classic5g_power.c draws.
 The pictures are classic5g_art.py's; the places are measured on a stock 5G's
 screen. The fonts are RockWheel Sans (make_rockwheel_sans.sh): the title in
 Bold 18, the line list's font, and Battery Percentage in Bold 14.
@@ -51,6 +53,7 @@ MOON_MIDDLE = 11
 
 HEADER = '# Made by themes/tools/make_classic5g_theme.py; not edited here.\n'
 GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_glyphs.h')
+POWER_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_power_art.h')
 
 
 # --- pictures ----------------------------------------------------------------------
@@ -419,8 +422,100 @@ def glyphs_h():
             f.write(text)
 
 
+# --- the USB and charging screens' pictures ----------------------------------------
+REPEAT_LEAST = 4    # equal pixels a run of one colour takes, fewer go as they are
+
+
+def rgb565(img):
+    import numpy as np
+    a = np.asarray(img).astype(int)
+    return ((a[..., 0] >> 3) << 11) | ((a[..., 1] >> 2) << 5) | (a[..., 2] >> 3)
+
+
+def runs(img, base):
+    """the pixels of img that differ from base in RGB565, as the LCD keeps
+    them: a run a word x, y, n, then its n colours, or n | 0x8000 and its one
+    colour n times; 0xffff after the last"""
+    p, q = rgb565(img), rgb565(base)
+    words = []
+    for y in range(p.shape[0]):
+        x = 0
+        while x < p.shape[1]:
+            if p[y, x] == q[y, x]:
+                x += 1
+                continue
+            end = x
+            while end < p.shape[1] and p[y, end] != q[y, end]:
+                end += 1
+            lit = x
+            while x < end:
+                same = x
+                while same < end and p[y, same] == p[y, x]:
+                    same += 1
+                if same - x >= REPEAT_LEAST:
+                    if lit < x:
+                        words += [lit, y, x - lit] + [int(v) for v in p[y, lit:x]]
+                    words += [x, y, (same - x) | 0x8000, int(p[y, x])]
+                    lit = same
+                x = same
+            if lit < end:
+                words += [lit, y, end - lit] + [int(v) for v in p[y, lit:end]]
+    return words + [0xffff]
+
+
+def power_pictures():
+    """(name, comment, words): on the white ground the sign and the battery,
+    and the bolt and the plug over the battery; the title bar's battery
+    charging and charged over the bar"""
+    import numpy as np
+    white = np.full((H, W, 3), 255, np.uint8)
+    sign = white.copy()
+    A.no_sign(sign)
+    battery = white.copy()
+    A.big_battery(battery, None)
+    bolt, plug = white.copy(), white.copy()
+    A.big_battery(bolt, 'bolt')
+    A.big_battery(plug, 'plug')
+    bar = white.copy()
+    bar[:BAR] = A.bar_ground(W)
+    out = [('sign', 'the prohibition sign and its shadow, on the ground', runs(sign, white)),
+           ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
+           ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
+           ('plug', 'the plug, over the battery', runs(plug, battery))]
+    for state in ('charging', 'charged'):
+        icon = A.battery(state=state)
+        img = bar.copy()
+        x, y = BATT_XY
+        m = icon[..., 3:] / 255.0
+        h, w = icon.shape[:2]
+        img[y:y + h, x:x + w] = (img[y:y + h, x:x + w] * (1 - m) + icon[..., :3] * m).astype(np.uint8)
+        out.append(('bar_' + state, 'the title bar\'s battery %s, over the bar' % state, runs(img, bar)))
+    return out
+
+
+def power_h():
+    lines = ['/* Made by themes/tools/make_classic5g_theme.py; not edited here. */',
+             '/* Classic (5G)\'s USB and charging screens\' pictures, as a stock 5G\'s',
+             '   (classic5g_art.py), in their places on the screen: runs of RGB565',
+             '   pixels, each x, y, n and its n colours, or n | CLASSIC5G_RUN_REPEAT',
+             '   and one colour n times; CLASSIC5G_RUN_END after the last */',
+             '#define CLASSIC5G_RUN_REPEAT 0x8000',
+             '#define CLASSIC5G_RUN_END 0xffff']
+    for name, comment, words in power_pictures():
+        lines.append('/* %s */' % comment)
+        lines.append('static const unsigned short classic5g_%s[] = {' % name)
+        for i in range(0, len(words), 10):
+            lines.append('    ' + ' '.join('0x%04x,' % v for v in words[i:i + 10]))
+        lines.append('};')
+    text = '\n'.join(lines) + '\n'
+    if not os.path.exists(POWER_H) or open(POWER_H).read() != text:
+        with open(POWER_H, 'w') as f:
+            f.write(text)
+
+
 def main():
     glyphs_h()
+    power_h()
     backdrop()
     pictures()
     np_pictures()

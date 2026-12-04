@@ -57,6 +57,7 @@
 #include "skin_engine/skin_display.h"
 #include "line.h"
 #include "classic_power.h"
+#include "classic5g_power.h"
 #else
 #include "bitmaps/usblogo.h"
 #endif
@@ -604,13 +605,48 @@ static void classic_usb_prepare(void)
     ipod_usb_cache_letters(classic_usb_name, font);
 }
 
+#ifdef UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s: the name in the title bar's font, the UI's as its skin
+   has it, whole letters of it and an ellipsis where it is wider than the
+   room the bar's icons leave it, fitted now for the cache; the words in
+   the same font */
+static char classic5g_usb_name[64];
+
+static void classic5g_usb_prepare(void)
+{
+    int width;
+    strmemccpy(classic5g_usb_name, ipod_usb_name, sizeof(classic5g_usb_name));
+    font_getstringsize(classic5g_usb_name, &width, NULL, FONT_UI);
+    if (width > CLASSIC5G_TITLE_ROOM)
+        skin_fit_with_ellipsis(classic5g_usb_name, strlen(classic5g_usb_name),
+                               sizeof(classic5g_usb_name), FONT_UI,
+                               CLASSIC5G_TITLE_ROOM);
+    ipod_usb_cache_letters(classic5g_usb_name, FONT_UI);
+}
+
+/* the sign and "Do not disconnect."; once ejected the words "OK to
+   disconnect." alone */
+static void classic5g_usb_draw_screen(void)
+{
+    ipod_usb_charging = charging_state();
+    classic5g_usb_draw(classic5g_usb_name, FONT_UI, ipod_usb_charging,
+                       ipod_usb_ejected,
+                       str(ipod_usb_ejected ? LANG_USB_OK_TO_DISCONNECT
+                                            : LANG_USB_DO_NOT_DISCONNECT),
+                       IPOD_USB_WORDS_FONT);
+}
+#else
+static inline void classic5g_usb_prepare(void) {}
+static inline void classic5g_usb_draw_screen(void) {}
+#endif
+
 static void ipod_usb_prepare(void)
 {
 #ifdef HAVE_TAGCACHE
     ipod_usb_name = itunesdb_device_name();
 #endif
     /* the bold words of the theme's screen: Classic's own */
-    const bool classic = !theme_usb_look();
+    const bool classic = !theme_usb_look() && !classic5g_power();
     const int busy = classic ? LANG_USB_CONNECTED : LANG_USB_DO_NOT_DISCONNECT;
     const int done = classic ? LANG_USB_OK_TO_DISCONNECT_TITLE : LANG_USB_OK_TO_DISCONNECT;
     font_getstringsize(ipod_usb_name, NULL, NULL, FONT_UI);
@@ -638,6 +674,8 @@ static void ipod_usb_prepare(void)
         modern_usb_prepare();
     else if (global_settings.ui_theme == UI_THEME_DIETER)
         dieter_usb_prepare();
+    else if (classic5g_power())
+        classic5g_usb_prepare();
     else
     {
         classic_usb_prepare();
@@ -664,8 +702,11 @@ static void classic_usb_draw_screen(void)
    line and ground, the car in the sign's place, "Preparing Car Connection"
    and a bar under it. The battery shows its level as Classic's USB screen
    does, and no sign of charging: drawn once, the screen would keep such a
-   sign wrong if the cable went in or out under it. Classic's and Classic
-   (5G)'s are classic_power.c's. The cars are themes/tools/make_car_signs.py's,
+   sign wrong if the cable went in or out under it. Classic's is
+   classic_power.c's; Classic (5G)'s, where it has a USB screen of its own
+   (classic5g_power()), takes that screen's title bar and ground
+   (classic5g_power.c), the rest classic_power.c's, and elsewhere is
+   Classic's. The cars are themes/tools/make_car_signs.py's,
    Modern's and Neo's each in a file of its own, for another drawing to take
    their place without a change here: Modern's of any size, placed with the
    words; Neo's in its USB sign's place, no taller than that sign, as the
@@ -1042,22 +1083,6 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
     neo_car_bar();
 }
 
-#ifdef UI_THEME_HAS_CLASSIC_5G
-/* Classic (5G)'s name in its title bar, in its font, the room 1.3's title
-   has between its icons */
-#define C5G_NAME_ROOM (LCD_WIDTH - 2 * 44)
-#define C5G_NAME_SIZE 64
-
-/* the name fitted in name, C5G_NAME_SIZE long; its x */
-static int c5g_name_fit(char *name)
-{
-    strmemccpy(name, ipod_usb_name, C5G_NAME_SIZE);
-    if (car_width(name, FONT_UI) > C5G_NAME_ROOM)
-        skin_fit_with_ellipsis(name, strlen(name), C5G_NAME_SIZE, FONT_UI, C5G_NAME_ROOM);
-    return LCD_WIDTH / 2 - car_width(name, FONT_UI) / 2;
-}
-#endif
-
 bool car_screen_show(int percent)
 {
     const int theme = global_settings.ui_theme;
@@ -1084,12 +1109,13 @@ bool car_screen_show(int percent)
     else if (theme == UI_THEME_NEO)
         neo_car_draw(screen, &words);
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    else if (theme == UI_THEME_CLASSIC_5G)
+    else if (classic5g_power())
     {
-        char name[C5G_NAME_SIZE];
-        const int name_x = c5g_name_fit(name);
-        classic5g_car_draw(name, name_x, classic_usb_level(), words.line[0], line1,
-                           words.font, car_percent);
+        /* its USB screen's title bar with the name, and its ground */
+        classic5g_usb_prepare();
+        classic5g_car_frame(classic5g_usb_name, FONT_UI);
+        classic5g_car_draw(classic_usb_level(), words.line[0], line1, words.font,
+                           car_percent);
     }
 #endif
     else
@@ -1127,7 +1153,7 @@ void car_screen_bar(int percent)
         lcd_update_rect(DIETER_CAR_BAR_X, car_bar_y, DIETER_CAR_BAR_W, DIETER_CAR_SEGMENT_H);
     }
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    else if (theme == UI_THEME_CLASSIC_5G)
+    else if (classic5g_power())
         classic5g_car_bar(percent);
 #endif
     else
@@ -1147,7 +1173,10 @@ static void ipod_usb_draw(struct screen *screen, struct viewport *parent)
         theme_usb_draw(screen);
     else
     {
-        classic_usb_draw_screen();
+        if (classic5g_power())
+            classic5g_usb_draw_screen();
+        else
+            classic_usb_draw_screen();
         screen->setfont(FONT_UI);
     }
     screen->update();
@@ -1165,7 +1194,7 @@ static void ipod_usb_update(void)
     }
 
     struct viewport *last_vp = screen->set_viewport(ipod_usb_parent);
-    if (!theme_usb_look())
+    if (!theme_usb_look() && !classic5g_power())
     {
         /* the bar's battery alone, as its level shows another column */
         if (classic_usb_icon_fill(classic_usb_level()) != classic_usb_fill)
@@ -1177,7 +1206,13 @@ static void ipod_usb_update(void)
     else if (charging_state() != ipod_usb_charging)
     {
         /* all of it, a few fills, without the backlight coming on */
-        theme_usb_draw(screen);
+        if (classic5g_power())
+        {
+            classic5g_usb_draw_screen();
+            screen->setfont(FONT_UI);
+        }
+        else
+            theme_usb_draw(screen);
         screen->update();
     }
     screen->set_viewport(last_vp);
@@ -1431,17 +1466,19 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
    and no words but Charge Only's line. Shown after an eject the cable still
    in, in Charge Only, and after Ask Every Time's question answered Charge
    Only, or not at all. Classic's in the iPod classic's form, its green to
-   the battery's level (classic_power.c); the other themes' as a stock 5G's
-   (mockup sheet 3 v2, "3S"), green whole and flat in their own colours, in
-   their USB screen's frame. Any button, or the cable out, goes to the main
-   menu. */
+   the battery's level (classic_power.c); Classic (5G)'s a stock 5G's own,
+   its glossy green whole (classic5g_power.c); the other themes' as a stock
+   5G's (mockup sheet 3 v2, "3S"), green whole and flat in their own
+   colours, in their USB screen's frame. Any button, or the cable out, goes
+   to the main menu. */
 #define CHARGE_TERMINAL_Y ((CHARGE_BODY_H - CHARGE_TERMINAL_H + 3) / 2)
 
 static unsigned int charge_shown;  /* usb_charge_host()'s number shown last */
 static bool charge_up;             /* the question or its screen up */
 static int charge_words;           /* the line under the battery, -1 none */
 static bool charge_charging;       /* as drawn: a bolt, or a plug */
-static bool charge_low;            /* Classic's: below the disk's safe level */
+static bool charge_low;            /* Classic's, Classic (5G)'s: below the
+                                      disk's safe level */
 static int charge_fill;            /* Classic's: its green's end */
 
 static void charge_draw(struct viewport *parent);
@@ -1533,6 +1570,25 @@ static void charge_draw_classic(struct screen *screen)
                         classic_bar_font(), charge_charging, charge_level(), charge_low,
                         charge_words < 0 ? NULL : str(charge_words), IPOD_USB_WORDS_FONT);
 }
+
+#ifdef UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s: the big battery whole, as a stock 5G's has it at every
+   level; on a battery below the disk's safe level "Charging" and its bolt
+   too, as it is all a stock 5G shows there */
+static void charge_draw_5g(struct screen *screen)
+{
+    (void)screen;
+    charge_low = !battery_level_safe();
+    const bool charging = charge_charging || charge_low;
+    classic5g_charge_draw(str(charging ? LANG_CHARGE_SCREEN_CHARGING
+                                       : LANG_CHARGE_SCREEN_CHARGED),
+                          FONT_UI, charging,
+                          charge_words < 0 ? NULL : str(charge_words),
+                          IPOD_USB_WORDS_FONT);
+}
+#else
+static inline void charge_draw_5g(struct screen *screen) { (void)screen; }
+#endif
 
 static void charge_draw_neo(struct screen *screen)
 {
@@ -1631,7 +1687,7 @@ static void charge_update(struct viewport *parent)
         charge_draw(parent);
         return;
     }
-    if (theme_usb_look() || !charge_charging || charge_low
+    if (theme_usb_look() || classic5g_power() || !charge_charging || charge_low
         || classic_charge_fill(charge_level()) == charge_fill)
         return;
     struct screen *screen = &screens[SCREEN_MAIN];
@@ -1652,6 +1708,8 @@ static void charge_draw(struct viewport *parent)
         charge_draw_modern(screen);
     else if (global_settings.ui_theme == UI_THEME_DIETER)
         charge_draw_dieter(screen);
+    else if (classic5g_power())
+        charge_draw_5g(screen);
     else
         charge_draw_classic(screen);
     screen->setfont(FONT_UI);
@@ -1700,9 +1758,11 @@ static void charge_screen_open(int words)
 #endif
     if (!theme_usb_look())
     {
-        /* Classic's bar's states, which change while it shows */
-        ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGING), classic_bar_font());
-        ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGED), classic_bar_font());
+        /* Classic's bar's states, which change while it shows; Classic
+           (5G)'s in the UI's font, its skin's */
+        const int font = classic5g_power() ? FONT_UI : classic_bar_font();
+        ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGING), font);
+        ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGED), font);
     }
     charge_draw(&parent[SCREEN_MAIN]);
     FOR_NB_SCREENS(i)

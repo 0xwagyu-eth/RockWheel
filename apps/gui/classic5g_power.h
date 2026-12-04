@@ -1,0 +1,58 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+#ifndef CLASSIC5G_POWER_H
+#define CLASSIC5G_POWER_H
+
+#include "config.h"
+#include <stdbool.h>
+#include "ui_theme.h"
+
+#if defined(USB_IPOD_IDENTITY) && defined(UI_THEME_HAS_CLASSIC_5G)
+/* Classic (5G)'s USB and charging screens as a stock 5G's
+   (classic5g_power.c), in place of Classic's (classic_power.c) where the
+   theme has them (UI_METRIC_POWER_5G). The draws draw into the whole
+   screen's viewport, which the caller has set, and leave the display to
+   the caller. */
+
+/* the theme has them */
+bool classic5g_power(void);
+
+/* The USB screen: the title bar with name in its middle, fitted by the
+   caller to CLASSIC5G_TITLE_ROOM, and the battery charging or charged; the
+   sign while the computer has the disk, none once ejected; words under it */
+#define CLASSIC5G_TITLE_ROOM 232
+void classic5g_usb_draw(const char *name, int name_font, bool charging,
+                        bool ejected, const char *words, int words_font);
+
+/* The car's screen's frame (usb_screen.c's car_screen_show()): the USB
+   screen's title bar with name in its middle, fitted by the caller to
+   CLASSIC5G_TITLE_ROOM, and its white ground; no battery in the bar, which
+   the car's screen draws at its level (classic_power.c's
+   classic5g_car_draw()) */
+void classic5g_car_frame(const char *name, int name_font);
+
+/* The charging screen: the title bar with title alone, the big battery
+   with the bolt while charging or the plug once charged, words under it or
+   NULL */
+void classic5g_charge_draw(const char *title, int title_font, bool charging,
+                           const char *words, int words_font);
+#else
+static inline bool classic5g_power(void) { return false; }
+#endif
+
+#endif

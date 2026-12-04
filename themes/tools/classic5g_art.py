@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Classic (5G)'s pictures, drawn by stock 1.3's shapes and shading: the title
 bar's gradient, battery, play, pause and lock, Now Playing's bar fill and its
-rating star. The tones were measured on a stock 5G's screen and are written
-down here as numbers; the shapes are polygons and supersampled masks fitted
-to stock's coverage. Nothing is copied from Apple's pictures.
+rating star; the USB screen's sign and the charging screens' big battery.
+The tones were measured on a stock 5G's screen and are written down here as
+numbers; the shapes are polygons and supersampled masks fitted to stock's
+coverage. Nothing is copied from Apple's pictures.
 make_classic5g_theme.py writes the theme's files from these.
 
 Needs Pillow and numpy.
 """
 import math
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 # the title bar, as 1.3's: rows 0-22 a linear gradient, row 23 its line
 BAR_TOP, BAR_BOT, BAR_LINE = (247, 247, 255), (198, 203, 206), (90, 97, 107)
@@ -463,3 +464,170 @@ def chevron(k=12):
     pts = [(0.9 * k, 0.9 * k), (w * k - 1.6 * k, h * k / 2), (0.9 * k, h * k - 0.9 * k)]
     d.line(pts, fill=255, width=int(s), joint='curve')
     return np.asarray(im.resize((w, h), Image.BOX), dtype=float) / 255
+
+
+# ---- the USB screen's prohibition sign, as a stock 5G's: a ring of outer radius 44 and 13.5 wide, the bar 13 px
+# across from the upper left to the lower right, ending in the ring; red lightest at the top, falling off faster
+# toward the foot (so the bar runs light to dark along it); a dark edge at its rim and a soft shadow round it; no
+# gloss ------------------------------------------------------------------------------------------------------------
+SIGN_RED = [(0.0, hx('fd1b43')), (0.25, hx('f01532')), (0.50, hx('e50f28')), (0.75, hx('cc0314')),
+            (0.92, hx('ac050d')), (1.0, hx('9e040a'))]
+
+
+def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0):
+    s = int(2 * r + 10)
+    x0, y0 = int(cx - s / 2), int(cy - s / 2)
+    c = (cx - x0, cy - y0)
+    ri = r - ring
+    # its shadow: the disc, soft, a little below
+    sh = mask(s, s, lambda d, k: d.ellipse([(c[0] - r - 0.5) * k, (c[1] - r + 1.0) * k,
+                                            (c[0] + r + 0.5) * k, (c[1] + r + 2.0) * k], fill=255))
+    sh = np.asarray(Image.fromarray((sh * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), float) / 255
+    over(img, x0, y0, (60, 20, 24), sh * 0.22)
+    disc = mask(s, s, lambda d, k: d.ellipse([(c[0] - r) * k, (c[1] - r) * k, (c[0] + r) * k, (c[1] + r) * k],
+                                             fill=255))
+    hole = mask(s, s, lambda d, k: d.ellipse([(c[0] - ri) * k, (c[1] - ri) * k, (c[0] + ri) * k, (c[1] + ri) * k],
+                                             fill=255))
+    t, ux, uy = bar / 2, math.cos(math.radians(45)), math.sin(math.radians(45))
+    L = ri + 2
+    band = poly_mask(s, s, [(c[0] - L * ux + t * uy, c[1] - L * uy - t * ux),
+                            (c[0] + L * ux + t * uy, c[1] + L * uy - t * ux),
+                            (c[0] + L * ux - t * uy, c[1] + L * uy + t * ux),
+                            (c[0] - L * ux - t * uy, c[1] - L * uy + t * ux)])
+    red = np.clip(disc - hole + band * hole, 0, 1)
+    # the colour by height over the sign (its top lightest)
+    ys = (np.arange(s) + 0.5 - (c[1] - r)) / (2 * r)
+    ts = np.array([q for q, _ in SIGN_RED]); cs = np.array([col for _, col in SIGN_RED], float)
+    col = np.stack([np.interp(ys, ts, cs[:, i]) for i in range(3)], -1)[:, None, :].repeat(s, 1)
+    # a darker edge at the ring's outer rim, most at the foot
+    inner = mask(s, s, lambda d, k: d.ellipse([(c[0] - r + 1.2) * k, (c[1] - r + 1.2) * k,
+                                              (c[0] + r - 1.2) * k, (c[1] + r - 1.2) * k], fill=255))
+    edge = np.clip(disc - inner, 0, 1)
+    col = col * (1 - 0.25 * edge[..., None] * np.clip(ys, 0.3, 1)[:, None, None])
+    over(img, x0, y0, (255, 255, 255), hole * (1 - band))
+    over(img, x0, y0, col, red)
+
+
+# ---- the charging screens' big battery, as a stock 5G's: the body 105 x 51 at (110, 98), corners r 6; a deeper
+# green, its rim darker, a light band under the top edge, a reflected light near the foot; the terminal a small
+# rounded silver cap x 215-221, rows 115-131; a soft shadow under it. The bolt dark grey, light on its top face;
+# the plug dark, its cord to the left, two prongs to the right --------------------------------------------------
+BIG = (110, 98, 105, 51)
+BIG_GREEN = [(0.00, hx('3b7d25')), (0.03, hx('63ad3c')), (0.06, hx('8cda62')), (0.08, hx('9add73')),
+             (0.10, hx('cdffa9')), (0.14, hx('d6f9b9')), (0.18, hx('d6fbae')), (0.21, hx('c6ff95')),
+             (0.25, hx('b0fb7c')), (0.30, hx('9ef664')), (0.34, hx('89e64f')), (0.38, hx('74d73c')),
+             (0.43, hx('63cd2d')), (0.50, hx('53bd1f')), (0.56, hx('4cb51b')), (0.62, hx('3da711')),
+             (0.68, hx('319a0a')), (0.74, hx('288109')), (0.80, hx('206b06')), (0.82, hx('257907')),
+             (0.85, hx('2f890e')), (0.88, hx('3a9b18')), (0.90, hx('40a61f')), (0.94, hx('298f12')),
+             (0.97, hx('15520c')), (1.00, hx('002400'))]
+BIG_EDGE = [0.32, 0.62, 0.86, 0.94]          # the left and right edge columns, of the row's tone (measured)
+# the terminal: x 214-220, rows 115-131, its right corners r 1.5; metallic, measured down its middle
+# columns: a mid-grey top edge, a near-white highlight on rows 116-118, mid grey, a faint second light on rows
+# 124-125, darker to a near-black foot row; its right column 0.62 of that; its left column the metal at 30 % over
+# the body's rim
+TERM_BOX = (214, 115, 7, 17)
+TERM_T = [(0 / 16, hx('9da5a4')), (1 / 16, hx('cfdcd9')), (2 / 16, hx('f1fefb')), (4 / 16, hx('c9ddd7')),
+          (6 / 16, hx('809791')), (7 / 16, hx('7d958e')), (9 / 16, hx('96aca7')), (11 / 16, hx('7c918b')),
+          (13 / 16, hx('56685b')), (15 / 16, hx('434c4a')), (16 / 16, hx('1c2023'))]
+TERM_RIGHT, TERM_JOIN = 0.62, 0.30
+# the shadow, fitted to both of stock's screens: the battery's silhouette (body and terminal) moved 3 px down,
+# blurred by a Gaussian of sigma 2.0, a dark blue-grey at 43 %: it shows ~5 px beside the body's ends, runs past
+# the terminal and fades over ~7 rows under the body
+SHADOW = dict(dy=3, sigma=2.0, colour=(30, 30, 50), opacity=0.43)
+# the big bolt, fitted to stock's Charging screen: it runs nearly the body's
+# full height, its tail down to the body's foot at the left (y 147.5), its step out to x 181.8
+BIG_BOLT = [(154.9, 101.0), (174.9, 100.9), (166.3, 114.3), (181.8, 115.5), (151.25, 147.5), (159.7, 128.1),
+            (145.7, 127.5)]
+BOLT_T = [(0.0, hx('3a3c3c')), (0.03, hx('b8c4c0')), (0.08, hx('a8b0ae')), (0.10, hx('84868a')),
+          (0.14, hx('5a5a5e')), (0.2, hx('3c3c42')), (0.4, hx('2a2e30')), (0.7, hx('1c201c')), (1.0, hx('141a16'))]
+
+
+def stops_at(n, table):
+    """table: [(t 0..1, colour)] with t at the first and last rows' centres"""
+    ts = np.array([t for t, _ in table]); cs = np.array([c for _, c in table], float)
+    t = np.arange(n) / max(n - 1, 1)
+    return np.stack([np.interp(t, ts, cs[:, i]) for i in range(3)], -1)
+
+
+def big_battery(img, sign):
+    """the battery on img (240 x 320 x 3), with sign 'bolt', 'plug' or None"""
+    x0, y0, w, h = BIG
+    tx, ty, tw, th = TERM_BOX
+    # the shadow: the silhouette, moved and blurred
+    k = 4
+    sil = Image.new('L', (320 * k, 240 * k), 0)
+    d = ImageDraw.Draw(sil)
+    d.rounded_rectangle([x0 * k, (y0 + SHADOW['dy']) * k, (x0 + w) * k - 1, (y0 + h + SHADOW['dy']) * k - 1],
+                        radius=6 * k, fill=255)
+    d.rounded_rectangle([(tx - 2) * k, (ty + SHADOW['dy']) * k, (tx + tw) * k - 1, (ty + th + SHADOW['dy']) * k - 1],
+                        radius=int(1.5 * k), fill=255)
+    sh = np.asarray(sil.filter(ImageFilter.GaussianBlur(SHADOW['sigma'] * k)).resize((320, 240), Image.BOX),
+                    float) / 255
+    over(img, 0, 0, SHADOW['colour'], sh * SHADOW['opacity'])
+    # the body
+    body = mask(w, h, lambda d, k: d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=6 * k, fill=255))
+    col = stops(h, BIG_GREEN)[:, None, :].repeat(w, 1)
+    for i, f in enumerate(BIG_EDGE):
+        col[:, i] *= f; col[:, w - 1 - i] *= f
+    over(img, x0, y0, col, body)
+    # the terminal: rounded at its right, its left column over the body's rim
+    tm = mask(tw, th, lambda d, k: d.rounded_rectangle([-3 * k, 0, tw * k - 1, th * k - 1], radius=int(1.5 * k),
+                                                       fill=255))
+    tc = stops_at(th, TERM_T)[:, None, :].repeat(tw, 1)
+    tc[:, -1] *= TERM_RIGHT
+    under = img[ty:ty + th, tx].astype(float)
+    tc[:, 0] = TERM_JOIN * tc[:, 0] + (1 - TERM_JOIN) * under
+    over(img, tx, ty, tc, tm)
+    if sign == 'bolt':
+        bx0, by0 = 140, 98
+        bw, bh = 48, 50
+        m = poly_mask(bw, bh, [(x - bx0, y - by0) for x, y in BIG_BOLT])
+        bc = np.stack([np.interp((np.arange(bh) + by0 + 0.5 - 101) / 43,
+                                 [t for t, _ in BOLT_T], [c[i] for _, c in BOLT_T]) for i in range(3)], -1)
+        over(img, bx0, by0, bc[:, None, :].repeat(bw, 1), m)
+    elif sign == 'plug':
+        plug(img)
+
+
+# the plug of Charged, fitted to stock's: a D-shaped body (a half disc of radius 17 about
+# (162, 123.75) on its left, flat from x 162 to 175, its right corners r 1.5), the cord x 133-146 on rows 120-127
+# with a rounded end, two prongs x 175-190.5 on rows 115-119 and 130-134 with round tips (r 2.5); the cord meets the
+# body in a concave fillet of r 1.5, the prongs leave it in fillets of r 1. Not a colour of its own: the green
+# beneath it times a factor, 0.45 at its top to 0.10 at its foot (measured on its middle), so it reads as a
+# translucent dark over the body
+PLUG_DARK = [(107, 0.45), (110, 0.36), (114, 0.33), (118, 0.31), (122, 0.255), (126, 0.215), (130, 0.17),
+             (134, 0.12), (140, 0.10)]
+
+
+def plug(img):
+    bx0, by0, bw, bh = 128, 104, 66, 40
+    k = 8
+
+    def fillet(d, X, Y, cx, cy, dx, dy, r):
+        """fill the concave corner at (cx, cy) between two edges, towards (dx, dy), with an arc of radius r"""
+        xs = sorted((X(cx), X(cx + dx * r))); ys = sorted((Y(cy), Y(cy + dy * r)))
+        d.rectangle([xs[0], ys[0], xs[1], ys[1]], fill=255)
+        ox, oy = cx + dx * r, cy + dy * r
+        d.ellipse([X(ox - r), Y(oy - r), X(ox + r), Y(oy + r)], fill=0)
+
+    def shape(d, k):
+        X = lambda x: (x - bx0) * k
+        Y = lambda y: (y - by0) * k
+        d.ellipse([X(145), Y(106.75), X(179), Y(140.75)], fill=255)
+        d.rectangle([X(175), 0, bw * k, bh * k], fill=0)             # the disc ends where the flat side is
+        d.rounded_rectangle([X(162), Y(106.75), X(175), Y(140.75)], radius=int(1.5 * k), fill=255)
+        d.rounded_rectangle([X(132.5), Y(120), X(150), Y(128)], radius=int(1.2 * k), fill=255)
+        d.rounded_rectangle([X(170), Y(115), X(190.5), Y(120)], radius=int(2.5 * k), fill=255)
+        d.rounded_rectangle([X(170), Y(130), X(190.5), Y(135)], radius=int(2.5 * k), fill=255)
+        fillet(d, X, Y, 145.4, 120, -1, -1, 1.5)                    # the cord into the body
+        fillet(d, X, Y, 145.5, 128, -1, 1, 1.5)
+        for py in (115, 130):                                         # the prongs out of the body
+            fillet(d, X, Y, 175, py, 1, -1, 1.0)
+            fillet(d, X, Y, 175, py + 5, 1, 1, 1.0)
+    m = Image.new('L', (bw * k, bh * k), 0)
+    shape(ImageDraw.Draw(m), k)
+    a = np.asarray(m, float).reshape(bh, k, bw, k).mean(axis=(1, 3)) / 255
+    rows = np.arange(bh) + by0 + 0.5
+    f = np.interp(rows, [r for r, _ in PLUG_DARK], [v for _, v in PLUG_DARK])[:, None, None]
+    under = img[by0:by0 + bh, bx0:bx0 + bw].astype(float)
+    over(img, bx0, by0, under * f, a)

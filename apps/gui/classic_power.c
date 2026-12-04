@@ -720,9 +720,10 @@ void classic_usb_icon_redraw(int level)
 
 /* The car's screens (usb_screen.c's car_screen_show()): Classic's, its USB
    screen with the car on the disc and a bar under the words; Classic
-   (5G)'s in its own look, white under its title bar, the same disc and car,
-   Now Playing's bar. The car's masks and Classic (5G)'s numbers are
-   themes/tools/make_car_signs.py's */
+   (5G)'s on its USB screen's title bar and white ground
+   (classic5g_power.c's classic5g_car_frame()), the battery at its level in
+   that bar, the same disc and car, Now Playing's bar. The car's masks and
+   Classic (5G)'s numbers are themes/tools/make_car_signs.py's */
 #include "car_signs.h"
 #if CLASSIC_CAR_DISC_R != CC_DISC_R
 #error "car_signs.h's car is for another disc: make_car_signs.py anew"
@@ -819,7 +820,7 @@ void classic_car_bar(int percent)
 /* Classic (5G)'s: the block of the disc, the words and the bar in the
    middle of the rows under the title bar, as its mockup (classic-5g
    round 2) placed it; the foot of the words' capitals 17 rows under their
-   cells' tops, as its rows' and its title's */
+   cells' tops, as its rows' */
 #define C5G_TOP        (C5G_BAR_ROWS + 1) /* the first row under the bar's line */
 #define C5G_WORDS_GAP  14   /* from the disc's foot to the words' cell */
 #define C5G_TRACK_GAP  10   /* from the words' cells to the bar */
@@ -838,20 +839,6 @@ static void put(int x, int y, const unsigned char *c)
 static void put_rgb(int x, int y, unsigned long v)
 {
     *FBADDR(x, y) = near565(rgb(v));
-}
-
-/* the title bar: its gradient's rows dithered, its line under them */
-static void c5g_title_bar(void)
-{
-    for (int y = 0; y < C5G_BAR_ROWS; y++)
-    {
-        const unsigned short *v = &c5g_bar_rows[3 * y];
-        const struct col c = { v[0], v[1], v[2] };
-        fb_data *p = FBADDR(0, y);
-        for (int x = 0; x < LCD_WIDTH; x++)
-            *p++ = dither565(c, x, y);
-    }
-    fill(0, C5G_BAR_ROWS, LCD_WIDTH, 1, rgb(C5G_BAR_LINE));
 }
 
 /* its battery at the level, 0..100, as its skin's frame for it */
@@ -910,16 +897,13 @@ static void c5g_track(int percent)
             put(x0 + x, y0 + y, &c5g_fill_tile[3 * (y * C5G_FILL_PERIOD + x % C5G_FILL_PERIOD)]);
 }
 
-void classic5g_car_draw(const char *name, int name_x, int level, const char *line0,
-                        const char *line1, int font, int percent)
+void classic5g_car_draw(int level, const char *line0, const char *line1, int font,
+                        int percent)
 {
     cpu_boost(true);
-    fill(0, C5G_TOP, LCD_WIDTH, LCD_HEIGHT - C5G_TOP, WHITE);
-    c5g_title_bar();
     c5g_battery(level);
     const struct font *pf = font_get(font);
     const int lines = line1 ? 2 : 1;
-    text(name, font, name_x, C5G_CAPS_FOOT + 1 - pf->ascent, 0x000000);
     const int block = 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP
                       + (int)ARRAYLEN(c5g_end_rows);
     const int top = C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2;

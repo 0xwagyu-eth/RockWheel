@@ -447,20 +447,9 @@ static const unsigned char classic_car_lit_alpha[] = {
     0xf7, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f,
 };
-/* Classic (5G)'s title bar, as its backdrop has it: the gradient's rows in
-   sixteenths of the 8-bit levels, dithered as they are drawn, then its line */
+/* Classic (5G)'s title bar's rows, its line under them: the USB screen's
+   (classic5g_power.c), which draws them */
 #define C5G_BAR_ROWS 23
-static const unsigned short c5g_bar_rows[] = {
-    3952, 3952, 4080, 3916, 3920, 4044, 3881, 3888, 4009,
-    3845, 3856, 3973, 3809, 3824, 3937, 3774, 3792, 3902,
-    3738, 3760, 3866, 3703, 3728, 3831, 3667, 3696, 3795,
-    3631, 3664, 3759, 3596, 3632, 3724, 3560, 3600, 3688,
-    3524, 3568, 3652, 3489, 3536, 3617, 3453, 3504, 3581,
-    3417, 3472, 3545, 3382, 3440, 3510, 3346, 3408, 3474,
-    3311, 3376, 3439, 3275, 3344, 3403, 3239, 3312, 3367,
-    3204, 3280, 3332, 3168, 3248, 3296,
-};
-#define C5G_BAR_LINE 0x5a616b
 /* its battery at C5G_BATT_X, _Y by the level, as its skin's: the frame's
    rows and columns, the terminal's two columns, the line under it; inside,
    21 columns of 20ths of the level by rows of 10, green, the end columns of

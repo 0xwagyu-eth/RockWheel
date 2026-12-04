@@ -223,6 +223,7 @@ gui/usb_screen.c
 #endif
 #ifdef USB_IPOD_IDENTITY
 gui/classic_power.c
+gui/classic5g_power.c
 #endif
 #ifdef HAVE_TAGCACHE
 tagcache.c
