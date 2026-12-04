@@ -159,6 +159,76 @@ void line_scroll_stop_parts(struct screen *display)
     display->scroll_stop_viewport(&part_vps[display->screen_type]);
 }
 
+/* The second line of the row whose name scrolls in part_vps, when its cell
+   starts in the name's part (line_draw_subline()'s top_dy < 0): each step of
+   the name's paints the part's rows again, and the accents over the second
+   line's capitals there with them; the scroller then draws its runs again
+   as they were drawn, in those rows alone. One for each screen, as
+   part_vps */
+static struct part_subline {
+    struct line_desc_scroll *line; /* the name's, which scrolls; or NULL */
+    bool kept;                     /* its second line's runs are below */
+    int font;
+    int form; /* the whole text's forms, or -1 where each run's are its own */
+    int first_x, text_x, y;        /* the runs' left and top on the screen */
+    unsigned first_colour, text_colour;
+    char first[64], text[MAX_PATH]; /* "" for none */
+} part_sublines[NB_SCREENS];
+
+/* where putsxy() puts a text w wide at x of vp, from the screen's left */
+static int text_left(const struct viewport *vp, int x, int w)
+{
+    if (vp->flags & VP_FLAG_ALIGN_CENTER)
+        return vp->x + MAX((vp->width - w) / 2 + x, 0);
+    if (vp->flags & VP_FLAG_ALIGNMENT_MASK)
+        return vp->x + vp->width - w - x;
+    return vp->x + x;
+}
+
+/* In the part's viewport, current and as wide as the row: the second line's
+   runs again, in the rows and columns style_line() painted from x */
+static void part_subline_redraw(struct screen *display,
+                                const struct line_desc_scroll *line, int x)
+{
+    const struct part_subline *ps = &part_sublines[display->screen_type];
+    const int style = line->desc.style & _STYLE_DECO_MASK;
+    if (!ps->kept || ps->line != line || style == STYLE_NONE)
+        return;
+    struct viewport *part = *display->current_viewport;
+    struct viewport clip = *part;
+    clip.flags &= ~VP_FLAG_ALIGNMENT_MASK;
+    clip.x += x;
+    clip.width -= x;
+    /* a rounded selection's ends short of the gutter at the right */
+    if (style == STYLE_GRADIENT && ui_metric(UI_METRIC_SELECTION_RADIUS) > 0
+        && display->screen_type == SCREEN_MAIN)
+        clip.width -= ui_metric(UI_METRIC_SELECTION_INSET_X);
+    if (clip.width <= 0)
+        return;
+    clip.font = ps->font;
+    display->set_viewport(&clip);
+    display->set_drawmode(DRMODE_FG);
+    if (ps->form >= 0)
+        font_set_text_form(ps->form);
+    if (ps->first[0])
+    {
+#ifdef HAVE_LCD_COLOR
+        display->set_foreground(ps->first_colour);
+#endif
+        display->putsxy(ps->first_x - clip.x, ps->y - clip.y, ps->first);
+    }
+    if (ps->text[0])
+    {
+#ifdef HAVE_LCD_COLOR
+        display->set_foreground(ps->text_colour);
+#endif
+        display->putsxy(ps->text_x - clip.x, ps->y - clip.y, ps->text);
+    }
+    if (ps->form >= 0)
+        font_set_text_form(-1);
+    display->set_viewport(part);
+}
+
 /* Allocate MAX_LINES+1 because at the time get_line_desc() is called
  * the scroll engine did not yet determine that it ran out of lines
  * (because puts_scroll_func() wasn't called yet. Therefore we can
@@ -194,6 +264,12 @@ static void scroller(struct scrollinfo *s, struct screen *display)
     if (!s->line)
     {
         line->used = false;
+        struct part_subline *ps = &part_sublines[display->screen_type];
+        if (ps->line == line)
+        {
+            ps->line = NULL;
+            ps->kept = false;
+        }
     }
     else if (line->row_vp)
     {
@@ -208,6 +284,7 @@ static void scroller(struct scrollinfo *s, struct screen *display)
         style_line(display, s->x, 0, &line->desc);
         put_text(display, s->x, s->y, &line->desc, s->line, true, s->offset,
                  line->badge_at);
+        part_subline_redraw(display, line, s->x);
         vp->x = x;
         vp->width = width;
         struct viewport *part = display->set_viewport(line->row_vp);
@@ -447,6 +524,12 @@ static void put_text(struct screen *display,
         scrolls = display->putsxy_scroll_func(x, y, text,
             scrollers[display->screen_type], line_data, text_skip_pixels);
         line_data->used = scrolls;
+        if (part_vp == &part_vps[display->screen_type])
+        {
+            struct part_subline *ps = &part_sublines[display->screen_type];
+            ps->line = scrolls ? line_data : NULL;
+            ps->kept = false;
+        }
     }
     /* A row's name too long for its place ends in "…" in a theme with a
        place at every row's right end (UI_METRIC_ROW_RIGHT), and before what
@@ -1810,7 +1893,8 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
     char buf[MAX_PATH], accent[48];
     const int width = vp->width - x - decoration_width(display, line);
     /* cut short in the form of the whole, as when it isn't */
-    font_set_text_form(font_text_form((const unsigned char *)text, -1));
+    const int form = font_text_form((const unsigned char *)text, -1);
+    font_set_text_form(form);
     /* the accented start is a run of its own, placed as in the whole */
     const char *end = strchr(text, SUBLINE_ACCENT_END), *first = NULL;
     int first_w = 0, text_w = 0;
@@ -1876,6 +1960,34 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
         display->set_foreground(colour);
 #endif
         display->putsxy(x + (text_w ? 0 : first_w), y + top_dy, text);
+    }
+    /* the row's whose name scrolls, its cell in the name's part: kept for
+       the scroller to draw again */
+    struct part_subline *ps = &part_sublines[display->screen_type];
+    const struct viewport *pv = &part_vps[display->screen_type];
+    const int top = vp->y + y + top_dy;
+    if (top_dy < 0 && ps->line && ps->line->used && ps->line->row_vp == vp
+        && top < pv->y + pv->height && top + display->getcharheight() > pv->y)
+    {
+        int w = 0;
+        if (text && (vp->flags & VP_FLAG_ALIGNMENT_MASK))
+            font_getstringsize(text, &w, NULL, font);
+        ps->font = font;
+        /* forced only where a run's own would differ, as a Japanese name's
+           in another language's menus: the scroll thread's setting it
+           clears the UI thread's */
+        ps->form = form == font_text_form((const unsigned char *)"", -1) ?
+                   -1 : form;
+        ps->first_x = text_left(vp, x + text_w, first_w);
+        ps->text_x = text_left(vp, x + (text_w ? 0 : first_w), w);
+        ps->y = top;
+#ifdef HAVE_LCD_COLOR
+        ps->first_colour = accent_colour;
+        ps->text_colour = colour;
+#endif
+        strlcpy(ps->first, first ? first : "", sizeof(ps->first));
+        strlcpy(ps->text, text ? text : "", sizeof(ps->text));
+        ps->kept = true;
     }
     font_set_text_form(-1);
     vp->font = name_font;

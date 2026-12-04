@@ -405,7 +405,10 @@ int list_subline_font(int list_font)
    the theme's 24 and 14 px fonts, 19 and 17: six rows on the screen, and its
    two lines read as one row, closer than to the next one's name. The name's
    cell starts a row above its part and ends four rows into the next, which
-   it draws nothing in (line.c keeps it to its part) */
+   it draws nothing in (line.c keeps it to its part). A second line's cell
+   may start in the name's part (SUBLINE_TOP_DY, Classic (5G)'s on the
+   Video), the accents over its capitals there, which line.c's scroller draws
+   again after each step of a name that scrolls */
 #define NAME_PART_CUT  ui_metric(UI_METRIC_NAME_PART_CUT) /* the name's cell's rows outside what it draws */
 #define SUBLINE_GAP    ui_metric(UI_METRIC_SUBLINE_GAP)
 #define NAME_TEXT_DY   ui_metric(UI_METRIC_NAME_TEXT_DY) /* its cell's rows lower than in the middle of its part */

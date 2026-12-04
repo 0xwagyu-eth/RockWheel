@@ -458,8 +458,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                second line's 31. The name's part 20 rows, to its descenders'
                foot; the second line's cell from row 17, over the name's
                part's last rows: only an accent over a capital reaches row
-               19, the descenders' last, and a name scrolling draws that row
-               again without it */
+               19, the descenders' last, and while a name scrolls the second
+               line is drawn again over it (line.c, part_sublines) */
             [UI_METRIC_NAME_PART_CUT]        = 4,
             [UI_METRIC_SUBLINE_GAP]          = -3,
             [UI_METRIC_NAME_TEXT_DY]         = -1,
