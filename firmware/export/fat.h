@@ -229,7 +229,8 @@ bool fat_size(IF_MV(int volume,) sector_t *size, sector_t *free);
 #ifndef BOOTLOADER
 /* What a computer that had the volume left in the two places a host's
    driver may mark it in use while mounted: the boot sector's state byte,
-   as the mount read it, 0 when clean (bit 0: in use); and FAT[1]'s two
+   as the mount read it (bit 0: in use, for the hosts that mark it; macOS
+   doesn't clear it, so a clean volume can read non-zero); and FAT[1]'s two
    flags, read from the disk or the cache, both set when clean by the FAT
    specification. Which hosts mark which is for health.log to show; nothing
    relies on it. Nothing is written. False when not mounted. */

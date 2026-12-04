@@ -75,8 +75,8 @@ void health_flush(void);
 /* As the computer lets the disk go, the volume mounted again: the time it
    had it is left out of the next line of the CPU's clocks, the USB stack's
    boost being no use of the iPod's; and a line when it wrote and gave the
-   disk back without an eject, or left the volume marked in use or marked a
-   disk error, or FAT[1] couldn't be read, with what the marks read
+   disk back without an eject, or left FAT[1] marked in use or with a disk
+   error, or FAT[1] couldn't be read, with what the marks read
    (usb_storage_session_ended(), fat_host_marks()) */
 void health_usb_ended(void);
 

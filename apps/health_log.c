@@ -835,11 +835,13 @@ static int battery_line(char *line, size_t size)
 
 #ifdef HAVE_USB_SESSION_LINE
 /* The disk's time with the computer, as it was given back and mounted
-   again: a line when the computer wrote and didn't eject it, or left the
-   volume marked in use or marked a disk error, or FAT[1] couldn't be read.
-   A car that only reads never ejects, and on a clean volume neither mark
-   says in use: neither is noted. Only read: the boot sector's byte as the
-   mount read it, FAT[1] through the cache (fat_host_marks()). */
+   again: a line when the computer wrote and didn't eject it, or left FAT[1]
+   marked in use or with a disk error, or FAT[1] couldn't be read. A car that
+   only reads never ejects, and a clean FAT[1] says it's not in use: neither
+   is noted. The boot sector's byte is shown but marks nothing: macOS
+   doesn't clear it, and on the test iPod it reads 0x01 after a clean eject
+   too. Only read: that byte as the mount read it, FAT[1] through the cache
+   (fat_host_marks()). */
 static void usb_session_line(void)
 {
     bool ejected;
@@ -848,8 +850,8 @@ static void usb_session_line(void)
         return;
     struct fat_host_marks m;
     const bool marks = volume_host_marks(IF_MV(0,) &m);
-    const bool marked = marks && (m.boot_state || !m.fat_read
-                                  || !m.fat_clean || !m.fat_no_error);
+    const bool marked = marks && (!m.fat_read || !m.fat_clean
+                                  || !m.fat_no_error);
     if ((ejected || !writes) && !marked)
         return;
     char fat[64];
