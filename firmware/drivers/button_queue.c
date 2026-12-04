@@ -57,8 +57,35 @@ static void button_boost(bool state)
     }
 }
 
+/* The boot's boost, held from init() through root_menu()'s waits and handed
+   here by button_unboost_at_wait(): given back as the UI next waits for a
+   button, on the CPU, which every screen does once it has drawn itself (a
+   list's get_action(), a plugin's, USB's screen, the setup screens, Now
+   Playing). Once. Read and written by the CPU's threads only, which switch
+   only where one yields. */
+static bool unboost_at_wait;
+
+void button_unboost_at_wait(void)
+{
+    unboost_at_wait = true;
+}
+
+void button_unboost_now(void)
+{
+#if NUM_CORES > 1
+    if (CURRENT_CORE != CPU)
+        return;
+#endif
+    if (unboost_at_wait)
+    {
+        unboost_at_wait = false;
+        cpu_boost(false);
+    }
+}
+
 static void button_queue_wait(struct queue_event *evp, int timeout)
 {
+    button_unboost_now();
     /* Loop once after wait time if boosted in order to unboost and wait the
        full remaining time */
     do

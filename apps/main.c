@@ -879,8 +879,11 @@ static void init(void)
     wifi_init();
 #endif
 
-    /* runtime database has to be initialized after audio_init() */
-    cpu_boost(false);
+    /* The boost stays up through root_menu()'s waits, the boot's steps under
+       the logo, most of whose work isn't boosted by itself (the library
+       check's walk, the playlists' marks, the cars' stamp): root_menu() hands
+       it to the first wait for a button (button_unboost_at_wait()), the first
+       screen drawn */
 
 #if CONFIG_CHARGING
     car_adapter_mode_init();

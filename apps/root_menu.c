@@ -3246,6 +3246,13 @@ void root_menu(void)
        went out under the logo, and with Keep Picture Off the panel slept
        before the first screen was drawn */
     backlight_keep_on(false);
+    /* init()'s boost, held through the waits above, given back as the first
+       screen waits for a button, once drawn: the language's, a setup
+       screen's, the menu's, Now Playing's, a plugin's or a charging
+       screen's. Not before: the waits poll the buttons for USB. A USB
+       session during them runs boosted as its stack has it anyway
+       (usb_core.c), and the boot goes on to here after it. */
+    button_unboost_at_wait();
     /* with no settings yet, the language is asked for first, as on a stock iPod */
     if (settings_first_start())
         language_screen();
@@ -3253,8 +3260,13 @@ void root_menu(void)
     hang_run();
     library_busy--; /* the boot's steps are over */
 
+    /* the loop's turns: the boot's boost given back at the second, should
+       the first screen have returned without waiting for a button */
+    int turns = 0;
     while (true)
     {
+        if (turns < 2 && ++turns == 2)
+            button_unboost_now();
         /* the work after a USB session, should a screen have dropped its
            event (SYS_USB_AFTER) */
         usb_after_session_work();

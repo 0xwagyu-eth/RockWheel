@@ -90,6 +90,16 @@ void button_clear_pressed(void);
 long button_get(bool block);
 long button_get_w_tmo(int ticks);
 intptr_t button_get_data(void);
+/* The boot's boost, held from init() on, given back as the UI next waits for
+   a button (its first screen drawn), or by button_unboost_now() if it's still
+   held then; none without an adjustable clock */
+#ifdef HAVE_ADJUSTABLE_CPU_FREQ
+void button_unboost_at_wait(void);
+void button_unboost_now(void);
+#else
+static inline void button_unboost_at_wait(void) {}
+static inline void button_unboost_now(void) {}
+#endif
 
 #ifdef HAVE_HEADPHONE_DETECTION
 bool headphones_inserted(void);
