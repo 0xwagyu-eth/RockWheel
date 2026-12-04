@@ -1,0 +1,111 @@
+# Classic (5G)
+
+Classic (5G) is one of RockWheel's themes, with Classic, Modern, Neo and
+Dieter. It is chosen under Settings > Appearance > Theme.
+
+These skins run only on RockWheel's firmware: they use skin tags, theme
+metrics and settings that stock Rockbox doesn't have.
+
+## What it looks like
+
+An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
+
+- The title bar: a light grey gradient and a dark line under it, the play or
+  pause sign at the left with the lock beside it, the battery at the right,
+  the list's name in the middle. The main menu's title is "iPod".
+- Lists in RockWheel Sans Bold, nine rows of 24 px under the bar, with no
+  pane beside the menus. The selected row is the stock blue bar, its gradient
+  dithered as on a stock 5G. A chevron on every row that leads further.
+  Sections' names on a grey bar. Rows of two lines, as albums with their
+  year and artist, are 36 px, six on the screen, with the cover at the left.
+- The scrollbar is the stock one, its thumb's rows lighter and darker in
+  turn. Quick Scroll's letter stands in a dark box with rounded corners, as
+  stock's. A hint stands at the foot of the list, across the screen under a
+  thin rule, in blue Inter Regular.
+- Now Playing: "3 of 10" over a flat cover of 100 px, the title, artist and
+  album beside it, the stock progress bar and the times under them.
+- About is a list, as stock's: the iPod's name, its songs, photos, capacity,
+  free space, version, serial number, model and format.
+- The USB screen, the charging screen and Charge Only are drawn as a stock
+  5G's: the "Do not disconnect" sign and the large battery.
+- Cover Flow moves as a stock iPod's: the covers stand at their places and
+  turn to the walls with the same easing over one second, four clicks of the
+  wheel a cover, under the same title bar.
+
+## Settings
+
+- **Colour** (Settings > Appearance): the selected row, the play and pause
+  signs and the progress bar take the colour, as in Classic.
+- **Dark Theme** shows the same light look, as Classic (5G) has no dark
+  version yet.
+- **Battery Percentage** shows the level left of the battery; Night Mode's
+  moon stands left of that.
+- Moving Cover and Angled Cover are not in the list: there is no pane, and
+  the cover never turns.
+
+## On the iPod photo
+
+The photo's 220x176 screen has skins of its own, in `220x176/.rockbox`. The
+title bar, its signs and Now Playing's progress bar are the Video's, not
+scaled, as Classic's are there; the shuffle sign is Classic's smaller one.
+The lists are in RockWheel Sans Bold 14, eight rows of 19 px; rows of two
+lines are 38 px. Now Playing's cover is 70 px. RockWheel Sans has no smaller
+sizes and no Regular of that size yet, so the second lines, the hints and an
+album's artist and counts take Inter there, and its songs' numbers and
+lengths Bold. The USB and charging screens are Classic's, and Cover Flow
+moves as in the other themes. Cover Beside Menu is not in the list, as there
+is no pane.
+
+## How it is built
+
+Nothing under `.rockbox/` or `220x176/.rockbox/` is edited by hand. One
+script writes all of it:
+
+    python3 themes/tools/make_classic5g_theme.py
+
+It writes, for each screen, `Classic-5G.sbs` (the title bar over every list)
+and `Classic-5G.wps` (Now Playing), their pictures in `wps/Classic-5G/` and
+`backdrops/Classic5G_bd.bmp`. It also writes two headers the firmware draws
+from: `apps/gui/classic5g_glyphs.h`, the chevron, and
+`apps/gui/classic5g_power_art.h`, the pictures of the USB and charging
+screens and of Cover Flow's title bar. Rebuild the firmware after they
+change. The pictures are drawn by `classic5g_art.py` from polygons and
+smooth masks, their tones measured on a stock 5G's screen and written there
+as numbers; no picture is copied from Apple's. The places of the bar, the
+rows and Now Playing were measured on the same screen.
+
+The fonts are RockWheel Sans, made by `make_rockwheel_sans.sh`, and the hints'
+21-Inter-Regular, made by the same script; see `../README.md`.
+
+## What it depends on in the firmware
+
+Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), with a look whose
+scrollbar is a table of measured columns (`scrollbar_steps`), and these
+metrics (`apps/gui/ui_theme.h`): `UI_METRIC_SCROLLBAR_RIPPLE`,
+`UI_METRIC_SELECTION_DITHER`, `UI_METRIC_INITIAL_WIDTH`, `_RADIUS` and
+`_FLAT` (Quick Scroll's box), `UI_METRIC_HINT_RULE` 2 and
+`UI_METRIC_HINT_WIDE`, `UI_METRIC_ROW_TEXT_DY`, `UI_METRIC_NO_PANE`,
+`UI_METRIC_HEADER_ONE_LINE`, `UI_METRIC_VALUES_WITH_NAME`,
+`UI_METRIC_ABOUT_LIST`, `UI_METRIC_POWER_5G` (the USB and charging screens,
+`apps/gui/classic5g_power.c`) and `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's
+motion and title bar, `apps/plugins/pictureflow/pictureflow.c`). The last
+two are 0 on the iPod photo. Its row of glyphs in `apps/gui/line.c` takes
+the chevron from `classic5g_glyphs.h`. The setting's value in config.cfg is
+`ui theme: classic 5g`.
+
+## Author, credits and licence
+
+Designed by Sergei Sarkisian for RockWheel. The skins, images and glyphs are
+licensed under Creative Commons Attribution-ShareAlike 3.0, or, at your
+choice, under the GNU General Public License, version 2 or later, as the
+other themes' are; the scripts are code, under the GPL.
+
+- The shuffle sign in Now Playing is iClassic Square's (`../iClassic-Square`,
+  by Humberto Santana), and on the iPod photo the same sign redrawn at 85 %
+  by `make_classic_modes.py`. It is under Creative Commons
+  Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+- Cover Flow's motion follows the description of the stock firmware's Cover
+  Flow made for AstraPod: the covers' places, the easing, the timing and the
+  reflection.
+- The fonts are under the SIL Open Font License 1.1: see `../README.md` and
+  `RockWheel-Sans-OFL.txt`.

@@ -2,7 +2,8 @@
 
 The themes for the iPod Video (320x240), each kept here in the layout it is
 installed in (`<theme>/.rockbox/...`): iClassic Square, which Settings calls
-Classic, Modern, Neo and Dieter, each with a dark version beside it.
+Classic, Classic (5G), Modern, Neo and Dieter. Each but Classic (5G) has a dark
+version beside it; Dark Theme shows Classic (5G)'s light one.
 
 The iPod photo's 220x176 screen has each theme's own skins, in
 `<theme>/220x176/.rockbox/...`, which `tools/buildzip.pl` installs for that
@@ -13,21 +14,26 @@ and Disk Fill. The pane is beside the main menu alone and shows by the row
 selected, as on the Video: the disk for Settings (Classic: and for Extras),
 the Photos collage for Photos, the music for the rest. Every other list takes
 the screen's width, as on a stock iPod photo, and so does the main menu with
-Settings > Appearance > Cover Beside Menu off. Modern's, Neo's and Dieter's are written by their scripts with the 320x240
-ones; Classic's pictures by `tools/make_classic_220x176.py` from its 320x240
-ones, its skins by hand as those are.
+Settings > Appearance > Cover Beside Menu off. Classic (5G)'s main menu has
+no pane on either screen, and no Cover Beside Menu. Modern's, Neo's, Dieter's
+and Classic (5G)'s are written by their scripts with the 320x240 ones;
+Classic's pictures by `tools/make_classic_220x176.py` from its 320x240 ones,
+its skins by hand as those are.
 
 iClassic Square is licensed under Creative Commons Attribution-Share Alike 3.0
 (http://creativecommons.org/licenses/by-sa/3.0/), and so are the changes made
-to it here. Modern, Neo and Dieter were designed by Sergei Sarkisian for RockWheel, from
-scratch. Their skins, images and glyphs are licensed under the same Creative
-Commons Attribution-ShareAlike 3.0, so all four themes share one licence, or,
-at your choice, under the GNU General Public License, version 2 or later, as
-their glyphs are also built into the firmware (`apps/gui/*_glyphs.h`). The
+to it here. Modern, Neo, Dieter and Classic (5G) were designed by Sergei
+Sarkisian for RockWheel. Their skins, images and glyphs are licensed under the
+same Creative Commons Attribution-ShareAlike 3.0, so all five themes share one
+licence, or, at your choice, under the GNU General Public License, version 2
+or later, as their glyphs are also built into the firmware
+(`apps/gui/*_glyphs.h`, Classic (5G)'s pictures also in
+`apps/gui/classic5g_power_art.h`). The
 scripts in `tools/` are code, licensed under the GNU General Public License,
 version 2 or later, as the rest of the repository. The fonts' licences are
-below. `Modern/README.md`, `Neo/README.md` and `Dieter/README.md` describe those themes and
-how they are made.
+below. Classic (5G)'s shuffle sign is iClassic Square's, under that licence
+alone. `Classic-5G/README.md`, `Modern/README.md`, `Neo/README.md` and
+`Dieter/README.md` describe those themes and how they are made.
 
 `fonts/` holds the fonts they use: Inter (https://rsms.me/inter/), converted with
 `tools/make_fonts.sh`, under the SIL Open Font License 1.1 (`fonts/OFL.txt`,
@@ -85,14 +91,16 @@ name for the unmodified font. PT Sans has Latin and Cyrillic. The other glyphs
 up to U+266F, Greek, Vietnamese and "℗" among them, come from Adobe's Source
 Sans 3 at PT Sans's x-height, and the stars from the Inter fonts above. Bold
 comes in 14, 15 and 18 px (`19-`, `21-` and `24-RockWheel-Sans-Bold`), Regular
-in 15 and 18 (`21-` and `24-RockWheel-Sans-Regular`). `36-RockWheel-Sans-Letters`
-is Quick Scroll's letter, Bold 27 with the same characters as
-`53-Inter-Letters`. The text fonts have Hebrew, Arabic, Thai, Hangul, the
+in 18 (`24-RockWheel-Sans-Regular`). `36-RockWheel-Sans-Letters` is Quick
+Scroll's letter, Bold 27 with the same characters as `53-Inter-Letters`. The
+same script makes the hints' font, `21-Inter-Regular`, Inter Regular at em 14.
+The iPod photo takes Bold 14 and the letters alone. The text fonts have Hebrew, Arabic, Thai, Hangul, the
 ideographs and kana as well, merged in as into the Inter fonts above and from
 the same typefaces, under the licences beside them: the ideographs and kana a
 pixel taller than the capitals, the others at the font's em.
 
-- **Modern**, **Neo** and **Dieter**: designed by Sergei Sarkisian for RockWheel.
+- **Modern**, **Neo**, **Dieter** and **Classic (5G)**: designed by Sergei
+  Sarkisian for RockWheel.
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo
@@ -191,11 +199,11 @@ theme table and a folder here. A fork that adds one goes through these; the
 paths are from the repository's root.
 
 - [ ] **The list.** In `apps/gui/ui_theme.h`, a value in the enum of
-  `UI_THEME_CLASSIC`, `UI_THEME_MODERN`, `UI_THEME_NEO`, before
+  `UI_THEME_CLASSIC`, `UI_THEME_CLASSIC_5G`, `UI_THEME_MODERN`, before
   `UI_THEME_COUNT`. In `apps/settings_list.c`, the `ui_theme` setting: add
-  the theme's name for config.cfg to `"classic,modern,neo"`, raise the count
-  of values (3), and add its name phrase (`ID2P(LANG_THEME_…)`), all in the
-  enum's order. config.cfg keeps the theme by that name, so the order is only
+  the theme's name for config.cfg to `UI_THEME_NAMES`
+  (`"classic,classic 5g,modern,neo,dieter"`) and its name phrase
+  (`ID2P(LANG_THEME_…)`) to `UI_THEME_PHRASES`, both in the enum's order. config.cfg keeps the theme by that name, so the order is only
   the row's.
 - [ ] **The table entry.** `ui_themes[]` in `apps/gui/ui_theme.c`, one entry
   for each theme in the enum's order (`struct ui_theme` in `ui_theme.h`):
