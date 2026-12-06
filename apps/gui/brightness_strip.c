@@ -42,6 +42,9 @@
 #include "brightness_strip.h"
 #include "brightness_glyphs.h"
 #include "volume_limit.h"
+#ifdef UI_CLASSIC_5G_BRIGHTNESS
+#include "classic5g_brightness_art.h"
+#endif
 
 extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
@@ -418,12 +421,73 @@ static void row_suns(const struct volume_limit_row *r)
     draw_sun(brightness_sun_large_alpha, large, large_x, (twice_middle - large) / 2);
 }
 
+#ifdef UI_CLASSIC_5G_BRIGHTNESS
+/* a colour of classic5g_brightness_art.h's */
+static fb_data art_pixel(unsigned c)
+{
+    return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
+}
+
+/* Classic (5G)'s slider screen, as a stock 5G's (UI_METRIC_BRIGHTNESS_5G):
+   no text, on the white ground Now Playing's bar across the middle between
+   the suns, filled to the brightness, in Classic's colour if it has one.
+   The pictures are runs of pixels at their places on the screen, written
+   into the frame buffer as they are, the same in every language */
+static void slider_draw_5g(struct viewport *vp)
+{
+    struct screen *display = &screens[SCREEN_MAIN];
+    struct viewport *last = display->set_viewport(vp);
+    const unsigned fg = display->get_foreground();
+    display->set_drawmode(DRMODE_SOLID);
+    display->set_foreground(LCD_WHITE);
+    display->fillrect(0, 0, vp->width, vp->height);
+    display->set_foreground(fg);
+    for (const unsigned short *w = classic5g_brightness;
+         w[0] != CLASSIC5G_BRIGHTNESS_END; )
+    {
+        const bool repeat = w[2] & CLASSIC5G_BRIGHTNESS_REPEAT;
+        const int n = w[2] & ~CLASSIC5G_BRIGHTNESS_REPEAT;
+        fb_data *p = FBADDR(w[0], w[1]);
+        for (int i = 0; i < n; i++)
+            p[i] = art_pixel(w[repeat ? 3 : 3 + i]);
+        w += repeat ? 4 : 3 + n;
+    }
+    /* the fill's tile, in Classic's colour as Now Playing's bar takes it */
+    fb_data tile[CLASSIC5G_BRIGHTNESS_ROWS][CLASSIC5G_BRIGHTNESS_TILE];
+    const bool accent = ui_theme_accent_shown();
+    for (int r = 0; r < CLASSIC5G_BRIGHTNESS_ROWS; r++)
+        for (int c = 0; c < CLASSIC5G_BRIGHTNESS_TILE; c++)
+        {
+            tile[r][c] = art_pixel(classic5g_brightness_fill[r][c]);
+            if (accent)
+                tile[r][c] = FB_SCALARPACK(ui_theme_accent(
+                    FB_UNPACK_SCALAR_LCD(tile[r][c]), false));
+        }
+    const int fill = bar_fill(CLASSIC5G_BRIGHTNESS_W);
+    for (int r = 0; r < CLASSIC5G_BRIGHTNESS_ROWS; r++)
+    {
+        fb_data *p = FBADDR(CLASSIC5G_BRIGHTNESS_X, CLASSIC5G_BRIGHTNESS_Y + r);
+        for (int x = 0; x < fill; x++)
+            p[x] = tile[r][x % CLASSIC5G_BRIGHTNESS_TILE];
+    }
+    display->update_viewport();
+    display->set_viewport(last);
+}
+#endif
+
 /* The slider screen in its viewport under the status line, whole, laid
    out as Volume Limit's (the owner, 2026-11-29; volume_limit.h): its text
    over the row, the bar in Volume Limit's place filled to the brightness,
-   the suns at its speakers' places */
+   the suns at its speakers' places; Classic (5G)'s as a stock 5G's */
 static void slider_draw(struct viewport *vp)
 {
+#ifdef UI_CLASSIC_5G_BRIGHTNESS
+    if (ui_metric(UI_METRIC_BRIGHTNESS_5G))
+    {
+        slider_draw_5g(vp);
+        return;
+    }
+#endif
     struct screen *display = &screens[SCREEN_MAIN];
     struct viewport *last = display->set_viewport(vp);
     display->clear_viewport();

@@ -44,6 +44,10 @@
    by the core at the Video's places (classic5g_power.c); the iPod photo has
    Classic's (UI_METRIC_POWER_5G 0) */
 #define UI_CLASSIC_5G_POWER
+/* and its Settings > Brightness, drawn at the Video's places
+   (brightness_strip.c); the iPod photo's is laid out as Volume Limit
+   (UI_METRIC_BRIGHTNESS_5G 0) */
+#define UI_CLASSIC_5G_BRIGHTNESS
 #endif
 /* Classic (5G), a stock 5G's look with firmware 1.3 in RockWheel Sans
    (themes/tools/make_classic5g_theme.py), on either screen: an entry in
@@ -370,6 +374,11 @@ enum ui_metric {
        title bar of Classic (5G)'s skin, their names in the UI font at a
        stock 2.0.5's places (pictureflow.c): Classic (5G)'s; 0 RockWheel's */
     UI_METRIC_COVERFLOW_STOCK,
+    /* 1: Settings > Brightness as a stock 5G's, Now Playing's bar between
+       the two suns across the middle, with no text (brightness_strip.c,
+       classic5g_brightness_art.h): Classic (5G)'s on the Video; 0 laid out
+       as Volume Limit */
+    UI_METRIC_BRIGHTNESS_5G,
     UI_METRIC_COUNT
 };
 

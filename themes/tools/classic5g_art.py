@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Classic (5G)'s pictures, drawn by stock 1.3's shapes and shading: the title
 bar's gradient, battery, play, pause and lock, Now Playing's bar fill and its
-rating star; the USB screen's sign and the charging screens' big battery.
+rating star; the USB screen's sign and the charging screens' big battery;
+Settings > Brightness's suns.
 The tones were measured on a stock 5G's screen and are written down here as
 numbers; the shapes are polygons and supersampled masks fitted to stock's
 coverage. Nothing is copied from Apple's pictures.
@@ -50,9 +51,10 @@ def bar_ground(w=320, x0=0, y0=0):
 # Now Playing's bar, as 1.3's: the track's rows (grey levels), the shadow's under it, the fill's mean tones
 TRACK_ROWS = [214, 222, 239, 239, 239, 222, 214, 198, 214, 231, 239, 247, 255, 255, 247]
 SHADOW_ROWS = [173, 181, 198, 231, 247]
-FILL_ROWS = [(82, 158, 255), (107, 174, 255), (123, 190, 255), (132, 190, 255), (123, 190, 255),
-             (99, 174, 255), (74, 158, 255), (41, 142, 255), (74, 166, 255), (107, 182, 255), (123, 199, 255),
-             (140, 207, 255), (148, 223, 255), (156, 231, 255), (148, 223, 255)]
+FILL_ROWS = [(79.6, 156.6, 255), (103.6, 174.6, 255), (122.8, 187.8, 255), (124.8, 187.6, 255),
+             (119.4, 186.2, 255), (96.8, 175.4, 255), (68.6, 157.4, 255), (43.4, 143.2, 255), (71.6, 159.2, 255),
+             (100.6, 174.4, 255), (120.8, 190.4, 255), (135.4, 204.6, 255), (150.0, 219.8, 255),
+             (152.8, 225.4, 255), (144.6, 215.4, 255)]
 
 
 import math
@@ -327,12 +329,13 @@ def lock():
 
 
 # ---- Now Playing's bar fill: stock repeats a tile 16 px wide from the fill's left end; per
-# row a wave along x, light at the tile's column 0, dark at column 8. Measured per row (rows 186-200): the
-# red and green swing of a 16 px cosine fitted to it (R, G; blue stays 255). The tile: the rows' mean tones
-# (FILL_ROWS) plus that cosine --------------------------------------------------------------------
+# row a wave along x, light at the tile's column 0, dark at column 8. Settings > Brightness's bar is the same
+# tile. Measured per row on 1.3's Brightness at its most (rows 123-137, from x 47): the mean tone (FILL_ROWS)
+# and the swing of a 16 px cosine of red and green (R, G; blue stays 255) whose RGB565 is nearest stock's,
+# each row's mean within half a step of it. The tile: the mean tones plus that cosine --------------------
 FILL_PERIOD = 16
-FILL_SWING = [(1.6, 9.4), (4.3, 6.2), (7.7, 2.7), (10.1, 4.4), (9.8, 4.3), (11.8, 5.2), (13.7, 6.8), (15.3, 7.8),
-              (15.8, 9.6), (12.9, 8.2), (11.7, 9.2), (11.8, 7.8), (11.0, 8.5), (11.7, 8.0), (11.4, 8.3)]
+FILL_SWING = [(0.0, 7.5), (0.2, 7.2), (4.7, 0.4), (7.5, 0.2), (8.1, 3.9), (9.5, 4.5), (13.1, 6.7), (13.1, 8.4),
+              (16.1, 8.4), (13.2, 7.5), (9.5, 7.5), (8.8, 7.5), (9.5, 8.4), (9.5, 6.1), (9.9, 8.1)]
 
 
 def fill_tile(fill_rows):
@@ -449,6 +452,67 @@ def star(img, x, y, w=33, h=31):
     col = diffuse(base, full, STAR_FS_PAL)
     a = np.where(full, 1.0, cov)
     over(img, x, y, col, a)
+
+
+# ---- Settings > Brightness's suns, as 1.3's beside its bar: a disc in a dark outline and a brown ring round a
+# yellow lit from above and darker toward the ring, eight rays of the outline's grey from r1 to r2 of its middle,
+# and under the rays (and the large one's disc) a light grey shadow two rows lower. Every place on stock's screen
+# (its middle between pixels), each tone measured there; drawn by its shapes, supersampled, on the white ground --
+SUN_OUTLINE = hx('101010')
+SUN_RAY = hx('313031')
+SUN_BROWN = hx('634500')
+SUN_TOP, SUN_FOOT = hx('ffdf5a'), hx('ffcf21')   # the yellow at its top and foot
+SUN_EDGE = hx('ad8a10')                          # the yellow beside the ring
+SUN_SHADOW = hx('efefef')
+SUN_SHADOW_DY = 2
+# the yellow darkens toward the ring from this share of its radius, as this power of the way left
+SUN_EDGE_FROM, SUN_EDGE_POW = 0.8, 2.0
+# the rays' half widths across and on the diagonals, fitted to stock's coverage
+SUN_SMALL = dict(cx=23.0, cy=131.0, r=4.0, rays=(5.0, 9.0), half=1.0, diag_half=0.95, disc_shadow=False)
+SUN_LARGE = dict(cx=290.0, cy=131.0, r=7.0, rays=(9.0, 14.0), half=1.0, diag_half=0.75, disc_shadow=True)
+
+
+def sun(img, cx, cy, r, rays, half, diag_half, disc_shadow, k=8):
+    """a sun drawn into img (h, w, 3) uint8 over what is there, its middle at (cx, cy) of the screen"""
+    r1, r2 = rays
+    x0, y0 = int(math.floor(cx - r2 - 1)), int(math.floor(cy - r2 - 1))
+    x1, y1 = int(math.ceil(cx + r2 + 1)), int(math.ceil(cy + r2 + 1 + SUN_SHADOW_DY))
+    w, h = x1 - x0, y1 - y0
+    s = (np.arange(k) + 0.5) / k
+    X = (x0 + np.arange(w)[None, :, None, None] + s[None, None, None, :]).repeat(h, 0).repeat(k, 2)
+    Y = (y0 + np.arange(h)[:, None, None, None] + s[None, None, :, None]).repeat(w, 1).repeat(k, 3)
+
+    def ray_at(X, Y):
+        dx, dy = X - cx, Y - cy
+        hit = np.zeros(X.shape, bool)
+        for i in range(8):
+            t = i * math.pi / 4
+            ux, uy = math.cos(t), math.sin(t)
+            along = dx * ux + dy * uy
+            across = np.abs(dy * ux - dx * uy)
+            hw = half if i % 2 == 0 else diag_half
+            hit |= (along >= r1) & (along <= r2) & (across <= hw)
+        return hit
+
+    def disc_at(X, Y, rr):
+        return (X - cx) ** 2 + (Y - cy) ** 2 <= rr * rr
+
+    shadow = ray_at(X, Y - SUN_SHADOW_DY)
+    if disc_shadow:
+        shadow |= disc_at(X, Y - SUN_SHADOW_DY, r)
+    col = img[y0:y1, x0:x1].astype(float)[:, :, None, None, :].repeat(k, 2).repeat(k, 3)
+    col[shadow] = SUN_SHADOW
+    col[ray_at(X, Y)] = SUN_RAY
+    col[disc_at(X, Y, r)] = SUN_OUTLINE
+    col[disc_at(X, Y, r - 1.0)] = SUN_BROWN
+    inner = disc_at(X, Y, r - 2.0)
+    v = np.clip((Y - (cy - r + 2.0)) / (2 * (r - 2.0)), 0, 1)
+    d = np.sqrt((X - cx) ** 2 + (Y - cy) ** 2) / (r - 2.0)
+    e = np.clip((d - SUN_EDGE_FROM) / (1 - SUN_EDGE_FROM), 0, 1) ** SUN_EDGE_POW
+    lit = np.asarray(SUN_TOP, float) * (1 - v[..., None]) + np.asarray(SUN_FOOT, float) * v[..., None]
+    yellow = lit * (1 - e[..., None]) + np.asarray(SUN_EDGE, float) * e[..., None]
+    col[inner] = yellow[inner]
+    img[y0:y1, x0:x1] = np.clip(np.round(col.mean(axis=(2, 3))), 0, 255).astype(np.uint8)
 
 
 # ---- a list row's chevron, in stock's 7 x 11 box: two strokes 2.3 px wide meeting at the right, supersampled ----

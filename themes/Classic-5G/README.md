@@ -31,11 +31,14 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
 - Cover Flow moves as a stock iPod's: the covers stand at their places and
   turn to the walls with the same easing over one second, four clicks of the
   wheel a cover, under the same title bar.
+- Settings > Brightness is a stock 5G's: no text, only Now Playing's blue
+  bar across the middle between a small sun and a large one.
 
 ## Settings
 
 - **Colour** (Settings > Appearance): the selected row, the play and pause
-  signs and the progress bar take the colour, as in Classic.
+  signs, the progress bar and Brightness's bar take the colour, as in
+  Classic.
 - **Dark Theme** shows the same light look, as Classic (5G) has no dark
   version yet.
 - **Battery Percentage** shows the level left of the battery; Night Mode's
@@ -65,14 +68,16 @@ script writes all of it:
 
 It writes, for each screen, `Classic-5G.sbs` (the title bar over every list)
 and `Classic-5G.wps` (Now Playing), their pictures in `wps/Classic-5G/` and
-`backdrops/Classic5G_bd.bmp`. It also writes two headers the firmware draws
-from: `apps/gui/classic5g_glyphs.h`, the chevron, and
+`backdrops/Classic5G_bd.bmp`. It also writes three headers the firmware
+draws from: `apps/gui/classic5g_glyphs.h`, the chevron,
 `apps/gui/classic5g_power_art.h`, the pictures of the USB and charging
-screens and of Cover Flow's title bar. Rebuild the firmware after they
-change. The pictures are drawn by `classic5g_art.py` from polygons and
-smooth masks, their tones measured on a stock 5G's screen and written there
-as numbers; no picture is copied from Apple's. The places of the bar, the
-rows and Now Playing were measured on the same screen.
+screens and of Cover Flow's title bar, and
+`apps/gui/classic5g_brightness_art.h`, Settings > Brightness's bar and suns.
+Rebuild the firmware after they change. The pictures are drawn by
+`classic5g_art.py` from polygons and smooth masks, their tones measured on a
+stock 5G's screen and written there as numbers; no picture is copied from
+Apple's. The places of the bar, the rows and Now Playing were measured on
+the same screen.
 
 The fonts are RockWheel Sans, made by `make_rockwheel_sans.sh`, and the hints'
 21-Inter-Regular, made by the same script; see `../README.md`.
@@ -87,10 +92,12 @@ metrics (`apps/gui/ui_theme.h`): `UI_METRIC_SCROLLBAR_RIPPLE`,
 `UI_METRIC_HINT_WIDE`, `UI_METRIC_ROW_TEXT_DY`, `UI_METRIC_NO_PANE`,
 `UI_METRIC_HEADER_ONE_LINE`, `UI_METRIC_VALUES_WITH_NAME`,
 `UI_METRIC_ABOUT_LIST`, `UI_METRIC_POWER_5G` (the USB and charging screens,
-`apps/gui/classic5g_power.c`) and `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's
-motion and title bar, `apps/plugins/pictureflow/pictureflow.c`). The last
-two are 0 on the iPod photo. Its row of glyphs in `apps/gui/line.c` takes
-the chevron from `classic5g_glyphs.h`. The setting's value in config.cfg is
+`apps/gui/classic5g_power.c`), `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's
+motion and title bar, `apps/plugins/pictureflow/pictureflow.c`) and
+`UI_METRIC_BRIGHTNESS_5G` (Settings > Brightness,
+`apps/gui/brightness_strip.c`). The last three are 0 on the iPod photo. Its
+row of glyphs in `apps/gui/line.c` takes the chevron from
+`classic5g_glyphs.h`. The setting's value in config.cfg is
 `ui theme: classic 5g`.
 
 ## Author, credits and licence

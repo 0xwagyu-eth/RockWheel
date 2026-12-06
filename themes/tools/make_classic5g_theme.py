@@ -11,7 +11,8 @@ pictures in wps/Classic-5G; the same for the iPod photo's screen in
 themes/Classic-5G/220x176/.rockbox (use_photo()); and
 apps/gui/classic5g_glyphs.h, the lists' chevron, which line.c draws;
 apps/gui/classic5g_power_art.h, the USB and charging screens' pictures,
-which classic5g_power.c draws.
+which classic5g_power.c draws; apps/gui/classic5g_brightness_art.h, Settings >
+Brightness's bar and suns, which brightness_strip.c draws.
 The pictures are classic5g_art.py's; the places are measured on a stock 5G's
 screen. The fonts are RockWheel Sans (make_rockwheel_sans.sh): the title in
 Bold 18, the line list's font, and Battery Percentage in Bold 14.
@@ -58,6 +59,7 @@ MOON_MIDDLE = 11
 HEADER = '# Made by themes/tools/make_classic5g_theme.py; not edited here.\n'
 GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_glyphs.h')
 POWER_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_power_art.h')
+BRIGHTNESS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic5g_brightness_art.h')
 
 
 # --- pictures ----------------------------------------------------------------------
@@ -344,10 +346,10 @@ def np_backdrop():
         for xx in range(x - 1, x + s + 1):
             rows[yy][xx] = to565(NP_FRAME)
     for i, v in enumerate(A.TRACK_ROWS):
-        rows[TRACK_Y + i][TRACK_X0:TRACK_X1 + 1] = [to565((v, min(255, v + 1), v))] * (TRACK_X1 - TRACK_X0 + 1)
+        rows[TRACK_Y + i][TRACK_X0:TRACK_X1 + 1] = [to565((v, v, v))] * (TRACK_X1 - TRACK_X0 + 1)
     for i, v in enumerate(A.SHADOW_ROWS):
         rows[TRACK_Y + 15 + i][TRACK_X0:TRACK_X1 + 1] = \
-            [to565((v, min(255, v + 1), v))] * (TRACK_X1 - TRACK_X0 + 1)
+            [to565((v, v, v))] * (TRACK_X1 - TRACK_X0 + 1)
     for i, v in enumerate(END_ROWS):
         rows[TRACK_Y + i][TRACK_X0 - 1] = rows[TRACK_Y + i][TRACK_X1 + 1] = to565((v, v, v))
     write_bmp16(os.path.join(ART, 'Now Playing.bmp'), rows)
@@ -564,6 +566,66 @@ def power_h():
             f.write(text)
 
 
+# --- Settings > Brightness ---------------------------------------------------------
+# 1.3's places: the bar Now Playing's, its track from x 47 to 260 on rows 123-137,
+# its shadow as Now Playing's; the small sun's middle at (23, 131), the large one's
+# at (290, 131) (classic5g_art.py SUN_*). Its ends two columns each, from x 45 to
+# 262: Now Playing's light end (END_ROWS) and a lighter one outside it; the shadow's
+# two left columns lighter, as measured there
+BRIGHT_X0, BRIGHT_X1, BRIGHT_Y = 47, 260, 123
+BRIGHT_OUTER_END = [255] * 4 + [247] * 13 + [255] * 3
+BRIGHT_SHADOW_LEFT = ([198, 206, 222, 239, 255], [181, 189, 206, 231, 247])
+
+
+def brightness_h():
+    """the screen's pictures for brightness_strip.c: the empty bar and the
+    suns as runs over the white ground, and the fill's tile, which the
+    firmware repeats from the bar's left end as far as the brightness"""
+    import numpy as np
+    white = np.full((H, W, 3), 255, np.uint8)
+    img = white.copy()
+    x0, x1, y = BRIGHT_X0, BRIGHT_X1, BRIGHT_Y
+    for i, v in enumerate(A.TRACK_ROWS + A.SHADOW_ROWS):
+        img[y + i, x0:x1 + 1] = (v, v, v)
+    for i, v in enumerate(END_ROWS):
+        img[y + i, x0 - 1] = img[y + i, x1 + 1] = (v, v, v)
+    for i, v in enumerate(BRIGHT_OUTER_END):
+        img[y + i, x0 - 2] = img[y + i, x1 + 2] = (v, v, v)
+    for c, column in enumerate(BRIGHT_SHADOW_LEFT):
+        for i, v in enumerate(column):
+            img[y + len(A.TRACK_ROWS) + i, x0 + c] = (v, v, v)
+    A.sun(img, **A.SUN_SMALL)
+    A.sun(img, **A.SUN_LARGE)
+    tile = rgb565(np.round(A.fill_tile(A.FILL_ROWS)).astype(np.uint8))
+    words = runs(img, white)
+    lines = ['/* Made by themes/tools/make_classic5g_theme.py; not edited here. */',
+             '/* Classic (5G)\'s Settings > Brightness, as a stock 5G\'s with 1.3',
+             '   (classic5g_art.py): Now Playing\'s bar, empty, and the two suns beside',
+             '   it, as runs of RGB565 pixels over the white ground, each x, y, n and',
+             '   its n colours, or n | CLASSIC5G_BRIGHTNESS_REPEAT and one colour n',
+             '   times, CLASSIC5G_BRIGHTNESS_END after the last; the bar\'s fill a tile',
+             '   repeated from its left end over the track\'s rows */',
+             '#define CLASSIC5G_BRIGHTNESS_REPEAT 0x8000',
+             '#define CLASSIC5G_BRIGHTNESS_END 0xffff',
+             '#define CLASSIC5G_BRIGHTNESS_X %d' % x0,
+             '#define CLASSIC5G_BRIGHTNESS_Y %d' % y,
+             '#define CLASSIC5G_BRIGHTNESS_W %d' % (x1 - x0 + 1),
+             '#define CLASSIC5G_BRIGHTNESS_ROWS %d' % tile.shape[0],
+             '#define CLASSIC5G_BRIGHTNESS_TILE %d' % tile.shape[1],
+             'static const unsigned short classic5g_brightness_fill[%d][%d] = {'
+             % (tile.shape[0], tile.shape[1])]
+    for row in tile:
+        lines.append('    { ' + ' '.join('0x%04x,' % int(v) for v in row) + ' },')
+    lines += ['};', 'static const unsigned short classic5g_brightness[] = {']
+    for i in range(0, len(words), 10):
+        lines.append('    ' + ' '.join('0x%04x,' % v for v in words[i:i + 10]))
+    lines.append('};')
+    text = '\n'.join(lines) + '\n'
+    if not os.path.exists(BRIGHTNESS_H) or open(BRIGHTNESS_H).read() != text:
+        with open(BRIGHTNESS_H, 'w') as f:
+            f.write(text)
+
+
 # --- the iPod photo's 220x176 ------------------------------------------------------
 def use_photo():
     """the places for the iPod photo's screen. Its skins take the Video's
@@ -615,6 +677,7 @@ def skins():
 def main():
     glyphs_h()
     power_h()
+    brightness_h()
     skins()
     use_photo()
     skins()

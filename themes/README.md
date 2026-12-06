@@ -28,12 +28,13 @@ same Creative Commons Attribution-ShareAlike 3.0, so all five themes share one
 licence, or, at your choice, under the GNU General Public License, version 2
 or later, as their glyphs are also built into the firmware
 (`apps/gui/*_glyphs.h`, Classic (5G)'s pictures also in
-`apps/gui/classic5g_power_art.h`). The
-scripts in `tools/` are code, licensed under the GNU General Public License,
-version 2 or later, as the rest of the repository. The fonts' licences are
-below. Classic (5G)'s shuffle sign is iClassic Square's, under that licence
-alone. `Classic-5G/README.md`, `Modern/README.md`, `Neo/README.md` and
-`Dieter/README.md` describe those themes and how they are made.
+`apps/gui/classic5g_power_art.h` and `apps/gui/classic5g_brightness_art.h`).
+The scripts in `tools/` are code, licensed under the GNU General Public
+License, version 2 or later, as the rest of the repository. The fonts'
+licences are below. Classic (5G)'s shuffle sign is iClassic Square's, under
+that licence alone. `Classic-5G/README.md`, `Modern/README.md`,
+`Neo/README.md` and `Dieter/README.md` describe those themes and how they
+are made.
 
 `fonts/` holds the fonts they use: Inter (https://rsms.me/inter/), converted with
 `tools/make_fonts.sh`, under the SIL Open Font License 1.1 (`fonts/OFL.txt`,
