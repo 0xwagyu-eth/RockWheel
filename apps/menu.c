@@ -584,7 +584,7 @@ static bool menu_is_group(int item, void *data)
 
 /* A line of "name\tvalue": the name as usual, then the value at the right end,
    grey, or a setting's (row_is_setting()) in the theme's colour for them,
-   left of where a chevron can come in a list that has them. The value
+   left of the chevron's room where menu_values_end() keeps one. The value
    always whole: a name too long for the room before it ends in "…" there,
    and scrolls in it while selected. The name of a group has a bar of its
    own. */
@@ -786,14 +786,16 @@ static void draw_row_end(struct screen *display, int y,
     display->set_foreground(old_fg);
 }
 
-/* Where a row's value ends: left of where a chevron can come in the list;
-   or, where the theme lays the row's end out itself, of this row's own,
-   selected or not. Right to left no row has a chevron: where every row that
-   leads on would have one, their values end with the others' */
+/* Where a row's value ends: left of where a chevron can come in the list,
+   where only the selected row has one; where every row that leads on has
+   one (UI_METRIC_CHEVRON_ALL), or the theme lays the row's end out itself,
+   left of this row's own, and at the margin on a row without one, as stock
+   1.3's Shuffle Off. Right to left no row has a chevron: where every row
+   that leads on would have one, their values end with the others' */
 static int menu_values_end(const struct list_putlineinfo_t *info)
 {
     const bool chevron = info->list->callback_has_children
-        && (!ui_metric(UI_METRIC_ROW_RIGHT)
+        && ((!ui_metric(UI_METRIC_ROW_RIGHT) && !ui_metric(UI_METRIC_CHEVRON_ALL))
             || info->list->callback_has_children(info->line, info->list->data))
         && !(ui_metric(UI_METRIC_CHEVRON_ALL) && VP_IS_RTL(info->vp));
     return info->vp->width - (chevron ? VALUE_MARGIN_CHEVRON : VALUE_MARGIN);
