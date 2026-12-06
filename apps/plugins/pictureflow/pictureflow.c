@@ -7289,9 +7289,18 @@ static bool start_playback_(bool return_to_WPS)
     int start_index = pf_tracks.sel;
     /* an album played as one: Except Albums plays it in order */
     bool shuffle = rb->playlist_shuffles(true);
-    /* can't reuse playlist if it may be out of sync with our track list */
-    if (shuffle || center_slide.slide_index != old_playlist
-                || (old_shuffle != shuffle))
+    /* the list made for this album last, kept only while it is still the
+       album in its order, as tagtree's playlist_place_of(): not shuffled
+       since, which Shuffle set with the music stopped doesn't undo, nor
+       added to, queued or edited by hand. Only where Cover Flow stays open
+       after a start (auto_wps 0): leaving for Now Playing, the plugin starts
+       again with none */
+    const struct playlist_info *current = rb->playlist_get_current();
+    const bool kept = center_slide.slide_index == old_playlist
+                      && current->shuffled == SHUFFLE_OFF
+                      && !(current->flags & PLAYLIST_FLAG_MODIFIED)
+                      && current->amount == pf_tracks.count;
+    if (shuffle || !kept || (old_shuffle != shuffle))
     {
         if (!pf_current_playlist_insert(PLAYLIST_REPLACE, false, true))
         {
