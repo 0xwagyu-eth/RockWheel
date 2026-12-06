@@ -5852,6 +5852,55 @@ static const char *fit_text(const char *str, int width, char *buf, size_t size)
     return buf;
 }
 
+/* The rows of a font's cell a glyph's ink takes, its pixels at least half
+   drawn, as line.c's glyph_ink(): false for a font without grey levels,
+   whose bits are laid out otherwise, or a glyph without ink */
+static bool glyph_rows(int font, ucschar_t ch, int *top, int *bottom)
+{
+    struct font *pf = rb->font_get(font);
+    if (!pf->depth)
+        return false;
+    const int width = rb->font_get_width(pf, ch);
+    const unsigned char *bits = rb->font_get_bits(pf, ch);
+    *top = -1;
+    for (int row = 0; row < (int)pf->height; row++)
+    {
+        for (int x = 0; x < width; x++)
+        {
+            const int p = row * width + x;
+            if (((bits[p >> 1] >> ((p & 1) * 4)) & 0xf) < 8)
+            {
+                if (*top < 0)
+                    *top = row;
+                *bottom = row;
+                break;
+            }
+        }
+    }
+    return *top >= 0;
+}
+
+/* Classic (5G)'s head (stock_motion): the album's line and the artist's in
+   one block in the middle of the head, STOCK_HEAD_GAP rows between the
+   album's descenders (a 'g''s) and the artist's capitals (an 'H''s), so
+   that its large fonts don't touch; the tops of their cells. False for a
+   font that can't tell, the head then as the other themes have it */
+#define STOCK_HEAD_GAP 3
+static bool stock_head_rows(int py, int *album_y, int *artist_y)
+{
+    int caps_top, caps_foot, g_top, g_foot, small_top, small_foot;
+    if (!glyph_rows(FONT_UI, 'H', &caps_top, &caps_foot)
+        || !glyph_rows(FONT_UI, 'g', &g_top, &g_foot)
+        || !glyph_rows(panel_small_font, 'H', &small_top, &small_foot))
+        return false;
+    const int album_rows = MAX(caps_foot, g_foot) - caps_top + 1;
+    const int block = album_rows + STOCK_HEAD_GAP + small_foot - small_top + 1;
+    const int top = py + (PANEL_HEAD - block) / 2;
+    *album_y = top - caps_top;
+    *artist_y = top + album_rows + STOCK_HEAD_GAP - small_top;
+    return true;
+}
+
 /* str fitted, in the form of its ideographs whole, as the selected track's
    name scrolls whole */
 static void put_fitted(int x, int y, const char *str, int width, char *buf, size_t size)
@@ -5908,15 +5957,19 @@ static void draw_track_panel(bool loading)
     int album_idx = 0;
     const int idx = center_slide.slide_index;
     const char *album = get_album_name_idx(idx, &album_idx);
-    /* the album at the top, the artist's line at the bottom, 3 from it */
+    /* the album at the top, the artist's line at the bottom, 3 from it;
+       Classic (5G)'s in the middle of the head */
+    int album_y = py + 1;
+    int artist_y = py + PANEL_HEAD - 3 - rb->font_get(panel_small_font)->height;
+    if (stock_motion)
+        stock_head_rows(py, &album_y, &artist_y);
     rb->lcd_setfont(FONT_UI);
     if (album_idx != (int) pf_idx.album_untagged_idx)
-        put_fitted(text_x, py + 1, album, text_w, buf, sizeof(buf));
+        put_fitted(text_x, album_y, album, text_w, buf, sizeof(buf));
     rb->lcd_setfont(panel_small_font);
     if (plain_head)
         rb->lcd_set_foreground(rb->ui_colour(UI_COLOUR_VALUE));
     /* the artist cut short, if it must be, rather than the year after it */
-    const int artist_y = py + PANEL_HEAD - 3 - rb->font_get(panel_small_font)->height;
     char year[16] = "";
     if (album_shown_year(idx) > 0)
         rb->snprintf(year, sizeof(year), " · %d", album_shown_year(idx));
