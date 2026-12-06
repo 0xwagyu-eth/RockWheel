@@ -65,11 +65,13 @@ struct badge {
     const unsigned char *alpha;
     unsigned char cap, w, gap;
 };
-static const struct badge *badge_for(struct screen *display, int *cap_top);
+static const struct badge *badge_for(int screen, int font, int *cap_top);
 /* the columns left blank between a badge and the thumb of a list's
-   scrollbar line (line_bar) */
+   scrollbar line (line_bar), or the edge of its scrollbar beside the rows
+   (line_set_bar_edge()) */
 #define BADGE_BAR_CLEAR 3
-static int ink_right_blank(int font, const char *text);
+static int ink_right_blank(int font, const char *text, size_t len);
+static int badge_text_ink(const char *text, int font);
 static void draw_badge(struct screen *display, const struct badge *badge,
                        int x, int y, const struct line_desc *line);
 
@@ -82,8 +84,9 @@ struct line_desc_scroll {
        scrolls in part_vps. NULL for another line */
     struct viewport *row_vp;
     int part_top, full_width, left_cut;
-    /* the explicit badge's column after a text that scrolls, as its first
-       draw fitted it (put_text()); 0 for none */
+    /* the explicit badge's column after a text that scrolls, where its
+       first draw put it (put_text()), which the scroller's draws keep; 0
+       for none */
     int badge_at;
     /* the list's scrollbar that is a line, which the row is under */
     struct line_bar bar;
@@ -93,12 +96,18 @@ struct line_desc_scroll {
 
 static struct line_bar list_bar;
 static bool list_bar_set;
+static int list_bar_edge = -1;
 
 void line_set_bar(const struct line_bar *bar)
 {
     list_bar_set = bar != NULL;
     if (bar)
         list_bar = *bar;
+}
+
+void line_set_bar_edge(int x)
+{
+    list_bar_edge = x;
 }
 
 void line_draw_bar(struct screen *display, const struct line_bar *bar,
@@ -371,7 +380,7 @@ static NO_INLINE int put_fitted(struct screen *display, int x, int y,
     display->putsxy_scroll_func(x, y, shown ? shown : "", NULL, NULL, 0);
     font_set_text_form(-1);
     return shown ? font_getstringsize(shown, NULL, NULL, font)
-                   - ink_right_blank(font, shown) : 0;
+                   - ink_right_blank(font, shown, (size_t)-1) : 0;
 }
 
 /* put_fitted()'s column after the ink, without drawing: on the UI's draws
@@ -383,7 +392,19 @@ static NO_INLINE int fitted_ink(const char *text, int font, int width)
     const char *shown = line_fit(text, font, width, fitted, sizeof(fitted));
     font_set_text_form(-1);
     return shown ? font_getstringsize(shown, NULL, NULL, font)
-                   - ink_right_blank(font, shown) : 0;
+                   - ink_right_blank(font, shown, (size_t)-1) : 0;
+}
+
+/* put_text() of the text's first keep bytes, on the UI's draws only: their
+   copy in a frame of its own, as put_fitted()'s */
+static NO_INLINE void put_unspaced(struct screen *display, int x, int y,
+                                   struct line_desc *line, const char *text,
+                                   size_t keep, int text_skip_pixels)
+{
+    char unspaced[MAX_PATH];
+    memcpy(unspaced, text, keep);
+    unspaced[keep] = '\0';
+    put_text(display, x, y, line, unspaced, false, text_skip_pixels, 0);
 }
 
 /* badge_at: the scroller's, of a text that scrolls with a badge after it
@@ -416,20 +437,23 @@ static void put_text(struct screen *display,
     const int left_cut = rtl ? end : 0;
     vp->x += left_cut;
     vp->width -= left_cut;
-    /* The explicit badge after the text, a gap after its ink, and clear of
-       the list's scrollbar line, which is drawn over the rows' end
-       (BADGE_BAR_CLEAR). A text that doesn't fit with it has the room left
-       of it: cut short, it ends in "…" and the badge comes after that; the
-       selected row's, which scrolls there, has the badge at the same place,
-       fitted as the row unselected is (badge_at for the scroller's draws,
-       which can't fit a text on their stack), and scrolls short of it */
+    /* The explicit badge after the text, a gap after its ink, clear of the
+       list's scrollbar (a line drawn over the rows' end or a box beside
+       them, BADGE_BAR_CLEAR) and, in a list's row, of the screen's edge. A
+       text that doesn't fit with it has the room left of it: cut short, it
+       ends in "…" and the badge comes after that. A line that scrolls, as
+       the selected row cut short, has the badge where its first draw put
+       it and scrolls short of it: the scroller's draws take that place
+       (badge_at) and work nothing out again, as they can't fit a text on
+       their stack and their copy of the line (line_desc_scroll) has a
+       height where a skin's line has none */
     const struct badge *badge = NULL;
     int badge_x = 0, badge_y = 0;
     bool badge_cuts = false;
-    if (line->badge && !rtl && *text)
+    if (line->badge && !rtl && *text && (badge_at > 0 || !prevent_scroll))
     {
         int cap_top;
-        badge = badge_for(display, &cap_top);
+        badge = badge_for(display->screen_type, vp->font, &cap_top);
         const int room = badge ? badge->gap + badge->w : 0;
         int limit = vp->width;
         if (list_bar_set && display->screen_type == SCREEN_MAIN)
@@ -438,19 +462,29 @@ static void put_text(struct screen *display,
             limit = MIN(limit, list_bar.x - vp->x - (thumb_w - 1) / 2
                                - BADGE_BAR_CLEAR);
         }
-        if (badge && limit - x > room)
+        if (list_bar_edge >= 0 && display->screen_type == SCREEN_MAIN)
+            limit = MIN(limit, list_bar_edge - vp->x - BADGE_BAR_CLEAR);
+        /* and a list's row's as far from the screen's edge as its text is
+           from the other, where the theme has no place at the rows' end of
+           its own (UI_METRIC_ROW_RIGHT); a skin's line (height -1) fits to
+           its viewport, as write_line and title_wrap_make measure it */
+        if (display->screen_type == SCREEN_MAIN && line->height > 0
+            && !ui_metric(UI_METRIC_ROW_RIGHT))
+            limit = MIN(limit, display->lcdwidth - ui_metric(UI_METRIC_TEXT_INSET)
+                               - vp->x);
+        if (badge && badge_at > 0)
         {
-            /* by the whole text, as the scroller draws it again from an
-               offset (text_skip_pixels) */
-            const int ink = display->getstringsize(text, NULL, NULL)
-                            - ink_right_blank(vp->font, text);
             badge_y = y + cap_top;
-            if (badge_at > 0)
-            {
-                badge_x = badge_at;
-                vp->width = badge_x - badge->gap;
-            }
-            else if (ink + room <= limit - x)
+            badge_x = badge_at;
+            vp->width = badge_x - badge->gap;
+        }
+        else if (badge && limit - x > room)
+        {
+            /* after the ink of the whole text but the spaces at its end
+               (badge_text_ink()), drawn from text_skip_pixels on */
+            const int ink = badge_text_ink(text, vp->font);
+            badge_y = y + cap_top;
+            if (ink + room <= limit - x)
                 badge_x = x + ink - text_skip_pixels + badge->gap;
             else
             {
@@ -471,6 +505,24 @@ static void put_text(struct screen *display,
         }
         else
             badge = NULL;
+    }
+    /* A line that fits with its badge but for the spaces at its end, which
+       MP4, Vorbis and APE tags keep, goes without them: they alone would
+       have it scroll. Its copy in a frame of its own (put_unspaced()), on
+       the UI's draws only, as put_fitted()'s */
+    if (badge && !badge_cuts && !prevent_scroll)
+    {
+        const size_t len = strlen(text);
+        size_t keep = len;
+        while (keep > 0 && text[keep - 1] == ' ')
+            keep--;
+        if (keep > 0 && keep < len && keep < MAX_PATH)
+        {
+            vp->x = vp_x;
+            vp->width = vp_width;
+            put_unspaced(display, x, y, line, text, keep, text_skip_pixels);
+            return;
+        }
     }
     /* Right to left, the text runs leftwards from x short of the right end,
        where there may be something before it, as an album's year: the
@@ -517,7 +569,7 @@ static void put_text(struct screen *display,
         line_data->part_top = part_top;
         line_data->full_width = vp_width;
         line_data->left_cut = left_cut;
-        line_data->badge_at = badge_cuts ? badge_x : 0;
+        line_data->badge_at = badge ? badge_x : 0;
         line_data->has_bar = list_bar_set && display->screen_type == SCREEN_MAIN;
         if (line_data->has_bar)
             line_data->bar = list_bar;
@@ -533,14 +585,15 @@ static void put_text(struct screen *display,
     }
     /* A row's name too long for its place ends in "…" in a theme with a
        place at every row's right end (UI_METRIC_ROW_RIGHT), and before what
-       a list draws at a row's end (end_width) in any: cut bare before a
-       chevron it read as a fault. Not the scroller's draws of the row that
-       scrolls (prevent_scroll), which show the text's parts as they are, on
-       a thread with a small stack */
+       a list draws at a row's end (end_width) or the explicit badge in any:
+       cut bare before a chevron or the badge it read as a fault. Not the
+       scroller's draws of the row that scrolls (prevent_scroll), which show
+       the text's parts as they are, on a thread with a small stack */
     else if (!prevent_scroll && line->height > 0 && text_skip_pixels == 0
              && vp->width > x
-             && (end || (display->screen_type == SCREEN_MAIN
-                         && ui_metric(UI_METRIC_ROW_RIGHT) && !rtl)))
+             && (end || badge_cuts
+                 || (display->screen_type == SCREEN_MAIN
+                     && ui_metric(UI_METRIC_ROW_RIGHT) && !rtl)))
     {
         const int ink = put_fitted(display, x, y, text, vp->font, vp->width - x);
         if (badge_cuts)
@@ -1682,16 +1735,17 @@ int line_ink_left(int font, const char *text)
     return left;
 }
 
-/* the columns of the text's last glyph after its ink, in that font: 0 for
-   a glyph without ink, a font without grey levels, or a letter it hasn't */
-static int ink_right_blank(int font, const char *text)
+/* the columns of the last glyph of the text's first len bytes (all of it
+   for (size_t)-1) after its ink, in that font: 0 for a glyph without ink,
+   a font without grey levels, or a letter it hasn't */
+static int ink_right_blank(int font, const char *text, size_t len)
 {
     struct font *pf = font_get(font);
-    if (!text || !*text || !pf->depth)
+    if (!text || !*text || !len || !pf->depth)
         return 0;
     ucschar_t ch = 0;
     const unsigned char *next = (const unsigned char *)text;
-    while (*next)
+    while (*next && (size_t)(next - (const unsigned char *)text) < len)
         next = utf8decode(next, &ch);
     font_lock(font, true);
     const int width = font_get_width(pf, ch);
@@ -1716,45 +1770,58 @@ static int ink_right_blank(int font, const char *text)
     return blank < width ? blank : 0;
 }
 
+/* the column after the ink of a text with the badge after it, in font:
+   short of the spaces at its end, which MP4, Vorbis and APE tags keep, or
+   the badge would stand off by them */
+static int badge_text_ink(const char *text, int font)
+{
+    size_t len = strlen(text);
+    while (len > 0 && text[len - 1] == ' ')
+        len--;
+    if (len == 0)
+        return 0;
+    return font_getstringnsize((const unsigned char *)text, len, NULL, NULL, font)
+           - ink_right_blank(font, text, len);
+}
+
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
 #include "explicit_badge.h"
-/* one by each cap height a theme's names have, never scaled */
-static const struct badge badges[] = {
-    { explicit_cap9_alpha,  9,  EXPLICIT_CAP9_W,  EXPLICIT_CAP9_GAP },
-    { explicit_cap11_alpha, 11, EXPLICIT_CAP11_W, EXPLICIT_CAP11_GAP },
-    { explicit_cap12_alpha, 12, EXPLICIT_CAP12_W, EXPLICIT_CAP12_GAP },
-};
+/* the screen's one, in every theme, never scaled (make_explicit_badge.py) */
+static const struct badge screen_badge =
+#ifdef UI_220X176
+    { explicit_cap9_alpha,  9,  EXPLICIT_CAP9_W,  EXPLICIT_CAP9_GAP };
+#else
+    { explicit_cap11_alpha, 11, EXPLICIT_CAP11_W, EXPLICIT_CAP11_GAP };
+#endif
 #endif
 
-/* the theme's badge for the viewport's font, and the top of its capitals in
-   the font's cell; NULL for none */
-static const struct badge *badge_for(struct screen *display, int *cap_top)
+/* the badge for a text in that font, with Explicit Badge on, and the row of
+   the font's cell its top goes on: on the capitals' top, or by capitals
+   taller than it, as Classic (5G)'s, in the middle of their height. NULL
+   for none: another screen's text, a font without grey levels, or one of
+   capitals shorter than it */
+static const struct badge *badge_for(int screen, int font, int *cap_top)
 {
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     int top, bottom;
-    if (display->screen_type != SCREEN_MAIN
+    if (screen != SCREEN_MAIN || !global_settings.explicit_badge
         || !ui_metric(UI_METRIC_EXPLICIT_BADGE)
-        || !glyph_ink((*display->current_viewport)->font, 'E', &top, &bottom))
+        || !glyph_ink(font, 'E', &top, &bottom)
+        || bottom - top + 1 < screen_badge.cap)
         return NULL;
-    for (size_t i = 0; i < ARRAYLEN(badges); i++)
-    {
-        if (badges[i].cap == bottom - top + 1)
-        {
-            *cap_top = top;
-            return &badges[i];
-        }
-    }
+    *cap_top = top + (bottom - top + 1 - screen_badge.cap) / 2;
+    return &screen_badge;
 #else
-    (void)display; (void)cap_top;
-#endif
+    (void)screen; (void)font; (void)cap_top;
     return NULL;
+#endif
 }
 
-int line_badge_room(struct screen *display)
+int line_badge_room(struct screen *display, const struct viewport *vp)
 {
     int cap_top;
-    const struct badge *badge = VP_IS_RTL(*display->current_viewport) ?
-                                NULL : badge_for(display, &cap_top);
+    const struct badge *badge = VP_IS_RTL(vp) ?
+                                NULL : badge_for(display->screen_type, vp->font, &cap_top);
     return badge ? badge->gap + badge->w : 0;
 }
 

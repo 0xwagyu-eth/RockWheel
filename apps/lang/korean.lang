@@ -25943,3 +25943,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_EXPLICIT_BADGE
+  desc: a setting of Settings > Appearance, after Battery Percentage: On, an explicit song shows a small badge with an E right after its name in the lists and Now Playing, as Music on the Mac marks one; Off, no badge. The badge shows an E in every language. Short: it shows beside its value, On or Off
+  user: core
+  <source>
+    *: "Explicit Badge"
+  </source>
+  <dest>
+    *: "E 배지"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

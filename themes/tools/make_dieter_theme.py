@@ -2037,8 +2037,7 @@ WPS = """\
 %xl(O,No Cover.bmp,0,0)
 %Vl(noart,{margin},{cover_y},{cover_h},{cover_h},-)
 %xd(O)
-# the title on one line or two, which never scroll; %?nW asks this viewport,
-# never shown, whether it takes two
+{title_note}
 %Vl(title,{col},0,{col_w},{title_h},2)
 # the small rating line: five small lamps, lenses in bezels, a frame of the
 # picture each by the rating and the signal colour, each a label of the same
@@ -2247,10 +2246,13 @@ def wps():
     for label, parts in variants.items():
         for what, y, rows in place(parts):
             if what.startswith("title"):
-                # on a line that scrolls where it has one, or on two that don't
+                # on a line that scrolls where it has one, or on two that don't;
+                # an explicit song's badge after the last (%iE)
                 first = "%nw(1)" if L["TITLE_LINES"] > 1 else "%s%al%?it<%it|%fn>"
-                block_vps += ["%%Vl(%s,%d,%d,%d,%d,2)%%Vf(INK)" % (label, col, y, col_w, rows),
-                              first] + (["%nw(2)"] if what == "title2" else [])
+                lines = [first, "%nw(2)"] if what == "title2" else [first]
+                lines[-1] += "%iE"
+                block_vps += ["%%Vl(%s,%d,%d,%d,%d,2)%%Vf(INK)" % (label, col, y, col_w, rows)
+                              ] + lines
             elif what == "lamps":
                 # their own viewports, shown by the language's direction:
                 # at the column's start filling left to right, at its end
@@ -2397,6 +2399,13 @@ def wps():
     rating.append("%%?Sr<%s|%s>" % (keys_rtl, keys_ltr))
 
     grid = W - 2 * M
+    if L["TITLE_LINES"] > 1:
+        title_note = ("# the title on one line or two, which never scroll, an explicit song's badge\n"
+                      "# after the last (%iE); %?nW asks this viewport, never shown, whether it\n"
+                      "# takes two")
+    else:
+        title_note = ("# the title on one line, which scrolls, an explicit song's badge after it\n"
+                      "# (%iE); nothing asks this viewport, never shown, on this screen")
     time_w = fsm.maxwidth * 5 if L is VIDEO else 61
     wfonts = [L["F_TITLE"], L["F_NPSUB"], L["F_SMALL"], L["F_STAT"]]
     lyrics_font = wfonts.index(L["F_LYRICS"]) + 2 if L["F_LYRICS"] in wfonts else 6
@@ -2408,7 +2417,8 @@ def wps():
                 vps="\n".join(out + pout),
                 mode_vps=mode_vps, cover=C, cover_y=cy0, cover_h=C + 1,
                 shadow_x=M + C, shadow_y=cy0, shadow_x2=M, shadow_y2=cy0 + C,
-                col=col, col_w=col_w, title_h=2 * ft.height, lamp_images="\n".join(lamp_images),
+                col=col, col_w=col_w, title_h=2 * ft.height, title_note=title_note,
+                lamp_images="\n".join(lamp_images),
                 block_vps="\n".join(block_vps), needles="\n".join(needles),
                 win_x=L["WIN"][0], lip_y=L["WIN"][3], win_w=L["WIN"][2] - L["WIN"][0],
                 bar_vps="\n".join(bar_vps), bar=bar, scrub=scrub, volume=volume,

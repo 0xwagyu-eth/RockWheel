@@ -102,7 +102,8 @@
 %Vl(noart,14,40,136,136,-)%Vb(DEDBD6)
 %xd(O)%nc
 # The title on one line or two, which never scroll: %nw breaks it at a space
-# and ends the second with an ellipsis. %?nW asks this viewport, never shown,
+# and ends the second with an ellipsis, short of an explicit song's badge,
+# which %iE puts after the last. %?nW asks this viewport, never shown,
 # whether it takes two
 %Vl(title,164,0,142,36,2)
 # five stars, the set ones and the outlines of the unset in one picture, a
@@ -118,7 +119,7 @@
 %xl(g,Ratings RTL.bmp,68,0,11)
 %xC(g)
 %Vl(s100,164,74,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s100,164,92,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s100,164,108,142,16,6)%Vf(524D4A)
@@ -130,7 +131,7 @@
 %Vl(s100p,274,128,32,14,4)%Vf(52554A)
 %ar%?kp<%kp|>
 %Vl(s101,164,65,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s101,164,83,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s101,164,99,142,16,6)%Vf(524D4A)
@@ -144,7 +145,7 @@
 %Vl(s101,164,138,142,14,4)%Vf(524D4A)
 %fB
 %Vl(s110,164,65,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s110,164,83,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s110,164,99,142,16,6)%Vf(524D4A)
@@ -158,7 +159,7 @@
 %Vl(s110,163,139,144,12,-)
 %?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
 %Vl(s111,164,57,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s111,164,75,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s111,164,91,142,16,6)%Vf(524D4A)
@@ -174,7 +175,7 @@
 %Vl(s111,164,146,142,14,4)%Vf(524D4A)
 %fB
 %Vl(e1,164,65,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(e1,164,83,142,16,6)%Vf(52554A)
 %s%al%?id<%id|%Sx(Unknown Album)>
 %Vl(e1,164,99,142,16,6)%Vf(524D4A)
@@ -184,7 +185,7 @@
 %Vl(e1,164,138,142,14,4)%Vf(524D4A)
 %nx%al%kl%ar%?ks< %ks|>
 %Vl(b10,164,74,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(b10,164,92,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b10,164,108,142,16,6)%Vf(524D4A)
@@ -192,7 +193,7 @@
 %Vl(b10,164,128,142,14,4)%Vf(524D4A)
 %al%pp %Sx(of) %pe
 %Vl(b11,164,65,142,18,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(b11,164,83,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b11,164,99,142,16,6)%Vf(524D4A)
@@ -203,7 +204,7 @@
 %al%?ks<%ks|>
 %Vl(s200,164,65,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s200,164,101,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s200,164,117,142,16,6)%Vf(524D4A)
@@ -216,7 +217,7 @@
 %ar%?kp<%kp|>
 %Vl(s201,164,56,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s201,164,92,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s201,164,108,142,16,6)%Vf(524D4A)
@@ -231,7 +232,7 @@
 %fB
 %Vl(s210,164,56,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s210,164,92,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s210,164,108,142,16,6)%Vf(524D4A)
@@ -246,7 +247,7 @@
 %?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
 %Vl(s211,164,48,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s211,164,84,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s211,164,100,142,16,6)%Vf(524D4A)
@@ -263,7 +264,7 @@
 %fB
 %Vl(e2,164,56,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(e2,164,92,142,16,6)%Vf(52554A)
 %s%al%?id<%id|%Sx(Unknown Album)>
 %Vl(e2,164,108,142,16,6)%Vf(524D4A)
@@ -274,7 +275,7 @@
 %nx%al%kl%ar%?ks< %ks|>
 %Vl(b20,164,65,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(b20,164,101,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b20,164,117,142,16,6)%Vf(524D4A)
@@ -283,7 +284,7 @@
 %al%pp %Sx(of) %pe
 %Vl(b21,164,56,142,36,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(b21,164,92,142,16,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b21,164,108,142,16,6)%Vf(524D4A)

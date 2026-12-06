@@ -178,8 +178,10 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_DEVICE_NAME_FIT,       "ne", "", SKIN_REFRESH_DYNAMIC),
     /* %nw(1), %nw(2): the track's title, as %?it<%it|%fn>, on two lines of the
        viewport it is drawn in: broken at a space, what is past the second
-       line cut at a letter with an ellipsis; never scrolled. %nW(label): set
-       when the title takes both lines in the viewport of that label */
+       line cut at a letter with an ellipsis; never scrolled. An explicit
+       song's leaves the room of its badge, which %iE puts there, after its
+       last line. %nW(label): set when the title takes both lines in the
+       viewport of that label */
     TAG(SKIN_TOKEN_TITLE_LINE,            "nw", "I", SKIN_REFRESH_STATIC),
     TAG(SKIN_TOKEN_TITLE_WRAPS,           "nW", "S", SKIN_REFRESH_STATIC),
     /* on a line that doesn't scroll: its text, if wider than the viewport,

@@ -38,6 +38,13 @@
 #define RGB(r, g, b) 0
 #endif
 
+/* The explicit badge's grey (UI_COLOUR_BADGE), the same in every theme's
+   light look and in every dark one (the owner, 2026-12-04): Modern's, 6.67
+   to 1 on its white, as Music's badge is 6.5 to 1 on its black; and in the
+   dark the quiet grey, as near as the screen has to Music's badge there */
+#define BADGE_LIGHT RGB(0x5a, 0x5d, 0x5a)
+#define BADGE_DARK  RGB(0x8e, 0x8e, 0x93)
+
 #ifdef UI_THEME_HAS_CLASSIC_5G
 /* Classic (5G)'s skins and backdrop (themes/Classic-5G, on the iPod photo
    themes/Classic-5G/220x176), and its list's font: Bold 18, on the photo
@@ -104,6 +111,7 @@ static const struct ui_scrollbar_steps classic5g_scrollbar = {
             [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),           \
             [UI_COLOUR_NOTE_TOP]        = RGB(0x60, 0x66, 0x70),           \
             [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),           \
+            [UI_COLOUR_BADGE]           = BADGE_LIGHT,                     \
         },                                                                 \
         .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
         /* Quick Scroll's box black at 74 %, as 1.3's */                   \
@@ -145,6 +153,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),
                     [UI_COLOUR_NOTE_TOP]        = RGB(0x60, 0x66, 0x70),
                     [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),
+                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
                 },
                 .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } },
                 .initial_opacity = 11,
@@ -182,6 +191,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_COVER_TILE]      = RGB(0x2c, 0x2e, 0x33),
                     [UI_COLOUR_NOTE_TOP]        = RGB(0xa0, 0xa6, 0xb0),
                     [UI_COLOUR_NOTE_FOOT]       = RGB(0xa0, 0xa6, 0xb0),
+                    [UI_COLOUR_BADGE]           = BADGE_DARK,
                 },
                 .scrollbar_track = { { 0x2a, 0x2d, 0x33 }, { 0x3c, 0x40, 0x48 } },
                 .initial_opacity = 13,
@@ -252,6 +262,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0, /* one line, as the Video's */
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #else
         .cover_colours = true,
@@ -301,6 +312,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ALL]          = 0,
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {
@@ -407,6 +419,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #else
         .font = {
@@ -489,6 +502,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ALL]          = 1,
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #endif /* UI_220X176 */
         /* its look's steps' thumb (classic5g_scrollbar), from which a
@@ -553,9 +567,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_GROUP_RULE]      = RGB(0xd6, 0xda, 0xde),
                     /* as Music's on the Mac */
                     [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0xef, 0xef, 0xf0),
-                    /* 6.67 to 1 on the ground, as Music's badge is 6.5 to
-                       1 on its black */
-                    [UI_COLOUR_BADGE]           = RGB(0x5a, 0x5d, 0x5a),
+                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
                 },
                 .scrollbar_track = { { 0xff, 0xff, 0xff }, { 0xff, 0xff, 0xff } },
                 .initial_opacity = 16,
@@ -602,9 +614,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_RING_TRACK]      = RGB(0x29, 0x2c, 0x31),
                     [UI_COLOUR_GROUP_RULE]      = RGB(0x29, 0x2c, 0x31),
                     [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0x2c, 0x2c, 0x2e),
-                    /* the quiet grey, as near as the screen has to Music's
-                       badge on its black */
-                    [UI_COLOUR_BADGE]           = RGB(0x8e, 0x8e, 0x93),
+                    [UI_COLOUR_BADGE]           = BADGE_DARK,
                 },
                 .scrollbar_track = { { 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x00 } },
                 .initial_opacity = 16,
@@ -879,6 +889,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                        Colours' text roles take as they take that grey
                        (make_neo_theme.py's ACCENT) */
                     [UI_COLOUR_ACCENT]          = RGB(0x52, 0x55, 0x4a),
+                    /* not the user's colour: as in every theme, whatever
+                       the tone (tone_make() keeps it) */
+                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
                 },
                 .scrollbar_track = { { 0xef, 0xeb, 0xe7 }, { 0xef, 0xeb, 0xe7 } },
                 .initial_opacity = 16,
@@ -918,6 +931,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_NOTE_TOP]        = RGB(0xa5, 0x9e, 0x94),
                     [UI_COLOUR_NOTE_FOOT]       = RGB(0x6b, 0x69, 0x63),
                     [UI_COLOUR_ACCENT]          = RGB(0xb5, 0xb6, 0xa5),
+                    [UI_COLOUR_BADGE]           = BADGE_DARK,
                 },
                 .scrollbar_track = { { 0x21, 0x1c, 0x18 }, { 0x21, 0x1c, 0x18 } },
                 .initial_opacity = 16,
@@ -1023,6 +1037,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* On and Off in words, as the Video's Neo */
             [UI_METRIC_SWITCHES]             = 0,
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0, /* one line, as the Video's */
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -1121,6 +1136,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* On and Off in words, as Classic's: on the selected row a
                switch in the row's own colour read the same either way */
             [UI_METRIC_SWITCHES]             = 0,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #endif /* UI_220X176 */
         /* one quiet tone across it */
@@ -1196,6 +1212,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     /* the dial's printed ticks */
                     [UI_COLOUR_RING_TICK]       = RGB(0x6b, 0x69, 0x63),
                     [UI_COLOUR_RING_TICK_MINOR] = RGB(0xa5, 0xa2, 0x9c),
+                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
                 },
 #ifdef UI_220X176
                 /* no lit top row: the band's colour from the top, the
@@ -1250,6 +1267,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_RING_TRACK]      = RGB(0x39, 0x38, 0x39),
                     [UI_COLOUR_RING_TICK]       = RGB(0x9c, 0x9a, 0x9c),
                     [UI_COLOUR_RING_TICK_MINOR] = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_BADGE]           = BADGE_DARK,
                 },
 #ifdef UI_220X176
                 .bevel = { 0, 0, 30 },
@@ -1345,6 +1363,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* the On/Off key with its lamp (line_draw_switch()) */
             [UI_METRIC_SWITCHES]             = 2,
             [UI_METRIC_SPLASH_HIGHLIGHT]     = 25,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -1440,6 +1459,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* the On/Off key with its lamp (line_draw_switch()) */
             [UI_METRIC_SWITCHES]             = 2,
             [UI_METRIC_SPLASH_HIGHLIGHT]     = 25,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {

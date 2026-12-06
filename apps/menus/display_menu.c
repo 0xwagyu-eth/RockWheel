@@ -24,6 +24,7 @@
 #include "config.h"
 #include "appevents.h"
 #include "lang.h"
+#include "language.h"
 #include "action.h"
 #include "settings.h"
 #include "gui/ui_theme.h"
@@ -309,6 +310,19 @@ MENUITEM_SETTING(tinted_background_item, &global_settings.tinted_background,
 #if (CONFIG_BATTERY_MEASURE != 0)
 MENUITEM_SETTING(battery_percentage_item, &global_settings.battery_percentage, NULL);
 #endif
+/* none right to left, whose names have no badge */
+static int explicit_badge_callback(int action,
+                                   const struct menu_item_ex *this_item,
+                                   struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && lang_is_rtl())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(explicit_badge_item, &global_settings.explicit_badge,
+                 explicit_badge_callback);
 /* Classic's Colour, in its place */
 static int classic_colour_callback(int action,
                                    const struct menu_item_ex *this_item,
@@ -385,6 +399,7 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
 #if (CONFIG_BATTERY_MEASURE != 0)
           &battery_percentage_item,
 #endif
+          &explicit_badge_item,
           &appearance_group_lists,
 #ifdef HAVE_TAGCACHE
           &album_artists_item,

@@ -3267,6 +3267,10 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, battery_percentage, LANG_BATTERY_PERCENTAGE, false,
                   "battery percentage", battery_percentage_changed),
 #endif
+    /* Settings > Appearance, after Battery Percentage: the E badge after
+       an explicit song's name, as Music marks one; On at first */
+    OFFON_SETTING(0, explicit_badge, LANG_EXPLICIT_BADGE, true,
+                  "explicit badge", NULL),
     OFFON_SETTING(0, jump_by_letter, LANG_JUMP_BY_LETTER, true,
                   "jump by letter", NULL),
     OFFON_SETTING(0, moving_cover, LANG_MOVING_COVER, false,

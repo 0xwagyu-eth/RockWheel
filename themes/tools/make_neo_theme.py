@@ -574,7 +574,8 @@ WPS = """\
 %Vl(noart,{margin},{cover_y},{cover},{cover},-)%Vb(SELECTED)
 %xd(O)%nc
 # The title on one line or two, which never scroll: %nw breaks it at a space
-# and ends the second with an ellipsis. %?nW asks this viewport, never shown,
+# and ends the second with an ellipsis, short of an explicit song's badge,
+# which %iE puts after the last. %?nW asks this viewport, never shown,
 # whether it takes two
 %Vl(title,{col},0,{col_w},{title_h},2)
 # five stars, the set ones and the outlines of the unset in one picture, a
@@ -947,8 +948,10 @@ def wps():
     for label, parts in variants.items():
         for what, y, rows in detail_block(parts):
             if what.startswith("title"):
-                block_vps += ["%%Vl(%s,%d,%d,%d,%d,2)%%Vf(PRIMARY)" % (label, col, y, col_w, rows),
-                              "%nw(1)"] + (["%nw(2)"] if what == "title2" else [])
+                lines = ["%nw(1)", "%nw(2)"] if what == "title2" else ["%nw(1)"]
+                lines[-1] += "%iE"
+                block_vps += ["%%Vl(%s,%d,%d,%d,%d,2)%%Vf(PRIMARY)" % (label, col, y, col_w, rows)
+                              ] + lines
             elif what == "stars":
                 block_vps += ["%%Vl(%s,%d,%d,%d,%d,-)" % (label, col - 1, y, col_w + 2, rows),
                               "%%?Sr<%%?rr<%s>|%%?rr<%s>>" % ("|".join(r_rtl), "|".join(r))]

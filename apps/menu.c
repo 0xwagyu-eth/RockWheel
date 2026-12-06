@@ -1001,7 +1001,7 @@ void menu_draw_value_line(struct list_putlineinfo_t *info)
         display->getstringsize(whole, &name_width, &height);
         /* after an explicit song's badge (line_desc.badge) */
         const int x = info->x + info->item_indent + name_width + VALUE_GAP
-                      + (info->linedes->badge ? line_badge_room(display) : 0);
+                      + (info->linedes->badge ? line_badge_room(display, info->vp) : 0);
         const int right = info->vp->width - (info->list->callback_has_children ?
                                              VALUE_MARGIN_CHEVRON : VALUE_MARGIN);
         const int name_font = info->vp->font;

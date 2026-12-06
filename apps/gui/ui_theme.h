@@ -327,8 +327,9 @@ enum ui_metric {
        to the display. Classic's alone */
     UI_METRIC_PANE_SHADOW,
     /* 1: an explicit song's name has the explicit badge after it in lists
-       and Now Playing (line.c), in UI_COLOUR_BADGE, where its font's cap
-       height has one (explicit_badge.h); 0 for none */
+       and Now Playing (line.c), in UI_COLOUR_BADGE, with Explicit Badge on,
+       where its font's capitals are as tall as the screen's badge or taller
+       (explicit_badge.h); 0 for none */
     UI_METRIC_EXPLICIT_BADGE,
     /* 1: no pane beside the menus, every list across the screen
        (menu_theme_wide()), and none of the pane's cover's memory taken

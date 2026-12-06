@@ -3063,7 +3063,7 @@ void write_line(struct screen *display, struct align_pos *format_align,
     /* an explicit song's name (%iE): the room of the badge after the left
        text, as wide a text cut short or scrolling leaves it */
     const int badge_room = linedes->badge && left_width ?
-                           line_badge_room(display) : 0;
+                           line_badge_room(display, *display->current_viewport) : 0;
 
     /* Checks for overlapping strings.
         If needed the overlapping strings will be merged, separated by a

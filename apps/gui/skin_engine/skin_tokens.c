@@ -1298,13 +1298,13 @@ void skin_fit_with_ellipsis(char *buf, size_t len, size_t size, int font, int wi
 }
 
 /* The title on two lines (%nw, %nW): the lines as last worked out, kept for
-   as long as the title, the font and the width are the same, so a refresh
-   compares and measures nothing. Nothing is allocated */
+   as long as the title, the font, the width and the explicit badge's room
+   are the same, so a refresh measures nothing again. Nothing is allocated */
 #define TITLE_LINE_SIZE 128
 static struct
 {
     uint32_t crc;
-    int font, width;
+    int font, width, room;
     bool made;
     char line[2][TITLE_LINE_SIZE];
 } title_wrap;
@@ -1336,27 +1336,38 @@ void skin_title_wrap_reset(void)
     title_wrap.made = false;
 }
 
-static void title_wrap_make(const char *title, int font, int width)
+/* in vp, an explicit song's (badge) with the room of the badge after its
+   last line, which the skin puts there (%iE): on one line if it fits with
+   it, else the second line short of it */
+static void title_wrap_make(const char *title, bool badge,
+                            struct screen *display, const struct viewport *vp)
 {
     /* the title is copied before anything is measured: a measure may read a
        glyph from the disk and yield, and the next track's title is in an
        entry that others take meanwhile */
     static char text[2 * TITLE_LINE_SIZE];
+    const int font = vp->font, width = vp->width;
     const size_t whole = strlen(title);
     const uint32_t crc = crc_32(title, whole, 0xffffffff);
-    if (title_wrap.made && crc == title_wrap.crc && font == title_wrap.font
-        && width == title_wrap.width)
-        return;
-    const size_t all = copy_letters(text, title, sizeof(text));
+    size_t all = copy_letters(text, title, sizeof(text));
     const bool more = all < whole;
+    /* without the spaces at its end, which MP4, Vorbis and APE tags keep:
+       measured, they would cut or wrap a title that fits */
+    while (all > 0 && text[all - 1] == ' ')
+        text[--all] = '\0';
+    const int room = badge ? line_badge_room(display, vp) : 0;
+    if (title_wrap.made && crc == title_wrap.crc && font == title_wrap.font
+        && width == title_wrap.width && room == title_wrap.room)
+        return;
     title_wrap.crc = crc;
     title_wrap.font = font;
     title_wrap.width = width;
+    title_wrap.room = room;
     title_wrap.made = true;
     char *first = title_wrap.line[0], *second = title_wrap.line[1];
     second[0] = '\0';
     if (!more && copy_letters(first, text, TITLE_LINE_SIZE) == all
-        && text_width(first, font) <= width)
+        && text_width(first, font) <= width - room)
         return;
     /* the words that fit the first line: up to each space in turn */
     size_t fits = 0;
@@ -1386,9 +1397,16 @@ static void title_wrap_make(const char *title, int font, int width)
     const char *rest = text + fits;
     while (*rest == ' ')
         rest++;
+    /* a word that fits the line, but not with the badge: on it alone, cut
+       short before the badge */
+    if (!*rest)
+    {
+        skin_fit_with_ellipsis(first, fits, TITLE_LINE_SIZE, font, width - room);
+        return;
+    }
     const size_t len = copy_letters(second, rest, TITLE_LINE_SIZE);
-    if (more || len < strlen(rest) || text_width(second, font) > width)
-        skin_fit_with_ellipsis(second, len, TITLE_LINE_SIZE, font, width);
+    if (more || len < strlen(rest) || text_width(second, font) > width - room)
+        skin_fit_with_ellipsis(second, len, TITLE_LINE_SIZE, font, width - room);
 }
 
 const char *get_token_value(struct gui_wps *gwps,
@@ -1915,6 +1933,13 @@ const char *get_token_value(struct gui_wps *gwps,
         case SKIN_TOKEN_TITLE_LINE:
         case SKIN_TOKEN_TITLE_WRAPS:
         {
+            /* an explicit song's, as %iE has it, with the room of its badge:
+               asked before the title, as a song's after the next is in a
+               passing entry, which a second look would take again */
+            struct wps_token mark = { .type = SKIN_TOKEN_METADATA_EXPLICIT };
+            char flag[2];
+            const bool badge = try_id3_token(&mark, offset, flag, sizeof(flag),
+                                             limit, NULL) != NULL;
             /* the title as %it gives it, or else the file's name as %fn */
             struct wps_token source = { .type = SKIN_TOKEN_METADATA_TRACK_TITLE };
             const char *title = try_id3_token(&source, offset, buf, buf_size,
@@ -1936,7 +1961,7 @@ const char *get_token_value(struct gui_wps *gwps,
                     return NULL;
                 vp = &svp->vp;
             }
-            title_wrap_make(title, vp->font, vp->width);
+            title_wrap_make(title, badge, gwps->display, vp);
             if (token->type == SKIN_TOKEN_TITLE_WRAPS)
                 return title_wrap.line[1][0] ? "w" : NULL;
             const char *line = title_wrap.line[token->value.i == 2];

@@ -924,6 +924,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                            && ui_metric(UI_METRIC_HINT_WIDE);
     const int capsule = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_CAPSULE) : 0;
     const int bar_line = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_LINE) : 0;
+    /* the scrollbar's first column right of the rows, which an explicit
+       badge keeps clear of; -1 for none */
+    int bar_edge = -1;
     if (list->scrollbar != SCROLLBAR_OFF && !capsule && !bar_line)
     {
         /* if the scrollbar is shown the text viewport needs to shrink */
@@ -947,7 +950,11 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             if (!hint_wide)
                 band.width -= SCROLLBAR_WIDTH;
             if (scrollbar_in_right)
+            {
                 vp.x += list_text_vp->width;
+                if (screen == SCREEN_MAIN)
+                    bar_edge = vp.x;
+            }
             else /* left */
             {
                 list_text_vp->x += SCROLLBAR_WIDTH;
@@ -1078,6 +1085,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         bar.sel_bottom = -1;
     }
     line_set_bar(has_bar ? &bar : NULL);
+    line_set_bar_edge(bar_edge);
 #endif
     /* the block at the top, as much of it as shows: what's above the
        viewport cut off */
@@ -1468,6 +1476,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                                  list->data);
 #ifdef HAVE_LCD_COLOR
     line_set_bar(NULL);
+    line_set_bar_edge(-1);
+#else
+    (void)bar_edge;
 #endif
     if (hint)
     {

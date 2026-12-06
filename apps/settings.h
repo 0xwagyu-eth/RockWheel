@@ -1329,6 +1329,10 @@ struct user_settings
        first, the car gets the music without them (car_effects_follow()) */
     bool car_effects;
 #endif
+    /* Settings > Appearance > Explicit Badge: an explicit song's E badge
+       after its name in the lists and Now Playing, in every theme; On at
+       first. Off, no badge and no room kept for one (line.c) */
+    bool explicit_badge;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

@@ -92,7 +92,8 @@
 %Vl(noart,6,28,96,96,-)%Vb(DEDBD6)
 %xd(O)%nc
 # The title on one line or two, which never scroll: %nw breaks it at a space
-# and ends the second with an ellipsis. %?nW asks this viewport, never shown,
+# and ends the second with an ellipsis, short of an explicit song's badge,
+# which %iE puts after the last. %?nW asks this viewport, never shown,
 # whether it takes two
 %Vl(title,110,0,104,30,2)
 # five stars, the set ones and the outlines of the unset in one picture, a
@@ -108,7 +109,7 @@
 %xl(g,Ratings RTL.bmp,30,0,11)
 %xC(g)
 %Vl(s100,110,47,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s100,110,62,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s100,110,76,104,14,6)%Vf(524D4A)
@@ -120,7 +121,7 @@
 %Vl(s100p,182,92,32,14,4)%Vf(52554A)
 %ar%?kp<%kp|>
 %Vl(s101,110,39,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s101,110,54,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s101,110,68,104,14,6)%Vf(524D4A)
@@ -134,7 +135,7 @@
 %Vl(s101,110,100,104,14,4)%Vf(524D4A)
 %fB
 %Vl(s110,110,39,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s110,110,54,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s110,110,68,104,14,6)%Vf(524D4A)
@@ -148,7 +149,7 @@
 %Vl(s110,109,101,106,12,-)
 %?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
 %Vl(s111,110,33,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(s111,110,48,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s111,110,62,104,14,6)%Vf(524D4A)
@@ -164,7 +165,7 @@
 %Vl(s111,110,108,104,14,4)%Vf(524D4A)
 %fB
 %Vl(e1,110,39,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(e1,110,54,104,14,6)%Vf(52554A)
 %s%al%?id<%id|%Sx(Unknown Album)>
 %Vl(e1,110,68,104,14,6)%Vf(524D4A)
@@ -174,7 +175,7 @@
 %Vl(e1,110,100,104,14,4)%Vf(524D4A)
 %nx%al%kl%ar%?ks< %ks|>
 %Vl(b10,110,47,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(b10,110,62,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b10,110,76,104,14,6)%Vf(524D4A)
@@ -182,7 +183,7 @@
 %Vl(b10,110,92,104,14,4)%Vf(524D4A)
 %al%pp %Sx(of) %pe
 %Vl(b11,110,39,104,15,2)%Vf(292421)
-%nw(1)
+%nw(1)%iE
 %Vl(b11,110,54,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b11,110,68,104,14,6)%Vf(524D4A)
@@ -193,7 +194,7 @@
 %al%?ks<%ks|>
 %Vl(s200,110,39,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s200,110,69,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s200,110,83,104,14,6)%Vf(524D4A)
@@ -206,7 +207,7 @@
 %ar%?kp<%kp|>
 %Vl(s201,110,33,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s201,110,63,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s201,110,77,104,14,6)%Vf(524D4A)
@@ -221,7 +222,7 @@
 %fB
 %Vl(s210,110,33,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s210,110,63,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s210,110,77,104,14,6)%Vf(524D4A)
@@ -236,7 +237,7 @@
 %?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
 %Vl(s211,110,33,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(s211,110,63,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s211,110,77,104,14,6)%Vf(524D4A)
@@ -253,7 +254,7 @@
 %fB
 %Vl(e2,110,33,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(e2,110,63,104,14,6)%Vf(52554A)
 %s%al%?id<%id|%Sx(Unknown Album)>
 %Vl(e2,110,77,104,14,6)%Vf(524D4A)
@@ -264,7 +265,7 @@
 %nx%al%kl%ar%?ks< %ks|>
 %Vl(b20,110,39,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(b20,110,69,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b20,110,83,104,14,6)%Vf(524D4A)
@@ -273,7 +274,7 @@
 %al%pp %Sx(of) %pe
 %Vl(b21,110,33,104,30,2)%Vf(292421)
 %nw(1)
-%nw(2)
+%nw(2)%iE
 %Vl(b21,110,63,104,14,6)%Vf(52554A)
 %s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b21,110,77,104,14,6)%Vf(524D4A)

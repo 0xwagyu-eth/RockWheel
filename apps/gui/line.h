@@ -116,11 +116,14 @@ struct line_desc {
     int16_t end_width;
     void (*draw_end)(struct screen *display, int y, const struct line_desc *line);
     const void *end_data;
-    /* An explicit song's name: the theme's explicit badge after the line's
-       first text, a gap after its ink (UI_METRIC_EXPLICIT_BADGE), clear of a
-       list's scrollbar line. A text too wide for its room with the badge
-       ends in "…" before it; scrolling, it has the badge at the same place
-       and scrolls short of it. Left to right only */
+    /* An explicit song's name: the screen's explicit badge after the line's
+       first text, a gap after its ink, clear of a list's scrollbar, its line
+       (line_set_bar) or its box (line_set_bar_edge), and a list row's of the
+       screen's edge where the theme has no UI_METRIC_ROW_RIGHT; with
+       Explicit Badge on (global_settings.explicit_badge) in a theme with
+       UI_METRIC_EXPLICIT_BADGE. A text too wide for its room with the
+       badge ends in "…" before it; scrolling, it has the badge at the same
+       place and scrolls short of it. Left to right only */
     bool badge;
 };
 
@@ -245,6 +248,10 @@ struct line_bar {
     unsigned sel_ground, sel_ink;
 };
 void line_set_bar(const struct line_bar *bar);
+/* The first column, of the screen, of a list's scrollbar beside its rows at
+   their right end, as Classic's: the rows put after it keep an explicit
+   badge as clear of it as of a scrollbar line's thumb. -1 for none */
+void line_set_bar_edge(int x);
 /* the bar's rows from y, of the screen, in the viewport set */
 void line_draw_bar(struct screen *display, const struct line_bar *bar,
                    int y, int height);
@@ -291,9 +298,10 @@ void line_fill_rounded_over(struct screen *display, int x, int y, int w, int h,
 /* The column of a text's first glyph in that font where its ink starts: for
    two texts in two fonts to start at the same pixel */
 int line_ink_left(int font, const char *text);
-/* The room the explicit badge takes after a text in the viewport's font on
-   the main screen, its gap before it too; 0 where none is drawn */
-int line_badge_room(struct screen *display);
+/* The room the explicit badge takes after a text in vp's font on the main
+   screen, its gap before it too; 0 where none is drawn: Explicit Badge
+   off, right to left, or a font it doesn't go with */
+int line_badge_room(struct screen *display, const struct viewport *vp);
 /* The corners of a picture w by h at x, y painted over in the ground's
    colour, to a rounding of radius r; nothing for 0 */
 void line_round_corners(struct screen *display, int x, int y, int w, int h, int r);
