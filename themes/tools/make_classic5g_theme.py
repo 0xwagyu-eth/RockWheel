@@ -205,6 +205,18 @@ def level_layouts():
     return vp_right, runs
 
 
+BATT_BODY = 12                            # the battery's frame's rows, from BATT_XY's
+
+
+def level_foot():
+    """the row Battery Percentage's digits' ink ends on: the digits (their
+    rows half covered or more) in the middle of the battery's body, an odd
+    spare row under them"""
+    rows = [y for y, row in ink(LEVEL.f, ord('0'))[1].items() if any(v < 8 for v in row)]
+    height = max(rows) - min(rows) + 1
+    return BATT_XY[1] + (BATT_BODY - height) // 2 + height - 1
+
+
 def title_vp(right):
     """the title's room: centred on the screen, as far right as right"""
     half = min(TITLE_HALF, right - TITLE_GAP - W // 2)
@@ -263,8 +275,9 @@ def bar_lines(title):
         right, moon_x = layout(i)
         lines += ['%%Vl(n%s,%d,%d,%d,%d,-)' % (sfx, moon_x, moon_y, MOON.shape[1], MOON.shape[0]), '%xd(N)']
     # the level: right-aligned in its viewport, whose right end puts the
-    # "%" ink 3 px before the battery; its baseline on row 16
-    level_y = 16 - (LEVEL.f.ascent - 1)
+    # "%" ink 3 px before the battery; the digits' ink in the middle of the
+    # battery's body (its frame's 12 rows, 5-16): rows 6-15, the baseline 15
+    level_y = level_foot() - (LEVEL.f.ascent - 1)
     lines += ['%%Vl(level,%d,%d,%d,%d,2)%%Vf(000000)' % (vp_right - 47, level_y, 48, LEVEL.f.height),
               '%aR%?bl<|%bl%%>']
     bh, bw = BATTERY_FRAMES[0].shape[:2]
