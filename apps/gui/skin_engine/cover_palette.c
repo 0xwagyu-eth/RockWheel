@@ -1535,8 +1535,17 @@ bool cover_palette_fill_rect(struct screen *display, int x, int y, int width,
     if (!active || !palette.whole_screen || tinted_backdrop_id < 0)
         return false;
     const struct viewport *const vp = *display->current_viewport;
-    x = MAX(x, 0);
-    y = MAX(y, 0);
+    /* a part left of or above the viewport is cut off, not moved into it */
+    if (x < 0)
+    {
+        width += x;
+        x = 0;
+    }
+    if (y < 0)
+    {
+        height += y;
+        y = 0;
+    }
     width = MIN(width, vp->width - x);
     height = MIN(height, vp->height - y);
     if (width <= 0 || height <= 0)

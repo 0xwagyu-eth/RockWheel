@@ -232,12 +232,16 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                 struct draw_rectangle *rect =
                         SKINOFFSETTOPTR(skin_buffer, token->value.data);
                 if (!rect) break;
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-                /* a ground or a frame, as Classic (5G)'s masks, in the cover's
-                   colours as the backdrop it stands on */
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16) && defined(UI_THEME_HAS_CLASSIC_5G)
+                /* Classic (5G)'s main WPS, the only built-in skin with %dr:
+                   there a rectangle of one colour is a mask, a ground or a
+                   frame on the backdrop, so it takes the cover's colours as
+                   the backdrop does while they're on the whole screen
+                   (cover_palette_fill_rect()). Any other theme's %dr, which
+                   a skin may use as ink, keeps its colour */
                 if (rect->start_colour == rect->end_colour
+                    && global_settings.ui_theme == UI_THEME_CLASSIC_5G
                     && data == skin_get_gwps(WPS, SCREEN_MAIN)->data
-                    && !ui_theme_current()->cover_tone
                     && cover_palette_fill_rect(gwps->display, rect->x, rect->y,
                                                rect->width, rect->height,
                                                rect->start_colour))
