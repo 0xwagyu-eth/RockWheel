@@ -232,6 +232,17 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                 struct draw_rectangle *rect =
                         SKINOFFSETTOPTR(skin_buffer, token->value.data);
                 if (!rect) break;
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+                /* a ground or a frame, as Classic (5G)'s masks, in the cover's
+                   colours as the backdrop it stands on */
+                if (rect->start_colour == rect->end_colour
+                    && data == skin_get_gwps(WPS, SCREEN_MAIN)->data
+                    && !ui_theme_current()->cover_tone
+                    && cover_palette_fill_rect(gwps->display, rect->x, rect->y,
+                                               rect->width, rect->height,
+                                               rect->start_colour))
+                    break;
+#endif
 #ifdef HAVE_LCD_COLOR
                 if (rect->start_colour != rect->end_colour &&
                     gwps->display->screen_type == SCREEN_MAIN)

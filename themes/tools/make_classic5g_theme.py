@@ -367,6 +367,8 @@ def np_pictures():
     np_backdrop()
     with open(SHUFFLE_SRC, 'rb') as f, open(os.path.join(ART, 'Shuffle Icon.bmp'), 'wb') as g:
         g.write(f.read())
+    if VIEWS:
+        view_pictures()
 
 
 def shuffle_size():
@@ -374,6 +376,281 @@ def shuffle_size():
     with open(SHUFFLE_SRC, 'rb') as f:
         w, h = struct.unpack('<ii', f.read(26)[18:26])
     return w, abs(h)
+
+
+# --- Now Playing's views -----------------------------------------------------------
+# What Select shows (the firmware's display mode, %mw), as a stock 5G's with 1.3:
+# the scrubber, the large cover, the lyrics and the rating; and while the volume
+# changes its bar. A podcast's or a book's speed, and Pitch, take the volume's
+# place, its value where the volume's is with Volume Number. 1.3's places: the
+# volume's track from x 26 to 285 between its light ends, the speakers' ink at x
+# 10-20 and 291-309; the knob 15 px on the track's rows; the large cover 200 px
+# at (60, 32) in a frame of a pixel; the lyrics' title centred in Bold 15 on row
+# 44, their lines in Inter SemiBold from x 8, the first's baseline on row 73, 20
+# apart, the scrollbar from x 309 under the title bar; the stars 33 x 31 from x
+# 74, 35 apart, on rows 173-203. The iPod photo's skins keep the one view.
+VIEWS = True
+TIMES = 'times'                           # the times' viewports' label
+VOL_X0, VOL_X1 = 26, 285
+VOL_LEFT_XY, VOL_RIGHT_XY = (9, 184), (289, 183)
+BIG_COVER = (60, 32, 200)
+LYRICS_FONT, LYRICS_TITLE_FONT = '19-Inter-SemiBold', '21-RockWheel-Sans-Bold'
+LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS = 8, 304, 73, 9
+LYRICS_PITCH = 20                         # ui_theme.c's UI_METRIC_LYRICS_PITCH for Classic (5G)
+LYRICS_TITLE_BASE = 44
+# The views' white over the track (%dr, which Cover Colours turns to the cover's ground):
+# its rows and its shadow's, and under Fill also the bar's reflection Fill draws under it,
+# to row 208 (cover_palette.c's BAR_HEIGHT and BAR_REFLECTION from the bar's top)
+MASK_ROWS = max(len(END_ROWS), 14 + 9)
+LYRICS_BAR = (309, BAR, 11, H - BAR)
+STARS_XY, STAR_PITCH, STAR_CELL = (74, 173), 35, (33, 31)
+# the speed view's tortoise and hare, their middles in the speakers' places
+# (the accepted page's), and the top of Normal's mark under the bar
+SLOWER_MID, FASTER_MID = (15, 193), (299, 193)
+NORMAL_Y = 207
+# a podcast's or a book's scrubber: what Previous and Next do there, 15 s
+# back and 30 on, beside the times, toward the middle, 8 px from their ink;
+# right to left, where the times meet in the middle, at the line's ends
+HINT_GAP = 8
+HINT_W, HINT_H = 26, 13
+# the times' forms by their seconds, format_time()'s: m:ss under 10 minutes,
+# mm:ss under an hour, then h:mm:ss and hh:mm:ss
+TIME_FORMS = [('0:00', 600), ('00:00', 3600), ('0:00:00', 36000), ('00:00:00', None)]
+ICLASSIC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square')
+WHITE = 'ffffff'
+
+
+def read_bmp(path):
+    """an uncompressed 24- or 32-bit BMP as (h, w, 4) uint8, its alpha 255
+    where it has none"""
+    import numpy as np
+    with open(path, 'rb') as f:
+        d = f.read()
+    off, = struct.unpack_from('<I', d, 10)
+    w, h, _, bpp, comp = struct.unpack_from('<iiHHI', d, 18)
+    assert bpp in (24, 32) and comp == 0, path
+    stride = (w * bpp // 8 + 3) & ~3
+    rows = [np.frombuffer(d, np.uint8, w * bpp // 8, off + y * stride).reshape(w, bpp // 8)
+            for y in range(abs(h))]
+    a = np.stack(rows[::-1] if h > 0 else rows)
+    out = np.full((abs(h), w, 4), 255, np.uint8)
+    out[..., :3] = a[..., 2::-1]
+    if bpp == 32:
+        out[..., 3] = a[..., 3]
+    return out
+
+
+def on_white(rgba):
+    """iClassic's speaker, drawn on its light grey ground and not keyed, on
+    white, as make_dark_theme.py regenerates such glyphs on a theme's ground:
+    its darkest tone the ink, each pixel's luma its mix with the ground (236
+    and over the ground); and that ink"""
+    import numpy as np
+    c = rgba[..., :3].astype(float)
+    luma = c @ np.array([0.299, 0.587, 0.114])
+    ink = c.reshape(-1, 3)[luma.reshape(-1).argmin()]
+    t = np.clip(luma / 236.0, 0, 1)[..., None]
+    out = np.full(rgba.shape, 255, np.uint8)
+    out[..., :3] = np.round(ink * (1 - t) + 255 * t)
+    return out, ink
+
+
+def on_ground(rgba):
+    """a picture with alpha over white, opaque: drawn again over itself at
+    each update it stays as it is"""
+    import numpy as np
+    a = rgba[..., 3:].astype(float) / 255
+    out = np.full(rgba.shape, 255, np.uint8)
+    out[..., :3] = np.round(rgba[..., :3] * a + 255 * (1 - a))
+    return out
+
+
+def opaque(rgb):
+    import numpy as np
+    out = np.full(rgb.shape[:2] + (4,), 255, np.uint8)
+    out[..., :3] = rgb
+    return out
+
+
+def view_pictures():
+    """the views' pictures: iClassic Square's speakers on white, the lock from
+    its folder in the right one's place, the short track's light end, the
+    knob, the rating's dot, half star, star and right to left half star, the
+    tortoise, the hare and Normal's mark from its folder in the speakers' ink,
+    and the hints from its folder on white"""
+    import numpy as np
+    left, ink = on_white(read_bmp(os.path.join(ICLASSIC, 'Volume Left.bmp')))
+    right, _ = on_white(read_bmp(os.path.join(ICLASSIC, 'Volume Right.bmp')))
+    write_bmp32(os.path.join(ART, 'Volume Left.bmp'), [left])
+    write_bmp32(os.path.join(ART, 'Volume Right.bmp'), [right])
+    write_bmp32(os.path.join(ART, 'Volume Lock.bmp'), [read_bmp(os.path.join(ICLASSIC, 'Volume Lock.bmp'))])
+    end = np.array([[(v, v, v, 255)] for v in END_ROWS], np.uint8)
+    write_bmp32(os.path.join(ART, 'Bar End.bmp'), [end])
+    write_bmp32(os.path.join(ART, 'Scrub Knob.bmp'), [A.knob()])
+    write_bmp32(os.path.join(ART, 'Rating Star.bmp'), [opaque(c) for c in A.rating_cells(*STAR_CELL)])
+    for name in ('Pitch Slower.bmp', 'Pitch Faster.bmp', 'Pitch Normal.bmp'):
+        glyph = read_bmp(os.path.join(ICLASSIC, name))
+        glyph[..., :3] = np.round(ink)
+        write_bmp32(os.path.join(ART, name), [glyph])
+    hints = read_bmp(os.path.join(ICLASSIC, 'Scrub Hints.bmp'))
+    assert hints.shape[:2] == (2 * HINT_H, HINT_W)
+    write_bmp32(os.path.join(ART, 'Scrub Hints.bmp'), [on_ground(hints)])
+
+
+def bmp_size(name):
+    with open(os.path.join(ART, name), 'rb') as f:
+        w, h = struct.unpack('<ii', f.read(26)[18:26])
+    return w, abs(h)
+
+
+def by_time(tag, fmt):
+    """a choice by the seconds of tag among TIME_FORMS, fmt of each form's index"""
+    out = fmt(len(TIME_FORMS) - 1)
+    for i in reversed(range(len(TIME_FORMS) - 1)):
+        out = '%%?if(%s, <, %d)<%s|%s>' % (tag, TIME_FORMS[i][1], fmt(i), out)
+    return out
+
+
+def mode_line():
+    """the viewports each display mode shows: normal (or the volume as it
+    changes), the scrubber (with a podcast's or a book's hints), the large
+    cover (normal without one), the lyrics, the rating and the speed"""
+    normal = '%%Vd(info)%%?mv(2.0)<%%Vd(volume)|%%Vd(pb)%%Vd(%s)>' % TIMES
+    # right to left the times meet in the middle (their viewports' text from their other
+    # ends): the hints at the line's ends then
+    hints = ('%?Sr<%Vd(hlr)%Vd(hrr)|' + by_time('%pc', lambda i: '%%Vd(hl%d)' % i) +
+             by_time('%pr', lambda i: '%%Vd(hr%d)' % i) + '>')
+    return ('%?mw<' + normal +
+            '|%%Vd(info)%%Vd(scrub)%%Vd(%s)%%?kk<|%s|%s>' % (TIMES, hints, hints) +
+            '|%?C<%Vd(bigart)|' + normal + '>' +
+            '|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)|%Vd(info)%Vd(rating)|%Vd(info)%Vd(speed)>')
+
+
+def centred_vp(label, base):
+    """a line in the list's font centred on the screen, its baseline on row base"""
+    return '%%Vl(%s,0,%d,%d,%d,1)%%Vf(000000)' % (label, base - (TEXT.f.ascent - 1), W, TEXT.f.height)
+
+
+def short_track(label, ends):
+    """the volume's or the speed's track, shorter than the progress bar's in
+    the backdrop: white over the progress bar's ends, light ends beside it;
+    the ends' labels longer than two letters, which %xd would read as a
+    label and a subimage"""
+    x0, x1, rows = TRACK_X0 - 1, TRACK_X1 + 1, MASK_ROWS
+    a, b = ends
+    return ['%%xl(%s,Bar End.bmp,%d,0)' % (a, VOL_X0 - 1 - x0),
+            '%%xl(%s,Bar End.bmp,%d,0)' % (b, VOL_X1 + 1 - x0),
+            '%%Vl(%s,%d,%d,%d,%d,-)' % (label, x0, TRACK_Y, x1 - x0 + 1, rows),
+            '%%dr(0,0,%d,%d,%s)%%dr(%d,0,%d,%d,%s)' % (VOL_X0 - 1 - x0, rows, WHITE, VOL_X1 + 2 - x0,
+                                                    x1 - (VOL_X1 + 1), rows, WHITE),
+            '%%xd(%s)%%xd(%s)' % (a, b)]
+
+
+def view_lines():
+    lines = []
+    vw = VOL_X1 - VOL_X0 + 1
+    # the volume
+    lw, lh = bmp_size('Volume Left.bmp')
+    rw, rh = bmp_size('Volume Right.bmp')
+    lines += ['# the volume, while it changes: its bar shorter between the speakers, the right one a lock',
+              '# at a limit under the most; Volume Number\'s line where the times are']
+    lines += short_track('volume', ('vend0', 'vend1'))
+    lines += ['%%Vl(volume,%d,%d,%d,15,-)' % (VOL_X0, TRACK_Y, vw),
+              '%%pv(0,0,%d,15,Bar Fill.bmp)' % vw,
+              '%xl(v,Volume Left.bmp,0,0)',
+              '%%Vl(volume,%d,%d,%d,%d,-)' % (VOL_LEFT_XY + (lw, lh)), '%xd(v)',
+              '%xl(V,Volume Right.bmp,0,0)', '%xl(lk,Volume Lock.bmp,0,0)',
+              '%%Vl(volume,%d,%d,%d,%d,-)' % (VOL_RIGHT_XY + (rw, rh)), '%nL(V,lk)',
+              centred_vp('volume', NP_TIMES), '%ac%nv']
+    # the scrubber
+    k = A.KNOB // 2
+    tw = TRACK_X1 - TRACK_X0 + 1
+    lines += ['# the scrubber: the knob on the empty track, the wheel moves it; in Classic\'s colour (%xA) as',
+              '# the bars',
+              '%xl(K,Scrub Knob.bmp,0,0)', '%xA(K)',
+              '%%Vl(scrub,%d,%d,%d,%d,-)' % (TRACK_X0 - k, TRACK_Y, tw + A.KNOB, A.KNOB),
+              '%%pb(%d,0,%d,%d,nobar,slider,K,slidercentre)' % (k, tw, A.KNOB)]
+    # the hints, after the times' viewports, whose lines clear them: drawn
+    # again at each of the times' updates, opaque
+    zero_lb = TEXT.ink('0')[0]
+    zero_rb = TEXT.advance('0') - 1 - TEXT.ink('0')[1]
+    lines += ['# a podcast\'s or a book\'s scrubber: what Previous and Next do, beside the times (right to',
+              '# left at the line\'s ends, the times meet in the middle); drawn again with them, which clear them',
+              '%xl(Z,Scrub Hints.bmp,0,0,2)']
+    for i, (form, _) in enumerate(TIME_FORMS):
+        width = TEXT.advance(form) - zero_lb - zero_rb
+        lines += ['%%Vl(hl%d,%d,%d,%d,%d,-)' % (i, TRACK_X0 + width + HINT_GAP, NP_TIMES - HINT_H + 1,
+                                               HINT_W, HINT_H), '%?pc<%xd(Za)|%xd(Za)>']
+        width = TEXT.advance('-' + form) - TEXT.ink('-')[0] - zero_rb
+        lines += ['%%Vl(hr%d,%d,%d,%d,%d,-)' % (i, TRACK_X1 - width + 1 - HINT_GAP - HINT_W,
+                                               NP_TIMES - HINT_H + 1, HINT_W, HINT_H), '%?pr<%xd(Zb)|%xd(Zb)>']
+    lines += ['%%Vl(hlr,%d,%d,%d,%d,-)' % (TRACK_X0, NP_TIMES - HINT_H + 1, HINT_W, HINT_H),
+              '%?pc<%xd(Za)|%xd(Za)>',
+              '%%Vl(hrr,%d,%d,%d,%d,-)' % (TRACK_X1 - HINT_W + 1, NP_TIMES - HINT_H + 1, HINT_W, HINT_H),
+              '%?pr<%xd(Zb)|%xd(Zb)>']
+    # the large cover
+    x, y, s = BIG_COVER
+    sx, sy, ss = NP_COVER
+    assert x - 1 > sx - 1 and sx + ss <= x + s and sy - 1 >= y - 1 and TRACK_Y + MASK_ROWS <= y + s + 1
+    lines += ['# the large cover in its frame, white over the small one\'s frame and the track beside it',
+              '%%Vl(bigart,0,%d,%d,%d,-)' % (BAR, W, H - BAR),
+              '%%dr(%d,%d,%d,%d,%s)' % (sx - 1, sy - 1 - BAR, x - sx, TRACK_Y + MASK_ROWS - (sy - 1), WHITE),
+              '%%dr(%d,%d,%d,%d,%s)' % (x + s + 1, TRACK_Y - BAR, TRACK_X1 + 1 - (x + s), MASK_ROWS, WHITE),
+              '%%dr(%d,%d,%d,%d,%02x%02x%02x)' % ((x - 1, y - 1 - BAR, s + 2, s + 2) + NP_FRAME),
+              '%%Cl(%d,%d,%d,%d,c,c)' % (x, y - BAR, s, s), '%Cd']
+    # the lyrics
+    title, text = Font(LYRICS_TITLE_FONT), Font(LYRICS_FONT)
+    w = LYRICS_RIGHT - LYRICS_X + 1
+    h = LYRICS_ROWS * LYRICS_PITCH
+    top = LYRICS_BASE - (text.f.ascent - 1)
+    assert top + h <= H and LYRICS_RIGHT < LYRICS_BAR[0] and LYRICS_X < sx - 1 and LYRICS_RIGHT > TRACK_X1 + 1
+    lines += ['# the lyrics, which the firmware draws into the viewport "lyrics" (lyrics.c), white over',
+              '# the backdrop\'s cover frame and track; its scrollbar in "lyricsbar"; the title over them',
+              '%%Vl(lyrtitle,%d,%d,%d,%d,4)%%Vf(000000)' % (LYRICS_X, LYRICS_TITLE_BASE - (title.f.ascent - 1), w,
+                                                         title.f.height),
+              '%nx%ac%?it<%it|%fn>',
+              '%%Vl(lyrics,%d,%d,%d,%d,3)%%Vf(000000)%%Vb(FFFFFF)' % (LYRICS_X, top, w, h),
+              '%%dr(0,0,%d,%d,%s)' % (w, h, WHITE),
+              '%%Vl(lyricsbar,%d,%d,%d,%d,-)' % LYRICS_BAR]
+    # the rating
+    cw, ch = STAR_CELL
+    x0, y0 = STARS_XY
+    lines += ['# the rating: a star, a half star with Half Stars, or a dot in each of five places; right to',
+              '# left (%Sr) set from the right. White over the track first; then a viewport a place, so',
+              '# that its line, cleared to the backdrop at each change, is no more than its picture covers',
+              '%xl(star,Rating Star.bmp,0,0,4)',
+              '%%Vl(rating,%d,%d,%d,%d,-)' % (TRACK_X0 - 1, TRACK_Y, tw + 2, MASK_ROWS),
+              '%%dr(0,0,%d,%d,%s)' % (tw + 2, MASK_ROWS, WHITE)]
+
+    def cell(i, r, rtl):
+        """star i's picture at rating r (0 to 10, half stars), from 1: its dot, half, star, right to
+        left half"""
+        return 3 if r >= 2 * i + 2 else (4 if rtl else 2) if r == 2 * i + 1 else 1
+    # the picture by its number: %xd(Ab)'s letter is a subimage's after a label of one letter alone
+    # (parse_image_display())
+    for p in range(5):
+        ltr = '|'.join('%%xd(star,%d)' % cell(p, r, False) for r in range(11))
+        rtl = '|'.join('%%xd(star,%d)' % cell(4 - p, r, True) for r in range(11))
+        lines += ['%%Vl(rating,%d,%d,%d,%d,-)' % (x0 + STAR_PITCH * p, y0, cw, ch),
+                  '%%?Sr<%%?rr<%s>|%%?rr<%s>>' % (rtl, ltr)]
+    # the speed
+    mw, mh = bmp_size('Pitch Normal.bmp')
+    sw, sh = bmp_size('Pitch Slower.bmp')
+    fw, fh = bmp_size('Pitch Faster.bmp')
+    lines += ['# the speed (%kv, %kb): its bar as the volume\'s, a tortoise and a hare in the speakers\' places,',
+              '# Normal\'s mark under the bar; its value before the bar, whose mark it would clear',
+              '%%xl(normal,Pitch Normal.bmp,0,%d)' % (NORMAL_Y - TRACK_Y)]
+    lines += short_track('speed', ('send0', 'send1'))
+    lines += [centred_vp('speed', NP_TIMES), '%ac%kv',
+              '%%Vl(speed,%d,%d,%d,%d,-)' % (VOL_X0, TRACK_Y, vw, NORMAL_Y + mh - TRACK_Y),
+              '%%kb(0,0,%d,15,Bar Fill.bmp,mark,normal)' % vw,
+              '%xl(slower,Pitch Slower.bmp,0,0)',
+              '%%Vl(speed,%d,%d,%d,%d,-)' % (SLOWER_MID[0] - sw // 2, SLOWER_MID[1] - sh // 2, sw, sh),
+              '%xd(slower)',
+              '%xl(faster,Pitch Faster.bmp,0,0)',
+              '%%Vl(speed,%d,%d,%d,%d,-)' % (FASTER_MID[0] - fw // 2, FASTER_MID[1] - fh // 2, fw, fh),
+              '%xd(faster)']
+    return lines
 
 
 def text_vp(label, x_ink, base, width, align='%al', font=None, fid=1, first='H'):
@@ -391,8 +668,14 @@ def wps():
              '# the artist and the album, the bar and its times, under the title bar',
              '%wd',
              '%X(Now Playing.bmp)',
-             '%%Fl(2,%s.fnt)' % LEVEL_FONT,
-             '%Vd(info)%Vd(pb)']
+             '%%Fl(2,%s.fnt)' % LEVEL_FONT]
+    if VIEWS:
+        lines += ['%%Fl(3,%s.fnt)' % LYRICS_FONT, '%%Fl(4,%s.fnt)' % LYRICS_TITLE_FONT,
+                  '# the views Select cycles through (%mw): normal, the scrubber, the large cover, the',
+                  '# lyrics, the rating, and the speed; in the normal one the volume as it changes',
+                  mode_line()]
+    else:
+        lines.append('%Vd(info)%Vd(pb)')
     lines += bar_lines('%Sx(Now Playing)')
     x, y, s = NP_COVER
     lines += ['%%Cl(0,0,%d,%d,c,c)' % (s, s),
@@ -411,10 +694,12 @@ def wps():
     adv = TEXT.advance('0')
     last = TEXT.ink('0')[1]
     right = TRACK_X1 + (adv - 1 - last)
-    lines += [text_vp('pb', TRACK_X0, NP_TIMES, TIMES_W, first='0'), '%al%pc',
-              '%%Vl(pb,%d,%d,%d,%d,1)%%Vf(000000)' % (right - TIMES_W + 1, NP_TIMES - (TEXT.f.ascent - 1),
-                                                        TIMES_W, TEXT.f.height),
+    lines += [text_vp(TIMES, TRACK_X0, NP_TIMES, TIMES_W, first='0'), '%al%pc',
+              '%%Vl(%s,%d,%d,%d,%d,1)%%Vf(000000)' % (TIMES, right - TIMES_W + 1, NP_TIMES - (TEXT.f.ascent - 1),
+                                                      TIMES_W, TEXT.f.height),
               '%ar-%pr']
+    if VIEWS:
+        lines += view_lines()
     return '\n'.join(lines) + '\n'
 
 
@@ -639,10 +924,10 @@ def use_photo():
     89 and 109, cut at x 206; the track and its shadow, their 20 rows as
     they are, from x 12 to 207 at row 134; the times' baseline on row 168;
     Classic's photo shuffle glyph, its 85 % of the Video's, ending at the
-    track's end"""
+    track's end. Its Now Playing has the one view (VIEWS)"""
     global ROOT, WPS, ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
-    global NP_TIMES, TIMES_W, SHUFFLE_XY, SHUFFLE_SRC
+    global NP_TIMES, TIMES_W, SHUFFLE_XY, SHUFFLE_SRC, VIEWS, TIMES
     ROOT = os.path.join(HERE, '..', 'Classic-5G', '220x176', '.rockbox')
     WPS = os.path.join(ROOT, 'wps')
     ART = os.path.join(WPS, NAME)
@@ -663,6 +948,7 @@ def use_photo():
                                'iClassic-Square', 'Shuffle Icon.bmp')
     sw, sh = shuffle_size()
     SHUFFLE_XY = (TRACK_X1 + 1 - sw, NP_COUNT[1] - 13)
+    VIEWS, TIMES = False, 'pb'
 
 
 def skins():

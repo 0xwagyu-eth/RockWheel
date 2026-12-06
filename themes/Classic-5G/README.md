@@ -23,7 +23,16 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
   stock's. A hint stands at the foot of the list, across the screen under a
   thin rule, in blue Inter Regular.
 - Now Playing: "3 of 10" over a flat cover of 100 px, the title, artist and
-  album beside it, the stock progress bar and the times under them.
+  album beside it, the stock progress bar and the times under them. As the
+  volume changes, its bar stands between the two speakers, a lock in place of
+  the loud one at the Volume Limit. Select goes through stock 1.3's views:
+  the scrubber's diamond on the empty track, the cover at 200 px in its grey
+  frame, the lyrics under the song's name with the stock scrollbar beside
+  them, and the rating's five stars, a dot for each one not given. A
+  podcast's or an audiobook's speed comes after the scrubber, as does a
+  song's with Pitch in Now Playing, its bar between a tortoise and a hare;
+  a podcast's or a book's scrubber shows beside the times what Previous and
+  Next do.
 - About is a list, as stock's: the iPod's name, its songs, photos, capacity,
   free space, version, serial number, model and format.
 - The USB screen, the charging screen and Charge Only are drawn as a stock
@@ -37,12 +46,17 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
 ## Settings
 
 - **Colour** (Settings > Appearance): the selected row, the play and pause
-  signs, the progress bar and Brightness's bar take the colour, as in
-  Classic.
+  signs, Now Playing's bars and the scrubber's diamond, and Brightness's bar
+  take the colour, as in Classic.
+- **Cover Colours** puts Now Playing in the cover's colours, each of the
+  views Select goes through as well.
 - **Dark Theme** shows the same light look, as Classic (5G) has no dark
   version yet.
 - **Battery Percentage** shows the level left of the battery; Night Mode's
   moon stands left of that.
+- With **Half Stars** the wheel sets the rating by half stars; a half star
+  given on the Mac shows either way. **Volume Number** shows the volume under
+  its bar, where the times are.
 - Moving Cover and Angled Cover are not in the list: there is no pane, and
   the cover never turns.
 
@@ -51,6 +65,8 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
 The photo's 220x176 screen has skins of its own, in `220x176/.rockbox`. The
 title bar, its signs and Now Playing's progress bar are the Video's, not
 scaled, as Classic's are there; the shuffle sign is Classic's smaller one.
+Now Playing has its normal view alone, without the views Select goes through
+on the Video.
 The lists are in RockWheel Sans Bold 14, eight rows of 19 px; rows of two
 lines are 38 px. Now Playing's cover is 70 px. RockWheel Sans has no smaller
 sizes and no Regular of that size yet, so the second lines, the hints and an
@@ -77,10 +93,14 @@ Rebuild the firmware after they change. The pictures are drawn by
 `classic5g_art.py` from polygons and smooth masks, their tones measured on a
 stock 5G's screen and written there as numbers; no picture is copied from
 Apple's. The places of the bar, the rows and Now Playing were measured on
-the same screen.
+the same screen. Eight pictures are taken from iClassic Square's folder
+instead: the shuffle sign and, in `view_pictures()`, the views' two
+speakers, lock, tortoise, hare, Normal's mark and hints (see the credits
+below).
 
 The fonts are RockWheel Sans, made by `make_rockwheel_sans.sh`, and the hints'
-21-Inter-Regular, made by the same script; see `../README.md`.
+21-Inter-Regular, made by the same script; the lyrics are in Inter's
+19-Inter-SemiBold. See `../README.md`.
 
 ## What it depends on in the firmware
 
@@ -93,9 +113,12 @@ metrics (`apps/gui/ui_theme.h`): `UI_METRIC_SCROLLBAR_RIPPLE`,
 `UI_METRIC_HEADER_ONE_LINE`, `UI_METRIC_VALUES_WITH_NAME`,
 `UI_METRIC_ABOUT_LIST`, `UI_METRIC_POWER_5G` (the USB and charging screens,
 `apps/gui/classic5g_power.c`), `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's
-motion and title bar, `apps/plugins/pictureflow/pictureflow.c`) and
+motion and title bar, `apps/plugins/pictureflow/pictureflow.c`),
 `UI_METRIC_BRIGHTNESS_5G` (Settings > Brightness,
-`apps/gui/brightness_strip.c`). The last three are 0 on the iPod photo. Its
+`apps/gui/brightness_strip.c`), `UI_METRIC_LYRICS_PITCH` (the lyrics' 20 px
+lines, `apps/gui/lyrics.c`) and `UI_METRIC_NP_ORDER_5G` (the order of Now
+Playing's views, `apps/gui/wps.c`, which also draws the lyrics' scrollbar in
+the skin's `lyricsbar` viewport). The last five are 0 on the iPod photo. Its
 row of glyphs in `apps/gui/line.c` takes the chevron from
 `classic5g_glyphs.h`. The setting's value in config.cfg is
 `ui theme: classic 5g`.
@@ -109,8 +132,12 @@ other themes' are; the scripts are code, under the GPL.
 
 - The shuffle sign in Now Playing is iClassic Square's (`../iClassic-Square`,
   by Humberto Santana), and on the iPod photo the same sign redrawn at 85 %
-  by `make_classic_modes.py`. It is under Creative Commons
-  Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+  by `make_classic_modes.py`. The speakers beside the volume's bar are
+  iClassic Square's originals too, set on white. The lock, the tortoise, the
+  hare, Normal's mark and a podcast's hints were drawn for RockWheel in
+  iClassic Square's folder and are taken from there; the tortoise, the hare
+  and Normal's mark are retoned to the speakers' grey. All of these are under
+  Creative Commons Attribution-ShareAlike 3.0 alone, as iClassic Square is.
 - Cover Flow's motion follows the description of the stock firmware's Cover
   Flow made for AstraPod: the covers' places, the easing, the timing and the
   reflection.

@@ -31,10 +31,12 @@ or later, as their glyphs are also built into the firmware
 `apps/gui/classic5g_power_art.h` and `apps/gui/classic5g_brightness_art.h`).
 The scripts in `tools/` are code, licensed under the GNU General Public
 License, version 2 or later, as the rest of the repository. The fonts'
-licences are below. Classic (5G)'s shuffle sign is iClassic Square's, under
-that licence alone. `Classic-5G/README.md`, `Modern/README.md`,
-`Neo/README.md` and `Dieter/README.md` describe those themes and how they
-are made.
+licences are below. Classic (5G)'s shuffle sign and its Now Playing's
+speakers are iClassic Square's; its lock, tortoise, hare, Normal's mark and
+podcast hints were drawn for RockWheel in iClassic Square's folder. All of
+them are under that licence alone. `Classic-5G/README.md`,
+`Modern/README.md`, `Neo/README.md` and `Dieter/README.md` describe those
+themes and how they are made.
 
 `fonts/` holds the fonts they use: Inter (https://rsms.me/inter/), converted with
 `tools/make_fonts.sh`, under the SIL Open Font License 1.1 (`fonts/OFL.txt`,

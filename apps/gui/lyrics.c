@@ -517,12 +517,19 @@ static bool read_notes(const struct mp3entry *id3)
 #endif
 }
 
+/* a line's height: its font's, or the theme's pitch if that is more */
+static int line_pitch(int font)
+{
+    const int height = font_get(font)->height;
+    return MAX(height, ui_metric(UI_METRIC_LYRICS_PITCH));
+}
+
 bool lyrics_load(const struct mp3entry *id3, struct viewport *vp)
 {
     /* taken before the reads: vp is in the skin's memory, which can move
        while a file is read */
     int width = vp->width, font = vp->font;
-    int height = font_get(font)->height;
+    int height = line_pitch(font);
     if (!id3)
         return false;
     /* the view again for the same track: the lines as they were, and
@@ -608,7 +615,7 @@ void lyrics_draw(struct screen *display, struct viewport *vp)
        redraw everything at its next turn, five times a second */
     struct viewport *last_vp = display->set_viewport_ex(vp,
                                                         VP_FLAG_VP_SET_CLEAN);
-    int height = font_get(vp->font)->height;
+    int height = line_pitch(vp->font);
     char buf[256];
 
     /* a plain background, the backdrop can have other things here; the
@@ -662,6 +669,16 @@ void lyrics_draw(struct screen *display, struct viewport *vp)
     display->set_drawmode(DRMODE_SOLID);
     display->update_viewport();
     display->set_viewport_ex(last_vp, VP_FLAG_VP_SET_CLEAN);
+}
+
+bool lyrics_shown(int *count, int *first, int *last)
+{
+    if (line_count <= rows_shown)
+        return false;
+    *count = line_count;
+    *first = top_line;
+    *last = MIN(top_line + rows_shown, line_count);
+    return true;
 }
 
 bool lyrics_scroll(int delta)

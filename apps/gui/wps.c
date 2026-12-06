@@ -70,6 +70,8 @@
 #include "skin_engine/wps_internals.h"
 #include "open_plugin.h"
 #include "lyrics.h"
+#include "list.h"
+#include "ui_theme.h"
 #include "night_mode.h"
 #include "skin_engine/cover_palette.h"
 #include "skin_engine/rating_lamp.h"
@@ -615,6 +617,29 @@ static struct viewport *lyrics_viewport(void)
     return svp ? &svp->vp : NULL;
 }
 
+/* the theme's scrollbar beside them, as a list's, in the skin's viewport
+   "lyricsbar" if it has one (Classic (5G)'s), when they don't all fit:
+   clean, as lyrics_draw() leaves its own */
+static void draw_lyrics_bar(void)
+{
+    struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    struct skin_viewport *svp = skin_find_item("lyricsbar", SKIN_FIND_VP, data);
+    int count, first, last;
+    if (!svp || !lyrics_shown(&count, &first, &last))
+        return;
+    struct screen *display = &screens[SCREEN_MAIN];
+    struct viewport *last_vp = display->set_viewport_ex(&svp->vp,
+                                                        VP_FLAG_VP_SET_CLEAN);
+    list_draw_scrollbar_in(display, &svp->vp, false, count, first, last);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    /* in the cover's colours as the rest; the bar covers its viewport */
+    if (!ui_theme_current()->cover_tone)
+        cover_palette_tint_viewport(display);
+#endif
+    display->update_viewport();
+    display->set_viewport_ex(last_vp, VP_FLAG_VP_SET_CLEAN);
+}
+
 static void draw_lyrics(void)
 {
     struct viewport *vp = lyrics_viewport();
@@ -623,7 +648,10 @@ static void draw_lyrics(void)
     if (id3) /* synced: where the song is now, or is seeked to */
         lyrics_follow(MAX(0, (long)id3->elapsed + state->ff_rewind_count));
     if (vp)
+    {
         lyrics_draw(&screens[SCREEN_MAIN], vp);
+        draw_lyrics_bar();
+    }
 }
 
 /* the track's kind, 0 music, 1 podcast, 2 audiobook, as playback plays it
@@ -847,14 +875,20 @@ static void set_display_mode(enum wps_display_mode mode)
 }
 
 /* in the stock iPod's order: the scrubber, the rating, the large cover, the
-   lyrics; a podcast's or an audiobook's speeds after the scrubber, and with
-   Pitch in Now Playing a song's Pitch */
+   lyrics; in Classic (5G) a stock 5G's with 1.3: the scrubber, the large
+   cover, the lyrics, the rating (UI_METRIC_NP_ORDER_5G). A podcast's or an
+   audiobook's speeds after the scrubber, and with Pitch in Now Playing a
+   song's Pitch */
 static void next_display_mode(void)
 {
-    static const enum wps_display_mode order[WPS_MODE_COUNT] = {
-        WPS_MODE_VOLUME, WPS_MODE_SCRUB, WPS_MODE_SPEED, WPS_MODE_RATING,
-        WPS_MODE_ALBUMART, WPS_MODE_LYRICS,
+    static const enum wps_display_mode orders[2][WPS_MODE_COUNT] = {
+        { WPS_MODE_VOLUME, WPS_MODE_SCRUB, WPS_MODE_SPEED, WPS_MODE_RATING,
+          WPS_MODE_ALBUMART, WPS_MODE_LYRICS },
+        { WPS_MODE_VOLUME, WPS_MODE_SCRUB, WPS_MODE_SPEED, WPS_MODE_ALBUMART,
+          WPS_MODE_LYRICS, WPS_MODE_RATING },
     };
+    const enum wps_display_mode *order =
+        orders[ui_metric(UI_METRIC_NP_ORDER_5G) ? 1 : 0];
     int i = 0;
     while (order[i] != get_wps_state()->display_mode)
         i++;

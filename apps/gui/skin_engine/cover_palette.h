@@ -141,6 +141,14 @@ void *cover_palette_bar(const struct bitmap *bm);
 /* Clears the viewport to the plain background of the whole screen, if it's on */
 struct screen;
 bool cover_palette_clear(struct screen *display, const struct viewport *vp);
+/* A rectangle of the skin in the viewport set, as the backdrop has its colour in
+   the cover's: tinted and dithered under Screen, the plain ground under Fill,
+   which has no frames or shadows. False and nothing drawn if they aren't on the
+   whole screen */
+bool cover_palette_fill_rect(struct screen *display, int x, int y, int width,
+                             int height, unsigned colour);
+/* What's drawn in the viewport set, in those colours, if they're on */
+void cover_palette_tint_viewport(struct screen *display);
 /* What to show instead of this backdrop, or NULL for the backdrop itself */
 fb_data *cover_palette_backdrop(int backdrop_id);
 

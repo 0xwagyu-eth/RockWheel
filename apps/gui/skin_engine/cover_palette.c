@@ -1524,6 +1524,73 @@ bool cover_palette_clear(struct screen *display, const struct viewport *vp)
     return true;
 }
 
+bool cover_palette_fill_rect(struct screen *display, int x, int y, int width,
+                             int height, unsigned colour)
+{
+    static const unsigned char dither[16] =
+        { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+    static fb_data line[LCD_WIDTH];
+    fb_data shades[16];
+
+    if (!active || !palette.whole_screen || tinted_backdrop_id < 0)
+        return false;
+    const struct viewport *const vp = *display->current_viewport;
+    x = MAX(x, 0);
+    y = MAX(y, 0);
+    width = MIN(width, vp->width - x);
+    height = MIN(height, vp->height - y);
+    if (width <= 0 || height <= 0)
+        return true;
+
+    if (screen_colours.fill)
+    {
+        /* as fill_backdrop() has, without the theme's shadows and frames: the plain ground */
+        const fb_data plain = pack_nearest(screen_colours.background);
+        for (int i = 0; i < 16; i++)
+            shades[i] = plain;
+    }
+    else
+    {
+        /* as tint_backdrop() has a pixel of this colour */
+        int rgb[3], out[3];
+        unpack_rgb(FB_SCALARPACK(colour), rgb);
+        tint_rgb(rgb, out);
+        const int red = out[0] * 248 / 255, green = out[1] * 252 / 255,
+                  blue = out[2] * 248 / 255;
+        for (int i = 0; i < 16; i++)
+        {
+            const int d = ui_theme_dark() ? 8 : dither[i];
+            shades[i] = FB_SCALARPACK(LCD_RGBPACK(red + d / 2, green + d / 4,
+                                                  blue + d / 2));
+        }
+    }
+    for (int row = 0; row < height; row++)
+    {
+        const fb_data *const shade = &shades[((vp->y + y + row) & 3) * 4];
+        for (int i = 0; i < width; i++)
+            line[i] = shade[(vp->x + x + i) & 3];
+        display->bitmap_part(line, 0, 0, STRIDE(display->screen_type, width, 1),
+                             x, y + row, width, 1);
+    }
+    return true;
+}
+
+void cover_palette_tint_viewport(struct screen *display)
+{
+    static fb_data line[LCD_WIDTH];
+
+    if (!active || !palette.whole_screen || tinted_backdrop_id < 0)
+        return;
+    const struct viewport *const vp = *display->current_viewport;
+    for (int row = 0; row < vp->height; row++)
+    {
+        const fb_data *const src = FBADDR(vp->x, vp->y + row);
+        cover_palette_tint_line(src, line, vp->width, vp->y + row);
+        display->bitmap_part(line, 0, 0, STRIDE(display->screen_type, vp->width, 1),
+                             0, row, vp->width, 1);
+    }
+}
+
 fb_data *cover_palette_backdrop(int backdrop_id)
 {
     return active && palette.whole_screen && backdrop_id == tinted_backdrop_id

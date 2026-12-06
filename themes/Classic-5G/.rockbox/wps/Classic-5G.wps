@@ -4,7 +4,11 @@
 %wd
 %X(Now Playing.bmp)
 %Fl(2,19-RockWheel-Sans-Bold.fnt)
-%Vd(info)%Vd(pb)
+%Fl(3,19-Inter-SemiBold.fnt)
+%Fl(4,21-RockWheel-Sans-Bold.fnt)
+# the views Select cycles through (%mw): normal, the scrubber, the large cover, the
+# lyrics, the rating, and the speed; in the normal one the volume as it changes
+%?mw<%Vd(info)%?mv(2.0)<%Vd(volume)|%Vd(pb)%Vd(times)>|%Vd(info)%Vd(scrub)%Vd(times)%?kk<|%?Sr<%Vd(hlr)%Vd(hrr)|%?if(%pc, <, 600)<%Vd(hl0)|%?if(%pc, <, 3600)<%Vd(hl1)|%?if(%pc, <, 36000)<%Vd(hl2)|%Vd(hl3)>>>%?if(%pr, <, 600)<%Vd(hr0)|%?if(%pr, <, 3600)<%Vd(hr1)|%?if(%pr, <, 36000)<%Vd(hr2)|%Vd(hr3)>>>>|%?Sr<%Vd(hlr)%Vd(hrr)|%?if(%pc, <, 600)<%Vd(hl0)|%?if(%pc, <, 3600)<%Vd(hl1)|%?if(%pc, <, 36000)<%Vd(hl2)|%Vd(hl3)>>>%?if(%pr, <, 600)<%Vd(hr0)|%?if(%pr, <, 3600)<%Vd(hr1)|%?if(%pr, <, 36000)<%Vd(hr2)|%Vd(hr3)>>>>>|%?C<%Vd(bigart)|%Vd(info)%?mv(2.0)<%Vd(volume)|%Vd(pb)%Vd(times)>>|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)|%Vd(info)%Vd(rating)|%Vd(info)%Vd(speed)>
 %?St(battery percentage)<%Vd(level)%?if(%bl, <, 4)<%?nN<%Vd(n0)%Vd(tn0)|%Vd(t0)>|%?if(%bl, <, 5)<%?nN<%Vd(n1)%Vd(tn1)|%Vd(t1)>|%?if(%bl, <, 10)<%?nN<%Vd(n2)%Vd(tn2)|%Vd(t2)>|%?if(%bl, <, 40)<%?nN<%Vd(n3)%Vd(tn3)|%Vd(t3)>|%?if(%bl, <, 50)<%?nN<%Vd(n4)%Vd(tn4)|%Vd(t4)>|%?if(%bl, <, 100)<%?nN<%Vd(n5)%Vd(tn5)|%Vd(t5)>|%?nN<%Vd(n6)%Vd(tn6)|%Vd(t6)>>>>>>>|%?nN<%Vd(n)%Vd(tn)|%Vd(t)>>
 %Vl(t,44,0,232,24,1)%Vf(000000)
 %nx%ac%Sx(Now Playing)
@@ -86,7 +90,102 @@
 %Vl(pb,17,186,286,15,-)
 %pb(0,0,286,15,Bar Fill.bmp)
 %xA(Bar Fill.bmp)
-%Vl(pb,16,209,140,24,1)%Vf(000000)
+%Vl(times,16,209,140,24,1)%Vf(000000)
 %al%pc
-%Vl(pb,165,209,140,24,1)%Vf(000000)
+%Vl(times,165,209,140,24,1)%Vf(000000)
 %ar-%pr
+# the volume, while it changes: its bar shorter between the speakers, the right one a lock
+# at a limit under the most; Volume Number's line where the times are
+%xl(vend0,Bar End.bmp,9,0)
+%xl(vend1,Bar End.bmp,270,0)
+%Vl(volume,16,186,288,23,-)
+%dr(0,0,9,23,ffffff)%dr(271,0,17,23,ffffff)
+%xd(vend0)%xd(vend1)
+%Vl(volume,26,186,260,15,-)
+%pv(0,0,260,15,Bar Fill.bmp)
+%xl(v,Volume Left.bmp,0,0)
+%Vl(volume,9,184,13,19,-)
+%xd(v)
+%xl(V,Volume Right.bmp,0,0)
+%xl(lk,Volume Lock.bmp,0,0)
+%Vl(volume,289,183,21,21,-)
+%nL(V,lk)
+%Vl(volume,0,209,320,24,1)%Vf(000000)
+%ac%nv
+# the scrubber: the knob on the empty track, the wheel moves it; in Classic's colour (%xA) as
+# the bars
+%xl(K,Scrub Knob.bmp,0,0)
+%xA(K)
+%Vl(scrub,10,186,301,15,-)
+%pb(7,0,286,15,nobar,slider,K,slidercentre)
+# a podcast's or a book's scrubber: what Previous and Next do, beside the times (right to
+# left at the line's ends, the times meet in the middle); drawn again with them, which clear them
+%xl(Z,Scrub Hints.bmp,0,0,2)
+%Vl(hl0,60,215,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr0,227,215,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hl1,71,215,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr1,216,215,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hl2,87,215,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr2,200,215,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hl3,98,215,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr3,189,215,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hlr,17,215,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hrr,277,215,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+# the large cover in its frame, white over the small one's frame and the track beside it
+%Vl(bigart,0,24,320,216,-)
+%dr(15,40,44,145,ffffff)
+%dr(261,162,43,23,ffffff)
+%dr(59,7,202,202,adaaad)
+%Cl(60,8,200,200,c,c)
+%Cd
+# the lyrics, which the firmware draws into the viewport "lyrics" (lyrics.c), white over
+# the backdrop's cover frame and track; its scrollbar in "lyricsbar"; the title over them
+%Vl(lyrtitle,8,29,297,21,4)%Vf(000000)
+%nx%ac%?it<%it|%fn>
+%Vl(lyrics,8,59,297,180,3)%Vf(000000)%Vb(FFFFFF)
+%dr(0,0,297,180,ffffff)
+%Vl(lyricsbar,309,24,11,216,-)
+# the rating: a star, a half star with Half Stars, or a dot in each of five places; right to
+# left (%Sr) set from the right. White over the track first; then a viewport a place, so
+# that its line, cleared to the backdrop at each change, is no more than its picture covers
+%xl(star,Rating Star.bmp,0,0,4)
+%Vl(rating,16,186,288,23,-)
+%dr(0,0,288,23,ffffff)
+%Vl(rating,74,173,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,109,173,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,144,173,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,179,173,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,214,173,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)>>
+# the speed (%kv, %kb): its bar as the volume's, a tortoise and a hare in the speakers' places,
+# Normal's mark under the bar; its value before the bar, whose mark it would clear
+%xl(normal,Pitch Normal.bmp,0,21)
+%xl(send0,Bar End.bmp,9,0)
+%xl(send1,Bar End.bmp,270,0)
+%Vl(speed,16,186,288,23,-)
+%dr(0,0,9,23,ffffff)%dr(271,0,17,23,ffffff)
+%xd(send0)%xd(send1)
+%Vl(speed,0,209,320,24,1)%Vf(000000)
+%ac%kv
+%Vl(speed,26,186,260,25,-)
+%kb(0,0,260,15,Bar Fill.bmp,mark,normal)
+%xl(slower,Pitch Slower.bmp,0,0)
+%Vl(speed,7,187,17,12,-)
+%xd(slower)
+%xl(faster,Pitch Faster.bmp,0,0)
+%Vl(speed,290,185,19,16,-)
+%xd(faster)

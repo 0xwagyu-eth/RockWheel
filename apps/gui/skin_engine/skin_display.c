@@ -1177,6 +1177,7 @@ struct volume_bar_parts
     const struct bitmap *bm, *track;
     const fb_data *backdrop;
     int x, y, rows;
+    int track_width; /* of the track picture, or of the bar's place in the backdrop */
 };
 
 static bool volume_bar_parts(struct volume_bar_parts *p, int width)
@@ -1191,14 +1192,18 @@ static bool volume_bar_parts(struct volume_bar_parts *p, int width)
     p->track = loaded_bitmap(p->buf, p->pb->backdrop);
     if (p->track && p->track->width < 2)
         return false;
-    /* the track in Now Playing's backdrop where its bar stands, as Classic's */
+    /* the track in Now Playing's backdrop where its bar stands, as Classic's:
+       only its own columns, which Classic (5G)'s fill is wider than */
     p->backdrop = p->track ? NULL : skin_backdrop_buffer(data->backdrop_id);
     p->x = svp->vp.x + p->pb->x;
     p->y = svp->vp.y + MAX(p->pb->y, 0);
     p->rows = p->bm->height;
+    p->track_width = p->track ? p->track->width
+                     : p->pb->width > 0 ? p->pb->width : p->bm->width;
     if (p->track)
         p->rows = MIN(p->rows, p->track->height);
-    else if (!p->backdrop || p->x < 0 || p->x + p->bm->width > LCD_WIDTH
+    else if (!p->backdrop || p->track_width < 2 || p->x < 0
+             || p->x + p->track_width > LCD_WIDTH
              || p->y < 0 || p->y + p->rows > LCD_HEIGHT)
         return false;
     return true;
@@ -1274,7 +1279,7 @@ bool skin_volume_bar_draw(int x, int y, int width, int rows, int fill)
 
     /* the track, after the fill: a column at a time of the middle that
        repeats one */
-    n = bar_runs(track ? track->width : bm->width, width, fill, width, run);
+    n = bar_runs(p.track_width, width, fill, width, run);
     for (int i = 0; i < n; i++)
     {
         for (int c = 0; c < (run[i].repeat ? run[i].width : 1); c++)
@@ -2027,17 +2032,22 @@ void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
         }
         else
 #endif
-        if (pb->slider_centre || pb->fill_under)
         {
-            /* over the end of the fill, which shows through the corners
-               of the image rather than the backdrop; so does the fill
-               under a slider not centred (fillunder: Dieter's needle) */
-            display->set_drawmode(DRMODE_FG);
-            draw_bmp_part(gwps, &img->bm, 0, 0, x + xoff, y + yoff, w, h);
-            display->set_drawmode(DRMODE_SOLID);
+            /* in Classic's colour if it takes it (%xA), as the fill */
+            accent_image = img->accent;
+            if (pb->slider_centre || pb->fill_under)
+            {
+                /* over the end of the fill, which shows through the corners
+                   of the image rather than the backdrop; so does the fill
+                   under a slider not centred (fillunder: Dieter's needle) */
+                display->set_drawmode(DRMODE_FG);
+                draw_bmp_part(gwps, &img->bm, 0, 0, x + xoff, y + yoff, w, h);
+                display->set_drawmode(DRMODE_SOLID);
+            }
+            else
+                draw_bmp_part(gwps, &img->bm, 0, 0, x + xoff, y + yoff, w, h);
+            accent_image = false;
         }
-        else
-            draw_bmp_part(gwps, &img->bm, 0, 0, x + xoff, y + yoff, w, h);
     }
 
 #ifdef HAVE_PITCHCONTROL

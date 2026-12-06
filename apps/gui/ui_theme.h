@@ -379,6 +379,15 @@ enum ui_metric {
        classic5g_brightness_art.h): Classic (5G)'s on the Video; 0 laid out
        as Volume Limit */
     UI_METRIC_BRIGHTNESS_5G,
+    /* the lyrics' lines' pitch: the larger of this and their font's height
+       (lyrics.c): Classic (5G)'s 20, a stock 5G's, in a font of 19; 0 the
+       font's height */
+    UI_METRIC_LYRICS_PITCH,
+    /* 1: Select in Now Playing cycles through the views in a stock 5G's
+       order with 1.3, the scrubber, the large cover, the lyrics, the rating
+       (wps.c next_display_mode()): Classic (5G)'s on the Video; 0 the
+       scrubber, the rating, the large cover, the lyrics */
+    UI_METRIC_NP_ORDER_5G,
     UI_METRIC_COUNT
 };
 

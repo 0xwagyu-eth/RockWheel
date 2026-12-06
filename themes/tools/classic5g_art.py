@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Classic (5G)'s pictures, drawn by stock 1.3's shapes and shading: the title
 bar's gradient, battery, play, pause and lock, Now Playing's bar fill and its
-rating star; the USB screen's sign and the charging screens' big battery;
-Settings > Brightness's suns.
+rating star, its dot and half star, and the scrubber's knob; the USB
+screen's sign and the charging screens' big battery; Settings >
+Brightness's suns.
 The tones were measured on a stock 5G's screen and are written down here as
 numbers; the shapes are polygons and supersampled masks fitted to stock's
 coverage. Nothing is copied from Apple's pictures.
@@ -452,6 +453,55 @@ def star(img, x, y, w=33, h=31):
     col = diffuse(base, full, STAR_FS_PAL)
     a = np.where(full, 1.0, cov)
     over(img, x, y, col, a)
+
+
+# the rating view's five places, as 1.3's: a star where the song is rated, a grey dot where it isn't, and, with
+# Half Stars, the star's half toward the rated ones
+DOT = (140, 142, 140)
+STAR_HALF = 17                    # the half star's columns: its middle column, x 16, in either half
+
+
+def rating_cells(w=33, h=31):
+    """the dot, the half star, the star and the half star of a right to left language, each on white"""
+    white = np.full((h, w, 3), 255, np.uint8)
+    dot = white.copy()
+    over(dot, 0, 0, DOT, mask(w, h, lambda d, k: d.ellipse([(w / 2 - 2) * k, (h / 2 - 1) * k,
+                                                             (w / 2 + 2) * k, (h / 2 + 3) * k], fill=255)))
+    full = white.copy()
+    star(full, 0, 0, w, h)
+    half, half_rtl = white.copy(), white.copy()
+    half[:, :STAR_HALF] = full[:, :STAR_HALF]
+    half_rtl[:, w - STAR_HALF:] = full[:, w - STAR_HALF:]
+    return [dot, half, full, half_rtl]
+
+
+# ---- the scrubber's knob, as 1.3's: a blue diamond in a 15 x 15 box on the bar's track, a darker rim, a vertical
+# gradient inside it and a light upper half (the accepted page's) ----------------------------------------------
+KNOB = 15
+KNOB_RIM = (0, 66, 132)
+KNOB_TOP, KNOB_FOOT = (90, 170, 240), (0, 120, 200)
+KNOB_INSET = 1.4                  # the body inside the rim
+KNOB_LIGHT, KNOB_LIGHT_A = (210, 236, 255), 0.7
+KNOB_LIGHT_PTS = [(7.5, 2.6), (11.6, 6.7), (3.4, 6.7)]
+
+
+def knob():
+    """(15, 15, 4) uint8: the rim, the body and the light over one another, the rim's coverage the alpha"""
+    s, m = KNOB, KNOB / 2
+
+    def diamond(i):
+        return [(m, i), (s - i, m), (m, s - i), (i, m)]
+    t = np.linspace(0, 1, s)[:, None, None]
+    body = np.broadcast_to(np.asarray(KNOB_TOP, float) * (1 - t) + np.asarray(KNOB_FOOT, float) * t, (s, s, 3))
+    colour, alpha = np.zeros((s, s, 3)), np.zeros((s, s))
+    for col, a in ((KNOB_RIM, poly_mask(s, s, diamond(0))), (body, poly_mask(s, s, diamond(KNOB_INSET))),
+                   (KNOB_LIGHT, poly_mask(s, s, KNOB_LIGHT_PTS) * KNOB_LIGHT_A)):
+        colour = colour * (1 - a[..., None]) + np.asarray(col, float) * a[..., None]
+        alpha = alpha * (1 - a) + a
+    out = np.zeros((s, s, 4))
+    out[..., :3] = colour / np.maximum(alpha, 1e-9)[..., None]
+    out[..., 3] = alpha
+    return to_u8(out)
 
 
 # ---- Settings > Brightness's suns, as 1.3's beside its bar: a disc in a dark outline and a brown ring round a

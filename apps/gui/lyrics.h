@@ -42,6 +42,10 @@ bool lyrics_follow(unsigned long elapsed);
 
 void lyrics_draw(struct screen *display, struct viewport *vp);
 
+/* the lines and the first and the one after the last of them drawn, for a
+   scrollbar: false when they all fit */
+bool lyrics_shown(int *count, int *first, int *last);
+
 /* move the first line shown by delta lines, false if it did not move */
 bool lyrics_scroll(int delta);
 
