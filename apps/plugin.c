@@ -1037,6 +1037,8 @@ static const struct plugin_api rockbox_api = {
     classic5g_title_bar,
     classic5g_title_bar_state,
 #endif
+    playlist_shuffles,
+    playlist_mark_album,
 };
 
 static int plugin_buffer_handle;

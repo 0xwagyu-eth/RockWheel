@@ -2537,7 +2537,7 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              */
             unsigned char data[] = {0x04, 0x00, 0x2D,
                                     0x00};
-            data[3] = global_settings.playlist_shuffle;
+            data[3] = iap_shuffle_byte();
             iap_send_pkt(data, sizeof(data));
             break;
         }

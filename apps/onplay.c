@@ -1507,11 +1507,12 @@ static int cycle_shuffle(void)
         find_setting(&global_settings.playlist_shuffle);
 
     /* to the next mode: the setting, and the list playing with it */
-    switch (playlist_shuffle_shown())
+    switch (global_settings.playlist_shuffle)
     {
-        case SHUFFLE_OFF:   global_settings.playlist_shuffle = SHUFFLE_SONGS; break;
-        case SHUFFLE_SONGS: global_settings.playlist_shuffle = SHUFFLE_ALBUMS; break;
-        default:            global_settings.playlist_shuffle = SHUFFLE_OFF; break;
+        case SHUFFLE_OFF:    global_settings.playlist_shuffle = SHUFFLE_SONGS; break;
+        case SHUFFLE_SONGS:  global_settings.playlist_shuffle = SHUFFLE_ALBUMS; break;
+        case SHUFFLE_ALBUMS: global_settings.playlist_shuffle = SHUFFLE_EXCEPT_ALBUMS; break;
+        default:             global_settings.playlist_shuffle = SHUFFLE_OFF; break;
     }
     if (setting)
         setting->choice_setting->option_callback(global_settings.playlist_shuffle);
@@ -1524,11 +1525,14 @@ static char *shuffle_item_name(int selected_item, void *data,
 {
     (void)selected_item; (void)data;
     int value;
-    switch (playlist_shuffle_shown())
+    /* the mode, as Settings names it; the sign beside the music shows what
+       it does with the list playing */
+    switch (global_settings.playlist_shuffle)
     {
-        case SHUFFLE_SONGS:  value = LANG_SONGS; break;
-        case SHUFFLE_ALBUMS: value = LANG_ALBUMS; break;
-        default:             value = LANG_OFF; break;
+        case SHUFFLE_SONGS:         value = LANG_SONGS; break;
+        case SHUFFLE_ALBUMS:        value = LANG_ALBUMS; break;
+        case SHUFFLE_EXCEPT_ALBUMS: value = LANG_EXCEPT_ALBUMS; break;
+        default:                    value = LANG_OFF; break;
     }
     snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SHUFFLE), str(value));
     return buffer;

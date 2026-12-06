@@ -1607,8 +1607,10 @@ static int replaygain_setting_mode(int type)
     switch (type)
     {
     case REPLAYGAIN_SHUFFLE:
-        type = global_settings.playlist_shuffle == SHUFFLE_SONGS ?
-            REPLAYGAIN_TRACK : REPLAYGAIN_ALBUM;
+        /* the list's songs shuffled: with Except Albums, any list's but an
+           album played as one */
+        type = playlist_shuffle_order(global_settings.playlist_shuffle)
+               == SHUFFLE_SONGS ? REPLAYGAIN_TRACK : REPLAYGAIN_ALBUM;
     case REPLAYGAIN_ALBUM:
     case REPLAYGAIN_TRACK:
     case REPLAYGAIN_OFF:

@@ -7287,7 +7287,8 @@ static bool start_playback_(bool return_to_WPS)
 
     insert_whole_album = true;
     int start_index = pf_tracks.sel;
-    bool shuffle = rb->global_settings->playlist_shuffle;
+    /* an album played as one: Except Albums plays it in order */
+    bool shuffle = rb->playlist_shuffles(true);
     /* can't reuse playlist if it may be out of sync with our track list */
     if (shuffle || center_slide.slide_index != old_playlist
                 || (old_shuffle != shuffle))
@@ -7302,6 +7303,9 @@ static bool start_playback_(bool return_to_WPS)
         if (shuffle)
             start_index = rb->playlist_shuffle(0, pf_tracks.sel);
     }
+    /* the playlist, made or kept, is the album alone: marked as one
+       (playlist_mark_album()) */
+    rb->playlist_mark_album(true);
     rb->playlist_start(start_index, 0, 0);
     old_shuffle = shuffle;
 #ifdef USEGSLIB

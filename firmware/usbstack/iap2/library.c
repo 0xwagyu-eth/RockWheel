@@ -1445,7 +1445,8 @@ uint32_t iap2_player_change_lead(void)
         break;
     case CROSSFADE_ENABLE_SHUFFLE:
     case CROSSFADE_ENABLE_SHUFFLE_OR_MANSKIP:
-        fades = global_settings.playlist_shuffle == SHUFFLE_SONGS;
+        fades = playlist_shuffle_order(global_settings.playlist_shuffle)
+                == SHUFFLE_SONGS;
         break;
     default:
         fades = false;

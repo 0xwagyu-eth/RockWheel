@@ -172,7 +172,9 @@ struct tree_context* tree_get_context(void);
 void tree_flush(void);
 void tree_restore(void);
 
+/* album: the list is an album played as one, as the bookmark had it, which
+   Except Albums plays in order (playlist_mark_album()) */
 bool bookmark_play(char* resume_file, int index, unsigned long elapsed,
-                   unsigned long offset, int seed, char *filename);
+                   unsigned long offset, int seed, char *filename, bool album);
 
 #endif

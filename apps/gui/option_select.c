@@ -578,7 +578,8 @@ static void colour_row_draw(struct list_putlineinfo_t *info)
 #endif
 
 /* A setting whose values have hints, the function that gives a value's: Car's,
-   Night Mode's (night_choice) and USB's; NULL for another */
+   Night Mode's (night_choice), USB's, and Shuffle's where its list opens, as
+   from a shortcut (Settings changes it in place); NULL for another */
 typedef const char *value_hint_fn(int value);
 static value_hint_fn *value_hints(const struct settings_list *setting)
 {
@@ -588,6 +589,8 @@ static value_hint_fn *value_hints(const struct settings_list *setting)
 #endif
     if (setting->setting == &night_choice)
         return night_choice_hint;
+    if (setting->setting == &global_settings.playlist_shuffle)
+        return shuffle_value_hint;
 #ifdef HAVE_USB_ASK
     if (setting->setting == &global_settings.usb_mode)
         return usb_value_hint;

@@ -196,7 +196,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 127
+#define PLUGIN_API_REVISION 128
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1280,6 +1280,10 @@ struct plugin_api {
     void (*classic5g_title_bar)(const char *title, int font);
     int (*classic5g_title_bar_state)(void);
 #endif
+    /* Cover Flow's album played as one, which Except Albums plays in order
+       (playlist.h) */
+    bool (*playlist_shuffles)(bool album);
+    void (*playlist_mark_album)(bool album);
 };
 
 /* plugin header */

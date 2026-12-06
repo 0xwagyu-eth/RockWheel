@@ -20268,15 +20268,13 @@
 </phrase>
 <phrase>
   id: LANG_HINT_SHUFFLE
-  desc: the hint in the band under Settings while Shuffle is selected, in three lines at most: Shuffle is Off, Songs or Albums for all the music played, and the main menu's Shuffle Songs sets it to Songs
+  desc: deprecated
   user: core
   <source>
-    *: "Off, Songs or Albums: how your music plays. Shuffle Songs in the main menu turns it to Songs."
-    ipodcolor: "Off, Songs or Albums: how your music plays. Shuffle Songs in the main menu turns it to Songs."
+    *: ""
   </source>
   <dest>
-    *: "Vypnuto, skladby nebo alba: jak hraje hudba. „Zamíchat skladby“ v hlavní nabídce přepne na skladby."
-    ipodcolor: "Vypnuto, skladby nebo alba: jak hraje hudba. „Zamíchat skladby“ v hlavní nabídce přepne na skladby."
+    *: ""
   </dest>
   <voice>
     *: ""
@@ -23903,6 +23901,76 @@
   </source>
   <dest>
     *: "Odznak „E“"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_EXCEPT_ALBUMS
+  desc: a value of Shuffle (LANG_SHUFFLE) under Settings and in the menu over Now Playing, after Off, Songs (LANG_SONGS) and Albums (LANG_ALBUMS): a list of songs plays shuffled, but an album played as one, from Albums, an artist's albums or Cover Flow, plays in its order. Short: it shows beside the row's name
+  user: core
+  <source>
+    *: "Except Albums"
+  </source>
+  <dest>
+    *: "Kromě alb"
+  </dest>
+  <voice>
+    *: "Kromě alb"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_SHUFFLE_OFF
+  desc: the hint in the band under Settings, in three lines at most, while Shuffle (LANG_SHUFFLE) is Off (LANG_OFF), which Select changes in place: songs play in their list's order, an album's too
+  user: core
+  <source>
+    *: "Songs play in the order of their list."
+  </source>
+  <dest>
+    *: "Skladby hrají v pořadí svého seznamu."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_SHUFFLE_SONGS
+  desc: the hint in the band under Settings, in three lines at most, while Shuffle (LANG_SHUFFLE) is Songs (LANG_SONGS): every list's songs, an album's too, play in random order
+  user: core
+  <source>
+    *: "Songs play in random order."
+  </source>
+  <dest>
+    *: "Skladby hrají v náhodném pořadí."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_SHUFFLE_ALBUMS
+  desc: the hint in the band under Settings, in three lines at most, while Shuffle (LANG_SHUFFLE) is Albums (LANG_ALBUMS): albums play in random order, each album's songs in their order
+  user: core
+  <source>
+    *: "Albums play in random order, the songs of each in order."
+  </source>
+  <dest>
+    *: "Alba hrají v náhodném pořadí, skladby každého popořadě."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_SHUFFLE_EXCEPT_ALBUMS
+  desc: the hint in the band under Settings, in three lines at most, while Shuffle (LANG_SHUFFLE) is Except Albums (LANG_EXCEPT_ALBUMS): a list's songs play in random order, but an album played as one, from Albums, an artist's albums or Cover Flow, plays in its order
+  user: core
+  <source>
+    *: "Songs play in random order, but an album you choose plays in order."
+  </source>
+  <dest>
+    *: "Skladby hrají v náhodném pořadí, ale zvolené album popořadě."
   </dest>
   <voice>
     *: ""

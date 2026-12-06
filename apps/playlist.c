@@ -5110,9 +5110,49 @@ int playlist_shuffle(int random_seed, int start_index)
                                 global_settings.playlist_shuffle == SHUFFLE_ALBUMS);
 }
 
+bool playlist_shuffles(bool album)
+{
+    const int mode = global_settings.playlist_shuffle;
+    return mode != SHUFFLE_OFF && !(album && mode == SHUFFLE_EXCEPT_ALBUMS);
+}
+
+void playlist_mark_album(bool album)
+{
+    struct playlist_info *playlist = &current_playlist;
+    const unsigned int mark = album ? PLAYLIST_FLAG_ALBUM : 0;
+
+    playlist_write_lock(playlist);
+    if ((playlist->flags & PLAYLIST_FLAG_ALBUM) != mark)
+    {
+        playlist->flags ^= PLAYLIST_FLAG_ALBUM;
+        /* synced as an order's line (sync_order_unlocked()): by the start
+           that follows, or at once in a list started */
+        if (playlist->control_fd >= 0)
+        {
+            update_control_unlocked(playlist, PLAYLIST_COMMAND_FLAGS, mark,
+                                    PLAYLIST_FLAG_ALBUM & ~mark,
+                                    NULL, NULL, NULL);
+            sync_order_unlocked(playlist);
+        }
+    }
+    playlist_write_unlock(playlist);
+}
+
+int playlist_shuffle_order(int mode)
+{
+    if (mode != SHUFFLE_EXCEPT_ALBUMS)
+        return mode;
+    return current_playlist.flags & PLAYLIST_FLAG_ALBUM ? SHUFFLE_OFF
+                                                        : SHUFFLE_SONGS;
+}
+
 int playlist_shuffle_shown(void)
 {
-    return global_settings.playlist_shuffle;
+    const int mode = global_settings.playlist_shuffle;
+    if (mode == SHUFFLE_EXCEPT_ALBUMS
+        && !(audio_status() & AUDIO_STATUS_PLAY))
+        return SHUFFLE_SONGS;
+    return playlist_shuffle_order(mode);
 }
 
 /* Shuffle turned on or off as music plays: the rest of the list in its new
@@ -5129,6 +5169,7 @@ void playlist_reorder(int mode)
     playlist_write_lock(playlist);
 
     check_control(playlist);
+    mode = playlist_shuffle_order(mode);
 
     /* its lines, the order's too, synced once after them all */
     sync_held = playlist;
@@ -5609,8 +5650,9 @@ static int pl_save_update_control(struct playlist_info* playlist,
         }
     }
 
-    /* Clear dirplay flag, since we now point at a playlist */
-    playlist->flags &= ~PLAYLIST_FLAG_DIRPLAY;
+    /* Clear dirplay flag, since we now point at a playlist; a playlist is no
+       album played as one, which the new control file doesn't say either */
+    playlist->flags &= ~(PLAYLIST_FLAG_DIRPLAY | PLAYLIST_FLAG_ALBUM);
 
     /* Reset shuffle seed */
     playlist->seed = 0;

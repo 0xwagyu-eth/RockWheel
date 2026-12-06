@@ -246,6 +246,9 @@ void iap_reset_auth(struct auth_t* auth);
 void iap_reset_device(struct device_t* device);
 
 void iap_shuffle_state(int mode);
+/* Shuffle as an accessory knows it, off, tracks or albums: Except Albums,
+ * which shuffles, as tracks */
+unsigned char iap_shuffle_byte(void);
 void iap_repeat_state(unsigned char state);
 void iap_repeat_next(void);
 void iap_fill_power_state(void);

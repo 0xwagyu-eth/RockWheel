@@ -1631,8 +1631,10 @@ const char *get_token_value(struct gui_wps *gwps,
             else
                 return NULL;
         case SKIN_TOKEN_PLAYLIST_SHUFFLE_ALBUMS:
-            return playlist_shuffle_shown() == SHUFFLE_ALBUMS ? "a" : NULL;
-            break;
+            /* never: a stock iPod shows one shuffle sign for Songs and
+               Albums alike (%ps). The tag stays parsed, so skins that still
+               test it load and draw their plain sign */
+            return NULL;
 
         case SKIN_TOKEN_VOLUME:
             format_sound_value_ex(buf, buf_size, SOUND_VOLUME,

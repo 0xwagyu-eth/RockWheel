@@ -120,12 +120,15 @@ enum
     NUM_REPEAT_MODES
 };
 
-/* Shuffle: the list's songs at random, or its albums, each in order */
+/* Shuffle: the list's songs at random, or its albums, each in order; or
+   Except Albums, a list's songs at random but an album played as one in its
+   order (playlist_shuffle_order()). In the order of config.cfg's values */
 enum
 {
     SHUFFLE_OFF = 0,
     SHUFFLE_SONGS,
     SHUFFLE_ALBUMS,
+    SHUFFLE_EXCEPT_ALBUMS,
 };
 
 /* single mode options */
@@ -778,7 +781,7 @@ struct user_settings
                                    directories within start_directory */
     int  recursive_dir_insert; /* should directories be inserted recursively */
     bool fade_on_stop; /* fade on pause/unpause/stop */
-    int  playlist_shuffle; /* SHUFFLE_OFF, SHUFFLE_SONGS, SHUFFLE_ALBUMS */
+    int  playlist_shuffle; /* SHUFFLE_OFF, _SONGS, _ALBUMS, _EXCEPT_ALBUMS */
     bool warnon_erase_dynplaylist; /* warn when erasing dynamic playlist */
     bool keep_current_track_on_replace_playlist;
     bool show_shuffled_adding_options; /* whether to display options for adding shuffled tracks to dynamic playlist */

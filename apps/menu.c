@@ -164,7 +164,6 @@ static const struct {
     { &global_settings.crossfeed, LANG_HINT_CROSSFEED },
     { &global_settings.crossfeed_delay, LANG_HINT_CROSSFEED_DELAY },
     { &global_settings.surround_level, LANG_HINT_SURROUND },
-    { &global_settings.playlist_shuffle, LANG_HINT_SHUFFLE },
 #ifdef HAVE_CROSSFADE
     { &global_settings.crossfade, LANG_HINT_CROSSFADE },
 #endif
@@ -241,6 +240,19 @@ const char *car_value_hint(int value)
 }
 #endif
 
+/* Shuffle's values, the hint of each: its row's is its value's, which Select
+   changes in place, and its list's rows have theirs (option_select.c) */
+const char *shuffle_value_hint(int value)
+{
+    static const int hints[] = {
+        [SHUFFLE_OFF] = LANG_HINT_SHUFFLE_OFF,
+        [SHUFFLE_SONGS] = LANG_HINT_SHUFFLE_SONGS,
+        [SHUFFLE_ALBUMS] = LANG_HINT_SHUFFLE_ALBUMS,
+        [SHUFFLE_EXCEPT_ALBUMS] = LANG_HINT_SHUFFLE_EXCEPT_ALBUMS,
+    };
+    return (unsigned)value < ARRAYLEN(hints) ? str(hints[value]) : NULL;
+}
+
 #ifdef HAVE_USB_ASK
 /* USB's list: the hint of each value (option_select.c) */
 const char *usb_value_hint(int value)
@@ -272,6 +284,8 @@ static const char *item_hint(const struct menu_item_ex *item)
     if (item->variable == &global_settings.car_mode)
         return car_value_hint(global_settings.car_mode);
 #endif
+    if (item->variable == &global_settings.playlist_shuffle)
+        return shuffle_value_hint(global_settings.playlist_shuffle);
 #ifdef HAVE_USB_ASK
     /* the row's own, which tells of the other values (mockup 7E) */
     if (item->variable == &global_settings.usb_mode)

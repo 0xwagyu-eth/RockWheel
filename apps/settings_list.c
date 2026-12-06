@@ -1239,10 +1239,12 @@ static void shuffle_playlist_callback(int mode)
         && (audio_status() & AUDIO_STATUS_PLAY) == AUDIO_STATUS_PLAY)
     {
         /* a show's episodes and a book's parts stay in order; a list in
-           the mode already, as one just started by it, stays as it is */
-        if (mode != playlist->shuffled
-            && (mode == SHUFFLE_OFF || !tagtree_queue_in_order()))
-            playlist_reorder(mode);
+           the mode's order already, as one just started by it, stays as it
+           is */
+        const int order = playlist_shuffle_order(mode);
+        if (order != playlist->shuffled
+            && (order == SHUFFLE_OFF || !tagtree_queue_in_order()))
+            playlist_reorder(order);
     }
     iap_on_shuffle_state(mode);
 }
@@ -1668,11 +1670,15 @@ const struct settings_list settings[] = {
 #endif
 
     /* playback */
-    /* "on" is Songs, as a config.cfg of before Albums has it */
+    /* "on" is Songs, as a config.cfg of before Albums has it. A firmware of
+       before Except Albums doesn't know "except albums" and leaves Shuffle
+       Off */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, playlist_shuffle,
-                   LANG_SHUFFLE, SHUFFLE_OFF, "shuffle", "off,on,albums",
-                   shuffle_playlist_callback, 3,
-                   ID2P(LANG_OFF), ID2P(LANG_SONGS), ID2P(LANG_ALBUMS)),
+                   LANG_SHUFFLE, SHUFFLE_OFF, "shuffle",
+                   "off,on,albums,except albums",
+                   shuffle_playlist_callback, 4,
+                   ID2P(LANG_OFF), ID2P(LANG_SONGS), ID2P(LANG_ALBUMS),
+                   ID2P(LANG_EXCEPT_ALBUMS)),
 
     /* as on a stock iPod */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, repeat_mode,

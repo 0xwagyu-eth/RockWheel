@@ -41,6 +41,11 @@
 
 #define PLAYLIST_FLAG_MODIFIED (1u << 0) /* playlist was manually modified */
 #define PLAYLIST_FLAG_DIRPLAY  (1u << 1) /* enable directory skipping */
+/* an album played as one, from Music's list of its songs, Cover Flow or a
+   bookmark of one (playlist_mark_album()): Shuffle's Except Albums plays it
+   in order. In the control file's F: lines as the others, which a firmware
+   of before keeps and doesn't read */
+#define PLAYLIST_FLAG_ALBUM    (1u << 2)
 
 enum playlist_command {
     PLAYLIST_COMMAND_PLAYLIST,
@@ -191,13 +196,26 @@ bool playlist_resumed(void);
 /* what it was read from may be other in a way those don't tell: a library
    update, USB, a plugin */
 void playlist_resume_forget(void);
-/* a new playlist shuffled by the setting, albums or songs */
+/* a new playlist shuffled by the setting: by albums with Albums, else by
+   songs (with Except Albums, only a list playlist_shuffles() takes) */
 int playlist_shuffle(int random_seed, int start_index);
+/* Whether the setting shuffles a list as it starts: Songs and Albums any,
+   Except Albums one that isn't an album played as one (album) */
+bool playlist_shuffles(bool album);
+/* The current playlist, just made or kept to play, marked as an album played
+   as one or not (PLAYLIST_FLAG_ALBUM), before it starts: for Shuffle changed
+   as it plays, and after a resume */
+void playlist_mark_album(bool album);
+/* The order a Shuffle mode gives the current playlist: SHUFFLE_OFF, _SONGS or
+   _ALBUMS, Except Albums as Off for an album played as one, else as Songs */
+int playlist_shuffle_order(int mode);
 /* Shuffle as shown beside the music: how its list is ordered; the setting
-   with nothing playing, and for a show's or a book's own list */
+   with nothing playing, and for a show's or a book's own list. Except Albums
+   is Off as an album played as one plays or is paused, else Songs */
 int playlist_shuffle_shown(void);
-/* the list playing put in the order of a Shuffle mode, the track playing
-   kept: sorted, its songs shuffled or its albums */
+/* the list playing put in the order a Shuffle mode gives it
+   (playlist_shuffle_order()), the track playing kept: sorted, its songs
+   shuffled or its albums */
 void playlist_reorder(int mode);
 /* With the music stopped and the playlist just resumed, all its names to be
    read: the track to resume gone, as over USB, the next one still there

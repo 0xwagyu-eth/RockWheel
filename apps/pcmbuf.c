@@ -38,6 +38,7 @@
 #include "cpu.h"
 #endif
 #include "settings.h"
+#include "playlist.h"
 #include "audio.h"
 #include "voice_thread.h"
 
@@ -909,11 +910,15 @@ void pcmbuf_start_track_change(enum pcm_track_change_type type)
             case CROSSFADE_ENABLE_MANSKIP:
                 crossfade = !auto_skip;
                 break;
+            /* the list's songs shuffled: with Except Albums, any list's but
+               an album played as one */
             case CROSSFADE_ENABLE_SHUFFLE:
-                crossfade = global_settings.playlist_shuffle == SHUFFLE_SONGS;
+                crossfade = playlist_shuffle_order(
+                    global_settings.playlist_shuffle) == SHUFFLE_SONGS;
                 break;
             case CROSSFADE_ENABLE_SHUFFLE_OR_MANSKIP:
-                crossfade = global_settings.playlist_shuffle == SHUFFLE_SONGS
+                crossfade = playlist_shuffle_order(
+                    global_settings.playlist_shuffle) == SHUFFLE_SONGS
                             || !auto_skip;
                 break;
             case CROSSFADE_ENABLE_ALWAYS:

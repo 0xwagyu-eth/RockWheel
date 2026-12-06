@@ -1295,7 +1295,11 @@ void iap_platform_run_job(void) {
             ok = skip_playlist_catalog(job_plt, j.arg);
             break;
         case JOB_REORDER:
-            playlist_reorder(j.arg);
+            /* not a list in that order already: Except Albums restored on
+             * one it shuffled by songs, say */
+            if(playlist_shuffle_order(j.arg) != playlist_get_current()->shuffled) {
+                playlist_reorder(j.arg);
+            }
             break;
         case JOB_NONE:
             break;
@@ -1424,7 +1428,10 @@ IAPBool iap_platform_set_shuffle_setting(struct IAPContext* iap_ctx, uint8_t sta
     const int mode = status == IAPIPodStateShuffleSettingState_Albums   ? SHUFFLE_ALBUMS
                      : status == IAPIPodStateShuffleSettingState_Tracks ? SHUFFLE_SONGS
                                                                         : SHUFFLE_OFF;
-    if(status <= IAPIPodStateShuffleSettingState_Albums && mode != global_settings.playlist_shuffle) {
+    /* as repeat's, a mode set already as the accessory knows it: Tracks
+     * with Except Albums set, which it is told is Tracks, keeps that */
+    if(status <= IAPIPodStateShuffleSettingState_Albums
+       && status != _iap_convert_shuffle_state(global_settings.playlist_shuffle)) {
         if(!restore_on_exit) {
             plt->saved_shuffle = -1; /* a lasting change replaces the user's */
         } else {
@@ -2380,6 +2387,7 @@ uint8_t _iap_convert_volume(int rb_volume) {
     return normalize_8(rb_volume, sound_min(SOUND_VOLUME), sound_max(SOUND_VOLUME));
 }
 
+/* Except Albums, which shuffles, as Tracks */
 uint8_t _iap_convert_shuffle_state(int rb_state) {
     return rb_state == SHUFFLE_ALBUMS ? IAPIPodStateShuffleSettingState_Albums
            : rb_state ? IAPIPodStateShuffleSettingState_Tracks

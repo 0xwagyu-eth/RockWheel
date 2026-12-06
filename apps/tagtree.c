@@ -7888,8 +7888,12 @@ bool tagtree_shuffle_songs(bool albums)
         && playlist_create(TAGTREE_PLAYLIST_DIR, name) == 0
         && playlist_amount() > 0)
     {
-        /* the setting is what plays: Songs or Albums from here on */
-        global_settings.playlist_shuffle = albums ? SHUFFLE_ALBUMS : SHUFFLE_SONGS;
+        /* the setting is what plays: Songs or Albums from here on; Except
+           Albums, which shuffles these songs too, stays for Shuffle Songs */
+        if (albums)
+            global_settings.playlist_shuffle = SHUFFLE_ALBUMS;
+        else if (global_settings.playlist_shuffle != SHUFFLE_EXCEPT_ALBUMS)
+            global_settings.playlist_shuffle = SHUFFLE_SONGS;
         settings_save();
         iap_on_shuffle_state(global_settings.playlist_shuffle);
         playlist_shuffle(current_tick, -1);
@@ -8062,12 +8066,14 @@ static void tagtree_save_list_index(const struct tree_context *c, int slot,
 /* The list's playlist from a file written for it before, or from a new one.
    A list of the whole library took over four seconds each time. */
 /* The place of the row's track in the current playlist, if it is the list's
-   written to that slot, as it was loaded, and not to be shuffled: -1 if not */
+   written to that slot, as it was loaded, and not to be shuffled (shuffles):
+   -1 if not */
 static int tagtree_place_playing(int slot, int fd,
-                                 const struct tagtree_list_header *h, int row)
+                                 const struct tagtree_list_header *h, int row,
+                                 bool shuffles)
 {
     uint32_t seek;
-    if (global_settings.playlist_shuffle
+    if (shuffles
         || h->count != h->entries || row < 0 || row >= (int)h->count
         || lseek(fd, sizeof(*h) + row * sizeof(seek), SEEK_SET) < 0
         || read(fd, &seek, sizeof(seek)) != sizeof(seek))
@@ -8101,7 +8107,8 @@ static int tagtree_load_list(struct tree_context *c, int *start_index)
             && h.id == id;
         if (same)
         {
-            const int place = tagtree_place_playing(i, fd, &h, *start_index);
+            const int place = tagtree_place_playing(i, fd, &h, *start_index,
+                                            playlist_shuffles(album_list(c)));
             if (place >= 0)
             {
                 close(fd);
@@ -8819,9 +8826,13 @@ static int tagtree_play_folder(struct tree_context* c)
         start_index = percentage_start_index * playlist_get_current()->amount / 100;
     }
 
-    /* a show's episodes and a book's parts in their order, whatever Shuffle
-       is; a song chosen first, as Play Selected First has it */
-    if (global_settings.playlist_shuffle
+    /* an album's own list of its songs is an album played as one, which
+       Except Albums plays in order, as Cover Flow's album; a show's episodes
+       and a book's parts in their order, whatever Shuffle is; a song chosen
+       first, as Play Selected First has it */
+    const bool album = album_list(c) && !play_gathered;
+    playlist_mark_album(album);
+    if (playlist_shuffles(album)
         && !in_section(LANG_PODCASTS) && !in_section(LANG_AUDIOBOOKS))
     {
         start_index = playlist_shuffle(0, play_whole ? -1 : start_index);
