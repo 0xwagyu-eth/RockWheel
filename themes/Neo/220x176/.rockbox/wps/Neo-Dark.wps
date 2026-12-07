@@ -318,9 +318,9 @@
 # grey (make_theme_glyphs.py's), which take the cover's tint as the times do
 %xl(J,Skips.bmp,0,0,2)
 %xC(J)
-%Vl(hints,85,154,19,21,-)
+%Vl(hints,85,153,19,21,-)
 %xd(Ja)
-%Vl(hints,116,154,19,21,-)
+%Vl(hints,116,153,19,21,-)
 %xd(Jb)
 # the volume in the bar's place, as the wheel turns, shorter between its marks,
 # whose ink is as far from it on either side; at a limit under the most a lock

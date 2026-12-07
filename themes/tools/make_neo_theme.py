@@ -932,13 +932,15 @@ def wps():
         return BAR_Y + (bar_h - 1) // 2 - (h - 1) // 2
     right_x = right_end(right[0])
     assert left[1] == right[1], "the volume's marks share their rows (marks_y)"
-    # a podcast's skips, 12 px apart in the middle a row under the bar's box,
-    # so that their heads stand clear of the bar (the owner's B, 2026-12-05),
-    # and clear of the times at either side as the line between them is
-    # (under_x, under_w); the iPod photo's at their own size
+    # a podcast's skips, 12 px apart in the middle under the bar's box, so
+    # that their heads stand clear of the bar: a row under it on the Video
+    # (the owner's B, 2026-12-05), right under it on the iPod photo, one clear
+    # row below the bar there (the owner's pick); clear of the times at either
+    # side as the line between them is (under_x, under_w); the iPod photo's at
+    # their own size
     skips = SIZES["Skips"]
     skips_x = (W - (2 * skips[0] + 12)) // 2
-    skips_y = BAR_Y + bar_h + 1
+    skips_y = BAR_Y + bar_h + (1 if W > 220 else 0)
     assert NP_MARGIN + TIME_W + 4 <= skips_x and skips_y + skips[1] <= H, "the skips' room"
     r, r_rtl = frames("G", ratings[2]), frames("g", ratings[2])
     t, t_rtl = frames("T", stars[2]), frames("t", stars[2])
