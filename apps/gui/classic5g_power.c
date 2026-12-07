@@ -58,6 +58,10 @@
 /* 1.3's title bar: rows 0-22 its gradient (bar()), row 23 its line; the
    battery's place in it is the art's */
 #define BAR_ROWS        23
+/* the title's capitals end on this row: as 1.3's, 5 of the gradient's rows
+   above them and 5 under. The list's font's cell then starts a row above
+   the screen, which lcd_putsxy() clips, as the skin's title's (%ny(-1)) */
+#define TITLE_CAPS_FOOT 17
 /* the words' caps end on this row, the sign's and the battery's under
    them alike */
 #define WORDS_CAPS_FOOT 191
@@ -223,10 +227,10 @@ static void fit(char *fitted, size_t size, const char *s, int font, int room)
         skin_fit_with_ellipsis(fitted, strlen(fitted), size, font, room);
 }
 
-/* in the title bar's line, as the theme's skin has its title */
+/* in the title bar, the capitals' foot on TITLE_CAPS_FOOT */
 static void title(const char *s, int font)
 {
-    text_centred(s, font, 0);
+    text_centred(s, font, TITLE_CAPS_FOOT + 1 - font_get(font)->ascent);
 }
 
 /* under the picture, the caps' foot on WORDS_CAPS_FOOT */

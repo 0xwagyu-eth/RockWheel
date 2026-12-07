@@ -60,7 +60,12 @@ PLAY_XY = A.PLAY_XY
 LOCK_XY = A.LOCK_XY
 TITLE_HALF = 116
 TITLE_GAP = 8                             # between the title and what is right of it
-TITLE_Y = 0                               # its viewport's top, its capitals on rows 6-18
+# the title's capitals on rows 5-17, as 1.3's: 5 of the gradient's rows above
+# them and 5 under. A viewport can't start above the screen, so the title's
+# starts on row 0 and its text goes a row higher (%ny), its cell's first row
+# above the screen; classic5g_power.c's title bar has the same rows
+TITLE_Y = 0                               # its viewport's top
+TITLE_DY = -1                             # its text from the line's place
 # Battery Percentage: its ink ending 3 px before the battery, the moon of
 # Night Mode 5 px left of its ink, or of the battery without it; the moon's
 # ink centred on row 11
@@ -385,7 +390,7 @@ def bar_lines(title, radio=False):
     lines.append('%?St(battery percentage)<%Vd(level)' +
                  by_level(runs, lambda i: '%%?nN<%%Vd(n%d)%%Vd(tn%d)|%%Vd(t%d)>' % (i, i, i)) +
                  '|%?nN<%Vd(n)%Vd(tn)|%Vd(t)>>')
-    line = '%nx%ac' + title
+    line = ('%%ny(%d)' % TITLE_DY if TITLE_DY else '') + '%nx%ac' + title
     for i in [None] + list(range(len(runs))):
         sfx = '' if i is None else str(i)
         right, moon_x = layout(i)
@@ -1371,7 +1376,9 @@ def use_photo():
     (make_classic_220x176.py): the bar's 24 rows cut to the screen's width,
     the battery 32 px from its right end, the title between the lock and
     the battery in the list's Bold 14 (ui_theme.c), its capitals on rows
-    7-16. Now Playing's places are the Video's at about 0.7 of their
+    6-15: 6 of the gradient's rows above them and 7 under, the odd row
+    under them as under 1.3's battery. Now Playing's places are the
+    Video's at about 0.7 of their
     distances: "3 of 10" from x 11, its baseline on row 43; the cover 70 px
     at (11, 51); the title, the artist and the album from x 93 on rows 69,
     89 and 109, cut at x 206; the track and its shadow, their 20 rows as
@@ -1382,7 +1389,7 @@ def use_photo():
     lines at the font's height apart. Its Now Playing has the one view
     (VIEWS). The radio's LCD 8 rows lower than iClassic's there, under the
     taller title bar"""
-    global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TEXT
+    global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TITLE_DY, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
     global NP_TIMES, TIMES_W, SHUFFLE_XY, SIGN_SRC, VIEWS, TIMES
     global NP_TEXT_X_NOART, NP_RIGHT_NOART, NP_PITCH_STARS, SMALL_STAR, SMALL_PITCH, SMALL_GAP, RADIO_DY
@@ -1396,7 +1403,7 @@ def use_photo():
         "the bar under it not the same as on the Video, in either look"
     TITLE_FONT, TITLE_SIZE = '19-RockWheel-Sans-Bold', 'Bold 14'
     TITLE_HALF = W // 2 - (A.LOCK_XY[0] + 17)     # from x 44, as on the Video
-    TITLE_Y = 2
+    TITLE_Y, TITLE_DY = 1, 0
     TEXT = Font(TITLE_FONT)
     NP_COUNT = (11, 43)
     NP_COVER = (11, 51, 70)

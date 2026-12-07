@@ -12,37 +12,37 @@
 # 2 s after it, as a stock iPod times it (apps/gui/title_time.c)
 %?St(battery percentage)<%Vd(level)%?if(%bl, <, 4)<%?nN<%Vd(n0)%Vd(tn0)|%Vd(t0)>|%?if(%bl, <, 5)<%?nN<%Vd(n1)%Vd(tn1)|%Vd(t1)>|%?if(%bl, <, 10)<%?nN<%Vd(n2)%Vd(tn2)|%Vd(t2)>|%?if(%bl, <, 40)<%?nN<%Vd(n3)%Vd(tn3)|%Vd(t3)>|%?if(%bl, <, 50)<%?nN<%Vd(n4)%Vd(tn4)|%Vd(t4)>|%?if(%bl, <, 100)<%?nN<%Vd(n5)%Vd(tn5)|%Vd(t5)>|%?nN<%Vd(n6)%Vd(tn6)|%Vd(t6)>>>>>>>|%?nN<%Vd(n)%Vd(tn)|%Vd(t)>>
 %Vl(t,44,0,232,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn,60,0,200,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t0,66,0,188,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn0,83,0,154,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t1,67,0,186,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn1,84,0,152,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t2,66,0,188,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn2,83,0,154,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t3,74,0,172,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn3,91,0,138,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t4,75,0,170,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn4,92,0,136,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t5,74,0,172,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn5,91,0,138,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(t6,82,0,156,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %Vl(tn6,99,0,122,24,1)%Vf(F2F2F6)
-%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
+%ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%Lt>>
 %xl(N,Status Night.bmp,0,0)
 %Vl(n,273,4,13,14,-)
 %xd(N)

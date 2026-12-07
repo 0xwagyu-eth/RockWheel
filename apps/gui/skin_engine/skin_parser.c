@@ -2853,6 +2853,10 @@ static int skin_element_callback(struct skin_element* element, void* data)
                 case SKIN_TOKEN_TITLE_LINE:
                     token->value.i = get_param(element, 0)->data.number;
                     break;
+                /* signed, which value.i isn't */
+                case SKIN_TOKEN_LINE_TEXT_DY:
+                    token->value.l = get_param(element, 0)->data.number;
+                    break;
                 /* %nv(1): the level alone, without the volume's name;
                    %nv(2): beside it */
                 case SKIN_TOKEN_VOLUME_PERCENT:

@@ -77,6 +77,7 @@ struct skin_draw_info {
     bool no_line_break;
     bool line_scrolls;
     bool line_cut; /* %nx */
+    int line_dy; /* %ny(n) */
     bool line_badge; /* %iE of an explicit song */
     bool force_redraw;
 
@@ -710,6 +711,15 @@ static bool skin_render_line(struct skin_element* line, struct skin_draw_info *i
                     info->line_scrolls = true;
                 if (child->tag->type == SKIN_TOKEN_LINE_CUT)
                     info->line_cut = true;
+                if (child->tag->type == SKIN_TOKEN_LINE_TEXT_DY)
+                {
+                    /* no text: where the line's text goes, from its row's
+                       middle; text_dy is an int8_t */
+                    struct wps_token *token = SKINOFFSETTOPTR(skin_buffer, child->data);
+                    if (token)
+                        info->line_dy = MIN(MAX(token->value.l, -64), 64);
+                    break;
+                }
                 if (child->tag->type == SKIN_TOKEN_METADATA_EXPLICIT)
                 {
                     /* no text: the badge after the line's, for its song */
@@ -951,6 +961,7 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
         info.no_line_break = false;
         info.line_scrolls = false;
         info.line_cut = false;
+        info.line_dy = 0;
         info.line_badge = false;
         info.force_redraw = false;
         info.bar_count = 0;
@@ -998,6 +1009,7 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
                     0, info.line_number*h, skin_viewport->vp.width, h);
             }
             info.line_desc.badge = info.line_badge;
+            info.line_desc.text_dy = info.line_dy;
             info.line_desc.pace = info.line_scrolls ? line_pace(gwps) : NULL;
             write_line(display, align, info.line_number,
                     info.line_scrolls, info.line_cut, &info.line_desc);
@@ -1354,6 +1366,7 @@ void skin_render_playlistviewer(struct playlistviewer* viewer,
         info.no_line_break = false;
         info.line_scrolls = false;
         info.line_cut = false;
+        info.line_dy = 0;
         info.line_badge = false;
         info.force_redraw = false;
 
@@ -1381,6 +1394,7 @@ void skin_render_playlistviewer(struct playlistviewer* viewer,
                     0, info.line_number*h, vp->width, h);
             }
             info.line_desc.badge = info.line_badge;
+            info.line_desc.text_dy = info.line_dy;
             write_line(display, align, info.line_number,
                     info.line_scrolls, info.line_cut, &info.line_desc);
         }

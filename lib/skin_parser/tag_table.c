@@ -191,6 +191,9 @@ static const struct tag_info legal_tags[] =
     /* on a line that doesn't scroll: its text, if wider than the viewport,
        ends at a whole letter with an ellipsis */
     TAG(SKIN_TOKEN_LINE_CUT,              "nx", "", 0),
+    /* %ny(n): the line's text n px lower than the middle of its row, higher
+       if n < 0, as a title whose viewport can't start above the screen */
+    TAG(SKIN_TOKEN_LINE_TEXT_DY,          "ny", "I", 0),
     TAG(SKIN_TOKEN_DISK_FREE,             "nf", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_DISK_USED,             "nu", BAR_PARAMS, SKIN_REFRESH_DYNAMIC),
     /* the disk's size as text; its use as a ring in the middle of its
