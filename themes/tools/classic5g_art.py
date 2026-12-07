@@ -15,7 +15,8 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-# the title bar, as 1.3's: rows 0-22 a linear gradient, row 23 its line
+# the title bar, as 1.3's: rows 0-22 its gradient (BAR_MIX below), row 23 its line. Its ends, from which
+# the dark look's gradient runs, linear (make_classic5g_theme.py DARK_BAR_*)
 BAR_TOP, BAR_BOT, BAR_LINE = (247, 247, 255), (198, 203, 206), (90, 97, 107)
 BAR_ROWS = 23
 BAYER = np.array([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5])
@@ -41,10 +42,30 @@ def grad_rows(c0, c1, n, w):
     return np.broadcast_to(np.asarray(c0, float) * (1 - t) + np.asarray(c1, float) * t, (n, w, 3))
 
 
-def bar_ground(w=320, x0=0, y0=0):
-    """(24, w, 3) uint8: the bar's gradient dithered as at screen (x0, y0), and its line"""
+# Each of the gradient's rows mixes two neighbouring tones of BAR_TONES along the row, as stock's does, in
+# the same pattern every 20 columns from the screen's left edge: BAR_MIX[y] is (i, pattern), tone i, and
+# tone i + 1 in the columns x whose pattern[x % 20] is 1. Read from a stock 5G's screen; classic5g_power.c's
+# bar() draws the same (classic5g_power_art.h)
+BAR_TONES = [(247, 247, 255), (239, 247, 255), (239, 243, 247), (231, 239, 247), (231, 235, 239),
+             (222, 231, 239), (222, 227, 231), (214, 223, 231), (214, 219, 222), (206, 215, 222),
+             (206, 211, 214), (198, 207, 214), (198, 203, 206)]
+BAR_MIX = [(0, '00000000000000000000'), (0, '10101010101010101010'), (1, '01010101010101010101'),
+           (2, '00000000000000000000'), (2, '00000000000000000100'), (2, '10101010101010101010'),
+           (3, '00010101010101010101'), (3, '10111111111011111111'), (4, '00000000010000000001'),
+           (4, '10111111111011111110'), (5, '01010101110101011101'), (6, '00000000000000000000'),
+           (7, '00000100000001000000'), (7, '10101110101010101110'), (8, '00010101000100010101'),
+           (8, '10101011101110101011'), (9, '01010101010101010101'), (9, '11111111111011111111'),
+           (10, '01010101010101010101'), (10, '10111111101111111011'), (11, '01010101010101010101'),
+           (11, '11111111111111101111'), (12, '00000000000000000000')]
+BAR_PERIOD = 20
+
+
+def bar_ground(w=320, x0=0):
+    """(24, w, 3) uint8: the bar's gradient as at screen x x0, and its line"""
     out = np.zeros((BAR_ROWS + 1, w, 3), np.uint8)
-    out[:BAR_ROWS] = dither565(grad_rows(BAR_TOP, BAR_BOT, BAR_ROWS, w), x0, y0)
+    for y, (i, pattern) in enumerate(BAR_MIX):
+        for x in range(w):
+            out[y, x] = BAR_TONES[i + 1] if pattern[(x + x0) % BAR_PERIOD] == '1' else BAR_TONES[i]
     out[BAR_ROWS] = BAR_LINE
     return out
 
@@ -455,19 +476,52 @@ def star(img, x, y, w=33, h=31):
     over(img, x, y, col, a)
 
 
-# the rating view's five places, as 1.3's: a star where the song is rated, a grey dot where it isn't, and, with
-# Half Stars, the star's half toward the rated ones
-DOT = (140, 142, 140)
+# the rating view's five places, as 1.3's: a star where the song is rated, a glass bead where it isn't, and,
+# with Half-Star Ratings, the star's half toward the rated ones
 STAR_HALF = 17                    # the half star's columns: its middle column, x 16, in either half
+# The bead: 11 px round, its middle the star's (16, 16) in the cell; a grey-blue rim, darker over the top, and
+# inside it lighter toward the middle and toward the foot. Its tones by their luma along BEAD_RAMP; the inside's
+# luma BEAD_IN at a distance from the middle, plus BEAD_LIGHT a row down; the rim's BEAD_RIM from top to foot;
+# fitted to stock's screen
+BEAD_R = 5.45
+BEAD_RAMP = [(167, hx('a5a6b5')), (181, hx('adb6c6')), (196, hx('bdc7ce')), (213, hx('ced7de')),
+             (229, hx('dee7ef')), (244, hx('eff7f7'))]
+BEAD_IN = [(0.0, 244), (1.0, 238), (2.0, 230), (3.0, 220), (4.0, 207)]
+BEAD_RIM = [(-5.0, 167), (0.0, 181), (5.0, 200)]
+BEAD_RIM_FROM = 4.5               # the rim's tones from this far from the middle
+BEAD_LIGHT = 2.7                  # the inside lighter by this a row down
 
 
-def rating_cells(w=33, h=31, ground=(255, 255, 255), dot_colour=DOT):
-    """the dot, the half star, the star and the half star of a right to left language, each on the ground
-    (white, or the dark look's with its dot's grey)"""
+def bead_tone(luma):
+    ls = [l for l, _ in BEAD_RAMP]
+    return tuple(np.interp(luma, ls, [c[i] for _, c in BEAD_RAMP]) for i in range(3))
+
+
+def bead(w=33, h=31, ground=(255, 255, 255), pixel=lambda p: p):
+    """(h, w, 3) uint8: the bead on the ground; its tones through pixel (the dark look's glyph_pixel())"""
+    cx = cy = 16.5
+    cov = mask(w, h, lambda d, k: d.ellipse([(cx - BEAD_R) * k, (cy - BEAD_R) * k,
+                                             (cx + BEAD_R) * k, (cy + BEAD_R) * k], fill=255))
+    out = np.full((h, w, 3), ground, np.uint8)
+    for y in range(h):
+        for x in range(w):
+            if cov[y, x] <= 0:
+                continue
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            r = math.hypot(dx, dy)
+            inside = np.interp(r, [d for d, _ in BEAD_IN], [l for _, l in BEAD_IN]) + BEAD_LIGHT * dy
+            rim = np.interp(dy, [d for d, _ in BEAD_RIM], [l for _, l in BEAD_RIM])
+            t = min(1.0, max(0.0, (r - BEAD_RIM_FROM) / (BEAD_R - 0.5 - BEAD_RIM_FROM)))
+            tone = np.asarray(pixel(tuple(int(round(v)) for v in bead_tone(inside + (rim - inside) * t))), float)
+            out[y, x] = np.round(np.asarray(ground, float) * (1 - cov[y, x]) + tone * cov[y, x])
+    return out
+
+
+def rating_cells(w=33, h=31, ground=(255, 255, 255), pixel=lambda p: p):
+    """the bead, the half star, the star and the half star of a right to left language, each on the ground
+    (white, or the dark look's, the bead's tones through pixel)"""
     white = np.full((h, w, 3), ground, np.uint8)
-    dot = white.copy()
-    over(dot, 0, 0, dot_colour, mask(w, h, lambda d, k: d.ellipse([(w / 2 - 2) * k, (h / 2 - 1) * k,
-                                                                    (w / 2 + 2) * k, (h / 2 + 3) * k], fill=255)))
+    dot = bead(w, h, ground, pixel)
     full = white.copy()
     star(full, 0, 0, w, h)
     half, half_rtl = white.copy(), white.copy()
@@ -476,33 +530,62 @@ def rating_cells(w=33, h=31, ground=(255, 255, 255), dot_colour=DOT):
     return [dot, half, full, half_rtl]
 
 
-# ---- the scrubber's knob, as 1.3's: a blue diamond in a 15 x 15 box on the bar's track, a darker rim, a vertical
-# gradient inside it and a light upper half (the accepted page's) ----------------------------------------------
+# Now Playing's rating line with Rating Always (round 2's accepted F; stock 1.3 has none): five small stars, the
+# rating view's blue at the size of a capital, its rim and its body two stars one in the other, the body darker
+# toward its foot; a grey dot where unset
+SMALL_RIM, SMALL_TOP, SMALL_FOOT = (16, 60, 190), (110, 180, 255), (30, 110, 230)
+SMALL_DOT = (140, 142, 140)
+
+
+def small_star_cells(s=13):
+    """(s, s, 4) uint8 each, their coverage the alpha: the dot, the half star, the star and the half star of a
+    right to left language"""
+    def star_mask(r_out, r_in):
+        pts = lambda k: star_points(s / 2 * k, (s / 2 + 0.6) * k, r_out * s / 13 * k, r_in * s / 13 * k)
+        return mask(s, s, lambda d, k: d.polygon(pts(k), fill=255))
+    rim, body = star_mask(6.9, 3.0), star_mask(5.7, 2.4)
+    t = np.linspace(0, 1, s)[:, None, None]
+    grad = np.asarray(SMALL_TOP, float) * (1 - t) + np.asarray(SMALL_FOOT, float) * t
+    full = np.zeros((s, s, 4))
+    full[..., :3] = grad * body[..., None] + np.asarray(SMALL_RIM, float) * (1 - body[..., None])
+    full[..., 3] = np.maximum(rim, body)
+    dot = np.zeros((s, s, 4))
+    dot[..., :3] = SMALL_DOT
+    dot[..., 3] = mask(s, s, lambda d, k: d.ellipse([(s / 2 - 2) * k, (s / 2 - 1.4) * k,
+                                                     (s / 2 + 2) * k, (s / 2 + 2.6) * k], fill=255))
+    m = s // 2 + 1                    # the middle column in either half
+    half, half_rtl = full.copy(), full.copy()
+    half[:, m:, 3] = 0
+    half_rtl[:, :s - m, 3] = 0
+    return [to_u8(c) for c in (dot, half, full, half_rtl)]
+
+
+# Now Playing's shuffle and repeat signs, as 1.3's: Classic's glyphs (iClassic-Square, the same shapes, its
+# reflection under them) in stock's near-black
+SIGN_INK = hx('080c08')
+
+
+# ---- the scrubber's knob, as 1.3's: a blue diamond in a 15 x 15 box on the bar's track, crisp, its pixels those
+# within 7 of its middle (|dx| + |dy|): a dark rim at either end of each row, the inside a light top, a dark band
+# across the middle row and a lighter foot. KNOB_ROWS: each row's rim and the mean of its inside, measured on
+# stock's screen (whose inside mixes two tones along some rows) --
 KNOB = 15
-KNOB_RIM = (0, 66, 132)
-KNOB_TOP, KNOB_FOOT = (90, 170, 240), (0, 120, 200)
-KNOB_INSET = 1.4                  # the body inside the rim
-KNOB_LIGHT, KNOB_LIGHT_A = (210, 236, 255), 0.7
-KNOB_LIGHT_PTS = [(7.5, 2.6), (11.6, 6.7), (3.4, 6.7)]
+KNOB_ROWS = [(hx(a), hx(b)) for a, b in (
+    ('005194', '005194'), ('00519c', '4a96de'), ('2141ad', '7eb9ef'), ('2141ad', '7aaeef'), ('2141ad', '72aeef'),
+    ('00519c', '4f90de'), ('005194', '3c92d6'), ('004184', '0086c6'), ('005194', '408fd6'), ('2141a5', '5fa6e7'),
+    ('2141ad', '7ab3ef'), ('2151b5', '87caf7'), ('2151bd', '9cdfff'), ('2151bd', '9ce7ff'), ('2151b5', '2151b5'))]
 
 
 def knob():
-    """(15, 15, 4) uint8: the rim, the body and the light over one another, the rim's coverage the alpha"""
-    s, m = KNOB, KNOB / 2
-
-    def diamond(i):
-        return [(m, i), (s - i, m), (m, s - i), (i, m)]
-    t = np.linspace(0, 1, s)[:, None, None]
-    body = np.broadcast_to(np.asarray(KNOB_TOP, float) * (1 - t) + np.asarray(KNOB_FOOT, float) * t, (s, s, 3))
-    colour, alpha = np.zeros((s, s, 3)), np.zeros((s, s))
-    for col, a in ((KNOB_RIM, poly_mask(s, s, diamond(0))), (body, poly_mask(s, s, diamond(KNOB_INSET))),
-                   (KNOB_LIGHT, poly_mask(s, s, KNOB_LIGHT_PTS) * KNOB_LIGHT_A)):
-        colour = colour * (1 - a[..., None]) + np.asarray(col, float) * a[..., None]
-        alpha = alpha * (1 - a) + a
-    out = np.zeros((s, s, 4))
-    out[..., :3] = colour / np.maximum(alpha, 1e-9)[..., None]
-    out[..., 3] = alpha
-    return to_u8(out)
+    """(15, 15, 4) uint8: the diamond opaque, the rest of the box clear"""
+    out = np.zeros((KNOB, KNOB, 4), np.uint8)
+    m = KNOB // 2
+    for y, (rim, inside) in enumerate(KNOB_ROWS):
+        half = m - abs(y - m)
+        for x in range(m - half, m + half + 1):
+            out[y, x, :3] = rim if abs(x - m) == half else inside
+            out[y, x, 3] = 255
+    return out
 
 
 # ---- Settings > Brightness's suns, as 1.3's beside its bar: a disc in a dark outline and a brown ring round a

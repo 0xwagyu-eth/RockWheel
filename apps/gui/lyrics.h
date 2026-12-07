@@ -28,8 +28,10 @@
    viewport of the skin and scrolled with the wheel */
 
 /* read the lyrics of id3 and wrap them to fit vp, false if there are none;
-   for the track they are of already, they stay as they are */
-bool lyrics_load(const struct mp3entry *id3, struct viewport *vp);
+   for the track they are of already, they stay as they are. head: the
+   pixels a theme's header takes above the text, scrolling with it, in
+   whole lines; 0 for none */
+bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head);
 
 /* looked for again the next time, for the same track too: after USB, which
    may have brought an .lrc for the track playing */
@@ -40,10 +42,15 @@ void lyrics_forget(void);
    they should be drawn again */
 bool lyrics_follow(unsigned long elapsed);
 
-void lyrics_draw(struct screen *display, struct viewport *vp);
+/* the lines in view, in vp, cleared; first head_draw, if given, for the
+   header while some of it is in view, y the header's top in vp, 0 or less
+   (above vp's top once scrolled), the display's viewport vp and its drawmode
+   free */
+void lyrics_draw(struct screen *display, struct viewport *vp,
+                 void (*head_draw)(struct screen *display, int y));
 
-/* the lines and the first and the one after the last of them drawn, for a
-   scrollbar: false when they all fit */
+/* the lines, the header's among them, and the first and the one after the
+   last of them drawn, for a scrollbar: false when they all fit */
 bool lyrics_shown(int *count, int *first, int *last);
 
 /* move the first line shown by delta lines, false if it did not move */

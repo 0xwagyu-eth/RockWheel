@@ -55,8 +55,8 @@
 #include "classic7g_settings_art.h"
 #endif
 
-/* 1.3's title bar: rows 0-22 from the look's top to its foot, row 23 its
-   line; the battery's place in it is the art's */
+/* 1.3's title bar: rows 0-22 its gradient (bar()), row 23 its line; the
+   battery's place in it is the art's */
 #define BAR_ROWS        23
 /* the words' caps end on this row, the sign's and the battery's under
    them alike */
@@ -99,7 +99,26 @@ static int bar_level(int top, int foot, int row)
             + (BAR_ROWS - 1) / 2) / (BAR_ROWS - 1);
 }
 
-static void bar(void)
+/* the light look's gradient: each row's two tones, the second in the columns
+   its mask names, as classic5g_power_art.h says */
+static void bar_mixed(void)
+{
+    for (int y = 0; y < BAR_ROWS; y++)
+    {
+        fb_data period[CLASSIC5G_BAR_PERIOD];
+        for (int c = 0; c < CLASSIC5G_BAR_PERIOD; c++)
+        {
+            const unsigned long rgb = look->tones[y][(look->mask[y] >> c) & 1];
+            period[c] = FB_RGBPACK(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff);
+        }
+        fb_data *p = FBADDR(0, y);
+        for (int x = 0; x < LCD_WIDTH; x++)
+            p[x] = period[x % CLASSIC5G_BAR_PERIOD];
+    }
+}
+
+/* the dark look's: from its top to its foot by the ordered dither */
+static void bar_linear(void)
 {
     const unsigned long top = look->top, foot = look->foot;
     for (int y = 0; y < BAR_ROWS; y++)
@@ -119,6 +138,14 @@ static void bar(void)
         for (int x = 0; x < LCD_WIDTH; x++)
             p[x] = four[x & 3];
     }
+}
+
+static void bar(void)
+{
+    if (look->mask)
+        bar_mixed();
+    else
+        bar_linear();
     lcd_set_drawmode(DRMODE_SOLID);
     lcd_set_foreground(colour(look->line));
     lcd_hline(0, LCD_WIDTH - 1, BAR_ROWS);
@@ -484,9 +511,8 @@ void classic7g_settings_ground(int x0, int y0, int x1, int y1, int kind)
 /* Brightness's box over its ground, the ground under the track again first,
    which the box's runs leave where they match it; the track filled to value
    of most from its left, the filled track's rounded end there too when
-   full; text under it, its capitals' foot on the art's row, in the middle,
-   white, over the ground of its rows drawn again */
-void classic7g_bright_draw(int value, int most, const char *text, int font)
+   full */
+static void bright_box(int value, int most)
 {
     const int tx = CLASSIC7G_BRIGHT_TRACK_X, ty = CLASSIC7G_BRIGHT_TRACK_Y;
     const int tw = CLASSIC7G_BRIGHT_TRACK_W, cap = CLASSIC7G_BRIGHT_CAP;
@@ -502,12 +528,65 @@ void classic7g_bright_draw(int value, int most, const char *text, int font)
                           : x >= tw - cap ? classic7g_bright_fill_ends[r][x - (tw - cap) + cap]
                           : classic7g_bright_fill_middle[r][(tx + x) & 3]);
     }
+}
+
+/* the box; text under it, its capitals' foot on the art's row, in the
+   middle, white, over the ground of its rows drawn again */
+void classic7g_bright_draw(int value, int most, const char *text, int font)
+{
+    bright_box(value, most);
     const struct font *pf = font_get(font);
     const int y = CLASSIC7G_BRIGHT_TEXT_FOOT + 1 - pf->ascent;
     classic7g_settings_ground(0, y, LCD_WIDTH, y + pf->height, CLASSIC7G_GROUND_BRIGHT);
     int width;
     font_getstringsize(text, &width, NULL, font);
     text_in(text, font, (LCD_WIDTH - width) / 2, y, LCD_WHITE);
+}
+
+#if CLASSIC7G_VOLUME_PIN_Y + 5 != CLASSIC7G_VOLUME_FOOT
+#error "classic5g_power.h's CLASSIC7G_VOLUME_FOOT is not under the art's pin"
+#endif
+
+/* Volume Limit's box: Brightness's with the speakers, the track filled to
+   value of most; under it the limit's pin at mark of mark_most along the
+   track, as stock's: a triangle 9 wide from its apex down 5 rows, white
+   going light grey in its last two, each row's ends half white over the
+   box's black, the foot's a quarter of its grey */
+void classic7g_volume_draw(int value, int most, int mark, int mark_most)
+{
+    static const unsigned char tone[5] = { 255, 255, 255, 239, 231 };
+    bright_box(value, most);
+    draw_runs(classic7g_volume_speakers);
+    const int cx = CLASSIC7G_BRIGHT_TRACK_X
+                   + (mark * (CLASSIC7G_BRIGHT_TRACK_W - 1) + mark_most / 2)
+                     / MAX(mark_most, 1);
+    for (int i = 0; i < 5; i++)
+    {
+        fb_data *p = FBADDR(cx, CLASSIC7G_VOLUME_PIN_Y + i);
+        for (int x = -i; x <= i; x++)
+        {
+            const bool end = x == -i || x == i;
+            const int share = end ? (i < 4 ? 2 : 1) : 4;
+            const int t = end && i < 4 ? 255 : tone[i];
+            const unsigned under = FB_UNPACK_SCALAR_LCD(p[x]);
+            p[x] = FB_SCALARPACK_LCD(LCD_RGBPACK(
+                (RGB_UNPACK_RED(under) * (4 - share) + t * share) / 4,
+                (RGB_UNPACK_GREEN(under) * (4 - share) + t * share) / 4,
+                (RGB_UNPACK_BLUE(under) * (4 - share) + t * share) / 4));
+        }
+    }
+}
+
+/* line i of n of its words, white in the middle of the screen over the
+   ground there, the lines' middle where one line's is */
+void classic7g_volume_line(const char *text, int font, int i, int n)
+{
+    const int foot = CLASSIC7G_VOLUME_TEXT_FOOT
+                     + (2 * i - (n - 1)) * CLASSIC7G_VOLUME_TEXT_PITCH / 2;
+    int width;
+    font_getstringsize(text, &width, NULL, font);
+    text_in(text, font, (LCD_WIDTH - width) / 2, foot + 1 - font_get(font)->ascent,
+            LCD_WHITE);
 }
 #endif
 

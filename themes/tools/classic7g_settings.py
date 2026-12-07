@@ -1,15 +1,16 @@
 # Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
-# Settings' screens that stock 2.0.5 draws on a ground of their own (Brightness, About), measured on its screens:
-# the dark title bar, rows 0-21, black going darker down, its title in the middle in a light grey, which
-# classic5g_power.c writes with the battery and play or pause in the same grey; under it the ground, a blue grey,
-# lightest at the top in the middle and darker down and to the sides, its two rows under the bar shaded (GROUND:
-# per channel a cubic in v = (y - 24) / 215 times a quadratic in s = u^2, u = (x - 159.5) / 160; rms 2.5 against
-# stock's); Brightness's box across the middle, glossy above and black below, its corners rounded, an outline
-# darker than the ground and a light rim inside it, a soft shadow under it; in it the moon at the left, the sun at
-# the right and the track between them, which the firmware fills white to the brightness; About's darker band
-# behind the used and free space and the logo. Our drawings of them, at 8x, for apps/gui/classic7g_settings_art.h;
-# the radio's screen has the same bar and ground (classic7g_radio.py).
+# Settings' screens that stock 2.0.5 draws on a ground of their own (Brightness, Volume Limit, About), measured on
+# its screens: the dark title bar, rows 0-21, black going darker down, its title in the middle in a light grey,
+# which classic5g_power.c writes with the battery and play or pause in the same grey; under it the ground, a blue
+# grey, lightest at the top in the middle and darker down and to the sides, its two rows under the bar shaded
+# (GROUND: per channel a cubic in v = (y - 24) / 215 times a quadratic in s = u^2, u = (x - 159.5) / 160; rms 2.5
+# against stock's); Brightness's box across the middle, glossy above and black below, its corners rounded, an
+# outline darker than the ground and a light rim inside it, a soft shadow under it; in it the moon at the left, the
+# sun at the right and the track between them, which the firmware fills white to the brightness; Volume Limit's the
+# same box with the speakers for the moon and the sun; About's darker band behind the used and free space and the
+# logo. Our drawings of them, at 8x, for apps/gui/classic7g_settings_art.h; the radio's screen has the same bar and
+# ground (classic7g_radio.py).
 import numpy as np
 from PIL import Image, ImageDraw
 from classic5g_art import dither565
@@ -26,16 +27,26 @@ GROUND = [[154.241, -41.400, 19.754, -10.243, -76.039, 44.480, -254.077, 335.049
           [190.323, -48.550, 23.712, -3.561, -109.234, 51.662, -330.622, 406.355, -181.994, 235.489, -261.212,
            105.708]]
 UNDER_BAR = {22: 0.728, 23: 0.909}
-# the box: its outline's corners (inclusive) and radius; the outline at its top, its sides and its foot; inside
-# it the top rim's row, the gloss from GLOSS[0] to GLOSS[1] on row GLOSS_FOOT, then BLACK, a row of FOOT_DARK and
-# the foot rim's; the rim down the sides white at RIM over what is inside. Each a level of RGB565, so that the
-# rows go as runs. Under it its shadow, black at SHADE[r] / 256 on row SHADE_TOP + r, less within SHADE_RAMP
-# columns of its ends; the firmware darkens the ground so (classic5g_power.c)
+# the box, rows y0 to y1: its outline's corners (inclusive), the outline's radius and the face's inside it; the
+# outline black over the ground at OUTLINE_A, its top row, its sides and its foot, the sides lighter below the
+# top corners: SIDE_FADE of it on row y0 + 4, more evenly to all of it on y0 + 8. Inside it the face: the top
+# rim's row, the gloss's rows from y0 + 2 to GLOSS_FOOT (stock's, measured), then BLACK, a row of FOOT_DARK and
+# the foot rim's; the rim the face less the same shape one pixel in, white over what is inside at RIM_TOP on
+# rows y0 + 2 and y0 + 3, RIM_LOW to y0 + 6 rising evenly to RIM on GLOSS_FOOT, RIM_FOOT on y1 - 5 and y1 - 4,
+# FOOT_RIM below them, as it curves into the foot rim; the face's colours each a level of RGB565, so that its
+# rows go as runs.
+# Under it its shadow, black at SHADE[r] / 256 on row SHADE_TOP + r, less within SHADE_RAMP columns of its
+# ends; the firmware darkens the ground so (classic5g_power.c)
 BOX = (18, 105, 301, 151)
-BOX_R = 4.5
-OUTLINE = ((49.0, 60.0, 66.0), (41.0, 48.0, 49.0), (33.0, 36.0, 41.0))
-TOP_RIM, FOOT_RIM, RIM = (181.0, 182.0, 181.0), (82.0, 81.0, 82.0), 0.235
-GLOSS = ((124.0, 126.0, 132.0), (33.0, 36.0, 35.0))
+BOX_R = (6.0, 4.0)
+OUTLINE_A = (0.52, 0.56, 0.64)
+SIDE_FADE = 0.59
+TOP_RIM, FOOT_RIM = (181.0, 184.0, 188.5), (82.0, 85.0, 82.0)
+RIM, RIM_TOP, RIM_LOW, RIM_FOOT = 0.239, (0.32, 0.257), 0.19, (0.271, 0.336)
+GLOSS = [(123, 129.4, 132), (118.5, 121, 123), (111.8, 113, 115), (99.6, 104.8, 107), (90.4, 96.8, 99),
+         (83.1, 89, 90), (80, 81, 82), (74, 78.7, 81.7), (73.5, 73.2, 74), (66, 69.3, 73.5), (66, 67.7, 66),
+         (57, 63.6, 66), (57, 59.7, 57), (54, 56, 57), (49, 52, 53.9), (49, 48, 49), (41, 44, 48.7), (41, 44, 41),
+         (41, 40, 41), (33, 38.9, 41), (33, 36, 33.3)]
 GLOSS_FOOT = 127
 BLACK, FOOT_DARK = (8.0, 8.0, 8.0), (16.0, 20.0, 24.0)
 SHADE_TOP = 152
@@ -52,6 +63,12 @@ SUN = (275.0, 127.5, 3.8, 5.6, 7.6, 1.1)    # centre, disc's radius, rays from, 
 SIGN = (255.0, 255.0, 255.0)
 # the percentage's capitals' foot
 TEXT_FOOT = 213
+# Volume Limit's screen: Brightness's with the radio's speakers (classic7g_radio.py speakers()) in the moon's and
+# the sun's places, each moved so from the radio's, as stock 2.0.5's; the limit's pin (classic5g_power.c) from
+# row VOLUME_PIN_Y; its words' capitals' foot, one line's, and the lines' pitch
+VOLUME_SPEAKERS = ((-1, -93), (4, -93))
+VOLUME_PIN_Y = 135
+VOLUME_TEXT = (209, 18)
 # About's cards: the band across them behind the used and free space and the logo, rows ABOUT_BAND[0] to
 # ABOUT_BAND[1] - 1, the ground darkened by ABOUT_SHADE / 256 a channel; the logo (make_classic7g_theme.py
 # about_logo(), a picture of the theme's) ABOUT_LOGO_SCALE of the size of Classic's About Backdrop's, its ink's
@@ -164,23 +181,26 @@ def signs(k=K8):
     return np.asarray(im.resize((W, H), Image.BOX), float) / 255
 
 
-def box_picture(filled):
-    """the screen's ground with the box over it, its track empty or filled whole: (H, W, 3) floats"""
+def box_picture(filled, sg=None):
+    """the screen's ground with the box over it, its track empty or filled whole: (H, W, 3) floats; its signs
+    the moon and the sun, or sg's coverage"""
     img = ground16(True) / 16.0
     x0, y0, x1, y1 = BOX
-    # the outline, then inside it the face: the gloss, the black, the rim
-    outer, inner = rounded(BOX, BOX_R), rounded((x0 + 1, y0 + 1, x1 - 1, y1 - 1), BOX_R - 1)
-    line = np.zeros((H, W, 3))
-    line[:, :] = level(OUTLINE[1])
-    line[y0] = level(OUTLINE[0])
-    line[y1] = level(OUTLINE[2])
-    face = np.zeros((H, W, 3))
+    # the outline, then inside it the face: the gloss, the black, the rim's ring round them
+    outer = rounded(BOX, BOX_R[0])
+    inner = rounded((x0 + 1, y0 + 1, x1 - 1, y1 - 1), BOX_R[1])
+    core = rounded((x0 + 2, y0 + 2, x1 - 2, y1 - 2), BOX_R[1])
+    a = np.full((H, W), OUTLINE_A[1])
+    a[y0], a[y1] = OUTLINE_A[0], OUTLINE_A[2]
+    for i in range(4):
+        a[y0 + 4 + i, [x0, x1]] *= SIDE_FADE + (1 - SIDE_FADE) * i / 4
+    line = img * (1 - a[..., None])
+    face, rim = np.zeros((H, W, 3)), np.zeros((H, W, 3))
     for y in range(y0 + 1, y1):
         if y == y0 + 1:
             c = TOP_RIM
         elif y <= GLOSS_FOOT:
-            t = (y - (y0 + 2)) / (GLOSS_FOOT - (y0 + 2))
-            c = np.asarray(GLOSS[0]) * (1 - t) + np.asarray(GLOSS[1]) * t
+            c = GLOSS[y - (y0 + 2)]
         elif y == y1 - 2:
             c = FOOT_DARK
         elif y == y1 - 1:
@@ -188,9 +208,20 @@ def box_picture(filled):
         else:
             c = BLACK
         face[y] = level(c)
-        if y0 + 2 <= y <= y1 - 2:
-            face[y, x0 + 1] = face[y, x1 - 1] = level(face[y, x0 + 1] + RIM * (255 - face[y, x0 + 1]))
-    img = img * (1 - outer[..., None]) + line * (outer - inner)[..., None] + face * inner[..., None]
+        if y in (y0 + 1, y1 - 1):
+            rim[y] = face[y]
+        elif y >= y1 - 3:
+            rim[y] = level(FOOT_RIM)
+        else:
+            if y < y0 + 4:
+                share = RIM_TOP[y - (y0 + 2)]
+            elif y >= y1 - 5:
+                share = RIM_FOOT[y - (y1 - 5)]
+            else:
+                share = RIM_LOW + (RIM - RIM_LOW) * min(1, max(0, y - (y0 + 6)) / (GLOSS_FOOT - (y0 + 6)))
+            rim[y] = level(face[y, 0] + share * (255 - face[y, 0]))
+    body = face * core[..., None] + rim * (inner - core)[..., None]
+    img = img * (1 - outer[..., None]) + line * (outer - inner)[..., None] + body
     # the track, its rows' greys, its ends rounded
     tx, ty, tw, th = TRACK
     cov = capsule(tx, ty, tw, th)
@@ -199,7 +230,8 @@ def box_picture(filled):
     for r in range(th):
         tone[ty + r] = level((greys[r],) * 3)
     img = img * (1 - cov[..., None]) + tone * cov[..., None]
-    sg = signs()
+    if sg is None:
+        sg = signs()
     img = img * (1 - sg[..., None]) + np.asarray(SIGN) * sg[..., None]
     return img
 
@@ -246,13 +278,15 @@ def runs(p, q):
     return words + [0xffff]
 
 
-def header():
-    """apps/gui/classic7g_settings_art.h's text"""
+def header(speakers):
+    """apps/gui/classic7g_settings_art.h's text; speakers: Volume Limit's coverage of them (classic7g_radio.py
+    speakers_moved(VOLUME_SPEAKERS))"""
     hexw = lambda vals: ' '.join('0x%04x,' % int(v) for v in vals)
     ground = dither565(ground16(True) / 16.0)
     empty, full = dither565(box_picture(False)), dither565(box_picture(True))
     g, e, f = rgb565(ground), rgb565(empty), rgb565(full)
     box_words = runs(e, g)
+    volume_words = runs(rgb565(dither565(box_picture(False, speakers))), e)
     tx, ty, tw, th = TRACK
     lines = ['/* Made by themes/tools/make_classic7g_theme.py (classic7g_settings.py); not edited here. */',
              '/* Classic (7G)\'s Settings screens of their own ground, as stock 2.0.5\'s (Brightness, About): the',
@@ -262,7 +296,9 @@ def header():
              '   sixteenths of a level, A + (B s >> 12) + (D (s s >> 12) >> 12) for a column\'s s (its distance',
              '   from the middle squared, in 1/4096), dithered as the theme\'s backdrop. Brightness\'s box as runs',
              '   over the ground, as classic5g_power_art.h\'s, its track empty; the track filled, a column at each',
-             '   end of its rounded ones and its middle, for x & 3; its percentage\'s capitals\' foot */',
+             '   end of its rounded ones and its middle, for x & 3; its percentage\'s capitals\' foot. Volume',
+             '   Limit\'s: the speakers as runs over Brightness\'s box, the limit\'s pin\'s top row, its words\'',
+             '   capitals\' foot, one line\'s, and the lines\' pitch */',
              '#define CLASSIC7G_SETTINGS_BAR_ROWS %d' % BAR,
              '#define CLASSIC7G_SETTINGS_INK 0x%04x' % int(rgb565(np.array(INK))),
              'static const unsigned short classic7g_settings_bar_rows[%d][4] = {' % BAR]
@@ -312,6 +348,13 @@ def header():
         lines.append('    { %s },' % hexw(row).rstrip(','))
     lines += ['};',
               '#define CLASSIC7G_BRIGHT_TEXT_FOOT %d' % TEXT_FOOT,
+              'static const unsigned short classic7g_volume_speakers[] = {']
+    for i in range(0, len(volume_words), 12):
+        lines.append('    ' + hexw(volume_words[i:i + 12]))
+    lines += ['};',
+              '#define CLASSIC7G_VOLUME_PIN_Y %d' % VOLUME_PIN_Y,
+              '#define CLASSIC7G_VOLUME_TEXT_FOOT %d' % VOLUME_TEXT[0],
+              '#define CLASSIC7G_VOLUME_TEXT_PITCH %d' % VOLUME_TEXT[1],
               '/* About\'s band: its rows, the ground\'s level of a channel times 256 less its share, shifted',
               '   down 8; the theme\'s logo (About Logo.bmp) its picture\'s middle there, its top left that less',
               '   half its size */',

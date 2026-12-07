@@ -23177,3 +23177,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_VOLUME_LIMIT_PRESS_SELECT
+  desc: Classic (7G)'s Volume Limit screen, in white under the volume bar, on one line if it fits, as a stock iPod classic says "Press Play to Lock Volume Limit": turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_VOLUME_LIMIT_PROMPT does; the limit as LANG_VOLUME_LIMIT names it. English in title case, as stock's
+  user: core
+  <source>
+    *: "Press Select to Set Volume Limit"
+  </source>
+  <dest>
+    *: "Sakatu Select bolumen-muga ezartzeko"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

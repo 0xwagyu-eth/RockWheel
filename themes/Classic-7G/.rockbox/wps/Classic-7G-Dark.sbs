@@ -3,20 +3,21 @@
 # Classic (7G)'s title bar over every list, as a stock iPod classic's with 2.0.5: its
 # gradient and line in the backdrop, the title in Inter Bold 17 from x 6, its capitals' foot on
 # row 13, cut 4 px before the play glyph; the battery 31 px from the bar's end, play or pause
-# 18 px left of it; Battery Percentage left of the battery, Night Mode's moon left of the play glyph.
+# 18 px left of it; Battery Percentage left of the battery, Night Mode's moon left of the play glyph,
+# Hold's lock left of them, the title then cut 4 px before it.
 # The main menu's list is 160 px wide, the pane right of it the whole height (the backdrop,
 # with the list's shadow over it); every other list the whole width (Wide Backdrop.bmp).
 %wd
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
-%?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%?mh<%Vd(playpw)|%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>>|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%?mh<%Vd(playw)|%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%Vd(tpnh)%Vd(moonph)|%Vd(tph)>%Vd(levelh)%?mh<%Vd(playph)|%?if(%mp, =, 8)<%Vd(radioph)|%Vd(playph)>>|%?nN<%Vd(tnh)%Vd(moonh)|%Vd(th)>%?mh<%Vd(playh)|%?if(%mp, =, 8)<%Vd(radioh)|%Vd(playh)>>>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)>>>
+%?LW<%VI(wide)%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnw)%Vd(lkpnw)|%Vd(tpnw)>%Vd(moonpw)|%?mh<%Vd(tkpw)%Vd(lkpw)|%Vd(tpw)>>%Vd(levelw)%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>|%?nN<%?mh<%Vd(tknw)%Vd(lknw)|%Vd(tnw)>%Vd(moonw)|%?mh<%Vd(tkw)%Vd(lkw)|%Vd(tw)>>%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnh)%Vd(lkpnh)|%Vd(tpnh)>%Vd(moonph)|%?mh<%Vd(tkph)%Vd(lkph)|%Vd(tph)>>%Vd(levelh)%?if(%mp, =, 8)<%Vd(radioph)|%Vd(playph)>|%?nN<%?mh<%Vd(tknh)%Vd(lknh)|%Vd(tnh)>%Vd(moonh)|%?mh<%Vd(tkh)%Vd(lkh)|%Vd(th)>>%?if(%mp, =, 8)<%Vd(radioh)|%Vd(playh)>>%Vd(bath)>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)>>>
 %Vi(wide,0,20,320,220,1)%Vf(F2F2F6)%Vb(121214)
 %Vi(half,0,20,160,220,1)%Vf(F2F2F6)%Vb(121214)
 %XW(Wide Backdrop.bmp)
 %xl(B,Status Battery.bmp,0,0,24)
 %xl(P,Status Playing.bmp,0,0,2)
-%xl(h,Status Hold.bmp,3,1)
+%xl(h,Status Hold.bmp,0,0)
 %xl(N,Status Night.bmp,0,0)
 %xl(rtb,Status Radio.bmp,0,0)
 # the bar across the screen
@@ -28,18 +29,34 @@
 %al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tpnw,6,1,212,17,2)%Vf(F2F2F6)
 %al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkw,6,1,244,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tknw,6,1,231,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkpw,6,1,212,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkpnw,6,1,199,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(batw,289,3,26,13,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(levelw,252,2,34,14,3)%Vf(F2F2F6)
 %aR%?bl<|%bl%%>
 %Vl(playw,269,1,16,16,-)
-%?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
+%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>
 %Vl(playpw,237,1,16,16,-)
-%?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
-%Vl(radiow,265,4,17,12,-)
+%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>
+%Vl(radiow,264,3,20,14,-)
 %xd(rtb)
-%Vl(radiopw,233,4,17,12,-)
+%Vl(radiopw,232,3,20,14,-)
 %xd(rtb)
+%Vl(lkw,254,3,9,13,-)
+%xd(h)
+%Vl(lknw,241,3,9,13,-)
+%xd(h)
+%Vl(lkpw,222,3,9,13,-)
+%xd(h)
+%Vl(lkpnw,209,3,9,13,-)
+%xd(h)
 %Vl(moonw,254,2,13,14,-)
 %xd(N)
 %Vl(moonpw,222,2,13,14,-)
@@ -53,18 +70,34 @@
 %al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tpnh,6,1,52,17,2)%Vf(F2F2F6)
 %al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkh,6,1,84,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tknh,6,1,71,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkph,6,1,52,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkpnh,6,1,39,17,2)%Vf(F2F2F6)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(bath,129,3,26,13,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(levelh,92,2,34,14,3)%Vf(F2F2F6)
 %aR%?bl<|%bl%%>
 %Vl(playh,109,1,16,16,-)
-%?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
+%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>
 %Vl(playph,77,1,16,16,-)
-%?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
-%Vl(radioh,105,4,17,12,-)
+%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>
+%Vl(radioh,104,3,20,14,-)
 %xd(rtb)
-%Vl(radioph,73,4,17,12,-)
+%Vl(radioph,72,3,20,14,-)
 %xd(rtb)
+%Vl(lkh,94,3,9,13,-)
+%xd(h)
+%Vl(lknh,81,3,9,13,-)
+%xd(h)
+%Vl(lkph,62,3,9,13,-)
+%xd(h)
+%Vl(lkpnh,49,3,9,13,-)
+%xd(h)
 %Vl(moonh,94,2,13,14,-)
 %xd(N)
 %Vl(moonph,62,2,13,14,-)
@@ -108,8 +141,7 @@
 %Vl(shufflecount,166,187,148,24,1)%Vf(ffffff)
 %ac%ns
 # the radio: its icon; under it the sign and the frequency, set from its left in a box as wide as
-# "108.0", the pair in the middle of the pane as if it were that; the station's name (its own, else a
-# favourite's) under them
+# "108.0", the pair in the middle of the pane as if it were that; as stock's, no station's name
 %xl(R,Radio Icon.bmp,0,0)
 %Vl(radioicon,176,56,136,116,-)
 %xd(R)
@@ -118,8 +150,6 @@
 %xd(rsg)
 %Vl(radiofreq,231,200,83,24,1)%Vf(ffffff)
 %aL%tf
-%Vl(radioname,166,222,148,17,2)%Vf(ffffff)
-%s%ac%?ty<%ty|%?Tn<%Tn|>>
 # Music: the slideshow of the albums' pictures, or the note and the songs without any
 %Vl(slideshow,160,0,160,240,-)
 # npnote, empty and under the note, shows with it only for a song playing without a cover: Why No

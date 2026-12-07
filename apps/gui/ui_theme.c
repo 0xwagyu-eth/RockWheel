@@ -105,7 +105,8 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
             [UI_COLOUR_GROUP_BAR]       = RGB(0xe6, 0xe8, 0xec),           \
             [UI_COLOUR_VALUE]           = RGB(0x66, 0x66, 0x66),           \
             [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),           \
-            [UI_COLOUR_INITIAL_BOX]     = RGB(0x00, 0x00, 0x00),           \
+            /* all but black, see initial_opacity */                       \
+            [UI_COLOUR_INITIAL_BOX]     = RGB(0x08, 0x08, 0x08),           \
             [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),           \
             [UI_COLOUR_SEARCH_SECOND]   = RGB(0x66, 0x66, 0x66),           \
             [UI_COLOUR_SEARCH_FIELD]    = RGB(0xe6, 0xe8, 0xec),           \
@@ -131,7 +132,8 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
             [UI_COLOUR_BADGE]           = BADGE_LIGHT,                     \
         },                                                                 \
         .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
-        /* Quick Scroll's box black at 74 %, as 1.3's */                   \
+        /* Quick Scroll's box at 12/16, #424542 over white as 1.3's: black \
+           would be #3a3d3a, the blend rounding each channel down */       \
         .initial_opacity = 12,                                             \
         .scrollbar_steps = &classic5g_scrollbar,                           \
     }
@@ -230,7 +232,8 @@ static const struct ui_cover_angle classic7g_angle = {
             [UI_COLOUR_QUIET]           = RGB(0x6b, 0x6d, 0x6b),           \
             [UI_COLOUR_LEAD]            = RGB(0x6b, 0x6d, 0x6b),           \
             [UI_COLOUR_BITRATE]         = RGB(0x8a, 0x8d, 0x8a),           \
-            [UI_COLOUR_HINT_TEXT]       = RGB(0x60, 0x66, 0x70),           \
+            /* white on the hints' slate (UI_METRIC_HINT_PANE) */          \
+            [UI_COLOUR_HINT_TEXT]       = RGB(0xff, 0xff, 0xff),           \
             [UI_COLOUR_HINT_BAND]       = RGB(0xe6, 0xe8, 0xec),           \
             /* the capsule's, stock's thumb */                             \
             [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x8c, 0x8e, 0x8c),           \
@@ -281,7 +284,7 @@ static const struct ui_cover_angle classic7g_angle = {
             [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),           \
             [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),           \
             [UI_COLOUR_BITRATE]         = RGB(0x8e, 0x90, 0x94),           \
-            [UI_COLOUR_HINT_TEXT]       = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_HINT_TEXT]       = RGB(0xff, 0xff, 0xff),           \
             [UI_COLOUR_HINT_BAND]       = RGB(0x2c, 0x2e, 0x33),           \
             [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x8c, 0x8e, 0x8c),           \
             [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),           \
@@ -556,11 +559,11 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_TEXT_INSET]           = 4,
             [UI_METRIC_ROW_TEXT_DY]          = -1,
             /* Quick Scroll's box the Video's at Classic's photo's ratio,
-               its letters the same */
+               its corners too, its letters the same */
             [UI_METRIC_INITIAL_HEIGHT]       = 73,
             [UI_METRIC_INITIAL_WIDTH]        = 84,
             [UI_METRIC_INITIAL_MARGIN]       = 12,
-            [UI_METRIC_INITIAL_RADIUS]       = 8,
+            [UI_METRIC_INITIAL_RADIUS]       = 13,
             [UI_METRIC_INITIAL_FLAT]         = 1,
             [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
             [UI_METRIC_SELECTION_DITHER]     = 1,
@@ -603,6 +606,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_GROUP_BAR]            = 1,
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            [UI_METRIC_NP_MARQUEE]           = 1,
         },
 #else
         .font = {
@@ -623,12 +627,12 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                start a column into their cell */
             [UI_METRIC_TEXT_INSET]           = 6,
             [UI_METRIC_ROW_TEXT_DY]          = -1,
-            /* Quick Scroll's box as 1.3's: 95 x 82, its corners of 8, one
+            /* Quick Scroll's box as 1.3's: 95 x 82, its corners of 15, one
                tone, at x 112 to 206 and y 91 to 172 over the rows */
             [UI_METRIC_INITIAL_HEIGHT]       = 82,
             [UI_METRIC_INITIAL_WIDTH]        = 95,
             [UI_METRIC_INITIAL_MARGIN]       = 16,
-            [UI_METRIC_INITIAL_RADIUS]       = 8,
+            [UI_METRIC_INITIAL_RADIUS]       = 15,
             [UI_METRIC_INITIAL_FLAT]         = 1,
             [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
             [UI_METRIC_SELECTION_DITHER]     = 1,
@@ -638,6 +642,13 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_BRIGHTNESS_5G]        = 1,
             [UI_METRIC_LYRICS_PITCH]         = 20,
             [UI_METRIC_NP_ORDER_5G]          = 1,
+            [UI_METRIC_NP_MARQUEE]           = 1,
+            /* Now Playing's views slide as 1.3's: the bar's strip from the
+               big stars' top row, the pages under the title bar's 24. The
+               photo's Now Playing has the one view */
+            [UI_METRIC_NP_SLIDE]             = 1,
+            [UI_METRIC_NP_STRIP_TOP]         = 173,
+            [UI_METRIC_NP_PAGE_TOP]          = 24,
             /* a value or the chevron ending 5 px before the scrollbar, or
                the screen's edge */
             [UI_METRIC_CHEVRON_MARGIN]       = 5,
@@ -752,6 +763,11 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_HINT_X]               = 6,
             [UI_METRIC_HINT_TOP]             = 6,
             [UI_METRIC_HINT_PITCH]           = 21,
+            /* the hints on stock's Settings pane, white and centred (the
+               owner's choice A of 2026-12-06's mockups,
+               mockups-7g-hint): 0 for the plain band of the looks'
+               UI_COLOUR_HINT_BAND and UI_COLOUR_HINT_TEXT */
+            [UI_METRIC_HINT_PANE]            = 1,
             /* a row of two lines 36 px, as Classic's: the name's part, then
                the second line's cell of 15 */
             [UI_METRIC_NAME_PART_CUT]        = 5,
@@ -782,6 +798,13 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* stock's motion, under its own title bar (classic5g_power.c) */
             [UI_METRIC_COVERFLOW_STOCK]      = 1,
             [UI_METRIC_RADIO_7G]             = 1,
+            /* Now Playing's views slide as 2.0.5's: the bar's strip from
+               the stars' top row, the pages under the title bar's 20 */
+            [UI_METRIC_NP_SLIDE]             = 2,
+            [UI_METRIC_NP_STRIP_TOP]         = 199,
+            [UI_METRIC_NP_PAGE_TOP]          = 20,
+            /* stock's rows: the list's 220 px as nine, the first four 25 */
+            [UI_METRIC_ROW_SPREAD]           = 1,
         },
         /* Scrollbar 5G's, Classic's bar: its thumb, on its track (the look's
            scrollbar_track, Classic's too) */

@@ -583,14 +583,48 @@ const char *list_line_end(const char *p, int font, int width)
     return hint_line(p, font, width);
 }
 
+#ifdef UI_THEME_HAS_CLASSIC_7G
+#include "classic7g_hint_art.h"
+/* The band as a stock iPod classic's Settings pane (UI_METRIC_HINT_PANE):
+   each row the pane's slate at that row of the screen, the list's shadow
+   over the band's first rows, the nearest RGB565 colour */
+static void draw_hint_pane(struct screen *display, const struct viewport *band)
+{
+    for (int y = 0; y < band->height; y++)
+    {
+        const int row = MIN(MAX(band->y + y - CLASSIC7G_HINT_FIRST_ROW, 0),
+                            (int)ARRAYLEN(classic7g_hint_ground) - 1);
+        const int shade = y < (int)ARRAYLEN(classic7g_hint_shadow)
+                          ? classic7g_hint_shadow[y] : 0;
+        int c[3];
+        for (int i = 0; i < 3; i++)
+            c[i] = classic7g_hint_ground[row][i] * (256 - shade) / 256;
+        display->set_foreground(LCD_RGBPACK(((c[0] * 31 + 127) / 255) << 3,
+                                            ((c[1] * 63 + 127) / 255) << 2,
+                                            ((c[2] * 31 + 127) / 255) << 3));
+        display->hline(0, band->width - 1, y);
+    }
+}
+#endif
+
 void list_draw_hint(struct screen *display, struct viewport *band,
                     const char *text, int bar_room)
 {
     const int font = hint_font();
     band->font = font < 0 ? FONT_UI : font;
     display->set_viewport(band);
-    /* its own grey, as a group's bar, over the theme's backdrop; or, where
-       the band is the ground's and a backdrop is that ground, the backdrop */
+    /* the theme's pane; or its own grey, as a group's bar, over the theme's
+       backdrop; or, where the band is the ground's and a backdrop is that
+       ground, the backdrop */
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    const bool pane = ui_metric(UI_METRIC_HINT_PANE)
+                      && display->screen_type == SCREEN_MAIN;
+    if (pane)
+        draw_hint_pane(display, band);
+    else
+#else
+    const bool pane = false;
+#endif
 #if defined(HAVE_BACKDROP_IMAGE)
     if (display->screen_type == SCREEN_MAIN && lcd_get_backdrop()
         && ui_colour(UI_COLOUR_HINT_BAND) == ui_colour(UI_COLOUR_GROUND))
@@ -655,8 +689,15 @@ void list_draw_hint(struct screen *display, struct viewport *band,
             memcpy(line + n, ellipsis, sizeof(ellipsis));
         }
         /* at the right end in a language written so: the viewport's, a copy
-           of the list's, aligns it there */
-        display->putsxy(HINT_X, HINT_TOP + i * HINT_PITCH, line);
+           of the list's, aligns it there. On the pane in the middle of the
+           lines' room */
+        int x = HINT_X;
+        if (pane)
+        {
+            font_getstringsize(line, &w, NULL, band->font);
+            x += (width - w) / 2;
+        }
+        display->putsxy(x, HINT_TOP + i * HINT_PITCH, line);
     }
     display->set_drawmode(DRMODE_SOLID);
 }
@@ -881,28 +922,11 @@ bool list_thumb_due(const struct gui_synclist *list)
 }
 
 #ifdef HAVE_LCD_COLOR
-/* w x h at x, y of the current viewport vp, the main screen's */
-static void thumb_draw(const struct gui_synclist *list,
-                       const struct viewport *vp, int x, int y, int w, int h)
+/* the thumb's pixels, w x h at x, y of vp, the main screen's viewport, so
+   much of its darkening as strength has of 256 */
+static void thumb_pixels(const struct viewport *vp, int x, int y, int w, int h,
+                         int strength)
 {
-    if (thumb.list != list || thumb.data != list->data
-        || thumb.items != list->nb_items
-        || thumb.selected != list->selected_item
-        || thumb.top != list->start_item[SCREEN_MAIN])
-    {
-        thumb.list = list;
-        thumb.data = list->data;
-        thumb.since = current_tick;
-        thumb.items = list->nb_items;
-        thumb.selected = list->selected_item;
-        thumb.top = list->start_item[SCREEN_MAIN];
-    }
-    thumb.drawn = thumb_step();
-    thumb.late = false;
-    if (thumb.drawn >= THUMB_STEPS)
-        return;
-    /* of 256, how much of its darkening the step has */
-    const int strength = 256 * (THUMB_STEPS - thumb.drawn) / THUMB_STEPS;
     const unsigned grey = ui_colour(UI_COLOUR_SCROLLBAR_THUMB);
     const int dark_r = 255 - RGB_UNPACK_RED(grey);
     const int dark_g = 255 - RGB_UNPACK_GREEN(grey);
@@ -938,6 +962,51 @@ static void thumb_draw(const struct gui_synclist *list,
                                  b - b * dark_b * a / (255 * 256));
         }
     }
+}
+
+/* w x h at x, y of the current viewport vp, the main screen's */
+static void thumb_draw(const struct gui_synclist *list,
+                       const struct viewport *vp, int x, int y, int w, int h)
+{
+    if (thumb.list != list || thumb.data != list->data
+        || thumb.items != list->nb_items
+        || thumb.selected != list->selected_item
+        || thumb.top != list->start_item[SCREEN_MAIN])
+    {
+        thumb.list = list;
+        thumb.data = list->data;
+        thumb.since = current_tick;
+        thumb.items = list->nb_items;
+        thumb.selected = list->selected_item;
+        thumb.top = list->start_item[SCREEN_MAIN];
+    }
+    thumb.drawn = thumb_step();
+    thumb.late = false;
+    if (thumb.drawn >= THUMB_STEPS)
+        return;
+    /* of 256, how much of its darkening the step has */
+    thumb_pixels(vp, x, y, w, h, 256 * (THUMB_STEPS - thumb.drawn) / THUMB_STEPS);
+}
+
+long list_fade_thumb(const struct viewport *vp, int items, int first, int last,
+                     long since)
+{
+    const long fading = current_tick - since - THUMB_HOLD;
+    const int step = fading < 0 ? 0
+                     : (int)MIN(fading * THUMB_STEPS / THUMB_FADE, THUMB_STEPS);
+    const int shown = last - first;
+    if (step >= THUMB_STEPS || items <= 0 || shown <= 0 || shown >= items)
+        return -1;
+    /* as a list's thumb over its whole height (list_draw()) */
+    const int capsule = ui_metric(UI_METRIC_SCROLLBAR_CAPSULE);
+    const int thumb = MAX(THUMB_LEAST, vp->height * shown / items);
+    const int rest = items - shown;
+    const int ty = 2 + (vp->height - 4 - thumb) * MAX(MIN(first, rest), 0) / rest;
+    thumb_pixels(vp, vp->width - capsule - THUMB_EDGE, ty, capsule, thumb,
+                 256 * (THUMB_STEPS - step) / THUMB_STEPS);
+    const long next = since + THUMB_HOLD
+                      + (THUMB_FADE * (step + 1) + THUMB_STEPS - 1) / THUMB_STEPS;
+    return MAX(next - current_tick, 1);
 }
 #endif
 
@@ -988,6 +1057,27 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     const int nb_lines = list_get_nb_lines(list, screen);
     int draw_lines = nb_lines;
 
+    /* The theme's rows down to the list's foot (UI_METRIC_ROW_SPREAD): the
+       pixels left under the rows that fit go one each to the first rows, at
+       their top, as a part of the row over the rest of it (row_top), as a
+       row of two lines has its parts. Not in a list of rows of two lines,
+       nor of items of several, nor with the album's block or foot, which go
+       by the row; nor in one whose rows all scroll (scroll_all, as debug
+       screens' and plugins'): parts scroll in the one part_vps, and all but
+       one of its first rows stood still. Over the band of hints too: the
+       rows over it are where they are without it, and it starts under the
+       last row it leaves. It keeps LIST_HINT_BAND's height at least while
+       that is whole rows (7G's 72, three of 24): the room over it then has
+       the same pixels to spare */
+    int spread = 0;
+    if (screen == SCREEN_MAIN && ui_metric(UI_METRIC_ROW_SPREAD)
+        && !list->callback_get_subline && list->selected_size <= 1
+        && !list->block_rows && !list->foot_rows && !list->scroll_all)
+    {
+        const int fit = list_text_vp->height / list->line_height[screen];
+        spread = MIN(list_text_vp->height - fit * list->line_height[screen], fit);
+    }
+
     /* a list of hints: its rows, and the band below them to the end with the
        hint of the row selected. A row without one has the rows go on over the
        band, though the list scrolls as if it were there: no row moves as the
@@ -1001,7 +1091,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                : list->callback_get_hint(list->selected_item, list->data);
         if (hint && *hint)
         {
-            list_text_vp->height = nb_lines * list->line_height[screen];
+            list_text_vp->height = nb_lines * list->line_height[screen]
+                                   + MIN(nb_lines, spread);
             band.y = list_text_vp->y + list_text_vp->height;
             band.height = parent->y + parent->height - band.y;
         }
@@ -1416,8 +1507,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             if (has_bar && ui_metric(UI_METRIC_SELECTION_INK)
                 && !(style & STYLE_NAME_ONLY))
             {
-                bar.sel_top = list_text_vp->y + line * linedes.height + draw_offset;
-                bar.sel_bottom = bar.sel_top + linedes.height - 1;
+                bar.sel_top = list_text_vp->y + line * linedes.height
+                              + MIN(line, spread) + draw_offset;
+                bar.sel_bottom = bar.sel_top + linedes.height + (line < spread) - 1;
                 bar.sel_ground = linedes.line_color;
                 bar.sel_ink = linedes.text_color;
                 line_set_bar(&bar);
@@ -1477,7 +1569,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                     list->callback_get_item_icon(i, list->data) : Icon_NOICON;
 
 
-        list_info.y = line * row_h + draw_offset;
+        /* a row of the spread a pixel row higher at its top: what's on it
+           where it is on the others, below that */
+        const int extra = line < spread;
+        list_info.y = line * row_h + MIN(line, spread) + extra + draw_offset;
         list_info.is_selected = is_selected;
         list_info.item_indent = line_indent;
         list_info.line = i;
@@ -1485,7 +1580,24 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         list_info.dsp_text = entry_name;
         list_info.item_offset = item_offset;
         if (section_name)
-            list_group_ground(display, list_info.y, list_text_vp->width, row_h);
+            list_group_ground(display, list_info.y - extra, list_text_vp->width,
+                              row_h + extra);
+        if (extra)
+        {
+            /* that row the row's background, as its first part; the rest
+               its second, as the row's name (row_top) */
+            struct line_desc first = linedes;
+            first.style &= _STYLE_DECO_MASK;
+            first.value[0] = '\0';
+            first.scroll = false;
+            first.badge = false;
+            first.height = 1;
+            first.row_top = 0;
+            first.row_height = row_h + 1;
+            display->put_line(list_info.x, list_info.y - 1, &first, "");
+            linedes.row_top = 1;
+            linedes.row_height = row_h + 1;
+        }
 
         /* A row of two lines: the second line's part, its background or the
            selection's gradient there; the name's part over it, whose speaker
@@ -1615,6 +1727,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 #endif
         linedes.height = row_h;
         linedes.row_height = 0;
+        linedes.row_top = 0;
         linedes.text_dy = row_text_dy;
     }
     linedes.badge = false;

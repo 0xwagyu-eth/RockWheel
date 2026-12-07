@@ -374,7 +374,7 @@ enum ui_metric {
        middle, as 1.3's; 0 as wide as it is high at least, the letter by its
        advance */
     UI_METRIC_INITIAL_WIDTH,
-    UI_METRIC_INITIAL_RADIUS, /* its corners' radius, 1 to 11; 0 for 11 */
+    UI_METRIC_INITIAL_RADIUS, /* its corners' radius, 1 to 15; 0 for 11 */
     UI_METRIC_INITIAL_FLAT,   /* 1: its rows one tone, no lit top or dark foot */
     /* 1: a gradient selection's rows dithered to the screen's colours by a
        4x4 ordered dither, each pixel by its place on the screen (line.c),
@@ -433,6 +433,37 @@ enum ui_metric {
        dotted line, numbered under it, the needle the dial's whole height:
        Classic (7G)'s; 0 RockWheel's */
     UI_METRIC_RADIO_7G,
+    /* 1: Now Playing's lines that scroll (the skin's %s) scroll as a stock
+       5G's title with 1.3: forward, the text again 27 px after its end, 4 px
+       every 141 ms, still for 5 s at its start and after each pass
+       (skin_render.c np_marquee); Classic (5G)'s. 0 at Scroll Speed's pace */
+    UI_METRIC_NP_MARQUEE,
+    /* 1: the band of hints as a stock iPod classic's Settings pane: its
+       slate down the band's rows, the list's shadow over its top
+       (classic7g_hint_art.h), the text in UI_COLOUR_HINT_TEXT and each line
+       centred (list.c list_draw_hint()): Classic (7G)'s, the same in both
+       looks. 0 the band in UI_COLOUR_HINT_BAND, its lines from
+       UI_METRIC_HINT_X */
+    UI_METRIC_HINT_PANE,
+    /* Now Playing's views slide as a stock iPod's (wps.c view_slide(),
+       transition.c transition_begin_view()), the old one out to the left as
+       the new one comes in from the right: 1 a 5G's with 1.3, in 300 ms,
+       slow at both ends, the volume's strip coming at once and sliding
+       away; 2 a classic's with 2.0.5, in 270 ms, slowing to its end, the
+       volume's strip sliding both ways. The bar's views (the bar, the
+       scrubber, the stars, the speeds, the volume) slide the rows from
+       UI_METRIC_NP_STRIP_TOP down, what the skin draws over its backdrop
+       moving and the backdrop, a cover's reflection in it, staying; the
+       large cover's and the lyrics' all from UI_METRIC_NP_PAGE_TOP down,
+       under the title bar. 0 the views change at once */
+    UI_METRIC_NP_SLIDE,
+    UI_METRIC_NP_STRIP_TOP,
+    UI_METRIC_NP_PAGE_TOP,
+    /* 1: a list's rows down to its foot, as a classic's with 2.0.5: the
+       pixels left under the rows that fit go one each to the first rows, at
+       their top (gui/bitmap/list.c), 220 px as four rows of 25 and five of
+       24. 0 for rows all of one height */
+    UI_METRIC_ROW_SPREAD,
     UI_METRIC_COUNT
 };
 

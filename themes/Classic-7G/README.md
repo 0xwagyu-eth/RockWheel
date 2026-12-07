@@ -15,13 +15,15 @@ allow, in Classic's fonts (Inter):
   screen's name at the left, the play or pause sign and the battery at the
   right, the lock and Night Mode's moon beside them. The main menu's title is
   "iPod".
-- Lists in Inter Bold, rows of 24 px under the bar. The selected row is the
-  stock blue bar between a light line and a dark one. Rows of two lines, as
+- Lists in Inter Bold under the bar, their rows as stock's: a list's 220 px
+  as nine rows, the first four 25 px and the others 24. The selected row is
+  the stock blue bar between a light line and a dark one. Rows of two lines, as
   albums with their artist, are 36 px, with the cover at the left and a thin
   rule under each, the second line in the stock grey. A chevron on the rows
   of a menu that lead further. A setting's value stands beside its name in
   the stock blue. The scrollbar is the stock thin thumb with no track, which
-  shows as the list moves and fades soon after.
+  shows as the list moves and fades soon after. A setting's hint shows under
+  the rows on the slate of stock's Settings pane, in white, each line centred.
 - The main menu has a pane beside it, as stock's, which shows by the row
   selected:
   - Music: the albums' pictures one after another, each panning slowly
@@ -29,8 +31,7 @@ allow, in Classic's fonts (Inter):
   - Photos: a collage of the photos and their count, or the icon and
     "No Photos";
   - Extras: a map with a clock face whose hands show the time, and the date;
-  - Radio: the radio's icon, its sign and the frequency, the station's name
-    under them;
+  - Radio: the radio's icon, its sign and the frequency under it;
   - Settings: the iPod's name, the logo, the disk's bar and its free space;
   - Shuffle Songs: its icon and the count of songs;
   - while music plays, on the other rows: the cover over its shadow, the
@@ -96,13 +97,14 @@ radio's screen), their pictures in `wps/Classic-7G/` and
 Dark's rule (`make_dark_theme.py`): `Classic-7G-Dark.sbs`, `.wps` and `.fms`,
 the pictures in `wps/Classic-7G-Dark/` and `backdrops/Classic7G_bd_dark.bmp`.
 Its pictures of the ground under Now Playing's modes and stars are Classic
-Dark's. It also writes four headers the firmware draws from:
+Dark's. It also writes five headers the firmware draws from:
 `apps/gui/classic7g_glyphs.h`, the lists' chevron,
 `apps/gui/classic7g_clock.h`, the Extras clock's hands,
-`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar in both looks, and
+`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar in both looks,
 `apps/gui/classic7g_settings_art.h`, the dark title bar and the ground of
-Brightness and About, Brightness's box and About's band. Rebuild the firmware
-after they change.
+Brightness and About, Brightness's box and About's band, and
+`apps/gui/classic7g_hint_art.h`, the slate under the settings' hints and the
+list's shadow over it. Rebuild the firmware after they change.
 
 The pictures are drawn by `classic7g_art.py` (the title bar, its signs, the
 bars), `classic7g_note.py`, `classic7g_photos.py`, `classic7g_radio.py`,
@@ -153,8 +155,12 @@ rows, `apps/gui/bitmap/list.c`), `UI_METRIC_ROW_RULE`,
 `UI_METRIC_SELECTION_LINES`, `UI_METRIC_PANE_PLAIN_COVER`,
 `UI_METRIC_EXPLICIT_BADGE`, `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's motion,
 `apps/plugins/pictureflow/pictureflow.c`, and its title bar,
-`apps/gui/classic5g_power.c`) and `UI_METRIC_RADIO_7G` (the radio's dial
-and reflection, `apps/radio/radio_skin.c`). The skins use RockWheel's tags
+`apps/gui/classic5g_power.c`), `UI_METRIC_RADIO_7G` (the radio's dial
+and reflection, `apps/radio/radio_skin.c`), `UI_METRIC_ROW_SPREAD` (the rows
+of 25 px, `apps/gui/bitmap/list.c`), `UI_METRIC_HINT_PANE` (the hints on the
+pane, from `apps/gui/classic7g_hint_art.h`) and `UI_METRIC_NP_SLIDE`,
+`UI_METRIC_NP_STRIP_TOP` and `UI_METRIC_NP_PAGE_TOP` (Now Playing's views
+sliding as stock's, `apps/gui/transition.c`). The skins use RockWheel's tags
 `%LK` (Time in Title), `%LS` (the pane by the row), `%tu` (the radio
 tuned just now) and `%Cr` with its third value (the reflection's length).
 The Extras clock's hands are drawn into the viewport labelled `paneclock`

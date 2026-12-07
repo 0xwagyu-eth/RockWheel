@@ -9,17 +9,21 @@ writes themes/Classic-7G/.rockbox: wps/Classic-7G.sbs (the title bar over
 every list, and the main menu's pane), .wps (Now Playing) and .fms (the
 radio's screen), backdrops/Classic7G_bd.bmp and the pictures in
 wps/Classic-7G; and
-apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws, and
+apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws;
+apps/gui/classic7g_hint_art.h, the hints' band's ground, which list.c draws;
+and
 apps/gui/classic7g_clock.h, the Extras clock's hands, which
 skin_engine/pane_clock.c draws; apps/gui/classic7g_bar_art.h, Cover Flow's
 title bar, which classic5g_power.c draws; apps/gui/classic7g_settings_art.h,
-Brightness's and About's dark title bar, ground and Brightness's box, which
-classic5g_power.c and brightness_strip.c draw (classic7g_settings.py).
+Brightness's, Volume Limit's and About's dark title bar, ground and the box of
+the first two, which classic5g_power.c, brightness_strip.c and volume_limit.c
+draw (classic7g_settings.py).
 
 The places and colours are measured on a stock iPod classic's screens with
 2.0.5 (the radio pane's partly on the owner's photos of its screen); the drawings are ours (classic7g_art.py and the pane's icons,
 classic7g_note.py, classic7g_photos.py, classic7g_radio.py,
-classic7g_shuffle.py and classic7g_extras.py). The Settings pane's logo is the one of Classic's About
+classic7g_shuffle.py, classic7g_extras.py and Now Playing's signs,
+classic7g_np.py). The Settings pane's logo is the one of Classic's About
 Backdrop, moved onto this pane's ground, and so is About's (About Logo.bmp),
 at stock's size on About's ground: on a branch whose Classic has the
 neutral picture, run it again there. The Extras pane's map is drawn from
@@ -29,8 +33,12 @@ ne_110m_lakes.geojson by --natural-earth; without it the Extras picture
 already made is kept.
 
 Now Playing is Classic's (iClassic-Square.wps), with this theme's title bar
-and bar and an explicit song's E badge after its name: its texts, views and
-pictures as yet.
+and bar and an explicit song's E badge after its name: its texts and views,
+with stock's inks, stars, scrubber's knob and shuffle and repeat signs and
+their places (classic7g_np.py), and the Pitch view's tortoise and hare
+(pitch_glyphs.py) in those signs' ink and thin lines. Its idle clock, as
+stock's, is the firmware's to draw: the skin gives its line, font and colours,
+and its signs (classic7g_clock.py).
 
 The dark look, Dark Theme's, is made from the light one here too, by
 Classic Dark's rule (make_dark_theme.py): wps/Classic-7G-Dark.sbs, .wps and
@@ -50,8 +58,10 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import classic7g_art as A  # noqa: E402
+import classic7g_clock as CLOCK  # noqa: E402
 import classic7g_extras as EX  # noqa: E402
 import classic7g_note as NOTE  # noqa: E402
+import classic7g_np as NP  # noqa: E402
 import classic7g_photos as PHOTOS  # noqa: E402
 import classic7g_radio as RADIO  # noqa: E402
 import classic7g_settings as SETTINGS  # noqa: E402
@@ -59,6 +69,7 @@ import classic7g_shuffle as SHUFFLE  # noqa: E402
 import make_classic5g_theme as C5  # noqa: E402
 import make_dark_theme as MD  # noqa: E402
 import make_pane_shadow as PS  # noqa: E402
+import pitch_glyphs as PG  # noqa: E402
 from classic5g_art import dither565, lock  # noqa: E402
 from merge_fonts import Fnt, ink  # noqa: E402
 
@@ -75,6 +86,7 @@ GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_glyphs.h')
 CLOCK_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_clock.h')
 BAR_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_bar_art.h')
 SETTINGS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_settings_art.h')
+HINT_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_hint_art.h')
 HEADER = '# Made by themes/tools/make_classic7g_theme.py; not edited here.\n'
 
 W, H = 320, 240
@@ -88,6 +100,7 @@ LEVEL_FONT = '14-Inter-Bold'    # Battery Percentage
 TIMES_FONT = '18-Inter-Bold'    # Now Playing's times
 NUMERAL_FONT = '14-Inter-Medium'  # the Extras clock's numerals, 8 px digits as stock's
 PANE_TEXT = 'ffffff'
+INFO_INK = '393C39'         # Now Playing's artist, album and count, stock's one dark grey
 
 
 class Font:
@@ -165,6 +178,33 @@ CLASSIC_COVER = (12, 41)
 NP_SPILL = 12               # how far past the space a turned cover goes (skin_display.c ART_SPILL)
 # its reflection: 0.51 of the cover at its top, fading as stock's over 74 rows to the screen's foot (%Cr)
 NP_REFLECTION = (80, 130, 74)
+# the lyrics view's header, as stock's: the firmware draws it over the first lines of the lyrics' viewport and
+# scrolls it with them (skin_display.c skin_lyrics_head_draw()); never shown by the skin. "lyricshead" its rows,
+# four of the lyrics' 18; the cover in 55 x 55 at (8, 33), the album and the artist in black over the stars,
+# as Now Playing's, from x 79; the thumb that fades once the wheel moves them at x 314-317, as stock's
+LYRICS_HEAD = ('# the lyrics view\'s header, which the WPS code draws over the lyrics\' first lines and scrolls with\n'
+               '# them: its rows, the cover, the album, the artist and the stars; and the thumb beside them, which\n'
+               '# fades once the wheel moves them. Never shown here\n'
+               '%%Vl(lyricshead,8,%d,304,72,-)\n'
+               '%%Vl(lyricscover,8,33,55,55,-)\n'
+               '%%Vl(lyricsalbum,78,30,230,18,7)%%Vf(000000)\n'
+               '%%Vl(lyricsartist,78,47,230,18,3)%%Vf(000000)\n'
+               '%%Vl(lyricsstars,78,65,66,13,-)\n'
+               '%%Vl(lyricsbar,312,%d,7,%d,-)\n' % (BAR + 5, BAR + 5, H - BAR - 5))
+# the idle clock, as stock's: the firmware draws it a minute after the light goes out while music plays on
+# battery, over all of the screen (wps.c, skin_display.c skin_idle_clock_draw()); never shown by the skin.
+# "idleclock" the time's line, centred, in 71-Nimbus-Clock (make_clock_font.py) on a baseline at row 122, its
+# ink and ground the clock's; the signs (classic7g_clock.py) where stock's are
+CLOCK_FONT = '71-Nimbus-Clock.fnt'
+IDLE_CLOCK = ('# the idle clock, which the WPS code draws over all of the screen a minute after the light goes\n'
+              '# out while music plays on battery: the time, the play sign, and the battery, its charge and\n'
+              '# the room left drawn at its level. Never shown here\n'
+              '%%Vl(idleclock,0,53,320,71,%d)%%Vf(000000)%%Vb(FFFFFF)\n'
+              '%%xl(idleplay,Idle Play.bmp,88,151)\n'
+              '%%xl(idlebattery,Idle Battery.bmp,160,150)\n'
+              '%%xl(idlecharge,Idle Charge.bmp,164,154)\n'
+              '%%xl(idleroom,Idle Room.bmp,164,154)\n')
+CLOCK_FONT_ID = 8
 
 
 def backdrops():
@@ -212,7 +252,8 @@ def playing_frames(bar):
 def bar_pictures():
     C5.write_bmp32(os.path.join(ART, 'Status Battery.bmp'), BATTERY_FRAMES)
     C5.write_bmp16(os.path.join(ART, 'Status Playing.bmp'), rows_of(playing_frames(A.title_bar(W))))
-    C5.write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [lock()])
+    C5.write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [A.hold_lock()])
+    C5.write_bmp32(os.path.join(ART, 'Radio Hold.bmp'), [lock()])
     C5.write_bmp32(os.path.join(ART, 'Status Night.bmp'), [C5.MOON])
     C5.write_bmp32(os.path.join(ART, 'Status Radio.bmp'), [RADIO.title_sign_rgba()])
 
@@ -378,11 +419,49 @@ def pane_pictures(natural_earth):
     return (x0, y0), cover_shadow()
 
 
+def write565(name, a, folder=None):
+    """an opaque picture (h, w, 3) floats, each pixel the nearest RGB565 colour: no dither, a row of one colour
+    stays one"""
+    a = np.clip(np.round(np.asarray(a, float)), 0, 255).astype(int)
+    r, g, b = (a[..., 0] * 31 + 127) // 255, (a[..., 1] * 63 + 127) // 255, (a[..., 2] * 31 + 127) // 255
+    q = np.stack([(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)], -1)
+    C5.write_bmp16(os.path.join(folder or ART, name), rows_of(q))
+
+
+def pitch_pictures():
+    """the Pitch view's tortoise and hare (pitch_glyphs.py) at Classic's heights, as lines a pixel wide, and
+    Normal's mark at Classic's share, in the shuffle and repeat signs' ink: name -> (h, w, 4) uint8"""
+    out = {}
+    for name, (w, h, rows), share in (('Pitch Slower.bmp', PG.render(PG.TORTOISE, 12, True), 255),
+                                      ('Pitch Faster.bmp', PG.render(PG.HARE, 16, True), 255),
+                                      ('Pitch Normal.bmp', PG.triangle(4), 150)):
+        a = np.zeros((h, w, 4), np.uint8)
+        a[..., :3] = NP.INK
+        a[..., 3] = np.asarray(rows, int) * share // 255
+        a[a[..., 3] == 0] = 0
+        out[name] = a
+    return out
+
+
+def np_signs():
+    """Now Playing's pictures drawn as stock's (classic7g_np.py) and the Pitch view's: name -> frames"""
+    shuffle, repeats = NP.mode_signs()
+    out = {'Ratings.bmp': NP.ratings_strip(), 'Ratings RTL.bmp': NP.ratings_strip(True),
+           'Stars.bmp': NP.stars_strip(), 'Stars RTL.bmp': NP.stars_strip(True), 'Scrub Knob.bmp': [NP.knob()],
+           'Shuffle Icon.bmp': [shuffle], 'Repeat Icon.bmp': repeats}
+    out.update((name, [a]) for name, a in pitch_pictures().items())
+    return out
+
+
 def np_pictures():
     # the bar's fill and its track, each with its reflection, which the bars of the views draw over the
-    # cover's reflection
-    write16('Bar Fill.bmp', A.np_bar(True), A.NP_BAR_X0, A.NP_BAR_Y)
-    write16('Bar Track.bmp', A.np_bar(False), A.NP_BAR_X0, A.NP_BAR_Y)
+    # cover's reflection; its rows flat, as stock's
+    write565('Bar Fill.bmp', A.np_bar(True))
+    write565('Bar Track.bmp', A.np_bar(False))
+    for name, frames in np_signs().items():
+        C5.write_bmp32(os.path.join(ART, name), frames)
+    for name, a in CLOCK.pictures().items():
+        C5.write_bmp32(os.path.join(ART, name), [a])
 
 
 def bmp_size(name):
@@ -395,33 +474,46 @@ def bmp_size(name):
 # --- the title bar -------------------------------------------------------------------
 BATTERY = '%?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<' + \
     '|'.join(['%xd(Bd)'] + ['%%xd(B%s)' % chr(ord('d') + i) for i in range(21)] + ['%xd(Bx)'] * 2) + '>>'
-PLAYING = '%?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>'
+PLAYING = '%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>'
 LEVEL_W = 34                # Battery Percentage's room, "100%" and a little
+HOLD_GAP = (6, 4)           # Hold's lock so far left of the play glyph's box, as stock's, or of Night Mode's moon
 
 
 def bar_layout(x1):
     """the places of the bar's glyphs for a bar ending before x1: the battery, the level's room, the play
-    glyph's box (without and with the level), the moon (the same), and where the title ends in each case"""
+    glyph's box (without and with the level), the moon (the same), Hold's lock left of the play glyph or of the
+    moon (the same), and where the title ends in each case"""
     bx = x1 - 31
     level_x = bx - 3 - LEVEL_W
     play = (x1 - 49 - 2, level_x - 13 - 2)
     mw, mh = C5.MOON.shape[1], C5.MOON.shape[0]
     moon = tuple(p - 2 - mw for p in play)
+    hold = tuple(p - HOLD_GAP[0] - A.HOLD_W for p in play)
+    hold_moon = tuple(m - HOLD_GAP[1] - A.HOLD_W for m in moon)
     return {'bat': bx, 'level': level_x, 'play': play, 'moon': moon, 'moon_y': (BAR - 1 - mh) // 2,
-            'title': (play[0] - 4, play[1] - 4), 'title_moon': (moon[0] - 4, moon[1] - 4)}
+            'hold': hold, 'hold_moon': hold_moon,
+            'title': (play[0] - 4, play[1] - 4), 'title_moon': (moon[0] - 4, moon[1] - 4),
+            'title_hold': (hold[0] - 4, hold[1] - 4), 'title_hold_moon': (hold_moon[0] - 4, hold_moon[1] - 4)}
 
 
 def glyph_choice(play, radio):
-    """the play glyph's viewport, or while the radio plays (unless Hold is on) the radio's sign's"""
-    return '%%?mh<%%Vd(%s)|%%?if(%%mp, =, 8)<%%Vd(%s)|%%Vd(%s)>>' % (play, radio, play)
+    """the play glyph's viewport, or while the radio plays the radio's sign's"""
+    return '%%?if(%%mp, =, 8)<%%Vd(%s)|%%Vd(%s)>' % (radio, play)
+
+
+def title_choice(p, s):
+    """the title's viewport with Battery Percentage (p 'p') or without (p ''), Night Mode's moon, and under Hold
+    the lock left of the moon or of the play glyph, the title then ending before it"""
+    return ('%?nN<%?mh<%Vd(tk{p}n{s})%Vd(lk{p}n{s})|%Vd(t{p}n{s})>%Vd(moon{p}{s})'
+            '|%?mh<%Vd(tk{p}{s})%Vd(lk{p}{s})|%Vd(t{p}{s})>>').format(p=p, s=s)
 
 
 def bar_choice(s):
-    """the viewports shown for the bar's state: Battery Percentage, Night Mode"""
-    return ('%%?St(battery percentage)<%%?nN<%%Vd(tpn%s)%%Vd(moonp%s)|%%Vd(tp%s)>%%Vd(level%s)' % ((s,) * 4) +
+    """the viewports shown for the bar's state: Battery Percentage, Night Mode, Hold"""
+    return ('%?St(battery percentage)<' + title_choice('p', s) + '%Vd(level' + s + ')' +
             glyph_choice('playp' + s, 'radiop' + s) +
-            '|%%?nN<%%Vd(tn%s)%%Vd(moon%s)|%%Vd(t%s)>' % ((s,) * 3) + glyph_choice('play' + s, 'radio' + s) +
-            '>%%Vd(bat%s)' % s)
+            '|' + title_choice('', s) + glyph_choice('play' + s, 'radio' + s) +
+            '>%Vd(bat' + s + ')')
 
 
 def bar_lines(x1, s, title, fonts=(2, 3)):
@@ -431,7 +523,9 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
     y = 13 - TITLE.base()          # the title's capitals' foot on row 13, as stock's
     out = []
     for label, right in (('t', L['title'][0]), ('tn', L['title_moon'][0]), ('tp', L['title'][1]),
-                         ('tpn', L['title_moon'][1])):
+                         ('tpn', L['title_moon'][1]), ('tk', L['title_hold'][0]),
+                         ('tkn', L['title_hold_moon'][0]), ('tkp', L['title_hold'][1]),
+                         ('tkpn', L['title_hold_moon'][1])):
         out += ['%%Vl(%s%s,6,%d,%d,%d,%d)%%Vf(000000)' % (label, s, y, right - 6, TITLE.f.height, fonts[0]),
                 title]
     out += ['%%Vl(bat%s,%d,3,%d,%d,-)' % (s, L['bat'], A.BATTERY_W, A.BATTERY_H), BATTERY]
@@ -441,10 +535,15 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
             '%aR%?bl<|%bl%%>']
     for label, x in (('play', L['play'][0]), ('playp', L['play'][1])):
         out += ['%%Vl(%s%s,%d,1,%d,%d,-)' % (label, s, x, A.GLYPH_BOX, A.GLYPH_BOX), PLAYING]
-    # the radio's sign, its right edge where the play glyph's tip is (3 px in from its box's end)
+    # the radio's sign, its ink's right edge where the play glyph's tip is (3 px in from its box's end), its
+    # plate a pixel round it
     sh, sw = RADIO.title_sign_rgba().shape[:2]
     for label, x in (('radio', L['play'][0]), ('radiop', L['play'][1])):
-        out += ['%%Vl(%s%s,%d,4,%d,%d,-)' % (label, s, x + A.GLYPH_BOX - 3 - sw, sw, sh), '%xd(rtb)']
+        out += ['%%Vl(%s%s,%d,3,%d,%d,-)' % (label, s, x + A.GLYPH_BOX - 1 - sw, sw, sh), '%xd(rtb)']
+    # Hold's lock, from row 3 as stock's
+    for label, x in (('lk', L['hold'][0]), ('lkn', L['hold_moon'][0]), ('lkp', L['hold'][1]),
+                     ('lkpn', L['hold_moon'][1])):
+        out += ['%%Vl(%s%s,%d,3,%d,%d,-)' % (label, s, x, A.HOLD_W, A.HOLD_H), '%xd(h)']
     mw, mh = C5.MOON.shape[1], C5.MOON.shape[0]
     for label, x in (('moon', L['moon'][0]), ('moonp', L['moon'][1])):
         out += ['%%Vl(%s%s,%d,%d,%d,%d,-)' % (label, s, x, L['moon_y'], mw, mh), '%xd(N)']
@@ -454,9 +553,7 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
 # a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a
 BAR_PICTURES = ['%xl(B,Status Battery.bmp,0,0,24)',
                 '%xl(P,Status Playing.bmp,0,0,2)',
-                # the lock in the play glyph's box, its middle
-                '%%xl(h,Status Hold.bmp,%d,%d)' % ((A.GLYPH_BOX - lock().shape[1]) // 2,
-                                                  (A.GLYPH_BOX - lock().shape[0]) // 2),
+                '%xl(h,Status Hold.bmp,0,0)',
                 '%xl(N,Status Night.bmp,0,0)',
                 '%xl(rtb,Status Radio.bmp,0,0)']
 
@@ -500,13 +597,11 @@ def pane_lines():
     rx0, ry0, rx1, ry1 = RADIO.BOX
     sign_x, num_x, num_w = radio_caption()
     out += ['# the radio: its icon; under it the sign and the frequency, set from its left in a box as wide as',
-            '# "108.0", the pair in the middle of the pane as if it were that; the station\'s name (its own, else a',
-            '# favourite\'s) under them',
+            '# "108.0", the pair in the middle of the pane as if it were that; as stock\'s, no station\'s name',
             '%xl(R,Radio Icon.bmp,0,0)', '%%Vl(radioicon,%d,%d,%d,%d,-)' % (rx0, ry0, rx1 - rx0, ry1 - ry0),
             '%xd(R)', '%xl(rsg,Radio Sign.bmp,0,0)',
             '%%Vl(radiosign,%d,%d,20,16,-)' % (sign_x, RADIO.CAPTION_TOP + 1), '%xd(rsg)',
-            text_vp('radiofreq', num_x, RADIO_CAPTION_CAP, num_w, LIST, 1, PANE_TEXT), '%aL%tf',
-            text_vp('radioname', 166, RADIO_NAME_CAP, 148, TITLE, 2, PANE_TEXT), '%s%ac%?ty<%ty|%?Tn<%Tn|>>']
+            text_vp('radiofreq', num_x, RADIO_CAPTION_CAP, num_w, LIST, 1, PANE_TEXT), '%aL%tf']
     # Music: the albums' pictures one after another, panning behind the pane, drawn by the firmware into the
     # viewport labelled slideshow (apps/gui/skin_engine/menu_slideshow.c)
     out += ['# Music: the slideshow of the albums\' pictures, or the note and the songs without any',
@@ -538,7 +633,7 @@ def pane_lines():
 # option
 DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
 NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>'
-RADIO_PANE = '%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)'
+RADIO_PANE = '%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)'
 # by the row (%LS): Settings, Extras, Photos, Radio, Music (its slideshow, or without a picture the note and the
 # library's songs), Shuffle Songs; any other row the song playing, or the note and the library's songs
 PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)'
@@ -558,7 +653,8 @@ def sbs():
              '# Classic (7G)\'s title bar over every list, as a stock iPod classic\'s with 2.0.5: its',
              '# gradient and line in the backdrop, the title in Inter Bold 17 from x 6, its capitals\' foot on',
              '# row 13, cut 4 px before the play glyph; the battery 31 px from the bar\'s end, play or pause',
-             '# 18 px left of it; Battery Percentage left of the battery, Night Mode\'s moon left of the play glyph.',
+             '# 18 px left of it; Battery Percentage left of the battery, Night Mode\'s moon left of the play glyph,',
+             '# Hold\'s lock left of them, the title then cut 4 px before it.',
              '# The main menu\'s list is 160 px wide, the pane right of it the whole height (the backdrop,',
              '# with the list\'s shadow over it); every other list the whole width (Wide Backdrop.bmp).',
              '%wd',
@@ -580,9 +676,8 @@ def sbs():
 
 # --- the Radio pane's caption and the Radio screen ---------------------------------------
 # The pane's frequency in the lists' font, the nearest of Classic's to stock's Bold 23 (its digits 11 rows to
-# stock's 17), its capitals in the middle of the sign's 16 rows; the station's name in the title's font under them
+# stock's 17), its capitals in the middle of the sign's 16 rows
 RADIO_CAPTION_CAP = 206
-RADIO_NAME_CAP = 226
 
 
 def radio_caption():
@@ -601,10 +696,10 @@ def radio_caption():
 RADIO_DIGITS_FONT = '84-Inter-Digits'
 RADIO_DIGITS = Fnt(os.path.join(FONTS, RADIO_DIGITS_FONT + '.fnt'))
 RADIO_FOOT = 132            # the digits' and "MHz"'s last full row, as stock's
-RADIO_REFLECTION = 2 + 40   # the rows under it that the firmware draws: the shadow's, the reflection's
+RADIO_REFLECTION = 40       # the reflection's rows under it, which the firmware draws (radio_skin.c REFLECT_ROWS)
 DIAL_BAND = (204, 36)       # the band's rows, the dial's viewport (radio_skin.c dial_7g)
 DIAL_X = (1, 318)           # the dial's viewport's columns: its ticks from x 20 to 300, 14 px a MHz, as stock's
-NEEDLE = 'C89623'           # stock's needle's orange, its brighter column's on the average (it fades upwards)
+NEEDLE = 'C89623'           # a favourite's mark's orange (the firmware draws the needle in stock's gradient)
 TICKS = '949294'            # stock's ticks' grey, the numbers' too
 RADIO_VOLUME = ('Radio Volume Track.bmp', 'Radio Volume Fill.bmp', 'Radio Volume Low.bmp',
                 'Radio Volume High.bmp')
@@ -643,10 +738,10 @@ def fms():
              '# Settings\' own screens, the frequency large and white, mirrored under it, and the dark band',
              '# under them. The firmware draws the frequency, its reflection and the dial into the viewports',
              '# "freq" and "dial" (apps/radio/radio_skin.c, as UI_METRIC_RADIO_7G has them), in the colours',
-             '# of those and of "unit", "fav" and "needle", which are only read. On the band: the dial while',
-             '# the frequency changes and 3.1 s after (%tu), as stock\'s; the volume while it changes, its',
-             '# track Brightness\'s, a speaker each side; Select: the station\'s name and its text (RDS), as',
-             '# on Classic\'s strip. In the title bar the sign while it plays, pause in standby.',
+             '# of those and of "unit" and "fav", which are only read, the needle in stock\'s gradient. On the',
+             '# band: the dial while the frequency changes and 3.1 s after (%tu), as stock\'s; the volume while',
+             '# it changes, its track Brightness\'s, a speaker each side; Select: the station\'s name and its',
+             '# text (RDS), as on Classic\'s strip. In the title bar the sign while it plays, pause in standby.',
              '%wd',
              '%X(Radio Backdrop.bmp)',
              '%%Fl(2,%s.fnt)' % TITLE_FONT,
@@ -655,7 +750,7 @@ def fms():
              '%Fl(5,35-Inter-Unit.fnt)',
              '%xl(B,Radio Battery.bmp,0,0,24)',
              '%xl(S,Radio Status.bmp,0,0,2)',
-             '%%xl(h,Status Hold.bmp,%d,%d)' % ((sw - lock_w) // 2, (sh - lock_h) // 2),
+             '%%xl(h,Radio Hold.bmp,%d,%d)' % ((sw - lock_w) // 2, (sh - lock_h) // 2),
              '%xl(N,Status Night.bmp,0,0)',
              '# (an image\'s label of one or two characters is read as a label and a subimage\'s letter)',
              '%%xl(vtrack,%s,0,0)' % RADIO_VOLUME[0],
@@ -678,9 +773,8 @@ def fms():
              '%%Vl(freq,0,%d,%d,%d,4)%%Vf(FFFFFF)%%Vb(FFFFFF)' % (freq_y, W, RADIO_FOOT + RADIO_REFLECTION - freq_y + 1),
              '%Vl(unit,0,0,1,1,5)%Vf(FFFFFF)%Vb(FFFFFF)',
              '%%Vl(fav,0,0,1,1,-)%%Vf(%s)%%Vb(%s)' % (NEEDLE, NEEDLE),
-             '# the dial on the band, its numbers in Bold 14, and the needle',
+             '# the dial on the band, its numbers in Bold 14',
              '%%Vl(dial,%d,%d,%d,%d,3)%%Vf(%s)%%Vb(%s)' % (dx, by, dw, bh, TICKS, TICKS),
-             '%%Vl(needle,0,0,1,1,-)%%Vf(%s)%%Vb(%s)' % (NEEDLE, NEEDLE),
              '# the station\'s name (RDS), or a favourite\'s, over its text (RadioText); the first viewport',
              '# of each clears the band',
              '%%Vl(rds,0,%d,%d,%d,-)' % (by, W, bh),
@@ -708,6 +802,17 @@ def replace_once(s, old, new):
     return s.replace(old, new)
 
 
+def top_split(s):
+    """a conditional's branches, s split at its '|'s outside any nested <...>"""
+    out, depth, start = [], 0, 0
+    for i, c in enumerate(s):
+        depth += {'<': 1, '>': -1}.get(c, 0)
+        if c == '|' and depth == 0:
+            out.append(s[start:i])
+            start = i + 1
+    return out + [s[start:]]
+
+
 def wps():
     s = open(os.path.join(CLASSIC, 'iClassic-Square.wps')).read()
     s = s[s.index('#\n# WPS File\n') + len('#\n# WPS File\n'):]
@@ -728,7 +833,9 @@ def wps():
     end_mark = '%Vl(nightnum1i,231,4,16,16,-)\n%xd(N)\n'
     end = s.index(end_mark) + len(end_mark)
     bar = ['# the title bar, as the lists\'']
-    bar += [bar_choice('w')] + BAR_PICTURES + bar_lines(W, 'w', '%al%?LK<' + TIME + '|%s%Sx(Now Playing)>',
+    # in the lyrics view the song's name, as stock's (%if takes %mw's number, the view's + 1: the lyrics' 4)
+    title = '%?if(%mw, =, 4)<%s%?it<%it|%fn>|%s%Sx(Now Playing)>'
+    bar += [bar_choice('w')] + BAR_PICTURES + bar_lines(W, 'w', '%al%?LK<' + TIME + '|' + title + '>',
                                                         (font_number(s, TITLE), font_number(s, LEVEL)))
     s = s[:start] + '\n'.join(bar) + '\n' + s[end:]
     # the bar and its views
@@ -748,23 +855,81 @@ def wps():
     s = replace_once(s, '%Vl(volume,273,203,21,21,-)', '%Vl(volume,277,203,21,21,-)')
     s = replace_once(s, '%Vl(volume,34,204,13,19,-)', '%Vl(volume,30,204,13,19,-)')
     s = replace_once(s, '%Vl(volume,58,225,204,13,2)', '%%Vl(volume,%d,226,%d,13,2)' % (A.NP_BAR_X0, bw))
+    # the scrubber's without its fill, as stock's: the track its fill too
+    s = replace_once(s, '# scrubber: the progress bar with a slider, the wheel moves it\n',
+                     '# scrubber: the bar\'s track without its fill, as stock\'s, and a slider, the\n'
+                     '# wheel moves it\n')
     s = replace_once(s, '%Vl(scrub,0,206,320,23,2)%Vf(000000)\n'
                         '%pb(58,0,204,23,PB.bmp,slider,K,slidercentre,times,0,inset,8,14)',
                      '%%Vl(scrub,0,%d,320,%d,%d)%%Vf(000000)\n'
-                     '%%pb(%d,0,%d,%d,Bar Fill.bmp,backdrop,track,slider,K,slidercentre,times,%d,inset,8,14)'
+                     '%%pb(%d,0,%d,%d,Bar Track.bmp,backdrop,track,slider,K,slidercentre,times,%d,inset,8,14)'
                      % (A.NP_BAR_Y, A.NP_BAR_ROWS, times, A.NP_BAR_X0, bw, A.NP_BAR_ROWS, t))
     s = replace_once(s, '%Vl(chapter,12,225,296,13,2)', '%Vl(chapter,12,226,296,13,2)')
     s = replace_once(s, '%Vl(chapterscrub,48,225,224,13,2)', '%Vl(chapterscrub,48,226,224,13,2)')
     s = replace_once(s, '%Vl(hints,16,225,26,13,-)', '%Vl(hints,16,226,26,13,-)')
     s = replace_once(s, '%Vl(hints,278,225,26,13,-)', '%Vl(hints,278,226,26,13,-)')
-    # the rating's stars in the bar's place, 4 px further right in it
-    s = replace_once(s, '%xl(T,Stars.bmp,0,0,6)', '%xl(T,Stars.bmp,4,0,6)')
-    s = replace_once(s, '%xl(t,Stars RTL.bmp,0,0,6)', '%xl(t,Stars RTL.bmp,4,0,6)')
-    s = re.sub(r'%xl\((hs[lr]\d),(Half Star(?: RTL)?\.bmp),(\d+),3\)',
-               lambda m: '%%xl(%s,%s,%d,3)' % (m.group(1), m.group(2), int(m.group(3)) + 4), s)
-    # over the cover's reflection, as stock's
-    s = replace_once(s, '%Vl(rating,58,206,204,24,-)\n',
-                     '%%Vl(rating,%d,%d,%d,%d,-)\n' % (A.NP_BAR_X0, A.NP_BAR_Y, bw, A.NP_BAR_ROWS))
+    # the rating view: stock's stars, half stars drawn in their frames (classic7g_np.py), over the bar's place
+    # and the cover's reflection
+    start = s.index('# rating: whole stars in place of the progress bar')
+    vp = s.index('%Vl(rating,58,206,204,24,-)\n', start)
+    end = s.index('\n', vp + len('%Vl(rating,58,206,204,24,-)\n')) + 1     # the line after it, the choice
+    frames = '|'.join('%%xd(T%s)' % chr(ord('a') + i) for i in range(11))
+    x = NP.BIG_X0 - A.NP_BAR_X0
+    s = s[:start] + '\n'.join([
+        '# rating: stock\'s stars in the bar\'s place, over its reflection\'s, a frame for',
+        '# each rating by halves (%rr); the wheel sets them; right to left (%Sr) their',
+        '# mirror, set from the right',
+        '%%xl(T,Stars.bmp,%d,0,11)' % x, '%%xl(t,Stars RTL.bmp,%d,0,11)' % x,
+        '%%Vl(rating,%d,%d,%d,%d,-)' % (A.NP_BAR_X0, NP.BIG_Y0, bw, NP.BIG_H),
+        '%?Sr<%?rr<' + frames.replace('(T', '(t') + '>|%?rr<' + frames + '>>']) + '\n' + s[end:]
+    # the details: the artist, album and count in one dark grey, as stock's
+    s, n = re.subn(r'^(%Vl\((?:s[01][01][np]?|e|b[01][01]),[^)]*\))%Vf\((?:666666|767676)\)',
+                   r'\g<1>%Vf(' + INFO_INK + ')', s, flags=re.M)
+    assert n == 34, n
+    # the rating view keeps the small stars, as stock's: its details the normal view's
+    s = replace_once(s, '# rating view leaves the small stars out, the speed view a book\'s speed:\n'
+                        '# neither moves as it is set\n',
+                     '# speed view leaves a book\'s speed out, so that it doesn\'t move as it is set;\n'
+                     '# the rating view keeps the small stars, as stock\'s; with Rating\'s Rated their\n'
+                     '# row is kept, set or not, as stock\'s, so the details stay as a star is set\n')
+    head_ = '%?if(%mw, <, 3)<'
+    line = next(t for t in s.split('\n') if t.startswith(head_ + '%?kk<'))
+    normal, rest = line[len(head_):].split('|%?mw<||%?C<|', 1)
+    assert rest.startswith(normal + '>||') and rest.endswith('>>')
+    rating, speed = top_split(rest[len(normal) + 3:-2])
+    line_ = head_ + normal + '|%?mw<||%?C<|' + normal + '>||' + normal + '|' + speed + '>>'
+    # with Rating's Rated, the stars' row kept whether a star is set or not, as stock's: the details don't move
+    # as the song is rated (stock 2.0.5, an unrated song's normal and rating views and one star set)
+    for no, yes in (('s01', 's11'), ('s00', 's10')):
+        for tail in ('%?kp<%Vd({0}p)|%Vd({0}n)>', '%Vd({0}n)'):
+            a, b = '%Vd({0})'.format(no) + tail.format(no), '%Vd({0})'.format(yes) + tail.format(yes)
+            line_ = line_.replace('%?rr<' + a + '|' + b + '>', b)
+    assert '%?rr<' not in line_
+    s = replace_once(s, line, line_)
+    # the small stars: the set ones only, 3 px lower than Classic's (classic7g_np.py)
+    s = replace_once(s, '# the details; five stars of the Ratings picture, the set ones over the outlines;\n'
+                        '# right to left (%Sr) their mirror, make_rtl_stars.py\'s, at the column\'s other\n'
+                        '# end and set from the right, in the same viewport, as wide as the column\n',
+                     '# the details; the set stars of the Ratings picture, as stock\'s; right to left\n'
+                     '# (%Sr) their mirror at the column\'s other end, set from the right, in the same\n'
+                     '# viewport, as wide as the column\n')
+    sw = 308 - NP.SMALL_X0
+    s = replace_once(s, '%xl(q,Ratings RTL.bmp,84,0,11)', '%%xl(q,Ratings RTL.bmp,%d,0,11)' % (sw - NP.SMALL_W))
+    for vp, y in (('s10', NP.SMALL_Y0), ('s11', NP.SMALL_Y0 - 10)):
+        s = replace_once(s, '%%Vl(%s,160,%d,148,13,-)' % (vp, y - 3),
+                         '%%Vl(%s,%d,%d,%d,13,-)' % (vp, NP.SMALL_X0, y, sw))
+    # the shuffle and repeat signs at stock's places (classic7g_np.py)
+    s = replace_once(s, '# repeat and shuffle under the status bar\'s right end, ending where the battery does\n',
+                     '# repeat and shuffle under the title bar\'s right end, as stock\'s; shuffle left of\n'
+                     '# repeat when both show\n')
+    # Shuffle Albums with shuffle's sign, as stock's: %pa is never set (skin_tokens.c), its picture not needed
+    s = replace_once(s, '%xl(A,Status Shuffle Albums.bmp,3,2)\n', '')
+    assert s.count('%?pa<%xd(A)|%xd(S)>') == 5
+    s = s.replace('%?pa<%xd(A)|%xd(S)>', '%xd(S)')
+    s = replace_once(s, '%Vl(mode1,297,25,19,20,-)',
+                     '%%Vl(mode1,%d,%d,%d,%d,-)' % (NP.SIGN_X0, NP.SIGN_Y0, NP.SIGN_W, NP.SIGN_H))
+    s = replace_once(s, '%Vl(mode2,274,25,19,20,-)',
+                     '%%Vl(mode2,%d,%d,%d,%d,-)' % (NP.SIGN_X0 - NP.SHUFFLE_W, NP.SIGN_Y0, NP.SHUFFLE_W, NP.SIGN_H))
     # the cover: its space, its reflection to the screen's foot, and the room round it cleared without a
     # cover, above the reflection's rows, which the firmware keeps in the backdrop
     nx, ny, n = NP_COVER
@@ -788,7 +953,11 @@ def wps():
                         '%xl(F,Art Mask.bmp,0,0)\n%xl(G,Art Mask.bmp,260,0)\n%Vl(bigart,0,24,320,216,-)\n'
                         '# 200x200, the size Finder makes the covers in, so nothing is scaled, in the\n'
                         '# middle of the rows under the status bar\n%Cl(60,8,200,200,c,c)\n%Cd%xd(F)%xd(G)\n', '')
-    s = replace_once(s, '%Vl(lyrics,8,29,304,207,5)', '%%Vl(lyrics,8,%d,304,%d,5)' % (BAR + 5, H - BAR - 5))
+    s = replace_once(s, '%Vl(lyrics,8,29,304,207,5)%Vf(000000)\n',
+                     '%%Vl(lyrics,8,%d,304,%d,5)%%Vf(000000)\n' % (BAR + 5, H - BAR - 5)
+                     + LYRICS_HEAD + IDLE_CLOCK % CLOCK_FONT_ID)
+    s = replace_once(s, '%Fl(7,17-Inter-Bold.fnt)\n',
+                     '%%Fl(7,17-Inter-Bold.fnt)\n%%Fl(%d,%s)\n' % (CLOCK_FONT_ID, CLOCK_FONT))
     s = replace_once(s, '%Vl(speed,51,206,218,23,-)\n%kb(7,0,204,23,PB.bmp,mark,normal)',
                      '%%Vl(speed,%d,%d,%d,%d,-)\n%%kb(7,0,%d,%d,Bar Fill.bmp,backdrop,track,mark,normal)'
                      % (A.NP_BAR_X0 - 7, A.NP_BAR_Y, bw + 14, A.NP_BAR_ROWS, bw, A.NP_BAR_ROWS))
@@ -799,12 +968,10 @@ def wps():
 
 
 # Classic's Now Playing pictures this one draws as Classic does
-CLASSIC_PICTURES = ['Pitch Faster.bmp', 'Pitch Normal.bmp', 'Pitch Slower.bmp', 'Ratings RTL.bmp', 'Ratings.bmp',
-                    'Repeat Icon.bmp', 'Scrub Hints.bmp', 'Shuffle Icon.bmp',
-                    'Status Shuffle Albums.bmp', 'Volume Lock.bmp', 'Volume Right.bmp']
+CLASSIC_PICTURES = ['Scrub Hints.bmp', 'Volume Lock.bmp', 'Volume Right.bmp']
 # and those that lie over the cover's reflection, which Classic draws on its ground: their ink with alpha, so
 # that the reflection shows round them (unblended from the ground under each row, its first pixel)
-CLASSIC_OVER_REFLECTION = ['Half Star RTL.bmp', 'Half Star.bmp', 'Stars RTL.bmp', 'Stars.bmp', 'Volume Left.bmp']
+CLASSIC_OVER_REFLECTION = ['Volume Left.bmp']
 
 
 def unblended(rgb):
@@ -820,17 +987,6 @@ def unblended(rgb):
     return out
 
 
-def read_bmp32(path):
-    """a 32-bit BMP with alpha as (h, w, 4) uint8, top row first"""
-    import struct
-    b = open(path, 'rb').read()
-    offset = struct.unpack('<I', b[10:14])[0]
-    w, h = struct.unpack('<ii', b[18:26])
-    assert struct.unpack('<H', b[28:30])[0] == 32
-    px = np.frombuffer(b[offset:offset + w * abs(h) * 4], np.uint8).reshape(abs(h), w, 4)[..., [2, 1, 0, 3]]
-    return px[::-1] if h > 0 else px
-
-
 def classic_pictures():
     import shutil
     for name in CLASSIC_PICTURES:
@@ -838,11 +994,6 @@ def classic_pictures():
     for name in CLASSIC_OVER_REFLECTION:
         rgb = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', name)).convert('RGB'))
         C5.write_bmp32(os.path.join(ART, name), [unblended(rgb)])
-    # the scrubber's knob as tall as the bar, which draws it in the bar's rows: transparent under Classic's
-    knob = read_bmp32(os.path.join(CLASSIC, 'iClassic-Square', 'Scrub Knob.bmp'))
-    tall = np.zeros((A.NP_BAR_ROWS, knob.shape[1], 4), np.uint8)
-    tall[:knob.shape[0]] = knob
-    C5.write_bmp32(os.path.join(ART, 'Scrub Knob.bmp'), [tall])
 
 
 # --- the firmware's glyphs ---------------------------------------------------------
@@ -990,6 +1141,30 @@ def bar_h():
     write_if_changed(BAR_H, '\n'.join(lines) + '\n')
 
 
+# --- the hints' band under Settings' lists, as stock's Settings pane -----------------------------
+HINT_FIRST_ROW = BAR      # the first row a band may start on, under the title bar
+
+
+def hint_h():
+    """the hints' band's ground for list.c (UI_METRIC_HINT_PANE): on each screen row from HINT_FIRST_ROW the
+    Settings pane's slate, its columns past the list's shadow averaged, and the list's shadow over the band's top
+    rows, Classic's at 100 % (make_pane_shadow.py); the same in both looks"""
+    g = np.clip(np.round(A.pane_ground()[HINT_FIRST_ROW:, 30:].mean(1)), 0, 255).astype(int)
+    shadow = PS.profile(100)
+    lines = ['/* Made by themes/tools/make_classic7g_theme.py (hint_h()); not edited here. */',
+             '/* Classic (7G)\'s hints\' band as a stock iPod classic\'s Settings pane (UI_METRIC_HINT_PANE): the',
+             '   pane\'s slate on each screen row from CLASSIC7G_HINT_FIRST_ROW, R, G, B, its columns past the',
+             '   list\'s shadow averaged; and the list\'s shadow over the band\'s first rows, each row so much of',
+             '   256 to black. The same in both looks */',
+             '#define CLASSIC7G_HINT_FIRST_ROW %d' % HINT_FIRST_ROW,
+             'static const unsigned char classic7g_hint_ground[%d][3] = {' % len(g)]
+    for i in range(0, len(g), 6):
+        lines.append('    ' + ' '.join('{ %d, %d, %d },' % tuple(c) for c in g[i:i + 6]))
+    lines += ['};', 'static const unsigned char classic7g_hint_shadow[%d] = {' % len(shadow),
+              '    ' + ' '.join('%d,' % v for v in shadow), '};']
+    write_if_changed(HINT_H, '\n'.join(lines) + '\n')
+
+
 # --- the dark look, by Classic Dark's rule (make_dark_theme.py) ---------------------------------
 # The dark look's pictures that are the light one's: the main menu's pane, dark in both as Classic Dark's, the
 # radio's on its own dark title bar and band, About's logo on its ground, which is stock's in both, and the
@@ -1068,9 +1243,9 @@ def dark_np_bar(filled):
         track = [MD.header_tone(A.hexc(c)) for c in A.TRACK]
         for i, c in enumerate(track):
             out[i] = c
-        for i, v in enumerate(A.TRACK_MIRROR):
+        for i, c in enumerate(A.TRACK_MIRROR):
             src = A.hexc(A.TRACK[n - 1 - i])
-            a = min(1.0, (255 - v) / max(1, 255 - sum(src) / 3))
+            a = min(1.0, (255 - sum(A.hexc(c)) / 3) / max(1, 255 - sum(src) / 3))
             out[n + 1 + i] = bg + (np.array(track[n - 1 - i], float) - bg) * a
     return out
 
@@ -1097,18 +1272,26 @@ def dark_pictures():
     dark_backdrops()
     C5.write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'), [dark_rgba(f) for f in BATTERY_FRAMES])
     C5.write_bmp16(os.path.join(DARK_ART, 'Status Playing.bmp'), rows_of(playing_frames(dark_title_bar(W))))
-    C5.write_bmp32(os.path.join(DARK_ART, 'Status Hold.bmp'), [dark_rgba(lock())])
+    C5.write_bmp32(os.path.join(DARK_ART, 'Status Hold.bmp'), [dark_rgba(A.hold_lock())])
+    C5.write_bmp32(os.path.join(DARK_ART, 'Radio Hold.bmp'), [dark_rgba(lock())])
     C5.write_bmp32(os.path.join(DARK_ART, 'Status Night.bmp'), [dark_rgba(C5.MOON)])
     C5.write_bmp32(os.path.join(DARK_ART, 'Status Radio.bmp'), [dark_rgba(RADIO.title_sign_rgba())])
-    write16('Bar Fill.bmp', dark_np_bar(True), A.NP_BAR_X0, A.NP_BAR_Y, folder=DARK_ART)
-    write16('Bar Track.bmp', dark_np_bar(False), A.NP_BAR_X0, A.NP_BAR_Y, folder=DARK_ART)
+    write565('Bar Fill.bmp', dark_np_bar(True), folder=DARK_ART)
+    write565('Bar Track.bmp', dark_np_bar(False), folder=DARK_ART)
     C5.write_bmp16(os.path.join(DARK_ART, 'Radio Backdrop.bmp'), rows_of(RADIO.screen_backdrop(RADIO_DIM)))
     dark_classic_pictures()
+    for name, frames in np_signs().items():
+        if name not in DARK_SAME:
+            C5.write_bmp32(os.path.join(DARK_ART, name), [dark_rgba(f) for f in frames])
+    # the idle clock's signs in the ink of its time, which Dark Theme's rule (DARK_TEXT) gives
+    for name, a in CLOCK.pictures(MD.INK).items():
+        C5.write_bmp32(os.path.join(DARK_ART, name), [a])
     for name in DARK_SAME:
         shutil.copyfile(os.path.join(ART, name), os.path.join(DARK_ART, name))
 
 
 DARK_TEXT = {k.upper(): v for k, v in MD.TEXT.items()}
+DARK_TEXT[INFO_INK] = DARK_TEXT['666666']       # Now Playing's details: Classic Dark's artist's
 DARK_BACK = {k.upper(): v for k, v in MD.BACK.items()}
 
 
@@ -1151,7 +1334,8 @@ def main():
     glyphs_h()
     clock_h()
     bar_h()
-    write_if_changed(SETTINGS_H, SETTINGS.header())
+    hint_h()
+    write_if_changed(SETTINGS_H, SETTINGS.header(RADIO.speakers_moved(SETTINGS.VOLUME_SPEAKERS)))
     backdrops()
     bar_pictures()
     logo_xy, shadow_parts = pane_pictures(args.natural_earth)

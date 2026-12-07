@@ -214,6 +214,50 @@ def draw_pause(img, x0, y0, k=8):
     img[gy0:gy0 + H, gx0:gx0 + W] = C.reshape(H, k, W, k, 3).mean(axis=(1, 3))
 
 
+# ---- Hold's lock, left of the play glyph ---------------------------------------------------------------------
+# As stock 2.0.5's on the main menu (x 94-102, y 3-15, 15 px left of the play glyph's box): a shackle, the band
+# between two arches (HOLD_SHACKLE: each one's left and right side, top and its corners' radius), in its tone,
+# down to the body; the body the picture's width from HOLD_BODY_TOP, its corners rounded, neutral
+# grey darkening row by row to near black at its foot (HOLD_BODY); under it a row of black, HOLD_SHADOW of 255
+HOLD_W, HOLD_H = 9, 13
+HOLD_SHACKLE = ((0.9, 8.1, 0.2, 2.6), (2.3, 6.7, 1.55, 1.1), (49, 52, 49))
+HOLD_BODY_TOP = 5
+HOLD_BODY = [(99, 101, 99), (90, 93, 90), (82, 81, 82), (66, 65, 66), (49, 52, 49), (41, 44, 41), (8, 12, 8)]
+HOLD_CORNER = 1.15
+HOLD_SHADOW = 40
+
+
+def hold_lock(k=16):
+    """Hold's lock (HOLD_*): (13, 9, 4) uint8"""
+    w, h = HOLD_W, HOLD_H
+    X, Y = np.meshgrid((np.arange(w * k) + 0.5) / k, (np.arange(h * k) + 0.5) / k)
+    outer, inner, tone = HOLD_SHACKLE
+    top, foot = HOLD_BODY_TOP, HOLD_BODY_TOP + len(HOLD_BODY)
+
+    def arch(x0, x1, y0, r):
+        ex = np.clip(X, x0 + r, x1 - r)
+        return (X >= x0) & (X <= x1) & (Y >= y0) & (np.hypot(X - ex, np.minimum(Y - (y0 + r), 0)) <= r)
+    shackle = (arch(*outer) & ~arch(*inner) & (Y < top)).astype(float)
+    # the body: inside its box, its corners cut round
+    qx = np.maximum(0, np.abs(X - w / 2) - (w / 2 - HOLD_CORNER))
+    qy = np.maximum(0, np.abs(Y - (top + foot) / 2) - ((foot - top) / 2 - HOLD_CORNER))
+    body = ((Y >= top) & (Y < foot) & (np.hypot(qx, qy) <= HOLD_CORNER)).astype(float)
+    rows = np.array(HOLD_BODY, float)[np.clip(Y.astype(int) - top, 0, len(HOLD_BODY) - 1)]
+    colour = np.where(body[..., None] > 0, rows, np.array(tone, float))
+    cov = np.maximum(body, shackle)
+
+    def down(a):
+        return a.reshape(h, k, w, k, *a.shape[2:]).mean(axis=(1, 3))
+    alpha = down(cov)
+    rgb = down(colour * cov[..., None]) / np.maximum(alpha, 1e-6)[..., None]
+    out = np.zeros((h, w, 4), np.uint8)
+    out[..., :3] = np.clip(np.round(rgb), 0, 255)
+    out[..., 3] = np.clip(np.round(alpha * 255), 0, 255)
+    out[foot, :, :3] = 0
+    out[foot, :, 3] = HOLD_SHADOW
+    return out
+
+
 # ---- the lists' chevron --------------------------------------------------------------------------------------
 CHEVRON_W, CHEVRON_H = 8, 13
 
@@ -283,26 +327,23 @@ def disk_bar(used):
 
 
 # ---- Now Playing's bar: x 54-265, its body rows 207-220, its reflection 222-231 ------------------------------
-# The track's rows, top to foot; the fill: a top line, a gleam row, a medium blue upper half, a deep-to-bright
-# lower half, a dark bottom line. Row 221 is left as it is. Under the body its own reflection: under the fill the
-# fill's lower rows mirrored at falling strength, under the track a light grey band.
+# The track's rows, top to foot, and the fill's: a top line, a gleam row, a medium blue upper half, a deep-to-bright
+# lower half, a dark bottom line; each row one colour, as stock's are (the pictures are written undithered). Row 221
+# is left as it is. Under the body its own reflection: under the fill the fill's lower rows mirrored at falling
+# strength, under the track a light grey band.
 NP_BAR_X0, NP_BAR_X1, NP_BAR_Y = 54, 266, 207
 TRACK = ['d6d3d6', 'ffffff', 'fffbff', 'f7f7f7', 'efefef', 'efebef', 'e7e7e7', 'dedbde', 'd6d7d6', 'd6d7d6',
          'e7e3e7', 'e7e7e7', 'dedfde', 'adaead']
-FILL_TONES = {'line': (66, 113, 239), 'gleam': (99, 138, 247), 'up0': (66, 113, 239), 'up1': (57, 121, 247),
-              'lo0': (0, 97, 247), 'lo1': (33, 158, 255), 'foot': (41, 125, 198)}
+FILL = ['4271ef', '638af7', '4271ef', '4271ef', '3971f7', '3975f7', '3979f7', '0061f7', '006df7', '007dff',
+        '008eff', '0896ff', '219eff', '297dc6']
 FILL_MIRROR = [0.30, 0.27, 0.26, 0.19, 0.16, 0.13, 0.08, 0.04]      # rows 222-229
-TRACK_MIRROR = [239, 239, 245, 240, 239, 239, 239, 247, 248, 248]   # rows 222-231
+TRACK_MIRROR = ['efefef', 'efefef', 'f7f7f7', 'eff3ef', 'efefef', 'efefef', 'efefef', 'f7f7f7', 'f7fbf7',
+                'f7fbf7']                                           # rows 222-231
 NP_BAR_ROWS = len(TRACK) + 1 + len(TRACK_MIRROR)                    # 25, with row 221
 
 
 def fill_rows():
-    t = FILL_TONES
-    rows = [t['line'], t['gleam']]
-    rows += [mix(t['up0'], t['up1'], i / 4) for i in range(5)]
-    rows += [mix(t['lo0'], t['lo1'], i / 5) for i in range(6)]
-    rows += [t['foot']]
-    return rows
+    return [hexc(c) for c in FILL]
 
 
 def np_bar(filled):
@@ -319,6 +360,6 @@ def np_bar(filled):
     else:
         for i, c in enumerate(TRACK):
             out[i] = hexc(c)
-        for i, v in enumerate(TRACK_MIRROR):
-            out[len(TRACK) + 1 + i] = (v, v, v)
+        for i, c in enumerate(TRACK_MIRROR):
+            out[len(TRACK) + 1 + i] = hexc(c)
     return out

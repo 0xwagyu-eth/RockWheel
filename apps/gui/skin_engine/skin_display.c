@@ -3048,6 +3048,229 @@ bool skin_art_available(int handle)
     return handle >= 0;
 }
 
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+/* Now Playing's cover, flat, as its first %Cd has it: the buffer's picture,
+   else the copy shown until that is in (iTunes' own, or the last track's,
+   for its while); none with Album Art off. Read alone, nothing noted of it */
+static bool np_cover(const fb_data **pixels, int *width, int *height)
+{
+    const struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    if (data->playback_aa_slot < 0 || global_settings.album_art == AA_OFF)
+        return false;
+    const int handle = playback_current_aa_hid(data->playback_aa_slot);
+    struct bitmap *bmp;
+    if (handle >= 0 && bufgetdata(handle, 0, (void *)&bmp) > 0)
+    {
+        *pixels = (const fb_data *)bmp->data;
+        *width = bmp->width;
+        *height = bmp->height;
+        return *width > 0 && *height > 0;
+    }
+    if (kept_art[0].width > 0 && (kept_art[0].handle < 0 || kept_art[0].keeping))
+    {
+        *pixels = kept_art[0].pixels;
+        *width = kept_art[0].width;
+        *height = kept_art[0].height;
+        return true;
+    }
+    return false;
+}
+
+/* A picture sw x sh scaled down into the box (x, y, w, h) of the screen,
+   its middle in the box's, each pixel the mean of those it covers; only
+   what is within clip, of the screen */
+static void cover_in_box(const fb_data *pixels, int sw, int sh, int x, int y,
+                         int w, int h, const struct viewport *clip)
+{
+    int dw = w, dh = h;
+    if (sw * h > sh * w)
+        dh = MAX(1, sh * w / sw);
+    else
+        dw = MAX(1, sw * h / sh);
+    x += (w - dw) / 2;
+    y += (h - dh) / 2;
+    for (int oy = 0; oy < dh; oy++)
+    {
+        const int py = y + oy;
+        if (py < clip->y || py >= clip->y + clip->height || py < 0 || py >= LCD_HEIGHT)
+            continue;
+        const int y0 = oy * sh / dh, y1 = MAX(y0 + 1, (oy + 1) * sh / dh);
+        for (int ox = 0; ox < dw; ox++)
+        {
+            const int px = x + ox;
+            if (px < clip->x || px >= clip->x + clip->width || px < 0 || px >= LCD_WIDTH)
+                continue;
+            const int x0 = ox * sw / dw, x1 = MAX(x0 + 1, (ox + 1) * sw / dw);
+            int r = 0, g = 0, b = 0, n = 0;
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++)
+                {
+                    const unsigned c = FB_UNPACK_SCALAR_LCD(pixels[sy * sw + sx]);
+                    r += RGB_UNPACK_RED(c);
+                    g += RGB_UNPACK_GREEN(c);
+                    b += RGB_UNPACK_BLUE(c);
+                    n++;
+                }
+            *FBADDR(px, py) = FB_RGBPACK((r + n / 2) / n, (g + n / 2) / n, (b + n / 2) / n);
+        }
+    }
+}
+#endif
+
+int skin_lyrics_head(void)
+{
+    struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    struct skin_viewport *svp = skin_find_item("lyricshead", SKIN_FIND_VP, data);
+    return svp ? svp->vp.height : 0;
+}
+
+/* The header's viewport while a part of it draws. Not on the stack: the one
+   set last stays the LCD's current one into the call that sets clip again,
+   which the compiler may make after this function's frame has gone, and that
+   call clears the dirty flag of the one it leaves */
+static struct viewport head_vp;
+
+void skin_lyrics_head_draw(struct screen *display, struct viewport *clip, int dy)
+{
+    struct gui_wps *gwps = skin_get_gwps(WPS, SCREEN_MAIN);
+    struct wps_data *data = gwps->data;
+    const struct mp3entry *id3 = get_wps_state()->id3;
+    struct skin_viewport *svp;
+    if (!id3 || display->screen_type != SCREEN_MAIN)
+        return;
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+    const fb_data *pixels;
+    int width, height;
+    svp = skin_find_item("lyricscover", SKIN_FIND_VP, data);
+    if (svp && np_cover(&pixels, &width, &height))
+        cover_in_box(pixels, width, height, svp->vp.x, svp->vp.y + dy,
+                     svp->vp.width, svp->vp.height, clip);
+#endif
+    /* the album and the artist, as Now Playing names them, each in its
+       viewport's font and colour, across its width and within clip */
+    static const char *const labels[2] = { "lyricsalbum", "lyricsartist" };
+    for (int i = 0; i < 2; i++)
+    {
+        svp = skin_find_item(labels[i], SKIN_FIND_VP, data);
+        if (!svp)
+            continue;
+        const char *text = i == 0 ? id3->album : id3->artist;
+        if (i == 1 && (!text || !*text))
+            text = id3->albumartist;
+        if (!text || !*text)
+            text = (const char *)str(i == 0 ? LANG_UNKNOWN_ALBUM : LANG_UNKNOWN_ARTIST);
+        head_vp = *clip;
+        head_vp.x = MAX(svp->vp.x, clip->x);
+        head_vp.width = MIN(svp->vp.x + svp->vp.width, clip->x + clip->width) - head_vp.x;
+        if (head_vp.width <= 0)
+            continue;
+        head_vp.font = svp->vp.font;
+        head_vp.fg_pattern = svp->vp.fg_pattern;
+        display->set_viewport_ex(&head_vp, VP_FLAG_VP_SET_CLEAN);
+        display->set_drawmode(DRMODE_FG);
+        display->putsxy(svp->vp.x - head_vp.x, svp->vp.y + dy - head_vp.y, text);
+    }
+#ifdef HAVE_TAGCACHE
+    /* its stars, the skin's picture "R" at the song's rating, as Now Playing
+       has them, where they show whole: the header scrolls by the lyrics'
+       lines, between which they are all in or all out; none with Now
+       Playing's Rating at Never. Over the lyrics' ground (DRMODE_FG): drawn
+       solid, a picture's alpha is taken over the backdrop */
+    svp = skin_find_item("lyricsstars", SKIN_FIND_VP, data);
+    struct gui_img *img = skin_find_item("R", SKIN_FIND_IMAGE, data);
+    if (svp && img && img->loaded && img->buflib_handle > 0
+        && global_settings.np_rating != 2)
+    {
+        const int rating = tagcache_track_rating(id3);
+        head_vp = svp->vp;
+        head_vp.y += dy;
+        head_vp.buffer = NULL;
+        if (rating > 0 && rating < img->num_subimages
+            && head_vp.x >= clip->x && head_vp.x + head_vp.width <= clip->x + clip->width
+            && head_vp.y >= clip->y && head_vp.y + head_vp.height <= clip->y + clip->height)
+        {
+            display->set_viewport_ex(&head_vp, VP_FLAG_VP_SET_CLEAN);
+            display->set_drawmode(DRMODE_FG);
+            img->bm.data = core_get_data(img->buflib_handle);
+            draw_bmp_part(gwps, &img->bm, 0, img->subimage_height * rating,
+                          img->x, img->y, img->bm.width, img->subimage_height);
+        }
+    }
+#endif
+    display->set_viewport_ex(clip, VP_FLAG_VP_SET_CLEAN);
+}
+
+bool skin_idle_clock(void)
+{
+    struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    return skin_find_item("idleclock", SKIN_FIND_VP, data) != NULL;
+}
+
+/* The clock's own viewport, all of the screen; static as head_vp */
+static struct viewport clock_vp;
+
+/* the skin's picture of that label, its columns from src_x on, width of
+   them at most, drawn at its place moved right by x; over what's there, its
+   ink by its alpha (DRMODE_FG) */
+static void idle_clock_part(struct screen *display, struct wps_data *data,
+                            const char *label, int src_x, int x, int width)
+{
+    struct gui_img *img = skin_find_item(label, SKIN_FIND_IMAGE, data);
+    if (!img || !img->loaded || img->buflib_handle <= 0 || src_x < 0)
+        return;
+    width = MIN(width, img->bm.width - src_x);
+    if (width <= 0)
+        return;
+    img->bm.data = core_get_data(img->buflib_handle);
+    display->bmp_part(&img->bm, src_x, 0, img->x + x, img->y, width,
+                      img->subimage_height);
+}
+
+/* the charge's last columns, its end, drawn at the level (classic7g_clock.py
+   END) */
+#define IDLE_CHARGE_END 5
+
+void skin_idle_clock_draw(struct screen *display, const char *time, int level)
+{
+    struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    struct skin_viewport *svp = skin_find_item("idleclock", SKIN_FIND_VP, data);
+    if (!svp || display->screen_type != SCREEN_MAIN)
+        return;
+    viewport_set_fullscreen(&clock_vp, SCREEN_MAIN);
+    struct viewport *last = display->set_viewport(&clock_vp);
+    /* the clock's ground, over the backdrop too */
+    display->set_foreground(svp->vp.bg_pattern);
+    display->set_drawmode(DRMODE_SOLID);
+    display->fillrect(0, 0, clock_vp.width, clock_vp.height);
+    display->set_foreground(svp->vp.fg_pattern);
+    display->set_drawmode(DRMODE_FG);
+    clock_vp.font = svp->vp.font;
+    int w, h;
+    display->getstringsize(time, &w, &h);
+    display->putsxy(svp->vp.x + (svp->vp.width - w) / 2, svp->vp.y, time);
+
+    idle_clock_part(display, data, "idleplay", 0, 0, LCD_WIDTH);
+    idle_clock_part(display, data, "idlebattery", 0, 0, LCD_WIDTH);
+    /* the charge to the level, an even number of its columns, so that its
+       end's checkerboard falls as the rest's; the room's outline from the
+       column before */
+    struct gui_img *charge = skin_find_item("idlecharge", SKIN_FIND_IMAGE, data);
+    const int full = charge ? charge->bm.width : 0;
+    int fill = MAX(0, MIN(level, 100)) * full / 100;
+    fill -= (full - fill) & 1;
+    if (fill > IDLE_CHARGE_END)
+    {
+        idle_clock_part(display, data, "idlecharge", 0, 0, fill - IDLE_CHARGE_END);
+        idle_clock_part(display, data, "idlecharge", full - IDLE_CHARGE_END,
+                        fill - IDLE_CHARGE_END, IDLE_CHARGE_END);
+    }
+    else if (fill > 0)
+        idle_clock_part(display, data, "idlecharge", full - fill, 0, fill);
+    const int room = MAX(fill - 1, 0);
+    idle_clock_part(display, data, "idleroom", room, room, full - room);
+    display->set_viewport(last);
+}
+
 bool skin_section_update(void)
 {
     if (!ui_theme_multicolor())

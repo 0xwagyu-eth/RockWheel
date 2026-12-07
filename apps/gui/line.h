@@ -60,6 +60,8 @@ enum line_styles {
     _STYLE_MODE_MASK = 0xFF,
 };
 
+struct scroll_pace;
+
 struct line_desc {
     /* height of the line (in pixels). -1 to inherit the height
      * from the font. The text will be centered if the height is larger,
@@ -125,6 +127,10 @@ struct line_desc {
        badge ends in "…" before it; scrolling, it has the badge at the same
        place and scrolls short of it. Left to right only */
     bool badge;
+    /* A line that scrolls, on the main screen, at a pace of its own rather
+       than Scroll Speed's and Scroll Delay's (lcd_scroll_set_pace()); NULL
+       for theirs */
+    const struct scroll_pace *pace;
 };
 
 /* default initializer, can be used for static initialitation also.

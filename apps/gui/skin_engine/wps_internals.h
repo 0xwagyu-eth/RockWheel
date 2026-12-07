@@ -474,6 +474,9 @@ struct wps_data
     OFFSETTYPE(struct skin_token_list *) skinvars;
 #endif
 
+    /* the longest of its %mv's: Now Playing's volume view shows so long
+       after a change of the volume, as the skin has it (wps.c) */
+    unsigned short volume_view_ticks;
     bool peak_meter_enabled;
     bool rating_lamp;       /* has %rl, Dieter's flickering half lamp */
     bool wps_sb_tag;

@@ -54,8 +54,11 @@ static struct {
     signed char form;          /* of the ideographs of its whole line */
 } lines[LYRICS_MAX_LINES];
 static int line_count;
-static int top_line;
+static int top_line;           /* of the header's lines and the text's */
 static int rows_shown = 1;
+/* the lines a theme's header takes before the text, scrolling away with it
+   (lyrics_load()'s head) */
+static int head_lines;
 
 /* Synced lyrics, as LRC has them: when each line is sung, in ms, in that
    order; none for plain text */
@@ -71,7 +74,7 @@ static long hold_until;
 /* what the lines are of, also when the track has none */
 static struct {
     char path[MAX_PATH];
-    int width, font, height;
+    int width, font, height, head;
     bool found;
 } loaded;
 
@@ -524,7 +527,7 @@ static int line_pitch(int font)
     return MAX(height, ui_metric(UI_METRIC_LYRICS_PITCH));
 }
 
-bool lyrics_load(const struct mp3entry *id3, struct viewport *vp)
+bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
 {
     /* taken before the reads: vp is in the skin's memory, which can move
        while a file is read */
@@ -535,10 +538,12 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp)
     /* the view again for the same track: the lines as they were, and
        scrolled where they were; or none, without looking again */
     if (loaded.path[0] && loaded.width == width && loaded.font == font
-        && loaded.height == height && !strcmp(loaded.path, id3->path))
+        && loaded.height == height && loaded.head == head
+        && !strcmp(loaded.path, id3->path))
         return loaded.found;
 
     line_count = top_line = time_count = 0;
+    head_lines = head > 0 ? (head + height - 1) / height : 0;
     current = -1;
     hold_until = current_tick;
     rows_shown = MAX(1, vp->height / height);
@@ -565,6 +570,7 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp)
     loaded.width = width;
     loaded.font = font;
     loaded.height = height;
+    loaded.head = head;
     loaded.found = found && line_count > 0;
     return loaded.found;
 }
@@ -588,9 +594,11 @@ bool lyrics_follow(unsigned long elapsed)
     if (TIME_BEFORE(current_tick, hold_until))
         return changed;
 
-    /* the line sung now a third of the way down */
-    int top = current < 0 ? 0 : times[current].line - rows_shown / 3;
-    top = MAX(0, MIN(top, line_count - rows_shown));
+    /* the line sung now a third of the way down the text; the header above
+       it until then, whole, and scrolled away at once after */
+    int top = current < 0 ? -1 : times[current].line - rows_shown / 3;
+    top = top < 0 ? 0 : head_lines + top;
+    top = MAX(0, MIN(top, head_lines + line_count - rows_shown));
     if (top != top_line)
     {
         top_line = top;
@@ -609,7 +617,8 @@ static unsigned dimmed(unsigned fg, unsigned bg)
 }
 #endif
 
-void lyrics_draw(struct screen *display, struct viewport *vp)
+void lyrics_draw(struct screen *display, struct viewport *vp,
+                 void (*head_draw)(struct screen *display, int y))
 {
     /* clean, as the skin sets its viewports: a dirty one made the WPS
        redraw everything at its next turn, five times a second */
@@ -652,9 +661,16 @@ void lyrics_draw(struct screen *display, struct viewport *vp)
     display->set_drawmode(DRMODE_FG);
 
     rows_shown = MAX(1, vp->height / height);
-    for (int i = 0; i < rows_shown && top_line + i < line_count; i++)
+    if (head_draw && top_line < head_lines)
     {
-        int l = top_line + i;
+        head_draw(display, -top_line * height);
+        display->set_drawmode(DRMODE_FG);
+    }
+    for (int i = 0; i < rows_shown && top_line + i < head_lines + line_count; i++)
+    {
+        int l = top_line + i - head_lines;
+        if (l < 0)
+            continue;
         int len = MIN(lines[l].len, (int)sizeof(buf) - 1);
         memcpy(buf, text + lines[l].start, len);
         buf[len] = '\0';
@@ -673,11 +689,12 @@ void lyrics_draw(struct screen *display, struct viewport *vp)
 
 bool lyrics_shown(int *count, int *first, int *last)
 {
-    if (line_count <= rows_shown)
+    const int lines = head_lines + line_count;
+    if (lines <= rows_shown)
         return false;
-    *count = line_count;
+    *count = lines;
     *first = top_line;
-    *last = MIN(top_line + rows_shown, line_count);
+    *last = MIN(top_line + rows_shown, lines);
     return true;
 }
 
@@ -685,7 +702,7 @@ bool lyrics_scroll(int delta)
 {
     /* a look elsewhere: synced lyrics follow the song again later */
     hold_until = current_tick + LYRICS_HOLD;
-    int top = MAX(0, MIN(top_line + delta, line_count - rows_shown));
+    int top = MAX(0, MIN(top_line + delta, head_lines + line_count - rows_shown));
     if (top == top_line)
         return false;
     top_line = top;

@@ -436,32 +436,102 @@ def volume_bars():
     return out
 
 
+def speaker_cover(loud, x0, y0, w, h, move=(0, 0), k=8):
+    """coverage (h, w) of the quiet speaker or the loud one, moved by move from its place, in a picture whose top
+    left is (x0, y0) of the screen"""
+    dx, dy = move
+    if loud:
+        dx += SPEAKER_DX
+    more = SPEAKER_LOUD if loud else []
+    im = Image.new('L', (w * k, h * k), 0)
+    d = ImageDraw.Draw(im)
+    T = lambda x, y: ((x - x0) * k, (y - y0) * k)
+    (bx0, by0, bx1, by1), cone = SPEAKER_HORN
+    d.rectangle([T(bx0 + dx, by0 + dy), (T(bx1 + dx, by1 + dy)[0] - 1, T(bx1 + dx, by1 + dy)[1] - 1)], fill=255)
+    d.polygon([T(x + dx, y + dy) for x, y in cone], fill=255)
+    cx, cy, r, span, stroke = SPEAKER_WAVE
+    waves = [(cx + dx, cy + dy, r, span, stroke)]
+    waves += [(cx + dx - SPEAKER_DX, cy + dy, r, span, stroke) for cx, cy, r, span, stroke in more]
+    for cx, cy, r, span, stroke in waves:
+        ro = r + stroke / 2
+        d.arc([T(cx - ro, cy - ro), T(cx + ro, cy + ro)], -span, span, fill=255, width=round(stroke * k))
+    return np.asarray(im.resize((w, h), Image.BOX), float) / 255
+
+
 def speakers(k=8):
     """the quiet speaker and the loud one: [(picture (h, w, 4) uint8, x, y)], each cropped to its ink"""
     out = []
-    for dx, more in ((0, []), (SPEAKER_DX, SPEAKER_LOUD)):
-        x0, y0, w, h = 36 + dx, 208, 48, 28
-        im = Image.new('L', (w * k, h * k), 0)
-        d = ImageDraw.Draw(im)
-        T = lambda x, y: ((x - x0) * k, (y - y0) * k)
-        (bx0, by0, bx1, by1), cone = SPEAKER_HORN
-        d.rectangle([T(bx0 + dx, by0), (T(bx1 + dx, by1)[0] - 1, T(bx1 + dx, by1)[1] - 1)], fill=255)
-        d.polygon([T(x + dx, y) for x, y in cone], fill=255)
-        cx, cy, r, span, stroke = SPEAKER_WAVE
-        for cx, cy, r, span, stroke in [(cx + dx, cy, r, span, stroke)] + more:
-            ro = r + stroke / 2
-            d.arc([T(cx - ro, cy - ro), T(cx + ro, cy + ro)], -span, span, fill=255, width=round(stroke * k))
-        cov = np.asarray(im.resize((w, h), Image.BOX), float) / 255
+    for loud in (False, True):
+        x0, y0, w, h = 36 + (SPEAKER_DX if loud else 0), 208, 48, 28
+        cov = speaker_cover(loud, x0, y0, w, h, k=k)
         ys, xs = np.nonzero(cov > 0.5 / 255)
         cov = cov[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         out.append((sign_rgba(cov, SPEAKER_INK), x0 + int(xs.min()), y0 + int(ys.min())))
     return out
 
 
-def title_sign_rgba():
-    """the title bar's sign while the radio is on, blue, 17 x 12, its right edge where the play glyph's tip is
-    (at 122 over the main menu): (12, 17, 4) uint8"""
-    return sign_rgba(waves((17, 12), dot=1.4, radii=(3.8, 6.6), stroke=1.25), (58, 150, 222))
+def speakers_moved(moves, k=8):
+    """coverage (240, 320) of the quiet speaker and the loud one, each moved by its move from its place"""
+    return np.maximum(speaker_cover(False, 0, 0, 320, 240, moves[0], k),
+                      speaker_cover(True, 0, 0, 320, 240, moves[1], k))
+
+
+# The title bar's sign while the radio is on, as stock 2.0.5's frames over the main menu measure it: 18 x 12 of
+# ink (x 105-122, y 4-15, its right edge on the play glyph's tip), on a pale plate reaching a pixel round the ink
+# and filling between its parts. In the picture's coordinates, which start a pixel up and left of the ink: the
+# dot's middle (TITLE_MIDDLE) and radius; each pair of arcs' middle radius across, stroke, half height (their
+# ends cut level), how many times taller than wide and how much thicker at the ends (thinner below 0), fitted to
+# stock's pixels (71% of them within 8 levels); the plate's reach from the ink and its tone on each of the
+# picture's rows. The ink's colour a tube across its rows, by a row's distance from the middle (TITLE_TUBE: at
+# 0.5, 1.5 ... 5.5 rows, straight between them); the dot's its own, by its rows from the top (TITLE_DOT_TUBE),
+# lightest just under its middle, as a bead
+TITLE_SIZE = (20, 14)
+TITLE_MIDDLE = (10.0, 7.0)
+TITLE_DOT = 1.97
+TITLE_ARCS = [(7.72, 2.22, 5.95, 1.1, -1.1), (4.19, 1.61, 3.44, 1.1, 0.08)]
+TITLE_REACH = 0.95
+TITLE_PLATE = [(239, 235, 239), (231, 231, 231), (231, 231, 231), (231, 227, 231), (231, 227, 231),
+               (231, 227, 231), (222, 223, 222), (222, 219, 222), (222, 219, 222), (222, 219, 222),
+               (214, 215, 214), (214, 215, 214), (210, 209, 214), (206, 207, 206)]
+TITLE_TUBE = [(66, 166, 222), (66, 146, 206), (57, 134, 198), (49, 117, 181), (45, 105, 173), (41, 99, 165)]
+TITLE_DOT_TUBE = [(115, 158, 198), (90, 174, 222), (66, 195, 239), (90, 138, 189)]
+
+
+def title_sign_rgba(k=16):
+    """the title bar's sign while the radio is on (TITLE_*): (14, 20, 4) uint8, its plate opaque under the ink"""
+    w, h = TITLE_SIZE
+    X, Y = np.meshgrid((np.arange(w * k) + 0.5) / k, (np.arange(h * k) + 0.5) / k)
+    cx, cy = TITLE_MIDDLE
+    px, py = np.abs(X - cx), np.abs(Y - cy)               # folded into one quadrant: the sign is symmetric
+    d = np.hypot(px, py)
+    dot = d < TITLE_DOT
+    ink = dot.copy()
+    far = np.maximum(0, d - TITLE_DOT)                    # the distance to the ink
+    for r, s, half, tall, grow in TITLE_ARCS:
+        qy = np.minimum(py, half) / tall
+        e = np.hypot(px, qy)
+        band = np.abs(e - r) - (s + grow * (np.minimum(py, half) / half) ** 2) / 2
+        ink |= (band < 0) & (py < half)
+        far = np.minimum(far, np.hypot(np.maximum(0, band), np.maximum(0, py - half)))
+    plate = far < TITLE_REACH
+    tube = np.array(TITLE_TUBE, float)
+    colour = np.stack([np.interp(py, np.arange(len(tube)) + 0.5, tube[:, c]) for c in range(3)], -1)
+    beads = np.array(TITLE_DOT_TUBE, float)
+    y_dot = Y - cy + len(beads) / 2 - 0.5
+    bead = np.stack([np.interp(y_dot, np.arange(len(beads)), beads[:, c]) for c in range(3)], -1)
+    colour = np.where(dot[..., None], bead, colour)
+    tone = np.array(TITLE_PLATE, float)[np.minimum(Y.astype(int), h - 1)]
+    colour = np.where(ink[..., None], colour, tone)
+    cov = plate.astype(float)
+
+    def down(a):
+        return a.reshape(h, k, w, k, *a.shape[2:]).mean(axis=(1, 3))
+    alpha = down(cov)
+    rgb = down(colour * cov[..., None]) / np.maximum(alpha, 1e-6)[..., None]
+    out = np.zeros((h, w, 4), np.uint8)
+    out[..., :3] = np.clip(np.round(rgb), 0, 255)
+    out[..., 3] = np.clip(np.round(alpha * 255), 0, 255)
+    return out
 
 
 def caption_sign_rgba():

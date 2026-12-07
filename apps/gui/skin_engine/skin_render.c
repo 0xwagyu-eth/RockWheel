@@ -35,6 +35,7 @@
 #endif
 #include "settings.h"
 #include "line.h"
+#include "scroll_engine.h"
 #include "gui/ui_theme.h"
 #include "skin_display.h"
 #include "menu_cover.h"
@@ -886,6 +887,21 @@ bool skin_render_alternator(struct skin_element* element, struct skin_draw_info 
     return changed_lines || ret;
 }
 
+/* A stock 5G's title with 1.3 (UI_METRIC_NP_MARQUEE): still 5 s at its
+   start and after each pass, then 4 px every 141 ms, its text again 27 px
+   after its end */
+static const struct scroll_pace np_marquee = { 5 * HZ, HZ * 141 / 1000, 4, 27 };
+
+/* the pace of the lines that scroll in the main screen's Now Playing in a
+   theme that has one of its own; NULL the engine's */
+static const struct scroll_pace *line_pace(struct gui_wps *gwps)
+{
+    if (gwps->display->screen_type != SCREEN_MAIN || !ui_metric(UI_METRIC_NP_MARQUEE))
+        return NULL;
+    const struct gui_wps *const wps = skin_get_gwps(WPS, SCREEN_MAIN);
+    return wps && gwps->data == wps->data ? &np_marquee : NULL;
+}
+
 void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
                         struct skin_viewport* skin_viewport, unsigned long refresh_type)
 {
@@ -979,6 +995,7 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
                     0, info.line_number*h, skin_viewport->vp.width, h);
             }
             info.line_desc.badge = info.line_badge;
+            info.line_desc.pace = info.line_scrolls ? line_pace(gwps) : NULL;
             write_line(display, align, info.line_number,
                     info.line_scrolls, info.line_cut, &info.line_desc);
             /* A line of no text with a bar, as one in a conditional that has

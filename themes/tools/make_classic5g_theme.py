@@ -283,6 +283,11 @@ class Font:
     def advance(self, s):
         return sum(self.f.width(ord(c)) for c in s)
 
+    def cap(self):
+        """the capitals' height: the rows of H at least half covered"""
+        rows = [y for y, row in ink(self.f, ord('H'))[1].items() if any(v < 8 for v in row)]
+        return max(rows) - min(rows) + 1
+
     def ink(self, s):
         """the first and last ink columns of s drawn from 0: the columns at
         least half covered, as the places on stock's screen are measured"""
@@ -360,9 +365,10 @@ def by_level(runs, fmt):
 TIME = '%?cf<%cH:%cM|%?cl<' + '|'.join(str(h) for h in range(1, 13)) + '>:%cM %cP>'
 
 
-def bar_lines(title):
+def bar_lines(title, radio=False):
     """the title bar's viewports over its backdrop's gradient, with title the
-    skin's text of the title"""
+    skin's text of the title; in the radio's skin (radio) the radio's sign
+    where the play glyph goes while the radio plays"""
     vp_right, runs = level_layouts()
     lines = []
     # which title and moon viewports: by Battery Percentage, its value and Night Mode
@@ -403,15 +409,25 @@ def bar_lines(title):
     lines += ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES),
               '%%V(%d,%d,%d,%d,-)' % (BATT_XY[0], BATT_XY[1], bw, bh),
               battery_choice('B')]
+    # by %mp: stopped, playing, paused, fast forward, rewind, recording,
+    # recording paused, the radio playing, the radio paused
+    play = ['', 'Pa', 'Pb', 'Pa', 'Pa', 'Pa', 'Pb', 'Pa', 'Pb']
+    if radio:
+        play[7] = ''
     lines += ['%xl(P,Status Playing.bmp,0,0,2)',
               '# in Classic\'s colour, if it has one other than its blue',
               '%xA(P)',
               '# play while it plays, fast forwards or rewinds; pause while paused, the radio\'s too',
               '%%V(%d,%d,14,13,-)' % PLAY_XY,
-              '%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>',
+              '%?mp<' + '|'.join('%%xd(%s)' % g if g else '' for g in play) + '>',
               '%xl(h,Status Hold.bmp,0,0)',
               '%%V(%d,%d,10,14,-)' % LOCK_XY,
               '%?mh<%xd(h)|>']
+    if radio:
+        lines += ['# the radio\'s sign while the radio plays, in Classic\'s colour as the play glyph',
+                  '%xl(R,Status Radio.bmp,0,0)', '%xA(R)',
+                  '%%V(%d,%d,%d,%d,-)' % (RADIO_SIGN_XY + radio_sign().shape[1::-1]),
+                  '%?mp<' + '|' * 7 + '%xd(R)|>']
     return lines
 
 
@@ -447,27 +463,29 @@ TRACK_X0, TRACK_X1, TRACK_Y = 17, 302, 186
 END_ROWS = [255, 255, 247, 239, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 231, 239, 247, 255]
 NP_TIMES = 227
 TIMES_W = 140
-SHUFFLE_XY = (284, 37)
-SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square', 'Shuffle Icon.bmp')
-DARK_SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square-Dark',
-                                'Shuffle Icon.bmp')
+# a song without a cover: no frame, the title, the artist and the album from x 33 to x 301
+NP_TEXT_X_NOART, NP_RIGHT_NOART = 33, 301
+# Rating Always, or Only Rated with a rated song (round 2's accepted F): five small stars SMALL_STAR px at
+# SMALL_PITCH from the text's x + 1, SMALL_GAP rows under the album's baseline; the title, the artist and the
+# album at a pitch of NP_PITCH_STARS, the block of the four lines in the middle of the cover's height
+NP_PITCH_STARS = 24
+SMALL_STAR, SMALL_PITCH, SMALL_GAP = 13, 16, 8
+# the signs, as 1.3's: shuffle at the right, repeat left of it, or in its place without shuffle
+SHUFFLE_XY = (285, 36)
+SIGN_GAP = 3                              # between the repeat glyph's box and the shuffle one's
+SIGN_SRC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square')
 TEXT = Font(TITLE_FONT)
 
 
 def np_backdrop(dark=False):
-    """Now Playing's: the title bar, the cover's frame and the bar's track,
-    which stay; the fill and the rest are the skin's. In the dark look on
-    its ground, the frame's grey the mockup's (ground_grey()), the bar's
-    track by bar_tone(), its shadow by shadow_tone(), its ends by end_tone()"""
+    """Now Playing's: the title bar and the bar's track, which stay; the
+    fill, the cover's frame (a song without a cover has none) and the rest
+    are the skin's. In the dark look on its ground, the bar's track by
+    bar_tone(), its shadow by shadow_tone(), its ends by end_tone()"""
     rows = [[DARK_GROUND if dark else GROUND] * W for _ in range(H)]
     bar = dark_bar_ground(W) if dark else A.bar_ground(W)
     for y in range(BAR):
         rows[y] = [tuple(int(v) for v in bar[y, x]) for x in range(W)]
-    x, y, s = NP_COVER
-    frame = ground_grey(NP_FRAME) if dark else NP_FRAME
-    for yy in range(y - 1, y + s + 1):
-        for xx in range(x - 1, x + s + 1):
-            rows[yy][xx] = to565(frame)
 
     def grey(v):
         t = bar_tone(v, dark)
@@ -494,22 +512,52 @@ def np_pictures():
     fill[..., 3] = 255
     write_bmp32(os.path.join(ART, 'Bar Fill.bmp'), [fill])
     np_backdrop()
-    with open(SHUFFLE_SRC, 'rb') as f, open(os.path.join(ART, 'Shuffle Icon.bmp'), 'wb') as g:
-        g.write(f.read())
-    # the dark look's: the fill as it is, Classic Dark's shuffle glyph
+    # the dark look's: the fill as it is
     write_bmp32(os.path.join(DARK_ART, 'Bar Fill.bmp'), [fill])
     np_backdrop(True)
-    shutil.copyfile(DARK_SHUFFLE_SRC, os.path.join(DARK_ART, 'Shuffle Icon.bmp'))
+    for name in ('Shuffle Icon.bmp', 'Repeat Icon.bmp'):
+        light, dark = sign_frames(os.path.join(SIGN_SRC, name))
+        write_bmp32(os.path.join(ART, name), [light])
+        write_bmp32(os.path.join(DARK_ART, name), [dark])
+    light, dark = zip(*(small_star_look(c) for c in A.small_star_cells(SMALL_STAR)))
+    write_bmp32(os.path.join(ART, 'Small Star.bmp'), list(light))
+    write_bmp32(os.path.join(DARK_ART, 'Small Star.bmp'), list(dark))
     if VIEWS:
         view_pictures()
         dark_view_pictures()
 
 
-def shuffle_size():
-    """the shuffle glyph's width and height, from its BMP's header"""
-    with open(SHUFFLE_SRC, 'rb') as f:
+def sign_frames(path):
+    """Classic's glyph at path, on white, its frames one under another, as a
+    picture with alpha in stock's ink (A.SIGN_INK): a pixel's alpha its mix
+    of the glyph's darkest tone, its ink, with the white; and the dark look's,
+    in Classic Dark's ink, each pixel over the dark ground glyph_pixel() of
+    the light one's tone over white"""
+    import numpy as np
+    src = read_bmp(path)[..., :3].astype(float)
+    luma = src @ np.array([0.299, 0.587, 0.114])
+    alpha = np.clip((255 - luma) / (255 - luma.min()), 0, 1)
+    light = np.zeros(src.shape[:2] + (4,), np.uint8)
+    light[..., :3] = A.SIGN_INK
+    light[..., 3] = np.round(alpha * 255)
+    ink = MD.luma(A.SIGN_INK)
+    dark = np.zeros(src.shape[:2] + (4,), np.uint8)
+    dark[..., :3] = MD.INK
+    dark[..., 3] = np.round(np.clip(1 - (255 - alpha * (255 - ink)) / 236, 0, 1) * 255)
+    return light, dark
+
+
+def small_star_look(cell):
+    """a small star's cell and the dark look's: its blue as it is, the dot's
+    grey by glyph_pixel()"""
+    return cell, dark_rgba(cell, MD.glyph_pixel)
+
+
+def sign_size(name='Shuffle Icon.bmp', frames=1):
+    """a sign's width and height, a frame's, from its BMP's header"""
+    with open(os.path.join(SIGN_SRC, name), 'rb') as f:
         w, h = struct.unpack('<ii', f.read(26)[18:26])
-    return w, abs(h)
+    return w, abs(h) // frames
 
 
 # --- Now Playing's views -----------------------------------------------------------
@@ -520,7 +568,7 @@ def shuffle_size():
 # volume's track from x 26 to 285 between its light ends, the speakers' ink at x
 # 10-20 and 291-309; the knob 15 px on the track's rows; the large cover 200 px
 # at (60, 32) in a frame of a pixel; the lyrics' title centred in Bold 15 on row
-# 44, their lines in Inter SemiBold from x 8, the first's baseline on row 73, 20
+# 43, their lines in Inter SemiBold from x 8, the first's baseline on row 73, 20
 # apart, the scrollbar from x 309 under the title bar; the stars 33 x 31 from x
 # 74, 35 apart, on rows 173-203. The iPod photo's skins keep the one view.
 VIEWS = True
@@ -531,7 +579,7 @@ BIG_COVER = (60, 32, 200)
 LYRICS_FONT, LYRICS_TITLE_FONT = '19-Inter-SemiBold', '21-RockWheel-Sans-Bold'
 LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS = 8, 304, 73, 9
 LYRICS_PITCH = 20                         # ui_theme.c's UI_METRIC_LYRICS_PITCH for Classic (5G)
-LYRICS_TITLE_BASE = 44
+LYRICS_TITLE_BASE = 43
 # The views' white over the track (%dr, which Cover Colours turns to the cover's ground):
 # its rows and its shadow's, and under Fill also the bar's reflection Fill draws under it,
 # to row 208 (cover_palette.c's BAR_HEIGHT and BAR_REFLECTION from the bar's top)
@@ -609,7 +657,7 @@ def opaque(rgb):
 def view_pictures():
     """the views' pictures: iClassic Square's speakers on white, the lock from
     its folder in the right one's place, the short track's light end, the
-    knob, the rating's dot, half star, star and right to left half star, the
+    knob, the rating's bead, half star, star and right to left half star, the
     tortoise, the hare and Normal's mark from its folder in the speakers' ink
     (the tortoise and the hare on white), and the hints from its folder on
     white"""
@@ -646,7 +694,7 @@ DARK_GLYPHS = ['Volume Left.bmp', 'Volume Right.bmp', 'Volume Lock.bmp', 'Pitch 
 def dark_view_pictures():
     """view_pictures() in the dark look: the greys by glyph_pixel(); the
     track's light end by end_tone(); the rating's cells drawn on the dark
-    ground, the dot's grey by glyph_pixel(), the star's blue as it is"""
+    ground, the bead's greys by glyph_pixel(), the star's blue as it is"""
     import numpy as np
     for name in DARK_GLYPHS:
         write_bmp32(os.path.join(DARK_ART, name), [dark_rgba(read_bmp(os.path.join(ART, name)), MD.glyph_pixel)])
@@ -654,8 +702,7 @@ def dark_view_pictures():
     write_bmp32(os.path.join(DARK_ART, 'Bar End.bmp'), [end])
     write_bmp32(os.path.join(DARK_ART, 'Scrub Knob.bmp'), [A.knob()])
     write_bmp32(os.path.join(DARK_ART, 'Rating Star.bmp'),
-                [opaque(c) for c in A.rating_cells(*STAR_CELL, ground=DARK_GROUND,
-                                                   dot_colour=MD.glyph_pixel(A.DOT))])
+                [opaque(c) for c in A.rating_cells(*STAR_CELL, ground=DARK_GROUND, pixel=MD.glyph_pixel)])
 
 
 def bmp_size(name):
@@ -672,19 +719,35 @@ def by_time(tag, fmt):
     return out
 
 
+def info_vd(small_stars=True):
+    """the song's viewports: "3 of 10" and the signs (info); with a cover it
+    in its frame (art) and the lines beside it, without one the lines from
+    the left; with Rating Always, or Only Rated and a rated song (%rr's
+    first option unrated), the lines of the F layout and the small stars,
+    but for the rating view's (small_stars False: its own stars show it)"""
+    def stars(k):
+        if not small_stars:
+            return '%%Vd(%s0)' % k
+        return '%%?St(now playing rating)<%%Vd(%s1)|%%?rr<%%Vd(%s0)|%%Vd(%s1)>|%%Vd(%s0)>' % (k, k, k, k)
+    return '%Vd(info)%?C<%Vd(art)' + stars('lc') + '|' + stars('ln') + '>'
+
+
 def mode_line():
     """the viewports each display mode shows: normal (or the volume as it
-    changes), the scrubber (with a podcast's or a book's hints), the large
+    changes, for 1.8 s after its last step: stock's 1.76 s, in the tag's
+    tenths), the scrubber (with a podcast's or a book's hints), the large
     cover (normal without one), the lyrics, the rating and the speed"""
-    normal = '%%Vd(info)%%?mv(2.0)<%%Vd(volume)|%%Vd(pb)%%Vd(%s)>' % TIMES
+    info = info_vd()
+    normal = info + '%%?mv(1.8)<%%Vd(volume)|%%Vd(pb)%%Vd(%s)>' % TIMES
     # right to left the times meet in the middle (their viewports' text from their other
     # ends): the hints at the line's ends then
     hints = ('%?Sr<%Vd(hlr)%Vd(hrr)|' + by_time('%pc', lambda i: '%%Vd(hl%d)' % i) +
              by_time('%pr', lambda i: '%%Vd(hr%d)' % i) + '>')
     return ('%?mw<' + normal +
-            '|%%Vd(info)%%Vd(scrub)%%Vd(%s)%%?kk<|%s|%s>' % (TIMES, hints, hints) +
+            '|%s%%Vd(scrub)%%Vd(%s)%%?kk<|%s|%s>' % (info, TIMES, hints, hints) +
             '|%?C<%Vd(bigart)|' + normal + '>' +
-            '|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)|%Vd(info)%Vd(rating)|%Vd(info)%Vd(speed)>')
+            '|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)|' + info_vd(False) + '%Vd(rating)|' + info +
+            '%Vd(speed)>')
 
 
 def centred_vp(label, base):
@@ -724,13 +787,12 @@ def view_lines():
               '%%Vl(volume,%d,%d,%d,%d,-)' % (VOL_RIGHT_XY + (rw, rh)), '%nL(V,lk)',
               centred_vp('volume', NP_TIMES), '%ac%nv']
     # the scrubber
-    k = A.KNOB // 2
     tw = TRACK_X1 - TRACK_X0 + 1
     lines += ['# the scrubber: the knob on the empty track, the wheel moves it; in Classic\'s colour (%xA) as',
-              '# the bars',
+              '# the bars. Its middle on the place, cut at the track\'s ends as stock\'s: at 0:00 its right half',
               '%xl(K,Scrub Knob.bmp,0,0)', '%xA(K)',
-              '%%Vl(scrub,%d,%d,%d,%d,-)' % (TRACK_X0 - k, TRACK_Y, tw + A.KNOB, A.KNOB),
-              '%%pb(%d,0,%d,%d,nobar,slider,K,slidercentre)' % (k, tw, A.KNOB)]
+              '%%Vl(scrub,%d,%d,%d,%d,-)' % (TRACK_X0, TRACK_Y, tw, A.KNOB),
+              '%%pb(0,0,%d,%d,nobar,slider,K,slidercentre)' % (tw, A.KNOB)]
     # the hints, after the times' viewports, whose lines clear them: drawn
     # again at each of the times' updates, opaque
     zero_lb = TEXT.ink('0')[0]
@@ -777,24 +839,13 @@ def view_lines():
     # the rating
     cw, ch = STAR_CELL
     x0, y0 = STARS_XY
-    lines += ['# the rating: a star, a half star with Half Stars, or a dot in each of five places; right to',
+    lines += ['# the rating: a star, a half star with Half-Star Ratings, or a dot in each of five places; right to',
               '# left (%Sr) set from the right. White over the track first; then a viewport a place, so',
               '# that its line, cleared to the backdrop at each change, is no more than its picture covers',
               '%xl(star,Rating Star.bmp,0,0,4)',
               '%%Vl(rating,%d,%d,%d,%d,-)' % (TRACK_X0 - 1, TRACK_Y, tw + 2, MASK_ROWS),
               '%%dr(0,0,%d,%d,%s)' % (tw + 2, MASK_ROWS, WHITE)]
-
-    def cell(i, r, rtl):
-        """star i's picture at rating r (0 to 10, half stars), from 1: its dot, half, star, right to
-        left half"""
-        return 3 if r >= 2 * i + 2 else (4 if rtl else 2) if r == 2 * i + 1 else 1
-    # the picture by its number: %xd(Ab)'s letter is a subimage's after a label of one letter alone
-    # (parse_image_display())
-    for p in range(5):
-        ltr = '|'.join('%%xd(star,%d)' % cell(p, r, False) for r in range(11))
-        rtl = '|'.join('%%xd(star,%d)' % cell(4 - p, r, True) for r in range(11))
-        lines += ['%%Vl(rating,%d,%d,%d,%d,-)' % (x0 + STAR_PITCH * p, y0, cw, ch),
-                  '%%?Sr<%%?rr<%s>|%%?rr<%s>>' % (rtl, ltr)]
+    lines += star_places('rating', 'star', x0, y0, STAR_PITCH, cw, ch)
     # the speed
     mw, mh = bmp_size('Pitch Normal.bmp')
     sw, sh = bmp_size('Pitch Slower.bmp')
@@ -815,6 +866,25 @@ def view_lines():
     return lines
 
 
+def rating_cell(i, r, rtl):
+    """star i's picture at rating r (0 to 10, half stars), from 1: its bead or dot, half, star, right to
+    left half"""
+    return 3 if r >= 2 * i + 2 else (4 if rtl else 2) if r == 2 * i + 1 else 1
+
+
+def star_places(label, picture, x0, y0, pitch, w, h):
+    """five places of a rating from (x0, y0), a viewport each, the star's picture by the rating (%rr); right to
+    left (%Sr) set from the right. The picture by its number: %xd(Ab)'s letter is a subimage's after a label
+    of one letter alone (parse_image_display())"""
+    lines = []
+    for p in range(5):
+        ltr = '|'.join('%%xd(%s,%d)' % (picture, rating_cell(p, r, False)) for r in range(11))
+        rtl = '|'.join('%%xd(%s,%d)' % (picture, rating_cell(4 - p, r, True)) for r in range(11))
+        lines += ['%%Vl(%s,%d,%d,%d,%d,-)' % (label, x0 + pitch * p, y0, w, h),
+                  '%%?Sr<%%?rr<%s>|%%?rr<%s>>' % (rtl, ltr)]
+    return lines
+
+
 def text_vp(label, x_ink, base, width, align='%al', font=None, fid=1, first='H'):
     """a viewport for a line whose ink starts at x_ink (of the letter first),
     its baseline on row base, in font or the list's"""
@@ -822,6 +892,53 @@ def text_vp(label, x_ink, base, width, align='%al', font=None, fid=1, first='H')
     lb = font.ink(first)[0]
     return '%%Vl(%s,%d,%d,%d,%d,%d)%%Vf(000000)' % (label, x_ink - lb, base - (font.f.ascent - 1), width,
                                                    font.f.height, fid)
+
+
+def stars_bases():
+    """the F layout's baselines: the block from the title's capitals to the
+    small stars' foot in the middle of the cover's height"""
+    cap = TEXT.cap()
+    span = cap - 1 + 2 * NP_PITCH_STARS + SMALL_GAP + SMALL_STAR
+    top = round(NP_COVER[1] + NP_COVER[2] / 2 - span / 2)
+    b1 = top + cap - 1
+    return tuple(b1 + NP_PITCH_STARS * i for i in range(3))
+
+
+def song_lines():
+    """the title, the artist and the album: beside the cover (lc) or, a song
+    without one, from the left (ln); at stock's places (0) or in the F
+    layout over the small stars (1). The title scrolls when it doesn't fit
+    (%s, at stock's pace: ui_theme.c's UI_METRIC_NP_MARQUEE), with an
+    explicit song's badge after it (%iE); the artist and the album are cut
+    short (%nx)"""
+    texts = ('%s%nx%al%?it<%it|%fn>%iE', '%nx%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>',
+             '%nx%al%?id<%id|%Sx(Unknown Album)>')
+    lines = ['# the song\'s lines: beside the cover (lc) or from the left without one (ln), at stock\'s places (0)',
+             '# or with the small stars under them (1); the title scrolls, the artist and the album are cut',
+             '%xl(small,Small Star.bmp,0,0,4)']
+    for key, x_ink, right in (('lc', NP_TEXT_X, NP_RIGHT), ('ln', NP_TEXT_X_NOART, NP_RIGHT_NOART)):
+        for stars, bases in ((0, NP_BASES), (1, stars_bases())):
+            label = '%s%d' % (key, stars)
+            for base, text in zip(bases, texts):
+                lines += [text_vp(label, x_ink, base, right - x_ink + 2), text]
+            if stars:
+                lines += star_places(label, 'small', x_ink + 1, bases[-1] + SMALL_GAP, SMALL_PITCH,
+                                     SMALL_STAR, SMALL_STAR)
+    return lines
+
+
+def sign_lines():
+    """shuffle at the right, repeat left of it, or repeat in its place
+    without shuffle (%mm: off, all, one, shuffle, A-B; Classic's frames)"""
+    sw, sh = sign_size()
+    rw, rh = sign_size('Repeat Icon.bmp', 4)
+    repeat = '%?mm<|%xd(ra)|%xd(rb)|%xd(rc)|%xd(rd)>'
+    return ['# shuffle at the right, repeat left of it, or repeat in its place without shuffle',
+            '%xl(S,Shuffle Icon.bmp,0,0)', '%xl(r,Repeat Icon.bmp,0,0,4)',
+            '%%Vl(info,%d,%d,%d,%d,-)' % (SHUFFLE_XY + (max(sw, rw), max(sh, rh))),
+            '%%?ps<%%xd(S)|%s>' % repeat,
+            '%%Vl(info,%d,%d,%d,%d,-)' % (SHUFFLE_XY[0] - SIGN_GAP - rw, SHUFFLE_XY[1], rw, rh),
+            '%%?ps<%s|>' % repeat]
 
 
 def wps():
@@ -837,19 +954,17 @@ def wps():
                   '# lyrics, the rating, and the speed; in the normal one the volume as it changes',
                   mode_line()]
     else:
-        lines.append('%Vd(info)%Vd(pb)')
+        lines.append(info_vd() + '%Vd(pb)')
     lines += bar_lines('%?LK<' + TIME + '|%Sx(Now Playing)>')
     x, y, s = NP_COVER
-    lines += ['%%Cl(0,0,%d,%d,c,c)' % (s, s),
-              '%%Vl(info,%d,%d,%d,%d,-)' % (x, y, s, s), '%Cd']
+    lines += ['# the cover in its frame of a pixel; a song without a cover has neither',
+              '%%Cl(0,0,%d,%d,c,c)' % (s, s),
+              '%%Vl(art,%d,%d,%d,%d,-)' % (x - 1, y - 1, s + 2, s + 2),
+              '%%dr(0,0,%d,%d,%02x%02x%02x)' % ((s + 2, s + 2) + NP_FRAME),
+              '%%Vl(art,%d,%d,%d,%d,-)' % (x, y, s, s), '%Cd']
     lines += [text_vp('info', NP_COUNT[0], NP_COUNT[1], 140, first='1'), '%nx%al%pp %Sx(of) %pe']
-    # the title with an explicit song's badge after it (%iE), cut short before it (%nx)
-    texts = ('%?it<%it|%fn>%iE', '%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>', '%?id<%id|%Sx(Unknown Album)>')
-    for base, s_ in zip(NP_BASES, texts):
-        lines += [text_vp('info', NP_TEXT_X, base, NP_RIGHT - NP_TEXT_X + 2), '%nx%al' + s_]
-    sw, sh = shuffle_size()
-    lines += ['%xl(S,Shuffle Icon.bmp,0,0)',
-              '%%Vl(info,%d,%d,%d,%d,-)' % (SHUFFLE_XY + (sw, sh)), '%?ps<%xd(S)|>']
+    lines += song_lines()
+    lines += sign_lines()
     # the bar's fill over the track in the backdrop, from its left end
     lines += ['%%Vl(pb,%d,%d,%d,15,-)' % (TRACK_X0, TRACK_Y, TRACK_X1 - TRACK_X0 + 1),
               '%%pb(0,0,%d,15,Bar Fill.bmp)' % (TRACK_X1 - TRACK_X0 + 1),
@@ -864,6 +979,112 @@ def wps():
     if VIEWS:
         lines += view_lines()
     return '\n'.join(lines) + '\n'
+
+
+# --- the radio --------------------------------------------------------------------
+# Round 2's accepted radio: Classic's faux LCD, as iClassic Square's radio skin of the
+# screen's size draws it in each look (make_radio_art.py's pictures), under this theme's
+# title bar, the radio's sign where the play glyph goes while it plays. The LCD's lines,
+# fonts and pictures are taken from iClassic Square's skin; on the photo the LCD sits
+# RADIO_DY rows lower, this title bar being 24 rows there and iClassic's 16
+RADIO_PICTURES = ('Radio Volume Track.bmp', 'Radio Volume Low.bmp', 'Radio Volume High.bmp',
+                  'Radio Volume.bmp')
+RADIO_LCD = "# the clock at the LCD's top right"  # iClassic's skin's LCD from this line on
+RADIO_DY = 0
+# the sign: the Video's on either screen, as the title bar's other glyphs; its ink's
+# top left, round 2's
+RADIO_SIGN_SRC = SIGN_SRC
+RADIO_SIGN_XY = (8, 6)
+
+
+def radio_sign(dark=False):
+    """(h, w, 4) uint8: iClassic's sign of the radio playing cut to its ink,
+    its magenta clear"""
+    import numpy as np
+    folder = RADIO_SIGN_SRC + ('-Dark' if dark else '')
+    a = read_bmp(os.path.join(folder, 'Status Radio.bmp'))
+    a[(a[..., 0] == 255) & (a[..., 1] == 0) & (a[..., 2] == 255), 3] = 0
+    ys, xs = np.nonzero(a[..., 3])
+    return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def dither_buildzip(rgb):
+    """(h, w, 3) uint8 as buildzip.pl's theme_bmp_for_screen() packs a
+    backdrop of 24 bits, dithered to RGB565, expanded again to 8 bits"""
+    import numpy as np
+    table = np.array([0, 192, 48, 240, 12, 204, 60, 252, 3, 195, 51, 243, 15, 207, 63, 255])
+    h, w = rgb.shape[:2]
+    dy = table[np.arange(h) & 15] & 0xAA
+    delta = (table[np.arange(w) & 15][None, :] ^ dy[:, None])
+    c = rgb.astype(int)
+    r = (31 * c[..., 0] + (c[..., 0] >> 3) + delta) >> 8
+    g = (63 * c[..., 1] + (c[..., 1] >> 2) + delta) >> 8
+    b = (31 * c[..., 2] + (c[..., 2] >> 3) + delta) >> 8
+    return np.stack([(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)], -1).astype(np.uint8)
+
+
+def radio_backdrop(dark):
+    """iClassic's radio backdrop of the look, its LCD RADIO_DY rows lower,
+    dithered as buildzip.pl would; this theme's title bar over it"""
+    folder = os.path.dirname(SIGN_SRC)
+    src = read_bmp(os.path.join(folder, 'iClassic-Square' + ('-Dark' if dark else ''), 'Radio Backdrop.bmp'))
+    assert src.shape[:2] == (H, W), src.shape
+    out = dither_buildzip(src[..., :3])
+    if RADIO_DY:
+        out[RADIO_DY:] = out[:H - RADIO_DY].copy()
+    out[:BAR] = dark_bar_ground(W) if dark else A.bar_ground(W)
+    rows = [[tuple(int(v) for v in out[y, x]) for x in range(W)] for y in range(H)]
+    write_bmp16(os.path.join(DARK_ART if dark else ART, 'Radio Backdrop.bmp'), rows)
+
+
+def radio_lcd(dark):
+    """iClassic's skin's LCD of the look: its fonts, its pictures, its
+    choices of what shows, and its viewports, RADIO_DY rows lower (without
+    its comments, whose rows are iClassic's)"""
+    name = 'iClassic-Square' + ('-Dark' if dark else '')
+    lines = open(os.path.join(os.path.dirname(SIGN_SRC), name + '.fms')).read().rstrip('\n').split('\n')
+    start = next(i for i, line in enumerate(lines) if line.startswith(RADIO_LCD))
+    head, lcd = lines[:start], lines[start:]
+    used = set(re.findall(r'^%Vl\([^)]*,(\d+)\)', '\n'.join(lcd), re.M))
+    assert '1' not in used and '2' not in used, used
+    fonts = [line for line in head if re.match(r'%Fl\((\d+),', line)
+             and re.match(r'%Fl\((\d+),', line).group(1) in used]
+    pictures = [line for line in head if re.match(r'%xl\([TLH],', line)]
+    shows = [line for line in head if line.startswith('%?if(%mp, =, 9)<%Vd(clockdim)') or line.startswith('%?mv(')]
+    assert len(fonts) == len(used) and len(pictures) == 3 and len(shows) == 2
+
+    def lower(m):
+        label, x, y, w, h = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5))
+        return '%%Vl(%s,%d,%d,%d,%d,' % (label, x, y + (RADIO_DY if h > 1 else 0), w, h)
+    lcd = [re.sub(r'^%Vl\(([^,]+),(-?\d+),(-?\d+),(\d+),(\d+),', lower, line) for line in lcd
+           if line and not line.startswith('#')]
+    return fonts + pictures + shows + lcd
+
+
+def radio_fms():
+    """the radio's skins, light and dark, and their pictures"""
+    for dark in (False, True):
+        folder = os.path.join(os.path.dirname(SIGN_SRC), 'iClassic-Square' + ('-Dark' if dark else ''))
+        for name in RADIO_PICTURES:
+            shutil.copyfile(os.path.join(folder, name), os.path.join(DARK_ART if dark else ART, name))
+        write_bmp32(os.path.join(DARK_ART if dark else ART, 'Status Radio.bmp'), [radio_sign(dark)])
+        radio_backdrop(dark)
+    bar = [HEADER.rstrip(),
+           '# Classic (5G)\'s radio, round 2\'s: Classic\'s faux LCD as iClassic Square\'s radio skin draws',
+           '# it (themes/tools/make_radio_art.py), under this theme\'s title bar, the radio\'s sign in the',
+           '# play glyph\'s place while it plays. The firmware draws the frequency and the dial into the',
+           '# viewports "freq" and "dial" (apps/radio/radio_skin.c), in the colours of those and of "unit",',
+           '# "fav" and "needle", which are only read.',
+           '%wd',
+           '%X(Radio Backdrop.bmp)',
+           '%%Fl(2,%s.fnt)' % LEVEL_FONT]
+    bar += bar_lines('%Sx(Radio)', radio=True)
+    light = '\n'.join(bar + radio_lcd(False)) + '\n'
+    dark = dark_skin('\n'.join(bar) + '\n').rstrip('\n').split('\n')
+    with open(os.path.join(WPS, NAME + '.fms'), 'w') as f:
+        f.write(light)
+    with open(os.path.join(WPS, DARK_NAME + '.fms'), 'w') as f:
+        f.write('\n'.join(dark + radio_lcd(True)) + '\n')
 
 
 # --- the firmware's glyphs ---------------------------------------------------------
@@ -1017,23 +1238,40 @@ def power_h():
                 lines.append('    ' + ' '.join('0x%04x,' % v for v in words[i:i + 10]))
             lines.append('};')
     hexc = lambda c: '0x%02x%02x%02x' % tuple(c)
-    lines += ['/* by look, light and dark: the title bar\'s gradient from its top to its',
-              '   foot, rows 0-%d, its line under them; the ground; the words\' ink; and' % (A.BAR_ROWS - 1),
-              '   the pictures above, the battery\'s level\'s tones the same in both */',
+    lines += ['/* the light look\'s title bar, rows 0-%d, as classic5g_art.py\'s BAR_MIX: each' % (A.BAR_ROWS - 1),
+              '   row\'s two tones, and which of every CLASSIC5G_BAR_PERIOD columns take the',
+              '   second: column x where bit x % CLASSIC5G_BAR_PERIOD of the row\'s mask is set */',
+              '#define CLASSIC5G_BAR_PERIOD %d' % A.BAR_PERIOD,
+              'static const unsigned long classic5g_bar_tones[%d][2] = {' % A.BAR_ROWS]
+    for i, _ in A.BAR_MIX:
+        lines.append('    { %s, %s },' % (hexc(A.BAR_TONES[i]), hexc(A.BAR_TONES[min(i + 1, len(A.BAR_TONES) - 1)])))
+    masks = ['0x%05x,' % sum(1 << c for c, v in enumerate(pattern) if v == '1') for _, pattern in A.BAR_MIX]
+    lines += ['};',
+              'static const unsigned long classic5g_bar_mask[%d] = {' % A.BAR_ROWS]
+    lines += ['    ' + ' '.join(masks[k:k + 8]) for k in range(0, len(masks), 8)]
+    lines += ['};']
+    lines += ['/* by look, light and dark: the title bar\'s gradient, the light look\'s by',
+              '   the tables above (tones, mask), the dark one\'s from its top to its foot,',
+              '   rows 0-%d, by the 4x4 ordered dither; its line under them; the ground;' % (A.BAR_ROWS - 1),
+              '   the words\' ink; and the pictures above, the battery\'s level\'s tones the',
+              '   same in both */',
               'struct classic5g_look',
               '{',
               '    unsigned long top, foot, line, ground, ink;',
               '    const unsigned short *sign, *battery, *bolt, *plug;',
               '    const unsigned short *bar_charging, *bar_charged, *bar_battery, *bar_play, *bar_pause;',
+              '    const unsigned long (*tones)[2];',
+              '    const unsigned long *mask;',
               '};',
               'static const struct classic5g_look classic5g_looks[2] = {']
-    for suffix, (top, foot, line, ground, ink) in (
-            ('', (A.BAR_TOP, A.BAR_BOT, A.BAR_LINE, GROUND, (0, 0, 0))),
-            ('_dark', (DARK_BAR_TOP, DARK_BAR_BOT, DARK_BAR_LINE, DARK_GROUND, MD.INK))):
+    for suffix, (top, foot, line, ground, ink), mixed in (
+            ('', (A.BAR_TOP, A.BAR_BOT, A.BAR_LINE, GROUND, (0, 0, 0)), 'classic5g_bar_tones, classic5g_bar_mask'),
+            ('_dark', (DARK_BAR_TOP, DARK_BAR_BOT, DARK_BAR_LINE, DARK_GROUND, MD.INK), 'NULL, NULL')):
         names = ['classic5g_%s%s' % (name, suffix) for name, _, _ in looks[0]]
         lines += ['    { %s, %s, %s, %s, %s,' % tuple(hexc(c) for c in (top, foot, line, ground, ink)),
                   '      %s,' % ', '.join(names[:4]),
-                  '      %s },' % ', '.join(names[4:])]
+                  '      %s,' % ', '.join(names[4:]),
+                  '      %s },' % mixed]
     lines.append('};')
     text = '\n'.join(lines) + '\n'
     if not os.path.exists(POWER_H) or open(POWER_H).read() != text:
@@ -1138,18 +1376,24 @@ def use_photo():
     at (11, 51); the title, the artist and the album from x 93 on rows 69,
     89 and 109, cut at x 206; the track and its shadow, their 20 rows as
     they are, from x 12 to 207 at row 134; the times' baseline on row 168;
-    Classic's photo shuffle glyph, its 85 % of the Video's, ending at the
-    track's end. Its Now Playing has the one view (VIEWS)"""
+    Classic's photo shuffle and repeat glyphs, their 85 % of the Video's,
+    the shuffle one ending at the track's end. Without a cover the lines
+    from x 23 to 207; with the small stars, 10 px at a pitch of 12, the
+    lines at the font's height apart. Its Now Playing has the one view
+    (VIEWS). The radio's LCD 8 rows lower than iClassic's there, under the
+    taller title bar"""
     global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
-    global NP_TIMES, TIMES_W, SHUFFLE_XY, SHUFFLE_SRC, DARK_SHUFFLE_SRC, VIEWS, TIMES
+    global NP_TIMES, TIMES_W, SHUFFLE_XY, SIGN_SRC, VIEWS, TIMES
+    global NP_TEXT_X_NOART, NP_RIGHT_NOART, NP_PITCH_STARS, SMALL_STAR, SMALL_PITCH, SMALL_GAP, RADIO_DY
     ROOT = os.path.join(HERE, '..', 'Classic-5G', '220x176', '.rockbox')
     WPS = os.path.join(ROOT, 'wps')
     ART = os.path.join(WPS, NAME)
     DARK_ART = os.path.join(WPS, DARK_NAME)
     W, H = 220, 176
     BATT_XY = (W - 32, A.BATT_XY[1])
-    assert BATT_XY[0] % 4 == A.BATT_XY[0] % 4     # the bar's dither under it the same
+    assert BATT_XY[0] % 4 == A.BATT_XY[0] % 4 and BATT_XY[0] % A.BAR_PERIOD == A.BATT_XY[0] % A.BAR_PERIOD, \
+        "the bar under it not the same as on the Video, in either look"
     TITLE_FONT, TITLE_SIZE = '19-RockWheel-Sans-Bold', 'Bold 14'
     TITLE_HALF = W // 2 - (A.LOCK_XY[0] + 17)     # from x 44, as on the Video
     TITLE_Y = 2
@@ -1160,13 +1404,14 @@ def use_photo():
     TRACK_X0, TRACK_X1, TRACK_Y = 12, 207, 134
     NP_TIMES = 168
     TIMES_W = 96
-    SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps',
-                               'iClassic-Square', 'Shuffle Icon.bmp')
-    DARK_SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps',
-                                    'iClassic-Square-Dark', 'Shuffle Icon.bmp')
-    sw, sh = shuffle_size()
+    NP_TEXT_X_NOART, NP_RIGHT_NOART = 23, NP_RIGHT + 1
+    NP_PITCH_STARS = TEXT.f.height
+    SMALL_STAR, SMALL_PITCH, SMALL_GAP = 10, 12, 6
+    SIGN_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps', 'iClassic-Square')
+    sw, sh = sign_size()
     SHUFFLE_XY = (TRACK_X1 + 1 - sw, NP_COUNT[1] - 13)
     VIEWS, TIMES = False, 'pb'
+    RADIO_DY = BAR - 16
 
 
 DARK_TEXT = {k.upper(): v.upper() for k, v in MD.TEXT.items()}
@@ -1202,6 +1447,7 @@ def skins():
             f.write(text)
         with open(os.path.join(WPS, DARK_NAME + '.' + ext), 'w') as f:
             f.write(dark_skin(text))
+    radio_fms()
     # each look's skins read the pictures of its own folder
     bmps = lambda d: sorted(n for n in os.listdir(d) if n.endswith('.bmp'))
     assert bmps(ART) == bmps(DARK_ART), (ART, DARK_ART)

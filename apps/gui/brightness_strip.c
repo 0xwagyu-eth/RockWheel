@@ -113,20 +113,19 @@ static int bar_rows(void)
 }
 
 /* The strip's bar from y, with the brightness's fill: Now Playing's volume
-   bar, or a plain one in the theme's colours, Dieter's signal for its fill.
-   Classic's in a hairline, so that its light track holds on the status
-   line's grey */
+   bar, or Volume Limit's plain one (volume_limit_bar()), in the theme's
+   colours, Dieter's signal for its fill, Classic (5G)'s glass. Classic's
+   in a hairline, so that its light track holds on the status line's grey */
 static void draw_bar(int y, int rows)
 {
     const int fill = bar_fill(BAR_WIDTH);
     struct screen *display = &screens[SCREEN_MAIN];
     if (!skin_volume_bar_draw(BAR_X, y, BAR_WIDTH, rows, fill))
     {
-        display->set_drawmode(DRMODE_SOLID);
-        display->set_foreground(ui_colour(UI_COLOUR_SIGNAL));
-        display->fillrect(BAR_X, y, fill, rows);
-        display->set_foreground(ui_colour(UI_COLOUR_RING_TRACK));
-        display->fillrect(BAR_X + fill, y, BAR_WIDTH - fill, rows);
+        const struct volume_limit_row plain = {
+            .x = BAR_X, .y = y, .width = BAR_WIDTH, .rows = rows, .plain = true,
+        };
+        volume_limit_bar(&plain, fill);
         return;
     }
     if (classic())

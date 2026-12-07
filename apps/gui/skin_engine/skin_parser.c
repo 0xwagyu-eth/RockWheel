@@ -1032,7 +1032,6 @@ static int parse_timeout_tag(struct skin_element *element,
                              struct wps_token *token,
                              struct wps_data *wps_data)
 {
-    (void)wps_data;
     int val = 0;
     int params_count = element->params_count;
     if (params_count == 0)
@@ -1073,6 +1072,9 @@ static int parse_timeout_tag(struct skin_element *element,
         }
     }
     token->value.i = val * TIMEOUT_UNIT;
+    if (token->type == SKIN_TOKEN_BUTTON_VOLUME)
+        wps_data->volume_view_ticks = MAX(wps_data->volume_view_ticks,
+                                          token->value.i);
     return 0;
 }
 
@@ -2315,6 +2317,7 @@ static void skin_data_reset(struct wps_data *wps_data)
     wps_data->aa_pane = false;
 #endif
 
+    wps_data->volume_view_ticks = 0;
     wps_data->peak_meter_enabled = false;
     wps_data->rating_lamp = false;
     wps_data->wps_sb_tag = false;

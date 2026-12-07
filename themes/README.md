@@ -35,10 +35,10 @@ Classic (7G)'s in `apps/gui/classic7g_clock.h` and
 `apps/gui/classic7g_bar_art.h`).
 The scripts in `tools/` are code, licensed under the GNU General Public
 License, version 2 or later, as the rest of the repository. The fonts'
-licences are below. Classic (5G)'s shuffle sign and its Now Playing's
-speakers are iClassic Square's; its lock, tortoise, hare, Normal's mark and
-podcast hints were drawn for RockWheel in iClassic Square's folder. All of
-them are under that licence alone, as are the iClassic Square pictures
+licences are below. Classic (5G)'s shuffle and repeat signs and its Now
+Playing's speakers are iClassic Square's; its lock, tortoise, hare, Normal's
+mark, podcast hints and radio pictures were drawn for RockWheel in iClassic
+Square's folders. All of them are under that licence alone, as are the iClassic Square pictures
 Classic (7G)'s Now Playing takes (listed in `Classic-7G/README.md`).
 `Classic-5G/README.md`, `Classic-7G/README.md`, `Modern/README.md`,
 `Neo/README.md` and `Dieter/README.md` describe those themes and how they are

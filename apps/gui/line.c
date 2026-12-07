@@ -578,6 +578,8 @@ static void put_text(struct screen *display,
             line_data->bar = list_bar;
         scrolls = display->putsxy_scroll_func(x, y, text,
             scrollers[display->screen_type], line_data, text_skip_pixels);
+        if (scrolls && line->pace && display->screen_type == SCREEN_MAIN)
+            lcd_scroll_set_pace(x, y, line->pace);
         line_data->used = scrolls;
         if (part_vp == &part_vps[display->screen_type])
         {
@@ -2299,15 +2301,16 @@ void line_draw_folder_tile(struct screen *display, int x, int y, int h)
 #define INITIAL_HEIGHT ui_metric(UI_METRIC_INITIAL_HEIGHT)
 #define INITIAL_WIDTH  ui_metric(UI_METRIC_INITIAL_WIDTH)
 #define INITIAL_MARGIN ui_metric(UI_METRIC_INITIAL_MARGIN)
-#define INITIAL_RADIUS_MAX 11
+#define INITIAL_RADIUS_MAX 15  /* Classic (5G)'s, as 1.3's */
+#define INITIAL_RADIUS_NONE 11 /* where the theme gives none */
 #define INITIAL_CHARS  8   /* of its text, at most */
 
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-/* the theme's radius, INITIAL_RADIUS_MAX for none */
+/* the theme's radius, INITIAL_RADIUS_NONE for none */
 static int initial_radius(void)
 {
     const int r = ui_metric(UI_METRIC_INITIAL_RADIUS);
-    return r > 0 ? MIN(r, INITIAL_RADIUS_MAX) : INITIAL_RADIUS_MAX;
+    return r > 0 ? MIN(r, INITIAL_RADIUS_MAX) : INITIAL_RADIUS_NONE;
 }
 
 /* corner_cover() of each pixel of a corner of that radius, made again when

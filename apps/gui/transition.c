@@ -25,6 +25,7 @@
 #include "plugin.h"
 #include "transition.h"
 #include "ui_theme.h"
+#include "fixedpoint.h"
 #include "skin_engine/menu_cover.h"
 
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE && !defined(BOOTLOADER)
@@ -52,6 +53,22 @@ static int old_width;              /* and from the left, of the old screen */
    own title and panel with it: a busy screen, Now Playing flickered sliding,
    and the panel's top stayed behind its panel */
 static bool old_wps;
+/* A slide of Now Playing's views (transition_begin_view()): its theme's
+   kind (UI_METRIC_NP_SLIDE), 0 for any other slide; and whether only what
+   the skin drew over its backdrop moves */
+static int view_kind;
+static bool view_strip;
+/* and how the two screens move */
+static enum
+{
+    VIEW_PUSH,                     /* the old out to the left, the new in */
+    VIEW_PUSH_BACK,                /* the new in from the left, the old out */
+    VIEW_COVER,                    /* the new in from the right over the old */
+} view_motion;
+/* their times, a 5G's with 1.3 and a classic's with 2.0.5, as the
+   emulator's frames of stock's slides have them: 300 ms and 274 */
+#define VIEW_TICKS_5G (HZ * 30 / 100)
+#define VIEW_TICKS_7G (HZ * 27 / 100)
 
 /* a row of the main framebuffer */
 static fb_data *row(int y)
@@ -213,6 +230,7 @@ static int slide_width(void)
 void transition_begin(enum transition_dir dir)
 {
     transition_cancel();
+    view_kind = 0;
     /* a plugin's menus are over a screen of its own, which it draws as it
        likes: none there */
     if (plugin_is_running())
@@ -246,6 +264,45 @@ void transition_begin_wide(enum transition_dir dir)
         return;
     old_width = LCD_WIDTH;
     old_bar_read = false;
+}
+
+static void view_begin(int top_row, bool strip, int motion)
+{
+    transition_cancel();
+    view_kind = 0;
+    const int kind = ui_metric(UI_METRIC_NP_SLIDE);
+    if (!kind || plugin_is_running() || top_row < 0 || top_row >= LCD_HEIGHT)
+        return;
+
+    top = top_row;
+    rows = LCD_HEIGHT - top;
+    old_width = LCD_WIDTH;
+    old_bar_read = false;
+    old_wps = true;
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int y = 0; y < rows; y++)
+        memcpy(old_pic + y * LCD_WIDTH, row(top + y), LCD_WIDTH * sizeof(fb_data));
+    lcd_set_viewport(vp);
+
+    view_kind = kind;
+    view_strip = strip;
+    view_motion = motion;
+    pending_dir = TRANSITION_FORWARD;
+    pending = true;
+    lcd_hold_updates(HOLD_TICKS);
+}
+
+void transition_begin_view(int top_row, bool strip)
+{
+    if (top_row > 0)
+        view_begin(top_row, strip, VIEW_PUSH);
+    else
+        transition_cancel();
+}
+
+void transition_begin_clock(bool in)
+{
+    view_begin(0, false, in ? VIEW_PUSH_BACK : VIEW_COVER);
 }
 
 bool transition_pending(void)
@@ -286,6 +343,105 @@ void transition_drop(void)
     lcd_release_updates();
 }
 
+/* How far a view's slide has come at t of its ticks: a 5G's slow at both
+   ends, (1 - cos(pi t / ticks)) / 2 of the width; a classic's slowing to
+   its end, 1 - (1 - t / ticks)^2 of it. Each within 2 px of stock's frames */
+static int view_off(int t, int ticks)
+{
+    if (t >= ticks)
+        return LCD_WIDTH;
+    if (view_kind == 1)
+    {
+        long c;
+        fp_sincos((unsigned long)t * (0x80000000UL / ticks), &c);
+        return (int)(((int64_t)LCD_WIDTH * (0x80000000LL - c)) >> 32);
+    }
+    const int left = ticks - t;
+    return LCD_WIDTH - LCD_WIDTH * left * left / (ticks * ticks);
+}
+
+/* The view's slide: the old rows out to the left as the new come in from
+   the right, both whole, or in a strip only what differs from the backdrop
+   under it, carried over the backdrop of its place now; the idle clock's,
+   all of the screen, pushed the other way or covered (view_motion). The
+   title's rows at once, as stock changes its title as the slide begins */
+static void view_run(void)
+{
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int y = 0; y < rows; y++)
+        memcpy(new_pic + y * LCD_WIDTH, row(top + y), LCD_WIDTH * sizeof(fb_data));
+    /* nothing that would move, as where the skin has the one view */
+    if (!memcmp(old_pic, new_pic, rows * LCD_WIDTH * sizeof(fb_data)))
+    {
+        lcd_update();
+        lcd_set_viewport(vp);
+        return;
+    }
+    const fb_data *backdrop = view_strip ? lcd_get_backdrop() : NULL;
+    const fb_data background = lcd_get_background();
+    const int ticks = view_kind == 1 ? VIEW_TICKS_5G : VIEW_TICKS_7G;
+
+    lcd_own_updates(true);
+    /* as transition_run()'s first frame */
+    lcd_update_wait();
+    if (top > 0)
+        lcd_update_rect(0, 0, LCD_WIDTH, top);
+    cpu_boost(true);
+    const long start = current_tick;
+    long now = start;
+    int t;
+    do
+    {
+        while (current_tick == now)
+            yield();
+        lcd_update_wait();
+        now = current_tick;
+        t = MIN(now - start, ticks);
+        const int off = view_off(t, ticks);
+        const int keep = LCD_WIDTH - off;
+        for (int y = 0; y < rows; y++)
+        {
+            fb_data *dst = row(top + y);
+            const fb_data *o = old_pic + y * LCD_WIDTH;
+            const fb_data *n = new_pic + y * LCD_WIDTH;
+            if (view_motion == VIEW_PUSH_BACK)
+            {
+                memcpy(dst, n + keep, off * sizeof(fb_data));
+                memcpy(dst + off, o, keep * sizeof(fb_data));
+                continue;
+            }
+            if (view_motion == VIEW_COVER)
+            {
+                memcpy(dst, o, keep * sizeof(fb_data));
+                memcpy(dst + keep, n, off * sizeof(fb_data));
+                continue;
+            }
+            if (!view_strip)
+            {
+                memcpy(dst, o + off, keep * sizeof(fb_data));
+                memcpy(dst + keep, n, off * sizeof(fb_data));
+                continue;
+            }
+            const fb_data *g = backdrop ? backdrop + (top + y) * LCD_FBWIDTH : NULL;
+            for (int x = 0; x < LCD_WIDTH; x++)
+            {
+                const int from = x < keep ? x + off : x - keep;
+                const fb_data p = x < keep ? o[from] : n[from];
+                if (p != (g ? g[from] : background))
+                    dst[x] = p;
+                else
+                    dst[x] = g ? g[x] : background;
+            }
+        }
+        lcd_update_rect(0, top, LCD_WIDTH, rows);
+    } while (t < ticks);
+    cpu_boost(false);
+    /* what other threads drew meanwhile shows now */
+    if (lcd_own_updates(false))
+        lcd_update();
+    lcd_set_viewport(vp);
+}
+
 void transition_run(void)
 {
     if (!pending)
@@ -298,6 +454,13 @@ void transition_run(void)
         return;
     }
     sliding = true;
+    if (view_kind)
+    {
+        view_run();
+        view_kind = 0;
+        sliding = false;
+        return;
+    }
 
     /* a list that gets wider or narrower, as Music's menu beside the panel and
        Artists, slides with all of the screen under the title, the panel too:

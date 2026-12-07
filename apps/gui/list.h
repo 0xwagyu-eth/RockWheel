@@ -378,6 +378,15 @@ extern void list_thumb_forget(const struct gui_synclist *list, const void *data)
 extern void list_thumb_anew(const struct gui_synclist *list);
 extern long list_thumb_wait(const struct gui_synclist *list);
 extern bool list_thumb_due(const struct gui_synclist *list);
+#ifdef HAVE_LCD_COLOR
+/* That thumb over what isn't a list, Now Playing's lyrics (wps.c): over
+   the right edge of vp, the main screen's, as a list's over its rows, of
+   items, first to last shown, holding and fading from since, when they
+   last moved. The ticks until its next step, -1 once it's gone, nothing
+   drawn */
+extern long list_fade_thumb(const struct viewport *vp, int items, int first,
+                            int last, long since);
+#endif
 /* Rows of two lines, their height that of the name's part and the second
    line's, in its font (list_two_lines_height()); and their covers */
 extern void gui_synclist_set_subline_callback(struct gui_synclist * lists,

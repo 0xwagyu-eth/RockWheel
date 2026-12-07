@@ -890,6 +890,33 @@ static bool row_is_setting(const struct gui_synclist *list, const char *text)
            || menu_of_settings(list);
 }
 
+#ifdef UI_THEME_HAS_CLASSIC_5G
+/* Classic (5G)'s Settings > Main Menu as a stock 5G's: the rows of Music's
+   own sections (main_menu_show[] from MAIN_MENU_SECTION) under Music's, their
+   names further in by three quarters of a row's height: stock's 18 px of
+   the 5G's 24, the photo's in proportion. None in another theme or list,
+   nor for the title, which the list draws with line -1 */
+static int music_row_indent(const struct list_putlineinfo_t *info)
+{
+    const struct gui_synclist *list = info->list;
+    if (global_settings.ui_theme != UI_THEME_CLASSIC_5G || info->is_title
+        || info->line < 0 || list->callback_get_item_name != get_menu_item_name)
+        return 0;
+    const struct menu_item_ex *menu = (const struct menu_item_ex *)list->data;
+    if ((menu->flags & MENU_TYPE_MASK) != MT_MENU)
+        return 0;
+    const struct menu_item_ex *item =
+        menu->submenus[get_menu_selection(info->line, menu)];
+    if ((item->flags & MENU_TYPE_MASK) != MT_SETTING)
+        return 0;
+    const bool *first = &global_settings.main_menu_show[MAIN_MENU_SECTION];
+    const bool *row = (const bool *)item->variable;
+    if (row < first || row >= first + MUSIC_SECTIONS)
+        return 0;
+    return list->line_height[info->display->screen_type] * 3 / 4;
+}
+#endif
+
 void menu_draw_value_line(struct list_putlineinfo_t *info)
 {
     struct screen *display = info->display;
@@ -898,6 +925,9 @@ void menu_draw_value_line(struct list_putlineinfo_t *info)
     /* as long as the row's text can be: a name of 64 bytes and more, as Thai
        has, was cut in the middle of a word */
     char name[MAX_PATH];
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    info->item_indent += music_row_indent(info);
+#endif
 
     if (info->list->callback_is_group
         && info->list->callback_is_group(info->line, info->list->data))
@@ -1009,7 +1039,10 @@ void menu_draw_value_line(struct list_putlineinfo_t *info)
            before its skins are loaded on a screen that can change them */
         if (group_style == 1 && display->screen_type == SCREEN_MAIN)
         {
-            list_group_ground(display, bar_y, info->vp->width, linedes.height);
+            /* in a row a pixel row higher at its top (UI_METRIC_ROW_SPREAD),
+               that one too */
+            list_group_ground(display, bar_y - linedes.row_top, info->vp->width,
+                              linedes.height + linedes.row_top);
             linedes.style = STYLE_NONE | STYLE_COLORED;
             linedes.text_color = global_settings.fg_color;
         }

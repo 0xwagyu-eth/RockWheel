@@ -149,7 +149,8 @@ int fms_do_button_loop(bool update_screen)
  *
  * In a theme with UI_METRIC_RADIO_7G, as a stock iPod classic draws them:
  * "MHz" closer, both mirrored under their foot (freq reaching as far down
- * as the reflection), and the dial a tick each MHz (dial_7g). */
+ * as the reflection), and the dial a tick each MHz (dial_7g), its needle
+ * stock's gradient whatever the "needle" viewport's colours. */
 
 #if LCD_HEIGHT >= 240
 #define UNIT_GAP        5   /* from the digits to "MHz" */
@@ -233,20 +234,25 @@ static const struct dial_look dial_7g = {
     .needle_dx = 0, .needle_y = 0,
 };
 #define UNIT_GAP_7G 1   /* "MHz" 5 px from a digit's ink, as stock's */
-#define DOT_ALPHA   154 /* of 256 of the dial's ink: a dot on an even column */
-#define GAP_ALPHA   46  /* between */
+#define DOT_ALPHA   96  /* of 256 of the dial's ink: a dot on an even column,
+                           the ground between */
 
-/* the reflection, a row of 256 of the ink at each row under the foot */
-static const unsigned char reflect_alpha[] = {
-    200, 186, 173, 161, 150, 140, 130, 121, 113, 105, 98, 91, 85, 79, 73,
-    68, 64, 59, 55, 51, 48, 45, 41, 39, 36, 33, 31, 29, 27, 25, 23, 22, 20,
-    19, 18, 16, 15, 14, 13, 12
-};                      /* 0.78 exp(-d / 14), as the photos measured */
-#define REFLECT_GAP 1   /* the rows left out between the foot and it */
-/* the shadow at the foot, in the 2 rows under it, of 256 */
-static const unsigned char foot_shadow[] = { 9, 4 };
-#define FOOT_SHADOW LCD_RGBPACK(20, 50, 90)
-#define FOOT_SIDE   154 /* of the ink's foot, a column beside it */
+/* The reflection: right under the foot, of 256 of the ink REFLECT_ALPHA at
+   its first row, fading evenly to none after REFLECT_ROWS rows, as stock's
+   (its emulator's frames) */
+#define REFLECT_ALPHA 80
+#define REFLECT_ROWS  40
+
+/* The needle: stock's, each of its 2 columns an orange gradient, dark at the
+   top and brightest near the foot, linear between its colours at these rows
+   of a needle NEEDLE_7G_ROWS tall (within an RGB565 step of stock's) */
+#define NEEDLE_7G_ROWS  36
+#define NEEDLE_7G_KNOTS 4
+static const unsigned char needle_7g_row[NEEDLE_7G_KNOTS] = { 0, 6, 27, 35 };
+static const unsigned needle_7g[NEEDLE_W][NEEDLE_7G_KNOTS] = {
+    { 0x6a4e10, 0x9d7219, 0xffc82f, 0xecba2b },
+    { 0x3e2f07, 0x5a440e, 0xba9122, 0xb18a21 },
+};
 
 static bool radio_7g(void)
 {
@@ -339,10 +345,8 @@ static int ink_share(fb_data px, fb_data ground, unsigned ink)
 }
 
 /* The digits and "MHz" mirrored under their foot (the row of a "1"'s last),
-   fading, over the ground, after REFLECT_GAP rows; in the 2 rows under the
-   foot a faint shadow of the ink's last 3 rows, a column wider each side, as
-   if they stood on the surface. Their ink read back from the screen against
-   the backdrop under it, the font's edges too: in their colour. In the
+   fading, over the ground. Their ink read back from the screen against the
+   backdrop under it, the font's edges too: in their colour. In the
    viewport's rows, as deep as it reaches */
 static void draw_reflection(const struct viewport *vp, int foot, unsigned ink)
 {
@@ -357,46 +361,47 @@ static void draw_reflection(const struct viewport *vp, int foot, unsigned ink)
     if (x0 >= x1 || y_foot < 2 || y_foot >= bottom)
         return;
 
-    /* the shadow, under the most of the ink in its last 3 rows */
-    unsigned char under[LCD_WIDTH];
-    for (int x = x0; x < x1; x++)
+    for (int d = 0; d < REFLECT_ROWS; d++)
     {
-        int most = 0;
-        for (int y = y_foot - 2; y <= y_foot; y++)
-            most = MAX(most, ink_share(fb[y * LCD_FBWIDTH + x],
-                                       backdrop[y * LCD_FBWIDTH + x], ink));
-        under[x] = MIN(255, most);
-    }
-    for (int i = 0; i < (int)ARRAYLEN(foot_shadow); i++)
-    {
-        const int y = y_foot + 1 + i;
-        if (y >= bottom)
-            break;
-        for (int x = x0; x < x1; x++)
-        {
-            int f = under[x];
-            if (x > x0)
-                f = MAX(f, under[x - 1] * FOOT_SIDE >> 8);
-            if (x < x1 - 1)
-                f = MAX(f, under[x + 1] * FOOT_SIDE >> 8);
-            if (f)
-                blend_px(&fb[y * LCD_FBWIDTH + x], FOOT_SHADOW,
-                         f * foot_shadow[i] >> 8);
-        }
-    }
-
-    for (int d = 0; d < (int)ARRAYLEN(reflect_alpha); d++)
-    {
-        const int from = y_foot - d, to = y_foot + 1 + REFLECT_GAP + d;
+        const int from = y_foot - d, to = y_foot + 1 + d;
         if (from < vp->y || to >= bottom)
             break;
+        const int alpha = REFLECT_ALPHA * (REFLECT_ROWS - d) / REFLECT_ROWS;
         for (int x = x0; x < x1; x++)
         {
             const int share = ink_share(fb[from * LCD_FBWIDTH + x],
                                         backdrop[from * LCD_FBWIDTH + x], ink);
             if (share)
-                blend_px(&fb[to * LCD_FBWIDTH + x], ink,
-                         share * reflect_alpha[d] >> 8);
+                blend_px(&fb[to * LCD_FBWIDTH + x], ink, share * alpha >> 8);
+        }
+    }
+}
+
+/* the needle's 2 columns from x, its height rows from y0 */
+static void draw_needle_7g(struct screen *display, int x, int y0, int height)
+{
+    for (int y = 0; y < height; y++)
+    {
+        /* the row in a needle NEEDLE_7G_ROWS tall, in 256ths, and the
+           colours it lies between */
+        const int at = height > 1 ? y * (NEEDLE_7G_ROWS - 1) * 256 / (height - 1) : 0;
+        int k = 0;
+        while (k < NEEDLE_7G_KNOTS - 2 && at >= needle_7g_row[k + 1] * 256)
+            k++;
+        const int t = (at - needle_7g_row[k] * 256)
+                      / (needle_7g_row[k + 1] - needle_7g_row[k]);
+        for (int c = 0; c < NEEDLE_W; c++)
+        {
+            const unsigned a = needle_7g[c][k], b = needle_7g[c][k + 1];
+            int rgb[3];
+            for (int i = 0; i < 3; i++)
+            {
+                const int s = 16 - 8 * i;
+                rgb[i] = (((a >> s) & 0xff) * (256 - t)
+                          + ((b >> s) & 0xff) * t + 128) >> 8;
+            }
+            display->set_foreground(LCD_RGBPACK(rgb[0], rgb[1], rgb[2]));
+            display->drawpixel(x + c, y0 + y);
         }
     }
 }
@@ -472,9 +477,13 @@ static void dial_band(const struct dial_look *look, int *lo, int *hi)
 
 static int dial_x(int freq, int lo, int hi, int x0, int x1)
 {
-    /* rounded, in kHz so as not to overflow */
+    /* rounded to the nearest also left of the band's first tick, where a
+       dial whose band ends at the steps nearest the region's has the
+       region's lowest frequency; in kHz so as not to overflow */
     const int span = (hi - lo) / 1000;
-    return x0 + ((freq - lo) / 1000 * (x1 - x0) + span / 2) / span;
+    const int num = (freq - lo) / 1000 * (x1 - x0);
+    return x0 + (num >= 0 ? (num + span / 2) / span
+                          : -((span / 2 - num) / span));
 }
 
 static void draw_dial(struct screen *display, struct wps_data *data,
@@ -512,8 +521,8 @@ static void draw_dial(struct screen *display, struct wps_data *data,
             if (y < 0 || y >= LCD_HEIGHT)
                 continue;
             for (int x = MAX(vp->x + x0, 0); x <= MIN(vp->x + x1, LCD_WIDTH - 1); x++)
-                blend_px(&fb[y * LCD_FBWIDTH + x], ink,
-                         x % 2 ? GAP_ALPHA : DOT_ALPHA);
+                if (x % 2 == 0)
+                    blend_px(&fb[y * LCD_FBWIDTH + x], ink, DOT_ALPHA);
         }
     }
 #endif
@@ -549,9 +558,17 @@ static void draw_dial(struct screen *display, struct wps_data *data,
     }
 
     /* the needle, the strip's height */
-    display->set_foreground(needle ? radio_colour(needle, standby) : ink);
-    display->fillrect(dial_x(freq, lo, hi, x0, x1) + look->needle_dx,
-                      look->needle_y, NEEDLE_W, vp->height - 2 * look->needle_y);
+    const int needle_x = dial_x(freq, lo, hi, x0, x1) + look->needle_dx;
+    const int needle_h = vp->height - 2 * look->needle_y;
+#ifdef RADIO_HAS_7G
+    if (look == &dial_7g)
+        draw_needle_7g(display, needle_x, look->needle_y, needle_h);
+    else
+#endif
+    {
+        display->set_foreground(needle ? radio_colour(needle, standby) : ink);
+        display->fillrect(needle_x, look->needle_y, NEEDLE_W, needle_h);
+    }
     display->set_drawmode(DRMODE_SOLID);
 }
 

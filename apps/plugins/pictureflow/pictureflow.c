@@ -320,7 +320,7 @@ typedef fb_data pix_t;
 #define EMPTY_SLIDE_GRILLE_DARK CACHE_PREFIX "/emptygrille1d.pfraw"
 #define EMPTY_SLIDE ((char *)empty_slide_files()[0]) /* the pfraw calls take a char * */
 /* an album whose picture isn't shown: the note's slide with a "?" in its
-   place (Missing Covers Caution) */
+   place (Why No Cover) */
 #define UNSHOWN_SLIDE CACHE_PREFIX "/unshown1.pfraw"
 #define UNSHOWN_SLIDE_BMP PLUGIN_DEMOS_DIR "/pictureflow_unshownslide.bmp"
 #define EMPTY_SLIDE_BMP (empty_slide_files()[1])
@@ -1001,9 +1001,10 @@ static struct {
     int frame_in_key;       /* the key frame that one reached */
     int darks, sleeps;      /* the screen went dark, and the iPod to sleep */
     long dark_after, sleep_after; /* the last of each, after the last use */
-    bool start_read;        /* the covers read before the slide (start_slide()) */
+    bool start_read;        /* the covers in view read before the first frame
+                               (start_read()), with the slide or without */
     bool start_read_all;    /* all of them, rather than given up */
-    long start_read_ticks;  /* and how long it took */
+    long start_read_ticks;  /* and how long it took, to the first frame */
 } cf_marks;
 
 /* Cover Flow's hold of the 80 MHz, one at most: up while the covers move, the
@@ -6012,7 +6013,8 @@ static bool stock_card_theme(void)
 
 /* The panel's places: the other themes' (PANEL_*), or as a stock 2.0.5's
    album card measures on the Video (stock_card, 04-album-tracks): its edge
-   256 wide in the middle, from row 27, 7 under the title bar, which stays,
+   256 wide in the middle, from row 27 under the title bar, which stays (7
+   rows under Classic (7G)'s bar of 20, 3 under Classic (5G)'s of 24),
    as tall as it is wide, past the screen's foot; the album and the artist
    in a head of 42 rows, a rule of 2 under it, the tracks in rows of 24
    from row 72, seven of them to the foot; the text 12 from the sides. Set
@@ -6193,6 +6195,22 @@ static void put_fitted(int x, int y, const char *str, int width, char *buf, size
     rb->font_set_text_form(-1);
 }
 
+/* vp made current, as lcd_set_viewport(), quietly when it is taller than the
+   LCD: the simulator's check in set_viewport measures any viewport against
+   the LCD, not against its own buffer, and stock's card, 256 rows in its own
+   buffer (make_card()), is taller than the Video's 240. Set with at most the
+   LCD's rows, then its own */
+static struct viewport *set_viewport_tall(struct viewport *vp)
+{
+    if (!vp)
+        return rb->lcd_set_viewport(NULL);
+    const int height = vp->height;
+    vp->height = MIN(height, LCD_HEIGHT);
+    struct viewport *const last = rb->lcd_set_viewport(vp);
+    vp->height = height;
+    return last;
+}
+
 static void draw_track_panel(bool loading)
 {
     const bool light = pf_light;
@@ -6339,7 +6357,7 @@ static void draw_track_panel(bool loading)
         struct viewport *const last = rb->lcd_set_viewport(&vp);
         rb->lcd_set_foreground(name_ink);
         rb->lcd_putsxy(get_scroll_line_offset(PF_SCROLL_TRACK), 0, name);
-        rb->lcd_set_viewport(last);
+        set_viewport_tall(last); /* the card's, in make_card() */
         rb->lcd_setfont(panel_font);
     }
     rb->lcd_setfont(FONT_UI);
@@ -6380,7 +6398,7 @@ static bool make_card(void)
     vp.x = vp.y = 0;
     vp.width = CARD_W;
     vp.height = CARD_H;
-    struct viewport *const last = rb->lcd_set_viewport(&vp);
+    struct viewport *const last = set_viewport_tall(&vp);
     panel_ox = panel_oy = 1;
     panel_fb = &card_fb;
     draw_track_panel(false);
@@ -6425,8 +6443,8 @@ static void cf_marks_note(void)
                     cf_marks.frame_in / 1000, cf_marks.frame_in_key,
                     cf_marks.frame_out / 1000);
     if (cf_marks.start_read)
-        rb->health_note("cover flow: the covers in view read before the slide"
-                        " in %ld ms%s", cf_marks.start_read_ticks * 1000 / HZ,
+        rb->health_note("cover flow: the covers in view read before the first"
+                        " frame in %ld ms%s", cf_marks.start_read_ticks * 1000 / HZ,
                         cf_marks.start_read_all ? "" : ", given up");
     if (cf_marks.darks || cf_marks.sleeps)
         rb->health_note("cover flow: screen dark %d times, the last %ld s after"
@@ -8883,9 +8901,10 @@ static int pictureflow_main(void)
             draw_album_text();
 #ifdef PF_STOCK_BAR
             /* over the covers; over an album opening and its tracks too
-               with stock 2.0.5's card, which comes up to the row under it
-               (panel.y), not over the other one, which comes up to row
-               PANEL_Y */
+               with stock 2.0.5's card, whose edge stays below it at row
+               panel.y - 1, 27 (7 rows of covers between them in Classic
+               (7G), 3 in Classic (5G)); not over the other card, whose edge
+               is at row PANEL_Y - 1 */
             if ((stock_card || stock_middle_posed()) && !stock_titles_held())
             {
                 stock_bar_shown = rb->classic5g_title_bar_state();
@@ -10742,14 +10761,15 @@ static enum plugin_status prepare_album_list(void)
 /* As on a stock iPod classic, whose covers are there, art and all, in the
    slide's first frame (the owner's, beside the emulator's frames, which
    have the notes): those at rest around center_index read before it, from
-   the slide cache's buffers as ever. Not longer than START_READ_TICKS, the
-   rest coming after the slide then, as before: the disk is up, the plugin
-   just read from it, and seven covers take a fraction of that. */
+   the slide cache's buffers as ever, and so in the first frame of an open
+   without the slide too. The wait for them stops after START_READ_TICKS,
+   the rest coming after the first frame then: the disk is up, the plugin
+   just read from it, and seven covers take a fraction of that. The slide
+   then waits for the cover being read (buf_ctx_lock()), which can pass that
+   by one read. */
 #define START_READ_TICKS (HZ / 2)
-static bool start_read_done(void)
+static bool start_read_all(void)
 {
-    if (!slides_pending())
-        return true;
     for (int i = center_index - STOCK_REST_WALLS;
          i <= center_index + STOCK_REST_WALLS; i++)
         if (i >= 0 && i < number_of_slides && !slide_cached(i))
@@ -10757,18 +10777,27 @@ static bool start_read_done(void)
     return true;
 }
 
+static long start_read_from;
+
+/* the mark, once the first frame can be drawn: given up when a cover in view
+   is still not read, after the wait or with the thread stopped without it
+   (no room, a failed read) */
+static void start_read_end(void)
+{
+    cf_marks.start_read = true;
+    cf_marks.start_read_all = start_read_all();
+    cf_marks.start_read_ticks = *rb->current_tick - start_read_from;
+}
+
 static void start_read(void)
 {
-    const long from = *rb->current_tick;
+    start_read_from = *rb->current_tick;
     rb->queue_remove_from_head(&thread_q, EV_WAKEUP);
     rb->queue_post(&thread_q, EV_WAKEUP, 0);
-    bool all;
-    while (!(all = start_read_done())
-           && TIME_BEFORE(*rb->current_tick, from + START_READ_TICKS))
+    while (!start_read_all() && slides_pending()
+           && TIME_BEFORE(*rb->current_tick, start_read_from + START_READ_TICKS))
         rb->sleep(1);
-    cf_marks.start_read = true;
-    cf_marks.start_read_all = all;
-    cf_marks.start_read_ticks = *rb->current_tick - from;
+    start_read_end();
 }
 #endif
 /* the list's shadow, as over the pane: a copy of menu_cover.c's
@@ -10798,6 +10827,10 @@ static void start_slide(void)
         start_read();
 #endif
     buf_ctx_lock();
+#ifdef PF_STOCK
+    if (stock_motion)
+        start_read_end(); /* the lock's wait in the mark's time too */
+#endif
     want_empty_slide(); /* first, as the slide thread reads it */
     /* the middle cover too, the empty slide until it is read rather than
        left out, here and in the frames after, which show at once */

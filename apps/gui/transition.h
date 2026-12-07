@@ -36,6 +36,17 @@ void transition_begin(enum transition_dir dir);
 /* the same from a screen of the whole width, whatever the list's is: a
    plugin's last frame, kept as it ends (plugin_load_slide_off()) */
 void transition_begin_wide(enum transition_dir dir);
+/* Now Playing's view changed, in a theme whose views slide as a stock
+   iPod's (UI_METRIC_NP_SLIDE): the rows from top down, as shown, slide out
+   to the left as the view drawn next comes in from the right, at the
+   theme's pace. strip: only what the skin drew over its backdrop there
+   moves, the backdrop, a cover's reflection in it, staying */
+void transition_begin_view(int top, bool strip);
+/* Now Playing's idle clock (wps.c), in such a theme, all of the screen as
+   shown: coming in, the clock drawn next comes from the left, pushing it off
+   to the right, as a Menu step back; going, Now Playing drawn next comes
+   from the right over it, as a stock classic's does on the first press */
+void transition_begin_clock(bool in);
 void transition_run(void);
 /* begun, and not run yet: the screen being drawn is to slide in */
 bool transition_pending(void);
@@ -57,6 +68,8 @@ fb_data *transition_spare(void);
 #else
 static inline void transition_begin(enum transition_dir dir) { (void)dir; }
 static inline void transition_begin_wide(enum transition_dir dir) { (void)dir; }
+static inline void transition_begin_view(int top, bool strip) { (void)top; (void)strip; }
+static inline void transition_begin_clock(bool in) { (void)in; }
 static inline void transition_run(void) {}
 static inline bool transition_pending(void) { return false; }
 static inline bool transition_active(void) { return false; }
