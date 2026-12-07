@@ -59,6 +59,7 @@
     && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "usb_drv.h"
 #include "usb.h"
+#include "usb_core.h"
 /* firmware/target/arm/usb-drv-arc.c or drivers/usb-designware.c is built */
 #define HAVE_USB_COUNTERS
 #endif
@@ -273,13 +274,22 @@ static int usb_line(char *line, size_t size)
     /* connections that ended or were reset before the computer was told of
        a disk write that failed after its answer */
     const unsigned int untold = usb_storage_ends_untold();
+    /* commands the computer gave up on with a Bulk-Only reset, as macOS
+       did after babble and Linux does after a timeout, rather than with a
+       bus reset (the resets in use) */
+    const unsigned int bot_resets = usb_storage_bot_resets();
 #else
     const unsigned int untold = 0;
+    const unsigned int bot_resets = 0;
 #endif
+    /* shown, but no line for these alone: a computer clears a halt after
+       each command the disk turned down with its data phase halted, as a
+       matter of course */
+    const unsigned int halts_cleared = usb_core_halts_cleared();
 
 #if CONFIG_USBOTG == USBOTG_ARC
     usb_seen = c->resets + c->error_ints + c->halted + c->buffer_errors
-               + c->xact_errors + c->prime_failed + untold;
+               + c->xact_errors + c->prime_failed + untold + bot_resets;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; error"
@@ -288,13 +298,16 @@ static int usb_line(char *line, size_t size)
                 c->error_ints, c->halted, c->buffer_errors, c->xact_errors,
                 c->prime_failed);
 #else
-    usb_seen = c->resets + c->ahb_errors + c->timeouts + untold;
+    usb_seen = c->resets + c->ahb_errors + c->timeouts + untold + bot_resets;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; AHB errors"
                 " %u; control transfers timed out %u", current_tick / HZ,
                 c->resets, c->ahb_errors, c->timeouts);
 #endif
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; Bulk-Only resets %u,"
+                        " CLEAR_FEATURE(HALT) %u", bot_resets, halts_cleared);
     if (untold && len < (int)size)
         len += snprintf(line + len, size - len, "; connections ended with"
                         " a disk write failure untold %u", untold);

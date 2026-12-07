@@ -358,6 +358,9 @@ bool usb_audio_get_active(void);
 unsigned int usb_storage_ends_untold(void);
 /* WRITE commands with blocks the computers sent, since boot */
 unsigned long usb_storage_writes(void);
+/* Bulk-Only Mass Storage Resets (class request 0xff) the computers sent,
+   since boot */
+unsigned int usb_storage_bot_resets(void);
 #endif
 
 #if defined(HAVE_USBSTACK) && defined(USB_ENABLE_STORAGE) \

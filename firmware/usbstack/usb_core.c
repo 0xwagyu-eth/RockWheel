@@ -1137,13 +1137,25 @@ static int usb_core_do_set_config(uint8_t new_config)
     return 0;
 }
 
+/* CLEAR_FEATURE(ENDPOINT_HALT) requests, since boot: a computer sends one
+   after each halt the disk set (usb_storage.c halts a data phase of a
+   command it turns down), and two in a Bulk-Only reset's recovery */
+static unsigned int halts_cleared;
+
+unsigned int usb_core_halts_cleared(void)
+{
+    return halts_cleared;
+}
+
 static void usb_core_do_clear_feature(int recip, int recip_nr, int feature)
 {
     logf("usb_core: CLEAR FEATURE (%d,%d,%d)", recip, recip_nr, feature);
     if(recip == USB_RECIP_ENDPOINT)
     {
-        if(feature == USB_ENDPOINT_HALT)
+        if(feature == USB_ENDPOINT_HALT) {
+            halts_cleared++;
             usb_drv_stall(EP_NUM(recip_nr), false, EP_DIR(recip_nr));
+        }
     }
 }
 

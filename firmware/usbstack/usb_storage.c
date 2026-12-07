@@ -378,6 +378,15 @@ unsigned long usb_storage_writes(void)
     return writes_taken;
 }
 
+/* Bulk-Only Mass Storage Resets the computers asked for, since boot
+   (usb_storage_bot_resets()): each a command they gave up on */
+static unsigned int bot_resets;
+
+unsigned int usb_storage_bot_resets(void)
+{
+    return bot_resets;
+}
+
 #ifdef USB_IPOD_IDENTITY
 /* The host has ejected all it was shown, so it's OK to disconnect */
 bool usb_storage_ejected(void)
@@ -1061,6 +1070,7 @@ static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* re
 
         case USB_BULK_RESET_REQUEST:
             logf("ums: bulk reset");
+            bot_resets++;
 #if CONFIG_USBOTG == USBOTG_ARC \
     || (CONFIG_USBOTG == USBOTG_DESIGNWARE && defined(IPOD_6G))
             /* BOT 3.1: ready for the next CBW. The host gave up on the
