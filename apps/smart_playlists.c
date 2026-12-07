@@ -2139,14 +2139,37 @@ bool smart_prepare(const char *file, bool files)
     return run(file, files);
 }
 
+int smart_known_songs(const char *file)
+{
+    if (running || !file || !file[0] || !tagcache_finds_entries())
+        return -1;
+    off_t pos = 0;
+    bool own = false;
+    /* as run() skips it */
+    const int slot = slot_of(file, &pos, &own);
+    if (slot >= 0 && !still_known(slot))
+        return -1;
+    return lp_index_read(file, NULL, 0, NULL);
+}
+
 static long mix_making_start;
 
-void smart_making_begin(void)
+static void mix_making_begin(bool shown)
 {
-    making_begin(true);
+    making_begin(shown);
     making.outer = true;
     making.hi = 100;
     mix_making_start = current_tick;
+}
+
+void smart_making_begin(void)
+{
+    mix_making_begin(true);
+}
+
+void smart_making_begin_unseen(void)
+{
+    mix_making_begin(false);
 }
 
 void smart_making_span(int lo, int hi)

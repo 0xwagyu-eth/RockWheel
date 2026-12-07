@@ -27838,3 +27838,73 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_AFTER_AN_ALBUM
+  desc: Settings > Playback: what plays when an album started on its own (from its list, Cover Flow or a bookmark) has played to its end with Repeat Off; short: the row shows its name and each value whole side by side, on the iPod photo's narrow screen too (the four phrases together)
+  user: core
+  <source>
+    *: "After an Album"
+  </source>
+  <dest>
+    *: "Після альбому"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_AFTER_ALBUM_STOP
+  desc: After an Album's value: the music stops, as before; short: the row shows its name and each value whole side by side, on the iPod photo's narrow screen too (the four phrases together)
+  user: core
+  <source>
+    *: "Stop"
+  </source>
+  <dest>
+    *: "Зупинити"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_RANDOM_MIX
+  desc: After an Album's value: one of Smart Mixes' mixes, drawn at random, starts; in the language's word for a mix (LANG_SMART_MIXES); short: the row shows its name and each value whole side by side, on the iPod photo's narrow screen too (the four phrases together)
+  user: core
+  <source>
+    *: "Random Mix"
+  </source>
+  <dest>
+    *: "Випадковий"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_LAST_SONG_MIX
+  desc: After an Album's value: a mix of songs like the album's last song starts, as Start Mix (LANG_START_MIX) would make from it; "similar" songs where that is all that fits; short: the row shows its name and each value whole side by side, on the iPod photo's narrow screen too (the four phrases together)
+  user: core
+  <source>
+    *: "Last Song Mix"
+  </source>
+  <dest>
+    *: "Схожі"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_AFTER_ALBUM
+  desc: the hint in the band under Settings > Playback > After an Album while it is selected, in three lines at most: what the user gets from it; an album you choose as LANG_HINT_SHUFFLE_EXCEPT_ALBUMS says it, a Smart Mix as LANG_SMART_MIXES
+  user: core
+  <source>
+    *: "When an album you choose ends, a Smart Mix follows instead of silence."
+  </source>
+  <dest>
+    *: "Коли вибраний альбом закінчиться, замість тиші зазвучить смарт-мікс."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

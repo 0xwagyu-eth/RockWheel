@@ -60,6 +60,7 @@ disk_use.c
 open_plugin.c
 onplay.c
 playlist.c
+after_album.c
 playlist_catalog.c
 playlist_viewer.c
 on_the_go.c

@@ -22,6 +22,7 @@
 #include <string.h>
 #include "string-extra.h"
 #include "system.h"
+#include "general.h"
 #include "kernel.h"
 #include "file.h"
 #include "dir.h"
@@ -662,27 +663,29 @@ struct auto_pick {
     int songs;
     char name[SM_NAME_ROOM];
 };
-static struct {
+struct auto_picks {
     struct auto_pick pick[SM_AUTOS];
     int count;
-} picks;
+};
+static struct auto_picks picks;
 
+/* into the picks at data */
 static void auto_each(int by, unsigned value, const char *name, int songs,
                       void *data)
 {
-    (void)data;
+    struct auto_picks *to = data;
     if (name && strlen(name) >= SM_NAME_ROOM)
         return;
-    int at = picks.count;
-    while (at > 0 && picks.pick[at - 1].songs < songs)
+    int at = to->count;
+    while (at > 0 && to->pick[at - 1].songs < songs)
         at--;
     if (at >= SM_AUTOS)
         return;
-    if (picks.count < SM_AUTOS)
-        picks.count++;
-    memmove(&picks.pick[at + 1], &picks.pick[at],
-            (picks.count - 1 - at) * sizeof(picks.pick[0]));
-    struct auto_pick *p = &picks.pick[at];
+    if (to->count < SM_AUTOS)
+        to->count++;
+    memmove(&to->pick[at + 1], &to->pick[at],
+            (to->count - 1 - at) * sizeof(to->pick[0]));
+    struct auto_pick *p = &to->pick[at];
     p->by = by;
     p->value = value;
     p->songs = songs;
@@ -743,7 +746,7 @@ static void make_autos(char *buf, size_t size)
     char *engine = buf + SM_ENGINE_AT;
     const size_t engine_size = size - SM_ENGINE_AT;
     if (!smart_library_counts(engine, engine_size, SM_LEAST_AUTO, auto_each,
-                              NULL))
+                              &picks))
         return;
     autos_state.made = true;
     autos_state.commitid = commitid;
@@ -955,6 +958,84 @@ void smart_mix_resume(void)
         record_write(&m, source);
     }
     smart_making_end();
+}
+
+/** After an Album's mix **/
+
+/* the library's automatic ones, as song_mix_counts() finds them, for the
+   library they were counted for */
+static struct {
+    bool made;
+    int commitid;
+    struct auto_picks p;
+} drawn_autos;
+
+/* one drawn from those seen, each as likely: the last that replaced it */
+struct draw {
+    int seen;
+    int kind;
+    unsigned value;
+    char source[MAX_PATH];
+};
+
+static void draw_take(struct draw *d, int kind, unsigned value,
+                      const char *source)
+{
+    if (rand() % ++d->seen == 0)
+    {
+        d->kind = kind;
+        d->value = value;
+        strmemccpy(d->source, source, sizeof(d->source));
+    }
+}
+
+static void draw_each(const char *path, bool own, void *data)
+{
+    if (smart_known_songs(path) >= SM_LEAST_LIST)
+        draw_take(data, own ? MIX_OWN : MIX_FINDER, 0, path);
+}
+
+bool smart_mix_random(void)
+{
+    if (!tagcache_finds_entries())
+        return false;
+    const int commitid = tagcache_get_commitid();
+    if (!drawn_autos.made || drawn_autos.commitid != commitid)
+    {
+        drawn_autos.p.count = 0;
+        drawn_autos.commitid = commitid;
+        drawn_autos.made = song_mix_counts(SM_LEAST_AUTO, auto_each,
+                                           &drawn_autos.p);
+    }
+    static struct draw d;
+    d.seen = 0;
+    srand(prng_newseed());
+    walk(draw_each, &d);
+    for (int i = 0; drawn_autos.made && i < drawn_autos.p.count; i++)
+    {
+        const struct auto_pick *p = &drawn_autos.p.pick[i];
+        draw_take(&d, kind_of_pick(p->by), p->value, p->name);
+    }
+    if (d.seen == 0)
+        return false;
+    int first;
+    if (d.kind == MIX_OWN || d.kind == MIX_FINDER)
+        first = song_mix_of(NULL, d.source);
+    else
+    {
+        char line[2 * SM_NAME_ROOM + 16];
+        auto_line(d.kind, d.value, d.source, line, sizeof(line));
+        first = song_mix_of(line, NULL);
+    }
+    if (first < 0)
+        return false;
+    struct mix m;
+    memset(&m, 0, sizeof(m));
+    m.kind = d.kind;
+    m.value = d.value;
+    record_write(&m, d.source);
+    playlist_start(first, 0, 0);
+    return true;
 }
 
 /** The list **/

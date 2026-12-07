@@ -78,6 +78,7 @@
 #include "night_mode.h"
 #include "skin_engine/cover_palette.h"
 #include "skin_engine/rating_lamp.h"
+#include "after_album.h"
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
 #endif
@@ -1799,8 +1800,10 @@ long gui_wps_show(void)
 
         /* Exit if audio has stopped playing. This happens e.g. at end of
            playlist or if using the sleep timer; not for music stopped to
-           go on, as by the audio buffer giving way (audio_reload_held()) */
-        if (!(audio_status() & AUDIO_STATUS_PLAY) && !audio_reload_held())
+           go on, as by the audio buffer giving way (audio_reload_held()),
+           or by After an Album's mix, its event still to come */
+        if (!(audio_status() & AUDIO_STATUS_PLAY) && !audio_reload_held()
+            && !after_album_go_on())
             exit = true;
 #ifdef HAVE_TOUCHSCREEN
         if (button == ACTION_TOUCHSCREEN)

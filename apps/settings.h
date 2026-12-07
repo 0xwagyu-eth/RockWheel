@@ -1368,6 +1368,9 @@ struct user_settings
        Menu > Smart Mixes, off at first (smart_mix.h) */
     bool music_menu_smart_mixes;
     bool main_menu_smart_mixes;
+    /* Settings > Playback > After an Album: AFTER_ALBUM_STOP, _RANDOM_MIX
+       or _LAST_SONG (after_album.h) */
+    int after_album;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

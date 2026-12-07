@@ -96,6 +96,7 @@
 #include "listening_history.h"
 #include "brightness_strip.h"
 #include "title_time.h"
+#include "after_album.h"
 
 #define UNUSED {.RESERVED=NULL}
 #define INT(a) {.int_ = a}
@@ -2600,6 +2601,14 @@ const struct settings_list settings[] = {
                    LANG_CROSSFADE_FADE_OUT_MODE, 0,
                    "crossfade fade out mode", "crossfade,mix", NULL, 2,
                    ID2P(LANG_CROSSFADE), ID2P(LANG_MIX)),
+#endif
+#ifdef HAVE_TAGCACHE
+    /* what follows an album started on its own, at its end with Repeat Off
+       (after_album.h) */
+    CHOICE_SETTING(0, after_album, LANG_AFTER_AN_ALBUM, AFTER_ALBUM_STOP,
+                   "after an album", "stop,random mix,last song mix",
+                   NULL, 3, ID2P(LANG_AFTER_ALBUM_STOP), ID2P(LANG_RANDOM_MIX),
+                   ID2P(LANG_LAST_SONG_MIX)),
 #endif
 
     /* crossfeed, by levels (enum crossfeed_type); Light is the old "meier",

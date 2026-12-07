@@ -855,11 +855,20 @@ MENUITEM_SETTING(music_pitch_item, &global_settings.music_pitch, NULL);
 MENUITEM_SETTING(music_pitch_view_item, &global_settings.music_pitch_view, NULL);
 #endif
 
+#ifdef HAVE_TAGCACHE
+/* what plays after an album, after Crossfade, as both are of what follows a
+   song's end */
+MENUITEM_SETTING(after_album_item, &global_settings.after_album, NULL);
+#endif
+
 /* the speeds of podcasts and audiobooks not here: Now Playing's speed view
    sets them, on the episode or book that plays (wps.c) */
 MAKE_MENU(settings_playback, ID2P(LANG_PLAYBACK), NULL, Icon_NOICON,
 #ifdef HAVE_CROSSFADE
           &crossfade,
+#endif
+#ifdef HAVE_TAGCACHE
+          &after_album_item,
 #endif
 #ifdef HAVE_PITCHCONTROL
           &music_pitch_item, &music_pitch_view_item,

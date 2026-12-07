@@ -52,6 +52,7 @@
 #include "scrobbler.h"
 #include "listening_history.h"
 #include "health_log.h"
+#include "after_album.h"
 #include <stdio.h>
 
 #ifdef HAVE_TAGCACHE
@@ -3819,6 +3820,10 @@ static void audio_stop_playback(void)
     if (play_status == PLAY_STOPPED)
         return;
 
+    /* an album's end, its last song still the one playing; or another stop */
+    after_album_stopping(filling == STATE_ENDED && !stop_goes_on,
+                         id3_get(PLAYING_ID3)->path);
+
     bool do_fade = global_settings.fade_on_stop && filling != STATE_ENDED
                    && !stop_at_once;
 
@@ -3872,6 +3877,7 @@ static void audio_stop_playback(void)
     cancel_cpu_boost();
     add_playbacklog(NULL); /* flush playback log */
     scrobbler_stopped();
+    after_album_stopped();
 }
 
 /* The music stopped to go on after, as the same play, by a reload

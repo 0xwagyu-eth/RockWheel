@@ -66,6 +66,7 @@
 #endif
 #include "sound.h"
 #include "playlist.h"
+#include "after_album.h"
 #include "yesno.h"
 #include "viewport.h"
 #include "list.h"
@@ -1113,6 +1114,12 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             unpause_action(true);
             return SYS_CAR_ADAPTER_RESUME;
 #endif
+        /* an album's end, After an Album's mix to start, by the screen that
+           passes its events on here, Now Playing's, a list's or Cover
+           Flow's */
+        case SYS_ALBUM_END:
+            after_album_event();
+            return SYS_ALBUM_END;
 #ifdef IPOD_ACCESSORY_PROTOCOL
         case SYS_IAP_LOAD_PLAYLIST:
             iap_load_playlist_ui();

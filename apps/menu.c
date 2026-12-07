@@ -185,6 +185,9 @@ static const struct {
 #ifdef HAVE_CROSSFADE
     { &global_settings.crossfade, LANG_HINT_CROSSFADE },
 #endif
+#ifdef HAVE_TAGCACHE
+    { &global_settings.after_album, LANG_HINT_AFTER_ALBUM },
+#endif
 #ifdef HAVE_PITCHCONTROL
     { &global_settings.music_pitch, LANG_HINT_MUSIC_PITCH },
     { &global_settings.music_pitch_view, LANG_HINT_MUSIC_PITCH_VIEW },

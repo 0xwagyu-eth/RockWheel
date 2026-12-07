@@ -73,6 +73,10 @@ bool smart_rules_supported(const struct smart_rules *rules);
    True if Making Playlist was shown, the screen under it to be drawn again
    whole. */
 bool smart_prepare(const char *file, bool files);
+/* Without working it out: how many songs a smart playlist's index has, if
+   they're known to be right for the library as it is now, as smart_prepare()
+   would leave it; -1 if it would work them out (once a boot at least) */
+int smart_known_songs(const char *file);
 /* each worked out again as it next opens: the import's counts just in. Any
    thread. */
 void smart_forget(void);
@@ -178,6 +182,8 @@ bool smart_library_counts(char *buf, size_t size, int least,
    bar, how far that step is, and ended, true if it was shown. A playlist
    worked out within it (smart_prepare()) goes over its step's part */
 void smart_making_begin(void);
+/* the same with no screen at all: After an Album's (after_album.c) */
+void smart_making_begin_unseen(void);
 void smart_making_span(int lo, int hi);
 void smart_making_at(int percent);
 bool smart_making_end(void);

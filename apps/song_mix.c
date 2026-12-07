@@ -35,6 +35,7 @@
 #include "tagtree.h"
 #include "genres.h"
 #include "smart_playlists.h"
+#include "library_playlists.h"
 #include "smart_mix.h"
 #include "song_mix.h"
 
@@ -497,15 +498,99 @@ static void making_progress(int done, int total)
         smart_making_at(done * 100 / total);
 }
 
+/* The mix's file written of the n songs whose entries are at the room's
+   start, 4 bytes each, seed's first if it's one of them, and the order it
+   plays in made: its round begins at the seed, or with after right after
+   it, or anywhere without one. With must_seed none is made if the seed's
+   file can't be read */
+static int write_mix(char *room, size_t size, int n, int32_t seed,
+                     bool must_seed, bool after, struct made *m)
+{
+    /* the seed first in the file; as many as the playlist and the room
+       hold, drawn at random, the seed kept */
+    int32_t *ids = (int32_t *)room;
+    m->seeded = false;
+    for (int i = 0; seed >= 0 && i < n; i++)
+    {
+        if (ids[i] == seed)
+        {
+            ids[i] = ids[0];
+            ids[0] = seed;
+            m->seeded = true;
+            break;
+        }
+    }
+    const int limit = MIN(playlist_get_current()->max_playlist_size,
+                          (int)((size - BLOCK_ROOM)
+                                / (sizeof(uint64_t) + sizeof(unsigned long))));
+    srand(prng_newseed());
+    for (int k = m->seeded; n > limit && k < limit; k++)
+    {
+        const int r = k + rand() % (n - k);
+        const int32_t e = ids[k];
+        ids[k] = ids[r];
+        ids[r] = e;
+    }
+    n = MIN(n, limit);
+
+    /* its file: the room's start keeps the entries, then the keys' room for
+       them, then their places, then the block */
+    smart_making_span(60, 95);
+    unsigned long *order = (unsigned long *)(room + sizeof(uint64_t) * n);
+    smart_mix_song_writing();
+    const int written = tagtree_write_mix(ids, n, m->seeded ? 0 : -1,
+                                          (char *)(order + n), BLOCK_ROOM,
+                                          (uint32_t *)order, m->file,
+                                          sizeof(m->file), making_progress);
+    if (written <= 0)
+        return written < 0 ? NOT_WRITTEN : NO_SONGS;
+    if (m->seeded && ids[0] != seed)
+    {
+        /* its file couldn't be read: none to start a mix from */
+        if (must_seed)
+            return NOT_WRITTEN;
+        m->seeded = false;
+    }
+    /* each place widened in place, from the last, where it's larger */
+    for (int p = written - 1;
+         sizeof(unsigned long) > sizeof(uint32_t) && p >= 0; p--)
+    {
+        uint32_t at;
+        memcpy(&at, (const char *)order + p * sizeof(at), sizeof(at));
+        order[p] = at;
+    }
+
+    smart_making_span(95, 100);
+    m->seed = prng_newseed();
+    if (!m->seed)
+        m->seed = 1; /* 0 at a resume would be another */
+    const unsigned long song = order[0];
+    m->first = playlist_mix_order(order, room, written, m->seed,
+                                  m->seeded ? &song : NULL, after, &m->spread);
+    m->order = order;
+    m->count = written;
+    return m->first >= 0 ? MADE : NOT_WRITTEN;
+}
+
+/* the room lent, from an 8-byte boundary, whole 8 bytes; NULL if too small
+   for anything */
+static char *room_aligned(char *room, size_t *size)
+{
+    if (!room || *size < BLOCK_ROOM + 64)
+        return NULL;
+    *size = ALIGN_DOWN(*size - 8, 8);
+    return (char *)ALIGN_UP((uintptr_t)room, 8);
+}
+
 /* The mix of seed's song, in the room, its file written: by the song's own
    conditions; or by a record's line, the song kept if it's one of its, or
-   -1 for none */
+   -1 for none, each artist's songs capped as a song's mix has them, or with
+   whole all of them, as Smart Mixes' own of the line */
 static int make(char *room, size_t size, int32_t seed, const char *line,
-                bool after, struct made *m)
+                bool after, bool whole, struct made *m)
 {
-    room = (char *)ALIGN_UP((uintptr_t)room, 8);
-    size = ALIGN_DOWN(size - 8, 8);
-    if (!room_layout(room, size))
+    room = room_aligned(room, &size);
+    if (!room || !room_layout(room, size))
         return NO_SONGS;
     unsigned need = 0;
     if (line)
@@ -532,7 +617,7 @@ static int make(char *room, size_t size, int32_t seed, const char *line,
     int cap = 0, n = 0;
     if (line)
     {
-        cap = level_cap(need, true);
+        cap = whole ? sm.count : level_cap(need, true);
         n = cap ? level_songs(need, cap) : 0;
     }
     else
@@ -568,70 +653,23 @@ static int make(char *room, size_t size, int32_t seed, const char *line,
         return NO_SONGS;
     srand(prng_newseed());
     n = draw(need, cap, seed);
+    return write_mix(room, size, n, seed, !line, after, m);
+}
 
-    /* the seed first in the file; as many as the playlist and the room
-       hold, drawn at random, the seed kept */
+/* the same of a smart playlist's songs, as its index has them */
+static int make_of_list(char *room, size_t size, const char *file,
+                        struct made *m)
+{
+    room = room_aligned(room, &size);
+    if (!room)
+        return NO_SONGS;
+    struct lp_song *songs = (struct lp_song *)room;
+    const int n = lp_index_read(file, songs, size / sizeof(*songs), NULL);
+    /* each entry in place, over the songs read before it */
     int32_t *ids = (int32_t *)room;
-    m->seeded = false;
-    for (int i = 0; seed >= 0 && i < n; i++)
-    {
-        if (ids[i] == seed)
-        {
-            ids[i] = ids[0];
-            ids[0] = seed;
-            m->seeded = true;
-            break;
-        }
-    }
-    const int limit = MIN(playlist_get_current()->max_playlist_size,
-                          (int)((size - BLOCK_ROOM)
-                                / (sizeof(uint64_t) + sizeof(unsigned long))));
-    for (int k = m->seeded; n > limit && k < limit; k++)
-    {
-        const int r = k + rand() % (n - k);
-        const int32_t e = ids[k];
-        ids[k] = ids[r];
-        ids[r] = e;
-    }
-    n = MIN(n, limit);
-
-    /* its file: the room's start keeps the entries, then the keys' room for
-       them, then their places, then the block */
-    smart_making_span(60, 95);
-    unsigned long *order = (unsigned long *)(room + sizeof(uint64_t) * n);
-    smart_mix_song_writing();
-    const int written = tagtree_write_mix(ids, n, m->seeded ? 0 : -1,
-                                          (char *)(order + n), BLOCK_ROOM,
-                                          (uint32_t *)order, m->file,
-                                          sizeof(m->file), making_progress);
-    if (written <= 0)
-        return written < 0 ? NOT_WRITTEN : NO_SONGS;
-    if (m->seeded && ids[0] != seed)
-    {
-        /* its file couldn't be read: none to start a mix from */
-        if (!line)
-            return NOT_WRITTEN;
-        m->seeded = false;
-    }
-    /* each place widened in place, from the last, where it's larger */
-    for (int p = written - 1;
-         sizeof(unsigned long) > sizeof(uint32_t) && p >= 0; p--)
-    {
-        uint32_t at;
-        memcpy(&at, (const char *)order + p * sizeof(at), sizeof(at));
-        order[p] = at;
-    }
-
-    smart_making_span(95, 100);
-    m->seed = prng_newseed();
-    if (!m->seed)
-        m->seed = 1; /* 0 at a resume would be another */
-    const unsigned long song = order[0];
-    m->first = playlist_mix_order(order, room, written, m->seed,
-                                  m->seeded ? &song : NULL, after, &m->spread);
-    m->order = order;
-    m->count = written;
-    return m->first >= 0 ? MADE : NOT_WRITTEN;
+    for (int i = 0; i < n; i++)
+        ids[i] = songs[i].idx;
+    return n > 0 ? write_mix(room, size, n, -1, false, false, m) : NO_SONGS;
 }
 
 bool song_mix_start(const char *path, bool after)
@@ -639,7 +677,8 @@ bool song_mix_start(const char *path, bool after)
     static struct made m;
     if (!song_mix_possible(path))
     {
-        splash(HZ * 2, ID2P(LANG_NO_SONGS));
+        if (!after)
+            splash(HZ * 2, ID2P(LANG_NO_SONGS));
         return false;
     }
     const int32_t seed = tagcache_find_entry(path);
@@ -652,10 +691,13 @@ bool song_mix_start(const char *path, bool after)
     struct playlist_stamp stamp;
     if (playing)
         playlist_stamp_take(&stamp);
-    smart_making_begin();
+    if (after)
+        smart_making_begin_unseen();
+    else
+        smart_making_begin();
     size_t size = 0;
     char *room = playlist_room_lend(&size);
-    const int result = room ? make(room, size, seed, NULL, after, &m)
+    const int result = room ? make(room, size, seed, NULL, after, false, &m)
                             : NOT_WRITTEN;
     int first = -1;
     bool kept = false;
@@ -689,23 +731,27 @@ bool song_mix_start(const char *path, bool after)
             playlist_start(first, 0, 0);
     }
     smart_making_end();
-    if (first < 0)
+    if (first < 0 && !after)
         splash(HZ * 2, result == NO_SONGS ? ID2P(LANG_NO_SONGS)
                                           : ID2P(LANG_PLAYLIST_ACCESS_ERROR));
     return first >= 0;
 }
 
-int song_mix_remake(const char *line, const char *keep, bool *kept)
+/* A mix made, music stopped, the current playlist then, not started: by a
+   record's line (make()), or of a smart playlist's songs (list). Its first
+   place, *kept whether that's seed's; SONG_MIX_UNMADE if it wasn't made, the
+   list then as it was */
+static int remake(const char *line, const char *list, int32_t seed,
+                  bool whole, bool *kept)
 {
     static struct made m;
     *kept = false;
-    const long found = keep && keep[0] ? tagcache_find_entry(keep) : -1;
-    const int32_t seed = found >= 0 && found <= ENTRY_MAX ? found : -1;
-    smart_making_begin();
     size_t size = 0;
     char *room = playlist_room_lend(&size);
     int first = SONG_MIX_UNMADE;
-    if (room && make(room, size, seed, line, false, &m) == MADE)
+    if (room && (list ? make_of_list(room, size, list, &m)
+                      : make(room, size, seed, line, false, whole, &m))
+                == MADE)
     {
         first = playlist_swap_mix(m.file, m.order, m.count, m.seed, m.first,
                                   m.spread, NULL);
@@ -715,6 +761,135 @@ int song_mix_remake(const char *line, const char *keep, bool *kept)
     }
     if (room)
         playlist_room_return(room);
+    return first;
+}
+
+int song_mix_remake(const char *line, const char *keep, bool *kept)
+{
+    const long found = keep && keep[0] ? tagcache_find_entry(keep) : -1;
+    const int32_t seed = found >= 0 && found <= ENTRY_MAX ? found : -1;
+    smart_making_begin();
+    const int first = remake(line, NULL, seed, false, kept);
     smart_making_end();
     return first;
+}
+
+int song_mix_of(const char *line, const char *list)
+{
+    bool kept;
+    smart_making_begin_unseen();
+    const int first = remake(line, list, -1, true, &kept);
+    smart_making_end();
+    return first;
+}
+
+/** The library's counts, for After an Album's draw **/
+
+#define DECADES 32
+
+/* each song of the library's music by its genre string's place in the
+   genres' file, then its entry; its decade counted */
+static void count_each(int idx, const char *filename,
+                       const struct tagcache_numbers *n, void *data)
+{
+    (void)filename;
+    int *decades = data;
+    if (n->kind == 1 || n->kind == 2 || idx > ENTRY_MAX)
+        return;
+    const long year = tagcache_get_numeric_ram(idx, tag_year);
+    if (year >= SMART_DECADE_FIRST && year < SMART_DECADE_FIRST + 10 * DECADES)
+        decades[(year - SMART_DECADE_FIRST) / 10]++;
+    if (sm.count < sm.max)
+        sm.cand[sm.count] = (uint64_t)(uint32_t)tagcache_sort_key(idx, tag_genre)
+                            << 32 | (uint32_t)idx;
+    /* past the room: counted, for the pass to give up */
+    sm.count++;
+}
+
+bool song_mix_counts(int least,
+                     void (*each)(int by, unsigned value, const char *name,
+                                  int songs, void *data),
+                     void *data)
+{
+    if (!tagcache_finds_entries())
+        return false;
+    size_t size = 0;
+    char *lent = playlist_room_lend(&size);
+    char *room = room_aligned(lent, &size);
+    int decades[DECADES] = { 0 };
+    bool ok = room && room_layout(room, size)
+              && tagcache_read_entries(count_each, decades, false)
+              && sm.count <= sm.max;
+    /* the songs of each family and each shown genre, a song once in each,
+       as family= and genre= choose them, smart_library_counts()'s way: each
+       string split and looked up once, its songs counted in all it gives;
+       the shown genres' counts after the songs, if there's room */
+    uint32_t *shown = ok ? (uint32_t *)(sm.cand + sm.count) : NULL;
+    if (ok && sm.count > 0 && sm.table
+        && (size_t)(sm.max - sm.count) * sizeof(*sm.cand)
+           >= sm.t.shown_count * sizeof(*shown))
+    {
+        qsort(sm.cand, sm.count, sizeof(*sm.cand), cmp_u64);
+        int families[GENRE_FAMILIES] = { 0 };
+        memset(shown, 0, sm.t.shown_count * sizeof(*shown));
+        for (int i = 0, end; i < sm.count; i = end)
+        {
+            const uint32_t key = (uint32_t)(sm.cand[i] >> 32);
+            end = i + 1;
+            while (end < sm.count && (uint32_t)(sm.cand[end] >> 32) == key)
+                end++;
+            if ((int32_t)key < 0
+                || !tagcache_get_string((int32_t)(uint32_t)sm.cand[i],
+                                        tag_genre, sm.tag, TAGCACHE_BUFSZ))
+                continue;
+            const int n = genre_split(&sm.t, sm.work, sm.tag, strlen(sm.tag),
+                                      sm.values, VALUES_ROOM, NULL);
+            uint32_t fams = 0;
+            unsigned seen[GENRE_MAX_VALUES];
+            int seen_count = 0;
+            const char *v = sm.values;
+            for (int k = 0; k < n; k++, v += strlen(v) + 1)
+            {
+                const struct genre_found g = genre_lookup(&sm.t, sm.work, v,
+                                                          strlen(v));
+                if (g.family < GENRE_FAMILIES)
+                    fams |= 1u << g.family;
+                if (g.shown >= sm.t.shown_count)
+                    continue;
+                int at = 0;
+                while (at < seen_count && seen[at] != g.shown)
+                    at++;
+                if (at == seen_count && seen_count < GENRE_MAX_VALUES)
+                    seen[seen_count++] = g.shown;
+            }
+            for (int fam = 0; fam < GENRE_FAMILIES; fam++)
+                if (fams & 1u << fam)
+                    families[fam] += end - i;
+            for (int at = 0; at < seen_count; at++)
+                shown[seen[at]] += end - i;
+        }
+        for (int fam = 0; fam < GENRE_FAMILIES; fam++)
+        {
+            const char *name = family_name(fam);
+            if (fam != GENRE_FAMILIES - 1 && name && families[fam] >= least)
+                each(SMART_BY_FAMILY, fam, name, families[fam], data);
+        }
+        for (unsigned g = 0; g < sm.t.shown_count; g++)
+        {
+            const uint8_t *rec = sm.t.shown + 8 * g;
+            const char *name = genre_shown_name(&sm.t, g);
+            if ((int)shown[g] >= least && name && rec[4] < GENRE_FAMILIES - 1
+                && !(rec[5] & GENRE_SHOWN_FAMILY_WORD))
+                each(SMART_BY_GENRE, g, name, shown[g], data);
+        }
+    }
+    for (int d = 0; ok && d < DECADES; d++)
+    {
+        if (decades[d] >= least)
+            each(SMART_BY_DECADE, SMART_DECADE_FIRST + 10 * d, NULL,
+                 decades[d], data);
+    }
+    if (lent)
+        playlist_room_return(lent);
+    return ok;
 }

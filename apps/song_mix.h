@@ -42,10 +42,11 @@
 bool song_mix_possible(const char *path);
 /* The mix of path's song, started from it. The song playing (or paused)
    plays on, the mix after it, as if it had begun the mix; another stops the
-   music, which starts again at it. With after, as music stopped after the
-   song, the song comes at the first round's end, or near it where a trade
-   parts two songs of an artist (mix_order()). True if it started, for Now
-   Playing; else it was said why. */
+   music, which starts again at it. True if it started, for Now Playing;
+   else it was said why. With after, as music stopped after the song (After
+   an Album), the song comes at the first round's end, or near it where a
+   trade parts two songs of an artist (mix_order()); made unseen, and
+   nothing said if it can't be. */
 bool song_mix_start(const char *path, bool after);
 /* A song's mix made again as a resume loads it (smart_mix_resume()), music
    stopped, the library changed since: by the conditions its record has,
@@ -55,5 +56,18 @@ bool song_mix_start(const char *path, bool after);
    songs is there or it couldn't be made, the list then as it was. */
 #define SONG_MIX_UNMADE (-2)
 int song_mix_remake(const char *conditions, const char *keep, bool *kept);
+/* After an Album's (after_album.c), music stopped, made unseen in the same
+   room, as the current playlist, not started, and played as Smart Mixes'
+   are: the mix of a line of conditions, all of its songs, as Smart Mixes'
+   own of a genre or a decade; or with list, of a smart playlist's songs as
+   its index has them now. The first place, SONG_MIX_UNMADE if it couldn't
+   be made, the list then as it was. */
+int song_mix_of(const char *conditions, const char *list);
+/* The same room's count of the library's music as smart_library_counts()
+   gives it, each() the same; false if it can't be counted there */
+bool song_mix_counts(int least,
+                     void (*each)(int by, unsigned value, const char *name,
+                                  int songs, void *data),
+                     void *data);
 
 #endif /* _SONG_MIX_H_ */

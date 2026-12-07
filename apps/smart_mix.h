@@ -52,5 +52,14 @@ void smart_mix_song_made(const char *conditions);
    in it, else a new round from its start; as it was otherwise, and if none
    could be made, which is then taken as of this library */
 void smart_mix_resume(void);
+/* After an Album's Random Mix (after_album.c), the music stopped: one of
+   the mixes drawn at random, each as likely, and started, unseen, its record
+   as the screen's own; without the plugin buffer, which Cover Flow may hold.
+   Of the smart playlists, only those whose songs are known now, without
+   working any out (smart_known_songs()); the library's largest genres,
+   genre families and decades, counted as the screen counts them, once for
+   each library. False if there was none to start, or it couldn't be
+   made */
+bool smart_mix_random(void);
 
 #endif /* _SMART_MIX_H_ */

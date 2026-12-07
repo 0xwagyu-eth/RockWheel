@@ -110,6 +110,7 @@
 #include "logdiskf.h"
 #include "tagcache.h"
 #include "tagtree.h"
+#include "after_album.h"
 #ifdef HAVE_DIRCACHE
 #include "dircache.h"
 #endif
@@ -4445,6 +4446,9 @@ static void mix_next_round(struct playlist_info *playlist)
     sync_order_unlocked(playlist);
 }
 
+static void stamp_unlocked(const struct playlist_info *playlist,
+                           struct playlist_stamp *stamp);
+
 /*
  * Update indices as track has changed
  */
@@ -4542,13 +4546,21 @@ int playlist_next(int steps)
                 playlist->index = index;
             }
         }
+        else if (repeat_mode == REPEAT_OFF && asked > 0
+                 && (playlist->flags & PLAYLIST_FLAG_ALBUM)
+                 && global_settings.after_album != AFTER_ALBUM_STOP)
+        {
+            /* an album started on its own, at its end: the music stops as
+               any list's, and After an Album's mix may then start, once it
+               has stopped at the list's end with the list as it is now
+               (after_album.c). A manual Next at the last song is refused
+               before it comes here (playlist_check()) */
+            struct playlist_stamp stamp;
+            stamp_unlocked(playlist, &stamp);
+            after_album_mark(&stamp);
+        }
         /* else past the last song the music stops, an album's as any list's
-           (with Repeat All get_next_index() went round instead). What is to
-           follow an album started on its own, as a mix, is the choice to make
-           here, as the next folder is made, and so only with Repeat Off. A
-           manual Next at the last song asks playlist_check() first, which
-           would have to answer for it too, as it does for the next folder,
-           and the playlist would need a mark that it began as an album. */
+           (with Repeat All get_next_index() went round instead) */
         goto out;
     }
 
@@ -6182,15 +6194,20 @@ int playlist_mix_order(unsigned long *order, void *keys_room, int count,
     return first;
 }
 
-void playlist_stamp_take(struct playlist_stamp *stamp)
+static void stamp_unlocked(const struct playlist_info *playlist,
+                           struct playlist_stamp *stamp)
 {
-    const struct playlist_info *playlist = &current_playlist;
-    playlist_write_lock(&current_playlist);
     stamp->created = playlist->created_tick;
     stamp->starts = start_count;
     stamp->seed = playlist->seed;
     stamp->index = playlist->index;
     stamp->amount = playlist->amount;
+}
+
+void playlist_stamp_take(struct playlist_stamp *stamp)
+{
+    playlist_write_lock(&current_playlist);
+    stamp_unlocked(&current_playlist, stamp);
     playlist_write_unlock(&current_playlist);
 }
 
