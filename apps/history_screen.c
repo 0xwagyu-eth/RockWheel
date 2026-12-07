@@ -1357,9 +1357,22 @@ static void draw_value_row(struct list_putlineinfo_t *info)
                       info->item_offset, name);
 }
 
+/* a share's bar in the theme's accent, its values' colour (accent()); in
+   Classic and Classic (5G) the user's colour (Settings > Theme > Colour)
+   as their selection has it, its darker end on the light ground and its
+   lighter on the dark one: Classic's values' colour too, while Classic
+   (5G)'s values are black, as a stock 5G's */
+static unsigned share_colour(void)
+{
+    if (ui_theme_classic_colour())
+        return ui_colour(global_settings.dark_theme ? UI_COLOUR_SELECTOR_START
+                                                    : UI_COLOUR_SELECTOR_END);
+    return accent();
+}
+
 /* A row of Genres: its name and minutes, and a bar under them as long as
-   its share of the first row's, in the second line's place: grey, and on
-   the selected row in its text's colour */
+   its share of the first row's, in the second line's place: in the accent,
+   and on the selected row in its text's colour */
 static void draw_genre_row(struct list_putlineinfo_t *info)
 {
     struct screen *display = info->display;
@@ -1384,8 +1397,7 @@ static void draw_genre_row(struct list_putlineinfo_t *info)
     const bool inked = info->is_selected
                        && (l->style & (STYLE_COLORBAR | STYLE_GRADIENT))
                        && !(l->style & STYLE_NAME_ONLY);
-    const unsigned colour = inked ? (unsigned)l->text_color
-                            : mix(ui_colour(UI_COLOUR_GROUND), quiet(), 35);
+    const unsigned colour = inked ? (unsigned)l->text_color : share_colour();
     const int y = info->y + l->height + (part - bar_h) / 2 - 1;
     const unsigned bg = display->get_background();
     if (info->is_selected)
