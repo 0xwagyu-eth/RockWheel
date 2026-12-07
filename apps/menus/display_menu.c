@@ -620,8 +620,9 @@ MENUITEM_SETTING(night_limit_item, &global_settings.night_limit, NULL);
 MENUITEM_SETTING(night_volume_item, &global_settings.night_volume, night_value_callback);
 
 /* Night Mode, a folder of Settings whose row says Off, On or Automatic, as
-   the EQ's says its preset: it slides in and out as any folder, and a USB
-   connection inside it ends at the main menu (root_menu.c) */
+   the EQ's says its preset: it slides in and out as any folder. A USB
+   connection in its own list ends at the main menu (root_menu.c); in a value
+   list opened from a row, back in the folder, as in every folder */
 MAKE_MENU_DYNTEXT(night_menu, night_row_name, NULL, Icon_NOICON,
           &night_mode_row,
 #if CONFIG_RTC
