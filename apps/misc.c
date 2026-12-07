@@ -995,7 +995,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                screen (usb_work_activity()): Updating Library comes over it
                when due. A session within it has its own screen and work */
             const enum current_activity under = usb_work_activity();
-            bool charge_was_up;
+            int charge_was_up;
             if (usb_charge_after_session_open(&charge_was_up))
             {
                 const bool was_set = work_under_set;

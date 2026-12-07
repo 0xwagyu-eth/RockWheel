@@ -387,6 +387,15 @@ bool usb_storage_ejected(void)
             return false;
     return true;
 }
+
+/* the last READ or WRITE of a drive's blocks */
+static bool moved;
+static long moved_tick;
+
+bool usb_storage_moved_within(long ticks)
+{
+    return moved && !TIME_AFTER(current_tick, moved_tick + ticks);
+}
 #endif
 
 static int usb_interface;
@@ -1235,6 +1244,22 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             send_csw(UMS_STATUS_FAIL);
             return;
         }
+    }
+#endif
+
+#ifdef USB_IPOD_IDENTITY
+    switch (cbw->command_block[0]) {
+        case SCSI_READ_10:
+        case SCSI_WRITE_10:
+#ifdef STORAGE_64BIT_SECTOR
+        case SCSI_READ_16:
+        case SCSI_WRITE_16:
+#endif
+            if(lun_present) {
+                moved = true;
+                moved_tick = current_tick;
+            }
+            break;
     }
 #endif
 

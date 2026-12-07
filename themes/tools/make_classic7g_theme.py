@@ -513,11 +513,13 @@ RADIO_NAME_CAP = 226
 
 
 def radio_caption():
-    """the pane's caption: the sign's column, the number's viewport's column and width"""
+    """the pane's caption: the sign's column, the number's viewport's column and width, to the pane's margin, for
+    a region's 50 kHz steps ("107.95") wider than the box the pair is set in"""
     a, b = C5.Font(LIST_FONT).ink(RADIO.CAPTION_WIDEST)
     total = 20 + RADIO.CAPTION_GAP + (b - a + 1)
     x0 = int(round(240 - total / 2))
-    return x0, x0 + 20 + RADIO.CAPTION_GAP - a, LIST.advance(RADIO.CAPTION_WIDEST) + 2
+    num_x = x0 + 20 + RADIO.CAPTION_GAP - a
+    return x0, num_x, 314 - num_x
 
 
 # The screen's fonts, Classic's, nearest to stock's sizes: its radio's digits (stock's Bold 72, its "1" 53 rows;

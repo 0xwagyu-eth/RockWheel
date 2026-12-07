@@ -112,7 +112,7 @@
 %xl(rsg,Radio Sign.bmp,0,0)
 %Vl(radiosign,206,204,20,16,-)
 %xd(rsg)
-%Vl(radiofreq,231,200,47,24,1)%Vf(ffffff)
+%Vl(radiofreq,231,200,83,24,1)%Vf(ffffff)
 %aL%tf
 %Vl(radioname,166,222,148,17,2)%Vf(ffffff)
 %s%ac%?ty<%ty|%?Tn<%Tn|>>

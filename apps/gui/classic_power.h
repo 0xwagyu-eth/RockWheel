@@ -41,11 +41,24 @@ int classic_charge_fill(int level);
    reflection, the ground under them first; the display's rectangle updated */
 void classic_charge_redraw(int level);
 
+/* Classic (7G)'s USB screens are a stock iPod classic's: the sync arrows
+   while the computer moves data, and the eject's bar (usb_screen.c), and
+   the car's and Updating Library's screens have that bar */
+bool classic7g_power(void);
+/* the sync arrows' steps round half a turn, which shows them as at the
+   start: one every half second */
+#define CLASSIC_SYNC_STEPS 20
+
 /* The USB screens: the bar with the name at name_x and a light battery at
    the level, the orange disc with the dock connector, or its arrow once
-   ejected, the bold line head and the line sub under it, or none */
+   ejected, or the sync arrows at step arrows (0 or more), the bold line
+   head and the line sub under it, or none */
 void classic_usb_draw(const char *name, int name_font, int name_x, int level, bool ejected,
-                      const char *head, int head_font, const char *sub, int sub_font);
+                      int arrows, const char *head, int head_font, const char *sub,
+                      int sub_font);
+/* the disc's middle again, with the dock connector (arrows -1) or the
+   sync arrows at step arrows; the display's rectangle updated */
+void classic_usb_disc_redraw(int arrows);
 /* the bar's battery's left column */
 int classic_usb_icon_left(void);
 /* how much of the bar's battery a level fills, in columns */
@@ -53,15 +66,24 @@ int classic_usb_icon_fill(int level);
 /* that battery again; the display's rectangle updated */
 void classic_usb_icon_redraw(int level);
 
+/* what the disc of classic_car_draw()'s screens shows */
+enum classic_sign
+{
+    CLASSIC_SIGN_CAR,
+    CLASSIC_SIGN_LIBRARY,
+    CLASSIC_SIGN_EJECTED, /* the dock connector's arrow: Classic (7G)'s eject */
+};
 /* The car's screen while iPhone Mode's table is made: the bar with the
    name and the battery as the USB screens', the disc with the car, the
    words in font, line1 under line0 or none, and a bar at percent, 0..100,
-   under them. Updating Library's, library: the library's sign on the disc
-   and, under the bar, count in count_font ("" none), whose room is kept;
-   count_font -1 for the car's, which has none */
+   under them. Updating Library's, CLASSIC_SIGN_LIBRARY: the library's sign
+   on the disc and, under the bar, count in count_font ("" none), whose
+   room is kept; count_font -1 for the car's, which has none, and for
+   Classic (7G)'s eject, CLASSIC_SIGN_EJECTED, whose disc must not be
+   raised for it. Classic (7G)'s bar is a stock iPod classic's */
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
-                      bool library, const char *line0, const char *line1, int font,
-                      int percent, const char *count, int count_font);
+                      enum classic_sign sign, const char *line0, const char *line1,
+                      int font, int percent, const char *count, int count_font);
 /* its bar again at percent; the display's rectangle updated */
 void classic_car_bar(int percent);
 /* Classic (5G)'s, on the Video (UI_CLASSIC_5G_POWER), over its USB

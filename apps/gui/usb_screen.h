@@ -88,15 +88,17 @@ long usb_charge_screen(void);
 bool usb_charge_screen_due(void);
 /* After a USB session (misc.c): if it ended by the disk given back after an
    eject, the cable still in, the charging screen at once, as a stock 5G's,
-   without words: true if it shows, and the caller then does the work after
-   USB under it, for the screen below (usb_work_activity()). was_up is for
-   usb_charge_after_session(), which follows: until a button or the cable
-   out if wait, else closed at once, as when another session came
-   meanwhile or the cable is out already. Each session's screen keeps its
-   own was_up, so one within another's leaves the charging screen's state
-   as the outer found it. */
-bool usb_charge_after_session_open(bool *was_up);
-void usb_charge_after_session(bool wait, bool was_up);
+   without words; in Classic (7G), a stock iPod classic's "OK to
+   Disconnect" with a bar that follows the work. True if it shows, and the
+   caller then does the work after USB under it, for the screen below
+   (usb_work_activity()). was is for usb_charge_after_session(), which
+   follows: the charging screen until a button or the cable out if wait,
+   Classic (7G)'s until the work's end, its bar full, else closed at once,
+   as when another session came meanwhile or the cable is out already.
+   Each session's screen keeps its own was, so one within another's leaves
+   the screens' state as the outer found it. */
+bool usb_charge_after_session_open(int *was);
+void usb_charge_after_session(bool wait, int was);
 #endif
 
 #endif

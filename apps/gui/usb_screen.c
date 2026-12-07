@@ -161,13 +161,49 @@ static bool ipod_usb_ejected;
 static struct viewport *ipod_usb_parent;
 
 /* There's no ejecting in the simulator, which has no USB storage: the screen
-   after it shows if RBSIM_USB_EJECTED is set */
+   after it shows if RBSIM_USB_EJECTED is set, and the computer moves data
+   (Classic (7G)'s sync arrows) if RBSIM_USB_BUSY is: all the time, or for
+   its number of seconds from the first look */
 #ifdef SIMULATOR
 #include <stdlib.h>
 #define ipod_usb_is_ejected() (getenv("RBSIM_USB_EJECTED") != NULL)
+static bool ipod_usb_busy(void)
+{
+    static long first;
+    const char *busy = getenv("RBSIM_USB_BUSY");
+    if (!busy)
+        return false;
+    if (atoi(busy) <= 0)
+        return true;
+    if (!first)
+        first = current_tick | 1;
+    return TIME_BEFORE(current_tick, first + atoi(busy) * HZ);
+}
 #else
 #define ipod_usb_is_ejected() usb_storage_ejected()
+#define ipod_usb_busy() usb_storage_moved_within(HZ)
 #endif
+
+/* Classic (7G)'s sync arrows: the step shown, -1 the dock connector; the
+   step they stopped at, from which they go on, and when it was taken */
+static int sync_shown = -1;
+static int sync_step;
+static long sync_at;
+
+/* the step to show now: the dock unless the computer moved data within
+   the last second, and then the next step each half second, as the USB
+   screen's loop comes round, a stock iPod classic's pace */
+static int sync_arrows_now(void)
+{
+    if (!classic7g_power() || ipod_usb_ejected || !ipod_usb_busy())
+        return -1;
+    if (sync_shown < 0 || TIME_AFTER(current_tick, sync_at + HZ / 2 - HZ / 20))
+    {
+        sync_step = (sync_step + 1) % CLASSIC_SYNC_STEPS;
+        sync_at = current_tick;
+    }
+    return sync_step;
+}
 
 #ifdef HAVE_USB_ASK
 static bool ipod_usb_session;   /* gui_usb_screen_run(): the host has the disk */
@@ -683,13 +719,15 @@ static void ipod_usb_prepare(void)
     }
 }
 
-/* the disc with the connector, "Connected" and "Eject before
-   disconnecting."; once ejected its arrow and "OK to Disconnect" */
+/* the disc with the connector, or Classic (7G)'s sync arrows, "Connected"
+   and "Eject before disconnecting."; once ejected its arrow and "OK to
+   Disconnect" */
 static void classic_usb_draw_screen(void)
 {
     classic_usb_fill = classic_usb_icon_fill(classic_usb_level());
+    sync_shown = sync_arrows_now();
     classic_usb_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
-                     classic_usb_level(), ipod_usb_ejected,
+                     classic_usb_level(), ipod_usb_ejected, sync_shown,
                      str(ipod_usb_ejected ? LANG_USB_OK_TO_DISCONNECT_TITLE : LANG_USB_CONNECTED),
                      IPOD_USB_WORDS_FONT,
                      ipod_usb_ejected ? NULL : str(LANG_USB_EJECT_FIRST), classic_sub_font());
@@ -750,8 +788,10 @@ struct car_words
 };
 
 static int car_percent, car_bar_y;
-/* the screen drawn last has the library's sign, else the car */
-static bool sign_library;
+/* the screen drawn last has the library's sign, else the car; or it is
+   Classic (7G)'s after an eject (usb_charge_after_session_open()), its
+   disc with the connector's arrow */
+static bool sign_library, sign_ejected;
 
 /* Updating Library's count: its font, -1 on the car's screen, which has
    none; its line's top, the box its words took as last drawn, which is
@@ -1219,8 +1259,10 @@ static void sign_screen_show(const char *text, int percent, const char *count)
     {
         classic_usb_prepare();
         classic_car_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
-                         classic_usb_level(), sign_library, words.line[0], line1, words.font,
-                         car_percent, count, count_font);
+                         classic_usb_level(),
+                         sign_ejected ? CLASSIC_SIGN_EJECTED
+                         : sign_library ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR,
+                         words.line[0], line1, words.font, car_percent, count, count_font);
     }
     screen->set_drawmode(DRMODE_SOLID);
     screen->setfont(FONT_UI);
@@ -1232,23 +1274,82 @@ bool car_screen_show(int percent)
     if (global_settings.ui_theme == UI_THEME_NEO && !NEO_CAR_W)
         return false;
     sign_library = false;
+    sign_ejected = false;
     sign_screen_show(str(LANG_CAR_PREPARING), percent, NULL);
     return true;
 }
 
+#ifdef HAVE_USB_ASK
+/* Classic (7G)'s screen after an eject, the cable still in: up from
+   usb_charge_after_session_open() to usb_charge_after_session(), the work
+   after USB under it. Updating Library's screen, due meanwhile, shows as
+   it while the cable stays in. Its bar goes on across the work's steps: a
+   step after another, its words changed or its percent back down, starts
+   where the bar is and takes a third of what is left as it goes to its
+   end, the bar full as the work ends */
+static bool eject_up;
+static const char *eject_words;
+static int eject_base, eject_step, eject_shown;
+
+static int eject_percent(const char *words, int percent)
+{
+    percent = MIN(MAX(percent, 0), 100);
+    if (words != eject_words || percent < eject_step)
+        eject_base = eject_shown;
+    eject_words = words;
+    eject_step = percent;
+    eject_shown = MAX(eject_shown, eject_base + (100 - eject_base) * percent / 300);
+    return eject_shown;
+}
+
+static void eject_screen_draw(void)
+{
+    sign_library = false;
+    sign_ejected = true;
+    sign_screen_show(str(LANG_USB_OK_TO_DISCONNECT_TITLE), eject_shown, NULL);
+}
+#endif
+
+/* Updating Library's words and count as last given, for its screen drawn
+   in the eject's place once the cable is out */
+static const char *library_words;
+static char library_count[64]; /* root_menu.c's shown_count's */
+
 void library_screen_show(const char *words, const char *count, int percent)
 {
+    library_words = words;
+    strmemccpy(library_count, count ? count : "", sizeof(library_count));
+#ifdef HAVE_USB_ASK
+    if (eject_up && usb_inserted())
+    {
+        eject_percent(words, percent);
+        eject_screen_draw();
+        return;
+    }
+#endif
     sign_library = true;
+    sign_ejected = false;
     sign_screen_show(words, percent, count);
 }
 
 void library_screen_bar(int percent)
 {
+#ifdef HAVE_USB_ASK
+    if (sign_ejected)
+    {
+        if (usb_inserted())
+            car_screen_bar(eject_percent(library_words, percent));
+        else /* the cable out: Updating Library's own screen in its place */
+            library_screen_show(library_words, library_count, percent);
+        return;
+    }
+#endif
     car_screen_bar(percent);
 }
 
 void library_screen_count(const char *count)
 {
+    strmemccpy(library_count, count ? count : "", sizeof(library_count));
     if (!sign_library)
         return;
     lcd_set_viewport(NULL);
@@ -1341,6 +1442,13 @@ static void ipod_usb_update(void)
         {
             classic_usb_fill = classic_usb_icon_fill(classic_usb_level());
             classic_usb_icon_redraw(classic_usb_level());
+        }
+        /* and the disc's middle, as the arrows turn, come or go */
+        const int arrows = sync_arrows_now();
+        if (arrows != sync_shown)
+        {
+            sync_shown = arrows;
+            classic_usb_disc_redraw(arrows);
         }
     }
     else if (charging_state() != ipod_usb_charging)
@@ -1622,6 +1730,7 @@ static bool charge_low;            /* Classic's, Classic (5G)'s: below the
 static int charge_fill;            /* Classic's: its green's end */
 
 static void charge_draw(struct viewport *parent);
+static void charge_screen_release(void);
 
 /* A row of the body: its ends from their mask, the middle at the row's one
    alpha */
@@ -1860,10 +1969,9 @@ static void charge_draw(struct viewport *parent)
 /* The charging screen's viewports, from its opening to its closing */
 static struct viewport charge_parent[NB_SCREENS];
 
-/* The charging screen, with the words given or none (-1), drawn and then
-   lit: a Video's panel asleep wakes onto what is drawn. The theme stays off
+/* The charging screen's, and Classic (7G)'s after an eject: the theme off
    until charge_screen_close() */
-static void charge_screen_open(int words)
+static void charge_screen_begin(void)
 {
     struct viewport *parent = charge_parent;
     /* a slide's held display would hide the screen's first frame; dropped,
@@ -1881,6 +1989,27 @@ static void charge_screen_open(int words)
     }
     /* the theme's fonts and the words' as "Do not disconnect." has them */
     ipod_usb_prepare();
+}
+
+/* Classic (7G)'s after an eject, its bar empty, drawn and then lit */
+static void eject_screen_open(void)
+{
+    charge_screen_begin();
+    eject_up = true;
+    eject_words = NULL;
+    eject_base = eject_step = eject_shown = 0;
+    eject_screen_draw();
+    FOR_NB_SCREENS(i)
+        screens[i].backlight_on();
+}
+
+/* The charging screen, with the words given or none (-1), drawn and then
+   lit: a Video's panel asleep wakes onto what is drawn. The theme stays off
+   until charge_screen_close() */
+static void charge_screen_open(int words)
+{
+    struct viewport *parent = charge_parent;
+    charge_screen_begin();
     charge_words = words;
 #ifdef UI_220X176
     if (words >= 0)
@@ -1936,9 +2065,15 @@ static void charge_screen_loop(void)
             break;
         charge_update(&parent[SCREEN_MAIN]);
     }
-    /* its release and repeats aren't the menu's. A connection with the
-       button still held, which is Sync's, is answered at once: the USB
-       thread waits for this thread's acknowledgement */
+    charge_screen_release();
+}
+
+/* a button's release and repeats aren't the menu's. A connection with the
+   button still held, which is Sync's, is answered at once: the USB thread
+   waits for this thread's acknowledgement */
+static void charge_screen_release(void)
+{
+    long button;
     do
     {
         button = button_get_w_tmo(HZ / 50);
@@ -2087,9 +2222,35 @@ long usb_charge_screen(void)
     return SYS_USB_CONNECTED;
 }
 
-bool usb_charge_after_session_open(bool *was_up)
+/* Classic (7G)'s eject screen as the work after USB ends: its bar full,
+   drawn whole, as another screen may have come over it, for a moment; then
+   the main menu, as a stock iPod classic's */
+static void eject_screen_end(void)
 {
-    *was_up = charge_up;
+    eject_shown = 100;
+    eject_screen_draw();
+    const long end = current_tick + HZ / 2;
+    while (usb_inserted() && TIME_BEFORE(current_tick, end))
+    {
+        const long button = button_get_w_tmo(MAX(1, end - current_tick));
+        if (button == SYS_USB_CONNECTED)
+        {
+            default_event_handler(button);
+            break;
+        }
+        if (IS_SYSEVENT(button))
+            default_event_handler(button);
+    }
+    charge_screen_release();
+}
+
+/* was: the screens up before this session's, USB_SCREEN_WAS_* */
+#define USB_SCREEN_WAS_CHARGE 1
+#define USB_SCREEN_WAS_EJECT  2
+
+bool usb_charge_after_session_open(int *was)
+{
+    *was = (charge_up ? USB_SCREEN_WAS_CHARGE : 0) | (eject_up ? USB_SCREEN_WAS_EJECT : 0);
     if (!ipod_usb_handed_back)
         return false;
     ipod_usb_handed_back = false;
@@ -2099,25 +2260,35 @@ bool usb_charge_after_session_open(bool *was_up)
     if (!usb_inserted())
         return false;
     charge_up = true;
-    charge_screen_open(-1);
+    if (classic7g_power())
+        eject_screen_open();
+    else
+        charge_screen_open(-1);
     return true;
 }
 
-void usb_charge_after_session(bool wait, bool was_up)
+void usb_charge_after_session(bool wait, int was)
 {
     /* the cable pulled meanwhile, as during a long Updating Library: on at
        once to the screen next, never the charging screen again for the
        instant before the loop would see the cable gone */
     if (wait && usb_inserted())
     {
-        /* drawn again: Updating Library may have come over it */
-        ipod_usb_prepare();
-        charge_draw(&charge_parent[SCREEN_MAIN]);
-        charge_screen_loop();
+        if (eject_up)
+            eject_screen_end();
+        else
+        {
+            /* drawn again: Updating Library may have come over it */
+            ipod_usb_prepare();
+            charge_draw(&charge_parent[SCREEN_MAIN]);
+            charge_screen_loop();
+        }
     }
     charge_screen_close();
+    sign_ejected = false;
     /* as before this session's screen: one within it, as a session come
        during its loop, restores its own, never the outer one's */
-    charge_up = was_up;
+    charge_up = was & USB_SCREEN_WAS_CHARGE;
+    eject_up = was & USB_SCREEN_WAS_EJECT;
 }
 #endif /* HAVE_USB_ASK */

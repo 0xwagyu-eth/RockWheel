@@ -21,7 +21,9 @@
    ground under a dark bar of the status bar's height, a glass battery
    between chrome caps with its reflection, an amber warning triangle, an
    orange disc with a dock connector. The same in light and dark Classic, as
-   stock's are dark.
+   stock's are dark. Classic (7G)'s are these, with a stock iPod classic's
+   sync arrows on the disc while the computer moves data, and its bar on
+   the eject's, the car's and Updating Library's screens.
 
    All of it is drawn here into the frame buffer from classic_charge_art.h
    (themes/tools/make_classic_charge.py) but the bolt and the plug, its only
@@ -50,6 +52,7 @@
 #include "usb_screen.h"
 #include "classic_power.h"
 #include "classic_charge_art.h"
+#include "fixedpoint.h"
 
 extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
@@ -638,6 +641,84 @@ static void connector(bool arrow)
     }
 }
 
+/* Classic (7G)'s sync arrows, a stock iPod classic's, measured on its user
+   guide's picture and the owner's video of one (2849): two arcs of a ring,
+   each with its tail cut square and a right-angled head, the one the other
+   turned half round, flat in the connector's black, turned clockwise by
+   CLASSIC_SYNC_STEPS steps a half turn. On the Video, as the guide's disc
+   of 47.5 px: the ring 20 to 28.3 px from the middle; the upper arrow's
+   tail cut 2.2 px over the middle's row; its head's corner 27.5 px right
+   and 5.2 px up, its legs along the row and the column, its base along a
+   line 1.68 px from the middle, its normal (0.653, 0.757). In Q6, scaled
+   to the disc's radius on the photo */
+#define SYNC_PX(hundredths) ((hundredths) * 64 * CC_DISC_R / 4700)
+#define SYNC_R_IN   SYNC_PX(2000)
+#define SYNC_R_OUT  SYNC_PX(2830)
+#define SYNC_TAIL   SYNC_PX(220)
+#define SYNC_HEAD_U SYNC_PX(2750)
+#define SYNC_HEAD_V SYNC_PX(-520)
+#define SYNC_BASE   SYNC_PX(168)
+#define SYNC_NU     2675 /* Q12 */
+#define SYNC_NV     3101
+/* the columns and rows from the middle that the arrows, and the dock
+   connector, keep within, and the anti-aliasing's pixel */
+#define SYNC_REACH  ((37 * CC_DISC_R + 46) / 47)
+
+/* how far a point, Q6 from the middle in the arrows' own turn, is from the
+   upper arrow (Q6, negative inside): its body a pixel past its head's base,
+   which the head meets there without a seam */
+static int sync_arrow_distance(int u, int v)
+{
+    const int rho = isqrt(u * u + v * v);
+    const int across = (SYNC_NU * u + SYNC_NV * v) / 4096 - SYNC_BASE;
+    const int body = MAX(MAX(SYNC_R_IN - rho, rho - SYNC_R_OUT),
+                         MAX(v + SYNC_TAIL, across - 64));
+    const int head = MAX(MAX(u - SYNC_HEAD_U, v - SYNC_HEAD_V), -across);
+    return MIN(body, head);
+}
+
+/* both arrows turned clockwise to the step, over the disc's middle */
+static void sync_arrows(int step)
+{
+    const int deg = step * 180 / CLASSIC_SYNC_STEPS;
+    const long c = fp14_cos(deg), s = fp14_sin(deg);
+    const struct col ink = rgb(CC_CONN_INK);
+    for (int y = CC_DISC_CY - SYNC_REACH; y < CC_DISC_CY + SYNC_REACH; y++)
+    {
+        const int dy = y * 64 + 32 - CC_DISC_CY * 64;
+        for (int x = CC_DISC_CX - SYNC_REACH; x < CC_DISC_CX + SYNC_REACH; x++)
+        {
+            const int dx = x * 64 + 32 - CC_DISC_CX * 64;
+            const int u = (int)((dx * c + dy * s) >> 14), v = (int)((dy * c - dx * s) >> 14);
+            const int d = MIN(sync_arrow_distance(u, v), sync_arrow_distance(-u, -v));
+            blend(x, y, ink, covered(d) << 6);
+        }
+    }
+}
+
+/* The disc's middle as disc() draws it, each row its colour, the ring and
+   rim lights far from there: within SYNC_REACH of the middle, what the
+   connector and the arrows draw over */
+static void disc_middle(void)
+{
+    const int r = SYNC_REACH * 64;
+    for (int y = CC_DISC_CY - SYNC_REACH; y < CC_DISC_CY + SYNC_REACH; y++)
+    {
+        const int dy = y * 64 + 32 - CC_DISC_CY * 64;
+        const int half = ((int)isqrt(r * r - dy * dy) + 32) / 64;
+        fill(CC_DISC_CX - half, y, 2 * half, 1, disc_at(CC_DISC_CY, y));
+    }
+}
+
+bool classic7g_power(void)
+{
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    return global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+#else
+    return false;
+#endif
+}
+
 /* the bar's light battery: its outline, its terminal, the level */
 int classic_usb_icon_left(void)
 {
@@ -694,7 +775,8 @@ void classic_charge_redraw(int level)
 }
 
 void classic_usb_draw(const char *name, int name_font, int name_x, int level, bool ejected,
-                      const char *head, int head_font, const char *sub, int sub_font)
+                      int arrows, const char *head, int head_font, const char *sub,
+                      int sub_font)
 {
     cpu_boost(true);
     ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
@@ -702,11 +784,25 @@ void classic_usb_draw(const char *name, int name_font, int name_x, int level, bo
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
     icon(level);
     disc(CC_DISC_CX, CC_DISC_CY);
-    connector(ejected);
+    if (arrows >= 0)
+        sync_arrows(arrows);
+    else
+        connector(ejected);
     text_centred(head, head_font, CC_HEAD_TOP, CC_WORDS_INK);
     if (sub)
         text_centred(sub, sub_font, CC_SUB_TOP, CC_SUB_INK);
     cpu_boost(false);
+}
+
+void classic_usb_disc_redraw(int arrows)
+{
+    disc_middle();
+    if (arrows >= 0)
+        sync_arrows(arrows);
+    else
+        connector(false);
+    lcd_update_rect(CC_DISC_CX - SYNC_REACH, CC_DISC_CY - SYNC_REACH, 2 * SYNC_REACH,
+                    2 * SYNC_REACH);
 }
 
 void classic_usb_icon_redraw(int level)
@@ -757,10 +853,16 @@ static void mask_over(const unsigned char *m, int w, int h, int x0, int y0,
 
 /* the car on the disc whose middle is at mx, my, front on: the line of
    light over its roof, then its body in the connector's black; or the
-   library's sign, the light over its upper arrow, then its ink */
-static void car(int mx, int my, bool library)
+   library's sign, the light over its upper arrow, then its ink; or the
+   dock connector's arrow, in its own place on the disc in its own */
+static void car(int mx, int my, enum classic_sign sign)
 {
-    if (library)
+    if (sign == CLASSIC_SIGN_EJECTED)
+    {
+        connector(true);
+        return;
+    }
+    if (sign == CLASSIC_SIGN_LIBRARY)
     {
         mask_over(classic_lib_lit_alpha, CLASSIC_LIB_LIT_W, CLASSIC_LIB_LIT_H,
                   mx + CLASSIC_LIB_LIT_DX, my + CLASSIC_LIB_LIT_DY, WHITE, true);
@@ -831,8 +933,64 @@ void classic_car_count(const char *count, int font)
 
 static int car_bar_y;
 
+/* Classic (7G)'s, a stock iPod classic's after an eject (measured on its
+   user guide's picture): 200 x 12 with round ends at 60, 207 under its
+   words' cell at 170, a glossy light fill over a dark track to the end,
+   each a colour a row, its edge where the fill ends square. On the photo
+   as much of the screen's width, two thirds as high, the rows' colours
+   taken from those */
+#ifdef UI_220X176
+#define STOCK_BAR_H   8
+#define STOCK_BAR_GAP 9
+#else
+#define STOCK_BAR_H   12
+#define STOCK_BAR_GAP 13
+#endif
+#define STOCK_BAR_W   (LCD_WIDTH * 5 / 8)
+#define STOCK_BAR_X   ((LCD_WIDTH - STOCK_BAR_W) / 2)
+static const unsigned long stock_bar_fill[12] = {
+    0xf7feff, 0xf2f6fa, 0xeff1f4, 0xebecee, 0xe5e6e8, 0xdfdfdf,
+    0xd7d7d7, 0xcdcdcc, 0xc5c5c4, 0xc0c1c1, 0xb9bcbc, 0xb3b7b9,
+};
+static const unsigned long stock_bar_track[12] = {
+    0x2a323c, 0x323942, 0x363d45, 0x3b424a, 0x3d434b, 0x3c424a,
+    0x3a4149, 0x3a4149, 0x3b424a, 0x3a4048, 0x3c434b, 0x383e46,
+};
+static bool car_bar_stock; /* the screen drawn last has Classic (7G)'s */
+
+static int car_bar_h(void)
+{
+    return car_bar_stock ? STOCK_BAR_H : CAR_BAR_H;
+}
+
+/* the ground, then each pixel by its distance from the capsule's middle
+   line, the fill's colour left of its end and the track's from there */
+static void stock_bar(int percent)
+{
+    const int y0 = car_bar_y, r = STOCK_BAR_H * 32; /* Q6 */
+    const int end = STOCK_BAR_X + (STOCK_BAR_W * clamp(percent, 0, 100) + 50) / 100;
+    const int left = STOCK_BAR_X * 64 + r, right = (STOCK_BAR_X + STOCK_BAR_W) * 64 - r;
+    ground(CC_BAR_H, STOCK_BAR_X, y0, STOCK_BAR_W, STOCK_BAR_H);
+    for (int y = 0; y < STOCK_BAR_H; y++)
+    {
+        const int row = y * 12 / STOCK_BAR_H, dy = y * 64 + 32 - r;
+        const struct col f = rgb(stock_bar_fill[row]), t = rgb(stock_bar_track[row]);
+        for (int x = STOCK_BAR_X; x < STOCK_BAR_X + STOCK_BAR_W; x++)
+        {
+            const int px = x * 64 + 32;
+            const int dx = px < left ? left - px : px > right ? px - right : 0;
+            blend(x, y0 + y, x < end ? f : t, covered((int)isqrt(dx * dx + dy * dy) - r) << 6);
+        }
+    }
+}
+
 static void car_bar(int percent)
 {
+    if (car_bar_stock)
+    {
+        stock_bar(percent);
+        return;
+    }
     /* the ground shows only at the track's round ends: theirs anew, the
        columns between covered whole */
     const int ends = CAR_CAPSULE_ENDS(CAR_BAR_H);
@@ -849,10 +1007,11 @@ static void car_bar(int percent)
 }
 
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
-                      bool library, const char *line0, const char *line1, int font,
-                      int percent, const char *count, int count_font)
+                      enum classic_sign sign, const char *line0, const char *line1,
+                      int font, int percent, const char *count, int count_font)
 {
     cpu_boost(true);
+    car_bar_stock = classic7g_power();
     ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
     bar(0, LCD_WIDTH);
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
@@ -860,10 +1019,11 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
     /* the words in the USB screens' bold line's place, all of it raised
        where the count's room would reach the foot */
     const int h = font_get(font)->height;
-    const int bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h + CAR_BAR_GAP;
-    const int lift = library_count_lift(bar_y + CAR_BAR_H, count_font);
+    const int bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h
+                      + (car_bar_stock ? STOCK_BAR_GAP : CAR_BAR_GAP);
+    const int lift = library_count_lift(bar_y + car_bar_h(), count_font);
     disc(CC_DISC_CX, CC_DISC_CY - lift);
-    car(CC_DISC_CX, CC_DISC_CY - lift, library);
+    car(CC_DISC_CX, CC_DISC_CY - lift, sign);
     text_centred(line0, font, CC_HEAD_TOP - lift, CC_WORDS_INK);
     if (line1)
         text_centred(line1, font, CC_HEAD_TOP - lift + h, CC_WORDS_INK);
@@ -871,7 +1031,7 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
     car_bar(percent);
     count_5g = false;
     count_w = 0;
-    count_y = car_bar_y + CAR_BAR_H + LIBRARY_COUNT_GAP;
+    count_y = car_bar_y + car_bar_h() + LIBRARY_COUNT_GAP;
     if (count_font >= 0)
         count_line(count, count_font);
     cpu_boost(false);
@@ -880,7 +1040,10 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
 void classic_car_bar(int percent)
 {
     car_bar(percent);
-    lcd_update_rect(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H);
+    if (car_bar_stock)
+        lcd_update_rect(STOCK_BAR_X, car_bar_y, STOCK_BAR_W, STOCK_BAR_H);
+    else
+        lcd_update_rect(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H);
 }
 
 #ifdef UI_CLASSIC_5G_POWER
@@ -977,7 +1140,7 @@ void classic5g_car_draw(int level, bool library, const char *line0, const char *
     top -= library_count_lift(top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height
                       + C5G_TRACK_GAP + (int)C5G_TRACK_ROWS, count_font);
     disc(LCD_WIDTH / 2, top + CC_DISC_R);
-    car(LCD_WIDTH / 2, top + CC_DISC_R, library);
+    car(LCD_WIDTH / 2, top + CC_DISC_R, library ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR);
     const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
     text_centred(line0, font, words, 0x000000);
     if (line1)

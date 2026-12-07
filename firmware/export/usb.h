@@ -281,6 +281,8 @@ void usb_request_exclusive_storage(void);
 void usb_release_exclusive_storage(void);
 #ifdef USB_IPOD_IDENTITY
 bool usb_storage_ejected(void);
+/* whether the computer read or wrote a drive's blocks in the last ticks */
+bool usb_storage_moved_within(long ticks);
 #endif
 
 #ifdef HAVE_USB_ASK
