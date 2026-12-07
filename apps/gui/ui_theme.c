@@ -574,7 +574,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        Classic's fonts (the owner, 2026-12-04): the title bar of 20 rows,
        the list from y 20 in Classic's Bold rows of 24, a row's second line
        in Medium 12 in stock's grey, the selection between its two lines,
-       hairlines under rows of two lines, a thin capsule for the scrollbar.
+       hairlines under rows of two lines, stock's thin thumb that fades for
+       the scrollbar, or Classic's bar (Scrollbar's kinds, scrollbar_look).
        The main menu's pane as stock's (themes/Classic-7G), the list's shadow
        over it as Classic's; its Now Playing pane a small cover, the skin's
        alone. A setting's value in stock's blue; no Colour row, nor colours
@@ -638,19 +639,21 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
-            /* stock's thumb, 4 px wide, no track */
+            /* stock's thumb, 4 px wide, no track, which fades */
             [UI_METRIC_SCROLLBAR_CAPSULE]    = 4,
+            [UI_METRIC_SCROLLBAR_FADE]       = 1,
             [UI_METRIC_ROW_RULE]             = 2,
             [UI_METRIC_SELECTION_LINES]      = 1,
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
-        /* unread: the capsule is UI_COLOUR_SCROLLBAR_THUMB's */
+        /* Scrollbar 5G's, Classic's bar: its thumb, on its track (the look's
+           scrollbar_track, Classic's too) */
         .scrollbar_thumb = {
-            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
-            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
-            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
-            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
-            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
+            RGB(0x29, 0x51, 0xad), RGB(0x4a, 0x8e, 0xd6),
+            RGB(0xa5, 0xc7, 0xef), RGB(0x94, 0xbe, 0xef),
+            RGB(0x63, 0xa2, 0xe7), RGB(0x6e, 0xac, 0xf7),
+            RGB(0x84, 0xc3, 0xff), RGB(0x9a, 0xdb, 0xff),
+            RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
         },
     },
 #endif /* UI_THEME_HAS_CLASSIC_7G */
@@ -2265,6 +2268,11 @@ const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void)
     return steps;
 }
 
+bool ui_theme_scrollbar_kinds(void)
+{
+    return ui_theme_current()->metric[UI_METRIC_SCROLLBAR_FADE];
+}
+
 void ui_theme_set_accent(int colour)
 {
 #ifdef HAVE_ACCENT
@@ -2607,6 +2615,13 @@ int ui_metric(enum ui_metric metric)
 {
     if (metric == UI_METRIC_INITIAL_OPACITY)
         return ui_theme_look(global_settings.dark_theme)->initial_opacity;
+    /* Scrollbar's 5G in a theme whose thumb fades: its table's bar, as
+       Classic's, for the thumb */
+    if ((metric == UI_METRIC_SCROLLBAR_CAPSULE
+         || metric == UI_METRIC_SCROLLBAR_FADE)
+        && global_settings.scrollbar_look == SCROLLBAR_LOOK_5G
+        && ui_theme_scrollbar_kinds())
+        return 0;
     return ui_theme_current()->metric[metric];
 }
 

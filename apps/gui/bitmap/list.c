@@ -801,6 +801,130 @@ static int capsule_edge(int capsule)
     return ui_metric(UI_METRIC_SELECTION_INSET_X) - capsule >= 3;
 }
 
+/* UI_METRIC_SCROLLBAR_FADE's thumb, a stock iPod classic's as firmware
+   2.0.5's frames show it: at least 38 px, a pixel from the list's end, over
+   the rows, which it darkens as its grey darkens white (multiplied), its
+   ends round by how much of each of their 3 rows' pixels it takes. It stays
+   THUMB_HOLD after the list opens or its rows, selection or top move (list.h
+   list_thumb_forget()), then fades
+   in THUMB_STEPS even steps over THUMB_FADE, the last one gone; each step
+   the whole list drawn again (list.c gui_synclist_do_button()) */
+#define THUMB_HOLD  (HZ * 42 / 100)
+#define THUMB_FADE  (HZ * 45 / 100)
+#define THUMB_STEPS 3
+#define THUMB_LEAST 38
+#define THUMB_EDGE  1
+/* of 16, an end's rows from its tip: its outer columns', then its inner */
+static const unsigned char thumb_end[3][2] = {
+    { 5, 12 }, { 12, 16 }, { 14, 16 },
+};
+
+/* the list it showed for and its owner's data, since when, the list's
+   rows, selection and top then, the step drawn last, and whether a wait
+   ended at once for the step after it, which isn't drawn yet */
+static struct
+{
+    const struct gui_synclist *list;
+    const void *data;
+    long since;
+    int items, selected, top;
+    int drawn;
+    bool late;
+} thumb;
+
+static int thumb_step(void)
+{
+    const long fading = current_tick - thumb.since - THUMB_HOLD;
+    if (fading < 0)
+        return 0;
+    return MIN(fading * THUMB_STEPS / THUMB_FADE, THUMB_STEPS);
+}
+
+void list_thumb_forget(const struct gui_synclist *list, const void *data)
+{
+    if (list != thumb.list || data != thumb.data)
+        thumb.list = NULL;
+}
+
+long list_thumb_wait(const struct gui_synclist *list)
+{
+    if (list != thumb.list || thumb.drawn >= THUMB_STEPS)
+        return -1;
+    if (thumb_step() != thumb.drawn)
+    {
+        /* due, not drawn: a wait that ends at once, then none, for a list
+           whose owner doesn't hand it the wait's end (ACTION_NONE), as
+           Search's while a name is typed: no loop that never waits */
+        if (thumb.late)
+            return -1;
+        thumb.late = true;
+        return 0;
+    }
+    const long next = thumb.since + THUMB_HOLD
+                      + (THUMB_FADE * (thumb.drawn + 1) + THUMB_STEPS - 1)
+                        / THUMB_STEPS;
+    return MAX(next - current_tick, 1);
+}
+
+bool list_thumb_due(const struct gui_synclist *list)
+{
+    return list == thumb.list && thumb.drawn < THUMB_STEPS
+           && thumb_step() != thumb.drawn;
+}
+
+#ifdef HAVE_LCD_COLOR
+/* w x h at x, y of the current viewport vp, the main screen's */
+static void thumb_draw(const struct gui_synclist *list,
+                       const struct viewport *vp, int x, int y, int w, int h)
+{
+    if (thumb.list != list || thumb.data != list->data
+        || thumb.items != list->nb_items
+        || thumb.selected != list->selected_item
+        || thumb.top != list->start_item[SCREEN_MAIN])
+    {
+        thumb.list = list;
+        thumb.data = list->data;
+        thumb.since = current_tick;
+        thumb.items = list->nb_items;
+        thumb.selected = list->selected_item;
+        thumb.top = list->start_item[SCREEN_MAIN];
+    }
+    thumb.drawn = thumb_step();
+    thumb.late = false;
+    if (thumb.drawn >= THUMB_STEPS)
+        return;
+    /* of 256, how much of its darkening the step has */
+    const int strength = 256 * (THUMB_STEPS - thumb.drawn) / THUMB_STEPS;
+    const unsigned grey = ui_colour(UI_COLOUR_SCROLLBAR_THUMB);
+    const int dark_r = 255 - RGB_UNPACK_RED(grey);
+    const int dark_g = 255 - RGB_UNPACK_GREEN(grey);
+    const int dark_b = 255 - RGB_UNPACK_BLUE(grey);
+    for (int j = 0; j < h; j++)
+    {
+        const int sy = vp->y + y + j;
+        if (y + j < 0 || y + j >= vp->height || sy < 0 || sy >= LCD_HEIGHT)
+            continue;
+        const int end = MIN(j, h - 1 - j);
+        for (int i = 0; i < w; i++)
+        {
+            const int sx = vp->x + x + i;
+            if (x + i < 0 || x + i >= vp->width || sx < 0 || sx >= LCD_WIDTH)
+                continue;
+            const int cover = end < 3 ? thumb_end[end][MIN(i, w - 1 - i) > 0] : 16;
+            const int a = strength * cover / 16;
+            fb_data *fb = FBADDR(sx, sy);
+            const unsigned under = FB_UNPACK_SCALAR_LCD(*fb);
+            const int r = RGB_UNPACK_RED(under);
+            const int g = RGB_UNPACK_GREEN(under);
+            const int b = RGB_UNPACK_BLUE(under);
+            *fb = FB_RGBPACK(r - r * dark_r * a / (255 * 256),
+                             g - g * dark_g * a / (255 * 256),
+                             b - b * dark_b * a / (255 * 256));
+        }
+    }
+}
+#endif
+
 int list_scrollbar_room(struct gui_synclist *list, int rows)
 {
     if (list->scrollbar == SCROLLBAR_OFF || ui_metric(UI_METRIC_SCROLLBAR_CAPSULE)
@@ -923,6 +1047,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     const bool hint_wide = screen == SCREEN_MAIN
                            && ui_metric(UI_METRIC_HINT_WIDE);
     const int capsule = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_CAPSULE) : 0;
+    /* a capsule that fades, over the rows: none beside a pane, as in the
+       main menu */
+    const bool fade = capsule && ui_metric(UI_METRIC_SCROLLBAR_FADE);
+    const bool fade_none = fade && parent->x + parent->width < LCD_WIDTH;
     const int bar_line = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_LINE) : 0;
     /* the scrollbar's first column right of the rows, which an explicit
        badge keeps clear of; -1 for none */
@@ -996,7 +1124,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
        narrower while it shows. A group's band, a row's whole ground, keeps
        the width (below) */
     int narrowed = 0;
-    if (capsule && list->scrollbar != SCROLLBAR_OFF && nb_lines < list->nb_items)
+    if (capsule && !fade && list->scrollbar != SCROLLBAR_OFF
+        && nb_lines < list->nb_items)
     {
         const int room = ui_metric(UI_METRIC_SELECTION_INSET_X) - capsule
                          - capsule_edge(capsule);
@@ -1502,29 +1631,35 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 #ifdef HAVE_LCD_COLOR
     /* the theme's capsule in the gutter right of the rows, which keep their
        width but where it would touch them (above): no track, at least 14 px,
-       2 px from the list's top and foot */
-    if (capsule && list->scrollbar != SCROLLBAR_OFF && nb_lines < list->nb_items)
+       2 px from the list's top and foot. Or the one that fades (thumb_draw()) */
+    if (capsule && !fade_none && list->scrollbar != SCROLLBAR_OFF
+        && nb_lines < list->nb_items)
     {
         display->set_viewport(parent);
         /* the list's whole height, as the line's track (has_bar) */
         const int room = parent->height - (show_title ? title_text[screen].height : 0);
         const int top = show_title ? title_text[screen].height : 0;
-        const int thumb = MAX(14, room * nb_lines / list->nb_items);
+        const int thumb = MAX(fade ? THUMB_LEAST : 14, room * nb_lines / list->nb_items);
         const int rest = list->nb_items - nb_lines;
         const int ty = top + 2 + (room - 4 - thumb) * MAX(MIN(list_start_item, rest), 0) / rest;
-        const int edge = capsule_edge(capsule);
+        const int edge = fade ? THUMB_EDGE : capsule_edge(capsule);
         const int tx = VP_IS_RTL(parent) ? edge : parent->width - capsule - edge;
-        display->set_foreground(ui_colour(UI_COLOUR_SCROLLBAR_THUMB));
-        display->set_drawmode(DRMODE_SOLID);
-        if (capsule < 3) /* too narrow for round ends: square ones */
-            display->fillrect(tx, ty, capsule, thumb);
+        if (fade)
+            thumb_draw(list, parent, tx, ty, capsule, thumb);
         else
         {
-            display->fillrect(tx, ty + 1, capsule, thumb - 2);
-            display->hline(tx + 1, tx + capsule - 2, ty);
-            display->hline(tx + 1, tx + capsule - 2, ty + thumb - 1);
+            display->set_foreground(ui_colour(UI_COLOUR_SCROLLBAR_THUMB));
+            display->set_drawmode(DRMODE_SOLID);
+            if (capsule < 3) /* too narrow for round ends: square ones */
+                display->fillrect(tx, ty, capsule, thumb);
+            else
+            {
+                display->fillrect(tx, ty + 1, capsule, thumb - 2);
+                display->hline(tx + 1, tx + capsule - 2, ty);
+                display->hline(tx + 1, tx + capsule - 2, ty + thumb - 1);
+            }
+            display->set_foreground(global_settings.fg_color);
         }
-        display->set_foreground(global_settings.fg_color);
     }
 #endif
 #ifdef HAVE_LCD_COLOR

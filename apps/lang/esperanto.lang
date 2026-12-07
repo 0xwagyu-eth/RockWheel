@@ -18076,3 +18076,31 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SCROLLBAR_7G
+  desc: a value of Settings > Appearance > Scrollbar in Classic (7G), its first: a thin grey thumb over a long list that shows as the list opens or moves and then fades away, as on a stock iPod classic. Short: it shows beside the row's name
+  user: core
+  <source>
+    *: "7G"
+  </source>
+  <dest>
+    *: "7G"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SCROLLBAR_5G
+  desc: a value of Settings > Appearance > Scrollbar in Classic (7G), its second: Classic's bar, which stays beside a long list, as on a stock 5th-generation iPod. Short: it shows beside the row's name
+  user: core
+  <source>
+    *: "5G"
+  </source>
+  <dest>
+    *: "5G"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

@@ -1523,6 +1523,15 @@ static void time_in_title_changed(bool on)
     skin_request_full_update(WPS);
 }
 
+/* Classic (7G)'s Scrollbar row: Off is every theme's (list_scrollbar), a
+   kind of bar keeps the bar on */
+static void scrollbar_row_changed(int row)
+{
+    global_settings.list_scrollbar = row != SCROLLBAR_LOOK_OFF;
+    if (row != SCROLLBAR_LOOK_OFF)
+        global_settings.scrollbar_look = row;
+}
+
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
 /* Wheel Sensitivity, at once */
 static void wheel_sensitivity_changed(int sensitivity)
@@ -3294,6 +3303,16 @@ const struct settings_list settings[] = {
                 SORT_BY_HINTS, 1, NULL, NULL, NULL),
     OFFON_SETTING(0, list_scrollbar, LANG_LIST_SCROLLBAR, true,
                   "list scrollbar", NULL),
+    /* Classic (7G)'s Scrollbar: the kind of its bar, which has no row of its
+       own; and that row, of it and List Scrollbar, which isn't saved
+       (display_menu.c scrollbar_row_item) */
+    CHOICE_SETTING(0, scrollbar_look, LANG_LIST_SCROLLBAR, SCROLLBAR_LOOK_7G,
+                   "scrollbar look", "7g,5g", NULL, 2,
+                   ID2P(LANG_SCROLLBAR_7G), ID2P(LANG_SCROLLBAR_5G)),
+    CHOICE_SETTING(0, scrollbar_row, LANG_LIST_SCROLLBAR, SCROLLBAR_LOOK_7G,
+                   NULL, NULL, scrollbar_row_changed, 3,
+                   ID2P(LANG_SCROLLBAR_7G), ID2P(LANG_SCROLLBAR_5G),
+                   ID2P(LANG_OFF)),
 #if (CONFIG_BATTERY_MEASURE != 0)
     /* Settings > Appearance, after the theme's rows: the battery's level
        beside its glyph in every status line, as iOS's Battery Percentage;

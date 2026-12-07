@@ -190,6 +190,10 @@ enum { SHOW_PATH_OFF = 0, SHOW_PATH_CURRENT, SHOW_PATH_FULL };
 /* scrollbar visibility/position */
 enum { SCROLLBAR_OFF = 0, SCROLLBAR_LEFT, SCROLLBAR_RIGHT };
 
+/* the Scrollbar row of a theme whose thumb fades (scrollbar_row): its two
+   kinds of bar (scrollbar_look), then Off (list_scrollbar) */
+enum { SCROLLBAR_LOOK_7G = 0, SCROLLBAR_LOOK_5G, SCROLLBAR_LOOK_OFF };
+
 /* autoresume settings */
 enum { AUTORESUME_NEXTTRACK_NEVER = 0, AUTORESUME_NEXTTRACK_ALWAYS,
        AUTORESUME_NEXTTRACK_CUSTOM};
@@ -1154,8 +1158,9 @@ struct user_settings
        Lists) */
     bool list_covers;
     /* Settings > Appearance: a long list's scrollbar, where the theme's
-       scrollbar puts it (Scrollbar); and the wheel by Quick Scroll's letters
-       as one shows (Jump by Letter) */
+       scrollbar puts it (Scrollbar; in Classic (7G) its row's Off, see
+       scrollbar_look); and the wheel by Quick Scroll's letters as one shows
+       (Jump by Letter) */
     bool list_scrollbar;
     bool jump_by_letter;
     /* Settings > Appearance: the cover beside the menus pans slowly from side
@@ -1340,6 +1345,13 @@ struct user_settings
        in the main menu, and in a theme that times it (title_time.c) on
        every screen once its name has shown 2 s; Off at first, as stock */
     bool time_in_title;
+    /* Settings > Appearance > Scrollbar in a theme whose thumb fades
+       (UI_METRIC_SCROLLBAR_FADE), Classic (7G)'s: the kind of its bar, the
+       thumb that fades (7G, at first) or Classic's that stays (5G); with
+       list_scrollbar off, none. Its row's value (scrollbar_row) is made of
+       the two as Appearance lists it, and not saved */
+    int scrollbar_look;
+    int scrollbar_row;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

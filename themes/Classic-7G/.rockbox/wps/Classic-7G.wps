@@ -90,7 +90,7 @@
 %xl(q,Ratings RTL.bmp,84,0,11)
 %xC(q)
 %Vl(s00,160,71,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(s00,160,93,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s00,160,111,148,18,7)%Vf(767676)
@@ -102,7 +102,7 @@
 %Vl(s00p,271,129,37,18,7)%Vf(2969D6)
 %ar%?kp<%kp|>
 %Vl(s01,160,61,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(s01,160,83,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s01,160,101,148,18,7)%Vf(767676)
@@ -116,7 +116,7 @@
 %Vl(s01,160,137,148,18,4)
 %fB
 %Vl(s10,160,62,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(s10,160,84,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s10,160,102,148,18,7)%Vf(767676)
@@ -130,7 +130,7 @@
 %Vl(s10p,271,138,37,18,7)%Vf(2969D6)
 %ar%?kp<%kp|>
 %Vl(s11,160,52,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(s11,160,74,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(s11,160,92,148,18,7)%Vf(767676)
@@ -146,7 +146,7 @@
 %Vl(s11,160,146,148,18,4)
 %fB
 %Vl(e,160,62,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(e,160,84,148,18,3)%Vf(666666)
 %t(8)%al%?id<%id|%Sx(Unknown Album)>;%t(8)%s%al%?id<%id|%Sx(Unknown Album)>;%t(8)%al%?id<%id|%Sx(Unknown Album)>
 %Vl(e,160,104,148,18,2)%Vf(767676)
@@ -156,7 +156,7 @@
 %Vl(e,160,140,148,16,2)%Vf(767676)
 %nx%al%kl%ar%?ks< %ks|>
 %Vl(b00,160,71,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(b00,160,93,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b00,160,113,148,18,2)%Vf(767676)
@@ -164,7 +164,7 @@
 %Vl(b00,159,131,149,14,2)%Vf(767676)
 %s%al%pp %Sx(of) %pe
 %Vl(b01,160,61,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(b01,160,83,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b01,160,103,148,18,2)%Vf(767676)
@@ -174,7 +174,7 @@
 %Vl(b01,160,137,148,18,4)
 %fB
 %Vl(b10,160,62,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(b10,160,84,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b10,160,104,148,18,2)%Vf(767676)
@@ -184,7 +184,7 @@
 %Vl(b10,160,140,148,16,2)%Vf(767676)
 %al%?ks<%ks|>
 %Vl(b11,160,52,148,21,1)%Vf(000000)
-%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>
+%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE
 %Vl(b11,160,74,148,18,3)%Vf(666666)
 %t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>;%t(8)%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
 %Vl(b11,160,94,148,18,2)%Vf(767676)

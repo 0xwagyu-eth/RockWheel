@@ -212,6 +212,8 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     if (light_groups == gui_list)
         light_groups = NULL;
     list_unpin_sections(gui_list);
+    /* the thumb that fades shows as another list opens */
+    list_thumb_forget(gui_list, data);
     gui_list->callback_get_item_icon = NULL;
     gui_list->callback_has_children = NULL;
     gui_list->callback_is_group = NULL;
@@ -1163,6 +1165,10 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             gui_synclist_draw(lists);
     }
 
+    /* the thumb's next step of its fade, the whole list again */
+    if (action == ACTION_NONE && list_thumb_due(lists))
+        gui_synclist_draw(lists);
+
     /* Quick Scroll's letter from a fast step on, in the same frame. Any other
        button takes it off at once, before its screen goes on: drawn without
        it, the list is what slides away (transition.c), or what shows as the
@@ -1402,6 +1408,10 @@ int list_do_action_timeout(struct gui_synclist *lists, int timeout)
         if (timeout > delay || timeout == TIMEOUT_BLOCK)
             timeout = delay;
     }
+    /* the thumb's next step of its fade */
+    const long thumb_delay = list_thumb_wait(lists);
+    if (thumb_delay >= 0 && (timeout > thumb_delay || timeout == TIMEOUT_BLOCK))
+        timeout = thumb_delay;
     if(lists->scheduled_talk_tick)
     {
         long delay = lists->scheduled_talk_tick -current_tick +1;

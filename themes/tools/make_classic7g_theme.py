@@ -24,7 +24,8 @@ ne_110m_lakes.geojson by --natural-earth; without it the Extras picture
 already made is kept.
 
 Now Playing is Classic's (iClassic-Square.wps), with this theme's title bar
-and bar: its texts, views and pictures as yet.
+and bar and an explicit song's E badge after its name: its texts, views and
+pictures as yet.
 
 Needs Pillow and numpy.
 """
@@ -488,6 +489,11 @@ def wps():
             '# bar and a stock iPod classic\'s bar: x 54-265, its body on rows 207-220, its reflection under',
             '# it; the times in Inter Bold 18 beside it']
     s = replace_once(s, '%X(iClassic_bg.bmp)', '%X(Now Playing.bmp)')
+    # an explicit song's E badge after its name, scrolling or still (%iE); still, a name too long ends in "…"
+    # before it (%nx)
+    title = '%t(8)%s%al%?it<%it|%fn>;%t(16)%al%?it<%it|%fn>'
+    assert s.count(title) == 9, s.count(title)
+    s = s.replace(title, '%t(8)%s%al%?it<%it|%fn>%iE;%t(16)%nx%al%?it<%it|%fn>%iE')
     # the title bar
     start = s.index('%?mv(5)<%?St(battery percentage)<%Vd(titlebat)')
     end_mark = '%Vl(nightnum1i,231,4,16,16,-)\n%xd(N)\n'

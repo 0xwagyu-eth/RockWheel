@@ -290,7 +290,40 @@ MENUITEM_SETTING(playlist_covers_item, &global_settings.playlist_covers,
 MENUITEM_SETTING(cover_caution_item, &global_settings.cover_caution, NULL);
 #endif
 #endif
-MENUITEM_SETTING(list_scrollbar_item, &global_settings.list_scrollbar, NULL);
+/* Scrollbar: On or Off, or in a theme whose thumb fades, Classic (7G)'s,
+   a row of three in its place: the kind of its bar, or Off. That row's
+   value is made of the two settings as the list is built, and its change
+   sets them (settings_list.c scrollbar_row_changed()) */
+static int list_scrollbar_callback(int action,
+                                   const struct menu_item_ex *this_item,
+                                   struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && ui_theme_scrollbar_kinds())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(list_scrollbar_item, &global_settings.list_scrollbar,
+                 list_scrollbar_callback);
+static int scrollbar_row_callback(int action,
+                                  const struct menu_item_ex *this_item,
+                                  struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM)
+    {
+        if (!ui_theme_scrollbar_kinds())
+            return ACTION_EXIT_MENUITEM;
+        global_settings.scrollbar_row = global_settings.list_scrollbar ?
+                                        global_settings.scrollbar_look :
+                                        SCROLLBAR_LOOK_OFF;
+    }
+    return action;
+}
+MENUITEM_SETTING(scrollbar_row_item, &global_settings.scrollbar_row,
+                 scrollbar_row_callback);
 MENUITEM_SETTING(jump_by_letter_item, &global_settings.jump_by_letter, NULL);
 /* Colour and Tinted Background: only in a theme that has a tone */
 static int theme_colour_callback(int action,
@@ -411,7 +444,7 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
           &cover_caution_item,
 #endif
 #endif
-          &list_scrollbar_item, &jump_by_letter_item,
+          &list_scrollbar_item, &scrollbar_row_item, &jump_by_letter_item,
 #if defined(HAVE_MOVING_COVER) || defined(UI_MAIN_MENU_PANE)
           &appearance_group_main_menu,
 #endif

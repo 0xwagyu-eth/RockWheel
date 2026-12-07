@@ -417,6 +417,14 @@ enum ui_metric {
        frames are taken (menu_cover.c), and Display has no Moving Cover row:
        Classic (7G)'s, whose Now Playing pane has a small cover */
     UI_METRIC_PANE_PLAIN_COVER,
+    /* 1: the capsule a stock iPod classic's thumb over the rows, which keep
+       their width: 1 px from the list's end, at least 38 px, its ends round;
+       it shows as a list opens or its selection moves, stays 0.42 s, then
+       fades away in 0.45 s, and none beside a pane (list.c): Classic
+       (7G)'s, whose Scrollbar row has kinds (scrollbar_look); with its 5G
+       kind the theme reads 0 for this and the capsule, and has Classic's
+       bar. 0 the capsule stays */
+    UI_METRIC_SCROLLBAR_FADE,
     UI_METRIC_COUNT
 };
 
@@ -640,6 +648,9 @@ const unsigned char (*ui_theme_scrollbar_track(void))[3];
 /* or the look's measured columns (scrollbar_steps) in its colour now, which
    come first; NULL for a look without */
 const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void);
+/* whether the theme's thumb fades (UI_METRIC_SCROLLBAR_FADE in its table,
+   whatever kind Scrollbar has): its Scrollbar row is of the kinds */
+bool ui_theme_scrollbar_kinds(void);
 /* Now Playing's tone in a theme that has one: the hue of the playing
    track's cover on the whole screen, its surfaces and small text tinted with
    or without Tinted Background; a negative hue for the user's colour again.
