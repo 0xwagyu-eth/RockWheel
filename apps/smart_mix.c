@@ -50,6 +50,7 @@
 #include "list_covers.h"
 #include "album_header.h"
 #include "root_menu.h"
+#include "health_log.h"
 #include "gui/line.h"
 #include "gui/ui_theme.h"
 #include "gui/classic5g_power.h"
@@ -492,6 +493,13 @@ static bool auto_listed(const struct auto_pick *p)
     return p->songs >= SM_LEAST_AUTO;
 }
 
+/* how long the rows' last making took in each of its parts, in ticks, for
+   its line in health.log (make_rows()): counts with the library's read in
+   them, which reading gives alone */
+static struct {
+    long reading, counts, songs, covers;
+} autos_took;
+
 /* The rows, by the library alone: the largest genres, genre families and
    decades, genres and families first, the largest first, then decades, the
    earliest first */
@@ -501,14 +509,19 @@ static void make_autos(char *buf, size_t size)
     if (autos_state.made && autos_state.commitid == commitid)
         return;
     smart_making_span(0, 100);
+    memset(&autos_took, 0, sizeof(autos_took));
     /* none of another library's, if they can't be counted now */
     autos.count = 0;
     autos.used = 0;
     picks.count = 0;
     char *engine = buf + SM_ENGINE_AT;
     const size_t engine_size = size - SM_ENGINE_AT;
-    if (!smart_library_counts(engine, engine_size, SM_LEAST_AUTO, auto_each,
-                              &picks))
+    long at = current_tick;
+    const bool counted = smart_library_counts(engine, engine_size,
+                                              SM_LEAST_AUTO, auto_each, &picks);
+    autos_took.counts = current_tick - at;
+    autos_took.reading = smart_read_ticks();
+    if (!counted)
         return;
     autos_state.made = true;
     autos_state.commitid = commitid;
@@ -539,14 +552,18 @@ static void make_autos(char *buf, size_t size)
             continue;
         char line[2 * SM_NAME_ROOM + 16];
         auto_line(m.kind, m.value, p->name, line, sizeof(line));
+        at = current_tick;
         const int n = smart_choose_songs(line, engine, engine_size, songs,
                                          SM_SONGS_ROOM / sizeof(*songs));
+        autos_took.songs += current_tick - at;
         if (n < SM_LEAST_AUTO)
             continue;
         m.songs = n;
+        at = current_tick;
         describe(&m, autos.pool, sizeof(autos.pool), &autos.used, songs,
                  MIN(n, (int)(SM_SONGS_ROOM / sizeof(*songs))), keys,
                  SM_KEYS_ROOM / sizeof(*keys));
+        autos_took.covers += current_tick - at;
         autos.mix[autos.count++] = m;
         smart_making_at((i + 1) * 100 / picks.count);
     }
@@ -562,7 +579,17 @@ static bool make_rows(void)
         return false;
     smart_making_begin();
     make_autos(buf, size);
-    return smart_making_end();
+    const bool shown = smart_making_end("smart mixes' rows");
+    /* and where its time went, for its owner to send */
+    if (shown)
+        health_note("smart mixes' rows: the library read in %ld ms and "
+                    "counted in %ld ms more, the rows' songs chosen in %ld ms, "
+                    "their artists and covers in %ld ms",
+                    autos_took.reading * 1000 / HZ,
+                    (autos_took.counts - autos_took.reading) * 1000 / HZ,
+                    autos_took.songs * 1000 / HZ,
+                    autos_took.covers * 1000 / HZ);
+    return shown;
 }
 
 /* a mix's songs, as it is now, into the buffer's first part: how many */
@@ -607,7 +634,7 @@ static bool start_mix(int row)
         record_write(&m, source);
         playlist_start(0, 0, 0);
     }
-    smart_making_end();
+    smart_making_end("smart mix");
     /* none of its songs to play, as when Finder skips each when shuffling,
        or its file not written, the music then playing on; or the list not
        made after the stop: said */
@@ -723,7 +750,7 @@ void smart_mix_resume(void)
         status_save(false);
         record_write(&m, source);
     }
-    smart_making_end();
+    smart_making_end("smart mix");
 }
 
 /** After an Album's mix **/

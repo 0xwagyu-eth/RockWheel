@@ -714,7 +714,7 @@ bool song_mix_start(const char *path, bool after)
         else
             playlist_start(first, 0, 0);
     }
-    smart_making_end();
+    smart_making_end("song mix");
     if (first < 0 && !after)
         splash(HZ * 2, result == NO_SONGS ? ID2P(LANG_NO_SONGS)
                                           : ID2P(LANG_PLAYLIST_ACCESS_ERROR));
@@ -750,7 +750,7 @@ int song_mix_remake(const char *line, const char *keep, bool *kept)
     const int32_t seed = found >= 0 && found <= ENTRY_MAX ? found : -1;
     smart_making_begin();
     const int first = remake(line, seed, false, kept);
-    smart_making_end();
+    smart_making_end("song mix");
     return first;
 }
 
@@ -759,7 +759,7 @@ int song_mix_of(const char *line)
     bool kept;
     smart_making_begin_unseen();
     const int first = remake(line, -1, true, &kept);
-    smart_making_end();
+    smart_making_end("song mix");
     return first;
 }
 

@@ -169,20 +169,27 @@ bool smart_library_counts(char *buf, size_t size, int least,
                                        const char *name, int songs,
                                        void *data),
                           void *data);
+/* the ticks the last call of smart_library_counts(), smart_count_songs() or
+   smart_choose_songs() took to read the database's numbers, 0 if it read
+   none, as it had them: for a making's line in health.log */
+long smart_read_ticks(void);
 
 /* Making Mix, for a mix's making (smart_mix.c), the screen of Making
-   Playlist with its words, by the same rule: begun, each step's part of its
-   bar, how far that step is, and ended, true if it was shown, its time in
-   health.log with the longest it went between two chances to turn the
-   Classics' arrows. Each call of smart_making_at() is one, as the work's
-   progress or after a step without one. A playlist worked out within it
-   (smart_prepare()) goes over its step's part */
+   Playlist with its words, by the same rule: begun, each part's share of
+   its bar, how far that part is, and ended, true if it was shown, its time
+   in health.log as what was made, with the longest it went between two
+   steps. Each call of smart_making_span() or smart_making_at() is a step, as
+   the work's progress or after a part without one: a chance to turn the
+   Classics' arrows, and on the UI's thread, seen or not, a sign to the hang
+   catcher that the UI goes on (hang.h), which a making gives in bounded
+   stretches. A playlist worked out within it (smart_prepare()) goes over
+   its part */
 void smart_making_begin(void);
 /* the same with no screen at all: After an Album's (after_album.c) */
 void smart_making_begin_unseen(void);
 void smart_making_span(int lo, int hi);
 void smart_making_at(int percent);
-bool smart_making_end(void);
+bool smart_making_end(const char *what);
 /* After smart_count_songs(), from what it read, while that is kept: the
    decades the library's music has years in, bit n for the one from
    SMART_DECADE_FIRST + 10 n; 0 once it's gone */

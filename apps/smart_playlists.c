@@ -52,6 +52,7 @@
 #include "usb_screen.h"
 #include "screen_access.h"
 #include "thread.h"
+#include "hang.h"
 #include "health_log.h"
 #include <limits.h>
 
@@ -1696,19 +1697,22 @@ bool smart_own_listed(const char *file)
    Classics' arrows a step on as on the sync screen, at the first call here
    half a second after the last step (library_screen_turn()): the work's
    progress comes every 256 songs it reads, counts or chooses and every 64 it
-   writes, and a mix's start calls again between the steps after its
-   writing. While the thread waits for the disk or for the music to start,
-   nothing can turn them. The screen under it is the caller's to draw again,
-   whole. */
+   writes, Smart Mixes' rows call after each row made, and a mix's start calls
+   again between the steps after its writing. While the thread waits for the
+   disk or for the music to start, nothing can turn them. Each call on the
+   making's thread, shown or not, also tells the hang catcher that the
+   thread goes on (hang_ui_alive()): a making calls in bounded stretches, so
+   only one that stops calling for HANG_UI_AWAY_S is taken for a hang. The
+   screen under it is the caller's to draw again, whole. */
 static struct {
     bool on;                /* this pass may show it */
     bool shown;
     long start;
     int percent;
-    unsigned int thread;
-    /* shown: the last call, when the arrows could turn, and the longest
-       time between two, for Making Mix's note (smart_making_end()) */
-    long turned, still;
+    unsigned int thread;    /* 0 outside a making, which no thread is */
+    /* the last call and the longest time between two since the making
+       began, for Making Mix's line in health.log (smart_making_end()) */
+    long stepped, gap;
     int from, to;           /* the part of the bar of the work now */
     /* Making Mix's, over all a mix's making takes (smart_making_begin()):
        the part of its bar the work now has, each playlist worked out
@@ -1733,13 +1737,20 @@ static void making_begin(bool on)
 {
     memset(&making, 0, sizeof(making));
     making.on = on;
-    making.start = current_tick;
+    making.start = making.stepped = current_tick;
     making.thread = thread_self();
 }
 
 static void making_at(int percent)
 {
-    if (!making.on || thread_self() != making.thread)
+    if (thread_self() != making.thread)
+        return;
+    /* the thread goes on, for the hang catcher, where a call of another
+       thread than the UI's does nothing (hang_ui_alive()) */
+    hang_ui_alive();
+    making.gap = MAX(making.gap, current_tick - making.stepped);
+    making.stepped = current_tick;
+    if (!making.on)
         return;
     if (making.outer)
         percent = making.lo + (making.hi - making.lo) * MAX(percent, 0) / 100;
@@ -1757,7 +1768,6 @@ static void making_at(int percent)
         FOR_NB_SCREENS(i)
             viewportmanager_theme_enable(i, false, NULL);
         making_draw(percent);
-        making.turned = current_tick;
         return;
     }
 #ifdef USB_IPOD_IDENTITY
@@ -1766,8 +1776,6 @@ static void making_at(int percent)
     library_screen_turn();
 #endif
     making.percent = percent;
-    making.still = MAX(making.still, current_tick - making.turned);
-    making.turned = current_tick;
 }
 
 /* the part of the bar the work next goes over */
@@ -2173,22 +2181,22 @@ void smart_making_at(int percent)
     making_at(percent);
 }
 
-bool smart_making_end(void)
+bool smart_making_end(const char *what)
 {
     if (!making.outer)
         return false;
-    /* the longest time the screen shown went between two chances to turn
-       its arrows, the one since the last counted in; a turn comes at the
-       first chance 0.45 s after the last, so the arrows may stand still
-       for up to that much longer */
-    const long still = MAX(making.still, current_tick - making.turned);
+    /* the longest time the making went between two steps (making_at()),
+       from its start to its end: each a chance to turn the arrows once the
+       screen shows, and the hang catcher's sign that the thread goes on. A
+       turn comes at the first step 0.45 s after the last turn, so the
+       arrows may stand still for up to that much longer */
+    const long gap = MAX(making.gap, current_tick - making.stepped);
     const bool shown = making_end();
     /* as a list's, for its owner to send */
     if (shown)
-        health_note("smart mix made in %ld ms, "
-                    "at most %ld ms between chances to turn",
+        health_note("%s made in %ld ms, at most %ld ms between steps", what,
                     (current_tick - mix_making_start) * 1000 / HZ,
-                    still * 1000 / HZ);
+                    gap * 1000 / HZ);
     return shown;
 }
 
@@ -2228,11 +2236,20 @@ bool smart_own_write(const char *file, const char *line)
     return true;
 }
 
+/* the ticks entries_ready()'s last call took to read, 0 if it didn't */
+static long read_took;
+
+long smart_read_ticks(void)
+{
+    return read_took;
+}
+
 /* The songs' numbers in buf, read once and kept while it's the same buffer
    and the library is as then: false if they can't be. Within a mix's
    making, its bar goes on as they're read */
 static bool entries_ready(char *buf, size_t size)
 {
+    read_took = 0;
     if (running || !tagcache_finds_entries())
         return false;
     /* the stamps before the read: a change meanwhile reads again */
@@ -2250,7 +2267,10 @@ static bool entries_ready(char *buf, size_t size)
             return false;
         if (!making.outer)
             making_begin(false);
-        if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow)
+        const long at = current_tick;
+        const bool got = tagcache_read_entries(read_entry, NULL, false);
+        read_took = current_tick - at;
+        if (!got || sp.overflow)
             return false;
         counted.buf = buf;
         counted.size = size;
