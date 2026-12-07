@@ -115,9 +115,10 @@ bool smart_rules_supported(const struct smart_rules *r)
             const uint32_t action = r->rule[i].action & ~A_NOT;
             if (r->rule[i].action & ~(A_NOT | 0xffff))
                 return false; /* of strings */
-            /* not yet by when last played, as the import doesn't take the
-               Mac's plays: "Recently Played" would lose them all; nor by
-               length, whose unit isn't known for sure */
+            /* not yet by when last played: the import takes the Mac's
+               dates (itunesdb.c take_lastplayed()), but lists by them wait
+               for a check of their own against Finder's; nor by length,
+               whose unit isn't known for sure */
             switch (field)
             {
                 case F_PLAYCOUNT:
@@ -225,8 +226,7 @@ struct sp_entry {
    Music only, as iTunes makes a smart playlist new. A comma, a semicolon or
    a percent sign of a name is written %2C, %3B and %25. A key twice, or one
    or a value this version doesn't know, as a later one's may be, leaves the
-   playlist as its file has it. Nothing by when last played: the import
-   doesn't bring the Mac's last plays into the database, which is why
+   playlist as its file has it. Nothing by when last played yet, as
    smart_rules_supported() takes no such rule of Finder's either.
    A line the firmware writes has OWN_PART_MAX bytes of them at most, so
    that every reader of a playlist passes over it whole as a comment; one

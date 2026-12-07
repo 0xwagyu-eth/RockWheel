@@ -109,8 +109,9 @@ static bool memory_short;
 #define STATE_VERSION   1
 #define STATE_OLD_FILE  ITUNESDB_OLD_STATE
 /* the database's commit id when the last import had gone through all of it,
-   then which pass that was and the sum of the dates it set (struct imported):
-   an older firmware wrote and reads the commit id alone */
+   then which pass that was and the sum of iTunesDB's dates it went by, the
+   pending file's (struct imported): an older firmware wrote and reads the
+   commit id alone */
 #define IMPORTED_FILE   ROCKBOX_DIR "/itunesdb_imported.dat"
 /* 2: the pass sets every song's dates from iTunesDB (update_entry());
    3: the import before it has the explicit songs' records made, and their
@@ -280,6 +281,8 @@ static uint32_t mhod_string_size(const unsigned char *p)
 
 /* seconds from 1904 to 1970, for the times of iTunesDB */
 #define MAC_EPOCH_OFFSET 2082844800u
+/* last played values from here on are times, below they are serials */
+#define LASTPLAYED_TIME  0x40000000L
 
 /* tag_date of a track: its mhit's date at 0x8C, Mac seconds, if of its year
    at 52 or there's no year; else 0. The day as Music shows it, without a time
@@ -1407,7 +1410,8 @@ bool itunesdb_get_metadata(uint64_t hash, struct mp3entry *id3,
     id3->tracknum = r->tracknum;
     id3->discnum = r->discnum;
     id3->advisory = r->advisory;
-    /* as itunesdb_import() would set them right after */
+    /* the counts as itunesdb_import() would set them right after; its pass
+       gives the last play (take_lastplayed()) */
     rt->playcount = r->playcount;
     rt->rating = r->rating / 10;
     rt->lastplayed = 0;
@@ -3216,7 +3220,7 @@ struct pending_header {
     uint32_t db_mtime;
     uint32_t count;
     uint32_t complete;  /* every track listed was read */
-    uint32_t dates_sum; /* of the dates after the last plays */
+    uint32_t dates_sum; /* of the last plays and the dates after them */
 };
 
 static struct {
@@ -3242,8 +3246,14 @@ static void write_pending(void)
     };
     const struct state_entry show = { 0 };
     const uint32_t never = 0;
+    /* the last plays too, as the pass takes them (take_lastplayed()): a
+       sync that changed only those has something to set. An older
+       firmware's sum, without them, differs, so the first sync after an
+       update to this takes the last plays of all songs but those whose
+       plays wait */
     for (int i = 0; i < db.count; i++)
-        hdr.dates_sum = ((hdr.dates_sum ^ db.tracks[i].added) * 16777619u
+        hdr.dates_sum = (((hdr.dates_sum ^ db.tracks[i].lastplayed) * 16777619u
+                          ^ db.tracks[i].added) * 16777619u
                          ^ db.tracks[i].released) * 16777619u;
     if (!out_open(PENDING_FILE, FW_KEEP))
         return;
@@ -3814,6 +3824,14 @@ static void unsent_moved(void)
     qsort(uns.e, uns.hdr.count, sizeof(*uns.e), cmp_unsent);
 }
 
+/* Whether the track votes in unsent_taken(): a podcast or an audiobook can't
+   say, as Finder leaves an episode's count at 0 though it's played, which
+   read as a file dropped at every sync after */
+static bool votes(const struct state_entry *t)
+{
+    return !(t->media & (MEDIA_PODCAST | MEDIA_AUDIOBOOK));
+}
+
 /* Whether Finder took the files that went, by the new iTunesDB: a file
    taken gives each song the last play sent, to the second, and no fewer plays
    than sent. Finder takes or drops a file whole, so the songs vote; with none
@@ -3825,10 +3843,7 @@ static bool unsent_taken(void)
     {
         const struct unsent_entry *u = &uns.e[i];
         const struct state_entry *t = find_pending(u->hash);
-        /* a podcast or an audiobook can't say: Finder leaves an episode's
-           count at 0 though it's played, which read as a file dropped at
-           every sync after */
-        if (!t || (t->media & (MEDIA_PODCAST | MEDIA_AUDIOBOOK)))
+        if (!t || !votes(t))
             continue;
         const uint32_t last = pend.lastplayed[t - pend.tracks];
         if (u->went)
@@ -3891,6 +3906,28 @@ static bool place_from_mac(uint64_t hash, struct tagcache_runtime *rt);
 static bool flags_places_wait(void);
 static void flags_places_taken(void);
 
+/* When iTunesDB says the track was last played, where that is later than
+   the database's or the database has a serial, which tells no time; never
+   earlier, as a play here may be later still. Only a time the database
+   holds as one: from LASTPLAYED_TIME, within its 32 bits. Not while the
+   database has plays the Mac hasn't had: Play Counts would send them with
+   the Mac's own date, which a file Finder drops leaves in iTunesDB, and the
+   track would vote that file taken (unsent_taken()); the pass after Finder
+   has them takes it. So a date taken here goes back to the Mac only with a
+   podcast's or a book's plays, which don't vote. */
+static void take_lastplayed(const struct state_entry *t,
+                            struct tagcache_runtime *rt)
+{
+    const uint32_t mac = pend.lastplayed[t - pend.tracks];
+    if (mac < MAC_EPOCH_OFFSET + LASTPLAYED_TIME
+        || mac - MAC_EPOCH_OFFSET > INT32_MAX
+        || (votes(t) && rt->playcount > (long)t->playcount))
+        return;
+    const long last = (long)(mac - MAC_EPOCH_OFFSET);
+    if (rt->lastplayed < LASTPLAYED_TIME || last > rt->lastplayed)
+        rt->lastplayed = last;
+}
+
 /* 1 to set the counts and the dates, 0 to leave the entry, -1 to remove it */
 static int update_entry(const char *path, struct tagcache_runtime *rt,
                         void *data)
@@ -3921,9 +3958,11 @@ static int update_entry(const char *path, struct tagcache_runtime *rt,
     const uint32_t released = pend.released[track];
     rt->date = released >= RELEASED_DATE ? released : 0;
     rt->year = released >= RELEASED_DATE ? released / 10000 : released;
-    /* the counts stay, the Mac's place is still taken */
+    /* the counts stay; the Mac's place is still taken, and a later last
+       play unless plays wait */
     if (counts_kept)
     {
+        take_lastplayed(t, rt);
         place_from_mac(hash, rt);
         return 1;
     }
@@ -3951,6 +3990,8 @@ static int update_entry(const char *path, struct tagcache_runtime *rt,
         if (!uns.taken && u->rating != u->base_rating)
             rt->rating = u->rating / 10;
     }
+    /* once the plays the Mac hasn't had are counted in */
+    take_lastplayed(t, rt);
     place_from_mac(hash, rt);
     return 1;
 }
@@ -4415,8 +4456,6 @@ static void playcounts_remove_taken(void)
 #define PLAYCOUNTS_ENTRY 0x1c
 /* seconds from 1904, which iTunes counts from, to 1970 */
 #define MAC_EPOCH        2082844800UL
-/* last played values from here on are times, below they are serials */
-#define LASTPLAYED_TIME  0x40000000L
 
 /* what the database has now for an iTunesDB track */
 struct played {
