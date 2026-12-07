@@ -125,10 +125,10 @@ void mikey_set_mic_capture(bool enable)
 }
 
 /* A held volume button repeats as long as it is held, and the inline
- * remote neither lights the display nor is stopped by the hold switch: a
- * hold whose release is lost ramps the volume to the limit unseen, in a
- * pocket or right after boot with nothing playing, and keeps the player
- * from idling off. So a hold ends on its own after this long; by then a
+ * remote leaves a dark screen dark (button.c) and isn't stopped by the hold
+ * switch: a hold whose release is lost ramps the volume to the limit
+ * unseen, in a pocket or right after boot with nothing playing, and keeps
+ * the player from idling off. So a hold ends on its own after this long; by then a
  * held button has run through the whole volume range anyway. */
 #define MIKEY_VOL_HOLD_POLLS    250     /* 5s */
 

@@ -173,7 +173,7 @@ static void check_audio_peripheral_state(void)
 #ifdef BACKLIGHT_FILTER_EXEMPT
 /* the buttons that work with the screen dark, and leave it dark; with
    dark_stock none, and every press goes on and lights it (Wake Screen's
-   Stock, as Apple's firmware) */
+   Stock, as Apple's firmware), a headset remote's key aside (remote_key()) */
 static volatile int dark_exempt = BACKLIGHT_FILTER_EXEMPT;
 static volatile bool dark_wheel = false;
 static volatile bool dark_stock = false;
@@ -192,11 +192,23 @@ bool button_dark_wheel(void)
     return dark_wheel;
 }
 
-/* a press of those alone, with the screen dark, which doesn't light it */
+/* A headset remote's key (BUTTON_MULTIMEDIA_*, read here from the classic's
+   inline remote; an accessory's are posted to the queue straight) acts at its
+   first press and leaves a dark screen dark, whatever Wake Screen is, as on
+   Apple's firmware. Its own bit tells it, not its low bits: those are the
+   iPod's buttons' (PLAYPAUSE's is SELECT's, VOL+'s is PLAY's). */
+static inline bool remote_key(int button)
+{
+    return (button & BUTTON_MULTIMEDIA) != 0;
+}
+
+/* a press of those alone, or a remote's key, with the screen dark, which
+   doesn't light it */
 static bool works_dark(int button)
 {
-    return !dark_stock && !is_backlight_on(false)
-           && button && !(button & ~dark_exempt);
+    if (is_backlight_on(false) || !button)
+        return false;
+    return remote_key(button) || (!dark_stock && !(button & ~dark_exempt));
 }
 #endif
 
@@ -236,6 +248,8 @@ static bool filter_first_keypress_enabled(int button, int data)
         || (button & dark_exempt)
         /* Stock: no first press only lights it */
         || dark_stock
+        /* nor a remote's key, ever */
+        || remote_key(button)
 #endif
        )
     {
@@ -243,6 +257,18 @@ static bool filter_first_keypress_enabled(int button, int data)
     }
     return true;
 }
+
+#ifdef BACKLIGHT_FILTER_EXEMPT
+/* the press leaves the screen dark: a remote's key always; the rest that
+   works dark only while a first press is filtered, as without that every
+   press lights it */
+static bool stays_dark(int button)
+{
+    return works_dark(button)
+           && (remote_key(button)
+               || keypress_filter_fn == filter_first_keypress_enabled);
+}
+#endif
 
 #ifdef HAVE_REMOTE_LCD
 static bool filter_first_remote_keypress_enabled(int button, int data)
@@ -485,8 +511,7 @@ static void button_tick(void)
                         {
 #ifdef BACKLIGHT_FILTER_EXEMPT
                             /* ⏭ held to go through the track, unseen */
-                            if (keypress_filter_fn != filter_first_keypress_enabled
-                                || !works_dark(btn))
+                            if (!stays_dark(btn))
 #endif
                                 backlight_on();
                             buttonlight_on();
@@ -510,8 +535,7 @@ static void button_tick(void)
 #ifdef BACKLIGHT_FILTER_EXEMPT
                         /* what works without looking leaves the screen dark,
                            while the first press only lights it */
-                        if (keypress_filter_fn != filter_first_keypress_enabled
-                            || !works_dark(btn))
+                        if (!stays_dark(btn))
 #endif
                             backlight_on();
                         buttonlight_on();

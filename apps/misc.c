@@ -2667,7 +2667,8 @@ bool wake_screen_is_typing(void)
    they are the tracks' (Now Playing, the lists and the menus), not a
    setting's values, the Quickscreen or a keyboard, where unseen they changed
    things; and the wheel on Now Playing alone, where it's the volume:
-   elsewhere it would move a list unseen, and lights it */
+   elsewhere it would move a list unseen, and lights it. A headset remote's
+   key acts and leaves it dark under each (button.c) */
 void wake_screen_context(int context)
 {
 #ifdef HAVE_BACKLIGHT

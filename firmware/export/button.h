@@ -58,7 +58,8 @@ void button_set_flip(bool flip); /* turn 180 degrees */
 /* As Wake Screen says, with the screen dark: every press acting and lighting
    it (stock), the first press passed on whatever filters it; or the music's
    buttons, and the wheel too, working and leaving it dark, only the others
-   lighting it */
+   lighting it. A headset remote's key works and leaves it dark under each
+   (button.c). */
 void button_set_dark_controls(bool stock, bool buttons, bool wheel);
 bool button_dark_wheel(void);
 #else

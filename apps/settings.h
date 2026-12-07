@@ -228,7 +228,8 @@ enum {  ALARM_START_WPS = 0,
    lights the screen, whatever it is; Wheel & Buttons, it lights it, the first
    press only that if so set (bl_filter_first_keypress), Play working unseen;
    Select & Menu, those alone light it, the music's buttons and Now Playing's
-   volume working unseen. In the list's order; config.cfg has them by word */
+   volume working unseen. A headset remote's key acts and leaves it dark under
+   each (button.c). In the list's order; config.cfg has them by word */
 #define WAKE_STOCK       0
 #define WAKE_ANY         1
 #define WAKE_SELECT_MENU 2
