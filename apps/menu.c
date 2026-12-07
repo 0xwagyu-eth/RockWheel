@@ -892,7 +892,8 @@ static bool row_is_setting(const struct gui_synclist *list, const char *text)
 
 #ifdef UI_THEME_HAS_CLASSIC_5G
 /* Classic (5G)'s Settings > Main Menu as a stock 5G's: the rows of Music's
-   own sections (main_menu_show[] from MAIN_MENU_SECTION) under Music's, their
+   own sections (main_menu_show[] from MAIN_MENU_SECTION) and the row of
+   Smart Mixes (main_menu_smart_mixes), among them, under Music's, their
    names further in by three quarters of a row's height: stock's 18 px of
    the 5G's 24, the photo's in proportion. None in another theme or list,
    nor for the title, which the list draws with line -1 */
@@ -911,7 +912,8 @@ static int music_row_indent(const struct list_putlineinfo_t *info)
         return 0;
     const bool *first = &global_settings.main_menu_show[MAIN_MENU_SECTION];
     const bool *row = (const bool *)item->variable;
-    if (row < first || row >= first + MUSIC_SECTIONS)
+    if ((row < first || row >= first + MUSIC_SECTIONS)
+        && row != &global_settings.main_menu_smart_mixes)
         return 0;
     return list->line_height[info->display->screen_type] * 3 / 4;
 }
