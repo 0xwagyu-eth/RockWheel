@@ -4827,6 +4827,16 @@ static struct stock_pose stock_start[STOCK_LIVE];
 static int stock_first, stock_count;
 static unsigned long stock_t0;  /* the last scroll's, anim_now() */
 static int stock_ease;          /* how far they are now, to STOCK_ONE */
+/* Opened with the slide (slide_in), as stock 2.0.5's frames show it: the
+   covers at rest from the first frame on the screen; the names
+   STOCK_TITLES_US after it, and the title bar from then on drops in from
+   above in STOCK_BAR_DROP_US, eased out. A scroll or a jump meanwhile
+   shows them at once */
+#define STOCK_TITLES_US     70000
+#define STOCK_BAR_DROP_US   100000
+static bool stock_entering;
+static bool stock_enter_shown;       /* its first frame, at stock_t0 */
+static unsigned long stock_enter_us; /* since then, as this frame is drawn */
 
 static unsigned long anim_now(void);
 
@@ -4905,6 +4915,7 @@ static void stock_rest(void)
     stock_count = last - first + 1;
     for (int i = 0; i < stock_count; i++)
         stock_start[i] = stock_slot(first + i - center_index);
+    stock_entering = false;
 }
 
 /* The covers in the band now, those that came into it from beside their
@@ -4961,6 +4972,7 @@ static void stock_scroll(int steps)
     stock_ease = stock_ease_at(now);
     for (int i = 0; i < stock_count; i++)
         stock_start[i] = stock_now(stock_first + i);
+    stock_entering = false;
     stock_t0 = now;
     stock_ease = 0;
     step = to > center_index ? 1 : -1;
@@ -4974,11 +4986,21 @@ static void stock_scroll(int steps)
 /* once a frame as they move */
 static void stock_update(void)
 {
-    stock_ease = stock_ease_at(anim_now());
-    if (stock_ease < STOCK_ONE)
+    if (stock_entering)
     {
-        stock_band();
-        return;
+        /* at rest as stock_enter() set them, the names and the bar to come */
+        stock_enter_us = stock_enter_shown ? anim_now() - stock_t0 : 0;
+        if (stock_enter_us < STOCK_TITLES_US + STOCK_BAR_DROP_US)
+            return;
+    }
+    else
+    {
+        stock_ease = stock_ease_at(anim_now());
+        if (stock_ease < STOCK_ONE)
+        {
+            stock_band();
+            return;
+        }
     }
     stock_rest();
     step = 0;
@@ -4990,6 +5012,49 @@ static void stock_update(void)
 static bool stock_middle_posed(void)
 {
     return stock_motion && (pf_state == pf_idle || pf_state == pf_scrolling);
+}
+
+/* As it opens with the slide: the covers at rest around center_index, the
+   frames drawn on until the bar is in (stock_update()) */
+static void stock_enter(void)
+{
+    stock_rest();
+    stock_entering = true;
+    stock_enter_shown = false;
+    stock_enter_us = 0;
+    step = 1;
+    pf_state = pf_scrolling;
+}
+
+/* a frame on the screen: the enter's first, its time from then on */
+static void stock_frame_shown(void)
+{
+    if (stock_entering && !stock_enter_shown)
+    {
+        stock_enter_shown = true;
+        stock_t0 = anim_now();
+    }
+}
+
+#ifdef PF_STOCK_BAR
+/* how many of the title bar's rows are above the screen as it drops in */
+static int stock_bar_above(int rows)
+{
+    if (!stock_entering)
+        return 0;
+    if (stock_enter_us < STOCK_TITLES_US)
+        return rows;
+    const long left = ((long)(STOCK_TITLES_US + STOCK_BAR_DROP_US)
+                       - (long)stock_enter_us) / 1000;
+    const long all = STOCK_BAR_DROP_US / 1000;
+    return left <= 0 ? 0 : rows * left * left / (all * all);
+}
+#endif
+
+/* the names not yet, as it opens */
+static bool stock_titles_held(void)
+{
+    return stock_entering && stock_enter_us < STOCK_TITLES_US;
 }
 
 /* The covers in the band to be drawn, from the outermost in, the nearest
@@ -5043,6 +5108,9 @@ static inline void stock_update(void) {}
 static inline void stock_rest(void) {}
 static inline bool stock_middle_posed(void) { return false; }
 static inline void stock_add_covers(void) {}
+static inline void stock_enter(void) {}
+static inline void stock_frame_shown(void) {}
+static inline bool stock_titles_held(void) { return false; }
 #endif
 
 /**
@@ -7159,6 +7227,12 @@ static bool open_tracks_at_start;
    quits; not once Play played or paused it meanwhile */
 static bool paused_music;
 
+/* Opened from a list beside the pane in a theme whose slides split there
+   (ITUNESDB_COVER_FLOW_SLIDE): it slides that list off as it opens
+   (start_slide()), and leaves by Menu on a frame of its covers alone, which
+   the core slides back off (plugin_load_slide_off()) */
+static bool slide_in;
+
 /* Play on the covers, the iPod's and a remote's alike, and a remote's on an
    album's tracks too: it only plays and pauses, as in a list where no row
    plays. The radio, if it's on (as a remote's Play does it in the lists);
@@ -7350,7 +7424,7 @@ static void draw_album_text(void)
 {
     char album_and_year[MAX_PATH];
 
-    if (pf_cfg.show_album_name == ALBUM_NAME_HIDE)
+    if (pf_cfg.show_album_name == ALBUM_NAME_HIDE || stock_titles_held())
         return;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
     /* the card over where it was, and then the panel */
@@ -8341,6 +8415,21 @@ static bool open_tracks_now(void)
   Main function that also contain the main plasma
   algorithm.
  */
+#if defined(ITUNESDB_HAVE_ART) && !defined(USEGSLIB)
+/* Leaving by Menu, opened with the slide (slide_in), as stock 2.0.5 leaves:
+   the covers as they are, without the title bar and the names, on the
+   screen and in its framebuffer, which the core slides off back to the list
+   (plugin_load_slide_off()) */
+static void leave_frame(void)
+{
+#ifdef PF_SHOW_ON_COP
+    show_frame_now();
+#endif
+    render_all_slides();
+    mylcd_update();
+}
+#endif
+
 static int pictureflow_main(void)
 {
     int ret;
@@ -8567,10 +8656,24 @@ static int pictureflow_main(void)
 #ifdef PF_STOCK_BAR
             /* over the covers, but not over an album opening: its panel
                comes up to row PANEL_Y */
-            if (stock_middle_posed())
+            if (stock_middle_posed() && !stock_titles_held())
             {
                 stock_bar_shown = rb->classic5g_title_bar_state();
                 rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
+                /* as it drops in: its rows from above moved up, the ground
+                   under them, which the covers are below. Its rows are the
+                   status line's, Now Playing's, in the theme that opens
+                   with the slide (Classic (7G)'s 20) */
+                const int bar_rows = rb->ui_metric(UI_METRIC_STATUS_ROWS);
+                const int above = stock_bar_above(bar_rows);
+                if (above > 0)
+                {
+                    rb->memmove(buffer, buffer + above * LCD_WIDTH,
+                                (bar_rows - above) * LCD_WIDTH * sizeof(pix_t));
+                    for (int i = (bar_rows - above) * LCD_WIDTH;
+                         i < bar_rows * LCD_WIDTH; i++)
+                        buffer[i] = pf_back;
+                }
             }
 #endif
 #ifdef PF_SHOW_ON_COP
@@ -8590,6 +8693,7 @@ static int pictureflow_main(void)
                 shown_later = buffer;
                 buffer = buffer == LCD_BUF ? frame_other : LCD_BUF;
                 first_frame_shown();
+                stock_frame_shown();
             }
             else
 #endif
@@ -8597,6 +8701,7 @@ static int pictureflow_main(void)
             {
                 mylcd_update();
                 first_frame_shown();
+                stock_frame_shown();
             }
         }
 #if CARD_FRAME_COUNT > 0
@@ -8716,7 +8821,13 @@ static int pictureflow_main(void)
             else if (pf_state == pf_cover_out)
                 skip_animation_to_idle_state();
             else if (pf_state == pf_idle || pf_state == pf_scrolling)
+            {
+#if defined(ITUNESDB_HAVE_ART) && !defined(USEGSLIB)
+                if (slide_in)
+                    leave_frame();
+#endif
                 return PLUGIN_OK;
+            }
             break;
         case PF_MENU:
 #ifdef ITUNESDB_HAVE_ART
@@ -10440,6 +10551,7 @@ enum plugin_status plugin_start(const void *parameter)
     const bool back = parameter
         && !rb->strncmp(parameter, ITUNESDB_COVER_FLOW_BACK,
                         sizeof(ITUNESDB_COVER_FLOW_BACK) - 1);
+    slide_in = parameter && !rb->strcmp(parameter, ITUNESDB_COVER_FLOW_SLIDE);
     unsigned int back_album = 0, back_artist = 0;
     bool back_tracks = false;
     const bool back_state = back && state_read(parameter, &back_album,
@@ -10492,8 +10604,13 @@ enum plugin_status plugin_start(const void *parameter)
                                && (back_state ? back_tracks : pf_cfg.back_to_tracks)
                                && rb->audio_status();
 #ifndef USEGSLIB
-        if (parameter && !rb->strcmp(parameter, ITUNESDB_COVER_FLOW_SLIDE))
+        if (slide_in)
+        {
+            /* as stock 2.0.5's: the names and the bar come after it */
+            if (stock_motion)
+                stock_enter();
             start_slide();
+        }
 #endif
 #endif
         ret = pictureflow_main();

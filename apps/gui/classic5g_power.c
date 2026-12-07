@@ -20,7 +20,8 @@
    ground under 1.3's title bar, the red prohibition sign over "Do not
    disconnect.", or the big green battery with its bolt or its plug. And
    that title bar alone, as the theme's skin has it, for Cover Flow
-   (classic5g_title_bar()).
+   (classic5g_title_bar()); in Classic (7G), that theme's bar
+   (classic7g_bar_art.h, themes/tools/make_classic7g_theme.py).
 
    The bar's gradient is dithered here as the theme's backdrop has it; the
    pictures are classic5g_power_art.h's runs of pixels
@@ -44,6 +45,10 @@
 #include "string-extra.h"
 #include "skin_engine/skin_display.h"
 #include "classic5g_power_art.h"
+#ifdef UI_THEME_HAS_CLASSIC_7G
+#include "language.h"
+#include "classic7g_bar_art.h"
+#endif
 
 /* 1.3's title bar: rows 0-22 from TOP to FOOT, row 23 its line; the
    battery's place in it is the art's */
@@ -133,22 +138,38 @@ static void draw_runs(const unsigned short *w)
     }
 }
 
-/* black, with its cell's top at y and its middle at the screen's, in every
-   language: the whole screen's viewport is aligned right in Arabic and
-   Hebrew, which would mirror x, and the art isn't mirrored */
-static void text_centred(const char *s, int font, int y)
+/* black, with its cell's top left at x, y, in every language: the whole
+   screen's viewport is aligned right in Arabic and Hebrew, which would
+   mirror x, and the art isn't mirrored */
+static void text_at(const char *s, int font, int x, int y)
 {
     struct viewport *vp = lcd_current_viewport;
     const unsigned int flags = vp->flags;
-    int width;
-    font_getstringsize(s, &width, NULL, font);
     vp->flags &= ~VP_FLAG_ALIGNMENT_MASK;
     lcd_setfont(font);
     lcd_set_drawmode(DRMODE_FG);
     lcd_set_foreground(LCD_BLACK);
-    lcd_putsxy((LCD_WIDTH - width) / 2, y, (const unsigned char *)s);
+    lcd_putsxy(x, y, (const unsigned char *)s);
     lcd_set_drawmode(DRMODE_SOLID);
     vp->flags = flags;
+}
+
+/* with its middle at the screen's */
+static void text_centred(const char *s, int font, int y)
+{
+    int width;
+    font_getstringsize(s, &width, NULL, font);
+    text_at(s, font, (LCD_WIDTH - width) / 2, y);
+}
+
+/* s into fitted, cut with an ellipsis to room px if it's wider */
+static void fit(char *fitted, size_t size, const char *s, int font, int room)
+{
+    int width;
+    strmemccpy(fitted, s, size);
+    font_getstringsize(fitted, &width, NULL, font);
+    if (width > room)
+        skin_fit_with_ellipsis(fitted, strlen(fitted), size, font, room);
 }
 
 /* in the title bar's line, as the theme's skin has its title */
@@ -248,9 +269,77 @@ static void bar_battery(int level)
     }
 }
 
+#ifdef UI_THEME_HAS_CLASSIC_7G
+static fb_data rgb565(unsigned short c)
+{
+    return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
+}
+
+/* Classic (7G)'s, as its skin has it across the screen: its rows, the
+   battery, play or pause and the title from the left of its room, or from
+   the right in Arabic and Hebrew, in the skin's font, which it has loaded
+   (or the one given). The viewport's font as it was after: Cover Flow
+   writes its names in it */
+static void title_bar_7g(const char *s, int font, int state)
+{
+    for (int y = 0; y < CLASSIC7G_BAR_ROWS; y++)
+    {
+        fb_data four[4];
+        for (int q = 0; q < 4; q++)
+            four[q] = rgb565(classic7g_bar_rows[y][q]);
+        fb_data *p = FBADDR(0, y);
+        for (int x = 0; x < LCD_WIDTH; x++)
+            p[x] = four[x & 3];
+    }
+    if (state & BAR_CHARGING)
+        draw_runs(classic7g_bar_charging);
+    else if (state & BAR_CHARGED)
+        draw_runs(classic7g_bar_charged);
+    else
+    {
+        const int level = state >> BAR_LEVEL_SHIFT;
+        const int fill = classic7g_battery_fill[level];
+        const unsigned short *tone = level <= 2 ? CLASSIC7G_BATTERY_RED
+                                                : CLASSIC7G_BATTERY_GREEN;
+        draw_runs(classic7g_bar_battery);
+        for (int row = 0; row < 10; row++)
+        {
+            fb_data *p = FBADDR(CLASSIC7G_BATTERY_X, CLASSIC7G_BATTERY_Y + row);
+            for (int x = 0; x < CLASSIC7G_BATTERY_COLS; x++)
+                p[x] = rgb565(x < fill ? tone[row]
+                              : x == fill ? CLASSIC7G_BATTERY_END[row]
+                              : CLASSIC7G_BATTERY_EMPTY[row]);
+        }
+    }
+    if (state & BAR_PLAYING)
+        draw_runs(classic7g_bar_play);
+    else if (state & BAR_PAUSED)
+        draw_runs(classic7g_bar_pause);
+    const int own = font_find(FONT_DIR "/" CLASSIC7G_TITLE_FONT);
+    if (own >= 0)
+        font = own;
+    char fitted[64];
+    int width;
+    fit(fitted, sizeof(fitted), s, font, CLASSIC7G_TITLE_ROOM);
+    font_getstringsize(fitted, &width, NULL, font);
+    const int vp_font = lcd_current_viewport->font;
+    text_at(fitted, font, lang_is_rtl() ? CLASSIC7G_TITLE_X + CLASSIC7G_TITLE_ROOM - width
+                                        : CLASSIC7G_TITLE_X,
+            CLASSIC7G_TITLE_Y);
+    lcd_setfont(vp_font);
+}
+#endif
+
 void classic5g_title_bar(const char *s, int font)
 {
     const int state = classic5g_title_bar_state();
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    if (global_settings.ui_theme == UI_THEME_CLASSIC_7G)
+    {
+        title_bar_7g(s, font, state);
+        return;
+    }
+#endif
     bar();
     if (state & BAR_CHARGING)
         draw_runs(classic5g_bar_charging);
@@ -267,12 +356,7 @@ void classic5g_title_bar(const char *s, int font)
         draw_runs(classic5g_bar_pause);
     /* in the room between the icons, as the skin's title */
     char fitted[64];
-    int width;
-    strmemccpy(fitted, s, sizeof(fitted));
-    font_getstringsize(fitted, &width, NULL, font);
-    if (width > CLASSIC5G_TITLE_ROOM)
-        skin_fit_with_ellipsis(fitted, strlen(fitted), sizeof(fitted), font,
-                               CLASSIC5G_TITLE_ROOM);
+    fit(fitted, sizeof(fitted), s, font, CLASSIC5G_TITLE_ROOM);
     title(fitted, font);
 }
 

@@ -33,6 +33,9 @@ enum transition_dir {
 
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE && !defined(BOOTLOADER)
 void transition_begin(enum transition_dir dir);
+/* the same from a screen of the whole width, whatever the list's is: a
+   plugin's last frame, kept as it ends (plugin_load_slide_off()) */
+void transition_begin_wide(enum transition_dir dir);
 void transition_run(void);
 /* begun, and not run yet: the screen being drawn is to slide in */
 bool transition_pending(void);
@@ -53,6 +56,7 @@ void transition_wait(long ticks);
 fb_data *transition_spare(void);
 #else
 static inline void transition_begin(enum transition_dir dir) { (void)dir; }
+static inline void transition_begin_wide(enum transition_dir dir) { (void)dir; }
 static inline void transition_run(void) {}
 static inline bool transition_pending(void) { return false; }
 static inline bool transition_active(void) { return false; }

@@ -660,6 +660,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_ROW_RULE]             = 2,
             [UI_METRIC_SELECTION_LINES]      = 1,
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* stock's motion, under its own title bar (classic5g_power.c) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
         /* Scrollbar 5G's, Classic's bar: its thumb, on its track (the look's
            scrollbar_track, Classic's too) */

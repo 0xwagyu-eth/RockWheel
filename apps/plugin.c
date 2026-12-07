@@ -1305,6 +1305,10 @@ int plugin_load(const char* plugin, const void* parameter)
     plugin_running = true;
     int rc = p_hdr->entry_point(parameter); /* run the loaded plugin */
     plugin_running = false;
+    /* left by Menu, its last frame back off to the list it slid off, before
+       anything here draws the theme again */
+    if (slide_off && rc == PLUGIN_OK)
+        transition_begin_wide(TRANSITION_BACK);
     reader_release();
 #ifdef HAVE_DISK_STORAGE
     splash_keep_size(false); /* dropped if the plugin drew no splash */

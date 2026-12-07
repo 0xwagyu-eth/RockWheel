@@ -53,10 +53,11 @@ void classic5g_charge_draw(const char *title, int title_font, bool charging,
                            const char *words, int words_font);
 
 /* The title bar alone over rows 0-23, as the theme's skin draws it: the
-   play or pause glyph, title in its middle, fitted, and the battery. For
-   Cover Flow (pictureflow), which draws it over its frame; it calls
-   classic5g_title_bar_state() for a change to draw it again for, its value
-   only compared. */
+   play or pause glyph, title in its middle, fitted, and the battery; in
+   Classic (7G) that theme's over rows 0-19, the title from the left in the
+   skin's font. For Cover Flow (pictureflow), which draws it over its
+   frame; it calls classic5g_title_bar_state() for a change to draw it
+   again for, its value only compared. */
 void classic5g_title_bar(const char *title, int font);
 int classic5g_title_bar_state(void);
 #else

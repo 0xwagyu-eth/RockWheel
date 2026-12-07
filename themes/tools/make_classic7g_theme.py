@@ -10,7 +10,8 @@ every list, and the main menu's pane) and .wps (Now Playing),
 backdrops/Classic7G_bd.bmp and the pictures in wps/Classic-7G; and
 apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws, and
 apps/gui/classic7g_clock.h, the Extras clock's hands, which
-skin_engine/pane_clock.c draws.
+skin_engine/pane_clock.c draws; apps/gui/classic7g_bar_art.h, Cover Flow's
+title bar, which classic5g_power.c draws.
 
 The places and colours are measured on a stock iPod classic's screens with
 2.0.5; the drawings are ours (classic7g_art.py and the pane's icons,
@@ -59,6 +60,7 @@ FONTS = os.path.join(THEMES, 'fonts', '.rockbox', 'fonts')
 CLASSIC = os.path.join(THEMES, 'iClassic-Square', '.rockbox', 'wps')
 GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_glyphs.h')
 CLOCK_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_clock.h')
+BAR_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_bar_art.h')
 HEADER = '# Made by themes/tools/make_classic7g_theme.py; not edited here.\n'
 
 W, H = 320, 240
@@ -675,6 +677,79 @@ def glyphs_h():
     write_if_changed(GLYPHS_H, '\n'.join(lines) + '\n')
 
 
+def bar_h():
+    """Cover Flow's title bar as the skin's across the screen with neither Battery Percentage nor Night Mode
+    (bar_lines()), for classic5g_power.c: its rows' dither, which repeats every 4 px; the battery and the play
+    and pause glyphs as runs over it (make_classic5g_theme.py runs()), each as the skin shows it; the battery's
+    inside by its level, as BATTERY_FRAMES has it"""
+    L = bar_layout(W)
+    flat = A.title_bar(W)
+    ground = dither565(flat)
+    assert (ground == np.tile(ground[:, :4], (1, W // 4, 1))).all()
+
+    def over_bar(icon, x, y):
+        img = ground.copy()
+        h, w = icon.shape[:2]
+        part = img[y:y + h, x:x + w]
+        opaque = icon[..., 3:] == 255
+        assert ((icon[..., 3] == 0) | (icon[..., 3] == 255)).all()
+        img[y:y + h, x:x + w] = np.where(opaque, np.stack([np.asarray(C5.to565(c)) for c in
+                                                           icon[..., :3].reshape(-1, 3)]).reshape(h, w, 3), part)
+        return C5.runs(img, ground)
+
+    def glyph(draw):
+        g = flat.copy()
+        draw(g, L['play'][0] + 2, 3)
+        return C5.runs(dither565(g), ground)
+
+    bx, by = L['bat'], 3
+    words = [('charging', 'the battery charging', over_bar(A.battery(22, charging=True), bx, by)),
+             ('charged', 'the battery charged', over_bar(A.battery(22), bx, by)),
+             ('battery', 'the battery, its inside drawn over it by its level', over_bar(A.battery(0), bx, by)),
+             ('play', 'the play glyph', glyph(A.draw_play)),
+             ('pause', 'the pause glyph', glyph(A.draw_pause))]
+    hex16 = lambda vals: ' '.join('0x%04x,' % int(v) for v in vals)
+    lines = ['/* Made by themes/tools/make_classic7g_theme.py; not edited here. */',
+             '/* Classic (7G)\'s title bar for Cover Flow, as its skin\'s across the screen (Classic-7G.sbs) with',
+             '   neither Battery Percentage nor Night Mode: rows 0-%d, the last its line, each row\'s RGB565 for' % (BAR - 1),
+             '   x & 3, the backdrop\'s dither; the title in %s from x 6, its cell\'s top on row %d, in'
+             % (TITLE_FONT, 13 - TITLE.base()),
+             '   %d px; the battery and the play and pause glyphs as runs over the bar, as' % (L['title'][0] - 6),
+             '   classic5g_power_art.h\'s */',
+             '#define CLASSIC7G_BAR_ROWS %d' % BAR,
+             '#define CLASSIC7G_TITLE_FONT "%s.fnt"' % TITLE_FONT,
+             '#define CLASSIC7G_TITLE_X 6',
+             '#define CLASSIC7G_TITLE_Y %d' % (13 - TITLE.base()),
+             '#define CLASSIC7G_TITLE_ROOM %d' % (L['title'][0] - 6),
+             'static const unsigned short classic7g_bar_rows[CLASSIC7G_BAR_ROWS][4] = {']
+    rows = C5.rgb565(ground[:, :4])
+    lines += ['    { %s },' % hex16(r).rstrip(',') for r in rows]
+    lines.append('};')
+    empty = A.battery(0)
+    lines += ['/* the battery\'s inside: 22 columns from x %d, rows %d-%d; of a level of 20, those filled,'
+              % (bx + 1, by + 1, by + 10),
+              '   then a column ending the charge (none when full), then the empty part; the charge red at a',
+              '   level of 2 and less */',
+              '#define CLASSIC7G_BATTERY_X %d' % (bx + 1),
+              '#define CLASSIC7G_BATTERY_Y %d' % (by + 1),
+              '#define CLASSIC7G_BATTERY_COLS 22',
+              'static const unsigned char classic7g_battery_fill[21] = {',
+              '    ' + ' '.join('%d,' % round(22 * i / 20) for i in range(21)),
+              '};']
+    full_green, full_red = A.battery(22), A.battery(22, red=True)
+    for name, img, col in (('GREEN', full_green, 0), ('RED', full_red, 0), ('END', empty, 0),
+                           ('EMPTY', empty, 1)):
+        tones = [C5.rgb565([[C5.to565(img[1 + y, 1 + col, :3])]])[0][0] for y in range(10)]
+        lines += ['static const unsigned short CLASSIC7G_BATTERY_%s[10] = {' % name, '    ' + hex16(tones), '};']
+    for name, comment, w in words:
+        lines.append('/* %s */' % comment)
+        lines.append('static const unsigned short classic7g_bar_%s[] = {' % name)
+        for i in range(0, len(w), 10):
+            lines.append('    ' + hex16(w[i:i + 10]))
+        lines.append('};')
+    write_if_changed(BAR_H, '\n'.join(lines) + '\n')
+
+
 logo_xy = shadow_parts = None
 
 
@@ -687,6 +762,7 @@ def main():
     os.makedirs(os.path.join(ROOT, 'backdrops'), exist_ok=True)
     glyphs_h()
     clock_h()
+    bar_h()
     backdrops()
     bar_pictures()
     logo_xy, shadow_parts = pane_pictures(args.natural_earth)

@@ -239,6 +239,15 @@ void transition_begin(enum transition_dir dir)
     menu_cover_wait();
 }
 
+void transition_begin_wide(enum transition_dir dir)
+{
+    transition_begin(dir);
+    if (!pending)
+        return;
+    old_width = LCD_WIDTH;
+    old_bar_read = false;
+}
+
 bool transition_pending(void)
 {
     return pending;
