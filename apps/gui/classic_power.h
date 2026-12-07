@@ -98,7 +98,8 @@ void classic_car_bar(int percent);
    screen's title bar and ground (classic5g_power.h's classic5g_car_frame()):
    the battery in that bar at the level, the disc with the car (arrows -1)
    or Updating Library's sync arrows at step arrows, the words in font in
-   black, Now Playing's bar at percent and the count under it as Classic's */
+   black, the theme's bar (volume_limit.h's theme_bar_draw()) at percent and
+   the count under it as Classic's */
 void classic5g_car_draw(int level, int arrows, const char *line0, const char *line1,
                         int font, int percent, const char *count, int count_font);
 void classic5g_car_bar(int percent);

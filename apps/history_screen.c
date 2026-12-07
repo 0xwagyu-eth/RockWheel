@@ -63,6 +63,7 @@
 #include "transition.h"
 #include "ui_theme.h"
 #include "viewport.h"
+#include "volume_limit.h"
 #include "wps.h"
 #include "itunesdb.h"
 #include "list_covers.h"
@@ -2417,8 +2418,9 @@ static int message(int lang)
     return ret;
 }
 
-/* "Preparing your report" and a bar of its progress, while the build runs:
-   0 once it's done; Menu cancels it, which leaves every file whole */
+/* "Preparing your report" and a bar of its progress, the theme's
+   (theme_bar_draw()), while the build runs: 0 once it's done; Menu cancels
+   it, which leaves every file whole */
 static int preparing(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -2446,13 +2448,10 @@ static int preparing(void)
             const int y = vp.height / 2 - font_get(font)->height;
             put_middle(str(LANG_HISTORY_PREPARING), font, y,
                        ui_colour(UI_COLOUR_TEXT));
-            const int w = vp.width * 3 / 5, x = (vp.width - w) / 2;
-            const int by = y + font_get(font)->height + 10;
-            const unsigned ground = ui_colour(UI_COLOUR_GROUND);
-            line_fill_rounded(display, x, by, w, 6, 3, mix(ground, quiet(), 25));
-            if (part > 0)
-                line_fill_rounded(display, x, by, MAX(6, w * part / 1000), 6, 3,
-                                  accent());
+            const int w = THEME_BAR_WIDTH;
+            theme_bar_draw(vp.x + (vp.width - w) / 2,
+                           vp.y + y + font_get(font)->height + 10, w,
+                           theme_bar_rows(w), w * part / 1000);
             display->update_viewport();
             display->set_viewport(NULL);
             shown = part;

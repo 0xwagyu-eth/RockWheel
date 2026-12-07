@@ -52,6 +52,7 @@
 #include "viewport.h"
 #include "ui_theme.h"
 #include "usb_screen.h"
+#include "volume_limit.h"
 #include "classic_power.h"
 #include "classic_charge_art.h"
 #include "fixedpoint.h"
@@ -829,8 +830,9 @@ void classic_usb_icon_redraw(int level)
    screen with the car on the disc and a bar under the words; Classic
    (5G)'s on its USB screen's title bar and ground, in its look's
    (classic5g_power.c's classic5g_car_frame()), the battery at its level in
-   that bar, the same disc and car, Now Playing's bar. The car's masks and
-   Classic (5G)'s numbers are themes/tools/make_car_signs.py's.
+   that bar, the same disc and car, the theme's bar (theme_bar_draw()). The
+   car's masks and Classic (5G)'s numbers are themes/tools/make_car_signs.py's
+   (they still hold its old bar's, unused now).
    Updating Library's screens (usb_screen.c's library_screen_show()) are
    the same with Classic (7G)'s sync arrows on the disc, turning as the
    work goes on (owner, 2026-12-05: a stock iPod's two arrows), and, under
@@ -1064,14 +1066,16 @@ void classic_full_draw(const char *name, int name_font, int name_x, int level,
 #define C5G_WORDS_GAP  14   /* from the disc's foot to the words' cell */
 #define C5G_TRACK_GAP  10   /* from the words' cells to the bar */
 #define C5G_CAPS_FOOT  17
-#define C5G_TRACK_W    140
+/* the bar the theme's (theme_bar_draw()), as wide as the brightness
+   strip's, in a hairline: its rows and the hairline's two */
+#define C5G_TRACK_W    THEME_BAR_WIDTH
 #define C5G_TRACK_X    ((LCD_WIDTH - C5G_TRACK_W) / 2)
-#define C5G_TRACK_ROWS (ARRAYLEN(c5g_track_rows) + ARRAYLEN(c5g_shadow_rows))
+#define C5G_TRACK_ROWS (theme_bar_rows(C5G_TRACK_W) + 2)
 
-static int c5g_track_y;
+static int c5g_track_y; /* the hairline's top row */
 /* the look the screen was drawn in, light or dark (c5g_looks), as Dark
-   Theme was then and classic5g_car_frame() took it: the bar's and the
-   count's redraws keep it */
+   Theme was then and classic5g_car_frame() took it: the count's redraws
+   keep it */
 static const struct c5g_look *c5g_look = &c5g_looks[0];
 
 static void put(int x, int y, const unsigned char *c)
@@ -1118,28 +1122,12 @@ static void c5g_battery(int level)
         put_rgb(X + x, Y + 12, x > 0 && x < 23 ? l->under : l->under_end);
 }
 
-/* Now Playing's bar: its track, its shadow and its light ends in the
-   look's greys, the fill's tile repeated from the left to percent */
+/* the bar filled to percent, inside its hairline */
 static void c5g_track(int percent)
 {
-    const struct c5g_look *const l = c5g_look;
-    const int x0 = C5G_TRACK_X, x1 = x0 + C5G_TRACK_W - 1, y0 = c5g_track_y;
-    for (int i = 0; i < (int)C5G_TRACK_ROWS; i++)
-    {
-        const int v = (i < (int)ARRAYLEN(c5g_track_rows) ? l->track[i]
-                       : l->shadow[i - ARRAYLEN(c5g_track_rows)]) * 16;
-        fill(x0, y0 + i, C5G_TRACK_W, 1, (struct col){ v, MIN(4080, v + 16), v });
-    }
-    for (int i = 0; i < (int)ARRAYLEN(c5g_end_rows); i++)
-    {
-        const struct col c = { l->end[i] * 16, l->end[i] * 16, l->end[i] * 16 };
-        fill(x0 - 1, y0 + i, 1, 1, c);
-        fill(x1 + 1, y0 + i, 1, 1, c);
-    }
-    const int done = (C5G_TRACK_W * MIN(MAX(percent, 0), 100) + 50) / 100;
-    for (int y = 0; y < C5G_FILL_ROWS; y++)
-        for (int x = 0; x < done; x++)
-            put(x0 + x, y0 + y, &c5g_fill_tile[3 * (y * C5G_FILL_PERIOD + x % C5G_FILL_PERIOD)]);
+    theme_bar_draw(C5G_TRACK_X, c5g_track_y + 1, C5G_TRACK_W,
+                   theme_bar_rows(C5G_TRACK_W),
+                   (C5G_TRACK_W * MIN(MAX(percent, 0), 100) + 50) / 100);
 }
 
 void classic5g_car_draw(int level, int arrows, const char *line0, const char *line1,
@@ -1151,10 +1139,9 @@ void classic5g_car_draw(int level, int arrows, const char *line0, const char *li
     const struct font *pf = font_get(font);
     const int lines = line1 ? 2 : 1;
     const int block = 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP
-                      + (int)ARRAYLEN(c5g_end_rows);
+                      + C5G_TRACK_ROWS;
     int top = C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2;
-    top -= library_count_lift(top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height
-                      + C5G_TRACK_GAP + (int)C5G_TRACK_ROWS, count_font);
+    top -= library_count_lift(top + block, count_font);
     disc(LCD_WIDTH / 2, top + CC_DISC_R);
     car(LCD_WIDTH / 2, top + CC_DISC_R, arrows >= 0 ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR,
         arrows);
@@ -1168,7 +1155,7 @@ void classic5g_car_draw(int level, int arrows, const char *line0, const char *li
     count_5g_ground = c5g_look->ground;
     count_5g_grey = c5g_look->grey;
     count_w = 0;
-    count_y = c5g_track_y + (int)C5G_TRACK_ROWS + LIBRARY_COUNT_GAP;
+    count_y = c5g_track_y + C5G_TRACK_ROWS + LIBRARY_COUNT_GAP;
     if (count_font >= 0)
         count_line(count, count_font);
     cpu_boost(false);

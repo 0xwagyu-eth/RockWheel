@@ -58,25 +58,23 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int width, int height);
 
 /* The strip's places, as the 2.2.0 mockups have them (sheet 10): where the
-   mini player is to dock, a hairline over it; the bar in the middle, Now
-   Playing's own on the Video, as wide as the photo's; the suns so far from
-   it. The slider screen is laid out as Volume Limit's (slider_draw()) */
+   mini player is to dock, a hairline over it; the bar in the middle, the
+   theme's bar (volume_limit.h), Now Playing's own on the Video, as wide as
+   the photo's; the suns so far from it. The slider screen is laid out as
+   Volume Limit's (slider_draw()) */
 #ifdef UI_220X176
 #define STRIP_ROWS 20
-#define BAR_WIDTH  140
 #else
 #define STRIP_ROWS 36
-#define BAR_WIDTH  204
 #endif
+#define BAR_WIDTH  THEME_BAR_WIDTH
 #define STRIP_TOP  (LCD_HEIGHT - STRIP_ROWS)
 #define BAR_X      ((LCD_WIDTH - BAR_WIDTH) / 2)
 #define SMALL_GAP  9   /* from the small sun's right to the bar */
 #define LARGE_GAP  10  /* from the bar's end to the large sun */
-/* a bar's body on the strip: a taller bar has its reflection under it, as
-   Classic's (PB.bmp's rows 14-22), which the strip leaves out */
+/* a bar's body: a taller bar has its reflection under it, as Classic's
+   (PB.bmp's rows 14-22) */
 #define BODY_ROWS  14
-/* the bar of a theme whose Now Playing has none, as Dieter's knob */
-#define PLAIN_ROWS 8
 /* it goes so long after the last turn, or the last button up */
 #define CLOSE_TICKS (2 * HZ)
 
@@ -102,40 +100,18 @@ static int bar_fill(int width)
            / MAX_BRIGHTNESS_SETTING;
 }
 
-/* the strip's bar's rows: Now Playing's volume bar's body, or the plain
-   one's */
+/* the strip's bar's rows */
 static int bar_rows(void)
 {
-    const int rows = skin_volume_bar_rows(BAR_WIDTH);
-    if (rows <= 0)
-        return PLAIN_ROWS;
-    return MIN(rows, BODY_ROWS);
+    return theme_bar_rows(BAR_WIDTH);
 }
 
-/* The strip's bar from y, with the brightness's fill: Now Playing's volume
-   bar, or Volume Limit's plain one (volume_limit_bar()), in the theme's
-   colours, Dieter's signal for its fill, Classic (5G)'s glass. Classic's
-   in a hairline, so that its light track holds on the status line's grey */
+/* The strip's bar from y, the theme's (theme_bar_draw()), with the
+   brightness's fill; Classic's hairline holds its light track on the
+   status line's grey */
 static void draw_bar(int y, int rows)
 {
-    const int fill = bar_fill(BAR_WIDTH);
-    struct screen *display = &screens[SCREEN_MAIN];
-    if (!skin_volume_bar_draw(BAR_X, y, BAR_WIDTH, rows, fill))
-    {
-        const struct volume_limit_row plain = {
-            .x = BAR_X, .y = y, .width = BAR_WIDTH, .rows = rows, .plain = true,
-        };
-        volume_limit_bar(&plain, fill);
-        return;
-    }
-    if (classic())
-    {
-        display->set_drawmode(DRMODE_SOLID);
-        display->set_foreground(ui_theme_dark()
-                                ? LCD_RGBPACK(0x4a, 0x4e, 0x55)
-                                : LCD_RGBPACK(0x9c, 0xa2, 0xa5));
-        display->drawrect(BAR_X - 1, y - 1, BAR_WIDTH + 2, rows + 2);
-    }
+    theme_bar_draw(BAR_X, y, BAR_WIDTH, rows, bar_fill(BAR_WIDTH));
 }
 
 /* a sun with its top at y, its colour from top to foot: Classic's the

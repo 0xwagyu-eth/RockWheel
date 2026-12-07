@@ -103,7 +103,8 @@
 #define CLASSIC_LEFT_GAP  8   /* from the left speaker to the bar */
 #define CLASSIC_RIGHT_GAP 4   /* from the bar to the right speaker */
 /* a bar's body: a taller one has its reflection under it, as Classic's
-   (PB.bmp's rows 14-22), which the triangle stands on */
+   (PB.bmp's rows 14-22), which the triangle stands on and the theme's bar
+   leaves out (theme_bar_rows()) */
 #define BODY_ROWS     14
 #define MAX_LINES     6
 
@@ -254,6 +255,44 @@ void volume_limit_bar(const struct volume_limit_row *r, int fill)
         display->set_foreground(ui_colour(UI_COLOUR_RING_TRACK));
         display->fillrect(r->x + fill, r->y, r->width - fill, r->rows);
     }
+}
+
+/* the theme's bar's rows where Now Playing has no bar, the strip's */
+#define THEME_BAR_PLAIN_ROWS 8
+
+int theme_bar_rows(int width)
+{
+    const int rows = skin_volume_bar_rows(width);
+    if (rows <= 0)
+        return THEME_BAR_PLAIN_ROWS;
+    return MIN(rows, BODY_ROWS);
+}
+
+void theme_bar_draw(int x, int y, int width, int rows, int fill)
+{
+    struct screen *display = &screens[SCREEN_MAIN];
+    struct viewport *last = display->set_viewport(NULL);
+    const unsigned fg = display->get_foreground();
+    const int mode = lcd_get_drawmode();
+    fill = MAX(MIN(fill, width), 0);
+    if (!skin_volume_bar_draw(x, y, width, rows, fill))
+    {
+        const struct volume_limit_row plain = {
+            .x = x, .y = y, .width = width, .rows = rows, .plain = true,
+        };
+        volume_limit_bar(&plain, fill);
+    }
+    else if (classic())
+    {
+        display->set_drawmode(DRMODE_SOLID);
+        display->set_foreground(ui_theme_dark()
+                                ? LCD_RGBPACK(0x4a, 0x4e, 0x55)
+                                : LCD_RGBPACK(0x9c, 0xa2, 0xa5));
+        display->drawrect(x - 1, y - 1, width + 2, rows + 2);
+    }
+    display->set_foreground(fg);
+    display->set_drawmode(mode);
+    display->set_viewport(last);
 }
 
 /* the mark's top: under the bar's body, on its reflection */
