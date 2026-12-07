@@ -2216,6 +2216,17 @@ void line_fill_rounded_over(struct screen *display, int x, int y, int w, int h,
 #endif
 }
 
+void line_draw_speaker_at(int x, int y)
+{
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    lcd_set_drawmode(DRMODE_FG);
+    draw_glyph(GLYPH_SPEAKER, x, y);
+    lcd_set_drawmode(DRMODE_SOLID);
+#else
+    (void)x; (void)y;
+#endif
+}
+
 void line_draw_note(const unsigned char *alpha, int w, int h, int x, int y)
 {
     line_draw_note_rows(alpha, w, w, h, x, y);

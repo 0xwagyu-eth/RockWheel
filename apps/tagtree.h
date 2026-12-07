@@ -148,6 +148,18 @@ char* tagtree_get_entry_name(struct tree_context *c, int id,
                                     char* buf, size_t bufsize);
 bool tagtree_current_playlist_insert(int position, bool queue);
 bool tagtree_shuffle_songs(bool albums);
+/* A Smart Mix's songs (smart_mix.c), by their entries, as the current
+   playlist, not yet started: its file written into the free one of the
+   lists' pair of slots, in that order, those Finder skips when shuffling
+   left out, as many as the playlist holds; then the music stopped, and the
+   list made. Through the plugin buffer past its first skip bytes, which songs
+   may be in; progress, if given, as it writes. PLAY_MIX_OK; or
+   PLAY_MIX_NO_SONGS, none to add, and PLAY_MIX_NOT_WRITTEN, the file not
+   written, the music then untouched; or PLAY_MIX_NOT_MADE, the list not made
+   of it after the stop */
+enum { PLAY_MIX_OK, PLAY_MIX_NO_SONGS, PLAY_MIX_NOT_WRITTEN, PLAY_MIX_NOT_MADE };
+int tagtree_play_mix(const uint32_t *songs, int count, size_t skip,
+                      void (*progress)(int done, int total));
 void tagtree_prepare_songs(void);
 /* whether Songs' list is made for the database as it is */
 bool tagtree_songs_prepared(void);
@@ -313,7 +325,7 @@ int tagtree_entry_mark(struct tree_context *c, int row);
 /* Music's own menu, each row's number among the twelve a theme has marks
    for (LINE_MARK_MENU_COUNT): Cover Flow, Search, Playlists, Artists, Albums,
    Songs, Recently Added, Podcasts, Genres, Composers, Audiobooks, Listening
-   History; -1 for another row, or another list */
+   History, Smart Mixes as Playlists; -1 for another row, or another list */
 int tagtree_music_row_kind(struct tree_context *c, int row);
 bool tagtree_is_music_menu(struct tree_context *c);
 /* the kind of track (tagcache.h) of the section of Music the list is in: 1

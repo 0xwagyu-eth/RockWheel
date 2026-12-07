@@ -1971,6 +1971,13 @@ static int dirbrowse(void)
                         return exit_to_new_screen(GO_TO_PLAYLISTS_SCREEN);
                     button = ACTION_NONE;
                 }
+                else if (customaction == ONPLAY_CUSTOMACTION_SMART_MIXES)
+                {
+                    /* and Smart Mixes */
+                    if (button == ACTION_STD_OK)
+                        return exit_to_new_screen(GO_TO_SMART_MIXES);
+                    button = ACTION_NONE;
+                }
                 else if (customaction == ONPLAY_CUSTOMACTION_BOOK_RESUME)
                 {
                     /* Resume or Listen Again: as Select on the part it goes

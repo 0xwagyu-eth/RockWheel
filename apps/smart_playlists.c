@@ -202,6 +202,15 @@ void smart_forget(void)
     smart_epoch++;
 }
 
+/* changes that may make a list another, beside smart_epoch's: OWN_FILE
+   written again, an index written (smart_lists_generation()) */
+static unsigned lists_changed;
+
+unsigned smart_lists_generation(void)
+{
+    return smart_epoch + lists_changed;
+}
+
 void smart_import_end(bool complete)
 {
     if (import_out.fd < 0)
@@ -1122,10 +1131,12 @@ static void own_slots_reset(void)
     for (uint32_t i = own_slot; i < SMART_KNOWN; i++)
         checked[i].known = false;
     own_listed.read = false;
+    lists_changed++;
 }
 
 void smart_index_written(const char *file)
 {
+    lists_changed++;
     const uint64_t path = itunesdb_path_hash(file);
     for (int i = 0; i < SMART_KNOWN; i++)
     {
@@ -1698,16 +1709,22 @@ static struct {
     int percent;
     unsigned int thread;
     int from, to;           /* the part of the bar of the work now */
+    /* Making Mix's, over all a mix's making takes (smart_making_begin()):
+       the part of its bar the work now has, each playlist worked out
+       within it */
+    bool outer;
+    int lo, hi;
 } making;
 
 /* the screen's one call of usb_screen.c's: no step's count on it */
 static void making_draw(int percent)
 {
+    const int words = making.outer ? LANG_MAKING_MIX : LANG_MAKING_PLAYLIST;
 #ifdef USB_IPOD_IDENTITY
-    library_screen_show(str(LANG_MAKING_PLAYLIST), NULL, percent, 0, 0);
+    library_screen_show(str(words), NULL, percent, 0, 0);
 #else
     (void)percent;
-    splash(0, ID2P(LANG_MAKING_PLAYLIST));
+    splash(0, ID2P(words));
 #endif
 }
 
@@ -1723,6 +1740,8 @@ static void making_at(int percent)
 {
     if (!making.on || thread_self() != making.thread)
         return;
+    if (making.outer)
+        percent = making.lo + (making.hi - making.lo) * MAX(percent, 0) / 100;
     percent = MAX(making.percent, MIN(percent, 99));
     if (!making.shown)
     {
@@ -2078,11 +2097,16 @@ static bool run(const char *file, bool files)
         return false;
     running = true;
     const long start = current_tick;
-    making_begin(true);
+    /* within a mix's making, its screen's: its part of the bar */
+    const bool outer = making.outer;
+    if (!outer)
+        making_begin(true);
     cpu_boost(true);
     run_rules(buf, size, file, slot, pos, own, files);
     cpu_boost(false);
     running = false;
+    if (outer)
+        return false;
     const bool shown = making_end();
     /* how long one took that showed Making Playlist, for its owner to
        send: its songs, not its name */
@@ -2109,6 +2133,42 @@ void smart_own_check(void)
 bool smart_prepare(const char *file, bool files)
 {
     return run(file, files);
+}
+
+static long mix_making_start;
+
+void smart_making_begin(void)
+{
+    making_begin(true);
+    making.outer = true;
+    making.hi = 100;
+    mix_making_start = current_tick;
+}
+
+void smart_making_span(int lo, int hi)
+{
+    making.lo = lo;
+    making.hi = hi;
+    making.from = 0;
+    making.to = 100;
+    making_at(0);
+}
+
+void smart_making_at(int percent)
+{
+    making_at(percent);
+}
+
+bool smart_making_end(void)
+{
+    if (!making.outer)
+        return false;
+    const bool shown = making_end();
+    /* as a list's, for its owner to send */
+    if (shown)
+        health_note("smart mix made in %ld ms",
+                    (current_tick - mix_making_start) * 1000 / HZ);
+    return shown;
 }
 
 bool smart_own_playing(const char *file)
@@ -2147,8 +2207,10 @@ bool smart_own_write(const char *file, const char *line)
     return true;
 }
 
-bool smart_count_songs(const char *line, char *buf, size_t size,
-                       int *songs, unsigned long *seconds)
+/* The songs' numbers in buf, read once and kept while it's the same buffer
+   and the library is as then: false if they can't be. Within a mix's
+   making, its bar goes on as they're read */
+static bool entries_ready(char *buf, size_t size)
 {
     if (running || !tagcache_finds_entries())
         return false;
@@ -2165,7 +2227,8 @@ bool smart_count_songs(const char *line, char *buf, size_t size,
         counted.ready = false;
         if (!sp_room(buf, size))
             return false;
-        making_begin(false);
+        if (!making.outer)
+            making_begin(false);
         if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow)
             return false;
         counted.buf = buf;
@@ -2177,14 +2240,31 @@ bool smart_count_songs(const char *line, char *buf, size_t size,
         counted.epoch = epoch;
         counted.ready = true;
     }
+    return true;
+}
+
+/* the songs of line's conditions, chosen from them: how many, -1 if it
+   can't tell */
+static int count_choose(const char *line, char *buf, size_t size)
+{
+    if (!entries_ready(buf, size))
+        return -1;
     sp_clock();
     strmemccpy(sp.fixed->line, line, sizeof(sp.fixed->line));
     struct own_rules *own = &sp.fixed->own;
     if (!own_parse(sp.fixed->line, own) || !own_resolve(sp.fixed, own)
         || (own->added && sp.today == DAY_NO_CLOCK))
-        return false;
+        return -1;
     int kept;
-    const int n = choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);
+    return choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);
+}
+
+bool smart_count_songs(const char *line, char *buf, size_t size,
+                       int *songs, unsigned long *seconds)
+{
+    const int n = count_choose(line, buf, size);
+    if (n < 0)
+        return false;
     /* each song to the second, as the playlist's own sum adds it
        (library_playlists.c song_seconds()), so that the two agree */
     unsigned long sum = 0;
@@ -2205,6 +2285,128 @@ size_t smart_count_room(void)
                        + sizeof(struct lp_song);
     return 8 + SP_FIXED + SP_BLOCK + 16
            + per * ((size_t)MAX(tagcache_entry_count(), 0) + 64);
+}
+
+int smart_choose_songs(const char *line, char *buf, size_t size,
+                       uint32_t *songs, int max)
+{
+    const int n = count_choose(line, buf, size);
+    for (int i = 0; i < n && i < max; i++)
+        songs[i] = sp.songs[i].idx;
+    return n;
+}
+
+/* a genre string's songs, by its place in the genres' file */
+struct genre_run {
+    int32_t key;
+    int32_t idx;            /* one of them */
+    int songs;
+};
+
+static int cmp_genre_key(const void *a, const void *b)
+{
+    const int32_t x = ((const struct lp_song *)a)->line;
+    const int32_t y = ((const struct lp_song *)b)->line;
+    return (x > y) - (x < y);
+}
+
+bool smart_library_counts(char *buf, size_t size, int least,
+                          void (*each)(int by, unsigned value,
+                                       const char *name, int songs,
+                                       void *data),
+                          void *data)
+{
+    if (!entries_ready(buf, size))
+        return false;
+    /* the decades', as years= has them */
+    int decades[32] = { 0 };
+    int music = 0;
+    for (int i = 0; i < sp.count; i++)
+    {
+        const struct sp_entry *e = &sp.entries[i];
+        if (e->kind != 0x01)
+            continue;
+        /* each song's genre string by its place, after the music's */
+        sp.songs[music].idx = e->idx;
+        sp.songs[music++].line = tagcache_sort_key(e->idx, tag_genre);
+        const long year = tagcache_get_numeric_ram(e->idx, tag_year);
+        if (year >= SMART_DECADE_FIRST && year < SMART_DECADE_FIRST + 320)
+            decades[(year - SMART_DECADE_FIRST) / 10]++;
+    }
+    struct sp_fixed *f = sp.fixed;
+    if (music > 0 && table_load(f) && sp.max >= (int)f->table.shown_count)
+    {
+        /* the songs of each family and each shown genre, a song once in
+           each, as family= and genre= choose them: each string split and
+           looked up once, its songs counted in all it gives */
+        qsort(sp.songs, music, sizeof(*sp.songs), cmp_genre_key);
+        int families[GENRE_FAMILIES] = { 0 };
+        uint32_t *shown = sp.chosen;
+        memset(shown, 0, f->table.shown_count * sizeof(*shown));
+        for (int i = 0, end; i < music; i = end)
+        {
+            end = i + 1;
+            while (end < music && sp.songs[end].line == sp.songs[i].line)
+                end++;
+            if ((int32_t)sp.songs[i].line < 0
+                || !tagcache_get_string(sp.songs[i].idx, tag_genre, f->tag,
+                                        sizeof(f->tag)))
+                continue;
+            const int n = genre_split(&f->table, &f->work, f->tag,
+                                      strlen(f->tag), f->values,
+                                      sizeof(f->values), NULL);
+            uint32_t fams = 0;
+            unsigned seen[GENRE_MAX_VALUES];
+            int seen_count = 0;
+            const char *v = f->values;
+            for (int k = 0; k < n; k++, v += strlen(v) + 1)
+            {
+                const struct genre_found g = genre_lookup(&f->table, &f->work,
+                                                          v, strlen(v));
+                if (g.family < GENRE_FAMILIES)
+                    fams |= 1u << g.family;
+                if (g.shown >= f->table.shown_count)
+                    continue;
+                int s = 0;
+                while (s < seen_count && seen[s] != g.shown)
+                    s++;
+                if (s == seen_count && seen_count < GENRE_MAX_VALUES)
+                    seen[seen_count++] = g.shown;
+            }
+            for (int fam = 0; fam < GENRE_FAMILIES; fam++)
+                if (fams & 1u << fam)
+                    families[fam] += end - i;
+            for (int s = 0; s < seen_count; s++)
+                shown[seen[s]] += end - i;
+            if (((i ^ end) & ~255) != 0)
+                making_at(30 + 40 * end / music);
+        }
+        const struct genre_table *t = &f->table;
+        for (int fam = 0; fam < GENRE_FAMILIES; fam++)
+        {
+            const char *name = t->family_word[fam] == GENRE_NO_SHOWN ? NULL
+                               : genre_shown_name(t, t->family_word[fam]);
+            if (fam != GENRE_FAMILIES - 1 && name && families[fam] >= least)
+                each(SMART_BY_FAMILY, fam, name, families[fam], data);
+        }
+        for (unsigned g = 0; g < t->shown_count; g++)
+        {
+            /* the shown genres but a family's own row, which its family's
+               has, and those of no family of music, or Other's */
+            const uint8_t *rec = t->shown + 8 * g;
+            const char *name = genre_shown_name(t, g);
+            if ((int)shown[g] >= least && name && rec[4] < GENRE_FAMILIES - 1
+                && !(rec[5] & GENRE_SHOWN_FAMILY_WORD))
+                each(SMART_BY_GENRE, g, name, shown[g], data);
+        }
+    }
+    for (int d = 0; d < 32; d++)
+    {
+        if (decades[d] >= least)
+            each(SMART_BY_DECADE, SMART_DECADE_FIRST + 10 * d, NULL,
+                 decades[d], data);
+    }
+    return true;
 }
 
 uint32_t smart_decades(void)

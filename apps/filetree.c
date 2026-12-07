@@ -329,10 +329,16 @@ static int compare_catalogue(const void *p1, const void *p2)
     const int groups = catalogue_group(e1) - catalogue_group(e2);
     if (groups)
         return groups;
+    return ft_catalogue_compare(e1->name, e2->name,
+                                !(e1->attr & ATTR_DIRECTORY));
+}
+
+int ft_catalogue_compare(const char *name1, const char *name2, bool files)
+{
     char a[MAX_PATH], b[MAX_PATH];
-    strmemccpy(a, e1->name, sizeof(a));
-    strmemccpy(b, e2->name, sizeof(b));
-    if (!(e1->attr & ATTR_DIRECTORY))
+    strmemccpy(a, name1, sizeof(a));
+    strmemccpy(b, name2, sizeof(b));
+    if (files)
     {
         char *ext = strrchr(a, '.');
         if (ext && ext != a)
@@ -360,7 +366,7 @@ static int compare_catalogue(const void *p1, const void *p2)
         d = digit_a != digit_b ? (digit_a ? -1 : 1) : sortkey_compare(a, b);
     }
     if (!d)
-        d = strcmp(e1->name, e2->name); /* "Mix.m3u" and "Mix.m3u8" */
+        d = strcmp(name1, name2); /* "Mix.m3u" and "Mix.m3u8" */
     return global_settings.playlists_sort ? -d : d;
 }
 #endif

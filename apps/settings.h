@@ -1364,6 +1364,10 @@ struct user_settings
     bool listening_history;
     /* Settings > Music Menu: Listening History, Music's last row */
     bool music_menu_history;
+    /* Settings > Music Menu > Smart Mixes, on at first, and Settings > Main
+       Menu > Smart Mixes, off at first (smart_mix.h) */
+    bool music_menu_smart_mixes;
+    bool main_menu_smart_mixes;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

@@ -365,6 +365,7 @@ static int main_menu_reset(void)
     reset_rows(&global_settings.main_menu_sleep, 1);
 #endif
     reset_rows(&global_settings.main_menu_turn_off, 1);
+    reset_rows(&global_settings.main_menu_smart_mixes, 1);
     return 0;
 }
 MENUITEM_FUNCTION(main_menu_reset_item, 0, ID2P(LANG_RESET_MAIN_MENU),
@@ -377,6 +378,7 @@ static int music_menu_reset(void)
 #ifdef HAVE_LISTENING_HISTORY
     reset_rows(&global_settings.music_menu_history, 1);
 #endif
+    reset_rows(&global_settings.music_menu_smart_mixes, 1);
     reset_rows(&global_settings.artists_by_album_artist, 1);
     tagtree_music_menu_changed(true);
     root_menu_compilations_changed(true);
@@ -404,10 +406,12 @@ MENUITEM_SETTING(music_menu_recent, &global_settings.music_menu_recently_added, 
 #ifdef HAVE_LISTENING_HISTORY
 MENUITEM_SETTING(music_menu_history, &global_settings.music_menu_history, NULL);
 #endif
+MENUITEM_SETTING(music_menu_smart_mixes, &global_settings.music_menu_smart_mixes, NULL);
 /* and after them what Artists lists */
 MENUITEM_SETTING(music_menu_grouping, &global_settings.artists_by_album_artist, NULL);
 MAKE_MENU(music_menu_items, ID2P(LANG_MUSIC_MENU), NULL, Icon_NOICON,
-          &music_menu_0, &music_menu_1, &music_menu_2, &music_menu_3,
+          &music_menu_0, &music_menu_1, &music_menu_smart_mixes,
+          &music_menu_2, &music_menu_3,
           &music_menu_4, &music_menu_compilations, &music_menu_5,
           &music_menu_6, &music_menu_7, &music_menu_recent, &music_menu_8,
           &music_menu_9,
@@ -422,6 +426,7 @@ MENUITEM_SETTING(main_menu_music, &global_settings.main_menu_show[MAIN_MENU_MUSI
 MENUITEM_SETTING(main_menu_s0, &global_settings.main_menu_show[MAIN_MENU_SECTION + 0], NULL);
 MENUITEM_SETTING(main_menu_s1, &global_settings.main_menu_show[MAIN_MENU_SECTION + 1], NULL);
 MENUITEM_SETTING(main_menu_s2, &global_settings.main_menu_show[MAIN_MENU_SECTION + 2], NULL);
+MENUITEM_SETTING(main_menu_smart_mixes, &global_settings.main_menu_smart_mixes, NULL);
 MENUITEM_SETTING(main_menu_s3, &global_settings.main_menu_show[MAIN_MENU_SECTION + 3], NULL);
 MENUITEM_SETTING(main_menu_s4, &global_settings.main_menu_show[MAIN_MENU_SECTION + 4], NULL);
 MENUITEM_SETTING(main_menu_s5, &global_settings.main_menu_show[MAIN_MENU_SECTION + 5], NULL);
@@ -452,7 +457,8 @@ MENUITEM_SETTING(main_menu_turn_off, &global_settings.main_menu_turn_off, NULL);
 #define MAIN_MENU_PHOTOS_ITEM
 #endif
 MAKE_MENU(main_menu_items, ID2P(LANG_MAIN_MENU), NULL, Icon_NOICON,
-          &main_menu_music, &main_menu_s0, &main_menu_s1, &main_menu_s2,
+          &main_menu_music, &main_menu_s0, &main_menu_s1,
+          &main_menu_smart_mixes, &main_menu_s2,
           &main_menu_s3, &main_menu_s4, &main_menu_compilations, &main_menu_s5,
           &main_menu_s6, &main_menu_s7, &main_menu_s8, &main_menu_s9,
           MAIN_MENU_PHOTOS_ITEM

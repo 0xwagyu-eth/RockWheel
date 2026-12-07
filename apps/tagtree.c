@@ -484,6 +484,7 @@ enum variables {
     menu_coverflow,
     menu_search,
     menu_history,
+    menu_smart_mixes,
 };
 
 /* Capacity 10 000 entries (for example 10k different artists) */
@@ -694,6 +695,8 @@ static bool root_item_shown(const struct menu_entry *item)
 #else
         return false;
 #endif
+    if (lang == LANG_SMART_MIXES)
+        return global_settings.music_menu_smart_mixes;
     for (int i = 0; i < MUSIC_SECTIONS; i++)
     {
         if (tagtree_section_lang[i] == lang)
@@ -1200,6 +1203,7 @@ static int get_tag(int *tag)
         TAG_MATCH("lastelapsed", tag_lastelapsed) \
         TAG_MATCH("%menu_start", var_menu_start) \
         TAG_MATCH("%byfirstletter", menu_byfirstletter) \
+        TAG_MATCH("%smartmixes", menu_smart_mixes) \
         TAG_MATCH("canonicalartist", tag_virt_canonicalartist) \
     /* END OF TAG_TABLE MACRO */
 
@@ -1675,10 +1679,11 @@ static bool parse_search(struct menu_entry *entry, const char *str)
     }
 
     /* the playlist catalogue, as Playlists in the Music menu of a stock iPod,
-       Cover Flow, as the first item of an iPod Classic's, Search and
-       Listening History */
+       Cover Flow, as the first item of an iPod Classic's, Search, Listening
+       History and Smart Mixes */
     if (entry->type == menu_playlists || entry->type == menu_coverflow
-        || entry->type == menu_search || entry->type == menu_history)
+        || entry->type == menu_search || entry->type == menu_history
+        || entry->type == menu_smart_mixes)
         return true;
 
     if (entry->type != menu_next && entry->type != menu_shuffle_songs)
@@ -5236,6 +5241,12 @@ static int load_root(struct tree_context *c)
                 dptr->extraseek = i;
                 dptr->customaction = ONPLAY_CUSTOMACTION_HISTORY;
                 break;
+
+            case menu_smart_mixes:
+                dptr->newtable = TABLE_NAVIBROWSE;
+                dptr->extraseek = i;
+                dptr->customaction = ONPLAY_CUSTOMACTION_SMART_MIXES;
+                break;
         }
 
         dptr++;
@@ -6892,12 +6903,21 @@ static int32_t *written_ids;
 static int written_count;
 static void save_slot_index(int slot, uint32_t id, uint32_t entries);
 
+/* the plugin buffer's first bytes the next writer leaves as they are:
+   tagtree_play_mix()'s songs */
+static size_t writer_skip;
+
 /* lines: as many as it may be given, for each one's place in a new file */
 static bool playlist_writer_open(struct playlist_writer *w,
                                  const char *playlist, bool new_playlist,
                                  int lines)
 {
     w->buf = plugin_get_buffer(&w->size);
+    if (w->buf && writer_skip < w->size)
+    {
+        w->buf += writer_skip;
+        w->size -= writer_skip;
+    }
     w->used = 0;
     w->ok = true;
     w->offsets = NULL;
@@ -7922,6 +7942,63 @@ bool tagtree_shuffle_songs(bool albums)
         ok = false;
     cpu_boost(false);
     return ok;
+}
+
+int tagtree_play_mix(const uint32_t *songs, int count, size_t skip,
+                     void (*progress)(int done, int total))
+{
+    struct tagcache_search tcs;
+    struct playlist_writer writer;
+    char path[MAX_PATH], file[MAX_PATH];
+    const int max = playlist_get_current()->max_playlist_size;
+    if (count <= 0 || !tagcache_is_usable()
+        || !tagcache_search(&tcs, tag_filename))
+        return PLAY_MIX_NOT_WRITTEN;
+    cpu_boost(true);
+    /* the slot the list playing isn't in: the music plays on as it's
+       written */
+    const int slot = tagtree_free_slot(0, file, sizeof(file));
+    writer_skip = skip;
+    bool ok = playlist_writer_open(&writer, file, true, MIN(count, max));
+    writer_skip = 0;
+    int added = 0;
+    for (int i = 0; ok && i < count && added < max; i++)
+    {
+        if ((i & 63) == 63)
+        {
+            yield();
+            if (progress)
+                progress(i, count);
+        }
+        /* as Shuffle Songs: none Finder skips when shuffling */
+        if (!tagcache_retrieve(&tcs, songs[i], tag_filename, path, sizeof(path))
+            || !path[0] || (itunesdb_track_flags(path) & ITUNESDB_SKIP_SHUFFLE))
+            continue;
+        writer.entry = songs[i];
+        ok = playlist_writer_add(&writer, path);
+        added++;
+    }
+    tagcache_search_finish(&tcs);
+    ok = playlist_writer_close(&writer) && ok;
+    if (!ok || added == 0)
+    {
+        cpu_boost(false);
+        return ok ? PLAY_MIX_NO_SONGS : PLAY_MIX_NOT_WRITTEN;
+    }
+    /* the songs' entries, which the shuffle's spread reads their artists
+       by; of no list, which no list's play takes for its own */
+    save_slot_index(slot, 0, added);
+    /* as when playing a list, once it can be played */
+    if (audio_status() & AUDIO_STATUS_PLAY)
+        audio_stop();
+    const char *name = tagtree_playlist_names[slot];
+    ok = (written_offsets
+          ? playlist_create_indexed(TAGTREE_PLAYLIST_DIR, name,
+                                    written_offsets, written_count)
+          : playlist_create(TAGTREE_PLAYLIST_DIR, name)) == 0
+         && playlist_amount() > 0;
+    cpu_boost(false);
+    return ok ? PLAY_MIX_OK : PLAY_MIX_NOT_MADE;
 }
 
 bool tagtree_current_playlist_insert(int position, bool queue)
@@ -9939,7 +10016,10 @@ int tagtree_music_row_kind(struct tree_context *c, int row)
     const struct tagentry *entry = tagtree_get_entry(c, row);
     if (!entry)
         return -1;
-    const int lang = P2ID((const unsigned char *)entry->name);
+    int lang = P2ID((const unsigned char *)entry->name);
+    /* Smart Mixes has none of its own: Playlists', the nearest */
+    if (lang == LANG_SMART_MIXES)
+        lang = LANG_PLAYLISTS;
     for (size_t i = 0; i < ARRAYLEN(kinds); i++)
     {
         if (kinds[i] == lang)

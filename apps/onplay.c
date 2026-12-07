@@ -61,6 +61,7 @@
 #ifdef HAVE_TAGCACHE
 #include "tagtree.h"
 #include "library_playlists.h"
+#include "smart_mix.h"
 #include "ipod_playlists.h"
 #include "smart_playlists.h"
 #include "smart_editor.h"
@@ -1414,12 +1415,18 @@ MENUITEM_FUNCTION(go_to_album_item,
                   Icon_NOICON);
 
 /* Playing From: where the music playing was started, at the song playing: a
-   list of Music's, or a playlist, of Playlists, On-The-Go or another. None if
-   that isn't known, as for Search's songs, Cover Flow or Shuffle Songs; Up
-   Next is there anyway (the owner's decision, 2026-11-09) */
+   list of Music's, a playlist, of Playlists, On-The-Go or another, or Smart
+   Mixes at the mix. None if that isn't known, as for Search's songs, Cover
+   Flow or Shuffle Songs; Up Next is there anyway (the owner's decision,
+   2026-11-09) */
 static int playing_from(void)
 {
     char name[MAX_PATH];
+    if (smart_mix_playing())
+    {
+        root_menu_ask_smart_mixes();
+        return GO_TO_WPS;
+    }
     if (tagtree_playing_from_known())
         return go_to_lists(LISTS_AT_FROM, false);
     if (lp_playing_file(name, sizeof(name)))
@@ -1432,8 +1439,8 @@ static int playing_from_callback(int action, const struct menu_item_ex *this_ite
                                  struct gui_synclist *this_list)
 {
     (void)this_item; (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !tagtree_playing_from_known()
-        && !lp_playing_from_known())
+    if (action == ACTION_REQUEST_MENUITEM && !smart_mix_playing()
+        && !tagtree_playing_from_known() && !lp_playing_from_known())
         return ACTION_EXIT_MENUITEM;
     return action;
 }
@@ -1904,6 +1911,9 @@ static int wps_row(const struct menu_item_ex *item)
                 && !ui_theme_current()->cover_tone)
                 return 0;
 #endif
+            /* a mix is always shuffled */
+            if (item == &wps_shuffle_item && playlist_is_mix())
+                return 0;
             return global_settings.wps_menu_show[wps_rows[i].row];
         }
     }

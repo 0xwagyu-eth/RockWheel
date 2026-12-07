@@ -1,0 +1,47 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+
+#ifndef _SMART_MIX_H_
+#define _SMART_MIX_H_
+
+#include <stdbool.h>
+
+/* Music > Smart Mixes: the iPod's own smart playlists and then Finder's, in
+   Playlists' order, of 10 songs or more; then the library's largest genres
+   and decades, of 50 songs or more, 8 at most. A mix plays its songs
+   shuffled, each artist's spread, in endless rounds (PLAYLIST_FLAG_MIX).
+   What the screen shows is worked out as it opens, only when the library,
+   the playlists or their order changed since, Making Mix shown if that takes
+   long; a mix's songs as it starts. Nothing is kept across a boot but the
+   record of the mix last started, which a resume after a library change
+   makes the mix again by. */
+
+/* the screen, as the root loop's: GO_TO_WPS for a mix started or the one
+   playing, GO_TO_PREVIOUS back, GO_TO_ROOT for the main menu or USB */
+int smart_mix_screen(void);
+/* the screen opens next at the mix playing, as from Playing From */
+void smart_mix_open_at_playing(void);
+/* the music playing, paused or stopped to resume is a mix started here */
+bool smart_mix_playing(void);
+/* Before a resume starts the mix it loaded (wpsscrn()): made again if the
+   library changed since it was made, its song and place kept if it's still
+   in it, else a new round from its start; as it was otherwise, and if none
+   could be made, which is then taken as of this library */
+void smart_mix_resume(void);
+
+#endif /* _SMART_MIX_H_ */

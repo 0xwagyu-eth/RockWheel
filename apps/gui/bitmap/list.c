@@ -823,6 +823,61 @@ void list_draw_scrollbar_in(struct screen *display, struct viewport *vp,
 static const struct gui_synclist *empty_list;
 static const unsigned char *empty_text;
 
+/* An empty list's text in lines that fit, a page saying how to fill the
+   list (Smart Mixes) as a word or two: each the most words that fit, a word
+   wider than the room cut between its characters, as in a language without
+   spaces. How many, as many as EMPTY_LINES_MAX */
+#define EMPTY_LINES_MAX 12
+
+static int empty_width(int font, const char *s, int len)
+{
+    int w, h;
+    font_getstringnsize((const unsigned char *)s, len, &w, &h, font);
+    return w;
+}
+
+static int empty_wrap(const char *text, int font, int room,
+                      const char **at, int *len)
+{
+    int n = 0;
+    while (n < EMPTY_LINES_MAX)
+    {
+        while (*text == ' ')
+            text++;
+        if (!*text)
+            break;
+        int end = 0;
+        for (int e = 0; text[e]; e = end)
+        {
+            int w = e;
+            while (text[w] == ' ')
+                w++;
+            while (text[w] && text[w] != ' ')
+                w++;
+            if (empty_width(font, text, w) > room)
+                break;
+            end = w;
+        }
+        if (!end)
+        {
+            /* one character at least, then UTF-8's whole ones */
+            do
+            {
+                int c = end + 1;
+                while ((text[c] & 0xc0) == 0x80)
+                    c++;
+                if (end && empty_width(font, text, c) > room)
+                    break;
+                end = c;
+            } while (text[end] && text[end] != ' ');
+        }
+        at[n] = text;
+        len[n++] = end;
+        text += end;
+    }
+    return n;
+}
+
 void gui_synclist_set_empty_text(struct gui_synclist *lists,
                                  const unsigned char *text)
 {
@@ -1816,19 +1871,41 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     }
     if (list->nb_items == 0 && list == empty_list && screen == SCREEN_MAIN)
     {
-        /* in the middle of the rows' room, in a hint's grey */
+        /* in the middle of the rows' room, in a hint's grey, each line
+           centred */
         struct viewport vp = *list_text_vp;
         vp.x = parent->x;
         vp.width = parent->width;
         vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
         display->set_viewport(&vp);
         const char *text = P2STR(empty_text);
-        int w, h;
-        font_getstringsize(text, &w, &h, vp.font);
+        const char *at[EMPTY_LINES_MAX];
+        int len[EMPTY_LINES_MAX];
+        /* a line as wide as the list, or lines with a margin beside them */
+        int n = 1;
+        at[0] = text;
+        len[0] = strlen(text);
+        if (empty_width(vp.font, text, len[0]) > vp.width)
+            n = empty_wrap(text, vp.font, vp.width * 15 / 16, at, len);
+        const int pitch = font_get(vp.font)->height;
+        const int shown = MIN(n, MAX(vp.height / pitch, 1));
+        int y = MAX((vp.height - shown * pitch) / 2, 0);
         display->set_foreground(LIST_GROUP_COLOUR);
         display->set_drawmode(DRMODE_FG);
-        display->putsxy(MAX((vp.width - w) / 2, 0), MAX((vp.height - h) / 2, 0),
-                        text);
+        for (int i = 0; i < shown; i++, y += pitch)
+        {
+            /* drawn as measured, a longer line cut between characters */
+            char line[256];
+            int l = MIN(len[i], (int)sizeof(line) - 1);
+            while (l > 0 && l < len[i]
+                   && ((unsigned char)at[i][l] & 0xc0) == 0x80)
+                l--;
+            memcpy(line, at[i], l);
+            line[l] = '\0';
+            const int w = empty_width(vp.font, line, l);
+            display->putsxy(MAX((vp.width - w) / 2, 0), y,
+                            (const unsigned char *)line);
+        }
         display->set_drawmode(DRMODE_SOLID);
     }
     display->set_viewport(last_vp);

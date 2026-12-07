@@ -411,9 +411,16 @@ static void title_bar_7g(const char *s, int font, int state)
 #define SETTINGS_ICON_Y    5
 #define SETTINGS_ICON_ROWS 11
 #define SETTINGS_CAPS_FOOT 14
+/* the bar's grey, its title's and its glyphs' */
+static unsigned settings_ink(void)
+{
+    const unsigned c = CLASSIC7G_SETTINGS_INK;
+    return LCD_RGBPACK((c >> 11) * 255 / 31, ((c >> 5) & 63) * 255 / 63,
+                       (c & 31) * 255 / 31);
+}
+
 void classic7g_settings_bar(const char *s, int font)
 {
-    const int state = classic5g_title_bar_state();
     for (int y = 0; y < CLASSIC7G_SETTINGS_BAR_ROWS; y++)
     {
         fb_data four[4];
@@ -423,9 +430,23 @@ void classic7g_settings_bar(const char *s, int font)
         for (int x = 0; x < LCD_WIDTH; x++)
             p[x] = four[x & 3];
     }
-    const unsigned c = CLASSIC7G_SETTINGS_INK;
-    const unsigned ink = LCD_RGBPACK((c >> 11) * 255 / 31, ((c >> 5) & 63) * 255 / 63,
-                                     (c & 31) * 255 / 31);
+    const unsigned ink = settings_ink();
+    classic7g_bar_glyphs();
+    const int own = font_find(FONT_DIR "/" CLASSIC7G_TITLE_FONT);
+    if (own >= 0)
+        font = own;
+    char fitted[64];
+    int width;
+    fit(fitted, sizeof(fitted), s, font, 2 * (SETTINGS_GLYPH_X - 8 - LCD_WIDTH / 2));
+    font_getstringsize(fitted, &width, NULL, font);
+    text_in(fitted, font, (LCD_WIDTH - width) / 2,
+            SETTINGS_CAPS_FOOT + 1 - font_get(font)->ascent, ink);
+}
+
+void classic7g_bar_glyphs(void)
+{
+    const unsigned ink = settings_ink();
+    const int state = classic5g_title_bar_state();
     const int top = SETTINGS_ICON_Y, rows = SETTINGS_ICON_ROWS;
     lcd_set_drawmode(DRMODE_SOLID);
     lcd_set_foreground(ink);
@@ -452,15 +473,6 @@ void classic7g_settings_bar(const char *s, int font)
                       : state >> BAR_LEVEL_SHIFT;
     if (level > 0)
         lcd_fillrect(bx + 2, top + 2, level * 18 / BAR_LEVELS, rows - 4);
-    const int own = font_find(FONT_DIR "/" CLASSIC7G_TITLE_FONT);
-    if (own >= 0)
-        font = own;
-    char fitted[64];
-    int width;
-    fit(fitted, sizeof(fitted), s, font, 2 * (SETTINGS_GLYPH_X - 8 - LCD_WIDTH / 2));
-    font_getstringsize(fitted, &width, NULL, font);
-    text_in(fitted, font, (LCD_WIDTH - width) / 2,
-            SETTINGS_CAPS_FOOT + 1 - font_get(font)->ascent, ink);
 }
 
 /* the ground's rows y0 to y1 - 1, columns x0 to x1 - 1: its three channels

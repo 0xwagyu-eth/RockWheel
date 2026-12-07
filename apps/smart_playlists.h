@@ -76,6 +76,9 @@ bool smart_prepare(const char *file, bool files);
 /* each worked out again as it next opens: the import's counts just in. Any
    thread. */
 void smart_forget(void);
+/* changed as any of their songs may have: by smart_forget(), a list of the
+   iPod's own written or its record changed, an index written */
+unsigned smart_lists_generation(void);
 /* An index was written: the one of file, if one of them, worked out again
    as it next opens. Any thread. */
 void smart_index_written(const char *file);
@@ -153,6 +156,31 @@ bool smart_count_songs(const char *line, char *buf, size_t size,
                        int *songs, unsigned long *seconds);
 /* the bytes smart_count_songs() needs of buf for the library as it is */
 size_t smart_count_room(void);
+/* The same choice's songs, by their entries in the database, into songs, as
+   many as max, songs not in buf: how many, -1 if it can't tell */
+int smart_choose_songs(const char *line, char *buf, size_t size,
+                       uint32_t *songs, int max);
+/* Smart Mixes' automatic ones (smart_mix.c), through buf as above: the
+   library's music by each family of the genre table but Other, each shown
+   genre but a family's own row and those of Other or of no family of music,
+   and each decade, by its first year; each() for each of least songs or
+   more, in that order, with its name, none for a decade. As family= ,
+   genre= and years= choose them. False without the database in memory */
+enum { SMART_BY_FAMILY, SMART_BY_GENRE, SMART_BY_DECADE };
+bool smart_library_counts(char *buf, size_t size, int least,
+                          void (*each)(int by, unsigned value,
+                                       const char *name, int songs,
+                                       void *data),
+                          void *data);
+
+/* Making Mix, for a mix's making (smart_mix.c), the screen of Making
+   Playlist with its words, by the same rule: begun, each step's part of its
+   bar, how far that step is, and ended, true if it was shown. A playlist
+   worked out within it (smart_prepare()) goes over its step's part */
+void smart_making_begin(void);
+void smart_making_span(int lo, int hi);
+void smart_making_at(int percent);
+bool smart_making_end(void);
 /* After smart_count_songs(), from what it read, while that is kept: the
    decades the library's music has years in, bit n for the one from
    SMART_DECADE_FIRST + 10 n; 0 once it's gone */

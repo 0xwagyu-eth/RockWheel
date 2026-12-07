@@ -1862,6 +1862,12 @@ static void spread_end(struct playlist_info *playlist, uint64_t *keys,
                        unsigned int seed);
 /* the current playlist's last shuffle by songs was spread ("R") */
 static bool current_spread;
+/* a mix's round from the spread's order: where it begins, its artists
+   parted. A shuffle that keeps the song playing (start_current) begins it at
+   that song, mix_song, whose place then becomes the first index */
+static void mix_order(const struct playlist_info *playlist, uint64_t *keys);
+static bool mix_at_song;
+static unsigned long mix_song;
 
 /*
  * randomly rearrange the array of indices for the playlist.  If start_current
@@ -1929,7 +1935,11 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
     }
 
     if (keys)
+    {
+        mix_at_song = start_current;
+        mix_song = current;
         spread_end(playlist, keys, seed);
+    }
 
     if (start_current)
         find_and_set_playlist_index_unlocked(playlist, current);
@@ -2568,6 +2578,9 @@ static void spread_artists(struct playlist_info *playlist, uint64_t *keys,
         }
     }
 
+    if (playlist->flags & PLAYLIST_FLAG_MIX)
+        mix_order(playlist, keys);
+
     unsigned long *indices = playlist->indices;
     for (int i = 0; i < amount; i++)
         keys[i] = indices[SPREAD_PLACE(keys[i])];
@@ -2633,6 +2646,19 @@ static int calculate_step_count(const struct playlist_info *playlist, int steps)
     return steps;
 }
 
+/* A Smart Mix's rounds: with Repeat Off or All as with Repeat Shuffle, its
+   end the round's, after which playlist_next() shuffles it again and goes
+   on. Repeat One repeats the song as on any list, a skip stepping as here
+   (skip_repeat_mode()) */
+static int mix_repeat_mode(const struct playlist_info *playlist,
+                           int repeat_mode)
+{
+    if ((playlist->flags & PLAYLIST_FLAG_MIX)
+        && (repeat_mode == REPEAT_OFF || repeat_mode == REPEAT_ALL))
+        return REPEAT_SHUFFLE;
+    return repeat_mode;
+}
+
 /*
  * returns the index of the track that is "steps" away from current playing
  * track.
@@ -2646,8 +2672,10 @@ static int get_next_index(const struct playlist_info* playlist, int steps,
     if (playlist->amount <= 0)
         return -1;
 
+    /* the setting's, as a mix takes it; one asked for as it is, as
+       playlist_check()'s Repeat All going round */
     if (repeat_mode == -1)
-        repeat_mode = global_settings.repeat_mode;
+        repeat_mode = mix_repeat_mode(playlist, global_settings.repeat_mode);
 
     if (repeat_mode == REPEAT_SHUFFLE && playlist->amount <= 1)
     {
@@ -2720,11 +2748,14 @@ static int get_next_index(const struct playlist_info* playlist, int steps,
 
 /* The repeat mode a manual change of track steps by, for get_next_index():
    playlist_next() for one, playlist_check() and playlist_peek_skip() before
-   it. Repeat One's song changes, as Repeat All steps; -1 (the setting) in
-   any other mode, an explicit mode being only for this */
-static int skip_repeat_mode(void)
+   it. Repeat One's song changes, as Repeat All steps, or in a mix as its
+   rounds go (mix_repeat_mode()); -1 (the setting) in any other mode, an
+   explicit mode being only for this */
+static int skip_repeat_mode(const struct playlist_info *playlist)
 {
-    return global_settings.repeat_mode == REPEAT_ONE ? REPEAT_ALL : -1;
+    if (global_settings.repeat_mode != REPEAT_ONE)
+        return -1;
+    return playlist->flags & PLAYLIST_FLAG_MIX ? REPEAT_SHUFFLE : REPEAT_ALL;
 }
 
 /* Back from a song to the entry at index: past songs queued, which are to
@@ -3268,9 +3299,14 @@ bool playlist_check(int steps)
     if (global_settings.next_folder && playlist_allow_dirplay(playlist))
         return true;
 
-    int index = get_next_index(playlist, steps, skip_repeat_mode());
+    const int skip_mode = skip_repeat_mode(playlist);
+    int index = get_next_index(playlist, steps, skip_mode);
 
-    if (index < 0 && steps >= 0 && global_settings.repeat_mode == REPEAT_SHUFFLE)
+    /* past the end of a Repeat Shuffle list, or of a mix's round, forward:
+       playlist_next() goes on with the next */
+    const int mode = skip_mode != -1 ? skip_mode
+                     : mix_repeat_mode(playlist, global_settings.repeat_mode);
+    if (index < 0 && steps >= 0 && mode == REPEAT_SHUFFLE)
         index = get_next_index(playlist, steps, REPEAT_ALL);
 
     return (index >= 0);
@@ -4172,6 +4208,219 @@ char *playlist_name(const struct playlist_info* playlist, char *buf,
     return buf;
 }
 
+/* A mix's round's last songs kept out of the next one's first: a quarter
+   of its songs, one to MIX_APART. The next round is one shuffle, begun at
+   the place whose so many songs from it have the fewest of them (none but
+   at times in a small mix), the list's own first if it does as well: its S
+   line, the seed and that first index, alone replays it, at a resume and in
+   a firmware of before. One shuffle, as Repeat Shuffle's at its end: this
+   is the audio thread's at the boundary, and each shuffle also resets the
+   whole playlist's references twice (sort_playlist_unlocked(), spread_end()),
+   so seeds tried in turn cost a shuffle each.
+   Where the spread knows the songs' artists, two songs of an artist play
+   together only where no near place can take one of them (mix_order()):
+   the round begins with another artist than the old one ended with, and
+   with two artists' songs, where its first places allow it, and a song
+   beside one of its artist's, as where the order's end meets its start
+   inside the round, trades places with a near one. The trades are made
+   again from the seed and the first index at a resume; a firmware without
+   mixes replays the order without them */
+#define MIX_APART  8
+#define MIX_REACH  16 /* places a song beside its artist's looks on, each way */
+#define MIX_SONG   (PLAYLIST_SEEK_MASK | PLAYLIST_INSERT_TYPE_MASK)
+
+static int mix_apart(int amount)
+{
+    return MAX(1, MIN(MIX_APART, amount / 4));
+}
+
+static int mix_last(const unsigned long *last, int apart, unsigned long song)
+{
+    song &= MIX_SONG;
+    for (int j = 0; j < apart; j++)
+    {
+        if (song == last[j])
+            return 1;
+    }
+    return 0;
+}
+
+/* mix_next_round()'s round as it is shuffled: its first place is chosen in
+   mix_order(), where the spread knows the songs' artists */
+static struct
+{
+    bool on;                       /* to be chosen there */
+    bool chosen;                   /* chosen: the spread ran */
+    int first;
+    unsigned long last[MIX_APART]; /* the old round's last songs, its last first */
+} mix_round;
+
+/* the songs at the round's places r and r + 1 are one artist's */
+static bool mix_beside(const uint64_t *keys, int amount, int first, int r)
+{
+    return r >= 0 && r + 1 < amount
+           && SPREAD_GROUP(keys[(first + r) % amount])
+              == SPREAD_GROUP(keys[(first + r + 1) % amount]);
+}
+
+/* the songs at the round's places m and q traded */
+static void mix_trade(uint64_t *keys, int amount, int first, int m, int q)
+{
+    uint64_t *a = &keys[(first + m) % amount];
+    uint64_t *b = &keys[(first + q) % amount];
+    const uint64_t e = *a;
+    *a = *b;
+    *b = e;
+}
+
+/* The song at the round's place m traded with the nearest at most MIX_REACH
+   away on its side of the round's first apart places, so that neither has
+   its artist's song beside it; each place tried costs one of *tries */
+static bool mix_trade_near(uint64_t *keys, int amount, int first, int apart,
+                           int m, int *tries)
+{
+    const int lo = m < apart ? 1 : apart;
+    const int hi = m < apart ? apart : amount;
+    for (int d = 1; d <= MIX_REACH; d++)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            const int q = side ? m - d : m + d;
+            if (q < lo || q >= hi)
+                continue;
+            if (--*tries < 0)
+                return false;
+            mix_trade(keys, amount, first, m, q);
+            if (!mix_beside(keys, amount, first, m - 1)
+                && !mix_beside(keys, amount, first, m)
+                && !mix_beside(keys, amount, first, q - 1)
+                && !mix_beside(keys, amount, first, q))
+                return true;
+            mix_trade(keys, amount, first, m, q);
+        }
+    }
+    return false;
+}
+
+/* keys: the spread's order (spread_artists()), each its song's artist and
+   place in indices. A new round's first place is at most amount - apart,
+   so that the seam, where the order's end meets its start, falls past the
+   round's first apart places. Two songs of an artist together, there or
+   where the spread left them at its order's end, are parted: the second,
+   else the first, trades places with a near song (mix_trade_near()). The
+   round's first apart places, chosen against the old round, keep their
+   songs, and its first song stays. Two stay together where no near song
+   will do, as where one artist has most of the songs, or once MIX_APART
+   tries a song are spent */
+static void mix_order(const struct playlist_info *playlist, uint64_t *keys)
+{
+    const int amount = playlist->amount;
+    const int apart = mix_apart(amount);
+    const unsigned long *indices = playlist->indices;
+    int first = playlist->first_index;
+    if (mix_at_song)
+    {
+        /* where find_and_set_playlist_index_unlocked() finds the song */
+        for (int i = 0; i < amount; i++)
+        {
+            if (indices[SPREAD_PLACE(keys[i])] == mix_song)
+            {
+                first = i;
+                break;
+            }
+        }
+    }
+    else if (mix_round.on)
+    {
+        const unsigned long *last = mix_round.last;
+        /* the artist the old round ended with */
+        int ended = -1;
+        for (int i = 0; i < amount && ended < 0; i++)
+        {
+            if ((indices[SPREAD_PLACE(keys[i])] & MIX_SONG) == last[0])
+                ended = SPREAD_GROUP(keys[i]);
+        }
+        /* each of the old round's last songs among the first places counts
+           three; one each a first song of the artist it ended with, and a
+           first song with its artist's next, which no trade below parts
+           where the first places are two */
+        int met = 0;
+        for (int i = 0; i < apart; i++)
+            met += mix_last(last, apart, indices[SPREAD_PLACE(keys[i])]);
+        int best = 0;
+        int best_cost = 3 * met + ((int)SPREAD_GROUP(keys[0]) == ended)
+                        + mix_beside(keys, amount, 0, 0);
+        for (int s = 1; s <= amount - apart && best_cost > 0; s++)
+        {
+            met += mix_last(last, apart,
+                            indices[SPREAD_PLACE(keys[s + apart - 1])])
+                   - mix_last(last, apart, indices[SPREAD_PLACE(keys[s - 1])]);
+            const int cost = 3 * met + ((int)SPREAD_GROUP(keys[s]) == ended)
+                             + mix_beside(keys, amount, s, 0);
+            if (cost < best_cost)
+            {
+                best_cost = cost;
+                best = s;
+            }
+        }
+        first = mix_round.first = best;
+        mix_round.chosen = true;
+    }
+
+    int tries = amount * MIX_APART;
+    for (int r = 0; r + 1 < amount; r++)
+    {
+        if (mix_beside(keys, amount, first, r)
+            && !mix_trade_near(keys, amount, first, apart, r + 1, &tries)
+            && r > 0)
+            mix_trade_near(keys, amount, first, apart, r, &tries);
+    }
+}
+
+static void mix_next_round(struct playlist_info *playlist)
+{
+    const int amount = playlist->amount;
+    const int apart = mix_apart(amount);
+    const unsigned long *last = mix_round.last;
+    for (int i = 0; i < apart; i++)
+        mix_round.last[i] = playlist->indices[unrotate_index(playlist,
+                                                             amount - 1 - i)]
+                            & MIX_SONG;
+    unsigned int seed = prng_newseed();
+    if (!seed)
+        seed = 1;
+    mix_round.on = true;
+    mix_round.chosen = false;
+    randomise_playlist_unlocked(playlist, seed, false, false, true);
+    mix_round.on = false;
+    int best = mix_round.first;
+    if (!mix_round.chosen)
+    {
+        /* not spread: the window of apart places slid round the circle from
+           the first */
+        const unsigned long *indices = playlist->indices;
+        int met = 0;
+        for (int i = 0; i < apart; i++)
+            met += mix_last(last, apart, indices[i]);
+        int best_met = met;
+        best = 0;
+        for (int s = 1; s < amount && best_met > 0; s++)
+        {
+            met += mix_last(last, apart, indices[(s + apart - 1) % amount])
+                   - mix_last(last, apart, indices[s - 1]);
+            if (met < best_met)
+            {
+                best_met = met;
+                best = s;
+            }
+        }
+    }
+    playlist->first_index = best;
+    update_control_unlocked(playlist, PLAYLIST_COMMAND_SHUFFLE, seed, best,
+                            current_spread ? "R" : NULL, NULL, NULL);
+    sync_order_unlocked(playlist);
+}
+
 /*
  * Update indices as track has changed
  */
@@ -4186,9 +4435,17 @@ int playlist_next(int steps)
     int index;
     int repeat_mode = global_settings.repeat_mode;
     /* a manual change steps as playlist_check() let it */
-    const int skip_mode = is_manual_skip() ? skip_repeat_mode() : -1;
+    const int skip_mode = is_manual_skip() ? skip_repeat_mode(playlist) : -1;
     if (skip_mode != -1)
         repeat_mode = skip_mode;
+    repeat_mode = mix_repeat_mode(playlist, repeat_mode);
+    /* the steps asked for, as the queued songs removed below don't count */
+    const int asked = steps;
+    /* a queued song at the list's end, removed as it's left: the list ends
+       there. The index is left at the list's first song (past the end if the
+       list begins at 0), which only Repeat All, or Repeat Shuffle with one
+       song, goes on to */
+    bool ended = false;
     if (steps > 0)
     {
 #ifdef AB_REPEAT_ENABLE
@@ -4198,6 +4455,8 @@ int playlist_next(int steps)
 #endif
         {
             int i, j, at;
+            const bool at_end = rotate_index(playlist, playlist->index)
+                                == playlist->amount - 1;
             /* We need to delete all the queued songs: the next comes to the
                step of one removed, and is looked at there */
             for (i=0, j=steps, at=0; i<j; i++)
@@ -4206,6 +4465,8 @@ int playlist_next(int steps)
 
                 if (index >= 0 && playlist->indices[index] & PLAYLIST_QUEUED)
                 {
+                    if (at_end && index == playlist->index)
+                        ended = true;
                     remove_track_unlocked(playlist, index, true);
                     steps--; /* one less track */
                     queue_changes |= PLAYLIST_QUEUE_LEFT;
@@ -4215,12 +4476,27 @@ int playlist_next(int steps)
             }
         }
     } /*steps > 0*/
-    index = get_next_index(playlist, steps, repeat_mode);
+    if (repeat_mode == REPEAT_ALL
+        || (repeat_mode == REPEAT_SHUFFLE && playlist->amount <= 1))
+        ended = false;
+    index = ended ? -1 : get_next_index(playlist, steps, repeat_mode);
 
     if (index < 0)
     {
         /* end of playlist... or is it */
-        if (repeat_mode == REPEAT_SHUFFLE && playlist->amount > 1)
+        if (repeat_mode == REPEAT_SHUFFLE && (playlist->flags & PLAYLIST_FLAG_MIX))
+        {
+            /* a mix's next round, Shuffle as it was; back from a round's
+               first song none, as playlist_check() said */
+            if (asked > 0 && playlist->amount > 1)
+            {
+                mix_next_round(playlist);
+                playlist->started = true;
+                playlist->index = playlist->first_index;
+                index = playlist->index;
+            }
+        }
+        else if (repeat_mode == REPEAT_SHUFFLE && playlist->amount > 1)
         {
             /* Repeat shuffle mode.  Re-shuffle playlist and resume play */
             playlist->first_index = 0;
@@ -4235,8 +4511,8 @@ int playlist_next(int steps)
         }
         else if (global_settings.next_folder && playlist_allow_dirplay(playlist))
         {
-            /* we switch playlists here */
-            index = create_and_play_dir(steps, true);
+            /* we switch playlists here, the way asked */
+            index = create_and_play_dir(asked, true);
             if (index >= 0)
             {
                 playlist->index = index;
@@ -4381,11 +4657,12 @@ const char* playlist_peek(int steps, char* buf, size_t buf_size)
 }
 
 /* The track a manual skip of steps goes to, as playlist_next() finds it:
-   a skip round the whole list aside */
+   a skip round the whole list aside, and none past a mix's round, whose
+   next is shuffled only then (mix_next_round()) */
 const char *playlist_peek_skip(int steps, char *buf, size_t buf_size)
 {
     struct playlist_info *playlist = &current_playlist;
-    int index = get_next_index(playlist, steps, skip_repeat_mode());
+    int index = get_next_index(playlist, steps, skip_repeat_mode(playlist));
     if (index >= 0 && steps < 0)
         index = back_past_queue(playlist, index);
     return peek_track(index, buf, buf_size);
@@ -5485,8 +5762,50 @@ int playlist_shuffle(int random_seed, int start_index)
 int playlist_shuffle_ex(int random_seed, int start_index, bool spread)
 {
     return shuffle_new_playlist(random_seed, start_index,
-                                global_settings.playlist_shuffle == SHUFFLE_ALBUMS,
+                                global_settings.playlist_shuffle == SHUFFLE_ALBUMS
+                                && !(current_playlist.flags & PLAYLIST_FLAG_MIX),
                                 spread);
+}
+
+int playlist_shuffle_mix(int random_seed, int start_index)
+{
+    struct playlist_info *playlist = &current_playlist;
+
+    dc_thread_stop(playlist);
+    playlist_write_lock(playlist);
+    const bool start_current = start_index >= 0 && start_index < playlist->amount;
+    if (start_current)
+        playlist->index = playlist->first_index = start_index;
+    randomise_playlist_unlocked(playlist, random_seed, start_current, true, true);
+    playlist_write_unlock(playlist);
+    dc_thread_start(playlist, true);
+    return playlist->index;
+}
+
+void playlist_mark_mix(bool mix)
+{
+    struct playlist_info *playlist = &current_playlist;
+    const unsigned int mark = mix ? PLAYLIST_FLAG_MIX : 0;
+
+    playlist_write_lock(playlist);
+    if ((playlist->flags & PLAYLIST_FLAG_MIX) != mark)
+    {
+        playlist->flags ^= PLAYLIST_FLAG_MIX;
+        if (playlist->control_fd >= 0)
+        {
+            update_control_unlocked(playlist, PLAYLIST_COMMAND_FLAGS, mark,
+                                    PLAYLIST_FLAG_MIX & ~mark,
+                                    NULL, NULL, NULL);
+            sync_order_unlocked(playlist);
+        }
+    }
+    playlist_write_unlock(playlist);
+}
+
+bool playlist_is_mix(void)
+{
+    return current_playlist.amount > 0
+           && (current_playlist.flags & PLAYLIST_FLAG_MIX);
 }
 
 bool playlist_shuffles(bool album)
@@ -5519,6 +5838,9 @@ void playlist_mark_album(bool album)
 
 int playlist_shuffle_order(int mode)
 {
+    /* a mix by songs whatever the setting is */
+    if (current_playlist.flags & PLAYLIST_FLAG_MIX)
+        return SHUFFLE_SONGS;
     if (mode != SHUFFLE_EXCEPT_ALBUMS)
         return mode;
     return current_playlist.flags & PLAYLIST_FLAG_ALBUM ? SHUFFLE_OFF
@@ -5543,6 +5865,10 @@ int playlist_shuffle_shown(void)
 void playlist_reorder(int mode)
 {
     struct playlist_info *playlist = &current_playlist;
+
+    /* a mix stays shuffled: Shuffle changed doesn't order it */
+    if (playlist->flags & PLAYLIST_FLAG_MIX)
+        return;
 
     dc_thread_stop(playlist);
     playlist_write_lock(playlist);
@@ -6031,8 +6357,10 @@ static int pl_save_update_control(struct playlist_info* playlist,
     }
 
     /* Clear dirplay flag, since we now point at a playlist; a playlist is no
-       album played as one, which the new control file doesn't say either */
-    playlist->flags &= ~(PLAYLIST_FLAG_DIRPLAY | PLAYLIST_FLAG_ALBUM);
+       album played as one nor a mix, which the new control file doesn't say
+       either */
+    playlist->flags &= ~(PLAYLIST_FLAG_DIRPLAY | PLAYLIST_FLAG_ALBUM
+                         | PLAYLIST_FLAG_MIX);
 
     /* Reset shuffle seed */
     playlist->seed = 0;

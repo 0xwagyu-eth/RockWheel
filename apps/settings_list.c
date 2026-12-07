@@ -3246,6 +3246,8 @@ const struct settings_list settings[] = {
        On now reads Off */
     OFFON_SETTING(0, music_menu_recently_added, LANG_RECENTLY_ADDED, false,
                   "music menu recently added", tagtree_music_menu_changed),
+    OFFON_SETTING(0, music_menu_smart_mixes, LANG_SMART_MIXES, true,
+                  "music menu smart mixes", tagtree_music_menu_changed),
     /* by name, so the row's order is free; only on Select, as it stops the
        music and loads the theme. Its list turns a copy, as every list is
        drawn in the theme the setting names */
@@ -3386,6 +3388,8 @@ const struct settings_list settings[] = {
 #endif
     OFFON_SETTING(0, main_menu_turn_off, LANG_TURN_OFF, false,
                   "main menu turn off", NULL),
+    OFFON_SETTING(0, main_menu_smart_mixes, LANG_SMART_MIXES, false,
+                  "main menu smart mixes", NULL),
 #endif
     /* Settings > Now Playing Menu: all of it, as it was */
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_COVER_FLOW], LANG_COVER_FLOW, true,

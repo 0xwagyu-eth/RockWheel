@@ -24537,3 +24537,101 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SMART_MIXES
+  desc: Music > Smart Mixes, its title and its rows in Settings > Music Menu and Main Menu: the iPod's own and Finder's smart playlists and the library's largest genres and decades, each played shuffled, round after round; as the language names Apple's Genius Mixes, with its word for smart (LANG_SMART_NAME)
+  user: core
+  <source>
+    *: "Smart Mixes"
+  </source>
+  <dest>
+    *: "Mixes inteligentes"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MAKING_MIX
+  desc: the screen while a Smart Mix's songs are worked out, as Making Playlist (LANG_MAKING_PLAYLIST)
+  user: core
+  <source>
+    *: "Making Mix"
+  </source>
+  <dest>
+    *: "A criar o mix"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIX_OF_DECADE
+  desc: an automatic Smart Mix of a decade's songs, %d its first year, as 1990 for the 1990s
+  user: core
+  <source>
+    *: "%ds Mix"
+  </source>
+  <dest>
+    *: "Mix anos %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIX_OF_GENRE
+  desc: an automatic Smart Mix of a genre's songs, %s the genre's name, as Rock
+  user: core
+  <source>
+    *: "%s Mix"
+  </source>
+  <dest>
+    *: "Mix %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIX_TWO_ARTISTS
+  desc: a Smart Mix's row: its two artists with the most songs, all it has
+  user: core
+  <source>
+    *: "%s & %s"
+  </source>
+  <dest>
+    *: "%s e %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIX_ARTISTS_MORE
+  desc: a Smart Mix's row: its two artists with the most songs, and more besides
+  user: core
+  <source>
+    *: "%s, %s & others"
+  </source>
+  <dest>
+    *: "%s, %s e outros"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIXES_HOW
+  desc: Music > Smart Mixes when there are none, in the middle of the screen, wrapped into lines: what they are and how to get one, as the iPod's empty Genius Mixes page says (its own smart playlists and Finder's of 10 songs or more, a genre or a decade of 50 or more). In the language's words for Smart Mixes (LANG_SMART_MIXES) and smart playlist (LANG_SMART_NAME); short, a few lines on the iPod photo's small screen
+  user: core
+  <source>
+    *: "Smart Mixes are made for you from your library. To get one, make a smart playlist of 10 or more songs, or add 50 or more songs of a genre or a decade."
+  </source>
+  <dest>
+    *: "Os mixes inteligentes são feitos para si a partir da sua biblioteca. Para ter um, crie uma lista inteligente com 10 músicas ou mais, ou adicione 50 músicas ou mais de um género ou de uma década."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

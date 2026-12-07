@@ -314,6 +314,10 @@ void line_round_corners(struct screen *display, int x, int y, int w, int h, int 
 /* Only the top two, of a picture w wide at x, y: one whose reflection under
    it goes on from its foot */
 void line_round_top_corners(struct screen *display, int x, int y, int w, int r);
+/* the theme's speaker of the song playing, its top left at x, y, in the
+   foreground over what is there: for a screen of its own (smart_mix.c's
+   Classic (7G) page) */
+void line_draw_speaker_at(int x, int y);
 /* A missing cover's note, a mask of w by h as a font's glyphs have alpha, at
    x, y: in the theme's colours for it, from its top row to its foot */
 void line_draw_note(const unsigned char *alpha, int w, int h, int x, int y);

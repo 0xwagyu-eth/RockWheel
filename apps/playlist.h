@@ -46,6 +46,11 @@
    in order. In the control file's F: lines as the others, which a firmware
    of before keeps and doesn't read */
 #define PLAYLIST_FLAG_ALBUM    (1u << 2)
+/* a Smart Mix (smart_mix.c): always shuffled by songs, each artist's spread,
+   whatever Shuffle says; at the end of a round, but with Repeat One,
+   shuffled again and played on (playlist_next()). In the F: lines too: a
+   firmware of before keeps it and plays the list to its end */
+#define PLAYLIST_FLAG_MIX      (1u << 3)
 
 enum playlist_command {
     PLAYLIST_COMMAND_PLAYLIST,
@@ -215,12 +220,22 @@ bool playlist_shuffles(bool album);
    as one or not (PLAYLIST_FLAG_ALBUM), before it starts: for Shuffle changed
    as it plays, and after a resume */
 void playlist_mark_album(bool album);
+/* The current playlist, just made, marked as a Smart Mix or not
+   (PLAYLIST_FLAG_MIX), before it starts; and whether it is one */
+void playlist_mark_mix(bool mix);
+bool playlist_is_mix(void);
+/* A mix's songs shuffled, each artist's spread out, whatever Shuffle says:
+   with start_index >= 0 that song first, whatever Play Selected says, as a
+   mix made again at a resume keeps its song. Its place now */
+int playlist_shuffle_mix(int random_seed, int start_index);
 /* The order a Shuffle mode gives the current playlist: SHUFFLE_OFF, _SONGS or
-   _ALBUMS, Except Albums as Off for an album played as one, else as Songs */
+   _ALBUMS, Except Albums as Off for an album played as one, else as Songs; a
+   Smart Mix's Songs, whatever the mode */
 int playlist_shuffle_order(int mode);
 /* Shuffle as shown beside the music: how its list is ordered; the setting
    with nothing playing, and for a show's or a book's own list. Except Albums
-   is Off as an album played as one plays or is paused, else Songs */
+   is Off as an album played as one plays or is paused, else Songs. A Smart
+   Mix's Songs, stopped too: it is shuffled */
 int playlist_shuffle_shown(void);
 /* the list playing put in the order a Shuffle mode gives it
    (playlist_shuffle_order()), the track playing kept: sorted, its songs

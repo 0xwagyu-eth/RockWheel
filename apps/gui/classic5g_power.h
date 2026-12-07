@@ -88,6 +88,9 @@ void classic5g_title_bar_start(void);
 #define CLASSIC7G_ABOUT_LOGO_Y     76
 enum { CLASSIC7G_GROUND_PLAIN, CLASSIC7G_GROUND_BRIGHT, CLASSIC7G_GROUND_ABOUT };
 void classic7g_settings_bar(const char *title, int font);
+/* that bar's play or pause glyph and battery alone, in its grey: for a
+   screen of its own ground (smart_mix.c's Classic (7G) page) */
+void classic7g_bar_glyphs(void);
 void classic7g_settings_ground(int x0, int y0, int x1, int y1, int kind);
 void classic7g_bright_draw(int value, int most, const char *text, int font);
 void classic7g_volume_draw(int value, int most, int mark, int mark_most);

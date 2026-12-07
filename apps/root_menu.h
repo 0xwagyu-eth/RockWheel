@@ -51,6 +51,8 @@ void root_menu_ask_go_to_track(const char *path, bool artist);
 void root_menu_ask_go_to_song(int idx, bool artist);
 void root_menu_ask_go_to_name(int tag, const char *name);
 void root_menu_ask_go_to_album(const char *name, int32_t artist);
+/* Smart Mixes at the mix playing (smart_mix.h) */
+void root_menu_ask_smart_mixes(void);
 /* Cover Flow's Go to Artist, the song's file, as it quits: false if it isn't
    offered, as Cover Flow isn't open as the root loop's screen; with NULL, that
    alone. And Cover Flow's state as it quits, which it is opened with again
@@ -205,6 +207,8 @@ enum {
     GO_TO_AUDIOBOOKS,
     GO_TO_COMPILATIONS, /* its number is kept */
     GO_TO_HISTORY, /* Listening History, a screen of its own as Search */
+    GO_TO_SMART_MIXES, /* in Music, a screen of its own, as Search; last, as
+                          it came last */
 #endif
 };
 #ifndef PLUGIN

@@ -96,6 +96,7 @@
 #include "music_search.h"
 #include "listening_history.h"
 #include "history_screen.h"
+#include "smart_mix.h"
 #include "album_years.h"
 #include "list_covers.h"
 #include "artist_rows.h"
@@ -278,7 +279,7 @@ static int nav_kind_of(int screen)
    once that one has left as for Now Playing (root_menu_leave_asked()) */
 enum {
     ASK_NONE, ASK_COVER_FLOW, ASK_UP_NEXT, ASK_PLAYLIST, ASK_PLAYING, ASK_FROM,
-    ASK_TRACK, ASK_SONG, ASK_NAME, ASK_ALBUM,
+    ASK_TRACK, ASK_SONG, ASK_NAME, ASK_ALBUM, ASK_MIXES,
 };
 static struct {
     int what;
@@ -350,6 +351,11 @@ void root_menu_ask_go_to_name(int tag, const char *name)
 {
     ask(ASK_NAME, false, name);
     asked.tag = tag;
+}
+
+void root_menu_ask_smart_mixes(void)
+{
+    ask(ASK_MIXES, false, NULL);
 }
 
 void root_menu_ask_go_to_album(const char *name, int32_t artist)
@@ -492,6 +498,12 @@ static int nav_open_asked(void)
             strmemccpy(nav_fresh, asked.text, sizeof(nav_fresh));
             screen = GO_TO_PLAYLIST_SONGS;
             break;
+#ifdef HAVE_TAGCACHE
+        case ASK_MIXES:
+            smart_mix_open_at_playing();
+            screen = GO_TO_SMART_MIXES;
+            break;
+#endif
         default:
 #ifdef HAVE_TAGCACHE
             if (go_to_asked())
@@ -872,6 +884,12 @@ static int history_screen_item(void *param)
     return history_screen();
 }
 #endif
+
+static int smart_mixes_screen(void *param)
+{
+    (void)param;
+    return smart_mix_screen();
+}
 #endif
 
 #ifdef HAVE_RECORDING
@@ -1031,6 +1049,11 @@ static int wpsscrn(void* param)
                another disk mode; not for a list loaded in part */
             if (loaded >= 0)
                 playlist_check_resume();
+#ifdef HAVE_TAGCACHE
+            /* a mix made again for a library changed since */
+            if (global_status.resume_index != -1 && playlist_amount() > 0)
+                smart_mix_resume();
+#endif
             if (global_status.resume_index == -1 || playlist_amount() <= 0)
             {
                 if (!again)
@@ -1304,6 +1327,7 @@ static const struct root_items items[] = {
 #ifdef HAVE_LISTENING_HISTORY
     [GO_TO_HISTORY] = { history_screen_item, NULL, NULL },
 #endif
+    [GO_TO_SMART_MIXES] = { smart_mixes_screen, NULL, NULL },
 #endif
 
 };
@@ -1376,6 +1400,8 @@ MENUITEM_RETURNVALUE(audiobooks_item, ID2P(LANG_AUDIOBOOKS), GO_TO_AUDIOBOOKS,
                         item_callback, Icon_Audio);
 MENUITEM_RETURNVALUE(compilations_item, ID2P(LANG_COMPILATIONS),
                         GO_TO_COMPILATIONS, item_callback, Icon_Audio);
+MENUITEM_RETURNVALUE(smart_mixes_item, ID2P(LANG_SMART_MIXES),
+                        GO_TO_SMART_MIXES, item_callback, Icon_Audio);
 /* Sleep and Turn Off, if Settings > Main Menu has them: each acts at once, as
    Settings > Turn Off does, and the main menu stays, to wake on */
 #ifdef HAVE_IDLE_SLEEP
@@ -1457,6 +1483,7 @@ static struct menu_table menu_table[] = {
     { "shuffle", &shuffle_choice_item },
     { "cover_flow", &cover_flow_item },
     { "search", &search_item },
+    { "smart_mixes", &smart_mixes_item },
     { "artists", &artists_item },
     { "albums", &albums_item },
     { "compilations", &compilations_item },
@@ -1562,7 +1589,7 @@ void root_menu_set_default(void* setting, void* defaultval)
        Music's sections after it, each there only if Settings > Main Menu has
        it (item_callback) */
 #ifdef HAVE_TAGCACHE
-    char order[] = "bookmarks, database, cover_flow, search, playlists, artists, "
+    char order[] = "bookmarks, database, cover_flow, search, smart_mixes, playlists, artists, "
                    "albums, compilations, songs, podcasts, genres, composers, "
                    "audiobooks, photos, extras, radio, settings, shuffle_songs, "
                    "shuffle, sleep, turn_off, wps";
@@ -1632,6 +1659,9 @@ static bool main_menu_has(const struct menu_item_ex *item)
 #endif
     if (item == &turn_off_root_item)
         return global_settings.main_menu_turn_off;
+    if (item == &smart_mixes_item)
+        return global_settings.main_menu_smart_mixes
+               && tagtree_has_section(LANG_SMART_MIXES);
     for (unsigned i = 0; i < ARRAYLEN(main_menu_rows); i++)
     {
         if (main_menu_rows[i].item != item)
@@ -1744,6 +1774,7 @@ static int screen_section(int screen)
 #ifdef HAVE_TAGCACHE
         case GO_TO_SEARCH:
         case GO_TO_HISTORY:
+        case GO_TO_SMART_MIXES:
 #endif
         case GO_TO_PLAYLISTS_SCREEN:
             return UI_SECTION_MUSIC;
@@ -1936,6 +1967,8 @@ static int root_menu_setup_screens(void)
 #ifdef HAVE_TAGCACHE
     else if (new_screen == GO_TO_SEARCH /* what was typed is gone */
              || new_screen == GO_TO_HISTORY) /* and the pages opened */
+        new_screen = GO_TO_DBBROWSER;
+    else if (new_screen == GO_TO_SMART_MIXES) /* Music's, as Search */
         new_screen = GO_TO_DBBROWSER;
 #endif
     else if (new_screen == GO_TO_PLUGIN)
@@ -3707,6 +3740,7 @@ void root_menu(void)
 #ifdef HAVE_TAGCACHE
             case GO_TO_SEARCH: /* Menu in Now Playing comes back to it */
             case GO_TO_HISTORY:
+            case GO_TO_SMART_MIXES:
             case GO_TO_ARTISTS: case GO_TO_ALBUMS: case GO_TO_SONGS:
             case GO_TO_PODCASTS: case GO_TO_GENRES: case GO_TO_COMPOSERS:
             case GO_TO_AUDIOBOOKS: case GO_TO_COMPILATIONS:
