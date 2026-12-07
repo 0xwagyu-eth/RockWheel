@@ -1797,10 +1797,11 @@ static const struct badge screen_badge =
 #endif
 
 /* the badge for a text in that font, with Explicit Badge on, and the row of
-   the font's cell its top goes on: on the capitals' top, or by capitals
-   taller than it, as Classic (5G)'s, in the middle of their height. NULL
-   for none: another screen's text, a font without grey levels, or one of
-   capitals shorter than it */
+   the font's cell its top goes on: its bottom on the baseline, so that it
+   covers capitals as tall as it, and by capitals taller than it, as Classic
+   (5G)'s, stands on the line with them rather than above it. NULL for none:
+   another screen's text, a font without grey levels, or one of capitals
+   shorter than it */
 static const struct badge *badge_for(int screen, int font, int *cap_top)
 {
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
@@ -1810,7 +1811,7 @@ static const struct badge *badge_for(int screen, int font, int *cap_top)
         || !glyph_ink(font, 'E', &top, &bottom)
         || bottom - top + 1 < screen_badge.cap)
         return NULL;
-    *cap_top = top + (bottom - top + 1 - screen_badge.cap) / 2;
+    *cap_top = bottom + 1 - screen_badge.cap;
     return &screen_badge;
 #else
     (void)screen; (void)font; (void)cap_top;

@@ -75,7 +75,7 @@
 %Vl(info,10,29,140,19,1)%Vf(000000)
 %nx%al%pp %Sx(of) %pe
 %Vl(info,92,55,115,19,1)%Vf(000000)
-%nx%al%?it<%it|%fn>
+%nx%al%?it<%it|%fn>%iE
 %Vl(info,92,75,115,19,1)%Vf(000000)
 %nx%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(info,92,95,115,19,1)%Vf(000000)

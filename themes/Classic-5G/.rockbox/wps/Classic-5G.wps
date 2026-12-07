@@ -79,7 +79,7 @@
 %Vl(info,14,34,140,24,1)%Vf(000000)
 %nx%al%pp %Sx(of) %pe
 %Vl(info,132,73,169,24,1)%Vf(000000)
-%nx%al%?it<%it|%fn>
+%nx%al%?it<%it|%fn>%iE
 %Vl(info,132,102,169,24,1)%Vf(000000)
 %nx%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(info,132,131,169,24,1)%Vf(000000)
@@ -149,9 +149,10 @@
 %Cl(60,8,200,200,c,c)
 %Cd
 # the lyrics, which the firmware draws into the viewport "lyrics" (lyrics.c), white over
-# the backdrop's cover frame and track; its scrollbar in "lyricsbar"; the title over them
+# the backdrop's cover frame and track; its scrollbar in "lyricsbar"; the title over them,
+# with an explicit song's badge after it (%iE), centred with it
 %Vl(lyrtitle,8,29,297,21,4)%Vf(000000)
-%nx%ac%?it<%it|%fn>
+%nx%ac%?it<%it|%fn>%iE
 %Vl(lyrics,8,59,297,180,3)%Vf(000000)%Vb(FFFFFF)
 %dr(0,0,297,180,ffffff)
 %Vl(lyricsbar,309,24,11,216,-)

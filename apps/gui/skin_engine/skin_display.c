@@ -3039,6 +3039,32 @@ void write_line(struct screen *display, struct align_pos *format_align,
     int scroll_width;
     int viewport_width = display->getwidth();
 
+    /* an explicit song's name (%iE): the room of the badge after it, as
+       wide a text cut short or scrolling leaves it */
+    const int room = linedes->badge ?
+                     line_badge_room(display, *display->current_viewport) : 0;
+    /* That name alone on its line, at the left or centred, is measured, cut
+       and drawn without the spaces at its end, which MP4, Vorbis and APE
+       tags keep: they alone would have it cut short or scroll, where
+       put_text() has the badge after its ink. They go in the line's own
+       buffer. A line of more than one text keeps them: a merge below joins
+       its texts at their separators, and a cut inside one would end the
+       joined text there */
+    if (room > 0)
+    {
+        const bool no_left = !format_align->left || !*format_align->left;
+        const bool no_center = !format_align->center || !*format_align->center;
+        const bool no_right = !format_align->right || !*format_align->right;
+        char *only = !no_right ? NULL
+                   : no_center ? (no_left ? NULL : format_align->left)
+                   : no_left ? format_align->center : NULL;
+        size_t len = only ? strlen(only) : 0;
+        while (len > 0 && only[len - 1] == ' ')
+            len--;
+        if (len > 0)
+            only[len] = '\0';
+    }
+
     /* calculate different string sizes and positions */
     display->getstringsize((unsigned char *)" ", &space_width, &string_height);
     if (format_align->left != 0) {
@@ -3057,13 +3083,15 @@ void write_line(struct screen *display, struct align_pos *format_align,
     }
 
     right_xpos = (viewport_width - right_width);
-    center_xpos = (viewport_width - center_width) / 2;
+    /* the name centred alone is centred with the badge after it, and with
+       it wider than the line goes to the left as below */
+    const int center_room = left_width == 0 && right_width == 0 ? room : 0;
+    center_xpos = (viewport_width - center_width - center_room) / 2;
+    /* 1 px too wide halves to 0, not below it */
+    if (center_room && center_width + center_room > viewport_width)
+        center_xpos = -1;
 
     scroll_width = viewport_width;
-    /* an explicit song's name (%iE): the room of the badge after the left
-       text, as wide a text cut short or scrolling leaves it */
-    const int badge_room = linedes->badge && left_width ?
-                           line_badge_room(display, *display->current_viewport) : 0;
 
     /* Checks for overlapping strings.
         If needed the overlapping strings will be merged, separated by a
@@ -3170,6 +3198,9 @@ void write_line(struct screen *display, struct align_pos *format_align,
         }
     } /* (center_width == 0 && right_width != 0)*/
 
+    /* the badge goes after the first text drawn (print_line()): the left
+       one, which a centred one alone may have become above */
+    const int badge_room = left_width ? room : 0;
     if (cut && !scroll)
     {
         /* the one text of the line that is wider than the viewport (%nx);
@@ -3213,7 +3244,8 @@ void write_line(struct screen *display, struct align_pos *format_align,
         which will reset the scroller for that line */
         display->puts_scroll(0, line, (unsigned char *)"");
         line *= string_height;
-        center_xpos = (viewport_width-center_width)/2;
+        center_xpos = (viewport_width - center_width
+                       - (center_width ? center_room : 0)) / 2;
         right_xpos = viewport_width-right_width;
         /* print aligned strings. print whole line at once so that %Vs works
          * across the full viewport width */

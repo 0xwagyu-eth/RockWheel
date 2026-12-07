@@ -605,10 +605,11 @@ def view_lines():
     top = LYRICS_BASE - (text.f.ascent - 1)
     assert top + h <= H and LYRICS_RIGHT < LYRICS_BAR[0] and LYRICS_X < sx - 1 and LYRICS_RIGHT > TRACK_X1 + 1
     lines += ['# the lyrics, which the firmware draws into the viewport "lyrics" (lyrics.c), white over',
-              '# the backdrop\'s cover frame and track; its scrollbar in "lyricsbar"; the title over them',
+              '# the backdrop\'s cover frame and track; its scrollbar in "lyricsbar"; the title over them,',
+              '# with an explicit song\'s badge after it (%iE), centred with it',
               '%%Vl(lyrtitle,%d,%d,%d,%d,4)%%Vf(000000)' % (LYRICS_X, LYRICS_TITLE_BASE - (title.f.ascent - 1), w,
                                                          title.f.height),
-              '%nx%ac%?it<%it|%fn>',
+              '%nx%ac%?it<%it|%fn>%iE',
               '%%Vl(lyrics,%d,%d,%d,%d,3)%%Vf(000000)%%Vb(FFFFFF)' % (LYRICS_X, top, w, h),
               '%%dr(0,0,%d,%d,%s)' % (w, h, WHITE),
               '%%Vl(lyricsbar,%d,%d,%d,%d,-)' % LYRICS_BAR]
@@ -681,7 +682,8 @@ def wps():
     lines += ['%%Cl(0,0,%d,%d,c,c)' % (s, s),
               '%%Vl(info,%d,%d,%d,%d,-)' % (x, y, s, s), '%Cd']
     lines += [text_vp('info', NP_COUNT[0], NP_COUNT[1], 140, first='1'), '%nx%al%pp %Sx(of) %pe']
-    texts = ('%?it<%it|%fn>', '%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>', '%?id<%id|%Sx(Unknown Album)>')
+    # the title with an explicit song's badge after it (%iE), cut short before it (%nx)
+    texts = ('%?it<%it|%fn>%iE', '%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>', '%?id<%id|%Sx(Unknown Album)>')
     for base, s_ in zip(NP_BASES, texts):
         lines += [text_vp('info', NP_TEXT_X, base, NP_RIGHT - NP_TEXT_X + 2), '%nx%al' + s_]
     sw, sh = shuffle_size()
