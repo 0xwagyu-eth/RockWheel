@@ -712,6 +712,7 @@ static struct
     struct semaphore go;
     volatile bool busy;
     volatile bool quit;
+    volatile bool stop;     /* the step's parts not sent yet left unsent */
     volatile long done_at;
     int x, y, width, height;
     long show_at;
@@ -738,7 +739,11 @@ static void cop_thread(void)
             break;
         commit_discard_dcache();
         const int end = cop.y + cop.height;
-        for (int y = cop.y; y < end; y += COP_ROWS)
+        /* Ended, it stops after the part it is sending, so that cop_end()
+           waits for one part at most: a step cut short is not shown, its
+           parts sent waiting in the display's memory for the next update,
+           which the screen drawn after cop_end() sends over them */
+        for (int y = cop.y; y < end && !cop.stop; y += COP_ROWS)
             lcd_send_rect(cop.x, y, cop.width, MIN(COP_ROWS, end - y),
                           y + COP_ROWS >= end, cop.show_at);
         cop.done_at = current_tick;
@@ -766,6 +771,7 @@ static bool cop_ready(void)
         return false;
     cop.quit = false;
     cop.busy = false;
+    cop.stop = false;
     cop_end_due = false;
     semaphore_init(&cop.go, 1, 0);
     cop_thread_id = create_thread(cop_thread, cop_stack, sizeof(cop_stack), 0,
@@ -837,6 +843,7 @@ static void cop_end(bool now)
     if (!cop_thread_id)
         return;
     cop_end_due = true;
+    cop.stop = true;
     cop_wait_for(now ? HZ : HZ/20);
     if (now && cop_thread_id)
         cop_unusable = true;
