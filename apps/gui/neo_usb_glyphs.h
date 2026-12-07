@@ -1,8 +1,8 @@
 /* Made by themes/tools/make_theme_glyphs.py from the mockups' export of Neo's
-   glyphs (manifest.json sha256 22c4136e67c11d9b9cd72f240b299ff230e127c1bfc637bc93c384a923f97dca):
+   glyphs (manifest.json sha256 b80efa50ecb737d28d051ad728b2b5dc97a94e02a76e82f3001ab9841d3c4070):
    made anew when that changes, not edited. Alpha as an anti-aliased font's
    glyphs have it; frames one under another. */
-/* the signs' place, each glass sign in its middle */
+/* the signs' place, each large sign in its middle */
 #define NEO_USB_USB_W 84
 #define NEO_USB_USB_H 84
 #define NEO_USB_BATTERY_W 24

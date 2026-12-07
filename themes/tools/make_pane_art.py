@@ -18,16 +18,17 @@ here; Classic's iClassic-Square.sbs is edited by hand to the same places.
   Classic's is Classic (7G)'s map and metal clock (classic7g_extras.py) on
   Classic's own pane ground, plain under the list's shadow, which the
   firmware lays over it (menu_cover.c pane_shadow_filter()); the same in the
-  dark look. Modern's, Neo's and Dieter's a face of their own in the light
-  look, a dark one in the dark look, where the firmware draws light hands.
+  dark look. Modern's and Dieter's a face of their own in the light look, a
+  dark one in the dark look, where the firmware draws light hands; Neo's
+  one flat face in both, in its large signs' paint (%xG).
   Natural Earth's 1:110m land and lakes (public domain,
   naturalearthdata.com) draw Classic's map: give the folder with
   ne_110m_land.geojson and ne_110m_lakes.geojson by --natural-earth; without
   it Classic's Extras picture already made is kept.
 - Shuffle Songs: Classic (7G)'s shuffle sign (classic7g_shuffle.py) in each
   theme's look: Classic's over its ground, hiding the backdrop's note;
-  Modern's in its note's colours; Neo's glass (%xG); Dieter's thinner, in
-  ink.
+  Modern's in its note's colours; Neo's flat in its large signs' paint
+  (%xG), thinner; Dieter's thinner still, in ink.
 - Now Playing: the shadow round the small cover, Classic's over its ground
   (as Classic (7G)'s), Modern's and Neo's soft, with alpha, in the light look
   only; Dieter's cover lies in its recess with the lips of Now Playing's
@@ -171,12 +172,10 @@ def write_opaque(path, rgb, x0, y0):
     write_bmp16(path, dither565(rgb, x0, y0))
 
 
-def write_glass(path, L, A, H):
-    """a glass sign as %xG draws it (make_theme_glyphs.py glass_bmp_rows())"""
-    from make_theme_glyphs import bmp, glass_bmp_rows
-    rows = glass_bmp_rows([[(int(L[y, x]), int(A[y, x]), int(H[y, x])) if A[y, x] else (0, 0, 0)
-                            for x in range(L.shape[1])] for y in range(L.shape[0])])
-    bmp(path, L.shape[1], L.shape[0], None, rows)
+def write_sign(path, k, look):
+    """a large sign as %xG draws it, from its 4-bit mask (make_theme_glyphs.py glass_bmp())"""
+    from make_theme_glyphs import glass_bmp
+    glass_bmp(path, [bytes(int(v) * 17 for v in row) for row in k], look)
 
 
 def read_rgb(path):
@@ -328,33 +327,17 @@ def braun_ticks(hour_col, minute_col):
     return out
 
 
-def neo_face(dark):
-    """Neo's face as glass in the note's colours (%xG): L on the ramp the firmware makes from the
-    tone, A, H. Light: a pale disc lit from the top left, a ring in the tone, numerals deep in it.
-    Dark, under light hands: no disc, the ring and light numerals on the surface"""
+def neo_face():
+    """Neo's face, flat in the large signs' paint (%xG), the same in both looks: the ring, its band
+    at neo_icons.py's WEIGHT of the 3 px it had, its rim where it was, and the numerals, on the
+    surface; no disc, which one paint can't make pale under the hands"""
     import numpy as np
     import neo_icons as NI
     X, Y, down = grid()
     R = np.hypot(X, Y)
-    g = np.clip((X + Y + 66) / 132, 0, 1)
-    disc = down((R < 46.5).astype(float))
-    ring = down(((R >= 43.5) & (R < 46.5)).astype(float))
+    ring = down(((R >= 46.5 - 3.0 * NI.WEIGHT) & (R < 46.5)).astype(float))
     num = numerals_cov('14-Inter-SemiBold', 33.0)
-    if not dark:
-        Lf = down(250 - 16 * g)
-        sheen = down(np.clip(1 - (Y + 43) / 40, 0, 1) ** 2 * (R < 43.5))
-        L = Lf * (1 - ring) + 110 * ring
-        L = L * (1 - num) + 36 * num
-        A = disc
-        H = 5 * sheen * (1 - num)
-    else:
-        L = 110 * ring + 236 * num * (1 - ring)
-        A = np.maximum(ring, num)
-        H = np.zeros_like(A)
-    Aq = NI.stored(A)
-    Lq = np.where(Aq > 0, np.round(np.clip(L / np.maximum(A, 1e-6) if dark else L, 0, 255)), 0).astype(int)
-    Hq = np.where(Aq > 0, np.round(np.clip(H, 0, 15)), 0).astype(int)
-    return Lq, Aq, Hq
+    return NI.stored(np.maximum(ring, num))
 
 
 def shuffle_cov(thin=False):
@@ -389,13 +372,33 @@ def ink_sign(cov, col):
 
 
 def neo_shuffle():
-    import numpy as np
+    """Classic (7G)'s shuffle sign flat in the large signs' paint (%xG): its bands and heads at
+    neo_icons.py's WEIGHT of their width, the weave's gap and the heads' corners as they were; its
+    paths scaled about the middle of its ink to fill that box again as far as one of its sides
+    allows, so that the sign stays as large"""
+    import classic7g_shuffle as SH
     import neo_icons as NI
-    k4 = np.round(shuffle_cov() * 15).astype(int)
-    hi = NI.Hi(SIGN_W, SIGN_H)
-    L, A, H = NI.glass(hi, [{"d": NI.mask_d(hi, k4), "kind": "glass"}])
-    p = hi.pad
-    return L[p:p + SIGN_H, p:p + SIGN_W], A[p:p + SIGN_H, p:p + SIGN_W], H[p:p + SIGN_H, p:p + SIGN_W]
+    p = SH.params()
+
+    def ink(q):
+        # from the bands' flat left ends to the heads' tips, the upper head's top to the lower's foot
+        return q['xl'], q['yU'] - q['h'], q['xb'] + q['len'], q['yL'] + q['h']
+    x0, y0, x1, y1 = ink(p)
+    q = dict(p, t=p['t'] * NI.WEIGHT, h=p['h'] * NI.WEIGHT, len=p['len'] * NI.WEIGHT)
+    m = min((x1 - x0 - q['len']) / (p['xb'] - p['xl']), (y1 - y0 - 2 * q['h']) / (p['yL'] - p['yU']))
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    for key in ('xl', 'xc_o', 'xc_u', 'xb'):
+        q[key] = cx + (p[key] - cx) * m
+    for key in ('yU', 'yL'):
+        q[key] = cy + (p[key] - cy) * m
+    for key in ('R_o', 'R_u'):
+        q[key] = p[key] * m
+    # the heads, shorter, left it off the middle
+    nx0, _, nx1, _ = ink(q)
+    for key in ('xl', 'xc_o', 'xc_u', 'xb'):
+        q[key] += (x0 + x1 - nx0 - nx1) / 2
+    cov, _ = SH.render(q, K, SH.BOX)
+    return NI.stored(cov)
 
 
 def shadow(theme, alpha, ground=None):
@@ -467,8 +470,9 @@ def modern(dark):
 
 def neo(dark):
     out = folder('neo', dark)
-    write_glass(os.path.join(out, CLOCK_FACE), *neo_face(dark))
-    write_glass(os.path.join(out, SHUFFLE), *neo_shuffle())
+    look = 'Neo-Dark' if dark else 'Neo'
+    write_sign(os.path.join(out, CLOCK_FACE), neo_face(), look)
+    write_sign(os.path.join(out, SHUFFLE), neo_shuffle(), look)
     if not dark:
         for _, name, a in shadow('neo', 40):
             write_bmp32(os.path.join(out, name), a)

@@ -437,7 +437,7 @@ SBS = """\
 %xd(Q)
 %Vl(photocount,160,200,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %s%ac%nP
-# no photos: their mark, glass in the note's colours as the note is (%xG)
+# no photos: their mark, flat in the large signs' paint as the note is (%xG)
 %xl(I,Photos Pane.bmp,0,0)
 %xG(I)
 %Vl(nophotos,{photos_x},{photos_y},{photos_w},{photos_h},-)%Vb(SURFACE)
@@ -445,8 +445,8 @@ SBS = """\
 %Vl(photocaption,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nP
 # nothing playing: the note, and under it the library's songs. The note is
-# glass, drawn in the theme's colours for a note (%xG), which take the
-# theme's tone as the surfaces do
+# flat, drawn in the large signs' paint (%xG), the selected row's colour,
+# which takes the theme's tone as the surfaces do
 %xl(O,Note Pane.bmp,0,0)
 %xG(O)
 %Vl(note,{note_x},{note_y},{note_w},{note_h},-)%Vb(SURFACE)
@@ -523,9 +523,9 @@ SBS_PHOTO = """\
 %xd(I)
 %Vl(photocaption,{about_x},{nophotos_y},{about_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nP
-# the music without a cover: the note, glass drawn in the theme's colours
-# for a note (%xG), which take the theme's tone as the surfaces do, and
-# under it the library's count or the track
+# the music without a cover: the note, flat in the large signs' paint
+# (%xG), the selected row's colour, which takes the theme's tone as the
+# surfaces do, and under it the library's count or the track
 %xl(O,Note Pane.bmp,0,0)
 %xG(O)
 %Vl(note,{note_x},{note_y},{note_w},{note_h},-)%Vb(SURFACE)
@@ -726,7 +726,7 @@ NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
 def pane_7g(dark, note):
     """The Video's pane's Extras, Shuffle Songs and song playing, Classic
     (7G)'s rows in Neo's look, at make_pane_art.py's places and in its
-    pictures, the face and the sign glass as the note is; the mockups' text
+    pictures, the face and the sign flat as the note is (%xG); the mockups' text
     places (pane-7g-all, owner 2026-12-06), the iPod's name and the date where
     Settings has what is free. Returns (viewports, what a song playing shows)."""
     x, y, w, h = art.clock_vp("neo")
@@ -869,7 +869,7 @@ def sbs_text(dark):
                 pane_7g=pane_vps, margin=MARGIN, text_y=TEXT_Y,
                 status=STATUS, list_top=LIST_TOP, list_rows=LIST_ROWS, half_w=HALF_W,
                 # No Photos' mark standing on the note's foot, as their
-                # captions share a row (the glass set, 2026-12-05)
+                # captions share a row (the large set, 2026-12-05)
                 photos_x=240 - photos[0] // 2,
                 photos_y=104 - note[1] // 2 + note[1] - photos[1],
                 photos_w=photos[0], photos_h=photos[1],

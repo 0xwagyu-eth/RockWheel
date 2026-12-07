@@ -37,8 +37,8 @@ Neo is calm and airy:
 - The main menu's list sits beside a pane that starts after a hairline on
   column 159 and shows by the row selected, as Classic (7G)'s: beside Music
   the albums' pictures one after another, panning and fading into each other;
-  beside Extras a glass clock with the date; beside Shuffle Songs the glass
-  shuffle sign with the iPod's name and the number of songs; beside Settings
+  beside Extras a clock with the date; beside Shuffle Songs the shuffle
+  sign with the iPod's name and the number of songs; beside Settings
   the disk's use as a ring in the colour, with the free space and the disk's
   size; beside Photos, a collage of the photos; beside the others the song
   playing, its cover of 96 px in a soft shadow (none in the dark version) with
@@ -124,7 +124,7 @@ chevrons 4 px inside it, the status line 4 px from the edges, and the
 scrollbar's capsule 2 px wide at the edge, the rows a pixel narrower while it
 shows. The glyphs are the same pictures at their own
 sizes; only the bars are made for this width, by `make_theme_glyphs.py`, and
-the charging screen's glass battery, 111x52, in the firmware. The pane
+the charging screen's battery, 111x52, in the firmware. The pane
 is beside the main menu alone, 110 px from column 110 to the screen's right,
 and shows by the row selected: beside Settings the disk's
 use as a ring of 64 px with the free space and the disk's size; beside
@@ -190,33 +190,33 @@ The glyphs are exported as PNG files with a `manifest.json`. The first ones
 were drawn in the design mockups, which are not in this repository;
 `neo_icons.py` draws the owner's set of 2026-12-05 from its geometry (the
 status line's marks, the modes, the volume's and the speed's ends, the list
-marks, a podcast's skips and the large signs in glass) into a new export,
+marks, a podcast's skips and the large signs, flat since 2026-12-06) into a new export,
 keeping the old export's other glyphs, the stars among them. `make_theme_glyphs.py` reads that folder and
 writes:
 
 - `Neo/<Name>.bmp` and `Neo-Dark/<Name>.bmp`: the skins' glyphs, 32-bit with
   alpha, each in its look's colour (`SKIN` in the script gives each glyph's
   colour role, `LOOKS` the colours), and the bars' capsules; the pane's
-  note and No Photos' mark as glass (below);
+  note and No Photos' mark as large signs (below);
 - `apps/gui/neo_glyphs.h`: the marks the lists and Search draw, such as the
   chevron and the speaker;
 - `apps/gui/neo_usb_glyphs.h`: the status line's battery of the screen shown
   while connected over USB, which is compiled in because no file can be read
   then, and the size of its signs' place;
-- `apps/gui/neo_glass.h`: the large signs in glass the firmware draws, run
-  coded: the USB connector, Updating Library's sync, the car, Not Enough
-  Space's drive, the charging screen's batteries and a cover's "?";
+- `apps/gui/neo_glass.h`: the large signs the firmware draws, as masks: the
+  USB connector, Updating Library's sync, the car, Not Enough Space's drive,
+  the charging screen's batteries and a cover's "?";
 - `themes/tools/neo_glyph_sizes.txt`: each glyph's width, height and number
   of frames, for `make_neo_theme.py`.
 
-Glass is drawn in the user's colour, and in the cover's where Neo takes it
-(`apps/gui/glass.c`): each pixel is a place `L` on a ramp from near black
-through the deeper of the theme's two note colours to near white, a
-coverage `A` and a highlight `H`, white mixed in. In the dark look the ramp
-stops at 0.60 of the way to white and the highlight is halved, so that
-glass stays no brighter than the words beside it. In a skin's `.bmp` the
-green and the red's low two bits hold `L`, the blue `H` and the alpha `A`,
-and `%xG` draws it.
+The large signs are flat, in the two colours of Settings' storage ring
+(`apps/gui/glass.c`): the paint, the selected row's colour, in the user's
+colour and in the cover's where Neo takes it; and the ring's track, that
+paint at 5/16 over the ground, for the parts behind (a platter, a lamp, a
+battery's shell). Each is one 4-bit mask drawn in the paint, its parts in
+the track's colour at 5/16. Their bands and strokes are 70 % of the set of
+2026-12-05's, each sign as large as it was. In a skin's `.bmp` the alpha is
+the mask and `%xG` draws it; its colours are not read.
 
 The export's format:
 
@@ -228,9 +228,9 @@ The export's format:
   `neo/light/` and `neo/dark/`, and beside it a mask, `<Name> Mask`. Neo uses
   only the mask: the skins draw it in the theme's two note colours (`%xN`),
   which take the tint.
-- A `glass` glyph is one PNG: `L` in its red, `H` times 17 in its green and
-  `A` times 17 in its alpha. An `ink` gives the box of its pixels at least
-  half covered, by which the firmware centres it.
+- A `glass` glyph, a large sign, is one black PNG with its mask times 17 in
+  its alpha. An `ink` gives the box of the pixels its shape covers at least
+  half, by which the firmware centres it.
 - The PNGs are 8-bit RGBA, not interlaced.
 - The stars are each frame of `Ratings` or `Stars` over the outlines in
   `Ratings Ground` or `Stars Ground`. The small stars' outline is drawn in a
@@ -299,7 +299,7 @@ Pillow), before it:
 
     python3 themes/tools/neo_icons.py <export> <new export>
 
-The glass pictures of the Video's pane's Extras and Shuffle Songs (`Clock
+The large signs of the Video's pane's Extras and Shuffle Songs (`Clock
 Face.bmp`, `Shuffle Pane.bmp`) and the song's cover's shadow (`Cover Shadow
 *.bmp`) are made by `make_pane_art.py`, which needs numpy and Pillow;
 `make_neo_theme.py` takes their places from it.
@@ -346,7 +346,7 @@ changed there, that Neo's skins use. What they draw is in
 | `%pa` | True when shuffle is by albums. |
 | `%xC(label)` | The image, loaded before, is in the theme's greys, which take the cover's colours under Cover Colours as the text's do: a picture of stars, the set stars with the text and the outline of a star not set in the theme's colour for it, a status line's glyph, with its clock, or a podcast's skips, with the times. |
 | `%xN(label)` | The image, loaded before, is a missing cover's note: only its alpha is drawn, in the theme's two colours for a note. |
-| `%xG(label)` | The image, loaded before, is glass: drawn in the theme's colours for a note, as the firmware's large signs are (`apps/gui/glass.c`), over the viewport's ground and only when the viewport is drawn whole. |
+| `%xG(label)` | The image, loaded before, is a large sign: only its alpha is drawn, in the paint of the firmware's large signs (`apps/gui/glass.c`), over the viewport's ground and only when the viewport is drawn whole. |
 | `%pv` (changed) | The volume bar; it is now redrawn alone as the volume changes. |
 | `%pb(…,slidercentre)` (new option) | The knob is centred on the end of the fill. The option is parsed in `apps/gui/skin_engine/skin_parser.c`. |
 

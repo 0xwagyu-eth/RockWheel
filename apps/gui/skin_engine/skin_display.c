@@ -2231,10 +2231,10 @@ void wps_draw_image(struct gui_wps *gwps, struct gui_img *img,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     const struct cover_palette *palette = img->cover_tint ? cover_palette_get() : NULL;
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-    /* A note, or glass: its place in the viewport's ground, then the
-       picture blended over that in the theme's colours for a note, so that
-       drawn again it is the same. It is shown only as its viewport is drawn
-       whole (%xd) */
+    /* A note, or a large sign: its place in the viewport's ground, then
+       the picture's alpha blended over that in the theme's colours for a
+       note or in the signs' paint (glass.h), so that drawn again it is the
+       same. It is shown only as its viewport is drawn whole (%xd) */
     if ((img->note || img->glass) && img->bm.alpha_offset > 0
         && img->bm.format != FORMAT_MONO && display->screen_type == SCREEN_MAIN)
     {

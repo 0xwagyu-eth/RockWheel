@@ -139,9 +139,9 @@
 %xd(I)
 %Vl(photocaption,113,117,104,14,2)%Vf(52514A)%Vb(E7E3DE)
 %ac%nP
-# the music without a cover: the note, glass drawn in the theme's colours
-# for a note (%xG), which take the theme's tone as the surfaces do, and
-# under it the library's count or the track
+# the music without a cover: the note, flat in the large signs' paint
+# (%xG), the selected row's colour, which takes the theme's tone as the
+# surfaces do, and under it the library's count or the track
 %xl(O,Note Pane.bmp,0,0)
 %xG(O)
 %Vl(note,123,33,84,84,-)%Vb(E7E3DE)

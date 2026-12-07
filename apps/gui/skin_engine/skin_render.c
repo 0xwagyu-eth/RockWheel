@@ -355,8 +355,8 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             if (!id) break;
             const char* label = SKINOFFSETTOPTR(skin_buffer, id->label);
             struct gui_img *img = skin_find_item(label,SKIN_FIND_IMAGE, data);
-            /* a note's rows, and glass's, are each blended in a colour of
-               their own: only when its viewport is drawn whole, cleared
+            /* a note's rows, and a large sign's (%xG), are blended over
+               the ground: only when its viewport is drawn whole, cleared
                before, not at every update of it; nothing else draws in its
                place between */
             if (img && (img->note || img->glass)

@@ -13,13 +13,17 @@ distance (negative inside) sampled 8 x 8 times a pixel:
   rows), the lists' marks, Search's keys and a podcast's skips, whose
   seconds are 12-Inter-SemiBold's own (make_scrub_hints.py reads them);
   the stars are the export's, as they were (the owner, 2026-12-05);
-- the large signs in glass: L+A+H maps, L the place on the note's colour
-  ramp the firmware makes (apps/gui/glass.c), A the coverage, H the white
-  of the highlight. Each part of a sign has its fill on the diagonal, light
-  at its top left, a rim of 1 px brighter where the edge faces up and left,
-  a glow under that rim and a sheen at the top; a part on another throws a
-  soft shadow on it; nothing is shadowed on the ground. Written as RGBA
-  PNGs: L in red, H times 17 in green, A times 17 in alpha (kind "glass").
+- the large signs (kind "glass", for the look they were first drawn in),
+  flat in the two paints of the storage ring (apps/gui/skin_engine/
+  skin_display.c draw_disk_ring()): its arc's, which the firmware draws
+  them in (apps/gui/glass.c), and its track's, that paint at 5/16 over the
+  ground. Each is one 4-bit mask: a part in the paint whole, a part in the
+  track's at 5/16 (flat()); the parts behind or inside (a platter, a lamp,
+  a battery's shell) in the track's, the rest in the paint. Their bands
+  and strokes 70 % of the set of 2026-12-05's (the owner, 2026-12-06),
+  heads and dots in proportion, each sign as large as it was. Written as
+  masks (black, the coverage times 17 in alpha), with the box of the
+  sign's ink.
 
 Two runs give the same bytes.
 """
@@ -27,7 +31,6 @@ import json
 import math
 import os
 import shutil
-import statistics
 import struct
 import sys
 import zlib
@@ -582,15 +585,11 @@ def skip(text, forward, size=SKIP):
     return k
 
 
-# ---------------------------------------------------------------- glass
+# ---------------------------------------------------------------- the large signs, flat
 
-# kinds: the fill at the top left and at the bottom right, opacity, the top's sheen
-KIND = {"glass": (0.78, 0.42, 0.92, 0.06), "charge": (0.92, 0.66, 0.94, 0.16),
-        "inlay": (0.98, 0.86, 1.0, 0.0), "seam": (0.97, 0.80, 0.45, 0.0),
-        "top": (0.97, 0.74, 0.96, 0.10), "deep": (0.13, 0.04, 1.0, 0.0),
-        "tip": (0.88, 0.56, 0.95, 0.06)}
-RIM = 1.0       # px, the rim's band inside the outline
-GLOW = 0.9      # px, the glow's fall under it
+TRACK = 5       # sixteenths: the ring's track, its paint over the ground (draw_disk_ring())
+GAP = 1.5       # px, the ground between a part and one in the same paint that it lies on
+WEIGHT = 0.70   # the bands and strokes, of the set of 2026-12-05's (the owner, 2026-12-06)
 
 
 class Hi:
@@ -607,42 +606,6 @@ class Hi:
         return a.reshape(h, SS, w, SS).mean(axis=(1, 3))
 
 
-def gblur(a, sig):
-    """a Gaussian blur, sig in points"""
-    r = int(3 * sig) + 1
-    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sig) ** 2)
-    k /= k.sum()
-    p = np.pad(a, ((0, 0), (r, r)), mode="edge")
-    a = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1))
-    p = np.pad(a, ((r, r), (0, 0)), mode="edge")
-    return sum(k[i] * p[i:i + a.shape[0], :] for i in range(2 * r + 1))
-
-
-def shift(a, dx, dy):
-    out = np.zeros_like(a)
-    h, w = a.shape
-    out[max(dy, 0):h + min(dy, 0), max(dx, 0):w + min(dx, 0)] = a[max(-dy, 0):h - max(dy, 0),
-                                                                  max(-dx, 0):w - max(dx, 0)]
-    return out
-
-
-_P = np.linspace(1e-4, 1 - 1e-4, 4001)
-_Q = np.array([statistics.NormalDist().inv_cdf(p) for p in _P])
-
-
-def mask_d(hi, k, sig=0.8):
-    """a distance from a 4-bit mask at the box's top left: the mask made
-    smooth and cut at half, blurred; the blur's level gives the distance"""
-    cov = (k / 15.0).astype(np.float32)
-    W, H = k.shape[1] * SS, k.shape[0] * SS
-    up = np.asarray(Image.fromarray(cov, "F").resize((W, H), Image.BICUBIC))
-    b = np.zeros(hi.X.shape)
-    o = hi.pad * SS
-    b[o:o + H, o:o + W] = up > 0.5
-    bb = np.clip(gblur(b, sig * SS), _P[0], _P[-1])
-    return -sig * np.interp(bb, _P, _Q)
-
-
 def fit_units(hi, fns, w, h, box):
     """the units' X, Y and px a unit that fit fns' ink into w x h, centred"""
     x0, y0, x1, y1 = ink_box_units(fns, box)
@@ -651,80 +614,44 @@ def fit_units(hi, fns, w, h, box):
     return (hi.X - ox) / s, (hi.Y - oy) / s, s
 
 
-def glass(hi, layers):
-    """layers back to front: d (px), kind, and on: the layers it lies on and
-    shadows. L, A and H as the firmware keeps them: 8, 4 and 4 bits"""
-    shape = hi.X.shape
-    P = np.zeros(shape)
-    A = np.zeros(shape)
-    Hp = np.zeros(shape)
-    covs = []
-    for lay in layers:
-        d = lay["d"]
-        inside = d < 0
-        cov = inside.astype(float)
-        covs.append(cov)
-        tl, br, opa, sheen = KIND[lay["kind"]]
-        ys, xs = np.nonzero(inside)
-        bx0, bx1 = hi.X[0, xs.min()], hi.X[0, xs.max()]
-        by0, by1 = hi.Y[ys.min(), 0], hi.Y[ys.max(), 0]
-        g = np.clip(((hi.X - bx0) + (hi.Y - by0)) / max(1e-6, (bx1 - bx0) + (by1 - by0)), 0, 1)
-        Lf = tl + (br - tl) * g
-        gy, gx = np.gradient(d, 1.0 / SS)
-        n = np.hypot(gx, gy) + 1e-9
-        facing = -(gx + gy) / n / math.sqrt(2)
-        depth = -d
-        rimw = ((depth < RIM) & inside).astype(float)
-        k = np.clip(0.34 + 0.52 * facing + 0.20 * np.clip(-facing, 0, 1), 0.18, 0.9)
-        top = np.clip(1 - (hi.Y - by0) / (0.42 * max(1e-6, by1 - by0)), 0, 1) ** 2 * sheen * inside
-        Lf = Lf + (1 - Lf) * top * 2.5
-        Lr = Lf + (1 - Lf) * k * rimw
-        spec = rimw * np.clip(facing, 0, 1) ** 2 * 0.55
-        glow = np.exp(-np.clip(depth - RIM, 0, None) / GLOW) * np.clip(facing, 0, 1) * 0.24 \
-            * inside * (1 - rimw)
-        Hl = np.clip(np.maximum(spec, glow), 0, 1)
-        if lay.get("on"):
-            sh = gblur(shift(cov, int(0.8 * SS), int(1.2 * SS)), 1.3 * SS) * (1 - cov)
-            under = np.zeros(shape)
-            for i in lay["on"]:
-                under = np.maximum(under, covs[i])
-            P *= 1 - 0.30 * sh * under
-        a = cov * opa
-        P = Lr * a + P * (1 - a)
-        Hp = Hl * a + Hp * (1 - a)
-        A = a + A * (1 - a)
-    Ad = hi.down(A)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        L = np.where(Ad > 0, hi.down(P) / np.maximum(Ad, 1e-9), 0)
-        H = np.where(Ad > 0, hi.down(Hp) / np.maximum(Ad, 1e-9), 0)
-    Aq = stored(Ad)
-    Lq = np.where(Aq > 0, np.round(np.clip(L, 0, 1) * 255), 0).astype(int)
-    Hq = np.where(Aq > 0, np.round(np.clip(H, 0, 1) * 15), 0).astype(int)
-    return Lq, Aq, Hq
+def flat(hi, paint, track=None):
+    """a sign's mask from its parts' insides at hi's points, one 4-bit mask
+    the firmware draws in the paint: what is in the paint whole, what is in
+    the track's at its TRACK sixteenths (as the ring's track is the paint
+    over the ground), where nothing in the paint is over it. And its
+    shape's coverage, which gives the box of its ink"""
+    c = hi.down(paint.astype(float))
+    t = np.zeros_like(c) if track is None else hi.down(track.astype(float))
+    shape = paint if track is None else paint | track
+    return stored(c + (1 - c) * t * TRACK / 16), stored(hi.down(shape.astype(float)))
 
 
-def sync_units(W):
-    """two arcs round the middle, each ending in a right-angled head, the
-    band W in a tile of 1"""
+SYNC_BAND = 9.0     # px at 84: the owner's 13 at WEIGHT, the 9 he chose (2026-12-06)
+SYNC_TAIL = 177.0   # degrees: an arc's tail, half as far from the other's head as at 159 (the owner)
+
+
+def sync_units(W, tail=SYNC_TAIL):
+    """two arcs round the middle, each from its tail at tail degrees to a
+    right-angled head, the band W in a tile of 1"""
     R = 0.333
     k = W / 0.168
     ex, ey = 0.5 + R * math.cos(math.radians(30)), 0.5 - R * math.sin(math.radians(30))
     head = [(ex + (x - ex) * k, ey + (y - ey) * k) for x, y in [(0.625, 0.425), (0.877, 0.425), (0.877, 0.165)]]
 
     def top(X, Y):
-        return np.minimum(sd_arc(X, Y, 0.5, 0.5, R, W, 30, 159), sd_round_poly(X, Y, head, 0.018 * k))
+        return np.minimum(sd_arc(X, Y, 0.5, 0.5, R, W, 30, tail), sd_round_poly(X, Y, head, 0.018 * k))
     return [top, lambda X, Y: top(1 - X, 1 - Y)]
 
 
-def sync(size=84, band=13):
-    """the sync, its band 13 px at 84 (the owner's)"""
+def sync(size=84, band=SYNC_BAND):
+    """the sync, its band px wide when it is fitted to size"""
     W = 0.168 * band / 17.0
     for _ in range(6):
         x0, y0, x1, y1 = ink_box_units(sync_units(W), (0, 0, 1, 1))
         W *= band / (W * min(size / (x1 - x0), size / (y1 - y0)))
     hi = Hi(size, size)
     Xu, Yu, s = fit_units(hi, sync_units(W), size, size, (0, 0, 1, 1))
-    return glass(hi, [{"d": fn(Xu, Yu) * s, "kind": "glass"} for fn in sync_units(W)])
+    return flat(hi, np.minimum.reduce([fn(Xu, Yu) for fn in sync_units(W)]) < 0)
 
 
 def question_units(w):
@@ -739,33 +666,31 @@ def question_units(w):
 
 
 def question(size=84, lighter=0.25):
-    """his "?" a quarter lighter than the flat one's 50 units at 84"""
+    """his "?", its stroke a quarter lighter than the first flat one's 50
+    units at 84, at WEIGHT; the dot in proportion, the whole fitted to size"""
     box = (0, 0, 302, 330)
 
     def scale(w):
         x0, y0, x1, y1 = ink_box_units(question_units(w), box)
         return min(size / (x1 - x0), size / (y1 - y0))
-    px = 50.0 * scale(50.0) * (1 - lighter)
-    w = 50.0 * px / (50.0 * scale(50.0))
+    px = 50.0 * scale(50.0) * (1 - lighter) * WEIGHT
+    w = px / scale(50.0)
     for _ in range(8):
         w *= px / (w * scale(w))
     hook, stem, dot = question_units(w)
     hi = Hi(size, size)
     Xu, Yu, s = fit_units(hi, [hook, stem, dot], size, size, box)
-    body = np.minimum(hook(Xu, Yu), stem(Xu, Yu)) * s
-    return glass(hi, [{"d": body, "kind": "glass"}, {"d": dot(Xu, Yu) * s, "kind": "glass"}])
+    return flat(hi, np.minimum.reduce([hook(Xu, Yu), stem(Xu, Yu), dot(Xu, Yu)]) < 0)
 
 
 def note(pane_mask):
-    """the pane's note, from Neo's own mask"""
-    h, w = pane_mask.shape
-    hi = Hi(w, h)
-    return glass(hi, [{"d": mask_d(hi, pane_mask), "kind": "glass"}])
+    """the pane's note: Neo's own mask, in the paint"""
+    return pane_mask, pane_mask
 
 
 def photos(w=72, h=60):
-    """No Photos: a picture behind, the front one on it, its hills and sun
-    cut out"""
+    """No Photos: a picture behind in the track's paint, the front one on
+    it in the paint, its hills and sun cut out"""
     front = lambda X, Y: sd_box(X, Y, 25, 48, 222, 216, 22)  # noqa: E731
     back = lambda X, Y: np.maximum(sd_box(X, Y, 70, 77, 267, 245, 22), -(front(X, Y) - 8.0))  # noqa: E731
     hills = lambda X, Y: sd_poly(X, Y, [(51, 193), (197, 193), (197, 182), (165, 141),  # noqa: E731
@@ -773,55 +698,68 @@ def photos(w=72, h=60):
     sun = lambda X, Y: sd_circle(X, Y, 184, 92, 15)  # noqa: E731
     hi = Hi(w, h)
     Xu, Yu, s = fit_units(hi, [front, back], w, h, (0, 0, 289, 289))
-    f = np.maximum(np.maximum(front(Xu, Yu), -hills(Xu, Yu)), -sun(Xu, Yu)) * s
-    return glass(hi, [{"d": back(Xu, Yu) * s, "kind": "glass"}, {"d": f, "kind": "glass", "on": [0]}])
+    f = np.maximum(np.maximum(front(Xu, Yu), -hills(Xu, Yu)), -sun(Xu, Yu))
+    return flat(hi, f < 0, back(Xu, Yu) < 0)
 
 
-def drive():
+def drive(f=WEIGHT):
     """a hard disk from above, 64 x 84: the case with four screws, the
-    platter and its spindle, the arm from its pivot at the lower right"""
+    platter and its spindle, the arm from its pivot at the lower right. The
+    case's frame beside the platter (5.5 px), the spindle's ring round its
+    hole (3.6) and the arm (its tip 3.8 wide, its pivot's radius 6) f of the
+    set of 2026-12-05's, the platter grown into the frame. The platter and
+    the screws in the track's paint; the case, the spindle and the arm in
+    the paint, the arm cut by a gap from the paint it lies on"""
     W, H = 64, 84
     hi = Hi(W, H)
     X, Y = hi.X, hi.Y
-    case = sd_box(X, Y, 0, 0, W, H, 7)
-    screws = np.minimum.reduce([sd_circle(X, Y, x, y, 1.9) for x, y in ((6, 6), (58, 6), (6, 78), (58, 78))])
-    platter = sd_circle(X, Y, 32, 34, 26.5)
-    spindle = np.maximum(sd_circle(X, Y, 32, 34, 6.0), -sd_circle(X, Y, 32, 34, 2.4))
-    arm = np.minimum(sd_round_poly(X, Y, [(47.5, 74.5), (55.5, 69.5), (40.0, 41.0), (36.8, 43.0)], 1.2),
-                     sd_circle(X, Y, 51.5, 72.0, 6.0))
-    return glass(hi, [{"d": case, "kind": "glass"}, {"d": screws, "kind": "seam", "on": [0]},
-                      {"d": platter, "kind": "top", "on": [0]}, {"d": spindle, "kind": "glass", "on": [2]},
-                      {"d": arm, "kind": "charge", "on": [0, 2]}])
+    case = sd_box(X, Y, 0, 0, W, H, 7) < 0
+    screws = np.minimum.reduce([sd_circle(X, Y, x, y, 1.9)
+                                for x, y in ((6, 6), (58, 6), (6, 78), (58, 78))]) < 0
+    platter = sd_circle(X, Y, 32, 34, 32 - 5.5 * f) < 0
+    spindle = np.maximum(sd_circle(X, Y, 32, 34, 2.4 + 3.6 * f), -sd_circle(X, Y, 32, 34, 2.4)) < 0
+    # the arm narrowed about its middle line, from its tip's two corners to its foot's
+    tip, foot = (38.4, 42.0), (51.5, 72.0)
+    pts = [(foot[0] - 4.0 * f, foot[1] + 2.5 * f), (foot[0] + 4.0 * f, foot[1] - 2.5 * f),
+           (tip[0] + 1.6 * f, tip[1] - 1.0 * f), (tip[0] - 1.6 * f, tip[1] + 1.0 * f)]
+    arm = np.minimum(sd_round_poly(X, Y, pts, 1.2 * f), sd_circle(X, Y, foot[0], foot[1], 6.0 * f))
+    around_arm = (arm > 0) & (arm < GAP)
+    paint = ((case & ~platter & ~screws) | spindle) & ~around_arm | (arm < 0)
+    return flat(hi, paint, (platter | screws) & case)
 
 
-def connector(arrow):
-    """the 30-pin connector, 80 x 77: the tip, the head with its slot, the
-    collar; under it the cable (Do not disconnect) or an arrow (OK to
-    disconnect)"""
+def connector(arrow, f=WEIGHT):
+    """the 30-pin connector, 80 x 77: the tip with its latches, the head
+    with its slot and a line in that, the collar; under it the cable (Do
+    not disconnect) or an arrow (OK to disconnect), f of the set of
+    2026-12-05's 14 px wide, the arrow's point in proportion to its tip at
+    the foot. The tip and the slot in the track's paint, the rest in the
+    paint"""
     W, H = 80, 77
     hi = Hi(W, H)
     X, Y = hi.X, hi.Y
-    tip = sd_box(X, Y, 6, 0, 74, 15, 2.5)
-    sides = np.minimum(sd_box(X, Y, 9, 3, 10.5, 13, 0.4), sd_box(X, Y, 69.5, 3, 71, 13, 0.4))
-    head = sd_box(X, Y, 0, 17, 80, 41, 3.5)
-    slot = sd_box(X, Y, 29, 25, 51, 33, 2.0)
-    line = sd_box(X, Y, 35, 28, 45, 30, 0.6)
-    collar = sd_box(X, Y, 32, 43, 48, 49, 1.2)
-    layers = [{"d": tip, "kind": "tip"}, {"d": sides, "kind": "seam", "on": [0]},
-              {"d": head, "kind": "glass"}, {"d": slot, "kind": "deep", "on": [2]},
-              {"d": line, "kind": "seam", "on": [3]}, {"d": collar, "kind": "glass"}]
+    tip = sd_box(X, Y, 6, 0, 74, 15, 2.5) < 0
+    latches = np.minimum(sd_box(X, Y, 9, 3, 10.5, 13, 0.4), sd_box(X, Y, 69.5, 3, 71, 13, 0.4)) < 0
+    head = sd_box(X, Y, 0, 17, 80, 41, 3.5) < 0
+    slot = sd_box(X, Y, 29, 25, 51, 33, 2.0) < 0
+    line = sd_box(X, Y, 35, 28, 45, 30, 0.6) < 0
+    collar = sd_box(X, Y, 32, 43, 48, 49, 1.2) < 0
+    half = 7.0 * f
     if arrow:
-        shaft = sd_box(X, Y, 33, 51, 47, 66, 1.0)
-        point = sd_round_poly(X, Y, [(28.0, 64.0), (52.0, 64.0), (40.0, 77.0)], 1.0)
-        layers.append({"d": np.minimum(shaft, point), "kind": "glass"})
+        # the point 24 x 13 at the set's width, the shaft into it by 2
+        pw, ph = 12.0 * f, 13.0 * f
+        shaft = sd_box(X, Y, 40 - half, 51, 40 + half, H - ph + 2.0, 1.0)
+        point = sd_round_poly(X, Y, [(40 - pw, H - ph), (40 + pw, H - ph), (40.0, H)], 1.0)
+        lower = np.minimum(shaft, point) < 0
     else:
-        layers.append({"d": sd_box(X, Y, 33, 51, 47, H, 1.5), "kind": "glass"})
-    return glass(hi, layers)
+        lower = sd_box(X, Y, 40 - half, 51, 40 + half, H, 1.5) < 0
+    paint = (head & ~slot) | latches | line | collar | lower
+    return flat(hi, paint, (tip | slot) & ~(latches | line))
 
 
 def car_parts():
     """a car from the front: the cabin and body over two wheels, the
-    headlights and the grille as pale inlays, in a tile of 1"""
+    headlights and the grille as inlays, in a tile of 1"""
     def body(X, Y):
         cabin = sd_round_poly(X, Y, [(0.204, 0.165), (0.796, 0.165), (0.87, 0.5), (0.13, 0.5)], 0.075)
         lower = sd_box_tb(X, Y, 0.08, 0.345, 0.92, 0.795, 0.1, 0.045)
@@ -843,38 +781,40 @@ def car_parts():
 
 
 def car(size=84):
+    """the car in the paint, its lamps and its grille in the track's"""
     body, lamps, grille = car_parts()
     hi = Hi(size, size)
     Xu, Yu, s = fit_units(hi, [body], size, size, (0, 0, 1, 1))
-    return glass(hi, [{"d": body(Xu, Yu) * s, "kind": "glass"},
-                      {"d": lamps(Xu, Yu) * s, "kind": "inlay", "on": [0]},
-                      {"d": grille(Xu, Yu) * s, "kind": "inlay", "on": [0]}])
+    shape = body(Xu, Yu) < 0
+    inlays = ((lamps(Xu, Yu) < 0) | (grille(Xu, Yu) < 0)) & shape
+    return flat(hi, shape & ~inlays, inlays)
 
 
 CHARGING_LEVEL = 0.35       # Charging's charge, as the accepted sheet has it
 
 
-def battery(w, h, level, charging):
-    """the battery at w x h: the terminal behind the body, the body's glass,
-    the charge a lighter slab 7 px in (of 76), to the level; charging, the
-    lying bolt in the empty part"""
-    f = h / 76.0
-    hi = Hi(w, h, 7)
+def battery(w, h, level, charging, f=WEIGHT):
+    """the battery at w x h: its shell, the body and the terminal, in the
+    track's paint; the charge in the paint, to the level, the shell's band
+    round it f of the set of 2026-12-05's 7 px (of 76), its corners as far
+    inside the shell's as they were; charging, the lying bolt in the paint
+    in the empty part"""
+    s = h / 76.0
+    hi = Hi(w, h)
     X, Y = hi.X, hi.Y
-    bw = w - 12 * f
-    body = sd_box(X, Y, 0, 0, bw, h, 15 * f)
-    nub = sd_box(X, Y, bw - 4 * f, h / 2 - 14 * f, w, h / 2 + 14 * f, 5 * f)
-    i0, i1 = 7 * f, bw - 7 * f
+    bw = w - 12 * s
+    shell = (sd_box(X, Y, 0, 0, bw, h, 15 * s) < 0) \
+        | (sd_box(X, Y, bw - 4 * s, h / 2 - 14 * s, w, h / 2 + 14 * s, 5 * s) < 0)
+    band = 7 * s * f
+    i0, i1 = band, bw - band
     cx1 = i0 + (i1 - i0) * level
-    charge = sd_box(X, Y, i0, 7 * f, cx1, h - 7 * f, 9 * f)
-    layers = [{"d": nub, "kind": "glass"}, {"d": body, "kind": "glass", "on": [0]},
-              {"d": charge, "kind": "charge", "on": [1]}]
+    paint = sd_box(X, Y, i0, band, cx1, h - band, 16 * s - band) < 0
     if charging:
-        ex0, ex1 = cx1 + 6 * f, i1 - 6 * f
-        cxm, bwid, bhgt = (ex0 + ex1) / 2, min(62 * f, ex1 - ex0), 33 * f
+        ex0, ex1 = cx1 + 6 * s, i1 - 6 * s
+        cxm, bwid, bhgt = (ex0 + ex1) / 2, min(62 * s, ex1 - ex0), 33 * s
         pts = [(cxm - bwid / 2 + px * bwid, h / 2 - bhgt / 2 + py * bhgt) for px, py in BOLT]
-        layers.append({"d": sd_poly(X, Y, pts) - 1.6 * f, "kind": "inlay", "on": [1]})
-    return glass(hi, layers)
+        paint |= sd_poly(X, Y, pts) - 1.6 * s < 0
+    return flat(hi, paint, shell)
 
 
 # ---------------------------------------------------------------- writing
@@ -899,14 +839,6 @@ def mask_rgba(k):
     """a mask black, its coverage the alpha"""
     a = np.zeros(k.shape + (4,), int)
     a[..., 3] = k * 17
-    return a
-
-
-def glass_rgba(L, A, H):
-    a = np.zeros(L.shape + (4,), int)
-    a[..., 0] = L
-    a[..., 1] = H * 17
-    a[..., 3] = A * 17
     return a
 
 
@@ -949,13 +881,13 @@ def main():
         glyphs.append(g)
 
     def put_glass(name, made, where, screen="", firmware=True, box=None):
-        L, A, H = made
-        x0, y0, x1, y1 = box or crop_box(A)
-        L, A, H = L[y0:y1, x0:x1], A[y0:y1, x0:x1], H[y0:y1, x0:x1]
-        png(os.path.join(out, THEME, name + ".png"), glass_rgba(L, A, H))
-        glyphs.append(dict(name=name, kind="glass", width=int(L.shape[1]), height=int(L.shape[0]), frames=1,
+        k, shape = made
+        x0, y0, x1, y1 = box or crop_box(k)
+        k, shape = k[y0:y1, x0:x1], shape[y0:y1, x0:x1]
+        png(os.path.join(out, THEME, name + ".png"), mask_rgba(k))
+        glyphs.append(dict(name=name, kind="glass", width=int(k.shape[1]), height=int(k.shape[0]), frames=1,
                            files=["%s/%s.png" % (THEME, name)], screen=screen, firmware=firmware,
-                           ink=ink_of(A, 0, 0), where=where))
+                           ink=ink_of(shape, 0, 0), where=where))
 
     # the status line: play, pause, forward and back right-aligned in one
     # cell, as Hold's padlock is, so that each stands as far from the
@@ -998,14 +930,14 @@ def main():
     # a podcast's or a book's scrubber: 15 seconds back and 30 on
     put("Skips", np.vstack([skip("15", False), skip("30", True)]), 2, ("back 15", "on 30"),
         "a podcast's or a book's scrubber, under the bar")
-    # the glass: the panes' (skins, %xG), then the built-in signs
+    # the large signs: the panes' (skins, %xG), each its viewport's size,
+    # then the built-in ones
     pane = stored(read_alpha(os.path.join(src, old["Note Pane Mask"]["files"][0])) / 255.0)
-    L, A, H = note(pane)
-    pad = 4
-    assert A.sum() == A[pad:pad + pane.shape[0], pad:pad + pane.shape[1]].sum()
-    put_glass("Note Pane", (L, A, H), "the main menu's pane, nothing playing", firmware=False,
-              box=(pad, pad, pad + pane.shape[1], pad + pane.shape[0]))
-    put_glass("Photos Pane", photos(), "the main menu's pane, no photos", firmware=False)
+    put_glass("Note Pane", note(pane), "the main menu's pane, nothing playing", firmware=False,
+              box=(0, 0, pane.shape[1], pane.shape[0]))
+    pad = Hi(1, 1).pad
+    put_glass("Photos Pane", photos(), "the main menu's pane, no photos", firmware=False,
+              box=(pad, pad, pad + 72, pad + 60))
     put_glass("Sync", sync(), "Updating Library")
     put_glass("Drive", drive(), "Not Enough Space")
     put_glass("Car", car(), "the car's screen")
@@ -1017,14 +949,14 @@ def main():
     # alone differ
     cable, arrow = connector(False), connector(True)
     differ = [y for y in range(cable[0].shape[0])
-              if any((cable[i][y] != arrow[i][y]).any() for i in range(3))]
+              if any((cable[i][y] != arrow[i][y]).any() for i in range(2))]
     cut = differ[0]
     assert cut >= 48, cut
-    x0 = min(crop_box(cable[1])[0], crop_box(arrow[1])[0])
-    x1 = max(crop_box(cable[1])[2], crop_box(arrow[1])[2])
-    y0 = crop_box(cable[1])[1]
-    assert y0 == crop_box(arrow[1])[1] and crop_box(cable[1])[3] == crop_box(arrow[1])[3]
-    y1 = crop_box(cable[1])[3]
+    x0 = min(crop_box(cable[0])[0], crop_box(arrow[0])[0])
+    x1 = max(crop_box(cable[0])[2], crop_box(arrow[0])[2])
+    y0 = crop_box(cable[0])[1]
+    assert y0 == crop_box(arrow[0])[1] and crop_box(cable[0])[3] == crop_box(arrow[0])[3]
+    y1 = crop_box(cable[0])[3]
     # placed by the ink of both, so that the top stands still between them
     put_glass("USB Top", cable, "USB", box=(x0, y0, x1, cut))
     glyphs[-1]["ink"] = ink_of(np.maximum(cable[1], arrow[1])[y0:y1, x0:x1], 0, 0)

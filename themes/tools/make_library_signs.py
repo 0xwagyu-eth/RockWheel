@@ -3,7 +3,7 @@
 is drawn (apps/gui/usb_screen.c library_screen_show()): two refresh
 arrows, no note inside them (owner, 2026-12-05), Modern's drawn here at its
 screen's size from its geometry, never scaled as pixels. Neo's screen draws
-its glass sync (apps/gui/glass.h); Dieter's draws its USB sign's arrows
+its large sync (apps/gui/glass.h); Dieter's draws its USB sign's arrows
 (apps/gui/dieter_glyphs.h); the Classics' disc has Classic (7G)'s sync
 arrows, which apps/gui/classic_power.c draws itself.
 
@@ -24,7 +24,7 @@ writes apps/gui/library_signs.h:
   sign's outline; one mask on the Video and the iPod photo, as all of
   Modern's glyphs.
 - Not Enough Space's: Modern's, in a line of 4 as its other signs, one
-  mask on both screens (Neo's is its glass drive); Dieter's in its sync
+  mask on both screens (Neo's is its large drive); Dieter's in its sync
   sign's line, on the Video and the photo. Each as two masks, the drive
   and its light. Classic's, all one ink, for the Video's disc and the
   photo's, with the lit line over the drive's top that the car has over

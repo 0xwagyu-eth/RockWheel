@@ -233,7 +233,8 @@ static void mask_rows(const unsigned char *alpha, int w, int h, int x, int y,
 }
 
 /* a large mark at x, y: in the theme's large notes' colours, or the notes'
-   ones; Neo's in glass, its ink in the middle of the mark's box (glass.h);
+   ones; Neo's its large sign's (glass.h), its ink in the middle of the
+   mark's box;
    Classic's white, shaded down to the backdrop note's grey, over its soft
    shadow */
 static void draw_mark(const struct look *lk, const struct mark *m, int x, int y)

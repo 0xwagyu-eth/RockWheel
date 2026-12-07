@@ -71,9 +71,9 @@ static const struct tag_info legal_tags[] =
        drawn, in the theme's two colours for a note from its top row to its
        foot, as the lists draw theirs; its own colour is not shown */
     TAG(SKIN_TOKEN_IMAGE_NOTE,            "xN", "S", 0|NOBREAK),
-    /* this image, loaded before, is glass, as Neo's large signs
-       (apps/gui/glass.h): drawn in the theme's colours for a note, in the
-       same place as a note */
+    /* this image, loaded before, is a large sign, as Neo's built-in ones
+       (apps/gui/glass.h): only its alpha is drawn, in the signs' paint
+       (ui_theme_sign_paint()), in the same place as a note */
     TAG(SKIN_TOKEN_IMAGE_GLASS,           "xG", "S", 0|NOBREAK),
     /* this image, loaded before (a bar's by its file's name), is in the
        theme's accent: Classic's blue in its user's colour (ui_theme_accent()) */

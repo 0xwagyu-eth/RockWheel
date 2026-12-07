@@ -636,6 +636,10 @@ int ui_theme_cover_colours(int mode);
    Classic's colour, and Dieter's orange, its signal colour as the skins
    have it, in the one set (Pitch's mark, %kp) */
 unsigned ui_theme_skin_text(unsigned colour);
+/* Neo's large signs' paint (apps/gui/glass.c), the storage ring's arc's: the
+   selected row's colour, in the tone of the screen it is on (a section's,
+   Now Playing's cover's); in Now Playing's Fill the note's colour */
+unsigned ui_theme_sign_paint(void);
 /* A surface's colour (a ground, a fill, a hairline) as it is now: in the
    tone of a theme that has one, else as given */
 unsigned ui_theme_surface(unsigned colour);

@@ -149,7 +149,7 @@
 %xd(Q)
 %Vl(photocount,160,200,160,15,2)%Vf(52514A)%Vb(E7E3DE)
 %s%ac%nP
-# no photos: their mark, glass in the note's colours as the note is (%xG)
+# no photos: their mark, flat in the large signs' paint as the note is (%xG)
 %xl(I,Photos Pane.bmp,0,0)
 %xG(I)
 %Vl(nophotos,204,86,72,60,-)%Vb(E7E3DE)
@@ -157,8 +157,8 @@
 %Vl(photocaption,160,160,160,15,2)%Vf(52514A)%Vb(E7E3DE)
 %ac%nP
 # nothing playing: the note, and under it the library's songs. The note is
-# glass, drawn in the theme's colours for a note (%xG), which take the
-# theme's tone as the surfaces do
+# flat, drawn in the large signs' paint (%xG), the selected row's colour,
+# which takes the theme's tone as the surfaces do
 %xl(O,Note Pane.bmp,0,0)
 %xG(O)
 %Vl(note,198,62,84,84,-)%Vb(E7E3DE)

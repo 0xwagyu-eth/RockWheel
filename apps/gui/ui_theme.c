@@ -2651,6 +2651,17 @@ unsigned ui_theme_skin_text(unsigned colour)
     return colour;
 }
 
+unsigned ui_theme_sign_paint(void)
+{
+#ifdef HAVE_COVER_TONE
+    /* Fill's tone has no selected row of its own: its surfaces are the
+       cover's colours, the note's the one that reads on them */
+    if (tone == &tone_filled)
+        return tone_now->colour[UI_COLOUR_NOTE_TOP];
+#endif
+    return ui_colour(UI_COLOUR_SELECTOR_START);
+}
+
 unsigned ui_theme_colour_swatch(int colour, int quarter)
 {
 #ifdef HAVE_COVER_TONE

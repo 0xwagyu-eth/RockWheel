@@ -21,14 +21,14 @@
 #include <stdbool.h>
 #include "lcd.h"
 
-/* Neo's large signs, as glass (themes/tools/neo_icons.py): of each pixel L,
-   its place on a ramp from near black through the deeper of the note's two
-   colours to near white; A, how much of it the sign covers; H, how much
-   white a highlight adds. The ramp is made from the theme's colours for a
-   note as they are when a sign is drawn, so the signs take the user's tint
-   and, where the theme takes a cover's, the cover's. Drawn on the main
-   screen in its current viewport, over what is there; nothing is taken
-   for it */
+/* Neo's large signs, named glass for the look they were first drawn in:
+   flat now (themes/tools/neo_icons.py), each a 4-bit mask drawn in one
+   paint, the storage ring's (ui_theme_sign_paint()): its parts in the
+   paint whole, its parts behind at the ring's track's share of it over the
+   ground. The paint is taken as a sign is drawn, so the signs take the
+   user's tint and, where the theme takes a cover's, the cover's. Drawn on
+   the main screen in its current viewport, over what is there; nothing is
+   taken for it */
 enum glass_sign {
     GLASS_SYNC,         /* Updating Library */
     GLASS_DRIVE,        /* Not Enough Space */
@@ -55,9 +55,8 @@ void glass_draw(enum glass_sign sign, int x, int y);
 void glass_draw_in(enum glass_sign sign, int x, int y, int w, int h);
 /* the USB connector in the middle of the box, with its cable or its arrow */
 void glass_draw_connector(bool arrow, int x, int y, int w, int h);
-/* rows src_y on of a skin's picture made as glass (%xG), its top left at
-   x, y: each pixel's L in the green of its 16 bits and the low two of its
-   red, its H in the blue, its A in its alpha */
+/* rows src_y on of a skin's picture of a large sign (%xG), its top left at
+   x, y: its alpha in the paint, its colours not read */
 void glass_draw_bitmap(const struct bitmap *bm, int src_y, int height, int x, int y);
 #endif
 

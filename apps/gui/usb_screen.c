@@ -307,8 +307,8 @@ static void modern_usb_sign(struct screen *screen, int x, int y)
 
 /* Neo's: its status line with the name and the battery over a hairline, a
    sign and the words under it, on the theme's ground. The places are its
-   skins' (themes/tools/make_neo_theme.py) and its mockup's; the sign is
-   glass (glass.h): the 30-pin connector, with its cable while the disk is in
+   skins' (themes/tools/make_neo_theme.py) and its mockup's; the sign is a
+   large one (glass.h): the 30-pin connector, with its cable while the disk is in
    use and an arrow once it may be unplugged, in the middle of the signs'
    place, whose size neo_usb_glyphs.h keeps; so are Updating Library's sync,
    the car and Not Enough Space's drive. The battery is the status line's,
@@ -349,7 +349,7 @@ static unsigned neo_usb_grey(void)
                                       : LCD_RGBPACK(0x52, 0x4d, 0x4a);
 }
 
-/* a glass sign in the middle of the signs' place, its top at y */
+/* a large sign in the middle of the signs' place, its top at y */
 static void neo_sign_draw(enum glass_sign sign, int y)
 {
     glass_draw_in(sign, 0, y, LCD_WIDTH, NEO_USB_USB_H);
@@ -771,13 +771,13 @@ static void classic_usb_draw_screen(void)
    (classic5g_power.c), the rest classic_power.c's, and elsewhere is
    Classic's. The cars are themes/tools/make_car_signs.py's, Modern's in a
    file of its own, for another drawing of any size to take its place
-   without a change here, placed with the words; Neo's is glass (glass.h),
+   without a change here, placed with the words; Neo's is a large sign (glass.h),
    in its USB sign's place, as the words under it stay where its USB screen
    has them.
    Updating Library's screen (library_screen_show()) is the car's with the
    library's sign in the car's place, two arrows (owner, 2026-12-05: no
    note in them): Modern's themes/tools/make_library_signs.py's, Neo's its
-   glass sync, Dieter's its USB sign, the Classics' the turning sync
+   large sync (glass.h), Dieter's its USB sign, the Classics' the turning sync
    arrows; the step's
    words, and under the bar the count of a step that counts
    covers, in the theme's subline font as before and its values' colour:
@@ -1317,8 +1317,8 @@ static void dieter_car_draw(struct screen *screen, const struct car_words *words
 /* Neo's, and Updating Library's: its USB screen's places for the sign and
    the words, the accent's capsule under them; on the photo the three one
    block in the middle of the rows under the hairline, as its sign and
-   words are. The car and the library's sync are glass, in the middle of
-   the sign's place, as on its USB screen */
+   words are. The car and the library's sync are large signs (glass.h), in
+   the middle of the sign's place, as on its USB screen */
 static void neo_car_bar(void)
 {
     const bool dark = global_settings.dark_theme;
@@ -1722,7 +1722,7 @@ static void modern_full_draw(struct screen *screen, const struct car_words *word
                        look->colour[UI_COLOUR_VALUE]);
 }
 
-/* Neo's: the glass drive in the middle of its USB sign's place, the
+/* Neo's: the large drive in the middle of its USB sign's place, the
    title's first line in the words', the text under it; on the photo the
    three one block, as the car's */
 static void neo_full_draw(struct screen *screen, const struct car_words *words,
@@ -2275,7 +2275,7 @@ static inline void charge_draw_5g(struct screen *screen) { (void)screen; }
 #endif
 
 /* Neo's: the state where the status line has the name, and under the
-   hairline the glass battery, Charging's or Charged's, as a stock iPod's
+   hairline the large battery, Charging's or Charged's, as a stock iPod's
    whole at every level: in the middle of the rows there, or with the words
    under it one block in their middle, the words as far under it as the USB
    screen's are under its sign's place */
