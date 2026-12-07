@@ -43,6 +43,7 @@
 #include "presets.h"
 #include "fmradio.h"
 #include "font.h"
+#include "gui/ui_theme.h"
 
 
 char* default_radio_skin(enum screen_type screen)
@@ -144,7 +145,11 @@ int fms_do_button_loop(bool update_screen)
  *
  * Each is drawn as the skin clears its viewport (skin_render()). Its colours
  * are the viewport's: the foreground, and in standby, the radio paused, the
- * background the skin gives it (%Vb), the skin's backdrop being under all. */
+ * background the skin gives it (%Vb), the skin's backdrop being under all.
+ *
+ * In a theme with UI_METRIC_RADIO_7G, as a stock iPod classic draws them:
+ * "MHz" closer, both mirrored under their foot (freq reaching as far down
+ * as the reflection), and the dial a tick each MHz (dial_7g). */
 
 #if LCD_HEIGHT >= 240
 #define UNIT_GAP        5   /* from the digits to "MHz" */
@@ -153,7 +158,9 @@ int fms_do_button_loop(bool update_screen)
 #define MARK_UP         6   /* its top over the digits' baseline */
 #define DIAL_LABEL_Y    2   /* the numbers' row */
 #define DIAL_LINE_Y     27  /* the scale's line */
-#define DIAL_TICKS      { 7, 5, 3 } /* a numbered MHz's, a MHz's, a half's */
+#define DIAL_TICK_LABEL 7   /* the ticks' lengths: a numbered MHz's */
+#define DIAL_TICK_MHZ   5   /* a MHz's */
+#define DIAL_TICK_HALF  3   /* a half's */
 #define DIAL_MARK_GAP   4   /* the favourites' triangles under the line */
 #define DIAL_MARK_W     7
 #define NEEDLE_W        2
@@ -165,7 +172,9 @@ int fms_do_button_loop(bool update_screen)
 #define MARK_UP         4
 #define DIAL_LABEL_Y    1
 #define DIAL_LINE_Y     20
-#define DIAL_TICKS      { 5, 4, 2 }
+#define DIAL_TICK_LABEL 5
+#define DIAL_TICK_MHZ   4
+#define DIAL_TICK_HALF  2
 #define DIAL_MARK_GAP   3
 #define DIAL_MARK_W     5
 #define NEEDLE_W        2
@@ -173,6 +182,86 @@ int fms_do_button_loop(bool update_screen)
 #endif
 #define DIAL_STEP 500000 /* a tick each half MHz */
 #define DIAL_LABEL_EVERY 4 /* MHz */
+
+/* A dial's look, in rows of its viewport */
+struct dial_look {
+    int step;           /* Hz from a tick to the next */
+    bool band_nearest;  /* the band's ends the steps nearest the region's,
+                           else the steps round them */
+    int end_in[2];      /* the ends' columns so far in from the left side
+                           and the right; 0, 0: half the width of "108" and
+                           a pixel in */
+    int label_every;    /* MHz from a number to the next */
+    int label_y;        /* the numbers' row */
+    int line_y;         /* the line's first row */
+    int line_rows;      /* its rows: 1 solid, else dotted (blend_px()) */
+    int tick[3][2];     /* the rows of a numbered MHz's tick, a MHz's, a
+                           half's */
+    int mark_y;         /* the favourites' triangles' tips' row */
+    int mark_w;
+    int needle_dx;      /* the needle's first column from the frequency's */
+    int needle_y;       /* and its rows, from this far down to as far up */
+};
+
+/* RockWheel's: a tick each half MHz standing on the line, the numbers over
+   it, the needle in the strip's middle */
+static const struct dial_look dial_rockwheel = {
+    .step = DIAL_STEP, .band_nearest = false, .end_in = { 0, 0 },
+    .label_every = DIAL_LABEL_EVERY, .label_y = DIAL_LABEL_Y,
+    .line_y = DIAL_LINE_Y, .line_rows = 1,
+    .tick = { { DIAL_LINE_Y - DIAL_TICK_LABEL, DIAL_LINE_Y - 1 },
+              { DIAL_LINE_Y - DIAL_TICK_MHZ, DIAL_LINE_Y - 1 },
+              { DIAL_LINE_Y - DIAL_TICK_HALF, DIAL_LINE_Y - 1 } },
+    .mark_y = DIAL_LINE_Y + DIAL_MARK_GAP, .mark_w = DIAL_MARK_W,
+    .needle_dx = -NEEDLE_W / 2, .needle_y = NEEDLE_Y,
+};
+
+#if defined(UI_THEME_HAS_CLASSIC_7G) && LCD_DEPTH == 16 && LCD_HEIGHT >= 240
+#define RADIO_HAS_7G
+/* A stock iPod classic's (firmware 2.0.5), as the owner's photos show it on
+   the band's 36 rows from row 204: a tick each MHz from 88 to 108 for
+   Europe's band, x 19 to 301, crossing a dotted line on rows 217-218, the
+   even ones 10 rows tall and numbered under it (their digits from row 226 in
+   the 14 px font), the odd ones 4 rows; the needle from the frequency's
+   column, 2 px wide, the band's height */
+static const struct dial_look dial_7g = {
+    .step = 1000000, .band_nearest = true, .end_in = { 19, 18 },
+    .label_every = 2, .label_y = 19,
+    .line_y = 13, .line_rows = 2,
+    .tick = { { 9, 18 }, { 12, 15 }, { 12, 15 } },
+    .mark_y = 16, .mark_w = 7,
+    .needle_dx = 0, .needle_y = 0,
+};
+#define UNIT_GAP_7G 1   /* "MHz" 5 px from a digit's ink, as stock's */
+#define DOT_ALPHA   154 /* of 256 of the dial's ink: a dot on an even column */
+#define GAP_ALPHA   46  /* between */
+
+/* the reflection, a row of 256 of the ink at each row under the foot */
+static const unsigned char reflect_alpha[] = {
+    200, 186, 173, 161, 150, 140, 130, 121, 113, 105, 98, 91, 85, 79, 73,
+    68, 64, 59, 55, 51, 48, 45, 41, 39, 36, 33, 31, 29, 27, 25, 23, 22, 20,
+    19, 18, 16, 15, 14, 13, 12
+};                      /* 0.78 exp(-d / 14), as the photos measured */
+#define REFLECT_GAP 1   /* the rows left out between the foot and it */
+/* the shadow at the foot, in the 2 rows under it, of 256 */
+static const unsigned char foot_shadow[] = { 9, 4 };
+#define FOOT_SHADOW LCD_RGBPACK(20, 50, 90)
+#define FOOT_SIDE   154 /* of the ink's foot, a column beside it */
+
+static bool radio_7g(void)
+{
+    return ui_metric(UI_METRIC_RADIO_7G) > 0;
+}
+#endif
+
+static const struct dial_look *dial_look(void)
+{
+#ifdef RADIO_HAS_7G
+    if (radio_7g())
+        return &dial_7g;
+#endif
+    return &dial_rockwheel;
+}
 
 static struct skin_viewport *radio_vp(struct wps_data *data, const char *label)
 {
@@ -213,6 +302,106 @@ static void format_mhz(char *buf, size_t size, int freq)
         snprintf(buf, size, "%d.%d", khz / 1000, (khz % 1000) / 100);
 }
 
+#ifdef RADIO_HAS_7G
+/* a pixel a of 256 of the way to the colour */
+static void blend_px(fb_data *p, unsigned colour, int a)
+{
+    const unsigned c = FB_UNPACK_SCALAR_LCD(*p);
+    const int r = (RGB_UNPACK_RED(c) * (256 - a)
+                   + RGB_UNPACK_RED(colour) * a + 128) >> 8;
+    const int g = (RGB_UNPACK_GREEN(c) * (256 - a)
+                   + RGB_UNPACK_GREEN(colour) * a + 128) >> 8;
+    const int b = (RGB_UNPACK_BLUE(c) * (256 - a)
+                   + RGB_UNPACK_BLUE(colour) * a + 128) >> 8;
+    *p = FB_SCALARPACK_LCD(LCD_RGBPACK(r, g, b));
+}
+
+/* how much of the ink, of 256, a pixel drawn over the ground is: its
+   colour's way from the ground's taken along the ink's, so that the
+   channels of RGB565's few steps between a pale ink and a pale ground all
+   count */
+static int ink_share(fb_data px, fb_data ground, unsigned ink)
+{
+    if (px == ground)
+        return 0;
+    const unsigned p = FB_UNPACK_SCALAR_LCD(px), g = FB_UNPACK_SCALAR_LCD(ground);
+    const int pr = RGB_UNPACK_RED(p) - RGB_UNPACK_RED(g);
+    const int pg = RGB_UNPACK_GREEN(p) - RGB_UNPACK_GREEN(g);
+    const int pb = RGB_UNPACK_BLUE(p) - RGB_UNPACK_BLUE(g);
+    const int ir = RGB_UNPACK_RED(ink) - RGB_UNPACK_RED(g);
+    const int ig = RGB_UNPACK_GREEN(ink) - RGB_UNPACK_GREEN(g);
+    const int ib = RGB_UNPACK_BLUE(ink) - RGB_UNPACK_BLUE(g);
+    const int den = ir * ir + ig * ig + ib * ib;
+    if (den < 48) /* the ink nearly the ground: nothing to see */
+        return 0;
+    const int share = (pr * ir + pg * ig + pb * ib) * 256 / den;
+    return MAX(0, MIN(256, share));
+}
+
+/* The digits and "MHz" mirrored under their foot (the row of a "1"'s last),
+   fading, over the ground, after REFLECT_GAP rows; in the 2 rows under the
+   foot a faint shadow of the ink's last 3 rows, a column wider each side, as
+   if they stood on the surface. Their ink read back from the screen against
+   the backdrop under it, the font's edges too: in their colour. In the
+   viewport's rows, as deep as it reaches */
+static void draw_reflection(const struct viewport *vp, int foot, unsigned ink)
+{
+    const fb_data *const backdrop = lcd_get_backdrop();
+    if (!backdrop || foot < 2)
+        return;
+    extern struct frame_buffer_t lcd_framebuffer_default;
+    fb_data *const fb = lcd_framebuffer_default.fb_ptr;
+    const int x0 = MAX(vp->x, 0), x1 = MIN(vp->x + vp->width, LCD_WIDTH);
+    const int bottom = MIN(vp->y + vp->height, LCD_HEIGHT);
+    const int y_foot = vp->y + foot;
+    if (x0 >= x1 || y_foot < 2 || y_foot >= bottom)
+        return;
+
+    /* the shadow, under the most of the ink in its last 3 rows */
+    unsigned char under[LCD_WIDTH];
+    for (int x = x0; x < x1; x++)
+    {
+        int most = 0;
+        for (int y = y_foot - 2; y <= y_foot; y++)
+            most = MAX(most, ink_share(fb[y * LCD_FBWIDTH + x],
+                                       backdrop[y * LCD_FBWIDTH + x], ink));
+        under[x] = MIN(255, most);
+    }
+    for (int i = 0; i < (int)ARRAYLEN(foot_shadow); i++)
+    {
+        const int y = y_foot + 1 + i;
+        if (y >= bottom)
+            break;
+        for (int x = x0; x < x1; x++)
+        {
+            int f = under[x];
+            if (x > x0)
+                f = MAX(f, under[x - 1] * FOOT_SIDE >> 8);
+            if (x < x1 - 1)
+                f = MAX(f, under[x + 1] * FOOT_SIDE >> 8);
+            if (f)
+                blend_px(&fb[y * LCD_FBWIDTH + x], FOOT_SHADOW,
+                         f * foot_shadow[i] >> 8);
+        }
+    }
+
+    for (int d = 0; d < (int)ARRAYLEN(reflect_alpha); d++)
+    {
+        const int from = y_foot - d, to = y_foot + 1 + REFLECT_GAP + d;
+        if (from < vp->y || to >= bottom)
+            break;
+        for (int x = x0; x < x1; x++)
+        {
+            const int share = ink_share(fb[from * LCD_FBWIDTH + x],
+                                        backdrop[from * LCD_FBWIDTH + x], ink);
+            if (share)
+                blend_px(&fb[to * LCD_FBWIDTH + x], ink,
+                         share * reflect_alpha[d] >> 8);
+        }
+    }
+}
+#endif
+
 static void draw_frequency(struct screen *display, struct wps_data *data,
                            struct skin_viewport *svp, bool standby)
 {
@@ -229,7 +418,12 @@ static void draw_frequency(struct screen *display, struct wps_data *data,
     display->getstringsize(digits, &w_digits, NULL);
     if (unit)
         font_getstringsize(mhz, &w_unit, NULL, unit->vp.font);
-    const int width = w_digits + (unit ? UNIT_GAP + w_unit : 0);
+#ifdef RADIO_HAS_7G
+    const int gap = radio_7g() ? UNIT_GAP_7G : UNIT_GAP;
+#else
+    const int gap = UNIT_GAP;
+#endif
+    const int width = w_digits + (unit ? gap + w_unit : 0);
     const int x = (vp->width - width) / 2;
     const int base = pf->ascent;
 
@@ -243,9 +437,13 @@ static void draw_frequency(struct screen *display, struct wps_data *data,
         const int unit_base = font_get(unit->vp.font)->ascent;
         vp->font = unit->vp.font;
         display->set_foreground(radio_colour(unit, standby));
-        put_ltr(display, vp, x + w_digits + UNIT_GAP, base - unit_base, mhz);
+        put_ltr(display, vp, x + w_digits + gap, base - unit_base, mhz);
         vp->font = font;
     }
+#ifdef RADIO_HAS_7G
+    if (radio_7g() && display->screen_type == SCREEN_MAIN)
+        draw_reflection(vp, base - 1, radio_colour(svp, standby));
+#endif
     if (radio_current_preset() >= 0)
     {
         display->set_foreground(radio_colour(fav ? fav : svp, standby));
@@ -254,12 +452,22 @@ static void draw_frequency(struct screen *display, struct wps_data *data,
     display->set_drawmode(DRMODE_SOLID);
 }
 
-/* the band as the dial shows it: whole half MHz round the region's */
-static void dial_band(int *lo, int *hi)
+/* the band as the dial shows it: the look's steps round the region's, or
+   nearest its ends */
+static void dial_band(const struct dial_look *look, int *lo, int *hi)
 {
     const struct fm_region_data *fmr = &fm_region_data[global_settings.fm_region];
-    *lo = fmr->freq_min / DIAL_STEP * DIAL_STEP;
-    *hi = (fmr->freq_max + DIAL_STEP - 1) / DIAL_STEP * DIAL_STEP;
+    const int step = look->step;
+    if (look->band_nearest)
+    {
+        *lo = (fmr->freq_min + step / 2) / step * step;
+        *hi = (fmr->freq_max + step / 2) / step * step;
+    }
+    else
+    {
+        *lo = fmr->freq_min / step * step;
+        *hi = (fmr->freq_max + step - 1) / step * step;
+    }
 }
 
 static int dial_x(int freq, int lo, int hi, int x0, int x1)
@@ -275,35 +483,58 @@ static void draw_dial(struct screen *display, struct wps_data *data,
     struct viewport *vp = &svp->vp;
     struct skin_viewport *needle = radio_vp(data, "needle");
     struct skin_viewport *fav = radio_vp(data, "fav");
-    static const int ticks[] = DIAL_TICKS;
+    const struct dial_look *look = dial_look();
     const unsigned ink = radio_colour(svp, standby);
     const int freq = radio_get_current_frequency();
     int lo, hi, w;
     char label[8];
-    dial_band(&lo, &hi);
+    dial_band(look, &lo, &hi);
 
     /* the ends' numbers within the viewport: as far in as half the widest */
-    display->getstringsize("108", &w, NULL);
-    const int pad = w / 2 + 1;
-    const int x0 = pad, x1 = vp->width - 1 - pad;
+    int left = look->end_in[0], right = look->end_in[1];
+    if (!left && !right)
+    {
+        display->getstringsize("108", &w, NULL);
+        left = right = w / 2 + 1;
+    }
+    const int x0 = left, x1 = vp->width - 1 - right;
 
+#ifdef RADIO_HAS_7G
+    /* the dotted line under the ticks: the ground's pixels read and
+       blended, on the main screen's framebuffer as the skin draws there */
+    if (look->line_rows > 1 && display->screen_type == SCREEN_MAIN)
+    {
+        extern struct frame_buffer_t lcd_framebuffer_default;
+        fb_data *const fb = lcd_framebuffer_default.fb_ptr;
+        for (int y = vp->y + look->line_y;
+             y < vp->y + look->line_y + look->line_rows; y++)
+        {
+            if (y < 0 || y >= LCD_HEIGHT)
+                continue;
+            for (int x = MAX(vp->x + x0, 0); x <= MIN(vp->x + x1, LCD_WIDTH - 1); x++)
+                blend_px(&fb[y * LCD_FBWIDTH + x], ink,
+                         x % 2 ? GAP_ALPHA : DOT_ALPHA);
+        }
+    }
+#endif
     display->set_drawmode(DRMODE_FG);
     display->set_foreground(ink);
-    for (int f = lo; f <= hi; f += DIAL_STEP)
+    for (int f = lo; f <= hi; f += look->step)
     {
         const int x = dial_x(f, lo, hi, x0, x1);
         const bool whole = f % 1000000 == 0;
-        const bool numbered = whole && (f / 1000000) % DIAL_LABEL_EVERY == 0;
-        const int len = ticks[numbered ? 0 : whole ? 1 : 2];
-        display->vline(x, DIAL_LINE_Y - len, DIAL_LINE_Y - 1);
+        const bool numbered = whole && (f / 1000000) % look->label_every == 0;
+        const int *tick = look->tick[numbered ? 0 : whole ? 1 : 2];
+        display->vline(x, tick[0], tick[1]);
         if (numbered)
         {
             snprintf(label, sizeof label, "%d", f / 1000000);
             display->getstringsize(label, &w, NULL);
-            put_ltr(display, vp, x + 1 - w / 2, DIAL_LABEL_Y, label);
+            put_ltr(display, vp, x + 1 - w / 2, look->label_y, label);
         }
     }
-    display->hline(x0, x1, DIAL_LINE_Y);
+    if (look->line_rows == 1)
+        display->hline(x0, x1, look->line_y);
 
     /* the favourites, the one tuned in the favourite's colour */
     const int count = radio_preset_count();
@@ -313,14 +544,14 @@ static void draw_dial(struct screen *display, struct wps_data *data,
         if (f < lo || f > hi)
             continue;
         display->set_foreground(f == freq && fav ? radio_colour(fav, standby) : ink);
-        triangle_up(display, dial_x(f, lo, hi, x0, x1),
-                    DIAL_LINE_Y + DIAL_MARK_GAP, DIAL_MARK_W);
+        triangle_up(display, dial_x(f, lo, hi, x0, x1), look->mark_y,
+                    look->mark_w);
     }
 
     /* the needle, the strip's height */
     display->set_foreground(needle ? radio_colour(needle, standby) : ink);
-    display->fillrect(dial_x(freq, lo, hi, x0, x1) - NEEDLE_W / 2, NEEDLE_Y,
-                      NEEDLE_W, vp->height - 2 * NEEDLE_Y);
+    display->fillrect(dial_x(freq, lo, hi, x0, x1) + look->needle_dx,
+                      look->needle_y, NEEDLE_W, vp->height - 2 * look->needle_y);
     display->set_drawmode(DRMODE_SOLID);
 }
 

@@ -287,6 +287,9 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_RDS_NAME,              "ty", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_RDS_TEXT,              "tz", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_TUNER_VIEW,            "tv", "", SKIN_REFRESH_DYNAMIC),
+    /* %?tu(2.0)<...>: tuned in the last 2 s, by any step, a favourite or the
+       search, or searching now: a stock iPod classic shows its dial so */
+    TAG(SKIN_TOKEN_TUNER_TUNING,          "tu", "|D", SKIN_REFRESH_DYNAMIC),
 
     TAG(SKIN_TOKEN_SUBLINE_SCROLL,        "s", "", SKIN_REFRESH_SCROLL),
     TAG(SKIN_TOKEN_SUBLINE_TIMEOUT,       "t"  , "D|d", 0),

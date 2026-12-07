@@ -6,15 +6,16 @@ never edited by hand.
     python3 themes/tools/make_classic7g_theme.py [--natural-earth <folder>]
 
 writes themes/Classic-7G/.rockbox: wps/Classic-7G.sbs (the title bar over
-every list, and the main menu's pane) and .wps (Now Playing),
-backdrops/Classic7G_bd.bmp and the pictures in wps/Classic-7G; and
+every list, and the main menu's pane), .wps (Now Playing) and .fms (the
+radio's screen), backdrops/Classic7G_bd.bmp and the pictures in
+wps/Classic-7G; and
 apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws, and
 apps/gui/classic7g_clock.h, the Extras clock's hands, which
 skin_engine/pane_clock.c draws; apps/gui/classic7g_bar_art.h, Cover Flow's
 title bar, which classic5g_power.c draws.
 
 The places and colours are measured on a stock iPod classic's screens with
-2.0.5; the drawings are ours (classic7g_art.py and the pane's icons,
+2.0.5 (the radio's on the owner's photos of its screen); the drawings are ours (classic7g_art.py and the pane's icons,
 classic7g_note.py, classic7g_photos.py, classic7g_radio.py,
 classic7g_shuffle.py and classic7g_extras.py). The Settings pane's logo is the one of Classic's About
 Backdrop, moved onto this pane's ground: on a branch whose Classic has the
@@ -192,6 +193,7 @@ def bar_pictures():
     C5.write_bmp16(os.path.join(ART, 'Status Playing.bmp'), rows_of(np.concatenate(frames)))
     C5.write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [lock()])
     C5.write_bmp32(os.path.join(ART, 'Status Night.bmp'), [C5.MOON])
+    C5.write_bmp32(os.path.join(ART, 'Status Radio.bmp'), [RADIO.title_sign_rgba()])
 
 
 def boxed(paint, box, base=None):
@@ -341,10 +343,17 @@ def bar_layout(x1):
             'title': (play[0] - 4, play[1] - 4), 'title_moon': (moon[0] - 4, moon[1] - 4)}
 
 
+def glyph_choice(play, radio):
+    """the play glyph's viewport, or while the radio plays (unless Hold is on) the radio's sign's"""
+    return '%%?mh<%%Vd(%s)|%%?if(%%mp, =, 8)<%%Vd(%s)|%%Vd(%s)>>' % (play, radio, play)
+
+
 def bar_choice(s):
     """the viewports shown for the bar's state: Battery Percentage, Night Mode"""
-    return ('%%?St(battery percentage)<%%?nN<%%Vd(tpn%s)%%Vd(moonp%s)|%%Vd(tp%s)>%%Vd(level%s)%%Vd(playp%s)'
-            '|%%?nN<%%Vd(tn%s)%%Vd(moon%s)|%%Vd(t%s)>%%Vd(play%s)>%%Vd(bat%s)' % ((s,) * 10))
+    return ('%%?St(battery percentage)<%%?nN<%%Vd(tpn%s)%%Vd(moonp%s)|%%Vd(tp%s)>%%Vd(level%s)' % ((s,) * 4) +
+            glyph_choice('playp' + s, 'radiop' + s) +
+            '|%%?nN<%%Vd(tn%s)%%Vd(moon%s)|%%Vd(t%s)>' % ((s,) * 3) + glyph_choice('play' + s, 'radio' + s) +
+            '>%%Vd(bat%s)' % s)
 
 
 def bar_lines(x1, s, title, fonts=(2, 3)):
@@ -364,6 +373,10 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
             '%aR%?bl<|%bl%%>']
     for label, x in (('play', L['play'][0]), ('playp', L['play'][1])):
         out += ['%%Vl(%s%s,%d,1,%d,%d,-)' % (label, s, x, A.GLYPH_BOX, A.GLYPH_BOX), PLAYING]
+    # the radio's sign, its right edge where the play glyph's tip is (3 px in from its box's end)
+    sh, sw = RADIO.title_sign_rgba().shape[:2]
+    for label, x in (('radio', L['play'][0]), ('radiop', L['play'][1])):
+        out += ['%%Vl(%s%s,%d,4,%d,%d,-)' % (label, s, x + A.GLYPH_BOX - 3 - sw, sw, sh), '%xd(rtb)']
     mw, mh = C5.MOON.shape[1], C5.MOON.shape[0]
     for label, x in (('moon', L['moon'][0]), ('moonp', L['moon'][1])):
         out += ['%%Vl(%s%s,%d,%d,%d,%d,-)' % (label, s, x, L['moon_y'], mw, mh), '%xd(N)']
@@ -376,7 +389,8 @@ BAR_PICTURES = ['%xl(B,Status Battery.bmp,0,0,24)',
                 # the lock in the play glyph's box, its middle
                 '%%xl(h,Status Hold.bmp,%d,%d)' % ((A.GLYPH_BOX - lock().shape[1]) // 2,
                                                   (A.GLYPH_BOX - lock().shape[0]) // 2),
-                '%xl(N,Status Night.bmp,0,0)']
+                '%xl(N,Status Night.bmp,0,0)',
+                '%xl(rtb,Status Radio.bmp,0,0)']
 
 
 # --- the lists' skin and the main menu's pane --------------------------------------------
@@ -413,9 +427,15 @@ def pane_lines():
             text_vp('shufflecount', 166, 193, 148, LIST, 1, PANE_TEXT), '%ac%ns']
     # the radio
     rx0, ry0, rx1, ry1 = RADIO.BOX
-    out += ['# the radio: its icon and the frequency',
+    sign_x, num_x, num_w = radio_caption()
+    out += ['# the radio: its icon; under it the sign and the frequency, set from its left in a box as wide as',
+            '# "108.0", the pair in the middle of the pane as if it were that; the station\'s name (its own, else a',
+            '# favourite\'s) under them',
             '%xl(R,Radio Icon.bmp,0,0)', '%%Vl(radioicon,%d,%d,%d,%d,-)' % (rx0, ry0, rx1 - rx0, ry1 - ry0),
-            '%xd(R)', text_vp('radiofreq', 166, 185, 148, LIST, 1, PANE_TEXT), '%ac%tf MHz']
+            '%xd(R)', '%xl(rsg,Radio Sign.bmp,0,0)',
+            '%%Vl(radiosign,%d,%d,20,16,-)' % (sign_x, RADIO.CAPTION_TOP + 1), '%xd(rsg)',
+            text_vp('radiofreq', num_x, RADIO_CAPTION_CAP, num_w, LIST, 1, PANE_TEXT), '%aL%tf',
+            text_vp('radioname', 166, RADIO_NAME_CAP, 148, TITLE, 2, PANE_TEXT), '%s%ac%?ty<%ty|%?Tn<%Tn|>>']
     # Music: the albums' pictures one after another, panning behind the pane, drawn by the firmware into the
     # viewport labelled slideshow (apps/gui/skin_engine/menu_slideshow.c)
     out += ['# Music: the slideshow of the albums\' pictures, or the note and the songs without any',
@@ -445,7 +465,7 @@ def pane_lines():
 # option
 DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
 NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>'
-RADIO_PANE = '%Vd(radioicon)%Vd(radiofreq)'
+RADIO_PANE = '%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)'
 # by the row (%LS): Settings, Extras, Photos, Radio, Music (its slideshow, or without a picture the note and the
 # library's songs), Shuffle Songs; any other row the song playing, or the note and the library's songs
 PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)'
@@ -482,6 +502,103 @@ def sbs():
     lines += ['# the bar over the main menu\'s list']
     lines += bar_lines(PANE, 'h', title)
     lines += pane_lines()
+    return '\n'.join(lines) + '\n'
+
+
+# --- the Radio pane's caption and the Radio screen ---------------------------------------
+# The pane's frequency in the lists' font, the nearest of Classic's to stock's Bold 23 (its digits 11 rows to
+# stock's 17), its capitals in the middle of the sign's 16 rows; the station's name in the title's font under them
+RADIO_CAPTION_CAP = 206
+RADIO_NAME_CAP = 226
+
+
+def radio_caption():
+    """the pane's caption: the sign's column, the number's viewport's column and width"""
+    a, b = C5.Font(LIST_FONT).ink(RADIO.CAPTION_WIDEST)
+    total = 20 + RADIO.CAPTION_GAP + (b - a + 1)
+    x0 = int(round(240 - total / 2))
+    return x0, x0 + 20 + RADIO.CAPTION_GAP - a, LIST.advance(RADIO.CAPTION_WIDEST) + 2
+
+
+# The screen's fonts, Classic's, nearest to stock's sizes: its radio's digits (stock's Bold 72, its "1" 53 rows;
+# this one's 55) and "MHz" (stock's Bold 30, 59 px wide; this one's 61), the dial's numbers in Battery Percentage's
+# Bold 14 (stock's Bold 11, 8 rows; this one's 8)
+RADIO_DIGITS = Fnt(os.path.join(FONTS, '93-Inter-Digits.fnt'))
+RADIO_FOOT = 133            # the digits' and "MHz"'s last row, as stock's
+RADIO_REFLECTION = 2 + 40   # the rows under it that the firmware draws: the shadow's, the reflection's
+DIAL_BAND = (204, 36)       # the band's rows, the dial's viewport (radio_skin.c dial_7g)
+NEEDLE = 'FAAC40'           # stock's orange
+TICKS = 'ECECEC'
+
+
+def radio_pictures():
+    write16('Radio Backdrop.bmp', RADIO.screen_backdrop())
+    frames = [RADIO.battery_white(20, charging=True)] * 2 + [RADIO.battery_white(20)] + \
+        [RADIO.battery_white(i, red=i <= 2) for i in range(21)]
+    C5.write_bmp32(os.path.join(ART, 'Radio Battery.bmp'), frames)
+    C5.write_bmp32(os.path.join(ART, 'Radio Status.bmp'), RADIO.screen_status())
+    C5.write_bmp32(os.path.join(ART, 'Radio Sign.bmp'), [RADIO.caption_sign_rgba()])
+
+
+def fms():
+    L = bar_layout(W)
+    sx, sy = RADIO.SCREEN_SIGN
+    shift = L['play'][0] - L['play'][1]          # the glyph's place moved left for Battery Percentage
+    mw, mh = C5.MOON.shape[1], C5.MOON.shape[0]
+    lock_h, lock_w = lock().shape[:2]
+    level_y = 4 + (11 - (LEVEL.base() - LEVEL.cap_top() + 1)) // 2 - LEVEL.cap_top()
+    freq_y = RADIO_FOOT - (RADIO_DIGITS.ascent - 1)
+    by, bh = DIAL_BAND
+    status = '%?mh<%xd(h)|%?if(%mp, =, 9)<%xd(Sb)|%xd(Sa)>>'
+    lines = [HEADER.rstrip(),
+             '# Classic (7G)\'s radio, as a stock iPod classic\'s with 2.0.5 the owner\'s photos show it: the',
+             '# dark title bar, the frequency large and white on the pale ground, mirrored under it, and the',
+             '# dark band under them, the dial on it while the frequency changes (%tu). The firmware draws',
+             '# the frequency, its reflection and the dial into the viewports "freq" and "dial"',
+             '# (apps/radio/radio_skin.c, as UI_METRIC_RADIO_7G has them), in the colours of those and of',
+             '# "unit", "fav" and "needle", which are only read. Select: the station\'s name and its text',
+             '# (RDS) on the band, as on Classic\'s strip; the volume there while it changes. Its sign in the',
+             '# title bar while it plays, pause in standby.',
+             '%wd',
+             '%X(Radio Backdrop.bmp)',
+             '%%Fl(2,%s.fnt)' % TITLE_FONT,
+             '%%Fl(3,%s.fnt)' % LEVEL_FONT,
+             '%Fl(4,93-Inter-Digits.fnt)',
+             '%Fl(5,35-Inter-Unit.fnt)',
+             '%xl(B,Radio Battery.bmp,0,0,24)',
+             '%xl(S,Radio Status.bmp,0,0,2)',
+             '%%xl(h,Status Hold.bmp,%d,%d)' % ((20 - lock_w) // 2, (17 - lock_h) // 2),
+             '%xl(N,Status Night.bmp,0,0)',
+             '%?St(battery percentage)<%?nN<%Vd(moonp)|>%Vd(level)%Vd(signp)|%?nN<%Vd(moon)|>%Vd(sign)>%Vd(bat)',
+             '%Vd(freq)',
+             '%?mv(2.0)<%Vd(volume)|%?tv<%?tu(2.0)<%Vd(dial)|>|%Vd(rds)>>',
+             '# the title, white, its capitals\' foot on row 13 as the lists\'',
+             '%%V(60,%d,200,%d,2)%%Vf(FFFFFF)' % (13 - TITLE.base(), TITLE.f.height),
+             '%ac%Sx(Radio)',
+             '%%Vl(bat,%d,3,%d,%d,-)' % (L['bat'], A.BATTERY_W, A.BATTERY_H), BATTERY,
+             '%%Vl(level,%d,%d,%d,%d,3)%%Vf(FFFFFF)' % (L['level'], level_y, LEVEL_W, LEVEL.f.height),
+             '%aR%?bl<|%bl%%>',
+             '%%Vl(sign,%d,%d,20,17,-)' % (sx, sy), status,
+             '%%Vl(signp,%d,%d,20,17,-)' % (sx - shift, sy), status,
+             '%%Vl(moon,%d,%d,%d,%d,-)' % (sx - 2 - mw, L['moon_y'], mw, mh), '%xd(N)',
+             '%%Vl(moonp,%d,%d,%d,%d,-)' % (sx - shift - 2 - mw, L['moon_y'], mw, mh), '%xd(N)',
+             '# the frequency: the digits\' and "MHz"\'s foot on row %d, their reflection under it' % RADIO_FOOT,
+             '%%Vl(freq,0,%d,%d,%d,4)%%Vf(FFFFFF)%%Vb(FFFFFF)' % (freq_y, W, RADIO_FOOT + RADIO_REFLECTION - freq_y + 1),
+             '%Vl(unit,0,0,1,1,5)%Vf(FFFFFF)%Vb(FFFFFF)',
+             '%%Vl(fav,0,0,1,1,-)%%Vf(%s)%%Vb(%s)' % (NEEDLE, NEEDLE),
+             '# the dial on the band, its numbers in Bold 14, and the needle',
+             '%%Vl(dial,0,%d,%d,%d,3)%%Vf(%s)%%Vb(%s)' % (by, W, bh, TICKS, TICKS),
+             '%%Vl(needle,0,0,1,1,-)%%Vf(%s)%%Vb(%s)' % (NEEDLE, NEEDLE),
+             '# the station\'s name (RDS), or a favourite\'s, over its text (RadioText); the first viewport',
+             '# of each clears the band',
+             '%%Vl(rds,0,%d,%d,%d,-)' % (by, W, bh),
+             text_vp('rds', 6, 210, W - 12, TITLE, 2, 'FFFFFF'),
+             '%s%ac%?ty<%ty|%?Tn<%Tn|>>',
+             text_vp('rds', 6, 225, W - 12, LEVEL, 3, 'D0D0D0'),
+             '%s%ac%tz',
+             '# the volume as it changes',
+             '%%Vl(volume,0,%d,%d,%d,-)%%Vf(FFFFFF)' % (by, W, bh),
+             '%pv(40,14,240,8)']
     return '\n'.join(lines) + '\n'
 
 
@@ -767,8 +884,9 @@ def main():
     bar_pictures()
     logo_xy, shadow_parts = pane_pictures(args.natural_earth)
     np_pictures()
+    radio_pictures()
     classic_pictures()
-    for ext, text in (('sbs', sbs()), ('wps', wps())):
+    for ext, text in (('sbs', sbs()), ('wps', wps()), ('fms', fms())):
         with open(os.path.join(WPS, NAME + '.' + ext), 'w') as f:
             f.write(text)
 

@@ -357,6 +357,7 @@ enum skin_token_type {
     SKIN_TOKEN_RDS_NAME,
     SKIN_TOKEN_RDS_TEXT,
     SKIN_TOKEN_TUNER_VIEW, /* the radio screen's view: 1 the dial, 2 RDS */
+    SKIN_TOKEN_TUNER_TUNING, /* tuned within its timeout, or searching */
 
     /* Skin variables */
     SKIN_TOKEN_VAR_SET,

@@ -741,6 +741,8 @@ const char *get_radio_token(struct wps_token *token, int preset_offset,
                 *intval = radio_get_view();
             itoa_buf(buf, buf_size, radio_get_view());
             return buf;
+        case SKIN_TOKEN_TUNER_TUNING:
+            return radio_tuned_within(token->value.i) ? "t" : NULL;
         case SKIN_TOKEN_TUNER_STEREO:
             if (radio_is_stereo())
                 return "s";

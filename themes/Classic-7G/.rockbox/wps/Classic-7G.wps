@@ -44,11 +44,12 @@
 # a podcast's or an audiobook's scrubber has the hints at the line's ends, and a shorter line
 %?kn<%?mw<%?mv(2.0)<|%Vd(chapter)>|%?kk<%Vd(chapter)|%Vd(chapterscrub)|%Vd(chapterscrub)>||||>|>
 # the title bar, as the lists'
-%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%Vd(playpw)|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%Vd(playw)>%Vd(batw)
+%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%?mh<%Vd(playpw)|%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>>|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%?mh<%Vd(playw)|%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>>%Vd(batw)
 %xl(B,Status Battery.bmp,0,0,24)
 %xl(P,Status Playing.bmp,0,0,2)
 %xl(h,Status Hold.bmp,3,1)
 %xl(N,Status Night.bmp,0,0)
+%xl(rtb,Status Radio.bmp,0,0)
 %Vl(tw,6,1,259,17,3)%Vf(000000)
 %al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
 %Vl(tnw,6,1,244,17,3)%Vf(000000)
@@ -65,6 +66,10 @@
 %?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
 %Vl(playpw,237,1,16,16,-)
 %?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
+%Vl(radiow,265,4,17,12,-)
+%xd(rtb)
+%Vl(radiopw,233,4,17,12,-)
+%xd(rtb)
 %Vl(moonw,254,2,13,14,-)
 %xd(N)
 %Vl(moonpw,222,2,13,14,-)

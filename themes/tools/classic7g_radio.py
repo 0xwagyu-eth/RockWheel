@@ -95,9 +95,9 @@ KNOB_L = [(-2.4, 250), (-1.5, 247), (-0.5, 227), (0.5, 202), (1.5, 188), (2.4, 1
 # between them a small round hole, dark, lit at its lower right, a glint at its upper left (frame: centre, radius)
 DOT = (254.9, 141.9, 2.1)
 AERIAL = ((199.5, 87.8), (271.5, 67.2), 1.4, 1.8)     # foot, tip (frame), width, ball radius
-# the caption: the sign 20 x 16, then the number in Bold 23, cap top 203; the group is centred on x 240 as if the
-# number were "108.0", the number set from its left, so the sign stays put as the frequency changes (stock's
-# sign is at x 200-219 with "87.5" from x 226: just where this puts them)
+# the caption: the sign 20 x 16 from row 204, then the number 6 px after it; the group is centred on x 240 as if
+# the number were "108.0", the number set from its left, so the sign stays put as the frequency changes (stock's
+# sign is at x 200-219 with "87.5" in Bold 23 from x 226, its capitals from row 203)
 CAPTION_TOP, CAPTION_GAP, CAPTION_WIDEST = 203, 6, '108.0'
 
 
@@ -327,26 +327,95 @@ def waves(size, k=8, dot=2.0, radii=(4.8, 8.6), stroke=1.8, span=60, tower=None)
     return np.asarray(im.resize((w, h), Image.BOX), float) / 255
 
 
-def put_sign(img, cov, x, y, colour):
-    h, w = cov.shape
-    a = cov[..., None]
-    img[y:y + h, x:x + w] = np.clip(np.round(img[y:y + h, x:x + w] * (1 - a) + np.array(colour, float) * a), 0, 255).astype(np.uint8)
+def sign_rgba(cov, colour):
+    """a sign's coverage as a picture in the colour: (h, w, 4) uint8"""
+    a = np.zeros(cov.shape + (4,), np.uint8)
+    a[..., :3] = colour
+    a[..., 3] = np.clip(np.round(cov * 255), 0, 255)
+    return a
 
 
-def caption(img, freq, font, text_fn, ink_cols):
-    """the sign and the frequency under the radio, as stock's"""
-    a, b = ink_cols(font, CAPTION_WIDEST)
-    total = 20 + CAPTION_GAP + (b - a + 1)
-    x0 = int(round(240 - total / 2))
-    put_sign(img, waves((20, 16)), x0, CAPTION_TOP + 1, (255, 255, 255))
-    text_fn(img, font, x0 + 20 + CAPTION_GAP, CAPTION_TOP, freq, (255, 255, 255))
+# ---- the Radio screen ------------------------------------------------------------------------------------------
+# After stock's as the owner's photos show it (rectified; places to a pixel or two, colours the photo's divided by
+# its white, the digits, and rounded, so rough). In the backdrop: the title bar rows 0-18 grey from light at the
+# top to dark at its foot, row 19 a lighter line, a soft shadow on the ground under it; the ground rows 20-198
+# pale blue, lighter at the top; row 199 a half step, row 200 a light line, rows 201-203 a grey bevel, rows
+# 204-239 dark grey brightening downwards, the band the dial shows on while it tunes. The firmware draws the
+# frequency, its reflection and the dial (apps/radio/radio_skin.c, UI_METRIC_RADIO_7G); the skin the title, the
+# sign or pause, the battery and the station's text
+SCREEN_GROUND = ((221, 243, 251), (188, 215, 234))                 # rows 20 and 198
+SCREEN_BAR = (200, 101, 133)                                       # grey: row 0, row 18, row 19
+SCREEN_BAR_SHADOW = (0.76, 0.89, 0.96)                             # the ground's rows 20-22 under the bar
+SCREEN_BAND = [(200, (238, 238, 238)), (201, (200, 200, 200)), (202, (172, 172, 172)), (203, (168, 168, 168))]
+SCREEN_BAND_DARK = (204, 56, 239, 150)                             # row, grey ... row, grey
+SCREEN_SIGN = (262, 2)                                             # the sign's 20 x 17, its right edge at 282
+SCREEN_INK = (240, 240, 240)                                       # the sign's and pause's white
 
 
-def title_sign(img, x_right, dark=False):
-    """the radio's sign in a title bar, its right edge at x_right: blue on the light bar (main menu), white on the
-    Radio screen's dark one, there standing on a small tower down to the bar's foot (stock's has legs there)"""
-    if dark:
-        put_sign(img, waves((20, 17), dot=1.7, radii=(4.2, 8.0), stroke=1.6, span=56, tower=(8.5, 5.5, 1.3)),
-                 x_right - 20, 2, (240, 240, 240))
-    else:
-        put_sign(img, waves((17, 12), dot=1.4, radii=(3.8, 6.6), stroke=1.25), x_right - 17, 4, (58, 150, 222))
+def screen_backdrop():
+    """(240, 320, 3) floats"""
+    img = np.zeros((240, 320, 3))
+    top, foot, line = SCREEN_BAR
+    for y in range(19):
+        img[y] = round(top + (foot - top) * y / 18)
+    img[19] = line
+    a, b = np.array(SCREEN_GROUND, float)
+    for y in range(20, 199):
+        img[y] = np.round(a + (b - a) * (y - 20) / 178)
+    for i, f in enumerate(SCREEN_BAR_SHADOW):
+        img[20 + i] = np.round(img[20 + i] * f)
+    img[199] = np.round((img[198] + 238) / 2)
+    for y, c in SCREEN_BAND:
+        img[y] = c
+    y0, l0, y1, l1 = SCREEN_BAND_DARK
+    for y in range(y0, y1 + 1):
+        img[y] = round(l0 + (l1 - l0) * (y - y0) / (y1 - y0))
+    return img
+
+
+def battery_white(fill, red=False, charging=False):
+    """the main menu's battery (26 x 13) for the dark bar: a white frame, a light grey ring inside it, the charge
+    white (red at its lowest) over a dark inside, fill of its 20 columns; (13, 26, 4) uint8"""
+    a = np.zeros((13, 26, 4), np.uint8)
+    a[0:12, 0:24] = (246, 246, 246, 255)
+    a[1:11, 1:23] = (214, 214, 214, 255)
+    a[2:10, 2:22] = (64, 64, 64, 255)
+    n = 20 if charging else max(0, min(20, fill))
+    a[2:10, 2:2 + n] = (236, 70, 60, 255) if red else (250, 250, 250, 255)
+    a[4:8, 24] = (228, 228, 228, 255)
+    a[4:8, 25] = (200, 200, 200, 255)
+    for x, y in ((0, 0), (23, 0), (0, 11), (23, 11)):
+        a[y, x, 3] = 150
+    if charging:
+        # the bolt of the main menu's, dark on the charge
+        k = 8
+        im = Image.new('L', (20 * k, 8 * k), 0)
+        pts = [(11.7, 0.5), (7.7, 4.9), (10.2, 4.9), (8.6, 8.5), (13.4, 3.6), (10.9, 3.6), (12.8, 0.5)]
+        ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in pts], fill=255)
+        bolt = np.asarray(im.resize((20, 8), Image.LANCZOS), float)[..., None] / 255
+        body = a[2:10, 2:22, :3].astype(float)
+        a[2:10, 2:22, :3] = np.clip(np.round(body * (1 - bolt) + np.array((56, 56, 56)) * bolt), 0, 255)
+    return a
+
+
+def screen_status():
+    """the title bar's sign while the radio plays, and pause in standby, white: (17, 20, 4) uint8 each, at
+    SCREEN_SIGN; pause's two bars 4 px wide, 3 apart, 12 rows (rows 4-15), ending where the sign does"""
+    # on a small tower down to the bar's foot (stock's has legs there)
+    sign = sign_rgba(waves((20, 17), dot=1.7, radii=(4.2, 8.0), stroke=1.6, span=56, tower=(8.5, 5.5, 1.3)),
+                     SCREEN_INK)
+    pause = np.zeros((17, 20, 4), np.uint8)
+    for left in (9, 16):
+        pause[2:14, left:left + 4] = SCREEN_INK + (255,)
+    return [sign, pause]
+
+
+def title_sign_rgba():
+    """the title bar's sign while the radio is on, blue, 17 x 12, its right edge where the play glyph's tip is
+    (at 122 over the main menu): (12, 17, 4) uint8"""
+    return sign_rgba(waves((17, 12), dot=1.4, radii=(3.8, 6.6), stroke=1.25), (58, 150, 222))
+
+
+def caption_sign_rgba():
+    """the pane's caption's sign, white, 20 x 16: (16, 20, 4) uint8"""
+    return sign_rgba(waves((20, 16)), (255, 255, 255))

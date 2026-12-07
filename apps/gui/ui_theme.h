@@ -426,6 +426,12 @@ enum ui_metric {
        kind the theme reads 0 for this and the capsule, and has Classic's
        bar. 0 the capsule stays */
     UI_METRIC_SCROLLBAR_FADE,
+    /* 1: the radio's screen as a stock iPod classic's (radio_skin.c):
+       "MHz" closer to the digits, a mirrored reflection of both under them
+       with a faint shadow at their foot, and the dial a tick each MHz on a
+       dotted line, numbered under it, the needle the dial's whole height:
+       Classic (7G)'s; 0 RockWheel's */
+    UI_METRIC_RADIO_7G,
     UI_METRIC_COUNT
 };
 

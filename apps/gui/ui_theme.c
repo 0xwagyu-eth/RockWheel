@@ -591,8 +591,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        alone. A setting's value in stock's blue; no Colour row, nor colours
        of the cover. Now Playing's cover turned as stock's, with an Angled
        Cover of its own that is on at first. Its Music pane the albums'
-       pictures one after another, as stock's. Its dark look is its light
-       one (CLASSIC7G_LOOK) */
+       pictures one after another, as stock's, and its radio's screen as
+       stock's. Its dark look is its light one (CLASSIC7G_LOOK) */
     [UI_THEME_CLASSIC_7G] = {
         .look = {
             CLASSIC7G_LOOK,
@@ -662,6 +662,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
             /* stock's motion, under its own title bar (classic5g_power.c) */
             [UI_METRIC_COVERFLOW_STOCK]      = 1,
+            [UI_METRIC_RADIO_7G]             = 1,
         },
         /* Scrollbar 5G's, Classic's bar: its thumb, on its track (the look's
            scrollbar_track, Classic's too) */

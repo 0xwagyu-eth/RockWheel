@@ -8,8 +8,8 @@
 %wd
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
-%?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%Vd(playpw)|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%Vd(playw)>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%Vd(tpnh)%Vd(moonph)|%Vd(tph)>%Vd(levelh)%Vd(playph)|%?nN<%Vd(tnh)%Vd(moonh)|%Vd(th)>%Vd(playh)>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiofreq)>>>
+%?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%?mh<%Vd(playpw)|%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>>|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%?mh<%Vd(playw)|%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%Vd(tpnh)%Vd(moonph)|%Vd(tph)>%Vd(levelh)%?mh<%Vd(playph)|%?if(%mp, =, 8)<%Vd(radioph)|%Vd(playph)>>|%?nN<%Vd(tnh)%Vd(moonh)|%Vd(th)>%?mh<%Vd(playh)|%?if(%mp, =, 8)<%Vd(radioh)|%Vd(playh)>>>%Vd(bath)>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)>>>
 %Vi(wide,0,20,320,220,1)%Vf(000000)%Vb(FFFFFF)
 %Vi(half,0,20,160,220,1)%Vf(000000)%Vb(FFFFFF)
 %XW(Wide Backdrop.bmp)
@@ -17,6 +17,7 @@
 %xl(P,Status Playing.bmp,0,0,2)
 %xl(h,Status Hold.bmp,3,1)
 %xl(N,Status Night.bmp,0,0)
+%xl(rtb,Status Radio.bmp,0,0)
 # the bar across the screen
 %Vl(tw,6,1,259,17,2)%Vf(000000)
 %al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
@@ -34,6 +35,10 @@
 %?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
 %Vl(playpw,237,1,16,16,-)
 %?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
+%Vl(radiow,265,4,17,12,-)
+%xd(rtb)
+%Vl(radiopw,233,4,17,12,-)
+%xd(rtb)
 %Vl(moonw,254,2,13,14,-)
 %xd(N)
 %Vl(moonpw,222,2,13,14,-)
@@ -55,6 +60,10 @@
 %?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
 %Vl(playph,77,1,16,16,-)
 %?mh<%xd(h)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>>
+%Vl(radioh,105,4,17,12,-)
+%xd(rtb)
+%Vl(radioph,73,4,17,12,-)
+%xd(rtb)
 %Vl(moonh,94,2,13,14,-)
 %xd(N)
 %Vl(moonph,62,2,13,14,-)
@@ -94,12 +103,19 @@
 %xd(shuffle)
 %Vl(shufflecount,166,187,148,24,1)%Vf(ffffff)
 %ac%ns
-# the radio: its icon and the frequency
+# the radio: its icon; under it the sign and the frequency, set from its left in a box as wide as
+# "108.0", the pair in the middle of the pane as if it were that; the station's name (its own, else a
+# favourite's) under them
 %xl(R,Radio Icon.bmp,0,0)
 %Vl(radioicon,176,56,136,116,-)
 %xd(R)
-%Vl(radiofreq,166,179,148,24,1)%Vf(ffffff)
-%ac%tf MHz
+%xl(rsg,Radio Sign.bmp,0,0)
+%Vl(radiosign,206,204,20,16,-)
+%xd(rsg)
+%Vl(radiofreq,231,200,47,24,1)%Vf(ffffff)
+%aL%tf
+%Vl(radioname,166,222,148,17,2)%Vf(ffffff)
+%s%ac%?ty<%ty|%?Tn<%Tn|>>
 # Music: the slideshow of the albums' pictures, or the note and the songs without any
 %Vl(slideshow,160,0,160,240,-)
 # the note, with the library's songs under it while nothing plays
