@@ -3305,9 +3305,17 @@ static int highlights_page(void)
                     redraw = true;
                 }
                 break;
+            /* Select and the iPod's own Next show the next story, round
+               from the last, its Previous the one before, round from the
+               first, as About's cards do: unlike in a list, here they skip
+               no track (a remote's still do, above) */
             case ACTION_STD_OK:
-                /* the next, round from the last, as About's cards */
+            case ACTION_LIST_SKIPNEXT:
                 story = (story + 1) % n_stories;
+                redraw = true;
+                break;
+            case ACTION_LIST_SKIPPREV:
+                story = (story + n_stories - 1) % n_stories;
                 redraw = true;
                 break;
             case ACTION_LIST_PLAYPAUSE:
@@ -3321,10 +3329,6 @@ static int highlights_page(void)
                     else
                         ret = GO_TO_PREVIOUS_MUSIC;
                 }
-                break;
-            case ACTION_LIST_SKIPNEXT:
-            case ACTION_LIST_SKIPPREV:
-                gui_list_skip_track(action);
                 break;
             case ACTION_STD_CANCEL:
                 transition_begin(TRANSITION_BACK);
