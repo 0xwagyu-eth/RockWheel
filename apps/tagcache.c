@@ -13791,9 +13791,11 @@ void tagcache_covers_changed(bool changed)
    for, as copied there by hand: FLAC, which Finder doesn't take. Called once
    the computer has let go of the disk. */
 /* Q_SYNCED or Q_CHECK_OUTSIDE posted by tagcache_check_sync() and not taken
-   yet: USB's wait for the disconnection drops it, and the phase it set
-   would stay, no check nor import of a sync running again until a reboot.
-   The fingerprint's walk before the post yields, so USB can come between. */
+   yet: USB's wait for the disconnection drops one posted before that, and
+   the phase it set would stay, no check nor import of a sync running again
+   until a reboot. The fingerprint's walk before the post yields, so USB can
+   come between. One posted after the disconnection, before this thread ran
+   again, is still queued after the wait, and runs next. */
 static volatile bool check_owed;
 
 bool tagcache_check_sync(void)
@@ -13849,7 +13851,8 @@ bool tagcache_check_sync(void)
 
 #ifdef TAGCACHE_SORT_FIELDS
 /* Q_RESORT posted and not taken yet: USB's wait for the disconnection drops
-   it, and the phase it set would stay */
+   one posted before that, and the phase it set would stay; one posted after
+   it is still queued, and runs next */
 static volatile bool resort_owed;
 
 /* The menu language has other alphabets first than the database was sorted
@@ -14350,10 +14353,10 @@ static void tagcache_thread(void)
 #ifdef TAGCACHE_SORT_FIELDS
             case Q_RESORT:
                 /* for the menu language, as after a sync: in memory again
-                   before the screen goes, for the caches made then. Not
-                   when USB has taken it back meanwhile (resort_owed cleared
-                   after the wait): the post-USB check sorts then, under its
-                   screen */
+                   before the screen goes, for the caches made then. Owed
+                   whenever it is taken: the post-USB block lets go only of
+                   a post the wait dropped, and leaves one still queued owed.
+                   The test is a guard only */
                 if (!resort_owed)
                     break;
                 resort_owed = false;
@@ -14489,8 +14492,18 @@ static void tagcache_thread(void)
                 /* and a check or an import of a sync, its post dropped too:
                    its phase let go, and the check after USB, owed to the
                    main menu should this session's own work have found the
-                   phase still set, runs it */
-                if (check_owed)
+                   phase still set, runs it. A post still queued was made
+                   after the disconnection, by the check after USB
+                   (usb_after_work()) come before this thread ran again: not
+                   dropped, it runs next, under its screen. Let go, that
+                   screen left at once and the check ran behind the menu. */
+                static const long check_posts[][2] = {
+                    { Q_SYNCED, Q_SYNCED },
+                    { Q_CHECK_OUTSIDE, Q_CHECK_OUTSIDE },
+                };
+                if (check_owed
+                    && !queue_peek_ex(&tagcache_queue, NULL,
+                                      ARRAYLEN(check_posts) - 1, check_posts))
                 {
                     check_owed = false;
                     set_import_phase(TAGCACHE_IMPORT_NONE);
@@ -14501,8 +14514,10 @@ static void tagcache_thread(void)
 #ifdef TAGCACHE_SORT_FIELDS
                 /* and the sort for the menu language, its post dropped too:
                    its phase let go, the check after USB sorts it, as the
-                   menu shows next */
-                if (resort_owed)
+                   menu shows next. One still queued runs next, as above */
+                if (resort_owed
+                    && !queue_peek_ex(&tagcache_queue, NULL, 0,
+                                      QPEEK_FILTER1(Q_RESORT)))
                 {
                     resort_owed = false;
                     set_import_phase(TAGCACHE_IMPORT_NONE);
