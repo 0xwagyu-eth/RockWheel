@@ -3381,7 +3381,14 @@ static int highlights_page(void)
 static int prepare(void)
 {
     bool stopped;
-    switch (history_request(&stopped))
+    const int request = history_request(&stopped);
+    /* The check that the report is up to date reads every plays file, on
+       an iPod after the disk has spun up if it slept, and making it stops
+       the music first: longer than the slide into the screen waits for it
+       (transition.c), past which the screen would show without one. It
+       waits as long again from here, for the screen drawn next */
+    transition_wait(HZ / 2);
+    switch (request)
     {
         case HISTORY_REQUEST_FRESH:
             return 0;
@@ -3476,6 +3483,9 @@ static int run(void)
         }
         if (!load_entry())
             return GO_TO_PREVIOUS;
+        /* and for the entry's rows, read from each year's files, as coming
+           back from Now Playing too */
+        transition_wait(HZ / 2);
         if (n_scopes == 0)
         {
             depth = 0;
