@@ -24,6 +24,8 @@
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
 #   make -C tests check-ata      what a drive's IDENTIFY says of flash,
 #                                against BASE's rules (ata/ref)
+#   make -C tests check-mount    disk.c's mount of disk images against
+#                                BASE's, on the classic, Video and photo
 #   make -C tests check-lines    the playlists' line reader against the loops
 #                                it replaced
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -101,9 +103,9 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 
 .PHONY: all check check-keys check-itunesdb check-covers check-noise \
 	check-codecs \
-	check-wheel check-disk check-ata check-lines check-panic check-hang \
-	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback check-compilations clean
+	check-wheel check-disk check-ata check-mount check-lines check-panic \
+	check-hang check-fw check-orders check-bar check-iap check-iap2 \
+	check-usblog check-usbfallback check-compilations clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -113,9 +115,9 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 
 check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
-	check-compilations check-disk check-ata check-lines check-panic \
-	check-hang check-fw check-orders check-bar check-iap check-iap2 \
-	check-usblog check-usbfallback
+	check-compilations check-disk check-ata check-mount check-lines \
+	check-panic check-hang check-fw check-orders check-bar check-iap \
+	check-iap2 check-usblog check-usbfallback
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -374,6 +376,43 @@ $(BUILD)/ata/test_ata_flash: $(TESTS)/ata/test_ata_flash.c \
 check-ata: $(BUILD)/ata/test_ata_flash
 	@$(PYTHON) -I -B $(TESTS)/ata/make_ref.py --check > /dev/null
 	@$(BUILD)/ata/test_ata_flash
+
+# disk.c's disk_mount_all() against BASE's (mount/make_ref.py takes it out of
+# git into the build) over disk images, in the classic's, the Video's and
+# the photo's configuration, firmware and bootloader (mount/include/config.h);
+# each disk.c's functions renamed, both in one test (mount/mount_unit.c)
+MOUNT_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror $(SANITIZE) \
+	-I$(TESTS)/mount/include -I$(TESTS)/mount -I$(ROOT)/firmware/export
+MOUNT_CONFIGS := classic classic-bl video video-bl photo photo-bl
+MOUNT_DEF_classic    := -DMOUNT_CLASSIC
+MOUNT_DEF_classic-bl := -DMOUNT_CLASSIC -DBOOTLOADER
+MOUNT_DEF_video      := -DMOUNT_VIDEO
+MOUNT_DEF_video-bl   := -DMOUNT_VIDEO -DBOOTLOADER
+MOUNT_DEF_photo      := -DMOUNT_PHOTO
+MOUNT_DEF_photo-bl   := -DMOUNT_PHOTO -DBOOTLOADER
+MOUNT_DEPS := $(TESTS)/mount/test_mount.c $(TESTS)/mount/mount_unit.c \
+	$(TESTS)/mount/mount_impl.h $(wildcard $(TESTS)/mount/include/*.h) \
+	$(ROOT)/firmware/common/disk.c $(ROOT)/firmware/export/disk.h \
+	$(ROOT)/firmware/export/mv.h $(BUILD)/mount/disk_ref.c
+
+$(BUILD)/mount/disk_ref.c: $(TESTS)/mount/make_ref.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< $@
+
+$(BUILD)/mount/test_mount_%: $(MOUNT_DEPS)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(MOUNT_CFLAGS) $(MOUNT_DEF_$*) -DMOUNT_PFX=ref_ \
+		-DMOUNT_LABEL=\"ref\" -DDISK_SOURCE=\"$(BUILD)/mount/disk_ref.c\" \
+		-c $(TESTS)/mount/mount_unit.c -o $@-ref.o
+	@$(HOST_CC) $(MOUNT_CFLAGS) $(MOUNT_DEF_$*) -DMOUNT_PFX=new_ \
+		-DMOUNT_LABEL=\"new\" \
+		-DDISK_SOURCE=\"$(ROOT)/firmware/common/disk.c\" \
+		-c $(TESTS)/mount/mount_unit.c -o $@-new.o
+	@$(HOST_CC) $(MOUNT_CFLAGS) $(MOUNT_DEF_$*) -DCONFIG_NAME=\"$*\" \
+		$(TESTS)/mount/test_mount.c $@-ref.o $@-new.o -o $@
+
+check-mount: $(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c))
+	@$(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c) &&) true
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by
