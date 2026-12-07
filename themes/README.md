@@ -3,8 +3,7 @@
 The themes for the iPod Video (320x240), each kept here in the layout it is
 installed in (`<theme>/.rockbox/...`): iClassic Square, which Settings calls
 Classic, Classic (5G), Classic (7G), Modern, Neo and Dieter. Each but Classic
-(5G) and Classic (7G) has a dark version beside it; Dark Theme shows their
-light ones.
+(5G) has a dark version beside it; Dark Theme shows its light one.
 
 Classic (7G) is on the Video alone as yet; the iPod photo shows Classic for
 it. The iPod photo's 220x176 screen has each other theme's own skins, in
@@ -189,8 +188,9 @@ after a change, in this order:
   firmware gives it to all that is drawn over the pane, last, as the screen
   goes to the display (`UI_METRIC_PANE_SHADOW`).
 
-Classic (7G)'s skins and pictures, and the glyphs the firmware draws in it, are
-all written by `make_classic7g_theme.py` (see `Classic-7G/README.md`).
+Classic (7G)'s skins and pictures, light and dark, and the glyphs the firmware
+draws in it, are all written by `make_classic7g_theme.py` (see
+`Classic-7G/README.md`).
 Dieter's skins, pictures and the glyphs the firmware draws in it are all written by
 `make_dieter_theme.py` (see `Dieter/README.md`).
 Modern's and Neo's skins, light and dark, are written by `make_modern_theme.py`

@@ -803,12 +803,13 @@ static int capsule_edge(int capsule)
 
 /* UI_METRIC_SCROLLBAR_FADE's thumb, a stock iPod classic's as firmware
    2.0.5's frames show it: at least 38 px, a pixel from the list's end, over
-   the rows, which it darkens as its grey darkens white (multiplied), its
-   ends round by how much of each of their 3 rows' pixels it takes. It stays
-   THUMB_HOLD after the list opens or its rows, selection or top move (list.h
-   list_thumb_forget()), then fades
-   in THUMB_STEPS even steps over THUMB_FADE, the last one gone; each step
-   the whole list drawn again (list.c gui_synclist_do_button()) */
+   the rows, which it darkens as its grey darkens white (multiplied), or in
+   a dark look lightens as much (thumb_draw()), its ends round by how much
+   of each of their 3 rows' pixels it takes. It stays THUMB_HOLD after the
+   list opens or its rows, selection or top move (list.h
+   list_thumb_forget()), then fades in THUMB_STEPS even steps over
+   THUMB_FADE, the last one gone; each step the whole list drawn again
+   (list.c gui_synclist_do_button()) */
 #define THUMB_HOLD  (HZ * 42 / 100)
 #define THUMB_FADE  (HZ * 45 / 100)
 #define THUMB_STEPS 3
@@ -899,6 +900,9 @@ static void thumb_draw(const struct gui_synclist *list,
     const int dark_r = 255 - RGB_UNPACK_RED(grey);
     const int dark_g = 255 - RGB_UNPACK_GREEN(grey);
     const int dark_b = 255 - RGB_UNPACK_BLUE(grey);
+    /* on a dark look's ground it lightens the rows instead, as its grey
+       lightens black (screen): over the dark list as much as over white */
+    const bool lighten = ui_theme_dark();
     for (int j = 0; j < h; j++)
     {
         const int sy = vp->y + y + j;
@@ -917,9 +921,14 @@ static void thumb_draw(const struct gui_synclist *list,
             const int r = RGB_UNPACK_RED(under);
             const int g = RGB_UNPACK_GREEN(under);
             const int b = RGB_UNPACK_BLUE(under);
-            *fb = FB_RGBPACK(r - r * dark_r * a / (255 * 256),
-                             g - g * dark_g * a / (255 * 256),
-                             b - b * dark_b * a / (255 * 256));
+            if (lighten)
+                *fb = FB_RGBPACK(r + (255 - r) * (255 - dark_r) * a / (255 * 256),
+                                 g + (255 - g) * (255 - dark_g) * a / (255 * 256),
+                                 b + (255 - b) * (255 - dark_b) * a / (255 * 256));
+            else
+                *fb = FB_RGBPACK(r - r * dark_r * a / (255 * 256),
+                                 g - g * dark_g * a / (255 * 256),
+                                 b - b * dark_b * a / (255 * 256));
         }
     }
 }

@@ -141,17 +141,22 @@ static void draw_runs(const unsigned short *w)
 /* black, with its cell's top left at x, y, in every language: the whole
    screen's viewport is aligned right in Arabic and Hebrew, which would
    mirror x, and the art isn't mirrored */
-static void text_at(const char *s, int font, int x, int y)
+static void text_in(const char *s, int font, int x, int y, unsigned ink)
 {
     struct viewport *vp = lcd_current_viewport;
     const unsigned int flags = vp->flags;
     vp->flags &= ~VP_FLAG_ALIGNMENT_MASK;
     lcd_setfont(font);
     lcd_set_drawmode(DRMODE_FG);
-    lcd_set_foreground(LCD_BLACK);
+    lcd_set_foreground(ink);
     lcd_putsxy(x, y, (const unsigned char *)s);
     lcd_set_drawmode(DRMODE_SOLID);
     vp->flags = flags;
+}
+
+static void text_at(const char *s, int font, int x, int y)
+{
+    text_in(s, font, x, y, LCD_BLACK);
 }
 
 /* with its middle at the screen's */
@@ -275,46 +280,48 @@ static fb_data rgb565(unsigned short c)
     return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
 }
 
-/* Classic (7G)'s, as its skin has it across the screen: its rows, the
-   battery, play or pause and the title from the left of its room, or from
-   the right in Arabic and Hebrew, in the skin's font, which it has loaded
-   (or the one given). The viewport's font as it was after: Cover Flow
-   writes its names in it */
+/* Classic (7G)'s, as its skin has it across the screen, in the look Dark
+   Theme gives (Classic-7G-Dark.sbs's when on): its rows, the battery, play
+   or pause and the title from the left of its room, or from the right in
+   Arabic and Hebrew, in the skin's font, which it has loaded (or the one
+   given). The viewport's font as it was after: Cover Flow writes its names
+   in it */
 static void title_bar_7g(const char *s, int font, int state)
 {
+    const struct classic7g_bar *look =
+        &classic7g_bar_looks[global_settings.dark_theme ? 1 : 0];
     for (int y = 0; y < CLASSIC7G_BAR_ROWS; y++)
     {
         fb_data four[4];
         for (int q = 0; q < 4; q++)
-            four[q] = rgb565(classic7g_bar_rows[y][q]);
+            four[q] = rgb565(look->rows[y][q]);
         fb_data *p = FBADDR(0, y);
         for (int x = 0; x < LCD_WIDTH; x++)
             p[x] = four[x & 3];
     }
     if (state & BAR_CHARGING)
-        draw_runs(classic7g_bar_charging);
+        draw_runs(look->charging);
     else if (state & BAR_CHARGED)
-        draw_runs(classic7g_bar_charged);
+        draw_runs(look->charged);
     else
     {
         const int level = state >> BAR_LEVEL_SHIFT;
         const int fill = classic7g_battery_fill[level];
-        const unsigned short *tone = level <= 2 ? CLASSIC7G_BATTERY_RED
-                                                : CLASSIC7G_BATTERY_GREEN;
-        draw_runs(classic7g_bar_battery);
+        const unsigned short *tone = level <= 2 ? look->red : look->green;
+        draw_runs(look->battery);
         for (int row = 0; row < 10; row++)
         {
             fb_data *p = FBADDR(CLASSIC7G_BATTERY_X, CLASSIC7G_BATTERY_Y + row);
             for (int x = 0; x < CLASSIC7G_BATTERY_COLS; x++)
                 p[x] = rgb565(x < fill ? tone[row]
-                              : x == fill ? CLASSIC7G_BATTERY_END[row]
-                              : CLASSIC7G_BATTERY_EMPTY[row]);
+                              : x == fill ? look->end[row]
+                              : look->empty[row]);
         }
     }
     if (state & BAR_PLAYING)
-        draw_runs(classic7g_bar_play);
+        draw_runs(look->play);
     else if (state & BAR_PAUSED)
-        draw_runs(classic7g_bar_pause);
+        draw_runs(look->pause);
     const int own = font_find(FONT_DIR "/" CLASSIC7G_TITLE_FONT);
     if (own >= 0)
         font = own;
@@ -323,9 +330,11 @@ static void title_bar_7g(const char *s, int font, int state)
     fit(fitted, sizeof(fitted), s, font, CLASSIC7G_TITLE_ROOM);
     font_getstringsize(fitted, &width, NULL, font);
     const int vp_font = lcd_current_viewport->font;
-    text_at(fitted, font, lang_is_rtl() ? CLASSIC7G_TITLE_X + CLASSIC7G_TITLE_ROOM - width
+    text_in(fitted, font, lang_is_rtl() ? CLASSIC7G_TITLE_X + CLASSIC7G_TITLE_ROOM - width
                                         : CLASSIC7G_TITLE_X,
-            CLASSIC7G_TITLE_Y);
+            CLASSIC7G_TITLE_Y,
+            LCD_RGBPACK((look->ink >> 11) * 255 / 31, ((look->ink >> 5) & 63) * 255 / 63,
+                        (look->ink & 31) * 255 / 31));
     lcd_setfont(vp_font);
 }
 #endif

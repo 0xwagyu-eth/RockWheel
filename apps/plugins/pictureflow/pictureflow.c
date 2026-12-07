@@ -7582,7 +7582,7 @@ static bool init(void)
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G)'s look, light with Dark Theme too until it has a dark
        one of its own: on the iPod photo too, without the stock motion; and
-       Classic (7G)'s, the same as yet */
+       Classic (7G)'s, light or dark by the look Dark Theme gives it */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
 #ifdef UI_THEME_HAS_CLASSIC_7G
         || rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G

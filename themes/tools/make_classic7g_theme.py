@@ -29,6 +29,11 @@ Now Playing is Classic's (iClassic-Square.wps), with this theme's title bar
 and bar and an explicit song's E badge after its name: its texts, views and
 pictures as yet.
 
+The dark look, Dark Theme's, is made from the light one here too, by
+Classic Dark's rule (make_dark_theme.py): wps/Classic-7G-Dark.sbs, .wps and
+.fms, backdrops/Classic7G_bd_dark.bmp and the pictures in
+wps/Classic-7G-Dark, the main menu's pane's among them as they are.
+
 Needs Pillow and numpy.
 """
 import argparse
@@ -48,6 +53,7 @@ import classic7g_photos as PHOTOS  # noqa: E402
 import classic7g_radio as RADIO  # noqa: E402
 import classic7g_shuffle as SHUFFLE  # noqa: E402
 import make_classic5g_theme as C5  # noqa: E402
+import make_dark_theme as MD  # noqa: E402
 import make_pane_shadow as PS  # noqa: E402
 from classic5g_art import dither565, lock  # noqa: E402
 from merge_fonts import Fnt, ink  # noqa: E402
@@ -57,6 +63,8 @@ ROOT = os.path.join(THEMES, 'Classic-7G', '.rockbox')
 NAME = 'Classic-7G'
 WPS = os.path.join(ROOT, 'wps')
 ART = os.path.join(WPS, NAME)
+DARK_NAME = NAME + '-Dark'
+DARK_ART = os.path.join(WPS, DARK_NAME)
 FONTS = os.path.join(THEMES, 'fonts', '.rockbox', 'fonts')
 CLASSIC = os.path.join(THEMES, 'iClassic-Square', '.rockbox', 'wps')
 GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_glyphs.h')
@@ -165,15 +173,19 @@ def backdrops():
     # there is none, turned and with its reflection (skin_display.c draw_backdrop_placeholder()). Under it the
     # ground alone: the firmware draws the cover's reflection into this picture there, under the times and the
     # views' bars, which draw their own track (Bar Track.bmp)
-    classic = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', 'iClassic_bg.bmp'))
-                         .convert('RGB')).astype(float)
+    place_tile(wide, os.path.join(CLASSIC, 'iClassic-Square'))
+    write16('Now Playing.bmp', wide)
+
+
+def place_tile(img, folder):
+    """Classic's note on its tile, from the iClassic_bg.bmp in folder, into img where a cover goes"""
+    classic = np.asarray(Image.open(os.path.join(folder, 'iClassic_bg.bmp')).convert('RGB')).astype(float)
     nx, ny, n = NP_COVER
     cx, cy = CLASSIC_COVER
     # its RGB565 values as floats that write16's dither keeps, wherever the tile goes
     tile = classic[cy:cy + n, cx:cx + n].astype(int)
     levels = np.stack([tile[..., 0] >> 3, tile[..., 1] >> 2, tile[..., 2] >> 3], -1)
-    wide[ny:ny + n, nx:nx + n] = levels * (255.0 / np.array([31, 63, 31]))
-    write16('Now Playing.bmp', wide)
+    img[ny:ny + n, nx:nx + n] = levels * (255.0 / np.array([31, 63, 31]))
 
 
 # the battery's frames: charging (twice, as Classic's), charged, then its levels 0 to 20
@@ -181,16 +193,20 @@ BATTERY_FRAMES = [A.battery(22, charging=True)] * 2 + [A.battery(22)] + \
     [A.battery(round(22 * i / 20), red=i <= 2) for i in range(21)]
 
 
-def bar_pictures():
-    C5.write_bmp32(os.path.join(ART, 'Status Battery.bmp'), BATTERY_FRAMES)
-    # play and pause drawn into the bar at the play glyph's place (its box from 2 px up and left)
+def playing_frames(bar):
+    """play and pause drawn into the bar (20, W, 3) at the play glyph's place, its box from 2 px up and left"""
     frames = []
     for draw in (A.draw_play, A.draw_pause):
-        bar = A.title_bar(W)
+        b = bar.copy()
         x0 = W - 49
-        draw(bar, x0, 3)
-        frames.append(dither565(bar[1:1 + A.GLYPH_BOX, x0 - 2:x0 - 2 + A.GLYPH_BOX], x0 - 2, 1))
-    C5.write_bmp16(os.path.join(ART, 'Status Playing.bmp'), rows_of(np.concatenate(frames)))
+        draw(b, x0, 3)
+        frames.append(dither565(b[1:1 + A.GLYPH_BOX, x0 - 2:x0 - 2 + A.GLYPH_BOX], x0 - 2, 1))
+    return np.concatenate(frames)
+
+
+def bar_pictures():
+    C5.write_bmp32(os.path.join(ART, 'Status Battery.bmp'), BATTERY_FRAMES)
+    C5.write_bmp16(os.path.join(ART, 'Status Playing.bmp'), rows_of(playing_frames(A.title_bar(W))))
     C5.write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [lock()])
     C5.write_bmp32(os.path.join(ART, 'Status Night.bmp'), [C5.MOON])
     C5.write_bmp32(os.path.join(ART, 'Status Radio.bmp'), [RADIO.title_sign_rgba()])
@@ -798,75 +814,255 @@ def glyphs_h():
 
 def bar_h():
     """Cover Flow's title bar as the skin's across the screen with neither Battery Percentage nor Night Mode
-    (bar_lines()), for classic5g_power.c: its rows' dither, which repeats every 4 px; the battery and the play
-    and pause glyphs as runs over it (make_classic5g_theme.py runs()), each as the skin shows it; the battery's
-    inside by its level, as BATTERY_FRAMES has it"""
+    (bar_lines()), for classic5g_power.c, in the light look and the dark one: its rows' dither, which repeats
+    every 4 px; the battery and the play and pause glyphs as runs over it (make_classic5g_theme.py runs()), each
+    as the skin shows it; the battery's inside by its level, as BATTERY_FRAMES has it; the title's ink"""
     L = bar_layout(W)
-    flat = A.title_bar(W)
-    ground = dither565(flat)
-    assert (ground == np.tile(ground[:, :4], (1, W // 4, 1))).all()
-
-    def over_bar(icon, x, y):
-        img = ground.copy()
-        h, w = icon.shape[:2]
-        part = img[y:y + h, x:x + w]
-        opaque = icon[..., 3:] == 255
-        assert ((icon[..., 3] == 0) | (icon[..., 3] == 255)).all()
-        img[y:y + h, x:x + w] = np.where(opaque, np.stack([np.asarray(C5.to565(c)) for c in
-                                                           icon[..., :3].reshape(-1, 3)]).reshape(h, w, 3), part)
-        return C5.runs(img, ground)
-
-    def glyph(draw):
-        g = flat.copy()
-        draw(g, L['play'][0] + 2, 3)
-        return C5.runs(dither565(g), ground)
-
     bx, by = L['bat'], 3
-    words = [('charging', 'the battery charging', over_bar(A.battery(22, charging=True), bx, by)),
-             ('charged', 'the battery charged', over_bar(A.battery(22), bx, by)),
-             ('battery', 'the battery, its inside drawn over it by its level', over_bar(A.battery(0), bx, by)),
-             ('play', 'the play glyph', glyph(A.draw_play)),
-             ('pause', 'the pause glyph', glyph(A.draw_pause))]
     hex16 = lambda vals: ' '.join('0x%04x,' % int(v) for v in vals)
+
+    def look(dark):
+        flat = dark_title_bar(W) if dark else A.title_bar(W)
+        ground = dither565(flat)
+        assert (ground == np.tile(ground[:, :4], (1, W // 4, 1))).all()
+        bat = (lambda *a, **k: dark_rgba(A.battery(*a, **k))) if dark else A.battery
+
+        def over_bar(icon, x, y):
+            img = ground.copy()
+            h, w = icon.shape[:2]
+            part = img[y:y + h, x:x + w]
+            opaque = icon[..., 3:] == 255
+            assert ((icon[..., 3] == 0) | (icon[..., 3] == 255)).all()
+            img[y:y + h, x:x + w] = np.where(opaque, np.stack([np.asarray(C5.to565(c)) for c in
+                                                               icon[..., :3].reshape(-1, 3)]).reshape(h, w, 3),
+                                             part)
+            return C5.runs(img, ground)
+
+        def glyph(draw):
+            g = flat.copy()
+            draw(g, L['play'][0] + 2, 3)
+            return C5.runs(dither565(g), ground)
+
+        empty = bat(0)
+        full_green, full_red = bat(22), bat(22, red=True)
+        tones = {name: [C5.rgb565([[C5.to565(img[1 + y, 1 + col, :3])]])[0][0] for y in range(10)]
+                 for name, img, col in (('green', full_green, 0), ('red', full_red, 0), ('end', empty, 0),
+                                        ('empty', empty, 1))}
+        ink = C5.rgb565([[C5.to565(MD.INK if dark else (0, 0, 0))]])[0][0]
+        return {'rows': C5.rgb565(ground[:, :4]), 'tones': tones, 'ink': ink,
+                'words': [('charging', 'the battery charging', over_bar(bat(22, charging=True), bx, by)),
+                          ('charged', 'the battery charged', over_bar(bat(22), bx, by)),
+                          ('battery', 'the battery, its inside drawn over it by its level', over_bar(empty, bx, by)),
+                          ('play', 'the play glyph', glyph(A.draw_play)),
+                          ('pause', 'the pause glyph', glyph(A.draw_pause))]}
+
+    looks = [look(False), look(True)]
     lines = ['/* Made by themes/tools/make_classic7g_theme.py; not edited here. */',
-             '/* Classic (7G)\'s title bar for Cover Flow, as its skin\'s across the screen (Classic-7G.sbs) with',
-             '   neither Battery Percentage nor Night Mode: rows 0-%d, the last its line, each row\'s RGB565 for' % (BAR - 1),
-             '   x & 3, the backdrop\'s dither; the title in %s from x 6, its cell\'s top on row %d, in'
-             % (TITLE_FONT, 13 - TITLE.base()),
-             '   %d px; the battery and the play and pause glyphs as runs over the bar, as' % (L['title'][0] - 6),
-             '   classic5g_power_art.h\'s */',
+             '/* Classic (7G)\'s title bar for Cover Flow, as its skin\'s across the screen (Classic-7G.sbs, and',
+             '   Classic-7G-Dark.sbs in the dark look) with neither Battery Percentage nor Night Mode: rows 0-%d,'
+             % (BAR - 1),
+             '   the last its line, each row\'s RGB565 for x & 3, the backdrop\'s dither; the title in %s'
+             % TITLE_FONT,
+             '   from x 6, its cell\'s top on row %d, in %d px, in the look\'s ink; the battery and the play and'
+             % (13 - TITLE.base(), L['title'][0] - 6),
+             '   pause glyphs as runs over the bar, as classic5g_power_art.h\'s. The battery\'s inside: 22 columns',
+             '   from x %d, rows %d-%d; of a level of 20, those filled, then a column ending the charge (none'
+             % (bx + 1, by + 1, by + 10),
+             '   when full), then the empty part; the charge red at a level of 2 and less */',
              '#define CLASSIC7G_BAR_ROWS %d' % BAR,
              '#define CLASSIC7G_TITLE_FONT "%s.fnt"' % TITLE_FONT,
              '#define CLASSIC7G_TITLE_X 6',
              '#define CLASSIC7G_TITLE_Y %d' % (13 - TITLE.base()),
              '#define CLASSIC7G_TITLE_ROOM %d' % (L['title'][0] - 6),
-             'static const unsigned short classic7g_bar_rows[CLASSIC7G_BAR_ROWS][4] = {']
-    rows = C5.rgb565(ground[:, :4])
-    lines += ['    { %s },' % hex16(r).rstrip(',') for r in rows]
-    lines.append('};')
-    empty = A.battery(0)
-    lines += ['/* the battery\'s inside: 22 columns from x %d, rows %d-%d; of a level of 20, those filled,'
-              % (bx + 1, by + 1, by + 10),
-              '   then a column ending the charge (none when full), then the empty part; the charge red at a',
-              '   level of 2 and less */',
-              '#define CLASSIC7G_BATTERY_X %d' % (bx + 1),
-              '#define CLASSIC7G_BATTERY_Y %d' % (by + 1),
-              '#define CLASSIC7G_BATTERY_COLS 22',
-              'static const unsigned char classic7g_battery_fill[21] = {',
-              '    ' + ' '.join('%d,' % round(22 * i / 20) for i in range(21)),
-              '};']
-    full_green, full_red = A.battery(22), A.battery(22, red=True)
-    for name, img, col in (('GREEN', full_green, 0), ('RED', full_red, 0), ('END', empty, 0),
-                           ('EMPTY', empty, 1)):
-        tones = [C5.rgb565([[C5.to565(img[1 + y, 1 + col, :3])]])[0][0] for y in range(10)]
-        lines += ['static const unsigned short CLASSIC7G_BATTERY_%s[10] = {' % name, '    ' + hex16(tones), '};']
-    for name, comment, w in words:
-        lines.append('/* %s */' % comment)
-        lines.append('static const unsigned short classic7g_bar_%s[] = {' % name)
-        for i in range(0, len(w), 10):
-            lines.append('    ' + hex16(w[i:i + 10]))
+             '#define CLASSIC7G_BATTERY_X %d' % (bx + 1),
+             '#define CLASSIC7G_BATTERY_Y %d' % (by + 1),
+             '#define CLASSIC7G_BATTERY_COLS 22',
+             'static const unsigned char classic7g_battery_fill[21] = {',
+             '    ' + ' '.join('%d,' % round(22 * i / 20) for i in range(21)),
+             '};',
+             'struct classic7g_bar',
+             '{',
+             '    const unsigned short (*rows)[4];',
+             '    const unsigned short *charging, *charged, *battery, *play, *pause;',
+             '    /* the battery\'s inside, a colour a row */',
+             '    const unsigned short *green, *red, *end, *empty;',
+             '    unsigned short ink;',
+             '};']
+    for suffix, lk in (('', looks[0]), ('_dark', looks[1])):
+        lines.append('/* the %s look */' % ('dark' if suffix else 'light'))
+        lines.append('static const unsigned short classic7g_bar_rows%s[CLASSIC7G_BAR_ROWS][4] = {' % suffix)
+        lines += ['    { %s },' % hex16(r).rstrip(',') for r in lk['rows']]
         lines.append('};')
+        for name in ('green', 'red', 'end', 'empty'):
+            lines += ['static const unsigned short classic7g_battery_%s%s[10] = {' % (name, suffix),
+                      '    ' + hex16(lk['tones'][name]), '};']
+        for name, comment, w in lk['words']:
+            lines.append('/* %s */' % comment)
+            lines.append('static const unsigned short classic7g_bar_%s%s[] = {' % (name, suffix))
+            for i in range(0, len(w), 10):
+                lines.append('    ' + hex16(w[i:i + 10]))
+            lines.append('};')
+    lines.append('/* by Dark Theme */')
+    lines.append('static const struct classic7g_bar classic7g_bar_looks[2] = {')
+    for suffix, lk in (('', looks[0]), ('_dark', looks[1])):
+        names = ['classic7g_bar_rows' + suffix] + ['classic7g_bar_%s%s' % (n, suffix) for n in
+                                                    ('charging', 'charged', 'battery', 'play', 'pause')] + \
+            ['classic7g_battery_%s%s' % (n, suffix) for n in ('green', 'red', 'end', 'empty')]
+        names.append('0x%04x' % int(lk['ink']))
+        lines += ['    %s %s,' % ('{' if i == 0 else ' ', ', '.join(names[i:i + 3])) for i in range(0, len(names), 3)]
+        lines[-1] = lines[-1][:-1] + ' },'
+    lines.append('};')
     write_if_changed(BAR_H, '\n'.join(lines) + '\n')
+
+
+# --- the dark look, by Classic Dark's rule (make_dark_theme.py) ---------------------------------
+# The dark look's pictures that are the light one's: the main menu's pane, dark in both as Classic Dark's, the
+# radio's on its own dark title bar, and the scrubber's knob, which reads on both
+DARK_SAME = ['Note Icon.bmp', 'Photos Icon.bmp', 'Radio Icon.bmp', 'Radio Sign.bmp', 'Shuffle Pane.bmp',
+             'Settings Logo.bmp', 'Disk Track.bmp', 'Disk Fill.bmp', 'Extras.bmp', 'Cover Shadow Top.bmp',
+             'Cover Shadow Left.bmp', 'Cover Shadow Right.bmp', 'Cover Shadow Foot.bmp', 'Radio Battery.bmp',
+             'Radio Status.bmp', 'Scrub Knob.bmp']
+# the radio's pale ground and the light rim under it dimmed as Classic Dark dims its radio's (B4BB8E to 4C5238)
+RADIO_DIM = 0.42
+RADIO_DIM_ROWS = (20, 204)
+
+
+def per_pixel(a, fn):
+    """(h, w, 3) values through fn, from a pixel's (r, g, b) ints to another's: floats"""
+    a = np.clip(np.round(a), 0, 255).astype(int)
+    out = np.empty(a.shape, float)
+    seen = {}
+    for y in range(a.shape[0]):
+        for x in range(a.shape[1]):
+            p = tuple(int(v) for v in a[y, x])
+            if p not in seen:
+                seen[p] = fn(p)
+            out[y, x] = seen[p]
+    return out
+
+
+def dark_rgba(a, fn=MD.header_pixel):
+    """a picture with alpha, (h, w, 4) uint8, its colours through fn and its alpha kept: what is transparent
+    stays so"""
+    out = a.copy()
+    out[..., :3] = to_u8(per_pixel(a[..., :3], fn))
+    out[a[..., 3] == 0] = 0
+    return out
+
+
+def dark_title_bar(w):
+    """the title bar as Classic Dark's: its gradient the way it runs in a dark grey (header_tone), its line near
+    black. Not by header_pixel(), whose rule for the glyphs would light the rows under luma 191, which this
+    gradient, darker at its foot than Classic's, reaches"""
+    out = A.title_bar(w)
+    out[:BAR - 1] = per_pixel(out[:BAR - 1], MD.header_tone)
+    out[BAR - 1] = [max(0, c - 100) // 8 for c in A.BAR_LINE]
+    return out
+
+
+def dark_backdrops():
+    g = ground()
+    g[:, PANE:] = A.shade(g[:, PANE:], SHADOW)
+    g[:BAR, :PANE] = dark_title_bar(PANE)
+    g[BAR:, :PANE] = MD.BG
+    write16('Classic7G_bd_dark.bmp', g, folder=os.path.join(ROOT, 'backdrops'))
+    wide = np.empty((H, W, 3))
+    wide[:] = MD.BG
+    wide[:BAR] = dark_title_bar(W)
+    write16('Wide Backdrop.bmp', wide, folder=DARK_ART)
+    # Classic Dark's note on its darkened tile
+    place_tile(wide, os.path.join(CLASSIC, 'iClassic-Square-Dark'))
+    write16('Now Playing.bmp', wide, folder=DARK_ART)
+
+
+def dark_np_bar(filled):
+    """np_bar() in the dark look: the fill as it is, the track a dark gloss (header_tone); under each its
+    reflection over the dark ground, the fill's at FILL_MIRROR's strengths, the track's at the light band's
+    (its way from white toward the track's row it mirrors)"""
+    n = len(A.TRACK)
+    out = np.empty((A.NP_BAR_ROWS, A.NP_BAR_X1 - A.NP_BAR_X0, 3))
+    out[:] = MD.BG
+    bg = np.array(MD.BG, float)
+    if filled:
+        fr = A.fill_rows()
+        for i, c in enumerate(fr):
+            out[i] = c
+        for i, a in enumerate(A.FILL_MIRROR):
+            out[n + 1 + i] = bg + (np.array(fr[12 - i], float) - bg) * a
+    else:
+        track = [MD.header_tone(A.hexc(c)) for c in A.TRACK]
+        for i, c in enumerate(track):
+            out[i] = c
+        for i, v in enumerate(A.TRACK_MIRROR):
+            src = A.hexc(A.TRACK[n - 1 - i])
+            a = min(1.0, (255 - v) / max(1, 255 - sum(src) / 3))
+            out[n + 1 + i] = bg + (np.array(track[n - 1 - i], float) - bg) * a
+    return out
+
+
+def dark_classic_pictures():
+    """Classic Dark's own of the pictures Classic's light ones are copied for; of those over the cover's
+    reflection, the ink by glyph_pixel()'s rule: INK, as opaque as the light one's pixel is dark"""
+    import shutil
+    for name in CLASSIC_PICTURES:
+        shutil.copyfile(os.path.join(CLASSIC, 'iClassic-Square-Dark', name), os.path.join(DARK_ART, name))
+    for name in CLASSIC_OVER_REFLECTION:
+        rgb = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', name)).convert('RGB')).astype(int)
+        luma = (54 * rgb[..., 0] + 183 * rgb[..., 1] + 19 * rgb[..., 2]) >> 8
+        alpha = np.round(255 * (1 - np.minimum(luma / 236, 1)))
+        out = np.zeros(rgb.shape[:2] + (4,), np.uint8)
+        out[..., :3] = MD.INK
+        out[..., 3] = alpha
+        out[alpha < 3] = 0
+        C5.write_bmp32(os.path.join(DARK_ART, name), [out])
+
+
+def dark_pictures():
+    import shutil
+    dark_backdrops()
+    C5.write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'), [dark_rgba(f) for f in BATTERY_FRAMES])
+    C5.write_bmp16(os.path.join(DARK_ART, 'Status Playing.bmp'), rows_of(playing_frames(dark_title_bar(W))))
+    C5.write_bmp32(os.path.join(DARK_ART, 'Status Hold.bmp'), [dark_rgba(lock())])
+    C5.write_bmp32(os.path.join(DARK_ART, 'Status Night.bmp'), [dark_rgba(C5.MOON)])
+    C5.write_bmp32(os.path.join(DARK_ART, 'Status Radio.bmp'), [dark_rgba(RADIO.title_sign_rgba())])
+    write16('Bar Fill.bmp', dark_np_bar(True), A.NP_BAR_X0, A.NP_BAR_Y, folder=DARK_ART)
+    write16('Bar Track.bmp', dark_np_bar(False), A.NP_BAR_X0, A.NP_BAR_Y, folder=DARK_ART)
+    radio = RADIO.screen_backdrop()
+    y0, y1 = RADIO_DIM_ROWS
+    radio[y0:y1] = np.round(radio[y0:y1] * RADIO_DIM)
+    write16('Radio Backdrop.bmp', radio, folder=DARK_ART)
+    dark_classic_pictures()
+    for name in DARK_SAME:
+        shutil.copyfile(os.path.join(ART, name), os.path.join(DARK_ART, name))
+
+
+DARK_TEXT = {k.upper(): v for k, v in MD.TEXT.items()}
+DARK_BACK = {k.upper(): v for k, v in MD.BACK.items()}
+
+
+def dark_skin(text, colours):
+    """a light skin's text for the dark look, whose pictures are in its own folder (by the skin's name); with
+    colours, its inks and grounds by Classic Dark's tables. The radio's keep theirs: its title bar is dark in
+    both, and the firmware reads its viewports' colours (radio_skin.c)"""
+    head = HEADER + '# The dark look\'s (Dark Theme), made from the light one\'s by Classic Dark\'s rule.\n'
+    assert text.startswith(HEADER)
+    text = head + text[len(HEADER):]
+    if colours:
+        def sub(m):
+            table = DARK_TEXT if m.group(1) == 'f' else DARK_BACK
+            return '%%V%s(%s)' % (m.group(1), table.get(m.group(2).upper(), m.group(2)))
+        text = re.sub(r'%V([fb])\(([0-9A-Fa-f]{6})\)', sub, text)
+    return text
+
+
+def check_pictures(text, folder):
+    """every picture the skin names in its folder is there"""
+    text = '\n'.join(line for line in text.split('\n') if not line.startswith('#'))
+    names = re.findall(r'%x[lL]\([^,]+,([^,)]+)', text) + re.findall(r'%X[WS]?\(([^)]+)\)', text) + \
+        re.findall(r'%(?:pb|pv|kb|nu)\([^)]*?,([^,)]+\.bmp)', text)
+    for name in names:
+        if not name.startswith('/'):
+            assert os.path.exists(os.path.join(folder, name)), name
 
 
 logo_xy = shadow_parts = None
@@ -878,6 +1074,7 @@ def main():
     p.add_argument('--natural-earth', help='the folder with ne_110m_land.geojson and ne_110m_lakes.geojson')
     args = p.parse_args()
     os.makedirs(ART, exist_ok=True)
+    os.makedirs(DARK_ART, exist_ok=True)
     os.makedirs(os.path.join(ROOT, 'backdrops'), exist_ok=True)
     glyphs_h()
     clock_h()
@@ -888,9 +1085,13 @@ def main():
     np_pictures()
     radio_pictures()
     classic_pictures()
+    dark_pictures()
     for ext, text in (('sbs', sbs()), ('wps', wps()), ('fms', fms())):
-        with open(os.path.join(WPS, NAME + '.' + ext), 'w') as f:
-            f.write(text)
+        dark = dark_skin(text, ext != 'fms')
+        for name, folder, t in ((NAME, ART, text), (DARK_NAME, DARK_ART, dark)):
+            check_pictures(t, folder)
+            with open(os.path.join(WPS, name + '.' + ext), 'w') as f:
+                f.write(t)
 
 
 if __name__ == '__main__':

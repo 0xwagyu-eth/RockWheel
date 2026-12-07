@@ -66,8 +66,11 @@ allow, in Classic's fonts (Inter):
 - **Angled Cover** turns Now Playing's cover as stock's; this theme has its own,
   on at first.
 - **Battery Percentage** shows the level left of the battery.
-- **Dark Theme** shows the same light look, as Classic (7G) has no dark
-  version yet.
+- **Dark Theme** shows its dark version, which stock doesn't have, made as
+  Classic Dark is: the title bar a dark grey with its glyphs light, the lists
+  light on #121214 with stock's blue selection, Now Playing and Cover Flow on
+  the dark ground, the radio's pale ground dimmed. The main menu's pane and
+  the USB screens are the same in both, as they are dark already.
 - Colour, Cover Colours and Moving Cover are not in the list: the colours
   are stock's, and the pane's cover stands still as stock's.
 
@@ -85,11 +88,15 @@ Nothing under `.rockbox/` is edited by hand. One script writes all of it:
 It writes `Classic-7G.sbs` (the title bar over every list and the main
 menu's pane), `Classic-7G.wps` (Now Playing) and `Classic-7G.fms` (the
 radio's screen), their pictures in `wps/Classic-7G/` and
-`backdrops/Classic7G_bd.bmp`. It also writes three headers the firmware
-draws from: `apps/gui/classic7g_glyphs.h`, the lists' chevron,
+`backdrops/Classic7G_bd.bmp`; and the dark version from them by Classic
+Dark's rule (`make_dark_theme.py`): `Classic-7G-Dark.sbs`, `.wps` and `.fms`,
+the pictures in `wps/Classic-7G-Dark/` and `backdrops/Classic7G_bd_dark.bmp`.
+Its pictures of the ground under Now Playing's modes and stars are Classic
+Dark's. It also writes three headers the firmware draws from:
+`apps/gui/classic7g_glyphs.h`, the lists' chevron,
 `apps/gui/classic7g_clock.h`, the Extras clock's hands, and
-`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar. Rebuild the firmware
-after they change.
+`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar in both looks.
+Rebuild the firmware after they change.
 
 The pictures are drawn by `classic7g_art.py` (the title bar, its signs, the
 bars), `classic7g_note.py`, `classic7g_photos.py`, `classic7g_radio.py`,
@@ -119,14 +126,17 @@ SemiBold for the second lines and the hints, and the radio's own
 
 ## What it depends on in the firmware
 
-Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), with the flags
+Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), its two looks
+`CLASSIC7G_LOOK` and `CLASSIC7G_LOOK_DARK` (each look's skin, backdrop and
+colours), with the flags
 `own_angled_cover` and `cover_angle` (Now Playing's turn), `pane_slideshow`
 (the Music pane's pictures, `apps/gui/skin_engine/menu_slideshow.c`, with
 their index built at Updating Library) and `split_slide` (the slide beside
 the pane, `apps/gui/transition.c`), and these metrics
 (`apps/gui/ui_theme.h`): `UI_METRIC_STATUS_ROWS`, `UI_METRIC_PANE_LEFT` and
 `UI_METRIC_PANE_SHADOW`, `UI_METRIC_SCROLLBAR_CAPSULE` and
-`UI_METRIC_SCROLLBAR_FADE` (the thumb), `UI_METRIC_ROW_RULE`,
+`UI_METRIC_SCROLLBAR_FADE` (the thumb, which lightens the dark look's
+rows, `apps/gui/bitmap/list.c`), `UI_METRIC_ROW_RULE`,
 `UI_METRIC_SELECTION_LINES`, `UI_METRIC_PANE_PLAIN_COVER`,
 `UI_METRIC_EXPLICIT_BADGE`, `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's motion,
 `apps/plugins/pictureflow/pictureflow.c`, and its title bar,
@@ -150,10 +160,11 @@ other themes' are; the scripts are code, under the GPL.
 
 - Now Playing's skin started from Classic's (`../iClassic-Square`, by
   Humberto Santana), and these of its pictures are Classic's, copied by the
-  script: the repeat and shuffle signs (Now Playing's and the title bar's
-  Shuffle Albums), the speakers and the lock beside the volume's bar, the
-  scrubber's knob and hints, the stars and the ratings, the tortoise, the
-  hare and Normal's mark. They are under Creative Commons
+  script: the repeat and shuffle signs (Shuffle Songs' and Shuffle Albums'),
+  the speakers and the lock beside the volume's bar, the scrubber's knob and
+  hints, the stars and the ratings, the tortoise, the hare and Normal's mark,
+  and the note on its tile where a cover is missing; in the dark version,
+  Classic Dark's of the same. They are under Creative Commons
   Attribution-ShareAlike 3.0 alone, as iClassic Square is.
 - Cover Flow's motion follows the description of the stock firmware's Cover
   Flow made for AstraPod: the covers' places, the easing, the timing and the

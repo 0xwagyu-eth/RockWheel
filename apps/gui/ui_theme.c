@@ -136,7 +136,7 @@ static const struct ui_cover_angle classic7g_angle = {
 };
 
 /* Classic (7G)'s look, a stock iPod classic's colours measured in firmware
-   2.0.5's screens: the dark one too until it has one of its own */
+   2.0.5's screens */
 #define CLASSIC7G_LOOK \
     {                                                                      \
         .skin = CLASSIC7G_SKIN,                                            \
@@ -181,6 +181,54 @@ static const struct ui_cover_angle classic7g_angle = {
         },                                                                 \
         .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
         .initial_opacity = 11,                                             \
+    }
+
+/* its dark look, Dark Theme's, which stock hasn't: Classic Dark's colours
+   (the owner, 2026-12-05), its skins made from the light ones by Classic
+   Dark's rule (themes/tools/make_classic7g_theme.py); stock's selection,
+   its blue for a value lighter, as Classic Dark's, the rules between rows
+   of two lines its group bar's grey, and the thumb that fades lightening
+   the dark list as much as the light one's darkens the white one */
+#define CLASSIC7G_LOOK_DARK \
+    {                                                                      \
+        .skin = CLASSIC7G_SKIN "-Dark",                                    \
+        .backdrop = BACKDROP_DIR "/Classic7G_bd_dark.bmp",                 \
+        .colour = {                                                        \
+            [UI_COLOUR_TEXT]            = RGB(0xf2, 0xf2, 0xf6),           \
+            [UI_COLOUR_GROUND]          = RGB(UI_CLASSIC_DARK_GROUND_R,    \
+                                              UI_CLASSIC_DARK_GROUND_G,    \
+                                              UI_CLASSIC_DARK_GROUND_B),   \
+            [UI_COLOUR_GROUP_TEXT]      = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_GROUP_BAR]       = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_VALUE]           = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_INITIAL_BOX]     = RGB(0x5a, 0x5c, 0x64),           \
+            [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),           \
+            [UI_COLOUR_SEARCH_SECOND]   = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),           \
+            [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),           \
+            [UI_COLOUR_SELECTOR_START]  = RGB(0x08, 0xa6, 0xe7),           \
+            [UI_COLOUR_SELECTOR_END]    = RGB(0x00, 0x65, 0xd6),           \
+            [UI_COLOUR_SELECTOR_TEXT]   = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_SELECTOR_TOP_LINE]  = RGB(0x94, 0xc7, 0xde),        \
+            [UI_COLOUR_SELECTOR_FOOT_LINE] = RGB(0x00, 0x41, 0x84),        \
+            [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_BITRATE]         = RGB(0x8e, 0x90, 0x94),           \
+            [UI_COLOUR_HINT_TEXT]       = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_HINT_BAND]       = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x8c, 0x8e, 0x8c),           \
+            [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_COVER_TILE]      = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_NOTE_TOP]        = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_NOTE_FOOT]       = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_ACCENT]          = RGB(0x5a, 0x9a, 0xef),           \
+            [UI_COLOUR_ROW_RULE]        = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_BADGE]           = BADGE_DARK,                      \
+        },                                                                 \
+        .scrollbar_track = { { 0x2a, 0x2d, 0x33 }, { 0x3c, 0x40, 0x48 } }, \
+        .initial_opacity = 13,                                             \
     }
 #endif
 
@@ -592,11 +640,11 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        of the cover. Now Playing's cover turned as stock's, with an Angled
        Cover of its own that is on at first. Its Music pane the albums'
        pictures one after another, as stock's, and its radio's screen as
-       stock's. Its dark look is its light one (CLASSIC7G_LOOK) */
+       stock's. Its dark look by Classic Dark's rule (CLASSIC7G_LOOK_DARK) */
     [UI_THEME_CLASSIC_7G] = {
         .look = {
             CLASSIC7G_LOOK,
-            CLASSIC7G_LOOK,
+            CLASSIC7G_LOOK_DARK,
         },
         .list_font = UI_CLASSIC_FONT,
         .selector_bevel = true,
