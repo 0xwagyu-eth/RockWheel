@@ -2826,12 +2826,13 @@ const struct settings_list settings[] = {
 #endif
 
 #ifdef HAVE_LCD_SLEEP_SETTING
-    /* Keep Picture, 30 s by default: the panel still sleeps in the dark, but
-       later than the 5 s before (its current then isn't measured yet).
-       config.cfg's words, one for each of keep_picture_times in its order */
+    /* Keep Picture, Always by default, as a stock iPod: the light goes out
+       and the screen keeps working until the iPod sleeps. config.cfg's
+       words, one for each of keep_picture_times in its order; it holds only
+       changed values, so one left at the old 30 s now reads Always */
     TABLE_SETTING_LIST(F_TIME_SETTING,
                     lcd_sleep_after_backlight_off, LANG_KEEP_PICTURE,
-                    30, "lcd sleep after backlight off",
+                    -1, "lcd sleep after backlight off",
                     "on,10,30,60,300,off", UNIT_SEC, formatter_keep_picture,
                     getlang_keep_picture, lcd_set_sleep_after_backlight_off,
                     ARRAYLEN(keep_picture_times), keep_picture_times),
