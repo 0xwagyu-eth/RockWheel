@@ -176,17 +176,36 @@ def dark_bar_ground(w=320):
 
 
 def bar_tone(v, dark):
-    """a grey level of Now Playing's bar's rows (the track and its shadow, their white rows too) in the
-    look: in the dark one Classic Dark's rule for its empty progress bar, which takes every pixel of the
-    bar's box (make_dark_theme.py now_playing_backdrop())"""
+    """a grey level of Now Playing's bar's track's rows (their white rows too) in the look: in the dark
+    one Classic Dark's rule for its empty progress bar (make_dark_theme.py now_playing_backdrop())"""
     return MD.clamp(40 + (v - 205) * 0.55) if dark else v
 
 
 def edge_tone(v, dark):
-    """a grey level of the bar's end columns, whose white is the ground showing at its corners: that
-    white the look's ground (in the dark one grey 18, whose RGB565 the dark ground's is), the rest by
-    bar_tone()"""
+    """a grey level of the bar's end columns on the track's rows, whose white is the ground showing at
+    its corners: that white the look's ground (in the dark one grey 18, whose RGB565 the dark ground's
+    is), the rest by bar_tone()"""
     return DARK_GROUND[0] if dark and v == 255 else bar_tone(v, dark)
+
+
+def shadow_tone(i, v, dark):
+    """a grey level of the shadow's row i under the track (A.SHADOW_ROWS's), v the light look's there:
+    in the dark one an even fade from the track's bottom row into the ground, whose last row is, so
+    that no lighter row shows under the fill (the owner's choice, 2026-12-05); the light look's
+    white the ground"""
+    if not dark:
+        return v
+    if v == 255:
+        return DARK_GROUND[0]
+    top = bar_tone(A.TRACK_ROWS[-1], True)
+    return MD.clamp(top + (DARK_GROUND[0] - top) * (i + 1) / len(A.SHADOW_ROWS))
+
+
+def end_tone(i, v, dark):
+    """a grey level of an end column's row i (END_ROWS's), v the light look's there: on the track's
+    rows by edge_tone(), on the shadow's by shadow_tone()"""
+    n = len(A.TRACK_ROWS)
+    return shadow_tone(i - n, v, dark) if i >= n else edge_tone(v, dark)
 
 
 assert to565((DARK_GROUND[0],) * 3) == to565(DARK_GROUND)
@@ -439,7 +458,7 @@ def np_backdrop(dark=False):
     """Now Playing's: the title bar, the cover's frame and the bar's track,
     which stay; the fill and the rest are the skin's. In the dark look on
     its ground, the frame's grey the mockup's (ground_grey()), the bar's
-    by bar_tone() and edge_tone()"""
+    track by bar_tone(), its shadow by shadow_tone(), its ends by end_tone()"""
     rows = [[DARK_GROUND if dark else GROUND] * W for _ in range(H)]
     bar = dark_bar_ground(W) if dark else A.bar_ground(W)
     for y in range(BAR):
@@ -456,10 +475,11 @@ def np_backdrop(dark=False):
     for i, v in enumerate(A.TRACK_ROWS):
         rows[TRACK_Y + i][TRACK_X0:TRACK_X1 + 1] = [grey(v)] * (TRACK_X1 - TRACK_X0 + 1)
     for i, v in enumerate(A.SHADOW_ROWS):
+        t = shadow_tone(i, v, dark)
         rows[TRACK_Y + 15 + i][TRACK_X0:TRACK_X1 + 1] = \
-            [grey(v)] * (TRACK_X1 - TRACK_X0 + 1)
+            [to565((t, t, t))] * (TRACK_X1 - TRACK_X0 + 1)
     for i, v in enumerate(END_ROWS):
-        t = edge_tone(v, dark)
+        t = end_tone(i, v, dark)
         rows[TRACK_Y + i][TRACK_X0 - 1] = rows[TRACK_Y + i][TRACK_X1 + 1] = to565((t, t, t))
     write_bmp16(os.path.join(DARK_ART if dark else ART, 'Now Playing.bmp'), rows)
 
@@ -625,12 +645,12 @@ DARK_GLYPHS = ['Volume Left.bmp', 'Volume Right.bmp', 'Volume Lock.bmp', 'Pitch 
 
 def dark_view_pictures():
     """view_pictures() in the dark look: the greys by glyph_pixel(); the
-    track's light end by edge_tone(); the rating's cells drawn on the dark
+    track's light end by end_tone(); the rating's cells drawn on the dark
     ground, the dot's grey by glyph_pixel(), the star's blue as it is"""
     import numpy as np
     for name in DARK_GLYPHS:
         write_bmp32(os.path.join(DARK_ART, name), [dark_rgba(read_bmp(os.path.join(ART, name)), MD.glyph_pixel)])
-    end = np.array([[(t, t, t, 255)] for t in (edge_tone(v, True) for v in END_ROWS)], np.uint8)
+    end = np.array([[(t, t, t, 255)] for t in (end_tone(i, v, True) for i, v in enumerate(END_ROWS))], np.uint8)
     write_bmp32(os.path.join(DARK_ART, 'Bar End.bmp'), [end])
     write_bmp32(os.path.join(DARK_ART, 'Scrub Knob.bmp'), [A.knob()])
     write_bmp32(os.path.join(DARK_ART, 'Rating Star.bmp'),
@@ -1034,21 +1054,23 @@ BRIGHT_SHADOW_LEFT = ([198, 206, 222, 239, 255], [181, 189, 206, 231, 247])
 
 def brightness_runs(dark=False):
     """the empty bar and the suns as runs over the look's ground: in the dark
-    one the bar's rows' greys by bar_tone(), its ends' and its shadow's left
-    corner's by edge_tone(), the suns' greys by glyph_pixel()"""
+    one the track's rows' greys by bar_tone(), the shadow's by shadow_tone(),
+    its ends' by end_tone() and its shadow's left corner's by shadow_tone(),
+    as Now Playing's; the suns' greys by glyph_pixel()"""
     import numpy as np
     white = np.full((H, W, 3), DARK_GROUND if dark else GROUND, np.uint8)
     img = white.copy()
     x0, x1, y = BRIGHT_X0, BRIGHT_X1, BRIGHT_Y
+    n = len(A.TRACK_ROWS)
     for i, v in enumerate(A.TRACK_ROWS + A.SHADOW_ROWS):
-        img[y + i, x0:x1 + 1] = (bar_tone(v, dark),) * 3
+        img[y + i, x0:x1 + 1] = (bar_tone(v, dark) if i < n else shadow_tone(i - n, v, dark),) * 3
     for i, v in enumerate(END_ROWS):
-        img[y + i, x0 - 1] = img[y + i, x1 + 1] = (edge_tone(v, dark),) * 3
+        img[y + i, x0 - 1] = img[y + i, x1 + 1] = (end_tone(i, v, dark),) * 3
     for i, v in enumerate(BRIGHT_OUTER_END):
-        img[y + i, x0 - 2] = img[y + i, x1 + 2] = (edge_tone(v, dark),) * 3
+        img[y + i, x0 - 2] = img[y + i, x1 + 2] = (end_tone(i, v, dark),) * 3
     for c, column in enumerate(BRIGHT_SHADOW_LEFT):
         for i, v in enumerate(column):
-            img[y + len(A.TRACK_ROWS) + i, x0 + c] = (edge_tone(v, dark),) * 3
+            img[y + n + i, x0 + c] = (shadow_tone(i, v, dark),) * 3
     greys = dict(greys=tuple(MD.glyph_pixel(g) for g in (A.SUN_OUTLINE, A.SUN_RAY, A.SUN_SHADOW))) \
         if dark else {}
     A.sun(img, **A.SUN_SMALL, **greys)

@@ -486,18 +486,18 @@ def c5g_dark_part(out, tones, M5):
     import make_dark_theme as MD
     out.append('/* the dark look\'s, Dark Theme\'s, on its dark bar and ground: the battery\'s')
     out.append('   greys by make_dark_theme.py\'s header_pixel(), the level\'s colours the')
-    out.append('   same; Now Playing\'s bar\'s by make_classic5g_theme.py\'s bar_tone(), its')
-    out.append('   ends\' by its edge_tone() */')
+    out.append('   same; Now Playing\'s bar\'s track by make_classic5g_theme.py\'s bar_tone(),')
+    out.append('   its shadow by its shadow_tone(), its ends by its end_tone() */')
     dark = lambda t: [MD.header_pixel(tuple(int(v) for v in c)) for c in t]
     for name, t in (('c5g_batt_top', C5.FRAME_TOP), ('c5g_batt_foot', C5.FRAME_BOT),
                     ('c5g_batt_left', C5.FRAME_L), ('c5g_batt_right', C5.FRAME_R),
                     ('c5g_batt_term', [c for pair in C5.TERM for c in pair]),
                     ('c5g_batt_empty', C5.EMPTY_T)):
         tones(name + '_dark', dark(t))
-    for name, rows, tone in (('c5g_track_rows', C5.TRACK_ROWS, M5.bar_tone),
-                             ('c5g_shadow_rows', C5.SHADOW_ROWS, M5.bar_tone),
-                             ('c5g_end_rows', M5.END_ROWS, M5.edge_tone)):
-        array(out, name + '_dark', [tone(v, True) for v in rows], per=20, fmt='%d')
+    for name, rows, tone in (('c5g_track_rows', C5.TRACK_ROWS, lambda i, v: M5.bar_tone(v, True)),
+                             ('c5g_shadow_rows', C5.SHADOW_ROWS, lambda i, v: M5.shadow_tone(i, v, True)),
+                             ('c5g_end_rows', M5.END_ROWS, lambda i, v: M5.end_tone(i, v, True))):
+        array(out, name + '_dark', [tone(i, v) for i, v in enumerate(rows)], per=20, fmt='%d')
     hexc = lambda c: '0x%02x%02x%02x' % tuple(c)
     grey = lambda s: tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
     out.append('/* by look, light and dark: the battery\'s frame, terminal, empty level and')

@@ -587,8 +587,8 @@ static const unsigned char c5g_fill_tile[] = {
 };
 /* the dark look's, Dark Theme's, on its dark bar and ground: the battery's
    greys by make_dark_theme.py's header_pixel(), the level's colours the
-   same; Now Playing's bar's by make_classic5g_theme.py's bar_tone(), its
-   ends' by its edge_tone() */
+   same; Now Playing's bar's track by make_classic5g_theme.py's bar_tone(),
+   its shadow by its shadow_tone(), its ends by its end_tone() */
 static const unsigned char c5g_batt_top_dark[] = {
     0x94, 0x94, 0x96, 0xc7, 0xc7, 0xca, 0xf2, 0xf2, 0xf6, 0xf2, 0xf2, 0xf6,
     0xf2, 0xf2, 0xf6, 0xf2, 0xf2, 0xf6, 0xf2, 0xf2, 0xf6, 0xf2, 0xf2, 0xf6,
@@ -629,10 +629,10 @@ static const unsigned char c5g_track_rows_dark[] = {
     45, 49, 59, 59, 59, 49, 45, 36, 45, 54, 59, 63, 68, 68, 63,
 };
 static const unsigned char c5g_shadow_rows_dark[] = {
-    22, 27, 36, 54, 63,
+    54, 45, 36, 27, 18,
 };
 static const unsigned char c5g_end_rows_dark[] = {
-    18, 18, 63, 59, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 59, 63, 18,
+    18, 18, 63, 59, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 45, 36, 27, 18,
 };
 /* by look, light and dark: the battery's frame, terminal, empty level and
    the line under it; Now Playing's bar's rows; the ground, the words'
