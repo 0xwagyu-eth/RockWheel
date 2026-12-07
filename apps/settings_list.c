@@ -3243,7 +3243,10 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, music_menu_show[MUSIC_SECTION_COMPILATIONS],
                   LANG_COMPILATIONS, true, "music menu compilations",
                   root_menu_compilations_changed),
-    OFFON_SETTING(0, music_menu_recently_added, LANG_RECENTLY_ADDED, true,
+    /* off at first: a stock iPod has Recently Added only as Finder's
+       playlist; config.cfg holds only changed values, so one left at the old
+       On now reads Off */
+    OFFON_SETTING(0, music_menu_recently_added, LANG_RECENTLY_ADDED, false,
                   "music menu recently added", tagtree_music_menu_changed),
     /* by name, so the row's order is free; only on Select, as it stops the
        music and loads the theme. Its list turns a copy, as every list is
