@@ -36,6 +36,9 @@
 #include "backlight-target.h"
 #endif
 #include "hang.h"
+#ifdef HAVE_LCD_SLEEP
+#include "hwcompat.h"
+#endif
 
 /* The BCM bus width is 16 bits. But since the low address bits aren't decoded
  * by the chip (the 3 BCM address bits are mapped to address bits 16..18 of the
@@ -82,11 +85,19 @@
 /* The following might do more depending on word at 0xE00000 */
 #define BCMCMD_LCD_UPDATERECT BCM_CMD(5)
 #define BCMCMD_LCD_SLEEP      BCM_CMD(8)
+/* Apple's bootloader sends this 50 ms after the panel's model, or
+   BCMCMD_LCD_SLEEP in its place: probably the panel's power-on */
+#define BCMCMD_LCD_ON         BCM_CMD(10)
 /* BCM_CMD(12) involved in shutdown */
 /* Macrovision analog copy prevention is on by default on TV output.
    Execute this command after enabling TV out to turn it off.
  */
 #define BCMCMD_TV_MVOFF       BCM_CMD(14)
+/* The panel's "model": the vmcs keeps the gamma and power registers of some
+   panels in two setups, and powers the panel on with the one of the model
+   sent since its upload, model 1 if none (BCM_CMD(19) for it). Apple's
+   bootloader and firmware send model 2 on the 5.5G (panel_model2). */
+#define BCMCMD_PANEL_MODEL2   BCM_CMD(20)
 
 enum lcd_status
 {
@@ -116,6 +127,11 @@ struct
 #ifdef HAVE_LCD_SLEEP
 const fb_data *flash_vmcs_offset;
 unsigned flash_vmcs_length;
+/* BCMCMD_PANEL_MODEL2 to be sent after each upload of the vmcs, by Apple's
+   rule: hardware revision 0xB0010 and above of the 0xB (5G) family, i.e. the
+   5.5G. On a 5.5G's panel measured, model 1 lifts black and the darkest
+   greys. */
+static bool panel_model2;
 
 #define ROM_BASE        0x20000000
 #define ROM_ID(a,b,c,d) (unsigned int)(  ((unsigned int)(d))        | \
@@ -440,12 +456,15 @@ void lcd_init_device(void)
         /* lcd_write_data needs an even number of 16 bit values */
         flash_vmcs_length = ((flash_vmcs_length + 3) >> 1) & ~1;
     }
+    const unsigned long hw_rev = IPOD_HW_REVISION;
+    panel_model2 = (hw_rev >> 16) == 0xB && (hw_rev & 0xFFFF) >= 0x10;
     semaphore_init(&(lcd_state.initwakeup), 1, 0);
     lcd_state.waking = false;
 
     if (GPO32_VAL & 0x4000)
     {
-        /* BCM is powered.  Assume it is initialized. */
+        /* BCM is powered.  Assume it is initialized, the panel's model
+           sent by Apple's bootloader. */
         lcd_state.display_on = true;
         tick_add_task(&lcd_tick);
     }
@@ -675,6 +694,27 @@ static void bcm_command(unsigned cmd)
     }
 }
 
+/* bcm_command() for the panel's model and BCMCMD_LCD_ON, which a vmcs that
+   didn't know them might never answer: given up after 200 ms, and with
+   interrupts off (polled) waited for by the clock alone */
+static void bcm_command_bounded(unsigned cmd, bool polled)
+{
+    bcm_write32(BCMA_COMMAND, cmd);
+
+    BCM_CONTROL = 0x31;
+
+    const unsigned long start = USEC_TIMER;
+    while (1)
+    {
+        const unsigned status = bcm_read32(BCMA_COMMAND);
+        if ((status != cmd && status != 0xFFFF)
+            || USEC_TIMER - start > 200000)
+            break;
+        if (!polled)
+            yield();
+    }
+}
+
 static void bcm_powerdown(void)
 {
     /* Immediately switch off the backlight to avoid flashing. */
@@ -772,6 +812,21 @@ static void bcm_init(bool polled)
             yield();
         else if (USEC_TIMER - start > 1000000)
             break; /* the screen tried, the record already kept */
+    }
+
+    /* The panel's model, as Apple's bootloader sends it after its upload:
+       before the first update, which powers the panel on with the model's
+       setup, so the light never shows model 1's. The wait is a sleep(), so
+       the other threads, playback's among them, run meanwhile; with the
+       display off nothing else uses the BCM. */
+    if (panel_model2)
+    {
+        bcm_command_bounded(BCMCMD_PANEL_MODEL2, polled);
+        if (polled)
+            udelay(50000);
+        else
+            sleep(HZ/20);
+        bcm_command_bounded(BCMCMD_LCD_ON, polled);
     }
 
     /* sleep(HZ/2) apparently unneeded */
