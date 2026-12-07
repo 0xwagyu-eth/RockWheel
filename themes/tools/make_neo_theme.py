@@ -625,9 +625,15 @@ WPS = """\
 %ar-%pr
 %Vl(under,{under_x},{times_y},{under_w},{time_rows},4)%Vf(NEUTRAL)
 %nx%ac%?kn<%?kk<%kn%?kc< · %kc|>|%kn%?kc< · %kc|>|%kn %Sx(of) %kt>|>
-# a podcast's or a book's scrubber: what Previous and Next do there
-%Vl(hints,{under_x},{times_y},{under_w},{time_rows},4)%Vf(NEUTRAL)
-%ac-15 / +30
+# a podcast's or a book's scrubber: what Previous and Next do there, 15
+# seconds back and 30 on, two turning arrows under the bar in the times'
+# grey (make_theme_glyphs.py's), which take the cover's tint as the times do
+%xl(J,Skips.bmp,0,0,2)
+%xC(J)
+%Vl(hints,{skips_x},{skips_y},{skips_w},{skips_h},-)
+%xd(Ja)
+%Vl(hints,{skips_on_x},{skips_y},{skips_w},{skips_h},-)
+%xd(Jb)
 # the volume in the bar's place, as the wheel turns, shorter between its marks,
 # whose ink is as far from it on either side; at a limit under the most a lock
 # in the right one's place, where its ink starts (%nL)
@@ -926,6 +932,14 @@ def wps():
         return BAR_Y + (bar_h - 1) // 2 - (h - 1) // 2
     right_x = right_end(right[0])
     assert left[1] == right[1], "the volume's marks share their rows (marks_y)"
+    # a podcast's skips, 12 px apart in the middle a row under the bar's box,
+    # so that their heads stand clear of the bar (the owner's B, 2026-12-05),
+    # and clear of the times at either side as the line between them is
+    # (under_x, under_w); the iPod photo's at their own size
+    skips = SIZES["Skips"]
+    skips_x = (W - (2 * skips[0] + 12)) // 2
+    skips_y = BAR_Y + bar_h + 1
+    assert NP_MARGIN + TIME_W + 4 <= skips_x and skips_y + skips[1] <= H, "the skips' room"
     r, r_rtl = frames("G", ratings[2]), frames("g", ratings[2])
     t, t_rtl = frames("T", stars[2]), frames("t", stars[2])
     grid = W - 2 * NP_MARGIN
@@ -1072,6 +1086,8 @@ def wps():
                 faster_h=faster[1], faster_y=on_bar(faster[1]),
                 bar_y=BAR_Y, bar_h=bar_h, times_y=TIMES_Y, times_right=W - NP_MARGIN - TIME_W,
                 under_x=NP_MARGIN + TIME_W + 4, under_w=grid - 2 * (TIME_W + 4),
+                skips_x=skips_x, skips_on_x=skips_x + skips[0] + 12, skips_y=skips_y,
+                skips_w=skips[0], skips_h=skips[1],
                 marks_y=on_bar(left[1]), left_x=left_x, left_w=left[0], left_h=left[1],
                 right_x=right_x, right_w=right[0], right_h=right[1],
                 stars_n=stars[2], stars_x=(W - stars[0]) // 2, stars_w=stars[0],

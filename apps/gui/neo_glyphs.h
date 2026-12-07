@@ -1,5 +1,5 @@
 /* Made by themes/tools/make_theme_glyphs.py from the mockups' export of Neo's
-   glyphs (manifest.json sha256 f84962066b4475545a30fc91f835bacd771472b83131ea5e34428ad1997c3c76):
+   glyphs (manifest.json sha256 22c4136e67c11d9b9cd72f240b299ff230e127c1bfc637bc93c384a923f97dca):
    made anew when that changes, not edited. Alpha as an anti-aliased font's
    glyphs have it; frames one under another. */
 #define NEO_CHEVRON_W 7

@@ -1,5 +1,5 @@
 /* Made by themes/tools/make_theme_glyphs.py from neo_icons.py's export
-   (manifest.json sha256 f84962066b4475545a30fc91f835bacd771472b83131ea5e34428ad1997c3c76):
+   (manifest.json sha256 22c4136e67c11d9b9cd72f240b299ff230e127c1bfc637bc93c384a923f97dca):
    made anew when that changes, not edited. Included by glass.c alone:
    each sign's L+A+H rows as glass_runs() codes them, its size and the
    box of its ink in it. */

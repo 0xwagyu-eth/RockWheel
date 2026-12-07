@@ -323,9 +323,15 @@
 %ar-%pr
 %Vl(under,82,214,156,14,4)%Vf(524D4A)
 %nx%ac%?kn<%?kk<%kn%?kc< · %kc|>|%kn%?kc< · %kc|>|%kn %Sx(of) %kt>|>
-# a podcast's or a book's scrubber: what Previous and Next do there
-%Vl(hints,82,214,156,14,4)%Vf(524D4A)
-%ac-15 / +30
+# a podcast's or a book's scrubber: what Previous and Next do there, 15
+# seconds back and 30 on, two turning arrows under the bar in the times'
+# grey (make_theme_glyphs.py's), which take the cover's tint as the times do
+%xl(J,Skips.bmp,0,0,2)
+%xC(J)
+%Vl(hints,135,214,19,21,-)
+%xd(Ja)
+%Vl(hints,166,214,19,21,-)
+%xd(Jb)
 # the volume in the bar's place, as the wheel turns, shorter between its marks,
 # whose ink is as far from it on either side; at a limit under the most a lock
 # in the right one's place, where its ink starts (%nL)

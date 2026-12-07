@@ -10,7 +10,9 @@ distance (negative inside) sampled 8 x 8 times a pixel:
 
 - the small marks, masks of 4-bit coverage: the status line's (11 rows),
   Now Playing's modes (15 x 13), the volume's and the speed's ends (13
-  rows), the lists' marks, Search's keys and the stars;
+  rows), the lists' marks, Search's keys and a podcast's skips, whose
+  seconds are 12-Inter-SemiBold's own (make_scrub_hints.py reads them);
+  the stars are the export's, as they were (the owner, 2026-12-05);
 - the large signs in glass: L+A+H maps, L the place on the note's colour
   ramp the firmware makes (apps/gui/glass.c), A the coverage, H the white
   of the highlight. Each part of a sign has its fill on the diagonal, light
@@ -32,6 +34,10 @@ import zlib
 
 import numpy as np
 from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import make_scrub_hints  # noqa: E402
 
 SS = 8                      # points a pixel, each way
 THEME = "neo"
@@ -548,61 +554,32 @@ def space_key():
     return mask(g, np.minimum(d, sd_box(X, Y, 0.5, 9.6, 15.5, 11.0, 0.5)))
 
 
-# ---------------------------------------------------------------- the stars
+# ---------------------------------------------------------------- a podcast's skips
 
-SMALL_STARS = (12, 16, 76)      # a star's box, the step, the strip's width
-LARGE_STARS = (17, 26, 121)
-
-
-def star_d(X, Y, size, ox):
-    """his star in a size x size box at column ox"""
-    c, R = size / 2, size * 0.5
-    cy = c + size * 0.04
-    pts = []
-    for k in range(10):
-        a = math.radians(-90 + 36 * k)
-        r = R if k % 2 == 0 else R * 0.47
-        pts.append((ox + c + r * math.cos(a), cy + r * math.sin(a)))
-    return sd_poly(X, Y, pts) - 0.03 * size
+SKIP = 19       # px, the ring's width: the two digits (12 x 7) want an inner radius near 8
 
 
-def ratings():
-    """Ratings' frames, a half to five stars (make_theme_glyphs.py adds none),
-    and its ground: the outline of each star, 1 px inside it"""
-    size, step, w = SMALL_STARS
-    g = Grid(w, size)
-    frames = []
-    outline = np.zeros(g.X.shape, bool)
-    for i in range(5):
-        d = star_d(g.X, g.Y, size, step * i)
-        outline |= (d < 0) & (d > -1.0)
-    for n in range(1, 11):
-        a = np.zeros(g.X.shape, bool)
-        for i in range(5):
-            d = star_d(g.X, g.Y, size, step * i)
-            if n >= 2 * (i + 1):
-                a |= d < 0
-            elif n == 2 * i + 1:
-                a |= (d < 0) & (g.X < step * i + (size + 1) // 2)
-        frames.append(stored(g.cover(a)))
-    return np.vstack(frames), stored(g.cover(outline))
-
-
-def stars():
-    """the rating view's frames, none to five stars, and its ground: the
-    five stars whole"""
-    size, step, w = LARGE_STARS
-    g = Grid(w, size)
-    frames = []
-    ground = np.zeros(g.X.shape, bool)
-    for i in range(5):
-        ground |= star_d(g.X, g.Y, size, step * i) < 0
-    for n in range(6):
-        a = np.zeros(g.X.shape, bool)
-        for i in range(n):
-            a |= star_d(g.X, g.Y, size, step * i) < 0
-        frames.append(stored(g.cover(a)))
-    return np.vstack(frames), stored(g.cover(ground))
+def skip(text, forward, size=SKIP):
+    """Previous or Next in a podcast's or a book's scrubber, the owner's B
+    (2026-12-05): a ring open at the top, its head there standing out over
+    it and pointing the way it turns (15 back counter-clockwise, 30 on
+    clockwise), the seconds in the middle as the font has them. Levels 0..15"""
+    w, hl, ln = 1.5, 2.4, 3.4           # the ring's width, the head's half height, its length
+    c, R = size / 2, (size - w) / 2
+    top = math.ceil(hl - w / 2)         # the rows the head stands over the ring
+    g = Grid(size, size + top)
+    cy = top + c
+    X = g.X if forward else size - g.X  # back: the one going on, mirrored
+    th = np.degrees(np.arctan2(g.Y - cy, X - c)) % 360
+    # open between the head and the tail
+    ring = np.where((th > 270) & (th < 330), np.inf, np.abs(np.hypot(X - c, g.Y - cy) - R) - w / 2)
+    head = sd_poly(X, g.Y, [(c - 0.4, cy - R - hl), (c - 0.4, cy - R + hl), (c + ln, cy - R)])
+    k = np.round(g.cover(np.minimum(ring, head) < 0) * 15).astype(int)
+    digits = ink(np.array(make_scrub_hints.glyphs(text)))
+    dh, dw = digits.shape
+    x0, y0 = round(c - dw / 2), round(cy - dh / 2 + 0.5)
+    k[y0:y0 + dh, x0:x0 + dw] = np.maximum(k[y0:y0 + dh, x0:x0 + dw], digits)
+    return k
 
 
 # ---------------------------------------------------------------- glass
@@ -1018,13 +995,9 @@ def main():
     put("Search Keys", np.vstack([np.vstack([delete_key(), np.zeros((1, 16), int)]),
                                   np.vstack([space_key(), np.zeros((1, 16), int)])]), 2,
         ("delete", "space"), "Search's strip of letters")
-    # the stars
-    r, rg = ratings()
-    put("Ratings", r, 10, old["Ratings"]["frame_names"], "Now Playing, under the text")
-    put("Ratings Ground", rg, 1, (), "Now Playing, the outlines of the stars not set")
-    s, sg = stars()
-    put("Stars", s, 6, old["Stars"]["frame_names"], "rating view")
-    put("Stars Ground", sg, 1, (), "rating view, the stars not set")
+    # a podcast's or a book's scrubber: 15 seconds back and 30 on
+    put("Skips", np.vstack([skip("15", False), skip("30", True)]), 2, ("back 15", "on 30"),
+        "a podcast's or a book's scrubber, under the bar")
     # the glass: the panes' (skins, %xG), then the built-in signs
     pane = stored(read_alpha(os.path.join(src, old["Note Pane Mask"]["files"][0])) / 255.0)
     L, A, H = note(pane)
@@ -1057,7 +1030,8 @@ def main():
     glyphs[-1]["ink"] = ink_of(np.maximum(cable[1], arrow[1])[y0:y1, x0:x1], 0, 0)
     put_glass("USB Cable", cable, "USB: do not disconnect", box=(x0, cut, x1, y1))
     put_glass("USB Arrow", arrow, "USB: OK to disconnect", box=(x0, cut, x1, y1))
-    # the rest as they were, but the coloured note's mask, now Note Small
+    # the rest as they were, the stars among them, but the coloured note's
+    # mask, now Note Small
     made = {g["name"] for g in glyphs} | {"Note Small Mask"}
     for g in manifest["themes"][THEME]:
         if g["name"] not in made:

@@ -52,8 +52,9 @@ static fb_data pack(int r, int g, int b)
 }
 
 /* Under a quarter, from 0.22 of the deeper note colour up to it; over, on
-   to 0.96 of the way to white, the light look's part bent deeper so that
-   glass keeps its colour on a pale ground (report-round-3b, in 15 bits) */
+   towards white, bent deeper so that glass keeps its colour (report-round-3b,
+   in 15 bits): to 0.96 of the way on a pale ground, to 0.60 on the dark
+   look's, where a brighter glass outshone the words (the owner's C, 2026-12-05) */
 static void ramp_make(void)
 {
     const unsigned top = ui_colour(UI_COLOUR_NOTE_TOP);
@@ -75,9 +76,8 @@ static void ramp_make(void)
             else
             {
                 int u = ((4 * L - 255) * 32768 + 382) / 765;
-                if (!dark)
-                    u = (u * u + 16384) >> 15;
-                v = b + (((255 - b) * ((u * 31457 + 16384) >> 15) + 16384) >> 15);
+                u = (u * u + 16384) >> 15;
+                v = b + (((255 - b) * ((u * (dark ? 19661 : 31457) + 16384) >> 15) + 16384) >> 15);
             }
             ramp[L][c] = v;
         }
@@ -89,10 +89,14 @@ static void ramp_make(void)
     ramp_made = true;
 }
 
+/* L's colour with h fifteenths of white over it, half as much in the dark
+   look (the owner's C) */
 static fb_data shade(int L, int h)
 {
     if (!h)
         return ramp_plain[L];
+    if (ramp_dark)
+        h = (h + 1) / 2;
     const unsigned char *const v = ramp[L];
     return pack(v[0] + ((255 - v[0]) * h + 7) / 15, v[1] + ((255 - v[1]) * h + 7) / 15,
                 v[2] + ((255 - v[2]) * h + 7) / 15);

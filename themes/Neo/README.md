@@ -53,7 +53,9 @@ Neo is calm and airy:
   shuffle stand under the right end of the status line.
 - The centre button steps through the other views where they apply: the
   scrubber, which has a knob, the speed of a podcast or an audiobook, the
-  rating (five large stars), a large cover and the lyrics.
+  rating (five large stars), a large cover and the lyrics. A podcast's or an
+  audiobook's scrubber shows under the bar what Previous and Next do there:
+  two turning arrows, 15 seconds back and 30 on.
 
 The dark version, Neo-Dark, has dark neutral grey surfaces, or a dark tint of
 the colour with Tinted Background, and light warm text.
@@ -186,8 +188,8 @@ The glyphs are exported as PNG files with a `manifest.json`. The first ones
 were drawn in the design mockups, which are not in this repository;
 `neo_icons.py` draws the owner's set of 2026-12-05 from its geometry (the
 status line's marks, the modes, the volume's and the speed's ends, the list
-marks, the stars and the large signs in glass) into a new export, keeping
-the old export's other glyphs. `make_theme_glyphs.py` reads that folder and
+marks, a podcast's skips and the large signs in glass) into a new export,
+keeping the old export's other glyphs, the stars among them. `make_theme_glyphs.py` reads that folder and
 writes:
 
 - `Neo/<Name>.bmp` and `Neo-Dark/<Name>.bmp`: the skins' glyphs, 32-bit with
@@ -208,7 +210,9 @@ writes:
 Glass is drawn in the user's colour, and in the cover's where Neo takes it
 (`apps/gui/glass.c`): each pixel is a place `L` on a ramp from near black
 through the deeper of the theme's two note colours to near white, a
-coverage `A` and a highlight `H`, white mixed in. In a skin's `.bmp` the
+coverage `A` and a highlight `H`, white mixed in. In the dark look the ramp
+stops at 0.60 of the way to white and the highlight is halved, so that
+glass stays no brighter than the words beside it. In a skin's `.bmp` the
 green and the red's low two bits hold `L`, the blue `H` and the alpha `A`,
 and `%xG` draws it.
 
@@ -333,7 +337,7 @@ changed there, that Neo's skins use. What they draw is in
 | `%nW(label)` | True when the title takes both lines in the viewport of that label. |
 | `%nx` | On a line that doesn't scroll, a text too wide ends at a whole letter with an ellipsis. With a left and a right text, the right one stays whole and the left one is cut before it, as the time left beside the speed. |
 | `%pa` | True when shuffle is by albums. |
-| `%xC(label)` | The image, loaded before, is in the theme's greys, which take the cover's colours under Cover Colours as the text's do: a picture of stars, the set stars with the text and the outline of a star not set in the theme's colour for it, or a status line's glyph, with its clock. |
+| `%xC(label)` | The image, loaded before, is in the theme's greys, which take the cover's colours under Cover Colours as the text's do: a picture of stars, the set stars with the text and the outline of a star not set in the theme's colour for it, a status line's glyph, with its clock, or a podcast's skips, with the times. |
 | `%xN(label)` | The image, loaded before, is a missing cover's note: only its alpha is drawn, in the theme's two colours for a note. |
 | `%xG(label)` | The image, loaded before, is glass: drawn in the theme's colours for a note, as the firmware's large signs are (`apps/gui/glass.c`), over the viewport's ground and only when the viewport is drawn whole. |
 | `%pv` (changed) | The volume bar; it is now redrawn alone as the volume changes. |

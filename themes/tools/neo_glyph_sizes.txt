@@ -1,4 +1,4 @@
-# name width height frames, from manifest.json sha256 f84962066b4475545a30fc91f835bacd771472b83131ea5e34428ad1997c3c76
+# name width height frames, from manifest.json sha256 22c4136e67c11d9b9cd72f240b299ff230e127c1bfc637bc93c384a923f97dca
 Battery 24 11 24
 Playing_Status 13 11 4
 Hold 13 11 1
@@ -13,6 +13,7 @@ Pitch_Slower 13 13 1
 Pitch_Faster 13 13 1
 Note_Playing 54 54 1
 Note_Large 84 84 1
+Skips 19 21 2
 Note_Pane 84 84 1
 Photos_Pane 72 60 1
 Ratings 76 12 11

@@ -67,14 +67,15 @@ USB = (("Battery", (0, 2)),)
 USB_PLACE = "USB"
 # what the skins show: name -> the role of its colour, GLASS for a glass
 # sign's picture. The status line's marks are the clock's grey (owner,
-# 2026-12-05); Now Playing's skin has them take the cover's tint with it (%xC)
+# 2026-12-05), a podcast's skips the grey of the times beside them; Now
+# Playing's skin has both take the cover's tint with them (%xC)
 SKIN = {"Battery": "CLOCK", "Playing Status": "CLOCK", "Hold": "CLOCK",
         "Night": "CLOCK", "Repeat": "DENSE", "Shuffle": "DENSE",
         "Knob": "SECONDARY", "Volume Left": "TERTIARY",
         "Volume Right": "TERTIARY", "Volume Lock": "TERTIARY",
         "Pitch Slower": "TERTIARY", "Pitch Faster": "TERTIARY",
         "Note Playing": "SECONDARY", "Note Large": "SECONDARY",
-        "Note Pane": "GLASS", "Photos Pane": "GLASS"}
+        "Skips": "NEUTRAL", "Note Pane": "GLASS", "Photos Pane": "GLASS"}
 # the glass signs built in: by the screen they are made for, the condition
 # the firmware is built under ("" any)
 GLASS_SCREENS = {"": None, "320x240": "LCD_WIDTH == 320 && LCD_HEIGHT == 240",
@@ -88,8 +89,9 @@ PANE = ()
 # whether the ground is an outline. An outline is left out wherever a set
 # star has ink, so a pixel is wholly the one colour or the other: the
 # firmware knows the outline by its grey (UNSET) and draws it in the user's
-# colour. So no other pixel of a picture the skin marks %xC (these two) may
-# come to that grey in the screen's 16 bits: checked below. The rating
+# colour. So no other pixel of a picture the skin marks %xC may come to that
+# grey in the screen's 16 bits: checked below for these two, whose pixels mix
+# two colours; SKIN's pictures marked so are of one colour each. The rating
 # view's half stars are a picture of their own, one star's box drawn over
 # the whole stars (with_halves(), split_halves())
 STARS = {"Ratings": ("Ratings Ground", True, "PRIMARY", "UNSET", True),
@@ -107,11 +109,11 @@ LOOKS = {  # as apps/gui/ui_theme.c and make_neo_theme.py have them
     "Neo":      dict(PAPER="EFEBE7", PRIMARY="292421", SECONDARY="6B6963",
                      TERTIARY="A59E94", TRACK="E7DFD6", SELECTED="DEDBD6",
                      DENSE="52514A", BARTRACK="D6D3CE", UNSET="8C8E8C",
-                     CLOCK="524D4A"),
+                     CLOCK="524D4A", NEUTRAL="524D4A"),
     "Neo-Dark": dict(PAPER="211C18", PRIMARY="EFEBE7", SECONDARY="A59E94",
                      TERTIARY="6B6963", TRACK="313029", SELECTED="312C29",
                      DENSE="B5B2A5", BARTRACK="423C39", UNSET="7B797B",
-                     CLOCK="B5AEA5"),
+                     CLOCK="B5AEA5", NEUTRAL="B5AEA5"),
 }
 
 
