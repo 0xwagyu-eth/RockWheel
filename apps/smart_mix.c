@@ -502,12 +502,12 @@ static struct {
 
 /* The rows, by the library alone: the largest genres, genre families and
    decades, genres and families first, the largest first, then decades, the
-   earliest first */
-static void make_autos(char *buf, size_t size)
+   earliest first. True if they were made now, not kept nor failed */
+static bool make_autos(char *buf, size_t size)
 {
     const int commitid = tagcache_get_commitid();
     if (autos_state.made && autos_state.commitid == commitid)
-        return;
+        return false;
     smart_making_span(0, 100);
     memset(&autos_took, 0, sizeof(autos_took));
     /* none of another library's, if they can't be counted now */
@@ -522,7 +522,7 @@ static void make_autos(char *buf, size_t size)
     autos_took.counts = current_tick - at;
     autos_took.reading = smart_read_ticks();
     if (!counted)
-        return;
+        return false;
     autos_state.made = true;
     autos_state.commitid = commitid;
     /* a stable order: the picks' own, by size, kept for those alike */
@@ -567,6 +567,7 @@ static void make_autos(char *buf, size_t size)
         autos.mix[autos.count++] = m;
         smart_making_at((i + 1) * 100 / picks.count);
     }
+    return true;
 }
 
 /* the rows as the library is now, Making Mix shown if that takes long: true
@@ -578,10 +579,10 @@ static bool make_rows(void)
     if (!buf || size <= SM_ENGINE_AT)
         return false;
     smart_making_begin();
-    make_autos(buf, size);
+    const bool made = make_autos(buf, size);
     const bool shown = smart_making_end("smart mixes' rows");
-    /* and where its time went, for its owner to send */
-    if (shown)
+    /* and where its time went, for its owner to send: of rows made */
+    if (shown && made)
         health_note("smart mixes' rows: the library read in %ld ms and "
                     "counted in %ld ms more, the rows' songs chosen in %ld ms, "
                     "their artists and covers in %ld ms",

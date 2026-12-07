@@ -34,6 +34,7 @@
 #include "tagcache.h"
 #include "tagtree.h"
 #include "genres.h"
+#include "hang.h"
 #include "smart_playlists.h"
 #include "smart_mix.h"
 #include "song_mix.h"
@@ -774,6 +775,11 @@ static void count_each(int idx, const char *filename,
 {
     (void)filename;
     int *decades = data;
+    /* the hang catcher told the UI goes on, now and then, on the UI thread
+       only (hang_ui_alive()): this whole library's read comes before the
+       mix's making begins, which would step it */
+    if ((idx & 255) == 0)
+        hang_ui_alive();
     if (n->kind == 1 || n->kind == 2 || idx > ENTRY_MAX)
         return;
     const long year = tagcache_get_numeric_ram(idx, tag_year);

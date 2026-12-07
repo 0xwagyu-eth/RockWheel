@@ -1709,7 +1709,11 @@ static struct {
     bool shown;
     long start;
     int percent;
-    unsigned int thread;    /* 0 outside a making, which no thread is */
+    /* the making's thread; 0, which no thread is, from making_end() to the
+       next begin. The silent making entries_ready() begins for the editor's
+       counts has no end: the UI thread's stays until the next begin, the
+       calls meanwhile those of the UI's own bounded loops */
+    unsigned int thread;
     /* the last call and the longest time between two since the making
        began, for Making Mix's line in health.log (smart_making_end()) */
     long stepped, gap;
