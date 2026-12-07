@@ -186,8 +186,7 @@ static bool classic(void)
     return ui_theme_classic_family();
 }
 
-/* the look shown is dark: not in Classic (5G), whose dark look is its
-   light one */
+/* the look shown is dark */
 static bool dark(void)
 {
     return ui_theme_dark();

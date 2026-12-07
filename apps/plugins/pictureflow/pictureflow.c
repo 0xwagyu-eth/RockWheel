@@ -7586,9 +7586,9 @@ static bool init(void)
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
     pf_light = !rb->global_settings->dark_theme;
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* Classic (5G)'s look, light with Dark Theme too until it has a dark
-       one of its own: on the iPod photo too, without the stock motion; and
-       Classic (7G)'s, light or dark by the look Dark Theme gives it */
+    /* Classic (5G)'s look and Classic (7G)'s, light or dark by the look
+       Dark Theme gives them: Classic (5G)'s on the iPod photo too, without
+       the stock motion */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
 #ifdef UI_THEME_HAS_CLASSIC_7G
         || rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G

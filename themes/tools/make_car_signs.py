@@ -20,7 +20,8 @@ writes two headers in apps/gui:
   lit line over its roof, for the Video's disc and the photo's; and for
   Classic (5G), whose screen is drawn on its USB screen's title bar and
   ground (classic5g_power.c), the numbers of that bar's height and of its
-  battery and Now Playing's bar, from classic5g_art.py.
+  battery and Now Playing's bar, from classic5g_art.py, in its light and
+  its dark look.
 
 The masks are in Rockbox's alpha format, as an anti-aliased font's glyphs:
 4 bits a pixel from 0 opaque to 15 clear, the low nibble first, the rows
@@ -476,6 +477,52 @@ def c5g_part(out):
     out.append('#define C5G_FILL_PERIOD %d' % C5.FILL_PERIOD)
     out.append('#define C5G_FILL_ROWS %d' % tile.shape[0])
     array(out, 'c5g_fill_tile', list(tile.ravel()), per=12)
+    c5g_dark_part(out, tones, M5)
+
+
+def c5g_dark_part(out, tones, M5):
+    """Classic (5G)'s dark look's (Dark Theme's) numbers, as its skins' by
+    make_classic5g_theme.py, and both looks' in one table"""
+    import make_dark_theme as MD
+    out.append('/* the dark look\'s, Dark Theme\'s, on its dark bar and ground: the battery\'s')
+    out.append('   greys by make_dark_theme.py\'s header_pixel(), the level\'s colours the')
+    out.append('   same; Now Playing\'s bar\'s by make_classic5g_theme.py\'s bar_tone(), its')
+    out.append('   ends\' by its edge_tone() */')
+    dark = lambda t: [MD.header_pixel(tuple(int(v) for v in c)) for c in t]
+    for name, t in (('c5g_batt_top', C5.FRAME_TOP), ('c5g_batt_foot', C5.FRAME_BOT),
+                    ('c5g_batt_left', C5.FRAME_L), ('c5g_batt_right', C5.FRAME_R),
+                    ('c5g_batt_term', [c for pair in C5.TERM for c in pair]),
+                    ('c5g_batt_empty', C5.EMPTY_T)):
+        tones(name + '_dark', dark(t))
+    for name, rows, tone in (('c5g_track_rows', C5.TRACK_ROWS, M5.bar_tone),
+                             ('c5g_shadow_rows', C5.SHADOW_ROWS, M5.bar_tone),
+                             ('c5g_end_rows', M5.END_ROWS, M5.edge_tone)):
+        array(out, name + '_dark', [tone(v, True) for v in rows], per=20, fmt='%d')
+    hexc = lambda c: '0x%02x%02x%02x' % tuple(c)
+    grey = lambda s: tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+    out.append('/* by look, light and dark: the battery\'s frame, terminal, empty level and')
+    out.append('   the line under it; Now Playing\'s bar\'s rows; the ground, the words\'')
+    out.append('   ink and the grey of the lines under them, its lists\' values\' grey')
+    out.append('   (ui_theme.c\'s UI_COLOUR_VALUE) */')
+    out.append('struct c5g_look')
+    out.append('{')
+    out.append('    const unsigned char *top, *foot, *left, *right, *term, *empty;')
+    out.append('    unsigned long under, under_end;')
+    out.append('    const unsigned char *track, *shadow, *end;')
+    out.append('    unsigned long ground, ink, grey;')
+    out.append('};')
+    out.append('static const struct c5g_look c5g_looks[2] = {')
+    under, under_end = C5.UNDER, C5.hx('e7ebef')
+    # the lists' values' grey: the light look's, and Classic Dark's (CLASSIC5G_LOOK_DARK's)
+    for s, (u, ue, ground, ink, g) in (
+            ('', (under, under_end, (255, 255, 255), (0, 0, 0), grey('666666'))),
+            ('_dark', (MD.header_pixel(tuple(under)), MD.header_pixel(tuple(under_end)), MD.BG, MD.INK,
+                       grey('a0a2a8')))):
+        out.append('    { c5g_batt_top%s, c5g_batt_foot%s, c5g_batt_left%s, c5g_batt_right%s,' % ((s,) * 4))
+        out.append('      c5g_batt_term%s, c5g_batt_empty%s, %s, %s,' % (s, s, hexc(u), hexc(ue)))
+        out.append('      c5g_track_rows%s, c5g_shadow_rows%s, c5g_end_rows%s,' % ((s,) * 3))
+        out.append('      %s, %s, %s },' % (hexc(ground), hexc(ink), hexc(g)))
+    out.append('};')
 
 
 def signs_header():

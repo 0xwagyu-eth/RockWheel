@@ -18,17 +18,19 @@
 
 /* Classic (5G)'s USB and charging screens as a stock 5G's: on the white
    ground under 1.3's title bar, the red prohibition sign over "Do not
-   disconnect.", or the big green battery with its bolt or its plug. And
-   that title bar alone, as the theme's skin has it, for Cover Flow
+   disconnect.", or the big green battery with its bolt or its plug; with
+   Dark Theme on the dark look's ground under its dark bar. And that title
+   bar alone, as the theme's skin has it, for Cover Flow
    (classic5g_title_bar()); in Classic (7G), that theme's bar
    (classic7g_bar_art.h, themes/tools/make_classic7g_theme.py).
 
    The bar's gradient is dithered here as the theme's backdrop has it; the
    pictures are classic5g_power_art.h's runs of pixels
    (themes/tools/make_classic5g_theme.py), written into the frame buffer
-   as they are. Nothing is allocated, as these screens show while music
-   plays, and nothing is read from the disk, which the computer may have:
-   the callers read the words' glyphs into their fonts' caches before. */
+   as they are, each look's its own. Nothing is allocated, as these screens
+   show while music plays, and nothing is read from the disk, which the
+   computer may have: the callers read the words' glyphs into their fonts'
+   caches before. */
 
 #include "config.h"
 #include "classic5g_power.h"
@@ -50,19 +52,31 @@
 #include "classic7g_bar_art.h"
 #endif
 
-/* 1.3's title bar: rows 0-22 from TOP to FOOT, row 23 its line; the
-   battery's place in it is the art's */
+/* 1.3's title bar: rows 0-22 from the look's top to its foot, row 23 its
+   line; the battery's place in it is the art's */
 #define BAR_ROWS        23
-#define BAR_TOP_R       0xf7
-#define BAR_TOP_G       0xf7
-#define BAR_TOP_B       0xff
-#define BAR_FOOT_R      0xc6
-#define BAR_FOOT_G      0xcb
-#define BAR_FOOT_B      0xce
-#define BAR_LINE        LCD_RGBPACK(0x5a, 0x61, 0x6b)
 /* the words' caps end on this row, the sign's and the battery's under
    them alike */
 #define WORDS_CAPS_FOOT 191
+
+/* the look drawn in, light or dark (classic5g_looks): Dark Theme's as a
+   screen is drawn, Cover Flow's bar's as the plugin started (bar_dark) */
+static const struct classic5g_look *look = &classic5g_looks[0];
+
+/* the theme's look as the plugin started, dark or light, as Cover Flow takes
+   its ground then (pf_light) and keeps it: Night Mode's schedule can turn
+   Dark Theme over while it shows, and the theme waits for it to be left */
+static bool bar_dark;
+
+static void look_now(void)
+{
+    look = &classic5g_looks[ui_theme_dark() ? 1 : 0];
+}
+
+static unsigned colour(unsigned long rgb)
+{
+    return LCD_RGBPACK(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff);
+}
 
 bool classic5g_power(void)
 {
@@ -84,11 +98,12 @@ static int bar_level(int top, int foot, int row)
 
 static void bar(void)
 {
+    const unsigned long top = look->top, foot = look->foot;
     for (int y = 0; y < BAR_ROWS; y++)
     {
-        const int r = bar_level(BAR_TOP_R, BAR_FOOT_R, y);
-        const int g = bar_level(BAR_TOP_G, BAR_FOOT_G, y);
-        const int b = bar_level(BAR_TOP_B, BAR_FOOT_B, y);
+        const int r = bar_level(top >> 16, foot >> 16, y);
+        const int g = bar_level((top >> 8) & 0xff, (foot >> 8) & 0xff, y);
+        const int b = bar_level(top & 0xff, foot & 0xff, y);
         fb_data four[4];
         for (int q = 0; q < 4; q++)
         {
@@ -102,14 +117,14 @@ static void bar(void)
             p[x] = four[x & 3];
     }
     lcd_set_drawmode(DRMODE_SOLID);
-    lcd_set_foreground(BAR_LINE);
+    lcd_set_foreground(colour(look->line));
     lcd_hline(0, LCD_WIDTH - 1, BAR_ROWS);
 }
 
 static void ground(void)
 {
     lcd_set_drawmode(DRMODE_SOLID);
-    lcd_set_foreground(LCD_WHITE);
+    lcd_set_foreground(colour(look->ground));
     lcd_fillrect(0, BAR_ROWS + 1, LCD_WIDTH, LCD_HEIGHT - BAR_ROWS - 1);
 }
 
@@ -154,10 +169,10 @@ static void text_in(const char *s, int font, int x, int y, unsigned ink)
     vp->flags = flags;
 }
 
-/* black */
+/* in the look's ink, black in the light one */
 static void text_at(const char *s, int font, int x, int y)
 {
-    text_in(s, font, x, y, LCD_BLACK);
+    text_in(s, font, x, y, colour(look->ink));
 }
 
 /* with its middle at the screen's */
@@ -194,17 +209,19 @@ static void words(const char *s, int font)
 void classic5g_usb_draw(const char *name, int name_font, bool charging,
                         bool ejected, const char *s, int words_font)
 {
+    look_now();
     bar();
-    draw_runs(charging ? classic5g_bar_charging : classic5g_bar_charged);
+    draw_runs(charging ? look->bar_charging : look->bar_charged);
     title(name, name_font);
     ground();
     if (!ejected)
-        draw_runs(classic5g_sign);
+        draw_runs(look->sign);
     words(s, words_font);
 }
 
 void classic5g_car_frame(const char *name, int name_font)
 {
+    look_now();
     bar();
     title(name, name_font);
     ground();
@@ -213,11 +230,12 @@ void classic5g_car_frame(const char *name, int name_font)
 void classic5g_charge_draw(const char *s, int title_font, bool charging,
                            const char *line, int words_font)
 {
+    look_now();
     bar();
     title(s, title_font);
     ground();
-    draw_runs(classic5g_battery);
-    draw_runs(charging ? classic5g_bolt : classic5g_plug);
+    draw_runs(look->battery);
+    draw_runs(charging ? look->bolt : look->plug);
     words(line, words_font);
 }
 
@@ -281,11 +299,6 @@ static fb_data rgb565(unsigned short c)
     return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
 }
 
-/* the theme's look as the plugin started, dark or light, as Cover Flow takes
-   its ground then (pf_light) and keeps it: Night Mode's schedule can turn
-   Dark Theme over while it shows, and the theme waits for it to be left */
-static bool bar_dark;
-
 /* Classic (7G)'s, as its skin has it across the screen, in the look the
    plugin started with (Classic-7G-Dark.sbs's when dark): its rows, the
    battery, play or pause and the title from the left of its room, or from
@@ -346,9 +359,7 @@ static void title_bar_7g(const char *s, int font, int state)
 
 void classic5g_title_bar_start(void)
 {
-#ifdef UI_THEME_HAS_CLASSIC_7G
     bar_dark = RGB_UNPACK_GREEN(ui_colour(UI_COLOUR_GROUND)) < 128;
-#endif
 }
 
 void classic5g_title_bar(const char *s, int font)
@@ -361,20 +372,21 @@ void classic5g_title_bar(const char *s, int font)
         return;
     }
 #endif
+    look = &classic5g_looks[bar_dark ? 1 : 0];
     bar();
     if (state & BAR_CHARGING)
-        draw_runs(classic5g_bar_charging);
+        draw_runs(look->bar_charging);
     else if (state & BAR_CHARGED)
-        draw_runs(classic5g_bar_charged);
+        draw_runs(look->bar_charged);
     else
     {
-        draw_runs(classic5g_bar_battery);
+        draw_runs(look->bar_battery);
         bar_battery(state >> BAR_LEVEL_SHIFT);
     }
     if (state & BAR_PLAYING)
-        draw_runs(classic5g_bar_play);
+        draw_runs(look->bar_play);
     else if (state & BAR_PAUSED)
-        draw_runs(classic5g_bar_pause);
+        draw_runs(look->bar_pause);
     /* in the room between the icons, as the skin's title */
     char fitted[64];
     fit(fitted, sizeof(fitted), s, font, CLASSIC5G_TITLE_ROOM);

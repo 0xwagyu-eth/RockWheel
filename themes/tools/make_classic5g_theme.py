@@ -17,15 +17,25 @@ The pictures are classic5g_art.py's; the places are measured on a stock 5G's
 screen. The fonts are RockWheel Sans (make_rockwheel_sans.sh): the title in
 Bold 18, the line list's font, and Battery Percentage in Bold 14.
 
+The dark look, Dark Theme's, is made here from the light one by Classic
+Dark's rule (make_dark_theme.py), as its accepted mockup (classic-5g
+night/stages/S11/dark): wps/Classic-5G-Dark.sbs and .wps,
+backdrops/Classic5G_bd_dark.bmp and the pictures in wps/Classic-5G-Dark, on
+either screen; and the headers' pictures in that look beside the light
+ones'.
+
 Needs Pillow and numpy (classic5g_art.py).
 """
 import os
+import re
+import shutil
 import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import classic5g_art as A  # noqa: E402
+import make_dark_theme as MD  # noqa: E402
 import make_night_icon as night  # noqa: E402
 from merge_fonts import Fnt, ink  # noqa: E402
 
@@ -33,6 +43,8 @@ ROOT = os.path.join(HERE, '..', 'Classic-5G', '.rockbox')
 NAME = 'Classic-5G'
 WPS = os.path.join(ROOT, 'wps')
 ART = os.path.join(WPS, NAME)
+DARK_NAME = NAME + '-Dark'
+DARK_ART = os.path.join(WPS, DARK_NAME)
 FONTS = os.path.join(HERE, '..', 'fonts', '.rockbox', 'fonts')
 TITLE_FONT = '24-RockWheel-Sans-Bold'     # the list's font, font 1 of every skin
 TITLE_SIZE = 'Bold 18'
@@ -143,6 +155,82 @@ def backdrop():
     write_bmp16(os.path.join(ROOT, 'backdrops', 'Classic5G_bd.bmp'), rows)
 
 
+# --- the dark look, by Classic Dark's rule (make_dark_theme.py) ---------------------
+# Its ground and ink; the title bar's gradient the way it runs in a dark grey
+# (header_tone()), its ends as whole levels, which classic5g_power.c's bar
+# takes too, and its line near black, as Classic Dark's
+GROUND = (255, 255, 255)
+DARK_GROUND = MD.BG
+DARK_BAR_TOP = MD.header_tone(A.BAR_TOP)
+DARK_BAR_BOT = MD.header_tone(A.BAR_BOT)
+DARK_BAR_LINE = tuple(max(0, c - 100) // 8 for c in A.BAR_LINE)
+
+
+def dark_bar_ground(w=320):
+    """(24, w, 3) uint8: A.bar_ground() in the dark look"""
+    import numpy as np
+    out = np.zeros((A.BAR_ROWS + 1, w, 3), np.uint8)
+    out[:A.BAR_ROWS] = A.dither565(A.grad_rows(DARK_BAR_TOP, DARK_BAR_BOT, A.BAR_ROWS, w))
+    out[A.BAR_ROWS] = DARK_BAR_LINE
+    return out
+
+
+def bar_tone(v, dark):
+    """a grey level of Now Playing's bar's rows (the track and its shadow, their white rows too) in the
+    look: in the dark one Classic Dark's rule for its empty progress bar, which takes every pixel of the
+    bar's box (make_dark_theme.py now_playing_backdrop())"""
+    return MD.clamp(40 + (v - 205) * 0.55) if dark else v
+
+
+def edge_tone(v, dark):
+    """a grey level of the bar's end columns, whose white is the ground showing at its corners: that
+    white the look's ground (in the dark one grey 18, whose RGB565 the dark ground's is), the rest by
+    bar_tone()"""
+    return DARK_GROUND[0] if dark and v == 255 else bar_tone(v, dark)
+
+
+assert to565((DARK_GROUND[0],) * 3) == to565(DARK_GROUND)
+
+
+def ground_grey(p):
+    """a grey of the light look's on the dark ground, by the accepted mockup's rule (night/tools/
+    dark_mockup.py ground_grey()): by its luma, white the dark ground, #666666 #B4B4B6, black the ink"""
+    luma = (54 * p[0] + 183 * p[1] + 19 * p[2]) / 256
+    v = 180 + (luma - 102) * (18 - 180) / (255 - 102) if luma >= 102 else 242 + luma * (180 - 242) / 102
+    return tuple(MD.clamp(c) for c in (v, v, v + 2 * (v - 18) / 224 + 2))
+
+
+def per_pixel(a, fn):
+    """(h, w, 3) colours through fn, from a pixel's (r, g, b) ints to another's: uint8"""
+    import numpy as np
+    a = np.asarray(a)
+    out = np.empty(a.shape, np.uint8)
+    seen = {}
+    for y in range(a.shape[0]):
+        for x in range(a.shape[1]):
+            p = tuple(int(v) for v in a[y, x])
+            if p not in seen:
+                seen[p] = fn(p)
+            out[y, x] = seen[p]
+    return out
+
+
+def dark_rgba(a, fn=MD.header_pixel):
+    """a picture with alpha, (h, w, 4) uint8, in the dark look: its colours through fn (the title bar's
+    header_pixel(), the ground's glyph_pixel()), its alpha kept, what is transparent staying so"""
+    out = a.copy()
+    out[..., :3] = per_pixel(a[..., :3], fn)
+    out[a[..., 3] == 0] = 0
+    return out
+
+
+def dark_backdrop():
+    bar = dark_bar_ground(W)
+    rows = [[tuple(int(v) for v in bar[y, x]) for x in range(W)] for y in range(BAR)]
+    rows += [[DARK_GROUND] * W for _ in range(H - BAR)]
+    write_bmp16(os.path.join(ROOT, 'backdrops', 'Classic5G_bd_dark.bmp'), rows)
+
+
 # frames of the battery strip: its levels 0 to 20, then charging and charged
 BATTERY_FRAMES = [A.battery(level) for level in range(21)] + \
     [A.battery(20, 'charging'), A.battery(20, 'charged')]
@@ -156,6 +244,12 @@ def pictures():
     write_bmp32(os.path.join(ART, 'Status Playing.bmp'), [padded(play, width), padded(pause, width)])
     write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [A.lock()])
     write_bmp32(os.path.join(ART, 'Status Night.bmp'), [MOON])
+    # the dark look's on its dark bar, by header_pixel(): the greys light, the colours as they are
+    write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'), [dark_rgba(f) for f in BATTERY_FRAMES])
+    write_bmp32(os.path.join(DARK_ART, 'Status Playing.bmp'),
+                [dark_rgba(padded(play, width)), dark_rgba(padded(pause, width))])
+    write_bmp32(os.path.join(DARK_ART, 'Status Hold.bmp'), [dark_rgba(A.lock())])
+    write_bmp32(os.path.join(DARK_ART, 'Status Night.bmp'), [dark_rgba(MOON)])
 
 
 MOON = moon()
@@ -336,28 +430,38 @@ NP_TIMES = 227
 TIMES_W = 140
 SHUFFLE_XY = (284, 37)
 SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square', 'Shuffle Icon.bmp')
+DARK_SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '.rockbox', 'wps', 'iClassic-Square-Dark',
+                                'Shuffle Icon.bmp')
 TEXT = Font(TITLE_FONT)
 
 
-def np_backdrop():
+def np_backdrop(dark=False):
     """Now Playing's: the title bar, the cover's frame and the bar's track,
-    which stay; the fill and the rest are the skin's"""
-    rows = [[(255, 255, 255)] * W for _ in range(H)]
-    bar = A.bar_ground(W)
+    which stay; the fill and the rest are the skin's. In the dark look on
+    its ground, the frame's grey the mockup's (ground_grey()), the bar's
+    by bar_tone() and edge_tone()"""
+    rows = [[DARK_GROUND if dark else GROUND] * W for _ in range(H)]
+    bar = dark_bar_ground(W) if dark else A.bar_ground(W)
     for y in range(BAR):
         rows[y] = [tuple(int(v) for v in bar[y, x]) for x in range(W)]
     x, y, s = NP_COVER
+    frame = ground_grey(NP_FRAME) if dark else NP_FRAME
     for yy in range(y - 1, y + s + 1):
         for xx in range(x - 1, x + s + 1):
-            rows[yy][xx] = to565(NP_FRAME)
+            rows[yy][xx] = to565(frame)
+
+    def grey(v):
+        t = bar_tone(v, dark)
+        return to565((t, t, t))
     for i, v in enumerate(A.TRACK_ROWS):
-        rows[TRACK_Y + i][TRACK_X0:TRACK_X1 + 1] = [to565((v, v, v))] * (TRACK_X1 - TRACK_X0 + 1)
+        rows[TRACK_Y + i][TRACK_X0:TRACK_X1 + 1] = [grey(v)] * (TRACK_X1 - TRACK_X0 + 1)
     for i, v in enumerate(A.SHADOW_ROWS):
         rows[TRACK_Y + 15 + i][TRACK_X0:TRACK_X1 + 1] = \
-            [to565((v, v, v))] * (TRACK_X1 - TRACK_X0 + 1)
+            [grey(v)] * (TRACK_X1 - TRACK_X0 + 1)
     for i, v in enumerate(END_ROWS):
-        rows[TRACK_Y + i][TRACK_X0 - 1] = rows[TRACK_Y + i][TRACK_X1 + 1] = to565((v, v, v))
-    write_bmp16(os.path.join(ART, 'Now Playing.bmp'), rows)
+        t = edge_tone(v, dark)
+        rows[TRACK_Y + i][TRACK_X0 - 1] = rows[TRACK_Y + i][TRACK_X1 + 1] = to565((t, t, t))
+    write_bmp16(os.path.join(DARK_ART if dark else ART, 'Now Playing.bmp'), rows)
 
 
 def np_pictures():
@@ -372,8 +476,13 @@ def np_pictures():
     np_backdrop()
     with open(SHUFFLE_SRC, 'rb') as f, open(os.path.join(ART, 'Shuffle Icon.bmp'), 'wb') as g:
         g.write(f.read())
+    # the dark look's: the fill as it is, Classic Dark's shuffle glyph
+    write_bmp32(os.path.join(DARK_ART, 'Bar Fill.bmp'), [fill])
+    np_backdrop(True)
+    shutil.copyfile(DARK_SHUFFLE_SRC, os.path.join(DARK_ART, 'Shuffle Icon.bmp'))
     if VIEWS:
         view_pictures()
+        dark_view_pictures()
 
 
 def shuffle_size():
@@ -505,6 +614,28 @@ def view_pictures():
     hints = read_bmp(os.path.join(ICLASSIC, 'Scrub Hints.bmp'))
     assert hints.shape[:2] == (2 * HINT_H, HINT_W)
     write_bmp32(os.path.join(ART, 'Scrub Hints.bmp'), [on_ground(hints)])
+
+
+# the views' pictures that are greys on the light ground: in the dark look by
+# Classic Dark's glyph_pixel(), its ink as light as the light one's is dark, on
+# the dark ground; the knob, the fill's blue, as it is
+DARK_GLYPHS = ['Volume Left.bmp', 'Volume Right.bmp', 'Volume Lock.bmp', 'Pitch Slower.bmp',
+               'Pitch Faster.bmp', 'Pitch Normal.bmp', 'Scrub Hints.bmp']
+
+
+def dark_view_pictures():
+    """view_pictures() in the dark look: the greys by glyph_pixel(); the
+    track's light end by edge_tone(); the rating's cells drawn on the dark
+    ground, the dot's grey by glyph_pixel(), the star's blue as it is"""
+    import numpy as np
+    for name in DARK_GLYPHS:
+        write_bmp32(os.path.join(DARK_ART, name), [dark_rgba(read_bmp(os.path.join(ART, name)), MD.glyph_pixel)])
+    end = np.array([[(t, t, t, 255)] for t in (edge_tone(v, True) for v in END_ROWS)], np.uint8)
+    write_bmp32(os.path.join(DARK_ART, 'Bar End.bmp'), [end])
+    write_bmp32(os.path.join(DARK_ART, 'Scrub Knob.bmp'), [A.knob()])
+    write_bmp32(os.path.join(DARK_ART, 'Rating Star.bmp'),
+                [opaque(c) for c in A.rating_cells(*STAR_CELL, ground=DARK_GROUND,
+                                                   dot_colour=MD.glyph_pixel(A.DOT))])
 
 
 def bmp_size(name):
@@ -790,21 +921,24 @@ def runs(img, base):
     return words + [0xffff]
 
 
-def power_pictures():
+def power_pictures(dark=False):
     """(name, comment, words): on the white ground the sign and the battery,
     and the bolt and the plug over the battery; the title bar's battery
-    charging and charged over the bar"""
+    charging and charged over the bar. In the dark look on its ground and
+    bar, the shadows black, the bar's glyphs by header_pixel()"""
     import numpy as np
-    white = np.full((H, W, 3), 255, np.uint8)
+    white = np.full((H, W, 3), DARK_GROUND if dark else GROUND, np.uint8)
+    shade = dict(shade=(0, 0, 0)) if dark else {}
     sign = white.copy()
-    A.no_sign(sign)
+    A.no_sign(sign, **(dict(ground=DARK_GROUND, **shade) if dark else {}))
     battery = white.copy()
-    A.big_battery(battery, None)
+    A.big_battery(battery, None, **shade)
     bolt, plug = white.copy(), white.copy()
-    A.big_battery(bolt, 'bolt')
-    A.big_battery(plug, 'plug')
+    A.big_battery(bolt, 'bolt', **shade)
+    A.big_battery(plug, 'plug', **shade)
     bar = white.copy()
-    bar[:BAR] = A.bar_ground(W)
+    bar[:BAR] = dark_bar_ground(W) if dark else A.bar_ground(W)
+    look = dark_rgba if dark else (lambda icon: icon)
     out = [('sign', 'the prohibition sign and its shadow, on the ground', runs(sign, white)),
            ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
            ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
@@ -812,6 +946,7 @@ def power_pictures():
     def over_bar(icon, xy):
         img = bar.copy()
         x, y = xy
+        icon = look(icon)
         m = icon[..., 3:] / 255.0
         h, w = icon.shape[:2]
         img[y:y + h, x:x + w] = (img[y:y + h, x:x + w] * (1 - m) + icon[..., :3] * m).astype(np.uint8)
@@ -851,12 +986,35 @@ def power_h():
              '#define CLASSIC5G_RUN_REPEAT 0x8000',
              '#define CLASSIC5G_RUN_END 0xffff']
     lines += battery_tones()
-    for name, comment, words in power_pictures():
-        lines.append('/* %s */' % comment)
-        lines.append('static const unsigned short classic5g_%s[] = {' % name)
-        for i in range(0, len(words), 10):
-            lines.append('    ' + ' '.join('0x%04x,' % v for v in words[i:i + 10]))
-        lines.append('};')
+    looks = (power_pictures(), power_pictures(True))
+    for suffix, pictures in zip(('', '_dark'), looks):
+        if suffix:
+            lines.append('/* the dark look\'s, Dark Theme\'s, on its ground and its bar */')
+        for name, comment, words in pictures:
+            lines.append('/* %s */' % comment)
+            lines.append('static const unsigned short classic5g_%s%s[] = {' % (name, suffix))
+            for i in range(0, len(words), 10):
+                lines.append('    ' + ' '.join('0x%04x,' % v for v in words[i:i + 10]))
+            lines.append('};')
+    hexc = lambda c: '0x%02x%02x%02x' % tuple(c)
+    lines += ['/* by look, light and dark: the title bar\'s gradient from its top to its',
+              '   foot, rows 0-%d, its line under them; the ground; the words\' ink; and' % (A.BAR_ROWS - 1),
+              '   the pictures above, the battery\'s level\'s tones the same in both */',
+              'struct classic5g_look',
+              '{',
+              '    unsigned long top, foot, line, ground, ink;',
+              '    const unsigned short *sign, *battery, *bolt, *plug;',
+              '    const unsigned short *bar_charging, *bar_charged, *bar_battery, *bar_play, *bar_pause;',
+              '};',
+              'static const struct classic5g_look classic5g_looks[2] = {']
+    for suffix, (top, foot, line, ground, ink) in (
+            ('', (A.BAR_TOP, A.BAR_BOT, A.BAR_LINE, GROUND, (0, 0, 0))),
+            ('_dark', (DARK_BAR_TOP, DARK_BAR_BOT, DARK_BAR_LINE, DARK_GROUND, MD.INK))):
+        names = ['classic5g_%s%s' % (name, suffix) for name, _, _ in looks[0]]
+        lines += ['    { %s, %s, %s, %s, %s,' % tuple(hexc(c) for c in (top, foot, line, ground, ink)),
+                  '      %s,' % ', '.join(names[:4]),
+                  '      %s },' % ', '.join(names[4:])]
+    lines.append('};')
     text = '\n'.join(lines) + '\n'
     if not os.path.exists(POWER_H) or open(POWER_H).read() != text:
         with open(POWER_H, 'w') as f:
@@ -874,27 +1032,39 @@ BRIGHT_OUTER_END = [255] * 4 + [247] * 13 + [255] * 3
 BRIGHT_SHADOW_LEFT = ([198, 206, 222, 239, 255], [181, 189, 206, 231, 247])
 
 
-def brightness_h():
-    """the screen's pictures for brightness_strip.c: the empty bar and the
-    suns as runs over the white ground, and the fill's tile, which the
-    firmware repeats from the bar's left end as far as the brightness"""
+def brightness_runs(dark=False):
+    """the empty bar and the suns as runs over the look's ground: in the dark
+    one the bar's rows' greys by bar_tone(), its ends' and its shadow's left
+    corner's by edge_tone(), the suns' greys by glyph_pixel()"""
     import numpy as np
-    white = np.full((H, W, 3), 255, np.uint8)
+    white = np.full((H, W, 3), DARK_GROUND if dark else GROUND, np.uint8)
     img = white.copy()
     x0, x1, y = BRIGHT_X0, BRIGHT_X1, BRIGHT_Y
     for i, v in enumerate(A.TRACK_ROWS + A.SHADOW_ROWS):
-        img[y + i, x0:x1 + 1] = (v, v, v)
+        img[y + i, x0:x1 + 1] = (bar_tone(v, dark),) * 3
     for i, v in enumerate(END_ROWS):
-        img[y + i, x0 - 1] = img[y + i, x1 + 1] = (v, v, v)
+        img[y + i, x0 - 1] = img[y + i, x1 + 1] = (edge_tone(v, dark),) * 3
     for i, v in enumerate(BRIGHT_OUTER_END):
-        img[y + i, x0 - 2] = img[y + i, x1 + 2] = (v, v, v)
+        img[y + i, x0 - 2] = img[y + i, x1 + 2] = (edge_tone(v, dark),) * 3
     for c, column in enumerate(BRIGHT_SHADOW_LEFT):
         for i, v in enumerate(column):
-            img[y + len(A.TRACK_ROWS) + i, x0 + c] = (v, v, v)
-    A.sun(img, **A.SUN_SMALL)
-    A.sun(img, **A.SUN_LARGE)
+            img[y + len(A.TRACK_ROWS) + i, x0 + c] = (edge_tone(v, dark),) * 3
+    greys = dict(greys=tuple(MD.glyph_pixel(g) for g in (A.SUN_OUTLINE, A.SUN_RAY, A.SUN_SHADOW))) \
+        if dark else {}
+    A.sun(img, **A.SUN_SMALL, **greys)
+    A.sun(img, **A.SUN_LARGE, **greys)
+    return runs(img, white)
+
+
+def brightness_h():
+    """the screen's pictures for brightness_strip.c: the empty bar and the
+    suns as runs over the ground, in either look, and the fill's tile, which
+    the firmware repeats from the bar's left end as far as the brightness"""
+    import numpy as np
+    x0, x1, y = BRIGHT_X0, BRIGHT_X1, BRIGHT_Y
     tile = rgb565(np.round(A.fill_tile(A.FILL_ROWS)).astype(np.uint8))
-    words = runs(img, white)
+    words = brightness_runs()
+    dark_words = brightness_runs(True)
     lines = ['/* Made by themes/tools/make_classic5g_theme.py; not edited here. */',
              '/* Classic (5G)\'s Settings > Brightness, as a stock 5G\'s with 1.3',
              '   (classic5g_art.py): Now Playing\'s bar, empty, and the two suns beside',
@@ -917,6 +1087,17 @@ def brightness_h():
     for i in range(0, len(words), 10):
         lines.append('    ' + ' '.join('0x%04x,' % v for v in words[i:i + 10]))
     lines.append('};')
+    lines += ['/* the dark look\'s, Dark Theme\'s, over its ground */',
+              'static const unsigned short classic5g_brightness_dark[] = {']
+    for i in range(0, len(dark_words), 10):
+        lines.append('    ' + ' '.join('0x%04x,' % v for v in dark_words[i:i + 10]))
+    lines.append('};')
+    lines += ['/* by look, light and dark: the ground as 0xRRGGBB, and the runs over it */',
+              'static const unsigned long classic5g_brightness_ground[2] = { 0x%02x%02x%02x, 0x%02x%02x%02x };'
+              % (GROUND + DARK_GROUND),
+              'static const unsigned short *const classic5g_brightness_runs[2] = {',
+              '    classic5g_brightness, classic5g_brightness_dark',
+              '};']
     text = '\n'.join(lines) + '\n'
     if not os.path.exists(BRIGHTNESS_H) or open(BRIGHTNESS_H).read() != text:
         with open(BRIGHTNESS_H, 'w') as f:
@@ -937,12 +1118,13 @@ def use_photo():
     they are, from x 12 to 207 at row 134; the times' baseline on row 168;
     Classic's photo shuffle glyph, its 85 % of the Video's, ending at the
     track's end. Its Now Playing has the one view (VIEWS)"""
-    global ROOT, WPS, ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TEXT
+    global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
-    global NP_TIMES, TIMES_W, SHUFFLE_XY, SHUFFLE_SRC, VIEWS, TIMES
+    global NP_TIMES, TIMES_W, SHUFFLE_XY, SHUFFLE_SRC, DARK_SHUFFLE_SRC, VIEWS, TIMES
     ROOT = os.path.join(HERE, '..', 'Classic-5G', '220x176', '.rockbox')
     WPS = os.path.join(ROOT, 'wps')
     ART = os.path.join(WPS, NAME)
+    DARK_ART = os.path.join(WPS, DARK_NAME)
     W, H = 220, 176
     BATT_XY = (W - 32, A.BATT_XY[1])
     assert BATT_XY[0] % 4 == A.BATT_XY[0] % 4     # the bar's dither under it the same
@@ -958,18 +1140,49 @@ def use_photo():
     TIMES_W = 96
     SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps',
                                'iClassic-Square', 'Shuffle Icon.bmp')
+    DARK_SHUFFLE_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps',
+                                    'iClassic-Square-Dark', 'Shuffle Icon.bmp')
     sw, sh = shuffle_size()
     SHUFFLE_XY = (TRACK_X1 + 1 - sw, NP_COUNT[1] - 13)
     VIEWS, TIMES = False, 'pb'
 
 
+DARK_TEXT = {k.upper(): v.upper() for k, v in MD.TEXT.items()}
+DARK_BACK = {k.upper(): v.upper() for k, v in MD.BACK.items()}
+
+
+def dark_skin(text):
+    """a light skin's text for the dark look, whose pictures are in its own
+    folder (by the skin's name): its inks and grounds by Classic Dark's tables
+    (make_dark_theme.py TEXT, BACK), a rectangle's (%dr) white the dark ground
+    and the cover's frame its grey (ground_grey())"""
+    assert text.startswith(HEADER)
+    text = HEADER + '# The dark look\'s (Dark Theme), made from the light one\'s by Classic Dark\'s rule.\n' + \
+        text[len(HEADER):]
+
+    def ink(m):
+        table = DARK_TEXT if m.group(1) == 'f' else DARK_BACK
+        return '%%V%s(%s)' % (m.group(1), table[m.group(2).upper()])
+    rect = {'%02x%02x%02x' % GROUND: '%02x%02x%02x' % DARK_GROUND,
+            '%02x%02x%02x' % NP_FRAME: '%02x%02x%02x' % ground_grey(NP_FRAME)}
+    text = re.sub(r'%V([fb])\(([0-9A-Fa-f]{6})\)', ink, text)
+    return re.sub(r'(%dr\([^)]*,)([0-9a-f]{6})\)', lambda m: m.group(1) + rect[m.group(2)] + ')', text)
+
+
 def skins():
+    os.makedirs(DARK_ART, exist_ok=True)
     backdrop()
+    dark_backdrop()
     pictures()
     np_pictures()
     for ext, text in (('sbs', sbs()), ('wps', wps())):
         with open(os.path.join(WPS, NAME + '.' + ext), 'w') as f:
             f.write(text)
+        with open(os.path.join(WPS, DARK_NAME + '.' + ext), 'w') as f:
+            f.write(dark_skin(text))
+    # each look's skins read the pictures of its own folder
+    bmps = lambda d: sorted(n for n in os.listdir(d) if n.endswith('.bmp'))
+    assert bmps(ART) == bmps(DARK_ART), (ART, DARK_ART)
 
 
 def main():

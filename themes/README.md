@@ -2,8 +2,8 @@
 
 The themes for the iPod Video (320x240), each kept here in the layout it is
 installed in (`<theme>/.rockbox/...`): iClassic Square, which Settings calls
-Classic, Classic (5G), Classic (7G), Modern, Neo and Dieter. Each but Classic
-(5G) has a dark version beside it; Dark Theme shows its light one.
+Classic, Classic (5G), Classic (7G), Modern, Neo and Dieter. Each has a dark
+version beside it, which Dark Theme shows.
 
 Classic (7G) is on the Video alone as yet; the iPod photo shows Classic for
 it. The iPod photo's 220x176 screen has each other theme's own skins, in

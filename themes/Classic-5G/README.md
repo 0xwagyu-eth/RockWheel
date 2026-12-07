@@ -50,8 +50,14 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
   take the colour, as in Classic.
 - **Cover Colours** puts Now Playing in the cover's colours, each of the
   views Select goes through as well.
-- **Dark Theme** shows the same light look, as Classic (5G) has no dark
-  version yet.
+- **Dark Theme** shows its dark look, made as Classic's dark one is: the
+  lists in Classic Dark's colours on its near-black ground, the title bar in
+  dark greys with its signs light and the battery's and the play sign's
+  colours kept, and Now Playing, its views, Brightness, Cover Flow and the
+  USB, charging and car screens on the same ground. The selected row, the
+  scrollbar's thumb and the progress bar's blue stay as in the light look,
+  as in Classic Dark; the hints are a lighter blue. Night Mode's hours show
+  it too.
 - **Battery Percentage** shows the level left of the battery; Night Mode's
   moon stands left of that.
 - With **Half Stars** the wheel sets the rating by half stars; a half star
@@ -84,11 +90,17 @@ script writes all of it:
 
 It writes, for each screen, `Classic-5G.sbs` (the title bar over every list)
 and `Classic-5G.wps` (Now Playing), their pictures in `wps/Classic-5G/` and
-`backdrops/Classic5G_bd.bmp`. It also writes three headers the firmware
-draws from: `apps/gui/classic5g_glyphs.h`, the chevron,
-`apps/gui/classic5g_power_art.h`, the pictures of the USB and charging
-screens and of Cover Flow's title bar, and
-`apps/gui/classic5g_brightness_art.h`, Settings > Brightness's bar and suns.
+`backdrops/Classic5G_bd.bmp`; and the dark look's `Classic-5G-Dark.sbs` and
+`Classic-5G-Dark.wps`, made from those by Classic Dark's rule
+(`make_dark_theme.py`'s tables and tones), their pictures in
+`wps/Classic-5G-Dark/` and `backdrops/Classic5G_bd_dark.bmp`. It also writes
+three headers the firmware draws from: `apps/gui/classic5g_glyphs.h`, the
+chevron, `apps/gui/classic5g_power_art.h`, the pictures of the USB and
+charging screens and of Cover Flow's title bar in either look, and
+`apps/gui/classic5g_brightness_art.h`, Settings > Brightness's bar and suns
+in either look.
+The car's and Updating Library's screens take their battery's and bar's
+tones from `apps/gui/car_signs.h`, which `make_car_signs.py` writes.
 Rebuild the firmware after they change. The pictures are drawn by
 `classic5g_art.py` from polygons and smooth masks, their tones measured on a
 stock 5G's screen and written there as numbers; no picture is copied from
@@ -104,8 +116,8 @@ The fonts are RockWheel Sans, made by `make_rockwheel_sans.sh`, and the hints'
 
 ## What it depends on in the firmware
 
-Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), with a look whose
-scrollbar is a table of measured columns (`scrollbar_steps`), and these
+Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), with a light and a dark
+look whose scrollbars are tables of columns (`scrollbar_steps`), and these
 metrics (`apps/gui/ui_theme.h`): `UI_METRIC_SCROLLBAR_RIPPLE`,
 `UI_METRIC_SELECTION_DITHER`, `UI_METRIC_INITIAL_WIDTH`, `_RADIUS` and
 `_FLAT` (Quick Scroll's box), `UI_METRIC_HINT_RULE` 2 and
@@ -136,8 +148,10 @@ other themes' are; the scripts are code, under the GPL.
   iClassic Square's originals too, set on white. The lock, the tortoise, the
   hare, Normal's mark and a podcast's hints were drawn for RockWheel in
   iClassic Square's folder and are taken from there; the tortoise, the hare
-  and Normal's mark are retoned to the speakers' grey. All of these are under
-  Creative Commons Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+  and Normal's mark are retoned to the speakers' grey. The dark look's
+  shuffle sign is iClassic Square Dark's, and its copies of the others are
+  retoned for the dark ground. All of these are under Creative Commons
+  Attribution-ShareAlike 3.0 alone, as iClassic Square is.
 - Cover Flow's motion follows the description of the stock firmware's Cover
   Flow made for AstraPod: the covers' places, the easing, the timing and the
   reflection.

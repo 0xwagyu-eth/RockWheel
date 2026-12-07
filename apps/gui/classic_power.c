@@ -827,7 +827,7 @@ void classic_usb_icon_redraw(int level)
 
 /* The car's screens (usb_screen.c's car_screen_show()): Classic's, its USB
    screen with the car on the disc and a bar under the words; Classic
-   (5G)'s on its USB screen's title bar and white ground
+   (5G)'s on its USB screen's title bar and ground, in its look's
    (classic5g_power.c's classic5g_car_frame()), the battery at its level in
    that bar, the same disc and car, Now Playing's bar. The car's masks and
    Classic (5G)'s numbers are themes/tools/make_car_signs.py's.
@@ -890,19 +890,20 @@ static void car(int mx, int my, enum classic_sign sign, int arrows)
 
 /* Updating Library's count line as last drawn: its cell's top, the box
    its words took, which is drawn over as it changes, and whether it is on
-   Classic (5G)'s screen */
+   Classic (5G)'s screen, and there that screen's look's ground and grey */
 static int count_y, count_x, count_w, count_h;
 static bool count_5g;
+static unsigned long count_5g_ground, count_5g_grey;
 
 /* the count under the bar in its font, in the ground's place of the last
    one: in the USB screen's line under its bold one's ink, on Classic
-   (5G)'s white in its lists' values' grey */
+   (5G)'s ground in its lists' values' grey */
 static void count_line(const char *count, int font)
 {
     if (count_w > 0)
     {
         if (count_5g)
-            fill(count_x, count_y, count_w, count_h, WHITE);
+            fill(count_x, count_y, count_w, count_h, rgb(count_5g_ground));
         else
             ground(CC_BAR_H, count_x, count_y, count_w, count_h);
     }
@@ -915,7 +916,7 @@ static void count_line(const char *count, int font)
     count_x = MAX(0, LCD_WIDTH / 2 - width / 2);
     count_w = MIN(width, LCD_WIDTH - count_x);
     count_h = font_get(font)->height;
-    text_centred(count, font, count_y, count_5g ? 0x666666 : CC_SUB_INK);
+    text_centred(count, font, count_y, count_5g ? count_5g_grey : CC_SUB_INK);
 }
 
 void classic_car_count(const char *count, int font)
@@ -1068,6 +1069,10 @@ void classic_full_draw(const char *name, int name_font, int name_x, int level,
 #define C5G_TRACK_ROWS (ARRAYLEN(c5g_track_rows) + ARRAYLEN(c5g_shadow_rows))
 
 static int c5g_track_y;
+/* the look the screen was drawn in, light or dark (c5g_looks), as Dark
+   Theme was then and classic5g_car_frame() took it: the bar's and the
+   count's redraws keep it */
+static const struct c5g_look *c5g_look = &c5g_looks[0];
 
 static void put(int x, int y, const unsigned char *c)
 {
@@ -1079,24 +1084,26 @@ static void put_rgb(int x, int y, unsigned long v)
     *FBADDR(x, y) = near565(rgb(v));
 }
 
-/* its battery at the level, 0..100, as its skin's frame for it */
+/* its battery at the level, 0..100, as its skin's frame for it, in the
+   look's greys */
 static void c5g_battery(int level)
 {
+    const struct c5g_look *const l = c5g_look;
     const int X = C5G_BATT_X, Y = C5G_BATT_Y;
     const int frame = level < 0 ? 0 : MIN(20, 22 * MIN(level, 100) / 100);
     const int cols = frame >= 20 ? 21 : frame;
     for (int x = 0; x < 23; x++)
     {
-        put(X + x, Y, &c5g_batt_top[3 * x]);
-        put(X + x, Y + 11, &c5g_batt_foot[3 * x]);
+        put(X + x, Y, &l->top[3 * x]);
+        put(X + x, Y + 11, &l->foot[3 * x]);
     }
     for (int i = 0; i < 10; i++)
     {
-        put(X, Y + 1 + i, &c5g_batt_left[3 * i]);
-        put(X + 22, Y + 1 + i, &c5g_batt_right[3 * i]);
+        put(X, Y + 1 + i, &l->left[3 * i]);
+        put(X + 22, Y + 1 + i, &l->right[3 * i]);
         for (int x = 0; x < 21; x++)
         {
-            const unsigned char *t = x >= cols ? c5g_batt_empty
+            const unsigned char *t = x >= cols ? l->empty
                 : cols == 21 && (x == 0 || x == 20) ? c5g_batt_green_end
                 : frame <= 2 ? c5g_batt_red : c5g_batt_green;
             put(X + 1 + x, Y + 1 + i, &t[3 * i]);
@@ -1104,28 +1111,28 @@ static void c5g_battery(int level)
     }
     for (int i = 0; i < 6; i++)
     {
-        put(X + 23, Y + 3 + i, &c5g_batt_term[6 * i]);
-        put(X + 24, Y + 3 + i, &c5g_batt_term[6 * i + 3]);
+        put(X + 23, Y + 3 + i, &l->term[6 * i]);
+        put(X + 24, Y + 3 + i, &l->term[6 * i + 3]);
     }
     for (int x = 0; x < 24; x++)
-        put_rgb(X + x, Y + 12, x > 0 && x < 23 ? C5G_BATT_UNDER : C5G_BATT_UNDER_END);
+        put_rgb(X + x, Y + 12, x > 0 && x < 23 ? l->under : l->under_end);
 }
 
-/* Now Playing's bar: its track, its shadow and its light ends, the fill's
-   tile repeated from the left to percent */
+/* Now Playing's bar: its track, its shadow and its light ends in the
+   look's greys, the fill's tile repeated from the left to percent */
 static void c5g_track(int percent)
 {
+    const struct c5g_look *const l = c5g_look;
     const int x0 = C5G_TRACK_X, x1 = x0 + C5G_TRACK_W - 1, y0 = c5g_track_y;
     for (int i = 0; i < (int)C5G_TRACK_ROWS; i++)
     {
-        const int v = (i < (int)ARRAYLEN(c5g_track_rows) ? c5g_track_rows[i]
-                       : c5g_shadow_rows[i - ARRAYLEN(c5g_track_rows)]) * 16;
+        const int v = (i < (int)ARRAYLEN(c5g_track_rows) ? l->track[i]
+                       : l->shadow[i - ARRAYLEN(c5g_track_rows)]) * 16;
         fill(x0, y0 + i, C5G_TRACK_W, 1, (struct col){ v, MIN(4080, v + 16), v });
     }
     for (int i = 0; i < (int)ARRAYLEN(c5g_end_rows); i++)
     {
-        const struct col c = { c5g_end_rows[i] * 16, c5g_end_rows[i] * 16,
-                               c5g_end_rows[i] * 16 };
+        const struct col c = { l->end[i] * 16, l->end[i] * 16, l->end[i] * 16 };
         fill(x0 - 1, y0 + i, 1, 1, c);
         fill(x1 + 1, y0 + i, 1, 1, c);
     }
@@ -1139,6 +1146,7 @@ void classic5g_car_draw(int level, int arrows, const char *line0, const char *li
                         int font, int percent, const char *count, int count_font)
 {
     cpu_boost(true);
+    c5g_look = &c5g_looks[ui_theme_dark() ? 1 : 0];
     c5g_battery(level);
     const struct font *pf = font_get(font);
     const int lines = line1 ? 2 : 1;
@@ -1151,12 +1159,14 @@ void classic5g_car_draw(int level, int arrows, const char *line0, const char *li
     car(LCD_WIDTH / 2, top + CC_DISC_R, arrows >= 0 ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR,
         arrows);
     const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
-    text_centred(line0, font, words, 0x000000);
+    text_centred(line0, font, words, c5g_look->ink);
     if (line1)
-        text_centred(line1, font, words + pf->height, 0x000000);
+        text_centred(line1, font, words + pf->height, c5g_look->ink);
     c5g_track_y = top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP;
     c5g_track(percent);
     count_5g = true;
+    count_5g_ground = c5g_look->ground;
+    count_5g_grey = c5g_look->grey;
     count_w = 0;
     count_y = c5g_track_y + (int)C5G_TRACK_ROWS + LIBRARY_COUNT_GAP;
     if (count_font >= 0)
@@ -1174,6 +1184,7 @@ void classic5g_full_draw(int level, const char *line0, const char *line1, int fo
                          const char *const *body, int lines, int body_font)
 {
     cpu_boost(true);
+    c5g_look = &c5g_looks[ui_theme_dark() ? 1 : 0];
     c5g_battery(level);
     const struct font *pf = font_get(font);
     const int th = font_get(body_font)->height;
@@ -1183,12 +1194,12 @@ void classic5g_full_draw(int level, const char *line0, const char *line1, int fo
     disc(LCD_WIDTH / 2, top + CC_DISC_R);
     full_sign(LCD_WIDTH / 2, top + CC_DISC_R);
     const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
-    text_centred(line0, font, words, 0x000000);
+    text_centred(line0, font, words, c5g_look->ink);
     if (line1)
-        text_centred(line1, font, words + pf->height, 0x000000);
+        text_centred(line1, font, words + pf->height, c5g_look->ink);
     const int text_top = top + 2 * CC_DISC_R + C5G_WORDS_GAP + words_h + LIBRARY_COUNT_GAP;
     for (int i = 0; i < lines; i++)
-        text_centred(body[i], body_font, text_top + i * th, 0x666666);
+        text_centred(body[i], body_font, text_top + i * th, c5g_look->grey);
     cpu_boost(false);
 }
 #endif /* UI_CLASSIC_5G_POWER */

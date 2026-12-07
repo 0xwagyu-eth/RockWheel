@@ -75,8 +75,25 @@ static const struct ui_scrollbar_steps classic5g_scrollbar = {
     },
 };
 
-/* Classic (5G)'s look, the dark one too until it has one of its own: Dark
-   Theme and Night Mode's hours keep its white lists, which its skin draws */
+/* and its dark look's: the track's columns each part mapped straight from
+   Classic's light track's ends to its dark one's (.scrollbar_track), the
+   thumb as the light one's, as Classic Dark keeps its thumb */
+static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
+    .track = {
+        { 42, 44, 49 }, { 46, 47, 51 }, { 49, 51, 55 },
+        { 49, 53, 60 }, { 53, 55, 60 }, { 53, 57, 64 },
+        { 56, 58, 64 }, { 59, 61, 66 }, { 60, 62, 68 },
+        { 60, 64, 72 },
+    },
+    .thumb = {
+        {  41,  81, 173 }, {  75, 138, 214 }, { 159, 196, 239 },
+        { 148, 189, 238 }, {  93, 158, 231 }, {  99, 166, 243 },
+        { 123, 189, 255 }, { 144, 212, 255 }, { 163, 238, 255 },
+        {  89, 112, 123 },
+    },
+};
+
+/* Classic (5G)'s look */
 #define CLASSIC5G_LOOK \
     {                                                                      \
         .skin = CLASSIC5G_SKIN,                                            \
@@ -117,6 +134,54 @@ static const struct ui_scrollbar_steps classic5g_scrollbar = {
         /* Quick Scroll's box black at 74 %, as 1.3's */                   \
         .initial_opacity = 12,                                             \
         .scrollbar_steps = &classic5g_scrollbar,                           \
+    }
+
+/* its dark look, Dark Theme's, which stock hasn't: Classic Dark's colours
+   (the owner's choice on the night mockup S11), its skins made from the
+   light ones by Classic Dark's rule (themes/tools/make_classic5g_theme.py);
+   the selection and the thumb the light look's, as Classic Dark keeps
+   Classic's; the hints in Classic Dark's lighter blue on the ground, under
+   the mockup's rule */
+#define CLASSIC5G_LOOK_DARK \
+    {                                                                      \
+        .skin = CLASSIC5G_SKIN "-Dark",                                    \
+        .backdrop = BACKDROP_DIR "/Classic5G_bd_dark.bmp",                 \
+        .colour = {                                                        \
+            [UI_COLOUR_TEXT]            = RGB(0xf2, 0xf2, 0xf6),           \
+            [UI_COLOUR_GROUND]          = RGB(UI_CLASSIC_DARK_GROUND_R,    \
+                                              UI_CLASSIC_DARK_GROUND_G,    \
+                                              UI_CLASSIC_DARK_GROUND_B),   \
+            [UI_COLOUR_GROUP_TEXT]      = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_GROUP_BAR]       = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_VALUE]           = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_INITIAL_BOX]     = RGB(0x5a, 0x5c, 0x64),           \
+            [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),           \
+            [UI_COLOUR_SEARCH_SECOND]   = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),           \
+            [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),           \
+            [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_SELECTOR_START,       \
+            [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_SELECTOR_END,         \
+            [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,        \
+            [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),           \
+            [UI_COLOUR_BITRATE]         = RGB(0x8e, 0x90, 0x94),           \
+            [UI_COLOUR_HINT_TEXT]       = RGB(0x5a, 0x9a, 0xef),           \
+            [UI_COLOUR_HINT_BAND]       = RGB(UI_CLASSIC_DARK_GROUND_R,    \
+                                              UI_CLASSIC_DARK_GROUND_G,    \
+                                              UI_CLASSIC_DARK_GROUND_B),   \
+            [UI_COLOUR_HINT_RULE]       = RGB(0x4b, 0x4b, 0x4e),           \
+            [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),           \
+            [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_COVER_TILE]      = RGB(0x2c, 0x2e, 0x33),           \
+            [UI_COLOUR_NOTE_TOP]        = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_NOTE_FOOT]       = RGB(0xa0, 0xa6, 0xb0),           \
+            [UI_COLOUR_BADGE]           = BADGE_DARK,                      \
+        },                                                                 \
+        .scrollbar_track = { { 0x2a, 0x2d, 0x33 }, { 0x3c, 0x40, 0x48 } }, \
+        .initial_opacity = 13,                                             \
+        .scrollbar_steps = &classic5g_scrollbar_dark,                      \
     }
 #endif
 
@@ -444,12 +509,12 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        menus. Now Playing's cover flat, as 1.3's.
        Classic's colours and selection, the hints' blue apart, a stock 5G's
        scrollbar (classic5g_scrollbar), and the Colour row's colours made of
-       them (accent_update()). Its
-       dark look is the light one (CLASSIC5G_LOOK) */
+       them (accent_update()). Its dark look Classic Dark's
+       (CLASSIC5G_LOOK_DARK) */
     [UI_THEME_CLASSIC_5G] = {
         .look = {
             CLASSIC5G_LOOK,
-            CLASSIC5G_LOOK,
+            CLASSIC5G_LOOK_DARK,
         },
         .list_font = CLASSIC5G_FONT,
         .selector_bevel = true,
@@ -1879,8 +1944,7 @@ static bool accent_update(void)
         accent_thumb[i] = accent ? accent_colour(accent, theme->scrollbar_thumb[i],
                                                  true, false)
                                  : theme->scrollbar_thumb[i];
-    /* by look, as ui_theme_scrollbar_track() reads them: Classic (5G)'s
-       dark look has its light one's */
+    /* by look, as ui_theme_scrollbar_track() reads them */
     for (int dark = 0; dark < 2; dark++)
         for (int i = 0; i < 2; i++)
         {
@@ -2425,7 +2489,7 @@ unsigned ui_theme_settings_value(void)
         return ui_colour(global_settings.dark_theme ? UI_COLOUR_SELECTOR_START
                                                     : UI_COLOUR_SELECTOR_END);
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* black, as a stock 5G's */
+    /* the text's, black as a stock 5G's */
     if (global_settings.ui_theme == UI_THEME_CLASSIC_5G)
         return ui_colour(UI_COLOUR_TEXT);
 #endif

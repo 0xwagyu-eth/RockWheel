@@ -384,9 +384,9 @@ enum ui_metric {
        its first row, then a row a figure, the wheel scrolling it: Classic
        (5G)'s; 0 its cards */
     UI_METRIC_ABOUT_LIST,
-    /* 1: the USB and charging screens as a stock 5G's, on the white ground
-       under its title bar (classic5g_power.c): Classic (5G)'s; 0 the
-       theme's own (usb_screen.c, classic_power.c) */
+    /* 1: the USB and charging screens as a stock 5G's, on the look's ground
+       (white in the light one) under its title bar (classic5g_power.c):
+       Classic (5G)'s; 0 the theme's own (usb_screen.c, classic_power.c) */
     UI_METRIC_POWER_5G,
     /* 1: Cover Flow's covers in a stock iPod's poses and motion, under the
        title bar of the theme's skin, their names in the UI font at a stock
@@ -584,9 +584,9 @@ int ui_theme_status_rows(void);
 /* of the current theme, or of its look by Dark Theme as it is now */
 const struct ui_theme_look *ui_theme_look(bool dark);
 /* Whether the look shown is a dark one, its ground dark (as list.c tells
-   it): with Dark Theme on, or in Night Mode's hours, in a theme that has a
-   dark look, which Classic (5G) hasn't (its dark look is its light one).
-   What is drawn light on dark, or takes a dark set of colours, asks this;
+   it): with Dark Theme on, or in Night Mode's hours, as every theme has a
+   dark look. What is drawn light on dark, or takes a dark set of colours,
+   asks this;
    which of the theme's looks is shown goes by Dark Theme (ui_theme_look()) */
 bool ui_theme_dark(void);
 unsigned ui_colour(enum ui_colour role);

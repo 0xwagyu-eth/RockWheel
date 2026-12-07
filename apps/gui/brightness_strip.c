@@ -432,20 +432,23 @@ static fb_data art_pixel(unsigned c)
 }
 
 /* Classic (5G)'s slider screen, as a stock 5G's (UI_METRIC_BRIGHTNESS_5G):
-   no text, on the white ground Now Playing's bar across the middle between
-   the suns, filled to the brightness, in Classic's colour if it has one.
-   The pictures are runs of pixels at their places on the screen, written
-   into the frame buffer as they are, the same in every language */
+   no text, on the look's ground, white in the light one, Now Playing's bar
+   across the middle between the suns, filled to the brightness, in
+   Classic's colour if it has one. The pictures are runs of pixels at their
+   places on the screen, each look's its own, written into the frame buffer
+   as they are, the same in every language */
 static void slider_draw_5g(struct viewport *vp)
 {
     struct screen *display = &screens[SCREEN_MAIN];
     struct viewport *last = display->set_viewport(vp);
     const unsigned fg = display->get_foreground();
+    const int look = ui_theme_dark() ? 1 : 0;
+    const unsigned long ground = classic5g_brightness_ground[look];
     display->set_drawmode(DRMODE_SOLID);
-    display->set_foreground(LCD_WHITE);
+    display->set_foreground(LCD_RGBPACK(ground >> 16, (ground >> 8) & 0xff, ground & 0xff));
     display->fillrect(0, 0, vp->width, vp->height);
     display->set_foreground(fg);
-    for (const unsigned short *w = classic5g_brightness;
+    for (const unsigned short *w = classic5g_brightness_runs[look];
          w[0] != CLASSIC5G_BRIGHTNESS_END; )
     {
         const bool repeat = w[2] & CLASSIC5G_BRIGHTNESS_REPEAT;

@@ -461,12 +461,13 @@ DOT = (140, 142, 140)
 STAR_HALF = 17                    # the half star's columns: its middle column, x 16, in either half
 
 
-def rating_cells(w=33, h=31):
-    """the dot, the half star, the star and the half star of a right to left language, each on white"""
-    white = np.full((h, w, 3), 255, np.uint8)
+def rating_cells(w=33, h=31, ground=(255, 255, 255), dot_colour=DOT):
+    """the dot, the half star, the star and the half star of a right to left language, each on the ground
+    (white, or the dark look's with its dot's grey)"""
+    white = np.full((h, w, 3), ground, np.uint8)
     dot = white.copy()
-    over(dot, 0, 0, DOT, mask(w, h, lambda d, k: d.ellipse([(w / 2 - 2) * k, (h / 2 - 1) * k,
-                                                             (w / 2 + 2) * k, (h / 2 + 3) * k], fill=255)))
+    over(dot, 0, 0, dot_colour, mask(w, h, lambda d, k: d.ellipse([(w / 2 - 2) * k, (h / 2 - 1) * k,
+                                                                    (w / 2 + 2) * k, (h / 2 + 3) * k], fill=255)))
     full = white.copy()
     star(full, 0, 0, w, h)
     half, half_rtl = white.copy(), white.copy()
@@ -522,8 +523,10 @@ SUN_SMALL = dict(cx=23.0, cy=131.0, r=4.0, rays=(5.0, 9.0), half=1.0, diag_half=
 SUN_LARGE = dict(cx=290.0, cy=131.0, r=7.0, rays=(9.0, 14.0), half=1.0, diag_half=0.75, disc_shadow=True)
 
 
-def sun(img, cx, cy, r, rays, half, diag_half, disc_shadow, k=8):
-    """a sun drawn into img (h, w, 3) uint8 over what is there, its middle at (cx, cy) of the screen"""
+def sun(img, cx, cy, r, rays, half, diag_half, disc_shadow, k=8, greys=(SUN_OUTLINE, SUN_RAY, SUN_SHADOW)):
+    """a sun drawn into img (h, w, 3) uint8 over what is there, its middle at (cx, cy) of the screen; its
+    outline's, rays' and shadow's greys those given (the dark look's)"""
+    outline, ray, shadow_grey = greys
     r1, r2 = rays
     x0, y0 = int(math.floor(cx - r2 - 1)), int(math.floor(cy - r2 - 1))
     x1, y1 = int(math.ceil(cx + r2 + 1)), int(math.ceil(cy + r2 + 1 + SUN_SHADOW_DY))
@@ -551,9 +554,9 @@ def sun(img, cx, cy, r, rays, half, diag_half, disc_shadow, k=8):
     if disc_shadow:
         shadow |= disc_at(X, Y - SUN_SHADOW_DY, r)
     col = img[y0:y1, x0:x1].astype(float)[:, :, None, None, :].repeat(k, 2).repeat(k, 3)
-    col[shadow] = SUN_SHADOW
-    col[ray_at(X, Y)] = SUN_RAY
-    col[disc_at(X, Y, r)] = SUN_OUTLINE
+    col[shadow] = shadow_grey
+    col[ray_at(X, Y)] = ray
+    col[disc_at(X, Y, r)] = outline
     col[disc_at(X, Y, r - 1.0)] = SUN_BROWN
     inner = disc_at(X, Y, r - 2.0)
     v = np.clip((Y - (cy - r + 2.0)) / (2 * (r - 2.0)), 0, 1)
@@ -588,7 +591,8 @@ SIGN_RED = [(0.0, hx('fd1b43')), (0.25, hx('f01532')), (0.50, hx('e50f28')), (0.
             (0.92, hx('ac050d')), (1.0, hx('9e040a'))]
 
 
-def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0):
+def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0, ground=(255, 255, 255), shade=(60, 20, 24)):
+    """on img, the ring's hole the ground and its shadow of shade (the dark look's, black)"""
     s = int(2 * r + 10)
     x0, y0 = int(cx - s / 2), int(cy - s / 2)
     c = (cx - x0, cy - y0)
@@ -597,7 +601,7 @@ def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0):
     sh = mask(s, s, lambda d, k: d.ellipse([(c[0] - r - 0.5) * k, (c[1] - r + 1.0) * k,
                                             (c[0] + r + 0.5) * k, (c[1] + r + 2.0) * k], fill=255))
     sh = np.asarray(Image.fromarray((sh * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), float) / 255
-    over(img, x0, y0, (60, 20, 24), sh * 0.22)
+    over(img, x0, y0, shade, sh * 0.22)
     disc = mask(s, s, lambda d, k: d.ellipse([(c[0] - r) * k, (c[1] - r) * k, (c[0] + r) * k, (c[1] + r) * k],
                                              fill=255))
     hole = mask(s, s, lambda d, k: d.ellipse([(c[0] - ri) * k, (c[1] - ri) * k, (c[0] + ri) * k, (c[1] + ri) * k],
@@ -618,7 +622,7 @@ def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0):
                                               (c[0] + r - 1.2) * k, (c[1] + r - 1.2) * k], fill=255))
     edge = np.clip(disc - inner, 0, 1)
     col = col * (1 - 0.25 * edge[..., None] * np.clip(ys, 0.3, 1)[:, None, None])
-    over(img, x0, y0, (255, 255, 255), hole * (1 - band))
+    over(img, x0, y0, ground, hole * (1 - band))
     over(img, x0, y0, col, red)
 
 
@@ -663,8 +667,9 @@ def stops_at(n, table):
     return np.stack([np.interp(t, ts, cs[:, i]) for i in range(3)], -1)
 
 
-def big_battery(img, sign):
-    """the battery on img (240 x 320 x 3), with sign 'bolt', 'plug' or None"""
+def big_battery(img, sign, shade=SHADOW['colour']):
+    """the battery on img (240 x 320 x 3), with sign 'bolt', 'plug' or None; its shadow of shade (the dark
+    look's, black)"""
     x0, y0, w, h = BIG
     tx, ty, tw, th = TERM_BOX
     # the shadow: the silhouette, moved and blurred
@@ -677,7 +682,7 @@ def big_battery(img, sign):
                         radius=int(1.5 * k), fill=255)
     sh = np.asarray(sil.filter(ImageFilter.GaussianBlur(SHADOW['sigma'] * k)).resize((320, 240), Image.BOX),
                     float) / 255
-    over(img, 0, 0, SHADOW['colour'], sh * SHADOW['opacity'])
+    over(img, 0, 0, shade, sh * SHADOW['opacity'])
     # the body
     body = mask(w, h, lambda d, k: d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=6 * k, fill=255))
     col = stops(h, BIG_GREEN)[:, None, :].repeat(w, 1)

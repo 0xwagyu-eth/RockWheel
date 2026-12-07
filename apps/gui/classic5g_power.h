@@ -25,9 +25,9 @@
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 /* Classic (5G)'s USB and charging screens as a stock 5G's
    (classic5g_power.c), in place of Classic's (classic_power.c) where the
-   theme has them (UI_METRIC_POWER_5G). The draws draw into the whole
-   screen's viewport, which the caller has set, and leave the display to
-   the caller. */
+   theme has them (UI_METRIC_POWER_5G), in the look Dark Theme gives as
+   each draw starts. The draws draw into the whole screen's viewport, which
+   the caller has set, and leave the display to the caller. */
 
 /* the theme has them */
 bool classic5g_power(void);
@@ -41,7 +41,7 @@ void classic5g_usb_draw(const char *name, int name_font, bool charging,
 
 /* The car's screen's frame (usb_screen.c's car_screen_show()): the USB
    screen's title bar with name in its middle, fitted by the caller to
-   CLASSIC5G_TITLE_ROOM, and its white ground; no battery in the bar, which
+   CLASSIC5G_TITLE_ROOM, and its ground; no battery in the bar, which
    the car's screen draws at its level (classic_power.c's
    classic5g_car_draw()) */
 void classic5g_car_frame(const char *name, int name_font);
@@ -60,8 +60,8 @@ void classic5g_charge_draw(const char *title, int title_font, bool charging,
    again for, its value only compared. */
 void classic5g_title_bar(const char *title, int font);
 int classic5g_title_bar_state(void);
-/* As a plugin starts (plugin_load()): Classic (7G)'s bar keeps the theme's
-   look then, light or dark, as Cover Flow keeps the ground it takes then */
+/* As a plugin starts (plugin_load()): the bar keeps the theme's look then,
+   light or dark, as Cover Flow keeps the ground it takes then */
 void classic5g_title_bar_start(void);
 #else
 static inline bool classic5g_power(void) { return false; }
