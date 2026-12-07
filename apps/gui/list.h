@@ -451,6 +451,11 @@ extern bool list_initial_drawn(const char *letter);
 /* the least height of the band of hints, which takes as many rows of the list
    as it needs for three lines of them; 0 for a list without */
 extern int list_hint_band(struct gui_synclist *list, enum screen_type screen);
+/* how many of the first rows of the list, as high as this, are a pixel row
+   higher at their top, as it draws them in a theme whose rows go down to
+   the list's foot (UI_METRIC_ROW_SPREAD): 0 for rows all of one height */
+extern int list_row_spread(const struct gui_synclist *list,
+                           enum screen_type screen, int height);
 /* whether the hint of the list's selected row is held back, as the wheel
    turns: the rows go on over its band as for a row without one */
 extern bool list_hint_waits(const struct gui_synclist *list);

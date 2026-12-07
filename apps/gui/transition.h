@@ -47,6 +47,20 @@ void transition_begin_view(int top, bool strip);
    to the right, as a Menu step back; going, Now Playing drawn next comes
    from the right over it, as a stock classic's does on the first press */
 void transition_begin_clock(bool in);
+/* A band over a list going or coming back, as Search's letters
+   (music_search.c): rows y to y + h of the screen with it, its list under
+   it there and at y without it. Going (up), the band slides up off the
+   screen as the list drawn next comes up after it; coming back, the band
+   drawn next comes down from the top, pushing the list shown down. foot:
+   the rows at the bottom under the list drawn next, which stay as drawn.
+   pitch: the list's rows; spread: how many of the first of them are a
+   pixel row higher at their top without the band (list_row_spread()), as
+   they become while it goes and stop being while it comes. At a menu
+   slide's pace; anything in the button queue (a key, the wheel, an event)
+   ends it at once. None while the display is dark: the screen drawn next
+   shows as it is */
+void transition_begin_band(int y, int h, int foot, int pitch, int spread,
+                           bool up);
 void transition_run(void);
 /* begun, and not run yet: the screen being drawn is to slide in */
 bool transition_pending(void);
@@ -70,6 +84,9 @@ static inline void transition_begin(enum transition_dir dir) { (void)dir; }
 static inline void transition_begin_wide(enum transition_dir dir) { (void)dir; }
 static inline void transition_begin_view(int top, bool strip) { (void)top; (void)strip; }
 static inline void transition_begin_clock(bool in) { (void)in; }
+static inline void transition_begin_band(int y, int h, int foot, int pitch,
+                                         int spread, bool up)
+{ (void)y; (void)h; (void)foot; (void)pitch; (void)spread; (void)up; }
 static inline void transition_run(void) {}
 static inline bool transition_pending(void) { return false; }
 static inline bool transition_active(void) { return false; }

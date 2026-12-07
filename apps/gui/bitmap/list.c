@@ -1073,6 +1073,28 @@ int list_scrollbar_room(struct gui_synclist *list, int rows)
     return list_get_nb_lines(list, SCREEN_MAIN) < rows ? SCROLLBAR_WIDTH : 0;
 }
 
+/* The theme's rows down to the list's foot (UI_METRIC_ROW_SPREAD): the
+   pixels left under the rows that fit go one each to the first rows, at
+   their top, as a part of the row over the rest of it (row_top), as a row
+   of two lines has its parts. Not in a list of rows of two lines, nor of
+   items of several, nor with the album's block or foot, which go by the
+   row; nor in one whose rows all scroll (scroll_all, as debug screens' and
+   plugins'): parts scroll in the one part_vps, and all but one of its first
+   rows stood still */
+int list_row_spread(const struct gui_synclist *list, enum screen_type screen,
+                    int height)
+{
+    if (screen != SCREEN_MAIN || !ui_metric(UI_METRIC_ROW_SPREAD)
+        || list->callback_get_subline || list->selected_size > 1
+        || list->block_rows || list->foot_rows || list->scroll_all)
+        return 0;
+    const int row = list->line_height[screen];
+    if (row <= 0 || height <= 0)
+        return 0;
+    const int fit = height / row;
+    return MIN(height - fit * row, fit);
+}
+
 void list_draw(struct screen *display, struct gui_synclist *list)
 {
     int start, end, item_offset, i;
@@ -1112,26 +1134,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     const int nb_lines = list_get_nb_lines(list, screen);
     int draw_lines = nb_lines;
 
-    /* The theme's rows down to the list's foot (UI_METRIC_ROW_SPREAD): the
-       pixels left under the rows that fit go one each to the first rows, at
-       their top, as a part of the row over the rest of it (row_top), as a
-       row of two lines has its parts. Not in a list of rows of two lines,
-       nor of items of several, nor with the album's block or foot, which go
-       by the row; nor in one whose rows all scroll (scroll_all, as debug
-       screens' and plugins'): parts scroll in the one part_vps, and all but
-       one of its first rows stood still. Over the band of hints too: the
-       rows over it are where they are without it, and it starts under the
-       last row it leaves. It keeps LIST_HINT_BAND's height at least while
-       that is whole rows (7G's 72, three of 24): the room over it then has
-       the same pixels to spare */
-    int spread = 0;
-    if (screen == SCREEN_MAIN && ui_metric(UI_METRIC_ROW_SPREAD)
-        && !list->callback_get_subline && list->selected_size <= 1
-        && !list->block_rows && !list->foot_rows && !list->scroll_all)
-    {
-        const int fit = list_text_vp->height / list->line_height[screen];
-        spread = MIN(list_text_vp->height - fit * list->line_height[screen], fit);
-    }
+    /* the theme's rows down to the list's foot, over the band of hints too:
+       the rows over it are where they are without it, and it starts under
+       the last row it leaves. It keeps LIST_HINT_BAND's height at least
+       while that is whole rows (7G's 72, three of 24): the room over it then
+       has the same pixels to spare */
+    const int spread = list_row_spread(list, screen, list_text_vp->height);
 
     /* a list of hints: its rows, and the band below them to the end with the
        hint of the row selected. A row without one has the rows go on over the

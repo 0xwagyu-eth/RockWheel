@@ -55,7 +55,9 @@
 
 /* The screen: the query, the row of letters under it and what matches under
    that, in groups as Music has them. The wheel goes along the letters and
-   Select adds one; Play goes down into what was found and Menu back up. */
+   Select adds one; Play goes down into what was found, the query and the
+   letters sliding up off the screen as the list takes their room, and Menu
+   brings them back down. */
 
 /* the row of letters: the alphabet the lists have first, if any, in the menu
    language's letters if it's that language's own; the Latin one; those of the
@@ -2065,9 +2067,18 @@ static struct viewport field_vp, strip_vp, list_vp[NB_SCREENS];
 static unsigned text_colour;
 static struct gui_synclist lists;
 static bool in_results;
+/* the field and the letters off the screen, the list in their room: as
+   in_results, but changed after it, as they slide (letters_slide()); ignored
+   while a name is typed. The rows they are in, and the list's height
+   without them */
+static bool letters_off;
+static int band_y, band_h, off_h;
 static int pitch; /* from one letter to the next */
 
-/* the viewports, the list as many whole lines as fit under the letters */
+/* the viewports, the list as many whole lines as fit under the letters, or
+   from the top with them off the screen: a pitch the same, so that its rows
+   go on under them as they slide, the pixels left under it, or in its first
+   rows where a theme's lists spread them */
 static void make_layout(void)
 {
     struct viewport ui;
@@ -2120,13 +2131,20 @@ static void make_layout(void)
         strip_vp.x += side;
         strip_vp.width -= 2 * side;
     }
+    band_y = ui.y;
+    band_h = field_h + strip_h;
+    /* without them, down to the foot in a theme whose lists' rows spread
+       there (UI_METRIC_ROW_SPREAD), as its other lists */
+    off_h = ui_metric(UI_METRIC_ROW_SPREAD) ? ui.height
+                                            : MAX(ui.height / row, 1) * row;
+    const bool off = letters_off && !naming;
     FOR_NB_SCREENS(i)
     {
         viewport_set_defaults(&list_vp[i], i);
         if (i == SCREEN_MAIN)
         {
-            list_vp[i].y = strip_vp.y + strip_h;
-            list_vp[i].height = lines * row;
+            list_vp[i].y = off ? ui.y : strip_vp.y + strip_h;
+            list_vp[i].height = off ? off_h : lines * row;
         }
     }
 
@@ -2547,12 +2565,21 @@ static void draw(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
     make_layout();
+    /* with the field off the screen, the query in the title, as stock keeps
+       it in sight over its results */
+    const bool off = letters_off && !naming;
+    const char *title = naming ? name_title
+                        : off && query[0] ? query : (const char *)str(LANG_SEARCH);
+    if (!naming)
+        lists.title = title;
     FOR_NB_SCREENS(i)
-        sb_set_title_text(naming ? name_title : (const char *)str(LANG_SEARCH),
-                          Icon_NOICON, i);
+        sb_set_title_text(title, Icon_NOICON, i);
     struct viewport *last = display->set_viewport(NULL);
-    draw_field(display);
-    draw_strip(display);
+    if (!off)
+    {
+        draw_field(display);
+        draw_strip(display);
+    }
     if (naming)
     {
         /* the buttons that end it, at the bottom in a band as Settings'
@@ -2569,10 +2596,10 @@ static void draw(void)
         list_draw_hint(display, &band, str(LANG_NAME_KEYS), 0);
         display->update_viewport();
     }
-    if (KEYS)
     {
-        /* the rows under the list's whole ones, which went on showing the
-           screen's before it there */
+        /* the rows under the list's whole ones, Dieter's or with the letters
+           off the screen, which went on showing the screen's before it
+           there */
         struct viewport ui, spare = list_vp[SCREEN_MAIN];
         viewport_set_defaults(&ui, SCREEN_MAIN);
         spare.y += spare.height;
@@ -2657,6 +2684,46 @@ static void go_up(void)
 {
     show_selection(false);
     gui_synclist_select_item(&lists, 0);
+}
+
+/* The letters' band sliding away or back, from the screen drawn: the list
+   in its place for letters_off, its start for its rows there, and the slide
+   to the screen the loop draws next, the rows under that list staying, its
+   first rows spread without the band as the list draws them there */
+static void letters_slide(bool off)
+{
+    const int y = band_y, h = band_h;
+    letters_off = off;
+    make_layout();
+    gui_synclist_select_item(&lists, gui_synclist_get_sel_pos(&lists));
+    const struct viewport *vp = &list_vp[SCREEN_MAIN];
+    transition_begin_band(y, h, LCD_HEIGHT - (vp->y + vp->height),
+                          lists.line_height[SCREEN_MAIN],
+                          list_row_spread(&lists, SCREEN_MAIN, off_h), off);
+    /* the title at once, as the slide begins */
+    sb_skin_force_next_update();
+}
+
+/* Play from the letters: the field and the letters as in the results, shown
+   at once, then they slide up off the screen, the list coming up after them
+   with the rows it has more, its first row selected, the query in the
+   title */
+static void letters_away(void)
+{
+    go_down();
+    draw_query();
+    letters_slide(true);
+}
+
+/* Menu in the results: the list at its top without a selection, drawn for
+   the slide to start from, then the field and the letters come back down
+   from the top, pushing the list down, the same letter ringed and the query
+   as it was */
+static void letters_back(void)
+{
+    go_up();
+    draw();
+    letters_slide(false);
 }
 
 /* the songs found, from that one on, if the list of all songs made at the
@@ -2959,6 +3026,7 @@ void music_search_new(void)
     searched[0] = '\0';
     have_results = false;
     in_results = false;
+    letters_off = false;
     chosen_row = 0;
     strip.pos = 0;
 }
@@ -2996,6 +3064,10 @@ int music_search_screen(void *param)
     run_search(false);
     if (row_count() == 0)
         in_results = false;
+    /* come back to from the results, it's as it was left: the letters off
+       the screen, the list in their room */
+    letters_off = in_results;
+    make_layout();
     show_selection(in_results);
     if (in_results)
     {
@@ -3044,6 +3116,7 @@ int music_search_screen(void *param)
             searched[0] = '\0';
             run_search(false);
             go_up();
+            letters_off = false;
             redraw = true;
             continue;
         }
@@ -3094,7 +3167,7 @@ int music_search_screen(void *param)
                     break;
                 }
                 case ACTION_STD_CANCEL:
-                    go_up();
+                    letters_back();
                     redraw = true;
                     break;
                 case ACTION_TREE_WPS:
@@ -3161,7 +3234,7 @@ int music_search_screen(void *param)
                 }
                 if (row_count() > 0 && !remote)
                 {
-                    go_down();
+                    letters_away();
                     redraw = true;
                 }
                 else if (audio_status() & AUDIO_STATUS_PLAY)

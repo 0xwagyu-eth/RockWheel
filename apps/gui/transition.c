@@ -20,6 +20,8 @@
 #include "lcd.h"
 #include "kernel.h"
 #include "system.h"
+#include "button.h"
+#include "backlight.h"
 #include "statusbar-skinned.h"
 #include "misc.h"
 #include "plugin.h"
@@ -69,6 +71,13 @@ static enum
    emulator's frames of stock's slides have them: 300 ms and 274 */
 #define VIEW_TICKS_5G (HZ * 30 / 100)
 #define VIEW_TICKS_7G (HZ * 27 / 100)
+/* A band's slide (transition_begin_band()): its height, 0 for any other
+   slide, the rows of the foot, the list's pitch and spread, and whether it
+   goes */
+static int band_h;
+static int band_foot;
+static int band_pitch, band_spread;
+static bool band_up;
 
 /* a row of the main framebuffer */
 static fb_data *row(int y)
@@ -231,6 +240,7 @@ void transition_begin(enum transition_dir dir)
 {
     transition_cancel();
     view_kind = 0;
+    band_h = 0;
     /* a plugin's menus are over a screen of its own, which it draws as it
        likes: none there */
     if (plugin_is_running())
@@ -270,6 +280,7 @@ static void view_begin(int top_row, bool strip, int motion)
 {
     transition_cancel();
     view_kind = 0;
+    band_h = 0;
     const int kind = ui_metric(UI_METRIC_NP_SLIDE);
     if (!kind || plugin_is_running() || top_row < 0 || top_row >= LCD_HEIGHT)
         return;
@@ -303,6 +314,44 @@ void transition_begin_view(int top_row, bool strip)
 void transition_begin_clock(bool in)
 {
     view_begin(0, false, in ? VIEW_PUSH_BACK : VIEW_COVER);
+}
+
+void transition_begin_band(int y, int h, int foot, int pitch, int spread,
+                           bool up)
+{
+    transition_cancel();
+    view_kind = 0;
+    band_h = 0;
+    if (plugin_is_running() || y < 0 || h <= 0 || y + h >= LCD_HEIGHT
+        || foot < 0 || y + h + foot >= LCD_HEIGHT)
+        return;
+    /* none to see, the display asleep or its light out, as a dark Play
+       leaves it: the screen drawn next at once, as wps.c's view slides */
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!lcd_active())
+        return;
+#endif
+    if (!is_backlight_on(false))
+        return;
+
+    top = y;
+    rows = LCD_HEIGHT - top;
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int r = 0; r < rows; r++)
+        memcpy(old_pic + r * LCD_WIDTH, row(top + r), LCD_WIDTH * sizeof(fb_data));
+    lcd_set_viewport(vp);
+
+    band_h = h;
+    band_foot = foot;
+    /* no more spread rows than the band has rows, as a pixel row comes or
+       goes as the band moves by its share: the list never runs past its
+       screen */
+    band_pitch = pitch;
+    band_spread = pitch > 0 && spread > 0 && spread <= h ? spread : 0;
+    band_up = up;
+    pending_dir = up ? TRANSITION_FORWARD : TRANSITION_BACK;
+    pending = true;
+    lcd_hold_updates(HOLD_TICKS);
 }
 
 bool transition_pending(void)
@@ -442,6 +491,84 @@ static void view_run(void)
     lcd_set_viewport(vp);
 }
 
+/* the row of the list's screen without the band to show u rows under the
+   list's top, as many of its first rows spread (a pixel row higher at their
+   top) as s, of band_spread there: those as they are there, the others at
+   the pitch, without that pixel row */
+static int band_list_row(int u, int s)
+{
+    if (!band_spread)
+        return u;
+    const int high = s * (band_pitch + 1);
+    if (u < high)
+        return u;
+    const int k = s + (u - high) / band_pitch;
+    const int o = (u - high) % band_pitch;
+    return k < band_spread ? k * (band_pitch + 1) + 1 + o
+                           : k * band_pitch + band_spread + o;
+}
+
+/* The band's slide: each frame's rows from the band's top down, as far up as
+   the band has gone, the band's own from the screen with it and those under
+   it from the list's screen without it, whose rows go on under the band,
+   spread as far as the band has gone: a pixel row for each of the first
+   rows, at the pitch of the screen with it at the start and of the one
+   without it at the end. The title's rows and the foot the new screen's at
+   once. The last frame the new screen itself, coming back its shorter
+   list's scroll bar with it; anything in the button queue (a key, the
+   wheel, an event) ends it at once, a key then taken as there */
+static void band_run(void)
+{
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int y = 0; y < rows; y++)
+        memcpy(new_pic + y * LCD_WIDTH, row(top + y), LCD_WIDTH * sizeof(fb_data));
+    const fb_data *with = band_up ? old_pic : new_pic;
+    const fb_data *without = band_up ? new_pic : old_pic;
+    const int moving = rows - band_foot;
+
+    lcd_own_updates(true);
+    /* as transition_run()'s first frame */
+    lcd_update_wait();
+    if (top > 0)
+        lcd_update_rect(0, 0, LCD_WIDTH, top);
+    cpu_boost(true);
+    const long start = current_tick;
+    long now = start;
+    int t;
+    do
+    {
+        while (current_tick == now)
+            yield();
+        lcd_update_wait();
+        now = current_tick;
+        t = MIN(now - start, SLIDE_TICKS);
+        if (!button_queue_empty())
+            t = SLIDE_TICKS;
+        /* as a menu's slide: an ease out of the third power */
+        const int left = SLIDE_TICKS - t;
+        const int gone = band_h - band_h * left * left * left
+                                  / (SLIDE_TICKS * SLIDE_TICKS * SLIDE_TICKS);
+        /* the band's rows above the top, and the list's rows spread */
+        const int above = band_up ? gone : band_h - gone;
+        const int spread = band_spread * above / band_h;
+        for (int y = 0; y < rows; y++)
+        {
+            const int v = y + above;
+            const fb_data *src = t >= SLIDE_TICKS || y >= moving ?
+                                 new_pic + y * LCD_WIDTH
+                                 : v < band_h ? with + v * LCD_WIDTH
+                                 : without + band_list_row(v - band_h, spread)
+                                             * LCD_WIDTH;
+            memcpy(row(top + y), src, LCD_WIDTH * sizeof(fb_data));
+        }
+        lcd_update_rect(0, top, LCD_WIDTH, rows);
+    } while (t < SLIDE_TICKS);
+    cpu_boost(false);
+    if (lcd_own_updates(false))
+        lcd_update();
+    lcd_set_viewport(vp);
+}
+
 void transition_run(void)
 {
     if (!pending)
@@ -458,6 +585,13 @@ void transition_run(void)
     {
         view_run();
         view_kind = 0;
+        sliding = false;
+        return;
+    }
+    if (band_h)
+    {
+        band_run();
+        band_h = 0;
         sliding = false;
         return;
     }
