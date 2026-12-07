@@ -130,7 +130,7 @@ static long last_event_tick = 0;
    more than 12. Thus on an iPod Video (11.8 mA) 2.5 hours on a stock 600 mAh
    battery, 2 on a 400 mAh one, 12 on 3000 mAh; on an iPod photo (19.3 mA,
    provisional) 2 hours on 700 mAh, 3.1 on 1200 mAh; on an iPod classic
-   (15 mA, provisional) 2 hours on 550 mAh, 2.8 on 850 mAh. */
+   (15 mA, from a night's log) 2 hours on 550 mAh, 2.8 on 850 mAh. */
 #ifndef SLEEP_CURRENT_UA
 #error "HAVE_IDLE_SLEEP needs the target's SLEEP_CURRENT_UA"
 #endif

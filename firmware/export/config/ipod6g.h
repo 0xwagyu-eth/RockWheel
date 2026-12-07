@@ -173,16 +173,18 @@
    clocks system-s5l8702.c sets up, and the CS42L55 stays on: there's no
    standby for it (HAVE_DAC_STANDBY) */
 #define HAVE_IDLE_SLEEP
-/* The sleep's current for Turn Off After Sleep's Auto, in microamps.
-   PROVISIONAL, not measured on a classic: above the iPod Video's 11.8 mA,
-   whose codec sleeps and clock drops, and under the 18 mA of CURRENT_NORMAL's
-   playback. Auto is then its shortest, 2 hours, on the 550 mAh battery, and
-   2.8 on the 850 mAh one. To be set from the night's measurement, which
-   HAVE_SLEEP_LOG records */
+/* The sleep's current for Turn Off After Sleep's Auto, in microamps. A
+   night's sleep log on a classic, its third-party battery labelled
+   3000 mAh, fell 0.60 % an hour: 12 to 18 mA if the battery truly holds
+   2000 to 3000 mAh. That is above the iPod Video's 11.8 mA, whose codec
+   sleeps and clock drops, and under the 18 mA of CURRENT_NORMAL's playback.
+   Auto is then its shortest, 2 hours, on the 550 mAh battery, and 2.8 on
+   the 850 mAh one */
 #define SLEEP_CURRENT_UA 15000
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, kept in memory until USB or a power-off writes it:
-   the measurement SLEEP_CURRENT_UA waits for (powermgmt.c, health_log.c) */
+   the measurement SLEEP_CURRENT_UA was checked by (powermgmt.c,
+   health_log.c) */
 #define HAVE_SLEEP_LOG
 #endif
 
