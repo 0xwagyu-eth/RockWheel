@@ -1,0 +1,162 @@
+# Classic (7G)
+
+Classic (7G) is one of RockWheel's themes, with Classic, Classic (5G),
+Modern, Neo and Dieter. It is chosen under Settings > Appearance > Theme.
+
+These skins run only on RockWheel's firmware: they use skin tags, theme
+metrics and settings that stock Rockbox doesn't have.
+
+## What it looks like
+
+An iPod classic with Apple's firmware 2.0.5, as close as RockWheel's screens
+allow, in Classic's fonts (Inter):
+
+- The title bar: 20 rows of a light grey gradient over a dark line, the
+  screen's name at the left, the play or pause sign and the battery at the
+  right, the lock and Night Mode's moon beside them. The main menu's title is
+  "iPod".
+- Lists in Inter Bold, rows of 24 px under the bar. The selected row is the
+  stock blue bar between a light line and a dark one. Rows of two lines, as
+  albums with their artist, are 36 px, with the cover at the left and a thin
+  rule under each, the second line in the stock grey. A chevron on the rows
+  of a menu that lead further. A setting's value stands beside its name in
+  the stock blue. The scrollbar is the stock thin thumb with no track, which
+  shows as the list moves and fades soon after.
+- The main menu has a pane beside it, as stock's, which shows by the row
+  selected:
+  - Music: the albums' pictures one after another, each panning slowly
+    behind the pane; with none, the note and the count of songs;
+  - Photos: a collage of the photos and their count, or the icon and
+    "No Photos";
+  - Extras: a map with a clock face whose hands show the time, and the date;
+  - Radio: the radio's icon, its sign and the frequency, the station's name
+    under them;
+  - Settings: the iPod's name, the logo, the disk's bar and its free space;
+  - Shuffle Songs: its icon and the count of songs;
+  - while music plays, on the other rows: the cover over its shadow, the
+    song, the artist and the album.
+  Music's own menu has the same pane.
+- Going into a list from beside the pane, the list slides in over the pane
+  and the menu moves aside, as stock's. Cover Flow opens and closes the same
+  way from Music, under its own title bar, and its covers move as a stock
+  iPod's.
+- Now Playing: the cover turned as stock's, its reflection fading down to the
+  screen's foot, the title, artist, album and "3 of 10" beside it, the
+  progress bar with its own reflection and the times under them. An explicit
+  song has its E after the title. Select goes through the stock views: the
+  scrubber, the rating and, when the song has them, the lyrics.
+- The radio's screen is a stock iPod classic's: the frequency in large white
+  digits with their reflection, and on the dark band at the foot the dial
+  with its orange needle while tuning; Select shows the station's name and
+  text there.
+- The USB screen: the orange disc with the dock connector. While the
+  computer copies, the two sync arrows turn on it instead. After an eject with
+  the cable still in, "OK to Disconnect" with the stock bar, which fills as the
+  iPod updates its library; then the main menu. The car's screen and Updating
+  Library have the same bar.
+
+## Settings
+
+- **Time in Title** (Settings > Appearance, for every theme; Off at first):
+  the title bar shows the time a moment after a screen comes, and the name
+  again as the wheel turns, as stock's.
+- **Scrollbar** (Settings > Appearance): in this theme one row of three
+  values: **7G**, the stock thin thumb that fades (the first value); **5G**,
+  Classic's bar; **Off**, shared with the other themes.
+- **Angled Cover** turns Now Playing's cover as stock's; this theme has its own,
+  on at first.
+- **Battery Percentage** shows the level left of the battery.
+- **Dark Theme** shows the same light look, as Classic (7G) has no dark
+  version yet.
+- Colour, Cover Colours and Moving Cover are not in the list: the colours
+  are stock's, and the pane's cover stands still as stock's.
+
+## On the iPod photo
+
+Classic (7G) is on the iPod Video alone as yet. On the iPod photo the list of
+themes doesn't have it, and a config.cfg that names it shows Classic.
+
+## How it is built
+
+Nothing under `.rockbox/` is edited by hand. One script writes all of it:
+
+    python3 themes/tools/make_classic7g_theme.py [--natural-earth <folder>]
+
+It writes `Classic-7G.sbs` (the title bar over every list and the main
+menu's pane), `Classic-7G.wps` (Now Playing) and `Classic-7G.fms` (the
+radio's screen), their pictures in `wps/Classic-7G/` and
+`backdrops/Classic7G_bd.bmp`. It also writes three headers the firmware
+draws from: `apps/gui/classic7g_glyphs.h`, the lists' chevron,
+`apps/gui/classic7g_clock.h`, the Extras clock's hands, and
+`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar. Rebuild the firmware
+after they change.
+
+The pictures are drawn by `classic7g_art.py` (the title bar, its signs, the
+bars), `classic7g_note.py`, `classic7g_photos.py`, `classic7g_radio.py`,
+`classic7g_shuffle.py` and `classic7g_extras.py` (the panes' icons, the
+radio's pictures, the clock), from shapes and gradients written there as
+numbers. The places and the tones were measured on a stock iPod classic's
+screens with firmware 2.0.5, the radio's on photos of one; no picture is
+copied from Apple's. The firmware draws the USB screen's sync arrows and its
+bar itself (`apps/gui/classic_power.c`), from the same measures.
+
+Two pictures come from elsewhere:
+
+- The Extras pane's map is drawn from Natural Earth's 1:110m land and lakes,
+  which are in the public domain (https://www.naturalearthdata.com/). Give
+  the folder holding `ne_110m_land.geojson` and `ne_110m_lakes.geojson` with
+  `--natural-earth`. Without it the script keeps the `Extras.bmp` already
+  made.
+- The Settings pane's logo is the one of Classic's About Backdrop
+  (`../iClassic-Square`), moved onto this pane's ground. Where Classic has
+  another picture there, run the script again so that this pane has the same
+  one.
+
+The fonts are Classic's Inter ones: 24-Inter-Bold for the lists, Bold 17,
+18 and 14 for the title bar, the times and Battery Percentage, Medium and
+SemiBold for the second lines and the hints, and the radio's own
+93-Inter-Digits and 35-Inter-Unit. See `../README.md`.
+
+## What it depends on in the firmware
+
+Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), with the flags
+`own_angled_cover` and `cover_angle` (Now Playing's turn), `pane_slideshow`
+(the Music pane's pictures, `apps/gui/skin_engine/menu_slideshow.c`, with
+their index built at Updating Library) and `split_slide` (the slide beside
+the pane, `apps/gui/transition.c`), and these metrics
+(`apps/gui/ui_theme.h`): `UI_METRIC_STATUS_ROWS`, `UI_METRIC_PANE_LEFT` and
+`UI_METRIC_PANE_SHADOW`, `UI_METRIC_SCROLLBAR_CAPSULE` and
+`UI_METRIC_SCROLLBAR_FADE` (the thumb), `UI_METRIC_ROW_RULE`,
+`UI_METRIC_SELECTION_LINES`, `UI_METRIC_PANE_PLAIN_COVER`,
+`UI_METRIC_EXPLICIT_BADGE`, `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's motion,
+`apps/plugins/pictureflow/pictureflow.c`, and its title bar,
+`apps/gui/classic5g_power.c`) and `UI_METRIC_RADIO_7G` (the radio's dial
+and reflection, `apps/radio/radio_skin.c`). The skins use RockWheel's tags
+`%LK` (Time in Title), `%LS` (the pane by the row), `%tu` (the radio
+tuned just now) and `%Cr` with its third value (the reflection's length).
+The Extras clock's hands are drawn into the viewport labelled `paneclock`
+(`apps/gui/skin_engine/pane_clock.c`). The USB screens take the theme by
+`classic7g_power()` (`apps/gui/classic_power.c`). Its row of glyphs in
+`apps/gui/line.c` takes the chevron from `classic7g_glyphs.h`. The settings'
+values in config.cfg are `ui theme: classic 7g`, `scrollbar look: 7g` or
+`5g`, and `angled cover 7g`.
+
+## Author, credits and licence
+
+Designed by Sergei Sarkisian for RockWheel. The skins, images and glyphs are
+licensed under Creative Commons Attribution-ShareAlike 3.0, or, at your
+choice, under the GNU General Public License, version 2 or later, as the
+other themes' are; the scripts are code, under the GPL.
+
+- Now Playing's skin started from Classic's (`../iClassic-Square`, by
+  Humberto Santana), and these of its pictures are Classic's, copied by the
+  script: the repeat and shuffle signs (Now Playing's and the title bar's
+  Shuffle Albums), the speakers and the lock beside the volume's bar, the
+  scrubber's knob and hints, the stars and the ratings, the tortoise, the
+  hare and Normal's mark. They are under Creative Commons
+  Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+- Cover Flow's motion follows the description of the stock firmware's Cover
+  Flow made for AstraPod: the covers' places, the easing, the timing and the
+  reflection.
+- The Extras map is from Natural Earth (public domain).
+- The fonts are under the SIL Open Font License 1.1: see `../README.md`.

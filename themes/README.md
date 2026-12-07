@@ -2,10 +2,12 @@
 
 The themes for the iPod Video (320x240), each kept here in the layout it is
 installed in (`<theme>/.rockbox/...`): iClassic Square, which Settings calls
-Classic, Classic (5G), Modern, Neo and Dieter. Each but Classic (5G) has a dark
-version beside it; Dark Theme shows Classic (5G)'s light one.
+Classic, Classic (5G), Classic (7G), Modern, Neo and Dieter. Each but Classic
+(5G) and Classic (7G) has a dark version beside it; Dark Theme shows their
+light ones.
 
-The iPod photo's 220x176 screen has each theme's own skins, in
+Classic (7G) is on the Video alone as yet; the iPod photo shows Classic for
+it. The iPod photo's 220x176 screen has each other theme's own skins, in
 `<theme>/220x176/.rockbox/...`, which `tools/buildzip.pl` installs for that
 screen instead. They are the same themes laid out by the same rules for a
 screen three quarters as high, in smaller fonts and with the same glyphs at
@@ -22,21 +24,26 @@ its skins by hand as those are.
 
 iClassic Square is licensed under Creative Commons Attribution-Share Alike 3.0
 (http://creativecommons.org/licenses/by-sa/3.0/), and so are the changes made
-to it here. Modern, Neo, Dieter and Classic (5G) were designed by Sergei
-Sarkisian for RockWheel. Their skins, images and glyphs are licensed under the
-same Creative Commons Attribution-ShareAlike 3.0, so all five themes share one
+to it here. Modern, Neo, Dieter, Classic (5G) and Classic (7G) were designed
+by Sergei Sarkisian for RockWheel. Their skins, images and glyphs are licensed
+under the same Creative Commons Attribution-ShareAlike 3.0, so all six themes
+share one
 licence, or, at your choice, under the GNU General Public License, version 2
 or later, as their glyphs are also built into the firmware
 (`apps/gui/*_glyphs.h`, Classic (5G)'s pictures also in
-`apps/gui/classic5g_power_art.h` and `apps/gui/classic5g_brightness_art.h`).
+`apps/gui/classic5g_power_art.h` and `apps/gui/classic5g_brightness_art.h`,
+Classic (7G)'s in `apps/gui/classic7g_clock.h` and
+`apps/gui/classic7g_bar_art.h`).
 The scripts in `tools/` are code, licensed under the GNU General Public
 License, version 2 or later, as the rest of the repository. The fonts'
 licences are below. Classic (5G)'s shuffle sign and its Now Playing's
 speakers are iClassic Square's; its lock, tortoise, hare, Normal's mark and
 podcast hints were drawn for RockWheel in iClassic Square's folder. All of
-them are under that licence alone. `Classic-5G/README.md`,
-`Modern/README.md`, `Neo/README.md` and `Dieter/README.md` describe those
-themes and how they are made.
+them are under that licence alone, as are the iClassic Square pictures
+Classic (7G)'s Now Playing takes (listed in `Classic-7G/README.md`).
+`Classic-5G/README.md`, `Classic-7G/README.md`, `Modern/README.md`,
+`Neo/README.md` and `Dieter/README.md` describe those themes and how they are
+made.
 
 `fonts/` holds the fonts they use: Inter (https://rsms.me/inter/), converted with
 `tools/make_fonts.sh`, under the SIL Open Font License 1.1 (`fonts/OFL.txt`,
@@ -105,7 +112,7 @@ ideographs and kana as well, merged in as into the Inter fonts above and from
 the same typefaces, under the licences beside them: the ideographs and kana a
 pixel taller than the capitals, the others at the font's em.
 
-- **Modern**, **Neo**, **Dieter** and **Classic (5G)**: designed by Sergei
+- **Modern**, **Neo**, **Dieter**, **Classic (5G)** and **Classic (7G)**: designed by Sergei
   Sarkisian for RockWheel.
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
@@ -182,6 +189,8 @@ after a change, in this order:
   firmware gives it to all that is drawn over the pane, last, as the screen
   goes to the display (`UI_METRIC_PANE_SHADOW`).
 
+Classic (7G)'s skins and pictures, and the glyphs the firmware draws in it, are
+all written by `make_classic7g_theme.py` (see `Classic-7G/README.md`).
 Dieter's skins, pictures and the glyphs the firmware draws in it are all written by
 `make_dieter_theme.py` (see `Dieter/README.md`).
 Modern's and Neo's skins, light and dark, are written by `make_modern_theme.py`
@@ -208,7 +217,7 @@ paths are from the repository's root.
   `UI_THEME_CLASSIC`, `UI_THEME_CLASSIC_5G`, `UI_THEME_MODERN`, before
   `UI_THEME_COUNT`. In `apps/settings_list.c`, the `ui_theme` setting: add
   the theme's name for config.cfg to `UI_THEME_NAMES`
-  (`"classic,classic 5g,modern,neo,dieter"`) and its name phrase
+  (`"classic,classic 5g,classic 7g,modern,neo,dieter"` on the Video) and its name phrase
   (`ID2P(LANG_THEME_…)`) to `UI_THEME_PHRASES`, both in the enum's order. config.cfg keeps the theme by that name, so the order is only
   the row's.
 - [ ] **The table entry.** `ui_themes[]` in `apps/gui/ui_theme.c`, one entry
@@ -253,7 +262,7 @@ paths are from the repository's root.
 - [ ] **Assets and fonts.** `themes/<Name>/.rockbox/wps/` holds `<Name>.sbs`
   and `<Name>.wps`, `<Name>-Dark.sbs` and `<Name>-Dark.wps`, and the folders
   `<Name>/` and `<Name>-Dark/` with their bitmaps: a skin reads its images
-  from the folder of its own name. Classic also has a `.fms`, for the radio
+  from the folder of its own name. Classic and Classic (7G) also have a `.fms`, for the radio
   screen; Modern and Neo don't. The skins load their fonts with `%Fl`. A new
   font goes in `themes/fonts/.rockbox/fonts/` with its licence; the Inter
   ones are made by `themes/tools/make_fonts.sh` and
