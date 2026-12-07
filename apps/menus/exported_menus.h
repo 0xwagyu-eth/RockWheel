@@ -79,7 +79,7 @@ extern const struct menu_item_ex
         battery_percentage_item,
 #endif
         dark_theme_item, half_stars_item, appearance_menu,
-        night_menu, night_row,                      /* display_menu.c   */
+        night_menu,                                 /* display_menu.c   */
         battery_capacity, ipod_keyclick_menu,       /* settings_menu.c  */
 #ifdef HAVE_IDLE_SLEEP
         sleep_poweroff_item,

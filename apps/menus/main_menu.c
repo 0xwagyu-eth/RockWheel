@@ -1003,7 +1003,7 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #ifdef HAVE_LCD_TINT
         &night_shift_item,
 #endif
-        &night_row, &appearance_menu,
+        &night_menu, &appearance_menu,
         &settings_group_menus,
 #ifdef HAVE_TAGCACHE
         &main_menu_row, &music_menu_row,

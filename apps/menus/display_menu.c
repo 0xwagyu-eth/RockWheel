@@ -584,11 +584,14 @@ static int night_choice_open(void)
     return 0;
 }
 
-/* its row, here and in Settings */
+/* its row, here and in Settings; the name alone for its folder's title (-1,
+   MAKE_MENU_DYNTEXT) */
 static char *night_row_name(int selected_item, void *data,
                             char *buffer, size_t buffer_len)
 {
-    (void)selected_item; (void)data;
+    (void)data;
+    if (selected_item < 0)
+        return (char *)str(LANG_NIGHT_MODE);
     snprintf(buffer, buffer_len, "%s\t%s", str(LANG_NIGHT_MODE),
              night_choice_name(night_mode_choice()));
     return buffer;
@@ -616,7 +619,10 @@ MENUITEM_SETTING(night_night_shift_item, &global_settings.night_night_shift, NUL
 MENUITEM_SETTING(night_limit_item, &global_settings.night_limit, NULL);
 MENUITEM_SETTING(night_volume_item, &global_settings.night_volume, night_value_callback);
 
-MAKE_MENU(night_menu, ID2P(LANG_NIGHT_MODE), NULL, Icon_NOICON,
+/* Night Mode, a folder of Settings whose row says Off, On or Automatic, as
+   the EQ's says its preset: it slides in and out as any folder, and a USB
+   connection inside it ends at the main menu (root_menu.c) */
+MAKE_MENU_DYNTEXT(night_menu, night_row_name, NULL, Icon_NOICON,
           &night_mode_row,
 #if CONFIG_RTC
           &night_group_hours,
@@ -632,21 +638,6 @@ MAKE_MENU(night_menu, ID2P(LANG_NIGHT_MODE), NULL, Icon_NOICON,
           &night_dim_item, &night_brightness_item,
 #endif
           &night_limit_item, &night_volume_item);
-
-/* its row in Settings, which says Off, On or Automatic, as the EQ's says its
-   preset */
-static int night_menu_open(void)
-{
-    /* Menu held goes on to the main menu, past the menu this one was opened
-       from, and Play held to Now Playing */
-    const int ret = do_menu(&night_menu, NULL, NULL, false);
-    if (ret == GO_TO_ROOT)
-        menu_request_root();
-    return ret == GO_TO_PREVIOUS_MUSIC ? ret : 0;
-}
-
-MENUITEM_FUNCTION_DYNTEXT(night_row, MENU_FUNC_CHECK_RETVAL, night_menu_open,
-                          night_row_name, NULL, NULL, NULL, Icon_NOICON);
 
 /* Backlight: the timer, then when the light stays on or goes out apart from
    it. Always On When Charging: on external power, the screen lit all the

@@ -6992,7 +6992,7 @@
   </source>
   <dest>
     *: "अभी चलना पर लौटें"
-    ipodcolor: "लौटें"
+    ipodcolor: "अभी चलना"
   </dest>
   <voice>
     *: ""
