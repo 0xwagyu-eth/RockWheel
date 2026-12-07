@@ -60,9 +60,9 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
   it too.
 - **Battery Percentage** shows the level left of the battery; Night Mode's
   moon stands left of that.
-- With **Half Stars** the wheel sets the rating by half stars; a half star
-  given on the Mac shows either way. **Volume Number** shows the volume under
-  its bar, where the times are.
+- With **Half-Star Ratings** the wheel sets the rating by half stars; a half
+  star given on the Mac shows either way. **Volume Number** shows the volume
+  under its bar, where the times are.
 - Moving Cover and Angled Cover are not in the list: there is no pane, and
   the cover never turns.
 

@@ -262,7 +262,8 @@ MENUITEM_SETTING_SHARED(angled_cover_7g_item, &global_settings.angled_cover_7g,
                         angled_cover_7g_callback);
 #endif
 MENUITEM_SETTING(np_rating_item, &global_settings.np_rating, NULL);
-/* Half Stars, in Settings' Music section: how the wheel rates, not a look */
+/* Half-Star Ratings, in Settings' Music section: how the wheel rates, not a
+   look */
 MENUITEM_SETTING_SHARED(half_stars_item, &global_settings.half_stars, NULL);
 MENUITEM_SETTING(np_format_item, &global_settings.np_format, NULL);
 /* the level under Now Playing's volume bar, "Volume: 62%" */

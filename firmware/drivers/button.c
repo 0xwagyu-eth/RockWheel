@@ -173,7 +173,7 @@ static void check_audio_peripheral_state(void)
 #ifdef BACKLIGHT_FILTER_EXEMPT
 /* the buttons that work with the screen dark, and leave it dark; with
    dark_stock none, and every press goes on and lights it (Wake Screen's
-   Stock, as Apple's firmware), a remote's music key aside (remote_key()) */
+   Original, as Apple's firmware), a remote's music key aside (remote_key()) */
 static volatile int dark_exempt = BACKLIGHT_FILTER_EXEMPT;
 static volatile bool dark_wheel = false;
 static volatile bool dark_stock = false;

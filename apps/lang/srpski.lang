@@ -19041,13 +19041,15 @@
 </phrase>
 <phrase>
   id: LANG_WAKE_SCREEN
-  desc: a setting of Settings > Sleep: what lights the dark screen on Now Playing
+  desc: a setting of Settings > Sleep: what lights the dark screen on Now Playing. The iPod photo's (ipodcolor) shorter where the whole is cut short beside its widest value there: the language's word for waking alone, Sleep's folder around it
   user: core
   <source>
     *: "Wake Screen"
+    ipodcolor: "Wake Screen"
   </source>
   <dest>
     *: "Буђење екрана"
+    ipodcolor: "Буђење"
   </dest>
   <voice>
     *: ""
@@ -19585,11 +19587,11 @@
 </phrase>
 <phrase>
   id: LANG_HINT_WAKE_SCREEN
-  desc: the hint in the band under Settings > Sleep while Wake Screen is selected, in three lines at most: what each of its values Stock, Wheel & Buttons and Select & Menu does with the screen dark, with them as translated
+  desc: the hint in the band under Settings > Sleep while Wake Screen is selected, in three lines at most: what each of its values Original, Wheel & Buttons and Select & Menu does with the screen dark, with them as translated
   user: core
   <source>
-    *: "Stock: every press acts and lights up. Wheel & Buttons: the first only lights up. Select & Menu: skip, volume in the dark."
-    ipodcolor: "Stock: a press acts and lights up. Wheel & Buttons: the first only lights up. Select & Menu: skip in the dark."
+    *: "Original: every press acts and lights up. Wheel & Buttons: the first only lights up. Select & Menu: skip, volume in the dark."
+    ipodcolor: "Original: a press acts and lights up. Wheel & Buttons: the first only lights up. Select & Menu: skip in the dark."
   </source>
   <dest>
     *: "„Изворно“: ради и пали. „Точкић и тастери“: први само пали. „Select и Menu“: прескакање у мраку."
@@ -23492,11 +23494,11 @@
 </phrase>
 <phrase>
   id: LANG_MISSING_COVERS_CAUTION
-  desc: a setting in Settings > Appearance, the last row of its Covers section, On or Off: whether a song whose cover can't be shown says why in the cover's place (LANG_COVER_PNG and the others) rather than the note of a song without one. Its value is shown beside it on the row
+  desc: a setting in Settings > Appearance, the last row of its Covers section, On or Off: whether a song whose cover can't be shown says why in the cover's place (LANG_COVER_PNG and the others) rather than the note of a song without one. Named as a question, why no cover, not a warning. Its value is shown beside it on the row; the iPod photo's (ipodcolor) shorter where the whole is cut short beside Off there
   user: core
   <source>
-    *: "Missing Covers Caution"
-    ipodcolor: "Missing Covers Caution"
+    *: "Why No Cover"
+    ipodcolor: "Why No Cover"
   </source>
   <dest>
     *: "Зашто нема омота"
@@ -23508,7 +23510,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_MISSING_COVERS_CAUTION
-  desc: the hint in the band under Settings > Appearance while Missing Covers Caution is selected, in three lines at most: what it does
+  desc: the hint in the band under Settings > Appearance while Why No Cover is selected, in three lines at most: what it does
   user: core
   <source>
     *: "Says why a cover can't be shown and how to fix it."
@@ -24334,7 +24336,7 @@
   desc: a value of Wake Screen, the first and the default: as Apple's own firmware does, with the screen dark every press does its job at once and lights the screen; the language's own word for the original firmware's way
   user: core
   <source>
-    *: "Stock"
+    *: "Original"
   </source>
   <dest>
     *: "Изворно"
@@ -24846,13 +24848,13 @@
 </phrase>
 <phrase>
   id: LANG_CAR_STANDARD
-  desc: a value of Car (LANG_CAR), the default: the iPod is an iPod to cars, docks and speakers (Apple's iAP, kept literal in brackets). Short, beside Car on the row
+  desc: a value of Car (LANG_CAR), the default: the iPod is an iPod to cars, docks and speakers, over Apple's iAP; no protocol's name in it. Short, beside Car on the row
   user: core
   <source>
-    *: "Standard (iAP)"
+    *: "Standard"
   </source>
   <dest>
-    *: "Стандардно (iAP)"
+    *: "Стандардно"
   </dest>
   <voice>
     *: ""
@@ -24860,13 +24862,13 @@
 </phrase>
 <phrase>
   id: LANG_CAR_IPHONE
-  desc: a value of Car (LANG_CAR): the iPod answers cars that take only an iPhone, passing for one (Apple's iAP 2, kept literal in brackets, with its space). Short, beside Car on the row
+  desc: a value of Car (LANG_CAR): the iPod answers cars that take only an iPhone, passing for one, over Apple's iAP 2; no protocol's name in it. Short, beside Car on the row
   user: core
   <source>
-    *: "iPhone Mode (iAP 2)"
+    *: "iPhone Mode"
   </source>
   <dest>
-    *: "Режим iPhone (iAP 2)"
+    *: "Режим iPhone"
   </dest>
   <voice>
     *: ""
@@ -24888,7 +24890,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_CAR_STANDARD
-  desc: the hint under Car's list while Standard (iAP) is selected, two lines at most: what it is for. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
+  desc: the hint under Car's list while Standard is selected, two lines at most: what it is for. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
   user: core
   <source>
     *: "For cars, docks and speakers made for the iPod: they play your music."
@@ -24902,7 +24904,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_CAR_IPHONE
-  desc: the hint under Car's list while iPhone Mode (iAP 2) is selected, two lines at most: what it is for. Experimental: it may not work with every car yet. No percent sign
+  desc: the hint under Car's list while iPhone Mode is selected, two lines at most: what it is for. Experimental: it may not work with every car yet. No percent sign
   user: core
   <source>
     *: "For newer cars that take only an iPhone. Experimental."
@@ -25587,13 +25589,15 @@
 </phrase>
 <phrase>
   id: LANG_HALF_STARS
-  desc: a setting of Settings, in its Music section, after Playback: On, the wheel in Now Playing's rating screen rates a song by half stars (3½, 4, 4½...); Off, by whole stars, as on a stock iPod. Either way a half star given on the Mac shows as it is. Values Off and On
+  desc: a setting of Settings, in its Music section, after Playback: On, the wheel in Now Playing's rating screen rates a song by half stars (3½, 4, 4½...); Off, by whole stars, as on a stock iPod. Either way a half star given on the Mac shows as it is. Named for the ratings, as it reads in Settings without Now Playing around it. Values Off and On, shown beside it on the row; the iPod photo's (ipodcolor) shorter where the whole is cut short beside Off there
   user: core
   <source>
-    *: "Half Stars"
+    *: "Half-Star Ratings"
+    ipodcolor: "Half-Star Ratings"
   </source>
   <dest>
-    *: "Половине звездица"
+    *: "Оцене са половинама"
+    ipodcolor: "Оцене са половинама"
   </dest>
   <voice>
     *: ""

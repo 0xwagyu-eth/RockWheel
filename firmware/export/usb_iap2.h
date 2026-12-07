@@ -29,8 +29,8 @@
  * sees the same iPod whatever Car is. iAP's configuration 2 is offered in
  * every value, in charge-only too, Finder's check of the iPod's
  * configurations going by it.
- * - Standard (iAP), the default: configuration 2 is iAP1's, as before;
- * - iPhone Mode (iAP 2): iAP1's configuration 2, also answering a car
+ * - Standard, the default: configuration 2 is iAP1's, as before;
+ * - iPhone Mode: iAP1's configuration 2, also answering over iAP 2 a car
  *   that takes only an iPhone in an iPhone's place, as below; experimental;
  * - USB Drive: the same descriptors, but nothing of iAP answers. A host
  *   that chooses configuration 2 is a car that plays iPods, and one that

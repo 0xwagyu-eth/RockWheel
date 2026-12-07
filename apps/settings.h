@@ -224,7 +224,7 @@ enum {  ALARM_START_WPS = 0,
  /* Not really a setting but several files should stay synced */
 #define KEYCLICK_DURATION 2
 
-/* Wake Screen, what a press does with the screen dark: Stock, it acts and
+/* Wake Screen, what a press does with the screen dark: Original, it acts and
    lights the screen, whatever it is; Wheel & Buttons, it lights it, the first
    press only that if so set (bl_filter_first_keypress), Play working unseen;
    Select & Menu, those alone light it, the music's buttons and Now Playing's
@@ -1210,7 +1210,7 @@ struct user_settings
        is in PLUGIN_API_VERSION */
     int sleep_poweroff;
 #endif
-    /* Settings > Appearance > Missing Covers Caution: a song whose picture
+    /* Settings > Appearance > Why No Cover: a song whose picture
        isn't shown says why in the cover's place (cover_caution.h) */
     bool cover_caution;
 #ifdef UI_MAIN_MENU_PANE
@@ -1304,7 +1304,7 @@ struct user_settings
        isn't Off (night_mode.c) */
     int night_shift;
 #endif
-    /* Settings > Half Stars: Now Playing's rating view steps by
+    /* Settings > Half-Star Ratings: Now Playing's rating view steps by
        half stars; off at first, by whole ones. Either way a half from the
        Mac is shown as it is (wps.c display_mode_turn()) */
     bool half_stars;

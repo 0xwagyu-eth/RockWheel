@@ -24,7 +24,7 @@
  * drives it.
  *
  * The memory is two blocks, held while Settings > Connections > Car is
- * iPhone Mode (iAP 2) and given back when it is not, or as a car's session
+ * iPhone Mode and given back when it is not, or as a car's session
  * that holds them ends; nothing is allocated as a car connects, which it
  * may do while music plays:
  * - one of a fixed size, the link's buffers, a car's cover's room and the

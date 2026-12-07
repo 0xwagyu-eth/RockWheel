@@ -1772,13 +1772,14 @@ const struct settings_list settings[] = {
                   "backlight always on when charging",
                   backlight_always_on_charging_changed),
 #endif
-    /* Stock by default, as Apple's firmware: with the screen dark a press
-       acts at once and lights it. Wheel & Buttons ("any" in config.cfg, as
-       before): the wheel and the buttons light it, a first press only that
-       (bl_filter_first_keypress, on by default), Play working unseen
-       (BACKLIGHT_FILTER_EXEMPT). Select & Menu: on Now Playing the wheel's
-       volume, Play and the track buttons work with the screen dark and leave
-       it dark. A remote's music key does under each (button.c) */
+    /* Original by default ("stock" in config.cfg), as Apple's firmware: with
+       the screen dark a press acts at once and lights it. Wheel & Buttons
+       ("any" in config.cfg, as before): the wheel and the buttons light it,
+       a first press only that (bl_filter_first_keypress, on by default),
+       Play working unseen (BACKLIGHT_FILTER_EXEMPT). Select & Menu: on Now
+       Playing the wheel's volume, Play and the track buttons work with the
+       screen dark and leave it dark. A remote's music key does under each
+       (button.c) */
     CHOICE_SETTING(0, wake_screen, LANG_WAKE_SCREEN, WAKE_STOCK,
                    "wake screen", "stock,any,select and menu", NULL, 3,
                    ID2P(LANG_WAKE_STOCK), ID2P(LANG_WAKE_ANY),
@@ -3581,8 +3582,8 @@ const struct settings_list settings[] = {
                   HISTORY_DEFAULT, "listening history", history_apply),
 #endif
 #ifdef HAVE_CAR_SETTING
-    /* Settings > Connections > Car, the row after USB: Standard (iAP),
-       iPhone Mode (iAP 2) for cars that take only an iPhone, its memory
+    /* Settings > Connections > Car, the row after USB: Standard, over iAP,
+       iPhone Mode, over iAP 2 for cars that take only an iPhone, its memory
        taken when it is chosen and given back when another value is, or as
        a car's session that holds it ends, or USB Drive, the iPod a USB
        drive to a car (usb_iap2.h). Applied only when a value is chosen, not as the

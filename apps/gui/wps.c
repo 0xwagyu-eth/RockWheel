@@ -1064,7 +1064,8 @@ static void display_mode_turn(int direction)
     else if (state->display_mode == WPS_MODE_RATING)
     {
         /* on the 0..10 database scale, from what it has there, as its own
-           may be of when it was buffered: by half stars with Half Stars on;
+           may be of when it was buffered: by half stars with Half-Star
+           Ratings on;
            else by whole ones, a half (from the Mac) going to the star above
            or below it */
         const int rating = tagcache_track_rating(id3);
