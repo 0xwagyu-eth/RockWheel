@@ -300,6 +300,11 @@ static struct bpb
 static uint8_t fat_bounce_buffers[NUM_VOLUMES][BOUNCE_SECTOR_SIZE*FAT_BOUNCE_SECTORS] STORAGE_ALIGN_ATTR;
 #define FAT_BOUNCE_BUFFER(bpb) \
     (fat_bounce_buffers[IF_MV_VOL((bpb)->volume)])
+/* read() and write() take only the reader side of the file system's lock,
+   so two threads can be in transfer() at once: a write copying its data into
+   the buffer while another thread's read fills it would put the read's bytes
+   on the disk */
+static struct mutex fat_bounce_mutex SHAREDBSS_ATTR;
 #endif
 
 #define IS_FAT_SECTOR(bpb, sector) \
@@ -3154,6 +3159,7 @@ static long transfer(struct bpb *fat_bpb, sector_t start, long count,
 #ifdef STORAGE_NEEDS_BOUNCE_BUFFER
     if(UNLIKELY(STORAGE_OVERLAP((uintptr_t)buf))) {
         void* xfer_buf = FAT_BOUNCE_BUFFER(fat_bpb);
+        mutex_lock(&fat_bounce_mutex);
         while(count > 0) {
             int xfer_count = MIN(count*LOG_SECTOR_SIZE(fat_bpb), (FAT_BOUNCE_SECTORS * BOUNCE_SECTOR_SIZE)) / LOG_SECTOR_SIZE(fat_bpb);
 
@@ -3174,6 +3180,7 @@ static long transfer(struct bpb *fat_bpb, sector_t start, long count,
             start += xfer_count;
             count -= xfer_count;
         }
+        mutex_unlock(&fat_bounce_mutex);
     } else {
 #endif
         if(write) {
@@ -4240,6 +4247,11 @@ void fat_empty_fat_direntry(struct fat_direntry *entry)
 
 void fat_init(void)
 {
+#ifdef STORAGE_NEEDS_BOUNCE_BUFFER
+    /* again at each disk_mount_all(): under the writer lock, so no
+       transfer() is under way */
+    mutex_init(&fat_bounce_mutex);
+#endif
     dc_lock_cache();
 
     /* mark the possible volumes as not mounted */
