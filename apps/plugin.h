@@ -1338,9 +1338,10 @@ void plugin_load_keep_screen(void);
    line too (viewportmanager_theme_undo_unshown()): Cover Flow's songs */
 void plugin_load_to_wps_unshown(void);
 /* the next plugin_load() leaves the screen in the framebuffer too, not
-   cleared, for the plugin to slide off as it starts, and slides the plugin's
-   last frame back off if it ends with PLUGIN_OK: Cover Flow's from a list
-   beside the pane in a theme whose slides split there (cover_flow_screen()) */
+   cleared nor under "Loading...", for the plugin to slide off as it starts,
+   and slides the plugin's last frame back off if it ends with PLUGIN_OK:
+   Cover Flow's from a list beside the pane in a theme whose slides split
+   there (cover_flow_screen()) */
 void plugin_load_slide_off(void);
 
 /* defined by the plugin */

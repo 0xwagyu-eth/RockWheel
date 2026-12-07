@@ -37,9 +37,11 @@ allow, in Classic's fonts (Inter):
     song, the artist and the album.
   Music's own menu has the same pane.
 - Going into a list from beside the pane, the list slides in over the pane
-  and the menu moves aside, as stock's. Cover Flow opens and closes the same
-  way from Music, under its own title bar, and its covers move as a stock
-  iPod's.
+  and the menu moves aside, as stock's. Cover Flow opens from Music as
+  stock's: the menu leaves to the left and the pane to the right, with the
+  covers between them, then their names and its own title bar come. Menu
+  brings the pane and the menu back over the covers. Its covers move as a
+  stock iPod's.
 - Now Playing: the cover turned as stock's, its reflection fading down to the
   screen's foot, the title, artist, album and "3 of 10" beside it, the
   progress bar with its own reflection and the times under them. An explicit

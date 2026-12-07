@@ -5443,10 +5443,9 @@ static void end_cop_thread(void)
 }
 #endif /* PF_COP_FROM */
 
-/**
-  Render the slides. Updates only the offscreen buffer.
-*/
-static void render_all_slides(void)
+/* The slides of this frame for render_strips(): drawn before a yield lets
+   the slide thread move them, or with that thread held (start_slide()) */
+static void add_all_slides(void)
 {
     mylcd_set_background(pf_back);
     slide_cols_count = 0;
@@ -5525,7 +5524,14 @@ static void render_all_slides(void)
        starts to, as on a stock iPod: added last, it's drawn in front */
     if (incoming_alpha > 0)
         add_slide(step > 0 ? &right_slides[0] : &left_slides[0], incoming_alpha);
+}
 
+/**
+  Render the slides. Updates only the offscreen buffer.
+*/
+static void render_all_slides(void)
+{
+    add_all_slides();
 #ifdef PF_COP_FROM
     if (cop_draws) {
         /* the slides out of this core's cache to the COP, and no line of
@@ -7228,9 +7234,9 @@ static bool open_tracks_at_start;
 static bool paused_music;
 
 /* Opened from a list beside the pane in a theme whose slides split there
-   (ITUNESDB_COVER_FLOW_SLIDE): it slides that list off as it opens
-   (start_slide()), and leaves by Menu on a frame of its covers alone, which
-   the core slides back off (plugin_load_slide_off()) */
+   (ITUNESDB_COVER_FLOW_SLIDE): it slides that list and the pane off as it
+   opens (start_slide()), and leaves by Menu on a frame of its covers alone,
+   which the core slides back off (plugin_load_slide_off()) */
 static bool slide_in;
 
 /* Play on the covers, the iPod's and a remote's alike, and a remote's on an
@@ -10494,45 +10500,98 @@ static enum plugin_status prepare_album_list(void)
 
 #if defined(ITUNESDB_HAVE_ART) && !defined(USEGSLIB)
 /* Opened from a list beside the pane in a theme whose slides split there
-   (ITUNESDB_COVER_FLOW_SLIDE), the screen left still in the framebuffer:
-   slid off as the core's slides to a list of the whole width are
-   (transition.c), in their time and ease. The ground comes from the right
-   over the pane and, once past its edge, pushes the list off to the left.
-   In place, no memory: the list's rows moved left, the ground behind them */
-#define START_SLIDE_TICKS (HZ * 20 / 100)
+   (ITUNESDB_COVER_FLOW_SLIDE), the screen left still in the framebuffer, as
+   stock 2.0.5's frames show it: the list leaves to the left with its shadow,
+   the pane to the right, both faster as they go, and between them the
+   covers at rest, without their names and the title bar, which come after
+   (stock_enter()). Stock's took 260 ms, its list gone at two thirds of it;
+   here as long as the core's slides (transition.c). In place, no memory:
+   the list's and the pane's rows moved, and of the covers only the columns
+   just uncovered drawn, and those the shadow left. The slide thread waits
+   meanwhile, so that the columns of a cover drawn in different frames
+   agree: one not read yet is the empty slide, as stock's note. */
+#define START_SLIDE_MS  200
+#define START_LIST_MS   135
+/* the list's shadow, as over the pane (menu_cover.c's pane_shadow[]):
+   each column's share of 256 to black, at the theme's strength, of
+   RGB565's channels as there */
+static const unsigned char start_shadow[] = {
+    119, 107, 99, 89, 80, 75, 68, 62, 54, 47, 40, 34, 28, 23, 18, 13, 11, 8, 6, 4
+};
 static void start_slide(void)
 {
     int edge = rb->ui_metric(UI_METRIC_PANE_LEFT);
     if (edge <= 0 || edge > LCD_WIDTH)
         edge = LCD_WIDTH;
-    const long start = *rb->current_tick;
-    long now = start;
-    int was_left = LCD_WIDTH, was_pushed = 0;
-    int t;
+    /* its columns as menu_cover.c has them, those under 3 of 256 left out */
+    const int strength = rb->ui_metric(UI_METRIC_PANE_SHADOW);
+    unsigned short keep[ARRAYLEN(start_shadow)];
+    int shadow = 0;
+    while (shadow < (int)ARRAYLEN(start_shadow)
+           && start_shadow[shadow] * strength / 100 >= 3)
+    {
+        keep[shadow] = 256 - start_shadow[shadow] * strength / 100;
+        shadow++;
+    }
+
+    buf_ctx_lock();
+    want_empty_slide(); /* first, as the slide thread reads it */
+    /* the middle cover too, the empty slide until it is read rather than
+       left out, here and in the frames after, which show at once */
+    is_initial_slide = false;
+    add_all_slides();
+
+    /* the list's right edge, its shadow to go off the screen too, and the
+       pane's left edge */
+    int was_list = edge, was_pane = edge;
+    const unsigned long start = anim_now();
+    long now = *rb->current_tick;
+    int ms;
     do
     {
         while (*rb->current_tick == now)
             rb->yield();
         now = *rb->current_tick;
-        t = MIN(now - start, START_SLIDE_TICKS);
-        const int left = START_SLIDE_TICKS - t;
-        const int come = LCD_WIDTH - LCD_WIDTH * left * left * left
-            / (START_SLIDE_TICKS * START_SLIDE_TICKS * START_SLIDE_TICKS);
-        const int ground_left = LCD_WIDTH - come;
-        const int pushed = MAX(edge - ground_left, 0);
+        ms = MIN((long)((anim_now() - start) / 1000), START_SLIDE_MS);
+        const int list = ms >= START_LIST_MS ? -shadow
+            : edge - (edge + shadow) * ms * ms / (START_LIST_MS * START_LIST_MS);
+        const int pane = edge + (LCD_WIDTH - edge) * ms * ms
+                                / (START_SLIDE_MS * START_SLIDE_MS);
+        const int list_shown = MAX(list, 0);
         for (int y = 0; y < LCD_HEIGHT; y++)
         {
-            fb_data *row = lcd_fb + y * LCD_WIDTH;
-            if (pushed > was_pushed)
-                rb->memmove(row, row + pushed - was_pushed,
-                            ground_left * sizeof(fb_data));
-            for (int x = ground_left; x < was_left; x++)
-                row[x] = pf_back;
+            pix_t *row = lcd_fb + y * LCD_WIDTH;
+            if (list_shown > 0 && list < was_list)
+                rb->memmove(row, row + was_list - list,
+                            list_shown * sizeof(pix_t));
+            if (pane < LCD_WIDTH && pane > was_pane)
+                rb->memmove(row + pane, row + was_pane,
+                            (LCD_WIDTH - pane) * sizeof(pix_t));
         }
-        was_left = ground_left;
-        was_pushed = pushed;
+        /* the covers where the list was and its shadow was, and where the
+           pane was */
+        const int left_to = MIN(MAX(was_list + shadow, list_shown), pane);
+        if (list_shown < left_to)
+            render_strips(&strips[0], list_shown, left_to);
+        if (MAX(was_pane, left_to) < pane)
+            render_strips(&strips[0], MAX(was_pane, left_to), pane);
+        const int shadow_to = MIN(list + shadow, pane);
+        for (int y = 0; y < LCD_HEIGHT; y++)
+        {
+            pix_t *row = lcd_fb + y * LCD_WIDTH;
+            for (int x = list_shown; x < shadow_to; x++)
+            {
+                const unsigned c = row[x], k = keep[x - list];
+                row[x] = (((c >> 11) * k >> 8) << 11)
+                         | ((((c >> 5) & 0x3f) * k >> 8) << 5)
+                         | ((c & 0x1f) * k >> 8);
+            }
+        }
+        was_list = list;
+        was_pane = pane;
         rb->lcd_update();
-    } while (t < START_SLIDE_TICKS);
+    } while (ms < START_SLIDE_MS);
+    buf_ctx_unlock();
 }
 #endif
 

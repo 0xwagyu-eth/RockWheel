@@ -1179,7 +1179,10 @@ int plugin_load(const char* plugin, const void* parameter)
     }
 
 #ifdef HAVE_DISK_STORAGE
-    const bool waited = !storage_disk_is_active();
+    /* "Loading..." while the disk spins up; none over a screen the plugin
+       slides off (plugin_load_slide_off()), as a stock iPod classic shows
+       none as Cover Flow opens: that screen stays as it is meanwhile */
+    const bool waited = !slide_off && !storage_disk_is_active();
     if (waited)
         splash(0, ID2P(LANG_WAIT));
 #endif
@@ -1249,8 +1252,10 @@ int plugin_load(const char* plugin, const void* parameter)
 #endif
     /* the status line not drawn over the screen left, which shows until the
        plugin draws: the theme's, without the lists, showed for as long as it
-       took to load */
-    if (keep || get_current_activity() == ACTIVITY_WPS)
+       took to load. Nor over a screen the plugin slides off, as it was:
+       drawn for the plugin, Music's pane showed its note and count instead
+       of the picture it had */
+    if (keep || slide_off || get_current_activity() == ACTIVITY_WPS)
         push_activity_without_refresh(ACTIVITY_PLUGIN);
     else
         push_current_activity(ACTIVITY_PLUGIN);
