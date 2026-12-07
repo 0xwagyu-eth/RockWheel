@@ -2327,7 +2327,8 @@ static bool alltime_aggregate(bool write, bool write_art, uint32_t stamp,
     return ok;
 }
 
-/* A cache as written before: whole, of this stamp and size */
+/* A cache as written before: whole, of this stamp and size; without the
+   memory to tell, made again */
 static bool cache_ok(const char *path, uint32_t magic, uint16_t head,
                      uint32_t stamp, int stamp_at, uint32_t size)
 {
@@ -2335,6 +2336,8 @@ static bool cache_ok(const char *path, uint32_t magic, uint16_t head,
         return false;
     const size_t top = hb_top_mark();
     uint8_t *d = hb_take_top(size + 8);
+    if (!d)
+        hb_short = false;
     bool ok = false;
     int fd = d ? open(path, O_RDONLY) : -1;
     if (fd >= 0)

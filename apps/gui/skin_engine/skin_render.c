@@ -150,6 +150,9 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                     && data == skin_get_gwps(WPS, SCREEN_MAIN)->data)
                     skin_vp->vp.fg_pattern = cover_palette_text_colour_in(col->colour,
                                                                           &skin_vp->vp);
+                else if (data == skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN)->data)
+                    skin_vp->vp.fg_pattern = cover_palette_status_text(
+                        skin_vp->vp.fg_pattern, &skin_vp->vp);
 #endif
             }
             else

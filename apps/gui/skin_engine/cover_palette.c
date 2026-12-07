@@ -1319,11 +1319,19 @@ static int palette_mode = COVER_COLOURS_OFF;
 static uint32_t palette_colour; /* what it's from, while active */
 static long gone_since;
 static bool cover_gone = false;
+/* the lists' status line on a page's colour (cover_palette_status_fill()),
+   which goes as the tone does: its texts' colour and its glyphs' */
+static struct
+{
+    bool on;
+    unsigned ink, glyph;
+} status_fill;
 
 static bool set_inactive(void)
 {
     const bool toned = tone_shown;
     tone_shown = false;
+    status_fill.on = false;
     if (toned)
         ui_theme_cover_tone(-1);
     if (!active)
@@ -1615,6 +1623,42 @@ void cover_palette_leave(void)
     }
 }
 
+bool cover_palette_status_fill(unsigned ground, unsigned rule, unsigned ink,
+                               unsigned glyph)
+{
+    /* Fill's surfaces in the page's colours: the ground and the pane the
+       page's own, every other surface (the status line's hairline) the
+       rule's; the note's and a star's colours the ink, none of them being on
+       such a page */
+    const struct ui_theme_fill surfaces = {
+        .ground = ground, .status = ground, .track = rule,
+        .note_top = ink, .note_foot = ink, .outline = ink,
+    };
+    if (!ui_theme_current()->cover_tone)
+        return false;
+    bool changed = ui_theme_cover_fill(&surfaces);
+    changed |= !status_fill.on || status_fill.ink != ink || status_fill.glyph != glyph;
+    status_fill.on = true;
+    status_fill.ink = ink;
+    status_fill.glyph = glyph;
+    /* it goes as Now Playing's does (cover_palette_leave()), which then takes
+       its own anew */
+    tone_shown = true;
+    palette_handle = -1;
+    return changed;
+}
+
+bool cover_palette_status_filled(void)
+{
+    return status_fill.on;
+}
+
+unsigned cover_palette_status_text(unsigned colour, const struct viewport *vp)
+{
+    return status_fill.on && vp->y + vp->height <= ui_metric(UI_METRIC_STATUS_ROWS)
+           ? status_fill.ink : colour;
+}
+
 const struct cover_palette *cover_palette_get(void)
 {
     return active ? &palette : NULL;
@@ -1740,6 +1784,8 @@ unsigned cover_palette_text_colour(unsigned colour)
 
 unsigned cover_palette_mark_colour(unsigned colour, bool status)
 {
+    if (status && status_fill.on)
+        return status_fill.glyph;
     const int green = RGB_UNPACK_GREEN(colour);
     /* a star not set is known by the grey the look's table names it with:
        the theme's colour for it; under Text and Stars the cover's muted one,

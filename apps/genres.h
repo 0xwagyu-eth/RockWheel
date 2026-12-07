@@ -29,8 +29,10 @@
    genre table (tools/genres/genre-table.txt, as genre-table.dat): the shown
    genre it counts in, and that genre's family. The rules are those of the
    research's genres.py and genre_b.py, which tests/genres checks this
-   against. No firmware calls: tools/genretable builds this file on the host,
-   so the table's keys and the iPod's are made by the same code. */
+   against. Listening History's build calls it on the iPod (each song's
+   genres, history_build.c, and the genres' keys of the year pages,
+   history_years.c), and tools/genretable builds this file on the host, so
+   the table's keys and the iPod's are made by the same code. */
 
 /* genre-table.dat, little-endian:
    head, 32 bytes: "RWGT", u16 version, u16 head size (32), u32 names,

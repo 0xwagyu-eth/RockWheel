@@ -61,11 +61,15 @@
 #define HEARD_MIN_MS    500
 
 /* Where a play a stop cut short stopped, for its rest after a power-off:
-   u32 "RWHC", u32 place (ms), u64 key, u32 start, u32 0 */
+   u32 "RWHC", u32 place (ms), u64 key, u32 start, u32 0. One longer, or
+   with its last u32 set, is of a later format: left alone. */
 #define CUT_FILE        HISTORY_DIR "/cut.dat"
 #define CUT_MAGIC       0x43485752 /* "RWHC" */
 #define CUT_SIZE        24
 
+/* A later format of a plays file takes a new name (history_cache.h): one
+   met with a higher version, or a longer head (a rollback), is left alone,
+   never appended to */
 static const uint8_t plays_head[HEAD_SIZE] = {
     'R', 'W', 'H', 'P', 1, 0, HEAD_SIZE, 0, /* magic, version, head size */
     0, 0, 0, 0, 0, 0, 0, 0                  /* count and crc: 0 */
@@ -88,6 +92,8 @@ static bool deferred;               /* switched on as music played, or the
                                        starts */
 static bool taking;                 /* core_alloc() for it under way */
 static bool write_failed;           /* health.log told, once a boot */
+static bool later_told;             /* of a later plays file: the same */
+static bool cut_later;              /* CUT_FILE of a later format */
 static uint8_t last_year;           /* the clock's last year since boot,
                                        from BASE_YEAR; 0 none */
 
@@ -345,10 +351,21 @@ void history_sounds(void)
     mutex_unlock(&log_mtx);
 }
 
+enum { PLAYS_FAILED, PLAYS_WRITTEN, PLAYS_LATER };
+
+/* a plays file's first 8 bytes: of a later format */
+static bool plays_later(const uint8_t *h)
+{
+    const unsigned version = h[4] | h[5] << 8, head = h[6] | h[7] << 8;
+    return !memcmp(h, plays_head, 4)
+           && (version > 1 || (version == 1 && head > HEAD_SIZE));
+}
+
 /* Records to the end of plays-<year>.dat: a new file gets its head, one
    with a head cut short a new head, and a record cut short, by a reset or
-   a full disk, is cut off first. What fails is taken back. */
-static bool append_plays(int year, const uint8_t *recs, size_t n)
+   a full disk, is cut off first. What fails is taken back. One of a later
+   format is left alone: PLAYS_LATER. */
+static int append_plays(int year, const uint8_t *recs, size_t n)
 {
     char path[MAX_PATH];
     snprintf(path, sizeof(path), HISTORY_DIR "/plays-%d.dat", year);
@@ -358,19 +375,24 @@ static bool append_plays(int year, const uint8_t *recs, size_t n)
         mkdir(HISTORY_DIR);
         fd = open(path, O_RDWR|O_CREAT, 0666);
         if (fd < 0)
-            return false;
+            return PLAYS_FAILED;
     }
     const off_t size = lseek(fd, 0, SEEK_END);
     bool ok = size >= 0;
     off_t end = 0;
     if (ok)
     {
-        uint8_t head[HEAD_SIZE];
         /* magic, version and head size; a damaged head is written again,
            the records after it kept */
-        const bool head_ok = size >= HEAD_SIZE
-                             && lseek(fd, 0, SEEK_SET) == 0
-                             && read(fd, head, HEAD_SIZE) == HEAD_SIZE
+        uint8_t head[8];
+        const bool got = size >= 8 && lseek(fd, 0, SEEK_SET) == 0
+                         && read(fd, head, 8) == 8;
+        if (got && plays_later(head))
+        {
+            close(fd);
+            return PLAYS_LATER;
+        }
+        const bool head_ok = got && size >= HEAD_SIZE
                              && !memcmp(head, plays_head, 8);
         if (size >= HEAD_SIZE)
             end = HEAD_SIZE + (size - HEAD_SIZE) / RECORD_SIZE * RECORD_SIZE;
@@ -389,11 +411,11 @@ static bool append_plays(int year, const uint8_t *recs, size_t n)
         if (!ok)
             ftruncate(fd, end);
     }
-    return close(fd) == 0 && ok;
+    return close(fd) == 0 && ok ? PLAYS_WRITTEN : PLAYS_FAILED;
 }
 
 /* the records, each to its year's file, in order: how many were written,
-   up to the first that wasn't */
+   or dropped for a file of a later format, up to the first that wasn't */
 static size_t write_plays(const uint8_t *buf, size_t n)
 {
     size_t done = 0;
@@ -403,16 +425,27 @@ static size_t write_plays(const uint8_t *buf, size_t n)
         size_t run = 1;
         while (done + run < n && YEARS(buf)[done + run] == year)
             run++;
-        if (!append_plays(BASE_YEAR + year, buf + done * RECORD_SIZE, run))
+        const int r = append_plays(BASE_YEAR + year,
+                                   buf + done * RECORD_SIZE, run);
+        if (r == PLAYS_FAILED)
             break;
+        if (r == PLAYS_LATER && !later_told)
+        {
+            later_told = true;
+            health_note("Listening History: plays-%d.dat of a later format, "
+                        "left alone: its plays not logged", BASE_YEAR + year);
+        }
         done += run;
     }
     return done;
 }
 
-/* CUT_FILE as cut was when taken, c; removed for none */
+/* CUT_FILE as cut was when taken, c; removed for none. One of a later
+   format is left alone, as if written. */
 static bool write_cut(const uint8_t *c, bool none)
 {
+    if (cut_later)
+        return true;
     if (none)
         return remove(CUT_FILE) == 0 || !file_exists(CUT_FILE);
     const int fd = open(CUT_FILE, O_WRONLY|O_CREAT|O_TRUNC, 0666);
@@ -524,10 +557,18 @@ static void read_cut(void)
     const int fd = open(CUT_FILE, O_RDONLY);
     if (fd < 0)
         return;
-    uint8_t c[CUT_SIZE];
-    const bool ok = read(fd, c, CUT_SIZE) == CUT_SIZE
-                    && get_le32(c) == CUT_MAGIC;
+    uint8_t c[CUT_SIZE + 1];
+    const ssize_t got = read(fd, c, CUT_SIZE + 1);
     close(fd);
+    if (got >= 4 && get_le32(c) == CUT_MAGIC
+        && (got > CUT_SIZE || (got == CUT_SIZE && get_le32(c + 20))))
+    {
+        cut_later = true;
+        health_note("Listening History: cut.dat of a later format, "
+                    "left alone");
+        return;
+    }
+    const bool ok = got == CUT_SIZE && get_le32(c) == CUT_MAGIC;
     mutex_lock(&log_mtx);
     cut.on_disk = true;
     if (ok && !cut.key)
@@ -644,6 +685,7 @@ void history_clear(void)
     cut.gen++;
     cut.dirty = false;
     cut.on_disk = false;
+    cut_later = false;
     free_if_off();
     mutex_unlock(&log_mtx);
     /* every file of the folder, CUT_FILE too */

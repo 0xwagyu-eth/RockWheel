@@ -278,6 +278,26 @@ static bool file_crc(const char *name, uint32_t *size, uint32_t *crc,
     return true;
 }
 
+/* A source's first 8 bytes: its magic, and a later format than this
+   firmware's (history_cache.h), which it leaves alone */
+static bool later_head(const uint8_t *h, uint32_t magic, unsigned head)
+{
+    return hb_le32(h) == magic
+           && (hb_le16(h + 4) > 1
+               || (hb_le16(h + 4) == 1 && hb_le16(h + 6) > head));
+}
+
+static bool later_file(const char *name, uint32_t magic, unsigned head)
+{
+    uint8_t h[8];
+    const int fd = open(name, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool later = read(fd, h, 8) == 8 && later_head(h, magic, head);
+    close(fd);
+    return later;
+}
+
 /* A whole file into the build's memory: its size, or -1 */
 static ssize_t load_file(const char *name, uint8_t **data, size_t extra)
 {
@@ -455,11 +475,13 @@ static struct
     uint64_t *key;
     uint32_t *key_counted, *key_song;
     uint32_t n_keys;
-    /* the plays files, whole; HB_YEARS_MAX each, by plays_load() */
+    /* the plays files, whole; HB_YEARS_MAX each, by plays_load(). One of
+       a later format isn't loaded (NULL): only its size and crc. */
     uint8_t **plays;
     uint32_t *plays_size, *plays_crc;
     int first_year, last_year;
     uint32_t plays_bytes;
+    bool plays_later;             /* one of a later format */
     /* itunesdb_ids.dat, by hash */
     struct map ids;
     uint32_t ids_size, ids_crc;
@@ -914,6 +936,10 @@ static bool key_count(const uint8_t *r)
     return true;
 }
 
+/* health.log told of a plays file, and of another source, of a later
+   format: once a boot each */
+static bool later_plays_told, later_source_told;
+
 static bool plays_load(void)
 {
     hb.first_year = hb.last_year = 0;
@@ -948,18 +974,37 @@ static bool plays_load(void)
             continue;
         char path[MAX_PATH];
         snprintf(path, sizeof(path), HISTORY_DIR "/plays-%04d.dat", 2000 + y);
-        uint8_t *data;
-        const ssize_t size = load_file(path, &data, 0);
-        if (size < 0)
+        if (later_file(path, HISTORY_MAGIC('R','W','H','P'), HB_PLAYS_HEAD))
         {
-            if (hb_short)
-                return false;
-            continue;
+            /* left out of the report: only its size and crc, for the
+               state */
+            uint8_t cbuf[256];
+            if (!file_crc(path, &hb.plays_size[y], &hb.plays_crc[y], cbuf,
+                          sizeof(cbuf)))
+                continue;
+            hb.plays_later = true;
+            if (!later_plays_told)
+            {
+                later_plays_told = true;
+                health_note("history: %s of a later format: left out, no "
+                            "snapshot made", path);
+            }
         }
-        hb.plays[y] = data;
-        hb.plays_size[y] = size;
-        hb.plays_crc[y] = crc_32(data, size, 0xffffffff);
-        hb.plays_bytes += size;
+        else
+        {
+            uint8_t *data;
+            const ssize_t size = load_file(path, &data, 0);
+            if (size < 0)
+            {
+                if (hb_short)
+                    return false;
+                continue;
+            }
+            hb.plays[y] = data;
+            hb.plays_size[y] = size;
+            hb.plays_crc[y] = crc_32(data, size, 0xffffffff);
+            hb.plays_bytes += size;
+        }
         if (!hb.first_year)
             hb.first_year = 2000 + y;
         hb.last_year = 2000 + y;
@@ -1777,6 +1822,9 @@ static struct
     uint32_t songs_before;       /* the songs and the names' pool */
     uint32_t names_before;       /* before they were made */
     bool took_part;              /* read, for this build */
+    bool short_out;              /* left out short of memory: the state */
+    uint32_t out_entries;        /* says so, and the database's entries
+                                    when it first was */
 } lf;
 
 /* A name's key, into h (FNV-1a-64): ASCII letters in lower case, digits,
@@ -1903,10 +1951,65 @@ static uint32_t lf_block(int fd, uint32_t b)
     return lf_read(fd, lf.at_scr + b * LF_SBLOCK * 8, lf.buf, n * 8) ? n : 0;
 }
 
+static const char why_short[] = "short of memory";
+
+/* Last.fm left out of this build. Short of memory, the build goes on
+   without it (the shortage handled), and the state keeps that, for the
+   next builds not to try again with the same file (lf_open()). */
 static void lf_off(const char *why)
 {
     lf.on = false;
+    if (why == why_short)
+    {
+        hb_short = false;
+        if (!lf.short_out)
+            lf.out_entries = MAX(hb.entries, 0);
+        lf.short_out = true;
+    }
     health_note("history: Last.fm left out, %s", why);
+}
+
+/* state.dat's head, if the file is whole: its crc checked over the rows */
+static bool state_head(uint8_t *head)
+{
+    const int fd = open(HISTORY_STATE_FILE, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const off_t size = ffilesize(fd);
+    bool ok = size >= HISTORY_STATE_HEAD
+              && read(fd, head, HISTORY_STATE_HEAD) == HISTORY_STATE_HEAD
+              && hb_le32(head) == HISTORY_MAGIC('R','W','S','T')
+              && hb_le16(head + 4) == 1
+              && hb_le16(head + 6) == HISTORY_STATE_HEAD
+              && size == HISTORY_STATE_HEAD
+                         + (off_t)hb_le32(head + 8) * HISTORY_STATE_ROW;
+    uint32_t crc = crc_32(head + 16, HISTORY_STATE_HEAD - 16, 0xffffffff);
+    const uint32_t years = ok ? hb_le32(head + 8) : 0;
+    /* the rows, one at a time, into the crc */
+    for (uint32_t i = 0; ok && i < years; i++)
+    {
+        uint8_t row[HISTORY_STATE_ROW];
+        ok = read(fd, row, sizeof(row)) == sizeof(row);
+        crc = crc_32(row, sizeof(row), crc);
+    }
+    close(fd);
+    return ok && crc == hb_le32(head + 12);
+}
+
+/* The last build's state: this lastfm.dat left out short of memory, and
+   the database not a tenth smaller since (memory may fit then) */
+static bool lf_short_before(void)
+{
+    uint8_t head[HISTORY_STATE_HEAD];
+    if (!state_head(head) || hb_le32(head + HISTORY_ST_LASTFM_OUT) != 1
+        || hb_le32(head + HISTORY_ST_LASTFM_SIZE) != lf.size
+        || hb_le32(head + HISTORY_ST_LASTFM_CRC) != lf.crc)
+        return false;
+    const uint32_t then = hb_le32(head + HISTORY_ST_LASTFM_OUT_ENTRIES);
+    if (then && (uint64_t)MAX(hb.entries, 0) * 10 <= (uint64_t)then * 9)
+        return false;
+    lf.out_entries = then;
+    return true;
 }
 
 /* The file's head and blocks: what can be read of it, each block's times,
@@ -1927,11 +2030,19 @@ static void lf_open(void)
     lf.size = size > 0 ? size : 0;
     const bool got = size >= 16 && read(fd, head, LF_HEAD) >= 16;
     lf.crc = got ? hb_le32(head + 12) : 0;
-    if (lf_left_out)
+    /* left out short of memory, by this build's first try or by the last
+       build with this file: the state says so with its size and crc, and
+       it isn't tried again until it changes, or the database has lost a
+       tenth of its entries */
+    if (lf_left_out || lf_short_before())
     {
-        /* its size and crc kept in the state: not tried again until it
-           changes */
         close(fd);
+        if (!lf_left_out)
+            health_note("history: Last.fm left out, %s with this lastfm.dat "
+                        "before", why_short);
+        else
+            lf.out_entries = MAX(hb.entries, 0);
+        lf.short_out = true;
         return;
     }
     bool ok = got && size >= LF_HEAD
@@ -1955,7 +2066,9 @@ static void lf_open(void)
     {
         close(fd);
         if (lf.size)
-            lf_off("lastfm.dat unreadable");
+            lf_off(got && later_head(head, HISTORY_MAGIC('R','W','L','F'),
+                                     LF_HEAD)
+                   ? "lastfm.dat of a later format" : "lastfm.dat unreadable");
         return;
     }
     const uint32_t blocks = lf.n_sb + lf.n_tb + lf.n_pb;
@@ -1987,7 +2100,7 @@ static void lf_open(void)
         hb_release(mark);
         hb_top_release(top);
         hb_short = false;
-        lf_off("short of memory");
+        lf_off(why_short);
         return;
     }
     memset(lf.dup, 0, lf.count / 8 + 1);
@@ -2251,7 +2364,7 @@ static bool lf_keys_load(void)
     if (any && cut == LF_MONTHS)
     {
         close(fd);
-        lf_off("short of memory");
+        lf_off(why_short);
         return true;
     }
     lf.key_cut = cut;
@@ -2516,6 +2629,8 @@ static bool lf_needs(void)
     /* and its artist and album, in the newest month of their songs: if
        there is no room to count them, each song's own */
     uint64_t *nx = hb_take_top((size_t)n * 8 + 8);
+    if (!nx)
+        hb_short = false;
     uint32_t groups = 0;
     for (uint32_t i = 0; i < n;)
     {
@@ -2610,7 +2725,7 @@ static bool lf_needs(void)
     if (cut == LF_MONTHS)
     {
         hb_top_release(top);
-        lf_off("short of memory");
+        lf_off(why_short);
         return true;
     }
     lf.cutoff = month_start(cut);
@@ -2626,7 +2741,7 @@ static bool lf_needs(void)
         if (fd >= 0)
             close(fd);
         hb_top_release(top);
-        lf_off(named ? "lastfm.dat unreadable" : "short of memory");
+        lf_off(named ? "lastfm.dat unreadable" : why_short);
         return true;
     }
     memset(named, 0, count / 8 + 1);
@@ -2726,7 +2841,7 @@ static void lf_before_pass(void)
     lf_probing = false;
     hb_short = false;
     if (lf.on)
-        lf_off("short of memory");
+        lf_off(why_short);
 }
 
 static void lf_after_pass(void)
@@ -2740,7 +2855,7 @@ static void lf_after_pass(void)
     if (!ok)
     {
         hb_short = false;
-        lf_off("short of memory");
+        lf_off(why_short);
     }
 }
 
@@ -2814,7 +2929,7 @@ static void lf_overlap(void)
     {
         hb_top_release(top);
         hb_short = false;
-        lf_off("short of memory");
+        lf_off(why_short);
         return;
     }
     lf_n_plays = 0;
@@ -3271,9 +3386,42 @@ static bool state_write(struct hb_input *in, uint32_t ratios_stamp)
     hb_put32(d + HISTORY_ST_RATIOS, ratios_stamp);
     hb_put32(d + HISTORY_ST_LASTFM_SIZE, lf.size);
     hb_put32(d + HISTORY_ST_LASTFM_CRC, lf.crc);
+    if (lf.short_out && lf.size)
+    {
+        hb_put32(d + HISTORY_ST_LASTFM_OUT, 1);
+        hb_put32(d + HISTORY_ST_LASTFM_OUT_ENTRIES, lf.out_entries);
+    }
     hb_head(d, total, HISTORY_MAGIC('R','W','S','T'), 1, HISTORY_STATE_HEAD,
             years);
     return hb_write_file(HISTORY_STATE_FILE, d, total);
+}
+
+/* songs.dat, songs-names.dat, counts.dat, macplays.dat and firstseen.dat,
+   after recover(): if one is of a later format, no phase is made, which
+   would write to it or to what goes with it (health.log told once a
+   boot); true if none */
+static bool sources_known(void)
+{
+    static const struct { const char *name; uint32_t magic; uint8_t head; }
+    src[] = {
+        { HISTORY_SONGS_FILE,    HISTORY_MAGIC('R','W','S','G'), 32 },
+        { HISTORY_NAMES_FILE,    HISTORY_MAGIC('R','W','S','N'), 16 },
+        { HISTORY_COUNTS_FILE,   HISTORY_MAGIC('R','W','C','N'), 32 },
+        { HISTORY_MACPLAYS_FILE, HISTORY_MAGIC('R','W','M','P'), 16 },
+        { HISTORY_FIRST_FILE,    HISTORY_MAGIC('R','W','F','S'), 16 },
+    };
+    for (size_t i = 0; i < ARRAYLEN(src); i++)
+        if (later_file(src[i].name, src[i].magic, src[i].head))
+        {
+            if (!later_source_told)
+            {
+                later_source_told = true;
+                health_note("history: %s of a later format: left alone, no "
+                            "report or snapshot made", src[i].name);
+            }
+            return false;
+        }
+    return true;
 }
 
 /* What every phase does first: the clock, the folder, .new files */
@@ -3306,7 +3454,7 @@ static void note_short(const char *what)
 void history_phase_a(void *buf, size_t size, bool (*stop)(void))
 {
     const long start = current_tick;
-    if (!begin(buf, size, stop, true))
+    if (!begin(buf, size, stop, true) || !sources_known())
         return;
     bool ok = plays_load() && ids_load();
     const uint32_t entries = hb.entries > 0 ? hb.entries : 0;
@@ -3375,9 +3523,14 @@ static int cmp_row16(const void *a, const void *b)
 void history_snapshot(void *buf, size_t size, bool (*stop)(void))
 {
     const long start = current_tick;
-    if (!begin(buf, size, stop, false))
+    if (!begin(buf, size, stop, false) || !sources_known())
         return;
-    bool ok = plays_load() && ids_load() && songs_load(0, 0);
+    /* the iPod's plays in a plays file of a later format would be taken
+       for the Mac's */
+    bool ok = plays_load();
+    if (hb.plays_later)
+        return;
+    ok = ok && ids_load() && songs_load(0, 0);
     const uint32_t entries = hb.entries > 0 ? hb.entries : 0;
     memset(&snap, 0, sizeof(snap));
     snap.cap = entries + 16;
@@ -3553,8 +3706,6 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
 static volatile int build_state = HISTORY_BUILD_IDLE;
 static volatile bool cancel_asked;
 
-static const char why_short[] = "short of memory";
-
 /* One build: its result, and why if it failed (NULL: it couldn't begin) */
 static int build_once(void *buf, size_t size, bool (*stop)(void),
                       volatile int *done, volatile int *total,
@@ -3566,6 +3717,11 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
     if (!begin(buf, size, stop, false))
     {
         *why_out = NULL;
+        return HISTORY_BUILD_FAILED;
+    }
+    if (!sources_known())
+    {
+        *why_out = "a source of a later format";
         return HISTORY_BUILD_FAILED;
     }
     int result = HISTORY_BUILD_FAILED;
@@ -3671,6 +3827,8 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
     in->stop = stop;
     in->done = done;
     in->total = total;
+    /* the last state, for the caches it says are whole: without it, or
+       the memory for it, every one is made again */
     uint8_t *state;
     const ssize_t ssize = load_file(HISTORY_STATE_FILE, &state, 0);
     if (cache_valid(state, ssize, HISTORY_MAGIC('R','W','S','T'), 1,
@@ -3679,6 +3837,8 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
         in->state = state;
         in->state_size = ssize;
     }
+    /* neither shortage above stops the build */
+    hb_short = false;
     if (!hb_years(in))
     {
         result = stopped() ? HISTORY_BUILD_CANCELLED : HISTORY_BUILD_FAILED;
@@ -3770,33 +3930,11 @@ bool history_report_stale(void)
     uint8_t head[HISTORY_STATE_HEAD];
     if (!global_settings.listening_history)
         return false;
-    int fd = open(HISTORY_STATE_FILE, O_RDONLY);
-    if (fd < 0)
+    if (!state_head(head))
         return true;
-    const off_t size = ffilesize(fd);
-    bool stale = size < HISTORY_STATE_HEAD
-                 || read(fd, head, HISTORY_STATE_HEAD) != HISTORY_STATE_HEAD
-                 || hb_le32(head) != HISTORY_MAGIC('R','W','S','T')
-                 || hb_le16(head + 4) != 1
-                 || hb_le16(head + 6) != HISTORY_STATE_HEAD
-                 || size != HISTORY_STATE_HEAD
-                            + (off_t)hb_le32(head + 8) * HISTORY_STATE_ROW;
-    uint32_t crc = crc_32(head + 16, HISTORY_STATE_HEAD - 16, 0xffffffff);
-    const uint32_t years = stale ? 0 : hb_le32(head + 8);
-    /* the rows, a few at a time, into the buffer's crc */
-    for (uint32_t i = 0; i < years && !stale; i++)
-    {
-        uint8_t row[HISTORY_STATE_ROW];
-        if (read(fd, row, sizeof(row)) != sizeof(row))
-        {
-            stale = true;
-            break;
-        }
-        crc = crc_32(row, sizeof(row), crc);
-    }
-    close(fd);
-    if (stale || crc != hb_le32(head + 12))
-        return true;
+    const uint32_t years = hb_le32(head + 8);
+    bool stale = false;
+    int fd;
 
     /* the year it was made for */
     int year;
@@ -3871,8 +4009,15 @@ bool history_report_stale(void)
         }
     }
     close(fd);
+    /* a plays file the report hasn't, unless of a later format */
     for (int y = 0; y < HB_YEARS_MAX && !stale; y++)
-        stale = have[y]; /* a plays file the report hasn't */
+        if (have[y])
+        {
+            snprintf(path, sizeof(path), HISTORY_DIR "/plays-%04d.dat",
+                     2000 + y);
+            stale = !later_file(path, HISTORY_MAGIC('R','W','H','P'),
+                                HB_PLAYS_HEAD);
+        }
     if (stale)
         return true;
     uint8_t sh[32];
@@ -3940,6 +4085,8 @@ int history_request(bool *music_stopped)
         return HISTORY_REQUEST_BUILDING;
     if (!history_report_stale())
         return HISTORY_REQUEST_FRESH;
+    if (!sources_known())
+        return HISTORY_REQUEST_FAILED;
     /* Stopped as Stop does: audio_stop() comes back once the audio thread
        has stopped it (audio_stop_playback()), its Fade on Stop over and its
        place noted for Play. Paused counts as playing: the memory taken

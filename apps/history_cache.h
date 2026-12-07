@@ -34,7 +34,18 @@
    from 0xffffffff of every byte after the head (0 in the append-only
    ones).
 
-   Sources, never rebuilt (Clear Listening History removes them):
+   Sources, never rebuilt (Clear Listening History removes them). A later
+   format of songs, songs-names, counts, macplays, firstseen or a plays
+   file takes a new name. Met with a higher version, or a longer head (a
+   rollback), this firmware leaves the file alone, neither interpreted nor
+   written, with a note in health.log, and makes no report or snapshot
+   (the screen: LANG_HISTORY_NOT_NOW); or, for a plays file, logs nothing
+   for its year and leaves it out of the report, with no snapshot.
+   lastfm.dat is written by the app: a later format takes a new name too,
+   the app writing this one while iPods with this firmware may read it
+   (one of a higher version: Last.fm left out). cut.dat, without a version
+   (listening_history.c), is of a later format if longer, or if its last
+   u32 is set: left alone the same way.
    - songs.dat "RWSG", head 32: count songs, crc; u32 bytes of
      songs-names.dat's pool used, u32 changes (raised as a song's tags
      change), u32 aliases, u32 created (the time songs.dat was begun).
@@ -140,7 +151,7 @@
 #define HISTORY_GENRE_NONE      0x02 /* takes the artist's top genre */
 
 /* state.dat */
-#define HISTORY_STATE_HEAD    104
+#define HISTORY_STATE_HEAD    112
 #define HISTORY_ST_BUILT      16  /* the time the report was made */
 #define HISTORY_ST_CURRENT    20  /* the current year it was made for */
 #define HISTORY_ST_SONGS_CRC  24  /* songs.dat's crc and count */
@@ -164,6 +175,11 @@
 #define HISTORY_ST_RATIOS     92  /* ratios.dat's crc */
 #define HISTORY_ST_LASTFM_SIZE 96 /* lastfm.dat's size and head crc */
 #define HISTORY_ST_LASTFM_CRC 100
+#define HISTORY_ST_LASTFM_OUT 104 /* 1: that lastfm.dat left out, short of
+                                     memory: not tried again until it
+                                     changes, or the database has lost a
+                                     tenth of the entries it had then */
+#define HISTORY_ST_LASTFM_OUT_ENTRIES 108
 #define HISTORY_STATE_ROW     48
 #define HISTORY_SR_PLAYS_SIZE 4   /* plays-YYYY.dat's size and crc */
 #define HISTORY_SR_PLAYS_CRC  8

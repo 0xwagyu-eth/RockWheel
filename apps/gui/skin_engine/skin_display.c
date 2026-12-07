@@ -875,13 +875,17 @@ static void draw_marks_part(struct screen *display, const struct bitmap *bm,
 }
 
 /* whether a picture of Now Playing is drawn so: any with alpha once a theme
-   with a tone has the screen filled with the cover's colour */
+   with a tone has the screen filled with the cover's colour; and of the
+   lists' status line while it has a page's (cover_palette_status_fill()) */
 static bool in_tone_fill(const struct gui_wps *gwps, const struct bitmap *bm)
 {
-    return bm->alpha_offset > 0 && bm->format != FORMAT_MONO && bm->width <= LCD_WIDTH
-        && gwps->display->screen_type == SCREEN_MAIN
-        && gwps->data == skin_get_gwps(WPS, SCREEN_MAIN)->data
-        && cover_palette_tone_filled(NULL);
+    if (bm->alpha_offset <= 0 || bm->format == FORMAT_MONO || bm->width > LCD_WIDTH
+        || gwps->display->screen_type != SCREEN_MAIN)
+        return false;
+    if (gwps->data == skin_get_gwps(WPS, SCREEN_MAIN)->data)
+        return cover_palette_tone_filled(NULL);
+    return gwps->data == skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN)->data
+        && cover_palette_status_filled();
 }
 #endif
 

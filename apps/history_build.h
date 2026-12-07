@@ -77,6 +77,8 @@ enum history_request_result
     HISTORY_REQUEST_BUILDING,  /* asked for: history_build_state() */
     HISTORY_REQUEST_OFF,       /* the setting is off */
     HISTORY_REQUEST_BUSY,      /* the music wouldn't stop: ask again */
+    HISTORY_REQUEST_FAILED,    /* a source of a later format: none made,
+                                  the music as it was */
 };
 bool history_report_stale(void);
 int history_request(bool *music_stopped);

@@ -95,6 +95,21 @@ void cover_palette_theme_changed(void);
    theme's tone goes back to its user's colour before that screen is drawn,
    and Now Playing takes the cover's again when it is next drawn */
 void cover_palette_leave(void);
+/* A page of a screen under the lists' status line in a colour of its own, in
+   a theme with a tone (History's Highlights): the status line on its ground,
+   its hairline in rule, its texts in ink and its glyphs in glyph, by the
+   tone's Fill. True if that changed them, and the status line is to be drawn
+   again whole with what's round it cleared; false in a theme without a tone,
+   whose status line stays its own. It goes as the tone does
+   (cover_palette_leave(), cover_palette_theme_changed()) */
+bool cover_palette_status_fill(unsigned ground, unsigned rule, unsigned ink,
+                               unsigned glyph);
+/* whether the status line has a page's colour now */
+bool cover_palette_status_filled(void);
+struct viewport;
+/* a text's colour in a viewport of the lists' status line: the page's ink
+   while it has a page's colour, else colour */
+unsigned cover_palette_status_text(unsigned colour, const struct viewport *vp);
 /* NULL if Now Playing has its usual colours */
 const struct cover_palette *cover_palette_get(void);
 /* The colour for a grey the theme's text is in */
@@ -104,7 +119,8 @@ unsigned cover_palette_text_colour(unsigned colour);
    it, or with Text and Stars the cover's muted one. With Text and Stars, of a picture marked to
    take the cover's colour, the text's greys in the text's and a paler mark as
    it is; with Fill every grey of any picture in the colour of its part, on
-   the status line (status) as it reads there */
+   the status line (status) as it reads there. On a page's status line
+   (cover_palette_status_fill()) its glyphs' colour */
 unsigned cover_palette_mark_colour(unsigned colour, bool status);
 /* Whether a theme with a tone has Now Playing filled with the cover's colour,
    and then the colour of the bar's fill in *bar, if given */

@@ -168,7 +168,10 @@ static int depth;           /* 0: opened anew */
 /* what a page function returns: a GO_TO_ screen, or one of these */
 #define P_BACK      (-100)  /* to the page under it */
 #define P_OPENED    (-101)  /* a page opened over it */
-#define P_AGAIN     (-102)  /* the same page drawn anew, its data read again */
+#define P_AGAIN     (-102)  /* a cache found damaged, and removed: the
+                               report asked for again */
+#define P_RELOAD    (-103)  /* the plugins' buffer lent meanwhile: the entry
+                               read again, the same page drawn again */
 
 /** the plugins' buffer **/
 
@@ -556,7 +559,10 @@ static bool play_songs(const uint32_t *songs, int n, int start, bool shuffle)
         first = 0;
     playlist_sync(NULL);
     if (shuffle)
-        first = playlist_shuffle(current_tick, -1) * 0;
+    {
+        playlist_shuffle(current_tick, -1);
+        first = 0;
+    }
     else if (global_settings.playlist_shuffle)
     {
         first = playlist_shuffle(0, first);
@@ -710,6 +716,18 @@ static int32_t *row_idx;        /* the rows' songs in the database, -2 not
 static int16_t *row_album;      /* and their albums */
 static bool covers;             /* the list shows covers */
 
+/* The buffer's generation the list's page was read in (list_page()). Lent
+   since, as to Night Mode loading a theme, whose skin's update draws the
+   list within get_action() (list.c) before the page can be read again: the
+   rows and the head are then drawn empty, the covers as the note, and
+   nothing of the buffer is read or written */
+static unsigned page_gen;
+
+static bool lent(void)
+{
+    return plugin_buffer_gen() != page_gen;
+}
+
 /* its menu rows, and their values */
 static uint8_t menu_rows[MENU_ROWS];
 static char menu_values[MENU_ROWS][VALUE_SIZE];
@@ -833,6 +851,8 @@ static void head_layout(int width, int line_h)
 static void draw_head(struct screen *display, int y, void *data)
 {
     (void)data;
+    if (lent())
+        return;
     struct viewport *vp = *display->current_viewport;
     const int lf = vp->font, big = big_font(), sub = list_subline_font(lf);
     const unsigned fg = display->get_foreground();
@@ -1020,7 +1040,7 @@ static bool row_is_group(int item, void *data)
 static const char *row_name(int item, void *data, char *buf, size_t size)
 {
     (void)data;
-    if (is_head_row(item))
+    if (is_head_row(item) || lent())
         return "";
     const int row = item - head.rows;
     switch (pg->kind)
@@ -1075,6 +1095,8 @@ static const char *row_subline(int item, void *data, char *buf, size_t size)
     (void)data;
     if (is_head_row(item))
         return NULL;
+    if (lent())
+        return "";
     const int row = item - head.rows;
     switch (pg->kind)
     {
@@ -1140,7 +1162,7 @@ static const char *row_subline(int item, void *data, char *buf, size_t size)
 static const char *row_value(int item, void *data, char *buf, size_t size)
 {
     (void)data;
-    if (pg->kind != PG_GENRES || is_head_row(item))
+    if (pg->kind != PG_GENRES || is_head_row(item) || lent())
         return NULL;
     const int row = item - head.rows;
     if (row >= (int)sec.n)
@@ -1173,7 +1195,7 @@ static bool row_has_children(int item, void *data)
 static bool row_playing(int item, void *data)
 {
     (void)data;
-    if (!songs_page() || is_head_row(item))
+    if (!songs_page() || is_head_row(item) || lent())
         return false;
     const int row = item - head.rows;
     const long playing = gui_synclist_playing();
@@ -1188,6 +1210,8 @@ static int row_cover(int item, void *data, const fb_data **pixels)
     (void)data;
     if (is_head_row(item))
         return LIST_COVER_NONE;
+    if (lent())
+        return LIST_COVER_NOTE;
     const int row = item - head.rows;
     switch (pg->kind)
     {
@@ -1230,9 +1254,10 @@ static int row_cover(int item, void *data, const fb_data **pixels)
             if (!m->n_albums)
                 return LIST_COVER_NOTE;
             int albums[4];
-            for (int k = 0; k < m->n_albums; k++)
+            const int n = MIN(m->n_albums, 4);
+            for (int k = 0; k < n; k++)
                 albums[k] = m->albums[k];
-            return list_covers_collage(albums, m->n_albums, pixels);
+            return list_covers_collage(albums, n, pixels);
         }
         default:
             resolve_row(row);
@@ -1340,7 +1365,7 @@ static void draw_genre_row(struct list_putlineinfo_t *info)
     display->put_line(info->x, info->y, info->linedes, "$*s$*t",
                       info->item_indent, info->item_offset, info->dsp_text);
     const int row = info->line - head.rows;
-    if (row < 0 || row >= (int)sec.n || !genre_top)
+    if (row < 0 || row >= (int)sec.n || !genre_top || lent())
         return;
     const struct line_desc *l = info->linedes;
     const int part = l->row_height - l->height;
@@ -1985,6 +2010,8 @@ static int open_row(int row, bool play)
             }
             else if (row_entry)
             {
+                /* given back after: the page stays */
+                const size_t used = mem.used;
                 uint32_t *songs = take(n_rows * sizeof(uint32_t));
                 int n = 0, from = 0;
                 for (int i = 0; songs && i < n_rows; i++)
@@ -1996,6 +2023,7 @@ static int open_row(int row, bool play)
                     songs[n++] = le32(sec_entry(&sec, row_entry[i]));
                 }
                 played = songs && play_songs(songs, n, MIN(from, n - 1), false);
+                mem.used = used;
             }
             else
                 played = play_section(&sec, row, false);
@@ -2143,7 +2171,7 @@ static bool row_plays(int row)
    next to them asked for, as Songs' (tree.c) */
 static void before_draw(struct gui_synclist *list)
 {
-    if (!covers)
+    if (!covers || lent())
         return;
     list_covers_frame();
     list_covers_draw_soon(list);
@@ -2213,15 +2241,15 @@ static int list_page(void)
     gui_synclist_set_nb_items(&list, head.rows + n_rows);
     if (n_rows > 0)
         gui_synclist_select_item(&list, head.rows + MAX(0, MIN(pg->sel, n_rows - 1)));
-    const unsigned gen = plugin_buffer_gen();
+    page_gen = plugin_buffer_gen();
 
     int ret = 0;
     bool redraw = true;
     while (ret == 0)
     {
-        if (plugin_buffer_gen() != gen)
+        if (lent())
         {
-            ret = P_AGAIN;
+            ret = P_RELOAD;
             break;
         }
         if (redraw)
@@ -2232,6 +2260,18 @@ static int list_page(void)
             timeout = list_covers_timeout(timeout);
         keyclick_set_callback(gui_synclist_keyclick_callback, &list);
         int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK, timeout);
+        /* the list's row, a scroll's too, kept for the page. The buffer lent
+           within get_action(): the page read again before the list draws
+           it, as for an ACTION_REDRAW; the list's buttons handled for none
+           first, which unhooks the list from the skin's redraws (list.c) */
+        pg->sel = gui_synclist_get_sel_pos(&list) - head.rows;
+        if (lent())
+        {
+            int none = ACTION_NONE;
+            gui_synclist_do_button(&list, &none);
+            ret = P_RELOAD;
+            break;
+        }
         if (covers && action != ACTION_NONE)
             list_covers_input();
         if (covers && list_covers_poll())
@@ -2746,7 +2786,7 @@ static int chart_page(void)
     {
         if (plugin_buffer_gen() != gen)
         {
-            ret = P_AGAIN;
+            ret = P_RELOAD;
             break;
         }
         if (redraw)
@@ -3171,6 +3211,13 @@ static void draw_story(int story)
     }
     draw_dots(story, &k);
     display->set_background(ui_colour(UI_COLOUR_GROUND));
+    display->set_viewport(NULL);
+    /* in a theme with a tone the status line on the story's ground, its
+       hairline in the band's colour: drawn after the page, before the
+       page's update */
+    if (cover_palette_status_fill(k.ground, k.band, k.ink, k.soft))
+        viewportmanager_theme_changed(THEME_STATUSBAR);
+    display->set_viewport(&vp);
     display->update_viewport();
     display->set_viewport(NULL);
 }
@@ -3228,7 +3275,7 @@ static int highlights_page(void)
     {
         if (plugin_buffer_gen() != gen)
         {
-            ret = P_AGAIN;
+            ret = P_RELOAD;
             break;
         }
         if (redraw)
@@ -3303,7 +3350,12 @@ static int highlights_page(void)
 #ifdef ITUNESDB_HAVE_ART
     itunesdb_slides_done();
 #endif
-    screen_end();
+    /* the status line in the theme's colours again, what's round the next
+       screen cleared in them and the line drawn whole */
+    const bool tinted = cover_palette_status_filled();
+    if (tinted)
+        cover_palette_leave();
+    viewportmanager_theme_undo(SCREEN_MAIN, tinted);
     return ret;
 }
 
@@ -3326,30 +3378,17 @@ static int prepare(void)
                 return 0;
             return message(LANG_HISTORY_OFF);
         default:
+            /* BUSY; and FAILED, a source of a later format (a newer
+               firmware's, gone back from): not LANG_HISTORY_FAILED's
+               memory or disk space */
             return message(LANG_HISTORY_NOT_NOW);
     }
 }
 
-static int run(void)
+/* the pages from the one at depth on: a GO_TO_ screen, or P_AGAIN for the
+   report asked for again from the entry */
+static int pages(void)
 {
-    if (!mem_take())
-        return GO_TO_PREVIOUS;
-    if (depth == 0)
-    {
-        memset(checked, 0, sizeof(checked));
-        const int r = prepare();
-        if (r)
-            return r;
-        page_init(&stack[0], PG_ENTRY, 0, NULL);
-        depth = 1;
-    }
-    if (!load_entry())
-        return GO_TO_PREVIOUS;
-    if (n_scopes == 0)
-    {
-        depth = 0;
-        return message(LANG_HISTORY_EMPTY);
-    }
     for (;;)
     {
         pg = &stack[depth - 1];
@@ -3384,20 +3423,53 @@ static int run(void)
         }
         if (r == P_OPENED)
             continue;
+        if (r == P_RELOAD)
+        {
+            /* as a theme loaded by Night Mode: the same page and row, the
+               music as it was; anew only if the entry can't be read */
+            if (mem_take() && load_entry())
+                continue;
+            return P_AGAIN;
+        }
         if (r == P_AGAIN)
         {
-            /* a cache found damaged is gone: the report asked for again */
             if (pg->kind == PG_ENTRY || depth == 1 || scope_of(pg->year) < 0
                 || history_report_stale())
-            {
-                depth = 0;
-                return run();
-            }
+                return P_AGAIN;
             mem_take();
             load_entry();
             continue;
         }
         return r;
+    }
+}
+
+static int run(void)
+{
+    for (;;)
+    {
+        if (!mem_take())
+            return GO_TO_PREVIOUS;
+        if (depth == 0)
+        {
+            memset(checked, 0, sizeof(checked));
+            const int r = prepare();
+            if (r)
+                return r;
+            page_init(&stack[0], PG_ENTRY, 0, NULL);
+            depth = 1;
+        }
+        if (!load_entry())
+            return GO_TO_PREVIOUS;
+        if (n_scopes == 0)
+        {
+            depth = 0;
+            return message(LANG_HISTORY_EMPTY);
+        }
+        const int r = pages();
+        if (r != P_AGAIN)
+            return r;
+        depth = 0;
     }
 }
 

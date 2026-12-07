@@ -320,6 +320,7 @@ bool history_song_get(uint32_t index, struct history_song *song,
     uint8_t head[32], e[HISTORY_SONG_SIZE];
     bool ok = read(fd, head, 32) == 32
               && le32(head) == HISTORY_MAGIC('R','W','S','G')
+              && le16(head + 4) == 1 && le16(head + 6) == 32
               && index < le32(head + 8)
               && lseek(fd, le16(head + 6) + (off_t)index * HISTORY_SONG_SIZE,
                        SEEK_SET) >= 0
