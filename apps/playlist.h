@@ -197,8 +197,12 @@ bool playlist_resumed(void);
    update, USB, a plugin */
 void playlist_resume_forget(void);
 /* a new playlist shuffled by the setting: by albums with Albums, else by
-   songs (with Except Albums, only a list playlist_shuffles() takes) */
+   songs, each artist's spread out (with Except Albums, only a list
+   playlist_shuffles() takes) */
 int playlist_shuffle(int random_seed, int start_index);
+/* the same, by songs spread out or not: a bookmark of before (bookmark.c,
+   BM_SPREAD) plays its songs in the order they had */
+int playlist_shuffle_ex(int random_seed, int start_index, bool spread);
 /* Whether the setting shuffles a list as it starts: Songs and Albums any,
    Except Albums one that isn't an album played as one (album) */
 bool playlist_shuffles(bool album);
@@ -321,6 +325,8 @@ void playlist_set_modified(struct playlist_info* playlist, bool modified);
 bool playlist_allow_dirplay(const struct playlist_info* playlist);
 int playlist_get_first_index(const struct playlist_info* playlist);
 int playlist_get_seed(const struct playlist_info* playlist);
+/* the current playlist is shuffled by songs, each artist's spread out */
+bool playlist_spread(void);
 int playlist_amount_ex(const struct playlist_info* playlist);
 char *playlist_name(const struct playlist_info* playlist, char *buf,
                     int buf_size);

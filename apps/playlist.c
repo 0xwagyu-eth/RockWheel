@@ -240,9 +240,9 @@ struct resume_inputs
     unsigned int files; /* file_change_count(): any file outside ROCKBOX_DIR,
                            any playlist or control file in it */
     uint32_t settings;  /* settings_crc(): every setting, changed however */
-    int commitid;       /* the database a shuffle by albums takes its keys */
-    int entries;        /* from, and whether it finds songs by their paths */
-    bool finds;
+    int commitid;       /* the database a shuffle by albums, or a spread */
+    int entries;        /* one (spread_begin()), takes its keys from, and */
+    bool finds;         /* whether it finds songs by their paths */
 };
 static struct resume_inputs resume_inputs;
 
@@ -525,7 +525,9 @@ static int update_control_unlocked(struct playlist_info* playlist,
         result = fdprintf(fd, "D:%d\n", i1);
         break;
     case PLAYLIST_COMMAND_SHUFFLE:
-        /* s1 "A": by albums. A firmware of before reads it as by songs */
+        /* s1 "A": by albums; "R": by songs, each artist's spread out
+           (spread_artists()). A firmware without either reads it as by
+           songs, plain */
         result = fdprintf(fd, s1 ? "S:%d:%d:%s\n" : "S:%d:%d\n", i1, i2, s1);
         break;
     case PLAYLIST_COMMAND_UNSHUFFLE:
@@ -1849,13 +1851,25 @@ static void find_and_set_playlist_index_unlocked(struct playlist_info* playlist,
 static int sort_playlist_unlocked(struct playlist_info* playlist,
                                   bool start_current, bool write);
 
+/* Each artist's songs spread out over a shuffle (spread_artists()), in the
+   albums' room as randomise_albums_unlocked() */
+static bool spread_possible(const struct playlist_info *playlist);
+static uint64_t *spread_begin(struct playlist_info *playlist);
+static void spread_end(struct playlist_info *playlist, uint64_t *keys,
+                       unsigned int seed);
+/* the current playlist's last shuffle by songs was spread ("R") */
+static bool current_spread;
+
 /*
  * randomly rearrange the array of indices for the playlist.  If start_current
- * is true then update the index to the new index of the current playing track
+ * is true then update the index to the new index of the current playing track.
+ * With spread (every shuffle by songs but one an older control file or
+ * bookmark replays), each artist's songs are then spread out, where the room
+ * and the database in memory allow: "R" on the order's line.
  */
 static int randomise_playlist_unlocked(struct playlist_info* playlist,
                                        unsigned int seed, bool start_current,
-                                       bool write)
+                                       bool write, bool spread)
 {
     int count;
     int candidate;
@@ -1866,6 +1880,13 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
        shuffled again gave another order than its control file's */
     if (playlist->shuffled != SHUFFLE_OFF)
         sort_playlist_unlocked(playlist, false, false);
+
+    /* the artists' keys read before the seed is set: reading them yields,
+       and another thread's rand() then would change the order it gives */
+    spread = spread && spread_possible(playlist);
+    if (playlist == &current_playlist)
+        current_spread = spread;
+    uint64_t *keys = spread ? spread_begin(playlist) : NULL;
 
     /* If seed is supplied, use it to ensure repeatability */
     if (seed)
@@ -1885,6 +1906,14 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
         unsigned long indextmp = playlist->indices[candidate];
         playlist->indices[candidate] = playlist->indices[count];
         playlist->indices[count] = indextmp;
+        if (keys)
+        {
+            /* in the references' room, which spread_end() resets */
+            const uint64_t keytmp = keys[candidate];
+            keys[candidate] = keys[count];
+            keys[count] = keytmp;
+            continue;
+        }
 #ifdef HAVE_DIRCACHE
         if (playlist->dcfrefs_handle)
         {
@@ -1895,6 +1924,9 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
         }
 #endif
     }
+
+    if (keys)
+        spread_end(playlist, keys, seed);
 
     if (start_current)
         find_and_set_playlist_index_unlocked(playlist, current);
@@ -1908,7 +1940,7 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
     if (write)
     {
         update_control_unlocked(playlist, PLAYLIST_COMMAND_SHUFFLE, seed,
-            playlist->first_index, NULL, NULL, NULL);
+            playlist->first_index, spread ? "R" : NULL, NULL, NULL);
         sync_order_unlocked(playlist);
     }
 
@@ -1985,10 +2017,11 @@ static int sort_playlist_unlocked(struct playlist_info* playlist,
     return 0;
 }
 
-/* An album shuffle's room: 8 bytes a track for its key, then the paths'
-   buffers and a window on the playlist's file. On the iPod the current
-   playlist's dircache references, reset after: music may be playing, so
-   nothing is allocated. */
+/* An album shuffle's room, and a shuffle by songs' for its artists
+   (spread_begin()): 8 bytes a track for its key, then the paths' buffers and
+   a window on the playlist's file. On the iPod the current playlist's
+   dircache references, reset after: music may be playing, so nothing is
+   allocated. */
 #ifdef HAVE_DIRCACHE
 #define ALBUMS_ROOM_ENTRY sizeof(struct dircache_fileref)
 #else
@@ -2073,15 +2106,18 @@ struct prepared_keys
 };
 #define PREPARED_WINDOW 4096
 
-/* Out of the room at *buf, which it leaves the rest of, at least floor */
-static void prepared_keys_open(struct prepared_keys *k, const char *file,
-                               char **buf, size_t *size, size_t floor)
+/* The list's index alone, without the keys, out of the room at *buf, which
+   it leaves the rest of: at least floor, less what aligning the windows
+   takes (under 32 bytes), which the callers' floors allow for */
+static void list_entries_open(struct prepared_keys *k, const char *file,
+                              char **buf, size_t *size, size_t floor)
 {
     char *at = *buf;
     size_t left = *size;
-    struct album_key *keys;
     k->fd = -1;
-    if (left < 2 * PREPARED_WINDOW + floor + 128)
+    k->keys = NULL;
+    k->entries = 0;
+    if (left < 2 * PREPARED_WINDOW + floor)
         return;
     /* on the disk's own boundary, as the lines' window, and the keys' */
     ALIGN_BUFFER(at, left, sizeof(uint64_t));
@@ -2090,28 +2126,45 @@ static void prepared_keys_open(struct prepared_keys *k, const char *file,
     if (fd < 0)
         return;
     k->places = lseek(fd, 0, SEEK_CUR);
-    k->next = 0;
-    k->place = (struct lines_window){ .buf = at, .size = PREPARED_WINDOW, .fd = -1 };
-    k->entry = k->place;
-    k->entry.buf += PREPARED_WINDOW;
-    at += 2 * PREPARED_WINDOW;
-    left -= 2 * PREPARED_WINDOW + floor;
-    k->entries = tagtree_album_keys_read(at, left, &keys);
-    if (k->places < 0 || k->entries <= 0)
+    if (k->places < 0)
     {
         close(fd);
         return;
     }
-    k->keys = keys;
+    k->next = 0;
+    k->place = (struct lines_window){ .buf = at, .size = PREPARED_WINDOW, .fd = -1 };
+    k->entry = k->place;
+    k->entry.buf += PREPARED_WINDOW;
     k->fd = fd;
-    left += floor - ((char *)(keys + k->entries) - at);
-    *buf = (char *)(keys + k->entries);
-    *size = left;
+    *buf = at + 2 * PREPARED_WINDOW;
+    *size = left - 2 * PREPARED_WINDOW;
 }
 
-/* the key of the track at seek in the playlist's file: false without one */
-static bool prepared_key(struct prepared_keys *k, uint32_t seek,
-                         uint32_t *album, unsigned int *order)
+/* Out of the room at *buf, which it leaves the rest of, at least floor */
+static void prepared_keys_open(struct prepared_keys *k, const char *file,
+                               char **buf, size_t *size, size_t floor)
+{
+    char *at = *buf;
+    size_t left = *size;
+    struct album_key *keys;
+    list_entries_open(k, file, &at, &left, floor + 128);
+    if (k->fd < 0)
+        return;
+    k->entries = tagtree_album_keys_read(at, left - floor, &keys);
+    if (k->entries <= 0)
+    {
+        close(k->fd);
+        k->fd = -1;
+        return;
+    }
+    k->keys = keys;
+    *size = left - ((char *)(keys + k->entries) - at);
+    *buf = (char *)(keys + k->entries);
+}
+
+/* the database's entry of the track at seek in the playlist's file, as the
+   list's index has it, or -1 */
+static int32_t prepared_entry(struct prepared_keys *k, uint32_t seek)
 {
     const char *at;
     uint32_t place = 0;
@@ -2126,22 +2179,51 @@ static bool prepared_key(struct prepared_keys *k, uint32_t seek,
             break;
     }
     if (k->next >= k->count || place != seek)
-        return false;
+        return -1;
     if (window_at(&k->entry, k->fd,
                   k->places + ((off_t)k->count + k->next) * sizeof(id),
                   sizeof(id), &at) != sizeof(id))
     {
         /* not read: the tracks after it aren't looked for */
         k->count = 0;
-        return false;
+        return -1;
     }
     memcpy(&id, at, sizeof(id));
     k->next++;
+    return id;
+}
+
+/* the key of the track at seek in the playlist's file: false without one */
+static bool prepared_key(struct prepared_keys *k, uint32_t seek,
+                         uint32_t *album, unsigned int *order)
+{
+    const int32_t id = prepared_entry(k, seek);
     if (id < 0 || id >= k->entries || !k->keys[id].known)
         return false;
     *album = k->keys[id].album;
     *order = k->keys[id].order;
     return true;
+}
+
+/* The path of a track (its indices[] value), its line read through w into
+   line, temp for a conversion: its length, or <= 0 */
+static ssize_t track_path(struct playlist_info *playlist, unsigned long index,
+                          struct lines_window *w, char *line, char *temp,
+                          char *path)
+{
+    const bool control = index & PLAYLIST_INSERT_TYPE_MASK;
+    const int fd = control ? playlist->control_fd : pl_open_playlist(playlist);
+    ssize_t len = fd < 0 ? -1 : window_line(w, fd, index & PLAYLIST_SEEK_MASK,
+                                            line, MAX_PATH);
+    if (len > 0)
+    {
+        line[len] = '\0';
+        if (!control && !playlist->utf8)
+            convert_m3u_name(line, len, MAX_PATH + 1, temp);
+        len = format_track_path(path, line, MAX_PATH, playlist->filename,
+                                playlist->dirlen);
+    }
+    return len;
 }
 
 static uint32_t mix32(uint32_t h)
@@ -2178,7 +2260,8 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
        it is aligned */
     if (handle <= 0 || amount > 0xffff
         || room < keys_size + 2 * 512 + 32)
-        return randomise_playlist_unlocked(playlist, seed, start_current, write);
+        return randomise_playlist_unlocked(playlist, seed, start_current, write,
+                                           true);
     if (amount <= 0)
         return 0;
 
@@ -2221,18 +2304,8 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
         const bool made = !control && prepared.fd >= 0
                           && prepared_key(&prepared, index & PLAYLIST_SEEK_MASK,
                                           &album, &order);
-        const int fd = made ? -1 : control ? playlist->control_fd
-                                           : pl_open_playlist(playlist);
-        ssize_t len = fd < 0 ? -1 : window_line(&w, fd, index & PLAYLIST_SEEK_MASK,
-                                                line, MAX_PATH);
-        if (len > 0)
-        {
-            line[len] = '\0';
-            if (!control && !playlist->utf8)
-                convert_m3u_name(line, len, MAX_PATH + 1, temp);
-            len = format_track_path(path, line, MAX_PATH, playlist->filename,
-                                    playlist->dirlen);
-        }
+        const ssize_t len = made ? -1 : track_path(playlist, index, &w, line,
+                                                   temp, path);
         if (len > 0 && !tagcache_album_key(path, &album, &order))
         {
             /* its folder */
@@ -2292,6 +2365,223 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
     }
 
     return 0;
+}
+
+/*
+ * A shuffle by songs with each artist's songs spread out. A song's key is
+ * its artist's (tagcache_artist_key()), or one of its own without one: read
+ * before the seed is set, into the albums' room, and moved with the songs by
+ * the shuffle. Then, of the seed and the keys alone, without rand():
+ * - each artist's songs, in their shuffled order, at even steps round a
+ *   circle from a point the key and the seed give, each a little off its
+ *   step: in the circle's order, the artists' songs alternate;
+ * - an artist with half the songs or more: the others at even places, two
+ *   or more apart and centred, that artist's songs in the rest, as few of
+ *   them together as can be (none, with at most one more than the others);
+ * - two songs of an artist still together: the second swapped with the first
+ *   song a few places on that leaves fewer such pairs.
+ * So the same seed, songs and names give the same order, as Resume needs.
+ */
+#define SPREAD_NONE     (1u << 31)  /* a key's, of a song without an artist */
+#define SPREAD_ARTIST   0x9e3779b9u /* the pass's numbers besides the seed */
+#define SPREAD_JITTER   0x7f4a7c15u
+#define SPREAD_WINDOW   16          /* places a swap looks on */
+/* a key's low half, through the pass: an artist's number, and the song's
+   place in the shuffle */
+#define SPREAD_GROUP(e) ((uint32_t)(e) >> 16)
+#define SPREAD_PLACE(e) ((uint32_t)(e) & 0xffff)
+
+static size_t spread_keys_size(int amount)
+{
+    return amount * sizeof(uint64_t) + 3 * (MAX_PATH + 1);
+}
+
+static bool spread_possible(const struct playlist_info *playlist)
+{
+    const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
+    /* a song's place is 16 bits of its key; the window, two sectors once it
+       is aligned, as the albums' */
+    return playlist->amount >= 3 && playlist->amount <= 0xffff
+           && albums_room(playlist) > 0 && tagcache_finds_entries()
+           && room >= spread_keys_size(playlist->amount) + 2 * 512 + 32;
+}
+
+/* The songs' keys, read: the room is pinned until spread_end() */
+static uint64_t *spread_begin(struct playlist_info *playlist)
+{
+    const int amount = playlist->amount;
+    const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
+    const size_t keys_size = spread_keys_size(amount);
+
+    cpu_boost(true);
+    if (playlist == &current_playlist)
+        core_pin(indices_handle);
+    uint64_t *keys = core_get_data_pinned(albums_room(playlist));
+    char *path = (char *)(keys + amount);
+    char *line = path + MAX_PATH + 1, *temp = line + MAX_PATH + 1;
+    struct lines_window w = {
+        .buf = (char *)keys + keys_size, .size = room - keys_size, .fd = -1,
+    };
+    struct prepared_keys listed = { .fd = -1 };
+    /* where its entries are quicker than the songs' paths, as the albums' */
+    if (amount >= tagcache_entry_count() / 16)
+        list_entries_open(&listed, playlist->filename, &w.buf, &w.size,
+                          2 * 512 + 32);
+    /* on the disk's own boundary, or the iPod reads into it without DMA */
+    STORAGE_ALIGN_BUFFER(w.buf, w.size);
+    w.size = MIN(w.size & ~511u, 16u * 1024);
+    const off_t control_at = playlist->control_fd >= 0
+                             ? lseek(playlist->control_fd, 0, SEEK_CUR) : -1;
+    for (int p = 0; p < amount; p++)
+    {
+        const unsigned long index = playlist->indices[p];
+        const int32_t id = listed.fd >= 0 && !(index & PLAYLIST_INSERT_TYPE_MASK)
+                           ? prepared_entry(&listed, index & PLAYLIST_SEEK_MASK)
+                           : -1;
+        uint32_t key = 0;
+        const bool known = id >= 0
+            ? tagcache_artist_key(NULL, id, &key)
+            : track_path(playlist, index, &w, line, temp, path) > 0
+              && tagcache_artist_key(path, -1, &key);
+        keys[p] = known ? (uint64_t)key << 32 : SPREAD_NONE;
+        if ((p & 63) == 63)
+            yield();
+    }
+    if (control_at >= 0)
+        lseek(playlist->control_fd, control_at, SEEK_SET);
+    if (listed.fd >= 0)
+        close(listed.fd);
+    return keys;
+}
+
+/* where the songs of the artist at i end */
+static int spread_group_end(const uint64_t *keys, int i, int amount)
+{
+    const uint64_t group = keys[i] >> 31; /* the key, and whether it's one */
+    while (++i < amount && keys[i] >> 31 == group);
+    return i;
+}
+
+/* the pairs of an artist's songs together among those i and j are in */
+static int spread_pairs(const uint64_t *keys, int amount, int i, int j)
+{
+    const int starts[] = { i - 1, i, j - 1 > i ? j - 1 : -1, j };
+    int pairs = 0;
+    for (unsigned int s = 0; s < ARRAYLEN(starts); s++)
+        pairs += starts[s] >= 0 && starts[s] < amount - 1
+                 && SPREAD_GROUP(keys[starts[s]])
+                    == SPREAD_GROUP(keys[starts[s] + 1]);
+    return pairs;
+}
+
+/* The songs, as shuffled with their keys, in the order of the pass */
+static void spread_artists(struct playlist_info *playlist, uint64_t *keys,
+                           unsigned int seed)
+{
+    const int amount = playlist->amount;
+    const uint32_t salt = mix32(seed + SPREAD_ARTIST);
+    const uint32_t salt2 = mix32(salt ^ SPREAD_JITTER);
+    int most = 0, big = 0, groups = 0;
+
+    /* each artist's songs together, in their shuffled order; a song without
+       one alone */
+    for (int p = 0; p < amount; p++)
+        keys[p] |= (keys[p] & SPREAD_NONE ? (uint64_t)p << 32 : 0) | p;
+    qsort(keys, amount, sizeof(*keys), compare_album_keys);
+    for (int i = 0, end; i < amount; i = end, groups++)
+    {
+        end = spread_group_end(keys, i, amount);
+        if (end - i > most)
+        {
+            most = end - i;
+            big = groups;
+        }
+    }
+    if (most == amount)
+        return; /* one artist's: as shuffled */
+
+    /* round the circle */
+    for (int i = 0, end, g = 0; i < amount; i = end, g++)
+    {
+        end = spread_group_end(keys, i, amount);
+        const int n = end - i;
+        const uint32_t start = mix32((uint32_t)(keys[i] >> 32) ^ salt);
+        const uint64_t step = (1ull << 32) / n, off = step / 4;
+        for (int k = 0; k < n; k++)
+        {
+            const uint32_t p = SPREAD_PLACE(keys[i + k]);
+            const uint32_t at = start + k * step + mix32(p ^ salt2) % off
+                                - off / 2;
+            keys[i + k] = (uint64_t)at << 32 | (uint32_t)g << 16 | p;
+        }
+    }
+    qsort(keys, amount, sizeof(*keys), compare_album_keys);
+
+    if (most >= 2 && 2 * most >= amount)
+    {
+        /* the others at even places, centred, the artist's songs in the
+           rest, each in the circle's order: the fewest of its songs together
+           there can be. A start from the seed could leave an end without
+           them, a pair more, at times more than the plain shuffle had */
+        const uint32_t others = amount - most;
+        const uint32_t r = (uint32_t)amount / 2;
+        uint32_t other = 0, next = 0, slot = 0;
+        for (int i = 0; i < amount; i++)
+        {
+            uint32_t at;
+            if (SPREAD_GROUP(keys[i]) != (uint32_t)big)
+                at = ((uint64_t)other++ * amount + r) / others;
+            else
+            {
+                /* the next place no other song has */
+                while (next < others
+                       && ((uint64_t)next * amount + r) / others == slot)
+                {
+                    next++;
+                    slot++;
+                }
+                at = slot++;
+            }
+            keys[i] = (uint64_t)at << 32 | (uint32_t)keys[i];
+        }
+        qsort(keys, amount, sizeof(*keys), compare_album_keys);
+    }
+
+    /* the songs still beside one of their artist's */
+    for (int i = 1; i < amount; i++)
+    {
+        if (SPREAD_GROUP(keys[i]) != SPREAD_GROUP(keys[i - 1]))
+            continue;
+        for (int j = i + 1; j < amount && j < i + SPREAD_WINDOW; j++)
+        {
+            const int before = spread_pairs(keys, amount, i, j);
+            uint64_t e = keys[i];
+            keys[i] = keys[j];
+            keys[j] = e;
+            if (spread_pairs(keys, amount, i, j) < before)
+                break;
+            keys[j] = keys[i];
+            keys[i] = e;
+        }
+    }
+
+    unsigned long *indices = playlist->indices;
+    for (int i = 0; i < amount; i++)
+        keys[i] = indices[SPREAD_PLACE(keys[i])];
+    for (int i = 0; i < amount; i++)
+        indices[i] = keys[i];
+}
+
+static void spread_end(struct playlist_info *playlist, uint64_t *keys,
+                       unsigned int seed)
+{
+    spread_artists(playlist, keys, seed);
+    core_put_data_pinned(keys);
+    if (playlist == &current_playlist)
+        core_unpin(indices_handle);
+    /* the room is the references' again */
+    dc_init_filerefs(playlist, 0, playlist->max_playlist_size);
+    cpu_boost(false);
 }
 
 /* Calculate how many steps we have to really step when skipping entries
@@ -3236,6 +3526,11 @@ int playlist_get_seed(const struct playlist_info* playlist)
     return playlist->seed;
 }
 
+bool playlist_spread(void)
+{
+    return current_playlist.shuffled == SHUFFLE_SONGS && current_spread;
+}
+
 bool playlist_resume_gone(void)
 {
     if (!resume_path[0] || file_exists(resume_path))
@@ -3904,7 +4199,7 @@ int playlist_next(int steps)
             /* Repeat shuffle mode.  Re-shuffle playlist and resume play */
             playlist->first_index = 0;
             sort_playlist_unlocked(playlist, false, false);
-            randomise_playlist_unlocked(playlist, 0, false, true);
+            randomise_playlist_unlocked(playlist, 0, false, true, true);
             global_settings.playlist_shuffle = SHUFFLE_SONGS;
             iap_on_shuffle_state(global_settings.playlist_shuffle);
 
@@ -4077,7 +4372,8 @@ int playlist_randomise(struct playlist_info* playlist, unsigned int seed,
 
     check_control(playlist);
 
-    result = randomise_playlist_unlocked(playlist, seed, start_current, true);
+    result = randomise_playlist_unlocked(playlist, seed, start_current, true,
+                                         true);
     if (result != -1 && (audio_status() & AUDIO_STATUS_PLAY) &&
         playlist->started)
     {
@@ -4184,7 +4480,7 @@ struct resume_order
 {
     enum playlist_command command; /* shuffle, unshuffle, or comment for none */
     int seed, first_index;
-    bool albums;
+    bool albums, spread;
 };
 
 static void resume_order_unlocked(struct playlist_info *playlist,
@@ -4198,10 +4494,15 @@ static void resume_order_unlocked(struct playlist_info *playlist,
         /* Always sort list before shuffling */
         if (!*sorted)
             sort_playlist_unlocked(playlist, false, false);
+        /* A known limit: an order by albums or a spread one replayed
+           without the database in memory isn't the one it was made in (by
+           folders, or plain), and the D:, A: and Q: lines after it, places
+           in that order, then fall on other songs */
         if (order->albums)
             randomise_albums_unlocked(playlist, order->seed, false, false);
         else
-            randomise_playlist_unlocked(playlist, order->seed, false, false);
+            randomise_playlist_unlocked(playlist, order->seed, false, false,
+                                        order->spread);
     }
     else
         sort_playlist_unlocked(playlist, false, false);
@@ -4556,7 +4857,8 @@ int playlist_resume(void)
                     }
                     case PLAYLIST_COMMAND_SHUFFLE:
                     {
-                        /* strp[0]=seed strp[1]=first_index strp[2]="A": albums */
+                        /* strp[0]=seed strp[1]=first_index strp[2]="A":
+                           albums, "R": songs, spread */
                         if (!strp[0] || !strp[1])
                         {
                             result = -8;
@@ -4576,7 +4878,8 @@ int playlist_resume(void)
                         resume_order_drop(playlist, &order, &sorted);
                         order = (struct resume_order){
                             PLAYLIST_COMMAND_SHUFFLE, atoi(strp[0]),
-                            first, strp[2] && strp[2][0] == 'A'
+                            first, strp[2] && strp[2][0] == 'A',
+                            strp[2] && strp[2][0] == 'R'
                         };
                         break;
                     }
@@ -4601,7 +4904,7 @@ int playlist_resume(void)
 
                         resume_order_drop(playlist, &order, &sorted);
                         order = (struct resume_order){
-                            PLAYLIST_COMMAND_UNSHUFFLE, 0, first, false
+                            PLAYLIST_COMMAND_UNSHUFFLE, 0, first, false, false
                         };
                         break;
                     }
@@ -5097,7 +5400,8 @@ void playlist_set_last_shuffled_start(void)
 }
 
 /* shuffle newly created playlist using specified random seed */
-static int shuffle_new_playlist(int random_seed, int start_index, bool albums)
+static int shuffle_new_playlist(int random_seed, int start_index, bool albums,
+                                bool spread)
 {
     struct playlist_info* playlist = &current_playlist;
     bool start_current = false;
@@ -5115,7 +5419,8 @@ static int shuffle_new_playlist(int random_seed, int start_index, bool albums)
     if (albums)
         randomise_albums_unlocked(playlist, random_seed, start_current, true);
     else
-        randomise_playlist_unlocked(playlist, random_seed, start_current, true);
+        randomise_playlist_unlocked(playlist, random_seed, start_current, true,
+                                    spread);
 
     playlist_write_unlock(playlist);
     dc_thread_start(playlist, true);
@@ -5125,8 +5430,14 @@ static int shuffle_new_playlist(int random_seed, int start_index, bool albums)
 
 int playlist_shuffle(int random_seed, int start_index)
 {
+    return playlist_shuffle_ex(random_seed, start_index, true);
+}
+
+int playlist_shuffle_ex(int random_seed, int start_index, bool spread)
+{
     return shuffle_new_playlist(random_seed, start_index,
-                                global_settings.playlist_shuffle == SHUFFLE_ALBUMS);
+                                global_settings.playlist_shuffle == SHUFFLE_ALBUMS,
+                                spread);
 }
 
 bool playlist_shuffles(bool album)
@@ -5219,7 +5530,8 @@ void playlist_reorder(int mode)
     else if (mode == SHUFFLE_ALBUMS)
         result = randomise_albums_unlocked(playlist, current_tick, true, true);
     else
-        result = randomise_playlist_unlocked(playlist, current_tick, true, true);
+        result = randomise_playlist_unlocked(playlist, current_tick, true, true,
+                                             true);
 
     /* the adds write the index up to where the queue's entries were, the
        one read just before */

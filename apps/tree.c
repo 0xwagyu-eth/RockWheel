@@ -2644,7 +2644,8 @@ void tree_mem_init(void)
 }
 
 bool bookmark_play(char *resume_file, int index, unsigned long elapsed,
-                   unsigned long offset, int seed, char *filename, bool album)
+                   unsigned long offset, int seed, char *filename, bool album,
+                   bool spread)
 {
     int i;
     char* suffix = strrchr(resume_file, '.');
@@ -2672,7 +2673,7 @@ bool bookmark_play(char *resume_file, int index, unsigned long elapsed,
             {
                 playlist_mark_album(album);
                 if (playlist_shuffles(album))
-                    playlist_shuffle(seed, -1);
+                    playlist_shuffle_ex(seed, -1, spread);
                 started = true;
             }
             *slash='/';
@@ -2689,7 +2690,7 @@ bool bookmark_play(char *resume_file, int index, unsigned long elapsed,
             resume_directory(resume_file);
             playlist_mark_album(album);
             if (playlist_shuffles(album))
-                playlist_shuffle(seed, -1);
+                playlist_shuffle_ex(seed, -1, spread);
 
             /* Check if the file is at the same spot in the directory,
                else search for it */

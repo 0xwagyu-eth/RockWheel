@@ -534,7 +534,7 @@ void browse_cuesheet(struct cuesheet *cue)
                 char *fname = strrsplt(global_temp_buffer, '/');
                 char *dirname = fname <= global_temp_buffer + 1 ? "/" : global_temp_buffer;
                 bookmark_play(dirname, 0, elapsed, 0, current_tick, fname,
-                              false);
+                              false, true);
                 break;
                 } /* ACTION_STD_OK */
 

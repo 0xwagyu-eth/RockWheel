@@ -347,6 +347,12 @@ int tagcache_album_keys(int first, struct album_key *keys, int n);
    False without the files found in memory, or with two entries of one path,
    where an entry's key needn't be its file's. */
 bool tagcache_album_keys_inputs(uint32_t *inputs);
+/* A song's artist, for a shuffle that keeps an artist's songs apart: a hash
+   of the name, which a database made again gives again. Of the file at path,
+   or with path NULL of the entry idx_id (a list's index has the entries).
+   From memory only. False for a file outside the database in memory, or a
+   song without an artist. */
+bool tagcache_artist_key(const char *path, long idx_id, uint32_t *key);
 /* what smart playlists go by, of an entry */
 struct tagcache_numbers {
     long length;      /* ms */

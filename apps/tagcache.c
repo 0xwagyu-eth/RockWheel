@@ -3600,6 +3600,36 @@ bool tagcache_album_key(const char *path, uint32_t *album, unsigned int *order)
 #endif
 }
 
+bool tagcache_artist_key(const char *path, long idx_id, uint32_t *key)
+{
+#ifdef HAVE_TC_RAMCACHE
+    if (path)
+        idx_id = tagcache_find_entry(path);
+    else if (!tagcache_finds_entries() || idx_id >= current_tcmh.tch.entry_count)
+        return false;
+    if (idx_id < 0)
+        return false;
+    tcrc_buffer_lock();
+    const struct index_entry *idx = &tcramcache.hdr->indices[idx_id];
+    const char *name = (idx->flag & FLAG_DELETED) ? NULL
+                                                  : get_tag_string(idx, tag_artist);
+    const bool known = name && *name;
+    if (known)
+    {
+        /* FNV-1a over the name, as the albums' */
+        uint32_t hash = 2166136261u;
+        for (; *name; name++)
+            hash = (hash ^ (unsigned char)*name) * 16777619u;
+        *key = hash;
+    }
+    tcrc_buffer_unlock();
+    return known;
+#else
+    (void)path; (void)idx_id; (void)key;
+    return false;
+#endif
+}
+
 int tagcache_album_keys(int first, struct album_key *keys, int n)
 {
 #ifdef HAVE_TC_RAMCACHE

@@ -84,6 +84,9 @@ struct bookmark_list
 /* the list was an album played as one (PLAYLIST_FLAG_ALBUM), in any mode:
    played back marked, so a later Except Albums keeps its order */
 #define BM_ALBUM    0x08
+/* its songs' shuffle spread each artist out (playlist_spread()): one
+   without it, of before, is played back in the plain shuffle it had */
+#define BM_SPREAD   0x10
 
 /* bookmark values */
 struct resume_info{
@@ -96,6 +99,7 @@ struct resume_info{
     int  shuffle;
     bool except_albums; /* BM_EXCEPT_ALBUMS */
     bool album;         /* BM_ALBUM */
+    bool spread;        /* BM_SPREAD */
     /* optional values */
     int  pitch;
     int  speed;
@@ -210,6 +214,7 @@ static bool parse_bookmark(char *filenamebuf,
     {
         resume_info->except_albums = (opt_flags & BM_EXCEPT_ALBUMS) != 0;
         resume_info->album = (opt_flags & BM_ALBUM) != 0;
+        resume_info->spread = (opt_flags & BM_SPREAD) != 0;
     }
 
     /* extract all original bookmark tokens */
@@ -484,7 +489,8 @@ static char* create_bookmark(char **name,
                              BM_PITCH | BM_SPEED |
 #endif
                              (resume_info->except_albums ? BM_EXCEPT_ALBUMS : 0) |
-                             (resume_info->album ? BM_ALBUM : 0),
+                             (resume_info->album ? BM_ALBUM : 0) |
+                             (resume_info->spread ? BM_SPREAD : 0),
                              resume_info->resume_index,
                              resume_info->id3->offset,
                              resume_info->resume_seed,
@@ -562,6 +568,7 @@ static void get_track_resume_info(struct resume_info *resume_info)
         global_settings.playlist_shuffle == SHUFFLE_EXCEPT_ALBUMS;
     resume_info->album =
         (playlist_get_current()->flags & PLAYLIST_FLAG_ALBUM) != 0;
+    resume_info->spread = order == SHUFFLE_SONGS && playlist_spread();
 #if defined(HAVE_PITCHCONTROL)
     resume_info->pitch = sound_get_pitch();
     resume_info->speed = dsp_get_timestretch();
@@ -1153,7 +1160,8 @@ static bool play_bookmark(const char* bookmark)
             return false;
         bool success = bookmark_play(global_temp_buffer, resume_info.resume_index,
                              resume_info.resume_elapsed, resume_info.resume_offset,
-                             resume_info.resume_seed, fnamebuf, album);
+                             resume_info.resume_seed, fnamebuf, album,
+                             resume_info.spread);
         if (success) /* verify we loaded the correct track */
         {
             const struct mp3entry *id3 = audio_current_track();
