@@ -173,18 +173,21 @@ static void check_audio_peripheral_state(void)
 #ifdef BACKLIGHT_FILTER_EXEMPT
 /* the buttons that work with the screen dark, and leave it dark; with
    dark_stock none, and every press goes on and lights it (Wake Screen's
-   Stock, as Apple's firmware), a headset remote's key aside (remote_key()) */
+   Stock, as Apple's firmware), a remote's music key aside (remote_key()) */
 static volatile int dark_exempt = BACKLIGHT_FILTER_EXEMPT;
 static volatile bool dark_wheel = false;
 static volatile bool dark_stock = false;
+static volatile bool dark_remote_tracks = false;
 
-void button_set_dark_controls(bool stock, bool buttons, bool wheel)
+void button_set_dark_controls(bool stock, bool buttons, bool wheel,
+                              bool remote_tracks)
 {
 #ifdef BACKLIGHT_DARK_EXEMPT
     dark_exempt = buttons ? BACKLIGHT_DARK_EXEMPT : BACKLIGHT_FILTER_EXEMPT;
 #endif
     dark_wheel = wheel;
     dark_stock = stock;
+    dark_remote_tracks = remote_tracks;
 }
 
 bool button_dark_wheel(void)
@@ -192,18 +195,25 @@ bool button_dark_wheel(void)
     return dark_wheel;
 }
 
-/* A headset remote's key (BUTTON_MULTIMEDIA_*, read here from the classic's
-   inline remote; an accessory's are posted to the queue straight) acts at its
-   first press and leaves a dark screen dark, whatever Wake Screen is, as on
-   Apple's firmware. Its own bit tells it, not its low bits: those are the
-   iPod's buttons' (PLAYPAUSE's is SELECT's, VOL+'s is PLAY's). */
+/* A remote's music key acts at its first press and leaves a dark screen
+   dark, whatever Wake Screen is, as on Apple's firmware:
+   - a headset remote's (BUTTON_MULTIMEDIA_*, read here from the classic's
+     inline remote; an accessory's are posted to the queue straight), told
+     by its own bit, not its low bits: those are the iPod's buttons'
+     (PLAYPAUSE's is SELECT's, VOL+'s is PLAY's);
+   - a dock remote's, alone (BUTTON_RC_MUSIC, and BUTTON_RC_MUSIC_TRACK
+     where ⏮/⏭ are the music's). */
 static inline bool remote_key(int button)
 {
-    return (button & BUTTON_MULTIMEDIA) != 0;
+    if (button & BUTTON_MULTIMEDIA)
+        return true;
+    const int music = BUTTON_RC_MUSIC
+                      | (dark_remote_tracks ? BUTTON_RC_MUSIC_TRACK : 0);
+    return button && !(button & ~music);
 }
 
-/* a press of those alone, or a remote's key, with the screen dark, which
-   doesn't light it */
+/* a press of those alone, or a remote's music key, with the screen dark,
+   which doesn't light it */
 static bool works_dark(int button)
 {
     if (is_backlight_on(false) || !button)
@@ -248,7 +258,7 @@ static bool filter_first_keypress_enabled(int button, int data)
         || (button & dark_exempt)
         /* Stock: no first press only lights it */
         || dark_stock
-        /* nor a remote's key, ever */
+        /* nor a remote's music key, ever */
         || remote_key(button)
 #endif
        )
@@ -259,9 +269,9 @@ static bool filter_first_keypress_enabled(int button, int data)
 }
 
 #ifdef BACKLIGHT_FILTER_EXEMPT
-/* the press leaves the screen dark: a remote's key always; the rest that
-   works dark only while a first press is filtered, as without that every
-   press lights it */
+/* the press leaves the screen dark: a remote's music key always; the rest
+   that works dark only while a first press is filtered, as without that
+   every press lights it */
 static bool stays_dark(int button)
 {
     return works_dark(button)

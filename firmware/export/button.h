@@ -58,13 +58,16 @@ void button_set_flip(bool flip); /* turn 180 degrees */
 /* As Wake Screen says, with the screen dark: every press acting and lighting
    it (stock), the first press passed on whatever filters it; or the music's
    buttons, and the wheel too, working and leaving it dark, only the others
-   lighting it. A headset remote's key works and leaves it dark under each
-   (button.c). */
-void button_set_dark_controls(bool stock, bool buttons, bool wheel);
+   lighting it. A remote's music key works and leaves it dark under each
+   (button.c), a dock remote's ⏮/⏭ where remote_tracks says they are the
+   music's. */
+void button_set_dark_controls(bool stock, bool buttons, bool wheel,
+                              bool remote_tracks);
 bool button_dark_wheel(void);
 #else
-static inline void button_set_dark_controls(bool stock, bool buttons, bool wheel)
-{ (void)stock; (void)buttons; (void)wheel; }
+static inline void button_set_dark_controls(bool stock, bool buttons,
+                                            bool wheel, bool remote_tracks)
+{ (void)stock; (void)buttons; (void)wheel; (void)remote_tracks; }
 #endif
 #ifdef HAVE_BACKLIGHT
 void set_backlight_filter_keypress(bool value);

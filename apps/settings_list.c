@@ -1777,7 +1777,7 @@ const struct settings_list settings[] = {
        (bl_filter_first_keypress, on by default), Play working unseen
        (BACKLIGHT_FILTER_EXEMPT). Select & Menu: on Now Playing the wheel's
        volume, Play and the track buttons work with the screen dark and leave
-       it dark. A headset remote's key does under each (button.c) */
+       it dark. A remote's music key does under each (button.c) */
     CHOICE_SETTING(0, wake_screen, LANG_WAKE_SCREEN, WAKE_STOCK,
                    "wake screen", "stock,any,select and menu", NULL, 3,
                    ID2P(LANG_WAKE_STOCK), ID2P(LANG_WAKE_ANY),
