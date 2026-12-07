@@ -25,8 +25,6 @@
 #include "general.h"
 #include "kernel.h"
 #include "file.h"
-#include "dir.h"
-#include "pathfuncs.h"
 #include "action.h"
 #include "audio.h"
 #include "lang.h"
@@ -40,7 +38,6 @@
 #include "splash.h"
 #include "viewport.h"
 #include "playlist.h"
-#include "playlist_catalog.h"
 #include "plugin.h"
 #include "settings.h"
 #include "tagcache.h"
@@ -48,14 +45,11 @@
 #include "transition.h"
 #include "rbpaths.h"
 #include "itunesdb.h"
-#include "ipod_playlists.h"
 #include "smart_playlists.h"
 #include "library_playlists.h"
 #include "list_covers.h"
 #include "album_header.h"
-#include "filetree.h"
 #include "root_menu.h"
-#include "timefuncs.h"
 #include "gui/line.h"
 #include "gui/ui_theme.h"
 #include "gui/classic5g_power.h"
@@ -63,19 +57,13 @@
 #include "smart_mix.h"
 #include "song_mix.h"
 
-/* The mixes: those of the iPod's own smart playlists and Finder's, in
-   Playlists' order, of SM_LEAST_LIST songs or more, as many as SM_LISTS;
-   then the library's SM_AUTOS largest genres and decades, of SM_LEAST_AUTO
-   or more. What each row shows is kept in memory, made again only when
-   the library, the playlists or their order changed; its songs are chosen
-   again as it starts. */
-#define SM_LISTS       32
+/* The mixes: the library's SM_AUTOS largest genres, genre families and
+   decades, of SM_LEAST_AUTO songs or more, as stock's Genius Mixes are made
+   for the library; smart playlists stay in Playlists (the owner's decision,
+   2026-12-06). What each row shows is kept in memory, made again only when
+   the library changed; its songs are chosen again as it starts. */
 #define SM_AUTOS       8
-#define SM_LEAST_LIST  10
 #define SM_LEAST_AUTO  50
-/* smart playlists looked at, the first SM_LISTS of them by Playlists' order
-   with songs enough shown */
-#define SM_CANDIDATES  64
 #define SM_ARTIST_ROOM 48
 #define SM_NAME_ROOM   64
 #define SM_NONE        0xffff
@@ -84,20 +72,21 @@
 #define SM_TOP         8
 #define SM_ALBUM_TRIES 4
 
-/* The plugin buffer as a making lays it out: a mix's songs, read as a
-   playlist's index (8 bytes a song) and kept as their entries (4); the
-   artists' and albums' keys; and the rest for the database's numbers
-   (smart_playlists.c), which the playlist's file is written through after.
-   The 13k library's largest mix, 6,038 songs, takes 48 KB of the first
-   and 48 KB of the second; a library of 32,000 songs, the most a playlist
-   has, 256 KB, 256 KB and 0.9 MB of the 2 MB. Nothing is taken from the
-   heap, the core or buflib. */
+/* The plugin buffer as a making lays it out: a mix's songs as their
+   entries (4 bytes a song); the artists' and albums' keys (8 bytes a song);
+   and the rest for the database's numbers (smart_playlists.c), which the
+   playlist's file is written through after. A mix has SM_SONGS_MAX songs at
+   most, more than a playlist holds. Nothing is taken from the heap, the core
+   or buflib. */
 #define SM_SONGS_ROOM  (256 * 1024)
 #define SM_KEYS_ROOM   (512 * 1024)
 #define SM_ENGINE_AT   (SM_SONGS_ROOM + SM_KEYS_ROOM)
-#define SM_SONGS_MAX   (SM_SONGS_ROOM / (int)sizeof(struct lp_song))
+#define SM_SONGS_MAX   32768
 
-/* and a song's (song_mix.c), of no row, its record's source its conditions */
+/* A record's kinds, as smart_mix.dat keeps them: a smart playlist's mix
+   (MIX_OWN, MIX_FINDER) only in a record of before the lists left Smart
+   Mixes; and a song's (song_mix.c), of no row, its record's source its
+   conditions */
 enum { MIX_OWN, MIX_FINDER, MIX_FAMILY, MIX_GENRE, MIX_DECADE, MIX_SONG };
 
 struct mix {
@@ -105,20 +94,12 @@ struct mix {
     uint8_t artists;        /* its artists, 3 for more than two */
     uint8_t albums;         /* of its collage */
     uint16_t value;         /* a family, a shown genre, a decade's first year */
-    uint16_t source;        /* in the pool: a list's path, a genre's name */
+    uint16_t source;        /* in the pool: a genre's or a family's name */
     uint16_t artist[2];     /* in the pool: its two with the most songs */
     int songs;
     int album[LP_COLLAGE];  /* by their numbers in the table of years */
 };
 
-/* the smart playlists found, then those shown, the first SM_LISTS by
-   Playlists' order */
-static struct {
-    struct mix mix[SM_CANDIDATES];
-    int count;
-    size_t used;
-    char pool[8 * 1024];
-} lists;
 static struct {
     struct mix mix[SM_AUTOS];
     int count;
@@ -126,25 +107,7 @@ static struct {
     char pool[(SM_NAME_ROOM + 2 * SM_ARTIST_ROOM) * SM_AUTOS];
 } autos;
 
-/* What the lists were made for: the library, the playlists' indexes as
-   written (smart_lists_generation()), their order and the catalogue's
-   smart playlists by their paths; and what may make one of them work out
-   its songs again (smart_prepare()) besides, its ratings, its plays and the
-   day, without which a list's isn't worked out again as the screen opens */
-struct lists_stamp {
-    int commitid;
-    unsigned lists;
-    long ratings, plays;
-    int day;
-    bool sort;
-    uint32_t walk;
-};
-static struct {
-    bool made;
-    struct lists_stamp seen;    /* as the lists were last looked at */
-    struct lists_stamp made_at; /* as they were last made */
-} lists_state;
-/* the automatic ones by the library alone */
+/* the rows, by the library alone */
 static struct {
     bool made;
     int commitid;
@@ -171,58 +134,36 @@ static uint16_t pool_put(char *pool, size_t room, size_t *used,
 
 static int mix_count(void)
 {
-    return lists.count + autos.count;
+    return autos.count;
 }
 
 static const struct mix *mix_at(int row)
 {
-    return row < lists.count ? &lists.mix[row] : &autos.mix[row - lists.count];
-}
-
-static const char *mix_pool(int row)
-{
-    return row < lists.count ? lists.pool : autos.pool;
+    return &autos.mix[row];
 }
 
 static const char *mix_source(int row)
 {
-    return pool_str(mix_pool(row), mix_at(row)->source);
+    return pool_str(autos.pool, mix_at(row)->source);
 }
 
-/* its name: a playlist's as Playlists shows it, or a genre's or a
-   decade's */
+/* its name: a genre's, a family's or a decade's */
 static const char *mix_name(int row, char *buf, size_t size)
 {
     const struct mix *m = mix_at(row);
-    const char *source = mix_source(row);
-    switch (m->kind)
-    {
-        case MIX_DECADE:
-            snprintf(buf, size, str(LANG_MIX_OF_DECADE), (int)m->value);
-            return buf;
-        case MIX_FAMILY:
-        case MIX_GENRE:
-            snprintf(buf, size, str(LANG_MIX_OF_GENRE), source);
-            return buf;
-        default:
-        {
-            const char *base = strrchr(source, '/');
-            strmemccpy(buf, base ? base + 1 : source, size);
-            char *ext = strrchr(buf, '.');
-            if (ext && ext != buf)
-                *ext = '\0';
-            return buf;
-        }
-    }
+    if (m->kind == MIX_DECADE)
+        snprintf(buf, size, str(LANG_MIX_OF_DECADE), (int)m->value);
+    else
+        snprintf(buf, size, str(LANG_MIX_OF_GENRE), mix_source(row));
+    return buf;
 }
 
 /* "Artist & Artist", "Artist, Artist & others", or the one */
 static const char *mix_artists(int row, char *buf, size_t size)
 {
     const struct mix *m = mix_at(row);
-    const char *pool = mix_pool(row);
-    const char *a = pool_str(pool, m->artist[0]);
-    const char *b = pool_str(pool, m->artist[1]);
+    const char *a = pool_str(autos.pool, m->artist[0]);
+    const char *b = pool_str(autos.pool, m->artist[1]);
     if (m->artists == 0 || !a[0])
         return "";
     if (m->artists == 1 || !b[0])
@@ -245,7 +186,8 @@ struct mix_record {
     uint8_t pad;
     uint16_t value;
     char slot[MAX_PATH];    /* the playlist's file it plays from */
-    char source[MAX_PATH];  /* a list's path, a genre's name */
+    char source[MAX_PATH];  /* a genre's name, a song's mix's conditions;
+                               an older record's list's path */
 };
 
 static struct {
@@ -318,9 +260,15 @@ bool smart_mix_playing(void)
            && !strcmp(name, record.r.slot);
 }
 
+/* of the kinds the screen lists */
+static bool kind_listed(int kind)
+{
+    return kind == MIX_FAMILY || kind == MIX_GENRE || kind == MIX_DECADE;
+}
+
 bool smart_mix_playing_listed(void)
 {
-    return smart_mix_playing() && record.r.kind != MIX_SONG;
+    return smart_mix_playing() && kind_listed(record.r.kind);
 }
 
 void smart_mix_song_writing(void)
@@ -344,11 +292,7 @@ static int playing_row(void)
     for (int row = 0; row < mix_count(); row++)
     {
         const struct mix *m = mix_at(row);
-        if (m->kind != record.r.kind)
-            continue;
-        if (m->kind == MIX_OWN || m->kind == MIX_FINDER
-            ? lp_same_file(mix_source(row), record.r.source)
-            : m->value == record.r.value)
+        if (m->kind == record.r.kind && m->value == record.r.value)
             return row;
     }
     return -1;
@@ -360,129 +304,6 @@ static void making_progress(int done, int total)
 {
     if (total > 0)
         smart_making_at(done * 100 / total);
-}
-
-/* today, for the lists by the date added */
-static int day_now(void)
-{
-#if CONFIG_RTC
-    const struct tm *tm = get_time();
-    if (valid_time(tm))
-        return tm->tm_year * 400 + tm->tm_yday;
-#endif
-    return -1;
-}
-
-/* Each of the catalogue's smart playlists, Finder's and the iPod's own, as
-   Playlists has them (filetree.c), to each(); the hash of their paths */
-static uint32_t walk_dir(char *path, size_t len, size_t size, int depth,
-                         void (*each)(const char *path, bool own, void *data),
-                         void *data)
-{
-    uint32_t hash = 0;
-    DIR *dir = opendir(path);
-    if (!dir)
-        return 0;
-    struct dirent *e;
-    while ((e = readdir(dir)))
-    {
-        const struct dirinfo info = dir_get_info(dir, e);
-        if (e->d_name[0] == '.' || (info.attribute & ATTR_HIDDEN)
-            || is_macos_name(e->d_name))
-            continue;
-        if (len + 1 + strlen(e->d_name) + 1 > size)
-            continue;
-        path[len] = '/';
-        strcpy(path + len + 1, e->d_name);
-        const size_t sub = len + 1 + strlen(e->d_name);
-        if (info.attribute & ATTR_DIRECTORY)
-        {
-            if (depth > 0)
-                hash += walk_dir(path, sub, size, depth - 1, each, data);
-        }
-        else
-        {
-            const char *ext = strrchr(e->d_name, '.');
-            const bool finder = ip_is_smart(path);
-            if (ext && (!strcasecmp(ext, ".m3u8") || !strcasecmp(ext, ".m3u"))
-                && (finder || smart_own_listed(path)))
-            {
-                /* the order of the walk aside */
-                hash += crc_32(path, sub, 0xffffffff) | 1;
-                if (each)
-                    each(path, !finder, data);
-            }
-        }
-        path[len] = '\0';
-    }
-    closedir(dir);
-    return hash;
-}
-
-static uint32_t walk(void (*each)(const char *path, bool own, void *data),
-                     void *data)
-{
-    char path[MAX_PATH];
-    if (!catalog_directory_name(path, sizeof(path)))
-        return 0;
-    size_t len = strlen(path);
-    while (len > 1 && path[len - 1] == '/')
-        path[--len] = '\0';
-    return walk_dir(path, len, sizeof(path), 3, each, data);
-}
-
-static void prepare_each(const char *path, bool own, void *data)
-{
-    (void)own;
-    int *done = data;
-    smart_prepare(path, false);
-    smart_making_at(MIN(++*done * 4, 99));
-}
-
-static void collect_each(const char *path, bool own, void *data)
-{
-    (void)data;
-    if (lists.count >= SM_CANDIDATES)
-        return;
-    struct mix *m = &lists.mix[lists.count];
-    memset(m, 0, sizeof(*m));
-    m->kind = own ? MIX_OWN : MIX_FINDER;
-    m->source = pool_put(lists.pool, sizeof(lists.pool), &lists.used, path);
-    m->artist[0] = m->artist[1] = SM_NONE;
-    if (m->source != SM_NONE)
-        lists.count++;
-}
-
-/* Playlists' order of two paths of the catalogue: the iPod's own first,
-   then Finder's; at the first name they differ by, a playlist before a
-   folder, as smart ones are listed first, else by Sort By's rules */
-static int cmp_list(const void *a, const void *b)
-{
-    const struct mix *x = a, *y = b;
-    if (x->kind != y->kind)
-        return x->kind - y->kind;
-    const char *p = lists.pool + x->source, *q = lists.pool + y->source;
-    while (true)
-    {
-        const char *pe = strchr(p, '/'), *qe = strchr(q, '/');
-        const size_t pl = pe ? (size_t)(pe - p) : strlen(p);
-        const size_t ql = qe ? (size_t)(qe - q) : strlen(q);
-        if (pl == ql && !strncmp(p, q, pl))
-        {
-            if (!pe || !qe)
-                return (pe != NULL) - (qe != NULL);
-            p = pe + 1;
-            q = qe + 1;
-            continue;
-        }
-        /* a playlist here, a folder there */
-        if (!pe != !qe)
-            return pe ? 1 : -1;
-        char pn[MAX_PATH], qn[MAX_PATH];
-        strmemccpy(pn, p, MIN(pl + 1, sizeof(pn)));
-        strmemccpy(qn, q, MIN(ql + 1, sizeof(qn)));
-        return ft_catalogue_compare(pn, qn, !pe);
-    }
 }
 
 static int cmp_u64(const void *a, const void *b)
@@ -581,81 +402,6 @@ static void describe(struct mix *m, char *pool, size_t room, size_t *used,
     }
 }
 
-/* a list's songs, as its index has them now, into the buffer's first part
-   as their entries: how many, -1 if it can't be read */
-static int list_songs(const char *file, char *buf)
-{
-    struct lp_song *read_songs = (struct lp_song *)buf;
-    const int n = lp_index_read(file, read_songs, SM_SONGS_MAX, NULL);
-    uint32_t *songs = (uint32_t *)buf;
-    for (int i = 0; i < n; i++)
-        songs[i] = read_songs[i].idx;
-    return n;
-}
-
-static bool lists_stamp_equal(const struct lists_stamp *a,
-                              const struct lists_stamp *b, bool all)
-{
-    return a->commitid == b->commitid && a->lists == b->lists
-           && a->sort == b->sort && a->walk == b->walk
-           && (!all || (a->ratings == b->ratings && a->plays == b->plays
-                        && a->day == b->day));
-}
-
-static void lists_stamp_now(struct lists_stamp *s, uint32_t walk_hash)
-{
-    s->commitid = tagcache_get_commitid();
-    s->lists = smart_lists_generation();
-    s->ratings = tagcache_runtime_generation(true);
-    s->plays = tagcache_runtime_generation(false);
-    s->day = day_now();
-    s->sort = global_settings.playlists_sort;
-    s->walk = walk_hash;
-}
-
-/* The lists' part: each smart playlist worked out, if it may have changed
-   since, and the rows made again if any did */
-static void make_lists(char *buf, size_t size)
-{
-    struct lists_stamp now;
-    lists_stamp_now(&now, walk(NULL, NULL));
-    if (lists_state.made && lists_stamp_equal(&now, &lists_state.seen, true))
-        return;
-    smart_making_span(0, 40);
-    int done = 0;
-    walk(prepare_each, &done);
-    /* the prepares' writes counted in */
-    lists_stamp_now(&now, now.walk);
-    lists_state.seen = now;
-    if (lists_state.made && lists_stamp_equal(&now, &lists_state.made_at, false))
-        return;
-    lists_state.made_at = now;
-    lists_state.made = true;
-    lists.count = 0;
-    lists.used = 0;
-    walk(collect_each, NULL);
-    qsort(lists.mix, lists.count, sizeof(lists.mix[0]), cmp_list);
-    smart_making_span(40, 60);
-    uint64_t *keys = (uint64_t *)(buf + SM_SONGS_ROOM);
-    const int keys_max = MIN(size - SM_SONGS_ROOM, SM_KEYS_ROOM) / sizeof(*keys);
-    int kept = 0;
-    for (int i = 0; i < lists.count; i++)
-    {
-        smart_making_at(i * 100 / lists.count);
-        struct mix m = lists.mix[i];
-        const int n = list_songs(lists.pool + m.source, buf);
-        if (n < SM_LEAST_LIST)
-            continue;
-        m.songs = n;
-        describe(&m, lists.pool, sizeof(lists.pool), &lists.used,
-                 (const uint32_t *)buf, n, keys, keys_max);
-        lists.mix[kept++] = m;
-        if (kept >= SM_LISTS)
-            break;
-    }
-    lists.count = kept;
-}
-
 /* the automatic ones' candidates, the largest SM_AUTOS kept in order */
 struct auto_pick {
     int by;
@@ -730,15 +476,31 @@ static int kind_of_pick(int by)
            : by == SMART_BY_GENRE ? MIX_GENRE : MIX_DECADE;
 }
 
-/* The automatic ones' part, by the library alone: the largest genres and
-   decades, genres first, the largest first, then decades, the earliest
-   first */
+/* Whether a mix the library's counts found is one of Smart Mixes': the
+   screen's rows (make_autos()) and After an Album's draw (smart_mix_random())
+   take only those it passes, each from its own counts. The two can still
+   differ: the screen counts again as it chooses a row's songs, and leaves
+   out one of fewer than SM_LEAST_AUTO or one its pool has no room for; the
+   draw counts in the playlist's room, and leaves out the genres and
+   families when that is short. A mix the user hides is to be left out
+   here, not in the counts kept for the library, which only a library
+   change makes again; as the counts keep only the SM_AUTOS largest, one
+   left out here leaves SM_AUTOS - 1 rows, the next largest not in its
+   place */
+static bool auto_listed(const struct auto_pick *p)
+{
+    return p->songs >= SM_LEAST_AUTO;
+}
+
+/* The rows, by the library alone: the largest genres, genre families and
+   decades, genres and families first, the largest first, then decades, the
+   earliest first */
 static void make_autos(char *buf, size_t size)
 {
     const int commitid = tagcache_get_commitid();
     if (autos_state.made && autos_state.commitid == commitid)
         return;
-    smart_making_span(60, 100);
+    smart_making_span(0, 100);
     /* none of another library's, if they can't be counted now */
     autos.count = 0;
     autos.used = 0;
@@ -765,6 +527,8 @@ static void make_autos(char *buf, size_t size)
     for (int i = 0; i < picks.count; i++)
     {
         const struct auto_pick *p = &picks.pick[i];
+        if (!auto_listed(p))
+            continue;
         struct mix m;
         memset(&m, 0, sizeof(m));
         m.kind = kind_of_pick(p->by);
@@ -788,8 +552,8 @@ static void make_autos(char *buf, size_t size)
     }
 }
 
-/* the rows as the library and the playlists are now, Making Mix shown if
-   that takes long: true if it was */
+/* the rows as the library is now, Making Mix shown if that takes long: true
+   if it was */
 static bool make_rows(void)
 {
     size_t size;
@@ -797,7 +561,6 @@ static bool make_rows(void)
     if (!buf || size <= SM_ENGINE_AT)
         return false;
     smart_making_begin();
-    make_lists(buf, size);
     make_autos(buf, size);
     return smart_making_end();
 }
@@ -806,11 +569,6 @@ static bool make_rows(void)
 static int mix_songs(int kind, unsigned value, const char *source, char *buf,
                      size_t size)
 {
-    if (kind == MIX_OWN || kind == MIX_FINDER)
-    {
-        smart_prepare(source, false);
-        return list_songs(source, buf);
-    }
     char line[2 * SM_NAME_ROOM + 16];
     auto_line(kind, value, source, line, sizeof(line));
     return smart_choose_songs(line, buf + SM_ENGINE_AT, size - SM_ENGINE_AT,
@@ -880,6 +638,13 @@ void smart_mix_resume(void)
         || record.r.commitid == tagcache_get_commitid()
         || !tagcache_finds_entries())
         return;
+    if (record.r.kind == MIX_OWN || record.r.kind == MIX_FINDER)
+    {
+        /* a smart playlist's, made before the lists left Smart Mixes: it
+           plays on from its place, as it was loaded, never made again */
+        record_drop();
+        return;
+    }
     size_t size;
     char *buf = record.r.kind == MIX_SONG ? NULL : plugin_get_buffer(&size);
     if (record.r.kind != MIX_SONG && (!buf || size <= SM_ENGINE_AT))
@@ -975,7 +740,7 @@ struct draw {
     int seen;
     int kind;
     unsigned value;
-    char source[MAX_PATH];
+    char source[SM_NAME_ROOM];
 };
 
 static void draw_take(struct draw *d, int kind, unsigned value,
@@ -987,12 +752,6 @@ static void draw_take(struct draw *d, int kind, unsigned value,
         d->value = value;
         strmemccpy(d->source, source, sizeof(d->source));
     }
-}
-
-static void draw_each(const char *path, bool own, void *data)
-{
-    if (smart_known_songs(path) >= SM_LEAST_LIST)
-        draw_take(data, own ? MIX_OWN : MIX_FINDER, 0, path);
 }
 
 bool smart_mix_random(void)
@@ -1010,23 +769,17 @@ bool smart_mix_random(void)
     static struct draw d;
     d.seen = 0;
     srand(prng_newseed());
-    walk(draw_each, &d);
     for (int i = 0; drawn_autos.made && i < drawn_autos.p.count; i++)
     {
         const struct auto_pick *p = &drawn_autos.p.pick[i];
-        draw_take(&d, kind_of_pick(p->by), p->value, p->name);
+        if (auto_listed(p))
+            draw_take(&d, kind_of_pick(p->by), p->value, p->name);
     }
     if (d.seen == 0)
         return false;
-    int first;
-    if (d.kind == MIX_OWN || d.kind == MIX_FINDER)
-        first = song_mix_of(NULL, d.source);
-    else
-    {
-        char line[2 * SM_NAME_ROOM + 16];
-        auto_line(d.kind, d.value, d.source, line, sizeof(line));
-        first = song_mix_of(line, NULL);
-    }
+    char line[2 * SM_NAME_ROOM + 16];
+    auto_line(d.kind, d.value, d.source, line, sizeof(line));
+    const int first = song_mix_of(line);
     if (first < 0)
         return false;
     struct mix m;

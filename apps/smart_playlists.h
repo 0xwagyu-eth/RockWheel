@@ -73,16 +73,9 @@ bool smart_rules_supported(const struct smart_rules *rules);
    True if Making Playlist was shown, the screen under it to be drawn again
    whole. */
 bool smart_prepare(const char *file, bool files);
-/* Without working it out: how many songs a smart playlist's index has, if
-   they're known to be right for the library as it is now, as smart_prepare()
-   would leave it; -1 if it would work them out (once a boot at least) */
-int smart_known_songs(const char *file);
 /* each worked out again as it next opens: the import's counts just in. Any
    thread. */
 void smart_forget(void);
-/* changed as any of their songs may have: by smart_forget(), a list of the
-   iPod's own written or its record changed, an index written */
-unsigned smart_lists_generation(void);
 /* An index was written: the one of file, if one of them, worked out again
    as it next opens. Any thread. */
 void smart_index_written(const char *file);
@@ -207,11 +200,12 @@ bool smart_genre_table(const struct genre_table **table,
 int smart_family_of(const struct genre_table *t, const char *name);
 unsigned smart_shown_of(const struct genre_table *t, struct genre_work *w,
                         const char *name);
+/* the room that holds genre-table.dat, as large as it may grow (28 KB in
+   2.3), for smart_table_read() */
+#define GENRE_TABLE_ROOM (48 * 1024)
 /* The genre table read into data, of size, which keeps it, as genres.dat's
    maker reads it (history_build.c): false without it, too large, or
-   damaged. GENRE_TABLE_ROOM holds genre-table.dat, as large as it may grow
-   (28 KB in 2.3) */
-#define GENRE_TABLE_ROOM (48 * 1024)
+   damaged */
 bool smart_table_read(struct genre_table *t, uint8_t *data, size_t size);
 
 #endif /* _SMART_PLAYLISTS_H_ */

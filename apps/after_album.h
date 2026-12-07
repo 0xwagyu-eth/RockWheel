@@ -25,9 +25,8 @@
    its own (PLAYLIST_FLAG_ALBUM) once it has played to its end with Repeat
    Off. The music stops there as ever; then, on the screen's thread, a
    Smart Mix starts afresh, unseen, Now Playing staying on it if it was
-   showing: one drawn at random among Smart Mixes' (the iPod's own and
-   Finder's smart playlists whose songs are known now, and the library's
-   genres, genre families and decades), or a mix of the album's last song
+   showing: one drawn at random among Smart Mixes' (the library's genres,
+   genre families and decades), or a mix of the album's last song
    (song_mix.c), which comes at its first round's end or near it. None to
    start, the music stays stopped. */
 enum { AFTER_ALBUM_STOP, AFTER_ALBUM_RANDOM_MIX, AFTER_ALBUM_LAST_SONG };

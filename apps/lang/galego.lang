@@ -24225,7 +24225,7 @@
 </phrase>
 <phrase>
   id: LANG_SMART_MIXES
-  desc: Music > Smart Mixes, its title and its rows in Settings > Music Menu and Main Menu: the iPod's own and Finder's smart playlists and the library's largest genres and decades, each played shuffled, round after round; as the language names Apple's Genius Mixes, with its word for smart (LANG_SMART_NAME)
+  desc: Music > Smart Mixes, its title and its rows in Settings > Music Menu and Main Menu: the library's largest genres, genre families and decades, each played shuffled, round after round; as the language names Apple's Genius Mixes, with its word for smart (LANG_SMART_NAME)
   user: core
   <source>
     *: "Smart Mixes"
@@ -24309,13 +24309,13 @@
 </phrase>
 <phrase>
   id: LANG_MIXES_HOW
-  desc: Music > Smart Mixes when there are none, in the middle of the screen, wrapped into lines: what they are and how to get one, as the iPod's empty Genius Mixes page says (its own smart playlists and Finder's of 10 songs or more, a genre or a decade of 50 or more). In the language's words for Smart Mixes (LANG_SMART_MIXES) and smart playlist (LANG_SMART_NAME); short, a few lines on the iPod photo's small screen
+  desc: Music > Smart Mixes when there are none, in the middle of the screen, wrapped into lines: what they are and how to get one, as the iPod's empty Genius Mixes page says (a genre or a decade of 50 songs or more). In the language's word for Smart Mixes (LANG_SMART_MIXES); short, a few lines on the iPod photo's small screen
   user: core
   <source>
-    *: "Smart Mixes are made for you from your library. To get one, make a smart playlist of 10 or more songs, or add 50 or more songs of a genre or a decade."
+    *: "Smart Mixes are made for you from your library. To get one, add 50 or more songs of a genre or a decade."
   </source>
   <dest>
-    *: "Os mixes intelixentes fanse para ti a partir da túa biblioteca. Para ter un, crea unha lista intelixente de 10 cancións ou máis, ou engade 50 cancións ou máis dun xénero ou dunha década."
+    *: "Os mixes intelixentes fanse para ti a partir da túa biblioteca. Para ter un, engade 50 cancións ou máis dun xénero ou dunha década."
   </dest>
   <voice>
     *: ""

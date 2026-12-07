@@ -59,10 +59,9 @@ int song_mix_remake(const char *conditions, const char *keep, bool *kept);
 /* After an Album's (after_album.c), music stopped, made unseen in the same
    room, as the current playlist, not started, and played as Smart Mixes'
    are: the mix of a line of conditions, all of its songs, as Smart Mixes'
-   own of a genre or a decade; or with list, of a smart playlist's songs as
-   its index has them now. The first place, SONG_MIX_UNMADE if it couldn't
-   be made, the list then as it was. */
-int song_mix_of(const char *conditions, const char *list);
+   own of a genre, a genre family or a decade. The first place,
+   SONG_MIX_UNMADE if it couldn't be made, the list then as it was. */
+int song_mix_of(const char *conditions);
 /* The same room's count of the library's music as smart_library_counts()
    gives it, each() the same; false if it can't be counted there */
 bool song_mix_counts(int least,

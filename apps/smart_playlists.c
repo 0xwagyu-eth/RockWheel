@@ -202,15 +202,6 @@ void smart_forget(void)
     smart_epoch++;
 }
 
-/* changes that may make a list another, beside smart_epoch's: OWN_FILE
-   written again, an index written (smart_lists_generation()) */
-static unsigned lists_changed;
-
-unsigned smart_lists_generation(void)
-{
-    return smart_epoch + lists_changed;
-}
-
 void smart_import_end(bool complete)
 {
     if (import_out.fd < 0)
@@ -1135,12 +1126,10 @@ static void own_slots_reset(void)
     for (uint32_t i = own_slot; i < SMART_KNOWN; i++)
         checked[i].known = false;
     own_listed.read = false;
-    lists_changed++;
 }
 
 void smart_index_written(const char *file)
 {
-    lists_changed++;
     const uint64_t path = itunesdb_path_hash(file);
     for (int i = 0; i < SMART_KNOWN; i++)
     {
@@ -2137,19 +2126,6 @@ void smart_own_check(void)
 bool smart_prepare(const char *file, bool files)
 {
     return run(file, files);
-}
-
-int smart_known_songs(const char *file)
-{
-    if (running || !file || !file[0] || !tagcache_finds_entries())
-        return -1;
-    off_t pos = 0;
-    bool own = false;
-    /* as run() skips it */
-    const int slot = slot_of(file, &pos, &own);
-    if (slot >= 0 && !still_known(slot))
-        return -1;
-    return lp_index_read(file, NULL, 0, NULL);
 }
 
 static long mix_making_start;

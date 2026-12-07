@@ -35,7 +35,6 @@
 #include "tagtree.h"
 #include "genres.h"
 #include "smart_playlists.h"
-#include "library_playlists.h"
 #include "smart_mix.h"
 #include "song_mix.h"
 
@@ -656,22 +655,6 @@ static int make(char *room, size_t size, int32_t seed, const char *line,
     return write_mix(room, size, n, seed, !line, after, m);
 }
 
-/* the same of a smart playlist's songs, as its index has them */
-static int make_of_list(char *room, size_t size, const char *file,
-                        struct made *m)
-{
-    room = room_aligned(room, &size);
-    if (!room)
-        return NO_SONGS;
-    struct lp_song *songs = (struct lp_song *)room;
-    const int n = lp_index_read(file, songs, size / sizeof(*songs), NULL);
-    /* each entry in place, over the songs read before it */
-    int32_t *ids = (int32_t *)room;
-    for (int i = 0; i < n; i++)
-        ids[i] = songs[i].idx;
-    return n > 0 ? write_mix(room, size, n, -1, false, false, m) : NO_SONGS;
-}
-
 bool song_mix_start(const char *path, bool after)
 {
     static struct made m;
@@ -737,21 +720,17 @@ bool song_mix_start(const char *path, bool after)
     return first >= 0;
 }
 
-/* A mix made, music stopped, the current playlist then, not started: by a
-   record's line (make()), or of a smart playlist's songs (list). Its first
-   place, *kept whether that's seed's; SONG_MIX_UNMADE if it wasn't made, the
-   list then as it was */
-static int remake(const char *line, const char *list, int32_t seed,
-                  bool whole, bool *kept)
+/* A mix made by a line of conditions (make()), music stopped, the current
+   playlist then, not started. Its first place, *kept whether that's seed's;
+   SONG_MIX_UNMADE if it wasn't made, the list then as it was */
+static int remake(const char *line, int32_t seed, bool whole, bool *kept)
 {
     static struct made m;
     *kept = false;
     size_t size = 0;
     char *room = playlist_room_lend(&size);
     int first = SONG_MIX_UNMADE;
-    if (room && (list ? make_of_list(room, size, list, &m)
-                      : make(room, size, seed, line, false, whole, &m))
-                == MADE)
+    if (room && make(room, size, seed, line, false, whole, &m) == MADE)
     {
         first = playlist_swap_mix(m.file, m.order, m.count, m.seed, m.first,
                                   m.spread, NULL);
@@ -769,16 +748,16 @@ int song_mix_remake(const char *line, const char *keep, bool *kept)
     const long found = keep && keep[0] ? tagcache_find_entry(keep) : -1;
     const int32_t seed = found >= 0 && found <= ENTRY_MAX ? found : -1;
     smart_making_begin();
-    const int first = remake(line, NULL, seed, false, kept);
+    const int first = remake(line, seed, false, kept);
     smart_making_end();
     return first;
 }
 
-int song_mix_of(const char *line, const char *list)
+int song_mix_of(const char *line)
 {
     bool kept;
     smart_making_begin_unseen();
-    const int first = remake(line, list, -1, true, &kept);
+    const int first = remake(line, -1, true, &kept);
     smart_making_end();
     return first;
 }
