@@ -45,6 +45,29 @@ void ipod_usb_cache_letters(const char *text, int font);
 bool car_screen_show(int percent);
 /* its bar again at percent, if that's another; its rectangle updated */
 void car_screen_bar(int percent);
+
+/* Updating Library's screen (root_menu.c's library_update_show()), in
+   every theme: as the car's, the library's sign in the car's place, words
+   in the place of the car's, a bar at percent, 0..100, and under it count,
+   a step's count of covers ("" or NULL none), in the theme's subline font;
+   the whole screen, the display updated. Nothing is allocated: it may be
+   drawn while music plays, for the car's work in Neo */
+void library_screen_show(const char *words, const char *count, int percent);
+/* its bar again at percent, if that's another; its rectangle updated */
+void library_screen_bar(int percent);
+/* its count again, "" or NULL none; its rows updated */
+void library_screen_count(const char *count);
+/* the count's gap under the bar, and the rows the screen's foot keeps
+   clear of it */
+#ifdef UI_220X176
+#define LIBRARY_COUNT_GAP 4
+#else
+#define LIBRARY_COUNT_GAP 6
+#endif
+#define LIBRARY_COUNT_FOOT 2
+/* how far a screen's block whose bar ends over row foot is raised for the
+   count's room in font under it: 0 for font -1, the car's screen */
+int library_count_lift(int foot, int font);
 /* a capsule h high, its ends round, from x to x + end of a track w long,
    in colour over what is there; w and h at most CAR_CAPSULE_MAX_W, _H. At
    least twice CAR_CAPSULE_ENDS(h) long, only that many columns at each of

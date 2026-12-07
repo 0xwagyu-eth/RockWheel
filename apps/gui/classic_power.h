@@ -56,18 +56,26 @@ void classic_usb_icon_redraw(int level);
 /* The car's screen while iPhone Mode's table is made: the bar with the
    name and the battery as the USB screens', the disc with the car, the
    words in font, line1 under line0 or none, and a bar at percent, 0..100,
-   under them */
+   under them. Updating Library's, library: the library's sign on the disc
+   and, under the bar, count in count_font ("" none), whose room is kept;
+   count_font -1 for the car's, which has none */
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
-                      const char *line0, const char *line1, int font, int percent);
+                      bool library, const char *line0, const char *line1, int font,
+                      int percent, const char *count, int count_font);
 /* its bar again at percent; the display's rectangle updated */
 void classic_car_bar(int percent);
 /* Classic (5G)'s, on the Video (UI_CLASSIC_5G_POWER), over its USB
    screen's title bar and ground (classic5g_power.h's classic5g_car_frame()):
-   the battery in that bar at the level, the disc with the car, the words in
-   font in black, and Now Playing's bar at percent */
-void classic5g_car_draw(int level, const char *line0, const char *line1, int font,
-                        int percent);
+   the battery in that bar at the level, the disc with the car or the
+   library's sign, the words in font in black, Now Playing's bar at percent
+   and the count under it as Classic's */
+void classic5g_car_draw(int level, bool library, const char *line0, const char *line1,
+                        int font, int percent, const char *count, int count_font);
 void classic5g_car_bar(int percent);
+/* Updating Library's count again under the bar of the screen drawn last,
+   Classic's or Classic (5G)'s, in place of the one before, "" none; the
+   display's rectangle updated */
+void classic_car_count(const char *count, int font);
 
 /* Connect to Power, Classic's in place of "Battery empty!" at a power-off
    on a battery too low for the disk: nothing is read from it, the words

@@ -723,10 +723,18 @@ void classic_usb_icon_redraw(int level)
    (5G)'s on its USB screen's title bar and white ground
    (classic5g_power.c's classic5g_car_frame()), the battery at its level in
    that bar, the same disc and car, Now Playing's bar. The car's masks and
-   Classic (5G)'s numbers are themes/tools/make_car_signs.py's */
+   Classic (5G)'s numbers are themes/tools/make_car_signs.py's.
+   Updating Library's screens (usb_screen.c's library_screen_show()) are
+   the same with the library's sign on the disc
+   (themes/tools/make_library_signs.py) and, under the bar, the count of a
+   step that counts covers, its room kept on every step */
 #include "car_signs.h"
 #if CLASSIC_CAR_DISC_R != CC_DISC_R
 #error "car_signs.h's car is for another disc: make_car_signs.py anew"
+#endif
+#include "library_signs.h"
+#if CLASSIC_LIB_DISC_R != CC_DISC_R
+#error "library_signs.h's sign is for another disc: make_library_signs.py anew"
 #endif
 
 /* a mask's pixels over the screen at x0, y0 in c, each by its alpha; lit,
@@ -748,13 +756,63 @@ static void mask_over(const unsigned char *m, int w, int h, int x0, int y0,
 }
 
 /* the car on the disc whose middle is at mx, my, front on: the line of
-   light over its roof, then its body in the connector's black */
-static void car(int mx, int my)
+   light over its roof, then its body in the connector's black; or the
+   library's sign, the light over its upper arrow, then its ink */
+static void car(int mx, int my, bool library)
 {
+    if (library)
+    {
+        mask_over(classic_lib_lit_alpha, CLASSIC_LIB_LIT_W, CLASSIC_LIB_LIT_H,
+                  mx + CLASSIC_LIB_LIT_DX, my + CLASSIC_LIB_LIT_DY, WHITE, true);
+        mask_over(classic_lib_alpha, CLASSIC_LIB_W, CLASSIC_LIB_H,
+                  mx + CLASSIC_LIB_DX, my + CLASSIC_LIB_DY, rgb(CC_CONN_INK), false);
+        return;
+    }
     mask_over(classic_car_lit_alpha, CLASSIC_CAR_LIT_W, CLASSIC_CAR_LIT_H,
               mx + CLASSIC_CAR_LIT_DX, my + CLASSIC_CAR_LIT_DY, WHITE, true);
     mask_over(classic_car_alpha, CLASSIC_CAR_W, CLASSIC_CAR_H,
               mx + CLASSIC_CAR_DX, my + CLASSIC_CAR_DY, rgb(CC_CONN_INK), false);
+}
+
+/* Updating Library's count line as last drawn: its cell's top, the box
+   its words took, which is drawn over as it changes, and whether it is on
+   Classic (5G)'s screen */
+static int count_y, count_x, count_w, count_h;
+static bool count_5g;
+
+/* the count under the bar in its font, in the ground's place of the last
+   one: in the USB screen's line under its bold one's ink, on Classic
+   (5G)'s white in its lists' values' grey */
+static void count_line(const char *count, int font)
+{
+    if (count_w > 0)
+    {
+        if (count_5g)
+            fill(count_x, count_y, count_w, count_h, WHITE);
+        else
+            ground(CC_BAR_H, count_x, count_y, count_w, count_h);
+    }
+    count_w = 0;
+    if (!count || !*count)
+        return;
+    int width;
+    font_getstringsize(count, &width, NULL, font);
+    width = MIN(width, LCD_WIDTH);
+    count_x = MAX(0, LCD_WIDTH / 2 - width / 2);
+    count_w = MIN(width, LCD_WIDTH - count_x);
+    count_h = font_get(font)->height;
+    text_centred(count, font, count_y, count_5g ? 0x666666 : CC_SUB_INK);
+}
+
+void classic_car_count(const char *count, int font)
+{
+    const int x = count_x, w = count_w, h = count_h;
+    count_line(count, font);
+    /* the rows of both, the last and the new */
+    const int x0 = w > 0 ? MIN(x, count_x) : count_x;
+    const int x1 = w > 0 ? MAX(x + w, count_x + count_w) : count_x + count_w;
+    if (x1 > x0)
+        lcd_update_rect(x0, count_y, x1 - x0, MAX(h, count_h));
 }
 
 /* Classic's bar: white on a dark track, as Updating Library's, round ended;
@@ -791,22 +849,31 @@ static void car_bar(int percent)
 }
 
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
-                      const char *line0, const char *line1, int font, int percent)
+                      bool library, const char *line0, const char *line1, int font,
+                      int percent, const char *count, int count_font)
 {
     cpu_boost(true);
     ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
     bar(0, LCD_WIDTH);
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
     icon(level);
-    disc(CC_DISC_CX, CC_DISC_CY);
-    car(CC_DISC_CX, CC_DISC_CY);
-    /* the words in the USB screens' bold line's place */
+    /* the words in the USB screens' bold line's place, all of it raised
+       where the count's room would reach the foot */
     const int h = font_get(font)->height;
-    text_centred(line0, font, CC_HEAD_TOP, CC_WORDS_INK);
+    const int bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h + CAR_BAR_GAP;
+    const int lift = library_count_lift(bar_y + CAR_BAR_H, count_font);
+    disc(CC_DISC_CX, CC_DISC_CY - lift);
+    car(CC_DISC_CX, CC_DISC_CY - lift, library);
+    text_centred(line0, font, CC_HEAD_TOP - lift, CC_WORDS_INK);
     if (line1)
-        text_centred(line1, font, CC_HEAD_TOP + h, CC_WORDS_INK);
-    car_bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h + CAR_BAR_GAP;
+        text_centred(line1, font, CC_HEAD_TOP - lift + h, CC_WORDS_INK);
+    car_bar_y = bar_y - lift;
     car_bar(percent);
+    count_5g = false;
+    count_w = 0;
+    count_y = car_bar_y + CAR_BAR_H + LIBRARY_COUNT_GAP;
+    if (count_font >= 0)
+        count_line(count, count_font);
     cpu_boost(false);
 }
 
@@ -897,8 +964,8 @@ static void c5g_track(int percent)
             put(x0 + x, y0 + y, &c5g_fill_tile[3 * (y * C5G_FILL_PERIOD + x % C5G_FILL_PERIOD)]);
 }
 
-void classic5g_car_draw(int level, const char *line0, const char *line1, int font,
-                        int percent)
+void classic5g_car_draw(int level, bool library, const char *line0, const char *line1,
+                        int font, int percent, const char *count, int count_font)
 {
     cpu_boost(true);
     c5g_battery(level);
@@ -906,15 +973,22 @@ void classic5g_car_draw(int level, const char *line0, const char *line1, int fon
     const int lines = line1 ? 2 : 1;
     const int block = 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP
                       + (int)ARRAYLEN(c5g_end_rows);
-    const int top = C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2;
+    int top = C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2;
+    top -= library_count_lift(top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height
+                      + C5G_TRACK_GAP + (int)C5G_TRACK_ROWS, count_font);
     disc(LCD_WIDTH / 2, top + CC_DISC_R);
-    car(LCD_WIDTH / 2, top + CC_DISC_R);
+    car(LCD_WIDTH / 2, top + CC_DISC_R, library);
     const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
     text_centred(line0, font, words, 0x000000);
     if (line1)
         text_centred(line1, font, words + pf->height, 0x000000);
     c5g_track_y = top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height + C5G_TRACK_GAP;
     c5g_track(percent);
+    count_5g = true;
+    count_w = 0;
+    count_y = c5g_track_y + (int)C5G_TRACK_ROWS + LIBRARY_COUNT_GAP;
+    if (count_font >= 0)
+        count_line(count, count_font);
     cpu_boost(false);
 }
 

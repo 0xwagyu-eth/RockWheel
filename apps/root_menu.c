@@ -2036,9 +2036,11 @@ static const char *update_words;
 static int shown_percent;
 static long shown_at;
 
-/* The bar under the boot logo, which stays where the iPod draws it, and the
-   step's words under the bar: close enough for the covers' count to fit
-   under them on the iPod photo's screen too, the same for every step */
+/* Without a theme's own screen (no USB_IPOD_IDENTITY), the bar under the
+   boot logo, which stays where the iPod draws it, and the step's words
+   under the bar: close enough for the covers' count to fit under them on
+   the iPod photo's screen too, the same for every step. Not Enough Space's
+   words come where that bar is, under the logo */
 #if LCD_HEIGHT >= 240
 #define UPDATE_BAR_GAP  18
 #define UPDATE_TEXT_GAP 8
@@ -2047,7 +2049,7 @@ static long shown_at;
 #define UPDATE_TEXT_GAP 7
 #endif
 
-/* The count under the words of a step that makes covers: by album for the
+/* The count shown on a step that makes covers: by album for the
    import's slides, under Preparing Covers, and for the lists' covers; by
    song, then by album, for the covers of songs without the computer's.
    Each step's own, from its start, as the bar is. Shown while it is set,
@@ -2101,8 +2103,19 @@ static void screen_light_end(bool held_before)
         screen_light_let_go();
 }
 
-/* the screen with this step and how far it is: drawn for a change, and every
-   second as the theme's backdrop can come back meanwhile */
+/* The screen with this step and how far it is: drawn whole for a step's
+   words, and again after a while as the theme's backdrop can come back
+   meanwhile; its bar and its count alone as they move. On the iPods it is
+   the theme's own (usb_screen.c's library_screen_show()), as its USB
+   screen is, drawn whole again after ten seconds rather than one: Classic's
+   ground and disc are worked out pixel by pixel, which the update would
+   wait for each time */
+#ifdef USB_IPOD_IDENTITY
+#define LIBRARY_SHOWN_AGAIN (10 * HZ)
+#else
+#define LIBRARY_SHOWN_AGAIN HZ
+#endif
+
 static void library_update_show(const char *text, int percent)
 {
     if (update_words)
@@ -2119,7 +2132,7 @@ static void library_update_show(const char *text, int percent)
         snprintf(count, sizeof(count), form, count_done, count_total);
     }
     const bool same_screen = text == shown_text
-        && TIME_BEFORE(current_tick, shown_at + HZ);
+        && TIME_BEFORE(current_tick, shown_at + LIBRARY_SHOWN_AGAIN);
     /* the count drawn as the bar moves, else four times a second: a draw for
        each of thousands of songs or slides held up the step */
     const bool count_due = strcmp(count, shown_count)
@@ -2137,6 +2150,17 @@ static void library_update_show(const char *text, int percent)
         count_at = current_tick;
     }
 
+#ifdef USB_IPOD_IDENTITY
+    if (same_screen)
+    {
+        /* its many small steps were a good part of the update's time */
+        library_screen_bar(percent);
+        if (count_due)
+            library_screen_count(count);
+        return;
+    }
+    library_screen_show(text, count, percent);
+#else
     /* 140 px on the iPod Video's screen, 96 on the iPod photo's */
     const int bar_w = LCD_WIDTH * 7 / 16, bar_h = 6;
     lcd_set_viewport(NULL);
@@ -2222,6 +2246,7 @@ static void library_update_show(const char *text, int percent)
     lcd_putsxy((LCD_WIDTH - w) / 2, text_y, text);
     lcd_set_drawmode(DRMODE_SOLID);
     lcd_update();
+#endif
     backlight_on();
     screen_light_hold();
 }
@@ -2540,7 +2565,7 @@ static void library_no_space_show(void)
     int w, h;
     lcd_setfont(FONT_UI);
     lcd_getstringsize(title, &w, &h);
-    /* where Updating Library's bar is, the logo higher for more lines */
+    /* where the bar under the logo is, the logo higher for more lines */
 #ifdef STOCK_BOOT_LOGO
     int y = MIN(STOCK_BOOT_LOGO_Y + BMPHEIGHT_bootlogo + UPDATE_BAR_GAP,
                 LCD_HEIGHT - 8 - (n + 1) * h - 4);
@@ -2757,8 +2782,8 @@ static void steps_note(void)
 }
 
 /* After a sync the database takes in the new songs before the menu shows,
- * as a stock iPod has them as soon as it starts: the boot logo stays, with
- * the step and how far that is under it, until it's done. Menu left it to
+ * as a stock iPod has them as soon as it starts: Updating Library's
+ * screen shows the step and how far that is until it's done. Menu left it to
  * finish behind the menu, where it took the memory of music started then,
  * which stopped, and the caches made here weren't. */
 /* the boot's own, set by root_menu() for it: not one within it, as after USB */

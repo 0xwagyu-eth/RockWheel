@@ -111,7 +111,7 @@ bool library_check_after_usb(void);
    only says that it still works */
 void library_update_progress(int done, int total);
 void library_update_covers_progress(int done, int total);
-/* the covers' count under the step's words: songs, or albums, done of
+/* the covers' count on the step's screen: songs, or albums, done of
    total; none for a total of 0 */
 void library_update_covers_count(int done, int total, bool songs);
 /* USB or power off, come meanwhile: answered once Updating Library is over */

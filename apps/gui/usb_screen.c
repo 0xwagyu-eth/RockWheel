@@ -711,11 +711,18 @@ static void classic_usb_draw_screen(void)
    their place without a change here: Modern's of any size, placed with the
    words; Neo's in its USB sign's place, no taller than that sign, as the
    words under it stay where its USB screen has them. Neo's, while it has
-   none (NEO_CAR_W 0), leaves its screen to Updating Library's. Drawn while
-   music may play: nothing is allocated */
+   none (NEO_CAR_W 0), leaves its screen to Updating Library's.
+   Updating Library's screen (library_screen_show()) is the car's with the
+   library's sign in the car's place (themes/tools/make_library_signs.py),
+   the step's words, and under the bar the count of a step that counts
+   covers, in the theme's subline font as before and its values' colour:
+   the count's room kept on every step, the block raised where that room
+   would reach the screen's foot, so nothing moves as a count comes or
+   goes. Drawn while music may play: nothing is allocated */
 #include "car_signs.h"
 #include "car_modern_sign.h"
 #include "car_neo_sign.h"
+#include "library_signs.h"
 
 /* the words in FONT_UI, on the photo in its smaller one where FONT_UI is
    wider than the room; where neither fits, two lines of FONT_UI broken at
@@ -743,6 +750,23 @@ struct car_words
 };
 
 static int car_percent, car_bar_y;
+/* the screen drawn last has the library's sign, else the car */
+static bool sign_library;
+
+/* Updating Library's count: its font, -1 on the car's screen, which has
+   none; its line's top, the box its words took as last drawn, which is
+   drawn over as it changes, their colour and the ground's */
+static int count_font = -1;
+static int count_y, count_x, count_w;
+static unsigned count_ink, count_ground;
+
+int library_count_lift(int foot, int font)
+{
+    if (font < 0)
+        return 0;
+    const int height = font_get(font)->height;
+    return MAX(0, foot + LIBRARY_COUNT_GAP + height - (LCD_HEIGHT - LIBRARY_COUNT_FOOT));
+}
 
 static int car_width(const char *text, int font)
 {
@@ -751,9 +775,33 @@ static int car_width(const char *text, int font)
     return width;
 }
 
-static void car_words_fit(struct car_words *w)
+/* the count under the bar, in place of the last: the ground over that
+   one's words, then these, if any */
+static void count_draw(struct screen *screen, const char *count)
 {
-    const char *const words = str(LANG_CAR_PREPARING);
+    screen->set_drawmode(DRMODE_SOLID);
+    if (count_w > 0)
+    {
+        screen->set_foreground(count_ground);
+        screen->fillrect(count_x, count_y, count_w, font_get(count_font)->height);
+    }
+    count_w = 0;
+    if (count_font < 0 || !count || !*count)
+        return;
+    const int width = car_width(count, count_font);
+    count_x = MAX(0, (LCD_WIDTH - width) / 2);
+    count_w = MIN(width, LCD_WIDTH - count_x);
+    screen->set_drawmode(DRMODE_FG);
+    screen->set_foreground(count_ink);
+    screen->setfont(count_font);
+    screen->putsxy((LCD_WIDTH - width) / 2, count_y, count);
+    screen->set_drawmode(DRMODE_SOLID);
+}
+
+/* the words laid out: "Preparing Car Connection", or Updating Library's
+   step's */
+static void car_words_fit(struct car_words *w, const char *words)
+{
     w->font = FONT_UI;
     w->lines = 1;
     strmemccpy(w->line[0], words, sizeof(w->line[0]));
@@ -958,19 +1006,26 @@ static void modern_car_draw(struct screen *screen, const struct car_words *words
                      MODERN_USB_BATTERY_X, MODERN_USB_BATTERY_Y, classic_usb_level(), -1,
                      look->colour[UI_COLOUR_TEXT]);
     /* the car's ink with a clear row over and under it, as its round-3b
-       canvas placed it */
-    const int top = MODERN_USB_STATUS + 1, car_h = MODERN_CAR_H + 2;
+       canvas placed it; the library's sign as it */
+    const unsigned char *const sign = sign_library ? modern_lib_alpha : modern_car_alpha;
+    const int sign_w = sign_library ? MODERN_LIB_W : MODERN_CAR_W;
+    const int sign_h = sign_library ? MODERN_LIB_H : MODERN_CAR_H;
+    const int top = MODERN_USB_STATUS + 1, car_h = sign_h + 2;
     const int block = car_h + MODERN_USB_TEXT_GAP + car_words_h(words) + CAR_BAR_GAP
                       + CAR_CAPSULE_H;
-    const int car_y = top + (LCD_HEIGHT - top - block) / 2;
+    int car_y = top + (LCD_HEIGHT - top - block) / 2;
+    car_y -= library_count_lift(car_y + block, count_font);
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(look->colour[UI_COLOUR_QUIET]);
-    lcd_alpha_bitmap_part(modern_car_alpha, 0, 0, MODERN_CAR_W, (LCD_WIDTH - MODERN_CAR_W) / 2,
-                          car_y + 1, MODERN_CAR_W, MODERN_CAR_H);
+    lcd_alpha_bitmap_part(sign, 0, 0, sign_w, (LCD_WIDTH - sign_w) / 2,
+                          car_y + 1, sign_w, sign_h);
     const int words_y = car_y + car_h + MODERN_USB_TEXT_GAP;
     car_words_draw(screen, words, words_y, look->colour[UI_COLOUR_TEXT]);
     car_bar_y = words_y + car_words_h(words) + CAR_BAR_GAP;
     modern_car_bar();
+    count_y = car_bar_y + CAR_CAPSULE_H + LIBRARY_COUNT_GAP;
+    count_ink = look->colour[UI_COLOUR_VALUE];
+    count_ground = look->colour[UI_COLOUR_GROUND];
 }
 
 /* Dieter's: the car in ink in the sign's place, the words in theirs, and
@@ -1019,23 +1074,41 @@ static void dieter_car_draw(struct screen *screen, const struct car_words *words
     car_battery_fill(dieter_usb_battery_alpha, DIETER_USB_BATTERY_W, DIETER_GLYPH_H,
                      DIETER_GLYPH_H, 0, DIETER_USB_BATTERY_X, battery_y, classic_usb_level(),
                      dieter_usb_strip(dark), ui_colour(UI_COLOUR_TEXT));
-    screen->set_drawmode(DRMODE_FG);
-    screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
-    lcd_alpha_bitmap_part(dieter_car_alpha, 0, 0, DIETER_CAR_W,
-                          (LCD_WIDTH - DIETER_CAR_CANVAS) / 2 + DIETER_CAR_X,
-                          LCD_HEIGHT * 44 / 100 - DIETER_CAR_CANVAS / 2 + DIETER_CAR_Y,
-                          DIETER_CAR_W, DIETER_CAR_H);
     int words_y = LCD_HEIGHT * 72 / 100;
     if (words->lines > 1)
         words_y -= font_get(words->font)->height / 2;
+    const int lift = library_count_lift(words_y + car_words_h(words) + CAR_BAR_GAP
+                                        + DIETER_CAR_SEGMENT_H, count_font);
+    words_y -= lift;
+    screen->set_drawmode(DRMODE_FG);
+    screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
+    const int canvas_y = LCD_HEIGHT * 44 / 100 - lift;
+    if (sign_library)
+        lcd_alpha_bitmap_part(dieter_lib_alpha, 0, 0, DIETER_LIB_W,
+                              (LCD_WIDTH - DIETER_LIB_CANVAS) / 2 + DIETER_LIB_X,
+                              canvas_y - DIETER_LIB_CANVAS / 2 + DIETER_LIB_Y,
+                              DIETER_LIB_W, DIETER_LIB_H);
+    else
+        lcd_alpha_bitmap_part(dieter_car_alpha, 0, 0, DIETER_CAR_W,
+                              (LCD_WIDTH - DIETER_CAR_CANVAS) / 2 + DIETER_CAR_X,
+                              canvas_y - DIETER_CAR_CANVAS / 2 + DIETER_CAR_Y,
+                              DIETER_CAR_W, DIETER_CAR_H);
     car_words_draw(screen, words, words_y, ui_colour(UI_COLOUR_TEXT));
     car_bar_y = words_y + car_words_h(words) + CAR_BAR_GAP;
     dieter_car_bar();
+    count_y = car_bar_y + DIETER_CAR_SEGMENT_H + LIBRARY_COUNT_GAP;
+    count_ink = ui_colour(UI_COLOUR_VALUE);
+    count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
-/* Neo's, once it has a car: its USB screen's places for the car and the
-   words, the accent's capsule under them; on the photo the three one block
-   in the middle of the rows under the hairline, as its sign and words are */
+/* Neo's, once it has a car, and Updating Library's: its USB screen's
+   places for the sign and the words, the accent's capsule under them; on
+   the photo the three one block in the middle of the rows under the
+   hairline, as its sign and words are */
+#if NEO_LIB_W != NEO_USB_USB_W || NEO_LIB_H != NEO_USB_USB_H \
+    || DIETER_LIB_CANVAS != DIETER_USB_W
+#error "library_signs.h is for other USB signs: make_library_signs.py anew"
+#endif
 static void neo_car_bar(void)
 {
     const bool dark = global_settings.dark_theme;
@@ -1073,7 +1146,16 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
     car_y -= (extra + 1) / 2;
     words_y -= (extra + 1) / 2;
 #endif
-    line_draw_note(neo_car_alpha, NEO_CAR_W, NEO_CAR_H, (LCD_WIDTH - NEO_CAR_W) / 2, car_y);
+    const int lift = library_count_lift(words_y + car_words_h(words) + CAR_BAR_GAP
+                                        + NEO_CAR_BAR_H, count_font);
+    car_y -= lift;
+    words_y -= lift;
+    /* the library's sign is of its USB sign's canvas, in that sign's place */
+    if (sign_library)
+        line_draw_note(neo_lib_alpha, NEO_LIB_W, NEO_LIB_H, (LCD_WIDTH - NEO_LIB_W) / 2, car_y);
+    else
+        line_draw_note(neo_car_alpha, NEO_CAR_W, NEO_CAR_H, (LCD_WIDTH - NEO_CAR_W) / 2,
+                       car_y);
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(neo_usb_font);
@@ -1081,13 +1163,16 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
     car_words_draw(screen, words, words_y, ui_colour(UI_COLOUR_TEXT));
     car_bar_y = words_y + car_words_h(words) + CAR_BAR_GAP;
     neo_car_bar();
+    count_y = car_bar_y + NEO_CAR_BAR_H + LIBRARY_COUNT_GAP;
+    count_ink = ui_colour(UI_COLOUR_VALUE);
+    count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
-bool car_screen_show(int percent)
+/* the car's screen or Updating Library's, by sign_library: the theme's
+   whole screen with text's words, the bar at percent and the count */
+static void sign_screen_show(const char *text, int percent, const char *count)
 {
     const int theme = global_settings.ui_theme;
-    if (theme == UI_THEME_NEO && !NEO_CAR_W)
-        return false;
     struct screen *screen = &screens[SCREEN_MAIN];
     /* the whole screen's, not aligned right in Arabic or Hebrew: its places
        are the same in every language */
@@ -1099,35 +1184,90 @@ bool car_screen_show(int percent)
     ipod_usb_name = itunesdb_device_name();
 #endif
     car_percent = MIN(MAX(percent, 0), 100);
+    count_font = -1;
+    if (sign_library)
+    {
+        count_font = font_find(ui_font_file(UI_FONT_SUBLINE));
+        if (count_font < 0)
+            count_font = FONT_UI;
+    }
+    count_w = 0;
     struct car_words words;
-    car_words_fit(&words);
+    car_words_fit(&words, text);
     const char *const line1 = words.lines > 1 ? words.line[1] : NULL;
-    if (theme == UI_THEME_MODERN)
-        modern_car_draw(screen, &words);
-    else if (theme == UI_THEME_DIETER)
-        dieter_car_draw(screen, &words);
-    else if (theme == UI_THEME_NEO)
-        neo_car_draw(screen, &words);
+    if (theme == UI_THEME_MODERN || theme == UI_THEME_DIETER || theme == UI_THEME_NEO)
+    {
+        if (theme == UI_THEME_MODERN)
+            modern_car_draw(screen, &words);
+        else if (theme == UI_THEME_DIETER)
+            dieter_car_draw(screen, &words);
+        else
+            neo_car_draw(screen, &words);
+        count_draw(screen, count);
+    }
 #ifdef UI_CLASSIC_5G_POWER
     else if (classic5g_power())
     {
         /* its USB screen's title bar with the name, and its ground */
         classic5g_usb_prepare();
         classic5g_car_frame(classic5g_usb_name, FONT_UI);
-        classic5g_car_draw(classic_usb_level(), words.line[0], line1, words.font,
-                           car_percent);
+        classic5g_car_draw(classic_usb_level(), sign_library, words.line[0], line1,
+                           words.font, car_percent, count, count_font);
     }
 #endif
     else
     {
         classic_usb_prepare();
         classic_car_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
-                         classic_usb_level(), words.line[0], line1, words.font, car_percent);
+                         classic_usb_level(), sign_library, words.line[0], line1, words.font,
+                         car_percent, count, count_font);
     }
     screen->set_drawmode(DRMODE_SOLID);
     screen->setfont(FONT_UI);
     screen->update();
+}
+
+bool car_screen_show(int percent)
+{
+    if (global_settings.ui_theme == UI_THEME_NEO && !NEO_CAR_W)
+        return false;
+    sign_library = false;
+    sign_screen_show(str(LANG_CAR_PREPARING), percent, NULL);
     return true;
+}
+
+void library_screen_show(const char *words, const char *count, int percent)
+{
+    sign_library = true;
+    sign_screen_show(words, percent, count);
+}
+
+void library_screen_bar(int percent)
+{
+    car_screen_bar(percent);
+}
+
+void library_screen_count(const char *count)
+{
+    if (!sign_library)
+        return;
+    lcd_set_viewport(NULL);
+    const int theme = global_settings.ui_theme;
+    if (theme == UI_THEME_MODERN || theme == UI_THEME_DIETER || theme == UI_THEME_NEO)
+    {
+        struct screen *screen = &screens[SCREEN_MAIN];
+        const int x = count_x, w = count_w;
+        count_draw(screen, count);
+        /* the rows of both, the last and the new */
+        const int x0 = w > 0 ? MIN(x, count_x) : count_x;
+        const int x1 = w > 0 ? MAX(x + w, count_x + count_w) : count_x + count_w;
+        if (x1 > x0)
+            lcd_update_rect(x0, count_y, x1 - x0, font_get(count_font)->height);
+        screen->setfont(FONT_UI);
+    }
+    else
+        classic_car_count(count, count_font);
+    lcd_set_drawmode(DRMODE_SOLID);
 }
 
 void car_screen_bar(int percent)
