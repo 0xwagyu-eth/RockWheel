@@ -1,0 +1,100 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+#ifndef _MENU_SLIDESHOW_H_
+#define _MENU_SLIDESHOW_H_
+
+#include <stdbool.h>
+#include "config.h"
+#include "menu_cover.h"
+
+struct viewport;
+struct screen;
+
+/* Classic (7G)'s Music pane, as a stock iPod classic's: the albums' 240 px
+   pictures one after another behind the pane, each panning across 49.5 px
+   in half-pixel steps, then a cross-fade to the next, in a random order.
+   Its index of the pictures is made at Updating Library; its two pictures'
+   memory is taken with the theme, only without music. */
+#ifdef HAVE_MENU_SLIDESHOW
+
+/* The index, at Updating Library: whether it's to be made again, as the
+   database, its albums or their covers changed; made, by the albums' covers
+   (album_header_cover_song()), whatever the theme; and the covers changed
+   (list_covers_forget()), made again at the next Updating Library */
+bool menu_slideshow_stale(void);
+void menu_slideshow_make(void (*progress)(int done, int total),
+                         bool (*go_on)(void));
+void menu_slideshow_forget(void);
+
+/* %?LP: it has a picture to show, the pane drawn with it; asked, as the
+   pane shows Music, its first picture is read */
+bool menu_slideshow_shows(void);
+/* after the skin drew the viewport labelled "slideshow" whole: the frame
+   of now in it, and the pane's place for the steps */
+void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
+                         const char *label);
+
+/* For menu_cover.c, whose scroll thread's hook, COP and reader it goes by:
+   its pictures' memory as the theme and Album Art have it, taken only
+   without music (the UI's thread); whether it's held; the hook's look, a
+   step when one's due, the ticks until the next look; the step due as a
+   list's frame is drawn, as menu_cover_frame_step(); no step until drawn
+   again; whether vp is its viewport, which is hidden, and its place; and
+   the reader's part */
+void menu_slideshow_memory(void);
+bool menu_slideshow_held(void);
+long menu_slideshow_tick(void);
+void menu_slideshow_frame_step(void);
+void menu_slideshow_stop(void);
+bool menu_slideshow_hidden(const struct viewport *vp);
+bool menu_slideshow_area(int *x0, int *y0, int *x1, int *y1);
+bool menu_slideshow_to_read(void);
+void menu_slideshow_read(void);
+void menu_slideshow_read_cancel(void);
+
+/* menu_cover.c's, for it: a frame drawn in the pane x0 to x1, y0 to y1,
+   sent to the display as Moving Cover's steps are; drawn on the UI's
+   thread, the list's shadow over it again; whether the step before is
+   sent; the CPU at 80 MHz while it moves; flash, or a disk that spins on;
+   a thread slot for the reader beside the COP's; the pane on the screen */
+void menu_cover_send_pane(int x0, int y0, int x1, int y1, long show_at);
+void menu_cover_pane_anew(int x0, int y0, int x1, int y1);
+bool menu_cover_send_free(void);
+void menu_cover_boost(bool on);
+bool menu_cover_disk_free(void);
+bool menu_cover_reader_slot(void);
+bool menu_cover_pane_shown(void);
+
+#else
+static inline bool menu_slideshow_stale(void) { return false; }
+static inline void menu_slideshow_make(void (*progress)(int done, int total),
+                                       bool (*go_on)(void))
+{
+    (void)progress; (void)go_on;
+}
+static inline void menu_slideshow_forget(void) {}
+static inline bool menu_slideshow_shows(void) { return false; }
+static inline void menu_slideshow_draw(struct screen *display,
+                                       const struct viewport *vp,
+                                       const char *label)
+{
+    (void)display; (void)vp; (void)label;
+}
+#endif
+
+#endif /* _MENU_SLIDESHOW_H_ */

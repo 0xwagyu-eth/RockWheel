@@ -97,6 +97,7 @@
 #include "album_years.h"
 #include "list_covers.h"
 #include "artist_rows.h"
+#include "gui/skin_engine/menu_slideshow.h"
 #include "usb_iap2.h"
 #endif
 #include "usb_screen.h"
@@ -2918,7 +2919,8 @@ static bool library_update_screen(const char *words)
     /* and the covers of the lists' rows, made of Cover Flow's slides, and the
        artists' rows, of those covers */
     const bool row_covers_stale = phase == TAGCACHE_IMPORT_NONE
-                                  && (list_covers_stale() || artist_rows_stale());
+                                  && (list_covers_stale() || artist_rows_stale()
+                                      || menu_slideshow_stale());
 #else
     const bool covers_stale = false;
     const bool row_covers_stale = false;
@@ -2997,7 +2999,8 @@ static bool library_update_screen(const char *words)
        Cover Flow's plugin above, which may have made some again */
     if (phase == TAGCACHE_IMPORT_NONE && !held_event && !no_space
         && album_years_ready() && (row_covers_stale || list_covers_stale()
-                                   || artist_rows_stale()))
+                                   || artist_rows_stale()
+                                   || menu_slideshow_stale()))
     {
         library_update_count(UPDATE_COUNT_NONE, 0, 0);
         library_update_show(str(LANG_UPDATING_LIBRARY), 0);
@@ -3010,6 +3013,11 @@ static bool library_update_screen(const char *words)
         if (!held_event && artist_rows_stale())
             artist_rows_make(library_update_covers_progress,
                              library_playlists_go_on);
+        /* and Classic (7G)'s slideshow's index of the albums' pictures,
+           whatever the theme, for it to show them at once when chosen */
+        if (!held_event && menu_slideshow_stale())
+            menu_slideshow_make(library_update_covers_progress,
+                                library_playlists_go_on);
         step_end(STEP_ROW_COVERS);
     }
 #endif

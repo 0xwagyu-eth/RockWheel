@@ -1004,11 +1004,17 @@ static void tree_set_width(void)
     bool wide;
 #ifdef HAVE_TAGCACHE
     if (*tc.dirfilter == SHOW_ID3DB)
+    {
 #ifdef UI_MAIN_MENU_PANE
         wide = true;
 #else
         wide = tc.dirlevel > 0;
+        /* Music's menu has the main menu's Music row's panel, as stock 2.0.5
+           has its slideshow there: a theme's %LS with that option, Classic
+           (7G)'s; with fewer it shows its last, as for no panel */
+        menu_set_selected_panel(wide ? MENU_PANEL_NONE : MENU_PANEL_MUSIC);
 #endif
+    }
     else
 #endif
     if (*tc.dirfilter == SHOW_M3U)
@@ -2445,6 +2451,7 @@ int rockbox_browse(struct browse_context *browse)
     /* the lists' width set by tree_set_width(), back as it was on leaving,
        also straight from deep in Music to the main menu or Now Playing */
     const bool was_wide = menu_wide();
+    const enum menu_panel was_panel = menu_selected_panel();
     int *prev_dirfilter = tc.dirfilter;
     tc.dirfilter = &dirfilter;
     tc.sort_dir = global_settings.sort_dir;
@@ -2558,6 +2565,7 @@ int rockbox_browse(struct browse_context *browse)
 
     tc.is_browsing = false;
     tc.dirfilter = prev_dirfilter; /* Bugfix restore dirfilter*/
+    menu_set_selected_panel(was_panel);
     if (menu_wide() != was_wide)
     {
         if (ret_val == GO_TO_WPS || ret_val == GO_TO_PREVIOUS_MUSIC)

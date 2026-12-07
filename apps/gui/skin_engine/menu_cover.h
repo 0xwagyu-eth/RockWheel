@@ -65,6 +65,13 @@ static inline void menu_cover_resume_look(void) {}
 #ifdef UI_MENU_PANE
 #define HAVE_MOVING_COVER
 #endif
+/* Classic (7G)'s slideshow in the Music pane (menu_slideshow.h): on the
+   Video, its pictures read and sent as the sharp cover's and Moving Cover's
+   are */
+#if defined(HAVE_MOVING_COVER) && defined(HAVE_JPEG) && defined(HAVE_TAGCACHE) \
+    && defined(UI_THEME_HAS_CLASSIC_7G)
+#define HAVE_MENU_SLIDESHOW
+#endif
 
 /* the setting, at boot too */
 void menu_cover_changed(bool on);

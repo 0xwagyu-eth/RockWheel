@@ -317,6 +317,10 @@ static const struct tag_info legal_tags[] =
     /* %?LK<the time|the title>: the time once the screen's name has shown
        2 s with Time in Title on, as a stock iPod classic (apps/gui/title_time.c) */
     TAG(SKIN_TOKEN_TITLE_TIME,            "LK" , "", SKIN_REFRESH_DYNAMIC),
+    /* %?LP<%Vd(the slideshow)|the pane without>: Music's pane, as a stock
+       iPod classic's, has its slideshow's picture to show, Classic (7G)'s
+       (apps/gui/skin_engine/menu_slideshow.c) */
+    TAG(SKIN_TOKEN_MENU_SLIDESHOW,        "LP" , "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_TEXT,       "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_ROW,         "LR", "",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_COLUMN,      "LC", "",  SKIN_REFRESH_DYNAMIC),

@@ -59,6 +59,7 @@
 #include "cover_caution.h"
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
 #include "pane_clock.h"
+#include "menu_slideshow.h"
 #endif
 
 #define MAX_LINE 1024
@@ -1198,7 +1199,10 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         {
             const char *vplabel = SKINOFFSETTOPTR(skin_buffer, skin_viewport->label);
             if (vplabel)
+            {
                 pane_clock_draw(display, &skin_viewport->vp, vplabel);
+                menu_slideshow_draw(display, &skin_viewport->vp, vplabel);
+            }
         }
 #endif
 #if CONFIG_TUNER

@@ -549,6 +549,9 @@ struct ui_theme {
     bool own_angled_cover;
     /* how its cover is turned; NULL for Classic's */
     const struct ui_cover_angle *cover_angle;
+    /* its Music pane shows the albums' pictures one after another
+       (menu_slideshow.h), the memory of two taken with the theme */
+    bool pane_slideshow;
     const char *font[UI_FONT_COUNT]; /* files, with their folder */
     short metric[UI_METRIC_COUNT];
     unsigned scrollbar_thumb[UI_SCROLLBAR_THUMB_STEPS]; /* across it */
@@ -671,6 +674,8 @@ bool ui_theme_scrollbar_kinds(void);
 /* whether Now Playing's cover is turned: by the theme's own Angled Cover
    where it has one (own_angled_cover), never where its cover is flat */
 bool ui_theme_angled_cover(void);
+/* whether the theme's Music pane is the slideshow (pane_slideshow) */
+bool ui_theme_slideshow(void);
 /* Now Playing's tone in a theme that has one: the hue of the playing
    track's cover on the whole screen, its surfaces and small text tinted with
    or without Tinted Background; a negative hue for the user's colour again.

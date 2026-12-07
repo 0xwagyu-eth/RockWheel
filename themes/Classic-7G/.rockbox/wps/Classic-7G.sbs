@@ -9,7 +9,7 @@
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%Vd(playpw)|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%Vd(playw)>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%Vd(tpnh)%Vd(moonph)|%Vd(tph)>%Vd(levelh)%Vd(playph)|%?nN<%Vd(tnh)%Vd(moonh)|%Vd(th)>%Vd(playh)>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(note)%Vd(count)|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiofreq)>>>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiofreq)>>>
 %Vi(wide,0,20,320,220,1)%Vf(000000)%Vb(FFFFFF)
 %Vi(half,0,20,160,220,1)%Vf(000000)%Vb(FFFFFF)
 %XW(Wide Backdrop.bmp)
@@ -100,6 +100,8 @@
 %xd(R)
 %Vl(radiofreq,166,179,148,24,1)%Vf(ffffff)
 %ac%tf MHz
+# Music: the slideshow of the albums' pictures, or the note and the songs without any
+%Vl(slideshow,160,0,160,240,-)
 # the note, with the library's songs under it while nothing plays
 %xl(n,Note Icon.bmp,0,0)
 %Vl(note,186,48,98,108,-)

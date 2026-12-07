@@ -372,6 +372,8 @@ enum skin_token_type {
     SKIN_TOKEN_LIST_TITLE_FITS,
     /* the title bar shows the time now, by Time in Title (%LK) */
     SKIN_TOKEN_TITLE_TIME,
+    /* the Music pane's slideshow has a picture to show (%LP) */
+    SKIN_TOKEN_MENU_SLIDESHOW,
 };
 
 /*

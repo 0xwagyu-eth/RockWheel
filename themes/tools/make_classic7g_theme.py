@@ -414,6 +414,10 @@ def pane_lines():
     out += ['# the radio: its icon and the frequency',
             '%xl(R,Radio Icon.bmp,0,0)', '%%Vl(radioicon,%d,%d,%d,%d,-)' % (rx0, ry0, rx1 - rx0, ry1 - ry0),
             '%xd(R)', text_vp('radiofreq', 166, 185, 148, LIST, 1, PANE_TEXT), '%ac%tf MHz']
+    # Music: the albums' pictures one after another, panning behind the pane, drawn by the firmware into the
+    # viewport labelled slideshow (apps/gui/skin_engine/menu_slideshow.c)
+    out += ['# Music: the slideshow of the albums\' pictures, or the note and the songs without any',
+            '%Vl(slideshow,160,0,160,240,-)']
     # the note: nothing playing, or a song without a cover
     nx0, ny0, nx1, ny1 = NOTE.BOX
     out += ['# the note, with the library\'s songs under it while nothing plays',
@@ -440,11 +444,11 @@ def pane_lines():
 DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
 NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>'
 RADIO_PANE = '%Vd(radioicon)%Vd(radiofreq)'
-# by the row (%LS): Settings, Extras, Photos, Radio, Music, Shuffle Songs; any other row the song playing, or the
-# note and the library's songs
+# by the row (%LS): Settings, Extras, Photos, Radio, Music (its slideshow, or without a picture the note and the
+# library's songs), Shuffle Songs; any other row the song playing, or the note and the library's songs
 PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)'
                '|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|' + RADIO_PANE +
-               '|%Vd(note)%Vd(count)|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)'
+               '|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)'
                '|%?mp<%Vd(note)%Vd(count)|' + '|'.join([NP_PANE] * 6) + '|' + RADIO_PANE + '|' + RADIO_PANE +
                '>>>')
 # Time in Title: the time in the title's place 2 s after the screen's name (title_time.c), 12 hours as stock's

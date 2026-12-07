@@ -590,8 +590,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        over it as Classic's; its Now Playing pane a small cover, the skin's
        alone. A setting's value in stock's blue; no Colour row, nor colours
        of the cover. Now Playing's cover turned as stock's, with an Angled
-       Cover of its own that is on at first. Its dark look is its light one
-       (CLASSIC7G_LOOK) */
+       Cover of its own that is on at first. Its Music pane the albums'
+       pictures one after another, as stock's. Its dark look is its light
+       one (CLASSIC7G_LOOK) */
     [UI_THEME_CLASSIC_7G] = {
         .look = {
             CLASSIC7G_LOOK,
@@ -601,6 +602,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .selector_bevel = true,
         .own_angled_cover = true,
         .cover_angle = &classic7g_angle,
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
@@ -2283,6 +2285,11 @@ const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void)
 bool ui_theme_scrollbar_kinds(void)
 {
     return ui_theme_current()->metric[UI_METRIC_SCROLLBAR_FADE];
+}
+
+bool ui_theme_slideshow(void)
+{
+    return ui_theme_current()->pane_slideshow;
 }
 
 bool ui_theme_angled_cover(void)

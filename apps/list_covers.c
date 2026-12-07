@@ -59,6 +59,7 @@
 #include "library_playlists.h"
 #include "artist_rows.h"
 #include "gui/cover_caution.h"
+#include "gui/skin_engine/menu_slideshow.h"
 
 #ifdef ITUNESDB_HAVE_ART
 
@@ -599,6 +600,8 @@ void list_covers_forget(void)
        collages chosen again, an album's cover found or gone */
     close(open(COVERS_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
     lp_covers_changed();
+    /* and the slideshow's albums with a picture */
+    menu_slideshow_forget();
 }
 
 /* an album's slot in the file, -1 for none or none known, as with the file

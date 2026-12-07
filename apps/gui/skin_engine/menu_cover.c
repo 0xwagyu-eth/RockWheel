@@ -56,6 +56,7 @@
 #include "wps_internals.h"
 #include "skin_engine.h"
 #include "menu_cover.h"
+#include "menu_slideshow.h"
 #include "skin_display.h"
 #include "rbpaths.h"
 #include "debug.h"
@@ -167,6 +168,9 @@ static void job_cancel(void)
 #define SHARP_AGAIN    (2 * HZ)
 void menu_cover_read_cancel(void)
 {
+#ifdef HAVE_MENU_SLIDESHOW
+    menu_slideshow_read_cancel();
+#endif
     if (sharp.to_read || sharp.reading)
         sharp.gave_way = true;
     job_cancel();
@@ -1087,6 +1091,9 @@ void menu_cover_glass(void)
         cover_glass(pan.x0, pan.y0, pan.x1 - pan.x0, pan.y1 - pan.y0, 0);
 }
 
+static void pane_send(int x0, int y0, int x1, int y1, long show_at,
+                      bool still, struct viewport *vp);
+
 /* show_at: the tick that shows it, where the display can wait for one. The
    one frame of a still cover is the CPU's: no thread on the COP for it. */
 static void pan_draw(int h, long show_at, bool still)
@@ -1108,19 +1115,28 @@ static void pan_draw(int h, long show_at, bool still)
     menu_cover_shade(pan.x0, pan.y0, pan.y1);
     /* the glass stays as the cover moves under it: on every frame */
     menu_cover_glass();
-    /* the list's shadow over all of the frame, which lcd_send_rect() sends
-       past lcd_update_rect()'s filter */
-    pane_shadow_anew(pan.x0, pan.y0, pan.x1, pan.y1);
-    lcd_update_filter_rect(pan.x0, pan.y0, width, pan.y1 - pan.y0);
+    pane_send(pan.x0, pan.y0, pan.x1, pan.y1, show_at, still, vp);
+}
+
+/* The rectangle x0 to x1, y0 to y1 of the screen, drawn in the framebuffer
+   with the main viewport current, to the display: the list's shadow over
+   it, which lcd_send_rect() sends past lcd_update_rect()'s filter; by the
+   COP but for a still frame. vp set again after. */
+static void pane_send(int x0, int y0, int x1, int y1, long show_at,
+                      bool still, struct viewport *vp)
+{
+    const int width = x1 - x0;
+    pane_shadow_anew(x0, y0, x1, y1);
+    lcd_update_filter_rect(x0, y0, width, y1 - y0);
 #ifdef PAN_ON_COP
     if (!still && cop_ready())
     {
         lcd_set_viewport_ex(vp, 0);
         commit_dcache();
-        cop.x = pan.x0;
-        cop.y = pan.y0;
+        cop.x = x0;
+        cop.y = y0;
         cop.width = width;
-        cop.height = pan.y1 - pan.y0;
+        cop.height = y1 - y0;
         cop.show_at = show_at;
         cop.busy = true;
         cop_sent = true;
@@ -1130,7 +1146,7 @@ static void pan_draw(int h, long show_at, bool still)
     }
 #endif
 #ifdef HAVE_LCD_SEND_RECT
-    lcd_send_rect(pan.x0, pan.y0, width, pan.y1 - pan.y0, true, show_at);
+    lcd_send_rect(x0, y0, width, y1 - y0, true, show_at);
 #else
     (void)show_at;
     (void)still;
@@ -1138,13 +1154,35 @@ static void pan_draw(int h, long show_at, bool still)
     const long idle_since = sim_lcd_update_tick;
 #endif
     /* while its viewport is set: lcd_update_rect() sends the current one's */
-    lcd_update_rect(pan.x0, pan.y0, width, pan.y1 - pan.y0);
+    lcd_update_rect(x0, y0, width, y1 - y0);
 #ifdef SIMULATOR
     sim_lcd_update_tick = idle_since;
 #endif
 #endif
     lcd_set_viewport_ex(vp, 0);
 }
+
+#ifdef HAVE_MENU_SLIDESHOW
+void menu_cover_send_pane(int x0, int y0, int x1, int y1, long show_at)
+{
+    pane_send(x0, y0, x1, y1, show_at, false, lcd_set_viewport_ex(NULL, 0));
+}
+
+void menu_cover_pane_anew(int x0, int y0, int x1, int y1)
+{
+    pane_shadow_anew(x0, y0, x1, y1);
+}
+
+bool menu_cover_send_free(void)
+{
+    return cop_free();
+}
+
+bool menu_cover_pane_shown(void)
+{
+    return pane_shown();
+}
+#endif
 
 /* At 80 MHz while it moves: at 30 MHz a frame isn't drawn and sent within
    PAN_LATENCY, the decoder on the COP going first */
@@ -1161,6 +1199,13 @@ static void pan_boost(bool on)
     (void)on;
 #endif
 }
+
+#ifdef HAVE_MENU_SLIDESHOW
+void menu_cover_boost(bool on)
+{
+    pan_boost(on);
+}
+#endif
 
 static long pan_tick(void);
 
@@ -1200,6 +1245,18 @@ static bool disk_free(void)
     return true;
 #endif
 }
+
+#ifdef HAVE_MENU_SLIDESHOW
+bool menu_cover_disk_free(void)
+{
+    return disk_free();
+}
+
+bool menu_cover_reader_slot(void)
+{
+    return reader_slot();
+}
+#endif
 
 /* A track has begun, on the audio's thread: its cover, for the look */
 static void track_begun(unsigned short id, void *data)
@@ -1373,11 +1430,24 @@ static bool make_phases(int width, int height, unsigned wanted)
 
 bool menu_cover_to_read(void)
 {
+#ifdef HAVE_MENU_SLIDESHOW
+    if (menu_slideshow_to_read())
+        return true;
+#endif
     return sharp.to_read;
 }
 
 void menu_cover_read(void)
 {
+#ifdef HAVE_MENU_SLIDESHOW
+    /* the slideshow's picture (menu_slideshow.c): a theme has the one or
+       the sharp cover, never both */
+    if (!sharp.to_read)
+    {
+        menu_slideshow_read();
+        return;
+    }
+#endif
     const unsigned wanted = sharp.wanted;
     sharp.to_read = false;
     if (sharp.job_phases)
@@ -1541,9 +1611,13 @@ static void phases_memory(bool wanted)
 }
 
 /* The scroll thread's hook: for the steps, and with the block alone for the
-   look and a still cover's one frame. Without either nothing runs. */
+   look and a still cover's one frame; for the slideshow with its pictures'.
+   Without any nothing runs. */
 static void hook_set(bool moving)
 {
+#ifdef HAVE_MENU_SLIDESHOW
+    moving |= menu_slideshow_held();
+#endif
     scroll_set_tick_hook(moving || sharp.handle ? pan_tick : NULL);
 }
 
@@ -1553,6 +1627,9 @@ void menu_cover_memory(void)
     phases_memory(art && MOVING(global_settings.moving_cover));
     sharp_memory(art);
     phases_memory(art && MOVING(global_settings.moving_cover));
+#ifdef HAVE_MENU_SLIDESHOW
+    menu_slideshow_memory();
+#endif
     hook_set(MOVING(global_settings.moving_cover));
 }
 
@@ -1589,6 +1666,12 @@ static inline void sharp_drawn(bool theme) { (void)theme; }
 static long pan_tick(void)
 {
     cop_settle();
+#ifdef HAVE_MENU_SLIDESHOW
+    /* its theme has neither Moving Cover nor the sharp cover: the hook is
+       the slideshow's alone */
+    if (menu_slideshow_held())
+        return menu_slideshow_tick();
+#endif
     const bool can_go = pan_can_go();
     const bool still = pan_still && cover_idle();
     sharp_look(can_go || still);
@@ -1641,6 +1724,13 @@ static long pan_tick(void)
 
 void menu_cover_frame_step(void)
 {
+#ifdef HAVE_MENU_SLIDESHOW
+    if (menu_slideshow_held())
+    {
+        menu_slideshow_frame_step();
+        return;
+    }
+#endif
     /* while the UI waits the scroll thread's steps go, evenly */
     if (!pan_live() || action_waiting())
         return;
@@ -1734,6 +1824,9 @@ const fb_data *menu_cover_placed_pixels(const fb_data *pixels)
 void menu_cover_stop(void)
 {
     pan_shown = pan_still = false;
+#ifdef HAVE_MENU_SLIDESHOW
+    menu_slideshow_stop();
+#endif
     pan_boost(false);
     cop_end(false);
 }
@@ -1746,6 +1839,9 @@ void menu_cover_wait(void)
 void menu_cover_end(void)
 {
     pan_shown = pan_still = false;
+#ifdef HAVE_MENU_SLIDESHOW
+    menu_slideshow_stop();
+#endif
     pan_boost(false);
     cop_end(true);
 }
@@ -1759,10 +1855,18 @@ void menu_cover_hidden(const struct viewport *vp)
 {
     if (vp == pan.vp)
         menu_cover_stop();
+#ifdef HAVE_MENU_SLIDESHOW
+    else if (menu_slideshow_hidden(vp))
+        menu_cover_stop();
+#endif
 }
 
 bool menu_cover_area(int *x0, int *y0, int *x1, int *y1)
 {
+#ifdef HAVE_MENU_SLIDESHOW
+    if (menu_slideshow_area(x0, y0, x1, y1))
+        return true;
+#endif
     if (!pan_shown)
         return false;
     *x0 = pan.x0;
@@ -1780,6 +1884,9 @@ void menu_cover_changed(bool on)
     phases_memory(art && MOVING(on));
     sharp_memory(art);
     phases_memory(art && MOVING(on));
+#ifdef HAVE_MENU_SLIDESHOW
+    menu_slideshow_memory();
+#endif
     /* turned on, it starts from the middle, where it's drawn while off */
     pan_clock = 0;
     pan_going = false;
