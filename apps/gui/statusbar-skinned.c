@@ -39,6 +39,7 @@
 #include "icons.h"
 #include "option_select.h"
 #include "string-extra.h"
+#include "title_time.h"
 #ifdef HAVE_TOUCHSCREEN
 #include "sound.h"
 #include "misc.h"
@@ -57,6 +58,8 @@ void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
 
 bool sb_set_title_text(const char* title, enum themable_icons icon, enum screen_type screen)
 {
+    if (screen == SCREEN_MAIN)
+        title_time_title(title, icon);
     sbs_title[screen] = title;
     /* Icon_NOICON == -1 which the skin engine wants at position 1, so + 2 */
     sbs_icon[screen] = icon + 2;

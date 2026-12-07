@@ -310,6 +310,7 @@ MENUITEM_SETTING(tinted_background_item, &global_settings.tinted_background,
 #if (CONFIG_BATTERY_MEASURE != 0)
 MENUITEM_SETTING(battery_percentage_item, &global_settings.battery_percentage, NULL);
 #endif
+MENUITEM_SETTING(time_in_title_item, &global_settings.time_in_title, NULL);
 /* none right to left, whose names have no badge */
 static int explicit_badge_callback(int action,
                                    const struct menu_item_ex *this_item,
@@ -401,7 +402,7 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
 #if (CONFIG_BATTERY_MEASURE != 0)
           &battery_percentage_item,
 #endif
-          &explicit_badge_item,
+          &time_in_title_item, &explicit_badge_item,
           &appearance_group_lists,
 #ifdef HAVE_TAGCACHE
           &album_artists_item,

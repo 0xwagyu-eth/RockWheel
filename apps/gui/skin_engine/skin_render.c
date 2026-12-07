@@ -57,6 +57,9 @@
 #include "wps.h"
 #include "strmemccpy.h"
 #include "cover_caution.h"
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+#include "pane_clock.h"
+#endif
 
 #define MAX_LINE 1024
 
@@ -1161,6 +1164,14 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
             vp_refresh_mode = SKIN_REFRESH_ALL;
             skin_viewport->hidden_flags = VP_DRAW_HIDEABLE;
         }
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+        /* Classic (7G)'s Extras clock: its face again, and the hands over
+           it, as the minute turns */
+        if (vp_refresh_mode && (vp_refresh_mode & SKIN_REFRESH_ALL) != SKIN_REFRESH_ALL
+            && skin_viewport->label != VP_DEFAULT_LABEL
+            && pane_clock_due(SKINOFFSETTOPTR(skin_buffer, skin_viewport->label)))
+            vp_refresh_mode = SKIN_REFRESH_ALL;
+#endif
 
         display->set_viewport_ex(&skin_viewport->vp, VP_FLAG_VP_SET_CLEAN);
 
@@ -1178,6 +1189,15 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         if (viewport->children_count)
             skin_render_viewport(get_child(viewport->children, 0), gwps,
                                  skin_viewport, vp_refresh_mode);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+        if ((vp_refresh_mode & SKIN_REFRESH_ALL) == SKIN_REFRESH_ALL
+            && skin_viewport->label != VP_DEFAULT_LABEL)
+        {
+            const char *vplabel = SKINOFFSETTOPTR(skin_buffer, skin_viewport->label);
+            if (vplabel)
+                pane_clock_draw(display, &skin_viewport->vp, vplabel);
+        }
+#endif
 #if CONFIG_TUNER
         /* the radio's frequency and dial, and its pane beside the main menu,
            which a skin can't draw, as their viewports are cleared */

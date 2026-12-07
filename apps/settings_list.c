@@ -94,6 +94,7 @@
 #include "night_mode.h"
 #include "scrobbler.h"
 #include "brightness_strip.h"
+#include "title_time.h"
 
 #define UNUSED {.RESERVED=NULL}
 #define INT(a) {.int_ = a}
@@ -1512,6 +1513,15 @@ static void battery_percentage_changed(bool on)
     skin_request_full_update(WPS);
 }
 #endif
+
+/* the title bars drawn again whole, with the name first */
+static void time_in_title_changed(bool on)
+{
+    (void)on;
+    title_time_changed();
+    skin_request_full_update(CUSTOM_STATUSBAR);
+    skin_request_full_update(WPS);
+}
 
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
 /* Wheel Sensitivity, at once */
@@ -3291,7 +3301,11 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, battery_percentage, LANG_BATTERY_PERCENTAGE, false,
                   "battery percentage", battery_percentage_changed),
 #endif
-    /* Settings > Appearance, after Battery Percentage: the E badge after
+    /* Settings > Appearance, after Battery Percentage: the time in the title
+       bar, as a stock iPod's Time in Title (title_time.c); Off, as stock */
+    OFFON_SETTING(0, time_in_title, LANG_TIME_IN_TITLE, false,
+                  "time in title", time_in_title_changed),
+    /* Settings > Appearance, after Time in Title: the E badge after
        an explicit song's name, as Music marks one; On at first */
     OFFON_SETTING(0, explicit_badge, LANG_EXPLICIT_BADGE, true,
                   "explicit badge", NULL),

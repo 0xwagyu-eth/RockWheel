@@ -54,6 +54,7 @@
 #include "plugin.h"
 #include "playlist.h"
 #include "root_menu.h"
+#include "title_time.h"
 
 #ifdef HAVE_BACKLIGHT
 #include "backlight.h"
@@ -1453,6 +1454,8 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
     }
 
     update_screen_has_lock(last, cur);
+    /* a key on any screen brings its name back in the title (Time in Title) */
+    title_time_key(cur->button);
 
     if (get_action_touchscreen(last, cur))
     {

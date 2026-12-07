@@ -24,7 +24,7 @@
 # a screen of the whole width: the clock, its title, the glyphs; a title
 # wider than its place between them takes the clock's too
 %Vl(clockwide,4,1,42,14,3)%Vf(211C18)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(titlewide,58,1,104,14,3)%Vf(211C18)
 %ac%Lt
 %Vl(longn0p,4,1,178,14,3)%Vf(211C18)
@@ -81,7 +81,7 @@
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
 # beside the pane: the clock in the main menu, a menu's title in any other
 %Vl(hclock,4,1,42,14,3)%Vf(211C18)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(hbat,89,3,16,10,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(hplayn0,75,3,9,10,-)
@@ -99,7 +99,7 @@
 %Vl(hnamen1,4,1,66,14,3)%Vf(211C18)
 %al%nx%Lt
 %Vl(hpclock,4,1,31,14,3)%Vf(211C18)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(hpnameh,4,1,68,14,3)%Vf(211C18)
 %al%nx%Lt
 %Vl(hpnamen0,4,1,46,14,3)%Vf(211C18)

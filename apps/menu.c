@@ -1569,6 +1569,11 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
     if (menu != &root_menu_)
         return MENU_PANEL_NONE;
     const struct menu_item_ex *item = menu->submenus[selected];
+    /* Shuffle with Shuffle Albums on, which opens the choice */
+    if ((item->flags & MENU_TYPE_MASK) == MT_FUNCTION_CALL
+        && (item->flags & MENU_HAS_DESC)
+        && item->callback_and_desc->desc == ID2P(LANG_SHUFFLE_MENU))
+        return MENU_PANEL_SHUFFLE;
     if ((item->flags & MENU_TYPE_MASK) != MT_RETURN_VALUE)
         return MENU_PANEL_NONE;
     switch (item->value)
@@ -1583,6 +1588,10 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
         case GO_TO_FM:
             return MENU_PANEL_RADIO;
 #endif
+        case GO_TO_DBBROWSER:
+            return MENU_PANEL_MUSIC;
+        case GO_TO_SHUFFLE_SONGS:
+            return MENU_PANEL_SHUFFLE;
         default:
             return MENU_PANEL_NONE;
     }

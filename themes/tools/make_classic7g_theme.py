@@ -8,12 +8,14 @@ never edited by hand.
 writes themes/Classic-7G/.rockbox: wps/Classic-7G.sbs (the title bar over
 every list, and the main menu's pane) and .wps (Now Playing),
 backdrops/Classic7G_bd.bmp and the pictures in wps/Classic-7G; and
-apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws.
+apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws, and
+apps/gui/classic7g_clock.h, the Extras clock's hands, which
+skin_engine/pane_clock.c draws.
 
 The places and colours are measured on a stock iPod classic's screens with
 2.0.5; the drawings are ours (classic7g_art.py and the pane's icons,
-classic7g_note.py, classic7g_photos.py, classic7g_radio.py and
-classic7g_extras.py). The Settings pane's logo is the one of Classic's About
+classic7g_note.py, classic7g_photos.py, classic7g_radio.py,
+classic7g_shuffle.py and classic7g_extras.py). The Settings pane's logo is the one of Classic's About
 Backdrop, moved onto this pane's ground: on a branch whose Classic has the
 neutral picture, run it again there. The Extras pane's map is drawn from
 Natural Earth's 1:110m land and lakes (public domain,
@@ -41,6 +43,7 @@ import classic7g_extras as EX  # noqa: E402
 import classic7g_note as NOTE  # noqa: E402
 import classic7g_photos as PHOTOS  # noqa: E402
 import classic7g_radio as RADIO  # noqa: E402
+import classic7g_shuffle as SHUFFLE  # noqa: E402
 import make_classic5g_theme as C5  # noqa: E402
 import make_pane_shadow as PS  # noqa: E402
 from classic5g_art import dither565, lock  # noqa: E402
@@ -54,6 +57,7 @@ ART = os.path.join(WPS, NAME)
 FONTS = os.path.join(THEMES, 'fonts', '.rockbox', 'fonts')
 CLASSIC = os.path.join(THEMES, 'iClassic-Square', '.rockbox', 'wps')
 GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_glyphs.h')
+CLOCK_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_clock.h')
 HEADER = '# Made by themes/tools/make_classic7g_theme.py; not edited here.\n'
 
 W, H = 320, 240
@@ -281,6 +285,8 @@ def pane_pictures(natural_earth):
     for name, mod in (('Note Icon.bmp', NOTE), ('Photos Icon.bmp', PHOTOS), ('Radio Icon.bmp', RADIO)):
         part, x0, y0 = boxed(mod.paint, mod.BOX)
         write16(name, part, x0, y0)
+    part, x0, y0 = boxed(lambda g: SHUFFLE.paint(g, SHUFFLE.params()), SHUFFLE.BOX)
+    write16('Shuffle Pane.bmp', part, x0, y0)   # Shuffle Icon.bmp is Now Playing's, Classic's
     part, x0, y0 = logo_box()
     write16('Settings Logo.bmp', part, x0, y0)
     disk_pictures()
@@ -373,9 +379,10 @@ def pane_lines():
             text_vp('free', 166, 200, 148, LIST, 1, PANE_TEXT), '%s%ac%nf']
     # Extras: the map and the clock, the date
     x0, y0, x1, y1 = EXTRAS_BOX
-    out += ['# Extras: the map and the clock\'s face; the date',
-            '%xl(map,Extras.bmp,0,0)', '%%Vl(extras,%d,%d,%d,%d,-)' % (x0, y0, x1 - x0, y1 - y0), '%xd(map)',
-            text_vp('date', 166, 208, 148, LIST, 1, PANE_TEXT), '%ac%cb %ce %cY']
+    out += ['# Extras: the map and the clock\'s face, the hands over it drawn by the firmware into the viewport',
+            '# labelled paneclock (apps/gui/skin_engine/pane_clock.c); the date, its day unpadded as stock\'s',
+            '%xl(map,Extras.bmp,0,0)', '%%Vl(paneclock,%d,%d,%d,%d,-)' % (x0, y0, x1 - x0, y1 - y0), '%xd(map)',
+            text_vp('date', 166, 208, 148, LIST, 1, PANE_TEXT), '%ac%cb ' + DAY + ' %cY']
     # Photos: the collage, or the icon and "No Photos"
     px0, py0, px1, py1 = PHOTOS.BOX
     out += ['# Photos: a collage of them, made on the iPod, and their count; or the icon and "No Photos"',
@@ -383,6 +390,12 @@ def pane_lines():
             text_vp('photocount', 166, 190, 148, LIST, 1, PANE_TEXT), '%s%ac%nP',
             '%xl(I,Photos Icon.bmp,0,0)', '%%Vl(nophotos,%d,%d,%d,%d,-)' % (px0, py0, px1 - px0, py1 - py0),
             '%xd(I)', text_vp('photocaption', 166, 167, 148, LIST, 1, PANE_TEXT), '%ac%nP']
+    # Shuffle Songs: the iPod's name over the icon, the library's songs under it
+    sx0, sy0, sx1, sy1 = SHUFFLE.BOX
+    out += ['# Shuffle Songs: the iPod\'s name (Settings\' viewport) over the icon, the songs under it',
+            '%xl(shuffle,Shuffle Pane.bmp,0,0)',
+            '%%Vl(shuffleicon,%d,%d,%d,%d,-)' % (sx0, sy0, sx1 - sx0, sy1 - sy0), '%xd(shuffle)',
+            text_vp('shufflecount', 166, 193, 148, LIST, 1, PANE_TEXT), '%ac%ns']
     # the radio
     rx0, ry0, rx1, ry1 = RADIO.BOX
     out += ['# the radio: its icon and the frequency',
@@ -409,16 +422,26 @@ def pane_lines():
     return out
 
 
+# the day of the month unpadded, "Dec 2 2026": %cd as a conditional gives the day less one, day 1 the last
+# option
+DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
 NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>'
 RADIO_PANE = '%Vd(radioicon)%Vd(radiofreq)'
-PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(extras)%Vd(date)'
+# by the row (%LS): Settings, Extras, Photos, Radio, Music, Shuffle Songs; any other row the song playing, or the
+# note and the library's songs
+PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)'
                '|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|' + RADIO_PANE +
+               '|%Vd(note)%Vd(count)|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)'
                '|%?mp<%Vd(note)%Vd(count)|' + '|'.join([NP_PANE] * 6) + '|' + RADIO_PANE + '|' + RADIO_PANE +
                '>>>')
+# Time in Title: the time in the title's place 2 s after the screen's name (title_time.c), 12 hours as stock's
+# "7:17 PM": the hour unpadded, %cl as a conditional giving the hour
+TIME = '%?cf<%cH:%cM|%?cl<' + '|'.join(str(h) for h in range(1, 13)) + '>:%cM %cP>'
+
 
 
 def sbs():
-    title = '%al%?if(%Li, =, 33)<iPod|%s%Lt>'
+    title = '%al%?LK<' + TIME + '|%?if(%Li, =, 33)<iPod|%s%Lt>>'
     lines = [HEADER.rstrip(),
              '# Classic (7G)\'s title bar over every list, as a stock iPod classic\'s with 2.0.5: its',
              '# gradient and line in the backdrop, the title in Inter Bold 17 from x 6, its capitals\' foot on',
@@ -470,7 +493,7 @@ def wps():
     end_mark = '%Vl(nightnum1i,231,4,16,16,-)\n%xd(N)\n'
     end = s.index(end_mark) + len(end_mark)
     bar = ['# the title bar, as the lists\'']
-    bar += [bar_choice('w')] + BAR_PICTURES + bar_lines(W, 'w', '%s%al%Sx(Now Playing)',
+    bar += [bar_choice('w')] + BAR_PICTURES + bar_lines(W, 'w', '%al%?LK<' + TIME + '|%s%Sx(Now Playing)>',
                                                         (font_number(s, TITLE), font_number(s, LEVEL)))
     s = s[:start] + '\n'.join(bar) + '\n' + s[end:]
     # the bar and its views
@@ -530,6 +553,34 @@ def classic_pictures():
 
 
 # --- the firmware's glyphs ---------------------------------------------------------
+def clock_h():
+    """the Extras clock's hands for skin_engine/pane_clock.c: in sixteenths of a pixel, from the paneclock
+    viewport's corner"""
+    f = EX.fit()
+    x0, y0 = EXTRAS_BOX[:2]
+    s16 = lambda v: int(round(v * 16))
+    lines = ['/* Made by themes/tools/make_classic7g_theme.py; not edited here. */',
+             '/* Classic (7G)\'s Extras clock\'s hands (classic7g_extras.py), drawn by pane_clock.c: black',
+             '   wedges from the pivot, broad there and pointed, no tails; the hub a white disc in a black one.',
+             '   In sixteenths of a pixel, from the corner of the viewport labelled paneclock */',
+             '#define CLASSIC7G_CLOCK_PIVOT_X16 %d' % s16(f['pivot'][0] - x0),
+             '#define CLASSIC7G_CLOCK_PIVOT_Y16 %d' % s16(f['pivot'][1] - y0),
+             '#define CLASSIC7G_CLOCK_HOUR_W16 %d' % s16(f['hour']['w0']),
+             '#define CLASSIC7G_CLOCK_HOUR_TIP16 %d' % s16(f['hour']['tip']),
+             '#define CLASSIC7G_CLOCK_MINUTE_W16 %d' % s16(f['minute']['w0']),
+             '#define CLASSIC7G_CLOCK_MINUTE_TIP16 %d' % s16(f['minute']['tip']),
+             '#define CLASSIC7G_CLOCK_HUB16 %d' % s16(f['hub']['black']),
+             '#define CLASSIC7G_CLOCK_HUB_WHITE16 %d' % s16(f['hub']['white'])]
+    write_if_changed(CLOCK_H, '\n'.join(lines) + '\n')
+
+
+def write_if_changed(path, text):
+    """written only when it changes, so that make doesn't rebuild its users for nothing"""
+    if not os.path.exists(path) or open(path).read() != text:
+        with open(path, 'w') as f:
+            f.write(text)
+
+
 def glyphs_h():
     cover = A.chevron()
     lines = ['/* Made by themes/tools/make_classic7g_theme.py; not edited here. */',
@@ -540,11 +591,7 @@ def glyphs_h():
              '#define CLASSIC7G_CHEVRON_W %d' % A.CHEVRON_W,
              '#define CLASSIC7G_CHEVRON_H %d' % A.CHEVRON_H]
     lines += C5.alpha_table('classic7g_chevron_alpha', cover)
-    text = '\n'.join(lines) + '\n'
-    # written only when it changes, so that make doesn't rebuild line.c for nothing
-    if not os.path.exists(GLYPHS_H) or open(GLYPHS_H).read() != text:
-        with open(GLYPHS_H, 'w') as f:
-            f.write(text)
+    write_if_changed(GLYPHS_H, '\n'.join(lines) + '\n')
 
 
 logo_xy = shadow_parts = None
@@ -558,6 +605,7 @@ def main():
     os.makedirs(ART, exist_ok=True)
     os.makedirs(os.path.join(ROOT, 'backdrops'), exist_ok=True)
     glyphs_h()
+    clock_h()
     backdrops()
     bar_pictures()
     logo_xy, shadow_parts = pane_pictures(args.natural_earth)

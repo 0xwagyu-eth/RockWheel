@@ -35,6 +35,7 @@ sys.path.insert(0, HERE)
 import fnt_width  # noqa: E402
 from make_theme_glyphs import LARGE_STARS  # noqa: E402
 import radio_layout  # noqa: E402
+import title_clock  # noqa: E402
 
 # the reflection's rows and its strength at the top, of 256: the firmware's
 # default %Cr in the light skin; on black a cover's dark foot was lost at
@@ -1094,7 +1095,7 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         for (name, colours), reflect in zip(COLOURS.items(), REFLECTS):
             colours = dict(colours, REFLECT=reflect)
-            for ext, text in (("sbs", radio_layout.play_glyph_radio(sbs()) + radio_pane()), ("wps", wps()),
+            for ext, text in (("sbs", title_clock.menu_clock(radio_layout.play_glyph_radio(sbs()) + radio_pane())), ("wps", wps()),
                               ("fms", fms(name.endswith("-Dark")))):
                 for role, value in colours.items():
                     text = text.replace("(%s)" % role, "(%s)" % value)

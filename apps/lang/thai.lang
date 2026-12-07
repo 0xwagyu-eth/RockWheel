@@ -21231,10 +21231,24 @@
   user: core
   <source>
     *: "Classic (7G)"
-    </source>
+  </source>
   <dest>
     *: "คลาสสิก (7G)"
-    </dest>
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TIME_IN_TITLE
+  desc: a setting of Settings > Appearance, after Battery Percentage: On, the title bar shows the time: in the main menu, and in Classic (5G) and Classic (7G) on every screen 2 seconds after the screen's name, as a stock iPod's Time in Title; Off, the name. Short: it shows beside its value, On or Off
+  user: core
+  <source>
+    *: "Time in Title"
+  </source>
+  <dest>
+    *: "เวลาในแถบชื่อ"
+  </dest>
   <voice>
     *: ""
   </voice>

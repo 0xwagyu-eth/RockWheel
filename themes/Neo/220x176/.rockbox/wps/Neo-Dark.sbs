@@ -36,7 +36,7 @@
 # menu the clock alone; a title wider than its place between them takes the
 # clock's too (%Lf, title_vps())
 %Vl(clockwide,4,1,48,14,3)%Vf(B5AEA5)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(titlewide,58,1,104,14,3)%Vf(EFEBE7)
 %ac%Lt
 %Vl(longn0p,4,1,175,14,3)%Vf(EFEBE7)
@@ -79,7 +79,7 @@
 %al%nx%Lt
 # beside the pane: the clock, and the glyphs at the menu's end
 %Vl(hclock,4,1,48,14,3)%Vf(B5AEA5)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(hbat,87,2,19,10,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(hplayn0,74,2,8,10,-)
@@ -97,7 +97,7 @@
 %Vl(hnamen1,4,1,63,14,3)%Vf(EFEBE7)
 %al%nx%Lt
 %Vl(phclock,4,1,31,14,3)%Vf(B5AEA5)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(phbat,87,2,19,10,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(phpct,53,1,32,14,3)%Vf(B5AEA5)

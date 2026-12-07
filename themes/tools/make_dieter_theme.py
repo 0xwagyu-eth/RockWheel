@@ -40,6 +40,7 @@ THEME = os.path.join(ROOT, "themes", "Dieter")
 HEADER = os.path.join(ROOT, "apps", "gui", "dieter_glyphs.h")
 sys.path.insert(0, HERE)
 import radio_layout  # noqa: E402
+import title_clock  # noqa: E402
 import pitch_glyphs  # noqa: E402
 
 # --- colours -------------------------------------------------------------------
@@ -2532,7 +2533,7 @@ def main():
             size = small_lamp_size()
             SIZES["Small Lamps"] = (size, size, 1)
             look_pictures(look, p)
-            texts = {"sbs": radio_layout.play_glyph_radio(sbs()) + radio_pane(), "wps": wps(),
+            texts = {"sbs": title_clock.menu_clock(radio_layout.play_glyph_radio(sbs()) + radio_pane()), "wps": wps(),
                      "fms": fms(look.endswith("-Dark"))}
             colours = {
                 "INK": hex565(p["INK"]), "SECOND": hex565(p["SECOND"]),

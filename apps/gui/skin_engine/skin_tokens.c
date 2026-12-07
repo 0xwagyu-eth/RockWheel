@@ -81,6 +81,7 @@
 #include "list.h"
 #include "option_select.h"
 #include "wps.h"
+#include "title_time.h"
 
 #if (CONFIG_STORAGE & STORAGE_ATA)
 #include "ata.h" /* ata_disk_isssd() */
@@ -2017,6 +2018,8 @@ const char *get_token_value(struct gui_wps *gwps,
         }
         case SKIN_TOKEN_NIGHT_MODE:
             return global_settings.night_mode ? "n" : NULL;
+        case SKIN_TOKEN_TITLE_TIME:
+            return title_time_shown() ? "t" : NULL;
         case SKIN_TOKEN_MENU_SETTINGS_SELECTED:
             if (intval)
                 *intval = menu_selected_panel();

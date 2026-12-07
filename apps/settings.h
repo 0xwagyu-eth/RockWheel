@@ -1336,6 +1336,10 @@ struct user_settings
        after its name in the lists and Now Playing, in every theme; On at
        first. Off, no badge and no room kept for one (line.c) */
     bool explicit_badge;
+    /* Settings > Appearance > Time in Title: the title bar shows the time,
+       in the main menu, and in a theme that times it (title_time.c) on
+       every screen once its name has shown 2 s; Off at first, as stock */
+    bool time_in_title;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

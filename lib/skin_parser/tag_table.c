@@ -312,7 +312,10 @@ static const struct tag_info legal_tags[] =
        viewport of that label, in its font; or when there is no such
        viewport. A theme gives a longer title another place by it */
     TAG(SKIN_TOKEN_LIST_TITLE_FITS,       "Lf" , "S", SKIN_REFRESH_DYNAMIC),
-    TAG(SKIN_TOKEN_LIST_ITEM_TEXT,        "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
+    /* %?LK<the time|the title>: the time once the screen's name has shown
+       2 s with Time in Title on, as a stock iPod classic (apps/gui/title_time.c) */
+    TAG(SKIN_TOKEN_TITLE_TIME,            "LK" , "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_LIST_ITEM_TEXT,       "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_ROW,         "LR", "",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_COLUMN,      "LC", "",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_NUMBER,      "LN", "",  SKIN_REFRESH_DYNAMIC),

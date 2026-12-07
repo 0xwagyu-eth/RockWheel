@@ -243,6 +243,10 @@ def by_level(runs, fmt):
     return out
 
 
+# Time in Title's time, 12 hours as stock's "7:17 PM": the hour unpadded, %cl as a conditional giving the hour
+TIME = '%?cf<%cH:%cM|%?cl<' + '|'.join(str(h) for h in range(1, 13)) + '>:%cM %cP>'
+
+
 def bar_lines(title):
     """the title bar's viewports over its backdrop's gradient, with title the
     skin's text of the title"""
@@ -309,8 +313,9 @@ def sbs():
              '%%Fl(2,%s.fnt)' % LEVEL_FONT,
              '%%Vi(wide,0,%d,%d,%d,1)%%Vf(000000)%%Vb(FFFFFF)' % (BAR, W, H - BAR),
              '%VI(wide)',
-             '# the title; in the main menu «iPod», as stock\'s']
-    lines += bar_lines('%?if(%Li, =, 33)<iPod|%Lt>')
+             '# the title; in the main menu «iPod», as stock\'s; with Time in Title the time in its place',
+             '# 2 s after it, as a stock iPod times it (apps/gui/title_time.c)']
+    lines += bar_lines('%?LK<' + TIME + '|%?if(%Li, =, 33)<iPod|%Lt>>')
     return '\n'.join(lines) + '\n'
 
 
@@ -682,7 +687,7 @@ def wps():
                   mode_line()]
     else:
         lines.append('%Vd(info)%Vd(pb)')
-    lines += bar_lines('%Sx(Now Playing)')
+    lines += bar_lines('%?LK<' + TIME + '|%Sx(Now Playing)>')
     x, y, s = NP_COVER
     lines += ['%%Cl(0,0,%d,%d,c,c)' % (s, s),
               '%%Vl(info,%d,%d,%d,%d,-)' % (x, y, s, s), '%Cd']

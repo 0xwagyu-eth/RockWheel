@@ -48,13 +48,13 @@
 %xl(h,Status Hold.bmp,3,1)
 %xl(N,Status Night.bmp,0,0)
 %Vl(tw,6,1,259,17,3)%Vf(000000)
-%s%al%Sx(Now Playing)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
 %Vl(tnw,6,1,244,17,3)%Vf(000000)
-%s%al%Sx(Now Playing)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
 %Vl(tpw,6,1,227,17,3)%Vf(000000)
-%s%al%Sx(Now Playing)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
 %Vl(tpnw,6,1,212,17,3)%Vf(000000)
-%s%al%Sx(Now Playing)
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
 %Vl(batw,289,3,26,13,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(levelw,252,2,34,14,2)%Vf(000000)

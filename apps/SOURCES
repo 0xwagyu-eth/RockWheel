@@ -131,6 +131,7 @@ gui/scrollbar.c
 gui/splash.c
 gui/statusbar.c
 gui/statusbar-skinned.c
+gui/title_time.c
 #if (CONFIG_PLATFORM&PLATFORM_ANDROID)
 hosted/android/yesno.c
 hosted/android/notification.c
@@ -143,6 +144,7 @@ gui/skin_engine/skin_backdrops.c
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
 gui/skin_engine/cover_palette.c
 gui/skin_engine/menu_cover.c
+gui/skin_engine/pane_clock.c
 #endif
 gui/skin_engine/skin_display.c
 gui/skin_engine/skin_engine.c

@@ -9,7 +9,7 @@
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%Vd(playpw)|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%Vd(playw)>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%Vd(tpnh)%Vd(moonph)|%Vd(tph)>%Vd(levelh)%Vd(playph)|%?nN<%Vd(tnh)%Vd(moonh)|%Vd(th)>%Vd(playh)>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(extras)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiofreq)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiofreq)>>>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(note)%Vd(count)|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiofreq)>>>
 %Vi(wide,0,20,320,220,1)%Vf(000000)%Vb(FFFFFF)
 %Vi(half,0,20,160,220,1)%Vf(000000)%Vb(FFFFFF)
 %XW(Wide Backdrop.bmp)
@@ -19,13 +19,13 @@
 %xl(N,Status Night.bmp,0,0)
 # the bar across the screen
 %Vl(tw,6,1,259,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tnw,6,1,244,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tpw,6,1,227,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tpnw,6,1,212,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(batw,289,3,26,13,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(levelw,252,2,34,14,3)%Vf(000000)
@@ -40,13 +40,13 @@
 %xd(N)
 # the bar over the main menu's list
 %Vl(th,6,1,99,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tnh,6,1,84,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tph,6,1,67,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(tpnh,6,1,52,17,2)%Vf(000000)
-%al%?if(%Li, =, 33)<iPod|%s%Lt>
+%al%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(bath,129,3,26,13,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
 %Vl(levelh,92,2,34,14,3)%Vf(000000)
@@ -70,12 +70,13 @@
 %nu(0,0,124,13,Disk Fill.bmp,backdrop,disktrack)
 %Vl(free,166,194,148,24,1)%Vf(ffffff)
 %s%ac%nf
-# Extras: the map and the clock's face; the date
+# Extras: the map and the clock's face, the hands over it drawn by the firmware into the viewport
+# labelled paneclock (apps/gui/skin_engine/pane_clock.c); the date, its day unpadded as stock's
 %xl(map,Extras.bmp,0,0)
-%Vl(extras,160,40,160,135,-)
+%Vl(paneclock,160,40,160,135,-)
 %xd(map)
 %Vl(date,166,202,148,24,1)%Vf(ffffff)
-%ac%cb %ce %cY
+%ac%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1> %cY
 # Photos: a collage of them, made on the iPod, and their count; or the icon and "No Photos"
 %Vl(collage,160,0,160,176,-)
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
@@ -87,6 +88,12 @@
 %xd(I)
 %Vl(photocaption,166,161,148,24,1)%Vf(ffffff)
 %ac%nP
+# Shuffle Songs: the iPod's name (Settings' viewport) over the icon, the songs under it
+%xl(shuffle,Shuffle Pane.bmp,0,0)
+%Vl(shuffleicon,196,80,96,70,-)
+%xd(shuffle)
+%Vl(shufflecount,166,187,148,24,1)%Vf(ffffff)
+%ac%ns
 # the radio: its icon and the frequency
 %xl(R,Radio Icon.bmp,0,0)
 %Vl(radioicon,176,56,136,116,-)

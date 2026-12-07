@@ -370,6 +370,8 @@ enum skin_token_type {
     /* last, so that no other token's number moves: the screen's title fits
        a viewport (%Lf) */
     SKIN_TOKEN_LIST_TITLE_FITS,
+    /* the title bar shows the time now, by Time in Title (%LK) */
+    SKIN_TOKEN_TITLE_TIME,
 };
 
 /*

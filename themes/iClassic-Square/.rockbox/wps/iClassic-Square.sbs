@@ -42,22 +42,22 @@
 # its texts and glyphs in the middle of its gradient's 23 rows, over its line
 %Vl(t,6,4,110,14,3)%Vf(000000)
 #%s%al%?if(%Li, =, 0)<|%?if(%Li, <=, 32)<%Lt|%?if(%Li, =, 33)<iPod|>>>
-# the title of the list; in the main menu the time
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+# the title of the list; in the main menu the time, with Time in Title, or "iPod"
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(titlewide,6,4,250,14,3)%Vf(000000)
 %s%al%Lt
 # the same, shorter, beside the moon of Night Mode
 %Vl(tn,6,4,94,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(titlewiden,6,4,244,14,3)%Vf(000000)
 %s%al%Lt
 # with Battery Percentage: the titles shorter by the level's box and its gap
 %Vl(pt,6,4,71,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(ptitlewide,6,4,215,14,3)%Vf(000000)
 %s%al%Lt
 %Vl(ptn,6,4,55,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(ptitlewiden,6,4,209,14,3)%Vf(000000)
 %s%al%Lt
 %xl(N,Status Night.bmp,0,0)

@@ -31,7 +31,7 @@
 %Vl(barh,0,0,160,29,-)%Vb(101010)
 %Vl(ruleh,0,29,160,1,-)%Vb(202429)
 %Vl(clock,8,8,56,14,2)%Vf(FFFFFF)%Vb(101010)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 # the name given in Finder in the main menu; a menu's title, which takes
 # the clock's place too if it is wider (long_title())
 %Vl(title,72,8,168,14,2)%Vf(FFFFFF)%Vb(101010)
@@ -85,7 +85,7 @@
 %Vl(ppcth,93,8,32,14,2)%Vf(FFFFFF)%Vb(101010)
 %aR%?bl<|%bl%%>
 %Vl(pclockh,8,8,31,14,2)%Vf(FFFFFF)%Vb(101010)
-%al%?cf<%cH:%cM|%cl:%cM>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(pplayh,79,10,10,10,-)%Vb(101010)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
 %Vl(pmoonh,63,10,10,10,-)%Vb(101010)

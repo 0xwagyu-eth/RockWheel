@@ -36,23 +36,24 @@
 %XW(Wide Backdrop.bmp)
 # Settings or Extras selected in the main menu: the iPod and its disk, as on a stock iPod
 %XS(About Backdrop.bmp)
-# the title of the list; in the main menu the time; shorter beside the moon
+# the title of the list; in the main menu the time, with Time in Title, or
+# "iPod"; shorter beside the moon
 # of Night Mode, and beside the pane
 %Vl(title,6,1,161,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(titlen,6,1,144,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(t,6,1,60,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(tn,6,1,44,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 # with Battery Percentage: the titles shorter by the level's box and its gap
 %Vl(ptitle,6,1,126,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(ptitlen,6,1,109,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %Vl(pt,6,1,39,14,3)%Vf(000000)
-%al%?if(%Li, =, 33)<%?cf<%cH:%cM|%cl:%cM>|%s%Lt>
+%al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%s%Lt>
 %xl(N,Status Night.bmp,0,0)
 %Vl(night,154,0,16,16,-)
 %xd(N)
