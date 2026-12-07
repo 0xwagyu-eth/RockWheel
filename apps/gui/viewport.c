@@ -330,6 +330,11 @@ bool viewportmanager_theme_shown(enum screen_type screen)
            && !outside_dirty[screen];
 }
 
+bool viewportmanager_theme_enabled(enum screen_type screen)
+{
+    return is_theme_enabled(screen);
+}
+
 void viewportmanager_init(void)
 {
     FOR_NB_SCREENS(i)

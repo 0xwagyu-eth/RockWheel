@@ -2000,7 +2000,20 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
         viewportmanager_theme_undo(i, false);
     }
 
-    pop_current_activity();
+    /* The status line drawn again as the activity below comes back only
+       with the theme given back on. Given back off (a session answered
+       under a screen that hides it: Updating Library's import, Now Playing
+       without a status bar), it went into the frame over this screen,
+       where a press that woke a Video's panel asleep could show it until
+       the next screen was drawn. The theme enabled again draws it whole
+       (viewport.c toggle_theme()) */
+    bool theme_on = false;
+    FOR_NB_SCREENS(i)
+        theme_on = theme_on || viewportmanager_theme_enabled(i);
+    if (theme_on)
+        pop_current_activity();
+    else
+        pop_current_activity_without_refresh();
 #ifdef SIMULATOR
     in_usb_screen = false;
 #endif

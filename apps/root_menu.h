@@ -119,9 +119,10 @@ void library_update_hold(long event);
 /* In the loops of the library's work that has no progress of its own: a
    time check, and the turn of Updating Library's screen when one is due
    (the Classics' arrows), only while that screen is up: its words set,
-   which are cleared as each of its screens ends and before an event is
-   answered under it, on the thread that drew it, and the screen
-   usb_screen.c drew last its own. Nothing is drawn over another screen */
+   which are cleared as each of its screens ends and, in its own loops,
+   before an event is answered under it; on the thread that drew it, and
+   the screen usb_screen.c drew last its own. Nothing is drawn over
+   another screen */
 void library_update_poll(void);
 void library_update_songs_progress(int done, int total);
 /* Work of the library's done at once on a screen of its own, the bar by

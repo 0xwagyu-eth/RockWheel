@@ -989,10 +989,13 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
     icon(level);
     /* the words in the USB screens' bold line's place, all of it raised
-       where the count's room would reach the foot */
+       where the count's room would reach the foot; with no count (the
+       car's screen), where the bar would, as its words on two lines would
+       on the Video: ground() and the bar don't clip */
     const int h = font_get(font)->height;
     const int bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h + STOCK_BAR_GAP;
-    const int lift = library_count_lift(bar_y + STOCK_BAR_H, count_font);
+    const int lift = MAX(library_count_lift(bar_y + STOCK_BAR_H, count_font),
+                         bar_y + STOCK_BAR_H - (LCD_HEIGHT - LIBRARY_COUNT_FOOT));
     disc(CC_DISC_CX, CC_DISC_CY - lift);
     car(CC_DISC_CX, CC_DISC_CY - lift, sign, arrows);
     text_centred(line0, font, CC_HEAD_TOP - lift, CC_WORDS_INK);

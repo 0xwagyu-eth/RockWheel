@@ -133,8 +133,13 @@ def full_sign(s, lw):
 
 # the Classics' drive, a little from above, in units of its scale: its outline's corners clockwise
 # from the back's left, each with its rounding; the back 52 wide, the front 70, the top 14 deep and
-# the face under it 28 high
-CLASSIC_DRIVE = [(-26, -21, 4), (26, -21, 4), (35, -7, 3), (35, 21, 8), (-35, 21, 8), (-35, -7, 3)]
+# the face under it 28 high as first drawn, each height times CLASSIC_LOW (owner, 2026-12-05: "a
+# little lower", his pick of four: 36 px high on the Video, 24 on the photo, from 42 and 28)
+CLASSIC_LOW = 0.85
+CLASSIC_MEET = -7 * CLASSIC_LOW  # where the top meets the face
+CLASSIC_FOOT = 21 * CLASSIC_LOW
+CLASSIC_DRIVE = [(-26, -21 * CLASSIC_LOW, 4), (26, -21 * CLASSIC_LOW, 4), (35, CLASSIC_MEET, 3),
+                 (35, CLASSIC_FOOT, 8), (-35, CLASSIC_FOOT, 8), (-35, CLASSIC_MEET, 3)]
 
 
 def rounded_line(X, Y, corners, lw):
@@ -165,13 +170,15 @@ def rounded_line(X, Y, corners, lw):
 def classic_parts(X, Y, s, lw):
     """the Classics' drive with its middle at (0, 0), s its scale, its lines lw wide: the outline, the
     line across where the top meets the face, four vent ticks along the face's foot left of its
-    middle, and the light on its right. Their signed distance, all one ink"""
+    middle, 4 long and 6 above the foot as first drawn, and the light on its right, in the face's
+    middle. Their signed distance, all one ink"""
     d = rounded_line(X, Y, [(x * s, y * s, r * s) for x, y, r in CLASSIC_DRIVE], lw)
-    d = np.minimum(d, CS.seg_dist(X, Y, (-35 * s + lw / 2, -7 * s), (35 * s - lw / 2, -7 * s)) - lw / 2)
+    d = np.minimum(d, CS.seg_dist(X, Y, (-35 * s + lw / 2, CLASSIC_MEET * s),
+                                  (35 * s - lw / 2, CLASSIC_MEET * s)) - lw / 2)
     for k in range(4):
         x = (-24 + 7 * k) * s
-        d = np.minimum(d, CS.seg_dist(X, Y, (x, 11 * s), (x, 15 * s)) - lw / 2)
-    return np.minimum(d, CS.sd_circle(X, Y, 24 * s, 7 * s, max(1.6, 3.4 * s)))
+        d = np.minimum(d, CS.seg_dist(X, Y, (x, (CLASSIC_FOOT - 10) * s), (x, (CLASSIC_FOOT - 6) * s)) - lw / 2)
+    return np.minimum(d, CS.sd_circle(X, Y, 24 * s, 7 * CLASSIC_LOW * s, max(1.6, 3.4 * s)))
 
 
 def classic_full(r):

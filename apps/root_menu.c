@@ -2143,11 +2143,11 @@ static void screen_light_end(bool held_before)
    as the work comes round here, to library_playlists_go_on() or to
    library_update_poll(): while its words are set, which are cleared as
    every screen of library_update_screen() and library_work_shown() ends,
-   and before an event is answered under it, whose screens (USB's, the
-   charging screen, a splash) would be drawn over it; on the thread that
-   drew it, as the database's passes the same polls in its own work; and,
-   in usb_screen.c (library_screen_turn()), only while the screen that file
-   drew last is Updating Library's */
+   and, in its own loops, before an event is answered under it, whose
+   screens (USB's, the charging screen, a splash) would be drawn over it;
+   on the thread that drew it, as the database's passes the same polls in
+   its own work; and, in usb_screen.c (library_screen_turn()), only while
+   the screen that file drew last is Updating Library's */
 #ifdef USB_IPOD_IDENTITY
 static unsigned int shown_thread;
 #endif

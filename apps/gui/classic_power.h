@@ -85,7 +85,8 @@ enum classic_sign
    at step arrows on the disc and, under the bar, count in count_font ("" none),
    whose room is kept; count_font -1 for the car's, which has none, and for
    Classic (7G)'s eject, CLASSIC_SIGN_EJECTED, whose disc must not be
-   raised for it. The bar on each of them is a stock iPod classic's, Classic
+   raised for it; each is raised where its bar would reach the screen's
+   foot. The bar on each of them is a stock iPod classic's, Classic
    (7G)'s after an eject */
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       enum classic_sign sign, int arrows, const char *line0,
