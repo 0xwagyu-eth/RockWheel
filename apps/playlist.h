@@ -248,6 +248,7 @@ void playlist_start_paused(int start_index, unsigned long elapsed,
                            unsigned long offset);
 bool playlist_check(int steps);
 const char *playlist_peek(int steps, char* buf, size_t buf_size);
+const char *playlist_peek_skip(int steps, char *buf, size_t buf_size);
 int playlist_next(int steps);
 bool playlist_next_dir(int direction);
 int playlist_get_resume_info(int *resume_index);

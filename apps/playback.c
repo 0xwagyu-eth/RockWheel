@@ -1778,8 +1778,14 @@ static bool audio_get_track_metadata(int offset, struct mp3entry *id3)
         return true; /* Already filled */
 
     struct track_info info;
+    /* With Repeat One the tracks buffered are the song being left: while a
+       skip is pending, the track at any offset is the playlist's entry the
+       skip goes to (playlist_next()), which then repeats */
+    const bool one_skip = skip_offset && global_settings.repeat_mode == REPEAT_ONE;
 
-    if (!track_list_user_current(offset, &info))
+    if (one_skip)
+        offset = skip_offset;
+    else if (!track_list_user_current(offset, &info))
     {
         struct mp3entry *ub_id3 = id3_get(UNBUFFERED_ID3);
 
@@ -1806,7 +1812,8 @@ static bool audio_get_track_metadata(int offset, struct mp3entry *id3)
        have and return that */
 
     char path[MAX_PATH+1];
-    if (playlist_peek(offset, path, sizeof (path)))
+    if (one_skip ? playlist_peek_skip(offset, path, sizeof (path))
+                 : playlist_peek(offset, path, sizeof (path)))
     {
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
         /* Try to get it from the database */
@@ -3981,11 +3988,10 @@ static void audio_on_skip(void)
     /* Manual skip */
     track_event_flags = TEF_NONE;
     silent_fails = 0;
-
-    if (toskip == 1 && global_settings.repeat_mode == REPEAT_ONE)
-    {
-        audio_reset_and_rebuffer(TRACK_LIST_KEEP_CURRENT, 1);
-    }
+    /* playlist_next() below leaves Repeat One's song only on a manual change:
+       this is one, whatever the last change was (a start from stopped, or the
+       repeat the codec began before the song's end) */
+    track_skip_is_manual = true;
 
     /* If there was an auto skip in progress, there will be residual
        advancement of the playlist and/or track list so compensation will be
@@ -4004,8 +4010,11 @@ static void audio_on_skip(void)
 
     audio_playlist_track_finish();
     skip_pending = TRACK_SKIP_NONE;
-    /* as an auto skip no longer counts for the user's track */
-    skip_under_way = track_list_delta;
+    /* as an auto skip no longer counts for the user's track; with Repeat One
+       the skip's track is never in the list (below): the skip stays on its
+       way, the cover its preview's */
+    skip_under_way = global_settings.repeat_mode == REPEAT_ONE
+                     ? toskip : track_list_delta;
 
     /* Update the playlist current track now */
     int pl_retval;
@@ -4073,7 +4082,10 @@ static void audio_on_skip(void)
             other = !id3 || !now || !same_file_path(id3->path, now);
         }
     }
-    const bool advanced = !other
+    /* With Repeat One the tracks buffered after the song are the song again
+       (playlist_peek()), the one the codec began included, and one before it
+       may be an earlier play of it: the song skipped to is loaded anew */
+    const bool advanced = !other && global_settings.repeat_mode != REPEAT_ONE
                           && track_list_advance_current(track_list_delta, &info);
     /* The list has moved. If it hasn't, it moves as it's filled again from the track
        skipped to, and the skip counts until then: before, the old track is still in it */
@@ -5224,11 +5236,21 @@ void audio_flush_and_reload_tracks(void)
 /** --- Miscellaneous public interfaces --- **/
 
 #ifdef HAVE_ALBUMART
+/* The track a skip of offset (0: none) goes to, if it's in the buffer: with
+   Repeat One a skip's never is, the tracks there being the song again
+   (audio_get_track_metadata()) */
+static bool track_list_skip_target(int offset, struct track_info *infop)
+{
+    if (offset && global_settings.repeat_mode == REPEAT_ONE)
+        return false;
+    return track_list_user_current(offset, infop);
+}
+
 /* The track whose cover is current for the user */
 static bool track_list_cover_current(struct track_info *infop)
 {
     const int offset = skip_offset + skip_under_way;
-    if (track_list_user_current(offset, infop))
+    if (track_list_skip_target(offset, infop))
         return true;
     /* The one playing, for a skip on its way to a track that isn't in the
        buffer: only if it is the track Now Playing shows already
@@ -5271,7 +5293,7 @@ int playback_current_aa_hid(int slot)
     const bool none = (unsigned)slot < MAX_MULTIPLE_AA && offset != 0
                       && skip_none_offset == offset
                       && play_status != PLAY_STOPPED
-                      && !track_list_user_current(offset, NULL);
+                      && !track_list_skip_target(offset, NULL);
     id3_mutex_unlock();
     if (none)
         return ERR_UNSUPPORTED_TYPE;
@@ -5363,7 +5385,7 @@ int playback_current_cover_reason(void)
 #ifdef HAVE_SKIP_ART
     const int offset = skip_offset + skip_under_way;
     if (offset != 0 && play_status != PLAY_STOPPED
-        && !track_list_user_current(offset, NULL))
+        && !track_list_skip_target(offset, NULL))
         reason = skip_reason_offset == offset ? skip_reason : 0;
     else
 #endif
@@ -5383,7 +5405,7 @@ bool playback_skip_art(struct itunesdb_art *art)
     const int offset = skip_offset + skip_under_way;
     const bool found = skip_art_offset != 0 && skip_art_offset == offset
                        && play_status != PLAY_STOPPED
-                       && !track_list_user_current(offset, NULL);
+                       && !track_list_skip_target(offset, NULL);
     if (found)
         *art = skip_art;
     id3_mutex_unlock();

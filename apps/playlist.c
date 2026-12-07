@@ -2718,6 +2718,26 @@ static int get_next_index(const struct playlist_info* playlist, int steps,
     return next_index;
 }
 
+/* The repeat mode a manual change of track steps by, for get_next_index():
+   playlist_next() for one, playlist_check() and playlist_peek_skip() before
+   it. Repeat One's song changes, as Repeat All steps; -1 (the setting) in
+   any other mode, an explicit mode being only for this */
+static int skip_repeat_mode(void)
+{
+    return global_settings.repeat_mode == REPEAT_ONE ? REPEAT_ALL : -1;
+}
+
+/* Back from a song to the entry at index: past songs queued, which are to
+   come, not played (Repeat All's wrap from the list's first song), or to
+   the same song if there's no other; the queue still next */
+static int back_past_queue(const struct playlist_info *playlist, int index)
+{
+    for (int k = 0; k < playlist->amount && index != playlist->index
+         && (playlist->indices[index] & PLAYLIST_QUEUED); k++)
+        index = index > 0 ? index - 1 : playlist->amount - 1;
+    return index;
+}
+
 #ifdef HAVE_DIRCACHE
 /**
  * Thread to update filename pointers to dircache on background
@@ -3238,7 +3258,8 @@ int playlist_place_of(const char *dir, const char *file, int count,
     return place;
 }
 
-/* Returns false if 'steps' is out of bounds, else true */
+/* Returns false if 'steps' is out of bounds, else true: for a manual skip,
+   which playlist_next() then takes stepping the same way */
 bool playlist_check(int steps)
 {
     struct playlist_info* playlist = &current_playlist;
@@ -3247,7 +3268,7 @@ bool playlist_check(int steps)
     if (global_settings.next_folder && playlist_allow_dirplay(playlist))
         return true;
 
-    int index = get_next_index(playlist, steps, -1);
+    int index = get_next_index(playlist, steps, skip_repeat_mode());
 
     if (index < 0 && steps >= 0 && global_settings.repeat_mode == REPEAT_SHUFFLE)
         index = get_next_index(playlist, steps, REPEAT_ALL);
@@ -4164,11 +4185,10 @@ int playlist_next(int steps)
     const int old_index = playlist->index;
     int index;
     int repeat_mode = global_settings.repeat_mode;
-    if (repeat_mode == REPEAT_ONE)
-    {
-        if (is_manual_skip())
-            repeat_mode = REPEAT_ALL;
-    }
+    /* a manual change steps as playlist_check() let it */
+    const int skip_mode = is_manual_skip() ? skip_repeat_mode() : -1;
+    if (skip_mode != -1)
+        repeat_mode = skip_mode;
     if (steps > 0)
     {
 #ifdef AB_REPEAT_ENABLE
@@ -4177,11 +4197,12 @@ int playlist_next(int steps)
         if (repeat_mode != REPEAT_ONE)
 #endif
         {
-            int i, j;
-            /* We need to delete all the queued songs */
-            for (i=0, j=steps; i<j; i++)
+            int i, j, at;
+            /* We need to delete all the queued songs: the next comes to the
+               step of one removed, and is looked at there */
+            for (i=0, j=steps, at=0; i<j; i++)
             {
-                index = get_next_index(playlist, i, -1);
+                index = get_next_index(playlist, at, skip_mode);
 
                 if (index >= 0 && playlist->indices[index] & PLAYLIST_QUEUED)
                 {
@@ -4189,6 +4210,8 @@ int playlist_next(int steps)
                     steps--; /* one less track */
                     queue_changes |= PLAYLIST_QUEUE_LEFT;
                 }
+                else
+                    at++;
             }
         }
     } /*steps > 0*/
@@ -4229,15 +4252,8 @@ int playlist_next(int steps)
         goto out;
     }
 
-    /* back from a song: past songs queued, which are to come, not played
-       (Repeat All's wrap from the list's first song), or to the same song
-       if there's no other; the queue still next */
     if (steps < 0)
-    {
-        for (int k = 0; k < playlist->amount && index != old_index
-             && (playlist->indices[index] & PLAYLIST_QUEUED); k++)
-            index = index > 0 ? index - 1 : playlist->amount - 1;
-    }
+        index = back_past_queue(playlist, index);
     playlist->index = index;
     if (steps < 0)
     {
@@ -4316,13 +4332,12 @@ const char *playlist_peek_past_queue(int steps, char *buf, size_t buf_size)
     return get_track_filename(playlist, prev, buf, buf_size) == 0 ? buf : NULL;
 }
 
-/* get trackname of track that is "steps" away from current playing track.
+/* get trackname of the track at index, from get_next_index().
    NULL is used to identify end of playlist */
-const char* playlist_peek(int steps, char* buf, size_t buf_size)
+static const char *peek_track(int index, char *buf, size_t buf_size)
 {
     struct playlist_info* playlist = &current_playlist;
     char *temp_ptr;
-    int index = get_next_index(playlist, steps, -1);
 
     if (index < 0)
         return NULL;
@@ -4355,6 +4370,25 @@ const char* playlist_peek(int steps, char* buf, size_t buf_size)
     }
 
     return temp_ptr;
+}
+
+/* get trackname of track that is "steps" away from current playing track.
+   NULL is used to identify end of playlist */
+const char* playlist_peek(int steps, char* buf, size_t buf_size)
+{
+    return peek_track(get_next_index(&current_playlist, steps, -1),
+                      buf, buf_size);
+}
+
+/* The track a manual skip of steps goes to, as playlist_next() finds it:
+   a skip round the whole list aside */
+const char *playlist_peek_skip(int steps, char *buf, size_t buf_size)
+{
+    struct playlist_info *playlist = &current_playlist;
+    int index = get_next_index(playlist, steps, skip_repeat_mode());
+    if (index >= 0 && steps < 0)
+        index = back_past_queue(playlist, index);
+    return peek_track(index, buf, buf_size);
 }
 
 /*
