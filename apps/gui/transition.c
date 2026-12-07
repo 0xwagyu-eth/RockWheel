@@ -51,6 +51,7 @@ static fb_data old_pic[LCD_WIDTH * LCD_HEIGHT];
 static fb_data new_pic[LCD_WIDTH * LCD_HEIGHT];
 static int top, rows;              /* what slides: below the title bar */
 static int old_width;              /* and from the left, of the old screen */
+static bool old_pane;              /* which was a list beside the pane */
 /* Now Playing stays still, the other screen sliding off it or over it, its
    own title and panel with it: a busy screen, Now Playing flickered sliding,
    and the panel's top stayed behind its panel */
@@ -85,13 +86,15 @@ static bool kept;
 static int kept_edge;
 static bool close_split;
 
-/* The doors, as stock 2.0.5's Cover Flow opens from Music's menu: the old
-   list, columns 0 to the pane's edge, title rows and all, leaves to the
-   left, its shadow over the new screen after it, gone at DOORS_LIST_MS; the
-   old pane, the rest, leaves to the right, gone at DOORS_MS; both faster as
-   they go, by the square of the time; between them the new screen at rest.
-   Stock's took 260 ms, its list gone at two thirds of it: here as long as
-   the other slides */
+/* The doors, as stock 2.0.5's Cover Flow opens from Music's menu, and in
+   the themes with that Cover Flow any screen of the whole width from a list
+   beside the pane (doors_edge()): the old list, columns 0 to the pane's
+   edge, title rows and all, leaves to the left, its shadow over the new
+   screen after it, gone at DOORS_LIST_MS; the old pane, the rest, leaves to
+   the right, gone at DOORS_MS; both faster as they go, by the square of the
+   time; between them the new screen at rest, its title too. Stock's took
+   260 ms, its list gone at two thirds of it: here as long as the other
+   slides */
 #define DOORS_MS        200
 #define DOORS_LIST_MS   135
 #define DOORS_SHADOW    32  /* the shadow's columns, at most */
@@ -310,6 +313,17 @@ static int slide_width(void)
     return width > 0 ? width : LCD_WIDTH;
 }
 
+/* In a theme whose Cover Flow opens with the doors (UI_METRIC_COVERFLOW_STOCK),
+   the pane's left edge: a list beside the pane opens any screen of the whole
+   width with them too, and the way back to it splits there as Cover Flow's
+   close does; 0 in the other themes */
+static int doors_edge(void)
+{
+    const int edge = ui_metric(UI_METRIC_PANE_LEFT);
+    return ui_metric(UI_METRIC_COVERFLOW_STOCK) && edge > 0 && edge < LCD_WIDTH
+           ? edge : 0;
+}
+
 void transition_begin(enum transition_dir dir)
 {
     transition_cancel();
@@ -324,6 +338,7 @@ void transition_begin(enum transition_dir dir)
     struct viewport *info = sb_skin_get_info_vp(SCREEN_MAIN);
     top = info ? info->y : 0;
     old_width = slide_width();
+    old_pane = menu_cover_pane_shown();
     rows = LCD_HEIGHT - top;
     if (rows <= 0)
         return;
@@ -725,14 +740,31 @@ void transition_run(void)
        it came at once, as on a stock iPod, which felt abrupt */
     int width = slide_width();
     struct viewport *vp = lcd_set_viewport(NULL);
+    /* the doors forward from a list beside the pane to a screen of the whole
+       width, Now Playing too, in a theme with them: all of the new screen at
+       rest between them, its title too */
+    const int doors = doors_edge();
+    if (doors && old_pane && pending_dir == TRANSITION_FORWARD
+        && old_width < LCD_WIDTH && width == LCD_WIDTH)
+    {
+        memcpy(new_pic + rows * LCD_WIDTH, row(0), top * LCD_WIDTH * sizeof(fb_data));
+        for (int y = 0; y < rows; y++)
+            memcpy(new_pic + y * LCD_WIDTH, row(top + y), LCD_WIDTH * sizeof(fb_data));
+        doors_run(doors);
+        lcd_set_viewport(vp);
+        sliding = false;
+        return;
+    }
     const bool new_wps = get_current_activity() == ACTIVITY_WPS;
     const bool still = old_wps != new_wps;
     moving.on = false;
     /* split at the panel's edge forward to the wider list and back to the
        narrower one; the other way round the bar moves, as in the other
-       themes. A plugin opened with the doors closes so in any theme */
+       themes. Back so in a theme with the doors too, and from a plugin
+       opened with them in any theme */
     const bool split = !still && width != old_width
-                       && (ui_theme_split_slide() || close_split)
+                       && (ui_theme_split_slide() || close_split
+                           || (doors && pending_dir == TRANSITION_BACK))
                        && (pending_dir == TRANSITION_FORWARD) == (width > old_width);
     const int edge = MIN(width, old_width);
     if (!still && !split)
