@@ -318,8 +318,6 @@ struct own_rules {
     struct smart_rules limit; /* its limit and order, as Finder's have them */
 };
 
-/* genre-table.dat, as large as it may grow (28 KB in 2.3) */
-#define GENRE_TABLE_ROOM (48 * 1024)
 /* whether a genre string met the conditions, by its place in the genres'
    file (tagcache_sort_key()): as many places as the 13k library has
    strings, four times over */
@@ -684,24 +682,30 @@ static char *genre_id3_name(unsigned int n)
     return (char *)id3_get_num_genre(n);
 }
 
-/* The genre table into the pass's room, once a pass, as genres.dat's maker
-   reads it (history_build.c): false without it, or damaged */
+bool smart_table_read(struct genre_table *t, uint8_t *data, size_t size)
+{
+    const int fd = open(HISTORY_GENRE_TABLE, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const ssize_t n = read(fd, data, size);
+    close(fd);
+    const bool ok = n > GENRE_TABLE_HEAD && (size_t)n < size
+                    && genre_table_load(t, data, n)
+                    && t->crc == crc_32(data + GENRE_TABLE_HEAD,
+                                        n - GENRE_TABLE_HEAD, 0xffffffff);
+    t->id3_name = genre_id3_name;
+    return ok;
+}
+
+/* The genre table into the pass's room, once a pass: false without it, or
+   damaged */
 static bool table_load(struct sp_fixed *f)
 {
     if (f->table_tried)
         return f->table_ok;
     f->table_tried = true;
-    f->table_ok = false;
-    const int fd = open(HISTORY_GENRE_TABLE, O_RDONLY);
-    if (fd < 0)
-        return false;
-    const ssize_t n = read(fd, f->table_data, sizeof(f->table_data));
-    close(fd);
-    f->table_ok = n > GENRE_TABLE_HEAD && (size_t)n < sizeof(f->table_data)
-                  && genre_table_load(&f->table, f->table_data, n)
-                  && f->table.crc == crc_32(f->table_data + GENRE_TABLE_HEAD,
-                                            n - GENRE_TABLE_HEAD, 0xffffffff);
-    f->table.id3_name = genre_id3_name;
+    f->table_ok = smart_table_read(&f->table, f->table_data,
+                                   sizeof(f->table_data));
     return f->table_ok;
 }
 

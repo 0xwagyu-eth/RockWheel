@@ -24635,3 +24635,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_START_MIX
+  desc: a song's menu (a held Select on a song of the lists, Search, Up Next or Cover Flow's songs) and Now Playing's menu: a Smart Mix of songs like it, started from it, as a stock iPod's Start Genius. In the language's word for a mix (LANG_SMART_MIXES)
+  user: core
+  <source>
+    *: "Start Mix"
+  </source>
+  <dest>
+    *: "Iniciar mix"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

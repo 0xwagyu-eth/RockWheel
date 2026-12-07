@@ -201,5 +201,11 @@ bool smart_genre_table(const struct genre_table **table,
 int smart_family_of(const struct genre_table *t, const char *name);
 unsigned smart_shown_of(const struct genre_table *t, struct genre_work *w,
                         const char *name);
+/* The genre table read into data, of size, which keeps it, as genres.dat's
+   maker reads it (history_build.c): false without it, too large, or
+   damaged. GENRE_TABLE_ROOM holds genre-table.dat, as large as it may grow
+   (28 KB in 2.3) */
+#define GENRE_TABLE_ROOM (48 * 1024)
+bool smart_table_read(struct genre_table *t, uint8_t *data, size_t size);
 
 #endif /* _SMART_PLAYLISTS_H_ */

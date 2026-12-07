@@ -125,6 +125,7 @@ int plugin_open(const char *plugin, const char *parameter);
 #include "buffering.h"
 #include "tagcache.h"
 #include "tagtree.h"
+#include "song_mix.h"
 #include "itunesdb.h"
 #include "viewport.h"
 #include "ata_idle_notify.h"
@@ -196,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 143
+#define PLUGIN_API_REVISION 144
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1292,6 +1293,11 @@ struct plugin_api {
     /* the theme's own title bar, as its skin draws it over a screen of the
        whole width (statusbar-skinned.h) */
     int (*sb_skin_title_bar)(const char *title, fb_data *out, int max_rows);
+#endif
+#ifdef HAVE_TAGCACHE
+    /* Cover Flow's Start Mix on a song (song_mix.h) */
+    bool (*song_mix_possible)(const char *path);
+    bool (*song_mix_start)(const char *path, bool after);
 #endif
 };
 

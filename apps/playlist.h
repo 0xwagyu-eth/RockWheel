@@ -228,6 +228,47 @@ bool playlist_is_mix(void);
    with start_index >= 0 that song first, whatever Play Selected says, as a
    mix made again at a resume keeps its song. Its place now */
 int playlist_shuffle_mix(int random_seed, int start_index);
+
+/* A mix made from a song as music may play (song_mix.c), outside the
+   playlist's lock but for the moments below. The room the current playlist
+   keeps for its shuffles, 12 bytes a song it can hold, lent, its size in
+   *size:
+   no shuffle spreads its artists and no file reference is kept meanwhile,
+   the audio thread's too. NULL if there's none or it's lent. Given back on
+   the screen's thread, whatever it holds: the references are found again. */
+void *playlist_room_lend(size_t *size);
+void playlist_room_return(void *room);
+/* The order a mix of a file's count songs gets, as a shuffle by songs of a
+   playlist of them gives it from seed, its artists spread, which the order's
+   line then replays. order: the songs' places in the file, in its order, put
+   in the mix's; keys_room: 8 bytes a song, their entries at its start, -1
+   for one not known. Its round begins at the song at *song in the file, or
+   with after right after it; without song, where the order begins. The
+   round's first place, -1 if that song isn't one of them; *spread whether
+   it was spread ("R"). In the lent room. */
+int playlist_mix_order(unsigned long *order, void *keys_room, int count,
+                       unsigned int seed, const unsigned long *song,
+                       bool after, bool *spread);
+/* the song playing, as it is now: for one still playing as it was */
+struct playlist_stamp {
+    unsigned long created;
+    unsigned int starts;
+    int seed, index, amount;
+};
+void playlist_stamp_take(struct playlist_stamp *stamp);
+/* The current playlist made the mix of the file at path, its songs in order
+   (playlist_mix_order()), of the seed it was ordered by, the round's first
+   place there and playing from it, marked a mix: as a new list, not started;
+   or, with playing, only while the song playing is as it was then, which
+   then plays on, from its place in the mix, the songs after it reloaded.
+   The first place; PLAYLIST_SWAP_MOVED if it isn't as it was, or
+   PLAYLIST_SWAP_FAILED if the file can't be read, nothing changed then.
+   The lock is held for the change itself, not for the file's read. */
+#define PLAYLIST_SWAP_FAILED (-1)
+#define PLAYLIST_SWAP_MOVED  (-2)
+int playlist_swap_mix(const char *path, const unsigned long *order, int count,
+                      unsigned int seed, int first, bool spread,
+                      const struct playlist_stamp *playing);
 /* The order a Shuffle mode gives the current playlist: SHUFFLE_OFF, _SONGS or
    _ALBUMS, Except Albums as Off for an album played as one, else as Songs; a
    Smart Mix's Songs, whatever the mode */

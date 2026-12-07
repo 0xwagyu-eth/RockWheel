@@ -60,6 +60,7 @@
 #include "gui/classic5g_power.h"
 #include "gui/wps.h"
 #include "smart_mix.h"
+#include "song_mix.h"
 
 /* The mixes: those of the iPod's own smart playlists and Finder's, in
    Playlists' order, of SM_LEAST_LIST songs or more, as many as SM_LISTS;
@@ -95,7 +96,8 @@
 #define SM_ENGINE_AT   (SM_SONGS_ROOM + SM_KEYS_ROOM)
 #define SM_SONGS_MAX   (SM_SONGS_ROOM / (int)sizeof(struct lp_song))
 
-enum { MIX_OWN, MIX_FINDER, MIX_FAMILY, MIX_GENRE, MIX_DECADE };
+/* and a song's (song_mix.c), of no row, its record's source its conditions */
+enum { MIX_OWN, MIX_FINDER, MIX_FAMILY, MIX_GENRE, MIX_DECADE, MIX_SONG };
 
 struct mix {
     uint8_t kind;
@@ -313,6 +315,24 @@ bool smart_mix_playing(void)
     return playlist_is_mix() && record_load()
            && playlist_get_name(NULL, name, sizeof(name))
            && !strcmp(name, record.r.slot);
+}
+
+bool smart_mix_playing_listed(void)
+{
+    return smart_mix_playing() && record.r.kind != MIX_SONG;
+}
+
+void smart_mix_song_writing(void)
+{
+    record_drop_unless_playing();
+}
+
+void smart_mix_song_made(const char *conditions)
+{
+    struct mix m;
+    memset(&m, 0, sizeof(m));
+    m.kind = MIX_SONG;
+    record_write(&m, conditions);
 }
 
 /* the row of the mix playing, -1 for none */
@@ -835,6 +855,22 @@ static bool start_mix(int row)
     return played == PLAY_MIX_OK;
 }
 
+/* a song's mix made again: resumed at index, the song it was at if it's
+   kept there, else from the start of index's */
+static void resume_at(int index, bool kept)
+{
+    kept = kept && playlist_get_filename_crc32(NULL, index)
+                   == global_status.resume_crc32;
+    global_status.resume_index = index;
+    if (!kept)
+    {
+        global_status.resume_crc32 = playlist_get_filename_crc32(NULL, index);
+        global_status.resume_elapsed = 0;
+        global_status.resume_offset = 0;
+    }
+    status_save(false);
+}
+
 void smart_mix_resume(void)
 {
     if (audio_status() || !smart_mix_playing()
@@ -842,8 +878,8 @@ void smart_mix_resume(void)
         || !tagcache_finds_entries())
         return;
     size_t size;
-    char *buf = plugin_get_buffer(&size);
-    if (!buf || size <= SM_ENGINE_AT)
+    char *buf = record.r.kind == MIX_SONG ? NULL : plugin_get_buffer(&size);
+    if (record.r.kind != MIX_SONG && (!buf || size <= SM_ENGINE_AT))
         return;
     /* the song to go on with, if it's the one the resume is at */
     char path[MAX_PATH];
@@ -859,6 +895,17 @@ void smart_mix_resume(void)
     m.value = record.r.value;
     char source[MAX_PATH];
     strmemccpy(source, record.r.source, sizeof(source));
+    if (m.kind == MIX_SONG)
+    {
+        /* in the playlist's own room, by its conditions; its record as of
+           this library either way */
+        bool kept;
+        const int index = song_mix_remake(source, path, &kept);
+        if (index >= 0)
+            resume_at(index, kept);
+        record_write(&m, source);
+        return;
+    }
     smart_making_begin();
     smart_making_span(0, 50);
     const int n = MIN(mix_songs(m.kind, m.value, source, buf, size),

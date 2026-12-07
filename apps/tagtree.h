@@ -160,6 +160,14 @@ bool tagtree_shuffle_songs(bool albums);
 enum { PLAY_MIX_OK, PLAY_MIX_NO_SONGS, PLAY_MIX_NOT_WRITTEN, PLAY_MIX_NOT_MADE };
 int tagtree_play_mix(const uint32_t *songs, int count, size_t skip,
                       void (*progress)(int done, int total));
+/* The same file and its index written without the plugin buffer, nothing
+   else changed: through block, of size, each song's place in the file into
+   offsets, its entry into songs again, those written only, as many as
+   count; the song at keep kept, which Finder skips or not. The file's path
+   into file. How many written, -1 if the file wasn't. */
+int tagtree_write_mix(int32_t *songs, int count, int keep, char *block,
+                      size_t size, uint32_t *offsets, char *file,
+                      size_t file_size, void (*progress)(int done, int total));
 void tagtree_prepare_songs(void);
 /* whether Songs' list is made for the database as it is */
 bool tagtree_songs_prepared(void);

@@ -7379,14 +7379,17 @@ static int context_menu(void)
 {
     /* as Music's lists have it: Play Next and Play Last first, whenever songs can
        be queued, for the album or, on its songs, the song; On-The-Go, Add to
-       Playlist; and Go to Artist, its album artist's albums, Menu there back here
-       (root_menu.c) */
+       Playlist; on a song Start Mix; and Go to Artist, its album artist's
+       albums, Menu there back here (root_menu.c) */
     enum {
         PF_PLAY_NEXT = 0,
         PF_PLAY_LAST,
         PF_ON_THE_GO,
         PF_ADD_TO_PLAYLIST,
-        PF_GO_TO_ARTIST
+        PF_START_MIX,
+        PF_GO_TO_ARTIST,
+        PF_SORT_BY,
+        PF_CANCEL
     };
     /* and last Sort By, its value at the right end as in Albums: by album
        artist or by year */
@@ -7394,53 +7397,44 @@ static int context_menu(void)
     rb->snprintf(sort_by, sizeof(sort_by), "%s\t%s", rb->str(LANG_SORT_BY),
                  rb->str(pf_cfg.sort_albums_by == SORT_BY_YEAR ? LANG_SORT_YEAR
                                                                : LANG_SORT_ARTIST));
-    /* each with Cancel last */
-    MENUITEM_STRINGLIST(playing_menu, ID2P(LANG_ONPLAY_MENU_TITLE),
-                        context_menu_callback,
-                        ID2P(LANG_PLAY_NEXT),
-                        ID2P(LANG_PLAY_LAST),
-                        ID2P(LANG_ADD_TO_ON_THE_GO),
-                        ID2P(LANG_ADD_TO_PL),
-                        ID2P(LANG_GO_TO_ARTIST),
-                        sort_by,
-                        ID2P(LANG_CANCEL_0));
-    MENUITEM_STRINGLIST(stopped_menu, ID2P(LANG_ONPLAY_MENU_TITLE),
-                        context_menu_callback,
-                        ID2P(LANG_ADD_TO_ON_THE_GO),
-                        ID2P(LANG_ADD_TO_PL),
-                        ID2P(LANG_GO_TO_ARTIST),
-                        sort_by,
-                        ID2P(LANG_CANCEL_0));
-    /* without Go to Artist where it isn't offered, as opened by a file's
-       menu: its rows are the first of those, then Sort By */
-    MENUITEM_STRINGLIST(playing_menu_here, ID2P(LANG_ONPLAY_MENU_TITLE),
-                        context_menu_callback,
-                        ID2P(LANG_PLAY_NEXT),
-                        ID2P(LANG_PLAY_LAST),
-                        ID2P(LANG_ADD_TO_ON_THE_GO),
-                        ID2P(LANG_ADD_TO_PL),
-                        sort_by,
-                        ID2P(LANG_CANCEL_0));
-    MENUITEM_STRINGLIST(stopped_menu_here, ID2P(LANG_ONPLAY_MENU_TITLE),
-                        context_menu_callback,
-                        ID2P(LANG_ADD_TO_ON_THE_GO),
-                        ID2P(LANG_ADD_TO_PL),
-                        sort_by,
-                        ID2P(LANG_CANCEL_0));
     /* with Play Next and Play Last: whenever songs can be queued, with the
        music stopped into the list to resume too. Go to Artist where it's
        offered, but not for a compilation's song while Music has
        Compilations, whose artist Artists leaves out */
+    const char *path = get_track_filename(insert_whole_album ? 0 : pf_tracks.sel);
     const bool playing = rb->playlist_queue_possible();
     const bool go_to = rb->root_menu_go_to_later(NULL)
-        && !rb->tagtree_path_in_compilations(
-               get_track_filename(insert_whole_album ? 0 : pf_tracks.sel));
-    const int sort_row = (playing ? 4 : 2) + (go_to ? 1 : 0);
+        && !rb->tagtree_path_in_compilations(path);
+    const bool mix = !insert_whole_album && path && rb->song_mix_possible(path);
 
-    int chosen = rb->do_menu(playing ? (go_to ? &playing_menu : &playing_menu_here)
-                                     : (go_to ? &stopped_menu : &stopped_menu_here),
-                             NULL, NULL, false);
-    if (chosen == sort_row)
+    static const char *texts[PF_CANCEL + 1];
+    static int rows[PF_CANCEL + 1];
+    int count = 0;
+#define PF_ROW(row, text) do { rows[count] = (row); texts[count++] = (text); } while (0)
+    if (playing)
+    {
+        PF_ROW(PF_PLAY_NEXT, ID2P(LANG_PLAY_NEXT));
+        PF_ROW(PF_PLAY_LAST, ID2P(LANG_PLAY_LAST));
+    }
+    PF_ROW(PF_ON_THE_GO, ID2P(LANG_ADD_TO_ON_THE_GO));
+    PF_ROW(PF_ADD_TO_PLAYLIST, ID2P(LANG_ADD_TO_PL));
+    if (mix)
+        PF_ROW(PF_START_MIX, ID2P(LANG_START_MIX));
+    if (go_to)
+        PF_ROW(PF_GO_TO_ARTIST, ID2P(LANG_GO_TO_ARTIST));
+    PF_ROW(PF_SORT_BY, sort_by);
+    PF_ROW(PF_CANCEL, ID2P(LANG_CANCEL_0));
+#undef PF_ROW
+    static const struct menu_callback_with_desc desc =
+        { context_menu_callback, ID2P(LANG_ONPLAY_MENU_TITLE), Icon_NOICON };
+    const struct menu_item_ex menu =
+        { MT_RETURN_ID|MENU_HAS_DESC|MENU_ITEM_COUNT(count),
+          { .strings = texts }, { .callback_and_desc = &desc } };
+
+    int chosen = rb->do_menu(&menu, NULL, NULL, false);
+    if (chosen >= 0 && chosen < count)
+        chosen = rows[chosen];
+    if (chosen == PF_SORT_BY)
     {
         sort_albums(pf_cfg.sort_albums_by == SORT_BY_YEAR ? SORT_BY_ARTIST_AND_NAME
                                                           : SORT_BY_YEAR, true);
@@ -7448,23 +7442,20 @@ static int context_menu(void)
         pf_config_write();
         return 0;
     }
-    /* without the first two rows the rest are two up */
-    if (!playing && chosen >= 0)
-        chosen += PF_ON_THE_GO;
     switch (chosen)
     {
         case PF_GO_TO_ARTIST:
-        {
             /* by the song's album artist, or the album's first song's by
                disc and track: a slide's songs have one but for a name's
                compilations', offered only with Compilations off */
-            const char *path = get_track_filename(insert_whole_album ? 0
-                                                                     : pf_tracks.sel);
             if (!path)
                 return 0;
             rb->root_menu_go_to_later(path);
             return PF_LEAVE_FOR_LISTS;
-        }
+        case PF_START_MIX:
+            /* the mix starts with the song, Now Playing shows it; Menu
+               there back to these tracks, as after Select on one */
+            return rb->song_mix_start(path, false) ? PLUGIN_GOTO_WPS : 0;
         case PF_ON_THE_GO:
             pf_add_to_on_the_go();
             return 0;

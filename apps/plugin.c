@@ -1043,6 +1043,10 @@ static const struct plugin_api rockbox_api = {
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
     sb_skin_title_bar,
 #endif
+#ifdef HAVE_TAGCACHE
+    song_mix_possible,
+    song_mix_start,
+#endif
 };
 
 static int plugin_buffer_handle;

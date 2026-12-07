@@ -62,6 +62,7 @@
 #include "tagtree.h"
 #include "list_covers.h"
 #include "library_playlists.h"
+#include "song_mix.h"
 #endif
 #include "root_menu.h"
 
@@ -113,6 +114,7 @@ enum pv_context_result {
     PV_CONTEXT_MODIFIED,        /* Playlist was modified in some way         */
     PV_CONTEXT_UNCHANGED,       /* No change to playlist, as far as we know  */
     PV_CONTEXT_PL_UPDATE,       /* Playlist buffer requires reloading        */
+    PV_CONTEXT_TO_WPS,          /* to Now Playing, the viewer to close       */
 };
 
 struct playlist_buffer
@@ -863,8 +865,25 @@ static enum pv_context_result context_menu(int index)
     MENUITEM_STRINGLIST(queue_items, ID2P(LANG_PLAYLIST), onplay_cancel_callback,
                         ID2P(LANG_REMOVE), ID2P(LANG_MOVE),
                         ID2P(LANG_UP_NEXT_CLEAR_QUEUE), ID2P(LANG_CANCEL_0));
+    /* the same with Start Mix for a song of the library's music, as its
+       menu in the lists has (song_mix.c) */
+    MENUITEM_STRINGLIST(mix_items, ID2P(LANG_PLAYLIST), onplay_cancel_callback,
+                        ID2P(LANG_REMOVE), ID2P(LANG_MOVE),
+                        ID2P(LANG_START_MIX), ID2P(LANG_CANCEL_0));
+    MENUITEM_STRINGLIST(queue_mix_items, ID2P(LANG_PLAYLIST),
+                        onplay_cancel_callback,
+                        ID2P(LANG_REMOVE), ID2P(LANG_MOVE),
+                        ID2P(LANG_START_MIX), ID2P(LANG_UP_NEXT_CLEAR_QUEUE),
+                        ID2P(LANG_CANCEL_0));
     const bool queued = viewer.queue_row >= 0 && pv_part(index) == 1;
-    int sel = do_menu(queued ? &queue_items : &menu_items, NULL, NULL, false);
+#ifdef HAVE_TAGCACHE
+    const bool mix = song_mix_possible(current_track->name);
+#else
+    const bool mix = false;
+#endif
+    int sel = do_menu(queued ? (mix ? &queue_mix_items : &queue_items)
+                             : (mix ? &mix_items : &menu_items),
+                      NULL, NULL, false);
     if (sel == MENU_ATTACHED_USB)
         return PV_CONTEXT_USB;
     else if (sel >= 0)
@@ -873,6 +892,9 @@ static enum pv_context_result context_menu(int index)
         viewer.moving_track = -1;
         viewer.moving_playlist_index = -1;
 
+        /* without Start Mix the rows after Move one up */
+        if (!mix && sel >= 2)
+            sel++;
         switch (sel)
         {
             case 0:
@@ -883,7 +905,17 @@ static enum pv_context_result context_menu(int index)
                 viewer.moving_track = index;
                 viewer.moving_playlist_index = current_track->index;
                 return PV_CONTEXT_UNCHANGED;
+#ifdef HAVE_TAGCACHE
             case 2:
+            {
+                char path[MAX_PATH];
+                strmemccpy(path, current_track->name, sizeof(path));
+                /* its rows read again otherwise, the list drawn whole */
+                return song_mix_start(path, false) ? PV_CONTEXT_TO_WPS
+                                                   : PV_CONTEXT_PL_UPDATE;
+            }
+#endif
+            case 3:
                 return clear_queue();
         }
     }
@@ -1511,6 +1543,12 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                 if (pv_context_result == PV_CONTEXT_USB)
                 {
                     ret = PLAYLIST_VIEWER_USB;
+                    goto exit;
+                }
+                /* a mix started, as Select on the song playing goes */
+                else if (pv_context_result == PV_CONTEXT_TO_WPS)
+                {
+                    ret = PLAYLIST_VIEWER_OK;
                     goto exit;
                 }
                 /* the viewer is closed already, but the lists' width is back */

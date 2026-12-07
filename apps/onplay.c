@@ -62,6 +62,7 @@
 #include "tagtree.h"
 #include "library_playlists.h"
 #include "smart_mix.h"
+#include "song_mix.h"
 #include "ipod_playlists.h"
 #include "smart_playlists.h"
 #include "smart_editor.h"
@@ -1417,12 +1418,12 @@ MENUITEM_FUNCTION(go_to_album_item,
 /* Playing From: where the music playing was started, at the song playing: a
    list of Music's, a playlist, of Playlists, On-The-Go or another, or Smart
    Mixes at the mix. None if that isn't known, as for Search's songs, Cover
-   Flow or Shuffle Songs; Up Next is there anyway (the owner's decision,
-   2026-11-09) */
+   Flow, Shuffle Songs or a mix started from a song, which Smart Mixes doesn't
+   list; Up Next is there anyway (the owner's decision, 2026-11-09) */
 static int playing_from(void)
 {
     char name[MAX_PATH];
-    if (smart_mix_playing())
+    if (smart_mix_playing_listed())
     {
         root_menu_ask_smart_mixes();
         return GO_TO_WPS;
@@ -1439,7 +1440,7 @@ static int playing_from_callback(int action, const struct menu_item_ex *this_ite
                                  struct gui_synclist *this_list)
 {
     (void)this_item; (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !smart_mix_playing()
+    if (action == ACTION_REQUEST_MENUITEM && !smart_mix_playing_listed()
         && !tagtree_playing_from_known() && !lp_playing_from_known())
         return ACTION_EXIT_MENUITEM;
     return action;
@@ -1506,6 +1507,73 @@ static int song_go_to_callback(int action, const struct menu_item_ex *this_item,
             return ACTION_EXIT_MENUITEM;
     }
 }
+
+/* Start Mix on a song of the library's music, as a stock iPod's Start
+   Genius: a mix of songs like it (song_mix.c), then Now Playing. On a song
+   of a list, of Search or of a playlist, before Go to Artist; over Now
+   Playing for the song playing, after Go to Album */
+static char mix_path[MAX_PATH];
+static bool start_mix_row(void)
+{
+    switch (selected_file.context)
+    {
+        case CONTEXT_ID3DB:
+            if (!tagtree_selected_song_file(mix_path, sizeof(mix_path)))
+                return false;
+            break;
+        case CONTEXT_STD:
+            if (!selected_file.path
+                || (selected_file.attr & FILE_ATTR_MASK) != FILE_ATTR_AUDIO)
+                return false;
+            strmemccpy(mix_path, selected_file.path, sizeof(mix_path));
+            break;
+        default:
+            return false;
+    }
+    return song_mix_possible(mix_path);
+}
+static int start_mix(void)
+{
+    onplay_result = start_mix_row() && song_mix_start(mix_path, false)
+                    ? ONPLAY_START_PLAY : ONPLAY_RELOAD_DIR;
+    return 0;
+}
+static int start_mix_callback(int action, const struct menu_item_ex *this_item,
+                              struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !start_mix_row())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_FUNCTION(start_mix_item, 0, ID2P(LANG_START_MIX), start_mix,
+                  start_mix_callback, Icon_NOICON);
+/* the song playing's, its path kept: the mix may stop it */
+static bool wps_start_mix_song(void)
+{
+    const struct mp3entry *id3 = audio_current_track();
+    if (!id3 || !(audio_status() & AUDIO_STATUS_PLAY))
+        return false;
+    strmemccpy(mix_path, id3->path, sizeof(mix_path));
+    return song_mix_possible(mix_path);
+}
+static int wps_start_mix(void)
+{
+    if (wps_start_mix_song())
+        song_mix_start(mix_path, false);
+    return 0;
+}
+static int wps_start_mix_callback(int action,
+                                  const struct menu_item_ex *this_item,
+                                  struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !wps_start_mix_song())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_FUNCTION(wps_start_mix_item, 0, ID2P(LANG_START_MIX), wps_start_mix,
+                  wps_start_mix_callback, Icon_NOICON);
 #endif
 
 /* Shuffle, repeat and Sound Check, changed right here by selecting them, with the same effect
@@ -1822,6 +1890,7 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_NOW_PLAYING),
            &wps_view_cur_playlist_item,
 #ifdef HAVE_TAGCACHE
            &cover_flow_item, &go_to_artist_item, &go_to_album_item,
+           &wps_start_mix_item,
 #endif
            &chapters_item,
            &wps_group_playback,
@@ -2393,6 +2462,7 @@ MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
 #ifdef HAVE_TAGCACHE
            &add_to_playlist_item,
            &episode_played_item, &episode_unplayed_item, &book_finish_item,
+           &start_mix_item,
            &song_go_to_artist_item, &song_go_to_album_item,
            &remove_song_item,
            &smart_edit_item,

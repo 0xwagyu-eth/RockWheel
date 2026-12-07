@@ -36,8 +36,17 @@
 int smart_mix_screen(void);
 /* the screen opens next at the mix playing, as from Playing From */
 void smart_mix_open_at_playing(void);
-/* the music playing, paused or stopped to resume is a mix started here */
+/* the music playing, paused or stopped to resume is a mix started here, or
+   one of a song's (song_mix.c); and one of the screen's, which Playing From
+   goes to */
 bool smart_mix_playing(void);
+bool smart_mix_playing_listed(void);
+/* For a song's mix: before its file is written into the lists' free slot,
+   which an old record may name; and once it's the current playlist, its
+   record, with the conditions it chose its songs by, for a resume after a
+   library change (song_mix_remake()) */
+void smart_mix_song_writing(void);
+void smart_mix_song_made(const char *conditions);
 /* Before a resume starts the mix it loaded (wpsscrn()): made again if the
    library changed since it was made, its song and place kept if it's still
    in it, else a new round from its start; as it was otherwise, and if none

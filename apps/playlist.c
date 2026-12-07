@@ -1862,12 +1862,34 @@ static void spread_end(struct playlist_info *playlist, uint64_t *keys,
                        unsigned int seed);
 /* the current playlist's last shuffle by songs was spread ("R") */
 static bool current_spread;
-/* a mix's round from the spread's order: where it begins, its artists
-   parted. A shuffle that keeps the song playing (start_current) begins it at
-   that song, mix_song, whose place then becomes the first index */
-static void mix_order(const struct playlist_info *playlist, uint64_t *keys);
-static bool mix_at_song;
+/* a mix's round from the spread's order: where it begins, returned, its
+   artists parted. A shuffle that keeps the song playing (start_current)
+   begins it at that song, mix_song, whose place then becomes the first
+   index; a mix made from a song heard already (playlist_mix_order()), right
+   after it */
+static int mix_order(const unsigned long *indices, int amount, int first,
+                     uint64_t *keys);
+static bool mix_at_song, mix_after_song;
 static unsigned long mix_song;
+
+/* The shuffle's own pass, by rand() from its seed, keys, if any, going with
+   their songs */
+static void shuffle_keyed(unsigned long *indices, uint64_t *keys, int amount)
+{
+    for (int count = amount - 1; count >= 0; count--)
+    {
+        const int candidate = rand() % (count + 1);
+        const unsigned long indextmp = indices[candidate];
+        indices[candidate] = indices[count];
+        indices[count] = indextmp;
+        if (keys)
+        {
+            const uint64_t keytmp = keys[candidate];
+            keys[candidate] = keys[count];
+            keys[count] = keytmp;
+        }
+    }
+}
 
 /*
  * randomly rearrange the array of indices for the playlist.  If start_current
@@ -1906,7 +1928,9 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
     srand(seed);
 
     /* randomise entire indices list */
-    for(count = playlist->amount - 1; count >= 0; count--)
+    if (keys)
+        shuffle_keyed(playlist->indices, keys, playlist->amount);
+    else for(count = playlist->amount - 1; count >= 0; count--)
     {
         /* the rand is from 0 to RAND_MAX, so adjust to our value range */
         candidate = rand() % (count + 1);
@@ -1915,14 +1939,6 @@ static int randomise_playlist_unlocked(struct playlist_info* playlist,
         unsigned long indextmp = playlist->indices[candidate];
         playlist->indices[candidate] = playlist->indices[count];
         playlist->indices[count] = indextmp;
-        if (keys)
-        {
-            /* in the references' room, which spread_end() resets */
-            const uint64_t keytmp = keys[candidate];
-            keys[candidate] = keys[count];
-            keys[count] = keytmp;
-            continue;
-        }
 #ifdef HAVE_DIRCACHE
         if (playlist->dcfrefs_handle)
         {
@@ -2409,14 +2425,20 @@ static size_t spread_keys_size(int amount)
     return amount * sizeof(uint64_t) + 3 * (MAX_PATH + 1);
 }
 
-static bool spread_possible(const struct playlist_info *playlist)
+/* of amount songs, in a room as the playlist's */
+static bool spread_fits(const struct playlist_info *playlist, int amount)
 {
     const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
     /* a song's place is 16 bits of its key; the window, two sectors once it
        is aligned, as the albums' */
-    return playlist->amount >= 3 && playlist->amount <= 0xffff
-           && albums_room(playlist) > 0 && tagcache_finds_entries()
-           && room >= spread_keys_size(playlist->amount) + 2 * 512 + 32;
+    return amount >= 3 && amount <= 0xffff && tagcache_finds_entries()
+           && room >= spread_keys_size(amount) + 2 * 512 + 32;
+}
+
+static bool spread_possible(const struct playlist_info *playlist)
+{
+    return albums_room(playlist) > 0
+           && spread_fits(playlist, playlist->amount);
 }
 
 /* The songs' keys, read: the room is pinned until spread_end() */
@@ -2487,11 +2509,12 @@ static int spread_pairs(const uint64_t *keys, int amount, int i, int j)
     return pairs;
 }
 
-/* The songs, as shuffled with their keys, in the order of the pass */
-static void spread_artists(struct playlist_info *playlist, uint64_t *keys,
-                           unsigned int seed)
+/* The songs, as shuffled with their keys, in the order of the pass; a mix's
+   round from first, or as mix_order() chooses it, which returns its first
+   place, -1 if it didn't */
+static int spread_artists(unsigned long *indices, int amount, bool mix,
+                          int first, uint64_t *keys, unsigned int seed)
 {
-    const int amount = playlist->amount;
     const uint32_t salt = mix32(seed + SPREAD_ARTIST);
     const uint32_t salt2 = mix32(salt ^ SPREAD_JITTER);
     int most = 0, big = 0, groups = 0;
@@ -2511,7 +2534,7 @@ static void spread_artists(struct playlist_info *playlist, uint64_t *keys,
         }
     }
     if (most == amount)
-        return; /* one artist's: as shuffled */
+        return -1; /* one artist's: as shuffled */
 
     /* round the circle */
     for (int i = 0, end, g = 0; i < amount; i = end, g++)
@@ -2578,20 +2601,22 @@ static void spread_artists(struct playlist_info *playlist, uint64_t *keys,
         }
     }
 
-    if (playlist->flags & PLAYLIST_FLAG_MIX)
-        mix_order(playlist, keys);
+    if (mix)
+        first = mix_order(indices, amount, first, keys);
 
-    unsigned long *indices = playlist->indices;
     for (int i = 0; i < amount; i++)
         keys[i] = indices[SPREAD_PLACE(keys[i])];
     for (int i = 0; i < amount; i++)
         indices[i] = keys[i];
+    return mix ? first : -1;
 }
 
 static void spread_end(struct playlist_info *playlist, uint64_t *keys,
                        unsigned int seed)
 {
-    spread_artists(playlist, keys, seed);
+    spread_artists(playlist->indices, playlist->amount,
+                   playlist->flags & PLAYLIST_FLAG_MIX, playlist->first_index,
+                   keys, seed);
     core_put_data_pinned(keys);
     if (playlist == &current_playlist)
         core_unpin(indices_handle);
@@ -4312,12 +4337,10 @@ static bool mix_trade_near(uint64_t *keys, int amount, int first, int apart,
    songs, and its first song stays. Two stay together where no near song
    will do, as where one artist has most of the songs, or once MIX_APART
    tries a song are spent */
-static void mix_order(const struct playlist_info *playlist, uint64_t *keys)
+static int mix_order(const unsigned long *indices, int amount, int first,
+                     uint64_t *keys)
 {
-    const int amount = playlist->amount;
     const int apart = mix_apart(amount);
-    const unsigned long *indices = playlist->indices;
-    int first = playlist->first_index;
     if (mix_at_song)
     {
         /* where find_and_set_playlist_index_unlocked() finds the song */
@@ -4325,7 +4348,7 @@ static void mix_order(const struct playlist_info *playlist, uint64_t *keys)
         {
             if (indices[SPREAD_PLACE(keys[i])] == mix_song)
             {
-                first = i;
+                first = mix_after_song ? (i + 1) % amount : i;
                 break;
             }
         }
@@ -4375,6 +4398,7 @@ static void mix_order(const struct playlist_info *playlist, uint64_t *keys)
             && r > 0)
             mix_trade_near(keys, amount, first, apart, r, &tries);
     }
+    return first;
 }
 
 static void mix_next_round(struct playlist_info *playlist)
@@ -6053,6 +6077,186 @@ void playlist_start_paused(int start_index, unsigned long elapsed,
                            unsigned long offset)
 {
     start_playing(start_index, elapsed, offset, true, true);
+}
+
+/* A mix made from a song (song_mix.c), as music may play: worked out,
+   written and put in order in the room the current playlist lends, outside
+   its lock, which the audio thread takes at each track change. The lock is
+   held only to lend the room, to make the playlist the mix and to take the
+   room back. */
+
+/* the room's handle while it's lent */
+static int room_lent;
+
+void *playlist_room_lend(size_t *size)
+{
+    struct playlist_info *playlist = &current_playlist;
+#ifdef HAVE_DIRCACHE
+    /* the scan, which reads the references, stopped first */
+    queue_send(&playlist_queue, PLAYLIST_DC_SCAN_STOP, 0);
+#endif
+    playlist_write_lock(playlist);
+    const int handle = room_lent ? 0 : albums_room(playlist);
+    void *room = NULL;
+    if (handle > 0)
+    {
+        /* none of the references, and no spread, until it's back */
+        room_lent = handle;
+#ifdef HAVE_DIRCACHE
+        playlist->dcfrefs_handle = 0;
+#else
+        albums_room_handle = 0;
+#endif
+        room = core_get_data_pinned(handle);
+        *size = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
+    }
+    playlist_write_unlock(playlist);
+    if (!room)
+        dc_thread_start(playlist, false);
+    return room;
+}
+
+void playlist_room_return(void *room)
+{
+    struct playlist_info *playlist = &current_playlist;
+    if (!room_lent)
+        return;
+    playlist_write_lock(playlist);
+    core_put_data_pinned(room);
+#ifdef HAVE_DIRCACHE
+    playlist->dcfrefs_handle = room_lent;
+#else
+    albums_room_handle = room_lent;
+#endif
+    room_lent = 0;
+    dc_init_filerefs(playlist, 0, playlist->max_playlist_size);
+    playlist_write_unlock(playlist);
+    dc_thread_start(playlist, true);
+}
+
+int playlist_mix_order(unsigned long *order, void *keys_room, int count,
+                       unsigned int seed, const unsigned long *song,
+                       bool after, bool *spread)
+{
+    const bool keyed = spread_fits(&current_playlist, count);
+    uint64_t *keys = keys_room;
+    if (keyed)
+    {
+        /* each entry widened into its key in place, from the last, before
+           the seed is set: reading them yields */
+        for (int p = count - 1; p >= 0; p--)
+        {
+            int32_t id;
+            uint32_t key = 0;
+            memcpy(&id, (const char *)keys_room + p * sizeof(id), sizeof(id));
+            keys[p] = id >= 0 && tagcache_artist_key(NULL, id, &key)
+                      ? (uint64_t)key << 32 : SPREAD_NONE;
+            if ((p & 63) == 0)
+                yield();
+        }
+    }
+    /* as randomise_playlist_unlocked() orders a list of the file's songs in
+       its order, which the order's line replays: nothing yields meanwhile */
+    srand(seed);
+    shuffle_keyed(order, keyed ? keys : NULL, count);
+    int first = song ? -1 : 0;
+    if (keyed)
+    {
+        mix_at_song = song != NULL;
+        mix_after_song = after;
+        mix_song = song ? *song : 0;
+        first = spread_artists(order, count, true, 0, keys, seed);
+        mix_after_song = false;
+    }
+    srand(prng_newseed());
+    /* one artist's songs aren't spread (-1): without a song, the round
+       begins at the shuffle's start */
+    if (first < 0 && !song)
+        first = 0;
+    for (int i = 0; first < 0 && i < count; i++)
+    {
+        if (order[i] == *song)
+            first = after ? (i + 1) % count : i;
+    }
+    *spread = keyed;
+    return first;
+}
+
+void playlist_stamp_take(struct playlist_stamp *stamp)
+{
+    const struct playlist_info *playlist = &current_playlist;
+    playlist_write_lock(&current_playlist);
+    stamp->created = playlist->created_tick;
+    stamp->starts = start_count;
+    stamp->seed = playlist->seed;
+    stamp->index = playlist->index;
+    stamp->amount = playlist->amount;
+    playlist_write_unlock(&current_playlist);
+}
+
+int playlist_swap_mix(const char *path, const unsigned long *order, int count,
+                      unsigned int seed, int first, bool spread,
+                      const struct playlist_stamp *playing)
+{
+    struct playlist_info *playlist = &current_playlist;
+    const char *name = strrchr(path, '/');
+    if (!name || count <= 0 || count > playlist->max_playlist_size
+        || first < 0 || first >= count)
+        return PLAYLIST_SWAP_FAILED;
+    char dir[MAX_PATH];
+    strmemccpy(dir, path, MIN((size_t)(name - path) + 1, sizeof(dir)));
+    /* opened first: a file that can't be leaves the list as it was */
+    const int fd = open_utf8(path, O_RDONLY);
+    if (fd < 0)
+        return PLAYLIST_SWAP_FAILED;
+    const bool bom = lseek(fd, 0, SEEK_CUR) > 0;
+
+    playlist_write_lock(playlist);
+    if (playing
+        && (!(audio_status() & AUDIO_STATUS_PLAY)
+            || playing->created != playlist->created_tick
+            || playing->starts != start_count || playing->seed != playlist->seed
+            || playing->index != playlist->index
+            || playing->amount != playlist->amount))
+    {
+        playlist_write_unlock(playlist);
+        close(fd);
+        return PLAYLIST_SWAP_MOVED;
+    }
+    /* its lines synced once, after them all */
+    sync_held = playlist;
+    new_playlist_unlocked(playlist, dir, name + 1);
+    playlist->fd = fd;
+    if (bom)
+        playlist->utf8 = true;
+    for (int i = 0; i < count; i++)
+        playlist->indices[i] = order[i];
+    playlist->amount = count;
+    playlist->index = playlist->first_index = first;
+    playlist->seed = seed;
+    playlist->shuffled = SHUFFLE_SONGS;
+    playlist->flags |= PLAYLIST_FLAG_MIX;
+    current_spread = spread;
+    if (playlist->control_fd >= 0)
+    {
+        update_control_unlocked(playlist, PLAYLIST_COMMAND_FLAGS,
+                                PLAYLIST_FLAG_MIX, 0, NULL, NULL, NULL);
+        update_control_unlocked(playlist, PLAYLIST_COMMAND_SHUFFLE, seed,
+                                first, spread ? "R" : NULL, NULL, NULL);
+    }
+    sync_held = NULL;
+    if (playing)
+    {
+        /* it plays on, as start_playing() would begin it */
+        start_count++;
+        resume_path[0] = '\0';
+        preload_owed = false;
+        playlist->started = true;
+        sync_control_unlocked(playlist);
+        audio_flush_and_reload_tracks();
+    }
+    playlist_write_unlock(playlist);
+    return first;
 }
 
 void playlist_sync(struct playlist_info* playlist)

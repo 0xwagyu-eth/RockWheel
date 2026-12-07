@@ -6906,13 +6906,28 @@ static void save_slot_index(int slot, uint32_t id, uint32_t entries);
 /* the plugin buffer's first bytes the next writer leaves as they are:
    tagtree_play_mix()'s songs */
 static size_t writer_skip;
+/* or the next new file's room instead (tagtree_write_mix()): the block it's
+   written through, and the songs' places and entries, as many as max */
+static struct {
+    char *buf;
+    size_t size;
+    uint32_t *offsets;
+    int32_t *ids;
+    int max;
+} writer_room;
 
 /* lines: as many as it may be given, for each one's place in a new file */
 static bool playlist_writer_open(struct playlist_writer *w,
                                  const char *playlist, bool new_playlist,
                                  int lines)
 {
-    w->buf = plugin_get_buffer(&w->size);
+    if (writer_room.buf)
+    {
+        w->buf = writer_room.buf;
+        w->size = writer_room.size;
+    }
+    else
+        w->buf = plugin_get_buffer(&w->size);
     if (w->buf && writer_skip < w->size)
     {
         w->buf += writer_skip;
@@ -6941,7 +6956,15 @@ static bool playlist_writer_open(struct playlist_writer *w,
         if (w->fd < 0)
             library_write_failed();
     }
-    if (new_playlist && w->fd >= 0 && w->buf)
+    if (new_playlist && w->fd >= 0 && writer_room.buf)
+    {
+        /* after the BOM */
+        w->next = lseek(w->fd, 0, SEEK_CUR);
+        w->max = writer_room.max;
+        w->offsets = writer_room.offsets;
+        w->ids = writer_room.ids;
+    }
+    else if (new_playlist && w->fd >= 0 && w->buf)
     {
         /* after the BOM */
         w->next = lseek(w->fd, 0, SEEK_CUR);
@@ -7999,6 +8022,56 @@ int tagtree_play_mix(const uint32_t *songs, int count, size_t skip,
          && playlist_amount() > 0;
     cpu_boost(false);
     return ok ? PLAY_MIX_OK : PLAY_MIX_NOT_MADE;
+}
+
+int tagtree_write_mix(int32_t *songs, int count, int keep, char *block,
+                      size_t size, uint32_t *offsets, char *file,
+                      size_t file_size, void (*progress)(int done, int total))
+{
+    struct tagcache_search tcs;
+    struct playlist_writer writer;
+    char path[MAX_PATH];
+    if (count <= 0 || !tagcache_is_usable()
+        || !tagcache_search(&tcs, tag_filename))
+        return -1;
+    cpu_boost(true);
+    const int slot = tagtree_free_slot(0, file, file_size);
+    writer_room.buf = block;
+    writer_room.size = size;
+    writer_room.offsets = offsets;
+    writer_room.ids = songs;
+    writer_room.max = count;
+    bool ok = playlist_writer_open(&writer, file, true, count);
+    writer_room.buf = NULL;
+    int added = 0;
+    for (int i = 0; ok && i < count; i++)
+    {
+        if ((i & 63) == 63)
+        {
+            yield();
+            if (progress)
+                progress(i, count);
+        }
+        /* as Shuffle Songs, none Finder skips when shuffling, but keep.
+           Each entry goes into songs at the song's place, never after the
+           entry read next */
+        if (!tagcache_retrieve(&tcs, songs[i], tag_filename, path, sizeof(path))
+            || !path[0]
+            || (i != keep
+                && (itunesdb_track_flags(path) & ITUNESDB_SKIP_SHUFFLE)))
+            continue;
+        writer.entry = songs[i];
+        ok = playlist_writer_add(&writer, path);
+        added++;
+    }
+    tagcache_search_finish(&tcs);
+    ok = playlist_writer_close(&writer) && ok && writer.count == added;
+    if (ok && added > 0)
+        save_slot_index(slot, 0, added);
+    /* none of them read again: they're the caller's */
+    written_offsets = NULL;
+    cpu_boost(false);
+    return ok ? added : -1;
 }
 
 bool tagtree_current_playlist_insert(int position, bool queue)
