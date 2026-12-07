@@ -31,7 +31,8 @@
 #   make -C tests check-ata      what a drive's IDENTIFY says of flash,
 #                                against BASE's rules (ata/ref)
 #   make -C tests check-mount    disk.c's mount of disk images against
-#                                BASE's, on the classic, Video and photo
+#                                BASE's, on the classic, Video and photo;
+#                                fat.c's of a volume by its FSInfo
 #   make -C tests check-lines    the playlists' line reader against the loops
 #                                it replaced
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -418,8 +419,74 @@ $(BUILD)/mount/test_mount_%: $(MOUNT_DEPS)
 	@$(HOST_CC) $(MOUNT_CFLAGS) $(MOUNT_DEF_$*) -DCONFIG_NAME=\"$*\" \
 		$(TESTS)/mount/test_mount.c $@-ref.o $@-new.o -o $@
 
-check-mount: $(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c))
+# fat.c's mount of a volume by its FSInfo against BASE's (make_ref.py again)
+# over FAT32 images (mount/test_fsinfo.c): each fat.c with the file system
+# around it as tools/fstest builds it, in its configuration
+# (fstest/stub/fstest_config.h); ref's lines are new's reference
+FSTEST := $(ROOT)/tools/fstest
+FSINFO_FS := disk_cache file file_internal file_watch fileobj_mgr dir \
+	pathfuncs rb_namespace linked_list unicode timefuncs fdprintf \
+	vuprintf strmemccpy strlcat strlcpy
+FSINFO_CFLAGS := -std=gnu99 -g -O1 -U_FORTIFY_SOURCE \
+	-D_FORTIFY_SOURCE=0 -DYEAR=2026 -DMONTH=11 -DDAY=09 -DMEMORYSIZE=32 \
+	-include $(FSTEST)/stub/fstest_config.h -I$(FSTEST)/stub \
+	-I$(ROOT)/firmware/include -I$(ROOT)/firmware/export
+# the file system with ASan alone: fat_time() shifts a negative year here,
+# with no clock set, which UBSan stops at; its warnings are the firmware
+# build's business
+FSINFO_FW := $(FSINFO_CFLAGS) -fsanitize=address -fno-omit-frame-pointer -w
+FSINFO_OBJ := $(addprefix $(OBJ)/fsinfo/,$(addsuffix .o,$(FSINFO_FS))) \
+	$(OBJ)/fsinfo/stubs.o $(OBJ)/fsinfo/host.o
+# kept, though only pattern rules name them
+.SECONDARY: $(FSINFO_OBJ) $(OBJ)/fsinfo/fat-ref.o $(OBJ)/fsinfo/fat-new.o
+
+$(BUILD)/mount/fat_ref.c: $(TESTS)/mount/make_ref.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< $@ firmware/common/fat.c
+
+$(OBJ)/fsinfo/%.o: $(ROOT)/firmware/common/%.c $(FSTEST)/stub/fstest_config.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FSINFO_FW) -c $< -o $@
+
+$(OBJ)/fsinfo/fat-new.o: $(ROOT)/firmware/common/fat.c \
+		$(FSTEST)/stub/fstest_config.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FSINFO_FW) -c $< -o $@
+
+$(OBJ)/fsinfo/fat-ref.o: $(BUILD)/mount/fat_ref.c \
+		$(FSTEST)/stub/fstest_config.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FSINFO_FW) -c $< -o $@
+
+$(OBJ)/fsinfo/stubs.o: $(FSTEST)/stubs.c $(FSTEST)/host.h \
+		$(FSTEST)/stub/fstest_config.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FSINFO_CFLAGS) $(SANITIZE) -Wall -I$(FSTEST) -c $< -o $@
+
+$(OBJ)/fsinfo/host.o: $(FSTEST)/host.c $(FSTEST)/host.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -std=gnu99 -g -O1 $(SANITIZE) -Wall -c $< -o $@
+
+$(BUILD)/mount/test_fsinfo_%: $(TESTS)/mount/test_fsinfo.c \
+		$(OBJ)/fsinfo/fat-%.o $(FSINFO_OBJ)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FSINFO_CFLAGS) $(SANITIZE) -Wall -Wextra -Werror \
+		-I$(FSTEST) -DFSINFO_LABEL=\"$*\" $< $(OBJ)/fsinfo/fat-$*.o \
+		$(FSINFO_OBJ) -o $@
+
+check-mount: $(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c)) \
+		$(BUILD)/mount/test_fsinfo_ref $(BUILD)/mount/test_fsinfo_new
 	@$(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c) &&) true
+	@$(BUILD)/mount/test_fsinfo_ref $(BUILD)/mount/fsinfo.img \
+		> $(BUILD)/mount/fsinfo-ref.txt; s=$$?; \
+		cat $(BUILD)/mount/fsinfo-ref.txt; exit $$s
+	@$(BUILD)/mount/test_fsinfo_new $(BUILD)/mount/fsinfo.img \
+		$(BUILD)/mount/fsinfo-ref.txt
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by

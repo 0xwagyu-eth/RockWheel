@@ -185,9 +185,10 @@ struct fsinfo
                            clusters, or 0xffffffff for no hint */
 };
 /* fsinfo offsets */
-#define FSINFO_SIGNATURE 0
-#define FSINFO_FREECOUNT 488
-#define FSINFO_NEXTFREE  492
+#define FSINFO_SIGNATURE   0
+#define FSINFO_FREECOUNT   488
+#define FSINFO_NEXTFREE    492
+#define FSINFO_SIGNATURE_T 508
 
 #define FSINFO_SIGNATURE_VAL 0x41615252
 
@@ -1363,14 +1364,29 @@ static void fat_recalc_free_internal16(struct bpb *fat_bpb)
 }
 #endif /* HAVE_FAT16SUPPORT */
 
+/* The FSInfo's place: among the reserved sectors, after the boot sector.
+   Elsewhere its sector is the boot sector, the FAT's or a file's. */
+static bool fsinfo_in_reserved(const struct bpb *fat_bpb)
+{
+    return fat_bpb->bpb_fsinfo &&
+           fat_bpb->bpb_fsinfo < fat_bpb->bpb_rsvdseccnt;
+}
+
 static void update_fsinfo32(struct bpb *fat_bpb)
 {
+    /* only an FSInfo whose counts the mount took (fat_mount_internal()) */
+    if (!fsinfo_in_reserved(fat_bpb))
+        return;
+
     uint8_t *fsinfo = cache_sector(fat_bpb, fat_bpb->bpb_fsinfo);
     if (!fsinfo)
     {
         DEBUGF("%s() - Couldn't read FSInfo", __func__);
         return;
     }
+
+    if (BYTES2INT32(fsinfo, FSINFO_SIGNATURE) != FSINFO_SIGNATURE_VAL)
+        return;
 
     /* dirtied only for a change: the same bytes again would be one more
        write in every commit, and one more place for a cut to fall */
@@ -1696,16 +1712,39 @@ static int fat_mount_internal(struct bpb *fat_bpb)
             FAT_ERROR(rc * 10 - 8);
         }
 
-	/* Sanity check FS info */
-	long info = BYTES2INT32(buf, FSINFO_SIGNATURE);
-	if (info != FSINFO_SIGNATURE_VAL) {
-		DEBUGF("%s() FSInfo signature mismatch (%lx)\n",
-		       __func__, info);
-		FAT_ERROR(-9);
-	}
-
-        fat_bpb->fsinfo.freecount = BYTES2INT32(buf, FSINFO_FREECOUNT);
-        fat_bpb->fsinfo.nextfree = BYTES2INT32(buf, FSINFO_NEXTFREE);
+        /* The counts are taken, and later written (update_fsinfo32()), from
+           an FSInfo in its place (fsinfo_in_reserved()) with its first
+           signature. They are made at the mount instead (fat_mount()), and
+           the sector is never written, for one with that signature out of
+           its place, whose sector is another's, and for a zeroed one in its
+           place, as some tools leave it. A zeroed sector out of its place is
+           the FAT's or a file's; with any other signatures it isn't an
+           FSInfo either, and the volume isn't mounted. */
+        const uint32_t lead = BYTES2INT32(buf, FSINFO_SIGNATURE);
+        const uint32_t trail = BYTES2INT32(buf, FSINFO_SIGNATURE_T);
+        const bool in_place = fsinfo_in_reserved(fat_bpb);
+        if (lead == FSINFO_SIGNATURE_VAL && in_place)
+        {
+            fat_bpb->fsinfo.freecount = BYTES2INT32(buf, FSINFO_FREECOUNT);
+            fat_bpb->fsinfo.nextfree = BYTES2INT32(buf, FSINFO_NEXTFREE);
+        }
+        else if (lead != FSINFO_SIGNATURE_VAL && (lead || trail))
+        {
+            DEBUGF("%s() FSInfo signature mismatch (%lx/%lx)\n", __func__,
+                   (unsigned long)lead, (unsigned long)trail);
+            FAT_ERROR(-9);
+        }
+        else if (!lead && !in_place)
+        {
+            DEBUGF("%s() - zeroed FSInfo out of place (%lu)\n", __func__,
+                   fat_bpb->bpb_fsinfo);
+            FAT_ERROR(-10);
+        }
+        else
+        {
+            fat_bpb->fsinfo.freecount = 0xffffffff;
+            fat_bpb->fsinfo.nextfree = 0xffffffff;
+        }
     }
 
 #ifdef HAVE_FAT16SUPPORT
@@ -4076,7 +4115,8 @@ static unsigned long recount_sectors(struct bpb *fat_bpb, const void *buf,
    read as size bytes take (aligned as for the caller's own reads of the
    disk), after the cache's changes are written, the FAT's first, so that the
    disk has it as it is (parts). Once no part is stale, their sum is the
-   volume's count and FSInfo's, written then, and *r has the whole count's
+   volume's count, and FSInfo's, written then, if the mount trusted FSInfo
+   (update_fsinfo32()), and *r has the whole count's
    figures: at once if none was, as after a USB session that wrote none of
    the FAT. 1 while more is to be read, 0 at the end; < 0 if the volume isn't
    mounted, buf can't take a sector, or a read failed, which ends it, its
@@ -4150,7 +4190,8 @@ int fat_recount_free(IF_MV(int volume,) void *buf, unsigned long size,
             return 1;
     }
 
-    /* the volume's count from now on, and FSInfo's on the disk */
+    /* the volume's count from now on, and FSInfo's on the disk if the mount
+       trusted it */
     const unsigned long found = parts_sum();
     if (r)
     {

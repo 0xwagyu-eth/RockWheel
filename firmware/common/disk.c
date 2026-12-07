@@ -197,13 +197,19 @@ bool disk_init(IF_MD_NONVOID(int drive))
 
     bool init = false;
 
+    /* For each drive, start at a different position. Cleared, with the
+       multiplier back to 1, before the boot sector is looked at: a disk
+       whose table is gone is then described as having none, not as the last
+       mount found it. On disk_mount()'s writer lock. */
+    struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
+    memset(pinfo, 0, sizeof(*pinfo)*MAX_PARTITIONS_PER_DRIVE);
+#ifdef MAX_VIRT_SECTOR_SIZE
+    disk_sector_multiplier[IF_MD_DRV(drive)] = 1;
+#endif
+
     /* check that the boot sector is initialized */
     if (BYTES2INT16(sector, 510) == 0xaa55)
     {
-        /* For each drive, start at a different position, in order not to
-           destroy the first entry of drive 0. That one is needed to calculate
-           config sector position. */
-        struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
 	uint8_t is_gpt = 0;
 
         disk_writer_lock();
@@ -673,9 +679,6 @@ int disk_mount(int drive)
     }
 
     struct partinfo *pinfo = &part[IF_MD_DRV(drive)*MAX_PARTITIONS_PER_DRIVE];
-#ifdef MAX_VIRT_SECTOR_SIZE
-    disk_sector_multiplier[IF_MD_DRV(drive)] = 1;
-#endif
 
     /* try "superfloppy" mode */
     DEBUGF("Trying to mount sector 0.\n");

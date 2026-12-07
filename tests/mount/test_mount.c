@@ -12,7 +12,10 @@
    exactly what it does, read for read; on the Video and the photo always.
    On the classic, where ref mounts nothing, new mounts what the layout
    expects or nothing. fat_mount() here is fat.c's acceptance of a boot
-   sector and its FSInfo, in the iPod's 32-bit arithmetic.
+   sector and its FSInfo, in the iPod's 32-bit arithmetic (fat.c's own is
+   test_fsinfo.c's). Then mounts again without a boot between, as after USB
+   (remounts()): new as from boot, or with no table left where sector 0
+   lost its signature.
 
    test_mount -v          every layout's results
    test_mount --blocks F  the classic's blocks 0, 49215, 49278 and 50239
@@ -220,7 +223,8 @@ void fat_init(void)
 
 /* fat_mount_internal() and bpb_is_sane(), with unsigned long 32 bits as on
    the iPod; the free count's check is against the struct's earlier value,
-   0 at boot, so it passes */
+   0 at boot, so it passes. FSInfo with its first signature, or zeroed (both
+   signatures 0) among the reserved sectors after the boot sector. */
 int fat_mount(IF_MV(int volume,) unsigned long startsector)
 {
 #ifndef HAVE_MULTIVOLUME
@@ -262,7 +266,8 @@ int fat_mount(IF_MV(int volume,) unsigned long startsector)
 
     const uint32_t fsinfo = secmult * le16(buf + 48);
     if (storage_read_sectors((uint64_t)start + fsinfo, 1, buf) < 0
-        || le32(buf) != 0x41615252)
+        || (le32(buf) != 0x41615252
+            && (le32(buf) || le32(buf + 508) || !fsinfo || fsinfo >= rsvd)))
         goto out;
 
     v->mounted = true;
@@ -517,7 +522,18 @@ static void b_totsec16(uint8_t *s, struct fat32 *f) { (void)f; s[19] = 0x01; }
 static void b_fatsz16(uint8_t *s, struct fat32 *f) { (void)f; s[22] = 0x01; }
 static void b_fsver(uint8_t *s, struct fat32 *f) { (void)f; s[42] = 0x01; }
 static void b_unsigned(uint8_t *s, struct fat32 *f) { (void)f; s[510] = 0; }
-static void b_fsinfo(uint8_t *s, struct fat32 *f) { (void)s; memset(at(WIN(1024) + f->fsinfo * 8), 0, 512); }
+/* FSInfo: its first signature wrong; zeroed but for the last; at the boot
+   sector; at the first FAT's first sector, zeros in the image */
+static void b_fsinfo_bad(uint8_t *s, struct fat32 *f) { (void)s; put32(at(WIN(1024) + f->fsinfo * 8), 0x52526141); }
+static void b_fsinfo_trail(uint8_t *s, struct fat32 *f)
+{
+    (void)s;
+    uint8_t *i = at(WIN(1024) + f->fsinfo * 8);
+    memset(i, 0, 512);
+    put32(i + 508, 0xaa550000);
+}
+static void b_fsinfo_at0(uint8_t *s, struct fat32 *f) { f->fsinfo = 0; rewrite(s, f); }
+static void b_fsinfo_at_fat(uint8_t *s, struct fat32 *f) { f->fsinfo = f->reserved; rewrite(s, f); }
 
 static void l_b_hidden(void) { broken(b_hidden); }
 static void l_b_total(void) { broken(b_total); }
@@ -535,7 +551,17 @@ static void l_b_totsec16(void) { broken(b_totsec16); }
 static void l_b_fatsz16(void) { broken(b_fatsz16); }
 static void l_b_fsver(void) { broken(b_fsver); }
 static void l_b_unsigned(void) { broken(b_unsigned); }
-static void l_b_fsinfo(void) { broken(b_fsinfo); }
+static void l_b_fsinfo_bad(void) { broken(b_fsinfo_bad); }
+static void l_b_fsinfo_trail(void) { broken(b_fsinfo_trail); }
+static void l_b_fsinfo_at0(void) { broken(b_fsinfo_at0); }
+static void l_b_fsinfo_at_fat(void) { broken(b_fsinfo_at_fat); }
+
+/* the volume with its FSInfo zeroed, as some tools leave it: mounted */
+static void l_fsinfo_zeroed(void)
+{
+    struct fat32 f = nested(1, 0, 0x0b, 1024);
+    memset(at(WIN(1024) + f.fsinfo * 8), 0, 512);
+}
 
 /* a volume too small for FAT32 */
 static void l_b_small(void)
@@ -948,6 +974,32 @@ static void l_video_512(void) { apple_table(VIDEO_TOTAL, 512); }
 static void l_video_2048(void) { apple_table(VIDEO_TOTAL, 2048); }
 static void l_photo_512(void) { apple_table(PHOTO_TOTAL, 512); }
 
+/* apple_table()'s with its FSInfo zeroed, or its first signature wrong */
+static uint8_t *apple_fsinfo(uint64_t total, unsigned int unit)
+{
+    const unsigned int per = unit / 512;
+    apple_table(total, unit);
+    return at((uint64_t)(63 + 160587 / per) * per + per);
+}
+
+static void l_video_512_fsinfo0(void) { memset(apple_fsinfo(VIDEO_TOTAL, 512), 0, 512); }
+static void l_video_2048_fsinfo0(void) { memset(apple_fsinfo(VIDEO_TOTAL, 2048), 0, 512); }
+static void l_video_512_fsinfo_bad(void) { apple_fsinfo(VIDEO_TOTAL, 512)[0] ^= 1; }
+
+/* a drive of 4096-byte logical sectors: a table at 0, FAT32 at 256 */
+static void l_log4096_part(void)
+{
+    clear(CLASSIC_TOTAL, 4096);
+    const uint32_t count = CLASSIC_TOTAL / 8 - 256;
+    entry(0, 0, 0x80, 0x0c, 256, count);
+    struct fat32 f = geometry(4096, 32, 256, count);
+    put_fat32(256 * 8, &f);
+}
+
+#ifdef MOUNT_CLASSIC
+static void l_log4096_empty(void) { clear(CLASSIC_TOTAL, 4096); }
+#endif
+
 static void superfloppy(unsigned int bytes)
 {
     clear(VIDEO_TOTAL, 512);
@@ -1005,6 +1057,9 @@ static const struct layout
     { "video-512",          l_video_512,        TODAY_C|TODAY_V|TODAY_P, false },
     { "video-2048",         l_video_2048,       TODAY_C|TODAY_V,         false },
     { "photo-512",          l_photo_512,        TODAY_C|TODAY_V|TODAY_P, false },
+    { "video-512-fsinfo0",  l_video_512_fsinfo0, TODAY_C|TODAY_V|TODAY_P, false },
+    { "video-2048-fsinfo0", l_video_2048_fsinfo0, TODAY_C|TODAY_V,       false },
+    { "video-512-fsinfo-bad", l_video_512_fsinfo_bad, 0,                 false },
     { "superfloppy-512",    l_floppy_512,       TODAY_C|TODAY_V|TODAY_P, false },
     { "superfloppy-4096",   l_floppy_4096,      TODAY_C|TODAY_V|TODAY_P, false },
     { "gpt",                l_gpt,              TODAY_C|TODAY_V|TODAY_P, false },
@@ -1062,7 +1117,11 @@ static const struct layout
     { "bpb-fatsz16",        l_b_fatsz16,        0,                       false },
     { "bpb-fsver",          l_b_fsver,          0,                       false },
     { "bpb-unsigned",       l_b_unsigned,       0,                       false },
-    { "bpb-no-fsinfo",      l_b_fsinfo,         0,                       false },
+    { "fsinfo-zeroed",      l_fsinfo_zeroed,    0,                       false },
+    { "fsinfo-bad",         l_b_fsinfo_bad,     0,                       false },
+    { "fsinfo-trail-only",  l_b_fsinfo_trail,   0,                       false },
+    { "fsinfo-at-0",        l_b_fsinfo_at0,     0,                       false },
+    { "fsinfo-at-fat",      l_b_fsinfo_at_fat,  0,                       false },
     { "bpb-small",          l_b_small,          0,                       false },
     { "inner-two",          l_inner_two,        0,                       false },
     { "inner-gpt",          l_inner_gpt,        0,                       false },
@@ -1088,6 +1147,7 @@ static const struct layout
     { "ambiguous-units",    l_ambiguous,        0,                       false },
     { "ambiguous-small",    l_ambiguous_small,  0,                       false },
     { "log-sector-4096",    l_log4096,          0,                       true  },
+    { "log-4096-part",      l_log4096_part,     TODAY_C,                 true  },
     { "classic-apm",        l_classic_apm,      0,                       false },
     { "classic-hfs",        l_classic_hfs,      0,                       false },
     { "classic-gpt",        l_classic_gpt,      0,                       false },
@@ -1106,7 +1166,9 @@ struct result
     uint64_t trace;
 };
 
-static void run(const struct mount_impl *m, struct result *r)
+/* disk_mount_all(), from disk.c's state at boot, or with reset false as the
+   mount before left it, as after USB */
+static void run_from(const struct mount_impl *m, struct result *r, bool reset)
 {
     memset(r, 0, sizeof *r);
     memset(unstable_reads, 0, sizeof unstable_reads);
@@ -1115,7 +1177,8 @@ static void run(const struct mount_impl *m, struct result *r)
     phys_mult = -1;
     onmounts = dc_out = dc_max = 0;
     fat_init();
-    m->reset();
+    if (reset)
+        m->reset();
 
     r->mounted = m->mount_all();
     r->mult = m->multiplier();
@@ -1139,6 +1202,11 @@ static void run(const struct mount_impl *m, struct result *r)
     }
     r->reads = reads;
     r->trace = trace;
+}
+
+static void run(const struct mount_impl *m, struct result *r)
+{
+    run_from(m, r, true);
 }
 
 /* the same but for the reads, or with them */
@@ -1312,6 +1380,154 @@ static void mutate(void)
     }
 }
 
+/* ---- remounts --------------------------------------------------------- */
+
+/* disk_mount_all() again without a boot between, as after a USB session in
+   which the computer changed the disk: each step's image, sector 0's
+   signature cleared if lost, mounted by ref and by new as the step before
+   left them. Where sector 0 is signed, new must do what it does from boot,
+   read for read; where it isn't, new must leave no partition and the unit
+   1, where ref kept the step before's (counted, not a failure). */
+struct step
+{
+    const char *name;
+    void (*build)(void);
+    bool lost;
+};
+
+static void build_step(const struct step *s)
+{
+    s->build();
+    if (s->lost)
+        at(0)[510] = 0;
+}
+
+static bool sector0_signed(void)
+{
+    const uint8_t *s = find(0);
+    return s && s[510] == 0x55 && s[511] == 0xaa;
+}
+
+static bool no_partition(const struct result *r)
+{
+    for (int k = 0; k < MAX_PARTITIONS_PER_DRIVE; k++)
+        if (r->part[k].type || r->part[k].start || r->part[k].size)
+            return false;
+    return true;
+}
+
+#define MAX_STEPS 8
+static int remounts(const char *name, const struct step *steps, int n,
+                    bool verbose, int *kept)
+{
+    struct result fresh[MAX_STEPS], ref, new;
+    bool is_signed[MAX_STEPS];
+    for (int i = 0; i < n; i++)
+    {
+        build_step(&steps[i]);
+        is_signed[i] = sector0_signed();
+        run(&new_impl, &fresh[i]);
+    }
+
+    int failed = 0;
+    ref_impl.reset();
+    new_impl.reset();
+    for (int i = 0; i < n; i++)
+    {
+        build_step(&steps[i]);
+        run_from(&ref_impl, &ref, false);
+        run_from(&new_impl, &new, false);
+        const char *bad = NULL;
+        if (is_signed[i])
+        {
+            if (!same(&fresh[i], &new, true))
+                bad = "differs from its mount from boot";
+        }
+        else
+        {
+            if (new.mounted || new.dc_out)
+                bad = "mounted";
+            else if (new.mult != 1)
+                bad = "unit not 1";
+            else if (!no_partition(&new))
+                bad = "a partition left";
+            *kept += ref.mult != 1 || !no_partition(&ref);
+        }
+        if (bad || verbose)
+        {
+            char a[200], b[200];
+            describe(&ref, a, sizeof a);
+            describe(&new, b, sizeof b);
+            printf("  %s %d %-18s ref: %s%s\n  %*s new: %s%s%s\n", name, i,
+                   steps[i].name, a,
+                   !is_signed[i] && !no_partition(&ref) ? " (table kept)" : "",
+                   (int)strlen(name) + 22, "", b, bad ? "  FAILED: " : "",
+                   bad ? bad : "");
+        }
+        failed += bad != NULL;
+    }
+    return failed;
+}
+
+static int all_remounts(bool verbose)
+{
+#if defined(MOUNT_CLASSIC)
+    static const struct step a[] = {
+        { "nest-1024", l_nest_1024, false },
+        { "nest-1024 unsigned", l_nest_1024, true },
+        { "nest-1024", l_nest_1024, false } };
+    static const struct step b[] = {
+        { "window63-entry2", l_window63_e2, false },
+        { "empty", l_empty, false },
+        { "nest-256", l_nest_256, false },
+        { "video-2048", l_video_2048, false } };
+    static const struct step c[] = {
+        { "log-4096-part", l_log4096_part, false },
+        { "log-4096 unsigned", l_log4096_part, true },
+        { "log-4096-part", l_log4096_part, false },
+        { "log-4096-empty", l_log4096_empty, false },
+        { "nest-1024", l_nest_1024, false },
+        { "log-4096-part", l_log4096_part, false } };
+#elif defined(MOUNT_VIDEO)
+    static const struct step a[] = {
+        { "video-2048", l_video_2048, false },
+        { "video-2048 unsigned", l_video_2048, true },
+        { "video-2048", l_video_2048, false } };
+    static const struct step b[] = {
+        { "video-2048", l_video_2048, false },
+        { "empty", l_empty, false },
+        { "video-512", l_video_512, false },
+        { "apm", l_apm, false },
+        { "gpt", l_gpt, false } };
+    static const struct step c[] = {
+        { "superfloppy-4096", l_floppy_4096, false },
+        { "superfloppy unsigned", l_floppy_4096, true },
+        { "video-2048", l_video_2048, false } };
+#else
+    static const struct step a[] = {
+        { "photo-512", l_photo_512, false },
+        { "photo-512 unsigned", l_photo_512, true },
+        { "photo-512", l_photo_512, false } };
+    static const struct step b[] = {
+        { "gpt", l_gpt, false },
+        { "empty", l_empty, false },
+        { "photo-512", l_photo_512, false } };
+    static const struct step c[] = {
+        { "superfloppy-4096", l_floppy_4096, false },
+        { "superfloppy unsigned", l_floppy_4096, true },
+        { "photo-512", l_photo_512, false } };
+#endif
+    int failed = 0, kept = 0, steps = 0;
+    failed += remounts("a", a, ARRAYLEN(a), verbose, &kept);
+    failed += remounts("b", b, ARRAYLEN(b), verbose, &kept);
+    failed += remounts("c", c, ARRAYLEN(c), verbose, &kept);
+    steps = ARRAYLEN(a) + ARRAYLEN(b) + ARRAYLEN(c);
+    printf("%s: remounts: %d steps, %d failed; ref kept the mount before's "
+           "table or unit at %d unsigned steps\n", CONFIG_NAME, steps, failed,
+           kept);
+    return failed;
+}
+
 /* ---- the owner's blocks ----------------------------------------------- */
 
 static int owner_blocks(const char *path)
@@ -1428,5 +1644,6 @@ int main(int argc, char **argv)
     printf("%s: %d layouts, %d failed; random changes: %d, %d failed, "
            "%d mounted by new alone\n", CONFIG_NAME, run_count, failed,
            run_count * 400, random_failed, alone);
-    return failed || random_failed;
+    const int remounts_failed = all_remounts(verbose);
+    return failed || random_failed || remounts_failed;
 }
