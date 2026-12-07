@@ -257,6 +257,10 @@ enum {
                                  a sync: found of those known */
     TAGCACHE_IMPORT_PLAYLISTS, /* Finder's playlists alone, after an update
                                   (itunesdb_playlists_due()) */
+    TAGCACHE_IMPORT_PLAYS,    /* Listening History's plays put to their songs
+                                 before a sync's import (history_build.h) */
+    TAGCACHE_IMPORT_HISTORY,  /* its report made, when its screen asks:
+                                 done of total steps */
 };
 int tagcache_get_import(int *done, int *total);
 /* an import or a check after USB, or a commit, was left for want of room on
@@ -310,6 +314,34 @@ bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
                                            const struct tagcache_runtime *rt,
                                            void *data),
                               void *data);
+/* An entry of the database as Listening History's builder reads it, on the
+   database's thread (history_build.c): the path, its hash and numbers for
+   every entry; its tags, "" for none, for those want() asks for */
+struct tagcache_history_entry {
+    uint64_t hash;              /* itunesdb_path_hash() of path */
+    long length;                /* ms */
+    long year, playcount;
+    long dateadded, lastplayed; /* as tag_dateadded and tag_lastplayed */
+    int kind;                   /* tag_virt_kind's, from memory; else 0 */
+    const char *path;
+    const char *title, *artist, *album, *albumartist, *genre;
+};
+/* the buffer the strings are read into, the caller's */
+#define TAGCACHE_HISTORY_BUFS (6 * TAGCACHE_BUFSZ)
+/* Every entry not deleted to want(), and to take() with its tags if want()
+   says so; on the database's thread only. False if the database couldn't
+   be read, or stop() said to stop: then not every entry was seen. */
+bool tagcache_history_pass(bool (*want)(struct tagcache_history_entry *e,
+                                        void *data),
+                           void (*take)(struct tagcache_history_entry *e,
+                                        void *data),
+                           void *data, char *bufs, bool (*stop)(void));
+/* the database's entries and commit id, from its file, on any thread; and
+   if strings isn't NULL, the bytes of the files of the strings a pass
+   gives, most that the pass may bring that is new */
+long tagcache_history_entries(int32_t *commitid, size_t *strings);
+/* Listening History's report made on the database's thread */
+bool tagcache_history_request(void);
 /* As a commit for what's made from the database: for a pass above that was
    cut short before it could say what it had changed */
 void tagcache_raise_commitid(void);

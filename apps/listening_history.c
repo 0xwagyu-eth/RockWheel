@@ -44,6 +44,7 @@
 #include "itunesdb.h"
 #include "health_log.h"
 #include "listening_history.h"
+#include "history_build.h"
 #include "debug.h"
 
 #define RECORD_SIZE     16
@@ -163,6 +164,14 @@ static uint32_t history_time(uint8_t *year)
                     + tm->tm_mday - 1;
     last_year = *year = y;
     return ((days * 24 + tm->tm_hour) * 60 + tm->tm_min) * 60 + tm->tm_sec;
+}
+
+uint32_t history_now(int *year)
+{
+    uint8_t y;
+    uint32_t t = history_time(&y);
+    *year = BASE_YEAR + y;
+    return t;
 }
 
 static void history_idle(void);
@@ -618,6 +627,13 @@ void history_start(void)
 void history_clear(void)
 {
     init_mutexes();
+    /* a report being made writes to the folder: stopped first */
+    history_build_cancel();
+    int done, total;
+    const long until = current_tick + 30 * HZ;
+    while (history_build_state(&done, &total) == HISTORY_BUILD_RUNNING
+           && TIME_BEFORE(current_tick, until))
+        sleep(HZ / 10);
     mutex_lock(&flush_mtx);
     mutex_lock(&log_mtx);
     log_used = 0;

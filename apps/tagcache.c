@@ -113,6 +113,7 @@
 #include "timefuncs.h"
 #include "scrobbler.h"
 #include "listening_history.h"
+#include "history_build.h"
 #include "storage.h"
 #include "panic.h"
 #include "crash_log.h"
@@ -420,6 +421,7 @@ enum tagcache_queue {
     Q_CHECK_OUTSIDE,
     Q_LOAD_RAM,
     Q_RESORT,
+    Q_HISTORY_BUILD, /* Listening History's report (history_request()) */
 
     /* Internal tagcache command queue. */
     CMD_UPDATE_MASTER_HEADER,
@@ -4215,7 +4217,7 @@ static int import_tracks;
 /* Updating Library's phases for health.log: the time in each, and its done
    and total as it ended, the largest; noted on one line as it goes back to
    none, if it took a second or more, and set to begin again */
-#define IMPORT_PHASES (TAGCACHE_IMPORT_PLAYLISTS + 1)
+#define IMPORT_PHASES (TAGCACHE_IMPORT_HISTORY + 1)
 static struct
 {
     long start; /* of the phase going on */
@@ -4240,6 +4242,8 @@ static void set_import_phase(int phase)
         [TAGCACHE_IMPORT_SLIDES] = "slides",
         [TAGCACHE_IMPORT_CHECKING] = "checking",
         [TAGCACHE_IMPORT_PLAYLISTS] = "playlists",
+        [TAGCACHE_IMPORT_PLAYS] = "plays",
+        [TAGCACHE_IMPORT_HISTORY] = "history",
     };
     const long now = current_tick;
     unsigned long fat, fat_us;
@@ -4268,7 +4272,7 @@ static void set_import_phase(int phase)
         memset(&phase_times, 0, sizeof(phase_times));
         return;
     }
-    char line[200];
+    char line[240];
     int len = snprintf(line, sizeof(line), "library update:");
     const char *sep = " ";
     for (int i = TAGCACHE_IMPORT_NONE + 1; i < IMPORT_PHASES; i++)
@@ -9561,6 +9565,134 @@ bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
 #endif
 }
 
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__) && !defined(PLUGIN)
+/* Not tagcache_search(): the boot's import after a sync runs this before the
+   header check that sets ready (tagcache_commit_finalize()), the master's
+   own check being enough here, on this thread, between commits. No hold is
+   taken, as no commit can come but on this thread. */
+bool tagcache_history_pass(bool (*want)(struct tagcache_history_entry *e,
+                                        void *data),
+                           void (*take)(struct tagcache_history_entry *e,
+                                        void *data),
+                           void *data, char *bufs, bool (*stop)(void))
+{
+    static const int tags[] = { tag_title, tag_artist, tag_album,
+                                tag_albumartist, tag_genre };
+    if (tc_stat.commit_step > 0)
+        return false;
+    struct master_header myhdr;
+    const int masterfd = open_master_fd(&myhdr, false);
+    if (masterfd < 0)
+        return false;
+    struct tagcache_search tcs;
+    memset(&tcs, 0, sizeof(tcs));
+    for (int tag = 0; tag < TAG_COUNT; tag++)
+        tcs.idxfd[tag] = -1;
+    tcs.masterfd = masterfd;
+    tcs.type = tag_filename;
+#ifdef HAVE_TC_RAMCACHE
+    tcs.ramsearch = tc_stat.ramcache;
+#endif
+    char *strs[6];
+    for (int k = 0; k < 6; k++)
+        strs[k] = bufs + k * TAGCACHE_BUFSZ;
+    bool whole = true;
+    struct index_entry idx;
+    for (long i = 0; i < myhdr.tch.entry_count; i++)
+    {
+        if ((i & 63) == 0)
+        {
+            do_timed_yield();
+            if (stop && stop())
+            {
+                whole = false;
+                break;
+            }
+        }
+        /* a deleted one reads false, as one that can't be read */
+        if (!get_index(masterfd, i, &idx, true)
+            || !retrieve(&tcs, i, &idx, tag_filename, strs[0], TAGCACHE_BUFSZ))
+            continue;
+        struct tagcache_history_entry e;
+        memset(&e, 0, sizeof(e));
+        e.path = strs[0];
+        e.hash = itunesdb_path_hash(strs[0]);
+        e.length = idx.tag_seek[tag_length];
+        e.year = idx.tag_seek[tag_year];
+        e.playcount = idx.tag_seek[tag_playcount];
+        e.dateadded = idx.tag_seek[tag_dateadded];
+        e.lastplayed = idx.tag_seek[tag_lastplayed];
+#ifdef HAVE_TC_RAMCACHE
+        if (tc_stat.ramcache && i < current_tcmh.tch.entry_count)
+            e.kind = ram_kind(i);
+#endif
+        if (!want(&e, data))
+            continue;
+        const char **out[5] = { &e.title, &e.artist, &e.album,
+                                &e.albumartist, &e.genre };
+        for (int k = 0; k < 5; k++)
+        {
+            char *s = strs[k + 1];
+            if (!retrieve(&tcs, i, &idx, tags[k], s, TAGCACHE_BUFSZ)
+                || !strcmp(s, UNTAGGED))
+                *s = '\0';
+            *out[k] = s;
+        }
+        take(&e, data);
+    }
+    for (int tag = 0; tag < TAG_COUNT; tag++)
+        if (tcs.idxfd[tag] >= 0)
+            close(tcs.idxfd[tag]);
+    close(masterfd);
+    return whole;
+}
+
+/* The database's entries and commit id, as its file says, and the bytes of
+   the files of the strings a pass gives: read from the disk, not touching
+   the state, so that the UI's thread may ask */
+long tagcache_history_entries(int32_t *commitid, size_t *strings)
+{
+    struct master_header h;
+    *commitid = 0;
+    if (strings)
+    {
+        static const int tags[] = { tag_title, tag_artist, tag_album,
+                                    tag_albumartist, tag_genre, tag_filename };
+        *strings = 0;
+        for (size_t i = 0; i < ARRAYLEN(tags); i++)
+        {
+            char fname[MAX_PATH];
+            const int fd = open_pathfmt(fname, sizeof(fname), O_RDONLY,
+                                        "%s/" TAGCACHE_FILE_INDEX,
+                                        tc_stat.db_path, tags[i]);
+            if (fd >= 0)
+            {
+                *strings += MAX(ffilesize(fd), 0);
+                close(fd);
+            }
+        }
+    }
+    const int fd = open_db_fd(TAGCACHE_FILE_MASTER, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    const bool ok = read(fd, &h, sizeof(h)) == sizeof(h)
+                    && h.tch.magic == TAGCACHE_MAGIC;
+    close(fd);
+    if (!ok)
+        return 0;
+    *commitid = h.commitid;
+    return h.tch.entry_count;
+}
+
+bool tagcache_history_request(void)
+{
+    if (!tc_stat.initialized)
+        return false;
+    queue_post(&tagcache_queue, Q_HISTORY_BUILD, 0);
+    return true;
+}
+#endif
+
 void tagcache_raise_commitid(void)
 {
     current_tcmh.commitid++;
@@ -14047,6 +14179,83 @@ static void restore_forget(void)
     restore_pending = false;
 }
 
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
+/* Listening History's phases, in the database's memory with the music
+   stopped, as a commit takes it (allocate_tempbuf()): starts of the music
+   meanwhile are turned away, the dock's and a car's too */
+static bool history_stop(void)
+{
+    static const long stops[][2] = {
+        { Q_STOP_SCAN, Q_STOP_SCAN },
+        { SYS_POWEROFF, SYS_POWEROFF },
+        { SYS_REBOOT, SYS_REBOOT },
+        { SYS_USB_CONNECTED, SYS_USB_CONNECTED },
+        { Q_SYNCED, Q_SYNCED },
+    };
+    return history_build_cancelled()
+           || queue_peek_ex(&tagcache_queue, NULL, ARRAYLEN(stops) - 1, stops);
+}
+
+/* phase A, before a sync's import, or the counts' snapshot after its
+   exchange: on Updating Library's screen, as its "plays" phase */
+static void history_sync_phase(bool snapshot)
+{
+    if (!global_settings.listening_history)
+        return;
+    const int phase = import_phase;
+    if (!snapshot)
+        set_import_phase(TAGCACHE_IMPORT_PLAYS);
+    allocate_tempbuf();
+    if (tempbuf_size)
+    {
+        if (snapshot)
+            history_snapshot(tempbuf, tempbuf_size, check_event_queue);
+        else
+            history_phase_a(tempbuf, tempbuf_size, check_event_queue);
+        free_tempbuf();
+    }
+    else
+        health_note("history: %s: no memory", snapshot ? "snapshot" : "phase A");
+    if (!snapshot)
+        set_import_phase(phase);
+}
+
+/* the report, asked for by Listening History's screen with the music
+   stopped (history_request()) */
+static void history_report(void)
+{
+    if (!global_settings.listening_history)
+    {
+        history_build_ended(HISTORY_BUILD_FAILED);
+        return;
+    }
+    /* taken once nothing plays: a start let in before is stopped by the
+       memory taken, as for a commit (shrink_callback()) */
+    if (audio_status())
+    {
+        health_note("history: report not made, the music playing");
+        history_build_ended(HISTORY_BUILD_FAILED);
+        return;
+    }
+    allocate_tempbuf();
+    if (!tempbuf_size)
+    {
+        health_note("history: report not made, no memory");
+        history_build_ended(HISTORY_BUILD_FAILED);
+        return;
+    }
+    cpu_boost(true);
+    const int phase = import_phase;
+    import_done = import_total = 0;
+    set_import_phase(TAGCACHE_IMPORT_HISTORY);
+    history_build(tempbuf, tempbuf_size, history_stop, &import_done,
+                  &import_total);
+    set_import_phase(phase);
+    free_tempbuf();
+    cpu_boost(false);
+}
+#endif
+
 static void tagcache_thread(void)
 {
     struct queue_event ev;
@@ -14108,6 +14317,11 @@ static void tagcache_thread(void)
     {
         /* what playback needs first: it is quick, and the old covers point
            into ithmb files that Finder has rewritten */
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
+        /* the songs played, named while the database and the ids still
+           have them */
+        history_sync_phase(false);
+#endif
         cpu_boost(true);
         import_tracks = itunesdb_import_tracks(true, &import_done,
                                                &import_total);
@@ -14265,6 +14479,9 @@ static void tagcache_thread(void)
 
             case Q_SYNCED:
                 /* as at boot after a sync */
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
+                history_sync_phase(false);
+#endif
                 cpu_boost(true);
                 import_tracks = itunesdb_import_tracks(true, &import_done,
                                                        &import_total);
@@ -14335,6 +14552,10 @@ static void tagcache_thread(void)
                        tagcache_init() forgets it then */
                     if (!itunesdb_changed() && !update_left_out)
                         restore_forget();
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
+                    /* the plays the Mac made since the last sync */
+                    history_sync_phase(true);
+#endif
                     /* the live smart playlists, by the counts just in */
                     smart_update_after_import();
                 }
@@ -14384,6 +14605,12 @@ static void tagcache_thread(void)
                 check_outside();
                 set_import_phase(TAGCACHE_IMPORT_NONE);
                 break ;
+
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
+            case Q_HISTORY_BUILD:
+                history_report();
+                break ;
+#endif
 
 #ifdef TAGCACHE_SORT_FIELDS
             case Q_RESORT:
@@ -14501,9 +14728,18 @@ static void tagcache_thread(void)
                    stopped as well */
                 scrobbler_flush();
                 history_flush();
+#ifdef HAVE_LISTENING_HISTORY
+                /* a report asked for after USB came, not to be made: the
+                   queue's posts are let go until it goes */
+                history_build_dropped();
+#endif
                 cpu_boost(false);
                 usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
                 usb_wait_for_disconnect(&tagcache_queue);
+#ifdef HAVE_LISTENING_HISTORY
+                /* and one asked for as the USB began, let go meanwhile */
+                history_build_dropped();
+#endif
                 usb_since_check = true;
                 /* No library, its making put off for want of memory and its
                    files dropped: the songs may be fewer now, and Music asks

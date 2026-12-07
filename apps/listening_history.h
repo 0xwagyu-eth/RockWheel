@@ -96,8 +96,13 @@ void history_counted(const struct mp3entry *id3);
    USB, at power-off and as the iPod goes to sleep (misc.c, tagcache.c) */
 void history_flush(void);
 /* Settings > Listening History > Clear Listening History: every file of
-   HISTORY_DIR, what waits in memory and the play under way */
+   HISTORY_DIR, what waits in memory and the play under way; a report being
+   made is stopped first */
 void history_clear(void);
+/* local seconds since 2000 by the clock, 0 when it is unset; its year in
+   *year, with the clock unset the last one it gave since boot, else the
+   firmware's */
+uint32_t history_now(int *year);
 #else
 static inline void history_apply(bool on) { (void)on; }
 static inline void history_start(void) {}

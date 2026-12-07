@@ -81,6 +81,9 @@ tagtree.c
 #if CONFIG_RTC
 scrobbler.c
 listening_history.c
+history_build.c
+history_years.c
+history_cache.c
 #endif
 album_header.c
 album_copyright.c
