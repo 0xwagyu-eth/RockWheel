@@ -111,13 +111,24 @@
 #ifndef BOOTLOADER
 /* Idle, a held Play and the Sleep Timer put the iPod to sleep, dark with all
    kept in memory, as on the iPod Video; it powers off after the hours Turn
-   Off After Sleep sets, or sooner on a low battery (powermgmt.c). The WM8975
-   stays on: there's no standby for it (HAVE_DAC_STANDBY) */
+   Off After Sleep sets, or sooner on a low battery (powermgmt.c) */
 #define HAVE_IDLE_SLEEP
 /* The sleep's current for Turn Off After Sleep's Auto, in microamps: the
-   iPod Video's, measured asleep with its codec on at 24 MHz, until this
-   iPod's own is measured */
+   iPod Video's, measured asleep at 24 MHz with its codec on, kept on the
+   safe side. A night's sleep log on a photo, its codec in standby, fell
+   2.0 % an hour: about 14 mA if its battery holds the stock 700 mAh */
 #define SLEEP_CURRENT_UA 19300
+/* each sleep's battery in health.log, at its start, each hour of it on
+   battery and at its end, kept in memory until USB, a power-off or the next
+   sleep's start writes it: the measurement SLEEP_CURRENT_UA was checked by
+   (powermgmt.c, health_log.c) */
+#define HAVE_SLEEP_LOG
+#ifndef SIMULATOR
+/* The WM8975's DACs and outputs off, and the master clock kept out of its
+   core, while the iPod sleeps and no PCM plays, as the iPod Video's codec
+   (wm8975.c, dac_standby.h) */
+#define HAVE_DAC_STANDBY
+#endif
 #endif
 
 /* The number of bytes reserved for loadable codecs */
