@@ -182,8 +182,9 @@ long smart_read_ticks(void);
    the work's progress or after a part without one: a chance to turn the
    Classics' arrows, and on the UI's thread, seen or not, a sign to the hang
    catcher that the UI goes on (hang.h), which a making gives in bounded
-   stretches. A playlist worked out within it (smart_prepare()) goes over
-   its part */
+   stretches. The CPU is boosted from each begin to its end, which every
+   begin is to have. A playlist worked out within it (smart_prepare()) goes
+   over its part */
 void smart_making_begin(void);
 /* the same with no screen at all: After an Album's (after_album.c) */
 void smart_making_begin_unseen(void);
