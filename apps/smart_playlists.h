@@ -172,8 +172,11 @@ bool smart_library_counts(char *buf, size_t size, int least,
 
 /* Making Mix, for a mix's making (smart_mix.c), the screen of Making
    Playlist with its words, by the same rule: begun, each step's part of its
-   bar, how far that step is, and ended, true if it was shown. A playlist
-   worked out within it (smart_prepare()) goes over its step's part */
+   bar, how far that step is, and ended, true if it was shown, its time in
+   health.log with the longest it went between two chances to turn the
+   Classics' arrows. Each call of smart_making_at() is one, as the work's
+   progress or after a step without one. A playlist worked out within it
+   (smart_prepare()) goes over its step's part */
 void smart_making_begin(void);
 /* the same with no screen at all: After an Album's (after_album.c) */
 void smart_making_begin_unseen(void);

@@ -7967,6 +7967,15 @@ bool tagtree_shuffle_songs(bool albums)
     return ok;
 }
 
+/* a step of tagtree_play_mix()'s after the writing, which has no progress of
+   its own, done: progress given again as the writing ended, for its screen
+   to go on (Making Mix's arrows) */
+static void play_mix_step(void (*progress)(int done, int total), int count)
+{
+    if (progress)
+        progress(count, count);
+}
+
 int tagtree_play_mix(const uint32_t *songs, int count, size_t skip,
                      void (*progress)(int done, int total))
 {
@@ -8008,18 +8017,24 @@ int tagtree_play_mix(const uint32_t *songs, int count, size_t skip,
         cpu_boost(false);
         return ok ? PLAY_MIX_NO_SONGS : PLAY_MIX_NOT_WRITTEN;
     }
+    play_mix_step(progress, count);
     /* the songs' entries, which the shuffle's spread reads their artists
        by; of no list, which no list's play takes for its own */
     save_slot_index(slot, 0, added);
+    play_mix_step(progress, count);
     /* as when playing a list, once it can be played */
     if (audio_status() & AUDIO_STATUS_PLAY)
+    {
         audio_stop();
+        play_mix_step(progress, count);
+    }
     const char *name = tagtree_playlist_names[slot];
     ok = (written_offsets
           ? playlist_create_indexed(TAGTREE_PLAYLIST_DIR, name,
                                     written_offsets, written_count)
           : playlist_create(TAGTREE_PLAYLIST_DIR, name)) == 0
          && playlist_amount() > 0;
+    play_mix_step(progress, count);
     cpu_boost(false);
     return ok ? PLAY_MIX_OK : PLAY_MIX_NOT_MADE;
 }

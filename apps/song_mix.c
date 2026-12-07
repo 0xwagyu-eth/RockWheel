@@ -702,6 +702,7 @@ bool song_mix_start(const char *path, bool after)
             if (playing && first >= 0 && m.count > 1)
                 first = (first + 1) % m.count;
         }
+        smart_making_at(100); /* the arrows' turn after the order and the swap */
     }
     if (room)
         playlist_room_return(room);

@@ -153,7 +153,8 @@ bool tagtree_shuffle_songs(bool albums);
    lists' pair of slots, in that order, those Finder skips when shuffling
    left out, as many as the playlist holds; then the music stopped, and the
    list made. Through the plugin buffer past its first skip bytes, which songs
-   may be in; progress, if given, as it writes. PLAY_MIX_OK; or
+   may be in; progress, if given, as it writes, then (count, count) after each
+   step that follows. PLAY_MIX_OK; or
    PLAY_MIX_NO_SONGS, none to add, and PLAY_MIX_NOT_WRITTEN, the file not
    written, the music then untouched; or PLAY_MIX_NOT_MADE, the list not made
    of it after the stop */

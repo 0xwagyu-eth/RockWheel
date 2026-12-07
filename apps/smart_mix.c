@@ -603,6 +603,7 @@ static bool start_mix(int row)
     {
         playlist_mark_mix(true);
         playlist_shuffle_mix(current_tick, -1);
+        smart_making_at(100); /* the arrows' turn after the shuffle */
         record_write(&m, source);
         playlist_start(0, 0, 0);
     }

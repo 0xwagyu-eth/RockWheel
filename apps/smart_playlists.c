@@ -1692,8 +1692,13 @@ bool smart_own_listed(const char *file)
    theme's Updating Library screen (usb_screen.c) with those words and a bar,
    the whole screen, on the screen's thread. Drawn only once a quarter second
    has gone and as long again is still to come, by how far the work is, so
-   that a quicker one never flashes; then its bar as it moves, the Classics'
-   arrows turning. The screen under it is the caller's to draw again,
+   that a quicker one never flashes; then its bar as it moves, and the
+   Classics' arrows a step on as on the sync screen, at the first call here
+   half a second after the last step (library_screen_turn()): the work's
+   progress comes every 256 songs it reads, counts or chooses and every 64 it
+   writes, and a mix's start calls again between the steps after its
+   writing. While the thread waits for the disk or for the music to start,
+   nothing can turn them. The screen under it is the caller's to draw again,
    whole. */
 static struct {
     bool on;                /* this pass may show it */
@@ -1701,6 +1706,9 @@ static struct {
     long start;
     int percent;
     unsigned int thread;
+    /* shown: the last call, when the arrows could turn, and the longest
+       time between two, for Making Mix's note (smart_making_end()) */
+    long turned, still;
     int from, to;           /* the part of the bar of the work now */
     /* Making Mix's, over all a mix's making takes (smart_making_begin()):
        the part of its bar the work now has, each playlist worked out
@@ -1749,6 +1757,7 @@ static void making_at(int percent)
         FOR_NB_SCREENS(i)
             viewportmanager_theme_enable(i, false, NULL);
         making_draw(percent);
+        making.turned = current_tick;
         return;
     }
 #ifdef USB_IPOD_IDENTITY
@@ -1757,6 +1766,8 @@ static void making_at(int percent)
     library_screen_turn();
 #endif
     making.percent = percent;
+    making.still = MAX(making.still, current_tick - making.turned);
+    making.turned = current_tick;
 }
 
 /* the part of the bar the work next goes over */
@@ -2166,11 +2177,18 @@ bool smart_making_end(void)
 {
     if (!making.outer)
         return false;
+    /* the longest time the screen shown went between two chances to turn
+       its arrows, the one since the last counted in; a turn comes at the
+       first chance 0.45 s after the last, so the arrows may stand still
+       for up to that much longer */
+    const long still = MAX(making.still, current_tick - making.turned);
     const bool shown = making_end();
     /* as a list's, for its owner to send */
     if (shown)
-        health_note("smart mix made in %ld ms",
-                    (current_tick - mix_making_start) * 1000 / HZ);
+        health_note("smart mix made in %ld ms, "
+                    "at most %ld ms between chances to turn",
+                    (current_tick - mix_making_start) * 1000 / HZ,
+                    still * 1000 / HZ);
     return shown;
 }
 
