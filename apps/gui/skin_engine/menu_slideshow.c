@@ -61,6 +61,7 @@
 #include "gui/ui_theme.h"
 #include "menu_cover.h"
 #include "menu_slideshow.h"
+#include "skin_display.h"
 
 #ifdef HAVE_MENU_SLIDESHOW
 
@@ -516,9 +517,10 @@ static void picture_row(fb_data *dst, const struct picture *p,
 }
 
 /* The frame of now into the framebuffer where it's placed, PART_ROWS at a
-   time; with keys, given up as one comes: false then, the list's shadow over
-   the rows drawn, as over the rest, which a slide may take as they are
-   (transition_begin(), Cover Flow's start) before the frame is drawn whole */
+   time; with keys, given up as one comes: false then, the rows drawn as the
+   whole frame has them, the pane's wall's shadow, its glass and the list's
+   shadow over them, which a slide may take as they are (transition_begin(),
+   Cover Flow's start) before the frame is drawn whole */
 static bool compose(bool keys)
 {
     static fb_data next_row[PANE_W];
@@ -533,6 +535,9 @@ static bool compose(bool keys)
         if (keys && (y - place.y0) % PART_ROWS == 0 && y > place.y0
             && !button_queue_empty())
         {
+            menu_cover_shade(place.x0, place.y0, y);
+            cover_glass_part(place.x0, place.y0, place.x1 - place.x0,
+                             place.y1 - place.y0, 0, y);
             menu_cover_shadow_rows(place.x0, place.y0, place.x1, y);
             return false;
         }
@@ -551,6 +556,11 @@ static bool compose(bool keys)
                 dst[i] = mixed(dst[i], next_row[i], k);
         }
     }
+    /* the pane's wall's shadow and its glass over the frame, where the
+       theme's pane is a recess behind glass (Dieter's), as over the song's
+       cover there (menu_cover_shade(), cover_glass()); none in the others */
+    menu_cover_shade(place.x0, place.y0, place.y1);
+    cover_glass(place.x0, place.y0, place.x1 - place.x0, place.y1 - place.y0, 0);
     return true;
 }
 

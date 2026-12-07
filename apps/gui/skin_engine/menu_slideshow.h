@@ -25,11 +25,12 @@
 struct viewport;
 struct screen;
 
-/* Classic (7G)'s Music pane, as a stock iPod classic's: the albums' 240 px
-   pictures one after another behind the pane, each panning across 49.5 px
-   in half-pixel steps, then a cross-fade to the next, in a random order.
-   Its index of the pictures is made at Updating Library; its two pictures'
-   memory is taken with the theme, only without music. */
+/* The Music pane of a theme that has it (ui_theme_slideshow()), Classic
+   (7G)'s first, as a stock iPod classic's: the albums' 240 px pictures one
+   after another behind the pane, each panning across 49.5 px in half-pixel
+   steps, then a cross-fade to the next, in a random order. Its index of the
+   pictures is made at Updating Library; its two pictures' memory is taken
+   with the theme, only without music. */
 #ifdef HAVE_MENU_SLIDESHOW
 
 /* The index, at Updating Library: whether it's to be made again, as the

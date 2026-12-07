@@ -10,7 +10,7 @@
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(tpnw)%Vd(moonpw)|%Vd(tpw)>%Vd(levelw)%?mh<%Vd(playpw)|%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>>|%?nN<%Vd(tnw)%Vd(moonw)|%Vd(tw)>%?mh<%Vd(playw)|%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%Vd(tpnh)%Vd(moonph)|%Vd(tph)>%Vd(levelh)%?mh<%Vd(playph)|%?if(%mp, =, 8)<%Vd(radioph)|%Vd(playph)>>|%?nN<%Vd(tnh)%Vd(moonh)|%Vd(th)>%?mh<%Vd(playh)|%?if(%mp, =, 8)<%Vd(radioh)|%Vd(playh)>>>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)>>>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)>>>
 %Vi(wide,0,20,320,220,1)%Vf(F2F2F6)%Vb(121214)
 %Vi(half,0,20,160,220,1)%Vf(F2F2F6)%Vb(121214)
 %XW(Wide Backdrop.bmp)
@@ -83,12 +83,13 @@
 # About's logo, which the firmware draws on its cards (apps/gui/about_screen.c finds it by its label)
 %xl(aboutlogo,About Logo.bmp,0,0)
 # Extras: the map and the clock's face, the hands over it drawn by the firmware into the viewport
-# labelled paneclock (apps/gui/skin_engine/pane_clock.c); the date, its day unpadded as stock's
+# labelled paneclock (apps/gui/skin_engine/pane_clock.c); the date, its day unpadded as stock's, none
+# with the clock never set
 %xl(map,Extras.bmp,0,0)
 %Vl(paneclock,160,40,160,154,-)
 %xd(map)
 %Vl(date,166,202,148,24,1)%Vf(ffffff)
-%ac%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1> %cY
+%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1> %cY|>
 # Photos: a collage of them, made on the iPod, and their count; or the icon and "No Photos"
 %Vl(collage,160,0,160,176,-)
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
@@ -121,6 +122,9 @@
 %s%ac%?ty<%ty|%?Tn<%Tn|>>
 # Music: the slideshow of the albums' pictures, or the note and the songs without any
 %Vl(slideshow,160,0,160,240,-)
+# npnote, empty and under the note, shows with it only for a song playing without a cover: Why No
+# Cover's place (cover_caution.c)
+%Vl(npnote,186,48,1,1,-)
 # the note, with the library's songs under it while nothing plays
 %xl(n,Note Icon.bmp,0,0)
 %Vl(note,186,48,98,108,-)

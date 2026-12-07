@@ -50,7 +50,7 @@
 
 void skin_data_free_buflib_allocs(struct wps_data *wps_data);
 #ifdef HAVE_ALBUMART
-void playback_release_aa_slot(int slot);
+void playback_release_aa_slot(int slot, bool pane);
 #endif
 char* wps_default_skin(enum screen_type screen);
 char* default_radio_skin(enum screen_type screen);
@@ -173,9 +173,11 @@ static void skin_reset_buffers(int item, int screen)
     skin_data_free_buflib_allocs(&skins[item][screen].data);
 #ifdef HAVE_ALBUMART
     if (skins[item][screen].data.playback_aa_slot >= 0)
-        playback_release_aa_slot(skins[item][screen].data.playback_aa_slot);
+        playback_release_aa_slot(skins[item][screen].data.playback_aa_slot,
+                                 skins[item][screen].data.aa_pane);
     if (skins[item][screen].data.playback_aa_slot2 >= 0)
-        playback_release_aa_slot(skins[item][screen].data.playback_aa_slot2);
+        playback_release_aa_slot(skins[item][screen].data.playback_aa_slot2,
+                                 skins[item][screen].data.aa_pane);
 #endif
 #ifdef HAVE_BACKDROP_IMAGE
     if (skins[item][screen].data.backdrop_id >= 0)

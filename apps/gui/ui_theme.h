@@ -416,7 +416,8 @@ enum ui_metric {
     /* 1: the main menu's pane shows the skin's cover at the skin's size
        alone: none of the pane's crisp cover's memory nor Moving Cover's
        frames are taken (menu_cover.c), and Display has no Moving Cover row:
-       Classic (7G)'s, whose Now Playing pane has a small cover */
+       every theme's with the pane on the 320x240 screen, whose Now Playing
+       pane has a small cover as Classic (7G)'s; 0 on the iPod photo */
     UI_METRIC_PANE_PLAIN_COVER,
     /* 1: the capsule a stock iPod classic's thumb over the rows, which keep
        their width: 1 px from the list's end, at least 38 px, its ends round;

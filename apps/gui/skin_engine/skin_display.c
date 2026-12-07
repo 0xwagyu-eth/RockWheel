@@ -3748,6 +3748,11 @@ static inline fb_data glass_pixel(fb_data p, int dark, int light)
    Moving Cover, the pane's (menu_cover_glass()) */
 void cover_glass(int x0, int y0, int w, int h, unsigned flags)
 {
+    cover_glass_part(x0, y0, w, h, flags, LCD_HEIGHT);
+}
+
+void cover_glass_part(int x0, int y0, int w, int h, unsigned flags, int y_end)
+{
     if (!ui_metric(UI_METRIC_COVER_GLASS) || w < 2 || h < 2)
         return;
     const int look = global_settings.dark_theme ? 1 : 0;
@@ -3774,6 +3779,8 @@ void cover_glass(int x0, int y0, int w, int h, unsigned flags)
     for (int y = 0; y < h; y++, uy16 += uy_step)
     {
         const int sy = y0 + y;
+        if (sy >= y_end)
+            break;
         if (sy < 0 || sy >= LCD_HEIGHT)
             continue;
         const int uy = uy16 >> 16;
@@ -3858,6 +3865,11 @@ void draw_speed_view_knob(struct gui_wps *gwps, const struct speed_knob *sk)
 void cover_glass(int x0, int y0, int w, int h, unsigned flags)
 {
     (void)x0; (void)y0; (void)w; (void)h; (void)flags;
+}
+
+void cover_glass_part(int x0, int y0, int w, int h, unsigned flags, int y_end)
+{
+    (void)x0; (void)y0; (void)w; (void)h; (void)flags; (void)y_end;
 }
 #endif
 

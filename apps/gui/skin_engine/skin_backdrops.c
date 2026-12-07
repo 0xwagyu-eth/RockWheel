@@ -275,7 +275,8 @@ int skin_shown_backdrop(const struct wps_data *data)
 {
     if (data->wide_backdrop_id >= 0 && menu_theme_wide())
         return data->wide_backdrop_id;
-    /* Extras has the same panel as Settings */
+    /* Extras has Settings' backdrop, the iPod and its disk: its panel on
+       the iPod photo; on the Video the clock's picture covers them */
     if (data->about_backdrop_id >= 0
         && (menu_selected_panel() == MENU_PANEL_SETTINGS
             || menu_selected_panel() == MENU_PANEL_EXTRAS))

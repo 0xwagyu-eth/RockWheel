@@ -21,10 +21,12 @@
 #include <stdbool.h>
 #include "screen_access.h"
 
-/* The hands of Classic (7G)'s Extras pane clock: a skin viewport labelled
-   "paneclock" holds the clock's face, a picture of the skin's, and the
-   firmware draws the hands over it, as they turn with the time. The skin
-   engine draws the whole viewport again as the minute turns */
+/* The hands of the Extras pane's clock, Classic (7G)'s and the other pane
+   themes' on the Video: a skin viewport labelled "paneclock" holds the
+   clock's face, a picture of the skin's, and the firmware draws the hands
+   over it, as they turn with the time, in Classic (7G)'s geometry, their
+   colours by the theme and its look. The skin engine draws the whole
+   viewport again as the minute turns */
 
 /* whether the viewport of this label is the clock, its hands drawn for
    another minute than now's */

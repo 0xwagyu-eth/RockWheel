@@ -21,6 +21,8 @@
 #include "lcd.h"
 #include "timefuncs.h"
 #include "fixedpoint.h"
+#include "settings.h"
+#include "gui/ui_theme.h"
 #include "pane_clock.h"
 #include "classic7g_clock.h"
 
@@ -94,6 +96,35 @@ static bool in_box(const struct tri *t, int px, int py)
     return px >= t->x0 && px <= t->x1 && py >= t->y0 && py <= t->y1;
 }
 
+/* The hands' colour, and the hub's middle's: black and white over a light
+   face, Classic (7G)'s and Classic's in either look and the others' light
+   ones. Over the dark face of Modern's, Neo's and Dieter's dark skins the
+   hands are their text's colour, the middle Modern's accent, Neo's pane
+   (the viewport's ground, in its tone) or Dieter's signal colour */
+static void hand_colours(const struct viewport *vp, unsigned *hand,
+                         unsigned *middle)
+{
+    *hand = LCD_RGBPACK(0, 0, 0);
+    *middle = LCD_RGBPACK(255, 255, 255);
+    if (!global_settings.dark_theme)
+        return;
+    switch (global_settings.ui_theme)
+    {
+        case UI_THEME_MODERN:
+            *middle = ui_colour(UI_COLOUR_ACCENT);
+            break;
+        case UI_THEME_NEO:
+            *middle = vp->bg_pattern;
+            break;
+        case UI_THEME_DIETER:
+            *middle = ui_theme_signal();
+            break;
+        default:
+            return;
+    }
+    *hand = ui_colour(UI_COLOUR_TEXT);
+}
+
 void pane_clock_draw(struct screen *display, const struct viewport *vp,
                      const char *label)
 {
@@ -101,6 +132,12 @@ void pane_clock_draw(struct screen *display, const struct viewport *vp,
         return;
     const struct tm *tm = get_time();
     drawn_minute = tm->tm_hour * 60 + tm->tm_min;
+#if CONFIG_RTC
+    /* the clock never set: the face without hands, as the date's line is
+       empty then */
+    if (!valid_time(tm))
+        return;
+#endif
 
     const struct pt p = { vp->x * 16 + CLASSIC7G_CLOCK_PIVOT_X16,
                           vp->y * 16 + CLASSIC7G_CLOCK_PIVOT_Y16 };
@@ -112,6 +149,12 @@ void pane_clock_draw(struct screen *display, const struct viewport *vp,
     hand(&hands[1], p, half_degree * 12 * tm->tm_min,
          CLASSIC7G_CLOCK_MINUTE_W16, CLASSIC7G_CLOCK_MINUTE_TIP16);
     const int black = CLASSIC7G_CLOCK_HUB16, white = CLASSIC7G_CLOCK_HUB_WHITE16;
+    unsigned hand_c, middle_c;
+    hand_colours(vp, &hand_c, &middle_c);
+    const int hand_rgb[3] = { RGB_UNPACK_RED(hand_c), RGB_UNPACK_GREEN(hand_c),
+                              RGB_UNPACK_BLUE(hand_c) };
+    const int middle_rgb[3] = { RGB_UNPACK_RED(middle_c), RGB_UNPACK_GREEN(middle_c),
+                                RGB_UNPACK_BLUE(middle_c) };
 
     /* the pixels the hands and the hub may touch, within the viewport */
     int x0 = (p.x - black) >> 4, y0 = (p.y - black) >> 4;
@@ -134,7 +177,7 @@ void pane_clock_draw(struct screen *display, const struct viewport *vp,
             const bool near[2] = { in_box(&hands[0], x, y), in_box(&hands[1], x, y) };
             if (!near_hub && !near[0] && !near[1])
                 continue;
-            /* of 16: the samples in the hands or the hub, and in its white */
+            /* of 16: the samples in the hands or the hub, and in its middle */
             int ink = 0, light = 0;
             for (int j = 0; j < SUB; j++)
                 for (int i = 0; i < SUB; i++)
@@ -154,12 +197,17 @@ void pane_clock_draw(struct screen *display, const struct viewport *vp,
                 }
             if (!ink)
                 continue;
-            /* black over the face by the ink, the hub's white over it */
+            /* the hands over the face by the ink, the hub's middle over
+               them */
             fb_data *fb = FBADDR(x, y);
             const unsigned under = FB_UNPACK_SCALAR_LCD(*fb);
-            const int keep = 16 - ink, add = 255 * light;
-            *fb = FB_RGBPACK((RGB_UNPACK_RED(under) * keep + add + 8) / 16,
-                             (RGB_UNPACK_GREEN(under) * keep + add + 8) / 16,
-                             (RGB_UNPACK_BLUE(under) * keep + add + 8) / 16);
+            const int keep = 16 - ink, dark = ink - light;
+            const int was[3] = { RGB_UNPACK_RED(under), RGB_UNPACK_GREEN(under),
+                                 RGB_UNPACK_BLUE(under) };
+            int c[3];
+            for (int k = 0; k < 3; k++)
+                c[k] = (was[k] * keep + hand_rgb[k] * dark
+                        + middle_rgb[k] * light + 8) / 16;
+            *fb = FB_RGBPACK(c[0], c[1], c[2]);
         }
 }

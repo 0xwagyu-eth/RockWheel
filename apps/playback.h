@@ -73,14 +73,18 @@ bool playback_skip_art(struct itunesdb_art *art);
  * The slot may be reused if other code calls this with the same dimensions
  * in dim, so if you change dim release and claim a new slot
  *
- * Save to call from other threads */
-int playback_claim_aa_slot(struct dim *dim);
-
-/*
- * Releases the albumart slot with given id
+ * pane: the claim is the main menu's pane's (the statusbar skin's %Cl), which
+ * makes the song's cover itself when it shows (menu_cover_ready()): a slot
+ * only the pane claims isn't buffered
  *
  * Save to call from other threads */
-void playback_release_aa_slot(int slot);
+int playback_claim_aa_slot(struct dim *dim, bool pane);
+
+/*
+ * Releases the albumart slot with given id, claimed with the same pane
+ *
+ * Save to call from other threads */
+void playback_release_aa_slot(int slot, bool pane);
 
 /*
  * Tells playback to sync buffered album art dimensions

@@ -35,11 +35,15 @@ Neo is calm and airy:
   and ends in an ellipsis if it is wider still. Beside the main menu's pane
   the line holds only the clock and the glyphs.
 - The main menu's list sits beside a pane that starts after a hairline on
-  column 159. The pane is filled by the cover of the song playing, or, with
-  nothing playing, of the song it would resume. Without a cover it shows a
-  note, and under it the number of songs or the song's title. Beside Settings
-  it shows the disk's use as a ring in the colour, with the free space and the
-  disk's size; beside Photos, a collage of the photos.
+  column 159 and shows by the row selected, as Classic (7G)'s: beside Music
+  the albums' pictures one after another, panning and fading into each other;
+  beside Extras a glass clock with the date; beside Shuffle Songs the glass
+  shuffle sign with the iPod's name and the number of songs; beside Settings
+  the disk's use as a ring in the colour, with the free space and the disk's
+  size; beside Photos, a collage of the photos; beside the others the song
+  playing, its cover of 96 px in a soft shadow (none in the dark version) with
+  its title, artist and album, or without a cover the note; with nothing
+  playing the note and the number of songs.
 - Now Playing has a square 136 px cover at the left with a reflection under it;
   without a cover, its note on a tile has one too. Beside it, as one block
   centred on the cover's height: the title on one line or two, never scrolled;
@@ -98,8 +102,6 @@ These settings change how Neo looks:
 - **Rating** (Always, Only Rated, Never) and **Format and Bitrate**
   (Appearance > Now Playing): whether Now Playing shows the stars, and the
   format and bitrate, under the song's place in its list.
-- **Moving Cover** (Appearance > Theme): the pane's cover pans slowly from
-  side to side.
 - **Night Mode** (Settings > Night Mode): the moon in the status line while it
   is on. With its Dark Theme option on, the default, it also switches to the
   dark version.
@@ -124,7 +126,7 @@ shows. The glyphs are the same pictures at their own
 sizes; only the bars are made for this width, by `make_theme_glyphs.py`, and
 the charging screen's glass battery, 111x52, in the firmware. The pane
 is beside the main menu alone, 110 px from column 110 to the screen's right,
-and shows by the row selected, as on the Video: beside Settings the disk's
+and shows by the row selected: beside Settings the disk's
 use as a ring of 64 px with the free space and the disk's size; beside
 Photos a collage of four rows of three photos, their thumbnails' middle 34
 columns, with their count; beside the others the music, the cover of the
@@ -297,6 +299,11 @@ Pillow), before it:
 
     python3 themes/tools/neo_icons.py <export> <new export>
 
+The glass pictures of the Video's pane's Extras and Shuffle Songs (`Clock
+Face.bmp`, `Shuffle Pane.bmp`) and the song's cover's shadow (`Cover Shadow
+*.bmp`) are made by `make_pane_art.py`, which needs numpy and Pillow;
+`make_neo_theme.py` takes their places from it.
+
 Run them with `python3`: they are not executable files. They write UTF-8
 whatever the locale. On the committed tree, `make_neo_theme.py` reproduces the
 committed skins byte for byte, and so does `make_theme_glyphs.py` the bitmaps,
@@ -352,8 +359,13 @@ The skins also rely on these names, which the firmware looks for:
   (`apps/photos_panel.h`);
 - the settings `now playing rating` and `now playing format`, read with
   `%St`;
-- the main menu's pane cover, a 240 px cover loaded with `%Cl` and panned by
-  Moving Cover (`apps/gui/skin_engine/menu_cover.c`).
+- the main menu's pane, Classic (7G)'s on the Video (`UI_METRIC_PANE_PLAIN_COVER`,
+  `.pane_slideshow` in its entry): `%?LP` and the viewport labelled
+  `slideshow`, into which `apps/gui/skin_engine/menu_slideshow.c` draws Music's
+  pictures; the viewport labelled `paneclock`, into which
+  `apps/gui/skin_engine/pane_clock.c` draws the clock's hands, light ones in
+  the dark version; the song's cover of 96 px loaded with `%Cl`; on the iPod
+  photo a 176 px cover (`apps/gui/skin_engine/menu_cover.c`).
 
 ### The colours are names
 

@@ -1010,8 +1010,9 @@ static void tree_set_width(void)
 #else
         wide = tc.dirlevel > 0;
         /* Music's menu has the main menu's Music row's panel, as stock 2.0.5
-           has its slideshow there: a theme's %LS with that option, Classic
-           (7G)'s; with fewer it shows its last, as for no panel */
+           has its slideshow there: a theme's %LS with that option, as every
+           theme's with the pane has; with fewer it shows its last, as for
+           no panel */
         menu_set_selected_panel(wide ? MENU_PANEL_NONE : MENU_PANEL_MUSIC);
 #endif
     }

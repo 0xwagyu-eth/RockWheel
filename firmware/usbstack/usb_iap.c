@@ -668,7 +668,7 @@ static int usb_iap_init_connection(void) {
 
     /* prepare artwork */
     struct dim dim   = {IAP_ARTWORK_WIDTH, IAP_ARTWORK_HEIGHT};
-    platform.aa_slot = playback_claim_aa_slot(&dim);
+    platform.aa_slot = playback_claim_aa_slot(&dim, false);
     if(platform.aa_slot < 0) {
         ERROR("failed to claim albumart slot");
     }
@@ -731,7 +731,7 @@ static void usb_iap_disconnect(void) {
     audio_pause();
     mixer_switch_sink(PCM_SINK_BUILTIN);
     if(platform.aa_slot >= 0) {
-        playback_release_aa_slot(platform.aa_slot);
+        playback_release_aa_slot(platform.aa_slot, false);
         platform.aa_slot = -1;
     }
     check_act(iap_audio_deinit(), );

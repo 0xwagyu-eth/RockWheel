@@ -443,6 +443,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
 #else
         .cover_colours = true,
+        /* its Music pane the albums' pictures one after another, as
+           Classic (7G)'s (menu_slideshow.h) */
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
@@ -490,6 +493,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
             [UI_METRIC_GROUP_BAR]            = 1,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a small cover, the skin's alone, as
+               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {
@@ -997,6 +1003,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .list_font = "19-Inter-SemiBold",
         .selector_bevel = false,
         .cover_colours = false,
+        /* its Music pane the albums' pictures one after another, as
+           Classic (7G)'s (menu_slideshow.h) */
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
             /* a hint 13 px and a setting's value 14 px SemiBold beside its
@@ -1089,6 +1098,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_HEADER_CENTRED]       = 1,
             [UI_METRIC_CHEVRON_INSET]        = 8,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a small cover, the skin's alone, as
+               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {
@@ -1317,6 +1329,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .selector_bevel = false,
         .cover_colours = false,
         .cover_tone = true,
+        /* its Music pane the albums' pictures one after another, as
+           Classic (7G)'s (menu_slideshow.h) */
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
             /* a hint 13 px, a setting's value 14 px SemiBold beside its
@@ -1410,6 +1425,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                switch in the row's own colour read the same either way */
             [UI_METRIC_SWITCHES]             = 0,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a small cover, the skin's alone, as
+               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #endif /* UI_220X176 */
         /* one quiet tone across it */
@@ -1643,6 +1661,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .selector_bevel = true,
         .cover_colours = false,
         .flat_cover = true,
+        /* its Music pane the albums' pictures one after another, as
+           Classic (7G)'s (menu_slideshow.h) */
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
             [UI_FONT_HINT]          = FONT_DIR "/17-Inter-Medium-13.fnt",
@@ -1723,8 +1744,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_RING_TRACK]           = 1,
             /* no dot: the selected name in its signal colour */
             [UI_METRIC_SELECTION_SIGNAL]     = 1,
-            /* the pane's wall's shadow over its cover, as the backdrop
-               has it over the pane's floor */
+            /* the pane's wall's shadow over Music's slideshow, which fills
+               it, as the backdrop has it over the pane's floor */
             [UI_METRIC_PANE_SHADE]           = 35,
             [UI_METRIC_RING_TICKS]           = 1,
             [UI_METRIC_SEARCH_KEYS]          = 1,
@@ -1733,6 +1754,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SWITCHES]             = 2,
             [UI_METRIC_SPLASH_HIGHLIGHT]     = 25,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a small cover, the skin's alone, as
+               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {

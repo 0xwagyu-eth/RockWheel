@@ -463,6 +463,8 @@ struct wps_data
      * view; a %Cd draws whichever %Cl came last before it */
     OFFSETTYPE(struct skin_albumart *) albumart2;
     int    playback_aa_slot2;
+    /* its slots claimed as the main menu pane's (playback_claim_aa_slot()) */
+    bool   aa_pane;
     /* copy of albumart to survive skin resets, used to check if albumart
      * dimensions changed on skin change */
     int16_t last_albumart_width, last_albumart_height;

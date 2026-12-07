@@ -17,7 +17,10 @@
 # under it, its glyphs from the side margin leftwards 6 px apart on one foot
 # line; the lists right under it, the hairline on the row over their top, as
 # Classic's first row starts right under its status line (owner,
-# 2026-11-29); the main menu's pane right of a hairline on column 159.
+# 2026-11-29); the main menu's pane right of a hairline on column 159, its
+# rows Classic (7G)'s: Music's slideshow, Extras' clock, Shuffle Songs' sign,
+# the song playing as a small cover (make_pane_art.py makes their pictures
+# and has their places).
 #
 # Each screen has its skins: the iPod Video's 320x240 in Neo/.rockbox, the
 # iPod photo's 220x176 in Neo/220x176/.rockbox, its own layout below (LAYOUTS)
@@ -34,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fnt_width  # noqa: E402
 from make_theme_glyphs import LARGE_STARS  # noqa: E402
+import make_pane_art as art  # noqa: E402
 import radio_layout  # noqa: E402
 import title_clock  # noqa: E402
 
@@ -387,13 +391,15 @@ SBS = """\
 {fonts}
 {images}
 %?LW<%VI(wide)%Vd(rulewide){wideline}|%VI(half)%Vd(rulehalf)%Vd(column){halfline}>
-# the pane by the row selected: Settings, Photos, or the music, which Extras has too
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|{music}|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|{music}>>
-# the cover fills the pane, nothing over it: Finder's 240 px frame, its middle 160
-%Cl(0,0,240,240,c,c)
-%Vl(a,120,0,200,240,-)
-%Cd
-%Vl(a,120,0,40,240,-)
+# the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
+# Photos, the radio, Music's slideshow (the note and the library's songs
+# without its pictures), Shuffle Songs; any other row the song playing, or the
+# note and the library's songs
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(paneclock)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+# Music, and its menu: the albums' pictures one after another, drawn by the
+# firmware into the viewport labelled slideshow (menu_slideshow.c); the
+# note and the library's songs until its first is read
+%Vl(slideshow,160,0,160,240,-)
 # the lists: under the status line and its hairline, rows of 30; beside the
 # pane {half_w} wide, so that a column is left between the hairline and the
 # scrollbar's capsule at the list's edge
@@ -438,17 +444,16 @@ SBS = """\
 %xd(I)
 %Vl(photocaption,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nP
-# nothing playing, or a track without a cover: the note, and under it the
-# library's count or the track. The note is glass, drawn in the theme's
-# colours for a note (%xG), which take the theme's tone as the surfaces do
+# nothing playing: the note, and under it the library's songs. The note is
+# glass, drawn in the theme's colours for a note (%xG), which take the
+# theme's tone as the surfaces do
 %xl(O,Note Pane.bmp,0,0)
 %xG(O)
 %Vl(note,{note_x},{note_y},{note_w},{note_h},-)%Vb(SURFACE)
 %xd(O)
 %Vl(stopped,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %ac%ns
-%Vl(normal,168,160,144,15,2)%Vf(DENSE)%Vb(SURFACE)
-%s%ac%?it<%it|%?fn<%fn|>>
+{pane_7g}
 """
 
 # The iPod photo's: the pane beside the main menu alone, by the row selected
@@ -465,7 +470,7 @@ SBS_PHOTO = """\
 # has too
 %?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|{music}|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|{music}>>
 # the music: the song's cover, or the note and under it the library's count
-# or the track. The cover fills the pane, nothing over it, as on the Video: Finder's
+# or the track. The cover fills the pane, nothing over it: Finder's
 # {cover} px, its middle {pane_w} columns. It is drawn from {cut} columns
 # before the pane, which are the menu's, drawn after it
 %Cl(0,0,{cover},{cover},c,c)
@@ -696,14 +701,85 @@ def fonts(names):
                      for i, name in enumerate(names) if name)
 
 
-def sbs():
+def sbs(dark=False):
     """the status bar's skin, its sides SBS_MARGIN; Now Playing's are MARGIN"""
     global MARGIN
     keep, MARGIN = MARGIN, SBS_MARGIN
     try:
-        return sbs_text()
+        return sbs_text(dark)
     finally:
         MARGIN = keep
+
+
+# the date under Extras' clock, Classic (7G)'s: month, its day unpadded, year;
+# nothing with the clock never set, its tokens empty then (%?cb)
+DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
+        "|26|27|28|29|30|31|1> %cY|>")
+# the song playing beside its cover, Classic (7G)'s: its name, artist and
+# album, each scrolling in turn
+NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
+            "%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(6)%s%ac%?ia<%ia|%?iA<%iA"
+            "|%Sx(Unknown Artist)>>;%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>",
+            "%t(12)%ac%?id<%id|%Sx(Unknown Album)>;%t(6)%s%ac%?id<%id|%Sx(Unknown Album)>")
+
+
+def pane_7g(dark, note):
+    """The Video's pane's Extras, Shuffle Songs and song playing, Classic
+    (7G)'s rows in Neo's look, at make_pane_art.py's places and in its
+    pictures, the face and the sign glass as the note is; the mockups' text
+    places (pane-7g-all, owner 2026-12-06), the iPod's name and the date where
+    Settings has what is free. Returns (viewports, what a song playing shows)."""
+    x, y, w, h = art.clock_vp("neo")
+    sx, sy, sw, sh = art.sign_vp("neo")
+    cx, cy, n = art.COVER["neo"]
+    out = [
+        "# Extras: a clock's face, the hands over it drawn by the firmware into",
+        "# the viewport labelled paneclock (apps/gui/skin_engine/pane_clock.c),",
+        "# the hub's middle in the dark look the viewport's ground; the date under it",
+        "%%xl(face,%s,%d,%d)" % ((art.CLOCK_FACE,) + art.FACE_AT),
+        "%xG(face)",
+        "%%Vl(paneclock,%d,%d,%d,%d,-)%%Vb(SURFACE)" % (x, y, w, h),
+        "%xd(face)",
+        "%Vl(date,160,157,160,19,1)%Vf(PRIMARY)%Vb(SURFACE)",
+        DATE,
+        "# Shuffle Songs: the sign, the iPod's name and the library's songs under it",
+        "%%xl(shuf,%s,0,0)" % art.SHUFFLE,
+        "%xG(shuf)",
+        "%%Vl(shuficon,%d,%d,%d,%d,-)%%Vb(SURFACE)" % (sx, sy, sw, sh),
+        "%xd(shuf)",
+        "%Vl(shufname,160,157,160,19,1)%Vf(PRIMARY)%Vb(SURFACE)",
+        "%s%ac%nn",
+        "%Vl(shufcount,160,180,160,15,2)%Vf(DENSE)%Vb(SURFACE)",
+        "%ac%ns",
+        "# a song playing: its cover, %d px, in a soft shadow in the light look" % n,
+        "# (four pictures round it, none under it: a viewport's pictures drawn",
+        "# again at an update would cover the cover), or the note; its name,",
+        "# artist and album under it",
+    ]
+    shadow = ""
+    if not dark:
+        for i, ((bx, by, bw, bh), name) in enumerate(art.shadow_parts("neo")):
+            out += ["%%xl(bed%d,%s,0,0)" % (i, name),
+                    "%%Vl(shadow,%d,%d,%d,%d,-)%%Vb(SURFACE)" % (bx, by, bw, bh),
+                    "%%xd(bed%d)" % i]
+        shadow = "%Vd(shadow)"
+    out += ["%%Vl(npnote,%d,%d,%d,%d,-)%%Vb(SURFACE)"
+            % (cx + (n - note[0]) // 2, cy + (n - note[1]) // 2, note[0], note[1]),
+            "%xd(O)",
+            "%%Cl(0,0,%d,%d,c,c)" % (n, n),
+            "%%Vl(sa,%d,%d,%d,%d,-)" % (cx, cy, n, n),
+            "%Cd"]
+    line_y = cy + n + 8
+    for (font, number, ink), text in zip((("15-Inter-SemiBold", 3, "PRIMARY"),
+                                          ("15-Inter-Medium", 2, "ACCENT"),
+                                          ("15-Inter-Medium", 2, "NEUTRAL")), NP_LINES):
+        rows = art.font_height(font)
+        out += ["%%Vl(np,166,%d,148,%d,%d)%%Vf(%s)%%Vb(SURFACE)" % (line_y, rows, number, ink),
+                text]
+        line_y += rows + (1 if number == 3 else 0)
+    playing = ("%%?C<%%Vd(surface)%s%%Vd(sa)%%Vd(np)|%%Vd(surface)%%Vd(npnote)%%Vd(np)>"
+               % shadow)
+    return "\n".join(out), playing
 
 
 def centred(label, x, w, limit, font, text):
@@ -719,7 +795,7 @@ def battery_line(on, off):
     return "%%?St(battery percentage)<%s|%s>" % (on, off)
 
 
-def sbs_text():
+def sbs_text(dark):
     wide_vps, wide, rooms = status(W)
     long_vps = "\n".join(title_vps("long", 0, rooms[0], TITLE)
                          + title_vps("long", 1, rooms[1], TITLE))
@@ -784,9 +860,13 @@ def sbs_text():
     phalf_vps, phalf, _ = status(160, "ph", TITLE, pct=True, font_name=SBS_FONTS[1])
     halfline = battery_line(phalf, half)
     half_vps = half_vps + "\n" + phalf_vps
+    pane_vps, song = pane_7g(dark, note)
+    stopped = "%Vd(surface)%Vd(note)%Vd(stopped)"
+    playing = "%?mp<" + "|".join([stopped] + [song] * 6 + [stopped] * 2) + ">"
     return fill(SBS, fonts=fonts(SBS_FONTS), images=images(False), wideline=wideline,
                 halfline=halfline, wide_vps=wide_vps,
-                half_vps=half_vps, long_vps=long_vps, music=music, margin=MARGIN, text_y=TEXT_Y,
+                half_vps=half_vps, long_vps=long_vps, stopped=stopped, playing=playing,
+                pane_7g=pane_vps, margin=MARGIN, text_y=TEXT_Y,
                 status=STATUS, list_top=LIST_TOP, list_rows=LIST_ROWS, half_w=HALF_W,
                 # No Photos' mark standing on the note's foot, as their
                 # captions share a row (the glass set, 2026-12-05)
@@ -1163,7 +1243,7 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         for (name, colours), reflect in zip(COLOURS.items(), REFLECTS):
             colours = dict(colours, REFLECT=reflect)
-            for ext, text in (("sbs", title_clock.menu_clock(radio_layout.play_glyph_radio(sbs()) + radio_pane())), ("wps", wps()),
+            for ext, text in (("sbs", title_clock.menu_clock(radio_layout.play_glyph_radio(sbs(name.endswith("-Dark"))) + radio_pane())), ("wps", wps()),
                               ("fms", fms(name.endswith("-Dark")))):
                 for role, value in colours.items():
                     text = text.replace("(%s)" % role, "(%s)" % value)

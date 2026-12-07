@@ -63,8 +63,8 @@
 
 #ifdef HAVE_MENU_ART
 
-/* The cover beside the menus. It's larger than any Finder keeps and the panel
-   is rarely on screen when a track changes, so playback doesn't load it, and
+/* The cover beside the menus. The panel is rarely on screen when a track
+   changes, so playback doesn't load it (playback_claim_aa_slot()'s pane), and
    it's scaled here when it's to be shown, and again only for another cover. */
 #define ART_MENU_SIZE LCD_HEIGHT
 static struct {
@@ -509,14 +509,19 @@ bool menu_cover_ready(const struct wps_data *data)
         return false;
     }
 #endif
-    /* Finder's scaled: from the cover in the buffer if it's as large, as a
-       disk that spins is often off by the time the menus open, and turning
-       it on takes 0.6 s */
+    /* Finder's scaled: from the cover in the buffer if it's as large, or if
+       it's only scaled down into the box (art_fit() keeps its shape, so one
+       side as long as the box's will do), as a disk that spins is often off
+       by the time the menus open, and turning it on takes 0.6 s. The largest
+       buffered, the nearest to Finder's: Now Playing's 200 in most themes,
+       Classic (7G)'s 136 */
     const struct bitmap *buffered = playing ? playback_current_largest_art()
                                             : NULL;
     const int room = sizeof(bm) + sizeof(menu_art.pixels);
     int size;
-    if (buffered && buffered->width >= art.width && buffered->height >= art.height)
+    if (buffered && ((buffered->width >= art.width && buffered->height >= art.height)
+                     || buffered->width >= box_width
+                     || buffered->height >= box_height))
         size = itunesdb_scale_art(buffered, &bm, room);
     else
         size = itunesdb_load_art(&art, &bm, room);

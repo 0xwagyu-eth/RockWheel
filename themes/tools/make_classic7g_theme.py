@@ -479,9 +479,10 @@ def pane_lines():
     # Extras: the map and the clock, the date
     x0, y0, x1, y1 = EXTRAS_BOX
     out += ['# Extras: the map and the clock\'s face, the hands over it drawn by the firmware into the viewport',
-            '# labelled paneclock (apps/gui/skin_engine/pane_clock.c); the date, its day unpadded as stock\'s',
+            '# labelled paneclock (apps/gui/skin_engine/pane_clock.c); the date, its day unpadded as stock\'s, none',
+            '# with the clock never set',
             '%xl(map,Extras.bmp,0,0)', '%%Vl(paneclock,%d,%d,%d,%d,-)' % (x0, y0, x1 - x0, y1 - y0), '%xd(map)',
-            text_vp('date', 166, 208, 148, LIST, 1, PANE_TEXT), '%ac%cb ' + DAY + ' %cY']
+            text_vp('date', 166, 208, 148, LIST, 1, PANE_TEXT), '%ac%?cb<%cb ' + DAY + ' %cY|>']
     # Photos: the collage, or the icon and "No Photos"
     px0, py0, px1, py1 = PHOTOS.BOX
     out += ['# Photos: a collage of them, made on the iPod, and their count; or the icon and "No Photos"',
@@ -512,7 +513,9 @@ def pane_lines():
             '%Vl(slideshow,160,0,160,240,-)']
     # the note: nothing playing, or a song without a cover
     nx0, ny0, nx1, ny1 = NOTE.BOX
-    out += ['# the note, with the library\'s songs under it while nothing plays',
+    out += ['# npnote, empty and under the note, shows with it only for a song playing without a cover: Why No',
+            '# Cover\'s place (cover_caution.c)', '%%Vl(npnote,%d,%d,1,1,-)' % (nx0, ny0),
+            '# the note, with the library\'s songs under it while nothing plays',
             '%xl(n,Note Icon.bmp,0,0)', '%%Vl(note,%d,%d,%d,%d,-)' % (nx0, ny0, nx1 - nx0, ny1 - ny0),
             '%xd(n)', text_vp('count', 166, 167, 148, LIST, 1, PANE_TEXT), '%ac%ns']
     # Now Playing: the cover over its shadow, the song, the artist, the album
@@ -534,7 +537,7 @@ def pane_lines():
 # the day of the month unpadded, "Dec 2 2026": %cd as a conditional gives the day less one, day 1 the last
 # option
 DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
-NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(note)%Vd(np)>'
+NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>'
 RADIO_PANE = '%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)%Vd(radioname)'
 # by the row (%LS): Settings, Extras, Photos, Radio, Music (its slideshow, or without a picture the note and the
 # library's songs), Shuffle Songs; any other row the song playing, or the note and the library's songs

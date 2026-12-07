@@ -54,7 +54,11 @@ VIDEO = screen(os.path.join(HERE, "..", "iClassic-Square", ".rockbox"),
                               "Volume Lock", "Art Mask", "Scrub Hints", "Repeat Icon",
                               "Shuffle Icon", "Status Shuffle Albums", "Pitch Slower",
                               "Pitch Faster", "Pitch Normal"),
-               COPIED=("Scrub Knob", "Disk Fill", "Photos Icon"),
+               # and the main menu's pane's, dark in both: its Extras, Shuffle Songs and
+               # Now Playing pictures (make_pane_art.py's)
+               COPIED=("Scrub Knob", "Disk Fill", "Photos Icon", "Extras", "Shuffle Pane",
+                       "Cover Shadow Top", "Cover Shadow Left", "Cover Shadow Right",
+                       "Cover Shadow Foot"),
                DRAWN_MODES=False)
 PHOTO = screen(os.path.join(HERE, "..", "iClassic-Square", "220x176", ".rockbox"),
                HEADER_HEIGHT=15,    # make_classic_header.py's PHOTO_ROWS

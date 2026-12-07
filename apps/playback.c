@@ -210,6 +210,7 @@ static struct albumart_slot
 {
     struct dim dim;     /* Holds width, height of the albumart */
     int used;           /* Counter; increments if something uses it */
+    int pane;           /* of used, the main menu pane's claims */
 } albumart_slots[MAX_MULTIPLE_AA]; /* (A,O) */
 
 #define FOREACH_ALBUMART(i) for (int i = 0; i < MAX_MULTIPLE_AA; i++)
@@ -2362,10 +2363,14 @@ static int audio_load_albumart(struct track_info *infop, bool is_current_track,
          * but that's no problem */
         if (!albumart_slots[i].used)
             continue;
+        /* The main menu pane's alone: it's rarely on the screen as a track changes, and
+           it makes the cover itself when it shows, with its place, shade and glass
+           (menu_cover_ready()) */
+        if (albumart_slots[i].used <= albumart_slots[i].pane)
+            continue;
         rank++;
-        /* Larger than Finder's covers and only for the panel beside the menus, which
-           makes it when it shows: scaling it took longer than the rest of a cover, for
-           every track, with the screen and the music waiting */
+        /* two at most, the smallest: Now Playing's two in a theme's skins; each one is
+           scaled for every track, with the screen and the music waiting */
         if (rank >= 2)
             continue;
         if (*aa_hid >= 0 || *aa_hid == ERR_UNSUPPORTED_TYPE)
@@ -5388,7 +5393,7 @@ bool playback_skip_art(struct itunesdb_art *art)
 
 /* Find an album art slot that doesn't match the dimensions of another that
    is already claimed - increment the use count if it is */
-int playback_claim_aa_slot(struct dim *dim)
+int playback_claim_aa_slot(struct dim *dim, bool pane)
 {
     /* First try to find a slot already having the size to reuse it since we
        don't want albumart of the same size buffered multiple times */
@@ -5399,7 +5404,10 @@ int playback_claim_aa_slot(struct dim *dim)
         if (slot->dim.width == dim->width &&
             slot->dim.height == dim->height)
         {
+            if (!slot->used)
+                slot->pane = 0;
             slot->used++;
+            slot->pane += pane;
             return i;
         }
     }
@@ -5410,6 +5418,7 @@ int playback_claim_aa_slot(struct dim *dim)
         if (!albumart_slots[i].used)
         {
             albumart_slots[i].used++;
+            albumart_slots[i].pane = pane;
             albumart_slots[i].dim = *dim;
             return i;
         }
@@ -5420,7 +5429,7 @@ int playback_claim_aa_slot(struct dim *dim)
 }
 
 /* Invalidate the albumart_slot - decrement the use count if > 0 */
-void playback_release_aa_slot(int slot)
+void playback_release_aa_slot(int slot, bool pane)
 {
     if ((unsigned)slot < MAX_MULTIPLE_AA)
     {
@@ -5428,6 +5437,8 @@ void playback_release_aa_slot(int slot)
 
         if (aa_slot->used > 0)
             aa_slot->used--;
+        if (pane && aa_slot->pane > 0)
+            aa_slot->pane--;
     }
 }
 
@@ -5435,20 +5446,27 @@ void playback_release_aa_slot(int slot)
    buffered for the tracks stays right, so the slots stay claimed for the time they
    are away and the audio buffer isn't made again */
 static bool aa_slot_held[MAX_MULTIPLE_AA];
+/* of those, the slots only the pane claimed: their hold is the pane's claim, so
+   that a track loaded while the skins are away gets the handles it had before */
+static bool aa_slot_held_pane[MAX_MULTIPLE_AA];
 static bool aa_slots_held;
 
 void playback_hold_aa_slots(bool hold)
 {
     FOREACH_ALBUMART(i)
     {
-        if (hold && albumart_slots[i].used)
+        struct albumart_slot *slot = &albumart_slots[i];
+
+        if (hold && slot->used)
         {
-            albumart_slots[i].used++;
+            aa_slot_held_pane[i] = slot->used <= slot->pane;
+            slot->used++;
+            slot->pane += aa_slot_held_pane[i];
             aa_slot_held[i] = true;
         }
         else if (!hold && aa_slot_held[i])
         {
-            playback_release_aa_slot(i);
+            playback_release_aa_slot(i, aa_slot_held_pane[i]);
             aa_slot_held[i] = false;
         }
     }

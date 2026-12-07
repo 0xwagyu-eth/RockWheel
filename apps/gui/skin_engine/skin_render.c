@@ -1171,7 +1171,7 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
             skin_viewport->hidden_flags = VP_DRAW_HIDEABLE;
         }
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-        /* Classic (7G)'s Extras clock: its face again, and the hands over
+        /* the Extras pane's clock: its face again, and the hands over
            it, as the minute turns; else not in a part update, whose face,
            drawn again as pictures are, would cover the hands */
         if (vp_refresh_mode && (vp_refresh_mode & SKIN_REFRESH_ALL) != SKIN_REFRESH_ALL

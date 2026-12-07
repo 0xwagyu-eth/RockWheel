@@ -39,6 +39,7 @@ FONTS = os.path.join(ROOT, "themes", "fonts", ".rockbox", "fonts")
 THEME = os.path.join(ROOT, "themes", "Dieter")
 HEADER = os.path.join(ROOT, "apps", "gui", "dieter_glyphs.h")
 sys.path.insert(0, HERE)
+import make_pane_art as art  # noqa: E402
 import radio_layout  # noqa: E402
 import title_clock  # noqa: E402
 import pitch_glyphs  # noqa: E402
@@ -1841,15 +1842,9 @@ SBS = """\
 {fonts}
 {images}
 %?LW<%VI(wide){wide}|%VI(half){half}>
-# the pane by the row selected: Settings' disk, Photos' collage, or the music
-%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|{music}|%Vd(floor)%?nP<%Vd(collage)%Vd(photocount)|%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|{music}>>
-# the cover fills the pane, Finder's {cover_size} px frame, its middle {pane_w}
-# columns
-%Cl(0,0,{cover_size},{cover_size},c,c)
-%Vl(a,{cover_x},0,{cover_w},{h},-)
-%Cd
-%Vl(a,{cover_x},0,{cut},{h},-)
-# the lists: under the status line{lists_under}; beside the
+{pane_rows}
+%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|{extras}|%Vd(floor)%?nP<%Vd(collage)%Vd(photocount)|%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|{music_row}>>
+{slideshow_vp}{cover_vps}# the lists: under the status line{lists_under}; beside the
 # pane as wide as the list is to the pane's wall. The ground is the
 # backdrop's (Dieter.bmp), lit from the top
 %Vi(wide,0,{top},{w},{rows},1)%Vf(INK)%Vb(GROUND)
@@ -1889,19 +1884,97 @@ SBS = """\
 %s%ac%nP
 %Vl(photocaption,{text_x},{caption_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
 %ac%nP
-# the music without a cover: the speaker's grille punched in the floor, and
-# under it the library's count or the track
+{grille_head}
 %xl(G,Grille.bmp,0,0)
 %Vl(grille,{grille_x},{grille_y},{grille_w},{grille_h},-)
 %xd(G)
 %Vl(stopped,{text_x},{caption_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
 %ac%ns
-%Vl(normal,{caption_x},{caption_y},{caption_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
-%s%ac%?it<%it|%?fn<%fn|>>
-# Quick Scroll's key, which the firmware draws over the list with the letter
+{music_vps}# Quick Scroll's key, which the firmware draws over the list with the letter
 # cut into it (line.c finds it by its label)
 %xl(qskey,Quick Scroll.bmp,0,0)
 """
+
+
+# the iPod photo's pane: the music whatever row, the cover filling the pane
+# (Finder's frame, its middle columns), or the grille and the library's songs
+# or the song
+PHOTO_COVER = """\
+# the cover fills the pane, Finder's {cover_size} px frame, its middle {pane_w}
+# columns
+%Cl(0,0,{cover_size},{cover_size},c,c)
+%Vl(a,{cover_x},0,{cover_w},{h},-)
+%Cd
+%Vl(a,{cover_x},0,{cut},{h},-)
+"""
+PHOTO_NORMAL = """\
+%Vl(normal,{caption_x},{caption_y},{caption_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
+%s%ac%?it<%it|%?fn<%fn|>>
+"""
+# the date under the Video's Extras clock, Classic (7G)'s: month, its day
+# unpadded, year; nothing with the clock never set, its tokens empty then
+# (%?cb)
+DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
+        "|26|27|28|29|30|31|1> %cY|>")
+# the song playing beside its cover, Classic (7G)'s: its name, artist and
+# album, each scrolling in turn
+NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
+            "%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>;%t(6)%s%ac%?ia<%ia|%?iA<%iA"
+            "|%Sx(Unknown Artist)>>;%t(6)%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>",
+            "%t(12)%ac%?id<%id|%Sx(Unknown Album)>;%t(6)%s%ac%?id<%id|%Sx(Unknown Album)>")
+
+
+def pane_7g(free_y, total_y):
+    """The Video's pane's Extras, Shuffle Songs and song playing, Classic
+    (7G)'s rows in Dieter's look, at make_pane_art.py's places and in its
+    pictures, on the backdrop's floor: the date, and the iPod's name and the
+    library's songs, where Settings has what is free and the whole. Returns
+    (viewports, what a song playing shows)."""
+    x, y, w, h = art.clock_vp("dieter")
+    sx, sy, sw, sh = art.sign_vp("dieter")
+    cx, cy, n = art.COVER["dieter"]
+    X, W = L["PANE"], L["W"]
+    text_x, text_w = X + 2, W - X - 4
+    row, sub = Font.get(L["F_ROW"]).height, Font.get(L["F_SUB"]).height
+    out = [
+        "# Extras: a clock's face, the hands over it drawn by the firmware into",
+        "# the viewport labelled paneclock (apps/gui/skin_engine/pane_clock.c),",
+        "# in the dark look in ink with the signal colour's middle; the date under it",
+        "%%xl(face,%s,%d,%d)" % ((art.CLOCK_FACE,) + art.FACE_AT),
+        "%%Vl(paneclock,%d,%d,%d,%d,-)" % (x, y, w, h),
+        "%xd(face)",
+        "%%Vl(date,%d,%d,%d,%d,1)%%Vf(INK)%%Vb(FLOOR)" % (text_x, free_y, text_w, row),
+        DATE,
+        "# Shuffle Songs: the sign in ink, the iPod's name and the library's songs",
+        "# under it",
+        "%%xl(shuf,%s,0,0)" % art.SHUFFLE,
+        "%%Vl(shuficon,%d,%d,%d,%d,-)" % (sx, sy, sw, sh),
+        "%xd(shuf)",
+        "%%Vl(shufname,%d,%d,%d,%d,1)%%Vf(INK)%%Vb(FLOOR)" % (text_x, free_y, text_w, row),
+        "%s%ac%nn",
+        "%%Vl(shufcount,%d,%d,%d,%d,2)%%Vf(SECOND)%%Vb(FLOOR)" % (text_x, total_y, text_w, sub),
+        "%ac%ns",
+        "# a song playing: its cover, %d px, where the grille is, in a recess" % n,
+        "# with Now Playing's lips at its right and foot (the firmware lays the",
+        "# glass over it, cover_glass()), or the grille; its name, artist and",
+        "# album under it",
+    ]
+    for i, ((bx, by, bw, bh), name) in enumerate(art.lip_parts()):
+        out += ["%%xl(lip%d,%s,0,0)" % (i, name),
+                "%%Vl(shadow,%d,%d,%d,%d,-)" % (bx, by, bw, bh),
+                "%%xd(lip%d)" % i]
+    out += ["%%Cl(0,0,%d,%d,c,c)" % (n, n),
+            "%%Vl(sa,%d,%d,%d,%d,-)" % (cx, cy, n, n),
+            "%Cd"]
+    line_y = cy + n + 8
+    for (font, number, ink), text in zip(((L["F_STAT"], 3, "INK"), (L["F_SUB"], 2, "SECOND"),
+                                          (L["F_SUB"], 2, "SECOND")), NP_LINES):
+        rows = Font.get(font).height
+        out += ["%%Vl(np,166,%d,148,%d,%d)%%Vf(%s)%%Vb(FLOOR)" % (line_y, rows, number, ink),
+                text]
+        line_y += rows + (1 if number == 3 else 0)
+    playing = "%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>"
+    return "\n".join(out) + "\n", playing
 
 
 def sbs():
@@ -1976,8 +2049,41 @@ def sbs():
     ring_box = 2 * dial_ticks()[0]
     collage_y, count_y = collage_place()
     p = palette("Dieter")
+    # the Video's pane in Classic (7G)'s rows, with Music's slideshow
+    # (menu_slideshow.c); the iPod photo's the music whatever row
+    if L is VIDEO:
+        pane_rows = ("# the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'\n"
+                     "# clock, Photos' collage, the radio, Music's slideshow (the grille and the\n"
+                     "# library's songs without its pictures), Shuffle Songs; any other row the\n"
+                     "# song playing, or the grille and the library's songs")
+        music_vps, song = pane_7g(free_y, total_y)
+        stopped = "%Vd(floor)%Vd(grille)%Vd(stopped)"
+        extras = "%Vd(floor)%Vd(paneclock)%Vd(date)"
+        music_row = ("%%?LP<%%Vd(slideshow)|%s>|%%Vd(floor)%%Vd(shuficon)%%Vd(shufname)"
+                     "%%Vd(shufcount)|%%?mp<%s>"
+                     % (stopped, "|".join([stopped] + [song] * 6 + [stopped] * 2)))
+        slideshow_vp = ("# Music, and its menu: the albums' pictures one after another, drawn by the\n"
+                        "# firmware into the viewport labelled slideshow (menu_slideshow.c); the\n"
+                        "# grille and the library's songs until its first is read\n"
+                        "%%Vl(slideshow,%d,0,%d,%d,-)\n" % (X, W - X, H))
+        cover_vps = ""
+        grille_head = ("# nothing playing: the speaker's grille punched in the floor, and under\n"
+                       "# it the library's songs; npnote, empty and under the grille, shows with\n"
+                       "# it only for a song playing without a cover: Why No Cover's place\n"
+                       "# (cover_caution.c)\n"
+                       "%%Vl(npnote,%d,%d,1,1,-)" % (gx0, gy0))
+    else:
+        pane_rows = "# the pane by the row selected: Settings' disk, Photos' collage, or the music"
+        extras = music_row = music
+        slideshow_vp = ""
+        cover_vps = PHOTO_COVER
+        music_vps = PHOTO_NORMAL
+        grille_head = ("# the music without a cover: the speaker's grille punched in the floor, and\n"
+                       "# under it the library's count or the track")
     text = fill(SBS, fonts=fonts([L["F_SUB"], L["F_STAT"]]), images=images(False),
-                wide=wide, half=half, music=music,
+                wide=wide, half=half, pane_rows=pane_rows, extras=extras, music_row=music_row,
+                slideshow_vp=slideshow_vp, cover_vps=cover_vps, grille_head=grille_head,
+                music_vps=music_vps,
                 cover_size=cover_size, cover_x=X - cut, cover_w=W - (X - cut), cut=cut,
                 h=H, w=W, pane=X, pane_w=pane_w, top=L["TOP"], rows=H - L["TOP"],
                 lists_under=", its hairline and its lip" if L["LIP"] else " and its hairline",

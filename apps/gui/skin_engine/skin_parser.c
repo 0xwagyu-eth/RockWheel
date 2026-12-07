@@ -1732,13 +1732,17 @@ static int parse_albumart_load(struct skin_element* element,
     dimensions.width = aa->width;
     dimensions.height = aa->height;
 
-    albumart_slot = playback_claim_aa_slot(&dimensions);
+    /* the statusbar skin's is the main menu pane's, which playback doesn't
+       buffer: the pane makes its cover when it shows (menu_cover_ready()) */
+    const bool pane = curr_skin == CUSTOM_STATUSBAR && curr_screen == SCREEN_MAIN;
+    albumart_slot = playback_claim_aa_slot(&dimensions, pane);
+    wps_data->aa_pane = pane;
 
     if (second)
     {
         /* a third %Cl replaces the second */
         if (wps_data->playback_aa_slot2 >= 0)
-            playback_release_aa_slot(wps_data->playback_aa_slot2);
+            playback_release_aa_slot(wps_data->playback_aa_slot2, pane);
         wps_data->albumart2 = PTRTOSKINOFFSET(skin_buffer, aa);
         wps_data->playback_aa_slot2 = albumart_slot;
     }
@@ -2299,15 +2303,16 @@ static void skin_data_reset(struct wps_data *wps_data)
     wps_data->albumart = INVALID_OFFSET;
     if (wps_data->playback_aa_slot >= 0)
     {
-        playback_release_aa_slot(wps_data->playback_aa_slot);
+        playback_release_aa_slot(wps_data->playback_aa_slot, wps_data->aa_pane);
         wps_data->playback_aa_slot = -1;
     }
     wps_data->albumart2 = INVALID_OFFSET;
     if (wps_data->playback_aa_slot2 >= 0)
     {
-        playback_release_aa_slot(wps_data->playback_aa_slot2);
+        playback_release_aa_slot(wps_data->playback_aa_slot2, wps_data->aa_pane);
         wps_data->playback_aa_slot2 = -1;
     }
+    wps_data->aa_pane = false;
 #endif
 
     wps_data->peak_meter_enabled = false;

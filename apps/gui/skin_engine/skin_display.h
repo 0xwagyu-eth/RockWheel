@@ -46,6 +46,8 @@ void draw_volume_lock(struct gui_wps *gwps, const struct volume_lock *vl);
    wall's and a rim round it, then a soft glare from the top left */
 #define GLASS_WINDOW 0x1
 void cover_glass(int x, int y, int w, int h, unsigned flags);
+/* the same on the screen's rows above y_end only: a frame drawn that far */
+void cover_glass_part(int x, int y, int w, int h, unsigned flags, int y_end);
 void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
                       int line, struct progressbar *pb);
 void draw_playlist_viewer_list(struct gui_wps *gwps, struct playlistviewer *viewer);

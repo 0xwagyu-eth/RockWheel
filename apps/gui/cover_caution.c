@@ -68,7 +68,10 @@ struct look {
                                    their viewports have at other places */
     const char *big_vp;     /* the full view's 200 px note, NULL for a skin
                                that leaves the full view without a cover */
-    const char *pane_vp[2]; /* the pane with no cover: playing, stopped */
+    const char *pane_vp[2]; /* the pane with no cover: playing, stopped;
+                               npnote, the Now Playing row's with a song
+                               playing, alone: not Music's, nor the
+                               library's or the photos' rows */
     const char *pane_font;
     unsigned pane_fg[2];
     int pane_x, pane_w, pane_note_y;
@@ -79,15 +82,17 @@ struct look {
        bitmaps have them; both 0 for the notes' colours (ui_colour()) */
     unsigned large_top, large_foot;
     bool classic;           /* white marks on the backdrop's grey */
+    bool plain_ground;      /* the pane's ground the backdrop's alone, the
+                               note a picture over it: copied as it is */
 };
 
 static const struct look looks[UI_THEME_COUNT] = {
     [UI_THEME_CLASSIC] = {
         "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
-        NULL, { "normal", "stopped" }, "14-Inter-SemiBold",
+        NULL, { "npnote", NULL }, "14-Inter-SemiBold",
         { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
-        MARK_CLASSIC_HEADER, 0, 0, true },
+        MARK_CLASSIC_HEADER, 0, 0, true, false },
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic's as yet */
     [UI_THEME_CLASSIC_5G] = {
@@ -95,43 +100,45 @@ static const struct look looks[UI_THEME_COUNT] = {
         NULL, { "normal", "stopped" }, "14-Inter-SemiBold",
         { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
-        MARK_CLASSIC_HEADER, 0, 0, true },
+        MARK_CLASSIC_HEADER, 0, 0, true, false },
 #endif
 #ifdef UI_THEME_HAS_CLASSIC_7G
-    /* Classic's as yet */
+    /* Classic's as yet, but the pane's: its lines in the 14 px Bold its
+       skin loads, on its ground as the backdrop has it */
     [UI_THEME_CLASSIC_7G] = {
         "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
-        NULL, { "normal", "stopped" }, "14-Inter-SemiBold",
+        NULL, { "npnote", NULL }, "14-Inter-Bold",
         { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
-        MARK_CLASSIC_HEADER, 0, 0, true },
+        MARK_CLASSIC_HEADER, 0, 0, true, true },
 #endif
     [UI_THEME_MODERN] = {
         "noart", "14-Inter-Medium",
         { LCD_RGBPACK(0x52, 0x51, 0x52), LCD_RGBPACK(0xb4, 0xb6, 0xbd) },
-        0, 0, 0, "bignote", { "note", NULL }, "14-Inter-Medium",
+        0, 0, 0, "bignote", { "npnote", NULL }, "14-Inter-Medium",
         { LCD_RGBPACK(0x52, 0x51, 0x52), LCD_RGBPACK(0xb4, 0xb6, 0xbd) },
         160, 144, 70, { 312, 313, 314, 315 },
         MARK_MODERN_LARGE, MARK_MODERN_PANE, MARK_MODERN_ROW,
         MARK_MODERN_HEADER,
-        LCD_RGBPACK(0xf3, 0x5c, 0x74), LCD_RGBPACK(0x8d, 0x6e, 0xd8), false },
+        LCD_RGBPACK(0xf3, 0x5c, 0x74), LCD_RGBPACK(0x8d, 0x6e, 0xd8), false,
+        false },
     [UI_THEME_NEO] = {
         "noart", "14-Inter-Medium",
         { LCD_RGBPACK(0x52, 0x4d, 0x4a), LCD_RGBPACK(0xb5, 0xae, 0xa5) },
-        0, 0, 0, "bignote", { "note", NULL }, "15-Inter-Medium",
+        0, 0, 0, "bignote", { "npnote", NULL }, "15-Inter-Medium",
         { LCD_RGBPACK(0x52, 0x51, 0x4a), LCD_RGBPACK(0xb5, 0xb2, 0xa5) },
         160, 144, 62, { 312, 313, 314, 315 },
         MARK_NEO_LARGE, MARK_NEO_LARGE, MARK_NEO_ROW, MARK_NEO_HEADER, 0, 0,
-        false },
+        false, false },
     /* Neo's marks in Dieter's grey, in its grille's places */
     [UI_THEME_DIETER] = {
         "noart", "14-Inter-Medium",
         { LCD_RGBPACK(0x6b, 0x69, 0x63), LCD_RGBPACK(0x9c, 0x9a, 0x9c) },
-        0, 0, 0, "bignote", { "grille", NULL }, "15-Inter-Medium",
+        0, 0, 0, "bignote", { "npnote", NULL }, "15-Inter-Medium",
         { LCD_RGBPACK(0x6b, 0x69, 0x63), LCD_RGBPACK(0x9c, 0x9a, 0x9c) },
         160, 144, 62, { 312, 313, 314, 315 },
         MARK_NEO_LARGE, MARK_NEO_LARGE, MARK_NEO_ROW, MARK_NEO_HEADER, 0, 0,
-        false },
+        false, false },
 };
 
 static const struct look *look(void)
@@ -553,7 +560,8 @@ static void draw_pane(struct screen *display, const struct look *lk,
        text under the grille in them, which was copied along a row */
     const bool recess = ui_metric(UI_METRIC_PANE_SHADE) > 0;
     const int from = x + 1 + recess;
-    const fb_data *backdrop = recess ? lcd_get_backdrop() : NULL;
+    const fb_data *backdrop = recess || lk->plain_ground ? lcd_get_backdrop()
+                                                         : NULL;
     const int wall = x + menu_cover_pane_shadow_width();
     const fb_data *shadowed = wall > x ? lcd_get_backdrop() : NULL;
     if (backdrop)
