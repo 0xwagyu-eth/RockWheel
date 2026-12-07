@@ -1734,7 +1734,8 @@ long gui_wps_show(void)
             update = true;
             gwps_enter_wps(theme_enabled);
             /* shown: the music's buffer fills ahead again, held from a song
-               chosen in Cover Flow (buf_hold_fill()) */
+               chosen in Cover Flow, or as the screen under Now Playing was
+               opened again by its Menu (buf_hold_fill()) */
             buf_hold_fill(0);
             theme_enabled = true;
         }
@@ -1905,6 +1906,14 @@ long gui_wps_show(void)
                     gwps_leave_wps_as(true, false);
                 else
                 {
+                    /* The music's buffer not filled ahead for a second, or
+                       until Now Playing is entered again, as the screen
+                       under it opens again: just after a start, that
+                       screen's small reads waited behind the buffer's chunks
+                       on the iPod, as Cover Flow's did (root_menu.c). Held
+                       only while the audio ahead lasts the rest of the hold
+                       and a second more (buf_hold_fill()) */
+                    buf_hold_fill(HZ);
                     transition_begin(TRANSITION_BACK);
                     gwps_leave_wps(true);
                 }
