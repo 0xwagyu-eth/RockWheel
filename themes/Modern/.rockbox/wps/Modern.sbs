@@ -142,7 +142,7 @@
 # Shuffle Songs: the sign in the note's colours, the iPod's name and the
 # library's songs under it
 %xl(shuf,Shuffle Pane.bmp,0,0)
-%Vl(shuficon,192,66,96,70,-)%Vb(EFF3F7)
+%Vl(shuficon,199,66,96,70,-)%Vb(EFF3F7)
 %xd(shuf)
 %Vl(shufname,168,145,144,18,3)%Vf(000000)%Vb(EFF3F7)
 %s%ac%nn
@@ -179,8 +179,8 @@
 # Radio selected (with the Radio Remote attached): the frequency, "MHz", the
 # station and its text over the pane, which the firmware draws into radiopane
 # (apps/radio/radio_skin.c), each line in the middle of its viewport's box
-%Vl(radiopane,162,30,158,210,-)%Vb(EFF3F7)
-%Vl(panefreq,162,62,158,53,6)%Vf(000000)
-%Vl(paneunit,162,117,158,18,3)%Vf(525152)
-%Vl(panestation,162,152,158,17,5)%Vf(000000)
-%Vl(panetext,162,172,158,15,4)%Vf(525152)
+%Vl(radiopane,162,30,156,210,-)%Vb(EFF3F7)
+%Vl(panefreq,162,62,156,53,6)%Vf(000000)
+%Vl(paneunit,162,117,156,18,3)%Vf(525152)
+%Vl(panestation,162,152,156,17,5)%Vf(000000)
+%Vl(panetext,162,172,156,15,4)%Vf(525152)

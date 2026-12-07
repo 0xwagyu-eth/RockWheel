@@ -173,7 +173,7 @@
 # Shuffle Songs: the sign in ink, the iPod's name and the library's songs
 # under it
 %xl(shuf,Shuffle Pane.bmp,0,0)
-%Vl(shuficon,192,75,96,70,-)
+%Vl(shuficon,199,75,96,70,-)
 %xd(shuf)
 %Vl(shufname,162,171,156,19,1)%Vf(EFEFEF)%Vb(292829)
 %s%ac%nn
@@ -184,13 +184,13 @@
 # glass over it, cover_glass()), or the grille; its name, artist and
 # album under it
 %xl(lip0,Pane Cover Right.bmp,0,0)
-%Vl(shadow,296,61,1,112,-)
+%Vl(shadow,295,61,1,112,-)
 %xd(lip0)
 %xl(lip1,Pane Cover Foot.bmp,0,0)
-%Vl(shadow,185,172,111,1,-)
+%Vl(shadow,184,172,111,1,-)
 %xd(lip1)
 %Cl(0,0,111,111,c,c)
-%Vl(sa,185,61,111,111,-)
+%Vl(sa,184,61,111,111,-)
 %Cd
 %Vl(np,166,180,148,15,3)%Vf(EFEFEF)%Vb(292829)
 %t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>
@@ -205,8 +205,8 @@
 # Radio selected (with the Radio Remote attached): the frequency, "MHz", the
 # station and its text over the pane, which the firmware draws into radiopane
 # (apps/radio/radio_skin.c), each line in the middle of its viewport's box
-%Vl(radiopane,164,30,156,210,-)%Vb(292429)
-%Vl(panefreq,164,62,156,53,4)%Vf(EFEFEF)
-%Vl(paneunit,164,117,156,18,3)%Vf(9C9A9C)
-%Vl(panestation,164,152,156,17,3)%Vf(EFEFEF)
-%Vl(panetext,164,172,156,15,2)%Vf(9C9A9C)
+%Vl(radiopane,164,30,152,210,-)%Vb(292429)
+%Vl(panefreq,164,62,152,53,4)%Vf(EFEFEF)
+%Vl(paneunit,164,117,152,18,3)%Vf(9C9A9C)
+%Vl(panestation,164,152,152,17,3)%Vf(EFEFEF)
+%Vl(panetext,164,172,152,15,2)%Vf(9C9A9C)

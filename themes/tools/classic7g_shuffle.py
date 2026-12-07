@@ -7,7 +7,12 @@
 # with a faint light inner rim.
 import numpy as np
 
-BOX = (196, 80, 292, 150)            # screen coordinates of the area drawn (x0, y0, x1, y1), exclusive
+# Drawn OPTICAL columns right of stock's place, so that it looks centred on the pane: its ink's box, stock's
+# place, is (to a pixel's half), but the flat ends of its bands at the left weigh more than its arrowheads'
+# tips at the right, and the gap at its left looked the smaller (owner, 2026-12-06, every theme). Its look's
+# middle is optical_middle()'s.
+OPTICAL = 3
+BOX = (196 + OPTICAL, 80, 292 + OPTICAL, 150)   # screen coordinates of the area drawn (x0, y0, x1, y1), exclusive
 
 # fill: luminance-like tone by row (frame y), a few knots read off stock's flat interior pixels; and the colour
 # tint (stock's light grey is a little blue)
@@ -155,4 +160,16 @@ FIT = {'t': 13.4,
 
 
 def params():
-    return dict(FIT)
+    """FIT at the place drawn: OPTICAL columns right of stock's"""
+    p = dict(FIT)
+    for k in ('xl', 'xc_o', 'xc_u', 'xb'):
+        p[k] += OPTICAL
+    return p
+
+
+def optical_middle(p):
+    """the column the sign looks centred on: the middle from its bands' flat left ends to where each arrowhead
+    is still as tall as a band, the tips past it counted out (they draw the eye less than a flat end does);
+    in screen columns, a pixel's centre at its column"""
+    tall = p['xb'] + p['len'] * (1 - p['t'] / (2 * p['h']))
+    return (p['xl'] + tall) / 2 - 0.5

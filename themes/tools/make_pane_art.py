@@ -50,6 +50,10 @@ FONTS = os.path.join(THEMES, 'fonts', '.rockbox', 'fonts')
 
 # --- the places, which the skins take too ------------------------------------------------
 PANE = 160                  # the pane's first column
+# the middle of the pane's captions (columns 168-311 in Modern, 160-319 in Neo, 162-317 in Dieter), in half
+# pixels: each picture's ink is centred on it, within half a pixel where its width is odd; the shuffle
+# sign's look (sign_middle())
+MIDDLE2 = 2 * 239 + 1
 # Extras: the clock's viewport, Classic (7G)'s size, its pivot the pixel PIVOT in it (pane_clock.c:
 # 80.5, 78.5 px from its corner, in sixteenths in classic7g_clock.h), on the screen's row PIVOT_ROW:
 # Classic's as Classic (7G)'s, Modern's and Neo's on their Settings ring's middle, Dieter's on its dial's
@@ -61,14 +65,18 @@ FACE = 105
 FACE_AT = (PIVOT[0] - FACE // 2, PIVOT[1] - FACE // 2)
 # Classic's map and clock, Classic (7G)'s picture's box (x0, y0, x1, y1)
 CLASSIC_EXTRAS = (160, 40, 320, 194)
-# Shuffle Songs: the sign's box, classic7g_shuffle.py's; Modern's, Neo's and Dieter's from SIGN_X with
-# its middle on the clock's pivot row; Classic's on a ground that hides the backdrop's note
+# Shuffle Songs: the sign's box, classic7g_shuffle.py's; Modern's, Neo's and Dieter's from SIGN_X, its
+# look's middle (classic7g_shuffle.py optical_middle(): its arrowheads' tips weigh less than its flat left
+# ends) on the captions' (sign_middle() checks it as the pictures are made; Dieter's thinner sign's too, at
+# the same place), its middle on the clock's pivot row; Classic's on a ground that hides the backdrop's
+# note, at Classic (7G)'s place (SH.BOX)
 SIGN_W, SIGN_H = 96, 70
-SIGN_X = 192
+SIGN_X = {'modern': 199, 'neo': 199, 'dieter': 199}
 CLASSIC_SHUFFLE = (192, 51, 296, 154)
-# Now Playing: the cover's place and size; the shadow's room round it
+# Now Playing: the cover's place and size; the shadow's room round it. Dieter's cover and its lips at the
+# right and foot, 112 columns, centred on the captions
 COVER = {'classic': (192, 52, 96), 'modern': (192, 46, 96), 'neo': (192, 46, 96),
-         'dieter': (185, 61, 111)}
+         'dieter': (184, 61, 111)}
 BED = 7
 
 CLOCK_FACE = 'Clock Face.bmp'
@@ -98,7 +106,16 @@ def sign_vp(theme):
     if theme == 'classic':
         x0, y0, x1, y1 = CLASSIC_SHUFFLE
         return x0, y0, x1 - x0, y1 - y0
-    return SIGN_X, PIVOT_ROW[theme] - SIGN_H // 2, SIGN_W, SIGN_H
+    return SIGN_X[theme], PIVOT_ROW[theme] - SIGN_H // 2, SIGN_W, SIGN_H
+
+
+def sign_middle(theme):
+    """the column the shuffle sign looks centred on, on the screen (SH.optical_middle()); it must be the
+    captions' middle to within half a pixel"""
+    import classic7g_shuffle as SH
+    m = SH.optical_middle(sign_params(thin=theme == 'dieter')) - SH.BOX[0] + SIGN_X[theme]
+    assert abs(2 * m - MIDDLE2) <= 1, (theme, m)
+    return m
 
 
 def shadow_parts(theme):
@@ -340,14 +357,20 @@ def neo_face():
     return NI.stored(np.maximum(ring, num))
 
 
-def shuffle_cov(thin=False):
-    """Classic (7G)'s shuffle sign's coverage over its box"""
+def sign_params(thin=False):
+    """Classic (7G)'s shuffle sign's model, or Dieter's thinner one"""
     import classic7g_shuffle as SH
     p = SH.params()
     if thin:
         # Dieter's weight: its marks are hairlines and 2 px ticks; 7G's 13.4 px bands read heavy in ink
         p.update(t=8.5, gap=3.0, h=11.0, len=11.0)
-    cov, _ = SH.render(p, K, SH.BOX)
+    return p
+
+
+def shuffle_cov(thin=False):
+    """Classic (7G)'s shuffle sign's coverage over its box"""
+    import classic7g_shuffle as SH
+    cov, _ = SH.render(sign_params(thin), K, SH.BOX)
     return cov
 
 
@@ -503,6 +526,13 @@ def dieter(dark):
 def main():
     import classic7g_shuffle as SH
     assert (SH.BOX[2] - SH.BOX[0], SH.BOX[3] - SH.BOX[1]) == (SIGN_W, SIGN_H)
+    for theme in ('modern', 'neo', 'dieter'):
+        sign_middle(theme)
+    # Classic's and Classic (7G)'s sign, at SH.BOX, the same
+    assert abs(2 * SH.optical_middle(SH.params()) - MIDDLE2) <= 1
+    # the covers' first and last columns, Dieter's lip at the right with them
+    for theme, (cx, _, n) in COVER.items():
+        assert abs(2 * cx + n - 1 + (theme == 'dieter') - MIDDLE2) <= 1, theme
     p = argparse.ArgumentParser()
     p.add_argument('--natural-earth', help='the folder with ne_110m_land.geojson and ne_110m_lakes.geojson')
     args = p.parse_args()

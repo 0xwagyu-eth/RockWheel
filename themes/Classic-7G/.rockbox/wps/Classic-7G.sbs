@@ -135,7 +135,7 @@
 %ac%nP
 # Shuffle Songs: the iPod's name (Settings' viewport) over the icon, the songs under it
 %xl(shuffle,Shuffle Pane.bmp,0,0)
-%Vl(shuffleicon,196,80,96,70,-)
+%Vl(shuffleicon,199,80,96,70,-)
 %xd(shuffle)
 %Vl(shufflecount,166,187,148,24,1)%Vf(ffffff)
 %ac%ns
