@@ -98,11 +98,13 @@ unset small
 # Quick Scroll's letter over a list (apps/gui/bitmap/list.c), 52 px with
 # capitals 32 px tall: Inter Bold cut to what it shows first, the capitals of
 # Latin, Greek and Cyrillic, the digits of years and "#", as convttf would make
-# every glyph of the range in that size; and the point, for the radio's
-# frequency beside Classic's main menu. The firmware keeps it whole in memory.
-# Its digits are the tabular ones, a year's evenly spaced.
+# every glyph of the range in that size; the point, for the radio's
+# frequency beside Classic's main menu; and the comma and the no-break space
+# that group a count's digits, with the point, as Listening History's minutes
+# are (history_screen.c). The firmware keeps it whole in memory. Its digits
+# are the tabular ones, a year's evenly spaced.
 "${PYTHON:-python3}" -m fontTools.subset "$tabular/Inter-Bold.ttf" \
-    --unicodes=20,23,2E,30-39,41-5A,DE,391-3A1,3A3-3A9,402,404,406-40B,40E-42F,490 \
+    --unicodes=20,23,2C,2E,30-39,41-5A,A0,DE,391-3A1,3A3-3A9,402,404,406-40B,40E-42F,490 \
     --layout-features='' --output-file="$build/Letters.ttf"
 "$build/convttf" -s 32 -l 1168 -w -A -p 52 -o "$out/53-Inter-Letters.fnt" \
     "$build/Letters.ttf" > /dev/null

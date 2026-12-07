@@ -5,8 +5,9 @@
 
 As make_theme_glyphs.py does Neo's, whose reader and writers it uses: names,
 sizes and frames are the manifest's, but for Playlists' marks, drawn by its
-catalogue_marks(); Shuffle's first frame is SHUFFLE_SONGS below, and the
-play glyph's triangles its playing_status()'s. Written:
+catalogue_marks(); Shuffle's first frame is SHUFFLE_SONGS below, the
+play glyph's triangles its playing_status()'s, and Music Marks' last frame,
+Listening History's, history_mark()'s. Written:
 
 - apps/gui/modern_glyphs.h: the masks the lists draw themselves (LIST below),
   as tables of alpha;
@@ -25,12 +26,13 @@ written right to left shows (its --check says whether they are up to date).
 """
 import hashlib
 import json
+import math
 import os
 import sys
 
 from make_theme_glyphs import (HERE, ROOT, bmp, capsule, catalogue_marks, disc, ident,
-                               playing_status, read_png, rgb, smart_gear, split_halves,
-                               table, with_halves)
+                               playing_status, read_png, rgb, shape, smart_gear,
+                               split_halves, table, with_halves)
 
 # "Catalogue Marks", Playlists' marks, are drawn by catalogue_marks(), 13 px wide,
 # and the smart playlists' by smart_gear()
@@ -100,6 +102,29 @@ LOOKS = {  # as apps/gui/ui_theme.c and make_modern_theme.py have them
 }
 
 
+def history_mark():
+    """Listening History's Music mark, after Audiobooks': the export has none,
+    so it is drawn here, provisional until the owner draws one (2026-12-06).
+    History's usual sign in the set's 1 px strokes on 14 by 14: a clock face
+    as Recently Added's, open at the lower left, its left end an arrow
+    pointing down (time turned back), its hands up and down to the right"""
+    def seg(x, y, x0, y0, x1, y1):
+        dx, dy = x1 - x0, y1 - y0
+        t = max(0, min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - x0 - t * dx, y - y0 - t * dy)
+
+    def face(x, y):
+        # clockwise on the screen from 180 degrees (the left) to 120
+        a = math.degrees(math.atan2(y - 6.5, x - 7.5)) % 360
+        return abs(math.hypot(x - 7.5, y - 6.5) - 5) if (a - 180) % 360 <= 300 else 9
+
+    def inside(x, y):
+        return min(face(x, y), seg(x, y, 2.5, 6.5, 2.5, 8.2),
+                   seg(x, y, 0.5, 6.0, 2.5, 8.0), seg(x, y, 4.5, 6.0, 2.5, 8.0),
+                   seg(x, y, 7.5, 3.5, 7.5, 6.5), seg(x, y, 7.5, 6.5, 9.5, 8.5)) <= 0.5
+    return shape(14, 14, inside)
+
+
 def main():
     folder = sys.argv[1]
     manifest_path = os.path.join(folder, "manifest.json")
@@ -128,6 +153,8 @@ def main():
     drawn = {"Catalogue Marks": catalogue_marks(13), "Smart Gear": smart_gear()}
     for name in LIST:
         g, rows = drawn[name] if name in drawn else load(name)
+        if name == "Music Marks":
+            g, rows = dict(g, frames=g["frames"] + 1), rows + history_mark()
         c = ident(name)
         data = table(rows)
         out.append("#define MODERN_%s_W %d" % (c.upper(), g["width"]))

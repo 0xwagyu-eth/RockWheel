@@ -94,6 +94,8 @@
 #include "disk_use.h"
 #ifdef HAVE_TAGCACHE
 #include "music_search.h"
+#include "listening_history.h"
+#include "history_screen.h"
 #include "album_years.h"
 #include "list_covers.h"
 #include "artist_rows.h"
@@ -861,6 +863,15 @@ static int search_screen(void *param)
     const int screen = music_search_screen(param);
     return screen == GO_TO_DBBROWSER ? GO_TO_PREVIOUS : screen;
 }
+
+#ifdef HAVE_LISTENING_HISTORY
+/* Listening History, whose Back from its first page goes back to Music */
+static int history_screen_item(void *param)
+{
+    (void)param;
+    return history_screen();
+}
+#endif
 #endif
 
 #ifdef HAVE_RECORDING
@@ -1290,6 +1301,9 @@ static const struct root_items items[] = {
     [GO_TO_COMPOSERS] = { music_section, (void*)LANG_COMPOSERS, NULL },
     [GO_TO_AUDIOBOOKS] = { music_section, (void*)LANG_AUDIOBOOKS, NULL },
     [GO_TO_COMPILATIONS] = { music_section, (void*)LANG_COMPILATIONS, NULL },
+#ifdef HAVE_LISTENING_HISTORY
+    [GO_TO_HISTORY] = { history_screen_item, NULL, NULL },
+#endif
 #endif
 
 };
@@ -1729,6 +1743,7 @@ static int screen_section(int screen)
             return -1;
 #ifdef HAVE_TAGCACHE
         case GO_TO_SEARCH:
+        case GO_TO_HISTORY:
 #endif
         case GO_TO_PLAYLISTS_SCREEN:
             return UI_SECTION_MUSIC;
@@ -1919,7 +1934,8 @@ static int root_menu_setup_screens(void)
         (new_screen == GO_TO_WPS && global_status.resume_index == -1))
         new_screen = GO_TO_ROOT;
 #ifdef HAVE_TAGCACHE
-    else if (new_screen == GO_TO_SEARCH) /* what was typed is gone */
+    else if (new_screen == GO_TO_SEARCH /* what was typed is gone */
+             || new_screen == GO_TO_HISTORY) /* and the pages opened */
         new_screen = GO_TO_DBBROWSER;
 #endif
     else if (new_screen == GO_TO_PLUGIN)
@@ -3690,6 +3706,7 @@ void root_menu(void)
             case GO_TO_PLAYLISTS_SCREEN:
 #ifdef HAVE_TAGCACHE
             case GO_TO_SEARCH: /* Menu in Now Playing comes back to it */
+            case GO_TO_HISTORY:
             case GO_TO_ARTISTS: case GO_TO_ALBUMS: case GO_TO_SONGS:
             case GO_TO_PODCASTS: case GO_TO_GENRES: case GO_TO_COMPOSERS:
             case GO_TO_AUDIOBOOKS: case GO_TO_COMPILATIONS:

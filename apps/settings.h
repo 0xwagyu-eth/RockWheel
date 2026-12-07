@@ -1362,6 +1362,8 @@ struct user_settings
     /* Settings > Listening History > Listening History: each play logged in
        /.rockbox/history (listening_history.h); HISTORY_DEFAULT at first */
     bool listening_history;
+    /* Settings > Music Menu: Listening History, Music's last row */
+    bool music_menu_history;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

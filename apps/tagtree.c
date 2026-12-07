@@ -483,6 +483,7 @@ enum variables {
     menu_playlists,
     menu_coverflow,
     menu_search,
+    menu_history,
 };
 
 /* Capacity 10 000 entries (for example 10k different artists) */
@@ -686,6 +687,13 @@ static bool root_item_shown(const struct menu_entry *item)
         return recent_row();
     if (lang == LANG_COMPILATIONS)
         return compilations_row();
+    /* Settings > Music Menu's row, on the iPods that keep the history */
+    if (lang == LANG_LISTENING_HISTORY)
+#ifdef HAVE_LISTENING_HISTORY
+        return global_settings.music_menu_history;
+#else
+        return false;
+#endif
     for (int i = 0; i < MUSIC_SECTIONS; i++)
     {
         if (tagtree_section_lang[i] == lang)
@@ -1178,6 +1186,7 @@ static int get_tag(int *tag)
         TAG_MATCH("entryage", tag_virt_entryage) \
         TAG_MATCH("commitid", tag_commitid) \
         TAG_MATCH("%include", var_include) \
+        TAG_MATCH("%history", menu_history) \
         TAG_MATCH("playcount", tag_playcount) \
         TAG_MATCH("autoscore", tag_virt_autoscore) \
         TAG_MATCH("dateadded", tag_dateadded) \
@@ -1666,9 +1675,10 @@ static bool parse_search(struct menu_entry *entry, const char *str)
     }
 
     /* the playlist catalogue, as Playlists in the Music menu of a stock iPod,
-       Cover Flow, as the first item of an iPod Classic's, and Search */
+       Cover Flow, as the first item of an iPod Classic's, Search and
+       Listening History */
     if (entry->type == menu_playlists || entry->type == menu_coverflow
-        || entry->type == menu_search)
+        || entry->type == menu_search || entry->type == menu_history)
         return true;
 
     if (entry->type != menu_next && entry->type != menu_shuffle_songs)
@@ -5219,6 +5229,12 @@ static int load_root(struct tree_context *c)
                 dptr->newtable = TABLE_NAVIBROWSE;
                 dptr->extraseek = i;
                 dptr->customaction = ONPLAY_CUSTOMACTION_SEARCH;
+                break;
+
+            case menu_history:
+                dptr->newtable = TABLE_NAVIBROWSE;
+                dptr->extraseek = i;
+                dptr->customaction = ONPLAY_CUSTOMACTION_HISTORY;
                 break;
         }
 
@@ -9916,7 +9932,7 @@ int tagtree_music_row_kind(struct tree_context *c, int row)
     static const int kinds[] = {
         LANG_COVER_FLOW, LANG_SEARCH, LANG_PLAYLISTS, LANG_ARTISTS, LANG_ALBUMS,
         LANG_SONGS, LANG_RECENTLY_ADDED, LANG_PODCASTS, LANG_GENRES,
-        LANG_COMPOSERS, LANG_AUDIOBOOKS,
+        LANG_COMPOSERS, LANG_AUDIOBOOKS, LANG_LISTENING_HISTORY,
     };
     if (!tagtree_is_music_menu(c) || row < 0 || row >= c->filesindir)
         return -1;

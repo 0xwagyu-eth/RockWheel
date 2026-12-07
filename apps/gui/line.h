@@ -201,7 +201,7 @@ void vput_line(struct screen *display,
 /* The marks of the catalogue's playlists and folders before their names, in a
    column of their own: one for every playlist, whatever made it, one for
    every folder, and one for Finder's smart playlists, as Music marks them */
-#define LINE_MARK_MENU_COUNT 11
+#define LINE_MARK_MENU_COUNT 12
 enum line_mark { LINE_MARK_NONE, LINE_MARK_PLAYLIST, LINE_MARK_FOLDER,
                  LINE_MARK_SMART,
                  /* a theme's own, in the same column: a plus before a row

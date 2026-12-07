@@ -25995,7 +25995,7 @@
 </phrase>
 <phrase>
   id: LANG_LISTENING_HISTORY
-  desc: in the settings, the name of a submenu of Settings, last in its Music section, its title, and the screen its first row's hint names: the iPod's own log of the songs played, when and for how long, for statistics. Its first row, the switch, has its own phrase (LANG_LISTENING_HISTORY_SWITCH)
+  desc: the iPod's own log of the songs played, when and for how long, for statistics: the name of a submenu of Settings, last in its Music section, its title, and the screen its first row's hint names; and a row of Music, last, and the title of its statistics screen (Music > Listening History). Its first row in Settings, the switch, has its own phrase (LANG_LISTENING_HISTORY_SWITCH)
   user: core
   <source>
     *: "Listening History"
@@ -26037,7 +26037,7 @@
 </phrase>
 <phrase>
   id: LANG_LISTENING_HISTORY_SWITCH
-  desc: in the settings, the first row of Settings > Listening History, with On or Off beside it: whether the iPod keeps its own log of the songs played. The submenu's name (LANG_LISTENING_HISTORY) where that fits beside On and Off on every iPod; else the language's short form of it, History. Short: in the row it shows beside its value, On or Off
+  desc: in the settings, with On or Off beside it: the first row of Settings > Listening History, whether the iPod keeps its own log of the songs played; and the row of Settings > Music Menu that shows or hides Music's Listening History row. The submenu's name (LANG_LISTENING_HISTORY) where that fits beside On and Off on every iPod; else the language's short form of it, History. Short: in the row it shows beside its value, On or Off
   user: core
   <source>
     *: "Listening History"
@@ -26772,6 +26772,1140 @@
   </source>
   <dest>
     *: "Нажмите Select, чтобы задать ограничение громкости"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ALL_TIME
+  desc: in Music > Listening History, the iPod's statistics of what was played: the first row of its list and the title of its page, every year together, all the time the history knows. A row's name, short
+  user: core
+  <source>
+    *: "All Time"
+  </source>
+  <dest>
+    *: "За всё время"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MINUTES_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: a time listened as a count of minutes in running text (12,840 minutes · Aurora Lane); %s is the number as LANG_DIGIT_GROUP writes it: 1 (21 in one-few-many languages). Every time there is in minutes
+  user: core
+  <source>
+    *: "%s minute"
+  </source>
+  <dest>
+    *: "%s минута"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MINUTES_FEW
+  desc: as LANG_HISTORY_MINUTES_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "%s minutes"
+  </source>
+  <dest>
+    *: "%s минуты"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MINUTES_MANY
+  desc: as LANG_HISTORY_MINUTES_ONE, for the other counts
+  user: core
+  <source>
+    *: "%s minutes"
+  </source>
+  <dest>
+    *: "%s минут"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MINUTES_UNIT_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: the word alone under a page's large number of minutes (12,840 / minutes), for the count shown above it: 1 (21 in one-few-many languages). Lowercase unless the language capitalises nouns; short
+  user: core
+  <source>
+    *: "minute"
+  </source>
+  <dest>
+    *: "минута"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MINUTES_UNIT_FEW
+  desc: as LANG_HISTORY_MINUTES_UNIT_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "minutes"
+  </source>
+  <dest>
+    *: "минуты"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MINUTES_UNIT_MANY
+  desc: as LANG_HISTORY_MINUTES_UNIT_ONE, for the other counts
+  user: core
+  <source>
+    *: "minutes"
+  </source>
+  <dest>
+    *: "минут"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PLAYS_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: how many times songs were played, in running text (2,931 plays); %s is the number as LANG_DIGIT_GROUP writes it: 1 (21 in one-few-many languages)
+  user: core
+  <source>
+    *: "%s play"
+  </source>
+  <dest>
+    *: "%s прослушивание"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PLAYS_FEW
+  desc: as LANG_HISTORY_PLAYS_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "%s plays"
+  </source>
+  <dest>
+    *: "%s прослушивания"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PLAYS_MANY
+  desc: as LANG_HISTORY_PLAYS_ONE, for the other counts
+  user: core
+  <source>
+    *: "%s plays"
+  </source>
+  <dest>
+    *: "%s прослушиваний"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PLAYS_UNIT_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: the word alone under a large number of plays (a song played 184 times: 184 / plays), for the count shown above it: 1 (21 in one-few-many languages). Short
+  user: core
+  <source>
+    *: "play"
+  </source>
+  <dest>
+    *: "прослушивание"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PLAYS_UNIT_FEW
+  desc: as LANG_HISTORY_PLAYS_UNIT_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "plays"
+  </source>
+  <dest>
+    *: "прослушивания"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PLAYS_UNIT_MANY
+  desc: as LANG_HISTORY_PLAYS_UNIT_ONE, for the other counts
+  user: core
+  <source>
+    *: "plays"
+  </source>
+  <dest>
+    *: "прослушиваний"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ARTISTS_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: how many artists were heard, in running text (41,702 plays · 1,146 artists); %s is the number as LANG_DIGIT_GROUP writes it: 1 (21 in one-few-many languages)
+  user: core
+  <source>
+    *: "%s artist"
+  </source>
+  <dest>
+    *: "%s артист"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ARTISTS_FEW
+  desc: as LANG_HISTORY_ARTISTS_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "%s artists"
+  </source>
+  <dest>
+    *: "%s артиста"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ARTISTS_MANY
+  desc: as LANG_HISTORY_ARTISTS_ONE, for the other counts
+  user: core
+  <source>
+    *: "%s artists"
+  </source>
+  <dest>
+    *: "%s артистов"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_NEW_ARTISTS_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: how many artists were heard for the first time that year, in running text (62 new artists); %s is the number as LANG_DIGIT_GROUP writes it: 1 (21 in one-few-many languages)
+  user: core
+  <source>
+    *: "%s new artist"
+  </source>
+  <dest>
+    *: "%s новый артист"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_NEW_ARTISTS_FEW
+  desc: as LANG_HISTORY_NEW_ARTISTS_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "%s new artists"
+  </source>
+  <dest>
+    *: "%s новых артиста"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_NEW_ARTISTS_MANY
+  desc: as LANG_HISTORY_NEW_ARTISTS_ONE, for the other counts
+  user: core
+  <source>
+    *: "%s new artists"
+  </source>
+  <dest>
+    *: "%s новых артистов"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_TEN_ONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: on an artist's page of All Time, the years the artist was among the ten most listened to; %d is the years: 1 (21 in one-few-many languages). Short, one line
+  user: core
+  <source>
+    *: "In your top 10 for %d year"
+  </source>
+  <dest>
+    *: "В вашей десятке %d год"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_TEN_FEW
+  desc: as LANG_HISTORY_TOP_TEN_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "In your top 10 for %d years"
+  </source>
+  <dest>
+    *: "В вашей десятке %d года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_TEN_MANY
+  desc: as LANG_HISTORY_TOP_TEN_ONE, for the other counts
+  user: core
+  <source>
+    *: "In your top 10 for %d years"
+  </source>
+  <dest>
+    *: "В вашей десятке %d лет"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ABOUT
+  desc: in Music > Listening History, the iPod's statistics of what was played: an estimated time, rounded to a hundred, for a year whose plays the iPod didn't log; %s is LANG_HISTORY_MINUTES's text (About 9,600 minutes)
+  user: core
+  <source>
+    *: "About %s"
+  </source>
+  <dest>
+    *: "Около %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SINCE
+  desc: in Music > Listening History, the iPod's statistics of what was played: All Time's minutes and the first year the history knows; %s is LANG_HISTORY_MINUTES's text (141,843 minutes since 2011) or, under the large number, LANG_HISTORY_MINUTES_UNIT's word alone (minutes since 2011); %d is the year
+  user: core
+  <source>
+    *: "%s since %d"
+  </source>
+  <dest>
+    *: "%s с %d года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_UP
+  desc: in Music > Listening History, the iPod's statistics of what was played: a year's minutes against the year before's, in the accent colour after the minutes: %d is the percentage it grew by, the second %d the year before (+13% on 2026). Short; %% is the per cent sign
+  user: core
+  <source>
+    *: "+%d%% on %d"
+  </source>
+  <dest>
+    *: "+%d%% к %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_DOWN
+  desc: as LANG_HISTORY_UP, for minutes that fell: %d is the percentage it fell by, the second %d the year before (−8% on 2026), with a minus sign (U+2212)
+  user: core
+  <source>
+    *: "−%d%% on %d"
+  </source>
+  <dest>
+    *: "−%d%% к %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SHARE
+  desc: in Music > Listening History, the iPod's statistics of what was played: on a genre's page, its share of a year's minutes or of All Time's: %d is the percentage, %s the year (11% of 2027) or LANG_HISTORY_ALL_TIME. %% is the per cent sign
+  user: core
+  <source>
+    *: "%d%% of %s"
+  </source>
+  <dest>
+    *: "%d%% · %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SHARE_UP
+  desc: as LANG_HISTORY_SHARE, with the share the year before, which was smaller: the last %d is that percentage (11% of 2027, up from 9%)
+  user: core
+  <source>
+    *: "%d%% of %s, up from %d%%"
+  </source>
+  <dest>
+    *: "%d%% · %s, было %d%%"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SHARE_DOWN
+  desc: as LANG_HISTORY_SHARE_UP, the share the year before larger (9% of 2027, down from 11%)
+  user: core
+  <source>
+    *: "%d%% of %s, down from %d%%"
+  </source>
+  <dest>
+    *: "%d%% · %s, было %d%%"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ESTIMATED
+  desc: in Music > Listening History, the iPod's statistics of what was played: under the minutes of a year before the iPod logged its plays: its numbers are worked out from the songs' play counts, not counted play by play. Short, one line
+  user: core
+  <source>
+    *: "Estimated from play counts"
+  </source>
+  <dest>
+    *: "По счётчикам прослушиваний"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_HIGHLIGHTS
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of a year and of All Time, and its pages' title: the year's story in a few pages, its top song, artist, album and genre, as a year-in-review. A row's name, short
+  user: core
+  <source>
+    *: "Highlights"
+  </source>
+  <dest>
+    *: "Итоги"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_YEARS
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of All Time and its chart's title: the minutes of each year, a bar a year. A row's name, short
+  user: core
+  <source>
+    *: "Years"
+  </source>
+  <dest>
+    *: "Годы"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_SONGS
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row and the title of its list: the songs listened to most that year (or of All Time, a genre's or an artist's), the most first. A row's name, short
+  user: core
+  <source>
+    *: "Top Songs"
+  </source>
+  <dest>
+    *: "Топ песен"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_ARTISTS
+  desc: as LANG_HISTORY_TOP_SONGS, the artists listened to most; the first of them shows beside it
+  user: core
+  <source>
+    *: "Top Artists"
+  </source>
+  <dest>
+    *: "Топ артистов"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_ALBUMS
+  desc: as LANG_HISTORY_TOP_SONGS, the albums listened to most
+  user: core
+  <source>
+    *: "Top Albums"
+  </source>
+  <dest>
+    *: "Топ альбомов"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_DECADES
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of All Time and its chart's title: the minutes of the songs of each decade they came out in, a bar a decade (the 1990s). A row's name, short
+  user: core
+  <source>
+    *: "Decades"
+  </source>
+  <dest>
+    *: "Десятилетия"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MILESTONES
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of All Time and its list's title: the first play logged and the plays and minutes reached on a day, each with that day and the song then (10,000 minutes, 12 Mar 2027 · a song). A row's name, short
+  user: core
+  <source>
+    *: "Milestones"
+  </source>
+  <dest>
+    *: "Вехи"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MIXES
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row and the title of its list: playlists made of the history, each played at once (On Repeat, Favourites 2027, the 1990s). A row's name, short
+  user: core
+  <source>
+    *: "Mixes"
+  </source>
+  <dest>
+    *: "Миксы"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MONTHS
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of a year and its chart's title: the minutes of each month, a bar a month; the busiest month's name beside it. A row's name, short
+  user: core
+  <source>
+    *: "Months"
+  </source>
+  <dest>
+    *: "Месяцы"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_CLOCK
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of a year and its chart's title: the minutes of each hour of the day, a bar an hour; the busiest hour beside it (9 PM). A row's name, short
+  user: core
+  <source>
+    *: "Listening Clock"
+  </source>
+  <dest>
+    *: "Время суток"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_DISCOVERIES
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of a year and its list's title: the artists heard for the first time that year; their count beside it. A row's name, short
+  user: core
+  <source>
+    *: "Discoveries"
+  </source>
+  <dest>
+    *: "Открытия"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_OVER_THE_YEARS
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of a genre's and of an artist's page and its chart's title: their minutes in each year, a bar a year. A row's name, short
+  user: core
+  <source>
+    *: "Over the Years"
+  </source>
+  <dest>
+    *: "Год за годом"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_BY_YEAR
+  desc: in Music > Listening History, the iPod's statistics of what was played: the last row of All Time's genres and its list's title: each year with its top genres and their shares (2027: Pop 21% · Alternative 11%). A row's name, short
+  user: core
+  <source>
+    *: "By Year"
+  </source>
+  <dest>
+    *: "По годам"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_OTHER_FAMILY
+  desc: in Music > Listening History, the iPod's statistics of what was played: a row of the genres list holding the small genres of one family, each under 1% of the time, as Post-Grunge and Folk Rock in Other Rock; %s is the family's own genre name (Rock, Pop, Jazz), which stays in English or as the genre tags have it
+  user: core
+  <source>
+    *: "Other %s"
+  </source>
+  <dest>
+    *: "%s: прочее"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_OTHER
+  desc: in Music > Listening History, the iPod's statistics of what was played: the last row of the genres list, the small genres of no family together. A row's name, short
+  user: core
+  <source>
+    *: "Other"
+  </source>
+  <dest>
+    *: "Прочее"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ON_REPEAT
+  desc: in Music > Listening History, the iPod's statistics of what was played: a mix: the songs played most in the last 30 days, or (for a year) in a month. A row's name, short
+  user: core
+  <source>
+    *: "On Repeat"
+  </source>
+  <dest>
+    *: "На повторе"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_FORGOTTEN
+  desc: in Music > Listening History, the iPod's statistics of what was played: a mix: songs once played much but not for a long time. A row's name, short
+  user: core
+  <source>
+    *: "Forgotten Favourites"
+  </source>
+  <dest>
+    *: "Забытые любимые"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_FAVOURITES
+  desc: in Music > Listening History, the iPod's statistics of what was played: a mix: the 50 songs played most in a year; %d is the year (Favourites 2027). A row's name, short
+  user: core
+  <source>
+    *: "Favourites %d"
+  </source>
+  <dest>
+    *: "Любимые %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_DISCOVERIES_YEAR
+  desc: in Music > Listening History, the iPod's statistics of what was played: a mix: the songs of the artists heard for the first time in a year; %d is the year (Discoveries 2027). A row's name, short
+  user: core
+  <source>
+    *: "Discoveries %d"
+  </source>
+  <dest>
+    *: "Открытия %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_DECADE
+  desc: in Music > Listening History, the iPod's statistics of what was played: a decade, as a mix of its songs and a bar of the Decades chart; %d is its first year (The 1990s)
+  user: core
+  <source>
+    *: "The %ds"
+  </source>
+  <dest>
+    *: "%d-е"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_YOUR_YEAR
+  desc: in Music > Listening History, the iPod's statistics of what was played: the title of the first page of a year's Highlights, its minutes, plays and new artists; %d is the year (Your 2027). Short, on a band
+  user: core
+  <source>
+    *: "Your %d"
+  </source>
+  <dest>
+    *: "Ваш %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SONG_OF_YEAR
+  desc: in Music > Listening History, the iPod's statistics of what was played: the title of a page of a year's Highlights: the song listened to most that year, with its plays. Short, on a band
+  user: core
+  <source>
+    *: "Song of the Year"
+  </source>
+  <dest>
+    *: "Песня года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ARTIST_OF_YEAR
+  desc: as LANG_HISTORY_SONG_OF_YEAR, the artist listened to most
+  user: core
+  <source>
+    *: "Artist of the Year"
+  </source>
+  <dest>
+    *: "Артист года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_ALBUM_OF_YEAR
+  desc: as LANG_HISTORY_SONG_OF_YEAR, the album listened to most
+  user: core
+  <source>
+    *: "Album of the Year"
+  </source>
+  <dest>
+    *: "Альбом года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_GENRE_OF_YEAR
+  desc: as LANG_HISTORY_SONG_OF_YEAR, the genre listened to most
+  user: core
+  <source>
+    *: "Genre of the Year"
+  </source>
+  <dest>
+    *: "Жанр года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_SONG
+  desc: in Music > Listening History, the iPod's statistics of what was played: the title of a page of All Time's Highlights: the song listened to most of all. Short, on a band
+  user: core
+  <source>
+    *: "Top Song"
+  </source>
+  <dest>
+    *: "Главная песня"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_ARTIST
+  desc: as LANG_HISTORY_TOP_SONG, the artist listened to most
+  user: core
+  <source>
+    *: "Top Artist"
+  </source>
+  <dest>
+    *: "Главный артист"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_ALBUM
+  desc: as LANG_HISTORY_TOP_SONG, the album listened to most
+  user: core
+  <source>
+    *: "Top Album"
+  </source>
+  <dest>
+    *: "Главный альбом"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_GENRE
+  desc: as LANG_HISTORY_TOP_SONG, the genre listened to most
+  user: core
+  <source>
+    *: "Top Genre"
+  </source>
+  <dest>
+    *: "Главный жанр"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_DISCOVERY
+  desc: as LANG_HISTORY_SONG_OF_YEAR, the most played song of an artist heard for the first time that year
+  user: core
+  <source>
+    *: "Discovery of the Year"
+  </source>
+  <dest>
+    *: "Открытие года"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_WHEN
+  desc: in Music > Listening History, the iPod's statistics of what was played: the title of a page of Highlights: the hour of the day and the day of the week with the most listening. Short, on a band
+  user: core
+  <source>
+    *: "When You Listen"
+  </source>
+  <dest>
+    *: "Когда вы слушаете"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_COMEBACK
+  desc: in Music > Listening History, the iPod's statistics of what was played: the title of a page of a year's Highlights: an artist listened to much again that year after years without. Short, on a band
+  user: core
+  <source>
+    *: "Comeback"
+  </source>
+  <dest>
+    *: "Возвращение"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MILESTONE
+  desc: in Music > Listening History, the iPod's statistics of what was played: the title of a page of Highlights: a count of plays or minutes reached, with the song that reached it (10,000 minutes). Short, on a band
+  user: core
+  <source>
+    *: "Milestone"
+  </source>
+  <dest>
+    *: "Веха"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_FIRST_PLAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: a milestone: the first play the iPod logged, with its day and song. Short
+  user: core
+  <source>
+    *: "First Play"
+  </source>
+  <dest>
+    *: "Первое прослушивание"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_FAMILY_SHARE
+  desc: in Music > Listening History, the iPod's statistics of what was played: on Highlights' genre page, the share of the minutes of the genre's whole family (Pop with Indie Pop, Synthpop...): %s is the family's genre name (Pop), %d the percentage (Pop in all: 26%). %% is the per cent sign
+  user: core
+  <source>
+    *: "%s in all: %d%%"
+  </source>
+  <dest>
+    *: "%s в целом: %d%%"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_BUSIEST_HOUR
+  desc: in Music > Listening History, the iPod's statistics of what was played: on Highlights' page of when one listens, the words under the large hour (9 PM): the hour of the day with the most listening. Lowercase, short
+  user: core
+  <source>
+    *: "busiest hour"
+  </source>
+  <dest>
+    *: "самый активный час"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_BUSIEST_DAY
+  desc: as LANG_HISTORY_BUSIEST_HOUR, a line under it: the day of the week with the most listening; %s is a weekday's name (LANG_HISTORY_SUNDAY...)
+  user: core
+  <source>
+    *: "Busiest day: %s"
+  </source>
+  <dest>
+    *: "Самый активный день: %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_LAST_HEARD
+  desc: in Music > Listening History, the iPod's statistics of what was played: on Highlights' comeback page, under an artist's minutes this year: the year the artist was heard last before it; %d is that year (Before this, last heard in 2019). Short, one line
+  user: core
+  <source>
+    *: "Before this, last heard in %d"
+  </source>
+  <dest>
+    *: "До этого слушали в %d году"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TOP_ARTIST_IS
+  desc: in Music > Listening History, the iPod's statistics of what was played: on the Years chart, under a year's minutes and plays: the artist listened to most that year; %s is the artist's name (Top artist: Aurora Lane)
+  user: core
+  <source>
+    *: "Top artist: %s"
+  </source>
+  <dest>
+    *: "Главный артист: %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_PREPARING
+  desc: in Music > Listening History, the iPod's statistics of what was played: shown alone with a progress bar while the statistics are worked out from the plays, as the screen opens after new plays; Menu cancels it
+  user: core
+  <source>
+    *: "Preparing your report…"
+  </source>
+  <dest>
+    *: "Готовим ваш отчёт…"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_EMPTY
+  desc: in Music > Listening History, the iPod's statistics of what was played: shown alone while no play is known yet: the statistics fill in as songs are played on the iPod
+  user: core
+  <source>
+    *: "Songs you play will show here."
+  </source>
+  <dest>
+    *: "Здесь появятся песни, которые вы слушаете."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_OFF
+  desc: in Music > Listening History, the iPod's statistics of what was played: shown alone when Settings > Listening History > Listening History is off and no statistics were made before: where to turn it on. The menu's names as the language's LANG_SETTINGS and LANG_LISTENING_HISTORY have them
+  user: core
+  <source>
+    *: "Listening History is off. Turn it on in Settings > Listening History."
+  </source>
+  <dest>
+    *: "История прослушиваний выключена. Включите её в Настройки > История прослушиваний."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_FAILED
+  desc: in Music > Listening History, the iPod's statistics of what was played: shown alone when the statistics couldn't be worked out: too little free memory or disk space on the iPod. Plain words, nothing of how it works
+  user: core
+  <source>
+    *: "Your report couldn't be prepared: the iPod is short of memory or disk space."
+  </source>
+  <dest>
+    *: "Не удалось подготовить отчёт: на iPod не хватает памяти или места на диске."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_NOT_NOW
+  desc: in Music > Listening History, the iPod's statistics of what was played: shown alone when the statistics can't be worked out at that moment, as while the music can't be stopped or the library is being read: try again shortly
+  user: core
+  <source>
+    *: "Your report can't be prepared now. Try again in a moment."
+  </source>
+  <dest>
+    *: "Отчёт сейчас не подготовить. Попробуйте чуть позже."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SUNDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Sunday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Sunday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Sunday"
+  </source>
+  <dest>
+    *: "воскресенье"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_MONDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Monday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Monday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Monday"
+  </source>
+  <dest>
+    *: "понедельник"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_TUESDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Tuesday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Tuesday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Tuesday"
+  </source>
+  <dest>
+    *: "вторник"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_WEDNESDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Wednesday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Wednesday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Wednesday"
+  </source>
+  <dest>
+    *: "среда"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_THURSDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Thursday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Thursday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Thursday"
+  </source>
+  <dest>
+    *: "четверг"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_FRIDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Friday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Friday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Friday"
+  </source>
+  <dest>
+    *: "пятница"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HISTORY_SATURDAY
+  desc: in Music > Listening History, the iPod's statistics of what was played: the day of the week Saturday, in full, in LANG_HISTORY_BUSIEST_DAY (Busiest day: Saturday), capitalised as at the start of a line where the language does
+  user: core
+  <source>
+    *: "Saturday"
+  </source>
+  <dest>
+    *: "суббота"
   </dest>
   <voice>
     *: ""

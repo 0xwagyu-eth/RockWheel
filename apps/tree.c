@@ -84,6 +84,8 @@
 #endif
 #ifdef HAVE_TAGCACHE
 #include "music_search.h"
+#include "listening_history.h"
+#include "history_screen.h"
 #include "album_header.h"
 #include "list_covers.h"
 #include "library_playlists.h"
@@ -1949,6 +1951,19 @@ static int dirbrowse(void)
                     }
                     button = ACTION_NONE;
                 }
+#ifdef HAVE_LISTENING_HISTORY
+                else if (customaction == ONPLAY_CUSTOMACTION_HISTORY)
+                {
+                    /* and Listening History, opened anew from Music */
+                    if (button == ACTION_STD_OK)
+                    {
+                        history_screen_new();
+                        transition_begin(TRANSITION_FORWARD);
+                        return exit_to_new_screen(GO_TO_HISTORY);
+                    }
+                    button = ACTION_NONE;
+                }
+#endif
                 else if (customaction == ONPLAY_CUSTOMACTION_PLAYLISTS)
                 {
                     /* the playlist catalogue is a screen of its own */

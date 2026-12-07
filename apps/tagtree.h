@@ -310,10 +310,10 @@ size_t tagtree_minutes_text(long minutes, char *buf, size_t size);
    LINE_MARK_NONE for a row at its top */
 bool tagtree_rows_states(struct tree_context *c);
 int tagtree_entry_mark(struct tree_context *c, int row);
-/* Music's own menu, each row's number among the eleven a theme has marks
+/* Music's own menu, each row's number among the twelve a theme has marks
    for (LINE_MARK_MENU_COUNT): Cover Flow, Search, Playlists, Artists, Albums,
-   Songs, Recently Added, Podcasts, Genres, Composers, Audiobooks; -1 for
-   another row, or another list */
+   Songs, Recently Added, Podcasts, Genres, Composers, Audiobooks, Listening
+   History; -1 for another row, or another list */
 int tagtree_music_row_kind(struct tree_context *c, int row);
 bool tagtree_is_music_menu(struct tree_context *c);
 /* the kind of track (tagcache.h) of the section of Music the list is in: 1

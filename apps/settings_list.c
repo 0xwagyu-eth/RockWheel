@@ -3580,6 +3580,10 @@ const struct settings_list settings[] = {
        iPod photo */
     OFFON_SETTING(0, listening_history, LANG_LISTENING_HISTORY_SWITCH,
                   HISTORY_DEFAULT, "listening history", history_apply),
+    /* Settings > Music Menu: Music's Listening History row, by the same
+       phrase */
+    OFFON_SETTING(0, music_menu_history, LANG_LISTENING_HISTORY_SWITCH, true,
+                  "music menu listening history", tagtree_music_menu_changed),
 #endif
 #ifdef HAVE_CAR_SETTING
     /* Settings > Connections > Car, the row after USB: Standard, over iAP,

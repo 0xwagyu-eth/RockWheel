@@ -203,7 +203,8 @@ enum {
     GO_TO_GENRES,
     GO_TO_COMPOSERS,
     GO_TO_AUDIOBOOKS,
-    GO_TO_COMPILATIONS, /* last, as it came last: its number is kept */
+    GO_TO_COMPILATIONS, /* its number is kept */
+    GO_TO_HISTORY, /* Listening History, a screen of its own as Search */
 #endif
 };
 #ifndef PLUGIN

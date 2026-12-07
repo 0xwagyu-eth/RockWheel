@@ -35,6 +35,7 @@
 #include "exported_menus.h"
 #include "tree.h"
 #include "tagtree.h"
+#include "listening_history.h"
 #include "root_menu.h"
 #include "usb.h"
 #include "splash.h"
@@ -373,6 +374,9 @@ static int music_menu_reset(void)
 {
     reset_rows(global_settings.music_menu_show, MUSIC_SECTIONS);
     reset_rows(&global_settings.music_menu_recently_added, 1);
+#ifdef HAVE_LISTENING_HISTORY
+    reset_rows(&global_settings.music_menu_history, 1);
+#endif
     reset_rows(&global_settings.artists_by_album_artist, 1);
     tagtree_music_menu_changed(true);
     root_menu_compilations_changed(true);
@@ -397,13 +401,20 @@ MENUITEM_SETTING(music_menu_9, &global_settings.music_menu_show[9], NULL);
 MENUITEM_SETTING(music_menu_compilations,
                  &global_settings.music_menu_show[MUSIC_SECTION_COMPILATIONS], NULL);
 MENUITEM_SETTING(music_menu_recent, &global_settings.music_menu_recently_added, NULL);
+#ifdef HAVE_LISTENING_HISTORY
+MENUITEM_SETTING(music_menu_history, &global_settings.music_menu_history, NULL);
+#endif
 /* and after them what Artists lists */
 MENUITEM_SETTING(music_menu_grouping, &global_settings.artists_by_album_artist, NULL);
 MAKE_MENU(music_menu_items, ID2P(LANG_MUSIC_MENU), NULL, Icon_NOICON,
           &music_menu_0, &music_menu_1, &music_menu_2, &music_menu_3,
           &music_menu_4, &music_menu_compilations, &music_menu_5,
           &music_menu_6, &music_menu_7, &music_menu_recent, &music_menu_8,
-          &music_menu_9, &music_menu_grouping, &music_menu_reset_item);
+          &music_menu_9,
+#ifdef HAVE_LISTENING_HISTORY
+          &music_menu_history,
+#endif
+          &music_menu_grouping, &music_menu_reset_item);
 
 /* Main Menu: what the main menu has, as on a stock iPod: Music, each of its
    sections, Photos, Extras, Shuffle Songs and Sleep; and Turn Off */

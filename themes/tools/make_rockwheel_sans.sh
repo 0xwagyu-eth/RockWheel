@@ -141,10 +141,11 @@ font 24-RockWheel-Sans-Regular Regular 18 74 18-Inter-SemiBold  # songs' numbers
 "$python" "$here/fit_stars.py" "$out/21-Inter-Regular.fnt"
 
 # Quick Scroll's letter over a list (apps/gui/bitmap/list.c), Bold 27 with
-# capitals 19 px tall: the codes of 53-Inter-Letters (make_fonts.sh), the
-# Greek capitals from Source Sans 3 at its capitals' size. The firmware
-# keeps it whole in memory.
-letters=20,23,2E,30-39,41-5A,DE,391-3A1,3A3-3A9,402,404,406-40B,40E-42F,490
+# capitals 19 px tall: the codes of 53-Inter-Letters (make_fonts.sh), with
+# its comma and no-break space for Listening History's minutes, the Greek
+# capitals from Source Sans 3 at its capitals' size. The firmware keeps it
+# whole in memory.
+letters=20,23,2C,2E,30-39,41-5A,A0,DE,391-3A1,3A3-3A9,402,404,406-40B,40E-42F,490
 "$python" -m fontTools.subset "$build/RockWheelSans-Bold.ttf" --unicodes=$letters \
     --layout-features='' --output-file="$build/Letters.ttf"
 "$python" -m fontTools.subset "$ss3/SourceSans3-Bold.ttf" --unicodes=$letters \

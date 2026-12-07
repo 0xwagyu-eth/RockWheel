@@ -30,6 +30,7 @@ enum onplay_custom_action {
     ONPLAY_CUSTOMACTION_COVERFLOW,
     ONPLAY_CUSTOMACTION_SEARCH,
     ONPLAY_CUSTOMACTION_BOOK_RESUME, /* a book's Resume or Listen Again */
+    ONPLAY_CUSTOMACTION_HISTORY,
 };
 
 enum onplay_return_code {

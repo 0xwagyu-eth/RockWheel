@@ -84,6 +84,7 @@ listening_history.c
 history_build.c
 history_years.c
 history_cache.c
+history_screen.c
 #endif
 album_header.c
 album_copyright.c
