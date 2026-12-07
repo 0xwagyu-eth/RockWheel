@@ -76,9 +76,10 @@ void transition_drop(void);
 void transition_wait(long ticks);
 /* Between slides, one of their two screens' memory lent, of LCD_WIDTH *
    LCD_HEIGHT pixels: the rows under the brightness strip kept there while
-   it shows (brightness_strip.c). NULL while a slide is begun or running,
-   or a screen kept (transition_keep()). The borrower gives it back before
-   anything can begin one */
+   it shows (brightness_strip.c), and the framebuffer while the theme's
+   title bar is drawn for a plugin (sb_skin_title_bar()). NULL while a
+   slide is begun or running, or a screen kept (transition_keep()). The
+   borrower gives it back before anything can begin one */
 fb_data *transition_spare(void);
 /* A plugin that opens over the screen shown, a list beside the theme's pane
    (plugin_load_slide_off()), as stock 2.0.5's Cover Flow does:

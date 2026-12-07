@@ -915,6 +915,21 @@ static const struct scroll_pace *line_pace(struct gui_wps *gwps)
     return wps && gwps->data == wps->data ? &np_marquee : NULL;
 }
 
+/* %ny(dy) of the line'th line of vp: write_line() clears the line's own
+   rows alone, so its text moves only where what leaves them is cut off by
+   the viewport's edge, up on the first line, down on one that ends at the
+   viewport's foot; elsewhere it would leave its pixels in the line beside,
+   and stays at the line's place */
+static int line_text_dy(struct screen *display, const struct viewport *vp,
+                        int line, int dy)
+{
+    if (dy < 0)
+        return line == 0 ? dy : 0;
+    if (dy > 0)
+        return (line + 1) * display->getcharheight() >= vp->height ? dy : 0;
+    return 0;
+}
+
 void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
                         struct skin_viewport* skin_viewport, unsigned long refresh_type)
 {
@@ -1009,7 +1024,8 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
                     0, info.line_number*h, skin_viewport->vp.width, h);
             }
             info.line_desc.badge = info.line_badge;
-            info.line_desc.text_dy = info.line_dy;
+            info.line_desc.text_dy = line_text_dy(display, &skin_viewport->vp,
+                                                  info.line_number, info.line_dy);
             info.line_desc.pace = info.line_scrolls ? line_pace(gwps) : NULL;
             write_line(display, align, info.line_number,
                     info.line_scrolls, info.line_cut, &info.line_desc);
@@ -1394,7 +1410,8 @@ void skin_render_playlistviewer(struct playlistviewer* viewer,
                     0, info.line_number*h, vp->width, h);
             }
             info.line_desc.badge = info.line_badge;
-            info.line_desc.text_dy = info.line_dy;
+            info.line_desc.text_dy = line_text_dy(display, &skin_viewport->vp,
+                                                  info.line_number, info.line_dy);
             write_line(display, align, info.line_number,
                     info.line_scrolls, info.line_cut, &info.line_desc);
         }

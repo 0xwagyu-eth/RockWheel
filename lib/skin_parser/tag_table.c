@@ -192,7 +192,10 @@ static const struct tag_info legal_tags[] =
        ends at a whole letter with an ellipsis */
     TAG(SKIN_TOKEN_LINE_CUT,              "nx", "", 0),
     /* %ny(n): the line's text n px lower than the middle of its row, higher
-       if n < 0, as a title whose viewport can't start above the screen */
+       if n < 0, as a title whose viewport can't start above the screen;
+       up on the viewport's first line alone, down on a line that ends at
+       its foot, where the viewport cuts off what leaves the line's rows
+       (skin_render.c), at most 64 px */
     TAG(SKIN_TOKEN_LINE_TEXT_DY,          "ny", "I", 0),
     TAG(SKIN_TOKEN_DISK_FREE,             "nf", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_DISK_USED,             "nu", BAR_PARAMS, SKIN_REFRESH_DYNAMIC),

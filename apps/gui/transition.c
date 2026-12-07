@@ -80,8 +80,8 @@ static int band_foot;
 static int band_pitch, band_spread;
 static bool band_up;
 /* A screen kept for a plugin's open (transition_keep()), all of it, in
-   old_pic, and its pane's left edge; and a plugin's close, which splits at
-   the list's edge in any theme (transition_close()) */
+   old_pic, and its pane's left edge; and a plugin's close, which splits in
+   any theme (transition_close()), at the pane's edge */
 static bool kept;
 static int kept_edge;
 static bool close_split;
@@ -766,7 +766,12 @@ void transition_run(void)
                        && (ui_theme_split_slide() || close_split
                            || (doors && pending_dir == TRANSITION_BACK))
                        && (pending_dir == TRANSITION_FORWARD) == (width > old_width);
-    const int edge = MIN(width, old_width);
+    /* at the pane's edge, where the doors open (doors_edge(),
+       transition_keep()), as a list beside it may end short of it, Neo's
+       2 px before; at the narrower list's end in a theme without one
+       (UI_METRIC_PANE_LEFT 0, the pane where that list ends) */
+    const int pane = ui_metric(UI_METRIC_PANE_LEFT);
+    const int edge = pane > 0 && pane < LCD_WIDTH ? pane : MIN(width, old_width);
     if (!still && !split)
         bar_plan(width);
     /* a list that gets wider or narrower in a theme whose bar can't be read,

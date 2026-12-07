@@ -42,11 +42,13 @@ void sb_skin_update(enum screen_type screen, bool force);
    width, with title, for a plugin that draws the screen without the theme,
    as Cover Flow with the stock motion: its rows, the status line's
    (ui_theme_status_rows()), LCD_WIDTH pixels each, into out, which has room
-   for max_rows. How many, 0 for none: no skin, too many rows, or the
+   for max_rows. How many, 0 for none: no skin, a skin without a title or
+   not loaded, no status line or one of more rows than max_rows, or the
    slides' spare memory in use (transition_spare()), which keeps the
-   framebuffer meanwhile; with out NULL, how many there would be. The
-   framebuffer and what the theme shows as they were after; drawn in
-   meanwhile, so not while it is being sent to the display */
+   framebuffer meanwhile; with out NULL, the status line's rows of a skin
+   with a title, the other conditions not checked. The framebuffer and
+   what the theme shows as they were after; drawn in meanwhile, so not
+   while it is being sent to the display */
 int sb_skin_title_bar(const char *title, fb_data *out, int max_rows);
 #endif
 

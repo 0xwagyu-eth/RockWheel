@@ -665,7 +665,7 @@ static struct slide_data left_slides[MAX_SLIDES_COUNT];
 static struct slide_data right_slides[MAX_SLIDES_COUNT];
 
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-/* Classic (5G)'s Cover Flow (UI_METRIC_COVERFLOW_STOCK): a stock iPod
+/* Every 320x240 theme's Cover Flow (UI_METRIC_COVERFLOW_STOCK): a stock iPod
    Classic's, as AstraPod read it from Apple's code. A cover is a square
    STOCK_SIDE units wide, the eye STOCK_EYE units in front of the plane
    z = 0, and a point (x, y, z) shows x * STOCK_FOCAL / (STOCK_EYE - z) px
@@ -7946,7 +7946,12 @@ static bool init(void)
             buf_size -= used;
         }
         else
+        {
+            /* no bar: the other card placed again, which panel_places()
+               above put under the bar */
             skin_bar_rows = 0;
+            panel_places();
+        }
     }
 #endif
 
