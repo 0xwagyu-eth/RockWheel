@@ -646,8 +646,9 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
                                                 void *data),
                                       void *data);
 /* The text of a tag's name by its seek, as a search or the seeks above give
-   it, of the database in memory as it is now: false without it, or for
-   UNTAGGED, which is no name */
+   it, of the database in memory as it is now: false without it, for
+   UNTAGGED, which is no name, or for a seek outside the tag's strings, as
+   a damaged file's could be */
 bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size);
 /* A 64-bit hash of a tag's file as the database has it in memory, its
    header and every entry: what's kept on disk by the seeks of its names

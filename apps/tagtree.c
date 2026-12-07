@@ -6101,6 +6101,79 @@ bool tagtree_go_to_name(int tag, const char *name, int *dirlevel, int *selected_
     return true;
 }
 
+bool tagtree_artist_covers(void)
+{
+    return artists_covered(artists_tag());
+}
+
+/* Two names of one artist as Listening History tells them apart (its
+   hb_key()): ASCII letters in either case, spaces and tabs run together
+   into one, none at either end */
+static bool same_artist(const char *a, const char *b)
+{
+    for (bool first = true; ; first = false)
+    {
+        const bool gap_a = *a == ' ' || *a == '\t';
+        const bool gap_b = *b == ' ' || *b == '\t';
+        while (*a == ' ' || *a == '\t')
+            a++;
+        while (*b == ' ' || *b == '\t')
+            b++;
+        if (!*a || !*b)
+            return !*a && !*b;
+        if (!first && gap_a != gap_b)
+            return false;
+        unsigned char x = *a++, y = *b++;
+        if (x >= 'A' && x <= 'Z')
+            x += 'a' - 'A';
+        if (y >= 'A' && y <= 'Z')
+            y += 'a' - 'A';
+        if (x != y)
+            return false;
+    }
+}
+
+/* the artist of tag by their name's seek is the one named (data), for
+   artist_rows_find(): 2 by the very name, as Go to Artist finds one
+   (tagtree_find_row()), so a name's twin with other spaces is passed over
+   for it; 1 by the name as Listening History has it; 0 not. From memory,
+   no memory taken */
+static int artist_named(int tag, int32_t seek, const void *data)
+{
+    static char found[TAGCACHE_BUFSZ];
+    if (!tagcache_tag_string(tag, seek, found, sizeof(found))
+        || !same_artist(found, data))
+        return 0;
+    return strcmp(found, data) ? 1 : 2;
+}
+
+int tagtree_artist_cover(const char *name)
+{
+    const int tag = artists_tag();
+    const int other = tag == tag_albumartist ? tag_virt_canonicalartist
+                                             : tag_albumartist;
+    const int item = root_item_of(LANG_ARTISTS);
+    const bool solo = item >= 0
+                      && artists_solo(&menus[rootmenu]->items[item]->si);
+    struct artist_row row;
+    /* As Go to Artist finds them (tagtree_go_to_name()): their row in
+       Artists, of their songs off compilations while Music has
+       Compilations; else theirs in the list in its place of the other tag's
+       artists, as a guest on a song has with Group by Album Artist; else,
+       for one found only on compilations, theirs in the list in its place
+       of all of Artists' songs */
+    const int32_t own = artist_rows_find(tag, artist_named, name);
+    if (own >= 0 && artist_rows_get(tag, solo, own, &row)
+        && (!solo || row.songs > 0))
+        return row.cover;
+    const int32_t seek = artist_rows_find(other, artist_named, name);
+    if (seek >= 0 && artist_rows_get(other, false, seek, &row))
+        return row.cover;
+    if (own >= 0 && artist_rows_get(tag, false, own, &row))
+        return row.cover;
+    return -1;
+}
+
 bool tagtree_go_to_album(const char *name, int32_t artist, int *dirlevel,
                          int *selected_item)
 {

@@ -231,6 +231,27 @@ bool artist_rows_get(int tag, bool solo, int32_t seek, struct artist_row *row)
     return true;
 }
 
+int32_t artist_rows_find(int tag,
+                         int (*is)(int tag, int32_t seek, const void *data),
+                         const void *data)
+{
+    const int t = tag == tags[0] ? 0 : tag == tags[1] ? 1 : -1;
+    if (t < 0 || !artist_rows_ready() || count[t] == 0)
+        return -1;
+    const struct file_entry *e = (const struct file_entry *)core_get_data(handle)
+                                 + (t ? count[0] : 0);
+    int32_t near = -1;
+    for (uint32_t i = 0; i < count[t]; i++)
+    {
+        const int how = is(tag, e[i].seek, data);
+        if (how >= 2)
+            return e[i].seek;
+        if (how == 1 && near < 0)
+            near = e[i].seek;
+    }
+    return near;
+}
+
 bool artist_rows_stale(void)
 {
     /* none without the database in memory and its table of years, which it's
@@ -474,6 +495,13 @@ bool artist_rows_get(int tag, bool solo, int32_t seek, struct artist_row *row)
 {
     (void)tag; (void)solo; (void)seek; (void)row;
     return false;
+}
+int32_t artist_rows_find(int tag,
+                         int (*is)(int tag, int32_t seek, const void *data),
+                         const void *data)
+{
+    (void)tag; (void)is; (void)data;
+    return -1;
 }
 bool artist_rows_ready(void) { return false; }
 bool artist_rows_of(int tag) { (void)tag; return false; }

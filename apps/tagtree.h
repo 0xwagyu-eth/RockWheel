@@ -240,6 +240,19 @@ int tagtree_all_songs_albums(struct tree_context *c, int row, int *albums, int m
    or the phrase for none; NULL without the database in memory */
 int tagtree_song_album(int32_t idx);
 const char *tagtree_song_subline(int32_t idx, char *buf, size_t size);
+/* An artist's row in a list of artists of another screen, as Listening
+   History's: whether Artists' rows have covers now, as Artist Covers and
+   the table Updating Library made have them; and an artist's cover by
+   their name, ASCII case and spaces aside, as the row Go to Artist finds
+   for that name shows it (tagtree_go_to_name()): their own row in Artists;
+   else, as for a guest on a song, theirs in the list of the other artists
+   in its place; else, for one only on compilations, theirs in the list in
+   its place of all of Artists' songs. Its album's number in the table of
+   years, -1 for the note, as for a name none of them has. From memory
+   only, a tag's artists in the table looked at in turn, of one tag or
+   more: once for a row, its caller keeping it */
+bool tagtree_artist_covers(void);
+int tagtree_artist_cover(const char *name);
 /* Artists in Albums switched, by its setting or as settings are applied:
    Albums' rows are others, and the places in it at their first */
 void tagtree_album_rows_changed(bool on);

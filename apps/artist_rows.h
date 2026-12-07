@@ -44,6 +44,15 @@ struct artist_row {
    compilations (solo): false without the table in memory, of the library
    as it is, or without the artist in it */
 bool artist_rows_get(int tag, bool solo, int32_t seek, struct artist_row *row);
+/* Of tag's artists in the table, in their names' order, the one is() says
+   is the one looked for, by their name's seek: the first it gives 2, the
+   very name, else the first it gives 1, the name as near as it takes; that
+   seek, -1 for none and without the table in memory, of the library as it
+   is. is() takes no memory, which the table could move in, gives 0 for
+   another, and is told tag */
+int32_t artist_rows_find(int tag,
+                         int (*is)(int tag, int32_t seek, const void *data),
+                         const void *data);
 /* the table is in memory and of the library as it is; and has the artists
    of tag, which it lacks when their songs had no room as it was made */
 bool artist_rows_ready(void);

@@ -713,8 +713,10 @@ static struct sec sec;          /* its section */
 static int n_rows;              /* its rows under the head */
 static uint16_t *row_entry;     /* PG_SONGS by artist: the entries shown */
 static int32_t *row_idx;        /* the rows' songs in the database, -2 not
-                                   looked for yet */
-static int16_t *row_album;      /* and their albums */
+                                   looked for yet; PG_ARTISTS: -1 once their
+                                   cover is looked for */
+static int16_t *row_album;      /* and their albums; PG_ARTISTS: their
+                                   covers' */
 static bool covers;             /* the list shows covers */
 
 /* The buffer's generation the list's page was read in (list_page()). Lent
@@ -1260,6 +1262,18 @@ static int row_cover(int item, void *data, const fb_data **pixels)
                 albums[k] = m->albums[k];
             return list_covers_collage(albums, n, pixels);
         }
+        case PG_ARTISTS:
+            /* their row's in Artists, found by their name in memory the
+               first time the row is drawn, then kept */
+            if (!row_idx || row < 0 || row >= n_rows)
+                return LIST_COVER_NOTE;
+            if (row_idx[row] == -2)
+            {
+                row_idx[row] = -1;
+                row_album[row] = tagtree_artist_cover(
+                    sec_str(&sec, le32(sec_entry(&sec, row))));
+            }
+            return list_covers_get(row_album[row], pixels);
         default:
             resolve_row(row);
             if (!row_album || row_album[row] < 0)
@@ -2227,6 +2241,13 @@ static int list_page(void)
             break;
         case PG_ARTISTS:
             gui_synclist_set_subline_callback(&list, row_subline);
+            /* with their covers as Artists has them now */
+            covers = tagtree_artist_covers();
+            if (covers)
+            {
+                gui_synclist_set_cover_callback(&list, row_cover);
+                list_covers_opened();
+            }
             break;
         case PG_GENRES:
         {

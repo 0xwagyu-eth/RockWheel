@@ -15130,13 +15130,28 @@ bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size)
     /* copied without a yield, as retrieve() reads it: the memory moves
        only as some is taken */
     if (!tc_stat.ramcache || seek < 0 || tag < 0 || tag >= TAG_COUNT
-        || TAGCACHE_IS_NUMERIC(tag) || tag == tag_filename)
+        || TAGCACHE_IS_NUMERIC(tag) || tag == tag_filename
+        || !tcramcache.hdr->tags[tag])
+        return false;
+    /* A seek kept in another file, as list_artists.dat's are, might be any
+       number: taken only on a whole word within the tag's strings, as each
+       of their entries starts on one, and the string it names read within
+       them too */
+    const struct tagcache_header *tch =
+        (const struct tagcache_header *)tcramcache.hdr->tags[tag];
+    const int32_t head = sizeof(*tch), entry = sizeof(struct tagfile_entry);
+    if (tch->datasize < 0 || seek < head || (seek & 3)
+        || seek - head > tch->datasize - entry)
         return false;
     const struct tagfile_entry *ep =
         (const struct tagfile_entry *)&tcramcache.hdr->tags[tag][seek];
-    if (!strcmp(ep->tag_data, UNTAGGED))
+    if (ep->tag_length <= 0
+        || ep->tag_length > tch->datasize - (seek - head) - entry)
         return false;
-    strmemccpy(buf, ep->tag_data, size);
+    if (ep->tag_length >= (int32_t)sizeof(UNTAGGED)
+        && !memcmp(ep->tag_data, UNTAGGED, sizeof(UNTAGGED)))
+        return false;
+    strmemccpy(buf, ep->tag_data, MIN(size, (size_t)ep->tag_length));
     return true;
 }
 
