@@ -27,7 +27,8 @@
    turn with the time, in Classic (7G)'s geometry, their colours by the theme
    and its look. Modern's and Neo's: a viewport labelled "panetime" holds the
    time in digits, the skin's text. The skin engine draws either viewport
-   whole again as the minute turns, and not between */
+   whole again as the minute turns, and in a full redraw; a part update
+   between leaves it alone */
 
 /* whether the viewport of this label is the clock, drawn for another minute
    than now's */
@@ -35,8 +36,13 @@ bool pane_clock_due(const char *label);
 /* whether it is the clock: drawn only whole, as a face drawn again in a part
    update would cover the hands, and the time changes only with the minute */
 bool pane_clock_is(const char *label);
-/* after the viewport is drawn whole, if it's the clock: the minute it shows,
-   and the hands over its face */
+/* before the viewport is drawn whole, if it's the clock: the time it is drawn
+   for, its minute recorded as drawn. Its text may show a later minute, if
+   the time turns while it is drawn, which leaves it due again; never an
+   earlier one */
+void pane_clock_begin(struct screen *display, const char *label);
+/* after the viewport is drawn whole, if it's the clock with hands: the hands
+   over its face, at the time pane_clock_begin() took */
 void pane_clock_draw(struct screen *display, const struct viewport *vp,
                      const char *label);
 

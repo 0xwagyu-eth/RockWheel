@@ -699,10 +699,10 @@ def pane_7g(dark, note):
     column = COLOURS["Modern-Dark" if dark else "Modern"]["COLUMN"]
     out = [
         "# Extras: the time in the viewport labelled panetime, which the firmware",
-        "# draws again as the minute turns and else leaves alone",
-        "# (apps/gui/skin_engine/pane_clock.c): so the pane's hairline in its first",
-        "# column too, on the next line, as the time's line is cleared before its",
-        "# text is drawn; the date under it",
+        "# draws again as the minute turns and in a full redraw; a part update",
+        "# between leaves it alone (apps/gui/skin_engine/pane_clock.c). So the",
+        "# pane's hairline in its first column too, on the next line, as the time's",
+        "# line is cleared before its text is drawn; the date under it",
         "%%Vl(panetime,%d,%d,%d,%d,%d)%%Vf(INK)%%Vb(PANE)" % (time_vp + LETTERS[:1]),
         TIME,
         "%%dr(0,0,1,-,%s)" % column,

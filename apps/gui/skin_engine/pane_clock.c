@@ -28,11 +28,15 @@
 
 #define LABEL "paneclock"
 /* Modern's and Neo's clock: the time in digits, the skin's own text, drawn
-   whole as the minute turns as the hands are, and left alone between */
+   whole as the minute turns and in a full redraw, as the hands are; a part
+   update between leaves it alone */
 #define TIME_LABEL "panetime"
 /* a pixel's coverage by 4 x 4 samples, at its sixteenths 2, 6, 10 and 14 */
 #define SUB 4
 
+/* the time the clock's viewport was last drawn whole for, taken before it
+   was drawn (pane_clock_begin()), and its minute of the day */
+static struct tm drawn_tm;
 static int drawn_minute = -1;
 
 static int minute_of_day(void)
@@ -49,6 +53,20 @@ bool pane_clock_due(const char *label)
 bool pane_clock_is(const char *label)
 {
     return label && (!strcmp(label, LABEL) || !strcmp(label, TIME_LABEL));
+}
+
+/* Taken before the text and the hands are drawn. The time get_time() gives
+   only moves on meanwhile, so a minute that turns while the viewport is drawn
+   shows in its text and leaves the viewport due: the next part update draws
+   it again. Taken after, it could record the new minute over the old one's
+   text, which would then stay until the minute after. The hands are drawn at
+   this time, so they always show the minute recorded */
+void pane_clock_begin(struct screen *display, const char *label)
+{
+    if (display->screen_type != SCREEN_MAIN || !pane_clock_is(label))
+        return;
+    drawn_tm = *get_time();
+    drawn_minute = drawn_tm.tm_hour * 60 + drawn_tm.tm_min;
 }
 
 /* in sixteenths of a pixel, on the screen */
@@ -116,13 +134,11 @@ static void hand_colours(unsigned *hand, unsigned *middle)
 void pane_clock_draw(struct screen *display, const struct viewport *vp,
                      const char *label)
 {
-    if (display->screen_type != SCREEN_MAIN || !pane_clock_is(label))
+    /* the time in digits is the skin's text, drawn already */
+    if (display->screen_type != SCREEN_MAIN || !label || strcmp(label, LABEL))
         return;
-    const struct tm *tm = get_time();
-    drawn_minute = tm->tm_hour * 60 + tm->tm_min;
-    /* the time in digits: the skin's text, drawn already */
-    if (strcmp(label, LABEL))
-        return;
+    /* the hands at the minute recorded as drawn */
+    const struct tm *tm = &drawn_tm;
 #if CONFIG_RTC
     /* the clock never set: the face without hands, as the date's line is
        empty then */

@@ -740,8 +740,9 @@ def pane_7g(dark, note):
     time_vp, date_vp = art.time_vps("19-Inter-SemiBold", 160, 160)
     out = [
         "# Extras: the time in the viewport labelled panetime, which the firmware",
-        "# draws again as the minute turns and else leaves alone",
-        "# (apps/gui/skin_engine/pane_clock.c); the date under it",
+        "# draws again as the minute turns and in a full redraw; a part update",
+        "# between leaves it alone (apps/gui/skin_engine/pane_clock.c); the date",
+        "# under it",
         "%%Vl(panetime,%d,%d,%d,%d,%d)%%Vf(PRIMARY)%%Vb(SURFACE)" % (time_vp + LETTERS[:1]),
         TIME,
         "%%Vl(date,%d,%d,%d,%d,1)%%Vf(PRIMARY)%%Vb(SURFACE)" % date_vp,

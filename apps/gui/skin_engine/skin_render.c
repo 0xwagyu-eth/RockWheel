@@ -1249,6 +1249,13 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
                     view_cleared = true;
             }
         }
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+        /* the Extras pane's clock: the time it is drawn for, taken before its
+           text is, so that a minute turning meanwhile leaves it due again */
+        if ((vp_refresh_mode & SKIN_REFRESH_ALL) == SKIN_REFRESH_ALL
+            && skin_viewport->label != VP_DEFAULT_LABEL)
+            pane_clock_begin(display, SKINOFFSETTOPTR(skin_buffer, skin_viewport->label));
+#endif
         /* render */
         if (viewport->children_count)
             skin_render_viewport(get_child(viewport->children, 0), gwps,

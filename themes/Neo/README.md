@@ -364,8 +364,9 @@ The skins also rely on these names, which the firmware looks for:
   `slideshow`, into which `apps/gui/skin_engine/menu_slideshow.c` draws Music's
   pictures; the viewport labelled `panetime`, the time beside Extras, which
   `apps/gui/skin_engine/pane_clock.c` has drawn again as the minute turns and
-  left alone between; the song's cover of 96 px loaded with `%Cl`; on the iPod
-  photo a 176 px cover (`apps/gui/skin_engine/menu_cover.c`).
+  in a full redraw, and left alone in a part update between; the song's cover
+  of 96 px loaded with `%Cl`; on the iPod photo a 176 px cover
+  (`apps/gui/skin_engine/menu_cover.c`).
 
 ### The colours are names
 
