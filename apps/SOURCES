@@ -112,6 +112,7 @@ gui/list.c
 gui/transition.c
 gui/brightness_strip.c
 gui/line.c
+gui/glass.c
 gui/cover_caution.c
 gui/ui_theme.c
 gui/bitmap/list.c

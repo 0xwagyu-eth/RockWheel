@@ -31,6 +31,7 @@
 #include "screen_access.h"
 #include "viewport.h"
 #include "line.h"
+#include "glass.h"
 #include "ui_theme.h"
 #include "wps.h"
 #include "audio.h"
@@ -225,10 +226,16 @@ static void mask_rows(const unsigned char *alpha, int w, int h, int x, int y,
 }
 
 /* a large mark at x, y: in the theme's large notes' colours, or the notes'
-   ones; Classic's white, shaded down to the backdrop note's grey, over its
-   soft shadow */
+   ones; Neo's in glass, its ink in the middle of the mark's box (glass.h);
+   Classic's white, shaded down to the backdrop note's grey, over its soft
+   shadow */
 static void draw_mark(const struct look *lk, const struct mark *m, int x, int y)
 {
+    if (lk == &looks[UI_THEME_NEO] && glass_has(GLASS_QUESTION))
+    {
+        glass_draw_in(GLASS_QUESTION, x, y, m->w, m->h);
+        return;
+    }
     if (!lk->classic)
     {
         if (lk->large_top || lk->large_foot)

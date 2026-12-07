@@ -91,7 +91,8 @@ VIDEO = dict(
     TEXT_Y=6,               # the status line's text, a cell of 15 (CELL)
     CELL=15,
     PCT_GAP=3,              # Battery Percentage's level to the battery
-    FOOT=18,                # the row under the status glyphs' feet
+    FOOT=19,                # the row under the status glyphs' feet: their
+                            # 11 rows centred on the text's capitals
     GAP=6,                  # between them
     CLOCK_W=64,             # the clock's viewport
     TITLE_X=84, TITLE_W=152,        # a list's title, in the middle
@@ -142,7 +143,9 @@ PHOTO = dict(
     # margins took the text's room); its status line's at MARGIN
     NP_MARGIN=6,
     LIST_TOP=16, LIST_ROWS=160,
-    TEXT_Y=1, CELL=14, FOOT=12, GAP=5, PCT_GAP=2,
+    # the glyphs' 11 rows in the middle of the line's 15, half a row over
+    # the middle of the text's capitals
+    TEXT_Y=1, CELL=14, FOOT=13, GAP=5, PCT_GAP=2,
     CLOCK_W=48,
     TITLE_X=58, TITLE_W=104,
     NP_TITLE_X=62, NP_TITLE_W=96,
@@ -224,9 +227,10 @@ TITLE = "%al%nx%Lt"
 # known (%bl's first case)
 PCT_TEXT = "%aR%?bl<|%bl%%>"
 LEVEL_GAP = 6
-# the half-covered columns of the playing glyphs end at column 6 (from 0), the
-# moon's at column 8
-INK_END = {"Playing_Status": 6, "Night": 8}
+# the half-covered columns of the playing glyphs end at column 12 (from 0),
+# play's at 11, as they stand right-aligned in their cell; the moon's at
+# column 10
+INK_END = {"Playing_Status": 12, "Night": 10}
 
 
 def glyph_offsets():
@@ -347,7 +351,11 @@ def status(width, prefix="", name=None, pct=False, narrow=False, font=3,
     return "\n".join(out), show, rooms
 
 
-def images(modes):
+def images(modes, tinted=False):
+    """the status line's glyphs, and with modes Now Playing's shuffle and
+    repeat. tinted: Now Playing's, where the status line's glyphs, in the
+    clock's grey, take the clock's tint under Cover Colours (%xC; the
+    owner's, 2026-12-05); elsewhere they stay grey"""
     out = []
     for name, label in (("Battery", "B"), ("Playing_Status", "P"), ("Hold", "H"),
                         ("Night", "N"), ("Shuffle", "S"), ("Repeat", "R")):
@@ -362,6 +370,8 @@ def images(modes):
     out += ["%%xl(M,Night.bmp,%d,0)" % moon_at,
             "%%xl(D,Playing Status.bmp,%d,0,4)" % play_at,
             "%%xl(E,Hold.bmp,%d,0)" % play_at]
+    if tinted:
+        out += ["%%xC(%s)" % label for label in "BPHNMDE"]
     return "\n".join(out)
 
 
@@ -421,18 +431,18 @@ SBS = """\
 %xd(Q)
 %Vl(photocount,160,200,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %s%ac%nP
-# no photos: their mark, a mask in the note's two colours as the note is
+# no photos: their mark, glass in the note's colours as the note is (%xG)
 %xl(I,Photos Pane.bmp,0,0)
-%xN(I)
+%xG(I)
 %Vl(nophotos,{photos_x},{photos_y},{photos_w},{photos_h},-)%Vb(SURFACE)
 %xd(I)
 %Vl(photocaption,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nP
 # nothing playing, or a track without a cover: the note, and under it the
-# library's count or the track. A note is its mask, drawn in the theme's two
-# colours for it (%xN), which take the theme's tone as the surfaces do
+# library's count or the track. The note is glass, drawn in the theme's
+# colours for a note (%xG), which take the theme's tone as the surfaces do
 %xl(O,Note Pane.bmp,0,0)
-%xN(O)
+%xG(O)
 %Vl(note,{note_x},{note_y},{note_w},{note_h},-)%Vb(SURFACE)
 %xd(O)
 %Vl(stopped,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
@@ -503,16 +513,16 @@ SBS_PHOTO = """\
 %Vl(photocount,{about_x},{count_y},{about_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
 %s%ac%nP
 %xl(I,Photos Pane.bmp,0,0)
-%xN(I)
+%xG(I)
 %Vl(nophotos,{photos_x},{photos_y},{photos_w},{photos_h},-)%Vb(SURFACE)
 %xd(I)
 %Vl(photocaption,{about_x},{nophotos_y},{about_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nP
-# the music without a cover: the note, a mask drawn in the theme's two
-# colours for it (%xN), which take the theme's tone as the surfaces do, and
+# the music without a cover: the note, glass drawn in the theme's colours
+# for a note (%xG), which take the theme's tone as the surfaces do, and
 # under it the library's count or the track
 %xl(O,Note Pane.bmp,0,0)
-%xN(O)
+%xG(O)
 %Vl(note,{note_x},{note_y},{note_w},{note_h},-)%Vb(SURFACE)
 %xd(O)
 %Vl(stopped,{pane},{caption_y},{pane_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
@@ -624,7 +634,7 @@ WPS = """\
 %xl(W,Volume Track.bmp,0,0)
 %xl(v,Volume Left.bmp,0,0)
 %xl(V,Volume Right.bmp,0,0)
-%xl(lk,Volume Lock.bmp,1,0)
+%xl(lk,Volume Lock.bmp,0,0)
 %Vl(volume,0,{bar_y},{w},{bar_h},-)
 %pv({volume_bar})
 %Vl(volume,{left_x},{marks_y},{left_w},{left_h},-)
@@ -772,7 +782,10 @@ def sbs_text():
                 halfline=halfline, wide_vps=wide_vps,
                 half_vps=half_vps, long_vps=long_vps, music=music, margin=MARGIN, text_y=TEXT_Y,
                 status=STATUS, list_top=LIST_TOP, list_rows=LIST_ROWS, half_w=HALF_W,
-                photos_x=240 - photos[0] // 2, photos_y=104 - photos[1] // 2,
+                # No Photos' mark standing on the note's foot, as their
+                # captions share a row (the glass set, 2026-12-05)
+                photos_x=240 - photos[0] // 2,
+                photos_y=104 - note[1] // 2 + note[1] - photos[1],
                 photos_w=photos[0], photos_h=photos[1],
                 note_x=240 - note[0] // 2, note_y=104 - note[1] // 2,
                 note_w=note[0], note_h=note[1])
@@ -895,14 +908,24 @@ def wps():
         for name, width in (("Bar", bar_w), ("Volume", volume_w)):
             with open(os.path.join(OUT, "Neo", name + " Track.bmp"), "rb") as f:
                 assert struct.unpack_from("<i", f.read(26), 18)[0] == width, name
-    # the marks' ink 6 px from the bar's ends: the left one's ends a column
-    # before its picture does, the right one's starts a column in (the export)
+    # the marks' ink, which their pictures are cropped to (the export), 6
+    # columns from the bar's ends, the right one's no further than the
+    # margin; their rows centred on the bar's (the owner's larger set,
+    # 2026-12-05)
     volume_x = (W - volume_w) // 2
     left_x = volume_x - 6 - (left[0] - 1)
-    # the speed view's pictures, make_pitch_glyphs.py's: their sizes
+    # the speed view's pictures, make_theme_glyphs.py's and Normal's mark
+    # make_pitch_glyphs.py's: their sizes
     slower, faster, mark = (bmp_size(os.path.join(OUT, "Neo", "Pitch %s.bmp" % n))
                             for n in ("Slower", "Faster", "Normal"))
-    right_x = volume_x + volume_w + 6 - 1
+
+    def right_end(w):
+        return min(volume_x + volume_w - 1 + 6, W - NP_MARGIN - w)
+
+    def on_bar(h):
+        return BAR_Y + (bar_h - 1) // 2 - (h - 1) // 2
+    right_x = right_end(right[0])
+    assert left[1] == right[1], "the volume's marks share their rows (marks_y)"
     r, r_rtl = frames("G", ratings[2]), frames("g", ratings[2])
     t, t_rtl = frames("T", stars[2]), frames("t", stars[2])
     grid = W - 2 * NP_MARGIN
@@ -1017,7 +1040,7 @@ def wps():
     # the firmware's ART_SPILL round the cover, on the screen
     spill_x, spill_y = max(NP_MARGIN - 12, 0), max(COVER_Y - 12, STATUS + 1)
     # %rr: none, then by half stars, in the line and the rating view
-    text = fill(WPS, fonts=fonts(WPS_FONTS), images=images(True), vps=vps, margin=NP_MARGIN,
+    text = fill(WPS, fonts=fonts(WPS_FONTS), images=images(True, True), vps=vps, margin=NP_MARGIN,
                 np_vps=np_vps, np_show=np_show,
                 text_y=TEXT_Y, w=W, cell=CELL, clock_w=CLOCK_W, np_title_x=NP_TITLE_X,
                 np_title_w=NP_TITLE_W, time_w=TIME_W, time_rows=TIME_ROWS, big=BIG,
@@ -1044,12 +1067,12 @@ def wps():
                 speed_bar_x=volume_x - (mark[0] + 1) // 2,
                 speed_bar_w=volume_w + (mark[0] + 1) // 2,
                 slower_x=volume_x - 6 - (slower[0] - 1), slower_w=slower[0],
-                slower_h=slower[1], slower_y=BAR_Y + 1 + 10 - slower[1],
-                faster_x=volume_x + volume_w + 6, faster_w=faster[0],
-                faster_h=faster[1], faster_y=BAR_Y + 1 + 10 - faster[1],
+                slower_h=slower[1], slower_y=on_bar(slower[1]),
+                faster_x=right_end(faster[0]), faster_w=faster[0],
+                faster_h=faster[1], faster_y=on_bar(faster[1]),
                 bar_y=BAR_Y, bar_h=bar_h, times_y=TIMES_Y, times_right=W - NP_MARGIN - TIME_W,
                 under_x=NP_MARGIN + TIME_W + 4, under_w=grid - 2 * (TIME_W + 4),
-                marks_y=BAR_Y + 1, left_x=left_x, left_w=left[0], left_h=left[1],
+                marks_y=on_bar(left[1]), left_x=left_x, left_w=left[0], left_h=left[1],
                 right_x=right_x, right_w=right[0], right_h=right[1],
                 stars_n=stars[2], stars_x=(W - stars[0]) // 2, stars_w=stars[0],
                 stars_h=stars[1], rating_y=BAR_Y - 1,

@@ -130,8 +130,8 @@ void library_update_songs_progress(int done, int total);
    chosen, music maybe playing, or at an Updating Library that showed
    nothing, as after USB, and its copy can't stand for it
    (firmware/usbstack/iap2/library.c). The screen is the car's in the
-   theme's look (usb_screen.c's car_screen_show()), or Updating Library's in
-   a theme without one. Nothing else of the update runs, and no event is
+   theme's look (usb_screen.c's car_screen_show()), which every theme has.
+   Nothing else of the update runs, and no event is
    read meanwhile but by the work itself, as Updating Library's go_on given
    it after USB reads them: presses dropped, USB and a switch off held for
    that screen to answer. The presses and wake-ups left at its

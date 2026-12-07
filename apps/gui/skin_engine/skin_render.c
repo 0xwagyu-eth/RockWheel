@@ -351,10 +351,12 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             if (!id) break;
             const char* label = SKINOFFSETTOPTR(skin_buffer, id->label);
             struct gui_img *img = skin_find_item(label,SKIN_FIND_IMAGE, data);
-            /* a note's rows are each blended in a colour of their own: only
-               when its viewport is drawn whole, cleared before, not at
-               every update of it; nothing else draws in its place between */
-            if (img && img->note && !(info->refresh_type & SKIN_REFRESH_STATIC))
+            /* a note's rows, and glass's, are each blended in a colour of
+               their own: only when its viewport is drawn whole, cleared
+               before, not at every update of it; nothing else draws in its
+               place between */
+            if (img && (img->note || img->glass)
+                && !(info->refresh_type & SKIN_REFRESH_STATIC))
                 break;
             if (img && img->loaded)
             {

@@ -41,6 +41,7 @@
 #include "scrollbar.h"
 #include "screen_access.h"
 #include "line.h"
+#include "glass.h"
 #include "gui/ui_theme.h"
 #include "playlist.h"
 #include "audio.h"
@@ -2226,20 +2227,25 @@ void wps_draw_image(struct gui_wps *gwps, struct gui_img *img,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     const struct cover_palette *palette = img->cover_tint ? cover_palette_get() : NULL;
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-    /* A note: its place in the viewport's ground, then its mask blended over
-       that in the theme's two colours for a note, so that drawn again it is
-       the same. It is shown only as its viewport is drawn whole (%xd) */
-    if (img->note && img->bm.alpha_offset > 0 && img->bm.format != FORMAT_MONO
-        && display->screen_type == SCREEN_MAIN)
+    /* A note, or glass: its place in the viewport's ground, then the
+       picture blended over that in the theme's colours for a note, so that
+       drawn again it is the same. It is shown only as its viewport is drawn
+       whole (%xd) */
+    if ((img->note || img->glass) && img->bm.alpha_offset > 0
+        && img->bm.format != FORMAT_MONO && display->screen_type == SCREEN_MAIN)
     {
         const unsigned fg = display->get_foreground();
         const int stride = ALIGN_UP(img->bm.width, 2);
         display->set_drawmode(DRMODE_SOLID | DRMODE_INVERSEVID);
         display->fillrect(img->x, img->y, img->bm.width, img->subimage_height);
-        line_draw_note_rows(img->bm.data + img->bm.alpha_offset
-                            + img->subimage_height * subimage * (stride / 2),
-                            stride, img->bm.width, img->subimage_height,
-                            img->x, img->y);
+        if (img->glass)
+            glass_draw_bitmap(&img->bm, img->subimage_height * subimage,
+                              img->subimage_height, img->x, img->y);
+        else
+            line_draw_note_rows(img->bm.data + img->bm.alpha_offset
+                                + img->subimage_height * subimage * (stride / 2),
+                                stride, img->bm.width, img->subimage_height,
+                                img->x, img->y);
         display->set_foreground(fg);
         display->set_drawmode(DRMODE_SOLID);
     }

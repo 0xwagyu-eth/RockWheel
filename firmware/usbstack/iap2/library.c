@@ -955,8 +955,8 @@ static void on_screen_work(void (*progress)(int done, int total))
    playing, and at an Updating Library that showed nothing, as after USB:
    the copy read if it's of the library now; else, or for a hard disk
    asleep, whose spin-up the read would wait for, a screen of its own
-   first, the car's, or Updating Library's in a theme without one
-   (library_work_shown()), the table made under it and its copy written (or
+   first, the car's (library_work_shown()), the table made under it and its
+   copy written (or
    the copy read first if it can be). The one place that screen comes from.
    True if it came, for the screen under it to be drawn again */
 static bool table_on_screen(bool (*go_on)(void), const char *when)

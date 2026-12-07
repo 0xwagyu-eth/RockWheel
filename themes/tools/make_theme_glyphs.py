@@ -25,6 +25,15 @@ for a note, so the coloured files are not read. Written, for theme "neo":
   the same pictures, its capsules of its own widths (BARS).
 - themes/tools/neo_glyph_sizes.txt: their sizes, for make_neo_theme.py,
   which places them.
+- of a glass sign (kind "glass", neo_icons.py's): apps/gui/neo_glass.h, its
+  L+A+H maps run-coded (glass_runs()) for the screens built in; or, of a
+  pane's (GLASS below), a picture the skin draws as glass (%xG): its L and
+  H in the 16 bits of each pixel, its A the alpha (glass_bmp_rows()).
+
+Neo's export is neo_icons.py's, from its geometry:
+
+    themes/tools/neo_icons.py <export> <Neo's export>
+    themes/tools/make_theme_glyphs.py <Neo's export>
 
 Run again after the export changes; the manifest's sha256 is in the header.
 Then make_rtl_stars.py, for the mirrors of Ratings and Stars that a language
@@ -43,27 +52,33 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 
 # what the list code draws, by the manifest's names; "Catalogue Marks" is drawn
-# here (catalogue_marks() below), not exported
-LIST = ("Chevron", "Speaker", "Catalogue Marks", "Smart Gear", "Episode Dots",
-        "Note Small", "Note Header", "Check", "Plus", "Search Keys")
-# its width in Neo, a pixel narrower than Classic's and Modern's, as Neo's
-# glyphs are; and "Smart Gear" (smart_gear() below)
+# here (catalogue_marks() below), not exported, and with "Smart Gear" is
+# Dieter's now: Neo's are "Playlist Marks" and "Gear"
+LIST = ("Chevron", "Speaker", "Catalogue Marks", "Smart Gear", "Playlist Marks", "Gear",
+        "Episode Dots", "Note Small", "Note Header", "Check", "Plus", "Search Keys")
+# its width in Dieter, as Neo's was; and "Smart Gear" (smart_gear() below)
 NEO_CATALOGUE_W = 12
 # what the screen shown over USB draws (apps/gui/neo_usb_glyphs.h): of the
-# status line's battery the frames charging and charged. Its signs are
-# Modern's in Neo's colours (owner, 2026-12-05), in the place of Neo's own,
-# whose size alone is written (USB_PLACE): "USB" and "USB Check" are no
-# longer drawn
+# status line's battery the frames charging and charged. Its signs are glass
+# (neo_glass.h), each in the middle of the place of Neo's first ones, whose
+# size alone is written (USB_PLACE): "USB" and "USB Check" are no longer
+# drawn
 USB = (("Battery", (0, 2)),)
 USB_PLACE = "USB"
-# what the skins show: name -> the role of its colour
-# (the status line's are the small text's grey: the third was too pale on the LCD)
-SKIN = {"Battery": "DENSE", "Playing Status": "DENSE", "Hold": "DENSE",
-        "Night": "DENSE", "Repeat": "DENSE", "Shuffle": "DENSE",
+# what the skins show: name -> the role of its colour, GLASS for a glass
+# sign's picture. The status line's marks are the clock's grey (owner,
+# 2026-12-05); Now Playing's skin has them take the cover's tint with it (%xC)
+SKIN = {"Battery": "CLOCK", "Playing Status": "CLOCK", "Hold": "CLOCK",
+        "Night": "CLOCK", "Repeat": "DENSE", "Shuffle": "DENSE",
         "Knob": "SECONDARY", "Volume Left": "TERTIARY",
-        "Volume Right": "TERTIARY", "Note Playing": "SECONDARY",
-        "Note Large": "SECONDARY", "Note Pane": "SECONDARY",
-        "Photos Pane": "TERTIARY"}
+        "Volume Right": "TERTIARY", "Volume Lock": "TERTIARY",
+        "Pitch Slower": "TERTIARY", "Pitch Faster": "TERTIARY",
+        "Note Playing": "SECONDARY", "Note Large": "SECONDARY",
+        "Note Pane": "GLASS", "Photos Pane": "GLASS"}
+# the glass signs built in: by the screen they are made for, the condition
+# the firmware is built under ("" any)
+GLASS_SCREENS = {"": None, "320x240": "LCD_WIDTH == 320 && LCD_HEIGHT == 240",
+                 "220x176": "LCD_WIDTH == 220 && LCD_HEIGHT == 176"}
 # the main menu's pane's that the iPod photo's screen has none of: none now,
 # its pane has the Video's pictures at their own sizes
 PANE = ()
@@ -91,10 +106,12 @@ BARS = {"": (BAR[0], VOLUME_BAR), "220x176": (208, 160)}
 LOOKS = {  # as apps/gui/ui_theme.c and make_neo_theme.py have them
     "Neo":      dict(PAPER="EFEBE7", PRIMARY="292421", SECONDARY="6B6963",
                      TERTIARY="A59E94", TRACK="E7DFD6", SELECTED="DEDBD6",
-                     DENSE="52514A", BARTRACK="D6D3CE", UNSET="8C8E8C"),
+                     DENSE="52514A", BARTRACK="D6D3CE", UNSET="8C8E8C",
+                     CLOCK="524D4A"),
     "Neo-Dark": dict(PAPER="211C18", PRIMARY="EFEBE7", SECONDARY="A59E94",
                      TERTIARY="6B6963", TRACK="313029", SELECTED="312C29",
-                     DENSE="B5B2A5", BARTRACK="423C39", UNSET="7B797B"),
+                     DENSE="B5B2A5", BARTRACK="423C39", UNSET="7B797B",
+                     CLOCK="B5AEA5"),
 }
 
 
@@ -197,9 +214,7 @@ def shape(width, height, inside):
 # they take in the export's pixels; pausing (frame 1), its bars on whole
 # pixels, the export's
 PLAY_SHAPES = {
-    "neo": {0: (((2, 0), (7, 5), (2, 10)),),
-            2: (((0, 1), (4, 5), (0, 9)), ((4, 1), (8, 5), (4, 9))),
-            3: (((4, 1), (0, 5), (4, 9)), ((8, 1), (4, 5), (8, 9)))},
+    # Neo's are drawn from their geometry (neo_icons.py)
     "modern": {0: (((0, 0), (10, 5), (0, 10)),),
                2: (((0, 0), (5, 5), (0, 10)), ((5, 0), (10, 5), (5, 10))),
                3: (((5, 0), (0, 5), (5, 10)), ((10, 0), (5, 5), (10, 10)))},
@@ -381,6 +396,197 @@ def smart_gear():
     return g, shape(11, 11, gear(5.5, 5.5, 5.5, 3.7, 1.5, 8, 2.0, 0))
 
 
+def glass_maps(folder, g):
+    """a glass sign's rows of (L, A, H): L in the PNG's red, H times 17 in
+    its green, A times 17 in its alpha"""
+    w, h, rows = read_png(os.path.join(folder, g["files"][0]), True)
+    assert (w, h) == (g["width"], g["height"]), g["name"]
+    out = []
+    for row in rows:
+        assert all(gr % 17 == 0 and a % 17 == 0 for _, gr, _, a in row), g["name"]
+        out.append([(r, a // 17, gr // 17) if a else (0, 0, 0) for r, gr, _, a in row])
+    return out
+
+
+def glass_bmp_rows(maps):
+    """a pane's glass sign as the skin loads it (%xG): each pixel's 16 bits
+    its L, the top six in green and the low two in red, and its H in blue;
+    its A the alpha. The 8-bit values are those bmp.c rounds back to exactly
+    those bits"""
+    def wide(v, bits):
+        return (v << (8 - bits)) | (v >> (2 * bits - 8))
+    out = []
+    for row in maps:
+        line = []
+        for L, A, H in row:
+            px = (wide(L & 3, 5), wide(L >> 2, 6), wide(H, 5), A * 17)
+            assert rgb565(px) == (L & 3, L >> 2, H), (L, H)
+            line.append(px)
+        out.append(line)
+    return out
+
+
+# glass_runs()' ops: the top bits of the op's byte, the most pixels of each
+RUN_CLEAR, RUN_PIXELS, RUN_LINE = 0x00, 0x40, 0x80
+RUN_MOST = {RUN_CLEAR: 64, RUN_PIXELS: 64, RUN_LINE: 128}
+LINE_FRACTION = 12          # bits of L's fraction in a line of pixels
+
+
+def step_range(ls, k, lo, hi):
+    """the steps left of lo..hi once ls[k] is in the line too. A first L
+    exists for a step s iff no pixel's least first is over another's most:
+    for i < k, (k - i) s within (ls[k] - ls[i]) * 4096 -+ 4095"""
+    one = 1 << LINE_FRACTION
+    for i in range(k):
+        d, dl = k - i, (ls[k] - ls[i]) * one
+        lo = max(lo, -((one - 1 - dl) // d))
+        hi = min(hi, (dl + one - 1) // d)
+    return lo, hi
+
+
+def line_fit(ls):
+    """(first, step) with each ls[i] == (first + i * step) >> LINE_FRACTION,
+    first under 2 ** 24 and step in 16 bits, signed"""
+    one = 1 << LINE_FRACTION
+    lo, hi = -32768, 32767
+    for k in range(1, len(ls)):
+        lo, hi = step_range(ls, k, lo, hi)
+    assert lo <= hi, ls
+    step = min(max(0, lo), hi)
+    first = max(ls[i] * one - i * step for i in range(len(ls)))
+    assert 0 <= first < 1 << 24
+    return first, step
+
+
+def line_length(row, at):
+    """how many pixels from at one line of L holds, of one A and H"""
+    ah = row[at][1:]
+    ls = [row[at][0]]
+    lo, hi = -32768, 32767
+    while (at + len(ls) < len(row) and len(ls) < RUN_MOST[RUN_LINE]
+           and row[at + len(ls)][1:] == ah):
+        ls.append(row[at + len(ls)][0])
+        lo, hi = step_range(ls, len(ls) - 1, lo, hi)
+        if lo > hi:
+            ls.pop()
+            break
+    return len(ls)
+
+
+def glass_runs(maps):
+    """A sign's rows of (L, A, H) as glass.c decodes them, row after row,
+    each from its left as ops of a byte whose top bits say what it is and
+    whose others are its count of pixels less one:
+    - RUN_CLEAR: pixels with nothing;
+    - RUN_PIXELS: pixels, each its L and its A << 4 | H;
+    - RUN_LINE: pixels of one A and H whose L goes on in a line: A << 4 | H,
+      the first L times 4096 (24 bits) and the step times 4096 (16 bits,
+      signed), low bytes first; pixel i's L the first plus i steps, >> 12.
+    A line is taken where it is 4 pixels or more: 7 bytes against 2 a pixel"""
+    out = bytearray()
+    for row in maps:
+        x, w = 0, len(row)
+        lines = {}
+
+        def line_at(at):
+            if at not in lines:
+                lines[at] = line_length(row, at) if row[at][1] else 0
+            return lines[at]
+        while x < w:
+            if not row[x][1]:
+                n = 1
+                while x + n < w and not row[x + n][1] and n < RUN_MOST[RUN_CLEAR]:
+                    n += 1
+                out.append(RUN_CLEAR | (n - 1))
+            elif line_at(x) >= 4:
+                n = line_at(x)
+                first, step = line_fit([p[0] for p in row[x:x + n]])
+                _, a, h = row[x]
+                out += bytes((RUN_LINE | (n - 1), a << 4 | h)) + first.to_bytes(3, "little") \
+                    + (step & 0xffff).to_bytes(2, "little")
+            else:
+                n = 1
+                while (x + n < w and n < RUN_MOST[RUN_PIXELS] and row[x + n][1]
+                       and line_at(x + n) < 4):
+                    n += 1
+                out.append(RUN_PIXELS | (n - 1))
+                for L, a, h in row[x:x + n]:
+                    out += bytes((L, a << 4 | h))
+            x += n
+    assert glass_decoded(bytes(out), len(maps[0]), len(maps)) == maps
+    return bytes(out)
+
+
+def glass_decoded(data, w, h):
+    """glass_runs() undone, as glass.c does it"""
+    maps, pos = [], 0
+    for _ in range(h):
+        row = []
+        while len(row) < w:
+            op = data[pos]
+            pos += 1
+            if op & RUN_LINE:
+                n = (op & 0x7f) + 1
+                ah = data[pos]
+                first = int.from_bytes(data[pos + 1:pos + 4], "little")
+                step = int.from_bytes(data[pos + 4:pos + 6], "little", signed=True)
+                pos += 6
+                row += [((first + i * step) >> LINE_FRACTION, ah >> 4, ah & 15) for i in range(n)]
+            elif op & RUN_PIXELS:
+                n = (op & 0x3f) + 1
+                for i in range(n):
+                    row.append((data[pos], data[pos + 1] >> 4, data[pos + 1] & 15))
+                    pos += 2
+            else:
+                row += [(0, 0, 0)] * ((op & 0x3f) + 1)
+        assert len(row) == w
+        maps.append(row)
+    assert pos == len(data)
+    return maps
+
+
+def glass_header(folder, glyphs, digest):
+    """apps/gui/neo_glass.h: the glass signs built in, by the screen each is
+    made for, as glass.c's table of them"""
+    out = ["/* Made by themes/tools/make_theme_glyphs.py from neo_icons.py's export",
+           "   (manifest.json sha256 %s):" % digest,
+           "   made anew when that changes, not edited. Included by glass.c alone:",
+           "   each sign's L+A+H rows as glass_runs() codes them, its size and the",
+           "   box of its ink in it. */"]
+    entries = {}
+    total = {}
+    for g in sorted((g for g in glyphs.values() if g["kind"] == "glass" and g["firmware"]),
+                    key=lambda g: (g["screen"], g["name"])):
+        name = g["name"].replace(" " + g["screen"], "") if g["screen"] else g["name"]
+        c = ident(name)
+        data = glass_runs(glass_maps(folder, g))
+        entries.setdefault(g["screen"], []).append(
+            "    [GLASS_%s] = { glass_%s, %d, %d, { %d, %d, %d, %d } }," % (
+                c.upper(), c, g["width"], g["height"], *g["ink"]))
+        total[g["screen"]] = total.get(g["screen"], 0) + len(data)
+        cond = GLASS_SCREENS[g["screen"]]
+        if cond:
+            out.append("#if %s" % cond)
+        out.append("/* %s, %d x %d: %d bytes */" % (g["name"], g["width"], g["height"], len(data)))
+        out.append("static const unsigned char glass_%s[] = {" % c)
+        for i in range(0, len(data), 12):
+            out.append("    " + " ".join("0x%02x," % v for v in data[i:i + 12]))
+        out.append("};")
+        if cond:
+            out.append("#endif")
+    out.append("static const struct glass_sign_data neo_glass[GLASS_SIGNS] = {")
+    for screen in sorted(entries):
+        if GLASS_SCREENS[screen]:
+            out.append("#if %s" % GLASS_SCREENS[screen])
+        out += entries[screen]
+        if GLASS_SCREENS[screen]:
+            out.append("#endif")
+    out.append("};")
+    with open(os.path.join(ROOT, "apps", "gui", "neo_glass.h"), "w") as f:
+        f.write("\n".join(out) + "\n")
+    return total
+
+
 def main():
     folder = sys.argv[1]
     theme = sys.argv[2] if len(sys.argv) > 2 else "neo"
@@ -424,7 +630,7 @@ def main():
     # the screen shown over USB is built in, as no file can be read then
     out = out[:4]
     g = glyphs[USB_PLACE]
-    out.append("/* the sign's place: Neo's own sign's size, Modern's drawn in it */")
+    out.append("/* the signs' place, each glass sign in its middle */")
     out.append("#define NEO_USB_%s_W %d" % (ident(USB_PLACE).upper(), g["width"]))
     out.append("#define NEO_USB_%s_H %d" % (ident(USB_PLACE).upper(), g["height"]))
     for name, kept in USB:
@@ -442,6 +648,8 @@ def main():
         out.append("};")
     with open(os.path.join(ROOT, "apps", "gui", "neo_usb_glyphs.h"), "w") as f:
         f.write("\n".join(out) + "\n")
+    for screen, size in sorted(glass_header(folder, glyphs, digest).items()):
+        print("glass signs built in%s: %d bytes" % (" for " + screen if screen else "", size))
 
     sizes = []
     for (screen, (bar_w, volume_w)), (look, colours) in (
@@ -451,11 +659,16 @@ def main():
         for name, role in SKIN.items():
             if screen and name in PANE:
                 continue
-            g, rows = load(name)
-            if name == "Playing Status":
-                rows = playing_status(theme, g, rows)
-            bmp(os.path.join(folder_out, name + ".bmp"), g["width"], len(rows),
-                rgb(colours[role]) if role else None, rows)
+            if role == "GLASS":
+                g = glyphs[name]
+                rows = glass_bmp_rows(glass_maps(folder, g))
+                bmp(os.path.join(folder_out, name + ".bmp"), g["width"], len(rows), None, rows)
+            else:
+                g, rows = load(name)
+                if name == "Playing Status" and theme in PLAY_SHAPES:
+                    rows = playing_status(theme, g, rows)
+                bmp(os.path.join(folder_out, name + ".bmp"), g["width"], len(rows),
+                    rgb(colours[role]) if role else None, rows)
             if look == "Neo" and not screen:
                 sizes.append("%s %d %d %d" % (name.replace(" ", "_"), g["width"], g["height"],
                                               g["frames"]))

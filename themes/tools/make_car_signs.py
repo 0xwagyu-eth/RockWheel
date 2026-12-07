@@ -5,18 +5,15 @@ drawings of the owner's approved mockups (plans 2.3, car-screen rounds 1-3),
 each drawn at its screen's size from the same geometry, never scaled as
 pixels:
 
-    python3 themes/tools/make_car_signs.py [--modern-png FILE] [--neo-png FILE]
+    python3 themes/tools/make_car_signs.py [--modern-png FILE]
 
-writes three headers in apps/gui:
+writes two headers in apps/gui:
 - car_modern_sign.h: Modern's car, one mask on the Video and the iPod photo,
   as all of Modern's glyphs: a smooth filled outline (round 3b), the
   windshield, two lamps and a slot cut out. --modern-png takes another
   drawing instead, a picture whose alpha is the car at its size on the
   screen (cropped to its ink, kept to the 16 levels), with no change to the
   firmware, which places the mask by its own size;
-- car_neo_sign.h: Neo's car, none yet (NEO_CAR_W 0: Neo keeps Updating
-  Library's screen); --neo-png makes one from such a picture, drawn by rows
-  in the note's two tones as Neo's USB sign;
 - car_signs.h: Dieter's front car in its sync sign's ink line, with the
   theme's three grille holes (round 3, A), on the Video and on the photo;
   Classic's black car on its USB screen's orange disc (round 1, A), with the
@@ -417,22 +414,6 @@ def modern_header(png):
     return a.shape
 
 
-def neo_header(png):
-    out = [HEAD,
-           '   Neo\'s car on the car\'s screen (usb_screen.c), drawn by rows in the',
-           '   note\'s two tones as its USB sign, in its place; its ink\'s box in']
-    if png:
-        out += ['   Rockbox\'s alpha format, drawn from %s */' % os.path.basename(png)]
-        mask_out(out, 'neo_car', from_png(png))
-    else:
-        out += ['   Rockbox\'s alpha format. None yet (NEO_CAR_W 0): Neo keeps Updating',
-                '   Library\'s screen until its own drawing is made from a picture',
-                '   (make_car_signs.py --neo-png) */',
-                '#define NEO_CAR_W 0', '#define NEO_CAR_H 0',
-                'static const unsigned char neo_car_alpha[] = { 0xff };']
-    write('car_neo_sign.h', out)
-
-
 def screen_part(out, scr):
     # Dieter's car on its USB sign's canvas: the ink's box and its place in it
     a = dieter_car(scr)
@@ -515,10 +496,8 @@ def signs_header():
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--modern-png', help="a picture whose alpha is Modern's car at its size on the screen")
-    p.add_argument('--neo-png', help="a picture whose alpha is Neo's car at its size on the screen")
     a = p.parse_args()
     modern_header(a.modern_png)
-    neo_header(a.neo_png)
     signs_header()
 
 

@@ -39,10 +39,9 @@ void ipod_usb_cache_letters(const char *text, int font);
 /* The car's screen while iPhone Mode's table is made (root_menu.c's
    library_work_shown()): in the theme's look, as its USB screen, the
    theme's car, "Preparing Car Connection" and a bar at percent, 0..100,
-   the battery at its level; the whole screen, the display updated. False,
-   and nothing drawn, in a theme without a car of its own (Neo, until its
-   drawing is made): Updating Library's screen stands for it there */
-bool car_screen_show(int percent);
+   the battery at its level; the whole screen, the display updated. Every
+   theme has one */
+void car_screen_show(int percent);
 /* its bar again at percent, if that's another; its rectangle updated */
 void car_screen_bar(int percent);
 
@@ -50,8 +49,7 @@ void car_screen_bar(int percent);
    every theme: as the car's, the library's sign in the car's place, words
    in the place of the car's, a bar at percent, 0..100, and under it count,
    a step's count of covers ("" or NULL none), in the theme's subline font;
-   the whole screen, the display updated. Nothing is allocated: it may be
-   drawn while music plays, for the car's work in Neo */
+   the whole screen, the display updated. Nothing is allocated */
 void library_screen_show(const char *words, const char *count, int percent);
 /* its bar again at percent, if that's another; its rectangle updated */
 void library_screen_bar(int percent);

@@ -1,6 +1,6 @@
 /* Made by themes/tools/make_library_signs.py: made anew, not edited.
    Updating Library's sign on its screen (usb_screen.c), two refresh
-   arrows, Modern's, which Neo's draws too; and Not Enough Space's, a
+   arrows, Modern's; and Not Enough Space's, a
    drive with its light (usb_screen.c, classic_power.c). The masks in
    Rockbox's alpha format (4 bits from 0 opaque to 15 clear, low nibble
    first, rows run on), drawn in each look's own colours */
@@ -455,7 +455,7 @@ static const unsigned char classic_full_lit_alpha[] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xb9,
 };
 #endif
-/* Modern's and Neo's, one mask on both screens, its ink's box, in each one's colours */
+/* Modern's, one mask on both screens, its ink's box, in its colours */
 #define MODERN_LIB_W 68
 #define MODERN_LIB_H 66
 static const unsigned char modern_lib_alpha[] = {
@@ -647,7 +647,7 @@ static const unsigned char modern_lib_alpha[] = {
     0xff, 0xff, 0xff, 0xad, 0x57, 0x23, 0x00, 0x00, 0x32, 0x75, 0xda, 0xff,
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
 };
-/* Modern's and Neo's Not Enough Space, on both screens:
+/* Modern's Not Enough Space, on both screens:
    the drive and its light, each at its _X, _Y of the box of both,
    MODERN_FULL_W x MODERN_FULL_H */
 #define MODERN_FULL_W 70

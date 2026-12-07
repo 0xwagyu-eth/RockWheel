@@ -1324,16 +1324,18 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
         [GLYPH_DOT]        = { modern_episode_dots_alpha, MODERN_EPISODE_DOTS_W, MODERN_EPISODE_DOTS_H, 0 },
         [GLYPH_HALF_DOT]   = { modern_episode_dots_alpha, MODERN_EPISODE_DOTS_W, MODERN_EPISODE_DOTS_H, 1 },
     },
+    /* the owner's larger marks (2026-12-05), filling the marks' column */
     [UI_THEME_NEO] = {
         [GLYPH_CHEVRON]    = { neo_chevron_alpha, NEO_CHEVRON_W, NEO_CHEVRON_H, 0 },
         [GLYPH_SPEAKER]    = { neo_speaker_alpha, NEO_SPEAKER_W, NEO_SPEAKER_H, 0 },
-        [GLYPH_PLAYLIST]   = { neo_catalogue_marks_alpha, NEO_CATALOGUE_MARKS_W, NEO_CATALOGUE_MARKS_H, 0 },
-        [GLYPH_FOLDER]     = { neo_catalogue_marks_alpha, NEO_CATALOGUE_MARKS_W, NEO_CATALOGUE_MARKS_H, 1 },
-        [GLYPH_SMART]      = { neo_smart_gear_alpha, NEO_SMART_GEAR_W, NEO_SMART_GEAR_H, 0 },
+        [GLYPH_PLAYLIST]   = { neo_playlist_marks_alpha, NEO_PLAYLIST_MARKS_W, NEO_PLAYLIST_MARKS_H, 0 },
+        [GLYPH_FOLDER]     = { neo_playlist_marks_alpha, NEO_PLAYLIST_MARKS_W, NEO_PLAYLIST_MARKS_H, 1 },
+        [GLYPH_SMART]      = { neo_gear_alpha, NEO_GEAR_W, NEO_GEAR_H, 0 },
         [GLYPH_SMALL_NOTE] = { neo_note_small_alpha, NEO_NOTE_SMALL_W, NEO_NOTE_SMALL_H, 0 },
         [GLYPH_DOT]        = { neo_episode_dots_alpha, NEO_EPISODE_DOTS_W, NEO_EPISODE_DOTS_H, 0 },
         [GLYPH_HALF_DOT]   = { neo_episode_dots_alpha, NEO_EPISODE_DOTS_W, NEO_EPISODE_DOTS_H, 1 },
     },
+    /* Neo's first playlist marks and gear, which are Dieter's alone now */
     [UI_THEME_DIETER] = {
         [GLYPH_CHEVRON]    = { dieter_chevron_alpha, DIETER_CHEVRON_W, DIETER_CHEVRON_H, 0 },
         [GLYPH_SPEAKER]    = { dieter_speaker_alpha, DIETER_SPEAKER_W, DIETER_SPEAKER_H, 0 },

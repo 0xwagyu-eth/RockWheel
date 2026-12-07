@@ -6,9 +6,9 @@
 %xl(P,Playing Status.bmp,0,0,4)
 %xl(H,Hold.bmp,0,0)
 %xl(N,Night.bmp,0,0)
-%xl(M,Night.bmp,14,0)
-%xl(D,Playing Status.bmp,16,0,4)
-%xl(E,Hold.bmp,16,0)
+%xl(M,Night.bmp,19,0)
+%xl(D,Playing Status.bmp,17,0,4)
+%xl(E,Hold.bmp,17,0)
 %?LW<%VI(wide)%Vd(rulewide)%?St(battery percentage)<%?nN<%?Lf(ptitlewide1)<%Vd(clockwide)%Vd(ptitlewide1)|%?mh<%Vd(plongn1p)|%?mp<%Vd(plongn1)|%Vd(plongn1p)|%Vd(plongn1p)|%Vd(plongn1p)|%Vd(plongn1p)>>>|%?Lf(ptitlewide0)<%Vd(clockwide)%Vd(ptitlewide0)|%?mh<%Vd(plongn0p)|%?mp<%Vd(plongn0)|%Vd(plongn0p)|%Vd(plongn0p)|%Vd(plongn0p)|%Vd(plongn0p)>>>>%Vd(pbat)%?bl<%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl7)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl6)|%Vd(pglyphsl3)|%Vd(pglyphsl5)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl4)|%Vd(pglyphsl3)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl3)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl2)|%Vd(pglyphsl1)|%Vd(pglyphsl1)|%Vd(pglyphsl0)>%?nN<%Vd(ppct)|%Vd(ppct)>|%?Lf(titlewide)<%Vd(clockwide)%Vd(titlewide)|%?nN<%?mh<%Vd(longn1p)|%?mp<%Vd(longn1)|%Vd(longn1p)|%Vd(longn1p)|%Vd(longn1p)|%Vd(longn1p)>>|%?mh<%Vd(longn0p)|%?mp<%Vd(longn0)|%Vd(longn0p)|%Vd(longn0p)|%Vd(longn0p)|%Vd(longn0p)>>>>%Vd(bat)%?nN<%Vd(moon)%Vd(playn1)|%Vd(playn0)>>|%VI(half)%Vd(rulehalf)%Vd(column)%?St(battery percentage)<%Vd(phbat)%?bl<%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl7)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl6)|%Vd(phglyphsl3)|%Vd(phglyphsl5)|%Vd(phglyphsl3)|%Vd(phglyphsl3)|%Vd(phglyphsl3)|%Vd(phglyphsl3)|%Vd(phglyphsl3)|%Vd(phglyphsl4)|%Vd(phglyphsl3)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl3)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl2)|%Vd(phglyphsl1)|%Vd(phglyphsl1)|%Vd(phglyphsl0)>%?nN<%Vd(phpct)%?if(%Li, =, 33)<%Vd(phclock)|%?mh<%Vd(phnamen1p)|%?mp<%Vd(phnamen1)|%Vd(phnamen1p)|%Vd(phnamen1p)|%Vd(phnamen1p)|%Vd(phnamen1p)>>>|%Vd(phpct)%?if(%Li, =, 33)<%Vd(phclock)|%?mh<%Vd(phnamen0p)|%?mp<%Vd(phnamen0)|%Vd(phnamen0p)|%Vd(phnamen0p)|%Vd(phnamen0p)|%Vd(phnamen0p)>>>>|%Vd(hbat)%?nN<%Vd(hmoon)%Vd(hplayn1)%?if(%Li, =, 33)<%Vd(hclock)|%?mh<%Vd(hnamen1p)|%?mp<%Vd(hnamen1)|%Vd(hnamen1p)|%Vd(hnamen1p)|%Vd(hnamen1p)|%Vd(hnamen1p)>>>|%Vd(hplayn0)%?if(%Li, =, 33)<%Vd(hclock)|%?mh<%Vd(hnamen0p)|%?mp<%Vd(hnamen0)|%Vd(hnamen0p)|%Vd(hnamen0p)|%Vd(hnamen0p)|%Vd(hnamen0p)>>>>>>
 # the pane by the row selected: Settings, Photos, or the music, which Extras has too
 %?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%?C<%Vd(a)|%Vd(surface)%Vd(note)%?mp<%Vd(stopped)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(stopped)|%Vd(stopped)>>|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?C<%Vd(a)|%Vd(surface)%Vd(note)%?mp<%Vd(stopped)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(stopped)|%Vd(stopped)>>>>
@@ -34,103 +34,103 @@
 %al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(titlewide,84,6,152,15,3)%Vf(292421)
 %ac%Lt
-%Vl(longn0p,10,6,261,15,3)%Vf(292421)
+%Vl(longn0p,10,6,251,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(longn0,10,6,275,15,3)%Vf(292421)
+%Vl(longn0,10,6,270,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(longn1p,10,6,245,15,3)%Vf(292421)
+%Vl(longn1p,10,6,234,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(longn1,10,6,259,15,3)%Vf(292421)
+%Vl(longn1,10,6,253,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(bat,291,8,19,10,-)
+%Vl(bat,286,8,24,11,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
-%Vl(playn0,277,8,8,10,-)
+%Vl(playn0,267,8,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
-%Vl(moon,275,8,10,10,-)
+%Vl(moon,269,8,11,11,-)
 %xd(N)
-%Vl(playn1,261,8,8,10,-)
+%Vl(playn1,250,8,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
-%Vl(pbat,291,8,19,10,-)
+%Vl(pbat,286,8,24,11,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
-%Vl(ppct,255,6,33,15,3)%Vf(524D4A)
+%Vl(ppct,250,6,33,15,3)%Vf(524D4A)
 %aR%?bl<|%bl%%>
-%Vl(pglyphsl0,227,8,24,10,-)
+%Vl(pglyphsl0,215,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl1,232,8,24,10,-)
+%Vl(pglyphsl1,220,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl2,233,8,24,10,-)
+%Vl(pglyphsl2,221,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl3,235,8,24,10,-)
+%Vl(pglyphsl3,223,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl4,236,8,24,10,-)
+%Vl(pglyphsl4,224,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl5,238,8,24,10,-)
+%Vl(pglyphsl5,226,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl6,240,8,24,10,-)
+%Vl(pglyphsl6,228,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(pglyphsl7,243,8,24,10,-)
+%Vl(pglyphsl7,231,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(ptitlewide0,84,6,152,15,3)%Vf(292421)
+%Vl(ptitlewide0,94,6,132,15,3)%Vf(292421)
 %ac%Lt
-%Vl(ptitlewide1,99,6,122,15,3)%Vf(292421)
+%Vl(ptitlewide1,111,6,98,15,3)%Vf(292421)
 %ac%Lt
-%Vl(plongn0p,10,6,227,15,3)%Vf(292421)
+%Vl(plongn0p,10,6,216,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(plongn0,10,6,239,15,3)%Vf(292421)
+%Vl(plongn0,10,6,234,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(plongn1p,10,6,211,15,3)%Vf(292421)
+%Vl(plongn1p,10,6,199,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(plongn1,10,6,225,15,3)%Vf(292421)
+%Vl(plongn1,10,6,218,15,3)%Vf(292421)
 %al%nx%Lt
 # beside the pane: the clock in the main menu, where a screen of the whole
 # width has it; a menu's title in any other
 %Vl(hclock,10,6,64,15,3)%Vf(524D4A)
 %al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
-%Vl(hbat,131,8,19,10,-)
+%Vl(hbat,126,8,24,11,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
-%Vl(hplayn0,117,8,8,10,-)
+%Vl(hplayn0,107,8,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
-%Vl(hnamen0p,10,6,101,15,3)%Vf(292421)
+%Vl(hnamen0p,10,6,91,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(hnamen0,10,6,115,15,3)%Vf(292421)
+%Vl(hnamen0,10,6,110,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(hmoon,115,8,10,10,-)
+%Vl(hmoon,109,8,11,11,-)
 %xd(N)
-%Vl(hplayn1,101,8,8,10,-)
+%Vl(hplayn1,90,8,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
-%Vl(hnamen1p,10,6,85,15,3)%Vf(292421)
+%Vl(hnamen1p,10,6,74,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(hnamen1,10,6,99,15,3)%Vf(292421)
+%Vl(hnamen1,10,6,93,15,3)%Vf(292421)
 %al%nx%Lt
 %Vl(phclock,10,6,36,15,3)%Vf(524D4A)
 %al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
-%Vl(phbat,131,8,19,10,-)
+%Vl(phbat,126,8,24,11,-)
 %?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
-%Vl(phpct,95,6,33,15,3)%Vf(524D4A)
+%Vl(phpct,90,6,33,15,3)%Vf(524D4A)
 %aR%?bl<|%bl%%>
-%Vl(phglyphsl0,67,8,24,10,-)
+%Vl(phglyphsl0,55,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl1,72,8,24,10,-)
+%Vl(phglyphsl1,60,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl2,73,8,24,10,-)
+%Vl(phglyphsl2,61,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl3,75,8,24,10,-)
+%Vl(phglyphsl3,63,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl4,76,8,24,10,-)
+%Vl(phglyphsl4,64,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl5,78,8,24,10,-)
+%Vl(phglyphsl5,66,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl6,80,8,24,10,-)
+%Vl(phglyphsl6,68,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phglyphsl7,83,8,24,10,-)
+%Vl(phglyphsl7,71,8,30,11,-)
 %?nN<%xd(M)%?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>|%?mh<%xd(E)|%?mp<|%xd(Da)|%xd(Db)|%xd(Dc)|%xd(Dd)|||%xd(Da)|%xd(Db)>>>
-%Vl(phnamen0p,10,6,67,15,3)%Vf(292421)
+%Vl(phnamen0p,10,6,56,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(phnamen0,10,6,79,15,3)%Vf(292421)
+%Vl(phnamen0,10,6,74,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(phnamen1p,10,6,51,15,3)%Vf(292421)
+%Vl(phnamen1p,10,6,39,15,3)%Vf(292421)
 %al%nx%Lt
-%Vl(phnamen1,10,6,65,15,3)%Vf(292421)
+%Vl(phnamen1,10,6,58,15,3)%Vf(292421)
 %al%nx%Lt
 # the pane without a cover: a surface, and on it by the row
 %Vl(surface,160,0,160,240,-)%Vb(E7E3DE)
@@ -147,18 +147,18 @@
 %xd(Q)
 %Vl(photocount,160,200,160,15,2)%Vf(52514A)%Vb(E7E3DE)
 %s%ac%nP
-# no photos: their mark, a mask in the note's two colours as the note is
+# no photos: their mark, glass in the note's colours as the note is (%xG)
 %xl(I,Photos Pane.bmp,0,0)
-%xN(I)
-%Vl(nophotos,212,82,56,44,-)%Vb(E7E3DE)
+%xG(I)
+%Vl(nophotos,204,86,72,60,-)%Vb(E7E3DE)
 %xd(I)
 %Vl(photocaption,160,160,160,15,2)%Vf(52514A)%Vb(E7E3DE)
 %ac%nP
 # nothing playing, or a track without a cover: the note, and under it the
-# library's count or the track. A note is its mask, drawn in the theme's two
-# colours for it (%xN), which take the theme's tone as the surfaces do
+# library's count or the track. The note is glass, drawn in the theme's
+# colours for a note (%xG), which take the theme's tone as the surfaces do
 %xl(O,Note Pane.bmp,0,0)
-%xN(O)
+%xG(O)
 %Vl(note,198,62,84,84,-)%Vb(E7E3DE)
 %xd(O)
 %Vl(stopped,160,160,160,15,2)%Vf(52514A)%Vb(E7E3DE)

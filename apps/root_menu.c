@@ -2321,7 +2321,7 @@ static void library_update_show(const char *text, int percent)
    covers of songs Finder made none for, copied or synced, then the lists'
    and the artists' covers; Songs; Search's letters. And work of the
    library's out of Updating Library (library_work_shown()): on that screen
-   in a theme without a car's own */
+   where there's no car's screen (no USB_IPOD_IDENTITY) */
 enum { UPDATE_STEP_ALBUMS, UPDATE_STEP_COVERS, UPDATE_STEP_SONGS,
        UPDATE_STEP_LETTERS, UPDATE_STEP_WORK };
 /* the step library_update_forward() drew last, none at each screen's start:
@@ -2389,9 +2389,8 @@ static void library_letters_progress(int done, int total)
 }
 
 #ifdef USB_IPOD_IDENTITY
-/* library_work_shown()'s: whether its work is under the car's screen, and
-   that screen's bar, which only goes forward, as Updating Library's */
-static bool work_car_screen;
+/* library_work_shown()'s: the car's screen's bar, which only goes forward,
+   as Updating Library's */
 static int car_percent;
 #endif
 
@@ -2399,17 +2398,14 @@ static int car_percent;
 static void library_work_progress(int done, int total)
 {
 #ifdef USB_IPOD_IDENTITY
-    if (work_car_screen)
+    if (total > 0)
     {
-        if (total > 0)
-        {
-            car_percent = MAX(car_percent, 100 * MIN(done, total) / total);
-            car_screen_bar(car_percent);
-        }
+        car_percent = MAX(car_percent, 100 * MIN(done, total) / total);
+        car_screen_bar(car_percent);
     }
-    else
+#else
+    library_update_forward(UPDATE_STEP_WORK, done, total);
 #endif
-        library_update_forward(UPDATE_STEP_WORK, done, total);
     hang_ui_alive();
 }
 
@@ -2433,17 +2429,14 @@ void library_work_shown(void (*work)(void (*progress)(int done, int total)))
     forward_step = -1;
     library_update_count(UPDATE_COUNT_NONE, 0, 0);
 #ifdef USB_IPOD_IDENTITY
-    /* the car's own screen, or Updating Library's in a theme without one */
+    /* the car's own screen, which every theme has */
     car_percent = 0;
-    work_car_screen = car_screen_show(0);
-    if (work_car_screen)
-    {
-        backlight_on();
-        screen_light_hold();
-    }
-    else
+    car_screen_show(0);
+    backlight_on();
+    screen_light_hold();
+#else
+    library_update_show(str(LANG_UPDATING_LIBRARY), 0);
 #endif
-        library_update_show(str(LANG_UPDATING_LIBRARY), 0);
     work(library_work_progress);
     /* the presses made under it are its own, not for the screen under it:
        dropped, their releases and the system's events kept */

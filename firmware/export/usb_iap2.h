@@ -102,8 +102,8 @@ void iap2_apply(bool on);
  * back if iPhone Mode was switched off during it */
 void iap2_session_ended(void);
 /* the setting's change in Settings: the table had too, at once, from its
- * copy, or made on a screen of its own (the car's, or Updating Library's
- * in a theme without one) and the copy written, music playing on */
+ * copy, or made on a screen of its own (the car's) and the copy written,
+ * music playing on */
 void iap2_setting(bool on);
 /* the setting on and its memory had */
 bool usb_iap2_enabled(void);
