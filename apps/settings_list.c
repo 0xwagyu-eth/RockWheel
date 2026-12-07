@@ -2148,6 +2148,7 @@ const struct settings_list settings[] = {
                    "cover,battery,own", NULL, 3, ID2P(LANG_COVER_COLOURS),
                    ID2P(LANG_STATUS_ICONS_BATTERY), ID2P(LANG_STATUS_ICONS_OWN)),
     OFFON_SETTING(0, angled_cover, LANG_ANGLED_COVER, false, "angled cover", NULL),
+    OFFON_SETTING(0, angled_cover_7g, LANG_ANGLED_COVER, true, "angled cover 7g", NULL),
 #endif
     /* a song's stars and its format on Now Playing: the themes' skins ask
        for these by name, so every build has them. Stars only once the song

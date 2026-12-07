@@ -324,6 +324,14 @@ const fb_data *skin_backdrop_buffer(int backdrop_id)
     return (const fb_data *)backdrops[backdrop_id].buffer;
 }
 
+fb_data *skin_backdrop_own_buffer(int backdrop_id)
+{
+    if (backdrop_id < 0 || !backdrops[backdrop_id].loaded
+        || backdrops[backdrop_id].ref_count != 1)
+        return NULL;
+    return (fb_data *)backdrops[backdrop_id].buffer;
+}
+
 void skin_backdrop_unload(int backdrop_id)
 {
     backdrops[backdrop_id].ref_count--;

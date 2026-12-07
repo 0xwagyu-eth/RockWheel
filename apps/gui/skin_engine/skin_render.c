@@ -551,6 +551,9 @@ static void do_tags_in_hidden_conditional(struct skin_element* branch,
                         else
                         {
                             menu_cover_hidden(&skin_viewport->vp);
+#ifdef HAVE_ALBUMART
+                            skin_cover_hidden(gwps, &skin_viewport->vp);
+#endif
 #if (LCD_DEPTH > 1) || (defined(HAVE_REMOTE_LCD) && (LCD_REMOTE_DEPTH > 1))
                             if (skin_viewport->output_to_backdrop_buffer)
                             {

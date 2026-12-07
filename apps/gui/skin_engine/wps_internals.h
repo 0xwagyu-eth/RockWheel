@@ -317,6 +317,27 @@ struct playlistviewer {
    256 at its top, down to none */
 #define SKIN_REFLECTION_ROWS  22
 #define SKIN_REFLECTION_ALPHA 128
+/* the rows of one that fades as a stock iPod classic's, to the screen's
+   foot under the cover (%Cr's third number) */
+#define SKIN_REFLECTION_ROWS_MAX 80
+
+/* Such a reflection runs on under the skin's other viewports, the times
+   and the bar: below the cover it is drawn into the skin's backdrop too,
+   where that has its ground's colour, so that whatever is cleared there
+   shows it (skin_display.c). The rows and columns of the screen it is in,
+   which pixels of them had the ground's colour as the backdrop was loaded,
+   a bit each, and that colour on each row */
+struct skin_reflection_strip {
+    int16_t x, y, width, height;
+    /* the viewport the cover was drawn in, which hides it as it hides */
+    int16_t vp_x, vp_y, vp_width, vp_height;
+    bool built;     /* the bits read from the backdrop as loaded */
+    bool drawn;     /* the backdrop has a reflection in it */
+#if LCD_DEPTH == 16
+    fb_data ground[SKIN_REFLECTION_ROWS_MAX];
+#endif
+    unsigned char mask[SKIN_REFLECTION_ROWS_MAX][(LCD_WIDTH + 7) / 8];
+};
 
 struct skin_albumart {
     /* Album art support */
@@ -330,8 +351,11 @@ struct skin_albumart {
     unsigned char state; /* WPS_ALBUMART_NONE, _CHECK, _LOAD */
     bool reflect;        /* with its reflection under it: %Cr */
     /* %Cr(rows, strength): its rows, at most the default's, and its strength
-       at the top of 256 (a dark skin's stronger) */
-    unsigned char reflect_rows, reflect_alpha;
+       at the top of 256 (a dark skin's stronger); %Cr(rows, strength, fade):
+       at most SKIN_REFLECTION_ROWS_MAX, fading over fade rows as a stock
+       iPod classic's, else 0 for a fade to its foot */
+    unsigned char reflect_rows, reflect_alpha, reflect_fade;
+    OFFSETTYPE(struct skin_reflection_strip *) strip;
 
     int draw_handle;
 };

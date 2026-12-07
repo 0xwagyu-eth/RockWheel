@@ -142,7 +142,13 @@ def ground():
     return g
 
 
-NOTE_ROWS = (24, 206)        # Classic's Now Playing between its status bar and its bar
+# Now Playing's cover: its space of 136 at (9, 33), where the firmware turns it as stock's (ui_theme.c
+# classic7g_angle); Classic's, whose note on its tile is the placeholder, at (12, 41)
+NP_COVER = (9, 33, 136)
+CLASSIC_COVER = (12, 41)
+NP_SPILL = 12               # how far past the space a turned cover goes (skin_display.c ART_SPILL)
+# its reflection: 0.51 of the cover at its top, fading as stock's over 74 rows to the screen's foot (%Cr)
+NP_REFLECTION = (80, 130, 74)
 
 
 def backdrops():
@@ -152,13 +158,18 @@ def backdrops():
     wide = np.full((H, W, 3), 255.0)
     wide[:BAR] = A.title_bar(W)
     write16('Wide Backdrop.bmp', wide)
-    # Now Playing's: Classic's note on its tile where a cover goes, with its reflection, which the firmware
-    # draws as the cover when there is none (skin_display.c draw_backdrop_placeholder()); the bar's track and
-    # its reflection
+    # Now Playing's: Classic's note on its tile where a cover goes, which the firmware draws as the cover when
+    # there is none, turned and with its reflection (skin_display.c draw_backdrop_placeholder()). Under it the
+    # ground alone: the firmware draws the cover's reflection into this picture there, under the times and the
+    # views' bars, which draw their own track (Bar Track.bmp)
     classic = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', 'iClassic_bg.bmp'))
                          .convert('RGB')).astype(float)
-    wide[NOTE_ROWS[0]:NOTE_ROWS[1], :PANE] = classic[NOTE_ROWS[0]:NOTE_ROWS[1], :PANE]
-    wide[A.NP_BAR_Y:A.NP_BAR_Y + A.NP_BAR_ROWS, A.NP_BAR_X0:A.NP_BAR_X1] = A.np_bar(False)
+    nx, ny, n = NP_COVER
+    cx, cy = CLASSIC_COVER
+    # its RGB565 values as floats that write16's dither keeps, wherever the tile goes
+    tile = classic[cy:cy + n, cx:cx + n].astype(int)
+    levels = np.stack([tile[..., 0] >> 3, tile[..., 1] >> 2, tile[..., 2] >> 3], -1)
+    wide[ny:ny + n, nx:nx + n] = levels * (255.0 / np.array([31, 63, 31]))
     write16('Now Playing.bmp', wide)
 
 
@@ -296,9 +307,10 @@ def pane_pictures(natural_earth):
 
 
 def np_pictures():
+    # the bar's fill and its track, each with its reflection, which the bars of the views draw over the
+    # cover's reflection
     write16('Bar Fill.bmp', A.np_bar(True), A.NP_BAR_X0, A.NP_BAR_Y)
-    write16('Bar Blank.bmp', np.full((A.NP_BAR_ROWS, A.NP_BAR_X1 - A.NP_BAR_X0, 3), 255.0),
-            A.NP_BAR_X0, A.NP_BAR_Y)
+    write16('Bar Track.bmp', A.np_bar(False), A.NP_BAR_X0, A.NP_BAR_Y)
 
 
 def bmp_size(name):
@@ -487,7 +499,8 @@ def wps():
             '# Classic (7G)\'s Now Playing: Classic\'s (themes/iClassic-Square, CC BY-SA 3.0, after',
             '# Humberto Santana\'s iClassic Square), its texts, views and pictures, with this theme\'s title',
             '# bar and a stock iPod classic\'s bar: x 54-265, its body on rows 207-220, its reflection under',
-            '# it; the times in Inter Bold 18 beside it']
+            '# it; the times in Inter Bold 18 beside it. The cover turned as stock\'s, its reflection to the',
+            '# screen\'s foot under the times and the bar; no large cover\'s view']
     s = replace_once(s, '%X(iClassic_bg.bmp)', '%X(Now Playing.bmp)')
     # an explicit song's E badge after its name, scrolling or still (%iE); still, a name too long ends in "…"
     # before it (%nx)
@@ -506,12 +519,15 @@ def wps():
     t = 210 - TIMES.cap_top() - A.NP_BAR_Y       # the times' capitals from row 210, as stock's
     times = font_number(s, TIMES)
     bw = A.NP_BAR_X1 - A.NP_BAR_X0
+    # each view's bar draws its track over the cover's reflection, which runs under it
     s = replace_once(s, '%Vl(pb,0,206,320,23,2)%Vf(000000)\n%pb(58,0,204,23,PB.bmp,times,0,inset,8,14)\n'
                         '%xA(PB.bmp)\n',
-                     '%%Vl(pb,0,%d,320,%d,%d)%%Vf(000000)\n%%pb(%d,0,%d,%d,Bar Fill.bmp,times,%d,inset,8,14)\n'
+                     '%%xl(track,Bar Track.bmp,0,0)\n'
+                     '%%Vl(pb,0,%d,320,%d,%d)%%Vf(000000)\n'
+                     '%%pb(%d,0,%d,%d,Bar Fill.bmp,backdrop,track,times,%d,inset,8,14)\n'
                      % (A.NP_BAR_Y, A.NP_BAR_ROWS, times, A.NP_BAR_X0, bw, A.NP_BAR_ROWS, t))
     s = replace_once(s, '%Vl(volume,51,206,218,23,-)\n%pv(7,0,204,23,PB.bmp)',
-                     '%%Vl(volume,%d,%d,%d,%d,-)\n%%pv(7,0,%d,%d,Bar Fill.bmp)'
+                     '%%Vl(volume,%d,%d,%d,%d,-)\n%%pv(7,0,%d,%d,Bar Fill.bmp,backdrop,track)'
                      % (A.NP_BAR_X0 - 7, A.NP_BAR_Y, bw + 14, A.NP_BAR_ROWS, bw, A.NP_BAR_ROWS))
     s = replace_once(s, '%Vl(volume,273,203,21,21,-)', '%Vl(volume,277,203,21,21,-)')
     s = replace_once(s, '%Vl(volume,34,204,13,19,-)', '%Vl(volume,30,204,13,19,-)')
@@ -519,25 +535,46 @@ def wps():
     s = replace_once(s, '%Vl(scrub,0,206,320,23,2)%Vf(000000)\n'
                         '%pb(58,0,204,23,PB.bmp,slider,K,slidercentre,times,0,inset,8,14)',
                      '%%Vl(scrub,0,%d,320,%d,%d)%%Vf(000000)\n'
-                     '%%pb(%d,0,%d,%d,Bar Fill.bmp,slider,K,slidercentre,times,%d,inset,8,14)'
+                     '%%pb(%d,0,%d,%d,Bar Fill.bmp,backdrop,track,slider,K,slidercentre,times,%d,inset,8,14)'
                      % (A.NP_BAR_Y, A.NP_BAR_ROWS, times, A.NP_BAR_X0, bw, A.NP_BAR_ROWS, t))
     s = replace_once(s, '%Vl(chapter,12,225,296,13,2)', '%Vl(chapter,12,226,296,13,2)')
     s = replace_once(s, '%Vl(chapterscrub,48,225,224,13,2)', '%Vl(chapterscrub,48,226,224,13,2)')
     s = replace_once(s, '%Vl(hints,16,225,26,13,-)', '%Vl(hints,16,226,26,13,-)')
     s = replace_once(s, '%Vl(hints,278,225,26,13,-)', '%Vl(hints,278,226,26,13,-)')
-    # the rating's stars over a blank bar, 4 px further right in it
+    # the rating's stars in the bar's place, 4 px further right in it
     s = replace_once(s, '%xl(T,Stars.bmp,0,0,6)', '%xl(T,Stars.bmp,4,0,6)')
     s = replace_once(s, '%xl(t,Stars RTL.bmp,0,0,6)', '%xl(t,Stars RTL.bmp,4,0,6)')
     s = re.sub(r'%xl\((hs[lr]\d),(Half Star(?: RTL)?\.bmp),(\d+),3\)',
                lambda m: '%%xl(%s,%s,%d,3)' % (m.group(1), m.group(2), int(m.group(3)) + 4), s)
+    # over the cover's reflection, as stock's
     s = replace_once(s, '%Vl(rating,58,206,204,24,-)\n',
-                     '%%xl(blank,Bar Blank.bmp,0,0)\n%%Vl(rating,%d,%d,%d,%d,-)\n%%xd(blank)\n'
-                     % (A.NP_BAR_X0, A.NP_BAR_Y, bw, A.NP_BAR_ROWS))
-    s = replace_once(s, '%Vl(bigart,0,24,320,216,-)', '%%Vl(bigart,0,%d,320,%d,-)' % (BAR, H - BAR))
-    s = replace_once(s, '%Cl(60,8,200,200,c,c)', '%Cl(60,12,200,200,c,c)')
+                     '%%Vl(rating,%d,%d,%d,%d,-)\n' % (A.NP_BAR_X0, A.NP_BAR_Y, bw, A.NP_BAR_ROWS))
+    # the cover: its space, its reflection to the screen's foot, and the room round it cleared without a
+    # cover, above the reflection's rows, which the firmware keeps in the backdrop
+    nx, ny, n = NP_COVER
+    sx0, sy0 = max(nx - NP_SPILL, 0), max(ny - NP_SPILL, BAR)
+    s = replace_once(s, '# with its reflection under it, angled if the setting says\n%Cr\n',
+                     '# with its reflection under it to the screen\'s foot, fading as stock\'s, angled if the setting\n'
+                     '# says\n%%Cr(%d,%d,%d)\n' % NP_REFLECTION)
+    s = replace_once(s, '# 12 px round the cover\'s place, as far as a turned one goes, and the reflection\'s 22\n'
+                        '# rows under it; before the cover\'s viewport, which draws over it\n'
+                        '%Vl(spill,0,29,160,170,-)\n%Vl(info,12,41,136,136,-)\n',
+                     '# 12 px round the cover\'s place, as far as a turned one goes; before the cover\'s viewport,\n'
+                     '# which draws over it\n%%Vl(spill,%d,%d,%d,%d,-)\n%%Vl(info,%d,%d,%d,%d,-)\n'
+                     % (sx0, sy0, nx + n + NP_SPILL - sx0, ny + n - sy0, nx, ny, n, n))
+    # no album art view, as stock has none: no second %Cl, so the centre button skips it (wps.c)
+    s = replace_once(s, '# normal | scrubber | album art | lyrics | rating | speed\n',
+                     '# normal | scrubber | album art | lyrics | rating | speed; no album art here, as stock has\n'
+                     '# none: there is no second, large cover\n')
+    s = replace_once(s, '|%?C<%Vd(bigart)|%Vd(info)%Vd(pb)>|', '|%Vd(info)%Vd(pb)|')
+    s = replace_once(s, '# album art view: a second, large album art; the small one above is\n'
+                        '# hidden with the rest of the "info" viewports\n'
+                        '%xl(F,Art Mask.bmp,0,0)\n%xl(G,Art Mask.bmp,260,0)\n%Vl(bigart,0,24,320,216,-)\n'
+                        '# 200x200, the size Finder makes the covers in, so nothing is scaled, in the\n'
+                        '# middle of the rows under the status bar\n%Cl(60,8,200,200,c,c)\n%Cd%xd(F)%xd(G)\n', '')
     s = replace_once(s, '%Vl(lyrics,8,29,304,207,5)', '%%Vl(lyrics,8,%d,304,%d,5)' % (BAR + 5, H - BAR - 5))
     s = replace_once(s, '%Vl(speed,51,206,218,23,-)\n%kb(7,0,204,23,PB.bmp,mark,normal)',
-                     '%%Vl(speed,%d,%d,%d,%d,-)\n%%kb(7,0,%d,%d,Bar Fill.bmp,mark,normal)'
+                     '%%Vl(speed,%d,%d,%d,%d,-)\n%%kb(7,0,%d,%d,Bar Fill.bmp,backdrop,track,mark,normal)'
                      % (A.NP_BAR_X0 - 7, A.NP_BAR_Y, bw + 14, A.NP_BAR_ROWS, bw, A.NP_BAR_ROWS))
     s = replace_once(s, '%Vl(speed,30,207,17,12,-)', '%Vl(speed,26,207,17,12,-)')
     s = replace_once(s, '%Vl(speed,273,205,19,16,-)', '%Vl(speed,277,205,19,16,-)')
@@ -546,16 +583,50 @@ def wps():
 
 
 # Classic's Now Playing pictures this one draws as Classic does
-CLASSIC_PICTURES = ['Art Mask.bmp', 'Half Star RTL.bmp', 'Half Star.bmp', 'Pitch Faster.bmp', 'Pitch Normal.bmp',
-                    'Pitch Slower.bmp', 'Ratings RTL.bmp', 'Ratings.bmp', 'Repeat Icon.bmp', 'Scrub Hints.bmp',
-                    'Scrub Knob.bmp', 'Shuffle Icon.bmp', 'Stars RTL.bmp', 'Stars.bmp', 'Status Shuffle Albums.bmp',
-                    'Volume Left.bmp', 'Volume Lock.bmp', 'Volume Right.bmp']
+CLASSIC_PICTURES = ['Pitch Faster.bmp', 'Pitch Normal.bmp', 'Pitch Slower.bmp', 'Ratings RTL.bmp', 'Ratings.bmp',
+                    'Repeat Icon.bmp', 'Scrub Hints.bmp', 'Shuffle Icon.bmp',
+                    'Status Shuffle Albums.bmp', 'Volume Lock.bmp', 'Volume Right.bmp']
+# and those that lie over the cover's reflection, which Classic draws on its ground: their ink with alpha, so
+# that the reflection shows round them (unblended from the ground under each row, its first pixel)
+CLASSIC_OVER_REFLECTION = ['Half Star RTL.bmp', 'Half Star.bmp', 'Stars RTL.bmp', 'Stars.bmp', 'Volume Left.bmp']
+
+
+def unblended(rgb):
+    """(h, w, 3) uint8 drawn on a light ground, each row's at its first pixel: (h, w, 4) uint8, the ink with the
+    alpha that gives the picture back on that ground"""
+    p = rgb.astype(float)
+    ground = p[:, :1, :]
+    a = np.clip(1 - p.min(-1, keepdims=True) / np.maximum(ground.min(-1, keepdims=True), 1), 0, 1)
+    ink = np.where(a > 0, (p - ground * (1 - a)) / np.maximum(a, 1e-6), 0)
+    a = np.round(a * 255)
+    out = np.concatenate([np.clip(np.round(ink), 0, 255), a], -1).astype(np.uint8)
+    out[a[..., 0] < 3] = 0
+    return out
+
+
+def read_bmp32(path):
+    """a 32-bit BMP with alpha as (h, w, 4) uint8, top row first"""
+    import struct
+    b = open(path, 'rb').read()
+    offset = struct.unpack('<I', b[10:14])[0]
+    w, h = struct.unpack('<ii', b[18:26])
+    assert struct.unpack('<H', b[28:30])[0] == 32
+    px = np.frombuffer(b[offset:offset + w * abs(h) * 4], np.uint8).reshape(abs(h), w, 4)[..., [2, 1, 0, 3]]
+    return px[::-1] if h > 0 else px
 
 
 def classic_pictures():
     import shutil
     for name in CLASSIC_PICTURES:
         shutil.copyfile(os.path.join(CLASSIC, 'iClassic-Square', name), os.path.join(ART, name))
+    for name in CLASSIC_OVER_REFLECTION:
+        rgb = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', name)).convert('RGB'))
+        C5.write_bmp32(os.path.join(ART, name), [unblended(rgb)])
+    # the scrubber's knob as tall as the bar, which draws it in the bar's rows: transparent under Classic's
+    knob = read_bmp32(os.path.join(CLASSIC, 'iClassic-Square', 'Scrub Knob.bmp'))
+    tall = np.zeros((A.NP_BAR_ROWS, knob.shape[1], 4), np.uint8)
+    tall[:knob.shape[0]] = knob
+    C5.write_bmp32(os.path.join(ART, 'Scrub Knob.bmp'), [tall])
 
 
 # --- the firmware's glyphs ---------------------------------------------------------

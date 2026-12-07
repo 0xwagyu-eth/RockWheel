@@ -1777,11 +1777,13 @@ void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
         /* The ends of the place as the screen is beside it: from the backdrop,
            whole patterns of its dither away (16 px), which has the empty bar
            here. Without one the clears above and the bar's own leave them
-           plain. */
+           plain, as they do where the bar draws its own track (Classic
+           (7G)'s, over a reflection the backdrop has there). */
         const fb_data *backdrop = lcd_get_backdrop();
         const int away = (inset + 15) & ~15;
         const int top = vp->y + y, left = vp->x + pb->x;
-        if (backdrop && left >= away && left + pb->width + away <= LCD_WIDTH)
+        if (backdrop && !SKINOFFSETTOPTR(get_skin_buffer(gwps->data), pb->backdrop)
+            && left >= away && left + pb->width + away <= LCD_WIDTH)
         {
             display->bitmap_part(backdrop, left - away, top,
                                  STRIDE(SCREEN_MAIN, LCD_WIDTH, LCD_HEIGHT),
@@ -2368,6 +2370,18 @@ static void keep_album_art(int index, int handle)
 #define ART_SPILL   12  /* how far past the space a cover can go */
 
 #if LCD_DEPTH == 16
+/* Classic's, Modern's and Neo's; a theme's own in ui_theme.cover_angle */
+static const struct ui_cover_angle classic_angle = {
+    .near = ANGLE_NEAR, .far = ANGLE_FAR, .width = ANGLE_WIDTH,
+    .left = ANGLE_LEFT, .drop = ANGLE_DROP, .slope = 0,
+};
+
+static const struct ui_cover_angle *cover_angle(void)
+{
+    const struct ui_cover_angle *angle = ui_theme_current()->cover_angle;
+    return angle ? angle : &classic_angle;
+}
+
 /* a of 256 of one, the rest of the other */
 static fb_data mix_pixel(fb_data one, fb_data other, int a)
 {
@@ -2381,6 +2395,39 @@ static fb_data mix_pixel(fb_data one, fb_data other, int a)
 static fb_data cover_bg[LCD_HEIGHT];
 /* the reflection's strength of 256 at its top, of the cover being drawn */
 static int reflection_alpha;
+/* one that fades as a stock iPod classic's (%Cr's third number): its rows,
+   else 0 for the linear fade to the area's foot; its strength of 256 at
+   each whole row below a column's foot, none from the last on */
+static int reflection_fade;
+static int reflection_curve[SKIN_REFLECTION_ROWS_MAX + 2];
+
+/* (1 - t)^1.65 of 255 for t in 64ths: how a stock iPod classic's
+   reflection fades over its rows (measured in firmware 2.0.5's Now
+   Playing, 0.51 of the cover at its top) */
+static const unsigned char fade_curve[65] = {
+    255, 248, 242, 236, 229, 223, 217, 211, 205, 199, 193, 187, 181, 175, 170,
+    164, 159, 153, 148, 143, 137, 132, 127, 122, 117, 113, 108, 103, 99, 94,
+    90, 85, 81, 77, 73, 69, 65, 61, 58, 54, 51, 47, 44, 41, 37, 34, 31, 29,
+    26, 23, 21, 18, 16, 14, 12, 10, 8, 7, 5, 4, 3, 2, 1, 0, 0,
+};
+
+static void set_reflection_curve(int alpha, int fade)
+{
+    reflection_fade = fade;
+    for (int d = 0; d < (int)ARRAYLEN(reflection_curve); d++)
+    {
+        if (d >= fade)
+        {
+            reflection_curve[d] = 0;
+            continue;
+        }
+        /* in 256ths of the table's steps */
+        const int pos = d * 64 * 256 / fade;
+        const int i = pos >> 8, f = pos & 255;
+        const int q = (fade_curve[i] * (256 - f) + fade_curve[i + 1] * f) >> 8;
+        reflection_curve[d] = alpha * q / 255;
+    }
+}
 
 /* A column of the cover in the area's column px, from the source column sx:
    its top and height in 16.16 rows of the area, and its reflection under it,
@@ -2416,7 +2463,15 @@ static void draw_cover_column(const struct viewport *area, const fb_data *src,
             const long below = MAX(mid - bottom, 0);
             int sy = sh - 1 - (int)(((int64_t)below * rows) >> 32);
             sy = MAX(0, MIN(sy, sh - 1));
-            const int a = reflection_alpha * (fade - below) / fade;
+            int a;
+            if (reflection_fade)
+            {
+                const int i = below >> 16, f = (below >> 8) & 255;
+                a = i > SKIN_REFLECTION_ROWS_MAX ? 0
+                    : (reflection_curve[i] * (256 - f) + reflection_curve[i + 1] * f) >> 8;
+            }
+            else
+                a = reflection_alpha * (fade - below) / fade;
             if (a > 0)
                 under = mix_pixel(src[sy * stride + sx], bg, a);
         }
@@ -2436,12 +2491,145 @@ static void draw_cover_column(const struct viewport *area, const fb_data *src,
     }
 }
 
-/* Angled Cover, where the theme's cover turns: never in a theme whose cover is
-   flat (ui_theme.flat_cover), whatever the setting says from another theme */
-static bool cover_angled(void)
+/* Column c of pw of a turned cover: across the columns the nearness goes
+   from 1 to the angle's far, and the place on the cover with it, as a plane
+   in perspective has them: s * far / near of the way across, its height
+   near of the left edge's, and its middle on the line from the left edge's
+   to the right one's. The place in the source, the column's top and height
+   in 16.16 rows of the area */
+static void angled_column(const struct ui_cover_angle *angle, int c, int pw,
+                          int near_h, long middle, int sw,
+                          int *sx, long *top, long *col_h)
 {
-    return global_settings.angled_cover && !ui_theme_current()->flat_cover;
+    const long s16 = ((long)c << 16) / pw + (32768 / pw);
+    const long near = 65536 - (((256 - angle->far) * s16) >> 8);
+    *sx = MIN((int)(((int64_t)s16 * angle->far * sw) / ((int64_t)near * 256)), sw - 1);
+    *col_h = (long)near_h * near;
+    *top = middle + ((angle->slope * s16) >> 4) - *col_h / 2;
 }
+
+#if LCD_STRIDEFORMAT != VERTICAL_STRIDE
+/* A reflection that runs on under the skin's other viewports (struct
+   skin_reflection_strip): drawn into the WPS's backdrop where that has its
+   ground's colour, so that the times' lines, the bar's and whatever else is
+   cleared there each second show it as the backdrop. The backdrop is the
+   one this skin alone loaded (a picture of its own), and shown: the copy
+   Cover Colours tints is left alone, and the reflection then goes as the
+   viewports over it are cleared. Its bits of the ground are read once as
+   the backdrop is loaded, and the ground is put back in them where the
+   cover goes: the viewport it is in hidden, as by the lyrics view, or the
+   cover cleared */
+static bool strip_ground(const struct skin_reflection_strip *strip, int x, int y)
+{
+    return strip->mask[y][x >> 3] & (1 << (x & 7));
+}
+
+static struct skin_reflection_strip *cover_strip(struct gui_wps *gwps,
+                                                 const struct skin_albumart *aa)
+{
+    struct wps_data *data = gwps->data;
+    if (gwps->display->screen_type != SCREEN_MAIN
+        || data != skin_get_gwps(WPS, SCREEN_MAIN)->data)
+        return NULL;
+    return SKINOFFSETTOPTR(get_skin_buffer(data), aa->strip);
+}
+
+/* the backdrop's ground again, where it had it */
+static void strip_clear(struct gui_wps *gwps, struct skin_reflection_strip *strip)
+{
+    if (!strip || !strip->drawn)
+        return;
+    strip->drawn = false;
+    fb_data *backdrop = (fb_data *)skin_backdrop_buffer(gwps->data->backdrop_id);
+    if (!backdrop)
+        return;
+    for (int r = 0; r < strip->height; r++)
+    {
+        fb_data *row = backdrop + (strip->y + r) * LCD_FBWIDTH + strip->x;
+        for (int c = 0; c < strip->width; c++)
+            if (strip_ground(strip, c, r))
+                row[c] = strip->ground[r];
+    }
+}
+
+/* The strip of the area from the screen's row y0 to the area's foot, ready
+   for the cover in vp: its bits, and the ground of its rows in cover_bg,
+   which its reflection is mixed with. NULL, the backdrop's ground put back,
+   where it can't be drawn into */
+static struct skin_reflection_strip *strip_ready(struct gui_wps *gwps,
+                                                 const struct skin_albumart *aa,
+                                                 const struct viewport *vp,
+                                                 const struct viewport *area,
+                                                 int y0, fb_data **backdrop)
+{
+    struct skin_reflection_strip *strip = cover_strip(gwps, aa);
+    if (!strip)
+        return NULL;
+    const int x = area->x, width = MIN(area->width, LCD_WIDTH - area->x);
+    const int y = MAX(y0, area->y);
+    const int height = MIN(area->y + area->height - y, SKIN_REFLECTION_ROWS_MAX);
+    *backdrop = skin_backdrop_own_buffer(gwps->data->backdrop_id);
+    if (width <= 0 || height <= 0 || !*backdrop || lcd_get_backdrop() != *backdrop)
+    {
+        strip_clear(gwps, strip);
+        return NULL;
+    }
+    if (strip->built && (strip->x != x || strip->y != y || strip->width != width
+                         || strip->height != height))
+    {
+        /* elsewhere, as with Angled Cover set: its bits read anew */
+        strip_clear(gwps, strip);
+        strip->built = false;
+    }
+    if (!strip->built)
+    {
+        /* the ground as beside the cover, where cover_bg is read */
+        const int bx = MAX(x - 2, 1);
+        strip->x = x;
+        strip->y = y;
+        strip->width = width;
+        strip->height = height;
+        memset(strip->mask, 0, sizeof(strip->mask));
+        for (int r = 0; r < height; r++)
+        {
+            const fb_data *row = *backdrop + (y + r) * LCD_FBWIDTH;
+            strip->ground[r] = row[bx];
+            for (int c = 0; c < width; c++)
+                if (row[x + c] == strip->ground[r])
+                    strip->mask[r][c >> 3] |= 1 << (c & 7);
+        }
+        strip->built = true;
+    }
+    for (int r = 0; r < height; r++)
+        cover_bg[y - area->y + r] = strip->ground[r];
+    strip->vp_x = vp->x;
+    strip->vp_y = vp->y;
+    strip->vp_width = vp->width;
+    strip->vp_height = vp->height;
+    return strip;
+}
+
+/* the reflection just drawn in the strip's rows, into the backdrop where
+   that has its ground, and the backdrop's own pixels elsewhere, as the
+   bar's track */
+static void strip_store(struct skin_reflection_strip *strip, fb_data *backdrop,
+                        const struct viewport *area)
+{
+    for (int r = 0; r < strip->height; r++)
+    {
+        fb_data *fb = area->buffer->get_address_fn(strip->x, strip->y + r);
+        fb_data *bd = backdrop + (strip->y + r) * LCD_FBWIDTH + strip->x;
+        for (int c = 0; c < strip->width; c++)
+        {
+            if (strip_ground(strip, c, r))
+                bd[c] = fb[c];
+            else
+                fb[c] = bd[c];
+        }
+    }
+    strip->drawn = true;
+}
+#endif /* LCD_STRIDEFORMAT != VERTICAL_STRIDE */
 
 /* the reflection's room round the space (x, y, w, h) of vp: under the status
    line, whose hairline Neo's cover is 12 rows under */
@@ -2466,6 +2654,9 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
     if (aa->reflect && w > 1 && h > 1)
     {
         reflection_alpha = aa->reflect_alpha;
+        reflection_fade = 0;
+        if (aa->reflect_fade)
+            set_reflection_curve(aa->reflect_alpha, aa->reflect_fade);
         struct viewport *vp = display->set_viewport(NULL);
         display->set_viewport(vp);
         /* the space with room around it, and the reflection under it */
@@ -2477,6 +2668,34 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
         const int bx = MAX(area.x - 2, 1);
         for (int r = 0; r < area.height; r++)
             cover_bg[r] = *(fb_data *)vp->buffer->get_address_fn(bx, area.y + r);
+
+        const bool angled = ui_theme_angled_cover();
+        const struct ui_cover_angle *angle = cover_angle();
+        const int near_h = h * angle->near / 256;
+        const int pw = near_h * angle->width / 256;
+        const long middle = ((long)(ay + angle->drop) << 16) + ((long)h << 15);
+#if LCD_STRIDEFORMAT != VERTICAL_STRIDE
+        /* a reflection that runs on under the other viewports: from the
+           lowest foot of the cover's columns, the first or the last turned,
+           and not into the space, which a placeholder is read from */
+        struct skin_reflection_strip *strip = NULL;
+        fb_data *backdrop = NULL;
+        if (aa->reflect_fade)
+        {
+            long foot = (long)(ay + MIN(h, sh)) << 16;
+            if (angled && pw > 0)
+            {
+                int sx;
+                long top, col_h;
+                angled_column(angle, 0, pw, near_h, middle, sw, &sx, &top, &col_h);
+                foot = top + col_h;
+                angled_column(angle, pw - 1, pw, near_h, middle, sw, &sx, &top, &col_h);
+                foot = MAX(foot, top + col_h);
+            }
+            const int y0 = MAX(area.y + (int)((foot + 65535) >> 16), vp->y + y + h);
+            strip = strip_ready(gwps, aa, vp, &area, y0, &backdrop);
+        }
+#endif
         display->set_viewport(&area);
         for (int r = 0; r < area.height; r++)
         {
@@ -2484,25 +2703,15 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
             display->hline(0, area.width - 1, r);
         }
 
-        if (cover_angled())
+        if (angled)
         {
-            const int near_h = h * ANGLE_NEAR / 256;
-            const int pw = near_h * ANGLE_WIDTH / 256;
-            const int left = ax - ANGLE_LEFT;
-            const long middle = ((long)(ay + ANGLE_DROP) << 16) + ((long)h << 15);
+            const int left = ax - angle->left;
             for (int c = 0; c < pw; c++)
             {
-                /* Across the columns the nearness goes from 1 to ANGLE_FAR,
-                   and the place on the cover with it, as a plane in
-                   perspective has them: s * ANGLE_FAR / near of the way
-                   across, its height near of the left edge's, in 16.16 */
-                const long s16 = ((long)c << 16) / pw + (32768 / pw);
-                const long near = 65536 - (((256 - ANGLE_FAR) * s16) >> 8);
-                const int sx = MIN((int)(((int64_t)s16 * ANGLE_FAR * sw)
-                                         / ((int64_t)near * 256)), sw - 1);
-                const long col_h = (long)near_h * near;
-                draw_cover_column(&area, src, stride, sx, sh, left + c,
-                                  middle - col_h / 2, col_h);
+                int sx;
+                long top, col_h;
+                angled_column(angle, c, pw, near_h, middle, sw, &sx, &top, &col_h);
+                draw_cover_column(&area, src, stride, sx, sh, left + c, top, col_h);
             }
         }
         else
@@ -2516,6 +2725,10 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
             line_round_top_corners(display, ax, ay, MIN(w, sw),
                                    ui_metric(UI_METRIC_COVER_RADIUS));
         }
+#if LCD_STRIDEFORMAT != VERTICAL_STRIDE
+        if (strip)
+            strip_store(strip, backdrop, &area);
+#endif
         display->set_foreground(vp->fg_pattern);
         display->set_viewport(vp);
         return;
@@ -2537,6 +2750,9 @@ static void clear_cover_reflection(struct gui_wps *gwps, struct skin_albumart *a
     struct screen *display = gwps->display;
     if (!aa->reflect)
         return;
+#if LCD_STRIDEFORMAT != VERTICAL_STRIDE
+    strip_clear(gwps, cover_strip(gwps, aa));
+#endif
     struct viewport *vp = display->set_viewport(NULL);
     struct viewport area;
     cover_area(vp, aa, x, y, w, h, &area);
@@ -2547,6 +2763,24 @@ static void clear_cover_reflection(struct gui_wps *gwps, struct skin_albumart *a
     display->set_viewport(vp);
 #else
     (void)gwps; (void)aa; (void)x; (void)y; (void)w; (void)h;
+#endif
+}
+
+void skin_cover_hidden(struct gui_wps *gwps, const struct viewport *vp)
+{
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+    struct wps_data *data = gwps->data;
+    for (int i = 0; i < 2; i++)
+    {
+        struct skin_albumart *aa = SKINOFFSETTOPTR(get_skin_buffer(data),
+                                        i ? data->albumart2 : data->albumart);
+        struct skin_reflection_strip *strip = aa ? cover_strip(gwps, aa) : NULL;
+        if (strip && strip->drawn && strip->vp_x == vp->x && strip->vp_y == vp->y
+            && strip->vp_width == vp->width && strip->vp_height == vp->height)
+            strip_clear(gwps, strip);
+    }
+#else
+    (void)gwps; (void)vp;
 #endif
 }
 

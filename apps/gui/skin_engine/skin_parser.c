@@ -1650,10 +1650,24 @@ static int parse_albumart_reflect(struct skin_element *element,
     aa->reflect = true;
     if (element->params_count >= 2)
     {
-        /* no further than the space under a cover goes */
-        aa->reflect_rows = MIN(MAX(get_param(element, 0)->data.number, 0),
-                               SKIN_REFLECTION_ROWS);
+        /* no further than the space under a cover goes, or the room of one
+           that fades as a stock iPod classic's */
+        const int most = element->params_count >= 3 ? SKIN_REFLECTION_ROWS_MAX
+                                                    : SKIN_REFLECTION_ROWS;
+        aa->reflect_rows = MIN(MAX(get_param(element, 0)->data.number, 0), most);
         aa->reflect_alpha = MIN(MAX(get_param(element, 1)->data.number, 0), 255);
+    }
+    if (element->params_count >= 3)
+    {
+        aa->reflect_fade = MIN(MAX(get_param(element, 2)->data.number, 1),
+                               SKIN_REFLECTION_ROWS_MAX);
+#if LCD_DEPTH == 16
+        struct skin_reflection_strip *strip = skin_buffer_alloc(sizeof(*strip));
+        if (!strip)
+            return WPS_ERROR_INVALID_PARAM;
+        memset(strip, 0, sizeof(*strip));
+        aa->strip = PTRTOSKINOFFSET(skin_buffer, strip);
+#endif
     }
     return 0;
 }
@@ -1684,6 +1698,8 @@ static int parse_albumart_load(struct skin_element* element,
     aa->reflect = false;
     aa->reflect_rows = SKIN_REFLECTION_ROWS;
     aa->reflect_alpha = SKIN_REFLECTION_ALPHA;
+    aa->reflect_fade = 0;
+    aa->strip = PTRTOSKINOFFSET(skin_buffer, NULL);
 
     /* if we got here, we parsed everything ok .. ! */
     if (aa->width < 0)

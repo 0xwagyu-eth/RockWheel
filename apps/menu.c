@@ -183,6 +183,7 @@ static const struct {
     { &global_settings.cover_colours, LANG_HINT_COVER_COLOURS },
     { &global_settings.status_icons, LANG_HINT_STATUS_ICONS },
     { &global_settings.angled_cover, LANG_HINT_ANGLED_COVER },
+    { &global_settings.angled_cover_7g, LANG_HINT_ANGLED_COVER },
 #endif
 #ifdef HAVE_MOVING_COVER
     { &global_settings.moving_cover, LANG_HINT_MOVING_COVER },

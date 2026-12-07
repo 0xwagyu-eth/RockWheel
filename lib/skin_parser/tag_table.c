@@ -300,8 +300,10 @@ static const struct tag_info legal_tags[] =
        if the setting says, as Now Playing on a stock iPod has it. With the
        reflection's rows and its strength of 256 at its top, the theme's own:
        only with Angled Cover, its corners square, and plain without, as
-       without the tag */
-    TAG(SKIN_TOKEN_ALBUMART_REFLECT,      "Cr" , "|II", 0|NOBREAK),
+       without the tag. A third number, the rows over which it fades as a
+       stock iPod classic's does, has it run on under the skin's other
+       viewports (skin_display.c draw_cover()) */
+    TAG(SKIN_TOKEN_ALBUMART_REFLECT,      "Cr" , "|III", 0|NOBREAK),
     TAG(SKIN_TOKEN_ALBUMART_LOAD,         "Cl" , "[iP][iP][iP][iP]|ss", 0|NOBREAK),
     TAG(SKIN_TOKEN_ALBUMART_DISPLAY,      "Cd" , "", SKIN_REFRESH_STATIC),
     TAG(SKIN_TOKEN_ALBUMART_FOUND,        "C" , "", SKIN_REFRESH_STATIC),

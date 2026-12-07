@@ -1352,6 +1352,9 @@ struct user_settings
        the two as Appearance lists it, and not saved */
     int scrollbar_look;
     int scrollbar_row;
+    /* Classic (7G)'s Angled Cover (ui_theme.own_angled_cover), on at first
+       as a stock iPod classic turns the cover; angled_cover the others' */
+    bool angled_cover_7g;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

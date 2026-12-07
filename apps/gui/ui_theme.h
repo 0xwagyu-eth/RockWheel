@@ -518,6 +518,18 @@ struct ui_theme_look {
     const struct ui_scrollbar_steps *scrollbar_steps;
 };
 
+/* Now Playing's cover turned with Angled Cover (skin_display.c draw_cover()):
+   of 256, the left edge's height to the space's, the right edge's to the
+   left one's, and how wide it is turned to the left edge's height; in
+   pixels, the left edge out of the space towards the screen's edge and its
+   middle below the space's; in 16ths of a pixel, the right edge's middle
+   below the left one's */
+struct ui_cover_angle {
+    short near, far, width;
+    short left, drop;
+    short slope;
+};
+
 struct ui_theme {
     struct ui_theme_look look[2]; /* light, dark */
     const char *list_font; /* the name the "font" setting has for font[UI_FONT_LIST] */
@@ -532,6 +544,11 @@ struct ui_theme {
        neutral greys */
     bool cover_tone;
     bool flat_cover;       /* Now Playing's cover is never turned: no Angled Cover row */
+    /* Angled Cover is a setting of its own, angled_cover_7g, on at first as
+       a stock iPod classic turns the cover: its row in the other's place */
+    bool own_angled_cover;
+    /* how its cover is turned; NULL for Classic's */
+    const struct ui_cover_angle *cover_angle;
     const char *font[UI_FONT_COUNT]; /* files, with their folder */
     short metric[UI_METRIC_COUNT];
     unsigned scrollbar_thumb[UI_SCROLLBAR_THUMB_STEPS]; /* across it */
@@ -651,6 +668,9 @@ const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void);
 /* whether the theme's thumb fades (UI_METRIC_SCROLLBAR_FADE in its table,
    whatever kind Scrollbar has): its Scrollbar row is of the kinds */
 bool ui_theme_scrollbar_kinds(void);
+/* whether Now Playing's cover is turned: by the theme's own Angled Cover
+   where it has one (own_angled_cover), never where its cover is flat */
+bool ui_theme_angled_cover(void);
 /* Now Playing's tone in a theme that has one: the hue of the playing
    track's cover on the whole screen, its surfaces and small text tinted with
    or without Tinted Background; a negative hue for the user's colour again.

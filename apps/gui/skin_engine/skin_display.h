@@ -89,6 +89,10 @@ void draw_album_art(struct gui_wps *gwps, struct skin_albumart *aa,
    (not whole) its images are left as they are. Its corners are the cover's */
 bool skin_cover_placeholder(struct gui_wps *gwps, const struct viewport *vp,
                             bool whole);
+/* the viewport vp hidden: if Now Playing's cover with a reflection drawn into
+   the backdrop under the other viewports (%Cr's fade) was in it, the
+   backdrop's ground again there, so that the view in its place shows none */
+void skin_cover_hidden(struct gui_wps *gwps, const struct viewport *vp);
 #endif
 
 #endif

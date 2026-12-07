@@ -125,6 +125,16 @@ static const struct ui_scrollbar_steps classic5g_scrollbar = {
 #define CLASSIC7G_SKIN     "Classic-7G"
 #define CLASSIC7G_BACKDROP BACKDROP_DIR "/Classic7G_bd.bmp"
 
+/* Now Playing's cover turned as firmware 2.0.5 turns it, in its skin's
+   space of 136 at (9, 33): the left edge x 9 from y 32.8 to 168.7, the right
+   one x 146 from 43.2 to 162.9, 0.88 of the left one's height and its middle
+   2.3 px lower (measured in the emulator's frames) */
+static const struct ui_cover_angle classic7g_angle = {
+    .near = 256, .far = 225, .width = 258,
+    .left = 0, .drop = 0,
+    .slope = 37,
+};
+
 /* Classic (7G)'s look, a stock iPod classic's colours measured in firmware
    2.0.5's screens: the dark one too until it has one of its own */
 #define CLASSIC7G_LOOK \
@@ -579,8 +589,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        The main menu's pane as stock's (themes/Classic-7G), the list's shadow
        over it as Classic's; its Now Playing pane a small cover, the skin's
        alone. A setting's value in stock's blue; no Colour row, nor colours
-       of the cover. Now Playing's cover flat as yet. Its dark look is its
-       light one (CLASSIC7G_LOOK) */
+       of the cover. Now Playing's cover turned as stock's, with an Angled
+       Cover of its own that is on at first. Its dark look is its light one
+       (CLASSIC7G_LOOK) */
     [UI_THEME_CLASSIC_7G] = {
         .look = {
             CLASSIC7G_LOOK,
@@ -588,7 +599,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
         .list_font = UI_CLASSIC_FONT,
         .selector_bevel = true,
-        .flat_cover = true,
+        .own_angled_cover = true,
+        .cover_angle = &classic7g_angle,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
@@ -2271,6 +2283,15 @@ const struct ui_scrollbar_steps *ui_theme_scrollbar_steps(void)
 bool ui_theme_scrollbar_kinds(void)
 {
     return ui_theme_current()->metric[UI_METRIC_SCROLLBAR_FADE];
+}
+
+bool ui_theme_angled_cover(void)
+{
+    const struct ui_theme *theme = ui_theme_current();
+    if (theme->flat_cover)
+        return false;
+    return theme->own_angled_cover ? global_settings.angled_cover_7g
+                                   : global_settings.angled_cover;
 }
 
 void ui_theme_set_accent(int colour)

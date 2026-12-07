@@ -230,19 +230,35 @@ static int status_icons_callback(int action,
 }
 MENUITEM_SETTING_SHARED(status_icons_item, &global_settings.status_icons,
                         status_icons_callback);
-/* not in a theme whose skin never turns the cover */
+/* not in a theme whose skin never turns the cover, nor in one with an
+   Angled Cover of its own, whose row is the next */
 static int angled_cover_callback(int action,
                                  const struct menu_item_ex *this_item,
                                  struct gui_synclist *this_list)
 {
     (void)this_item;
     (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && ui_theme_current()->flat_cover)
+    if (action == ACTION_REQUEST_MENUITEM
+        && (ui_theme_current()->flat_cover || ui_theme_current()->own_angled_cover))
         return ACTION_EXIT_MENUITEM;
     return action;
 }
 MENUITEM_SETTING_SHARED(angled_cover_item, &global_settings.angled_cover,
                         angled_cover_callback);
+/* Classic (7G)'s, under the same name in its place */
+static int angled_cover_7g_callback(int action,
+                                    const struct menu_item_ex *this_item,
+                                    struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM
+        && (ui_theme_current()->flat_cover || !ui_theme_current()->own_angled_cover))
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING_SHARED(angled_cover_7g_item, &global_settings.angled_cover_7g,
+                        angled_cover_7g_callback);
 #endif
 MENUITEM_SETTING(np_rating_item, &global_settings.np_rating, NULL);
 MENUITEM_SETTING(half_stars_item, &global_settings.half_stars, NULL);
@@ -457,6 +473,7 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
           &appearance_group_now_playing,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
           &cover_colours_item, &status_icons_item, &angled_cover_item,
+          &angled_cover_7g_item,
 #endif
           &np_rating_item, &half_stars_item, &np_format_item, &volume_number_item,
           );
