@@ -59,6 +59,8 @@ static void put_text(struct screen *display, int x, int y, struct line_desc *lin
 static void draw_chevron(struct screen *display, int y, struct line_desc *line);
 static void draw_speaker(struct screen *display, int y, struct line_desc *line);
 static void draw_value(struct screen *display, int y, struct line_desc *line);
+static bool has_value(struct screen *display, const struct line_desc *line);
+static int value_right(struct screen *display, const struct line_desc *line);
 static int decoration_width(struct screen *display, const struct line_desc *line);
 static bool glyph_ink(int font, ucschar_t ch, int *top, int *bottom);
 /* the explicit badge (line_desc.badge) for the text of a viewport */
@@ -1420,9 +1422,17 @@ static void draw_chevron(struct screen *display, int y, struct line_desc *line)
         /* on a row not selected, which only the theme with one on every
            row has, the list's ground is there already */
         if (selected || !ui_metric(UI_METRIC_CHEVRON_ALL))
-            style_strip(display, x - (ui_metric(UI_METRIC_ROW_RIGHT) ?
-                                      ui_metric(UI_METRIC_ROW_RIGHT_GAP) - 2
-                                      : CHEVRON_MARGIN), y, line);
+        {
+            int strip = x - (ui_metric(UI_METRIC_ROW_RIGHT) ?
+                             ui_metric(UI_METRIC_ROW_RIGHT_GAP) - 2
+                             : CHEVRON_MARGIN);
+            /* never over the value, which is drawn first: the gap less two
+               left of Modern's chevron would be two columns inside the
+               value beside it */
+            if (has_value(display, line))
+                strip = MAX(strip, value_right(display, line));
+            style_strip(display, strip, y, line);
+        }
         if (ui_metric(UI_METRIC_ROW_RIGHT))
             display->set_foreground(coloured(line, STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT) ?
                                     on_selection(line) : ui_colour(UI_COLOUR_QUIET));
@@ -1491,6 +1501,19 @@ static int row_right(struct screen *display, const struct line_desc *line,
 }
 #endif
 
+/* the column the value at the row's end ends before */
+static int value_right(struct screen *display, const struct line_desc *line)
+{
+    int right = display->getwidth() - CHEVRON_MARGIN;
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    if (line->style & STYLE_CHEVRON)
+        right -= CHEVRON_W + CHEVRON_MARGIN;
+    if (ui_metric(UI_METRIC_ROW_RIGHT))
+        right = row_right(display, line, false);
+#endif
+    return right;
+}
+
 /* The speaker of the song playing at the right end of its line, as on a stock
    iPod: in the blue of the selection's end on the list, and as the selection's
    text on it, on a strip of the line's own background, which goes on under
@@ -1539,13 +1562,7 @@ static void draw_value(struct screen *display, int y, struct line_desc *line)
 {
     if (!has_value(display, line))
         return;
-    int right = display->getwidth() - CHEVRON_MARGIN;
-#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-    if (line->style & STYLE_CHEVRON)
-        right -= CHEVRON_W + CHEVRON_MARGIN;
-    if (ui_metric(UI_METRIC_ROW_RIGHT))
-        right = row_right(display, line, false);
-#endif
+    const int right = value_right(display, line);
     const int height = line->height == -1 ? display->getcharheight() : line->height;
     struct viewport *vp = *display->current_viewport;
     const int name_font = vp->font;
