@@ -828,6 +828,15 @@ static int cover_flow_screen(void *param)
 #endif
     if (nav_from_wps)
         plugin_load_keep_screen();
+#ifdef ITUNESDB_HAVE_ART
+    /* from a list beside the pane in a theme whose slides split there, as a
+       stock iPod classic's: its screen kept, which Cover Flow slides off */
+    else if (!at && ui_theme_split_slide() && menu_cover_pane_shown())
+    {
+        at = ITUNESDB_COVER_FLOW_SLIDE;
+        plugin_load_slide_off();
+    }
+#endif
     const int ret = cover_flow(at);
     switch (ret)
     {

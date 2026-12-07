@@ -24,6 +24,7 @@
 #include "misc.h"
 #include "plugin.h"
 #include "transition.h"
+#include "ui_theme.h"
 #include "skin_engine/menu_cover.h"
 
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE && !defined(BOOTLOADER)
@@ -158,6 +159,39 @@ static const fb_data *pic_row(const fb_data *pic, int y)
     return pic + (y < top ? rows + y : y - top) * LCD_WIDTH;
 }
 
+/* A list beside the panel and one of the whole width, in a theme whose slides
+   split at the panel's edge as a stock iPod classic's (ui_theme_split_slide()),
+   title rows and all, u of the width come. Forward, to the wide list: the new
+   screen comes from the right over the panel and, once past its edge, pushes
+   the old list off to the left. Back, to the narrow one: the panel comes from
+   the right over the wide list to its edge, then the new list comes from the
+   left, pushing the old one on under the panel */
+static void split_draw(int edge, int u)
+{
+    for (int y = 0; y < LCD_HEIGHT; y++)
+    {
+        fb_data *dst = row(y);
+        const fb_data *o = pic_row(old_pic, y);
+        const fb_data *n = pic_row(new_pic, y);
+        if (pending_dir == TRANSITION_FORWARD)
+        {
+            const int new_left = LCD_WIDTH - u;
+            const int pushed = MAX(edge - new_left, 0);
+            memcpy(dst, o + pushed, new_left * sizeof(fb_data));
+            memcpy(dst + new_left, n, u * sizeof(fb_data));
+        }
+        else
+        {
+            const int panel_left = MAX(edge, LCD_WIDTH - u);
+            const int list_end = MAX(u - (LCD_WIDTH - edge), 0);
+            memcpy(dst, n + edge - list_end, list_end * sizeof(fb_data));
+            memcpy(dst + list_end, o, (panel_left - list_end) * sizeof(fb_data));
+            memcpy(dst + panel_left, n + edge,
+                   (LCD_WIDTH - panel_left) * sizeof(fb_data));
+        }
+    }
+}
+
 /* How much of the width moves: a list beside the theme's panel, which stays as a
    stock iPod's does, or all of it */
 static int slide_width(void)
@@ -264,14 +298,21 @@ void transition_run(void)
     const bool new_wps = get_current_activity() == ACTIVITY_WPS;
     const bool still = old_wps != new_wps;
     moving.on = false;
-    if (!still)
+    /* split at the panel's edge forward to the wider list and back to the
+       narrower one; the other way round the bar moves, as in the other
+       themes */
+    const bool split = !still && width != old_width && ui_theme_split_slide()
+                       && (pending_dir == TRANSITION_FORWARD) == (width > old_width);
+    const int edge = MIN(width, old_width);
+    if (!still && !split)
         bar_plan(width);
     /* a list that gets wider or narrower in a theme whose bar can't be read,
        one without a backdrop: all of both screens slide, their titles too.
        The new title and its panel's top, which is in the title's rows, came
        at once over the old screen, the panel below still on its way */
-    const bool whole = !still && !moving.on && width != old_width && top > 0;
-    if (still || whole)
+    const bool whole = !still && !split && !moving.on && width != old_width
+                       && top > 0;
+    if (still || whole || split)
         memcpy(new_pic + rows * LCD_WIDTH, row(0), top * LCD_WIDTH * sizeof(fb_data));
     if (width != old_width || still)
         width = LCD_WIDTH;
@@ -287,7 +328,7 @@ void transition_run(void)
     lcd_update_wait();
     if (moving.on)
         bar_draw(moving.from, bar_shift(0, width));
-    if (top > 0 && !still && !whole)
+    if (top > 0 && !still && !whole && !split)
         lcd_update_rect(0, 0, LCD_WIDTH, top);
     if (width < LCD_WIDTH)
         lcd_update_rect(width, top, LCD_WIDTH - width, rows);
@@ -311,6 +352,12 @@ void transition_run(void)
         int off = width - width * left * left * left
                           / (SLIDE_TICKS * SLIDE_TICKS * SLIDE_TICKS);
         int keep = width - off;
+        if (split)
+        {
+            split_draw(edge, off);
+            lcd_update_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+            continue;
+        }
         if (still || whole)
         {
             /* the screen that isn't Now Playing as it would slide, Now

@@ -1177,12 +1177,12 @@ bool menu_cover_send_free(void)
 {
     return cop_free();
 }
+#endif
 
 bool menu_cover_pane_shown(void)
 {
     return pane_shown();
 }
-#endif
 
 /* At 80 MHz while it moves: at 30 MHz a frame isn't drawn and sent within
    PAN_LATENCY, the decoder on the COP going first */

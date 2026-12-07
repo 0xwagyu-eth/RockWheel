@@ -10381,6 +10381,50 @@ static enum plugin_status prepare_album_list(void)
 }
 #endif /* ITUNESDB_HAVE_ART */
 
+#if defined(ITUNESDB_HAVE_ART) && !defined(USEGSLIB)
+/* Opened from a list beside the pane in a theme whose slides split there
+   (ITUNESDB_COVER_FLOW_SLIDE), the screen left still in the framebuffer:
+   slid off as the core's slides to a list of the whole width are
+   (transition.c), in their time and ease. The ground comes from the right
+   over the pane and, once past its edge, pushes the list off to the left.
+   In place, no memory: the list's rows moved left, the ground behind them */
+#define START_SLIDE_TICKS (HZ * 20 / 100)
+static void start_slide(void)
+{
+    int edge = rb->ui_metric(UI_METRIC_PANE_LEFT);
+    if (edge <= 0 || edge > LCD_WIDTH)
+        edge = LCD_WIDTH;
+    const long start = *rb->current_tick;
+    long now = start;
+    int was_left = LCD_WIDTH, was_pushed = 0;
+    int t;
+    do
+    {
+        while (*rb->current_tick == now)
+            rb->yield();
+        now = *rb->current_tick;
+        t = MIN(now - start, START_SLIDE_TICKS);
+        const int left = START_SLIDE_TICKS - t;
+        const int come = LCD_WIDTH - LCD_WIDTH * left * left * left
+            / (START_SLIDE_TICKS * START_SLIDE_TICKS * START_SLIDE_TICKS);
+        const int ground_left = LCD_WIDTH - come;
+        const int pushed = MAX(edge - ground_left, 0);
+        for (int y = 0; y < LCD_HEIGHT; y++)
+        {
+            fb_data *row = lcd_fb + y * LCD_WIDTH;
+            if (pushed > was_pushed)
+                rb->memmove(row, row + pushed - was_pushed,
+                            ground_left * sizeof(fb_data));
+            for (int x = ground_left; x < was_left; x++)
+                row[x] = pf_back;
+        }
+        was_left = ground_left;
+        was_pushed = pushed;
+        rb->lcd_update();
+    } while (t < START_SLIDE_TICKS);
+}
+#endif
+
 enum plugin_status plugin_start(const void *parameter)
 {
     struct viewport *vp_main = rb->lcd_set_viewport(NULL);
@@ -10447,6 +10491,10 @@ enum plugin_status plugin_start(const void *parameter)
         open_tracks_at_start = back
                                && (back_state ? back_tracks : pf_cfg.back_to_tracks)
                                && rb->audio_status();
+#ifndef USEGSLIB
+        if (parameter && !rb->strcmp(parameter, ITUNESDB_COVER_FLOW_SLIDE))
+            start_slide();
+#endif
 #endif
         ret = pictureflow_main();
 #ifdef ITUNESDB_HAVE_ART

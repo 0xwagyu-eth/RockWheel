@@ -1062,6 +1062,13 @@ void plugin_load_to_wps_unshown(void)
     to_wps_unshown = true;
 }
 
+static bool slide_off_screen;
+
+void plugin_load_slide_off(void)
+{
+    slide_off_screen = true;
+}
+
 bool plugin_is_running(void)
 {
     return plugin_running;
@@ -1097,6 +1104,8 @@ int plugin_load(const char* plugin, const void* parameter)
     keep_screen = false;
     const bool unshown = to_wps_unshown;
     to_wps_unshown = false;
+    const bool slide_off = slide_off_screen;
+    slide_off_screen = false;
     if (!plugin)
         return PLUGIN_ERROR;
 
@@ -1224,7 +1233,7 @@ int plugin_load(const char* plugin, const void* parameter)
 
     *(p_hdr->api) = &rockbox_api;
     lcd_set_viewport(NULL);
-    if (!theme_enabled)
+    if (!theme_enabled && !slide_off)
         lcd_clear_display();
 
 #ifdef HAVE_REMOTE_LCD

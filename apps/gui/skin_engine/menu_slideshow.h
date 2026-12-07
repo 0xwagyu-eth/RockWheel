@@ -71,14 +71,13 @@ void menu_slideshow_read_cancel(void);
    sent to the display as Moving Cover's steps are; drawn on the UI's
    thread, the list's shadow over it again; whether the step before is
    sent; the CPU at 80 MHz while it moves; flash, or a disk that spins on;
-   a thread slot for the reader beside the COP's; the pane on the screen */
+   a thread slot for the reader beside the COP's */
 void menu_cover_send_pane(int x0, int y0, int x1, int y1, long show_at);
 void menu_cover_pane_anew(int x0, int y0, int x1, int y1);
 bool menu_cover_send_free(void);
 void menu_cover_boost(bool on);
 bool menu_cover_disk_free(void);
 bool menu_cover_reader_slot(void);
-bool menu_cover_pane_shown(void);
 
 #else
 static inline bool menu_slideshow_stale(void) { return false; }

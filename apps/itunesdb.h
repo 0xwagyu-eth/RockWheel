@@ -290,6 +290,10 @@ bool itunesdb_import_kept_art(void);
    from them; the music as it is, not paused by Cover Flow Pauses Music, as
    going back changes nothing of it */
 #define ITUNESDB_COVER_FLOW_BACK "--back"
+/* and for opening it as with none, from a list beside the pane in a theme
+   whose slides split there: the screen left, kept in the framebuffer
+   (plugin_load_slide_off()), slid off as it starts */
+#define ITUNESDB_COVER_FLOW_SLIDE "--slide"
 
 struct bitmap;
 

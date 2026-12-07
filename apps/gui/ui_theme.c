@@ -603,6 +603,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .own_angled_cover = true,
         .cover_angle = &classic7g_angle,
         .pane_slideshow = true,
+        .split_slide = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
@@ -2290,6 +2291,11 @@ bool ui_theme_scrollbar_kinds(void)
 bool ui_theme_slideshow(void)
 {
     return ui_theme_current()->pane_slideshow;
+}
+
+bool ui_theme_split_slide(void)
+{
+    return ui_theme_current()->split_slide;
 }
 
 bool ui_theme_angled_cover(void)

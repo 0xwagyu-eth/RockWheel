@@ -106,6 +106,8 @@ void menu_cover_give_slot(void);
 void menu_cover_hidden(const struct viewport *vp);
 /* the part of the screen it moves in, while it's shown */
 bool menu_cover_area(int *x0, int *y0, int *x1, int *y1);
+/* the theme's pane on the screen beside a list, with nothing over it */
+bool menu_cover_pane_shown(void);
 /* A theme whose pane is a recess (UI_METRIC_PANE_SHADE): its left wall's
    shadow over the cover drawn there, the screen's rows y0 to y1 of it: of
    its two columns those at or right of the cover's left edge (x0, the
@@ -156,6 +158,7 @@ static inline void menu_cover_read(void) {}
 static inline void menu_cover_read_cancel(void) {}
 static inline void menu_cover_pane_shadow_init(void) {}
 static inline int menu_cover_pane_shadow_width(void) { return 0; }
+static inline bool menu_cover_pane_shown(void) { return false; }
 #endif
 
 #endif /* _MENU_COVER_H_ */
