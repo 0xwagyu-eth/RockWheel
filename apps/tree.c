@@ -1136,6 +1136,15 @@ static int update_dir(void)
 #endif
     /* Ensure that list is initialized before update_dir returns */
     gui_synclist_init(list, &tree_get_filename, &tc, false, 1, NULL);
+    /* one list with the same data at every level: its fading thumb shows
+       whole at another level, as in another list (list_thumb_anew()) */
+#ifdef HAVE_TAGCACHE
+    if (id3db ? (tc.currtable != lasttable || tc.currextra != lastextra)
+              : strncmp(tc.currdir, lastdir, sizeof(lastdir)) != 0)
+#else
+    if (strncmp(tc.currdir, lastdir, sizeof(lastdir)) != 0)
+#endif
+        list_thumb_anew(list);
 
 #ifdef HAVE_TAGCACHE
     /* the memory of the lists' covers, if the setting was turned on while
@@ -1824,6 +1833,8 @@ static int dirbrowse(void)
     lasttable = -1;
     lastextra = -1;
 #endif
+    /* its thumb whole as the browser opens, at the level it was left at */
+    list_thumb_anew(&tree_lists);
 
     start_wps = false;
     numentries = update_dir();

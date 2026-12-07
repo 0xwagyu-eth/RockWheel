@@ -182,15 +182,16 @@ after a change, in this order:
   brushed metal and a faux LCD in Classic, cards in the others. Its places and
   colours are `radio_layout.py`'s, which Classic's hand-written radio skins
   (`*.fms`) follow and the other themes' scripts write theirs from.
-- `make_pane_shadow.py`, last: the list's shadow over the main menu's pane, as
+- `make_pane_shadow.py`: the list's shadow over the main menu's pane, as
   on a stock iPod classic, in the lists' backdrops and the About Backdrop,
   light and dark, of either screen; a picture that has it is left alone. The
   firmware gives it to all that is drawn over the pane, last, as the screen
   goes to the display (`UI_METRIC_PANE_SHADOW`).
-
-Classic (7G)'s skins and pictures, light and dark, and the glyphs the firmware
-draws in it, are all written by `make_classic7g_theme.py` (see
-`Classic-7G/README.md`).
+- `make_classic7g_theme.py`, last: Classic (7G)'s skins and pictures, light
+  and dark, and the glyphs the firmware draws in it (see
+  `Classic-7G/README.md`). It takes some of Classic's pictures, among them
+  the About Backdrop's logo and the note of Now Playing's tile, so it runs
+  after all that makes them.
 Dieter's skins, pictures and the glyphs the firmware draws in it are all written by
 `make_dieter_theme.py` (see `Dieter/README.md`).
 Modern's and Neo's skins, light and dark, are written by `make_modern_theme.py`

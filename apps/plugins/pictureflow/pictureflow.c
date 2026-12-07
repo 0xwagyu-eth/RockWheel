@@ -10512,9 +10512,9 @@ static enum plugin_status prepare_album_list(void)
    agree: one not read yet is the empty slide, as stock's note. */
 #define START_SLIDE_MS  200
 #define START_LIST_MS   135
-/* the list's shadow, as over the pane (menu_cover.c's pane_shadow[]):
-   each column's share of 256 to black, at the theme's strength, of
-   RGB565's channels as there */
+/* the list's shadow, as over the pane: a copy of menu_cover.c's
+   pane_shadow[], the two changed together, each column's share of 256 to
+   black, at the theme's strength, of RGB565's channels as there */
 static const unsigned char start_shadow[] = {
     119, 107, 99, 89, 80, 75, 68, 62, 54, 47, 40, 34, 28, 23, 18, 13, 11, 8, 6, 4
 };

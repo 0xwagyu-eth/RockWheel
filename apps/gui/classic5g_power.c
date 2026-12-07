@@ -138,8 +138,8 @@ static void draw_runs(const unsigned short *w)
     }
 }
 
-/* black, with its cell's top left at x, y, in every language: the whole
-   screen's viewport is aligned right in Arabic and Hebrew, which would
+/* in the ink given, with its cell's top left at x, y, in every language: the
+   whole screen's viewport is aligned right in Arabic and Hebrew, which would
    mirror x, and the art isn't mirrored */
 static void text_in(const char *s, int font, int x, int y, unsigned ink)
 {
@@ -154,6 +154,7 @@ static void text_in(const char *s, int font, int x, int y, unsigned ink)
     vp->flags = flags;
 }
 
+/* black */
 static void text_at(const char *s, int font, int x, int y)
 {
     text_in(s, font, x, y, LCD_BLACK);
@@ -280,16 +281,20 @@ static fb_data rgb565(unsigned short c)
     return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
 }
 
-/* Classic (7G)'s, as its skin has it across the screen, in the look Dark
-   Theme gives (Classic-7G-Dark.sbs's when on): its rows, the battery, play
-   or pause and the title from the left of its room, or from the right in
-   Arabic and Hebrew, in the skin's font, which it has loaded (or the one
-   given). The viewport's font as it was after: Cover Flow writes its names
-   in it */
+/* the theme's look as the plugin started, dark or light, as Cover Flow takes
+   its ground then (pf_light) and keeps it: Night Mode's schedule can turn
+   Dark Theme over while it shows, and the theme waits for it to be left */
+static bool bar_dark;
+
+/* Classic (7G)'s, as its skin has it across the screen, in the look the
+   plugin started with (Classic-7G-Dark.sbs's when dark): its rows, the
+   battery, play or pause and the title from the left of its room, or from
+   the right in Arabic and Hebrew, in the skin's font, which it has loaded
+   (or the one given). The viewport's font as it was after: Cover Flow
+   writes its names in it */
 static void title_bar_7g(const char *s, int font, int state)
 {
-    const struct classic7g_bar *look =
-        &classic7g_bar_looks[global_settings.dark_theme ? 1 : 0];
+    const struct classic7g_bar *look = &classic7g_bar_looks[bar_dark ? 1 : 0];
     for (int y = 0; y < CLASSIC7G_BAR_ROWS; y++)
     {
         fb_data four[4];
@@ -338,6 +343,13 @@ static void title_bar_7g(const char *s, int font, int state)
     lcd_setfont(vp_font);
 }
 #endif
+
+void classic5g_title_bar_start(void)
+{
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    bar_dark = RGB_UNPACK_GREEN(ui_colour(UI_COLOUR_GROUND)) < 128;
+#endif
+}
 
 void classic5g_title_bar(const char *s, int font)
 {

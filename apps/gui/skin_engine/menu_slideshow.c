@@ -516,7 +516,9 @@ static void picture_row(fb_data *dst, const struct picture *p,
 }
 
 /* The frame of now into the framebuffer where it's placed, PART_ROWS at a
-   time; with keys, given up as one comes: false then */
+   time; with keys, given up as one comes: false then, the list's shadow over
+   the rows drawn, as over the rest, which a slide may take as they are
+   (transition_begin(), Cover Flow's start) before the frame is drawn whole */
 static bool compose(bool keys)
 {
     static fb_data next_row[PANE_W];
@@ -530,7 +532,10 @@ static bool compose(bool keys)
     {
         if (keys && (y - place.y0) % PART_ROWS == 0 && y > place.y0
             && !button_queue_empty())
+        {
+            menu_cover_shadow_rows(place.x0, place.y0, place.x1, y);
             return false;
+        }
         fb_data *dst = fb + y * LCD_FBWIDTH + place.x0;
         const fb_data *ground = backdrop ? backdrop + y * LCD_FBWIDTH + place.x0
                                          : NULL;

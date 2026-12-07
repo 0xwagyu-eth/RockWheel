@@ -324,7 +324,7 @@ static const struct tag_info legal_tags[] =
        iPod classic's, has its slideshow's picture to show, Classic (7G)'s
        (apps/gui/skin_engine/menu_slideshow.c) */
     TAG(SKIN_TOKEN_MENU_SLIDESHOW,        "LP" , "", SKIN_REFRESH_DYNAMIC),
-    TAG(SKIN_TOKEN_LIST_ITEM_TEXT,       "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_LIST_ITEM_TEXT,        "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_ROW,         "LR", "",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_COLUMN,      "LC", "",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_NUMBER,      "LN", "",  SKIN_REFRESH_DYNAMIC),

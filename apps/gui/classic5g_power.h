@@ -60,6 +60,9 @@ void classic5g_charge_draw(const char *title, int title_font, bool charging,
    again for, its value only compared. */
 void classic5g_title_bar(const char *title, int font);
 int classic5g_title_bar_state(void);
+/* As a plugin starts (plugin_load()): Classic (7G)'s bar keeps the theme's
+   look then, light or dark, as Cover Flow keeps the ground it takes then */
+void classic5g_title_bar_start(void);
 #else
 static inline bool classic5g_power(void) { return false; }
 #endif

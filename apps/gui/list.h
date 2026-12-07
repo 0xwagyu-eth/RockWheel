@@ -363,14 +363,19 @@ extern int list_scrollbar_room(struct gui_synclist *list, int rows);
    shown */
 extern void list_draw_scrollbar_in(struct screen *display, struct viewport *vp,
                                    bool left, int items, int first, int last);
-/* The thumb that fades (UI_METRIC_SCROLLBAR_FADE, bitmap/list.c): a list
-   set up anew for other data (another menu, another list's), or another
-   list, shows it whole when it's drawn next, as does one whose rows,
-   selection or top have moved; one set up again for the same, as a menu
-   after a setting changed in it, goes on as it was. The ticks until a
+/* The thumb that fades (UI_METRIC_SCROLLBAR_FADE, bitmap/list.c) shows
+   whole when its list is drawn next after: the list set up for other data
+   (another menu; gui_synclist_init() forgets it), another list's thumb
+   drawn, its rows, selection or top moved, or the list shown anew
+   (list_thumb_anew()): the tree's lists, one list and data at every level,
+   at another level and as the browser opens; a menu back from a screen of
+   its item's own (menu.c). One set up again for the same data, as a menu
+   after a setting changed in place in it, or one shown again in the same
+   place with nothing drawn between, goes on as it was. The ticks until a
    list's thumb is to fade a step more, -1 for none to come; and whether
    that step has come, the list not yet drawn with it */
 extern void list_thumb_forget(const struct gui_synclist *list, const void *data);
+extern void list_thumb_anew(const struct gui_synclist *list);
 extern long list_thumb_wait(const struct gui_synclist *list);
 extern bool list_thumb_due(const struct gui_synclist *list);
 /* Rows of two lines, their height that of the name's part and the second

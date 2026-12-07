@@ -59,9 +59,10 @@ allow, in Classic's fonts (Inter):
 
 ## Settings
 
-- **Time in Title** (Settings > Appearance, for every theme; Off at first):
-  the title bar shows the time a moment after a screen comes, and the name
-  again as the wheel turns, as stock's.
+- **Time in Title** (Settings > Appearance; Off at first): in this theme, as
+  in Classic (5G), the title bar shows the time a moment after a screen
+  comes, and the name again as the wheel turns, as stock's. In the other
+  themes it only switches the main menu's clock.
 - **Scrollbar** (Settings > Appearance): in this theme one row of three
   values: **7G**, the stock thin thumb that fades (the first value); **5G**,
   Classic's bar; **Off**, shared with the other themes.
@@ -109,7 +110,7 @@ screens with firmware 2.0.5, the radio's on photos of one; no picture is
 copied from Apple's. The firmware draws the USB screen's sync arrows and its
 bar itself (`apps/gui/classic_power.c`), from the same measures.
 
-Two pictures come from elsewhere:
+These pictures come from elsewhere:
 
 - The Extras pane's map is drawn from Natural Earth's 1:110m land and lakes,
   which are in the public domain (https://www.naturalearthdata.com/). Give
@@ -117,9 +118,13 @@ Two pictures come from elsewhere:
   `--natural-earth`. Without it the script keeps the `Extras.bmp` already
   made.
 - The Settings pane's logo is the one of Classic's About Backdrop
-  (`../iClassic-Square`), moved onto this pane's ground. Where Classic has
-  another picture there, run the script again so that this pane has the same
-  one.
+  (`../iClassic-Square`), moved onto this pane's ground; and the note Now
+  Playing shows where a cover is missing is the one on the tile of Classic's
+  backdrop (`iClassic_bg.bmp`), Classic Dark's in the dark version. Where
+  Classic has other pictures there, run the script again so that this theme
+  has the same ones: it writes `Settings Logo.bmp` and `Now Playing.bmp` in
+  both `Classic-7G` and `Classic-7G-Dark`, and the skins, whose logo's place
+  follows the logo's size.
 
 The fonts are Classic's Inter ones: 24-Inter-Bold for the lists, Bold 17,
 18 and 14 for the title bar, the times and Battery Percentage, Medium and
@@ -164,10 +169,12 @@ other themes' are; the scripts are code, under the GPL.
   Humberto Santana), and these of its pictures are Classic's, copied by the
   script: the repeat and shuffle signs (Shuffle Songs' and Shuffle Albums'),
   the speakers and the lock beside the volume's bar, the scrubber's knob and
-  hints, the stars and the ratings, the tortoise, the hare and Normal's mark,
-  and the note on its tile where a cover is missing; in the dark version,
-  Classic Dark's of the same. They are under Creative Commons
-  Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+  hints, the stars and the ratings, the tortoise, the hare and Normal's mark;
+  in the dark version, Classic Dark's of the same. They are under Creative
+  Commons Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+- The note on Now Playing's tile where a cover is missing, and the Settings
+  pane's logo, are whichever Classic's backdrops have, taken by the script
+  (see above), under the licence of those pictures.
 - Cover Flow's motion follows the description of the stock firmware's Cover
   Flow made for AstraPod: the covers' places, the easing, the timing and the
   reflection.

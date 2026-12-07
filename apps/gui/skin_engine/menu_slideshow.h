@@ -69,11 +69,13 @@ void menu_slideshow_read_cancel(void);
 
 /* menu_cover.c's, for it: a frame drawn in the pane x0 to x1, y0 to y1,
    sent to the display as Moving Cover's steps are; drawn on the UI's
-   thread, the list's shadow over it again; whether the step before is
-   sent; the CPU at 80 MHz while it moves; flash, or a disk that spins on;
-   a thread slot for the reader beside the COP's */
+   thread, the list's shadow over it again; rows of a frame drawn but not
+   sent, the shadow over them in the framebuffer; whether the step before
+   is sent; the CPU at 80 MHz while it moves; flash, or a disk that spins
+   on; a thread slot for the reader beside the COP's */
 void menu_cover_send_pane(int x0, int y0, int x1, int y1, long show_at);
 void menu_cover_pane_anew(int x0, int y0, int x1, int y1);
+void menu_cover_shadow_rows(int x0, int y0, int x1, int y1);
 bool menu_cover_send_free(void);
 void menu_cover_boost(bool on);
 bool menu_cover_disk_free(void);

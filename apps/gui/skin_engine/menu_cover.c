@@ -930,7 +930,9 @@ static void blend_row(fb_data *dst, const fb_data *src, int n)
    (PreviewArea_Shadow_Image, measured in 2.0.5's screenshots): of the pane's
    first columns, each so much of 256 to black, at the theme's strength
    (UI_METRIC_PANE_SHADOW), those under 3 of 256 left out, as
-   themes/tools/make_pane_shadow.py has them in the pictures under the pane */
+   themes/tools/make_pane_shadow.py has them in the pictures under the pane.
+   Cover Flow's start has a copy (pictureflow.c start_shadow[]): the two
+   change together */
 static const unsigned char pane_shadow[] = {
     119, 107, 99, 89, 80, 75, 68, 62, 54, 47, 40, 34, 28, 23, 18, 13, 11, 8, 6, 4
 };
@@ -1171,6 +1173,14 @@ void menu_cover_send_pane(int x0, int y0, int x1, int y1, long show_at)
 void menu_cover_pane_anew(int x0, int y0, int x1, int y1)
 {
     pane_shadow_anew(x0, y0, x1, y1);
+}
+
+/* as pane_send() before it sends: the framebuffer is taken as it is by a
+   slide (transition_begin(), Cover Flow's start) */
+void menu_cover_shadow_rows(int x0, int y0, int x1, int y1)
+{
+    pane_shadow_anew(x0, y0, x1, y1);
+    lcd_update_filter_rect(x0, y0, x1 - x0, y1 - y0);
 }
 
 bool menu_cover_send_free(void)

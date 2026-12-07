@@ -805,9 +805,10 @@ static int capsule_edge(int capsule)
    2.0.5's frames show it: at least 38 px, a pixel from the list's end, over
    the rows, which it darkens as its grey darkens white (multiplied), or in
    a dark look lightens as much (thumb_draw()), its ends round by how much
-   of each of their 3 rows' pixels it takes. It stays THUMB_HOLD after the
-   list opens or its rows, selection or top move (list.h
-   list_thumb_forget()), then fades in THUMB_STEPS even steps over
+   of each of their 3 rows' pixels it takes. It stays THUMB_HOLD from its
+   first frame after the list was set up for other data or shown anew, or
+   another list's thumb was drawn, or its rows, selection or top moved
+   (list.h list_thumb_forget()), then fades in THUMB_STEPS even steps over
    THUMB_FADE, the last one gone; each step the whole list drawn again
    (list.c gui_synclist_do_button()) */
 #define THUMB_HOLD  (HZ * 42 / 100)
@@ -844,6 +845,12 @@ static int thumb_step(void)
 void list_thumb_forget(const struct gui_synclist *list, const void *data)
 {
     if (list != thumb.list || data != thumb.data)
+        thumb.list = NULL;
+}
+
+void list_thumb_anew(const struct gui_synclist *list)
+{
+    if (list == thumb.list)
         thumb.list = NULL;
 }
 

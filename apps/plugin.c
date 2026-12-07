@@ -1307,6 +1307,9 @@ int plugin_load(const char* plugin, const void* parameter)
         button_wheel_sensitivity(WHEEL_SENSITIVITY_HIGH);
 #endif
 #endif
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
+    classic5g_title_bar_start();
+#endif
     plugin_running = true;
     int rc = p_hdr->entry_point(parameter); /* run the loaded plugin */
     plugin_running = false;

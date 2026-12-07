@@ -1431,6 +1431,17 @@ static int old_cover(const uint16_t *by_key, int n, uint64_t key, uint32_t sourc
    and again after the next sync */
 static void make_none(void)
 {
+    /* and the database's table of covers' songs, if it has none: of no
+       album, every album's cover its first song's, as without a table; so
+       the slideshow's index, which asks for one (menu_slideshow_stale()),
+       isn't made again at each start either */
+    if (!album_header_cover_table_current())
+    {
+        static const int no_album[1];
+        static const int32_t no_song[1];
+        album_header_cover_table_write(no_album, no_song, 0,
+                                       tagcache_get_commitid());
+    }
     const struct file_header h = {
         .magic = COVERS_MAGIC, .version = COVERS_VERSION,
         .commitid = tagcache_get_commitid(), .side = SIDE,

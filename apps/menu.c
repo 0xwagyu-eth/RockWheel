@@ -1975,6 +1975,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                         /* Reload menu but don't run the calback again FS#8117 */
                         init_menu_lists(menu, &lists, selected, false, vps,
                                         buf, sizeof buf);
+                        /* shown again after a screen of its own */
+                        list_thumb_anew(&lists);
                     }
                     if (temp->flags&MENU_FUNC_CHECK_RETVAL)
                     {
@@ -2030,6 +2032,7 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                         )
                         transition_begin(TRANSITION_BACK);
                     init_menu_lists(menu, &lists, selected, false, vps, buf, sizeof buf);
+                    list_thumb_anew(&lists);
                     redraw_lists = true;
 
                     break;
