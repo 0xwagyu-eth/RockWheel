@@ -1237,16 +1237,18 @@ def moon(p):
     return cv
 
 
-NEO = os.path.join(ROOT, "themes", "Neo")
+# Neo's earlier mode pictures, kept for Dieter: Neo's own were later
+# redrawn at 15 by 13 with heavier strokes, and Dieter keeps the thin ones
+# (the owner's pick)
+MODES = os.path.join(HERE, "dieter_modes")
 
 
 def mode_frames(p, name):
-    """Now Playing's modes: Neo's glyphs (the owner's pick), its pictures'
-    alpha in Dieter's ink: repeat all, one, shuffle (the repeat mode of that
-    name), A-B; shuffle by songs and by albums. Frames of 12 by 11, as
-    Dieter's own were, on both screens"""
-    path = os.path.join(NEO, "" if L is VIDEO else "220x176", ".rockbox", "wps", "Neo",
-                        name + ".bmp")
+    """Now Playing's modes: Neo's earlier glyphs, their pictures' alpha in
+    Dieter's ink: repeat all, one, shuffle (the repeat mode of that name),
+    A-B; shuffle by songs and by albums. Frames of 12 by 11, the same on
+    both screens"""
+    path = os.path.join(MODES, name + ".bmp")
     with open(path, "rb") as f:
         b = f.read()
     off = struct.unpack_from("<I", b, 10)[0]
