@@ -175,7 +175,7 @@ static void draw_ground(void)
 {
     const fb_data *backdrop = classic() && ui_theme_status_own() ?
                               skin_status_backdrop() : NULL;
-    const int status = UI_CLASSIC_STATUS_ROWS;
+    const int status = ui_theme_status_rows();
     if (backdrop)
     {
         /* a dither of 8 columns, from a place of it no glyph is over */

@@ -54,6 +54,14 @@
    each theme's table (ui_theme.c, line.c, cover_caution.c) and a value of
    the Theme setting (settings_list.c) */
 #define UI_THEME_HAS_CLASSIC_5G
+#ifndef UI_220X176
+/* Classic (7G), a stock iPod classic's look with firmware 2.0.5 in
+   Classic's Inter (themes/tools/make_classic7g_theme.py), on the Video as
+   yet: an entry in each theme's table (ui_theme.c, line.c,
+   cover_caution.c) and a value of the Theme setting (settings_list.c). A
+   firmware without it, and the iPod photo, read Classic for it */
+#define UI_THEME_HAS_CLASSIC_7G
+#endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
    plugins read, has their numbers, config.cfg their names */
@@ -61,6 +69,9 @@ enum {
     UI_THEME_CLASSIC,
 #ifdef UI_THEME_HAS_CLASSIC_5G
     UI_THEME_CLASSIC_5G,
+#endif
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    UI_THEME_CLASSIC_7G,
 #endif
     UI_THEME_MODERN,
     UI_THEME_NEO,
@@ -169,6 +180,10 @@ enum ui_colour {
     UI_COLOUR_BADGE,
     /* the rule over the hints across their band, with UI_METRIC_HINT_RULE 2 */
     UI_COLOUR_HINT_RULE,
+    /* a gradient selection's top row and its last, with
+       UI_METRIC_SELECTION_LINES (line.c selection_gradient()) */
+    UI_COLOUR_SELECTOR_TOP_LINE,
+    UI_COLOUR_SELECTOR_FOOT_LINE,
     UI_COLOUR_COUNT
 };
 
@@ -251,7 +266,9 @@ enum ui_metric {
     UI_METRIC_ROW_TEXT_DY,    /* a name's shift from the middle of a row of one line */
     UI_METRIC_COVER_RADIUS,   /* Now Playing's covers' corners, 0 for square */
     UI_METRIC_ROW_COVER_RADIUS, /* a row's cover's or tile's corners, 0 for square */
-    UI_METRIC_ROW_RULE,       /* a hairline under each row not selected, from its name's start */
+    /* a hairline under each row not selected, from its name's start; 2
+       under each row of two lines alone, as a stock iPod classic's */
+    UI_METRIC_ROW_RULE,
     UI_METRIC_SCROLLBAR_LINE, /* the scrollbar a line of a pixel on a track, so far from the list's end */
     UI_METRIC_SWITCHES,       /* On and Off at the row's end: 1 Modern's switch, 2 Dieter's
                                  key with its lamp (line_draw_switch()) */
@@ -389,6 +406,17 @@ enum ui_metric {
        (wps.c next_display_mode()): Classic (5G)'s on the Video; 0 the
        scrubber, the rating, the large cover, the lyrics */
     UI_METRIC_NP_ORDER_5G,
+    /* 1: a gradient selection between two lines, as a stock iPod
+       classic's: its top row in UI_COLOUR_SELECTOR_TOP_LINE, its last in
+       UI_COLOUR_SELECTOR_FOOT_LINE, the gradient on the rows between
+       (line.c selection_gradient()): Classic (7G)'s; 0 as Classic's, its
+       top row the gradient's dark end, none at its foot */
+    UI_METRIC_SELECTION_LINES,
+    /* 1: the main menu's pane shows the skin's cover at the skin's size
+       alone: none of the pane's crisp cover's memory nor Moving Cover's
+       frames are taken (menu_cover.c), and Display has no Moving Cover row:
+       Classic (7G)'s, whose Now Playing pane has a small cover */
+    UI_METRIC_PANE_PLAIN_COVER,
     UI_METRIC_COUNT
 };
 
@@ -502,11 +530,19 @@ struct ui_theme {
 };
 
 const struct ui_theme *ui_theme_current(void);
-/* the theme is a stock iPod's look, Classic or Classic (5G), which share
-   what isn't in the table: the Colour row and its colours, All Songs'
-   sections and their names' ground, the equalizer's layout, and the
-   screens of About, the volume's limit, the brightness and the power */
+/* the theme is a stock iPod's look, Classic, Classic (5G) or Classic (7G),
+   which share what isn't in the table: All Songs' sections and their
+   names' ground, the equalizer's layout, and the screens of About, the
+   volume's limit, the brightness and the power */
 bool ui_theme_classic_family(void);
+/* the theme takes Classic's Colour row and its colours: Classic and Classic
+   (5G); Classic (7G) is in a stock iPod classic's blue alone */
+bool ui_theme_classic_colour(void);
+/* the rows of the status line with its hairline, as the theme's backdrop
+   has them, which a group's name's bar and the brightness strip take their
+   ground from in the Classic family: UI_METRIC_STATUS_ROWS where the theme
+   has it, else Classic's (UI_CLASSIC_STATUS_ROWS) */
+int ui_theme_status_rows(void);
 /* of the current theme, or of its look by Dark Theme as it is now */
 const struct ui_theme_look *ui_theme_look(bool dark);
 /* Whether the look shown is a dark one, its ground dark (as list.c tells
@@ -580,7 +616,8 @@ bool ui_theme_accent_shown(void);
    colour: in Classic that of its selection, the darker end on the light
    ground and the lighter on the dark one (#2969D6 and #5A9AEF in Classic's
    blue, as Multicolor has in Settings); in Classic (5G) black, as a stock
-   5G's; Dieter's signal colour; in Modern and Neo UI_COLOUR_ACCENT,
+   5G's; Dieter's signal colour; in Classic (7G) a stock classic's blue,
+   and in Modern and Neo, UI_COLOUR_ACCENT:
    Modern's pink and the tint of Neo's tone */
 unsigned ui_theme_settings_value(void);
 /* Dieter's signal colour, the setting's value as it is now, for the look

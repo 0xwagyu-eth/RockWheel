@@ -858,8 +858,11 @@ static void gradient_dithered(struct screen *display, int x, int y, int width,
    list_selector_bevel: the look's bevel, or, for a look without one
    (Classic's), a stock iPod's top line: its top row a line of the
    gradient's dark end, the gradient from its start on the row under it to
-   its end on the last, and no edge at the foot. Without it (Modern's, Neo's)
-   the plain gradient */
+   its end on the last, and no edge at the foot; or a stock iPod classic's
+   two lines (UI_METRIC_SELECTION_LINES): the top row in
+   UI_COLOUR_SELECTOR_TOP_LINE, the last in UI_COLOUR_SELECTOR_FOOT_LINE,
+   the gradient on the rows between. Without it (Modern's, Neo's) the plain
+   gradient */
 static void selection_gradient(struct screen *display, int x, int y,
                                int width, int height, int src_height,
                                int skip, struct line_desc *line)
@@ -869,25 +872,37 @@ static void selection_gradient(struct screen *display, int x, int y,
     if (bevel && !bevel[0] && !bevel[1] && !bevel[2])
     {
         bevel = NULL;
-        if (src_height > 2)
+        const bool lines = ui_metric(UI_METRIC_SELECTION_LINES);
+        if (src_height > (lines ? 3 : 2))
         {
+            const unsigned fg = display->get_foreground();
+            /* the foot's line where these rows reach it, as wide as the
+               top's; the gradient's rows end over it */
+            if (lines && skip + height >= src_height)
+            {
+                display->set_foreground(ui_colour(UI_COLOUR_SELECTOR_FOOT_LINE));
+                display->hline(x, x + width, y + src_height - 1 - skip);
+                height = src_height - 1 - skip;
+            }
             if (skip == 0)
             {
-                const unsigned fg = display->get_foreground();
-                display->set_foreground(line->line_end_color);
+                display->set_foreground(lines ? ui_colour(UI_COLOUR_SELECTOR_TOP_LINE)
+                                              : line->line_end_color);
                 /* as wide as the gradient's rows, which go a column past
                    the width */
                 display->hline(x, x + width, y);
-                display->set_foreground(fg);
                 y++;
                 height--;
             }
             else
                 skip--;
+            display->set_foreground(fg);
             /* the gradient's steps one fewer than its rows, so that its
                last row is the end colour: lcd_gradient_fillrect_part()
                goes on a row past src_height */
-            src_height -= 2;
+            src_height -= lines ? 3 : 2;
+            if (height <= 0)
+                return;
         }
     }
 #if LCD_DEPTH == 16
@@ -1175,6 +1190,10 @@ static const unsigned char chevron_alpha[] = {
 /* Classic (5G)'s chevron, a stock 5G's */
 #include "classic5g_glyphs.h"
 #endif
+#ifdef UI_THEME_HAS_CLASSIC_7G
+/* Classic (7G)'s chevron, a stock iPod classic's */
+#include "classic7g_glyphs.h"
+#endif
 /* the speaker of the song playing, in the same format: made by
    themes/tools/make_list_glyphs.py */
 static const unsigned char speaker_alpha[] = {
@@ -1272,6 +1291,20 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
     [UI_THEME_CLASSIC_5G] = {
         [GLYPH_CHEVRON]    = { classic5g_chevron_alpha, CLASSIC5G_CHEVRON_W,
                                CLASSIC5G_CHEVRON_H, 0 },
+        [GLYPH_SPEAKER]    = { speaker_alpha, 15, 12, 0 },
+        [GLYPH_PLAYLIST]   = { playlist_alpha, 13, 11, 0 },
+        [GLYPH_FOLDER]     = { folder_alpha, 13, 10, 0 },
+        [GLYPH_SMART]      = { smart_gear_alpha, 11, 11, 0 },
+        [GLYPH_SMALL_NOTE] = { small_note_alpha, 16, 19, 0 },
+        [GLYPH_DOT]        = { dot_alpha, 7, 7, 0 },
+        [GLYPH_HALF_DOT]   = { half_dot_alpha, 7, 7, 0 },
+    },
+#endif
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    /* Classic's but the chevron */
+    [UI_THEME_CLASSIC_7G] = {
+        [GLYPH_CHEVRON]    = { classic7g_chevron_alpha, CLASSIC7G_CHEVRON_W,
+                               CLASSIC7G_CHEVRON_H, 0 },
         [GLYPH_SPEAKER]    = { speaker_alpha, 15, 12, 0 },
         [GLYPH_PLAYLIST]   = { playlist_alpha, 13, 11, 0 },
         [GLYPH_FOLDER]     = { folder_alpha, 13, 10, 0 },

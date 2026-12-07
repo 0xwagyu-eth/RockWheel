@@ -307,7 +307,7 @@ void list_group_ground(struct screen *display, int y, int width, int height)
 {
 #if LCD_DEPTH >= 16
     const fb_data *backdrop = skin_status_backdrop();
-    const int status = UI_CLASSIC_STATUS_ROWS;
+    const int status = ui_theme_status_rows();
     if (backdrop && height > 2 && width <= LCD_WIDTH && ui_theme_status_own())
     {
         static fb_data line[LCD_WIDTH];
@@ -1443,8 +1443,11 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         }
 #ifdef HAVE_LCD_COLOR
         /* the theme's hairline on the last row of a row not selected, from
-           where its name starts to the list's end; none under a group's name */
+           where its name starts to the list's end; none under a group's name;
+           with UI_METRIC_ROW_RULE 2 under the rows of a list of two lines
+           alone */
         if (screen == SCREEN_MAIN && ui_metric(UI_METRIC_ROW_RULE) && !is_selected
+            && (ui_metric(UI_METRIC_ROW_RULE) != 2 || two_lines)
             /* nor over the selected row's bar, where everything on it is
                in one colour */
             && !(ui_metric(UI_METRIC_SELECTION_INK) && show_cursor

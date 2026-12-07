@@ -540,21 +540,27 @@ const fb_data *menu_cover_pixels(int *width, int *height)
 #ifdef HAVE_MENU_COVER
 
 /* The setting, where the cover can move (HAVE_MOVING_COVER) and the theme
-   has the pane; else it never does, whatever a .cfg says */
+   has the pane with a cover of its own size; else it never does, whatever
+   a .cfg says */
 #ifdef HAVE_MOVING_COVER
-#define MOVING(on) ((on) && !ui_metric(UI_METRIC_NO_PANE))
+#define MOVING(on) ((on) && !ui_metric(UI_METRIC_NO_PANE) \
+                    && !ui_metric(UI_METRIC_PANE_PLAIN_COVER))
 #else
 #define MOVING(on) ((void)(on), false)
 #endif
-/* the cover beside the menus is drawn: Album Art on, in a theme with the
-   pane, and on the iPod photo its pane on (Cover Beside Menu) */
+/* the pane's own cover is drawn, the sharp one and its block wanted: Album
+   Art on, in a theme with the pane and its cover (not the skin's alone,
+   UI_METRIC_PANE_PLAIN_COVER), and on the iPod photo its pane on (Cover
+   Beside Menu) */
 #ifdef UI_MAIN_MENU_PANE
 #define ART_SHOWN() (global_settings.album_art != AA_OFF \
                      && global_settings.menu_pane \
-                     && !ui_metric(UI_METRIC_NO_PANE))
+                     && !ui_metric(UI_METRIC_NO_PANE) \
+                     && !ui_metric(UI_METRIC_PANE_PLAIN_COVER))
 #else
 #define ART_SHOWN() (global_settings.album_art != AA_OFF \
-                     && !ui_metric(UI_METRIC_NO_PANE))
+                     && !ui_metric(UI_METRIC_NO_PANE) \
+                     && !ui_metric(UI_METRIC_PANE_PLAIN_COVER))
 #endif
 
 /* 10 px/s in half steps, one every HZ/20: a whole step jerks at this speed;

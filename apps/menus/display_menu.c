@@ -330,7 +330,7 @@ static int classic_colour_callback(int action,
 {
     (void)this_item;
     (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !ui_theme_classic_family())
+    if (action == ACTION_REQUEST_MENUITEM && !ui_theme_classic_colour())
         return ACTION_EXIT_MENUITEM;
     return action;
 }
@@ -351,7 +351,8 @@ MENUITEM_SETTING(dieter_colour_item, &global_settings.dieter_colour,
                  dieter_colour_callback);
 #ifdef HAVE_MOVING_COVER
 /* none with Album Art off, nor in a theme without the pane, as there's no
-   cover beside the menus then */
+   cover beside the menus then, nor in one whose pane has its skin's small
+   cover alone (UI_METRIC_PANE_PLAIN_COVER) */
 static int moving_cover_callback(int action,
                                  const struct menu_item_ex *this_item,
                                  struct gui_synclist *this_list)
@@ -359,7 +360,8 @@ static int moving_cover_callback(int action,
     (void)this_item;
     (void)this_list;
     if (action == ACTION_REQUEST_MENUITEM
-        && (global_settings.album_art == AA_OFF || ui_metric(UI_METRIC_NO_PANE)))
+        && (global_settings.album_art == AA_OFF || ui_metric(UI_METRIC_NO_PANE)
+            || ui_metric(UI_METRIC_PANE_PLAIN_COVER)))
         return ACTION_EXIT_MENUITEM;
     return action;
 }

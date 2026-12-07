@@ -120,6 +120,60 @@ static const struct ui_scrollbar_steps classic5g_scrollbar = {
     }
 #endif
 
+#ifdef UI_THEME_HAS_CLASSIC_7G
+/* Classic (7G)'s skins and backdrop (themes/Classic-7G) */
+#define CLASSIC7G_SKIN     "Classic-7G"
+#define CLASSIC7G_BACKDROP BACKDROP_DIR "/Classic7G_bd.bmp"
+
+/* Classic (7G)'s look, a stock iPod classic's colours measured in firmware
+   2.0.5's screens: the dark one too until it has one of its own */
+#define CLASSIC7G_LOOK \
+    {                                                                      \
+        .skin = CLASSIC7G_SKIN,                                            \
+        .backdrop = CLASSIC7G_BACKDROP,                                    \
+        .colour = {                                                        \
+            [UI_COLOUR_TEXT]            = RGB(0x00, 0x00, 0x00),           \
+            [UI_COLOUR_GROUND]          = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_GROUP_TEXT]      = RGB(0x60, 0x66, 0x70),           \
+            [UI_COLOUR_GROUP_BAR]       = RGB(0xe6, 0xe8, 0xec),           \
+            /* stock's second lines' grey, its values' too */              \
+            [UI_COLOUR_VALUE]           = RGB(0x6b, 0x6d, 0x6b),           \
+            [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_INITIAL_BOX]     = RGB(0x00, 0x00, 0x00),           \
+            [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),           \
+            [UI_COLOUR_SEARCH_SECOND]   = RGB(0x6b, 0x6d, 0x6b),           \
+            [UI_COLOUR_SEARCH_FIELD]    = RGB(0xe6, 0xe8, 0xec),           \
+            [UI_COLOUR_SEARCH_RULE]     = RGB(0xd4, 0xd6, 0xda),           \
+            [UI_COLOUR_SEARCH_DIM]      = RGB(0xc8, 0xca, 0xce),           \
+            /* the selection between its two lines (line.c                 \
+               selection_gradient(), UI_METRIC_SELECTION_LINES) */         \
+            [UI_COLOUR_SELECTOR_START]  = RGB(0x08, 0xa6, 0xe7),           \
+            [UI_COLOUR_SELECTOR_END]    = RGB(0x00, 0x65, 0xd6),           \
+            [UI_COLOUR_SELECTOR_TEXT]   = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_SELECTOR_TOP_LINE]  = RGB(0x94, 0xc7, 0xde),        \
+            [UI_COLOUR_SELECTOR_FOOT_LINE] = RGB(0x00, 0x41, 0x84),        \
+            [UI_COLOUR_QUIET]           = RGB(0x6b, 0x6d, 0x6b),           \
+            [UI_COLOUR_LEAD]            = RGB(0x6b, 0x6d, 0x6b),           \
+            [UI_COLOUR_BITRATE]         = RGB(0x8a, 0x8d, 0x8a),           \
+            [UI_COLOUR_HINT_TEXT]       = RGB(0x60, 0x66, 0x70),           \
+            [UI_COLOUR_HINT_BAND]       = RGB(0xe6, 0xe8, 0xec),           \
+            /* the capsule's, stock's thumb */                             \
+            [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x8c, 0x8e, 0x8c),           \
+            [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),           \
+            [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),           \
+            [UI_COLOUR_NOTE_TOP]        = RGB(0x60, 0x66, 0x70),           \
+            [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),           \
+            /* a setting's value beside its name, stock's blue */          \
+            [UI_COLOUR_ACCENT]          = RGB(0x31, 0x86, 0xd6),           \
+            /* the separators between rows of two lines */                 \
+            [UI_COLOUR_ROW_RULE]        = RGB(0xde, 0xdf, 0xde),           \
+            [UI_COLOUR_BADGE]           = BADGE_LIGHT,                     \
+        },                                                                 \
+        .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } }, \
+        .initial_opacity = 11,                                             \
+    }
+#endif
+
 static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
     [UI_THEME_CLASSIC] = {
         .look = {
@@ -515,6 +569,91 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
     },
 #endif /* UI_THEME_HAS_CLASSIC_5G */
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    /* Classic (7G): a stock iPod classic's look with firmware 2.0.5 in
+       Classic's fonts (the owner, 2026-12-04): the title bar of 20 rows,
+       the list from y 20 in Classic's Bold rows of 24, a row's second line
+       in Medium 12 in stock's grey, the selection between its two lines,
+       hairlines under rows of two lines, a thin capsule for the scrollbar.
+       The main menu's pane as stock's (themes/Classic-7G), the list's shadow
+       over it as Classic's; its Now Playing pane a small cover, the skin's
+       alone. A setting's value in stock's blue; no Colour row, nor colours
+       of the cover. Now Playing's cover flat as yet. Its dark look is its
+       light one (CLASSIC7G_LOOK) */
+    [UI_THEME_CLASSIC_7G] = {
+        .look = {
+            CLASSIC7G_LOOK,
+            CLASSIC7G_LOOK,
+        },
+        .list_font = UI_CLASSIC_FONT,
+        .selector_bevel = true,
+        .flat_cover = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/17-Inter-SemiBold.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/17-Inter-Medium.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/17-Inter-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_HEIGHT]           = 0,
+            [UI_METRIC_TEXT_INSET]           = UI_CLASSIC_TEXT_INSET,
+            [UI_METRIC_INITIAL_HEIGHT]       = 72,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            /* the title bar's rows with its line (themes/Classic-7G) */
+            [UI_METRIC_STATUS_ROWS]          = 20,
+            /* the chevron's 8 columns 15 to 8 from the row's end, as
+               stock's */
+            [UI_METRIC_CHEVRON_MARGIN]       = 7,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 6,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 21,
+            [UI_METRIC_VALUE_GAP]            = 8,
+            [UI_METRIC_HINT_X]               = 6,
+            [UI_METRIC_HINT_TOP]             = 6,
+            [UI_METRIC_HINT_PITCH]           = 21,
+            /* a row of two lines 36 px, as Classic's: the name's part, then
+               the second line's cell of 15 */
+            [UI_METRIC_NAME_PART_CUT]        = 5,
+            [UI_METRIC_SUBLINE_GAP]          = 2,
+            [UI_METRIC_NAME_TEXT_DY]         = 2,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            [UI_METRIC_ROW_COVER_GAP]        = 9,
+            [UI_METRIC_PANE_LEFT]            = 160,
+            [UI_METRIC_PANE_SHADOW]          = 100,
+            [UI_METRIC_HEADER_COVER_TOP]     = 6,
+            [UI_METRIC_HEADER_COVER_GAP]     = 10,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 6,
+            [UI_METRIC_HEADER_NAME_TOP]      = 5,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 2,
+            [UI_METRIC_HEADER_FOOT]          = 6,
+            [UI_METRIC_CHEVRON_ALL]          = 0,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* stock's thumb, 4 px wide, no track */
+            [UI_METRIC_SCROLLBAR_CAPSULE]    = 4,
+            [UI_METRIC_ROW_RULE]             = 2,
+            [UI_METRIC_SELECTION_LINES]      = 1,
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+        },
+        /* unread: the capsule is UI_COLOUR_SCROLLBAR_THUMB's */
+        .scrollbar_thumb = {
+            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
+            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
+            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
+            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
+            RGB(0x8c, 0x8e, 0x8c), RGB(0x8c, 0x8e, 0x8c),
+        },
+    },
+#endif /* UI_THEME_HAS_CLASSIC_7G */
     /* Modern: its mockup's colours (work/mockups/ipod-ios13.html) as the
        screen has them, in Neo's rows of 30 px and its fonts, without
        hairlines between the rows (roadmap 1.4.1, A16): the selected one
@@ -1483,7 +1622,25 @@ bool ui_theme_classic_family(void)
 #ifdef UI_THEME_HAS_CLASSIC_5G
            || global_settings.ui_theme == UI_THEME_CLASSIC_5G
 #endif
+#ifdef UI_THEME_HAS_CLASSIC_7G
+           || global_settings.ui_theme == UI_THEME_CLASSIC_7G
+#endif
            ;
+}
+
+bool ui_theme_classic_colour(void)
+{
+    return global_settings.ui_theme == UI_THEME_CLASSIC
+#ifdef UI_THEME_HAS_CLASSIC_5G
+           || global_settings.ui_theme == UI_THEME_CLASSIC_5G
+#endif
+           ;
+}
+
+int ui_theme_status_rows(void)
+{
+    const int rows = ui_metric(UI_METRIC_STATUS_ROWS);
+    return rows > 0 ? rows : UI_CLASSIC_STATUS_ROWS;
 }
 
 const struct ui_theme_look *ui_theme_look(bool dark)
@@ -1633,13 +1790,14 @@ static unsigned accent_colour(const struct ui_accent *a, unsigned colour,
 
 /* Classic's colour as the theme, the setting and the section have it, and
    what is made of it from the theme's own entry, Classic's or Classic
-   (5G)'s: true if the colour changed, or the theme did */
+   (5G)'s; Classic (7G)'s own colours, which take none: true if the colour
+   changed, or the theme did */
 static bool accent_update(void)
 {
     static const struct ui_theme *made_for;
     const struct ui_accent *const was = accent;
     const struct ui_theme *const theme = ui_theme_current();
-    accent = ui_theme_classic_family()
+    accent = ui_theme_classic_colour()
              ? accent_of(accent_choice, tone_section) : NULL;
     if (accent == was && theme == made_for)
         return false;
@@ -2113,7 +2271,7 @@ void ui_theme_set_accent(int colour)
     if (colour < 0 || colour >= UI_ACCENT_COUNT)
         colour = UI_ACCENT_DEFAULT;
     accent_choice = colour;
-    if (!accent_taken || !ui_theme_classic_family() || !accent_update())
+    if (!accent_taken || !ui_theme_classic_colour() || !accent_update())
         return;
     accent_to_settings();
     /* the status line whole, and the lists' viewports anew, as a change of
@@ -2351,7 +2509,7 @@ bool ui_theme_set_section(int section, bool status_line)
         return false;
     tone_section = section;
 #ifdef HAVE_ACCENT
-    if (ui_theme_classic_family())
+    if (ui_theme_classic_colour())
     {
         if (accent_choice != UI_ACCENT_MULTICOLOR || !accent_update())
             return false;
@@ -2387,7 +2545,7 @@ bool ui_theme_set_section(int section, bool status_line)
 bool ui_theme_multicolor(void)
 {
 #ifdef HAVE_ACCENT
-    if (ui_theme_classic_family())
+    if (ui_theme_classic_colour())
         return accent_choice == UI_ACCENT_MULTICOLOR;
 #endif
 #ifdef HAVE_COVER_TONE

@@ -26017,3 +26017,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_CLASSIC_7G
+  desc: a value of Theme under Settings > Appearance, after Classic (5G): the look of a stock iPod classic with its firmware 2.0.5; 7G, the iPod's generation, kept as it is; short, it shows beside the row's name
+  user: core
+  <source>
+    *: "Classic (7G)"
+    </source>
+  <dest>
+    *: "Klasický (7G)"
+    </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

@@ -7507,8 +7507,13 @@ static bool init(void)
     pf_light = !rb->global_settings->dark_theme;
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G)'s look, light with Dark Theme too until it has a dark
-       one of its own: on the iPod photo too, without the stock motion */
-    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G)
+       one of its own: on the iPod photo too, without the stock motion; and
+       Classic (7G)'s, the same as yet */
+    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
+#ifdef UI_THEME_HAS_CLASSIC_7G
+        || rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G
+#endif
+       )
         pf_light = RGB_UNPACK_GREEN(rb->ui_colour(UI_COLOUR_GROUND)) >= 128;
 #endif
 #endif

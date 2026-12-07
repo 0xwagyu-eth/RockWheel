@@ -350,7 +350,12 @@ static const char graphic_numeric[] = "graphic,numeric";
 
 /* the Theme setting's values in config.cfg and on the screen, in the order
    of enum's (ui_theme.h) */
-#ifdef UI_THEME_HAS_CLASSIC_5G
+#ifdef UI_THEME_HAS_CLASSIC_7G
+#define UI_THEME_NAMES "classic,classic 5g,classic 7g,modern,neo,dieter"
+#define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
+                         ID2P(LANG_THEME_CLASSIC_7G), ID2P(LANG_THEME_MODERN), \
+                         ID2P(LANG_THEME_NEO), ID2P(LANG_THEME_DIETER)
+#elif defined(UI_THEME_HAS_CLASSIC_5G)
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
                          ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
