@@ -192,11 +192,14 @@ IAPBool iap_platform_get_play_status(struct IAPContext* iap_ctx, struct IAPPlatf
 
     const int disp_idx   = playlist_get_display_index() - 1;
     status->track_index  = disp_idx >= 0 ? (uint32_t)disp_idx : 0;
-    status->track_caps   = IAPIPodStateTrackCapBits_HasReleaseDate;
     struct mp3entry* id3 = audio_current_track();
     if(id3 != NULL) {
         status->track_total_ms = id3->length;
         status->track_pos_ms   = id3->elapsed;
+        /* a release date only for a track with a year, as on the dock */
+        if(id3->year > 0) {
+            status->track_caps |= IAPIPodStateTrackCapBits_HasReleaseDate;
+        }
     }
     if(plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
         status->track_caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
@@ -1582,7 +1585,7 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
         *info->total_ms = shared_id3.length;
     }
     if(info->caps != NULL) {
-        *info->caps = IAPIPodStateTrackCapBits_HasReleaseDate;
+        *info->caps = shared_id3.year > 0 ? IAPIPodStateTrackCapBits_HasReleaseDate : 0;
         if(audio_status() != 0 && (int)index == playlist_get_display_index() - 1 && plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
             *info->caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
         }
