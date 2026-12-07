@@ -19,6 +19,12 @@
 #   make -C tests check-compilations
 #                                the parsers' compilation marks, through
 #                                warble
+#   make -C tests check-genres   Listening History's genre splitter and
+#                                lookup, and the table tools/genretable
+#                                makes
+#   make -C tests check-genres-tags
+#                                the parsers' every genre value
+#                                (METADATA_ALL_GENRES), through warble
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
@@ -105,19 +111,20 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-codecs \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
-	check-usblog check-usbfallback check-compilations clean
+	check-usblog check-usbfallback check-compilations check-genres \
+	check-genres-tags clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
 	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio \
 	$(BUILD)/test_iap $(BUILD)/test_iap2 $(BUILD)/test_iap2_copy \
-	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback
+	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres
 
 check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
-	check-iap2 check-usblog check-usbfallback
+	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -556,6 +563,58 @@ check-compilations: warble
 		$(TESTS)/codecs/fixtures $(COMPILATION_CASES)
 	@$(PYTHON) -I -B $(TESTS)/metadata/check_compilations.py $(WARBLE) \
 		$(COMPILATION_CASES)
+
+# every genre value of a tag (METADATA_ALL_GENRES) and the first alone, as
+# without it, through warble, in the codecs' fixtures tagged again
+# (metadata/make_genres.py) and a WMA header made for it
+GENRE_TAG_CASES := $(BUILD)/genre-tag-cases
+check-genres-tags: warble
+	@rm -rf $(GENRE_TAG_CASES)
+	@$(PYTHON) -I -B $(TESTS)/metadata/make_genres.py \
+		$(TESTS)/codecs/fixtures $(GENRE_TAG_CASES)
+	@$(PYTHON) -I -B $(TESTS)/metadata/check_genres.py $(WARBLE) \
+		$(GENRE_TAG_CASES)
+
+# Listening History's genres: apps/genres.c with the table
+# tools/genretable makes of tools/genres/genre-table.txt, against the cases
+# the research's reference gave (genres/cases.txt); and apps/genres_fold.h
+# made again by tools/genres/make_fold.py, when this Python has the
+# Unicode it was made from
+GENRES_DIR := $(BUILD)/genres
+$(GENRES_DIR)/genretable: $(ROOT)/tools/genretable.c $(ROOT)/apps/genres.c \
+		$(ROOT)/apps/genres.h $(ROOT)/apps/genres_fold.h
+	@mkdir -p $(dir $@)
+	@echo CC tools/genretable.c
+	@$(HOST_CC) -std=gnu11 -g -O1 $(SANITIZE) -Wall -Wextra -I$(ROOT)/apps \
+		-o $@ $(ROOT)/tools/genretable.c $(ROOT)/apps/genres.c
+
+$(GENRES_DIR)/genre-table.dat: $(GENRES_DIR)/genretable \
+		$(ROOT)/tools/genres/genre-table.txt
+	@$(GENRES_DIR)/genretable $(ROOT)/tools/genres/genre-table.txt $@
+
+$(OBJ)/genres/%.o: $(TESTS)/genres/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -Wextra -MMD -c $< -o $@
+
+$(BUILD)/test_genres: $(OBJ)/genres/test_genres.o $(OBJ)/apps/genres.o \
+		$(OBJ)/firmware/common/crc32.o $(OBJ)/lib/check.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+UNICODE_NOW = $(shell $(PYTHON) -I -B -c \
+	'import unicodedata; print(unicodedata.unidata_version)')
+check-genres: $(BUILD)/test_genres $(GENRES_DIR)/genre-table.dat
+	@$(BUILD)/test_genres $(GENRES_DIR)/genre-table.dat \
+		$(TESTS)/genres/cases.txt $(ROOT)/tools/genres/genre-table.txt \
+		$(ROOT)/lib/rbcodec/metadata/id3tags.c
+	@if ! grep -qF 'from Unicode $(UNICODE_NOW):' $(ROOT)/apps/genres_fold.h; \
+	then echo "genres_fold.h: not made again, made from another Unicode" \
+		"than $(PYTHON)'s $(UNICODE_NOW)"; \
+	else $(PYTHON) -I -B $(ROOT)/tools/genres/make_fold.py \
+		$(GENRES_DIR)/genres_fold.h \
+	&& cmp $(GENRES_DIR)/genres_fold.h $(ROOT)/apps/genres_fold.h \
+	&& echo "genres_fold.h: as make_fold.py makes it"; fi
 
 # libiap protocol state machine, IDPS, DB browsing, and playback/skip controls
 IAP_LIB_DIR := $(ROOT)/firmware/usbstack/iap/libiap

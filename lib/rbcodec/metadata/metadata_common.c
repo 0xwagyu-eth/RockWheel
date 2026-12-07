@@ -326,6 +326,52 @@ int string_option(const char *option, const char *const oplist[], bool ignore_ca
     return -1;
 }
 #endif
+/* METADATA_ALL_GENRES: a genre value, len bytes, after those before it with
+   "; " between, if the whole of it fits: ID3V2_MAX_ITEM_SIZE in all, in
+   buf's buf_remaining bytes. The first value is cut to fit, as without the
+   flag. value may be in buf, as MP4's is. Returns the bytes of buf taken:
+   the value alone, when the genre string ends just before buf, else the
+   string copied whole with it. */
+long add_genre(struct mp3entry *id3, const char *value, size_t len,
+               char *buf, long buf_remaining)
+{
+    char *had = id3->genre_string;
+    if (len == 0 || buf_remaining <= 0)
+        return 0;
+    if (!had || !*had)
+    {
+        len = MIN(len, (size_t)buf_remaining - 1);
+        len = MIN(len, ID3V2_MAX_ITEM_SIZE);
+        memmove(buf, value, len);
+        buf[len] = '\0';
+        id3->genre_string = buf;
+        return len + 1;
+    }
+    size_t n = strlen(had);
+    if (n + 2 + len > ID3V2_MAX_ITEM_SIZE)
+        return 0;
+    if (had + n + 1 == buf)
+    {
+        /* grown where it is: its 0 becomes the ";" */
+        if ((long)len + 2 > buf_remaining)
+            return 0;
+        memmove(buf + 1, value, len);
+        buf[-1] = ';';
+        buf[0] = ' ';
+        buf[len + 1] = '\0';
+        return len + 2;
+    }
+    if ((long)(n + 2 + len) + 1 > buf_remaining)
+        return 0;
+    memmove(buf + n + 2, value, len);
+    memcpy(buf, had, n);
+    buf[n] = ';';
+    buf[n + 1] = ' ';
+    buf[n + 2 + len] = '\0';
+    id3->genre_string = buf;
+    return n + 2 + len + 1;
+}
+
 /* Parse the tag (the name-value pair) and fill id3 and buffer accordingly.
  * String values to keep are written to buf. Returns number of bytes written
  * to buf (including end nil).
@@ -414,6 +460,9 @@ long parse_tag(const char* name, char* value, struct mp3entry* id3,
     }
     else if (item == eGENRE)
     {
+        /* every GENRE field (METADATA_ALL_GENRES) */
+        if (id3->read_all_genres)
+            return add_genre(id3, value, strlen(value), buf, buf_remaining);
         p = &(id3->genre_string);
     }
     else if (item == eCOMPOSER)

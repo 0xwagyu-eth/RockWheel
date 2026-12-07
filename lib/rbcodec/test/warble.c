@@ -845,6 +845,8 @@ static void print_mp3entry(const struct mp3entry *id3, FILE *f)
 
 /* -m: the file's tags printed, and nothing decoded */
 static bool metadata_only = false;
+/* -g: every genre value (METADATA_ALL_GENRES) */
+static bool all_genres = false;
 
 static void decode_file(const char *input_fn)
 {
@@ -872,7 +874,8 @@ static void decode_file(const char *input_fn)
     /* get_metadata() doesn't set every field; don't leave stack garbage in the
        pointers that print_mp3entry() dereferences */
     memset(&id3, 0, sizeof(id3));
-    if (!get_metadata(&id3, input_fd, input_fn)) {
+    if (!get_metadata_ex(&id3, input_fd, input_fn,
+                         all_genres ? METADATA_ALL_GENRES : 0)) {
         fprintf(stderr, "error: metadata parsing failed\n");
         exit(1);
     }
@@ -941,6 +944,7 @@ static void print_help(const char *progname)
                     "  -c a=1:b=2    Configuration (see below)\n"
                     "  -h            Show this help\n"
                     "  -m            Print the tags and the album art's place only\n"
+                    "  -g            Every genre value, as \"; \" joins them\n"
                     "\n"
                     "write to WAV options:\n"
                     "  -f            Write raw codec output converted to 64-bit float\n"
@@ -969,13 +973,16 @@ static void print_help(const char *progname)
 int main(int argc, char **argv)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "c:fhmr")) != -1) {
+    while ((opt = getopt(argc, argv, "c:fghmr")) != -1) {
         switch (opt) {
         case 'c':
             config = optarg;
             break;
         case 'm':
             metadata_only = true;
+            break;
+        case 'g':
+            all_genres = true;
             break;
         case 'f':
             use_dsp = false;

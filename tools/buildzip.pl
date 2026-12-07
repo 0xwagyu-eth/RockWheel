@@ -382,6 +382,8 @@ sub make_install {
     foreach my $file (grep (/[a-zA-Z]+\.(txt|config|ignore|sh)/,@files)) {
         glob_install("$src/$file", "$userdir/");
     }
+    # Listening History's genre table, as the zip has it
+    glob_install("$src/genre-table.dat", "$userdir/");
     return 1;
 }
 
@@ -606,6 +608,11 @@ sub buildzip {
     }
 
     glob_move('*.cp', "$temp_dir/codepages/");
+
+    # Listening History's genre table, from the text one in the tree
+    system("$ROOT/tools/genretable", "$ROOT/tools/genres/genre-table.txt",
+           "$temp_dir/genre-table.dat") == 0
+        or die "genretable failed\n";
 
     if($bitmap && $depth > 1) {
         glob_mkdir("$temp_dir/backdrops");

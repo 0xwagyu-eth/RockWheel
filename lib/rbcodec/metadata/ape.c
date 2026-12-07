@@ -195,6 +195,25 @@ bool read_ape_tags(int fd, struct mp3entry* id3)
                     TAGTYPE_APE);
                     buf += len;
                     buf_remaining -= len;
+                    /* an item's values are 0-separated: a genre's after the
+                       first too (METADATA_ALL_GENRES), each whole, in what
+                       value holds */
+                    if (id3->read_all_genres && !strcasecmp(name, "genre"))
+                    {
+                        const long got = MIN(item.length,
+                                             (long)sizeof(value) - 1);
+                        const char *v = value + strlen(value) + 1;
+                        while (v < value + got)
+                        {
+                            const size_t n = strlen(v);
+                            if (v + n == value + got && item.length > got)
+                                break;  /* cut short */
+                            len = add_genre(id3, v, n, buf, buf_remaining);
+                            buf += len;
+                            buf_remaining -= len;
+                            v += n + 1;
+                        }
+                    }
                 }
             }
             else

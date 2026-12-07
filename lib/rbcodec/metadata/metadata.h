@@ -28,6 +28,7 @@
 #define METADATA_EXCLUDE_NORMALIZE (0x04) /* don't normalize id3 text entries */
 #define METADATA_SORT_FIELDS       (0x08) /* read the Sort fields too */
 #define METADATA_COPYRIGHT         (0x10) /* read the copyright too */
+#define METADATA_ALL_GENRES        (0x20) /* every genre value, "; " between */
 /* Audio file types. */
 /* NOTE: The values of the AFMT_* items are used for the %fc tag in the WPS
          - so new entries MUST be added to the end to maintain compatibility.
@@ -398,6 +399,12 @@ struct mp3entry {
        (ID3v2), COPYRIGHT (Vorbis comments, APE), the ASF header's. Read for
        the database only (METADATA_COPYRIGHT), as the Sort fields are */
     bool read_copyright;
+    /* genre_string with every value of the file's genre, not the first:
+       "Rock; Pop", ID3's numbers as the tag has them ("(17)", "17"), whole
+       values within ID3V2_MAX_ITEM_SIZE in all. For apps/genres.c to split
+       (METADATA_ALL_GENRES); the database and playback keep one value. Here,
+       in the padding before copyright, so the struct's size is the same. */
+    bool read_all_genres;
     char *copyright;
 };
 

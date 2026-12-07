@@ -314,9 +314,49 @@ static bool compilation_text(const unsigned char *text, int len)
     return value != 0;
 }
 
+/* METADATA_ALL_GENRES: the frame's values (ID3v2.4's list is 0-separated,
+   and taggers write one so in ID3v2.3 too) after those of the frames before
+   it, as they are, "(17)Rock" and "17" too, for apps/genres.c to split. They
+   go to the buffer's end first, so that genre_string can grow from tag over
+   them. bufferpos is past the frame's text and its 0. */
+static int parseallgenres(struct mp3entry *entry, char *tag, int bufferpos)
+{
+    char *const buffer = entry->id3v2buf;
+    char *const end = buffer + sizeof(entry->id3v2buf)
+        + sizeof(entry->id3v1buf);
+    char *const text_end = buffer + bufferpos - 1;
+    /* read_frames() makes the first frame's text the genre */
+    if (entry->genre_string == tag)
+        entry->genre_string = NULL;
+    char *o = tag;
+    for (char *v = tag; v < text_end; )
+    {
+        const size_t n = strlen(v);
+        if (n)
+        {
+            memmove(o, v, n + 1);
+            o += n + 1;
+        }
+        v += n + 1;
+    }
+    char *const values = end - (o - tag);
+    memmove(values, tag, o - tag);
+    char *buf = tag;
+    for (char *v = values; v < end; )
+    {
+        const size_t n = strlen(v);
+        buf += add_genre(entry, v, n, buf, v + n + 1 - buf);
+        v += n + 1;
+    }
+    return buf - buffer;
+}
+
 /* parse numeric genre from string, version 2.2 and 2.3 */
 static int parsegenre( struct mp3entry* entry, char* tag, int bufferpos )
 {
+    if (entry->read_all_genres)
+        return parseallgenres(entry, tag, bufferpos);
+
     /* Use bufferpos to hold current position in entry->id3v2buf. */
     bufferpos = tag - entry->id3v2buf;
 
@@ -1140,6 +1180,9 @@ retry_with_limit:
         lseek(fd, initial_pos, SEEK_SET);
         memset(buffer, 0, buffersize);
         *tdat = NULL;
+        /* the values joined so far are gone with the buffer */
+        if (entry->read_all_genres)
+            entry->genre_string = NULL;
         chapters = 0;
         entry->embedded_chapters.source = CHAPTERS_NONE;
     }

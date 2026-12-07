@@ -431,6 +431,8 @@ unsigned int probe_file_format(const char *filename)
  * METADATA_EXCLUDE_ID3_PATH  won't copy filename path to the id3 path buffer
  * METADATA_CLOSE_FD_ON_EXIT closes the open filedescriptor on exit
  * METADATA_EXCLUDE_NORMALIZE won't utf8 normalize the string type id3 entries
+ * METADATA_SORT_FIELDS and METADATA_COPYRIGHT read those too
+ * METADATA_ALL_GENRES keeps every genre value, "; " between them
  */
 bool get_metadata_afmt(struct mp3entry* id3, int fd, const char* trackname, int audio_fmt, int flags)
 {
@@ -460,6 +462,7 @@ bool get_metadata_afmt(struct mp3entry* id3, int fd, const char* trackname, int 
     id3->codectype = audio_fmt; /* use probe_file_format(trackname); */
     id3->read_sort_fields = flags & METADATA_SORT_FIELDS;
     id3->read_copyright = flags & METADATA_COPYRIGHT;
+    id3->read_all_genres = flags & METADATA_ALL_GENRES;
 
     /* default values for embedded cuesheets */
     id3->has_embedded_cuesheet = false;

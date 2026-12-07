@@ -63,6 +63,8 @@ ssize_t ogg_read_packet_at(int fd, off_t pos, void *buf, size_t size,
 int string_option(const char *option, const char *const oplist[], bool ignore_case);
 bool skip_id3v2(int fd, struct mp3entry *id3);
 long read_string(int fd, char* buf, long buf_size, int eos, long size);
+long add_genre(struct mp3entry *id3, const char *value, size_t len,
+               char *buf, long buf_remaining);
 
 /* lyrics in Vorbis comments and APE items, of these ranks */
 enum { LYRICS_TAG_NONE = 0, LYRICS_TAG_UNSYNCED, LYRICS_TAG_ANY,

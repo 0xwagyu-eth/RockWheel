@@ -168,6 +168,35 @@ static unsigned int read_mp4_tag_string(int fd, int size_left, char** buffer,
     return length;
 }
 
+/* METADATA_ALL_GENRES: the value of each data atom of a ©gen atom of
+ * size_left bytes, after the genres before it */
+static void read_mp4_all_genres(int fd, unsigned int size_left,
+                                struct mp3entry *id3, char **buffer,
+                                unsigned int *buffer_left)
+{
+    while (size_left >= MP4_TAG_HEADER_SIZE && *buffer_left > 1)
+    {
+        unsigned char head[MP4_TAG_HEADER_SIZE];
+        if (read(fd, head, sizeof(head)) != (ssize_t)sizeof(head))
+            return;
+        uint32_t atom = (uint32_t)head[0] << 24 | head[1] << 16
+            | head[2] << 8 | head[3];
+        if (atom < MP4_TAG_HEADER_SIZE || atom > size_left
+            || memcmp(head + 4, "data", 4))
+            return;
+        size_left -= atom;
+        unsigned int n = MIN(atom - MP4_TAG_HEADER_SIZE, *buffer_left - 1);
+        if (read(fd, *buffer, n) != (ssize_t)n)
+            return;
+        (*buffer)[n] = '\0';
+        lseek(fd, atom - MP4_TAG_HEADER_SIZE - n, SEEK_CUR);
+        long len = add_genre(id3, *buffer, strlen(*buffer), *buffer,
+                             *buffer_left);
+        *buffer += len;
+        *buffer_left -= len;
+    }
+}
+
 /* Read an atom header.  Sets *size to the size of the atom's contents,
  * clamped to its parent, of which size_left bytes were left, and returns
  * what is left of the parent after the atom.  An atom too small for its
@@ -523,6 +552,20 @@ static bool read_mp4_tags(int fd, struct mp3entry* id3,
             {
                 unsigned short genre;
                 const unsigned int g_size = sizeof(genre);
+                if (id3->read_all_genres)
+                {
+                    /* its ID3 number as "(n)", added, for apps/genres.c */
+                    char number[8];
+                    if (read_mp4_tag(fd, size, (char *)&genre, g_size) != g_size
+                        || betoh16(genre) < 1 || betoh16(genre) > 256)
+                        break;
+                    snprintf(number, sizeof(number), "(%d)", betoh16(genre) - 1);
+                    long len = add_genre(id3, number, strlen(number), buffer,
+                                         buffer_left);
+                    buffer += len;
+                    buffer_left -= len;
+                    break;
+                }
                 id3->genre_string = NULL;
                 if (read_mp4_tag(fd, size, (char*) &genre, g_size) == g_size)
                     id3->genre_string = id3_get_num_genre(betoh16(genre) - 1);
@@ -530,8 +573,11 @@ static bool read_mp4_tags(int fd, struct mp3entry* id3,
             break;
 
         case MP4_cgen:
-            read_mp4_tag_string(fd, size, &buffer, &buffer_left,
-                &id3->genre_string);
+            if (id3->read_all_genres)
+                read_mp4_all_genres(fd, size, id3, &buffer, &buffer_left);
+            else
+                read_mp4_tag_string(fd, size, &buffer, &buffer_left,
+                    &id3->genre_string);
             break;
 
         case MP4_disk:
