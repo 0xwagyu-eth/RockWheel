@@ -133,16 +133,33 @@ static int get_menu_selection(int selected_item, const struct menu_item_ex *menu
 #define IN_PLACE_CHOICES 4
 #define HASFLAG(setting, flag) (((setting)->flags & (flag)) == (flag))
 
-extern const struct menu_item_ex main_menu_, settings_sound, settings_playback,
-                                 settings_general;
+/* Settings' folders (main_menu.c, display_menu.c) */
+extern const struct menu_item_ex main_menu_, settings_stereo, settings_playback,
+                                 settings_history, settings_sleep,
+                                 settings_battery, settings_connections,
+                                 backlight_folder, theme_folder;
 
 /* Settings and what opens from it, and any list as wide: the menu over Now Playing */
 static bool menu_shows_values(const struct menu_item_ex *menu)
 {
     return menu_wide() || menu == &main_menu_ || menu == &ipod_keyclick_menu
            || menu == &night_menu || menu == &appearance_menu
-           || menu == &settings_sound || menu == &settings_playback
-           || menu == &settings_general
+           || menu == &theme_folder
+           || menu == &settings_stereo || menu == &settings_playback
+           || menu == &settings_sleep
+#ifdef HAVE_BACKLIGHT
+           || menu == &backlight_folder
+#endif
+#ifdef HAVE_LISTENING_HISTORY
+           || menu == &settings_history
+#endif
+#if (CONFIG_BATTERY_MEASURE != 0) \
+    || (defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0)
+           || menu == &settings_battery
+#endif
+#if defined(HAVE_USB_ASK) || defined(HAVE_CAR_SETTING)
+           || menu == &settings_connections
+#endif
            || menu == &wps_menu_items
 #ifdef HAVE_TAGCACHE
            || menu == &music_menu_items || menu == &main_menu_items
@@ -436,9 +453,9 @@ static int find_menu_selection(int selected)
 }
 /* A setting's name on its row. On the iPod photo the two settings of the
    sleep have a shorter one where a language's leaves their values no room
-   beside it in Settings > General's narrower rows (LANG_*_SHORT, ipodcolor
-   only), and in the hidden Battery menu too; their screens keep the whole
-   name as their title, as speech does */
+   beside it in the narrower rows of Settings > Sleep and Settings > Battery
+   (LANG_*_SHORT, ipodcolor only), and in the hidden Battery menu too; their
+   screens keep the whole name as their title, as speech does */
 static int setting_row_name(const struct settings_list *setting)
 {
 #if defined(IPOD_COLOR) && defined(HAVE_IDLE_SLEEP)

@@ -492,11 +492,12 @@ static void val_to_selection(const struct settings_list *setting, int oldvalue,
 extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
-/* A colour's row in Settings > Appearance > Colour: its name, and at the
-   row's end, where a value ends, a disc of the colour 14 px across in a white
-   ring of 2 px, which shows on the selected row too; Multicolor's in its
-   sections' colours, a quarter each. How much of each pixel
-   is outside a disc of 18 and of 14 px, in sixteenths, a row after another */
+/* A colour's row in Settings > Appearance > Theme > Colour: its name, and
+   at the row's end, where a value ends, a disc of the colour 14 px across
+   in a white ring of 2 px, which shows on the selected row too;
+   Multicolor's in its sections' colours, a quarter each. How much of each
+   pixel is outside a disc of 18 and of 14 px, in sixteenths, a row after
+   another */
 #define SWATCH 18
 #define SWATCH_RING 2
 static const unsigned char swatch_ring[SWATCH * SWATCH / 2] = {

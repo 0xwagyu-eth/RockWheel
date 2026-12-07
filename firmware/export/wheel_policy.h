@@ -187,7 +187,7 @@ void wheel_lift(struct wheel_state *s, uint32_t tick);
 
 /* the click wheel driver's state, for the debug screen */
 const struct wheel_state *button_wheel_state(void);
-/* Settings > General > Wheel Sensitivity, its values in the setting's order:
+/* Settings > Wheel Sensitivity, its values in the setting's order:
    Low, a step of 6 places and the dead zone; Medium, 4 and the dead zone;
    High, 4 and none, the wheel as it was. Taken at the driver's next reading.
    The games (their folder, plugin_load()) run at High, made for the wheel

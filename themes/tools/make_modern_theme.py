@@ -204,7 +204,7 @@ def glyphs_x(right=None):
     return bat_x, play_x, moon_x
 
 
-# Settings > Appearance > Battery Percentage: the level left of the battery,
+# Settings > Battery > Battery Percentage: the level left of the battery,
 # right-aligned in the clock's font and colour, PCT_GAP from it; the playing
 # status's glyph left of it by the level shown, its ink LEVEL_GAP from the
 # first digit's (the owner's, 2026-11-24), the moon the theme's second gap

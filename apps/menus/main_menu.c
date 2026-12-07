@@ -841,21 +841,11 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
 /***********************************/
 /*    MAIN MENU                    */
 
-#ifdef HAVE_CAR_SETTING
-/* Effects in Car, last: whether a car's USB audio gets the EQ and effects
-   above */
-MENUITEM_SETTING(car_effects_item, &global_settings.car_effects, NULL);
-#endif
-
-/* Settings in folders by subject, as an iPod nano 6G has them: all that the
-   music sounds like in Sound, all of how it plays in Playback */
-MAKE_MENU(settings_sound, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_NOICON,
-          &ipod_eq_row, &replaygain_type, &volume_limit, &crossfeed,
-          &crossfeed_delay, &surround, &balance
-#ifdef HAVE_CAR_SETTING
-          , &car_effects_item
-#endif
-          );
+/* Settings in folders by subject, as an iPod nano 6G has them, beside the
+   stock rows on its top: the stereo's effects in Stereo, after the EQ,
+   Sound Check and Volume Limit; all of how the music plays in Playback */
+MAKE_MENU(settings_stereo, ID2P(LANG_SETTINGS_STEREO), NULL, Icon_NOICON,
+          &crossfeed, &crossfeed_delay, &surround, &balance);
 
 #ifdef HAVE_PITCHCONTROL
 /* music's Pitch: its values in a list, the one chosen with Select heard at
@@ -901,23 +891,17 @@ MAKE_MENU(settings_history, ID2P(LANG_LISTENING_HISTORY), NULL, Icon_NOICON,
           &listening_history_item, &lastfm_item, &clear_history_item);
 #endif
 
-/* General: the wheel and the buttons, the dark screen's and the sleep's, and
-   Search's. Keep Picture right under Wake Screen;
-   Battery Capacity right above Turn Off After Sleep, whose Auto goes by it */
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
+/* Wheel Sensitivity, under Clicker: the wheel beside its clicker */
 MENUITEM_SETTING(wheel_sensitivity_item, &global_settings.wheel_sensitivity, NULL);
 #endif
-#ifdef HAVE_USB_ASK
-/* USB, under General: whether a computer gets the disk; its values in a list
-   of their own, each with its hint (option_select.c) */
-MENUITEM_SETTING(usb_item, &global_settings.usb_mode, NULL);
-#endif
-#ifdef HAVE_CAR_SETTING
-/* Car, under USB: what a car finds on the USB port; its values in a
-   list of their own, each with its hint (option_select.c) */
-MENUITEM_SETTING(car_item, &global_settings.car_mode, NULL);
-#endif
-MAKE_MENU(settings_general, ID2P(LANG_GENERAL_SETTINGS), NULL, Icon_NOICON,
+
+/* Sleep: the sleep timer, then how the dark screen wakes and how long it
+   keeps its picture, whether it goes back to Now Playing, and last when a
+   sleep ends in power-off, whose Auto goes by Battery Capacity, the next
+   folder's row */
+MAKE_MENU(settings_sleep, ID2P(LANG_SETTINGS_SLEEP), NULL, Icon_NOICON,
+          &sleep_timer_item,
 #ifdef HAVE_BACKLIGHT
           &wake_screen_item,
 #ifdef HAVE_LCD_SLEEP_SETTING
@@ -926,31 +910,51 @@ MAKE_MENU(settings_general, ID2P(LANG_GENERAL_SETTINGS), NULL, Icon_NOICON,
           &return_to_wps_item,
 #endif
 #ifdef HAVE_IDLE_SLEEP
-#if BATTERY_CAPACITY_INC > 0
-          &battery_capacity,
-#endif
           &sleep_poweroff_item,
 #endif
-#ifdef HAVE_TAGCACHE
-          &smart_search_item,
-#endif
-#if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
-          &wheel_sensitivity_item,
-#endif
-          &ipod_keyclick_menu);
+          );
 
-/* right under Backlight: on external power, the screen lit all the time */
-#if defined(HAVE_BACKLIGHT) && CONFIG_CHARGING
-MENUITEM_SETTING(backlight_always_on_charging_item,
-                 &global_settings.backlight_always_on_charging, NULL);
+/* Battery: the level in per cent beside the status line's battery, and the
+   capacity the sleep's Auto power-off goes by */
+#if (CONFIG_BATTERY_MEASURE != 0) \
+    || (defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0)
+MAKE_MENU(settings_battery, ID2P(LANG_BATTERY_MENU), NULL, Icon_NOICON,
+#if (CONFIG_BATTERY_MEASURE != 0)
+          &battery_percentage_item,
 #endif
-/* Dark on Hold under them: On, Hold puts the light out at once; Off, as on
-   a stock iPod, the light keeps its timer under Hold */
-#if defined(HAVE_BACKLIGHT) && defined(HAS_BUTTON_HOLD)
-MENUITEM_SETTING(dark_on_hold_item,
-                 &global_settings.backlight_on_button_hold, NULL);
+#if defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0
+          &battery_capacity,
 #endif
-/* Display's row beside Brightness */
+          );
+#endif
+
+#ifdef HAVE_USB_ASK
+/* USB, first in Connections: whether a computer gets the disk; its values in
+   a list of their own, each with its hint (option_select.c) */
+MENUITEM_SETTING(usb_item, &global_settings.usb_mode, NULL);
+#endif
+#ifdef HAVE_CAR_SETTING
+/* Car, under USB: what a car finds on the USB port; its values in a
+   list of their own, each with its hint (option_select.c) */
+MENUITEM_SETTING(car_item, &global_settings.car_mode, NULL);
+/* Effects in Car, under Car: whether a car's USB audio gets the EQ and the
+   Stereo folder's effects */
+MENUITEM_SETTING(car_effects_item, &global_settings.car_effects, NULL);
+#endif
+/* Connections: what a computer and a car get on the USB port, each set once */
+#if defined(HAVE_USB_ASK) || defined(HAVE_CAR_SETTING)
+MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
+          Icon_NOICON,
+#ifdef HAVE_USB_ASK
+          &usb_item,
+#endif
+#ifdef HAVE_CAR_SETTING
+          &car_item, &car_effects_item,
+#endif
+          );
+#endif
+
+/* Brightness Shortcut, right under Brightness */
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
 MENUITEM_SETTING(brightness_shortcut_item, &global_settings.brightness_shortcut,
                  NULL);
@@ -961,10 +965,12 @@ MENUITEM_SETTING(brightness_shortcut_item, &global_settings.brightness_shortcut,
 MENUITEM_SETTING(night_shift_item, &global_settings.night_shift, NULL);
 #endif
 
-/* About, then sections: the music's settings with the sleep timer, which
-   stops it; the screen's; the menus' rows; and the system's at the end:
-   General, USB, Car, the clock, the language, Legal, Rebuild Synced
-   Covers, Reset and Turn Off.
+/* About, then sections: the music's, the stock rows Volume Limit, EQ and
+   Sound Check on their top; the screen's; the menus' rows; and the
+   system's: Sleep, Battery, the clicker and the wheel, Connections, the
+   clock, the language, Legal, Rebuild Synced Covers, Reset and Turn Off.
+   A stock row's extras open from it or sit in a folder beside it, as
+   Backlight's and Theme's.
    A section's name is a bar none selects (MENUITEM_GROUP). 1.2's list had
    grown to four screens with Rockbox's groups, and the iPod classic's order
    kept the EQ, Sound Check and Volume Limit apart. Rockbox's full settings
@@ -978,23 +984,18 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         &show_info_item,
         &settings_group_music,
         &shuffle_item, &repeat_mode,
-        &settings_sound, &settings_playback,
-#ifdef HAVE_LISTENING_HISTORY
-        &settings_history,
-#endif
+        &volume_limit, &ipod_eq_row, &replaygain_type,
+        &settings_stereo, &settings_playback,
 #if CONFIG_TUNER
         &radio_region_item, /* with the Radio Remote attached */
 #endif
-        &sleep_timer_item,
+        &half_stars_item,
+#ifdef HAVE_LISTENING_HISTORY
+        &settings_history,
+#endif
         &settings_group_display,
 #ifdef HAVE_BACKLIGHT
-        &backlight_timeout,
-#if CONFIG_CHARGING
-        &backlight_always_on_charging_item,
-#endif
-#ifdef HAS_BUTTON_HOLD
-        &dark_on_hold_item,
-#endif
+        &backlight_row,
 #endif
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
         &brightness_item, &brightness_shortcut_item,
@@ -1009,12 +1010,17 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #endif
         &wps_menu_row,
         &settings_group_system,
-        &settings_general,
-#ifdef HAVE_USB_ASK
-        &usb_item,
+        &settings_sleep,
+#if (CONFIG_BATTERY_MEASURE != 0) \
+    || (defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0)
+        &settings_battery,
 #endif
-#ifdef HAVE_CAR_SETTING
-        &car_item,
+        &ipod_keyclick_menu,
+#if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
+        &wheel_sensitivity_item,
+#endif
+#if defined(HAVE_USB_ASK) || defined(HAVE_CAR_SETTING)
+        &settings_connections,
 #endif
 #if CONFIG_RTC
         &timedate_item,

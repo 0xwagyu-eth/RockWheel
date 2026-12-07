@@ -1959,7 +1959,7 @@ const struct settings_list settings[] = {
 #endif
 #ifdef HAVE_IDLE_SLEEP
     /* the hours of sleep on battery before it turns off, Auto by Battery
-       Capacity (powermgmt.c); in Settings > General */
+       Capacity (powermgmt.c); in Settings > Sleep */
     CHOICE_SETTING(0, sleep_poweroff, LANG_SLEEP_POWEROFF, 0,
                    "power off after sleep", "auto,2h,6h,12h,24h,2d,never",
                    sleep_poweroff_apply, 7,
@@ -2691,8 +2691,8 @@ const struct settings_list settings[] = {
                    ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
                    ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
 #ifdef HAVE_CAR_SETTING
-    /* Effects in Car, Settings > Sound's last row: whether a car's USB audio
-       gets the EQ and the effects (car_effects_follow()) */
+    /* Effects in Car, last in Settings > Connections: whether a car's USB
+       audio gets the EQ and the effects (car_effects_follow()) */
     OFFON_SETTING(F_SOUNDSETTING, car_effects, LANG_EFFECTS_IN_CAR, false,
                   "effects in car", car_effects_changed),
 #endif
@@ -2808,7 +2808,7 @@ const struct settings_list settings[] = {
 
 #ifdef HAVE_BACKLIGHT
 #ifdef HAS_BUTTON_HOLD
-    /* Settings > Dark on Hold, under Display: Off ("normal"), as on a stock
+    /* Settings > Backlight > Dark on Hold: Off ("normal"), as on a stock
        iPod, the light goes by its timer under Hold too; On ("off"), Hold
        puts it out at once. config.cfg's words are as before; the third,
        "on" (lit all the time under Hold), is still read, and
@@ -3255,11 +3255,12 @@ const struct settings_list settings[] = {
                    UI_THEME_CLASSIC, "ui theme", UI_THEME_NAMES, ui_theme_changed,
                    UI_THEME_COUNT, UI_THEME_PHRASES),
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
-    /* Settings > General: Low, a step 6 of the click wheel's 96 places, 16 a
-       turn, and the first 4 places of a touch dropped; Medium, 4, 24 a turn,
-       and the 4 dropped; High, 4 and none dropped, the wheel as it was
-       (wheel_policy.h's order). The default is Medium on the classic and
-       Low on every other click wheel (WHEEL_SENSITIVITY_DEFAULT) */
+    /* Settings > Wheel Sensitivity: Low, a step 6 of the click wheel's 96
+       places, 16 a turn, and the first 4 places of a touch dropped; Medium,
+       4, 24 a turn, and the 4 dropped; High, 4 and none dropped, the wheel
+       as it was (wheel_policy.h's order). The default is Medium on the
+       classic and Low on every other click wheel
+       (WHEEL_SENSITIVITY_DEFAULT) */
     CHOICE_SETTING(0, wheel_sensitivity, LANG_WHEEL_SENSITIVITY,
                    WHEEL_SENSITIVITY_DEFAULT, "wheel sensitivity", "low,medium,high",
                    wheel_sensitivity_changed, 3, ID2P(LANG_WHEEL_SENSITIVITY_LOW),
@@ -3320,13 +3321,13 @@ const struct settings_list settings[] = {
                    ID2P(LANG_SCROLLBAR_7G), ID2P(LANG_SCROLLBAR_5G),
                    ID2P(LANG_OFF)),
 #if (CONFIG_BATTERY_MEASURE != 0)
-    /* Settings > Appearance, after the theme's rows: the battery's level
+    /* Settings > Battery, its first row: the battery's level
        beside its glyph in every status line, as iOS's Battery Percentage;
        off, as on a stock iPod. The skins read it (%St) */
     OFFON_SETTING(0, battery_percentage, LANG_BATTERY_PERCENTAGE, false,
                   "battery percentage", battery_percentage_changed),
 #endif
-    /* Settings > Appearance, after Battery Percentage: the time in the title
+    /* Settings > Appearance, after Dark Theme: the time in the title
        bar, as a stock iPod's Time in Title (title_time.c); Off, as stock */
     OFFON_SETTING(0, time_in_title, LANG_TIME_IN_TITLE, false,
                   "time in title", time_in_title_changed),
@@ -3476,7 +3477,7 @@ const struct settings_list settings[] = {
                    "Performance"),
 #endif
 #ifdef HAVE_USB_ASK
-    /* Settings > USB, under General: Sync, the default, as a stock iPod;
+    /* Settings > Connections > USB: Sync, the default, as a stock iPod;
        Charge Only; or Ask Every Time, charge-only until the question at a
        computer's connection is answered (usb_screen.c). Its list has a hint
        for each value (option_select.c); applied as a value is chosen */
@@ -3525,9 +3526,9 @@ const struct settings_list settings[] = {
 #if defined(HAVE_GENERAL_PURPOSE_LED)
     OFFON_SETTING(0, use_led_indicators, LANG_USE_LED_INDICATORS, false, "LED indicators", NULL),
 #endif
-    /* Settings > Appearance > Colour: the tone of a theme that has one, in
-       the order of enum ui_tone_colour; taken on Select, as it draws the
-       screen again. Read by name: Multicolor came first in 1.4.1, the
+    /* Settings > Appearance > Theme > Colour: the tone of a theme that has
+       one, in the order of enum ui_tone_colour; taken on Select, as it draws
+       the screen again. Read by name: Multicolor came first in 1.4.1, the
        default for a config.cfg that names none, as 1.4.0's default Desert
        wasn't written */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, theme_colour,
@@ -3542,11 +3543,11 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_DESERT), ID2P(LANG_COLOUR_OLIVE),
                    ID2P(LANG_COLOUR_GLACIER), ID2P(LANG_COLOUR_DEEP_BLUE),
                    ID2P(LANG_COLOUR_BURGUNDY)),
-    /* Settings > Appearance > Tinted Background: off, the surfaces are
+    /* Settings > Appearance > Theme > Tinted Background: off, the surfaces are
        neutral greys and the colour is the selection's and the marks' */
     OFFON_SETTING(0, tinted_background, LANG_TINTED_BACKGROUND, false,
                   "tinted background", tinted_background_changed),
-    /* Settings > Appearance > Colour in Classic, in the order of enum
+    /* Settings > Appearance > Theme > Colour in Classic, in the order of enum
        ui_accent_colour; taken on Select, as it draws the screen again. Read
        by name; Blue, Classic's own, the default */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, classic_colour,
@@ -3559,9 +3560,9 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_HOT_PINK), ID2P(LANG_COLOUR_RED),
                    ID2P(LANG_COLOUR_ORANGE), ID2P(LANG_COLOUR_YELLOW),
                    ID2P(LANG_COLOUR_GREEN), ID2P(LANG_COLOUR_GRAPHITE)),
-    /* Settings > Appearance > Colour in Dieter: its signal colour, in the
-       order of enum ui_signal_colour; taken on Select, as it draws the
-       screen again. Read by name; Orange the default */
+    /* Settings > Appearance > Theme > Colour in Dieter: its signal colour,
+       in the order of enum ui_signal_colour; taken on Select, as it draws
+       the screen again. Read by name; Orange the default */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, dieter_colour,
                    LANG_THEME_COLOUR, UI_SIGNAL_DEFAULT, "dieter colour",
                    "orange,red,yellow,green", dieter_colour_changed, UI_SIGNAL_COUNT,
@@ -3583,11 +3584,11 @@ const struct settings_list settings[] = {
                   HISTORY_DEFAULT, "listening history", history_apply),
 #endif
 #ifdef HAVE_CAR_SETTING
-    /* Settings > Car, the row after USB: Standard (iAP), iPhone Mode
-       (iAP 2) for cars that take only an iPhone, its memory taken when it
-       is chosen and given back when another value is, or as a car's
-       session that holds it ends, or USB Drive, the iPod a USB drive to a
-       car (usb_iap2.h). Applied only when a value is chosen, not as the
+    /* Settings > Connections > Car, the row after USB: Standard (iAP),
+       iPhone Mode (iAP 2) for cars that take only an iPhone, its memory
+       taken when it is chosen and given back when another value is, or as
+       a car's session that holds it ends, or USB Drive, the iPod a USB
+       drive to a car (usb_iap2.h). Applied only when a value is chosen, not as the
        cursor passes over it: iPhone Mode takes memory and builds a
        table. */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,

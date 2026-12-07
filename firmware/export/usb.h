@@ -103,10 +103,10 @@
 #define USB_FIREWIRE_HANDLING
 #endif
 
-/* RockWheel's USB row (Settings > USB): Sync, Charge Only or Ask Every
- * Time, the question at a computer's connection and the charging screen,
- * which follows an eject too (apps/gui/usb_screen.c): with the iPod's own
- * mass storage, and in the iPods' simulator, to be seen */
+/* RockWheel's USB row (Settings > Connections > USB): Sync, Charge Only or
+ * Ask Every Time, the question at a computer's connection and the charging
+ * screen, which follows an eject too (apps/gui/usb_screen.c): with the
+ * iPod's own mass storage, and in the iPods' simulator, to be seen */
 #if defined(HAVE_USB_POWER) && defined(IPOD_ARCH) && !defined(BOOTLOADER) \
     && defined(USB_IPOD_IDENTITY) && (defined(HAVE_USBSTACK) || defined(SIMULATOR))
 #define HAVE_USB_ASK

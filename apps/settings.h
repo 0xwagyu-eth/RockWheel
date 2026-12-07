@@ -520,7 +520,7 @@ struct user_settings
     /* Replaygain */
     struct replaygain_settings replaygain_settings;
 
-    /* Settings > Sound > Stereo Crossfeed: Off or a level, enum
+    /* Settings > Stereo > Stereo Crossfeed: Off or a level, enum
        crossfeed_type (crossfeed.h) */
     int crossfeed;
     /* unused: Rockbox's custom crossfeed, gone; kept where they are, so
@@ -876,7 +876,8 @@ struct user_settings
     int  bl_selective_actions_mask;/* mask of actions that will not enable backlight */
     int backlight_on_button_hold; /* what to do with backlight when hold
                                      switch is on; with a Hold switch,
-                                     Settings > Dark on Hold: 0 Off, 1 On */
+                                     Settings > Backlight > Dark on Hold:
+                                     0 Off, 1 On */
 #ifdef HAVE_LCD_SLEEP_SETTING
     int lcd_sleep_after_backlight_off; /* Keep Picture: the seconds the LCD
                                           stays awake after the backlight has
@@ -1114,7 +1115,7 @@ struct user_settings
 #endif
 #if (!defined(SIMULATOR) && !defined(USB_NONE) && (defined(HAVE_USB_ADB) || defined(HAVE_USB_POWER))) \
     || defined(HAVE_USB_ASK)
-    /* Settings > USB, under General, with HAVE_USB_ASK: USB_MODE_MASS_STORAGE
+    /* Settings > Connections > USB, with HAVE_USB_ASK: USB_MODE_MASS_STORAGE
        (Sync), USB_MODE_CHARGE (Charge Only) or USB_MODE_ASK (Ask Every
        Time), usb.h */
     int usb_mode;
@@ -1179,8 +1180,8 @@ struct user_settings
     bool main_menu_shuffle_albums;
     /* Settings > Appearance > Theme: UI_THEME_* (gui/ui_theme.h) */
     int ui_theme;
-    /* Settings > Appearance > Colour, in a theme that has a tone: one of
-       enum ui_tone_colour (gui/ui_theme.h), Multicolor first */
+    /* Settings > Appearance > Theme > Colour, in a theme that has a tone:
+       one of enum ui_tone_colour (gui/ui_theme.h), Multicolor first */
     int theme_colour;
     /* Settings > Appearance, Now Playing: a song's stars there, 0 always,
        1 only once it has a rating, 2 never (Rating); and its format and
@@ -1191,18 +1192,19 @@ struct user_settings
     /* Playlists, its top and each of its folders, as its Sort By sorts them:
        0 by name from A to Z, 1 from Z to A */
     int playlists_sort;
-    /* Settings > Appearance > Tinted Background, in a theme that has a tone:
-       the colour tints the surfaces and small text too, not only the
-       selection and the marks */
+    /* Settings > Appearance > Theme > Tinted Background, in a theme that
+       has a tone: the colour tints the surfaces and small text too, not
+       only the selection and the marks */
     bool tinted_background;
-    /* Settings > Appearance > Colour in Classic: one of enum ui_accent_colour
-       (gui/ui_theme.h), Multicolor first, its own blue the default */
+    /* Settings > Appearance > Theme > Colour in Classic: one of enum
+       ui_accent_colour (gui/ui_theme.h), Multicolor first, its own blue the
+       default */
     int classic_colour;
     /* Settings > Listening History > Last.fm: the plays in /.scrobbler.log
        (scrobbler.h); on at first */
     bool scrobbler;
 #ifdef HAVE_IDLE_SLEEP
-    /* Settings > General > Turn Off After Sleep: Auto, 2, 6, 12 or 24 hours,
+    /* Settings > Sleep > Turn Off After Sleep: Auto, 2, 6, 12 or 24 hours,
        2 days or Never (sleep_poweroff_apply()). On the iPod photo and the
        classic too since they sleep, in the middle there: PLUGIN_API_REVISION
        was raised for each, on every iPod, and sizeof(struct user_settings)
@@ -1213,18 +1215,19 @@ struct user_settings
        isn't shown says why in the cover's place (cover_caution.h) */
     bool cover_caution;
 #ifdef UI_MAIN_MENU_PANE
-    /* Settings > Appearance > Cover Beside Menu: the iPod photo's main menu
-       with its pane; off, it takes the screen's width (menu_theme_wide()) */
+    /* Settings > Appearance > Theme > Cover Beside Menu: the iPod photo's
+       main menu with its pane; off, it takes the screen's width
+       (menu_theme_wide()) */
     bool menu_pane;
 #endif
-    /* Settings > Appearance > Colour in Dieter: one of enum
+    /* Settings > Appearance > Theme > Colour in Dieter: one of enum
        ui_signal_colour (gui/ui_theme.h), Orange the default. The skins read
        it by its name (%St) */
     int dieter_colour;
-    /* Settings > Appearance > Battery Percentage: the level beside the
+    /* Settings > Battery > Battery Percentage: the level beside the
        battery in the status lines (the skins' %St) */
     bool battery_percentage;
-    /* Settings > General > Wheel Sensitivity: WHEEL_SENSITIVITY_LOW, MEDIUM
+    /* Settings > Wheel Sensitivity: WHEEL_SENSITIVITY_LOW, MEDIUM
        or HIGH (wheel_policy.h) */
     int wheel_sensitivity;
     /* The EQ's Custom, an EQ of its own (eq_menu.c): its bands, kept whatever
@@ -1258,7 +1261,7 @@ struct user_settings
        to SORT_BY_HINTS, which the first menu with Sort By sets too */
     int sort_by_hints;
 #ifdef HAVE_CAR_SETTING
-    /* Settings > Car, under General: CAR_MODE_IAP (Standard), CAR_MODE_IAP2
+    /* Settings > Connections > Car: CAR_MODE_IAP (Standard), CAR_MODE_IAP2
        (iPhone Mode, iAP2, its memory taken as it is chosen) or
        CAR_MODE_USB_DRIVE (iAP's configuration offered but not answering, a
        car given the plain drive): usb_iap2.h */
@@ -1302,7 +1305,7 @@ struct user_settings
        isn't Off (night_mode.c) */
     int night_shift;
 #endif
-    /* Settings > Appearance > Half Stars: Now Playing's rating view steps by
+    /* Settings > Half Stars: Now Playing's rating view steps by
        half stars; off at first, by whole ones. Either way a half from the
        Mac is shown as it is (wps.c display_mode_turn()) */
     bool half_stars;
@@ -1314,16 +1317,16 @@ struct user_settings
     bool music_pitch_view;
 #endif
 #if defined(HAVE_BACKLIGHT) && CONFIG_CHARGING
-    /* Settings > Always On When Charging, under Backlight: the screen lit
+    /* Settings > Backlight > Always On When Charging: the screen lit
        all the time on external power, a charger, a computer, a dock or a
        car; Off at first, Backlight's timer then on power too, as a stock
        iPod's single timer (backlight_timeout_plugged) */
     bool backlight_always_on_charging;
 #endif
-    /* Settings > Sound > Surround: Off or a level, enum surround_level
+    /* Settings > Stereo > Surround: Off or a level, enum surround_level
        (surround.h): the side of the stereo widened by a late copy of it */
     int surround_level;
-    /* Settings > Sound > Crossfeed Delay: the crossfed sound later still,
+    /* Settings > Stereo > Crossfeed Delay: the crossfed sound later still,
        at every Crossfeed level (crossfeed.c) */
     bool crossfeed_delay;
 #ifdef HAVE_TAGCACHE
@@ -1333,9 +1336,10 @@ struct user_settings
     bool main_menu_turn_off;
 #endif
 #ifdef HAVE_CAR_SETTING
-    /* Settings > Sound > Effects in Car: On, a car's USB audio gets the EQ,
-       Crossfeed, Crossfeed Delay and Surround as the headphones do; Off at
-       first, the car gets the music without them (car_effects_follow()) */
+    /* Settings > Connections > Effects in Car: On, a car's USB audio gets
+       the EQ, Crossfeed, Crossfeed Delay and Surround as the headphones do;
+       Off at first, the car gets the music without them
+       (car_effects_follow()) */
     bool car_effects;
 #endif
     /* Settings > Appearance > Explicit Badge: an explicit song's E badge

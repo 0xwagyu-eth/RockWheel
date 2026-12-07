@@ -29,6 +29,7 @@
 #include "settings.h"
 #include "gui/ui_theme.h"
 #include "menu.h"
+#include "exported_menus.h"
 #include "tree.h"
 #include "list.h"
 #include "peakmeter.h"
@@ -261,7 +262,8 @@ MENUITEM_SETTING_SHARED(angled_cover_7g_item, &global_settings.angled_cover_7g,
                         angled_cover_7g_callback);
 #endif
 MENUITEM_SETTING(np_rating_item, &global_settings.np_rating, NULL);
-MENUITEM_SETTING(half_stars_item, &global_settings.half_stars, NULL);
+/* Half Stars, in Settings' Music section: how the wheel rates, not a look */
+MENUITEM_SETTING_SHARED(half_stars_item, &global_settings.half_stars, NULL);
 MENUITEM_SETTING(np_format_item, &global_settings.np_format, NULL);
 /* the level under Now Playing's volume bar, "Volume: 62%" */
 MENUITEM_SETTING(volume_number_item, &global_settings.volume_number, NULL);
@@ -357,7 +359,9 @@ MENUITEM_SETTING(theme_colour_item, &global_settings.theme_colour,
 MENUITEM_SETTING(tinted_background_item, &global_settings.tinted_background,
                  theme_colour_callback);
 #if (CONFIG_BATTERY_MEASURE != 0)
-MENUITEM_SETTING(battery_percentage_item, &global_settings.battery_percentage, NULL);
+/* in Settings > Battery: the status line's, in every theme */
+MENUITEM_SETTING_SHARED(battery_percentage_item,
+                        &global_settings.battery_percentage, NULL);
 #endif
 MENUITEM_SETTING(time_in_title_item, &global_settings.time_in_title, NULL);
 /* none right to left, whose names have no badge */
@@ -436,33 +440,29 @@ MENUITEM_SETTING(menu_pane_item, &global_settings.menu_pane,
                  menu_pane_callback);
 #endif
 
-/* Appearance, a folder of Settings: all that changes the look, the theme
-   first, without a heading of its own, then a section each for the lists, the
-   main menu and Now Playing. A section whose rows are all hidden, by the
-   theme or with Album Art off, goes with them (init_menu_lists()) */
-MENUITEM_GROUP(appearance_group_lists, ID2P(LANG_APPEARANCE_LISTS));
-#if defined(HAVE_MOVING_COVER) || defined(UI_MAIN_MENU_PANE)
-MENUITEM_GROUP(appearance_group_main_menu, ID2P(LANG_MAIN_MENU));
-#endif
-MENUITEM_GROUP(appearance_group_now_playing, ID2P(LANG_NOW_PLAYING));
-MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
-          &ui_theme_item, &dark_theme_item, &classic_colour_item,
-          &dieter_colour_item, &theme_colour_item, &tinted_background_item,
-#if (CONFIG_BATTERY_MEASURE != 0)
-          &battery_percentage_item,
-#endif
-          &time_in_title_item, &explicit_badge_item,
-          &appearance_group_lists,
-#ifdef HAVE_TAGCACHE
-          &album_artists_item,
+/* A folder's row in Settings: its name, and the value of the setting its
+   first row has, as Night Mode's row says its own ("Backlight\t10 s") */
+static char *folder_row_text(char *buffer, size_t buffer_len, int lang,
+                             const void *variable)
+{
+    const struct settings_list *setting = find_setting(variable);
+    char value[32];
+    snprintf(buffer, buffer_len, "%s\t%s", str(lang),
+             setting ? option_get_valuestring(setting, value, sizeof(value),
+                                              option_value_as_int(setting))
+                     : "");
+    return buffer;
+}
+
+/* Theme: the theme, then the rows of what only some themes have, each hidden
+   by its callback in a theme without it; never the theme alone, as each
+   theme has its Colour or an Angled Cover. A theme chosen here makes the
+   list again (do_menu()), its rows the new theme's */
+MAKE_MENU(theme_folder, ID2P(LANG_THEME), NULL, Icon_NOICON,
+          &ui_theme_item, &classic_colour_item, &dieter_colour_item,
+          &theme_colour_item, &tinted_background_item,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-          &list_covers_item, &artist_covers_item, &playlist_covers_item,
-          &cover_caution_item,
-#endif
-#endif
-          &list_scrollbar_item, &scrollbar_row_item, &jump_by_letter_item,
-#if defined(HAVE_MOVING_COVER) || defined(UI_MAIN_MENU_PANE)
-          &appearance_group_main_menu,
+          &cover_colours_item, &status_icons_item,
 #endif
 #ifdef HAVE_MOVING_COVER
           &moving_cover_item,
@@ -470,12 +470,53 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
 #ifdef UI_MAIN_MENU_PANE
           &menu_pane_item,
 #endif
-          &appearance_group_now_playing,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-          &cover_colours_item, &status_icons_item, &angled_cover_item,
-          &angled_cover_7g_item,
+          &angled_cover_item, &angled_cover_7g_item,
 #endif
-          &np_rating_item, &half_stars_item, &np_format_item, &volume_number_item,
+          );
+
+static char *theme_row_name(int selected_item, void *data,
+                            char *buffer, size_t buffer_len)
+{
+    (void)selected_item; (void)data;
+    return folder_row_text(buffer, buffer_len, LANG_THEME,
+                           &global_settings.ui_theme);
+}
+
+static int theme_folder_open(void)
+{
+    return settings_open_rows(&theme_folder);
+}
+
+/* its row in Appearance, with the theme's name */
+MENUITEM_FUNCTION_DYNTEXT(theme_row, MENU_FUNC_CHECK_RETVAL, theme_folder_open,
+                          theme_row_name, NULL, NULL, NULL, Icon_NOICON);
+
+/* Appearance, a folder of Settings: the theme's row, which opens Theme's
+   folder, and what every theme has: Dark Theme and the title's rows first,
+   without a heading, then a section each for the covers, the lists and Now
+   Playing. A section whose rows are all hidden, by the theme or with Album
+   Art off, goes with them (init_menu_lists()) */
+#if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+MENUITEM_GROUP(appearance_group_covers, ID2P(LANG_APPEARANCE_COVERS));
+#endif
+MENUITEM_GROUP(appearance_group_lists, ID2P(LANG_APPEARANCE_LISTS));
+MENUITEM_GROUP(appearance_group_now_playing, ID2P(LANG_NOW_PLAYING));
+MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
+          &theme_row, &dark_theme_item, &time_in_title_item,
+          &explicit_badge_item,
+#if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+          &appearance_group_covers,
+          &list_covers_item, &artist_covers_item, &playlist_covers_item,
+          &cover_caution_item,
+#endif
+          &appearance_group_lists,
+#ifdef HAVE_TAGCACHE
+          &album_artists_item,
+#endif
+          &list_scrollbar_item, &scrollbar_row_item, &jump_by_letter_item,
+          &appearance_group_now_playing,
+          &np_rating_item, &np_format_item, &volume_number_item,
           );
 
 /* after the screen of a value of the mode */
@@ -610,6 +651,42 @@ static int night_menu_open(void)
 
 MENUITEM_FUNCTION_DYNTEXT(night_row, MENU_FUNC_CHECK_RETVAL, night_menu_open,
                           night_row_name, NULL, NULL, NULL, Icon_NOICON);
+
+/* Backlight: the timer, then when the light stays on or goes out apart from
+   it. Always On When Charging: on external power, the screen lit all the
+   time. Dark on Hold: On, Hold puts the light out at once; Off, as on a
+   stock iPod, the light keeps its timer under Hold */
+#if CONFIG_CHARGING
+MENUITEM_SETTING(backlight_always_on_charging_item,
+                 &global_settings.backlight_always_on_charging, NULL);
+#endif
+MAKE_MENU(backlight_folder, ID2P(LANG_BACKLIGHT), NULL, Icon_NOICON,
+          &backlight_timeout,
+#if CONFIG_CHARGING
+          &backlight_always_on_charging_item,
+#endif
+#ifdef HAS_BUTTON_HOLD
+          &backlight_on_button_hold,
+#endif
+          );
+
+static char *backlight_row_name(int selected_item, void *data,
+                                char *buffer, size_t buffer_len)
+{
+    (void)selected_item; (void)data;
+    return folder_row_text(buffer, buffer_len, LANG_BACKLIGHT,
+                           &global_settings.backlight_timeout);
+}
+
+static int backlight_folder_open(void)
+{
+    return settings_open_rows(&backlight_folder);
+}
+
+/* its row in Settings, with the timer's value */
+MENUITEM_FUNCTION_DYNTEXT(backlight_row, MENU_FUNC_CHECK_RETVAL,
+                          backlight_folder_open, backlight_row_name,
+                          NULL, NULL, NULL, Icon_NOICON);
 #ifdef HAVE_COMPOSITE_VIDEO_OUT
 MENUITEM_SETTING(composite_video_output,
                  &global_settings.composite_video_output, NULL);

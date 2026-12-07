@@ -1682,7 +1682,7 @@ def glyph_sizes(p):
     return out
 
 
-# Settings > Appearance > Battery Percentage: the level left of the battery
+# Settings > Battery > Battery Percentage: the level left of the battery
 # in the clock's ink, against the battery in either direction (%aR keeps it
 # right-aligned right to left too); none while the level isn't known (%bl's
 # first case)
@@ -2171,7 +2171,7 @@ def by_rating(least, lit, dark):
 
 
 def by_signal(branches):
-    """a choice by the signal colour (Settings > Appearance > Colour)"""
+    """a choice by the signal colour (Settings > Appearance > Theme > Colour)"""
     return "%%?St(%s)<%s>" % (SIGNAL_SETTING, "|".join(branches))
 
 

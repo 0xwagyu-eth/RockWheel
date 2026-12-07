@@ -62,24 +62,24 @@ the colour with Tinted Background, and light warm text.
 
 These settings change how Neo looks:
 
-- **Colour** (Settings > Appearance): Multicolour, the default, then Red,
-  Yellow, Green, Teal, Blue, Purple, Pink, Orange, Desert, Olive, Glacier,
-  Deep Blue and Burgundy. Any one colour is used on every screen. Multicolour
-  gives each section its own:
+- **Colour** (Settings > Appearance > Theme): Multicolour, the default, then
+  Red, Yellow, Green, Teal, Blue, Purple, Pink, Orange, Desert, Olive,
+  Glacier, Deep Blue and Burgundy. Any one colour is used on every screen.
+  Multicolour gives each section its own:
   - music, red-pink: Music's lists, Cover Flow,
     Search, Playlists, and Now Playing with a song;
   - podcasts, purple: Podcasts' lists, and Now Playing with an episode;
   - audiobooks, orange: Audiobooks' lists, and Now Playing with a book;
   - the rest, blue: the main menu, Settings, Extras, Photos and the other
     screens.
-- **Tinted Background** (Settings > Appearance): off, the default, keeps the
-  surfaces and small text in neutral greys, with the colour on the selection
-  and the marks. On, the ground, panes, bands, fields, tiles, hairlines and
-  the bar's track take a tint of the colour, and small text and section names
-  a deeper tint.
+- **Tinted Background** (Settings > Appearance > Theme): off, the default,
+  keeps the surfaces and small text in neutral greys, with the colour on the
+  selection and the marks. On, the ground, panes, bands, fields, tiles,
+  hairlines and the bar's track take a tint of the colour, and small text and
+  section names a deeper tint.
 - **Dark Theme** (Settings > Appearance): the dark version. It changes while
   music plays.
-- **Cover Colours** (Appearance > Now Playing): Now Playing in colours from
+- **Cover Colours** (Appearance > Theme): Now Playing in colours from
   the cover.
   - Off: the chosen colour.
   - Text and Stars: Now Playing's text and stars in the cover's hue, and its
@@ -90,13 +90,13 @@ These settings change how Neo looks:
   - Fill: Now Playing filled flat with the cover's own colour, the status line
     a shade of it.
   - A grey or nearly grey cover leaves Text and Stars and Whole Screen as Off.
-- **Angled Cover** (Appearance > Now Playing): Now Playing's cover is turned
+- **Angled Cover** (Appearance > Theme): Now Playing's cover is turned
   in perspective above its reflection, and so is the note shown without a
   cover. Off, it faces the front.
 - **Rating** (Always, Only Rated, Never) and **Format and Bitrate**
   (Appearance > Now Playing): whether Now Playing shows the stars, and the
   format and bitrate, under the song's place in its list.
-- **Moving Cover** (Appearance > Main Menu): the pane's cover pans slowly from
+- **Moving Cover** (Appearance > Theme): the pane's cover pans slowly from
   side to side.
 - **Night Mode** (Settings > Night Mode): the moon in the status line while it
   is on. With its Dark Theme option on, the default, it also switches to the
@@ -128,7 +128,7 @@ Photos a collage of four rows of three photos, their thumbnails' middle 34
 columns, with their count; beside the others the music, the cover of the
 song playing or to resume at 176 px, its middle 110 columns, or without one
 the note and its caption. Every other list, Music's menu too, takes the screen's width, and
-so does the main menu with Settings > Appearance > Cover Beside Menu off
+so does the main menu with Settings > Appearance > Theme > Cover Beside Menu off
 (`%LW`). The theme's fonts and metrics for this screen are in
 `apps/gui/ui_theme.c`, under `UI_220X176`.
 

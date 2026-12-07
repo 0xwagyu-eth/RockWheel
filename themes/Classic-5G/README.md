@@ -45,9 +45,9 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
 
 ## Settings
 
-- **Colour** (Settings > Appearance): the selected row, the play and pause
-  signs, Now Playing's bars and the scrubber's diamond, and Brightness's bar
-  take the colour, as in Classic.
+- **Colour** (Settings > Appearance > Theme): the selected row, the play and
+  pause signs, Now Playing's bars and the scrubber's diamond, and
+  Brightness's bar take the colour, as in Classic.
 - **Cover Colours** puts Now Playing in the cover's colours, each of the
   views Select goes through as well.
 - **Dark Theme** shows its dark look, made as Classic's dark one is: the

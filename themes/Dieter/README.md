@@ -50,8 +50,8 @@ Quiet and precise, with a little depth:
 
 ## Settings
 
-- **Colour** (Settings > Appearance): the signal colour, Orange (the default),
-  Red, Yellow (a mustard in the light version) or Green.
+- **Colour** (Settings > Appearance > Theme): the signal colour, Orange (the
+  default), Red, Yellow (a mustard in the light version) or Green.
 - **Dark Theme**: the dark version; it changes while music plays.
 - **Rating** and **Format and Bitrate** (Appearance > Now Playing), as in the
   other themes. Dieter has no Cover Colours and no Angled Cover: the cover is

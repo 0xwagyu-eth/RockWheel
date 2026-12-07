@@ -15,9 +15,9 @@ and Disk Fill. The pane is beside the main menu alone and shows by the row
 selected, as on the Video: the disk for Settings (Classic: and for Extras),
 the Photos collage for Photos, the music for the rest. Every other list takes
 the screen's width, as on a stock iPod photo, and so does the main menu with
-Settings > Appearance > Cover Beside Menu off. Classic (5G)'s main menu has
-no pane on either screen, and no Cover Beside Menu. Modern's, Neo's, Dieter's
-and Classic (5G)'s are written by their scripts with the 320x240 ones;
+Settings > Appearance > Theme > Cover Beside Menu off. Classic (5G)'s main
+menu has no pane on either screen, and no Cover Beside Menu. Modern's, Neo's,
+Dieter's and Classic (5G)'s are written by their scripts with the 320x240 ones;
 Classic's pictures by `tools/make_classic_220x176.py` from its 320x240 ones,
 its skins by hand as those are.
 

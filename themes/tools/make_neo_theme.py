@@ -218,7 +218,7 @@ def title_show(label, night):
 TITLE = "%al%nx%Lt"
 
 
-# Settings > Appearance > Battery Percentage: the level left of the battery,
+# Settings > Battery > Battery Percentage: the level left of the battery,
 # right-aligned in the clock's font and colour, PCT_GAP from it; the glyph
 # next to it, the playing status's or Night Mode's moon, by the level shown,
 # its ink LEVEL_GAP from the first digit's (the owner's, 2026-11-24), the

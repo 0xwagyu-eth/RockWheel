@@ -23,8 +23,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Settings > Car, after USB (global_settings.car_mode): what a car, a
- * dock or a speaker finds on the iPod's USB port, and only that: a
+/* Settings > Connections > Car, after USB (global_settings.car_mode): what
+ * a car, a dock or a speaker finds on the iPod's USB port, and only that: a
  * computer, which takes configuration 1, the disk Finder syncs through,
  * sees the same iPod whatever Car is. iAP's configuration 2 is offered in
  * every value, in charge-only too, Finder's check of the iPod's

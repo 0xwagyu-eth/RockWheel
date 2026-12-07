@@ -32,8 +32,8 @@
 #define UI_220X176
 /* Its main menu alone has a pane, the cover of the song playing or to
    resume whatever row is selected; every other list, Music's menu too,
-   takes the screen's width. Settings > Appearance > Cover Beside Menu turns
-   the pane off (global_settings.menu_pane, menu_theme_wide()). */
+   takes the screen's width. Settings > Appearance > Theme > Cover Beside
+   Menu turns the pane off (global_settings.menu_pane, menu_theme_wide()). */
 #define UI_MAIN_MENU_PANE
 #else
 /* Every theme's main menu and Music's have a pane beside the list, but

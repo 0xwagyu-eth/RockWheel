@@ -255,14 +255,15 @@ static int filemenu_callback(int action,
 MENUITEM_SETTING_SHARED(battery_capacity, &global_settings.battery_capacity, NULL);
 #endif
 #ifdef HAVE_IDLE_SLEEP
-/* here beside Battery Capacity, whose Auto it goes by; and in General, below
-   it */
+/* here beside Battery Capacity, whose Auto it goes by; and in Settings >
+   Sleep, last, above Battery's folder */
 MENUITEM_SETTING_SHARED(sleep_poweroff_item, &global_settings.sleep_poweroff,
                         NULL);
 #endif
-/* A screen of rows opened from Settings: Menu held goes on to the main menu,
-   Play held to Now Playing, past Settings, as from its folders */
-static int open_rows(const struct menu_item_ex *menu)
+/* A screen of rows opened from Settings by a row of its own, as Main Menu's
+   or Backlight's: Menu held goes on to the main menu, Play held to Now
+   Playing, past Settings, as from its folders */
+int settings_open_rows(const struct menu_item_ex *menu)
 {
     const int ret = do_menu(menu, NULL, NULL, false);
     if (ret == GO_TO_ROOT)
@@ -348,7 +349,7 @@ MAKE_MENU(wps_menu_items, ID2P(LANG_NOW_PLAYING_MENU), NULL, Icon_NOICON,
 
 static int wps_menu_open(void)
 {
-    return open_rows(&wps_menu_items);
+    return settings_open_rows(&wps_menu_items);
 }
 MENUITEM_FUNCTION(wps_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_NOW_PLAYING_MENU),
                   wps_menu_open, NULL, Icon_NOICON);
@@ -450,14 +451,14 @@ MAKE_MENU(main_menu_items, ID2P(LANG_MAIN_MENU), NULL, Icon_NOICON,
 
 static int main_menu_open(void)
 {
-    return open_rows(&main_menu_items);
+    return settings_open_rows(&main_menu_items);
 }
 MENUITEM_FUNCTION(main_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_MAIN_MENU),
                   main_menu_open, NULL, Icon_NOICON);
 
 static int music_menu_open(void)
 {
-    return open_rows(&music_menu_items);
+    return settings_open_rows(&music_menu_items);
 }
 MENUITEM_FUNCTION(music_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_MUSIC_MENU),
                   music_menu_open, NULL, Icon_NOICON);
