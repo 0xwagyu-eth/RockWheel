@@ -2046,7 +2046,8 @@ static int library_update_percent(int phase, int done, int total)
     return total > 0 ? 100 * MIN(done, total) / total : 0;
 }
 
-/* what the screen shows now */
+/* what the screen shows now: NULL for it drawn whole next, and once it has
+   ended */
 static const char *shown_text;
 /* while set, the words of every step: the library sorted again for the menu
    language chosen is one thing to the user, whatever it makes again */
@@ -2138,6 +2139,36 @@ static void screen_light_end(bool held_before)
 #define LIBRARY_SHOWN_AGAIN HZ
 #endif
 
+/* The Classics' arrows on the screen's disc a step on, each half second,
+   as the work comes round here, to library_playlists_go_on() or to
+   library_update_poll(): while the screen is the one shown, its words set,
+   which are cleared as it ends or something else is drawn over it; and on
+   the thread that drew it, as the database's passes the same polls in its
+   own work */
+#ifdef USB_IPOD_IDENTITY
+static unsigned int shown_thread;
+#endif
+
+static void library_update_turn(void)
+{
+#ifdef USB_IPOD_IDENTITY
+    if (shown_text && thread_self() == shown_thread)
+        library_screen_turn();
+#endif
+}
+
+void library_update_poll(void)
+{
+#ifdef USB_IPOD_IDENTITY
+    static long next;
+    if (shown_text && TIME_AFTER(current_tick, next) && thread_self() == shown_thread)
+    {
+        next = current_tick + HZ / 20;
+        library_screen_turn();
+    }
+#endif
+}
+
 static void library_update_show(const char *text, int percent)
 {
     if (update_words)
@@ -2162,7 +2193,10 @@ static void library_update_show(const char *text, int percent)
         && (percent != shown_percent || !*count || !*shown_count
             || TIME_AFTER(current_tick, count_at + HZ / 4));
     if (same_screen && percent == shown_percent && !count_due)
+    {
+        library_update_turn();
         return;
+    }
     shown_text = text;
     shown_percent = percent;
     if (!same_screen)
@@ -2183,8 +2217,10 @@ static void library_update_show(const char *text, int percent)
         library_screen_bar(percent);
         if (count_due)
             library_screen_count(count);
+        library_update_turn();
         return;
     }
+    shown_thread = thread_self();
     library_screen_show(text, count, percent);
 #else
     /* 140 px on the iPod Video's screen, 96 on the iPod photo's */
@@ -2413,6 +2449,7 @@ void library_work_shown(void (*work)(void (*progress)(int done, int total)))
     lcd_set_background(global_settings.bg_color);
     lcd_set_foreground(global_settings.fg_color);
     lcd_clear_display();
+    shown_text = NULL;
     FOR_NB_SCREENS(i)
         viewportmanager_theme_undo(i, true);
     screen_light_end(light_held);
@@ -2438,6 +2475,7 @@ static bool library_playlists_go_on(void)
         held_event = event;
     else if (IS_SYSEVENT(event))
         default_event_handler(event);
+    library_update_turn();
     return !held_event;
 }
 
@@ -2524,12 +2562,12 @@ bool library_check_after_usb(void)
     return false;
 }
 
-/* the bytes of text's first line in width: up to a space, or the characters
-   that fit in a line with none, as in Chinese */
-int text_line_bytes(const unsigned char *text, int width)
+/* the bytes of text's first line in width in font: up to a space, or the
+   characters that fit in a line with none, as in Chinese */
+int text_line_bytes(const unsigned char *text, int width, int font)
 {
     int w, h;
-    int fit = font_measurestring(text, -1, width, &w, &h, FONT_UI);
+    int fit = font_measurestring(text, -1, width, &w, &h, font);
     if (text[fit] == '\0')
         return fit;
     for (int i = fit; i > 0; i--)
@@ -2564,19 +2602,23 @@ static void library_press_over(void)
     while (button != BUTTON_NONE || button_status() != BUTTON_NONE);
 }
 
-/* Not Enough Space under the boot logo until a button is pressed, the theme
-   off */
+/* Not Enough Space until a button is pressed: the theme's own screen
+   (usb_screen.c's no_space_screen_show()), as Updating Library's; without
+   one (no USB_IPOD_IDENTITY) under the boot logo, the theme off */
 static void library_no_space_show(void)
 {
     const unsigned char *title = str(LANG_NOT_ENOUGH_SPACE);
     const unsigned char *text = str(LANG_FREE_UP_SPACE);
+#ifdef USB_IPOD_IDENTITY
+    no_space_screen_show(title, text);
+#else
     const int width = LCD_WIDTH - 2 * 20;
     const unsigned char *lines[4];
     int lens[4], n = 0;
     while (*text && n < 4)
     {
         lines[n] = text;
-        lens[n] = text_line_bytes(text, width);
+        lens[n] = text_line_bytes(text, width, FONT_UI);
         text += lens[n++];
         while (*text == ' ')
             text++;
@@ -2591,8 +2633,8 @@ static void library_no_space_show(void)
     int w, h;
     lcd_setfont(FONT_UI);
     lcd_getstringsize(title, &w, &h);
-    /* where the screen without a theme's own (no USB_IPOD_IDENTITY) has
-       its bar under the logo, the logo higher for more lines */
+    /* where Updating Library's screen has its bar under the logo, the
+       logo higher for more lines */
 #ifdef STOCK_BOOT_LOGO
     int y = MIN(STOCK_BOOT_LOGO_Y + BMPHEIGHT_bootlogo + UPDATE_BAR_GAP,
                 LCD_HEIGHT - 8 - (n + 1) * h - 4);
@@ -2616,6 +2658,7 @@ static void library_no_space_show(void)
     }
     lcd_set_drawmode(DRMODE_SOLID);
     lcd_update();
+#endif
     /* a message waiting for a press: by the light's timeout, as any, the
        boot's hold and Updating Library's set aside until it's over */
     backlight_keep_on_aside(true);
@@ -3192,6 +3235,7 @@ static bool library_update_screen(const char *words)
         lcd_set_background(global_settings.bg_color);
         lcd_set_foreground(global_settings.fg_color);
         lcd_clear_display();
+        shown_text = NULL;
         FOR_NB_SCREENS(i)
             viewportmanager_theme_undo(i, true);
     }

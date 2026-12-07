@@ -150,6 +150,7 @@ static bool synced_marked(char *path, size_t len, int depth, int list,
     struct dirent *e;
     while ((e = readdir(dir)))
     {
+        library_update_poll();
         if (e->d_name[0] == '.')
             continue;
         any = true;
@@ -233,6 +234,7 @@ void ip_synced_load(void)
     while (fd >= 0 && synced_count + smart_count < lines
            && read_line(fd, line, sizeof(line)) > 0)
     {
+        library_update_poll();
         uint64_t *hashes = core_get_data(synced_handle);
         const char *path = list_path(line);
         if (path)
@@ -750,6 +752,7 @@ static void gather_from(char *path, size_t len, int depth, const char *top)
         struct dirent *e;
         while (!found && (e = readdir(dir)))
         {
+            library_update_poll();
             if (e->d_name[0] == '.')
                 continue;
             is_dir = dir_get_info(dir, e).attribute & ATTR_DIRECTORY;
@@ -780,6 +783,7 @@ static void gather_from(char *path, size_t len, int depth, const char *top)
     struct dirent *e;
     while ((e = readdir(dir)))
     {
+        library_update_poll();
         if (e->d_name[0] == '.'
             || !(dir_get_info(dir, e).attribute & ATTR_DIRECTORY)
             || (size_t)snprintf(path + len, MAX_PATH - len, "/%s", e->d_name)

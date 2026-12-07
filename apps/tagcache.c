@@ -9066,9 +9066,13 @@ bool tagcache_read_entries(void (*fn)(int idx_id, const char *filename,
         struct tagcache_numbers n;
         entry_numbers(i, &idx, &n);
         fn(i, names ? buf : NULL, &n, data);
-        /* now and then: music may play meanwhile */
+        /* now and then: music may play meanwhile, and Updating Library's
+           screen turns */
         if (!(i & 63))
+        {
+            library_update_poll();
             yield();
+        }
     }
     close(masterfd);
     tagcache_search_finish(&tcs);
@@ -14817,6 +14821,7 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
     {
         if ((i & 2047) == 2047)
         {
+            library_update_poll();
             yield();
             /* let go meanwhile, as by a reload of the cache or a rebuild,
                which the hold doesn't keep off: the pass isn't whole */

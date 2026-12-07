@@ -544,7 +544,10 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
         {
             state->seconds += song_seconds(songs[i].idx);
             if ((i & 1023) == 1023)
+            {
+                library_update_poll();
                 yield();
+            }
         }
         collage_choose(songs, count, state);
     }
@@ -824,6 +827,7 @@ int lp_index_build(const char *file, struct lp_song *songs, int max,
                 line_no++;
             }
         }
+        library_update_poll();
         yield();
     }
     close(fd);
@@ -1073,7 +1077,10 @@ bool lp_write_file(const char *file, struct lp_song *songs, int count,
         out_line(&out, name, strlen(name));
         written++;
         if (!(i & 63))
+        {
+            library_update_poll();
             yield();
+        }
     }
     /* a smart one has only the songs its conditions choose */
     const uint32_t kept = library && state->unmatched
@@ -1409,6 +1416,7 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
                 }
             }
         }
+        library_update_poll();
         yield();
     }
     close(fd);
@@ -2207,7 +2215,10 @@ static void collage_again(const char *file)
         {
             state.seconds += song_seconds(all.songs[i].idx);
             if ((i & 1023) == 1023)
+            {
+                library_update_poll();
                 yield();
+            }
         }
     }
     collage_choose(all.songs, MIN(n, LP_COLLAGE_SONGS), &state);

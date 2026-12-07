@@ -271,6 +271,9 @@ static bool resume_key_stopped; /* and it was */
 
 static bool resume_key_waits(void)
 {
+    /* looked at as the load goes, line by line: Updating Library's screen,
+       under which the preload after USB runs, turns too */
+    library_update_poll();
     if (!resume_key_stops || button_queue_empty())
         return false;
     resume_key_stopped = true;

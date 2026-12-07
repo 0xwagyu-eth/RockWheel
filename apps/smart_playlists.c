@@ -36,6 +36,7 @@
 #include "splash.h"
 #include "lang.h"
 #include "library_playlists.h"
+#include "root_menu.h"
 #include "file_write.h"
 #include "crc32.h"
 #include "version.h"
@@ -736,7 +737,10 @@ static int choose(const struct smart_rules *r, struct own_rules *own, int n,
             sp.flags[i] = own_met(own, &sp.entries[i]) ? FLAG_MATCH : 0;
             /* from memory, a few reads a song: the music let play */
             if ((i & 255) == 255)
+            {
+                library_update_poll();
                 yield();
+            }
         }
         else
             sp.flags[i] = rules_met(r, &sp.entries[i]) ? FLAG_MATCH : 0;
@@ -1722,6 +1726,7 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
         run_one(&p, i, file, &rec.rules, NULL, rule_hash(&rec, file),
                 file_exists(file) && smart_rules_supported(&rec.rules),
                 rules_by_plays(&rec.rules), false, false);
+        library_update_poll();
         yield();
     }
     pos = sizeof(own_head);
@@ -1734,6 +1739,7 @@ static void run_rules(char *buf, size_t size, const char *only, bool files,
         if ((only && !lp_same_file(file, only)) || (!only && still_known(i)))
             continue;
         own_run(&p, i, file, &orec);
+        library_update_poll();
         yield();
     }
     if (keyed)

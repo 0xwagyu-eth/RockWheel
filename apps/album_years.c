@@ -28,6 +28,7 @@
 #include "file_write.h"
 #include "tagcache.h"
 #include "album_years.h"
+#include "root_menu.h"
 
 int32_t album_date_order(int32_t date)
 {
@@ -387,6 +388,7 @@ static bool years_held;
 
 static void make_yield(void)
 {
+    library_update_poll();
     if (years_held)
         yield();
 }

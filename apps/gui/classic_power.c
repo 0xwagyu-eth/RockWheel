@@ -23,7 +23,9 @@
    orange disc with a dock connector. The same in light and dark Classic, as
    stock's are dark. Classic (7G)'s are these, with a stock iPod classic's
    sync arrows on the disc while the computer moves data, and its bar on
-   the eject's, the car's and Updating Library's screens.
+   the eject's, the car's and Updating Library's screens. Updating Library
+   has those arrows on its disc, turning as its work goes on, in Classic
+   and Classic (5G) too, and Classic's has that bar.
 
    All of it is drawn here into the frame buffer from classic_charge_art.h
    (themes/tools/make_classic_charge.py) but the bolt and the plug, its only
@@ -677,18 +679,19 @@ static int sync_arrow_distance(int u, int v)
     return MIN(body, head);
 }
 
-/* both arrows turned clockwise to the step, over the disc's middle */
-static void sync_arrows(int step)
+/* both arrows turned clockwise to the step, over the middle of the disc
+   whose middle is at mx, my */
+static void sync_arrows(int mx, int my, int step)
 {
     const int deg = step * 180 / CLASSIC_SYNC_STEPS;
     const long c = fp14_cos(deg), s = fp14_sin(deg);
     const struct col ink = rgb(CC_CONN_INK);
-    for (int y = CC_DISC_CY - SYNC_REACH; y < CC_DISC_CY + SYNC_REACH; y++)
+    for (int y = my - SYNC_REACH; y < my + SYNC_REACH; y++)
     {
-        const int dy = y * 64 + 32 - CC_DISC_CY * 64;
-        for (int x = CC_DISC_CX - SYNC_REACH; x < CC_DISC_CX + SYNC_REACH; x++)
+        const int dy = y * 64 + 32 - my * 64;
+        for (int x = mx - SYNC_REACH; x < mx + SYNC_REACH; x++)
         {
-            const int dx = x * 64 + 32 - CC_DISC_CX * 64;
+            const int dx = x * 64 + 32 - mx * 64;
             const int u = (int)((dx * c + dy * s) >> 14), v = (int)((dy * c - dx * s) >> 14);
             const int d = MIN(sync_arrow_distance(u, v), sync_arrow_distance(-u, -v));
             blend(x, y, ink, covered(d) << 6);
@@ -696,19 +699,24 @@ static void sync_arrows(int step)
     }
 }
 
-/* The disc's middle as disc() draws it, each row its colour, the ring and
-   rim lights far from there: within SYNC_REACH of the middle, what the
-   connector and the arrows draw over */
-static void disc_middle(void)
+/* The middle of the disc whose middle is at mx, my, as disc() draws it,
+   each row its colour, the ring and rim lights far from there: within
+   SYNC_REACH of the middle, what the connector and the arrows draw over */
+static void disc_middle(int mx, int my)
 {
     const int r = SYNC_REACH * 64;
-    for (int y = CC_DISC_CY - SYNC_REACH; y < CC_DISC_CY + SYNC_REACH; y++)
+    for (int y = my - SYNC_REACH; y < my + SYNC_REACH; y++)
     {
-        const int dy = y * 64 + 32 - CC_DISC_CY * 64;
+        const int dy = y * 64 + 32 - my * 64;
         const int half = ((int)isqrt(r * r - dy * dy) + 32) / 64;
-        fill(CC_DISC_CX - half, y, 2 * half, 1, disc_at(CC_DISC_CY, y));
+        fill(mx - half, y, 2 * half, 1, disc_at(my, y));
     }
 }
+
+/* the middle of the disc of the screen drawn last, which
+   classic_usb_disc_redraw() draws again: the USB screens', or the car's
+   and Updating Library's, which may be raised or Classic (5G)'s */
+static int disc_mx = CC_DISC_CX, disc_my = CC_DISC_CY;
 
 bool classic7g_power(void)
 {
@@ -783,9 +791,11 @@ void classic_usb_draw(const char *name, int name_font, int name_x, int level, bo
     bar(0, LCD_WIDTH);
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
     icon(level);
+    disc_mx = CC_DISC_CX;
+    disc_my = CC_DISC_CY;
     disc(CC_DISC_CX, CC_DISC_CY);
     if (arrows >= 0)
-        sync_arrows(arrows);
+        sync_arrows(CC_DISC_CX, CC_DISC_CY, arrows);
     else
         connector(ejected);
     text_centred(head, head_font, CC_HEAD_TOP, CC_WORDS_INK);
@@ -796,12 +806,12 @@ void classic_usb_draw(const char *name, int name_font, int name_x, int level, bo
 
 void classic_usb_disc_redraw(int arrows)
 {
-    disc_middle();
+    disc_middle(disc_mx, disc_my);
     if (arrows >= 0)
-        sync_arrows(arrows);
+        sync_arrows(disc_mx, disc_my, arrows);
     else
         connector(false);
-    lcd_update_rect(CC_DISC_CX - SYNC_REACH, CC_DISC_CY - SYNC_REACH, 2 * SYNC_REACH,
+    lcd_update_rect(disc_mx - SYNC_REACH, disc_my - SYNC_REACH, 2 * SYNC_REACH,
                     2 * SYNC_REACH);
 }
 
@@ -821,15 +831,16 @@ void classic_usb_icon_redraw(int level)
    that bar, the same disc and car, Now Playing's bar. The car's masks and
    Classic (5G)'s numbers are themes/tools/make_car_signs.py's.
    Updating Library's screens (usb_screen.c's library_screen_show()) are
-   the same with the library's sign on the disc
-   (themes/tools/make_library_signs.py) and, under the bar, the count of a
-   step that counts covers, its room kept on every step */
+   the same with Classic (7G)'s sync arrows on the disc, turning as the
+   work goes on (owner, 2026-12-05: a stock iPod's two arrows), and, under
+   the bar, the count of a step that counts covers, its room kept on every
+   step */
 #include "car_signs.h"
 #if CLASSIC_CAR_DISC_R != CC_DISC_R
 #error "car_signs.h's car is for another disc: make_car_signs.py anew"
 #endif
 #include "library_signs.h"
-#if CLASSIC_LIB_DISC_R != CC_DISC_R
+#if CLASSIC_FULL_DISC_R != CC_DISC_R
 #error "library_signs.h's sign is for another disc: make_library_signs.py anew"
 #endif
 
@@ -853,10 +864,13 @@ static void mask_over(const unsigned char *m, int w, int h, int x0, int y0,
 
 /* the car on the disc whose middle is at mx, my, front on: the line of
    light over its roof, then its body in the connector's black; or the
-   library's sign, the light over its upper arrow, then its ink; or the
-   dock connector's arrow, in its own place on the disc in its own */
-static void car(int mx, int my, enum classic_sign sign)
+   library's sign, the sync arrows at step arrows; or the dock connector's
+   arrow, in its own place on the disc in its own. The disc's middle kept
+   for classic_usb_disc_redraw() */
+static void car(int mx, int my, enum classic_sign sign, int arrows)
 {
+    disc_mx = mx;
+    disc_my = my;
     if (sign == CLASSIC_SIGN_EJECTED)
     {
         connector(true);
@@ -864,10 +878,7 @@ static void car(int mx, int my, enum classic_sign sign)
     }
     if (sign == CLASSIC_SIGN_LIBRARY)
     {
-        mask_over(classic_lib_lit_alpha, CLASSIC_LIB_LIT_W, CLASSIC_LIB_LIT_H,
-                  mx + CLASSIC_LIB_LIT_DX, my + CLASSIC_LIB_LIT_DY, WHITE, true);
-        mask_over(classic_lib_alpha, CLASSIC_LIB_W, CLASSIC_LIB_H,
-                  mx + CLASSIC_LIB_DX, my + CLASSIC_LIB_DY, rgb(CC_CONN_INK), false);
+        sync_arrows(mx, my, arrows);
         return;
     }
     mask_over(classic_car_lit_alpha, CLASSIC_CAR_LIT_W, CLASSIC_CAR_LIT_H,
@@ -917,8 +928,8 @@ void classic_car_count(const char *count, int font)
         lcd_update_rect(x0, count_y, x1 - x0, MAX(h, count_h));
 }
 
-/* Classic's bar: white on a dark track, as Updating Library's, round ended;
-   its gap from the words' cell */
+/* Classic's car's bar: white on a dark track, round ended; its gap from
+   the words' cell */
 #ifdef UI_220X176
 #define CAR_BAR_W   96
 #define CAR_BAR_H   3
@@ -938,7 +949,8 @@ static int car_bar_y;
    words' cell at 170, a glossy light fill over a dark track to the end,
    each a colour a row, its edge where the fill ends square. On the photo
    as much of the screen's width, two thirds as high, the rows' colours
-   taken from those */
+   taken from those. Classic's Updating Library's too (owner, 2026-12-05:
+   the bar of his photos of "OK to disconnect") */
 #ifdef UI_220X176
 #define STOCK_BAR_H   8
 #define STOCK_BAR_GAP 9
@@ -956,7 +968,7 @@ static const unsigned long stock_bar_track[12] = {
     0x2a323c, 0x323942, 0x363d45, 0x3b424a, 0x3d434b, 0x3c424a,
     0x3a4149, 0x3a4149, 0x3b424a, 0x3a4048, 0x3c434b, 0x383e46,
 };
-static bool car_bar_stock; /* the screen drawn last has Classic (7G)'s */
+static bool car_bar_stock; /* the screen drawn last has the stock bar */
 
 static int car_bar_h(void)
 {
@@ -1007,11 +1019,12 @@ static void car_bar(int percent)
 }
 
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
-                      enum classic_sign sign, const char *line0, const char *line1,
-                      int font, int percent, const char *count, int count_font)
+                      enum classic_sign sign, int arrows, const char *line0,
+                      const char *line1, int font, int percent, const char *count,
+                      int count_font)
 {
     cpu_boost(true);
-    car_bar_stock = classic7g_power();
+    car_bar_stock = classic7g_power() || sign == CLASSIC_SIGN_LIBRARY;
     ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
     bar(0, LCD_WIDTH);
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
@@ -1023,7 +1036,7 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       + (car_bar_stock ? STOCK_BAR_GAP : CAR_BAR_GAP);
     const int lift = library_count_lift(bar_y + car_bar_h(), count_font);
     disc(CC_DISC_CX, CC_DISC_CY - lift);
-    car(CC_DISC_CX, CC_DISC_CY - lift, sign);
+    car(CC_DISC_CX, CC_DISC_CY - lift, sign, arrows);
     text_centred(line0, font, CC_HEAD_TOP - lift, CC_WORDS_INK);
     if (line1)
         text_centred(line1, font, CC_HEAD_TOP - lift + h, CC_WORDS_INK);
@@ -1044,6 +1057,44 @@ void classic_car_bar(int percent)
         lcd_update_rect(STOCK_BAR_X, car_bar_y, STOCK_BAR_W, STOCK_BAR_H);
     else
         lcd_update_rect(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H);
+}
+
+/* Not Enough Space's sign on the disc whose middle is at mx, my: the light
+   over the drive, then the drive and the full bar in the connector's
+   black */
+static void full_sign(int mx, int my)
+{
+    mask_over(classic_full_lit_alpha, CLASSIC_FULL_LIT_W, CLASSIC_FULL_LIT_H,
+              mx + CLASSIC_FULL_LIT_DX, my + CLASSIC_FULL_LIT_DY, WHITE, true);
+    mask_over(classic_full_alpha, CLASSIC_FULL_W, CLASSIC_FULL_H,
+              mx + CLASSIC_FULL_DX, my + CLASSIC_FULL_DY, rgb(CC_CONN_INK), false);
+}
+
+/* the rows the text's foot keeps clear of the screen's */
+#define FULL_FOOT 4
+
+void classic_full_draw(const char *name, int name_font, int name_x, int level,
+                       const char *line0, const char *line1, int font,
+                       const char *const *body, int lines, int body_font)
+{
+    cpu_boost(true);
+    ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
+    bar(0, LCD_WIDTH);
+    text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
+    icon(level);
+    /* the USB screens' places, all of it raised where the text would reach
+       the foot */
+    const int h = font_get(font)->height, th = font_get(body_font)->height;
+    const int text_top = CC_SUB_TOP + (line1 ? h : 0);
+    const int lift = MAX(0, text_top + lines * th - (LCD_HEIGHT - FULL_FOOT));
+    disc(CC_DISC_CX, CC_DISC_CY - lift);
+    full_sign(CC_DISC_CX, CC_DISC_CY - lift);
+    text_centred(line0, font, CC_HEAD_TOP - lift, CC_WORDS_INK);
+    if (line1)
+        text_centred(line1, font, CC_HEAD_TOP - lift + h, CC_WORDS_INK);
+    for (int i = 0; i < lines; i++)
+        text_centred(body[i], body_font, text_top - lift + i * th, CC_SUB_INK);
+    cpu_boost(false);
 }
 
 #ifdef UI_CLASSIC_5G_POWER
@@ -1127,7 +1178,7 @@ static void c5g_track(int percent)
             put(x0 + x, y0 + y, &c5g_fill_tile[3 * (y * C5G_FILL_PERIOD + x % C5G_FILL_PERIOD)]);
 }
 
-void classic5g_car_draw(int level, bool library, const char *line0, const char *line1,
+void classic5g_car_draw(int level, int arrows, const char *line0, const char *line1,
                         int font, int percent, const char *count, int count_font)
 {
     cpu_boost(true);
@@ -1140,7 +1191,8 @@ void classic5g_car_draw(int level, bool library, const char *line0, const char *
     top -= library_count_lift(top + 2 * CC_DISC_R + C5G_WORDS_GAP + lines * pf->height
                       + C5G_TRACK_GAP + (int)C5G_TRACK_ROWS, count_font);
     disc(LCD_WIDTH / 2, top + CC_DISC_R);
-    car(LCD_WIDTH / 2, top + CC_DISC_R, library ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR);
+    car(LCD_WIDTH / 2, top + CC_DISC_R, arrows >= 0 ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR,
+        arrows);
     const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
     text_centred(line0, font, words, 0x000000);
     if (line1)
@@ -1159,6 +1211,28 @@ void classic5g_car_bar(int percent)
 {
     c5g_track(percent);
     lcd_update_rect(C5G_TRACK_X - 1, c5g_track_y, C5G_TRACK_W + 2, C5G_TRACK_ROWS);
+}
+
+void classic5g_full_draw(int level, const char *line0, const char *line1, int font,
+                         const char *const *body, int lines, int body_font)
+{
+    cpu_boost(true);
+    c5g_battery(level);
+    const struct font *pf = font_get(font);
+    const int th = font_get(body_font)->height;
+    const int words_h = (line1 ? 2 : 1) * pf->height;
+    const int block = 2 * CC_DISC_R + C5G_WORDS_GAP + words_h + LIBRARY_COUNT_GAP + lines * th;
+    const int top = MAX(C5G_TOP, C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2);
+    disc(LCD_WIDTH / 2, top + CC_DISC_R);
+    full_sign(LCD_WIDTH / 2, top + CC_DISC_R);
+    const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
+    text_centred(line0, font, words, 0x000000);
+    if (line1)
+        text_centred(line1, font, words + pf->height, 0x000000);
+    const int text_top = top + 2 * CC_DISC_R + C5G_WORDS_GAP + words_h + LIBRARY_COUNT_GAP;
+    for (int i = 0; i < lines; i++)
+        text_centred(body[i], body_font, text_top + i * th, 0x666666);
+    cpu_boost(false);
 }
 #endif /* UI_CLASSIC_5G_POWER */
 

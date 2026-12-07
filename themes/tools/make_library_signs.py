@@ -1,32 +1,37 @@
 #!/usr/bin/env python3
 """Updating Library's sign, shown on its screen as each theme's USB screen
-is drawn (apps/gui/usb_screen.c library_screen_show(),
-apps/gui/classic_power.c): two eighth notes joined by a beam inside two
-refresh arrows, our own drawing (plans 2.3, updating-library-screen,
-candidate A), each drawn at its screen's size from the same geometry, never
-scaled as pixels:
+is drawn (apps/gui/usb_screen.c library_screen_show()): two eighth notes
+joined by a beam inside two refresh arrows, our own drawing (plans 2.3,
+updating-library-screen, candidate A), each drawn at its screen's size from
+the same geometry, never scaled as pixels. The Classics' disc has Classic
+(7G)'s sync arrows instead, which apps/gui/classic_power.c draws itself.
+
+And Not Enough Space's (no_space_screen_show()): a drive front on, its
+outline with a lip and a light, over a capacity bar filled to its end, as
+About's bar of the disk's use would be with no room left; in every theme,
+the drive in the line of its signs and the bar in the theme's accent
+(Dieter's signal orange), or both in the Classics' black on the disc.
 
     python3 themes/tools/make_library_signs.py
 
 writes apps/gui/library_signs.h:
-- Classic's: in black on its USB screen's orange disc, as the dock
-  connector, the arrows a band cut square, the note solid, with the lit
-  line over the upper arrow that the car has over its roof; for the
-  Video's disc and the photo's. Classic (5G)'s screen draws the Video's on
-  the same disc.
 - Modern's: in its quiet grey, the arrows a line with round ends as its USB
   sign's outline, the note solid; one mask on the Video and the iPod photo,
-  as all of Modern's glyphs.
-- Neo's and Dieter's: the arrows of each one's USB sign, the very mask its
-  own generator made (apps/gui/neo_usb_glyphs.h, dieter_glyphs.h: made
-  anew here when those change), with the note inside them; Neo's solid,
-  drawn by rows in the note's two tones as its USB sign, 84 x 84 on both
-  screens; Dieter's in its sync sign's ink line, on that sign's canvas, on
-  the Video and on the photo.
+  as all of Modern's glyphs. Neo's screen draws it too, in the gradient of
+  Neo's notes (owner, 2026-12-05: Neo's signs are Modern's, in Neo's
+  colours).
+- Dieter's: the arrows of its USB sign, the very mask its own generator
+  made (apps/gui/dieter_glyphs.h: made anew here when that changes), with
+  the note inside them in its sync sign's ink line, on that sign's canvas,
+  on the Video and on the photo.
+- Not Enough Space's: Modern's, which Neo's screen draws too, in a line of
+  4 as its other signs; Dieter's in its sync sign's line, on the Video and
+  the photo; Classic's for the Video's disc and the photo's, with the lit
+  line over the drive's top that the car has over its roof. Each as two
+  masks, the drive and the bar, but Classic's, all one ink.
 
 The note is the tallest that keeps clear of the arrows by the theme's gap,
-up to a height: Neo's, whose arrowheads reach into the ring, moved from the
-middle to where the opening is widest. The masks are in Rockbox's alpha
+up to a height. The masks are in Rockbox's alpha
 format, as an anti-aliased font's glyphs: 4 bits a pixel from 0 opaque to
 15 clear, the low nibble first, the rows running on without padding,
 coverage measured on 8 x 8 samples a pixel. They carry no colour: the
@@ -44,7 +49,6 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import make_car_signs as CS  # noqa: E402
-import make_classic_charge as MCC  # noqa: E402
 
 GUI = os.path.join(HERE, '..', '..', 'apps', 'gui')
 SS = 8
@@ -70,19 +74,14 @@ def sd_ellipse(X, Y, cx, cy, rx, ry, rot):
     return (np.hypot(u / rx, v / ry) - 1) * min(rx, ry)
 
 
-def sd_arc(X, Y, r, a0, a1, w, round_ends):
+def sd_arc(X, Y, r, a0, a1, w):
     """a line w wide along the circle of radius r about (0, 0) from angle a0 to a1, clockwise on the
-    screen (y down); its ends round, or cut square along the radii"""
+    screen (y down); its ends round"""
     on = np.mod(np.arctan2(Y, X) - a0, 2 * math.pi) <= a1 - a0
     band = np.abs(np.hypot(X, Y) - r) - w / 2
-    if round_ends:
-        e0 = np.hypot(X - r * math.cos(a0), Y - r * math.sin(a0))
-        e1 = np.hypot(X - r * math.cos(a1), Y - r * math.sin(a1))
-        return np.where(on, band, np.minimum(e0, e1) - w / 2)
-    # off the arc: outside the half-planes the radii at its ends bound
-    out0 = -(X * -math.sin(a0) + Y * math.cos(a0))
-    out1 = X * -math.sin(a1) + Y * math.cos(a1)
-    return np.where(on, band, np.maximum(band, np.minimum(out0, out1)))
+    e0 = np.hypot(X - r * math.cos(a0), Y - r * math.sin(a0))
+    e1 = np.hypot(X - r * math.cos(a1), Y - r * math.sin(a1))
+    return np.where(on, band, np.minimum(e0, e1) - w / 2)
 
 
 def arrowhead(r, a, s, length):
@@ -94,11 +93,11 @@ def arrowhead(r, a, s, length):
     return [(ex + tx * length, ey + ty * length), (ex + nx * s, ey + ny * s), (ex - nx * s, ey - ny * s)]
 
 
-def arrows(X, Y, r, w, s, length, span, round_ends):
+def arrows(X, Y, r, w, s, length, span):
     """two arcs from 0.25 and pi + 0.25 rad, each ending in an arrowhead, as Dieter's sync sign"""
     d = np.full(X.shape, np.inf)
     for a0 in (0.25, math.pi + 0.25):
-        d = np.minimum(d, sd_arc(X, Y, r, a0, a0 + span, w, round_ends))
+        d = np.minimum(d, sd_arc(X, Y, r, a0, a0 + span, w))
         d = np.minimum(d, CS.sd_poly(X, Y, arrowhead(r, a0 + span, s, length)))
     return d
 
@@ -144,28 +143,19 @@ def grown(cov, g):
     return out
 
 
-def fit_note(size, ring, gap, hmax, line=None, room=0.0):
+def fit_note(size, ring, gap, hmax, line=None):
     """the tallest note, to a quarter pixel and no taller than hmax, whose ink is gap pixels clear
-    of the ring's (a mask size x size); its middle the canvas's, or moved by up to room pixels in
-    half-pixel steps, the nearest the middle of the tallest. Its mask"""
+    of the ring's (a mask size x size), its middle the canvas's. Its mask"""
     X, Y = grid(size, size, size / 2.0, size / 2.0)
     keep = grown(ring, gap)
-    steps = np.arange(-room, room + 0.25, 0.5) if room else [0.0]
-    best = None
-    for cy in steps:
-        for cx in steps:
-            lo, hi = 8.0, hmax + 0.25
-            while hi - lo > 0.25:
-                m = (lo + hi) / 2
-                if np.any(keep & (down(note(X, Y, cx, cy, m, line) <= 0, size, size) > 0)):
-                    hi = m
-                else:
-                    lo = m
-            key = (lo, -(cx * cx + cy * cy))
-            if best is None or key > best[0]:
-                best = (key, cx, cy)
-    (h, _), cx, cy = best
-    return down(note(X, Y, cx, cy, h, line) <= 0, size, size), h
+    lo, hi = 8.0, hmax + 0.25
+    while hi - lo > 0.25:
+        m = (lo + hi) / 2
+        if np.any(keep & (down(note(X, Y, 0.0, 0.0, m, line) <= 0, size, size) > 0)):
+            hi = m
+        else:
+            lo = m
+    return down(note(X, Y, 0.0, 0.0, lo, line) <= 0, size, size), lo
 
 
 # ---- the USB signs the arrows are taken from ----------------------------------------------------------------
@@ -186,46 +176,16 @@ def header_mask(name, array, wdef, hdef, screen=None):
 
 
 # ---- each theme's ---------------------------------------------------------------------------------------------
-def classic_sign(r):
-    """on the disc of radius r, from its middle (a pixel corner): the ink, and the light line over
-    the upper arrow (its top row moved up a pixel, less the arrow, over the sign's top rows) at 0.8,
-    each as (dx, dy, mask). The arrows' line 6 px on the Video's disc, the heads 19 across and 10
-    long, each arc 2.25 rad; on the photo's the same by r / 47, the line 4"""
-    k = r / 47.0
-    size = 2 * int(math.ceil(33 * k))
-    w = 6.0 if r >= 40 else 4.0
-    ring_r, s, length = 26.0 * k, 9.5 * k, 10.0 * k
-    X, Y = grid(size, size, size / 2.0, size / 2.0)
-    ring = down(arrows(X, Y, ring_r, w, s, length, 2.25, False) <= 0, size, size)
-    sign, _ = fit_note(size, ring, 3 if r >= 40 else 2, 34.0 * k)
-    ink = np.maximum(ring, sign)
-    lit = np.clip(np.roll(ring, -1, axis=0) - ink, 0, 1)
-    lit *= (np.arange(size)[:, None] - size / 2.0 < -(ring_r - 2))
-    out = []
-    for a in (ink, np.round(lit * 0.8 * 15) / 15):
-        x0, y0, x1, y1 = CS.ink_box(a)
-        out.append((x0 - size // 2, y0 - size // 2, a[y0:y1, x0:x1]))
-    return out
-
-
 def modern_sign():
     """the arrows a line of 4 with round ends on a circle of 31, the heads 16 across and 8.5 long,
     each arc 2.35 rad; the note solid, 4 clear of them, up to 40 tall. Its ink's box"""
     size = 74
     X, Y = grid(size, size, size / 2.0, size / 2.0)
-    ring = down(arrows(X, Y, 31.0, 4.0, 8.0, 8.5, 2.35, True) <= 0, size, size)
+    ring = down(arrows(X, Y, 31.0, 4.0, 8.0, 8.5, 2.35) <= 0, size, size)
     sign, _ = fit_note(size, ring, 4, 40.0)
     a = np.maximum(ring, sign)
     x0, y0, x1, y1 = CS.ink_box(a)
     return a[y0:y1, x0:x1]
-
-
-def neo_sign():
-    """its USB sign's arrows with the note, solid, 2 clear of them: as tall as the opening between
-    the arrowheads allows (coordinator 2026-12-05), its middle moved by up to 5 to where that is"""
-    ring = header_mask('neo_usb_glyphs.h', 'neo_usb_usb_alpha', 'NEO_USB_USB_W', 'NEO_USB_USB_H')
-    sign, h = fit_note(ring.shape[0], ring, 2, 48.0, room=5.0)
-    return np.maximum(ring, sign), h
 
 
 def dieter_sign(screen):
@@ -238,11 +198,87 @@ def dieter_sign(screen):
     return np.maximum(ring, sign)
 
 
+# ---- Not Enough Space's ---------------------------------------------------------------------------------------
+def full_parts(X, Y, s, lw):
+    """the sign with its middle at (0, 0), s its scale (1 Modern's, 62 x 52 px), its lines lw wide: the
+    drive's outline, its lip at 0.58 of its height and its light; the bar under it, solid. Their signed
+    distances, and the outline's alone"""
+    top, bottom = -26 * s, 4 * s
+    box = CS.sd_rbox(X, Y, -31 * s, top, 31 * s, bottom, 7 * s)
+    outline = np.abs(box + lw / 2) - lw / 2
+    lip_y = top + (bottom - top) * 0.58
+    lip = CS.seg_dist(X, Y, (-31 * s + lw, lip_y), (31 * s - lw, lip_y)) - lw * 0.4
+    light = CS.sd_circle(X, Y, 22 * s, top + (bottom - top) * 0.78, 2.4 * s)
+    bar = CS.sd_rbox(X, Y, -31 * s, 12 * s, 31 * s, 26 * s, 7 * s)
+    return np.minimum.reduce([outline, lip, light]), bar, outline
+
+
+def full_sign(s, lw):
+    """the drive's mask and the bar's, each its ink's box at (x, y) of the box of both: (w, h, parts)"""
+    size = 2 * int(math.ceil(34 * s))
+    X, Y = grid(size, size, size / 2.0, size / 2.0)
+    drive, bar, _ = full_parts(X, Y, s, lw)
+    a, b = down(drive <= 0, size, size), down(bar <= 0, size, size)
+    x0, y0, x1, y1 = CS.ink_box(np.maximum(a, b))
+    parts = []
+    for m in (a, b):
+        bx0, by0, bx1, by1 = CS.ink_box(m)
+        parts.append((bx0 - x0, by0 - y0, m[by0:by1, bx0:bx1]))
+    return x1 - x0, y1 - y0, parts
+
+
+def classic_full(r):
+    """on the disc of radius r, from its middle (a pixel corner): the ink, the drive and the bar in
+    the connector's black, and the light line over the drive's top (its outline's top row moved up a
+    pixel, less the ink, over its top rows) at 0.8, each as (dx, dy, mask). 0.85 of Modern's on the
+    Video's disc, the line 5; on the photo's by r / 47, the line 3.5"""
+    k = r / 47.0
+    s, lw = 0.85 * k, 5.0 if r >= 40 else 3.5
+    size = 2 * int(math.ceil(34 * s))
+    X, Y = grid(size, size, size / 2.0, size / 2.0)
+    drive, bar, outline = full_parts(X, Y, s, lw)
+    ink = down(np.minimum(drive, bar) <= 0, size, size)
+    lit = np.clip(np.roll(down(outline <= 0, size, size), -1, axis=0) - ink, 0, 1)
+    lit *= (np.arange(size)[:, None] - size / 2.0 < -26 * s + 2)
+    out = []
+    for a in (ink, np.round(lit * 0.8 * 15) / 15):
+        x0, y0, x1, y1 = CS.ink_box(a)
+        out.append((x0 - size // 2, y0 - size // 2, a[y0:y1, x0:x1]))
+    return out
+
+
+def full_out(out, prefix, w, h, parts, note):
+    out.append('/* %s:' % note)
+    out.append('   the drive and the bar, each at its _X, _Y of the box of both,')
+    out.append('   %s_W x %s_H */' % (prefix.upper(), prefix.upper()))
+    out.append('#define %s_W %d' % (prefix.upper(), w))
+    out.append('#define %s_H %d' % (prefix.upper(), h))
+    for name, (x, y, m) in zip(('drive', 'bar'), parts):
+        out.append('#define %s_%s_X %d' % (prefix.upper(), name.upper(), x))
+        out.append('#define %s_%s_Y %d' % (prefix.upper(), name.upper(), y))
+        CS.mask_out(out, '%s_%s' % (prefix, name), m)
+
+
 # ---- the header -----------------------------------------------------------------------------------------------
 HEAD = '/* Made by themes/tools/make_library_signs.py: made anew, not edited.'
 
 
 def screen_part(out, screen):
+    video = screen == 'video'
+    w, h, parts = full_sign(1.05 if video else 0.78, 4.0 if video else 3.0)
+    full_out(out, 'dieter_full', w, h, parts, 'Dieter\'s Not Enough Space, in its sync sign\'s line')
+    r = 47 if video else 32
+    (ix, iy, ink), (lx, ly, lit) = classic_full(r)
+    out.append('/* Classic\'s Not Enough Space on the disc of radius %d: its ink at' % r)
+    out.append('   CLASSIC_FULL_DX, _DY from the disc\'s middle, in the connector\'s black,')
+    out.append('   and the light line over the drive, the disc lit by it as the tip is */')
+    out.append('#define CLASSIC_FULL_DISC_R %d' % r)
+    out.append('#define CLASSIC_FULL_DX %d' % ix)
+    out.append('#define CLASSIC_FULL_DY %d' % iy)
+    CS.mask_out(out, 'classic_full', ink)
+    out.append('#define CLASSIC_FULL_LIT_DX %d' % lx)
+    out.append('#define CLASSIC_FULL_LIT_DY %d' % ly)
+    CS.mask_out(out, 'classic_full_lit', lit)
     a = dieter_sign(screen)
     x0, y0, x1, y1 = CS.ink_box(a)
     out.append('/* Dieter\'s: its ink\'s box at DIETER_LIB_X, _Y of a square canvas of')
@@ -251,25 +287,14 @@ def screen_part(out, screen):
     out.append('#define DIETER_LIB_X %d' % x0)
     out.append('#define DIETER_LIB_Y %d' % y0)
     CS.mask_out(out, 'dieter_lib', a[y0:y1, x0:x1])
-    r = (MCC.PHOTO if screen == 'photo' else MCC.VIDEO)['disc']['r']
-    (ix, iy, ink), (lx, ly, lit) = classic_sign(r)
-    out.append('/* Classic\'s on the disc of radius %d: its ink at CLASSIC_LIB_DX, _DY from' % r)
-    out.append('   the disc\'s middle, in the connector\'s black, and the light line over the')
-    out.append('   upper arrow, the disc\'s colour lit by it as the connector\'s tip is */')
-    out.append('#define CLASSIC_LIB_DISC_R %d' % r)
-    out.append('#define CLASSIC_LIB_DX %d' % ix)
-    out.append('#define CLASSIC_LIB_DY %d' % iy)
-    CS.mask_out(out, 'classic_lib', ink)
-    out.append('#define CLASSIC_LIB_LIT_DX %d' % lx)
-    out.append('#define CLASSIC_LIB_LIT_DY %d' % ly)
-    CS.mask_out(out, 'classic_lib_lit', lit)
 
 
 def main():
     out = [HEAD,
-           '   Updating Library\'s sign on its screen (usb_screen.c, classic_power.c):',
-           '   two eighth notes inside two refresh arrows, in each theme\'s',
-           '   construction. The masks in Rockbox\'s alpha format (4 bits from 0',
+           '   Updating Library\'s sign on its screen (usb_screen.c):',
+           '   two eighth notes inside two refresh arrows, Modern\'s and',
+           '   Dieter\'s; and Not Enough Space\'s, a drive over a full bar',
+           '   (usb_screen.c, classic_power.c). The masks in Rockbox\'s alpha format (4 bits from 0',
            '   opaque to 15 clear, low nibble first, rows run on), drawn in each',
            '   look\'s own colours */',
            '#ifdef UI_220X176']
@@ -278,12 +303,11 @@ def main():
     screen_part(out, 'video')
     out.append('#endif')
     CS.mask_out(out, 'modern_lib', modern_sign(),
-                'Modern\'s, one mask on both screens, its ink\'s box, in the quiet grey')
-    neo, h = neo_sign()
-    CS.mask_out(out, 'neo_lib', neo,
-                'Neo\'s, its USB sign\'s canvas, drawn in its place by rows in the note\'s two tones')
+                'Modern\'s and Neo\'s, one mask on both screens, its ink\'s box, in each one\'s colours')
+    w, h, parts = full_sign(1.0, 4.0)
+    full_out(out, 'modern_full', w, h, parts, 'Modern\'s and Neo\'s Not Enough Space, on both screens')
     CS.write('library_signs.h', out)
-    print('library_signs.h written; Neo\'s note %.2f px tall' % h)
+    print('library_signs.h written')
 
 
 if __name__ == '__main__':

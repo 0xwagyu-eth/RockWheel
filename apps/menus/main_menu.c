@@ -198,7 +198,7 @@ static void covers_text_add(struct covers_text *t, const unsigned char *text)
     const int width = vp.width - 2 * global_settings.list_text_padding - 12;
     while (*text && t->count < COVERS_LINES)
     {
-        const int len = text_line_bytes(text, width);
+        const int len = text_line_bytes(text, width, FONT_UI);
         strmemccpy(t->text[t->count], text, MIN(len + 1, COVERS_LINE));
         t->lines[t->count] = t->text[t->count];
         t->count++;

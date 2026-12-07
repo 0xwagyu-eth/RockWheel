@@ -89,9 +89,9 @@ bool root_menu_playlist_ready(void);
    if a screen showed or the library changed, for the screen under it to be
    drawn again */
 bool show_library_update(void);
-/* the bytes of text's first line in width, in the UI's font: up to a space,
-   or the characters that fit in a line with none */
-int text_line_bytes(const unsigned char *text, int width);
+/* the bytes of text's first line in width in font: up to a space, or the
+   characters that fit in a line with none */
+int text_line_bytes(const unsigned char *text, int width, int font);
 /* The menu language just chosen: the library sorted for its alphabets at
    once, if they come first otherwise; true if it was */
 bool library_language_changed(void);
@@ -116,6 +116,11 @@ void library_update_covers_progress(int done, int total);
 void library_update_covers_count(int done, int total, bool songs);
 /* USB or power off, come meanwhile: answered once Updating Library is over */
 void library_update_hold(long event);
+/* In the loops of the library's work that has no progress of its own: the
+   turn of Updating Library's screen when one is due (the Classics' arrows),
+   a time check otherwise; nothing off that screen, nor on another thread
+   than the one that drew it */
+void library_update_poll(void);
 void library_update_songs_progress(int done, int total);
 /* Work of the library's done at once on a screen of its own, the bar by
    the work's progress(): as the car's table is made when iPhone Mode is

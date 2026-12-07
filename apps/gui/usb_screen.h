@@ -57,6 +57,18 @@ void library_screen_show(const char *words, const char *count, int percent);
 void library_screen_bar(int percent);
 /* its count again, "" or NULL none; its rows updated */
 void library_screen_count(const char *count);
+/* on the disc of the Classics' screen, its arrows' next step, if half a
+   second has gone since the last, the disc's middle updated; nothing in
+   another theme. Called as the work comes round, while the screen shows:
+   the arrows turn the whole time, as the work goes on */
+void library_screen_turn(void);
+/* Not Enough Space (root_menu.c's library_no_space_show()), in every
+   theme: as the car's screen, a drive over a full bar in the sign's place,
+   title in the words' place and text under it in the theme's subline font
+   (Classic's line under the USB screen's bold one), at most four lines as
+   even as their number lets them be; the whole screen, the display
+   updated. The battery shows its level */
+void no_space_screen_show(const char *title, const char *text);
 /* the count's gap under the bar, and the rows the screen's foot keeps
    clear of it */
 #ifdef UI_220X176
