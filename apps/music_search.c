@@ -1962,7 +1962,7 @@ static bool letter_possible(int i)
     const ucschar_t c = strip.c[i];
     if (naming)
         return name_possible(c);
-    if (!global_settings.smart_search || !next_known || c <= STRIP_LAST_SPECIAL)
+    if (!next_known || c <= STRIP_LAST_SPECIAL)
         return true;
     const int bit = next_bit(sortkey_fold(c));
     return bit < 0 || (next_letters[bit >> 3] & (1 << (bit & 7)));

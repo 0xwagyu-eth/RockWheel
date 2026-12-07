@@ -18976,13 +18976,13 @@
 </phrase>
 <phrase>
   id: LANG_SMART_SEARCH
-  desc: a setting of General: Search greys the letters no name goes on with, and the wheel goes past them
+  desc: deprecated
   user: core
   <source>
-    *: "Smart Search"
+    *: ""
   </source>
   <dest>
-    *: "智能搜索"
+    *: ""
   </dest>
   <voice>
     *: ""
@@ -19642,15 +19642,15 @@
 </phrase>
 <phrase>
   id: LANG_HINT_SMART_SEARCH
-  desc: the hint in the band under Settings > General while Smart Search is selected, in three lines at most: what the user gets from it
+  desc: deprecated
   user: core
   <source>
-    *: "Search offers only the letters that lead to a name, so you get there sooner."
-    ipodcolor: "Search offers only the letters that lead to a name, so you get there sooner."
+    *: ""
+    ipodcolor: ""
   </source>
   <dest>
-    *: "搜索只显示能组成某个名称的字母，让你更快找到。"
-    ipodcolor: "搜索只显示能组成某个名称的字母，让你更快找到。"
+    *: ""
+    ipodcolor: ""
   </dest>
   <voice>
     *: ""

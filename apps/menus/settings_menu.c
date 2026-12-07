@@ -355,8 +355,6 @@ MENUITEM_FUNCTION(wps_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_NOW_PLAYING_ME
                   wps_menu_open, NULL, Icon_NOICON);
 
 #ifdef HAVE_TAGCACHE
-MENUITEM_SETTING_SHARED(smart_search_item, &global_settings.smart_search, NULL);
-
 static int main_menu_reset(void)
 {
     reset_rows(global_settings.main_menu_show, MAIN_MENU_ROWS);

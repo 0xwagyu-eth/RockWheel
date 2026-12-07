@@ -17737,13 +17737,13 @@
 </phrase>
 <phrase>
   id: LANG_SMART_SEARCH
-  desc: a setting of General: Search greys the letters no name goes on with, and the wheel goes past them
+  desc: deprecated
   user: core
   <source>
-    *: "Smart Search"
+    *: ""
   </source>
   <dest>
-    *: "Έξυπνη αναζήτηση"
+    *: ""
   </dest>
   <voice>
     *: ""
@@ -18403,15 +18403,15 @@
 </phrase>
 <phrase>
   id: LANG_HINT_SMART_SEARCH
-  desc: the hint in the band under Settings > General while Smart Search is selected, in three lines at most: what the user gets from it
+  desc: deprecated
   user: core
   <source>
-    *: "Search offers only the letters that lead to a name, so you get there sooner."
-    ipodcolor: "Search offers only the letters that lead to a name, so you get there sooner."
+    *: ""
+    ipodcolor: ""
   </source>
   <dest>
-    *: "Η Αναζήτηση προτείνει μόνο τα γράμματα που οδηγούν σε ένα όνομα, για να φτάνετε πιο γρήγορα."
-    ipodcolor: "Η Αναζήτηση προτείνει μόνο τα γράμματα που οδηγούν σε όνομα, για να φτάνετε γρηγορότερα."
+    *: ""
+    ipodcolor: ""
   </dest>
   <voice>
     *: ""

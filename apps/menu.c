@@ -223,9 +223,6 @@ static const struct {
 #ifdef HAVE_ALBUMART
     { &global_settings.cover_caution, LANG_HINT_MISSING_COVERS_CAUTION },
 #endif
-#ifdef HAVE_TAGCACHE
-    { &global_settings.smart_search, LANG_HINT_SMART_SEARCH },
-#endif
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
     { &global_settings.wheel_sensitivity, LANG_HINT_WHEEL_SENSITIVITY },
 #endif

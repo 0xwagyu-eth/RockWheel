@@ -85,7 +85,6 @@ extern const struct menu_item_ex
 #endif
         sleep_timer_item, language_item, wps_menu_items, wps_menu_row,
 #ifdef HAVE_TAGCACHE
-        smart_search_item,
         music_menu_items, music_menu_row, main_menu_items, main_menu_row,
 #endif
         browse_themes;                              /* theme_menu.c     */
