@@ -62,6 +62,8 @@
 #include "tagtree.h"
 #include "library_playlists.h"
 #include "ipod_playlists.h"
+#include "smart_playlists.h"
+#include "smart_editor.h"
 #include "filetree.h"
 #endif
 #include "cuesheet.h"
@@ -2116,6 +2118,28 @@ static int remove_song(void)
 MENUITEM_FUNCTION(remove_song_item, 0, ID2P(LANG_REMOVE),
                   remove_song, remove_song_callback, Icon_NOICON);
 
+/* a smart one of the iPod's own, of this version: its conditions in the
+   editor (smart_editor.c); not while the music plays from it, as they
+   couldn't be written */
+static int smart_edit_callback(int action, const struct menu_item_ex *this_item,
+                               struct gui_synclist *this_list)
+{
+    action = ipod_playlist_callback(action, this_item, this_list);
+    if (action == ACTION_REQUEST_MENUITEM
+        && (!smart_own_copy_head(selected_file.path, NULL)
+            || smart_own_playing(selected_file.path)))
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+
+static int smart_edit(void)
+{
+    ipod_playlist_done(smart_editor_edit(selected_file.path), NULL);
+    return 0;
+}
+
+MENUITEM_FUNCTION(smart_edit_item, 0, ID2P(LANG_SMART_EDIT_CONDITIONS),
+                  smart_edit, smart_edit_callback, Icon_NOICON);
 MENUITEM_FUNCTION(ipod_rename_item, 0, ID2P(LANG_RENAME),
                   ipod_playlist_rename, ipod_playlist_callback, Icon_NOICON);
 MENUITEM_FUNCTION(ipod_move_item, 0, ID2P(LANG_MOVE_TO_FOLDER),
@@ -2361,6 +2385,7 @@ MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
            &episode_played_item, &episode_unplayed_item, &book_finish_item,
            &song_go_to_artist_item, &song_go_to_album_item,
            &remove_song_item,
+           &smart_edit_item,
            &ipod_rename_item, &ipod_move_item, &ipod_delete_item,
            &episode_delete_item, &show_delete_played_item,
 #endif

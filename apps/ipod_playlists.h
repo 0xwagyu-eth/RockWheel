@@ -62,6 +62,10 @@ void ip_own_place(char *path, size_t size);
    done, 0 if not, -1 for USB. What's made, renamed or moved goes to buf. */
 int ip_new_playlist(const char *dir, char *made, size_t size);
 int ip_new_folder(const char *dir, char *made, size_t size);
+/* the name of a smart one new in dir, start offered: its path into made,
+   the file not made yet (smart_own_write()) */
+int ip_new_smart_name(const char *dir, const char *start, char *made,
+                      size_t size);
 int ip_rename(const char *path, char *renamed, size_t size);
 int ip_move(const char *path, const char *to_dir, char *moved_to, size_t size);
 /* a playlist, or a folder with the playlists in it; title is its name */

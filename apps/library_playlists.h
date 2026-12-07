@@ -115,9 +115,14 @@ void lp_index_forget(const char *file);
 void lp_pass_due(void);
 /* a file's size and time, as its folder has them: false if it isn't there */
 bool lp_file_stamp(const char *file, long *size, time_t *time);
-/* before its file is read for its songs on a screen of the user's: written
-   from its index if that's ahead of it */
+/* before its file is read for its songs on a screen of the user's: a live
+   smart one worked out first (smart_prepare()), and the file written from
+   its index if that's ahead of it */
 void lp_sync(const char *file);
+/* how far lp_write_file() and lp_index_write() are, to progress() as they
+   go, on any thread, NULL for none: for the screen one is worked out under
+   (smart_playlists.c) */
+void lp_set_progress(void (*progress)(int done, int total));
 /* the same file, whether the drive is named in its path or not */
 bool lp_same_file(const char *a, const char *b);
 /* a playlist's folder, which its relative lines are of, into dir; true for

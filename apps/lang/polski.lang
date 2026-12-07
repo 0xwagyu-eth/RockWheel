@@ -26198,3 +26198,661 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SMART_NEW
+  desc: a row in Playlists > Unsynced, under New Playlist: opens the editor that makes a smart playlist on the iPod, which chooses its songs itself by conditions; the language's word for Apple's smart playlist
+  user: core
+  <source>
+    *: "New Smart Playlist"
+  </source>
+  <dest>
+    *: "Nowa inteligentna lista"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_RATING
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of the stars a song has, and the title of its list
+  user: core
+  <source>
+    *: "Rating"
+  </source>
+  <dest>
+    *: "Ocena"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_YEARS
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of the years a song is of, by its decades, and the title of its list
+  user: core
+  <source>
+    *: "Years"
+  </source>
+  <dest>
+    *: "Lata"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_DATE_ADDED
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of when a song came to the iPod, and the title of its list
+  user: core
+  <source>
+    *: "Date Added"
+  </source>
+  <dest>
+    *: "Dodane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_PLAYS
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of how many times a song was played, and the title of its list
+  user: core
+  <source>
+    *: "Plays"
+  </source>
+  <dest>
+    *: "Odtworzenia"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_LIMIT
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of how many songs the playlist has at most, and the title of its list
+  user: core
+  <source>
+    *: "Limit"
+  </source>
+  <dest>
+    *: "Limit"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_SELECTED_BY
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row under Limit, of which songs are chosen when more match than the limit: Random, Most Played and so on; and the title of its list
+  user: core
+  <source>
+    *: "Selected By"
+  </source>
+  <dest>
+    *: "Wybór"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_DONE
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the last row: the conditions as they are, then the playlist's name with the letter ring
+  user: core
+  <source>
+    *: "Done"
+  </source>
+  <dest>
+    *: "Gotowe"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_GENRE
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Genre (LANG_ID3_GENRE), any genre; agrees with that word
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "Dowolny"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_ARTIST
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Artist (LANG_ID3_ARTIST), any artist; agrees with that word
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "Dowolny"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_YEARS
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Years (LANG_SMART_YEARS), any year; agrees with that word
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "Dowolne"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_ADDED
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Date Added (LANG_SMART_DATE_ADDED), at any time; short, as 'any time'
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "Kiedykolwiek"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_RATING
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Rating (LANG_SMART_RATING), any stars or none; agrees with that word
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "Dowolna"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_PLAYS
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Plays (LANG_SMART_PLAYS), any number of plays; agrees with that word. Also the first row of its list
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "Dowolnie"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_ANY_GENRE
+  desc: the first row of a condition's list of values in the smart playlist editor, On when none of the values below is chosen: of Genre
+  user: core
+  <source>
+    *: "Any Genre"
+  </source>
+  <dest>
+    *: "Dowolny gatunek"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_ANY_ARTIST
+  desc: the first row of a condition's list of values in the smart playlist editor, On when none of the values below is chosen: of Artist
+  user: core
+  <source>
+    *: "Any Artist"
+  </source>
+  <dest>
+    *: "Dowolny wykonawca"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_ANY_YEAR
+  desc: the first row of a condition's list of values in the smart playlist editor, On when none of the values below is chosen: of Years
+  user: core
+  <source>
+    *: "Any Year"
+  </source>
+  <dest>
+    *: "Dowolny rok"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_ANY_RATING
+  desc: the first row of a condition's list of values in the smart playlist editor, On when none of the values below is chosen: of Rating
+  user: core
+  <source>
+    *: "Any Rating"
+  </source>
+  <dest>
+    *: "Dowolna ocena"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_ALL_FAMILY
+  desc: a row of Genre's list in the smart playlist editor: every genre of a family, %s its own genre, as 'All Rock' for Rock, Indie Rock, Punk and the others; also the value beside Genre
+  user: core
+  <source>
+    *: "All %s"
+  </source>
+  <dest>
+    *: "Cały %s"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_DECADE
+  desc: a decade of years, %d its first year, as '2010s': a row of Years' list in the smart playlist editor, and its value
+  user: core
+  <source>
+    *: "%ds"
+  </source>
+  <dest>
+    *: "Lata %d."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_LAST_DAYS_ONE
+  desc: a value of Date Added in the smart playlist editor: songs added in the last %d days, today one of them: 1 (21 in one-few-many languages); short, it fits beside the row's name
+  user: core
+  <source>
+    *: "Last %d Day"
+  </source>
+  <dest>
+    *: "Ostatnie dni: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_LAST_DAYS_FEW
+  desc: as LANG_SMART_LAST_DAYS_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "Last %d Days"
+  </source>
+  <dest>
+    *: "Ostatnie dni: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_LAST_DAYS_MANY
+  desc: as LANG_SMART_LAST_DAYS_ONE, for any other number
+  user: core
+  <source>
+    *: "Last %d Days"
+  </source>
+  <dest>
+    *: "Ostatnie dni: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_NO_RATING
+  desc: a row of Rating's list in the smart playlist editor: songs with no stars
+  user: core
+  <source>
+    *: "No Rating"
+  </source>
+  <dest>
+    *: "Bez oceny"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_STARS_ONE
+  desc: a row of Rating's list in the smart playlist editor: songs with %d stars: 1 (21 in one-few-many languages)
+  user: core
+  <source>
+    *: "%d Star"
+  </source>
+  <dest>
+    *: "Gwiazdki: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_STARS_FEW
+  desc: as LANG_SMART_STARS_ONE, for 2-4 in one-few-many languages
+  user: core
+  <source>
+    *: "%d Stars"
+  </source>
+  <dest>
+    *: "Gwiazdki: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_STARS_MANY
+  desc: as LANG_SMART_STARS_ONE, for any other number
+  user: core
+  <source>
+    *: "%d Stars"
+  </source>
+  <dest>
+    *: "Gwiazdki: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_PLAYS_NEVER
+  desc: a value of Plays in the smart playlist editor: songs never played
+  user: core
+  <source>
+    *: "Never"
+  </source>
+  <dest>
+    *: "Nigdy"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_PLAYS_FEWER
+  desc: a value of Plays in the smart playlist editor: songs played fewer than %d times, never too
+  user: core
+  <source>
+    *: "Fewer than %d"
+  </source>
+  <dest>
+    *: "Mniej niż %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_PLAYS_OR_MORE
+  desc: a value of Plays in the smart playlist editor: songs played %d times or more
+  user: core
+  <source>
+    *: "%d or More"
+  </source>
+  <dest>
+    *: "%d lub więcej"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_SONGS_ONE
+  desc: a value of Limit in the smart playlist editor: at most %d songs: 1 (21 in one-few-many languages)
+  user: core
+  <source>
+    *: "%d Song"
+  </source>
+  <dest>
+    *: "Utwory: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_SONGS_FEW
+  desc: as LANG_SMART_SONGS_ONE, for 2-4 (22-24 ...) in one-few-many languages
+  user: core
+  <source>
+    *: "%d Songs"
+  </source>
+  <dest>
+    *: "Utwory: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_SONGS_MANY
+  desc: as LANG_SMART_SONGS_ONE, for any other number
+  user: core
+  <source>
+    *: "%d Songs"
+  </source>
+  <dest>
+    *: "Utwory: %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_LIMIT_NONE
+  desc: a value of Limit in the smart playlist editor, and the first row of its list: no limit, every song that matches
+  user: core
+  <source>
+    *: "None"
+  </source>
+  <dest>
+    *: "Brak"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_RANDOM
+  desc: a value of Selected By in the smart playlist editor: the songs within the limit chosen at random
+  user: core
+  <source>
+    *: "Random"
+  </source>
+  <dest>
+    *: "Losowo"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_MOST_PLAYED
+  desc: a value of Selected By: those played most first
+  user: core
+  <source>
+    *: "Most Played"
+  </source>
+  <dest>
+    *: "Najczęściej odtwarzane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_LEAST_PLAYED
+  desc: a value of Selected By: those played least first
+  user: core
+  <source>
+    *: "Least Played"
+  </source>
+  <dest>
+    *: "Najrzadziej odtwarzane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_HIGHEST_RATED
+  desc: a value of Selected By: those with the most stars first
+  user: core
+  <source>
+    *: "Highest Rated"
+  </source>
+  <dest>
+    *: "Najwyżej oceniane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_LOWEST_RATED
+  desc: a value of Selected By: those with the fewest stars first
+  user: core
+  <source>
+    *: "Lowest Rated"
+  </source>
+  <dest>
+    *: "Najniżej oceniane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_NEWEST
+  desc: a value of Selected By: those added to the iPod last first
+  user: core
+  <source>
+    *: "Most Recently Added"
+  </source>
+  <dest>
+    *: "Ostatnio dodane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_OLDEST
+  desc: a value of Selected By: those added to the iPod first first
+  user: core
+  <source>
+    *: "Least Recently Added"
+  </source>
+  <dest>
+    *: "Najdawniej dodane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_BY_LEAST_RECENTLY_PLAYED
+  desc: a value of Selected By: those not played for the longest first, those never played before them
+  user: core
+  <source>
+    *: "Least Recently Played"
+  </source>
+  <dest>
+    *: "Najdawniej odtwarzane"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_EDIT_CONDITIONS
+  desc: a row of the menu of a held Select on a smart playlist made on the iPod, over Rename: opens its conditions in the editor
+  user: core
+  <source>
+    *: "Edit Conditions"
+  </source>
+  <dest>
+    *: "Edytuj warunki"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MAKING_PLAYLIST
+  desc: the words of the screen shown while a smart playlist's songs are chosen, as it opens or starts to play, when that takes a while: in the place of Updating Library's, with a bar
+  user: core
+  <source>
+    *: "Making Playlist"
+  </source>
+  <dest>
+    *: "Tworzenie listy"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUES_MAX
+  desc: a message in a condition's list of values in the smart playlist editor, as one more is turned On than it takes: %d the most
+  user: core
+  <source>
+    *: "No More Than %d"
+  </source>
+  <dest>
+    *: "Nie więcej niż %d"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_NAME
+  desc: the name offered for a new smart playlist made on the iPod whose conditions give no other, as with only a limit
+  user: core
+  <source>
+    *: "Smart Playlist"
+  </source>
+  <dest>
+    *: "Inteligentna lista"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_NEW_TITLE
+  desc: the title of the editor New Smart Playlist (LANG_SMART_NEW) opens and of the letter ring naming its playlist: as LANG_SMART_NEW where that fits a title bar 132 pixels wide on the iPod photo, else shorter, such as the language's Smart Playlist (LANG_SMART_NAME)
+  user: core
+  <source>
+    *: "New Smart Playlist"
+  </source>
+  <dest>
+    *: "Inteligentna lista"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

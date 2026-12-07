@@ -80,6 +80,7 @@
 #include "on_the_go.h"
 #ifdef HAVE_TAGCACHE
 #include "ipod_playlists.h"
+#include "smart_editor.h"
 #endif
 #ifdef HAVE_TAGCACHE
 #include "music_search.h"
@@ -144,13 +145,15 @@ static bool select_playing;
 #endif
 static bool catalog_on_otg; /* the cursor was on it, and goes back there */
 /* The rows of the catalogue before its entries, a kind each: as it's viewed,
-   Unsynced at its top, and New Playlist and New Folder in Unsynced and its
-   folders; as a playlist is picked, New Playlist and New Folder; as a folder
-   is, Move Here and New Folder. Its Sort By is in the menu of a held Select */
+   Unsynced at its top, and New Playlist, New Smart Playlist and New Folder
+   in Unsynced and its folders; as a playlist is picked, New Playlist and New
+   Folder; as a folder is, Move Here and New Folder. Its Sort By is in the
+   menu of a held Select */
 enum {
     LEAD_UNSYNCED, LEAD_NEW_PLAYLIST, LEAD_NEW_FOLDER, LEAD_MOVE_HERE,
+    LEAD_NEW_SMART,
 };
-static unsigned char catalog_leads[3];
+static unsigned char catalog_leads[4];
 static int catalog_lead; /* how many */
 /* Unsynced, viewed: the catalogue's top as its playlists and folders
    that aren't synced from the computer, shown where they are on the disk
@@ -224,6 +227,10 @@ static void catalog_count(void)
     if (makes)
     {
         catalog_leads[catalog_lead++] = LEAD_NEW_PLAYLIST;
+        /* not as one is picked to add songs to: a smart one chooses its
+           own */
+        if (flags & BROWSE_ON_THE_GO)
+            catalog_leads[catalog_lead++] = LEAD_NEW_SMART;
         catalog_leads[catalog_lead++] = LEAD_NEW_FOLDER;
     }
 }
@@ -417,6 +424,8 @@ static const char* tree_get_filename(int selected_item, void *data,
                     return str(LANG_NEW_FOLDER);
                 case LEAD_MOVE_HERE:
                     return str(LANG_MOVE_HERE);
+                case LEAD_NEW_SMART:
+                    return str(LANG_SMART_NEW);
                 default:
                     return str(LANG_NEW_PLAYLIST);
             }
@@ -618,7 +627,8 @@ static int tree_get_mark(int selected_item, void *data)
                 return ui_metric(UI_METRIC_MENU_MARKS) ? LINE_MARK_BLANK
                                                        : LINE_MARK_NONE;
             default:
-                /* a plus before New Playlist and New Folder */
+                /* a plus before New Playlist, New Smart Playlist and New
+                   Folder */
                 return ui_metric(UI_METRIC_MENU_MARKS) ? LINE_MARK_PLUS
                                                        : LINE_MARK_NONE;
         }
@@ -1988,6 +1998,8 @@ static int dirbrowse(void)
                     default:
                         r = lead == LEAD_NEW_FOLDER ?
                             ip_new_folder(currdir, made, sizeof(made))
+                            : lead == LEAD_NEW_SMART ?
+                            smart_editor_new(currdir, made, sizeof(made))
                             : ip_new_playlist(currdir, made, sizeof(made));
                         if (r < 0)
                             return exit_to_new_screen(GO_TO_ROOT);

@@ -14567,8 +14567,9 @@ static void tagcache_thread(void)
                     /* the plays the Mac made since the last sync */
                     history_sync_phase(true);
 #endif
-                    /* the live smart playlists, by the counts just in */
-                    smart_update_after_import();
+                    /* the live smart playlists worked out again, by the
+                       counts just in, as each next opens */
+                    smart_forget();
                 }
                 else
                     health_note("import not completed: scan file waiting %s",

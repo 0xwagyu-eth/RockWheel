@@ -242,6 +242,7 @@ covers_table.c
 cover_noise.c
 synced_covers.c
 smart_playlists.c
+smart_editor.c
 library_playlists.c
 ipod_playlists.c
 album_years.c

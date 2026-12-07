@@ -23,7 +23,6 @@
 #include <time.h>
 #include "file.h"
 #include "kernel.h"
-#include "core_alloc.h"
 #include "plugin.h"
 #include "audio.h"
 #include "playlist.h"
@@ -39,9 +38,21 @@
 #include "root_menu.h"
 #include "file_write.h"
 #include "crc32.h"
-#include "version.h"
 #include "misc.h"
 #include "dir.h"
+#include "genres.h"
+#include "history_cache.h"
+#include "metadata.h"
+#include "metadata_parsers.h"
+#include "button.h"
+#include "backlight.h"
+#include "viewport.h"
+#include "settings.h"
+#include "gui/transition.h"
+#include "usb_screen.h"
+#include "screen_access.h"
+#include "thread.h"
+#include "health_log.h"
 #include <limits.h>
 
 /* Live smart playlists, as the stock firmware keeps them: a song rated five
@@ -54,7 +65,9 @@
    which their screens show; their files are written from those after a
    sync, or as one starts to play. A playlist with a rule of another kind,
    as of names or the date added, stays as Finder wrote it. The iPod's own,
-   by conditions of their own (below), are worked out with them. */
+   by conditions of their own (below), are worked out with them. Each only
+   as its songs are wanted, opened, played, queued or edited (the owner,
+   2026-12-06: no work at boot nor at Updating Library): smart_prepare(). */
 
 #define SMART_FILE    ROCKBOX_DIR "/itunesdb_smart.dat"
 #define SMART_MAGIC   0x534d5254 /* "SMRT" */
@@ -155,9 +168,14 @@ bool smart_rules_supported(const struct smart_rules *r)
 static struct fw import_out = { .fd = -1 };
 static uint32_t import_count;
 static bool import_ok;
+/* raised as an import begins and ends, on the database's thread: it writes
+   the rules file and Finder's playlists again, each to be worked out again
+   as it next opens (still_known()) */
+static volatile unsigned smart_epoch;
 
 void smart_import_begin(void)
 {
+    smart_epoch++;
     import_count = 0;
     struct smart_head head = { SMART_MAGIC, SMART_VERSION, 0 };
     import_ok = fw_open(&import_out, SMART_FILE, FW_CACHE, NULL, 0)
@@ -179,6 +197,11 @@ void smart_import_note(const char *file, uint32_t time,
     import_count++;
 }
 
+void smart_forget(void)
+{
+    smart_epoch++;
+}
+
 void smart_import_end(bool complete)
 {
     if (import_out.fd < 0)
@@ -188,6 +211,7 @@ void smart_import_end(bool complete)
         import_ok = fw_seek(&import_out, 0)
                     && fw_put(&import_out, &head, sizeof(head));
     fw_close(&import_out, complete && import_ok);
+    smart_epoch++;
 }
 
 
@@ -209,9 +233,20 @@ struct sp_entry {
    begins with SMART_OWN_MORE, joined byte for byte: "key=value;key=value",
    each value a list "a,b,c" of which any one is met, and every key met for
    a song to be in it:
-       genre=Indie,Indie Pop   its genre, as Music > Genres has it, the case
-                               of a Latin letter aside, as the database's
-       artist=a,b              its artist or its album artist, so too
+       genre=Indie,Indie Pop   a genre of its genre's: a name of the genre
+                               table (genres.h) is its shown genre, which
+                               the tag's genres are looked up and split by,
+                               so that "indie" and "Indie / Electronic"
+                               are Indie too; and any name is the tag's
+                               whole genre, as Music > Genres has it, the
+                               case of a Latin letter aside, as the
+                               database's
+       family=Rock,Electronic  a genre of its genre's in that family of the
+                               table, named by its own genre (the table's
+                               family word); with genre one condition, met
+                               by either
+       artist=a,b              its artist or its album artist, the case of
+                               a Latin letter aside
        years=2010-2019,2001    its year in one of them; a song of none, never
        added=30                added on one of the last 30 days by the
                                clock, today the first; never without a date
@@ -220,25 +255,26 @@ struct sp_entry {
        plays=0, 1-4 or 10-     its plays, within
        limit=50                at most so many, chosen by
        order=random | most_played | least_played | highest_rated |
-             lowest_rated | newest | oldest
+             lowest_rated | newest | oldest | least_recently_played
                                random without one; those alike in the
-                               database's order, and those without a
-                               date added last by newest and by oldest
+                               database's order, those without a date
+                               added last by newest and by oldest, and
+                               those never played first by the last
    Music only, as iTunes makes a smart playlist new. A comma, a semicolon or
    a percent sign of a name is written %2C, %3B and %25. A key twice, or one
-   or a value this version doesn't know, as a later one's may be, leaves the
-   playlist as its file has it. Nothing by when last played yet, as
-   smart_rules_supported() takes no such rule of Finder's either.
+   or a value this version doesn't know, as a later one's may be, or a
+   family without the table, leaves the playlist as its file has it. The
+   editor (smart_editor.c) writes each list's values in order, ranges
+   ascending.
    A line the firmware writes has OWN_PART_MAX bytes of them at most, so
    that every reader of a playlist passes over it whole as a comment; one
    made by hand may be longer, and is written so when its file next is
-   (smart_own_copy_head()). What OWN_FILE keeps of them, and the hash a
-   playlist's rules are known right by, are of the text joined: the same
-   rules over other lines are the same. */
+   (smart_own_copy_head()). What OWN_FILE keeps of them is the text
+   joined: the same rules over other lines are the same. */
 /* longer conditions, or more values of a key, as the editor never makes:
    not live */
-#define OWN_LINE_MAX  4096  /* the conditions' text, with its end */
-#define OWN_NAMES_MAX 64
+#define OWN_LINE_MAX  SMART_OWN_LINE_MAX
+#define OWN_NAMES_MAX SMART_OWN_VALUES_MAX
 #define OWN_YEARS_MAX 64
 
 struct own_names {
@@ -253,9 +289,17 @@ struct name_seen {
     bool met;
 };
 
+/* the table's shown genres a list can name, a bit each */
+#define OWN_SHOWN_MAX 4096
+
 struct own_rules {
-    struct own_names genre, artist;
-    struct name_seen genre_seen, artist_seen, albumartist_seen;
+    struct own_names genre, artist, family;
+    struct name_seen artist_seen, albumartist_seen;
+    /* genre's names that are the table's, as their shown genres, and
+       family's, a bit each: those of a song's genres met (own_resolve()) */
+    bool by_table;
+    uint8_t shown[OWN_SHOWN_MAX / 8];
+    uint32_t families;
     int years;
     int16_t year_from[OWN_YEARS_MAX], year_to[OWN_YEARS_MAX];
     int32_t added;          /* days, 0 for any */
@@ -265,12 +309,30 @@ struct own_rules {
     struct smart_rules limit; /* its limit and order, as Finder's have them */
 };
 
+/* genre-table.dat, as large as it may grow (28 KB in 2.3) */
+#define GENRE_TABLE_ROOM (48 * 1024)
+/* whether a genre string met the conditions, by its place in the genres'
+   file (tagcache_sort_key()): as many places as the 13k library has
+   strings, four times over */
+#define GENRE_SEEN 1024
+
 /* What a pass has for the own ones, in its buffer: the line, the conditions
-   made of it, which point into it, and a tag's text read from memory */
+   made of it, which point into it, and a tag's text read from memory; and
+   for the genres, the table read in once (table_tried), the scratch of its
+   calls, a string's genres and what each string gave */
 struct sp_fixed {
     char line[OWN_LINE_MAX];
     char tag[TAGCACHE_BUFSZ];
     struct own_rules own;
+    bool table_tried, table_ok;
+    struct genre_table table;
+    struct genre_work work;
+    char values[1024];
+    struct {
+        int32_t key;
+        int8_t met;         /* -1: no string's yet */
+    } genre_seen[GENRE_SEEN];
+    uint8_t table_data[GENRE_TABLE_ROOM];
 };
 #define SP_FIXED ALIGN_UP(sizeof(struct sp_fixed), 8)
 #define SP_BLOCK 8192
@@ -287,6 +349,7 @@ static struct {
     size_t in_size;
     struct sp_fixed *fixed;
     int count, max;
+    int total;                  /* the database's entries, as it began */
     bool overflow;
     int64_t now;                /* Mac time, 0 if the clock isn't set */
     int32_t today;              /* or DAY_NO_CLOCK */
@@ -301,6 +364,8 @@ static int32_t day_now(void)
 #endif
     return DAY_NO_CLOCK;
 }
+
+static void making_at(int percent);
 
 static void read_entry(int idx_id, const char *filename,
                        const struct tagcache_numbers *n, void *data)
@@ -321,6 +386,9 @@ static void read_entry(int idx_id, const char *filename,
     e->rating = MIN(n->rating, 10) * 10;
     static const uint8_t kinds[] = { 0x01, 0x04, 0x08 };
     e->kind = n->kind >= 0 && n->kind < 3 ? kinds[n->kind] : 0x01;
+    /* the first part of Making Playlist's bar */
+    if ((sp.count & 255) == 0 && sp.total > 0)
+        making_at(30 * sp.count / sp.total);
 }
 
 /* the song of this entry of the database, or -1 */
@@ -483,17 +551,18 @@ static bool own_parse(char *line, struct own_rules *o)
 {
     static const char *const keys[] = {
         "genre", "artist", "years", "added", "rating", "plays", "limit",
-        "order" };
+        "order", "family" };
     enum { K_GENRE, K_ARTIST, K_YEARS, K_ADDED, K_RATING, K_PLAYS, K_LIMIT,
-           K_ORDER };
+           K_ORDER, K_FAMILY };
     static const char *const orders[] = {
         "random", "most_played", "least_played", "highest_rated",
-        "lowest_rated", "newest", "oldest" };
+        "lowest_rated", "newest", "oldest", "least_recently_played" };
     static const uint32_t sorts[] = {
         SORT_RANDOM, SORT_PLAYS, SORT_PLAYS | SORT_REVERSE, SORT_RATING,
-        SORT_RATING | SORT_REVERSE, SORT_ADDED, SORT_ADDED | SORT_REVERSE };
+        SORT_RATING | SORT_REVERSE, SORT_ADDED, SORT_ADDED | SORT_REVERSE,
+        SORT_PLAYED | SORT_REVERSE };
     memset(o, 0, sizeof(*o));
-    o->genre_seen.key = o->artist_seen.key = o->albumartist_seen.key = LONG_MIN;
+    o->artist_seen.key = o->albumartist_seen.key = LONG_MIN;
     unsigned seen = 0;
     long limit = 0;
     int order = 0;
@@ -525,8 +594,11 @@ static bool own_parse(char *line, struct own_rules *o)
             {
                 case K_GENRE:
                 case K_ARTIST:
+                case K_FAMILY:
                 {
-                    struct own_names *n = k == K_GENRE ? &o->genre : &o->artist;
+                    struct own_names *n = k == K_GENRE ? &o->genre
+                                          : k == K_ARTIST ? &o->artist
+                                          : &o->family;
                     if (n->count == OWN_NAMES_MAX)
                         return false;
                     n->name[n->count++] = v;
@@ -588,19 +660,142 @@ static bool own_parse(char *line, struct own_rules *o)
     return true;
 }
 
-/* what reads the database's memory for each song, more than its numbers */
-static bool own_needs_ram(const struct own_rules *o)
-{
-    return o->genre.count || o->artist.count || o->years || o->added
-           || (o->limit.check_limits
-               && (o->limit.limit_sort & ~SORT_REVERSE) == SORT_ADDED);
-}
-
 static bool own_by_plays(const struct own_rules *o)
 {
     const uint32_t sort = o->limit.limit_sort & ~SORT_REVERSE;
     return o->plays || (o->limit.check_limits
-                        && (sort == SORT_PLAYS || sort == SORT_RANDOM));
+                        && (sort == SORT_PLAYS || sort == SORT_RANDOM
+                            || sort == SORT_PLAYED));
+}
+
+static bool name_in(const struct own_names *n, const char *s);
+
+static char *genre_id3_name(unsigned int n)
+{
+    return (char *)id3_get_num_genre(n);
+}
+
+/* The genre table into the pass's room, once a pass, as genres.dat's maker
+   reads it (history_build.c): false without it, or damaged */
+static bool table_load(struct sp_fixed *f)
+{
+    if (f->table_tried)
+        return f->table_ok;
+    f->table_tried = true;
+    f->table_ok = false;
+    const int fd = open(HISTORY_GENRE_TABLE, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const ssize_t n = read(fd, f->table_data, sizeof(f->table_data));
+    close(fd);
+    f->table_ok = n > GENRE_TABLE_HEAD && (size_t)n < sizeof(f->table_data)
+                  && genre_table_load(&f->table, f->table_data, n)
+                  && f->table.crc == crc_32(f->table_data + GENRE_TABLE_HEAD,
+                                            n - GENRE_TABLE_HEAD, 0xffffffff);
+    f->table.id3_name = genre_id3_name;
+    return f->table_ok;
+}
+
+/* A family by the name of its own genre (genre_table.family_word), the
+   case of a Latin letter aside: -1 for none */
+int smart_family_of(const struct genre_table *t, const char *name)
+{
+    for (int f = 0; f < GENRE_FAMILIES; f++)
+    {
+        const char *word = t->family_word[f] == GENRE_NO_SHOWN ? NULL
+                           : genre_shown_name(t, t->family_word[f]);
+        if (word && !strcasecmp(word, name))
+            return f;
+    }
+    return -1;
+}
+
+/* The shown genre a name of the table is, as a list's genre names it: one
+   found by the name itself, not by its ending nor a word in it; or
+   GENRE_NO_SHOWN */
+unsigned smart_shown_of(const struct genre_table *t, struct genre_work *w,
+                        const char *name)
+{
+    const struct genre_found g = genre_lookup(t, w, name, strlen(name));
+    return g.how == GENRE_HOW_NAME ? g.shown : GENRE_NO_SHOWN;
+}
+
+/* genre's and family's names as the table has them, the strings' places
+   forgotten: false for a family without the table, or not its */
+static bool own_resolve(struct sp_fixed *f, struct own_rules *o)
+{
+    for (int i = 0; i < GENRE_SEEN; i++)
+        f->genre_seen[i].met = -1;
+    o->by_table = false;
+    memset(o->shown, 0, sizeof(o->shown));
+    o->families = 0;
+    if (!o->genre.count && !o->family.count)
+        return true;
+    /* without the table, the genres by their exact names alone */
+    if (!table_load(f))
+        return !o->family.count;
+    for (int i = 0; i < o->family.count; i++)
+    {
+        const int family = smart_family_of(&f->table, o->family.name[i]);
+        if (family < 0)
+            return false;
+        o->families |= 1u << family;
+    }
+    for (int i = 0; i < o->genre.count; i++)
+    {
+        const unsigned shown = smart_shown_of(&f->table, &f->work,
+                                              o->genre.name[i]);
+        if (shown < OWN_SHOWN_MAX)
+            o->shown[shown / 8] |= 1u << (shown % 8);
+    }
+    o->by_table = true;
+    return true;
+}
+
+/* whether a song's genre string meets them: by its whole name, else by
+   each of its genres in the table */
+static bool genre_string_met(struct sp_fixed *f, const struct own_rules *o,
+                             const char *s)
+{
+    if (name_in(&o->genre, s))
+        return true;
+    if (!o->by_table)
+        return false;
+    const int n = genre_split(&f->table, &f->work, s, strlen(s), f->values,
+                              sizeof(f->values), NULL);
+    const char *v = f->values;
+    for (int i = 0; i < n; i++, v += strlen(v) + 1)
+    {
+        const struct genre_found g = genre_lookup(&f->table, &f->work, v,
+                                                  strlen(v));
+        if (g.shown < OWN_SHOWN_MAX && (o->shown[g.shown / 8] & 1u << (g.shown % 8)))
+            return true;
+        if (g.family < GENRE_FAMILIES && (o->families & 1u << g.family))
+            return true;
+    }
+    return false;
+}
+
+/* the same of a song, each string worked out once a list, by its place */
+static bool genre_met(struct sp_fixed *f, const struct own_rules *o, int idx)
+{
+    const long key = tagcache_sort_key(idx, tag_genre);
+    unsigned slot = ((uint32_t)key * 2654435761u) >> 22;
+    for (int probe = 0; probe < 8; probe++, slot = (slot + 1) % GENRE_SEEN)
+    {
+        if (f->genre_seen[slot].met >= 0 && f->genre_seen[slot].key == key)
+            return f->genre_seen[slot].met;
+        if (f->genre_seen[slot].met < 0)
+            break;
+    }
+    const bool met = tagcache_get_string(idx, tag_genre, f->tag, sizeof(f->tag))
+                     && genre_string_met(f, o, f->tag);
+    if (f->genre_seen[slot].met < 0)
+    {
+        f->genre_seen[slot].key = key;
+        f->genre_seen[slot].met = met;
+    }
+    return met;
 }
 
 /* s one of the names, by halves (the firmware's library has no bsearch()) */
@@ -661,8 +856,8 @@ static bool own_met(struct own_rules *o, const struct sp_entry *e)
         if (added <= 0 || added / 86400 <= sp.today - o->added)
             return false;
     }
-    if (o->genre.count
-        && !name_met(&o->genre_seen, &o->genre, e->idx, tag_genre))
+    if ((o->genre.count || o->family.count)
+        && !genre_met(sp.fixed, o, e->idx))
         return false;
     if (o->artist.count
         && !name_met(&o->artist_seen, &o->artist, e->idx, tag_artist)
@@ -681,7 +876,7 @@ static int64_t sort_key(const struct sp_entry *e)
         case SORT_PLAYS:  return e->plays;
         case SORT_PLAYED: return e->last;
         case SORT_RATING: return e->rating;
-        /* from memory, as own_needs_ram() has it */
+        /* from memory, which a pass has (run()) */
         case SORT_ADDED:  return tagcache_get_numeric_ram(e->idx, tag_dateadded);
         default:          return 0;
     }
@@ -738,7 +933,7 @@ static int choose(const struct smart_rules *r, struct own_rules *own, int n,
             /* from memory, a few reads a song: the music let play */
             if ((i & 255) == 255)
             {
-                library_update_poll();
+                making_at(30 + 20 * i / sp.count);
                 yield();
             }
         }
@@ -876,30 +1071,25 @@ static uint64_t fnv_bytes(uint64_t h, const void *data, size_t bytes)
 
 #define FNV_START 0xcbf29ce484222325ull
 
-/* When each was last seen to be right, as of this boot: the changes to ratings
-   and to plays then, by its place in the rules file, the iPod's own after
-   them by theirs in OWN_FILE. Those by ratings alone needn't be looked at
-   after a song played. */
+/* When each was last worked out, as of this boot: the database's commit and
+   the changes to ratings and to plays then, by its place in the rules file,
+   the iPod's own after them by theirs in OWN_FILE. Opened again while they
+   are the same, its index as that left it (smart_index_written()) and
+   current, and for one by the date added the day, it isn't worked out
+   again; one by ratings alone not after a song played. Lost at a switch
+   off: each is worked out as it first opens after a boot. */
 #define SMART_KNOWN 64
 static struct {
     long ratings, plays;
     int commitid;           /* of the database then: a commit has other songs */
+    unsigned epoch;         /* smart_epoch then */
+    uint64_t path;          /* itunesdb_path_hash() of its file */
     bool known, by_plays;
-    /* one of the iPod's own by the date added, right on that day only: the
-       clock's day then, DAY_NO_CLOCK without a clock, which leaves it as it
-       is until there's one */
+    /* one of the iPod's own by the date added, right on that day only */
     bool dated;
     int32_t day;
-    /* With known, what KNOWN_FILE keeps of it: whether its playlist was
-       there with rules worked out here, its record's hash in the rules file,
-       and its index's as left (index_hash()). */
-    bool live;
-    uint64_t rule, index;
-    /* KNOWN_FILE says it was right, of the songs' numbers as they are now:
-       right still if its record and its index are as they were then */
-    bool saved;
 } checked[SMART_KNOWN];
-/* the first of the iPod's own in it, after Finder's, as the last pass had
+/* the first of the iPod's own in it, after Finder's, as the last look had
    them */
 static uint32_t own_slot;
 
@@ -915,79 +1105,33 @@ static void slots_for(uint32_t finder)
     own_slot = finder;
 }
 
-/* Which were right, kept between boots (checked[] is lost at a switch off):
-   written at the end of a whole pass at Updating Library, the boot's, USB's
-   or the import's; read at the next one's start, for those right then, if
-   the file is whole and of this firmware, and the songs' numbers are as
-   the rules read them then. Never written from a list opened (smart_prepare())
-   nor during playback, which doesn't run them. */
-#define KNOWN_FILE    ROCKBOX_DIR "/smart_known.dat"
-#define KNOWN_MAGIC   0x4e4b4d53 /* "SMKN" */
-/* Raised with any change of what the file holds or means, of the key, the
-   records or the hashes in them: the key's firmware is crc_32() of
-   rbversion, which two builds of one revision on one day share */
-#define KNOWN_VERSION 2
+/* Which files OWN_FILE has, by their paths' hashes, for the catalogue's
+   marks (smart_own_listed()): read as first asked, again after it's
+   written; those past OWN_LISTED_MAX unmarked */
+#define OWN_LISTED_MAX 128
+static struct {
+    bool read;
+    int count;
+    uint64_t path[OWN_LISTED_MAX];
+} own_listed;
 
-/* The library the pass read: every song read_entry() took, by what the
-   rules and limits read of it */
-struct known_key {
-    uint32_t firmware;      /* crc_32() of rbversion */
-    int32_t commitid;
-    int32_t entries;        /* tagcache_entry_count() */
-    uint32_t count;         /* the songs */
-    uint64_t set;           /* each one's idx, length and kind */
-    uint64_t ratings;       /* idx and rating */
-    uint64_t plays;         /* idx, plays and last played: of those by plays */
-};
-
-/* The file: this, then records of known_record, then a 64-bit sum of all
-   before it (fnv_bytes()) */
-struct known_head {
-    uint32_t magic, version;
-    struct known_key key;
-    uint32_t records;       /* the rules file's first, then OWN_FILE's, as
-                               checked[] has them: SMART_KNOWN at most */
-    uint32_t unused;
-};
-
-struct known_record {
-    uint64_t rule, index;   /* as checked[] has them */
-    uint32_t flags;         /* KNOWN_* */
-    uint32_t day;           /* with KNOWN_DATED, checked[]'s; else 0 */
-};
-#define KNOWN_RIGHT    1
-#define KNOWN_BY_PLAYS 2
-#define KNOWN_LIVE     4
-#define KNOWN_DATED    8
-
-/* the sum of the file as read, 0 for none: written again only if other */
-static uint64_t known_read_sum;
-
-static void known_key_now(struct known_key *k, int commitid)
+/* the iPod's own in checked[] looked at again: OWN_FILE changed, their
+   places in it maybe others' now, as with one new before them */
+static void own_slots_reset(void)
 {
-    memset(k, 0, sizeof(*k));
-    k->firmware = crc_32(rbversion, strlen(rbversion), 0xffffffff);
-    k->commitid = commitid;
-    k->entries = tagcache_entry_count();
-    k->count = sp.count;
-    uint64_t set = FNV_START, ratings = FNV_START, plays = FNV_START;
-    for (int i = 0; i < sp.count; i++)
-    {
-        const struct sp_entry *e = &sp.entries[i];
-        set = fnv_add(fnv_add(fnv_add(set, e->idx), e->length), e->kind);
-        ratings = fnv_add(fnv_add(ratings, e->idx), e->rating);
-        plays = fnv_add(fnv_add(fnv_add(plays, e->idx), e->plays), e->last);
-    }
-    k->set = set;
-    k->ratings = ratings;
-    k->plays = plays;
+    for (uint32_t i = own_slot; i < SMART_KNOWN; i++)
+        checked[i].known = false;
+    own_listed.read = false;
 }
 
-/* a record of the rules file, as its outcome goes by it */
-static uint64_t rule_hash(const struct smart_record *rec, const char *file)
+void smart_index_written(const char *file)
 {
-    return fnv_bytes(fnv_bytes(FNV_START, rec, sizeof(*rec)), file,
-                     rec->path_len);
+    const uint64_t path = itunesdb_path_hash(file);
+    for (int i = 0; i < SMART_KNOWN; i++)
+    {
+        if (checked[i].path == path)
+            checked[i].known = false;
+    }
 }
 
 /* an index as lp_index_read() gives it, as choose() and lp_merge() read it */
@@ -1017,116 +1161,13 @@ static bool rules_by_plays(const struct smart_rules *r)
 
 static bool still_known(int i)
 {
-    return i < SMART_KNOWN && checked[i].known
+    return i >= 0 && i < SMART_KNOWN && checked[i].known
+           && checked[i].epoch == smart_epoch
            && checked[i].commitid == tagcache_get_commitid()
            && checked[i].ratings == tagcache_runtime_generation(true)
            && (!checked[i].by_plays
                || checked[i].plays == tagcache_runtime_generation(false))
            && (!checked[i].dated || checked[i].day == day_now());
-}
-
-/* need bytes of buf at its first 8-byte boundary, NULL if they don't fit:
-   buf, sp.in, comes after the songs' flags, a byte each, at any address,
-   and the ARM's loads and stores of a word need one of 4 */
-static void *known_room(void *buf, size_t size, size_t need)
-{
-    char *at = (char *)ALIGN_UP((uintptr_t)buf, 8);
-    const size_t skip = at - (char *)buf;
-    return size >= skip && size - skip >= need ? at : NULL;
-}
-
-/* KNOWN_FILE's records into checked[], for those not known right now, if
-   it's of the library as key has it: each one's saved, if it was right then
-   and its plays, for one by them, are as they were. buf for the records. */
-static void known_load(const struct known_key *key, void *buf, size_t size)
-{
-    known_read_sum = 0;
-    for (int i = 0; i < SMART_KNOWN; i++)
-        checked[i].saved = false;
-    const int fd = open(KNOWN_FILE, O_RDONLY);
-    if (fd < 0)
-        return;
-    struct known_head head;
-    uint64_t kept;
-    bool ok = read(fd, &head, sizeof(head)) == sizeof(head)
-              && head.magic == KNOWN_MAGIC && head.version == KNOWN_VERSION
-              && head.records <= SMART_KNOWN;
-    const ssize_t bytes = ok ? head.records * sizeof(struct known_record) : 0;
-    struct known_record *rec = ok ? known_room(buf, size, bytes) : NULL;
-    ok = ok && rec && read(fd, rec, bytes) == bytes
-         && read(fd, &kept, sizeof(kept)) == sizeof(kept)
-         && kept == fnv_bytes(fnv_bytes(FNV_START, &head, sizeof(head)), rec,
-                              bytes);
-    close(fd);
-    if (!ok)
-        return;
-    known_read_sum = kept;
-    if (head.key.firmware != key->firmware || head.key.commitid != key->commitid
-        || head.key.entries != key->entries || head.key.count != key->count
-        || head.key.set != key->set || head.key.ratings != key->ratings)
-        return;
-    for (uint32_t i = 0; i < head.records; i++)
-    {
-        if (still_known(i) || !(rec[i].flags & KNOWN_RIGHT))
-            continue;
-        const bool by_plays = rec[i].flags & KNOWN_BY_PLAYS;
-        if (by_plays && head.key.plays != key->plays)
-            continue;
-        checked[i].saved = true;
-        checked[i].by_plays = by_plays;
-        checked[i].dated = rec[i].flags & KNOWN_DATED;
-        checked[i].day = checked[i].dated ? (int32_t)rec[i].day : 0;
-        checked[i].live = rec[i].flags & KNOWN_LIVE;
-        checked[i].rule = rec[i].rule;
-        checked[i].index = rec[i].index;
-    }
-}
-
-/* the i-th record, as right now or not */
-static void known_record_of(int i, struct known_record *rec)
-{
-    memset(rec, 0, sizeof(*rec));
-    if (still_known(i))
-    {
-        rec->flags = KNOWN_RIGHT | (checked[i].by_plays ? KNOWN_BY_PLAYS : 0)
-                     | (checked[i].live ? KNOWN_LIVE : 0)
-                     | (checked[i].dated ? KNOWN_DATED : 0);
-        rec->day = checked[i].dated ? (uint32_t)checked[i].day : 0;
-        rec->rule = checked[i].rule;
-        rec->index = checked[i].index;
-    }
-}
-
-/* Those right now, the rules file's first and then OWN_FILE's, into
-   KNOWN_FILE, of the library as key has it, unless it has that already:
-   the file made whole in buf, then written at once */
-static void known_save(const struct known_key *key, uint32_t records,
-                       void *buf, size_t size)
-{
-    const uint32_t n = MIN(records, SMART_KNOWN);
-    const size_t bytes = sizeof(struct known_head)
-                         + n * sizeof(struct known_record);
-    struct known_head *head = known_room(buf, size, bytes + sizeof(uint64_t));
-    if (!head)
-        return;
-    memset(head, 0, sizeof(*head));
-    head->magic = KNOWN_MAGIC;
-    head->version = KNOWN_VERSION;
-    head->key = *key;
-    head->records = n;
-    struct known_record *rec = (struct known_record *)(head + 1);
-    for (uint32_t i = 0; i < n; i++)
-        known_record_of(i, &rec[i]);
-    const uint64_t sum = fnv_bytes(FNV_START, head, bytes);
-    if (sum == known_read_sum)
-        return;
-    memcpy((char *)head + bytes, &sum, sizeof(sum));
-    /* a full disk only leaves the lists to be run again at the next pass */
-    struct fw w;
-    const bool ok = fw_open(&w, KNOWN_FILE, FW_OPTIONAL, NULL, 0)
-                    && fw_put(&w, head, bytes + sizeof(sum));
-    if (fw_close(&w, ok))
-        known_read_sum = sum;
 }
 
 /* the place of each in the rules file, from the second on */
@@ -1176,8 +1217,10 @@ bool smart_import_keep(const char *file)
 /* The file of the iPod's own, OWN_FILE: which they are, and each one's line
    as the pass that found it read it, with its file's size and time then, by
    which the line is read again from the file only if that changed. Made by
-   Updating Library's whole pass over the playlists (smart_own_begin()); made
-   again if lost, as a cache is, that pass not skipped then. */
+   Updating Library's whole pass over the playlists (smart_own_begin()), and
+   kept so as one is made or edited, renamed, moved or deleted on the iPod
+   (own_rewrite()); made again if lost, as a cache is, that pass not skipped
+   then. */
 #define OWN_FILE    ROCKBOX_DIR "/smart_own.dat"
 #define OWN_MAGIC   0x574f4d53 /* "SMOW" */
 #define OWN_VERSION 2
@@ -1195,8 +1238,8 @@ struct own_record {
 };
 
 /* a line of its head holds more than OWN_PART_MAX bytes of its conditions,
-   as one made by hand may: written as the firmware writes it at the next
-   whole pass, if live (run_one()) */
+   as one made by hand may: written as the firmware writes it as it next
+   opens, if live (run_one()) */
 #define OWN_RAW 1
 
 /* the file, at its first record, or -1; one whose records aren't of the sum
@@ -1222,7 +1265,8 @@ static int own_open(struct own_head *head)
     return fd;
 }
 
-/* the record at pos, its line into line if not NULL */
+/* the record at pos, its line into line if not NULL; without, the file is
+   left at the line's start */
 static bool own_next(int fd, off_t *pos, struct own_record *rec, char *file,
                      size_t size, char *line)
 {
@@ -1240,6 +1284,35 @@ static bool own_next(int fd, off_t *pos, struct own_record *rec, char *file,
     }
     *pos += sizeof(*rec) + rec->path_len + rec->line_len;
     return true;
+}
+
+/* A record into w, its sum and count into head: its line from line, or
+   copied from fd, where own_next() left it */
+static bool own_put(struct fw *w, struct own_head *head,
+                    const struct own_record *rec, const char *path,
+                    const char *line, int fd)
+{
+    head->sum = fnv_bytes(fnv_bytes(head->sum, rec, sizeof(*rec)), path,
+                          rec->path_len);
+    head->count++;
+    bool ok = fw_put(w, rec, sizeof(*rec)) && fw_put(w, path, rec->path_len);
+    if (line)
+    {
+        head->sum = fnv_bytes(head->sum, line, rec->line_len);
+        return ok && fw_put(w, line, rec->line_len);
+    }
+    char block[128];
+    for (uint32_t left = rec->line_len; ok && left > 0; )
+    {
+        const ssize_t n = read(fd, block, MIN(left, sizeof(block)));
+        ok = n > 0 && fw_put(w, block, n);
+        if (ok)
+        {
+            head->sum = fnv_bytes(head->sum, block, n);
+            left -= n;
+        }
+    }
+    return ok;
 }
 
 /* A head's conditions read as a stream of bytes: the second line's after
@@ -1277,6 +1350,15 @@ static bool head_starts(struct head_in *h, const char *s)
     return true;
 }
 
+/* "#EXTM3U" and its end, the first line of every one of them */
+static bool head_first(struct head_in *h)
+{
+    int c = head_starts(h, "#EXTM3U") ? head_byte(h) : -1;
+    if (c == '\r')
+        c = head_byte(h);
+    return c == '\n';
+}
+
 /* The lines of conditions as the firmware writes them: SMART_OWN_HEAD, then
    SMART_OWN_MORE, each with OWN_PART_MAX bytes of them at most, so that a
    line is under 256 bytes, which every reader of a playlist takes whole as
@@ -1293,10 +1375,8 @@ static bool head_read(const char *file, char *block, size_t size,
                          .size = size };
     if (h.fd < 0)
         return false;
-    int c = head_starts(&h, "#EXTM3U") ? head_byte(&h) : -1;
-    if (c == '\r')
-        c = head_byte(&h);
-    bool ok = c == '\n' && head_starts(&h, SMART_OWN_HEAD);
+    bool ok = head_first(&h) && head_starts(&h, SMART_OWN_HEAD);
+    int c;
     size_t total = 0, line = 0;
     if (raw)
         *raw = false;
@@ -1344,6 +1424,24 @@ static bool own_read_line(const char *file, char *buf, size_t size, bool *raw)
         return false;
     buf[t.len] = '\0';
     return true;
+}
+
+bool smart_own_read(const char *file, char *buf, size_t size)
+{
+    bool raw;
+    return own_read_line(file, buf, size, &raw);
+}
+
+bool smart_own_is(const char *file)
+{
+    char block[64];
+    struct head_in h = { .fd = open_utf8(file, O_RDONLY), .block = block,
+                         .size = sizeof(block) };
+    if (h.fd < 0)
+        return false;
+    const bool is = head_first(&h) && head_starts(&h, SMART_OWN_MARK);
+    close(h.fd);
+    return is;
 }
 
 struct head_out {
@@ -1414,9 +1512,6 @@ bool smart_own_copy_head(const char *file, struct fw *out)
 static struct fw own_out = { .fd = -1 };
 static struct own_head own_out_head;
 static bool own_out_ok;
-/* the last pass changed the file: those new or changed in it are worked out
-   after it (smart_update_found()) */
-static bool own_changed;
 
 void smart_own_begin(void)
 {
@@ -1441,14 +1536,7 @@ void smart_own_seen(const char *file, long size, long time, char *buf,
         .path_len = strlen(file), .line_len = strlen(buf),
         .size = size, .time = time, .flags = raw ? OWN_RAW : 0,
     };
-    own_out_ok = fw_put(&own_out, &rec, sizeof(rec))
-                 && fw_put(&own_out, file, rec.path_len)
-                 && fw_put(&own_out, buf, rec.line_len);
-    own_out_head.sum = fnv_bytes(fnv_bytes(fnv_bytes(own_out_head.sum, &rec,
-                                                     sizeof(rec)),
-                                           file, rec.path_len),
-                                 buf, rec.line_len);
-    own_out_head.count++;
+    own_out_ok = own_put(&own_out, &own_out_head, &rec, file, buf, -1);
 }
 
 void smart_own_end(bool whole)
@@ -1470,83 +1558,262 @@ void smart_own_end(bool whole)
     const bool ok = fw_seek(&own_out, 0)
                     && fw_put(&own_out, &own_out_head, sizeof(own_out_head));
     if (fw_close(&own_out, ok))
-    {
-        /* their places in it may be others' now, as with one new before
-           them, or of other lines: all looked at again, KNOWN_FILE's
-           records going by their own lines and indexes */
-        for (uint32_t i = own_slot; i < SMART_KNOWN; i++)
-            checked[i].known = false;
-        own_changed = true;
-    }
+        own_slots_reset();
 }
 
-/* What a pass has for all of them: heads in a whole one, at Updating
-   Library, which writes those not in the firmware's form */
+/* whether OWN_FILE, open as fd with its head h, has file's record, or may
+   have it, damaged past where it's read to */
+static bool own_has(int fd, const struct own_head *h, const char *file)
+{
+    char path[MAX_PATH];
+    off_t pos = sizeof(*h);
+    struct own_record rec;
+    for (uint32_t i = 0; i < h->count; i++)
+    {
+        if (!own_next(fd, &pos, &rec, path, sizeof(path), NULL)
+            || lp_same_file(path, file))
+            return true;
+    }
+    return false;
+}
+
+/* OWN_FILE written again, on the screen's thread, as one of the iPod's own is
+   made, edited, renamed, moved or deleted there: from's record with its path
+   to, or left out without to; and with add, its record last, its line line
+   and its file's size and time now, any record it had left out. Not written
+   if nothing changed, as for any other playlist's from, which is read for
+   alone. Lost or damaged, made of add alone, if any, and the next pass over
+   the playlists made whole for the others (lp_pass_due()). False if it
+   should have been written and wasn't. */
+static bool own_rewrite(const char *from, const char *to, const char *add,
+                        const char *line)
+{
+    struct own_head old;
+    const int fd = own_open(&old);
+    if (fd < 0)
+    {
+        lp_pass_due();
+        if (!add)
+            return true;
+    }
+    else if (!add && !own_has(fd, &old, from))
+    {
+        close(fd);
+        return true;
+    }
+    struct own_head head = {
+        .magic = OWN_MAGIC, .version = OWN_VERSION, .sum = FNV_START,
+    };
+    struct fw w;
+    bool ok = fw_open(&w, OWN_FILE, FW_CACHE, NULL, 0)
+              && fw_put(&w, &head, sizeof(head));
+    bool changed = fd < 0;
+    char path[MAX_PATH];
+    off_t pos = sizeof(old);
+    struct own_record rec;
+    for (uint32_t i = 0; ok && fd >= 0 && i < old.count; i++)
+    {
+        ok = own_next(fd, &pos, &rec, path, sizeof(path), NULL);
+        if (!ok)
+            break;
+        const char *now = path;
+        if ((from && lp_same_file(path, from))
+            || (add && lp_same_file(path, add)))
+        {
+            now = add && lp_same_file(path, add) ? NULL : to;
+            changed = true;
+        }
+        if (!now)
+            continue;
+        struct own_record out = rec;
+        out.path_len = strlen(now);
+        ok = own_put(&w, &head, &out, now, NULL, fd);
+    }
+    if (fd >= 0)
+        close(fd);
+    long size = 0;
+    time_t time = 0;
+    if (ok && add)
+    {
+        ok = lp_file_stamp(add, &size, &time);
+        const struct own_record rec = {
+            .path_len = strlen(add), .line_len = strlen(line),
+            .size = size, .time = time,
+        };
+        ok = ok && own_put(&w, &head, &rec, add, line, -1);
+        changed = true;
+    }
+    ok = ok && (!changed
+                || (fw_seek(&w, 0) && fw_put(&w, &head, sizeof(head))));
+    const bool placed = fw_close(&w, ok && changed);
+    if (placed)
+        own_slots_reset();
+    return ok && (placed || !changed);
+}
+
+void smart_own_moved(const char *from, const char *to)
+{
+    own_rewrite(from, to, NULL, NULL);
+}
+
+bool smart_own_listed(const char *file)
+{
+    if (!own_listed.read)
+    {
+        own_listed.read = true;
+        own_listed.count = 0;
+        struct own_head head;
+        const int fd = own_open(&head);
+        char path[MAX_PATH];
+        off_t pos = sizeof(head);
+        struct own_record rec;
+        for (uint32_t i = 0; fd >= 0 && i < head.count
+                             && own_listed.count < OWN_LISTED_MAX
+                             && own_next(fd, &pos, &rec, path, sizeof(path),
+                                         NULL); i++)
+            own_listed.path[own_listed.count++] = itunesdb_path_hash(path);
+        if (fd >= 0)
+            close(fd);
+    }
+    const uint64_t hash = itunesdb_path_hash(file);
+    for (int i = 0; i < own_listed.count; i++)
+    {
+        if (own_listed.path[i] == hash)
+            return true;
+    }
+    return false;
+}
+
+/* "Making Playlist", while one opened is worked out and that takes long: the
+   theme's Updating Library screen (usb_screen.c) with those words and a bar,
+   the whole screen, on the screen's thread. Drawn only once a quarter second
+   has gone and as long again is still to come, by how far the work is, so
+   that a quicker one never flashes; then its bar as it moves, the Classics'
+   arrows turning. The screen under it is the caller's to draw again,
+   whole. */
+static struct {
+    bool on;                /* this pass may show it */
+    bool shown;
+    long start;
+    int percent;
+    unsigned int thread;
+    int from, to;           /* the part of the bar of the work now */
+} making;
+
+/* the screen's one call of usb_screen.c's: no step's count on it */
+static void making_draw(int percent)
+{
+#ifdef USB_IPOD_IDENTITY
+    library_screen_show(str(LANG_MAKING_PLAYLIST), NULL, percent, 0, 0);
+#else
+    (void)percent;
+    splash(0, ID2P(LANG_MAKING_PLAYLIST));
+#endif
+}
+
+static void making_begin(bool on)
+{
+    memset(&making, 0, sizeof(making));
+    making.on = on;
+    making.start = current_tick;
+    making.thread = thread_self();
+}
+
+static void making_at(int percent)
+{
+    if (!making.on || thread_self() != making.thread)
+        return;
+    percent = MAX(making.percent, MIN(percent, 99));
+    if (!making.shown)
+    {
+        const long gone = current_tick - making.start;
+        if (gone < HZ / 4 || percent <= 0
+            || (int64_t)gone * (100 - percent) / percent < HZ / 4)
+            return;
+        making.shown = true;
+        making.percent = percent;
+        /* not a slide begun from the screen before: this one is shown now */
+        transition_drop();
+        FOR_NB_SCREENS(i)
+            viewportmanager_theme_enable(i, false, NULL);
+        making_draw(percent);
+        return;
+    }
+#ifdef USB_IPOD_IDENTITY
+    if (percent != making.percent)
+        library_screen_bar(percent);
+    library_screen_turn();
+#endif
+    making.percent = percent;
+}
+
+/* the part of the bar the work next goes over */
+static void making_part(int from, int to)
+{
+    making.from = from;
+    making.to = to;
+    making_at(from);
+}
+
+/* the playlists' writes, as lp_set_progress() gives them */
+static void making_progress(int done, int total)
+{
+    if (total > 0)
+        making_at(making.from + (making.to - making.from) * done / total);
+}
+
+/* true if it was shown */
+static bool making_end(void)
+{
+    const bool shown = making.shown;
+    if (shown)
+    {
+        /* as Updating Library's own screen ends (library_work_shown()) */
+#if LCD_DEPTH > 1
+        lcd_set_background(global_settings.bg_color);
+        lcd_set_foreground(global_settings.fg_color);
+#endif
+        lcd_clear_display();
+        FOR_NB_SCREENS(i)
+            viewportmanager_theme_undo(i, true);
+    }
+    memset(&making, 0, sizeof(making));
+    return shown;
+}
+
+/* What a pass has for the one it works out: its file written too, in a pass
+   to play it; and the library as it read it */
 struct pass {
-    bool files, keyed, heads;
+    bool files;
     long ratings, plays;
     int commitid;
+    unsigned epoch;
     const char *playing;
 };
 
 /* The i-th, by its rules, or by own's conditions and their limit in rules
-   for one of the iPod's own: worked out into its index, and its file as
-   run_rules() says. rule is its record's hash, as checked[] has it. Not
-   live, one gone or of rules not worked out here: nothing to do, known so,
-   not looked at again each boot. raw, one of the iPod's own whose head isn't
-   in the firmware's form (OWN_RAW): its file written in a pass for heads,
-   even in its order; until it is, as while the music is from it, left not
-   known, for the next such pass. */
+   for one of the iPod's own: worked out into its index, and its file as the
+   pass says. Not live, one gone or of rules not worked out here: nothing to
+   do, known so. raw, one of the iPod's own whose head isn't in the
+   firmware's form (OWN_RAW): its file written, even in its order; until it
+   is, as while the music is from it, left not known. */
 static void run_one(const struct pass *p, int i, const char *file,
                     const struct smart_rules *rules, struct own_rules *own,
-                    uint64_t rule, bool live, bool by_plays, bool dated,
-                    bool raw)
+                    bool live, bool by_plays, bool dated, bool raw)
 {
     bool right = true;
-    struct lp_state state;
-    int n = -1;
-    bool index_read = false;
-    uint64_t index = 0;     /* index_hash() of its index as on disk */
-    /* right as KNOWN_FILE has it: its record and its playlist as then,
-       its index as left, so choose() would leave it so; one by the date
-       added of that day. Not one whose file waits to be written
-       (state.pending), in a pass for the files, nor one raw in a pass for
-       heads: written below. */
-    raw = raw && live && p->heads;
-    if (p->keyed && i < SMART_KNOWN && checked[i].saved)
-    {
-        checked[i].saved = false;
-        bool same = !raw && checked[i].rule == rule && checked[i].live == live
-                    && checked[i].dated == dated
-                    && (!dated || checked[i].day == sp.today);
-        if (same && live)
-        {
-            n = lp_index_read(file, sp.songs, sp.max, &state);
-            index_read = true;
-            same = n >= 0 && !(p->files && state.pending)
-                   && index_hash(n, &state) == checked[i].index;
-        }
-        if (same)
-        {
-            checked[i].ratings = p->ratings;
-            checked[i].plays = p->plays;
-            checked[i].commitid = p->commitid;
-            checked[i].known = true;
-            return;
-        }
-    }
+    raw = raw && live;
     if (live)
     {
-        if (!index_read)
-            n = lp_index_read(file, sp.songs, sp.max, &state);
+        struct lp_state state;
+        int n = lp_index_read(file, sp.songs, sp.max, &state);
         const bool fresh = n < 0;
         if (fresh)
             n = lp_index_build(file, sp.songs, sp.max, sp.in, sp.in_size,
                                &state);
         if (n < 0)
             return;
-        if (!fresh)
-            index = index_hash(n, &state);
+        const uint64_t index = fresh ? 0 : index_hash(n, &state);
         /* the iPod's own listed as Songs, by artist, its songs placed by
            lp_merge() as they come and go: its file has no column of its
            own, and its index made from it says none */
@@ -1565,37 +1832,39 @@ static void run_one(const struct pass *p, int i, const char *file,
             /* through the limit's list, free until the next one's
                choice, or the block if that's larger */
             const size_t chosen = sp.max * sizeof(*sp.chosen);
-            if ((raw || (p->files && !lp_in_file_order(sp.songs, n, &state)))
-                && !lp_same_file(file, p->playing)
-                && lp_write_file(file, sp.songs, n, &state,
-                                 chosen > sp.in_size ? (void *)sp.chosen
-                                                     : (void *)sp.in,
-                                 MAX(chosen, sp.in_size)))
+            const bool write = (raw || (p->files
+                                        && !lp_in_file_order(sp.songs, n,
+                                                             &state)))
+                               && !lp_same_file(file, p->playing);
+            making_part(50, write ? 90 : 100);
+            if (write && lp_write_file(file, sp.songs, n, &state,
+                                       chosen > sp.in_size ? (void *)sp.chosen
+                                                           : (void *)sp.in,
+                                       MAX(chosen, sp.in_size)))
                 raw = false;
+            making_part(write ? 90 : 50, 100);
             right = lp_index_write(file, sp.songs, n, &state);
-            index = index_hash(n, &state);
         }
     }
-    if (i < SMART_KNOWN && right && !raw)
+    /* after the index's write, which smart_index_written() is told of */
+    if (i >= 0 && i < SMART_KNOWN && right && !raw)
     {
         checked[i].ratings = p->ratings;
         checked[i].plays = p->plays;
         checked[i].commitid = p->commitid;
+        checked[i].epoch = p->epoch;
+        checked[i].path = itunesdb_path_hash(file);
         checked[i].known = true;
         checked[i].by_plays = by_plays;
         checked[i].dated = dated;
         checked[i].day = sp.today;
-        checked[i].live = live;
-        checked[i].rule = rule;
-        checked[i].index = index;
     }
 }
 
 /* The i-th, the iPod's own of that record: its line read again if its file
-   changed since the pass that found it, or its head was raw then, as it may
-   be no longer, and its conditions made of it. One the database's memory
-   isn't there for left as it is, not known, for a pass that has it; one by
-   the date added without a clock, known so until there's one. */
+   changed since the register was written, or its head was raw then, as it
+   may be no longer, and its conditions made of it. One by the date added
+   without a clock, known so until there's one. */
 static void own_run(const struct pass *p, int i, const char *file,
                     const struct own_record *rec)
 {
@@ -1611,220 +1880,219 @@ static void own_run(const struct pass *p, int i, const char *file,
         if (live)
             strmemccpy(line, sp.in, sizeof(sp.fixed->line));
     }
-    const uint64_t rule = fnv_bytes(fnv_bytes(FNV_START, file, strlen(file)),
-                                    line, strlen(line));
     struct own_rules *own = &sp.fixed->own;
-    live = live && own_parse(line, own);
+    live = live && own_parse(line, own) && own_resolve(sp.fixed, own);
     const bool dated = live && own->added;
-    if (live && own_needs_ram(own) && !tagcache_finds_entries())
-        return;
     if (dated && sp.today == DAY_NO_CLOCK)
         live = false;
-    run_one(p, i, file, &own->limit, own, rule, live,
-            live && own_by_plays(own), dated, raw);
+    run_one(p, i, file, &own->limit, own, live, live && own_by_plays(own),
+            dated, raw);
 }
 
-/* Those of the rules file and the iPod's own not known to be right, or the
-   one of that file only: each worked out from the numbers of the database
-   in memory, into its index, and with files into its file too, but for the
-   one the music is from, which it goes by places in. With Loading on the
-   screen if show. */
-static void run_rules(char *buf, size_t size, const char *only, bool files,
-                      bool show)
+/* The buffer laid out for a pass: what the own ones have, the songs, a
+   limit's, a byte each, a playlist's, and a block to read its file; false
+   if it's too small */
+static bool sp_room(char *buf, size_t size)
 {
-    struct smart_head head = { 0, 0, 0 };
-    int fd = open(SMART_FILE, O_RDONLY);
-    if (fd >= 0 && (read(fd, &head, sizeof(head)) != sizeof(head)
-                    || head.magic != SMART_MAGIC
-                    || head.version != SMART_VERSION))
-    {
-        close(fd);
-        fd = -1;
-    }
-    /* the own ones' places in checked[] are after Finder's */
-    const uint32_t finder = fd >= 0 ? head.count : 0;
-    slots_for(finder);
-    struct own_head own_head = { 0, 0, 0, 0, 0 };
-    const int ofd = own_open(&own_head);
-    const uint32_t owns = ofd >= 0 ? own_head.count : 0;
-    if (finder + owns == 0)
-    {
-        if (fd >= 0)
-            close(fd);
-        if (ofd >= 0)
-            close(ofd);
-        return;
-    }
-
-    /* the buffer: what the own ones have, the songs, a limit's, a byte each,
-       a playlist's, and a block to read its file */
     const size_t per = sizeof(struct sp_entry) + sizeof(uint32_t) + 1
                        + sizeof(struct lp_song);
-    const size_t block = SP_BLOCK;
     memset(&sp, 0, sizeof(sp));
-    buf = (char *)ALIGN_UP((uintptr_t)buf, 8);
-    if (size < SP_FIXED + block + 64 * per + 16)
-        goto done;
-    sp.fixed = (struct sp_fixed *)buf;
+    char *at = (char *)ALIGN_UP((uintptr_t)buf, 8);
+    if (size < (size_t)(at - buf) + SP_FIXED + SP_BLOCK + 64 * per + 16)
+        return false;
+    size -= at - buf;
+    sp.fixed = (struct sp_fixed *)at;
     sp.fixed->line[0] = '\0';
-    sp.max = (size - SP_FIXED - block - 16) / per;
-    sp.entries = (struct sp_entry *)(buf + SP_FIXED);
+    sp.fixed->table_tried = false;
+    sp.max = (size - SP_FIXED - SP_BLOCK - 16) / per;
+    sp.entries = (struct sp_entry *)(at + SP_FIXED);
     sp.songs = (struct lp_song *)(sp.entries + sp.max);
     sp.chosen = (uint32_t *)(sp.songs + sp.max);
     sp.flags = (uint8_t *)(sp.chosen + sp.max);
     sp.in = (char *)(sp.flags + sp.max);
-    sp.in_size = block;
+    sp.in_size = SP_BLOCK;
+    sp.total = tagcache_entry_count();
+    return true;
+}
 
-    if (show)
-        splash(0, ID2P(LANG_WAIT));
-    /* the library as the pass reads it: changed meanwhile, KNOWN_FILE isn't
-       gone by */
-    const int commitid_before = tagcache_get_commitid();
-    const long ratings_before = tagcache_runtime_generation(true);
-    const long plays_before = tagcache_runtime_generation(false);
-    if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow
-        || sp.count == 0)
-        goto done;
+/* the clock now, for the rules by dates */
+static void sp_clock(void)
+{
 #if CONFIG_RTC
-    {
-        struct tm *tm = get_time();
-        sp.now = valid_time(tm) ? (int64_t)mktime(tm) + MAC_EPOCH : 0;
-    }
+    struct tm *tm = get_time();
+    sp.now = valid_time(tm) ? (int64_t)mktime(tm) + MAC_EPOCH : 0;
 #endif
     sp.today = day_now();
-    char playing[MAX_PATH];
-    playing[0] = '\0';
-    if (audio_status() & AUDIO_STATUS_PLAY)
-        playlist_get_name(NULL, playing, sizeof(playing));
-
-    const long ratings = tagcache_runtime_generation(true);
-    const long plays = tagcache_runtime_generation(false);
-    const int commitid = tagcache_get_commitid();
-    /* A whole pass, at Updating Library: those KNOWN_FILE says were right
-       of these numbers are still, if their records and indexes are as then.
-       Into it again at the end. */
-    struct known_key key;
-    const bool keyed = !only && commitid == commitid_before
-                       && ratings == ratings_before && plays == plays_before;
-    if (keyed)
-    {
-        known_key_now(&key, commitid);
-        known_load(&key, sp.in, sp.in_size);
-    }
-    const struct pass p = {
-        .files = files, .keyed = keyed, .heads = !only, .ratings = ratings,
-        .plays = plays, .commitid = commitid, .playing = playing,
-    };
-    char file[MAX_PATH];
-    off_t pos = sizeof(head);
-    struct smart_record rec;
-    for (uint32_t i = 0; i < finder
-                         && next_record(fd, &pos, &rec, file, sizeof(file)); i++)
-    {
-        if ((only && !lp_same_file(file, only)) || (!only && still_known(i)))
-            continue;
-        run_one(&p, i, file, &rec.rules, NULL, rule_hash(&rec, file),
-                file_exists(file) && smart_rules_supported(&rec.rules),
-                rules_by_plays(&rec.rules), false, false);
-        library_update_poll();
-        yield();
-    }
-    pos = sizeof(own_head);
-    struct own_record orec;
-    for (uint32_t j = 0; j < owns
-                         && own_next(ofd, &pos, &orec, file, sizeof(file),
-                                     sp.fixed->line); j++)
-    {
-        const int i = finder + j;
-        if ((only && !lp_same_file(file, only)) || (!only && still_known(i)))
-            continue;
-        own_run(&p, i, file, &orec);
-        library_update_poll();
-        yield();
-    }
-    if (keyed)
-        known_save(&key, finder + owns, sp.in, sp.in_size);
-done:
-    if (fd >= 0)
-        close(fd);
-    if (ofd >= 0)
-        close(ofd);
 }
 
-/* one at a time: the import's, on the database's thread, and a screen's */
-static void run(char *buf, size_t size, const char *only, bool files, bool show)
+/* The editor's counts, through the caller's buffer: the songs' numbers read
+   once and kept while the plugin buffer isn't handed out again
+   (plugin_buffer_gen(): another user writes over them) and the library is
+   as then */
+static struct {
+    const char *buf;
+    size_t size;
+    unsigned int gen;
+    int commitid;
+    long ratings, plays;
+    unsigned epoch;
+    bool ready;
+} counted;
+
+/* whether what counted read is there still: the plugin buffer not handed
+   out since */
+static bool counted_there(void)
 {
-    static bool running;
-    if (running)
-        return;
-    running = true;
-    run_rules(buf, size, only, files, show);
-    running = false;
+    return counted.ready && counted.gen == plugin_buffer_gen();
 }
 
-void smart_update_after_import(void)
+/* file's place among them, its slot in checked[]: Finder's by the rules
+   file, then the iPod's own by OWN_FILE; and its record's place in that
+   file, OWN_FILE's if own. -1 if it's neither. */
+static int slot_of(const char *file, off_t *pos, bool *own)
 {
-    const int count = tagcache_entry_count();
-    if (count <= 0)
-        return;
-    /* each one looked at again, of the database just in */
-    memset(checked, 0, sizeof(checked));
-    const size_t size = (size_t)count * (sizeof(struct sp_entry)
-                        + sizeof(uint32_t) + 1 + sizeof(struct lp_song))
-                        + SP_FIXED + SP_BLOCK + 64;
-    const int handle = core_alloc(size);
-    if (handle <= 0)
-        return;
-    core_pin(handle);
-    run(core_get_data(handle), size, NULL, true, false);
-    core_unpin(handle);
-    core_free(handle);
-}
-
-/* whether any isn't known to be right, without reading the database */
-static bool any_unknown(const char *only)
-{
-    char file[MAX_PATH];
-    bool unknown = false;
-    const int fd = open(SMART_FILE, O_RDONLY);
+    char path[MAX_PATH];
+    int slot = -1;
     struct smart_head head;
+    const int fd = open(SMART_FILE, O_RDONLY);
     const bool rules = fd >= 0 && read(fd, &head, sizeof(head)) == sizeof(head)
                        && head.magic == SMART_MAGIC
                        && head.version == SMART_VERSION;
     const uint32_t finder = rules ? head.count : 0;
     slots_for(finder);
-    if (rules)
+    off_t at = sizeof(head);
+    struct smart_record rec;
+    for (uint32_t i = 0; rules && slot < 0 && i < head.count; i++)
     {
-        off_t pos = sizeof(head);
-        struct smart_record rec;
-        for (uint32_t i = 0; i < head.count && !unknown
-                             && next_record(fd, &pos, &rec, file, sizeof(file)); i++)
+        const off_t was = at;
+        if (!next_record(fd, &at, &rec, path, sizeof(path)))
+            break;
+        if (lp_same_file(path, file))
         {
-            if (!only || lp_same_file(file, only))
-                unknown = !still_known(i);
+            slot = i;
+            *pos = was;
+            *own = false;
         }
     }
     if (fd >= 0)
         close(fd);
-    struct own_head own_head;
-    const int ofd = unknown ? -1 : own_open(&own_head);
-    if (ofd >= 0)
+    if (slot >= 0)
+        return slot;
+    struct own_head oh;
+    const int ofd = own_open(&oh);
+    at = sizeof(oh);
+    struct own_record orec;
+    for (uint32_t j = 0; ofd >= 0 && slot < 0 && j < oh.count; j++)
     {
-        off_t pos = sizeof(own_head);
-        struct own_record rec;
-        for (uint32_t j = 0; j < own_head.count && !unknown
-                             && own_next(ofd, &pos, &rec, file, sizeof(file),
-                                         NULL); j++)
+        const off_t was = at;
+        if (!own_next(ofd, &at, &orec, path, sizeof(path), NULL))
+            break;
+        if (lp_same_file(path, file))
         {
-            if (!only || lp_same_file(file, only))
-                unknown = !still_known(finder + j);
+            slot = finder + j;
+            *pos = was;
+            *own = true;
         }
-        close(ofd);
     }
-    return unknown;
+    if (ofd >= 0)
+        close(ofd);
+    return slot;
 }
 
-void smart_update_at_boot(void)
+/* The one at slot, whose record is at pos: worked out from the numbers of
+   the database in memory, into its index, and with files into its file
+   too, but for the one the music is from, which it goes by places in */
+static void run_rules(char *buf, size_t size, const char *file, int slot,
+                      off_t pos, bool own, bool files)
+{
+    counted.ready = false;
+    if (!sp_room(buf, size))
+        return;
+    /* the library as the pass reads it: changed meanwhile, the stamps
+       taken before say so */
+    const struct pass p = {
+        .files = files, .ratings = tagcache_runtime_generation(true),
+        .plays = tagcache_runtime_generation(false),
+        .commitid = tagcache_get_commitid(), .epoch = smart_epoch,
+    };
+    making_part(0, 30);
+    if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow
+        || sp.count == 0)
+        return;
+    sp_clock();
+    char playing[MAX_PATH];
+    playing[0] = '\0';
+    if (audio_status() & AUDIO_STATUS_PLAY)
+        playlist_get_name(NULL, playing, sizeof(playing));
+    struct pass q = p;
+    q.playing = playing;
+    char path[MAX_PATH];
+    lp_set_progress(making_progress);
+    if (!own)
+    {
+        const int fd = open(SMART_FILE, O_RDONLY);
+        struct smart_record rec;
+        if (fd >= 0 && next_record(fd, &pos, &rec, path, sizeof(path))
+            && lp_same_file(path, file))
+            run_one(&q, slot, path, &rec.rules, NULL,
+                    file_exists(path) && smart_rules_supported(&rec.rules),
+                    rules_by_plays(&rec.rules), false, false);
+        if (fd >= 0)
+            close(fd);
+    }
+    else
+    {
+        struct own_head oh;
+        const int ofd = own_open(&oh);
+        struct own_record orec;
+        if (ofd >= 0
+            && own_next(ofd, &pos, &orec, path, sizeof(path), sp.fixed->line)
+            && lp_same_file(path, file))
+            own_run(&q, slot, path, &orec);
+        if (ofd >= 0)
+            close(ofd);
+    }
+    lp_set_progress(NULL);
+}
+
+/* One at a time: a run within a run, as from an event answered under it,
+   leaves it as it is */
+static bool running;
+
+/* file, if it's one of them and not known to be right, worked out through
+   the plugin buffer, on the screen's thread, Making Playlist shown if it
+   takes long: true if it was */
+static bool run(const char *file, bool files)
+{
+    if (running || !file || !file[0] || !tagcache_finds_entries())
+        return false;
+    off_t pos = 0;
+    bool own = false;
+    const int slot = slot_of(file, &pos, &own);
+    if (slot < 0
+        || (still_known(slot) && lp_index_read(file, NULL, 0, NULL) >= 0))
+        return false;
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf)
+        return false;
+    running = true;
+    const long start = current_tick;
+    making_begin(true);
+    cpu_boost(true);
+    run_rules(buf, size, file, slot, pos, own, files);
+    cpu_boost(false);
+    running = false;
+    const bool shown = making_end();
+    /* how long one took that showed Making Playlist, for its owner to
+       send: its songs, not its name */
+    if (shown)
+        health_note("smart playlist made in %ld ms, of %d songs read",
+                    (current_tick - start) * 1000 / HZ, sp.count);
+    return shown;
+}
+
+void smart_own_check(void)
 {
     /* the file of the iPod's own lost or damaged, as with a new firmware:
        made again by the playlists' pass after this, which isn't skipped
@@ -1835,35 +2103,135 @@ void smart_update_at_boot(void)
         close(ofd);
     else
         lp_pass_due();
-    if (!tagcache_finds_entries() || !any_unknown(NULL))
-        return;
-    size_t size;
-    char *buf = plugin_get_buffer(&size);
-    if (!buf)
-        return;
-    cpu_boost(true);
-    run(buf, size, NULL, false, false);
-    cpu_boost(false);
+    own_listed.read = false;
 }
 
-void smart_update_found(void)
+bool smart_prepare(const char *file, bool files)
 {
-    if (!own_changed)
-        return;
-    own_changed = false;
-    smart_update_at_boot();
+    return run(file, files);
 }
 
-bool smart_prepare(const char *file)
+bool smart_own_playing(const char *file)
 {
-    if (!file || !tagcache_finds_entries() || !any_unknown(file))
+    char playing[MAX_PATH];
+    return (audio_status() & AUDIO_STATUS_PLAY)
+           && playlist_get_name(NULL, playing, sizeof(playing))
+           && lp_same_file(file, playing);
+}
+
+bool smart_own_write(const char *file, const char *line)
+{
+    if (smart_own_playing(file))
         return false;
-    size_t size;
-    char *buf = plugin_get_buffer(&size);
-    if (!buf)
+    /* its head of these conditions, and none of its songs yet: those it
+       has are chosen again, as of a playlist new */
+    struct fw w;
+    struct head_out h = { .out = &w, .first = true };
+    bool ok = fw_open(&w, file, FW_KEEP, NULL, 0)
+              && fw_put(&w, "#EXTM3U\n", 8);
+    for (const char *c = line; ok && *c; c++)
+        ok = head_put(&h, *c);
+    ok = ok && head_line(&h, h.len);
+    if (!fw_close(&w, ok))
         return false;
-    cpu_boost(true);
-    run(buf, size, file, false, true);
-    cpu_boost(false);
+    /* its record not written: Failed, though the file is, which the next
+       pass over the playlists finds and records */
+    if (!own_rewrite(NULL, NULL, file, line))
+    {
+        lp_pass_due();
+        splashf(HZ, "%s", str(LANG_FAILED));
+    }
+    /* its songs at once, its file too: a car finds it whole, as it lists
+       the iPod's playlists from their files */
+    run(file, true);
+    return true;
+}
+
+bool smart_count_songs(const char *line, char *buf, size_t size,
+                       int *songs, unsigned long *seconds)
+{
+    if (running || !tagcache_finds_entries())
+        return false;
+    /* the stamps before the read: a change meanwhile reads again */
+    const unsigned int gen = plugin_buffer_gen();
+    const int commitid = tagcache_get_commitid();
+    const long ratings = tagcache_runtime_generation(true);
+    const long plays = tagcache_runtime_generation(false);
+    const unsigned epoch = smart_epoch;
+    if (!counted_there() || counted.buf != buf || counted.size != size
+        || counted.commitid != commitid || counted.ratings != ratings
+        || counted.plays != plays || counted.epoch != epoch)
+    {
+        counted.ready = false;
+        if (!sp_room(buf, size))
+            return false;
+        making_begin(false);
+        if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow)
+            return false;
+        counted.buf = buf;
+        counted.size = size;
+        counted.gen = gen;
+        counted.commitid = commitid;
+        counted.ratings = ratings;
+        counted.plays = plays;
+        counted.epoch = epoch;
+        counted.ready = true;
+    }
+    sp_clock();
+    strmemccpy(sp.fixed->line, line, sizeof(sp.fixed->line));
+    struct own_rules *own = &sp.fixed->own;
+    if (!own_parse(sp.fixed->line, own) || !own_resolve(sp.fixed, own)
+        || (own->added && sp.today == DAY_NO_CLOCK))
+        return false;
+    int kept;
+    const int n = choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);
+    /* each song to the second, as the playlist's own sum adds it
+       (library_playlists.c song_seconds()), so that the two agree */
+    unsigned long sum = 0;
+    for (int i = 0; i < n; i++)
+    {
+        const int e = entry_of(sp.songs[i].idx);
+        if (e >= 0 && sp.entries[e].length > 0)
+            sum += (sp.entries[e].length + 500) / 1000;
+    }
+    *songs = n;
+    *seconds = sum;
+    return true;
+}
+
+size_t smart_count_room(void)
+{
+    const size_t per = sizeof(struct sp_entry) + sizeof(uint32_t) + 1
+                       + sizeof(struct lp_song);
+    return 8 + SP_FIXED + SP_BLOCK + 16
+           + per * ((size_t)MAX(tagcache_entry_count(), 0) + 64);
+}
+
+uint32_t smart_decades(void)
+{
+    uint32_t decades = 0;
+    if (!counted_there())
+        return 0;
+    for (int i = 0; i < sp.count; i++)
+    {
+        if (sp.entries[i].kind != 0x01)
+            continue;
+        const long year = tagcache_get_numeric_ram(sp.entries[i].idx, tag_year);
+        if (year >= SMART_DECADE_FIRST && year < SMART_DECADE_FIRST + 320)
+            decades |= 1u << ((year - SMART_DECADE_FIRST) / 10);
+    }
+    return decades;
+}
+
+bool smart_genre_table(const struct genre_table **table,
+                       struct genre_work **work, char **values,
+                       size_t *values_size)
+{
+    if (!counted_there() || !table_load(sp.fixed))
+        return false;
+    *table = &sp.fixed->table;
+    *work = &sp.fixed->work;
+    *values = sp.fixed->values;
+    *values_size = sizeof(sp.fixed->values);
     return true;
 }

@@ -3355,11 +3355,19 @@ int music_search_name(const char *title, char *buf, size_t size,
         }
         if (done)
         {
-            /* without the spaces and dots at its end, which FAT drops */
+            /* without the spaces and dots at its end, which FAT drops, nor
+               at its start: a name from a dot is hidden, listed nowhere */
             size_t len = strlen(name_text);
             while (len > 0 && (name_text[len - 1] == ' ' || name_text[len - 1] == '.'))
                 name_text[--len] = '\0';
-            if (taken && taken(name_text))
+            size_t lead = 0;
+            while (name_text[lead] == ' ' || name_text[lead] == '.')
+                lead++;
+            memmove(name_text, name_text + lead, len - lead + 1);
+            /* nothing left: as a name of none, which Done doesn't take */
+            if (!name_text[0])
+                redraw = true;
+            else if (taken && taken(name_text))
             {
                 splash(HZ, ID2P(LANG_NAME_TAKEN));
                 redraw = true;

@@ -51,6 +51,7 @@
 #include "library_playlists.h"
 #include "sortkey.h"
 #include "ipod_playlists.h"
+#include "smart_playlists.h"
 #include "root_menu.h"
 #endif
 
@@ -496,13 +497,14 @@ int ft_load(struct tree_context* c, const char* tempdir)
         ++files_in_dir;
 
 #ifdef HAVE_TAGCACHE
-        /* the catalogue's smart playlists, which it lists first */
+        /* the catalogue's smart playlists, Finder's and the iPod's own,
+           which it lists first */
         if (*c->dirfilter == SHOW_M3U && file_attr == FILE_ATTR_M3U)
         {
             char path[MAX_PATH];
             ft_assemble_path(path, sizeof(path), tempdir ? tempdir : c->currdir,
                              entry->d_name);
-            if (ip_is_smart(path))
+            if (ip_is_smart(path) || smart_own_listed(path))
                 dptr->attr |= ENTRY_SMART_PLAYLIST;
         }
 #endif

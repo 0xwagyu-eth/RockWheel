@@ -40,6 +40,7 @@
 #include "playlist_catalog.h"
 #include "root_menu.h"
 #include "ipod_playlists.h"
+#include "smart_playlists.h"
 
 /* The hashes of the paths in the import's list, sorted: whether a playlist or
    folder is synced, without opening the file. 300 playlists, 2.4 KB. With
@@ -508,6 +509,34 @@ int ip_new_playlist(const char *dir, char *made, size_t size)
     return 1;
 }
 
+int ip_new_smart_name(const char *dir, const char *start, char *made,
+                      size_t size)
+{
+    strmemccpy(naming.dir, dir[0] ? dir : "/", sizeof(naming.dir));
+    if (!strcmp(naming.dir, "/"))
+        naming.dir[0] = '\0';
+    naming.was[0] = '\0';
+    /* the name offered, cut to the room there before a character */
+    char name[MAX_PATH];
+    const size_t room = MIN(name_room(dir), sizeof(name) - 1);
+    size_t len = strlen(start);
+    if (len > room)
+    {
+        len = room;
+        while (len > 0 && (start[len] & 0xc0) == 0x80)
+            len--;
+    }
+    memcpy(name, start, len);
+    name[len] = '\0';
+    const int ret = music_search_name(str(LANG_SMART_NEW_TITLE), name,
+                                      sizeof(name), name_room(dir),
+                                      name_taken);
+    if (ret <= 0)
+        return ret;
+    snprintf(made, size, "%s/%s.m3u8", naming.dir, name);
+    return 1;
+}
+
 int ip_new_folder(const char *dir, char *made, size_t size)
 {
     char name[MAX_PATH];
@@ -534,6 +563,7 @@ static bool index_moved(const char *path, size_t root, bool dir, void *data)
         snprintf(old, sizeof(old), "%.*s%s", (int)m->from_len, m->from,
                  path + root);
         lp_index_moved(old, path);
+        smart_own_moved(old, path);
     }
     return true;
 }
@@ -549,7 +579,10 @@ static void moved(const char *from, const char *to, bool dir)
         walk(p, strlen(p), 0, index_moved, strlen(to), &m);
     }
     else
+    {
         lp_index_moved(from, to);
+        smart_own_moved(from, to);
+    }
     lp_source_moved(from, to);
     catalog_playlist_moved(from, to);
 }
@@ -626,6 +659,7 @@ static bool remove_each(const char *path, size_t root, bool dir, void *data)
         {
             lp_index_forget(path);
             lp_source_moved(path, NULL);
+            smart_own_moved(path, NULL);
         }
     }
     return true;
@@ -660,6 +694,7 @@ int ip_delete(const char *path, const char *title)
     {
         lp_index_forget(path);
         lp_source_moved(path, NULL);
+        smart_own_moved(path, NULL);
     }
     return 1;
 }
@@ -837,10 +872,12 @@ static long size_of(const char *file)
     return size;
 }
 
-/* not one of the import's, whatever the list of them says */
+/* not one of the import's, whatever the list of them says, nor a smart
+   one of the iPod's own, which chooses its songs itself */
 static bool can_add_to(const char *target)
 {
-    return !strcasecmp(target, OTG_FILE) || !itunesdb_own_playlist(target);
+    return !strcasecmp(target, OTG_FILE)
+           || (!itunesdb_own_playlist(target) && !smart_own_is(target));
 }
 
 bool ip_add_file(const char *target, const char *path)
@@ -878,7 +915,7 @@ bool ip_add_selection(const char *target)
 
 /* the iPod's own playlists and folders, of the catalogue picked from: those
    of Unsynced, none synced from the computer, which the next sync
-   writes again */
+   writes again, nor a smart one, which chooses its songs itself */
 static bool own_only(char *name, int attr, struct tree_context *tc)
 {
     const char *ext = strrchr(name, '.');
@@ -886,7 +923,8 @@ static bool own_only(char *name, int attr, struct tree_context *tc)
         return false;
     char path[MAX_PATH];
     ft_assemble_path(path, sizeof(path), tc->currdir, name);
-    return !ip_is_synced(path);
+    return !ip_is_synced(path)
+           && ((attr & ATTR_DIRECTORY) || !smart_own_is(path));
 }
 
 int ip_pick_playlist(char *picked, size_t size)

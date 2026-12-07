@@ -46,7 +46,8 @@ struct smart_rules {
     struct smart_rule rule[SMART_RULES_MAX];
 };
 
-/* the import's: before its playlists, for each smart one written, after */
+/* the import's: before its playlists, for each smart one written, after;
+   each is worked out again as it next opens */
 void smart_import_begin(void);
 void smart_import_note(const char *file, uint32_t time,
                        const struct smart_rules *rules);
@@ -57,30 +58,49 @@ void smart_import_end(bool complete);
 /* whether the iPod can work it out by itself */
 bool smart_rules_supported(const struct smart_rules *rules);
 
-/* Their songs, from the database as it is now, into their indexes: those of
-   the import, on the database's thread, from memory of its own, and their
-   files written too, but for the one the music is from, which goes by places
-   in its file; before the menu, those not known to be right; and the one
-   opened, if ratings or plays changed since, with Loading meanwhile, true
-   if it was shown. */
-void smart_update_after_import(void);
-void smart_update_at_boot(void);
-bool smart_prepare(const char *file);
+/* Their songs, from the database as it is now, into their indexes, each
+   only as they're wanted (the owner, 2026-12-06): a playlist opened in
+   Playlists, played, shuffled or queued (lp_view(), lp_play_file(),
+   lp_sync()), or made and edited (smart_own_write()); never at boot nor at
+   Updating Library, nor for a car, whose lists and iPhone Mode's table have
+   each as it was last worked out on the iPod or written by Finder's sync.
+   On the screen's thread, through the plugin buffer, if file is one of them
+   not known to be right: worked out once a boot, then again only once the
+   database, its ratings, its plays for one by them, or the day for one by
+   the date added changed, or its index was written by another
+   (smart_index_written()). With files, its file written from its index too,
+   but for the one the music is from, which goes by places in its file.
+   True if Making Playlist was shown, the screen under it to be drawn again
+   whole. */
+bool smart_prepare(const char *file, bool files);
+/* each worked out again as it next opens: the import's counts just in. Any
+   thread. */
+void smart_forget(void);
+/* An index was written: the one of file, if one of them, worked out again
+   as it next opens. Any thread. */
+void smart_index_written(const char *file);
+/* At Updating Library: the file of the iPod's own lost or damaged made again
+   by the playlists' pass after it, which isn't skipped then */
+void smart_own_check(void);
 
 /* The iPod's own smart playlists, beside Finder's: a playlist of Playlists,
    not the import's, whose file begins with "#EXTM3U" and then SMART_OWN_HEAD
    and its conditions, which may go on over lines beginning SMART_OWN_MORE
-   (smart_playlists.c has their form). Their songs worked out as Finder's
-   are, by the database and the clock, into their indexes, at the same
-   times; their files written from those as Finder's are, the conditions
-   kept; a live one whose head has a line longer than the firmware writes,
-   as one made by hand may, written in the firmware's lines at Updating
-   Library's next whole pass, even with its songs in order. The import takes
-   a file for its own by the mark on its second line, or if an older
-   version's list of its playlists names it (itunesdb.c). */
+   (smart_playlists.c has their form), made and edited on the iPod
+   (smart_editor.c). Their songs worked out as Finder's are, by the database
+   and the clock, into their indexes, at the same times; their files written
+   from those as Finder's are, the conditions kept; a live one whose head has
+   a line longer than the firmware writes, as one made by hand may, written
+   in the firmware's lines as it next opens, even with its songs in order.
+   The import takes a file for its own by the mark on its second line, or if
+   an older version's list of its playlists names it (itunesdb.c). */
 #define SMART_OWN_MARK "#RWSMART:"
 #define SMART_OWN_HEAD SMART_OWN_MARK "1:"
 #define SMART_OWN_MORE "#RWSMART+"
+/* the conditions joined, with their end, and a key's values, at most: the
+   editor makes no more */
+#define SMART_OWN_LINE_MAX   4096
+#define SMART_OWN_VALUES_MAX 64
 struct fw;
 /* Whether a file is one of this version, by its head; with out, "#EXTM3U"
    and its conditions written there again, in lines as the firmware makes
@@ -98,8 +118,60 @@ void smart_own_begin(void);
 void smart_own_seen(const char *file, long size, long time, char *buf,
                     size_t buf_size);
 void smart_own_end(bool whole);
-/* after that pass: the songs of those it found new or changed, as before
-   the menu (smart_update_at_boot()), if there are any */
-void smart_update_found(void);
+/* One renamed or moved on the iPod from from to to, or deleted (NULL), the
+   file done: its record in that file with it, its songs worked out again as
+   it next opens. Any playlist of the iPod's own: nothing changes for one
+   that isn't one of them. */
+void smart_own_moved(const char *from, const char *to);
+/* whether a file is one of them, of any version, by the mark on its second
+   line: no songs added to it nor removed, as it chooses them itself */
+bool smart_own_is(const char *file);
+/* whether the file of them has it, for the catalogue's mark of a smart one:
+   no file read for it but that one, once */
+bool smart_own_listed(const char *file);
+/* its conditions, joined, into buf, of SMART_OWN_LINE_MAX bytes and 512
+   more to read the file through: false if it isn't one of this version */
+bool smart_own_read(const char *file, char *buf, size_t size);
+/* whether the music plays from file straight, by places in it, playing or
+   paused: its conditions aren't to be edited then (smart_own_write()) */
+bool smart_own_playing(const char *file);
+/* The editor's Done: file written with the conditions of line, made new or
+   in place of the one it was, its songs chosen again and written at once,
+   Making Playlist shown if that takes long, and its record in the file of
+   them. False if it couldn't be written, or the music plays from it
+   straight, by places in it. Its record not written, Failed is shown and
+   the file kept, which the next pass over the playlists records. Takes the
+   plugin buffer once line is written: line may be in it. */
+bool smart_own_write(const char *file, const char *line);
+/* The editor's: how many songs the conditions of line choose now, and their
+   length in seconds. Through buf, of size: the database's numbers read into
+   it are kept for the next call while the plugin buffer isn't handed out
+   again (plugin_buffer_gen()) and the library is as then, else read anew.
+   False if it can't tell, as without the database in memory, or for a date
+   added without the clock set. */
+bool smart_count_songs(const char *line, char *buf, size_t size,
+                       int *songs, unsigned long *seconds);
+/* the bytes smart_count_songs() needs of buf for the library as it is */
+size_t smart_count_room(void);
+/* After smart_count_songs(), from what it read, while that is kept: the
+   decades the library's music has years in, bit n for the one from
+   SMART_DECADE_FIRST + 10 n; 0 once it's gone */
+#define SMART_DECADE_FIRST 1800
+uint32_t smart_decades(void);
+/* After smart_count_songs(), while what it read is kept: the genre table, if
+   there is one, and the scratch its calls take (genres.h), the values of a
+   split too; false without it, or once that's gone. Valid until the next
+   smart_count_songs() or the plugin buffer's next user. */
+struct genre_table;
+struct genre_work;
+bool smart_genre_table(const struct genre_table **table,
+                       struct genre_work **work, char **values,
+                       size_t *values_size);
+/* a family by the name of its own genre, the case of a Latin letter aside,
+   or -1; and the shown genre a name of the table is (not by its ending nor a
+   word in it), or GENRE_NO_SHOWN */
+int smart_family_of(const struct genre_table *t, const char *name);
+unsigned smart_shown_of(const struct genre_table *t, struct genre_work *w,
+                        const char *name);
 
 #endif /* _SMART_PLAYLISTS_H_ */

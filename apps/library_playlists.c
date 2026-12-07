@@ -480,6 +480,10 @@ static bool head_current(const struct lp_head *head, const char *file)
            && (long)head->size == file_size(file) && head->count <= LP_MAX;
 }
 
+/* how far a write of a playlist or its index is, for the screen it's made
+   under (lp_set_progress()) */
+static void (*lp_progress)(int done, int total);
+
 int lp_index_read(const char *file, struct lp_song *songs, int max,
                   struct lp_state *state)
 {
@@ -546,6 +550,8 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
             if ((i & 1023) == 1023)
             {
                 library_update_poll();
+                if (lp_progress)
+                    lp_progress(i, count);
                 yield();
             }
         }
@@ -577,10 +583,18 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
     memcpy(head.collage, state->collage, sizeof(head.collage));
     fw_put(&w, &head, sizeof(head));
     fw_put(&w, songs, count * sizeof(*songs));
+    /* a live smart one's worked out again as it next opens, if it isn't
+       their own pass that writes it (smart_prepare()) */
+    smart_index_written(file);
     if (!fw_close(&w, true))
         return false;
     rows_put(file, count, state);
     return true;
+}
+
+void lp_set_progress(void (*progress)(int done, int total))
+{
+    lp_progress = progress;
 }
 
 void lp_pass_due(void)
@@ -1079,6 +1093,8 @@ bool lp_write_file(const char *file, struct lp_song *songs, int count,
         if (!(i & 63))
         {
             library_update_poll();
+            if (lp_progress)
+                lp_progress(i, count);
             yield();
         }
     }
@@ -1119,6 +1135,10 @@ bool lp_viewable(const char *file)
 
 void lp_sync(const char *file)
 {
+    /* a live smart one worked out first, as it would be opened, its file
+       written with it: Making Playlist then, rather than Loading after it */
+    if (smart_prepare(file, true))
+        return;
     struct lp_state state;
     if (!file || lp_index_read(file, NULL, 0, &state) < 0 || !state.pending
         || playing_from(file))
@@ -2700,6 +2720,7 @@ static struct {
     struct lp_state state;
     bool library;           /* the import's, else made on the iPod */
     bool otg;               /* On-The-Go */
+    bool smart;             /* a smart one of the iPod's own */
     size_t pool_used;       /* of the pool, by the titles: the rest is free */
     size_t pool_size;
     bool from_this;         /* the music is from this playlist */
@@ -3204,7 +3225,7 @@ bool lp_play_file(const char *file)
     tidy_copy(lp.file, sizeof(lp.file), file);
     lp.library = itunesdb_own_playlist(lp.file);
     lp.otg = lp_same_file(lp.file, OTG_FILE);
-    lp.waited = smart_prepare(lp.file);
+    lp.waited = smart_prepare(lp.file, false);
     lp.unloaded = !lp_load();
     if (lp.unloaded || lp.count <= 0)
         return false;
@@ -3518,7 +3539,8 @@ static int NO_INLINE lp_song_menu(int song)
     /* the menu's own copy: what the menu opens may take the plugin buffer */
     onplay_set_title(lp.pool + lp.names[song]);
     /* out of one made on the iPod */
-    onplay_set_removable(!lp.library);
+    /* not from a smart one, which chooses its songs itself */
+    onplay_set_removable(!lp.library && !lp.smart);
     const long size_before = file_size(lp.file);
     const int result = onplay(path, FILE_ATTR_AUDIO, CONTEXT_STD, false,
                               ONPLAY_NO_CUSTOMACTION);
@@ -3544,13 +3566,14 @@ int lp_view(const char *file, int *selection)
     tidy_copy(lp.file, sizeof(lp.file), file);
     lp.library = itunesdb_own_playlist(lp.file);
     lp.otg = lp_same_file(lp.file, OTG_FILE);
+    lp.smart = !lp.library && smart_own_is(lp.file);
     /* songs have the whole width, as the lists of Music from Artists on, and
        Loading before them is in the middle of it, not of the menu's part */
     const bool was_wide = menu_wide();
     if (!was_wide)
         menu_set_wide(true);
     /* a live smart one as ratings and plays are now, before it shows */
-    lp.waited = smart_prepare(lp.file);
+    lp.waited = smart_prepare(lp.file, false);
     lp.unloaded = !lp_load();
     /* not opened if it can't be read, nor On-The-Go without a song to show,
        as when its songs were deleted on the iPod since (lp_load() leaves

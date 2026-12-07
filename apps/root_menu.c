@@ -3242,13 +3242,10 @@ static bool library_update_screen(const char *words)
         music_search_letters_make(library_letters_progress);
         step_end(STEP_LETTERS);
     }
-    /* the library's playlists, as Songs is: their lists of songs, and those of
-       the live smart ones by ratings and plays as they are, ready before they
-       open, which would wait for them. Under what shows, a second at most:
-       the files of the smart ones are written after a sync, by the import,
-       or as one starts to play, but for a live one of the iPod's own whose
-       head was made by hand with longer lines than the firmware's, written
-       here. */
+    /* the library's playlists, as Songs is: their lists of songs, ready
+       before they open, which would wait for them. Under what shows, a second
+       at most. The live smart ones' songs are worked out as one opens
+       (smart_prepare()), not here. */
     if (phase == TAGCACHE_IMPORT_NONE && !held_event)
     {
         /* the last step, after Search's letters with their bar left full */
@@ -3256,15 +3253,13 @@ static bool library_update_screen(const char *words)
         if (shown)
             library_update_show(str(LANG_UPDATING_LIBRARY), letters_stale ? 100 : 0);
         step_begin();
-        smart_update_at_boot();
+        smart_own_check();
         /* the marks of the synced ones, as this import left them */
         ip_synced_load();
         /* the iPod's own found among them moved to Unsynced, before
            their lists of songs are made */
         ip_gather_own();
         lp_index_all(library_playlists_go_on);
-        /* the iPod's own smart ones that pass found new or changed */
-        smart_update_found();
         /* noted only where it took long: it runs after every screen */
         if (current_tick - step_start >= HZ)
             step_end(STEP_PLAYLISTS);
