@@ -379,11 +379,13 @@ static void mark_song(int idx_id, const int32_t *tag_seek, void *data)
         tagcache_compilation_album_song(idx_id);
 }
 
-/* As the table is made, the other threads let run between its parts: the
-   step took 0.3 to 0.4 s on an iPod of 13,000 songs, without a yield.
-   With commits held off (tagcache_hold(), album_years_make()), which would
-   change the places the table is of; the table isn't ready meanwhile
-   (made_commitid), and only this thread writes it. */
+/* As the table is made, between its parts: Updating Library's screen
+   turned, if it is up (library_update_poll(), which draws nothing
+   otherwise), and the other threads let run: the step took 0.3 to 0.4 s on
+   an iPod of 13,000 songs, without a yield. They run only with commits
+   held off (tagcache_hold(), album_years_make()), which would change the
+   places the table is of; the table isn't ready meanwhile (made_commitid),
+   and only this thread writes it. */
 static bool years_held;
 
 static void make_yield(void)

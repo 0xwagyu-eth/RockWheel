@@ -63,7 +63,7 @@ void library_screen_count(const char *count);
    the arrows turn the whole time, as the work goes on */
 void library_screen_turn(void);
 /* Not Enough Space (root_menu.c's library_no_space_show()), in every
-   theme: as the car's screen, a drive over a full bar in the sign's place,
+   theme: as the car's screen, a drive with its light in the sign's place,
    title in the words' place and text under it in the theme's subline font
    (Classic's line under the USB screen's bold one), at most four lines as
    even as their number lets them be; the whole screen, the display

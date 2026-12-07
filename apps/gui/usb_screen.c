@@ -319,8 +319,8 @@ static void modern_usb_sign(struct screen *screen, int x, int y, bool neo)
 /* Neo's: its status line with the name and the battery over a hairline, a
    sign and the words under it, on the theme's ground. The places are its
    skins' (themes/tools/make_neo_theme.py) and its mockup's; the sign is
-   Modern's in Neo's colours, in the middle of the place of Neo's own
-   (neo_usb_glyphs.h's, whose size the place keeps) */
+   Modern's in Neo's colours, in the middle of the place of Neo's own, whose
+   size alone neo_usb_glyphs.h keeps */
 #include "neo_usb_glyphs.h"
 #ifdef UI_220X176
 /* The iPod photo's: its 220x176 skin's status line, the Video's glyphs as
@@ -774,8 +774,10 @@ static void classic_usb_draw_screen(void)
    words under it stay where its USB screen has them. Neo's, while it has
    none (NEO_CAR_W 0), leaves its screen to Updating Library's.
    Updating Library's screen (library_screen_show()) is the car's with the
-   library's sign in the car's place (themes/tools/make_library_signs.py),
-   the step's words, and under the bar the count of a step that counts
+   library's sign in the car's place, two arrows (owner, 2026-12-05: no
+   note in them): Modern's and Neo's themes/tools/make_library_signs.py's,
+   Dieter's its USB sign, the Classics' the turning sync arrows; the step's
+   words, and under the bar the count of a step that counts
    covers, in the theme's subline font as before and its values' colour:
    the count's room kept on every step, the block raised where that room
    would reach the screen's foot, so nothing moves as a count comes or
@@ -811,9 +813,11 @@ struct car_words
 };
 
 static int car_percent, car_bar_y;
-/* the screen drawn last has the library's sign, else the car; or it is
-   Classic (7G)'s after an eject (usb_charge_after_session_open()), its
-   disc with the connector's arrow */
+/* the screen this file drew last is Updating Library's, with the library's
+   sign: not the car's, nor a USB screen, the charging screen or Not Enough
+   Space, whose draws clear it, as only on that screen do the polls turn its
+   arrows (library_screen_turn()); or it is Classic (7G)'s after an eject
+   (usb_charge_after_session_open()), its disc with the connector's arrow */
 static bool sign_library, sign_ejected;
 
 /* Updating Library's count: its font, -1 on the car's screen, which has
@@ -1161,11 +1165,10 @@ static void dieter_car_draw(struct screen *screen, const struct car_words *words
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     const int canvas_y = LCD_HEIGHT * 44 / 100 - lift;
-    if (sign_library)
-        lcd_alpha_bitmap_part(dieter_lib_alpha, 0, 0, DIETER_LIB_W,
-                              (LCD_WIDTH - DIETER_LIB_CANVAS) / 2 + DIETER_LIB_X,
-                              canvas_y - DIETER_LIB_CANVAS / 2 + DIETER_LIB_Y,
-                              DIETER_LIB_W, DIETER_LIB_H);
+    if (sign_library) /* the arrows alone: its USB sign, in its place */
+        lcd_alpha_bitmap_part(dieter_usb_alpha, 0, 0, DIETER_USB_W,
+                              (LCD_WIDTH - DIETER_USB_W) / 2, canvas_y - DIETER_USB_H / 2,
+                              DIETER_USB_W, DIETER_USB_H);
     else
         lcd_alpha_bitmap_part(dieter_car_alpha, 0, 0, DIETER_CAR_W,
                               (LCD_WIDTH - DIETER_CAR_CANVAS) / 2 + DIETER_CAR_X,
@@ -1185,9 +1188,6 @@ static void dieter_car_draw(struct screen *screen, const struct car_words *words
    hairline, as its sign and words are. The library's sign is Modern's, in
    the gradient of Neo's notes, in the middle of the sign's place, as on its
    USB screen */
-#if DIETER_LIB_CANVAS != DIETER_USB_W
-#error "library_signs.h is for another USB sign: make_library_signs.py anew"
-#endif
 static void neo_car_bar(void)
 {
     const bool dark = global_settings.dark_theme;
@@ -1409,8 +1409,10 @@ void library_screen_turn(void)
     if (arrows == sync_shown)
         return;
     sync_shown = arrows;
-    lcd_set_viewport(NULL);
+    /* the caller's viewport kept: a poll comes from the middle of its work */
+    struct viewport *const last_vp = lcd_set_viewport(NULL);
     classic_usb_disc_redraw(arrows);
+    lcd_set_viewport(last_vp);
 }
 
 void library_screen_count(const char *count)
@@ -1471,8 +1473,8 @@ void car_screen_bar(int percent)
 /* ---- Not Enough Space ---------------------------------------------------- */
 
 /* Not Enough Space (root_menu.c's library_no_space_show()), built as the
-   car's screen: the theme's status line and ground, a drive over a full
-   bar in the sign's place (themes/tools/make_library_signs.py), the title
+   car's screen: the theme's status line and ground, a drive with its
+   light in the sign's place (themes/tools/make_library_signs.py), the title
    in the words' place and the text under it in the subline font, Classic's
    in its USB screen's line under the bold one. The text's lines, at most
    NO_SPACE_LINES, are as even as their number lets them be; the block is
@@ -1556,7 +1558,7 @@ static void no_space_text_draw(struct screen *screen, const struct no_space_text
 }
 
 /* Modern's sign, its box's top left at x, y: the drive in the quiet grey,
-   Neo's in the gradient of its notes, and the full bar in the accent */
+   Neo's in the gradient of its notes, and its light in the accent */
 static void modern_full_sign(int x, int y, bool neo)
 {
     const struct ui_theme_look *const look = ui_theme_look(global_settings.dark_theme);
@@ -1573,9 +1575,9 @@ static void modern_full_sign(int x, int y, bool neo)
     }
     lcd_set_drawmode(DRMODE_FG);
     lcd_set_foreground(neo ? ui_colour(UI_COLOUR_ACCENT) : look->colour[UI_COLOUR_ACCENT]);
-    lcd_alpha_bitmap_part(modern_full_bar_alpha, 0, 0, MODERN_FULL_BAR_W,
-                          x + MODERN_FULL_BAR_X, y + MODERN_FULL_BAR_Y,
-                          MODERN_FULL_BAR_W, MODERN_FULL_BAR_H);
+    lcd_alpha_bitmap_part(modern_full_light_alpha, 0, 0, MODERN_FULL_LIGHT_W,
+                          x + MODERN_FULL_LIGHT_X, y + MODERN_FULL_LIGHT_Y,
+                          MODERN_FULL_LIGHT_W, MODERN_FULL_LIGHT_H);
 }
 
 /* Modern's: the sign, the title and the text one block in the middle of
@@ -1619,8 +1621,9 @@ static void neo_full_draw(struct screen *screen, const struct car_words *words,
     no_space_text_draw(screen, t, text_y - lift, ui_colour(UI_COLOUR_VALUE));
 }
 
-/* Dieter's: the sign in ink, its bar in the signal colour, in the middle of
-   the USB sign's place; the title in the words' place, the text under it */
+/* Dieter's: the drive in ink, its light in the signal colour, in the middle
+   of the USB sign's place; the title in the words' place, the text under
+   it */
 static void dieter_full_draw(struct screen *screen, const struct car_words *words,
                              const struct no_space_text *t)
 {
@@ -1638,9 +1641,9 @@ static void dieter_full_draw(struct screen *screen, const struct car_words *word
                           x + DIETER_FULL_DRIVE_X, y + DIETER_FULL_DRIVE_Y,
                           DIETER_FULL_DRIVE_W, DIETER_FULL_DRIVE_H);
     lcd_set_foreground(ui_colour(UI_COLOUR_SIGNAL));
-    lcd_alpha_bitmap_part(dieter_full_bar_alpha, 0, 0, DIETER_FULL_BAR_W,
-                          x + DIETER_FULL_BAR_X, y + DIETER_FULL_BAR_Y,
-                          DIETER_FULL_BAR_W, DIETER_FULL_BAR_H);
+    lcd_alpha_bitmap_part(dieter_full_light_alpha, 0, 0, DIETER_FULL_LIGHT_W,
+                          x + DIETER_FULL_LIGHT_X, y + DIETER_FULL_LIGHT_Y,
+                          DIETER_FULL_LIGHT_W, DIETER_FULL_LIGHT_H);
     car_words_draw(screen, words, words_y - lift, ui_colour(UI_COLOUR_TEXT));
     no_space_text_draw(screen, t, text_y - lift, ui_colour(UI_COLOUR_VALUE));
 }
@@ -1649,6 +1652,7 @@ void no_space_screen_show(const char *title, const char *text)
 {
     const int theme = global_settings.ui_theme;
     struct screen *screen = &screens[SCREEN_MAIN];
+    sign_library = false;
     /* the whole screen's, as the car's */
     lcd_set_viewport(NULL);
 #if LCD_DEPTH > 1
@@ -1698,6 +1702,7 @@ void no_space_screen_show(const char *title, const char *text)
 static void ipod_usb_draw(struct screen *screen, struct viewport *parent)
 {
     struct viewport *last_vp = screen->set_viewport(parent);
+    sign_library = false; /* no arrows of Updating Library's turned over it */
 
     ipod_usb_parent = parent;
     ipod_usb_ejected = ipod_usb_ejected_now();
@@ -2243,6 +2248,7 @@ static void charge_draw(struct viewport *parent)
 {
     struct screen *screen = &screens[SCREEN_MAIN];
     struct viewport *last_vp = screen->set_viewport(parent);
+    sign_library = false; /* as over the USB screens */
     charge_charging = charging_state();
     if (global_settings.ui_theme == UI_THEME_NEO)
         charge_draw_neo(screen);

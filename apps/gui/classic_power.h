@@ -42,9 +42,10 @@ int classic_charge_fill(int level);
 void classic_charge_redraw(int level);
 
 /* Classic (7G)'s USB screens are a stock iPod classic's: the sync arrows
-   while the computer moves data, and the eject's bar (usb_screen.c), and
-   the car's and Updating Library's screens have that bar. Updating
-   Library's disc has those arrows in every Classic */
+   while the computer moves data, and the eject's bar (usb_screen.c). The
+   car's and Updating Library's screens drawn here (classic_car_draw())
+   have that bar, and Updating Library's disc those arrows, in every
+   Classic */
 bool classic7g_power(void);
 /* the sync arrows' steps round half a turn, which shows them as at the
    start: one every half second */
@@ -57,9 +58,11 @@ bool classic7g_power(void);
 void classic_usb_draw(const char *name, int name_font, int name_x, int level, bool ejected,
                       int arrows, const char *head, int head_font, const char *sub,
                       int sub_font);
-/* the middle of the disc of the screen drawn last again, with the sync
-   arrows at step arrows, or the dock connector (arrows -1) on the USB
-   screens' disc; the display's rectangle updated */
+/* the middle of the disc of the last of the USB, car and Updating Library
+   screens drawn here (classic_usb_draw(), classic_car_draw()) again, with
+   the sync arrows at step arrows, or the dock connector (arrows -1) on the
+   USB screens' disc; the display's rectangle updated. For that screen while
+   it is up: drawn over another, it lands where that disc was */
 void classic_usb_disc_redraw(int arrows);
 /* the bar's battery's left column */
 int classic_usb_icon_left(void);
@@ -82,8 +85,8 @@ enum classic_sign
    at step arrows on the disc and, under the bar, count in count_font ("" none),
    whose room is kept; count_font -1 for the car's, which has none, and for
    Classic (7G)'s eject, CLASSIC_SIGN_EJECTED, whose disc must not be
-   raised for it. Classic (7G)'s bar is a stock iPod classic's, and so is
-   Classic's Updating Library's */
+   raised for it. The bar on each of them is a stock iPod classic's, Classic
+   (7G)'s after an eject */
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       enum classic_sign sign, int arrows, const char *line0,
                       const char *line1, int font, int percent, const char *count,
@@ -104,7 +107,7 @@ void classic5g_car_bar(int percent);
 void classic_car_count(const char *count, int font);
 /* Not Enough Space's screen (usb_screen.c's no_space_screen_show()): as
    the USB screens', the bar with the name and the battery, the disc with a
-   drive over a full bar, the bold words in font, line1 under line0 or
+   drive, the bold words in font, line1 under line0 or
    none, and body's lines in body_font under them, all of it raised
    where those would reach the foot. Classic (5G)'s on its frame
    (classic5g_car_frame()), the battery in its bar, the words in black and

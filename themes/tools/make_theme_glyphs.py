@@ -49,10 +49,13 @@ LIST = ("Chevron", "Speaker", "Catalogue Marks", "Smart Gear", "Episode Dots",
 # its width in Neo, a pixel narrower than Classic's and Modern's, as Neo's
 # glyphs are; and "Smart Gear" (smart_gear() below)
 NEO_CATALOGUE_W = 12
-# what the screen shown over USB draws (apps/gui/neo_usb_glyphs.h): the sign
-# while connected and the one once it may be unplugged; of the status line's
-# battery the frames charging and charged
-USB = (("USB", None), ("USB Check", None), ("Battery", (0, 2)))
+# what the screen shown over USB draws (apps/gui/neo_usb_glyphs.h): of the
+# status line's battery the frames charging and charged. Its signs are
+# Modern's in Neo's colours (owner, 2026-12-05), in the place of Neo's own,
+# whose size alone is written (USB_PLACE): "USB" and "USB Check" are no
+# longer drawn
+USB = (("Battery", (0, 2)),)
+USB_PLACE = "USB"
 # what the skins show: name -> the role of its colour
 # (the status line's are the small text's grey: the third was too pale on the LCD)
 SKIN = {"Battery": "DENSE", "Playing Status": "DENSE", "Hold": "DENSE",
@@ -420,6 +423,10 @@ def main():
 
     # the screen shown over USB is built in, as no file can be read then
     out = out[:4]
+    g = glyphs[USB_PLACE]
+    out.append("/* the sign's place: Neo's own sign's size, Modern's drawn in it */")
+    out.append("#define NEO_USB_%s_W %d" % (ident(USB_PLACE).upper(), g["width"]))
+    out.append("#define NEO_USB_%s_H %d" % (ident(USB_PLACE).upper(), g["height"]))
     for name, kept in USB:
         g, rows = load(name)
         h = g["height"]

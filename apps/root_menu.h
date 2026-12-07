@@ -116,10 +116,12 @@ void library_update_covers_progress(int done, int total);
 void library_update_covers_count(int done, int total, bool songs);
 /* USB or power off, come meanwhile: answered once Updating Library is over */
 void library_update_hold(long event);
-/* In the loops of the library's work that has no progress of its own: the
-   turn of Updating Library's screen when one is due (the Classics' arrows),
-   a time check otherwise; nothing off that screen, nor on another thread
-   than the one that drew it */
+/* In the loops of the library's work that has no progress of its own: a
+   time check, and the turn of Updating Library's screen when one is due
+   (the Classics' arrows), only while that screen is up: its words set,
+   which are cleared as each of its screens ends and before an event is
+   answered under it, on the thread that drew it, and the screen
+   usb_screen.c drew last its own. Nothing is drawn over another screen */
 void library_update_poll(void);
 void library_update_songs_progress(int done, int total);
 /* Work of the library's done at once on a screen of its own, the bar by
@@ -138,6 +140,9 @@ void library_update_songs_progress(int done, int total);
    (menu.c), which comes up whole. */
 void library_work_shown(void (*work)(void (*progress)(int done, int total)));
 unsigned int library_work_screens(void);
+#else
+/* without the library's screens, nothing to turn (playlist.c's polls) */
+static inline void library_update_poll(void) {}
 #endif
 struct menu_table {
     char *string;

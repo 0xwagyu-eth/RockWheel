@@ -713,9 +713,10 @@ static void disc_middle(int mx, int my)
     }
 }
 
-/* the middle of the disc of the screen drawn last, which
-   classic_usb_disc_redraw() draws again: the USB screens', or the car's
-   and Updating Library's, which may be raised or Classic (5G)'s */
+/* the middle of the disc of the last of Classic's USB screens, its car's
+   and its Updating Library's drawn here, which may be raised or Classic
+   (5G)'s, for classic_usb_disc_redraw() to draw again: not of a screen drawn
+   since without it, as Classic (5G)'s USB screen or the charging screen */
 static int disc_mx = CC_DISC_CX, disc_my = CC_DISC_CY;
 
 bool classic7g_power(void)
@@ -928,29 +929,17 @@ void classic_car_count(const char *count, int font)
         lcd_update_rect(x0, count_y, x1 - x0, MAX(h, count_h));
 }
 
-/* Classic's car's bar: white on a dark track, round ended; its gap from
-   the words' cell */
-#ifdef UI_220X176
-#define CAR_BAR_W   96
-#define CAR_BAR_H   3
-#define CAR_BAR_GAP 8
-#else
-#define CAR_BAR_W   140
-#define CAR_BAR_H   4
-#define CAR_BAR_GAP 11
-#endif
-#define CAR_TRACK_INK 0x3b4047
-#define CAR_BAR_X ((LCD_WIDTH - CAR_BAR_W) / 2)
-
 static int car_bar_y;
 
-/* Classic (7G)'s, a stock iPod classic's after an eject (measured on its
-   user guide's picture): 200 x 12 with round ends at 60, 207 under its
-   words' cell at 170, a glossy light fill over a dark track to the end,
-   each a colour a row, its edge where the fill ends square. On the photo
-   as much of the screen's width, two thirds as high, the rows' colours
-   taken from those. Classic's Updating Library's too (owner, 2026-12-05:
-   the bar of his photos of "OK to disconnect") */
+/* The bar of every screen of classic_car_draw(): Classic (7G)'s, a stock
+   iPod classic's after an eject (measured on its user guide's picture):
+   200 x 12 with round ends at 60, 207 under its words' cell at 170, a
+   glossy light fill over a dark track to the end, each a colour a row, its
+   edge where the fill ends square. On the photo as much of the screen's
+   width, two thirds as high, the rows' colours taken from those. The
+   owner's, 2026-12-05: Classic's Updating Library's, the bar of his photos
+   of "OK to disconnect", and its car screen's too. Its gap from the words'
+   cell */
 #ifdef UI_220X176
 #define STOCK_BAR_H   8
 #define STOCK_BAR_GAP 9
@@ -968,13 +957,6 @@ static const unsigned long stock_bar_track[12] = {
     0x2a323c, 0x323942, 0x363d45, 0x3b424a, 0x3d434b, 0x3c424a,
     0x3a4149, 0x3a4149, 0x3b424a, 0x3a4048, 0x3c434b, 0x383e46,
 };
-static bool car_bar_stock; /* the screen drawn last has the stock bar */
-
-static int car_bar_h(void)
-{
-    return car_bar_stock ? STOCK_BAR_H : CAR_BAR_H;
-}
-
 /* the ground, then each pixel by its distance from the capsule's middle
    line, the fill's colour left of its end and the track's from there */
 static void stock_bar(int percent)
@@ -996,35 +978,12 @@ static void stock_bar(int percent)
     }
 }
 
-static void car_bar(int percent)
-{
-    if (car_bar_stock)
-    {
-        stock_bar(percent);
-        return;
-    }
-    /* the ground shows only at the track's round ends: theirs anew, the
-       columns between covered whole */
-    const int ends = CAR_CAPSULE_ENDS(CAR_BAR_H);
-    ground(CC_BAR_H, CAR_BAR_X, car_bar_y, ends, CAR_BAR_H);
-    ground(CC_BAR_H, CAR_BAR_X + CAR_BAR_W - ends, car_bar_y, ends, CAR_BAR_H);
-    car_capsule(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H, CAR_BAR_W,
-                LCD_RGBPACK(CAR_TRACK_INK >> 16, (CAR_TRACK_INK >> 8) & 0xff,
-                            CAR_TRACK_INK & 0xff));
-    if (percent > 0)
-        car_capsule(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H,
-                    MAX(CAR_BAR_H, (CAR_BAR_W * percent + 50) / 100),
-                    LCD_RGBPACK(CC_WORDS_INK >> 16, (CC_WORDS_INK >> 8) & 0xff,
-                                CC_WORDS_INK & 0xff));
-}
-
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       enum classic_sign sign, int arrows, const char *line0,
                       const char *line1, int font, int percent, const char *count,
                       int count_font)
 {
     cpu_boost(true);
-    car_bar_stock = classic7g_power() || sign == CLASSIC_SIGN_LIBRARY;
     ground(CC_BAR_H, 0, CC_BAR_H, LCD_WIDTH, LCD_HEIGHT - CC_BAR_H);
     bar(0, LCD_WIDTH);
     text(name, name_font, name_x, CC_TITLE_Y, CC_TITLE_INK);
@@ -1032,19 +991,18 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
     /* the words in the USB screens' bold line's place, all of it raised
        where the count's room would reach the foot */
     const int h = font_get(font)->height;
-    const int bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h
-                      + (car_bar_stock ? STOCK_BAR_GAP : CAR_BAR_GAP);
-    const int lift = library_count_lift(bar_y + car_bar_h(), count_font);
+    const int bar_y = CC_HEAD_TOP + (line1 ? 2 : 1) * h + STOCK_BAR_GAP;
+    const int lift = library_count_lift(bar_y + STOCK_BAR_H, count_font);
     disc(CC_DISC_CX, CC_DISC_CY - lift);
     car(CC_DISC_CX, CC_DISC_CY - lift, sign, arrows);
     text_centred(line0, font, CC_HEAD_TOP - lift, CC_WORDS_INK);
     if (line1)
         text_centred(line1, font, CC_HEAD_TOP - lift + h, CC_WORDS_INK);
     car_bar_y = bar_y - lift;
-    car_bar(percent);
+    stock_bar(percent);
     count_5g = false;
     count_w = 0;
-    count_y = car_bar_y + car_bar_h() + LIBRARY_COUNT_GAP;
+    count_y = car_bar_y + STOCK_BAR_H + LIBRARY_COUNT_GAP;
     if (count_font >= 0)
         count_line(count, count_font);
     cpu_boost(false);
@@ -1052,16 +1010,12 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
 
 void classic_car_bar(int percent)
 {
-    car_bar(percent);
-    if (car_bar_stock)
-        lcd_update_rect(STOCK_BAR_X, car_bar_y, STOCK_BAR_W, STOCK_BAR_H);
-    else
-        lcd_update_rect(CAR_BAR_X, car_bar_y, CAR_BAR_W, CAR_BAR_H);
+    stock_bar(percent);
+    lcd_update_rect(STOCK_BAR_X, car_bar_y, STOCK_BAR_W, STOCK_BAR_H);
 }
 
 /* Not Enough Space's sign on the disc whose middle is at mx, my: the light
-   over the drive, then the drive and the full bar in the connector's
-   black */
+   over the drive's top, then the drive in the connector's black */
 static void full_sign(int mx, int my)
 {
     mask_over(classic_full_lit_alpha, CLASSIC_FULL_LIT_W, CLASSIC_FULL_LIT_H,

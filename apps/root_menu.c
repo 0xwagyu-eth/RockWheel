@@ -2141,10 +2141,13 @@ static void screen_light_end(bool held_before)
 
 /* The Classics' arrows on the screen's disc a step on, each half second,
    as the work comes round here, to library_playlists_go_on() or to
-   library_update_poll(): while the screen is the one shown, its words set,
-   which are cleared as it ends or something else is drawn over it; and on
-   the thread that drew it, as the database's passes the same polls in its
-   own work */
+   library_update_poll(): while its words are set, which are cleared as
+   every screen of library_update_screen() and library_work_shown() ends,
+   and before an event is answered under it, whose screens (USB's, the
+   charging screen, a splash) would be drawn over it; on the thread that
+   drew it, as the database's passes the same polls in its own work; and,
+   in usb_screen.c (library_screen_turn()), only while the screen that file
+   drew last is Updating Library's */
 #ifdef USB_IPOD_IDENTITY
 static unsigned int shown_thread;
 #endif
@@ -2474,7 +2477,12 @@ static bool library_playlists_go_on(void)
         || event == SYS_REBOOT)
         held_event = event;
     else if (IS_SYSEVENT(event))
+    {
+        /* as in library_update_screen()'s loop: nothing of Updating
+           Library's turned over the answer's screens, it drawn whole after */
+        shown_text = NULL;
         default_event_handler(event);
+    }
     library_update_turn();
     return !held_event;
 }
@@ -2901,9 +2909,12 @@ static bool library_update_screen(const char *words)
             /* only the events, as USB: get_action() had the theme draw its
                status bar over the screen left */
             const long event = button_get_w_tmo(HZ / 20);
-            if (IS_SYSEVENT(event)
-                && default_event_handler(event) == SYS_USB_CONNECTED)
-                break;
+            if (IS_SYSEVENT(event))
+            {
+                shown_text = NULL; /* as below */
+                if (default_event_handler(event) == SYS_USB_CONNECTED)
+                    break;
+            }
             continue;
         }
         int percent = library_update_percent(phase, done, total);
@@ -2923,13 +2934,15 @@ static bool library_update_screen(const char *words)
         library_update_show(library_update_step(phase), percent);
         reset_poweroff_timer(); /* no sleep while the library updates */
         int action = get_action(CONTEXT_STD, HZ / 4);
-        if (default_event_handler(action) == SYS_USB_CONNECTED)
-            break;
-        /* an event answered may have drawn over the screen, as a switch off
-           refused during the commit draws the theme and its Busy splash
-           (misc.c's clean_shutdown()): drawn whole next */
+        /* an event answered may draw over the screen: a USB session its
+           screens, the work at its end polling meanwhile, or a switch off
+           refused during the commit the theme and its Busy splash (misc.c's
+           clean_shutdown()). Its words cleared first, for nothing of it to
+           be drawn over those, and it drawn whole next */
         if (IS_SYSEVENT(action))
             shown_text = NULL;
+        if (default_event_handler(action) == SYS_USB_CONNECTED)
+            break;
     }
     /* the import's count gone with it: the steps after count their own */
     library_update_count(UPDATE_COUNT_NONE, 0, 0);
@@ -3054,6 +3067,15 @@ static bool library_update_screen(const char *words)
                                    || artist_rows_stale()
                                    || menu_slideshow_stale()))
     {
+        /* stale only now, by the years just loaded: the screen taken here,
+           as by the other steps */
+        if (!shown)
+        {
+            FOR_NB_SCREENS(i)
+                viewportmanager_theme_enable(i, false, NULL);
+            shown_text = NULL;
+            shown = true;
+        }
         library_update_count(UPDATE_COUNT_NONE, 0, 0);
         library_update_show(str(LANG_UPDATING_LIBRARY), 0);
         step_begin();
@@ -3235,10 +3257,13 @@ static bool library_update_screen(const char *words)
         lcd_set_background(global_settings.bg_color);
         lcd_set_foreground(global_settings.fg_color);
         lcd_clear_display();
-        shown_text = NULL;
         FOR_NB_SCREENS(i)
             viewportmanager_theme_undo(i, true);
     }
+    /* none of its screen up, shown or not: words left set would have the
+       polls turn the arrows over the screens after it, and a step of the
+       same words within LIBRARY_SHOWN_AGAIN draw its bar alone */
+    shown_text = NULL;
     screen_light_end(light_held);
 #ifdef ITUNESDB_HAVE_ART
     /* the computer's covers and the scan's tags, the lists' covers made of
