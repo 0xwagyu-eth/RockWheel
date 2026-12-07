@@ -29,6 +29,9 @@
 /* whether the viewport of this label is the clock, its hands drawn for
    another minute than now's */
 bool pane_clock_due(const char *label);
+/* whether it is the clock: drawn only whole, as its face, drawn again in a
+   part update, would cover the hands */
+bool pane_clock_is(const char *label);
 /* after the viewport is drawn whole: the hands over its face, if it's the
    clock */
 void pane_clock_draw(struct screen *display, const struct viewport *vp,

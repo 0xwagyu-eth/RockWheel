@@ -1172,11 +1172,20 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         }
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
         /* Classic (7G)'s Extras clock: its face again, and the hands over
-           it, as the minute turns */
+           it, as the minute turns; else not in a part update, whose face,
+           drawn again as pictures are, would cover the hands */
         if (vp_refresh_mode && (vp_refresh_mode & SKIN_REFRESH_ALL) != SKIN_REFRESH_ALL
-            && skin_viewport->label != VP_DEFAULT_LABEL
-            && pane_clock_due(SKINOFFSETTOPTR(skin_buffer, skin_viewport->label)))
-            vp_refresh_mode = SKIN_REFRESH_ALL;
+            && skin_viewport->label != VP_DEFAULT_LABEL)
+        {
+            const char *vplabel = SKINOFFSETTOPTR(skin_buffer, skin_viewport->label);
+            if (pane_clock_due(vplabel))
+                vp_refresh_mode = SKIN_REFRESH_ALL;
+            else if (pane_clock_is(vplabel))
+            {
+                refresh_mode = old_refresh_mode;
+                continue;
+            }
+        }
 #endif
 
         display->set_viewport_ex(&skin_viewport->vp, VP_FLAG_VP_SET_CLEAN);

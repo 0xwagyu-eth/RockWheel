@@ -47,10 +47,11 @@ allow, in Classic's fonts (Inter):
   progress bar with its own reflection and the times under them. An explicit
   song has its E after the title. Select goes through the stock views: the
   scrubber, the rating and, when the song has them, the lyrics.
-- The radio's screen is a stock iPod classic's: the frequency in large white
-  digits with their reflection, and on the dark band at the foot the dial
-  with its orange needle while tuning; Select shows the station's name and
-  text there.
+- The radio's screen is a stock iPod classic's: the title bar and the ground
+  of Brightness and About, the frequency in large white digits with their
+  reflection, and on the dark band at the foot the dial with its orange
+  needle while tuning and 3 seconds after, or the volume between its speakers
+  while it changes; Select shows the station's name and text there.
 - The USB screen: the orange disc with the dock connector. While the
   computer copies, the two sync arrows turn on it instead. After an eject with
   the cable still in, "OK to Disconnect" with the stock bar, which fills as the
@@ -72,7 +73,7 @@ allow, in Classic's fonts (Inter):
 - **Dark Theme** shows its dark version, which stock doesn't have, made as
   Classic Dark is: the title bar a dark grey with its glyphs light, the lists
   light on #121214 with stock's blue selection, Now Playing and Cover Flow on
-  the dark ground, the radio's pale ground dimmed. The main menu's pane and
+  the dark ground, the radio's ground dimmed. The main menu's pane and
   the USB screens are the same in both, as they are dark already.
 - Colour, Cover Colours and Moving Cover are not in the list: the colours
   are stock's, and the pane's cover stands still as stock's.
@@ -95,20 +96,24 @@ radio's screen), their pictures in `wps/Classic-7G/` and
 Dark's rule (`make_dark_theme.py`): `Classic-7G-Dark.sbs`, `.wps` and `.fms`,
 the pictures in `wps/Classic-7G-Dark/` and `backdrops/Classic7G_bd_dark.bmp`.
 Its pictures of the ground under Now Playing's modes and stars are Classic
-Dark's. It also writes three headers the firmware draws from:
+Dark's. It also writes four headers the firmware draws from:
 `apps/gui/classic7g_glyphs.h`, the lists' chevron,
-`apps/gui/classic7g_clock.h`, the Extras clock's hands, and
-`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar in both looks.
-Rebuild the firmware after they change.
+`apps/gui/classic7g_clock.h`, the Extras clock's hands,
+`apps/gui/classic7g_bar_art.h`, Cover Flow's title bar in both looks, and
+`apps/gui/classic7g_settings_art.h`, the dark title bar and the ground of
+Brightness and About, Brightness's box and About's band. Rebuild the firmware
+after they change.
 
 The pictures are drawn by `classic7g_art.py` (the title bar, its signs, the
 bars), `classic7g_note.py`, `classic7g_photos.py`, `classic7g_radio.py`,
-`classic7g_shuffle.py` and `classic7g_extras.py` (the panes' icons, the
-radio's pictures, the clock), from shapes and gradients written there as
+`classic7g_shuffle.py`, `classic7g_extras.py` and `classic7g_settings.py`
+(the panes' icons, the radio's pictures, the clock, Brightness's and About's
+screens), from shapes and gradients written there as
 numbers. The places and the tones were measured on a stock iPod classic's
-screens with firmware 2.0.5, the radio's on photos of one; no picture is
-copied from Apple's. The firmware draws the USB screen's sync arrows and its
-bar itself (`apps/gui/classic_power.c`), from the same measures.
+screens with firmware 2.0.5, the radio pane's partly on photos of one; no
+picture is copied from Apple's. The firmware draws the USB screen's sync
+arrows and its bar itself (`apps/gui/classic_power.c`), from the same
+measures.
 
 These pictures come from elsewhere:
 
@@ -118,18 +123,19 @@ These pictures come from elsewhere:
   `--natural-earth`. Without it the script keeps the `Extras.bmp` already
   made.
 - The Settings pane's logo is the one of Classic's About Backdrop
-  (`../iClassic-Square`), moved onto this pane's ground; and the note Now
-  Playing shows where a cover is missing is the one on the tile of Classic's
-  backdrop (`iClassic_bg.bmp`), Classic Dark's in the dark version. Where
-  Classic has other pictures there, run the script again so that this theme
-  has the same ones: it writes `Settings Logo.bmp` and `Now Playing.bmp` in
-  both `Classic-7G` and `Classic-7G-Dark`, and the skins, whose logo's place
+  (`../iClassic-Square`), moved onto this pane's ground, and so is About's,
+  smaller, on About's ground; and the note Now Playing shows where a cover is
+  missing is the one on the tile of Classic's backdrop (`iClassic_bg.bmp`),
+  Classic Dark's in the dark version. Where Classic has other pictures there,
+  run the script again so that this theme has the same ones: it writes
+  `Settings Logo.bmp`, `About Logo.bmp` and `Now Playing.bmp` in both
+  `Classic-7G` and `Classic-7G-Dark`, and the skins, whose logo's place
   follows the logo's size.
 
 The fonts are Classic's Inter ones: 24-Inter-Bold for the lists, Bold 17,
 18 and 14 for the title bar, the times and Battery Percentage, Medium and
 SemiBold for the second lines and the hints, and the radio's own
-93-Inter-Digits and 35-Inter-Unit. See `../README.md`.
+84-Inter-Digits and 35-Inter-Unit. See `../README.md`.
 
 ## What it depends on in the firmware
 
@@ -173,8 +179,8 @@ other themes' are; the scripts are code, under the GPL.
   in the dark version, Classic Dark's of the same. They are under Creative
   Commons Attribution-ShareAlike 3.0 alone, as iClassic Square is.
 - The note on Now Playing's tile where a cover is missing, and the Settings
-  pane's logo, are whichever Classic's backdrops have, taken by the script
-  (see above), under the licence of those pictures.
+  pane's and About's logo, are whichever Classic's backdrops have, taken by
+  the script (see above), under the licence of those pictures.
 - Cover Flow's motion follows the description of the stock firmware's Cover
   Flow made for AstraPod: the covers' places, the easing, the timing and the
   reflection.

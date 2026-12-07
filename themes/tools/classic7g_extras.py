@@ -19,7 +19,8 @@ from PIL import Image, ImageDraw, ImageFilter
 # committed is kept
 MAP = {'sx': 0.8425, 'lon0': 11.0, 'y0': 144.875, 'sy': 0.9425, 'alpha': 0.331}
 WRAP = -169.0                                      # see land_cov
-OMIT = [(163.0, 168.5, -23.0, -14.0)]              # lon, lon, lat, lat: New Caledonia and Vanuatu, not on stock's map
+OMIT = [(163.0, 168.5, -23.0, -14.0),              # lon, lon, lat, lat: New Caledonia and Vanuatu,
+        (68.0, 71.0, -50.5, -48.0)]                # and the Kerguelen Islands, not on stock's map
 NUM_C, NUM_R = (241.0, 118.0), 33.0                # the numerals' places: centred on this circle
 
 

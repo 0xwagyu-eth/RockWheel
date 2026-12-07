@@ -38,7 +38,12 @@ static int minute_of_day(void)
 
 bool pane_clock_due(const char *label)
 {
-    return label && !strcmp(label, LABEL) && minute_of_day() != drawn_minute;
+    return pane_clock_is(label) && minute_of_day() != drawn_minute;
+}
+
+bool pane_clock_is(const char *label)
+{
+    return label && !strcmp(label, LABEL);
 }
 
 /* in sixteenths of a pixel, on the screen */

@@ -63,6 +63,29 @@ int classic5g_title_bar_state(void);
 /* As a plugin starts (plugin_load()): the bar keeps the theme's look then,
    light or dark, as Cover Flow keeps the ground it takes then */
 void classic5g_title_bar_start(void);
+
+#ifdef UI_THEME_HAS_CLASSIC_7G
+/* Classic (7G)'s screens of Settings that stock 2.0.5 draws on a ground of
+   their own (Brightness, About), in either look: the dark title bar over
+   rows 0 to CLASSIC7G_SETTINGS_TOP - 1 with title in its middle, fitted,
+   play or pause and the battery, drawn again for a change of
+   classic5g_title_bar_state(); the ground under it, columns x0 to x1 - 1
+   of rows y0 to y1 - 1, plain, with the shadow of Brightness's box or with
+   About's band (rows CLASSIC7G_ABOUT_BAND_TOP to _FOOT - 1); and
+   Brightness's box, from row CLASSIC7G_BRIGHT_TOP, its track filled to
+   value of most, text (its percentage) under it in font. About's logo is
+   the theme's picture, its middle at CLASSIC7G_ABOUT_LOGO_X, _Y */
+#define CLASSIC7G_SETTINGS_TOP     22
+#define CLASSIC7G_BRIGHT_TOP       105
+#define CLASSIC7G_ABOUT_BAND_TOP   61
+#define CLASSIC7G_ABOUT_BAND_FOOT  100
+#define CLASSIC7G_ABOUT_LOGO_X     160
+#define CLASSIC7G_ABOUT_LOGO_Y     76
+enum { CLASSIC7G_GROUND_PLAIN, CLASSIC7G_GROUND_BRIGHT, CLASSIC7G_GROUND_ABOUT };
+void classic7g_settings_bar(const char *title, int font);
+void classic7g_settings_ground(int x0, int y0, int x1, int y1, int kind);
+void classic7g_bright_draw(int value, int most, const char *text, int font);
+#endif
 #else
 static inline bool classic5g_power(void) { return false; }
 #endif

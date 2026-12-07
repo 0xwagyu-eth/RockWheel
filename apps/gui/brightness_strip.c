@@ -22,6 +22,7 @@
 #include "system.h"
 #include "kernel.h"
 #include "lcd.h"
+#include "font.h"
 #include "button.h"
 #include "backlight.h"
 #include "action.h"
@@ -44,6 +45,12 @@
 #include "volume_limit.h"
 #ifdef UI_CLASSIC_5G_BRIGHTNESS
 #include "classic5g_brightness_art.h"
+#endif
+#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
+    && defined(UI_CLASSIC_5G_POWER)
+#include "classic5g_power.h"
+/* Classic (7G)'s slider screen as stock 2.0.5's (slider_draw_7g()) */
+#define SLIDER_7G
 #endif
 
 extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
@@ -481,6 +488,52 @@ static void slider_draw_5g(struct viewport *vp)
 }
 #endif
 
+#ifdef SLIDER_7G
+static bool slider_7g(void)
+{
+    return global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+}
+
+/* Classic (7G)'s, as stock 2.0.5's, in the whole screen without the skin:
+   the dark title bar, the ground, the box with the moon, the track filled
+   to the brightness and the sun, the percentage under it (classic5g_power.c).
+   Whole, or the box and the percentage alone for a step, or the bar alone
+   for a change of what it shows */
+enum { SLIDER_WHOLE, SLIDER_STEP, SLIDER_BAR };
+static int slider_bar_shown;
+static void slider_draw_7g(struct viewport *vp, int part)
+{
+    struct screen *display = &screens[SCREEN_MAIN];
+    struct viewport *last = display->set_viewport(vp);
+    const unsigned fg = display->get_foreground();
+    if (part != SLIDER_STEP)
+    {
+        slider_bar_shown = classic5g_title_bar_state();
+        classic7g_settings_bar(str(LANG_BRIGHTNESS), FONT_UI);
+    }
+    if (part == SLIDER_WHOLE)
+        classic7g_settings_ground(0, 0, LCD_WIDTH, LCD_HEIGHT, CLASSIC7G_GROUND_BRIGHT);
+    if (part != SLIDER_BAR)
+    {
+        char pct[16];
+        snprintf(pct, sizeof(pct), "%d%%",
+                 brightness_percent(global_settings.brightness));
+        classic7g_bright_draw(global_settings.brightness, MAX_BRIGHTNESS_SETTING,
+                              pct, FONT_UI);
+    }
+    display->set_foreground(fg);
+    display->set_drawmode(DRMODE_SOLID);
+    if (part == SLIDER_WHOLE)
+        display->update();
+    else if (part == SLIDER_BAR)
+        display->update_rect(0, 0, LCD_WIDTH, CLASSIC7G_SETTINGS_TOP);
+    else
+        display->update_rect(0, CLASSIC7G_BRIGHT_TOP, LCD_WIDTH,
+                             LCD_HEIGHT - CLASSIC7G_BRIGHT_TOP);
+    display->set_viewport(last);
+}
+#endif
+
 /* The slider screen in its viewport under the status line, whole, laid
    out as Volume Limit's (the owner, 2026-11-29; volume_limit.h): its text
    over the row, the bar in Volume Limit's place filled to the brightness,
@@ -544,11 +597,18 @@ bool brightness_slider_screen(void)
     bool usb = false;
     const int old = global_settings.brightness;
     const bool was_wide = menu_wide();
+#ifdef SLIDER_7G
+    const bool own = slider_7g();
+    bool whole = true;
+#else
+    const bool own = false;
+#endif
     if (!was_wide)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_OPTIONSELECT);
     sb_set_persistent_title(str(LANG_BRIGHTNESS), Icon_NOICON, SCREEN_MAIN);
-    viewportmanager_theme_enable(SCREEN_MAIN, true, &vp);
+    /* Classic (7G)'s draws its own title bar in the whole screen */
+    viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);
     /* the text centred and the bar left to right in every language, as
        Volume Limit's */
     vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
@@ -557,6 +617,17 @@ bool brightness_slider_screen(void)
     bool done = false, redraw = true;
     while (!done)
     {
+#ifdef SLIDER_7G
+        if (own)
+        {
+            if (redraw)
+                slider_draw_7g(&vp, whole ? SLIDER_WHOLE : SLIDER_STEP);
+            else if (classic5g_title_bar_state() != slider_bar_shown)
+                slider_draw_7g(&vp, SLIDER_BAR);
+            whole = whole && !redraw;
+        }
+        else
+#endif
         if (redraw)
             slider_draw(&vp);
         redraw = false;
@@ -589,6 +660,9 @@ bool brightness_slider_screen(void)
                 break;
             case ACTION_REDRAW:
                 redraw = true;
+#ifdef SLIDER_7G
+                whole = true;
+#endif
                 break;
             case ACTION_NONE:
                 break;

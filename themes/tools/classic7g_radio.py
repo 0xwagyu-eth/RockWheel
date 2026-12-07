@@ -10,10 +10,12 @@
 # radio-waves sign and the frequency, white. Our own drawing: shapes are placed in the face's flat coordinates
 # (114 x 64) and mapped onto the face's quad by a homography, so the grille is foreshortened as stock's is.
 # Also our radio-waves signs: the caption's, the main menu's title bar (blue, while the radio is on) and the
-# Radio screen's dark title bar (white, on a small A-frame tower).
+# Radio screen's dark title bar (grey); and the Radio screen's pictures.
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 import classic7g_glass as G
+import classic7g_settings as S
+from classic5g_art import dither565
 
 BOX = (176, 56, 312, 172)
 # Places from the photo (rectified at 8x). The body's shading, its foot, its right end,
@@ -309,21 +311,16 @@ def paint(ground, box=BOX):
     return out
 
 
-def waves(size, k=8, dot=2.0, radii=(4.8, 8.6), stroke=1.8, span=60, tower=None):
-    """a radio-waves sign: a dot and an arc pair each side, w x h px; tower (dot's y, legs' half spread at the
-    foot, width): an A-frame from under the dot down to the foot"""
+def waves(size, k=8, dot=2.0, radii=(4.8, 8.6), stroke=1.8, span=60):
+    """a radio-waves sign: a dot and an arc pair each side, w x h px, about its middle; radii the arcs' outer
+    ones"""
     w, h = size
     im = Image.new('L', (w * k, h * k), 0); d = ImageDraw.Draw(im)
     cx, cy = w / 2 * k, h / 2 * k
-    if tower:
-        cy = tower[0] * k
     d.ellipse([cx - dot * k, cy - dot * k, cx + dot * k, cy + dot * k], fill=255)
     for r in radii:
         for a0 in (-span, 180 - span):
             d.arc([cx - r * k, cy - r * k, cx + r * k, cy + r * k], a0, a0 + 2 * span, fill=255, width=round(stroke * k))
-    if tower:
-        for sg in (-1, 1):
-            d.line([(cx, cy), (cx + sg * tower[1] * k, h * k)], fill=255, width=round(tower[2] * k))
     return np.asarray(im.resize((w, h), Image.BOX), float) / 255
 
 
@@ -336,78 +333,129 @@ def sign_rgba(cov, colour):
 
 
 # ---- the Radio screen ------------------------------------------------------------------------------------------
-# After stock's as the owner's photos show it (rectified; places to a pixel or two, colours the photo's divided by
-# its white, the digits, and rounded, so rough). In the backdrop: the title bar rows 0-18 grey from light at the
-# top to dark at its foot, row 19 a lighter line, a soft shadow on the ground under it; the ground rows 20-198
-# pale blue, lighter at the top; row 199 a half step, row 200 a light line, rows 201-203 a grey bevel, rows
-# 204-239 dark grey brightening downwards, the band the dial shows on while it tunes. The firmware draws the
-# frequency, its reflection and the dial (apps/radio/radio_skin.c, UI_METRIC_RADIO_7G); the skin the title, the
-# sign or pause, the battery and the station's text
-SCREEN_GROUND = ((221, 243, 251), (188, 215, 234))                 # rows 20 and 198
-SCREEN_BAR = (200, 101, 133)                                       # grey: row 0, row 18, row 19
-SCREEN_BAR_SHADOW = (0.76, 0.89, 0.96)                             # the ground's rows 20-22 under the bar
-SCREEN_BAND = [(200, (238, 238, 238)), (201, (200, 200, 200)), (202, (172, 172, 172)), (203, (168, 168, 168))]
-SCREEN_BAND_DARK = (204, 56, 239, 150)                             # row, grey ... row, grey
-SCREEN_SIGN = (262, 2)                                             # the sign's 20 x 17, its right edge at 282
-SCREEN_INK = (240, 240, 240)                                       # the sign's and pause's white
+# As stock 2.0.5's, measured on its frames (an emulator's, its own pixels). The title bar and the ground under it
+# are those of Settings' own screens (classic7g_settings.py: the bar's rows, as the firmware draws them there, and
+# the ground, dithered as the firmware dithers it); under the ground the band: rows 199-203 a bevel, each row from
+# a tone at the sides to one in the middle (SCREEN_BEVEL: row, side, middle, fall; the middle's share across is
+# cos(u pi / 2) ^ fall, u the way from the middle to a side), rows 204-239 grey brightening straight down
+# (SCREEN_RAMP: first row, its tone, last row, its tone). The firmware draws the frequency, its reflection and the
+# dial (apps/radio/radio_skin.c, UI_METRIC_RADIO_7G); the skin the title, the sign or pause, the battery, the
+# station's text and the volume
+SCREEN_BEVEL = [(199, (54, 57, 58), (82, 85, 82), 1.1), (200, (107, 105, 107), (165, 162, 165), 2.25),
+                (201, (74, 73, 74), (90, 89, 90), 1.7), (202, (16, 19, 16), (49, 48, 49), 1.15),
+                (203, (66, 67, 66), (90, 93, 90), 1.25)]
+SCREEN_RAMP = (204, (4.5, 6.5, 4.5), 239, (47.5, 48.5, 47.5))
+# the title bar's sign, stock's, which has no tower: its box (the dot in its middle), the dot's radius, the arcs'
+# outer radii, their stroke and half their span in degrees; pause in standby as Settings' bar has it
+# (classic5g_power.c), two bars 3 wide and 3 apart over rows 5-15 from x 272 (x, top, width, gap, rows); both
+# in the bar's grey (S.INK)
+SCREEN_SIGN = (262, 3, 22, 16)
+SIGN_SHAPE = (1.8, (5.8, 9.95), 2.0, 58)
+SCREEN_PAUSE = (272, 5, 3, 3, 11)
+# the battery, Settings' bar's: at (290, 5), a frame of 22 x 11 and its nub, its inside to 18 columns
+SCREEN_BATTERY = (290, 5)
+# the volume, on the band while it changes: Brightness's track (S.TRACK's width and rows, empty and filled) at
+# VOLUME_TRACK; a speaker either side, white: a magnet and a cone opening to the right, its mouth hollowed, with a
+# short wave beside it (SPEAKER_HORN: the magnet's box, the cone's outline; a wave: the centre, the radius to its
+# stroke's middle, half its span in degrees, the stroke), all in the left one's place; the right one SPEAKER_DX
+# further, with SPEAKER_LOUD's two waves more, those in its own place. Fitted to stock's speakers' pixels
+VOLUME_TRACK = (66, 218)
+SPEAKER_HORN = ((40.3, 219.0, 42.6, 224.0),
+                [(42.3, 219.0), (46.0, 214.9), (46.8, 214.9), (46.1, 218.0), (45.6, 221.5), (46.1, 225.0),
+                 (46.8, 228.1), (46.0, 228.1), (42.3, 224.0)])
+SPEAKER_WAVE = (44.8, 221.5, 3.0, 26, 1.25)
+SPEAKER_DX = 221
+SPEAKER_LOUD = [(268.15, 221.5, 6.15, 59, 1.0), (268.95, 221.5, 9.4, 61, 1.1)]
+SPEAKER_INK = (255, 255, 255)
 
 
-def screen_backdrop():
-    """(240, 320, 3) floats"""
-    img = np.zeros((240, 320, 3))
-    top, foot, line = SCREEN_BAR
-    for y in range(19):
-        img[y] = round(top + (foot - top) * y / 18)
-    img[19] = line
-    a, b = np.array(SCREEN_GROUND, float)
-    for y in range(20, 199):
-        img[y] = np.round(a + (b - a) * (y - 20) / 178)
-    for i, f in enumerate(SCREEN_BAR_SHADOW):
-        img[20 + i] = np.round(img[20 + i] * f)
-    img[199] = np.round((img[198] + 238) / 2)
-    for y, c in SCREEN_BAND:
-        img[y] = c
-    y0, l0, y1, l1 = SCREEN_BAND_DARK
+def screen_floats(dim=1.0):
+    """the screen under the bar, (240, 320, 3) floats, the bar's rows 0: the ground times dim (the dark look's),
+    the band"""
+    img = S.ground16() / 16.0 * dim
+    u = np.abs(np.arange(320) - 159.5) / 160
+    for y, side, middle, fall in SCREEN_BEVEL:
+        share = (np.cos(u * np.pi / 2) ** fall)[:, None]
+        img[y] = np.asarray(side, float) + (np.asarray(middle, float) - np.asarray(side, float)) * share
+    y0, c0, y1, c1 = SCREEN_RAMP
     for y in range(y0, y1 + 1):
-        img[y] = round(l0 + (l1 - l0) * (y - y0) / (y1 - y0))
+        img[y] = np.asarray(c0, float) + (np.asarray(c1, float) - np.asarray(c0, float)) * (y - y0) / (y1 - y0)
     return img
 
 
-def battery_white(fill, red=False, charging=False):
-    """the main menu's battery (26 x 13) for the dark bar: a white frame, a light grey ring inside it, the charge
-    white (red at its lowest) over a dark inside, fill of its 20 columns; (13, 26, 4) uint8"""
-    a = np.zeros((13, 26, 4), np.uint8)
-    a[0:12, 0:24] = (246, 246, 246, 255)
-    a[1:11, 1:23] = (214, 214, 214, 255)
-    a[2:10, 2:22] = (64, 64, 64, 255)
-    n = 20 if charging else max(0, min(20, fill))
-    a[2:10, 2:2 + n] = (236, 70, 60, 255) if red else (250, 250, 250, 255)
-    a[4:8, 24] = (228, 228, 228, 255)
-    a[4:8, 25] = (200, 200, 200, 255)
-    for x, y in ((0, 0), (23, 0), (0, 11), (23, 11)):
-        a[y, x, 3] = 150
-    if charging:
-        # the bolt of the main menu's, dark on the charge
-        k = 8
-        im = Image.new('L', (20 * k, 8 * k), 0)
-        pts = [(11.7, 0.5), (7.7, 4.9), (10.2, 4.9), (8.6, 8.5), (13.4, 3.6), (10.9, 3.6), (12.8, 0.5)]
-        ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in pts], fill=255)
-        bolt = np.asarray(im.resize((20, 8), Image.LANCZOS), float)[..., None] / 255
-        body = a[2:10, 2:22, :3].astype(float)
-        a[2:10, 2:22, :3] = np.clip(np.round(body * (1 - bolt) + np.array((56, 56, 56)) * bolt), 0, 255)
+def screen_backdrop(dim=1.0):
+    """the backdrop as the screen shows it, (240, 320, 3) uint8: the bar's rows (RGB565 already, so not dithered
+    again), under them screen_floats(dim) dithered"""
+    out = dither565(screen_floats(dim))
+    out[:S.BAR] = np.tile(S.bar_rows(), (1, 320 // 4, 1))
+    return out
+
+
+def screen_battery(columns):
+    """the battery with its inside to columns (of 18): (11, 24, 4) uint8, as classic5g_power.c
+    classic7g_settings_bar() draws it"""
+    ink = tuple(S.INK) + (255,)
+    a = np.zeros((11, 24, 4), np.uint8)
+    a[0, :22] = a[10, :22] = ink
+    a[:, 0] = a[:, 21] = ink
+    a[3, 22:] = a[7, 22:] = ink
+    a[4:7, 23] = ink
+    a[2:9, 2:2 + columns] = ink
     return a
 
 
+def screen_batteries():
+    """the skin's 24 frames: charging (two, as it blinks) and charged, full as Settings' bar has them; the levels
+    0 to 20, as the bar's 20 steps"""
+    return [screen_battery(18)] * 3 + [screen_battery(i * 18 // 20) for i in range(21)]
+
+
 def screen_status():
-    """the title bar's sign while the radio plays, and pause in standby, white: (17, 20, 4) uint8 each, at
-    SCREEN_SIGN; pause's two bars 4 px wide, 3 apart, 12 rows (rows 4-15), ending where the sign does"""
-    # on a small tower down to the bar's foot (stock's has legs there)
-    sign = sign_rgba(waves((20, 17), dot=1.7, radii=(4.2, 8.0), stroke=1.6, span=56, tower=(8.5, 5.5, 1.3)),
-                     SCREEN_INK)
-    pause = np.zeros((17, 20, 4), np.uint8)
-    for left in (9, 16):
-        pause[2:14, left:left + 4] = SCREEN_INK + (255,)
+    """the title bar's sign while the radio plays, and pause in standby: (16, 22, 4) uint8 each, at
+    SCREEN_SIGN"""
+    x0, y0, w, h = SCREEN_SIGN
+    dot, radii, stroke, span = SIGN_SHAPE
+    sign = sign_rgba(waves((w, h), dot=dot, radii=radii, stroke=stroke, span=span), S.INK)
+    pause = np.zeros((h, w, 4), np.uint8)
+    px, py, bw, gap, rows = SCREEN_PAUSE
+    for left in (px - x0, px - x0 + bw + gap):
+        pause[py - y0:py - y0 + rows, left:left + bw] = tuple(S.INK) + (255,)
     return [sign, pause]
+
+
+def volume_bars():
+    """the volume's track, empty and filled: (rows, width, 3) uint8 each, over the band and dithered there"""
+    tx, ty = VOLUME_TRACK
+    tw, th = S.TRACK[2:]
+    band = screen_floats()[ty:ty + th, tx:tx + tw]
+    cov = S.capsule(tx, ty, tw, th)[ty:ty + th, tx:tx + tw, None]
+    out = []
+    for greys in (S.TRACK_EMPTY, S.TRACK_FILL):
+        tone = np.array([S.level((g,) * 3) for g in greys])[:, None, :]
+        out.append(dither565(band * (1 - cov) + tone * cov, tx, ty))
+    return out
+
+
+def speakers(k=8):
+    """the quiet speaker and the loud one: [(picture (h, w, 4) uint8, x, y)], each cropped to its ink"""
+    out = []
+    for dx, more in ((0, []), (SPEAKER_DX, SPEAKER_LOUD)):
+        x0, y0, w, h = 36 + dx, 208, 48, 28
+        im = Image.new('L', (w * k, h * k), 0)
+        d = ImageDraw.Draw(im)
+        T = lambda x, y: ((x - x0) * k, (y - y0) * k)
+        (bx0, by0, bx1, by1), cone = SPEAKER_HORN
+        d.rectangle([T(bx0 + dx, by0), (T(bx1 + dx, by1)[0] - 1, T(bx1 + dx, by1)[1] - 1)], fill=255)
+        d.polygon([T(x + dx, y) for x, y in cone], fill=255)
+        cx, cy, r, span, stroke = SPEAKER_WAVE
+        for cx, cy, r, span, stroke in [(cx + dx, cy, r, span, stroke)] + more:
+            ro = r + stroke / 2
+            d.arc([T(cx - ro, cy - ro), T(cx + ro, cy + ro)], -span, span, fill=255, width=round(stroke * k))
+        cov = np.asarray(im.resize((w, h), Image.BOX), float) / 255
+        ys, xs = np.nonzero(cov > 0.5 / 255)
+        cov = cov[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        out.append((sign_rgba(cov, SPEAKER_INK), x0 + int(xs.min()), y0 + int(ys.min())))
+    return out
 
 
 def title_sign_rgba():

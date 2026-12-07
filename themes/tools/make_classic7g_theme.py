@@ -12,13 +12,16 @@ wps/Classic-7G; and
 apps/gui/classic7g_glyphs.h, the lists' chevron, which line.c draws, and
 apps/gui/classic7g_clock.h, the Extras clock's hands, which
 skin_engine/pane_clock.c draws; apps/gui/classic7g_bar_art.h, Cover Flow's
-title bar, which classic5g_power.c draws.
+title bar, which classic5g_power.c draws; apps/gui/classic7g_settings_art.h,
+Brightness's and About's dark title bar, ground and Brightness's box, which
+classic5g_power.c and brightness_strip.c draw (classic7g_settings.py).
 
 The places and colours are measured on a stock iPod classic's screens with
-2.0.5 (the radio's on the owner's photos of its screen); the drawings are ours (classic7g_art.py and the pane's icons,
+2.0.5 (the radio pane's partly on the owner's photos of its screen); the drawings are ours (classic7g_art.py and the pane's icons,
 classic7g_note.py, classic7g_photos.py, classic7g_radio.py,
 classic7g_shuffle.py and classic7g_extras.py). The Settings pane's logo is the one of Classic's About
-Backdrop, moved onto this pane's ground: on a branch whose Classic has the
+Backdrop, moved onto this pane's ground, and so is About's (About Logo.bmp),
+at stock's size on About's ground: on a branch whose Classic has the
 neutral picture, run it again there. The Extras pane's map is drawn from
 Natural Earth's 1:110m land and lakes (public domain,
 naturalearthdata.com): give the folder with ne_110m_land.geojson and
@@ -51,6 +54,7 @@ import classic7g_extras as EX  # noqa: E402
 import classic7g_note as NOTE  # noqa: E402
 import classic7g_photos as PHOTOS  # noqa: E402
 import classic7g_radio as RADIO  # noqa: E402
+import classic7g_settings as SETTINGS  # noqa: E402
 import classic7g_shuffle as SHUFFLE  # noqa: E402
 import make_classic5g_theme as C5  # noqa: E402
 import make_dark_theme as MD  # noqa: E402
@@ -70,6 +74,7 @@ CLASSIC = os.path.join(THEMES, 'iClassic-Square', '.rockbox', 'wps')
 GLYPHS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_glyphs.h')
 CLOCK_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_clock.h')
 BAR_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_bar_art.h')
+SETTINGS_H = os.path.join(HERE, '..', '..', 'apps', 'gui', 'classic7g_settings_art.h')
 HEADER = '# Made by themes/tools/make_classic7g_theme.py; not edited here.\n'
 
 W, H = 320, 240
@@ -220,9 +225,10 @@ def boxed(paint, box, base=None):
     return g[y0:y1, x0:x1], x0, y0
 
 
-def logo_box():
-    """the logo of Classic's About Backdrop moved onto this pane at its middle (239, 103): each pixel keeps
-    its difference from the old ground there, the old ground taken per row from beside the logo"""
+def backdrop_logo():
+    """the logo of Classic's About Backdrop, its pane's columns: each pixel's difference from the old ground
+    there, the old ground taken per row from beside the logo; and the box of all that differs, the logo with
+    its soft shadow some 10 px round its ink, y0, y1, x0, x1, 2 px wider round"""
     a = np.asarray(Image.open(os.path.join(CLASSIC, 'iClassic-Square', 'About Backdrop.bmp'))
                    .convert('RGB')).astype(float)
     pane = a[:, PANE:]
@@ -231,7 +237,6 @@ def logo_box():
     left, right = pane[:, xl - 4:xl].mean(1), pane[:, xr:xr + 4].mean(1)
     old = left[:, None, :] + (right - left)[:, None, :] * t[None, :, None]
     diff = pane - old
-    # the logo with its soft shadow, some 10 px round its ink: all that differs from the ground
     m = np.abs(diff).sum(2) > 4
     m[160:] = False
     m[:40] = False
@@ -239,11 +244,57 @@ def logo_box():
     m[:, xr:] = False
     ys, xs = np.where(m)
     pad = 2
-    y0, y1, x0, x1 = ys.min() - pad, ys.max() + 1 + pad, xs.min() - pad, xs.max() + 1 + pad
+    return diff, (ys.min() - pad, ys.max() + 1 + pad, xs.min() - pad, xs.max() + 1 + pad)
+
+
+def logo_box():
+    """the logo of Classic's About Backdrop moved onto this pane at its middle (239, 103)"""
+    diff, (y0, y1, x0, x1) = backdrop_logo()
     dx, dy = 239 - PANE - (x0 + x1) // 2, 103 - (y0 + y1) // 2
     g = ground()
     sub = g[y0 + dy:y1 + dy, PANE + x0 + dx:PANE + x1 + dx] + diff[y0:y1, x0:x1]
     return np.clip(sub, 0, 255), PANE + x0 + dx, y0 + dy
+
+
+def about_logo():
+    """the same logo for About's cards (classic7g_settings.py) as stock 2.0.5's: its pixels lighter than the
+    ground alone, without the shadow round it, which stock's has not; ABOUT_LOGO_SCALE of its size, its ink's
+    middle (where it is lighter by 40 and more) at ABOUT_LOGO_INK, over About's ground and band; widened by
+    columns and rows of the ground so that the firmware, which puts the picture's middle at ABOUT_LOGO_MIDDLE,
+    puts it there. The picture and its top left"""
+    diff, (y0, y1, x0, x1) = backdrop_logo()
+    part = diff[y0:y1, x0:x1].copy()
+    part[part.sum(2) < 0] = 0
+    h, w = part.shape[:2]
+    s = SETTINGS.ABOUT_LOGO_SCALE
+    nw, nh = int(round(w * s)), int(round(h * s))
+    scaled = np.stack([np.asarray(Image.fromarray(part[..., c].astype(np.float32), 'F')
+                                  .resize((nw, nh), Image.LANCZOS)) for c in range(3)], -1).astype(float)
+    scaled[scaled.sum(2) < 3] = 0
+    ys, xs = np.where(scaled.sum(2) > 0)
+    scaled = scaled[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    nh, nw = scaled.shape[:2]
+    ys, xs = np.where(scaled.sum(2) > 40)
+    ix, iy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    tx = int(round(SETTINGS.ABOUT_LOGO_INK[0] - ix))
+    ty = int(round(SETTINGS.ABOUT_LOGO_INK[1] - iy))
+    mx, my = SETTINGS.ABOUT_LOGO_MIDDLE
+
+    def widen(t, n, m):
+        """the least columns before and after n at t that put their middle at m"""
+        for k in range(2 * n):
+            for before in range(k + 1):
+                if t - before == m - (n + k) // 2:
+                    return before, k - before
+        raise AssertionError('no widening')
+    left, right = widen(tx, nw, mx)
+    top, foot = widen(ty, nh, my)
+    scaled = np.pad(scaled, ((top, foot), (left, right), (0, 0)))
+    px, py = tx - left, ty - top
+    assert (px, py) == (mx - scaled.shape[1] // 2, my - scaled.shape[0] // 2)
+    g = SETTINGS.ground16(band=True) / 16.0
+    sub = g[py:py + scaled.shape[0], px:px + scaled.shape[1]] + scaled
+    return np.clip(sub, 0, 255), px, py
 
 
 def disk_pictures():
@@ -298,7 +349,7 @@ def numeral(img, n, cx, cy):
     NUMERAL.draw(img, left, top, s, NUMERAL_INK)
 
 
-EXTRAS_BOX = (PANE, 40, W, 175)     # the map's rows and the clock's
+EXTRAS_BOX = (PANE, 40, W, 194)     # the map's rows, New Zealand's the lowest, and the clock's shadow's
 
 
 def extras_picture(natural_earth):
@@ -321,6 +372,7 @@ def pane_pictures(natural_earth):
     write16('Shuffle Pane.bmp', part, x0, y0)   # Shuffle Icon.bmp is Now Playing's, Classic's
     part, x0, y0 = logo_box()
     write16('Settings Logo.bmp', part, x0, y0)
+    write16('About Logo.bmp', *about_logo())
     disk_pictures()
     extras_picture(natural_earth)
     return (x0, y0), cover_shadow()
@@ -421,7 +473,9 @@ def pane_lines():
             '%xl(disktrack,Disk Track.bmp,0,0)',
             '%%Vl(disk,%d,%d,%d,%d,-)' % (A.DISK_X, A.DISK_Y, A.DISK_W, A.DISK_H),
             '%%nu(0,0,%d,%d,Disk Fill.bmp,backdrop,disktrack)' % (A.DISK_W, A.DISK_H),
-            text_vp('free', 166, 200, 148, LIST, 1, PANE_TEXT), '%s%ac%nf']
+            text_vp('free', 166, 200, 148, LIST, 1, PANE_TEXT), '%s%ac%nf',
+            '# About\'s logo, which the firmware draws on its cards (apps/gui/about_screen.c finds it by its label)',
+            '%xl(aboutlogo,About Logo.bmp,0,0)']
     # Extras: the map and the clock, the date
     x0, y0, x1, y1 = EXTRAS_BOX
     out += ['# Extras: the map and the clock\'s face, the hands over it drawn by the firmware into the viewport',
@@ -538,74 +592,91 @@ def radio_caption():
     return x0, num_x, 314 - num_x
 
 
-# The screen's fonts, Classic's, nearest to stock's sizes: its radio's digits (stock's Bold 72, its "1" 53 rows;
-# this one's 55) and "MHz" (stock's Bold 30, 59 px wide; this one's 61), the dial's numbers in Battery Percentage's
-# Bold 14 (stock's Bold 11, 8 rows; this one's 8)
-RADIO_DIGITS = Fnt(os.path.join(FONTS, '93-Inter-Digits.fnt'))
-RADIO_FOOT = 133            # the digits' and "MHz"'s last row, as stock's
+# The screen's fonts at stock 2.0.5's sizes: the digits Inter Bold at an em of 69 (make_radio_fonts.sh), a flat
+# one's 50 rows as stock's; "MHz" at 28, its capitals' 21 rows as stock's; the dial's numbers in Battery
+# Percentage's Bold 14, 8 rows as stock's
+RADIO_DIGITS_FONT = '84-Inter-Digits'
+RADIO_DIGITS = Fnt(os.path.join(FONTS, RADIO_DIGITS_FONT + '.fnt'))
+RADIO_FOOT = 132            # the digits' and "MHz"'s last full row, as stock's
 RADIO_REFLECTION = 2 + 40   # the rows under it that the firmware draws: the shadow's, the reflection's
 DIAL_BAND = (204, 36)       # the band's rows, the dial's viewport (radio_skin.c dial_7g)
-NEEDLE = 'FAAC40'           # stock's orange
-TICKS = 'ECECEC'
+DIAL_X = (1, 318)           # the dial's viewport's columns: its ticks from x 20 to 300, 14 px a MHz, as stock's
+NEEDLE = 'C89623'           # stock's needle's orange, its brighter column's on the average (it fades upwards)
+TICKS = '949294'            # stock's ticks' grey, the numbers' too
+RADIO_VOLUME = ('Radio Volume Track.bmp', 'Radio Volume Fill.bmp', 'Radio Volume Low.bmp',
+                'Radio Volume High.bmp')
 
 
 def radio_pictures():
-    write16('Radio Backdrop.bmp', RADIO.screen_backdrop())
-    frames = [RADIO.battery_white(20, charging=True)] * 2 + [RADIO.battery_white(20)] + \
-        [RADIO.battery_white(i, red=i <= 2) for i in range(21)]
-    C5.write_bmp32(os.path.join(ART, 'Radio Battery.bmp'), frames)
+    C5.write_bmp16(os.path.join(ART, 'Radio Backdrop.bmp'), rows_of(RADIO.screen_backdrop()))
+    C5.write_bmp32(os.path.join(ART, 'Radio Battery.bmp'), RADIO.screen_batteries())
     C5.write_bmp32(os.path.join(ART, 'Radio Status.bmp'), RADIO.screen_status())
     C5.write_bmp32(os.path.join(ART, 'Radio Sign.bmp'), [RADIO.caption_sign_rgba()])
+    for name, bar in zip(RADIO_VOLUME[:2], RADIO.volume_bars()):
+        C5.write_bmp16(os.path.join(ART, name), rows_of(bar))
+    for name, (picture, _, _) in zip(RADIO_VOLUME[2:], RADIO.speakers()):
+        C5.write_bmp32(os.path.join(ART, name), [picture])
 
 
 def fms():
-    L = bar_layout(W)
-    sx, sy = RADIO.SCREEN_SIGN
-    shift = L['play'][0] - L['play'][1]          # the glyph's place moved left for Battery Percentage
+    sx, sy, sw, sh = RADIO.SCREEN_SIGN
+    bx, bt = RADIO.SCREEN_BATTERY
+    level_x = bx - 3 - LEVEL_W
+    shift = sx + sw - level_x                    # the sign moved left of Battery Percentage's room
     mw, mh = C5.MOON.shape[1], C5.MOON.shape[0]
+    moon_y = bt + (11 - mh) // 2
     lock_h, lock_w = lock().shape[:2]
-    level_y = 4 + (11 - (LEVEL.base() - LEVEL.cap_top() + 1)) // 2 - LEVEL.cap_top()
+    level_y = bt + (11 - (LEVEL.base() - LEVEL.cap_top() + 1)) // 2 - LEVEL.cap_top()
+    ink = '%02X%02X%02X' % tuple(SETTINGS.INK)
     freq_y = RADIO_FOOT - (RADIO_DIGITS.ascent - 1)
     by, bh = DIAL_BAND
+    dx, dw = DIAL_X
+    tx, ty = RADIO.VOLUME_TRACK
+    tw, th = SETTINGS.TRACK[2:]
+    (_, lx, ly), (_, hx, hy) = RADIO.speakers()
     status = '%?mh<%xd(h)|%?if(%mp, =, 9)<%xd(Sb)|%xd(Sa)>>'
     lines = [HEADER.rstrip(),
-             '# Classic (7G)\'s radio, as a stock iPod classic\'s with 2.0.5 the owner\'s photos show it: the',
-             '# dark title bar, the frequency large and white on the pale ground, mirrored under it, and the',
-             '# dark band under them, the dial on it while the frequency changes (%tu). The firmware draws',
-             '# the frequency, its reflection and the dial into the viewports "freq" and "dial"',
-             '# (apps/radio/radio_skin.c, as UI_METRIC_RADIO_7G has them), in the colours of those and of',
-             '# "unit", "fav" and "needle", which are only read. Select: the station\'s name and its text',
-             '# (RDS) on the band, as on Classic\'s strip; the volume there while it changes. Its sign in the',
-             '# title bar while it plays, pause in standby.',
+             '# Classic (7G)\'s radio, as a stock iPod classic\'s with 2.0.5: the title bar and the ground of',
+             '# Settings\' own screens, the frequency large and white, mirrored under it, and the dark band',
+             '# under them. The firmware draws the frequency, its reflection and the dial into the viewports',
+             '# "freq" and "dial" (apps/radio/radio_skin.c, as UI_METRIC_RADIO_7G has them), in the colours',
+             '# of those and of "unit", "fav" and "needle", which are only read. On the band: the dial while',
+             '# the frequency changes and 3.1 s after (%tu), as stock\'s; the volume while it changes, its',
+             '# track Brightness\'s, a speaker each side; Select: the station\'s name and its text (RDS), as',
+             '# on Classic\'s strip. In the title bar the sign while it plays, pause in standby.',
              '%wd',
              '%X(Radio Backdrop.bmp)',
              '%%Fl(2,%s.fnt)' % TITLE_FONT,
              '%%Fl(3,%s.fnt)' % LEVEL_FONT,
-             '%Fl(4,93-Inter-Digits.fnt)',
+             '%%Fl(4,%s.fnt)' % RADIO_DIGITS_FONT,
              '%Fl(5,35-Inter-Unit.fnt)',
              '%xl(B,Radio Battery.bmp,0,0,24)',
              '%xl(S,Radio Status.bmp,0,0,2)',
-             '%%xl(h,Status Hold.bmp,%d,%d)' % ((20 - lock_w) // 2, (17 - lock_h) // 2),
+             '%%xl(h,Status Hold.bmp,%d,%d)' % ((sw - lock_w) // 2, (sh - lock_h) // 2),
              '%xl(N,Status Night.bmp,0,0)',
+             '# (an image\'s label of one or two characters is read as a label and a subimage\'s letter)',
+             '%%xl(vtrack,%s,0,0)' % RADIO_VOLUME[0],
+             '%%xl(vlow,%s,%d,%d)' % (RADIO_VOLUME[2], lx, ly - by),
+             '%%xl(vhigh,%s,%d,%d)' % (RADIO_VOLUME[3], hx, hy - by),
              '%?St(battery percentage)<%?nN<%Vd(moonp)|>%Vd(level)%Vd(signp)|%?nN<%Vd(moon)|>%Vd(sign)>%Vd(bat)',
              '%Vd(freq)',
-             '%?mv(2.0)<%Vd(volume)|%?tv<%?tu(2.0)<%Vd(dial)|>|%Vd(rds)>>',
-             '# the title, white, its capitals\' foot on row 13 as the lists\'',
-             '%%V(60,%d,200,%d,2)%%Vf(FFFFFF)' % (13 - TITLE.base(), TITLE.f.height),
+             '%?mv(2.0)<%Vd(volume)|%?tv<%?tu(3.1)<%Vd(dial)|>|%Vd(rds)>>',
+             '# the title in the bar\'s grey, its capitals\' foot on row 14, as Settings\' screens have it',
+             '%%V(60,%d,200,%d,2)%%Vf(%s)' % (14 - TITLE.base(), TITLE.f.height, ink),
              '%ac%Sx(Radio)',
-             '%%Vl(bat,%d,3,%d,%d,-)' % (L['bat'], A.BATTERY_W, A.BATTERY_H), BATTERY,
-             '%%Vl(level,%d,%d,%d,%d,3)%%Vf(FFFFFF)' % (L['level'], level_y, LEVEL_W, LEVEL.f.height),
+             '%%Vl(bat,%d,%d,24,11,-)' % (bx, bt), BATTERY,
+             '%%Vl(level,%d,%d,%d,%d,3)%%Vf(%s)' % (level_x, level_y, LEVEL_W, LEVEL.f.height, ink),
              '%aR%?bl<|%bl%%>',
-             '%%Vl(sign,%d,%d,20,17,-)' % (sx, sy), status,
-             '%%Vl(signp,%d,%d,20,17,-)' % (sx - shift, sy), status,
-             '%%Vl(moon,%d,%d,%d,%d,-)' % (sx - 2 - mw, L['moon_y'], mw, mh), '%xd(N)',
-             '%%Vl(moonp,%d,%d,%d,%d,-)' % (sx - shift - 2 - mw, L['moon_y'], mw, mh), '%xd(N)',
+             '%%Vl(sign,%d,%d,%d,%d,-)' % (sx, sy, sw, sh), status,
+             '%%Vl(signp,%d,%d,%d,%d,-)' % (sx - shift, sy, sw, sh), status,
+             '%%Vl(moon,%d,%d,%d,%d,-)' % (sx - 2 - mw, moon_y, mw, mh), '%xd(N)',
+             '%%Vl(moonp,%d,%d,%d,%d,-)' % (sx - shift - 2 - mw, moon_y, mw, mh), '%xd(N)',
              '# the frequency: the digits\' and "MHz"\'s foot on row %d, their reflection under it' % RADIO_FOOT,
              '%%Vl(freq,0,%d,%d,%d,4)%%Vf(FFFFFF)%%Vb(FFFFFF)' % (freq_y, W, RADIO_FOOT + RADIO_REFLECTION - freq_y + 1),
              '%Vl(unit,0,0,1,1,5)%Vf(FFFFFF)%Vb(FFFFFF)',
              '%%Vl(fav,0,0,1,1,-)%%Vf(%s)%%Vb(%s)' % (NEEDLE, NEEDLE),
              '# the dial on the band, its numbers in Bold 14, and the needle',
-             '%%Vl(dial,0,%d,%d,%d,3)%%Vf(%s)%%Vb(%s)' % (by, W, bh, TICKS, TICKS),
+             '%%Vl(dial,%d,%d,%d,%d,3)%%Vf(%s)%%Vb(%s)' % (dx, by, dw, bh, TICKS, TICKS),
              '%%Vl(needle,0,0,1,1,-)%%Vf(%s)%%Vb(%s)' % (NEEDLE, NEEDLE),
              '# the station\'s name (RDS), or a favourite\'s, over its text (RadioText); the first viewport',
              '# of each clears the band',
@@ -614,9 +685,10 @@ def fms():
              '%s%ac%?ty<%ty|%?Tn<%Tn|>>',
              text_vp('rds', 6, 225, W - 12, LEVEL, 3, 'D0D0D0'),
              '%s%ac%tz',
-             '# the volume as it changes',
-             '%%Vl(volume,0,%d,%d,%d,-)%%Vf(FFFFFF)' % (by, W, bh),
-             '%pv(40,14,240,8)']
+             '# the volume as it changes: the speakers, and the track filled to it',
+             '%%Vl(volume,0,%d,%d,%d,-)' % (by, W, bh),
+             '%xd(vlow)%xd(vhigh)',
+             '%%pv(%d,%d,%d,%d,%s,backdrop,vtrack)' % (tx, ty - by, tw, th, RADIO_VOLUME[1])]
     return '\n'.join(lines) + '\n'
 
 
@@ -917,14 +989,14 @@ def bar_h():
 
 # --- the dark look, by Classic Dark's rule (make_dark_theme.py) ---------------------------------
 # The dark look's pictures that are the light one's: the main menu's pane, dark in both as Classic Dark's, the
-# radio's on its own dark title bar, and the scrubber's knob, which reads on both
+# radio's on its own dark title bar and band, About's logo on its ground, which is stock's in both, and the
+# scrubber's knob, which reads on both
 DARK_SAME = ['Note Icon.bmp', 'Photos Icon.bmp', 'Radio Icon.bmp', 'Radio Sign.bmp', 'Shuffle Pane.bmp',
-             'Settings Logo.bmp', 'Disk Track.bmp', 'Disk Fill.bmp', 'Extras.bmp', 'Cover Shadow Top.bmp',
-             'Cover Shadow Left.bmp', 'Cover Shadow Right.bmp', 'Cover Shadow Foot.bmp', 'Radio Battery.bmp',
-             'Radio Status.bmp', 'Scrub Knob.bmp']
-# the radio's pale ground and the light rim under it dimmed as Classic Dark dims its radio's (B4BB8E to 4C5238)
+             'Settings Logo.bmp', 'About Logo.bmp', 'Disk Track.bmp', 'Disk Fill.bmp', 'Extras.bmp',
+             'Cover Shadow Top.bmp', 'Cover Shadow Left.bmp', 'Cover Shadow Right.bmp', 'Cover Shadow Foot.bmp',
+             'Radio Battery.bmp', 'Radio Status.bmp', 'Scrub Knob.bmp'] + list(RADIO_VOLUME)
+# the radio's ground dimmed as Classic Dark dims its radio's (B4BB8E to 4C5238)
 RADIO_DIM = 0.42
-RADIO_DIM_ROWS = (20, 204)
 
 
 def per_pixel(a, fn):
@@ -1027,10 +1099,7 @@ def dark_pictures():
     C5.write_bmp32(os.path.join(DARK_ART, 'Status Radio.bmp'), [dark_rgba(RADIO.title_sign_rgba())])
     write16('Bar Fill.bmp', dark_np_bar(True), A.NP_BAR_X0, A.NP_BAR_Y, folder=DARK_ART)
     write16('Bar Track.bmp', dark_np_bar(False), A.NP_BAR_X0, A.NP_BAR_Y, folder=DARK_ART)
-    radio = RADIO.screen_backdrop()
-    y0, y1 = RADIO_DIM_ROWS
-    radio[y0:y1] = np.round(radio[y0:y1] * RADIO_DIM)
-    write16('Radio Backdrop.bmp', radio, folder=DARK_ART)
+    C5.write_bmp16(os.path.join(DARK_ART, 'Radio Backdrop.bmp'), rows_of(RADIO.screen_backdrop(RADIO_DIM)))
     dark_classic_pictures()
     for name in DARK_SAME:
         shutil.copyfile(os.path.join(ART, name), os.path.join(DARK_ART, name))
@@ -1079,6 +1148,7 @@ def main():
     glyphs_h()
     clock_h()
     bar_h()
+    write_if_changed(SETTINGS_H, SETTINGS.header())
     backdrops()
     bar_pictures()
     logo_xy, shadow_parts = pane_pictures(args.natural_earth)

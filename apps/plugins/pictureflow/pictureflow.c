@@ -716,9 +716,12 @@ static struct slide_data right_slides[MAX_SLIDES_COUNT];
 #define STOCK_CAPTION_FOOT  (LCD_HEIGHT * 203 / 240)
 #define STOCK_CAPTION_FOOT2 (LCD_HEIGHT * 221 / 240)
 static bool stock_motion;
+/* the album's card and the bar over it as a stock 2.0.5's (panel_places()) */
+static bool stock_card;
 static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 #else
 #define stock_motion false
+#define stock_card false
 #endif
 #ifdef PF_STOCK_BAR
 /* what the title bar showed: the battery, the charger, the music */
@@ -860,18 +863,27 @@ static volatile bool thread_loading;
 
 static int cover_animation_keyframe;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
+/* the panel's places, inside its edge, as panel_places() sets them */
+static struct {
+    int x, y, w, h;
+    int head, rule;     /* the album's and artist's rows, a rule's under them */
+    int row, rows;      /* a track's rows, and how many show */
+    int pad;            /* the text's from its sides */
+    int frame_dist, frame_offs; /* the card's CARD_FRAME_DIST and _OFFS */
+} panel;
 /* The panel with its edge as a picture that turns as a cover does, column after
    column: the other side of the cover as it opens, which becomes the panel, as
    on a stock iPod. Square, as it's turned where it's drawn. Turned to its edge,
    the cover goes on turning as the card, which grows into the panel: at the
    cover's pace, from where the cover was, as tall as its edge there. Its depth
-   to start with, and its rows below the horizon. */
+   to start with, and its rows below the horizon, for the other themes' card
+   (PANEL_*); a larger one's as far back as it is larger (panel_places()). */
 #define CARD_FRAME_COUNT    11
 #define CARD_FRAME_DIST     158
 #define CARD_FRAME_OFFS     52
-#define CARD_OFFS           (PANEL_Y + PANEL_H + 1 - LCD_HEIGHT / 2)
-#define CARD_W              (PANEL_W + 2)
-#define CARD_H              (PANEL_H + 2)
+#define CARD_OFFS           (panel.y + panel.h + 1 - LCD_HEIGHT / 2)
+#define CARD_W              (panel.w + 2)
+#define CARD_H              (panel.h + 2)
 #define CARD_SQUARE         (CARD_W == CARD_H)
 static struct dim *card;            /* NULL without room for it */
 static bool card_drawn;             /* of the album and tracks as they are now */
@@ -989,6 +1001,9 @@ static struct {
     int frame_in_key;       /* the key frame that one reached */
     int darks, sleeps;      /* the screen went dark, and the iPod to sleep */
     long dark_after, sleep_after; /* the last of each, after the last use */
+    bool start_read;        /* the covers read before the slide (start_slide()) */
+    bool start_read_all;    /* all of them, rather than given up */
+    long start_read_ticks;  /* and how long it took */
 } cf_marks;
 
 /* Cover Flow's hold of the 80 MHz, one at most: up while the covers move, the
@@ -4572,9 +4587,25 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
     PFreal xs = s->slide_left;
     PFreal xp = fdiv(cam * (slide->cx + fmul(xs, cosr)),
         (cam_r + zo + fmul(xs,sinr)));
+#ifdef PF_STOCK
+    /* A posed cover turned away from the eye, as one going by fast is on
+       the side it comes from, shows its back: its right edge left of its
+       left one, the picture mirrored, as stock's back texture. Its columns
+       go from its right edge then. */
+    if (slide->posed)
+    {
+        const PFreal right = -s->slide_left;
+        const PFreal zl = cam_r + zo + fmul(xs, sinr);
+        const PFreal zr = cam_r + zo + fmul(right, sinr);
+        const PFreal xr = zl > 0 && zr > 0
+            ? fdiv(cam * (slide->cx + fmul(right, cosr)), zr) : xp;
+        if (xr < xp)
+            xp = xr;
+    }
+#endif
 
-    /* Since we're finding the screen position of the left edge of the slide,
-     * we round up.
+    /* Since we're finding the screen position of the slide's left end, we
+     * round up.
      */
     int xi = (fmax(DISPLAY_LEFT_R, xp) - DISPLAY_LEFT_R + PFREAL_ONE - 1)
         >> PFREAL_SHIFT;
@@ -5057,9 +5088,109 @@ static bool stock_titles_held(void)
     return stock_entering && stock_enter_us < STOCK_TITLES_US;
 }
 
-/* The covers in the band to be drawn, from the outermost in, the nearest
-   last (in front): the order AstraPod gives for a stock iPod's, which has a
-   depth buffer. The middle one's as an album opens or closes isn't. */
+/* A cover as the eye sees it, in the stock units: its columns on the screen
+   as x / (STOCK_EYE - z) of its edges, in 1/STOCK_RAY (the screen's sides
+   at +-STOCK_RAY), and its yaw's cosine and sine */
+#define STOCK_RAY 4096
+struct stock_seen {
+    PFreal x, z, c, s;
+    int32_t left, right;
+};
+
+static void stock_seen_of(const struct stock_pose *p, struct stock_seen *v)
+{
+    const int angle = (p->yaw + PFREAL_HALF) >> PFREAL_SHIFT;
+    v->x = p->x;
+    v->z = p->z;
+    v->c = fcos(angle);
+    v->s = fsin(angle);
+    int32_t edge[2];
+    for (int i = 0; i < 2; i++)
+    {
+        const int side = i ? STOCK_HALF : -STOCK_HALF;
+        const int32_t x = p->x + side * v->c;
+        const int32_t d = STOCK_EYE * PFREAL_ONE - (p->z + side * v->s);
+        /* x * STOCK_RAY under 2^30: x within the band and half a cover */
+        edge[i] = d <= 0 ? (x < 0 ? -2 * STOCK_RAY : 2 * STOCK_RAY)
+                : x * STOCK_RAY / d;
+    }
+    v->left = MAX(MIN(edge[0], edge[1]), -STOCK_RAY);
+    v->right = MIN(MAX(edge[0], edge[1]), STOCK_RAY);
+}
+
+/* its distance from the eye along the ray q (as its columns), false where
+   the ray goes along it */
+static bool stock_depth_at(const struct stock_seen *v, int32_t q, PFreal *depth)
+{
+    const PFreal far = STOCK_EYE * PFREAL_ONE - v->z;
+    const int32_t den = v->c + q * v->s / STOCK_RAY;
+    if (abs(den) < PFREAL_ONE / 64)
+        return false;
+    /* in 32 bits: q * far under 2^30, along's numerator under 2^29 */
+    const int32_t along = (q * far / STOCK_RAY - v->x) * PFREAL_ONE / den;
+    *depth = far - (PFreal)(((int64_t)along * v->s) >> PFREAL_SHIFT);
+    return true;
+}
+
+/* 1 where a is in front of b, as far as both show, in the middle of the
+   columns they share; -1 where b is; 0 where they share none */
+static int stock_in_front(const struct stock_seen *a, const struct stock_seen *b)
+{
+    const int32_t lo = MAX(a->left, b->left), hi = MIN(a->right, b->right);
+    PFreal da, db;
+    if (lo >= hi || !stock_depth_at(a, lo + (hi - lo) / 2, &da)
+        || !stock_depth_at(b, lo + (hi - lo) / 2, &db) || da == db)
+        return 0;
+    return da < db ? 1 : -1;
+}
+
+/* order, n covers' poses from the back to the front, put so as the eye
+   sees them: each next the first of those left that is in front of none
+   of the others left; of covers through each other, the first */
+static void stock_depth_order(const struct stock_pose *pose, int *order, int n)
+{
+    struct stock_seen seen[STOCK_LIVE];
+    for (int i = 0; i < n; i++)
+        stock_seen_of(&pose[order[i]], &seen[i]);
+    signed char over[STOCK_LIVE][STOCK_LIVE];
+    for (int i = 0; i < n; i++)
+    {
+        over[i][i] = 0;
+        for (int j = i + 1; j < n; j++)
+            over[j][i] = -(over[i][j] = stock_in_front(&seen[i], &seen[j]));
+    }
+    int sorted[STOCK_LIVE];
+    bool taken[STOCK_LIVE] = { false };
+    for (int k = 0; k < n; k++)
+    {
+        int pick = -1, first = -1;
+        for (int i = 0; i < n && pick < 0; i++)
+        {
+            if (taken[i])
+                continue;
+            if (first < 0)
+                first = i;
+            int j = 0;
+            while (j < n && (taken[j] || over[i][j] <= 0))
+                j++;
+            if (j == n)
+                pick = i;
+        }
+        if (pick < 0)
+            pick = first;
+        taken[pick] = true;
+        sorted[k] = order[pick];
+    }
+    rb->memcpy(order, sorted, n * sizeof(int));
+}
+
+/* The covers in the band to be drawn, from the back to the front, as a
+   stock iPod's depth buffer shows them: first in the order AstraPod gives,
+   from the outermost in, the nearest last; then, where two show over each
+   other, the one nearer the eye there after the other. Covers turned as
+   they go by fast have one that went back nearer the middle than one
+   coming on: by the order alone it would show over it. The middle one's as
+   an album opens or closes isn't drawn here. */
 static void stock_add_covers(void)
 {
     struct stock_pose pose[STOCK_LIVE];
@@ -5078,6 +5209,8 @@ static void stock_add_covers(void)
     for (int i = nearest; i < n - 1; i++)
         order[i] = order[i + 1];
     order[n - 1] = front;
+
+    stock_depth_order(pose, order, n);
 
     const bool middle = stock_middle_posed();
     const int alpha = 256 - extra_fade;
@@ -5860,6 +5993,63 @@ static int panel_small_font = FONT_UI;  /* of the artist */
 static int panel_ox = PANEL_X, panel_oy = PANEL_Y;
 static struct frame_buffer_t *panel_fb; /* NULL for the screen's */
 
+#ifdef PF_STOCK
+/* the themes whose card is a stock 2.0.5's, with stock_motion */
+static bool stock_card_theme(void)
+{
+#ifdef UI_THEME_HAS_CLASSIC_7G
+    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G)
+        return true;
+#endif
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    /* with 2.0.5's places in Classic (5G) too (the owner, 2026-12-03) */
+    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G)
+        return true;
+#endif
+    return false;
+}
+#endif
+
+/* The panel's places: the other themes' (PANEL_*), or as a stock 2.0.5's
+   album card measures on the Video (stock_card, 04-album-tracks): its edge
+   256 wide in the middle, from row 27, 7 under the title bar, which stays,
+   as tall as it is wide, past the screen's foot; the album and the artist
+   in a head of 42 rows, a rule of 2 under it, the tracks in rows of 24
+   from row 72, seven of them to the foot; the text 12 from the sides. Set
+   once its motion is known, before the card's room is taken. */
+static void panel_places(void)
+{
+    panel.w = PANEL_W;
+    panel.h = PANEL_H;
+    panel.x = PANEL_X;
+    panel.y = PANEL_Y;
+    panel.head = PANEL_HEAD;
+    panel.rule = 0;
+    panel.row = PANEL_ROW;
+    panel.rows = PANEL_ROWS;
+    panel.pad = PANEL_PAD;
+#ifdef PF_STOCK
+    stock_card = stock_motion && stock_card_theme();
+    if (stock_card)
+    {
+        panel.w = panel.h = LCD_WIDTH * 4 / 5 - 2;
+        panel.x = (LCD_WIDTH - panel.w) / 2;
+        panel.y = LCD_HEIGHT * 28 / 240;
+        panel.head = LCD_HEIGHT * 42 / 240;
+        panel.rule = 2;
+        panel.row = LCD_HEIGHT / 10;
+        panel.rows = (LCD_HEIGHT - panel.y - panel.head - panel.rule) / panel.row;
+        panel.pad = LCD_WIDTH * 12 / 320;
+    }
+#endif
+    /* as tall as the cover's edge to start with, a larger card further */
+    panel.frame_dist = (CAM_DIST + CARD_FRAME_DIST) * CARD_W / (PANEL_W + 2)
+                       - CAM_DIST;
+    panel.frame_offs = CARD_FRAME_OFFS * CARD_H / (PANEL_H + 2);
+    panel_ox = panel.x;
+    panel_oy = panel.y;
+}
+
 /* The theme's, which are loaded already: asked for with as many glyphs as it
    has them, so they are shared as they are and take no room of their own */
 static void load_panel_fonts(void)
@@ -5883,10 +6073,8 @@ static void unload_panel_fonts(void)
 }
 
 /* the theme's selection, its start colour at the top, its end at the bottom */
-static void panel_gradient(int x, int y, int w, int h)
+static void rows_gradient(int x, int y, int w, int h, unsigned a, unsigned b)
 {
-    const unsigned a = rb->global_settings->lss_color;
-    const unsigned b = rb->global_settings->lse_color;
     rb->lcd_set_drawmode(DRMODE_SOLID);
     for (int r = 0; r < h; r++)
     {
@@ -5896,6 +6084,27 @@ static void panel_gradient(int x, int y, int w, int h)
             RGB_UNPACK_GREEN(a) + (RGB_UNPACK_GREEN(b) - RGB_UNPACK_GREEN(a)) * t / 256,
             RGB_UNPACK_BLUE(a) + (RGB_UNPACK_BLUE(b) - RGB_UNPACK_BLUE(a)) * t / 256));
         rb->lcd_hline(x, x + w - 1, y + r);
+    }
+}
+
+static void panel_gradient(int x, int y, int w, int h)
+{
+    rows_gradient(x, y, w, h, rb->global_settings->lss_color,
+                  rb->global_settings->lse_color);
+}
+
+/* a stock 2.0.5's head (stock_card): a grey blue going lighter down, its
+   last three rows darker */
+static void stock_head(int x, int y, int w, int h)
+{
+    static const unsigned char foot[3][3] = {
+        { 132, 170, 189 }, { 132, 162, 181 }, { 115, 142, 165 } };
+    rows_gradient(x, y, w, h - 3, LCD_RGBPACK(82, 130, 165),
+                  LCD_RGBPACK(140, 178, 206));
+    for (int r = 0; r < 3; r++)
+    {
+        rb->lcd_set_foreground(LCD_RGBPACK(foot[r][0], foot[r][1], foot[r][2]));
+        rb->lcd_hline(x, x + w - 1, y + h - 3 + r);
     }
 }
 
@@ -5969,7 +6178,7 @@ static bool stock_head_rows(int py, int *album_y, int *artist_y)
         return false;
     const int album_rows = MAX(caps_foot, g_foot) - caps_top + 1;
     const int block = album_rows + STOCK_HEAD_GAP + small_foot - small_top + 1;
-    const int top = py + (PANEL_HEAD - block) / 2;
+    const int top = py + (panel.head - block) / 2;
     *album_y = top - caps_top;
     *artist_y = top + album_rows + STOCK_HEAD_GAP - small_top;
     return true;
@@ -5996,17 +6205,18 @@ static void draw_track_panel(bool loading)
     const unsigned paper = themed ? rb->ui_colour(UI_COLOUR_GROUND)
                          : light ? LCD_WHITE : LCD_RGBPACK(28, 28, 30);
     const unsigned edge = themed ? rb->ui_colour(UI_COLOUR_GROUP_RULE)
+                        : stock_card ? LCD_RGBPACK(123, 130, 132)
                         : light ? LCD_RGBPACK(190, 190, 190) : LCD_RGBPACK(64, 64, 68);
     const unsigned sel_ink = rb->global_settings->lst_color;
     const unsigned name_ink = themed ? rb->ui_colour(UI_COLOUR_SIGNAL) : sel_ink;
     const int px = panel_ox, py = panel_oy;
-    const int text_x = px + PANEL_PAD;
-    const int text_w = PANEL_W - 2 * PANEL_PAD;
+    const int text_x = px + panel.pad;
+    const int text_w = panel.w - 2 * panel.pad;
     char buf[MAX_PATH];
 
     rb->lcd_set_drawmode(DRMODE_SOLID);
     rb->lcd_set_foreground(edge);
-    rb->lcd_drawrect(px - 1, py - 1, PANEL_W + 2, PANEL_H + 2);
+    rb->lcd_drawrect(px - 1, py - 1, panel.w + 2, panel.h + 2);
     /* by the theme the head isn't in the selection's colours, under which
        the first track would not read as selected: the album in the panel's
        ink on its paper, the artist in the theme's small grey, a hairline
@@ -6015,15 +6225,21 @@ static void draw_track_panel(bool loading)
     rb->lcd_set_foreground(paper);
     if (plain_head)
     {
-        rb->lcd_fillrect(px, py, PANEL_W, PANEL_H);
+        rb->lcd_fillrect(px, py, panel.w, panel.h);
         rb->lcd_set_foreground(edge);
-        rb->lcd_hline(px, px + PANEL_W - 1, py + PANEL_HEAD - 1);
+        rb->lcd_hline(px, px + panel.w - 1, py + panel.head - 1);
     }
     else
     {
-        rb->lcd_fillrect(px, py + PANEL_HEAD, PANEL_W, PANEL_H - PANEL_HEAD);
-        panel_gradient(px, py, PANEL_W, PANEL_HEAD);
+        rb->lcd_fillrect(px, py + panel.head, panel.w, panel.h - panel.head);
+        if (stock_card)
+            stock_head(px, py, panel.w, panel.head);
+        else
+            panel_gradient(px, py, panel.w, panel.head);
     }
+    /* stock's rule under the head, in the edge's colour */
+    rb->lcd_set_foreground(edge);
+    rb->lcd_fillrect(px, py + panel.head, panel.w, panel.rule);
 
     /* the album and its artist */
     rb->lcd_set_drawmode(DRMODE_FG);
@@ -6034,7 +6250,7 @@ static void draw_track_panel(bool loading)
     /* the album at the top, the artist's line at the bottom, 3 from it;
        Classic (5G)'s in the middle of the head */
     int album_y = py + 1;
-    int artist_y = py + PANEL_HEAD - 3 - rb->font_get(panel_small_font)->height;
+    int artist_y = py + panel.head - 3 - rb->font_get(panel_small_font)->height;
     if (stock_motion)
         stock_head_rows(py, &album_y, &artist_y);
     rb->lcd_setfont(FONT_UI);
@@ -6059,26 +6275,26 @@ static void draw_track_panel(bool loading)
 
     rb->lcd_setfont(panel_font);
     const int fh = rb->font_get(panel_font)->height;
-    int y = py + PANEL_HEAD;
+    int y = py + panel.head + panel.rule;
     if (loading)
     {
         rb->lcd_set_foreground(ink);
         const char *wait = rb->str(LANG_WAIT);
-        rb->lcd_putsxy(px + (PANEL_W - rb->lcd_getstringsize(wait, NULL, NULL)) / 2,
-                       y + (PANEL_H - PANEL_HEAD - fh) / 2, wait);
+        rb->lcd_putsxy(px + (panel.w - rb->lcd_getstringsize(wait, NULL, NULL)) / 2,
+                       y + (panel.rows * panel.row - fh) / 2, wait);
         rb->lcd_setfont(FONT_UI);
         return;
     }
 
     for (int i = pf_tracks.list_start;
-         i < pf_tracks.list_start + pf_tracks.list_visible; i++, y += PANEL_ROW)
+         i < pf_tracks.list_start + pf_tracks.list_visible; i++, y += panel.row)
     {
         const bool selected = i == pf_tracks.sel && !show_tracks_while_browsing;
         if (selected)
-            panel_gradient(px, y, PANEL_W, PANEL_ROW);
+            panel_gradient(px, y, panel.w, panel.row);
         rb->lcd_set_drawmode(DRMODE_FG);
         rb->lcd_set_foreground(selected ? sel_ink : ink);
-        const int ty = y + (PANEL_ROW - fh) / 2;
+        const int ty = y + (panel.row - fh) / 2;
 
         /* its length at the right, the name in what's left */
         int secs = pf_tracks.index[i].length, room = text_w;
@@ -6169,8 +6385,8 @@ static bool make_card(void)
     panel_fb = &card_fb;
     draw_track_panel(false);
     panel_fb = NULL;
-    panel_ox = PANEL_X;
-    panel_oy = PANEL_Y;
+    panel_ox = panel.x;
+    panel_oy = panel.y;
     rb->lcd_set_viewport(last);
 
     /* its rows into columns, as the slides have them */
@@ -6208,6 +6424,10 @@ static void cf_marks_note(void)
                     cf_marks.prepared, cf_marks.prepared_most / 1000,
                     cf_marks.frame_in / 1000, cf_marks.frame_in_key,
                     cf_marks.frame_out / 1000);
+    if (cf_marks.start_read)
+        rb->health_note("cover flow: the covers in view read before the slide"
+                        " in %ld ms%s", cf_marks.start_read_ticks * 1000 / HZ,
+                        cf_marks.start_read_all ? "" : ", given up");
     if (cf_marks.darks || cf_marks.sleeps)
         rb->health_note("cover flow: screen dark %d times, the last %ld s after"
                         " a use; asleep %d times, the last %ld s after",
@@ -6609,7 +6829,7 @@ static void set_cover_animation(int keyframe)
         card_slide.angle = FLIP_SIDE * fmin(0, angle
                                    + card_frame * ROTATE_FRAME_ANGLE - IANGLE_MAX / 2);
         card_slide.cx = card_slide.cy = 0;
-        card_slide.distance = CARD_FRAME_DIST * left / CARD_FRAME_COUNT;
+        card_slide.distance = panel.frame_dist * left / CARD_FRAME_COUNT;
     }
 #endif
 }
@@ -6618,8 +6838,8 @@ static void set_cover_animation(int keyframe)
 static int card_offs(void)
 {
 #if CARD_FRAME_COUNT > 0
-    return CARD_FRAME_OFFS
-           + (CARD_OFFS - CARD_FRAME_OFFS) * card_frame / CARD_FRAME_COUNT;
+    return panel.frame_offs
+           + (CARD_OFFS - panel.frame_offs) * card_frame / CARD_FRAME_COUNT;
 #else
     return DISPLAY_OFFS;
 #endif
@@ -6787,7 +7007,7 @@ static void track_list_yh(int char_height)
 void reset_track_list(void)
 {
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-    pf_tracks.list_visible = MIN(PANEL_ROWS, pf_tracks.count);
+    pf_tracks.list_visible = MIN(panel.rows, pf_tracks.count);
     pf_tracks.list_start = 0;
     pf_tracks.sel = 0;
     pf_tracks.last_sel = -1;
@@ -7584,6 +7804,7 @@ static bool init(void)
 
     wants_to_quit = false;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
+    panel_places();
     pf_light = !rb->global_settings->dark_theme;
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G)'s look and Classic (7G)'s, light or dark by the look
@@ -8570,7 +8791,8 @@ static int pictureflow_main(void)
                 /* the covers behind it were drawn 16 times a second, which
                    held the music back from getting ahead */
                 if (!lit || (idle_shown && !(lines_moved & (1u << PF_SCROLL_TRACK))
-                             && !pf_cfg.show_fps))
+                             && !pf_cfg.show_fps
+                             && !(stock_card && stock_bar_changed())))
                 {
                     idle_shown = idle_shown && lit;
                     drawn = false;
@@ -8660,9 +8882,11 @@ static int pictureflow_main(void)
         {
             draw_album_text();
 #ifdef PF_STOCK_BAR
-            /* over the covers, but not over an album opening: its panel
-               comes up to row PANEL_Y */
-            if (stock_middle_posed() && !stock_titles_held())
+            /* over the covers; over an album opening and its tracks too
+               with stock 2.0.5's card, which comes up to the row under it
+               (panel.y), not over the other one, which comes up to row
+               PANEL_Y */
+            if ((stock_card || stock_middle_posed()) && !stock_titles_held())
             {
                 stock_bar_shown = rb->classic5g_title_bar_state();
                 rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
@@ -10507,11 +10731,46 @@ static enum plugin_status prepare_album_list(void)
    (stock_enter()). Stock's took 260 ms, its list gone at two thirds of it;
    here as long as the core's slides (transition.c). In place, no memory:
    the list's and the pane's rows moved, and of the covers only the columns
-   just uncovered drawn, and those the shadow left. The slide thread waits
-   meanwhile, so that the columns of a cover drawn in different frames
-   agree: one not read yet is the empty slide, as stock's note. */
+   just uncovered drawn, and those the shadow left. The covers in view are
+   read first, as the list and the pane still show (start_read()); the
+   slide thread waits through the slide, so that the columns of a cover
+   drawn in different frames agree: one not read by then is the empty
+   slide, as stock's note. */
 #define START_SLIDE_MS  200
 #define START_LIST_MS   135
+#ifdef PF_STOCK
+/* As on a stock iPod classic, whose covers are there, art and all, in the
+   slide's first frame (the owner's, beside the emulator's frames, which
+   have the notes): those at rest around center_index read before it, from
+   the slide cache's buffers as ever. Not longer than START_READ_TICKS, the
+   rest coming after the slide then, as before: the disk is up, the plugin
+   just read from it, and seven covers take a fraction of that. */
+#define START_READ_TICKS (HZ / 2)
+static bool start_read_done(void)
+{
+    if (!slides_pending())
+        return true;
+    for (int i = center_index - STOCK_REST_WALLS;
+         i <= center_index + STOCK_REST_WALLS; i++)
+        if (i >= 0 && i < number_of_slides && !slide_cached(i))
+            return false;
+    return true;
+}
+
+static void start_read(void)
+{
+    const long from = *rb->current_tick;
+    rb->queue_remove_from_head(&thread_q, EV_WAKEUP);
+    rb->queue_post(&thread_q, EV_WAKEUP, 0);
+    bool all;
+    while (!(all = start_read_done())
+           && TIME_BEFORE(*rb->current_tick, from + START_READ_TICKS))
+        rb->sleep(1);
+    cf_marks.start_read = true;
+    cf_marks.start_read_all = all;
+    cf_marks.start_read_ticks = *rb->current_tick - from;
+}
+#endif
 /* the list's shadow, as over the pane: a copy of menu_cover.c's
    pane_shadow[], the two changed together, each column's share of 256 to
    black, at the theme's strength, of RGB565's channels as there */
@@ -10534,6 +10793,10 @@ static void start_slide(void)
         shadow++;
     }
 
+#ifdef PF_STOCK
+    if (stock_motion)
+        start_read();
+#endif
     buf_ctx_lock();
     want_empty_slide(); /* first, as the slide thread reads it */
     /* the middle cover too, the empty slide until it is read rather than
@@ -10670,6 +10933,12 @@ enum plugin_status plugin_start(const void *parameter)
                 stock_enter();
             start_slide();
         }
+#ifdef PF_STOCK
+        /* opened without it, as Classic (5G)'s always is: its first frame
+           with the covers in view too, as the slide's */
+        else if (stock_motion)
+            start_read();
+#endif
 #endif
 #endif
         ret = pictureflow_main();
