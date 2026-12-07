@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include "config.h" /* for HAVE_MULTIVOLUME or not */
 #include "mv.h" /* for IF_MV() and friends */
+#include "ata_flash.h"
 
 #ifdef HAVE_ATA_SMART
 /* S.M.A.R.T. headers from smartmontools-5.42 */
@@ -197,50 +198,21 @@ static inline bool ata_flash_by_power_on(void)
 }
 #endif
 
-/* Returns 1 if the drive says it is solid-state */
+/* Returns 1 if the drive says it is solid-state (ata_flash.h). An unknown
+   model counts as an adapter only where flash can't be told by how soon it
+   reads after power-on: where it can, an adapter is found so, and a disk of
+   another make stays a disk. */
 static inline int ata_identify_isssd(void)
 {
 #ifdef SIMULATOR
     return 0;
 #else
-    unsigned short *identify_info = ata_get_identify();
-    /*
-       Offset 217 is "Nominal Rotation rate"
-        0x0000 == Not reported
-        0x0001 == Solid State
-        0x0401 -> 0xffe == RPM
-        All others reserved
-
-        However, this is a relatively recent change, and we can't rely on it,
-        especially for the FC1307A CF->SD adapters!
-
-       Offset 168 is "Nominal Form Factor"
-         all values >= 0x06 are guaranteed to be Solid State (mSATA, m.2, etc)
-
-       Offset 169 b0 is set to show device implements TRIM.
-
-    Unreliable mechanisms:
-
-       Offset 83 b2 shows device implements CFA commands.
-        However microdrives pose a problem as they support CFA but are not
-        SSD.
-
-       Offset 163 shows CF Advanced timing modes; microdrives all seems to
-        report 0, but all others (including iFlash) report higher!  This
-        is often present even when the "CFA supported" bit is 0.
-
-       Offset 160 b15 indicates support for CF+ power level 1, if not set
-        then device is standard flash CF.  However this is not foolproof
-        as newer CF cards (and those CF->SD adapters) may report this.
-
-     */
-    return ( (identify_info[217] == 0x0001)               /* "Solid state" rotational rate */
-             || ((identify_info[168] & 0x0f) >= 0x06)     /* Explicit SSD form factors */
-             || (identify_info[169] & (1<<0))             /* TRIM supported */
-             || (identify_info[163] > 0)                  /* CF Advanced timing modes */
-             || ((identify_info[83] & (1<<2)) &&          /* CFA compliant */
-                 ((identify_info[160] & (1<<15)) == 0))   /* CF power level 0 */
-           );
+#ifdef HAVE_ATA_POWER_OFF
+    const int unknown_model_is_flash = 0;
+#else
+    const int unknown_model_is_flash = 1;
+#endif
+    return ata_identify_says_flash(ata_get_identify(), unknown_model_is_flash);
 #endif
 }
 

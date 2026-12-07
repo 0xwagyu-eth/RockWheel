@@ -1404,6 +1404,10 @@ int ata_event(long id, intptr_t data)
     {
         ata_last_activity_value = current_tick - ata_sleep_timeout + HZ / 5;
     }
+#ifndef BOOTLOADER
+    /* the bootloader posts no wake-ahead (nothing there calls
+       storage_wake_ahead() or storage_wake_disk()); left out, the branch
+       keeps ata_flash.c's rules out of its NOR slot */
     else if (id == Q_STORAGE_WAKE_AHEAD)
     {
         /* the screen has lit: flash, which only its power-up keeps waiting,
@@ -1423,6 +1427,7 @@ int ata_event(long id, intptr_t data)
             ata_set_active();
         mutex_unlock(&ata_mutex);
     }
+#endif
     else if (id == SYS_USB_CONNECTED)
     {
         STG_EVENT_ASSERT_ACTIVE(STORAGE_ATA);

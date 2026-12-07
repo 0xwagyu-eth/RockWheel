@@ -22,6 +22,8 @@
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
+#   make -C tests check-ata      what a drive's IDENTIFY says of flash,
+#                                against BASE's rules (ata/ref)
 #   make -C tests check-lines    the playlists' line reader against the loops
 #                                it replaced
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -99,8 +101,8 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 
 .PHONY: all check check-keys check-itunesdb check-covers check-noise \
 	check-codecs \
-	check-wheel check-disk check-lines check-panic check-hang check-fw \
-	check-orders check-bar check-iap check-iap2 check-usblog \
+	check-wheel check-disk check-ata check-lines check-panic check-hang \
+	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
 	check-usbfallback check-compilations clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
@@ -111,9 +113,9 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 
 check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
-	check-compilations check-disk check-lines check-panic check-hang \
-	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback
+	check-compilations check-disk check-ata check-lines check-panic \
+	check-hang check-fw check-orders check-bar check-iap check-iap2 \
+	check-usblog check-usbfallback
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -352,6 +354,26 @@ check-disk: $(foreach c,$(DISK_CONFIGS),$(BUILD)/disk/test_disk_$(c))
 	@$(PYTHON) -I -B $(TESTS)/disk/make_ref.py --check > /dev/null
 	@$(PYTHON) -I -B $(TESTS)/disk/make_ref.py --targets
 	@$(foreach c,$(DISK_CONFIGS),$(BUILD)/disk/test_disk_$(c) &&) true
+
+# firmware/drivers/ata_flash.c's rules against ata.h's ata_identify_isssd()
+# at BASE (ata/ref, made by ata/make_ref.py from git), as the Video and photo
+# build them and as the classic does, over the owner's drives' IDENTIFY
+# (ata/samples, the drive.txt RockWheel writes), made-up drives and random
+# words
+ATA_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror $(SANITIZE) \
+	-I$(TESTS)/ata/ref -I$(ROOT)/firmware/drivers -I$(ROOT)/firmware/export \
+	-DSAMPLES=\"$(TESTS)/ata/samples\"
+
+$(BUILD)/ata/test_ata_flash: $(TESTS)/ata/test_ata_flash.c \
+		$(ROOT)/firmware/drivers/ata_flash.c \
+		$(TESTS)/ata/ref/ata_ref.c $(ROOT)/firmware/export/ata_flash.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(ATA_CFLAGS) $< -o $@
+
+check-ata: $(BUILD)/ata/test_ata_flash
+	@$(PYTHON) -I -B $(TESTS)/ata/make_ref.py --check > /dev/null
+	@$(BUILD)/ata/test_ata_flash
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by
