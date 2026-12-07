@@ -1175,9 +1175,12 @@ static bool idle_clock_follow(void)
         idle_clock_draw(false);
         return true;
     }
-    /* a press held, which lit the screen: the clock leaves with its action,
-       on its release or as it repeats (idle_clock_action()) */
-    if (button_status() != BUTTON_NONE)
+    /* a press held, which lit the screen, or its release not read yet: the
+       clock leaves with its action, on its release or as it repeats
+       (idle_clock_action()). button_tick() queues the release as the
+       button comes up: a tap over before Now Playing read its press has
+       the release waiting here, the song not yet skipped */
+    if (button_status() != BUTTON_NONE || !button_queue_empty())
         return true;
     idle_clock_leave();
     return false;
