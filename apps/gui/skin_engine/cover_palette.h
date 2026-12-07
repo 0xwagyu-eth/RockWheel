@@ -109,6 +109,9 @@ unsigned cover_palette_mark_colour(unsigned colour, bool status);
 /* Whether a theme with a tone has Now Playing filled with the cover's colour,
    and then the colour of the bar's fill in *bar, if given */
 bool cover_palette_tone_filled(unsigned *bar);
+/* Whether Now Playing is on the screen filled with the cover's colour (Fill),
+   in any theme: its text in the cover's colours on a plain ground of it */
+bool cover_palette_filled(void);
 struct viewport;
 /* cover_palette_text_colour() for the text of a viewport: in the status bar
    it may keep its colour (Classic's Status Icons), or under a tone's Fill

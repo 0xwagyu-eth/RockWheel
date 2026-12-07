@@ -42,6 +42,7 @@
 #include "rbunicode.h"
 #include "bidi.h"
 #include "skin_engine/skin_engine.h"
+#include "skin_engine/cover_palette.h"
 
 #ifdef HAVE_REMOTE_LCD
 #define MAX_LINES (LCD_SCROLLABLE_LINES + LCD_REMOTE_SCROLLABLE_LINES)
@@ -1831,8 +1832,18 @@ static void draw_badge(struct screen *display, const struct badge *badge,
 {
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     const unsigned fg = display->get_foreground();
-    display->set_foreground(coloured(line, STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT) ?
-                            on_selection(line) : ui_colour(UI_COLOUR_BADGE));
+    /* the theme's grey for it; on a selection the selection's text colour;
+       with Now Playing filled with the cover's colour (Cover Colours >
+       Fill) its line's text colour, which reads on that ground where the
+       grey may not */
+    unsigned colour = ui_colour(UI_COLOUR_BADGE);
+    if (coloured(line, STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT))
+        colour = on_selection(line);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    else if (cover_palette_filled())
+        colour = fg;
+#endif
+    display->set_foreground(colour);
     display->set_drawmode(DRMODE_FG);
     lcd_alpha_bitmap_part(badge->alpha, 0, 0, badge->w, x, y, badge->w,
                           badge->cap);

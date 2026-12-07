@@ -1777,6 +1777,17 @@ bool cover_palette_tone_filled(unsigned *bar)
     return true;
 }
 
+bool cover_palette_filled(void)
+{
+    /* a tone's Fill is made as Classic's (make_tone_fill_palette()) */
+    if (!active || !palette.whole_screen || !screen_colours.fill)
+        return false;
+    /* and goes as Now Playing is left (cover_palette_leave()); Classic's
+       stays made over the screens after it, its ground on the screen with
+       Now Playing's backdrop alone (cover_palette_backdrop()) */
+    return tone_shown || (buffers && lcd_get_backdrop() == buffers->backdrop);
+}
+
 unsigned cover_palette_dimmed(unsigned ink, unsigned dim, unsigned ground)
 {
     int i[3] = { RGB_UNPACK_RED(ink), RGB_UNPACK_GREEN(ink), RGB_UNPACK_BLUE(ink) };
