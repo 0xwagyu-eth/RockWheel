@@ -2035,6 +2035,10 @@ static const char *shown_text;
 static const char *update_words;
 static int shown_percent;
 static long shown_at;
+/* the look it was drawn whole in: Night Mode's schedule can switch it
+   meanwhile (night_set()), and the bar alone would be drawn in the other's
+   colours */
+static bool shown_dark;
 
 /* Without a theme's own screen (no USB_IPOD_IDENTITY), the bar under the
    boot logo, which stays where the iPod draws it, and the step's words
@@ -2132,7 +2136,8 @@ static void library_update_show(const char *text, int percent)
         snprintf(count, sizeof(count), form, count_done, count_total);
     }
     const bool same_screen = text == shown_text
-        && TIME_BEFORE(current_tick, shown_at + LIBRARY_SHOWN_AGAIN);
+        && TIME_BEFORE(current_tick, shown_at + LIBRARY_SHOWN_AGAIN)
+        && global_settings.dark_theme == shown_dark;
     /* the count drawn as the bar moves, else four times a second: a draw for
        each of thousands of songs or slides held up the step */
     const bool count_due = strcmp(count, shown_count)
@@ -2143,7 +2148,10 @@ static void library_update_show(const char *text, int percent)
     shown_text = text;
     shown_percent = percent;
     if (!same_screen)
+    {
         shown_at = current_tick;
+        shown_dark = global_settings.dark_theme;
+    }
     if (!same_screen || count_due)
     {
         strmemccpy(shown_count, count, sizeof(shown_count));
@@ -2565,7 +2573,8 @@ static void library_no_space_show(void)
     int w, h;
     lcd_setfont(FONT_UI);
     lcd_getstringsize(title, &w, &h);
-    /* where the bar under the logo is, the logo higher for more lines */
+    /* where the screen without a theme's own (no USB_IPOD_IDENTITY) has
+       its bar under the logo, the logo higher for more lines */
 #ifdef STOCK_BOOT_LOGO
     int y = MIN(STOCK_BOOT_LOGO_Y + BMPHEIGHT_bootlogo + UPDATE_BAR_GAP,
                 LCD_HEIGHT - 8 - (n + 1) * h - 4);
@@ -2855,6 +2864,11 @@ static bool library_update_screen(const char *words)
         int action = get_action(CONTEXT_STD, HZ / 4);
         if (default_event_handler(action) == SYS_USB_CONNECTED)
             break;
+        /* an event answered may have drawn over the screen, as a switch off
+           refused during the commit draws the theme and its Busy splash
+           (misc.c's clean_shutdown()): drawn whole next */
+        if (IS_SYSEVENT(action))
+            shown_text = NULL;
     }
     /* the import's count gone with it: the steps after count their own */
     library_update_count(UPDATE_COUNT_NONE, 0, 0);
