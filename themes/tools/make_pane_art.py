@@ -12,15 +12,17 @@ dark look. The skins that show them are made by make_modern_theme.py,
 make_neo_theme.py and make_dieter_theme.py, which take their places from
 here; Classic's iClassic-Square.sbs is edited by hand to the same places.
 
-- Extras: a clock face in the viewport labelled paneclock, whose hands the
-  firmware draws over it in Classic (7G)'s geometry (skin_engine/
-  pane_clock.c, the pivot 80.5, 78.5 px from the viewport's corner).
-  Classic's is Classic (7G)'s map and metal clock (classic7g_extras.py) on
-  Classic's own pane ground, plain under the list's shadow, which the
-  firmware lays over it (menu_cover.c pane_shadow_filter()); the same in the
-  dark look. Modern's and Dieter's a face of their own in the light look, a
-  dark one in the dark look, where the firmware draws light hands; Neo's
-  one flat face in both, in its large signs' paint (%xG).
+- Extras: in Classic and Dieter a clock face in the viewport labelled
+  paneclock, whose hands the firmware draws over it in Classic (7G)'s
+  geometry (skin_engine/pane_clock.c, the pivot 80.5, 78.5 px from the
+  viewport's corner). Classic's is Classic (7G)'s map and metal clock
+  (classic7g_extras.py) on Classic's own pane ground, plain under the list's
+  shadow, which the firmware lays over it (menu_cover.c
+  pane_shadow_filter()); the same in the dark look. Dieter's a face of its
+  own in the light look, a dark one in the dark look, where the firmware
+  draws light hands. Modern and Neo have no picture there: the time in
+  digits, the skin's text in the viewport labelled panetime, which the
+  firmware draws again as the minute turns, at time_vps()'s places.
   Natural Earth's 1:110m land and lakes (public domain,
   naturalearthdata.com) draw Classic's map: give the folder with
   ne_110m_land.geojson and ne_110m_lakes.geojson by --natural-earth; without
@@ -54,21 +56,27 @@ PANE = 160                  # the pane's first column
 # pixels: each picture's ink is centred on it, within half a pixel where its width is odd; the shuffle
 # sign's look (sign_middle())
 MIDDLE2 = 2 * 239 + 1
-# Extras: the clock's viewport, Classic (7G)'s size, its pivot the pixel PIVOT in it (pane_clock.c:
-# 80.5, 78.5 px from its corner, in sixteenths in classic7g_clock.h), on the screen's row PIVOT_ROW:
-# Classic's as Classic (7G)'s, Modern's and Neo's on their Settings ring's middle, Dieter's on its dial's
+# Extras in Classic and Dieter: the clock's viewport, Classic (7G)'s size, its pivot the pixel PIVOT in
+# it (pane_clock.c: 80.5, 78.5 px from its corner, in sixteenths in classic7g_clock.h), on the screen's
+# row PIVOT_ROW: Classic's as Classic (7G)'s, Dieter's on its dial's. Modern's and Neo's row, their
+# Settings ring's middle, is their shuffle sign's alone
 CLOCK_W, CLOCK_H = 160, 154
 PIVOT = (80, 78)
 PIVOT_ROW = {'classic': 118, 'modern': 101, 'neo': 98, 'dieter': 110}
 # the face, odd, its middle pixel the pivot's, from this corner of the viewport
 FACE = 105
 FACE_AT = (PIVOT[0] - FACE // 2, PIVOT[1] - FACE // 2)
+# Extras in Modern and Neo: the time in TIME_FONT's digits (the radio pane's frequency's font, its colon
+# raised to their middle: make_fonts.sh) and the date under it, one block, its middle on the screen's row
+# TIME_MIDDLE, TIME_GAP rows from the digits' foot to the date's capitals (time_vps())
+TIME_FONT = '53-Inter-Letters'
+TIME_MIDDLE, TIME_GAP = 120, 12
 # Classic's map and clock, Classic (7G)'s picture's box (x0, y0, x1, y1)
 CLASSIC_EXTRAS = (160, 40, 320, 194)
 # Shuffle Songs: the sign's box, classic7g_shuffle.py's; Modern's, Neo's and Dieter's from SIGN_X, its
 # look's middle (classic7g_shuffle.py optical_middle(): its arrowheads' tips weigh less than its flat left
 # ends) on the captions' (sign_middle() checks it as the pictures are made; Dieter's thinner sign's too, at
-# the same place), its middle on the clock's pivot row; Classic's on a ground that hides the backdrop's
+# the same place), its middle on the row PIVOT_ROW; Classic's on a ground that hides the backdrop's
 # note, at Classic (7G)'s place (SH.BOX)
 SIGN_W, SIGN_H = 96, 70
 SIGN_X = {'modern': 199, 'neo': 199, 'dieter': 199}
@@ -86,11 +94,25 @@ LIP_RIGHT, LIP_FOOT = 'Pane Cover Right.bmp', 'Pane Cover Foot.bmp'
 
 
 def clock_vp(theme):
-    """the paneclock viewport, (x, y, w, h): Classic's Classic (7G)'s picture's; the others' to their
-    face's foot, so it holds the face and the hands alone and stays off the date's viewport under it:
-    the firmware clears and draws it again as the minute turns (skin_render.c)"""
+    """the paneclock viewport in Classic and Dieter, (x, y, w, h): Classic's Classic (7G)'s picture's;
+    Dieter's to its face's foot, so it holds the face and the hands alone and stays off the date's
+    viewport under it: the firmware clears and draws it again as the minute turns (skin_render.c)"""
     h = CLOCK_H if theme == 'classic' else FACE_AT[1] + FACE
     return PANE, PIVOT_ROW[theme] - PIVOT[1], CLOCK_W, h
+
+
+def time_vps(date_font, x, w):
+    """Modern's and Neo's panetime viewport, (x, y, w, h), and their date's at x, w in date_font (a
+    font's name without .fnt): the time across the pane, its first line's cell from its top to the
+    digits' foot, so that it stays off the date's viewport: the firmware clears and draws it again as
+    the minute turns (skin_render.c)"""
+    digits = [r for c in '0123456789' for r in font(TIME_FONT).rows(c)]
+    t0, t1 = min(digits), max(digits)
+    caps = [r for c in 'H0' for r in font(date_font).rows(c)]
+    c0, c1 = min(caps), max(caps)
+    top = TIME_MIDDLE - ((t1 - t0 + 1) + TIME_GAP + (c1 - c0 + 1)) // 2
+    return ((PANE, top - t0, 320 - PANE, t1 + 1),
+            (x, top + (t1 - t0 + 1) + TIME_GAP - c0, w, font_height(date_font)))
 
 
 def font_height(name):
@@ -344,19 +366,6 @@ def braun_ticks(hour_col, minute_col):
     return out
 
 
-def neo_face():
-    """Neo's face, flat in the large signs' paint (%xG), the same in both looks: the ring, its band
-    at neo_icons.py's WEIGHT of the 3 px it had, its rim where it was, and the numerals, on the
-    surface; no disc, which one paint can't make pale under the hands"""
-    import numpy as np
-    import neo_icons as NI
-    X, Y, down = grid()
-    R = np.hypot(X, Y)
-    ring = down(((R >= 46.5 - 3.0 * NI.WEIGHT) & (R < 46.5)).astype(float))
-    num = numerals_cov('14-Inter-SemiBold', 33.0)
-    return NI.stored(np.maximum(ring, num))
-
-
 def sign_params(thin=False):
     """Classic (7G)'s shuffle sign's model, or Dieter's thinner one"""
     import classic7g_shuffle as SH
@@ -480,11 +489,6 @@ def classic(natural_earth):
 
 def modern(dark):
     out = folder('modern', dark)
-    if dark:
-        face = flat_face('1C1C1E', None, None, '14-Inter-SemiBold', 'FFFFFF')
-    else:
-        face = flat_face('FFFFFF', (46.0, 47.0), 'D3D6DC', '14-Inter-SemiBold', '000000', r_disc=47.0)
-    write_bmp32(os.path.join(out, CLOCK_FACE), face)
     write_bmp32(os.path.join(out, SHUFFLE), modern_shuffle(os.path.join(out, 'Note Pane.bmp')))
     if not dark:
         for _, name, a in shadow('modern', 40):
@@ -494,7 +498,6 @@ def modern(dark):
 def neo(dark):
     out = folder('neo', dark)
     look = 'Neo-Dark' if dark else 'Neo'
-    write_sign(os.path.join(out, CLOCK_FACE), neo_face(), look)
     write_sign(os.path.join(out, SHUFFLE), neo_shuffle(), look)
     if not dark:
         for _, name, a in shadow('neo', 40):

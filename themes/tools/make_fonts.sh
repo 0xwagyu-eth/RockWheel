@@ -99,12 +99,15 @@ unset small
 # capitals 32 px tall: Inter Bold cut to what it shows first, the capitals of
 # Latin, Greek and Cyrillic, the digits of years and "#", as convttf would make
 # every glyph of the range in that size; the point, for the radio's
-# frequency beside Classic's main menu; and the comma and the no-break space
+# frequency beside Classic's main menu; the comma and the no-break space
 # that group a count's digits, with the point, as Listening History's minutes
-# are (history_screen.c). The firmware keeps it whole in memory. Its digits
-# are the tabular ones, a year's evenly spaced.
-"${PYTHON:-python3}" -m fontTools.subset "$tabular/Inter-Bold.ttf" \
-    --unicodes=20,23,2C,2E,30-39,41-5A,A0,DE,391-3A1,3A3-3A9,402,404,406-40B,40E-42F,490 \
+# are (history_screen.c); and the colon of the time beside Modern's and Neo's
+# main menu (Extras), Inter's raised one between digits (--case-colon). The
+# firmware keeps it whole in memory. Its digits are the tabular ones, a year's
+# evenly spaced, a time's too.
+"${PYTHON:-python3}" "$here/tabular_digits.py" --case-colon "$ttf/Inter-Bold.ttf" "$build/Letters-tnum.ttf"
+"${PYTHON:-python3}" -m fontTools.subset "$build/Letters-tnum.ttf" \
+    --unicodes=20,23,2C,2E,30-3A,41-5A,A0,DE,391-3A1,3A3-3A9,402,404,406-40B,40E-42F,490 \
     --layout-features='' --output-file="$build/Letters.ttf"
 "$build/convttf" -s 32 -l 1168 -w -A -p 52 -o "$out/53-Inter-Letters.fnt" \
     "$build/Letters.ttf" > /dev/null

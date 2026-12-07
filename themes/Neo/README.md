@@ -37,12 +37,12 @@ Neo is calm and airy:
 - The main menu's list sits beside a pane that starts after a hairline on
   column 159 and shows by the row selected, as Classic (7G)'s: beside Music
   the albums' pictures one after another, panning and fading into each other;
-  beside Extras a clock with the date; beside Shuffle Songs the shuffle
-  sign with the iPod's name and the number of songs; beside Settings
-  the disk's use as a ring in the colour, with the free space and the disk's
-  size; beside Photos, a collage of the photos; beside the others the song
-  playing, its cover of 96 px in a soft shadow (none in the dark version) with
-  its title, artist and album, or without a cover the note; with nothing
+  beside Extras the time in large digits with the date; beside Shuffle Songs
+  the shuffle sign with the iPod's name and the number of songs; beside
+  Settings the disk's use as a ring in the colour, with the free space and the
+  disk's size; beside Photos, a collage of the photos; beside the others the
+  song playing, its cover of 96 px in a soft shadow (none in the dark version)
+  with its title, artist and album, or without a cover the note; with nothing
   playing the note and the number of songs.
 - Now Playing has a square 136 px cover at the left with a reflection under it;
   without a cover, its note on a tile has one too. Beside it, as one block
@@ -274,7 +274,7 @@ All are Inter, made by `themes/tools/make_fonts.sh` and
 | `15-Inter-SemiBold` | SemiBold, 12 px | the status line's clock and title |
 | `15-Inter-Medium` | Medium, 12 px | second lines, numbers before names, values, the counts in an album's header; Now Playing's artist and album lines; the pane's captions |
 | `14-Inter-Medium` | Medium, 11 px | Now Playing's small text: the place in the list, the format, the times, the volume, the speed |
-| `53-Inter-Letters` | Bold, 52 px | Quick Scroll's letter |
+| `53-Inter-Letters` | Bold, 52 px | Quick Scroll's letter, the time beside Extras |
 
 The skins load theirs with `%Fl`: `Neo.sbs` loads `15-Inter-Medium` and
 `15-Inter-SemiBold`; `Neo.wps` loads `18-Inter-SemiBold`,
@@ -299,10 +299,10 @@ Pillow), before it:
 
     python3 themes/tools/neo_icons.py <export> <new export>
 
-The large signs of the Video's pane's Extras and Shuffle Songs (`Clock
-Face.bmp`, `Shuffle Pane.bmp`) and the song's cover's shadow (`Cover Shadow
-*.bmp`) are made by `make_pane_art.py`, which needs numpy and Pillow;
-`make_neo_theme.py` takes their places from it.
+The large sign of the Video's pane's Shuffle Songs (`Shuffle Pane.bmp`) and
+the song's cover's shadow (`Cover Shadow *.bmp`) are made by
+`make_pane_art.py`, which needs numpy and Pillow; `make_neo_theme.py` takes
+their places from it, and those of the time and date beside Extras.
 
 Run them with `python3`: they are not executable files. They write UTF-8
 whatever the locale. On the committed tree, `make_neo_theme.py` reproduces the
@@ -362,9 +362,9 @@ The skins also rely on these names, which the firmware looks for:
 - the main menu's pane, Classic (7G)'s on the Video (`UI_METRIC_PANE_PLAIN_COVER`,
   `.pane_slideshow` in its entry): `%?LP` and the viewport labelled
   `slideshow`, into which `apps/gui/skin_engine/menu_slideshow.c` draws Music's
-  pictures; the viewport labelled `paneclock`, into which
-  `apps/gui/skin_engine/pane_clock.c` draws the clock's hands, light ones in
-  the dark version; the song's cover of 96 px loaded with `%Cl`; on the iPod
+  pictures; the viewport labelled `panetime`, the time beside Extras, which
+  `apps/gui/skin_engine/pane_clock.c` has drawn again as the minute turns and
+  left alone between; the song's cover of 96 px loaded with `%Cl`; on the iPod
   photo a 176 px cover (`apps/gui/skin_engine/menu_cover.c`).
 
 ### The colours are names

@@ -14,7 +14,7 @@
 # Photos, the radio, Music's slideshow (the note and the library's songs
 # without its pictures), Shuffle Songs; any other row the song playing, or the
 # note and the library's songs
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(paneclock)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(surface)%Vd(note)%Vd(stopped)>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(surface)%Vd(note)%Vd(stopped)|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%Vd(surface)%Vd(note)%Vd(stopped)|%Vd(surface)%Vd(note)%Vd(stopped)>>>
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(surface)%Vd(note)%Vd(stopped)>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(surface)%Vd(note)%Vd(stopped)|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%Vd(surface)%Vd(note)%Vd(stopped)|%Vd(surface)%Vd(note)%Vd(stopped)>>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read
@@ -165,14 +165,12 @@
 %xd(O)
 %Vl(stopped,160,160,160,15,2)%Vf(B5B2A5)%Vb(312C29)
 %ac%ns
-# Extras: a clock's face, the hands over it drawn by the firmware into
-# the viewport labelled paneclock (apps/gui/skin_engine/pane_clock.c),
-# the hub's middle in the dark look the viewport's ground; the date under it
-%xl(face,Clock Face.bmp,28,26)
-%xG(face)
-%Vl(paneclock,160,20,160,131,-)%Vb(312C29)
-%xd(face)
-%Vl(date,160,157,160,19,1)%Vf(EFEBE7)%Vb(312C29)
+# Extras: the time in the viewport labelled panetime, which the firmware
+# draws again as the minute turns and else leaves alone
+# (apps/gui/skin_engine/pane_clock.c); the date under it
+%Vl(panetime,160,83,160,42,4)%Vf(EFEBE7)%Vb(312C29)
+%ac%?cb<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM>|>
+%Vl(date,160,133,160,19,1)%Vf(EFEBE7)%Vb(312C29)
 %ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1> %cY|>
 # Shuffle Songs: the sign, the iPod's name and the library's songs under it
 %xl(shuf,Shuffle Pane.bmp,0,0)

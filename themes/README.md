@@ -54,7 +54,8 @@ UnifontExMono 15.0.06, UnifontEX's derivative of GNU Unifont 15.0.06-JP
 alone. `53-Inter-Letters.fnt` is the large
 letter of Quick Scroll over a long list: Inter Bold in 52 px, only the capitals
 of Latin, Greek and Cyrillic, the digits, "#" and the point, which Classic's
-pane beside the main menu also takes for the radio's frequency. The radio's
+pane beside the main menu also takes for the radio's frequency, and the
+colon, raised between digits, for Modern's and Neo's time beside Extras. The radio's
 own, `93-Inter-Digits.fnt` and `35-Inter-Unit.fnt` on the Video (and
 `84-Inter-Digits.fnt`, Classic (7G)'s, at stock's size) and
 `64-Inter-Digits.fnt` and `25-Inter-Unit.fnt` on the photo, are Inter Bold
@@ -105,7 +106,7 @@ up to U+266F, Greek, Vietnamese and "℗" among them, come from Adobe's Source
 Sans 3 at PT Sans's x-height, and the stars from the Inter fonts above. Bold
 comes in 14, 15 and 18 px (`19-`, `21-` and `24-RockWheel-Sans-Bold`), Regular
 in 18 (`24-RockWheel-Sans-Regular`). `36-RockWheel-Sans-Letters` is Quick
-Scroll's letter, Bold 27 with the same characters as `53-Inter-Letters`. The
+Scroll's letter, Bold 27 with the same characters as `53-Inter-Letters` but the colon. The
 same script makes the hints' font, `21-Inter-Regular`, Inter Regular at em 14.
 The iPod photo takes Bold 14 and the letters alone. The text fonts have Hebrew, Arabic, Thai, Hangul, the
 ideographs and kana as well, merged in as into the Inter fonts above and from

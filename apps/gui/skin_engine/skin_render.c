@@ -1219,9 +1219,10 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
             skin_viewport->hidden_flags = VP_DRAW_HIDEABLE;
         }
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-        /* the Extras pane's clock: its face again, and the hands over
-           it, as the minute turns; else not in a part update, whose face,
-           drawn again as pictures are, would cover the hands */
+        /* the Extras pane's clock, a face with hands or the time in
+           digits: drawn whole again as the minute turns; else not in a
+           part update, whose face, drawn again as pictures are, would
+           cover the hands, and whose time changes only with the minute */
         if (vp_refresh_mode && (vp_refresh_mode & SKIN_REFRESH_ALL) != SKIN_REFRESH_ALL
             && skin_viewport->label != VP_DEFAULT_LABEL)
         {

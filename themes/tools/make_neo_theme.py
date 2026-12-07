@@ -395,7 +395,7 @@ SBS = """\
 # Photos, the radio, Music's slideshow (the note and the library's songs
 # without its pictures), Shuffle Songs; any other row the song playing, or the
 # note and the library's songs
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(paneclock)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read
@@ -711,7 +711,13 @@ def sbs(dark=False):
         MARGIN = keep
 
 
-# the date under Extras' clock, Classic (7G)'s: month, its day unpadded, year;
+# Extras' time: 24 hours, or 12 with the hour unpadded and no AM or PM, as
+# the status line's; nothing with the clock never set, as the date
+TIME = "%ac%?cb<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM>|>"
+# the font of Extras' time and the radio pane's frequency (radio_pane()), the
+# skin's number for it, and the line that loads it
+LETTERS = (4, art.TIME_FONT + ".fnt,160")
+# the date under Extras' time, Classic (7G)'s: month, its day unpadded, year;
 # nothing with the clock never set, its tokens empty then (%?cb)
 DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
         "|26|27|28|29|30|31|1> %cY|>")
@@ -726,21 +732,19 @@ NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
 def pane_7g(dark, note):
     """The Video's pane's Extras, Shuffle Songs and song playing, Classic
     (7G)'s rows in Neo's look, at make_pane_art.py's places and in its
-    pictures, the face and the sign flat as the note is (%xG); the mockups' text
-    places (pane-7g-all, owner 2026-12-06), the iPod's name and the date where
-    Settings has what is free. Returns (viewports, what a song playing shows)."""
-    x, y, w, h = art.clock_vp("neo")
+    pictures, the sign flat as the note is (%xG); the mockups' text places
+    (pane-7g-all, owner 2026-12-06), the iPod's name where Settings has what
+    is free. Returns (viewports, what a song playing shows)."""
     sx, sy, sw, sh = art.sign_vp("neo")
     cx, cy, n = art.COVER["neo"]
+    time_vp, date_vp = art.time_vps("19-Inter-SemiBold", 160, 160)
     out = [
-        "# Extras: a clock's face, the hands over it drawn by the firmware into",
-        "# the viewport labelled paneclock (apps/gui/skin_engine/pane_clock.c),",
-        "# the hub's middle in the dark look the viewport's ground; the date under it",
-        "%%xl(face,%s,%d,%d)" % ((art.CLOCK_FACE,) + art.FACE_AT),
-        "%xG(face)",
-        "%%Vl(paneclock,%d,%d,%d,%d,-)%%Vb(SURFACE)" % (x, y, w, h),
-        "%xd(face)",
-        "%Vl(date,160,157,160,19,1)%Vf(PRIMARY)%Vb(SURFACE)",
+        "# Extras: the time in the viewport labelled panetime, which the firmware",
+        "# draws again as the minute turns and else leaves alone",
+        "# (apps/gui/skin_engine/pane_clock.c); the date under it",
+        "%%Vl(panetime,%d,%d,%d,%d,%d)%%Vf(PRIMARY)%%Vb(SURFACE)" % (time_vp + LETTERS[:1]),
+        TIME,
+        "%%Vl(date,%d,%d,%d,%d,1)%%Vf(PRIMARY)%%Vb(SURFACE)" % date_vp,
         DATE,
         "# Shuffle Songs: the sign, the iPod's name and the library's songs under it",
         "%%xl(shuf,%s,0,0)" % art.SHUFFLE,
@@ -1230,7 +1234,7 @@ def radio_pane():
     """the main menu's pane on the Radio row, in Neo's fonts and colours"""
     if W == 320:
         fonts, vps = radio_layout.themed_pane("video", 160, 160,
-                                              (4, "53-Inter-Letters.fnt,160"), 3, 3, 2,
+                                              LETTERS, 3, 3, 2,
                                               "PRIMARY", "DENSE", "SURFACE")
     else:
         fonts, vps = radio_layout.themed_pane("photo", 110, 110, 1, 2, 3, 2,

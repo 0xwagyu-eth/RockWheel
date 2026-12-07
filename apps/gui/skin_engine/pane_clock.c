@@ -27,6 +27,9 @@
 #include "classic7g_clock.h"
 
 #define LABEL "paneclock"
+/* Modern's and Neo's clock: the time in digits, the skin's own text, drawn
+   whole as the minute turns as the hands are, and left alone between */
+#define TIME_LABEL "panetime"
 /* a pixel's coverage by 4 x 4 samples, at its sixteenths 2, 6, 10 and 14 */
 #define SUB 4
 
@@ -45,7 +48,7 @@ bool pane_clock_due(const char *label)
 
 bool pane_clock_is(const char *label)
 {
-    return label && !strcmp(label, LABEL);
+    return label && (!strcmp(label, LABEL) || !strcmp(label, TIME_LABEL));
 }
 
 /* in sixteenths of a pixel, on the screen */
@@ -97,41 +100,29 @@ static bool in_box(const struct tri *t, int px, int py)
 }
 
 /* The hands' colour, and the hub's middle's: black and white over a light
-   face, Classic (7G)'s and Classic's in either look and the others' light
-   ones. Over the dark face of Modern's, Neo's and Dieter's dark skins the
-   hands are their text's colour, the middle Modern's accent, Neo's pane
-   (the viewport's ground, in its tone) or Dieter's signal colour */
-static void hand_colours(const struct viewport *vp, unsigned *hand,
-                         unsigned *middle)
+   face, Classic (7G)'s and Classic's in either look and Dieter's light one.
+   Over the dark face of Dieter's dark skin the hands are its text's colour,
+   the middle its signal colour */
+static void hand_colours(unsigned *hand, unsigned *middle)
 {
     *hand = LCD_RGBPACK(0, 0, 0);
     *middle = LCD_RGBPACK(255, 255, 255);
-    if (!global_settings.dark_theme)
+    if (!global_settings.dark_theme || global_settings.ui_theme != UI_THEME_DIETER)
         return;
-    switch (global_settings.ui_theme)
-    {
-        case UI_THEME_MODERN:
-            *middle = ui_colour(UI_COLOUR_ACCENT);
-            break;
-        case UI_THEME_NEO:
-            *middle = vp->bg_pattern;
-            break;
-        case UI_THEME_DIETER:
-            *middle = ui_theme_signal();
-            break;
-        default:
-            return;
-    }
+    *middle = ui_theme_signal();
     *hand = ui_colour(UI_COLOUR_TEXT);
 }
 
 void pane_clock_draw(struct screen *display, const struct viewport *vp,
                      const char *label)
 {
-    if (display->screen_type != SCREEN_MAIN || strcmp(label, LABEL))
+    if (display->screen_type != SCREEN_MAIN || !pane_clock_is(label))
         return;
     const struct tm *tm = get_time();
     drawn_minute = tm->tm_hour * 60 + tm->tm_min;
+    /* the time in digits: the skin's text, drawn already */
+    if (strcmp(label, LABEL))
+        return;
 #if CONFIG_RTC
     /* the clock never set: the face without hands, as the date's line is
        empty then */
@@ -150,7 +141,7 @@ void pane_clock_draw(struct screen *display, const struct viewport *vp,
          CLASSIC7G_CLOCK_MINUTE_W16, CLASSIC7G_CLOCK_MINUTE_TIP16);
     const int black = CLASSIC7G_CLOCK_HUB16, white = CLASSIC7G_CLOCK_HUB_WHITE16;
     unsigned hand_c, middle_c;
-    hand_colours(vp, &hand_c, &middle_c);
+    hand_colours(&hand_c, &middle_c);
     const int hand_rgb[3] = { RGB_UNPACK_RED(hand_c), RGB_UNPACK_GREEN(hand_c),
                               RGB_UNPACK_BLUE(hand_c) };
     const int middle_rgb[3] = { RGB_UNPACK_RED(middle_c), RGB_UNPACK_GREEN(middle_c),

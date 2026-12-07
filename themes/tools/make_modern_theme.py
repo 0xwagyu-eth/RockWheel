@@ -385,7 +385,7 @@ SBS = """\
 # Photos, the radio, Music's slideshow (the note and the library's songs
 # without its pictures), Shuffle Songs; any other row the song playing, or the
 # note and the library's songs
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(paneclock)%Vd(date)|%Vd(pane)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%Vd(pane)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read
@@ -669,7 +669,13 @@ def fonts(names):
     return "\n".join("%%Fl(%d,%s.fnt)" % (i + 2, name) for i, name in enumerate(names))
 
 
-# the date under Extras' clock, Classic (7G)'s: month, its day unpadded, year;
+# Extras' time: 24 hours, or 12 with the hour unpadded and no AM or PM, as
+# the status bar's; nothing with the clock never set, as the date
+TIME = "%ac%?cb<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM>|>"
+# the font of Extras' time and the radio pane's frequency (radio_pane()), the
+# skin's number for it, and the line that loads it
+LETTERS = (6, art.TIME_FONT + ".fnt,160")
+# the date under Extras' time, Classic (7G)'s: month, its day unpadded, year;
 # nothing with the clock never set, its tokens empty then (%?cb)
 DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
         "|26|27|28|29|30|31|1> %cY|>")
@@ -686,20 +692,21 @@ def pane_7g(dark, note):
     (7G)'s rows in Modern's look, at make_pane_art.py's places and in its
     pictures; the mockups' text places (pane-7g-all, owner 2026-12-06).
     Returns (viewports, what a song playing shows)."""
-    x, y, w, h = art.clock_vp("modern")
     sx, sy, sw, sh = art.sign_vp("modern")
     cx, cy, n = art.COVER["modern"]
     text_x, text_w = SPLIT + 8, 320 - SPLIT - 16
+    time_vp, date_vp = art.time_vps("18-Inter-SemiBold", text_x, text_w)
+    column = COLOURS["Modern-Dark" if dark else "Modern"]["COLUMN"]
     out = [
-        "# Extras: a clock's face, the hands over it drawn by the firmware into",
-        "# the viewport labelled paneclock (apps/gui/skin_engine/pane_clock.c),",
-        "# which draws it again as the minute turns: so the pane's hairline in",
-        "# its first column too; the date under it",
-        "%%xl(face,%s,%d,%d)" % ((art.CLOCK_FACE,) + art.FACE_AT),
-        "%%Vl(paneclock,%d,%d,%d,%d,-)%%Vf(COLUMN)%%Vb(PANE)" % (x, y, w, h),
-        "%xd(face)",
-        "%dr(0,0,1,-)",
-        "%%Vl(date,%d,152,%d,18,3)%%Vf(INK)%%Vb(PANE)" % (text_x, text_w),
+        "# Extras: the time in the viewport labelled panetime, which the firmware",
+        "# draws again as the minute turns and else leaves alone",
+        "# (apps/gui/skin_engine/pane_clock.c): so the pane's hairline in its first",
+        "# column too, on the next line, as the time's line is cleared before its",
+        "# text is drawn; the date under it",
+        "%%Vl(panetime,%d,%d,%d,%d,%d)%%Vf(INK)%%Vb(PANE)" % (time_vp + LETTERS[:1]),
+        TIME,
+        "%%dr(0,0,1,-,%s)" % column,
+        "%%Vl(date,%d,%d,%d,%d,3)%%Vf(INK)%%Vb(PANE)" % date_vp,
         DATE,
         "# Shuffle Songs: the sign in the note's colours, the iPod's name and the",
         "# library's songs under it",
@@ -1150,7 +1157,7 @@ def radio_pane():
     """the main menu's pane on the Radio row, in Modern's fonts and colours"""
     if W == 320:
         fonts, vps = radio_layout.themed_pane("video", SPLIT, W - SPLIT,
-                                              (6, "53-Inter-Letters.fnt,160"), 3, 5, 4,
+                                              LETTERS, 3, 5, 4,
                                               "INK", "SMALL", "PANE")
     else:
         fonts, vps = radio_layout.themed_pane("photo", W - PANE, PANE, 1, 3, 2, 3,
