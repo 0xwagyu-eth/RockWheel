@@ -1297,6 +1297,18 @@ bool is_remote_backlight_on(bool ignore_always_off)
 #endif /* HAVE_REMOTE_LCD */
 
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
+/* Only the last level set matters. The wheel sets it step by step (the
+   brightness strip and slider, Night Mode's brightness) and posts ONs for
+   its packets in between: BR ON BR ON... The ONs fold at the tail
+   (backlight_post_on()), but a BR for each step would still fill the queue
+   in one long stall of this thread, and the full queue drops its oldest
+   event, which may be one that nothing posts again: a USB connection to
+   acknowledge, a power-off's lock or its unlock. So a BR not yet read, with
+   only ONs behind it, takes the new level in its place, and is read before
+   those ONs rather than after them: either way the light ends as they leave
+   it, at the last level. Behind any other event a BR is queued as before:
+   one set after a power-off's unlock, say, must not be read in its lock,
+   which ignores it. */
 void backlight_set_brightness(int val)
 {
     if (val < MIN_BRIGHTNESS_SETTING)
@@ -1304,7 +1316,8 @@ void backlight_set_brightness(int val)
     else if (val > MAX_BRIGHTNESS_SETTING)
         val = MAX_BRIGHTNESS_SETTING;
 
-    queue_post(&backlight_queue, BACKLIGHT_BRIGHTNESS_CHANGED, val);
+    queue_post_or_update(&backlight_queue, BACKLIGHT_BRIGHTNESS_CHANGED, val,
+                         BACKLIGHT_ON);
 }
 #endif /* HAVE_BACKLIGHT_BRIGHTNESS */
 

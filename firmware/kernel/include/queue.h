@@ -151,6 +151,8 @@ extern bool queue_post_behind(struct event_queue *q, long behind, long id,
                               intptr_t data);
 extern bool queue_post_unless_last(struct event_queue *q, long id,
                                    intptr_t data);
+extern bool queue_post_or_update(struct event_queue *q, long id,
+                                 intptr_t data, long over);
 #ifdef HAVE_EXTENDED_MESSAGING_AND_NAME
 extern void queue_enable_queue_send(struct event_queue *q,
                                     struct queue_sender_list *send,
