@@ -63,7 +63,8 @@ extern const struct menu_item_ex
         surround, afr_enabled,
         ipod_eq_menu, ipod_eq_row,                  /* eq_menu.c        */
 #ifdef HAVE_BACKLIGHT
-        backlight_timeout, backlight_row, wake_screen_item, return_to_wps_item,
+        backlight_timeout, backlight_folder, wake_screen_item,
+        return_to_wps_item,
 #endif
 #ifdef HAVE_LCD_SLEEP_SETTING
         keep_picture_item,
@@ -100,10 +101,6 @@ int browse_folder(void *param); /* in theme_menu.c as it is mostly used there */
    chosen as it leaves (apps/gui/volume_limit.c) */
 void volume_limit_screen(void);
 int language_screen(void); /* settings_menu.c: the list of languages */
-/* settings_menu.c: a folder opened by its own row in Settings, as Main Menu's
-   or Backlight's, Menu held and Play held going on past Settings; the row's
-   return, with MENU_FUNC_CHECK_RETVAL */
-int settings_open_rows(const struct menu_item_ex *menu);
 int turn_off(void); /* main_menu.c: Settings > Turn Off's action */
 #ifdef HAVE_IDLE_SLEEP
 int sleep_from_menu(void); /* main_menu.c: the main menu's Sleep */

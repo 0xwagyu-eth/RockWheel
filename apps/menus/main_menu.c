@@ -842,8 +842,8 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
 /*    MAIN MENU                    */
 
 /* Settings in folders by subject, as an iPod nano 6G has them, beside the
-   stock rows on its top: the stereo's effects in Stereo, after the EQ,
-   Sound Check and Volume Limit; all of how the music plays in Playback */
+   stock rows on its top: the stereo's effects in Stereo, after Volume
+   Limit, the EQ and Sound Check; all of how the music plays in Playback */
 MAKE_MENU(settings_stereo, ID2P(LANG_SETTINGS_STEREO), NULL, Icon_NOICON,
           &crossfeed, &crossfeed_delay, &surround, &balance);
 
@@ -965,9 +965,9 @@ MENUITEM_SETTING(brightness_shortcut_item, &global_settings.brightness_shortcut,
 MENUITEM_SETTING(night_shift_item, &global_settings.night_shift, NULL);
 #endif
 
-/* About, then sections: the music's, the stock rows Volume Limit, EQ and
-   Sound Check on their top; the screen's; the menus' rows; and the
-   system's: Sleep, Battery, the clicker and the wheel, Connections, the
+/* About, then sections: the music's, Shuffle and Repeat on its top, then
+   the stock rows Volume Limit, EQ and Sound Check; the screen's; the menus'
+   rows; and the system's: Sleep, Battery, the clicker and the wheel, Connections, the
    clock, the language, Legal, Rebuild Synced Covers, Reset and Turn Off.
    A stock row's extras open from it or sit in a folder beside it, as
    Backlight's and Theme's.
@@ -995,7 +995,7 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #endif
         &settings_group_display,
 #ifdef HAVE_BACKLIGHT
-        &backlight_row,
+        &backlight_folder,
 #endif
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
         &brightness_item, &brightness_shortcut_item,

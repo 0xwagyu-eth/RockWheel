@@ -260,15 +260,16 @@ MENUITEM_SETTING_SHARED(battery_capacity, &global_settings.battery_capacity, NUL
 MENUITEM_SETTING_SHARED(sleep_poweroff_item, &global_settings.sleep_poweroff,
                         NULL);
 #endif
-/* A screen of rows opened from Settings by a row of its own, as Main Menu's
-   or Backlight's: Menu held goes on to the main menu, Play held to Now
-   Playing, past Settings, as from its folders */
-int settings_open_rows(const struct menu_item_ex *menu)
+/* A screen of rows opened from Settings: Menu held goes on to the main menu,
+   Play held to Now Playing, past Settings, as from its folders; a USB
+   connection's end too, to the main menu (root_menu.c), as from the
+   Equalizer's (eq_menu_result()) */
+static int open_rows(const struct menu_item_ex *menu)
 {
     const int ret = do_menu(menu, NULL, NULL, false);
     if (ret == GO_TO_ROOT)
         menu_request_root();
-    return ret == GO_TO_PREVIOUS_MUSIC ? ret : 0;
+    return ret == GO_TO_PREVIOUS_MUSIC || ret == MENU_ATTACHED_USB ? ret : 0;
 }
 
 /* A screen's rows back as they were at first, as a stock iPod's Reset Main
@@ -349,7 +350,7 @@ MAKE_MENU(wps_menu_items, ID2P(LANG_NOW_PLAYING_MENU), NULL, Icon_NOICON,
 
 static int wps_menu_open(void)
 {
-    return settings_open_rows(&wps_menu_items);
+    return open_rows(&wps_menu_items);
 }
 MENUITEM_FUNCTION(wps_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_NOW_PLAYING_MENU),
                   wps_menu_open, NULL, Icon_NOICON);
@@ -449,14 +450,14 @@ MAKE_MENU(main_menu_items, ID2P(LANG_MAIN_MENU), NULL, Icon_NOICON,
 
 static int main_menu_open(void)
 {
-    return settings_open_rows(&main_menu_items);
+    return open_rows(&main_menu_items);
 }
 MENUITEM_FUNCTION(main_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_MAIN_MENU),
                   main_menu_open, NULL, Icon_NOICON);
 
 static int music_menu_open(void)
 {
-    return settings_open_rows(&music_menu_items);
+    return open_rows(&music_menu_items);
 }
 MENUITEM_FUNCTION(music_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_MUSIC_MENU),
                   music_menu_open, NULL, Icon_NOICON);

@@ -1164,8 +1164,8 @@ struct user_settings
        (Jump by Letter) */
     bool list_scrollbar;
     bool jump_by_letter;
-    /* Settings > Appearance: the cover beside the menus pans slowly from side
-       to side (Moving Cover) */
+    /* Settings > Appearance > Theme: the cover beside the menus pans slowly
+       from side to side (Moving Cover) */
     bool moving_cover;
     /* Music > Songs, as its Sort By sorts it: 0 by name, 1 by artist, 2 by
        album, 3 by year */

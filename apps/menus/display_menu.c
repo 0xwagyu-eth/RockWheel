@@ -442,12 +442,15 @@ MENUITEM_SETTING(menu_pane_item, &global_settings.menu_pane,
 #endif
 
 /* A folder's row in Settings: its name, and the value of the setting its
-   first row has, as Night Mode's row says its own ("Backlight\t10 s") */
-static char *folder_row_text(char *buffer, size_t buffer_len, int lang,
-                             const void *variable)
+   first row has, as Night Mode's row says its own ("Backlight\t10 s"); the
+   name alone for the folder's title (row -1, MAKE_MENU_DYNTEXT) */
+static char *folder_row_text(int row, char *buffer, size_t buffer_len,
+                             int lang, const void *variable)
 {
+    if (row < 0)
+        return (char *)str(lang);
     const struct settings_list *setting = find_setting(variable);
-    char value[32];
+    char value[64];
     snprintf(buffer, buffer_len, "%s\t%s", str(lang),
              setting ? option_get_valuestring(setting, value, sizeof(value),
                                               option_value_as_int(setting))
@@ -455,11 +458,20 @@ static char *folder_row_text(char *buffer, size_t buffer_len, int lang,
     return buffer;
 }
 
+/* its row in Appearance, with the theme's name */
+static char *theme_row_name(int selected_item, void *data,
+                            char *buffer, size_t buffer_len)
+{
+    (void)data;
+    return folder_row_text(selected_item, buffer, buffer_len, LANG_THEME,
+                           &global_settings.ui_theme);
+}
+
 /* Theme: the theme, then the rows of what only some themes have, each hidden
    by its callback in a theme without it; never the theme alone, as each
    theme has its Colour or an Angled Cover. A theme chosen here makes the
    list again (do_menu()), its rows the new theme's */
-MAKE_MENU(theme_folder, ID2P(LANG_THEME), NULL, Icon_NOICON,
+MAKE_MENU_DYNTEXT(theme_folder, theme_row_name, NULL, Icon_NOICON,
           &ui_theme_item, &classic_colour_item, &dieter_colour_item,
           &theme_colour_item, &tinted_background_item,
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
@@ -476,35 +488,18 @@ MAKE_MENU(theme_folder, ID2P(LANG_THEME), NULL, Icon_NOICON,
 #endif
           );
 
-static char *theme_row_name(int selected_item, void *data,
-                            char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    return folder_row_text(buffer, buffer_len, LANG_THEME,
-                           &global_settings.ui_theme);
-}
-
-static int theme_folder_open(void)
-{
-    return settings_open_rows(&theme_folder);
-}
-
-/* its row in Appearance, with the theme's name */
-MENUITEM_FUNCTION_DYNTEXT(theme_row, MENU_FUNC_CHECK_RETVAL, theme_folder_open,
-                          theme_row_name, NULL, NULL, NULL, Icon_NOICON);
-
-/* Appearance, a folder of Settings: the theme's row, which opens Theme's
-   folder, and what every theme has: Dark Theme and the title's rows first,
-   without a heading, then a section each for the covers, the lists and Now
-   Playing. A section whose rows are all hidden, by the theme or with Album
-   Art off, goes with them (init_menu_lists()) */
+/* Appearance, a folder of Settings: Theme's folder, its row with the
+   theme's name, and what every theme has: Dark Theme, Time in Title and
+   Explicit Badge first, without a heading, then a section each for the
+   covers, the lists and Now Playing. A section whose rows are all hidden,
+   by the theme or with Album Art off, goes with them (init_menu_lists()) */
 #if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
 MENUITEM_GROUP(appearance_group_covers, ID2P(LANG_APPEARANCE_COVERS));
 #endif
 MENUITEM_GROUP(appearance_group_lists, ID2P(LANG_APPEARANCE_LISTS));
 MENUITEM_GROUP(appearance_group_now_playing, ID2P(LANG_NOW_PLAYING));
 MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
-          &theme_row, &dark_theme_item, &time_in_title_item,
+          &theme_folder, &dark_theme_item, &time_in_title_item,
           &explicit_badge_item,
 #if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
           &appearance_group_covers,
@@ -661,7 +656,17 @@ MENUITEM_FUNCTION_DYNTEXT(night_row, MENU_FUNC_CHECK_RETVAL, night_menu_open,
 MENUITEM_SETTING(backlight_always_on_charging_item,
                  &global_settings.backlight_always_on_charging, NULL);
 #endif
-MAKE_MENU(backlight_folder, ID2P(LANG_BACKLIGHT), NULL, Icon_NOICON,
+
+/* its row in Settings, with the timer's value */
+static char *backlight_row_name(int selected_item, void *data,
+                                char *buffer, size_t buffer_len)
+{
+    (void)data;
+    return folder_row_text(selected_item, buffer, buffer_len, LANG_BACKLIGHT,
+                           &global_settings.backlight_timeout);
+}
+
+MAKE_MENU_DYNTEXT(backlight_folder, backlight_row_name, NULL, Icon_NOICON,
           &backlight_timeout,
 #if CONFIG_CHARGING
           &backlight_always_on_charging_item,
@@ -670,24 +675,6 @@ MAKE_MENU(backlight_folder, ID2P(LANG_BACKLIGHT), NULL, Icon_NOICON,
           &backlight_on_button_hold,
 #endif
           );
-
-static char *backlight_row_name(int selected_item, void *data,
-                                char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    return folder_row_text(buffer, buffer_len, LANG_BACKLIGHT,
-                           &global_settings.backlight_timeout);
-}
-
-static int backlight_folder_open(void)
-{
-    return settings_open_rows(&backlight_folder);
-}
-
-/* its row in Settings, with the timer's value */
-MENUITEM_FUNCTION_DYNTEXT(backlight_row, MENU_FUNC_CHECK_RETVAL,
-                          backlight_folder_open, backlight_row_name,
-                          NULL, NULL, NULL, Icon_NOICON);
 #ifdef HAVE_COMPOSITE_VIDEO_OUT
 MENUITEM_SETTING(composite_video_output,
                  &global_settings.composite_video_output, NULL);

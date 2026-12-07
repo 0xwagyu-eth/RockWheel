@@ -335,6 +335,19 @@ int do_menu(const struct menu_item_ex *menu, int *start_selected,
         {MT_MENU|MENU_HAS_DESC|                                                \
          MENU_ITEM_COUNT(sizeof( name##_)/sizeof(*name##_)),                   \
             { (void*)name##_},{.callback_and_desc = & name##__}};
-            
+
+/* As above, except the text is dynamic: a folder whose row shows a value
+   beside its name, as Settings' Backlight ("Backlight\t10 s"); it opens and
+   closes with a slide as any folder. text_callback gets -1 for the folder's
+   title, which is its name alone */
+#define MAKE_MENU_DYNTEXT( name, text_callback, callback, icon, ... )          \
+    static const struct menu_item_ex *name##_[]  = {__VA_ARGS__};              \
+    static const struct menu_get_name_and_icon name##__ =                      \
+        {callback, text_callback, NULL, NULL, icon};                           \
+    const struct menu_item_ex name =                                           \
+        {MT_MENU|MENU_DYNAMIC_DESC|                                            \
+         MENU_ITEM_COUNT(sizeof( name##_)/sizeof(*name##_)),                   \
+            { (void*)name##_},{.menu_get_name_and_icon = & name##__}};
+
 
 #endif /* End __MENU_H__ */

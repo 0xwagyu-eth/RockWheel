@@ -2208,7 +2208,7 @@
 </phrase>
 <phrase>
   id: LANG_BACKLIGHT
-  desc: in settings_menu
+  desc: a folder of Settings, in its Display section, the timer's value shown beside it on the row, and the title of its screen; also its first row, the timer itself, as a stock iPod's Backlight, and Cover Flow's and the clock's option. The language's word for the screen's light itself, not for how long it stays on; short, a row's name
   user: core
   <source>
     *: "Backlight"
@@ -3327,7 +3327,7 @@
 </phrase>
 <phrase>
   id: LANG_BATTERY_MENU
-  desc: a folder of Settings, in its System section after Sleep, and the title of its screen: Battery Percentage and Battery Capacity. The language's word for the iPod's battery; short, a row's name
+  desc: a folder of Settings, in its System section after Sleep, and the title of its screen: Battery Percentage and Battery Capacity; also About's row of the battery's level. The language's word for the iPod's battery; short, a row's name
   user: core
   <source>
     *: "Battery"
@@ -18878,7 +18878,7 @@
 </phrase>
 <phrase>
   id: LANG_ANGLED_COVER
-  desc: in the settings, under Display: whether Now Playing shows the cover turned away at an angle, as on an iPod classic
+  desc: a setting of Settings > Appearance > Theme, in a theme that has it: whether Now Playing shows the cover turned away at an angle, as on an iPod classic
   user: core
   <source>
     *: "Angled Cover"
@@ -18892,7 +18892,7 @@
 </phrase>
 <phrase>
   id: LANG_APPEARANCE
-  desc: a folder of Settings: all that changes the look. Theme's folder, the dark look and the title's rows first, then sections for the covers, the lists and Now Playing
+  desc: a folder of Settings: all that changes the look. Theme's folder, the dark look, the time in the title and the explicit badge first, then sections for the covers, the lists and Now Playing
   user: core
   <source>
     *: "Appearance"
@@ -19094,13 +19094,15 @@
 </phrase>
 <phrase>
   id: LANG_RETURN_TO_WPS
-  desc: a setting of Settings > Sleep: the menus and the lists go to Now Playing as the screen goes dark while music plays
+  desc: a setting of Settings > Sleep: the menus and the lists go to Now Playing as the screen goes dark while music plays. The iPod photo's (ipodcolor) shorter where the whole is cut short beside its widest value there
   user: core
   <source>
     *: "Return to Now Playing"
+    ipodcolor: "Back to Now Playing"
   </source>
   <dest>
     *: "Do „Teraz odtwarzane”"
+    ipodcolor: "Do odtwarzacza"
   </dest>
   <voice>
     *: ""
@@ -25598,7 +25600,7 @@
 </phrase>
 <phrase>
   id: LANG_HALF_STARS
-  desc: a setting of Settings, in its Music section, after Playback: On, the wheel in Now Playing's rating screen rates a song by half stars (3½, 4, 4½...); Off, by whole stars, as on a stock iPod. Either way a half star given on the Mac shows as it is. Named for the ratings, as it reads in Settings without Now Playing around it. Values Off and On, shown beside it on the row; the iPod photo's (ipodcolor) shorter where the whole is cut short beside Off there
+  desc: a setting of Settings, in its Music section, after Playback and, with the Radio Remote attached, Radio Region: On, the wheel in Now Playing's rating screen rates a song by half stars (3½, 4, 4½...); Off, by whole stars, as on a stock iPod. Either way a half star given on the Mac shows as it is. Named for the ratings, as it reads in Settings without Now Playing around it. Values Off and On, shown beside it on the row; the iPod photo's (ipodcolor) shorter where the whole is cut short beside Off there
   user: core
   <source>
     *: "Half-Star Ratings"
