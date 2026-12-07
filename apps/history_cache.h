@@ -63,6 +63,17 @@
      number (1 the first). Rows of 16, sorted: u64 dbid, u32 the
      database's count, u32 the counted plays logged then. Written whole at
      each snapshot, after macplays.dat.
+   - lastfm.dat "RWLF", head 32: count scrobbles, crc; u32 tracks, u32 the
+     pool's bytes, u32 the account (FNV-1a-32 of its name in lower case),
+     u32 0. Then a u32 crc_32() of each block: every 256 scrobbles, then
+     every 256 tracks, then every 4096 bytes of the pool; the scrobbles, 8
+     bytes, by time: u32 local start, u32 track; the tracks, 16 bytes: u32
+     artist, title, album (0 none), u32 0, into the pool; the pool, where
+     a name is written again rather than pointed to more than 16 KB back
+     (so the tracks' names, read in order, read each block once). Written
+     whole by the RockWheel app at a sync from the account's history
+     (rw-lastfm's import.rs, where the format is fixed); read as untrusted:
+     a block whose crc is wrong is left out, with what names it.
 
    Caches, made again whenever their stamp (state.dat) says their sources
    changed, and if missing or damaged:
@@ -74,12 +85,15 @@
      bytes, sorted: u32 the raw genre's offset in songs-names.dat, u16
      first member, u8 members, u8 flags (HISTORY_GENRE_*); values, 4 bytes:
      u16 shown genre, u8 how (enum genre_how), u8 0; members: u16 value.
-   - ratios.dat "RWRA", head 32: count songs, crc; u32 artists, u32 the
-     whole's ratio x 65536, u32 the logged plays learned from, u32 the year
-     learned. Songs, 8 bytes: u32 index, u16 ratio x 32768, u16 0; artists,
-     8 bytes, sorted: u32 artist key, u16 ratio x 32768, u16 0. The ratio
-     is of the time heard to the songs' length, for the plays the history
-     didn't log (report.md 4.3).
+   - ratios.dat "RWRA", version 2, head 48: count songs, crc; u32 artists,
+     u32 the whole's ratio x 65536, u32 the logged plays learned from, u32
+     the year learned, u32 Last.fm's ratio x 65536, u32 the iPod's own
+     scrobbles it was learned from, u32 0, u32 0. Songs, 8 bytes: u32
+     index, u16 ratio x 32768, u16 0; artists, 8 bytes, sorted: u32 artist
+     key, u16 ratio x 32768, u16 0. The ratio is of the time heard to the
+     songs' length, for the plays the history didn't log (report.md 4.3);
+     Last.fm's, of its scrobbles, which count at half a song or 4 minutes:
+     learned from the logged plays it has too.
    - state.dat "RWST", head HISTORY_STATE_HEAD: count years, crc; then the
      u32s at HISTORY_ST_*; then HISTORY_STATE_ROW bytes a year (u16 year,
      u16 flags, then u32s at HISTORY_SR_*). Written last by a build.
@@ -107,7 +121,6 @@
 #define HISTORY_STATE_FILE    HISTORY_DIR "/state.dat"
 #define HISTORY_ALLTIME_FILE  HISTORY_DIR "/alltime.dat"
 #define HISTORY_ART_ALL_FILE  HISTORY_DIR "/art-all.dat"
-/* Stage 5's Last.fm import, read by no build yet */
 #define HISTORY_LASTFM_FILE   HISTORY_DIR "/lastfm.dat"
 #define HISTORY_GENRE_TABLE   ROCKBOX_DIR "/genre-table.dat"
 
@@ -118,7 +131,8 @@
 #define HISTORY_SONG_SIZE     40
 #define HISTORY_SONG_FINDER   0x0001
 #define HISTORY_SONG_ON_IPOD  0x0002
-#define HISTORY_SONG_LASTFM   0x0004 /* stage 5's: known by Last.fm alone */
+#define HISTORY_SONG_LASTFM   0x0004 /* known by Last.fm alone: its id is
+                                        FNV-1a-64 of its names' keys */
 #define HISTORY_SONG_ALL_GENRES 0x0008 /* genre holds every value */
 #define HISTORY_SONG_NOT_MUSIC 0x0010 /* a podcast or an audiobook */
 
@@ -126,7 +140,7 @@
 #define HISTORY_GENRE_NONE      0x02 /* takes the artist's top genre */
 
 /* state.dat */
-#define HISTORY_STATE_HEAD    96
+#define HISTORY_STATE_HEAD    104
 #define HISTORY_ST_BUILT      16  /* the time the report was made */
 #define HISTORY_ST_CURRENT    20  /* the current year it was made for */
 #define HISTORY_ST_SONGS_CRC  24  /* songs.dat's crc and count */
@@ -148,6 +162,8 @@
 #define HISTORY_ST_ART_ALL    84  /* art-all.dat's stamp and size */
 #define HISTORY_ST_ART_ALL_SIZE 88
 #define HISTORY_ST_RATIOS     92  /* ratios.dat's crc */
+#define HISTORY_ST_LASTFM_SIZE 96 /* lastfm.dat's size and head crc */
+#define HISTORY_ST_LASTFM_CRC 100
 #define HISTORY_STATE_ROW     48
 #define HISTORY_SR_PLAYS_SIZE 4   /* plays-YYYY.dat's size and crc */
 #define HISTORY_SR_PLAYS_CRC  8
@@ -164,9 +180,10 @@
 #define HISTORY_YH_STAMP      16
 #define HISTORY_YH_YEAR       20  /* u16, 0 for All Time */
 #define HISTORY_YH_FLAGS      22  /* u16, HISTORY_YF_* */
-#define HISTORY_YH_SECONDS    24  /* heard, as logged */
+#define HISTORY_YH_SECONDS    24  /* heard, as logged; Last.fm's plays by
+                                     their length and ratio */
 #define HISTORY_YH_EST_SECONDS 28 /* the plays not logged: estimated */
-#define HISTORY_YH_PLAYS      32  /* counted, as logged */
+#define HISTORY_YH_PLAYS      32  /* counted, as logged, and Last.fm's */
 #define HISTORY_YH_SONGS      36
 #define HISTORY_YH_ARTISTS    40
 #define HISTORY_YH_NEW_ARTISTS 44 /* All Time: the years */

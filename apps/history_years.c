@@ -25,6 +25,9 @@
    - its time: its start, if in the year; else the dated record before it,
      else the one after, else none: it then counts in the totals and tops
      but in no bar (date_records());
+   - Last.fm's plays the history doesn't have (history_build.c): counted,
+     at their time, among the year's records after those of the same time;
+     seconds = length x Last.fm's ratio (year_records());
    - estimates: the Mac's plays at the year of their sync (mac_year()), and
      the plays a song had before the history knew it, spread from its date
      added to its last play, half of them in the first 30 days
@@ -205,22 +208,6 @@ static int mac_year(const uint8_t *row)
     return t ? hb_year_of(t) : 0;
 }
 
-/* A firstseen row's days, 0 if it has no date to spread from */
-static bool first_days(const uint8_t *row, uint32_t *d0, uint32_t *d1)
-{
-    const uint32_t seen = hb_le32(row + 8), added = hb_le32(row + 16);
-    const uint32_t last = hb_le32(row + 20);
-    const uint32_t start = added ? added : seen;
-    uint32_t end = last ? last : seen;
-    if (!start)
-        return false;
-    if (!end || end < start)
-        end = start;
-    *d0 = start / 86400;
-    *d1 = end / 86400;
-    return true;
-}
-
 static uint32_t overlap(uint32_t a, uint32_t b, uint32_t y0, uint32_t y1)
 {
     const uint32_t lo = MAX(a, y0), hi = MIN(b, y1);
@@ -234,7 +221,7 @@ static uint32_t first_milli(const uint8_t *row, int year)
 {
     uint32_t d0, d1;
     const uint32_t plays = hb_le32(row + 12);
-    if (!plays || !first_days(row, &d0, &d1))
+    if (!plays || !hb_first_days(row, &d0, &d1))
         return 0;
     const uint64_t total = (uint64_t)plays * 1000;
     const uint32_t n = d1 - d0 + 1;
@@ -267,25 +254,47 @@ static uint32_t first_song(uint32_t i)
 
 /* The plays file's records of a year, merged and dated, into rec_*: the
    music's. Every record dates its neighbours, music or not. */
+/* Last.fm's plays of the year, music only, into rec_* from lf_at on */
+static uint32_t lf_at, lf_n, lf_max;
+
+static void lf_rec(uint32_t t, uint32_t s, void *data)
+{
+    (void)data;
+    if (s >= n_songs || !music[s] || lf_n >= lf_max)
+        return;
+    const uint32_t len = song_len(s) ? song_len(s) : HB_UNKNOWN_LENGTH;
+    const uint32_t i = lf_at + lf_n++;
+    rec_song[i] = s;
+    rec_t[i] = t;
+    rec_heard[i] = (uint64_t)len * in->lastfm_ratio / 32768000u;
+    rec_cnt[i] = 1;
+}
+
 static bool year_records(int year, bool milestones)
 {
     n_rec = 0;
     const int yi = year - 2000;
     const uint8_t *data = yi >= 0 && yi < HB_YEARS_MAX ? in->plays[yi] : NULL;
+    const uint32_t nl = yi >= 0 && yi < HB_YEARS_MAX && in->lastfm_plays
+                        ? in->lastfm_plays[yi] : 0;
     if (!data || in->plays_size[yi] < HB_PLAYS_HEAD
         || hb_le32(data) != HISTORY_MAGIC('R','W','H','P'))
+        data = NULL;
+    if (!data && !nl)
         return true;
-    const uint32_t n = (in->plays_size[yi] - HB_PLAYS_HEAD) / HB_RECORD;
-    const uint8_t *r0 = data + HB_PLAYS_HEAD;
+    const uint32_t n = data ? (in->plays_size[yi] - HB_PLAYS_HEAD) / HB_RECORD
+                            : 0;
+    const uint8_t *r0 = data ? data + HB_PLAYS_HEAD : NULL;
     uint8_t *gone = hb_take(n + 1);
     uint32_t *m_key = hb_take((n + 1) * sizeof(uint32_t)); /* record index */
     uint32_t *m_start = hb_take((n + 1) * sizeof(uint32_t));
     uint32_t *m_heard = hb_take((n + 1) * sizeof(uint32_t));
     uint8_t *m_flags = hb_take(n + 1);
-    rec_song = hb_take((n + 1) * sizeof(uint32_t));
-    rec_t = hb_take((n + 1) * sizeof(uint32_t));
-    rec_heard = hb_take((n + 1) * sizeof(uint32_t));
-    rec_cnt = hb_take(n + 1);
+    /* and room for Last.fm's twice: read in after the merged ones' room */
+    rec_song = hb_take((n + nl * 2 + 1) * sizeof(uint32_t));
+    rec_t = hb_take((n + nl * 2 + 1) * sizeof(uint32_t));
+    rec_heard = hb_take((n + nl * 2 + 1) * sizeof(uint32_t));
+    rec_cnt = hb_take(n + nl * 2 + 1);
     if (!gone || !m_key || !m_start || !m_heard || !m_flags || !rec_song
         || !rec_t || !rec_heard || !rec_cnt)
         return false;
@@ -354,6 +363,41 @@ static bool year_records(int year, bool milestones)
         rec_cnt[n_rec] = (m_flags[i] & HISTORY_COUNTED) ? 1 : 0;
         n_rec++;
     }
+    /* Last.fm's, by time, past the room of both (n_rec <= n, lf_n <= nl),
+       then the two merged from the end: of the same time, the history's
+       first */
+    if (nl)
+    {
+        lf_at = n + nl;
+        lf_n = 0;
+        lf_max = nl;
+        if (!in->lastfm_each(year, lf_rec, NULL))
+            return false;
+        uint32_t i = n_rec, j = lf_n, w = n_rec + lf_n;
+        while (j)
+        {
+            const uint32_t l = lf_at + j - 1;
+            if (i && rec_t[i - 1] > rec_t[l])
+            {
+                i--;
+                w--;
+                rec_song[w] = rec_song[i];
+                rec_t[w] = rec_t[i];
+                rec_heard[w] = rec_heard[i];
+                rec_cnt[w] = rec_cnt[i];
+            }
+            else
+            {
+                j--;
+                w--;
+                rec_song[w] = rec_song[l];
+                rec_t[w] = rec_t[l];
+                rec_heard[w] = rec_heard[l];
+                rec_cnt[w] = rec_cnt[l];
+            }
+        }
+        n_rec += lf_n;
+    }
     if (!milestones)
         return true;
     /* the milestones, as the plays go */
@@ -391,8 +435,18 @@ static bool year_records(int year, bool milestones)
    the plays file, the Mac's plays, firstseen's, the songs it names (each
    one's entry, genres and ratio, and which song each record is), and the
    rest (the making's version, the year, whether it is the current one,
-   the genre table, songs.dat's beginning, Last.fm's: none yet) */
+   the genre table, songs.dat's beginning, Last.fm's plays and ratio) */
 #define TERMS 5
+static uint8_t *stamp_ref;
+
+static void lf_stamp(uint32_t t, uint32_t s, void *data)
+{
+    uint32_t *c = data;
+    *c = hb_crc32(hb_crc32(*c, t), s);
+    if (s < n_songs)
+        stamp_ref[s / 8] |= 1 << (s % 8);
+}
+
 static uint32_t year_stamp(int year, uint32_t prev, uint32_t *terms,
                            uint8_t *ref)
 {
@@ -435,7 +489,8 @@ static uint32_t year_stamp(int year, uint32_t prev, uint32_t *terms,
     {
         const uint8_t *row = in->first + i * 24;
         uint32_t d0, d1;
-        if (!first_use[i] || !hb_le32(row + 12) || !first_days(row, &d0, &d1)
+        if (!first_use[i] || !hb_le32(row + 12)
+            || !hb_first_days(row, &d0, &d1)
             || d1 < hb_days_before_year(year)
             || d0 >= hb_days_before_year(year + 1))
             continue;
@@ -445,6 +500,17 @@ static uint32_t year_stamp(int year, uint32_t prev, uint32_t *terms,
             ref[s / 8] |= 1 << (s % 8);
     }
     terms[2] = fc;
+    /* Last.fm's: none, as a year without */
+    uint32_t lc = 0;
+    const uint32_t nl = in->lastfm_plays ? in->lastfm_plays[yi] : 0;
+    if (nl)
+    {
+        uint32_t c = 0xffffffff;
+        stamp_ref = ref;
+        if (!in->lastfm_each(year, lf_stamp, &c))
+            c = 0;
+        lc = hb_crc32(hb_crc32(hb_crc32(0xffffffff, nl), in->lastfm_ratio), c);
+    }
     uint32_t sc = hb_crc32(0xffffffff, rc);
     for (uint32_t s = 0; s < n_songs; s++)
     {
@@ -464,7 +530,7 @@ static uint32_t year_stamp(int year, uint32_t prev, uint32_t *terms,
     x = hb_crc32(x, year == in->current);
     x = hb_crc32(x, in->table_crc);
     x = hb_crc32(x, in->created);
-    x = hb_crc32(x, 0); /* stage 5: Last.fm's scrobbles of the year */
+    x = hb_crc32(x, lc);
     terms[4] = x;
     uint32_t stamp = hb_crc32(0xffffffff, prev);
     for (int i = 0; i < TERMS; i++)
@@ -2383,7 +2449,7 @@ bool hb_years(struct hb_input *in_)
             if (!first || y_ < first) first = y_; \
             if (y_ > last) last = y_; } } while (0)
     for (int y = 0; y < HB_YEARS_MAX; y++)
-        if (in->plays[y])
+        if (in->plays[y] || (in->lastfm_plays && in->lastfm_plays[y]))
             RANGE(2000 + y);
     for (uint32_t i = 0; i < in->mac_rows; i++)
         RANGE(mac_year(in->mac + i * 24));
@@ -2391,7 +2457,8 @@ bool hb_years(struct hb_input *in_)
     {
         uint32_t d0, d1;
         const uint8_t *row = in->first + i * 24;
-        if (first_use[i] && hb_le32(row + 12) && first_days(row, &d0, &d1))
+        if (first_use[i] && hb_le32(row + 12)
+            && hb_first_days(row, &d0, &d1))
         {
             RANGE(hb_year_of(d0 * 86400));
             RANGE(hb_year_of(d1 * 86400));

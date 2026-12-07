@@ -112,6 +112,7 @@ void hb_top_release(size_t mark)
     arena_top = mark;
 }
 
+
 uint32_t hb_crc32(uint32_t crc, uint32_t v)
 {
     uint8_t b[4];
@@ -161,11 +162,12 @@ uint32_t hb_days_before_year(int year)
     return y * 365 + (y + 3) / 4 - (y + 99) / 100 + (y + 399) / 400;
 }
 
+static const uint16_t days_before_month[13] = {
+    0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365
+};
+
 void hb_date(uint32_t t, struct hb_date *d)
 {
-    static const uint16_t before[13] = {
-        0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365
-    };
     uint32_t days = t / 86400;
     d->hour = t % 86400 / 3600;
     d->wday = (days + 6) % 7;
@@ -176,10 +178,11 @@ void hb_date(uint32_t t, struct hb_date *d)
     d->yday = days - hb_days_before_year(y);
     int m = 0;
     const int l = leap(y) ? 1 : 0;
-    while (m < 11 && d->yday >= before[m + 1] + (m + 1 >= 2 ? l : 0))
+    while (m < 11
+           && d->yday >= days_before_month[m + 1] + (m + 1 >= 2 ? l : 0))
         m++;
     d->month = m;
-    d->day = d->yday - before[m] - (m >= 2 ? l : 0) + 1;
+    d->day = d->yday - days_before_month[m] - (m >= 2 ? l : 0) + 1;
 }
 
 int hb_year_of(uint32_t t)
@@ -187,6 +190,22 @@ int hb_year_of(uint32_t t)
     struct hb_date d;
     hb_date(t, &d);
     return d.year;
+}
+
+/* A time's month from 2000 (years since 2000 x 12 + 0-11), and a month's
+   first second */
+static int month_of(uint32_t t)
+{
+    struct hb_date d;
+    hb_date(t, &d);
+    return (d.year - 2000) * 12 + d.month;
+}
+
+static uint32_t month_start(int m)
+{
+    const int y = 2000 + m / 12;
+    return (hb_days_before_year(y) + days_before_month[m % 12]
+            + (m % 12 >= 2 && leap(y))) * 86400u;
 }
 
 void hb_head(uint8_t *data, size_t size, uint32_t magic, uint16_t version,
@@ -548,7 +567,8 @@ static void song_index_add(uint32_t s)
     const uint8_t *e = hb_song(&hb.songs, s);
     const uint64_t id = hb_le64(e + HB_S_ID);
     map_put(&hb.by_id, id, s, false);
-    if (!(hb_le16(e + HB_S_FLAGS) & HISTORY_SONG_FINDER))
+    if (!(hb_le16(e + HB_S_FLAGS)
+          & (HISTORY_SONG_FINDER | HISTORY_SONG_LASTFM)))
         map_put(&hb.by_hash, id, s, false);
     if (hb.path_hash[s])
         map_put(&hb.by_hash, hb.path_hash[s], s, false);
@@ -573,6 +593,13 @@ static void alias_add(uint64_t hash, uint32_t s)
     map_put(&hb.by_hash, hash, s, false);
     hb.songs_changed = true;
 }
+
+/* A build made again without Last.fm, after one that ran short of memory
+   with it (history_build()): songs.dat's songs from songs_keep on, and the
+   names from names_keep on that only they name, are Last.fm's own that the
+   one short made: left out, in memory too */
+static bool lf_left_out;
+static uint32_t songs_keep = UINT32_MAX, names_keep = UINT32_MAX;
 
 /* songs.dat and songs-names.dat into memory, room for more songs and
    names; false if short of memory. A songs.dat that isn't whole is
@@ -604,7 +631,8 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names)
             count = aliases = 0;
         }
     }
-    hb.cap = count + more_songs + 16;
+    const uint32_t keep = MIN(count, songs_keep);
+    hb.cap = keep + more_songs + 16;
     hb.cap_aliases = aliases + hb.cap;
     hb.songs.entries = hb_take((size_t)hb.cap * HISTORY_SONG_SIZE);
     hb.path_hash = hb_take(hb.cap * sizeof(uint64_t));
@@ -621,18 +649,31 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names)
     }
     if (fd >= 0)
     {
-        /* the rest through the end of the memory, then into place */
+        /* the rest through the end of the memory, then into place; the
+           songs not kept read only for the crc */
         const size_t rest = (size_t)aliases * 16 + (size_t)count * 4;
         const size_t mark = hb_mark();
         uint8_t *tail = hb_take(rest + 1);
-        const size_t entries = (size_t)count * HISTORY_SONG_SIZE;
-        have = tail && read(fd, hb.songs.entries, entries) == (ssize_t)entries
-               && read(fd, tail, rest) == (ssize_t)rest;
-        close(fd);
-        if (!tail)
+        uint8_t *skip = keep < count ? hb_take(4096) : tail;
+        if (!tail || !skip)
+        {
+            close(fd);
             return false;
+        }
+        const size_t entries = (size_t)keep * HISTORY_SONG_SIZE;
+        const size_t all = (size_t)count * HISTORY_SONG_SIZE;
         uint32_t crc = crc_32(head + 16, 16, 0xffffffff);
+        have = read(fd, hb.songs.entries, entries) == (ssize_t)entries;
         crc = crc_32(hb.songs.entries, entries, crc);
+        for (size_t at = entries; have && at < all;)
+        {
+            const size_t n = MIN(all - at, 4096u);
+            have = read(fd, skip, n) == (ssize_t)n;
+            crc = crc_32(skip, n, crc);
+            at += n;
+        }
+        have = have && read(fd, tail, rest) == (ssize_t)rest;
+        close(fd);
         crc = crc_32(tail, rest, crc);
         have = have && crc == hb_le32(head + 12);
         if (have)
@@ -647,7 +688,7 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names)
                 hb.aliases[i].index = hb_le32(tail + i * 16 + 8);
             }
             const uint8_t *g = tail + (size_t)aliases * 16;
-            for (uint32_t i = 0; i < count; i++)
+            for (uint32_t i = 0; i < keep; i++)
                 hb.genre_crc[i] = hb_le32(g + i * 4);
         }
         hb_release(mark);
@@ -657,12 +698,29 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names)
         health_note("history: songs.dat damaged, begun again");
         count = aliases = 0;
     }
+    const bool cut_short = count > songs_keep;
+    if (cut_short)
+    {
+        count = songs_keep;
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < aliases; i++)
+            if (hb.aliases[i].index < count)
+                hb.aliases[kept++] = hb.aliases[i];
+        aliases = kept;
+    }
     hb.songs.count = count;
     hb.n_aliases = aliases;
     memset(hb.seen, 0, hb.cap);
     memset(hb.read_tags, 0, hb.cap);
 
-    /* the names: as far as songs.dat names them */
+    /* the names: as far as songs.dat names them, less those after
+       names_keep if no song kept names one */
+    bool names_cut = count && names_keep < names_used;
+    for (uint32_t s = 0; names_cut && s < count; s++)
+        for (int f = HB_S_TITLE; names_cut && f <= HB_S_PATH; f += 4)
+            names_cut = hb_le32(hb_song(&hb.songs, s) + f) < names_keep;
+    if (names_cut)
+        names_used = names_keep;
     hb.names_cap = names_used + more_names + 1;
     uint8_t *names = hb_take(hb.names_cap);
     if (!names)
@@ -698,7 +756,7 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names)
     hb.names_on_disk = names_used;
     if (!hb.songs.created)
         hb.songs.created = hb.now ? hb.now : 1;
-    hb.songs_changed = false;
+    hb.songs_changed = cut_short || names_cut;
 
     /* the index by id and by path */
     if (!map_init(&hb.by_id, hb.cap) || !map_init(&hb.by_hash, hb.cap_aliases))
@@ -1015,12 +1073,18 @@ static bool sources_load(void)
     return true;
 }
 
+/* Last.fm's tracks no song has yet, while the database's pass runs: an
+   entry of the same names is taken as a song (below) */
+static bool lf_probing;
+static bool lf_probe_hit(const char *artist, const char *title);
+
 /* The database's pass: each entry's id, and what is done with it */
 static struct
 {
     uint32_t song;               /* its song, HB_NO_SONG for a new one */
     uint64_t id;
     bool finder;
+    bool probe;                  /* wanted only for its names */
 } cur;
 
 static bool want(struct tagcache_history_entry *e, void *data)
@@ -1030,6 +1094,7 @@ static bool want(struct tagcache_history_entry *e, void *data)
     cur.id = dbid ? dbid : e->hash;
     cur.finder = dbid != 0;
     cur.song = song_of_id(cur.id);
+    cur.probe = false;
     const uint32_t k = map_get(&hb.key_map, e->hash);
     const bool key_open = k != HB_NO_SONG && hb.key_song[k] == HB_NO_SONG;
     if (hb.phase_a)
@@ -1081,7 +1146,9 @@ static bool want(struct tagcache_history_entry *e, void *data)
             c->last = e->lastplayed;
         }
     }
-    return need;
+    /* its names, for a Last.fm track of the same */
+    cur.probe = !need && lf_probing;
+    return need || cur.probe;
 }
 
 static uint16_t song_flags(const struct tagcache_history_entry *e, bool finder)
@@ -1106,7 +1173,8 @@ static void take(struct tagcache_history_entry *e, void *data)
     const uint32_t k = map_get(&hb.key_map, e->hash);
     if (cur.song == HB_NO_SONG)
     {
-        if (hb.songs.count >= hb.cap || hb_short)
+        if (hb.songs.count >= hb.cap || hb_short
+            || (cur.probe && !lf_probe_hit(e->artist, e->title)))
             return;
         const uint32_t s = hb.songs.count++;
         uint8_t *w = song_w(s);
@@ -1606,6 +1674,1337 @@ static bool genres_make(uint32_t *table_crc)
     return true;
 }
 
+/* Last.fm's scrobbles: lastfm.dat (history_cache.h), written by the app at
+   a sync, read as untrusted. Its scrobbles are read a block at a time
+   through a small buffer, never whole; with the file's crc wrong, only the
+   blocks whose own crc is right are read, and only the tracks whose names
+   are all in such blocks. A scrobble counts in its year if
+   - its track names a song: one of the library's of the same artist and
+     title, keyed as lf_fold() has them (the album, then the iPod, telling
+     several apart), else a song of Last.fm's own (HISTORY_SONG_LASTFM,
+     whose id is the names' key), made here;
+   - it isn't this iPod's own: the history logged no play of the same song
+     within LF_NEAR seconds of it (one scrobble a play);
+   - it is not from a year left out, short of memory (lf_needs()).
+   Its time heard is the song's length times Last.fm's ratio, learned from
+   the iPod's own scrobbles (ratios_make()). The estimates of the Mac's
+   plays and of those before the history knew a song lose the scrobbles of
+   the same song in their span: the same plays, counted once. */
+#define LF_HEAD      32
+#define LF_SBLOCK    256         /* scrobbles a block */
+#define LF_TBLOCK    256         /* tracks a block */
+#define LF_PBLOCK    4096        /* bytes of the pool a block */
+#define LF_NEAR      600         /* this iPod's own: a logged play this near */
+#define LF_END       (36525u * 86400u) /* 2100-01-01: past HB_YEARS_MAX */
+#define FNV64_START  0xcbf29ce484222325ull
+#define FNV64_PRIME  0x100000001b3ull
+/* The memory plan (bytes, measured in the sim with room to spare).
+   songs.dat is loaded with room for a song more for each of the database's
+   entries, which Last.fm's own share; or, if more, for as many of
+   lastfm.dat's tracks as the memory allows (lf_slots()): what is left once
+   each song and entry of the library has LF_LIB_COST, at LF_SLOT_COST a
+   song. After the database's pass, a song costs the rest of the build
+   LF_SONG_COST (the years' arrays above all), a new artist or album of
+   Last.fm's own songs LF_NX_COST and 4 a year since 2000 (the years'
+   tables of artists), a play of the largest year LF_PLAY_COST, and the
+   rest LF_REST_COST: beyond what is left, the oldest months of Last.fm
+   are left out (lf_needs()). What lastfm.dat itself takes while it is read
+   is limited to a quarter of the memory (lf_open()); while the songs are
+   matched, a track's keys take LF_KEY_COST (30, and 8 for its probe key
+   in the pass or its place sorted by id after it, when the songs' maps are
+   given back), its names are read again when needed, and the tracks whose
+   keys don't fit beside LF_PASS_ROOM and the songs' maps (LF_INDEX_COST a
+   song) are left out, the oldest months first (lf_keys_load()). Months, not years: a year too large for the memory
+   still has its newest months. */
+#define LF_LIB_COST    480
+#define LF_SLOT_COST   640
+#define LF_SONG_COST   176
+#define LF_NX_COST     72
+#define LF_PLAY_COST   28
+#define LF_REST_COST   (1024 * 1024)
+#define LF_NAME_BYTES  64            /* a song's names, kept room for */
+#define LF_KEY_COST    38
+#define LF_INDEX_COST  84
+#define LF_PASS_ROOM   (256 * 1024)
+#define LF_PCACHE      8             /* blocks of the pool kept read: twice
+                                        the 16 KB a name points back */
+#define LF_NAME_MAX    1024          /* a name this long: as unreadable */
+#define LF_MONTHS      (HB_YEARS_MAX * 12) /* months from 2000 */
+#define LF_NO_MONTH    0xffff
+
+static struct
+{
+    bool on;                     /* a file whose head was right */
+    bool whole;                  /* its crc right: every block too */
+    uint32_t size, crc;          /* the file's size and head crc */
+    uint32_t count, tracks, pool_size;
+    uint32_t n_sb, n_tb, n_pb;
+    uint32_t at_scr, at_trk, at_pool;
+    uint32_t t_end;              /* scrobbles from this time on left out */
+    uint32_t cutoff;             /* and before this one (lf_needs()) */
+    uint32_t *crcs;              /* each block's */
+    /* the scrobbles' blocks: read right, their first and last time */
+    uint8_t *sb_ok;
+    uint32_t *sb_first, *sb_last;
+    uint8_t *buf;                /* a block of scrobbles */
+    uint8_t *dup;                /* this iPod's own, a bit each */
+    uint32_t *trk_song;          /* each track's song, HB_NO_SONG none */
+    /* while the songs are matched, at the top: each track's newest month
+       (month_of(); LF_NO_MONTH none, or left out), and the keys of the
+       tracks kept, in the tracks' order: the track, its id and the id
+       without what versions add, its album's key, its artist's (for the
+       estimate) and its names' bytes */
+    uint16_t *trk_month;
+    uint32_t n_keys;
+    uint32_t *k_trk, *k_album, *k_artist;
+    uint64_t *k_id, *k_base;
+    uint16_t *k_names;
+    int key_cut;                 /* the oldest month of the tracks kept */
+    /* what reads names again: each block of the tracks and of the pool,
+       0 not read yet, 1 right, 2 not; a block of tracks and LF_PCACHE of
+       the pool, kept read; three names of LF_NAME_MAX */
+    uint8_t *tb_state, *pb_state, *tblock, *pcache;
+    uint32_t tb_at, pc_block[LF_PCACHE], pc_age[LF_PCACHE], pc_clock;
+    char *names;
+    uint32_t year_plays[HB_YEARS_MAX]; /* counted, each year's */
+    uint32_t pairs;              /* the iPod's own, matched to its plays */
+    uint64_t pair_heard, pair_len; /* their logged time and length, ms */
+    uint16_t ratio;              /* Last.fm's, x 32768 */
+    size_t tracks_top, probe_top; /* the marks of the tracks' and the
+                                     probe's memory */
+    bool db_changed;             /* the database, since the last build */
+    uint32_t made;               /* Last.fm's own songs made by this build */
+    uint32_t songs_before;       /* the songs and the names' pool */
+    uint32_t names_before;       /* before they were made */
+    bool took_part;              /* read, for this build */
+} lf;
+
+/* A name's key, into h (FNV-1a-64): ASCII letters in lower case, digits,
+   other bytes (UTF-8) as they are, "&" as "and", the rest (spaces,
+   punctuation) left out; every byte, letters in lower case, if that
+   leaves nothing */
+static uint64_t lf_fold(uint64_t h, const char *s, size_t len)
+{
+    uint64_t k = h;
+    bool kept = false;
+    for (size_t i = 0; i < len; i++)
+    {
+        unsigned char c = s[i];
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        if (c == '&')
+        {
+            k = (k ^ 'a') * FNV64_PRIME;
+            k = (k ^ 'n') * FNV64_PRIME;
+            k = (k ^ 'd') * FNV64_PRIME;
+        }
+        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 0x80)
+            k = (k ^ c) * FNV64_PRIME;
+        else
+            continue;
+        kept = true;
+    }
+    if (kept)
+        return k;
+    for (size_t i = 0; i < len; i++)
+    {
+        unsigned char c = s[i];
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        h = (h ^ c) * FNV64_PRIME;
+    }
+    return h;
+}
+
+/* Where a word starts at s + i, letters in either case, followed by a
+   space, a full stop or the end */
+static bool lf_word(const char *s, size_t i, size_t len, const char *w)
+{
+    size_t n = strlen(w);
+    if (i + n > len || strncasecmp(s + i, w, n))
+        return false;
+    return i + n == len || s[i + n] == ' ' || s[i + n] == '.';
+}
+
+/* A name without what versions add: from a bracket, " - ", or "feat.",
+   "ft." or "featuring" on (title), or from those words alone (artist) */
+static size_t lf_base_len(const char *s, bool title)
+{
+    const size_t len = strlen(s);
+    for (size_t i = 1; i < len; i++)
+    {
+        if (title && (s[i] == '(' || s[i] == '['))
+            return i;
+        if (s[i - 1] != ' ')
+            continue;
+        if ((title && s[i] == '-' && i + 1 < len && s[i + 1] == ' ')
+            || lf_word(s, i, len, "feat") || lf_word(s, i, len, "ft")
+            || lf_word(s, i, len, "featuring"))
+            return i;
+    }
+    return len;
+}
+
+/* The key of an artist and title: Last.fm's own song's id (report.md
+   5.6), and their key without what versions add */
+static uint64_t lf_id(const char *artist, const char *title, bool base)
+{
+    uint64_t h = lf_fold(FNV64_START, artist,
+                         base ? lf_base_len(artist, false) : strlen(artist));
+    h = (h ^ 0) * FNV64_PRIME;
+    h = lf_fold(h, title, base ? lf_base_len(title, true) : strlen(title));
+    return h ? h : 1;
+}
+
+static uint32_t lf_album_key(const char *album)
+{
+    if (!*album)
+        return 0;
+    const uint64_t h = lf_fold(FNV64_START, album, strlen(album));
+    return (uint32_t)(h ^ (h >> 32)) | 1;
+}
+
+/* a map at the top of the memory, for what is given back with it */
+static bool map_init_top(struct map *m, uint32_t want)
+{
+    uint32_t size = 64;
+    while (size / 10 * 7 < want + 1)
+        size <<= 1;
+    m->keys = hb_take_top(size * sizeof(uint64_t));
+    m->vals = hb_take_top(size * sizeof(uint32_t));
+    if (!m->keys || !m->vals)
+        return false;
+    memset(m->keys, 0, size * sizeof(uint64_t));
+    m->mask = size - 1;
+    m->used = 0;
+    return true;
+}
+
+static bool lf_read(int fd, uint32_t at, void *buf, size_t size)
+{
+    return lseek(fd, at, SEEK_SET) == (off_t)at
+           && read(fd, buf, size) == (ssize_t)size;
+}
+
+/* A scrobble of a block that can be read: in the years, of a track there
+   is, not before the one before it in the block (prev) */
+static bool lf_kept(uint32_t t, uint32_t track, uint32_t *prev)
+{
+    if (!t || t >= lf.t_end || track >= lf.tracks || t < *prev)
+        return false;
+    *prev = t;
+    return true;
+}
+
+/* Block b's scrobbles into lf.buf: how many */
+static uint32_t lf_block(int fd, uint32_t b)
+{
+    const uint32_t n = MIN(LF_SBLOCK, lf.count - b * LF_SBLOCK);
+    return lf_read(fd, lf.at_scr + b * LF_SBLOCK * 8, lf.buf, n * 8) ? n : 0;
+}
+
+static void lf_off(const char *why)
+{
+    lf.on = false;
+    health_note("history: Last.fm left out, %s", why);
+}
+
+/* The file's head and blocks: what can be read of it, each block's times,
+   in memory kept for the build. Last.fm is left out, with a note, if the
+   file can't be read or takes too much of the memory. */
+static void lf_open(void)
+{
+    memset(&lf, 0, sizeof(lf));
+    lf.t_end = hb.now ? hb_days_before_year(hb.now_year + 1) * 86400u
+                      : LF_END;
+    if (lf.t_end > LF_END)
+        lf.t_end = LF_END;
+    int fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    uint8_t head[LF_HEAD];
+    const off_t size = ffilesize(fd);
+    lf.size = size > 0 ? size : 0;
+    const bool got = size >= 16 && read(fd, head, LF_HEAD) >= 16;
+    lf.crc = got ? hb_le32(head + 12) : 0;
+    if (lf_left_out)
+    {
+        /* its size and crc kept in the state: not tried again until it
+           changes */
+        close(fd);
+        return;
+    }
+    bool ok = got && size >= LF_HEAD
+              && hb_le32(head) == HISTORY_MAGIC('R','W','L','F')
+              && hb_le16(head + 4) == 1 && hb_le16(head + 6) == LF_HEAD;
+    if (ok)
+    {
+        lf.count = hb_le32(head + 8);
+        lf.tracks = hb_le32(head + 16);
+        lf.pool_size = hb_le32(head + 20);
+        lf.n_sb = (lf.count + LF_SBLOCK - 1) / LF_SBLOCK;
+        lf.n_tb = (lf.tracks + LF_TBLOCK - 1) / LF_TBLOCK;
+        lf.n_pb = (lf.pool_size + LF_PBLOCK - 1) / LF_PBLOCK;
+        const uint64_t want = LF_HEAD
+            + 4 * ((uint64_t)lf.n_sb + lf.n_tb + lf.n_pb)
+            + 8 * (uint64_t)lf.count + 16 * (uint64_t)lf.tracks
+            + lf.pool_size;
+        ok = lf.pool_size && want == (uint64_t)size;
+    }
+    if (!ok)
+    {
+        close(fd);
+        if (lf.size)
+            lf_off("lastfm.dat unreadable");
+        return;
+    }
+    const uint32_t blocks = lf.n_sb + lf.n_tb + lf.n_pb;
+    const uint64_t takes = (uint64_t)blocks * 4 + lf.n_sb * 9ull
+                           + lf.count / 8 + lf.tracks * 4ull + LF_SBLOCK * 8
+                           + 128;
+    if (takes > arena_size / 4)
+    {
+        close(fd);
+        lf_off("lastfm.dat too large");
+        return;
+    }
+    lf.at_scr = LF_HEAD + blocks * 4;
+    lf.at_trk = lf.at_scr + lf.count * 8;
+    lf.at_pool = lf.at_trk + lf.tracks * 16;
+    const size_t mark = hb_mark(), top = hb_top_mark();
+    lf.crcs = hb_take(blocks * 4 + 4);
+    lf.sb_ok = hb_take(lf.n_sb + 1);
+    lf.sb_first = hb_take(lf.n_sb * 4 + 4);
+    lf.sb_last = hb_take(lf.n_sb * 4 + 4);
+    lf.buf = hb_take(LF_SBLOCK * 8);
+    lf.dup = hb_take(lf.count / 8 + 1);
+    lf.trk_song = hb_take(lf.tracks * 4 + 4);
+    uint8_t *cbuf = hb_take_top(4096);
+    if (!lf.crcs || !lf.sb_ok || !lf.sb_first || !lf.sb_last || !lf.buf
+        || !lf.dup || !lf.trk_song || !cbuf)
+    {
+        close(fd);
+        hb_release(mark);
+        hb_top_release(top);
+        hb_short = false;
+        lf_off("short of memory");
+        return;
+    }
+    memset(lf.dup, 0, lf.count / 8 + 1);
+    memset(lf.trk_song, 0xff, lf.tracks * 4 + 4);
+    /* the whole's crc, and each block's */
+    uint32_t crc = crc_32(head + 16, 16, 0xffffffff);
+    for (uint32_t at = LF_HEAD; ok && at < lf.size;)
+    {
+        const uint32_t n = MIN(4096u, lf.size - at);
+        ok = read(fd, cbuf, n) == (ssize_t)n;
+        crc = crc_32(cbuf, n, crc);
+        at += n;
+    }
+    hb_top_release(top);
+    lf.whole = ok && crc == lf.crc;
+    ok = ok && lf_read(fd, LF_HEAD, lf.crcs, blocks * 4);
+    for (uint32_t i = 0; ok && i < blocks; i++)
+        lf.crcs[i] = hb_le32((uint8_t *)&lf.crcs[i]);
+    /* the scrobbles' blocks: their times, and theirs in order */
+    uint32_t last = 0;
+    for (uint32_t b = 0; ok && b < lf.n_sb; b++)
+    {
+        const uint32_t n = lf_block(fd, b);
+        bool good = n && (lf.whole
+                          || crc_32(lf.buf, n * 8, 0xffffffff) == lf.crcs[b]);
+        uint32_t prev = 0, first = 0;
+        for (uint32_t i = 0; good && i < n; i++)
+        {
+            const uint8_t *r = lf.buf + i * 8;
+            if (lf_kept(hb_le32(r), hb_le32(r + 4), &prev) && !first)
+                first = prev;
+        }
+        good = good && first && first >= last;
+        lf.sb_ok[b] = good;
+        lf.sb_first[b] = good ? first : 0;
+        lf.sb_last[b] = good ? prev : 0;
+        if (good)
+            last = prev;
+        if ((b & 31) == 31)
+            yield();
+    }
+    close(fd);
+    if (!ok)
+    {
+        hb_release(mark);
+        lf_off("lastfm.dat unreadable");
+        return;
+    }
+    lf.on = lf.took_part = true;
+    if (!lf.whole)
+        health_note("history: lastfm.dat damaged, its whole blocks read");
+}
+
+/* The room songs.dat is loaded with for Last.fm's own songs beyond the
+   entries', and for their names: as many of the tracks as fit what is left
+   of the memory once the library has its part, less the entries' */
+static uint32_t lf_slots(uint32_t entries, uint32_t *names)
+{
+    *names = 0;
+    if (!lf.on || lf.tracks <= entries)
+        return 0;
+    uint32_t count = 0;
+    uint8_t head[32];
+    int fd = open(HISTORY_SONGS_FILE, O_RDONLY);
+    if (fd >= 0)
+    {
+        if (read(fd, head, 32) == 32
+            && hb_le32(head) == HISTORY_MAGIC('R','W','S','G'))
+            count = hb_le32(head + 8);
+        close(fd);
+    }
+    const uint64_t lib = ((uint64_t)count + entries) * LF_LIB_COST
+                         + LF_REST_COST;
+    const uint64_t room = arena_size - arena_used;
+    const uint64_t slots = room > lib ? (room - lib) / LF_SLOT_COST : 0;
+    const uint32_t n = MIN(slots, (uint64_t)lf.tracks) > entries
+                       ? MIN(slots, (uint64_t)lf.tracks) - entries : 0;
+    *names = MIN((uint64_t)n * LF_NAME_BYTES, (uint64_t)lf.pool_size);
+    return n;
+}
+
+/* Block b of the pool, read and checked: NULL if it can't be read right */
+static const uint8_t *lf_pool_block(int fd, uint32_t b)
+{
+    if (b >= lf.n_pb || lf.pb_state[b] == 2)
+        return NULL;
+    int old = 0;
+    for (int k = 0; k < LF_PCACHE; k++)
+    {
+        if (lf.pc_block[k] == b)
+        {
+            lf.pc_age[k] = ++lf.pc_clock;
+            return lf.pcache + k * LF_PBLOCK;
+        }
+        if (lf.pc_age[k] < lf.pc_age[old])
+            old = k;
+    }
+    uint8_t *p = lf.pcache + old * LF_PBLOCK;
+    const uint32_t n = MIN(LF_PBLOCK, lf.pool_size - b * LF_PBLOCK);
+    const bool ok = lf_read(fd, lf.at_pool + b * LF_PBLOCK, p, n)
+        && (lf.whole || lf.pb_state[b] == 1
+            || crc_32(p, n, 0xffffffff) == lf.crcs[lf.n_sb + lf.n_tb + b]);
+    lf.pb_state[b] = ok ? 1 : 2;
+    lf.pc_block[old] = ok ? b : UINT32_MAX;
+    lf.pc_age[old] = ok ? ++lf.pc_clock : 0;
+    return ok ? p : NULL;
+}
+
+/* The pool's string at off into buf (LF_NAME_MAX): its length, or -1 if
+   it isn't whole in blocks that can be read, or is that long */
+static int lf_name(int fd, uint32_t off, char *buf)
+{
+    int len = 0;
+    buf[0] = 0;
+    if (!off)
+        return 0;
+    while (off < lf.pool_size)
+    {
+        const uint8_t *p = lf_pool_block(fd, off / LF_PBLOCK);
+        if (!p)
+            return -1;
+        const uint32_t end = MIN((off / LF_PBLOCK + 1) * LF_PBLOCK,
+                                 lf.pool_size);
+        for (; off < end; off++)
+        {
+            if (len == LF_NAME_MAX)
+                return -1;
+            buf[len] = p[off % LF_PBLOCK];
+            if (!buf[len])
+                return len;
+            len++;
+        }
+    }
+    return -1;
+}
+
+/* Track i's names into lf.names (artist, title, album, LF_NAME_MAX
+   apart): false if its block can't be read right, or its artist or title
+   can't be read or is empty; an album that can't be read as none */
+static bool lf_names_of(int fd, uint32_t i)
+{
+    const uint32_t b = i / LF_TBLOCK;
+    if (lf.tb_state[b] == 2)
+        return false;
+    if (lf.tb_at != b)
+    {
+        const uint32_t n = MIN(LF_TBLOCK, lf.tracks - b * LF_TBLOCK);
+        const bool ok = lf_read(fd, lf.at_trk + b * LF_TBLOCK * 16, lf.tblock,
+                                n * 16)
+            && (lf.whole || lf.tb_state[b] == 1
+                || crc_32(lf.tblock, n * 16, 0xffffffff)
+                   == lf.crcs[lf.n_sb + b]);
+        lf.tb_state[b] = ok ? 1 : 2;
+        lf.tb_at = ok ? b : UINT32_MAX;
+        if (!ok)
+            return false;
+    }
+    const uint8_t *t = lf.tblock + (i % LF_TBLOCK) * 16;
+    char *artist = lf.names, *title = artist + LF_NAME_MAX;
+    char *album = title + LF_NAME_MAX;
+    if (lf_name(fd, hb_le32(t), artist) <= 0
+        || lf_name(fd, hb_le32(t + 4), title) <= 0)
+        return false;
+    if (lf_name(fd, hb_le32(t + 8), album) < 0)
+        album[0] = 0;
+    return true;
+}
+
+/* Until the songs are matched, at the top: each track's newest month, and
+   the keys of the tracks of the newest months that fit (LF_KEY_COST a
+   track) beside the songs' maps and the pass, the names read a block at a
+   time. False if short of memory for that. */
+static bool lf_keys_load(void)
+{
+    const uint32_t nt = lf.tracks;
+    lf.trk_month = hb_take_top((size_t)nt * 2 + 2);
+    lf.tb_state = hb_take_top(lf.n_tb + 1);
+    lf.pb_state = hb_take_top(lf.n_pb + 1);
+    lf.tblock = hb_take_top(LF_TBLOCK * 16);
+    lf.pcache = hb_take_top(LF_PCACHE * LF_PBLOCK);
+    lf.names = hb_take_top(3 * LF_NAME_MAX);
+    if (!lf.trk_month || !lf.tb_state || !lf.pb_state || !lf.tblock
+        || !lf.pcache || !lf.names)
+        return false;
+    memset(lf.trk_month, 0xff, (size_t)nt * 2 + 2);
+    memset(lf.tb_state, 0, lf.n_tb + 1);
+    memset(lf.pb_state, 0, lf.n_pb + 1);
+    for (int k = 0; k < LF_PCACHE; k++)
+    {
+        lf.pc_block[k] = UINT32_MAX;
+        lf.pc_age[k] = 0;
+    }
+    lf.tb_at = UINT32_MAX;
+    lf.n_keys = 0;
+    int fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    if (fd < 0)
+    {
+        lf_off("lastfm.dat unreadable");
+        return true;
+    }
+    /* each track's newest month, and the tracks of each */
+    const size_t mark = hb_mark();
+    uint32_t *per_month = hb_take(LF_MONTHS * 4);
+    if (!per_month)
+    {
+        close(fd);
+        return false;
+    }
+    memset(per_month, 0, LF_MONTHS * 4);
+    for (uint32_t b = 0; b < lf.n_sb; b++)
+    {
+        if (!lf.sb_ok[b])
+            continue;
+        const uint32_t n = lf_block(fd, b);
+        if (!n)
+        {
+            close(fd);
+            hb_release(mark);
+            lf_off("lastfm.dat unreadable");
+            return true;
+        }
+        uint32_t prev = 0;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const uint32_t t = hb_le32(lf.buf + i * 8);
+            const uint32_t trk = hb_le32(lf.buf + i * 8 + 4);
+            if (!lf_kept(t, trk, &prev))
+                continue;
+            const int m = month_of(t);
+            if (lf.trk_month[trk] == LF_NO_MONTH || lf.trk_month[trk] < m)
+                lf.trk_month[trk] = m;
+        }
+        if ((b & 31) == 31)
+            yield();
+    }
+    for (uint32_t i = 0; i < nt; i++)
+        if (lf.trk_month[i] != LF_NO_MONTH)
+            per_month[lf.trk_month[i]]++;
+    /* the newest months whose tracks' keys fit */
+    const uint64_t index = ((uint64_t)hb.songs.count + hb.songs.count / 4)
+                           * LF_INDEX_COST + LF_PASS_ROOM;
+    const uint64_t avail = arena_top - arena_used;
+    const uint64_t room = avail > index ? avail - index : 0;
+    uint64_t keys = 0;
+    int cut = LF_MONTHS;
+    bool any = false;
+    for (int m = LF_MONTHS; m-- > 0;)
+    {
+        if (!per_month[m])
+            continue;
+        any = true;
+        if ((keys + per_month[m]) * LF_KEY_COST > room)
+            break;
+        keys += per_month[m];
+        cut = m;
+    }
+    bool older = false;
+    for (int m = 0; m < cut && !older; m++)
+        older = per_month[m];
+    hb_release(mark);
+    if (any && cut == LF_MONTHS)
+    {
+        close(fd);
+        lf_off("short of memory");
+        return true;
+    }
+    lf.key_cut = cut;
+    if (older)
+        health_note("history: Last.fm's tracks before %d-%02d left out, "
+                    "short of memory", 2000 + cut / 12, cut % 12 + 1);
+    lf.k_trk = hb_take_top((size_t)keys * 4 + 4);
+    lf.k_album = hb_take_top((size_t)keys * 4 + 4);
+    lf.k_artist = hb_take_top((size_t)keys * 4 + 4);
+    lf.k_id = hb_take_top((size_t)keys * 8 + 8);
+    lf.k_base = hb_take_top((size_t)keys * 8 + 8);
+    lf.k_names = hb_take_top((size_t)keys * 2 + 2);
+    if (!lf.k_trk || !lf.k_album || !lf.k_artist || !lf.k_id || !lf.k_base
+        || !lf.k_names)
+    {
+        close(fd);
+        return false;
+    }
+    /* their keys, the names read once */
+    for (uint32_t i = 0; i < nt; i++)
+    {
+        if (lf.trk_month[i] == LF_NO_MONTH || lf.trk_month[i] < cut
+            || !lf_names_of(fd, i))
+        {
+            lf.trk_month[i] = LF_NO_MONTH;
+            continue;
+        }
+        const char *a = lf.names, *t = a + LF_NAME_MAX;
+        const char *al = t + LF_NAME_MAX;
+        const uint32_t k = lf.n_keys++;
+        lf.k_trk[k] = i;
+        lf.k_id[k] = lf_id(a, t, false);
+        lf.k_base[k] = lf_id(a, t, true);
+        lf.k_album[k] = lf_album_key(al);
+        lf.k_artist[k] = (uint32_t)lf_fold(FNV64_START, a, strlen(a));
+        lf.k_names[k] = MIN(strlen(a) + strlen(t) + strlen(al) + 3, 65535u);
+        if ((i & 255) == 255)
+            yield();
+    }
+    close(fd);
+    return true;
+}
+
+/* The library's songs by their keys (not Last.fm's own), at the top: the
+   first of each key, and the next of the same */
+static struct map lf_exact, lf_base;
+static uint32_t *lf_next_exact, *lf_next_base, *lf_song_album;
+
+static bool lf_songs_index(void)
+{
+    const uint32_t n = hb.songs.count;
+    lf_next_exact = hb_take_top((size_t)n * 4 + 4);
+    lf_next_base = hb_take_top((size_t)n * 4 + 4);
+    lf_song_album = hb_take_top((size_t)n * 4 + 4);
+    if (!lf_next_exact || !lf_next_base || !lf_song_album
+        || !map_init_top(&lf_exact, n) || !map_init_top(&lf_base, n))
+        return false;
+    for (uint32_t s = n; s-- > 0;)
+    {
+        const uint8_t *e = hb_song(&hb.songs, s);
+        lf_next_exact[s] = lf_next_base[s] = HB_NO_SONG;
+        if (hb_le16(e + HB_S_FLAGS) & HISTORY_SONG_LASTFM)
+            continue;
+        const char *artist = hb_name(&hb.songs, hb_le32(e + HB_S_ARTIST));
+        const char *title = hb_name(&hb.songs, hb_le32(e + HB_S_TITLE));
+        lf_song_album[s] =
+            lf_album_key(hb_name(&hb.songs, hb_le32(e + HB_S_ALBUM)));
+        const uint64_t id = lf_id(artist, title, false);
+        const uint64_t base = lf_id(artist, title, true);
+        lf_next_exact[s] = map_get(&lf_exact, id);
+        lf_next_base[s] = map_get(&lf_base, base);
+        map_put(&lf_exact, id, s, true);
+        map_put(&lf_base, base, s, true);
+        if ((s & 255) == 0)
+            yield();
+    }
+    return true;
+}
+
+/* Of the songs of a key, the one of the track's album, then one on the
+   iPod, then the first */
+static uint32_t lf_pick(uint32_t s, const uint32_t *next, uint32_t album)
+{
+    uint32_t best = HB_NO_SONG;
+    int best_score = -1;
+    for (; s != HB_NO_SONG; s = next[s])
+    {
+        const int score = (album && lf_song_album[s] == album ? 2 : 0)
+            + ((hb_le16(hb_song(&hb.songs, s) + HB_S_FLAGS)
+                & HISTORY_SONG_ON_IPOD) ? 1 : 0);
+        if (score > best_score)
+        {
+            best = s;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
+/* Each track's song: the library's of its artist and title, else of the
+   same without what versions add, else Last.fm's own made before. False if
+   short of memory. */
+static bool lf_match(void)
+{
+    const size_t top = hb_top_mark();
+    if (!lf_songs_index())
+        return false;
+    for (uint32_t k = 0; k < lf.n_keys; k++)
+    {
+        uint32_t s = lf_pick(map_get(&lf_exact, lf.k_id[k]), lf_next_exact,
+                             lf.k_album[k]);
+        if (s == HB_NO_SONG)
+            s = lf_pick(map_get(&lf_base, lf.k_base[k]), lf_next_base,
+                        lf.k_album[k]);
+        if (s == HB_NO_SONG)
+        {
+            s = song_of_id(lf.k_id[k]);
+            if (s != HB_NO_SONG
+                && !(hb_le16(hb_song(&hb.songs, s) + HB_S_FLAGS)
+                     & HISTORY_SONG_LASTFM))
+                s = HB_NO_SONG;
+        }
+        lf.trk_song[lf.k_trk[k]] = s;
+    }
+    hb_top_release(top);
+    return true;
+}
+
+/* The keys of the tracks the library may have a song for, for the
+   database's pass: those without a song, and, if the database changed,
+   those of Last.fm's own songs. Their keys without what versions add,
+   sorted: an entry whose own is one of them is the same song, which the
+   matching after the pass finds by that key. */
+static uint64_t *lf_probe_keys;
+static uint32_t lf_n_probe;
+
+static bool lf_probed(uint32_t k)
+{
+    const uint32_t s = lf.trk_song[lf.k_trk[k]];
+    return s == HB_NO_SONG
+           || (lf.db_changed
+               && (hb_le16(hb_song(&hb.songs, s) + HB_S_FLAGS)
+                   & HISTORY_SONG_LASTFM));
+}
+
+static bool lf_probe_init(void)
+{
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < lf.n_keys; k++)
+        n += lf_probed(k);
+    if (!n)
+        return true;
+    lf_probe_keys = hb_take_top((size_t)n * 8);
+    if (!lf_probe_keys)
+        return false;
+    n = 0;
+    for (uint32_t k = 0; k < lf.n_keys; k++)
+        if (lf_probed(k))
+            lf_probe_keys[n++] = lf.k_base[k];
+    qsort(lf_probe_keys, n, sizeof(uint64_t), cmp_alias);
+    lf_n_probe = 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (!lf_n_probe || lf_probe_keys[lf_n_probe - 1] != lf_probe_keys[i])
+            lf_probe_keys[lf_n_probe++] = lf_probe_keys[i];
+    lf_probing = true;
+    return true;
+}
+
+static bool lf_probe_hit(const char *artist, const char *title)
+{
+    const uint64_t k = lf_id(artist, title, true);
+    uint32_t lo = 0, hi = lf_n_probe;
+    while (lo < hi)
+    {
+        const uint32_t mid = (lo + hi) / 2;
+        if (lf_probe_keys[mid] < k)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < lf_n_probe && lf_probe_keys[lo] == k;
+}
+
+static int cmp_key_id(const void *pa, const void *pb)
+{
+    const uint64_t x = lf.k_id[*(const uint32_t *)pa];
+    const uint64_t y = lf.k_id[*(const uint32_t *)pb];
+    return x < y ? -1 : x > y;
+}
+
+/* A new song's artist (bits 37-63) and album (11-36, 0 none) hashed, and
+   2047 less its month: by album, or by artist alone, the newest first */
+static int cmp_lf_album(const void *pa, const void *pb)
+{
+    const uint64_t x = *(const uint64_t *)pa, y = *(const uint64_t *)pb;
+    return x < y ? -1 : x > y;
+}
+
+static int cmp_lf_artist(const void *pa, const void *pb)
+{
+    const uint64_t a = *(const uint64_t *)pa, b = *(const uint64_t *)pb;
+    const uint64_t x = (a >> 37) << 11 | (a & 0x7ff);
+    const uint64_t y = (b >> 37) << 11 | (b & 0x7ff);
+    return x < y ? -1 : x > y;
+}
+
+/* Each month's new songs of Last.fm's own and scrobbles, the newest
+   first; then the oldest month from which they fit the memory (lf.cutoff),
+   and those songs made: in the slots of Last.fm's own songs no track names
+   any more, then after the rest. A track without a song, and the
+   scrobbles before the cutoff, count nowhere. */
+static bool lf_needs(void)
+{
+    const size_t top = hb_top_mark();
+    uint32_t *month = hb_take_top(5 * LF_MONTHS * 4);
+    if (!month)
+        return false;
+    memset(month, 0, 5 * LF_MONTHS * 4);
+    uint32_t *new_songs = month, *new_names = month + LF_MONTHS;
+    uint32_t *plays = month + 2 * LF_MONTHS, *new_art = month + 3 * LF_MONTHS;
+    uint32_t *new_alb = month + 4 * LF_MONTHS;
+    uint32_t unmatched = 0;
+    for (uint32_t k = 0; k < lf.n_keys; k++)
+        unmatched += lf.trk_song[lf.k_trk[k]] == HB_NO_SONG;
+    const size_t top_keys = hb_top_mark();
+    uint32_t *by_id = hb_take_top((size_t)unmatched * 4 + 4);
+    if (!by_id)
+    {
+        hb_top_release(top);
+        return false;
+    }
+    int fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    if (fd < 0)
+    {
+        hb_top_release(top);
+        lf_off("lastfm.dat unreadable");
+        return true;
+    }
+    for (uint32_t b = 0; b < lf.n_sb; b++)
+    {
+        if (!lf.sb_ok[b])
+            continue;
+        const uint32_t n = lf_block(fd, b);
+        uint32_t prev = 0;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const uint32_t t = hb_le32(lf.buf + i * 8);
+            const uint32_t trk = hb_le32(lf.buf + i * 8 + 4);
+            if (lf_kept(t, trk, &prev) && lf.trk_month[trk] != LF_NO_MONTH)
+                plays[month_of(t)]++;
+        }
+        if ((b & 31) == 31)
+            yield();
+    }
+    close(fd);
+    /* a song for each key, in the newest month of its tracks */
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < lf.n_keys; k++)
+        if (lf.trk_song[lf.k_trk[k]] == HB_NO_SONG)
+            by_id[n++] = k;
+    qsort(by_id, n, sizeof(uint32_t), cmp_key_id);
+    /* and its artist and album, in the newest month of their songs: if
+       there is no room to count them, each song's own */
+    uint64_t *nx = hb_take_top((size_t)n * 8 + 8);
+    uint32_t groups = 0;
+    for (uint32_t i = 0; i < n;)
+    {
+        uint16_t m = lf.trk_month[lf.k_trk[by_id[i]]];
+        uint32_t j = i + 1;
+        for (; j < n && lf.k_id[by_id[j]] == lf.k_id[by_id[i]]; j++)
+            m = MAX(m, lf.trk_month[lf.k_trk[by_id[j]]]);
+        const uint32_t k = by_id[i];
+        new_songs[m]++;
+        new_names[m] += lf.k_names[k];
+        if (nx)
+        {
+            const uint64_t ka = lf.k_artist[k] >> 5;
+            const uint64_t kl = lf.k_album[k]
+                ? ((lf.k_album[k] ^ lf.k_artist[k] * 31) >> 6) | 1 : 0;
+            nx[groups++] = ka << 37 | kl << 11 | (2047 - m);
+        }
+        else
+        {
+            new_art[m]++;
+            new_alb[m]++;
+        }
+        i = j;
+    }
+    if (nx)
+    {
+        qsort(nx, groups, 8, cmp_lf_artist);
+        for (uint32_t i = 0; i < groups; i++)
+            if (!i || nx[i] >> 37 != nx[i - 1] >> 37)
+                new_art[2047 - (nx[i] & 0x7ff)]++;
+        qsort(nx, groups, 8, cmp_lf_album);
+        for (uint32_t i = 0; i < groups; i++)
+            if ((nx[i] >> 11) & 0x3ffffff
+                && (!i || nx[i] >> 11 != nx[i - 1] >> 11))
+                new_alb[2047 - (nx[i] & 0x7ff)]++;
+    }
+    hb_top_release(top_keys);
+    /* the oldest month from which the songs fit, not before the tracks
+       kept: the memory left once the tracks are given back, less what the
+       build takes after; the plays of a year from that month on */
+    uint32_t biggest = 0;
+    int newest = hb.now ? hb.now_year - 2000 : 0;
+    for (int y = 0; y < HB_YEARS_MAX; y++)
+    {
+        const uint32_t logged = hb.plays_size[y] > HB_PLAYS_HEAD
+            ? (hb.plays_size[y] - HB_PLAYS_HEAD) / HB_RECORD : 0;
+        biggest = MAX(biggest, logged);
+        if (logged)
+            newest = MAX(newest, y);
+    }
+    for (int m = 0; m < LF_MONTHS; m++)
+        if (plays[m])
+            newest = MAX(newest, m / 12);
+    const uint64_t room = arena_size - arena_used;
+    const uint64_t names_room = hb.names_cap - hb.songs.pool_used;
+    const uint32_t nx_cost = LF_NX_COST + 4 * (newest + 1);
+    uint64_t songs = hb.songs.count, names = 0, arts = 0, albs = 0;
+    uint64_t year_plays = 0;
+    int cut = LF_MONTHS, year = -1;
+    for (int m = LF_MONTHS; m-- > lf.key_cut;)
+    {
+        if (!plays[m])
+            continue;
+        const int y = m / 12;
+        if (y != year)
+        {
+            year = y;
+            year_plays = 0;
+        }
+        const uint32_t logged = hb.plays_size[y] > HB_PLAYS_HEAD
+            ? (hb.plays_size[y] - HB_PLAYS_HEAD) / HB_RECORD : 0;
+        year_plays += plays[m];
+        const uint64_t year_max = MAX(biggest, logged + year_plays);
+        const uint64_t need = (songs + new_songs[m]) * LF_SONG_COST
+                              + MAX(arts + new_art[m], albs + new_alb[m])
+                                * nx_cost
+                              + year_max * LF_PLAY_COST + LF_REST_COST;
+        /* each string once: never more than lastfm.dat's pool */
+        if (need > room || songs + new_songs[m] > hb.cap
+            || MIN(names + new_names[m], (uint64_t)lf.pool_size) > names_room)
+            break;
+        songs += new_songs[m];
+        arts += new_art[m];
+        albs += new_alb[m];
+        names += new_names[m];
+        biggest = year_max;
+        cut = m;
+    }
+    bool older = false;
+    for (int m = 0; m < cut && !older; m++)
+        older = plays[m];
+    if (cut == LF_MONTHS)
+    {
+        hb_top_release(top);
+        lf_off("short of memory");
+        return true;
+    }
+    lf.cutoff = month_start(cut);
+    if (older)
+        health_note("history: Last.fm before %d-%02d left out, short of memory",
+                    2000 + cut / 12, cut % 12 + 1);
+    /* the slots free: Last.fm's own songs no track names */
+    const uint32_t count = hb.songs.count;
+    uint8_t *named = hb_take_top(count / 8 + 1);
+    fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    if (!named || fd < 0)
+    {
+        if (fd >= 0)
+            close(fd);
+        hb_top_release(top);
+        lf_off(named ? "lastfm.dat unreadable" : "short of memory");
+        return true;
+    }
+    memset(named, 0, count / 8 + 1);
+    for (uint32_t i = 0; i < lf.tracks; i++)
+        if (lf.trk_song[i] < count)
+            named[lf.trk_song[i] / 8] |= 1 << (lf.trk_song[i] % 8);
+    uint32_t slot = 0;
+    lf.songs_before = count;
+    lf.names_before = hb.songs.pool_used;
+    /* the songs of Last.fm's own, in the tracks' order */
+    for (uint32_t k = 0; k < lf.n_keys; k++)
+    {
+        const uint32_t i = lf.k_trk[k];
+        if (lf.trk_song[i] != HB_NO_SONG || lf.trk_month[i] < cut)
+            continue;
+        uint32_t s = song_of_id(lf.k_id[k]);
+        if (s != HB_NO_SONG)
+        {
+            /* one made for a track of the same key: the same song */
+            if (hb_le16(hb_song(&hb.songs, s) + HB_S_FLAGS)
+                & HISTORY_SONG_LASTFM)
+                lf.trk_song[i] = s;
+            continue;
+        }
+        if (!lf_names_of(fd, i))
+            continue;
+        const char *a = lf.names, *t = a + LF_NAME_MAX, *al = t + LF_NAME_MAX;
+        for (; slot < count; slot++)
+            if (!(named[slot / 8] & (1 << (slot % 8)))
+                && (hb_le16(hb_song(&hb.songs, slot) + HB_S_FLAGS)
+                    & HISTORY_SONG_LASTFM))
+                break;
+        if ((slot == count && hb.songs.count >= hb.cap)
+            || hb.songs.pool_used + strlen(a) + strlen(t) + strlen(al) + 3
+               > hb.names_cap
+            || (hb.strtab_used + 4) * 10 > hb.strtab_mask * 7)
+        {
+            health_note("history: Last.fm's songs short of room");
+            break;
+        }
+        if (slot < count)
+        {
+            /* its id no longer names it */
+            s = slot++;
+            map_put(&hb.by_id, hb_le64(hb_song(&hb.songs, s) + HB_S_ID),
+                    HB_NO_SONG, true);
+        }
+        else
+            s = hb.songs.count++;
+        uint8_t *w = song_w(s);
+        memset(w, 0, HISTORY_SONG_SIZE);
+        hb_put64(w + HB_S_ID, lf.k_id[k]);
+        hb_put16(w + HB_S_FLAGS, HISTORY_SONG_LASTFM);
+        hb_put32(w + HB_S_TITLE, intern(t));
+        hb_put32(w + HB_S_ARTIST, intern(a));
+        hb_put32(w + HB_S_ALBUM, intern(al));
+        hb.path_hash[s] = 0;
+        hb.genre_crc[s] = 0;
+        hb.seen[s] = 0;
+        hb.read_tags[s] = 0;
+        song_index_add(s);
+        hb.songs_changed = true;
+        lf.trk_song[i] = s;
+        lf.made++;
+    }
+    close(fd);
+    hb_top_release(top);
+    return true;
+}
+
+/* Last.fm's part before songs.dat is written: the tracks matched to the
+   songs there are, the database's pass told of those without one; after
+   it, matched again and Last.fm's own songs made. Last.fm is left out if
+   short of memory for it. */
+static void lf_before_pass(void)
+{
+    if (!lf.on)
+        return;
+    /* the database since the last build's state */
+    uint8_t head[HISTORY_STATE_HEAD];
+    int fd = open(HISTORY_STATE_FILE, O_RDONLY);
+    lf.db_changed = fd < 0
+        || read(fd, head, sizeof(head)) != (ssize_t)sizeof(head)
+        || hb_le32(head + HISTORY_ST_DB_ID) != db_stamp(hb.commitid,
+                                                         hb.db_strings)
+        || hb_le32(head + HISTORY_ST_DB_ENTRIES) != (uint32_t)MAX(hb.entries, 0);
+    if (fd >= 0)
+        close(fd);
+    lf.tracks_top = hb_top_mark();
+    if (lf_keys_load() && lf.on && lf_match())
+    {
+        lf.probe_top = hb_top_mark();
+        if (lf_probe_init())
+            return;
+    }
+    hb_top_release(lf.tracks_top);
+    lf_probing = false;
+    hb_short = false;
+    if (lf.on)
+        lf_off("short of memory");
+}
+
+static void lf_after_pass(void)
+{
+    if (!lf.on)
+        return;
+    hb_top_release(lf.probe_top);
+    lf_probing = false;
+    const bool ok = lf_match() && lf_needs();
+    hb_top_release(lf.tracks_top);
+    if (!ok)
+    {
+        hb_short = false;
+        lf_off("short of memory");
+    }
+}
+
+/* The logged plays with a start, by time: this iPod's own scrobbles are
+   found among them */
+struct lf_play
+{
+    uint32_t t, song;
+    uint16_t heard;
+    uint8_t used, pad;
+};
+
+static int cmp_lf_play(const void *pa, const void *pb)
+{
+    const struct lf_play *a = pa, *b = pb;
+    if (a->t != b->t)
+        return a->t < b->t ? -1 : 1;
+    if (a->song != b->song)
+        return a->song < b->song ? -1 : 1;
+    return a->heard < b->heard ? -1 : a->heard > b->heard;
+}
+
+static struct lf_play *lf_plays;
+static uint32_t lf_n_plays;
+
+static bool lf_play_count(const uint8_t *r)
+{
+    lf_n_plays += hb_le32(r + 8) && resolve(hb_le64(r)) != HB_NO_SONG;
+    return true;
+}
+
+static bool lf_play_add(const uint8_t *r)
+{
+    const uint32_t s = hb_le32(r + 8) ? resolve(hb_le64(r)) : HB_NO_SONG;
+    if (s != HB_NO_SONG)
+        lf_plays[lf_n_plays++] = (struct lf_play){ hb_le32(r + 8), s,
+                                                   hb_le16(r + 12), 0, 0 };
+    return true;
+}
+
+static bool lf_music(uint32_t s)
+{
+    return !(hb_le16(hb_song(&hb.songs, s) + HB_S_FLAGS)
+             & HISTORY_SONG_NOT_MUSIC)
+           && !(genres.flags[s] & HISTORY_GENRE_NOT_MUSIC);
+}
+
+/* The scrobbles against the logged plays, the oldest first: the iPod's own
+   marked, with their plays' time heard and length for Last.fm's ratio;
+   the others counted in their years, and taken from the estimates of the
+   same song's plays in their span. Last.fm is left out if short of memory
+   for it. */
+static void lf_overlap(void)
+{
+    memset(lf.year_plays, 0, sizeof(lf.year_plays));
+    lf.pairs = 0;
+    lf.pair_heard = lf.pair_len = 0;
+    if (!lf.on)
+        return;
+    const uint32_t n_songs = hb.songs.count;
+    const size_t top = hb_top_mark();
+    lf_n_plays = 0;
+    records_each(lf_play_count);
+    lf_plays = hb_take_top((size_t)lf_n_plays * sizeof(*lf_plays) + 8);
+    uint64_t *key = hb_take_top((size_t)n_songs * 8 + 8);
+    uint32_t *first_of = hb_take_top((size_t)n_songs * 4 + 4);
+    uint64_t *mac = hb_take_top((size_t)hb.mac_rows * 8 + 8);
+    uint32_t *first_lf = hb_take_top((size_t)hb.first_rows * 4 + 4);
+    uint32_t *mac_lf = hb_take_top((size_t)hb.mac_rows * 4 + 4);
+    if (!lf_plays || !key || !first_of || !mac || !first_lf || !mac_lf)
+    {
+        hb_top_release(top);
+        hb_short = false;
+        lf_off("short of memory");
+        return;
+    }
+    lf_n_plays = 0;
+    records_each(lf_play_add);
+    qsort(lf_plays, lf_n_plays, sizeof(*lf_plays), cmp_lf_play);
+    for (uint32_t s = 0; s < n_songs; s++)
+    {
+        const uint8_t *e = hb_song(&hb.songs, s);
+        key[s] = lf_id(hb_name(&hb.songs, hb_le32(e + HB_S_ARTIST)),
+                       hb_name(&hb.songs, hb_le32(e + HB_S_TITLE)), false);
+        first_of[s] = HB_NO_SONG;
+    }
+    for (uint32_t i = 0; i < hb.first_rows; i++)
+    {
+        const uint32_t s = song_of_id(hb_le64(hb.first + i * 24));
+        if (s != HB_NO_SONG && first_of[s] == HB_NO_SONG)
+            first_of[s] = i;
+    }
+    uint32_t n_mac = 0;
+    for (uint32_t i = 0; i < hb.mac_rows; i++)
+    {
+        const uint32_t s = song_of_id(hb_le64(hb.mac + i * 24));
+        if (s != HB_NO_SONG)
+            mac[n_mac++] = (uint64_t)s << 32 | i;
+    }
+    qsort(mac, n_mac, sizeof(uint64_t), cmp_alias);
+    memset(first_lf, 0, (size_t)hb.first_rows * 4 + 4);
+    memset(mac_lf, 0, (size_t)hb.mac_rows * 4 + 4);
+
+    int fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    bool ok = fd >= 0;
+    uint32_t lo = 0;
+    for (uint32_t b = 0; ok && b < lf.n_sb; b++)
+    {
+        if (!lf.sb_ok[b])
+            continue;
+        const uint32_t n = lf_block(fd, b);
+        ok = n > 0;
+        uint32_t prev = 0;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const uint8_t *r = lf.buf + i * 8;
+            const uint32_t t = hb_le32(r), trk = hb_le32(r + 4);
+            if (!lf_kept(t, trk, &prev) || t < lf.cutoff
+                || lf.trk_song[trk] == HB_NO_SONG)
+                continue;
+            const uint32_t s = lf.trk_song[trk];
+            /* the nearest logged play of the same song not had yet */
+            while (lo < lf_n_plays && lf_plays[lo].t + LF_NEAR < t)
+                lo++;
+            uint32_t best = HB_NO_SONG, best_d = LF_NEAR + 1;
+            for (uint32_t k = lo; k < lf_n_plays && lf_plays[k].t <= t + LF_NEAR;
+                 k++)
+            {
+                const struct lf_play *p = &lf_plays[k];
+                if (p->used || (p->song != s && key[p->song] != key[s]))
+                    continue;
+                const uint32_t d = p->t > t ? p->t - t : t - p->t;
+                if (d < best_d)
+                {
+                    best = k;
+                    best_d = d;
+                }
+            }
+            if (best != HB_NO_SONG)
+            {
+                struct lf_play *p = &lf_plays[best];
+                const uint32_t idx = b * LF_SBLOCK + i;
+                p->used = 1;
+                lf.dup[idx / 8] |= 1 << (idx % 8);
+                lf.pairs++;
+                const uint32_t len =
+                    hb_le32(hb_song(&hb.songs, p->song) + HB_S_LENGTH);
+                if (len && lf_music(p->song))
+                {
+                    lf.pair_heard += (uint64_t)p->heard * 1000;
+                    lf.pair_len += len;
+                }
+                continue;
+            }
+            lf.year_plays[hb_year_of(t) - 2000]++;
+            /* the same play in an estimate: before the history knew the
+               song, in the days its plays are spread over */
+            const uint32_t f = first_of[s];
+            if (f != HB_NO_SONG)
+            {
+                const uint8_t *row = hb.first + f * 24;
+                uint32_t d0, d1;
+                if (hb_le32(row + 12) && t < hb_le32(row + 8)
+                    && hb_first_days(row, &d0, &d1) && t / 86400 >= d0
+                    && t / 86400 <= d1)
+                    first_lf[f]++;
+            }
+            /* or the Mac's, between two syncs */
+            uint32_t m_lo = 0, m_hi = n_mac;
+            while (m_lo < m_hi)
+            {
+                const uint32_t mid = (m_lo + m_hi) / 2;
+                if ((uint32_t)(mac[mid] >> 32) < s)
+                    m_lo = mid + 1;
+                else
+                    m_hi = mid;
+            }
+            for (uint32_t m = m_lo; m < n_mac && (uint32_t)(mac[m] >> 32) == s;
+                 m++)
+            {
+                const uint32_t row = (uint32_t)mac[m];
+                const uint8_t *r6 = hb.mac + row * 24;
+                if (t > hb_le32(r6 + 8) && t <= hb_le32(r6 + 12))
+                    mac_lf[row]++;
+            }
+        }
+        if ((b & 31) == 31)
+            yield();
+    }
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+    {
+        hb_top_release(top);
+        memset(lf.year_plays, 0, sizeof(lf.year_plays));
+        lf.pairs = 0;
+        lf.pair_heard = lf.pair_len = 0;
+        lf_off("lastfm.dat unreadable");
+        return;
+    }
+    /* the estimates, less what Last.fm has dated (rows in memory only) */
+    for (uint32_t i = 0; i < hb.first_rows; i++)
+    {
+        uint8_t *row = hb.first + i * 24;
+        const uint32_t p = hb_le32(row + 12);
+        hb_put32(row + 12, p - MIN(p, first_lf[i]));
+    }
+    for (uint32_t i = 0; i < hb.mac_rows; i++)
+    {
+        uint8_t *row = hb.mac + i * 24;
+        const uint32_t p = hb_le16(row + 16);
+        hb_put16(row + 16, p - MIN(p, mac_lf[i]));
+    }
+    hb_top_release(top);
+    uint32_t counted = 0;
+    for (int y = 0; y < HB_YEARS_MAX; y++)
+        counted += lf.year_plays[y];
+    struct hb_date from;
+    hb_date(lf.cutoff, &from);
+    health_note("history: Last.fm %lu scrobbles, %lu counted, %lu the iPod's, "
+                "%lu songs made, from %d-%02d", (unsigned long)lf.count,
+                (unsigned long)counted, (unsigned long)lf.pairs,
+                (unsigned long)lf.made, from.year, from.month + 1);
+}
+
+/* For the years: each counted scrobble of a year, in order */
+static bool lf_each(int year, void (*fn)(uint32_t t, uint32_t song,
+                                         void *data), void *data)
+{
+    if (!lf.on || year < 2000 || year >= 2000 + HB_YEARS_MAX
+        || !lf.year_plays[year - 2000])
+        return true;
+    const uint32_t y0 = hb_days_before_year(year) * 86400u;
+    const uint32_t y1 = hb_days_before_year(year + 1) * 86400u;
+    int fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    if (fd < 0)
+        return false;
+    for (uint32_t b = 0; b < lf.n_sb; b++)
+    {
+        if (!lf.sb_ok[b] || lf.sb_last[b] < y0 || lf.sb_first[b] >= y1)
+            continue;
+        const uint32_t n = lf_block(fd, b);
+        if (!n)
+        {
+            close(fd);
+            return false;
+        }
+        uint32_t prev = 0;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const uint8_t *r = lf.buf + i * 8;
+            const uint32_t t = hb_le32(r), trk = hb_le32(r + 4);
+            const uint32_t idx = b * LF_SBLOCK + i;
+            if (!lf_kept(t, trk, &prev) || t < y0 || t >= y1
+                || t < lf.cutoff || lf.trk_song[trk] == HB_NO_SONG
+                || (lf.dup[idx / 8] & (1 << (idx % 8))))
+                continue;
+            fn(t, lf.trk_song[trk], data);
+        }
+    }
+    close(fd);
+    return true;
+}
+
 /* ratios.dat: of the time heard to the length, for the estimates: learned
    from the plays logged, again when those grew by a tenth or the year
    turned (report.md 4.3) */
@@ -1613,6 +3012,8 @@ static bool genres_make(uint32_t *table_crc)
 #define RATIO_PLAYS_MIN      200      /* logged plays to learn from */
 #define RATIO_K_ARTIST       7200000u /* ms: 2 hours */
 #define RATIO_K_SONG         1800000u /* ms: 30 minutes */
+#define RATIO_K_LASTFM       7200000u /* ms: 2 hours */
+#define RATIO_HEAD           48
 
 static uint16_t *ratio;
 
@@ -1680,13 +3081,18 @@ static bool ratios_make(int year, uint32_t *stamp)
     uint8_t *old;
     const ssize_t osize = load_file(HISTORY_RATIOS_FILE, &old, 0);
     const bool valid = cache_valid(old, osize, HISTORY_MAGIC('R','W','R','A'),
-                                   1, 32)
-                       && osize == 32 + (ssize_t)(hb_le32(old + 8)
-                                                  + hb_le32(old + 16)) * 8;
+                                   2, RATIO_HEAD)
+                       && osize == RATIO_HEAD + (ssize_t)(hb_le32(old + 8)
+                                                          + hb_le32(old + 16))
+                                                * 8;
     const uint32_t learned = valid ? hb_le32(old + 24) : 0;
+    const uint32_t lf_learned = valid ? hb_le32(old + 36) : 0;
     const bool due = !valid || hb_le32(old + 28) != (uint32_t)year
                      || (logged > learned
-                         && (uint64_t)logged * 10 >= (uint64_t)learned * 11);
+                         && (uint64_t)logged * 10 >= (uint64_t)learned * 11)
+                     || (lf.pairs > lf_learned
+                         && (uint64_t)lf.pairs * 10
+                            >= (uint64_t)lf_learned * 11);
     uint8_t *d = old;
     size_t total = osize;
     if (due)
@@ -1743,12 +3149,12 @@ static bool ratios_make(int year, uint32_t *stamp)
             for (uint32_t a = 0; a < n_artist_keys; a++)
                 artists += h_a[a * 2 + 1] != 0;
         }
-        total = 32 + (size_t)(songs + artists) * 8;
+        total = RATIO_HEAD + (size_t)(songs + artists) * 8;
         d = hb_take(total);
         if (!d)
             return false;
         memset(d, 0, total);
-        uint8_t *p = d + 32;
+        uint8_t *p = d + RATIO_HEAD;
         uint16_t *ra = hb_take((n_artist_keys + 1) * sizeof(uint16_t));
         if (!ra)
             return false;
@@ -1781,14 +3187,21 @@ static bool ratios_make(int year, uint32_t *stamp)
         hb_put32(d + 20, g);
         hb_put32(d + 24, logged);
         hb_put32(d + 28, year);
-        hb_head(d, total, HISTORY_MAGIC('R','W','R','A'), 1, 32, songs);
+        /* Last.fm's, from its scrobbles of the plays logged: towards the
+           start until there are hours of them */
+        hb_put32(d + 32, MIN((lf.pair_heard * 65536
+                              + (uint64_t)RATIO_K_LASTFM * RATIO_GLOBAL_START)
+                             / (lf.pair_len + RATIO_K_LASTFM), 0xffffffffull));
+        hb_put32(d + 36, lf.pairs);
+        hb_head(d, total, HISTORY_MAGIC('R','W','R','A'), 2, RATIO_HEAD, songs);
         if (!hb_write_file(HISTORY_RATIOS_FILE, d, total))
             return false;
     }
     /* each song's: its own, else its artist's, else the whole's */
     const uint32_t songs = hb_le32(d + 8), artists = hb_le32(d + 16);
     const uint32_t g15 = MIN(hb_le32(d + 20) / 2, 65535u);
-    const uint8_t *rs = d + 32, *rart = rs + songs * 8;
+    lf.ratio = MIN(hb_le32(d + 32) / 2, 65535u);
+    const uint8_t *rs = d + RATIO_HEAD, *rart = rs + songs * 8;
     for (uint32_t s = 0; s < n; s++)
     {
         uint32_t lo = 0, hi = artists;
@@ -1856,6 +3269,8 @@ static bool state_write(struct hb_input *in, uint32_t ratios_stamp)
     hb_put32(d + HISTORY_ST_ART_ALL, in->art_all_stamp);
     hb_put32(d + HISTORY_ST_ART_ALL_SIZE, in->art_all_size);
     hb_put32(d + HISTORY_ST_RATIOS, ratios_stamp);
+    hb_put32(d + HISTORY_ST_LASTFM_SIZE, lf.size);
+    hb_put32(d + HISTORY_ST_LASTFM_CRC, lf.crc);
     hb_head(d, total, HISTORY_MAGIC('R','W','S','T'), 1, HISTORY_STATE_HEAD,
             years);
     return hb_write_file(HISTORY_STATE_FILE, d, total);
@@ -1871,6 +3286,7 @@ static bool begin(void *buf, size_t size, bool (*stop)(void), bool phase_a)
     hb.stop = stop;
     hb.phase_a = phase_a;
     hb.now = history_now(&hb.now_year);
+    lf_probing = false;
     /* the plays waiting in memory, to the files first */
     history_flush();
     mkdir(HISTORY_DIR);
@@ -2137,36 +3553,42 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
 static volatile int build_state = HISTORY_BUILD_IDLE;
 static volatile bool cancel_asked;
 
-void history_build(void *buf, size_t size, bool (*stop)(void),
-                   volatile int *done, volatile int *total)
+static const char why_short[] = "short of memory";
+
+/* One build: its result, and why if it failed (NULL: it couldn't begin) */
+static int build_once(void *buf, size_t size, bool (*stop)(void),
+                      volatile int *done, volatile int *total,
+                      struct hb_input *in, const char **why_out)
 {
-    const long start = current_tick;
     *done = 0;
     *total = 8;
+    memset(in, 0, sizeof(*in));
     if (!begin(buf, size, stop, false))
     {
-        if (global_settings.listening_history)
-            note_short("report");
-        build_state = HISTORY_BUILD_FAILED;
-        return;
+        *why_out = NULL;
+        return HISTORY_BUILD_FAILED;
     }
     int result = HISTORY_BUILD_FAILED;
-    const char *why = "short of memory";
+    const char *why = why_short;
     const uint32_t entries = hb.entries > 0 ? hb.entries : 0;
     uint32_t ratios_stamp = 0, table_crc = 0;
-    struct hb_input in;
-    memset(&in, 0, sizeof(in));
     if (!plays_load() || !ids_load() || !sources_load())
         goto out;
+    lf_open();
     (*done)++;
-    /* a song a database entry at most, its names at most the database's */
-    if (!songs_load(entries, hb.db_strings + MIN(hb.n_keys, entries) * 32))
+    /* a song a database entry at most, its names at most the database's;
+       and room for Last.fm's own */
+    uint32_t lf_names;
+    const uint32_t lf_more = lf_slots(entries, &lf_names);
+    if (!songs_load(entries + lf_more,
+                    hb.db_strings + MIN(hb.n_keys, entries) * 32 + lf_names))
         goto out;
     hb.cap_cand = entries + 16;
     hb.cand = hb_take(hb.cap_cand * sizeof(*hb.cand));
     if (!hb.cand)
         goto out;
     keys_resolve();
+    lf_before_pass();
     (*done)++;
     if (stopped())
     {
@@ -2194,6 +3616,7 @@ void history_build(void *buf, size_t size, bool (*stop)(void),
             goto out;
         }
     }
+    lf_after_pass();
     (*done)++;
     why = "disk full";
     if (!songs_save())
@@ -2205,10 +3628,16 @@ void history_build(void *buf, size_t size, bool (*stop)(void),
     (*done)++;
     if (!index_write())
         goto out;
-    in.current = hb.now ? hb.now_year : hb.last_year;
-    if (!genres_make(&table_crc) || !ratios_make(in.current, &ratios_stamp))
+    in->current = hb.now ? hb.now_year : hb.last_year;
+    bool made = genres_make(&table_crc);
+    if (made)
     {
-        why = hb_short ? "short of memory" : "disk full";
+        lf_overlap();
+        made = ratios_make(in->current, &ratios_stamp);
+    }
+    if (!made)
+    {
+        why = hb_short ? why_short : "disk full";
         goto out;
     }
     (*done)++;
@@ -2218,48 +3647,86 @@ void history_build(void *buf, size_t size, bool (*stop)(void),
         goto out;
     }
     /* the years */
-    in.songs = &hb.songs;
-    in.genres = &genres;
-    in.ratio = ratio;
-    in.resolve = resolve;
-    in.song_of_id = song_of_id;
-    in.plays = (const uint8_t *const *)hb.plays;
-    in.plays_size = hb.plays_size;
-    in.plays_crc = hb.plays_crc;
-    in.mac = hb.mac;
-    in.mac_rows = hb.mac_rows;
-    in.first = hb.first;
-    in.first_rows = hb.first_rows;
-    in.table_crc = table_crc;
-    in.created = hb.songs.created;
+    in->songs = &hb.songs;
+    in->genres = &genres;
+    in->ratio = ratio;
+    in->resolve = resolve;
+    in->song_of_id = song_of_id;
+    in->plays = (const uint8_t *const *)hb.plays;
+    in->plays_size = hb.plays_size;
+    in->plays_crc = hb.plays_crc;
+    in->mac = hb.mac;
+    in->mac_rows = hb.mac_rows;
+    in->first = hb.first;
+    in->first_rows = hb.first_rows;
+    in->lastfm_each = lf_each;
+    in->lastfm_plays = lf.on ? lf.year_plays : NULL;
+    in->lastfm_ratio = lf.ratio;
+    in->table_crc = table_crc;
+    in->created = hb.songs.created;
     {
         uint8_t *cbuf = hb_take(4096);
-        in.colours_crc = cbuf ? colours_crc(cbuf, 4096) : 0;
+        in->colours_crc = cbuf ? colours_crc(cbuf, 4096) : 0;
     }
-    in.stop = stop;
-    in.done = done;
-    in.total = total;
+    in->stop = stop;
+    in->done = done;
+    in->total = total;
     uint8_t *state;
     const ssize_t ssize = load_file(HISTORY_STATE_FILE, &state, 0);
     if (cache_valid(state, ssize, HISTORY_MAGIC('R','W','S','T'), 1,
                     HISTORY_STATE_HEAD))
     {
-        in.state = state;
-        in.state_size = ssize;
+        in->state = state;
+        in->state_size = ssize;
     }
-    if (!hb_years(&in))
+    if (!hb_years(in))
     {
         result = stopped() ? HISTORY_BUILD_CANCELLED : HISTORY_BUILD_FAILED;
-        why = hb_short ? "short of memory" : "disk full";
+        why = hb_short ? why_short : "disk full";
         goto out;
     }
     why = "disk full";
-    if (!state_write(&in, ratios_stamp))
+    if (!state_write(in, ratios_stamp))
         goto out;
     result = HISTORY_BUILD_DONE;
 out:
     if (hb_short)
-        why = "short of memory";
+        why = why_short;
+    *why_out = why;
+    return result;
+}
+
+void history_build(void *buf, size_t size, bool (*stop)(void),
+                   volatile int *done, volatile int *total)
+{
+    const long start = current_tick;
+    struct hb_input in;
+    const char *why;
+    lf_left_out = false;
+    songs_keep = names_keep = UINT32_MAX;
+    int result = build_once(buf, size, stop, done, total, &in, &why);
+    /* Last.fm never costs the history: short of memory with it, made
+       again without it, and without the songs of its own this one made */
+    if (result == HISTORY_BUILD_FAILED && why == why_short && lf.took_part)
+    {
+        health_note("history: Last.fm left out, %s", why_short);
+        lf_left_out = true;
+        if (lf.made)
+        {
+            songs_keep = lf.songs_before;
+            names_keep = lf.names_before;
+        }
+        result = build_once(buf, size, stop, done, total, &in, &why);
+        lf_left_out = false;
+        songs_keep = names_keep = UINT32_MAX;
+    }
+    if (!why)
+    {
+        if (global_settings.listening_history)
+            note_short("report");
+        build_state = HISTORY_BUILD_FAILED;
+        return;
+    }
     {
         const long t = current_tick - start;
         health_note("history: report %ld.%ld s, %lu of %lu KB, plays %lu B, "
@@ -2425,6 +3892,20 @@ bool history_report_stale(void)
                       hb_le32(head + HISTORY_ST_IDS_CRC), buf, sizeof(buf))
         || size_differs(HISTORY_ALLTIME_FILE,
                         hb_le32(head + HISTORY_ST_ALLTIME_SIZE)))
+        return true;
+    /* lastfm.dat: its size and its head's crc, of the rest */
+    uint32_t lf_size = 0, lf_crc = 0;
+    fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
+    if (fd >= 0)
+    {
+        const off_t s = ffilesize(fd);
+        lf_size = s > 0 ? s : 0;
+        if (s >= 16 && read(fd, sh, 16) == 16)
+            lf_crc = hb_le32(sh + 12);
+        close(fd);
+    }
+    if (lf_size != hb_le32(head + HISTORY_ST_LASTFM_SIZE)
+        || lf_crc != hb_le32(head + HISTORY_ST_LASTFM_CRC))
         return true;
 #ifdef ITUNESDB_HAVE_ART
     if (size_differs(HISTORY_ART_ALL_FILE, hb_le32(head + HISTORY_ST_ART_ALL_SIZE))

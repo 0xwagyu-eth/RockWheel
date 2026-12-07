@@ -151,6 +151,14 @@ struct hb_input
     uint32_t mac_rows;
     const uint8_t *first;        /* firstseen.dat's rows */
     uint32_t first_rows;
+    /* Last.fm's plays the history doesn't have (history_build.c): each
+       counted one of a year (local time), in order, to fn; false if
+       lastfm.dat couldn't be read. Their count a year from 2000, and their
+       ratio of time heard to length x 32768. */
+    bool (*lastfm_each)(int year, void (*fn)(uint32_t t, uint32_t song,
+                                             void *data), void *data);
+    const uint32_t *lastfm_plays;
+    uint16_t lastfm_ratio;
     uint32_t table_crc;
     uint32_t colours_crc;
     uint32_t created;            /* songs.dat's */
@@ -178,5 +186,24 @@ struct hb_date
 void hb_date(uint32_t t, struct hb_date *d);
 int hb_year_of(uint32_t t);
 uint32_t hb_days_before_year(int year); /* days from 2000 to its 1 January */
+
+/* A firstseen row's days, which its plays are spread over (from its date
+   added, else seen, to its last play, else seen): false if it has no date
+   to spread from */
+static inline bool hb_first_days(const uint8_t *row, uint32_t *d0,
+                                 uint32_t *d1)
+{
+    const uint32_t seen = hb_le32(row + 8), added = hb_le32(row + 16);
+    const uint32_t last = hb_le32(row + 20);
+    const uint32_t start = added ? added : seen;
+    uint32_t end = last ? last : seen;
+    if (!start)
+        return false;
+    if (!end || end < start)
+        end = start;
+    *d0 = start / 86400;
+    *d1 = end / 86400;
+    return true;
+}
 
 #endif /* _HISTORY_INT_H_ */
