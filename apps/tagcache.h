@@ -263,6 +263,16 @@ enum {
                                  done of total steps */
 };
 int tagcache_get_import(int *done, int *total);
+/* What the import under way began as, for Updating Library's count of its
+   steps: a sync's (also the rebuild of a database that couldn't be read),
+   Rebuild Synced Covers' pass, or another (a check after USB, a sort, an
+   older firmware's notes). Kept until the phase goes back to none */
+enum {
+    TAGCACHE_IMPORT_OTHER = 0,
+    TAGCACHE_IMPORT_SYNC,
+    TAGCACHE_IMPORT_COVERS_PASS,
+};
+int tagcache_import_kind(void);
 /* an import or a check after USB, or a commit, was left for want of room on
    the disk since the last call */
 bool tagcache_take_no_space(void);

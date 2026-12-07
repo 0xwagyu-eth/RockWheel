@@ -1343,6 +1343,10 @@ void plugin_load_to_wps_unshown(void);
    Cover Flow's from a list beside the pane in a theme whose slides split
    there (cover_flow_screen()) */
 void plugin_load_slide_off(void);
+/* no "Loading..." over the screen for the loads while quiet is true, as
+   under Updating Library's screen, which says what is being done; the
+   value it had returned */
+bool plugin_load_quiet(bool quiet);
 
 /* defined by the plugin */
 extern const struct plugin_api *rb;

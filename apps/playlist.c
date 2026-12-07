@@ -262,6 +262,8 @@ static struct resume_inputs resume_inputs_now(void)
    resume_deadline */
 static bool resume_quiet;
 static long resume_deadline;
+/* playlist_resume_unshown()'s: no "Loading..." as it reads, no keys read */
+static bool resume_unshown;
 #define PRELOAD_TICKS (5 * HZ)
 /* and given up as soon as a key or an event waits, when it's the boot's
    owed one, read as the main menu waits for its keys (playlist_preload_idle()):
@@ -901,7 +903,8 @@ static int add_indices_to_playlist(struct playlist_info* playlist,
                     dc_init_filerefs(playlist, playlist->amount, 1);
                     playlist->amount++;
 
-                    if (!resume_quiet && TIME_AFTER(current_tick, loading_tick))
+                    if (!resume_quiet && !resume_unshown
+                        && TIME_AFTER(current_tick, loading_tick))
                     {
                         loading_tick += HZ*10;
                         splash(0, ID2P(LANG_WAIT));
@@ -4569,7 +4572,7 @@ int playlist_resume(void)
     }
 #endif
 
-    if (!resume_quiet)
+    if (!resume_quiet && !resume_unshown)
         splash(0, ID2P(LANG_WAIT));
     cpu_boost(true);
 
@@ -4660,14 +4663,17 @@ int playlist_resume(void)
         for(count=0; count<nread && !exit_loop; count++,p++)
         {
             /* Show a splash while we are loading. */
-            if (!resume_quiet)
+            if (!resume_quiet && !resume_unshown)
                 splash_progress((total_read + count), control_file_size,
                              "%s (%s)", str(LANG_WAIT), str(LANG_OFF_ABORT));
             if (TIME_AFTER(current_tick, last_tick + HZ/4))
             {
-                /* a quiet load reads no keys: given up by its time */
+                /* a quiet load reads no keys: given up by its time. An
+                   unshown one, under USB's screen, reads none either:
+                   the keys pressed wait for the screen next */
                 if (resume_quiet ? TIME_AFTER(current_tick, resume_deadline)
-                                 : action_userabort(TIMEOUT_NOBLOCK))
+                                 : !resume_unshown
+                                   && action_userabort(TIMEOUT_NOBLOCK))
                 {
                     useraborted = true;
                     exit_loop = true;
@@ -5086,6 +5092,15 @@ bool playlist_preload(void)
     playlist_resume();
     resume_quiet = false;
     return playlist_resumed();
+}
+
+int playlist_resume_unshown(void)
+{
+    const bool was = resume_unshown;
+    resume_unshown = true;
+    const int result = playlist_resume();
+    resume_unshown = was;
+    return result;
 }
 
 bool playlist_preload_running(void)

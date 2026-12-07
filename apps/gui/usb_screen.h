@@ -49,8 +49,10 @@ void car_screen_bar(int percent);
    every theme: as the car's, the library's sign in the car's place, words
    in the place of the car's, a bar at percent, 0..100, and under it count,
    a step's count of covers ("" or NULL none), in the theme's subline font;
-   the whole screen, the display updated. Nothing is allocated */
-void library_screen_show(const char *words, const char *count, int percent);
+   the whole screen, the display updated. The words with the update's step
+   k of n, "(k / n)", for n > 0. Nothing is allocated */
+void library_screen_show(const char *words, const char *count, int percent,
+                         int k, int n);
 /* its bar again at percent, if that's another; its rectangle updated */
 void library_screen_bar(int percent);
 /* its count again, "" or NULL none; its rows updated */

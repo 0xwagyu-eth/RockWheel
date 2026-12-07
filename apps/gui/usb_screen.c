@@ -866,52 +866,183 @@ static void count_draw(struct screen *screen, const char *count)
     screen->set_drawmode(DRMODE_SOLID);
 }
 
-/* the words laid out: "Preparing Car Connection", or Updating Library's
-   step's */
-static void car_words_fit(struct car_words *w, const char *words)
+/* Updating Library's step of its update, "(k / n)": after its words, on
+   their last line; true for before them, on their first */
+#define LIBRARY_STEP_FIRST false
+
+/* a line of len bytes of words, with step before or after them if it isn't
+   NULL, a space between; step alone for len 0 */
+static void car_line_make(char *line, size_t size, const char *words, size_t len,
+                          const char *step, bool before)
 {
+    len = MIN(len, size - 1 - (step ? strlen(step) + 1 : 0));
+    if (!step)
+        snprintf(line, size, "%.*s", (int)len, words);
+    else if (!len)
+        strmemccpy(line, step, size);
+    else if (before)
+        snprintf(line, size, "%s %.*s", step, (int)len, words);
+    else
+        snprintf(line, size, "%.*s %s", (int)len, words, step);
+}
+
+/* the words on two lines, the first to byte end, the second from byte
+   start, the step on its line: how uneven their widths are */
+static int car_words_split(struct car_words *w, const char *words, size_t end,
+                           size_t start, const char *step, int step_line, bool before)
+{
+    car_line_make(w->line[0], sizeof(w->line[0]), words, end,
+                  step_line == 0 ? step : NULL, before);
+    car_line_make(w->line[1], sizeof(w->line[1]), words + start, strlen(words + start),
+                  step_line == 1 ? step : NULL, before);
+    return abs(car_width(w->line[0], FONT_UI) - car_width(w->line[1], FONT_UI));
+}
+
+/* the step of n as wide as it can be in font, its k as many digits as n
+   has, each the font's widest: in proportional digits ('1' narrower than
+   '4'), no k is wider */
+static void car_step_widest(char *step, size_t size, int n, bool rtl, int font)
+{
+    char digit[2] = "0", widest = '0';
+    int most = -1;
+    for (; *digit <= '9'; (*digit)++)
+    {
+        const int width = car_width(digit, font);
+        if (width > most)
+        {
+            most = width;
+            widest = *digit;
+        }
+    }
+    char k[12];
+    snprintf(k, sizeof(k), "%d", n);
+    memset(k, widest, strlen(k));
+    if (rtl)
+        snprintf(step, size, "(%d / %s)", n, k);
+    else
+        snprintf(step, size, "(%s / %d)", k, n);
+}
+
+/* line i of w, made with fit as its step, with step in fit's place */
+static void car_step_put(struct car_words *w, int i, const char *fit, const char *step,
+                         bool before)
+{
+    char part[sizeof(w->line[0])];
+    const size_t all = strlen(w->line[i]), cut = MIN(all, strlen(fit) + 1);
+    if (before)
+        strmemccpy(part, w->line[i] + cut, sizeof(part));
+    else
+        snprintf(part, sizeof(part), "%.*s", (int)(all - cut), w->line[i]);
+    car_line_make(w->line[i], sizeof(w->line[i]), part, strlen(part), step, before);
+}
+
+/* the words laid out: "Preparing Car Connection", or Updating Library's
+   step's, with the update's step k of n for n > 0. The step is never cut:
+   a line too wide loses letters of its words alone */
+static void car_words_fit(struct car_words *w, const char *words, int k, int n)
+{
+    /* In Arabic and Hebrew, whose lines have their runs laid out left to
+       right (bidi_l2v()), on the other side of its line's words, where a
+       reader from the right comes to it, its numbers the other way round:
+       as a line laid out from the right would show "(k / n)" */
+    char step_text[24], fit_text[24];
+    const char *step = NULL, *fit = NULL;
+    bool rtl = false, before = LIBRARY_STEP_FIRST;
+    if (n > 0)
+    {
+        rtl = text_is_rtl(words);
+        snprintf(step_text, sizeof(step_text), "(%d / %d)", rtl ? n : k, rtl ? k : n);
+        step = step_text;
+        fit = fit_text;
+        before = before != rtl;
+    }
+    /* The font, lines, break and cut are chosen with fit, the step at its
+       widest in the font tried, and k's own step put in at the end: the
+       layout stays the same through the update's steps */
+    const int step_line = LIBRARY_STEP_FIRST ? 0 : 1;
+    const size_t len = strlen(words);
     w->font = FONT_UI;
     w->lines = 1;
-    strmemccpy(w->line[0], words, sizeof(w->line[0]));
-    if (car_width(words, FONT_UI) <= CAR_WORDS_ROOM)
-        return;
+    if (fit)
+        car_step_widest(fit_text, sizeof(fit_text), n, rtl, FONT_UI);
+    car_line_make(w->line[0], sizeof(w->line[0]), words, len, fit, before);
+    if (car_width(w->line[0], FONT_UI) <= CAR_WORDS_ROOM)
+        goto step_in;
 #ifdef UI_220X176
     const int small = font_find(ui_font_file(UI_FONT_HINT));
-    if (small >= 0 && car_width(words, small) <= CAR_WORDS_ROOM)
+    if (small >= 0)
     {
-        w->font = small;
-        return;
+        if (fit)
+            car_step_widest(fit_text, sizeof(fit_text), n, rtl, small);
+        car_line_make(w->line[0], sizeof(w->line[0]), words, len, fit, before);
+        if (car_width(w->line[0], small) <= CAR_WORDS_ROOM)
+        {
+            w->font = small;
+            goto step_in;
+        }
+        if (fit)
+            car_step_widest(fit_text, sizeof(fit_text), n, rtl, FONT_UI);
     }
 #endif
-    int best = -1, best_gap = 0;
+    /* two lines, broken at the space that makes them the most even; with
+       the step, also between it and the words, which may have no space */
+    int best_gap = -1;
+    size_t best_end = 0, best_start = 0;
     for (const char *p = strchr(words, ' '); p; p = strchr(p + 1, ' '))
     {
         const size_t at = p - words;
         if (at >= sizeof(w->line[0]))
             break;
-        memcpy(w->line[0], words, at);
-        w->line[0][at] = '\0';
-        const int gap = abs(car_width(w->line[0], FONT_UI) - car_width(p + 1, FONT_UI));
-        if (best < 0 || gap < best_gap)
+        const int gap = car_words_split(w, words, at, at + 1, fit, step_line, before);
+        if (best_gap < 0 || gap < best_gap)
         {
-            best = at;
             best_gap = gap;
+            best_end = at;
+            best_start = at + 1;
         }
     }
-    if (best >= 0)
+    if (fit)
     {
-        memcpy(w->line[0], words, best);
-        w->line[0][best] = '\0';
-        strmemccpy(w->line[1], words + best + 1, sizeof(w->line[1]));
+        const size_t at = step_line ? len : 0;
+        const int gap = car_words_split(w, words, at, at, fit, step_line, before);
+        if (best_gap < 0 || gap < best_gap)
+        {
+            best_gap = gap;
+            best_end = best_start = at;
+        }
+    }
+    if (best_gap >= 0)
+    {
+        car_words_split(w, words, best_end, best_start, fit, step_line, before);
         w->lines = 2;
     }
-    else
-        strmemccpy(w->line[0], words, sizeof(w->line[0]));
-    /* a line still too wide: whole letters of it and an ellipsis */
-    for (int n = 0; n < w->lines; n++)
-        if (car_width(w->line[n], FONT_UI) > CAR_WORDS_ROOM)
-            skin_fit_with_ellipsis(w->line[n], strlen(w->line[n]), sizeof(w->line[n]),
+    /* a line still too wide: whole letters of it and an ellipsis; of its
+       words alone beside the step */
+    for (int i = 0; i < w->lines; i++)
+    {
+        if (car_width(w->line[i], FONT_UI) <= CAR_WORDS_ROOM)
+            continue;
+        if (!fit || i != step_line)
+        {
+            skin_fit_with_ellipsis(w->line[i], strlen(w->line[i]), sizeof(w->line[i]),
                                    FONT_UI, CAR_WORDS_ROOM);
+            continue;
+        }
+        char part[sizeof(w->line[0])];
+        if (i == 0)
+            car_line_make(part, sizeof(part), words, best_end, NULL, false);
+        else
+            car_line_make(part, sizeof(part), words + best_start, len - best_start, NULL,
+                          false);
+        if (*part)
+            skin_fit_with_ellipsis(part, strlen(part), sizeof(part), FONT_UI,
+                                   CAR_WORDS_ROOM - car_width(fit, FONT_UI)
+                                   - car_width(" ", FONT_UI));
+        car_line_make(w->line[i], sizeof(w->line[i]), part, strlen(part), fit, before);
+    }
+step_in:
+    if (step)
+        car_step_put(w, w->lines == 1 ? 0 : step_line, fit, step, before);
 }
 
 /* the words' lines from top, each in the middle */
@@ -1251,8 +1382,10 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
 }
 
 /* the car's screen or Updating Library's, by sign_library: the theme's
-   whole screen with text's words, the bar at percent and the count */
-static void sign_screen_show(const char *text, int percent, const char *count)
+   whole screen with text's words and the update's step k of n (n 0 none),
+   the bar at percent and the count */
+static void sign_screen_show(const char *text, int percent, const char *count,
+                             int k, int n)
 {
     const int theme = global_settings.ui_theme;
     struct screen *screen = &screens[SCREEN_MAIN];
@@ -1275,7 +1408,7 @@ static void sign_screen_show(const char *text, int percent, const char *count)
     }
     count_w = 0;
     struct car_words words;
-    car_words_fit(&words, text);
+    car_words_fit(&words, text, k, n);
     const char *const line1 = words.lines > 1 ? words.line[1] : NULL;
     /* Classic's library sign: the sync arrows, at their step now */
     const int arrows = sign_library ? sync_arrows_turn() : -1;
@@ -1320,7 +1453,7 @@ void car_screen_show(int percent)
 {
     sign_library = false;
     sign_ejected = false;
-    sign_screen_show(str(LANG_CAR_PREPARING), percent, NULL);
+    sign_screen_show(str(LANG_CAR_PREPARING), percent, NULL, 0, 0);
 }
 
 #ifdef HAVE_USB_ASK
@@ -1350,18 +1483,22 @@ static void eject_screen_draw(void)
 {
     sign_library = false;
     sign_ejected = true;
-    sign_screen_show(str(LANG_USB_OK_TO_DISCONNECT_TITLE), eject_shown, NULL);
+    sign_screen_show(str(LANG_USB_OK_TO_DISCONNECT_TITLE), eject_shown, NULL, 0, 0);
 }
 #endif
 
-/* Updating Library's words and count as last given, for its screen drawn
-   in the eject's place once the cable is out */
+/* Updating Library's words, step and count as last given, for its screen
+   drawn in the eject's place once the cable is out */
 static const char *library_words;
+static int library_k, library_n;
 static char library_count[64]; /* root_menu.c's shown_count's */
 
-void library_screen_show(const char *words, const char *count, int percent)
+void library_screen_show(const char *words, const char *count, int percent,
+                         int k, int n)
 {
     library_words = words;
+    library_k = k;
+    library_n = n;
     strmemccpy(library_count, count ? count : "", sizeof(library_count));
 #ifdef HAVE_USB_ASK
     if (eject_up && usb_inserted())
@@ -1373,7 +1510,7 @@ void library_screen_show(const char *words, const char *count, int percent)
 #endif
     sign_library = true;
     sign_ejected = false;
-    sign_screen_show(words, percent, count);
+    sign_screen_show(words, percent, count, k, n);
 }
 
 void library_screen_bar(int percent)
@@ -1384,7 +1521,8 @@ void library_screen_bar(int percent)
         if (usb_inserted())
             car_screen_bar(eject_percent(library_words, percent));
         else /* the cable out: Updating Library's own screen in its place */
-            library_screen_show(library_words, library_count, percent);
+            library_screen_show(library_words, library_count, percent, library_k,
+                                library_n);
         return;
     }
 #endif
@@ -1653,7 +1791,7 @@ void no_space_screen_show(const char *title, const char *text)
     if (font < 0)
         font = FONT_UI;
     struct car_words words;
-    car_words_fit(&words, title);
+    car_words_fit(&words, title, 0, 0);
     const char *const line1 = words.lines > 1 ? words.line[1] : NULL;
     struct no_space_text t;
     no_space_text_fit(&t, text, font);
@@ -1970,8 +2108,9 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
         font_enable_all();
         /* Not pretty, reload all settings so fonts are loaded again correctly */
         settings_apply(true);
-        /* Reload playlist */
-        playlist_resume();
+        /* Reload playlist, with no "Loading..." over USB's screen, which
+           shows until the next is drawn */
+        playlist_resume_unshown();
     }
 
     FOR_NB_SCREENS(i)

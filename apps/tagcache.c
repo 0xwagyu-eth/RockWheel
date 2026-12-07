@@ -4210,6 +4210,8 @@ static int build_masterfd = -1;
 /* the import after a sync, for tagcache_get_import() */
 static bool sync_found;
 static volatile int import_phase;
+/* what the import under way began as (tagcache_import_kind()) */
+static volatile int import_kind;
 static volatile int import_done, import_total;
 /* the tracks the sync's reading read, for its scan's bar */
 static int import_tracks;
@@ -4259,6 +4261,8 @@ static void set_import_phase(int phase)
         phase_times.any = true;
     }
     import_phase = phase;
+    if (phase == TAGCACHE_IMPORT_NONE)
+        import_kind = TAGCACHE_IMPORT_OTHER;
     phase_times.start = now;
     phase_times.fat_at = fat;
     phase_times.fat_us_at = fat_us;
@@ -13888,6 +13892,11 @@ int tagcache_get_import(int *done, int *total)
     return phase;
 }
 
+int tagcache_import_kind(void)
+{
+    return import_kind;
+}
+
 /* The artwork was renamed by a menu and the covers' index isn't made for it
    yet: owed from tagcache_covers_changed() until the pass has run, which
    USB, come between, must not hand the disk over without. Claimed from
@@ -13931,6 +13940,7 @@ bool tagcache_covers_changing(void)
         return false;
     covers_claimed = true;
     set_import_phase(TAGCACHE_IMPORT_READING);
+    import_kind = TAGCACHE_IMPORT_COVERS_PASS;
     return true;
 }
 
@@ -13976,6 +13986,7 @@ bool tagcache_check_sync(void)
         no_space = false;
         check_owed = true;
         set_import_phase(TAGCACHE_IMPORT_READING);
+        import_kind = TAGCACHE_IMPORT_SYNC;
         queue_post(&tagcache_queue, Q_SYNCED, 0);
         return true;
     }
@@ -14955,7 +14966,11 @@ void tagcache_init(void)
         || !itunesdb_large_art_ready() || itunesdb_art_orphaned()
 #endif
         )
+    {
         set_import_phase(TAGCACHE_IMPORT_READING);
+        if (sync_found)
+            import_kind = TAGCACHE_IMPORT_SYNC;
+    }
 #ifdef ITUNESDB_HAVE_ART
     else if (itunesdb_slides_todo())
         set_import_phase(TAGCACHE_IMPORT_SLIDES);

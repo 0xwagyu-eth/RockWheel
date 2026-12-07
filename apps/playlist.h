@@ -159,6 +159,11 @@ int playlist_create_from_index(const char *dir, const char *file, int fd,
 int playlist_place_of(const char *dir, const char *file, int count,
                       unsigned long seek);
 int playlist_resume(void);
+/* playlist_resume() with no "Loading..." (LANG_WAIT) as it reads, for the
+   end of a USB session: USB's screen, still up, stays as it is meanwhile.
+   Its errors are said. It reads no keys, not even its abort key: those
+   pressed meanwhile wait for the screen next */
+int playlist_resume_unshown(void);
 /* playlist_resume() with nothing shown and no keys read, for the boot and
    Updating Library, with nothing playing: the list in memory before Resume
    Playback is chosen. Given up, and no list left, on any error or once

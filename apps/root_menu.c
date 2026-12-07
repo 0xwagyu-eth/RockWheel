@@ -2059,6 +2059,108 @@ static long shown_at;
    colours */
 static bool shown_dark;
 
+/* The count of the screen's steps, "(k / n)" with their words (usb_screen.c's
+   car_words_fit()). Its steps, in the order they run; each phase or step of
+   the update is one of them, a later one of an earlier step counted in the
+   step under way:
+   - Read: iTunesDB, Listening History's plays before it, Finder's playlists;
+   - Check: the songs scanned or checked, the commit, the load;
+   - Counts: the plays and ratings, Cover Flow's slides;
+   - Albums: Cover Flow's album list and the covers of songs (its plugin);
+   - Rows: the lists' and the artists' covers, the albums' years before them;
+   - Songs, Letters;
+   - Finish: the playlists, the car's table, the free space, the photos.
+   n is the steps the screen's update can take, fixed as it is first drawn,
+   by what is known then without reading anything: so a step with nothing
+   to do is passed over, k going on to the next, and k never goes back nor
+   past n. The last step runs whatever else did, so a whole update ends at
+   n of n. A screen of one step shows none. */
+enum { STAGE_READ, STAGE_CHECK, STAGE_COUNTS, STAGE_ALBUMS, STAGE_ROWS, STAGE_SONGS,
+       STAGE_LETTERS, STAGE_FINISH };
+#define STAGE_BIT(s) (1u << (s))
+#define STAGES_AFTER (STAGE_BIT(STAGE_ALBUMS) | STAGE_BIT(STAGE_ROWS) \
+                      | STAGE_BIT(STAGE_SONGS) | STAGE_BIT(STAGE_LETTERS) \
+                      | STAGE_BIT(STAGE_FINISH))
+static struct library_stage
+{
+    unsigned plan;  /* the steps counted, a bit each: none until first drawn */
+    unsigned after; /* the steps after the import that may come, once known */
+    int step;       /* the step under way, -1 outside the screen */
+    int k;          /* as last drawn */
+} stage = { .step = -1 };
+/* as the screen was drawn whole */
+static int shown_k, shown_n;
+
+static void stage_enter(int step)
+{
+    stage.step = MAX(stage.step, step);
+}
+
+static int stage_count(unsigned steps)
+{
+    int n = 0;
+    for (; steps; steps &= steps - 1)
+        n++;
+    return n;
+}
+
+/* the steps counted, as the screen is first drawn: after the import, from
+   the step under way on; else by what the import began as */
+static unsigned stage_plan(void)
+{
+    if (stage.after)
+        return (stage.after | STAGE_BIT(stage.step)) & ~(STAGE_BIT(stage.step) - 1);
+    if (update_words)
+        return STAGE_BIT(STAGE_CHECK) | STAGES_AFTER;
+    switch (tagcache_import_kind())
+    {
+        case TAGCACHE_IMPORT_SYNC:
+            return STAGE_BIT(STAGE_READ) | STAGE_BIT(STAGE_CHECK)
+                   | STAGE_BIT(STAGE_COUNTS) | STAGES_AFTER;
+        case TAGCACHE_IMPORT_COVERS_PASS:
+            return STAGE_BIT(STAGE_READ) | STAGE_BIT(STAGE_COUNTS) | STAGES_AFTER;
+        default:
+            return STAGE_BIT(STAGE_CHECK) | STAGES_AFTER;
+    }
+}
+
+/* the count to draw, n 0 for none */
+static void stage_now(int *k, int *n)
+{
+    *k = *n = 0;
+    if (stage.step < 0)
+        return;
+    if (!stage.plan)
+        stage.plan = stage_plan();
+    const int all = stage_count(stage.plan);
+    /* the steps counted up to the one under way: a step not counted is in
+       the one before it, or at the start in the first */
+    const int upto = stage_count(stage.plan & (STAGE_BIT(stage.step + 1) - 1));
+    stage.k = MIN(MAX(stage.k, MAX(1, upto)), all);
+    if (all > 1)
+    {
+        *k = stage.k;
+        *n = all;
+    }
+}
+
+static int stage_of_phase(int phase)
+{
+    switch (phase)
+    {
+        case TAGCACHE_IMPORT_PLAYS:
+        case TAGCACHE_IMPORT_READING:
+        case TAGCACHE_IMPORT_PLAYLISTS:
+            return STAGE_READ;
+        case TAGCACHE_IMPORT_COUNTS:
+        case TAGCACHE_IMPORT_COVERS:
+        case TAGCACHE_IMPORT_SLIDES:
+            return STAGE_COUNTS;
+        default: /* the scan, the commit, the load, the check */
+            return STAGE_CHECK;
+    }
+}
+
 /* Without a theme's own screen (no USB_IPOD_IDENTITY), the bar under the
    boot logo, which stays where the iPod draws it, and the step's words
    under the bar: close enough for the covers' count to fit under them on
@@ -2127,8 +2229,8 @@ static void screen_light_end(bool held_before)
 }
 
 /* The screen with this step and how far it is: drawn whole for a step's
-   words, and again after a while as the theme's backdrop can come back
-   meanwhile; its bar and its count alone as they move. On the iPods it is
+   words or number, and again after a while as the theme's backdrop can come
+   back meanwhile; its bar and its count alone as they move. On the iPods it is
    the theme's own (usb_screen.c's library_screen_show()), as its USB
    screen is, drawn whole again after ten seconds rather than one: Classic's
    ground and disc are worked out pixel by pixel, which the update would
@@ -2187,7 +2289,11 @@ static void library_update_show(const char *text, int percent)
                          LANG_COVERS_ALBUMS_OF_MANY);
         snprintf(count, sizeof(count), form, count_done, count_total);
     }
+    int stage_k, stage_n;
+    stage_now(&stage_k, &stage_n);
+    /* a step on, under the same words too, is drawn whole */
     const bool same_screen = text == shown_text
+        && stage_k == shown_k && stage_n == shown_n
         && TIME_BEFORE(current_tick, shown_at + LIBRARY_SHOWN_AGAIN)
         && global_settings.dark_theme == shown_dark;
     /* the count drawn as the bar moves, else four times a second: a draw for
@@ -2206,6 +2312,8 @@ static void library_update_show(const char *text, int percent)
     {
         shown_at = current_tick;
         shown_dark = global_settings.dark_theme;
+        shown_k = stage_k;
+        shown_n = stage_n;
     }
     if (!same_screen || count_due)
     {
@@ -2224,7 +2332,7 @@ static void library_update_show(const char *text, int percent)
         return;
     }
     shown_thread = thread_self();
-    library_screen_show(text, count, percent);
+    library_screen_show(text, count, percent, stage_k, stage_n);
 #else
     /* 140 px on the iPod Video's screen, 96 on the iPod photo's */
     const int bar_w = LCD_WIDTH * 7 / 16, bar_h = 6;
@@ -2871,6 +2979,11 @@ static bool library_update_screen(const char *words)
     /* for this screen, not one shown within it, as after USB */
     const char *outer = update_words;
     update_words = words;
+    const struct library_stage outer_stage = stage;
+    stage = (struct library_stage){ .step = -1 };
+    /* its plugins, Cover Flow's album list and the photos' collages, load
+       under its screen without "Loading..." over it */
+    const bool outer_quiet = plugin_load_quiet(true);
     forward_step = -1;
     const bool light_held = screen_light_held;
     int done, total, phase;
@@ -2924,6 +3037,7 @@ static bool library_update_screen(const char *words)
                              || phase == TAGCACHE_IMPORT_SLIDES
                              ? UPDATE_COUNT_ALBUMS : UPDATE_COUNT_NONE,
                              done, total);
+        stage_enter(stage_of_phase(phase));
         library_update_show(library_update_step(phase), percent);
         reset_poweroff_timer(); /* no sleep while the library updates */
         int action = get_action(CONTEXT_STD, HZ / 4);
@@ -2983,6 +3097,14 @@ static bool library_update_screen(const char *words)
     const bool covers_stale = false;
     const bool row_covers_stale = false;
 #endif
+    /* the steps to come, for a count first drawn after the import: the
+       lists' covers and Search's letters may go stale by the albums' years,
+       made before them */
+    stage.after = STAGE_BIT(STAGE_FINISH)
+        | (imported || covers_stale ? STAGE_BIT(STAGE_ALBUMS) : 0)
+        | (row_covers_stale || !album_years_ready() ? STAGE_BIT(STAGE_ROWS) : 0)
+        | (imported ? STAGE_BIT(STAGE_SONGS) : 0)
+        | (letters_stale || !album_years_ready() ? STAGE_BIT(STAGE_LETTERS) : 0);
     if ((imported || covers_stale || row_covers_stale || photos_changed
          || letters_stale) && !shown)
     {
@@ -2999,6 +3121,7 @@ static bool library_update_screen(const char *words)
     {
         if (itunesdb_covers_room())
         {
+            stage_enter(STAGE_ALBUMS);
             library_update_show(str(LANG_UPDATING_LIBRARY), 0);
             /* it clears the screen as it starts and ends: drawn whole again */
             shown_text = NULL;
@@ -3070,6 +3193,7 @@ static bool library_update_screen(const char *words)
             shown = true;
         }
         library_update_count(UPDATE_COUNT_NONE, 0, 0);
+        stage_enter(STAGE_ROWS);
         library_update_show(str(LANG_UPDATING_LIBRARY), 0);
         step_begin();
         if (list_covers_stale())
@@ -3101,6 +3225,7 @@ static bool library_update_screen(const char *words)
     }
     if ((imported || songs_stale) && phase == TAGCACHE_IMPORT_NONE && !held_event)
     {
+        stage_enter(STAGE_SONGS);
         step_begin();
         tagtree_prepare_songs();
         step_end(STEP_SONGS);
@@ -3111,6 +3236,7 @@ static bool library_update_screen(const char *words)
         prepared_commitid = tagcache_get_commitid();
     if (letters_stale && !held_event)
     {
+        stage_enter(STAGE_LETTERS);
         library_update_show(str(LANG_UPDATING_LIBRARY), 0);
         step_begin();
         music_search_letters_make(library_letters_progress);
@@ -3125,8 +3251,10 @@ static bool library_update_screen(const char *words)
        here. */
     if (phase == TAGCACHE_IMPORT_NONE && !held_event)
     {
-        if (shown && !letters_stale)
-            library_update_show(str(LANG_UPDATING_LIBRARY), 0);
+        /* the last step, after Search's letters with their bar left full */
+        stage_enter(STAGE_FINISH);
+        if (shown)
+            library_update_show(str(LANG_UPDATING_LIBRARY), letters_stale ? 100 : 0);
         step_begin();
         smart_update_at_boot();
         /* the marks of the synced ones, as this import left them */
@@ -3211,6 +3339,7 @@ static bool library_update_screen(const char *words)
         if (!no_space)
         {
             shown_text = NULL;
+            stage_enter(STAGE_FINISH);
             library_update_show(library_update_step(TAGCACHE_IMPORT_CHECKING),
                                 100);
         }
@@ -3272,6 +3401,8 @@ static bool library_update_screen(const char *words)
         default_event_handler(event);
     }
     update_words = outer;
+    stage = outer_stage;
+    plugin_load_quiet(outer_quiet);
     library_busy--;
     return shown || imported || car_shown;
 }

@@ -1069,6 +1069,15 @@ void plugin_load_slide_off(void)
     slide_off_screen = true;
 }
 
+static bool quiet_loads;
+
+bool plugin_load_quiet(bool quiet)
+{
+    const bool was = quiet_loads;
+    quiet_loads = quiet;
+    return was;
+}
+
 bool plugin_is_running(void)
 {
     return plugin_running;
@@ -1181,8 +1190,9 @@ int plugin_load(const char* plugin, const void* parameter)
 #ifdef HAVE_DISK_STORAGE
     /* "Loading..." while the disk spins up; none over a screen the plugin
        slides off (plugin_load_slide_off()), as a stock iPod classic shows
-       none as Cover Flow opens: that screen stays as it is meanwhile */
-    const bool waited = !slide_off && !storage_disk_is_active();
+       none as Cover Flow opens: that screen stays as it is meanwhile; nor
+       over Updating Library's (plugin_load_quiet()) */
+    const bool waited = !slide_off && !quiet_loads && !storage_disk_is_active();
     if (waited)
         splash(0, ID2P(LANG_WAIT));
 #endif
