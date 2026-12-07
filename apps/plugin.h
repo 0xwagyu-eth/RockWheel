@@ -196,7 +196,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 142
+#define PLUGIN_API_REVISION 143
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1284,6 +1284,15 @@ struct plugin_api {
        (playlist.h) */
     bool (*playlist_shuffles)(bool album);
     void (*playlist_mark_album)(bool album);
+    /* its first frame drawn, unshown, as it opens over the screen kept: the
+       doors, the screen's list off to the left and its pane to the right
+       (transition.h) */
+    bool (*transition_open)(void);
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
+    /* the theme's own title bar, as its skin draws it over a screen of the
+       whole width (statusbar-skinned.h) */
+    int (*sb_skin_title_bar)(const char *title, fb_data *out, int max_rows);
+#endif
 };
 
 /* plugin header */
@@ -1337,11 +1346,12 @@ void plugin_load_keep_screen(void);
    draws the screen anew, the theme under it given back undrawn, the status
    line too (viewportmanager_theme_undo_unshown()): Cover Flow's songs */
 void plugin_load_to_wps_unshown(void);
-/* the next plugin_load() leaves the screen in the framebuffer too, not
-   cleared nor under "Loading...", for the plugin to slide off as it starts,
-   and slides the plugin's last frame back off if it ends with PLUGIN_OK:
-   Cover Flow's from a list beside the pane in a theme whose slides split
-   there (cover_flow_screen()) */
+/* the next plugin_load() leaves the screen as it is, not cleared nor under
+   "Loading...", and keeps it for the plugin to open over with the doors
+   (transition_keep(), transition_open()); and slides the plugin's last
+   frame back off if it ends with PLUGIN_OK (transition_close()): Cover
+   Flow's from a list beside the pane, with the stock motion
+   (cover_flow_screen()) */
 void plugin_load_slide_off(void);
 /* no "Loading..." over the screen for the loads while quiet is true, as
    under Updating Library's screen, which says what is being done; the

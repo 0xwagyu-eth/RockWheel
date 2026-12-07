@@ -1039,6 +1039,10 @@ static const struct plugin_api rockbox_api = {
 #endif
     playlist_shuffles,
     playlist_mark_album,
+    transition_open,
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
+    sb_skin_title_bar,
+#endif
 };
 
 static int plugin_buffer_handle;
@@ -1320,13 +1324,17 @@ int plugin_load(const char* plugin, const void* parameter)
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
     classic5g_title_bar_start();
 #endif
+    /* the screen it slides off, which it opens over with the doors
+       (transition_open()) */
+    if (slide_off)
+        transition_keep();
     plugin_running = true;
     int rc = p_hdr->entry_point(parameter); /* run the loaded plugin */
     plugin_running = false;
     /* left by Menu, its last frame back off to the list it slid off, before
        anything here draws the theme again */
-    if (slide_off && rc == PLUGIN_OK)
-        transition_begin_wide(TRANSITION_BACK);
+    if (slide_off)
+        transition_close(rc == PLUGIN_OK);
     reader_release();
 #ifdef HAVE_DISK_STORAGE
     splash_keep_size(false); /* dropped if the plugin drew no splash */

@@ -120,6 +120,10 @@ void menu_cover_shade(int x0, int y0, int y1);
    width: the columns from the pane's left it darkens, 0 for none */
 void menu_cover_pane_shadow_init(void);
 int menu_cover_pane_shadow_width(void);
+/* and each of its columns' share of 256 kept, at most n of them, as the
+   slides' doors darken the screen beside a list leaving (transition.c):
+   how many */
+int menu_cover_pane_shadow_keep(unsigned short *keep, int n);
 /* the glass over the cover shown in the pane (UI_METRIC_COVER_GLASS), over
    the part of it the screen shows, which stays as the cover moves under it */
 void menu_cover_glass(void);
@@ -158,6 +162,8 @@ static inline void menu_cover_read(void) {}
 static inline void menu_cover_read_cancel(void) {}
 static inline void menu_cover_pane_shadow_init(void) {}
 static inline int menu_cover_pane_shadow_width(void) { return 0; }
+static inline int menu_cover_pane_shadow_keep(unsigned short *keep, int n)
+{ (void)keep; (void)n; return 0; }
 static inline bool menu_cover_pane_shown(void) { return false; }
 #endif
 

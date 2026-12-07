@@ -390,8 +390,9 @@ enum ui_metric {
     UI_METRIC_POWER_5G,
     /* 1: Cover Flow's covers in a stock iPod's poses and motion, under the
        title bar of the theme's skin, their names in the UI font at a stock
-       2.0.5's places (pictureflow.c): Classic (5G)'s and Classic (7G)'s; 0
-       RockWheel's */
+       2.0.5's places (pictureflow.c), opening from a list beside the pane
+       with the doors (transition_open()): Classic (5G)'s and Classic (7G)'s,
+       and on the Video the other themes with the pane's; 0 RockWheel's */
     UI_METRIC_COVERFLOW_STOCK,
     /* 1: Settings > Brightness as a stock 5G's, Now Playing's bar between
        the two suns across the middle, with no text (brightness_strip.c,

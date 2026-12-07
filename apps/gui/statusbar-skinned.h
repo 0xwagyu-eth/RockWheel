@@ -37,6 +37,18 @@ struct viewport *sb_skin_get_info_vp(enum screen_type screen);
 struct viewport *sb_skin_peek_info_vp(enum screen_type screen);
 int sb_skin_bar_icons(enum screen_type screen, int top, int width);
 void sb_skin_update(enum screen_type screen, bool force);
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+/* The theme's title bar as its skin draws it over a screen of the whole
+   width, with title, for a plugin that draws the screen without the theme,
+   as Cover Flow with the stock motion: its rows, the status line's
+   (ui_theme_status_rows()), LCD_WIDTH pixels each, into out, which has room
+   for max_rows. How many, 0 for none: no skin, too many rows, or the
+   slides' spare memory in use (transition_spare()), which keeps the
+   framebuffer meanwhile; with out NULL, how many there would be. The
+   framebuffer and what the theme shows as they were after; drawn in
+   meanwhile, so not while it is being sent to the display */
+int sb_skin_title_bar(const char *title, fb_data *out, int max_rows);
+#endif
 
 void sb_skin_set_update_delay(int delay);
 void sb_skin_force_next_update(void);

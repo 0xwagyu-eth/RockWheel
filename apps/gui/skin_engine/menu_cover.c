@@ -936,8 +936,7 @@ static void blend_row(fb_data *dst, const fb_data *src, int n)
    first columns, each so much of 256 to black, at the theme's strength
    (UI_METRIC_PANE_SHADOW), those under 3 of 256 left out, as
    themes/tools/make_pane_shadow.py has them in the pictures under the pane.
-   Cover Flow's start has a copy (pictureflow.c start_shadow[]): the two
-   change together */
+   The slides' doors darken with it too (menu_cover_pane_shadow_keep()) */
 static const unsigned char pane_shadow[] = {
     119, 107, 99, 89, 80, 75, 68, 62, 54, 47, 40, 34, 28, 23, 18, 13, 11, 8, 6, 4
 };
@@ -951,6 +950,15 @@ int menu_cover_pane_shadow_width(void)
     while (i < (int)ARRAYLEN(pane_shadow) && pane_shadow[i] * strength / 100 >= 3)
         i++;
     return i;
+}
+
+int menu_cover_pane_shadow_keep(unsigned short *keep, int n)
+{
+    const int strength = ui_metric(UI_METRIC_PANE_SHADOW);
+    const int cols = MIN(menu_cover_pane_shadow_width(), n);
+    for (int i = 0; i < cols; i++)
+        keep[i] = 256 - pane_shadow[i] * strength / 100;
+    return cols;
 }
 
 /* It is drawn last, over all the pane shows, as the screen goes to the

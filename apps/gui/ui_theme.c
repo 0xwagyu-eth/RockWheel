@@ -499,6 +499,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* the pane's Now Playing a small cover, the skin's alone, as
                Classic (7G)'s: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {
@@ -1124,6 +1127,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* the pane's Now Playing a small cover, the skin's alone, as
                Classic (7G)'s: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {
@@ -1451,6 +1457,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* the pane's Now Playing a small cover, the skin's alone, as
                Classic (7G)'s: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #endif /* UI_220X176 */
         /* one quiet tone across it */
@@ -1780,6 +1789,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* the pane's Now Playing a small cover, the skin's alone, as
                Classic (7G)'s: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #endif /* UI_220X176 */
         .scrollbar_thumb = {

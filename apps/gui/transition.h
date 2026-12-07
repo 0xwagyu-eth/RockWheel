@@ -76,9 +76,23 @@ void transition_drop(void);
 void transition_wait(long ticks);
 /* Between slides, one of their two screens' memory lent, of LCD_WIDTH *
    LCD_HEIGHT pixels: the rows under the brightness strip kept there while
-   it shows (brightness_strip.c). NULL while a slide is begun or running.
-   The borrower gives it back before anything can begin one */
+   it shows (brightness_strip.c). NULL while a slide is begun or running,
+   or a screen kept (transition_keep()). The borrower gives it back before
+   anything can begin one */
 fb_data *transition_spare(void);
+/* A plugin that opens over the screen shown, a list beside the theme's pane
+   (plugin_load_slide_off()), as stock 2.0.5's Cover Flow does:
+   transition_keep() keeps that screen as the plugin loads. The plugin draws
+   its first frame without showing it, and transition_open() shows it with
+   the doors: the kept list leaves to the left with its shadow, the pane to
+   the right, both faster as they go, and between them the new frame at
+   rest. It returns false, the frame shown at once, with nothing kept.
+   transition_close() as the plugin ends: with back, its last frame, as
+   shown, slides back off to the list it opened over as Classic (7G)'s slides
+   back to a list beside the pane do, in any theme; nothing kept after it */
+void transition_keep(void);
+bool transition_open(void);
+void transition_close(bool back);
 #else
 static inline void transition_begin(enum transition_dir dir) { (void)dir; }
 static inline void transition_begin_wide(enum transition_dir dir) { (void)dir; }
@@ -94,6 +108,9 @@ static inline void transition_cancel(void) {}
 static inline void transition_drop(void) {}
 static inline void transition_wait(long ticks) { (void)ticks; }
 static inline fb_data *transition_spare(void) { return NULL; }
+static inline void transition_keep(void) {}
+static inline bool transition_open(void) { lcd_update(); return false; }
+static inline void transition_close(bool back) { (void)back; }
 #endif
 
 #endif /* _TRANSITION_H_ */

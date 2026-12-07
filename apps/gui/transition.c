@@ -78,6 +78,23 @@ static int band_h;
 static int band_foot;
 static int band_pitch, band_spread;
 static bool band_up;
+/* A screen kept for a plugin's open (transition_keep()), all of it, in
+   old_pic, and its pane's left edge; and a plugin's close, which splits at
+   the list's edge in any theme (transition_close()) */
+static bool kept;
+static int kept_edge;
+static bool close_split;
+
+/* The doors, as stock 2.0.5's Cover Flow opens from Music's menu: the old
+   list, columns 0 to the pane's edge, title rows and all, leaves to the
+   left, its shadow over the new screen after it, gone at DOORS_LIST_MS; the
+   old pane, the rest, leaves to the right, gone at DOORS_MS; both faster as
+   they go, by the square of the time; between them the new screen at rest.
+   Stock's took 260 ms, its list gone at two thirds of it: here as long as
+   the other slides */
+#define DOORS_MS        200
+#define DOORS_LIST_MS   135
+#define DOORS_SHADOW    32  /* the shadow's columns, at most */
 
 /* a row of the main framebuffer */
 static fb_data *row(int y)
@@ -218,6 +235,63 @@ static void split_draw(int edge, int u)
     }
 }
 
+/* The doors' frame ms into them: the old list's right edge, its shadow off
+   the screen too in the end, and the old pane's left edge; the shadow's
+   columns darkened by keep, of 256, RGB565's channels as menu_cover.c's */
+static void doors_draw(int edge, int ms, const unsigned short *keep, int shadow)
+{
+    const int list = ms >= DOORS_LIST_MS ? -shadow
+        : edge - (edge + shadow) * ms * ms / (DOORS_LIST_MS * DOORS_LIST_MS);
+    const int pane = ms >= DOORS_MS ? LCD_WIDTH
+        : edge + (LCD_WIDTH - edge) * ms * ms / (DOORS_MS * DOORS_MS);
+    const int shown = MAX(list, 0);
+    const int shade_to = MIN(list + shadow, pane);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+    {
+        fb_data *dst = row(y);
+        const fb_data *o = pic_row(old_pic, y);
+        const fb_data *n = pic_row(new_pic, y);
+        memcpy(dst, o + edge - shown, shown * sizeof(fb_data));
+        memcpy(dst + shown, n + shown, (pane - shown) * sizeof(fb_data));
+        memcpy(dst + pane, o + edge, (LCD_WIDTH - pane) * sizeof(fb_data));
+        for (int x = shown; x < shade_to; x++)
+        {
+            const unsigned c = dst[x], k = keep[x - list];
+            dst[x] = (((c >> 11) * k >> 8) << 11)
+                     | ((((c >> 5) & 0x3f) * k >> 8) << 5)
+                     | ((c & 0x1f) * k >> 8);
+        }
+    }
+}
+
+/* the doors from the old screen to the new, both in their pictures, the
+   list's edge at edge: a frame a tick, as the other slides */
+static void doors_run(int edge)
+{
+    unsigned short keep[DOORS_SHADOW];
+    const int shadow = menu_cover_pane_shadow_keep(keep, DOORS_SHADOW);
+    lcd_own_updates(true);
+    lcd_update_wait();
+    cpu_boost(true);
+    const long start = current_tick;
+    long now = start;
+    int ms;
+    do
+    {
+        while (current_tick == now)
+            yield();
+        lcd_update_wait();
+        now = current_tick;
+        ms = MIN((now - start) * 1000 / HZ, DOORS_MS);
+        doors_draw(edge, ms, keep, shadow);
+        lcd_update_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+    } while (ms < DOORS_MS);
+    cpu_boost(false);
+    /* what other threads drew meanwhile shows now */
+    if (lcd_own_updates(false))
+        lcd_update();
+}
+
 /* How much of the width moves: a list beside the theme's panel, which stays as a
    stock iPod's does, or all of it */
 static int slide_width(void)
@@ -241,6 +315,7 @@ void transition_begin(enum transition_dir dir)
     transition_cancel();
     view_kind = 0;
     band_h = 0;
+    close_split = false;
     /* a plugin's menus are over a screen of its own, which it draws as it
        likes: none there */
     if (plugin_is_running())
@@ -372,7 +447,56 @@ void transition_wait(long ticks)
 
 fb_data *transition_spare(void)
 {
-    return pending || sliding ? NULL : old_pic;
+    return pending || sliding || kept ? NULL : old_pic;
+}
+
+void transition_keep(void)
+{
+    transition_cancel();
+    kept = false;
+    const int edge = ui_metric(UI_METRIC_PANE_LEFT);
+    if (edge <= 0 || edge >= LCD_WIDTH)
+        return;
+    /* the pane's cover, a frame on its way to the display from the COP */
+    menu_cover_wait();
+    struct viewport *vp = lcd_set_viewport(NULL);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(old_pic + y * LCD_WIDTH, row(y), LCD_WIDTH * sizeof(fb_data));
+    lcd_set_viewport(vp);
+    /* all of it in order, as doors_draw() reads it with pic_row() */
+    top = 0;
+    rows = LCD_HEIGHT;
+    kept_edge = edge;
+    kept = true;
+}
+
+bool transition_open(void)
+{
+    if (!kept)
+    {
+        lcd_update();
+        return false;
+    }
+    kept = false;
+    sliding = true;
+    struct viewport *vp = lcd_set_viewport(NULL);
+    top = 0;
+    rows = LCD_HEIGHT;
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(new_pic + y * LCD_WIDTH, row(y), LCD_WIDTH * sizeof(fb_data));
+    doors_run(kept_edge);
+    lcd_set_viewport(vp);
+    sliding = false;
+    return true;
+}
+
+void transition_close(bool back)
+{
+    kept = false;
+    if (!back)
+        return;
+    transition_begin_wide(TRANSITION_BACK);
+    close_split = pending;
 }
 
 void transition_cancel(void)
@@ -606,8 +730,9 @@ void transition_run(void)
     moving.on = false;
     /* split at the panel's edge forward to the wider list and back to the
        narrower one; the other way round the bar moves, as in the other
-       themes */
-    const bool split = !still && width != old_width && ui_theme_split_slide()
+       themes. A plugin opened with the doors closes so in any theme */
+    const bool split = !still && width != old_width
+                       && (ui_theme_split_slide() || close_split)
                        && (pending_dir == TRANSITION_FORWARD) == (width > old_width);
     const int edge = MIN(width, old_width);
     if (!still && !split)

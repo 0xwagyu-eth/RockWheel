@@ -40,6 +40,9 @@
 #include "option_select.h"
 #include "string-extra.h"
 #include "title_time.h"
+#include "menu.h"
+#include "ui_theme.h"
+#include "transition.h"
 #ifdef HAVE_TOUCHSCREEN
 #include "sound.h"
 #include "misc.h"
@@ -207,6 +210,80 @@ int sb_skin_bar_icons(enum screen_type screen, int top, int width)
     }
     return first;
 }
+
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+void skin_render(struct gui_wps *gwps, unsigned refresh_mode);
+
+int sb_skin_title_bar(const char *title, fb_data *out, int max_rows)
+{
+    if (!sbs_loaded[SCREEN_MAIN] || !sbs_has_title[SCREEN_MAIN])
+        return 0;
+    const int rows = ui_theme_status_rows();
+    if (rows <= 0 || rows >= LCD_HEIGHT)
+        return 0;
+    if (!out)
+        return rows;
+    struct gui_wps *gwps = skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN);
+    fb_data *keep = transition_spare();
+    if (rows > max_rows || !keep || !gwps->data->wps_loaded)
+        return 0;
+
+    /* no other thread's update shows what is drawn here meanwhile */
+    lcd_own_updates(true);
+    struct viewport *last = lcd_set_viewport(NULL);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(keep + y * LCD_WIDTH, FBADDR(0, y), LCD_WIDTH * sizeof(fb_data));
+    fb_data *const backdrop = lcd_get_backdrop();
+    const bool was_wide = menu_wide();
+    const char *const was_title = sbs_title[SCREEN_MAIN];
+    const enum themable_icons was_icon = sbs_icon[SCREEN_MAIN];
+    const OFFSETTYPE(char*) was_info = infovp_label[SCREEN_MAIN];
+
+    /* in its wide form, the title's own, without an icon, as set by
+       sb_set_title_text() but for the title's time (title_time.c), which
+       stays the screen's under it */
+    menu_set_wide_later(true);
+    sbs_title[SCREEN_MAIN] = title;
+    sbs_icon[SCREEN_MAIN] = Icon_NOICON + 2;
+    /* once for its views as it shows them now, the lists' too; then on the
+       bar's ground, as the theme's around the lists (viewport.c's
+       toggle_theme()), the backdrop's where it has one: what the skin
+       leaves undrawn in the bar */
+    skin_render(gwps, SKIN_REFRESH_ALL);
+    struct viewport *info = sb_skin_peek_info_vp(SCREEN_MAIN);
+    if (info)
+    {
+        struct viewport ground = *info;
+        ground.x = 0;
+        ground.y = 0;
+        ground.width = LCD_WIDTH;
+        ground.height = rows;
+        skin_backdrop_show(skin_shown_backdrop(gwps->data));
+        lcd_set_viewport(&ground);
+        lcd_clear_viewport();
+        lcd_set_viewport(NULL);
+    }
+    skin_render(gwps, SKIN_REFRESH_ALL);
+    for (int y = 0; y < rows; y++)
+        memcpy(out + y * LCD_WIDTH, FBADDR(0, y), LCD_WIDTH * sizeof(fb_data));
+    /* nothing of it to scroll on over the plugin's screen */
+    lcd_scroll_stop();
+
+    sbs_title[SCREEN_MAIN] = was_title;
+    sbs_icon[SCREEN_MAIN] = was_icon;
+    infovp_label[SCREEN_MAIN] = was_info;
+    menu_set_wide_later(was_wide);
+    if (backdrop)
+        lcd_set_backdrop(backdrop);
+    else
+        skin_backdrop_show(-1);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(FBADDR(0, y), keep + y * LCD_WIDTH, LCD_WIDTH * sizeof(fb_data));
+    lcd_set_viewport(last);
+    lcd_own_updates(false);
+    return rows;
+}
+#endif
 
 #if (LCD_DEPTH > 1) || (defined(HAVE_REMOTE_LCD) && LCD_REMOTE_DEPTH > 1)
 int sb_get_backdrop(enum screen_type screen)

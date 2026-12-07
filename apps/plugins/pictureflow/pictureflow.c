@@ -724,13 +724,43 @@ static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 #define stock_card false
 #endif
 #ifdef PF_STOCK_BAR
-/* what the title bar showed: the battery, the charger, the music */
+/* In a theme without the bar's art, Classic (5G)'s and Classic (7G)'s
+   (classic5g_title_bar()), the theme's own bar, as its skin draws it
+   (sb_skin_title_bar()): its rows, 0 for the art's; and as last drawn, in
+   Cover Flow's own buffer (init()), with what it showed then */
+#define SKIN_BAR_MAX_ROWS 32
+static int skin_bar_rows;
+static pix_t *skin_bar;
+static int skin_bar_drawn = -1;
+/* what the title bar shows: the battery, the charger, the music; and in a
+   skin's bar the battery's percent too, Hold, Night Mode and the clock's
+   minute */
+static int stock_bar_state(void)
+{
+    int state = rb->classic5g_title_bar_state();
+    if (!skin_bar_rows)
+        return state;
+    state = (state & 0xf) | ((rb->battery_level() + 1) & 0x7f) << 4;
+#ifdef HAS_BUTTON_HOLD
+    if (rb->button_hold())
+        state |= 1 << 11;
+#endif
+    if (rb->global_settings->night_mode)
+        state |= 1 << 12;
+#if CONFIG_RTC
+    const struct tm *tm = rb->get_time();
+    state |= (tm->tm_hour * 60 + tm->tm_min) << 13;
+#endif
+    return state;
+}
+/* and as it showed in the last frame */
 static int stock_bar_shown = -1;
 static bool stock_bar_changed(void)
 {
-    return stock_motion && rb->classic5g_title_bar_state() != stock_bar_shown;
+    return stock_motion && stock_bar_state() != stock_bar_shown;
 }
 #else
+#define skin_bar_rows 0
 static inline bool stock_bar_changed(void) { return false; }
 #endif
 
@@ -5578,7 +5608,7 @@ static void end_cop_thread(void)
 #endif /* PF_COP_FROM */
 
 /* The slides of this frame for render_strips(): drawn before a yield lets
-   the slide thread move them, or with that thread held (start_slide()) */
+   the slide thread move them, or with that thread held (start_open()) */
 static void add_all_slides(void)
 {
     mylcd_set_background(pf_back);
@@ -6043,6 +6073,12 @@ static void panel_places(void)
         panel.rows = (LCD_HEIGHT - panel.y - panel.head - panel.rule) / panel.row;
         panel.pad = LCD_WIDTH * 12 / 320;
     }
+#endif
+#ifdef PF_STOCK_BAR
+    /* the other card under a skin's bar, which stays over it as stock's
+       over its card: as many rows of covers between them as there (7) */
+    if (skin_bar_rows)
+        panel.y = MIN(MAX(panel.y, skin_bar_rows + 8), LCD_HEIGHT - panel.h);
 #endif
     /* as tall as the cover's edge to start with, a larger card further */
     panel.frame_dist = (CAM_DIST + CARD_FRAME_DIST) * CARD_W / (PANEL_W + 2)
@@ -7471,10 +7507,10 @@ static bool open_tracks_at_start;
    quits; not once Play played or paused it meanwhile */
 static bool paused_music;
 
-/* Opened from a list beside the pane in a theme whose slides split there
-   (ITUNESDB_COVER_FLOW_SLIDE): it slides that list and the pane off as it
-   opens (start_slide()), and leaves by Menu on a frame of its covers alone,
-   which the core slides back off (plugin_load_slide_off()) */
+/* Opened from a list beside the pane with the stock motion
+   (ITUNESDB_COVER_FLOW_SLIDE): it opens over that list and the pane with
+   the core's doors (start_open()), and leaves by Menu on a frame of its
+   covers alone, which the core slides back off (plugin_load_slide_off()) */
 static bool slide_in;
 
 /* Play on the covers, the iPod's and a remote's alike, and a remote's on an
@@ -7814,6 +7850,13 @@ static bool init(void)
     stock_motion = rb->ui_metric(UI_METRIC_COVERFLOW_STOCK);
 #ifdef PF_STOCK_BAR
     stock_bar_shown = -1;
+    /* the theme's own bar's rows, its memory taken below */
+    skin_bar = NULL;
+    skin_bar_drawn = -1;
+    skin_bar_rows = stock_motion && !stock_card_theme()
+                    ? rb->sb_skin_title_bar(NULL, NULL, 0) : 0;
+    if (skin_bar_rows > SKIN_BAR_MAX_ROWS)
+        skin_bar_rows = 0;
 #endif
 #endif
     fill_resumed = false;
@@ -7887,6 +7930,24 @@ static bool init(void)
     grey_setfont(FONT_UI);
     buf_size -= grey_buf_used;
     buf = (void*)(grey_buf_used + (char*)buf);
+#endif
+
+#ifdef PF_STOCK_BAR
+    /* the bar's rows, from the buffer's start, word aligned */
+    if (skin_bar_rows)
+    {
+        const uintptr_t at = ((uintptr_t)buf + 3) & ~(uintptr_t)3;
+        const size_t used = at - (uintptr_t)buf
+                            + skin_bar_rows * LCD_WIDTH * sizeof(pix_t);
+        if (used < buf_size / 2)
+        {
+            skin_bar = (pix_t *)at;
+            buf = (char *)buf + used;
+            buf_size -= used;
+        }
+        else
+            skin_bar_rows = 0;
+    }
 #endif
 
     /* store buffer pointers and sizes */
@@ -8810,7 +8871,8 @@ static int pictureflow_main(void)
                    held the music back from getting ahead */
                 if (!lit || (idle_shown && !(lines_moved & (1u << PF_SCROLL_TRACK))
                              && !pf_cfg.show_fps
-                             && !(stock_card && stock_bar_changed())))
+                             && !((stock_card || skin_bar_rows)
+                                  && stock_bar_changed())))
                 {
                     idle_shown = idle_shown && lit;
                     drawn = false;
@@ -8903,17 +8965,41 @@ static int pictureflow_main(void)
             /* over the covers; over an album opening and its tracks too
                with stock 2.0.5's card, whose edge stays below it at row
                panel.y - 1, 27 (7 rows of covers between them in Classic
-               (7G), 3 in Classic (5G)); not over the other card, whose edge
-               is at row PANEL_Y - 1 */
-            if ((stock_card || stock_middle_posed()) && !stock_titles_held())
+               (7G), 3 in Classic (5G)), and with a skin's bar, which the
+               other card is moved below (panel_places()); not over the
+               other card under the art's bar, whose edge is at row
+               PANEL_Y - 1 */
+            if ((stock_card || skin_bar_rows || stock_middle_posed())
+                && !stock_titles_held())
             {
-                stock_bar_shown = rb->classic5g_title_bar_state();
-                rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
+                int bar_rows;
+                if (skin_bar_rows)
+                {
+                    /* drawn again by the core for what it shows, in the
+                       screen's framebuffer, so only while this frame is
+                       drawn there, not while the COP shows it: the last
+                       drawn meanwhile, and none before the first */
+                    const int state = stock_bar_state();
+                    if (state != skin_bar_drawn && buffer == LCD_BUF
+                        && rb->sb_skin_title_bar(rb->str(LANG_COVER_FLOW),
+                                                 skin_bar, skin_bar_rows)
+                           == skin_bar_rows)
+                        skin_bar_drawn = state;
+                    stock_bar_shown = skin_bar_drawn;
+                    bar_rows = skin_bar_drawn >= 0 ? skin_bar_rows : 0;
+                    rb->memcpy(buffer, skin_bar,
+                               bar_rows * LCD_WIDTH * sizeof(pix_t));
+                }
+                else
+                {
+                    stock_bar_shown = rb->classic5g_title_bar_state();
+                    rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
+                    /* its rows are the status line's, Now Playing's
+                       (Classic (7G)'s 20) */
+                    bar_rows = rb->ui_metric(UI_METRIC_STATUS_ROWS);
+                }
                 /* as it drops in: its rows from above moved up, the ground
-                   under them, which the covers are below. Its rows are the
-                   status line's, Now Playing's, in the theme that opens
-                   with the slide (Classic (7G)'s 20) */
-                const int bar_rows = rb->ui_metric(UI_METRIC_STATUS_ROWS);
+                   under them, which the covers are below */
                 const int above = stock_bar_above(bar_rows);
                 if (above > 0)
                 {
@@ -10742,21 +10828,16 @@ static enum plugin_status prepare_album_list(void)
 #endif /* ITUNESDB_HAVE_ART */
 
 #if defined(ITUNESDB_HAVE_ART) && !defined(USEGSLIB)
-/* Opened from a list beside the pane in a theme whose slides split there
-   (ITUNESDB_COVER_FLOW_SLIDE), the screen left still in the framebuffer, as
-   stock 2.0.5's frames show it: the list leaves to the left with its shadow,
-   the pane to the right, both faster as they go, and between them the
-   covers at rest, without their names and the title bar, which come after
-   (stock_enter()). Stock's took 260 ms, its list gone at two thirds of it;
-   here as long as the core's slides (transition.c). In place, no memory:
-   the list's and the pane's rows moved, and of the covers only the columns
-   just uncovered drawn, and those the shadow left. The covers in view are
-   read first, as the list and the pane still show (start_read()); the
-   slide thread waits through the slide, so that the columns of a cover
-   drawn in different frames agree: one not read by then is the empty
-   slide, as stock's note. */
-#define START_SLIDE_MS  200
-#define START_LIST_MS   135
+/* Opened from a list beside the pane with the stock motion
+   (ITUNESDB_COVER_FLOW_SLIDE), over the screen left, which the core keeps,
+   as stock 2.0.5's frames show it: the list leaves to the left with its
+   shadow, the pane to the right, both faster as they go, and between them
+   the covers at rest, without their names and the title bar, which come
+   after (stock_enter()). The core's doors (transition_open()), in its own
+   two pictures of the screen, as the slides between the menus: the covers'
+   first frame drawn whole first, unshown. The covers in view are read
+   first, as the list and the pane still show (start_read()); one not read
+   by then is the empty slide, as stock's note. */
 #ifdef PF_STOCK
 /* As on a stock iPod classic, whose covers are there, art and all, in the
    slide's first frame (the owner's, beside the emulator's frames, which
@@ -10800,28 +10881,8 @@ static void start_read(void)
     start_read_end();
 }
 #endif
-/* the list's shadow, as over the pane: a copy of menu_cover.c's
-   pane_shadow[], the two changed together, each column's share of 256 to
-   black, at the theme's strength, of RGB565's channels as there */
-static const unsigned char start_shadow[] = {
-    119, 107, 99, 89, 80, 75, 68, 62, 54, 47, 40, 34, 28, 23, 18, 13, 11, 8, 6, 4
-};
-static void start_slide(void)
+static void start_open(void)
 {
-    int edge = rb->ui_metric(UI_METRIC_PANE_LEFT);
-    if (edge <= 0 || edge > LCD_WIDTH)
-        edge = LCD_WIDTH;
-    /* its columns as menu_cover.c has them, those under 3 of 256 left out */
-    const int strength = rb->ui_metric(UI_METRIC_PANE_SHADOW);
-    unsigned short keep[ARRAYLEN(start_shadow)];
-    int shadow = 0;
-    while (shadow < (int)ARRAYLEN(start_shadow)
-           && start_shadow[shadow] * strength / 100 >= 3)
-    {
-        keep[shadow] = 256 - start_shadow[shadow] * strength / 100;
-        shadow++;
-    }
-
 #ifdef PF_STOCK
     if (stock_motion)
         start_read();
@@ -10835,59 +10896,16 @@ static void start_slide(void)
     /* the middle cover too, the empty slide until it is read rather than
        left out, here and in the frames after, which show at once */
     is_initial_slide = false;
-    add_all_slides();
-
-    /* the list's right edge, its shadow to go off the screen too, and the
-       pane's left edge */
-    int was_list = edge, was_pane = edge;
-    const unsigned long start = anim_now();
-    long now = *rb->current_tick;
-    int ms;
-    do
-    {
-        while (*rb->current_tick == now)
-            rb->yield();
-        now = *rb->current_tick;
-        ms = MIN((long)((anim_now() - start) / 1000), START_SLIDE_MS);
-        const int list = ms >= START_LIST_MS ? -shadow
-            : edge - (edge + shadow) * ms * ms / (START_LIST_MS * START_LIST_MS);
-        const int pane = edge + (LCD_WIDTH - edge) * ms * ms
-                                / (START_SLIDE_MS * START_SLIDE_MS);
-        const int list_shown = MAX(list, 0);
-        for (int y = 0; y < LCD_HEIGHT; y++)
-        {
-            pix_t *row = lcd_fb + y * LCD_WIDTH;
-            if (list_shown > 0 && list < was_list)
-                rb->memmove(row, row + was_list - list,
-                            list_shown * sizeof(pix_t));
-            if (pane < LCD_WIDTH && pane > was_pane)
-                rb->memmove(row + pane, row + was_pane,
-                            (LCD_WIDTH - pane) * sizeof(pix_t));
-        }
-        /* the covers where the list was and its shadow was, and where the
-           pane was */
-        const int left_to = MIN(MAX(was_list + shadow, list_shown), pane);
-        if (list_shown < left_to)
-            render_strips(&strips[0], list_shown, left_to);
-        if (MAX(was_pane, left_to) < pane)
-            render_strips(&strips[0], MAX(was_pane, left_to), pane);
-        const int shadow_to = MIN(list + shadow, pane);
-        for (int y = 0; y < LCD_HEIGHT; y++)
-        {
-            pix_t *row = lcd_fb + y * LCD_WIDTH;
-            for (int x = list_shown; x < shadow_to; x++)
-            {
-                const unsigned c = row[x], k = keep[x - list];
-                row[x] = (((c >> 11) * k >> 8) << 11)
-                         | ((((c >> 5) & 0x3f) * k >> 8) << 5)
-                         | ((c & 0x1f) * k >> 8);
-            }
-        }
-        was_list = list;
-        was_pane = pane;
-        rb->lcd_update();
-    } while (ms < START_SLIDE_MS);
+#ifdef PF_SHOW_ON_COP
+    show_frame_now();
+#endif
+    render_all_slides();
+    /* the slide thread held through the doors too, as it would take the
+       CPU from their frames to read the covers out of view */
+    rb->transition_open();
     buf_ctx_unlock();
+    first_frame_shown();
+    stock_frame_shown();
 }
 #endif
 
@@ -10964,7 +10982,7 @@ enum plugin_status plugin_start(const void *parameter)
             /* as stock 2.0.5's: the names and the bar come after it */
             if (stock_motion)
                 stock_enter();
-            start_slide();
+            start_open();
         }
 #ifdef PF_STOCK
         /* opened without it, as Classic (5G)'s always is: its first frame
