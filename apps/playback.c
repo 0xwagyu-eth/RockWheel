@@ -1178,8 +1178,17 @@ static struct buflib_callbacks ops = {
     .shrink_callback = shrink_callback,
 };
 
-static void audio_reset_buffer(void)
+/* The audio buffer made again, as large as it can be. False while a database
+   commit holds the memory, nothing changed; and false from stopped (the
+   start's, audio_start_playback()) if too little is left for the PCM buffer,
+   the scratch memory and the least of buffering that shrink_callback()
+   keeps: the block is let go again before anything is laid out in it. */
+static bool audio_reset_buffer(void)
 {
+#ifdef HAVE_TAGCACHE
+    if (tagcache_commit_holds_memory())
+        return false;
+#endif
     if (audiobuf_handle > 0)
     {
         core_free(audiobuf_handle);
@@ -1189,12 +1198,24 @@ static void audio_reset_buffer(void)
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
     audiobuf_handle = core_alloc_maximum(&filebuflen, &ops);
 
+    if (play_status == PLAY_STOPPED
+        && (audiobuf_handle <= 0
+            || filebuflen < pcmbuf_size_reqd() + scratch_mem_size()
+                            + AUDIO_BUFFER_RESERVE))
+    {
+        if (audiobuf_handle > 0)
+            audiobuf_handle = core_free(audiobuf_handle);
+        buffer_state = AUDIOBUF_STATE_TRASHED;
+        return false;
+    }
+
     if (audiobuf_handle > 0)
         audio_reset_buffer_noalloc(core_get_data(audiobuf_handle));
     else
     /* someone is abusing core_alloc_maximum(). Fix this evil guy instead of
      * trying to handle OOM without hope */
         panicf("%s(): OOM!\n", __func__);
+    return true;
 }
 
 /* Set the buffer margin to begin rebuffering when 'seconds' from empty */
@@ -2994,13 +3015,15 @@ static int audio_fill_file_buffer(void)
     if (buffer_state != AUDIOBUF_STATE_INITIALIZED ||
         !pcmbuf_is_same_size())
     {
-        /* shrink_callback() lays it out once the music has stopped */
-        if (audiobuf_shrinking)
+        /* shrink_callback() lays it out once the music has stopped. While
+           a commit holds the memory the reset is false: playing, the
+           commit's give-up stops the music just after; a start from stopped
+           was turned away before (audio_start_playback()) */
+        if (audiobuf_shrinking || !audio_reset_buffer())
         {
             audiobuf_fill_refused = true;
             return LOAD_TRACK_ERR_FAILED;
         }
-        audio_reset_buffer();
     }
 
     logf("Starting buffer fill");
@@ -3605,6 +3628,29 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
            time */
         if (buffer_state == AUDIOBUF_STATE_INITIALIZED)
             buffer_state = AUDIOBUF_STATE_TRASHED;
+    }
+
+    /* From stopped, the audio buffer is made before anything starts: with
+       too little memory for it, as while a database commit holds the memory,
+       the start is turned away and all stays stopped as it was, where the
+       fill's reset would have panicked. One once there's memory starts as
+       always. The commit's own give-up of the buffer (audiobuf_shrinking)
+       turns it away too: nothing goes on after a give-up, so a start let
+       through would be left playing with nothing loaded. */
+    bool commit_holds = false;
+#ifdef HAVE_TAGCACHE
+    commit_holds = tagcache_commit_holds_memory();
+#endif
+    if (old_status == PLAY_STOPPED && !(flags & AUDIO_START_RESTART)
+        && (commit_holds
+            || (!audiobuf_shrinking
+                && (buffer_state != AUDIOBUF_STATE_INITIALIZED
+                    || !pcmbuf_is_same_size())
+                && !audio_reset_buffer())))
+    {
+        logf("%s(): no memory for the audio buffer", __func__);
+        queue_reply(&audio_queue, 0);
+        return;
     }
 
     if (old_status != PLAY_STOPPED)

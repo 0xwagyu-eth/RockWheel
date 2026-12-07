@@ -341,6 +341,8 @@ static long tempbuf_left; /* Buffer space left. */
 static long tempbuf_pos;
 #ifndef __PCTOOL__
 static int tempbuf_handle;
+/* tagcache_commit_holds_memory()'s: written by the database's thread only */
+static volatile bool tempbuf_core_held = false;
 #endif
 
 #define SORTED_TAGS_COUNT 9
@@ -1518,6 +1520,9 @@ static void allocate_tempbuf(void)
     /* before it, a commit is at init, which main() waits for */
     while (tc_stat.initialized && !boot_done)
         sleep(HZ/50);
+    /* before the allocation, whose shrink callbacks yield: a start of the
+       music meanwhile would make the audio buffer again as it is given up */
+    tempbuf_core_held = true;
     /* Need to pass dummy ops to prevent the buffer being moved
      * out from under us, since we yield during the tagcache commit. */
     tempbuf_handle = core_alloc_maximum(&size, &buflib_ops_locked);
@@ -1526,6 +1531,8 @@ static void allocate_tempbuf(void)
         tempbuf = core_get_data(tempbuf_handle);
         tempbuf_size = size;
     }
+    else
+        tempbuf_core_held = false;
 #endif /* __PCTOOL__ */
 
 }
@@ -1539,12 +1546,18 @@ static void free_tempbuf(void)
     free(tempbuf);
 #else
     tempbuf_handle = core_free(tempbuf_handle);
+    tempbuf_core_held = false;
 #endif
     tempbuf = NULL;
     tempbuf_size = 0;
 }
 
 #ifndef __PCTOOL__
+bool tagcache_commit_holds_memory(void)
+{
+    return tempbuf_core_held;
+}
+
 /* Database entries by a hash of their file's path, sorted, for a binary
  * search: while the database is built, and while it is in memory. Without
  * them a file is looked up by walking every entry, and by reading the

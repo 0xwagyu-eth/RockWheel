@@ -989,6 +989,14 @@ static int wpsscrn(void* param)
         /* the list emptied there, as by Up Next's Remove: the screen under
            it, the list not loaded again to find so, with its splash */
     }
+#ifdef HAVE_TAGCACHE
+    else if (tagcache_commit_holds_memory())
+    {
+        /* the music can't start while the library's commit holds the memory
+           of its buffer: the list neither loaded nor started, as it was */
+        splash(HZ*2, ID2P(LANG_UPDATING_LIBRARY));
+    }
+#endif
     else if (global_status.resume_index != -1)
     {
         DEBUGF("Resume index %d crc32 %lX offset %lX\n",

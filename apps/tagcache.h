@@ -221,6 +221,11 @@ void tagcache_release(void);
    requests over USB are, to answer that it is busy instead. Nothing is
    waited for; a commit may still begin right after. */
 bool tagcache_search_would_wait(void);
+/* A commit holds nearly all free memory: from just before it takes it until
+   it lets it go. Music can't start from stopped then, for want of its
+   buffer; a start is turned away meanwhile, with its own answer where it
+   has one */
+bool tagcache_commit_holds_memory(void);
 long tagcache_get_numeric(const struct tagcache_search *tcs, int tag);
 /* for a file of iTunesDB's whose own tags are empty */
 bool tagcache_fill_text(struct mp3entry *id3, const char *filename);

@@ -34,6 +34,7 @@
 #include "core_alloc.h"
 
 #include "playlist.h"
+#include "tagcache.h"
 #include "tagtree.h"
 #include "playback.h"
 #include "audio.h"
@@ -1264,8 +1265,22 @@ void iap_load_playlist_ui(void)
     resume_load_state = RESUME_DONE;
 }
 
+/* Music can't start from stopped now: a database commit holds the memory the
+ * audio buffer needs (tagcache_commit_holds_memory()). The accessory's
+ * command is answered as failed then, as with nothing to play.
+ */
+bool iap_start_held_off(void)
+{
+#ifdef HAVE_TAGCACHE
+    return tagcache_commit_holds_memory();
+#else
+    return false;
+#endif
+}
+
 /* Start playback of the current playlist when stopped, or resume it
- * when paused. Returns false when there is nothing to play.
+ * when paused. Returns false when there is nothing to play, or it can't
+ * start now (iap_start_held_off()).
  */
 bool iap_play_or_resume(void)
 {
@@ -1280,7 +1295,7 @@ bool iap_play_or_resume(void)
         return true;
     }
 
-    if (playlist_amount() <= 0)
+    if (playlist_amount() <= 0 || iap_start_held_off())
         return false;
 
     /* continue where the user left off: in the list loaded for the

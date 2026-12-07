@@ -885,6 +885,17 @@ static bool job_live(void) {
     return iap_session_live(job_gen);
 }
 
+/* Stopped, and the music can't start now: a database commit holds the
+ * memory its buffer needs (tagcache_commit_holds_memory()). What would start
+ * it is answered failed, the queue left as it is. */
+static bool start_held_off(void) {
+#ifdef HAVE_TAGCACHE
+    return audio_status() == 0 && tagcache_commit_holds_memory();
+#else
+    return false;
+#endif
+}
+
 static void job_answer(const struct job* j, bool ok) {
     if(!j->answer) {
         return;
@@ -1282,6 +1293,10 @@ void iap_platform_run_job(void) {
         const struct job j  = jobs[n];
         bool             ok = true;
         job_gen             = j.gen;
+        if(j.kind != JOB_REORDER && j.kind != JOB_NONE && start_held_off()) {
+            job_answer(&j, false);
+            continue;
+        }
         switch(j.kind) {
         case JOB_PLAY:
             ok = play_selection(job_plt, &j.sel, j.track);
@@ -2187,7 +2202,9 @@ void iap_usb_resume_ui(void) {
     const unsigned gen = resume_gen;
     bool           ok  = true;
     const int      st  = audio_status();
-    if(!(st & AUDIO_STATUS_PLAY)) {
+    if(start_held_off()) {
+        ok = false;
+    } else if(!(st & AUDIO_STATUS_PLAY)) {
         const bool loaded = playlist_resumed() || playlist_preload();
         if(loaded) {
             playlist_check_resume();

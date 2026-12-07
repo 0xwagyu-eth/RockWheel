@@ -174,6 +174,9 @@ static bool play_playlist(unsigned long index)
     /* Party mode only allows adding to the playlist */
     if (global_settings.party_mode && audio_status())
         return false;
+    /* the queue kept as it is while the music couldn't start */
+    if (iap_start_held_off())
+        return false;
 
     get_playlist_name((unsigned char *)file, index, sizeof(file));
     if (file[0] == '\0')
@@ -194,8 +197,10 @@ static bool play_playlist(unsigned long index)
 
 /* Play the track at the given index of the accessory's track list. The
  * index refers to the order the accessory enumerated the tracks in,
- * which is the current play order: shuffle is already applied to it. */
-static void play_selected_track(uint32_t index)
+ * which is the current play order: shuffle is already applied to it.
+ * False, nothing done, if stopped and it can't start now
+ * (iap_start_held_off()). */
+static bool play_selected_track(uint32_t index)
 {
     if (!(audio_status() & AUDIO_STATUS_PLAY))
     {
@@ -204,6 +209,8 @@ static void play_selected_track(uint32_t index)
         long trackcount = playlist_amount();
         long tracknum = index + playlist_get_first_index(NULL);
 
+        if (iap_start_held_off())
+            return false;
         if (tracknum >= trackcount)
             tracknum -= trackcount;
         playlist_start(tracknum, 0, 0);
@@ -226,6 +233,7 @@ static void play_selected_track(uint32_t index)
         }
         audio_resume();
     }
+    return true;
 }
 
 static unsigned long nbr_total_playlists(void);
@@ -288,8 +296,11 @@ static void select_db_record(const unsigned int cmd, unsigned char category,
              * browses, and must not change the playing track: head
              * units send it while the user browses and start playback
              * with PlayCurrentSelection. */
-            if (category == 0x05)
-                play_selected_track(index);
+            if (category == 0x05 && !play_selected_track(index))
+            {
+                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                return;
+            }
             break;
         default:
             /* No genres, composers, audiobooks or podcasts are listed,
@@ -2306,7 +2317,11 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
              * plays even when playback was paused; head units such as
              * the Audi MMI pause before selecting the next track and
              * expect it to play. */
-            play_selected_track(index);
+            if (!play_selected_track(index))
+            {
+                cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                break;
+            }
             /* respond with cmd ok packet */
             cmd_ok(cmd);
             break;
@@ -2394,7 +2409,11 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf)
                             pos = 0;
                         else if (pos >= trackcount)
                             pos = trackcount - 1;
-                        play_selected_track(pos);
+                        if (!play_selected_track(pos))
+                        {
+                            cmd_ack(cmd, IAP_ACK_CMD_FAILED);
+                            return;
+                        }
                         break;
                     }
                     if (buf[3] == 0x03)

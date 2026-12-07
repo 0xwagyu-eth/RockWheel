@@ -4254,6 +4254,17 @@ int playlist_resume(void)
     int result = -1;
     enum playlist_command (*pl_cmd)(char) = &pl_cmds_start;
 
+#ifdef HAVE_TAGCACHE
+    /* the library's commit holds the memory: no room to load in, and the
+       music couldn't start after; the list as it is */
+    if (tagcache_commit_holds_memory())
+    {
+        if (!resume_quiet)
+            splash(HZ*2, ID2P(LANG_UPDATING_LIBRARY));
+        return -1;
+    }
+#endif
+
     if (!resume_quiet)
         splash(0, ID2P(LANG_WAIT));
     cpu_boost(true);
@@ -4271,7 +4282,17 @@ int playlist_resume(void)
 #endif
 
     handle = alloc_tempbuf(&buflen);
-    if (handle < 0)
+    if (handle > 0)
+    {
+        /* align buffer for faster load times */
+        buffer = core_get_data(handle);
+        STORAGE_ALIGN_BUFFER(buffer, buflen);
+        buflen = ALIGN_DOWN(buflen, 512); /* to avoid partial sector I/O */
+    }
+    /* none, or too little for a line of it, as the scraps left while a
+       commit holds the memory were: the list in memory kept as it is, not
+       emptied for a load that reads nothing */
+    if (handle <= 0 || buflen < PLAYLIST_COMMAND_SIZE)
     {
         if (!resume_quiet)
             splashf(HZ * 2, "%s(): OOM", __func__);
@@ -4279,11 +4300,6 @@ int playlist_resume(void)
     }
 
     playlist_write_lock(playlist);
-
-    /* align buffer for faster load times */
-    buffer = core_get_data(handle);
-    STORAGE_ALIGN_BUFFER(buffer, buflen);
-    buflen = ALIGN_DOWN(buflen, 512); /* to avoid partial sector I/O */
 
     empty_playlist_unlocked(playlist, true);
 
