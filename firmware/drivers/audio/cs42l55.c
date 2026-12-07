@@ -32,6 +32,12 @@
 
 static int bass, treble;
 static int active_dsp_modules;  /* powered DSP modules mask */
+#ifdef IPOD_6G
+/* The headphone and line-out registers (mute bit and level) as the volume
+ * last set them, -1 until it is set: audiohw_postinit() keeps a volume set
+ * before it, and a rate switch unmutes at the volume as it is then */
+static int hp_reg[2], line_reg[2];
+#endif
 
 /* convert tenth of dB volume (-600..120) to volume register value */
 static int vol_tenthdb2hw(int db)
@@ -67,6 +73,9 @@ void audiohw_preinit(void)
     bass = 0;
     treble = 0;
     active_dsp_modules = 0;
+#ifdef IPOD_6G
+    hp_reg[0] = hp_reg[1] = line_reg[0] = line_reg[1] = -1;
+#endif
 
     /* Ask Cirrus or maybe Apple what the hell this means */
     cscodec_write(HIDDENCTL, HIDDENCTL_UNLOCK);
@@ -106,10 +115,28 @@ void audiohw_preinit(void)
 
 void audiohw_postinit(void)
 {
+#ifdef IPOD_6G
+    /* audio_init() sets the volume before the audio thread calls this:
+     * writing 0 here put the headphones at 0 dB, over the volume set, until
+     * the next playback start, and unmuted a volume at its minimum */
+    if (hp_reg[0] < 0)
+    {
+        hp_reg[0] = hp_reg[1] = 0;
+        cscodec_write(HPACTL, 0);
+        cscodec_write(HPBCTL, 0);
+    }
+    if (line_reg[0] < 0)
+    {
+        line_reg[0] = line_reg[1] = 0;
+        cscodec_write(LINEACTL, 0);
+        cscodec_write(LINEBCTL, 0);
+    }
+#else
     cscodec_write(HPACTL, 0);
     cscodec_write(HPBCTL, 0);
     cscodec_write(LINEACTL, 0);
     cscodec_write(LINEBCTL, 0);
+#endif
     cscodec_write(CLSHCTL, CLSHCTL_ADPTPWR_SIGNAL);
     audiohw_mute(false);
 }
@@ -118,6 +145,10 @@ void audiohw_set_volume(int vol_l, int vol_r)
 {
     vol_l = vol_tenthdb2hw(vol_l);
     vol_r = vol_tenthdb2hw(vol_r);
+#ifdef IPOD_6G
+    hp_reg[0] = vol_l;
+    hp_reg[1] = vol_r;
+#endif
     cscodec_setbits(HPACTL, HPACTL_HPAVOL_MASK | HPACTL_HPAMUTE,
                     vol_l << HPACTL_HPAVOL_SHIFT);
     cscodec_setbits(HPBCTL, HPBCTL_HPBVOL_MASK | HPBCTL_HPBMUTE,
@@ -128,6 +159,10 @@ void audiohw_set_lineout_volume(int vol_l, int vol_r)
 {
     vol_l = vol_tenthdb2hw(vol_l);
     vol_r = vol_tenthdb2hw(vol_r);
+#ifdef IPOD_6G
+    line_reg[0] = vol_l;
+    line_reg[1] = vol_r;
+#endif
     cscodec_setbits(LINEACTL, LINEACTL_LINEAVOL_MASK | LINEACTL_LINEAMUTE,
                     vol_l << LINEACTL_LINEAVOL_SHIFT);
     cscodec_setbits(LINEBCTL, LINEBCTL_LINEBVOL_MASK | LINEBCTL_LINEBMUTE,
@@ -227,18 +262,60 @@ void audiohw_close(void)
     cscodec_power(false);
 }
 
+#ifdef IPOD_6G
+/* The CODEC is the I2S clock master: changing its rate while its outputs
+ * play clicks, at the first playback after a boot with the rate fixed at
+ * 48 kHz (the hardware starts at 44.1) and at each switch on Auto. So mute
+ * the master (soft ramp, MISCCTL_DIGSFT) and the outputs, switch, let the
+ * CODEC lock and unmute at the volume as it is then; outputs still muted
+ * (before audiohw_postinit()) are only switched. The waits are busy, so no
+ * other thread starts playback or another switch during them. Their 25 ms
+ * come only with an actual change of the CODEC's rate, the DMA stopped
+ * (mixer_set_frequency(), or pcm_play_data() applying a rate set before
+ * it starts), never while music plays */
+static void set_clkctl2(unsigned char val)
+{
+    if (cscodec_read(CLKCTL2) == val)
+        return;
+
+    const unsigned char both = PLAYCTL_MSTAMUTE | PLAYCTL_MSTBMUTE;
+    if ((cscodec_read(PLAYCTL) & both) == both)
+    {
+        cscodec_write(CLKCTL2, val);
+        return;
+    }
+
+    audiohw_mute(true);
+    cscodec_write(HPACTL, hp_reg[0] | HPACTL_HPAMUTE);
+    cscodec_write(HPBCTL, hp_reg[1] | HPBCTL_HPBMUTE);
+    cscodec_write(LINEACTL, line_reg[0] | LINEACTL_LINEAMUTE);
+    cscodec_write(LINEBCTL, line_reg[1] | LINEBCTL_LINEBMUTE);
+    udelay(20000);              /* soft ramp down */
+    cscodec_write(CLKCTL2, val);
+    udelay(5000);               /* the CODEC locks to the new rate */
+    cscodec_write(HPACTL, hp_reg[0]);
+    cscodec_write(HPBCTL, hp_reg[1]);
+    cscodec_write(LINEACTL, line_reg[0]);
+    cscodec_write(LINEBCTL, line_reg[1]);
+    audiohw_mute(false);
+}
+#define CLKCTL2_WRITE(val) set_clkctl2(val)
+#else
+#define CLKCTL2_WRITE(val) cscodec_write(CLKCTL2, val)
+#endif
+
 /* Note: Disable output before calling this function */
 void audiohw_set_frequency(int fsel)
 {
-    if (fsel == HW_FREQ_8) cscodec_write(CLKCTL2, CLKCTL2_8000HZ);
-    else if (fsel == HW_FREQ_11) cscodec_write(CLKCTL2, CLKCTL2_11025HZ);
-    else if (fsel == HW_FREQ_12) cscodec_write(CLKCTL2, CLKCTL2_12000HZ);
-    else if (fsel == HW_FREQ_16) cscodec_write(CLKCTL2, CLKCTL2_16000HZ);
-    else if (fsel == HW_FREQ_22) cscodec_write(CLKCTL2, CLKCTL2_22050HZ);
-    else if (fsel == HW_FREQ_24) cscodec_write(CLKCTL2, CLKCTL2_24000HZ);
-    else if (fsel == HW_FREQ_32) cscodec_write(CLKCTL2, CLKCTL2_32000HZ);
-    else if (fsel == HW_FREQ_44) cscodec_write(CLKCTL2, CLKCTL2_44100HZ);
-    else if (fsel == HW_FREQ_48) cscodec_write(CLKCTL2, CLKCTL2_48000HZ);
+    if (fsel == HW_FREQ_8) CLKCTL2_WRITE(CLKCTL2_8000HZ);
+    else if (fsel == HW_FREQ_11) CLKCTL2_WRITE(CLKCTL2_11025HZ);
+    else if (fsel == HW_FREQ_12) CLKCTL2_WRITE(CLKCTL2_12000HZ);
+    else if (fsel == HW_FREQ_16) CLKCTL2_WRITE(CLKCTL2_16000HZ);
+    else if (fsel == HW_FREQ_22) CLKCTL2_WRITE(CLKCTL2_22050HZ);
+    else if (fsel == HW_FREQ_24) CLKCTL2_WRITE(CLKCTL2_24000HZ);
+    else if (fsel == HW_FREQ_32) CLKCTL2_WRITE(CLKCTL2_32000HZ);
+    else if (fsel == HW_FREQ_44) CLKCTL2_WRITE(CLKCTL2_44100HZ);
+    else if (fsel == HW_FREQ_48) CLKCTL2_WRITE(CLKCTL2_48000HZ);
 }
 
 #ifdef HAVE_RECORDING
