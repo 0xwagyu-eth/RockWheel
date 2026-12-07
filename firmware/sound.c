@@ -26,6 +26,7 @@
 #include "sound.h"
 
 #ifndef BOOTLOADER
+#include "kernel.h"
 #include "settings.h" /* sound_current */
 #endif
 
@@ -343,27 +344,31 @@ static void write_prescaled_volume(void)
 }
 
 #ifndef BOOTLOADER
-/* a write of the codec's volume begun, by any thread */
-static volatile unsigned int volume_writes;
+/* One write of the codec's volume at a time. The main thread, an accessory's
+   (iAP), the audio thread starting playback and USB's all write it, and a
+   write waits on the codec's bus, where other threads run meanwhile. Each
+   reads the volume as it is once it holds this, so the last one written is
+   the newest; one that comes meanwhile waits for that write only. No retry:
+   writing again whenever another write had begun meanwhile let two writers
+   restart each other without end (a photo hung in a dock, 2.2.1). Taken
+   before the bus's own lock (i2c_mtx), whose holders never write the
+   volume */
+static struct mutex volume_mtx;
+
+void sound_init(void)
+{
+    mutex_init(&volume_mtx);
+}
 #endif
 
-/* The codec's volume, as it is when written. The UI's thread and an
-   accessory's both write it, and a write can wait on the codec's bus, where
-   the other thread runs meanwhile: one begun meanwhile, as Volume Limit's
-   screen closing while an accessory sets the volume, may finish before this
-   one, whose older volume would then stay. So a write that another began
-   during is written again, from the volume as it is then */
+/* The codec's volume, as it is when written */
 static void set_prescaled_volume(void)
 {
 #ifndef BOOTLOADER
-    unsigned int write;
-    do
-    {
-        write = ++volume_writes;
-        sound_prescaler.volume = sound_value_to_cb(SOUND_VOLUME, codec_volume());
-        write_prescaled_volume();
-    }
-    while (write != volume_writes);
+    mutex_lock(&volume_mtx);
+    sound_prescaler.volume = sound_value_to_cb(SOUND_VOLUME, codec_volume());
+    write_prescaled_volume();
+    mutex_unlock(&volume_mtx);
 #else
     write_prescaled_volume();
 #endif

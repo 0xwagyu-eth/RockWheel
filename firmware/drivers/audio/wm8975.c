@@ -80,6 +80,21 @@ static void wm8975_write_or(int reg, unsigned bits)
     wm8975_write(reg, wm8975_regs[reg] | bits);
 }
 
+/* A pair of the volume's registers, written only if one of them changes, as
+   in wm8758.c: each write waits on the I2C bus, past 1 ms giving the
+   processor away, and each write of the volume sets the line out's too, at
+   0 dB every time (sound.c). The right one, with its update bit, puts both
+   in effect. One not written yet holds 0, never a value written here (the
+   zero-cross bit is set in each), so its first write goes */
+static void wm8975_write_pair(int reg_l, unsigned val_l,
+                              int reg_r, unsigned val_r)
+{
+    if (wm8975_regs[reg_l] == val_l && wm8975_regs[reg_r] == val_r)
+        return;
+    wm8975_write(reg_l, val_l);
+    wm8975_write(reg_r, val_r);
+}
+
 /* convert tenth of dB volume (-730..60) to master volume register value */
 static int vol_tenthdb2hw(int db)
 {
@@ -212,8 +227,8 @@ void audiohw_set_volume(int vol_l, int vol_r)
     vol_r = vol_tenthdb2hw(vol_r);
 
     /* OUT1 */
-    wm8975_write(LOUT1VOL, LOUT1VOL_LO1ZC | vol_l);
-    wm8975_write(ROUT1VOL, ROUT1VOL_RO1VU | ROUT1VOL_RO1ZC | vol_r);
+    wm8975_write_pair(LOUT1VOL, LOUT1VOL_LO1ZC | vol_l,
+                      ROUT1VOL, ROUT1VOL_RO1VU | ROUT1VOL_RO1ZC | vol_r);
 }
 
 void audiohw_set_lineout_volume(int vol_l, int vol_r)
@@ -222,8 +237,8 @@ void audiohw_set_lineout_volume(int vol_l, int vol_r)
     vol_r = vol_tenthdb2hw(vol_r);
 
     /* OUT2 */
-    wm8975_write(LOUT2VOL, LOUT2VOL_LO2ZC | vol_l);
-    wm8975_write(ROUT2VOL, ROUT2VOL_RO2VU | ROUT2VOL_RO2ZC | vol_r);
+    wm8975_write_pair(LOUT2VOL, LOUT2VOL_LO2ZC | vol_l,
+                      ROUT2VOL, ROUT2VOL_RO2VU | ROUT2VOL_RO2ZC | vol_r);
 }
 
 void audiohw_enable_lineout(bool enable)

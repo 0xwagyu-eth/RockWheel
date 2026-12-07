@@ -189,6 +189,9 @@ void INIT_ATTR audio_init(void)
 
     add_event(VOICE_EVENT_IS_PLAYING, audio_voice_event);
 
+    /* the volume's lock, before audio_is_initialized lets it be set */
+    sound_init();
+
    /* Probably safe to say */
     audio_is_initialized = true;
 

@@ -34,6 +34,8 @@ int sound_current(int setting);
 int sound_default(int setting);
 sound_set_type* sound_get_fn(int setting);
 
+/* Before the volume is first set (audio_init()). Not in the bootloader */
+void sound_init(void);
 void sound_set_volume(int value);
 /* The volume the codec plays at instead of the one set, Volume Limit's
    screen's as a limit is heard (apps/gui/volume_limit.c), at once: a volume
