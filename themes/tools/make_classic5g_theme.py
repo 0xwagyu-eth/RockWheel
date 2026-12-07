@@ -476,8 +476,9 @@ def view_pictures():
     """the views' pictures: iClassic Square's speakers on white, the lock from
     its folder in the right one's place, the short track's light end, the
     knob, the rating's dot, half star, star and right to left half star, the
-    tortoise, the hare and Normal's mark from its folder in the speakers' ink,
-    and the hints from its folder on white"""
+    tortoise, the hare and Normal's mark from its folder in the speakers' ink
+    (the tortoise and the hare on white), and the hints from its folder on
+    white"""
     import numpy as np
     left, ink = on_white(read_bmp(os.path.join(ICLASSIC, 'Volume Left.bmp')))
     right, _ = on_white(read_bmp(os.path.join(ICLASSIC, 'Volume Right.bmp')))
@@ -488,10 +489,14 @@ def view_pictures():
     write_bmp32(os.path.join(ART, 'Bar End.bmp'), [end])
     write_bmp32(os.path.join(ART, 'Scrub Knob.bmp'), [A.knob()])
     write_bmp32(os.path.join(ART, 'Rating Star.bmp'), [opaque(c) for c in A.rating_cells(*STAR_CELL)])
+    # The tortoise and the hare opaque, as the speakers: a picture with alpha is
+    # blended with the backdrop, not with what the skin drew there, and under them
+    # the backdrop has the progress bar's track, which the speed view whitens.
+    # Normal's mark keeps its alpha: under it the backdrop is what the view shows
     for name in ('Pitch Slower.bmp', 'Pitch Faster.bmp', 'Pitch Normal.bmp'):
         glyph = read_bmp(os.path.join(ICLASSIC, name))
         glyph[..., :3] = np.round(ink)
-        write_bmp32(os.path.join(ART, name), [glyph])
+        write_bmp32(os.path.join(ART, name), [glyph if name == 'Pitch Normal.bmp' else on_ground(glyph)])
     hints = read_bmp(os.path.join(ICLASSIC, 'Scrub Hints.bmp'))
     assert hints.shape[:2] == (2 * HINT_H, HINT_W)
     write_bmp32(os.path.join(ART, 'Scrub Hints.bmp'), [on_ground(hints)])
