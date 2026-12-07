@@ -1198,7 +1198,7 @@ struct user_settings
     /* Settings > Appearance > Colour in Classic: one of enum ui_accent_colour
        (gui/ui_theme.h), Multicolor first, its own blue the default */
     int classic_colour;
-    /* Settings > Playback > Last.fm: the plays in /.scrobbler.log
+    /* Settings > Listening History > Last.fm: the plays in /.scrobbler.log
        (scrobbler.h); on at first */
     bool scrobbler;
 #ifdef HAVE_IDLE_SLEEP
@@ -1356,6 +1356,9 @@ struct user_settings
     /* Classic (7G)'s Angled Cover (ui_theme.own_angled_cover), on at first
        as a stock iPod classic turns the cover; angled_cover the others' */
     bool angled_cover_7g;
+    /* Settings > Listening History > Listening History: each play logged in
+       /.rockbox/history (listening_history.h); HISTORY_DEFAULT at first */
+    bool listening_history;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints) */

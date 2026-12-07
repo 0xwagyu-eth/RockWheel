@@ -35,6 +35,7 @@
 #include "playback.h"
 #include "exported_menus.h"
 #include "scrobbler.h"
+#include "listening_history.h"
 #include "tree.h"
 #include "storage.h"
 #ifdef HAVE_RECORDING
@@ -877,11 +878,28 @@ MAKE_MENU(settings_playback, ID2P(LANG_PLAYBACK), NULL, Icon_NOICON,
 #ifdef HAVE_HEADPHONE_DETECTION
           &unplug_mode,
 #endif
-          &cuesheet, &coverflow_pause_item
-#ifdef HAVE_SCROBBLER
-          , &lastfm_item
+          &cuesheet, &coverflow_pause_item);
+
+#ifdef HAVE_LISTENING_HISTORY
+/* Listening History: the iPod's own log of plays, Last.fm's log, and Clear
+   Listening History, which asks first as Reset Settings does */
+MENUITEM_SETTING(listening_history_item, &global_settings.listening_history,
+                 NULL);
+static int clear_listening_history(void)
+{
+    const int choice = confirm_option(str(LANG_CLEAR_LISTENING_HISTORY),
+                                      STR(LANG_CLEAR_LISTENING_HISTORY));
+    if (choice < 0)
+        return 1;
+    if (choice > 0)
+        history_clear();
+    return 0;
+}
+MENUITEM_FUNCTION(clear_history_item, 0, ID2P(LANG_CLEAR_LISTENING_HISTORY),
+                  clear_listening_history, NULL, Icon_NOICON);
+MAKE_MENU(settings_history, ID2P(LANG_LISTENING_HISTORY), NULL, Icon_NOICON,
+          &listening_history_item, &lastfm_item, &clear_history_item);
 #endif
-          );
 
 /* General: the wheel and the buttons, the dark screen's and the sleep's, and
    Search's. Keep Picture right under Wake Screen;
@@ -961,6 +979,9 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         &settings_group_music,
         &shuffle_item, &repeat_mode,
         &settings_sound, &settings_playback,
+#ifdef HAVE_LISTENING_HISTORY
+        &settings_history,
+#endif
 #if CONFIG_TUNER
         &radio_region_item, /* with the Radio Remote attached */
 #endif

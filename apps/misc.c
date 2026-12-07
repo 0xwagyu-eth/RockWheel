@@ -108,6 +108,7 @@
 #include "playback.h"
 #include "voice_thread.h"
 #include "scrobbler.h"
+#include "listening_history.h"
 #include "codec_cop.h"
 #include "pcmbuf.h"
 #include "pcm.h"
@@ -395,6 +396,7 @@ bool settings_parseline(char* line, char** name, char** value)
 static void system_flush(void)
 {
     scrobbler_flush();
+    history_flush();
     playlist_shutdown();
     tree_flush();
     open_plugin_cache_flush();
@@ -1054,9 +1056,10 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             /* asleep (powermgmt.c): what a power-off writes, written now, so
                that a reset in the sleep loses none of it. The place paused at,
                which only a track's end or a stop note otherwise; the play log;
-               Last.fm's lines, as system_flush() does first (nothing when none
-               wait); the drive's and the health log's lines; and the disk's
-               idle work: the database's counts, the settings, the place. Not
+               Last.fm's lines and Listening History's records, as
+               system_flush() does first (nothing when none wait); the
+               drive's and the health log's lines; and the disk's idle work:
+               the database's counts, the settings, the place. Not
                on a battery too low to write safely, as the power-off doesn't. */
             if (!battery_level_safe())
                 return 0;
@@ -1069,6 +1072,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             status_save(true);
             add_playbacklog(NULL);
             scrobbler_flush();
+            history_flush();
             drive_info_flush();
 #ifdef HAVE_CODEC_COP
             codec_cop_note_counts();

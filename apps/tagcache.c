@@ -112,6 +112,7 @@
 #include "library_playlists.h"
 #include "timefuncs.h"
 #include "scrobbler.h"
+#include "listening_history.h"
 #include "storage.h"
 #include "panic.h"
 #include "crash_log.h"
@@ -14466,8 +14467,10 @@ static void tagcache_thread(void)
                 /* the marks made on the iPod, for the import after the sync */
                 itunesdb_flush_flags();
                 itunesdb_write_playcounts();
-                /* and for Last.fm, the song that stopped as well */
+                /* and for Last.fm and Listening History, the song that
+                   stopped as well */
                 scrobbler_flush();
+                history_flush();
                 cpu_boost(false);
                 usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
                 usb_wait_for_disconnect(&tagcache_queue);

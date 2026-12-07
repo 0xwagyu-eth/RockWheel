@@ -39,6 +39,7 @@
 #include "settings.h"
 #include "tagcache.h"
 #include "itunesdb.h"
+#include "listening_history.h"
 #include "tagtree.h"
 #include "iap-usb.h"
 #include "sortkey.h"
@@ -1998,6 +1999,8 @@ static void tagtree_track_finish_event(unsigned short id, void *ev_data)
 
         /* Queue the updates to the tagcache system. */
         tagcache_update_numeric(tagcache_idx, tag_playcount, playcount);
+        /* the record of the play just ended says so */
+        history_counted(id3);
         tagcache_update_numeric(tagcache_idx, tag_playtime, playtime);
         tagcache_update_numeric(tagcache_idx, tag_lastplayed, lastplayed);
     }

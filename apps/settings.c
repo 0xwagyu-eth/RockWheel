@@ -118,6 +118,7 @@ static long lasttime = 0;
 #include "dsp_proc_settings.h"
 #include "playback.h"
 #include "scrobbler.h"
+#include "listening_history.h"
 #ifdef HAVE_RECORDING
 #include "enc_config.h"
 #endif
@@ -1105,6 +1106,12 @@ void settings_apply(bool read_disk)
 #ifdef HAVE_SCROBBLER
     /* and Last.fm's log's, the same way */
     scrobbler_apply(global_settings.scrobbler);
+#endif
+#ifdef HAVE_LISTENING_HISTORY
+    /* and Listening History's, only with the music stopped: switched on
+       under music, at the next start from stopped (history_start()) or
+       the next apply here without it, as after USB */
+    history_apply(global_settings.listening_history);
 #endif
 #ifdef HAVE_CAR_SETTING
     /* and iPhone Mode's, the same way, before a car may connect */

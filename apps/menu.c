@@ -56,6 +56,7 @@
 #include "menus/exported_menus.h"
 #include "string-extra.h"
 #include "root_menu.h"
+#include "listening_history.h"
 #if CONFIG_TUNER
 #include "radio.h"
 #endif
@@ -220,6 +221,9 @@ static const struct {
 #ifdef HAVE_LCD_TINT
     { &global_settings.night_night_shift, LANG_HINT_NIGHT_SHIFT },
     { &global_settings.night_shift, LANG_HINT_DISPLAY_NIGHT_SHIFT },
+#endif
+#ifdef HAVE_LISTENING_HISTORY
+    { &global_settings.listening_history, LANG_HINT_LISTENING_HISTORY },
 #endif
 };
 

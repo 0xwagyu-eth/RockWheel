@@ -93,6 +93,7 @@
 #include "skin_engine/menu_cover.h"
 #include "night_mode.h"
 #include "scrobbler.h"
+#include "listening_history.h"
 #include "brightness_strip.h"
 #include "title_time.h"
 
@@ -3563,11 +3564,19 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_ORANGE), ID2P(LANG_COLOUR_RED),
                    ID2P(LANG_COLOUR_YELLOW), ID2P(LANG_COLOUR_GREEN)),
 #ifdef HAVE_SCROBBLER
-    /* Settings > Playback > Last.fm: the plays in /.scrobbler.log, for an
-       uploader to send to Last.fm. On unless switched off, so that the plays
-       are there when the uploader is first used */
+    /* Settings > Listening History > Last.fm: the plays in /.scrobbler.log,
+       for an uploader to send to Last.fm. On unless switched off, so that
+       the plays are there when the uploader is first used */
     OFFON_SETTING(0, scrobbler, LANG_LASTFM, true, "last.fm",
                   scrobbler_setting),
+#endif
+#ifdef HAVE_LISTENING_HISTORY
+    /* Settings > Listening History > Listening History: each play logged
+       on the iPod (listening_history.h). The row's own phrase, a short form
+       in the languages whose full name doesn't fit beside On or Off on the
+       iPod photo */
+    OFFON_SETTING(0, listening_history, LANG_LISTENING_HISTORY_SWITCH,
+                  HISTORY_DEFAULT, "listening history", history_apply),
 #endif
 #ifdef HAVE_CAR_SETTING
     /* Settings > Car, the row after USB: Standard (iAP), iPhone Mode

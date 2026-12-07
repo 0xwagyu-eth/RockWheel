@@ -50,6 +50,7 @@
 #include "general.h"
 #include "iap-usb.h"
 #include "scrobbler.h"
+#include "listening_history.h"
 #include "health_log.h"
 #include <stdio.h>
 
@@ -4970,6 +4971,10 @@ void audio_play(unsigned long elapsed, unsigned long offset)
      * etc. over the first part of the played track */
     talk_force_shutup();
 #endif
+    /* memory a setting switched on as music played left to now, taken on
+       this thread before the start is sent: the buffer's give-way then
+       stops nothing and drops no start */
+    history_start();
 
     LOGFQUEUE("audio >| audio Q_AUDIO_PLAY: %lu %lX", elapsed, offset);
     audio_queue_send(Q_AUDIO_PLAY,
@@ -4981,6 +4986,7 @@ void audio_play(unsigned long elapsed, unsigned long offset)
    there. Playing or paused already, as audio_play(). */
 void audio_play_paused(unsigned long elapsed, unsigned long offset)
 {
+    history_start();
     LOGFQUEUE("audio >| audio Q_AUDIO_PLAY paused: %lu %lX", elapsed, offset);
     audio_queue_send(Q_AUDIO_PLAY,
                      (intptr_t)&(struct audio_resume_info){ elapsed, offset, true, false, false });

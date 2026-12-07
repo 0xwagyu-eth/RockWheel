@@ -23017,7 +23017,7 @@
 </phrase>
 <phrase>
   id: LANG_LASTFM
-  desc: in the settings, the last row under Playback, with On or Off: whether the iPod keeps the songs played in the log /.scrobbler.log, for the user to send to Last.fm from a computer. Last.fm is the service's name and stays as it is
+  desc: in the settings, the second row of Settings > Listening History, with On or Off: whether the iPod keeps the songs played in the log /.scrobbler.log, for the user to send to Last.fm from a computer. Last.fm is the service's name and stays as it is
   user: core
   <source>
     *: "Last.fm"
@@ -25805,6 +25805,62 @@
   </source>
   <dest>
     *: "5G"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_LISTENING_HISTORY
+  desc: in the settings, the name of a submenu of Settings, after Playback, its title, and the screen its first row's hint names: the iPod's own log of the songs played, when and for how long, for statistics. Its first row, the switch, has its own phrase (LANG_LISTENING_HISTORY_SWITCH)
+  user: core
+  <source>
+    *: "Listening History"
+  </source>
+  <dest>
+    *: "Historique d'écoute"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CLEAR_LISTENING_HISTORY
+  desc: in the settings, the last row of Settings > Listening History, and the action of the list that asks first, Cancel or this: it deletes the iPod's log of the songs played
+  user: core
+  <source>
+    *: "Clear Listening History"
+  </source>
+  <dest>
+    *: "Effacer l'historique d'écoute"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_LISTENING_HISTORY
+  desc: the hint in the band under Settings > Listening History while its first row, Listening History (On or Off), is selected, in three lines at most: what the user gets from it
+  user: core
+  <source>
+    *: "The iPod notes every song you play, for the statistics on the Listening History screen."
+  </source>
+  <dest>
+    *: "L'iPod note chaque morceau que vous écoutez, pour les statistiques de l'écran Historique d'écoute."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_LISTENING_HISTORY_SWITCH
+  desc: in the settings, the first row of Settings > Listening History, with On or Off beside it: whether the iPod keeps its own log of the songs played. The submenu's name (LANG_LISTENING_HISTORY) where that fits beside On and Off on every iPod; else the language's short form of it, History. Short: in the row it shows beside its value, On or Off
+  user: core
+  <source>
+    *: "Listening History"
+  </source>
+  <dest>
+    *: "Historique d'écoute"
   </dest>
   <voice>
     *: ""
