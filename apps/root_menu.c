@@ -3029,6 +3029,36 @@ static void steps_note(void)
 /* the boot's own, set by root_menu() for it: not one within it, as after USB */
 static bool update_at_boot;
 
+/* The boot's check of the songs outside Finder's folder, refused while the
+   boot's own work was under way (root_menu()): begun on the boot's screen
+   once that work has let its phase go, with Cover Flow's slides as it ends
+   (tagcache_thread()), before the steps after it, which then go by what it
+   found; again after a step begun meanwhile that refused it. Not once USB
+   has come: the check after it runs instead, as the main menu shows
+   (library_update_after_usb()). */
+static bool boot_check_owed;
+
+/* that check begun: the phase it set, NONE for none; or, refused by a step
+   begun during the count, that step's phase, the check owed again after it.
+   The free space counted first, which its room goes by, as root_menu()
+   counts it before the check at a boot without work; a USB session answered
+   meanwhile checks the library after it instead. */
+static int library_boot_check(int *done, int *total)
+{
+    if (!boot_check_owed)
+        return TAGCACHE_IMPORT_NONE;
+    boot_check_owed = false;
+    const bool usb = library_free_recount();
+    shown_text = NULL; /* drawn whole after what that answered */
+    if (usb)
+        return TAGCACHE_IMPORT_NONE;
+    const bool begun = tagcache_check_sync();
+    const int phase = tagcache_get_import(done, total);
+    if (!begun && phase != TAGCACHE_IMPORT_NONE)
+        boot_check_owed = true;
+    return phase;
+}
+
 static bool library_update_screen(const char *words)
 {
     /* Raised here and lowered at the very end: no return before that, or
@@ -3064,7 +3094,11 @@ static bool library_update_screen(const char *words)
     const long quiet_until = current_tick + HZ / 2;
     bool library_kept = true; /* only the check, or Finder's playlists */
     while ((phase = tagcache_get_import(&done, &total))
-           != TAGCACHE_IMPORT_NONE)
+           != TAGCACHE_IMPORT_NONE
+           /* the boot's check, once its own work has let its phase go; not
+              after USB, which leaves the loop */
+           || (at_boot && (phase = library_boot_check(&done, &total))
+                          != TAGCACHE_IMPORT_NONE))
     {
         if (phase != TAGCACHE_IMPORT_CHECKING
             && phase != TAGCACHE_IMPORT_PLAYLISTS)
@@ -3565,6 +3599,9 @@ void library_language_stop_music(void)
 void library_update_after_usb(void)
 {
     library_update_pending = true;
+#ifdef HAVE_TAGCACHE
+    boot_check_owed = false; /* this check runs instead */
+#endif
 }
 
 /* A screen .resume.cfg gave, the root's if it's none: a damaged or hand-made
@@ -3623,6 +3660,12 @@ void root_menu(void)
     if (tagcache_get_import(&import_done, &import_total)
         == TAGCACHE_IMPORT_NONE)
         usb_checked |= library_free_recount();
+    /* the check below refused under the boot's own work
+       (tagcache_check_sync()): begun on its screen once that work has let
+       its phase go (library_boot_check()). Not after a sync, whose import
+       checks them. */
+    else if (!usb_checked)
+        boot_check_owed = tagcache_import_kind() != TAGCACHE_IMPORT_SYNC;
     /* the songs outside Finder's folder, as after USB: the check there was
        lost to a reset or a switch off right after it, and the songs copied
        waited for the next connection. Not again after one that USB, come

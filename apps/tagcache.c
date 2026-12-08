@@ -14820,6 +14820,19 @@ static void tagcache_thread(void)
     library_boot_free();
     tc_stat.initialized = true;
 
+    /* the boot's own work, which Updating Library shows: as tagcache_init()
+       announced it, or as the load below finds it */
+    bool boot_work = import_phase != TAGCACHE_IMPORT_NONE;
+#ifdef HAVE_DIRCACHE
+    /* That work after the dircache's build: root_menu() waits for that build
+       under the logo before the screen comes, and the build, which yields at
+       each entry, ran only between this work's yields, so it lasted as long
+       as the work: Cover Flow's slides kept the logo for minutes. Only for
+       such work. */
+    if (boot_work)
+        dircache_wait();
+#endif
+
     if (sync_found)
     {
         /* what playback needs first: it is quick, and the old covers point
@@ -14838,8 +14851,13 @@ static void tagcache_thread(void)
     else if (!itunesdb_load_tracks())
     {
         /* what an older firmware didn't note, once: tagcache_init() has put up
-           the import's screen for it */
+           the import's screen for it, but for what only the load finds, as an
+           index of covers of an older version; after the dircache, as above */
         set_import_phase(TAGCACHE_IMPORT_READING);
+        boot_work = true;
+#ifdef HAVE_DIRCACHE
+        dircache_wait();
+#endif
         itunesdb_import_tracks(false, &import_done, &import_total);
 #ifndef ITUNESDB_HAVE_ART
         set_import_phase(TAGCACHE_IMPORT_NONE);
@@ -14887,9 +14905,15 @@ static void tagcache_thread(void)
         set_import_phase(phase);
 #endif
     }
-    /* the screen tagcache_init() put up for it */
+    /* The screen tagcache_init() put up for it. With Cover Flow's slides,
+       kept until their block below ends the boot's work: let go here, the
+       screen's check of the songs (library_boot_check()) could begin during
+       the rest of that work, to be refused by a step of it begun meanwhile,
+       or to go without its fingerprint, the database not in memory yet. */
+#ifndef ITUNESDB_HAVE_ART
     if (import_phase == TAGCACHE_IMPORT_SAVING)
         set_import_phase(TAGCACHE_IMPORT_NONE);
+#endif
     /* Quick Scroll's letters, unless a commit just noted them */
     if (initials_commit < 0)
         initials_load();
@@ -14921,9 +14945,12 @@ static void tagcache_thread(void)
 #else
     (void)playlists_made;
 #endif
-    /* the screen tagcache_init() put up for them */
+    /* the screen tagcache_init() put up for them: kept with the slides, as
+       the sort's above */
+#ifndef ITUNESDB_HAVE_ART
     if (import_phase == TAGCACHE_IMPORT_PLAYLISTS)
         set_import_phase(TAGCACHE_IMPORT_NONE);
+#endif
 
 #ifdef ITUNESDB_HAVE_ART
     /* Cover Flow's slides that an import without a sync left to make, or
@@ -14937,8 +14964,29 @@ static void tagcache_thread(void)
             itunesdb_make_slides(&import_done, &import_total,
                                  check_event_queue);
         }
-        /* also when the import found none to make after all */
-        set_import_phase(TAGCACHE_IMPORT_NONE);
+#ifdef HAVE_TC_RAMCACHE
+        /* In memory before the screen goes, as after the sort: root_menu()
+           loads it only with no step under way, and Updating Library's steps
+           after this go through all of it. After any of the boot's own work,
+           also a step announced that had nothing to do after all, still
+           under its phase: the screen's check of the songs, begun once that
+           goes below (library_boot_check()), has it in memory then, as the
+           check's fingerprint needs. Not with USB or a stop waiting, which
+           the making stopped for; the check of the files is left to the pass
+           behind the menu. */
+        if (boot_work && global_settings.tagcache_ram && !tc_stat.ramcache
+            && tc_stat.ready && !check_event_queue())
+        {
+            load_ramcache();
+            refs_due = tc_stat.ramcache;
+        }
+#endif
+        /* the boot's own work over: its phase let go, the sort's or the
+           playlists' kept to here too, also when the import found none to
+           make after all. But not the phase of a check of the songs begun
+           meanwhile at a boot without such work (root_menu()) */
+        if (!check_owed)
+            set_import_phase(TAGCACHE_IMPORT_NONE);
     }
 #endif
 #ifdef HAVE_TC_RAMCACHE
