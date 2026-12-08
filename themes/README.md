@@ -60,7 +60,12 @@ own, `93-Inter-Digits.fnt` and `35-Inter-Unit.fnt` on the Video (and
 `84-Inter-Digits.fnt`, Classic (7G)'s, at stock's size) and
 `64-Inter-Digits.fnt` and `25-Inter-Unit.fnt` on the photo, are Inter Bold
 with only the frequency's digits and point, and "MHz", made by
-`tools/make_radio_fonts.sh`, which `make_fonts.sh` runs.
+`tools/make_radio_fonts.sh`, which `make_fonts.sh` runs. Large Lyrics' synced
+lyrics on Now Playing are in Inter Bold too, `37-Inter-Bold-Lyrics.fnt` on the
+Video and the classic and `28-Inter-Bold-Lyrics.fnt` on the photo
+(`fonts/220x176/`): Latin, Greek, Cyrillic and the symbols, as the fonts of the
+menus have them, but not merged with the other alphabets; a song with a letter
+of those keeps the theme's lyrics.
 
 The fonts of the menus and the text, the 24, 18, 17 and 14 px ones, have the
 other alphabets as well, merged into them by `tools/make_script_fonts.sh` after

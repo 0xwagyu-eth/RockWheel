@@ -28316,3 +28316,31 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_LARGE_LYRICS
+  desc: a setting of Settings > Appearance, the last row of its Now Playing section, On or Off: On, synced lyrics show on Now Playing in a large font, the line sung now at the top, lit word by word as it is sung, the lines to come faint under it; Off, as before, in the theme's font
+  user: core
+  <source>
+    *: "Large Lyrics"
+  </source>
+  <dest>
+    *: "Large Lyrics"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_LARGE_LYRICS
+  desc: the hint in the band under Settings > Appearance while Large Lyrics (LANG_LARGE_LYRICS) is selected, in three lines at most: what the user gets from it
+  user: core
+  <source>
+    *: "Synced lyrics show in large text, lit word by word as they're sung."
+  </source>
+  <dest>
+    *: "Synced lyrics show in large text, lit word by word as they're sung."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

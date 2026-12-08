@@ -1056,6 +1056,44 @@ static int view_wait(int wait)
     return wait;
 }
 
+/* Large Lyrics' own wake, no longer than wait: as the next word or line
+   starts, not up to HZ/5 after it, and while a word is sung at its sweep's
+   next frame; not while the clock shows or the display is off. Woken so,
+   only the lyrics are drawn (lyrics_wake()), Now Playing's own updates left
+   at HZ/5 */
+static int lyrics_wait(int wait)
+{
+    struct wps_state *state = get_wps_state();
+    if (clock_shown || state->display_mode != WPS_MODE_LYRICS || !state->id3)
+        return wait;
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!lcd_active())
+        return wait;
+#endif
+    const int step = lyrics_next_step(state->id3->elapsed);
+    return step > 0 ? MIN(wait, step) : wait;
+}
+
+static void lyrics_wake(void)
+{
+    struct wps_state *state = get_wps_state();
+    if (state->display_mode != WPS_MODE_LYRICS || !state->id3)
+        return;
+    if (lyrics_follow(state->id3->elapsed))
+    {
+#ifdef HAVE_BACKLIGHT
+        /* lit while they are followed, as display_mode_tick() keeps it */
+#ifdef HAS_BUTTON_HOLD
+        if (!button_hold())
+#endif
+            backlight_on();
+#endif
+        draw_lyrics();
+    }
+    else
+        lyrics_sweep_draw(&screens[SCREEN_MAIN], lyrics_viewport());
+}
+
 /* Classic (7G)'s idle clock (skin_idle_clock()), as a stock classic's with
    2.0.5: a minute after the light goes out while music plays on battery, it
    takes all of the screen, sliding in as a Menu step back does; with the
@@ -1450,6 +1488,8 @@ static void display_mode_tick(void)
 #endif
         draw_lyrics();
     }
+    else if (state->display_mode == WPS_MODE_LYRICS)
+        lyrics_sweep_draw(&screens[SCREEN_MAIN], lyrics_viewport());
     /* the lyrics' thumb a step fainter, or gone, as due */
     if (state->display_mode == WPS_MODE_LYRICS && lyrics_thumb_due
         && !TIME_BEFORE(current_tick, lyrics_thumb_due))
@@ -1687,6 +1727,7 @@ long gui_wps_show(void)
        is woken for the steps of Dieter's flickering half lamp, drawn alone */
     long update_due = current_tick;
     bool lamp_wake = false;
+    bool lyrics_woke = false;
     bool theme_enabled = true;
     long last_left = 0, last_right = 0;
     struct wps_state *state = get_wps_state();
@@ -1786,17 +1827,22 @@ long gui_wps_show(void)
         if (button && !IS_SYSEVENT(button) )
             storage_spin();
 
-        if (!lamp_wake)
+        if (!lamp_wake && !lyrics_woke)
             update_due = current_tick + HZ/5;
         const int normal_wait = view_wait(MAX(1, update_due - current_tick));
-        const int timeout = rating_lamp_wait(state->id3, normal_wait);
+        const int lamp_timeout = rating_lamp_wait(state->id3, normal_wait);
+        const int timeout = lyrics_wait(lamp_timeout);
         button = skin_wait_for_action(WPS, CONTEXT_WPS|ALLOW_SOFTLOCK, timeout);
         /* woken for the lamp: a wait it shortened, run out at its step;
            not a BUTTON_NONE posted for a full update (the screen woken, a
            track's cover), which takes the update below */
-        lamp_wake = button == ACTION_NONE && timeout < normal_wait
+        lamp_wake = button == ACTION_NONE && lamp_timeout < normal_wait
                     && TIME_BEFORE(current_tick, update_due)
                     && rating_lamp_due(state->id3);
+        /* the same for the lyrics, before Now Playing's own update */
+        lyrics_woke = !lamp_wake && button == ACTION_NONE
+                      && timeout < lamp_timeout
+                      && TIME_BEFORE(current_tick, update_due);
 
         /* Exit if audio has stopped playing. This happens e.g. at end of
            playlist or if using the sleep timer; not for music stopped to
@@ -2195,6 +2241,13 @@ long gui_wps_show(void)
                 {
                     /* a step of Dieter's half lamp, it alone */
                     skin_update_lamp(WPS, SCREEN_MAIN);
+                    break;
+                }
+                if (lyrics_woke)
+                {
+                    /* a word, a line or the sweep's frame, alone */
+                    if (!clock_shown)
+                        lyrics_wake();
                     break;
                 }
                 update = true;

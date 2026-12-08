@@ -53,7 +53,40 @@ void lyrics_draw(struct screen *display, struct viewport *vp,
    last of them drawn, for a scrollbar: false when they all fit */
 bool lyrics_shown(int *count, int *first, int *last);
 
-/* move the first line shown by delta lines, false if it did not move */
+/* move the first line shown by delta lines, false if it did not move; in
+   the large view by delta timed lines */
 bool lyrics_scroll(int delta);
+
+/* Large Lyrics, the large view of synced lyrics: lit word by word as they
+   are sung, the line sung now at the top in a font far larger than the
+   lists'. Plain lyrics, and those with letters of an alphabet the font
+   lacks or more letters than its cache holds, stay as they are. */
+
+/* the ticks from elapsed ms to the large view's next step: the next word's
+   or line's start, or while a word is sung its sweep's next frame; -1 for
+   none, in any other view and while paused */
+int lyrics_next_step(unsigned long elapsed);
+
+/* the large view's rows of the line sung now drawn again where the sweep
+   moved since, each alone; after lyrics_follow() found nothing else to draw.
+   Nothing in any other view */
+void lyrics_sweep_draw(struct screen *display, struct viewport *vp);
+
+/* Its font, loaded for good while the setting is on, which it is at first,
+   and only with playback stopped, so that the audio buffer giving way to it
+   stops nothing: by skins_reload() with the music stopped, after the lists'
+   fonts, at boot, as a theme is loaded and after Reset Settings, which
+   calls no setting's callback; and by the setting's callback at once, in a
+   reload of its own as music plays or is paused (audio_reload_begin()):
+   the music stops, and goes on from its place, paused if it was. Turned on
+   from a thread other than the skins', or while recording, it waits for
+   playback.c's audio_play() or audio_play_paused() to find playback
+   stopped on the skins' thread, before the start is sent
+   (lyrics_large_start()). Refused, or its file missing, the setting goes
+   off again. Switched off, it goes at once, and so it does when
+   skins_reload() finds the setting off. */
+void lyrics_large_apply(void);
+void lyrics_large_changed(bool on);
+void lyrics_large_start(void);
 
 #endif /* _LYRICS_H_ */

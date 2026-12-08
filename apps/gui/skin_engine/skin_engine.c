@@ -46,6 +46,7 @@
 #include "menu_cover.h"
 #include "hang_text.h"
 #include "gui/classic_power.h"
+#include "gui/lyrics.h"
 
 #define FAILSAFENAME "rockbox_failsafe"
 
@@ -232,10 +233,12 @@ static void skins_reload(bool music_stopped)
 
     /* Quick Scroll's, for good, after the skins', which come first for the
        fonts' places; its memory taken with the music stopped: at boot, or at
-       a change of theme if it isn't loaded yet */
+       a change of theme if it isn't loaded yet. Large Lyrics' before it, the
+       one that gives its place up */
     if (music_stopped)
     {
         list_load_fonts();
+        lyrics_large_apply();
         list_load_initial_font();
     }
 

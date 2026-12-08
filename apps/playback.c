@@ -51,6 +51,7 @@
 #include "iap-usb.h"
 #include "scrobbler.h"
 #include "listening_history.h"
+#include "gui/lyrics.h"
 #include "health_log.h"
 #include "after_album.h"
 #include <stdio.h>
@@ -4998,6 +4999,7 @@ void audio_play(unsigned long elapsed, unsigned long offset)
        this thread before the start is sent: the buffer's give-way then
        stops nothing and drops no start */
     history_start();
+    lyrics_large_start();
 
     LOGFQUEUE("audio >| audio Q_AUDIO_PLAY: %lu %lX", elapsed, offset);
     audio_queue_send(Q_AUDIO_PLAY,
@@ -5010,6 +5012,7 @@ void audio_play(unsigned long elapsed, unsigned long offset)
 void audio_play_paused(unsigned long elapsed, unsigned long offset)
 {
     history_start();
+    lyrics_large_start();
     LOGFQUEUE("audio >| audio Q_AUDIO_PLAY paused: %lu %lX", elapsed, offset);
     audio_queue_send(Q_AUDIO_PLAY,
                      (intptr_t)&(struct audio_resume_info){ elapsed, offset, true, false, false });

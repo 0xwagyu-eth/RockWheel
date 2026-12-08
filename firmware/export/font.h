@@ -48,9 +48,11 @@ enum {
     FONT_SYSFIXED = -1, /* system fixed pitch font*/
     FONT_FIRSTUSERFONT = 0, /* first id for the user fonts */
 };
-/* 16: the theme's 9, the fallback, one's own Hangul's three and the
-   quick-scroll letter, with room to spare. A place costs a few bytes; it's the
-   fonts loaded that take memory */
+/* 16: the theme's 9, the fallback, one's own Hangul's three, the
+   quick-scroll letter and Large Lyrics' font, with one to spare: a plugin's
+   own fonts may take the quick-scroll letter's place, which makes way
+   (font_set_yielding()). A place costs a few bytes; it's the fonts loaded
+   that take memory */
 #define MAXUSERFONTS 16
 
 /* SYSFONT, FONT_UI, FONT_UI_REMOTE + MAXUSERFONTS fonts in skins */
@@ -165,6 +167,12 @@ void font_load_fallback(void);
 /* the font of a character, and in *glyph the code of its glyph there, in the
    form given (font_han_form()) */
 struct font* font_for_char(struct font* pf, ucschar_t ch, int form, ucschar_t *glyph);
+/* whether a character is of an alphabet the theme's Inter has none of, which
+   a font not merged with the others takes from another (font_for_char()):
+   Hebrew, Arabic, the Indic, Thai, Chinese, Japanese, Hangul and their forms.
+   By its code alone, nothing read. A text without any is written from the
+   left, all of it: the alphabets written from the right are among them */
+bool font_other_alphabet(ucschar_t ch);
 /* whether the glyph of a letter from the font it gave stands on the line's
    baseline when it's taller than the line: Hangul's of the size above the
    line's, cut to stand on that of its own size, rather than centred */

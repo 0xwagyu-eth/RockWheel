@@ -35,6 +35,11 @@
 #include "tagtree.h"
 #include "skin_engine/cover_palette.h"
 #include "ui_theme.h"
+#include "audio.h"
+#include "playback.h"
+#include "splash.h"
+#include "lang.h"
+#include "debug.h"
 
 /* as read from the file, and as UTF-8 which can take up to twice as much */
 #define LYRICS_RAW_SIZE  8192
@@ -46,7 +51,9 @@
 /* the view stays where the wheel left it this long, then follows again */
 #define LYRICS_HOLD      (4*HZ)
 
-static unsigned char raw[LYRICS_RAW_SIZE];
+/* aligned for words[], which it holds once the file read into it is
+   decoded into text and parsed */
+static unsigned char raw[LYRICS_RAW_SIZE] __attribute__((aligned(4)));
 static char text[LYRICS_TEXT_SIZE];
 static struct {
     unsigned short start, len; /* in text */
@@ -71,10 +78,81 @@ static int time_count;
 static int current = -1;       /* the line sung now, or -1 before the first */
 static long hold_until;
 
+/* An enhanced LRC times each word too, <mm:ss.xx> before it: where each
+   starts in text and when, in ms after its line's first time, so that a
+   line sung again (a chorus timed more than once) has its words sung again
+   with it. In raw[], which holds the file only until it is parsed: no
+   memory of their own. In text order, as the lines are packed there */
+struct lyrics_word {
+    unsigned short at;         /* its first byte in text */
+    unsigned short ms;         /* after its line's first time; with
+                                  WORD_END, at the line's end, when the
+                                  line's last word ends */
+};
+#define WORD_END   0x8000
+#define WORD_MS(w) ((long)((w).ms & 0x7fff))
+#define LYRICS_MAX_WORDS ((int)(LYRICS_RAW_SIZE / sizeof(struct lyrics_word)))
+static struct lyrics_word *const words = (struct lyrics_word *)raw;
+static int word_count;
+
+/* The large view (Large Lyrics): synced lyrics in a font of their own, far
+   larger than the lists', within margins of a 25th of the width; from the
+   line at its top (big_anchor), the line sung now unless the wheel moved
+   it, each line's rows a font's height apart and half of that between
+   lines, as many rows as fit whole; the line sung now lit word by word,
+   those to come faint, those sung gone. Not for plain lyrics, nor for those
+   with a letter of an alphabet the font lacks or more characters than its
+   cache holds (big_alphabet()) */
+#if LCD_HEIGHT >= 240
+#define LARGE_FONT   FONT_DIR "/37-Inter-Bold-Lyrics.fnt"
+#else
+#define LARGE_FONT   FONT_DIR "/28-Inter-Bold-Lyrics.fnt"
+#endif
+/* the glyphs its cache is made for, of which it holds 126: all of a song's
+   lyrics, read as they are loaded (big_glyphs_read()), the disk busy for
+   them anyway, so that the font's own glyphs aren't read as they are drawn;
+   a song in one alphabet has 55 to 80, one in Latin and Cyrillic both about
+   110 (big_alphabet()). A sign past the font's last, U+266B, comes from the
+   fallback font, Unifont, as it does in today's view */
+#define LARGE_GLYPHS 128
+static int large_font = -1;    /* loaded (lyrics_large_apply()), or -1 */
+static bool large_due;         /* to be loaded at the next start from stopped:
+                                  turned on from another thread, or while
+                                  recording */
+static bool large_started;     /* by the skins' first load */
+static unsigned int large_thread; /* that loads it: the one of the skins */
+
+static bool big;               /* the lyrics loaded are in the large view */
+static int big_anchor = -1;    /* the timed line at its top, -1 the first */
+/* The sweep: the word being sung lit across from its start to its end, a
+   soft edge of a third of the font's height ahead of what is lit, its
+   columns each drawn alone in its own mix of the two colours, so that it
+   takes no memory; its frame every LYRICS_SWEEP_TICKS while a word is
+   sung, only the rows whose light moved drawn again and pushed, each
+   alone. sweep_at: the song's time for it (sweep_time()) */
+#define LYRICS_SWEEP_TICKS 3
+#define BIG_ROWS 16            /* of a line, lit; a longer one's rest faint */
+static long sweep_at;
+/* how a row of the line sung now is lit: to sung in its colour, from there
+   to edge in the soft edge, whose front is at front (0 with no edge), the
+   rest still to be sung; in pixels of the row */
+struct row_lit {
+    short sung, edge, front;
+};
+/* the rows of the line sung now as drawn, of the timed line big_live */
+static int big_live = -1;
+static int big_rows;
+static short big_row_y[BIG_ROWS];   /* each one's top in the viewport, or -1 */
+static struct row_lit big_lit[BIG_ROWS];
+/* a line taller than the view at its top: its rows passed over, so that
+   the one being sung shows (big_skip_at()); big_fit: the rows it holds */
+static int big_skip;
+static int big_fit = BIG_ROWS;
+
 /* what the lines are of, also when the track has none */
 static struct {
     char path[MAX_PATH];
-    int width, font, height, head;
+    int width, font, height, head, large;
     bool found;
 } loaded;
 
@@ -320,6 +398,7 @@ static void parse_synced(void)
     long ms;
     int timed = 0;
     time_count = 0;
+    word_count = 0;
     for (const char *s = text; *s && timed < 2; s = next_line(line_end(s)))
         if (parse_time(skip_spaces(s), '[', ']', &ms))
             timed++;
@@ -359,19 +438,46 @@ static void parse_synced(void)
         else
         {
             char *start = out;
+            const int first_word = word_count;
             p = skip_spaces(p);
             while (p < eol)
             {
                 long word;
                 if ((len = parse_time(p, '<', '>', &word)) > 0)
                 {
+                    /* the word after it starts then; a time right after
+                       another, as an end before the next start, moves
+                       that one */
                     p += len;
+                    const unsigned short after = MAX(0, MIN(word - at[0], 0x7fff));
+                    if (word_count > first_word
+                        && words[word_count - 1].at == out - text)
+                        words[word_count - 1].ms = after;
+                    else if (word_count < LYRICS_MAX_WORDS)
+                    {
+                        words[word_count].at = out - text;
+                        words[word_count].ms = after;
+                        word_count++;
+                    }
                     continue;
                 }
                 *out++ = *p++;
             }
             while (out > start && out[-1] == ' ')
                 out--;
+            /* a time after the last word starts none: kept at the line's
+               end, as its last word ends then */
+            long end = -1;
+            while (word_count > first_word
+                   && words[word_count - 1].at >= out - text)
+                end = words[--word_count].ms;
+            if (end >= 0 && word_count > first_word
+                && word_count < LYRICS_MAX_WORDS)
+            {
+                words[word_count].at = out - text;
+                words[word_count].ms = end | WORD_END;
+                word_count++;
+            }
             for (int i = 0; i < n && time_count < LYRICS_MAX_TIMES; i++)
             {
                 times[time_count].ms = at[i];
@@ -409,9 +515,10 @@ static void add_line(const char *start, int len, int time, int form)
 }
 
 /* One line of the text, p to pend, into lines that fit width: at spaces,
-   or anywhere in a word too long for a line */
+   or anywhere in a word too long for a line; with dashes, after a hyphen
+   of it first, as a large font comes to such words often */
 static void wrap_span(const char *p, const char *pend, int time,
-                      int width, int font)
+                      int width, int font, bool dashes)
 {
     const int form = font_text_form((const unsigned char *)p, pend - p);
     if (p == pend)
@@ -439,6 +546,19 @@ static void wrap_span(const char *p, const char *pend, int time,
             }
         }
 
+        const char *dash = NULL;
+        if (dashes && q < pend && !(space && space > p))
+        {
+            for (const char *c = q; c > p + 1; c--)
+            {
+                if (c[-1] == '-')
+                {
+                    dash = c;
+                    break;
+                }
+            }
+        }
+
         if (q >= pend)
             e = next = pend;
         else if (space && space > p)
@@ -446,6 +566,8 @@ static void wrap_span(const char *p, const char *pend, int time,
             e = space;
             next = space + 1;
         }
+        else if (dash)
+            e = next = dash;
         else /* a long word, but at least a character per line */
             e = next = (q > p) ? q :
                        p + utf8seek((const unsigned char *)p, 1);
@@ -460,7 +582,7 @@ static void wrap_span(const char *p, const char *pend, int time,
 
 /* the lines of the text at its own line breaks (any of \r\n, \n and \r,
    iTunes uses \r), or of each timed line */
-static void wrap_lyrics(int width, int font)
+static void wrap_lyrics(int width, int font, bool dashes)
 {
     line_count = 0;
     if (time_count > 0)
@@ -469,7 +591,8 @@ static void wrap_lyrics(int width, int font)
         {
             times[i].line = MIN(line_count, LYRICS_MAX_LINES - 1);
             wrap_span(text + times[i].start,
-                      text + times[i].start + times[i].len, i, width, font);
+                      text + times[i].start + times[i].len, i, width, font,
+                      dashes);
         }
         return;
     }
@@ -477,7 +600,7 @@ static void wrap_lyrics(int width, int font)
     for (const char *s = text; *s && line_count < LYRICS_MAX_LINES; )
     {
         const char *pend = line_end(s);
-        wrap_span(s, pend, -1, width, font);
+        wrap_span(s, pend, -1, width, font, dashes);
         s = next_line(pend);
     }
     while (line_count > 0 && lines[line_count - 1].len == 0)
@@ -520,6 +643,101 @@ static bool read_notes(const struct mp3entry *id3)
 #endif
 }
 
+/* the end of the timed lines in text, which they are packed at the start of */
+static const unsigned char *big_text_end(void)
+{
+    int end = 0;
+    for (int i = 0; i < time_count; i++)
+        end = MAX(end, times[i].start + times[i].len);
+    return (const unsigned char *)text + end;
+}
+
+/* Whether the large view can show the timed lines: every letter the large
+   font's own, none of an alphabet it lacks, which would come from a smaller
+   font, nor written from the right, which the sweep's split of a row from
+   its left can't light (font_other_alphabet()); and no more characters, the
+   marks over letters among them, than its cache holds, LARGE_GLYPHS less
+   its own blank one, in an even count, so that once read
+   (big_glyphs_read()) all of them stay in it */
+static bool big_alphabet(void)
+{
+    /* the characters seen, a bit each: up to U+04FF Latin, Greek and
+       Cyrillic, the marks over letters among them; from U+1E00 to U+21FF
+       Vietnamese's letters and Greek's with their accents, typography's
+       quotes, dashes and ellipsis, currency, letterlike signs and arrows;
+       any other one by one, as few as a song has */
+    unsigned char low[0x500 / 8], high[0x400 / 8];
+    ucschar_t others[16];
+    int count = 0, other_count = 0;
+    memset(low, 0, sizeof(low));
+    memset(high, 0, sizeof(high));
+    const unsigned char *s = (const unsigned char *)text;
+    const unsigned char *const end = big_text_end();
+    while (s < end)
+    {
+        ucschar_t ch;
+        s = utf8decode(s, &ch);
+        if (font_other_alphabet(ch))
+            return false;
+        unsigned char *seen = NULL;
+        unsigned int bit = ch;
+        if (ch < 0x500)
+            seen = low;
+        else if (ch >= 0x1e00 && ch < 0x2200)
+        {
+            seen = high;
+            bit = ch - 0x1e00;
+        }
+        if (seen)
+        {
+            if (seen[bit >> 3] & (1 << (bit & 7)))
+                continue;
+            seen[bit >> 3] |= 1 << (bit & 7);
+        }
+        else
+        {
+            int i = 0;
+            while (i < other_count && others[i] != ch)
+                i++;
+            if (i < other_count)
+                continue;
+            if (other_count == (int)ARRAYLEN(others))
+                return false;
+            others[other_count++] = ch;
+        }
+        if (++count > LARGE_GLYPHS - 2)
+            return false;
+    }
+    return true;
+}
+
+/* The glyphs the large font draws the timed lines with read into its cache
+   now, in the forms drawn (font_drawn_char()): the marks over letters too,
+   which measuring the lines passes over; not those another font draws. As
+   big_alphabet() found them no more than it holds, none is read again as
+   the lines are drawn */
+static void big_glyphs_read(void)
+{
+    const unsigned char *s = (const unsigned char *)text;
+    const unsigned char *const end = big_text_end();
+    while (s < end)
+    {
+        ucschar_t ch, glyph;
+        s = utf8decode(s, &ch);
+        if (font_char_invisible(ch))
+            continue;
+        struct font *pf = font_get(large_font);
+        if (font_for_char(pf, font_drawn_char(ch), FONT_HAN_SC, &glyph) == pf)
+            font_get_bits(pf, glyph);
+    }
+}
+
+/* the large view's margin, left and right, in a viewport as wide */
+static int big_margin(int width)
+{
+    return width / 25;
+}
+
 /* a line's height: its font's, or the theme's pitch if that is more */
 static int line_pitch(int font)
 {
@@ -539,12 +757,13 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
        scrolled where they were; or none, without looking again */
     if (loaded.path[0] && loaded.width == width && loaded.font == font
         && loaded.height == height && loaded.head == head
-        && !strcmp(loaded.path, id3->path))
+        && loaded.large == large_font && !strcmp(loaded.path, id3->path))
         return loaded.found;
 
     line_count = top_line = time_count = 0;
     head_lines = head > 0 ? (head + height - 1) / height : 0;
-    current = -1;
+    current = big_anchor = big_live = -1;
+    big_rows = big_skip = 0;
     hold_until = current_tick;
     rows_shown = MAX(1, vp->height / height);
 
@@ -563,14 +782,26 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     }
     if (!found)
         found = read_notes(id3);
-    if (found)
-        wrap_lyrics(width, font);
+    /* synced, in the large view if its font has all their letters: all
+       their glyphs read into its cache now, then wrapped in it within its
+       margins, no header */
+    big = found && time_count > 0 && global_settings.large_lyrics
+          && large_font >= 0 && big_alphabet();
+    if (big)
+    {
+        head_lines = 0;
+        big_glyphs_read();
+        wrap_lyrics(width - 2 * big_margin(width), large_font, true);
+    }
+    else if (found)
+        wrap_lyrics(width, font, false);
 
     strlcpy(loaded.path, id3->path, sizeof(loaded.path));
     loaded.width = width;
     loaded.font = font;
     loaded.height = height;
     loaded.head = head;
+    loaded.large = large_font;
     loaded.found = found && line_count > 0;
     return loaded.found;
 }
@@ -578,6 +809,243 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
 void lyrics_forget(void)
 {
     loaded.path[0] = '\0';
+}
+
+/* With the music stopped. Refused, or its file missing, the setting goes off
+   rather than saying On over today's view; true if loaded */
+static bool large_load(void)
+{
+    large_font = font_load_ex(LARGE_FONT, 0, LARGE_GLYPHS);
+    large_due = false;
+    if (large_font < 0)
+        global_settings.large_lyrics = false;
+    DEBUGF("lyrics: the large font %s\n",
+           large_font >= 0 ? "loaded" : "refused, the setting off");
+    lyrics_forget();
+    return large_font >= 0;
+}
+
+/* freed, its cache's glyphs written down for the next load (font_unload()),
+   nothing more due */
+static void large_unload(void)
+{
+    large_due = false;
+    if (large_font < 0)
+        return;
+    font_unload(large_font);
+    large_font = -1;
+    /* nothing of the view drawn in it, should anything draw the lyrics
+       before they're looked for again */
+    big = false;
+    line_count = 0;
+    lyrics_forget();
+    DEBUGF("lyrics: the large font unloaded\n");
+}
+
+void lyrics_large_apply(void)
+{
+    large_started = true;
+    large_thread = thread_self();
+    /* as the setting is now, after Reset Settings too, which calls no
+       setting's callback; with the music stopped for the skins */
+    if (!global_settings.large_lyrics)
+        large_unload();
+    else if (large_font < 0)
+        large_load();
+}
+
+void lyrics_large_changed(bool on)
+{
+    /* the config's read at boot: the skins' load comes after it */
+    if (!large_started)
+        return;
+    if (!on)
+    {
+        large_unload();
+        return;
+    }
+    large_due = false;
+    if (large_font >= 0)
+        return;
+    /* not on a thread other than the skins', which loads the fonts, nor while
+       recording, which a reload doesn't stop: at the next start from stopped
+       on theirs (lyrics_large_start()). Settings' row is on the skins' */
+    if (thread_self() != large_thread || (audio_status() & AUDIO_STATUS_RECORD))
+    {
+        large_due = true;
+        DEBUGF("lyrics: the large font at the next start from stopped\n");
+        return;
+    }
+    /* At once, in a reload as for a theme's fonts and Reset Settings: music
+       that plays or is paused stops, the audio buffer gives way to the font,
+       and the music goes on from its place, paused if it was. A break in the
+       music, rather than the setting taking effect later; nothing stops with
+       nothing playing */
+    DEBUGF("lyrics: the large font in a reload\n");
+    audio_reload_begin();
+    const bool loaded = large_load();
+    audio_reload_end();
+    if (!loaded)
+        splash(HZ * 2, ID2P(LANG_FAILED)); /* the row then Off again */
+}
+
+void lyrics_large_start(void)
+{
+    /* only on the skins' thread: not as the iAP's starts a playlist */
+    if (large_due && global_settings.large_lyrics && !audio_status()
+        && thread_self() == large_thread)
+        large_load();
+}
+
+/* The song's time for the sweep: elapsed moves a buffer at a time, some 46
+   ms on the iPod, so on from where it last moved at the pace it moved then
+   (its last step over the ticks it took), no further than that step, and
+   not while paused; never back by less than a quarter second, as a seek
+   goes back */
+static long sweep_time(long elapsed)
+{
+    static long seen = -1, seen_tick, step_ms, step_ticks = 1, shown;
+    if (elapsed != seen)
+    {
+        if (seen >= 0 && elapsed > seen && elapsed - seen < 500
+            && current_tick != seen_tick)
+        {
+            step_ms = elapsed - seen;
+            step_ticks = current_tick - seen_tick;
+        }
+        seen = elapsed;
+        seen_tick = current_tick;
+    }
+    long t = elapsed;
+    if (!(audio_status() & AUDIO_STATUS_PAUSE))
+    {
+        if (step_ms > 0)
+            t += MIN((current_tick - seen_tick) * step_ms / step_ticks, step_ms);
+        else
+            t += MIN((current_tick - seen_tick) * 1000 / HZ, 100);
+    }
+    if (t < shown && shown - t < 250)
+        t = shown;
+    shown = t;
+    return t;
+}
+
+/* the first of the timed line's words in words[], and in *last one past
+   its last; in *end_ms, if given, the end of its last word after the
+   line's time, -1 if the file gives none */
+static int line_words(int line, int *last, long *end_ms)
+{
+    const int start = times[line].start, end = start + times[line].len;
+    int lo = 0, hi = word_count;
+    while (lo < hi)
+    {
+        const int mid = (lo + hi) / 2;
+        if (words[mid].at < start)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    /* past the end of the line before, at this one's start */
+    while (lo < word_count && words[lo].at == start
+           && (words[lo].ms & WORD_END))
+        lo++;
+    int w = lo;
+    while (w < word_count && words[w].at < end && !(words[w].ms & WORD_END))
+        w++;
+    *last = w;
+    if (end_ms)
+        *end_ms = w > lo && w < word_count && words[w].at == end
+                  && (words[w].ms & WORD_END) ? WORD_MS(words[w]) : -1;
+    return lo;
+}
+
+/* The word of the timed line sung at t: its text from *a0 to *a1 without
+   the spaces after it, sung from *t0 to *t1. -1 before the line's first
+   word, *a0 and *a1 both where that starts, what is before it lit with the
+   line; and for a line without words' times, both at its end, all of it
+   lit so. The last word's end, where the file gives none, as long as the
+   line's words took on average, a second for one alone, and no later than
+   the next line */
+static int sung_word(int line, long t, int *a0, int *a1, long *t0, long *t1)
+{
+    int last;
+    long end_ms;
+    const int lo = line_words(line, &last, &end_ms);
+    const int end = times[line].start + times[line].len;
+    int w = -1;
+    for (int i = lo; i < last && times[line].ms + WORD_MS(words[i]) <= t; i++)
+        w = i;
+    if (w < 0)
+    {
+        *a0 = *a1 = lo < last ? words[lo].at : end;
+        *t0 = *t1 = times[line].ms;
+        return -1;
+    }
+    *a0 = words[w].at;
+    *a1 = w + 1 < last ? words[w + 1].at : end;
+    while (*a1 > *a0 && text[*a1 - 1] == ' ')
+        (*a1)--;
+    *t0 = times[line].ms + WORD_MS(words[w]);
+    if (w + 1 < last)
+        *t1 = times[line].ms + WORD_MS(words[w + 1]);
+    else if (end_ms >= 0)
+        *t1 = times[line].ms + end_ms;
+    else
+    {
+        *t1 = *t0 + (w > lo ? (WORD_MS(words[w]) - WORD_MS(words[lo])) / (w - lo)
+                            : 1000);
+        if (line + 1 < time_count && times[line + 1].ms > *t0)
+            *t1 = MIN(*t1, times[line + 1].ms);
+    }
+    *t1 = MAX(*t1, *t0 + 1);
+    return w;
+}
+
+/* the first timed line from t on with words, which the large view shows:
+   a pause between lines, a line of none, takes no room in it */
+static int big_shown(int t)
+{
+    while (t < time_count && times[t].len == 0)
+        t++;
+    return t;
+}
+
+/* The rows of the line sung now to pass over at t when it is taller than
+   the view: a row at a time, as the word being sung comes to one below the
+   last shown, the rows above it sung already; for a line without words'
+   times, as the share of its time gone to the next line reaches one */
+static int big_skip_at(long t)
+{
+    if (current < 0)
+        return 0;
+    const int first = times[current].line;
+    int rows = 0;
+    while (first + rows < line_count && lines[first + rows].time == current)
+        rows++;
+    if (rows <= big_fit)
+        return 0;
+    int at, last;
+    if (line_words(current, &last, NULL) < last)
+    {
+        int a1;
+        long t0, t1;
+        sung_word(current, t, &at, &a1, &t0, &t1);
+    }
+    else
+    {
+        if (current + 1 >= time_count)
+            return 0;
+        const long span = times[current + 1].ms - times[current].ms;
+        if (span <= 0)
+            return 0;
+        at = times[current].start
+             + (int)((long)times[current].len
+                     * MAX(0, MIN(t - times[current].ms, span)) / span);
+    }
+    int r = 0;
+    while (r + 1 < rows && lines[first + r + 1].start <= at)
+        r++;
+    return MAX(0, MIN(r - (big_fit - 1), rows - big_fit));
 }
 
 bool lyrics_follow(unsigned long elapsed)
@@ -591,8 +1059,26 @@ bool lyrics_follow(unsigned long elapsed)
         now++;
     bool changed = now != current;
     current = now;
+    if (big)
+    {
+        sweep_at = sweep_time(elapsed);
+        /* a line taller than the view at its top moved up by a row */
+        if (current >= 0 && big_shown(MAX(big_anchor, 0)) == current
+            && big_skip_at(sweep_at) != big_skip)
+            changed = true;
+    }
     if (TIME_BEFORE(current_tick, hold_until))
         return changed;
+    if (big)
+    {
+        /* the line sung now at the top again */
+        if (big_anchor != current)
+        {
+            big_anchor = current;
+            changed = true;
+        }
+        return changed;
+    }
 
     /* the line sung now a third of the way down the text; the header above
        it until then, whole, and scrolled away at once after */
@@ -617,6 +1103,310 @@ static unsigned dimmed(unsigned fg, unsigned bg)
 }
 #endif
 
+/* The colour of the synced lines not sung now, from fg, the line sung
+   now's, for vp, the display's viewport; the ground they are on in
+   *ground */
+static unsigned lyrics_dim(struct screen *display, const struct viewport *vp,
+                           unsigned fg, unsigned *ground)
+{
+    *ground = vp->bg_pattern;
+    unsigned dim = fg;
+#ifdef HAVE_LCD_COLOR
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    /* on the colours of the cover, toward their ground, not the theme's:
+       toward white they were pale on a coloured one */
+    const struct cover_palette *palette = cover_palette_get();
+    if (palette && palette->whole_screen)
+        *ground = palette->background;
+#endif
+    dim = dimmed(fg, *ground);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    dim = cover_palette_dimmed(fg, dim, *ground);
+#endif
+    if (ui_metric(UI_METRIC_LYRICS_DIM) && display->screen_type == SCREEN_MAIN)
+        dim = ui_colour(UI_COLOUR_LYRICS_DIM);
+#else
+    (void)display;
+#endif
+    return dim;
+}
+
+/* a from b by per_mille of the way to a */
+static unsigned mixed(unsigned a, unsigned b, int per_mille)
+{
+#ifdef HAVE_LCD_COLOR
+    const int ar = RGB_UNPACK_RED(a), ag = RGB_UNPACK_GREEN(a),
+              ab = RGB_UNPACK_BLUE(a);
+    const int br = RGB_UNPACK_RED(b), bg = RGB_UNPACK_GREEN(b),
+              bb = RGB_UNPACK_BLUE(b);
+    return LCD_RGBPACK(br + (ar - br) * per_mille / 1000,
+                       bg + (ag - bg) * per_mille / 1000,
+                       bb + (ab - bb) * per_mille / 1000);
+#else
+    return per_mille >= 500 ? a : b;
+#endif
+}
+
+static int row_text(int l, char *buf, int size)
+{
+    int len = MIN(lines[l].len, size - 1);
+    memcpy(buf, text + lines[l].start, len);
+    buf[len] = '\0';
+    return len;
+}
+
+static int big_edge(void)
+{
+    return font_get(large_font)->height / 3;
+}
+
+/* the width of n bytes of s in the large font */
+static int big_width(const char *s, int n)
+{
+    return n > 0 ? font_getstringnsize((const unsigned char *)s, n, NULL, NULL,
+                                       large_font) : 0;
+}
+
+/* How the rows of the line sung now are lit at t, up to BIG_ROWS of them
+   into lit: those before the word being sung all, those after it none, and
+   its own from its start lit across as it is sung, by the time it takes
+   over all its width, the soft edge coming in at its start and gone at
+   its end, never on another word; across its rows as one, should it wrap.
+   The rows of the line */
+static int big_lit_rows(long t, struct row_lit *lit)
+{
+    const int edge = big_edge();
+    int a0, a1;
+    long t0, t1;
+    const int w = sung_word(current, t, &a0, &a1, &t0, &t1);
+    int p0[BIG_ROWS], p1[BIG_ROWS];
+    int n = 0, total = 0;
+    for (int l = times[current].line; n < BIG_ROWS && l < line_count
+                                      && lines[l].time == current; l++, n++)
+    {
+        const int rs = lines[l].start, re = rs + lines[l].len;
+        p0[n] = big_width(text + rs, MAX(rs, MIN(a0, re)) - rs);
+        p1[n] = big_width(text + rs, MAX(rs, MIN(a1, re)) - rs);
+        total += p1[n] - p0[n];
+    }
+    /* where the front is, from the word's start: over its width and the
+       edge's, the edge then past its end */
+    long front = 0;
+    if (w >= 0)
+        front = (long)(total + edge) * MAX(0, MIN(t - t0, t1 - t0)) / (t1 - t0);
+    for (int i = 0, before = 0; i < n; i++)
+    {
+        const int f = p0[i] + (int)front - before;
+        lit[i].sung = MAX(p0[i], MIN(f - edge, p1[i]));
+        lit[i].edge = MAX(p0[i], MIN(f, p1[i]));
+        lit[i].front = lit[i].sung < lit[i].edge ? f : 0;
+        before += p1[i] - p0[i];
+    }
+    return n;
+}
+
+/* buf drawn in colour within columns from to to of row, the display's
+   viewport before and after: from the character that part starts in, the
+   edge's columns each a character or two, not all of the row each time */
+static void row_part(struct screen *display, struct viewport *row,
+                     const char *buf, int len, int from, int to, unsigned colour)
+{
+    from = MAX(from, 0);
+    to = MIN(to, row->width);
+    if (from >= to)
+        return;
+    int skipped = 0;
+    const int bytes = from > 0 ? font_measurestring((const unsigned char *)buf,
+                                                    len, from, &skipped, NULL,
+                                                    row->font) : 0;
+    struct viewport clip = *row;
+    clip.x += from;
+    clip.width = to - from;
+    display->set_viewport_ex(&clip, VP_FLAG_VP_SET_CLEAN);
+    display->set_drawmode(DRMODE_FG);
+    display->set_foreground(colour);
+    display->putsxy(skipped - from, 0, buf + bytes);
+    display->set_viewport_ex(row, VP_FLAG_VP_SET_CLEAN);
+}
+
+/* Row l of the lines at y of vp, within the margins, in the large font: in
+   colour, or as lit, a row of the line sung now, sung, its edge, waiting;
+   alone: cleared first and pushed. vp is the display's viewport before and
+   after */
+static void big_row_draw(struct screen *display, struct viewport *vp, int l,
+                         int y, const struct row_lit *lit, unsigned colour,
+                         unsigned sung, unsigned waiting, bool alone)
+{
+    char buf[256];
+    const int len = row_text(l, buf, sizeof(buf));
+    const int margin = big_margin(vp->width);
+    struct viewport row = *vp;
+    row.x += margin;
+    row.width -= 2 * margin;
+    row.y += y;
+    row.height = font_get(large_font)->height;
+    row.font = large_font;
+    /* from the left, as the letters it has are written, whatever the
+       language of the menus */
+    row.flags &= ~VP_FLAG_ALIGNMENT_MASK;
+    display->set_viewport_ex(&row, VP_FLAG_VP_SET_CLEAN);
+    if (alone)
+    {
+        display->set_drawmode(DRMODE_SOLID);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+        if (!cover_palette_clear(display, &row))
+#endif
+        {
+            display->set_foreground(row.bg_pattern);
+            display->fillrect(0, 0, row.width, row.height);
+        }
+    }
+    if (!lit)
+        row_part(display, &row, buf, len, 0, row.width, colour);
+    else
+    {
+        const int edge = big_edge();
+        row_part(display, &row, buf, len, 0, lit->sung, sung);
+        for (int c = lit->sung; c < lit->edge; c++)
+            row_part(display, &row, buf, len, c, c + 1,
+                     mixed(sung, waiting, (2 * (lit->front - c) - 1) * 500 / edge));
+        row_part(display, &row, buf, len, lit->edge, row.width, waiting);
+    }
+    display->set_drawmode(DRMODE_SOLID);
+    if (alone)
+        display->update_viewport();
+    display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
+}
+
+/* All of vp, the display's viewport, in the large view: from the line at
+   its top on, the line sung now as lit, the others faint, the rows that fit
+   whole, the line sung now at the top from its row big_skip; where that
+   line's rows are kept for the sweep */
+static void big_draw(struct screen *display, struct viewport *vp)
+{
+    const int height = font_get(large_font)->height, gap = height / 2;
+    const unsigned fg = display->get_foreground();
+    unsigned ground;
+    const unsigned dim = lyrics_dim(display, vp, fg, &ground);
+    /* those to come a third of the way on from dim to the ground */
+    const unsigned faint = mixed(ground, dim, 350);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    if (!cover_palette_clear(display, vp))
+#endif
+    {
+        display->set_foreground(vp->bg_pattern);
+        display->fillrect(0, 0, vp->width, vp->height);
+    }
+    big_live = current;
+    big_rows = 0;
+    int lit_count = 0;
+    if (current >= 0)
+        lit_count = big_lit_rows(sweep_at, big_lit);
+    for (int i = 0; i < BIG_ROWS; i++)
+        big_row_y[i] = -1;
+    int y = height / 4;
+    big_fit = MAX(1, (vp->height - y) / height);
+    big_skip = big_skip_at(sweep_at);
+    const int top = big_shown(MAX(big_anchor, 0));
+    for (int t = top; t < time_count && y + height <= vp->height;
+         t = big_shown(t + 1))
+    {
+        const int skip = t == top && t == current ? big_skip : 0;
+        for (int l = times[t].line + skip; l < line_count && lines[l].time == t
+                                           && y + height <= vp->height; l++)
+        {
+            const int row = l - times[t].line;
+            const bool live = t == current && row < lit_count;
+            if (live)
+            {
+                big_row_y[row] = y;
+                big_rows++;
+            }
+            big_row_draw(display, vp, l, y, live ? &big_lit[row] : NULL,
+                         faint, fg, dim, false);
+            y += height;
+        }
+        y += gap;
+    }
+    display->set_foreground(fg);
+    display->set_drawmode(DRMODE_SOLID);
+    display->update_viewport();
+}
+
+void lyrics_sweep_draw(struct screen *display, struct viewport *vp)
+{
+    /* not drawn since the line changed, which lyrics_draw() is due for */
+    if (!big || !vp || current < 0 || big_live != current || big_rows == 0)
+        return;
+    struct row_lit lit[BIG_ROWS];
+    const int n = big_lit_rows(sweep_at, lit);
+    struct viewport *last_vp = NULL;
+    unsigned fg = 0, dim = 0;
+    for (int i = 0; i < n; i++)
+    {
+        if (big_row_y[i] < 0 || (lit[i].sung == big_lit[i].sung
+                                 && lit[i].edge == big_lit[i].edge
+                                 && lit[i].front == big_lit[i].front))
+            continue;
+        if (!last_vp)
+        {
+            last_vp = display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
+            fg = display->get_foreground();
+            unsigned ground;
+            dim = lyrics_dim(display, vp, fg, &ground);
+        }
+        big_lit[i] = lit[i];
+        big_row_draw(display, vp, times[current].line + i, big_row_y[i],
+                     &lit[i], 0, fg, dim, true);
+    }
+    if (last_vp)
+    {
+        display->set_foreground(fg);
+        display->set_viewport_ex(last_vp, VP_FLAG_VP_SET_CLEAN);
+    }
+}
+
+int lyrics_next_step(unsigned long elapsed)
+{
+    if (!big || (audio_status() & AUDIO_STATUS_PAUSE))
+        return -1;
+    /* a line come that isn't drawn yet */
+    if (big_live != current)
+        return 1;
+    const long t = sweep_time(elapsed);
+    long next = -1;
+    if (current >= 0 && big_rows > 0)
+    {
+        /* a word being sung: its sweep's next frame */
+        int a0, a1;
+        long t0, t1;
+        if (sung_word(current, t, &a0, &a1, &t0, &t1) >= 0 && t < t1 && a1 > a0)
+            return LYRICS_SWEEP_TICKS;
+        /* else as the next word starts */
+        int last;
+        for (int i = line_words(current, &last, NULL); i < last; i++)
+        {
+            const long at = times[current].ms + WORD_MS(words[i]);
+            if (at > t)
+            {
+                next = at - t;
+                break;
+            }
+        }
+    }
+    /* or the next line, by the song's own time: at it, that line is
+       current, and nothing wakes again for it */
+    if (current + 1 < time_count)
+    {
+        const long line = times[current + 1].ms - (long)elapsed;
+        if (next < 0 || line < next)
+            next = line;
+    }
+    if (next < 0)
+        return -1;
+    return next <= 0 ? 1 : (int)((next * HZ + 999) / 1000);
+}
+
 void lyrics_draw(struct screen *display, struct viewport *vp,
                  void (*head_draw)(struct screen *display, int y))
 {
@@ -624,6 +1414,12 @@ void lyrics_draw(struct screen *display, struct viewport *vp,
        redraw everything at its next turn, five times a second */
     struct viewport *last_vp = display->set_viewport_ex(vp,
                                                         VP_FLAG_VP_SET_CLEAN);
+    if (big)
+    {
+        big_draw(display, vp);
+        display->set_viewport_ex(last_vp, VP_FLAG_VP_SET_CLEAN);
+        return;
+    }
     int height = line_pitch(vp->font);
     char buf[256];
 
@@ -635,20 +1431,8 @@ void lyrics_draw(struct screen *display, struct viewport *vp,
 #ifdef HAVE_LCD_COLOR
     if (time_count > 0)
     {
-        unsigned ground = vp->bg_pattern;
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-        /* on the colours of the cover, toward their ground, not the theme's:
-           toward white they were pale on a coloured one */
-        const struct cover_palette *palette = cover_palette_get();
-        if (palette && palette->whole_screen)
-            ground = palette->background;
-#endif
-        dim = dimmed(fg, ground);
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-        dim = cover_palette_dimmed(fg, dim, ground);
-#endif
-        if (ui_metric(UI_METRIC_LYRICS_DIM) && display->screen_type == SCREEN_MAIN)
-            dim = ui_colour(UI_COLOUR_LYRICS_DIM);
+        unsigned ground;
+        dim = lyrics_dim(display, vp, fg, &ground);
     }
 #endif
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
@@ -690,7 +1474,8 @@ void lyrics_draw(struct screen *display, struct viewport *vp,
 bool lyrics_shown(int *count, int *first, int *last)
 {
     const int lines = head_lines + line_count;
-    if (lines <= rows_shown)
+    /* none beside the large view, as Apple Music has none beside its lyrics */
+    if (big || lines <= rows_shown)
         return false;
     *count = lines;
     *first = top_line;
@@ -702,6 +1487,27 @@ bool lyrics_scroll(int delta)
 {
     /* a look elsewhere: synced lyrics follow the song again later */
     hold_until = current_tick + LYRICS_HOLD;
+    if (big)
+    {
+        /* a timed line at a time, of those it shows */
+        const int from = big_shown(MAX(big_anchor, 0));
+        int top = from;
+        for (; delta > 0 && big_shown(top + 1) < time_count; delta--)
+            top = big_shown(top + 1);
+        for (; delta < 0; delta++)
+        {
+            int before = top - 1;
+            while (before >= 0 && times[before].len == 0)
+                before--;
+            if (before < 0)
+                break;
+            top = before;
+        }
+        if (top == from)
+            return false;
+        big_anchor = top;
+        return true;
+    }
     int top = MAX(0, MIN(top_line + delta, head_lines + line_count - rows_shown));
     if (top == top_line)
         return false;

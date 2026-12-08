@@ -238,6 +238,11 @@ static inline bool char_wants_fallback(ucschar_t ch)
         || (ch >= 0xff00 && ch < 0xfff0);   /* full and half width forms */
 }
 
+bool font_other_alphabet(ucschar_t ch)
+{
+    return char_wants_fallback(ch);
+}
+
 static inline bool is_hangul(ucschar_t ch)
 {
     return (ch >= 0xac00 && ch <= 0xd7a3) || (ch >= 0x3131 && ch <= 0x318e);

@@ -94,6 +94,7 @@
 #include "night_mode.h"
 #include "scrobbler.h"
 #include "listening_history.h"
+#include "gui/lyrics.h"
 #include "brightness_strip.h"
 #include "title_time.h"
 #include "after_album.h"
@@ -2180,6 +2181,13 @@ const struct settings_list settings[] = {
        the bar alone, as on a stock iPod */
     OFFON_SETTING(0, volume_number, LANG_VOLUME_NUMBER, false,
                   "now playing volume number", NULL),
+    /* and synced lyrics in the large view, on at first; its font loaded only
+       with the music stopped, as at boot, or stopped for it (lyrics.h). In a
+       list of On and Off, as a shortcut opens, only the value chosen with
+       Select, the music not stopping at each turn of the wheel */
+    OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
+                  large_lyrics, LANG_LARGE_LYRICS, true, "large lyrics",
+                  lyrics_large_changed),
     /* backlight fading: none on the Video, the light on and off at once as
        on a stock iPod. No row; settings_apply() puts a config's value back
        to 0 (reset_hidden_settings()) */

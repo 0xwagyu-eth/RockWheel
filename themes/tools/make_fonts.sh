@@ -9,8 +9,11 @@
 # a python3 with it) for Classic's digits and the font of Quick Scroll. The
 # fonts are anti-aliased and named after their line height, like the fonts
 # they replace. Run make_script_fonts.sh after it, which gives all but the 12,
-# 29 and 53 px ones and the radio's the other alphabets, and font_coverage.py
-# to see what each file has.
+# 29 and 53 px ones, the radio's and Large Lyrics' the other alphabets, and
+# font_coverage.py to see what each file has. Large Lyrics' two,
+# 37-Inter-Bold-Lyrics.fnt and the photo's 28 px one, keep Inter's own
+# letters alone: a song with a letter of another alphabet keeps the theme's
+# lyrics.
 set -e
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -121,6 +124,14 @@ mkdir -p "$photo"
     --unicodes=20,30-3A --layout-features='' --output-file="$build/Time.ttf"
 "$build/convttf" -s 32 -l 58 -w -A -p 36 -o "$photo/38-Inter-Time.fnt" \
     "$build/Time.ttf" > /dev/null
+
+# Large Lyrics' synced lyrics on Now Playing (apps/gui/lyrics.c), far larger
+# than the lists': the range font() makes, Inter's own digits, no stars to
+# fit. 37 px on the 320x240 screens, 28 px in the photo's folder
+"$build/convttf" -s 32 -l 9839 -w -A -p 35 -o "$out/37-Inter-Bold-Lyrics.fnt" \
+    "$ttf/Inter-Bold.ttf" > /dev/null
+"$build/convttf" -s 32 -l 9839 -w -A -p 27 -o "$photo/28-Inter-Bold-Lyrics.fnt" \
+    "$ttf/Inter-Bold.ttf" > /dev/null
 
 # the radio's frequency
 "$here/make_radio_fonts.sh" "$ttf"

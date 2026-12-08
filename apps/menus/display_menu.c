@@ -268,6 +268,8 @@ MENUITEM_SETTING_SHARED(half_stars_item, &global_settings.half_stars, NULL);
 MENUITEM_SETTING(np_format_item, &global_settings.np_format, NULL);
 /* the level under Now Playing's volume bar, "Volume: 62%" */
 MENUITEM_SETTING(volume_number_item, &global_settings.volume_number, NULL);
+/* synced lyrics in the large view, lit word by word */
+MENUITEM_SETTING(large_lyrics_item, &global_settings.large_lyrics, NULL);
 
 MENUITEM_SETTING(ui_theme_item, &global_settings.ui_theme, NULL);
 MENUITEM_SETTING_SHARED(dark_theme_item, &global_settings.dark_theme, NULL);
@@ -513,6 +515,7 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
           &list_scrollbar_item, &scrollbar_row_item, &jump_by_letter_item,
           &appearance_group_now_playing,
           &np_rating_item, &np_format_item, &volume_number_item,
+          &large_lyrics_item,
           );
 
 /* after the screen of a value of the mode */

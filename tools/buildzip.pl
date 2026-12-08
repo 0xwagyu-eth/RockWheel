@@ -907,7 +907,8 @@ sub buildzip {
             14-Inter-Medium 14-Inter-SemiBold 15-Inter-Medium 15-Inter-SemiBold
             17-Inter-Bold 53-Inter-Letters 16-GNU-Unifont
             64-Inter-Digits 25-Inter-Unit 38-Inter-Time
-            19-RockWheel-Sans-Bold 36-RockWheel-Sans-Letters);
+            19-RockWheel-Sans-Bold 36-RockWheel-Sans-Letters
+            28-Inter-Bold-Lyrics);
     }
     theme_install($temp_dir, $width, $height, \%fonts_taken, @themedirs);
 

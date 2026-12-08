@@ -1376,6 +1376,9 @@ struct user_settings
        to NEW_PLAYLIST_HINTS, which the first menu with New Playlist sets
        too */
     int new_playlist_hints;
+    /* Settings > Appearance > Large Lyrics: synced lyrics on Now Playing in
+       the large view, lit word by word (apps/gui/lyrics.c), on at first */
+    bool large_lyrics;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and
