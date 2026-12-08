@@ -247,6 +247,21 @@ struct embedded_lyrics {
     enum character_encoding encoding;
 };
 
+/* where an ID3v2 tag's synced lyrics are (a SYLT frame, SLT in ID3v2.2):
+   its body, from its text encoding on, read only when shown, by
+   id3_read_synced_lyrics(). size 0 for none */
+enum synced_lyrics_unsync {
+    SYNCED_LYRICS_PLAIN = 0,
+    SYNCED_LYRICS_UNSYNC_FRAME, /* ID3v2.4's: size is its bytes in the file */
+    SYNCED_LYRICS_UNSYNC_TAG,   /* ID3v2.2/2.3's: size is its bytes undone */
+};
+
+struct embedded_synced_lyrics {
+    int size;
+    off_t pos;
+    unsigned char unsync; /* enum synced_lyrics_unsync */
+};
+
 /* Chapters in the file itself: where the tag reader saw them. They are read
    as the track is buffered to play (apps/chapters.c), not for the database */
 enum chapters_source {
@@ -362,6 +377,7 @@ struct mp3entry {
 
     bool has_embedded_lyrics;
     struct embedded_lyrics embedded_lyrics;
+    struct embedded_synced_lyrics synced_lyrics;
 
     struct embedded_chapters embedded_chapters;
     /* of the track playing only: its chapters in the audio buffer's scratch */
@@ -437,6 +453,11 @@ typedef void chapter_add_fn(void *ctx, unsigned long ms, const char *title);
 
 void id3_read_chapters(int fd, int size, bool v24, chapter_add_fn *add,
                        void *ctx);
+/* The first bytes of the track's SYLT frame's body into buf, at most size,
+ * unsynchronisation undone: what is read, which can be less than the
+ * frame, or -1 */
+int id3_read_synced_lyrics(int fd, const struct mp3entry *id3, void *buf,
+                           int size);
 void mp4_read_chapters(int fd, int size, bool nero, chapter_add_fn *add,
                        void *ctx);
 

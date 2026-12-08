@@ -67,8 +67,9 @@ static int rows_shown = 1;
    (lyrics_load()'s head) */
 static int head_lines;
 
-/* Synced lyrics, as LRC has them: when each line is sung, in ms, in that
-   order; none for plain text */
+/* Synced lyrics, as LRC has them and a SYLT frame is read into
+   (read_sylt()): when each line is sung, in ms, in that order; none for
+   plain text */
 static struct timed_line {
     long ms;
     unsigned short start, len; /* in text */
@@ -81,8 +82,9 @@ static long hold_until;
 /* An enhanced LRC times each word too, <mm:ss.xx> before it: where each
    starts in text and when, in ms after its line's first time, so that a
    line sung again (a chorus timed more than once) has its words sung again
-   with it. In raw[], which holds the file only until it is parsed: no
-   memory of their own. In text order, as the lines are packed there */
+   with it; a SYLT frame's entries in a line are its words. In raw[],
+   which holds the file only until it is parsed: no memory of their own.
+   In text order, as the lines are packed there */
 struct lyrics_word {
     unsigned short at;         /* its first byte in text */
     unsigned short ms;         /* after its line's first time; with
@@ -237,7 +239,8 @@ static bool read_embedded(const struct mp3entry *id3)
     return true;
 }
 
-static bool valid_utf8(const unsigned char *s, int n)
+/* whole: the n bytes aren't cut by a read, a character at their end as well */
+static bool valid_utf8(const unsigned char *s, int n, bool whole)
 {
     for (int i = 0; i < n; i++)
     {
@@ -246,7 +249,7 @@ static bool valid_utf8(const unsigned char *s, int n)
         if (extra < 0)
             return false;
         if (i + extra >= n)
-            return true; /* cut by the read, as a long file is */
+            return !whole; /* cut by the read, as a long file is */
         for (; extra > 0; extra--)
             if ((s[++i] & 0xc0) != 0x80)
                 return false;
@@ -278,7 +281,7 @@ static bool read_file(const char *path)
         memmove(raw, raw + 2, n - 2);
         decode(n - 2, le ? CHAR_ENC_UTF_16_LE : CHAR_ENC_UTF_16_BE);
     }
-    else if (valid_utf8(raw, n))
+    else if (valid_utf8(raw, n, false))
         decode(n, CHAR_ENC_UTF_8);
     else
         *iso_decode_ex(raw, (unsigned char *)text, legacy_codepage(n), n,
@@ -389,6 +392,72 @@ static const char *next_line(const char *s)
     return s;
 }
 
+/* The parts of a timed line, for LRC's and a SYLT frame's alike: its text
+   packed at the end of text so far, out, from start; its words' times in
+   words[] from first_word on. */
+
+/* A word starting at out, after ms past its line's first time: a time
+   right after another, as an end before the next start, moves that one */
+static void word_add(int first_word, const char *out, long after)
+{
+    const unsigned short ms = MAX(0, MIN(after, 0x7fff));
+    if (word_count > first_word && words[word_count - 1].at == out - text)
+        words[word_count - 1].ms = ms;
+    else if (word_count < LYRICS_MAX_WORDS)
+    {
+        words[word_count].at = out - text;
+        words[word_count].ms = ms;
+        word_count++;
+    }
+}
+
+/* The line's end, its spaces at the end left out; where it ends: a time
+   after the last word starts none, and is kept at the line's end, as its
+   last word ends then */
+static char *line_close(char *start, char *out, int first_word)
+{
+    while (out > start && out[-1] == ' ')
+        out--;
+    long end = -1;
+    while (word_count > first_word && words[word_count - 1].at >= out - text)
+        end = words[--word_count].ms;
+    if (end >= 0 && word_count > first_word && word_count < LYRICS_MAX_WORDS)
+    {
+        words[word_count].at = out - text;
+        words[word_count].ms = end | WORD_END;
+        word_count++;
+    }
+    return out;
+}
+
+/* the line from start to out, sung at ms */
+static void line_time_add(long ms, const char *start, const char *out)
+{
+    if (time_count < LYRICS_MAX_TIMES)
+    {
+        times[time_count].ms = ms;
+        times[time_count].start = start - text;
+        times[time_count].len = out - start;
+        time_count++;
+    }
+}
+
+/* in the order they are sung, the same line where a chorus repeats; a
+   positive offset shows the lines sooner */
+static void times_sort(long offset)
+{
+    for (int i = 0; i < time_count; i++)
+        times[i].ms = MAX(0, times[i].ms - offset);
+    for (int i = 1; i < time_count; i++)
+    {
+        struct timed_line t = times[i];
+        int j = i;
+        for (; j > 0 && times[j - 1].ms > t.ms; j--)
+            times[j] = times[j - 1];
+        times[j] = t;
+    }
+}
+
 /* Lyrics in LRC, two lines or more starting with a time: the lines in
    times[], sorted, their words packed at the start of text without the
    times. Lines without one, as [ar:] and the like, are left out, and
@@ -422,7 +491,6 @@ static void parse_synced(void)
         }
         if (n == 0)
         {
-            /* a positive offset shows the lines sooner */
             if (!strncmp(p, "[offset:", 8))
             {
                 const char *q = p + 8;
@@ -445,61 +513,293 @@ static void parse_synced(void)
                 long word;
                 if ((len = parse_time(p, '<', '>', &word)) > 0)
                 {
-                    /* the word after it starts then; a time right after
-                       another, as an end before the next start, moves
-                       that one */
+                    /* the word after it starts then */
                     p += len;
-                    const unsigned short after = MAX(0, MIN(word - at[0], 0x7fff));
-                    if (word_count > first_word
-                        && words[word_count - 1].at == out - text)
-                        words[word_count - 1].ms = after;
-                    else if (word_count < LYRICS_MAX_WORDS)
-                    {
-                        words[word_count].at = out - text;
-                        words[word_count].ms = after;
-                        word_count++;
-                    }
+                    word_add(first_word, out, word - at[0]);
                     continue;
                 }
                 *out++ = *p++;
             }
-            while (out > start && out[-1] == ' ')
-                out--;
-            /* a time after the last word starts none: kept at the line's
-               end, as its last word ends then */
-            long end = -1;
-            while (word_count > first_word
-                   && words[word_count - 1].at >= out - text)
-                end = words[--word_count].ms;
-            if (end >= 0 && word_count > first_word
-                && word_count < LYRICS_MAX_WORDS)
-            {
-                words[word_count].at = out - text;
-                words[word_count].ms = end | WORD_END;
-                word_count++;
-            }
-            for (int i = 0; i < n && time_count < LYRICS_MAX_TIMES; i++)
-            {
-                times[time_count].ms = at[i];
-                times[time_count].start = start - text;
-                times[time_count].len = out - start;
-                time_count++;
-            }
+            out = line_close(start, out, first_word);
+            for (int i = 0; i < n; i++)
+                line_time_add(at[i], start, out);
         }
         s = next_line(eol);
     }
+    times_sort(offset);
+}
 
-    /* in the order they are sung, the same line where a chorus repeats */
-    for (int i = 0; i < time_count; i++)
-        times[i].ms = MAX(0, times[i].ms - offset);
-    for (int i = 1; i < time_count; i++)
+/* A SYLT frame's body, the synced lyrics of an ID3 tag (ID3v2.3 4.10,
+   ID3v2.4 4.9), as read into raw[]: its text encoding, its language, the
+   format of its times, the kind of its text and a description; then its
+   entries, each a text ended by a nil, two in UTF-16, and the time it is
+   sung, 4 bytes from the most significant. */
+struct sylt {
+    const unsigned char *p;   /* the next string */
+    const unsigned char *end; /* of what was read */
+    int encoding;             /* the frame's: 0 Latin-1, 1 UTF-16 with a
+                                 byte order mark, 2 UTF-16BE, 3 UTF-8 */
+    int unit;                 /* its bytes a character, at least */
+    int le;                   /* UTF-16 little-endian, 0 big, -1 not known */
+};
+
+/* the times past the latest an LRC can give, [9999:59.999], taken as it */
+#define LYRICS_LAST_MS 599999999L
+
+static int sylt_char(const struct sylt *y, const unsigned char *u)
+{
+    if (y->unit == 1)
+        return *u;
+    return y->le ? u[0] | u[1] << 8 : u[0] << 8 | u[1];
+}
+
+static bool line_break(int c)
+{
+    return c == '\n' || c == '\r';
+}
+
+/* The string at y->p, from *s to *e, its nil left out; after a byte order
+   mark, which sets UTF-16's from there on; y->p after its nil. None
+   without a nil before the end */
+static bool sylt_string(struct sylt *y, const unsigned char **s,
+                        const unsigned char **e)
+{
+    const unsigned char *p = y->p;
+    if (y->unit == 2 && y->end - p >= 2
+        && ((p[0] == 0xff && p[1] == 0xfe) || (p[0] == 0xfe && p[1] == 0xff)))
     {
-        struct timed_line t = times[i];
-        int j = i;
-        for (; j > 0 && times[j - 1].ms > t.ms; j--)
-            times[j] = times[j - 1];
-        times[j] = t;
+        y->le = p[0] == 0xff;
+        p += 2;
     }
+    else if (y->encoding == 3 && y->end - p >= 3
+             && p[0] == 0xef && p[1] == 0xbb && p[2] == 0xbf)
+        p += 3;
+    *s = p;
+    while (y->end - p >= y->unit && (p[0] || (y->unit == 2 && p[1])))
+        p += y->unit;
+    if (y->end - p < y->unit)
+        return false;
+    *e = p;
+    y->p = p + y->unit;
+    return true;
+}
+
+/* An entry whole, its text as sylt_string() gives it, its time in *stamp */
+static bool sylt_entry(struct sylt *y, const unsigned char **s,
+                       const unsigned char **e, unsigned long *stamp)
+{
+    if (!sylt_string(y, s, e) || y->end - y->p < 4)
+        return false;
+    const unsigned char *t = y->p;
+    *stamp = (unsigned long)t[0] << 24 | t[1] << 16 | t[2] << 8 | t[3];
+    y->p += 4;
+    return true;
+}
+
+/* UTF-16's byte order where no mark gives it before a string: that of the
+   first mark after, else, as utf16_has_bom() guesses, by the first
+   character with one byte nil, as Latin letters, spaces and line breaks
+   are; else little-endian */
+static int sylt_order(struct sylt y)
+{
+    const unsigned char *s, *e;
+    unsigned long stamp;
+    while (sylt_entry(&y, &s, &e, &stamp))
+    {
+        if (y.le >= 0)
+            return y.le;
+        for (; s < e; s += 2)
+        {
+            if (!s[0] != !s[1])
+                return !s[1];
+        }
+    }
+    return 1;
+}
+
+/* Whether the entries say where lines break, as ID3 has it: a line break
+   that starts an entry but the first starts a line, one that ends an
+   entry but the last ends one. Else each entry is a line, as many tools
+   write them */
+static bool sylt_breaks(struct sylt y)
+{
+    const unsigned char *s, *e;
+    unsigned long stamp;
+    bool after = false;
+    for (int i = 0; sylt_entry(&y, &s, &e, &stamp); i++)
+    {
+        if (i > 0 && (after || (s < e && line_break(sylt_char(&y, s)))))
+            return true;
+        after = s < e && line_break(sylt_char(&y, e - y.unit));
+    }
+    return false;
+}
+
+/* an MPEG audio frame's samples, for times in frames; 0 if the track
+   isn't MPEG audio of a known rate */
+static int mpeg_frame_samples(const struct mp3entry *id3)
+{
+    if (id3->frequency == 0)
+        return 0;
+    switch (id3->codectype)
+    {
+        case AFMT_MPA_L1:
+            return 384;
+        case AFMT_MPA_L2:
+            return 1152;
+        case AFMT_MPA_L3: /* MPEG-2 and 2.5's half */
+            return id3->frequency >= 32000 ? 1152 : 576;
+        default:
+            return 0;
+    }
+}
+
+/* A line of the frame's ended: one of a single entry timed as a line, as
+   an LRC line without words' times */
+static char *sylt_line_close(char *start, char *out, int first_word,
+                             int entries, long ms)
+{
+    if (entries == 1)
+        word_count = first_word;
+    out = line_close(start, out, first_word);
+    line_time_add(ms, start, out);
+    return out;
+}
+
+/* The track's SYLT frame into the lines and words LRC's are parsed into,
+   packed at the start of text, sorted as LRC's are: a line from each entry
+   with a line break before it, the entries of a line its words, its time
+   the first's; where no entry breaks a line, a line from each. An entry
+   timed before the one before it in its line is held at that one's time.
+   Its times in ms, or in MPEG frames, which an MPEG track's rate turns
+   into ms; another format, or frames in another track, is refused. Up to
+   the last whole entry that raw[] and text hold. False, with text perhaps
+   written over, if none has text. */
+static bool read_sylt(const struct mp3entry *id3)
+{
+    int fd = open(id3->path, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const int n = id3_read_synced_lyrics(fd, id3, raw, sizeof(raw));
+    close(fd);
+    /* its encoding, language, times' format: 1 MPEG frames, 2 ms; and the
+       kind of its text, which read_frames() chose it by */
+    if (n < 6 || raw[0] > 3)
+        return false;
+    const int samples = raw[4] == 1 ? mpeg_frame_samples(id3) : 0;
+    if (raw[4] != 2 && samples == 0)
+        return false;
+    struct sylt y = {
+        .p = raw + 6, .end = raw + n, .encoding = raw[0],
+        .unit = raw[0] == 1 || raw[0] == 2 ? 2 : 1, .le = raw[0] == 1 ? -1 : 0,
+    };
+    const unsigned char *s, *e;
+    unsigned long stamp;
+    if (!sylt_string(&y, &s, &e)) /* the description */
+        return false;
+    if (y.le < 0)
+        y.le = sylt_order(y);
+    const bool breaks = sylt_breaks(y);
+    const bool cp_utf8 = global_settings.default_codepage == UTF_8;
+
+    /* the words go into raw[] behind the entries read: an entry takes 5
+       bytes at least, after a header of 7, a word 4, and an entry gives
+       one at most */
+    char *out = text, *start = text;
+    char *const limit = text + sizeof(text) - 1;
+    long line_ms = 0, held = 0;
+    int first_word = 0, entries = 0; /* of the line open, 0 for none */
+    bool after = false;
+    time_count = word_count = 0;
+    while (sylt_entry(&y, &s, &e, &stamp))
+    {
+        bool before = !breaks || after;
+        after = false;
+        while (s < e && line_break(sylt_char(&y, s)))
+        {
+            s += y.unit;
+            before = true;
+        }
+        while (e > s && line_break(sylt_char(&y, e - y.unit)))
+        {
+            e -= y.unit;
+            after = true;
+        }
+        /* all of it in text, decoded: UTF-8 as it is, UTF-16 up to 3
+           bytes a character, a codepage's as many a byte */
+        const int len = e - s;
+        if ((y.encoding == 3 ? len : y.unit == 2 ? len / 2 * 3 : len * 3)
+            > limit - out)
+            break;
+
+        long ms = MIN(stamp, (unsigned long)LYRICS_LAST_MS);
+        if (samples)
+            ms = MIN((uint64_t)stamp * samples * 1000 / id3->frequency,
+                     (uint64_t)LYRICS_LAST_MS);
+        if (entries == 0 || before)
+        {
+            if (entries > 0)
+                out = sylt_line_close(start, out, first_word, entries,
+                                      line_ms);
+            entries = 0;
+            if (time_count >= LYRICS_MAX_TIMES)
+                break;
+            start = out;
+            first_word = word_count;
+            line_ms = ms;
+            held = 0;
+        }
+
+        char *w = out;
+        if (y.unit == 2)
+            out = (char *)utf16decode(s, (unsigned char *)out, len / 2,
+                                      limit - out, y.le);
+        else if (y.encoding == 3
+                 || (y.encoding == 0 && cp_utf8 && valid_utf8(s, len, true)))
+        {
+            /* Latin-1 by the frame, UTF-8 by its bytes, as many tools
+               write it, and as the other tags are read with the codepage
+               set to UTF-8 */
+            memcpy(out, s, len);
+            out += len;
+        }
+        else /* the codepage set for tags, Latin-1 itself for UTF-8 */
+            out = (char *)iso_decode_ex(s, (unsigned char *)out,
+                                        cp_utf8 ? ISO_8859_1 : -1, len,
+                                        limit - out);
+        for (char *c = w; c < out; c++)
+        {
+            if (line_break(*c))
+                *c = ' ';
+        }
+        /* the spaces before a word part it from the one before, and a line
+           starts without them */
+        char *word = w;
+        while (word < out && (*word == ' ' || *word == '\t'))
+            word++;
+        if (w == start)
+        {
+            memmove(w, word, out - word);
+            out -= word - w;
+            word = w;
+        }
+        held = MAX(held, ms - line_ms);
+        if ((word_count + 1) * (int)sizeof(struct lyrics_word) <= y.p - raw)
+            word_add(first_word, word, held);
+        entries++;
+    }
+    if (entries > 0)
+        out = sylt_line_close(start, out, first_word, entries, line_ms);
+    *out = '\0';
+    times_sort(0);
+
+    for (int i = 0; i < time_count; i++)
+    {
+        if (times[i].len > 0)
+            return true;
+    }
+    time_count = word_count = 0;
+    return false;
 }
 
 static void add_line(const char *start, int len, int time, int form)
@@ -767,7 +1067,10 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     hold_until = current_tick;
     rows_shown = MAX(1, vp->height / height);
 
-    /* the track's own lyrics, unless they aren't synced and an .lrc is */
+    /* the track's own lyrics, unless they aren't synced and an .lrc is,
+       or its synced ones (SYLT) are: synced lyrics before plain text, an
+       .lrc's before the SYLT's, the track's own plain text before an
+       .lrc's */
     bool embedded = id3->has_embedded_lyrics && read_embedded(id3);
     if (embedded)
         parse_synced();
@@ -779,6 +1082,14 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
             found = true; /* synced, or plain text in an .lrc */
         else
             read_embedded(id3); /* the track's own plain text is first */
+    }
+    if (time_count == 0 && id3->synced_lyrics.size > 0)
+    {
+        if (read_sylt(id3))
+            found = true;
+        /* the plain text again, which the frame may be read over */
+        else if (found && !(embedded ? read_embedded(id3) : read_lrc(id3)))
+            found = false;
     }
     if (!found)
         found = read_notes(id3);

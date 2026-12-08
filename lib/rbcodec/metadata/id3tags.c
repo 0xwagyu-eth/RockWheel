@@ -927,6 +927,25 @@ void id3_read_chapters(int fd, int size, bool v24, chapter_add_fn *add,
     }
 }
 
+int id3_read_synced_lyrics(int fd, const struct mp3entry *id3, void *buf,
+                           int size)
+{
+    const struct embedded_synced_lyrics *lyrics = &id3->synced_lyrics;
+    if (lyrics->size <= 0 || size <= 0
+        || lseek(fd, lyrics->pos, SEEK_SET) != lyrics->pos)
+        return -1;
+    /* the tag's unsynchronisation: the frame's size is of its bytes undone,
+       which take more of the file, and those undone past it are the next
+       frame's. The frame's own: its size is of the file's bytes */
+    const bool tag = lyrics->unsync == SYNCED_LYRICS_UNSYNC_TAG;
+    int n = read(fd, buf, tag ? size : MIN(size, lyrics->size));
+    if (n <= 0)
+        return -1;
+    if (lyrics->unsync != SYNCED_LYRICS_PLAIN)
+        n = unsynchronize_frame(buf, n);
+    return MIN(n, lyrics->size);
+}
+
 /*
  * Sets the title of an MP3 entry based on its ID3v1 tag.
  *
@@ -1087,6 +1106,7 @@ static void read_frames(int fd, struct mp3entry *entry, char **tdat)
     bool itunes_gapless = false;
     int chapters = 0;
     off_t chapters_pos = 0;
+    bool synced_lyrics_type = false; /* the SYLT kept is of lyrics */
 
 #ifdef HAVE_ALBUMART
     entry->has_embedded_albumart = false;
@@ -1185,6 +1205,8 @@ retry_with_limit:
             entry->genre_string = NULL;
         chapters = 0;
         entry->embedded_chapters.source = CHAPTERS_NONE;
+        entry->synced_lyrics.size = 0;
+        synced_lyrics_type = false;
     }
 
     /*
@@ -1311,6 +1333,54 @@ retry_with_limit:
             framelen = ID3V2_MAX_ITEM_SIZE;
 
         logf("id3v2 frame: %.4s", header);
+
+        /* Synced lyrics, SYLT (SLT in ID3v2.2): only where the frame is,
+           read when shown (id3_read_synced_lyrics()), and nothing of the
+           buffer taken. The first whose content type is lyrics (1), else
+           the first; not one compressed or encrypted, which ID3v2.3 marks
+           with bits other than ID3v2.4's 0x000c above. Its first bytes read
+           for the content type: 12 of the file's are 6 at least once their
+           unsynchronisation is undone */
+        if (version == ID3_VER_2_2 ? !memcmp(header, "SLT", 3)
+                                   : !memcmp(header, "SYLT", 4))
+        {
+            /* said longer than the rest of the tag, which would end the
+               walk after it as it is passed over: it ends here */
+            if (totframelen > size)
+                return;
+            unsigned char head[12];
+            const bool tag_unsynched = global_unsynch && version <= ID3_VER_2_3;
+            const bool frame_unsynched = version >= ID3_VER_2_4
+                                         && (unsynch || global_unsynch);
+            /* where a stuffed nil after the header's last byte would be */
+            const bool tag_ff = tag_unsynched && global_ff_found;
+            const off_t pos = lseek(fd, 0, SEEK_CUR);
+            const int n = MIN(totframelen, tag_unsynched ? 6 : (long)sizeof(head));
+            if ((tag_unsynched ? read_unsynched(fd, head, n)
+                               : read(fd, head, n)) != n)
+                return;
+            const int len = frame_unsynched ?
+                            unsynchronize_frame((char *)head, n) : n;
+            if (len >= 6 && !tag_ff
+                && !(version == ID3_VER_2_3 && (flags & 0x00c0))
+                && (entry->synced_lyrics.size == 0
+                    || (head[5] == 1 && !synced_lyrics_type)))
+            {
+                entry->synced_lyrics.pos = pos;
+                entry->synced_lyrics.size = totframelen;
+                entry->synced_lyrics.unsync =
+                    tag_unsynched ? SYNCED_LYRICS_UNSYNC_TAG :
+                    frame_unsynched ? SYNCED_LYRICS_UNSYNC_FRAME :
+                                      SYNCED_LYRICS_PLAIN;
+                synced_lyrics_type = head[5] == 1;
+            }
+            if (tag_unsynched)
+                skip_unsynched(fd, totframelen - n);
+            else if (lseek(fd, totframelen - n, SEEK_CUR) == -1)
+                return;
+            size -= totframelen;
+            continue;
+        }
 
         /* The mark of a compilation (compilation_text()): its few bytes read
            apart from the buffer, which it takes no room of, and the frame
