@@ -989,7 +989,50 @@ int os_volume_path(IF_MV(int volume, ) char *buffer, size_t bufsize)
     return sim_get_os_path(buffer, tmpbuf, bufsize);
 }
 
+/** The volume-root mode, for paths as the iPod has them.
+    RBSIM_VOLUME_ROOT=1 makes the root's real path the first volume's root,
+    as rb_namespace.c gives it on the iPod ("/<HDD0>/" on the Video, its
+    volume being an ATA one in the simulator too), so that the browser gives
+    the paths of what it shows with the volume (ft_assemble_path()); and the
+    database's scan takes "/" for the roots of the volumes, its files' paths
+    named with the volume as well (tagcache.c). The files are the same either
+    way: "/<HDD0>/Music" is the simdisk's /Music. A database made in one mode
+    keeps its paths in the other. Without the variable the root is "/". Read
+    once. **/
+bool sim_root_is_volume(void)
+{
+    static int mode = -1;
+    if (mode < 0)
+    {
+        const char *s = getenv("RBSIM_VOLUME_ROOT");
+        mode = s && !strcmp(s, "1");
+    }
+    return mode;
+}
+
+#ifdef HAVE_MULTIVOLUME
+/* rb_namespace.c's, which the simulator hasn't: in the volume-root mode a
+   volume that is there shows in the root, as on the iPod */
+bool ns_volume_is_visible(int volume)
+{
+    return sim_root_is_volume() && volume >= 0 && volume < NUM_VOLUMES
+           && volume_present(volume);
+}
+#endif /* HAVE_MULTIVOLUME */
+
 const char* sim_root_realpath(void)
 {
+#ifdef HAVE_MULTIVOLUME
+    if (sim_root_is_volume())
+    {
+        /* made at each call, as the volumes' names are made at the boot
+           (init_volume_names()) */
+        static char root[VOL_MAX_LEN + 3];
+        const int len = make_volume_root(0, root);
+        root[len] = PATH_SEPCH;
+        root[len + 1] = '\0';
+        return root;
+    }
+#endif /* HAVE_MULTIVOLUME */
     return PATH_ROOTSTR;
 }

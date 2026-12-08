@@ -11789,15 +11789,14 @@ static bool scan_walks_folder_of(const char *path)
     const char *rest = path;
 #ifdef HAVE_MULTIVOLUME
     const int volume = path_strip_volume(path, &rest, false);
-#if !defined(SIMULATOR)
     /* on a volume the scan's roots have, as do_tagcache_build() makes
-       them of "/" */
+       them of "/": the simulator's in its volume-root mode alone */
     extern bool ns_volume_is_visible(int volume); /*rb_namespace.c*/
+#ifdef SIMULATOR
+    if (sim_root_is_volume())
+#endif
     if (volume < 0 || volume >= NUM_VOLUMES || !ns_volume_is_visible(volume))
         return false;
-#else
-    (void)volume;
-#endif
 #endif
     char prefix[MAX_PATH];
     int level = 0;
@@ -12235,11 +12234,16 @@ void do_tagcache_build(const char *path[])
     roots_ll[0].path = path[0];
     roots_ll[0].next = NULL;
 
-#if defined(HAVE_MULTIVOLUME) && !defined(SIMULATOR) && !defined(__PCTOOL__) && !defined(APPLICATION)
+#if defined(HAVE_MULTIVOLUME) && !defined(__PCTOOL__) && !defined(APPLICATION)
     extern bool ns_volume_is_visible(int volume); /*rb_namespace.c*/
     /* i is for the path vector, j for the roots_ll array */
     int i = 1, j = 1;
     bool added = false;
+#ifdef SIMULATOR
+    /* "/" kept as it is, as the simulator's root is, but in its volume-root
+       mode, where the roots are the iPod's (filesystem-sim.c) */
+    added = !sim_root_is_volume();
+#endif
     char volnamebuf[NUM_VOLUMES][VOL_MAX_LEN + 1];
     /* we can just parse the root directory ('/') and get to any mounted
     * volume but we can also enumerate a volume in the root directory
@@ -12249,6 +12253,9 @@ void do_tagcache_build(const char *path[])
     * from the sd to the internal the paths don't map to the right volume
     * instead we will attempt to rewrite the root with any non-hidden volumes
     * failing that just leave the paths alone */
+#ifdef SIMULATOR
+    if (!added)
+#endif
     if (!strcmp(PATH_ROOTSTR, path[0]))
     {
         i = 0;
@@ -13010,7 +13017,18 @@ static bool fp_walk(struct fp_sum *s, int mode, const char *top)
    roots as do_tagcache_build() makes them of "/", every volume shown */
 static bool fp_files(struct fp_sum *outside, struct fp_sum *finder)
 {
-#if defined(HAVE_MULTIVOLUME) && !defined(SIMULATOR)
+#if defined(HAVE_MULTIVOLUME)
+#ifdef SIMULATOR
+    /* the simulator's "/" as it is, but in its volume-root mode, where the
+       scan's roots are the iPod's (filesystem-sim.c) */
+    if (!sim_root_is_volume())
+    {
+        fp_walk(outside, FP_OUTSIDE, PATH_ROOTSTR);
+        if (!outside->doubt)
+            fp_walk(finder, FP_FINDER, ITUNESDB_MUSIC_DIR);
+        return !outside->doubt && !finder->doubt;
+    }
+#endif
     extern bool ns_volume_is_visible(int volume); /*rb_namespace.c*/
     char root[VOL_MAX_LEN + 1];
     bool any = false;
