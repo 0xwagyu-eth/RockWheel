@@ -297,8 +297,6 @@
 #define BOOTFILE_EXT "ipod"
 #define BOOTFILE "rockbox." BOOTFILE_EXT
 
-#define ICODE_ATTR_TREMOR_NOT_MDCT
-
 #define IPOD_ACCESSORY_PROTOCOL
 #define HAVE_SERIAL
 #if !defined(SIMULATOR) && !defined(BOOTLOADER)
