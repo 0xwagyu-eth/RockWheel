@@ -2312,7 +2312,9 @@ static void page_draw_7g(int page)
 #ifdef UI_220X176
 #define PAGE_NAME_DROP        16
 #define PAGE_ARTISTS_DROP     15
-#define PAGE_ARTISTS_TITLED   14  /* under the bar, the name in it */
+/* under the bar, the name in it, Classic (5G)'s of 16 rows: the artists,
+   the mosaic and the dots in the middle of the rows under it */
+#define PAGE_ARTISTS_TITLED   22
 #define PAGE_MOSAIC_DROP      9
 #define PAGE_MOSAIC_TITLED    9
 #define PAGE_DOTS_DROP        10
