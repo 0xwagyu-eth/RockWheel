@@ -5233,6 +5233,20 @@ unsigned itunesdb_track_flags(const char *path)
     return itunesdb_hash_flags(itunesdb_path_hash(path));
 }
 
+bool itunesdb_music_flagged(unsigned flags)
+{
+    if (flags_index.handle <= 0)
+        return false;
+    /* no yield in the walk: the entries stay where they are */
+    const struct flags_entry *entries = core_get_data(flags_index.handle);
+    for (uint32_t i = 0; i < flags_index.count; i++)
+    {
+        if ((entries[i].flags & flags) && !(entries[i].flags & FLAGS_SPOKEN))
+            return true;
+    }
+    return false;
+}
+
 /* Sound Check: Finder works it out for nearly every track, and iTunesDB holds
    it as 1000 times the power the track is to be brought to. There are too many
    to keep in memory for a look at each when it loads, so they stay in a file. */

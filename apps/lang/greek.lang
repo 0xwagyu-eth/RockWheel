@@ -22769,13 +22769,13 @@
 </phrase>
 <phrase>
   id: LANG_PLAYING_SONGS_OF
-  desc: a splash as a play of all the songs starts, by Shuffle Songs or a song of Songs, when the library has more songs than a playlist holds (as many as the iPod set at its start, a restart raises it, and 65000 at most): the songs taken, at random, then all of them; shown once a start
+  desc: as a play of all the songs starts, when the library has more songs than a playlist holds (as many as the iPod set at its start, a restart raises it, and 65000 at most): the songs taken, at random, then all of them; the line under the bar of Shuffle Songs and of Shuffle Albums (LANG_SHUFFLING_SONGS, LANG_SHUFFLING_ALBUMS), in one line on the iPod photo's narrow screen too, and a splash shown once a start as a song of Songs plays
   user: core
   <source>
     *: "Playing %d of %d songs"
   </source>
   <dest>
-    *: "Αναπαραγωγή %d από %d τραγούδια"
+    *: "Παίζουν %d/%d τραγούδια"
   </dest>
   <voice>
     *: ""
@@ -27124,6 +27124,34 @@
   </source>
   <dest>
     *: "Όταν τελειώνει το άλμπουμ που επιλέγετε, ακολουθεί ένα έξυπνο μιξ αντί για σιωπή."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SHUFFLING_SONGS
+  desc: the screen while Shuffle Songs (LANG_SHUFFLE_SONGS) puts all the songs in a random order before they play, when that takes a while: in the place of Updating Library's words, with a bar, as Making Mix (LANG_MAKING_MIX)
+  user: core
+  <source>
+    *: "Shuffling Songs"
+  </source>
+  <dest>
+    *: "Ανακάτεμα τραγουδιών"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SHUFFLING_ALBUMS
+  desc: the same screen for Shuffle Albums (LANG_SHUFFLE_ALBUMS), all the music an album at a time, the albums in a random order, as Shuffling Songs (LANG_SHUFFLING_SONGS)
+  user: core
+  <source>
+    *: "Shuffling Albums"
+  </source>
+  <dest>
+    *: "Ανακάτεμα άλμπουμ"
   </dest>
   <voice>
     *: ""

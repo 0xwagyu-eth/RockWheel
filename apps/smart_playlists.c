@@ -1739,17 +1739,23 @@ static struct {
        within it */
     bool outer;
     int lo, hi;
+    /* or Shuffle Songs' words (smart_making_begin_as()), and its line under
+       the bar */
+    const char *words;
+    char line[64];
 } making;
 
-/* the screen's one call of usb_screen.c's: no step's count on it */
+/* the screen's one call of usb_screen.c's: its words without Updating
+   Library's "(k / n)" of steps, and the line under the bar, if any */
 static void making_draw(int percent)
 {
-    const int words = making.outer ? LANG_MAKING_MIX : LANG_MAKING_PLAYLIST;
+    const char *words = making.words ? making.words
+        : (const char *)str(making.outer ? LANG_MAKING_MIX : LANG_MAKING_PLAYLIST);
 #ifdef USB_IPOD_IDENTITY
-    library_screen_show(str(words), NULL, percent, 0, 0);
+    library_screen_show(words, making.line, percent, 0, 0);
 #else
     (void)percent;
-    splash(0, ID2P(words));
+    splashf(0, "%s", words);
 #endif
 }
 
@@ -2196,6 +2202,18 @@ void smart_making_begin_unseen(void)
     mix_making_begin(false);
 }
 
+void smart_making_begin_as(const char *words, const char *line)
+{
+    mix_making_begin(true);
+    making.words = words;
+    strmemccpy(making.line, line ? line : "", sizeof(making.line));
+}
+
+bool smart_making_shown(void)
+{
+    return making.shown;
+}
+
 void smart_making_span(int lo, int hi)
 {
     making.lo = lo;
@@ -2223,8 +2241,8 @@ bool smart_making_end(const char *what)
        arrows may stand still for up to that much longer */
     const long gap = MAX(making.gap, current_tick - making.stepped);
     const bool shown = making_end();
-    /* as a list's, for its owner to send */
-    if (shown)
+    /* as a list's, for its owner to send; none for what NULL */
+    if (shown && what)
         health_note("%s made in %ld ms, at most %ld ms between steps", what,
                     (current_tick - mix_making_start) * 1000 / HZ,
                     gap * 1000 / HZ);

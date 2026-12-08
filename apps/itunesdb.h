@@ -219,6 +219,10 @@ int itunesdb_same_song(uint64_t hash);
 /* the flags of the file at path, or with this itunesdb_path_hash() */
 unsigned itunesdb_track_flags(const char *path);
 unsigned itunesdb_hash_flags(uint64_t hash);
+/* Some track neither a podcast nor an audiobook has one of flags, by those
+   in memory: false while there are none, as itunesdb_track_flags() then
+   gives none. Read from memory, without a path's hash */
+bool itunesdb_music_flagged(unsigned flags);
 
 /* The mark of the podcast or audiobook at path, not played or played, as a
    listener or an episode's end makes it: in memory, and in the flags' file

@@ -191,12 +191,12 @@ long smart_read_ticks(void);
 /* Making Mix, for a mix's making (smart_mix.c), the screen of Making
    Playlist with its words, by the same rule: begun, each part's share of
    its bar, how far that part is, and ended, true if it was shown, its time
-   in health.log as what was made, with the longest it went between two
-   steps. Each call of smart_making_span() or smart_making_at() is a step, as
-   the work's progress or after a part without one: a chance to turn the
-   Classics' arrows, and on the UI's thread, seen or not, a sign to the hang
-   catcher that the UI goes on (hang.h), which a making gives in bounded
-   stretches. The CPU is boosted from each begin to its end, which every
+   in health.log as what was made (no line for NULL), with the longest it
+   went between two steps. Each call of smart_making_span() or
+   smart_making_at() is a step, as the work's progress or after a part
+   without one: a chance to turn the Classics' arrows, and on the UI's
+   thread, seen or not, a sign to the hang catcher that the UI goes on
+   (hang.h), which a making gives in bounded stretches. The CPU is boosted from each begin to its end, which every
    begin is to have. A playlist worked out within it (smart_prepare()) goes
    over its part */
 void smart_making_begin(void);
@@ -205,6 +205,14 @@ void smart_making_begin_unseen(void);
 void smart_making_span(int lo, int hi);
 void smart_making_at(int percent);
 bool smart_making_end(const char *what);
+/* Shuffle Songs' and Shuffle Albums' screen (tagtree.c): smart_making_begin()
+   with their own words in place of Making Mix's, a str() kept until the end,
+   and a line under the bar, copied ("" or NULL for none) */
+void smart_making_begin_as(const char *words, const char *line);
+/* Whether the making's screen shows now: from then on its caller may read
+   Menu. Before, the main menu is still there, and an action read over it
+   would draw the theme's skin over the menu's pane */
+bool smart_making_shown(void);
 /* After smart_count_songs(), from what it read, while that is kept: the
    decades the library's music has years in, bit n for the one from
    SMART_DECADE_FIRST + 10 n; 0 once it's gone */

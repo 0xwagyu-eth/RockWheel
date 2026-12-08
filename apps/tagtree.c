@@ -75,6 +75,7 @@
 #include "artist_rows.h"
 #include "hang.h"
 #include "disk_use.h"
+#include "smart_playlists.h"
 
 #define str_or_empty(x) (x ? x : "(NULL)")
 
@@ -7954,19 +7955,50 @@ bool tagtree_get_subentry_filename(char *buf, size_t bufsize)
     return ret;
 }
 
+/* Shuffle Songs' steps' parts of its bar, by the time each took on the iPod
+   Video with 14,222 songs, less the lookups and the reading back it no
+   longer does: the pass over the database to SHUFFLE_PASS_TO; the file's
+   close, its index and the list made from it; and the shuffle, which has no
+   progress of its own and took three quarters of a second, to
+   SHUFFLE_SPREAD_TO, the start after it */
+#define SHUFFLE_PASS_TO   32
+#define SHUFFLE_CLOSE_TO  46
+#define SHUFFLE_INDEX_TO  53
+#define SHUFFLE_MADE_TO   55
+#define SHUFFLE_SPREAD_TO 98
+
+/* Menu on Shuffling Songs' screen, true to stop: asked once it shows, at
+   most every quarter second from *asked, or now for asked NULL. Not before
+   it shows, over the main menu: an action read there draws the theme's
+   skin again, the menu's pane cut */
+static bool shuffle_left(long *asked)
+{
+    if (!smart_making_shown())
+        return false;
+    if (asked)
+    {
+        if (!TIME_AFTER(current_tick, *asked + HZ / 4))
+            return false;
+        *asked = current_tick;
+    }
+    return action_userabort(TIMEOUT_NOBLOCK);
+}
+
 /* Play all songs in random order, as Shuffle Songs in the main menu of a
  * stock iPod, but for podcasts and audiobooks. When there are more than the
- * playlist can hold, a random selection fills it. False if nothing could
- * be played. */
+ * playlist can hold, a random selection fills it. Meanwhile, if that takes
+ * long, Shuffling Songs (or Albums) shows as Making Mix does, with the
+ * selection's count under its bar; Menu on it stops it until the list is
+ * made, nothing played and the list before still the current one. False if
+ * nothing was played. */
 bool tagtree_shuffle_songs(bool albums)
 {
     struct tagcache_search tcs;
     struct playlist_writer writer;
     char buf[MAX_PATH];
-    int max = playlist_get_current()->max_playlist_size;
-    int count = tagcache_get_song_count(); /* -1 until counted */
+    const int max = playlist_get_current()->max_playlist_size;
+    const int count = tagcache_get_song_count(); /* -1 until counted */
     int added = 0;
-    long last_tick;
 
     if (!tagcache_is_usable() || !tagcache_search(&tcs, tag_filename))
     {
@@ -7974,21 +8006,48 @@ bool tagtree_shuffle_songs(bool albums)
         return false;
     }
 
-    cpu_boost(true);
+    /* more songs than the playlist holds: how many play, under the bar */
+    char line[64] = "";
     if (count > max)
-        say_songs_cut(max, count);
-    splash(0, ID2P(LANG_WAIT));
-    /* as when playing a list */
-    if (audio_status() & AUDIO_STATUS_PLAY)
-        audio_stop();
+        snprintf(line, sizeof(line), str(LANG_PLAYING_SONGS_OF), max, count);
+    smart_making_begin_as(str(albums ? LANG_SHUFFLING_ALBUMS
+                                     : LANG_SHUFFLING_SONGS), line);
+    smart_making_span(0, SHUFFLE_PASS_TO);
+    /* as when a list plays: the music before stops at once, without the
+       fade */
+    audio_stop_for_other_music();
     char file[MAX_PATH];
     const int slot = tagtree_free_slot(0, file, sizeof(file));
     const char *name = tagtree_playlist_names[slot];
     bool ok = playlist_writer_open(&writer, file, true, max);
-    last_tick = current_tick + HZ/2; /* progress after half a second */
-    int seen = 0;
+    /* the open's taking of the plugin buffer, which holds the songs' places
+       at its end (written_offsets): once another takes it, as the work
+       after a USB session in Menu's check may (shuffle_left()), they may be
+       overwritten */
+    const unsigned int gen = plugin_buffer_gen();
+    /* Finder's Skip When Shuffling, looked up by each song's path only if
+       some song of music has it (14,222 lookups took a third of a second on
+       the iPod): the podcasts and audiobooks iTunes gives it to are left out
+       by their kind, known while the database is in memory */
+    const bool skips = !tagcache_kinds_known()
+                       || itunesdb_music_flagged(ITUNESDB_SKIP_SHUFFLE);
+    const int entries = tagcache_entry_count();
+    long asked = current_tick;
+    bool left = false;
+    int seen = 0, entries_read = 0;
     while (ok && added < max && tagcache_get_next(&tcs, buf, sizeof buf))
     {
+        /* by the entries read, songs taken or not */
+        if ((++entries_read & 63) == 0)
+        {
+            yield();
+            smart_making_at(100 * entries_read / MAX(entries, entries_read));
+            if (shuffle_left(&asked))
+            {
+                left = true;
+                break;
+            }
+        }
         /* the entry of a removed file; a podcast or a book, which the
            count hasn't either */
         if (!buf[0] || tagcache_track_kind(tcs.idx_id) != 0)
@@ -7998,32 +8057,41 @@ bool tagtree_shuffle_songs(bool albums)
         int i = seen++;
         if (count > max && i < count && rand() % (count - i) >= max - added)
             continue;
-        if (itunesdb_track_flags(buf) & ITUNESDB_SKIP_SHUFFLE)
+        if (skips && (itunesdb_track_flags(buf) & ITUNESDB_SKIP_SHUFFLE))
             continue;
         writer.entry = tcs.idx_id;
         ok = playlist_writer_add(&writer, buf);
         added++;
-        if ((added & 63) == 0)
-            yield();
-
-        if (TIME_AFTER(current_tick, last_tick + HZ/4))
-        {
-            splash_progress(seen, count > 0 ? count : seen, "%s (%s)",
-                            str(LANG_WAIT), str(LANG_OFF_ABORT));
-            if (action_userabort(TIMEOUT_NOBLOCK))
-                break;
-            last_tick = current_tick;
-        }
     }
     tagcache_search_finish(&tcs);
+    /* left: nothing more written, the slot's file before kept */
+    if (left)
+        writer.ok = false;
+    smart_making_span(SHUFFLE_PASS_TO, SHUFFLE_CLOSE_TO);
     ok = playlist_writer_close(&writer) && ok;
+    smart_making_span(SHUFFLE_CLOSE_TO, SHUFFLE_INDEX_TO);
     /* the songs' entries, which Shuffle Albums reads their keys by */
     if (ok && added > 0)
         save_slot_index(slot, 0, added);
 
-    if (ok && added > 0
-        && playlist_create(TAGTREE_PLAYLIST_DIR, name) == 0
-        && playlist_amount() > 0)
+    /* Menu's last time, the list before still the current one */
+    if (ok && added > 0 && shuffle_left(NULL))
+        left = true;
+    bool made = ok && added > 0 && !left;
+    if (made)
+    {
+        smart_making_span(SHUFFLE_INDEX_TO, SHUFFLE_MADE_TO);
+        /* from the songs' places as they were written, as a list's play
+           makes it, without reading the file back; from the file without
+           them, or if the buffer they are in was taken since */
+        made = ((written_offsets && plugin_buffer_gen() == gen
+                 && playlist_create_indexed(TAGTREE_PLAYLIST_DIR, name,
+                                            written_offsets,
+                                            written_count) == 0)
+                || playlist_create(TAGTREE_PLAYLIST_DIR, name) == 0)
+               && playlist_amount() > 0;
+    }
+    if (made)
     {
         /* the setting is what plays: Songs or Albums from here on; Except
            Albums, which shuffles these songs too, stays for Shuffle Songs */
@@ -8033,13 +8101,15 @@ bool tagtree_shuffle_songs(bool albums)
             global_settings.playlist_shuffle = SHUFFLE_SONGS;
         settings_save();
         iap_on_shuffle_state(global_settings.playlist_shuffle);
+        smart_making_span(SHUFFLE_MADE_TO, SHUFFLE_SPREAD_TO);
         playlist_shuffle(current_tick, -1);
+        smart_making_at(100);
         playlist_start(0, 0, 0);
     }
-    else
-        ok = false;
-    cpu_boost(false);
-    return ok;
+    /* in health.log as a list made, not when Menu stopped it */
+    smart_making_end(left ? NULL
+                     : albums ? "shuffle albums' list" : "shuffle songs' list");
+    return made;
 }
 
 /* a step of tagtree_play_mix()'s after the writing, which has no progress of
