@@ -197,6 +197,56 @@ static inline bool is_manual_skip(void)
     return audio_pending_track_skip_is_manual();
 }
 
+#if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+#define NAMES_FROM_ENTRIES
+/* A track's reference can name its file by its entry in the database rather
+   than in the dircache: an index of 0, which none of the dircache's has (an
+   unset one has it with no serial number, and the dircache takes neither),
+   ENTRY_REF_MARK with the entry plus one as the serial number, and as the
+   hash the commit of the database the entry is of. Its name is then the
+   path the database's memory has (tagcache_entry_path()), the same path as
+   the list's line up to the volume (tagtree.c writes the dircache's, with
+   it, where that memory has none), and no file is read for it, nor taken
+   from the dircache, whose paths have the volume before them. A shuffle,
+   an insert or a removal moves it with its track, as a reference; the
+   spread and the shuffle by albums, whose room this is, reset it with the
+   rest. Of a database since changed, it names nothing: the file then. */
+#define ENTRY_REF_MARK 0xe0000000u
+#define ENTRY_REF_MAX  0x0ffffffe
+
+static void entry_ref_set(struct dircache_fileref *ref, int32_t entry,
+                          int commitid)
+{
+    ref->dcfile.idx = 0;
+    ref->dcfile.serialnum = ENTRY_REF_MARK | (dc_serial_t)(entry + 1);
+    ref->serialhash = (dc_serial_t)commitid;
+}
+
+static bool entry_ref_is(const struct dircache_fileref *ref)
+{
+    return ref->dcfile.idx == 0
+           && (ref->dcfile.serialnum & 0xf0000000u) == ENTRY_REF_MARK;
+}
+
+/* its name into buf, as get_track_filename() reads one: its length, or < 0 */
+static ssize_t entry_ref_path(const struct dircache_fileref *ref, char *buf,
+                              size_t size)
+{
+    if (!entry_ref_is(ref))
+        return -1;
+    return tagcache_entry_path((ref->dcfile.serialnum & ~0xf0000000u) - 1,
+                               (int)ref->serialhash, buf, size);
+}
+
+/* Whether the current playlist's tracks have been named by their entries,
+   as far as they can be, since its references were last reset from its
+   first (dc_init_filerefs()): as it was made, loaded or shuffled, or a
+   track was put in at the first place, which only costs naming them again.
+   Each track change sets the dircache's scan going, which then names none
+   again. */
+static bool entries_named;
+#endif
+
 /* Directory Cache*/
 static void dc_init_filerefs(struct playlist_info *playlist,
                              int start, int count)
@@ -208,6 +258,10 @@ static void dc_init_filerefs(struct playlist_info *playlist,
     struct dircache_fileref *dcfrefs = core_get_data(playlist->dcfrefs_handle);
     int end = start + count;
 
+#ifdef NAMES_FROM_ENTRIES
+    if (start == 0)
+        entries_named = false;
+#endif
     for (int i = start; i < end; i++)
         dircache_fileref_init(&dcfrefs[i]);
 #else
@@ -1215,6 +1269,11 @@ static int get_track_filename(struct playlist_info* playlist, int index,
     if (playlist->dcfrefs_handle)
     {
         struct dircache_fileref *dcfrefs = core_get_data_pinned(playlist->dcfrefs_handle);
+#ifdef NAMES_FROM_ENTRIES
+        if (entry_ref_is(&dcfrefs[index]))
+            max = entry_ref_path(&dcfrefs[index], tmp_buf, sizeof(tmp_buf));
+        else
+#endif
         max = dircache_get_fileref_path(&dcfrefs[index],
                                         tmp_buf, sizeof(tmp_buf));
 
@@ -2802,6 +2861,111 @@ static int back_past_queue(const struct playlist_info *playlist, int index)
  */
 #define DC_SCAN_MAX 500 /* tracks */
 
+#ifdef NAMES_FROM_ENTRIES
+/* Each of the playlist's tracks of its file at one of places[0..count),
+   which ascend, named by its entry at the same place in entries[], if it
+   has one (entry_ref_set()). In the background, given up when a command
+   comes, as the scan is: false then. */
+static bool name_entries_from(struct playlist_info *playlist,
+                              struct dircache_fileref *dcfrefs,
+                              const uint32_t *places, const int32_t *entries,
+                              int count, int commitid, bool background)
+{
+    const uint32_t first = places[0], last = places[count - 1];
+    for (int i = 0; i < playlist->amount; i++)
+    {
+        if (background && (i & 255) == 255)
+        {
+            yield();
+            if (!queue_empty(&playlist_queue))
+                return false;
+        }
+        const unsigned long index = playlist->indices[i];
+        const uint32_t seek = index & PLAYLIST_SEEK_MASK;
+        if ((index & PLAYLIST_INSERT_TYPE_MASK) || seek < first || seek > last)
+            continue;
+        int lo = 0, hi = count - 1;
+        while (lo <= hi)
+        {
+            const int mid = lo + (hi - lo) / 2;
+            if (places[mid] < seek)
+                lo = mid + 1;
+            else if (places[mid] > seek)
+                hi = mid - 1;
+            else
+            {
+                if (entries[mid] >= 0 && entries[mid] <= ENTRY_REF_MAX)
+                    entry_ref_set(&dcfrefs[i], entries[mid], commitid);
+                break;
+            }
+        }
+    }
+    return true;
+}
+
+/* At least this many of a list's index at a time, or none */
+#define NAMES_PART_MIN 64
+
+/* A list's playlist, as Music plays its lists and mixes from: each track
+   named by its entry in the database, as the list's index has them
+   (tagtree_list_index_open()). An Up Next of a list over DC_SCAN_MAX songs
+   read each name of a reload from the playlist's file. The index is read a
+   part at a time into the room after the tracks' references, the spread's
+   and the shuffle's, made the references' again after: nothing allocated.
+   False if it's to be done again later: a command came first, or the
+   database's header isn't read yet, as at a resume during the boot. */
+static bool name_list_entries(struct playlist_info *playlist)
+{
+    if (!tagcache_is_fully_initialized())
+        return false;
+    /* the index of this database, to the end: a commit after its look */
+    const int commitid = tagcache_get_commitid();
+    int count;
+    const int fd = tagtree_list_index_open(playlist->filename, &count);
+    if (fd < 0)
+        return true;
+    const off_t places = lseek(fd, 0, SEEK_CUR);
+    const int amount = playlist->amount;
+    struct dircache_fileref *dcfrefs = core_get_data_pinned(playlist->dcfrefs_handle);
+    uint32_t *part = (uint32_t *)(dcfrefs + amount);
+    const int room = (playlist->max_playlist_size - amount)
+                     * sizeof(*dcfrefs) / (2 * sizeof(uint32_t));
+    int32_t *entries = (int32_t *)(part + room);
+    bool done = true;
+    for (int first = 0; places >= 0 && room >= NAMES_PART_MIN
+                        && first < count; first += room)
+    {
+        const int n = MIN(room, count - first);
+        const ssize_t bytes = n * sizeof(uint32_t);
+        const off_t at = places + (off_t)first * sizeof(uint32_t);
+        const off_t ids = at + (off_t)count * sizeof(uint32_t);
+        if (lseek(fd, at, SEEK_SET) != at || read(fd, part, bytes) != bytes
+            || lseek(fd, ids, SEEK_SET) != ids
+            || read(fd, entries, bytes) != bytes)
+            break;
+        if (!queue_empty(&playlist_queue))
+        {
+            done = false;
+            break;
+        }
+        /* not of another database since, which no longer is that index's */
+        if (tagcache_get_commitid() != commitid)
+            break;
+        if (!name_entries_from(playlist, dcfrefs, part, entries, n, commitid,
+                               true))
+        {
+            done = false;
+            break;
+        }
+    }
+    close(fd);
+    /* the room is the references' again */
+    dc_init_filerefs(playlist, amount, playlist->max_playlist_size - amount);
+    core_put_data_pinned(dcfrefs);
+    return done;
+}
+#endif
+
 static void dc_thread_playlist(void)
 {
     struct queue_event ev;
@@ -2848,6 +3012,17 @@ static void dc_thread_playlist(void)
 
             case SYS_TIMEOUT:
             {
+#ifdef NAMES_FROM_ENTRIES
+                /* a list's tracks named by their entries first, once it's
+                   made, loaded or shuffled; the dircache not needed */
+                if (playlist->dcfrefs_handle && playlist->amount > 0
+                    && !entries_named)
+                {
+                    if (!name_list_entries(playlist))
+                        break; /* a command first, or later, again */
+                    entries_named = true;
+                }
+#endif
                 /* Nothing to do if there are no dcfrefs or tracks. Nor for a
                    long playlist: a track's name is read from the file when
                    it comes up, which is quick, while the scan reads every
@@ -2881,9 +3056,15 @@ static void dc_thread_playlist(void)
 
                 for (index = 0; index < playlist->amount; index++)
                 {
-                    /* Process only pointers that are superficially stale. */
+                    /* Process only pointers that are superficially stale,
+                       and tracks their entry doesn't name now: of another
+                       database, or with the database's paths not in memory */
                     if (dircache_search(DCS_FILEREF, &dcfrefs[index], NULL) > 0)
                         continue;
+#ifdef NAMES_FROM_ENTRIES
+                    if (entry_ref_path(&dcfrefs[index], tmp, sizeof(tmp)) >= 0)
+                        continue;
+#endif
 
                     /* Bail out if a command needs servicing. */
                     if (!queue_empty(&playlist_queue))
@@ -3271,6 +3452,43 @@ int playlist_create_from_index(const char *dir, const char *file, int fd,
 
     return status;
 }
+
+#ifdef NAMES_FROM_ENTRIES
+int playlist_track_seeks(uint32_t *seeks, int max)
+{
+    struct playlist_info *playlist = &current_playlist;
+    playlist_write_lock(playlist);
+    int n = playlist->amount <= max ? playlist->amount : -1;
+    for (int i = 0; i < n; i++)
+    {
+        const unsigned long index = playlist->indices[i];
+        seeks[i] = index & PLAYLIST_SEEK_MASK;
+        /* as playlist_create() read the file, or not to be searched */
+        if ((index & PLAYLIST_INSERT_TYPE_MASK)
+            || (i > 0 && seeks[i] <= seeks[i - 1]))
+            n = -1;
+    }
+    playlist_write_unlock(playlist);
+    return n;
+}
+
+void playlist_name_entries(const uint32_t *seeks, const int32_t *entries,
+                           int count, int commitid)
+{
+    struct playlist_info *playlist = &current_playlist;
+    if (count <= 0 || !playlist->dcfrefs_handle
+        || tagcache_get_commitid() != commitid)
+        return;
+    dc_thread_stop(playlist);
+    playlist_write_lock(playlist);
+    struct dircache_fileref *dcfrefs = core_get_data_pinned(playlist->dcfrefs_handle);
+    name_entries_from(playlist, dcfrefs, seeks, entries, count, commitid,
+                      false);
+    core_put_data_pinned(dcfrefs);
+    playlist_write_unlock(playlist);
+    dc_thread_start(playlist, false);
+}
+#endif
 
 /* The place in the current playlist of the track at seek in its file, if it
    is that file of count tracks as it was loaded: none added or queued, none
@@ -6051,6 +6269,10 @@ static void start_playing(int start_index, unsigned long elapsed,
        menu's idles, and this list, stopped before one, would be read over */
     preload_owed = false;
 
+    /* the dircache thread stopped first, as for every change of the list:
+       the queue's move below shifts the tracks' references, which that
+       thread writes without the lock as it names and scans them */
+    dc_thread_stop(playlist);
     playlist_write_lock(playlist);
 
     const int old_index = playlist->index;
@@ -6067,6 +6289,7 @@ static void start_playing(int start_index, unsigned long elapsed,
     sync_control_unlocked(playlist);
 
     playlist_write_unlock(playlist);
+    dc_thread_start(playlist, false);
 
     wps_playlist_percent_prepare();
 

@@ -161,6 +161,19 @@ int playlist_create_indexed(const char *dir, const char *file,
                             const uint32_t *offsets, int count);
 int playlist_create_from_index(const char *dir, const char *file, int fd,
                                int count);
+#if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+/* For the current playlist, made of a file of the database's songs, their
+   names from the database's memory, not the file (lp_play()). Before a
+   shuffle: the places of its tracks in its file, in its order, into seeks,
+   as many as max; their count, or -1 if it has more than max, if one is the
+   control file's or if they aren't in the file's order. After it: each
+   track named by its entry, entries[k] that of the track at seeks[k], -1
+   for none, of the database of commitid (tagcache_get_commitid()); nothing
+   if it has changed since. */
+int playlist_track_seeks(uint32_t *seeks, int max);
+void playlist_name_entries(const uint32_t *seeks, const int32_t *entries,
+                           int count, int commitid);
+#endif
 int playlist_place_of(const char *dir, const char *file, int count,
                       unsigned long seek);
 int playlist_resume(void);

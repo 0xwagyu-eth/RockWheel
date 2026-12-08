@@ -2091,6 +2091,17 @@ static bool ram_path(long idx_id, char *buf, size_t size)
     return ok;
 }
 
+int tagcache_entry_path(int idx_id, int commitid, char *buf, size_t size)
+{
+    if (!tc_stat.ready || !tc_stat.ramcache || !tcramcache.hdr
+        || commitid != current_tcmh.commitid || idx_id < 0
+        || idx_id >= current_tcmh.tch.entry_count
+        || (tcramcache.hdr->indices[idx_id].flag & FLAG_DELETED)
+        || !ram_path(idx_id, buf, size))
+        return -1;
+    return strlen(buf);
+}
+
 static int ram_kind(long idx_id)
 {
     if (!tc_stat.ramcache || !tcramcache.hdr

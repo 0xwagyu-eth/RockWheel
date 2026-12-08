@@ -586,6 +586,11 @@ void tagcache_screensync_enable(bool state);
 bool tagcache_is_in_ram(void);
 bool tagcache_ram_pending(void);
 void tagcache_ram_load_now(void);
+/* The path of an entry's file into buf, from the database's memory alone,
+   if the database is still of commitid (tagcache_get_commitid()) and the
+   entry isn't deleted: its length, or -1. No disk read, nothing allocated:
+   for any thread, while music plays too. */
+int tagcache_entry_path(int idx_id, int commitid, char *buf, size_t size);
 /* For a copy of something made of the database, as the car's table
    (firmware/usbstack/iap2/library.c), to be known as made of the database
    as it is now. 64-bit FNV-1a sums, from memory and the dircache alone, no
