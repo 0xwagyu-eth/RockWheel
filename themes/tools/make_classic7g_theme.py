@@ -1240,9 +1240,15 @@ def dark_backdrops():
     wide[:] = MD.BG
     wide[:BAR] = dark_title_bar(W)
     write16('Wide Backdrop.bmp', wide, folder=DARK_ART)
+    # Now Playing's from its own copy, its ground the one RGB565 colour the firmware packs MD.BG to, as floats
+    # write16's dither keeps (as place_tile()'s): the cover's reflection (skin_display.c strip_ready()) goes
+    # only where the backdrop equals the ground it samples beside the cover, so a dithered ground showed through
+    # it as a grid of dots
+    np_ground = wide.copy()
+    np_ground[BAR:] = np.array([MD.BG[0] >> 3, MD.BG[1] >> 2, MD.BG[2] >> 3]) * (255.0 / np.array([31, 63, 31]))
     # Classic Dark's note on its darkened tile
-    place_tile(wide, os.path.join(CLASSIC, 'iClassic-Square-Dark'))
-    write16('Now Playing.bmp', wide, folder=DARK_ART)
+    place_tile(np_ground, os.path.join(CLASSIC, 'iClassic-Square-Dark'))
+    write16('Now Playing.bmp', np_ground, folder=DARK_ART)
 
 
 def dark_np_bar(filled):
