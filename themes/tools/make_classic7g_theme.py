@@ -236,6 +236,25 @@ def place_tile(img, folder):
 # the battery's frames: charging (twice, as Classic's), charged, then its levels 0 to 20
 BATTERY_FRAMES = [A.battery(22, charging=True)] * 2 + [A.battery(22)] + \
     [A.battery(round(22 * i / 20), red=i <= 2) for i in range(21)]
+# each frame's kind for the dark look (make_dark_theme.py battery_pixel()): charging's green with the bolt
+BATTERY_KINDS = ['bolt'] * 2 + ['level'] * 22
+
+
+def battery_part(x, y):
+    """the place of a pixel of classic7g_art.py battery(): its inside of 22 columns on rows 1-10, the light
+    line under it on row 12, the rest its rim and terminal"""
+    return 'inside' if 1 <= x <= 22 and 1 <= y <= 10 else 'line' if y == 12 else 'rim'
+
+
+def dark_battery(a, kind):
+    """a battery of classic7g_art.py battery() in the dark look, a dark body: its colours by battery_pixel()
+    at their places, its alpha kept, what is transparent staying so"""
+    out = a.copy()
+    for y in range(a.shape[0]):
+        for x in range(a.shape[1]):
+            out[y, x, :3] = MD.battery_pixel(tuple(int(v) for v in a[y, x, :3]), battery_part(x, y), kind)
+    out[a[..., 3] == 0] = 0
+    return out
 
 
 def playing_frames(bar):
@@ -1051,7 +1070,8 @@ def bar_h():
         flat = dark_title_bar(W) if dark else A.title_bar(W)
         ground = dither565(flat)
         assert (ground == np.tile(ground[:, :4], (1, W // 4, 1))).all()
-        bat = (lambda *a, **k: dark_rgba(A.battery(*a, **k))) if dark else A.battery
+        bat = (lambda *a, **k: dark_battery(A.battery(*a, **k), 'bolt' if k.get('charging') else 'level')) \
+            if dark else A.battery
 
         def over_bar(icon, x, y):
             img = ground.copy()
@@ -1270,7 +1290,8 @@ def dark_classic_pictures():
 def dark_pictures():
     import shutil
     dark_backdrops()
-    C5.write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'), [dark_rgba(f) for f in BATTERY_FRAMES])
+    C5.write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'),
+                   [dark_battery(f, k) for f, k in zip(BATTERY_FRAMES, BATTERY_KINDS)])
     C5.write_bmp16(os.path.join(DARK_ART, 'Status Playing.bmp'), rows_of(playing_frames(dark_title_bar(W))))
     C5.write_bmp32(os.path.join(DARK_ART, 'Status Hold.bmp'), [dark_rgba(A.hold_lock())])
     C5.write_bmp32(os.path.join(DARK_ART, 'Radio Hold.bmp'), [dark_rgba(lock())])

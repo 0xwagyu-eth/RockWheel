@@ -258,7 +258,27 @@ def dark_backdrop():
 # frames of the battery strip: its levels 0 to 20, then charging and charged
 BATTERY_FRAMES = [A.battery(level) for level in range(21)] + \
     [A.battery(20, 'charging'), A.battery(20, 'charged')]
+# each frame's kind for the dark look (make_dark_theme.py battery_pixel()): charging's body silver,
+# charged's green with the bolt
+BATTERY_KINDS = ['level'] * 21 + ['silver', 'bolt']
 LETTERS = 'abcdefghijklmnopqrstuvwxyz'
+
+
+def battery_part(x, y):
+    """the place of a pixel of classic5g_art.py battery(): its inside of 21 columns on rows 1-10, the
+    light line under it on row 12, the rest its rim and terminal"""
+    return 'inside' if 1 <= x <= 21 and 1 <= y <= 10 else 'line' if y == 12 else 'rim'
+
+
+def dark_battery(a, kind):
+    """a battery of classic5g_art.py battery() in the dark look, a dark body: its colours by
+    battery_pixel() at their places, its alpha kept, what is transparent staying so"""
+    out = a.copy()
+    for y in range(a.shape[0]):
+        for x in range(a.shape[1]):
+            out[y, x, :3] = MD.battery_pixel(tuple(int(v) for v in a[y, x, :3]), battery_part(x, y), kind)
+    out[a[..., 3] == 0] = 0
+    return out
 
 
 def pictures():
@@ -268,8 +288,10 @@ def pictures():
     write_bmp32(os.path.join(ART, 'Status Playing.bmp'), [padded(play, width), padded(pause, width)])
     write_bmp32(os.path.join(ART, 'Status Hold.bmp'), [A.lock()])
     write_bmp32(os.path.join(ART, 'Status Night.bmp'), [MOON])
-    # the dark look's on its dark bar, by header_pixel(): the greys light, the colours as they are
-    write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'), [dark_rgba(f) for f in BATTERY_FRAMES])
+    # the dark look's on its dark bar: the battery a dark body (dark_battery()), the rest by
+    # header_pixel(), the greys light, the colours as they are
+    write_bmp32(os.path.join(DARK_ART, 'Status Battery.bmp'),
+                [dark_battery(f, k) for f, k in zip(BATTERY_FRAMES, BATTERY_KINDS)])
     write_bmp32(os.path.join(DARK_ART, 'Status Playing.bmp'),
                 [dark_rgba(padded(play, width)), dark_rgba(padded(pause, width))])
     write_bmp32(os.path.join(DARK_ART, 'Status Hold.bmp'), [dark_rgba(A.lock())])
@@ -1171,7 +1193,8 @@ def power_pictures(dark=False):
     """(name, comment, words): on the white ground the sign and the battery,
     and the bolt and the plug over the battery; the title bar's battery
     charging and charged over the bar. In the dark look on its ground and
-    bar, the shadows black, the bar's glyphs by header_pixel()"""
+    bar, the shadows black, the bar's battery as the skins' (dark_battery()),
+    its play and pause glyphs by header_pixel()"""
     import numpy as np
     white = np.full((H, W, 3), DARK_GROUND if dark else GROUND, np.uint8)
     shade = dict(shade=(0, 0, 0)) if dark else {}
@@ -1184,24 +1207,25 @@ def power_pictures(dark=False):
     A.big_battery(plug, 'plug', **shade)
     bar = white.copy()
     bar[:BAR] = dark_bar_ground(W) if dark else A.bar_ground(W)
-    look = dark_rgba if dark else (lambda icon: icon)
     out = [('sign', 'the prohibition sign and its shadow, on the ground', runs(sign, white)),
            ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
            ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
            ('plug', 'the plug, over the battery', runs(plug, battery))]
-    def over_bar(icon, xy):
+    def over_bar(icon, xy, kind=None):
+        """kind: a battery's for dark_battery(), None for a glyph"""
         img = bar.copy()
         x, y = xy
-        icon = look(icon)
+        if dark:
+            icon = dark_battery(icon, kind) if kind else dark_rgba(icon)
         m = icon[..., 3:] / 255.0
         h, w = icon.shape[:2]
         img[y:y + h, x:x + w] = (img[y:y + h, x:x + w] * (1 - m) + icon[..., :3] * m).astype(np.uint8)
         return runs(img, bar)
-    for state in ('charging', 'charged'):
+    for state, kind in (('charging', 'silver'), ('charged', 'bolt')):
         out.append(('bar_' + state, 'the title bar\'s battery %s, over the bar' % state,
-                    over_bar(A.battery(state=state), BATT_XY)))
+                    over_bar(A.battery(state=state), BATT_XY, kind)))
     out.append(('bar_battery', 'the title bar\'s battery empty, over the bar: its level\'s columns are '
-                'CLASSIC5G_BATTERY_*\'s', over_bar(A.battery(0), BATT_XY)))
+                'CLASSIC5G_BATTERY_*\'s', over_bar(A.battery(0), BATT_XY, 'level')))
     out.append(('bar_play', 'the title bar\'s play glyph, over the bar', over_bar(A.play(), PLAY_XY)))
     out.append(('bar_pause', 'the title bar\'s pause glyph, over the bar', over_bar(A.pause(), PLAY_XY)))
     return out

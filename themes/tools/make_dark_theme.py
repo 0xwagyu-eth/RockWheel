@@ -163,6 +163,40 @@ def header_pixel(p):
     return mix(header_tone((191, 191, 191)), INK, min((191 - l) / 121, 1))
 
 
+def grey_to(p, level, keep=0.6):
+    """p moved to the luma level, keeping that part of its tint"""
+    l = luma(p)
+    return tuple(clamp(level + (c - l) * keep) for c in p)
+
+
+def battery_pixel(p, part, frame="level"):
+    """The status bar's battery in the dark look, a pixel of the light one's by its place, not by
+    header_pixel(), which lit its greys into a light block on the dark bar: a dark body as the bar
+    is (owner, 2026-12-06). part is "inside" (the charge and the empty part), "rim" (the outline
+    and the terminal) or "line" (the light line under it, which only some batteries have); frame is
+    "level" (a level: the charge, then the empty part), "bolt" (all green, with a bolt or plug on
+    it) or "silver" (charging: a silver body with a black bolt). The rim a mid grey and the empty
+    part a dark one, each keeping the light one's shading and part of its tint; the silver body
+    dark, still lighter at its top, its bolt light; the charge, the red and the green frames with
+    their bolt or plug as the light look's; the line under it and the rim's lightest pixels in the
+    bar's tone (header_tone())"""
+    if p == (255, 0, 255):
+        return p
+    l = luma(p)
+    if part == "inside" and frame == "silver":
+        # before the colours: the silver's bluish highlight row is coloured by is_coloured()
+        if l <= 100:
+            return grey_to(p, 230 - 0.3 * l, 0.4)
+        return grey_to(p, 55 + (l - 130) * 0.4, 0.5)
+    if is_coloured(p) or (part == "inside" and frame == "bolt"):
+        return p
+    if part == "line" or (part == "rim" and l >= 235):
+        return header_tone(p)
+    if part == "rim":
+        return grey_to(p, 100 + (l - 100) * 0.35)
+    return grey_to(p, 40 + (l - 80) * 0.4)
+
+
 def glyph_pixel(p):
     """A grey image on the plain background: the lightest shades are its own background"""
     if p == (255, 0, 255) or is_coloured(p):
