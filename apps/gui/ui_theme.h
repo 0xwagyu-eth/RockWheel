@@ -703,6 +703,11 @@ bool ui_theme_accent_shown(void);
    and in Modern and Neo, UI_COLOUR_ACCENT:
    Modern's pink and the tint of Neo's tone */
 unsigned ui_theme_settings_value(void);
+/* Search's caret in a dark look of the Classic family or Neo, on its field
+   (music_search.c draw_field()): the selection's darker end hardly shows
+   there, so a lighter tone of the selection's own, as legible on the field
+   as Classic's blue #5A9AEF on Classic Dark's (the owner, 2026-12-07) */
+unsigned ui_theme_dark_caret(unsigned field);
 /* Dieter's signal colour, the setting's value as it is now, for the look
    shown, light or dark (ui_theme_dark()): what UI_COLOUR_SIGNAL is */
 unsigned ui_theme_signal(void);

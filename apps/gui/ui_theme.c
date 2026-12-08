@@ -2619,6 +2619,101 @@ unsigned ui_theme_settings_value(void)
 #endif
 }
 
+#ifdef HAVE_LCD_COLOR
+/* a part's light, out of 65536: cover_palette.c's fit of the sRGB curve */
+static uint32_t caret_linear(int part)
+{
+    const uint32_t x = part * 257;
+    const uint32_t x2 = (x * x) >> 16, x3 = (x2 * x) >> 16;
+    return ((821 * x) >> 16) + ((44706 * x2) >> 16) + ((20009 * x3) >> 16);
+}
+
+/* a colour's light, out of 1 << 24: its terms to 1/256, so that a step of
+   any part changes it */
+static uint32_t caret_light(const int rgb[3])
+{
+    return ((13933 * caret_linear(rgb[0])) >> 8)
+         + ((46871 * caret_linear(rgb[1])) >> 8)
+         + ((4732 * caret_linear(rgb[2])) >> 8);
+}
+
+static uint32_t caret_light_of(unsigned colour)
+{
+    const int rgb[3] = { RGB_UNPACK_RED(colour), RGB_UNPACK_GREEN(colour),
+                         RGB_UNPACK_BLUE(colour) };
+    return caret_light(rgb);
+}
+#endif
+
+/* The steps of each leg of the caret's way, so that a part moves by a
+   level at most each step */
+#define CARET_STEPS 256
+
+/* The caret's tone: on the way from the selection's darker end to the
+   light look's lighter end (a colour's are the same in both looks; Neo's
+   selection is of one colour), then on toward white, the first that reads
+   on the field as #5A9AEF reads on Classic Dark's field #2C2E33 (4.7 to 1,
+   4.9 as the screen shows that field); the darker end itself where it
+   reads so already. A straight mix of two colours of one hue, or of one
+   with white, keeps the hue: a colour's ends have its hue, Classic's
+   blue's nearly one; Classic (7G)'s go from its blue to a cyan, as its
+   selection does. The colours are the screen's, 16 bits; the tone is made
+   again only when the ends or the field change */
+unsigned ui_theme_dark_caret(unsigned field)
+{
+#ifdef HAVE_LCD_COLOR
+    /* 0.05 of the light's 1 << 24, which a contrast adds to both sides */
+    const uint32_t flare = 838861;
+    static unsigned made_dark, made_top, made_field, made;
+    static bool have_made;
+    const unsigned dark = global_settings.lse_color;
+    unsigned top = ui_theme_look(false)->colour[UI_COLOUR_SELECTOR_START];
+#ifdef HAVE_COVER_TONE
+    if (tone)
+        top = ui_colour(UI_COLOUR_SELECTOR_START);
+#endif
+#ifdef HAVE_ACCENT
+    if (accent)
+        top = accent_selector[0];
+#endif
+    if (have_made && dark == made_dark && top == made_top && field == made_field)
+        return made;
+    /* a tone reads so where (its light + flare) * (the reference field's
+       + flare) >= (#5A9AEF's + flare) * (the field's + flare) */
+    const uint64_t ground = caret_light_of(
+        ui_themes[UI_THEME_CLASSIC].look[1].colour[UI_COLOUR_SEARCH_FIELD]) + flare;
+    const uint64_t needed = (uint64_t)(caret_light_of(UI_CLASSIC_SELECTOR_START) + flare)
+                            * (caret_light_of(field) + flare);
+    const int ends[3][3] = {
+        { RGB_UNPACK_RED(dark), RGB_UNPACK_GREEN(dark), RGB_UNPACK_BLUE(dark) },
+        { RGB_UNPACK_RED(top), RGB_UNPACK_GREEN(top), RGB_UNPACK_BLUE(top) },
+        { 255, 255, 255 },
+    };
+    made = LCD_WHITE;
+    for (int i = 0; i <= 2 * CARET_STEPS; i++)
+    {
+        const int leg = i > CARET_STEPS, j = leg ? i - CARET_STEPS : i;
+        int rgb[3];
+        for (int k = 0; k < 3; k++)
+            rgb[k] = (ends[leg][k] * (CARET_STEPS - j) + ends[leg + 1][k] * j
+                      + CARET_STEPS / 2) / CARET_STEPS;
+        if ((caret_light(rgb) + flare) * ground >= needed)
+        {
+            made = LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
+            break;
+        }
+    }
+    made_dark = dark;
+    made_top = top;
+    made_field = field;
+    have_made = true;
+    return made;
+#else
+    (void)field;
+    return 0;
+#endif
+}
+
 unsigned ui_theme_accent(unsigned colour, bool status)
 {
 #ifdef HAVE_ACCENT

@@ -2323,14 +2323,11 @@ static void draw_field(struct screen *display)
         }
         else
         {
-            /* the selection's darker end; but in Classic's and Classic
-               (5G)'s dark looks in their own blue, whose calmer end hardly
-               shows on the field (1.9 to 1), the light look's lighter end,
-               as the setting values have (4.7 to 1; the owner, 2026-12-06) */
-            const bool own_dark = ui_theme_classic_colour() && ui_theme_dark()
-                                  && !ui_theme_accent_shown();
-            display->set_foreground(own_dark ? UI_CLASSIC_SELECTOR_START
-                                             : (unsigned)global_settings.lse_color);
+            /* the Classic family's and Neo's: the selection's darker end; in
+               a dark look, where it hardly shows on the field, a lighter
+               tone of the selection's own (ui_theme_dark_caret()) */
+            display->set_foreground(ui_theme_dark() ? ui_theme_dark_caret(FIELD_FILL)
+                                                    : (unsigned)global_settings.lse_color);
             display->fillrect(text_x + text_w + 1, y + 3, 2, h - 6);
         }
     }
