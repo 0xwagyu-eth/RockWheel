@@ -467,10 +467,20 @@ static bool name_taken(const char *name)
     return file_exists(path);
 }
 
-/* the room a name has in dir, for a playlist's file with its extension */
+/* the room a name has in dir, for a playlist's file with its extension.
+   With volumes, in the longest path the browser gives one there, whichever
+   form dir has: the root's real path first, "/<HDD0>/" on an iPod, and a
+   separator doubled after the catalogue's top,
+   "/<HDD0>/Playlists//Sub/Name.m3u8" (ft_assemble_path()), which the list
+   must reach to open or play it; without, in dir's own */
 static size_t name_room(const char *dir)
 {
-    const size_t used = strlen(dir) + 1 + sizeof(".m3u8");
+#ifdef HAVE_MULTIVOLUME
+    const size_t len = strlen(root_realpath()) + strlen(ip_past_volume(dir));
+#else
+    const size_t len = strlen(dir);
+#endif
+    const size_t used = len + 1 + sizeof(".m3u8");
     return used < MAX_PATH ? MAX_PATH - used : 0;
 }
 

@@ -91,8 +91,8 @@ int ip_pick_place(const char *at, char *dir, size_t size);
 /* A path as the browser gives it, past the volume it starts with on an iPod
    below a folder entered ("/<HDD0>/Playlists//Sub", ft_assemble_path()),
    which the catalogue's top hasn't; one without a volume as it is. For
-   comparing the two alone: what's made keeps the browser's own path, whose
-   length the room for its name counts */
+   comparing the two, and for the room of a new name, counted with the root's
+   real path put back in front: what's made keeps the browser's own path */
 const char *ip_past_volume(const char *path);
 
 #endif /* _IPOD_PLAYLISTS_H_ */

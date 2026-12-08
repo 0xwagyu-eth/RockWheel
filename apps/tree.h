@@ -147,8 +147,9 @@ bool tree_catalog_show_item(char *name, int attr, struct tree_context *c);
 /* New Playlist, New Smart Playlist and New Folder in the menu of a held
    Select, at any place of Playlists: whether the list open is one; once
    they've shown, the hint of where they are no more; and one chosen, made
-   where it goes, the list to be loaded again: 1 made, 0 not, -1 for the
-   main menu, by Menu held or USB (tree.c) */
+   where it goes, the list to be loaded again: 1 made, 0 not, also as USB
+   leaves the browser, -1 for the main menu, by Menu held in the browser or
+   USB as the name or the conditions are asked */
 enum { CATALOG_NEW_PLAYLIST, CATALOG_NEW_SMART, CATALOG_NEW_FOLDER };
 bool tree_catalog_makes(void);
 void tree_catalog_new_shown(void);
