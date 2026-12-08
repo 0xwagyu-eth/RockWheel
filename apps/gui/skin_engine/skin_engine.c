@@ -42,6 +42,7 @@
 #include "skin_buffer.h"
 #include "statusbar-skinned.h"
 #include "wps_internals.h"
+#include "cover_palette.h"
 #include "menu_cover.h"
 #include "hang_text.h"
 #include "gui/classic_power.h"
@@ -288,13 +289,16 @@ unsigned skin_surface(const struct wps_data *data, const struct viewport *vp,
     if (data == &skins[WPS][SCREEN_MAIN].data
         && vp->y + vp->height <= ui_metric(UI_METRIC_STATUS_ROWS))
         return ui_theme_status_surface(plain);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    if (data == &skins[CUSTOM_STATUSBAR][SCREEN_MAIN].data)
+        plain = cover_palette_status_surface(plain, vp);
+#endif
     return ui_theme_surface(plain);
 }
 
-static void skin_surfaces(struct wps_data *data)
+/* each viewport's background by skin_surface() */
+static void set_surfaces(struct wps_data *data)
 {
-    if (!data->wps_loaded || !ui_theme_current()->cover_tone)
-        return;
     char *const buffer = get_skin_buffer(data);
     for (struct skin_element *viewport = SKINOFFSETTOPTR(buffer, data->tree);
          viewport; viewport = SKINOFFSETTOPTR(buffer, viewport->next))
@@ -305,10 +309,24 @@ static void skin_surfaces(struct wps_data *data)
     }
 }
 
+static void skin_surfaces(struct wps_data *data)
+{
+    if (!data->wps_loaded || !ui_theme_current()->cover_tone)
+        return;
+    set_surfaces(data);
+}
+
 void skin_surfaces_changed(void)
 {
     for (int skin = 0; skin < SKINNABLE_SCREENS_COUNT; skin++)
         skin_surfaces(&skins[skin][SCREEN_MAIN].data);
+}
+
+void skin_status_surfaces_changed(void)
+{
+    struct wps_data *const data = &skins[CUSTOM_STATUSBAR][SCREEN_MAIN].data;
+    if (data->wps_loaded)
+        set_surfaces(data);
 }
 
 static void skin_load(enum skinnable_screens skin, enum screen_type screen,

@@ -95,21 +95,32 @@ void cover_palette_theme_changed(void);
    theme's tone goes back to its user's colour before that screen is drawn,
    and Now Playing takes the cover's again when it is next drawn */
 void cover_palette_leave(void);
-/* A page of a screen under the lists' status line in a colour of its own, in
-   a theme with a tone (History's Highlights): the status line on its ground,
-   its hairline in rule, its texts in ink and its glyphs in glyph, by the
-   tone's Fill. True if that changed them, and the status line is to be drawn
-   again whole with what's round it cleared; false in a theme without a tone,
-   whose status line stays its own. It goes as the tone does
+/* A page of a screen under the lists' status line in a colour of its own
+   (History's Highlights): the status line on its ground, its hairline in
+   rule, its texts in ink and its glyphs in glyph. In a theme with a tone by
+   the tone's Fill; in Modern and Dieter, which have none, flat: the status
+   line's viewports on the ground and its one-row hairline in rule
+   (cover_palette_status_surface()), what is between them drawn so before
+   them (cover_palette_status_flat()) with the backdrop off, as Dieter's
+   paper would show there. True if that changed them, and the status line is
+   to be drawn again whole with what's round it cleared; false in the Classic
+   family, whose status line stays its own. It goes as the tone does
    (cover_palette_leave(), cover_palette_theme_changed()) */
 bool cover_palette_status_fill(unsigned ground, unsigned rule, unsigned ink,
                                unsigned glyph);
 /* whether the status line has a page's colour now */
 bool cover_palette_status_filled(void);
+/* whether it has it flat, in a theme without a tone, and then its ground
+   and its hairline's colour in *ground and *rule, if given */
+bool cover_palette_status_flat(unsigned *ground, unsigned *rule);
 struct viewport;
 /* a text's colour in a viewport of the lists' status line: the page's ink
    while it has a page's colour, else colour */
 unsigned cover_palette_status_text(unsigned colour, const struct viewport *vp);
+/* a viewport's ground in the lists' status line: while it has a page's
+   colour flat, the page's ground, or rule for a row at its foot, a hairline
+   of its own (Modern's); else colour */
+unsigned cover_palette_status_surface(unsigned colour, const struct viewport *vp);
 /* NULL if Now Playing has its usual colours */
 const struct cover_palette *cover_palette_get(void);
 /* The colour for a grey the theme's text is in */
@@ -120,7 +131,8 @@ unsigned cover_palette_text_colour(unsigned colour);
    take the cover's colour, the text's greys in the text's and a paler mark as
    it is; with Fill every grey of any picture in the colour of its part, on
    the status line (status) as it reads there. On a page's status line
-   (cover_palette_status_fill()) its glyphs' colour */
+   (cover_palette_status_fill()), in any theme but the Classic family, its
+   glyphs' colour */
 unsigned cover_palette_mark_colour(unsigned colour, bool status);
 /* Whether a theme with a tone has Now Playing filled with the cover's colour,
    and then the colour of the bar's fill in *bar, if given */

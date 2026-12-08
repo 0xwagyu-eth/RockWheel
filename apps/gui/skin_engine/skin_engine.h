@@ -151,8 +151,13 @@ bool skin_section_update(void);
 /* The tone has changed in a theme whose surfaces take one: every
    viewport of the main screen's loaded skins gets its background in it */
 void skin_surfaces_changed(void);
+/* A page's colours came onto the lists' status line or went, in a theme
+   without a tone (cover_palette_status_fill()): its viewports get their
+   backgrounds by skin_surface() again */
+void skin_status_surfaces_changed(void);
 /* a viewport's background in the tone: Now Playing's status line may keep
-   the user's colour under a cover's */
+   the user's colour under a cover's; the lists' a page's colours flat
+   (cover_palette_status_surface()) */
 struct viewport;
 unsigned skin_surface(const struct wps_data *data, const struct viewport *vp,
                       unsigned plain);

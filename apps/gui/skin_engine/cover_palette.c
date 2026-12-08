@@ -1578,18 +1578,30 @@ static uint32_t palette_colour; /* what it's from, while active */
 static long gone_since;
 static bool cover_gone = false;
 /* the lists' status line on a page's colour (cover_palette_status_fill()),
-   which goes as the tone does: its texts' colour and its glyphs' */
+   which goes as the tone does: its texts' colour and its glyphs'; flat in a
+   theme without a tone, and then its ground and its hairline's colour */
 static struct
 {
-    bool on;
+    bool on, flat;
     unsigned ink, glyph;
+    unsigned ground, rule;
 } status_fill;
+
+/* the status line's own colours again: flat, its viewports' grounds were
+   the page's (cover_palette_status_surface()) */
+static void status_fill_off(void)
+{
+    const bool flat = status_fill.on && status_fill.flat;
+    status_fill.on = false;
+    if (flat)
+        skin_status_surfaces_changed();
+}
 
 static bool set_inactive(void)
 {
     const bool toned = tone_shown;
     tone_shown = false;
-    status_fill.on = false;
+    status_fill_off();
     if (toned)
         ui_theme_cover_tone(-1);
     if (!active)
@@ -1880,6 +1892,8 @@ void cover_palette_leave(void)
         set_inactive();
         palette_handle = -1;
     }
+    else
+        status_fill_off(); /* a page's colours flat, without a tone */
 }
 
 bool cover_palette_status_fill(unsigned ground, unsigned rule, unsigned ink,
@@ -1894,10 +1908,28 @@ bool cover_palette_status_fill(unsigned ground, unsigned rule, unsigned ink,
         .note_top = ink, .note_foot = ink, .outline = ink,
     };
     if (!ui_theme_current()->cover_tone)
-        return false;
+    {
+        /* Modern and Dieter: no tone to take them, so the status line's
+           own grounds; the Classic family's bar stays its own */
+        if (ui_theme_classic_family())
+            return false;
+        const bool changed = !status_fill.on || status_fill.ink != ink
+                             || status_fill.glyph != glyph
+                             || status_fill.ground != ground
+                             || status_fill.rule != rule;
+        status_fill.on = status_fill.flat = true;
+        status_fill.ink = ink;
+        status_fill.glyph = glyph;
+        status_fill.ground = ground;
+        status_fill.rule = rule;
+        if (changed)
+            skin_status_surfaces_changed();
+        return changed;
+    }
     bool changed = ui_theme_cover_fill(&surfaces);
     changed |= !status_fill.on || status_fill.ink != ink || status_fill.glyph != glyph;
     status_fill.on = true;
+    status_fill.flat = false;
     status_fill.ink = ink;
     status_fill.glyph = glyph;
     /* it goes as Now Playing's does (cover_palette_leave()), which then takes
@@ -1912,10 +1944,29 @@ bool cover_palette_status_filled(void)
     return status_fill.on;
 }
 
+bool cover_palette_status_flat(unsigned *ground, unsigned *rule)
+{
+    if (!status_fill.on || !status_fill.flat)
+        return false;
+    if (ground)
+        *ground = status_fill.ground;
+    if (rule)
+        *rule = status_fill.rule;
+    return true;
+}
+
 unsigned cover_palette_status_text(unsigned colour, const struct viewport *vp)
 {
     return status_fill.on && vp->y + vp->height <= ui_metric(UI_METRIC_STATUS_ROWS)
            ? status_fill.ink : colour;
+}
+
+unsigned cover_palette_status_surface(unsigned colour, const struct viewport *vp)
+{
+    const int rows = ui_metric(UI_METRIC_STATUS_ROWS);
+    if (!status_fill.on || !status_fill.flat || vp->y + vp->height > rows)
+        return colour;
+    return vp->height == 1 && vp->y == rows - 1 ? status_fill.rule : status_fill.ground;
 }
 
 const struct cover_palette *cover_palette_get(void)

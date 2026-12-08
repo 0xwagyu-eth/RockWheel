@@ -2637,6 +2637,7 @@ static int charge_question(unsigned int seq)
     /* as in charge_screen_run() */
     transition_drop();
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    const bool tinted = cover_palette_status_filled();
     cover_palette_leave();
 #endif
     FOR_NB_SCREENS(i)
@@ -2646,6 +2647,16 @@ static int charge_question(unsigned int seq)
         viewportmanager_theme_enable(i, true, NULL);
         screens[i].backlight_on();
     }
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    /* over a page that had the status line in its colours (History's
+       Highlights): the theme was on already, so enabling it cleared nothing
+       outside the lists' viewport, and the page's colours would stay there
+       round the status line's viewports (Dieter's gaps between them, Neo's
+       row under the lists); all of that cleared and the status line drawn
+       again whole, as the page's own way out does */
+    if (tinted)
+        viewportmanager_theme_changed(THEME_STATUSBAR);
+#endif
     /* the whole width, over the main menu's pane too, as a menu over Now
        Playing has it (onplay.c) */
     const bool was_wide = menu_wide();

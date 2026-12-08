@@ -846,7 +846,8 @@ static bool in_cover_colours(const struct gui_wps *gwps, const struct bitmap *bm
 }
 
 /* A part of a picture of a theme with a tone whose shape is in its alpha, as
-   its stars and glyphs: each pixel's colour by cover_palette_mark_colour(),
+   its stars and glyphs, or of any theme's on the lists' status line in a
+   page's colours: each pixel's colour by cover_palette_mark_colour(),
    its alpha kept. A line at a time, the line's alpha after its pixels;
    nothing is taken for it. No wider than the screen */
 static void draw_marks_part(struct screen *display, const struct bitmap *bm,

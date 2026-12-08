@@ -3244,8 +3244,8 @@ static void draw_story(int story)
     draw_dots(story, &k);
     display->set_background(ui_colour(UI_COLOUR_GROUND));
     display->set_viewport(NULL);
-    /* in a theme with a tone the status line on the story's ground, its
-       hairline in the band's colour: drawn after the page, before the
+    /* the status line on the story's ground, its hairline in the band's
+       colour, but in the Classic family: drawn after the page, before the
        page's update */
     if (cover_palette_status_fill(k.ground, k.band, k.ink, k.soft))
         viewportmanager_theme_changed(THEME_STATUSBAR);

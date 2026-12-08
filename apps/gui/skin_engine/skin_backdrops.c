@@ -273,6 +273,14 @@ void skin_backdrop_set_buffer(int backdrop_id, struct skin_viewport *svp)
 /* What a skin should have behind it right now */
 int skin_shown_backdrop(const struct wps_data *data)
 {
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+    /* the lists' status line flat in a page's colours: none, as Dieter's
+       paper would show in its viewports and between them; its ground is
+       drawn instead (skin_render()) */
+    if (data == skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN)->data
+        && cover_palette_status_flat(NULL, NULL))
+        return -1;
+#endif
     if (data->wide_backdrop_id >= 0 && menu_theme_wide())
         return data->wide_backdrop_id;
     /* Extras has Settings' backdrop, the iPod and its disk, which the

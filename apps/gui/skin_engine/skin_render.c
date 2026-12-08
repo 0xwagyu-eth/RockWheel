@@ -1106,6 +1106,31 @@ bool skin_render_volume_area(int *x, int *y, int *width, int *height)
     return true;
 }
 
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+/* The lists' status line flat in a page's colours, in a theme without a tone
+   (cover_palette_status_fill()), as it is drawn whole: its rows over the
+   lists' viewport in the page's ground, the last its hairline in rule, before
+   its viewports, which take the ground too. Of what the theme draws there
+   Modern's bar is a viewport; Dieter's is its backdrop's, off meanwhile */
+static void status_flat_ground(struct screen *display)
+{
+    unsigned ground, rule;
+    const struct viewport *info = sb_skin_peek_info_vp(SCREEN_MAIN);
+    if (!cover_palette_status_flat(&ground, &rule) || !info || info->y <= 0)
+        return;
+    struct viewport bar = *info;
+    bar.y = 0;
+    bar.height = info->y;
+    display->set_viewport_ex(&bar, 0);
+    display->set_drawmode(DRMODE_SOLID);
+    display->set_foreground(ground);
+    display->fillrect(0, 0, bar.width, bar.height - 1);
+    display->set_foreground(rule);
+    display->hline(0, bar.width - 1, bar.height - 1);
+    display->set_viewport_ex(NULL, 0);
+}
+#endif
+
 void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
 {
     const int vp_is_appearing = (VP_DRAW_WASHIDDEN|VP_DRAW_HIDEABLE);
@@ -1166,6 +1191,10 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         {
             display->clear_viewport();
         }
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+        if (data == skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN)->data)
+            status_flat_ground(display);
+#endif
     }
 
     viewport = SKINOFFSETTOPTR(skin_buffer, data->tree);
