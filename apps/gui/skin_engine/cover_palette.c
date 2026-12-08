@@ -64,7 +64,11 @@ uint32_t cover_palette_colour(const fb_data *pixels, int width, int height)
 
             count++;
             grey += (r + g + b) / 3;
-            if (chroma == 0 || sum < 18 || sum > 479)
+            /* none below an eighth of the lightness (a sum of 64): a level of
+               the screen's 16 bits there is a large part of the pixel, so a
+               black's noise reads as a saturated hue, outweighing a cover's
+               colours */
+            if (chroma == 0 || sum < 64 || sum > 479)
                 continue;
             const int saturation = chroma * 256 / (sum > 255 ? 510 - sum : sum);
             if (saturation < 46)

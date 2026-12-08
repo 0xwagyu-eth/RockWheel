@@ -323,14 +323,19 @@ enum itunesdb_cover_reason {
 };
 
 /* Cover Flow's slides, one an album, made after an import: covers this
-   many pixels a side at most, as PictureFlow shows the one in the middle. That
-   is as on a stock iPod, with the room of the status bar it has given to it:
-   136 on a screen 240 high */
-/* what itunesdb_load_slide() needs in its buffer beyond the slide: its header,
-   the way to an aligned address, and the rest of its slot, which it reads whole */
-#define ITUNESDB_SLIDE_ROOM 2048
-#define ITUNESDB_SLIDE_SIZE MIN(MAX(LCD_HEIGHT * 17 / 30, LCD_WIDTH * 2 / 5), \
-                                LCD_HEIGHT * 2 / 3)
+   many pixels a side at most, as Cover Flow's stock pose shows the one in the
+   middle, a pixel each: 128 on a screen 320 wide, the size of the classic's
+   frames that stock shows so (Finder's 1055), and 88 on the iPod photo's.
+   They were 136 and 99 before (SLIDE_MAGIC in itunesdb.c) */
+#define ITUNESDB_SLIDE_SIZE (LCD_WIDTH * 2 / 5)
+/* what itunesdb_load_slide() needs in its buffer beyond the slide: the rest
+   of its slot, which it reads whole (its header of 16 bytes and the slide, in
+   whole sectors of 2048), and the way to an address storage can take, as
+   STORAGE_PAD() (system.h) has it: a cache line less a byte, 31 bytes on the
+   classic and 15 on the PortalPlayers, none in the simulator */
+#define ITUNESDB_SLIDE_PIXEL_BYTES (ITUNESDB_SLIDE_SIZE * ITUNESDB_SLIDE_SIZE * 2)
+#define ITUNESDB_SLIDE_ROOM STORAGE_PAD((16 + ITUNESDB_SLIDE_PIXEL_BYTES + 2047) \
+                                        / 2048 * 2048 - ITUNESDB_SLIDE_PIXEL_BYTES)
 
 /* the side of the larger picture, Finder's large frame's (the Video's 1024,
    the photo's 1013) and the one Updating Library makes: as the menus' pane

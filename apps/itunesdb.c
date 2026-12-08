@@ -5615,14 +5615,15 @@ static inline bool large_reduced(uint32_t width, uint32_t height)
 /* every slot's header checked at the next making: a slide recorded as made
    didn't load */
 #define SLIDES_CHECK    ROCKBOX_DIR "/itunesdb_slides.check"
-/* "RBI4": of frames checked, at the size of Cover Flow's larger covers; each
-   slot of a file of the smaller ones, which were "RBI2", is made again */
-#define SLIDE_MAGIC     0x34494252
+/* "RBI7": of frames checked, at the stock centre's size (ITUNESDB_SLIDE_SIZE);
+   each slot of a file of an older kind is made again: "RBI4" at 136 (99 on
+   the iPod photo), and "RBI2" smaller still */
+#define SLIDE_MAGIC     0x37494252
 /* of a small frame, the large ones being unlike it, or of a large one whose
    small one was empty or didn't read: made again by an import that finds
    its frames changed, as Finder may have written them since
-   (unsure_same()); "RBI3" before */
-#define SLIDE_UNSURE    0x35494252 /* "RBI5" */
+   (unsure_same()); "RBI5" at 136, "RBI3" before */
+#define SLIDE_UNSURE    0x38494252 /* "RBI8" */
 /* the colours' record of a made slide: of this size only, as a slide of
    another size isn't made */
 #define SLIDE_MADE      (SLIDE_MAGIC ^ ITUNESDB_SLIDE_SIZE)
@@ -5667,15 +5668,18 @@ struct noise_pass {
    slide, as a slide isn't made again, and known of each album when a track plays */
 #define COLOURS_FILE    ROCKBOX_DIR "/itunesdb_colours.dat"
 #define COLOURS_MAGIC   0x43494252 /* "RBIC" */
-#define COLOURS_VERSION 3 /* 2: all of the colour, and not its hue;
-                             3: no unsure slide of an empty frame */
-/* Version 2's records are taken, but for the unsure ones: an empty small
-   frame could have made them, as clusters that hold no frame read as zeros,
-   and those slides stayed black, as an unsure one is made again only when
-   its frames change. The first making after it, at the boot
-   (itunesdb_slides_todo()), makes them again. An older firmware takes no
-   record of version 3: it reads every slot again for its colour and makes
-   its unsure ones again. */
+#define COLOURS_VERSION 4 /* 2: all of the colour, and not its hue;
+                             3: no unsure slide of an empty frame;
+                             4: slides at the stock centre's size, the
+                                slots smaller: version 3's records are of
+                                none of them, and not taken */
+/* Version 2's colours are taken until their slides are made again, but none
+   of its records says a slide is made: their mark is of the older slides
+   (record_made()), and its unsure ones could have been made of an empty
+   small frame, as clusters that hold no frame read as zeros. The first
+   making after it, at the boot (itunesdb_slides_todo()), makes them all
+   again. Version 3's records are not taken at all. An older firmware takes
+   no record of a later version: it makes its slides again. */
 #define COLOURS_VERSION_2 2
 #define SLIDE_PIXELS    (ITUNESDB_SLIDE_SIZE * ITUNESDB_SLIDE_SIZE)
 #define SLIDE_SLOT      ((int)ALIGN_UP(sizeof(struct slide_header) \
@@ -5748,8 +5752,9 @@ struct slide_header {
     uint16_t width, height;
     uint64_t key;
 };
-_Static_assert(sizeof(struct slide_header) + 15 <= ITUNESDB_SLIDE_ROOM, "no room");
-_Static_assert(SLIDE_SLOT + 15 <= ITUNESDB_SLIDE_ROOM + SLIDE_PIXELS * sizeof(fb_data),
+/* with what STORAGE_ALIGN_BUFFER() can take at the start */
+_Static_assert(STORAGE_PAD(sizeof(struct slide_header)) <= ITUNESDB_SLIDE_ROOM, "no room");
+_Static_assert(STORAGE_PAD(SLIDE_SLOT) <= ITUNESDB_SLIDE_ROOM + SLIDE_PIXELS * sizeof(fb_data),
                "no room for the whole slot");
 
 /* of the slide in that place, with an index_header in front of them */
@@ -5781,7 +5786,9 @@ struct art_image {
 #define COVERS_FRAMES    ROCKBOX_DIR "/covers_frames.dat"
 #define COVERS_SLIDES    ROCKBOX_DIR "/covers_slides.dat"
 #define COVERS_MAGIC     0x56434252 /* "RBCV" */
-#define COVERS_VERSION   3
+/* 4: slides at the stock centre's size in smaller slots, and colours of the
+   frames: version 3's covers are all made again, once, as at a first start */
+#define COVERS_VERSION   4
 /* a frame's place: whole sectors, so that it's one read */
 #define COVER_SLOT       ((off_t)ALIGN_UP(FRAME_MAX * sizeof(fb_data), \
                                           READ_ALIGN))
@@ -7847,6 +7854,10 @@ static inline fb_data bilerp(fb_data a, fb_data b, fb_data c, fb_data d,
 
 #define ROW_MAX 320 /* the widest cover drawn */
 
+/* scale_frame_part()'s two rows spread, or slide_of_frame()'s sums: room for
+   either, as neither yields */
+static uint32_t scale_work[MAX(2 * ROW_MAX, 6 * ITUNESDB_SLIDE_SIZE)];
+
 /* one row of the frame scaled across, spread */
 static void scale_row(const fb_data *src, uint32_t *dst, int w,
                       const uint16_t *xs, const uint8_t *fxs)
@@ -7864,7 +7875,16 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
 {
     static uint16_t xs[ROW_MAX];
     static uint8_t fxs[ROW_MAX];
-    static uint32_t rows[2][ROW_MAX];
+
+    /* at its own size, its pixels as they are: the last column came a 32nd
+       of the one before it */
+    if (fw == w && fh == h)
+    {
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                out[columns ? x * h + y : y * w + x] = frame[y * stride + x];
+        return;
+    }
 
     /* sample at pixel centres in 16.16 steps; this CPU has no divide, so
        nothing in the loops may divide */
@@ -7887,7 +7907,7 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
         }
     }
 
-    uint32_t *upper = rows[0], *lower = rows[1];
+    uint32_t *upper = scale_work, *lower = scale_work + ROW_MAX;
     int have_upper = -1, have_lower = -1;  /* which frame rows they hold */
     long sy = ystep / 2 - 0x8000;
     for (int y = 0; y < h; y++, sy += ystep)
@@ -7927,6 +7947,19 @@ static void scale_frame(const fb_data *frame, int fw, int fh,
                         fb_data *out, int w, int h, bool columns)
 {
     scale_frame_part(frame, fw, fw, fh, out, w, h, columns);
+}
+
+/* A Cover Flow slide w by h of a frame, a column after another: smaller, each
+   pixel the mean of the part of the frame it covers, as bilinear's four of
+   the 1.6 or so of the Video's 200 px frame a pixel covers each way left
+   most of them out and looked grainy; at its size, as it is; else bilinear */
+static void slide_of_frame(const fb_data *frame, int fw, int fh,
+                           fb_data *out, int w, int h)
+{
+    if (fw >= w && fh >= h && (fw > w || fh > h))
+        covers_area_scale_turned(frame, fw, fh, out, w, h, scale_work);
+    else
+        scale_frame(frame, fw, fh, out, w, h, true);
 }
 
 /* Shrunk to half or less each way, for an album's header, 60 from 200: each
@@ -8427,6 +8460,13 @@ static uint32_t small0_sum(const struct art_slide *slide)
     return s ? frame_sum(s, &art) : 0;
 }
 
+/* the large frame a slide's colour is worked out of, where slide_frame()
+   gives the small one: NULL then */
+struct colour_frame {
+    const fb_data *pixels;
+    int width, height;
+};
+
 /* The cover to make a slide of, into art, with art_lock held: the first
    large frame like its small one or with none to tell, else the first small
    one, as one Finder hasn't written is more often the large, and then
@@ -8444,8 +8484,9 @@ static uint32_t small0_sum(const struct art_slide *slide)
 static const fb_data *slide_frame(const struct art_slide *slide,
                                   struct itunesdb_art *art, bool *unsure,
                                   uint32_t sums[2], bool *failed, bool *empty,
-                                  int *noisy)
+                                  int *noisy, struct colour_frame *cf)
 {
+    cf->pixels = NULL;
     *unsure = false;
     *failed = false;
     *empty = false;
@@ -8497,7 +8538,20 @@ static const fb_data *slide_frame(const struct art_slide *slide,
         const bool told = s && !frame_empty(s, &small, empty);
         if (told && frames_agree(frame, art->width, art->height,
                                  s, small.width, small.height))
+        {
+            /* the small one as it is where it is the slide's size, the
+               classic's 128 that stock shows a pixel each */
+            if (small.width == ITUNESDB_SLIDE_SIZE
+                && small.height == ITUNESDB_SLIDE_SIZE)
+            {
+                cf->pixels = frame;
+                cf->width = art->width;
+                cf->height = art->height;
+                *art = small;
+                return s;
+            }
             return frame;
+        }
         if (!frame || (large && !s))
             *failed = true;
         /* before the next source's are read over them */
@@ -8630,8 +8684,9 @@ enum { MAKE_FAILED, MAKE_DONE, MAKE_EMPTY, MAKE_NOISE };
    MAKE_NOISE: the same, but some were noise and none a picture, and *made
    is the hash of the frames, as an unsure one's */
 static int make_slide(int fd, int index_fd, uint32_t i, uint64_t key,
-                      off_t *size, uint16_t *made, bool blank)
+                      off_t *size, uint16_t *made, bool blank, uint32_t *colour)
 {
+    *colour = COVER_COLOUR_UNKNOWN;
     struct art_slide slide;
     struct itunesdb_art art;
     if (!read_slide_sources(index_fd, i, &slide))
@@ -8657,8 +8712,9 @@ static int make_slide(int fd, int index_fd, uint32_t i, uint64_t key,
     bool unsure, failed, empty;
     int noisy;
     uint32_t sums[2];
+    struct colour_frame cf;
     const fb_data *frame = slide_frame(&slide, &art, &unsure, sums, &failed,
-                                       &empty, &noisy);
+                                       &empty, &noisy, &cf);
     if (frame)
     {
         /* the largest that fits the slide, keeping the shape */
@@ -8667,7 +8723,10 @@ static int make_slide(int fd, int index_fd, uint32_t i, uint64_t key,
             h = (w * art.height + art.width / 2) / art.width;
         else
             w = (h * art.width + art.height / 2) / art.height;
-        scale_frame(frame, art.width, art.height, pixels, w, h, true);
+        slide_of_frame(frame, art.width, art.height, pixels, w, h);
+        /* and its colour, of the large frame */
+        *colour = cf.pixels ? cover_palette_colour(cf.pixels, cf.width, cf.height)
+                            : cover_palette_colour(frame, art.width, art.height);
     }
     mutex_unlock(&art_lock);
     /* each slide that met one: health.log tells how much of the art reads
@@ -8749,8 +8808,19 @@ bool itunesdb_slides_todo(void)
        be written or a slot of an older kind that can't be made again. That
        holds back a later COLOURS_VERSION or slide format too, which comes
        here to be made at the boot as version 3 did: such a change has to
-       remove SLIDES_TODO where it finds the older files, or keep a version
-       beside the count. ART_VERSION's brings an import, which empties it. */
+       empty SLIDES_TODO where it finds the older files, or keep a version
+       beside the count. Emptied, not removed: a making cut short by USB, the
+       power or a reboot writes colours of the new version, which no longer
+       bring it, and the file brings the rest at the next boot, as for
+       version 2's (itunesdb_make_slides()). Only with Finder's slides to
+       make: an older colours file left beside an index of none, or none at
+       all, which nothing takes away, would bring an Updating Library at each
+       boot that makes nothing. ART_VERSION's brings an import, which empties
+       it. */
+    if (h.magic == ART_MAGIC && h.nslides > 0
+        && colours.magic == COLOURS_MAGIC && colours.version < COLOURS_VERSION)
+        /* version 4's: the slides of a smaller size */
+        close(open(SLIDES_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
     if (file_exists(SLIDES_TODO))
         return slides_tries() < SLIDES_TRIES;
     if (file_exists(SLIDES_CHECK))
@@ -8781,13 +8851,11 @@ bool itunesdb_slides_todo(void)
                                  || colours.count != h.nslides));
 }
 
-/* of the slide in slide_slot, which is a column after another */
-static void note_slide_colour(uint32_t i)
+/* slide i's colour, as make_slide() worked it out */
+static void note_slide_colour(uint32_t i, uint32_t colour)
 {
-    const struct slide_header *head = (const struct slide_header *)slide_slot;
     if (colours_handle > 0)
-        ((uint32_t *)core_get_data(colours_handle))[i] = cover_palette_colour(
-            (const fb_data *)(slide_slot + sizeof(*head)), head->height, head->width);
+        ((uint32_t *)core_get_data(colours_handle))[i] = colour;
 }
 
 /* the lists' covers are made of the slides and their colours, and the import
@@ -9034,8 +9102,9 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
     const bool check_all = slides_suspect || file_exists(SLIDES_CHECK);
     bool remaking = false;
     /* of records of version 2, of which some are made again: the colours of
-       version 3 that a making cut short writes don't say so, and the rest
-       is made at the next boot, as after an import */
+       this version that a making cut short writes don't say so, and the rest
+       is made at the next boot, as after an import (for an older colours
+       file, itunesdb_slides_todo() has left an empty one already) */
     if (colours_older && !file_exists(SLIDES_TODO))
         close(open(SLIDES_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
     bool stopped = false, nospace = false;
@@ -9183,11 +9252,11 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
             slides_changing(&remaking);
         errno = 0;
         uint16_t now = MADE_SURE;
-        const int result = !made ? make_slide(fd, index_fd, i, key, &size, &now,
-                                              blank)
-                           : (lseek(fd, pos, SEEK_SET) == pos
-                              && read(fd, slide_slot, SLIDE_SLOT) == SLIDE_SLOT)
-                           ? MAKE_DONE : MAKE_FAILED;
+        /* one made already, without its colour, made again too: the colour
+           is of the large frame, not of the slide */
+        uint32_t colour;
+        const int result = make_slide(fd, index_fd, i, key, &size, &now, blank,
+                                      &colour);
         if ((result == MAKE_DONE || result == MAKE_NOISE) && blank)
             slides_changing(&remaking);
         if (of_noise && result != MAKE_FAILED)
@@ -9199,7 +9268,7 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
             noise_changed = true;
         if (result == MAKE_DONE)
         {
-            note_slide_colour(i);
+            note_slide_colour(i, colour);
             /* one of a small frame alone is made again at the next import
                that finds its frames changed */
             if (colours_handle > 0)
@@ -10556,7 +10625,7 @@ static bool covers_room_at(uint32_t slot, uint32_t large)
 }
 
 /* A slot's frame of bm's picture, w by h, and its slide, into the files, and
-   the colour of the slide into *colour; with art_lock held. The slide as a
+   the colour of the frame into *colour; with art_lock held. The slide as a
    computer made it, if slide isn't NULL, for this size of the frame, *colour
    then left as the caller has it; else both made of the frame here. A slide
    cut short by switching off isn't taken for one: its header goes last, as
@@ -10576,9 +10645,10 @@ static bool write_frame(uint32_t slot, uint64_t key, const fb_data *frame,
     else
     {
         cpu_boost(true);
-        scale_frame(frame, fw, fh, pixels, w, h, true);
+        slide_of_frame(frame, fw, fh, pixels, w, h);
+        /* of the frame, as make_slide()'s */
+        *colour = cover_palette_colour(frame, fw, fh);
         cpu_boost(false);
-        *colour = cover_palette_colour(pixels, h, w);
     }
     head->magic = 0;
     head->width = w;
@@ -11046,9 +11116,10 @@ int itunesdb_song_put(const struct itunesdb_song_cover *song,
     rather than decoded, each part only at the size it's made here, and the
     file removed once a making is over, or as it can't be taken. **/
 
-/* the colours worked out as cover_palette_colour() does now: another way
-   of making them is another kind, and the computer's are made here again */
-#define COVERS_COLOUR_KIND 1
+/* the colours worked out as cover_palette_colour() does now, of the frame:
+   another way of making them is another kind, and the computer's are made
+   here again. 1 was of the slide of 136, with the dark pixels counted */
+#define COVERS_COLOUR_KIND 2
 
 static int inbox_handle;    /* its entries, during a making; then the rows */
 static uint32_t inbox_count;

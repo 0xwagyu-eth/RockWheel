@@ -299,7 +299,15 @@ typedef fb_data pix_t;
 #endif
 #define CAM_DIST_R (CAM_DIST << PFREAL_SHIFT)
 #define DISPLAY_LEFT_R (PFREAL_HALF - LCD_WIDTH * PFREAL_HALF)
+#ifdef ITUNESDB_HAVE_ART
+/* The slides' size before they were made at the stock centre's (itunesdb.h):
+   an album's opening and its card are set out in it, to look as they did */
+#define OPEN_WIDTH MIN(MAX(LCD_HEIGHT * 17 / 30, LCD_WIDTH * 2 / 5), \
+                       LCD_HEIGHT * 2 / 3)
+#define MAXSLIDE_LEFT_R (PFREAL_HALF - OPEN_WIDTH * PFREAL_HALF)
+#else
 #define MAXSLIDE_LEFT_R (PFREAL_HALF - DISPLAY_WIDTH * PFREAL_HALF)
+#endif
 
 #define SLIDE_CACHE_SIZE 64 /* probably more than can be loaded */
 
@@ -313,15 +321,16 @@ typedef fb_data pix_t;
 #define EV_WAKEUP 1337
 
 /* named anew when its picture changes, as it's made again only if missing */
-/* 2: of the size of the larger covers */
-#define EMPTY_SLIDE_NOTE CACHE_PREFIX "/emptynote2.pfraw"
+/* 2: of the size of the larger covers; 3: of the slides at the stock
+   centre's size (itunesdb.h) */
+#define EMPTY_SLIDE_NOTE CACHE_PREFIX "/emptynote3.pfraw"
 /* Dieter's: the grille in the pane's floor, by look */
-#define EMPTY_SLIDE_GRILLE CACHE_PREFIX "/emptygrille1.pfraw"
-#define EMPTY_SLIDE_GRILLE_DARK CACHE_PREFIX "/emptygrille1d.pfraw"
+#define EMPTY_SLIDE_GRILLE CACHE_PREFIX "/emptygrille2.pfraw"
+#define EMPTY_SLIDE_GRILLE_DARK CACHE_PREFIX "/emptygrille2d.pfraw"
 #define EMPTY_SLIDE ((char *)empty_slide_files()[0]) /* the pfraw calls take a char * */
 /* an album whose picture isn't shown: the note's slide with a "?" in its
    place (Why No Cover) */
-#define UNSHOWN_SLIDE CACHE_PREFIX "/unshown1.pfraw"
+#define UNSHOWN_SLIDE CACHE_PREFIX "/unshown2.pfraw"
 #define UNSHOWN_SLIDE_BMP PLUGIN_DEMOS_DIR "/pictureflow_unshownslide.bmp"
 #define EMPTY_SLIDE_BMP (empty_slide_files()[1])
 #define SPLASH_BMP PLUGIN_DEMOS_DIR "/pictureflow_splash.bmp"
@@ -1056,6 +1065,9 @@ static struct {
                                (start_read()), with the slide or without */
     bool start_read_all;    /* all of them, rather than given up */
     long start_read_ticks;  /* and how long it took, to the first frame */
+    int smooth_drawn, smooth_given_up; /* the frames at rest smoothed, and
+                                          those given up for a key */
+    unsigned long smooth_most; /* the longest of those drawn */
 } cf_marks;
 
 /* Cover Flow's hold of the 80 MHz, one at most: up while the covers move, the
@@ -3574,10 +3586,14 @@ static int create_empty_slide(bool force)
 
         if (!save_pfraw(EMPTY_SLIDE, &aa_cache.input_bmp))
             return false;
-        /* the question mark's, before the note, and the note's of the smaller
-           covers */
+        /* the question mark's, before the note, the note's of the smaller
+           covers, and those of the larger slides (136) */
         rb->remove(CACHE_PREFIX "/emptyslide.pfraw");
         rb->remove(CACHE_PREFIX "/emptynote.pfraw");
+        rb->remove(CACHE_PREFIX "/emptynote2.pfraw");
+        rb->remove(CACHE_PREFIX "/emptygrille1.pfraw");
+        rb->remove(CACHE_PREFIX "/emptygrille1d.pfraw");
+        rb->remove(CACHE_PREFIX "/unshown1.pfraw");
     }
 
     return true;
@@ -4831,6 +4847,166 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
     *down += (pixel - from) / STRIP_STEP;
 }
 
+#ifdef PF_STOCK
+/* The covers at rest drawn smooth, as a stock iPod draws them once they stop:
+   each pixel of a wall the mean of the four of its picture around where it
+   falls, and the rows its top and bottom edges cross by how much of them it
+   covers, over the ground or its reflection. While they move, render_column()'s
+   nearest pixels and whole rows, as stock's. The middle cover faces the eye
+   at its own size, a pixel of its picture each, and is drawn by
+   render_column() at rest too. A smooth frame is given up between its
+   strips as a key or a cover's step of the wheel comes, unless it is the
+   last one (leave_frame()): theirs first, today's frames as the covers
+   move, and it is drawn again once they rest. */
+static bool pf_smooth;
+static bool smooth_stoppable = true;
+#ifdef PF_COP_FROM
+static volatile bool smooth_given_up SHAREDBSS_ATTR; /* the COP stops too */
+#else
+static bool smooth_given_up;
+#endif
+static bool smooth_interrupted(void);
+
+/* a pixel with room above each of its channels, and from a towards b by f
+   in 32nds, every channel at once (LCD_PIXELFORMAT RGB565, as
+   ITUNESDB_HAVE_ART has it), rounded: half of 32 added to each channel, as
+   cut off a blend of blends would darken the picture by a step */
+#define SMOOTH_SPREAD(c)   (((uint32_t)(c) | ((uint32_t)(c) << 16)) & 0x07e0f81fu)
+#define SMOOTH_UNSPREAD(w) ((pix_t)(((w) & 0xf81fu) | (((w) >> 16) & 0x07e0u)))
+#define SMOOTH_ROUND       0x02008010u
+static inline uint32_t smooth_lerp(uint32_t a, uint32_t b, unsigned f)
+{
+    return ((a * (32 - f) + b * f + SMOOTH_ROUND) >> 5) & 0x07e0f81fu;
+}
+
+/* the picture at v, its rows from its top edge (a row PFREAL_ONE), between
+   its columns a and b, fx 32nds of the way to b: spread */
+static inline uint32_t smooth_at(const pix_t *a, const pix_t *b, unsigned fx,
+                                 int sh, PFreal v)
+{
+    const PFreal w = v - PFREAL_HALF; /* from the middle of its first row */
+    int r = 0;
+    unsigned fy = 0;
+    if (w > 0)
+    {
+        r = w >> PFREAL_SHIFT;
+        fy = (w >> (PFREAL_SHIFT - 5)) & 31;
+        if (r >= sh - 1)
+        {
+            r = sh - 1;
+            fy = 0;
+        }
+    }
+    const uint32_t top = smooth_lerp(SMOOTH_SPREAD(a[r]), SMOOTH_SPREAD(b[r]), fx);
+    if (!fy)
+        return top;
+    return smooth_lerp(top, smooth_lerp(SMOOTH_SPREAD(a[r + 1]),
+                                        SMOOTH_SPREAD(b[r + 1]), fx), fy);
+}
+
+/* faded by a as render_column() fades: into the dark ground, or the light */
+static inline pix_t smooth_faded(pix_t c, int a, bool light)
+{
+    if (a >= 256)
+        return c;
+    return light ? (pix_t)~fade_color((pix_t)~c, a) : fade_color(c, a);
+}
+
+/**
+  One column of a wall at rest, smooth, beyond the rows filled there already:
+  as render_column() places its rows
+ */
+static void render_column_smooth(const struct slide_cols *s, PFreal xs,
+                                 pix_t *col, short *up, short *down)
+{
+    const int sh = s->sh;
+    const int alpha = s->alpha;
+    const bool light = pf_light;
+    const uint32_t back = SMOOTH_SPREAD(pf_back);
+    const PFreal dy = ((STOCK_FOCAL << PFREAL_SHIFT) + s->zo + fmul(xs, s->sinr)
+                       + STOCK_FOCAL / 2) / STOCK_FOCAL;
+    if (dy <= 0)
+        return;
+    const PFreal half = dy / 2;
+
+    /* across: from the middle of the column xs is in towards the next */
+    const PFreal t = xs - s->slide_left;
+    int c = 0;
+    unsigned fx = 0;
+    if (t > 0)
+    {
+        c = t >> PFREAL_SHIFT;
+        fx = (t >> (PFREAL_SHIFT - 5)) & 31;
+        if (c >= s->sw - 1)
+        {
+            c = s->sw - 1;
+            fx = 0;
+        }
+    }
+    const pix_t *a = &s->src[c * sh];
+    const pix_t *b = fx ? a + sh : a;
+
+    /* from the horizon up: its whole rows, then the one its top edge
+       crosses, over the ground (a cover behind is lower there at rest).
+       That edge half a row below the picture's top, where stock draws it
+       at rest: its moving frames' rows, these rows' while moving, reach
+       half a row higher than its edge at rest, and its picture at rest
+       still starts there, its first half row not shown */
+    PFreal p = s->horizon - half - *up * dy;
+    pix_t *pixel = col + ((LCD_HEIGHT/2) - 1 - *up) * STRIP_STEP;
+    int rows = LCD_HEIGHT/2 - *up, n = 0;
+    for (; n < rows && p >= dy; n++, p -= dy, pixel -= STRIP_STEP)
+        *pixel = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, p)),
+                              alpha, light);
+    if (n < rows && p > 0)
+    {
+        const unsigned part = (p << 5) / dy;
+        const pix_t mine = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, p)),
+                                        alpha, light);
+        *pixel = SMOOTH_UNSPREAD(smooth_lerp(back, SMOOTH_SPREAD(mine), part));
+        n++;
+    }
+    *up += n;
+
+    /* from the horizon down: its whole rows, the one its bottom edge
+       crosses, then its reflection */
+    const PFreal end = sh * PFREAL_ONE;
+    const PFreal rend = s->reflect
+        ? MIN(sh + s->reflect_rows, sh * 2) * PFREAL_ONE : end;
+    p = s->horizon + half + *down * dy;
+    pixel = col + ((LCD_HEIGHT/2) + *down) * STRIP_STEP;
+    rows = LCD_HEIGHT/2 - *down;
+    n = 0;
+    for (; n < rows && p + half <= end; n++, p += dy, pixel += STRIP_STEP)
+        *pixel = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, p)),
+                              alpha, light);
+    if (n < rows && p - half < end && p + half > end)
+    {
+        const unsigned part = ((end - (p - half)) << 5) / dy;
+        const pix_t mine = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, p)),
+                                        alpha, light);
+        uint32_t under = back;
+        if (s->reflect)
+            under = SMOOTH_SPREAD(smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh,
+                        end - (p + half - end) / 2)), s->reftab[0], light));
+        *pixel = SMOOTH_UNSPREAD(smooth_lerp(under, SMOOTH_SPREAD(mine), part));
+        n++;
+        p += dy;
+        pixel += STRIP_STEP;
+    }
+    if (s->reflect)
+    {
+        for (; n < rows && p < rend; n++, p += dy, pixel += STRIP_STEP)
+        {
+            const PFreal ty = p - end;
+            *pixel = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, end - ty)),
+                                  s->reftab[ty >> PFREAL_SHIFT], light);
+        }
+    }
+    *down += n;
+}
+#endif /* PF_STOCK */
+
 /**
   The columns of a slide in the strip, which starts at x0 and ends before x1
  */
@@ -4852,7 +5028,16 @@ static void render_slide_columns(const struct slide_cols *s, struct strip *st,
         xs = x == s->xi ? s->xs : fdiv(xsnum, xsden);
     }
 
+#ifdef PF_STOCK
+    const bool smooth = pf_smooth && s->posed && s->near_eye && !s->flat;
+#endif
     for (; x < x1; x++) {
+#ifdef PF_STOCK
+        if (smooth)
+            render_column_smooth(s, xs, STRIP_COLUMN(st, x0, x),
+                                 &st->filled_up[x - x0], &st->filled_down[x - x0]);
+        else
+#endif
         render_column(s, xs, STRIP_COLUMN(st, x0, x),
                       &st->filled_up[x - x0], &st->filled_down[x - x0]);
 
@@ -5534,6 +5719,15 @@ static void render_strips(struct strip *st, int from, int to)
 {
     const pix_t back = pf_back;
     for (int x0 = from; x0 < to; x0 += STRIP_W) {
+#ifdef PF_STOCK
+        if (pf_smooth && smooth_stoppable)
+        {
+            if (st == &strips[0] && !smooth_given_up && smooth_interrupted())
+                smooth_given_up = true;
+            if (smooth_given_up)
+                break;
+        }
+#endif
         int x1 = MIN(x0 + STRIP_W, to);
         rb->memset(st->filled_up, 0, sizeof(st->filled_up));
         rb->memset(st->filled_down, 0, sizeof(st->filled_down));
@@ -5634,6 +5828,11 @@ static void add_all_slides(void)
 {
     mylcd_set_background(pf_back);
     slide_cols_count = 0;
+#ifdef PF_STOCK
+    /* smooth at rest, as the covers stop */
+    pf_smooth = stock_motion && pf_state == pf_idle;
+    smooth_given_up = false;
+#endif
 
     int nleft = pf_cfg.num_slides;
     int nright = pf_cfg.num_slides;
@@ -5714,7 +5913,7 @@ static void add_all_slides(void)
 /**
   Render the slides. Updates only the offscreen buffer.
 */
-static void render_all_slides(void)
+static void render_slides_now(void)
 {
     add_all_slides();
 #ifdef PF_COP_FROM
@@ -5736,10 +5935,21 @@ static void render_all_slides(void)
         const unsigned long wait_start = PF_USEC_TIMER;
         const unsigned long cpu_us = wait_start - cpu_start;
 #endif
+#ifdef PF_STOCK
+        unsigned int spins = 0;
+#endif
         while (cop_busy) {
             /* not every cycle: the word is in DRAM, which the COP draws
                from too */
             for (volatile int i = 0; i < 16; i++);
+#ifdef PF_STOCK
+            /* a key come while the COP still draws a smooth frame gives up
+               its strips too, as at the CPU's: looked for every 64 times
+               round, far more often than a strip takes */
+            if (pf_smooth && smooth_stoppable && !smooth_given_up
+                && !(++spins & 63) && smooth_interrupted())
+                smooth_given_up = true;
+#endif
             if (TIME_AFTER(*rb->current_tick, timeout)) {
                 /* Too late: not used again, but let finish, as it may be
                    drawing or showing a frame still, the slides held where
@@ -5761,6 +5971,12 @@ static void render_all_slides(void)
            as long before the CPU as it was. */
         const unsigned long waited = PF_USEC_TIMER - wait_start;
         const long strip_us = MAX(cpu_us / MAX(from / STRIP_W, 1), 200ul);
+#ifdef PF_STOCK
+        /* a frame at rest smoothed, or given up, isn't a moving one's
+           work: the share kept as the moving frames found it */
+        if (pf_smooth)
+            return;
+#endif
         if (waited > COP_SLOW_US && from < LCD_WIDTH - STRIP_W)
         {
             const int strips_more = MAX((long)waited / (4 * strip_us), 1);
@@ -5799,6 +6015,24 @@ static void render_all_slides(void)
     }
 #endif
     render_strips(&strips[0], 0, LCD_WIDTH);
+}
+
+static void render_all_slides(void)
+{
+#ifdef PF_STOCK
+    const unsigned long from = anim_now();
+#endif
+    render_slides_now();
+#ifdef PF_STOCK
+    /* for the health log: what the frame at rest costs */
+    if (pf_smooth && smooth_given_up)
+        cf_marks.smooth_given_up++;
+    else if (pf_smooth)
+    {
+        cf_marks.smooth_drawn++;
+        cf_marks.smooth_most = MAX(cf_marks.smooth_most, anim_now() - from);
+    }
+#endif
 }
 
 
@@ -6511,6 +6745,10 @@ static void cf_marks_note(void)
         rb->health_note("cover flow: the covers in view read before the first"
                         " frame in %ld ms%s", cf_marks.start_read_ticks * 1000 / HZ,
                         cf_marks.start_read_all ? "" : ", given up");
+    if (cf_marks.smooth_drawn || cf_marks.smooth_given_up)
+        rb->health_note("cover flow: %d frames at rest smoothed, the longest"
+                        " %lu ms; %d given up for a key", cf_marks.smooth_drawn,
+                        cf_marks.smooth_most / 1000, cf_marks.smooth_given_up);
     if (cf_marks.darks || cf_marks.sleeps)
         rb->health_note("cover flow: screen dark %d times, the last %ld s after"
                         " a use; asleep %d times, the last %ld s after",
@@ -6898,7 +7136,13 @@ static void set_cover_animation(int keyframe)
 {
     const int zoom = fbound(0, keyframe, ZOOMIN_FRAME_COUNT);
     const int turn = fbound(0, keyframe - ZOOMIN_FRAME_COUNT, ROTATE_FRAME_COUNT);
+#ifdef ITUNESDB_HAVE_ART
+    /* as near as a slide of OPEN_WIDTH came: the slide's own nearer by as
+       much as it is smaller, the same place on the screen */
+    center_slide.distance = zoom * ZOOMIN_FRAME_DIST * DISPLAY_WIDTH / OPEN_WIDTH;
+#else
     center_slide.distance = zoom * ZOOMIN_FRAME_DIST;
+#endif
     const int angle = zoom * ZOOMIN_FRAME_ANGLE + turn * ROTATE_FRAME_ANGLE;
     center_slide.angle = FLIP_SIDE * angle;
     extra_fade = zoom * ZOOMIN_FRAME_FADE;
@@ -8513,6 +8757,22 @@ static inline bool wheel_stepped(void) { return false; }
 static inline bool wheel_touched(void) { return false; }
 #endif /* HAVE_WHEEL_POSITION */
 
+#ifdef PF_STOCK
+/* a key, or the wheel turned a cover's clicks (watch_wheel()), since the
+   loop last looked: a smooth frame being drawn is given up for it */
+static bool smooth_interrupted(void)
+{
+    if (rb->button_queue_count() > 0)
+        return true;
+#ifdef HAVE_WHEEL_POSITION
+    const int clicks = wheel_clicks_part + (wheel.clicks - wheel_clicks_seen);
+    if (abs(clicks) >= STOCK_WHEEL_DIV)
+        return true;
+#endif
+    return false;
+}
+#endif
+
 #ifdef PF_SHOW_ON_COP
 /* The frame drawn last on the screen, if the COP was to show it, and the
    screen's to draw in again */
@@ -8762,6 +9022,9 @@ static void leave_frame(void)
 #ifdef PF_SHOW_ON_COP
     show_frame_now();
 #endif
+#ifdef PF_STOCK
+    smooth_stoppable = false; /* the frame it slides off with, whole */
+#endif
     render_all_slides();
     mylcd_update();
 }
@@ -8944,6 +9207,17 @@ static int pictureflow_main(void)
 #endif
                 break;
         }
+#ifdef PF_STOCK
+        /* the smooth frame given up for a key or the wheel come meanwhile:
+           not shown, theirs at once, and drawn again once the covers rest */
+        if (drawn && smooth_given_up)
+        {
+            smooth_given_up = false;
+            drawn = false;
+            idle_shown = false;
+            instant_update = true;
+        }
+#endif
 
         /* Calculate FPS */
         if (current_update - last_update > update_interval) {

@@ -1811,11 +1811,17 @@ static bool art_write(const char *path, uint32_t stamp)
 }
 #endif
 
-/* the art's stamp: its year's and the slides' colours, which change as
-   Cover Flow's slides are made again */
+/* the art's stamp: its year's, the slides' colours, which change as Cover
+   Flow's slides are made again, and the slides' size, the only one
+   history_art_get() takes: art of another size is made again, rather than
+   taken away at its first read, also where no colours file changes */
 static uint32_t art_stamp(uint32_t stamp)
 {
-    return hb_crc32(hb_crc32(0xffffffff, stamp), in->colours_crc) | 1;
+    uint32_t crc = hb_crc32(hb_crc32(0xffffffff, stamp), in->colours_crc);
+#ifdef ITUNESDB_HAVE_ART
+    crc = hb_crc32(crc, ITUNESDB_SLIDE_SIZE);
+#endif
+    return crc | 1;
 }
 
 /* What a year is: its plays, estimates and lists, and its file if it is

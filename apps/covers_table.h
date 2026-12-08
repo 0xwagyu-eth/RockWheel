@@ -98,6 +98,9 @@ void covers_fit(int fw, int fh, int *w, int *h);
    src's pixels in it. acc is room for 6 * dw words. */
 void covers_area_scale(const fb_data *src, int sw, int sh, fb_data *dst,
                        int dw, int dh, uint32_t *acc);
+/* the same, dst turned: a column after another, as Cover Flow's slides */
+void covers_area_scale_turned(const fb_data *src, int sw, int sh,
+                              fb_data *dst, int dw, int dh, uint32_t *acc);
 
 /* The size a Cover Flow slide side pixels a side takes of a frame fw by fh,
    keeping its shape, as the slides are made: 1 pixel at least each way */
@@ -172,7 +175,7 @@ struct covers_inbox_entry {
                                the song's entry keeps them */
     uint32_t offset;        /* of its blocks, 0 for none */
     uint32_t length;        /* of its blocks */
-    uint32_t colour;        /* of its slide, as cover_palette_colour() has it */
+    uint32_t colour;        /* of its frame, as cover_palette_colour() has it */
     uint32_t unused;        /* 0. In memory, after a take, the making keeps the
                                slot it went to here, and its row's place in
                                length */
