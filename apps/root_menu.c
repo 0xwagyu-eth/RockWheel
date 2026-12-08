@@ -3566,6 +3566,13 @@ static int saved_screen(int screen)
     if (screen == GO_TO_FM)
         return GO_TO_ROOT;
 #endif
+#ifdef HAVE_TAGCACHE
+    /* not Shuffle, an action load_screen() never saves: its number here is
+       another screen's from an older build, as the photo's before it lost
+       GO_TO_FM, or a hand-made file's, and would start the music at the boot */
+    if (screen == GO_TO_SHUFFLE_SONGS || screen == GO_TO_SHUFFLE_ALBUMS)
+        return GO_TO_ROOT;
+#endif
     return screen >= 0 && screen < NUM_ITEMS && items[screen].function
            ? screen : GO_TO_ROOT;
 }

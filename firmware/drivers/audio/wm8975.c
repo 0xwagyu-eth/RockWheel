@@ -97,8 +97,7 @@ static struct mutex dac_mtx;
    and its mutex made */
 static bool dac_ready;
 static bool standby;
-static bool analog_in;  /* recording, or the remote's radio, through the ADCs
-                           and mixers */
+static bool analog_in;  /* recording through the ADCs and mixers */
 static bool kept_awake; /* dac_standby_keep_awake(): the USB DAC */
 static long busy_tick;  /* PCM last seen playing, or a start on its way */
 #ifndef DAC_STANDBY_DEFAULT

@@ -19,8 +19,8 @@
 #define HAVE_RECORDING
 
 /* Define bitmask of input sources - recordable bitmask can be defined
-   explicitly if different */
-#define INPUT_SRC_CAPS (SRC_CAP_MIC | SRC_CAP_LINEIN | SRC_CAP_FMRADIO)
+   explicitly if different. No FM radio, as there is no tuner below */
+#define INPUT_SRC_CAPS (SRC_CAP_MIC | SRC_CAP_LINEIN)
 
 /* define the bitmask of hardware sample rates */
 #define HW_SAMPR_CAPS   (SAMPR_CAP_44)
@@ -201,10 +201,11 @@
    falls no faster than this would take a percent (powermgmt.c). */
 #define CURRENT_MAX_DRAW  500
 
-/* Define Apple remote tuner */
-#define CONFIG_TUNER IPOD_REMOTE_TUNER
-#define HAVE_RDS_CAP
-#define CONFIG_RDS RDS_CFG_PUSH
+/* No Apple remote tuner (CONFIG_TUNER), so no Radio: Apple never offered
+   the Radio Remote's radio on the iPod photo. Nor would it be heard
+   here, as wm8975.c turns the outputs off for the line-in the remote's tuner
+   comes in on. The remote's Play, volume and skips work as any remote's,
+   through the simple remote's lingo (iap-lingo2.c) */
 
 /* Define this if you have a PortalPlayer PP5020 */
 #define CONFIG_CPU PP5020
