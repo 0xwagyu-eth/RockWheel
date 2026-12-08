@@ -45,6 +45,13 @@
 #define BADGE_LIGHT RGB(0x5a, 0x5d, 0x5a)
 #define BADGE_DARK  RGB(0x8e, 0x8e, 0x93)
 
+/* The selected row's gradient in Classic's and Classic (5G)'s dark looks:
+   the light looks' (UI_CLASSIC_SELECTOR_START and _END) at 80 %, calmer on
+   the dark ground, white on its light end 4.4 to 1 (the owner, 2026-12-06).
+   Classic's dark values keep the light one's start (ui_theme_settings_value()) */
+#define CLASSIC_DARK_SELECTOR_START RGB(0x48, 0x7b, 0xbf)
+#define CLASSIC_DARK_SELECTOR_END   RGB(0x21, 0x54, 0xab)
+
 #ifdef UI_THEME_HAS_CLASSIC_5G
 /* Classic (5G)'s skins and backdrop (themes/Classic-5G, on the iPod photo
    themes/Classic-5G/220x176), and its list's font: Bold 18, on the photo
@@ -141,9 +148,9 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
 /* its dark look, Dark Theme's, which stock hasn't: Classic Dark's colours
    (the owner's choice on the night mockup S11), its skins made from the
    light ones by Classic Dark's rule (themes/tools/make_classic5g_theme.py);
-   the selection and the thumb the light look's, as Classic Dark keeps
-   Classic's; the hints in Classic Dark's lighter blue on the ground, under
-   the mockup's rule */
+   the selection Classic Dark's calmer one, the thumb the light look's, as
+   Classic Dark keeps Classic's; the hints in Classic Dark's lighter blue on
+   the ground, under the mockup's rule */
 #define CLASSIC5G_LOOK_DARK \
     {                                                                      \
         .skin = CLASSIC5G_SKIN "-Dark",                                    \
@@ -163,8 +170,8 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
             [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),           \
             [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),           \
             [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),           \
-            [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_SELECTOR_START,       \
-            [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_SELECTOR_END,         \
+            [UI_COLOUR_SELECTOR_START]  = CLASSIC_DARK_SELECTOR_START,     \
+            [UI_COLOUR_SELECTOR_END]    = CLASSIC_DARK_SELECTOR_END,       \
             [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,        \
             [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),           \
             [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),           \
@@ -253,8 +260,9 @@ static const struct ui_cover_angle classic7g_angle = {
 
 /* its dark look, Dark Theme's, which stock hasn't: Classic Dark's colours
    (the owner, 2026-12-05), its skins made from the light ones by Classic
-   Dark's rule (themes/tools/make_classic7g_theme.py); stock's selection,
-   its blue for a value lighter, as Classic Dark's, the rules between rows
+   Dark's rule (themes/tools/make_classic7g_theme.py); stock's selection
+   at 80 %, calmer on the dark ground (the owner, 2026-12-06), its blue for
+   a value lighter, as Classic Dark's, the rules between rows
    of two lines its group bar's grey, and the thumb that fades lightening
    the dark list as much as the light one's darkens the white one */
 #define CLASSIC7G_LOOK_DARK \
@@ -276,11 +284,12 @@ static const struct ui_cover_angle classic7g_angle = {
             [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),           \
             [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),           \
             [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),           \
-            [UI_COLOUR_SELECTOR_START]  = RGB(0x08, 0xa6, 0xe7),           \
-            [UI_COLOUR_SELECTOR_END]    = RGB(0x00, 0x65, 0xd6),           \
+            /* the light look's selection and its lines at 80 % */         \
+            [UI_COLOUR_SELECTOR_START]  = RGB(0x06, 0x85, 0xb9),           \
+            [UI_COLOUR_SELECTOR_END]    = RGB(0x00, 0x51, 0xab),           \
             [UI_COLOUR_SELECTOR_TEXT]   = RGB(0xff, 0xff, 0xff),           \
-            [UI_COLOUR_SELECTOR_TOP_LINE]  = RGB(0x94, 0xc7, 0xde),        \
-            [UI_COLOUR_SELECTOR_FOOT_LINE] = RGB(0x00, 0x41, 0x84),        \
+            [UI_COLOUR_SELECTOR_TOP_LINE]  = RGB(0x76, 0x9f, 0xb2),        \
+            [UI_COLOUR_SELECTOR_FOOT_LINE] = RGB(0x00, 0x34, 0x6a),        \
             [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),           \
             [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),           \
             [UI_COLOUR_BITRATE]         = RGB(0x8e, 0x90, 0x94),           \
@@ -358,8 +367,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),
                     [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),
                     [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),
-                    [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_SELECTOR_START,
-                    [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_SELECTOR_END,
+                    /* the light look's at 80 %, calmer on the dark ground */
+                    [UI_COLOUR_SELECTOR_START]  = CLASSIC_DARK_SELECTOR_START,
+                    [UI_COLOUR_SELECTOR_END]    = CLASSIC_DARK_SELECTOR_END,
                     [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,
                     [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),
                     [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),
@@ -2050,11 +2060,13 @@ static bool accent_update(void)
 }
 
 /* the selection's colours in the settings, which the lists and the rest
-   read, and the status line drawn whole for its play glyph */
+   read, and the status line drawn whole for its play glyph: the colour's,
+   and without one the look's shown (ui_colour()), not the light one's that
+   accent_selector[] then has: the dark looks have a calmer selection */
 static void accent_to_settings(void)
 {
-    global_settings.lss_color = accent_selector[0];
-    global_settings.lse_color = accent_selector[1];
+    global_settings.lss_color = ui_colour(UI_COLOUR_SELECTOR_START);
+    global_settings.lse_color = ui_colour(UI_COLOUR_SELECTOR_END);
     skin_request_full_update(CUSTOM_STATUSBAR);
 }
 #endif /* HAVE_ACCENT */
@@ -2510,8 +2522,11 @@ unsigned ui_theme_accent_swatch(int colour, int quarter)
         UI_SECTION_PODCASTS,
     };
     const struct ui_accent *const a = accent_of(colour, round[quarter & 3]);
+    /* Blue's, and Multicolor's system quarter, in the look shown: the dark
+       one's selection is calmer (the owner, 2026-12-06) */
     const unsigned *const plain = a ? accent_base
-        : &ui_themes[UI_THEME_CLASSIC].look[0].colour[UI_COLOUR_SELECTOR_START];
+        : &ui_themes[UI_THEME_CLASSIC].look[global_settings.dark_theme ? 1 : 0]
+              .colour[UI_COLOUR_SELECTOR_START];
     int mid[3];
     for (int k = 0; k < 3; k++)
         mid[k] = 0;
@@ -2545,8 +2560,15 @@ unsigned ui_theme_settings_value(void)
 {
 #ifdef HAVE_LCD_COLOR
     if (global_settings.ui_theme == UI_THEME_CLASSIC)
-        return ui_colour(global_settings.dark_theme ? UI_COLOUR_SELECTOR_START
-                                                    : UI_COLOUR_SELECTOR_END);
+    {
+        if (!global_settings.dark_theme)
+            return ui_colour(UI_COLOUR_SELECTOR_END);
+        /* the light look's lighter end, as before the dark look's selection
+           went calmer (the owner, 2026-12-06); a colour of Classic's, the
+           same in both looks, as it is */
+        return ui_theme_accent_shown() ? ui_colour(UI_COLOUR_SELECTOR_START)
+                                       : UI_CLASSIC_SELECTOR_START;
+    }
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* the text's, black as a stock 5G's */
     if (global_settings.ui_theme == UI_THEME_CLASSIC_5G)

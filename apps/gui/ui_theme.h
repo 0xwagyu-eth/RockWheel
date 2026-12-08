@@ -690,9 +690,10 @@ unsigned ui_theme_accent_swatch(int colour, int quarter);
    glyph) are drawn in it, by ui_theme_accent() */
 bool ui_theme_accent_shown(void);
 /* A setting's value beside its name (menu_value_colour()), in the theme's
-   colour: in Classic that of its selection, the darker end on the light
-   ground and the lighter on the dark one (#2969D6 and #5A9AEF in Classic's
-   blue, as Multicolor has in Settings); in Classic (5G) black, as a stock
+   colour: in Classic that of its light look's selection, the darker end on
+   the light ground and the lighter on the dark one (#2969D6 and #5A9AEF in
+   Classic's blue, as Multicolor has in Settings; the dark look's selection
+   is calmer); in Classic (5G) black, as a stock
    5G's; Dieter's signal colour; in Classic (7G) a stock classic's blue,
    and in Modern and Neo, UI_COLOUR_ACCENT:
    Modern's pink and the tint of Neo's tone */
