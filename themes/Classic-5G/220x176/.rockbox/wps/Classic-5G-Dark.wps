@@ -5,7 +5,11 @@
 %wd
 %X(Now Playing.bmp)
 %Fl(2,19-RockWheel-Sans-Bold.fnt)
-%Vd(info)%?C<%Vd(art)%?St(now playing rating)<%Vd(lc1)|%?rr<%Vd(lc0)|%Vd(lc1)>|%Vd(lc0)>|%?St(now playing rating)<%Vd(ln1)|%?rr<%Vd(ln0)|%Vd(ln1)>|%Vd(ln0)>>%Vd(pb)
+%Fl(3,15-Inter-SemiBold.fnt)
+%Fl(4,19-RockWheel-Sans-Bold.fnt)
+# the views Select cycles through (%mw): normal, the scrubber, the large cover, the
+# lyrics, the rating, and the speed; in the normal one the volume as it changes
+%?mw<%Vd(info)%?C<%Vd(art)%?St(now playing rating)<%Vd(lc1)|%?rr<%Vd(lc0)|%Vd(lc1)>|%Vd(lc0)>|%?St(now playing rating)<%Vd(ln1)|%?rr<%Vd(ln0)|%Vd(ln1)>|%Vd(ln0)>>%?mv(1.8)<%Vd(volume)|%Vd(pb)%Vd(times)>|%Vd(info)%?C<%Vd(art)%?St(now playing rating)<%Vd(lc1)|%?rr<%Vd(lc0)|%Vd(lc1)>|%Vd(lc0)>|%?St(now playing rating)<%Vd(ln1)|%?rr<%Vd(ln0)|%Vd(ln1)>|%Vd(ln0)>>%Vd(scrub)%Vd(times)%?kk<|%?Sr<%Vd(hlr)%Vd(hrr)|%?if(%pc, <, 600)<%Vd(hl0)|%?if(%pc, <, 3600)<%Vd(hl1)|%?if(%pc, <, 36000)<%Vd(hl2)|%Vd(hl3)>>>%?if(%pr, <, 600)<%Vd(hr0)|%?if(%pr, <, 3600)<%Vd(hr1)|%?if(%pr, <, 36000)<%Vd(hr2)|%Vd(hr3)>>>>|%?Sr<%Vd(hlr)%Vd(hrr)|%?if(%pc, <, 600)<%Vd(hl0)|%?if(%pc, <, 3600)<%Vd(hl1)|%?if(%pc, <, 36000)<%Vd(hl2)|%Vd(hl3)>>>%?if(%pr, <, 600)<%Vd(hr0)|%?if(%pr, <, 3600)<%Vd(hr1)|%?if(%pr, <, 36000)<%Vd(hr2)|%Vd(hr3)>>>>>|%?C<%Vd(bigart)|%Vd(info)%?C<%Vd(art)%?St(now playing rating)<%Vd(lc1)|%?rr<%Vd(lc0)|%Vd(lc1)>|%Vd(lc0)>|%?St(now playing rating)<%Vd(ln1)|%?rr<%Vd(ln0)|%Vd(ln1)>|%Vd(ln0)>>%?mv(1.8)<%Vd(volume)|%Vd(pb)%Vd(times)>>|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)%Vd(lyrmask)|%Vd(info)%?C<%Vd(art)%Vd(lc0)|%Vd(ln0)>%Vd(rating)|%Vd(info)%?C<%Vd(art)%?St(now playing rating)<%Vd(lc1)|%?rr<%Vd(lc0)|%Vd(lc1)>|%Vd(lc0)>|%?St(now playing rating)<%Vd(ln1)|%?rr<%Vd(ln0)|%Vd(ln1)>|%Vd(ln0)>>%Vd(speed)>
 %?St(battery percentage)<%Vd(level)%?if(%bl, <, 4)<%?nN<%Vd(n0)%Vd(tn0)|%Vd(t0)>|%?if(%bl, <, 5)<%?nN<%Vd(n1)%Vd(tn1)|%Vd(t1)>|%?if(%bl, <, 10)<%?nN<%Vd(n2)%Vd(tn2)|%Vd(t2)>|%?if(%bl, <, 40)<%?nN<%Vd(n3)%Vd(tn3)|%Vd(t3)>|%?if(%bl, <, 50)<%?nN<%Vd(n4)%Vd(tn4)|%Vd(t4)>|%?if(%bl, <, 100)<%?nN<%Vd(n5)%Vd(tn5)|%Vd(t5)>|%?nN<%Vd(n6)%Vd(tn6)|%Vd(t6)>>>>>>>|%?nN<%Vd(n)%Vd(tn)|%Vd(t)>>
 %Vl(t,44,1,132,23,1)%Vf(F2F2F6)
 %nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%Sx(Now Playing)>
@@ -135,7 +139,106 @@
 %Vl(pb,12,134,196,15,-)
 %pb(0,0,196,15,Bar Fill.bmp)
 %xA(Bar Fill.bmp)
-%Vl(pb,11,154,96,19,1)%Vf(F2F2F6)
+%Vl(times,11,154,96,19,1)%Vf(F2F2F6)
 %al%pc
-%Vl(pb,113,154,96,19,1)%Vf(F2F2F6)
+%Vl(times,113,154,96,19,1)%Vf(F2F2F6)
 %ar-%pr
+# the volume, while it changes: its bar shorter between the speakers, the right one a lock
+# at a limit under the most; Volume Number's line where the times are
+%xl(vend0,Bar End.bmp,10,0)
+%xl(vend1,Bar End.bmp,179,0)
+%Vl(volume,11,134,198,23,-)
+%dr(0,0,10,23,121214)%dr(180,0,18,23,121214)
+%xd(vend0)%xd(vend1)
+%Vl(volume,22,134,168,15,-)
+%pv(0,0,168,15,Bar Fill.bmp)
+%xl(v,Volume Left.bmp,0,0)
+%Vl(volume,6,132,13,19,-)
+%xd(v)
+%xl(V,Volume Right.bmp,0,0)
+%xl(lk,Volume Lock.bmp,0,0)
+%Vl(volume,192,131,21,21,-)
+%nL(V,lk)
+%Vl(volume,0,154,220,19,1)%Vf(F2F2F6)
+%ac%nv
+# the scrubber: the knob on the empty track, the wheel moves it; in Classic's colour (%xA) as
+# the bars. Its middle on the place, cut at the track's ends as stock's: at 0:00 its right half
+%xl(K,Scrub Knob.bmp,0,0)
+%xA(K)
+%Vl(scrub,12,134,196,15,-)
+%pb(0,0,196,15,nobar,slider,K,slidercentre)
+# a podcast's or a book's scrubber: what Previous and Next do, beside the times (right to
+# left at the line's ends, the times meet in the middle); drawn again with them, which clear them
+%xl(Z,Scrub Hints.bmp,0,0,2)
+%Vl(hl0,44,156,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr0,145,156,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hl1,52,156,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr1,137,156,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hl2,64,156,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr2,125,156,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hl3,72,156,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hr3,117,156,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+%Vl(hlr,12,156,26,13,-)
+%?pc<%xd(Za)|%xd(Za)>
+%Vl(hrr,182,156,26,13,-)
+%?pr<%xd(Zb)|%xd(Zb)>
+# the large cover in its frame, white over the small one's frame and the track beside it
+%Vl(bigart,0,24,220,152,-)
+%dr(10,26,29,107,121214)
+%dr(181,110,28,23,121214)
+%dr(39,5,142,142,6b6b6e)
+%Cl(40,6,140,140,c,c)
+%Cd
+# the lyrics, which the firmware draws into the viewport "lyrics" (lyrics.c), white over
+# the backdrop's cover frame and track; its scrollbar in "lyricsbar"; the title over them,
+# with an explicit song's badge after it (%iE), centred with it
+%Vl(lyrtitle,6,25,200,19,4)%Vf(F2F2F6)
+%nx%ac%?it<%it|%fn>%iE
+%Vl(lyrics,6,50,200,120,3)%Vf(F2F2F6)%Vb(121214)
+%dr(0,0,200,120,121214)
+%Vl(lyricsbar,209,24,11,152,-)
+# white over the track's right end, between the lyrics and their scrollbar
+%Vl(lyrmask,206,134,3,23,-)
+%dr(0,0,3,23,121214)
+# the rating: a star, a half star with Half-Star Ratings, or a dot in each of five places; right to
+# left (%Sr) set from the right. White over the track first; then a viewport a place, so
+# that its line, cleared to the backdrop at each change, is no more than its picture covers
+%xl(star,Rating Star.bmp,0,0,4)
+%Vl(rating,11,134,198,23,-)
+%dr(0,0,198,23,121214)
+%Vl(rating,24,125,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,59,125,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,94,125,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,129,125,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)|%xd(star,3)|%xd(star,3)>>
+%Vl(rating,164,125,33,31,-)
+%?Sr<%?rr<%xd(star,1)|%xd(star,4)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)|%xd(star,3)>|%?rr<%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,1)|%xd(star,2)|%xd(star,3)>>
+# the speed (%kv, %kb): its bar as the volume's, a tortoise and a hare in the speakers' places,
+# Normal's mark under the bar; its value before the bar, whose mark it would clear
+%xl(normal,Pitch Normal.bmp,0,20)
+%xl(send0,Bar End.bmp,10,0)
+%xl(send1,Bar End.bmp,179,0)
+%Vl(speed,11,134,198,23,-)
+%dr(0,0,10,23,121214)%dr(180,0,18,23,121214)
+%xd(send0)%xd(send1)
+%Vl(speed,0,154,220,19,1)%Vf(F2F2F6)
+%ac%kv
+%Vl(speed,22,134,168,24,-)
+%kb(0,0,168,15,Bar Fill.bmp,mark,normal)
+%xl(slower,Pitch Slower.bmp,0,0)
+%Vl(speed,4,135,17,12,-)
+%xd(slower)
+%xl(faster,Pitch Faster.bmp,0,0)
+%Vl(speed,193,133,19,16,-)
+%xd(faster)

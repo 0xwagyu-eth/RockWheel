@@ -79,8 +79,9 @@ The photo's 220x176 screen has skins of its own, in `220x176/.rockbox`. The
 title bar, its signs and Now Playing's progress bar are the Video's, not
 scaled, as Classic's are there; the shuffle and repeat signs are Classic's
 smaller ones. The radio's LCD is Classic's there, under the taller title bar.
-Now Playing has its normal view alone, without the views Select goes through
-on the Video.
+Select in Now Playing goes through the Video's views, in the same order and
+with the same speakers, tortoise, hare, diamond and stars: the cover at
+140 px, and the lyrics in Inter SemiBold 15 under the song's name in Bold 14.
 The lists are in RockWheel Sans Bold 14, eight rows of 19 px; rows of two
 lines are 38 px. Now Playing's cover is 70 px. RockWheel Sans has no smaller
 sizes and no Regular of that size yet, so the second lines, the hints and an
@@ -123,7 +124,7 @@ bar, speakers and sign (see the credits below).
 
 The fonts are RockWheel Sans, made by `make_rockwheel_sans.sh`, and the hints'
 21-Inter-Regular, made by the same script; the lyrics are in Inter's
-19-Inter-SemiBold. See `../README.md`.
+19-Inter-SemiBold, on the iPod photo 15-Inter-SemiBold. See `../README.md`.
 
 ## What it depends on in the firmware
 
@@ -141,7 +142,8 @@ motion and title bar, `apps/plugins/pictureflow/pictureflow.c`),
 `apps/gui/brightness_strip.c`), `UI_METRIC_LYRICS_PITCH` (the lyrics' 20 px
 lines, `apps/gui/lyrics.c`) and `UI_METRIC_NP_ORDER_5G` (the order of Now
 Playing's views, `apps/gui/wps.c`, which also draws the lyrics' scrollbar in
-the skin's `lyricsbar` viewport). The last five are 0 on the iPod photo.
+the skin's `lyricsbar` viewport). On the iPod photo the first four of the
+last five are 0, its lyrics' lines at their font's height.
 `UI_METRIC_NP_MARQUEE` gives Now Playing's scrolling title stock's pace
 (`apps/gui/skin_engine/skin_render.c`, `lcd_scroll_set_pace()`), on either
 screen. Its

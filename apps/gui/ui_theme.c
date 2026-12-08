@@ -620,6 +620,14 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
             [UI_METRIC_NP_MARQUEE]           = 1,
+            /* Now Playing's views as the Video's, in a stock 5G's order and
+               sliding as 1.3's: the bar's strip from the big stars' top
+               row, the pages under the title bar's 24. The lyrics' lines at
+               their font's height (UI_METRIC_LYRICS_PITCH 0) */
+            [UI_METRIC_NP_ORDER_5G]          = 1,
+            [UI_METRIC_NP_SLIDE]             = 1,
+            [UI_METRIC_NP_STRIP_TOP]         = 125,
+            [UI_METRIC_NP_PAGE_TOP]          = 24,
         },
 #else
         .font = {
@@ -657,8 +665,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_NP_ORDER_5G]          = 1,
             [UI_METRIC_NP_MARQUEE]           = 1,
             /* Now Playing's views slide as 1.3's: the bar's strip from the
-               big stars' top row, the pages under the title bar's 24. The
-               photo's Now Playing has the one view */
+               big stars' top row, the pages under the title bar's 24 */
             [UI_METRIC_NP_SLIDE]             = 1,
             [UI_METRIC_NP_STRIP_TOP]         = 173,
             [UI_METRIC_NP_PAGE_TOP]          = 24,

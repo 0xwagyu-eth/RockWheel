@@ -551,9 +551,8 @@ def np_pictures():
     light, dark = zip(*(small_star_look(c) for c in A.small_star_cells(SMALL_STAR)))
     write_bmp32(os.path.join(ART, 'Small Star.bmp'), list(light))
     write_bmp32(os.path.join(DARK_ART, 'Small Star.bmp'), list(dark))
-    if VIEWS:
-        view_pictures()
-        dark_view_pictures()
+    view_pictures()
+    dark_view_pictures()
 
 
 def sign_frames(path):
@@ -599,8 +598,8 @@ def sign_size(name='Shuffle Icon.bmp', frames=1):
 # at (60, 32) in a frame of a pixel; the lyrics' title centred in Bold 15 on row
 # 43, their lines in Inter SemiBold from x 8, the first's baseline on row 73, 20
 # apart, the scrollbar from x 309 under the title bar; the stars 33 x 31 from x
-# 74, 35 apart, on rows 173-203. The iPod photo's skins keep the one view.
-VIEWS = True
+# 74, 35 apart, on rows 173-203. The iPod photo's skins have the same views at
+# their places there (use_photo()).
 TIMES = 'times'                           # the times' viewports' label
 VOL_X0, VOL_X1 = 26, 285
 VOL_LEFT_XY, VOL_RIGHT_XY = (9, 184), (289, 183)
@@ -614,6 +613,7 @@ LYRICS_TITLE_BASE = 43
 # to row 208 (cover_palette.c's BAR_HEIGHT and BAR_REFLECTION from the bar's top)
 MASK_ROWS = max(len(END_ROWS), 14 + 9)
 LYRICS_BAR = (309, BAR, 11, H - BAR)
+# the stars' top row is ui_theme.c's UI_METRIC_NP_STRIP_TOP, where the bar's views' slide starts
 STARS_XY, STAR_PITCH, STAR_CELL = (74, 173), 35, (33, 31)
 # the speed view's tortoise and hare, their middles in the speakers' places
 # (the accepted page's), and the top of Normal's mark under the bar
@@ -775,8 +775,17 @@ def mode_line():
     return ('%?mw<' + normal +
             '|%s%%Vd(scrub)%%Vd(%s)%%?kk<|%s|%s>' % (info, TIMES, hints, hints) +
             '|%?C<%Vd(bigart)|' + normal + '>' +
-            '|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)|' + info_vd(False) + '%Vd(rating)|' + info +
-            '%Vd(speed)>')
+            '|%Vd(lyrics)%Vd(lyricsbar)%Vd(lyrtitle)' + ('%Vd(lyrmask)' if lyrics_mask() else '') +
+            '|' + info_vd(False) + '%Vd(rating)|' + info + '%Vd(speed)>')
+
+
+def lyrics_mask():
+    """the track's right end in the backdrop beside the lyrics, between
+    their viewport and their scrollbar's, which neither covers: (x, w), or
+    None where their viewport covers it (the Video's)"""
+    x0, x1 = LYRICS_RIGHT + 1, TRACK_X1 + 1
+    assert x1 < LYRICS_BAR[0]
+    return (x0, x1 - x0 + 1) if x0 <= x1 else None
 
 
 def centred_vp(label, base):
@@ -836,6 +845,10 @@ def view_lines():
         width = TEXT.advance('-' + form) - TEXT.ink('-')[0] - zero_rb
         lines += ['%%Vl(hr%d,%d,%d,%d,%d,-)' % (i, TRACK_X1 - width + 1 - HINT_GAP - HINT_W,
                                                NP_TIMES - HINT_H + 1, HINT_W, HINT_H), '%?pr<%xd(Zb)|%xd(Zb)>']
+    # the longest times' hints clear of each other, on the photo's narrower line too
+    form = TIME_FORMS[-1][0]
+    assert TRACK_X0 + TEXT.advance(form) - zero_lb - zero_rb + HINT_GAP + HINT_W <= \
+        TRACK_X1 - (TEXT.advance('-' + form) - TEXT.ink('-')[0] - zero_rb) - HINT_GAP - HINT_W
     lines += ['%%Vl(hlr,%d,%d,%d,%d,-)' % (TRACK_X0, NP_TIMES - HINT_H + 1, HINT_W, HINT_H),
               '%?pc<%xd(Za)|%xd(Za)>',
               '%%Vl(hrr,%d,%d,%d,%d,-)' % (TRACK_X1 - HINT_W + 1, NP_TIMES - HINT_H + 1, HINT_W, HINT_H),
@@ -855,7 +868,8 @@ def view_lines():
     w = LYRICS_RIGHT - LYRICS_X + 1
     h = LYRICS_ROWS * LYRICS_PITCH
     top = LYRICS_BASE - (text.f.ascent - 1)
-    assert top + h <= H and LYRICS_RIGHT < LYRICS_BAR[0] and LYRICS_X < sx - 1 and LYRICS_RIGHT > TRACK_X1 + 1
+    assert top + h <= H and LYRICS_RIGHT < LYRICS_BAR[0] and LYRICS_X < sx - 1
+    assert top <= sy - 1 and top + h >= TRACK_Y + MASK_ROWS
     lines += ['# the lyrics, which the firmware draws into the viewport "lyrics" (lyrics.c), white over',
               '# the backdrop\'s cover frame and track; its scrollbar in "lyricsbar"; the title over them,',
               '# with an explicit song\'s badge after it (%iE), centred with it',
@@ -865,6 +879,11 @@ def view_lines():
               '%%Vl(lyrics,%d,%d,%d,%d,3)%%Vf(000000)%%Vb(FFFFFF)' % (LYRICS_X, top, w, h),
               '%%dr(0,0,%d,%d,%s)' % (w, h, WHITE),
               '%%Vl(lyricsbar,%d,%d,%d,%d,-)' % LYRICS_BAR]
+    if lyrics_mask():
+        mx, mw = lyrics_mask()
+        lines += ['# white over the track\'s right end, between the lyrics and their scrollbar',
+                  '%%Vl(lyrmask,%d,%d,%d,%d,-)' % (mx, TRACK_Y, mw, MASK_ROWS),
+                  '%%dr(0,0,%d,%d,%s)' % (mw, MASK_ROWS, WHITE)]
     # the rating
     cw, ch = STAR_CELL
     x0, y0 = STARS_XY
@@ -995,14 +1014,11 @@ def wps():
              '# the artist and the album, the bar and its times, under the title bar',
              '%wd',
              '%X(Now Playing.bmp)',
-             '%%Fl(2,%s.fnt)' % LEVEL_FONT]
-    if VIEWS:
-        lines += ['%%Fl(3,%s.fnt)' % LYRICS_FONT, '%%Fl(4,%s.fnt)' % LYRICS_TITLE_FONT,
-                  '# the views Select cycles through (%mw): normal, the scrubber, the large cover, the',
-                  '# lyrics, the rating, and the speed; in the normal one the volume as it changes',
-                  mode_line()]
-    else:
-        lines.append(info_vd() + '%Vd(pb)')
+             '%%Fl(2,%s.fnt)' % LEVEL_FONT,
+             '%%Fl(3,%s.fnt)' % LYRICS_FONT, '%%Fl(4,%s.fnt)' % LYRICS_TITLE_FONT,
+             '# the views Select cycles through (%mw): normal, the scrubber, the large cover, the',
+             '# lyrics, the rating, and the speed; in the normal one the volume as it changes',
+             mode_line()]
     lines += bar_lines('%?LK<' + TIME + '|%Sx(Now Playing)>')
     x, y, s = NP_COVER
     lines += ['# the cover in its frame of a pixel; a song without a cover has neither',
@@ -1024,8 +1040,7 @@ def wps():
               '%%Vl(%s,%d,%d,%d,%d,1)%%Vf(000000)' % (TIMES, right - TIMES_W + 1, NP_TIMES - (TEXT.f.ascent - 1),
                                                       TIMES_W, TEXT.f.height),
               '%ar-%pr']
-    if VIEWS:
-        lines += view_lines()
+    lines += view_lines()
     return '\n'.join(lines) + '\n'
 
 
@@ -1431,13 +1446,17 @@ def use_photo():
     Classic's photo shuffle and repeat glyphs, their 85 % of the Video's,
     the shuffle one ending at the track's end. Without a cover the lines
     from x 23 to 207; with the small stars, 10 px at a pitch of 12, the
-    lines at the font's height apart. Its Now Playing has the one view
-    (VIEWS). The radio's LCD 8 rows lower than iClassic's there, under the
-    taller title bar"""
+    lines at the font's height apart. Select goes through the Video's views,
+    their glyphs, bars and large stars as they are, their places again at
+    about 0.7 of the Video's distances. The radio's LCD 8 rows lower than
+    iClassic's there, under the taller title bar"""
     global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TITLE_DY, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
-    global NP_TIMES, TIMES_W, SHUFFLE_XY, SIGN_SRC, VIEWS, TIMES
+    global NP_TIMES, TIMES_W, SHUFFLE_XY, SIGN_SRC
     global NP_TEXT_X_NOART, NP_RIGHT_NOART, NP_PITCH_STARS, SMALL_STAR, SMALL_PITCH, SMALL_GAP, RADIO_DY
+    global VOL_X0, VOL_X1, VOL_LEFT_XY, VOL_RIGHT_XY, BIG_COVER, LYRICS_FONT, LYRICS_TITLE_FONT
+    global LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS, LYRICS_PITCH, LYRICS_TITLE_BASE, LYRICS_BAR
+    global STARS_XY, SLOWER_MID, FASTER_MID, NORMAL_Y, HINT_GAP
     ROOT = os.path.join(HERE, '..', 'Classic-5G', '220x176', '.rockbox')
     WPS = os.path.join(ROOT, 'wps')
     ART = os.path.join(WPS, NAME)
@@ -1462,7 +1481,31 @@ def use_photo():
     SIGN_SRC = os.path.join(HERE, '..', 'iClassic-Square', '220x176', '.rockbox', 'wps', 'iClassic-Square')
     sw, sh = sign_size()
     SHUFFLE_XY = (TRACK_X1 + 1 - sw, NP_COUNT[1] - 13)
-    VIEWS, TIMES = False, 'pb'
+    # Now Playing's views (view_lines()): the speakers' ink 4 px past the
+    # progress bar's light ends and 3 px from the volume's, both centred on
+    # the track's rows; the large cover 140 px in its frame, 5 rows under the
+    # title bar and over the screen's foot; the lyrics' title in Bold 14 (no
+    # smaller RockWheel Sans Bold), its capitals 6 rows under the bar, their
+    # lines in Inter SemiBold 15 (the stand-in of the second lines) from x 6,
+    # the first's capitals 13 rows under the title's, eight at the font's
+    # height (UI_METRIC_LYRICS_PITCH 0 there: 0.7 of the Video's 20 is less),
+    # 3 px from the scrollbar, the lists' width, at the right edge; the stars
+    # centred on the track as the Video's, their top 9 rows over it; the
+    # tortoise and the hare in the speakers' places, Normal's mark on the row
+    # under the bar's shadow, a row over the value's capitals; the hints 6 px
+    # from the times
+    VOL_X0, VOL_X1 = 22, 189
+    VOL_LEFT_XY, VOL_RIGHT_XY = (6, 132), (192, 131)
+    BIG_COVER = (40, 30, 140)
+    LYRICS_FONT, LYRICS_TITLE_FONT = '15-Inter-SemiBold', TITLE_FONT
+    LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS = 6, 205, 61, 8
+    LYRICS_PITCH = Font(LYRICS_FONT).f.height
+    LYRICS_TITLE_BASE = 39
+    LYRICS_BAR = (W - 11, BAR, 11, H - BAR)
+    STARS_XY = (24, 125)
+    SLOWER_MID, FASTER_MID = (12, 141), (202, 141)
+    NORMAL_Y = TRACK_Y + len(END_ROWS)
+    HINT_GAP = 6
     RADIO_DY = BAR - 16
 
 
