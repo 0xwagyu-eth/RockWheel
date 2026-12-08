@@ -1886,7 +1886,8 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
 #endif
         /* not while PCM plays (the mixer's tail of silence after a pause, a
            plugin's sound), nor while the disk is in use: a transfer that began
-           at 30 MHz isn't boosted (ata-pp5020.c); and again after a refused
+           at 30 MHz isn't boosted (ata-pp5020.c; the Video's holds 30 MHz to
+           its end, the photo's doesn't); and again after a refused
            power-off */
         sleep_set_clock(sleep_lower_clock && !pcm_is_playing()
                         && !storage_disk_is_active());

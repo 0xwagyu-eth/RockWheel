@@ -35,19 +35,41 @@ long cpu_frequency SHAREDBSS_ATTR = CPU_FREQ;
 
 #ifdef HAVE_ADJUSTABLE_CPU_FREQ
 static int boost_counter SHAREDBSS_ATTR = 0;
+/* The lowest clock unboosted, asked for by each with a flag of its own, so
+   that none ends another's: cpu_idle, the radio's (and USB's on targets
+   without the USB stack); cpu_sleep, the iPod's sleep's (powermgmt.c);
+   cpu_lcd, the Video's LCD's while it sleeps (lcd-video.c). Not a count:
+   the radio asks again at each pass of its loop and ends it once
+   (radio.c), which would leave a count up for good. */
 static bool cpu_idle SHAREDBSS_ATTR = false;
-/* the sleep's, apart from cpu_idle (the radio's; and USB's on targets without
-   the USB stack): neither ends the other's */
 static bool cpu_sleep SHAREDBSS_ATTR = false;
+static bool cpu_lcd SHAREDBSS_ATTR = false;
+/* cpu_hold_normal()'s holds up */
+static unsigned int normal_holds SHAREDBSS_ATTR = 0;
 
 bool cpu_unboosted_is_low(void)
 {
-    return cpu_idle || cpu_sleep;
+    return cpu_idle || cpu_sleep || cpu_lcd;
 }
 
 static long unboosted_frequency(void)
 {
-    return cpu_unboosted_is_low() ? CPUFREQ_DEFAULT : CPUFREQ_NORMAL;
+    return cpu_unboosted_is_low() && !normal_holds ? CPUFREQ_DEFAULT
+                                                   : CPUFREQ_NORMAL;
+}
+
+/* Unboosted, to the clock the requests and holds say, under the lock; left
+   alone if it is that already: on PP502x each setting stops the other core
+   for the switch, and one on the PLL sets it again and waits for its lock,
+   which every disk transfer would pay for (cpu_hold_normal()) */
+static void unboosted_apply(void)
+{
+    if (boost_counter == 0)
+    {
+        const long frequency = unboosted_frequency();
+        if (cpu_frequency != frequency)
+            set_cpu_frequency(frequency);
+    }
 }
 
 int get_cpu_boost_counter(void)
@@ -364,6 +386,31 @@ void cpu_sleep_mode(bool on_off)
     cpu_sleep = on_off;
     if (boost_counter == 0)
         set_cpu_frequency(unboosted_frequency());
+
+    cpu_boost_unlock();
+}
+
+void cpu_lcd_sleep_mode(bool on_off)
+{
+    if (!cpu_boost_lock())
+        return;
+
+    cpu_lcd = on_off;
+    unboosted_apply();
+
+    cpu_boost_unlock();
+}
+
+void cpu_hold_normal(bool on_off)
+{
+    if (!cpu_boost_lock())
+        return;
+
+    if (on_off)
+        normal_holds++;
+    else if (normal_holds > 0)
+        normal_holds--;
+    unboosted_apply();
 
     cpu_boost_unlock();
 }

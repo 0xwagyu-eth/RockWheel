@@ -133,6 +133,13 @@ unsigned flash_vmcs_length;
    greys. */
 static bool panel_model2;
 
+#ifdef HAVE_LCD_SLEEP_LOW_CLOCK
+/* The low clock asked for by lcd_sleep(), until lcd_awake() ends it: only
+   that one, not the ROLO boot's wake (lcd_init_device()), which comes before
+   any request */
+static bool lcd_clock_low;
+#endif
+
 #define ROM_BASE        0x20000000
 #define ROM_ID(a,b,c,d) (unsigned int)(  ((unsigned int)(d))        | \
                                         (((unsigned int)(c)) << 8)  | \
@@ -841,6 +848,15 @@ void lcd_awake(void)
         if (sleepwait > 0 && sleepwait < HZ/20)
             sleep(sleepwait);
 
+#ifdef HAVE_LCD_SLEEP_LOW_CLOCK
+        /* on the PLL again before the vmcs's upload, which goes as fast as
+           before, and the UI's first frames */
+        if (lcd_clock_low)
+        {
+            lcd_clock_low = false;
+            cpu_lcd_sleep_mode(false);
+        }
+#endif
         bcm_init(false);
 
         /* Start the first LCD update, which also initializes the LCD */
@@ -866,7 +882,9 @@ void lcd_awake(void)
    wake the hang cut short left the BCM in, as from off it boots the same
    way each time, then kept off 50 ms as lcd_awake() keeps it. The first
    update, which also starts the panel, is waited for as lcd_awake() waits
-   for it, so that the light shows no white. */
+   for it, so that the light shows no white. The LCD's low clock is left
+   asked for: the HANG screen has set 24 MHz already (panic.c), and only a
+   restart ends it. */
 void lcd_awake_crash(void)
 {
     if (lcd_state.display_on || flash_vmcs_length == 0)
@@ -907,6 +925,19 @@ void lcd_sleep(void)
 
         tick_remove_task(&lcd_tick);
         bcm_powerdown();
+
+#ifdef HAVE_LCD_SLEEP_LOW_CLOCK
+        /* With nothing to draw, unboosted time runs at 24 MHz with the PLL
+           off (from PodBox, 1f959ac3e). Nothing heard depends on the PLL:
+           the codec is the I2S master, on the 24 MHz crystal's clock
+           (wmcodec-pp.c), and the UART and timers run from the crystal too.
+           A boost relocks the PLL first. A DMA transfer begun meanwhile is
+           boosted, and one going on now keeps at least 30 MHz until it ends
+           (ata-pp5020.c). The iPod's sleep and the radio ask for the same
+           clock with flags of their own: neither ends this one. */
+        lcd_clock_low = true;
+        cpu_lcd_sleep_mode(true);
+#endif
 
         /* Remember time to ensure BCM stays off for >= 50 ms */
         lcd_state.update_timeout = current_tick;

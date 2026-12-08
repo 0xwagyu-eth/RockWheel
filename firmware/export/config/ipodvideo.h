@@ -137,6 +137,12 @@
 #define HAVE_LCD_SLEEP_SETTING
 /* The same code may also be used when shutting down the iPod */
 #define HAVE_LCD_SHUTDOWN
+#ifndef SIMULATOR
+/* While the LCD sleeps the CPU runs at 24 MHz unboosted, the PLL off,
+   instead of at 30 MHz on it (lcd-video.c); a DMA transfer the disk driver
+   doesn't boost holds it at 30 MHz at least until it ends (ata-pp5020.c) */
+#define HAVE_LCD_SLEEP_LOW_CLOCK
+#endif
 #endif
 
 /* We can fade the backlight by using PWM */
