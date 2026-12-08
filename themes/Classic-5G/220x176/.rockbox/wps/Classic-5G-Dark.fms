@@ -41,6 +41,8 @@
 %ny(-3)%nx%ac%Sx(Radio)
 %Vl(tn6,99,0,22,15,1)%Vf(F2F2F6)
 %ny(-3)%nx%ac%Sx(Radio)
+%Vl(level,139,0,48,15,2)%Vf(F2F2F6)
+%ny(-2)%aR%?bl<|%bl%%>
 %xl(N,Status Night.bmp,0,0)
 %Vl(n,173,1,13,14,-)
 %xd(N)
@@ -58,8 +60,6 @@
 %xd(N)
 %Vl(n6,134,1,13,14,-)
 %xd(N)
-%Vl(level,139,0,48,15,2)%Vf(F2F2F6)
-%ny(-2)%aR%?bl<|%bl%%>
 %xl(B,Status Battery.bmp,0,0,23)
 %V(188,2,25,13,-)
 %?bp<%?bc<%xd(Bv)|%xd(Bw)>|%?bl<%xd(Ba)|%xd(Ba)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bu)|%xd(Bu)>>

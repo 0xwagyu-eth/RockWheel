@@ -42,6 +42,8 @@
 %ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%Sx(Now Playing)>
 %Vl(tn6,99,0,122,24,1)%Vf(000000)
 %ny(-1)%nx%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%Sx(Now Playing)>
+%Vl(level,239,1,48,19,2)%Vf(000000)
+%aR%?bl<|%bl%%>
 %xl(N,Status Night.bmp,0,0)
 %Vl(n,273,4,13,14,-)
 %xd(N)
@@ -59,8 +61,6 @@
 %xd(N)
 %Vl(n6,234,4,13,14,-)
 %xd(N)
-%Vl(level,239,1,48,19,2)%Vf(000000)
-%aR%?bl<|%bl%%>
 %xl(B,Status Battery.bmp,0,0,23)
 %V(288,5,25,13,-)
 %?bp<%?bc<%xd(Bv)|%xd(Bw)>|%?bl<%xd(Ba)|%xd(Ba)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bu)|%xd(Bu)>>

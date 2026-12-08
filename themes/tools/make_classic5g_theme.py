@@ -450,12 +450,6 @@ def bar_lines(title, radio=False):
         lines += ['%%Vl(t%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, TITLE_H), line]
         x, w = title_vp(moon_x - MOON_GAP)
         lines += ['%%Vl(tn%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, TITLE_H), line]
-    lines.append('%xl(N,Status Night.bmp,0,0)')
-    moon_y = MOON_MIDDLE - MOON.shape[0] // 2
-    for i in [None] + list(range(len(runs))):
-        sfx = '' if i is None else str(i)
-        right, moon_x = layout(i)
-        lines += ['%%Vl(n%s,%d,%d,%d,%d,-)' % (sfx, moon_x, moon_y, MOON.shape[1], MOON.shape[0]), '%xd(N)']
     # the level: right-aligned in its viewport, whose right end puts the
     # "%" ink 3 px before the battery; the digits' ink in the middle of the
     # battery's body (its frame's 12 rows, 5-16): rows 6-15, the baseline 15;
@@ -467,6 +461,14 @@ def bar_lines(title, radio=False):
     level_h = min(LEVEL.f.height + level_dy, BAR - 1 - (level_y - level_dy)) if level_dy else LEVEL.f.height
     lines += ['%%Vl(level,%d,%d,%d,%d,2)%%Vf(000000)' % (vp_right - 47, level_y - level_dy, 48, level_h),
               ('%%ny(%d)' % level_dy if level_dy else '') + '%aR%?bl<|%bl%%>']
+    # the moon after the level: the level's viewport reaches under the moon's,
+    # and a viewport is cleared as it is drawn whole, its line on each update
+    lines.append('%xl(N,Status Night.bmp,0,0)')
+    moon_y = MOON_MIDDLE - MOON.shape[0] // 2
+    for i in [None] + list(range(len(runs))):
+        sfx = '' if i is None else str(i)
+        right, moon_x = layout(i)
+        lines += ['%%Vl(n%s,%d,%d,%d,%d,-)' % (sfx, moon_x, moon_y, MOON.shape[1], MOON.shape[0]), '%xd(N)']
     bh, bw = BATTERY_FRAMES[0].shape[:2]
     lines += ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES),
               '%%V(%d,%d,%d,%d,-)' % (BATT_XY[0], BATT_XY[1], bw, bh),
