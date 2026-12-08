@@ -123,6 +123,10 @@ void wheel_send_events(bool send);
 /* how long the wheel has been without a finger, 0 while it has one; with Hold
    on, as if for ever */
 long button_wheel_untouched_ticks(void);
+/* A finger on the wheel, its sensor on, and its last reading recent enough
+   for a lift not to have been lost: the backlight's time doesn't run, and
+   counts from the lift (backlight.c, button-clickwheel.c) */
+bool button_wheel_holds_light(void);
 #endif
 
 #ifdef HAVE_WHEEL_ACCELERATION

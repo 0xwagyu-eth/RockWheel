@@ -27,6 +27,7 @@
 #define wheel_status                 real_wheel_status
 #define wheel_send_events            real_wheel_send_events
 #define button_wheel_untouched_ticks real_button_wheel_untouched_ticks
+#define button_wheel_holds_light     real_button_wheel_holds_light
 #define button_wheel_state           real_button_wheel_state
 #define test_wheel_config            real_test_wheel_config
 #define button_wheel_sensitivity     real_button_wheel_sensitivity

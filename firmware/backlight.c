@@ -907,8 +907,14 @@ static void backlight_timeout_handler(void)
 {
     if(backlight_timer > 0)
     {
-        /* held, it stays lit as it is */
-        if (!keep_on_held())
+        /* held, it stays lit as it is; and while a finger rests on the click
+           wheel, which sends nothing while it stays still: lit by its last
+           reading, the light's time counts from the lift */
+        if (!keep_on_held()
+#ifdef HAVE_WHEEL_POSITION
+            && !button_wheel_holds_light()
+#endif
+           )
         {
             backlight_timer -= BACKLIGHT_THREAD_TIMEOUT;
             if(backlight_timer <= 0)
@@ -1053,13 +1059,13 @@ void backlight_close(void)
 
 /* An ON lights the light by its settings as they are then, with a whole
    timeout, so one just behind another adds nothing. The wheel posts one for
-   each of its packets while it's touched and lit, or touched 300 ms without a
-   press, and another as it steps. Folded at the head alone, they would pile
-   up behind any other event not yet read, and the full queue would drop that
-   one as its oldest (queue_make_room()): a brightness, a USB connection the
-   thread must acknowledge, a power-off's lock or its unlock. Folded at the
-   tail too, an ON is queued only behind another kind of event, or into an
-   empty queue. */
+   each of its packets while it's touched and lit, or, in a touch begun dark,
+   touched 300 ms without a press, and another as it steps. Folded at the head
+   alone, they would pile up behind any other event not yet read, and the full
+   queue would drop that one as its oldest (queue_make_room()): a brightness,
+   a USB connection the thread must acknowledge, a power-off's lock or its
+   unlock. Folded at the tail too, an ON is queued only behind another kind of
+   event, or into an empty queue. */
 static void backlight_post_on(void)
 {
     queue_remove_from_head(&backlight_queue, BACKLIGHT_ON);

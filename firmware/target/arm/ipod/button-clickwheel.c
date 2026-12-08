@@ -140,10 +140,27 @@ static void opto_i2c_init(void)
    once the finger has stayed a moment without pressing a button: Play and
    ⏮/⏭, which work without looking, are pressed on the ring itself, and their
    touch lit the screen before the press came, or as ⏭ was held. A button that
-   lights it does so itself (button_tick). */
+   lights it does so itself (button_tick). Staying lights it once in a touch:
+   a finger whose readings found the light on, or that lit it, and that is
+   still on the wheel as the light goes out, past WHEEL_REST_LIGHT_TICKS or
+   turned off (the iPod's sleep, a plugin), keeps it out until it turns a
+   step or is lifted and put back. On the classic the light went out under a
+   still finger and came on again at once: a reading of the finger came just
+   after */
 #define TOUCH_LIGHT_USEC 300000
 static unsigned long touch_since_usec;
 static bool touch_play; /* a button was pressed in this touch */
+static bool touch_lit;  /* a reading found the light on, or lit it */
+
+/* A finger on the wheel holds the light lit (button_wheel_holds_light()),
+   and the light's time counts from its lift. The controller sends no reading
+   while the finger stays still, so the finger is there as the last reading
+   said; a lift that was lost would hold the light for ever, so only this long
+   after the last reading of a finger, well past a thumb's rest while the
+   screen is read. Then the light goes out by its time, and stays out as
+   above */
+#define WHEEL_REST_LIGHT_TICKS (5 * 60 * HZ)
+static uint32_t touch_tick; /* the last reading of a finger */
 
 static inline int ipod_4g_button_read(void)
 {
@@ -174,6 +191,7 @@ static inline int ipod_4g_button_read(void)
             if (wheel_packet_touched(status))
             {
                 unsigned long usec = USEC_TIMER;
+                const bool lit = is_backlight_on(false);
                 
                 /* Highest wheel = 0x5F, clockwise increases */
                 whl = wheel_packet_position(status);
@@ -182,15 +200,20 @@ static inline int ipod_4g_button_read(void)
                 {
                     touch_since_usec = usec;
                     touch_play = false;
+                    touch_lit = false;
                 }
                 if (btn)
                     touch_play = true;
+                touch_tick = current_tick;
                 /* switch on backlight (again), reset power-off timer; on Now
                    Playing, as Wake Screen may have it, not with the volume */
-                if (is_backlight_on(false)
-                    || (!touch_play && !button_dark_wheel()
+                if (lit
+                    || (!touch_lit && !touch_play && !button_dark_wheel()
                         && TIME_AFTER(usec, touch_since_usec + TOUCH_LIGHT_USEC)))
+                {
                     backlight_on();
+                    touch_lit = true;
+                }
                 reset_poweroff_timer();
 
                 in.usec = usec;
@@ -228,7 +251,10 @@ static inline int ipod_4g_button_read(void)
             {
                 /* turned: it's to be seen */
                 if (!button_dark_wheel() || is_backlight_on(false))
+                {
                     backlight_on();
+                    touch_lit = true;
+                }
                 if (ev.post)
                     button_queue_post((ev.direction > 0 ? BUTTON_SCROLL_FWD
                                                         : BUTTON_SCROLL_BACK)
@@ -294,6 +320,15 @@ long button_wheel_untouched_ticks(void)
     if (button_hold())
         return LONG_MAX;
     return wheel.touched ? 0 : (long)((uint32_t)current_tick - wheel.untouch_tick);
+}
+
+bool button_wheel_holds_light(void)
+{
+    /* the sensor off, as above: Hold lifts the finger (button_read_device()) */
+    if (button_hold())
+        return false;
+    return wheel.touched
+           && (uint32_t)current_tick - touch_tick < WHEEL_REST_LIGHT_TICKS;
 }
 #endif
 
