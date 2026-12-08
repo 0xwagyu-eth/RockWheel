@@ -1309,6 +1309,239 @@ static void make_fill_palette(struct cover_palette *palette, uint32_t colour, bo
     }
 }
 
+/* Fill's ground is the cover's own colour, which on many covers (about a
+   quarter of those measured) is that of their edge: the cover's outline is
+   lost in it. The cover's ring as Now Playing draws it, 3 pixels of 136 (2
+   of the photo's 96), is set against the ground as the screen shows it, and
+   where half of the ring or more is within RING_CLOSE of it by CIE76
+   (CIEDE2000 10 says the same of 96 % of the covers measured) the ground
+   keeps its hue and saturation and is moved in lightness until it stands
+   GROUND_AWAY off that close part of the ring: darker, or lighter on a dark
+   ground. Worked out once for a palette, as the cover's colours are made,
+   so the rest of an album keeps it; in CIELAB in fixed point: L*, a* and b*
+   by LAB_ONE */
+#define LAB_ONE     16
+#define RING_CLOSE  13
+#define GROUND_AWAY 20
+#define GROUND_DARK 30 /* the ground's L* under which it is made lighter */
+
+struct lab
+{
+    int l, a, b;
+};
+
+/* sRGB's levels as light, out of 32768 */
+static const uint16_t srgb_linear[256] =
+{
+    0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 99, 110,
+    120, 132, 144, 157, 170, 184, 198, 213, 229, 246, 263, 281,
+    299, 319, 338, 359, 381, 403, 425, 449, 473, 498, 524, 551,
+    578, 606, 635, 665, 695, 727, 759, 792, 825, 860, 895, 931,
+    969, 1006, 1045, 1085, 1125, 1167, 1209, 1252, 1296, 1341, 1386, 1433,
+    1481, 1529, 1578, 1629, 1680, 1732, 1785, 1839, 1894, 1950, 2007, 2065,
+    2123, 2183, 2244, 2306, 2368, 2432, 2496, 2562, 2629, 2696, 2765, 2834,
+    2905, 2977, 3049, 3123, 3198, 3273, 3350, 3428, 3507, 3587, 3668, 3750,
+    3833, 3917, 4002, 4089, 4176, 4264, 4354, 4444, 4536, 4629, 4723, 4818,
+    4914, 5011, 5109, 5209, 5309, 5411, 5514, 5618, 5723, 5829, 5936, 6045,
+    6155, 6265, 6377, 6490, 6605, 6720, 6837, 6954, 7073, 7193, 7315, 7437,
+    7561, 7686, 7812, 7939, 8068, 8197, 8328, 8460, 8593, 8728, 8864, 9001,
+    9139, 9278, 9419, 9561, 9704, 9848, 9994, 10141, 10289, 10438, 10589, 10741,
+    10894, 11048, 11204, 11361, 11519, 11679, 11839, 12001, 12165, 12329, 12495, 12663,
+    12831, 13001, 13172, 13344, 13518, 13693, 13870, 14047, 14226, 14407, 14588, 14771,
+    14956, 15141, 15328, 15517, 15706, 15897, 16090, 16284, 16479, 16675, 16873, 17072,
+    17273, 17474, 17678, 17882, 18088, 18296, 18504, 18715, 18926, 19139, 19353, 19569,
+    19786, 20005, 20225, 20446, 20669, 20893, 21118, 21345, 21574, 21803, 22035, 22267,
+    22501, 22737, 22974, 23212, 23452, 23693, 23936, 24180, 24425, 24672, 24921, 25171,
+    25422, 25675, 25929, 26185, 26442, 26701, 26961, 27223, 27486, 27750, 28016, 28284,
+    28553, 28823, 29095, 29369, 29644, 29920, 30198, 30478, 30759, 31041, 31325, 31611,
+    31898, 32186, 32476, 32768,
+};
+
+/* CIELAB's f(t), out of 16384, of t at every 512th from 0 to 1 */
+static const uint16_t lab_f_table[513] =
+{
+    2260, 2509, 2758, 3007, 3257, 3502, 3721, 3918, 4096, 4260, 4412, 4555,
+    4689, 4816, 4936, 5051, 5161, 5266, 5367, 5465, 5559, 5650, 5739, 5824,
+    5907, 5988, 6067, 6144, 6219, 6292, 6364, 6434, 6502, 6569, 6635, 6699,
+    6762, 6824, 6885, 6945, 7004, 7062, 7119, 7175, 7230, 7285, 7338, 7391,
+    7443, 7494, 7545, 7595, 7644, 7693, 7741, 7788, 7835, 7882, 7928, 7973,
+    8018, 8062, 8106, 8149, 8192, 8234, 8276, 8318, 8359, 8400, 8440, 8480,
+    8520, 8559, 8598, 8637, 8675, 8713, 8750, 8788, 8825, 8861, 8897, 8934,
+    8969, 9005, 9040, 9075, 9109, 9144, 9178, 9212, 9245, 9279, 9312, 9345,
+    9377, 9410, 9442, 9474, 9506, 9538, 9569, 9600, 9631, 9662, 9692, 9723,
+    9753, 9783, 9813, 9842, 9872, 9901, 9930, 9959, 9988, 10017, 10045, 10073,
+    10102, 10130, 10157, 10185, 10213, 10240, 10267, 10294, 10321, 10348, 10375, 10401,
+    10428, 10454, 10480, 10506, 10532, 10558, 10583, 10609, 10634, 10659, 10685, 10710,
+    10735, 10759, 10784, 10809, 10833, 10857, 10882, 10906, 10930, 10954, 10978, 11001,
+    11025, 11048, 11072, 11095, 11118, 11141, 11164, 11187, 11210, 11233, 11256, 11278,
+    11301, 11323, 11345, 11367, 11390, 11412, 11434, 11455, 11477, 11499, 11520, 11542,
+    11563, 11585, 11606, 11627, 11648, 11670, 11691, 11711, 11732, 11753, 11774, 11794,
+    11815, 11835, 11856, 11876, 11896, 11917, 11937, 11957, 11977, 11997, 12017, 12036,
+    12056, 12076, 12095, 12115, 12134, 12154, 12173, 12192, 12212, 12231, 12250, 12269,
+    12288, 12307, 12326, 12345, 12363, 12382, 12401, 12419, 12438, 12456, 12475, 12493,
+    12511, 12530, 12548, 12566, 12584, 12602, 12620, 12638, 12656, 12674, 12692, 12710,
+    12727, 12745, 12762, 12780, 12798, 12815, 12832, 12850, 12867, 12884, 12902, 12919,
+    12936, 12953, 12970, 12987, 13004, 13021, 13038, 13055, 13071, 13088, 13105, 13121,
+    13138, 13155, 13171, 13188, 13204, 13220, 13237, 13253, 13269, 13286, 13302, 13318,
+    13334, 13350, 13366, 13382, 13398, 13414, 13430, 13446, 13462, 13478, 13493, 13509,
+    13525, 13540, 13556, 13571, 13587, 13603, 13618, 13633, 13649, 13664, 13679, 13695,
+    13710, 13725, 13740, 13756, 13771, 13786, 13801, 13816, 13831, 13846, 13861, 13876,
+    13890, 13905, 13920, 13935, 13950, 13964, 13979, 13994, 14008, 14023, 14037, 14052,
+    14066, 14081, 14095, 14110, 14124, 14138, 14153, 14167, 14181, 14195, 14209, 14224,
+    14238, 14252, 14266, 14280, 14294, 14308, 14322, 14336, 14350, 14364, 14378, 14392,
+    14405, 14419, 14433, 14447, 14460, 14474, 14488, 14501, 14515, 14528, 14542, 14556,
+    14569, 14583, 14596, 14609, 14623, 14636, 14650, 14663, 14676, 14689, 14703, 14716,
+    14729, 14742, 14755, 14769, 14782, 14795, 14808, 14821, 14834, 14847, 14860, 14873,
+    14886, 14899, 14912, 14925, 14937, 14950, 14963, 14976, 14989, 15001, 15014, 15027,
+    15039, 15052, 15065, 15077, 15090, 15102, 15115, 15127, 15140, 15152, 15165, 15177,
+    15190, 15202, 15215, 15227, 15239, 15252, 15264, 15276, 15288, 15301, 15313, 15325,
+    15337, 15349, 15362, 15374, 15386, 15398, 15410, 15422, 15434, 15446, 15458, 15470,
+    15482, 15494, 15506, 15518, 15530, 15541, 15553, 15565, 15577, 15589, 15600, 15612,
+    15624, 15636, 15647, 15659, 15671, 15682, 15694, 15706, 15717, 15729, 15740, 15752,
+    15763, 15775, 15786, 15798, 15809, 15821, 15832, 15844, 15855, 15866, 15878, 15889,
+    15901, 15912, 15923, 15934, 15946, 15957, 15968, 15979, 15991, 16002, 16013, 16024,
+    16035, 16046, 16058, 16069, 16080, 16091, 16102, 16113, 16124, 16135, 16146, 16157,
+    16168, 16179, 16190, 16201, 16212, 16222, 16233, 16244, 16255, 16266, 16277, 16287,
+    16298, 16309, 16320, 16330, 16341, 16352, 16363, 16373, 16384,
+};
+
+/* of t out of 32768, between the table's points */
+static int lab_f(int t)
+{
+    if (t >= 32768)
+        return lab_f_table[512];
+    const int i = t >> 6, part = t & 63;
+    return lab_f_table[i] + (((lab_f_table[i + 1] - lab_f_table[i]) * part) >> 6);
+}
+
+static void rgb_to_lab(const int rgb[3], struct lab *lab)
+{
+    const int r = srgb_linear[rgb[0]], g = srgb_linear[rgb[1]], b = srgb_linear[rgb[2]];
+    /* X, Y and Z, each of D65's white, out of 32768 */
+    const int fx = lab_f((1777 * r + 1541 * g + 778 * b) >> 12);
+    const int fy = lab_f((871 * r + 2929 * g + 296 * b) >> 12);
+    const int fz = lab_f((73 * r + 448 * g + 3575 * b) >> 12);
+    lab->l = ((116 * LAB_ONE * fy) >> 14) - 16 * LAB_ONE;
+    lab->a = (500 * LAB_ONE * (fx - fy)) >> 14;
+    lab->b = (200 * LAB_ONE * (fy - fz)) >> 14;
+}
+
+/* CIE76's distance squared, by LAB_ONE squared */
+static int lab_distance2(const struct lab *x, const struct lab *y)
+{
+    const int l = x->l - y->l, a = x->a - y->a, b = x->b - y->b;
+    return l * l + a * a + b * b;
+}
+
+/* Whether half of the cover's ring or more is close to the ground, and the
+   mean of that part. A pixel the same as the one before it, as along a plain
+   edge, is not worked out again */
+static bool ring_close(const fb_data *pixels, int width, int height,
+                       const struct lab *ground, struct lab *mean)
+{
+    const int ring = MAX(1, (MIN(width, height) * 3 + 68) / 136);
+    if (width <= 2 * ring || height <= 2 * ring)
+        return false;
+    int count = 0, close = 0, l = 0, a = 0, b = 0;
+    unsigned last = 0;
+    bool last_close = false;
+    struct lab lab = { 0, 0, 0 };
+    for (int y = 0; y < height; y++)
+    {
+        const fb_data *row = pixels + y * width;
+        const bool across = y < ring || y >= height - ring;
+        for (int x = 0; x < width; x++)
+        {
+            if (!across && x == ring)
+                x = width - ring;
+            const unsigned value = FB_UNPACK_SCALAR_LCD(row[x]);
+            if (!count || value != last)
+            {
+                const int rgb[3] = { RGB_UNPACK_RED(value), RGB_UNPACK_GREEN(value),
+                                     RGB_UNPACK_BLUE(value) };
+                last = value;
+                rgb_to_lab(rgb, &lab);
+                last_close = lab_distance2(&lab, ground)
+                             < RING_CLOSE * RING_CLOSE * LAB_ONE * LAB_ONE;
+            }
+            count++;
+            if (last_close)
+            {
+                close++;
+                l += lab.l;
+                a += lab.a;
+                b += lab.b;
+            }
+        }
+    }
+    if (close * 2 < count)
+        return false;
+    mean->l = l / close;
+    mean->a = a / close;
+    mean->b = b / close;
+    return true;
+}
+
+/* The ground's lightness moved a step of 10 of the 1000 at a time, its hue
+   and saturation kept, until it stands GROUND_AWAY off from it, or as near
+   black or white as a step goes */
+static void shade_ground(int rgb[3], const struct lab *from)
+{
+    struct lab lab;
+    int hsl[3], shade[3];
+    rgb_to_lab(rgb, &lab);
+    const int step = lab.l < GROUND_DARK * LAB_ONE ? 10 : -10;
+    rgb_to_hsl(rgb, hsl);
+    memcpy(shade, rgb, sizeof(shade));
+    for (int lightness = hsl[2] + step; lightness >= 0 && lightness <= 1000;
+         lightness += step)
+    {
+        hsl_to_rgb(hsl[0], hsl[1], lightness, shade);
+        rgb_to_lab(shade, &lab);
+        if (lab_distance2(&lab, from) >= GROUND_AWAY * GROUND_AWAY * LAB_ONE * LAB_ONE)
+            break;
+    }
+    memcpy(rgb, shade, sizeof(shade));
+}
+
+/* The cover's pixels as Now Playing draws them: the buffer's picture, or the
+   copy of the library's cover (skin_db_art_pixels()) */
+static const fb_data *cover_pixels(int art_handle, int *width, int *height)
+{
+    if (art_handle == COVER_ART_BY_COLOUR)
+        return skin_db_art_pixels(width, height);
+    struct bitmap *bmp;
+    if (art_handle < 0 || bufgetdata(art_handle, 0, (void *)&bmp) <= 0)
+        return NULL;
+    *width = bmp->width;
+    *height = bmp->height;
+    return (const fb_data *)bmp->data;
+}
+
+/* Fill's ground for the cover of that colour: the colour, or its shade where
+   the cover's ring is lost in it */
+static uint32_t fill_ground(uint32_t colour, int art_handle)
+{
+    int width, height;
+    const fb_data *pixels = cover_pixels(art_handle, &width, &height);
+    if (!pixels || width <= 0 || height <= 0)
+        return colour;
+    int rgb[3] = { (colour >> 16) & 0xff, (colour >> 8) & 0xff, colour & 0xff };
+    int shown[3];
+    struct lab ground, mean;
+    unpack_rgb(pack_nearest(rgb), shown);
+    rgb_to_lab(shown, &ground);
+    cpu_boost(true);
+    const bool close = ring_close(pixels, width, height, &ground, &mean);
+    if (close)
+        shade_ground(rgb, &mean);
+    cpu_boost(false);
+    if (!close)
+        return colour;
+    return (colour & COVER_COLOUR_GREY) | (uint32_t)rgb[0] << 16 | (uint32_t)rgb[1] << 8
+           | (uint32_t)rgb[2];
+}
+
 /* the saturation, of 1000, of the hue Whole Screen gives what has colour
    (hue_tint()) */
 #define SCREEN_ACCENT_SATURATION 598
@@ -1718,7 +1951,8 @@ bool cover_palette_update(int art_handle, uint32_t colour)
            the status line's too. A grey cover, and one nearly grey, leaves
            both as with Off.
            Fill: Classic's, all of it flat in the cover's own colour, a grey
-           one's too, the status line a shade of it */
+           one's too (or fill_ground()'s shade of it), the status line a
+           shade of it */
         palette_handle = art_handle;
         palette_colour = colour;
         if ((grey || tone_faint(colour)) && mode != COVER_COLOURS_FILL)
@@ -1727,7 +1961,7 @@ bool cover_palette_update(int art_handle, uint32_t colour)
         if (mode == COVER_COLOURS_FILL)
         {
             struct ui_theme_fill surfaces;
-            make_tone_fill_palette(&next, colour, grey, &surfaces);
+            make_tone_fill_palette(&next, fill_ground(colour, art_handle), grey, &surfaces);
             changed = !active || !tone_shown || memcmp(&next, &palette, sizeof(palette));
             palette = next;
             active = true;
@@ -1755,7 +1989,7 @@ bool cover_palette_update(int art_handle, uint32_t colour)
     }
     cpu_boost(true);
     if (mode == COVER_COLOURS_FILL)
-        make_fill_palette(&next, colour, grey);
+        make_fill_palette(&next, fill_ground(colour, art_handle), grey);
     else if (mode == COVER_COLOURS_SCREEN)
         make_screen_palette(&next, hsl[0], grey);
     else

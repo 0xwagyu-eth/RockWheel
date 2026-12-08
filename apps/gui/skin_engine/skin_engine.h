@@ -144,6 +144,12 @@ void skin_lyrics_head_draw(struct screen *display, struct viewport *clip, int dy
 bool skin_idle_clock(void);
 void skin_idle_clock_draw(struct screen *display, const char *time, int level);
 bool skin_art_colours_update(const struct wps_data *data);
+/* For those colours (cover_palette.c), the cover shown from the library
+   (COVER_ART_BY_COLOUR): the pixels of its copy that Now Playing's cover
+   draws, read now if they aren't yet, as that draw would next where the
+   theme draws it (a view without that cover still reads it, once a cover);
+   NULL if none */
+const fb_data *skin_db_art_pixels(int *width, int *height);
 /* Now Playing in its track's section, for Multicolor's colours
    (ui_theme_set_section()): true if they changed, and in a theme with a
    tone a cover's colours made on the old ground are to be made again */

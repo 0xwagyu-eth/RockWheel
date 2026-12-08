@@ -3524,6 +3524,24 @@ bool skin_art_colours_update(const struct wps_data *data)
     return cover_palette_update(handle, playback_current_cover_colour());
 }
 
+const fb_data *skin_db_art_pixels(int *width, int *height)
+{
+#if defined(ITUNESDB_HAVE_ART) && defined(AUDIO_FAST_SKIP_PREVIEW)
+    const struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    /* the copy skin_art_handle() has the cover drawn from */
+    if (data->playback_aa_slot < 0 || global_settings.album_art == AA_OFF
+        || !db_art_ready(data, 0, playback_current_aa_hid(data->playback_aa_slot)))
+        return NULL;
+    *width = kept_art[0].width;
+    *height = kept_art[0].height;
+    return kept_art[0].pixels;
+#else
+    (void)width;
+    (void)height;
+    return NULL;
+#endif
+}
+
 int skin_art_handle(const struct wps_data *data, int index, int handle)
 {
     if (data != skin_get_gwps(WPS, SCREEN_MAIN)->data)
