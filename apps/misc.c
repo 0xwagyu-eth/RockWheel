@@ -67,6 +67,7 @@
 #include "sound.h"
 #include "playlist.h"
 #include "after_album.h"
+#include "on_the_go.h"
 #include "yesno.h"
 #include "viewport.h"
 #include "list.h"
@@ -973,6 +974,8 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                returns to */
             backlight_keep_on_aside(true);
             gui_usb_screen_run(false, seqnum);
+            /* the computer may have changed On-The-Go */
+            otg_forget();
             hang_hold(HANG_HOLD_USB, false);
 #ifdef BOOTFILE
 #if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF)

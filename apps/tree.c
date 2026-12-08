@@ -1503,17 +1503,12 @@ void set_dirfilter(int l_dirfilter)
     *tc.dirfilter = l_dirfilter;
 }
 
-/* Selects a path + file and update tree context properly */
-static void set_current_file_ex(const char *path, const char *filename)
+/* The folder and file of a path + file in the tree context, the folder not
+   loaded: for one update_dir() loads next anyway, as the catalogue's, each
+   load of which walks its folders */
+static void set_current_path(const char *path, const char *filename)
 {
     int i;
-
-#ifdef HAVE_TAGCACHE
-    /* in ID3DB mode it is a bad idea to call this function */
-    /* (only happens with `follow playlist') */
-    if( *tc.dirfilter == SHOW_ID3DB )
-        return;
-#endif
 
     if (!filename) /* path and filename supplied combined */
     {
@@ -1565,6 +1560,19 @@ static void set_current_file_ex(const char *path, const char *filename)
             }
         }
     }
+}
+
+/* Selects a path + file and update tree context properly */
+static void set_current_file_ex(const char *path, const char *filename)
+{
+#ifdef HAVE_TAGCACHE
+    /* in ID3DB mode it is a bad idea to call this function */
+    /* (only happens with `follow playlist') */
+    if( *tc.dirfilter == SHOW_ID3DB )
+        return;
+#endif
+
+    set_current_path(path, filename);
     if (ft_load(&tc, NULL) >= 0)
     {
         tc.selected_item = tree_get_file_position(lastfile);
@@ -2572,7 +2580,10 @@ int rockbox_browse(struct browse_context *browse)
                 }
                 if (folder)
                 {
-                    set_current_file_ex(path, NULL);
+                    /* the playlist looked for in the folder's one load,
+                       update_dir()'s */
+                    set_current_path(path, NULL);
+                    tc.selected_item = -1;
                     tc.dirlevel = depth + 1;
                 }
                 else
@@ -2584,13 +2595,18 @@ int rockbox_browse(struct browse_context *browse)
             }
             else if (browse->selected)
             {
-                set_current_file_ex(browse->root, browse->selected);
+                /* the catalogue's top read once, as it's shown, On This
+                   iPod's or what's synced, and the file looked for there
+                   (update_dir()) */
+                if (*tc.dirfilter == SHOW_M3U)
+                {
+                    set_current_path(browse->root, browse->selected);
+                    tc.selected_item = -1;
+                }
+                else
+                    set_current_file_ex(browse->root, browse->selected);
                 /* set_current_file changes dirlevel, change it back */
                 tc.dirlevel = 0;
-                /* the catalogue's top read again as it's shown, On This
-                   iPod's or what's synced, and the file looked for there */
-                if (*tc.dirfilter == SHOW_M3U)
-                    tc.selected_item = -1;
             }
 
             ret_val = dirbrowse();
