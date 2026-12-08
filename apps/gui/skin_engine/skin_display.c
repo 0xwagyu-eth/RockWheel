@@ -2299,6 +2299,8 @@ static struct {
 #ifdef ITUNESDB_HAVE_ART
     uint32_t offset;
     char path[sizeof(((struct itunesdb_art *)0)->path)];
+    /* the space it was read to fit: a skin's of another size has it read again */
+    short asked_width, asked_height;
     uint32_t colour;
 #endif
     bool had_cover; /* it had one when last looked at */
@@ -2977,14 +2979,17 @@ static bool db_art_ready(const struct wps_data *data, int index, int handle)
     struct itunesdb_art art;
     if (!aa || !shown_db_art(handle, &art))
         return false;
+    const short width = MIN(aa->width, ART_KEPT_SIZE);
+    const short height = MIN(aa->height, ART_KEPT_SIZE);
     if (kept_art[index].width > 0 && kept_art[index].handle < 0
-        && kept_art[index].offset == art.offset && !strcmp(kept_art[index].path, art.path))
+        && kept_art[index].offset == art.offset && !strcmp(kept_art[index].path, art.path)
+        && kept_art[index].asked_width == width && kept_art[index].asked_height == height)
         return true;
 
     struct bitmap bm;
     memset(&bm, 0, sizeof(bm));
-    bm.width = MIN(aa->width, ART_KEPT_SIZE);
-    bm.height = MIN(aa->height, ART_KEPT_SIZE);
+    bm.width = width;
+    bm.height = height;
     bm.data = (unsigned char *)kept_art[index].pixels;
     kept_art[index].width = 0;
     if (itunesdb_load_art(&art, &bm, sizeof(bm) + sizeof(kept_art[index].pixels)) < 0)
@@ -2994,6 +2999,8 @@ static bool db_art_ready(const struct wps_data *data, int index, int handle)
     kept_art[index].handle = -1;
     kept_art[index].offset = art.offset;
     strcpy(kept_art[index].path, art.path);
+    kept_art[index].asked_width = width;
+    kept_art[index].asked_height = height;
     /* one whose album wasn't given its colour at an import */
     kept_art[index].colour = art.colour;
     if (art.colour == COVER_COLOUR_UNKNOWN && global_settings.cover_colours != COVER_COLOURS_OFF)
