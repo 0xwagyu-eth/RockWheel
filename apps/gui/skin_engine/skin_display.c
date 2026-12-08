@@ -98,33 +98,6 @@ void skin_mark_dirty(enum screen_type screen)
     dirty[screen] = true;
 }
 
-/* Photos' collage in the status bar's skin takes these pixels, for an album's
-   in Photos' menu: the picture the skin loaded, of this size, in its own
-   memory. False if the skin has none such. The theme is to be drawn after. */
-bool skin_photos_panel_put(const fb_data *pixels, int width, int height)
-{
-    struct wps_data *data = skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN)->data;
-    if (!data->wps_loaded)
-        return false;
-    char *skin_buffer = get_skin_buffer(data);
-    for (struct skin_token_list *list = SKINOFFSETTOPTR(skin_buffer, data->images);
-         list; list = SKINOFFSETTOPTR(skin_buffer, list->next))
-    {
-        const struct wps_token *token = SKINOFFSETTOPTR(skin_buffer, list->token);
-        if (!token)
-            continue;
-        const struct gui_img *img = SKINOFFSETTOPTR(skin_buffer, token->value.data);
-        if (!img || !img->loaded || !img->photos_panel || img->buflib_handle <= 0
-            || img->bm.width != width || img->bm.height != height
-            || img->bm.format == FORMAT_MONO || img->bm.alpha_offset > 0)
-            continue;
-        memcpy(core_get_data(img->buflib_handle), pixels,
-               width * height * sizeof(fb_data));
-        return true;
-    }
-    return false;
-}
-
 const struct bitmap *skin_image(const char *label)
 {
     struct wps_data *data = skin_get_gwps(CUSTOM_STATUSBAR, SCREEN_MAIN)->data;
@@ -2272,82 +2245,12 @@ static void draw_cover_tinted_image(struct screen *display, const struct gui_img
 }
 #endif
 
-#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
-/* Photos' collage is drawn without the colour of its ground, so that a
-   theme's pane shows round the thumbnails. Where the pane is a backdrop's
-   picture with something on it, as Classic's note, bits of that would show
-   in the gaps: there its place has the pane's plain ground first, a row at a
-   time. A row of the backdrop the same as the backdrop's row just under the
-   picture (over it, at the screen's foot) is plain already and is drawn as
-   it is: a pane alike from top to bottom keeps its floor and its walls, as
-   Dieter's shadow at its left. Any other row, as Classic's gradient, has the
-   backdrop's last 16 pixels repeated, each column the one of them at its
-   place in the period of a whole-screen backdrop's dither (tools/buildzip.pl's
-   at packaging, bmp.c's DITHERX for one loaded as 24 bit; a row of one colour
-   repeats in 16 too), so that a gradient is the backdrop's own. The pane's
-   right end is plain: Classic's note is in its middle, ending 13 columns
-   before those 16 on the iPod photo and 26 on the Video. Columns nearer its
-   left are not: in the photo's narrower pane the note begins 3 columns
-   right of the list's shadow, and on the Video at the 16th. A limit: where
-   the pane changes from row to row, or the row under (over) the picture
-   isn't its plain ground, or the picture is as tall as the screen, a wall
-   at its left goes. None of the four themes is such a one but for the
-   list's shadow over the pane (menu_cover_pane_shadow_width()), in the
-   backdrop's rows: its columns are the backdrop's own, with nothing else
-   there. */
-static void draw_photos_panel_ground(struct screen *display,
-                                     const struct gui_img *img)
-{
-    const fb_data *backdrop = lcd_get_backdrop();
-    const struct viewport *vp = *display->current_viewport;
-    const int left = vp->x + img->x, top = vp->y + img->y;
-    const int width = MIN(MIN(img->bm.width, vp->width - img->x), LCD_WIDTH - left);
-    const int height = MIN(img->bm.height, vp->height - img->y);
-    if (!backdrop || display->screen_type != SCREEN_MAIN || left < 0
-        || width <= 0 || height <= 0)
-        return;
-    /* the shadow's columns at the picture's left */
-    const int wall = MAX(0, MIN(width, ui_metric(UI_METRIC_PANE_LEFT)
-                                       + menu_cover_pane_shadow_width() - left));
-    const int plain_x = LCD_WIDTH - 16;
-    const int plain_y = top + height < LCD_HEIGHT ? top + height : top - 1;
-    const fb_data *plain = plain_y >= 0 && plain_y < LCD_HEIGHT
-                           ? backdrop + plain_y * LCD_WIDTH + left : NULL;
-    static fb_data line[LCD_WIDTH];
-    for (int row = 0; row < height; row++)
-    {
-        if (top + row < 0 || top + row >= LCD_HEIGHT)
-            continue;
-        const fb_data *edge = backdrop + (top + row) * LCD_WIDTH + left;
-        int same = 0;
-        if (plain)
-            while (same < width && edge[same] == plain[same])
-                same++;
-        if (same == width)
-        {
-            display->bitmap_part(backdrop, left, top + row, LCD_WIDTH,
-                                 img->x, img->y + row, width, 1);
-            continue;
-        }
-        const fb_data *end = backdrop + (top + row) * LCD_WIDTH + plain_x;
-        for (int x = 0; x < width; x++)
-            line[x] = x < wall ? edge[x]
-                               : end[(unsigned)(left + x - plain_x) & 15];
-        display->bitmap_part(line, 0, 0, width, img->x, img->y + row, width, 1);
-    }
-}
-#endif
-
 void wps_draw_image(struct gui_wps *gwps, struct gui_img *img,
                     int subimage, struct viewport* vp)
 {
     struct screen *display = gwps->display;
     img->bm.data = core_get_data(img->buflib_handle);
     display->set_drawmode(DRMODE_SOLID);
-#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
-    if (img->photos_panel)
-        draw_photos_panel_ground(display, img);
-#endif
 
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     const struct cover_palette *palette = img->cover_tint ? cover_palette_get() : NULL;

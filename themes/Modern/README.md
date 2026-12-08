@@ -287,16 +287,15 @@ The skins also rely on these names, which the firmware looks for:
 - the viewport labels `lyrics`, `speed` and `bitrate`: `apps/gui/wps.c` draws
   Now Playing's lyrics and speed controls into the first two, and the third
   gives `%fB` its font;
-- `/.rockbox/photos_panel.bmp`: the Photos collage, which the firmware fills
-  (`apps/photos_panel.h`);
 - the settings `now playing rating` and `now playing format`, read with
   `%St`;
 - the main menu's pane, Classic (7G)'s on the Video (`UI_METRIC_PANE_PLAIN_COVER`,
   `.pane_slideshow` in its entry): `%?LP` and the viewport labelled
   `slideshow`, into which `apps/gui/skin_engine/menu_slideshow.c` draws Music's
-  and Photos' pictures (beside Photos `%?LP` has three options: the slideshow,
-  the theme's own pane with the icon and count, and Photos' own menu's
-  collages); the viewport labelled `panetime`, the time beside Extras, which
+  and Photos' pictures, beside Photos' own menu too where it has the pane, on
+  the Video and the classic (`%?LP` has two options: the slideshow, and the
+  theme's own pane, beside Photos with the icon and count); the viewport
+  labelled `panetime`, the time beside Extras, which the firmware's
   `apps/gui/skin_engine/pane_clock.c` has drawn again as the minute turns and
   in a full redraw, and left alone in a part update between; the song's cover
   of 96 px loaded with `%Cl`; on the iPod photo a 176 px cover

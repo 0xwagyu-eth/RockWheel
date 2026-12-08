@@ -1235,12 +1235,12 @@ static int photos(void *param)
         }
     }
 #endif
-    /* on the Video its menu keeps the collage beside it, not the song's
-       cover, which the theme shows by a screen that has no panel */
+    /* on the Video and the classic its menu has the photos' slideshow
+       beside it, not the song's cover, which the theme shows by a screen
+       that has no panel; ended by plugin_load() as the plugin returns */
     menu_set_selected_panel(MENU_PANEL_PHOTOS);
     const int status = plugin_load(PLUGIN_APPS_DIR "/photos.rock", NULL);
     menu_set_selected_panel(MENU_PANEL_NONE);
-    photos_panel_show_end();
 #ifdef UI_MAIN_MENU_PANE
     /* the main menu's width back; drawn now only for the main menu itself,
        not under Now Playing or a plugin coming next (as tree.c) */
@@ -2960,15 +2960,6 @@ static bool album_list_current(void)
 #define album_list_current() true
 #endif
 
-#if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
-/* the collages are to be made of other photos: a step of Updating Library
-   too, its bar from 0 */
-static void photos_making(void)
-{
-    library_update_show(str(LANG_UPDATING_LIBRARY), 0);
-}
-#endif
-
 /* The steps after the database's phases, timed for health.log: one line
    at the end of the screen, of those that ran, if they took a second or
    more */
@@ -3049,8 +3040,8 @@ static bool library_update_screen(const char *words)
     update_words = words;
     const struct library_stage outer_stage = stage;
     stage = (struct library_stage){ .step = -1 };
-    /* its plugins, Cover Flow's album list and the photos' collages, load
-       under its screen without "Loading..." over it */
+    /* its plugins, Cover Flow's for its album list and covers, load under
+       its screen without "Loading..." over it */
     const bool outer_quiet = plugin_load_quiet(true);
     forward_step = -1;
     const bool light_held = screen_light_held;
@@ -3133,11 +3124,11 @@ static bool library_update_screen(const char *words)
                   && tagtree_songs_prepared()))
             || tagcache_get_commitid() != prepared_commitid);
 #if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
-    /* Finder may sync photos only, so this goes by their own database */
+    /* Finder may sync photos only, so this goes by their own database: the
+       list of the photos' slideshow */
     const bool photos_changed = phase == TAGCACHE_IMPORT_NONE && photos_panel_stale();
 #else
-    /* no collages without Photos, whose plugin makes them, nor without the
-       main menu's pane they are shown in */
+    /* no photos' pane without Photos, nor without the main menu's pane */
     const bool photos_changed = false;
 #endif
     /* the letters of the tags' alphabets, which Search types with */
@@ -3427,19 +3418,20 @@ static bool library_update_screen(const char *words)
     }
 #if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
     if (shown && photos_changed && !held_event) /* else made the next time */
-    {
-        if (photos_panel_update(photos_making))
-            skin_reload_while_playing();
-    }
+        photos_panel_update();
 #endif
     /* What the main menu's pane shows by the row selected, read now, while
        the disk spins, and not as it's first drawn, which could spin up a
-       disk stopped by then: the photos' count, which an update of the
-       collage above has read already, and the name given in Finder */
+       disk stopped by then: the photos' count, read again if their database
+       is another (photos_panel_stale()), and the name given in Finder.
+       Also the files of earlier builds' collages deleted, one try a boot,
+       with no screen of their own: one that can't be deleted doesn't bring
+       Updating Library up at every boot */
     if (phase == TAGCACHE_IMPORT_NONE && !held_event)
     {
 #if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
         photos_panel_count();
+        photos_panel_old_files_remove();
 #endif
         itunesdb_device_name_refresh();
     }

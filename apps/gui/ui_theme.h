@@ -41,7 +41,7 @@
 #else
 /* Every theme's main menu and Music's have a pane beside the list, but
    Classic (5G)'s (UI_METRIC_NO_PANE): the song's cover (menu_cover.c), or
-   the Photos collage (photos_panel.c). */
+   the photos' slideshow (menu_slideshow.c), Photos' own menu's too. */
 #define UI_MENU_PANE
 /* Classic (5G)'s USB and charging screens and Cover Flow's title bar, drawn
    by the core at the Video's places (classic5g_power.c); the iPod photo has

@@ -31,15 +31,14 @@
 #%Fl(4,12-Adobe-Helvetica-Bold.fnt,12)
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(ptitlewiden)%?if(%bl, <, 10)<%?if(%bl, =, 1)<%Vd(pnightwide1i)|%Vd(pnightwide1)>|%?if(%bl, <, 20)<%Vd(pnightwide2i)|%?if(%bl, <, 100)<%Vd(pnightwide2)|%Vd(pnightwide)>>>|%Vd(ptitlewide)>%Vd(batwide)%Vd(ppctwide)%?if(%bl, <, 10)<%?if(%bl, =, 1)<%Vd(pplaywide1i)|%Vd(pplaywide1)>|%?if(%bl, <, 20)<%Vd(pplaywide2i)|%?if(%bl, <, 100)<%Vd(pplaywide2)|%Vd(pplaywide)>>>|%?nN<%Vd(titlewiden)%Vd(nightwide)|%Vd(titlewide)>%Vd(batwide)%Vd(playwide)>|%VI(half)%?St(battery percentage)<%?nN<%Vd(ptn)%?if(%bl, <, 10)<%?if(%bl, =, 1)<%Vd(pnight1i)|%Vd(pnight1)>|%?if(%bl, <, 20)<%Vd(pnight2i)|%?if(%bl, <, 100)<%Vd(pnight2)|%Vd(pnight)>>>|%Vd(pt)>%Vd(bat)%Vd(ppct)%?if(%bl, <, 10)<%?if(%bl, =, 1)<%Vd(pplay1i)|%Vd(pplay1)>|%?if(%bl, <, 20)<%Vd(pplay2i)|%?if(%bl, <, 100)<%Vd(pplay2)|%Vd(pplay)>>>|%?nN<%Vd(tn)%Vd(night)|%Vd(t)>%Vd(bat)%Vd(play)>>
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock, Photos' slideshow (their
-# icon and count without it, an album's collage in Photos' own menu), the radio, Music's slideshow
-# (the note and the songs without its pictures), Shuffle Songs; any other row the song playing, or the
-# note and the library's songs
-%?LW<|%?LS<%Vd(about)%?if(%nl, >, 15)<%Vd(longname)|%Vd(name)>|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)|%Vd(collage)%Vd(photocount)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(stopped)>|%?if(%nl, >, 15)<%Vd(longname)|%Vd(name)>%Vd(shuficon)%Vd(shufcount)|%?mp<%Vd(stopped)|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%Vd(radio)|%Vd(radio)>>>
+# icon and count without it), the radio, Music's slideshow (the note and the songs without its
+# pictures), Shuffle Songs; any other row the song playing, or the note and the library's songs
+%?LW<|%?LS<%Vd(about)%?if(%nl, >, 15)<%Vd(longname)|%Vd(name)>|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(stopped)>|%?if(%nl, >, 15)<%Vd(longname)|%Vd(name)>%Vd(shuficon)%Vd(shufcount)|%?mp<%Vd(stopped)|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%?C<%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(npnote)%Vd(np)>|%Vd(radio)|%Vd(radio)>>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
-# note and the songs until its first is read. Photos in the main menu: the
-# photos so, black until the first is read, or with none to come their icon
-# and count
+# note and the songs until its first is read. Photos in the main menu and
+# in Photos' own menu: the photos so, black until the first is read, or with
+# none to come their icon and count
 %Vl(slideshow,160,0,160,240,-)
 # the size of a list: half the width beside the panel, or a screen that takes it all
 %Vi(wide,0,24,320,216,1)%Vf(F2F2F6)%Vb(121214)
@@ -146,14 +145,8 @@ s%al%?cs<||%?Rp<%Sx(Recording)>|%?tp<%Sx(FM Radio)>|%Sx(Playlist)>
 %XW(Wide Backdrop.bmp)
 %Vl(about,160,0,160,240,-)
 %nu(20,174,128,11,Disk Fill.bmp)
-# Photos selected in Photos' own menu: an album's collage, made on the iPod; without photos, in
-# either menu, an icon over the note; in the main menu with no photo to come for its slideshow,
-# the icon over their count
-%Vl(collage,160,0,160,176,-)
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%xd(Q)
-%Vl(photocount,163,190,154,24,1)%Vf(eceef0)
-%s%ac%nP
+# Photos with no photo to come for their slideshow, in either menu: an icon over the note, and
+# their count or "No Photos"
 %Vl(nophotos,188,48,104,104,-)
 %xl(I,Photos Icon.bmp,0,0)
 %xd(I)

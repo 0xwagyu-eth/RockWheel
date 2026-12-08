@@ -21,10 +21,8 @@
 #include <string.h>
 #include "config.h"
 #include "core_alloc.h"
-#include "crc32.h"
 #include "dir.h"
 #include "file.h"
-#include "plugin.h"
 #include "system.h"
 #include "string-extra.h"
 #include "photos_panel.h"
@@ -32,7 +30,7 @@
 #include "misc.h"
 #include "kernel.h"
 #include "viewport.h"
-#include "skin_engine/skin_engine.h"
+#include "health_log.h"
 #include "skin_engine/menu_slideshow.h"
 #ifdef HAVE_PHOTOS_SLIDES
 #include <stdio.h>
@@ -40,14 +38,13 @@
 #include "audio.h"
 #include "hang.h"
 #include "album_header.h"
-#include "health_log.h"
 #endif
 
 #define PHOTOS_DIR "/Photos"
 #define PHOTO_DB_NAME "Photo Database"
-#define STAMP_FILE ROCKBOX_DIR "/photos_panel.dat"
 
 static int remembered_count = -1;
+static uint32_t remembered_stamp[2]; /* database_stamp() of the count's */
 
 static uint32_t le32(const unsigned char *p)
 {
@@ -100,51 +97,6 @@ int photos_count(void)
     return count;
 }
 
-/* Finder writes the database again at every sync, with its header and the albums a little
-   different, but the list of images byte for byte the same when the photos are. This
-   tells them apart, 0 if it can't. */
-static uint32_t images_hash(void)
-{
-    enum { BUF_SIZE = 16384 };
-    uint32_t hash = 0, header, total;
-    const int fd = open(PHOTOS_DIR "/" PHOTO_DB_NAME, O_RDONLY);
-    if (fd < 0)
-        return 0;
-    const off_t pos = images_section(fd, &header, &total);
-    const int handle = pos >= 0 ? core_alloc(BUF_SIZE) : 0;
-    if (handle > 0)
-    {
-        core_pin(handle);
-        char *buf = core_get_data(handle);
-        cpu_boost(true);
-        hash = 0xffffffff;
-        lseek(fd, pos, SEEK_SET);
-        while (total > 0)
-        {
-            const ssize_t got = read(fd, buf, MIN(total, BUF_SIZE));
-            if (got <= 0)
-            {
-                hash = 0;
-                break;
-            }
-            hash = crc_32(buf, got, hash);
-            total -= got;
-        }
-        cpu_boost(false);
-        core_unpin(handle);
-        core_free(handle);
-    }
-    close(fd);
-    return hash;
-}
-
-int photos_panel_count(void)
-{
-    if (remembered_count < 0)
-        remembered_count = photos_count();
-    return remembered_count;
-}
-
 /* Size and time of the database, both 0 without one */
 static void database_stamp(uint32_t stamp[2])
 {
@@ -165,108 +117,49 @@ static void database_stamp(uint32_t stamp[2])
     closedir(dir);
 }
 
-/* How the collages are made, in their stamp: those made another way, as on
-   the panel's gradient of one theme, or without the albums', are made again
-   once */
-#define PANEL_VERSION 3
-
-static void write_stamp(const uint32_t stamp[2], uint32_t hash)
+int photos_panel_count(void)
 {
-    const uint32_t all[4] = { stamp[0], stamp[1], hash, PANEL_VERSION };
-    whole_file_write(STAMP_FILE, all, sizeof(all));
+    if (remembered_count < 0)
+    {
+        database_stamp(remembered_stamp);
+        remembered_count = photos_count();
+    }
+    return remembered_count;
 }
 
-static bool panel_stale(const uint32_t now[2])
+/* What the collages of earlier builds left, the Photos plugin's (for the
+   main menu, its copy of one cut short, the albums' and their stamp), which
+   the firmware no longer reads (a user's older skin may still load the
+   .bmp: skin_parser.c). Only a build from before puts them there again. */
+static const char * const old_files[] = {
+    ROCKBOX_DIR "/photos_panel.bmp",
+    ROCKBOX_DIR "/photos_panel.bmp.old",
+    ROCKBOX_DIR "/photos_panels.dat",
+    ROCKBOX_DIR "/photos_panel.dat",
+};
+static bool old_files_tried;
+
+void photos_panel_old_files_remove(void)
 {
-    uint32_t made[4] = { 0, 0, 0, 0 };
-    const int fd = open(STAMP_FILE, O_RDONLY);
-    if (fd >= 0)
+    if (old_files_tried)
+        return;
+    old_files_tried = true;
+    int found = 0, left = 0;
+    for (unsigned i = 0; i < ARRAYLEN(old_files); i++)
     {
-        if (read(fd, made, sizeof(made)) != sizeof(made)
-            || made[3] != PANEL_VERSION)
-            made[0] = made[1] = made[2] = 0;
-        close(fd);
+        if (!file_exists(old_files[i]))
+            continue;
+        found++;
+        remove(old_files[i]);
+        if (file_exists(old_files[i]))
+            left++;
     }
-    /* Not stale with the database as it was when the collages were made, or
-       with none and nothing made of one. Written again, its albums may be
-       others with the same photos: photos_panel_update() finds what there
-       is to make. */
-    return memcmp(now, made, 2 * sizeof(*now)) != 0;
-}
-
-static bool panel_update(const uint32_t now[2], void (*making)(void))
-{
-    uint32_t made[4] = { 0, 0, 0, 0 };
-    remembered_count = -1;
-    const int fd = open(STAMP_FILE, O_RDONLY);
-    if (fd >= 0)
-    {
-        if (read(fd, made, sizeof(made)) != sizeof(made)
-            || made[3] != PANEL_VERSION)
-            made[2] = 0;
-        close(fd);
-    }
-    const uint32_t hash = images_hash();
-
-    if (photos_panel_count() > 0 && made[2] && hash == made[2]
-        && file_exists(PHOTOS_PANEL_FILE))
-    {
-        /* Finder writes the database again at every sync: with the same
-           photos the main menu's collage and the skins stay, and where there
-           are albums' collages they are made again only if the plugin reads
-           other albums than they were made of */
-#ifdef HAVE_PHOTOS_ALBUM_PANELS
-        plugin_load(PLUGIN_APPS_DIR "/photos.rock", PHOTOS_PANELS_MAKE);
-        /* not made, as for want of room, the plugin leaves no file of them:
-           tried again at the next boot, the stamp as it was */
-        if (file_exists(PHOTOS_PANELS_FILE))
-#endif
-            write_stamp(now, hash);
-        return false;
-    }
-    if (photos_panel_count() > 0)
-    {
-        /* other photos: the collages are made, which takes a while and
-           is said; a sync that wrote the same photos again says nothing */
-        if (making)
-            making();
-        /* the old one put aside: a load refused, as with a plugin open, left
-           it there, and its stamp was written as if it were made again */
-        remove(PHOTOS_PANEL_FILE ".old"); /* of a make cut short */
-        rename(PHOTOS_PANEL_FILE, PHOTOS_PANEL_FILE ".old");
-        plugin_load(PLUGIN_APPS_DIR "/photos.rock", PHOTOS_PANEL_MAKE);
-        /* it's tried again at the next boot */
-        if (!file_exists(PHOTOS_PANEL_FILE))
-        {
-            rename(PHOTOS_PANEL_FILE ".old", PHOTOS_PANEL_FILE);
-            return false;
-        }
-        remove(PHOTOS_PANEL_FILE ".old");
-#ifdef HAVE_PHOTOS_ALBUM_PANELS
-        /* The main menu's made and the albums' not: the stamp of these
-           photos and of no database's time, so that the next boot tries the
-           albums' alone again. The skins are loaded for the new collage. */
-        if (!file_exists(PHOTOS_PANELS_FILE))
-        {
-            const uint32_t none[2] = { 0, 0 };
-            write_stamp(none, hash);
-            return true;
-        }
-#endif
-    }
-    else
-    {
-        /* no photos: the skins only if they have a collage to lose, not at
-           every sync that writes an empty database again */
-        const bool had = file_exists(PHOTOS_PANEL_FILE);
-        remove(PHOTOS_PANEL_FILE);
-        remove(PHOTOS_PANELS_FILE);
-        write_stamp(now, hash);
-        return had;
-    }
-
-    write_stamp(now, hash);
-    return true;
+    if (left)
+        health_note("photos: an earlier build's collage files not all "
+                    "deleted: %d of %d left, tried again at the next boot",
+                    left, found);
+    else if (found)
+        health_note("photos: the collages of an earlier build deleted");
 }
 
 #ifdef HAVE_PHOTOS_SLIDES
@@ -303,10 +196,7 @@ struct slides_header {
                                description's, or the 1024's rows */
 };
 
-struct slide {
-    uint32_t offset;        /* in Thumbs/F<format>_<file>.ithmb */
-    uint32_t file;
-};
+/* its entries are struct photos_slide (photos_panel.h) */
 
 static unsigned slides_id;
 
@@ -424,7 +314,7 @@ static uint32_t frame_file(struct window *w, off_t pos, off_t end)
 #define WAY_TRIES  8 /* photos tried at most, as plugins/photos.c */
 
 struct way_ref {
-    struct slide slide;     /* the photo's frame */
+    struct photos_slide slide; /* the photo's frame */
     uint32_t offset;        /* its 1015, in Thumbs/F1015_<file>.ithmb */
     uint32_t file;
     int x, y, w, h;         /* the picture in the 1015, without its bars */
@@ -435,7 +325,7 @@ struct way_ref {
    pos, which ends at end: where it is; false for none. With ref, where its
    1015 is too, ref->file 0 for none. */
 static bool slide_of(struct window *w, off_t pos, off_t end,
-                     struct slide *slide, struct way_ref *ref)
+                     struct photos_slide *slide, struct way_ref *ref)
 {
     const unsigned char *p = window_get(w, pos, 20);
     if (!p || memcmp(p, "mhii", 4))
@@ -736,7 +626,7 @@ static void slides_make(const uint32_t now[2])
         {
             const uint32_t count = le32(p + 8);
             off_t at = next_record(list, le32(p + 4), end);
-            struct slide slides[32];
+            struct photos_slide slides[32];
             int n = 0;
             cpu_boost(true);
             for (uint32_t i = 0; ok && at >= 0 && i < count; i++)
@@ -835,40 +725,22 @@ static void slides_make(const uint32_t now[2])
 #define SLIDE_PART_ROWS 48 /* the screen's rows read at a time, 30 KiB of
                               320 pixels */
 
-int photos_slide_read(uint32_t (*pick)(uint32_t count, unsigned id),
+/* The frame at slide into pixels, lying the way the list's header has it:
+   the iPod photo's turned through stage */
+static int frame_read(const struct photos_slide slide, uint32_t way,
                       fb_data *pixels, fb_data *stage, bool (*go_on)(void))
 {
-    uint32_t now[2];
-    database_stamp(now);
-    struct slides_header h;
-    struct slide slide;
-    int fd = open(PHOTOS_SLIDES_FILE, O_RDONLY);
-    if (fd < 0)
-        return PHOTOS_SLIDE_NONE;
-    if (read(fd, &h, sizeof(h)) != sizeof(h) || !slides_head_ok(&h, now)
-        || h.count == 0)
-    {
-        close(fd);
-        return PHOTOS_SLIDE_NONE;
-    }
-    const uint32_t i = pick(h.count, slides_id);
-    const off_t at = (off_t)sizeof(h) + (off_t)i * sizeof(slide);
-    const bool found = i < h.count && lseek(fd, at, SEEK_SET) == at
-                       && read(fd, &slide, sizeof(slide)) == sizeof(slide);
-    close(fd);
-    if (!found)
-        return PHOTOS_SLIDE_FAILED;
     char path[48];
     snprintf(path, sizeof(path), PHOTOS_DIR "/Thumbs/F%d_%lu.ithmb",
              PHOTOS_SLIDE_FORMAT, (unsigned long)slide.file);
-    fd = frame_open(path, slide.offset, SLIDE_BYTES);
+    const int fd = frame_open(path, slide.offset, SLIDE_BYTES);
     if (fd < 0)
         return PHOTOS_SLIDE_FAILED;
     int result = PHOTOS_SLIDE_READ;
     /* big-endian: each pixel's bytes the other way round */
-    const bool swap = h.way >= WAY_TURNS;
+    const bool swap = way >= WAY_TURNS;
 #ifdef PHOTOS_SLIDE_TURNED
-    const int turn = h.way % WAY_TURNS;
+    const int turn = way % WAY_TURNS;
     /* turned: the frame's row m the screen's column W - 1 - m, top down, or
        column m, bottom up, a stage of them at a time */
     const int stored_row = PHOTOS_SLIDE_H * sizeof(fb_data);
@@ -926,32 +798,66 @@ int photos_slide_read(uint32_t (*pick)(uint32_t count, unsigned id),
     close(fd);
     return result;
 }
+
+int photos_slide_read(uint32_t (*pick)(uint32_t count, unsigned id),
+                      fb_data *pixels, fb_data *stage, bool (*go_on)(void))
+{
+    uint32_t now[2];
+    database_stamp(now);
+    struct slides_header h;
+    struct photos_slide slide;
+    int fd = open(PHOTOS_SLIDES_FILE, O_RDONLY);
+    if (fd < 0)
+        return PHOTOS_SLIDE_NONE;
+    if (read(fd, &h, sizeof(h)) != sizeof(h) || !slides_head_ok(&h, now)
+        || h.count == 0)
+    {
+        close(fd);
+        return PHOTOS_SLIDE_NONE;
+    }
+    const uint32_t i = pick(h.count, slides_id);
+    const off_t at = (off_t)sizeof(h) + (off_t)i * sizeof(slide);
+    const bool found = i < h.count && lseek(fd, at, SEEK_SET) == at
+                       && read(fd, &slide, sizeof(slide)) == sizeof(slide);
+    close(fd);
+    if (!found)
+        return PHOTOS_SLIDE_FAILED;
+    return frame_read(slide, h.way, pixels, stage, go_on);
+}
+
+#ifndef PHOTOS_SLIDE_TURNED
+int photos_slide_read_at(const struct photos_slide *slide, fb_data *pixels,
+                         bool (*go_on)(void))
+{
+    return frame_read(*slide, WAY_ROWS, pixels, NULL, go_on);
+}
+#endif
 #endif /* HAVE_PHOTOS_SLIDES */
 
 bool photos_panel_stale(void)
 {
     uint32_t now[2];
     database_stamp(now);
-    bool stale = panel_stale(now);
+    /* the count read again of the database as it is now, as the theme next
+       shows it (root_menu.c reads it at once) */
+    if (remembered_count >= 0
+        && memcmp(now, remembered_stamp, sizeof(remembered_stamp)))
+        remembered_count = -1;
 #ifdef HAVE_PHOTOS_SLIDES
-    /* not ||: each one's stamp is looked at, the list found current too */
-    stale |= slides_stale(now);
+    return slides_stale(now);
+#else
+    return false;
 #endif
-    return stale;
 }
 
-bool photos_panel_update(void (*making)(void))
+void photos_panel_update(void)
 {
+#ifdef HAVE_PHOTOS_SLIDES
     uint32_t now[2];
     database_stamp(now);
-    bool made = false;
-    if (panel_stale(now))
-        made = panel_update(now, making);
-#ifdef HAVE_PHOTOS_SLIDES
     if (slides_stale(now))
         slides_make(now);
 #endif
-    return made;
 }
 
 static int shown_count = -1;
@@ -961,26 +867,20 @@ int photos_panel_shown_count(void)
     return shown_count >= 0 ? shown_count : photos_panel_count();
 }
 
-bool photos_panel_show(const fb_data *pixels, int count)
+void photos_panel_slides(int key, const struct photos_slide *list, int count,
+                         int photos)
 {
-    if (pixels && !skin_photos_panel_put(pixels, PHOTOS_PANEL_W, PHOTOS_PANEL_H))
-        return false;
-    if (!pixels && count != 0)
-        return false;
-    shown_count = count;
-    /* the list beside it is drawn over the theme next, by the event the theme
-       drawn whole sends, and the two go on the screen together */
-    viewportmanager_redraw_unshown();
-    return true;
-}
-
-void photos_panel_show_end(void)
-{
-    shown_count = -1;
-}
-
-/* as the cover beside the menus has it (disk_free() in menu_cover.c) */
-bool photos_panel_disk_free(void)
-{
-    return disk_free_for_ui(2 * HZ);
+    const int was = photos_panel_shown_count();
+    shown_count = key > 0 ? MAX(photos, 0) : -1;
+    const bool caption = photos_panel_shown_count() != was;
+#ifdef HAVE_PHOTOS_MENU_SLIDES
+    const bool again = menu_slideshow_photos(key, list, count, caption);
+#else
+    /* no slideshow beside the plugin's menu: the caption alone */
+    (void)list;
+    (void)count;
+    const bool again = caption;
+#endif
+    if (key >= 0 && again)
+        viewportmanager_redraw_unshown();
 }

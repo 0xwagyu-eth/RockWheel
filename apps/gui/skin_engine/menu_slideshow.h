@@ -38,16 +38,23 @@ struct screen;
    row's pane the same way with the photos' full-screen frames
    (HAVE_PHOTOS_SLIDES, photos_panel.h), across only, in the same two
    pictures' memory: black while one is to come, else the theme's own pane
-   with its icon and count. */
+   with its icon and count. So is the pane beside Photos' own menu, where
+   it has one (HAVE_PHOTOS_MENU_SLIDES): each row's photos, an album's its
+   own in its order. */
 enum {
     MENU_SLIDESHOW_SHOWN = 1,
     MENU_SLIDESHOW_OWN,
-    MENU_SLIDESHOW_COLLAGE,
 };
 
 #ifdef HAVE_MENU_SLIDESHOW
 #if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
 #define HAVE_PHOTOS_SLIDES
+#endif
+/* the Video's and the classic's, whose frames are the screen's rows: the
+   iPod photo's menu is of the screen's whole width */
+#if defined(HAVE_PHOTOS_SLIDES) && defined(UI_MENU_PANE) \
+    && !defined(PHOTOS_SLIDE_TURNED)
+#define HAVE_PHOTOS_MENU_SLIDES
 #endif
 
 /* The index, at Updating Library: whether it's to be made again, as the
@@ -62,11 +69,20 @@ void menu_slideshow_forget(void);
 
 /* %?LP: 1 (MENU_SLIDESHOW_SHOWN) it has a picture to show, the pane drawn
    with it; else 2, the theme's own pane. Asked, as the pane shows Music, its
-   first picture is read. With Photos selected (MENU_PANEL_PHOTOS) 1 too
-   while a photo is to come, the pane black till it's read; 2 with none to
-   come, the theme's icon and count; 3 in Photos' own menu, the albums'
-   collages */
+   first picture is read. With Photos selected (MENU_PANEL_PHOTOS), and
+   beside Photos' own menu, 1 too while a photo is to come, the pane black
+   till it's read; 2 with none to come, the theme's icon and count */
 int menu_slideshow_shows(void);
+#ifdef HAVE_PHOTOS_MENU_SLIDES
+/* Photos' own menu's row (photos_panel_slides()): the library's photos (key
+   0), an album's from list (key > 0, in its order from its first), or the
+   plugin's end (key < 0), after which nothing of list is read. True if the
+   theme is to be drawn again for it: %?LP answers otherwise than as the
+   skin last drew it, or the caption under the icon it shows is another
+   (caption) */
+bool menu_slideshow_photos(int key, const struct photos_slide *list,
+                           int count, bool caption);
+#endif
 /* after the skin drew the viewport labelled "slideshow" whole: the frame
    of now in it, and the pane's place for the steps */
 void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
@@ -130,8 +146,8 @@ static inline void menu_slideshow_make(void (*progress)(int done, int total),
     (void)progress; (void)go_on;
 }
 static inline void menu_slideshow_forget(void) {}
-/* the theme's own pane, Photos' its collage as before the slideshow */
-static inline int menu_slideshow_shows(void) { return MENU_SLIDESHOW_COLLAGE; }
+/* the theme's own pane, Photos' its icon and count */
+static inline int menu_slideshow_shows(void) { return MENU_SLIDESHOW_OWN; }
 static inline void menu_slideshow_draw(struct screen *display,
                                        const struct viewport *vp,
                                        const char *label)

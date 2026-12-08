@@ -572,21 +572,6 @@ def dial_place():
     return cy, r, tick, y1, y1 + L["LINE2"]
 
 
-def collage_place():
-    """Photos' collage, its cells as photos_panel.c lays them (2 px in, 3
-    apart), and its count under it, one group in the middle of the pane: the
-    collage's top and the count's cell's top"""
-    if L is VIDEO:
-        gh = 4 * 41 + 3 * 3
-    else:
-        gh = 4 * 30 + 3 * 3
-    t, b = Font.get(L["F_SUB"]).ink("12 Photos")
-    top0, bot = region()
-    group = gh + L["PANE_GAP"] + (b - t + 1)
-    top = int(round(top0 + (bot - top0 - group) / 2))
-    return top - 2, top + gh + L["PANE_GAP"] - t
-
-
 # --- Now Playing's pictures --------------------------------------------------------------
 def window_canvas(p, x0, x1):
     """the scale behind glass in its recess, from column x0 to x1 of the
@@ -1844,7 +1829,7 @@ SBS = """\
 {images}
 %?LW<%VI(wide){wide}|%VI(half){half}>
 {pane_rows}
-%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|{extras}|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)|%Vd(floor)%Vd(collage)%Vd(photocount)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|{music_row}>>
+%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|{extras}|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|{music_row}>>
 {slideshow_vp}# the lists: under the status line{lists_under}; beside the
 # pane as wide as the list is to the pane's wall. The ground is the
 # backdrop's (Dieter.bmp), lit from the top
@@ -1876,14 +1861,8 @@ SBS = """\
 %s%ac%nf
 %Vl(about,{text_x},{total_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
 %ac%nT
-# Photos: an album's collage, made at Updating Library (photos_panel.c),
-# and its count under it, in Photos' own menu where it has the pane;
-# without photos, the grille and "No Photos"
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%Vl(collage,{pane},{collage_y},{pane_w},{collage_h},-)
-%xd(Q)
-%Vl(photocount,{text_x},{count_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
-%s%ac%nP
+# Photos without their slideshow: the grille, and their count or "No Photos"
+# under it
 %Vl(photocaption,{text_x},{caption_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
 %ac%nP
 {grille_head}
@@ -2093,7 +2072,6 @@ def sbs():
     dcy, dr, tick, free_y, total_y = dial_place()
     # the ring's viewport as large as its ticks, its middle the dial's
     ring_box = 2 * dial_ticks()[0]
-    collage_y, count_y = collage_place()
     p = palette("Dieter")
     # the pane in Classic (7G)'s rows, with Music's slideshow
     # (menu_slideshow.c), on both screens; the iPod photo's Music menu takes
@@ -2101,10 +2079,10 @@ def sbs():
     # menu's Music row alone
     if L is VIDEO:
         pane_rows = ("# the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'\n"
-                     "# clock, Photos' slideshow (the grille and their count without it, an\n"
-                     "# album's collage in Photos' own menu), the radio, Music's slideshow (the\n"
-                     "# grille and the library's songs without its pictures), Shuffle Songs; any\n"
-                     "# other row the song playing, or the grille and the library's songs")
+                     "# clock, Photos' slideshow (the grille and their count without it), the\n"
+                     "# radio, Music's slideshow (the grille and the library's songs without its\n"
+                     "# pictures), Shuffle Songs; any other row the song playing, or the grille\n"
+                     "# and the library's songs")
         music_vps, song = pane_7g(free_y, total_y)
         slideshow_head = "# Music, and its menu"
         grille_head = ("# nothing playing: the speaker's grille punched in the floor, and under\n"
@@ -2148,7 +2126,6 @@ def sbs():
                 ring_ground="RING_GROUND",
                 free_y=free_y, free_h=(row if L is VIDEO else sub).height,
                 free_font=1 if L is VIDEO else 2, total_y=total_y, sub_h=sub.height,
-                collage_y=collage_y, collage_h=176 if L is VIDEO else 132, count_y=count_y,
                 caption_y=gcap,
                 text_x=X + 2, text_w=pane_w - 4,
                 grille_x=gx0, grille_y=gy0, grille_w=gx1 - gx0, grille_h=gy1 - gy0)

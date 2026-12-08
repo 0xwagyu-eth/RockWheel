@@ -28,7 +28,7 @@
 # Songs; any other row the song playing, or the note and the library's
 # songs. The fourth option, the radio's, and radiopane below are kept
 # unused, for enum menu_panel's order: the iPod photo has no radio
-%?LW<|%?LS<%Vd(about)%Vd(name)|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)|%Vd(collage)%Vd(photocount)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(stopped)>|%Vd(name)%Vd(shuficon)%Vd(shufcount)|%?mp<%Vd(stopped)|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%Vd(stopped)|%Vd(stopped)>>>
+%?LW<|%?LS<%Vd(about)%Vd(name)|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(stopped)>|%Vd(name)%Vd(shuficon)%Vd(shufcount)|%?mp<%Vd(stopped)|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%Vd(stopped)|%Vd(stopped)>>>
 # Music: the albums' pictures one after another, drawn by the firmware into
 # the viewport labelled slideshow (menu_slideshow.c), under the list's
 # shadow as all of the pane is; Photos: the photos so, black until the
@@ -160,16 +160,9 @@
 %xd(shuf)
 %Vl(shufcount,113,137,104,20,1)%Vf(ebeced)
 %ac%ns
-# Photos' collage: four rows of three of them, made at Updating Library
-# (photos_panel.c), and their count under them, for Photos' own menu, which
-# on this screen takes the whole width, so unused (the main menu's is the
-# slideshow); without any, their icon over the note and "No Photos", and
-# with no photo to come for the slideshow the icon over their count
-%Vl(collage,110,12,110,132,-)
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%xd(Q)
-%Vl(photocount,113,148,104,20,1)%Vf(eceef0)
-%s%ac%nP
+# Photos with no photo to come for the main menu's slideshow: their icon
+# over the note, and their count or "No Photos" (Photos' own menu takes the
+# whole width of this screen)
 %Vl(nophotos,110,24,110,80,-)
 %xl(I,Photos Icon.bmp,0,0)
 %xd(I)

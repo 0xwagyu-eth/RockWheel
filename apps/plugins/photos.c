@@ -1391,311 +1391,41 @@ static bool browse_album(const struct album *album)
     return !usb;
 }
 
-#ifdef HAVE_PHOTOS_PANEL
-/* The collages for the panels: thumbnails from all over the library, for the main
-   menu's Photos row, and on the Video from all over each album, for the album's row in
-   Photos' menu.
-   Round and between them a collage is the colour a theme's picture is drawn without, so
-   each theme's panel shows there, in its light look and its dark. As tall as it is in
-   the theme's .sbs. */
-#define PANEL_W      PHOTOS_PANEL_W
-#define PANEL_H      PHOTOS_PANEL_H
-#define PANEL_SIZE   (PANEL_W * PANEL_H * sizeof(fb_data))
-#define PANEL_COLS   3
-#define PANEL_ROWS   4
-#define PANEL_LEFT   2
-#define PANEL_TOP    2
-/* a cell's width: the iPod photo's thumbnails, 41 px, cut to their middle 34
-   for three to go across its pane of 110 */
-#ifdef UI_MAIN_MENU_PANE
-#define PANEL_CELL_W 34
-#else
-#define PANEL_CELL_W GRID_W
+#if defined(UI_MENU_PANE) && SCREEN_FORMAT == PHOTOS_SLIDE_FORMAT \
+    && !defined(SCREEN_TURNED)
+/* Beside Photos' menu, the Video's and the classic's, the row's photos one
+   after another, as beside the main menu's Photos row, by the core's
+   slideshow (photos_panel_slides()): Slideshow Settings' and Photo
+   Library's the library's, from the core's list, in its random order; an
+   album's from this one, its full-screen frames in its order, made as the
+   row is selected and read by the core until the next row's. Of the
+   album's photos, those with a frame; the caption the album's count. With
+   no room for the list, an album's row has the theme's icon and its count. */
+#define MENU_SLIDES
+static struct photos_slide *menu_slides; /* photo_count of them */
+
+/* the row's: Slideshow Settings' (0), an album's (its row, from 1) */
+static void menu_slides_row(int row)
+{
+    if (row <= 0 || albums[row - 1].library)
+    {
+        rb->photos_panel_slides(0, NULL, 0, 0);
+        return;
+    }
+    const struct album *a = &albums[row - 1];
+    int n = 0;
+    for (int i = 0; menu_slides && i < a->count && n < photo_count; i++)
+    {
+        const struct photo *photo = &photos[a->items[i]];
+        if (!photo->screen_file)
+            continue;
+        menu_slides[n].offset = photo->screen_offset;
+        menu_slides[n].file = photo->screen_file;
+        n++;
+    }
+    rb->photos_panel_slides(row, menu_slides, n, a->count);
+}
 #endif
-#define PANEL_STEP_X (PANEL_CELL_W + 3)
-#define PANEL_STEP_Y (GRID_H + 3)
-/* the cells are the Video's 50x41 thumbnails, which the classic's Photo
-   Database hasn't, and its grid's 64x64 ones don't fit them: the classic's
-   collages are left empty */
-#ifdef IPOD_6G
-#define PANEL_PHOTOS 0
-#else
-#define PANEL_PHOTOS 1
-#endif
-/* with fewer photos than cells they come again, as many times as it takes to
-   fill it; 0 leaves the cells after the last photo to the panel */
-#define PANEL_REPEAT 1
-
-static void put_le32(unsigned char *p, uint32_t value)
-{
-    p[0] = value;
-    p[1] = value >> 8;
-    p[2] = value >> 16;
-    p[3] = value >> 24;
-}
-
-/* A photo's pixel that happens to be one of the two colours a picture is drawn
-   without (lcd_bitmap_transparent_part()): the nearest blue to it instead */
-static inline fb_data panel_pixel(fb_data pixel)
-{
-    const unsigned value = FB_UNPACK_SCALAR_LCD(pixel);
-    if (value == TRANSPARENT_COLOR || value == REPLACEWITHFG_COLOR)
-        return FB_SCALARPACK_LCD(value ^ 1);
-    return pixel;
-}
-
-/* A collage of count photos, the library's in photos[] or an album's by its
-   items, into panel */
-static void compose_panel(fb_data *panel, const uint32_t *items, int count)
-{
-    for (int i = 0; i < PANEL_W * PANEL_H; i++)
-        panel[i] = FB_SCALARPACK_LCD(TRANSPARENT_COLOR);
-    if (!PANEL_PHOTOS)
-        return;
-
-    const int cells = PANEL_COLS * PANEL_ROWS;
-    for (int cell = 0; cell < cells && count > 0; cell++)
-    {
-        if (!PANEL_REPEAT && cell >= count)
-            break;
-        const int first = count >= cells ? cell * count / cells : cell % count;
-        const struct photo *photo = NULL;
-        /* the next one that has a thumbnail */
-        for (int i = 0; i < count && !photo; i++)
-        {
-            const int index = (first + i) % count;
-            const struct photo *p = &photos[items ? (int)items[index] : index];
-            if (read_frame(&grid_ithmb, p->grid_file, p->grid_offset, grid_buf,
-                           grid_stride * GRID_H * sizeof(fb_data)))
-                photo = p;
-        }
-        if (!photo)
-            break;
-        /* a thumbnail wider than its cell: its middle */
-        const int w = MIN(photo->grid_w, PANEL_CELL_W);
-        const int cut = (photo->grid_w - w) / 2;
-        const int left = PANEL_LEFT + (cell % PANEL_COLS) * PANEL_STEP_X
-                         + (PANEL_CELL_W - w) / 2;
-        const int top = PANEL_TOP + (cell / PANEL_COLS) * PANEL_STEP_Y
-                        + (GRID_H - photo->grid_h) / 2;
-        for (int y = 0; y < photo->grid_h; y++)
-        {
-            const fb_data *from = &grid_buf[(photo->grid_y + y) * grid_stride
-                                            + photo->grid_x + cut];
-            fb_data *to = &panel[(top + y) * PANEL_W + left];
-            for (int x = 0; x < w; x++)
-                to[x] = panel_pixel(from[x]);
-        }
-    }
-}
-
-/* The main menu's, which a theme loads as a picture: a BMP of RGB565, top-down */
-static void make_panel(fb_data *panel)
-{
-    compose_panel(panel, NULL, photo_count);
-
-    /* a BMP header with its three masks of RGB565 */
-    static unsigned char header[66];
-    const uint32_t size = PANEL_SIZE;
-    rb->memset(header, 0, sizeof(header));
-    header[0] = 'B';
-    header[1] = 'M';
-    put_le32(header + 2, sizeof(header) + size);
-    put_le32(header + 10, sizeof(header));
-    put_le32(header + 14, 40);
-    put_le32(header + 18, PANEL_W);
-    put_le32(header + 22, (uint32_t)-PANEL_H);
-    header[26] = 1;
-    header[28] = 16;
-    header[30] = 3;
-    put_le32(header + 34, size);
-    put_le32(header + 54, 0xF800);
-    put_le32(header + 58, 0x07E0);
-    put_le32(header + 62, 0x001F);
-
-    const int fd = rb->whole_file_open(PHOTOS_PANEL_FILE);
-    if (fd < 0)
-        return;
-    const bool ok = rb->write(fd, header, sizeof(header)) == (ssize_t)sizeof(header)
-                    && rb->write(fd, panel, size) == (ssize_t)size;
-    rb->whole_file_close(fd, PHOTOS_PANEL_FILE, ok);
-}
-
-#endif /* HAVE_PHOTOS_PANEL */
-
-#ifdef HAVE_PHOTOS_ALBUM_PANELS
-/* What the albums' collages are made of, as the database was read: the albums
-   in their order, their names, and each one's photos in order with where
-   their thumbnails are. Other albums, other photos in one or other
-   thumbnails give another hash; a database Finder wrote again with the same
-   gives the same. */
-static uint32_t albums_hash(void)
-{
-    uint32_t hash = 0xffffffff;
-    uint32_t words[4] = { album_count, photo_count, grid_stride,
-                          PANEL_REPEAT };
-    hash = rb->crc_32(words, sizeof(words), hash);
-    for (int i = 0; i < album_count; i++)
-    {
-        const struct album *album = &albums[i];
-        words[0] = album->library;
-        words[1] = album->count;
-        hash = rb->crc_32(words, 2 * sizeof(uint32_t), hash);
-        hash = rb->crc_32(album->name, rb->strlen(album->name), hash);
-        for (int j = 0; j < album->count; j++)
-        {
-            const struct photo *photo = &photos[album->items[j]];
-            words[0] = photo->id;
-            words[1] = photo->grid_offset;
-            words[2] = photo->grid_file;
-            words[3] = photo->grid_x | photo->grid_y << 8 | photo->grid_w << 16
-                       | (uint32_t)photo->grid_h << 24;
-            hash = rb->crc_32(words, sizeof(words), hash);
-        }
-    }
-    return hash;
-}
-
-/* the file's header for the database as it was read */
-static void panels_header(unsigned char *header)
-{
-    rb->memset(header, 0, PHOTOS_PANELS_HEADER);
-    put_le32(header, PHOTOS_PANELS_MAGIC);
-    put_le32(header + 4, albums_hash());
-    put_le32(header + 8, album_count);
-}
-
-/* whether the file is the one made of these albums: its header and its size */
-static bool panels_current(void)
-{
-    static unsigned char header[PHOTOS_PANELS_HEADER], now[PHOTOS_PANELS_HEADER];
-    const int fd = rb->open(PHOTOS_PANELS_FILE, O_RDONLY);
-    if (fd < 0)
-        return false;
-    panels_header(now);
-    const bool same = rb->read(fd, header, sizeof(header)) == (ssize_t)sizeof(header)
-                      && !rb->memcmp(header, now, sizeof(header))
-                      && rb->ffilesize(fd) == (off_t)(sizeof(header)
-                                                     + album_count * PANEL_SIZE);
-    rb->close(fd);
-    return same;
-}
-
-/* The albums' collages, the library's first as the main menu has it. Written
-   whole or not at all; false if not. */
-static bool make_panels(fb_data *panel)
-{
-    static unsigned char header[PHOTOS_PANELS_HEADER];
-    panels_header(header);
-    const int fd = rb->whole_file_open(PHOTOS_PANELS_FILE);
-    if (fd < 0)
-        return false;
-    bool ok = rb->write(fd, header, sizeof(header)) == (ssize_t)sizeof(header);
-    for (int i = 0; i < album_count && ok; i++)
-    {
-        const struct album *album = &albums[i];
-        if (album->library)
-            compose_panel(panel, NULL, photo_count);
-        else
-            compose_panel(panel, album->items, album->count);
-        ok = rb->write(fd, panel, PANEL_SIZE) == (ssize_t)PANEL_SIZE;
-        rb->yield();
-        /* made at Updating Library after USB, an album's twelve thumbnails
-           read and no button: many albums can take longer than the hang
-           catcher's limit for the UI */
-        rb->hang_ui_alive();
-    }
-    return rb->whole_file_close(fd, PHOTOS_PANELS_FILE, ok) && ok;
-}
-
-/* An album's collage beside its row in Photos' menu. Two of them in memory the
-   plugin has from its start: the library's, read as the menu opens, which is
-   shown at once and put back on leaving; and the one of the album the
-   selection rests on, read then, if the disk spins: it isn't woken for this,
-   and the library's is shown instead. */
-static fb_data *library_panel, *album_panel;
-static bool panels_ready;
-static int panel_album; /* the album whose collage the theme has; 0 the library */
-static int panel_missed = -1; /* the one not read, the disk asleep: asked less often */
-/* how long the selection rests on a row before its collage is read */
-#define PANEL_REST (HZ / 3)
-
-static bool read_panel(int album, fb_data *panel)
-{
-    const int fd = rb->open(PHOTOS_PANELS_FILE, O_RDONLY);
-    if (fd < 0)
-        return false;
-    const off_t pos = PHOTOS_PANELS_HEADER + (off_t)album * PANEL_SIZE;
-    const bool ok = rb->lseek(fd, pos, SEEK_SET) == pos
-                    && rb->read(fd, panel, PANEL_SIZE) == (ssize_t)PANEL_SIZE;
-    rb->close(fd);
-    return ok;
-}
-
-/* The file's collages if it's of these albums. The classic's, empty in every
-   build (PANEL_PHOTOS), are as good from a file of another hash: one made
-   before the classic's thumbnails were read here gives the albums' counts
-   beside them as well, until a sync has it made again */
-static void open_panels(void)
-{
-    panel_album = 0;
-    panels_ready = library_panel && album_panel && album_count > 0
-                   && albums[0].library && (!PANEL_PHOTOS || panels_current())
-                   && read_panel(0, library_panel);
-}
-
-static void show_library_panel(void)
-{
-    if (panel_album != 0)
-        rb->photos_panel_show(library_panel, -1);
-    panel_album = 0;
-}
-
-/* the collage for the album the selection has rested on */
-static void show_album_panel(int album)
-{
-    if (!panels_ready || album == panel_album)
-        return;
-    if (album == 0)
-        show_library_panel();
-    else if (albums[album].count == 0)
-    {
-        if (rb->photos_panel_show(NULL, 0))
-            panel_album = album;
-    }
-    else if (!rb->photos_panel_disk_free())
-    {
-        show_library_panel(); /* not another album's beside this one */
-        panel_missed = album;
-    }
-    else if (read_panel(album, album_panel)
-             && rb->photos_panel_show(album_panel, albums[album].count))
-        panel_album = album;
-    else
-    {
-        /* a file that doesn't read, or a theme without the picture: the
-           library's from here on, not asked again while the row is rested on,
-           which would keep the disk awake */
-        show_library_panel();
-        panels_ready = false;
-    }
-}
-#else
-/* no albums' collages beside Photos' menu (photos_panel.h) */
-static const bool panels_ready = false;
-static int panel_album;
-static int panel_missed = -1;
-#define PANEL_REST (HZ / 3)
-
-static void show_library_panel(void)
-{
-}
-
-static void show_album_panel(int album)
-{
-    (void)album;
-}
-#endif /* HAVE_PHOTOS_ALBUM_PANELS */
 
 /* the lists, which look like the rest of the menus */
 
@@ -1870,29 +1600,25 @@ static enum plugin_status photos_menu(void)
     rb->gui_synclist_set_nb_items(&list, album_count + 1);
     rb->gui_synclist_set_title(&list, TEXT(LANG_PHOTOS), Icon_NOICON);
     rb->gui_synclist_select_item(&list, album_count > 0 ? 1 : 0);
+#ifdef MENU_SLIDES
+    menu_slides_row(rb->gui_synclist_get_sel_pos(&list));
+    int shown_row = rb->gui_synclist_get_sel_pos(&list);
+#endif
     show_list(&list);
-    int rested = rb->gui_synclist_get_sel_pos(&list);
-    long rested_from = *rb->current_tick;
     while (true)
     {
-        /* the row's album, the library for itself and Slideshow Settings */
-        const int album = rested > 1 ? rested - 1 : 0;
-        const bool due = panels_ready && album != panel_album;
-        const int action = get_list_action(&list, &to_now_playing,
-                                           due && album != panel_missed
-                                           ? PANEL_REST / 2 : HZ / 2);
+        const int action = get_list_action(&list, &to_now_playing, HZ / 2);
         if (to_now_playing)
             return PLUGIN_GOTO_WPS;
-        /* not as the wheel passes over the rows: once it has rested on one */
+#ifdef MENU_SLIDES
+        /* at once, as the main menu's rows change its pane */
         const int selected = rb->gui_synclist_get_sel_pos(&list);
-        if (selected != rested)
+        if (selected != shown_row)
         {
-            rested = selected;
-            rested_from = *rb->current_tick;
-            panel_missed = -1;
+            shown_row = selected;
+            menu_slides_row(selected);
         }
-        else if (due && TIME_AFTER(*rb->current_tick, rested_from + PANEL_REST))
-            show_album_panel(album);
+#endif
         switch (action)
         {
             case ACTION_REDRAW:
@@ -1901,10 +1627,6 @@ static enum plugin_status photos_menu(void)
             {
                 int item = rb->gui_synclist_get_sel_pos(&list);
                 shown_list = NULL;
-                /* the settings have the library's beside them, also if the
-                   wheel came from an album and didn't rest */
-                if (item == 0 && panels_ready)
-                    show_library_panel();
                 bool ok = (item == 0) ? slideshow_settings()
                                       : browse_album(&albums[item - 1]);
                 if (!ok)
@@ -1932,54 +1654,13 @@ static enum plugin_status photos_menu(void)
 enum plugin_status plugin_start(const void *parameter)
 {
     mem = rb->plugin_get_buffer(&mem_left);
-
-#ifdef HAVE_PHOTOS_ALBUM_PANELS
-    /* at Updating Library: the collages, or the albums' alone, and those only
-       if they aren't of the albums as they are now */
-    const bool make_all = parameter && !rb->strcmp(parameter, PHOTOS_PANEL_MAKE);
-    if (make_all || (parameter && !rb->strcmp(parameter, PHOTOS_PANELS_MAKE)))
-    {
-        fb_data *panel = alloc(PANEL_SIZE);
-        bool made = false;
-        if (panel && load_database())
-        {
-            if (make_all)
-                make_panel(panel);
-            made = (!make_all && panels_current()) || make_panels(panel);
-            close_frames();
-        }
-        /* Not made, as for want of room: the file there was is of other
-           albums, and with none photos_panel_update() knows to have them
-           made at the next boot */
-        if (!made)
-            rb->remove(PHOTOS_PANELS_FILE);
-        return PLUGIN_OK;
-    }
-#elif defined(HAVE_PHOTOS_PANEL)
-    /* at Updating Library: the main menu's collage, the only one */
-    if (parameter && !rb->strcmp(parameter, PHOTOS_PANEL_MAKE))
-    {
-        fb_data *panel = alloc(PANEL_SIZE);
-        if (panel && load_database())
-        {
-            make_panel(panel);
-            close_frames();
-        }
-        return PLUGIN_OK;
-    }
-#else
     (void)parameter;
-#endif
 
     screen_buf = alloc(LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
 #ifdef SCREEN_TURNED
     frame_buf = alloc(LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
     if (!frame_buf)
         screen_buf = NULL;
-#endif
-#ifdef HAVE_PHOTOS_ALBUM_PANELS
-    library_panel = alloc(PANEL_SIZE);
-    album_panel = alloc(PANEL_SIZE);
 #endif
     if (!screen_buf || !load_database())
     {
@@ -1998,14 +1679,16 @@ enum plugin_status plugin_start(const void *parameter)
     int old_time = slide_time;
     bool old_repeat = slide_repeat, old_shuffle = slide_shuffle;
 
-#ifdef HAVE_PHOTOS_ALBUM_PANELS
-    open_panels();
+#ifdef MENU_SLIDES
+    menu_slides = alloc(photo_count * sizeof(struct photos_slide));
 #endif
     rb->add_event_ex(GUI_EVENT_NEED_UI_UPDATE, false, theme_redrawn, NULL);
     enum plugin_status status = photos_menu();
     shown_list = NULL;
-    /* the main menu's Photos row has the library's collage */
-    show_library_panel();
+#ifdef MENU_SLIDES
+    /* nothing of menu_slides read past this */
+    rb->photos_panel_slides(-1, NULL, 0, 0);
+#endif
     rb->remove_event_ex(GUI_EVENT_NEED_UI_UPDATE, theme_redrawn, NULL);
 
     if (slide_time != old_time || slide_repeat != old_repeat

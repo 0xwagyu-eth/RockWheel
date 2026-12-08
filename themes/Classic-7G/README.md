@@ -37,7 +37,8 @@ allow, in Classic's fonts (Inter):
   - Shuffle Songs: its icon and the count of songs;
   - while music plays, on the other rows: the cover over its shadow, the
     song, the artist and the album.
-  Music's own menu has the same pane.
+  Music's own menu has the same pane, and Photos' own menu its photos the
+  same way, an album's own from its first.
 - Going into a list from beside the pane, the list slides in over the pane
   and the menu moves aside, as stock's. Cover Flow opens from Music as
   stock's: the menu leaves to the left and the pane to the right, with the

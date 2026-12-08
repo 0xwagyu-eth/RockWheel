@@ -30,7 +30,6 @@
 #include "misc.h"
 #include "plugin.h"
 #include "viewport.h"
-#include "photos_panel.h"
 
 #include "skin_buffer.h"
 #include "skin_debug.h"
@@ -547,7 +546,6 @@ static int parse_image_load(struct skin_element *element,
     img->cover_keep = false;
     img->note = false;
     img->glass = false;
-    img->photos_panel = false;
     img->accent = false;
 
     if (token->type == SKIN_TOKEN_IMAGE_DISPLAY)
@@ -1452,7 +1450,6 @@ static int parse_progressbar_tag(struct skin_element* element,
             img->cover_keep = false;
             img->note = false;
             img->glass = false;
-            img->photos_panel = false;
             img->accent = false;
             struct skin_token_list *item = new_skin_token_list_item(NULL, img);
             if (!item)
@@ -2430,7 +2427,6 @@ static bool load_skin_bitmaps(struct wps_data *wps_data, char *bmpdir)
                 handle = load_skin_bmp(wps_data, img, bmpdir);
                 img->buflib_handle = handle;
                 img->loaded = img->buflib_handle > 0;
-                img->photos_panel = img->loaded && !strcmp(path, PHOTOS_PANEL_FILE);
 
                 if (img->loaded)
                 {
@@ -2453,8 +2449,12 @@ static bool load_skin_bitmaps(struct wps_data *wps_data, char *bmpdir)
                         imglist = SKINOFFSETTOPTR(skin_buffer, imglist->next);
                     }
                 }
-                /* made on the iPod once there are photos, and only shown then */
-                else if (strcmp(path, PHOTOS_PANEL_FILE))
+                /* An earlier build's collage of the photos, which the
+                   firmware no longer makes and deletes (photos_panel.c):
+                   missing, it fails no skin and draws nothing. Kept for
+                   users' own copies of older skins; no shipped theme names
+                   it. */
+                else if (strcmp(path, "/.rockbox/photos_panel.bmp"))
                     retval = false;
             }
         }

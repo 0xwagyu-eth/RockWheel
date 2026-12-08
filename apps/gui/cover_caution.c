@@ -280,9 +280,10 @@ static void clear_rows(int x, int y, int w, int h, const short cols[4])
    shadow is over the pane's edge (UI_METRIC_PANE_SHADOW): left of column
    wall, the shadow's, the backdrop's own columns, which have it; right of
    it the backdrop's last 16 columns repeated, each column the one of them
-   at its place in the period of its dither, plain at the pane's right end,
-   as draw_photos_panel_ground() has them (skin_display.c): the columns just
-   right of the shadow have the note's head on the iPod photo. The screen's
+   at its place in the period of a whole-screen backdrop's dither
+   (tools/buildzip.pl's at packaging, bmp.h's DITHERX for one loaded as 24
+   bit), plain at the pane's right end: the columns just right of the
+   shadow have the note's head on the iPod photo. The screen's
    columns at the pane's edge, which clear_rows() repeats, are the shadow's:
    dark stripes across the pane */
 static void shadow_ground(const fb_data *backdrop, int x, int y, int w, int h,

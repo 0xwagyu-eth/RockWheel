@@ -118,8 +118,6 @@ struct gui_img {
     bool glass;             /* a large sign: its alpha alone is drawn, in the
                                signs' paint, in a note's place (%xG,
                                apps/gui/glass.h) */
-    bool photos_panel;      /* Photos' collage (photos_panel.h): drawn on the
-                               panel's ground where a backdrop is under it */
     bool accent;            /* in the theme's accent, as Classic's colour has
                                it (%xA) */
 };

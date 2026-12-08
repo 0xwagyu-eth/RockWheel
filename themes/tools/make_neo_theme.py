@@ -169,8 +169,8 @@ PHOTO = dict(
     LYRICS_Y=22,
     VOLUME_BAR=160,
     # the main menu's pane: its first column, right of the hairline;
-    # Settings' ring (neo_ring.h) and Photos' collage (photos_panel.h)
-    PANE=110, PANE_RING=64, PANE_COLLAGE=132,
+    # Settings' ring (neo_ring.h)
+    PANE=110, PANE_RING=64,
     # and Extras' time, the skin's font 4 (pane_7g_photo())
     SBS_FONTS=("14-Inter-Medium", "14-Inter-SemiBold", art220.TIME_FONT),
     WPS_FONTS=("15-Inter-SemiBold", "15-Inter-Medium", "14-Inter-Medium",
@@ -394,15 +394,15 @@ SBS = """\
 {images}
 %?LW<%VI(wide)%Vd(rulewide){wideline}|%VI(half)%Vd(rulehalf)%Vd(column){halfline}>
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
-# Photos' slideshow (their mark and count without it, an album's collage in
-# Photos' own menu), the radio, Music's slideshow (the note and the
-# library's songs without its pictures), Shuffle Songs; any other row the
-# song playing, or the note and the library's songs
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)|%Vd(surface)%Vd(collage)%Vd(photocount)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+# Photos' slideshow (their mark and count without it), the radio, Music's
+# slideshow (the note and the library's songs without its pictures),
+# Shuffle Songs; any other row the song playing, or the note and the
+# library's songs
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read. Photos in the main
-# menu: the photos so, black until the first is read
+# menu and in Photos' own menu: the photos so, black until the first is read
 %Vl(slideshow,160,0,160,240,-)
 # the lists: under the status line and its hairline, rows of 30; beside the
 # pane {half_w} wide, so that a column is left between the hairline and the
@@ -436,12 +436,8 @@ SBS = """\
 %s%ac%nf
 %Vl(about,160,180,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nT
-%Vl(collage,160,0,160,176,-)%Vb(SURFACE)
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%xd(Q)
-%Vl(photocount,160,200,160,15,2)%Vf(DENSE)%Vb(SURFACE)
-%s%ac%nP
-# no photos: their mark, flat in the large signs' paint as the note is (%xG)
+# Photos without their slideshow: their mark, flat in the large signs' paint
+# as the note is (%xG), and their count or "No Photos"
 %xl(I,Photos Pane.bmp,0,0)
 %xG(I)
 %Vl(nophotos,{photos_x},{photos_y},{photos_w},{photos_h},-)%Vb(SURFACE)
@@ -476,7 +472,7 @@ SBS_PHOTO = """\
 # any other row the song playing, or the note and the library's songs. The
 # fourth option, the radio's, and radiopane below are kept unused, for enum
 # menu_panel's order: the iPod photo has no radio
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)|%Vd(surface)%Vd(collage)%Vd(photocount)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
 # Music: the albums' pictures one after another, drawn by the firmware into
 # the viewport labelled slideshow (menu_slideshow.c); the note and the
 # library's songs until its first is read. Photos: the photos so, black
@@ -514,15 +510,7 @@ SBS_PHOTO = """\
 %s%ac%nf
 %Vl(about,{about_x},{total_y},{about_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nT
-# Photos' collage: four rows of three of them, made at Updating Library
-# (photos_panel.c), round and between which the pane shows, and their count
-# under them, for Photos' own menu where it has the pane (the main menu's is
-# the slideshow); without any, their mark and "No Photos"
-%Vl(collage,{pane},{collage_y},{pane_w},{collage_h},-)%Vb(SURFACE)
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%xd(Q)
-%Vl(photocount,{about_x},{count_y},{about_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
-%s%ac%nP
+# Photos without their slideshow: their mark, and their count or "No Photos"
 %xl(I,Photos Pane.bmp,0,0)
 %xG(I)
 %Vl(nophotos,{photos_x},{photos_y},{photos_w},{photos_h},-)%Vb(SURFACE)
@@ -890,10 +878,9 @@ def sbs_text(dark):
         half_vps = half_vps + "\n" + phalf_vps
         pane_w = W - PANE
         note_y = (H - (note[1] + 12 + CELL)) // 2
-        # Settings' ring and its two lines, Photos' collage and its count, and
-        # their mark and caption: each one block in the middle of the pane
+        # Settings' ring and its two lines, and Photos' mark and caption: each
+        # one block in the middle of the pane
         ring_y = (H - (PANE_RING + 10 + 2 * CELL + 2)) // 2
-        collage_y = (H - (PANE_COLLAGE + 6 + CELL)) // 2
         photos_y = (H - (photos[1] + 12 + CELL)) // 2
         free_y = ring_y + PANE_RING + 10
         pane_vps, song = pane_7g_photo(note, ring_y + PANE_RING // 2, PANE + 3, pane_w - 6,
@@ -912,8 +899,6 @@ def sbs_text(dark):
                     ring=PANE_RING, ring_x=PANE + (pane_w - PANE_RING) // 2, ring_y=ring_y,
                     free_y=free_y, total_y=free_y + CELL + 2,
                     about_x=PANE + 3, about_w=pane_w - 6,
-                    collage_y=collage_y, collage_h=PANE_COLLAGE,
-                    count_y=collage_y + PANE_COLLAGE + 6,
                     photos_x=PANE + (pane_w - photos[0]) // 2, photos_y=photos_y,
                     photos_w=photos[0], photos_h=photos[1],
                     nophotos_y=photos_y + photos[1] + 12)

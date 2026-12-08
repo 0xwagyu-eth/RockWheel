@@ -2026,15 +2026,7 @@ const char *get_token_value(struct gui_wps *gwps,
             return title_time_shown() && !sb_skin_title_bar_drawing()
                    ? "t" : NULL;
         case SKIN_TOKEN_MENU_SLIDESHOW:
-        {
-            /* with three options or more, which (the slideshow, the theme's
-               own pane, the collage); with fewer, whether the slideshow
-               shows, as before the three */
-            const int shows = menu_slideshow_shows();
-            if (intval && limit >= 3)
-                *intval = shows;
-            return shows == MENU_SLIDESHOW_SHOWN ? "p" : NULL;
-        }
+            return menu_slideshow_shows() == MENU_SLIDESHOW_SHOWN ? "p" : NULL;
         case SKIN_TOKEN_MENU_SETTINGS_SELECTED:
             if (intval)
                 *intval = menu_selected_panel();

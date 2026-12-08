@@ -26,63 +26,35 @@
 #include "lcd.h"
 #include "gui/ui_theme.h"
 
-/* The collages below, only where the main menu has its pane (ui_theme.h;
-   Classic (5G)'s has none). The albums' ones only on the Video, where Photos'
-   own menu has the pane too; the iPod photo's is of the screen's whole width */
+/* The Photos pane, where the main menu has its pane (ui_theme.h; Classic
+   (5G)'s has none): beside the main menu's Photos row, and on the Video and
+   the classic beside Photos' own menu too (UI_MENU_PANE); the iPod photo's
+   own menu is of the screen's whole width. The photos' slideshow
+   (menu_slideshow.h), or the theme's icon and the count below. */
 #if defined(UI_MENU_PANE) || defined(UI_MAIN_MENU_PANE)
 #define HAVE_PHOTOS_PANEL
 #endif
-#ifdef UI_MENU_PANE
-#define HAVE_PHOTOS_ALBUM_PANELS
-#endif
-
-/* What shows beside Photos' own menu, and beside the main menu's Photos row where the
-   theme has no slideshow (menu_slideshow.h): a collage of the photos, which the Photos
-   plugin makes when it's given this as its parameter. The theme names the file, and
-   has an icon for when it isn't there. */
-#define PHOTOS_PANEL_FILE ROCKBOX_DIR "/photos_panel.bmp"
-#define PHOTOS_PANEL_MAKE "--panel"
-#ifdef UI_MAIN_MENU_PANE
-/* the iPod photo's pane of 110 px: four rows of three, its count under them */
-#define PHOTOS_PANEL_W 110
-#define PHOTOS_PANEL_H 132
-#else
-#define PHOTOS_PANEL_W 160
-#define PHOTOS_PANEL_H 176
-#endif
-
-/* The albums' collages, which Photos' own menu shows beside an album's row: all in one
-   file, made with the collage above, or alone, given this, when the photos are the same
-   and the albums may not be. A header of PHOTOS_PANELS_HEADER bytes, zeros after its
-   words: PHOTOS_PANELS_MAGIC, a hash of the albums as the plugin read them (their names,
-   their photos in order and where their thumbnails are), their number. Then a collage
-   for each, in the plugin's order, the Photo Library's first: PHOTOS_PANEL_W by
-   PHOTOS_PANEL_H pixels as the screen holds them. The plugin shows them only while the
-   hash is that of the database it has just read. */
-#define PHOTOS_PANELS_FILE   ROCKBOX_DIR "/photos_panels.dat"
-#define PHOTOS_PANELS_MAKE   "--albums"
-#define PHOTOS_PANELS_MAGIC  0x33505752 /* "RWP3" */
-#define PHOTOS_PANELS_HEADER 512
 
 /* How many photos Finder has synced, from the header of the database */
 int photos_count(void);
 
 /* The same, remembered, for what the theme shows: read at Updating Library
-   (root_menu.c), while the disk spins, and not as the theme first shows it */
+   (root_menu.c), while the disk spins, and not as the theme first shows it;
+   again once the database is another */
 int photos_panel_count(void);
 
-/* Whether the database has changed since the collage was made, or since the
-   list of the photos' screens below was (HAVE_PHOTOS_SLIDES) */
+/* Whether the list of the photos' screens below (HAVE_PHOTOS_SLIDES) is of
+   another database than there is now */
 bool photos_panel_stale(void);
 
-/* Makes them anew, or removes them if there are no photos. True if the main menu's was
-   made or removed: the skins have to be loaded again to show that. making, if given,
-   is called before the collages are made of other photos than they were: for the
-   screen to say so. A database written again with the same photos, as by every
-   sync, calls nothing: the main menu's collage stays, and the albums' are made
-   again, unsaid, only if the albums are others. The list of the photos' screens
-   is made again alone if it alone is stale. */
-bool photos_panel_update(void (*making)(void));
+/* At Updating Library: the list made again if it's stale */
+void photos_panel_update(void);
+
+/* At the library check, while the disk spins, once a boot: the files the
+   collages of earlier builds left, which the firmware no longer reads,
+   deleted, without Updating Library's screen. health.log says it if all
+   went, or how many are left, which the next boot tries again. */
+void photos_panel_old_files_remove(void);
 
 /* The main menu's Photos pane, where the theme has the slideshow
    (menu_slideshow.h, HAVE_PHOTOS_SLIDES): each photo's full-screen frame as
@@ -127,19 +99,38 @@ enum photos_slide_result {
 int photos_slide_read(uint32_t (*pick)(uint32_t count, unsigned id),
                       fb_data *pixels, fb_data *stage, bool (*go_on)(void));
 
-/* For Photos' menu: the collage in the theme takes these pixels, PHOTOS_PANEL_W by
-   PHOTOS_PANEL_H, and its caption this count of photos; the theme is drawn again, not
-   yet put on the screen. No pixels with a count of 0, an empty album, for which the
-   theme shows what it does without photos. With a count under 0 the caption is the
-   library's again, as the plugin leaves it, the pixels the library's collage. False if
-   the theme has no such picture. */
-bool photos_panel_show(const fb_data *pixels, int count);
-/* the count for the theme: that one, or the library's */
+/* A photo's frame of PHOTOS_SLIDE_FORMAT: where it is, in
+   Thumbs/F<format>_<file>.ithmb. The list's entries (photos_panel.c), and
+   those of an album Photos' own menu lists (photos_panel_slides()) */
+struct photos_slide {
+    uint32_t offset;
+    uint32_t file;
+};
+/* Where the frames are the screen's rows, the Video's and the classic's: the
+   one at slide into pixels, as photos_slide_read() reads the one it picks,
+   *slide taken before anything is read */
+#ifndef PHOTOS_SLIDE_TURNED
+int photos_slide_read_at(const struct photos_slide *slide, fb_data *pixels,
+                         bool (*go_on)(void));
+#endif
+
+/* Photos' own menu, from the Photos plugin, which calls it on the UI's
+   thread as each row is selected: the photos of the row in the pane beside
+   it, as the main menu's Photos row has them (menu_slideshow.c), where the
+   menu has the pane. Key 0 for Photo Library and Slideshow Settings: the
+   library's, from the list above in its random order. Key > 0 an album's,
+   other for each album: list its count frames in the album's order, in the
+   plugin's memory, read from the first until the next call; photos the
+   album's own count for the caption under the theme's icon, the frames
+   listed being those the photos have. No frames: the icon and that count,
+   "No Photos" with none. The theme is drawn again, unshown, only if it shows
+   otherwise now (%?LP, or the caption with the icon): the list beside it
+   drawn next goes on the screen with it. Key < 0 as the plugin ends, and
+   once more after it (plugin_load()): nothing of the plugin's memory read
+   any more when it returns, the caption the library's again. */
+void photos_panel_slides(int key, const struct photos_slide *list, int count,
+                         int photos);
+/* the count for the theme's caption: the album's, or the library's */
 int photos_panel_shown_count(void);
-/* nothing shown by the plugin any more */
-void photos_panel_show_end(void);
-/* Whether a collage may be read now: from flash, or from a disk that spins and goes on
-   for a while. One asleep isn't woken for it. */
-bool photos_panel_disk_free(void);
 
 #endif /* _PHOTOS_PANEL_H_ */

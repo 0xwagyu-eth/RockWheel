@@ -49,8 +49,6 @@ int skin_get_touchaction(struct gui_wps *gwps, int* edge_offset);
 void skin_disarm_touchregions(struct gui_wps *gwps);
 #endif
 
-/* Photos' collage in the status bar's skin takes these pixels (skin_display.c) */
-bool skin_photos_panel_put(const fb_data *pixels, int width, int height);
 /* A picture the status bar's skin loaded, by its label, for the firmware to
    draw itself (Quick Scroll's key, line.c): NULL if the skin has none such.
    Its data moves with the skin's memory: take it again each time it is drawn */

@@ -15,7 +15,7 @@
 # library's songs. The fourth option, the radio's, and radiopane below
 # are kept unused, for enum menu_panel's order: the iPod photo has no
 # radio
-%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|%Vd(floor)%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)|%Vd(floor)%Vd(collage)%Vd(photocount)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(stopped)>|%Vd(floor)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(floor)%Vd(grille)%Vd(stopped)|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%Vd(floor)%Vd(grille)%Vd(stopped)|%Vd(floor)%Vd(grille)%Vd(stopped)>>>
+%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|%Vd(floor)%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(stopped)>|%Vd(floor)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(floor)%Vd(grille)%Vd(stopped)|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(card)%Vd(np)|%Vd(floor)%Vd(cardgrille)%Vd(np)>|%Vd(floor)%Vd(grille)%Vd(stopped)|%Vd(floor)%Vd(grille)%Vd(stopped)>>>
 # Music: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # grille and the library's songs until its first is read; for Photos,
@@ -131,14 +131,8 @@
 %s%ac%nf
 %Vl(about,112,141,106,14,2)%Vf(6B6963)%Vb(E7E3DE)
 %ac%nT
-# Photos: an album's collage, made at Updating Library (photos_panel.c),
-# and its count under it, in Photos' own menu where it has the pane;
-# without photos, the grille and "No Photos"
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%Vl(collage,110,20,110,132,-)
-%xd(Q)
-%Vl(photocount,112,160,106,14,2)%Vf(6B6963)%Vb(E7E3DE)
-%s%ac%nP
+# Photos without their slideshow: the grille, and their count or "No Photos"
+# under it
 %Vl(photocaption,112,131,106,14,2)%Vf(6B6963)%Vb(E7E3DE)
 %ac%nP
 # nothing playing: the speaker's grille punched in the floor, and under

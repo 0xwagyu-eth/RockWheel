@@ -22,8 +22,8 @@
 # Settings and Extras the About Backdrop, its pane the Video's scaled to the
 # pane's height, and Disk Fill at that scale, made from this branch's own
 # 320x240 pictures, whichever they are (Extras' clock over it, and Shuffle
-# Songs' sign, are make_pane_art_220x176.py's); Photos the collage, or the
-# Photos Icon drawn anew at the note's size. The other lists, and the main
+# Songs' sign, are make_pane_art_220x176.py's); Photos their slideshow, or
+# the Photos Icon drawn anew at the note's size. The other lists, and the main
 # menu with Cover Beside Menu off, have the Wide Backdrop.
 
 import os

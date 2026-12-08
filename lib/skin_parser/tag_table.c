@@ -331,12 +331,10 @@ static const struct tag_info legal_tags[] =
        2 s with Time in Title on, as a stock iPod classic (apps/gui/title_time.c) */
     TAG(SKIN_TOKEN_TITLE_TIME,            "LK" , "", SKIN_REFRESH_DYNAMIC),
     /* %?LP<%Vd(the slideshow)|the pane without>: the main menu's Music or
-       Photos pane, as a stock iPod classic's, has its slideshow's picture
-       to show, or for Photos one to come, black till it's read
-       (apps/gui/skin_engine/menu_slideshow.c). With three options,
-       %?LP<the slideshow|the theme's own pane|the collages>: the second
-       for Photos with no photo to come, its icon and count; the third
-       beside Photos' own menu, and in a build without the slideshow */
+       Photos pane, as a stock iPod classic's, and the one beside Photos'
+       own menu, has its slideshow's picture to show, or for Photos one to
+       come, black till it's read (apps/gui/skin_engine/menu_slideshow.c);
+       the second for Photos with no photo to come, its icon and count */
     TAG(SKIN_TOKEN_MENU_SLIDESHOW,        "LP" , "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_TEXT,        "LT", "|IS",  SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_LIST_ITEM_ROW,         "LR", "",  SKIN_REFRESH_DYNAMIC),

@@ -988,8 +988,6 @@ static const struct plugin_api rockbox_api = {
     ui_font_file,
     ui_colour,
     ui_metric,
-    photos_panel_show,
-    photos_panel_disk_free,
     format_date_text,
     health_note,
 #ifdef HAVE_CODEC_COP
@@ -1053,6 +1051,7 @@ static const struct plugin_api rockbox_api = {
     && defined(UI_THEME_HAS_CLASSIC_7G)
     classic7g_photos_bar,
 #endif
+    photos_panel_slides,
 };
 
 static int plugin_buffer_handle;
@@ -1341,6 +1340,9 @@ int plugin_load(const char* plugin, const void* parameter)
     plugin_running = true;
     int rc = p_hdr->entry_point(parameter); /* run the loaded plugin */
     plugin_running = false;
+    /* Photos' own menu's slideshow ended as the plugin ends it, however it
+       left: nothing of its memory read past here (photos_panel.h) */
+    photos_panel_slides(-1, NULL, 0, 0);
     /* left by Menu, its last frame back off to the list it slid off, before
        anything here draws the theme again */
     if (slide_off)

@@ -67,7 +67,13 @@
  * failed: PHOTO_FAILS) Photos' is the theme's own too, its icon and count.
  * The picture of the row left is kept for a while, for a turn of the wheel
  * back to it.
- * In Photos' own menu the pane has its albums' collages, not this. */
+ * Beside Photos' own menu, where it has the pane (HAVE_PHOTOS_MENU_SLIDES),
+ * the same of its row's photos, the plugin saying which as the row changes
+ * (menu_slideshow_photos()): Photo Library's and Slideshow Settings' the
+ * library's, the main menu's going on; an album's its own frames, from the
+ * plugin's list of them, from its first in its order, as a stock iPod
+ * classic's album row begins. An album without frames shows the theme's
+ * icon and its count. */
 
 #include "config.h"
 #include <string.h>
@@ -205,15 +211,29 @@ static struct {
                    + sizeof(struct tagcache_search) + 4 + MAX_PATH)
 
 /* Where the pictures come from: the albums' (slideshow.idx) for Music's
-   pane, the photos' (photos_panel.h) for the Photos row's */
-enum { ALBUMS, PHOTOS, SOURCES };
+   pane, the photos' (photos_panel.h) for the Photos row's, and an album's
+   beside Photos' own menu, from the plugin's list (MENU) */
+enum { ALBUMS, PHOTOS, MENU, SOURCES };
+
+/* Photos' own menu's row, as the plugin last said (menu_slideshow_photos()):
+   its library rows have PHOTOS, the main menu's, an album's MENU. The UI's
+   thread sets it, and the reader takes an entry of list with no yield after
+   it has looked at the key */
+static struct {
+    bool on;                /* the plugin's menu is open, with the pane */
+    int key;                /* 0 the library's, else the album's */
+    const struct photos_slide *list;
+    int count;              /* list's frames */
+} own;
 
 /* a picture held, and where the pane shows it; each pair across, then down */
 #define ACROSS 0
 #define DOWN   1
 static struct picture {
     bool has;
-    unsigned char source;   /* ALBUMS or PHOTOS */
+    unsigned char source;   /* ALBUMS, PHOTOS or MENU */
+    int key;                /* MENU's: the album's (own.key) */
+    int index;              /* and the frame's in its list */
     short width, height;
     short room2[2];         /* half pixels it can move by: twice its size
                                less the pane's; <= 0 not larger, still in
@@ -268,6 +288,7 @@ static struct {
     volatile unsigned wanted;
     int slot;
     int source;
+    int key, index;         /* MENU's album, and the frame of its list */
     long back_off;
     long asked;             /* the tick %?LP was last asked, as the pane shows
                                Music or Photos */
@@ -346,6 +367,12 @@ static uint32_t order_next(struct order *o, int32_t id, uint32_t n)
     o->left--;
     o->last = i;
     return i;
+}
+
+/* a picture of the source s, MENU's of the album of now */
+static bool of_source(const struct picture *p, int s)
+{
+    return p->source == s && (s != MENU || p->key == own.key);
 }
 
 /** The legs **/
@@ -598,6 +625,28 @@ static bool photo_read(int slot, struct picture *p, bool *none,
     leg_begin(p, true);
     return true;
 }
+
+#ifdef HAVE_PHOTOS_MENU_SLIDES
+/* the album's frame asked, from the plugin's list: its entry taken before
+   anything is read, if the album is still the one asked for (no yield in
+   between), else none read */
+static bool own_read(int slot, struct picture *p, bool *none,
+                     unsigned wanted, int key, int index)
+{
+    *none = false;
+    if (!own.on || own.key != key || index >= own.count)
+        return false;
+    const struct photos_slide slide = own.list[index];
+    photo_wanted = wanted;
+    if (photos_slide_read_at(&slide, mem.pixels[slot], photo_go_on)
+        != PHOTOS_SLIDE_READ)
+        return false;
+    p->width = PHOTOS_SLIDE_W;
+    p->height = PHOTOS_SLIDE_H;
+    leg_begin(p, true);
+    return true;
+}
+#endif
 #endif
 
 /* a source's list's identity, which its none and its order are of */
@@ -606,6 +655,8 @@ static int32_t source_id(int s)
 #ifdef HAVE_PHOTOS_SLIDES
     if (s == PHOTOS)
         return (int32_t)photos_slides_id();
+    if (s == MENU)
+        return own.key;
 #endif
     (void)s;
     return tagcache_get_commitid();
@@ -645,6 +696,7 @@ void menu_slideshow_read(void)
 {
     const unsigned wanted = job.wanted;
     const int slot = job.slot, s = job.source;
+    const int key = job.key, index = job.index;
     job.to_read = false;
     /* not into one let go, nor one that has its picture */
     if (!mem.pixels[slot] || pic[slot].has)
@@ -660,10 +712,18 @@ void menu_slideshow_read(void)
     struct picture p;
     memset(&p, 0, sizeof(p));
     bool none, later = false;
-#ifdef HAVE_PHOTOS_SLIDES
+#ifdef HAVE_PHOTOS_MENU_SLIDES
     const bool ok = s == PHOTOS ? photo_read(slot, &p, &none, wanted)
-                                : picture_read(slot, &p, &none, &later);
+                  : s == MENU ? own_read(slot, &p, &none, wanted, key, index)
+                  : picture_read(slot, &p, &none, &later);
+#elif defined(HAVE_PHOTOS_SLIDES)
+    (void)key;
+    (void)index;
+    const bool ok = s == PHOTOS ? photo_read(slot, &p, &none, wanted)
+                  : picture_read(slot, &p, &none, &later);
 #else
+    (void)key;
+    (void)index;
     const bool ok = picture_read(slot, &p, &none, &later);
 #endif
     job.reading = false;
@@ -682,13 +742,14 @@ void menu_slideshow_read(void)
     }
     if (!ok)
     {
-        health_tally(s == PHOTOS ? "slideshow photos not read"
+        health_tally(s != ALBUMS ? "slideshow photos not read"
                                  : "slideshow pictures not read");
         job.back_off = current_tick + AGAIN;
         /* every album's tried and none read, or PHOTO_FAILS photos in a
            row: not again until it's made again, or the database or
-           Updating Library has it asked again */
-        if (++src[s].failed >= (s == PHOTOS ? PHOTO_FAILS
+           Updating Library has it asked again; an album's of Photos' own
+           menu until another album's row */
+        if (++src[s].failed >= (s != ALBUMS ? PHOTO_FAILS
                                 : (int)MAX(src[s].order.count, 4u) + 1))
             none_set(s);
         return;
@@ -696,6 +757,8 @@ void menu_slideshow_read(void)
     src[s].failed = 0;
     p.has = true;
     p.source = s;
+    p.key = s == MENU ? key : 0;
+    p.index = s == MENU ? index : 0;
     pic[slot] = p;
 }
 
@@ -711,12 +774,16 @@ void menu_slideshow_read_cancel(void)
    not before the database's header is, for the albums', which the index's
    commit id is compared with (picture_read()); not by tagcache_get_stat(),
    whose dircache info waits for the file system's lock, which a read
-   spinning the disk up holds */
+   spinning the disk up holds. Not while a plugin runs but beside Photos'
+   own menu, nor for an album there without frames */
 static bool coming(int s)
 {
-    if (!mem.handle || plugin_is_running() || !menu_cover_disk_free())
+    if (!mem.handle || (plugin_is_running() && !own.on)
+        || !menu_cover_disk_free())
         return false;
     if (s == ALBUMS && !tagcache_is_usable())
+        return false;
+    if (s == MENU && own.count <= 0)
         return false;
     return !none_now(s);
 }
@@ -733,23 +800,25 @@ static bool holding(void)
 static bool shows_picture(void)
 {
     return mem.handle && pic[cur].has
-           && (pic[cur].source == want || holding());
+           && (of_source(&pic[cur], want) || holding());
 }
 
 /* What %?LP answers (menu_slideshow.h): the slideshow's pane, with a
    picture, or Photos' black while one is to come; else the theme's own,
    Music's without the slideshow, Photos' with its icon and count, none to
-   come (no memory, or none in the list or none of them read); in Photos'
-   own menu its albums' collages. As last answered */
+   come (no memory, or none in the list or none of them read, or an album
+   of Photos' own menu without frames); Photos' own too beside a plugin
+   other than Photos' menu. As last answered */
 static int last_answer;
 
 static int answer(void)
 {
-    if (want == PHOTOS)
+    if (want == PHOTOS || want == MENU)
     {
-        if (plugin_is_running())
-            return MENU_SLIDESHOW_COLLAGE;
-        return shows_picture() || (mem.handle && !none_now(PHOTOS))
+        if ((plugin_is_running() && !own.on)
+            || (want == MENU && own.count <= 0))
+            return MENU_SLIDESHOW_OWN;
+        return shows_picture() || (mem.handle && !none_now(want))
                ? MENU_SLIDESHOW_SHOWN : MENU_SLIDESHOW_OWN;
     }
     return shows_picture() ? MENU_SLIDESHOW_SHOWN : MENU_SLIDESHOW_OWN;
@@ -760,8 +829,8 @@ static int answer(void)
    scroll thread's, neither yielding in it */
 static bool switch_to_wanted(void)
 {
-    if (fade || !pic[cur ^ 1].has || pic[cur ^ 1].source != want
-        || (pic[cur].has && pic[cur].source == want))
+    if (fade || !pic[cur ^ 1].has || !of_source(&pic[cur ^ 1], want)
+        || (pic[cur].has && of_source(&pic[cur], want)))
         return false;
     cur ^= 1;
     switched_frame = frames;
@@ -810,17 +879,19 @@ static void look(void)
         && (!job.asked_once || !TIME_BEFORE(current_tick, job.asked + HZ)))
         return;
     /* with a single picture no next: a new leg at each end (leg_turn()) */
+    const uint32_t count = s == MENU ? (uint32_t)own.count
+                                     : src[s].order.count;
     int slot = -1;
     if (!pic[cur].has)
         slot = cur;
-    else if (pic[cur].source != s && !fade)
+    else if (!of_source(&pic[cur], s) && !fade)
         slot = cur ^ 1;
-    else if (!fade && src[s].order.count != 1
+    else if (!fade && count != 1
              && (!pic[cur ^ 1].has
-                 || (pic[cur ^ 1].source != s
+                 || (!of_source(&pic[cur ^ 1], s)
                      && frames - switched_frame >= KEEP_FRAMES)))
         slot = cur ^ 1;
-    if (slot < 0 || (pic[slot].has && pic[slot].source == s))
+    if (slot < 0 || (pic[slot].has && of_source(&pic[slot], s)))
         return;
     if (!menu_cover_reader_slot())
     {
@@ -830,6 +901,11 @@ static void look(void)
     pic[slot].has = false;
     job.slot = slot;
     job.source = s;
+    /* an album's next after the one shown, as the wheel came back to it
+       too; its first after another row's */
+    job.key = s == MENU ? own.key : 0;
+    job.index = s == MENU && pic[cur].has && of_source(&pic[cur], MENU)
+                ? (pic[cur].index + 1) % own.count : 0;
     job.to_read = true;
     if (!album_header_reader_start_beside())
     {
@@ -1252,8 +1328,8 @@ static void frame_advance(void)
     if (++p->moved < LEG_FRAMES)
         return;
     /* to the next of the same row's, not of one left */
-    if (pic[cur ^ 1].has && pic[cur ^ 1].source == p->source
-        && p->source == want)
+    if (pic[cur ^ 1].has && of_source(&pic[cur ^ 1], want)
+        && of_source(p, want))
         fade = 1;
     else
         leg_turn(p);
@@ -1263,7 +1339,7 @@ static void frame_advance(void)
 static bool visible(void)
 {
     return place.placed && mem.handle && menu_cover_pane_shown()
-        && !transition_active() && !plugin_is_running()
+        && !transition_active() && (!plugin_is_running() || own.on)
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
         && lcd_active()
 #endif
@@ -1301,7 +1377,10 @@ static void wake(void)
 static void settle(void)
 {
     switch_to_wanted();
-    if (job.asked_once && TIME_BEFORE(current_tick, job.asked + HZ)
+    /* beside Photos' own menu as long as it's placed: its theme isn't drawn
+       again by its rows, as the main menu's is between Music and Photos */
+    if (((own.on && place.placed)
+         || (job.asked_once && TIME_BEFORE(current_tick, job.asked + HZ)))
         && answer() != last_answer)
         wake();
     else if (place.placed && shows_picture() == blank)
@@ -1320,8 +1399,8 @@ static long blank_tick(long now)
 {
     int x, y;
     const bool fits = spin_square(&x, &y);
-    const bool can = fits && want == PHOTOS && coming(PHOTOS)
-                     && (job.to_read || job.reading) && job.source == PHOTOS;
+    const bool can = fits && (want == PHOTOS || want == MENU) && coming(want)
+                     && (job.to_read || job.reading) && job.source == want;
     if (!can)
         spin_wait = now;
     const long from = TIME_AFTER(spin_wait, blank_since) ? spin_wait
@@ -1447,7 +1526,10 @@ int menu_slideshow_shows(void)
     job.asked_once = true;
     woke = false;
 #ifdef HAVE_PHOTOS_SLIDES
-    const int s = menu_selected_panel() == MENU_PANEL_PHOTOS ? PHOTOS : ALBUMS;
+    int s = menu_selected_panel() == MENU_PANEL_PHOTOS ? PHOTOS : ALBUMS;
+    /* an album's row in Photos' own menu */
+    if (s == PHOTOS && own.on && own.key > 0)
+        s = MENU;
 #else
     const int s = ALBUMS;
 #endif
@@ -1459,13 +1541,72 @@ int menu_slideshow_shows(void)
     return last_answer;
 }
 
+#ifdef HAVE_PHOTOS_MENU_SLIDES
+/* The UI's thread, the plugin's, which sets the list before: the reader
+   takes an entry of it with no yield after it has looked at the key
+   (own_read()), so one changed here is never read. The other row's picture
+   held as the main menu's rows hold it (want_set()), if the pane is on the
+   screen now: no render comes between. At the end the plugin's list let go
+   and a read of an album's given up and waited for; its pictures go on as
+   the library's, which they are of, as the main menu's Photos row shows
+   them next. */
+bool menu_slideshow_photos(int key, const struct photos_slide *list,
+                           int count, bool caption)
+{
+    if (key < 0)
+    {
+        if (!own.on)
+            return false;
+        own.on = false;
+        own.key = 0;
+        own.list = NULL;
+        own.count = 0;
+        for (int i = 0; i < 2; i++)
+            if (pic[i].source == MENU)
+                pic[i].source = PHOTOS;
+        if (want == MENU)
+            want = PHOTOS;
+        while (job.source == MENU && (job.to_read || job.reading))
+        {
+            menu_slideshow_read_cancel();
+            sleep(1);
+        }
+        src[MENU].none = false;
+        src[MENU].failed = 0;
+        return false;
+    }
+    if (!own.on)
+    {
+        own.on = true;
+        src[MENU].none = false;
+        src[MENU].failed = 0;
+    }
+    const int s = key > 0 ? MENU : PHOTOS;
+    const bool changed = s != want || (s == MENU && own.key != key);
+    own.key = key;
+    own.list = key > 0 ? list : NULL;
+    own.count = own.list ? MAX(count, 0) : 0;
+    if (changed)
+    {
+        /* each album counts its own failed reads: the one before's
+           aren't its */
+        if (s == MENU)
+            src[MENU].failed = 0;
+        drawn_before = place.placed;
+        want_set(s);
+    }
+    const int now = answer();
+    return now != last_answer || (caption && now != MENU_SLIDESHOW_SHOWN);
+}
+#endif
+
 void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
                          const char *label)
 {
     if (strcmp(label, "slideshow") || display->screen_type != SCREEN_MAIN)
         return;
     const bool picture = shows_picture();
-    if (!picture && want != PHOTOS)
+    if (!picture && want != PHOTOS && want != MENU)
         return;
     place.vp = vp;
     place.x0 = MAX(vp->x, 0);

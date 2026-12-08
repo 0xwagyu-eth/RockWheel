@@ -13,15 +13,15 @@
 # no title; the pane has the screen's whole height
 %?LW<%VI(wide)%Vd(bar)%Vd(rule)%?St(battery percentage)<%?nN<%?Lf(ptitle1)<%Vd(clock)%Vd(ptitle1)|%?nN<%Vd(plongm)|%?mh<%Vd(plongp)|%?mp<%Vd(plong)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)>>>>|%?Lf(ptitle0)<%Vd(clock)%Vd(ptitle0)|%?nN<%Vd(plongm)|%?mh<%Vd(plongp)|%?mp<%Vd(plong)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)>>>>>%Vd(pbat)%Vd(ppct)%?if(%bl, <, 10)<%Vd(pplay1)%?nN<%Vd(pmoon1)>|%?if(%bl, <, 100)<%Vd(pplay2)%?nN<%Vd(pmoon2)>|%Vd(pplay)%?nN<%Vd(pmoon)>>>|%?Lf(title)<%Vd(clock)%Vd(title)|%?nN<%Vd(longm)|%?mh<%Vd(longp)|%?mp<%Vd(long)|%Vd(longp)|%Vd(longp)|%Vd(longp)|%Vd(longp)>>>>%Vd(bat)%Vd(play)%?nN<%Vd(moon)>>|%VI(half)%Vd(barh)%Vd(ruleh)%?St(battery percentage)<%Vd(pbath)%Vd(pclockh)%Vd(ppcth)%?if(%bl, <, 10)<%Vd(pplay1h)%?nN<%Vd(pmoon1h)>|%?if(%bl, <, 100)<%Vd(pplay2h)%?nN<%Vd(pmoon2h)>|%Vd(pplayh)%?nN<%Vd(pmoonh)>>>|%Vd(clock)%Vd(bath)%Vd(playh)%?nN<%Vd(moonh)>>>
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
-# Photos' slideshow (their mark and count without it, an album's collage in
-# Photos' own menu), the radio, Music's slideshow (the note and the
-# library's songs without its pictures), Shuffle Songs; any other row the
-# song playing, or the note and the library's songs
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)|%Vd(pane)%Vd(collage)%Vd(photocount)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
+# Photos' slideshow (their mark and count without it), the radio, Music's
+# slideshow (the note and the library's songs without its pictures),
+# Shuffle Songs; any other row the song playing, or the note and the
+# library's songs
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read. Photos in the main
-# menu: the photos so, black until the first is read
+# menu and in Photos' own menu: the photos so, black until the first is read
 %Vl(slideshow,160,0,160,240,-)
 # the lists: under the status bar, rows of 30; beside the pane 160 wide
 %Vi(wide,0,30,320,210,1)%Vf(000000)%Vb(FFFFFF)
@@ -101,7 +101,7 @@
 %Vl(pmoon1h,77,10,10,10,-)%Vb(F7F7F7)
 %xd(N)
 # the pane without a cover: a surface, and on it by the row; a hairline at
-# its left (below, after the collage, which would clear it)
+# its left (below, over the surface)
 %Vl(pane,160,0,160,240,-)%Vb(EFF3F7)
 # each picture and its caption are one block in the middle of the pane's
 # height, the caption's capitals 8 rows under the picture
@@ -113,12 +113,7 @@
 %s%ac%nf
 %Vl(about,168,166,144,14,4)%Vf(525152)%Vb(EFF3F7)
 %ac%nT
-# the collage leaves out what is round and between its photos: the pane shows there
-%Vl(collage,160,24,160,176,-)%Vb(EFF3F7)
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%xd(Q)
-%Vl(photocount,168,205,144,14,4)%Vf(525152)%Vb(EFF3F7)
-%s%ac%nP
+# Photos without their slideshow: their mark, and their count or "No Photos"
 %xl(I,Photos Pane.bmp,0,0)
 %Vl(nophotos,212,90,56,44,-)%Vb(EFF3F7)
 %xd(I)

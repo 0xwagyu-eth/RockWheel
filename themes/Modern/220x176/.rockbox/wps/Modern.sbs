@@ -17,7 +17,7 @@
 # any other row the song playing, or the note and the library's songs. The
 # fourth option, the radio's, and radiopane below are kept unused, for enum
 # menu_panel's order: the iPod photo has no radio
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)|%Vd(pane)%Vd(collage)%Vd(photocount)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
 # Music: the albums' pictures one after another, drawn by the firmware into
 # the viewport labelled slideshow (menu_slideshow.c); the note and the
 # library's songs until its first is read. Photos: the photos so, black
@@ -93,7 +93,7 @@
 %Vl(pholdh,65,3,10,10,-)%Vb(F7F7F7)
 %xd(H)
 # the pane, under all but a cover: a surface, and a hairline at its left
-# (below, after the collage, which would clear it)
+# (below, over the surface)
 %Vl(pane,110,0,110,176,-)%Vb(EFF3F7)
 # Settings: the disk's use as a ring of 64 px (neo_ring.h), the used part
 # in the accent on a track of the theme's (apps/gui/ui_theme.c); what is free,
@@ -104,15 +104,7 @@
 %s%ac%nf
 %Vl(about,113,126,104,14,3)%Vf(525152)%Vb(EFF3F7)
 %ac%nT
-# Photos' collage: four rows of three of them, made at Updating Library
-# (photos_panel.c), round and between which the pane shows, and their count
-# under them, for Photos' own menu where it has the pane (the main menu's is
-# the slideshow); without any, their mark and "No Photos"
-%Vl(collage,110,12,110,132,-)%Vb(EFF3F7)
-%xl(Q,/.rockbox/photos_panel.bmp,0,0)
-%xd(Q)
-%Vl(photocount,113,150,104,14,3)%Vf(525152)%Vb(EFF3F7)
-%s%ac%nP
+# Photos without their slideshow: their mark, and their count or "No Photos"
 %xl(I,Photos Pane.bmp,0,0)
 %Vl(nophotos,137,53,56,44,-)%Vb(EFF3F7)
 %xd(I)
