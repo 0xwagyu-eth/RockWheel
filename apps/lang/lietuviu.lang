@@ -23017,6 +23017,62 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_MIX_FORGOTTEN
+  desc: a Smart Mix's name, over its page and in Classic (5G)'s title bar: songs played 3 times or more, the last time more than 90 days ago; as the language names a mix (LANG_MIX_OF_GENRE) and favourite songs; short, as the iPod photo's title bar is narrow
+  user: core
+  <source>
+    *: "Forgotten Favourites"
+  </source>
+  <dest>
+    *: "Pamiršti mėgstamiausi"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIX_UNPLAYED
+  desc: a Smart Mix's name, over its page and in Classic (5G)'s title bar: songs never played, on the iPod or on the computer; as the language names a mix (LANG_MIX_OF_GENRE); short, as the iPod photo's title bar is narrow
+  user: core
+  <source>
+    *: "Never Played"
+  </source>
+  <dest>
+    *: "Niekada negrota"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_RESTORE_SMART_MIXES
+  desc: a row of the menu of Select held on Music > Smart Mixes while one of the mixes is deleted: every deleted mix comes back at once; in the language's word for Smart Mixes (LANG_SMART_MIXES)
+  user: core
+  <source>
+    *: "Restore Smart Mixes"
+  </source>
+  <dest>
+    *: "Atkurti išmaniuosius miksus"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIXES_ALL_DELETED
+  desc: Music > Smart Mixes when the user deleted every mix, in the middle of the screen, wrapped into lines: how to get them back (Select held opens the menu with Restore Smart Mixes, LANG_RESTORE_SMART_MIXES); in the language's word for Smart Mixes (LANG_SMART_MIXES) and for holding Select (LANG_MINESWEEPER_HELP_SELECT); short, a few lines on the iPod photo's small screen
+  user: core
+  <source>
+    *: "You deleted all Smart Mixes. To get them back, hold Select."
+  </source>
+  <dest>
+    *: "Ištrynėte visus išmaniuosius miksus. Kad juos susigrąžintumėte, laikykite Select."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
   id: LANG_START_MIX
   desc: a song's menu (a held Select on a song of the lists, Search, Up Next or Cover Flow's songs) and Now Playing's menu: a Smart Mix of songs like it, started from it, as a stock iPod's Start Genius. In the language's word for a mix (LANG_SMART_MIXES)
   user: core

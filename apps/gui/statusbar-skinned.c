@@ -56,6 +56,7 @@ static const char* sbs_title[NB_SCREENS];
 static char sbs_persistent_title[NB_SCREENS][80];
 static enum themable_icons sbs_icon[NB_SCREENS];
 static bool sbs_loaded[NB_SCREENS] = { false };
+static bool sbs_title_speaker[NB_SCREENS];
 
 void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
 
@@ -64,6 +65,7 @@ bool sb_set_title_text(const char* title, enum themable_icons icon, enum screen_
     if (screen == SCREEN_MAIN)
         title_time_title(title, icon);
     sbs_title[screen] = title;
+    sbs_title_speaker[screen] = false;
     /* Icon_NOICON == -1 which the skin engine wants at position 1, so + 2 */
     sbs_icon[screen] = icon + 2;
     return sbs_has_title[screen];
@@ -99,6 +101,16 @@ const char* sb_get_persistent_title(enum screen_type screen)
 enum themable_icons sb_get_icon(enum screen_type screen)
 {
     return sbs_has_title[screen] ? sbs_icon[screen] : Icon_NOICON + 2;
+}
+
+void sb_set_title_speaker(enum screen_type screen, bool on)
+{
+    sbs_title_speaker[screen] = on;
+}
+
+bool sb_title_speaker(enum screen_type screen)
+{
+    return sbs_has_title[screen] && sbs_title_speaker[screen];
 }
 
 void sb_process(enum screen_type screen, struct wps_data *data, bool preprocess)

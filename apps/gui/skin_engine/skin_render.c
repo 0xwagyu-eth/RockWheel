@@ -89,6 +89,8 @@ struct skin_draw_info {
     /* the bars of the line, to draw again if it's cleared */
     struct progressbar *bars[4];
     int bar_count;
+    /* the list's title (%Lt) with the speaker after it (sb_title_speaker()) */
+    bool line_speaker;
 };
 
 extern void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
@@ -730,6 +732,9 @@ static bool skin_render_line(struct skin_element* line, struct skin_draw_info *i
                         info->line_badge = true;
                     break;
                 }
+                if (child->tag->type == SKIN_TOKEN_LIST_TITLE_TEXT
+                    && sb_title_speaker(info->gwps->display->screen_type))
+                    info->line_speaker = true;
 
                 fix_line_alignment(info, child);
 
@@ -991,6 +996,7 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
 #endif
 #endif
         info.cur_align_start = info.buf;
+        info.line_speaker = false;
         align->left = info.buf;
         align->center = NULL;
         align->right = NULL;
@@ -1017,6 +1023,7 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
         /* only update if the line needs to be, and there is something to write */
         if (refresh_type && (needs_update || update_all))
         {
+            info.line_desc.speaker = info.line_speaker;
             if (info.force_redraw)
             {
                 int h = display->getcharheight();

@@ -69,6 +69,8 @@ struct badge {
     unsigned char cap, w, gap;
 };
 static const struct badge *badge_for(int screen, int font, int *cap_top);
+/* the theme's speaker after a text (line_desc.speaker), as a badge */
+static const struct badge *speaker_badge(int screen, int font, int *cap_top);
 /* the columns left blank between a badge and the thumb of a list's
    scrollbar line (line_bar), or the edge of its scrollbar beside the rows
    (line_set_bar_edge()) */
@@ -449,14 +451,17 @@ static void put_text(struct screen *display,
        it and scrolls short of it: the scroller's draws take that place
        (badge_at) and work nothing out again, as they can't fit a text on
        their stack and their copy of the line (line_desc_scroll) has a
-       height where a skin's line has none */
+       height where a skin's line has none. The speaker after a title
+       (line_desc.speaker) goes as the badge does */
     const struct badge *badge = NULL;
     int badge_x = 0, badge_y = 0;
     bool badge_cuts = false;
-    if (line->badge && !rtl && *text && (badge_at > 0 || !prevent_scroll))
+    if ((line->badge || line->speaker) && !rtl && *text
+        && (badge_at > 0 || !prevent_scroll))
     {
         int cap_top;
-        badge = badge_for(display->screen_type, vp->font, &cap_top);
+        badge = line->speaker ? speaker_badge(display->screen_type, vp->font, &cap_top)
+                              : badge_for(display->screen_type, vp->font, &cap_top);
         const int room = badge ? badge->gap + badge->w : 0;
         int limit = vp->width;
         if (list_bar_set && display->screen_type == SCREEN_MAIN)
@@ -668,7 +673,7 @@ static void print_line(struct screen *display,
             {   /* flush pending inline text */
                 tempbuf_idx = tempbuf[tempbuf_idx] = 0;
                 put_text(display, xpos, y, line, tempbuf, false, 0, 0);
-                line->badge = false; /* after the first text alone */
+                line->badge = line->speaker = false; /* after the first text alone */
                 xpos += display->getstringsize(tempbuf, NULL, NULL);
                 if (xpos >= max_width)
                     return;
@@ -712,7 +717,7 @@ next:
                     str = va_arg(ap, const char *);
                     put_text(display, xpos, y, line, str, false, num, 0);
                     if (*str)
-                        line->badge = false;
+                        line->badge = line->speaker = false;
                     xpos += display->getstringsize(str, NULL, NULL);
                     break;
 
@@ -1881,6 +1886,80 @@ int line_badge_room(struct screen *display, const struct viewport *vp)
     return badge ? badge->gap + badge->w : 0;
 }
 
+/* The speaker after a title in that font, as Classic (5G)'s Smart Mixes
+   page has it after the name of the mix playing (smart-mix-s4b's mockups):
+   8 clear columns after the text's ink, 6 in the iPod photo's smaller
+   title, the theme's glyph's ink starting at its first column; the row of
+   the font's cell its top goes on: its rows' middle on the capitals', half
+   a row under theirs where the two can't be the same, as the lower case is
+   lower. NULL for none: another screen's text, or a font without grey
+   levels */
+#ifdef UI_220X176
+#define SPEAKER_AFTER_GAP 6
+#else
+#define SPEAKER_AFTER_GAP 8
+#endif
+static const struct badge *speaker_badge(int screen, int font, int *cap_top)
+{
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    static struct badge speaker;
+    int top, bottom;
+    if (screen != SCREEN_MAIN || !glyph_ink(font, 'E', &top, &bottom))
+        return NULL;
+    const struct glyph *g = glyph(GLYPH_SPEAKER);
+    speaker.alpha = g->alpha;
+    speaker.cap = g->h;
+    speaker.w = g->w;
+    speaker.gap = SPEAKER_AFTER_GAP;
+    *cap_top = (top + bottom + 2 - g->h) / 2;
+    return &speaker;
+#else
+    (void)screen; (void)font; (void)cap_top;
+    return NULL;
+#endif
+}
+
+int line_speaker_room(struct screen *display, const struct viewport *vp)
+{
+    int cap_top;
+    const struct badge *speaker = VP_IS_RTL(vp) ?
+                                  NULL : speaker_badge(display->screen_type, vp->font, &cap_top);
+    return speaker ? speaker->gap + speaker->w : 0;
+}
+
+int line_speaker_after_room(int font)
+{
+    int cap_top;
+    const struct badge *speaker = speaker_badge(SCREEN_MAIN, font, &cap_top);
+    return speaker ? speaker->gap + speaker->w : 0;
+}
+
+void line_draw_speaker_after(int font, const char *text, int x, int y)
+{
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    int cap_top;
+    const struct badge *speaker = speaker_badge(SCREEN_MAIN, font, &cap_top);
+    if (!speaker || !*text)
+        return;
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_alpha_bitmap_part(speaker->alpha, 0, 0, speaker->w,
+                          x + badge_text_ink(text, font) + speaker->gap,
+                          y + cap_top, speaker->w, speaker->cap);
+    lcd_set_drawmode(DRMODE_SOLID);
+#else
+    (void)font; (void)text; (void)x; (void)y;
+#endif
+}
+
+unsigned line_speaker_colour(void)
+{
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    return speaker_colour();
+#else
+    return LCD_BLACK;
+#endif
+}
+
 /* in the badge's grey, or the selection's text colour on it */
 static void draw_badge(struct screen *display, const struct badge *badge,
                        int x, int y, const struct line_desc *line)
@@ -1892,7 +1971,10 @@ static void draw_badge(struct screen *display, const struct badge *badge,
        Fill) its line's text colour, which reads on that ground where the
        grey may not */
     unsigned colour = ui_colour(UI_COLOUR_BADGE);
-    if (coloured(line, STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT))
+    /* the speaker after a title in the lists' blue */
+    if (line->speaker)
+        colour = speaker_colour();
+    else if (coloured(line, STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT))
         colour = on_selection(line);
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     else if (cover_palette_filled())

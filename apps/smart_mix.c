@@ -45,6 +45,7 @@
 #include "transition.h"
 #include "rbpaths.h"
 #include "crc32.h"
+#include "timefuncs.h"
 #include "version.h"
 #include "file_write.h"
 #include "itunesdb.h"
@@ -60,18 +61,24 @@
 #include "gui/ui_theme.h"
 #include "gui/classic5g_power.h"
 #include "gui/wps.h"
+#include "gui/statusbar-skinned.h"
 #include "smart_mix.h"
 #include "song_mix.h"
 
 /* The mixes: the library's SM_AUTOS largest genres, genre families and
    decades, of SM_LEAST_AUTO songs or more, as stock's Genius Mixes are made
    for the library; smart playlists stay in Playlists (the owner's decision,
-   2026-12-06). What each row shows is kept in memory: from the table made at
-   Updating Library with the songs of each (below, the owner's decision,
-   2026-12-06), else made as the screen opens, again only when the library
-   changed. A mix's songs as it starts, from the table if it's of the
-   library as it is, else chosen again. */
+   2026-12-06). Before them, and not of their count, the SM_KINDS of plays
+   that have as many songs: Forgotten Favourites and Never Played (the
+   owner's decision, 2026-12-06, smart-mix-s4b). What each row shows is kept
+   in memory: from the table made at Updating Library with the songs of each
+   (below, the owner's decision, 2026-12-06), else made as the screen opens,
+   again only when the library changed. A mix's songs as it starts, from the
+   table if it's of the library as it is, else chosen again; those of a kind
+   of plays always chosen again, by the plays as they are then. */
 #define SM_AUTOS       8
+#define SM_KINDS       2
+#define SM_ROWS        (SM_KINDS + SM_AUTOS)
 #define SM_LEAST_AUTO  50
 #define SM_ARTIST_ROOM 48
 #define SM_NAME_ROOM   64
@@ -94,9 +101,17 @@
 
 /* A record's kinds, as smart_mix.dat keeps them: a smart playlist's mix
    (MIX_OWN, MIX_FINDER) only in a record of before the lists left Smart
-   Mixes; and a song's (song_mix.c), of no row, its record's source its
-   conditions */
-enum { MIX_OWN, MIX_FINDER, MIX_FAMILY, MIX_GENRE, MIX_DECADE, MIX_SONG };
+   Mixes; a song's (song_mix.c), of no row, its record's source its
+   conditions; and the kinds of plays, of no value nor name */
+enum { MIX_OWN, MIX_FINDER, MIX_FAMILY, MIX_GENRE, MIX_DECADE, MIX_SONG,
+       MIX_FORGOTTEN, MIX_UNPLAYED };
+/* the kinds of plays, in the rows' order: songs played SM_FORGOTTEN_PLAYS
+   times or more, the last time more than SM_FORGOTTEN_DAYS days ago; and
+   those never played, on the iPod or in Finder, whose plays the database
+   has together */
+static const uint8_t play_kinds[SM_KINDS] = { MIX_FORGOTTEN, MIX_UNPLAYED };
+#define SM_FORGOTTEN_PLAYS 3
+#define SM_FORGOTTEN_DAYS  90
 
 struct mix {
     uint8_t kind;
@@ -111,10 +126,10 @@ struct mix {
 };
 
 struct rows {
-    struct mix mix[SM_AUTOS];
+    struct mix mix[SM_ROWS];
     int count;
     size_t used;
-    char pool[(SM_NAME_ROOM + 2 * SM_ARTIST_ROOM) * SM_AUTOS];
+    char pool[(SM_NAME_ROOM + 2 * SM_ARTIST_ROOM) * SM_ROWS];
 };
 static struct rows autos;
 
@@ -142,15 +157,18 @@ static struct {
    for (the owner's decision, 2026-12-06): an album the lists have no cover
    of leaves its place to the next. Without the lists' covers, as when they
    can't be made, those the iTunes database has art for, as the screen's
-   own (describe()), for Classic (7G)'s page, which draws that art. The
-   file: the head, its rows, then the bytes of the entries. */
+   own (describe()), for Classic (7G)'s page, which draws that art. A kind
+   of plays' row has no bit: its songs change with each play, and are
+   chosen as it starts. The file: the head, its rows, then the bytes of the
+   entries. */
 #define TABLE_FILE    ROCKBOX_DIR "/smart_mixes.dat"
 #define TABLE_MAGIC   0x534d5442 /* "SMTB" */
 /* raised with any change of what the file holds or means, of the key or of
    how the rows and their songs are made; the key's firmware is crc_32() of
    rbversion, which two builds of one revision on one day share. 2: the
-   collages by the iTunes database's art without the lists' covers */
-#define TABLE_VERSION 2
+   collages by the iTunes database's art without the lists' covers; 3: the
+   kinds of plays' rows first */
+#define TABLE_VERSION 3
 /* rows of a head made for a library the table can't be made of, which its
    screen makes them for as it opens, not made again at each boot */
 #define TABLE_NONE    0xffffffffu
@@ -243,11 +261,14 @@ static const char *mix_source(int row)
     return pool_str(autos.pool, mix_at(row)->source);
 }
 
-/* its name: a genre's, a family's or a decade's */
+/* its name: a genre's, a family's, a decade's or a kind of plays' */
 static const char *mix_name(int row, char *buf, size_t size)
 {
     const struct mix *m = mix_at(row);
-    if (m->kind == MIX_DECADE)
+    if (m->kind == MIX_FORGOTTEN || m->kind == MIX_UNPLAYED)
+        strmemccpy(buf, str(m->kind == MIX_FORGOTTEN ? LANG_MIX_FORGOTTEN
+                                                     : LANG_MIX_UNPLAYED), size);
+    else if (m->kind == MIX_DECADE)
         snprintf(buf, size, str(LANG_MIX_OF_DECADE), (int)m->value);
     else
         snprintf(buf, size, str(LANG_MIX_OF_GENRE), mix_source(row));
@@ -359,12 +380,32 @@ bool smart_mix_playing(void)
 /* of the kinds the screen lists */
 static bool kind_listed(int kind)
 {
-    return kind == MIX_FAMILY || kind == MIX_GENRE || kind == MIX_DECADE;
+    return kind == MIX_FAMILY || kind == MIX_GENRE || kind == MIX_DECADE
+           || kind == MIX_FORGOTTEN || kind == MIX_UNPLAYED;
 }
 
+/* the clock set: Forgotten Favourites' songs are chosen by their last plays'
+   times, a page's in smart_playlists.c (mix_songs(), smart_choose_songs()),
+   After an Album's in song_mix.c; none without it. Made only with it, its row
+   stays in a table whose key has no clock; its page and draw wait for it */
+static bool clock_set(void)
+{
+#if CONFIG_RTC
+    return valid_time(get_time());
+#else
+    return false;
+#endif
+}
+
+static bool hidden_is(int kind, unsigned value, const char *name);
+
+/* and with a page: one deleted plays on, no page shows it, nor one of
+   Forgotten Favourites without the clock */
 bool smart_mix_playing_listed(void)
 {
-    return smart_mix_playing() && kind_listed(record.r.kind);
+    return smart_mix_playing() && kind_listed(record.r.kind)
+           && !hidden_is(record.r.kind, record.r.value, record.r.source)
+           && (record.r.kind != MIX_FORGOTTEN || clock_set());
 }
 
 void smart_mix_song_writing(void)
@@ -378,6 +419,143 @@ void smart_mix_song_made(const char *conditions)
     memset(&m, 0, sizeof(m));
     m.kind = MIX_SONG;
     record_write(&m, conditions);
+}
+
+/** The mixes deleted **/
+
+/* A mix's page's Delete (the owner's decision, 2026-12-06): its kind and
+   what it's of, in a file of SM_HIDDEN_MAX at most, which no Updating
+   Library touches, so that it stays deleted across library changes, a
+   genre or a family by its name, which a new genre table may number
+   otherwise, and a decade by its first year. Its row stays among the
+   rows, which the next largest doesn't take the place of; the pages and a
+   Random Mix leave it out. Restore Smart Mixes empties it. Read into a
+   static at Updating Library's end and as a page or a Random Mix first
+   needs it, written by those two on the UI's thread */
+#define HIDDEN_FILE   ROCKBOX_DIR "/smart_mixes_deleted.dat"
+#define HIDDEN_MAGIC  0x534d4431 /* "SMD1" */
+#define SM_HIDDEN_MAX 32
+
+struct hidden_mix {
+    uint8_t kind, pad;
+    uint16_t value;
+    char name[SM_NAME_ROOM];
+};
+
+static struct {
+    bool read;
+    uint32_t count;
+    struct hidden_mix mix[SM_HIDDEN_MAX];
+} hidden;
+
+static void hidden_load(bool again)
+{
+    if (hidden.read && !again)
+        return;
+    hidden.read = true;
+    hidden.count = 0;
+    uint32_t head[2];
+    const int fd = open(HIDDEN_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    const ssize_t bytes = read(fd, head, sizeof(head)) == sizeof(head)
+                          && head[0] == HIDDEN_MAGIC && head[1] <= SM_HIDDEN_MAX
+                          ? (ssize_t)(head[1] * sizeof(hidden.mix[0])) : -1;
+    if (bytes >= 0 && read(fd, hidden.mix, bytes) == bytes)
+        hidden.count = head[1];
+    close(fd);
+    for (uint32_t i = 0; i < hidden.count; i++)
+        hidden.mix[i].name[SM_NAME_ROOM - 1] = '\0';
+}
+
+/* the list as it is now in its file, none at all as none; false if it
+   couldn't be written */
+static bool hidden_write(void)
+{
+    if (hidden.count == 0)
+        return remove(HIDDEN_FILE) == 0 || !file_exists(HIDDEN_FILE);
+    const uint32_t head[2] = { HIDDEN_MAGIC, hidden.count };
+    const ssize_t bytes = hidden.count * sizeof(hidden.mix[0]);
+    const int fd = open(HIDDEN_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    const bool ok = fd >= 0 && write(fd, head, sizeof(head)) == sizeof(head)
+                    && write(fd, hidden.mix, bytes) == bytes;
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+        remove(HIDDEN_FILE);
+    return ok;
+}
+
+static bool hidden_is(int kind, unsigned value, const char *name)
+{
+    hidden_load(false);
+    for (uint32_t i = 0; i < hidden.count; i++)
+    {
+        const struct hidden_mix *h = &hidden.mix[i];
+        if (h->kind != kind)
+            continue;
+        if (kind == MIX_GENRE || kind == MIX_FAMILY ? !strcmp(h->name, name)
+            : kind == MIX_DECADE ? h->value == value : true)
+            return true;
+    }
+    return false;
+}
+
+/* one more deleted, the first deleted forgotten for it if they're as many
+   as the file holds: false if it couldn't be written, the list then as it
+   was */
+static bool hidden_add(int kind, unsigned value, const char *name)
+{
+    hidden_load(false);
+    if (hidden_is(kind, value, name))
+        return true;
+    struct hidden_mix h;
+    memset(&h, 0, sizeof(h));
+    h.kind = kind;
+    h.value = value;
+    strmemccpy(h.name, name, sizeof(h.name));
+    const bool full = hidden.count == SM_HIDDEN_MAX;
+    struct hidden_mix first = hidden.mix[0];
+    if (full)
+        memmove(&hidden.mix[0], &hidden.mix[1],
+                (SM_HIDDEN_MAX - 1) * sizeof(hidden.mix[0]));
+    hidden.mix[full ? SM_HIDDEN_MAX - 1 : hidden.count++] = h;
+    if (hidden_write())
+        return true;
+    if (full)
+    {
+        memmove(&hidden.mix[1], &hidden.mix[0],
+                (SM_HIDDEN_MAX - 1) * sizeof(hidden.mix[0]));
+        hidden.mix[0] = first;
+    }
+    else
+        hidden.count--;
+    return false;
+}
+
+static bool row_hidden(int row)
+{
+    const struct mix *m = mix_at(row);
+    return hidden_is(m->kind, m->value, mix_source(row));
+}
+
+/* a row with a page, and drawn for After an Album: not deleted, and
+   Forgotten Favourites only with the clock set (clock_set()) */
+static bool row_open(int row)
+{
+    return !row_hidden(row)
+           && (mix_at(row)->kind != MIX_FORGOTTEN || clock_set());
+}
+
+/* some row deleted, which Restore Smart Mixes brings back */
+static bool rows_deleted(void)
+{
+    for (int row = 0; row < mix_count(); row++)
+    {
+        if (row_hidden(row))
+            return true;
+    }
+    return false;
 }
 
 /* whether row is the mix of kind and value, and of source's name for a
@@ -418,11 +596,19 @@ static int cmp_u64(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
+static bool has_cover(const uint8_t *covers, int count, uint32_t no)
+{
+    return no < (uint32_t)count && (covers[no >> 3] & (1 << (no & 7)));
+}
+
 /* Of a mix's songs: its artists, the two with the most songs named, and its
    collage, an album of each of the artists with the most songs, their
-   largest with a cover, as many as LP_COLLAGE. Through keys, of max */
+   largest with a cover, as many as LP_COLLAGE: in the lists' covers, a bit
+   an album of count (the table's, describe_row()), or without them (NULL)
+   that the iTunes database has art for. Through keys, of max */
 static void describe(struct mix *m, char *pool, size_t room, size_t *used,
-                     const uint32_t *songs, int n, uint64_t *keys, int max)
+                     const uint32_t *songs, int n, uint64_t *keys, int max,
+                     const uint8_t *covers, int count)
 {
     int k = 0;
     for (int i = 0; i < n && k < max; i++)
@@ -499,7 +685,8 @@ static void describe(struct mix *m, char *pool, size_t room, size_t *used,
             if (best < 0)
                 break;
             tried[t] = run[best] >> 32;
-            if (album_header_song_cover((uint32_t)run[best]) == 1)
+            if (covers ? has_cover(covers, count, tried[t])
+                       : album_header_song_cover((uint32_t)run[best]) == 1)
             {
                 m->album[m->albums++] = tried[t];
                 break;
@@ -549,6 +736,17 @@ static void auto_each(int by, unsigned value, const char *name, int songs,
 static void auto_line(int kind, unsigned value, const char *name, char *line,
                       size_t size)
 {
+    if (kind == MIX_FORGOTTEN)
+    {
+        snprintf(line, size, "plays=%d-;idle=%d", SM_FORGOTTEN_PLAYS,
+                 SM_FORGOTTEN_DAYS);
+        return;
+    }
+    if (kind == MIX_UNPLAYED)
+    {
+        strlcpy(line, "plays=0", size);
+        return;
+    }
     if (kind == MIX_DECADE)
     {
         snprintf(line, size, "years=%u-%u", value, value + 9);
@@ -603,13 +801,39 @@ static int kind_of_pick(int by)
    draw (smart_mix_random()) takes the rows when they're of the library as
    it is; else it counts in the playlist's room, takes those it passes, and
    leaves out the genres and families when that is short. A mix the user
-   hides is to be left out here, not in the counts kept for the library,
-   which only a library change makes again; as the counts keep only the
-   SM_AUTOS largest, one left out here leaves SM_AUTOS - 1 rows, the next
-   largest not in its place */
+   deleted isn't left out here but where the rows are shown and drawn
+   (hidden_is()): the rows keep it, so that the next largest doesn't take
+   its place (the owner's decision, 2026-12-06) */
 static bool auto_listed(const struct auto_pick *p)
 {
     return p->songs >= SM_LEAST_AUTO;
+}
+
+/* A kind of plays' row at the end of rows, of the songs it has now, if they
+   are SM_LEAST_AUTO or more: their entries into songs, of max, through the
+   database's numbers in engine, and its artists and collage through keys,
+   of keys_max, as describe() makes them, by covers of count */
+static void play_row(struct rows *rows, int kind, char *engine,
+                     size_t engine_size, uint32_t *songs, int max,
+                     uint64_t *keys, int keys_max, const uint8_t *covers,
+                     int count)
+{
+    char line[2 * SM_NAME_ROOM + 16];
+    auto_line(kind, 0, "", line, sizeof(line));
+    const int n = smart_choose_songs(line, engine, engine_size, songs, max);
+    if (n < SM_LEAST_AUTO || rows->count >= SM_ROWS)
+        return;
+    struct mix m;
+    memset(&m, 0, sizeof(m));
+    m.kind = kind;
+    m.bit = SM_NO_BIT;
+    m.source = pool_put(rows->pool, sizeof(rows->pool), &rows->used, "");
+    if (m.source == SM_NONE)
+        return;
+    m.songs = n;
+    describe(&m, rows->pool, sizeof(rows->pool), &rows->used, songs,
+             MIN(n, max), keys, keys_max, covers, count);
+    rows->mix[rows->count++] = m;
 }
 
 /* how long the rows' last making took in each of its parts, in ticks, for
@@ -619,9 +843,10 @@ static struct {
     long reading, counts, songs, covers;
 } autos_took;
 
-/* The rows, by the library alone: the largest genres, genre families and
-   decades, genres and families first, the largest first, then decades, the
-   earliest first. True if they were made now, not kept nor failed */
+/* The rows, by the library alone: the kinds of plays, then the largest
+   genres, genre families and decades, genres and families first, the
+   largest first, then decades, the earliest first. True if they were made
+   now, not kept nor failed */
 static bool make_autos(char *buf, size_t size)
 {
     const int commitid = tagcache_get_commitid();
@@ -649,6 +874,12 @@ static bool make_autos(char *buf, size_t size)
     picks_sort(&picks);
     uint32_t *songs = (uint32_t *)buf;
     uint64_t *keys = (uint64_t *)(buf + SM_SONGS_ROOM);
+    at = current_tick;
+    for (int i = 0; i < SM_KINDS; i++)
+        play_row(&autos, play_kinds[i], engine, engine_size, songs,
+                 SM_SONGS_ROOM / sizeof(*songs), keys,
+                 SM_KEYS_ROOM / sizeof(*keys), NULL, 0);
+    autos_took.songs += current_tick - at;
     for (int i = 0; i < picks.count; i++)
     {
         const struct auto_pick *p = &picks.pick[i];
@@ -675,7 +906,7 @@ static bool make_autos(char *buf, size_t size)
         at = current_tick;
         describe(&m, autos.pool, sizeof(autos.pool), &autos.used, songs,
                  MIN(n, (int)(SM_SONGS_ROOM / sizeof(*songs))), keys,
-                 SM_KEYS_ROOM / sizeof(*keys));
+                 SM_KEYS_ROOM / sizeof(*keys), NULL, 0);
         autos_took.covers += current_tick - at;
         autos.mix[autos.count++] = m;
         smart_making_at((i + 1) * 100 / picks.count);
@@ -755,7 +986,7 @@ static bool head_current(struct table_head *h, int fd, const struct table_key *n
     return read(fd, h, sizeof(*h)) == sizeof(*h) && h->magic == TABLE_MAGIC
            && h->version == TABLE_VERSION
            && !memcmp(&h->key, now, sizeof(*now))
-           && (h->rows <= SM_AUTOS || h->rows == TABLE_NONE);
+           && (h->rows <= SM_ROWS || h->rows == TABLE_NONE);
 }
 
 bool smart_mixes_stale(void)
@@ -790,13 +1021,15 @@ static bool in_field(const char *s, size_t size)
 
 bool smart_mixes_load(void)
 {
+    /* and the mixes deleted, as the file has them now */
+    hidden_load(true);
     if (table_current())
         return true;
     if (!tagcache_finds_entries() || !album_years_ready())
         return false;
     size_t size;
     char *buf = plugin_get_buffer(&size);
-    if (!buf || size < sizeof(struct rows) + SM_AUTOS * sizeof(struct table_row) + 16)
+    if (!buf || size < sizeof(struct rows) + SM_ROWS * sizeof(struct table_row) + 16)
         return false;
     /* read whole and checked in the plugin buffer, free at Updating Library,
        before the rows in memory are its */
@@ -819,7 +1052,10 @@ bool smart_mixes_load(void)
     for (uint32_t i = 0; ok && i < h.rows; i++)
     {
         const struct table_row *r = &row[i];
-        ok = kind_listed(r->kind) && r->bit < SM_AUTOS && !(bits & 1u << r->bit)
+        const bool plays = r->kind == MIX_FORGOTTEN || r->kind == MIX_UNPLAYED;
+        ok = kind_listed(r->kind)
+             && (plays ? r->bit == SM_NO_BIT
+                       : r->bit < SM_AUTOS && !(bits & 1u << r->bit))
              && r->artists <= 3 && r->albums <= LP_COLLAGE && r->songs >= 0
              && in_field(r->source, sizeof(r->source))
              && in_field(r->artist[0], sizeof(r->artist[0]))
@@ -828,7 +1064,8 @@ bool smart_mixes_load(void)
             ok = r->album[a] >= 0 && r->album[a] < (int32_t)now.albums;
         if (!ok)
             break;
-        bits |= 1u << r->bit;
+        if (!plays)
+            bits |= 1u << r->bit;
         struct mix *m = &rows->mix[rows->count++];
         m->kind = r->kind;
         m->bit = r->bit;
@@ -946,7 +1183,7 @@ struct table_work {
     int sorted[SM_AUTOS * SM_TOP];  /* the artists' songs sorted by album */
     int sorted_count;
     struct rows made;
-    struct table_row row[SM_AUTOS];
+    struct table_row row[SM_ROWS];
     char out[TABLE_OUT];
 };
 
@@ -970,11 +1207,6 @@ static void top_put(struct table_top *t, int at, int end, int len)
     t->at[i] = at;
     t->end[i] = end;
     t->len[i] = len;
-}
-
-static bool has_cover(const uint8_t *covers, int count, uint32_t no)
-{
-    return no < (uint32_t)count && (covers[no >> 3] & (1 << (no & 7)));
 }
 
 /* Of a row's songs, the bit's of mask: what describe() makes of them, its
@@ -1222,6 +1454,25 @@ void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void)
                      listed ? covers : NULL, albums);
         rows->mix[rows->count++] = m;
         smart_making_at((i + 1) * 100 / picks.count);
+    }
+    /* the kinds of plays, of the plays as they are now, before the others:
+       their songs and their artists' keys in the keys' room, free now, a
+       half each */
+    stopped = !go_on();
+    if (stopped)
+        goto end;
+    const int others = rows->count;
+    for (int i = 0; i < SM_KINDS; i++)
+        play_row(rows, play_kinds[i], engine, engine_size, (uint32_t *)keys,
+                 MIN(SM_SONGS_MAX, (int)(SM_KEYS_ROOM / 2 / sizeof(uint32_t))),
+                 keys + SM_KEYS_ROOM / 2 / sizeof(*keys),
+                 SM_KEYS_ROOM / 2 / sizeof(*keys), listed ? covers : NULL,
+                 albums);
+    for (int k = 0; k < rows->count - others; k++)
+    {
+        const struct mix first = rows->mix[others + k];
+        memmove(&rows->mix[k + 1], &rows->mix[k], others * sizeof(first));
+        rows->mix[k] = first;
     }
     took_artists = current_tick - at;
 
@@ -1509,23 +1760,37 @@ static struct {
     struct auto_picks p;
 } drawn_autos;
 
-/* one drawn from those seen, each as likely: the last that replaced it */
+/* one drawn from those seen, each as likely: the last that replaced it, at
+   its place among the rows or the counts */
 struct draw {
     int seen;
+    int at;
     int kind;
     unsigned value;
     char source[SM_NAME_ROOM];
 };
 
-static void draw_take(struct draw *d, int kind, unsigned value,
+static void draw_take(struct draw *d, int at, int kind, unsigned value,
                       const char *source)
 {
     if (rand() % ++d->seen == 0)
     {
+        d->at = at;
         d->kind = kind;
         d->value = value;
         strmemccpy(d->source, source, sizeof(d->source));
     }
+}
+
+/* at is one of the n drawn before, which made no mix */
+static bool draw_tried(const int *tried, int n, int at)
+{
+    for (int i = 0; i < n; i++)
+    {
+        if (tried[i] == at)
+            return true;
+    }
+    return false;
 }
 
 /* the drawn row's songs, from the table if it's of the library as it is,
@@ -1543,17 +1808,11 @@ bool smart_mix_random(void)
 {
     if (!tagcache_finds_entries())
         return false;
-    drawn.seen = 0;
     srand(prng_newseed());
     /* the screen's rows, if they're of the library as it is: the table's,
        read at the boot or made at Updating Library, or made as it opened */
-    if (rows_current())
-    {
-        for (int row = 0; row < mix_count(); row++)
-            draw_take(&drawn, mix_at(row)->kind, mix_at(row)->value,
-                      mix_source(row));
-    }
-    else
+    const bool rows = rows_current();
+    if (!rows)
     {
         const int commitid = tagcache_get_commitid();
         if (!drawn_autos.made || drawn_autos.commitid != commitid)
@@ -1563,30 +1822,62 @@ bool smart_mix_random(void)
             drawn_autos.made = song_mix_counts(SM_LEAST_AUTO, auto_each,
                                                &drawn_autos.p);
         }
-        for (int i = 0; drawn_autos.made && i < drawn_autos.p.count; i++)
-        {
-            const struct auto_pick *p = &drawn_autos.p.pick[i];
-            if (auto_listed(p))
-                draw_take(&drawn, kind_of_pick(p->by), p->value, p->name);
-        }
     }
-    if (drawn.seen == 0)
-        return false;
-    char line[2 * SM_NAME_ROOM + 16];
-    auto_line(drawn.kind, drawn.value, drawn.source, line, sizeof(line));
-    const int first = song_mix_of(line, drawn_masks);
-    if (first < 0)
-        return false;
-    struct mix m;
-    memset(&m, 0, sizeof(m));
-    m.kind = drawn.kind;
-    m.value = drawn.value;
-    record_write(&m, drawn.source);
-    playlist_start(first, 0, 0);
-    return true;
+    /* one that makes no mix, as a kind of plays' whose songs are chosen by
+       the plays as they are now, none of them left, passed over for another
+       of the rest; none at all if every one is deleted */
+    int tried[SM_ROWS];
+    for (int n = 0; n < SM_ROWS; n++)
+    {
+        drawn.seen = 0;
+        if (rows)
+        {
+            /* the rows with a page */
+            for (int row = 0; row < mix_count(); row++)
+            {
+                if (row_open(row) && !draw_tried(tried, n, row))
+                    draw_take(&drawn, row, mix_at(row)->kind,
+                              mix_at(row)->value, mix_source(row));
+            }
+        }
+        else
+        {
+            /* without the kinds of plays, which only the rows count */
+            for (int i = 0; drawn_autos.made && i < drawn_autos.p.count; i++)
+            {
+                const struct auto_pick *p = &drawn_autos.p.pick[i];
+                if (auto_listed(p)
+                    && !hidden_is(kind_of_pick(p->by), p->value, p->name)
+                    && !draw_tried(tried, n, i))
+                    draw_take(&drawn, i, kind_of_pick(p->by), p->value,
+                              p->name);
+            }
+        }
+        if (drawn.seen == 0)
+            return false;
+        char line[2 * SM_NAME_ROOM + 16];
+        auto_line(drawn.kind, drawn.value, drawn.source, line, sizeof(line));
+        const int first = song_mix_of(line, drawn_masks);
+        if (first >= 0)
+        {
+            struct mix m;
+            memset(&m, 0, sizeof(m));
+            m.kind = drawn.kind;
+            m.value = drawn.value;
+            record_write(&m, drawn.source);
+            playlist_start(first, 0, 0);
+            return true;
+        }
+        tried[n] = drawn.at;
+    }
+    return false;
 }
 
-/** The list **/
+/** The pages, as an iPod classic's Genius Mixes: a mix a page, the wheel
+    turning them, Select or Play starting the one shown, Select held its
+    menu. Classic (7G)'s drawn as the 7G's own screen; the other themes'
+    under their title bar, Classic (5G)'s with the mix's name in it
+    (smart-mix-s4b, the owner's decisions, 2026-12-06) **/
 
 /* the screen opens next at the mix playing */
 static bool open_at_playing;
@@ -1598,51 +1889,10 @@ void smart_mix_open_at_playing(void)
     open_at_playing = true;
 }
 
-static const char *row_name(int row, void *data, char *buf, size_t size)
-{
-    (void)data;
-    return mix_name(row, buf, size);
-}
-
-static const char *row_subline(int row, void *data, char *buf, size_t size)
-{
-    (void)data;
-    return mix_artists(row, buf, size);
-}
-
-static int row_cover(int row, void *data, const fb_data **pixels)
-{
-    (void)data;
-    const struct mix *m = mix_at(row);
-    return list_covers_collage(m->album, m->albums, pixels);
-}
-
-static bool row_playing(int row, void *data)
-{
-    (void)data;
-    return audio_status() && row == playing_row();
-}
-
-/* as Playlists' with covers: what the frame lacks counted anew, read now if
-   it can be at once, and the collages of the rows next to those shown
-   asked for after theirs */
-static void rows_before_draw(struct gui_synclist *list)
-{
-    list_covers_frame();
-    list_covers_draw_soon(list);
-    const int start = list->start_item[SCREEN_MAIN];
-    const int shown = list_get_nb_lines(list, SCREEN_MAIN);
-    for (int row = MAX(start - shown, 0);
-         row < MIN(start + 2 * shown, mix_count()); row++)
-    {
-        const struct mix *m = mix_at(row);
-        for (int i = 0; i < m->albums; i++)
-            list_covers_ahead(m->album[i]);
-    }
-}
-
-/* a screen's loop's "none yet": some GO_TO_ values are negative */
-#define SM_STAY (GO_TO_PREVIOUS_MUSIC - 100)
+/* a screen's loop's "none yet", and its pages to be made again after a
+   Delete or a Restore: some GO_TO_ values are negative */
+#define SM_STAY  (GO_TO_PREVIOUS_MUSIC - 100)
+#define SM_AGAIN (GO_TO_PREVIOUS_MUSIC - 101)
 
 /* the row's mix: to Now Playing if it's the one playing, or paused, or
    stopped where it can resume, which goes on with the list made; else
@@ -1658,146 +1908,140 @@ static int choose(int row)
     return start_mix(row) ? GO_TO_WPS : SM_STAY;
 }
 
-static int list_screen(int row)
-{
-    struct gui_synclist list;
-    gui_synclist_init(&list, row_name, NULL, false, 1, NULL);
-    gui_synclist_set_title(&list, str(LANG_SMART_MIXES), Icon_NOICON);
-    gui_synclist_set_icon_callback(&list, NULL);
-    gui_synclist_set_playing_callback(&list, row_playing);
-    gui_synclist_set_subline_callback(&list, row_subline);
-    /* none: how to get one, as stock's Genius Mixes says, in every theme */
-    gui_synclist_set_empty_text(&list, ID2P(LANG_MIXES_HOW));
-    /* each one's collage, as Playlists' rows have theirs; two lines without */
-    list_covers_apply();
-    const bool covers = list_covers_on();
-    if (covers)
-    {
-        gui_synclist_set_cover_callback(&list, row_cover);
-        gui_synclist_set_before_draw(&list, rows_before_draw);
-        list_covers_opened();
-    }
-    else
-        list_covers_cancel();
-    gui_synclist_set_nb_items(&list, mix_count());
-    gui_synclist_select_item(&list, row);
+/* the rows not deleted, in their order, Forgotten Favourites' only with
+   the clock set (row_open()): a page each */
+static struct {
+    int count;
+    uint8_t row[SM_ROWS];
+} pages;
 
-    int ret = SM_STAY;
-    bool redraw = true;
-    while (ret == SM_STAY)
+static void pages_make(void)
+{
+    pages.count = 0;
+    for (int row = 0; row < mix_count(); row++)
     {
-        if (redraw)
-            gui_synclist_draw(&list);
-        redraw = false;
-        int timeout = list_do_action_timeout(&list, HZ / 2);
-        if (covers)
-            timeout = list_covers_timeout(timeout);
-        keyclick_set_callback(gui_synclist_keyclick_callback, &list);
-        int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK, timeout);
-        if (covers && action != ACTION_NONE)
-            list_covers_input();
-        if (covers && list_covers_poll())
-            redraw = true;
-        const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
-        const int sel = gui_synclist_get_sel_pos(&list);
-        /* Play on a mix starts it, as Select; on the one playing it pauses
-           and goes on, as in any list */
-        if (action == ACTION_LIST_PLAYPAUSE && !remote && mix_count() > 0
-            && !(audio_status() && sel == playing_row()))
-            action = ACTION_STD_OK;
-        if (gui_synclist_do_button(&list, &action))
-            continue;
-        switch (action)
-        {
-            case ACTION_STD_OK:
-                if (mix_count() <= 0)
-                    break;
-                transition_begin(TRANSITION_FORWARD);
-                ret = choose(sel);
-                if (ret == SM_STAY)
-                    transition_cancel();
-                redraw = true;
-                break;
-            case ACTION_STD_CANCEL:
-                transition_begin(TRANSITION_BACK);
-                ret = GO_TO_PREVIOUS;
-                break;
-            case ACTION_TREE_WPS:
-                if (audio_status() || remote)
-                    ret = GO_TO_WPS;
-                break;
-            case ACTION_TREE_STOP:
-                if (now_playing_available())
-                    ret = GO_TO_WPS;
-                break;
-            case ACTION_STD_MENU:
-                ret = GO_TO_ROOT;
-                break;
-            default:
-                if (default_event_handler(action) == SYS_USB_CONNECTED)
-                    ret = GO_TO_ROOT;
-                break;
-        }
+        if (row_open(row))
+            pages.row[pages.count++] = row;
     }
-    last_row = gui_synclist_get_sel_pos(&list);
-    return ret;
 }
 
-/** Classic (7G)'s page, as the 7G's Genius Mixes: a mix a page, the wheel
-    turning them, Select or Play starting the one shown **/
+/* the page of row, or of the first one after it, else the last */
+static int page_at(int row)
+{
+    for (int page = 0; page < pages.count; page++)
+    {
+        if (pages.row[page] >= row)
+            return page;
+    }
+    return MAX(pages.count - 1, 0);
+}
 
-#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
-    && defined(UI_CLASSIC_5G_POWER) && LCD_WIDTH == 320 && LCD_HEIGHT == 240
-#define SM_PAGE
+static bool page_playing(int page)
+{
+    return audio_status() && pages.row[page] == playing_row();
+}
 
-/* Stock's layout, measured on Apple's picture of it (smart-mix/tools/
-   sm7g.py): the ground's grey at every second row from the top, black from
-   row 54; the name in white, its capitals' foot on row 16, as wide as 208;
-   the artists in grey 182, theirs on row 32, as wide as 300; the mosaic of
-   140 px at (90, 57), a white frame and gap of 2 px round 67 px covers; 6 px
-   dots on rows 215-220, 12.5 px apart; the speaker at (10, 4) */
-static const unsigned char page_ground[] = {
-    83, 82, 80, 77, 74, 73, 68, 65, 62, 59, 56, 52, 49, 44, 41, 37, 34, 29,
-    26, 22, 19, 16, 13, 10, 7, 5, 2, 1,
+/* The menu of Select held: on a page Delete, asked as a playlist's Delete
+   is, under the mix's name, Cancel selected; and Restore Smart Mixes while
+   one of the rows is deleted, on the page with none left too, which brings
+   all of them back at once. Not in Settings (the owner's decisions,
+   2026-12-06) */
+static char menu_title[MAX_PATH];
+/* the row of the page it was opened on, -1 for none */
+static int menu_row;
+/* SM_STAY, SM_AGAIN or GO_TO_ROOT */
+static int menu_result;
+
+static int mix_delete(void)
+{
+    const int choice = confirm_option(menu_title,
+                                      (const unsigned char *)str(LANG_DELETE), -1);
+    if (choice < 0)
+        menu_result = GO_TO_ROOT;
+    if (choice <= 0)
+        return 0;
+    const struct mix *m = mix_at(menu_row);
+    if (!hidden_add(m->kind, m->value, mix_source(menu_row)))
+        splash(HZ * 2, ID2P(LANG_FAILED));
+    menu_result = SM_AGAIN;
+    return 0;
+}
+
+static int mixes_restore(void)
+{
+    hidden.count = 0;
+    if (!hidden_write())
+    {
+        /* the file as it is still: the list read from it again */
+        hidden_load(true);
+        splash(HZ * 2, ID2P(LANG_FAILED));
+    }
+    menu_result = SM_AGAIN;
+    return 1;
+}
+
+static int menu_item_shown(int action, const struct menu_item_ex *this_item,
+                           struct gui_synclist *this_list);
+/* Delete leads on to its question, after which the menu goes, as the rows'
+   menus go after an item; Restore is done at once, and the menu with it */
+MENUITEM_FUNCTION(smart_mix_delete_item, 0, ID2P(LANG_DELETE),
+                  mix_delete, menu_item_shown, Icon_NOICON);
+MENUITEM_FUNCTION(smart_mix_restore_item,
+                  MENU_EXITAFTERTHISMENU | MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_RESTORE_SMART_MIXES),
+                  mixes_restore, menu_item_shown, Icon_NOICON);
+static int menu_item_shown(int action, const struct menu_item_ex *this_item,
+                           struct gui_synclist *this_list)
+{
+    (void)this_list;
+    if (action != ACTION_REQUEST_MENUITEM)
+        return action;
+    const bool shown = this_item == &smart_mix_delete_item
+                       ? menu_row >= 0 : rows_deleted();
+    return shown ? action : ACTION_EXIT_MENUITEM;
+}
+static const struct menu_item_ex *smart_mix_menu_items[] = {
+    &smart_mix_delete_item, &smart_mix_restore_item,
 };
-#define PAGE_GROUND_ROWS 54
-#define PAGE_NAME_FOOT   16
-#define PAGE_NAME_ROOM   208
-#define PAGE_ARTISTS_FOOT 32
-#define PAGE_ARTISTS_ROOM 300
-#define PAGE_ARTISTS_GREY 182
-#define MOSAIC_X         90
-#define MOSAIC_Y         57
+static const struct menu_callback_with_desc smart_mix_menu_desc = {
+    NULL, (unsigned char *)menu_title, Icon_NOICON,
+};
+static const struct menu_item_ex smart_mix_menu = {
+    MT_MENU | MENU_HAS_DESC | MENU_EXITAFTERTHISMENU
+    | MENU_ITEM_COUNT(ARRAYLEN(smart_mix_menu_items)),
+    { (void *)smart_mix_menu_items }, { .callback_and_desc = &smart_mix_menu_desc },
+};
+
+/* the menu for row's page, or the page of none for -1, sliding in over it
+   as the rows' menus do: what's to be done next */
+static int page_menu(int row)
+{
+    menu_row = row;
+    menu_result = SM_STAY;
+    if (row >= 0)
+        mix_name(row, menu_title, sizeof(menu_title));
+    else
+        strmemccpy(menu_title, str(LANG_SMART_MIXES), sizeof(menu_title));
+    transition_begin(TRANSITION_FORWARD);
+    push_activity_without_refresh(ACTIVITY_CONTEXTMENU);
+    if (do_menu(&smart_mix_menu, NULL, NULL, false) == MENU_ATTACHED_USB)
+        menu_result = GO_TO_ROOT;
+    pop_current_activity_without_refresh();
+    return menu_result;
+}
+
+/* The mosaic's cells, by those of a collage (album_header.c): 4 a quarter,
+   3 a half and two quarters, 2 two halves, 1 the whole; as wide on every
+   page, the 7G's on the Video, 100 px on the iPod photo's smaller screen
+   (smart-mix-s4b's mockups) */
+#ifdef UI_220X176
+#define MOSAIC_SIDE      100
+#else
 #define MOSAIC_SIDE      140
+#endif
 #define MOSAIC_FRAME     2
-#define MOSAIC_TILE      67
 #define MOSAIC_INSIDE    (MOSAIC_SIDE - 2 * MOSAIC_FRAME)
-#define PAGE_DOT         6
-#define PAGE_DOT_Y       215
-#define PAGE_DOT_PITCH10 125
-#define PAGE_DOTS_MAX    24
-#define PAGE_SPEAKER_X   10
-#define PAGE_SPEAKER_Y   4
-static const unsigned char page_dot[PAGE_DOT][PAGE_DOT] = {
-    {   6, 146, 241, 241, 146,   6 },
-    { 146, 255, 255, 255, 255, 146 },
-    { 241, 255, 255, 255, 255, 241 },
-    { 241, 255, 255, 255, 255, 241 },
-    { 146, 255, 255, 255, 255, 146 },
-    {   6, 146, 241, 241, 146,   6 },
-};
-
-/* A mix's covers in the plugin buffer, read as its page or one near it
-   shows: by the cells of a collage (album_header.c), 4 a quarter, 3 a half
-   and two quarters, 2 two halves, 1 the whole */
-#define CELL_ROOM (MOSAIC_INSIDE * MOSAIC_INSIDE)
-enum { CELL_UNREAD, CELL_READ, CELL_NONE };
-static struct {
-    fb_data *pixels;        /* CELL_ROOM a mix */
-    uint8_t (*state)[LP_COLLAGE];
-    unsigned gen;
-    bool ok;
-} art;
+#define MOSAIC_TILE      ((MOSAIC_INSIDE - MOSAIC_FRAME) / 2)
 
 struct cell { int x, y, w, h; };
 
@@ -1821,6 +2065,17 @@ static void cells_of(int n, struct cell *c)
     }
 }
 
+/* A mix's covers in the plugin buffer, by its row, read as its page or one
+   near it shows */
+#define CELL_ROOM (MOSAIC_INSIDE * MOSAIC_INSIDE)
+enum { CELL_UNREAD, CELL_READ, CELL_NONE };
+static struct {
+    fb_data *pixels;        /* CELL_ROOM a mix */
+    uint8_t (*state)[LP_COLLAGE];
+    unsigned gen;
+    bool ok;
+} art;
+
 static bool art_take(void)
 {
     size_t size;
@@ -1837,18 +2092,19 @@ static bool art_take(void)
     return true;
 }
 
-/* one cell of the page's mix or one near it read, the page's first: false
-   if none is left to read */
+/* one cell of the page's mix or of one near it read, the page's first:
+   false if none is left to read */
 static bool art_read_one(int page)
 {
     if (plugin_buffer_gen() != art.gen && !art_take())
         return false;
-    const int n = mix_count();
+    const int n = pages.count;
     for (int d = 0; d < 2 * n; d++)
     {
-        const int row = page + (d & 1 ? -(d + 1) / 2 : d / 2);
-        if (row < 0 || row >= n)
+        const int near = page + (d & 1 ? -(d + 1) / 2 : d / 2);
+        if (near < 0 || near >= n)
             continue;
+        const int row = pages.row[near];
         const struct mix *m = mix_at(row);
         struct cell c[LP_COLLAGE];
         cells_of(m->albums, c);
@@ -1878,11 +2134,84 @@ static bool art_read_one(int page)
     return false;
 }
 
-static unsigned grey(int v)
+/* the mosaic's cells inside its frame at x, y: each cover read, a tile for
+   one not read yet or without one */
+static void mosaic_cells(int page, int x, int y, unsigned tile)
 {
-    return LCD_RGBPACK(v, v, v);
+    const int row = pages.row[page];
+    const struct mix *m = mix_at(row);
+    struct cell cell[LP_COLLAGE];
+    cells_of(m->albums, cell);
+    /* none from a buffer another user has had since (art_read_one() takes
+       it again) */
+    const fb_data *px = art.ok && art.gen == plugin_buffer_gen()
+                        ? art.pixels + row * CELL_ROOM : NULL;
+    lcd_set_foreground(tile);
+    if (m->albums == 0)
+        lcd_fillrect(x, y, MOSAIC_INSIDE, MOSAIC_INSIDE);
+    for (int k = 0; k < m->albums; k++)
+    {
+        const struct cell *ck = &cell[k];
+        if (px && art.state[row][k] == CELL_READ)
+            lcd_bitmap(px, x + ck->x, y + ck->y, ck->w, ck->h);
+        else
+            lcd_fillrect(x + ck->x, y + ck->y, ck->w, ck->h);
+        if (px)
+            px += ck->w * ck->h;
+    }
 }
 
+/* from one colour to another by part of 255 */
+static unsigned blend(unsigned from, unsigned to, int part)
+{
+    const int r = RGB_UNPACK_RED(from), g = RGB_UNPACK_GREEN(from),
+              b = RGB_UNPACK_BLUE(from);
+    return LCD_RGBPACK(r + ((int)RGB_UNPACK_RED(to) - r) * part / 255,
+                       g + ((int)RGB_UNPACK_GREEN(to) - g) * part / 255,
+                       b + ((int)RGB_UNPACK_BLUE(to) - b) * part / 255);
+}
+
+/* the dots, 6 px, 12.5 apart, centred on the screen: a window of them
+   round this one's if they're many. Each blended on the ground under it */
+#define PAGE_DOT         6
+#define PAGE_DOT_PITCH10 125
+#define PAGE_DOTS_MAX    24
+static const unsigned char page_dot[PAGE_DOT][PAGE_DOT] = {
+    {   6, 146, 241, 241, 146,   6 },
+    { 146, 255, 255, 255, 255, 146 },
+    { 241, 255, 255, 255, 255, 241 },
+    { 241, 255, 255, 255, 255, 241 },
+    { 146, 255, 255, 255, 255, 146 },
+    {   6, 146, 241, 241, 146,   6 },
+};
+
+static void dots_draw(int page, int top, unsigned ground, unsigned on,
+                      unsigned off)
+{
+    const int n = pages.count;
+    const int shown = MIN(n, PAGE_DOTS_MAX);
+    const int first = MAX(0, MIN(page - shown / 2, n - shown));
+    for (int i = 0; i < shown; i++)
+    {
+        const int cx10 = LCD_WIDTH * 10 / 2
+                         + (2 * i - (shown - 1)) * PAGE_DOT_PITCH10 / 2;
+        const int left = (cx10 - 10 * PAGE_DOT / 2 + 5) / 10;
+        const unsigned ink = first + i == page ? on : off;
+        for (int y = 0; y < PAGE_DOT; y++)
+        {
+            for (int x = 0; x < PAGE_DOT; x++)
+            {
+                if (!page_dot[y][x])
+                    continue;
+                lcd_set_foreground(blend(ground, ink, page_dot[y][x]));
+                lcd_drawpixel(left + x, top + y);
+            }
+        }
+    }
+}
+
+/* s in the middle of the screen, as wide as room at most, the foot of its
+   capitals on row foot */
 static void text_centred(const char *s, int font, int foot, int room,
                          unsigned ink)
 {
@@ -1906,9 +2235,40 @@ static int font_of(enum ui_font role)
     return font >= 0 ? font : screens[SCREEN_MAIN].getuifont();
 }
 
-static void page_draw(int page)
+/* Classic (7G)'s page, as the 7G's Genius Mixes */
+#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
+    && defined(UI_CLASSIC_5G_POWER) && LCD_WIDTH == 320 && LCD_HEIGHT == 240
+#define SM_PAGE_7G
+
+/* Stock's layout, measured on Apple's picture of it (smart-mix/tools/
+   sm7g.py): the ground's grey at every second row from the top, black from
+   row 54; the name in white, its capitals' foot on row 16, as wide as 208;
+   the artists in grey 182, theirs on row 32, as wide as 300; the mosaic of
+   140 px at (90, 57), a white frame and gap of 2 px round 67 px covers; 6 px
+   dots on rows 215-220, 12.5 px apart; the speaker at (10, 4) */
+static const unsigned char page_ground[] = {
+    83, 82, 80, 77, 74, 73, 68, 65, 62, 59, 56, 52, 49, 44, 41, 37, 34, 29,
+    26, 22, 19, 16, 13, 10, 7, 5, 2, 1,
+};
+#define PAGE_GROUND_ROWS 54
+#define PAGE_NAME_FOOT   16
+#define PAGE_NAME_ROOM   208
+#define PAGE_ARTISTS_FOOT 32
+#define PAGE_ARTISTS_ROOM 300
+#define PAGE_ARTISTS_GREY 182
+#define MOSAIC_X         90
+#define MOSAIC_Y         57
+#define PAGE_DOT_Y       215
+#define PAGE_SPEAKER_X   10
+#define PAGE_SPEAKER_Y   4
+
+static unsigned grey(int v)
 {
-    const int n = mix_count();
+    return LCD_RGBPACK(v, v, v);
+}
+
+static void page_draw_7g(int page)
+{
     /* the ground */
     for (int y = 0; y < LCD_HEIGHT; y++)
     {
@@ -1924,66 +2284,213 @@ static void page_draw(int page)
         lcd_hline(0, LCD_WIDTH - 1, y);
     }
     classic7g_bar_glyphs();
-    if (n <= 0)
-        return;
-    const struct mix *m = mix_at(page);
-    if (audio_status() && page == playing_row())
+    const int row = pages.row[page];
+    if (page_playing(page))
     {
         lcd_set_foreground(LCD_WHITE);
         line_draw_speaker_at(PAGE_SPEAKER_X, PAGE_SPEAKER_Y);
     }
     char name[MAX_PATH], artists[2 * SM_ARTIST_ROOM + 32];
-    text_centred(mix_name(page, name, sizeof(name)),
+    text_centred(mix_name(row, name, sizeof(name)),
                  font_of(UI_FONT_HEADER_ARTIST), PAGE_NAME_FOOT,
                  PAGE_NAME_ROOM, LCD_WHITE);
-    text_centred(mix_artists(page, artists, sizeof(artists)),
+    text_centred(mix_artists(row, artists, sizeof(artists)),
                  font_of(UI_FONT_HEADER_COUNTS), PAGE_ARTISTS_FOOT,
                  PAGE_ARTISTS_ROOM, grey(PAGE_ARTISTS_GREY));
-    /* the mosaic: its frame, and each cell's cover read, a dark tile for
-       one not read yet or without one */
+    /* the mosaic: its white frame, and the cells, a dark tile for one
+       without a cover */
     lcd_set_foreground(LCD_WHITE);
     lcd_fillrect(MOSAIC_X, MOSAIC_Y, MOSAIC_SIDE, MOSAIC_SIDE);
-    const int x0 = MOSAIC_X + MOSAIC_FRAME, y0 = MOSAIC_Y + MOSAIC_FRAME;
-    struct cell cell[LP_COLLAGE];
-    cells_of(m->albums, cell);
-    /* none from a buffer another user has had since (art_read_one() takes
-       it again) */
-    const fb_data *px = art.ok && art.gen == plugin_buffer_gen()
-                        ? art.pixels + page * CELL_ROOM : NULL;
-    lcd_set_foreground(grey(51));
-    if (m->albums == 0)
-        lcd_fillrect(x0, y0, MOSAIC_INSIDE, MOSAIC_INSIDE);
-    for (int k = 0; k < m->albums; k++)
+    mosaic_cells(page, MOSAIC_X + MOSAIC_FRAME, MOSAIC_Y + MOSAIC_FRAME,
+                 grey(51));
+    dots_draw(page, PAGE_DOT_Y, LCD_BLACK, LCD_WHITE, grey(89));
+}
+#endif /* SM_PAGE_7G */
+
+/* The other themes' page, under the theme's title bar, from the mockups'
+   (smart-mix-s4b, Classic (5G)'s variant A, Modern's, the iPod photo's):
+   the name in the list's font, the foot of its capitals PAGE_NAME_DROP
+   rows under the bar, in Classic (5G) in the title bar instead; the
+   artists in the second lines' font under it; the mosaic, in a hairline
+   in Classic's, Classic (5G)'s and Dieter's, whose lists have lines; the
+   dots under it, in the theme's accent, up to the screen's foot */
+#ifdef UI_220X176
+#define PAGE_NAME_DROP        16
+#define PAGE_ARTISTS_DROP     15
+#define PAGE_ARTISTS_TITLED   14  /* under the bar, the name in it */
+#define PAGE_MOSAIC_DROP      9
+#define PAGE_MOSAIC_TITLED    9
+#define PAGE_DOTS_DROP        10
+#define PAGE_DOTS_FOOT        13
+#define PAGE_NAME_MARGIN      14
+#define PAGE_ARTISTS_MARGIN   5
+#else
+#define PAGE_NAME_DROP        22
+#define PAGE_ARTISTS_DROP     18
+#define PAGE_ARTISTS_TITLED   18
+#define PAGE_MOSAIC_DROP      12
+#define PAGE_MOSAIC_TITLED    14
+#define PAGE_DOTS_DROP        20
+#define PAGE_DOTS_FOOT        11
+#define PAGE_NAME_MARGIN      30
+#define PAGE_ARTISTS_MARGIN   15
+#endif
+/* the hairline's part of the way from the ground to the text, and an off
+   dot's, by look: (173, 170, 173) and (206, 210, 214) on white */
+#define PAGE_OUTLINE_PART     85
+#define PAGE_DOT_OFF_PART     46
+
+static bool name_in_title(void)
+{
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    return global_settings.ui_theme == UI_THEME_CLASSIC_5G;
+#else
+    return false;
+#endif
+}
+
+/* the speaker's and the page's dot's: Classic's and Classic (5G)'s the
+   lists' blue, the others' their accent */
+static unsigned page_accent(void)
+{
+    return ui_theme_classic_family() ? line_speaker_colour()
+                                     : ui_colour(UI_COLOUR_ACCENT);
+}
+
+static bool page_outline(void)
+{
+    return ui_theme_classic_family()
+           || global_settings.ui_theme == UI_THEME_DIETER;
+}
+
+/* the title bar's: in Classic (5G) the mix's name, the speaker after it on
+   the mix playing, which the theme draws with it (line.c); else Smart
+   Mixes, the screen's name */
+static void page_title(int page)
+{
+    char name[MAX_PATH];
+    if (pages.count > 0 && name_in_title())
     {
-        const struct cell *ck = &cell[k];
-        if (px && art.state[page][k] == CELL_READ)
-            lcd_bitmap(px, x0 + ck->x, y0 + ck->y, ck->w, ck->h);
-        else
-            lcd_fillrect(x0 + ck->x, y0 + ck->y, ck->w, ck->h);
-        if (px)
-            px += ck->w * ck->h;
+        sb_set_persistent_title(mix_name(pages.row[page], name, sizeof(name)),
+                                Icon_NOICON, SCREEN_MAIN);
+        sb_set_title_speaker(SCREEN_MAIN, page_playing(page));
     }
-    /* the dots, a window of them round this one's if they're many */
-    const int shown = MIN(n, PAGE_DOTS_MAX);
-    const int first = MAX(0, MIN(page - shown / 2, n - shown));
-    for (int i = 0; i < shown; i++)
+    else
+        sb_set_persistent_title(str(LANG_SMART_MIXES), Icon_NOICON,
+                                SCREEN_MAIN);
+}
+
+/* the name in the middle, the speaker after it on the mix playing: the
+   name keeps its place unless the speaker would leave the room, then goes
+   left, then is shortened. None after a name right to left */
+static void name_centred(const char *s, int font, int foot, bool speaker,
+                         unsigned ink, unsigned accent)
+{
+    const int room = LCD_WIDTH - 2 * PAGE_NAME_MARGIN;
+    const int after = speaker && !lang_is_rtl() ? line_speaker_after_room(font) : 0;
+    char buf[128];
+    const char *fitted = line_fit(s, font, room, buf, sizeof(buf));
+    if (!fitted)
+        return;
+    int w, h;
+    font_getstringsize((const unsigned char *)fitted, &w, &h, font);
+    if (w + after > room)
     {
-        const int cx10 = LCD_WIDTH * 10 / 2
-                         + (2 * i - (shown - 1)) * PAGE_DOT_PITCH10 / 2;
-        const int left = (cx10 - 10 * PAGE_DOT / 2 + 5) / 10;
-        const int ink = first + i == page ? 255 : 89;
-        for (int y = 0; y < PAGE_DOT; y++)
-        {
-            for (int x = 0; x < PAGE_DOT; x++)
-            {
-                const int v = ink * page_dot[y][x] / 255;
-                if (!v)
-                    continue;
-                lcd_set_foreground(grey(v));
-                lcd_drawpixel(left + x, PAGE_DOT_Y + y);
-            }
-        }
+        fitted = line_fit(s, font, room - after, buf, sizeof(buf));
+        if (!fitted)
+            return;
+        font_getstringsize((const unsigned char *)fitted, &w, &h, font);
     }
+    const int x = PAGE_NAME_MARGIN + MIN((room - w) / 2, room - w - after);
+    const int y = foot + 1 - font_get(font)->ascent;
+    lcd_setfont(font);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_set_foreground(ink);
+    lcd_putsxy(x, y, (const unsigned char *)fitted);
+    lcd_set_drawmode(DRMODE_SOLID);
+    if (after)
+    {
+        lcd_set_foreground(accent);
+        line_draw_speaker_after(font, fitted, x, y);
+    }
+}
+
+static void page_draw(int page, struct viewport *ui)
+{
+    struct screen *display = &screens[SCREEN_MAIN];
+    display->set_viewport(ui);
+    display->clear_viewport();
+    /* the rest on the screen's rows and columns */
+    struct viewport whole;
+    memset(&whole, 0, sizeof(whole));
+    viewport_set_fullscreen(&whole, SCREEN_MAIN);
+    display->set_viewport(&whole);
+    const int row = pages.row[page];
+    const unsigned ground = ui_colour(UI_COLOUR_GROUND);
+    const unsigned ink = ui_colour(UI_COLOUR_TEXT);
+    const unsigned accent = page_accent();
+    const bool titled = name_in_title();
+    char name[MAX_PATH], artists[2 * SM_ARTIST_ROOM + 32];
+    int foot = ui->y;
+    if (titled)
+        foot += PAGE_ARTISTS_TITLED;
+    else
+    {
+        foot += PAGE_NAME_DROP;
+        name_centred(mix_name(row, name, sizeof(name)), ui->font, foot,
+                     page_playing(page), ink, accent);
+        foot += PAGE_ARTISTS_DROP;
+    }
+    text_centred(mix_artists(row, artists, sizeof(artists)),
+                 font_of(UI_FONT_SUBLINE), foot,
+                 LCD_WIDTH - 2 * PAGE_ARTISTS_MARGIN, ui_colour(UI_COLOUR_VALUE));
+    const int x = (LCD_WIDTH - MOSAIC_SIDE) / 2;
+    const int y = foot + (titled ? PAGE_MOSAIC_TITLED : PAGE_MOSAIC_DROP);
+    if (page_outline())
+    {
+        lcd_set_foreground(blend(ground, ink, PAGE_OUTLINE_PART));
+        lcd_drawrect(x, y, MOSAIC_SIDE, MOSAIC_SIDE);
+    }
+    mosaic_cells(page, x + MOSAIC_FRAME, y + MOSAIC_FRAME,
+                 ui_colour(UI_COLOUR_COVER_TILE));
+    dots_draw(page, MIN(y + MOSAIC_SIDE + PAGE_DOTS_DROP,
+                        LCD_HEIGHT - PAGE_DOTS_FOOT),
+              ground, accent, blend(ground, ink, PAGE_DOT_OFF_PART));
+    display->set_viewport(ui);
+}
+
+/* the page whole: Classic (7G)'s screen, or the theme's drawn again, unshown,
+   with the page over it, the two on the display at once */
+static void page_show(int page, struct viewport *vp, bool own)
+{
+#ifdef SM_PAGE_7G
+    if (own)
+    {
+        screens[SCREEN_MAIN].set_viewport(vp);
+        page_draw_7g(page);
+        lcd_update();
+        return;
+    }
+#else
+    (void)own;
+#endif
+    page_title(page);
+    viewportmanager_redraw_unshown();
+    page_draw(page, vp);
+    lcd_update();
+}
+
+/* the battery's and the play icon's state on Classic (7G)'s own screen,
+   which draws its bar itself: -1 for a theme's, which draws its own */
+static int bar_state(bool own)
+{
+#ifdef SM_PAGE_7G
+    if (own)
+        return classic5g_title_bar_state();
+#else
+    (void)own;
+#endif
+    return -1;
 }
 
 /* the wheel's click only as it turns a page */
@@ -1994,7 +2501,7 @@ static bool page_click(int action, void *data)
     {
         case ACTION_STD_NEXT:
         case ACTION_STD_NEXTREPEAT:
-            return *page < mix_count() - 1;
+            return *page < pages.count - 1;
         case ACTION_STD_PREV:
         case ACTION_STD_PREVREPEAT:
             return *page > 0;
@@ -2003,10 +2510,16 @@ static bool page_click(int action, void *data)
     }
 }
 
-static int page_screen(int page)
+/* the pages from *at, there as it ends */
+static int page_screen(int *at)
 {
+    int page = *at;
+    bool own = false;
+#ifdef SM_PAGE_7G
+    own = global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+#endif
     struct viewport vp;
-    viewportmanager_theme_enable(SCREEN_MAIN, false, &vp);
+    viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);
     struct viewport *last = screens[SCREEN_MAIN].set_viewport(&vp);
     /* its covers read here, not by the reader's thread, as a plugin's */
     album_header_reader_wait();
@@ -2014,15 +2527,13 @@ static int page_screen(int page)
     art_take();
     int ret = SM_STAY;
     bool redraw = true;
-    int bar = classic5g_title_bar_state();
+    int bar = bar_state(own);
     while (ret == SM_STAY)
     {
-        if (redraw || classic5g_title_bar_state() != bar)
+        if (redraw || bar_state(own) != bar)
         {
-            bar = classic5g_title_bar_state();
-            screens[SCREEN_MAIN].set_viewport(&vp);
-            page_draw(page);
-            lcd_update();
+            bar = bar_state(own);
+            page_show(page, &vp, own);
         }
         redraw = false;
         /* a cover at a time between the buttons, the page's first */
@@ -2039,7 +2550,7 @@ static int page_screen(int page)
         {
             case ACTION_STD_NEXT:
             case ACTION_STD_NEXTREPEAT:
-                if (page < mix_count() - 1)
+                if (page < pages.count - 1)
                 {
                     page++;
                     redraw = true;
@@ -2062,13 +2573,22 @@ static int page_screen(int page)
                         wps_do_playpause(false);
                     break;
                 }
-                ret = choose(page);
-                /* the art's room taken by the making: read again */
+                transition_begin(TRANSITION_FORWARD);
+                ret = choose(pages.row[page]);
                 if (ret == SM_STAY)
+                {
+                    transition_cancel();
+                    /* the art's room taken by the making: read again */
                     art_take();
+                }
+                redraw = true;
+                break;
+            case ACTION_STD_CONTEXT:
+                ret = page_menu(pages.row[page]);
                 redraw = true;
                 break;
             case ACTION_STD_CANCEL:
+                transition_begin(TRANSITION_BACK);
                 ret = GO_TO_PREVIOUS;
                 break;
             case ACTION_TREE_WPS:
@@ -2092,12 +2612,78 @@ static int page_screen(int page)
         }
     }
     album_header_reader_release();
+    sb_set_title_speaker(SCREEN_MAIN, false);
     screens[SCREEN_MAIN].set_viewport(last);
     viewportmanager_theme_undo(SCREEN_MAIN, false);
-    last_row = page;
+    *at = page;
     return ret;
 }
-#endif /* SM_PAGE */
+
+static const char *no_name(int row, void *data, char *buf, size_t size)
+{
+    (void)row; (void)data; (void)size;
+    buf[0] = '\0';
+    return buf;
+}
+
+/* No page: how to get one, as stock's Genius Mixes says, or, those there
+   are deleted, how to get them back, in every theme as a list's own words.
+   Forgotten Favourites without the clock is neither, its page waiting for
+   it (row_open()) */
+static int empty_screen(void)
+{
+    struct gui_synclist list;
+    gui_synclist_init(&list, no_name, NULL, false, 1, NULL);
+    gui_synclist_set_title(&list, str(LANG_SMART_MIXES), Icon_NOICON);
+    gui_synclist_set_icon_callback(&list, NULL);
+    const bool deleted = rows_deleted();
+    gui_synclist_set_empty_text(&list, deleted ? ID2P(LANG_MIXES_ALL_DELETED)
+                                               : ID2P(LANG_MIXES_HOW));
+    gui_synclist_set_nb_items(&list, 0);
+    int ret = SM_STAY;
+    bool redraw = true;
+    while (ret == SM_STAY)
+    {
+        if (redraw)
+            gui_synclist_draw(&list);
+        redraw = false;
+        int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK,
+                                list_do_action_timeout(&list, HZ / 2));
+        const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
+        if (gui_synclist_do_button(&list, &action))
+            continue;
+        switch (action)
+        {
+            case ACTION_STD_CONTEXT:
+                if (deleted)
+                {
+                    ret = page_menu(-1);
+                    redraw = true;
+                }
+                break;
+            case ACTION_STD_CANCEL:
+                transition_begin(TRANSITION_BACK);
+                ret = GO_TO_PREVIOUS;
+                break;
+            case ACTION_TREE_WPS:
+                if (audio_status() || remote)
+                    ret = GO_TO_WPS;
+                break;
+            case ACTION_TREE_STOP:
+                if (now_playing_available())
+                    ret = GO_TO_WPS;
+                break;
+            case ACTION_STD_MENU:
+                ret = GO_TO_ROOT;
+                break;
+            default:
+                if (default_event_handler(action) == SYS_USB_CONNECTED)
+                    ret = GO_TO_ROOT;
+                break;
+        }
+    }
+    return ret;
+}
 
 int smart_mix_screen(void)
 {
@@ -2108,6 +2694,8 @@ int smart_mix_screen(void)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_DATABASEBROWSER);
     const bool waited = make_rows();
+    /* the mixes deleted as the file has them now */
+    hidden_load(true);
     int row = MIN(last_row, mix_count() - 1);
     if (open_at_playing)
     {
@@ -2117,17 +2705,24 @@ int smart_mix_screen(void)
     }
     open_at_playing = false;
     row = MAX(row, 0);
-    int ret;
-#ifdef SM_PAGE
-    if (global_settings.ui_theme == UI_THEME_CLASSIC_7G && mix_count() > 0)
-        ret = page_screen(row);
-    else
-#endif
+    if (!waited && !transition_pending())
+        transition_begin(TRANSITION_FORWARD);
+    int ret = SM_AGAIN;
+    while (ret == SM_AGAIN)
     {
-        if (!waited && !transition_pending())
-            transition_begin(TRANSITION_FORWARD);
-        ret = list_screen(row);
+        /* after a Delete the next takes its place, or the one before it;
+           after a Restore the one shown stays */
+        pages_make();
+        if (pages.count > 0)
+        {
+            int page = page_at(row);
+            ret = page_screen(&page);
+            row = pages.row[page];
+        }
+        else
+            ret = empty_screen();
     }
+    last_row = row;
     pop_current_activity_without_refresh();
     if (!was_wide)
         menu_set_wide(false);

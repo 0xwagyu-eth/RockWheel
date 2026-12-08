@@ -21,11 +21,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <limits.h>
+#include <time.h>
 #include "string-extra.h"
 #include "system.h"
 #include "general.h"
 #include "kernel.h"
 #include "file.h"
+#include "timefuncs.h"
 #include "audio.h"
 #include "lang.h"
 #include "splash.h"
@@ -50,6 +53,8 @@
 /* the mix's file written a block at a time: a write() a song takes long on
    the iPod */
 #define BLOCK_ROOM      (16 * 1024)
+/* a last play's value from here on is its time, below it a serial */
+#define LASTPLAYED_TIME 0x40000000L
 
 /* A song the pass found, 8 bytes in the room: its artist's key, then what
    it is in, then its entry. Sorted, each artist's songs are together. */
@@ -89,6 +94,13 @@ static struct {
     int decade;                 /* its first year, or 0 */
     const char *genre_name;     /* G's, as a genre string meets it whole */
     char name_buf[MAX_PATH];
+    /* a kind of plays' mix's (smart_mix.c): its songs' plays within, and
+       their last play known and longer ago than idle days, as plays= and
+       idle= choose them; none but by a line */
+    bool plays;
+    long plays_from, plays_to;
+    long idle;
+    long played_by;             /* the latest last play idle takes */
 } sm;
 
 /* the record's conditions of the mix made, as Smart Mixes' lines have them */
@@ -186,6 +198,15 @@ static uint64_t candidate(int idx)
 }
 
 
+/* a song's plays as a kind of plays' line has them */
+static bool plays_met(const struct tagcache_numbers *n)
+{
+    if (sm.plays && (n->playcount < sm.plays_from || n->playcount > sm.plays_to))
+        return false;
+    return !sm.idle || (sm.played_by > 0 && n->lastplayed >= LASTPLAYED_TIME
+                        && n->lastplayed <= sm.played_by);
+}
+
 /* the library's music, as smart playlists take it, but the seed, which is
    first */
 static void pass_each(int idx, const char *filename,
@@ -193,7 +214,8 @@ static void pass_each(int idx, const char *filename,
 {
     (void)filename;
     const int32_t seed = *(const int32_t *)data;
-    if (n->kind == 1 || n->kind == 2 || idx > ENTRY_MAX || idx == seed)
+    if (n->kind == 1 || n->kind == 2 || idx > ENTRY_MAX || idx == seed
+        || !plays_met(n))
         return;
     if (sm.count < sm.max)
         sm.cand[sm.count++] = candidate(idx);
@@ -320,6 +342,8 @@ static void seed_conditions(int32_t seed)
     sm.genre = GENRE_NO_SHOWN;
     sm.family = -1;
     sm.genre_name = NULL;
+    sm.plays = false;
+    sm.idle = 0;
     const long year = tagcache_get_numeric_ram(seed, tag_year);
     sm.decade = year >= SMART_DECADE_FIRST && year < SMART_DECADE_FIRST + 320
                 ? year - year % 10 : 0;
@@ -393,7 +417,8 @@ static int hex_digit(int c)
     return isdigit(c) ? c - '0' : tolower(c) - 'a' + 10;
 }
 
-/* G, F and D, and the level, from a record's conditions */
+/* G, F and D, and the level, from a record's conditions; and a kind of
+   plays' plays= and idle=, which choose the songs the pass takes */
 static unsigned read_conditions(const char *line)
 {
     unsigned need = 0;
@@ -401,6 +426,9 @@ static unsigned read_conditions(const char *line)
     sm.family = -1;
     sm.decade = 0;
     sm.genre_name = NULL;
+    sm.plays = false;
+    sm.idle = 0;
+    sm.played_by = 0;
     char part[MAX_PATH];
     while (*line)
     {
@@ -441,6 +469,26 @@ static unsigned read_conditions(const char *line)
         {
             need |= IN_DECADE;
             sm.decade = atoi(value);
+        }
+        else if (!strcmp(part, "plays"))
+        {
+            /* "a", "a-b" or "a-", to as many as there are */
+            char *dash = strchr(value, '-');
+            sm.plays = true;
+            sm.plays_from = atoi(value);
+            sm.plays_to = !dash ? sm.plays_from
+                          : dash[1] ? atoi(dash + 1) : LONG_MAX;
+        }
+        else if (!strcmp(part, "idle"))
+        {
+            sm.idle = atoi(value);
+            /* by the clock, as the last plays' times are local: none
+               without one */
+#if CONFIG_RTC
+            struct tm *tm = get_time();
+            if (sm.idle > 0 && valid_time(tm))
+                sm.played_by = mktime(tm) - sm.idle * 86400L;
+#endif
         }
     }
     return need;

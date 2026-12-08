@@ -3497,6 +3497,15 @@ int evaluate_conditional(struct gui_wps *gwps, int offset,
 }
 
 
+/* where a text centred alone goes with the speaker after it, room wide, in a
+   line width wide: in the middle as without it, or left of that as far as
+   it needs; -1 if the two don't fit */
+static int speaker_xpos(int width, int text_width, int room)
+{
+    const int x = MIN((width - text_width) / 2, width - text_width - room);
+    return x < 0 ? -1 : x;
+}
+
 /* Display a line appropriately according to its alignment format.
    format_align contains the text, separated between left, center and right.
    line is the index of the line on the screen.
@@ -3517,6 +3526,10 @@ void write_line(struct screen *display, struct align_pos *format_align,
        wide a text cut short or scrolling leaves it */
     const int room = linedes->badge ?
                      line_badge_room(display, *display->current_viewport) : 0;
+    /* the speaker after the list's title (line_desc.speaker): its room after
+       the text, which keeps its own place */
+    const int speaker = linedes->speaker ?
+                        line_speaker_room(display, *display->current_viewport) : 0;
     /* That name alone on its line, at the left or centred, is measured, cut
        and drawn without the spaces at its end, which MP4, Vorbis and APE
        tags keep: they alone would have it cut short or scroll, where
@@ -3524,7 +3537,7 @@ void write_line(struct screen *display, struct align_pos *format_align,
        buffer. A line of more than one text keeps them: a merge below joins
        its texts at their separators, and a cut inside one would end the
        joined text there */
-    if (room > 0)
+    if (room > 0 || speaker > 0)
     {
         const bool no_left = !format_align->left || !*format_align->left;
         const bool no_center = !format_align->center || !*format_align->center;
@@ -3564,6 +3577,12 @@ void write_line(struct screen *display, struct align_pos *format_align,
     /* 1 px too wide halves to 0, not below it */
     if (center_room && center_width + center_room > viewport_width)
         center_xpos = -1;
+    /* the name centred alone with the speaker after it: in the middle as
+       without it, moved left only as far as the speaker needs; with no room
+       for both, to the left as below, cut short there */
+    const int center_speaker = left_width == 0 && right_width == 0 ? speaker : 0;
+    if (center_speaker)
+        center_xpos = speaker_xpos(viewport_width, center_width, center_speaker);
 
     scroll_width = viewport_width;
 
@@ -3674,7 +3693,7 @@ void write_line(struct screen *display, struct align_pos *format_align,
 
     /* the badge goes after the first text drawn (print_line()): the left
        one, which a centred one alone may have become above */
-    const int badge_room = left_width ? room : 0;
+    const int badge_room = left_width ? room + speaker : 0;
     if (cut && !scroll)
     {
         /* the one text of the line that is wider than the viewport (%nx);
@@ -3720,6 +3739,9 @@ void write_line(struct screen *display, struct align_pos *format_align,
         line *= string_height;
         center_xpos = (viewport_width - center_width
                        - (center_width ? center_room : 0)) / 2;
+        if (center_width && center_speaker)
+            center_xpos = speaker_xpos(viewport_width, center_width,
+                                       center_speaker);
         right_xpos = viewport_width-right_width;
         /* print aligned strings. print whole line at once so that %Vs works
          * across the full viewport width */

@@ -254,6 +254,8 @@ struct sp_entry {
        rating=0,4,5            its stars, a half one down but half a
                                star one; 0 for none only
        plays=0, 1-4 or 10-     its plays, within
+       idle=90                 its last play known, more than 90 days ago
+                               by the clock; never without a clock
        limit=50                at most so many, chosen by
        order=random | most_played | least_played | highest_rated |
              lowest_rated | newest | oldest | least_recently_played
@@ -307,6 +309,7 @@ struct own_rules {
     uint8_t stars;          /* bit n for n stars, bit 0 for none; 0 for any */
     bool plays;
     uint32_t plays_from, plays_to;
+    int32_t idle;           /* days, 0 for any */
     struct smart_rules limit; /* its limit and order, as Finder's have them */
 };
 
@@ -550,9 +553,9 @@ static bool own_parse(char *line, struct own_rules *o)
 {
     static const char *const keys[] = {
         "genre", "artist", "years", "added", "rating", "plays", "limit",
-        "order", "family" };
+        "order", "family", "idle" };
     enum { K_GENRE, K_ARTIST, K_YEARS, K_ADDED, K_RATING, K_PLAYS, K_LIMIT,
-           K_ORDER, K_FAMILY };
+           K_ORDER, K_FAMILY, K_IDLE };
     static const char *const orders[] = {
         "random", "most_played", "least_played", "highest_rated",
         "lowest_rated", "newest", "oldest", "least_recently_played" };
@@ -611,9 +614,13 @@ static bool own_parse(char *line, struct own_rules *o)
                     o->year_to[o->years++] = b;
                     break;
                 case K_ADDED:
+                case K_IDLE:
                     if (values > 1 || !number(v, &a) || a < 1)
                         return false;
-                    o->added = a;
+                    if (k == K_ADDED)
+                        o->added = a;
+                    else
+                        o->idle = a;
                     break;
                 case K_RATING:
                     if (!number(v, &a) || a > 5)
@@ -662,7 +669,7 @@ static bool own_parse(char *line, struct own_rules *o)
 static bool own_by_plays(const struct own_rules *o)
 {
     const uint32_t sort = o->limit.limit_sort & ~SORT_REVERSE;
-    return o->plays || (o->limit.check_limits
+    return o->plays || o->idle || (o->limit.check_limits
                         && (sort == SORT_PLAYS || sort == SORT_RANDOM
                             || sort == SORT_PLAYED));
 }
@@ -858,6 +865,9 @@ static bool own_met(struct own_rules *o, const struct sp_entry *e)
     if (o->stars && !(o->stars & 1u << stars))
         return false;
     if (o->plays && (e->plays < o->plays_from || e->plays > o->plays_to))
+        return false;
+    if (o->idle && (!sp.now || !e->last
+                    || (int64_t)e->last > sp.now - (int64_t)o->idle * 86400))
         return false;
     if (o->years && !years_met(o, tagcache_get_numeric_ram(e->idx, tag_year)))
         return false;
@@ -1928,7 +1938,7 @@ static void own_run(const struct pass *p, int i, const char *file,
     }
     struct own_rules *own = &sp.fixed->own;
     live = live && own_parse(line, own) && own_resolve(sp.fixed, own);
-    const bool dated = live && own->added;
+    const bool dated = live && (own->added || own->idle);
     if (dated && sp.today == DAY_NO_CLOCK)
         live = false;
     run_one(p, i, file, &own->limit, own, live, live && own_by_plays(own),
@@ -2315,7 +2325,7 @@ static int count_choose(const char *line, char *buf, size_t size)
     strmemccpy(sp.fixed->line, line, sizeof(sp.fixed->line));
     struct own_rules *own = &sp.fixed->own;
     if (!own_parse(sp.fixed->line, own) || !own_resolve(sp.fixed, own)
-        || (own->added && sp.today == DAY_NO_CLOCK))
+        || ((own->added || own->idle) && sp.today == DAY_NO_CLOCK))
         return -1;
     int kept;
     return choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);

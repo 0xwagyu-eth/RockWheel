@@ -61,6 +61,11 @@ void sb_skin_has_title(enum screen_type screen);
 const char* sb_get_title(enum screen_type screen);
 const char* sb_get_persistent_title(enum screen_type screen);
 enum themable_icons sb_get_icon(enum screen_type screen);
+/* The theme's speaker after the title the skin shows (%Lt), as Classic
+   (5G)'s Smart Mixes page has it after the name of the mix playing: on
+   after the title is set, until a title is set again (line_desc.speaker) */
+void sb_set_title_speaker(enum screen_type screen, bool on);
+bool sb_title_speaker(enum screen_type screen);
 
 #ifdef HAVE_TOUCHSCREEN
 void sb_bypass_touchregions(bool enable);

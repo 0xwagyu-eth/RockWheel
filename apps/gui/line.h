@@ -131,6 +131,13 @@ struct line_desc {
        than Scroll Speed's and Scroll Delay's (lcd_scroll_set_pace()); NULL
        for theirs */
     const struct scroll_pace *pace;
+    /* The theme's speaker after the line's first text, as after the name
+       of the mix playing in Classic (5G)'s title on its Smart Mixes page
+       (sb_set_title_speaker()): line_speaker_room() columns, its rows'
+       middle on the capitals'; a skin's text centred alone keeps its place
+       with it and moves left only as far as it needs (write_line()). Left
+       to right only */
+    bool speaker;
 };
 
 /* default initializer, can be used for static initialitation also.
@@ -318,6 +325,16 @@ void line_round_top_corners(struct screen *display, int x, int y, int w, int r);
    foreground over what is there: for a screen of its own (smart_mix.c's
    Classic (7G) page) */
 void line_draw_speaker_at(int x, int y);
+/* The speaker after a text (line_desc.speaker): the room it takes after the
+   text in vp's font on the main screen, its gap before it too, 0 where none
+   is drawn (right to left, a font without grey levels); and, for a screen
+   of its own (smart_mix.c's pages), the same after text drawn in font with
+   its cell's top left at x, y of the viewport set, in the foreground. The
+   blue of Classic's and Classic (5G)'s speaker on a list */
+int line_speaker_room(struct screen *display, const struct viewport *vp);
+int line_speaker_after_room(int font);
+void line_draw_speaker_after(int font, const char *text, int x, int y);
+unsigned line_speaker_colour(void);
 /* A missing cover's note, a mask of w by h as a font's glyphs have alpha, at
    x, y: in the theme's colours for it, from its top row to its foot */
 void line_draw_note(const unsigned char *alpha, int w, int h, int x, int y);
