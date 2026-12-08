@@ -630,11 +630,21 @@ static int cachefd = -1, filenametag_fd;
 static bool scan_outside;
 #ifndef __PCTOOL__
 static struct search_roots_ll *scan_roots; /* the scan's, for the count */
-static bool outside_counted;
-static int outside_known; /* the songs outside Finder's folder known, still there */
+/* Checking Songs' bar for the check of the songs outside Finder's folder, in
+   units of its work: an entry of each of its passes over the database, the
+   songs gone and then Finder's (check_bar_entry()); a song its walk meets;
+   CHECK_READ_UNITS more for each song whose tags it reads, counted once
+   read (check_bar_step()); and a file of Finder's folder walked in the
+   dircache before Finder's pass (synced_walk()). Planned as its first pass
+   starts (check_bar_plan()), by what is known then: import_done goes from 0
+   to the walk's start at check_walk_at, to Finder's folder at
+   check_synced_at, to Finder's pass at check_pass_at, and to a unit short of
+   import_total at that pass's end. */
+static int check_walk_at, check_synced_at, check_pass_at;
+/* the units of the song whose tags the walk reads, counted as it goes on */
+static int check_read_owed;
 static uint32_t outside_images; /* their folders' images, as a sum */
 static bool outside_images_valid;
-static void count_outside(void);
 #ifdef TAGCACHE_FINGERPRINT
 /* the songs the check about to run walks past outside Finder's folder, as
    its fingerprint's walk counted them before it: -1 where it can't tell */
@@ -5670,6 +5680,87 @@ static bool index_flag_set(int idx_id, int flag, bool on)
     return ok;
 }
 
+/* A song's tags read, in Checking Songs' units: an estimate, not a
+   measurement. On an iPod Video a check read three new songs and went
+   through 23,000 entries in 0.6 s, and its pass over Finder's 14,000 songs
+   took about 3 s more (health.log, 2026-12-07), some 70 us an entry, so a
+   read of at most 0.2 s is worth up to some 2,900 entries: 1000 is a weight
+   chosen below that bound */
+#define CHECK_READ_UNITS 1000
+
+/* The check's walk past a song, by units, and the read of the one before
+   it, if any, now over: none during a sync's scan */
+static void check_bar_step(int units)
+{
+    if (!scan_outside)
+        return;
+    import_done = MIN(import_done + check_read_owed + units, check_synced_at);
+    check_read_owed = 0;
+}
+
+/* and the tags of the song it is at read: counted as it goes on, the read
+   then over, not before; the bar of a last song's long parse waits short of
+   its end */
+static void check_bar_read(void)
+{
+    if (scan_outside)
+        check_read_owed = CHECK_READ_UNITS;
+}
+
+/* The check's bar planned as its first pass starts, without a folder read:
+   the passes by the database's entries; the walk by the songs its
+   fingerprint's walk met outside Finder's folder (fp_outside_songs()), or
+   else those the database has there; and the reads by the songs met that
+   the database doesn't have, or by all of them where each is read once for
+   its marks (compilations_due, advisories_due). Past the plan, read too:
+   songs changed in place; songs moved or renamed outside Finder's folder,
+   their old entries counted as known here, before the first pass drops them;
+   and an import's songs without the fingerprint's count. For those reads
+   the bar waits at the walk's end, short of Finder's folder. The walk of
+   Finder's folder in the dircache (synced_walk()) by the songs the database
+   has there, its files as they were synced. */
+static void check_bar_plan(void)
+{
+    const int entries = current_tcmh.tch.entry_count;
+    int known = -1, finder = 0;
+#ifdef HAVE_TC_RAMCACHE
+    if (tc_stat.ramcache && tcramcache.hdr && ram_kinds_count > 0)
+    {
+        const uint8_t *kinds = ram_kinds();
+        const long n = MIN(current_tcmh.tch.entry_count, ram_kinds_count);
+        known = 0;
+        for (long i = 0; i < n; i++)
+        {
+            if (tcramcache.hdr->indices[i].flag & FLAG_DELETED)
+                continue;
+            if (kinds[i] & RAM_KIND_OUTSIDE)
+                known++;
+            else
+                finder++;
+        }
+    }
+#endif
+#if !defined(HAVE_DIRCACHE) || !defined(HAVE_TC_RAMCACHE)
+    finder = 0; /* no such walk */
+#endif
+    int songs = -1;
+#ifdef TAGCACHE_FINGERPRINT
+    songs = fp_outside_songs();
+#endif
+    const bool counted = songs >= 0;
+    if (!counted)
+        songs = MAX(known, 0);
+    const int reads = !db_file_exists(TAGCACHE_FILE_COMPILATIONS)
+                      || !db_file_exists(TAGCACHE_FILE_ADVISORIES) ? songs
+                      : counted && known >= 0 ? MAX(songs - known, 0) : 0;
+    check_walk_at = entries;
+    check_synced_at = entries + songs + reads * CHECK_READ_UNITS;
+    check_pass_at = check_synced_at + finder;
+    check_read_owed = 0;
+    import_done = 0;
+    import_total = check_pass_at + entries;
+}
+
 /* The compilation mark, the explicit mark and the copyright of a song outside
    Finder's folder the database had before they were read, from its tags,
    once (compilations_due, advisories_due): the marks in its entry where it
@@ -5682,12 +5773,7 @@ static void compilation_read(int idx_id, const char *path, int afmt,
     if ((!compilations_due && !advisories_due) || itunesdb_synced_path(path))
         return;
     /* the check's bar steps by the songs whose tags it reads */
-    if (scan_outside)
-    {
-        if (!outside_counted)
-            count_outside();
-        import_done++;
-    }
+    check_bar_read();
     const uint64_t hash = itunesdb_path_hash(path);
     if (!scan_guard_begin(hash, afmt, size, mtime))
         return;
@@ -5769,6 +5855,9 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
         return;
     if (import_phase == TAGCACHE_IMPORT_SCANNING)
         import_done++;
+#ifndef __PCTOOL__
+    check_bar_step(1);
+#endif
 
 #ifndef __PCTOOL__
     /* by which each table below finds it */
@@ -5876,12 +5965,7 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
 #ifndef __PCTOOL__
     /* the check outside Finder's folder steps its bar by the songs whose tags
        it reads: new, or changed */
-    if (scan_outside)
-    {
-        if (!outside_counted)
-            count_outside();
-        import_done++;
-    }
+    check_bar_read();
 #endif
 
     /*memset(&id3, 0, sizeof(struct mp3entry)); -- get_metadata does this for us */
@@ -11551,13 +11635,30 @@ static int check_file_ref(long idx_id, const char *path, bool auto_update)
     return 2;
 }
 
+#ifndef __PCTOOL__
+/* The check's bar at the nth entry of a pass of its own over the database:
+   the songs gone outside Finder's folder, the first; Finder's after the
+   walk of its folder, while it shows Checking Songs, to a unit short of the
+   bar's end, which the check's own end after its last entry still has to
+   come. After a commit Finder's goes under the commit's load, whose bar is
+   its own. Each file gone took 0.17 s to remove, and a hundred left a bar by
+   those alone empty. */
+static void check_bar_entry(long n)
+{
+    if (scan_outside)
+        import_done = MIN(n, check_walk_at);
+    else if (check_synced_only && import_phase == TAGCACHE_IMPORT_CHECKING)
+        import_done = MIN(check_pass_at + n, import_total - 1);
+}
+#endif
+
 #if defined(HAVE_TC_RAMCACHE) && !defined(__PCTOOL__)
 /* The files of the entries looked for, by their paths in memory. The paths
    stay where they are for it, and Finder's are passed over without a copy:
    a copy, a lookup of the paths and a look at the queue for every one took
    0.31 s for 13000, a look at Finder's paths still 0.17 s. */
 static void ram_check_file_refs(char *buf, size_t bufsz, bool auto_update,
-                                int *outside, int *deleted)
+                                int *deleted)
 {
     const char *base = core_get_data_pinned(ram_paths_handle);
     const uint32_t *offsets = (const uint32_t *)base;
@@ -11568,13 +11669,7 @@ static void ram_check_file_refs(char *buf, size_t bufsz, bool auto_update,
             break;
         do_timed_yield();
         processed_dir_count++;
-        /* the bar's first half: each file gone took 0.17 s to remove, and a
-           hundred left it empty */
-        if (scan_outside)
-        {
-            import_done = i;
-            import_total = 2 * current_tcmh.tch.entry_count;
-        }
+        check_bar_entry(i);
         if (check_skips_synced && i < ram_kinds_count
             && !(ram_kinds()[i] & RAM_KIND_OUTSIDE))
             continue;
@@ -11587,7 +11682,6 @@ static void ram_check_file_refs(char *buf, size_t bufsz, bool auto_update,
             continue;
         strmemccpy(buf, pool + off - 1, bufsz);
         int res = check_file_ref(i, buf, auto_update);
-        *outside += res > 0;
         *deleted += res == 2;
 #ifdef TAGCACHE_FINGERPRINT
         if (res == 1 && scan_outside && !scan_walks_folder_of(buf))
@@ -11624,10 +11718,15 @@ static bool check_deleted_file_refs(bool auto_update)
 #endif
 
     processed_dir_count = 0;
-    int deleted = 0, outside = 0;
+    int deleted = 0;
     refs_pass = !auto_update;
 #ifdef HAVE_DIRCACHE
     dircache_hint_init(&check_hint);
+#endif
+#ifndef __PCTOOL__
+    /* the check's first pass: its bar planned, the dircache built */
+    if (scan_outside)
+        check_bar_plan();
 #endif
 
 #if defined(HAVE_TC_RAMCACHE) && !defined(__PCTOOL__)
@@ -11636,7 +11735,7 @@ static bool check_deleted_file_refs(bool auto_update)
     if (ram_paths_all())
     {
         fd = -1;
-        ram_check_file_refs(buf, bufsz, auto_update, &outside, &deleted);
+        ram_check_file_refs(buf, bufsz, auto_update, &deleted);
         goto wend_finished;
     }
 #endif
@@ -11663,6 +11762,9 @@ static bool check_deleted_file_refs(bool auto_update)
         do_timed_yield();
         int res = tagr_read_entry_and_tag(&tfe, buf, bufsz);
         processed_dir_count++;
+#ifndef __PCTOOL__
+        check_bar_entry(processed_dir_count);
+#endif
 
         switch (res)
         {
@@ -11685,7 +11787,6 @@ static bool check_deleted_file_refs(bool auto_update)
         }
 
         res = check_file_ref(tfe.idx_id, buf, auto_update);
-        outside += res > 0;
         deleted += res == 2;
 #ifdef TAGCACHE_FINGERPRINT
         if (res == 1 && scan_outside && !scan_walks_folder_of(buf))
@@ -11707,14 +11808,9 @@ wend_finished:
     logf("done");
 
 #ifndef __PCTOOL__
-    /* the bar's second half, the scan after, by the songs new: half way
-       while those known are passed over, quickly */
+    /* the check's bar on to its walk */
     if (scan_outside)
-    {
-        outside_known = MAX(outside - deleted, 0);
-        import_total = 2;
-        import_done = 1;
-    }
+        import_done = check_walk_at;
 #endif
     if (deleted > 0)
     {
@@ -11782,6 +11878,10 @@ static void synced_walk(void)
         if (!(n & 63) && check_event_queue())
             break;
         do_timed_yield();
+        /* the check's bar by the files walked, to Finder's pass; none under
+           a commit's load */
+        if (import_phase == TAGCACHE_IMPORT_CHECKING)
+            import_done = MIN(check_synced_at + n, check_pass_at);
         struct dircache_fileref ref;
         if (dircache_walk_next(&walk, dirname, name, sizeof(name), &ref) <= 0)
             break;
@@ -12389,44 +12489,20 @@ static int count_dir(bool add_files)
     return count;
 }
 
-/* The songs outside Finder's folder: a sync's bar goes by them and iTunesDB's;
-   the check's second half by those new, counted at the first new one, whose
-   tags are read. The check's are those its fingerprint's walk met, in the
-   dircache, when it can tell (fp_outside_songs()): the check then walks the
-   folders once, also with songs new to it at each check, as those left out
-   unreadable are; else the folders are walked to count them. */
+/* The songs outside Finder's folder, for a sync's bar, which goes by them and
+   iTunesDB's: the folders walked to count them. The check's bar goes by its
+   fingerprint's count instead (check_bar_plan()). */
 static void count_outside(void)
 {
-    outside_counted = true;
-    int songs = -1;
-#ifdef TAGCACHE_FINGERPRINT
-    if (scan_outside)
-        songs = fp_outside_songs();
-#endif
-    if (songs < 0)
+    int songs = 0;
+    for (struct search_roots_ll *r = scan_roots; r; r = r->next)
     {
-        songs = 0;
-        for (struct search_roots_ll *r = scan_roots; r; r = r->next)
-        {
-            strmemccpy(countpath, r->path, sizeof(countpath));
-            count_trail.depth = 0;
-            if (dir_exists(countpath))
-                songs += count_dir(true);
-        }
+        strmemccpy(countpath, r->path, sizeof(countpath));
+        count_trail.depth = 0;
+        if (dir_exists(countpath))
+            songs += count_dir(true);
     }
-    if (!scan_outside)
-    {
-        import_total += songs;
-        return;
-    }
-    /* none new, the tags of some changed: by all those known, rather than
-       full at the first; all of them when each is read once for its
-       compilation mark */
-    const int fresh = compilations_due || advisories_due ? MAX(songs, 1)
-                      : songs > outside_known ? songs - outside_known
-                                              : MAX(outside_known, 1);
-    import_total = 2 * fresh;
-    import_done = fresh;
+    import_total += songs;
 }
 #endif /* !__PCTOOL__ */
 
@@ -12639,7 +12715,6 @@ void do_tagcache_build(const char *path[])
 #ifndef __PCTOOL__
     /* for count_outside() */
     scan_roots = &roots_ll[0];
-    outside_counted = false;
     /* before the walk, which can take Finder's folder first */
     if (import_phase == TAGCACHE_IMPORT_SCANNING)
     {
@@ -12679,6 +12754,8 @@ void do_tagcache_build(const char *path[])
     }
 #ifndef __PCTOOL__
     scan_roots = NULL;
+    /* the check's bar past the walk's last read */
+    check_bar_step(0);
     /* the images' sum of the whole walk only */
     if (scan_outside && ret)
         outside_images_valid = true;
@@ -14150,7 +14227,6 @@ static bool fp_chain_due(bool whole)
         || (audio_status() & AUDIO_STATUS_PLAY))
         return false;
     import_done = import_total = 0;
-    outside_known = 0;
     set_import_phase(TAGCACHE_IMPORT_CHECKING);
 #ifdef HAVE_DIRCACHE
     dircache_wait();
@@ -14439,7 +14515,6 @@ bool tagcache_check_sync(void)
     }
 #endif
     import_done = import_total = 0;
-    outside_known = 0; /* until the pass over those gone says */
     no_space = false;
     check_owed = true;
     set_import_phase(TAGCACHE_IMPORT_CHECKING);

@@ -2093,7 +2093,9 @@ static int library_update_percent(int phase, int done, int total)
 {
     if (phase == TAGCACHE_IMPORT_LOADING)
         return 100; /* of the commit before it: it has no numbers itself */
-    return total > 0 ? 100 * MIN(done, total) / total : 0;
+    /* in 64 bits: the check's units go past 21 million with 21,000 songs
+       new (tagcache.c, CHECK_READ_UNITS) */
+    return total > 0 ? (int)(100 * (int64_t)MIN(done, total) / total) : 0;
 }
 
 /* what the screen shows now: NULL for it drawn whole next, and once it has
