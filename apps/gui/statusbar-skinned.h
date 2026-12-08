@@ -50,6 +50,11 @@ void sb_skin_update(enum screen_type screen, bool force);
    what the theme shows as they were after; drawn in meanwhile, so not
    while it is being sent to the display */
 int sb_skin_title_bar(const char *title, fb_data *out, int max_rows);
+/* true while sb_skin_title_bar() draws the skin, whose title, the
+   plugin's, is then never the title's time (%?LK reads false) */
+bool sb_skin_title_bar_drawing(void);
+#else
+static inline bool sb_skin_title_bar_drawing(void) { return false; }
 #endif
 
 void sb_skin_set_update_delay(int delay);

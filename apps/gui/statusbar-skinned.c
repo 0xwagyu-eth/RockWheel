@@ -226,6 +226,13 @@ int sb_skin_bar_icons(enum screen_type screen, int top, int width)
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
 void skin_render(struct gui_wps *gwps, unsigned refresh_mode);
 
+static bool title_bar_drawing;
+
+bool sb_skin_title_bar_drawing(void)
+{
+    return title_bar_drawing;
+}
+
 int sb_skin_title_bar(const char *title, fb_data *out, int max_rows)
 {
     if (!sbs_loaded[SCREEN_MAIN] || !sbs_has_title[SCREEN_MAIN])
@@ -252,11 +259,14 @@ int sb_skin_title_bar(const char *title, fb_data *out, int max_rows)
     const OFFSETTYPE(char*) was_info = infovp_label[SCREEN_MAIN];
 
     /* in its wide form, the title's own, without an icon, as set by
-       sb_set_title_text() but for the title's time (title_time.c), which
-       stays the screen's under it */
+       sb_set_title_text(), and never the title's time in its place, as a
+       stock iPod's Cover Flow keeps its name: the time's token reads false
+       meanwhile (sb_skin_title_bar_drawing()), the time's state
+       (title_time.c) left the screen's under it */
     menu_set_wide_later(true);
     sbs_title[SCREEN_MAIN] = title;
     sbs_icon[SCREEN_MAIN] = Icon_NOICON + 2;
+    title_bar_drawing = true;
     /* once for its views as it shows them now, the lists' too; then on the
        bar's ground, as the theme's around the lists (viewport.c's
        toggle_theme()), the backdrop's where it has one: what the skin
@@ -276,6 +286,7 @@ int sb_skin_title_bar(const char *title, fb_data *out, int max_rows)
         lcd_set_viewport(NULL);
     }
     skin_render(gwps, SKIN_REFRESH_ALL);
+    title_bar_drawing = false;
     for (int y = 0; y < rows; y++)
         memcpy(out + y * LCD_WIDTH, FBADDR(0, y), LCD_WIDTH * sizeof(fb_data));
     /* nothing of it to scroll on over the plugin's screen */

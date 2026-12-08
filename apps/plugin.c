@@ -1040,7 +1040,8 @@ static const struct plugin_api rockbox_api = {
     playlist_shuffles,
     playlist_mark_album,
     transition_open,
-#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
+#if defined(USB_IPOD_IDENTITY) \
+    && (defined(UI_CLASSIC_5G_POWER) || defined(UI_220X176))
     sb_skin_title_bar,
 #endif
 #ifdef HAVE_TAGCACHE

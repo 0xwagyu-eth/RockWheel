@@ -197,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 151
+#define PLUGIN_API_REVISION 152
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1289,9 +1289,11 @@ struct plugin_api {
        doors, the screen's list off to the left and its pane to the right
        (transition.h) */
     bool (*transition_open)(void);
-#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
+#if defined(USB_IPOD_IDENTITY) \
+    && (defined(UI_CLASSIC_5G_POWER) || defined(UI_220X176))
     /* the theme's own title bar, as its skin draws it over a screen of the
-       whole width (statusbar-skinned.h) */
+       whole width (statusbar-skinned.h); on the iPod photo every theme's,
+       for the stock Cover Flow */
     int (*sb_skin_title_bar)(const char *title, fb_data *out, int max_rows);
 #endif
 #ifdef HAVE_TAGCACHE

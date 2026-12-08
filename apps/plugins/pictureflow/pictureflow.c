@@ -665,24 +665,30 @@ static struct slide_data left_slides[MAX_SLIDES_COUNT];
 static struct slide_data right_slides[MAX_SLIDES_COUNT];
 
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-/* Every 320x240 theme's Cover Flow (UI_METRIC_COVERFLOW_STOCK): a stock iPod
-   Classic's, as AstraPod read it from Apple's code. A cover is a square
-   STOCK_SIDE units wide, the eye STOCK_EYE units in front of the plane
-   z = 0, and a point (x, y, z) shows x * STOCK_FOCAL / (STOCK_EYE - z) px
-   from the middle of the screen. The middle cover rests at z 72.5 facing
-   the eye, 128 px wide; the others stand beside it as walls edge on to
-   it, the nearest at x 55, then 15 further each, at z 40; all of them 9
-   units above the middle of the screen, their reflections half as tall
-   under them. A scroll starts every cover from where it is to its new
-   place at once, the whole way in 1 s eased out (E(t) = 1 - (1 - t)^5,
-   turning as it goes): another on the way starts them all again from
-   where they are then. Only those within STOCK_BAND units of the middle
-   are drawn; one coming into it starts from a wall 15 units beyond its
-   neighbour's start. RockWheel's open and close an album, as from the
-   middle one at rest. */
+/* Every theme's Cover Flow, on the 320x240 screen and on the iPod photo's
+   (UI_METRIC_COVERFLOW_STOCK): a stock iPod Classic's, as AstraPod read it
+   from Apple's code. A cover is a square STOCK_SIDE units wide, the eye
+   STOCK_EYE units in front of the plane z = 0, and a point (x, y, z) shows
+   x * STOCK_FOCAL / (STOCK_EYE - z) px from the middle of the screen. The
+   middle cover rests at z 72.5 facing the eye, 128 px wide (88 on the iPod
+   photo, STOCK_FOCAL being half the screen's width); the others stand
+   beside it as walls edge on to it, the nearest at x 55, then 15 further
+   each, at z 40; all of them 9 units above the middle of the screen, their
+   reflections half as tall under them. A scroll starts every cover from
+   where it is to its new place at once, the whole way in 1 s eased out
+   (E(t) = 1 - (1 - t)^5, turning as it goes): another on the way starts
+   them all again from where they are then. Only those within STOCK_BAND
+   units of the middle are drawn; one coming into it starts from a wall 15
+   units beyond its neighbour's start. RockWheel's open and close an album,
+   as from the middle one at rest. */
 #define PF_STOCK
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 #define PF_STOCK_BAR /* the skin's title bar, drawn by the core */
+/* and Classic (5G)'s and Classic (7G)'s, the core's art of it */
+#define PF_STOCK_BAR_ART
+#elif defined(USB_IPOD_IDENTITY) && defined(UI_220X176)
+/* the iPod photo's: every theme's skin's bar */
+#define PF_STOCK_BAR
 #endif
 #define STOCK_EYE       160
 #define STOCK_FOCAL     (LCD_WIDTH / 2)
@@ -725,9 +731,10 @@ static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 #endif
 #ifdef PF_STOCK_BAR
 /* In a theme without the bar's art, Classic (5G)'s and Classic (7G)'s
-   (classic5g_title_bar()), the theme's own bar, as its skin draws it
-   (sb_skin_title_bar()): its rows, 0 for the art's; and as last drawn, in
-   Cover Flow's own buffer (init()), with what it showed then */
+   (classic5g_title_bar()), and in every theme on the iPod photo, which has
+   no art, the theme's own bar, as its skin draws it (sb_skin_title_bar()):
+   its rows, 0 for the art's or for none; and as last drawn, in Cover Flow's
+   own buffer (init()), with what it showed then */
 #define SKIN_BAR_MAX_ROWS 32
 static int skin_bar_rows;
 static pix_t *skin_bar;
@@ -737,10 +744,24 @@ static int skin_bar_drawn = -1;
    minute */
 static int stock_bar_state(void)
 {
+#ifdef PF_STOCK_BAR_ART
     int state = rb->classic5g_title_bar_state();
     if (!skin_bar_rows)
         return state;
     state = (state & 0xf) | ((rb->battery_level() + 1) & 0x7f) << 4;
+#else
+    /* the iPod photo's, in classic5g_title_bar_state()'s bits: the music
+       playing or paused (it has no radio), the charger's charging or
+       charged */
+    const int audio = rb->audio_status();
+    int state = !(audio & AUDIO_STATUS_PLAY) ? 0
+                : (audio & AUDIO_STATUS_PAUSE) ? 2 : 1;
+#if CONFIG_CHARGING
+    if (rb->charger_inserted())
+        state |= rb->charging_state() ? 1 << 2 : 2 << 2;
+#endif
+    state |= ((rb->battery_level() + 1) & 0x7f) << 4;
+#endif
 #ifdef HAS_BUTTON_HOLD
     if (rb->button_hold())
         state |= 1 << 11;
@@ -6076,9 +6097,17 @@ static void panel_places(void)
 #endif
 #ifdef PF_STOCK_BAR
     /* the other card under a skin's bar, which stays over it as stock's
-       over its card: as many rows of covers between them as there (7) */
+       over its card: as many rows of covers between them as there (7), on
+       the iPod photo 5, the Video's rows scaled to its height; stock's card
+       in its own place there, 3 rows under a bar of 16 as under Classic
+       (5G)'s of 24 */
+#ifdef UI_220X176
+    if (skin_bar_rows && !stock_card)
+        panel.y = MIN(MAX(panel.y, skin_bar_rows + 6), LCD_HEIGHT - panel.h);
+#else
     if (skin_bar_rows)
         panel.y = MIN(MAX(panel.y, skin_bar_rows + 8), LCD_HEIGHT - panel.h);
+#endif
 #endif
     /* as tall as the cover's edge to start with, a larger card further */
     panel.frame_dist = (CAM_DIST + CARD_FRAME_DIST) * CARD_W / (PANEL_W + 2)
@@ -7844,8 +7873,12 @@ static bool init(void)
     /* the theme's own bar's rows, its memory taken below */
     skin_bar = NULL;
     skin_bar_drawn = -1;
+#ifdef PF_STOCK_BAR_ART
     skin_bar_rows = stock_motion && !stock_card_theme()
                     ? rb->sb_skin_title_bar(NULL, NULL, 0) : 0;
+#else
+    skin_bar_rows = stock_motion ? rb->sb_skin_title_bar(NULL, NULL, 0) : 0;
+#endif
     if (skin_bar_rows > SKIN_BAR_MAX_ROWS)
         skin_bar_rows = 0;
 #endif
@@ -7860,8 +7893,7 @@ static bool init(void)
     pf_light = !rb->global_settings->dark_theme;
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G)'s look and Classic (7G)'s, light or dark by the look
-       Dark Theme gives them: Classic (5G)'s on the iPod photo too, without
-       the stock motion */
+       Dark Theme gives them: Classic (5G)'s on the iPod photo too */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
 #ifdef UI_THEME_HAS_CLASSIC_7G
         || rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G
@@ -8961,7 +8993,8 @@ static int pictureflow_main(void)
             /* over the covers; over an album opening and its tracks too
                with stock 2.0.5's card, whose edge stays below it at row
                panel.y - 1, 27 (7 rows of covers between them in Classic
-               (7G), 3 in Classic (5G)), and with a skin's bar, which the
+               (7G), 3 in Classic (5G); on the iPod photo 19, 3 under
+               Classic (5G)'s bar of 16), and with a skin's bar, which the
                other card is moved below (panel_places()); not over the
                other card under the art's bar, whose edge is at row
                PANEL_Y - 1 */
@@ -8988,11 +9021,18 @@ static int pictureflow_main(void)
                 }
                 else
                 {
+#ifdef PF_STOCK_BAR_ART
                     stock_bar_shown = rb->classic5g_title_bar_state();
                     rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
                     /* its rows are the status line's, Now Playing's
                        (Classic (7G)'s 20) */
                     bar_rows = rb->ui_metric(UI_METRIC_STATUS_ROWS);
+#else
+                    /* none without the skin's: a skin without a title, or
+                       no room for its rows */
+                    stock_bar_shown = stock_bar_state();
+                    bar_rows = 0;
+#endif
                 }
                 /* as it drops in: its rows from above moved up, the ground
                    under them, which the covers are below */

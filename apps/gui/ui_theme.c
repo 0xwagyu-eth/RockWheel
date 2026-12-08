@@ -460,6 +460,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                lines, the skin's alone, as the Video's small one: no
                sharp cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as the Video's, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #else
         .cover_colours = true,
@@ -560,7 +563,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
            second lines and the album header's lines the nearest Inter files,
            the hints Classic's there, in a band as wide or wider than
            Classic's: none cut short where Classic's isn't. The USB and
-           charging screens are Classic's, Cover Flow RockWheel's */
+           charging screens are Classic's, Cover Flow the Video's */
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
@@ -638,6 +641,11 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_NP_SLIDE]             = 1,
             [UI_METRIC_NP_STRIP_TOP]         = 123,
             [UI_METRIC_NP_PAGE_TOP]          = 16,
+            /* Cover Flow as the Video's, under the skin's own bar of 16
+               (sb_skin_title_bar()), its album card stock 2.0.5's 3 rows
+               under it; opened with Loading... and closed with a cut, with
+               no pane for the doors */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #else
         .font = {
@@ -1059,6 +1067,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                lines, the skin's alone, as the Video's small one: no
                sharp cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as the Video's, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -1394,6 +1405,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                lines, the skin's alone, as the Video's small one: no
                sharp cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as the Video's, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -1736,6 +1750,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                lines, the skin's alone, as the Video's small one: no
                sharp cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as the Video's, under the skin's own bar
+               (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",

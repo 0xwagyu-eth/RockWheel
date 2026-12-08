@@ -2022,7 +2022,9 @@ const char *get_token_value(struct gui_wps *gwps,
         case SKIN_TOKEN_NIGHT_MODE:
             return global_settings.night_mode ? "n" : NULL;
         case SKIN_TOKEN_TITLE_TIME:
-            return title_time_shown() ? "t" : NULL;
+            /* not in a title bar drawn for a plugin, whose title stays */
+            return title_time_shown() && !sb_skin_title_bar_drawing()
+                   ? "t" : NULL;
         case SKIN_TOKEN_MENU_SLIDESHOW:
             return menu_slideshow_shows() ? "p" : NULL;
         case SKIN_TOKEN_MENU_SETTINGS_SELECTED:
