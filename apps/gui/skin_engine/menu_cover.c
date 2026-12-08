@@ -73,6 +73,9 @@ static struct {
     uint32_t offset;
     char path[sizeof(((struct itunesdb_art *)0)->path)];
     int handle;         /* the buffer's it was copied from, or -1 for Finder's */
+    /* Finder's: the box it was made for; another theme's panel, of another
+       size, has it made again */
+    short box_width, box_height;
     bool crisp;         /* a picture at its own size, not Finder's scaled:
                            it moves by whole pixels */
 } menu_art;
@@ -342,13 +345,16 @@ void menu_cover_resume_look(void)
     resume.looked = false;
 }
 
-/* the answer stands: nothing to find or to read at this draw */
-static bool resume_looked(void)
+/* the answer stands: nothing to find or to read at this draw, in a box this
+   large */
+static bool resume_looked(int box_width, int box_height)
 {
     return resume.looked && resume.index == global_status.resume_index
         && resume.crc == global_status.resume_crc32
-        /* the cover let go since, as with Album Art off: looked for again */
-        && (!resume.has || menu_art.width > 0)
+        /* the cover let go since, as with Album Art off, or made for another
+           box: looked for again */
+        && (!resume.has || (menu_art.width > 0 && menu_art.box_width == box_width
+                            && menu_art.box_height == box_height))
         && !(resume.waits && resume_disk_free());
 }
 
@@ -428,6 +434,8 @@ bool menu_cover_ready(const struct wps_data *data)
                     MIN(aa->height, ART_MENU_SIZE));
     if (!aa || global_settings.album_art == AA_OFF)
         return false;
+    const int box_width = MIN(aa->width, ART_MENU_SIZE);
+    const int box_height = MIN(aa->height, ART_MENU_SIZE);
     const bool playing = id3 && (audio_status() & AUDIO_STATUS_PLAY);
     const char *file;
     if (playing)
@@ -449,13 +457,14 @@ bool menu_cover_ready(const struct wps_data *data)
 #endif
             || global_status.resume_index == -1)
             return false;
-        if (resume_looked())
+        if (resume_looked(box_width, box_height))
             return resume.has;
         if (!resume_find(&file, &art))
             return false;
     }
     if (menu_art.width > 0 && menu_art.handle < 0 && menu_art.offset == art.offset
-        && !strcmp(menu_art.path, art.path))
+        && !strcmp(menu_art.path, art.path) && menu_art.box_width == box_width
+        && menu_art.box_height == box_height)
     {
         resume.has = !playing;
         return true;
@@ -463,12 +472,13 @@ bool menu_cover_ready(const struct wps_data *data)
 
     struct bitmap bm;
     memset(&bm, 0, sizeof(bm));
-    bm.width = MIN(aa->width, ART_MENU_SIZE);
-    bm.height = MIN(aa->height, ART_MENU_SIZE);
+    bm.width = box_width;
+    bm.height = box_height;
     bm.data = (unsigned char *)menu_art.pixels;
-    const int box_width = bm.width, box_height = bm.height;
     menu_art.width = 0;
     menu_art.crisp = false;
+    menu_art.box_width = box_width;
+    menu_art.box_height = box_height;
     sharp_undraw();
     if (sharp_held(&art, box_width, box_height))
     {
