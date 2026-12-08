@@ -394,9 +394,13 @@ static bool gui_list_groups_below(struct gui_synclist *lists, int row)
     return true;
 }
 
-/* sets up the list so the selection is shown correctly on the screen */
+/* sets up the list so the selection is shown correctly on the screen. A step
+   of the wheel (step) moves it as far as the selection went, nothing jumped:
+   an album's header comes back a row a step (gui_list_scroll_in()). Placed
+   anew otherwise, as a list opens on a row, the header and the copyright
+   whole where the first song and the last show with them */
 static void gui_list_put_selection_on_screen(struct gui_synclist * gui_list,
-                                             enum screen_type screen)
+                                             enum screen_type screen, bool step)
 {
     int nb_lines = list_get_nb_lines(gui_list, screen);
     int bottom = MAX(0, gui_list->nb_items - nb_lines);
@@ -423,28 +427,25 @@ static void gui_list_put_selection_on_screen(struct gui_synclist * gui_list,
         new_start_item = gui_list->selected_item - scroll_limit_up;
         /* up to the top, past what only names groups: an album's header
            whole again, rather than its last row's worth */
-        if (gui_list_groups_above(gui_list, new_start_item))
+        if (!step && gui_list_groups_above(gui_list, new_start_item))
             new_start_item = 0;
     }
     else if (difference > nb_lines - scroll_limit_down) /* list moved down */
     {
         new_start_item = gui_list->selected_item + scroll_limit_down - nb_lines;
     }
-    /* On the first row the cursor can be on, the top if that row shows from
-       there: what is above it whole. The rule for a list moved up looks one
-       row over the selection, and an album's header is three rows: where
-       the list had moved down by fewer rows than the header has, less one,
-       as it does when the selection goes just past the screen's end and
-       back, or in a list a row longer than the screen, the start stayed
-       there and the header was cut */
-    if (!gui_list->scroll_paginated && gui_list->selected_size < nb_lines
+    /* Placed anew on the first row the cursor can be on, the top if that row
+       shows from there: what is above it whole. The rule for a list moved
+       up looks one row over the selection, and an album's header is three
+       rows, which would show cut */
+    if (!step && !gui_list->scroll_paginated && gui_list->selected_size < nb_lines
         && gui_list->selected_item + scroll_limit_down <= nb_lines
         && gui_list_groups_above(gui_list, gui_list->selected_item))
         new_start_item = 0;
     /* On the last row the cursor can be on, with rows under it none
        selects, the list's end: an album's copyright whole under its last
        song */
-    else if (!gui_list->scroll_paginated && gui_list->foot_rows
+    else if (!step && !gui_list->scroll_paginated && gui_list->foot_rows
              && gui_list->selected_size < nb_lines
              && gui_list->selected_item + gui_list->selected_size
                 >= gui_list->nb_items - gui_list->foot_rows
@@ -537,12 +538,10 @@ void gui_synclist_speak_item(struct gui_synclist *lists)
     }
 }
 
-/*
- * Selects an item in the list
- *  - gui_list : the list structure
- *  - item_number : the number of the item which will be selected
- */
-void gui_synclist_select_item(struct gui_synclist * gui_list, int item_number)
+/* the selection at a row, by a step of the wheel or placed anew (step: as
+   gui_list_put_selection_on_screen()) */
+static void gui_list_select(struct gui_synclist * gui_list, int item_number,
+                            bool step)
 {
     if (item_number >= gui_list->nb_items || item_number < 0)
         return;
@@ -552,7 +551,108 @@ void gui_synclist_select_item(struct gui_synclist * gui_list, int item_number)
         _gui_synclist_speak_item(gui_list);
     }
     FOR_NB_SCREENS(i)
-        gui_list_put_selection_on_screen(gui_list, i);
+        gui_list_put_selection_on_screen(gui_list, i, step);
+}
+
+/*
+ * Selects an item in the list
+ *  - gui_list : the list structure
+ *  - item_number : the number of the item which will be selected
+ */
+void gui_synclist_select_item(struct gui_synclist * gui_list, int item_number)
+{
+    gui_list_select(gui_list, item_number, false);
+}
+
+/* The first row the cursor can be on, going up (dir -1), or the last (1),
+   if the rows past it to the list's end only name groups, as an album's
+   header and its copyright, and there are some; -1 if not. From the end, so
+   the selection is that row or past it. The walk ends at the other end, -1
+   there too, as the callbacks count rows outside the list as groups */
+static int gui_list_edge_row(struct gui_synclist *list, int dir)
+{
+    if (!list->callback_is_group || list->scroll_paginated
+        || list->selected_size != 1 || list->nb_items <= 0)
+        return -1;
+    const int end = dir < 0 ? 0 : list->nb_items - 1;
+    const int other = list->nb_items - 1 - end;
+    int row = end;
+    while (row != list->selected_item && list->callback_is_group(row, list->data))
+    {
+        if (row == other)
+            return -1;
+        row -= dir;
+    }
+    return row == end ? -1 : row;
+}
+
+/* A screen's start as a step past the edge row leaves it, the cursor on that
+   row: first as the step to the row puts it, then on by the rows of the step
+   past the row, as far as keeps a row beyond it on the screen (under it going
+   up, over it going down), as a step does: a header taller than the screen
+   shows as much of itself as opening the list on the first song shows. -1
+   where it goes no further than the step to the row */
+static int gui_list_start_past(struct gui_synclist *list, enum screen_type screen,
+                               int edge, int past, int dir)
+{
+    const int nb_lines = list_get_nb_lines(list, screen);
+    const int limit_up = nb_lines < 3 ? 0 : 1;
+    const int limit_down = limit_up + 1;
+    const int bottom = MAX(0, list->nb_items - nb_lines);
+    /* as gui_list_put_selection_on_screen() for a step */
+    int start = list->start_item[screen];
+    if (edge - start <= limit_up)
+        start = edge - limit_up;
+    else if (edge - start > nb_lines - limit_down)
+        start = edge + limit_down - nb_lines;
+    start = MAX(0, MIN(start, bottom));
+    const int to = dir < 0 ? MAX(start - past, MAX(0, edge + limit_down - nb_lines))
+                           : MIN(start + past, MIN(bottom, edge - limit_up));
+    return (to - start) * dir > 0 ? to : -1;
+}
+
+/* Up past the first row the cursor can be on, or down past the last, where
+   rows that only name groups don't all show, as an album's header scrolled
+   away: the cursor stops on that row and the rest of the step scrolls them
+   into view, a row for each row of it, as the lyrics' header scrolls. False
+   if none would come, and the step is the list's own: it bounces or wraps
+   there as before */
+static bool gui_list_scroll_in(struct gui_synclist *list, int offset)
+{
+    const int dir = offset < 0 ? -1 : 1;
+    const int edge = gui_list_edge_row(list, dir);
+    const int past = (list->selected_item + offset - edge) * dir;
+    if (edge < 0 || past <= 0)
+        return false;
+    int to[NB_SCREENS];
+    bool scrolls = false;
+    FOR_NB_SCREENS(i)
+    {
+        to[i] = gui_list_start_past(list, i, edge, past, dir);
+        if (to[i] >= 0)
+            scrolls = true;
+    }
+    if (!scrolls)
+        return false;
+    gui_list_select(list, edge, true);
+    FOR_NB_SCREENS(i)
+    {
+        if (to[i] >= 0)
+            list->start_item[i] = to[i];
+    }
+#ifdef HAVE_TOUCHSCREEN
+    list->y_pos = list->start_item[SCREEN_MAIN] * list->line_height[SCREEN_MAIN];
+#endif
+    return true;
+}
+
+/* the cursor on the edge row, whether a step that way scrolls rows into
+   view there (gui_list_scroll_in()) */
+static bool gui_list_scrolls_in(struct gui_synclist *list, int dir)
+{
+    const int edge = gui_list_edge_row(list, dir);
+    return edge >= 0 && edge == list->selected_item
+           && gui_list_start_past(list, SCREEN_MAIN, edge, 1, dir) >= 0;
 }
 
 static void gui_list_select_at_offset(struct gui_synclist * gui_list,
@@ -563,17 +663,24 @@ static void gui_list_select_at_offset(struct gui_synclist * gui_list,
         offset *= gui_list->selected_size;
     }
 
+    if (gui_list_scroll_in(gui_list, offset))
+        return;
+
     int new_selection = gui_list->selected_item + offset;
     int remain = (gui_list->nb_items - gui_list->selected_size);
+    /* to the other end: placed there anew, as the list opens there */
+    bool wrapped = false;
 
     if (new_selection >= gui_list->nb_items)
     {
         new_selection = allow_wrap ? 0 : remain;
+        wrapped = allow_wrap;
         edge_beep(gui_list, allow_wrap);
     }
     else if (new_selection < 0)
     {
         new_selection = allow_wrap ? remain : 0;
+        wrapped = allow_wrap;
         edge_beep(gui_list, allow_wrap);
     }
 
@@ -595,6 +702,7 @@ static void gui_list_select_at_offset(struct gui_synclist * gui_list,
             if (allow_wrap)
             {
                 new_selection = top ? remain : 0;
+                wrapped = true;
                 edge_beep(gui_list, true);
             }
             else
@@ -604,10 +712,13 @@ static void gui_list_select_at_offset(struct gui_synclist * gui_list,
             }
         }
         if (tries < 0 || new_selection < 0 || new_selection >= gui_list->nb_items)
+        {
             new_selection = gui_list->selected_item;
+            wrapped = false;
+        }
     }
 
-    gui_synclist_select_item(gui_list, new_selection);
+    gui_list_select(gui_list, new_selection, !wrapped);
 }
 
 /*
@@ -1006,24 +1117,21 @@ bool gui_synclist_keyclick_callback(int action, void* data)
         return initial_step(lists, lists->selected_item, dir) != lists->selected_item;
 #endif
 
-    /* Block the beep if we're at the end of the list and we're not wrapping. */
-    if (gui_list_groups_above(lists, lists->selected_item))
-    {
-        if (action == ACTION_STD_PREVREPEAT)
-            return false;
-        if (action == ACTION_STD_PREV && !lists->wraparound)
-            return false;
-    }
+    /* Block the beep if we're at the end of the list and we're not wrapping;
+       not where the step brings an album's header into view */
+    if (gui_list_groups_above(lists, lists->selected_item)
+        && (action == ACTION_STD_PREVREPEAT
+            || (action == ACTION_STD_PREV && !lists->wraparound))
+        && !gui_list_scrolls_in(lists, -1))
+        return false;
 
     /* the end too where only rows none selects follow, as an album's
        copyright under its songs */
-    if (gui_list_groups_below(lists, lists->selected_item))
-    {
-        if (action == ACTION_STD_NEXTREPEAT)
-            return false;
-        if (action == ACTION_STD_NEXT && !lists->wraparound)
-            return false;
-    }
+    if (gui_list_groups_below(lists, lists->selected_item)
+        && (action == ACTION_STD_NEXTREPEAT
+            || (action == ACTION_STD_NEXT && !lists->wraparound))
+        && !gui_list_scrolls_in(lists, 1))
+        return false;
 
     return action != ACTION_NONE && !IS_SYSEVENT(action);
 }
