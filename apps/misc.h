@@ -201,6 +201,9 @@ int string_option(const char *option, const char *const oplist[], bool ignore_ca
 #if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) \
         || defined(HAVE_HOTSWAP_STORAGE_AS_MAIN)
 void check_bootfile(bool do_rolo);
+/* another BOOTFILE on the disk than check_bootfile() last found, which
+   check_bootfile(true) would start now */
+bool bootfile_changed(void);
 #endif
 #endif
 

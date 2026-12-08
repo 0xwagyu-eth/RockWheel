@@ -286,6 +286,10 @@ bool tagcache_restoring(void);
 /* main() has taken the boot's memory: a commit may have the rest */
 void tagcache_boot_done(void);
 bool tagcache_check_sync(void);
+/* USB stopped the database's work, as an import, since tagcache_check_sync()
+   last began: what a connection over before the UI read it owes the library
+   (misc.c), as a session's check takes it in again */
+bool tagcache_usb_stopped_work(void);
 /* the menu language's alphabets come first otherwise than the database's,
    which can be sorted again now; and that sort begun, as
    tagcache_check_sync() begins an import */

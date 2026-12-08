@@ -103,6 +103,9 @@ static void draw_usb_keypad_mode(struct viewport *title)
 #ifdef USB_IPOD_IDENTITY
 static void ipod_usb_update(void);
 #endif
+#ifdef HAVE_USB_ASK
+static bool ipod_usb_stays(long button);
+#endif
 
 static void handle_usb_events(struct viewport *title)
 {
@@ -111,7 +114,8 @@ static void handle_usb_events(struct viewport *title)
 #endif /* STORAGE_MMC */
     int button;
 
-    /* Don't return until we get SYS_USB_DISCONNECTED */
+    /* Don't return until we get SYS_USB_DISCONNECTED, or after an eject
+       with a new firmware until the cable is out (ipod_usb_stays()) */
     while(1)
     {
 #ifndef USB_ENABLE_HID
@@ -131,8 +135,13 @@ static void handle_usb_events(struct viewport *title)
             send_event(GUI_EVENT_ACTIONUPDATE, NULL);
             button = button_get_w_tmo(HZ/2);
         }
+#ifdef HAVE_USB_ASK
+        if (!ipod_usb_stays(button))
+            return;
+#else
         if (button == SYS_USB_DISCONNECTED)
             return;
+#endif
         if (button == SYS_CHARGER_DISCONNECTED)
             reset_runtime();
 #ifdef USB_IPOD_IDENTITY
@@ -216,14 +225,19 @@ static int sync_arrows_now(void)
 static bool ipod_usb_session;   /* gui_usb_screen_run(): the host has the disk */
 static long ipod_usb_handback;  /* the eject seen and the disk asked back; 0 not */
 static bool ipod_usb_handed_back; /* this session asked it */
+static bool ipod_usb_unplug_wait; /* given back with a new firmware: the
+                                     screen up until the cable is out */
 
 /* Ejected, the cable still in: the disk given back to the player, which ends
    the session as an unplug does (usb_hand_back()), and the charging screen
    follows (usb_charge_after_session()). "OK to disconnect." only if that
-   hasn't come in 3 s. Not outside a session: what was ejected is of the last
-   one until the host chooses a configuration again. */
+   hasn't come in 3 s, or at once if a new firmware waits for the unplug
+   (ipod_usb_stays()). Not outside a session: what was ejected is of the
+   last one until the host chooses a configuration again. */
 static bool ipod_usb_ejected_now(void)
 {
+    if (ipod_usb_unplug_wait)
+        return true;
     if (!ipod_usb_session || !ipod_usb_is_ejected())
         return false;
     if (!ipod_usb_handback)
@@ -233,6 +247,54 @@ static bool ipod_usb_ejected_now(void)
         usb_hand_back();
     }
     return TIME_AFTER(current_tick, ipod_usb_handback + 3 * HZ);
+}
+
+/* Another firmware file on the disk than the one found as the session began
+   (misc.c's check_bootfile(false)), which misc.c starts as the session ends
+   (check_bootfile(true)). The simulator has no boot file: one there if
+   RBSIM_NEW_FIRMWARE is set */
+#ifdef SIMULATOR
+#define ipod_usb_new_firmware() (getenv("RBSIM_NEW_FIRMWARE") != NULL)
+#elif defined(BOOTFILE) && !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF)
+#define ipod_usb_new_firmware() bootfile_changed()
+#else
+#define ipod_usb_new_firmware() false
+#endif
+
+/* The event the screen's loop read: false once the screen ends.
+   After an eject that gave the disk back, the cable still in, with a new
+   firmware on the disk: "OK to disconnect." until the cable is out, and only
+   then the new firmware (misc.c), as after an unplug. Started at the eject,
+   it came up with the cable in, and the computer took it for a new
+   connection, which ended as the cable came out, often before its UI could
+   answer it. Nor the charging screen and the work after USB under it, in
+   the old firmware with the new one's files. The iPod charges meanwhile, for
+   hours if the cable stays in, and the light goes by its timeout. A new
+   connection meanwhile, the cable out and in again between two of the
+   loop's looks at it, has the disk, as in any session; one already over
+   (usb_handover_wanted()) is passed over */
+static bool ipod_usb_stays(long button)
+{
+    if (ipod_usb_unplug_wait)
+    {
+        if (button == SYS_USB_CONNECTED && usb_handover_wanted())
+        {
+            /* the session's screen again, until its own end */
+            ipod_usb_unplug_wait = false;
+            ipod_usb_handback = 0;
+            ipod_usb_handed_back = false;
+            usb_acknowledge(SYS_USB_CONNECTED_ACK, button_get_data());
+            return true;
+        }
+        return usb_inserted();
+    }
+    if (button != SYS_USB_DISCONNECTED)
+        return true;
+    /* the session's end */
+    if (!ipod_usb_handed_back || !usb_inserted() || !ipod_usb_new_firmware())
+        return false;
+    ipod_usb_unplug_wait = true;
+    return true;
 }
 #else
 #define ipod_usb_ejected_now() ipod_usb_is_ejected()
@@ -2049,6 +2111,7 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     ipod_usb_session = true;
     ipod_usb_handback = 0;
     ipod_usb_handed_back = false;
+    ipod_usb_unplug_wait = false;
 #endif
 
 #ifdef USB_ENABLE_HID
@@ -2086,6 +2149,7 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     handle_usb_events(title);
 #ifdef HAVE_USB_ASK
     ipod_usb_session = false;
+    ipod_usb_unplug_wait = false;
 #endif
     health_usb_ended();
 

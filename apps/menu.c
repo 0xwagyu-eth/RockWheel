@@ -2145,7 +2145,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
         }
         else
         {
-            if (action == SYS_USB_CONNECTED)
+            /* not for one already over, which the menu goes on after */
+            if (action == SYS_USB_CONNECTED && usb_handover_wanted())
                 gui_synclist_scroll_stop(&lists);
 
             switch(default_event_handler(action))

@@ -1206,6 +1206,11 @@ void usb_release_exclusive_storage(void)
     return;
 }
 
+bool usb_handover_wanted(void)
+{
+    return exclusive_storage_requested;
+}
+
 #ifdef USB_ENABLE_HID
 void usb_set_hid(bool enable)
 {
@@ -1255,6 +1260,11 @@ void usb_acknowledge(long id, intptr_t seqnum)
 {
     (void)id;
     (void)seqnum;
+}
+
+bool usb_handover_wanted(void)
+{
+    return false;
 }
 
 void usb_init(void)

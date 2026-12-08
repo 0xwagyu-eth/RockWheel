@@ -2619,13 +2619,34 @@ void library_update_hold(long event)
     held_event = event;
 }
 
+/* An event a step stops for, held for it: USB, a switch off or a reboot.
+   Not a USB connection already over (usb_handover_wanted()), which is no
+   session: default_event_handler() passes over it and the step goes on */
+static bool library_holds(long event)
+{
+    return (event == SYS_USB_CONNECTED && usb_handover_wanted())
+           || event == SYS_POWEROFF || event == SYS_REBOOT;
+}
+
+/* The event held, answered: true if it was a USB session. One over by now,
+   which stopped the steps after it all the same, has the library checked
+   as the main menu shows (library_update_after_usb()), as a session's work
+   after it would have */
+static bool library_answer(long event)
+{
+    if (default_event_handler(event) == SYS_USB_CONNECTED)
+        return true;
+    if (event == SYS_USB_CONNECTED)
+        library_update_after_usb();
+    return false;
+}
+
 /* the same for one come as the library's playlists were indexed: only the
    events, as get_action() would have the theme draw its bar over the screen */
 static bool library_playlists_go_on(void)
 {
     const long event = button_get(false);
-    if (event == SYS_USB_CONNECTED || event == SYS_POWEROFF
-        || event == SYS_REBOOT)
+    if (library_holds(event))
         held_event = event;
     else if (IS_SYSEVENT(event))
     {
@@ -2656,7 +2677,7 @@ bool library_free_recount(void)
         return false;
     const long event = held_event;
     held_event = 0;
-    return default_event_handler(event) == SYS_USB_CONNECTED;
+    return library_answer(event);
 }
 
 /* The dircache built again after USB, waited for: the walks after it read it
@@ -2684,7 +2705,7 @@ static bool library_answer_held(void)
         return false;
     const long event = held_event;
     held_event = 0;
-    return default_event_handler(event) == SYS_USB_CONNECTED;
+    return library_answer(event);
 }
 
 /* About's count of the disk's use, owed after USB (disk_use.c), where the
@@ -2749,8 +2770,7 @@ static void library_press_over(void)
     do
     {
         button = button_get_w_tmo(HZ / 50);
-        if (button == SYS_USB_CONNECTED || button == SYS_POWEROFF
-            || button == SYS_REBOOT)
+        if (library_holds(button))
         {
             held_event = button;
             return;
@@ -2834,8 +2854,7 @@ static void library_no_space_show(void)
     while (true)
     {
         const long button = button_get(true);
-        if (button == SYS_USB_CONNECTED || button == SYS_POWEROFF
-            || button == SYS_REBOOT)
+        if (library_holds(button))
         {
             held_event = button;
             backlight_keep_on_aside(false);
@@ -2883,8 +2902,7 @@ static void library_waiting_show(void)
     while (TIME_BEFORE(current_tick, until))
     {
         const long button = button_get_w_tmo(HZ / 10);
-        if (button == SYS_USB_CONNECTED || button == SYS_POWEROFF
-            || button == SYS_REBOOT)
+        if (library_holds(button))
         {
             held_event = button;
             break;
@@ -3460,7 +3478,7 @@ static bool library_update_screen(const char *words)
     {
         const long event = held_event;
         held_event = 0;
-        default_event_handler(event);
+        library_answer(event);
     }
     update_words = outer;
     stage = outer_stage;

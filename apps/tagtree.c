@@ -42,6 +42,7 @@
 #include "listening_history.h"
 #include "tagtree.h"
 #include "iap-usb.h"
+#include "usb.h"
 #include "sortkey.h"
 #include "root_menu.h"
 #include "timefuncs.h"
@@ -2662,12 +2663,13 @@ static void tcs_get_basename(struct tagcache_search *tcs, bool is_basename)
    switch off or a reboot comes, which is held for the screen to answer after
    its steps (library_update_hold()). Answered here, USB ran an Updating
    Library of its own in the middle of the search, which then went on over
-   that one's list */
+   that one's list. A USB connection already over (usb_handover_wanted()) is
+   no session: passed over below, and the search goes on */
 static bool boot_screen_go_on(void)
 {
     const int action = get_action(CONTEXT_STD, TIMEOUT_NOBLOCK);
-    if (action == SYS_USB_CONNECTED || action == SYS_POWEROFF
-        || action == SYS_REBOOT)
+    if ((action == SYS_USB_CONNECTED && usb_handover_wanted())
+        || action == SYS_POWEROFF || action == SYS_REBOOT)
     {
         library_update_hold(action);
         return false;

@@ -10240,6 +10240,48 @@ static bool delete_entry(long idx_id)
    13000 of them took 84 s on the iPod, in the background */
 static bool refs_pass;
 
+#ifndef __PCTOOL__
+/* The thread's work stopped for USB since the library's last check began
+   (tagcache_check_sync()): an import cut short is taken in again only by
+   the check after a session (misc.c's usb_after_work()) */
+static volatile bool usb_stopped_work;
+#endif
+
+#ifdef TAGCACHE_FINGERPRINT
+/* A pass of the check or import under way stopped for USB. By the check's
+   end its connection may be over and its event, still queued, no longer
+   counted (usb_waits_in_queue()): this keeps its fingerprint unsaved then
+   (check_incomplete(), fp_import_end()). Cleared as each begins */
+static bool usb_stopped_pass;
+#endif
+
+#ifndef __PCTOOL__
+/* A USB connection in the queue, anywhere in it, that still waits for the
+   disk. One already over, read only after it ended (usb_handover_wanted()),
+   is no session: the work goes on, and the thread lets it go as it reads it */
+static bool usb_waits_in_queue(void)
+{
+    if (!usb_handover_wanted()
+        || !queue_peek_ex(&tagcache_queue, NULL, 0,
+                          QPEEK_FILTER1(SYS_USB_CONNECTED)))
+        return false;
+    usb_stopped_work = true;
+#ifdef TAGCACHE_FINGERPRINT
+    usb_stopped_pass = true;
+#endif
+    return true;
+}
+#endif
+
+bool tagcache_usb_stopped_work(void)
+{
+#ifndef __PCTOOL__
+    return usb_stopped_work;
+#else
+    return false;
+#endif
+}
+
 static bool check_event_queue(void)
 {
 #ifndef __PCTOOL__
@@ -10250,7 +10292,6 @@ static bool check_event_queue(void)
         { Q_STOP_SCAN, Q_STOP_SCAN },
         { SYS_POWEROFF, SYS_POWEROFF },
         { SYS_REBOOT, SYS_REBOOT },
-        { SYS_USB_CONNECTED, SYS_USB_CONNECTED },
         /* the last three, in the refs pass only: it gives way to an import,
            a check or a sort, which a screen waits for. Files lists find by
            their paths in memory, so references left out cost little. */
@@ -10260,7 +10301,8 @@ static bool check_event_queue(void)
     };
     /* the count in the flags is of the filters after the first */
     return queue_peek_ex(&tagcache_queue, NULL,
-                         ARRAYLEN(stops) - (refs_pass ? 1 : 4), stops);
+                         ARRAYLEN(stops) - (refs_pass ? 1 : 4), stops)
+           || usb_waits_in_queue();
 #else
     return false;
 #endif /* __PCTOOL__ */
@@ -13651,7 +13693,7 @@ static const char *check_incomplete(bool passes)
 {
     if (!passes)
         return "the database not in memory, or a pass failed";
-    if (check_event_queue())
+    if (check_event_queue() || usb_stopped_pass)
         return "stopped by USB or a switch off";
     if (!outside_images_valid || scan_cut_short || scan_failed)
         return "its walk cut short";
@@ -13687,6 +13729,7 @@ static void check_outside(void)
 #ifdef TAGCACHE_FINGERPRINT
     outside_unwalked = 0;
     synced_pass_done = false;
+    usb_stopped_pass = false;
 #endif
     check_failures = 0;
 #ifdef TAGCACHE_READ_WATCH
@@ -13844,7 +13887,8 @@ static bool import_unchanged(void)
    the fingerprint saved, as the check after it would save it */
 static void fp_import_end(void)
 {
-    const char *why = check_event_queue() ? "stopped by USB or a switch off"
+    const char *why = check_event_queue() || usb_stopped_pass
+        ? "stopped by USB or a switch off"
         : itunesdb_changed() || itunesdb_pass_due() ? "the import not done"
         : fp_work_left();
     fp_pending_after_import = true;
@@ -13990,6 +14034,8 @@ bool tagcache_check_sync(void)
 {
     if (!tc_stat.initialized || import_phase != TAGCACHE_IMPORT_NONE)
         return false;
+    /* what USB stopped before this check is this check's to take in */
+    usb_stopped_work = false;
     /* a build restoring statistics goes on, also without iTunesDB */
     if (itunesdb_changed()
         || (restore_pending && !(audio_status() & AUDIO_STATUS_PLAY)))
@@ -14211,11 +14257,11 @@ static bool history_stop(void)
         { Q_STOP_SCAN, Q_STOP_SCAN },
         { SYS_POWEROFF, SYS_POWEROFF },
         { SYS_REBOOT, SYS_REBOOT },
-        { SYS_USB_CONNECTED, SYS_USB_CONNECTED },
         { Q_SYNCED, Q_SYNCED },
     };
     return history_build_cancelled()
-           || queue_peek_ex(&tagcache_queue, NULL, ARRAYLEN(stops) - 1, stops);
+           || queue_peek_ex(&tagcache_queue, NULL, ARRAYLEN(stops) - 1, stops)
+           || usb_waits_in_queue();
 }
 
 /* phase A, before a sync's import, or the counts' snapshot after its
@@ -14527,6 +14573,7 @@ static void tagcache_thread(void)
                 import_total = import_tracks;
                 import_done = 0;
 #ifdef TAGCACHE_FINGERPRINT
+                usb_stopped_pass = false; /* for fp_import_end() */
                 const bool unchanged = import_unchanged();
 #else
                 const bool unchanged = false;
@@ -14719,6 +14766,20 @@ static void tagcache_thread(void)
 
             case SYS_USB_CONNECTED:
                 logf("USB: TagCache");
+                /* one already over, read only after it ended, as after the
+                   boot's reading of iTunesDB, which reads no events: no
+                   session, nothing written for it nor waited for, and its
+                   SYS_USB_DISCONNECTED, behind it in the queue, let go as
+                   every event this switch has no case for. Work it stopped
+                   is owed to the library's check as the main menu shows:
+                   misc.c owes it too, but may have read the connection over
+                   before usb_waits_in_queue() noted the stop */
+                if (!usb_handover_wanted())
+                {
+                    if (usb_stopped_work)
+                        library_update_after_usb();
+                    break;
+                }
                 /* what was played and rated since the last sync, for Finder
                    to take in before the disk is handed over; the computer
                    waits for it, so at full speed. The song playing counts too:

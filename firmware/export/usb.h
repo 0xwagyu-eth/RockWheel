@@ -279,6 +279,15 @@ bool usb_exclusive_storage(void);
 void usb_request_exclusive_storage(void);
 /* finish exclusive storage access if enabled and mount volumes */
 void usb_release_exclusive_storage(void);
+/* A connection still waits for the disk, from its SYS_USB_CONNECTED to its
+ * SYS_USB_DISCONNECTED. False for a SYS_USB_CONNECTED read only after its
+ * connection ended (the cable out, or the computer choosing a configuration
+ * without the disk): nothing answered it in time, the computer never had the
+ * disk, and it is no session. Not by the event's number, which an event held
+ * and answered later has lost: one of an earlier connection read during a
+ * later one counts as that one's, and its session ends at once on its own
+ * SYS_USB_DISCONNECTED. From any thread. */
+bool usb_handover_wanted(void);
 #ifdef USB_IPOD_IDENTITY
 bool usb_storage_ejected(void);
 /* whether the computer read or wrote a drive's blocks in the last ticks */

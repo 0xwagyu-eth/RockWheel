@@ -949,6 +949,22 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             break;
         case SYS_USB_CONNECTED:
         {
+            /* A connection already over, read only after it ended: nothing
+               on this thread answered it in time (a step that reads no
+               events, as the boot's wait for the dircache), and the
+               computer never had the disk. No session then: no flush,
+               no USB screen, no work after it, and the screen that read it
+               goes on, Updating Library's too. Only the database's work, if
+               USB stopped it meanwhile, is taken in again by the library's
+               check as the main menu shows, as after a session */
+            if (!usb_handover_wanted())
+            {
+#ifdef HAVE_TAGCACHE
+                if (tagcache_usb_stopped_work())
+                    library_update_after_usb();
+#endif
+                return 0;
+            }
             intptr_t seqnum = button_get_data();
             usb_sessions++;
             usb_screens++;
@@ -1273,40 +1289,55 @@ long default_event_handler(long event)
     we don't use dircache because it may not be up to date after
     USB disconnect (scanning in the background)
 */
-void check_bootfile(bool do_rolo)
+/* the write time memorized, 0 before the first look */
+static time_t bootfile_mtime;
+
+/* the BOOTFILE's write time on the disk now: 0 if it can't be read */
+static time_t bootfile_mtime_now(void)
 {
-    static time_t mtime = 0;
+    time_t mtime = 0;
     DIR* dir = NULL;
     struct dirent* entry = NULL;
 
     /* 1. open BOOTDIR and find the BOOTFILE dir entry */
     dir = opendir(BOOTDIR);
 
-    if(!dir) return; /* do we want an error splash? */
+    if(!dir) return 0; /* do we want an error splash? */
 
     /* loop all files in BOOTDIR */
     while(0 != (entry = readdir(dir)))
     {
         if(!strcasecmp(entry->d_name, BOOTFILE))
         {
-            struct dirinfo info = dir_get_info(dir, entry);
-            /* found the bootfile */
-            if(mtime && do_rolo)
-            {
-                if(info.mtime != mtime)
-                {
-                    /* Straight into the new firmware, with nothing to ask: its
-                       Select was hard to press on the wheel without saying no. A
-                       file that can't be started says so here and this goes on. */
-                    audio_hard_stop();
-                    rolo_load(BOOTDIR "/" BOOTFILE);
-                }
-            }
-            mtime = info.mtime;
+            mtime = dir_get_info(dir, entry).mtime;
             break;
         }
     }
     closedir(dir);
+    return mtime;
+}
+
+void check_bootfile(bool do_rolo)
+{
+    const time_t mtime = bootfile_mtime_now();
+    if(!mtime)
+        return;
+    /* found the bootfile */
+    if(bootfile_mtime && do_rolo && mtime != bootfile_mtime)
+    {
+        /* Straight into the new firmware, with nothing to ask: its
+           Select was hard to press on the wheel without saying no. A
+           file that can't be started says so here and this goes on. */
+        audio_hard_stop();
+        rolo_load(BOOTDIR "/" BOOTFILE);
+    }
+    bootfile_mtime = mtime;
+}
+
+bool bootfile_changed(void)
+{
+    const time_t mtime = bootfile_mtime_now();
+    return bootfile_mtime && mtime && mtime != bootfile_mtime;
 }
 #endif
 #endif
