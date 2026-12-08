@@ -118,6 +118,7 @@
 #include "panic.h"
 #include "crash_log.h"
 #include "version.h"
+#include "file_write.h"
 #endif
 #endif
 #define USR_CANCEL false
@@ -867,6 +868,263 @@ static bool ranges_sum(int fd, const struct file_range *range,
     return true;
 }
 
+/* The list of the damaged files the library check leaves out, DAMAGED_FILE,
+   for the RockWheel app to show them all, where health.log names only the
+   first few at each check (UNREADABLE_NAMES_BYTES): the unreadable songs
+   and the files the scan's guard leaves out, each as the check's walk
+   meets it, every check meeting them all (a song already in the database
+   keeps its old entry, but its changed file is met at every check).
+   Made by the check alone (check_outside()), on the database thread,
+   through a static 1 KB buffer to the file's ".tmp" (file_write.h); under
+   its name only after a walk that went through, the one before kept after
+   a walk cut short, and left as it is by a check skipped, as nothing it
+   reads changed, and where no check runs (tagcache_check_sync(): Auto
+   Update on, the database not in RAM, music playing), the list then maybe
+   older than the files. None to list removes it; so does a write that
+   failed, or too little room to begin it beside the library's own
+   (tagcache_caches_floor_kb()), so that no list the check outdated stays
+   for the checks skipped after it. FW_OPTIONAL: its failures, a full
+   disk's too, never bring Not Enough Space; nothing of it changes the
+   check's result or its fingerprint, which is saved after it, so that a
+   reset between them has the next check write it again.
+   The app reads it (health_log.h): change the format only with the app,
+   and its version for a change an older reader would misread. Format 1,
+   UTF-8, each line ending in an LF, its fields apart by a TAB:
+       RockWheel damaged files  1  <rbversion>  <YYYY-MM-DD HH:MM:SS, or ->
+       <kind>  <bytes>  <path>          each, in the walk's order
+       more  <entries not listed>       past DAMAGED_BYTES_MAX only
+       end  <unreadable>  <froze>       all the check met, listed or not
+   kind "unreadable" (unreadable_add(), unreadable_as_before()) or "froze"
+   (scan_guard_begin() leaving it out, add_tagcache()); bytes the size the
+   walk had; the path from its volume's root as the computer shows it, the
+   first volume's name taken off, another's kept. The path and the version
+   as damaged_field() writes them. Readers skip kinds they don't know and
+   ignore fields after these; a list without its end line isn't whole. */
+#define DAMAGED_FILE      ROCKBOX_DIR "/damaged.txt"
+#define DAMAGED_VERSION   1
+#define DAMAGED_BYTES_MAX (64 * 1024) /* all of it, the end line too */
+#define DAMAGED_ENDS      64          /* kept for the more and end lines */
+enum { DAMAGED_UNREADABLE, DAMAGED_FROZE, DAMAGED_KINDS };
+static const char *const damaged_kinds[DAMAGED_KINDS] = {
+    "unreadable", "froze"
+};
+static char damaged_buf[1024];
+static struct fw damaged_w;
+static bool damaged_on;      /* from the check's damaged_begin() to its end */
+static bool damaged_opened;  /* damaged_w, at the first one met */
+static bool damaged_tried;   /* to begin it */
+static bool damaged_full;    /* past DAMAGED_BYTES_MAX: the rest counted */
+static const char *damaged_why; /* not written: why, else NULL */
+static size_t damaged_bytes; /* put so far */
+static unsigned int damaged_count[DAMAGED_KINDS], damaged_more;
+
+static void damaged_begin(void)
+{
+    damaged_on = true;
+    damaged_opened = damaged_tried = damaged_full = false;
+    damaged_why = NULL;
+    damaged_bytes = 0;
+    damaged_more = 0;
+    memset(damaged_count, 0, sizeof(damaged_count));
+}
+
+/* The length of the well-formed UTF-8 character at s, 0 for a byte to
+   escape: a control byte, DEL, a backslash, or one of no such character
+   (a stray continuation, an overlong form, a surrogate, past U+10FFFF, one
+   cut short) */
+static size_t damaged_char(const unsigned char *s)
+{
+    const unsigned char c = s[0];
+    if (c >= 0x20 && c < 0x7f)
+        return c != '\\';
+    unsigned char lo = 0x80, hi = 0xbf;
+    size_t n;
+    if (c >= 0xc2 && c <= 0xdf)
+        n = 2;
+    else if (c >= 0xe0 && c <= 0xef)
+    {
+        n = 3;
+        if (c == 0xe0)
+            lo = 0xa0;
+        else if (c == 0xed)
+            hi = 0x9f;
+    }
+    else if (c >= 0xf0 && c <= 0xf4)
+    {
+        n = 4;
+        if (c == 0xf0)
+            lo = 0x90;
+        else if (c == 0xf4)
+            hi = 0x8f;
+    }
+    else
+        return 0;
+    /* none read past the string's end, whose 0 continues nothing */
+    if (s[1] < lo || s[1] > hi)
+        return 0;
+    for (size_t i = 2; i < n; i++)
+    {
+        if ((s[i] & 0xc0) != 0x80)
+            return 0;
+    }
+    return n;
+}
+
+/* s as a field of the list, put to it if put, else only measured: its
+   bytes, those damaged_char() refuses as "\\", "\t", "\n", "\r", or "\x"
+   and two lowercase hex digits; so the file is always valid UTF-8 and no
+   field holds a TAB or an LF. Its length either way. */
+static size_t damaged_field(const char *s, bool put)
+{
+    static const char hex[] = "0123456789abcdef";
+    const unsigned char *p = (const unsigned char *)s;
+    size_t len = 0;
+    while (*p)
+    {
+        /* those as they are in one put, a path most often all of it */
+        const unsigned char *run = p;
+        size_t n;
+        while (*p && (n = damaged_char(p)) > 0)
+            p += n;
+        len += p - run;
+        if (put && p > run)
+            fw_put(&damaged_w, run, p - run);
+        if (!*p)
+            break;
+        const unsigned char c = *p++;
+        char esc[4] = { '\\', 'x', hex[c >> 4], hex[c & 0xf] };
+        size_t e = 4;
+        if (c == '\\' || c == '\t' || c == '\n' || c == '\r')
+        {
+            esc[1] = c == '\\' ? '\\' : c == '\t' ? 't' : c == '\n' ? 'n' : 'r';
+            e = 2;
+        }
+        len += e;
+        if (put)
+            fw_put(&damaged_w, esc, e);
+    }
+    return len;
+}
+
+/* The list's ".tmp" opened and its first line put, at the first one the
+   check meets: false, with damaged_why, where it can't be */
+static bool damaged_start(void)
+{
+    damaged_tried = true;
+    sector_t free_kb = 0;
+    volume_size(IF_MV(0,) NULL, &free_kb);
+    if (free_kb < DAMAGED_BYTES_MAX / 1024 + 1 + tagcache_caches_floor_kb())
+    {
+        damaged_why = "no room";
+        return false;
+    }
+    damaged_opened = true;
+    if (!fw_open(&damaged_w, DAMAGED_FILE, FW_OPTIONAL, damaged_buf,
+                 sizeof(damaged_buf)))
+    {
+        damaged_why = "not opened";
+        return false;
+    }
+    char head[96];
+    int n = snprintf(head, sizeof(head), "RockWheel damaged files\t%d\t",
+                     DAMAGED_VERSION);
+    fw_put(&damaged_w, head, n);
+    damaged_bytes = n + damaged_field(rbversion, true);
+    const struct tm *tm = get_time();
+    if (valid_time(tm))
+        n = snprintf(head, sizeof(head), "\t%04d-%02d-%02d %02d:%02d:%02d\n",
+                     tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
+                     tm->tm_hour, tm->tm_min, tm->tm_sec);
+    else
+        n = snprintf(head, sizeof(head), "\t-\n");
+    fw_put(&damaged_w, head, n);
+    damaged_bytes += n;
+    return true;
+}
+
+/* One the check meets, of a kind, of the size its walk had, at path */
+static void damaged_note(int kind, off_t size, const char *path)
+{
+    if (!damaged_on)
+        return;
+    damaged_count[kind]++;
+    if (damaged_why || (!damaged_tried && !damaged_start()))
+        return;
+    if (damaged_full)
+    {
+        damaged_more++;
+        return;
+    }
+#ifdef HAVE_MULTIVOLUME
+    /* without the first volume's name, which the walk's roots made of "/"
+       have (do_tagcache_build()): the simulator's in its volume-root mode
+       alone, its "/" else being the root's own */
+#ifdef SIMULATOR
+    if (sim_root_is_volume())
+#endif
+    {
+        const char *rest;
+        if (path_strip_volume(path, &rest, false) == 0)
+            path = rest;
+    }
+#endif
+    char num[24];
+    const int n = snprintf(num, sizeof(num), "\t%lu\t", (unsigned long)size);
+    const size_t kind_len = strlen(damaged_kinds[kind]);
+    const size_t len = kind_len + n + damaged_field(path, false) + 1;
+    /* the rest after the first that doesn't fit, so those listed are the
+       first the walk met */
+    if (damaged_bytes + len > DAMAGED_BYTES_MAX - DAMAGED_ENDS)
+    {
+        damaged_full = true;
+        damaged_more++;
+        return;
+    }
+    fw_put(&damaged_w, damaged_kinds[kind], kind_len);
+    fw_put(&damaged_w, num, n);
+    damaged_field(path, true);
+    fw_put(&damaged_w, "\n", 1);
+    damaged_bytes += len;
+    if (!damaged_w.ok)
+        damaged_why = "a write failed";
+}
+
+/* At the check's end, whole if its walk went through: the list, with all
+   it met, under its name; with none met, or not written, the one there
+   removed. A walk cut short leaves the one there, its own ".tmp" removed. */
+static void damaged_end(bool whole)
+{
+    if (!damaged_on)
+        return;
+    damaged_on = false;
+    const unsigned int unreadable = damaged_count[DAMAGED_UNREADABLE];
+    const unsigned int froze = damaged_count[DAMAGED_FROZE];
+    bool placed = false;
+    if (whole && (unreadable || froze) && !damaged_why)
+    {
+        char tail[64];
+        int n = 0;
+        if (damaged_more)
+            n = snprintf(tail, sizeof(tail), "more\t%u\n", damaged_more);
+        n += snprintf(tail + n, sizeof(tail) - n, "end\t%u\t%u\n", unreadable,
+                      froze);
+        fw_put(&damaged_w, tail, n);
+        placed = fw_close(&damaged_w, true);
+        if (!placed)
+            damaged_why = "a write failed";
+    }
+    else if (damaged_opened)
+        fw_close(&damaged_w, false);
+    else if (whole)
+        fw_place(DAMAGED_FILE, FW_OPTIONAL, false); /* a ".tmp" a reset left */
+    if (!whole || placed)
+        return;
+    remove(DAMAGED_FILE);
+    if (damaged_why)
+        health_note("library check: the damaged files' list not written (%s)",
+                    damaged_why);
+}
+
 /* The part of `path` a line names it by, *cut "..." where its start is left
    out: all of a short one; else its last UNREADABLE_PATH_SHOWN bytes, from
    a '/' among them or, with none, from a character's first byte. NULL where
@@ -957,6 +1215,7 @@ static bool unreadable_add(int fd, const char *path, int ranges,
         unreadable_bytes += bytes;
     }
     check_unreadable++;
+    damaged_note(DAMAGED_UNREADABLE, scan_size, path);
     if ((name = unreadable_name(path, &cut)))
     {
         unreadable_named++;
@@ -5656,7 +5915,12 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
             return;
 #endif
         if (!scan_guard_begin(hash, afmt, size, mtime))
+        {
+#ifdef TAGCACHE_READ_WATCH
+            damaged_note(DAMAGED_FROZE, size, path);
+#endif
             return;
+        }
 #ifdef TAGCACHE_READ_WATCH
         ret = read_song_tags(&id3, path, afmt, metadata_flags, size, mtime);
 #else
@@ -13428,6 +13692,7 @@ static bool unreadable_as_before(const char *path, uint64_t hash, off_t size,
             unreadable_bytes += bytes;
         }
         check_unreadable++;
+        damaged_note(DAMAGED_UNREADABLE, size, path);
     }
     if ((name = unreadable_name(path, &cut)))
     {
@@ -13827,6 +14092,7 @@ static void check_outside(void)
     unreadable_named = unreadable_names_bytes = 0;
     unreadable_too_big = unreadable_over_total = 0;
     unreadable_bytes = 0;
+    damaged_begin();
 #endif
     /* new files one waits with, from before: their entries are looked for
        too, in memory */
@@ -13852,6 +14118,14 @@ static void check_outside(void)
                     " again %u", check_unreadable, unreadable_kept,
                     (unsigned long)unreadable_bytes,
                     check_unreadable - unreadable_named, unreadable_skipped);
+    /* Whole where the walk ran to its end: not cut short, as by USB, a
+       switch off, a top folder not opened or a failed write
+       (check_incomplete()'s "its walk cut short"), nor stopped by USB
+       anywhere in the check. A folder that fails below the top, or passed
+       over, is the library's as it is: the list stands for the walk as the
+       check could make it. Before the fingerprint, whatever came of it. */
+    damaged_end(outside_images_valid && !scan_cut_short && !scan_failed
+                && !usb_stopped_pass);
 #endif
 #ifdef TAGCACHE_FINGERPRINT
     fp_check_end(check_incomplete(passes));

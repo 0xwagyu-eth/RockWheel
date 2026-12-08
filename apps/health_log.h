@@ -29,6 +29,43 @@
    name, but those whose covers were found to be noise (itunesdb.c); nor
    anything that tells the very iPod. */
 
+/* The RockWheel app reads health.log and health.old.log: its report of the
+   damaged files, and Send Logs' hiding of names, go by these lines, by how
+   each begins and where its path or names stand. Change them only with the
+   app; a new line beside them costs it nothing. Each flush begins with
+   "--- YYYY-MM-DD HH:MM:SS, <n> s after start, <rbversion>" (the date left
+   out where the clock isn't set); a note after it with the seconds since
+   start and a space, then:
+   - "library check: an unreadable song of ", "library check: an unreadable
+     song's size not read: ", "library check: unreadable as before, not
+     parsed: ", "library scan: unreadable as before, not parsed: " and
+     "library check: unreadable songs left out " (tagcache.c);
+   - where a check begins and ends, by which the app tells the songs the
+     last one left out: "library check: changed (" (fp_check_skip()),
+     "library check: no fingerprint (" (fp_check_skip(), fp_files_now()),
+     "library check after the import, " (fp_chain_due()), "library check:
+     fingerprint saved", "library check: fingerprint not saved" and
+     "library check: fingerprint not written" (fp_check_end());
+   - "library check: the damaged files' list not written" (damaged_end()),
+     which tells the app that a missing list was removed for a failure;
+   - "scan: <format> file of <n> bytes" (tagcache.c, the scan's guard);
+   - "codec: a song not played, its tags not made out" (playback.c), and
+     "codec: <format> ended on an error before any sound", "... on the CPU
+     after sound began" (codec_thread.c) and "... on the COP after sound
+     began" (codec_cop.c), each a song's path after ": " at its end
+     (health_note_song()); but the COP's, once health_note_song() has no
+     room, comes once a format with no path (health_note());
+   - "covers: <n> frames looked like noise, of <n> albums: " and "covers:
+     the slides the check found made of noise were of <n> albums: "
+     (itunesdb.c), the albums' names after it;
+   - "usb: the disk given back with" or "without an eject" (health_log.c);
+   and without the seconds, "<n> more lines found no room" and "<n> more
+   failed plays of songs not named" (health_flush()). A path ends its line,
+   its start maybe cut to "...". The library check's list of every damaged
+   file it leaves out, ROCKBOX_DIR "/damaged.txt", has a format of its own,
+   which the app reads too: tagcache.c, at DAMAGED_FILE. Unlike these
+   lines, it names each file by its whole path. */
+
 /* A line, kept in memory with the seconds since boot. From threads of the
    CPU only, never from an interrupt or the COP; allocates nothing and
    touches no file. */
