@@ -570,7 +570,7 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
 
 
 # a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a
-BAR_PICTURES = ['%xl(B,Status Battery.bmp,0,0,24)',
+BAR_PICTURES = ['%xl(B,Status Battery.bmp,0,0,24)', '%xK(B)',
                 '%xl(P,Status Playing.bmp,0,0,2)',
                 '%xl(h,Status Hold.bmp,0,0)',
                 '%xl(N,Status Night.bmp,0,0)',
@@ -898,7 +898,7 @@ def wps():
         '# rating: stock\'s stars in the bar\'s place, over its reflection\'s, a frame for',
         '# each rating by halves (%rr); the wheel sets them; right to left (%Sr) their',
         '# mirror, set from the right',
-        '%%xl(T,Stars.bmp,%d,0,11)' % x, '%%xl(t,Stars RTL.bmp,%d,0,11)' % x,
+        '%%xl(T,Stars.bmp,%d,0,11)' % x, '%xC(T)', '%%xl(t,Stars RTL.bmp,%d,0,11)' % x, '%xC(t)',
         '%%Vl(rating,%d,%d,%d,%d,-)' % (A.NP_BAR_X0, NP.BIG_Y0, bw, NP.BIG_H),
         '%?Sr<%?rr<' + frames.replace('(T', '(t') + '>|%?rr<' + frames + '>>']) + '\n' + s[end:]
     # the details: the artist, album and count in one dark grey, as stock's

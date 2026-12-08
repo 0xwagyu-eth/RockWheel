@@ -15,6 +15,7 @@
 %Vi(half,0,20,160,220,1)%Vf(000000)%Vb(FFFFFF)
 %XW(Wide Backdrop.bmp)
 %xl(B,Status Battery.bmp,0,0,24)
+%xK(B)
 %xl(P,Status Playing.bmp,0,0,2)
 %xl(h,Status Hold.bmp,0,0)
 %xl(N,Status Night.bmp,0,0)

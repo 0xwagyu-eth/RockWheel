@@ -549,6 +549,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .selector_bevel = true,
         .cover_colours = true,
         .flat_cover = true,
+        .flat_bar = true,
 #ifdef UI_220X176
         /* The iPod photo's, as Classic's there: a title bar of 16 rows, the
            Video's pictures in it as they are, not scaled
@@ -759,6 +760,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
         .list_font = UI_CLASSIC_FONT,
         .selector_bevel = true,
+        .cover_colours = true,
         .own_angled_cover = true,
         .cover_angle = &classic7g_angle,
         .pane_slideshow = true,

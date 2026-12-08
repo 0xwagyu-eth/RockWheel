@@ -131,8 +131,20 @@ bool cover_palette_filled(void);
 struct viewport;
 /* cover_palette_text_colour() for the text of a viewport: in the status bar
    it may keep its colour (Classic's Status Icons), or under a tone's Fill
-   takes the one that reads on the status line's shade */
+   takes the one that reads on the status line's shade. In the status bar of
+   a theme without a tone, the title and the clock: the theme's own
+   (ui_theme_skin_text()) under Text and Stars, the cover's tint under Whole
+   Screen */
 unsigned cover_palette_text_colour_in(unsigned colour, const struct viewport *vp);
+/* Whether Now Playing's progress bars take the cover's colour where they
+   have one, their fill and knob, a line at a time (cover_palette_bar_line()):
+   under Text and Stars in a theme without a tone. Whole Screen and Fill
+   tint the whole picture: the fill by cover_palette_bar(), the knob by
+   cover_palette_tint_line() as any picture of Now Playing */
+bool cover_palette_bar_tinted(void);
+/* A line of such a picture: what has colour in the cover's hue as Whole
+   Screen gives it, its greys and whites as they are */
+void cover_palette_bar_line(const fb_data *src, fb_data *dst, int count);
 /* the lines of the lyrics not sung now, dim, from the half way colour: clear
    enough of the ground to read, 3 to 1, and still apart from the ink */
 unsigned cover_palette_dimmed(unsigned ink, unsigned dim, unsigned ground);
@@ -157,6 +169,15 @@ void cover_palette_keep_colours(const fb_data *src, fb_data *dst, int count);
 /* The fill of a progress bar in those colours, or NULL if it's too large */
 struct bitmap;
 void *cover_palette_bar(const struct bitmap *bm);
+/* Under Fill, a line of a bar's own track picture (%pb's backdrop), row y of
+   it from src_x, as Classic's trough is made there: count pixels into dst */
+void cover_palette_track_line(const struct bitmap *bm, int src_x, int y,
+                              fb_data *dst, int count);
+/* The pixel the backdrop in the cover's colours was made with at (x, y) of
+   the screen, in *ground, where a reflection may be drawn into it over the
+   skin's ground: false without that backdrop, and in its status bar and
+   Fill's trough, which keep their own */
+bool cover_palette_backdrop_ground(int x, int y, fb_data *ground);
 /* Clears the viewport to the plain background of the whole screen, if it's on */
 struct screen;
 bool cover_palette_clear(struct screen *display, const struct viewport *vp);

@@ -470,7 +470,8 @@ def bar_lines(title, radio=False):
         right, moon_x = layout(i)
         lines += ['%%Vl(n%s,%d,%d,%d,%d,-)' % (sfx, moon_x, moon_y, MOON.shape[1], MOON.shape[0]), '%xd(N)']
     bh, bw = BATTERY_FRAMES[0].shape[:2]
-    lines += ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES),
+    # the battery keeps its own colours under the cover's (%xK), as Classic's
+    lines += ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES), '%xK(B)',
               '%%V(%d,%d,%d,%d,-)' % (BATT_XY[0], BATT_XY[1], bw, bh),
               battery_choice('B')]
     # by %mp: stopped, playing, paused, fast forward, rewind, recording,
@@ -927,7 +928,7 @@ def view_lines():
     lines += ['# the rating: a star, a half star with Half-Star Ratings, or a dot in each of five places; right to',
               '# left (%Sr) set from the right. White over the track first; then a viewport a place, so',
               '# that its line, cleared to the backdrop at each change, is no more than its picture covers',
-              '%xl(star,Rating Star.bmp,0,0,4)',
+              '%xl(star,Rating Star.bmp,0,0,4)', '%xC(star)',
               '%%Vl(rating,%d,%d,%d,%d,-)' % (TRACK_X0 - 1, TRACK_Y, tw + 2, MASK_ROWS),
               '%%dr(0,0,%d,%d,%s)' % (tw + 2, MASK_ROWS, WHITE)]
     lines += star_places('rating', 'star', x0, y0, STAR_PITCH, cw, ch)
@@ -1019,7 +1020,7 @@ def song_lines():
              '%nx%al%?id<%id|%Sx(Unknown Album)>')
     lines = ['# the song\'s lines: beside the cover (lc) or from the left without one (ln), at stock\'s places (0)',
              '# or with the small stars under them (1); the title scrolls, the artist and the album are cut',
-             '%xl(small,Small Star.bmp,0,0,4)']
+             '%xl(small,Small Star.bmp,0,0,4)', '%xC(small)']
     for key, x_ink, right in (('lc', NP_TEXT_X, NP_RIGHT), ('ln', NP_TEXT_X_NOART, NP_RIGHT_NOART)):
         for stars, bases in ((0, NP_BASES), (1, stars_bases())):
             label = '%s%d' % (key, stars)

@@ -48,6 +48,7 @@
 # the title bar, as the lists'
 %?St(battery percentage)<%?nN<%?mh<%Vd(tkpnw)%Vd(lkpnw)|%Vd(tpnw)>%Vd(moonpw)|%?mh<%Vd(tkpw)%Vd(lkpw)|%Vd(tpw)>>%Vd(levelw)%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>|%?nN<%?mh<%Vd(tknw)%Vd(lknw)|%Vd(tnw)>%Vd(moonw)|%?mh<%Vd(tkw)%Vd(lkw)|%Vd(tw)>>%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>%Vd(batw)
 %xl(B,Status Battery.bmp,0,0,24)
+%xK(B)
 %xl(P,Status Playing.bmp,0,0,2)
 %xl(h,Status Hold.bmp,0,0)
 %xl(N,Status Night.bmp,0,0)
@@ -276,7 +277,9 @@
 # each rating by halves (%rr); the wheel sets them; right to left (%Sr) their
 # mirror, set from the right
 %xl(T,Stars.bmp,52,0,11)
+%xC(T)
 %xl(t,Stars RTL.bmp,52,0,11)
+%xC(t)
 %Vl(rating,54,199,212,27,-)
 %?Sr<%?rr<%xd(ta)|%xd(tb)|%xd(tc)|%xd(td)|%xd(te)|%xd(tf)|%xd(tg)|%xd(th)|%xd(ti)|%xd(tj)|%xd(tk)>|%?rr<%xd(Ta)|%xd(Tb)|%xd(Tc)|%xd(Td)|%xd(Te)|%xd(Tf)|%xd(Tg)|%xd(Th)|%xd(Ti)|%xd(Tj)|%xd(Tk)>>
 # lyrics view: the WPS code draws the lyrics into this viewport

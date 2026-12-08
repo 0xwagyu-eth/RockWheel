@@ -95,6 +95,10 @@ bool skin_cover_placeholder(struct gui_wps *gwps, const struct viewport *vp,
    the backdrop under the other viewports (%Cr's fade) was in it, the
    backdrop's ground again there, so that the view in its place shows none */
 void skin_cover_hidden(struct gui_wps *gwps, const struct viewport *vp);
+/* Now Playing's skin's own backdrop as it was loaded: where such a reflection
+   was drawn into it, its ground again, as the cover's colours read it to make
+   theirs (cover_palette.c) */
+void skin_cover_strips_clean(void);
 #endif
 
 #endif

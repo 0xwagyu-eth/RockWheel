@@ -591,6 +591,9 @@ struct ui_theme {
        neutral greys */
     bool cover_tone;
     bool flat_cover;       /* Now Playing's cover is never turned: no Angled Cover row */
+    /* Now Playing's progress bar has no reflection under it: its whole
+       picture is its body, and the cover's colours give it none */
+    bool flat_bar;
     /* Angled Cover is a setting of its own, angled_cover_7g, on at first as
        a stock iPod classic turns the cover: its row in the other's place */
     bool own_angled_cover;
@@ -618,7 +621,8 @@ bool ui_theme_classic_family(void);
 bool ui_theme_classic_colour(void);
 /* the rows of the status line with its hairline, as the theme's backdrop
    has them, which a group's name's bar and the brightness strip take their
-   ground from in the Classic family: UI_METRIC_STATUS_ROWS where the theme
+   ground from in the Classic family, and Now Playing's cover colours their
+   status bar (cover_palette.c): UI_METRIC_STATUS_ROWS where the theme
    has it, else Classic's (UI_CLASSIC_STATUS_ROWS) */
 int ui_theme_status_rows(void);
 /* of the current theme, or of its look by Dark Theme as it is now */

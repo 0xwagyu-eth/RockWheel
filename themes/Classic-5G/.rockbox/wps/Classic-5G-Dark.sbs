@@ -63,6 +63,7 @@
 %Vl(n6,234,4,13,14,-)
 %xd(N)
 %xl(B,Status Battery.bmp,0,0,23)
+%xK(B)
 %V(288,5,25,13,-)
 %?bp<%?bc<%xd(Bv)|%xd(Bw)>|%?bl<%xd(Ba)|%xd(Ba)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bu)|%xd(Bu)>>
 %xl(P,Status Playing.bmp,0,0,2)

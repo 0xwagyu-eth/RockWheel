@@ -63,6 +63,7 @@
 %Vl(n6,234,4,13,14,-)
 %xd(N)
 %xl(B,Status Battery.bmp,0,0,23)
+%xK(B)
 %V(288,5,25,13,-)
 %?bp<%?bc<%xd(Bv)|%xd(Bw)>|%?bl<%xd(Ba)|%xd(Ba)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bu)|%xd(Bu)>>
 %xl(P,Status Playing.bmp,0,0,2)
@@ -85,6 +86,7 @@
 # the song's lines: beside the cover (lc) or from the left without one (ln), at stock's places (0)
 # or with the small stars under them (1); the title scrolls, the artist and the album are cut
 %xl(small,Small Star.bmp,0,0,4)
+%xC(small)
 %Vl(lc0,132,73,169,24,1)%Vf(F2F2F6)
 %s%nx%al%?it<%it|%fn>%iE
 %Vl(lc0,132,102,169,24,1)%Vf(F2F2F6)
@@ -209,6 +211,7 @@
 # left (%Sr) set from the right. White over the track first; then a viewport a place, so
 # that its line, cleared to the backdrop at each change, is no more than its picture covers
 %xl(star,Rating Star.bmp,0,0,4)
+%xC(star)
 %Vl(rating,16,186,288,23,-)
 %dr(0,0,288,23,121214)
 %Vl(rating,74,173,33,31,-)

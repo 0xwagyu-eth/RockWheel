@@ -30,6 +30,7 @@
 #include "screen_access.h"
 #include "viewport.h"
 #include "cover_palette.h"
+#include "skin_display.h"
 #include "night_mode.h"
 
 #define HUE_BINS 36
@@ -341,6 +342,9 @@ static struct
        (make_tone_fill_palette()), which stands out well, and the track
        under it: a step from the background */
     int flat_fill[3], flat_track[3];
+    /* Whole Screen's status bar title and clock in a theme without a tone:
+       the cover's tint Text and Stars gives the song's title (text_ink()) */
+    int title[3];
 } screen_colours;
 
 /* the red of a nearly empty battery, a warning, which stays red: a pinker red
@@ -354,6 +358,48 @@ static bool is_warning_red(const int rgb[3])
         && chroma * 1000 / (sum > 255 ? 510 - sum : sum) > 450;
 }
 
+/* What has colour takes the hue of the cover, at a lightness by its own, in
+   colour: how much of that it takes, of 256, a smooth step of how much colour
+   it has; 0 for a grey, colour then perhaps unset. A saturation of the hue's
+   accent_saturation (of 1000) by its own, from ink to background as Whole
+   Screen tints between them (make_screen_palette()) */
+static int hue_tint(const int rgb[3], int hue, int accent_saturation,
+                    const int ink[3], const int background[3], int colour[3])
+{
+    const int r = rgb[0], g = rgb[1], b = rgb[2];
+    const int hi = MAX(MAX(r, g), b), lo = MIN(MIN(r, g), b);
+    const int sum = hi + lo, chroma = hi - lo;
+    const int saturation = chroma == 0 ? 0 :
+        chroma * 1000 / (sum > 255 ? 510 - sum : sum);
+
+    int step = (chroma * 256 - 1632) * 10 / 816;
+    if (step <= 0)
+        return 0;
+    step = MIN(step, 256);
+    const int blend = ((step * step >> 8) * (768 - 2 * step)) >> 8;
+
+    hsl_to_rgb(hue, accent_saturation * (650 + 350 * saturation / 1000) / 1000,
+               120 + 800 * (sum * 1000 / 510) / 1000, colour);
+    /* clear of the screen as an icon is to be seen, 3 to 1, and 4.5 in the grey of a
+       grey cover, which has no hue to stand out by: a coloured icon came out as a
+       grey too light for the status bar and the stars. Never more than the pixel
+       had on its image's background, so that smoothed edges stay smooth. The dark
+       theme's images are the other way up: its background is the ink's end. */
+    static const int white[3] = { 255, 255, 255 }, black[3] = { 0, 0, 0 };
+    const bool dark = ui_theme_dark();
+    const int target = MIN(accent_saturation ? 300 : 450,
+                           contrast(rgb, dark ? black : white));
+    const int *const back = dark ? ink : background;
+    const int *const away = dark ? background : ink;
+    for (int n = 0; n < 40 && contrast(colour, back) < target; n++)
+    {
+        for (int i = 0; i < 3; i++)
+            colour[i] += (away[i] - colour[i]) * 8 / 100
+                       + (away[i] > colour[i] ? 1 : away[i] < colour[i] ? -1 : 0);
+    }
+    return blend;
+}
+
 /* A shade of grey goes from the ink to the background, so highlights and shadows stay,
    and what has colour takes the hue of the cover. The red of a nearly empty battery
    stays, as it's a warning. */
@@ -361,10 +407,8 @@ static void tint_rgb(const int rgb[3], int out[3])
 {
     const int r = rgb[0], g = rgb[1], b = rgb[2];
     const int hi = MAX(MAX(r, g), b), lo = MIN(MIN(r, g), b);
-    const int sum = hi + lo, chroma = hi - lo;
+    const int chroma = hi - lo;
     const int luma = (54 * r + 183 * g + 19 * b) >> 8;
-    const int saturation = chroma == 0 ? 0 :
-        chroma * 1000 / (sum > 255 ? 510 - sum : sum);
 
     if (!screen_colours.fill && is_warning_red(rgb))
     {
@@ -395,37 +439,34 @@ static void tint_rgb(const int rgb[3], int out[3])
         out[i] = screen_colours.ink[i]
                + (screen_colours.background[i] - screen_colours.ink[i]) * luma / 255;
 
-    /* a smooth step of how much colour it has */
-    int step = (chroma * 256 - 1632) * 10 / 816;
-    if (step <= 0)
-        return;
-    step = MIN(step, 256);
-    const int blend = ((step * step >> 8) * (768 - 2 * step)) >> 8;
-
     int colour[3];
-    hsl_to_rgb(screen_colours.hue,
-               screen_colours.accent_saturation * (650 + 350 * saturation / 1000) / 1000,
-               120 + 800 * (sum * 1000 / 510) / 1000, colour);
-    /* clear of the screen as an icon is to be seen, 3 to 1, and 4.5 in the grey of a
-       grey cover, which has no hue to stand out by: a coloured icon came out as a
-       grey too light for the status bar and the stars. Never more than the pixel
-       had on its image's background, so that smoothed edges stay smooth. The dark
-       theme's images are the other way up: its background is the ink's end. */
-    static const int white[3] = { 255, 255, 255 }, black[3] = { 0, 0, 0 };
-    const bool dark = ui_theme_dark();
-    const int target = MIN(screen_colours.accent_saturation ? 300 : 450,
-                           contrast(rgb, dark ? black : white));
-    const int *const back = dark ? screen_colours.ink : screen_colours.background;
-    const int *const away = dark ? screen_colours.background : screen_colours.ink;
-    for (int n = 0; n < 40 && contrast(colour, back) < target; n++)
-    {
-        for (int i = 0; i < 3; i++)
-            colour[i] += (away[i] - colour[i]) * 8 / 100
-                       + (away[i] > colour[i] ? 1 : away[i] < colour[i] ? -1 : 0);
-    }
+    const int blend = hue_tint(rgb, screen_colours.hue, screen_colours.accent_saturation,
+                               screen_colours.ink, screen_colours.background, colour);
+    /* a grey, or too little colour to show: colour may be unset */
+    if (blend == 0)
+        return;
     for (int i = 0; i < 3; i++)
         out[i] += (colour[i] - out[i]) * blend / 256;
 }
+
+/* Under Text and Stars in a theme without a tone, the progress bar's fill and
+   its knob: their colour in the cover's hue as Whole Screen gives it, between
+   the ink and the background it would have for the cover
+   (screen_tones()); their greys and whites the theme's. And what each colour
+   of those pictures came to for the palette, so that one is worked out once
+   and not on every draw: Classic (5G)'s fill has 51 colours, with a pattern
+   along its rows, and its knob 19 more. By a hash of the colour, the next
+   free place taken on a clash; past three quarters full a colour is worked
+   out each time it comes */
+static struct
+{
+    int hue, accent_saturation;
+    int ink[3], background[3];
+} bar_tones;
+#define BAR_SEEN 128
+static struct { fb_data from, to; } bar_seen[BAR_SEEN];
+static uint32_t bar_seen_known[BAR_SEEN / 32];
+static int bar_seen_count;
 
 static void unpack_rgb(fb_data pixel, int rgb[3])
 {
@@ -446,11 +487,12 @@ static fb_data pack_nearest(const int rgb[3])
 /* Colours of a backdrop this takes at most */
 #define BACKDROP_COLOURS 256
 
-/* Where the theme has these: the status bar, Classic's (ui_theme.h); the
+/* Where the theme has these: the status bar, the theme's (ui_theme.h); the
    progress bar's body and its reflection under it, the rows of its picture
-   and of its trough in the backdrop on either screen. Where the bar stands
-   is its skin's (find_bar()) */
-#define HEADER_HEIGHT    UI_CLASSIC_STATUS_ROWS
+   and of its trough in the backdrop on either screen, but for a theme whose
+   bar has none (flat_bar), whose body is all of the picture. Where the bar
+   stands is its skin's (find_bar()) */
+#define HEADER_HEIGHT    ui_theme_status_rows()
 #define BAR_HEIGHT       14 /* with its reflection under it */
 #define BAR_REFLECTION   9
 #define REFLECTION_ALPHA 67 /* of 256, where it starts */
@@ -555,6 +597,67 @@ void cover_palette_tint_line(const fb_data *src, fb_data *dst, int count, int y)
     }
 }
 
+/* a colour of a bar's picture under Text and Stars (bar_tones) */
+static fb_data bar_tint(fb_data pixel)
+{
+    /* Knuth's multiplicative hash of the 16 bits, its top 7 */
+    unsigned key = (((uint16_t)pixel * 40503u) & 0xffff) >> 9;
+    bool vacant = false;
+    for (int n = 0; n < BAR_SEEN; n++, key = (key + 1) & (BAR_SEEN - 1))
+    {
+        if (!(bar_seen_known[key >> 5] & (1u << (key & 31))))
+        {
+            vacant = true;
+            break;
+        }
+        if (bar_seen[key].from == pixel)
+            return bar_seen[key].to;
+    }
+
+    fb_data tinted = pixel;
+    int rgb[3], colour[3];
+    unpack_rgb(pixel, rgb);
+    if (pixel != FB_SCALARPACK(TRANSPARENT_COLOR) && !is_warning_red(rgb))
+    {
+        const int blend = hue_tint(rgb, bar_tones.hue, bar_tones.accent_saturation,
+                                   bar_tones.ink, bar_tones.background, colour);
+        if (blend > 0)
+        {
+            /* from its own grey, as Whole Screen goes from the ramp's: a pixel
+               with a little colour, the fill's reflection, keeps none of the
+               theme's blue */
+            const int luma = (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2]) >> 8;
+            for (int c = 0; c < 3; c++)
+                rgb[c] = luma + (colour[c] - luma) * blend / 256;
+            tinted = pack_nearest(rgb);
+        }
+    }
+    if (vacant && bar_seen_count < BAR_SEEN * 3 / 4)
+    {
+        bar_seen[key].from = pixel;
+        bar_seen[key].to = tinted;
+        bar_seen_known[key >> 5] |= 1u << (key & 31);
+        bar_seen_count++;
+    }
+    return tinted;
+}
+
+void cover_palette_bar_line(const fb_data *src, fb_data *dst, int count)
+{
+    fb_data from = 0, to = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const fb_data pixel = src[i];
+        /* a run of a colour, as a bar's row mostly is, looked up once */
+        if (i == 0 || pixel != from)
+        {
+            from = pixel;
+            to = bar_tint(pixel);
+        }
+        dst[i] = to;
+    }
+}
+
 /* Done once for a backdrop, using the table of the bitmaps' colours for the moment.
    False if it has too many colours, and it then isn't tinted. */
 static bool index_backdrop(int id, const fb_data *src)
@@ -592,6 +695,8 @@ static void tint_backdrop(void)
     const fb_data *src = skin_backdrop_buffer(id);
 
     tinted_backdrop_id = -1;
+    /* the skin's backdrop as it was loaded, without a reflection in it */
+    skin_cover_strips_clean();
     if (!src || (id != indexed_backdrop_id && !index_backdrop(id, src)))
         return;
 
@@ -718,6 +823,18 @@ static int reflection_alpha(int row)
     return REFLECTION_ALPHA * (BAR_REFLECTION - row) / BAR_REFLECTION;
 }
 
+/* the rows of a bar's body in a picture of these, and of the reflection the
+   cover's colours give it under them */
+static int bar_body_rows(int height)
+{
+    return ui_theme_current()->flat_bar ? height : MIN(height, BAR_HEIGHT);
+}
+
+static int bar_reflection_rows(void)
+{
+    return ui_theme_current()->flat_bar ? 0 : BAR_REFLECTION;
+}
+
 /* the first progress bar under an element of a skin's tree and those after it */
 static const struct progressbar *first_bar(char *buf, const struct skin_element *e)
 {
@@ -743,9 +860,11 @@ static const struct progressbar *first_bar(char *buf, const struct skin_element 
 
 /* Now Playing's progress bar where its skin has it, in the screen's pixels:
    the bar of its viewport "pb", whose picture is the bar's body over its
-   reflection, the trough's in the backdrop under it. False for a skin
-   without one there */
-static bool find_bar(struct wps_data *data, int *x, int *y, int *width)
+   reflection, the trough's in the backdrop under it, or in a track picture
+   of its own (%pb's backdrop, *own_track); its rows in *height. False for
+   a skin without one there */
+static bool find_bar(struct wps_data *data, int *x, int *y, int *width, int *height,
+                     bool *own_track)
 {
     char *buf = get_skin_buffer(data);
     /* a skin whose tree wasn't kept, as for want of room, has none to walk */
@@ -762,27 +881,39 @@ static bool find_bar(struct wps_data *data, int *x, int *y, int *width)
         const OFFSETTYPE(struct skin_element *) *kids = SKINOFFSETTOPTR(buf, e->children);
         const struct progressbar *bar = kids && e->children_count ?
             first_bar(buf, SKINOFFSETTOPTR(buf, kids[0])) : NULL;
-        if (!bar || bar->x < 0 || bar->y < 0
+        if (!bar || bar->x < 0 || bar->y < 0 || bar->height <= 0
             || svp->vp.x + bar->x + bar->width > LCD_WIDTH
-            || svp->vp.y + bar->y + BAR_HEIGHT + BAR_REFLECTION > LCD_HEIGHT)
+            || svp->vp.y + bar->y + bar_body_rows(bar->height)
+               + bar_reflection_rows() > LCD_HEIGHT)
             return false;
         *x = svp->vp.x + bar->x;
         *y = svp->vp.y + bar->y;
         *width = bar->width;
+        *height = bar->height;
+        *own_track = SKINOFFSETTOPTR(buf, bar->backdrop) != NULL;
         return true;
     }
     return false;
 }
 
+/* where fill_bar() painted the trough, with its reflection: no ground there */
+static struct { int x, y, width, height; } trough;
+
 /* The empty bar a shade of the track's tone, a step from the background,
    with the rows of the theme's: it stayed the light theme's on every cover,
    and the fill read on it from as little as 1 to 1 */
-static void fill_bar(const fb_data *src, int bar_x, int bar_y, int bar_width)
+static void fill_bar(const fb_data *src, int bar_x, int bar_y, int bar_width,
+                     int bar_height)
 {
     struct screen_buffers *const b = buffers;
+    const int rows = bar_body_rows(bar_height);
+    trough.x = bar_x;
+    trough.y = bar_y;
+    trough.width = bar_width;
+    trough.height = rows + bar_reflection_rows();
     int track_hsl[3], sum = 0;
     rgb_to_hsl(screen_colours.flat_track, track_hsl);
-    for (int y = 0; y < BAR_HEIGHT; y++)
+    for (int y = 0; y < rows; y++)
     {
         for (int x = 0; x < bar_width; x++)
         {
@@ -791,8 +922,8 @@ static void fill_bar(const fb_data *src, int bar_x, int bar_y, int bar_width)
             sum += (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2]) >> 8;
         }
     }
-    const int mean = sum / (BAR_HEIGHT * bar_width);
-    for (int y = 0; y < BAR_HEIGHT; y++)
+    const int mean = sum / (rows * bar_width);
+    for (int y = 0; y < rows; y++)
     {
         const fb_data *from = &src[(bar_y + y) * LCD_WIDTH + bar_x];
         fb_data *to = &b->backdrop[(bar_y + y) * LCD_WIDTH + bar_x];
@@ -812,11 +943,11 @@ static void fill_bar(const fb_data *src, int bar_x, int bar_y, int bar_width)
             to[x] = shade;
         }
     }
-    for (int y = 0; y < BAR_REFLECTION; y++)
+    for (int y = 0; y < bar_reflection_rows(); y++)
     {
         const int alpha = reflection_alpha(y);
-        const fb_data *row = &b->backdrop[(bar_y + BAR_HEIGHT - 1 - y) * LCD_WIDTH + bar_x];
-        fb_data *dst = &b->backdrop[(bar_y + BAR_HEIGHT + y) * LCD_WIDTH + bar_x];
+        const fb_data *row = &b->backdrop[(bar_y + rows - 1 - y) * LCD_WIDTH + bar_x];
+        fb_data *dst = &b->backdrop[(bar_y + rows + y) * LCD_WIDTH + bar_x];
         for (int x = 0; x < bar_width; x++)
             dst[x] = reflected(row[x], alpha);
     }
@@ -832,8 +963,11 @@ static void fill_backdrop(void)
     const fb_data *src = skin_backdrop_buffer(id);
 
     tinted_backdrop_id = -1;
+    trough.width = 0;
     if (!src)
         return;
+    /* the skin's backdrop as it was loaded, without a reflection in it */
+    skin_cover_strips_clean();
 
     cpu_boost(true);
     const fb_data plain = pack_nearest(screen_colours.background);
@@ -853,9 +987,12 @@ static void fill_backdrop(void)
         b->backdrop[(HEADER_HEIGHT - 1) * LCD_WIDTH + x] = pack_nearest(out);
     }
 
-    int bar_x, bar_y, bar_width;
-    if (find_bar(data, &bar_x, &bar_y, &bar_width))
-        fill_bar(src, bar_x, bar_y, bar_width);
+    /* a bar with a track picture of its own, as Classic (7G)'s, has that
+       drawn as the trough is (cover_palette_track_line()) */
+    int bar_x, bar_y, bar_width, bar_height;
+    bool own_track;
+    if (find_bar(data, &bar_x, &bar_y, &bar_width, &bar_height, &own_track) && !own_track)
+        fill_bar(src, bar_x, bar_y, bar_width, bar_height);
     cpu_boost(false);
     tinted_backdrop_id = id;
 }
@@ -946,8 +1083,8 @@ void *cover_palette_bar(const struct bitmap *bm)
         return b->bar;
     }
 
-    const int rows = MIN(bm->height, BAR_HEIGHT);
-    int lumas[BAR_HEIGHT];
+    int lumas[32];
+    const int rows = MIN(bar_body_rows(bm->height), (int)ARRAYLEN(lumas));
     for (int y = 0; y < rows; y++)
         lumas[y] = pixel_luma(src[y * width + width / 2]);
     fit_bar(lumas, rows);
@@ -967,14 +1104,101 @@ void *cover_palette_bar(const struct bitmap *bm)
         }
         b->bar[i] = to;
     }
+    /* the reflection under the body, and past its rows, as Classic (7G)'s
+       picture has two more, the plain ground, as its track has there
+       (cover_palette_track_line()) */
+    const fb_data plain = pack_nearest(screen_colours.background);
     for (int y = rows; y < bm->height; y++)
     {
+        fb_data *const dst = b->bar + y * width;
+        if (y - rows >= bar_reflection_rows())
+        {
+            for (int x = 0; x < width; x++)
+                dst[x] = plain;
+            continue;
+        }
         const int alpha = reflection_alpha(y - rows);
         const fb_data *row = b->bar + MAX(2 * rows - 1 - y, 0) * width;
         for (int x = 0; x < width; x++)
-            b->bar[y * width + x] = reflected(row[x], alpha);
+            dst[x] = reflected(row[x], alpha);
     }
     return b->bar;
+}
+
+/* The bar's own track picture under Fill, as fill_bar() makes Classic's
+   trough of its backdrop: a row of its body a shade of the track's tone by
+   its lightness about the body's mean, the rows under the body their
+   reflection, and none past those */
+static const void *track_source;
+static int track_mean;
+
+static fb_data track_shade(fb_data pixel, const int track_hsl[3])
+{
+    int rgb[3];
+    unpack_rgb(pixel, rgb);
+    const int luma = (54 * rgb[0] + 183 * rgb[1] + 19 * rgb[2]) >> 8;
+    const int lightness = track_hsl[2] + (luma - track_mean) * 1000 / 255 * 40 / 100;
+    hsl_to_rgb(track_hsl[0], track_hsl[1], MAX(MIN(lightness, 980), 20), rgb);
+    return pack_nearest(rgb);
+}
+
+void cover_palette_track_line(const struct bitmap *bm, int src_x, int y,
+                              fb_data *dst, int count)
+{
+    const fb_data *const pixels = (const fb_data *)bm->data;
+    const int rows = bar_body_rows(bm->height);
+    if (track_source != pixels)
+    {
+        int sum = 0;
+        for (int r = 0; r < rows; r++)
+            sum += pixel_luma(pixels[r * bm->width + bm->width / 2]);
+        track_mean = sum / MAX(rows, 1);
+        track_source = pixels;
+    }
+    int track_hsl[3];
+    rgb_to_hsl(screen_colours.flat_track, track_hsl);
+    const int mirror = 2 * rows - 1 - y;
+    const bool body = y < rows;
+    if (!body && (y - rows >= bar_reflection_rows() || mirror < 0))
+    {
+        const fb_data plain = pack_nearest(screen_colours.background);
+        for (int i = 0; i < count; i++)
+            dst[i] = plain;
+        return;
+    }
+    const fb_data *row = pixels + (body ? y : mirror) * bm->width + src_x;
+    const int alpha = body ? 0 : reflection_alpha(y - rows);
+    fb_data last = 0, shade = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (i == 0 || row[i] != last)
+        {
+            last = row[i];
+            shade = track_shade(last, track_hsl);
+            if (!body)
+                shade = reflected(shade, alpha);
+        }
+        dst[i] = shade;
+    }
+}
+
+bool cover_palette_backdrop_ground(int x, int y, fb_data *ground)
+{
+    if (!buffers || tinted_backdrop_id < 0 || y < HEADER_HEIGHT
+        || x < 0 || x >= LCD_WIDTH || y >= LCD_HEIGHT)
+        return false;
+    if (screen_colours.fill)
+    {
+        if (x >= trough.x && x < trough.x + trough.width
+            && y >= trough.y && y < trough.y + trough.height)
+            return false;
+        *ground = pack_nearest(screen_colours.background);
+        return true;
+    }
+    /* as tint_backdrop() has it, in its dither */
+    *ground = buffers->dithered[buffers->backdrop_index[y * LCD_WIDTH + x]]
+                               [(y & 3) * 4 + (x & 3)];
+    return true;
 }
 
 /* the background mixed towards white or black, opacity of 100, or as far as contrast
@@ -1081,6 +1305,41 @@ static void make_fill_palette(struct cover_palette *palette, uint32_t colour, bo
     }
 }
 
+/* the saturation, of 1000, of the hue Whole Screen gives what has colour
+   (hue_tint()) */
+#define SCREEN_ACCENT_SATURATION 598
+
+/* What Whole Screen tints the theme's pictures between for a hue, s 0 for a
+   grey cover's: the ink, and the background; on the dark look, whose images
+   are light on dark, the dark end is the ink here too, the screen's
+   background */
+static void screen_tones(int hue, int s, int ink[3], int background[3])
+{
+    if (ui_theme_dark())
+    {
+        hsl_to_rgb(hue, s * 360, 95, ink);
+        hsl_to_rgb(hue, s * 220, 950, background);
+        return;
+    }
+    hsl_to_rgb(hue, s * 340, 949, background);
+    hsl_to_rgb(hue, s * 300, 105, ink);
+}
+
+/* Text and Stars' ink in a hue, s 0 for a grey cover's: the song's title's
+   and the time's, 7 to 1 on the look's ground */
+static void text_ink(int hue, int s, int ink[3])
+{
+    static const int white[3] = { 255, 255, 255 };
+    if (ui_theme_dark())
+    {
+        readable_on_dark(hue, s * 652, 720, ink);
+        readable_on(ink, dark_background, 700, ink);
+        return;
+    }
+    readable_colour(hue, s * 652, 280, ink);
+    readable_on(ink, white, 700, ink);
+}
+
 static void make_screen_palette(struct cover_palette *palette, int hue, bool grey)
 {
     const int s = grey ? 0 : 1;
@@ -1089,13 +1348,13 @@ static void make_screen_palette(struct cover_palette *palette, int hue, bool gre
     palette->whole_screen = true;
     screen_colours.fill = false;
     screen_colours.hue = hue;
-    screen_colours.accent_saturation = s * 598;
+    screen_colours.accent_saturation = s * SCREEN_ACCENT_SATURATION;
+    screen_tones(hue, s, screen_colours.ink, screen_colours.background);
+    text_ink(hue, s, screen_colours.title);
     if (ui_theme_dark())
     {
         /* its images are light on dark, so what's dark is the background here */
-        int *const low = screen_colours.ink, *const high = screen_colours.background;
-        hsl_to_rgb(hue, s * 360, 95, low);
-        hsl_to_rgb(hue, s * 220, 950, high);
+        const int *const low = screen_colours.ink, *const high = screen_colours.background;
         palette->background = LCD_RGBPACK(low[0], low[1], low[2]);
         readable_on(high, low, 700, rgb);
         palette->ink = LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
@@ -1107,8 +1366,6 @@ static void make_screen_palette(struct cover_palette *palette, int hue, bool gre
         palette->muted = LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
         return;
     }
-    hsl_to_rgb(hue, s * 340, 949, screen_colours.background);
-    hsl_to_rgb(hue, s * 300, 105, screen_colours.ink);
     palette->background = LCD_RGBPACK(screen_colours.background[0],
                                       screen_colours.background[1],
                                       screen_colours.background[2]);
@@ -1126,17 +1383,22 @@ static void make_screen_palette(struct cover_palette *palette, int hue, bool gre
 
 static void make_text_palette(struct cover_palette *palette, int hue, bool grey)
 {
-    static const int white[3] = { 255, 255, 255 };
     const int s = grey ? 0 : 1;
     int ink[3], rgb[3];
 
     palette->whole_screen = false;
     screen_colours.fill = false;
+    /* the bar's fill and its knob in the colour Whole Screen gives them */
+    bar_tones.hue = hue;
+    bar_tones.accent_saturation = s * SCREEN_ACCENT_SATURATION;
+    screen_tones(hue, s, bar_tones.ink, bar_tones.background);
+    memset(bar_seen_known, 0, sizeof(bar_seen_known));
+    bar_seen_count = 0;
+    /* the title's and the time's: 7 to 1, as the rest 4.5 */
+    text_ink(hue, s, ink);
+    palette->ink = LCD_RGBPACK(ink[0], ink[1], ink[2]);
     if (ui_theme_dark())
     {
-        readable_on_dark(hue, s * 652, 720, ink);
-        readable_on(ink, dark_background, 700, ink);
-        palette->ink = LCD_RGBPACK(ink[0], ink[1], ink[2]);
         readable_on_dark(hue, s * 420, 720, rgb);
         palette->secondary = LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
         readable_on_dark(hue, s * 285, 620, rgb);
@@ -1152,10 +1414,6 @@ static void make_text_palette(struct cover_palette *palette, int hue, bool grey)
         }
         return;
     }
-    readable_colour(hue, s * 652, 280, ink);
-    /* the title's and the time's: 7 to 1, as the rest 4.5 */
-    readable_on(ink, white, 700, ink);
-    palette->ink = LCD_RGBPACK(ink[0], ink[1], ink[2]);
     readable_colour(hue, s * 420, 350, rgb);
     palette->secondary = LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
     readable_colour(hue, s * 285, 400, rgb);
@@ -1502,6 +1760,7 @@ bool cover_palette_update(int art_handle, uint32_t colour)
             tint_backdrop();
         memset(buffers->tint_known, 0, sizeof(buffers->tint_known));
         bar_source = NULL;
+        track_source = NULL;
         if (tinted_backdrop_id >= 0)
             skin_backdrop_show(tinted_backdrop_id);
     }
@@ -1670,6 +1929,7 @@ void cover_palette_theme_changed(void)
     palette_handle = -1;
     tinted_backdrop_id = indexed_backdrop_id = -1;
     bar_source = NULL;
+    track_source = NULL;
 }
 
 bool cover_palette_in_status_bar(int y)
@@ -1756,6 +2016,21 @@ unsigned cover_palette_text_colour_in(unsigned colour, const struct viewport *vp
         if (contrast(rgb, back) >= 450)
             return colour;
     }
+    /* The status bar's title and clock in a theme without a tone: under
+       Text and Stars the theme's own, as the rest of the status bar is;
+       under Whole Screen the cover's tint Text and Stars gives the song's
+       title, as it reads on the status bar there (the owner, 2026-12-07).
+       Fill's stay its ink */
+    if (active && !ui_theme_current()->cover_tone && !screen_colours.fill
+        && vp->y < HEADER_HEIGHT)
+    {
+        if (!palette.whole_screen)
+            return ui_theme_skin_text(colour);
+        int back[3], rgb[3];
+        status_bar_rgb(vp->x + vp->width / 2, vp->y + vp->height / 2, back);
+        readable_on(screen_colours.title, back, 450, rgb);
+        return LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
+    }
     return cover_palette_text_colour(colour);
 }
 
@@ -1772,7 +2047,10 @@ unsigned cover_palette_text_colour(unsigned colour)
             return palette.muted;
         return colour;
     }
-    if (green < 0x40)
+    /* the ink's black, and Neo's near it; Classic (7G)'s
+       dark grey details, 393C39, are the second text, as they are on its
+       dark look and as Classic's 666666 is */
+    if (green < 0x30)
         return palette.ink;
     /* the album's and the 1 of N's grey, 767676, is muted */
     if (green < 0x70)
@@ -1821,6 +2099,11 @@ bool cover_palette_tone_filled(unsigned *bar)
     if (bar)
         *bar = tone_fill.bar;
     return true;
+}
+
+bool cover_palette_bar_tinted(void)
+{
+    return active && !palette.whole_screen && !ui_theme_current()->cover_tone;
 }
 
 bool cover_palette_filled(void)

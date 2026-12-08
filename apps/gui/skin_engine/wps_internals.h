@@ -325,9 +325,10 @@ struct playlistviewer {
 #define SKIN_REFLECTION_ROWS_MAX 80
 
 /* Such a reflection runs on under the skin's other viewports, the times
-   and the bar: below the cover it is drawn into the skin's backdrop too,
-   where that has its ground's colour, so that whatever is cleared there
-   shows it (skin_display.c). The rows and columns of the screen it is in,
+   and the bar: below the cover it is drawn into the backdrop shown too,
+   the skin's or the one in the cover's colours made of it, where that has
+   its ground, so that whatever is cleared there shows it (skin_display.c).
+   The rows and columns of the screen it is in,
    which pixels of them had the ground's colour as the backdrop was loaded,
    a bit each, and that colour on each row */
 struct skin_reflection_strip {
@@ -336,6 +337,9 @@ struct skin_reflection_strip {
     int16_t vp_x, vp_y, vp_width, vp_height;
     bool built;     /* the bits read from the backdrop as loaded */
     bool drawn;     /* the backdrop has a reflection in it */
+    /* that backdrop the cover's colours' (cover_palette_backdrop()), not
+       the skin's own */
+    bool tinted;
 #if LCD_DEPTH == 16
     fb_data ground[SKIN_REFLECTION_ROWS_MAX];
 #endif

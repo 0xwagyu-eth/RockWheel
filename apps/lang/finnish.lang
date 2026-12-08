@@ -15019,13 +15019,13 @@
 </phrase>
 <phrase>
   id: LANG_STATUS_ICONS_OWN
-  desc: a value of Status Icons: the icons, the clock and the title in their own colours, where they can be read so
+  desc: a value of Status Icons, named as the Theme setting is (LANG_THEME): the icons, the clock and the title in the theme's colours, where they can be read so
   user: core
   <source>
-    *: "Own Colours"
+    *: "Theme"
   </source>
   <dest>
-    *: "Omat värit"
+    *: "Teema"
   </dest>
   <voice>
     *: ""
