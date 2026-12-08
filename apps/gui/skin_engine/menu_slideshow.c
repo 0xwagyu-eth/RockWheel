@@ -147,6 +147,11 @@ static struct {
     const struct viewport *vp;
     int x0, y0, x1, y1;
     int top;                /* the pane's row 0 on the screen */
+    /* the screen's rectangles of the pictures of the frame last drawn
+       (compose()), each its own: in a cross-fade the place's ground round
+       the one may be in the other's rows or columns */
+    struct menu_slideshow_rect picture[2];
+    short pictures;
 } place;
 
 static long clock_ticks;    /* the slideshow's clock, running while it moves */
@@ -516,6 +521,22 @@ static void picture_row(fb_data *dst, const struct picture *p,
         dst[n - 1] = src[n - 1];
 }
 
+/* p's part of the place's rectangle as picture_row() draws it, n columns
+   from the place's left: between the bands of the pane's ground, and all n
+   columns but for a picture narrower than the pane, in its middle */
+static void picture_rect(const struct picture *p, int n,
+                         struct menu_slideshow_rect *rect)
+{
+    const int top = place.top + (PANE_H - p->height) / 2;
+    const int left = p->room2 <= 0 ? place.x0 + (PANE_W - p->width) / 2
+                                   : place.x0;
+    const int right = p->room2 <= 0 ? left + p->width : place.x0 + n;
+    rect->x0 = MAX(left, place.x0);
+    rect->x1 = MIN(right, place.x0 + n);
+    rect->y0 = MAX(top, place.y0);
+    rect->y1 = MIN(top + p->height, place.y1);
+}
+
 /* The frame of now into the framebuffer where it's placed, PART_ROWS at a
    time; with keys, given up as one comes: false then, the rows drawn as the
    whole frame has them, the pane's wall's shadow, its glass and the list's
@@ -530,6 +551,15 @@ static bool compose(bool keys)
     const fb_data *backdrop = lcd_get_backdrop();
     const struct picture *a = &pic[cur], *b = &pic[cur ^ 1];
     const unsigned k = (32 * fade + FADE_FRAMES / 2) / FADE_FRAMES;
+    /* the pictures it has, as below, each in its own rectangle: for the
+       list's shadow, which darkens all of their pixels, the backdrop's
+       colour too, and none of the ground round them (menu_cover.c) */
+    int pictures = 0;
+    if (!(fade && k >= 32))
+        picture_rect(a, n, &place.picture[pictures++]);
+    if (fade && k > 0)
+        picture_rect(b, n, &place.picture[pictures++]);
+    place.pictures = pictures;
     for (int y = place.y0; y < place.y1; y++)
     {
         if (keys && (y - place.y0) % PART_ROWS == 0 && y > place.y0
@@ -734,6 +764,15 @@ bool menu_slideshow_area(int *x0, int *y0, int *x1, int *y1)
     *x1 = place.x1;
     *y1 = place.y1;
     return true;
+}
+
+int menu_slideshow_pictures(struct menu_slideshow_rect rect[2])
+{
+    if (!place.placed)
+        return 0;
+    for (int i = 0; i < place.pictures; i++)
+        rect[i] = place.picture[i];
+    return place.pictures;
 }
 
 /** Memory **/

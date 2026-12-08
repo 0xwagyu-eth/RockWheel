@@ -64,6 +64,17 @@ void menu_slideshow_frame_step(void);
 void menu_slideshow_stop(void);
 bool menu_slideshow_hidden(const struct viewport *vp);
 bool menu_slideshow_area(int *x0, int *y0, int *x1, int *y1);
+/* the screen's rectangles of the pictures in the frame it drew last, each
+   its own, the ground round it left out: the one shown's, and the next's
+   as they cross-fade, in rect; how many, none if it isn't placed. Each has
+   all the place's columns or its middle ones, so where two share a row the
+   narrower's are within the wider's. For the list's shadow, which darkens
+   all of a picture's pixels, one by chance of the backdrop's colour too,
+   and none of the ground's */
+struct menu_slideshow_rect {
+    short x0, y0, x1, y1;
+};
+int menu_slideshow_pictures(struct menu_slideshow_rect rect[2]);
 bool menu_slideshow_to_read(void);
 void menu_slideshow_read(void);
 void menu_slideshow_read_cancel(void);

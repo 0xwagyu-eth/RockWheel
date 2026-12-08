@@ -963,18 +963,26 @@ int menu_cover_pane_shadow_keep(unsigned short *keep, int n)
 
 /* It is drawn last, over all the pane shows, as the screen goes to the
    display (lcd_update_filter): darkened in the framebuffer, whatever drew
-   there. The pictures under the pane have it already, which the slides
-   move with the screens: a pixel of the backdrop's is left as it is. The
-   band's pixels as last darkened or left, so that each is darkened once
-   however often it goes to the display: one that is so still is left; 0
-   there, black, which darkening leaves as it is, for a pixel drawn anew
-   (pane_shadow_anew()), as all of a frame of Moving Cover and of a
-   scrolling line's step are. The one exception: a pixel drawn again by
-   anything else whose new colour is by chance the very one it was darkened
-   to is taken as still so, and left without the shadow until it changes;
-   rarely, as a pixel at an edge of a line's text the theme draws anew.
-   Static, of the pane's whole height: 9600 bytes on the Video, 7040 on the
-   iPod photo. */
+   there, each channel by the screen's ordered pattern (bmp.c DITHERXY), as
+   Classic's backdrop is dithered to the screen (buildzip.pl, bmp.c);
+   Classic (7G)'s comes dithered by its own 4x4 pattern (classic5g_art.py),
+   of the same mean. A floor instead put a dark channel's few levels in
+   flat bands, each a level darker than the shadow, the last ending sharply
+   at the band's end. The pictures under the pane have it already, which
+   the slides move with the screens: a pixel of the backdrop's colour is
+   left as it is, and so, by chance, one of a picture's, lighter then than
+   those round it; but not in the slideshow's pictures, each darkened whole
+   in its own rectangle (menu_slideshow_pictures()), the ground round it,
+   the backdrop's, left as it is. The band's pixels as last darkened or
+   left, so that each is darkened once however often it goes to the
+   display: one that is so still is left; 0 there, black, which darkening
+   leaves as it is, for a pixel drawn anew (pane_shadow_anew()), as all of
+   a frame of Moving Cover or of the slideshow and of a scrolling line's
+   step are. A pixel drawn again by anything else whose new colour is by
+   chance the very one it was darkened to is taken as still so, and left
+   without the shadow until it changes; rarely, as a pixel at an edge of a
+   line's text the theme draws anew. Static, of the pane's whole height:
+   9600 bytes on the Video, 7040 on the iPod photo. */
 #define SHADOW_COLS ARRAYLEN(pane_shadow)
 static fb_data shadow_shown[LCD_HEIGHT][SHADOW_COLS];
 
@@ -1001,7 +1009,8 @@ static bool pane_shown(void)
 }
 
 /* the rectangle's part of the band drawn anew, all of it: its pixels to be
-   darkened, but for those of the backdrop's */
+   darkened, but for those of the backdrop's colour outside the slideshow's
+   pictures */
 static void pane_shadow_anew(int x0, int y0, int x1, int y1)
 {
     const int left = ui_metric(UI_METRIC_PANE_LEFT);
@@ -1047,23 +1056,54 @@ static void pane_shadow_filter(int x, int y, int width, int height, bool anew)
     extern struct frame_buffer_t lcd_framebuffer_default;
     fb_data *const fb = lcd_framebuffer_default.fb_ptr;
     const fb_data *const backdrop = lcd_get_backdrop();
+#ifdef HAVE_MENU_SLIDESHOW
+    /* the slideshow's pictures as last drawn, none if it isn't placed */
+    struct menu_slideshow_rect picture[2];
+    const int pictures = menu_slideshow_pictures(picture);
+#endif
     for (int r = y0; r < y1; r++)
     {
         fb_data *p = fb + r * LCD_FBWIDTH + left;
         const fb_data *b = backdrop ? backdrop + r * LCD_FBWIDTH + left : NULL;
         fb_data *shown = shadow_shown[r];
+        /* the row's columns of the pictures whose rows hold it: one's, or
+           two's together, the narrower's within the wider's */
+        int p0 = 0, p1 = 0;
+#ifdef HAVE_MENU_SLIDESHOW
+        for (int j = 0; j < pictures; j++)
+        {
+            const int q0 = picture[j].x0 - left, q1 = picture[j].x1 - left;
+            if (r < picture[j].y0 || r >= picture[j].y1 || q0 >= q1)
+                continue;
+            if (p0 < p1)
+            {
+                p0 = MIN(p0, q0);
+                p1 = MAX(p1, q1);
+            }
+            else
+            {
+                p0 = q0;
+                p1 = q1;
+            }
+        }
+#endif
+        const unsigned dy = DITHERY(r);
         for (int i = i0; i < i1; i++)
         {
             fb_data c = p[i];
             if (c == shown[i])
                 continue;
-            /* the backdrop's has it already; else RGB565's channels, which
-               the menus' covers have (ITUNESDB_HAVE_ART) */
-            if (!b || c != b[i])
+            /* the backdrop's colour has it already, but in the slideshow's
+               pictures; else RGB565's channels, which the menus' covers
+               have (ITUNESDB_HAVE_ART), each with the pattern's threshold
+               for the pixel, of 256: never above the channel, and on the
+               average darkened by the share itself */
+            if (!b || c != b[i] || (i >= p0 && i < p1))
             {
-                c = (((c >> 11) * keep[i] >> 8) << 11)
-                    | ((((c >> 5) & 0x3f) * keep[i] >> 8) << 5)
-                    | ((c & 0x1f) * keep[i] >> 8);
+                const unsigned d = DITHERXDY(left + i, dy), k = keep[i];
+                c = ((((c >> 11) * k + d) >> 8) << 11)
+                    | (((((c >> 5) & 0x3f) * k + d) >> 8) << 5)
+                    | (((c & 0x1f) * k + d) >> 8);
                 p[i] = c;
             }
             shown[i] = c;
