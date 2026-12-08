@@ -198,8 +198,15 @@ static struct {
     int slot;
     long back_off;
     long asked;             /* the tick %?LP was last asked, as the pane shows Music */
-    bool none;              /* the index has no picture to read: not asked
-                               again until it's made again */
+    bool asked_once;        /* asked since the boot: nothing read before, as
+                               in the first second, which a tick of 0 would
+                               have taken for an ask */
+    bool none;              /* the index has no picture to read, or none of
+                               its pictures could be: not asked again until
+                               it's made again, the database's commit id is
+                               another than none_commit, or Updating Library
+                               finds it current (none_clear()) */
+    int32_t none_commit;    /* the database's commit id as none was set */
     int failed;             /* reads in a row that failed */
 } job;
 
@@ -441,10 +448,16 @@ static bool picture_load(int32_t song, fb_data *pixels, int *width,
 
 /* the next picture of the order into the slot's pixels; false if it
    couldn't be, none if the index has none, or is of another database, as
-   before Updating Library after USB */
-static bool picture_read(int slot, struct picture *p, bool *none)
+   before Updating Library after USB; later if the database isn't there to
+   tell: until its header is read, as in a boot's first seconds, its
+   commit id reads 0, and every index would be another's */
+static bool picture_read(int slot, struct picture *p, bool *none,
+                         bool *later)
 {
     *none = false;
+    *later = !tagcache_is_usable();
+    if (*later)
+        return false;
     const int fd = open(SLIDES_FILE, O_RDONLY);
     if (fd < 0)
     {
@@ -478,6 +491,22 @@ bool menu_slideshow_to_read(void)
     return job.to_read;
 }
 
+/* none, as the database's commit id has it now */
+static void none_set(void)
+{
+    job.none_commit = tagcache_get_commitid();
+    job.none = true;
+}
+
+/* asked again: only with no read asked or running, whose end may set it */
+static void none_clear(void)
+{
+    if (job.to_read || job.reading)
+        return;
+    job.none = false;
+    job.failed = 0;
+}
+
 void menu_slideshow_read(void)
 {
     const unsigned wanted = job.wanted;
@@ -496,23 +525,30 @@ void menu_slideshow_read(void)
     job.reading = true;
     struct picture p;
     memset(&p, 0, sizeof(p));
-    bool none;
-    const bool ok = picture_read(slot, &p, &none);
+    bool none, later;
+    const bool ok = picture_read(slot, &p, &none, &later);
     job.reading = false;
     if (wanted != job.wanted)
         return;
+    /* the database's header not read yet: neither none nor a failure */
+    if (later)
+    {
+        job.back_off = current_tick + AGAIN;
+        return;
+    }
     if (none)
     {
-        job.none = true;
+        none_set();
         return;
     }
     if (!ok)
     {
         health_tally("slideshow pictures not read");
         job.back_off = current_tick + AGAIN;
-        /* every one tried and none read: not again until it's made again */
+        /* every one tried and none read: not again until it's made again,
+           or the database or Updating Library has it asked again */
         if (++job.failed > (int)MAX(order.count, 4u))
-            job.none = true;
+            none_set();
         return;
     }
     job.failed = 0;
@@ -532,11 +568,26 @@ void menu_slideshow_read_cancel(void)
    none, else for the next, as the pane shows Music or did a moment ago */
 static void look(void)
 {
-    if (!mem.handle || job.to_read || job.reading || job.none
+    if (!mem.handle || job.to_read || job.reading
         || TIME_BEFORE(current_tick, job.back_off)
         || plugin_is_running())
         return;
-    if (!place.placed && !TIME_BEFORE(current_tick, job.asked + HZ))
+    /* nothing read before the database's header is, which the index's
+       commit id is compared with (picture_read()). Not by
+       tagcache_get_stat(): its dircache info waits for the file system's
+       lock, which a read spinning the disk up holds */
+    if (!tagcache_is_usable())
+        return;
+    /* none as another database had it, as before a commit or USB: asked
+       again */
+    if (job.none)
+    {
+        if (tagcache_get_commitid() == job.none_commit)
+            return;
+        none_clear();
+    }
+    if (!place.placed
+        && (!job.asked_once || !TIME_BEFORE(current_tick, job.asked + HZ)))
         return;
     /* with a single album no next: a new leg at each end (leg_turn()) */
     int slot = -1;
@@ -914,6 +965,7 @@ void menu_slideshow_frame_step(void)
 bool menu_slideshow_shows(void)
 {
     job.asked = current_tick;
+    job.asked_once = true;
     return mem.handle && pic[cur].has;
 }
 
@@ -1064,6 +1116,10 @@ bool menu_slideshow_stale(void)
         made = h.albums == (uint32_t)album_years_count()
                && h.table == album_years_hash()
                && album_header_cover_table_current();
+    /* current, so not made again, whose end would have it asked again: a
+       none set meanwhile, as by reads that all failed, is asked again here */
+    if (made && job.none)
+        none_clear();
     return !made;
 }
 

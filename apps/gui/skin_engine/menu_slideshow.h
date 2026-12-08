@@ -36,7 +36,8 @@ struct screen;
 #ifdef HAVE_MENU_SLIDESHOW
 
 /* The index, at Updating Library: whether it's to be made again, as the
-   database, its albums or their covers changed; made, by the albums' covers
+   database, its albums or their covers changed (current, its pictures are
+   asked for again if none was found meanwhile); made, by the albums' covers
    (album_header_cover_song()), whatever the theme; and the covers changed
    (list_covers_forget()), made again at the next Updating Library */
 bool menu_slideshow_stale(void);
