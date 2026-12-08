@@ -92,15 +92,15 @@
 %nx%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(lc1,92,87,115,19,1)%Vf(000000)
 %nx%al%?id<%id|%Sx(Unknown Album)>
-%Vl(lc1,94,107,10,10,-)
+%Vl(lc1,92,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(lc1,106,107,10,10,-)
+%Vl(lc1,104,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(lc1,118,107,10,10,-)
+%Vl(lc1,116,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(lc1,130,107,10,10,-)
+%Vl(lc1,128,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(lc1,142,107,10,10,-)
+%Vl(lc1,140,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)>>
 %Vl(ln0,22,55,186,19,1)%Vf(000000)
 %s%nx%al%?it<%it|%fn>%iE
@@ -114,15 +114,15 @@
 %nx%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
 %Vl(ln1,22,87,186,19,1)%Vf(000000)
 %nx%al%?id<%id|%Sx(Unknown Album)>
-%Vl(ln1,24,107,10,10,-)
+%Vl(ln1,22,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(ln1,36,107,10,10,-)
+%Vl(ln1,34,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(ln1,48,107,10,10,-)
+%Vl(ln1,46,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(ln1,60,107,10,10,-)
+%Vl(ln1,58,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)|%xd(small,3)|%xd(small,3)>>
-%Vl(ln1,72,107,10,10,-)
+%Vl(ln1,70,107,10,10,-)
 %?Sr<%?rr<%xd(small,1)|%xd(small,4)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)|%xd(small,3)>|%?rr<%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,1)|%xd(small,2)|%xd(small,3)>>
 # shuffle at the right, repeat left of it, or repeat in its place without shuffle
 %xl(S,Shuffle Icon.bmp,0,0)

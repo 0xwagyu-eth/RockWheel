@@ -493,10 +493,12 @@ TIMES_W = 140
 # a song without a cover: no frame, the title, the artist and the album from x 33 to x 301
 NP_TEXT_X_NOART, NP_RIGHT_NOART = 33, 301
 # Rating Always, or Only Rated with a rated song (round 2's accepted F): five small stars SMALL_STAR px at
-# SMALL_PITCH from the text's x + 1, SMALL_GAP rows under the album's baseline; the title, the artist and the
-# album at a pitch of NP_PITCH_STARS, the block of the four lines in the middle of the cover's height
+# SMALL_PITCH, their cells SMALL_GAP rows under the album's baseline (on the Video where a fourth line's capitals
+# would be); the title, the artist and the album at a pitch of NP_PITCH_STARS, the block's ink in the middle of the
+# cover's height (stars_bases()). A star's first column is only a faint point of its arm, so cells from the text's
+# x set the visible star right of the stems: they start further left (stars_x())
 NP_PITCH_STARS = 24
-SMALL_STAR, SMALL_PITCH, SMALL_GAP = 13, 16, 8
+SMALL_STAR, SMALL_PITCH, SMALL_GAP = 13, 16, 12
 # the signs, as 1.3's: shuffle at the right, repeat left of it, or in its place without shuffle
 SHUFFLE_XY = (285, 36)
 SIGN_GAP = 3                              # between the repeat glyph's box and the shuffle one's
@@ -921,11 +923,30 @@ def text_vp(label, x_ink, base, width, align='%al', font=None, fid=1, first='H')
                                                    font.f.height, fid)
 
 
+def small_star_ink():
+    """the full small star's half ink (alpha 128 or more): its first column,
+    the arm's solid tip, and its last row. Either screen's cell starts with
+    a faint column; the Video's also ends with a faint row"""
+    a = A.small_star_cells(SMALL_STAR)[2][..., 3]
+    cols = [x for x in range(SMALL_STAR) if a[:, x].max() >= 128]
+    rows = [y for y in range(SMALL_STAR) if a[y].max() >= 128]
+    return cols[0], rows[-1]
+
+
+def stars_x(x_ink):
+    """the small stars' first cell for a text column whose stems start at
+    x_ink: the star's solid tip level with the J's hook (a pixel left of the
+    stems in the Video's font, on them in the photo's), which puts its body
+    a pixel right of the stems on either screen"""
+    return x_ink + TEXT.ink('J')[0] - TEXT.ink('H')[0] - small_star_ink()[0]
+
+
 def stars_bases():
-    """the F layout's baselines: the block from the title's capitals to the
-    small stars' foot in the middle of the cover's height"""
+    """the F layout's baselines: the block's ink, from the title's capitals
+    to the small stars' last row of half ink, in the middle of the cover's
+    height"""
     cap = TEXT.cap()
-    span = cap - 1 + 2 * NP_PITCH_STARS + SMALL_GAP + SMALL_STAR
+    span = cap - 1 + 2 * NP_PITCH_STARS + SMALL_GAP + small_star_ink()[1] + 1
     top = round(NP_COVER[1] + NP_COVER[2] / 2 - span / 2)
     b1 = top + cap - 1
     return tuple(b1 + NP_PITCH_STARS * i for i in range(3))
@@ -949,7 +970,7 @@ def song_lines():
             for base, text in zip(bases, texts):
                 lines += [text_vp(label, x_ink, base, right - x_ink + 2), text]
             if stars:
-                lines += star_places(label, 'small', x_ink + 1, bases[-1] + SMALL_GAP, SMALL_PITCH,
+                lines += star_places(label, 'small', stars_x(x_ink), bases[-1] + SMALL_GAP, SMALL_PITCH,
                                      SMALL_STAR, SMALL_STAR)
     return lines
 
