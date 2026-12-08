@@ -3266,10 +3266,13 @@ static bool NO_INLINE lp_play(int song)
         return false;
     /* Now Playing comes later than the slide's usual wait, as from Music */
     transition_wait(HZ);
+    /* The music playing would change anyway; stopped first, as Songs stops
+       it, it doesn't take turns with the copy and the list's build */
+    audio_stop_for_other_music();
     if (lp.state.pending || lp.songs[song].line == LP_NO_LINE)
     {
-        /* the music from it plays on meanwhile: its file, open, is kept
-           until it closes */
+        /* a list played before from this file reads it as it was: its
+           file, open, is kept until it closes */
         splash(0, ID2P(LANG_WAIT));
         if (!lp_write_file(lp.file, lp.songs, lp.total, &lp.state, NULL, 0))
             return false;
@@ -3289,7 +3292,6 @@ static bool NO_INLINE lp_play(int song)
     if (!name)
         return false;
     *name++ = '\0';
-    audio_stop_for_other_music();
     if (playlist_create(dir[0] ? dir : "/", name) < 0)
         return false;
     if (copy)
