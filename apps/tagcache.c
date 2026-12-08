@@ -2201,6 +2201,65 @@ static long find_entry_ram(const char *filename)
 }
 #endif /* defined (HAVE_TC_RAMCACHE) && defined (HAVE_DIRCACHE) */
 
+/* The next character of a path as find_entry_disk() compares them, after
+   the one before it, last, '\0' at its end: as itunesdb_path_hash() takes
+   them, which the lookups in memory compare (find_path_name()), ASCII's
+   case folded and a separator doubled left out, as the browser gives one
+   ("/Playlists//X"). Its own, as itunesdb.c isn't in the database tool. */
+static unsigned char path_char_next(const char **s, unsigned char *last)
+{
+    while (**s)
+    {
+        unsigned char c = *(*s)++;
+        const bool doubled = c == PATH_SEPCH && *last == PATH_SEPCH;
+        *last = c;
+        if (doubled)
+            continue;
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        return c;
+    }
+    return '\0';
+}
+
+/* a path past its volume, as itunesdb_path_hash() takes it: on the iPod
+   the database's files have it ("/<HDD0>/Music/..."), a Playlists line
+   hasn't */
+static const char *path_past_volume(const char *path)
+{
+#ifdef HAVE_MULTIVOLUME
+    path_strip_volume(path, &path, false);
+#endif
+    return path;
+}
+
+/* whether two paths are of the same file, as itunesdb_path_hash() has them */
+static bool same_file_path(const char *a, const char *b)
+{
+    a = path_past_volume(a);
+    b = path_past_volume(b);
+    unsigned char last_a = '\0', last_b = '\0';
+    while (true)
+    {
+        const unsigned char c = path_char_next(&a, &last_a);
+        if (c != path_char_next(&b, &last_b))
+            return false;
+        if (c == '\0')
+            return true;
+    }
+}
+
+/* how many characters of a path same_file_path() compares */
+static long same_file_path_length(const char *path)
+{
+    path = path_past_volume(path);
+    unsigned char last = '\0';
+    long n = 0;
+    while (path_char_next(&path, &last) != '\0')
+        n++;
+    return n;
+}
+
 static long find_entry_disk(const char *filename_raw, bool localfd)
 {
     struct tagfile_entry tfe;
@@ -2245,7 +2304,16 @@ static long find_entry_disk(const char *filename_raw, bool localfd)
     else /* start back at beginning */
         pos = lseek(fd, sizeof(struct tagcache_header), SEEK_SET);
 
-    long tag_length = strlen(filename) + 1; /* include NULL */
+    /* an entry has its path as the scan wrote it, its separators single,
+       with its volume or not (on the iPod "/<HDD0>/Music/..."): as long as
+       the asked one's as same_file_path() compares it, or longer by a
+       volume's "/<...>" at most */
+    const long tag_length = same_file_path_length(filename) + 1; /* include NULL */
+#ifdef HAVE_MULTIVOLUME
+    const long tag_length_max = tag_length + 1 + VOL_MAX_LEN;
+#else
+    const long tag_length_max = tag_length;
+#endif
 
     if (tag_length < bufsz)
     {
@@ -2270,10 +2338,12 @@ static long find_entry_disk(const char *filename_raw, bool localfd)
             else
             {
                 pos += sizeof(struct tagfile_entry) + tfe.tag_length;
-                /* don't read the entry unless the length matches */
-                if (tfe.tag_length == tag_length)
+                /* don't read the entry unless its length can match */
+                if (tfe.tag_length >= tag_length
+                    && tfe.tag_length <= tag_length_max
+                    && tfe.tag_length <= bufsz)
                 {
-                    if(read(fd, buf, tfe.tag_length) != tag_length)
+                    if(read(fd, buf, tfe.tag_length) != tfe.tag_length)
                     {
                         logf("read error #2");
                         close(fd);
@@ -2282,7 +2352,9 @@ static long find_entry_disk(const char *filename_raw, bool localfd)
                         last_pos = -1;
                         return -3;
                     }
-                    if (!strncmp(filename, buf, tag_length))
+                    /* a removed file's name is blanked */
+                    if (buf[0] != '\0' && memchr(buf, '\0', tfe.tag_length)
+                        && same_file_path(filename, buf))
                     {
                         last_pos = pos_history[pos_history_idx];
                         found = true;

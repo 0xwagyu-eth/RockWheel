@@ -632,7 +632,11 @@ int ip_move(const char *path, const char *to_dir, char *moved_to, size_t size)
         return 0;
     if ((size_t)snprintf(moved_to, size, "%s%s", to_dir, base) >= size)
         return 0;
-    if (!strcasecmp(moved_to, path))
+    /* where it is already: the browser gives its path with the volume on the
+       iPod ("/<HDD0>/Playlists//X"), the picker the folder at the catalogue's
+       top without either; below it both have the volume and only the
+       doubled '/' differs */
+    if (lp_same_file(moved_to, path))
         return 0;
     if (file_exists(moved_to) || dir_exists(moved_to))
     {

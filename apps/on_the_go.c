@@ -103,8 +103,16 @@ bool playlist_file_append(const char *target, const char *path)
    without the database, from its folder. */
 bool playlist_file_append_playlist(const char *target, const char *playlist)
 {
-    /* not into itself */
+    /* not into itself, whose path the browser gives with the volume on the
+       iPod and a separator doubled after the catalogue's folder
+       ("/<HDD0>/Playlists//X"), the picker's at the catalogue's top without
+       either ("/Playlists/X"); below it both have the volume and only the
+       doubled '/' differs */
+#ifdef HAVE_TAGCACHE
+    if (lp_same_file(playlist, target))
+#else
     if (!strcasecmp(playlist, target))
+#endif
         return false;
     end_last_line(target);
 #ifdef HAVE_TAGCACHE

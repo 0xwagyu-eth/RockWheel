@@ -766,9 +766,10 @@ bool song_mix_start(const char *path, bool after)
         return false;
     }
     const int32_t seed = tagcache_find_entry(path);
-    /* the song playing goes on, from its place in the mix: by its entry, as
-       the iPod's playlist gives the path with its volume ("/<HDD0>/") and a
-       list or Cover Flow without */
+    /* the song playing goes on, from its place in the mix: found by its
+       entry, not its path, as a list or Cover Flow gives the database's
+       path, with the volume on the iPod ("/<HDD0>/"), and the song playing
+       has the path its playlist gave, a Playlists line's without it */
     const struct mp3entry *id3 = audio_current_track();
     const bool playing = !after && (audio_status() & AUDIO_STATUS_PLAY)
                          && id3 && tagcache_find_entry(id3->path) == seed;
