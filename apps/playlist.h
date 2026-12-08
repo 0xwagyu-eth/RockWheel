@@ -287,10 +287,11 @@ int playlist_swap_mix(const char *path, const unsigned long *order, int count,
    _ALBUMS, Except Albums as Off for an album played as one, else as Songs; a
    Smart Mix's Songs, whatever the mode */
 int playlist_shuffle_order(int mode);
-/* Shuffle as shown beside the music: how its list is ordered; the setting
-   with nothing playing, and for a show's or a book's own list. Except Albums
-   is Off as an album played as one plays or is paused, else Songs. A Smart
-   Mix's Songs, stopped too: it is shuffled */
+/* Shuffle as shown beside the music: the setting, for a show's or a book's
+   own list too, and for a mix (PLAYLIST_FLAG_MIX: Smart Mixes', Start
+   Mix's, After an Album's), though it plays shuffled whatever the setting
+   is. Except Albums is Off as an album played as one plays or is paused,
+   else Songs */
 int playlist_shuffle_shown(void);
 /* the list playing put in the order a Shuffle mode gives it
    (playlist_shuffle_order()), the track playing kept: sorted, its songs

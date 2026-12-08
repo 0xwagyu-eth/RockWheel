@@ -6141,11 +6141,14 @@ int playlist_shuffle_order(int mode)
 
 int playlist_shuffle_shown(void)
 {
+    /* not by playlist_shuffle_order(): a mix shows the setting too, as the
+       car is told it (iap_shuffle_byte()), though it plays shuffled */
     const int mode = global_settings.playlist_shuffle;
-    if (mode == SHUFFLE_EXCEPT_ALBUMS
-        && !(audio_status() & AUDIO_STATUS_PLAY))
-        return SHUFFLE_SONGS;
-    return playlist_shuffle_order(mode);
+    if (mode != SHUFFLE_EXCEPT_ALBUMS)
+        return mode;
+    return (audio_status() & AUDIO_STATUS_PLAY)
+           && (current_playlist.flags & PLAYLIST_FLAG_ALBUM) ? SHUFFLE_OFF
+                                                            : SHUFFLE_SONGS;
 }
 
 /* Shuffle turned on or off as music plays: the rest of the list in its new
