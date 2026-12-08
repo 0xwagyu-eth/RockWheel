@@ -60,16 +60,19 @@ static inline void menu_cover_resume_look(void) {}
 #if defined(HAVE_MENU_ART) && !defined(HAVE_REMOTE_LCD) \
     && LCD_STRIDEFORMAT != VERTICAL_STRIDE && !defined(BOOTLOADER)
 #define HAVE_MENU_COVER
-/* The iPod photo's pane is 110 px of a 176 px cover: no Moving Cover, its
-   row nor its frames (UI_MAIN_MENU_PANE) */
+/* The iPod photo's pane has the skin's cover alone, as the Video's pane
+   themes have (UI_METRIC_PANE_PLAIN_COVER): no Moving Cover, its row nor
+   its frames (UI_MAIN_MENU_PANE) */
 #ifdef UI_MENU_PANE
 #define HAVE_MOVING_COVER
 #endif
 /* The slideshow in the Music pane (menu_slideshow.h), Classic (7G)'s and
    the other pane themes': where Classic (7G) is, its pictures read and sent
-   as the sharp cover's and Moving Cover's are */
-#if defined(HAVE_MOVING_COVER) && defined(HAVE_JPEG) && defined(HAVE_TAGCACHE) \
-    && defined(UI_THEME_HAS_CLASSIC_7G)
+   as the sharp cover's and Moving Cover's are; and on the iPod photo, whose
+   main menu's pane has it on its Music row */
+#if defined(HAVE_JPEG) && defined(HAVE_TAGCACHE) \
+    && ((defined(HAVE_MOVING_COVER) && defined(UI_THEME_HAS_CLASSIC_7G)) \
+        || defined(UI_220X176))
 #define HAVE_MENU_SLIDESHOW
 #endif
 

@@ -29,10 +29,10 @@ struct screen;
    (7G)'s first, as a stock iPod classic's: the albums' pictures one after
    another behind the pane, in a random order. Each moves in legs of 49.5 px
    in half-pixel steps, each leg one of eight ways the picture has room for
-   (the classic's 320 px pictures every way, the Video's 240 px across
-   only), then a cross-fade to the next. Its index of the pictures is made
-   at Updating Library; its two pictures' memory is taken with the theme,
-   only without music. */
+   (the classic's 320 px pictures every way, the Video's 240 px and the iPod
+   photo's 176 px across only), then a cross-fade to the next. Its index of
+   the pictures is made at Updating Library; its two pictures' memory is
+   taken with the theme, only without music. */
 #ifdef HAVE_MENU_SLIDESHOW
 
 /* The index, at Updating Library: whether it's to be made again, as the
@@ -53,8 +53,9 @@ void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
                          const char *label);
 
 /* For menu_cover.c, whose scroll thread's hook, COP and reader it goes by:
-   its pictures' memory as the theme and Album Art have it, taken only
-   without music (the UI's thread); whether it's held; the hook's look, a
+   its pictures' memory as the theme and Album Art have it (and on the iPod
+   photo Cover Beside Menu), taken only without music (the UI's thread);
+   whether it's held; the hook's look, a
    step when one's due, the ticks until the next look; the step due as a
    list's frame is drawn, as menu_cover_frame_step(); no step until drawn
    again; whether vp is its viewport, which is hidden, and its place; and

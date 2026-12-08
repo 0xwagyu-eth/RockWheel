@@ -26,6 +26,33 @@
 #include "pane_clock.h"
 #include "classic7g_clock.h"
 
+/* The hands, in sixteenths of a pixel from the corner of the viewport
+   labelled paneclock: Classic (7G)'s on the Video (classic7g_clock.h). On
+   the iPod photo as its pane is to the Video's, 176 rows of 240: 11/15 as
+   long and as broad, about a pivot at the middle of the viewport's pixel
+   (55, 57), as its skins' faces have it (themes/tools/
+   make_pane_art_220x176.py) */
+#ifdef UI_220X176
+#define PHOTO16(v)          (((v) * 11 + 7) / 15)
+#define CLOCK_PIVOT_X16     (55 * 16 + 8)
+#define CLOCK_PIVOT_Y16     (57 * 16 + 8)
+#define CLOCK_HOUR_W16      PHOTO16(CLASSIC7G_CLOCK_HOUR_W16)
+#define CLOCK_HOUR_TIP16    PHOTO16(CLASSIC7G_CLOCK_HOUR_TIP16)
+#define CLOCK_MINUTE_W16    PHOTO16(CLASSIC7G_CLOCK_MINUTE_W16)
+#define CLOCK_MINUTE_TIP16  PHOTO16(CLASSIC7G_CLOCK_MINUTE_TIP16)
+#define CLOCK_HUB16         PHOTO16(CLASSIC7G_CLOCK_HUB16)
+#define CLOCK_HUB_WHITE16   PHOTO16(CLASSIC7G_CLOCK_HUB_WHITE16)
+#else
+#define CLOCK_PIVOT_X16     CLASSIC7G_CLOCK_PIVOT_X16
+#define CLOCK_PIVOT_Y16     CLASSIC7G_CLOCK_PIVOT_Y16
+#define CLOCK_HOUR_W16      CLASSIC7G_CLOCK_HOUR_W16
+#define CLOCK_HOUR_TIP16    CLASSIC7G_CLOCK_HOUR_TIP16
+#define CLOCK_MINUTE_W16    CLASSIC7G_CLOCK_MINUTE_W16
+#define CLOCK_MINUTE_TIP16  CLASSIC7G_CLOCK_MINUTE_TIP16
+#define CLOCK_HUB16         CLASSIC7G_CLOCK_HUB16
+#define CLOCK_HUB_WHITE16   CLASSIC7G_CLOCK_HUB_WHITE16
+#endif
+
 #define LABEL "paneclock"
 /* Modern's and Neo's clock: the time in digits, the skin's own text, drawn
    whole as the minute turns and in a full redraw, as the hands are; a part
@@ -146,16 +173,16 @@ void pane_clock_draw(struct screen *display, const struct viewport *vp,
         return;
 #endif
 
-    const struct pt p = { vp->x * 16 + CLASSIC7G_CLOCK_PIVOT_X16,
-                          vp->y * 16 + CLASSIC7G_CLOCK_PIVOT_Y16 };
+    const struct pt p = { vp->x * 16 + CLOCK_PIVOT_X16,
+                          vp->y * 16 + CLOCK_PIVOT_Y16 };
     /* the hour hand by half degrees, the minute hand by 6 degrees */
     const unsigned long half_degree = 0xffffffffu / 720 + 1;
     struct tri hands[2];
     hand(&hands[0], p, half_degree * ((tm->tm_hour % 12) * 60 + tm->tm_min),
-         CLASSIC7G_CLOCK_HOUR_W16, CLASSIC7G_CLOCK_HOUR_TIP16);
+         CLOCK_HOUR_W16, CLOCK_HOUR_TIP16);
     hand(&hands[1], p, half_degree * 12 * tm->tm_min,
-         CLASSIC7G_CLOCK_MINUTE_W16, CLASSIC7G_CLOCK_MINUTE_TIP16);
-    const int black = CLASSIC7G_CLOCK_HUB16, white = CLASSIC7G_CLOCK_HUB_WHITE16;
+         CLOCK_MINUTE_W16, CLOCK_MINUTE_TIP16);
+    const int black = CLOCK_HUB16, white = CLOCK_HUB_WHITE16;
     unsigned hand_c, middle_c;
     hand_colours(&hand_c, &middle_c);
     const int hand_rgb[3] = { RGB_UNPACK_RED(hand_c), RGB_UNPACK_GREEN(hand_c),

@@ -24,7 +24,8 @@
 # Each screen has its skins: the iPod Video's 320x240 in Modern/.rockbox, the
 # iPod photo's 220x176 in Modern/220x176/.rockbox, its own layout below
 # (LAYOUTS) by the same rules, in smaller fonts. Its pane is beside the main
-# menu alone, 110 px, and shows the music whatever row is selected; every
+# menu alone, 110 px, by the row selected as the Video's
+# (make_pane_art_220x176.py makes its pictures and has their places); every
 # other list, Music's menu too, takes the screen's width, as does the main
 # menu with Cover Beside Menu off (the firmware's %LW).
 
@@ -37,6 +38,7 @@ sys.path.insert(0, HERE)
 import fnt_width  # noqa: E402
 from make_theme_glyphs import LARGE_STARS  # noqa: E402
 import make_pane_art as art  # noqa: E402
+import make_pane_art_220x176 as art220  # noqa: E402
 import radio_layout  # noqa: E402
 import title_clock  # noqa: E402
 
@@ -151,11 +153,11 @@ PHOTO = dict(
     BIG=140, BIG_X=40, BIG_Y=26,    # Finder's frame of the iPod photo, 140 px
     LYRICS_Y=21, LYRICS_H=120,
     THICK_Y=143, LOWTIME_W=80,
-    # the main menu's pane: its first column, which has its hairline; the
-    # cover fills its height, Finder's frame at the pane's size; Settings'
-    # ring (neo_ring.h) and Photos' collage (photos_panel.h)
-    PANE=110, PANE_COVER=176, PANE_RING=64, PANE_COLLAGE=132,
-    SBS_FONTS=("14-Inter-SemiBold", "14-Inter-Medium"),
+    # the main menu's pane: its first column, which has its hairline;
+    # Settings' ring (neo_ring.h) and Photos' collage (photos_panel.h)
+    PANE=110, PANE_RING=64, PANE_COLLAGE=132,
+    # and Extras' time, the skin's font 4 (pane_7g_photo())
+    SBS_FONTS=("14-Inter-SemiBold", "14-Inter-Medium", art220.TIME_FONT),
     WPS_FONTS=("14-Inter-SemiBold", "15-Inter-SemiBold", "15-Inter-Medium",
                "14-Inter-Medium"),
 )
@@ -454,17 +456,16 @@ SBS_PHOTO = """\
 # beside the pane the bar is as wide as the menu: the clock and the glyphs;
 # the pane has the screen's whole height
 %?LW<%VI(wide)%Vd(bar)%Vd(rule){wideline}|%VI(half)%Vd(barh)%Vd(ruleh){halfline}>
-# the pane by the row selected: Settings, Photos, or the music, which Extras
-# has too
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|{music}|%Vd(pane)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|{music}>>
-# the music: the song's cover, or the note and under it the library's count
-# or the track. The cover fills the pane, nothing over it: Finder's {cover}
-# px, its middle {pane_w} columns. It is drawn from {cover_cut} columns before the pane,
-# which are the menu's and its bar's, drawn after it
-%Cl(0,0,{cover},{cover},c,c)
-%Vl(a,{cover_x},0,{cover_w},{h},-)
-%Cd
-%Vl(a,{cover_x},0,{cover_cut},{h},-)%Vb(GROUND)
+# the pane by the row selected, as the Video's: Settings, Extras' clock,
+# Photos, Music's slideshow (the note and the library's songs without its
+# pictures), Shuffle Songs; any other row the song playing, or the note and
+# the library's songs. The fourth option, the radio's, and radiopane below
+# are kept unused, for enum menu_panel's order: the iPod photo has no radio
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%Vd(pane)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+# Music: the albums' pictures one after another, drawn by the firmware into
+# the viewport labelled slideshow (menu_slideshow.c); the note and the
+# library's songs until its first is read
+%Vl(slideshow,{pane},0,{pane_w},{h},-)
 # the lists: under the status bar, rows of 22; beside the pane {pane} wide
 %Vi(wide,0,{list_top},{w},{list_rows},1)%Vf(INK)%Vb(GROUND)
 %Vi(half,0,{list_top},{pane},{list_rows},1)%Vf(INK)%Vb(GROUND)
@@ -509,16 +510,15 @@ SBS_PHOTO = """\
 %Vl(photocaption,{about_x},{nophotos_y},{about_w},14,3)%Vf(SMALL)%Vb(PANE)
 %ac%nP
 %Vl(pane,{pane},0,1,{h},-)%Vb(COLUMN)
-# the music without a cover: the note and its caption, one block in the
-# middle of the pane's height, the caption's capitals {pane_gap} rows under
-# the note
+# nothing playing: the note and under it the library's songs, one block in
+# the middle of the pane's height, the caption's capitals {pane_gap} rows
+# under the note
 %xl(O,Note Pane.bmp,0,0)
 %Vl(note,{note_x},{note_y},{note_w},{note_h},-)%Vb(PANE)
 %xd(O)
 %Vl(stopped,{caption_x},{stopped_y},{caption_w},14,3)%Vf(SMALL)%Vb(PANE)
 %ac%ns
-%Vl(normal,{caption_x},{normal_y},{caption_w},14,2)%Vf(INK)%Vb(PANE)
-%s%ac%?it<%it|%?fn<%fn|>>
+{pane_7g}
 """
 
 WPS = """\
@@ -679,6 +679,11 @@ LETTERS = (6, art.TIME_FONT + ".fnt,160")
 # nothing with the clock never set, its tokens empty then (%?cb)
 DATE = ("%ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"
         "|26|27|28|29|30|31|1> %cY|>")
+# the iPod photo's: each on a line, cut with an ellipsis where it is wider
+# than the pane (the photo's card, owner 2026-11-21)
+CARD_LINES = ("%ac%nx%?it<%it|%?fn<%fn|>>",
+              "%ac%nx%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>",
+              "%ac%nx%?id<%id|%Sx(Unknown Album)>")
 # the song playing beside its cover, Classic (7G)'s: its name, artist and
 # album, each scrolling in turn
 NP_LINES = ("%t(6)%s%ac%?it<%it|%?fn<%fn|>>;%t(12)%ac%?it<%it|%?fn<%fn|>>",
@@ -748,6 +753,55 @@ def pane_7g(dark, note):
     return "\n".join(out), playing
 
 
+def pane_7g_photo(dark, note, ring_middle, text_x, text_w, free_y, total_y):
+    """The iPod photo's pane's Extras, Shuffle Songs and song playing, the
+    Video's (pane_7g()) at make_pane_art_220x176.py's places and in its
+    pictures: the time and the date one block in the pane's middle; the sign
+    where Settings' ring is, the iPod's name and the library's songs where its
+    lines are; the song's cover across the pane's top, its lines under it on
+    Classic's rows. Returns (viewports, what a song playing shows)."""
+    sx, sy, sw, sh = art220.sign_vp("modern", ring_middle)
+    cx, cy, n = art220.CARD
+    time_vp, date_vp = art220.time_vps(SBS_FONTS[0], text_x, text_w, H // 2)
+    column = COLOURS["Modern-Dark" if dark else "Modern"]["COLUMN"]
+    out = [
+        "# Extras: the time in the viewport labelled panetime, which the firmware",
+        "# draws again as the minute turns and in a full redraw; a part update",
+        "# between leaves it alone (apps/gui/skin_engine/pane_clock.c). So the",
+        "# pane's hairline in its first column too, on the next line, as the time's",
+        "# line is cleared before its text is drawn; the date under it",
+        "%%Vl(panetime,%d,%d,%d,%d,4)%%Vf(INK)%%Vb(PANE)" % time_vp,
+        TIME,
+        "%%dr(0,0,1,-,%s)" % column,
+        "%%Vl(date,%d,%d,%d,%d,2)%%Vf(INK)%%Vb(PANE)" % date_vp,
+        DATE,
+        "# Shuffle Songs: the sign in the note's colours, the iPod's name and the",
+        "# library's songs under it",
+        "%%xl(shuf,%s,0,0)" % art220.SHUFFLE,
+        "%%Vl(shuficon,%d,%d,%d,%d,-)%%Vb(PANE)" % (sx, sy, sw, sh),
+        "%xd(shuf)",
+        "%%Vl(shufname,%d,%d,%d,14,2)%%Vf(INK)%%Vb(PANE)" % (text_x, free_y, text_w),
+        "%s%ac%nn",
+        "%%Vl(shufcount,%d,%d,%d,14,3)%%Vf(SMALL)%%Vb(PANE)" % (text_x, total_y, text_w),
+        "%ac%ns",
+        "# a song playing: its cover across the pane's top, %d px, over the" % n,
+        "# hairline there, or the note in its place; its name, artist and album",
+        "# under it",
+        "%%Vl(npnote,%d,%d,%d,%d,-)%%Vb(PANE)"
+        % (cx + (n - note[0]) // 2, cy + (n - note[1]) // 2, note[0], note[1]),
+        "%xd(O)",
+        "%%Cl(0,0,%d,%d,c,c)" % (n, n),
+        "%%Vl(card,%d,%d,%d,%d,-)" % (cx, cy, n, n),
+        "%Cd",
+    ]
+    fonts_used = ("15-Inter-SemiBold", "14-Inter-Medium", "14-Inter-Medium")
+    for (x, y, w, h), number, ink, text in zip(art220.card_rows(fonts_used), (1, 3, 3),
+                                                ("INK", "ACCENTTEXT", "SMALL"), CARD_LINES):
+        out += ["%%Vl(np,%d,%d,%d,%d,%d)%%Vf(%s)%%Vb(PANE)" % (x, y, w, h, number, ink), text]
+    playing = "%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>"
+    return "\n".join(out), playing
+
+
 def sbs(dark=False):
     vps, show = status()
     long_vps, title = long_title()
@@ -764,12 +818,8 @@ def sbs(dark=False):
         menu = "%?if(%Li, =, 33)<%Vd(clock)|"
         wideline = battery_line(menu + ptitle + ">" + pshow, menu + title + ">" + show)
         halfline = battery_line(pshowh, "%Vd(clock)" + showh)
-        music = ("%?C<%Vd(a)|%Vd(pane)%Vd(note)%?mp<%Vd(stopped)|%Vd(normal)|%Vd(normal)"
-                 "|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(normal)|%Vd(stopped)"
-                 "|%Vd(stopped)>>")
         note, photos = SIZES["Note_Pane"], SIZES["Photos_Pane"]
         pane_w = W - PANE
-        cut = (PANE_COVER - pane_w) // 2
         # the note and its caption, from its capitals to the row they stand
         # on, one block in the middle of the screen's height; a title in
         # 14-Inter-SemiBold stands as the count in 14-Inter-Medium
@@ -781,19 +831,23 @@ def sbs(dark=False):
         ring_y = (H - (PANE_RING + 10 + 2 * 14 + 2)) // 2
         collage_y = (H - (PANE_COLLAGE + 6 + 14)) // 2
         photos_y = (H - (photos[1] + 12 + 14)) // 2
+        free_y = ring_y + PANE_RING + 10
+        pane_vps, song = pane_7g_photo(dark, note, ring_y + PANE_RING // 2, PANE + 3,
+                                       pane_w - 6, free_y, free_y + 16)
+        stopped = "%Vd(pane)%Vd(note)%Vd(stopped)"
+        playing = "%?mp<" + "|".join([stopped] + [song] * 6 + [stopped] * 2) + ">"
         return fill(SBS_PHOTO, fonts=fonts(SBS_FONTS), images=images(), vps=vps,
                     wideline=wideline, halfline=halfline, vpsh=vpsh, long_vps=long_vps,
-                    music=music,
+                    stopped=stopped, playing=playing, pane_7g=pane_vps,
                     margin=MARGIN, text_y=TEXT_Y, bar_rows=STATUS - 1, list_top=LIST_TOP,
                     list_rows=LIST_ROWS, w=W, h=H, clock_w=CLOCK_W, title_x=TITLE_X,
-                    title_w=TITLE_W, pane=PANE, pane_w=pane_w, cover=PANE_COVER,
-                    cover_x=PANE - cut, cover_w=W - (PANE - cut), cover_cut=cut,
+                    title_w=TITLE_W, pane=PANE, pane_w=pane_w,
                     pane_gap=PANE_GAP, note_x=PANE + (pane_w - note[0]) // 2,
                     note_y=note_y, note_w=note[0], note_h=note[1],
                     caption_x=PANE + 6, caption_w=pane_w - 12,
-                    stopped_y=caption_y, normal_y=caption_y,
+                    stopped_y=caption_y,
                     ring=PANE_RING, ring_x=PANE + (pane_w - PANE_RING) // 2, ring_y=ring_y,
-                    free_y=ring_y + PANE_RING + 10, total_y=ring_y + PANE_RING + 10 + 16,
+                    free_y=free_y, total_y=free_y + 16,
                     about_x=PANE + 3, about_w=pane_w - 6,
                     collage_y=collage_y, collage_h=PANE_COLLAGE,
                     count_y=collage_y + PANE_COLLAGE + 6,

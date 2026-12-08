@@ -83,14 +83,16 @@ static struct {
 #if defined(HAVE_MENU_COVER) && defined(HAVE_JPEG) && defined(HAVE_TAGCACHE)
 #define MENU_COVER_SHARP
 /* Sharp: the picture at the panel's own size, Finder's large frame of it (the
-   Video's 1024, the photo's 1013) or the one Updating Library made, read by
+   Video's 1024) or the one Updating Library made, read by
    the album cover reader's thread, takes the place of the 200 px frame scaled
    up, moving or still. From flash as its track starts, to be there when the
    menus show; from a disk that spins only as the cover shows. Nothing is
    decoded: a song without one shows the frame scaled. In a block taken
    without music and then held (sharp_memory()). The UI's thread, the
    scroll's, the audio's and the reader's are on one core: none of their
-   changes here has a yield in the middle. */
+   changes here has a yield in the middle. The iPod photo's themes take none
+   (UI_METRIC_PANE_PLAIN_COVER): their card's 110 px is no frame's size, and
+   their pane's larger pictures are the slideshow's (menu_slideshow.c). */
 #define SHARP_BYTES sizeof(menu_art.pixels)
 /* a cover by Finder's, as menu_art's */
 struct cover_key

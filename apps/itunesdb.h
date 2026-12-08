@@ -329,8 +329,9 @@ enum itunesdb_cover_reason {
                                 LCD_HEIGHT * 2 / 3)
 
 /* the side of the larger picture, Finder's large frame's (the Video's 1024,
-   the photo's 1013) and the one Updating Library makes, as the menus' pane
-   shows it */
+   the photo's 1013) and the one Updating Library makes: as the menus' pane
+   shows a song's sharp cover (not on the iPod photo), and as the slideshow
+   shows an album's picture (menu_slideshow.c) */
 #define ITUNESDB_LARGE_SIDE LCD_HEIGHT
 #ifdef IPOD_6G
 /* The iPod classic's large frame, Finder's 1060, is 320x320: the pane shows
@@ -548,11 +549,12 @@ int itunesdb_cover_put(uint64_t key, uint32_t stamp, const struct bitmap *bm);
 void itunesdb_covers_end(int how);
 
 #ifdef IPOD_COLOR
-/* The iPod photo's pane takes Finder's 1013 frame of a song's cover, which
-   Finder writes as the description lists that format (itunesdb.c,
-   read_image()). A song without one, as of a cover Finder wrote before the
-   format was listed or one that isn't square, would show Finder's 140 px
-   frame scaled up. So Updating Library makes the pane's picture of each such
+/* The iPod photo's slideshow (menu_slideshow.c) takes Finder's 1013 frame of
+   the cover of an album's song, which Finder writes as the description lists
+   that format (itunesdb.c, read_image()). A song without one, as of a cover
+   Finder wrote before the format was listed or one that isn't square, would
+   show Finder's 140 px frame, with bands of the pane's ground above and below
+   it. So Updating Library makes a picture of up to 176 px a side of each such
    song, of the song's own picture when that is Finder's cover, into
    COVERS_LARGE; covers_finder.dat keeps which, for itunesdb_find_large_of().
    In the covers' making, between itunesdb_covers_begin() and _end(). */

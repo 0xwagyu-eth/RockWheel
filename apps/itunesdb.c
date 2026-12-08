@@ -11971,12 +11971,12 @@ static uint32_t art_slot(const struct itunesdb_art *art)
 }
 
 #ifdef ITUNESDB_FINDER_LARGE
-/** The pane's pictures of the songs Finder has a cover of but no large frame
-    the pane takes, on the iPod photo (itunesdb.h): each such song's record,
-    by its path, in COVERS_FINDER; its picture in a place of COVERS_LARGE,
-    which the songs' own pictures share. Made in the covers' making; read for
-    the pane by itunesdb_find_large_of(), only while COVERS_FINDER goes with
-    Finder's artwork as it is. **/
+/** The slideshow's pictures of the songs Finder has a cover of but no large
+    frame the slideshow takes, on the iPod photo (itunesdb.h): each such
+    song's record, by its path, in COVERS_FINDER; its picture in a place of
+    COVERS_LARGE, which the songs' own pictures share. Made in the covers'
+    making; read for the slideshow by itunesdb_find_large_of(), only while
+    COVERS_FINDER goes with Finder's artwork as it is. **/
 #define COVERS_FINDER   ROCKBOX_DIR "/covers_finder.dat"
 #define FINDER_MAGIC    0x46434252 /* "RBCF" */
 #define FINDER_VERSION  1

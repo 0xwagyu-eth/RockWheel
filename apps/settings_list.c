@@ -3353,8 +3353,8 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, moving_cover, LANG_MOVING_COVER, false,
                   "moving cover", menu_cover_changed),
 #ifdef UI_MAIN_MENU_PANE
-    /* Settings > Appearance > Theme: the iPod photo's main menu with the
-       cover beside it, or the screen's width */
+    /* Settings > Appearance > Theme: the iPod photo's main menu with its
+       pane beside it, or the screen's width */
     OFFON_SETTING(0, menu_pane, LANG_COVER_BESIDE_MENU, true,
                   "cover beside menu", menu_cover_pane_changed),
 #endif

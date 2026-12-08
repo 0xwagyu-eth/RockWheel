@@ -87,10 +87,11 @@ static int kept_edge;
 static bool close_split;
 
 /* The doors, as stock 2.0.5's Cover Flow opens from Music's menu, and in
-   the themes with that Cover Flow any screen of the whole width from a list
-   beside the pane (doors_edge()): the old list, columns 0 to the pane's
-   edge, title rows and all, leaves to the left, its shadow over the new
-   screen after it, gone at DOORS_LIST_MS; the old pane, the rest, leaves to
+   the themes with that Cover Flow, and on the iPod photo, any screen of the
+   whole width from a list beside the pane (doors_edge()): the old list,
+   columns 0 to the pane's edge, title rows and all, leaves to the left, its
+   shadow over the new screen after it, gone at DOORS_LIST_MS; the old pane,
+   the rest, leaves to
    the right, gone at DOORS_MS; both faster as they go, by the square of the
    time; between them the new screen at rest, its title too. Stock's took
    260 ms, its list gone at two thirds of it: here as long as the other
@@ -314,14 +315,19 @@ static int slide_width(void)
 }
 
 /* In a theme whose Cover Flow opens with the doors (UI_METRIC_COVERFLOW_STOCK),
+   and on the iPod photo in any theme with the pane, whatever its Cover Flow,
    the pane's left edge: a list beside the pane opens any screen of the whole
    width with them too, and the way back to it splits there as Cover Flow's
    close does; 0 in the other themes */
 static int doors_edge(void)
 {
     const int edge = ui_metric(UI_METRIC_PANE_LEFT);
+#ifdef UI_220X176
+    return edge > 0 && edge < LCD_WIDTH ? edge : 0;
+#else
     return ui_metric(UI_METRIC_COVERFLOW_STOCK) && edge > 0 && edge < LCD_WIDTH
            ? edge : 0;
+#endif
 }
 
 void transition_begin(enum transition_dir dir)

@@ -893,8 +893,9 @@ sub buildzip {
 
     # the stock iPod themes from themes/ and their fonts, made for 320x240;
     # for the iPod photo's 220x176 each theme's skins of that screen
-    # (themes/<theme>/220x176/.rockbox), and only the fonts those and
-    # apps/gui/ui_theme.c take there, of the themes' fonts
+    # (themes/<theme>/220x176/.rockbox, its own fonts' themes/fonts/220x176
+    # too), and only the fonts those and apps/gui/ui_theme.c take there, of
+    # the themes' fonts
     my @themedirs;
     my %fonts_taken;
     if ($bitmap && $depth >= 16 && $width == 320 && $height == 240) {
@@ -905,7 +906,7 @@ sub buildzip {
         %fonts_taken = map { $_ => 1 } qw(12-Inter-SemiBold 14-Inter-Bold
             14-Inter-Medium 14-Inter-SemiBold 15-Inter-Medium 15-Inter-SemiBold
             17-Inter-Bold 53-Inter-Letters 16-GNU-Unifont
-            64-Inter-Digits 25-Inter-Unit
+            64-Inter-Digits 25-Inter-Unit 38-Inter-Time
             19-RockWheel-Sans-Bold 36-RockWheel-Sans-Letters);
     }
     theme_install($temp_dir, $width, $height, \%fonts_taken, @themedirs);

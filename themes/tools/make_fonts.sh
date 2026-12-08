@@ -111,6 +111,16 @@ unset small
     --layout-features='' --output-file="$build/Letters.ttf"
 "$build/convttf" -s 32 -l 1168 -w -A -p 52 -o "$out/53-Inter-Letters.fnt" \
     "$build/Letters.ttf" > /dev/null
+# and the iPod photo's time beside its main menu's pane of 110 px (Extras,
+# in Modern and Neo): the same digits and colon, smaller as the pane is, its
+# widest time 86 px of the Video's 126. In the photo's own folder, which only
+# its zip takes (tools/buildzip.pl)
+photo="$here/../fonts/220x176/.rockbox/fonts"
+mkdir -p "$photo"
+"${PYTHON:-python3}" -m fontTools.subset "$build/Letters-tnum.ttf" \
+    --unicodes=20,30-3A --layout-features='' --output-file="$build/Time.ttf"
+"$build/convttf" -s 32 -l 58 -w -A -p 36 -o "$photo/38-Inter-Time.fnt" \
+    "$build/Time.ttf" > /dev/null
 
 # the radio's frequency
 "$here/make_radio_fonts.sh" "$ttf"

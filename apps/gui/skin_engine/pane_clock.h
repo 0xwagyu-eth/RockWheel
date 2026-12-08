@@ -21,12 +21,13 @@
 #include <stdbool.h>
 #include "screen_access.h"
 
-/* The Extras pane's clock on the Video. Classic (7G)'s, Classic's and
-   Dieter's: a skin viewport labelled "paneclock" holds the clock's face, a
-   picture of the skin's, and the firmware draws the hands over it, as they
-   turn with the time, in Classic (7G)'s geometry, their colours by the theme
-   and its look. Modern's and Neo's: a viewport labelled "panetime" holds the
-   time in digits, the skin's text. The skin engine draws either viewport
+/* The Extras pane's clock on the Video and the iPod photo. Classic (7G)'s,
+   Classic's and Dieter's: a skin viewport labelled "paneclock" holds the
+   clock's face, a picture of the skin's, and the firmware draws the hands
+   over it, as they turn with the time, in Classic (7G)'s geometry (the
+   photo's at its pane's scale), their colours by the theme and its look.
+   Modern's and Neo's: a viewport labelled "panetime" holds the time in
+   digits, the skin's text. The skin engine draws either viewport
    whole again as the minute turns, and in a full redraw; a part update
    between leaves it alone */
 

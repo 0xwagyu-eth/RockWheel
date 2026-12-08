@@ -72,7 +72,9 @@ PHOTO = screen(os.path.join(HERE, "..", "iClassic-Square", "220x176", ".rockbox"
                GROUND_GLYPHS=("Stars", "Half Star", "Ratings", "Volume Left", "Volume Right", "Volume Lock",
                               "Art Mask", "Scrub Hints", "Pitch Slower", "Pitch Faster",
                               "Pitch Normal"),
-               COPIED=("Scrub Knob", "Disk Fill", "Photos Icon"),
+               # and the main menu's pane's, dark in both: its Extras and Shuffle Songs
+               # pictures (make_pane_art_220x176.py's)
+               COPIED=("Scrub Knob", "Disk Fill", "Photos Icon", "Extras", "Shuffle Pane"),
                # Now Playing's modes drawn in the dark colours: glyph_pixel()'s mix
                # by luma would thin their smoothed edges
                DRAWN_MODES=True)

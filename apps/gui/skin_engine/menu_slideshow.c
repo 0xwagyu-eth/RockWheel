@@ -17,10 +17,11 @@
  ****************************************************************************/
 /* The Music pane's slideshow (menu_slideshow.h), as a stock iPod classic's
  * frames have it (firmware 2.0.1 and 2.0.5): each album's picture at its own
- * size behind the pane of 160 by 240, moving in legs of 99 steps of half a
- * pixel, one every 70 ms by the clock, 49.5 px each way it moves. A leg goes
- * one of eight ways, drawn at random of those the whole leg has room for:
- * across, up or down, or between them at 45 degrees. It starts 5 px in from
+ * size behind the pane, 160 by 240 (the iPod photo's 110 by 176), moving in
+ * legs of 99 steps of half a pixel, one every 70 ms by the clock, 49.5 px
+ * each way it moves. A leg goes one of eight ways, drawn at random of those
+ * the whole leg has room for: across, up or down, or between them at 45
+ * degrees. It starts 5 px in from
  * the sides it moves away from, in the middle of a way it doesn't move. Then
  * comes a cross-fade of 0.70 s, 10 frames on the same clock, the old picture
  * moving on and the new one held where it starts. A leg that ends before the
@@ -29,10 +30,11 @@
  * one too; back the way it came only if no other has. So is a single
  * album's picture at each leg's end.
  * Which picture: on the classic Finder's 1060 frame as it is stored, 320 px a
- * side, with room every way, as stock's; on the Video the menus' cover's
- * larger frame (itunesdb_find_large_of()), Finder's or Updating Library's,
- * 240 px, with room only across; so is Updating Library's on the classic.
- * Else the frame the menus show, the Video's 200 px or the classic's 128 px:
+ * side, with room every way, as stock's; on the Video and the iPod photo the
+ * larger frame of the album's cover (itunesdb_find_large_of()), Finder's or
+ * Updating Library's, as high as the screen, 240 or 176 px, with room only
+ * across; so is Updating Library's on the classic. Else the frame the menus
+ * show, the Video's 200 px, the classic's 128 px or the photo's 140 px:
  * one with less room than a leg moves across all it has, one narrower than
  * the pane stands in its middle, between bands of the pane's ground.
  * The albums are listed at Updating Library (slideshow.idx). The pictures
@@ -44,10 +46,11 @@
  * of four where it is larger both ways). That is on the scroll thread while
  * the UI waits, a few rows at a time, given up as a key comes; the Video's
  * COP sends the frame as it sends Moving Cover's steps, the classic's one
- * core sends it at once. It moves only while the screen is lit, and with
- * nothing playing for a minute after the last key; its clock stops
- * meanwhile, and it goes on with the same picture where it was, from the
- * main menu to Music's and back too. */
+ * core and the iPod photo's CPU send it at once. It moves only while the
+ * screen is lit, and with nothing playing for a minute after the last key;
+ * its clock stops meanwhile, and it goes on with the same picture where it
+ * was, from the main menu to Music's and back too where Music's menu has the
+ * pane (not the iPod photo's). */
 
 #include "config.h"
 #include <string.h>
@@ -79,9 +82,10 @@
 
 #ifdef HAVE_MENU_SLIDESHOW
 
-/* the pane's size, 160 by 240, and a picture's at most: the classic's 1060
-   frame unreduced, 320, as stored at four thirds of what the menus' pane
-   takes (itunesdb.h); else 240 */
+/* the pane's size, 160 by 240 (the iPod photo's 110 by 176), and a
+   picture's at most: the classic's 1060 frame unreduced, 320, as stored at
+   four thirds of what the menus' pane takes (itunesdb.h); else the screen's
+   height, 240 (the photo's 176) */
 #define PANE_W      (LCD_WIDTH / 2)
 #define PANE_H      LCD_HEIGHT
 #ifdef ITUNESDB_LARGE_REDUCED
@@ -390,9 +394,9 @@ static bool head_ok(const struct slides_header *h)
 }
 
 /* the album's picture: Finder's larger frame, the classic's as it is stored
-   (320 px), the Video's as the menus' pane has it (240 px), or the one made
-   of the song's own picture (240 px); else the frame the menus show alone;
-   false for none */
+   (320 px), the Video's and the iPod photo's as high as the screen (240 and
+   176 px), or the one made of the song's own picture at that size; else the
+   frame the menus show alone; false for none */
 static bool picture_load(int32_t song, fb_data *pixels, int *width,
                          int *height)
 {
@@ -973,12 +977,17 @@ bool menu_slideshow_held(void)
     return mem.handle > 0;
 }
 
-/* As the theme and Album Art have it: let go with either off; taken with
-   both on, only without music, which would stop for it */
+/* As the theme and Album Art have it, and on the iPod photo Cover Beside
+   Menu, without which its main menu has no pane: let go with any off; taken
+   with all on, only without music, which would stop for it */
 void menu_slideshow_memory(void)
 {
     const bool wanted = ui_theme_slideshow()
-                        && global_settings.album_art != AA_OFF;
+                        && global_settings.album_art != AA_OFF
+#ifdef UI_MAIN_MENU_PANE
+                        && global_settings.menu_pane
+#endif
+                        ;
     if (!wanted)
     {
         mem.refused = false;

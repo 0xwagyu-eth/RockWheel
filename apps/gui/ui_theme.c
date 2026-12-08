@@ -397,6 +397,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
            32 px (LINE_COVER_SIZE) as high as the row: whole rows of either
            kind in the list's 160 */
         .cover_colours = true,
+        /* its Music pane the albums' pictures one after another, as the
+           Video's (menu_slideshow.h) */
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
@@ -453,6 +456,10 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_GROUP_BAR]            = 1,
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0, /* one line, as the Video's */
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a cover of 110 px over the song's
+               lines, the skin's alone, as the Video's small one: no
+               sharp cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #else
         .cover_colours = true,
@@ -950,6 +957,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .list_font = "15-Inter-SemiBold",
         .selector_bevel = false,
         .cover_colours = false,
+        /* its Music pane the albums' pictures one after another, as the
+           Video's (menu_slideshow.h) */
+        .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/15-Inter-SemiBold.fnt",
             /* every alphabet in them, as each of these can be translated */
@@ -1041,6 +1051,10 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_HEADER_CENTRED]       = 1,
             [UI_METRIC_CHEVRON_INSET]        = 6,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a cover of 110 px over the song's
+               lines, the skin's alone, as the Video's small one: no
+               sharp cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -1278,6 +1292,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .list_font = "15-Inter-SemiBold",
         .selector_bevel = false,
         .cover_colours = false,
+        /* its Music pane the albums' pictures one after another, as the
+           Video's (menu_slideshow.h) */
+        .pane_slideshow = true,
         .cover_tone = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/15-Inter-SemiBold.fnt",
@@ -1369,6 +1386,10 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SWITCHES]             = 0,
             [UI_METRIC_SETTINGS_TWO_LINES]   = 0, /* one line, as the Video's */
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a cover of 110 px over the song's
+               lines, the skin's alone, as the Video's small one: no
+               sharp cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",
@@ -1626,6 +1647,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .list_font = "15-Inter-SemiBold",
         .selector_bevel = true,
         .cover_colours = false,
+        /* its Music pane the albums' pictures one after another, as the
+           Video's (menu_slideshow.h) */
+        .pane_slideshow = true,
         .flat_cover = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/15-Inter-SemiBold.fnt",
@@ -1704,6 +1728,10 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SWITCHES]             = 2,
             [UI_METRIC_SPLASH_HIGHLIGHT]     = 25,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a cover of 110 px over the song's
+               lines, the skin's alone, as the Video's small one: no
+               sharp cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
         },
 #else
         .list_font = "19-Inter-SemiBold",

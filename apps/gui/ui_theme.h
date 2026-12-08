@@ -30,10 +30,13 @@
 /* The iPod photo's screen: each theme with fonts and metrics of its own here
    (ui_theme.c), and skins (themes/<theme>/220x176) */
 #define UI_220X176
-/* Its main menu alone has a pane, the cover of the song playing or to
-   resume whatever row is selected; every other list, Music's menu too,
-   takes the screen's width. Settings > Appearance > Theme > Cover Beside
-   Menu turns the pane off (global_settings.menu_pane, menu_theme_wide()). */
+/* Its main menu alone has a pane, by the row selected as the Video's:
+   Settings, Extras' clock, Photos, Music's slideshow, Shuffle Songs, or the
+   song playing; every other list, Music's menu too, takes the screen's
+   width, and opens from the main menu with the doors (transition.c
+   doors_edge()). Settings > Appearance > Theme > Cover Beside Menu turns the
+   pane off (global_settings.menu_pane, menu_theme_wide()), and the
+   slideshow's memory with it. */
 #define UI_MAIN_MENU_PANE
 #else
 /* Every theme's main menu and Music's have a pane beside the list, but
@@ -394,7 +397,8 @@ enum ui_metric {
        with the doors (transition_open()), as such a list opens any screen
        of the whole width (transition.c's doors_edge()): Classic (5G)'s and
        Classic (7G)'s, and on the Video the other themes with the pane's; 0
-       RockWheel's */
+       RockWheel's. The iPod photo's main menu opens its screens with the
+       doors without it */
     UI_METRIC_COVERFLOW_STOCK,
     /* 1: Settings > Brightness as a stock 5G's, Now Playing's bar between
        the two suns across the middle, with no text (brightness_strip.c,
@@ -419,8 +423,9 @@ enum ui_metric {
     /* 1: the main menu's pane shows the skin's cover at the skin's size
        alone: none of the pane's crisp cover's memory nor Moving Cover's
        frames are taken (menu_cover.c), and Display has no Moving Cover row:
-       every theme's with the pane on the 320x240 screen, whose Now Playing
-       pane has a small cover as Classic (7G)'s; 0 on the iPod photo */
+       every theme's with the pane, whose Now Playing pane has the skin's
+       cover as Classic (7G)'s, a small one on the 320x240 screen, one 110 px
+       across the pane's top on the iPod photo */
     UI_METRIC_PANE_PLAIN_COVER,
     /* 1: the capsule a stock iPod classic's thumb over the rows, which keep
        their width: 1 px from the list's end, at least 38 px, its ends round;
