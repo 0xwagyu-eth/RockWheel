@@ -2966,6 +2966,19 @@ static bool name_list_entries(struct playlist_info *playlist)
 }
 #endif
 
+/* The background scan's wait after the last change that wants one: 5s, or
+   a second before the disk spins down if that comes sooner */
+static long dc_scan_delay(void)
+{
+    long delay = 5 * HZ;
+#ifdef HAVE_DISK_STORAGE
+    if (global_settings.disk_spindown > 1 &&
+        global_settings.disk_spindown <= 5)
+        delay = (global_settings.disk_spindown - 1) * HZ;
+#endif
+    return delay;
+}
+
 static void dc_thread_playlist(void)
 {
     struct queue_event ev;
@@ -2992,16 +3005,7 @@ static void dc_thread_playlist(void)
 
                 stop_count--;
                 if (is_dirty && stop_count == 0)
-                {
-                    /* Start the background scanning after either the disk
-                     * spindown timeout or 5s, whichever is less */
-                    sleep_time = 5 * HZ;
-#ifdef HAVE_DISK_STORAGE
-                    if (global_settings.disk_spindown > 1 &&
-                        global_settings.disk_spindown <= 5)
-                        sleep_time = (global_settings.disk_spindown - 1) * HZ;
-#endif
-                }
+                    sleep_time = dc_scan_delay();
                 break;
 
             case PLAYLIST_DC_SCAN_STOP:
@@ -3103,7 +3107,41 @@ static void dc_thread_playlist(void)
 
             case SYS_USB_CONNECTED:
                 usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
-                usb_wait_for_disconnect(&playlist_queue);
+                /* Until the disconnect, with the disk the computer's: no
+                   scan, but the list's stops and starts counted still, as
+                   above. usb_wait_for_disconnect() let them go uncounted,
+                   and a change whose stop came before the connect and its
+                   start during it, as the boot's load of the list to resume
+                   given up at the connect, left the scan stopped until a
+                   reboot. A connect is acked as above, though none comes
+                   before the disconnect; the other broadcasts, which the
+                   loop above lets go, are let go here too. */
+                do
+                {
+                    queue_wait(&playlist_queue, &ev);
+                    switch (ev.id)
+                    {
+                        case PLAYLIST_DC_SCAN_START:
+                            if (ev.data)
+                                is_dirty = true;
+                            stop_count--;
+                            break;
+
+                        case PLAYLIST_DC_SCAN_STOP:
+                            stop_count++;
+                            queue_reply(&playlist_queue, 0);
+                            break;
+
+                        case SYS_USB_CONNECTED:
+                            usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
+                            break;
+                    }
+                } while (ev.id != SYS_USB_DISCONNECTED);
+                /* the scan's wait after it as the counts ask, as at a start
+                   above: armed if a change still wants a scan and no change
+                   is under way */
+                sleep_time = is_dirty && stop_count == 0 ? dc_scan_delay()
+                                                         : TIMEOUT_BLOCK;
                 break;
         }
     }
