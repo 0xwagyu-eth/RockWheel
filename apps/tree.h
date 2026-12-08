@@ -49,6 +49,9 @@ struct entry {
                                            first row, Move Here */
 #define BROWSE_PICK_PLAYLIST    0x0800  /* a playlist of the catalogue made on the
                                            iPod picked, or a new one */
+#define BROWSE_PICK_PLACE       0x1000  /* a folder of Unsynced picked for
+                                           something new, by its Create Here;
+                                           ".." above it below the top */
 
 /* A playlist of the catalogue without songs, as one just made on the iPod,
    in its entry's attributes: no chevron, and nothing to open. The volume's
@@ -144,7 +147,8 @@ bool tree_catalog_show_item(char *name, int attr, struct tree_context *c);
 /* New Playlist, New Smart Playlist and New Folder in the menu of a held
    Select, at any place of Playlists: whether the list open is one; once
    they've shown, the hint of where they are no more; and one chosen, made
-   where it goes, the list to be loaded again: 1 made, 0 not, -1 for USB */
+   where it goes, the list to be loaded again: 1 made, 0 not, -1 for the
+   main menu, by Menu held or USB (tree.c) */
 enum { CATALOG_NEW_PLAYLIST, CATALOG_NEW_SMART, CATALOG_NEW_FOLDER };
 bool tree_catalog_makes(void);
 void tree_catalog_new_shown(void);

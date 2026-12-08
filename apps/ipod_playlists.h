@@ -78,11 +78,21 @@ bool ip_add_file(const char *target, const char *path);
 bool ip_add_playlist(const char *target, const char *playlist);
 bool ip_add_selection(const char *target);
 /* One of the catalogue's made on the iPod, or a new one, picked: 1, 0 if
-   none was, -1 for USB or the main menu */
+   none was, also as USB leaves the picker, -1 for the main menu by Menu held
+   or USB on the screen of a new one's name */
 int ip_pick_playlist(char *picked, size_t size);
-/* A new one made in Unsynced, at its top or in a folder of it chosen with
-   that picker, of its folders alone: 1, 0 if none was, -1 for USB or the
-   main menu */
-int ip_new_playlist_picked(char *made, size_t size);
+/* The folder of Unsynced something new goes in, picked in the browser of its
+   folders by Create Here (BROWSE_PICK_PLACE), opened at the folder at, or at
+   Unsynced's top if at isn't below it: 1 with the folder in dir, as the
+   browser gives it, without a separator at its end (at and dir may be the
+   same), 0 if none was, also as USB leaves the browser, -1 for the main menu
+   by Menu held */
+int ip_pick_place(const char *at, char *dir, size_t size);
+/* A path as the browser gives it, past the volume it starts with on an iPod
+   below a folder entered ("/<HDD0>/Playlists//Sub", ft_assemble_path()),
+   which the catalogue's top hasn't; one without a volume as it is. For
+   comparing the two alone: what's made keeps the browser's own path, whose
+   length the room for its name counts */
+const char *ip_past_volume(const char *path);
 
 #endif /* _IPOD_PLAYLISTS_H_ */

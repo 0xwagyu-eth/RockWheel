@@ -2111,8 +2111,8 @@ static int ipod_playlist_rename(void)
     return 0;
 }
 
-/* the folders a playlist made on the iPod may go to: those of On This
-   iPod, none synced from the computer */
+/* the folders a playlist made on the iPod may go to: those of Unsynced,
+   none synced from the computer */
 static bool folders_only(char *name, int attr, struct tree_context *tc)
 {
     if (!(attr & ATTR_DIRECTORY))
@@ -2132,7 +2132,9 @@ static int ipod_playlist_move(void)
         .dirfilter = SHOW_M3U,
         .flags = BROWSE_SELECTONLY | BROWSE_NO_CONTEXT_MENU | BROWSE_PICK_FOLDER,
         .callback_show_item = folders_only,
-        .title = str(LANG_PLAYLISTS),
+        /* what it shows at its top, as it always opens there; a folder
+           below by its name (tree.c) */
+        .title = str(LANG_UNSYNCED),
         .icon = Icon_Playlist,
         .root = root,
         .buf = folder,

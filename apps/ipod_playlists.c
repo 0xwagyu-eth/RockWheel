@@ -927,18 +927,17 @@ static bool own_only(char *name, int attr, struct tree_context *tc)
            && ((attr & ATTR_DIRECTORY) || !smart_own_is(path));
 }
 
-/* and of them the folders alone, for a playlist made in one */
+/* and of them the folders alone, for something new made in one */
 static bool own_folders(char *name, int attr, struct tree_context *tc)
 {
     return (attr & ATTR_DIRECTORY) && own_only(name, attr, tc);
 }
 
-/* the picker of a playlist, its New Playlist and New Folder before the rows
-   that show, under the phrase of title: 1 picked or made, 0 none, -1 for
-   USB */
-static int pick(char *picked, size_t size,
-                bool (*show)(char *name, int attr, struct tree_context *tc),
-                int title)
+/* The picker of a playlist, its New Playlist and New Folder before the rows
+   that show, titled Unsynced, which it shows, at the top; in a folder, by its
+   name (tree.c): 1 picked or made, 0 none, also as USB leaves it, -1 for Menu
+   held or USB on the screen of a name */
+int ip_pick_playlist(char *picked, size_t size)
 {
     char root[MAX_PATH];
     if (!catalog_directory_name(root, sizeof(root)))
@@ -947,8 +946,8 @@ static int pick(char *picked, size_t size,
     struct browse_context browse = {
         .dirfilter = SHOW_M3U,
         .flags = BROWSE_SELECTONLY | BROWSE_NO_CONTEXT_MENU | BROWSE_PICK_PLAYLIST,
-        .callback_show_item = show,
-        .title = str(title),
+        .callback_show_item = own_only,
+        .title = str(LANG_UNSYNCED),
         .icon = Icon_Playlist,
         .root = root,
         .buf = picked,
@@ -959,12 +958,71 @@ static int pick(char *picked, size_t size,
     return (browse.flags & BROWSE_SELECTED) && picked[0] ? 1 : 0;
 }
 
-int ip_pick_playlist(char *picked, size_t size)
+/* a folder's path as one, its volume kept, without a separator doubled, as
+   the browser gives one below a top with one at its end ("/Playlists//Sub"),
+   nor one at its end, but the disk's top's */
+static void tidy_dir(char *path)
 {
-    return pick(picked, size, own_only, LANG_PLAYLISTS);
+    char *to = path;
+    for (const char *from = path; *from; from++)
+    {
+        if (*from == '/' && to > path && to[-1] == '/')
+            continue;
+        *to++ = *from;
+    }
+    while (to > path + 1 && to[-1] == '/')
+        to--;
+    *to = '\0';
 }
 
-int ip_new_playlist_picked(char *made, size_t size)
+const char *ip_past_volume(const char *path)
 {
-    return pick(made, size, own_folders, LANG_UNSYNCED);
+#ifdef HAVE_MULTIVOLUME
+    const char *rest;
+    path_strip_volume(path, &rest, false);
+    if (rest != path && *rest == PATH_SEPCH)
+        return rest;
+#endif
+    return path;
+}
+
+int ip_pick_place(const char *at, char *dir, size_t size)
+{
+    char root[MAX_PATH], top[MAX_PATH], below[MAX_PATH];
+    if (!catalog_directory_name(root, sizeof(root)))
+        return 0;
+    /* at, below the top, given as the browser takes a folder to open in,
+       "Evenings/Sub/" (rockbox_browse()); the two compared without the
+       volume, which at has on an iPod from a folder entered */
+    strmemccpy(top, root, sizeof(top));
+    tidy_dir(top);
+    strmemccpy(below, at, sizeof(below));
+    tidy_dir(below);
+    const char *t = ip_past_volume(top), *b = ip_past_volume(below);
+    const size_t n = t[1] ? strlen(t) : 0; /* the disk's top, "/" */
+    const char *rel = NULL;
+    if (!strncmp(b, t, n) && b[n] == '/' && b[n + 1]
+        && strlen(below) + 1 < sizeof(below))
+    {
+        rel = b + n + 1;
+        strlcat(below, "/", sizeof(below));
+    }
+    dir[0] = '\0';
+    struct browse_context browse = {
+        .dirfilter = SHOW_M3U,
+        .flags = BROWSE_SELECTONLY | BROWSE_NO_CONTEXT_MENU | BROWSE_PICK_PLACE,
+        .callback_show_item = own_folders,
+        .title = str(LANG_UNSYNCED),
+        .icon = Icon_Playlist,
+        .root = root,
+        .selected = rel,
+        .buf = dir,
+        .bufsize = size,
+    };
+    if (rockbox_browse(&browse) == GO_TO_ROOT)
+        return -1;
+    if (!(browse.flags & BROWSE_SELECTED) || !dir[0])
+        return 0;
+    tidy_dir(dir);
+    return 1;
 }

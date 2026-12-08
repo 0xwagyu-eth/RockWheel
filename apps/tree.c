@@ -148,11 +148,13 @@ static bool select_playing;
 static bool catalog_on_otg; /* the cursor was on it, and goes back there */
 /* The rows of the catalogue before its entries, a kind each: as it's viewed,
    Unsynced at its top; as a playlist is picked, New Playlist and New Folder;
-   as a folder is, Move Here and New Folder. As it's viewed, its New
-   Playlist, New Smart Playlist and New Folder are in the menu of a held
-   Select, with its Sort By (tree_catalog_new()) */
+   as a folder is, Move Here and New Folder; as the folder of something new
+   is (BROWSE_PICK_PLACE), ".." below Unsynced's top, then Create Here. As
+   it's viewed, its New Playlist, New Smart Playlist and New Folder are in
+   the menu of a held Select, with its Sort By (tree_catalog_new()) */
 enum {
     LEAD_UNSYNCED, LEAD_NEW_PLAYLIST, LEAD_NEW_FOLDER, LEAD_MOVE_HERE,
+    LEAD_UP, LEAD_CREATE_HERE,
 };
 static unsigned char catalog_leads[4];
 static int catalog_lead; /* how many */
@@ -164,6 +166,20 @@ static bool catalog_mine;
 /* the lead row of this kind selected as the list is loaded next, -1 for
    the entry's */
 static int catalog_select = -1;
+#ifdef HAVE_TAGCACHE
+/* The folder browser's screens before the one shown (BROWSE_PICK_PLACE), in
+   the order they were visited, for Menu to go back to as on a stock iPod:
+   each one's folder, its level and the row it was left on. With more than
+   there's room for, the one it opened on is kept and the next ones go */
+#define PLACE_BACK_MAX 16
+static struct {
+    char paths[1024];                       /* each one's, ended, in turn */
+    unsigned short start[PLACE_BACK_MAX];   /* where it is in paths */
+    signed char level[PLACE_BACK_MAX];
+    short row[PLACE_BACK_MAX];
+    int count;
+} place_back;
+#endif
 /* Playlists' rows in two lines with their covers, as Playlist Covers has
    them: each playlist's collage and its songs and length, a folder's tile
    and its playlists, from the table in memory (library_playlists.h) */
@@ -222,6 +238,14 @@ static void catalog_count(void)
         /* not New Smart Playlist: a smart one chooses its own songs */
         catalog_leads[catalog_lead++] = LEAD_NEW_PLAYLIST;
         catalog_leads[catalog_lead++] = LEAD_NEW_FOLDER;
+    }
+    else if (flags & BROWSE_PICK_PLACE)
+    {
+        /* none above Unsynced's top, the browser's: nothing is made
+           outside it */
+        if (tc.dirlevel > 0)
+            catalog_leads[catalog_lead++] = LEAD_UP;
+        catalog_leads[catalog_lead++] = LEAD_CREATE_HERE;
     }
 }
 
@@ -414,6 +438,11 @@ static const char* tree_get_filename(int selected_item, void *data,
                     return str(LANG_NEW_FOLDER);
                 case LEAD_MOVE_HERE:
                     return str(LANG_MOVE_HERE);
+                case LEAD_UP:
+                    /* as it is in every language */
+                    return "..";
+                case LEAD_CREATE_HERE:
+                    return str(LANG_CREATE_HERE);
                 default:
                     return str(LANG_NEW_PLAYLIST);
             }
@@ -597,9 +626,9 @@ static void tree_before_draw(struct gui_synclist *list)
 
 #ifdef HAVE_TAGCACHE
 /* The mark before a row's name in Playlists: a playlist's, On-The-Go's too,
-   whatever made it, but a smart one's of its own; and a folder's, On This
-   iPod's too. A picker's New Playlist, New Folder and Move Here the theme's
-   own, if any */
+   whatever made it, but a smart one's of its own; and a folder's, Unsynced's
+   too, and "..", the folder above's. A picker's New Playlist, New
+   Folder, Create Here and Move Here the theme's own, if any */
 static int tree_get_mark(int selected_item, void *data)
 {
     struct tree_context *local_tc = (struct tree_context *)data;
@@ -610,12 +639,14 @@ static int tree_get_mark(int selected_item, void *data)
             case LEAD_UNSYNCED:
                 /* with covers its tile has the folder's mark */
                 return catalog_covers ? LINE_MARK_NONE : LINE_MARK_FOLDER;
+            case LEAD_UP:
+                return LINE_MARK_FOLDER;
             case LEAD_MOVE_HERE:
                 /* it makes nothing new: its name in line with the others' */
                 return ui_metric(UI_METRIC_MENU_MARKS) ? LINE_MARK_BLANK
                                                        : LINE_MARK_NONE;
             default:
-                /* a plus before New Playlist and New Folder */
+                /* a plus before New Playlist, New Folder and Create Here */
                 return ui_metric(UI_METRIC_MENU_MARKS) ? LINE_MARK_PLUS
                                                        : LINE_MARK_NONE;
         }
@@ -780,6 +811,10 @@ static enum themable_icons tree_get_fileicon(int selected_item, void * data)
     {
         if (catalog_otg_row(selected_item))
             return Icon_Playlist;
+        /* "..", a folder's as its mark is */
+        if (catalog_lead_row(selected_item)
+            && catalog_leads[selected_item] == LEAD_UP)
+            return filetype_get_icon(ATTR_DIRECTORY);
         if (tree_is_group(selected_item, NULL) || catalog_lead_row(selected_item))
             return Icon_NOICON;
         struct entry *entry = get_valid_entry(__func__, local_tc,
@@ -1630,43 +1665,74 @@ void tree_catalog_new_shown(void)
     }
 }
 
-/* One of them chosen: in Unsynced and its folders, where the menu was
-   opened, the cursor then on it. From the top or a folder from the
-   computer, in Unsynced, which has all the iPod's own: a playlist in the
-   folder of Unsynced chosen with the picker Add to Playlist makes one with
-   (ip_new_playlist_picked()), a smart playlist or a folder at Unsynced's
-   top, as nothing chooses a folder for those. 1 made, 0 not, -1 for USB */
-int tree_catalog_new(int kind)
+/* The catalogue viewed in Unsynced's folder dir, as the browser gives it,
+   the cursor on made in it; Menu from there up a level at a time, each on
+   the folder it came out of (ft_exit() by its name), through Unsynced's top
+   to Playlists'. Its level counted without the volume dir starts with on
+   an iPod, which the top hasn't (ip_past_volume()); the list's path dir as
+   it is, the volume kept, as ft_enter() leaves one */
+static void catalog_open_at(const char *dir, const char *made)
 {
-    char made[MAX_PATH], top[MAX_PATH];
-    const char *dir = tc.currdir;
-    int r;
-    if (!catalog_mine && kind == CATALOG_NEW_PLAYLIST)
+    const char *top = ip_past_volume(tc.browse->root);
+    size_t n = strlen(top);
+    while (n > 1 && top[n - 1] == '/')
+        n--;
+    const char *below = ip_past_volume(dir);
+    const char *rel = below + MIN(n, strlen(below));
+    while (*rel == '/')
+        rel++;
+    catalog_mine = true;
+    catalog_on_otg = false;
+    if (!*rel)
     {
-        /* the picker open on its New Playlist, what it's opened for */
-        catalog_select = LEAD_NEW_PLAYLIST;
-        r = ip_new_playlist_picked(made, sizeof(made));
-        catalog_select = -1;
+        strmemccpy(tc.currdir, tc.browse->root, sizeof(tc.currdir));
+        tc.dirlevel = 0;
     }
     else
     {
-        if (!catalog_mine)
-        {
-            /* the catalogue's top folder, without a separator at its end */
-            if (!catalog_directory_name(top, sizeof(top)))
-                return 0;
-            size_t n = strlen(top);
-            while (n > 1 && top[n - 1] == '/')
-                top[--n] = '\0';
-            dir = top;
-        }
-        r = kind == CATALOG_NEW_FOLDER ? ip_new_folder(dir, made, sizeof(made))
-            : kind == CATALOG_NEW_SMART ? smart_editor_new(dir, made, sizeof(made))
-            : ip_new_playlist(dir, made, sizeof(made));
+        strmemccpy(tc.currdir, dir, sizeof(tc.currdir));
+        tc.dirlevel = 1;
+        for (const char *c = rel; *c; c++)
+            tc.dirlevel += *c == '/';
     }
-    /* the screen of the name, or the picker, was over the list */
-    if (r > 0 && catalog_mine)
-        tree_select_after_reload(made);
+    for (int level = 0; level < tc.dirlevel && level < MAX_DIR_LEVELS; level++)
+        tc.selected_item_history[level] = -1;
+    tree_select_after_reload(made);
+}
+
+/* One of them chosen: where first, in the browser of Unsynced's folders
+   (ip_pick_place()), opened at the folder of Unsynced whose list is open,
+   else at its top: nothing is made outside it. Then the name, a smart
+   playlist's conditions before it, Menu on those back to the browser as it
+   was left. Made, that folder is open, the cursor on it (catalog_open_at()).
+   1 made, 0 not, also as USB leaves the browser, -1 for the main menu by Menu
+   held in the browser, or for USB as the name or the conditions are asked */
+int tree_catalog_new(int kind)
+{
+    char at[MAX_PATH], made[MAX_PATH];
+    if (catalog_mine)
+        strmemccpy(at, tc.currdir, sizeof(at));
+    else if (!catalog_directory_name(at, sizeof(at)))
+        return 0;
+    place_back.count = 0;
+    int r;
+    for (;;)
+    {
+        /* on Create Here as it opens, and as it opens again */
+        catalog_select = LEAD_CREATE_HERE;
+        r = ip_pick_place(at, at, sizeof(at));
+        catalog_select = -1;
+        if (r <= 0)
+            break;
+        r = kind == CATALOG_NEW_FOLDER ? ip_new_folder(at, made, sizeof(made))
+            : kind == CATALOG_NEW_SMART ? smart_editor_new(at, made, sizeof(made))
+            : ip_new_playlist(at, made, sizeof(made));
+        if (r != 0)
+            break;
+    }
+    /* the browser and the screen of the name were over the list */
+    if (r > 0)
+        catalog_open_at(at, made);
     else
         reload_dir = true;
     return r;
@@ -1677,17 +1743,19 @@ int tree_catalog_new(int kind)
 static bool catalog_folder_menu(const char *path, const char *name)
 {
     /* then the place's New rows and the catalogue's Sort By, Cancel last,
-       as the other menus a held Select opens. Select on Sort By switches it,
-       the menu open again on it */
+       as the other menus a held Select opens, titled by the folder's name
+       as they are by their row's. Select on Sort By switches it, the menu
+       open again on it */
     static char sort_row[64];
-    MENUITEM_STRINGLIST(folder_menu, ID2P(LANG_ONPLAY_MENU_TITLE),
-                        onplay_cancel_callback,
+    static char title[MAX_PATH];
+    MENUITEM_STRINGLIST(folder_menu, title, onplay_cancel_callback,
                         ID2P(LANG_RENAME), ID2P(LANG_DELETE),
                         ID2P(LANG_NEW_PLAYLIST), ID2P(LANG_SMART_NEW),
                         ID2P(LANG_NEW_FOLDER), sort_row,
                         ID2P(LANG_CANCEL_0));
     char done[MAX_PATH];
     int r = 0, choice, selected = 0;
+    strmemccpy(title, name, sizeof(title));
     tree_catalog_new_shown();
     sort_menu_open = true;
     do
@@ -1898,6 +1966,75 @@ bool tree_picked_to_play(void)
 {
     return picked_to_play;
 }
+
+/* the room place_back's folders take */
+static size_t place_used(void)
+{
+    if (!place_back.count)
+        return 0;
+    const int last = place_back.count - 1;
+    return place_back.start[last]
+           + strlen(place_back.paths + place_back.start[last]) + 1;
+}
+
+/* the screen of place_back's i out, those after it moved down */
+static void place_drop(int i)
+{
+    const size_t from = place_back.start[i];
+    const size_t len = strlen(place_back.paths + from) + 1;
+    memmove(place_back.paths + from, place_back.paths + from + len,
+            place_used() - from - len);
+    for (int j = i; j + 1 < place_back.count; j++)
+    {
+        place_back.start[j] = place_back.start[j + 1] - len;
+        place_back.level[j] = place_back.level[j + 1];
+        place_back.row[j] = place_back.row[j + 1];
+    }
+    place_back.count--;
+}
+
+/* the browser's screen shown, on its row, kept as another is shown */
+static void place_push(int row)
+{
+    const size_t len = strlen(tc.currdir) + 1;
+    /* the longest path fits three times: the first and this one stay */
+    while (place_back.count > 1
+           && (place_back.count >= PLACE_BACK_MAX
+               || place_used() + len > sizeof(place_back.paths)))
+        place_drop(1);
+    if (place_back.count >= PLACE_BACK_MAX
+        || place_used() + len > sizeof(place_back.paths))
+        return;
+    const size_t start = place_used();
+    const int i = place_back.count++;
+    place_back.start[i] = start;
+    memcpy(place_back.paths + start, tc.currdir, len);
+    place_back.level[i] = tc.dirlevel;
+    place_back.row[i] = row;
+}
+
+/* Menu in the browser: the screen before, as it was left, with a slide
+   down a level or up as it is; false with none, where it was opened */
+static bool place_pop(void)
+{
+    if (!place_back.count)
+        return false;
+    const int i = --place_back.count;
+    const int level = place_back.level[i], row = place_back.row[i];
+    transition_begin(level > tc.dirlevel ? TRANSITION_FORWARD
+                                         : TRANSITION_BACK);
+    strmemccpy(tc.currdir, place_back.paths + place_back.start[i],
+               sizeof(tc.currdir));
+    tc.dirlevel = level;
+    /* its leads: ".." below the top, then Create Here (catalog_count()) */
+    const int leads = level > 0 ? 2 : 1;
+    if (row < leads)
+        catalog_select = level > 0 && row == 0 ? LEAD_UP : LEAD_CREATE_HERE;
+    else
+        tc.selected_item = row - leads;
+    reload_dir = true;
+    return true;
+}
 #endif
 
 /* main loop, handles key events */
@@ -2098,9 +2235,19 @@ static int dirbrowse(void)
                         transition_begin(TRANSITION_FORWARD);
                         break;
                     case LEAD_MOVE_HERE:
+                    case LEAD_CREATE_HERE:
                         tc.browse->flags |= BROWSE_SELECTED;
                         strmemccpy(tc.browse->buf, currdir, tc.browse->bufsize);
                         return exit_to_new_screen(GO_TO_PREVIOUS);
+                    case LEAD_UP:
+                        /* the folder above as a screen of its own, on its
+                           Create Here; Menu there back to this one */
+                        place_push(lead_row);
+                        transition_begin(TRANSITION_BACK);
+                        ft_exit(&tc);
+                        catalog_select = LEAD_CREATE_HERE;
+                        reload_dir = true;
+                        break;
                     default:
                         r = lead == LEAD_NEW_FOLDER ?
                             ip_new_folder(currdir, made, sizeof(made))
@@ -2192,6 +2339,15 @@ static int dirbrowse(void)
                         return exit_to_new_screen(GO_TO_PREVIOUS);
                     }
                 }
+#ifdef HAVE_TAGCACHE
+                /* a folder for something new: its screen on its Create Here,
+                   Menu there back to this one (place_pop()) */
+                if (tc.browse->flags & BROWSE_PICK_PLACE)
+                {
+                    place_push(gui_synclist_get_sel_pos(&tree_lists));
+                    catalog_select = LEAD_CREATE_HERE;
+                }
+#endif
                 /* into a list, or to Now Playing, or a plugin, which has none */
                 transition_begin(TRANSITION_FORWARD);
 #ifdef HAVE_TAGCACHE
@@ -2239,6 +2395,20 @@ static int dirbrowse(void)
                 {
                     transition_begin(TRANSITION_BACK);
                     return exit_to_new_screen(GO_TO_PREVIOUS);
+                }
+#endif
+#ifdef HAVE_TAGCACHE
+                /* the browser of the folder for something new: back to the
+                   screen before, in the order visited, and from the one it
+                   opened on, out of it, nothing picked */
+                if (tc.browse && (tc.browse->flags & BROWSE_PICK_PLACE))
+                {
+                    if (!place_pop())
+                    {
+                        transition_begin(TRANSITION_BACK);
+                        exit_func = true;
+                    }
+                    break;
                 }
 #endif
                 /* out of Unsynced: on its row at the top */
@@ -2648,7 +2818,9 @@ int rockbox_browse(struct browse_context *browse)
             if (sub && *tc.dirfilter == SHOW_M3U)
             {
                 /* a playlist in a folder of the catalogue's: back in that
-                   folder, as many levels down as it is */
+                   folder, as many levels down as it is; or a folder given
+                   with a separator at its end, "Evenings/Sub/", in it, no
+                   row of it the file's (ip_pick_place()) */
                 char path[MAX_PATH];
                 const size_t len = path_append(path, browse->root, rel, sizeof(path));
                 int depth = 0;

@@ -15185,6 +15185,20 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_CREATE_HERE
+  desc: in the browser of Unsynced's folders that New Playlist, New Smart Playlist and New Folder open (LANG_NEW_PLAYLIST, LANG_SMART_NEW, LANG_NEW_FOLDER), titled by the folder shown, the row that makes the new one in this folder: the first row at Unsynced's top, the second below it, under the row '..' that goes up; next come the name, or a smart playlist's conditions and then its name; worded as Move Here (LANG_MOVE_HERE) is; short, as a menu row
+  user: core
+  <source>
+    *: "Create Here"
+  </source>
+  <dest>
+    *: "Gumawa Dito"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
   id: LANG_NAME_TAKEN
   desc: a short message as a playlist or folder is named: one of that name is already there
   user: core
