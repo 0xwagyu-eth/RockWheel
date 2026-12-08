@@ -550,16 +550,16 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .cover_colours = true,
         .flat_cover = true,
 #ifdef UI_220X176
-        /* The iPod photo's, as Classic's there: the Video's title bar and
-           pictures as they are, not scaled (themes/Classic-5G/220x176); the
-           list in Bold 14 in rows of 19, its cell, eight of them under the
-           bar of 24; a row of two lines 38, four of them. RockWheel Sans has
-           no Regular 14 and no smaller Bold, nor Inter a Regular this small:
-           the values and numbers take Bold 14, the second lines and the
-           album header's lines the nearest Inter files, the hints Classic's
-           there, in a band as wide or wider than Classic's: none cut short
-           where Classic's isn't. The USB and charging screens are
-           Classic's, Cover Flow RockWheel's */
+        /* The iPod photo's, as Classic's there: a title bar of 16 rows, the
+           Video's pictures in it as they are, not scaled
+           (themes/Classic-5G/220x176); the list in Bold 14 in rows of 20,
+           eight of them under the bar; a row of two lines 32, five of them.
+           RockWheel Sans has no Regular 14 and no smaller Bold, nor Inter a
+           Regular this small: the values and numbers take Bold 14, the
+           second lines and the album header's lines the nearest Inter files,
+           the hints Classic's there, in a band as wide or wider than
+           Classic's: none cut short where Classic's isn't. The USB and
+           charging screens are Classic's, Cover Flow RockWheel's */
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
@@ -573,9 +573,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
         },
         .metric = {
-            [UI_METRIC_ROW_HEIGHT]           = 0,
-            /* a name's ink from x 5; the capitals 4 rows under a row's
-               top, its descenders a row over its foot */
+            /* rows of 20, as Classic's there: a name's ink from x 5; the
+               capitals 5 rows under a row's top and 5 over its foot */
+            [UI_METRIC_ROW_HEIGHT]           = 20,
             [UI_METRIC_TEXT_INSET]           = 4,
             [UI_METRIC_ROW_TEXT_DY]          = -1,
             /* Quick Scroll's box the Video's at Classic's photo's ratio,
@@ -600,11 +600,13 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_HINT_PITCH]           = 16,
             [UI_METRIC_HINT_RULE]            = 2,
             [UI_METRIC_HINT_WIDE]            = 1,
-            /* 38 px: the name's cell of 19 whole and a row lower, the
-               second line's of 15 four rows under it */
-            [UI_METRIC_NAME_PART_CUT]        = 0,
-            [UI_METRIC_SUBLINE_GAP]          = 4,
-            [UI_METRIC_NAME_TEXT_DY]         = 1,
+            /* 32 px, the cover as high as the row, as Classic's there: the
+               name's part 17 rows, its cell of 19 less 2, its capitals 4
+               rows under the row's top; the second line's cell of 15 right
+               under it, 6 rows between their capitals */
+            [UI_METRIC_NAME_PART_CUT]        = 2,
+            [UI_METRIC_SUBLINE_GAP]          = 0,
+            [UI_METRIC_NAME_TEXT_DY]         = 0,
             [UI_METRIC_SUBLINE_TOP_DY]       = 0,
             /* the cover on columns 0 to 31, the text's cell from 39 */
             [UI_METRIC_ROW_COVER_GAP]        = 7,
@@ -629,12 +631,12 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_NP_MARQUEE]           = 1,
             /* Now Playing's views as the Video's, in a stock 5G's order and
                sliding as 1.3's: the bar's strip from the big stars' top
-               row, the pages under the title bar's 24. The lyrics' lines at
+               row, the pages under the title bar's 16. The lyrics' lines at
                their font's height (UI_METRIC_LYRICS_PITCH 0) */
             [UI_METRIC_NP_ORDER_5G]          = 1,
             [UI_METRIC_NP_SLIDE]             = 1,
-            [UI_METRIC_NP_STRIP_TOP]         = 125,
-            [UI_METRIC_NP_PAGE_TOP]          = 24,
+            [UI_METRIC_NP_STRIP_TOP]         = 123,
+            [UI_METRIC_NP_PAGE_TOP]          = 16,
         },
 #else
         .font = {

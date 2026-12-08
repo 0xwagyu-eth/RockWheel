@@ -15,7 +15,8 @@ which classic5g_power.c draws; apps/gui/classic5g_brightness_art.h, Settings >
 Brightness's bar and suns, which brightness_strip.c draws.
 The pictures are classic5g_art.py's; the places are measured on a stock 5G's
 screen. The fonts are RockWheel Sans (make_rockwheel_sans.sh): the title in
-Bold 18, the line list's font, and Battery Percentage in Bold 14.
+Bold 18, the line list's font, and Battery Percentage in Bold 14; on the iPod
+photo both in Bold 14, its list's font, in a title bar of 16 rows.
 
 The dark look, Dark Theme's, is made here from the light one by Classic
 Dark's rule (make_dark_theme.py), as its accepted mockup (classic-5g
@@ -66,6 +67,7 @@ TITLE_GAP = 8                             # between the title and what is right 
 # above the screen; classic5g_power.c's title bar has the same rows
 TITLE_Y = 0                               # its viewport's top
 TITLE_DY = -1                             # its text from the line's place
+TITLE_H = BAR - TITLE_Y                   # its viewport's rows
 # Battery Percentage: its ink ending 3 px before the battery, the moon of
 # Night Mode 5 px left of its ink, or of the battery without it; the moon's
 # ink centred on row 11
@@ -153,8 +155,20 @@ def moon():
     return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
+def light_bar_ground(w=320):
+    """(BAR, w, 3) uint8: the title bar's gradient and its line, classic5g_art.py's
+    bar_ground(); in a bar of fewer rows (the photo's, use_photo()) as many of its
+    gradient's rows taken evenly from its first to its last, each with its own
+    pattern, then its line, as Classic's photo bar takes its Video's
+    (make_classic_header.py photo_bar())"""
+    full = A.bar_ground(w)
+    if BAR == A.BAR_ROWS + 1:
+        return full
+    return full[[round(i * (A.BAR_ROWS - 1) / (BAR - 2)) for i in range(BAR - 1)] + [A.BAR_ROWS]]
+
+
 def backdrop():
-    bar = A.bar_ground(W)
+    bar = light_bar_ground(W)
     rows = [[tuple(int(v) for v in bar[y, x]) for x in range(W)] for y in range(BAR)]
     rows += [[(255, 255, 255)] * W for _ in range(H - BAR)]
     write_bmp16(os.path.join(ROOT, 'backdrops', 'Classic5G_bd.bmp'), rows)
@@ -172,11 +186,12 @@ DARK_BAR_LINE = tuple(max(0, c - 100) // 8 for c in A.BAR_LINE)
 
 
 def dark_bar_ground(w=320):
-    """(24, w, 3) uint8: A.bar_ground() in the dark look"""
+    """(BAR, w, 3) uint8: light_bar_ground() in the dark look, its gradient over
+    the bar's rows but its line"""
     import numpy as np
-    out = np.zeros((A.BAR_ROWS + 1, w, 3), np.uint8)
-    out[:A.BAR_ROWS] = A.dither565(A.grad_rows(DARK_BAR_TOP, DARK_BAR_BOT, A.BAR_ROWS, w))
-    out[A.BAR_ROWS] = DARK_BAR_LINE
+    out = np.zeros((BAR, w, 3), np.uint8)
+    out[:BAR - 1] = A.dither565(A.grad_rows(DARK_BAR_TOP, DARK_BAR_BOT, BAR - 1, w))
+    out[BAR - 1] = DARK_BAR_LINE
     return out
 
 
@@ -353,6 +368,21 @@ def level_layouts():
 
 
 BATT_BODY = 12                            # the battery's frame's rows, from BATT_XY's
+LOCK_BODY = 13                            # the lock's rows over the light line under it
+
+
+def bar_middle(top, rows):
+    """the row a picture goes on whose body, rows rows from its row top, is
+    then in the middle of the title bar's gradient (BAR - 1 rows), an odd
+    row above it, as Classic's marks are in its photo bar's 15"""
+    return (BAR - rows) // 2 - top
+
+
+def moon_body():
+    """the moon's rows at least half covered: the first, and how many"""
+    import numpy as np
+    ys = np.nonzero((MOON[..., 3] >= 128).any(axis=1))[0]
+    return int(ys.min()), int(ys.max() - ys.min() + 1)
 
 
 def level_foot():
@@ -417,9 +447,9 @@ def bar_lines(title, radio=False):
         sfx = '' if i is None else str(i)
         right, moon_x = layout(i)
         x, w = title_vp(right)
-        lines += ['%%Vl(t%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, BAR - TITLE_Y), line]
+        lines += ['%%Vl(t%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, TITLE_H), line]
         x, w = title_vp(moon_x - MOON_GAP)
-        lines += ['%%Vl(tn%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, BAR - TITLE_Y), line]
+        lines += ['%%Vl(tn%s,%d,%d,%d,%d,1)%%Vf(000000)' % (sfx, x, TITLE_Y, w, TITLE_H), line]
     lines.append('%xl(N,Status Night.bmp,0,0)')
     moon_y = MOON_MIDDLE - MOON.shape[0] // 2
     for i in [None] + list(range(len(runs))):
@@ -428,10 +458,15 @@ def bar_lines(title, radio=False):
         lines += ['%%Vl(n%s,%d,%d,%d,%d,-)' % (sfx, moon_x, moon_y, MOON.shape[1], MOON.shape[0]), '%xd(N)']
     # the level: right-aligned in its viewport, whose right end puts the
     # "%" ink 3 px before the battery; the digits' ink in the middle of the
-    # battery's body (its frame's 12 rows, 5-16): rows 6-15, the baseline 15
+    # battery's body (its frame's 12 rows, 5-16): rows 6-15, the baseline 15;
+    # on the photo (2-13) rows 3-12. Where the cell would start above the
+    # screen, as there, its viewport from row 0 down to the line, the text
+    # higher by %ny
     level_y = level_foot() - (LEVEL.f.ascent - 1)
-    lines += ['%%Vl(level,%d,%d,%d,%d,2)%%Vf(000000)' % (vp_right - 47, level_y, 48, LEVEL.f.height),
-              '%aR%?bl<|%bl%%>']
+    level_dy = min(level_y, 0)
+    level_h = min(LEVEL.f.height + level_dy, BAR - 1 - (level_y - level_dy)) if level_dy else LEVEL.f.height
+    lines += ['%%Vl(level,%d,%d,%d,%d,2)%%Vf(000000)' % (vp_right - 47, level_y - level_dy, 48, level_h),
+              ('%%ny(%d)' % level_dy if level_dy else '') + '%aR%?bl<|%bl%%>']
     bh, bw = BATTERY_FRAMES[0].shape[:2]
     lines += ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES),
               '%%V(%d,%d,%d,%d,-)' % (BATT_XY[0], BATT_XY[1], bw, bh),
@@ -512,7 +547,7 @@ def np_backdrop(dark=False):
     are the skin's. In the dark look on its ground, the bar's track by
     bar_tone(), its shadow by shadow_tone(), its ends by end_tone()"""
     rows = [[DARK_GROUND if dark else GROUND] * W for _ in range(H)]
-    bar = dark_bar_ground(W) if dark else A.bar_ground(W)
+    bar = dark_bar_ground(W) if dark else light_bar_ground(W)
     for y in range(BAR):
         rows[y] = [tuple(int(v) for v in bar[y, x]) for x in range(W)]
 
@@ -1095,7 +1130,7 @@ def radio_backdrop(dark):
     out = dither_buildzip(src[..., :3])
     if RADIO_DY:
         out[RADIO_DY:] = out[:H - RADIO_DY].copy()
-    out[:BAR] = dark_bar_ground(W) if dark else A.bar_ground(W)
+    out[:BAR] = dark_bar_ground(W) if dark else light_bar_ground(W)
     rows = [[tuple(int(v) for v in out[y, x]) for x in range(W)] for y in range(H)]
     write_bmp16(os.path.join(DARK_ART if dark else ART, 'Radio Backdrop.bmp'), rows)
 
@@ -1242,7 +1277,7 @@ def power_pictures(dark=False):
     A.big_battery(bolt, 'bolt', **shade)
     A.big_battery(plug, 'plug', **shade)
     bar = white.copy()
-    bar[:BAR] = dark_bar_ground(W) if dark else A.bar_ground(W)
+    bar[:BAR] = dark_bar_ground(W) if dark else light_bar_ground(W)
     out = [('sign', 'the prohibition sign and its shadow, on the ground', runs(sign, white)),
            ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
            ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
@@ -1431,25 +1466,28 @@ def brightness_h():
 
 # --- the iPod photo's 220x176 ------------------------------------------------------
 def use_photo():
-    """the places for the iPod photo's screen. Its skins take the Video's
-    title bar and pictures as they are, not scaled, as Classic's there do
-    (make_classic_220x176.py): the bar's 24 rows cut to the screen's width,
-    the battery 32 px from its right end, the title between the lock and
-    the battery in the list's Bold 14 (ui_theme.c), its capitals on rows
-    6-15: 6 of the gradient's rows above them and 7 under, the odd row
-    under them as under 1.3's battery. Now Playing's places are the
-    Video's at about 0.7 of their
-    distances: "3 of 10" from x 11, its baseline on row 43; the cover 70 px
-    at (11, 51); the title, the artist and the album from x 93 on rows 69,
-    89 and 109, cut at x 206; the track and its shadow, their 20 rows as
-    they are, from x 12 to 207 at row 134; the times' baseline on row 168;
-    Classic's photo shuffle and repeat glyphs, their 85 % of the Video's,
-    the shuffle one ending at the track's end. Without a cover the lines
-    from x 23 to 207; with the small stars, 10 px at a pitch of 12, the
-    lines at the font's height apart. Select goes through the Video's views,
-    their glyphs, bars and large stars as they are, their places again at
-    about 0.7 of the Video's distances. The radio's LCD 8 rows lower than
-    iClassic's there, under the taller title bar"""
+    """the places for the iPod photo's screen. Its title bar has 16 rows, as
+    every theme's there: 15 of the Video's 23 gradient rows and its line
+    (light_bar_ground(), dark_bar_ground()), cut to the screen's width; the
+    Video's pictures as they are, not scaled, as Classic's there
+    (make_classic_220x176.py), each one's body in the middle of the 15 rows
+    (bar_middle()); the battery 32 px from the bar's right end; the title
+    between the lock and the battery in the list's Bold 14 (ui_theme.c), its
+    capitals on rows 2-11, its descenders ending on row 14, above the line:
+    the font's cell starts 3 rows above the screen, and a capital's accent
+    loses its top row.
+    Now Playing's places are the Video's at about 0.7 of their distances,
+    and the 8 rows the shorter bar leaves go to its gaps: "3 of 10" from x
+    11, its baseline on row 36; the cover 70 px at (11, 46); the title, the
+    artist and the album from x 93 on rows 64, 84 and 104, cut at x 206; the
+    track and its shadow, their 20 rows as they are, from x 12 to 207 at row
+    132; the times' baseline on row 167; Classic's photo shuffle and repeat
+    glyphs, their 85 % of the Video's, the shuffle one ending at the track's
+    end. Without a cover the lines from x 23 to 207; with the small stars,
+    10 px at a pitch of 12, the lines at the font's height apart. Select
+    goes through the Video's views, their glyphs, bars and large stars as
+    they are, their places again at about 0.7 of the Video's distances. The
+    radio's LCD where iClassic's is there, under a title bar as tall"""
     global ROOT, WPS, ART, DARK_ART, W, H, BATT_XY, TITLE_FONT, TITLE_SIZE, TITLE_HALF, TITLE_Y, TITLE_DY, TEXT
     global NP_COUNT, NP_COVER, NP_TEXT_X, NP_BASES, NP_RIGHT, TRACK_X0, TRACK_X1, TRACK_Y
     global NP_TIMES, TIMES_W, SHUFFLE_XY, SIGN_SRC
@@ -1457,23 +1495,36 @@ def use_photo():
     global VOL_X0, VOL_X1, VOL_LEFT_XY, VOL_RIGHT_XY, BIG_COVER, LYRICS_FONT, LYRICS_TITLE_FONT
     global LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS, LYRICS_PITCH, LYRICS_TITLE_BASE, LYRICS_BAR
     global STARS_XY, SLOWER_MID, FASTER_MID, NORMAL_Y, HINT_GAP
+    global BAR, TITLE_H, PLAY_XY, LOCK_XY, MOON_MIDDLE, RADIO_SIGN_XY
     ROOT = os.path.join(HERE, '..', 'Classic-5G', '220x176', '.rockbox')
     WPS = os.path.join(ROOT, 'wps')
     ART = os.path.join(WPS, NAME)
     DARK_ART = os.path.join(WPS, DARK_NAME)
     W, H = 220, 176
-    BATT_XY = (W - 32, A.BATT_XY[1])
+    BAR = 16
+    # the marks: the play and pause glyphs and the lock without its light
+    # line under it on rows 1-13, the radio's sign on 2-12; the battery's
+    # frame (BATT_BODY) and the moon, 12 rows, half a row under the middle
+    # on rows 2-13, their top on the title's first capital row as the
+    # battery's is on the Video (row 5)
+    BATT_XY = (W - 32, bar_middle(0, BATT_BODY))
     assert BATT_XY[0] % 4 == A.BATT_XY[0] % 4 and BATT_XY[0] % A.BAR_PERIOD == A.BATT_XY[0] % A.BAR_PERIOD, \
         "the bar under it not the same as on the Video, in either look"
+    PLAY_XY = (A.PLAY_XY[0], bar_middle(0, A.play().shape[0]))
+    LOCK_XY = (A.LOCK_XY[0], bar_middle(0, LOCK_BODY))
+    top, rows = moon_body()
+    MOON_MIDDLE = bar_middle(top, rows) + MOON.shape[0] // 2
+    RADIO_SIGN_XY = (RADIO_SIGN_XY[0], bar_middle(0, radio_sign().shape[0]))
     TITLE_FONT, TITLE_SIZE = '19-RockWheel-Sans-Bold', 'Bold 14'
     TITLE_HALF = W // 2 - (A.LOCK_XY[0] + 17)     # from x 44, as on the Video
-    TITLE_Y, TITLE_DY = 1, 0
     TEXT = Font(TITLE_FONT)
-    NP_COUNT = (11, 43)
-    NP_COVER = (11, 51, 70)
-    NP_TEXT_X, NP_BASES, NP_RIGHT = 93, (69, 89, 109), 206
-    TRACK_X0, TRACK_X1, TRACK_Y = 12, 207, 134
-    NP_TIMES = 168
+    TITLE_Y, TITLE_DY = 0, 2 - (TEXT.f.ascent - TEXT.cap())
+    TITLE_H = BAR - 1 - TITLE_Y
+    NP_COUNT = (11, 36)
+    NP_COVER = (11, 46, 70)
+    NP_TEXT_X, NP_BASES, NP_RIGHT = 93, (64, 84, 104), 206
+    TRACK_X0, TRACK_X1, TRACK_Y = 12, 207, 132
+    NP_TIMES = 167
     TIMES_W = 96
     NP_TEXT_X_NOART, NP_RIGHT_NOART = 23, NP_RIGHT + 1
     NP_PITCH_STARS = TEXT.f.height
@@ -1483,27 +1534,28 @@ def use_photo():
     SHUFFLE_XY = (TRACK_X1 + 1 - sw, NP_COUNT[1] - 13)
     # Now Playing's views (view_lines()): the speakers' ink 4 px past the
     # progress bar's light ends and 3 px from the volume's, both centred on
-    # the track's rows; the large cover 140 px in its frame, 5 rows under the
-    # title bar and over the screen's foot; the lyrics' title in Bold 14 (no
-    # smaller RockWheel Sans Bold), its capitals 6 rows under the bar, their
-    # lines in Inter SemiBold 15 (the stand-in of the second lines) from x 6,
-    # the first's capitals 13 rows under the title's, eight at the font's
-    # height (UI_METRIC_LYRICS_PITCH 0 there: 0.7 of the Video's 20 is less),
-    # 3 px from the scrollbar, the lists' width, at the right edge; the stars
-    # centred on the track as the Video's, their top 9 rows over it; the
-    # tortoise and the hare in the speakers' places, Normal's mark on the row
-    # under the bar's shadow, a row over the value's capitals; the hints 6 px
-    # from the times
+    # the track's rows; the large cover 140 px in its frame, in the middle of
+    # the rows under the title bar, 9 of them above it and under it; the
+    # lyrics' title in Bold 14 (no smaller RockWheel Sans Bold), its capitals
+    # 5 rows under the bar, their lines in Inter SemiBold 15 (the stand-in of
+    # the second lines) from x 6, the first's capitals 13 rows under the
+    # title's, nine at the font's height, as the Video's nine
+    # (UI_METRIC_LYRICS_PITCH 0 there: 0.7 of the Video's 20 is less), the
+    # last one's descenders on the screen's last row, 3 px from the
+    # scrollbar, the lists' width, at the right edge; the stars centred on
+    # the track as the Video's, their top 9 rows over it; the tortoise and the
+    # hare in the speakers' places, Normal's mark on the row under the bar's
+    # shadow, a row over the value's capitals; the hints 6 px from the times
     VOL_X0, VOL_X1 = 22, 189
-    VOL_LEFT_XY, VOL_RIGHT_XY = (6, 132), (192, 131)
-    BIG_COVER = (40, 30, 140)
+    VOL_LEFT_XY, VOL_RIGHT_XY = (6, TRACK_Y - 2), (192, TRACK_Y - 3)
+    BIG_COVER = (40, BAR + (H - BAR - 142) // 2 + 1, 140)
     LYRICS_FONT, LYRICS_TITLE_FONT = '15-Inter-SemiBold', TITLE_FONT
-    LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS = 6, 205, 61, 8
+    LYRICS_X, LYRICS_RIGHT, LYRICS_BASE, LYRICS_ROWS = 6, 205, 52, 9
     LYRICS_PITCH = Font(LYRICS_FONT).f.height
-    LYRICS_TITLE_BASE = 39
+    LYRICS_TITLE_BASE = 30
     LYRICS_BAR = (W - 11, BAR, 11, H - BAR)
-    STARS_XY = (24, 125)
-    SLOWER_MID, FASTER_MID = (12, 141), (202, 141)
+    STARS_XY = (24, TRACK_Y - 9)
+    SLOWER_MID, FASTER_MID = (12, TRACK_Y + 7), (202, TRACK_Y + 7)
     NORMAL_Y = TRACK_Y + len(END_ROWS)
     HINT_GAP = 6
     RADIO_DY = BAR - 16
