@@ -197,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 152
+#define PLUGIN_API_REVISION 153
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1300,6 +1300,16 @@ struct plugin_api {
     /* Cover Flow's Start Mix on a song (song_mix.h) */
     bool (*song_mix_possible)(const char *path);
     bool (*song_mix_start)(const char *path, bool after);
+#endif
+    /* the phrase of one, few or many for a count, in the forms the language
+       has (misc.h), as Photos' count over its grid */
+    const char *(*plural_str)(long n, int one, int few, int many);
+#if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER) \
+    && defined(UI_THEME_HAS_CLASSIC_7G)
+    /* Classic (7G)'s dark bar over Photos' grid, as stock 2.0.5's
+       (classic5g_power.h), drawn again for a change of
+       classic5g_title_bar_state() */
+    void (*classic7g_photos_bar)(const char *title, int font);
 #endif
 };
 

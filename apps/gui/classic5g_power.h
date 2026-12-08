@@ -89,6 +89,9 @@ void classic5g_title_bar_start(void);
 #define CLASSIC7G_ABOUT_LOGO_Y     76
 enum { CLASSIC7G_GROUND_PLAIN, CLASSIC7G_GROUND_BRIGHT, CLASSIC7G_GROUND_ABOUT };
 void classic7g_settings_bar(const char *title, int font);
+/* the same bar over Photos' grid, as stock 2.0.5's: its darker gradient,
+   over the same rows (photos.c) */
+void classic7g_photos_bar(const char *title, int font);
 /* that bar's play or pause glyph and battery alone, in its grey: for a
    screen of its own ground (smart_mix.c's Classic (7G) page) */
 void classic7g_bar_glyphs(void);

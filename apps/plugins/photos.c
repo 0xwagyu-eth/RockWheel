@@ -18,11 +18,11 @@
  *
  ****************************************************************************/
 
-/* Photos, as on a stock iPod Video or iPod photo: the albums Finder syncs, a
-   grid of thumbnails, full screen photos and a slideshow. Reads Photos/Photo
-   Database and the thumbnails Finder scales for the iPod into
-   Photos/Thumbs/F*.ithmb, which are RGB565 frames scaled for the screen. The
-   record layouts are the ones libgpod documents. */
+/* Photos, as on a stock iPod Video, iPod photo or iPod classic: the albums
+   Finder syncs, a grid of thumbnails, full screen photos and a slideshow.
+   Reads Photos/Photo Database and the thumbnails Finder scales for the iPod
+   into Photos/Thumbs/F*.ithmb, which are RGB565 frames scaled for the
+   screen. The record layouts are the ones libgpod documents. */
 
 #include "plugin.h"
 #include "lib/helper.h"
@@ -35,15 +35,33 @@
 #define CONFIG_FILE "photos.cfg"
 #define CONFIG_VERSION 1
 
-#if (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
+#if (LCD_WIDTH == 320) && (LCD_HEIGHT == 240) && defined(IPOD_6G)
+/* the two of the iPod classic's formats shown here, as the description
+   RockWheel's USB mode gives Finder has them (ipod_sysinfo_6g.h): 1066, the
+   grid's, 64x64 and cut to fill, and 1024, the full screen */
+#define GRID_FORMAT   1066
+#define GRID_W        64
+#define GRID_H        64
+#define SCREEN_FORMAT 1024
+
+/* The grid as stock 2.0.5's: 5x3 cells of 62x63, each its thumbnail 1:1 from
+   the thumbnail's column 1 and row 0, as stock cuts it; an info row over
+   them, with the album's count and the selected photo's date */
+#define CELL_W      62
+#define CELL_H      63
+#define CUT_X       1
+#define GRID_COLS   5
+#define GRID_ROWS   3
+#define GRID_INFO
+#elif (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
 /* the two of the iPod Video formats shown here */
 #define GRID_FORMAT   1036 /* 50x41 thumbnails */
 #define GRID_W        50
 #define GRID_H        41
 #define SCREEN_FORMAT 1024 /* full screen */
 
-/* the grid as on the stock iPod: thumbnails in thin lines, the selected one
-   framed in yellow, and a scrollbar */
+/* the grid as the classic's in the Video's thumbnails, 1:1: 6x5 of them,
+   with no info row */
 #define GRID_COLS   6
 #define GRID_ROWS   5
 #else
@@ -64,18 +82,54 @@
 #define SCREEN_REF_W  130
 #define SCREEN_REF_H  88
 
-/* the grid as on the stock iPod photo: 25 thumbnails, five rows of five,
-   in thin lines, the selected one framed in yellow, and a scrollbar */
+/* the grid as the classic's in the iPod photo's thumbnails, 1:1: 5x5 of
+   them, with no info row */
 #define GRID_COLS   5
 #define GRID_ROWS   5
 #endif
-#define CELL_W      (GRID_W + 1) /* a thumbnail and the line left of it */
-#define CELL_H      (GRID_H + 1)
-#define SCROLLBAR_W 6
+/* A cell shows CELL_W x CELL_H of its thumbnail from column CUT_X, row 0:
+   the whole thumbnail but on the classic. The cells 2 px apart, the
+   selected one framed in yellow inside it, 2 px wide, and no scrollbar */
+#ifndef CELL_W
+#define CELL_W      GRID_W
+#define CELL_H      GRID_H
+#define CUT_X       0
+#endif
+#define CELL_GAP    2
+#define GRID_PAGE   (GRID_COLS * GRID_ROWS)
+#define CELLS_W     (GRID_COLS * CELL_W + (GRID_COLS - 1) * CELL_GAP)
+#define CELLS_H     (GRID_ROWS * CELL_H + (GRID_ROWS - 1) * CELL_GAP)
+/* the cells' top under a theme's title bar, as the stock Video's first one
+   sits under its own; on the classic the last row's foot a row over the
+   screen's, as stock's, the info row between */
+#define CELLS_UNDER_BAR 3
+#ifdef GRID_INFO
+/* the info row's height with no bar over it, the row and the cells then in
+   the middle of the screen; the count and the date 4 px in from the cells'
+   sides */
+#define INFO_H      22
+#define INFO_INSET  4
+#endif
 #define DARK_THEME  (rb->global_settings->dark_theme)
-#define GRID_LINE   (DARK_THEME ? LCD_RGBPACK(0x3a, 0x3a, 0x3e) : LCD_RGBPACK(0xc8, 0xc8, 0xc8))
 #define GRID_EMPTY  (DARK_THEME ? LCD_RGBPACK(0x24, 0x24, 0x28) : LCD_RGBPACK(0xe8, 0xe8, 0xe8))
 #define GRID_SELECT LCD_RGBPACK(0xf0, 0xb8, 0x20)
+
+#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(UI_CLASSIC_5G_POWER) \
+    && defined(USB_IPOD_IDENTITY)
+/* Classic (7G)'s grid as stock 2.0.5's, in either look: its dark title bar
+   (classic7g_photos_bar()) with the shadow under it, its ground, the text's
+   grey and the frame of two yellow pixels and one darker inside them */
+#define STOCK_GRID
+#include "gui/classic5g_power.h"
+#define STOCK_BAR_ROWS   CLASSIC7G_SETTINGS_TOP
+#define STOCK_SHADOW     LCD_RGBPACK(0x18, 0x18, 0x18)
+#define STOCK_SHADOW_2   LCD_RGBPACK(0x18, 0x1c, 0x18)
+#define STOCK_GROUND     LCD_RGBPACK(0x21, 0x20, 0x21)
+#define STOCK_TEXT       LCD_RGBPACK(0x94, 0x92, 0x94)
+#define STOCK_FRAME      LCD_RGBPACK(0xff, 0xc3, 0x18)
+#define STOCK_FRAME_IN   LCD_RGBPACK(0xd6, 0xa2, 0x21)
+#define STOCK_EMPTY      LCD_RGBPACK(0x3a, 0x39, 0x3a)
+#endif
 
 #define TEXT(id)   ((const char *)rb->str(id))
 
@@ -87,6 +141,11 @@ struct photo {
     uint8_t grid_file;    /* N of F<GRID_FORMAT>_N.ithmb, 0 when missing */
     uint8_t screen_file;  /* N of F<SCREEN_FORMAT>_N.ithmb, 0 when missing */
     uint8_t grid_x, grid_y, grid_w, grid_h; /* the picture in its thumbnail */
+#ifdef GRID_INFO
+    /* the day it was taken, 1 January 1904 day 1, 0 unknown: in the two
+       bytes the struct had spare, which keeps it 20 */
+    uint16_t taken;
+#endif
 #ifdef SCREEN_TURNED
     uint32_t ref_offset;
     uint8_t ref_file;     /* N of F1015_N.ithmb, 0 when missing */
@@ -112,9 +171,25 @@ static size_t mem_left;
 
 static fb_data *screen_buf;
 static fb_data grid_buf[GRID_W * GRID_H * 2];
+/* the first cell's top left */
 static int grid_x0, grid_y0;
 /* what the grid has of the screen: under the theme's bar, or all of it */
 static struct viewport grid_area;
+#ifdef GRID_INFO
+/* the info row's top and height, and its font: the theme's for an album's
+   counts, as its header over the songs has them */
+static int info_y, info_h;
+static int info_font = FONT_UI;
+#endif
+/* the grid's colours, the theme's; or stock's in Classic (7G), whose bar
+   the grid draws itself; and whether the theme's bar may be over it */
+static struct {
+    unsigned ground, text, frame, empty;
+    bool stock, theme_bar;
+} look;
+#ifdef STOCK_GRID
+static int bar_state; /* what the stock bar shows, to draw it again */
+#endif
 
 /* slideshow settings, as on the stock iPod */
 static const int slide_times[] = { 0, 2, 3, 5, 10, 20 }; /* 0 is manual */
@@ -130,14 +205,18 @@ static struct configdata config[] = {
 };
 
 #define ACTION_PHOTOS_PLAY ACTION_WPS_PLAY
+/* Previous and Next: a screen of the grid, as stock's; a photo where the
+   wheel goes one too, in the photos full screen */
+#define ACTION_PHOTOS_PAGE_PREV ACTION_WPS_SKIPPREV
+#define ACTION_PHOTOS_PAGE_NEXT ACTION_WPS_SKIPNEXT
 
 static const struct button_mapping photos_keys[] = {
     { ACTION_STD_PREV,       BUTTON_SCROLL_BACK,               BUTTON_NONE },
     { ACTION_STD_PREVREPEAT, BUTTON_SCROLL_BACK|BUTTON_REPEAT, BUTTON_NONE },
     { ACTION_STD_NEXT,       BUTTON_SCROLL_FWD,                BUTTON_NONE },
     { ACTION_STD_NEXTREPEAT, BUTTON_SCROLL_FWD|BUTTON_REPEAT,  BUTTON_NONE },
-    { ACTION_STD_PREV,       BUTTON_LEFT|BUTTON_REL,           BUTTON_LEFT },
-    { ACTION_STD_NEXT,       BUTTON_RIGHT|BUTTON_REL,          BUTTON_RIGHT },
+    { ACTION_PHOTOS_PAGE_PREV, BUTTON_LEFT|BUTTON_REL,         BUTTON_LEFT },
+    { ACTION_PHOTOS_PAGE_NEXT, BUTTON_RIGHT|BUTTON_REL,        BUTTON_RIGHT },
     { ACTION_STD_OK,         BUTTON_SELECT|BUTTON_REL,         BUTTON_SELECT },
     { ACTION_STD_CANCEL,     BUTTON_MENU|BUTTON_REL,           BUTTON_MENU },
     { ACTION_STD_MENU,       BUTTON_MENU|BUTTON_REPEAT,        BUTTON_MENU },
@@ -344,6 +423,16 @@ static void parse_mhii(off_t pos, off_t end, struct photo *photo)
     uint32_t header_len = le32(p + 4);
     int children = le32(p + 12);
     photo->id = le32(p + 16);
+#ifdef GRID_INFO
+    /* the date stock 2.0.5's info row shows: libgpod's orig_date, seconds
+       from 1904 (its day at most 49711, in 2040); with it 0 stock shows
+       none, and not the digitized date after it */
+    if (header_len >= 44 && (p = db_get(pos, 44)))
+    {
+        const uint32_t t = le32(p + 40);
+        photo->taken = t ? t / 86400 + 1 : 0;
+    }
+#endif
 
     off_t child = next_record(pos, header_len, end);
     for (int i = 0; i < children; i++)
@@ -603,18 +692,18 @@ static const char *album_name(const struct album *album)
     return album->library ? TEXT(LANG_PHOTO_LIBRARY) : album->name;
 }
 
-/* the top left of a cell, its lines included */
+/* the top left of a cell */
 static void cell_pos(int cell, int *x, int *y)
 {
-    *x = grid_x0 + (cell % GRID_COLS) * CELL_W;
-    *y = grid_y0 + (cell / GRID_COLS) * CELL_H;
+    *x = grid_x0 + (cell % GRID_COLS) * (CELL_W + CELL_GAP);
+    *y = grid_y0 + (cell / GRID_COLS) * (CELL_H + CELL_GAP);
 }
 
 static void update_cell(int cell)
 {
     int x, y;
     cell_pos(cell, &x, &y);
-    rb->lcd_update_rect(x, y, CELL_W + 1, CELL_H + 1);
+    rb->lcd_update_rect(x, y, CELL_W, CELL_H);
 }
 
 static void draw_cell(const struct album *album, int top, int index,
@@ -624,72 +713,157 @@ static void draw_cell(const struct album *album, int top, int index,
         return;
     int x, y;
     cell_pos(index - top, &x, &y);
-    /* the lines around it, shared with the next cells */
-    rb->lcd_set_foreground(selected ? GRID_SELECT : GRID_LINE);
-    rb->lcd_drawrect(x, y, CELL_W + 1, CELL_H + 1);
-    x++;
-    y++;
 
     const struct photo *photo = &photos[album->items[index]];
     if (read_frame(&grid_ithmb, photo->grid_file, photo->grid_offset,
                    grid_buf, grid_stride * GRID_H * sizeof(fb_data)))
     {
-        if (photo->grid_w < GRID_W || photo->grid_h < GRID_H)
+        /* the picture in the middle of its thumbnail, which the cell shows
+           from column CUT_X; where it doesn't fill the cell, the ground */
+        const int px = (GRID_W - photo->grid_w) / 2;
+        const int py = (GRID_H - photo->grid_h) / 2;
+        const int x0 = MAX(px, CUT_X), y0 = py;
+        const int x1 = MIN(px + photo->grid_w, CUT_X + CELL_W);
+        const int y1 = MIN(py + photo->grid_h, CELL_H);
+        if (x0 > CUT_X || y0 > 0 || x1 < CUT_X + CELL_W || y1 < CELL_H)
         {
-            rb->lcd_set_foreground(rb->global_settings->bg_color);
-            rb->lcd_fillrect(x, y, GRID_W, GRID_H);
+            rb->lcd_set_foreground(look.ground);
+            rb->lcd_fillrect(x, y, CELL_W, CELL_H);
         }
-        rb->lcd_bitmap_part(grid_buf, photo->grid_x, photo->grid_y,
-                            grid_stride, x + (GRID_W - photo->grid_w) / 2,
-                            y + (GRID_H - photo->grid_h) / 2,
-                            photo->grid_w, photo->grid_h);
+        if (x1 > x0 && y1 > y0)
+            rb->lcd_bitmap_part(grid_buf, photo->grid_x + x0 - px,
+                                photo->grid_y + y0 - py, grid_stride,
+                                x + x0 - CUT_X, y + y0, x1 - x0, y1 - y0);
     }
     else
     {
         /* a grey square with a dot, as the stock iPod shows */
-        rb->lcd_set_foreground(GRID_EMPTY);
-        rb->lcd_fillrect(x, y, GRID_W, GRID_H);
+        rb->lcd_set_foreground(look.empty);
+        rb->lcd_fillrect(x, y, CELL_W, CELL_H);
         rb->lcd_set_foreground(LCD_RGBPACK(0x90, 0x90, 0x90));
-        rb->lcd_fillrect(x + GRID_W / 2 - 3, y + GRID_H / 2 - 3, 6, 6);
+        rb->lcd_fillrect(x + CELL_W / 2 - 3, y + CELL_H / 2 - 3, 6, 6);
     }
     if (selected)
     {
-        /* the frame is two pixels wide */
-        rb->lcd_set_foreground(GRID_SELECT);
-        rb->lcd_drawrect(x, y, GRID_W, GRID_H);
+        rb->lcd_set_foreground(look.frame);
+        rb->lcd_drawrect(x, y, CELL_W, CELL_H);
+        rb->lcd_drawrect(x + 1, y + 1, CELL_W - 2, CELL_H - 2);
+#ifdef STOCK_GRID
+        if (look.stock)
+        {
+            rb->lcd_set_foreground(STOCK_FRAME_IN);
+            rb->lcd_drawrect(x + 2, y + 2, CELL_W - 4, CELL_H - 4);
+        }
+#endif
     }
 }
 
-static void draw_scrollbar(const struct album *album, int top)
+#ifdef GRID_INFO
+/* The date of a photo's day taken (struct photo), 1 January 1904 day 1: the
+   proleptic Gregorian calendar's, from the days since 1 March of year 0 */
+static void mac_date(unsigned taken, int *year, int *month, int *day)
 {
-    int rows = (album->count + GRID_COLS - 1) / GRID_COLS;
-    if (rows <= GRID_ROWS)
-        return;
-    int x = grid_x0 + GRID_COLS * CELL_W + 3;
-    int h = GRID_ROWS * CELL_H + 1;
-    rb->lcd_set_foreground(rb->global_settings->bg_color);
-    rb->lcd_fillrect(x, grid_y0, SCROLLBAR_W, h);
-    rb->lcd_set_foreground(GRID_LINE);
-    rb->lcd_drawrect(x, grid_y0, SCROLLBAR_W, h);
-    int size = MAX((h - 2) * GRID_ROWS / rows, 6);
-    int pos = (h - 2 - size) * (top / GRID_COLS) / (rows - GRID_ROWS);
-    rb->lcd_set_foreground(rb->global_settings->lse_color);
-    rb->lcd_fillrect(x + 1, grid_y0 + 1 + pos, SCROLLBAR_W - 2, size);
+    /* 1 January 1904 is day 695361 from 1 March 0 */
+    const long z = (long)taken - 1 + 695361;
+    const long era = z / 146097;
+    const long doe = z - era * 146097;
+    const long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const long mp = (5 * doy + 2) / 153;
+    *day = doy - (153 * mp + 2) / 5 + 1;
+    *month = mp < 10 ? mp + 3 : mp - 9;
+    *year = yoe + era * 400 + (*month <= 2);
 }
+
+/* The info row: the album's count of photos at the left, the selected
+   one's date at the right, as the firmware's other dates are written; the
+   other way round in Arabic and Hebrew. The date left out if the two
+   wouldn't fit */
+static void draw_info(const struct album *album, int selected)
+{
+    /* its own viewport, its x not mirrored in Arabic and Hebrew */
+    static struct viewport vp;
+    rb->viewport_set_fullscreen(&vp, SCREEN_MAIN);
+    vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
+    vp.x = grid_x0 + INFO_INSET;
+    vp.width = CELLS_W - 2 * INFO_INSET;
+    vp.y = info_y;
+    vp.height = info_h;
+    vp.font = info_font;
+
+    char count[48], date[48];
+    rb->snprintf(count, sizeof(count),
+                 rb->plural_str(album->count, LANG_PHOTO_COUNT_ONE,
+                                LANG_PHOTO_COUNT_FEW, LANG_PHOTO_COUNT_MANY),
+                 album->count);
+    date[0] = '\0';
+    const unsigned taken = photos[album->items[selected]].taken;
+    if (taken)
+    {
+        int year, month, day;
+        mac_date(taken, &year, &month, &day);
+        rb->format_date_text(date, sizeof(date), DATE_DAY_MONTH_YEAR, year,
+                             month, day);
+    }
+    int count_w, date_w, h;
+    rb->font_getstringsize((const unsigned char *)count, &count_w, &h,
+                           info_font);
+    rb->font_getstringsize((const unsigned char *)date, &date_w, NULL,
+                           info_font);
+    if (count_w + h + date_w > vp.width)
+        date_w = 0;
+    const bool rtl = rb->lang_is_rtl();
+    /* the texts' cells in the middle of the row, their band alone drawn
+       again: over Classic (7G)'s the bar's shadow is the row's top */
+    const int y = (vp.height - h) / 2;
+    struct viewport *last = rb->lcd_set_viewport(&vp);
+    rb->lcd_set_drawmode(DRMODE_SOLID);
+    rb->lcd_set_foreground(look.ground);
+    rb->lcd_fillrect(0, y, vp.width, h);
+    rb->lcd_set_foreground(look.text);
+    rb->lcd_set_drawmode(DRMODE_FG);
+    rb->lcd_putsxy(rtl ? vp.width - count_w : 0, y,
+                   (const unsigned char *)count);
+    if (date_w)
+        rb->lcd_putsxy(rtl ? 0 : vp.width - date_w, y,
+                       (const unsigned char *)date);
+    rb->lcd_set_drawmode(DRMODE_SOLID);
+    rb->lcd_set_viewport(last);
+    rb->lcd_update_rect(vp.x, vp.y + y, vp.width, h);
+}
+#endif
+
+#ifdef STOCK_GRID
+/* Classic (7G)'s bar with the album's name and its shadow, as stock's */
+static void draw_stock_bar(const struct album *album)
+{
+    rb->lcd_set_viewport(NULL);
+    rb->classic7g_photos_bar(album_name(album), FONT_UI);
+    rb->lcd_set_drawmode(DRMODE_SOLID);
+    rb->lcd_set_foreground(STOCK_SHADOW);
+    rb->lcd_hline(0, LCD_WIDTH - 1, STOCK_BAR_ROWS);
+    rb->lcd_set_foreground(STOCK_SHADOW_2);
+    rb->lcd_hline(0, LCD_WIDTH - 1, STOCK_BAR_ROWS + 1);
+    bar_state = rb->classic5g_title_bar_state();
+}
+#endif
 
 static void draw_grid(const struct album *album, int top, int selected)
 {
     rb->lcd_set_viewport(NULL);
     rb->lcd_set_drawmode(DRMODE_SOLID);
-    rb->lcd_set_foreground(rb->global_settings->bg_color);
+    rb->lcd_set_foreground(look.ground);
     rb->lcd_fillrect(grid_area.x, grid_area.y, grid_area.width,
                      grid_area.height);
-    for (int i = 0; i < GRID_COLS * GRID_ROWS; i++)
-        if (top + i != selected)
-            draw_cell(album, top, top + i, false);
-    /* last, so that its frame stays on the shared lines */
-    draw_cell(album, top, selected, true);
-    draw_scrollbar(album, top);
+#ifdef STOCK_GRID
+    if (look.stock)
+        draw_stock_bar(album);
+#endif
+    for (int i = 0; i < GRID_PAGE; i++)
+        draw_cell(album, top, top + i, top + i == selected);
+#ifdef GRID_INFO
+    draw_info(album, selected);
+#endif
     rb->lcd_update();
 }
 
@@ -934,6 +1108,7 @@ static int view_photos(const struct album *album, int index, bool slideshow)
                 break;
             case ACTION_STD_NEXT:
             case ACTION_STD_NEXTREPEAT:
+            case ACTION_PHOTOS_PAGE_NEXT:
                 if (index + 1 < count)
                     next = index + 1;
                 else if (slideshow && slide_repeat)
@@ -941,6 +1116,7 @@ static int view_photos(const struct album *album, int index, bool slideshow)
                 break;
             case ACTION_STD_PREV:
             case ACTION_STD_PREVREPEAT:
+            case ACTION_PHOTOS_PAGE_PREV:
                 if (index > 0)
                     next = index - 1;
                 else if (slideshow && slide_repeat)
@@ -977,23 +1153,59 @@ static int view_photos(const struct album *album, int index, bool slideshow)
     return result;
 }
 
+/* the grid's colours by the theme, in its look; Classic (7G)'s stock 2.0.5's
+   in either. Modern and Neo show it without their bar on every iPod alike:
+   on the Video's screen theirs leave it too little room */
+static void grid_look(void)
+{
+    const int theme = rb->global_settings->ui_theme;
+    look.ground = rb->global_settings->bg_color;
+    look.text = rb->ui_colour(UI_COLOUR_VALUE);
+    look.frame = GRID_SELECT;
+    look.empty = GRID_EMPTY;
+    look.stock = false;
+    look.theme_bar = theme != UI_THEME_MODERN && theme != UI_THEME_NEO;
+#ifdef STOCK_GRID
+    if (theme == UI_THEME_CLASSIC_7G)
+    {
+        look.ground = STOCK_GROUND;
+        look.text = STOCK_TEXT;
+        look.frame = STOCK_FRAME;
+        look.empty = STOCK_EMPTY;
+        look.stock = true;
+        look.theme_bar = false;
+    }
+#endif
+}
+
 /* The grid's place. It has the theme's own bar over it, the album's name its
    title, as the lists have: the screen's whole width for it, as a list of
-   songs takes it. A theme whose lists have no room for five rows of
-   thumbnails gives it the screen. */
+   songs takes it. A theme whose lists have no room for the grid, and one
+   without its bar there (grid_look()), gives it the screen, the cells (and
+   the info row over them) in its middle; Classic (7G) gives it the screen
+   for stock's bar, which the grid draws. Under a bar the cells are
+   CELLS_UNDER_BAR rows down, or on the classic at the screen's foot with
+   the info row between. */
 static bool place_grid(const struct album *album, bool *was_wide)
 {
-    const int grid_w = GRID_COLS * CELL_W + 1 + SCROLLBAR_W + 2;
-    const int grid_h = GRID_ROWS * CELL_H + 1;
+#ifdef GRID_INFO
+    const int need_h = CELLS_H + rb->font_get(info_font)->height + 1;
+#else
+    const int need_h = CELLS_H;
+#endif
+    bool themed = false;
 
     *was_wide = rb->menu_wide();
     rb->sb_set_persistent_title(album_name(album), Icon_NOICON, SCREEN_MAIN);
-    if (!*was_wide)
-        rb->menu_set_wide(true);
-    rb->viewport_set_defaults(&grid_area, SCREEN_MAIN);
-    const bool themed = grid_area.width >= grid_w && grid_area.height >= grid_h;
-    if (!themed && !*was_wide)
-        rb->menu_set_wide(false);
+    if (look.theme_bar)
+    {
+        if (!*was_wide)
+            rb->menu_set_wide(true);
+        rb->viewport_set_defaults(&grid_area, SCREEN_MAIN);
+        themed = grid_area.width >= CELLS_W && grid_area.height >= need_h;
+        if (!themed && !*was_wide)
+            rb->menu_set_wide(false);
+    }
     /* The grid's own turn of the theme, as every screen of the core's that
        changes the width has. The theme's lists have another viewport at this
        width, and the status bar's next look at it (sb_skin_get_info_vp())
@@ -1004,12 +1216,42 @@ static bool place_grid(const struct album *album, bool *was_wide)
        first drawing and doesn't have the theme drawn whole after it: the
        bar's ground stayed the lists' white under its clock and title. */
     rb->viewportmanager_theme_enable(SCREEN_MAIN, themed, &grid_area);
-    grid_x0 = grid_area.x + (grid_area.width - grid_w) / 2;
-    grid_y0 = grid_area.y + (grid_area.height - grid_h) / 2;
+    int top = grid_area.y;
+#ifdef STOCK_GRID
+    if (look.stock)
+        top += STOCK_BAR_ROWS;
+#endif
+    const int bottom = grid_area.y + grid_area.height;
+    grid_x0 = grid_area.x + (grid_area.width - CELLS_W) / 2;
+#ifdef GRID_INFO
+    if (top > 0)
+    {
+        grid_y0 = bottom - 1 - CELLS_H;
+        info_y = top;
+    }
+    else
+    {
+        info_y = top + (bottom - top - INFO_H - CELLS_H) / 2;
+        grid_y0 = info_y + INFO_H;
+    }
+    info_h = grid_y0 - info_y;
+#else
+    if (top > 0)
+        grid_y0 = top + MIN(CELLS_UNDER_BAR, bottom - top - CELLS_H);
+    else
+        grid_y0 = top + (bottom - top - CELLS_H) / 2;
+#endif
     return themed;
 }
 
-/* the grid of an album; false on USB */
+/* The grid of an album; false on USB. The wheel goes a photo, the screen
+   following it a row at a time. Next and Previous turn a screen, the
+   selection kept in its place on it, as stock 2.0.5 does in its emulator:
+   Next takes the selection a screen on, at most to the last photo, and the
+   screen no further than the last screen full of photos, then a row on for
+   a selection in the row after; Previous takes the selection a screen
+   back, at most to the first photo, and the screen no further back than
+   the first */
 static bool browse_album(const struct album *album)
 {
     if (album->count == 0)
@@ -1018,9 +1260,21 @@ static bool browse_album(const struct album *album)
         return true;
     }
 
+    /* the menu's line of the album, too long and scrolling, stopped: else
+       drawn on over the grid where the theme stays on at the menu's width
+       (the iPod photo's) and nothing else stops it */
+    rb->lcd_scroll_stop();
+    grid_look();
+#ifdef GRID_INFO
+    /* the theme's, which its skin has loaded: none taken here */
+    const int font = rb->font_load_ex(rb->ui_font_file(UI_FONT_HEADER_COUNTS),
+                                      0, rb->global_settings->glyphs_to_cache);
+    info_font = font >= 0 ? font : FONT_UI;
+#endif
     bool was_wide;
     const bool themed = place_grid(album, &was_wide);
-    const int page = GRID_COLS * GRID_ROWS;
+    const int count = album->count;
+    const int last_full = MAX(count / GRID_COLS - GRID_ROWS, 0) * GRID_COLS;
     int selected = 0, top = 0;
     bool usb = false, done = false;
 
@@ -1028,18 +1282,27 @@ static bool browse_album(const struct album *album)
     while (!done)
     {
         int action = get_photos_action(HZ);
-        int next = selected;
+        int next = selected, new_top = top;
+        bool redraw = false;
         switch (action)
         {
             case ACTION_STD_NEXT:
             case ACTION_STD_NEXTREPEAT:
-                if (selected + 1 < album->count)
+                if (selected + 1 < count)
                     next = selected + 1;
                 break;
             case ACTION_STD_PREV:
             case ACTION_STD_PREVREPEAT:
                 if (selected > 0)
                     next = selected - 1;
+                break;
+            case ACTION_PHOTOS_PAGE_NEXT:
+                next = MIN(selected + GRID_PAGE, count - 1);
+                new_top = MAX(top, MIN(top + GRID_PAGE, last_full));
+                break;
+            case ACTION_PHOTOS_PAGE_PREV:
+                next = MAX(selected - GRID_PAGE, 0);
+                new_top = MAX(top - GRID_PAGE, 0);
                 break;
             case ACTION_STD_OK:
             case ACTION_PHOTOS_PLAY:
@@ -1061,8 +1324,9 @@ static bool browse_album(const struct album *album)
                     done = true;
                     break;
                 }
-                next = selected = shown;
-                top = -1; /* redraw it all */
+                /* the screen as it was, the photo it ended on selected */
+                next = shown;
+                redraw = true;
                 break;
             }
             case ACTION_STD_MENU:
@@ -1079,14 +1343,13 @@ static bool browse_album(const struct album *album)
         if (done)
             break;
 
-        /* scroll a row at a time */
-        int new_top = top < 0 ? 0 : top;
+        /* the selection on the screen */
         if (next < new_top)
             new_top = next / GRID_COLS * GRID_COLS;
-        else if (next >= new_top + page)
+        else if (next >= new_top + GRID_PAGE)
             new_top = (next / GRID_COLS - (GRID_ROWS - 1)) * GRID_COLS;
 
-        if (new_top != top)
+        if (new_top != top || redraw)
         {
             top = new_top;
             selected = next;
@@ -1099,9 +1362,27 @@ static bool browse_album(const struct album *album)
             selected = next;
             draw_cell(album, top, selected, true);
             update_cell(selected - top);
+#ifdef GRID_INFO
+            draw_info(album, selected);
+#endif
         }
+#ifdef STOCK_GRID
+        /* the bar's battery and play sign, as the skin's would change; once
+           the grid is drawn, so that a change while a photo had the screen
+           isn't drawn over it first (draw_grid() draws the bar too) */
+        if (look.stock && rb->classic5g_title_bar_state() != bar_state)
+        {
+            draw_stock_bar(album);
+            rb->lcd_update_rect(0, 0, LCD_WIDTH, STOCK_BAR_ROWS);
+        }
+#endif
     }
     close_frames();
+#ifdef GRID_INFO
+    if (info_font != FONT_UI)
+        rb->font_unload(info_font);
+    info_font = FONT_UI;
+#endif
     /* the list that comes next is drawn over it, and goes on the screen with
        the theme's half */
     rb->viewportmanager_theme_undo(SCREEN_MAIN, !themed && !usb);
@@ -1133,6 +1414,14 @@ static bool browse_album(const struct album *album)
 #endif
 #define PANEL_STEP_X (PANEL_CELL_W + 3)
 #define PANEL_STEP_Y (GRID_H + 3)
+/* the cells are the Video's 50x41 thumbnails, which the classic's Photo
+   Database hasn't, and its grid's 64x64 ones don't fit them: the classic's
+   collages are left empty */
+#ifdef IPOD_6G
+#define PANEL_PHOTOS 0
+#else
+#define PANEL_PHOTOS 1
+#endif
 /* with fewer photos than cells they come again, as many times as it takes to
    fill it; 0 leaves the cells after the last photo to the panel */
 #define PANEL_REPEAT 1
@@ -1161,6 +1450,8 @@ static void compose_panel(fb_data *panel, const uint32_t *items, int count)
 {
     for (int i = 0; i < PANEL_W * PANEL_H; i++)
         panel[i] = FB_SCALARPACK_LCD(TRANSPARENT_COLOR);
+    if (!PANEL_PHOTOS)
+        return;
 
     const int cells = PANEL_COLS * PANEL_ROWS;
     for (int cell = 0; cell < cells && count > 0; cell++)
@@ -1341,11 +1632,15 @@ static bool read_panel(int album, fb_data *panel)
     return ok;
 }
 
+/* The file's collages if it's of these albums. The classic's, empty in every
+   build (PANEL_PHOTOS), are as good from a file of another hash: one made
+   before the classic's thumbnails were read here gives the albums' counts
+   beside them as well, until a sync has it made again */
 static void open_panels(void)
 {
     panel_album = 0;
     panels_ready = library_panel && album_panel && album_count > 0
-                   && albums[0].library && panels_current()
+                   && albums[0].library && (!PANEL_PHOTOS || panels_current())
                    && read_panel(0, library_panel);
 }
 

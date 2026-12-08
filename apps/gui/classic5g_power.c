@@ -25,7 +25,8 @@
    (classic5g_title_bar()); in Classic (7G), that theme's bar
    (classic7g_bar_art.h, themes/tools/make_classic7g_theme.py), and the
    dark bar, the ground and Brightness's box of its screens of Settings
-   that stock 2.0.5 draws on a ground of their own (classic7g_settings_art.h).
+   that stock 2.0.5 draws on a ground of their own (classic7g_settings_art.h),
+   and that bar in the darker gradient of stock's over Photos' grid.
 
    The bar's gradient is dithered here as the theme's backdrop has it; the
    pictures are classic5g_power_art.h's runs of pixels
@@ -423,13 +424,15 @@ static unsigned settings_ink(void)
                        (c & 31) * 255 / 31);
 }
 
-void classic7g_settings_bar(const char *s, int font)
+/* that bar in a gradient: each of its rows four colours, again and again
+   across the screen */
+static void dark_bar(const unsigned short (*rows)[4], const char *s, int font)
 {
     for (int y = 0; y < CLASSIC7G_SETTINGS_BAR_ROWS; y++)
     {
         fb_data four[4];
         for (int q = 0; q < 4; q++)
-            four[q] = rgb565(classic7g_settings_bar_rows[y][q]);
+            four[q] = rgb565(rows[y][q]);
         fb_data *p = FBADDR(0, y);
         for (int x = 0; x < LCD_WIDTH; x++)
             p[x] = four[x & 3];
@@ -445,6 +448,29 @@ void classic7g_settings_bar(const char *s, int font)
     font_getstringsize(fitted, &width, NULL, font);
     text_in(fitted, font, (LCD_WIDTH - width) / 2,
             SETTINGS_CAPS_FOOT + 1 - font_get(font)->ascent, ink);
+}
+
+void classic7g_settings_bar(const char *s, int font)
+{
+    dark_bar(classic7g_settings_bar_rows, s, font);
+}
+
+/* Photos' grid's bar in stock 2.0.5: the same title and glyphs over a
+   darker gradient, from #292829 to black, in steps of the screen's 16 bits
+   and undithered (measured in the emulator's frames of its All Photos) */
+#define ROW4(c) { c, c, c, c }
+static const unsigned short photos_bar_rows[CLASSIC7G_SETTINGS_BAR_ROWS][4] = {
+    ROW4(0x2945), ROW4(0x2945), ROW4(0x2124), ROW4(0x2124), ROW4(0x2104),
+    ROW4(0x2104), ROW4(0x2104), ROW4(0x18e3), ROW4(0x18e3), ROW4(0x18c3),
+    ROW4(0x18c3), ROW4(0x10a2), ROW4(0x10a2), ROW4(0x1082), ROW4(0x1082),
+    ROW4(0x0861), ROW4(0x0861), ROW4(0x0841), ROW4(0x0841), ROW4(0x0841),
+    ROW4(0x0020), ROW4(0x0000),
+};
+#undef ROW4
+
+void classic7g_photos_bar(const char *s, int font)
+{
+    dark_bar(photos_bar_rows, s, font);
 }
 
 void classic7g_bar_glyphs(void)
