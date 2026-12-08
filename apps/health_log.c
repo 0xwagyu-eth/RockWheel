@@ -286,10 +286,14 @@ static int usb_line(char *line, size_t size)
        each command the disk turned down with its data phase halted, as a
        matter of course */
     const unsigned int halts_cleared = usb_core_halts_cleared();
+    /* bus resets, while no configuration is set, that came while a request
+       waited for its answer (usb_core.c), shown only when there were some */
+    const unsigned int with_request = usb_core_resets_with_request();
 
 #if CONFIG_USBOTG == USBOTG_ARC
     usb_seen = c->resets + c->error_ints + c->halted + c->buffer_errors
-               + c->xact_errors + c->prime_failed + untold + bot_resets;
+               + c->xact_errors + c->prime_failed + untold + bot_resets
+               + with_request;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; error"
@@ -298,7 +302,8 @@ static int usb_line(char *line, size_t size)
                 c->error_ints, c->halted, c->buffer_errors, c->xact_errors,
                 c->prime_failed);
 #else
-    usb_seen = c->resets + c->ahb_errors + c->timeouts + untold + bot_resets;
+    usb_seen = c->resets + c->ahb_errors + c->timeouts + untold + bot_resets
+               + with_request;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; AHB errors"
@@ -308,6 +313,9 @@ static int usb_line(char *line, size_t size)
     if (len < (int)size)
         len += snprintf(line + len, size - len, "; Bulk-Only resets %u,"
                         " CLEAR_FEATURE(HALT) %u", bot_resets, halts_cleared);
+    if (with_request && len < (int)size)
+        len += snprintf(line + len, size - len, "; resets with a request"
+                        " unanswered %u", with_request);
     if (untold && len < (int)size)
         len += snprintf(line + len, size - len, "; connections ended with"
                         " a disk write failure untold %u", untold);

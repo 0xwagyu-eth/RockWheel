@@ -1374,6 +1374,17 @@ static void do_bus_reset(void) {
     bus_reset_pending = false;
     set_ep0_state(EP0_READY);
     have_pending_request = false;
+    /* an answer to suppress belonged to a request this reset ended */
+    control_cancelled = false;
+}
+
+/* Bus resets, while no configuration is set, that found a request held for
+   the USB thread and so went to that thread, since boot (usb_core.h) */
+static unsigned int resets_with_request;
+
+unsigned int usb_core_resets_with_request(void)
+{
+    return resets_with_request;
 }
 
 /* called by usb_drv_int() */
@@ -1385,10 +1396,26 @@ void usb_core_bus_reset(void)
     }
     usb_fallback_bus_reset();
     bus_reset_pending = true;
-    if(usb_config == 0) {
+    /* A request held for the USB thread, queued or being handled, is still
+     * answered there after the reset. EP0_READY forced under it would make
+     * that answer panic, and a SETUP taken after the reset would share its
+     * buffer and its queued completion. So the reset goes to the thread
+     * behind it, as a configured device's always does: the answer finds
+     * bus_reset_pending and is dropped, nothing primed; SETUPs until then
+     * are passed over and the host asks again; and usb_core_do_set_config(0)
+     * there takes back a configuration the request chose, as after any
+     * reset. EP0 is HANDLING from the moment a request is queued for the
+     * thread (at its SETUP, or at the end of a control write's data stage)
+     * until its answer; a data stage still running holds nothing, and the
+     * driver's reset flushes it. */
+    if(usb_config == 0 && ep0_state != EP0_HANDLING_TX_CONTROL
+       && ep0_state != EP0_HANDLING_RX_CONTROL) {
         do_bus_reset();
     } else {
-        /* need to disconnect class drivers, defer it to usb thread */
+        if(usb_config == 0)
+            resets_with_request++;
+        /* on the USB thread: a configured device's class drivers disconnect
+           there, after the requests already queued */
         usb_signal_notify(USB_NOTIFY_BUS_RESET, 0);
     }
 }
@@ -1627,7 +1654,9 @@ void usb_core_control_response(enum usb_control_response response, const void* d
         }
         break;
     default:
-        panicf("usb_core: invalid control response ep_state=%d", ep0_state);
+        panicf("usb_core: invalid control response ep_state=%d req=%02x:%02x",
+               ep0_state, handling_request.bRequestType,
+               handling_request.bRequest);
         break;
     }
     restore_irq(oldlevel);

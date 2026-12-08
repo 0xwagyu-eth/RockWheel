@@ -69,6 +69,10 @@ void usb_core_enable_driver(int driver,bool enabled);
 bool usb_core_driver_enabled(int driver);
 /* CLEAR_FEATURE(ENDPOINT_HALT) requests the computers sent, since boot */
 unsigned int usb_core_halts_cleared(void);
+/* Bus resets, while no configuration is set, that came while a request
+   waited for its answer: the USB thread dropped that answer and reset behind
+   it. Since boot */
+unsigned int usb_core_resets_with_request(void);
 #ifdef HAVE_USBSTACK
 void usb_core_handle_transfer_completion(
         struct usb_transfer_completion_event_data* event);
