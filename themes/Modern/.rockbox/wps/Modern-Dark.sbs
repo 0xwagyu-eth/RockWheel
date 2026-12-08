@@ -13,13 +13,15 @@
 # no title; the pane has the screen's whole height
 %?LW<%VI(wide)%Vd(bar)%Vd(rule)%?St(battery percentage)<%?nN<%?Lf(ptitle1)<%Vd(clock)%Vd(ptitle1)|%?nN<%Vd(plongm)|%?mh<%Vd(plongp)|%?mp<%Vd(plong)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)>>>>|%?Lf(ptitle0)<%Vd(clock)%Vd(ptitle0)|%?nN<%Vd(plongm)|%?mh<%Vd(plongp)|%?mp<%Vd(plong)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)>>>>>%Vd(pbat)%Vd(ppct)%?if(%bl, <, 10)<%Vd(pplay1)%?nN<%Vd(pmoon1)>|%?if(%bl, <, 100)<%Vd(pplay2)%?nN<%Vd(pmoon2)>|%Vd(pplay)%?nN<%Vd(pmoon)>>>|%?Lf(title)<%Vd(clock)%Vd(title)|%?nN<%Vd(longm)|%?mh<%Vd(longp)|%?mp<%Vd(long)|%Vd(longp)|%Vd(longp)|%Vd(longp)|%Vd(longp)>>>>%Vd(bat)%Vd(play)%?nN<%Vd(moon)>>|%VI(half)%Vd(barh)%Vd(ruleh)%?St(battery percentage)<%Vd(pbath)%Vd(pclockh)%Vd(ppcth)%?if(%bl, <, 10)<%Vd(pplay1h)%?nN<%Vd(pmoon1h)>|%?if(%bl, <, 100)<%Vd(pplay2h)%?nN<%Vd(pmoon2h)>|%Vd(pplayh)%?nN<%Vd(pmoonh)>>>|%Vd(clock)%Vd(bath)%Vd(playh)%?nN<%Vd(moonh)>>>
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
-# Photos, the radio, Music's slideshow (the note and the library's songs
-# without its pictures), Shuffle Songs; any other row the song playing, or the
-# note and the library's songs
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%Vd(pane)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
+# Photos' slideshow (their mark and count without it, an album's collage in
+# Photos' own menu), the radio, Music's slideshow (the note and the
+# library's songs without its pictures), Shuffle Songs; any other row the
+# song playing, or the note and the library's songs
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)|%Vd(pane)%Vd(collage)%Vd(photocount)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(sa)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
-# note and the library's songs until its first is read
+# note and the library's songs until its first is read. Photos in the main
+# menu: the photos so, black until the first is read
 %Vl(slideshow,160,0,160,240,-)
 # the lists: under the status bar, rows of 30; beside the pane 160 wide
 %Vi(wide,0,30,320,210,1)%Vf(FFFFFF)%Vb(000000)

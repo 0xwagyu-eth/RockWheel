@@ -10,7 +10,7 @@
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnw)%Vd(lkpnw)|%Vd(tpnw)>%Vd(moonpw)|%?mh<%Vd(tkpw)%Vd(lkpw)|%Vd(tpw)>>%Vd(levelw)%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>|%?nN<%?mh<%Vd(tknw)%Vd(lknw)|%Vd(tnw)>%Vd(moonw)|%?mh<%Vd(tkw)%Vd(lkw)|%Vd(tw)>>%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnh)%Vd(lkpnh)|%Vd(tpnh)>%Vd(moonph)|%?mh<%Vd(tkph)%Vd(lkph)|%Vd(tph)>>%Vd(levelh)%?if(%mp, =, 8)<%Vd(radioph)|%Vd(playph)>|%?nN<%?mh<%Vd(tknh)%Vd(lknh)|%Vd(tnh)>%Vd(moonh)|%?mh<%Vd(tkh)%Vd(lkh)|%Vd(th)>>%?if(%mp, =, 8)<%Vd(radioh)|%Vd(playh)>>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)>>>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)|%Vd(collage)%Vd(photocount)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)>>>
 %Vi(wide,0,20,320,220,1)%Vf(000000)%Vb(FFFFFF)
 %Vi(half,0,20,160,220,1)%Vf(000000)%Vb(FFFFFF)
 %XW(Wide Backdrop.bmp)
@@ -123,7 +123,9 @@
 %xd(map)
 %Vl(date,166,202,148,24,1)%Vf(ffffff)
 %ac%?cb<%cb %?cd<2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1> %cY|>
-# Photos: a collage of them, made on the iPod, and their count; or the icon and "No Photos"
+# Photos: in the main menu a slideshow of them, drawn by the firmware (the viewport labelled slideshow,
+# Music's), black until the first is read, or with none to come the icon and their count; in Photos'
+# own menu an album's collage, made on the iPod, and its count; or the icon and "No Photos"
 %Vl(collage,160,0,160,176,-)
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
 %xd(Q)

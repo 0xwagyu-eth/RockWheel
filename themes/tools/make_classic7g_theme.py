@@ -599,9 +599,12 @@ def pane_lines():
             '# with the clock never set',
             '%xl(map,Extras.bmp,0,0)', '%%Vl(paneclock,%d,%d,%d,%d,-)' % (x0, y0, x1 - x0, y1 - y0), '%xd(map)',
             text_vp('date', 166, 208, 148, LIST, 1, PANE_TEXT), '%ac%?cb<%cb ' + DAY + ' %cY|>']
-    # Photos: the collage, or the icon and "No Photos"
+    # Photos: the main menu's slideshow (Music's viewport), or the icon and their count without it; Photos'
+    # own menu the collage; or the icon and "No Photos"
     px0, py0, px1, py1 = PHOTOS.BOX
-    out += ['# Photos: a collage of them, made on the iPod, and their count; or the icon and "No Photos"',
+    out += ['# Photos: in the main menu a slideshow of them, drawn by the firmware (the viewport labelled slideshow,',
+            '# Music\'s), black until the first is read, or with none to come the icon and their count; in Photos\'',
+            '# own menu an album\'s collage, made on the iPod, and its count; or the icon and "No Photos"',
             '%Vl(collage,160,0,160,176,-)', '%xl(Q,/.rockbox/photos_panel.bmp,0,0)', '%xd(Q)',
             text_vp('photocount', 166, 190, 148, LIST, 1, PANE_TEXT), '%s%ac%nP',
             '%xl(I,Photos Icon.bmp,0,0)', '%%Vl(nophotos,%d,%d,%d,%d,-)' % (px0, py0, px1 - px0, py1 - py0),
@@ -653,10 +656,12 @@ def pane_lines():
 DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
 NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>'
 RADIO_PANE = '%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)'
-# by the row (%LS): Settings, Extras, Photos, Radio, Music (its slideshow, or without a picture the note and the
-# library's songs), Shuffle Songs; any other row the song playing, or the note and the library's songs
+# by the row (%LS): Settings, Extras, Photos (its slideshow, or without it the icon and the count; the collage in
+# Photos' own menu), Radio, Music (its slideshow, or without a picture the note and the library's songs), Shuffle
+# Songs; any other row the song playing, or the note and the library's songs
 PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)'
-               '|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|' + RADIO_PANE +
+               '|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)|%Vd(collage)%Vd(photocount)>|%Vd(nophotos)%Vd(photocaption)>|'
+               + RADIO_PANE +
                '|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)'
                '|%?mp<%Vd(note)%Vd(count)|' + '|'.join([NP_PANE] * 6) + '|' + RADIO_PANE + '|' + RADIO_PANE +
                '>>>')

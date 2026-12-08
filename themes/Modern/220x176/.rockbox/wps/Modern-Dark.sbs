@@ -12,14 +12,16 @@
 # the pane has the screen's whole height
 %?LW<%VI(wide)%Vd(bar)%Vd(rule)%?St(battery percentage)<%?if(%Li, =, 33)<%Vd(clock)|%?nN<%?Lf(ptitle1)<%Vd(clock)%Vd(ptitle1)|%?nN<%Vd(plongm)|%?mh<%Vd(plongp)|%?mp<%Vd(plong)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)>>>>|%?Lf(ptitle0)<%Vd(clock)%Vd(ptitle0)|%?nN<%Vd(plongm)|%?mh<%Vd(plongp)|%?mp<%Vd(plong)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)|%Vd(plongp)>>>>>>%Vd(pbat)%Vd(ppct)%?if(%bl, <, 10)<%Vd(pplay1)%?nN<%Vd(pmoon1)>|%?if(%bl, <, 100)<%Vd(pplay2)%?nN<%Vd(pmoon2)>|%Vd(pplay)%?nN<%Vd(pmoon)>>>|%?if(%Li, =, 33)<%Vd(clock)|%?Lf(title)<%Vd(clock)%Vd(title)|%?nN<%Vd(longm)|%?mh<%Vd(longp)|%?mp<%Vd(long)|%Vd(longp)|%Vd(longp)|%Vd(longp)|%Vd(longp)>>>>>%Vd(bat)%Vd(play)%?nN<%Vd(moon)>>|%VI(half)%Vd(barh)%Vd(ruleh)%?St(battery percentage)<%Vd(pbath)%Vd(pclockh)%?mh<%Vd(pholdh)|%?nN<%Vd(pmoonh)|%Vd(ppcth)>>|%Vd(clock)%Vd(bath)%Vd(playh)%?nN<%Vd(moonh)>>>
 # the pane by the row selected, as the Video's: Settings, Extras' clock,
-# Photos, Music's slideshow (the note and the library's songs without its
-# pictures), Shuffle Songs; any other row the song playing, or the note and
-# the library's songs. The fourth option, the radio's, and radiopane below
-# are kept unused, for enum menu_panel's order: the iPod photo has no radio
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%Vd(pane)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
+# Photos' slideshow (their mark and count without it), Music's slideshow
+# (the note and the library's songs without its pictures), Shuffle Songs;
+# any other row the song playing, or the note and the library's songs. The
+# fourth option, the radio's, and radiopane below are kept unused, for enum
+# menu_panel's order: the iPod photo has no radio
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)|%Vd(pane)%Vd(collage)%Vd(photocount)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(pane)%Vd(note)%Vd(stopped)>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(pane)%Vd(note)%Vd(stopped)|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%?C<%Vd(pane)%Vd(card)%Vd(np)|%Vd(pane)%Vd(npnote)%Vd(np)>|%Vd(pane)%Vd(note)%Vd(stopped)|%Vd(pane)%Vd(note)%Vd(stopped)>>>
 # Music: the albums' pictures one after another, drawn by the firmware into
 # the viewport labelled slideshow (menu_slideshow.c); the note and the
-# library's songs until its first is read
+# library's songs until its first is read. Photos: the photos so, black
+# until the first is read
 %Vl(slideshow,110,0,110,176,-)
 # the lists: under the status bar, rows of 22; beside the pane 110 wide
 %Vi(wide,0,16,220,160,1)%Vf(FFFFFF)%Vb(000000)
@@ -102,9 +104,10 @@
 %s%ac%nf
 %Vl(about,113,126,104,14,3)%Vf(B4B6BD)%Vb(000000)
 %ac%nT
-# Photos: four rows of three of them, made at Updating Library
+# Photos' collage: four rows of three of them, made at Updating Library
 # (photos_panel.c), round and between which the pane shows, and their count
-# under them; without any, their mark and "No Photos"
+# under them, for Photos' own menu where it has the pane (the main menu's is
+# the slideshow); without any, their mark and "No Photos"
 %Vl(collage,110,12,110,132,-)%Vb(000000)
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
 %xd(Q)

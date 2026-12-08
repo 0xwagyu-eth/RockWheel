@@ -28,8 +28,9 @@ allow, in Classic's fonts (Inter):
   selected:
   - Music: the albums' pictures one after another, each panning slowly
     behind the pane; with none, the note and the count of songs;
-  - Photos: a collage of the photos and their count, or the icon and
-    "No Photos";
+  - Photos: the photos one after another, as Music's pictures, black while
+    one is read; with none to come the icon and their count, or the icon
+    and "No Photos";
   - Extras: a map with a clock face whose hands show the time, and the date;
   - Radio: the radio's icon, its sign and the frequency under it;
   - Settings: the iPod's name, the logo, the disk's bar and its free space;

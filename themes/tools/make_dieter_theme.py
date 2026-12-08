@@ -1844,7 +1844,7 @@ SBS = """\
 {images}
 %?LW<%VI(wide){wide}|%VI(half){half}>
 {pane_rows}
-%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|{extras}|%Vd(floor)%?nP<%Vd(collage)%Vd(photocount)|%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|{music_row}>>
+%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|{extras}|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)|%Vd(floor)%Vd(collage)%Vd(photocount)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|{music_row}>>
 {slideshow_vp}# the lists: under the status line{lists_under}; beside the
 # pane as wide as the list is to the pane's wall. The ground is the
 # backdrop's (Dieter.bmp), lit from the top
@@ -1876,8 +1876,9 @@ SBS = """\
 %s%ac%nf
 %Vl(about,{text_x},{total_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
 %ac%nT
-# Photos: the collage, made at Updating Library (photos_panel.c), and their
-# count under it; without photos, the grille and "No Photos"
+# Photos: an album's collage, made at Updating Library (photos_panel.c),
+# and its count under it, in Photos' own menu where it has the pane;
+# without photos, the grille and "No Photos"
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
 %Vl(collage,{pane},{collage_y},{pane_w},{collage_h},-)
 %xd(Q)
@@ -2100,9 +2101,10 @@ def sbs():
     # menu's Music row alone
     if L is VIDEO:
         pane_rows = ("# the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'\n"
-                     "# clock, Photos' collage, the radio, Music's slideshow (the grille and the\n"
-                     "# library's songs without its pictures), Shuffle Songs; any other row the\n"
-                     "# song playing, or the grille and the library's songs")
+                     "# clock, Photos' slideshow (the grille and their count without it, an\n"
+                     "# album's collage in Photos' own menu), the radio, Music's slideshow (the\n"
+                     "# grille and the library's songs without its pictures), Shuffle Songs; any\n"
+                     "# other row the song playing, or the grille and the library's songs")
         music_vps, song = pane_7g(free_y, total_y)
         slideshow_head = "# Music, and its menu"
         grille_head = ("# nothing playing: the speaker's grille punched in the floor, and under\n"
@@ -2112,11 +2114,12 @@ def sbs():
                        "%%Vl(npnote,%d,%d,1,1,-)" % (gx0, gy0))
     else:
         pane_rows = ("# the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'\n"
-                     "# clock, Photos' collage, Music's slideshow (the grille and the library's\n"
-                     "# songs without its pictures), Shuffle Songs; any other row the song\n"
-                     "# playing, or the grille and the library's songs. The fourth option, the\n"
-                     "# radio's, and radiopane below are kept unused, for enum menu_panel's\n"
-                     "# order: the iPod photo has no radio")
+                     "# clock, Photos' slideshow (the grille and their count without it), Music's\n"
+                     "# slideshow (the grille and the library's songs without its pictures),\n"
+                     "# Shuffle Songs; any other row the song playing, or the grille and the\n"
+                     "# library's songs. The fourth option, the radio's, and radiopane below\n"
+                     "# are kept unused, for enum menu_panel's order: the iPod photo has no\n"
+                     "# radio")
         music_vps, song = pane_7g_photo(dcy, free_y, total_y,
                                         (gx0, gy0, gx1 - gx0, gy1 - gy0))
         slideshow_head = "# Music"
@@ -2129,7 +2132,8 @@ def sbs():
                  % (stopped, "|".join([stopped] + [song] * 6 + [stopped] * 2)))
     slideshow_vp = (slideshow_head + ": the albums' pictures one after another, drawn by the\n"
                     "# firmware into the viewport labelled slideshow (menu_slideshow.c); the\n"
-                    "# grille and the library's songs until its first is read\n"
+                    "# grille and the library's songs until its first is read; for Photos,\n"
+                    "# the photos so, black until the first is read\n"
                     "%%Vl(slideshow,%d,0,%d,%d,-)\n" % (X, W - X, H))
     text = fill(SBS, fonts=fonts([L["F_SUB"], L["F_STAT"]]), images=images(False),
                 wide=wide, half=half, pane_rows=pane_rows, extras=extras, music_row=music_row,

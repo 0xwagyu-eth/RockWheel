@@ -394,13 +394,15 @@ SBS = """\
 {images}
 %?LW<%VI(wide)%Vd(rulewide){wideline}|%VI(half)%Vd(rulehalf)%Vd(column){halfline}>
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
-# Photos, the radio, Music's slideshow (the note and the library's songs
-# without its pictures), Shuffle Songs; any other row the song playing, or the
-# note and the library's songs
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+# Photos' slideshow (their mark and count without it, an album's collage in
+# Photos' own menu), the radio, Music's slideshow (the note and the
+# library's songs without its pictures), Shuffle Songs; any other row the
+# song playing, or the note and the library's songs
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)|%Vd(surface)%Vd(collage)%Vd(photocount)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
-# note and the library's songs until its first is read
+# note and the library's songs until its first is read. Photos in the main
+# menu: the photos so, black until the first is read
 %Vl(slideshow,160,0,160,240,-)
 # the lists: under the status line and its hairline, rows of 30; beside the
 # pane {half_w} wide, so that a column is left between the hairline and the
@@ -469,14 +471,16 @@ SBS_PHOTO = """\
 {images}
 %?LW<%VI(wide)%Vd(rulewide){wideline}|%VI(half)%Vd(rulehalf)%Vd(column){halfline}>
 # the pane by the row selected, as the Video's: Settings, Extras' clock,
-# Photos, Music's slideshow (the note and the library's songs without its
-# pictures), Shuffle Songs; any other row the song playing, or the note and
-# the library's songs. The fourth option, the radio's, and radiopane below
-# are kept unused, for enum menu_panel's order: the iPod photo has no radio
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%Vd(surface)%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+# Photos' slideshow (their mark and count without it), Music's slideshow
+# (the note and the library's songs without its pictures), Shuffle Songs;
+# any other row the song playing, or the note and the library's songs. The
+# fourth option, the radio's, and radiopane below are kept unused, for enum
+# menu_panel's order: the iPod photo has no radio
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)|%Vd(surface)%Vd(collage)%Vd(photocount)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
 # Music: the albums' pictures one after another, drawn by the firmware into
 # the viewport labelled slideshow (menu_slideshow.c); the note and the
-# library's songs until its first is read
+# library's songs until its first is read. Photos: the photos so, black
+# until the first is read
 %Vl(slideshow,{pane},0,{pane_w},{h},-)
 # the lists: under the status line and its hairline; beside the pane {half_w}
 # wide, so that the selected row ends as far from the hairline as it starts
@@ -510,9 +514,10 @@ SBS_PHOTO = """\
 %s%ac%nf
 %Vl(about,{about_x},{total_y},{about_w},{cell},2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nT
-# Photos: four rows of three of them, made at Updating Library
+# Photos' collage: four rows of three of them, made at Updating Library
 # (photos_panel.c), round and between which the pane shows, and their count
-# under them; without any, their mark and "No Photos"
+# under them, for Photos' own menu where it has the pane (the main menu's is
+# the slideshow); without any, their mark and "No Photos"
 %Vl(collage,{pane},{collage_y},{pane_w},{collage_h},-)%Vb(SURFACE)
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
 %xd(Q)

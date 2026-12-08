@@ -21,6 +21,8 @@
 #include <stdbool.h>
 #include "config.h"
 #include "menu_cover.h"
+#include "root_menu.h"
+#include "photos_panel.h"
 
 struct viewport;
 struct screen;
@@ -32,8 +34,21 @@ struct screen;
    (the classic's 320 px pictures every way, the Video's 240 px and the iPod
    photo's 176 px across only), then a cross-fade to the next. Its index of
    the pictures is made at Updating Library; its two pictures' memory is
-   taken with the theme, only without music. */
+   taken with the theme, only without music. Where Photos is, the Photos
+   row's pane the same way with the photos' full-screen frames
+   (HAVE_PHOTOS_SLIDES, photos_panel.h), across only, in the same two
+   pictures' memory: black while one is to come, else the theme's own pane
+   with its icon and count. */
+enum {
+    MENU_SLIDESHOW_SHOWN = 1,
+    MENU_SLIDESHOW_OWN,
+    MENU_SLIDESHOW_COLLAGE,
+};
+
 #ifdef HAVE_MENU_SLIDESHOW
+#if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
+#define HAVE_PHOTOS_SLIDES
+#endif
 
 /* The index, at Updating Library: whether it's to be made again, as the
    database, its albums or their covers changed (current, its pictures are
@@ -45,9 +60,13 @@ void menu_slideshow_make(void (*progress)(int done, int total),
                          bool (*go_on)(void));
 void menu_slideshow_forget(void);
 
-/* %?LP: it has a picture to show, the pane drawn with it; asked, as the
-   pane shows Music, its first picture is read */
-bool menu_slideshow_shows(void);
+/* %?LP: 1 (MENU_SLIDESHOW_SHOWN) it has a picture to show, the pane drawn
+   with it; else 2, the theme's own pane. Asked, as the pane shows Music, its
+   first picture is read. With Photos selected (MENU_PANEL_PHOTOS) 1 too
+   while a photo is to come, the pane black till it's read; 2 with none to
+   come, the theme's icon and count; 3 in Photos' own menu, the albums'
+   collages */
+int menu_slideshow_shows(void);
 /* after the skin drew the viewport labelled "slideshow" whole: the frame
    of now in it, and the pane's place for the steps */
 void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
@@ -59,8 +78,10 @@ void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
    whether it's held; the hook's look, a
    step when one's due, the ticks until the next look; the step due as a
    list's frame is drawn, as menu_cover_frame_step(); no step until drawn
-   again; whether vp is its viewport, which is hidden, and its place; and
-   the reader's part */
+   again, as the skin's render begins or the pane hides (whether it was
+   drawn till then is kept: the other row's picture is held on a row
+   change only so); whether vp is its viewport, which is hidden, and its
+   place; and the reader's part */
 void menu_slideshow_memory(void);
 bool menu_slideshow_held(void);
 long menu_slideshow_tick(void);
@@ -109,7 +130,8 @@ static inline void menu_slideshow_make(void (*progress)(int done, int total),
     (void)progress; (void)go_on;
 }
 static inline void menu_slideshow_forget(void) {}
-static inline bool menu_slideshow_shows(void) { return false; }
+/* the theme's own pane, Photos' its collage as before the slideshow */
+static inline int menu_slideshow_shows(void) { return MENU_SLIDESHOW_COLLAGE; }
 static inline void menu_slideshow_draw(struct screen *display,
                                        const struct viewport *vp,
                                        const char *label)

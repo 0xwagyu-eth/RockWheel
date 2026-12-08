@@ -34,7 +34,8 @@ Quiet and precise, with a little depth:
   columns; beside Extras a clock with a printed scale and the date; beside
   Shuffle Songs the shuffle sign in ink with the iPod's name and the number
   of songs; beside Settings the disk's use as a ring in a printed scale of
-  ticks; beside Photos the collage; beside the others the song playing, its
+  ticks; beside Photos the photos the same way as Music's pictures, or with
+  none to come the grille and their count; beside the others the song playing, its
   cover of 111 px under glass in a recess with Now Playing's lips, its title,
   artist and album under it, or without a cover a speaker's grille punched
   in the floor; with nothing playing the grille and the library's count.

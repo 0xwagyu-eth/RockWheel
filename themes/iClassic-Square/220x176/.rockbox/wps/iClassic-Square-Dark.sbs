@@ -24,15 +24,16 @@
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%Vd(ptitlen)%?if(%bl, <, 10)<%?if(%bl, =, 1)<%Vd(pnight1i)|%Vd(pnight1)>|%?if(%bl, <, 20)<%Vd(pnight2i)|%?if(%bl, <, 100)<%Vd(pnight2)|%Vd(pnight)>>>|%Vd(ptitle)>%Vd(bat)%Vd(ppct)%?if(%bl, <, 10)<%?if(%bl, =, 1)<%Vd(pplay1i)|%Vd(pplay1)>|%?if(%bl, <, 20)<%Vd(pplay2i)|%?if(%bl, <, 100)<%Vd(pplay2)|%Vd(pplay)>>>|%?nN<%Vd(titlen)%Vd(night)|%Vd(title)>%Vd(bat)%Vd(play)>|%VI(half)%?St(battery percentage)<%?nN<%Vd(tn)|%Vd(pt)>%?mh<%Vd(phhold)|%?nN<%Vd(phnight)|%Vd(phpct)>>%Vd(hbat)|%?nN<%Vd(tn)%Vd(hnight)|%Vd(t)>%Vd(hbat)%Vd(hplay)>>
 # beside the main menu, its pane by the row selected, as Classic (7G)'s on
 # the Video: Settings, the iPod and its disk; Extras' clock; Photos, their
-# collage; Music's slideshow (the note in the backdrop and the library's
-# songs without its pictures); Shuffle Songs; any other row the song
-# playing, or the note and the library's songs. The fourth option, the
-# radio's, and radiopane below are kept unused, for enum menu_panel's
-# order: the iPod photo has no radio
-%?LW<|%?LS<%Vd(about)%Vd(name)|%Vd(paneclock)%Vd(date)|%?nP<%Vd(collage)%Vd(photocount)|%Vd(nophotos)%Vd(photocaption)>|%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(stopped)>|%Vd(name)%Vd(shuficon)%Vd(shufcount)|%?mp<%Vd(stopped)|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%Vd(stopped)|%Vd(stopped)>>>
+# slideshow (their icon and count without it); Music's slideshow (the note
+# in the backdrop and the library's songs without its pictures); Shuffle
+# Songs; any other row the song playing, or the note and the library's
+# songs. The fourth option, the radio's, and radiopane below are kept
+# unused, for enum menu_panel's order: the iPod photo has no radio
+%?LW<|%?LS<%Vd(about)%Vd(name)|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)|%Vd(collage)%Vd(photocount)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(stopped)>|%Vd(name)%Vd(shuficon)%Vd(shufcount)|%?mp<%Vd(stopped)|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%?C<%Vd(card)%Vd(np)|%Vd(np)>|%Vd(stopped)|%Vd(stopped)>>>
 # Music: the albums' pictures one after another, drawn by the firmware into
 # the viewport labelled slideshow (menu_slideshow.c), under the list's
-# shadow as all of the pane is
+# shadow as all of the pane is; Photos: the photos so, black until the
+# first is read, or with none to come their icon and count
 %Vl(slideshow,110,0,110,176,-)
 # the lists, under the status bar: half the width beside the pane, or a
 # screen that takes it all, which has the Wide Backdrop
@@ -160,9 +161,11 @@
 %xd(shuf)
 %Vl(shufcount,113,137,104,20,1)%Vf(ebeced)
 %ac%ns
-# Photos: four rows of three of them, made at Updating Library
-# (photos_panel.c), and their count under them; without any, their icon over
-# the note and "No Photos"
+# Photos' collage: four rows of three of them, made at Updating Library
+# (photos_panel.c), and their count under them, for Photos' own menu, which
+# on this screen takes the whole width, so unused (the main menu's is the
+# slideshow); without any, their icon over the note and "No Photos", and
+# with no photo to come for the slideshow the icon over their count
 %Vl(collage,110,12,110,132,-)
 %xl(Q,/.rockbox/photos_panel.bmp,0,0)
 %xd(Q)

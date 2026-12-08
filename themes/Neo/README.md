@@ -40,7 +40,7 @@ Neo is calm and airy:
   beside Extras the time in large digits with the date; beside Shuffle Songs
   the shuffle sign with the iPod's name and the number of songs; beside
   Settings the disk's use as a ring in the colour, with the free space and the
-  disk's size; beside Photos, a collage of the photos; beside the others the
+  disk's size; beside Photos the photos as Music's pictures; beside the others the
   song playing, its cover of 96 px in a soft shadow (none in the dark version)
   with its title, artist and album, or without a cover the note; with nothing
   playing the note and the number of songs.
@@ -128,8 +128,7 @@ the charging screen's battery, 111x52, in the firmware. The pane
 is beside the main menu alone, 110 px from column 110 to the screen's right,
 and shows by the row selected: beside Settings the disk's
 use as a ring of 64 px with the free space and the disk's size; beside
-Photos a collage of four rows of three photos, their thumbnails' middle 34
-columns, with their count; beside the others the music, the cover of the
+Photos the photos one after another, as on the Video; beside the others the music, the cover of the
 song playing or to resume at 176 px, its middle 110 columns, or without one
 the note and its caption. Every other list, Music's menu too, takes the screen's width, and
 so does the main menu with Settings > Appearance > Theme > Cover Beside Menu off
@@ -362,7 +361,9 @@ The skins also rely on these names, which the firmware looks for:
 - the main menu's pane, Classic (7G)'s on the Video (`UI_METRIC_PANE_PLAIN_COVER`,
   `.pane_slideshow` in its entry): `%?LP` and the viewport labelled
   `slideshow`, into which `apps/gui/skin_engine/menu_slideshow.c` draws Music's
-  pictures; the viewport labelled `panetime`, the time beside Extras, which
+  and Photos' pictures (beside Photos `%?LP` has three options: the slideshow,
+  the theme's own pane with the icon and count, and Photos' own menu's
+  collages); the viewport labelled `panetime`, the time beside Extras, which
   `apps/gui/skin_engine/pane_clock.c` has drawn again as the minute turns and
   in a full redraw, and left alone in a part update between; the song's cover
   of 96 px loaded with `%Cl`; on the iPod photo a 176 px cover

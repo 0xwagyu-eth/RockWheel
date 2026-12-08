@@ -13,7 +13,7 @@ screen three quarters as high, in smaller fonts and with the same glyphs at
 their own sizes: none of their pictures is scaled but Classic's About Backdrop
 and Disk Fill. The pane is beside the main menu alone and shows by the row
 selected, as on the Video: the disk for Settings (Classic: and for Extras),
-the Photos collage for Photos, the music for the rest. Every other list takes
+the photos one after another for Photos, the music for the rest. Every other list takes
 the screen's width, as on a stock iPod photo, and so does the main menu with
 Settings > Appearance > Theme > Cover Beside Menu off. Classic (5G)'s main
 menu has no pane on either screen, and no Cover Beside Menu. Modern's, Neo's,
