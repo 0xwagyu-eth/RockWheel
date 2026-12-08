@@ -53,6 +53,7 @@
 #include "yesno.h"
 #include "playback.h"
 #include "health_log.h"
+#include "transition.h"
 
 #ifdef HAVE_DISK_STORAGE
 #include "storage.h"
@@ -1634,10 +1635,13 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                                     pv_track_of_row(viewer.selected_track));
                 int ret_val, start_index = current_track->index;
                 /* the song playing: to it, paused or not, rather than from its
-                   start */
+                   start; from Up Next with the slide into Now Playing, as from
+                   Music's lists */
                 if (viewer.moving_track < 0
                     && playlist_callback_playing(viewer.selected_track, &viewer))
                 {
+                    if (!viewer.playlist)
+                        transition_begin(TRANSITION_FORWARD);
                     exit = true;
                     ret = PLAYLIST_VIEWER_OK;
                     break;
@@ -1667,15 +1671,16 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                 }
                 else if (!viewer.playlist)
                 {
-                    /* play new track: the queue goes with it, its rows
-                       read again, the song chosen still selected */
+                    /* a song chosen plays, the queue going with it, and Now
+                       Playing shows it, as from Music's lists (the owner's
+                       decision, 2026-12-07); it comes later than the slide's
+                       usual wait, as from Music */
+                    transition_begin(TRANSITION_FORWARD);
+                    transition_wait(HZ);
                     playlist_start(current_track->index, 0, 0);
-                    update_playlist(true);
-                    viewer.selected_track =
-                        pv_row_of_track(playlist_get_display_index() - 1);
-                    gui_synclist_set_nb_items(&playlist_lists, pv_rows());
-                    gui_synclist_select_item(&playlist_lists,
-                                             viewer.selected_track);
+                    exit = true;
+                    ret = PLAYLIST_VIEWER_OK;
+                    break;
                 }
                 else if (warn_on_pl_erase())
                 {
