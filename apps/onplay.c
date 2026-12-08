@@ -1980,9 +1980,6 @@ static int wps_row(const struct menu_item_ex *item)
                 && !ui_theme_current()->cover_tone)
                 return 0;
 #endif
-            /* a mix is always shuffled */
-            if (item == &wps_shuffle_item && playlist_is_mix())
-                return 0;
             return global_settings.wps_menu_show[wps_rows[i].row];
         }
     }
@@ -2436,16 +2433,71 @@ MENUITEM_FUNCTION_DYNTEXT(sort_by_item, MENU_EXITAFTERTHISMENU,
                           sort_by_do, sort_by_name, NULL, NULL,
                           sort_by_callback, Icon_NOICON);
 
-/* and the menu of a row with no other, as the catalogue's Unsynced: Sort By
-   and Cancel, by the row's name */
+#ifdef HAVE_TAGCACHE
+/* New Playlist, New Smart Playlist and New Folder, at any place of Playlists
+   (tree_catalog_makes()), before Sort By: made where tree_catalog_new()
+   puts them */
+static int catalog_new_callback(int action, const struct menu_item_ex *this_item,
+                                struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action != ACTION_REQUEST_MENUITEM)
+        return action;
+    if (!tree_catalog_makes())
+        return ACTION_EXIT_MENUITEM;
+    tree_catalog_new_shown();
+    return action;
+}
+
+static int catalog_new(int kind)
+{
+    onplay_result = tree_catalog_new(kind) < 0 ? ONPLAY_MAINMENU
+                                               : ONPLAY_RELOAD_DIR;
+    return 0;
+}
+
+static int catalog_new_playlist(void)
+{
+    return catalog_new(CATALOG_NEW_PLAYLIST);
+}
+
+static int catalog_new_smart(void)
+{
+    return catalog_new(CATALOG_NEW_SMART);
+}
+
+static int catalog_new_folder(void)
+{
+    return catalog_new(CATALOG_NEW_FOLDER);
+}
+
+MENUITEM_FUNCTION(catalog_new_playlist_item, 0, ID2P(LANG_NEW_PLAYLIST),
+                  catalog_new_playlist, catalog_new_callback, Icon_NOICON);
+MENUITEM_FUNCTION(catalog_new_smart_item, 0, ID2P(LANG_SMART_NEW),
+                  catalog_new_smart, catalog_new_callback, Icon_NOICON);
+MENUITEM_FUNCTION(catalog_new_folder_item, 0, ID2P(LANG_NEW_FOLDER),
+                  catalog_new_folder, catalog_new_callback, Icon_NOICON);
+#endif
+
+/* and the menu of a row with no other, as the catalogue's Unsynced, or of a
+   place of it with no rows: its New rows, Sort By and Cancel, by the row's
+   name or the place's */
 static char sort_menu_title[MAX_PATH];
 MAKE_ONPLAYMENU(sort_onplay_menu, sort_menu_title, onplay_cancel_callback,
-                Icon_NOICON, &sort_by_item, &cancel_item);
+                Icon_NOICON,
+#ifdef HAVE_TAGCACHE
+                &catalog_new_playlist_item, &catalog_new_smart_item,
+                &catalog_new_folder_item,
+#endif
+                &sort_by_item, &cancel_item);
 
-void onplay_sort_menu(const char *title)
+int onplay_sort_menu(const char *title)
 {
+    onplay_result = ONPLAY_OK;
     strmemccpy(sort_menu_title, title, sizeof(sort_menu_title));
-    do_menu(&sort_onplay_menu, NULL, NULL, false);
+    if (do_menu(&sort_onplay_menu, NULL, NULL, false) == MENU_ATTACHED_USB)
+        return ONPLAY_MAINMENU;
+    return onplay_result;
 }
 
 MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
@@ -2480,6 +2532,11 @@ MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
            &set_backdrop_item,
 #endif
            &add_to_faves_item, &set_as_dir_menu,
+#ifdef HAVE_TAGCACHE
+           /* in Playlists, after the row's own */
+           &catalog_new_playlist_item, &catalog_new_smart_item,
+           &catalog_new_folder_item,
+#endif
            /* the list's order, last before Cancel */
            &sort_by_item,
            &cancel_item,

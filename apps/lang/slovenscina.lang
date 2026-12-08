@@ -24426,6 +24426,34 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_PLAYLISTS_EMPTY_HINT
+  desc: a place of Playlists with nothing in it, as Unsynced at first or an empty folder, in the middle of the screen, wrapped into lines: holding Select there opens the menu with New Playlist, New Smart Playlist and New Folder; as the language says holding Select (LANG_MIXES_ALL_DELETED); short, a few lines on the iPod photo's small screen
+  user: core
+  <source>
+    *: "To make a new playlist or folder, hold Select."
+  </source>
+  <dest>
+    *: "Če želite ustvariti seznam predvajanja ali mapo, pridržite Select."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_NEW_PLAYLIST_HINT
+  desc: a short hint over Playlists the first times one of its places is opened, as LANG_SORT_BY_HINT over other lists: New Playlist (LANG_NEW_PLAYLIST) and Sort By (LANG_SORT_BY) are in the menu that holding the Select button opens; as LANG_SORT_BY_HINT says it
+  user: core
+  <source>
+    *: "New Playlist and Sort By are in the hold-Select menu"
+  </source>
+  <dest>
+    *: "Nov seznam predvajanja in Razvrsti po sta v meniju, ki ga odprete s pridržanjem tipke Select"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
   id: LANG_START_MIX
   desc: a song's menu (a held Select on a song of the lists, Search, Up Next or Cover Flow's songs) and Now Playing's menu: a Smart Mix of songs like it, started from it, as a stock iPod's Start Genius. In the language's word for a mix (LANG_SMART_MIXES)
   user: core

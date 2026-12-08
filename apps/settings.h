@@ -1371,10 +1371,17 @@ struct user_settings
     /* Settings > Playback > After an Album: AFTER_ALBUM_STOP, _RANDOM_MIX
        or _LAST_SONG (after_album.h) */
     int after_album;
+    /* the hint "New Playlist and Sort By are in the hold-Select menu", shown
+       as a place of Playlists is entered (tree.c): how many times so far, up
+       to NEW_PLAYLIST_HINTS, which the first menu with New Playlist sets
+       too */
+    int new_playlist_hints;
 };
 
-/* the times the hint of where Sort By is shows at most (sort_by_hints) */
+/* the times the hint of where Sort By is shows at most (sort_by_hints), and
+   that of New Playlist and Sort By in Playlists (new_playlist_hints) */
 #define SORT_BY_HINTS 3
+#define NEW_PLAYLIST_HINTS 3
 
 /* global settings */
 extern struct user_settings global_settings;

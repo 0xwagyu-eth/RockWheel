@@ -147,13 +147,12 @@ static bool select_playing;
 #endif
 static bool catalog_on_otg; /* the cursor was on it, and goes back there */
 /* The rows of the catalogue before its entries, a kind each: as it's viewed,
-   Unsynced at its top, and New Playlist, New Smart Playlist and New Folder
-   in Unsynced and its folders; as a playlist is picked, New Playlist and New
-   Folder; as a folder is, Move Here and New Folder. Its Sort By is in the
-   menu of a held Select */
+   Unsynced at its top; as a playlist is picked, New Playlist and New Folder;
+   as a folder is, Move Here and New Folder. As it's viewed, its New
+   Playlist, New Smart Playlist and New Folder are in the menu of a held
+   Select, with its Sort By (tree_catalog_new()) */
 enum {
     LEAD_UNSYNCED, LEAD_NEW_PLAYLIST, LEAD_NEW_FOLDER, LEAD_MOVE_HERE,
-    LEAD_NEW_SMART,
 };
 static unsigned char catalog_leads[4];
 static int catalog_lead; /* how many */
@@ -204,7 +203,6 @@ static void catalog_count(void)
     if (*tc.dirfilter != SHOW_M3U || !tc.browse)
         return;
     const unsigned flags = tc.browse->flags;
-    bool makes = false;
     if (flags & BROWSE_ON_THE_GO)
     {
         if (tc.dirlevel == 0 && !catalog_mine)
@@ -213,11 +211,6 @@ static void catalog_count(void)
             catalog_otg = true;
             catalog_otg_empty = otg_empty();
         }
-        else
-            /* only in Unsynced and its folders, where all that isn't
-               the computer's is: none in a folder from Music, at any
-               depth */
-            makes = catalog_mine;
     }
     else if (flags & BROWSE_PICK_FOLDER)
     {
@@ -225,14 +218,9 @@ static void catalog_count(void)
         catalog_leads[catalog_lead++] = LEAD_NEW_FOLDER;
     }
     else if (flags & BROWSE_PICK_PLAYLIST)
-        makes = true;
-    if (makes)
     {
+        /* not New Smart Playlist: a smart one chooses its own songs */
         catalog_leads[catalog_lead++] = LEAD_NEW_PLAYLIST;
-        /* not as one is picked to add songs to: a smart one chooses its
-           own */
-        if (flags & BROWSE_ON_THE_GO)
-            catalog_leads[catalog_lead++] = LEAD_NEW_SMART;
         catalog_leads[catalog_lead++] = LEAD_NEW_FOLDER;
     }
 }
@@ -426,8 +414,6 @@ static const char* tree_get_filename(int selected_item, void *data,
                     return str(LANG_NEW_FOLDER);
                 case LEAD_MOVE_HERE:
                     return str(LANG_MOVE_HERE);
-                case LEAD_NEW_SMART:
-                    return str(LANG_SMART_NEW);
                 default:
                     return str(LANG_NEW_PLAYLIST);
             }
@@ -612,8 +598,8 @@ static void tree_before_draw(struct gui_synclist *list)
 #ifdef HAVE_TAGCACHE
 /* The mark before a row's name in Playlists: a playlist's, On-The-Go's too,
    whatever made it, but a smart one's of its own; and a folder's, On This
-   iPod's too. New Playlist, New Folder and Move Here the theme's own, if
-   any */
+   iPod's too. A picker's New Playlist, New Folder and Move Here the theme's
+   own, if any */
 static int tree_get_mark(int selected_item, void *data)
 {
     struct tree_context *local_tc = (struct tree_context *)data;
@@ -629,8 +615,7 @@ static int tree_get_mark(int selected_item, void *data)
                 return ui_metric(UI_METRIC_MENU_MARKS) ? LINE_MARK_BLANK
                                                        : LINE_MARK_NONE;
             default:
-                /* a plus before New Playlist, New Smart Playlist and New
-                   Folder */
+                /* a plus before New Playlist and New Folder */
                 return ui_metric(UI_METRIC_MENU_MARKS) ? LINE_MARK_PLUS
                                                        : LINE_MARK_NONE;
         }
@@ -769,7 +754,7 @@ static bool tree_has_children(int selected_item, void * data)
 #endif
     if (catalog_otg_row(selected_item))
         return !catalog_otg_empty;
-    /* Unsynced does, even empty: New Playlist is in it */
+    /* Unsynced does, even empty: its playlists are made there */
     if (catalog_lead_row(selected_item))
         return catalog_leads[selected_item] == LEAD_UNSYNCED;
     if (tree_is_group(selected_item, NULL))
@@ -1089,8 +1074,12 @@ static void hint_wait(long ticks)
 /* The hint of where Sort By is, "Sort By is in the hold-Select menu", over a
    list with an order to choose as it's entered, not as it's gone back to
    nor loaded again: SORT_BY_HINTS times at most, none once a menu has shown
-   Sort By (onplay.c). Wide, in lines to be read (splash_wide()), till a key,
-   6 s at most (hint_wait()) */
+   Sort By (onplay.c). In Playlists, where New Playlist went from Unsynced's
+   rows to that menu, "New Playlist and Sort By are in the hold-Select
+   menu", counted on its own so that it shows to those who saw the other
+   too: NEW_PLAYLIST_HINTS times at most, none once a menu has shown New
+   Playlist. Wide, in lines to be read (splash_wide()), till a key, 6 s at
+   most (hint_wait()) */
 static void sort_hint(struct gui_synclist *list, bool id3db)
 {
     static int level = -1, table, extra;
@@ -1105,7 +1094,10 @@ static void sort_hint(struct gui_synclist *list, bool id3db)
     extra = tc.currextra;
     mine = catalog_mine;
     strmemccpy(dir, tc.currdir, sizeof(dir));
-    if (same || back || global_settings.sort_by_hints >= SORT_BY_HINTS)
+    int *const hints = id3db ? &global_settings.sort_by_hints
+                             : &global_settings.new_playlist_hints;
+    if (same || back
+        || *hints >= (id3db ? SORT_BY_HINTS : NEW_PLAYLIST_HINTS))
         return;
 #ifdef HAVE_TAGCACHE
     if (id3db ? !tagtree_sort_setting(&tc) : !catalog_viewed())
@@ -1114,9 +1106,9 @@ static void sort_hint(struct gui_synclist *list, bool id3db)
     if (!catalog_viewed())
         return;
 #endif
-    global_settings.sort_by_hints++;
+    (*hints)++;
     settings_save();
-    splash_wide(ID2P(LANG_SORT_BY_HINT));
+    splash_wide(id3db ? ID2P(LANG_SORT_BY_HINT) : ID2P(LANG_NEW_PLAYLIST_HINT));
     hint_wait(6 * HZ);
     gui_synclist_draw(list);
 }
@@ -1325,7 +1317,11 @@ static int update_dir(void)
 #ifdef HAVE_TAGCACHE
     gui_synclist_set_playing_callback(list, id3db ? tree_is_playing : NULL);
     gui_synclist_set_explicit_callback(list, id3db ? tree_is_explicit : NULL);
-    gui_synclist_set_empty_text(list, id3db ? tagtree_empty_text(&tc) : NULL);
+    /* and a place of Playlists with nothing in it, as Unsynced at first:
+       how to make something there (tree_catalog_new()) */
+    gui_synclist_set_empty_text(list, id3db ? tagtree_empty_text(&tc)
+                                      : catalog_viewed() ?
+                                        ID2P(LANG_PLAYLISTS_EMPTY_HINT) : NULL);
     /* as wide as the list's years or numbers need, if it has them */
     const int lead_digits = id3db ? tagtree_lead_digits(&tc) : 0;
     gui_synclist_set_lead_callback(list, lead_digits ? tree_get_lead : NULL,
@@ -1358,8 +1354,12 @@ static int update_dir(void)
     /* in Music's lists, not the catalogue's of playlists, new first */
     gui_synclist_set_initial_callback(list, id3db ? tree_get_initial : NULL);
     list->initial_steps = !tc.dirfull;
-    /* in the catalogue, not in the file browser showing playlists */
-    gui_synclist_set_mark_callback(list, catalog_lead ? tree_get_mark
+    /* in the catalogue, not in the file browser showing playlists: at its
+       top, in Unsynced and its folders, and as one is picked */
+    gui_synclist_set_mark_callback(list,
+                                   catalog_lead
+                                   || (catalog_mine && catalog_viewed()) ?
+                                     tree_get_mark
                                    : id3db && tagtree_rows_states(&tc) ?
                                      tree_get_state
                                    : id3db && ui_metric(UI_METRIC_MENU_MARKS)
@@ -1611,20 +1611,84 @@ void tree_select_after_reload(const char *path)
 /* one of the menus a held Select opens on a row of the list open */
 static bool sort_menu_open;
 
+/* The rows of a held Select's menu at any place of Playlists, after the
+   row's own and before Sort By: New Playlist, New Smart Playlist and New
+   Folder (smart-mix-s4b, the owner's decision, 2026-12-06) */
+bool tree_catalog_makes(void)
+{
+    return catalog_viewed();
+}
+
+/* and once a menu has shown them, the hint of where they are no more
+   (sort_hint()) */
+void tree_catalog_new_shown(void)
+{
+    if (global_settings.new_playlist_hints < NEW_PLAYLIST_HINTS)
+    {
+        global_settings.new_playlist_hints = NEW_PLAYLIST_HINTS;
+        settings_save();
+    }
+}
+
+/* One of them chosen: in Unsynced and its folders, where the menu was
+   opened, the cursor then on it. From the top or a folder from the
+   computer, in Unsynced, which has all the iPod's own: a playlist in the
+   folder of Unsynced chosen with the picker Add to Playlist makes one with
+   (ip_new_playlist_picked()), a smart playlist or a folder at Unsynced's
+   top, as nothing chooses a folder for those. 1 made, 0 not, -1 for USB */
+int tree_catalog_new(int kind)
+{
+    char made[MAX_PATH], top[MAX_PATH];
+    const char *dir = tc.currdir;
+    int r;
+    if (!catalog_mine && kind == CATALOG_NEW_PLAYLIST)
+    {
+        /* the picker open on its New Playlist, what it's opened for */
+        catalog_select = LEAD_NEW_PLAYLIST;
+        r = ip_new_playlist_picked(made, sizeof(made));
+        catalog_select = -1;
+    }
+    else
+    {
+        if (!catalog_mine)
+        {
+            /* the catalogue's top folder, without a separator at its end */
+            if (!catalog_directory_name(top, sizeof(top)))
+                return 0;
+            size_t n = strlen(top);
+            while (n > 1 && top[n - 1] == '/')
+                top[--n] = '\0';
+            dir = top;
+        }
+        r = kind == CATALOG_NEW_FOLDER ? ip_new_folder(dir, made, sizeof(made))
+            : kind == CATALOG_NEW_SMART ? smart_editor_new(dir, made, sizeof(made))
+            : ip_new_playlist(dir, made, sizeof(made));
+    }
+    /* the screen of the name, or the picker, was over the list */
+    if (r > 0 && catalog_mine)
+        tree_select_after_reload(made);
+    else
+        reload_dir = true;
+    return r;
+}
+
 /* A held Select on a folder of the catalogue the iPod may change: Rename
    and Delete. False for USB. */
 static bool catalog_folder_menu(const char *path, const char *name)
 {
-    /* and the catalogue's Sort By, then Cancel last, as the other menus a
-       held Select opens. Select on Sort By switches it, the menu open again
-       on it */
+    /* then the place's New rows and the catalogue's Sort By, Cancel last,
+       as the other menus a held Select opens. Select on Sort By switches it,
+       the menu open again on it */
     static char sort_row[64];
     MENUITEM_STRINGLIST(folder_menu, ID2P(LANG_ONPLAY_MENU_TITLE),
                         onplay_cancel_callback,
-                        ID2P(LANG_RENAME), ID2P(LANG_DELETE), sort_row,
+                        ID2P(LANG_RENAME), ID2P(LANG_DELETE),
+                        ID2P(LANG_NEW_PLAYLIST), ID2P(LANG_SMART_NEW),
+                        ID2P(LANG_NEW_FOLDER), sort_row,
                         ID2P(LANG_CANCEL_0));
     char done[MAX_PATH];
     int r = 0, choice, selected = 0;
+    tree_catalog_new_shown();
     sort_menu_open = true;
     do
     {
@@ -1632,7 +1696,7 @@ static bool catalog_folder_menu(const char *path, const char *name)
                  tree_sort_value());
         choice = do_menu(&folder_menu, &selected, NULL, false);
     }
-    while (choice == 2 && onplay_sort_next());
+    while (choice == 5 && onplay_sort_next());
     sort_menu_open = false;
     switch (choice)
     {
@@ -1643,6 +1707,15 @@ static bool catalog_folder_menu(const char *path, const char *name)
             break;
         case 1:
             r = ip_delete(path, name);
+            break;
+        case 2:
+            r = tree_catalog_new(CATALOG_NEW_PLAYLIST);
+            break;
+        case 3:
+            r = tree_catalog_new(CATALOG_NEW_SMART);
+            break;
+        case 4:
+            r = tree_catalog_new(CATALOG_NEW_FOLDER);
             break;
         case MENU_ATTACHED_USB:
             r = -1;
@@ -1780,12 +1853,14 @@ static bool sort_hotkey(void)
 #endif
 
 /* The catalogue's row with no menu of its own, Unsynced, On-The-Go or a
-   folder from the computer: Sort By and Cancel, by the row's name */
-static void catalog_sort_menu(const char *name)
+   folder from the computer, and a place of it with no rows: the New rows,
+   Sort By and Cancel, by the row's name or the place's. False for USB */
+static bool catalog_sort_menu(const char *name)
 {
     sort_menu_open = true;
-    onplay_sort_menu(name);
+    const int r = onplay_sort_menu(name);
     sort_menu_open = false;
+    return r != ONPLAY_MAINMENU;
 }
 
 /* Play on the selected row plays it, as on a stock iPod (Apple's guide:
@@ -1863,8 +1938,9 @@ static int dirbrowse(void)
     if (numentries == -1)
         return exit_to_new_screen(GO_TO_PREVIOUS);  /* currdir is not a directory */
 
+    /* not a place of Playlists, which says how to make something there */
     if (*tc.dirfilter > NUM_FILTER_MODES && numentries==0 && !catalog_otg
-        && !catalog_lead)
+        && !catalog_lead && !catalog_viewed())
     {
         splash(HZ*2, *tc.dirfilter == SHOW_M3U ?
                      ID2P(LANG_CATALOG_NO_PLAYLISTS) : ID2P(LANG_NO_FILES));
@@ -2028,8 +2104,6 @@ static int dirbrowse(void)
                     default:
                         r = lead == LEAD_NEW_FOLDER ?
                             ip_new_folder(currdir, made, sizeof(made))
-                            : lead == LEAD_NEW_SMART ?
-                            smart_editor_new(currdir, made, sizeof(made))
                             : ip_new_playlist(currdir, made, sizeof(made));
                         if (r < 0)
                             return exit_to_new_screen(GO_TO_ROOT);
@@ -2052,10 +2126,12 @@ static int dirbrowse(void)
                         break;
                 }
             }
-            /* a held Select on one of the catalogue viewed: its Sort By */
-            if (button == ACTION_STD_CONTEXT && catalog_viewed())
-                catalog_sort_menu(tree_get_filename(lead_row, &tc, buf,
-                                                    sizeof(buf)));
+            /* a held Select on one of the catalogue viewed: its New rows and
+               Sort By */
+            if (button == ACTION_STD_CONTEXT && catalog_viewed()
+                && !catalog_sort_menu(tree_get_filename(lead_row, &tc, buf,
+                                                        sizeof(buf))))
+                return exit_to_new_screen(GO_TO_ROOT);
             /* Menu, Play, USB and the rest as on any row */
             if (button == ACTION_STD_OK || button == ACTION_STD_CONTEXT
 #ifdef HAVE_HOTKEY
@@ -2079,8 +2155,9 @@ static int dirbrowse(void)
                 return exit_to_new_screen(GO_TO_PREVIOUS);
             }
 #ifdef HAVE_TAGCACHE
-            if (button == ACTION_STD_CONTEXT && catalog_viewed())
-                catalog_sort_menu(str(LANG_ON_THE_GO));
+            if (button == ACTION_STD_CONTEXT && catalog_viewed()
+                && !catalog_sort_menu(str(LANG_ON_THE_GO)))
+                return exit_to_new_screen(GO_TO_ROOT);
 #endif
             if (button == ACTION_STD_OK || button == ACTION_STD_CONTEXT
 #ifdef HAVE_HOTKEY
@@ -2285,11 +2362,23 @@ static int dirbrowse(void)
                         if (!catalog_folder_menu(buf, name))
                             return exit_to_new_screen(GO_TO_ROOT);
                     }
-                    else if (catalog_viewed())
-                        catalog_sort_menu(name);
+                    else if (catalog_viewed() && !catalog_sort_menu(name))
+                        return exit_to_new_screen(GO_TO_ROOT);
 #endif
                     break;
                 }
+#ifdef HAVE_TAGCACHE
+                /* a place of Playlists with no rows, as Unsynced or a folder
+                   with nothing in it yet: the menu of the place, with no row,
+                   by its name as its title has it */
+                if (!numentries && !hotkey && catalog_viewed())
+                {
+                    if (!catalog_sort_menu(tree_lists.title))
+                        return exit_to_new_screen(GO_TO_ROOT);
+                    restore = do_restore_display;
+                    break;
+                }
+#endif
 
                 /* the menu's Sort By of the list's order, while it's open */
                 sort_menu_open = !hotkey;

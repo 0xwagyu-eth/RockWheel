@@ -1248,9 +1248,10 @@ static void shuffle_playlist_callback(int mode)
     {
         /* a show's episodes and a book's parts stay in order; a list in
            the mode's order already, as one just started by it, stays as it
-           is */
+           is. A Smart Mix, shuffled whatever the mode, is shuffled again
+           by any change, Off's too (the owner's decision, 2026-12-06) */
         const int order = playlist_shuffle_order(mode);
-        if (order != playlist->shuffled
+        if ((order != playlist->shuffled || playlist_is_mix())
             && (order == SHUFFLE_OFF || !tagtree_queue_in_order()))
             playlist_reorder(order);
     }
@@ -3317,6 +3318,9 @@ const struct settings_list settings[] = {
     /* the hint of where Sort By is, how many times it showed: no row */
     INT_SETTING(0, sort_by_hints, -1, 0, "sort by hints", UNIT_INT, 0,
                 SORT_BY_HINTS, 1, NULL, NULL, NULL),
+    /* and of New Playlist and Sort By in Playlists */
+    INT_SETTING(0, new_playlist_hints, -1, 0, "new playlist hints", UNIT_INT,
+                0, NEW_PLAYLIST_HINTS, 1, NULL, NULL, NULL),
     OFFON_SETTING(0, list_scrollbar, LANG_LIST_SCROLLBAR, true,
                   "list scrollbar", NULL),
     /* Classic (7G)'s Scrollbar: the kind of its bar, which has no row of its

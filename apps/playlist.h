@@ -48,8 +48,9 @@
 #define PLAYLIST_FLAG_ALBUM    (1u << 2)
 /* a Smart Mix (smart_mix.c): always shuffled by songs, each artist's spread,
    whatever Shuffle says; at the end of a round, but with Repeat One,
-   shuffled again and played on (playlist_next()). In the F: lines too: a
-   firmware of before keeps it and plays the list to its end */
+   shuffled again and played on (playlist_next()), and shuffled again as
+   Shuffle is changed while it plays (playlist_reorder()). In the F: lines
+   too: a firmware of before keeps it and plays the list to its end */
 #define PLAYLIST_FLAG_MIX      (1u << 3)
 
 enum playlist_command {
@@ -293,7 +294,8 @@ int playlist_shuffle_order(int mode);
 int playlist_shuffle_shown(void);
 /* the list playing put in the order a Shuffle mode gives it
    (playlist_shuffle_order()), the track playing kept: sorted, its songs
-   shuffled or its albums */
+   shuffled or its albums; a Smart Mix's songs shuffled again, whatever the
+   mode */
 void playlist_reorder(int mode);
 /* With the music stopped and the playlist just resumed, all its names to be
    read: the track to resume gone, as over USB, the next one still there

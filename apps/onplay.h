@@ -119,9 +119,12 @@ int get_onplay_context(void);
    opened in (tree_sort_setting()), said if the menus are; the list in it as
    it's loaded again (tree_sort_chosen()). False for a list without one */
 bool onplay_sort_next(void);
-/* a menu of Sort By and Cancel alone, for a row of such a list with no menu
-   of its own; title its name */
-void onplay_sort_menu(const char *title);
+/* a menu of Sort By and Cancel, for a row of such a list with no menu of its
+   own or a place of it with no rows, in Playlists its New rows before them
+   (tree_catalog_makes()); title the row's name or the place's.
+   ONPLAY_MAINMENU for USB, ONPLAY_RELOAD_DIR once something was made or the
+   order changed, else ONPLAY_OK */
+int onplay_sort_menu(const char *title);
 
 /* needed for the playlist viewer.. eventually clean this up */
 void onplay_show_playlist_cat_menu(const char* track_name, int attr,

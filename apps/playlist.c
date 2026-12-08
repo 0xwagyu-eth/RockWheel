@@ -6158,14 +6158,12 @@ void playlist_reorder(int mode)
 {
     struct playlist_info *playlist = &current_playlist;
 
-    /* a mix stays shuffled: Shuffle changed doesn't order it */
-    if (playlist->flags & PLAYLIST_FLAG_MIX)
-        return;
-
     dc_thread_stop(playlist);
     playlist_write_lock(playlist);
 
     check_control(playlist);
+    /* a mix by songs, shuffled again, whatever the mode: never put back in
+       order */
     mode = playlist_shuffle_order(mode);
 
     /* its lines, the order's too, synced once after them all */

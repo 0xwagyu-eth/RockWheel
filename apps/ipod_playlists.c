@@ -927,7 +927,18 @@ static bool own_only(char *name, int attr, struct tree_context *tc)
            && ((attr & ATTR_DIRECTORY) || !smart_own_is(path));
 }
 
-int ip_pick_playlist(char *picked, size_t size)
+/* and of them the folders alone, for a playlist made in one */
+static bool own_folders(char *name, int attr, struct tree_context *tc)
+{
+    return (attr & ATTR_DIRECTORY) && own_only(name, attr, tc);
+}
+
+/* the picker of a playlist, its New Playlist and New Folder before the rows
+   that show, under the phrase of title: 1 picked or made, 0 none, -1 for
+   USB */
+static int pick(char *picked, size_t size,
+                bool (*show)(char *name, int attr, struct tree_context *tc),
+                int title)
 {
     char root[MAX_PATH];
     if (!catalog_directory_name(root, sizeof(root)))
@@ -936,8 +947,8 @@ int ip_pick_playlist(char *picked, size_t size)
     struct browse_context browse = {
         .dirfilter = SHOW_M3U,
         .flags = BROWSE_SELECTONLY | BROWSE_NO_CONTEXT_MENU | BROWSE_PICK_PLAYLIST,
-        .callback_show_item = own_only,
-        .title = str(LANG_PLAYLISTS),
+        .callback_show_item = show,
+        .title = str(title),
         .icon = Icon_Playlist,
         .root = root,
         .buf = picked,
@@ -946,4 +957,14 @@ int ip_pick_playlist(char *picked, size_t size)
     if (rockbox_browse(&browse) == GO_TO_ROOT)
         return -1;
     return (browse.flags & BROWSE_SELECTED) && picked[0] ? 1 : 0;
+}
+
+int ip_pick_playlist(char *picked, size_t size)
+{
+    return pick(picked, size, own_only, LANG_PLAYLISTS);
+}
+
+int ip_new_playlist_picked(char *made, size_t size)
+{
+    return pick(made, size, own_folders, LANG_UNSYNCED);
 }

@@ -80,5 +80,9 @@ bool ip_add_selection(const char *target);
 /* One of the catalogue's made on the iPod, or a new one, picked: 1, 0 if
    none was, -1 for USB or the main menu */
 int ip_pick_playlist(char *picked, size_t size);
+/* A new one made in Unsynced, at its top or in a folder of it chosen with
+   that picker, of its folders alone: 1, 0 if none was, -1 for USB or the
+   main menu */
+int ip_new_playlist_picked(char *made, size_t size);
 
 #endif /* _IPOD_PLAYLISTS_H_ */
