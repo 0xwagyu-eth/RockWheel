@@ -25,8 +25,8 @@
    Forgotten Favourites (songs played 3 times or more, the last time more
    than 90 days ago), made and shown only with the clock set, and Never
    Played; then the library's largest genres, genre families and decades, 8
-   at most; each of 50 songs or more. A mix deleted on its page stays
-   deleted, by what it is of, until Restore Smart Mixes brings every one
+   at most; each of 50 songs or more. A mix hidden on its page stays
+   hidden, by what it is of, until Restore Hidden Mixes brings every one
    back (smart_mixes_deleted.dat); smart playlists stay in Playlists. A mix
    plays its songs shuffled, each artist's spread, in endless rounds
    (PLAYLIST_FLAG_MIX). The rows and their collages are made at Updating
@@ -44,8 +44,8 @@ int smart_mix_screen(void);
 void smart_mix_open_at_playing(void);
 /* the music playing, paused or stopped to resume is a mix started here, or
    one of a song's (song_mix.c); and one the screen has a page for, which
-   Playing From goes to: of a kind it lists, not deleted, and Forgotten
-   Favourites only with the clock set. One deleted plays on without */
+   Playing From goes to: of a kind it lists, not hidden, and Forgotten
+   Favourites only with the clock set. One hidden plays on without */
 bool smart_mix_playing(void);
 bool smart_mix_playing_listed(void);
 /* For a song's mix: before its file is written into the lists' free slot,
@@ -64,7 +64,7 @@ void smart_mix_resume(void);
 /* After an Album's Random Mix (after_album.c), the music stopped: one of
    the screen's kind of mixes drawn at random, each as likely, and started,
    unseen, its record as the screen's own; without the plugin buffer, which
-   Cover Flow may hold. None deleted. The screen's rows, if they're of the
+   Cover Flow may hold. None hidden. The screen's rows, if they're of the
    library as it is, the kinds of plays among them as its pages have them
    (Forgotten Favourites only with the clock set), its songs from the table
    if it is; else, without the kinds of plays, the library's largest

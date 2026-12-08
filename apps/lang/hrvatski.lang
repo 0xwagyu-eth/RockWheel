@@ -24316,28 +24316,42 @@
   </voice>
 </phrase>
 <phrase>
-  id: LANG_RESTORE_SMART_MIXES
-  desc: a row of the menu of Select held on Music > Smart Mixes while one of the mixes is deleted: every deleted mix comes back at once; in the language's word for Smart Mixes (LANG_SMART_MIXES)
+  id: LANG_HIDE
+  desc: a row of the menu of Select held on a page of Music > Smart Mixes: the page's mix leaves the pages and After an Album's Random Mix at once, with no question, until Restore Hidden Mixes (LANG_RESTORE_HIDDEN_MIXES) brings it back; the language's word for hiding, not deleting; short, as a menu row
   user: core
   <source>
-    *: "Restore Smart Mixes"
+    *: "Hide"
   </source>
   <dest>
-    *: "Vrati pametne mikseve"
+    *: "Sakrij"
   </dest>
   <voice>
     *: ""
   </voice>
 </phrase>
 <phrase>
-  id: LANG_MIXES_ALL_DELETED
-  desc: Music > Smart Mixes when the user deleted every mix, in the middle of the screen, wrapped into lines: how to get them back (Select held opens the menu with Restore Smart Mixes, LANG_RESTORE_SMART_MIXES); in the language's word for Smart Mixes (LANG_SMART_MIXES) and for holding Select (LANG_MINESWEEPER_HELP_SELECT); short, a few lines on the iPod photo's small screen
+  id: LANG_RESTORE_HIDDEN_MIXES
+  desc: a row of the menu of Select held on Music > Smart Mixes while one of the mixes is hidden (LANG_HIDE): every hidden mix comes back at once; in the language's words for hidden (LANG_HIDE) and for a mix (LANG_SMART_MIXES)
   user: core
   <source>
-    *: "You deleted all Smart Mixes. To get them back, hold Select."
+    *: "Restore Hidden Mixes"
   </source>
   <dest>
-    *: "Obrisali ste sve pametne mikseve. Da ih vratite, držite Select."
+    *: "Vrati skrivene mikseve"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MIXES_ALL_HIDDEN
+  desc: Music > Smart Mixes when the user hid every mix (LANG_HIDE), in the middle of the screen, wrapped into lines: how to get them back (Select held opens the menu with Restore Hidden Mixes, LANG_RESTORE_HIDDEN_MIXES); in the language's word for Smart Mixes (LANG_SMART_MIXES) and for holding Select (LANG_MINESWEEPER_HELP_SELECT); short, a few lines on the iPod photo's small screen
+  user: core
+  <source>
+    *: "You hid all Smart Mixes. To get them back, hold Select."
+  </source>
+  <dest>
+    *: "Sakrili ste sve pametne mikseve. Da ih vratite, držite Select."
   </dest>
   <voice>
     *: ""
@@ -24345,7 +24359,7 @@
 </phrase>
 <phrase>
   id: LANG_PLAYLISTS_EMPTY_HINT
-  desc: a place of Playlists with nothing in it, as Unsynced at first or an empty folder, in the middle of the screen, wrapped into lines: holding Select there opens the menu with New Playlist, New Smart Playlist and New Folder; as the language says holding Select (LANG_MIXES_ALL_DELETED); short, a few lines on the iPod photo's small screen
+  desc: a place of Playlists with nothing in it, as Unsynced at first or an empty folder, in the middle of the screen, wrapped into lines: holding Select there opens the menu with New Playlist, New Smart Playlist and New Folder; as the language says holding Select (LANG_MIXES_ALL_HIDDEN); short, a few lines on the iPod photo's small screen
   user: core
   <source>
     *: "To make a new playlist or folder, hold Select."

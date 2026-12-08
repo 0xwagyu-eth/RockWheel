@@ -25,7 +25,7 @@
    its own (PLAYLIST_FLAG_ALBUM) once it has played to its end with Repeat
    Off. The music stops there as ever; then, on the screen's thread, a
    Smart Mix starts afresh, unseen, Now Playing staying on it if it was
-   showing: one of Smart Mixes' drawn at random, none deleted
+   showing: one of Smart Mixes' drawn at random, none hidden
    (smart_mix_random()), or a mix of the album's last song
    (song_mix.c), which comes at its first round's end or near it. None to
    start, the music stays stopped. */

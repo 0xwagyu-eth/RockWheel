@@ -399,7 +399,7 @@ static bool clock_set(void)
 
 static bool hidden_is(int kind, unsigned value, const char *name);
 
-/* and with a page: one deleted plays on, no page shows it, nor one of
+/* and with a page: one hidden plays on, no page shows it, nor one of
    Forgotten Favourites without the clock */
 bool smart_mix_playing_listed(void)
 {
@@ -421,17 +421,18 @@ void smart_mix_song_made(const char *conditions)
     record_write(&m, conditions);
 }
 
-/** The mixes deleted **/
+/** The mixes hidden **/
 
-/* A mix's page's Delete (the owner's decision, 2026-12-06): its kind and
-   what it's of, in a file of SM_HIDDEN_MAX at most, which no Updating
-   Library touches, so that it stays deleted across library changes, a
-   genre or a family by its name, which a new genre table may number
-   otherwise, and a decade by its first year. Its row stays among the
-   rows, which the next largest doesn't take the place of; the pages and a
-   Random Mix leave it out. Restore Smart Mixes empties it. Read into a
-   static at Updating Library's end and as a page or a Random Mix first
-   needs it, written by those two on the UI's thread */
+/* A mix's page's Hide (the owner's decisions, 2026-12-06 and 2026-12-07):
+   its kind and what it's of, in a file of SM_HIDDEN_MAX at most, which no
+   Updating Library touches, so that it stays hidden across library
+   changes, a genre or a family by its name, which a new genre table may
+   number otherwise, and a decade by its first year. Its row stays among
+   the rows, which the next largest doesn't take the place of; the pages
+   and a Random Mix leave it out. Restore Hidden Mixes empties it. Read
+   into a static at Updating Library's end and as a page or a Random Mix
+   first needs it, written by those two on the UI's thread. The file keeps
+   the name it had when the item was Delete, which iPods already have */
 #define HIDDEN_FILE   ROCKBOX_DIR "/smart_mixes_deleted.dat"
 #define HIDDEN_MAGIC  0x534d4431 /* "SMD1" */
 #define SM_HIDDEN_MAX 32
@@ -501,7 +502,7 @@ static bool hidden_is(int kind, unsigned value, const char *name)
     return false;
 }
 
-/* one more deleted, the first deleted forgotten for it if they're as many
+/* one more hidden, the first hidden forgotten for it if they're as many
    as the file holds: false if it couldn't be written, the list then as it
    was */
 static bool hidden_add(int kind, unsigned value, const char *name)
@@ -539,7 +540,7 @@ static bool row_hidden(int row)
     return hidden_is(m->kind, m->value, mix_source(row));
 }
 
-/* a row with a page, and drawn for After an Album: not deleted, and
+/* a row with a page, and drawn for After an Album: not hidden, and
    Forgotten Favourites only with the clock set (clock_set()) */
 static bool row_open(int row)
 {
@@ -547,8 +548,8 @@ static bool row_open(int row)
            && (mix_at(row)->kind != MIX_FORGOTTEN || clock_set());
 }
 
-/* some row deleted, which Restore Smart Mixes brings back */
-static bool rows_deleted(void)
+/* some row hidden, which Restore Hidden Mixes brings back */
+static bool any_row_hidden(void)
 {
     for (int row = 0; row < mix_count(); row++)
     {
@@ -801,7 +802,7 @@ static int kind_of_pick(int by)
    draw (smart_mix_random()) takes the rows when they're of the library as
    it is; else it counts in the playlist's room, takes those it passes, and
    leaves out the genres and families when that is short. A mix the user
-   deleted isn't left out here but where the rows are shown and drawn
+   hid isn't left out here but where the rows are shown and drawn
    (hidden_is()): the rows keep it, so that the next largest doesn't take
    its place (the owner's decision, 2026-12-06) */
 static bool auto_listed(const struct auto_pick *p)
@@ -1021,7 +1022,7 @@ static bool in_field(const char *s, size_t size)
 
 bool smart_mixes_load(void)
 {
-    /* and the mixes deleted, as the file has them now */
+    /* and the mixes hidden, as the file has them now */
     hidden_load(true);
     if (table_current())
         return true;
@@ -1825,7 +1826,7 @@ bool smart_mix_random(void)
     }
     /* one that makes no mix, as a kind of plays' whose songs are chosen by
        the plays as they are now, none of them left, passed over for another
-       of the rest; none at all if every one is deleted */
+       of the rest; none at all if every one is hidden */
     int tried[SM_ROWS];
     for (int n = 0; n < SM_ROWS; n++)
     {
@@ -1890,7 +1891,7 @@ void smart_mix_open_at_playing(void)
 }
 
 /* a screen's loop's "none yet", and its pages to be made again after a
-   Delete or a Restore: some GO_TO_ values are negative */
+   Hide or a Restore: some GO_TO_ values are negative */
 #define SM_STAY  (GO_TO_PREVIOUS_MUSIC - 100)
 #define SM_AGAIN (GO_TO_PREVIOUS_MUSIC - 101)
 
@@ -1908,7 +1909,7 @@ static int choose(int row)
     return start_mix(row) ? GO_TO_WPS : SM_STAY;
 }
 
-/* the rows not deleted, in their order, Forgotten Favourites' only with
+/* the rows not hidden, in their order, Forgotten Favourites' only with
    the clock set (row_open()): a page each */
 static struct {
     int count;
@@ -1941,30 +1942,24 @@ static bool page_playing(int page)
     return audio_status() && pages.row[page] == playing_row();
 }
 
-/* The menu of Select held: on a page Delete, asked as a playlist's Delete
-   is, under the mix's name, Cancel selected; and Restore Smart Mixes while
-   one of the rows is deleted, on the page with none left too, which brings
-   all of them back at once. Not in Settings (the owner's decisions,
-   2026-12-06) */
+/* The menu of Select held: on a page Hide, with no question, as Restore
+   Hidden Mixes undoes it; and Restore Hidden Mixes while one of the rows
+   is hidden, on the page with none left too, which brings all of them back
+   at once. Not in Settings (the owner's decisions, 2026-12-06 and
+   2026-12-07) */
 static char menu_title[MAX_PATH];
 /* the row of the page it was opened on, -1 for none */
 static int menu_row;
 /* SM_STAY, SM_AGAIN or GO_TO_ROOT */
 static int menu_result;
 
-static int mix_delete(void)
+static int mix_hide(void)
 {
-    const int choice = confirm_option(menu_title,
-                                      (const unsigned char *)str(LANG_DELETE), -1);
-    if (choice < 0)
-        menu_result = GO_TO_ROOT;
-    if (choice <= 0)
-        return 0;
     const struct mix *m = mix_at(menu_row);
     if (!hidden_add(m->kind, m->value, mix_source(menu_row)))
         splash(HZ * 2, ID2P(LANG_FAILED));
     menu_result = SM_AGAIN;
-    return 0;
+    return 1;
 }
 
 static int mixes_restore(void)
@@ -1982,13 +1977,13 @@ static int mixes_restore(void)
 
 static int menu_item_shown(int action, const struct menu_item_ex *this_item,
                            struct gui_synclist *this_list);
-/* Delete leads on to its question, after which the menu goes, as the rows'
-   menus go after an item; Restore is done at once, and the menu with it */
-MENUITEM_FUNCTION(smart_mix_delete_item, 0, ID2P(LANG_DELETE),
-                  mix_delete, menu_item_shown, Icon_NOICON);
+/* each done at once, and the menu with it */
+MENUITEM_FUNCTION(smart_mix_hide_item,
+                  MENU_EXITAFTERTHISMENU | MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_HIDE), mix_hide, menu_item_shown, Icon_NOICON);
 MENUITEM_FUNCTION(smart_mix_restore_item,
                   MENU_EXITAFTERTHISMENU | MENU_FUNC_CHECK_RETVAL,
-                  ID2P(LANG_RESTORE_SMART_MIXES),
+                  ID2P(LANG_RESTORE_HIDDEN_MIXES),
                   mixes_restore, menu_item_shown, Icon_NOICON);
 static int menu_item_shown(int action, const struct menu_item_ex *this_item,
                            struct gui_synclist *this_list)
@@ -1996,12 +1991,12 @@ static int menu_item_shown(int action, const struct menu_item_ex *this_item,
     (void)this_list;
     if (action != ACTION_REQUEST_MENUITEM)
         return action;
-    const bool shown = this_item == &smart_mix_delete_item
-                       ? menu_row >= 0 : rows_deleted();
+    const bool shown = this_item == &smart_mix_hide_item
+                       ? menu_row >= 0 : any_row_hidden();
     return shown ? action : ACTION_EXIT_MENUITEM;
 }
 static const struct menu_item_ex *smart_mix_menu_items[] = {
-    &smart_mix_delete_item, &smart_mix_restore_item,
+    &smart_mix_hide_item, &smart_mix_restore_item,
 };
 static const struct menu_callback_with_desc smart_mix_menu_desc = {
     NULL, (unsigned char *)menu_title, Icon_NOICON,
@@ -2627,7 +2622,7 @@ static const char *no_name(int row, void *data, char *buf, size_t size)
 }
 
 /* No page: how to get one, as stock's Genius Mixes says, or, those there
-   are deleted, how to get them back, in every theme as a list's own words.
+   are hidden, how to get them back, in every theme as a list's own words.
    Forgotten Favourites without the clock is neither, its page waiting for
    it (row_open()) */
 static int empty_screen(void)
@@ -2636,9 +2631,9 @@ static int empty_screen(void)
     gui_synclist_init(&list, no_name, NULL, false, 1, NULL);
     gui_synclist_set_title(&list, str(LANG_SMART_MIXES), Icon_NOICON);
     gui_synclist_set_icon_callback(&list, NULL);
-    const bool deleted = rows_deleted();
-    gui_synclist_set_empty_text(&list, deleted ? ID2P(LANG_MIXES_ALL_DELETED)
-                                               : ID2P(LANG_MIXES_HOW));
+    const bool hidden_some = any_row_hidden();
+    gui_synclist_set_empty_text(&list, hidden_some ? ID2P(LANG_MIXES_ALL_HIDDEN)
+                                                   : ID2P(LANG_MIXES_HOW));
     gui_synclist_set_nb_items(&list, 0);
     int ret = SM_STAY;
     bool redraw = true;
@@ -2655,7 +2650,7 @@ static int empty_screen(void)
         switch (action)
         {
             case ACTION_STD_CONTEXT:
-                if (deleted)
+                if (hidden_some)
                 {
                     ret = page_menu(-1);
                     redraw = true;
@@ -2694,7 +2689,7 @@ int smart_mix_screen(void)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_DATABASEBROWSER);
     const bool waited = make_rows();
-    /* the mixes deleted as the file has them now */
+    /* the mixes hidden as the file has them now */
     hidden_load(true);
     int row = MIN(last_row, mix_count() - 1);
     if (open_at_playing)
@@ -2710,7 +2705,7 @@ int smart_mix_screen(void)
     int ret = SM_AGAIN;
     while (ret == SM_AGAIN)
     {
-        /* after a Delete the next takes its place, or the one before it;
+        /* after a Hide the next takes its place, or the one before it;
            after a Restore the one shown stays */
         pages_make();
         if (pages.count > 0)
