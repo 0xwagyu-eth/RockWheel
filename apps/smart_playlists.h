@@ -169,6 +169,20 @@ bool smart_library_counts(char *buf, size_t size, int least,
                                        const char *name, int songs,
                                        void *data),
                           void *data);
+/* Smart Mixes' table (smart_mix.c), right after smart_library_counts()
+   through the same buf, from what it read: each song of music by the rows
+   whose lines of conditions it meets, rows of genre= , family= and years=
+   alone, as smart_choose_songs() would choose them, bit r of masks[idx] for
+   lines[r], every one of the entries' bytes set; and the songs of each in
+   counts[r], each row's first LP_MAX by the database's order alone, as a
+   choice takes them, -1 for one it can't choose by. Its scratch in room, of
+   smart_rows_room() bytes. False if it can't tell */
+#define SMART_ROWS_MAX 8
+#define SMART_ROW_LINE 160
+size_t smart_rows_room(void);
+bool smart_rows_masks(char *buf, size_t size, const char *const *lines,
+                      int rows, void *room, size_t room_size, uint8_t *masks,
+                      int entries, int *counts);
 /* the ticks the last call of smart_library_counts(), smart_count_songs() or
    smart_choose_songs() took to read the database's numbers, 0 if it read
    none, as it had them: for a making's line in health.log */

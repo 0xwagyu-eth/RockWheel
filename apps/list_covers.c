@@ -58,6 +58,7 @@
 #include "health_log.h"
 #include "library_playlists.h"
 #include "artist_rows.h"
+#include "smart_mix.h"
 #include "gui/cover_caution.h"
 #include "gui/skin_engine/menu_slideshow.h"
 
@@ -1509,8 +1510,10 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
        by its sectors not even after, until it's mapped again as it's taken in,
        as they're being written or freed */
     album_header_reader_wait();
-    /* the artists' covers chosen among these again, after them */
+    /* the artists' covers and Smart Mixes' collages chosen among these again,
+       after them */
     artist_rows_forget();
+    smart_mixes_forget();
 #ifdef HAVE_FILE_MAP
     if (covers)
         covers->map.runs = 0;

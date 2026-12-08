@@ -757,6 +757,14 @@ static bool own_resolve(struct sp_fixed *f, struct own_rules *o)
     return true;
 }
 
+/* whether one of a song's genres, as the table found it, meets them */
+static bool found_met(const struct own_rules *o, struct genre_found g)
+{
+    return (g.shown < OWN_SHOWN_MAX
+            && (o->shown[g.shown / 8] & 1u << (g.shown % 8)))
+           || (g.family < GENRE_FAMILIES && (o->families & 1u << g.family));
+}
+
 /* whether a song's genre string meets them: by its whole name, else by
    each of its genres in the table */
 static bool genre_string_met(struct sp_fixed *f, const struct own_rules *o,
@@ -771,11 +779,7 @@ static bool genre_string_met(struct sp_fixed *f, const struct own_rules *o,
     const char *v = f->values;
     for (int i = 0; i < n; i++, v += strlen(v) + 1)
     {
-        const struct genre_found g = genre_lookup(&f->table, &f->work, v,
-                                                  strlen(v));
-        if (g.shown < OWN_SHOWN_MAX && (o->shown[g.shown / 8] & 1u << (g.shown % 8)))
-            return true;
-        if (g.family < GENRE_FAMILIES && (o->families & 1u << g.family))
+        if (found_met(o, genre_lookup(&f->table, &f->work, v, strlen(v))))
             return true;
     }
     return false;
@@ -836,6 +840,15 @@ static bool name_met(struct name_seen *seen, const struct own_names *n,
     return seen->met;
 }
 
+/* a song's year in one of theirs */
+static bool years_met(const struct own_rules *o, long year)
+{
+    int i = 0;
+    while (i < o->years && (year < o->year_from[i] || year > o->year_to[i]))
+        i++;
+    return i < o->years;
+}
+
 static bool own_met(struct own_rules *o, const struct sp_entry *e)
 {
     if (e->kind != 0x01) /* music, as read_entry() gives it */
@@ -846,15 +859,8 @@ static bool own_met(struct own_rules *o, const struct sp_entry *e)
         return false;
     if (o->plays && (e->plays < o->plays_from || e->plays > o->plays_to))
         return false;
-    if (o->years)
-    {
-        const long year = tagcache_get_numeric_ram(e->idx, tag_year);
-        int i = 0;
-        while (i < o->years && (year < o->year_from[i] || year > o->year_to[i]))
-            i++;
-        if (i == o->years)
-            return false;
-    }
+    if (o->years && !years_met(o, tagcache_get_numeric_ram(e->idx, tag_year)))
+        return false;
     if (o->added)
     {
         const long added = tagcache_get_numeric_ram(e->idx, tag_dateadded);
@@ -1755,7 +1761,12 @@ static void making_at(int percent)
     making.gap = MAX(making.gap, current_tick - making.stepped);
     making.stepped = current_tick;
     if (!making.on)
+    {
+        /* one unseen under Updating Library's screen, as Smart Mixes'
+           table is made: its arrows a step on, as other steps turn them */
+        library_update_poll();
         return;
+    }
     if (making.outer)
         percent = making.lo + (making.hi - making.lo) * MAX(percent, 0) / 100;
     percent = MAX(making.percent, MIN(percent, 99));
@@ -2456,6 +2467,159 @@ bool smart_library_counts(char *buf, size_t size, int least,
         if (decades[d] >= least)
             each(SMART_BY_DECADE, SMART_DECADE_FIRST + 10 * d, NULL,
                  decades[d], data);
+    }
+    return true;
+}
+
+/* Smart Mixes' table (smart_mix.c): a row's conditions, as count_choose()
+   parses and resolves its line, for the pass over the songs */
+struct row_rules {
+    char line[SMART_ROW_LINE];
+    struct own_rules own;
+};
+
+/* the rows of genres or families a genre string meets, a bit each, by its
+   place in the genres' file: as many places as the 13k library has strings,
+   sixteen times over */
+struct row_seen {
+    int32_t key;
+    int16_t met;            /* -1: no string's yet */
+};
+#define ROW_SEEN 4096
+
+size_t smart_rows_room(void)
+{
+    return SMART_ROWS_MAX * sizeof(struct row_rules)
+           + ROW_SEEN * sizeof(struct row_seen) + 16;
+}
+
+/* Of those in rows, the ones by genres or families an entry's genre string
+   meets, as genre_met() tells each: its whole name, or each of its genres
+   in the table, the string split once for them all. Each string worked out
+   once, by its place */
+static unsigned rows_genre_met(struct sp_fixed *f, const struct row_rules *rule,
+                               unsigned rows, int idx, struct row_seen *seen)
+{
+    const long key = tagcache_sort_key(idx, tag_genre);
+    unsigned slot = ((uint32_t)key * 2654435761u) >> 20;
+    for (int probe = 0; probe < 8; probe++, slot = (slot + 1) % ROW_SEEN)
+    {
+        if (seen[slot].met >= 0 && seen[slot].key == key)
+            return seen[slot].met;
+        if (seen[slot].met < 0)
+            break;
+    }
+    unsigned met = 0;
+    if (tagcache_get_string(idx, tag_genre, f->tag, sizeof(f->tag)))
+    {
+        const char *s = f->tag;
+        struct genre_found found[GENRE_MAX_VALUES];
+        int n = 0;
+        bool split = false;
+        for (int r = 0; rows >> r; r++)
+        {
+            if (!(rows & 1u << r))
+                continue;
+            const struct own_rules *o = &rule[r].own;
+            bool in = name_in(&o->genre, s);
+            if (!in && o->by_table && !split)
+            {
+                /* as genre_string_met() splits it */
+                split = true;
+                n = genre_split(&f->table, &f->work, s, strlen(s), f->values,
+                                sizeof(f->values), NULL);
+                n = MIN(n, GENRE_MAX_VALUES);
+                const char *v = f->values;
+                for (int i = 0; i < n; i++, v += strlen(v) + 1)
+                    found[i] = genre_lookup(&f->table, &f->work, v, strlen(v));
+            }
+            for (int i = 0; !in && o->by_table && i < n; i++)
+                in = found_met(o, found[i]);
+            if (in)
+                met |= 1u << r;
+        }
+    }
+    if (seen[slot].met < 0)
+    {
+        seen[slot].key = key;
+        seen[slot].met = met;
+    }
+    return met;
+}
+
+bool smart_rows_masks(char *buf, size_t size, const char *const *lines,
+                      int rows, void *room, size_t room_size, uint8_t *masks,
+                      int entries, int *counts)
+{
+    if (rows < 0 || rows > SMART_ROWS_MAX || room_size < smart_rows_room()
+        || entries < 0 || !entries_ready(buf, size))
+        return false;
+    struct row_rules *rule = (struct row_rules *)ALIGN_UP((uintptr_t)room, 8);
+    struct row_seen *seen = (struct row_seen *)(rule + SMART_ROWS_MAX);
+    struct sp_fixed *f = sp.fixed;
+    /* the rows choose() could tell, as count_choose() parses them: those of
+       genres or families, and of years, met as own_met() has them, the
+       only conditions they have */
+    unsigned rows_in = 0, by_genre = 0, by_years = 0;
+    for (int r = 0; r < rows; r++)
+    {
+        struct own_rules *o = &rule[r].own;
+        counts[r] = -1;
+        if (strlen(lines[r]) >= sizeof(rule[r].line))
+            continue;
+        strmemccpy(rule[r].line, lines[r], sizeof(rule[r].line));
+        if (!own_parse(rule[r].line, o) || !own_resolve(f, o)
+            || o->artist.count || o->added || o->stars || o->plays
+            || o->limit.check_limits)
+            continue;
+        counts[r] = 0;
+        rows_in |= 1u << r;
+        if (o->genre.count || o->family.count)
+            by_genre |= 1u << r;
+        if (o->years)
+            by_years |= 1u << r;
+    }
+    for (int i = 0; i < ROW_SEEN; i++)
+        seen[i].met = -1;
+    memset(masks, 0, entries);
+    /* in the entries' order, each row's first so many, as choose() takes
+       them */
+    const int most = MIN(sp.max, LP_MAX);
+    for (int i = 0; i < sp.count; i++)
+    {
+        const struct sp_entry *e = &sp.entries[i];
+        if (e->kind != 0x01 || e->idx < 0 || e->idx >= entries)
+            continue;
+        unsigned met = rows_in;
+        if (by_years)
+        {
+            const long year = tagcache_get_numeric_ram(e->idx, tag_year);
+            for (int r = 0; r < rows; r++)
+            {
+                if ((by_years & 1u << r) && !years_met(&rule[r].own, year))
+                    met &= ~(1u << r);
+            }
+        }
+        /* each string's of all the rows by genres, whatever its years */
+        if (met & by_genre)
+            met &= ~by_genre | rows_genre_met(f, rule, by_genre, e->idx, seen);
+        for (int r = 0; r < rows; r++)
+        {
+            if (!(met & 1u << r))
+                continue;
+            if (counts[r] < most)
+                counts[r]++;
+            else
+                met &= ~(1u << r);
+        }
+        masks[e->idx] = met;
+        /* from memory, as choose()'s: the steps, and the other threads let
+           run */
+        if ((i & 255) == 255)
+        {
+            making_at(100 * i / sp.count);
+            yield();
+        }
     }
     return true;
 }

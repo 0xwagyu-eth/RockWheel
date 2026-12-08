@@ -24,14 +24,16 @@
 /* Music > Smart Mixes: the library's largest genres, genre families and
    decades, of 50 songs or more, 8 at most; smart playlists stay in
    Playlists. A mix plays its songs shuffled, each artist's spread, in
-   endless rounds (PLAYLIST_FLAG_MIX). What the screen shows is worked out as
-   it opens, only when the library changed since, Making Mix shown if that
-   takes long; a mix's songs as it starts. Nothing is kept across a boot but
-   the record of the mix last started, which a resume after a library change
+   endless rounds (PLAYLIST_FLAG_MIX). What the screen shows, and each mix's
+   songs, are made at Updating Library, kept in a table across a boot; for a
+   library it isn't of, the rows are worked out as the screen opens, Making
+   Mix shown if that takes long, and a mix's songs as it starts. A record of
+   the mix last started is kept too, which a resume after a library change
    makes the mix again by. */
 
 /* the screen, as the root loop's: GO_TO_WPS for a mix started or the one
-   playing, GO_TO_PREVIOUS back, GO_TO_ROOT for the main menu or USB */
+   playing, paused or stopped to resume, GO_TO_PREVIOUS back, GO_TO_ROOT for
+   the main menu or USB */
 int smart_mix_screen(void);
 /* the screen opens next at the mix playing, as from Playing From */
 void smart_mix_open_at_playing(void);
@@ -56,11 +58,24 @@ void smart_mix_resume(void);
 /* After an Album's Random Mix (after_album.c), the music stopped: one of
    the screen's kind of mixes drawn at random, each as likely, and started,
    unseen, its record as the screen's own; without the plugin buffer, which
-   Cover Flow may hold. The library's largest genres, genre families and
-   decades, counted in the playlist's room once for each library, and
-   passed by the same check as the screen's rows (auto_listed()), which
-   the screen counts again as it makes them. False if there was none to
-   start, or it couldn't be made */
+   Cover Flow may hold. The screen's rows, if they're of the library as it
+   is, its songs from the table if it is; else the library's largest
+   genres, genre families and decades, counted in the playlist's room once
+   for each library, and passed by the same check as the screen's rows
+   (auto_listed()), which the screen counts again as it makes them. False if
+   there was none to start, or it couldn't be made */
 bool smart_mix_random(void);
+
+/* Updating Library's (root_menu.c): the table isn't of the library as it
+   is, nor of its table of years and genres; made, after the lists' covers,
+   whose albums the collages are of, in the plugins' buffer, until go_on()
+   says to stop, and taken into memory, the screen's rows from then; read
+   back, the rows into memory, if it's of the library as it is, true then;
+   and forgotten, as the lists' covers are made again, the rows staying in
+   memory, a mix's songs chosen as it starts until it's made again */
+bool smart_mixes_stale(void);
+void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void));
+bool smart_mixes_load(void);
+void smart_mixes_forget(void);
 
 #endif /* _SMART_MIX_H_ */

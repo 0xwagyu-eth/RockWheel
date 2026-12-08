@@ -20,6 +20,7 @@
 #define _SONG_MIX_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /* Start Mix: a mix of the library's music like a song, its seed. Songs of
    its genre (the first of its genres Smart Mixes makes a mix of, as they
@@ -59,9 +60,12 @@ int song_mix_remake(const char *conditions, const char *keep, bool *kept);
 /* After an Album's (after_album.c), music stopped, made unseen in the same
    room, as the current playlist, not started, and played as Smart Mixes'
    are: the mix of a line of conditions, all of its songs, as Smart Mixes'
-   own of a genre, a genre family or a decade. The first place,
+   own of a genre, a genre family or a decade: those Smart Mixes' table has
+   of it, if masks() reads its entries' bytes into to and gives the bit of
+   its songs, else those a pass over the library finds. The first place,
    SONG_MIX_UNMADE if it couldn't be made, the list then as it was. */
-int song_mix_of(const char *conditions);
+int song_mix_of(const char *conditions,
+                int (*masks)(uint8_t *to, int entries));
 /* The same room's count of the library's music as smart_library_counts()
    gives it, each() the same; false if it can't be counted there */
 bool song_mix_counts(int least,

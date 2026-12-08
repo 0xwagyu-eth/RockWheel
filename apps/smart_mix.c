@@ -44,7 +44,12 @@
 #include "tagtree.h"
 #include "transition.h"
 #include "rbpaths.h"
+#include "crc32.h"
+#include "version.h"
+#include "file_write.h"
 #include "itunesdb.h"
+#include "album_years.h"
+#include "history_cache.h"
 #include "smart_playlists.h"
 #include "library_playlists.h"
 #include "list_covers.h"
@@ -61,8 +66,11 @@
 /* The mixes: the library's SM_AUTOS largest genres, genre families and
    decades, of SM_LEAST_AUTO songs or more, as stock's Genius Mixes are made
    for the library; smart playlists stay in Playlists (the owner's decision,
-   2026-12-06). What each row shows is kept in memory, made again only when
-   the library changed; its songs are chosen again as it starts. */
+   2026-12-06). What each row shows is kept in memory: from the table made at
+   Updating Library with the songs of each (below, the owner's decision,
+   2026-12-06), else made as the screen opens, again only when the library
+   changed. A mix's songs as it starts, from the table if it's of the
+   library as it is, else chosen again. */
 #define SM_AUTOS       8
 #define SM_LEAST_AUTO  50
 #define SM_ARTIST_ROOM 48
@@ -94,6 +102,7 @@ struct mix {
     uint8_t kind;
     uint8_t artists;        /* its artists, 3 for more than two */
     uint8_t albums;         /* of its collage */
+    uint8_t bit;            /* its songs' in the table's bytes, SM_NO_BIT */
     uint16_t value;         /* a family, a shown genre, a decade's first year */
     uint16_t source;        /* in the pool: a genre's or a family's name */
     uint16_t artist[2];     /* in the pool: its two with the most songs */
@@ -101,18 +110,104 @@ struct mix {
     int album[LP_COLLAGE];  /* by their numbers in the table of years */
 };
 
-static struct {
+struct rows {
     struct mix mix[SM_AUTOS];
     int count;
     size_t used;
     char pool[(SM_NAME_ROOM + 2 * SM_ARTIST_ROOM) * SM_AUTOS];
-} autos;
+};
+static struct rows autos;
 
-/* the rows, by the library alone */
+/* the rows, by the library alone: of the table, whose key table_of is, or
+   made as the screen opened */
 static struct {
     bool made;
+    bool table;
     int commitid;
 } autos_state;
+
+/** The table: the rows and their songs, made at Updating Library **/
+
+/* Smart Mixes' table, smart_mixes.dat: the rows as make_autos() makes them,
+   and each song of music's of them, a bit in a byte of its entry's
+   (smart_rows_masks()); made in one pass over the library at Updating
+   Library, the artists and collages of all the rows from one sort of their
+   songs by artist, as describe() has each. Taken into memory there, or as
+   the boot's Updating Library reads it back, and a mix's songs read from
+   its bytes as it starts, a song deleted since passed over. What it's of is
+   its key: of another library, or none made, the rows are made as the
+   screen opens and a mix's songs chosen as it starts, as before. A collage's
+   albums are those with a cover in the lists' covers (list_covers_which()),
+   which the list draws collages of, not those the iTunes database has art
+   for (the owner's decision, 2026-12-06): an album the lists have no cover
+   of leaves its place to the next. Without the lists' covers, as when they
+   can't be made, those the iTunes database has art for, as the screen's
+   own (describe()), for Classic (7G)'s page, which draws that art. The
+   file: the head, its rows, then the bytes of the entries. */
+#define TABLE_FILE    ROCKBOX_DIR "/smart_mixes.dat"
+#define TABLE_MAGIC   0x534d5442 /* "SMTB" */
+/* raised with any change of what the file holds or means, of the key or of
+   how the rows and their songs are made; the key's firmware is crc_32() of
+   rbversion, which two builds of one revision on one day share. 2: the
+   collages by the iTunes database's art without the lists' covers */
+#define TABLE_VERSION 2
+/* rows of a head made for a library the table can't be made of, which its
+   screen makes them for as it opens, not made again at each boot */
+#define TABLE_NONE    0xffffffffu
+#define SM_NO_BIT     0xff
+
+struct table_key {
+    uint32_t firmware;      /* crc_32() of rbversion: the table's maker */
+    int32_t commitid;
+    uint32_t entries;       /* tagcache_entry_count(): the bytes' */
+    uint32_t live;          /* of them, songs of music not deleted */
+    uint32_t albums, years; /* album_years_count(), album_years_hash() */
+    uint32_t genres;        /* genre-table.dat's crc, as its head has it */
+    uint32_t pad;
+    uint64_t genre_names, artist_names; /* tagcache_tag_file_hash() */
+};
+
+struct table_row {
+    uint8_t kind, bit, artists, albums;
+    uint16_t value, pad;
+    int32_t songs;
+    int32_t album[LP_COLLAGE];
+    char source[SM_NAME_ROOM];
+    char artist[2][SM_ARTIST_ROOM];
+};
+
+struct table_head {
+    uint32_t magic, version;
+    struct table_key key;
+    uint32_t rows;          /* or TABLE_NONE */
+    uint32_t rows_crc;      /* crc_32() of the rows */
+    uint32_t masks_crc;     /* of the entries' bytes */
+    uint32_t pad;
+};
+
+/* the key of the table the rows in memory are of, with autos_state.table */
+static struct table_key table_of;
+
+/* The rows in memory are the table's and of the library as it is, by what
+   is cheap to tell, as the screen opens and a mix starts: its genres and
+   the rest are told at Updating Library (smart_mixes_stale()), which makes
+   it again or forgets it (smart_mixes_forget()) */
+static bool table_current(void)
+{
+    return autos_state.made && autos_state.table
+           && table_of.commitid == tagcache_get_commitid()
+           && table_of.entries == (uint32_t)tagcache_entry_count()
+           && table_of.albums == (uint32_t)album_years_count()
+           && table_of.years == album_years_hash();
+}
+
+/* the rows in memory are of the library as it is: the table's, or made as
+   the screen opened */
+static bool rows_current(void)
+{
+    return autos_state.made && autos_state.commitid == tagcache_get_commitid()
+           && (!autos_state.table || table_current());
+}
 
 static const char *pool_str(const char *pool, uint16_t at)
 {
@@ -285,6 +380,17 @@ void smart_mix_song_made(const char *conditions)
     record_write(&m, conditions);
 }
 
+/* whether row is the mix of kind and value, and of source's name for a
+   genre or a family: a genre's value is its place in the genre table,
+   another genre's in another table */
+static bool row_is(int row, int kind, unsigned value, const char *source)
+{
+    const struct mix *m = mix_at(row);
+    return m->kind == kind && m->value == value
+           && ((kind != MIX_GENRE && kind != MIX_FAMILY)
+               || !strcmp(mix_source(row), source));
+}
+
 /* the row of the mix playing, -1 for none */
 static int playing_row(void)
 {
@@ -292,8 +398,7 @@ static int playing_row(void)
         return -1;
     for (int row = 0; row < mix_count(); row++)
     {
-        const struct mix *m = mix_at(row);
-        if (m->kind == record.r.kind && m->value == record.r.value)
+        if (row_is(row, record.r.kind, record.r.value, record.r.source))
             return row;
     }
     return -1;
@@ -471,6 +576,20 @@ static int cmp_pick(const void *a, const void *b)
     return y->songs - x->songs;
 }
 
+/* a stable order: the picks' own, by size, kept for those alike */
+static void picks_sort(struct auto_picks *to)
+{
+    for (int i = 1; i < to->count; i++)
+    {
+        for (int j = i; j > 0 && cmp_pick(&to->pick[j - 1], &to->pick[j]) > 0; j--)
+        {
+            struct auto_pick t = to->pick[j];
+            to->pick[j] = to->pick[j - 1];
+            to->pick[j - 1] = t;
+        }
+    }
+}
+
 static int kind_of_pick(int by)
 {
     return by == SMART_BY_FAMILY ? MIX_FAMILY
@@ -478,16 +597,16 @@ static int kind_of_pick(int by)
 }
 
 /* Whether a mix the library's counts found is one of Smart Mixes': the
-   screen's rows (make_autos()) and After an Album's draw (smart_mix_random())
-   take only those it passes, each from its own counts. The two can still
-   differ: the screen counts again as it chooses a row's songs, and leaves
-   out one of fewer than SM_LEAST_AUTO or one its pool has no room for; the
-   draw counts in the playlist's room, and leaves out the genres and
-   families when that is short. A mix the user hides is to be left out
-   here, not in the counts kept for the library, which only a library
-   change makes again; as the counts keep only the SM_AUTOS largest, one
-   left out here leaves SM_AUTOS - 1 rows, the next largest not in its
-   place */
+   screen's rows (make_autos(), smart_mixes_make()) take only those it
+   passes, and leave out one of fewer than SM_LEAST_AUTO songs as they're
+   chosen or placed, or one their pool has no room for. After an Album's
+   draw (smart_mix_random()) takes the rows when they're of the library as
+   it is; else it counts in the playlist's room, takes those it passes, and
+   leaves out the genres and families when that is short. A mix the user
+   hides is to be left out here, not in the counts kept for the library,
+   which only a library change makes again; as the counts keep only the
+   SM_AUTOS largest, one left out here leaves SM_AUTOS - 1 rows, the next
+   largest not in its place */
 static bool auto_listed(const struct auto_pick *p)
 {
     return p->songs >= SM_LEAST_AUTO;
@@ -506,13 +625,15 @@ static struct {
 static bool make_autos(char *buf, size_t size)
 {
     const int commitid = tagcache_get_commitid();
-    if (autos_state.made && autos_state.commitid == commitid)
+    if (rows_current())
         return false;
     smart_making_span(0, 100);
     memset(&autos_took, 0, sizeof(autos_took));
     /* none of another library's, if they can't be counted now */
     autos.count = 0;
     autos.used = 0;
+    autos_state.made = false;
+    autos_state.table = false;
     picks.count = 0;
     char *engine = buf + SM_ENGINE_AT;
     const size_t engine_size = size - SM_ENGINE_AT;
@@ -525,16 +646,7 @@ static bool make_autos(char *buf, size_t size)
         return false;
     autos_state.made = true;
     autos_state.commitid = commitid;
-    /* a stable order: the picks' own, by size, kept for those alike */
-    for (int i = 1; i < picks.count; i++)
-    {
-        for (int j = i; j > 0 && cmp_pick(&picks.pick[j - 1], &picks.pick[j]) > 0; j--)
-        {
-            struct auto_pick t = picks.pick[j];
-            picks.pick[j] = picks.pick[j - 1];
-            picks.pick[j - 1] = t;
-        }
-    }
+    picks_sort(&picks);
     uint32_t *songs = (uint32_t *)buf;
     uint64_t *keys = (uint64_t *)(buf + SM_SONGS_ROOM);
     for (int i = 0; i < picks.count; i++)
@@ -546,6 +658,7 @@ static bool make_autos(char *buf, size_t size)
         memset(&m, 0, sizeof(m));
         m.kind = kind_of_pick(p->by);
         m.value = p->value;
+        m.bit = SM_NO_BIT;
         m.source = pool_put(autos.pool, sizeof(autos.pool), &autos.used,
                             p->name);
         if (m.source == SM_NONE)
@@ -571,9 +684,12 @@ static bool make_autos(char *buf, size_t size)
 }
 
 /* the rows as the library is now, Making Mix shown if that takes long: true
-   if it was */
+   if it was. Nothing at all while those in memory are of it: the table's,
+   or made before */
 static bool make_rows(void)
 {
+    if (rows_current())
+        return false;
     size_t size;
     char *buf = plugin_get_buffer(&size);
     if (!buf || size <= SM_ENGINE_AT)
@@ -593,10 +709,623 @@ static bool make_rows(void)
     return shown;
 }
 
-/* a mix's songs, as it is now, into the buffer's first part: how many */
-static int mix_songs(int kind, unsigned value, const char *source, char *buf,
-                     size_t size)
+#ifdef HAVE_TC_RAMCACHE
+/* a song of music not deleted, as the pass takes them (read_entry()) */
+static void count_live(int idx_id, const int32_t *tag_seek, void *data)
 {
+    (void)tag_seek;
+    const int kind = tagcache_track_kind(idx_id);
+    if (kind != 1 && kind != 2)
+        (*(uint32_t *)data)++;
+}
+
+/* genre-table.dat's crc, as its head has it (genres.h): 0 without it */
+static uint32_t genres_crc(void)
+{
+    uint8_t head[16];
+    const int fd = open(HISTORY_GENRE_TABLE, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    const bool ok = read(fd, head, sizeof(head)) == sizeof(head);
+    close(fd);
+    return ok ? head[12] | (uint32_t)head[13] << 8 | (uint32_t)head[14] << 16
+                | (uint32_t)head[15] << 24
+              : 0;
+}
+
+/* the library as it is now, as the table goes by it: a pass over the
+   entries in memory, a few milliseconds, and the genre table's head */
+static void key_now(struct table_key *k)
+{
+    memset(k, 0, sizeof(*k));
+    k->firmware = crc_32(rbversion, strlen(rbversion), 0xffffffff);
+    k->commitid = tagcache_get_commitid();
+    k->entries = tagcache_entry_count();
+    tagcache_for_each_track(count_live, &k->live);
+    k->albums = album_years_count();
+    k->years = album_years_hash();
+    k->genres = genres_crc();
+    k->genre_names = tagcache_tag_file_hash(tag_genre);
+    k->artist_names = tagcache_tag_file_hash(tag_artist);
+}
+
+/* the file's head, if it's of the library as now is */
+static bool head_current(struct table_head *h, int fd, const struct table_key *now)
+{
+    return read(fd, h, sizeof(*h)) == sizeof(*h) && h->magic == TABLE_MAGIC
+           && h->version == TABLE_VERSION
+           && !memcmp(&h->key, now, sizeof(*now))
+           && (h->rows <= SM_AUTOS || h->rows == TABLE_NONE);
+}
+
+bool smart_mixes_stale(void)
+{
+    /* none without the database in memory and its table of years, which
+       it's made of: told again once they are */
+    const struct tagcache_stat *tc = tagcache_get_stat();
+    if (!tc->ready || !tc->ramcache || !album_years_ready()
+        || !tagcache_finds_entries())
+        return false;
+    struct table_key now;
+    key_now(&now);
+    struct table_head h;
+    const int fd = open(TABLE_FILE, O_RDONLY);
+    const bool made = fd >= 0 && head_current(&h, fd, &now);
+    if (fd >= 0)
+        close(fd);
+    return !made;
+}
+
+void smart_mixes_forget(void)
+{
+    remove(TABLE_FILE);
+    /* the rows stay, of the same library, a mix's songs chosen again */
+    autos_state.table = false;
+}
+
+static bool in_field(const char *s, size_t size)
+{
+    return memchr(s, '\0', size) != NULL;
+}
+
+bool smart_mixes_load(void)
+{
+    if (table_current())
+        return true;
+    if (!tagcache_finds_entries() || !album_years_ready())
+        return false;
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf || size < sizeof(struct rows) + SM_AUTOS * sizeof(struct table_row) + 16)
+        return false;
+    /* read whole and checked in the plugin buffer, free at Updating Library,
+       before the rows in memory are its */
+    struct rows *rows = (struct rows *)ALIGN_UP((uintptr_t)buf, 8);
+    struct table_row *row = (struct table_row *)(rows + 1);
+    struct table_key now;
+    key_now(&now);
+    struct table_head h;
+    const int fd = open(TABLE_FILE, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool head = head_current(&h, fd, &now) && h.rows != TABLE_NONE;
+    bool ok = head;
+    const ssize_t bytes = ok ? h.rows * sizeof(*row) : 0;
+    ok = ok && read(fd, row, bytes) == bytes
+         && crc_32(row, bytes, 0xffffffff) == h.rows_crc;
+    close(fd);
+    memset(rows, 0, sizeof(*rows));
+    uint8_t bits = 0;
+    for (uint32_t i = 0; ok && i < h.rows; i++)
+    {
+        const struct table_row *r = &row[i];
+        ok = kind_listed(r->kind) && r->bit < SM_AUTOS && !(bits & 1u << r->bit)
+             && r->artists <= 3 && r->albums <= LP_COLLAGE && r->songs >= 0
+             && in_field(r->source, sizeof(r->source))
+             && in_field(r->artist[0], sizeof(r->artist[0]))
+             && in_field(r->artist[1], sizeof(r->artist[1]));
+        for (int a = 0; ok && a < r->albums; a++)
+            ok = r->album[a] >= 0 && r->album[a] < (int32_t)now.albums;
+        if (!ok)
+            break;
+        bits |= 1u << r->bit;
+        struct mix *m = &rows->mix[rows->count++];
+        m->kind = r->kind;
+        m->bit = r->bit;
+        m->artists = r->artists;
+        m->albums = r->albums;
+        m->value = r->value;
+        m->songs = r->songs;
+        memcpy(m->album, r->album, sizeof(m->album));
+        m->source = pool_put(rows->pool, sizeof(rows->pool), &rows->used,
+                             r->source);
+        for (int a = 0; a < 2; a++)
+            m->artist[a] = r->artist[a][0]
+                           ? pool_put(rows->pool, sizeof(rows->pool),
+                                      &rows->used, r->artist[a])
+                           : SM_NONE;
+        ok = m->source != SM_NONE;
+    }
+    if (!ok)
+    {
+        /* rows damaged under a head of the library as it is: the file gone,
+           for the next Updating Library to make it again, not read and
+           failed at each. A table's rows in memory aren't of the library as
+           it is, or this wouldn't be read: made as the screen opens */
+        if (head)
+        {
+            remove(TABLE_FILE);
+            if (autos_state.table)
+                autos_state.made = false;
+            autos_state.table = false;
+        }
+        return false;
+    }
+    autos = *rows;
+    autos_state.made = true;
+    autos_state.commitid = now.commitid;
+    autos_state.table = true;
+    table_of = now;
+    return true;
+}
+
+/* The table's bytes of the library's entries into to, of size bytes, for
+   the row of kind, value and source (row_is()): its bit in them, 0 if it
+   can't be told so */
+static int table_masks(int kind, unsigned value, const char *source,
+                       uint8_t *to, size_t size)
+{
+    if (!table_current())
+        return 0;
+    int bit = -1;
+    for (int row = 0; row < mix_count(); row++)
+    {
+        if (row_is(row, kind, value, source) && mix_at(row)->bit < SM_AUTOS)
+            bit = mix_at(row)->bit;
+    }
+    const uint32_t entries = table_of.entries;
+    if (bit < 0 || size < entries)
+        return 0;
+    struct table_head h;
+    const int fd = open(TABLE_FILE, O_RDONLY);
+    const off_t at = sizeof(h) + (off_t)autos.count * sizeof(struct table_row);
+    const bool head = fd >= 0 && read(fd, &h, sizeof(h)) == sizeof(h)
+                      && h.magic == TABLE_MAGIC && h.version == TABLE_VERSION
+                      && !memcmp(&h.key, &table_of, sizeof(h.key))
+                      && h.rows == (uint32_t)autos.count;
+    const bool ok = head && lseek(fd, at, SEEK_SET) == at
+                    && read(fd, to, entries) == (ssize_t)entries
+                    && crc_32(to, entries, 0xffffffff) == h.masks_crc;
+    if (fd >= 0)
+        close(fd);
+    /* not the table in memory, or its bytes damaged: a mix's songs chosen
+       from then on, and a damaged file gone, for the next Updating Library
+       to make it again, not read and failed at each start */
+    if (!ok && head)
+        smart_mixes_forget();
+    else if (!ok)
+        autos_state.table = false;
+    return ok ? 1 << bit : 0;
+}
+
+/* A row's songs from the table: those of bit in the bytes at mask, of the
+   entries not deleted since, in their order, as a choice takes them; into
+   songs, as many as max: how many */
+static int table_songs(const uint8_t *mask, int bit, uint32_t *songs, int max)
+{
+    const int entries = table_of.entries;
+    int n = 0;
+    for (int idx = 0; idx < entries && n < max; idx++)
+    {
+        if ((mask[idx] & bit) && !tagcache_entry_deleted(idx))
+            songs[n++] = idx;
+        if ((idx & 255) == 255)
+            smart_making_at(100 * idx / entries);
+    }
+    return n;
+}
+
+/** Making it **/
+
+/* The plugin buffer as the table's making lays it out: in the songs' room,
+   the entries' bytes, then the masks' scratch (smart_rows_masks()), the
+   covers' bits and this; in the keys' room, the rows' songs by artist, 8
+   bytes each, as describe() has its row's; the database's numbers after,
+   as make_autos() has them */
+#define TABLE_OUT 4096
+struct table_top {
+    int at[SM_TOP], end[SM_TOP];    /* an artist's songs in the keys */
+    int len[SM_TOP];                /* of them, the row's */
+    int count, distinct;
+};
+struct table_work {
+    char line[SM_AUTOS][2 * SM_NAME_ROOM + 16];
+    const char *lines[SM_AUTOS];
+    int counts[SM_AUTOS];
+    struct table_top top[SM_AUTOS];
+    int sorted[SM_AUTOS * SM_TOP];  /* the artists' songs sorted by album */
+    int sorted_count;
+    struct rows made;
+    struct table_row row[SM_AUTOS];
+    char out[TABLE_OUT];
+};
+
+/* an artist's songs, as describe() has a row's of theirs: among the top
+   ones, that artist's place if it's new, a stable order kept for those
+   alike */
+static void top_put(struct table_top *t, int at, int end, int len)
+{
+    t->distinct++;
+    int i = t->count;
+    while (i > 0 && t->len[i - 1] < len)
+        i--;
+    if (i >= SM_TOP)
+        return;
+    if (t->count < SM_TOP)
+        t->count++;
+    const size_t move = (t->count - 1 - i) * sizeof(int);
+    memmove(&t->at[i + 1], &t->at[i], move);
+    memmove(&t->end[i + 1], &t->end[i], move);
+    memmove(&t->len[i + 1], &t->len[i], move);
+    t->at[i] = at;
+    t->end[i] = end;
+    t->len[i] = len;
+}
+
+static bool has_cover(const uint8_t *covers, int count, uint32_t no)
+{
+    return no < (uint32_t)count && (covers[no >> 3] & (1 << (no & 7)));
+}
+
+/* Of a row's songs, the bit's of mask: what describe() makes of them, its
+   two artists with the most songs named, their count, and its collage, by
+   the lists' covers, or without them (covers NULL) by the iTunes
+   database's art as describe() tells it, of the album's first song of the
+   row. The top artists' songs sorted by album in their place, once,
+   whichever row's they are first */
+static void describe_row(struct mix *m, struct rows *rows, struct table_work *w,
+                         const struct table_top *t, uint64_t *keys,
+                         const uint8_t *mask, int bit, const uint8_t *covers,
+                         int albums)
+{
+    m->artists = MIN(t->distinct, 3);
+    m->artist[0] = m->artist[1] = SM_NONE;
+    for (int a = 0; a < 2 && a < t->count; a++)
+    {
+        /* any of the artist's songs names them, all of one key */
+        const uint32_t idx = (uint32_t)keys[t->at[a]];
+        char name[SM_ARTIST_ROOM];
+        if (tagcache_get_string(idx, tag_artist, name, sizeof(name)))
+            m->artist[a] = pool_put(rows->pool, sizeof(rows->pool), &rows->used,
+                                    name);
+    }
+    m->albums = 0;
+    for (int a = 0; a < t->count && m->albums < LP_COLLAGE; a++)
+    {
+        uint64_t *run = keys + t->at[a];
+        const int len = t->end[a] - t->at[a];
+        bool sorted = false;
+        for (int i = 0; i < w->sorted_count && !sorted; i++)
+            sorted = w->sorted[i] == t->at[a];
+        if (!sorted)
+        {
+            for (int j = 0; j < len; j++)
+            {
+                const uint32_t idx = (uint32_t)run[j];
+                const int no = tagtree_song_album(idx);
+                run[j] = (uint64_t)(no < 0 ? 0xffffffffu : (uint32_t)no) << 32
+                         | idx;
+            }
+            qsort(run, len, sizeof(*run), cmp_u64);
+            if (w->sorted_count < (int)ARRAYLEN(w->sorted))
+                w->sorted[w->sorted_count++] = t->at[a];
+        }
+        /* its largest album among the row's songs not tried yet, the first
+           of those alike, as many as SM_ALBUM_TRIES for one with a cover */
+        uint32_t tried[SM_ALBUM_TRIES];
+        for (int tr = 0; tr < SM_ALBUM_TRIES; tr++)
+        {
+            uint32_t best = 0, best_song = 0;
+            int best_len = 0;
+            for (int i = 0, end; i < len; i = end)
+            {
+                const uint32_t no = run[i] >> 32;
+                int n = 0;
+                uint32_t first = 0;
+                for (end = i; end < len && run[end] >> 32 == no; end++)
+                {
+                    /* by their entries in an album: the first the row's */
+                    const uint32_t idx = (uint32_t)run[end];
+                    if ((mask[idx] & bit) && n++ == 0)
+                        first = idx;
+                }
+                bool skip = n == 0 || no == 0xffffffffu;
+                for (int s = 0; !skip && s < tr; s++)
+                    skip = tried[s] == no;
+                for (int s = 0; !skip && s < m->albums; s++)
+                    skip = (uint32_t)m->album[s] == no;
+                if (!skip && n > best_len)
+                {
+                    best = no;
+                    best_song = first;
+                    best_len = n;
+                }
+            }
+            if (best_len == 0)
+                break;
+            tried[tr] = best;
+            if (covers ? has_cover(covers, albums, best)
+                       : album_header_song_cover((int32_t)best_song) == 1)
+            {
+                m->album[m->albums++] = best;
+                break;
+            }
+        }
+    }
+}
+
+/* the file of a library the table can't be made of: its head alone, so
+   that it isn't tried again at each boot; the screen makes its rows */
+static void table_none(const struct table_key *key, char *out)
+{
+    struct table_head h;
+    memset(&h, 0, sizeof(h));
+    h.magic = TABLE_MAGIC;
+    h.version = TABLE_VERSION;
+    h.key = *key;
+    h.rows = TABLE_NONE;
+    struct fw f;
+    if (fw_open(&f, TABLE_FILE, FW_OPTIONAL, out, TABLE_OUT))
+        fw_close(&f, fw_put(&f, &h, sizeof(h)));
+}
+
+void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void))
+{
+    if (!tagcache_finds_entries() || !album_years_ready())
+        return;
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf || size <= SM_ENGINE_AT)
+        return;
+    /* the songs' names and their places held still as they're read, with
+       commits held off, and the CPU boosted: a making unseen, its steps
+       telling the hang catcher the UI goes on */
+    if (!tagcache_hold())
+        return;
+    smart_making_begin_unseen();
+    const long start = current_tick;
+    struct table_key key;
+    key_now(&key);
+    const int entries = key.entries;
+    const int albums = key.albums;
+    uint8_t *mask = (uint8_t *)buf;
+    char *scratch = buf + ALIGN_UP((size_t)entries, 16);
+    const size_t scratch_size = ALIGN_UP(smart_rows_room(), 16);
+    uint8_t *covers = (uint8_t *)scratch + scratch_size;
+    struct table_work *w = (struct table_work *)ALIGN_UP(
+        (uintptr_t)(covers + albums / 8 + 1), 8);
+    uint64_t *keys = (uint64_t *)(buf + SM_SONGS_ROOM);
+    const int keys_max = SM_KEYS_ROOM / sizeof(*keys);
+    char *engine = buf + SM_ENGINE_AT;
+    const size_t engine_size = size - SM_ENGINE_AT;
+    long took_counts = 0, took_masks = 0, took_artists = 0, took_write = 0;
+    bool stopped = false, made = false, written = false;
+    /* a library too large for it: the counts' room too small, as the
+       screen can't make the rows then either (make_autos()); or the
+       entries' bytes with the work past the songs' room */
+    if ((char *)(w + 1) > buf + SM_SONGS_ROOM
+        || engine_size < smart_count_room())
+    {
+        table_none(&key, (char *)keys);
+        goto end;
+    }
+    memset(w, 0, sizeof(*w));
+    progress(0, 4);
+
+    /* the rows, by the same counts as the screen's */
+    long at = current_tick;
+    picks.count = 0;
+    const bool counted = smart_library_counts(engine, engine_size,
+                                              SM_LEAST_AUTO, auto_each, &picks);
+    took_counts = current_tick - at;
+    if (!counted)
+        goto end;
+    picks_sort(&picks);
+    progress(1, 4);
+    stopped = !go_on();
+    if (stopped)
+        goto end;
+
+    /* each song's of them, as each row's line would choose them */
+    at = current_tick;
+    for (int i = 0; i < picks.count; i++)
+    {
+        const struct auto_pick *p = &picks.pick[i];
+        auto_line(kind_of_pick(p->by), p->value, p->name, w->line[i],
+                  sizeof(w->line[i]));
+        w->lines[i] = w->line[i];
+    }
+    if (!smart_rows_masks(engine, engine_size, w->lines, picks.count, scratch,
+                          scratch_size, mask, entries, w->counts))
+        goto end;
+    took_masks = current_tick - at;
+    progress(2, 4);
+    stopped = !go_on();
+    if (stopped)
+        goto end;
+
+    /* the songs of the rows by artist, once, as describe() sorts a row's */
+    at = current_tick;
+    int k = 0;
+    for (int idx = 0; idx < entries; idx++)
+    {
+        if (!mask[idx])
+            continue;
+        const long artist = tagcache_sort_key(idx, tag_artist);
+        if (artist < 0)
+            continue;
+        if (k == keys_max)
+        {
+            table_none(&key, w->out);
+            goto end;
+        }
+        keys[k++] = (uint64_t)(uint32_t)artist << 32 | (uint32_t)idx;
+    }
+    qsort_yielding(keys, k, sizeof(*keys), cmp_u64);
+    progress(3, 4);
+    /* each artist's songs counted in each row */
+    for (int i = 0, end, runs = 0; i < k; i = end, runs++)
+    {
+        int len[SM_AUTOS] = { 0 };
+        for (end = i; end < k && keys[end] >> 32 == keys[i] >> 32; end++)
+        {
+            const unsigned bits = mask[(uint32_t)keys[end]];
+            for (int r = 0; r < picks.count; r++)
+                len[r] += (bits >> r) & 1;
+        }
+        for (int r = 0; r < picks.count; r++)
+        {
+            if (len[r] > 0)
+                top_put(&w->top[r], i, end, len[r]);
+        }
+        if ((runs & 63) == 63)
+        {
+            smart_making_at(100 * end / k);
+            stopped = !go_on();
+            if (stopped)
+                goto end;
+        }
+    }
+    /* which albums have a cover in the lists' covers; if their file isn't
+       of the table of years as it is, or can't be made, by the iTunes
+       database's art, as the screen's own rows, for Classic (7G)'s page.
+       When they're made again, so is this (list_covers_make()) */
+    const bool listed = list_covers_which(covers, albums);
+    /* the rows, in make_autos()' order and by its rules */
+    struct rows *rows = &w->made;
+    for (int i = 0; i < picks.count; i++)
+    {
+        const struct auto_pick *p = &picks.pick[i];
+        if (!auto_listed(p))
+            continue;
+        struct mix m;
+        memset(&m, 0, sizeof(m));
+        m.kind = kind_of_pick(p->by);
+        m.value = p->value;
+        m.bit = i;
+        m.source = pool_put(rows->pool, sizeof(rows->pool), &rows->used,
+                            p->name);
+        if (m.source == SM_NONE || w->counts[i] < SM_LEAST_AUTO)
+            continue;
+        m.songs = w->counts[i];
+        describe_row(&m, rows, w, &w->top[i], keys, mask, 1u << i,
+                     listed ? covers : NULL, albums);
+        rows->mix[rows->count++] = m;
+        smart_making_at((i + 1) * 100 / picks.count);
+    }
+    took_artists = current_tick - at;
+
+    /* the file, of the library the key is of, which commits held off kept */
+    at = current_tick;
+    for (int i = 0; i < rows->count; i++)
+    {
+        const struct mix *m = &rows->mix[i];
+        struct table_row *r = &w->row[i];
+        r->kind = m->kind;
+        r->bit = m->bit;
+        r->artists = m->artists;
+        r->albums = m->albums;
+        r->value = m->value;
+        r->songs = m->songs;
+        for (int a = 0; a < LP_COLLAGE; a++)
+            r->album[a] = a < m->albums ? m->album[a] : -1;
+        strmemccpy(r->source, pool_str(rows->pool, m->source),
+                   sizeof(r->source));
+        for (int a = 0; a < 2; a++)
+            strmemccpy(r->artist[a], pool_str(rows->pool, m->artist[a]),
+                       sizeof(r->artist[a]));
+    }
+    struct table_head h;
+    memset(&h, 0, sizeof(h));
+    h.magic = TABLE_MAGIC;
+    h.version = TABLE_VERSION;
+    h.key = key;
+    h.rows = rows->count;
+    h.rows_crc = crc_32(w->row, rows->count * sizeof(w->row[0]), 0xffffffff);
+    h.masks_crc = crc_32(mask, entries, 0xffffffff);
+    struct fw f;
+    if (tagcache_get_commitid() == key.commitid
+        && fw_open(&f, TABLE_FILE, FW_OPTIONAL, w->out, TABLE_OUT))
+    {
+        const bool ok = fw_put(&f, &h, sizeof(h))
+                        && fw_put(&f, w->row, rows->count * sizeof(w->row[0]))
+                        && fw_put(&f, mask, entries);
+        written = fw_close(&f, ok);
+    }
+    took_write = current_tick - at;
+    /* the rows in memory now, their songs read from the file if it was
+       written, else chosen as a mix starts */
+    autos = *rows;
+    autos_state.made = true;
+    autos_state.commitid = key.commitid;
+    autos_state.table = written;
+    table_of = key;
+    made = true;
+
+end:
+    smart_making_end("smart mixes' table");
+    tagcache_release();
+    /* for its owner to send: where Updating Library's time went */
+    if (stopped)
+        health_note("smart mixes' table cut short after %ld ms",
+                    (current_tick - start) * 1000 / HZ);
+    else if (!made)
+        health_note("smart mixes' table not made: the rows made as Smart "
+                    "Mixes opens");
+    else
+        health_note("smart mixes' table made in %ld ms: the library read and "
+                    "counted in %ld ms, the songs placed in %ld ms, the rows' "
+                    "artists and covers in %ld ms, %s %ld ms",
+                    (current_tick - start) * 1000 / HZ,
+                    took_counts * 1000 / HZ, took_masks * 1000 / HZ,
+                    took_artists * 1000 / HZ,
+                    written ? "written in" : "its write failed after",
+                    took_write * 1000 / HZ);
+}
+#else /* !HAVE_TC_RAMCACHE */
+bool smart_mixes_stale(void) { return false; }
+void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void))
+{
+    (void)progress; (void)go_on;
+}
+bool smart_mixes_load(void) { return false; }
+void smart_mixes_forget(void) {}
+static int table_masks(int kind, unsigned value, const char *source,
+                       uint8_t *to, size_t size)
+{
+    (void)kind; (void)value; (void)source; (void)to; (void)size;
+    return 0;
+}
+static int table_songs(const uint8_t *mask, int bit, uint32_t *songs, int max)
+{
+    (void)mask; (void)bit; (void)songs; (void)max;
+    return 0;
+}
+#endif /* HAVE_TC_RAMCACHE */
+
+/* a mix's songs, as it is now, into the buffer's first part: how many.
+   From the table if it's of the library as it is, its bytes read into the
+   keys' room (*table then), else chosen from the database's numbers */
+static int mix_songs(int kind, unsigned value, const char *source, char *buf,
+                     size_t size, bool *table)
+{
+    uint8_t *mask = (uint8_t *)buf + SM_SONGS_ROOM;
+    const int bit = table_masks(kind, value, source, mask,
+                                size - SM_SONGS_ROOM);
+    *table = bit != 0;
+    if (bit)
+        return table_songs(mask, bit, (uint32_t *)buf,
+                           SM_SONGS_ROOM / sizeof(uint32_t));
     char line[2 * SM_NAME_ROOM + 16];
     auto_line(kind, value, source, line, sizeof(line));
     return smart_choose_songs(line, buf + SM_ENGINE_AT, size - SM_ENGINE_AT,
@@ -617,8 +1346,12 @@ static bool start_mix(int row)
     strmemccpy(source, mix_source(row), sizeof(source));
     smart_making_begin();
     smart_making_span(0, 50);
-    const int n = MIN(mix_songs(m.kind, m.value, source, buf, size),
+    /* each part's time, for its line in health.log */
+    long took[4] = { current_tick };
+    bool table;
+    const int n = MIN(mix_songs(m.kind, m.value, source, buf, size, &table),
                       SM_SONGS_MAX);
+    took[1] = current_tick;
     smart_making_span(50, 100);
     int played = PLAY_MIX_NO_SONGS;
     if (n > 0)
@@ -627,15 +1360,26 @@ static bool start_mix(int row)
         played = tagtree_play_mix((const uint32_t *)buf, n, SM_SONGS_ROOM,
                                   making_progress);
     }
+    took[2] = took[3] = current_tick;
     if (played == PLAY_MIX_OK)
     {
         playlist_mark_mix(true);
         playlist_shuffle_mix(current_tick, -1);
+        took[3] = current_tick;
         smart_making_at(100); /* the arrows' turn after the shuffle */
         record_write(&m, source);
         playlist_start(0, 0, 0);
     }
-    smart_making_end("smart mix");
+    const bool shown = smart_making_end("smart mix");
+    /* and where its time went, for its owner to send */
+    if (shown && played == PLAY_MIX_OK)
+        health_note("smart mix's parts: its %d songs %s in %ld ms, written in "
+                    "%ld ms, shuffled in %ld ms, started in %ld ms", n,
+                    table ? "taken from the table" : "chosen from the library",
+                    (took[1] - took[0]) * 1000 / HZ,
+                    (took[2] - took[1]) * 1000 / HZ,
+                    (took[3] - took[2]) * 1000 / HZ,
+                    (current_tick - took[3]) * 1000 / HZ);
     /* none of its songs to play, as when Finder skips each when shuffling,
        or its file not written, the music then playing on; or the list not
        made after the stop: said */
@@ -705,7 +1449,8 @@ void smart_mix_resume(void)
     }
     smart_making_begin();
     smart_making_span(0, 50);
-    const int n = MIN(mix_songs(m.kind, m.value, source, buf, size),
+    bool table;
+    const int n = MIN(mix_songs(m.kind, m.value, source, buf, size, &table),
                       SM_SONGS_MAX);
     uint32_t *songs = (uint32_t *)buf;
     /* that song first, for its place in the list made */
@@ -757,7 +1502,7 @@ void smart_mix_resume(void)
 /** After an Album's mix **/
 
 /* the library's automatic ones, as song_mix_counts() finds them, for the
-   library they were counted for */
+   library they were counted for: without the rows in memory alone */
 static struct {
     bool made;
     int commitid;
@@ -783,39 +1528,60 @@ static void draw_take(struct draw *d, int kind, unsigned value,
     }
 }
 
+/* the drawn row's songs, from the table if it's of the library as it is,
+   for song_mix.c to read into its room */
+static struct draw drawn;
+
+static int drawn_masks(uint8_t *to, int entries)
+{
+    return entries > 0 ? table_masks(drawn.kind, drawn.value, drawn.source,
+                                     to, entries)
+                       : 0;
+}
+
 bool smart_mix_random(void)
 {
     if (!tagcache_finds_entries())
         return false;
-    const int commitid = tagcache_get_commitid();
-    if (!drawn_autos.made || drawn_autos.commitid != commitid)
-    {
-        drawn_autos.p.count = 0;
-        drawn_autos.commitid = commitid;
-        drawn_autos.made = song_mix_counts(SM_LEAST_AUTO, auto_each,
-                                           &drawn_autos.p);
-    }
-    static struct draw d;
-    d.seen = 0;
+    drawn.seen = 0;
     srand(prng_newseed());
-    for (int i = 0; drawn_autos.made && i < drawn_autos.p.count; i++)
+    /* the screen's rows, if they're of the library as it is: the table's,
+       read at the boot or made at Updating Library, or made as it opened */
+    if (rows_current())
     {
-        const struct auto_pick *p = &drawn_autos.p.pick[i];
-        if (auto_listed(p))
-            draw_take(&d, kind_of_pick(p->by), p->value, p->name);
+        for (int row = 0; row < mix_count(); row++)
+            draw_take(&drawn, mix_at(row)->kind, mix_at(row)->value,
+                      mix_source(row));
     }
-    if (d.seen == 0)
+    else
+    {
+        const int commitid = tagcache_get_commitid();
+        if (!drawn_autos.made || drawn_autos.commitid != commitid)
+        {
+            drawn_autos.p.count = 0;
+            drawn_autos.commitid = commitid;
+            drawn_autos.made = song_mix_counts(SM_LEAST_AUTO, auto_each,
+                                               &drawn_autos.p);
+        }
+        for (int i = 0; drawn_autos.made && i < drawn_autos.p.count; i++)
+        {
+            const struct auto_pick *p = &drawn_autos.p.pick[i];
+            if (auto_listed(p))
+                draw_take(&drawn, kind_of_pick(p->by), p->value, p->name);
+        }
+    }
+    if (drawn.seen == 0)
         return false;
     char line[2 * SM_NAME_ROOM + 16];
-    auto_line(d.kind, d.value, d.source, line, sizeof(line));
-    const int first = song_mix_of(line);
+    auto_line(drawn.kind, drawn.value, drawn.source, line, sizeof(line));
+    const int first = song_mix_of(line, drawn_masks);
     if (first < 0)
         return false;
     struct mix m;
     memset(&m, 0, sizeof(m));
-    m.kind = d.kind;
-    m.value = d.value;
-    record_write(&m, d.source);
+    m.kind = drawn.kind;
+    m.value = drawn.value;
+    record_write(&m, drawn.source);
     playlist_start(first, 0, 0);
     return true;
 }
@@ -875,13 +1641,19 @@ static void rows_before_draw(struct gui_synclist *list)
     }
 }
 
-/* the row's mix: to Now Playing if it's the one playing, else started */
 /* a screen's loop's "none yet": some GO_TO_ values are negative */
 #define SM_STAY (GO_TO_PREVIOUS_MUSIC - 100)
 
+/* the row's mix: to Now Playing if it's the one playing, or paused, or
+   stopped where it can resume, which goes on with the list made; else
+   started, as one played to its end is, made anew of the library as it is
+   (the owner's decisions, 2026-12-06). At a list's end the resume's index
+   is none (playlist_update_resume_info()), and Now Playing would play the
+   same order again from its first song */
 static int choose(int row)
 {
-    if (audio_status() && row == playing_row())
+    if (row == playing_row()
+        && (audio_status() || global_status.resume_index != -1))
         return GO_TO_WPS;
     return start_mix(row) ? GO_TO_WPS : SM_STAY;
 }

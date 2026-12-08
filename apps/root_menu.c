@@ -2954,8 +2954,8 @@ static void photos_making(void)
 /* The steps after the database's phases, timed for health.log: one line
    at the end of the screen, of those that ran, if they took a second or
    more */
-enum { STEP_ALBUMS, STEP_YEARS, STEP_ROW_COVERS, STEP_SONGS, STEP_LETTERS,
-       STEP_PLAYLISTS, STEP_CARS, STEPS };
+enum { STEP_ALBUMS, STEP_YEARS, STEP_ROW_COVERS, STEP_MIXES, STEP_SONGS,
+       STEP_LETTERS, STEP_PLAYLISTS, STEP_CARS, STEPS };
 static long step_ticks[STEPS];
 static bool step_ran[STEPS];
 static long step_start;
@@ -2963,7 +2963,7 @@ static long step_start;
 static unsigned long step_fat[STEPS], step_fat_us[STEPS];
 static unsigned long step_fat_at, step_fat_us_at;
 static const char * const step_names[STEPS] = {
-    "albums", "years", "row covers", "songs", "letters", "playlists",
+    "albums", "years", "row covers", "mixes", "songs", "letters", "playlists",
     "newer cars"
 };
 
@@ -3139,10 +3139,11 @@ static bool library_update_screen(const char *words)
                                   || itunesdb_covers_images_changed()
                                   || itunesdb_covers_inbox());
     /* and the covers of the lists' rows, made of Cover Flow's slides, and the
-       artists' rows, of those covers */
+       artists' rows and Smart Mixes' table, of those covers */
     const bool row_covers_stale = phase == TAGCACHE_IMPORT_NONE
                                   && (list_covers_stale() || artist_rows_stale()
-                                      || menu_slideshow_stale());
+                                      || menu_slideshow_stale()
+                                      || smart_mixes_stale());
 #else
     const bool covers_stale = false;
     const bool row_covers_stale = false;
@@ -3231,7 +3232,8 @@ static bool library_update_screen(const char *words)
     if (phase == TAGCACHE_IMPORT_NONE && !held_event && !no_space
         && album_years_ready() && (row_covers_stale || list_covers_stale()
                                    || artist_rows_stale()
-                                   || menu_slideshow_stale()))
+                                   || menu_slideshow_stale()
+                                   || smart_mixes_stale()))
     {
         /* stale only now, by the years just loaded: the screen taken here,
            as by the other steps */
@@ -3260,7 +3262,22 @@ static bool library_update_screen(const char *words)
             menu_slideshow_make(library_update_covers_progress,
                                 library_playlists_go_on);
         step_end(STEP_ROW_COVERS);
+        /* and Smart Mixes' rows and the songs of each, their collages of the
+           lists' covers, for the screen to open with nothing to make */
+        if (!held_event && smart_mixes_stale())
+        {
+            library_update_count(UPDATE_COUNT_NONE, 0, 0);
+            step_begin();
+            smart_mixes_make(library_update_covers_progress,
+                             library_playlists_go_on);
+            step_end(STEP_MIXES);
+        }
     }
+    /* that table read back as the last Updating Library made it, if it's
+       of the library as it is: at the boot, Smart Mixes' rows in memory
+       before it first opens */
+    if (phase == TAGCACHE_IMPORT_NONE && !held_event && album_years_ready())
+        smart_mixes_load();
 #endif
     /* Songs' playlist in the order chosen, if no import nor a song played
        wrote it, and its orders' file: after the albums' years they go by */

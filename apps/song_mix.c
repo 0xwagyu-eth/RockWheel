@@ -159,6 +159,18 @@ static unsigned genre_in(int idx)
     return in;
 }
 
+/* a song in in, with its artist, as the pass finds it */
+static uint64_t candidate_in(int idx, unsigned in)
+{
+    uint32_t artist = 0;
+    if (!tagcache_artist_key(NULL, idx, &artist))
+    {
+        artist = 0;
+        in |= NO_ARTIST;
+    }
+    return CAND(artist, in, idx);
+}
+
 static uint64_t candidate(int idx)
 {
     unsigned in = 0;
@@ -170,13 +182,7 @@ static uint64_t candidate(int idx)
     }
     if (sm.genre != GENRE_NO_SHOWN || sm.family >= 0)
         in |= genre_in(idx);
-    uint32_t artist = 0;
-    if (!tagcache_artist_key(NULL, idx, &artist))
-    {
-        artist = 0;
-        in |= NO_ARTIST;
-    }
-    return CAND(artist, in, idx);
+    return candidate_in(idx, in);
 }
 
 
@@ -572,6 +578,42 @@ static int write_mix(char *room, size_t size, int n, int32_t seed,
     return m->first >= 0 ? MADE : NOT_WRITTEN;
 }
 
+/* A line's songs from Smart Mixes' table, as the pass would find them
+   (pass_each()), each of the line's level, read before anything else is
+   put in the room: its entries' bytes at its end, read by masks(), those of
+   the bit it gives, the deleted since passed over. False, the room to lay
+   out again, if they can't be */
+static bool table_pass(char *room, size_t size, const char *line,
+                       int (*masks)(uint8_t *to, int entries), unsigned *need)
+{
+    const int entries = tagcache_entry_count();
+    const size_t bytes = ALIGN_UP((size_t)MAX(entries, 0), 8);
+    if (entries <= 0 || size < bytes + 64 * sizeof(*sm.cand))
+        return false;
+    const uint8_t *mask = (const uint8_t *)room + size - bytes;
+    const int bit = masks((uint8_t *)mask, entries);
+    if (!bit)
+        return false;
+    sm.table = false;
+    sm.cand = (uint64_t *)room;
+    sm.max = (size - bytes) / sizeof(*sm.cand);
+    sm.count = 0;
+    *need = read_conditions(line);
+    smart_making_span(0, 60);
+    for (int idx = 0; idx < entries && idx <= ENTRY_MAX; idx++)
+    {
+        if ((mask[idx] & bit) && !tagcache_entry_deleted(idx))
+        {
+            if (sm.count == sm.max)
+                return false;
+            sm.cand[sm.count++] = candidate_in(idx, *need);
+        }
+        if ((idx & 255) == 255)
+            smart_making_at(idx * 100 / entries);
+    }
+    return true;
+}
+
 /* the room lent, from an 8-byte boundary, whole 8 bytes; NULL if too small
    for anything */
 static char *room_aligned(char *room, size_t *size)
@@ -585,32 +627,42 @@ static char *room_aligned(char *room, size_t *size)
 /* The mix of seed's song, in the room, its file written: by the song's own
    conditions; or by a record's line, the song kept if it's one of its, or
    -1 for none, each artist's songs capped as a song's mix has them, or with
-   whole all of them, as Smart Mixes' own of the line */
+   whole all of them, as Smart Mixes' own of the line; with masks, a line of
+   Smart Mixes' table's, and no seed, its songs from the table if they can
+   be (table_pass()) */
 static int make(char *room, size_t size, int32_t seed, const char *line,
-                bool after, bool whole, struct made *m)
+                bool after, bool whole, int (*masks)(uint8_t *to, int entries),
+                struct made *m)
 {
     room = room_aligned(room, &size);
-    if (!room || !room_layout(room, size))
+    if (!room)
         return NO_SONGS;
     unsigned need = 0;
-    if (line)
-        need = read_conditions(line);
-    else
-        seed_conditions(seed);
-
-    /* the seed first, in each level of its own, then the library's music */
-    smart_making_span(0, 60);
-    sm.total = tagcache_entry_count();
-    if (seed >= 0)
+    if (!(line && masks && seed < 0 && table_pass(room, size, line, masks,
+                                                   &need)))
     {
-        sm.cand[sm.count++] = candidate(seed)
-                              | (line ? 0 : (uint64_t)(IN_GENRE | IN_FAMILY
-                                                       | IN_DECADE) << 28);
+        if (!room_layout(room, size))
+            return NO_SONGS;
+        if (line)
+            need = read_conditions(line);
+        else
+            seed_conditions(seed);
+
+        /* the seed first, in each level of its own, then the library's
+           music */
+        smart_making_span(0, 60);
+        sm.total = tagcache_entry_count();
+        if (seed >= 0)
+        {
+            sm.cand[sm.count++] = candidate(seed)
+                                  | (line ? 0 : (uint64_t)(IN_GENRE | IN_FAMILY
+                                                           | IN_DECADE) << 28);
+        }
+        if (!tagcache_read_entries(pass_each, &seed, false))
+            return NO_SONGS;
+        if (seed >= 0 && !in_level(sm.cand[0], need))
+            seed = -1; /* not of the record's */
     }
-    if (!tagcache_read_entries(pass_each, &seed, false))
-        return NO_SONGS;
-    if (seed >= 0 && !in_level(sm.cand[0], need))
-        seed = -1; /* not of the record's */
     qsort(sm.cand, sm.count, sizeof(*sm.cand), cmp_u64);
 
     /* the first level with songs enough, or the given one */
@@ -681,7 +733,8 @@ bool song_mix_start(const char *path, bool after)
         smart_making_begin();
     size_t size = 0;
     char *room = playlist_room_lend(&size);
-    const int result = room ? make(room, size, seed, NULL, after, false, &m)
+    const int result = room ? make(room, size, seed, NULL, after, false, NULL,
+                                   &m)
                             : NOT_WRITTEN;
     int first = -1;
     bool kept = false;
@@ -725,14 +778,15 @@ bool song_mix_start(const char *path, bool after)
 /* A mix made by a line of conditions (make()), music stopped, the current
    playlist then, not started. Its first place, *kept whether that's seed's;
    SONG_MIX_UNMADE if it wasn't made, the list then as it was */
-static int remake(const char *line, int32_t seed, bool whole, bool *kept)
+static int remake(const char *line, int32_t seed, bool whole,
+                  int (*masks)(uint8_t *to, int entries), bool *kept)
 {
     static struct made m;
     *kept = false;
     size_t size = 0;
     char *room = playlist_room_lend(&size);
     int first = SONG_MIX_UNMADE;
-    if (room && make(room, size, seed, line, false, whole, &m) == MADE)
+    if (room && make(room, size, seed, line, false, whole, masks, &m) == MADE)
     {
         first = playlist_swap_mix(m.file, m.order, m.count, m.seed, m.first,
                                   m.spread, NULL);
@@ -750,16 +804,16 @@ int song_mix_remake(const char *line, const char *keep, bool *kept)
     const long found = keep && keep[0] ? tagcache_find_entry(keep) : -1;
     const int32_t seed = found >= 0 && found <= ENTRY_MAX ? found : -1;
     smart_making_begin();
-    const int first = remake(line, seed, false, kept);
+    const int first = remake(line, seed, false, NULL, kept);
     smart_making_end("song mix");
     return first;
 }
 
-int song_mix_of(const char *line)
+int song_mix_of(const char *line, int (*masks)(uint8_t *to, int entries))
 {
     bool kept;
     smart_making_begin_unseen();
-    const int first = remake(line, -1, true, &kept);
+    const int first = remake(line, -1, true, masks, &kept);
     smart_making_end("song mix");
     return first;
 }
