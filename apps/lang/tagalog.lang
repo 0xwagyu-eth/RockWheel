@@ -20877,13 +20877,13 @@
 </phrase>
 <phrase>
   id: LANG_CAR_STANDARD
-  desc: a value of Car (LANG_CAR), the default: the iPod is an iPod to cars, docks and speakers, over Apple's iAP; no protocol's name in it. Short, beside Car on the row
+  desc: a value of Car (LANG_CAR), the default: the iPod is an iPod to cars, docks and speakers, over Apple's iAP (kept literal in brackets). Short, beside Car on the row
   user: core
   <source>
-    *: "Standard"
+    *: "Standard (iAP)"
   </source>
   <dest>
-    *: "Karaniwan"
+    *: "Karaniwan (iAP)"
   </dest>
   <voice>
     *: ""
@@ -20891,13 +20891,13 @@
 </phrase>
 <phrase>
   id: LANG_CAR_IPHONE
-  desc: a value of Car (LANG_CAR): the iPod answers cars that take only an iPhone, passing for one, over Apple's iAP 2; no protocol's name in it. Short, beside Car on the row
+  desc: a value of Car (LANG_CAR): the iPod answers cars that take only an iPhone, passing for one, over Apple's iAP 2 (kept literal in brackets, with its space). Short, beside Car on the row
   user: core
   <source>
-    *: "iPhone Mode"
+    *: "iPhone Mode (iAP 2)"
   </source>
   <dest>
-    *: "iPhone Mode"
+    *: "iPhone Mode (iAP 2)"
   </dest>
   <voice>
     *: ""
