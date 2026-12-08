@@ -1243,6 +1243,10 @@ static int get_next_dir(char *dir, int direction)
     return result;
 }
 
+/* playlist_get_names_found()'s. No lock: threads of the CPU take turns only
+   where one yields, and neither counting nor reading them does */
+static struct playlist_names_found names_found;
+
 /*
  * gets pathname for track at seek index
  */
@@ -1271,11 +1275,19 @@ static int get_track_filename(struct playlist_info* playlist, int index,
         struct dircache_fileref *dcfrefs = core_get_data_pinned(playlist->dcfrefs_handle);
 #ifdef NAMES_FROM_ENTRIES
         if (entry_ref_is(&dcfrefs[index]))
+        {
             max = entry_ref_path(&dcfrefs[index], tmp_buf, sizeof(tmp_buf));
+            if (max >= 0)
+                names_found.by_entry++;
+        }
         else
 #endif
-        max = dircache_get_fileref_path(&dcfrefs[index],
-                                        tmp_buf, sizeof(tmp_buf));
+        {
+            max = dircache_get_fileref_path(&dcfrefs[index],
+                                            tmp_buf, sizeof(tmp_buf));
+            if (max >= 0)
+                names_found.by_dircache++;
+        }
 
         NOTEF("%s [in DCache]: 0x%x %s", __func__, dcfrefs[index], tmp_buf);
         core_put_data_pinned(dcfrefs);
@@ -1332,6 +1344,7 @@ static int get_track_filename(struct playlist_info* playlist, int index,
 
             return max;
         }
+        names_found.from_file++;
     }
 
     playlist_write_unlock(playlist);
@@ -3980,6 +3993,11 @@ int playlist_get_track_info(struct playlist_info* playlist, int index,
     info->display_index = rotate_index(playlist, index) + 1;
 
     return 0;
+}
+
+void playlist_get_names_found(struct playlist_names_found *found)
+{
+    *found = names_found;
 }
 
 /*

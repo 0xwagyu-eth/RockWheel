@@ -412,6 +412,21 @@ char *playlist_get_name(const struct playlist_info* playlist, char *buf,
                         int buf_size);
 int playlist_get_track_info(struct playlist_info* playlist, int index,
                             struct playlist_track_info* info);
+/* The tracks' names found since boot, of any playlist, for any thread and
+   caller, as playlist.c's get_track_filename() finds them: by the
+   database's memory (an entry's mark: lp_play()'s, or a Music list's from
+   its index), by the dircache, and read from the playlist's or the control
+   file. The difference of two readings is a caller's own plus what other
+   threads looked up while it waited on file reads: the audio thread's
+   songs ahead, iAP's, and the dircache scan (playlist.c), which for a list
+   of up to DC_SCAN_MAX (500) songs can read hundreds of names from the
+   file; a longer list it leaves alone. */
+struct playlist_names_found {
+    unsigned long by_entry;
+    unsigned long by_dircache;
+    unsigned long from_file;
+};
+void playlist_get_names_found(struct playlist_names_found *found);
 int playlist_save(struct playlist_info* playlist, char *filename);
 int playlist_directory_tracksearch(const char* dirname, bool recurse,
                                    int (*callback)(char*, void*),
