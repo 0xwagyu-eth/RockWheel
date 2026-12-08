@@ -755,6 +755,18 @@ static int32_t getlang_backlight(int value, int unit)
    (settings.c) */
 static const int keep_picture_times[] = { 0, 10, 30, 60, 300, -1 };
 
+/* The default. 30 s on the iPod Video, whose BCM is powered off only while
+   its panel sleeps (lcd-video.c): through long dark listening it sleeps,
+   and a press within 30 s of the light going out finds the picture still
+   there, without the BCM's wake. Always elsewhere. The classic keeps
+   Always, as on a stock iPod: no saving from its panel's sleep has been
+   measured there */
+#ifdef IPOD_VIDEO
+#define KEEP_PICTURE_DEFAULT 30
+#else
+#define KEEP_PICTURE_DEFAULT (-1)
+#endif
+
 static const char* formatter_keep_picture(char *buffer, size_t buffer_size,
                                           int val, const char *unit)
 {
@@ -2837,13 +2849,13 @@ const struct settings_list settings[] = {
 #endif
 
 #ifdef HAVE_LCD_SLEEP_SETTING
-    /* Keep Picture, Always by default, as a stock iPod: the light goes out
-       and the screen keeps working until the iPod sleeps. config.cfg's
-       words, one for each of keep_picture_times in its order; it holds only
-       changed values, so one left at the old 30 s now reads Always */
+    /* Keep Picture, 30 s by default on the Video and Always on the classic
+       (KEEP_PICTURE_DEFAULT). config.cfg's words, one for each of
+       keep_picture_times in its order; it holds only changed values, so a
+       Video left at Always, the earlier default, now reads 30 s */
     TABLE_SETTING_LIST(F_TIME_SETTING,
                     lcd_sleep_after_backlight_off, LANG_KEEP_PICTURE,
-                    -1, "lcd sleep after backlight off",
+                    KEEP_PICTURE_DEFAULT, "lcd sleep after backlight off",
                     "on,10,30,60,300,off", UNIT_SEC, formatter_keep_picture,
                     getlang_keep_picture, lcd_set_sleep_after_backlight_off,
                     ARRAYLEN(keep_picture_times), keep_picture_times),
