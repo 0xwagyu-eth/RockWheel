@@ -68,11 +68,15 @@ bool menu_slideshow_area(int *x0, int *y0, int *x1, int *y1);
    its own, the ground round it left out: the one shown's, and the next's
    as they cross-fade, in rect; how many, none if it isn't placed. Each has
    all the place's columns or its middle ones, so where two share a row the
-   narrower's are within the wider's. For the list's shadow, which darkens
-   all of a picture's pixels, one by chance of the backdrop's colour too,
+   narrower's are within the wider's; and its share of 32 in the frame's
+   mix: 32 alone, in a cross-fade the next one's that of the fade's frame
+   and the shown one's the rest, the pane's ground the other's share where
+   only one has the pixel. For the list's shadow, which darkens all of the
+   pictures' part of a pixel, one by chance of the backdrop's colour too,
    and none of the ground's */
 struct menu_slideshow_rect {
     short x0, y0, x1, y1;
+    short share;
 };
 int menu_slideshow_pictures(struct menu_slideshow_rect rect[2]);
 bool menu_slideshow_to_read(void);

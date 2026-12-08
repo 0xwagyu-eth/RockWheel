@@ -148,8 +148,9 @@ static struct {
     int x0, y0, x1, y1;
     int top;                /* the pane's row 0 on the screen */
     /* the screen's rectangles of the pictures of the frame last drawn
-       (compose()), each its own: in a cross-fade the place's ground round
-       the one may be in the other's rows or columns */
+       (compose()), each its own and with its share of the mix: in a
+       cross-fade the place's ground round the one may be in the other's
+       rows or columns, mixed with it */
     struct menu_slideshow_rect picture[2];
     short pictures;
 } place;
@@ -523,10 +524,12 @@ static void picture_row(fb_data *dst, const struct picture *p,
 
 /* p's part of the place's rectangle as picture_row() draws it, n columns
    from the place's left: between the bands of the pane's ground, and all n
-   columns but for a picture narrower than the pane, in its middle */
-static void picture_rect(const struct picture *p, int n,
+   columns but for a picture narrower than the pane, in its middle; its
+   share of 32 in the frame's mix */
+static void picture_rect(const struct picture *p, int n, int share,
                          struct menu_slideshow_rect *rect)
 {
+    rect->share = share;
     const int top = place.top + (PANE_H - p->height) / 2;
     const int left = p->room2 <= 0 ? place.x0 + (PANE_W - p->width) / 2
                                    : place.x0;
@@ -551,14 +554,15 @@ static bool compose(bool keys)
     const fb_data *backdrop = lcd_get_backdrop();
     const struct picture *a = &pic[cur], *b = &pic[cur ^ 1];
     const unsigned k = (32 * fade + FADE_FRAMES / 2) / FADE_FRAMES;
-    /* the pictures it has, as below, each in its own rectangle: for the
-       list's shadow, which darkens all of their pixels, the backdrop's
-       colour too, and none of the ground round them (menu_cover.c) */
+    /* the pictures it has, as below, each in its own rectangle with its
+       share of the mix, b's k: for the list's shadow, which darkens their
+       part of each pixel, the backdrop's colour too, and none of the
+       ground's, round them or mixed with the other (menu_cover.c) */
     int pictures = 0;
     if (!(fade && k >= 32))
-        picture_rect(a, n, &place.picture[pictures++]);
+        picture_rect(a, n, fade ? 32 - k : 32, &place.picture[pictures++]);
     if (fade && k > 0)
-        picture_rect(b, n, &place.picture[pictures++]);
+        picture_rect(b, n, k, &place.picture[pictures++]);
     place.pictures = pictures;
     for (int y = place.y0; y < place.y1; y++)
     {

@@ -973,9 +973,11 @@ int menu_cover_pane_shadow_keep(unsigned short *keep, int n)
    left as it is, and so, by chance, one of a picture's, lighter then than
    those round it; but not in the slideshow's pictures, each darkened whole
    in its own rectangle (menu_slideshow_pictures()), the ground round it,
-   the backdrop's, left as it is. The band's pixels as last darkened or
-   left, so that each is darkened once however often it goes to the
-   display: one that is so still is left; 0 there, black, which darkening
+   the backdrop's, left as it is; in a cross-fade, where one picture's
+   pixel is mixed with the ground the other has there, only the picture's
+   share of it darkened. The band's pixels as last darkened or left, so
+   that each is darkened once however often it goes to the display: one
+   that is so still is left; 0 there, black, which darkening
    leaves as it is, for a pixel drawn anew (pane_shadow_anew()), as all of
    a frame of Moving Cover or of the slideshow and of a scrolling line's
    step are. A pixel drawn again by anything else whose new colour is by
@@ -1018,6 +1020,35 @@ static void pane_shadow_anew(int x0, int y0, int x1, int y1)
     for (int y = MAX(y0, 0); y < MIN(y1, LCD_HEIGHT) && i0 < i1; y++)
         memset(&shadow_shown[y][i0], 0, (i1 - i0) * sizeof(fb_data));
 }
+
+/* RGB565's channels, which the menus' covers have (ITUNESDB_HAVE_ART), of
+   c darkened by the share k of 256 kept, each with the pattern's threshold
+   d for the pixel, of 256: never above the channel, and on the average
+   darkened by the share itself. Forced inline: the loops call it for
+   each pixel of the band */
+static FORCE_INLINE fb_data pane_shadowed(fb_data c, unsigned k, unsigned d)
+{
+    return ((((c >> 11) * k + d) >> 8) << 11)
+           | (((((c >> 5) & 0x3f) * k + d) >> 8) << 5)
+           | (((c & 0x1f) * k + d) >> 8);
+}
+
+#ifdef HAVE_MENU_SLIDESHOW
+/* as pane_shadowed(), for a cross-fade's pixel c whose share g of 32 is
+   the pane's ground, of the colour ground, which has the shadow already:
+   the pictures' part of it darkened, the ground's kept, in 8192ths with
+   the same threshold; never above the channel's top, so no carry into the
+   next, as g is at most 32 */
+static inline fb_data pane_shadowed_over(fb_data c, fb_data ground,
+                                         unsigned g, unsigned k, unsigned d)
+{
+    const unsigned ck = 32 * k, gk = g * (256 - k), dk = 32 * d;
+    return ((((c >> 11) * ck + (ground >> 11) * gk + dk) >> 13) << 11)
+           | (((((c >> 5) & 0x3f) * ck + ((ground >> 5) & 0x3f) * gk + dk)
+               >> 13) << 5)
+           | (((c & 0x1f) * ck + (ground & 0x1f) * gk + dk) >> 13);
+}
+#endif
 
 /* lcd_update_filter: the band's part of the rectangle, if the pane shows;
    a rectangle drawn anew whole, as a scrolling line's step, then taken so
@@ -1066,15 +1097,19 @@ static void pane_shadow_filter(int x, int y, int width, int height, bool anew)
         fb_data *p = fb + r * LCD_FBWIDTH + left;
         const fb_data *b = backdrop ? backdrop + r * LCD_FBWIDTH + left : NULL;
         fb_data *shown = shadow_shown[r];
+        const unsigned dy = DITHERY(r);
         /* the row's columns of the pictures whose rows hold it: one's, or
            two's together, the narrower's within the wider's */
         int p0 = 0, p1 = 0;
 #ifdef HAVE_MENU_SLIDESHOW
+        bool mixed = false;
         for (int j = 0; j < pictures; j++)
         {
             const int q0 = picture[j].x0 - left, q1 = picture[j].x1 - left;
             if (r < picture[j].y0 || r >= picture[j].y1 || q0 >= q1)
                 continue;
+            if (picture[j].share < 32)
+                mixed = true;
             if (p0 < p1)
             {
                 p0 = MIN(p0, q0);
@@ -1086,24 +1121,52 @@ static void pane_shadow_filter(int x, int y, int width, int height, bool anew)
                 p1 = q1;
             }
         }
+        /* a cross-fade's row: each column's share of 32 of the pane's
+           ground in the mix, 32 less the shares of the pictures that have
+           it; 0 where both have it, and the other's share where only the
+           wider has it or a picture alone has the row. Without a backdrop
+           the ground is black, which darkening leaves as it is */
+        if (mixed && b)
+        {
+            signed char ground[SHADOW_COLS];
+            memset(&ground[i0], 32, i1 - i0);
+            for (int j = 0; j < pictures; j++)
+            {
+                if (r < picture[j].y0 || r >= picture[j].y1)
+                    continue;
+                const int q0 = MAX(picture[j].x0 - left, i0);
+                const int q1 = MIN(picture[j].x1 - left, i1);
+                for (int i = q0; i < q1; i++)
+                    ground[i] -= picture[j].share;
+            }
+            for (int i = i0; i < i1; i++)
+            {
+                fb_data c = p[i];
+                if (c == shown[i])
+                    continue;
+                const int g = ground[i];
+                if (g < 32 || c != b[i])
+                {
+                    const unsigned d = DITHERXDY(left + i, dy), k = keep[i];
+                    c = g > 0 && g < 32 ? pane_shadowed_over(c, b[i], g, k, d)
+                                        : pane_shadowed(c, k, d);
+                    p[i] = c;
+                }
+                shown[i] = c;
+            }
+            continue;
+        }
 #endif
-        const unsigned dy = DITHERY(r);
         for (int i = i0; i < i1; i++)
         {
             fb_data c = p[i];
             if (c == shown[i])
                 continue;
             /* the backdrop's colour has it already, but in the slideshow's
-               pictures; else RGB565's channels, which the menus' covers
-               have (ITUNESDB_HAVE_ART), each with the pattern's threshold
-               for the pixel, of 256: never above the channel, and on the
-               average darkened by the share itself */
+               pictures */
             if (!b || c != b[i] || (i >= p0 && i < p1))
             {
-                const unsigned d = DITHERXDY(left + i, dy), k = keep[i];
-                c = ((((c >> 11) * k + d) >> 8) << 11)
-                    | (((((c >> 5) & 0x3f) * k + d) >> 8) << 5)
-                    | (((c & 0x1f) * k + d) >> 8);
+                c = pane_shadowed(c, keep[i], DITHERXDY(left + i, dy));
                 p[i] = c;
             }
             shown[i] = c;
