@@ -7557,17 +7557,20 @@ static bool play_pause(void)
 }
 
 /* the track there as it was left, from the history (back_sel), unless the
-   album's own is playing: that one */
+   album's own is playing: that one, found by the paths' hashes, as the
+   database's names have the volume on the iPod ("/<HDD0>/...") and the
+   song playing's may not, a Playlists line's */
 static int back_sel = -1;
 
 static void select_playing_track(void)
 {
     const struct mp3entry *id3 = rb->audio_current_track();
     int sel = back_sel < pf_tracks.count ? back_sel : -1;
+    const uint64_t playing = id3 ? rb->itunesdb_path_hash(id3->path) : 0;
     for (int i = 0; id3 && i < pf_tracks.count; i++)
     {
         const char *file = get_track_filename(i);
-        if (file && !rb->strcmp(file, id3->path))
+        if (file && rb->itunesdb_path_hash(file) == playing)
         {
             sel = i;
             break;

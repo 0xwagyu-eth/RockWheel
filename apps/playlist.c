@@ -210,22 +210,56 @@ static inline bool is_manual_skip(void)
    from the dircache, whose paths have the volume before them. A shuffle,
    an insert or a removal moves it with its track, as a reference; the
    spread and the shuffle by albums, whose room this is, reset it with the
-   rest. Of a database since changed, it names nothing: the file then. */
-#define ENTRY_REF_MARK 0xe0000000u
-#define ENTRY_REF_MAX  0x0ffffffe
+   rest. Of a database since changed, it names nothing: the file then.
+   ENTRY_REF_MARK_BARE marks a track whose line has no volume where the
+   database's path has the root's ("/<HDD0>/iPod_Control/..." on the iPod):
+   its name is that path without it, the line's very bytes
+   (playlist_entry_form()). */
+#define ENTRY_REF_MARK      0xe0000000u
+#define ENTRY_REF_MARK_BARE 0xd0000000u
+#define ENTRY_REF_MAX       0x0ffffffe
 
 static void entry_ref_set(struct dircache_fileref *ref, int32_t entry,
-                          int commitid)
+                          int commitid, bool bare)
 {
     ref->dcfile.idx = 0;
-    ref->dcfile.serialnum = ENTRY_REF_MARK | (dc_serial_t)(entry + 1);
+    ref->dcfile.serialnum = (bare ? ENTRY_REF_MARK_BARE : ENTRY_REF_MARK)
+                            | (dc_serial_t)(entry + 1);
     ref->serialhash = (dc_serial_t)commitid;
 }
 
 static bool entry_ref_is(const struct dircache_fileref *ref)
 {
+    const dc_serial_t mark = ref->dcfile.serialnum & 0xf0000000u;
     return ref->dcfile.idx == 0
-           && (ref->dcfile.serialnum & 0xf0000000u) == ENTRY_REF_MARK;
+           && (mark == ENTRY_REF_MARK || mark == ENTRY_REF_MARK_BARE);
+}
+
+#if defined(HAVE_MULTIVOLUME) && !defined(HAVE_MULTIBOOT)
+/* path after its volume, if that is the one whose root a path without a
+   volume names (the root's contents, rbpaths.h): else NULL, as for none */
+static const char *bare_path(const char *path)
+{
+    const char *rest;
+    const int volume = path_strip_volume(path, &rest, false);
+    if (volume == ROOT_VOLUME || volume < 0 || rest[0] != PATH_SEPCH
+        || volume != path_strip_volume(RB_ROOT_CONTENTS_DIR, NULL, false))
+        return NULL;
+    return rest;
+}
+#endif
+
+int32_t playlist_entry_form(const char *line, const char *path)
+{
+    if (!strcmp(line, path))
+        return 0;
+#if defined(HAVE_MULTIVOLUME) && !defined(HAVE_MULTIBOOT)
+    const char *rest = bare_path(path);
+    if (rest && path_strip_volume(line, NULL, false) == ROOT_VOLUME
+        && !strcmp(line, rest))
+        return PLAYLIST_ENTRY_BARE;
+#endif
+    return -1;
 }
 
 /* its name into buf, as get_track_filename() reads one: its length, or < 0 */
@@ -234,8 +268,21 @@ static ssize_t entry_ref_path(const struct dircache_fileref *ref, char *buf,
 {
     if (!entry_ref_is(ref))
         return -1;
-    return tagcache_entry_path((ref->dcfile.serialnum & ~0xf0000000u) - 1,
-                               (int)ref->serialhash, buf, size);
+    ssize_t len = tagcache_entry_path((ref->dcfile.serialnum & ~0xf0000000u) - 1,
+                                      (int)ref->serialhash, buf, size);
+    if (len < 0 || (ref->dcfile.serialnum & 0xf0000000u) != ENTRY_REF_MARK_BARE)
+        return len;
+#if defined(HAVE_MULTIVOLUME) && !defined(HAVE_MULTIBOOT)
+    const char *rest = bare_path(buf);
+    if (rest)
+    {
+        len -= rest - buf;
+        memmove(buf, rest, len + 1);
+        return len;
+    }
+#endif
+    /* not the form it was marked by: the file names it */
+    return -1;
 }
 
 /* Whether the current playlist's tracks have been named by their entries,
@@ -427,12 +474,41 @@ static void pl_close_fd(int *fdptr)
     }
 }
 
+/* Lines of the current playlist's file read ahead of their names, for Up
+   Next's window (playlist_read_ahead()): the seeks of the lines, ascending,
+   and of each the bytes there, as many as get_track_filename() reads at
+   most, and their count, AHEAD_NONE if they weren't read. In the caller's
+   room until playlist_read_ahead_end(), dropped as the file closes
+   (pl_close_playlist()). A read takes lines AHEAD_GAP apart at most, and
+   AHEAD_READ bytes at most, so that the playlist's lock isn't held long
+   for the audio thread's names; a line further from the others is a read
+   of its own, as get_track_filename() makes for one. */
+#define AHEAD_LINE      (MAX_PATH + 1)
+#define AHEAD_GAP       4096
+#define AHEAD_READ      32768
+#define AHEAD_READ_MIN  4096
+#define AHEAD_SECTOR    512
+#define AHEAD_NONE      0xffff
+static struct {
+    int count;
+    const uint32_t *seeks;
+    const uint16_t *lens;
+    const char *lines;
+} ahead;
+
+static void ahead_drop(void)
+{
+    ahead.count = 0;
+}
+
 /*
  * Close any open file descriptor for the playlist file.
  * Not thread-safe.
  */
 static void pl_close_playlist(struct playlist_info *playlist)
 {
+    if (playlist == &current_playlist)
+        ahead_drop();
     pl_close_fd(&playlist->fd);
 }
 
@@ -1247,6 +1323,165 @@ static int get_next_dir(char *dir, int direction)
    where one yields, and neither counting nor reading them does */
 static struct playlist_names_found names_found;
 
+/* the line read ahead at seek in the playlist's file, or -1 */
+static int ahead_find(const struct playlist_info *playlist, uint32_t seek)
+{
+    if (playlist != &current_playlist)
+        return -1;
+    int lo = 0, hi = ahead.count - 1;
+    while (lo <= hi)
+    {
+        const int mid = lo + (hi - lo) / 2;
+        if (ahead.seeks[mid] < seek)
+            lo = mid + 1;
+        else if (ahead.seeks[mid] > seek)
+            hi = mid - 1;
+        else
+            return ahead.lens[mid] != AHEAD_NONE && ahead.lens[mid] > 0
+                   ? mid : -1;
+    }
+    return -1;
+}
+
+static int ahead_seek_cmp(const void *a, const void *b)
+{
+    const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+size_t playlist_read_ahead(int first, int count, char *buf, size_t size)
+{
+    struct playlist_info *playlist = &current_playlist;
+    playlist_write_lock(playlist);
+    ahead_drop();
+    const int amount = playlist->amount;
+    count = MIN(count, amount);
+    if (!buf || count <= 0 || first < 0)
+    {
+        playlist_write_unlock(playlist);
+        return 0;
+    }
+    /* the room: the seeks, the lengths and the lines, then a read's */
+    uint32_t *seeks = (uint32_t *)ALIGN_UP((uintptr_t)buf, sizeof(uint32_t));
+    uint16_t *lens = (uint16_t *)(seeks + count);
+    char *lines = (char *)(lens + count);
+    char *rbuf = (char *)ALIGN_UP((uintptr_t)(lines + (size_t)count
+                                                      * AHEAD_LINE), 32);
+    const size_t taken = rbuf - buf;
+    if (taken + AHEAD_READ_MIN > size)
+    {
+        playlist_write_unlock(playlist);
+        return 0;
+    }
+    const size_t rsize = MIN((size_t)AHEAD_READ, size - taken);
+
+    /* the window's lines of the file whose names aren't found otherwise:
+       none of the control file's, of an entry of this database or one
+       in the dircache, which get_track_filename() takes first */
+#ifdef HAVE_DIRCACHE
+    struct dircache_fileref *dcfrefs = playlist->dcfrefs_handle
+        ? core_get_data_pinned(playlist->dcfrefs_handle) : NULL;
+#endif
+#ifdef NAMES_FROM_ENTRIES
+    const int commitid = tagcache_get_commitid();
+#endif
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const int index = (first + i + playlist->first_index) % amount;
+        const unsigned long bits = playlist->indices[index];
+        if (bits & PLAYLIST_INSERT_TYPE_MASK)
+            continue;
+#ifdef HAVE_DIRCACHE
+        if (dcfrefs)
+        {
+#ifdef NAMES_FROM_ENTRIES
+            if (entry_ref_is(&dcfrefs[index]))
+            {
+                if ((int)dcfrefs[index].serialhash == commitid)
+                    continue;
+            }
+            else
+#endif
+            if (dircache_search(DCS_FILEREF, &dcfrefs[index], NULL) > 0)
+                continue;
+        }
+#endif
+        seeks[n++] = bits & PLAYLIST_SEEK_MASK;
+    }
+#ifdef HAVE_DIRCACHE
+    if (dcfrefs)
+        core_put_data_pinned(dcfrefs);
+#endif
+    const int fd = n > 0 ? pl_open_playlist(playlist) : -1;
+    if (fd < 0)
+    {
+        playlist_write_unlock(playlist);
+        return 0;
+    }
+    qsort(seeks, n, sizeof(*seeks), ahead_seek_cmp);
+    int kept = 0;
+    for (int i = 0; i < n; i++)
+    {
+        if (kept == 0 || seeks[i] != seeks[kept - 1])
+            seeks[kept++] = seeks[i];
+    }
+    n = kept;
+    for (int i = 0; i < n; i++)
+        lens[i] = AHEAD_NONE;
+    ahead.seeks = seeks;
+    ahead.lens = lens;
+    ahead.lines = lines;
+    ahead.count = n;
+
+    /* from a sector's start, to the last line's most */
+    size_t bytes = 0;
+    for (int k = 0; k < n; )
+    {
+        const uint32_t start = seeks[k] & ~(uint32_t)(AHEAD_SECTOR - 1);
+        int last = k;
+        while (last + 1 < n && seeks[last + 1] - seeks[last] <= AHEAD_GAP
+               && seeks[last + 1] - start + AHEAD_LINE <= rsize)
+            last++;
+        const size_t want = seeks[last] - start + AHEAD_LINE;
+        ssize_t got = -1;
+        if (lseek(fd, start, SEEK_SET) == (off_t)start)
+        {
+            got = read(fd, rbuf, want);
+            names_found.file_reads++;
+        }
+        if (got < 0)
+            break; /* the rest read a line at a time */
+        bytes += got;
+        for (int j = k; j <= last; j++)
+        {
+            const size_t off = seeks[j] - start;
+            if ((size_t)got > off)
+            {
+                const size_t len = MIN((size_t)AHEAD_LINE, (size_t)got - off);
+                memcpy(lines + (size_t)j * AHEAD_LINE, rbuf + off, len);
+                lens[j] = len;
+            }
+        }
+        k = last + 1;
+        /* the audio thread's names meanwhile; the file closed meanwhile
+           drops the lines */
+        playlist_write_unlock(playlist);
+        playlist_write_lock(playlist);
+        if (ahead.count != n || ahead.seeks != seeks)
+            break;
+    }
+    playlist_write_unlock(playlist);
+    return bytes;
+}
+
+void playlist_read_ahead_end(void)
+{
+    playlist_write_lock(&current_playlist);
+    ahead_drop();
+    playlist_write_unlock(&current_playlist);
+}
+
 /*
  * gets pathname for track at seek index
  */
@@ -1306,28 +1541,38 @@ static int get_track_filename(struct playlist_info* playlist, int index,
             fd = pl_open_playlist(playlist);
         }
 
+        /* the line read ahead, the bytes a read would give */
+        const int ahead_at = control_file ? -1 : ahead_find(playlist, seek);
         if(-1 != fd)
         {
-            if (lseek(fd, seek, SEEK_SET) != (off_t)seek)
+            if (ahead_at >= 0)
+            {
+                max = MIN(MIN((size_t) buf_length, sizeof(tmp_buf)),
+                          (size_t) ahead.lens[ahead_at]);
+                memcpy(tmp_buf, ahead.lines + (size_t) ahead_at * AHEAD_LINE,
+                       max);
+            }
+            else if (lseek(fd, seek, SEEK_SET) != (off_t)seek)
                 max = -1;
             else
             {
                 max = read(fd, tmp_buf, MIN((size_t) buf_length, sizeof(tmp_buf)));
+                names_found.file_reads++;
+            }
 
-                if (max > 0)
-                {
-                    /* playlist file may end without a new line - terminate buffer */
-                    tmp_buf[MIN(max, (int)sizeof(tmp_buf) - 1)] = '\0';
+            if (max > 0)
+            {
+                /* playlist file may end without a new line - terminate buffer */
+                tmp_buf[MIN(max, (int)sizeof(tmp_buf) - 1)] = '\0';
 
-                    /* Use dir_buf as a temporary buffer. Note that dir_buf must
-                     * be as large as tmp_buf.
-                     */
-                    if (!utf8)
-                        max = convert_m3u_name(tmp_buf, max,
-                                               sizeof(tmp_buf), dir_buf);
+                /* Use dir_buf as a temporary buffer. Note that dir_buf must
+                 * be as large as tmp_buf.
+                 */
+                if (!utf8)
+                    max = convert_m3u_name(tmp_buf, max,
+                                           sizeof(tmp_buf), dir_buf);
 
-                    NOTEF("%s [in File]: 0x%x %s", __func__, seek, tmp_buf);
-                }
+                NOTEF("%s [in File]: 0x%x %s", __func__, seek, tmp_buf);
             }
         }
 
@@ -2877,12 +3122,14 @@ static int back_past_queue(const struct playlist_info *playlist, int index)
 #ifdef NAMES_FROM_ENTRIES
 /* Each of the playlist's tracks of its file at one of places[0..count),
    which ascend, named by its entry at the same place in entries[], if it
-   has one (entry_ref_set()). In the background, given up when a command
-   comes, as the scan is: false then. */
+   has one (entry_ref_set()), with PLAYLIST_ENTRY_BARE if bare_ok and its
+   line has no volume. In the background, given up when a command comes,
+   as the scan is: false then. */
 static bool name_entries_from(struct playlist_info *playlist,
                               struct dircache_fileref *dcfrefs,
                               const uint32_t *places, const int32_t *entries,
-                              int count, int commitid, bool background)
+                              int count, int commitid, bool bare_ok,
+                              bool background)
 {
     const uint32_t first = places[0], last = places[count - 1];
     for (int i = 0; i < playlist->amount; i++)
@@ -2907,8 +3154,12 @@ static bool name_entries_from(struct playlist_info *playlist,
                 hi = mid - 1;
             else
             {
-                if (entries[mid] >= 0 && entries[mid] <= ENTRY_REF_MAX)
-                    entry_ref_set(&dcfrefs[i], entries[mid], commitid);
+                const int32_t entry = entries[mid];
+                const bool bare = bare_ok && entry >= 0
+                                  && (entry & PLAYLIST_ENTRY_BARE);
+                const int32_t e = bare ? entry & ~PLAYLIST_ENTRY_BARE : entry;
+                if (e >= 0 && e <= ENTRY_REF_MAX)
+                    entry_ref_set(&dcfrefs[i], e, commitid, bare);
                 break;
             }
         }
@@ -2965,7 +3216,7 @@ static bool name_list_entries(struct playlist_info *playlist)
         if (tagcache_get_commitid() != commitid)
             break;
         if (!name_entries_from(playlist, dcfrefs, part, entries, n, commitid,
-                               true))
+                               false, true))
         {
             done = false;
             break;
@@ -3534,7 +3785,7 @@ void playlist_name_entries(const uint32_t *seeks, const int32_t *entries,
     playlist_write_lock(playlist);
     struct dircache_fileref *dcfrefs = core_get_data_pinned(playlist->dcfrefs_handle);
     name_entries_from(playlist, dcfrefs, seeks, entries, count, commitid,
-                      false);
+                      true, false);
     core_put_data_pinned(dcfrefs);
     playlist_write_unlock(playlist);
     dc_thread_start(playlist, false);

@@ -2898,7 +2898,8 @@ int lp_insert_playlist(const char *file, int position, bool queue,
 
 /* The songs of the playlist played named from the database's memory as they
    play, not read from its file (playlist_name_entries()): each song line's
-   entry, -1 for a line of none, and room for the playlist's places of them,
+   entry, -1 for a line of none, with the line's form once it's compared
+   (entry_of_line()), and room for the playlist's places of them,
    at the start of the pool's free part, which make_copy() has the rest of.
    None without room, or without the dircache's references, whose room the
    playlist names them in. */
@@ -2937,13 +2938,28 @@ static void lp_names_begin(struct lp_names *names)
 #endif
 }
 
+#if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+/* entry, with the form its song's line names its path in as the database's
+   memory has it (playlist_entry_form()), or -1 if the line doesn't; the
+   path into buf */
+static int32_t entry_of_line(int32_t entry, const char *line, char *buf,
+                             size_t size)
+{
+    if (entry < 0 || tagcache_entry_path(entry, lp.commit, buf, size) < 0)
+        return -1;
+    const int32_t form = playlist_entry_form(line, buf);
+    return form < 0 ? -1 : entry | form;
+}
+#endif
+
 /* The copy of a playlist made on the iPod to play from: each line of a song
    as its path, whole, in the file's order, those not in the database too, so
    that the songs' lines in the index are theirs in the copy. Through the
    pool's free part, after names' if there are names: a song named by its
    entry only if its line is the entry's path as the database's memory has
-   it, as names of one form are compared (the resume point's crc32). Which
-   one it is, or NULL. */
+   it, or that path without the root's volume, as the iPod's lists have
+   them (entry_of_line()), as names of one form are compared (the resume
+   point's crc32). Which one it is, or NULL. */
 static const char *make_copy(const char *file, struct lp_names *names)
 {
     char name[MAX_PATH], dir[MAX_PATH];
@@ -2994,12 +3010,10 @@ static const char *make_copy(const char *file, struct lp_names *names)
                     song = line;
 #if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
                 /* name, free again, for the entry's path */
-                if (names && names->entries && song_line < names->lines
-                    && names->entries[song_line] >= 0
-                    && (tagcache_entry_path(names->entries[song_line],
-                                            lp.commit, name, sizeof(name)) < 0
-                        || strcmp(name, song)))
-                    names->entries[song_line] = -1;
+                if (names && names->entries && song_line < names->lines)
+                    names->entries[song_line] =
+                        entry_of_line(names->entries[song_line], song, name,
+                                      sizeof(name));
                 song_line++;
 #endif
                 const size_t slen = strlen(song);
@@ -3225,22 +3239,24 @@ static bool lp_whole;
    line by line with the entries' paths (make_copy()). Its songs are named
    by their entries only if the song at line, read from the playlist just
    made of the file, before any is named, has its entry's path as the
-   database's memory has it. Not where the case of a letter differs, which
-   would lose the resume point at a reload of the list (its crc32), nor
-   mostly where the import has written the file anew since its songs were
-   read, as a sync of the playlists alone does. Its buffers in a frame of
-   its own. */
-static bool NO_INLINE library_names_hold(const struct lp_names *names,
-                                         uint32_t line)
+   database's memory has it, or that path without the root's volume, as the
+   import writes it (entry_of_line()): the form all the file's lines have,
+   or -1. Not where the case of a letter differs, which would lose the
+   resume point at a reload of the list (its crc32), nor mostly where the
+   import has written the file anew since its songs were read, as a sync of
+   the playlists alone does. Its buffers in a frame of its own. */
+static int32_t NO_INLINE library_names_form(const struct lp_names *names,
+                                            uint32_t line)
 {
     if (line >= (uint32_t)names->lines || names->entries[line] < 0)
-        return false;
+        return -1;
     struct playlist_track_info info;
     char path[MAX_PATH];
-    return playlist_get_track_info(NULL, line, &info) == 0
-           && tagcache_entry_path(names->entries[line], lp.commit, path,
-                                  sizeof(path)) >= 0
-           && !strcmp(info.filename, path);
+    if (playlist_get_track_info(NULL, line, &info) != 0)
+        return -1;
+    const int32_t entry = entry_of_line(names->entries[line], info.filename,
+                                        path, sizeof(path));
+    return entry < 0 ? -1 : entry & PLAYLIST_ENTRY_BARE;
 }
 #endif
 
@@ -3304,10 +3320,18 @@ static bool NO_INLINE lp_play(int song)
     /* where its songs are in the file, before a shuffle moves them: each
        its line's, all the file's lines there; for an import's own, which
        no copy checked, the chosen song's line too */
-    const bool named = names.entries
-        && playlist_track_seeks(names.seeks, names.lines) == names.lines
-        && (!lp.library
-            || library_names_hold(&names, lp.songs[song].line));
+    bool named = names.entries
+        && playlist_track_seeks(names.seeks, names.lines) == names.lines;
+    if (named && lp.library)
+    {
+        const int32_t form = library_names_form(&names, lp.songs[song].line);
+        named = form >= 0;
+        for (int k = 0; form > 0 && k < names.lines; k++)
+        {
+            if (names.entries[k] >= 0)
+                names.entries[k] |= form;
+        }
+    }
 #endif
     int start = MIN((int)lp.songs[song].line, amount - 1);
     if (global_settings.playlist_shuffle)

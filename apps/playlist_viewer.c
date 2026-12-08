@@ -184,6 +184,10 @@ struct playlist_viewer {
        (pv_first(), pv_songs()). */
     int win_first;
     int win_songs;
+    /* Up Next's room after its names, for its window's lines read ahead of
+       them (playlist_read_ahead()) */
+    char *ahead;
+    size_t ahead_size;
 };
 
 struct playlist_search_data
@@ -559,18 +563,23 @@ static struct {
 } window_read;
 
 /* Up Next's window read whole (pv_find_window()'s), its songs those the
-   name buffer took */
+   name buffer took: the lines of the playlist's file it needs read ahead
+   first, in a few reads rather than one a name */
 static void pv_load_window(void)
 {
     struct playlist_names_found before;
     playlist_get_names_found(&before);
     const long start = current_tick;
+    playlist_read_ahead(viewer.win_first, viewer.win_songs, viewer.ahead,
+                        viewer.ahead_size);
     playlist_buffer_load_entries(&viewer.buffer, viewer.win_first, FORWARD);
+    playlist_read_ahead_end();
     window_read.ticks = current_tick - start;
     playlist_get_names_found(&window_read.found);
     window_read.found.by_entry -= before.by_entry;
     window_read.found.by_dircache -= before.by_dircache;
     window_read.found.from_file -= before.from_file;
+    window_read.found.file_reads -= before.file_reads;
     viewer.win_songs = MIN(viewer.win_songs, viewer.buffer.num_loaded);
 }
 
@@ -700,6 +709,17 @@ static bool playlist_viewer_init(struct playlist_viewer * viewer,
     }
     else
         viewer->playlist = NULL;
+
+    /* Up Next's names, UP_NEXT_SONGS at most, then the room for its lines
+       read ahead */
+    viewer->ahead = NULL;
+    viewer->ahead_size = 0;
+    if (!viewer->playlist && buffer_size > MAX_NAME_BUFFER_SZ)
+    {
+        viewer->ahead = buffer + MAX_NAME_BUFFER_SZ;
+        viewer->ahead_size = buffer_size - MAX_NAME_BUFFER_SZ;
+        buffer_size = MAX_NAME_BUFFER_SZ;
+    }
 
     playlist_buffer_init(&viewer->buffer, buffer, buffer_size);
 
@@ -1359,9 +1379,10 @@ static void pv_note_open(void)
     noted++;
     health_note("up next of %d songs: its window's %d read in %ld ms, their "
                 "names %lu by the database's memory, %lu by the dircache, "
-                "%lu from a file", viewer.num_tracks, viewer.win_songs, ms,
-                window_read.found.by_entry, window_read.found.by_dircache,
-                window_read.found.from_file);
+                "%lu from a file in %lu reads", viewer.num_tracks,
+                viewer.win_songs, ms, window_read.found.by_entry,
+                window_read.found.by_dircache, window_read.found.from_file,
+                window_read.found.file_reads);
 }
 
 static bool open_playlist_viewer(const char* filename,

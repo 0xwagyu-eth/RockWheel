@@ -170,10 +170,18 @@ int playlist_create_from_index(const char *dir, const char *file, int fd,
    control file's or if they aren't in the file's order. After it: each
    track named by its entry, entries[k] that of the track at seeks[k], -1
    for none, of the database of commitid (tagcache_get_commitid()); nothing
-   if it has changed since. */
+   if it has changed since. An entry with PLAYLIST_ENTRY_BARE is of a line
+   in the bare form (playlist_entry_form()). */
 int playlist_track_seeks(uint32_t *seeks, int max);
 void playlist_name_entries(const uint32_t *seeks, const int32_t *entries,
                            int count, int commitid);
+/* How a playlist's line names the database's path of its song: 0 if it is
+   the path, PLAYLIST_ENTRY_BARE if it is the path without its volume, that
+   of the root's contents, as Playlists' files have them on the iPod
+   ("/iPod_Control/..." for "/<HDD0>/iPod_Control/..."), -1 if neither. An
+   entry with it names the line's very bytes. */
+#define PLAYLIST_ENTRY_BARE 0x40000000
+int32_t playlist_entry_form(const char *line, const char *path);
 #endif
 int playlist_place_of(const char *dir, const char *file, int count,
                       unsigned long seek);
@@ -420,13 +428,27 @@ int playlist_get_track_info(struct playlist_info* playlist, int index,
    threads looked up while it waited on file reads: the audio thread's
    songs ahead, iAP's, and the dircache scan (playlist.c), which for a list
    of up to DC_SCAN_MAX (500) songs can read hundreds of names from the
-   file; a longer list it leaves alone. */
+   file; a longer list it leaves alone. file_reads counts the reads of the
+   files for those: one a name, or one for several read ahead
+   (playlist_read_ahead()). */
 struct playlist_names_found {
     unsigned long by_entry;
     unsigned long by_dircache;
     unsigned long from_file;
+    unsigned long file_reads;
 };
 void playlist_get_names_found(struct playlist_names_found *found);
+/* For Up Next's window, the current playlist's songs from first (as
+   playlist_get_display_index() counts them, from 0) and count of them:
+   the lines of its file whose names neither the database's memory nor the
+   dircache has, read ahead in few reads into buf, of size bytes (267 for
+   each song, then 4 to 32 KB for the reads), so that their names are taken
+   from there rather than read a line at a time. The bytes read; 0, and the
+   names read a line at a time, without the room or the file. Until
+   playlist_read_ahead_end(), which is to come before buf is anyone
+   else's. */
+size_t playlist_read_ahead(int first, int count, char *buf, size_t size);
+void playlist_read_ahead_end(void);
 int playlist_save(struct playlist_info* playlist, char *filename);
 int playlist_directory_tracksearch(const char* dirname, bool recurse,
                                    int (*callback)(char*, void*),
