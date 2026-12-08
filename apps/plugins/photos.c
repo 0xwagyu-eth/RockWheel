@@ -1399,10 +1399,41 @@ static bool browse_album(const struct album *album)
    Library's the library's, from the core's list, in its random order; an
    album's from this one, its full-screen frames in its order, made as the
    row is selected and read by the core until the next row's. Of the
-   album's photos, those with a frame; the caption the album's count. With
-   no room for the list, an album's row has the theme's icon and its count. */
+   album's photos, those with a frame whole in its file, as the core's list
+   has them (photos_panel.h): a sync that wrote the database but not all
+   the frames leaves the rest out; the caption the album's count. With no
+   room for the list, an album's row has the theme's icon and its count. */
 #define MENU_SLIDES
 static struct photos_slide *menu_slides; /* photo_count of them */
+
+/* the size of each F<SCREEN_FORMAT>_<N>.ithmb, by N (1 to 255,
+   ithmb_number()), read as an album's row first needs it, one open of the
+   file: -1 till then, 0 for one not there. NULL with no room: every frame
+   taken to be there, its read to find it */
+static int32_t *screen_sizes;
+#define SCREEN_FILES 256
+
+/* whether the photo's full-screen frame is whole in its file */
+static bool screen_frame_there(const struct photo *photo)
+{
+    if (!screen_sizes)
+        return true;
+    int32_t *size = &screen_sizes[photo->screen_file];
+    if (*size < 0)
+    {
+        char path[MAX_PATH];
+        rb->snprintf(path, sizeof(path), PHOTOS_DIR "/Thumbs/F%d_%d.ithmb",
+                     SCREEN_FORMAT, photo->screen_file);
+        const int fd = rb->open(path, O_RDONLY);
+        const off_t got = fd >= 0 ? rb->ffilesize(fd) : 0;
+        if (fd >= 0)
+            rb->close(fd);
+        *size = got > 0 && (uint64_t)got < 0x80000000u ? (int32_t)got : 0;
+    }
+    const uint32_t bytes = LCD_WIDTH * LCD_HEIGHT * 2;
+    return (uint32_t)*size >= bytes
+           && photo->screen_offset <= (uint32_t)*size - bytes;
+}
 
 /* the row's: Slideshow Settings' (0), an album's (its row, from 1) */
 static void menu_slides_row(int row)
@@ -1417,7 +1448,7 @@ static void menu_slides_row(int row)
     for (int i = 0; menu_slides && i < a->count && n < photo_count; i++)
     {
         const struct photo *photo = &photos[a->items[i]];
-        if (!photo->screen_file)
+        if (!photo->screen_file || !screen_frame_there(photo))
             continue;
         menu_slides[n].offset = photo->screen_offset;
         menu_slides[n].file = photo->screen_file;
@@ -1681,6 +1712,9 @@ enum plugin_status plugin_start(const void *parameter)
 
 #ifdef MENU_SLIDES
     menu_slides = alloc(photo_count * sizeof(struct photos_slide));
+    screen_sizes = alloc(SCREEN_FILES * sizeof(*screen_sizes));
+    if (screen_sizes)
+        rb->memset(screen_sizes, 0xff, SCREEN_FILES * sizeof(*screen_sizes));
 #endif
     rb->add_event_ex(GUI_EVENT_NEED_UI_UPDATE, false, theme_redrawn, NULL);
     enum plugin_status status = photos_menu();

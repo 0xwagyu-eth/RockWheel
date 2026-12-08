@@ -62,9 +62,14 @@ void photos_panel_old_files_remove(void);
    320x240 (1024), the iPod photo's 220x176 (1013), whose rows are its
    columns or the screen's, little- or big-endian. Listed at Updating Library
    in PHOTOS_SLIDES_FILE, in the order of the database's list of images, by
-   the stamp of the database it was made of; on the iPod photo with the way
-   its frames lie, told then by the first photos as plugins/photos.c tells it
-   (photos_panel.c), else the description's, a quarter anticlockwise. */
+   the stamp of the database it was made of and of the frames' files in
+   Thumbs: a photo whose frame its file doesn't hold whole, as after a sync
+   that wrote the database but not all the frames, left out, its file's
+   size read then from the folder's listing; made again as either stamp
+   changes, so frames written later are listed then. On the iPod photo with
+   the way its frames lie, told then by the first photos as plugins/photos.c
+   tells it (photos_panel.c), else the description's, a quarter
+   anticlockwise. */
 #define PHOTOS_SLIDES_FILE ROCKBOX_DIR "/photos_slides.idx"
 #if (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
 #define PHOTOS_SLIDE_FORMAT 1024
@@ -84,6 +89,11 @@ void photos_panel_old_files_remove(void);
    makes it: the order through it begins again and a list found without a
    photo to show is asked again */
 unsigned photos_slides_id(void);
+
+/* the list's making: other only as Updating Library makes it anew, not as
+   it finds it current; the photos read of the one before, which may be gone
+   from it, aren't shown any more (menu_slideshow.c) */
+unsigned photos_slides_made(void);
 
 enum photos_slide_result {
     PHOTOS_SLIDE_READ,      /* the frame in pixels, upright, the screen's rows */

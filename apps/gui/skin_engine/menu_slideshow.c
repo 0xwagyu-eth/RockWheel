@@ -66,7 +66,10 @@
  * slideshow. With no photo to come (no memory, none listed, or reads that
  * failed: PHOTO_FAILS) Photos' is the theme's own too, its icon and count.
  * The picture of the row left is kept for a while, for a turn of the wheel
- * back to it.
+ * back to it. As Updating Library makes the photos' list anew, as after a
+ * sync, the photos read of the one before go, and its order with them: one
+ * removed from the iPod isn't shown again, nor does a single photo's list
+ * keep the new one's from coming (photos_follow()).
  * Beside Photos' own menu, where it has the pane (HAVE_PHOTOS_MENU_SLIDES),
  * the same of its row's photos, the plugin saying which as the row changes
  * (menu_slideshow_photos()): Photo Library's and Slideshow Settings' the
@@ -234,6 +237,8 @@ static struct picture {
     unsigned char source;   /* ALBUMS, PHOTOS or MENU */
     int key;                /* MENU's: the album's (own.key) */
     int index;              /* and the frame's in its list */
+    unsigned made;          /* PHOTOS' and MENU's: the photos' list's making
+                               it was read in (photos_slides_made()) */
     short width, height;
     short room2[2];         /* half pixels it can move by: twice its size
                                less the pane's; <= 0 not larger, still in
@@ -315,6 +320,9 @@ static struct source {
                                finds it current (none_clear()) */
     int32_t none_id;
     int failed;             /* reads in a row that failed */
+    bool emptied;           /* PHOTOS': the list had none to read
+                               (PHOTOS_SLIDE_NONE), so none of the photos
+                               held are of it: let go at the next look */
     struct order order;
 } src[SOURCES];
 
@@ -369,10 +377,24 @@ static uint32_t order_next(struct order *o, int32_t id, uint32_t n)
     return i;
 }
 
-/* a picture of the source s, MENU's of the album of now */
+/* a photo read of a list made before the photos' list of now, as before a
+   sync: it may be gone from the iPod, and isn't shown */
+static bool photo_stale(const struct picture *p)
+{
+#ifdef HAVE_PHOTOS_SLIDES
+    return p->source != ALBUMS && p->made != photos_slides_made();
+#else
+    (void)p;
+    return false;
+#endif
+}
+
+/* a picture of the source s, MENU's of the album of now, a photo of the
+   photos' list of now */
 static bool of_source(const struct picture *p, int s)
 {
-    return p->source == s && (s != MENU || p->key == own.key);
+    return p->source == s && (s != MENU || p->key == own.key)
+           && !photo_stale(p);
 }
 
 /** The legs **/
@@ -701,6 +723,14 @@ void menu_slideshow_read(void)
     /* not into one let go, nor one that has its picture */
     if (!mem.pixels[slot] || pic[slot].has)
         return;
+#ifdef HAVE_PHOTOS_SLIDES
+    /* before the list is read: a photo read as it's made anew goes as one
+       of the list before (photos_follow()), never one of the list before
+       as of the new one */
+    const unsigned made = photos_slides_made();
+#else
+    const unsigned made = 0;
+#endif
     /* a disk that has stopped since the ask isn't woken */
     if (!menu_cover_disk_free())
     {
@@ -738,6 +768,8 @@ void menu_slideshow_read(void)
     if (none)
     {
         none_set(s);
+        if (s == PHOTOS)
+            src[s].emptied = true;
         return;
     }
     if (!ok)
@@ -759,6 +791,7 @@ void menu_slideshow_read(void)
     p.source = s;
     p.key = s == MENU ? key : 0;
     p.index = s == MENU ? index : 0;
+    p.made = made;
     pic[slot] = p;
 }
 
@@ -796,10 +829,11 @@ static bool holding(void)
 }
 
 /* what the pane shows: the picture of the slot shown, or none, Photos'
-   black */
+   black; the other row's held too, but not a photo of the photos' list
+   before */
 static bool shows_picture(void)
 {
-    return mem.handle && pic[cur].has
+    return mem.handle && pic[cur].has && !photo_stale(&pic[cur])
            && (of_source(&pic[cur], want) || holding());
 }
 
@@ -864,6 +898,49 @@ static void want_set(int s)
     switch_to_wanted();
 }
 
+#ifdef HAVE_PHOTOS_SLIDES
+/* As Updating Library makes the photos' list anew (photos_slides_made()),
+   as after a sync, or a read finds it has none (emptied): the photos held
+   that aren't of it let go, a cross-fade between them ended, the other
+   shown if it is of it; for a new list its order, none and failed reads
+   begun again, so that the count of the list before, a single photo's,
+   doesn't keep the next from being asked (look()). The scroll thread's,
+   with no read asked or running: one read of the list before goes at the
+   look after it */
+static unsigned photos_made;
+
+static void photos_follow(void)
+{
+    const bool emptied = src[PHOTOS].emptied;
+    src[PHOTOS].emptied = false;
+    for (int i = 0; i < 2; i++)
+    {
+        const struct picture *p = &pic[i];
+        if (!p->has || p->source == ALBUMS
+            || !(photo_stale(p) || (emptied && p->source == PHOTOS)))
+            continue;
+        pic[i].has = false;
+        if (fade)
+        {
+            fade = 0;
+            if (i == cur && pic[cur ^ 1].has)
+            {
+                cur ^= 1;
+                pic[cur].moved = 0;
+            }
+        }
+        redraw = true;
+    }
+    const unsigned made = photos_slides_made();
+    if (made == photos_made)
+        return;
+    photos_made = made;
+    src[PHOTOS].order.count = 0;
+    src[PHOTOS].none = false;
+    src[PHOTOS].failed = 0;
+}
+#endif
+
 /* On the scroll thread: the reader asked for the picture shown if there's
    none, else for the next, as the pane shows Music or Photos or did a
    moment ago; the row's own read first as the other's picture shows, into
@@ -872,13 +949,19 @@ static void want_set(int s)
 static void look(void)
 {
     const int s = want;
-    if (job.to_read || job.reading || TIME_BEFORE(current_tick, job.back_off)
-        || !coming(s))
+    if (job.to_read || job.reading)
+        return;
+#ifdef HAVE_PHOTOS_SLIDES
+    photos_follow();
+#endif
+    if (TIME_BEFORE(current_tick, job.back_off) || !coming(s))
         return;
     if (!place.placed
         && (!job.asked_once || !TIME_BEFORE(current_tick, job.asked + HZ)))
         return;
-    /* with a single picture no next: a new leg at each end (leg_turn()) */
+    /* with a single picture no next: a new leg at each end (leg_turn()); the
+       photos' count that of the list of now, 0 till one of it is read
+       (photos_follow()) */
     const uint32_t count = s == MENU ? (uint32_t)own.count
                                      : src[s].order.count;
     int slot = -1;

@@ -167,11 +167,15 @@ void photos_panel_old_files_remove(void)
 
 /* Its header, then where each photo's frame of PHOTOS_SLIDE_FORMAT is, of
    the screen's size, in the order of the database's list of images: those
-   without one left out. Made whole beside it, put in its place; again as the
-   database's stamp changes. With no database, a list of none of its stamp. */
+   without one left out, and those whose frame isn't whole in its file, or
+   whose file isn't there. Made whole beside it, put in its place; again as
+   the database's stamp changes, or the frames' files' (frames_files()).
+   With no database, a list of none of its stamp. */
 #define SLIDES_NEW     ROCKBOX_DIR "/photos_slides.new"
 #define SLIDES_MAGIC   0x50535752 /* "RWSP" */
-#define SLIDES_VERSION 2          /* 2: the frames' way in the header */
+#define SLIDES_VERSION 3          /* 2: the frames' way in the header; 3: the
+                                     frames' files' stamp, photos whose frame
+                                     is past its file's end left out */
 #define SLIDE_BYTES    (PHOTOS_SLIDE_W * PHOTOS_SLIDE_H * (int)sizeof(fb_data))
 
 /* How the frames lie, as plugins/photos.c's screen_way: turned or not, each
@@ -194,17 +198,25 @@ struct slides_header {
     uint32_t told;          /* the photo of the list, counted from 1, that
                                told it (tell_way()); 0 for none: the
                                description's, or the 1024's rows */
+    uint32_t frames[2];     /* frames_files()'s stamp of the frames' files */
 };
 
 /* its entries are struct photos_slide (photos_panel.h) */
 
-static unsigned slides_id;
+static unsigned slides_id, slides_made;
 
 unsigned photos_slides_id(void)
 {
     return slides_id;
 }
 
+unsigned photos_slides_made(void)
+{
+    return slides_made;
+}
+
+/* As read at a photo's frame, and not by the frames' stamp, which only
+   Updating Library's check lists the folder for (slides_stale()) */
 static bool slides_head_ok(const struct slides_header *h,
                            const uint32_t now[2])
 {
@@ -218,14 +230,106 @@ static bool slides_head_ok(const struct slides_header *h,
            && h->stamp[0] == now[0] && h->stamp[1] == now[1];
 }
 
-static bool slides_stale(const uint32_t now[2])
+/* The frames' files of PHOTOS_SLIDE_FORMAT, Thumbs/F<format>_<N>.ithmb, as
+   the folder's listing has them, none opened: the sizes of FRAMES_FILES of
+   them at most, by their N (1 to 255, as frame_file() reads it), all
+   listed or not; and a stamp of them all, how many and a sum of each one's
+   N and size mixed, which a file written further, cut short, added or gone
+   changes. Finder's are few, each the frames of many photos; a photo's in
+   a file past the FRAMES_FILES listed is left to its read to find. */
+#define FRAMES_FILES 16
+struct frames_files {
+    int count;
+    bool all;                       /* none past FRAMES_FILES */
+    uint8_t number[FRAMES_FILES];
+    uint32_t size[FRAMES_FILES];
+    uint32_t stamp[2];
+};
+
+static uint32_t frames_mix(uint32_t number, uint32_t size)
+{
+    uint32_t x = size ^ (number * 0x9e3779b9u);
+    x ^= x >> 16;
+    x *= 0x85ebca6bu;
+    x ^= x >> 13;
+    x *= 0xc2b2ae35u;
+    return x ^ (x >> 16);
+}
+
+/* N of the name F<format>_<N>.ithmb, any case, else 0 */
+static uint32_t frames_file_number(const char *name)
+{
+    char prefix[12];
+    const int len = snprintf(prefix, sizeof(prefix), "F%d_",
+                             PHOTOS_SLIDE_FORMAT);
+    if (strncasecmp(name, prefix, len))
+        return 0;
+    uint32_t n = 0;
+    const char *p = name + len;
+    for (; *p >= '0' && *p <= '9' && n < 256; p++)
+        n = n * 10 + (*p - '0');
+    return n > 0 && n < 256 && !strcasecmp(p, ".ithmb") ? n : 0;
+}
+
+static void frames_files(struct frames_files *f)
+{
+    memset(f, 0, sizeof(*f));
+    f->all = true;
+    DIR *dir = opendir(PHOTOS_DIR "/Thumbs");
+    if (!dir)
+        return;
+    struct dirent *entry;
+    while ((entry = readdir(dir)))
+    {
+        const uint32_t n = frames_file_number(entry->d_name);
+        if (!n)
+            continue;
+        const struct dirinfo info = dir_get_info(dir, entry);
+        if (info.attribute & ATTR_DIRECTORY)
+            continue;
+        const uint32_t size = info.size > 0 ? (uint32_t)info.size : 0;
+        f->stamp[0]++;
+        f->stamp[1] += frames_mix(n, size);
+        if (f->count < FRAMES_FILES)
+        {
+            f->number[f->count] = n;
+            f->size[f->count] = size;
+            f->count++;
+        }
+        else
+            f->all = false;
+    }
+    closedir(dir);
+}
+
+/* whether the frame is whole in its file, as the listing has it: not if
+   it's past the file's end or the file isn't there; one past those listed
+   left to its read */
+static bool frame_there(const struct frames_files *f,
+                        const struct photos_slide *slide)
+{
+    for (int i = 0; i < f->count; i++)
+        if (f->number[i] == slide->file)
+            return f->size[i] >= (uint32_t)SLIDE_BYTES
+                   && slide->offset <= f->size[i] - (uint32_t)SLIDE_BYTES;
+    return !f->all;
+}
+
+/* and the frames' files as they are now, for the list made of them next */
+static bool slides_stale(const uint32_t now[2], struct frames_files *files)
 {
     struct slides_header h;
+    memset(&h, 0, sizeof(h));
     const int fd = open(PHOTOS_SLIDES_FILE, O_RDONLY);
-    const bool made = fd >= 0 && read(fd, &h, sizeof(h)) == sizeof(h)
-                      && slides_head_ok(&h, now);
+    bool made = fd >= 0 && read(fd, &h, sizeof(h)) == sizeof(h)
+                && slides_head_ok(&h, now);
     if (fd >= 0)
         close(fd);
+    /* of the frames' files as they are now too: Finder may write more of
+       them with the database as it was */
+    frames_files(files);
+    made = made && h.frames[0] == files->stamp[0]
+           && h.frames[1] == files->stamp[1];
     /* found current: a list found to have no photo is asked again */
     slides_id++;
     return !made;
@@ -581,16 +685,20 @@ static int tell_way(const struct way_ref *ref, unsigned char *buf, int size)
 #endif /* PHOTOS_SLIDE_TURNED */
 
 /* On the UI's thread, at Updating Library: the list made anew of the
-   database as now, the other threads let run every 32 photos; on the iPod
-   photo the way its frames lie told after */
-static void slides_make(const uint32_t now[2])
+   database as now, of the photos whose frames their files hold as files
+   has them (slides_stale()), the other threads let run every 32 photos; on
+   the iPod photo the way its frames lie told after */
+static void slides_make(const uint32_t now[2],
+                        const struct frames_files *files)
 {
     const long started = current_tick;
     struct slides_header h = {
         .magic = SLIDES_MAGIC, .version = SLIDES_VERSION,
         .stamp = { now[0], now[1] }, .format = PHOTOS_SLIDE_FORMAT,
         .way = WAY_ROWS, .told = 0,
+        .frames = { files->stamp[0], files->stamp[1] },
     };
+    uint32_t left_out = 0;
 #ifdef PHOTOS_SLIDE_TURNED
     h.way = WAY_ANTICLOCKWISE;
     struct way_ref refs[WAY_TRIES];
@@ -648,7 +756,10 @@ static void slides_make(const uint32_t now[2])
 #else
                 struct way_ref *const want = NULL;
 #endif
-                if (slide_of(&w, at, next, &slides[n], want))
+                const bool found = slide_of(&w, at, next, &slides[n], want);
+                if (found && !frame_there(files, &slides[n]))
+                    left_out++;
+                else if (found)
                 {
                     h.count++;
 #ifdef PHOTOS_SLIDE_TURNED
@@ -713,8 +824,13 @@ static void slides_make(const uint32_t now[2])
         return;
     }
     slides_id++;
+    slides_made++;
     health_note("photos' slides: %lu of the database's, in %ld ms",
                 (unsigned long)h.count, (current_tick - started) * 1000 / HZ);
+    if (left_out)
+        health_note("photos' slides: %lu of the database's left out, their "
+                    "frames past their files' end or their files missing",
+                    (unsigned long)left_out);
 #ifdef PHOTOS_SLIDE_TURNED
     health_note("photos' slides: their frames' way %lu, told by photo %lu"
                 " of %d tried (0: by none, the description's way)",
@@ -844,7 +960,8 @@ bool photos_panel_stale(void)
         && memcmp(now, remembered_stamp, sizeof(remembered_stamp)))
         remembered_count = -1;
 #ifdef HAVE_PHOTOS_SLIDES
-    return slides_stale(now);
+    struct frames_files files;
+    return slides_stale(now, &files);
 #else
     return false;
 #endif
@@ -855,8 +972,9 @@ void photos_panel_update(void)
 #ifdef HAVE_PHOTOS_SLIDES
     uint32_t now[2];
     database_stamp(now);
-    if (slides_stale(now))
-        slides_make(now);
+    struct frames_files files;
+    if (slides_stale(now, &files))
+        slides_make(now, &files);
 #endif
 }
 
