@@ -1264,8 +1264,8 @@ def runs(img, base):
 
 
 def power_pictures(dark=False):
-    """(name, comment, words): on the white ground the sign and the battery,
-    and the bolt and the plug over the battery; the title bar's battery
+    """(name, comment, words): on the white ground the sign, the check mark and
+    the battery, and the bolt and the plug over the battery; the title bar's battery
     charging and charged over the bar. In the dark look on its ground and
     bar, the shadows black, the bar's battery as the skins' (dark_battery()),
     its play and pause glyphs by header_pixel()"""
@@ -1274,6 +1274,8 @@ def power_pictures(dark=False):
     shade = dict(shade=(0, 0, 0)) if dark else {}
     sign = white.copy()
     A.no_sign(sign, **(dict(ground=DARK_GROUND, **shade) if dark else {}))
+    check = white.copy()
+    A.check_mark(check, MD.INK if dark else (0, 0, 0))
     battery = white.copy()
     A.big_battery(battery, None, **shade)
     bolt, plug = white.copy(), white.copy()
@@ -1282,6 +1284,7 @@ def power_pictures(dark=False):
     bar = white.copy()
     bar[:BAR] = dark_bar_ground(W) if dark else light_bar_ground(W)
     out = [('sign', 'the prohibition sign and its shadow, on the ground', runs(sign, white)),
+           ('check', 'the check mark once ejected, in the words\' ink, on the ground', runs(check, white)),
            ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
            ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
            ('plug', 'the plug, over the battery', runs(plug, battery))]
@@ -1361,7 +1364,7 @@ def power_h():
               'struct classic5g_look',
               '{',
               '    unsigned long top, foot, line, ground, ink;',
-              '    const unsigned short *sign, *battery, *bolt, *plug;',
+              '    const unsigned short *sign, *check, *battery, *bolt, *plug;',
               '    const unsigned short *bar_charging, *bar_charged, *bar_battery, *bar_play, *bar_pause;',
               '    const unsigned long (*tones)[2];',
               '    const unsigned long *mask;',
@@ -1372,8 +1375,8 @@ def power_h():
             ('_dark', (DARK_BAR_TOP, DARK_BAR_BOT, DARK_BAR_LINE, DARK_GROUND, MD.INK), 'NULL, NULL')):
         names = ['classic5g_%s%s' % (name, suffix) for name, _, _ in looks[0]]
         lines += ['    { %s, %s, %s, %s, %s,' % tuple(hexc(c) for c in (top, foot, line, ground, ink)),
-                  '      %s,' % ', '.join(names[:4]),
-                  '      %s,' % ', '.join(names[4:]),
+                  '      %s,' % ', '.join(names[:5]),
+                  '      %s,' % ', '.join(names[5:]),
                   '      %s },' % mixed]
     lines.append('};')
     text = '\n'.join(lines) + '\n'

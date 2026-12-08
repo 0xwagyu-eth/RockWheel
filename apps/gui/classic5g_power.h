@@ -34,7 +34,8 @@ bool classic5g_power(void);
 
 /* The USB screen: the title bar with name in its middle, fitted by the
    caller to CLASSIC5G_TITLE_ROOM, and the battery charging or charged; the
-   sign while the computer has the disk, none once ejected; words under it */
+   sign while the computer has the disk, the check mark once ejected; words
+   under it */
 #define CLASSIC5G_TITLE_ROOM 232
 void classic5g_usb_draw(const char *name, int name_font, bool charging,
                         bool ejected, const char *words, int words_font);

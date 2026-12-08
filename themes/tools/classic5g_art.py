@@ -2,7 +2,7 @@
 """Classic (5G)'s pictures, drawn by stock 1.3's shapes and shading: the title
 bar's gradient, battery, play, pause and lock, Now Playing's bar fill and its
 rating star, its dot and half star, and the scrubber's knob; the USB
-screen's sign and the charging screens' big battery; Settings >
+screen's sign and check mark and the charging screens' big battery; Settings >
 Brightness's suns.
 The tones were measured on a stock 5G's screen and are written down here as
 numbers; the shapes are polygons and supersampled masks fitted to stock's
@@ -707,6 +707,58 @@ def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0, ground=(255, 2
     col = col * (1 - 0.25 * edge[..., None] * np.clip(ys, 0.3, 1)[:, None, None])
     over(img, x0, y0, ground, hole * (1 - band))
     over(img, x0, y0, col, red)
+
+
+# ---- the USB screen's check mark once ejected, as a stock 5G's: in the sign's place, a brush stroke in the words'
+# ink, with no shadow. A short thick arm from a round end at the upper left down to the foot, and a long one from
+# the foot up to the right, bowed, thinner toward its round tip; the short arm a line, the long one a quadratic
+# curve, each of its own widths along it. Fitted to stock's coverage, the tip's width held at 5 so that it ends
+# as round as the short arm (owner, 2026-12-07) ------------------------------------------------------------------
+CHECK = dict(start=(138.3, 111.4), foot=(148.3, 128.1), bend=(168.7, 100.5), tip=(192.9, 82.3),
+             widths=(8.2, 8.3, 8.2, 6.8, 5.0))
+CHECK_BOX = (124, 72, 80, 68)                   # where it is drawn: x, y, columns, rows
+
+
+def check_mask(start, foot, bend, tip, widths, box=CHECK_BOX, k=8):
+    """the check mark's coverage over box, 0..1: widths those of the short arm at its start and at the foot, and of
+    the long one at the foot, half way and at its tip; each end a disc of its width"""
+    bx, by, bw, bh = box
+    m = Image.new('L', (bw * k, bh * k), 0)
+    d = ImageDraw.Draw(m)
+    P = lambda x, y: ((x - bx) * k, (y - by) * k)
+
+    def disc(c, w):
+        x, y = P(*c)
+        d.ellipse([x - w * k / 2, y - w * k / 2, x + w * k / 2, y + w * k / 2], fill=255)
+
+    def stroke(points, ws):
+        left, right = [], []
+        for i, (x, y) in enumerate(points):
+            ax, ay = points[max(i - 1, 0)]
+            bx_, by_ = points[min(i + 1, len(points) - 1)]
+            tx, ty = bx_ - ax, by_ - ay
+            n = math.hypot(tx, ty) or 1.0
+            nx, ny = -ty / n, tx / n
+            left.append(P(x + nx * ws[i] / 2, y + ny * ws[i] / 2))
+            right.append(P(x - nx * ws[i] / 2, y - ny * ws[i] / 2))
+        d.polygon(left + right[::-1], fill=255)
+
+    ws0, ws1, wl0, wl_mid, wl1 = widths
+    stroke([start, foot], [ws0, ws1])
+    ts = np.linspace(0, 1, 33)
+    curve = [((1 - t) ** 2 * foot[0] + 2 * (1 - t) * t * bend[0] + t * t * tip[0],
+              (1 - t) ** 2 * foot[1] + 2 * (1 - t) * t * bend[1] + t * t * tip[1]) for t in ts]
+    # the long arm's width through its three: at the foot, half way and at the tip
+    stroke(curve, [wl0 * (1 - t) * (1 - 2 * t) + 4 * wl_mid * t * (1 - t) + wl1 * t * (2 * t - 1) for t in ts])
+    disc(start, ws0)
+    disc(foot, max(ws1, wl0))
+    disc(tip, wl1)
+    return np.asarray(m, float).reshape(bh, k, bw, k).mean(axis=(1, 3)) / 255
+
+
+def check_mark(img, ink=(0, 0, 0)):
+    """on img (240 x 320 x 3), in ink (the dark look's words' ink there)"""
+    over(img, CHECK_BOX[0], CHECK_BOX[1], ink, check_mask(**CHECK))
 
 
 # ---- the charging screens' big battery, as a stock 5G's: the body 105 x 51 at (110, 98), corners r 6; a deeper

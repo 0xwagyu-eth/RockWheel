@@ -18,8 +18,9 @@
 
 /* Classic (5G)'s USB and charging screens as a stock 5G's: on the white
    ground under 1.3's title bar, the red prohibition sign over "Do not
-   disconnect.", or the big green battery with its bolt or its plug; with
-   Dark Theme on the dark look's ground under its dark bar. And that title
+   disconnect.", the check mark in the words' ink over "OK to disconnect.",
+   or the big green battery with its bolt or its plug; with Dark Theme on
+   the dark look's ground under its dark bar. And that title
    bar alone, as the theme's skin has it, for Cover Flow
    (classic5g_title_bar()); in Classic (7G), that theme's bar
    (classic7g_bar_art.h, themes/tools/make_classic7g_theme.py), and the
@@ -248,8 +249,7 @@ void classic5g_usb_draw(const char *name, int name_font, bool charging,
     draw_runs(charging ? look->bar_charging : look->bar_charged);
     title(name, name_font);
     ground();
-    if (!ejected)
-        draw_runs(look->sign);
+    draw_runs(ejected ? look->check : look->sign);
     words(s, words_font);
 }
 

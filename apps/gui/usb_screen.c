@@ -747,8 +747,8 @@ static void classic5g_usb_prepare(void)
     ipod_usb_cache_letters(classic5g_usb_name, FONT_UI);
 }
 
-/* the sign and "Do not disconnect."; once ejected the words "OK to
-   disconnect." alone */
+/* the sign and "Do not disconnect."; once ejected the check mark and "OK to
+   disconnect." */
 static void classic5g_usb_draw_screen(void)
 {
     ipod_usb_charging = charging_state();
