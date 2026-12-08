@@ -15,22 +15,36 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* The Music pane's slideshow (menu_slideshow.h), as firmware 2.0.5's frames
- * have it: each album's picture of 240 px behind the pane of 160, across
- * only, from 5 px in from a side chosen at random for each, 49.5 px inwards
- * in 99 steps of half a pixel, one every 70 ms by the clock; then a
- * cross-fade of 0.70 s, 10 frames on the same clock, the old picture moving
- * on and the new one held where it starts. The albums are listed at
- * Updating Library (slideshow.idx); each picture is the menus' cover's
+/* The Music pane's slideshow (menu_slideshow.h), as a stock iPod classic's
+ * frames have it (firmware 2.0.1 and 2.0.5): each album's picture at its own
+ * size behind the pane of 160 by 240, moving in legs of 99 steps of half a
+ * pixel, one every 70 ms by the clock, 49.5 px each way it moves. A leg goes
+ * one of eight ways, drawn at random of those the whole leg has room for:
+ * across, up or down, or between them at 45 degrees. It starts 5 px in from
+ * the sides it moves away from, in the middle of a way it doesn't move. Then
+ * comes a cross-fade of 0.70 s, 10 frames on the same clock, the old picture
+ * moving on and the new one held where it starts. A leg that ends before the
+ * next picture is read is followed by another from where it stands, a way
+ * drawn at random of those with room for a whole leg from there, the same
+ * one too; back the way it came only if no other has. So is a single
+ * album's picture at each leg's end.
+ * Which picture: on the classic Finder's 1060 frame as it is stored, 320 px a
+ * side, with room every way, as stock's; on the Video the menus' cover's
  * larger frame (itunesdb_find_large_of()), Finder's or Updating Library's,
- * else Finder's 200 px frame, centred between bands of the pane's ground:
- * read, never decoded, by the album cover reader's thread into two of
- * 240x240 (one shown, the next), and only from flash or a disk that spins.
- * Each frame is mixed anew from its picture, each pixel 3 parts of one and
- * 1 of its neighbour's or 1 and 3, as Moving Cover's are, so that every
- * frame is as soft as the others; on the scroll thread while the UI waits,
- * a few rows at a time, given up as a key comes; sent by the COP as Moving
- * Cover's steps are. It moves only while the screen is lit, and with
+ * 240 px, with room only across; so is Updating Library's on the classic.
+ * Else the frame the menus show, the Video's 200 px or the classic's 128 px:
+ * one with less room than a leg moves across all it has, one narrower than
+ * the pane stands in its middle, between bands of the pane's ground.
+ * The albums are listed at Updating Library (slideshow.idx). The pictures
+ * are read, never decoded, by the album cover reader's thread into two (one
+ * shown, the next), and only from flash or a disk that spins. Each frame is
+ * mixed anew from its picture: each way the picture is larger than the pane,
+ * each pixel 3 parts of one and 1 of its neighbour's or 1 and 3, as Moving
+ * Cover's are, so that every frame is as soft as the others (9, 3, 3 and 1
+ * of four where it is larger both ways). That is on the scroll thread while
+ * the UI waits, a few rows at a time, given up as a key comes; the Video's
+ * COP sends the frame as it sends Moving Cover's steps, the classic's one
+ * core sends it at once. It moves only while the screen is lit, and with
  * nothing playing for a minute after the last key; its clock stops
  * meanwhile, and it goes on with the same picture where it was, from the
  * main menu to Music's and back too. */
@@ -65,14 +79,20 @@
 
 #ifdef HAVE_MENU_SLIDESHOW
 
-/* the pane's size, and a picture's at most: the Video's 160 by 240, and 240 */
+/* the pane's size, 160 by 240, and a picture's at most: the classic's 1060
+   frame unreduced, 320, as stored at four thirds of what the menus' pane
+   takes (itunesdb.h); else 240 */
 #define PANE_W      (LCD_WIDTH / 2)
 #define PANE_H      LCD_HEIGHT
+#ifdef ITUNESDB_LARGE_REDUCED
+#define SIDE        (ITUNESDB_LARGE_SIDE * 4 / 3)
+#else
 #define SIDE        LCD_HEIGHT
+#endif
 #define PICTURE_BYTES (SIDE * SIDE * (int)sizeof(fb_data))
 
 #define FRAME_TICKS 7       /* a half pixel's step every 70 ms */
-#define LEG_FRAMES  99      /* the steps of a picture */
+#define LEG_FRAMES  99      /* the steps of a leg */
 #define FADE_FRAMES 10      /* the cross-fade's, 0.70 s */
 #define MARGIN2     10      /* half pixels in from the side it starts at */
 #define POLL        (HZ / 10) /* the longest sleep, and the clock's most at a look */
@@ -125,15 +145,19 @@ static struct {
 #define MEM_BYTES (2 * PICTURE_BYTES + sizeof(struct tagcache_search) + 4 \
                    + MAX_PATH)
 
-/* a picture held, and where the pane shows it */
+/* a picture held, and where the pane shows it; each pair across, then down */
+#define ACROSS 0
+#define DOWN   1
 static struct picture {
     bool has;
     short width, height;
-    short room2;            /* half columns it can move by: twice its width
-                               less the pane's; <= 0 narrower, still */
+    short room2[2];         /* half pixels it can move by: twice its size
+                               less the pane's; <= 0 not larger, still in
+                               the middle */
+    short pos2[2];          /* the pane's left and top in it, in half
+                               pixels */
+    signed char dir[2];     /* its leg's way: -1, 0 or 1 */
     short steps;            /* those it moves of its leg's LEG_FRAMES */
-    short pos2;             /* the pane's left in it, in half columns */
-    short dir;
     short moved;            /* frames of its leg gone */
 } pic[2];
 static int cur;             /* the one shown; the other is the next */
@@ -236,27 +260,121 @@ static uint32_t order_next(const struct slides_header *h)
     return i;
 }
 
-/* where a picture just read starts: from MARGIN2 in from a side chosen at
-   random, LEG_FRAMES steps inwards; one with less room moves across all of
-   it; one narrower than the pane stands in its middle. The reader's */
+/** The legs **/
+
+/* The eight ways a leg goes, of the pane over the picture, across and down
+   (1 rightwards or downwards: the picture moves left or up on the screen).
+   The two across come first: a picture with room only across (the Video's)
+   draws its side as random_next() & 1, 1 rightwards, as a leg across less
+   room does */
+#define WAYS 8
+static const signed char ways[WAYS][2] = {
+    { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+    { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 },
+};
+
+/* where a whole leg starts, on a way with room2 for one: MARGIN2 in from the
+   side it moves from, or as near that as the room has it */
+static int leg_margin(int room2)
+{
+    return MIN(MARGIN2, (room2 - LEG_FRAMES) / 2);
+}
+
+/* whether the picture has room for a whole leg the way w: from the sides it
+   moves from (from_side), else from where it stands, ending no nearer an
+   edge than a leg starts */
+static bool leg_fits(const struct picture *p, const signed char *w,
+                     bool from_side)
+{
+    for (int a = ACROSS; a <= DOWN; a++)
+    {
+        if (!w[a])
+            continue;
+        if (p->room2[a] < LEG_FRAMES)
+            return false;
+        if (from_side)
+            continue;
+        const int margin = leg_margin(p->room2[a]);
+        const int end = p->pos2[a] + w[a] * LEG_FRAMES;
+        if (end < margin || end > p->room2[a] - margin)
+            return false;
+    }
+    return true;
+}
+
+/* one of the ways that fit, at random, but the one not wanted (NULL for
+   none); -1 if none fits */
+static int leg_draw(const struct picture *p, bool from_side,
+                    const signed char *except)
+{
+    int fit[WAYS], n = 0;
+    for (int k = 0; k < WAYS; k++)
+        if ((!except || ways[k][ACROSS] != except[ACROSS]
+             || ways[k][DOWN] != except[DOWN])
+            && leg_fits(p, ways[k], from_side))
+            fit[n++] = k;
+    return n ? fit[random_next() % n] : -1;
+}
+
+/* Where a picture just read starts, and its first leg's way, of those it has
+   room for a whole leg: MARGIN2 in from the sides it moves from, in the
+   middle of a way it doesn't move. With room for none: across all the room
+   it has the way it has more, from a side at random; narrower than the pane
+   both ways, it stands in the middle. The reader's */
 static void leg_begin(struct picture *p)
 {
-    p->room2 = 2 * (p->width - PANE_W);
+    p->room2[ACROSS] = 2 * (p->width - PANE_W);
+    p->room2[DOWN] = 2 * (p->height - PANE_H);
+    for (int a = ACROSS; a <= DOWN; a++)
+    {
+        p->pos2[a] = MAX(p->room2[a], 0) / 2;
+        p->dir[a] = 0;
+    }
     p->moved = 0;
     p->steps = 0;
-    p->pos2 = 0;
-    p->dir = 1;
-    if (p->room2 <= 0)
+    const int k = leg_draw(p, true, NULL);
+    if (k >= 0)
+    {
+        p->steps = LEG_FRAMES;
+        for (int a = ACROSS; a <= DOWN; a++)
+        {
+            p->dir[a] = ways[k][a];
+            if (p->dir[a])
+            {
+                const int margin = leg_margin(p->room2[a]);
+                p->pos2[a] = p->dir[a] > 0 ? margin : p->room2[a] - margin;
+            }
+        }
         return;
-    p->steps = MIN(LEG_FRAMES, p->room2);
-    const int margin = MIN(MARGIN2, (p->room2 - p->steps) / 2);
+    }
+    const int a = p->room2[DOWN] > p->room2[ACROSS] ? DOWN : ACROSS;
+    if (p->room2[a] <= 0)
+        return;
+    p->steps = p->room2[a];
     if (random_next() & 1)
-        p->pos2 = margin;
+    {
+        p->dir[a] = 1;
+        p->pos2[a] = 0;
+    }
     else
     {
-        p->dir = -1;
-        p->pos2 = p->room2 - margin;
+        p->dir[a] = -1;
+        p->pos2[a] = p->room2[a];
     }
+}
+
+/* A leg's end with no next picture to fade to: another leg from where it
+   stands, a way that fits drawn at random, but back the way it came only if
+   none other fits; a picture with room for less than a leg goes back across
+   it. The scroll thread's, or the UI's: random_next() is the reader's too,
+   all of them on one core and none with a yield in it */
+static void leg_turn(struct picture *p)
+{
+    p->moved = 0;
+    const signed char back[2] = { -p->dir[ACROSS], -p->dir[DOWN] };
+    const int k = p->steps == LEG_FRAMES ? leg_draw(p, false, back) : -1;
+    for (int a = ACROSS; a <= DOWN; a++)
+        p->dir[a] = k >= 0 ? ways[k][a] : back[a];
 }
 
 /** Reading the pictures, on the album cover reader's thread **/
@@ -271,9 +389,10 @@ static bool head_ok(const struct slides_header *h)
     return h->magic == SLIDES_MAGIC && h->version == SLIDES_VERSION;
 }
 
-/* the album's picture, as the menus' pane has it: Finder's larger frame or
-   the one made of the song's own picture (240 px), else the 200 px frame
-   alone; false for none */
+/* the album's picture: Finder's larger frame, the classic's as it is stored
+   (320 px), the Video's as the menus' pane has it (240 px), or the one made
+   of the song's own picture (240 px); else the frame the menus show alone;
+   false for none */
 static bool picture_load(int32_t song, fb_data *pixels, int *width,
                          int *height)
 {
@@ -289,8 +408,18 @@ static bool picture_load(int32_t song, fb_data *pixels, int *width,
     if (!named)
         return false;
     struct itunesdb_large_art large;
-    if (itunesdb_find_large_of(path, &art, &large)
-        && large.width > 0 && large.height > 0
+    const bool found = itunesdb_find_large_of(path, &art, &large);
+#ifdef ITUNESDB_LARGE_REDUCED
+    /* loaded unreduced, its stored size four thirds of the one find() gives,
+       and its stored rows told noise as the Video's frames are */
+    if (found && large.reduced)
+    {
+        large.reduced = false;
+        large.width = large.width / 3 * 4;
+        large.height = large.height / 3 * 4;
+    }
+#endif
+    if (found && large.width > 0 && large.height > 0
         && large.width <= SIDE && large.height <= SIDE
         && (!large.turned || large.width == large.height))
     {
@@ -405,7 +534,7 @@ static void look(void)
         return;
     if (!place.placed && !TIME_BEFORE(current_tick, job.asked + HZ))
         return;
-    /* with a single album no next: it turns back at each end */
+    /* with a single album no next: a new leg at each end (leg_turn()) */
     int slot = -1;
     if (!pic[cur].has)
         slot = cur;
@@ -433,7 +562,8 @@ static void look(void)
 /* the three colours at once, apart in a word with room over each for a sum
    of four or a product by 32, as menu_cover.c's */
 #define MIX_APART 0x07e0f81fu
-#define MIX_ROUND 0x00401002u
+#define MIX_ROUND 0x00401002u   /* 2 in each, to round a sum of 4 */
+#define MIX_ROUND16 0x01004008u /* 8 in each, a sum of 16 */
 static inline uint32_t apart(fb_data pixel)
 {
     return (pixel | (uint32_t)pixel << 16) & MIX_APART;
@@ -448,6 +578,14 @@ static inline fb_data packed(uint32_t c)
 static inline fb_data quarter(fb_data a, fb_data b)
 {
     return packed((3 * apart(a) + apart(b) + MIX_ROUND) >> 2);
+}
+
+/* a quarter of a pixel on from a each way, b across and c down from it, d
+   both: 9 parts of a, 3 of b and of c, 1 of d */
+static inline fb_data quarter2(fb_data a, fb_data b, fb_data c, fb_data d)
+{
+    return packed((9 * apart(a) + 3 * (apart(b) + apart(c)) + apart(d)
+                   + MIX_ROUND16) >> 4);
 }
 
 /* b's share k of 32 */
@@ -470,45 +608,92 @@ static inline fb_data quarter(fb_data a, fb_data b)
     return mix_by(a, b, 1, 4);
 }
 
+static fb_data quarter2(fb_data a, fb_data b, fb_data c, fb_data d)
+{
+    const unsigned ca = FB_UNPACK_SCALAR_LCD(a), cb = FB_UNPACK_SCALAR_LCD(b),
+                   cc = FB_UNPACK_SCALAR_LCD(c), cd = FB_UNPACK_SCALAR_LCD(d);
+#define MIX4(part) ((9 * part(ca) + 3 * (part(cb) + part(cc)) + part(cd) + 8) / 16)
+    return FB_SCALARPACK_LCD(LCD_RGBPACK_LCD(MIX4(RGB_UNPACK_RED_LCD),
+                                             MIX4(RGB_UNPACK_GREEN_LCD),
+                                             MIX4(RGB_UNPACK_BLUE_LCD)));
+#undef MIX4
+}
+
 static inline fb_data mixed(fb_data a, fb_data b, unsigned k)
 {
     return mix_by(a, b, k, 32);
 }
 #endif
 
-/* The pane's row r of a picture where it shows it, n pixels into dst: its
-   row a quarter or three quarters of a pixel on from the half column the
-   pane's left is at; the ground's pixels where the picture isn't */
+/* The pane's row r of a picture where it shows it, n pixels into dst: each
+   way the picture is larger than the pane, a quarter of a pixel on from the
+   half pixel the pane's left or top is at (3 parts of the pixel there and
+   1 of the next, or, at the half between two pixels, 1 of the first and 3
+   of the second); the other way in its middle; the ground's pixels where
+   the picture isn't */
 static void picture_row(fb_data *dst, const struct picture *p,
                         const fb_data *pixels, int r, int n,
                         const fb_data *ground)
 {
-    const int y = r - (PANE_H - p->height) / 2;
-    if (y < 0 || y >= p->height)
+    const int w = p->width;
+    /* the row of 3 parts, and of 1 where it's taller than the pane: the
+       picture's last row, where the pane ends at it, its own */
+    const fb_data *row, *other = NULL;
+    if (p->room2[DOWN] > 0)
     {
-        if (ground)
-            memcpy(dst, ground, n * sizeof(fb_data));
-        else
-            memset(dst, 0, n * sizeof(fb_data));
-        return;
+        const int y = p->pos2[DOWN] / 2 + r;
+        const int next = y + 1 < p->height ? y + 1 : y;
+        const bool odd = p->pos2[DOWN] & 1;
+        row = pixels + (odd ? next : y) * w;
+        other = pixels + (odd ? y : next) * w;
     }
-    const fb_data *row = pixels + y * p->width;
-    if (p->room2 <= 0)
+    else
+    {
+        const int y = r - (PANE_H - p->height) / 2;
+        if (y < 0 || y >= p->height)
+        {
+            if (ground)
+                memcpy(dst, ground, n * sizeof(fb_data));
+            else
+                memset(dst, 0, n * sizeof(fb_data));
+            return;
+        }
+        row = pixels + y * w;
+    }
+    if (p->room2[ACROSS] <= 0)
     {
         /* in the middle, still, the ground either side */
-        const int left = (PANE_W - p->width) / 2;
+        const int left = (PANE_W - w) / 2;
         for (int i = 0; i < n; i++)
         {
             const int x = i - left;
-            dst[i] = x >= 0 && x < p->width ? row[x]
-                   : ground ? ground[i] : 0;
+            dst[i] = x < 0 || x >= w ? (ground ? ground[i] : 0)
+                   : other ? quarter(row[x], other[x]) : row[x];
         }
         return;
     }
-    const fb_data *src = row + p->pos2 / 2;
+    const int at = p->pos2[ACROSS] / 2;
+    const fb_data *src = row + at;
     /* the picture's last column, where the pane ends at it, its own */
-    const int whole = p->pos2 / 2 + n >= p->width ? n - 1 : n;
-    if (p->pos2 & 1)
+    const int whole = at + n >= w ? n - 1 : n;
+    if (other)
+    {
+        const fb_data *src2 = other + at;
+        if (p->pos2[ACROSS] & 1)
+        {
+            for (int i = 0; i < whole; i++)
+                dst[i] = quarter2(src[i + 1], src[i], src2[i + 1], src2[i]);
+        }
+        else
+        {
+            for (int i = 0; i < whole; i++)
+                dst[i] = quarter2(src[i], src[i + 1], src2[i], src2[i + 1]);
+        }
+        if (whole < n)
+            dst[n - 1] = quarter(src[n - 1], src2[n - 1]);
+        return;
+    }
+    if (p->pos2[ACROSS] & 1)
     {
         for (int i = 0; i < whole; i++)
             dst[i] = quarter(src[i + 1], src[i]);
@@ -531,9 +716,10 @@ static void picture_rect(const struct picture *p, int n, int share,
 {
     rect->share = share;
     const int top = place.top + (PANE_H - p->height) / 2;
-    const int left = p->room2 <= 0 ? place.x0 + (PANE_W - p->width) / 2
-                                   : place.x0;
-    const int right = p->room2 <= 0 ? left + p->width : place.x0 + n;
+    const int left = p->room2[ACROSS] <= 0
+                     ? place.x0 + (PANE_W - p->width) / 2 : place.x0;
+    const int right = p->room2[ACROSS] <= 0 ? left + p->width
+                                            : place.x0 + n;
     rect->x0 = MAX(left, place.x0);
     rect->x1 = MIN(right, place.x0 + n);
     rect->y0 = MAX(top, place.y0);
@@ -599,16 +785,19 @@ static bool compose(bool keys)
 }
 
 /* A frame of the clock: the picture shown a step on; at its leg's end the
-   cross-fade to the next, or, without it yet, back the way it came; the
-   cross-fade a frame on, the old picture moving on, and at its end the
-   next shown, the old one's slot to be read into */
+   cross-fade to the next, or, without it yet, another leg (leg_turn()); the
+   cross-fade a frame on, the old picture moving on as far as its room goes,
+   and at its end the next shown, the old one's slot to be read into */
 static void frame_advance(void)
 {
     struct picture *p = &pic[cur];
     if (fade)
     {
         if (p->steps > 0)
-            p->pos2 = MAX(0, MIN(p->room2, p->pos2 + p->dir));
+            for (int a = ACROSS; a <= DOWN; a++)
+                if (p->dir[a])
+                    p->pos2[a] = MAX(0, MIN(p->room2[a],
+                                            p->pos2[a] + p->dir[a]));
         if (++fade > FADE_FRAMES)
         {
             p->has = false;
@@ -619,16 +808,14 @@ static void frame_advance(void)
         return;
     }
     if (p->moved < p->steps)
-        p->pos2 += p->dir;
+        for (int a = ACROSS; a <= DOWN; a++)
+            p->pos2[a] += p->dir[a];
     if (++p->moved < LEG_FRAMES)
         return;
     if (pic[cur ^ 1].has)
         fade = 1;
     else
-    {
-        p->dir = -p->dir;
-        p->moved = 0;
-    }
+        leg_turn(p);
 }
 
 static bool live(void)

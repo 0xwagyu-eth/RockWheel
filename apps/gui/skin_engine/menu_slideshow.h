@@ -26,11 +26,13 @@ struct viewport;
 struct screen;
 
 /* The Music pane of a theme that has it (ui_theme_slideshow()), Classic
-   (7G)'s first, as a stock iPod classic's: the albums' 240 px pictures one
-   after another behind the pane, each panning across 49.5 px in half-pixel
-   steps, then a cross-fade to the next, in a random order. Its index of the
-   pictures is made at Updating Library; its two pictures' memory is taken
-   with the theme, only without music. */
+   (7G)'s first, as a stock iPod classic's: the albums' pictures one after
+   another behind the pane, in a random order. Each moves in legs of 49.5 px
+   in half-pixel steps, each leg one of eight ways the picture has room for
+   (the classic's 320 px pictures every way, the Video's 240 px across
+   only), then a cross-fade to the next. Its index of the pictures is made
+   at Updating Library; its two pictures' memory is taken with the theme,
+   only without music. */
 #ifdef HAVE_MENU_SLIDESHOW
 
 /* The index, at Updating Library: whether it's to be made again, as the
@@ -87,7 +89,7 @@ void menu_slideshow_read_cancel(void);
    sent to the display as Moving Cover's steps are; drawn on the UI's
    thread, the list's shadow over it again; rows of a frame drawn but not
    sent, the shadow over them in the framebuffer; whether the step before
-   is sent; the CPU at 80 MHz while it moves; flash, or a disk that spins
+   is sent; the CPU boosted while it moves; flash, or a disk that spins
    on; a thread slot for the reader beside the COP's */
 void menu_cover_send_pane(int x0, int y0, int x1, int y1, long show_at);
 void menu_cover_pane_anew(int x0, int y0, int x1, int y1);
