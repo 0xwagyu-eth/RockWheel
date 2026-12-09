@@ -32,12 +32,15 @@ struct screen;
    another behind the pane, in a random order. Each moves in legs of 49.5 px
    in half-pixel steps, each leg one of eight ways the picture has room for
    (the classic's 320 px pictures every way, the Video's 240 px and the iPod
-   photo's 176 px across only), then a cross-fade to the next. Its index of
-   the pictures is made at Updating Library; its two pictures' memory is
-   taken with the theme, only without music. Where Photos is, the Photos
-   row's pane the same way with the photos' full-screen frames
-   (HAVE_PHOTOS_SLIDES, photos_panel.h), across only, in the same two
-   pictures' memory: black while one is to come, else the theme's own pane
+   photo's 176 px across only), a picture's first never the way of the one
+   before it, nor after a still one the way of the last seen moving, then a
+   cross-fade to the next. Its index of the pictures is made at Updating
+   Library; its two pictures' memory is taken with the theme, only without
+   music. Where Photos is, the Photos row's pane the same way with the
+   photos' full-screen frames (HAVE_PHOTOS_SLIDES, photos_panel.h), across
+   only and within the photo's picture, never moving over its black bars
+   (one narrower than the pane stands with them at its sides), in the same
+   two pictures' memory: black while one is to come, else the theme's own pane
    with its icon and count. So is the pane beside Photos' own menu, where
    it has one (HAVE_PHOTOS_MENU_SLIDES): each row's photos, an album's its
    own in its order. */

@@ -21,14 +21,17 @@
  * legs of 99 steps of half a pixel, one every 70 ms by the clock, 49.5 px
  * each way it moves. A leg goes one of eight ways, drawn at random of those
  * the whole leg has room for: across, up or down, or between them at 45
- * degrees. It starts 5 px in from
- * the sides it moves away from, in the middle of a way it doesn't move. Then
- * comes a cross-fade of 0.70 s, 10 frames on the same clock, the old picture
- * moving on and the new one held where it starts. A leg that ends before the
- * next picture is read is followed by another from where it stands, a way
- * drawn at random of those with room for a whole leg from there, the same
- * one too; back the way it came only if no other has. So is a single
- * album's picture at each leg's end.
+ * degrees; a picture's first never the way of the last one seen moving,
+ * the one it follows or, as that one stands still, the one before, so that
+ * two motions seen in a row never go alike but where no other way fits
+ * (leg_turn()); with room only across, they take turns.
+ * It starts 5 px in from the sides it moves away from, in the middle of a
+ * way it doesn't move. Then comes a cross-fade of 0.70 s, 10 frames on the
+ * same clock, the old picture moving on and the new one held where it
+ * starts. A leg that ends before the next picture is read is followed by
+ * another from where it stands, a way drawn at random of those with room
+ * for a whole leg from there, the same one too; back the way it came only
+ * if no other has. So is a single album's picture at each leg's end.
  * Which picture: on the classic Finder's 1060 frame as it is stored, 320 px a
  * side, with room every way, as stock's; on the Video and the iPod photo the
  * larger frame of the album's cover (itunesdb_find_large_of()), Finder's or
@@ -55,21 +58,28 @@
  * of the photos: each one's full-screen frame as Finder stores it, black
  * bars and all (photos_panel.h), the screen's size behind the pane, with
  * room only across, in the same two pictures' memory, each slot as large
- * as the larger of an album's picture and a photo's. Its first leg is in
- * the middle of the frame, where the photo is, not 5 px in from a side,
- * which on a frame twice the pane's width shows mostly its bar or its
- * edge. As the row changes straight from the other, the other row's
- * picture stands until this row's is read, for HOLD at most; then, or at
- * once through another row, Photos' pane is black, a spinner turning on
- * it once it has been so for SPIN_DELAY while a photo is being read (not
- * while the disk sleeps), and Music's is its own pane without the
- * slideshow. With no photo to come (no memory, none listed, or reads that
- * failed: PHOTO_FAILS) Photos' is the theme's own too, its icon and count.
+ * as the larger of an album's picture and a photo's. Its legs keep to its
+ * picture, the bars found beside it in the frame (photo_bars()) never
+ * moving under the pane, and its first is in the picture's middle, not 5 px
+ * in from a side, which on a frame twice the pane's width shows mostly its
+ * edge. One with less room than a leg in its picture, as every portrait
+ * photo on the Video, stands in the middle; one narrower than the pane
+ * stands there with its bars at its sides. As the row changes straight
+ * from the other, the other row's picture stands until this row's is read,
+ * for HOLD at most, its own first leg not that one's way; then, or at once
+ * through another row, Photos' pane is black, a spinner turning on it once
+ * it has been so for SPIN_DELAY while a photo is being read (not while the
+ * disk sleeps), and Music's is its own pane without the slideshow. With no
+ * photo to come (no memory, none listed, or reads that failed:
+ * PHOTO_FAILS) Photos' is the theme's own too, its icon and count.
  * The picture of the row left is kept for a while, for a turn of the wheel
- * back to it. As Updating Library makes the photos' list anew, as after a
- * sync, the photos read of the one before go, and its order with them: one
- * removed from the iPod isn't shown again, nor does a single photo's list
- * keep the new one's from coming (photos_follow()).
+ * back to it; if it would go the way of the last motion seen, it goes
+ * back where it stands, as far as it came, or with less of its leg gone
+ * than BACK_FRAMES stands out its leg where the leg began and then leaves
+ * that way out of the next it draws. As Updating Library makes the photos'
+ * list anew, as after a sync, the photos read of the one before go, and its
+ * order with them: one removed from the iPod isn't shown again, nor does a
+ * single photo's list keep the new one's from coming (photos_follow()).
  * Beside Photos' own menu, where it has the pane (HAVE_PHOTOS_MENU_SLIDES),
  * the same of its row's photos, the plugin saying which as the row changes
  * (menu_slideshow_photos()): Photo Library's and Slideshow Settings' the
@@ -171,6 +181,14 @@
 #define SPIN_TICKS  8
 #define KEEP_FRAMES (LEG_FRAMES / 2)
 #define PHOTO_FAILS 3
+/* The row left's picture kept, shown again as it would go the way of the
+   last motion seen (switch_to_wanted()): with as much of its leg gone as
+   a cross-fade's frames at least, 0.7 s and 5 px, it goes back as far as it
+   came; with less, a going back that would read as the other's way, it
+   stands out its leg where the leg began, as it is shown in the other's
+   place at once. Only one with whole legs: one with less room than a leg
+   has no way drawn at its leg's end, only its way back, and goes back */
+#define BACK_FRAMES FADE_FRAMES
 
 /** The index: slideshow.idx, made at Updating Library **/
 
@@ -234,15 +252,24 @@ static struct {
 #define DOWN   1
 static struct picture {
     bool has;
+    bool drawn;             /* on the pane since it was read: where it
+                               stands kept (switch_to_wanted()) */
     unsigned char source;   /* ALBUMS, PHOTOS or MENU */
     int key;                /* MENU's: the album's (own.key) */
     int index;              /* and the frame's in its list */
     unsigned made;          /* PHOTOS' and MENU's: the photos' list's making
                                it was read in (photos_slides_made()) */
     short width, height;
+    short left, right;      /* its picture's columns, right's the first
+                               past it: a photo's between its bars, else
+                               0 and width */
     short room2[2];         /* half pixels it can move by: twice its size
                                less the pane's; <= 0 not larger, still in
                                the middle */
+    short lo2[2], hi2[2];   /* where its legs keep pos2: 0 to room2, or 0
+                               not larger; a photo's within its picture,
+                               or its middle with less room there than a
+                               leg */
     short pos2[2];          /* the pane's left and top in it, in half
                                pixels */
     signed char dir[2];     /* its leg's way: -1, 0 or 1 */
@@ -401,9 +428,9 @@ static bool of_source(const struct picture *p, int s)
 
 /* The eight ways a leg goes, of the pane over the picture, across and down
    (1 rightwards or downwards: the picture moves left or up on the screen).
-   The two across come first: a picture with room only across (the Video's)
-   draws its side as random_next() & 1, 1 rightwards, as a leg across less
-   room does */
+   A picture with room only across (the Video's) has the first two alone to
+   draw from, so that one's first leg goes the other side of the way left
+   out (leg_begin()) */
 #define WAYS 8
 static const signed char ways[WAYS][2] = {
     { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
@@ -417,9 +444,11 @@ static int leg_margin(int room2)
     return MIN(MARGIN2, (room2 - LEG_FRAMES) / 2);
 }
 
-/* whether the picture has room for a whole leg the way w: from the sides it
-   moves from (from_side), else from where it stands, ending no nearer an
-   edge than a leg starts */
+/* whether the picture has room for a whole leg the way w, within the room
+   its legs keep to (lo2 to hi2): from the sides it moves from (from_side),
+   else from where it stands, ending no nearer an edge than a leg starts.
+   From the sides each way's room alone counts, so a way that fits has the
+   one back fit too */
 static bool leg_fits(const struct picture *p, const signed char *w,
                      bool from_side)
 {
@@ -427,13 +456,14 @@ static bool leg_fits(const struct picture *p, const signed char *w,
     {
         if (!w[a])
             continue;
-        if (p->room2[a] < LEG_FRAMES)
+        const int room2 = p->hi2[a] - p->lo2[a];
+        if (room2 < LEG_FRAMES)
             return false;
         if (from_side)
             continue;
-        const int margin = leg_margin(p->room2[a]);
+        const int margin = leg_margin(room2);
         const int end = p->pos2[a] + w[a] * LEG_FRAMES;
-        if (end < margin || end > p->room2[a] - margin)
+        if (end < p->lo2[a] + margin || end > p->hi2[a] - margin)
             return false;
     }
     return true;
@@ -453,66 +483,146 @@ static int leg_draw(const struct picture *p, bool from_side,
     return n ? fit[random_next() % n] : -1;
 }
 
-/* Where a picture just read starts, and its first leg's way, of those it has
-   room for a whole leg: MARGIN2 in from the sides it moves from, in the
-   middle of a way it doesn't move. With room for none: across all the room
-   it has the way it has more, from a side at random; narrower than the pane
-   both ways, it stands in the middle. A photo's (centred) in the middle of
-   the frame each way it moves, half the leg either side. The reader's */
-static void leg_begin(struct picture *p, bool centred)
+/* The room its legs keep to: all the frame has over the pane each way, but
+   a photo's within its picture across, the black bars beside it never
+   moving under the pane (picture_row() ends at its last column as at the
+   frame's); one with less room than a leg in it still, in the picture's
+   middle, with its bars at its sides if it is narrower than the pane */
+static void leg_room(struct picture *p)
 {
     p->room2[ACROSS] = 2 * (p->width - PANE_W);
     p->room2[DOWN] = 2 * (p->height - PANE_H);
     for (int a = ACROSS; a <= DOWN; a++)
     {
-        p->pos2[a] = MAX(p->room2[a], 0) / 2;
+        p->lo2[a] = 0;
+        p->hi2[a] = MAX(p->room2[a], 0);
+    }
+    if (p->left <= 0 && p->right >= p->width)
+        return;
+    const int lo2 = 2 * p->left;
+    const int hi2 = 2 * (p->right - PANE_W);
+    if (hi2 - lo2 >= LEG_FRAMES)
+    {
+        p->lo2[ACROSS] = lo2;
+        p->hi2[ACROSS] = hi2;
+    }
+    else
+        p->lo2[ACROSS] = p->hi2[ACROSS]
+            = MAX(0, MIN(p->hi2[ACROSS], p->left + p->right - PANE_W));
+}
+
+/* Where a picture just read starts, and its first leg's way, of those it has
+   room for a whole leg, but the way left out (except, NULL for none:
+   way_after()), which leaves the one back of that at least: MARGIN2 in from
+   the sides it moves from, in the middle of a way it doesn't move. With
+   room for none: across all the room it has the way it has more, from a
+   side at random, the other one of except's where that goes that way too;
+   with none, as narrower than the pane both ways, or a photo with less
+   room in its picture than a leg, it stands in the middle. A photo's
+   (centred) in the middle of its picture each way it moves, half the leg
+   either side. The reader's */
+static void leg_begin(struct picture *p, bool centred,
+                      const signed char *except)
+{
+    leg_room(p);
+    for (int a = ACROSS; a <= DOWN; a++)
+    {
+        p->pos2[a] = (p->lo2[a] + p->hi2[a]) / 2;
         p->dir[a] = 0;
     }
     p->moved = 0;
     p->steps = 0;
-    const int k = leg_draw(p, true, NULL);
+    const int k = leg_draw(p, true, except);
     if (k >= 0)
     {
         p->steps = LEG_FRAMES;
         for (int a = ACROSS; a <= DOWN; a++)
         {
             p->dir[a] = ways[k][a];
+            const int room2 = p->hi2[a] - p->lo2[a];
             if (p->dir[a] && centred)
-                p->pos2[a] = (p->room2[a] - p->dir[a] * LEG_FRAMES) / 2;
+                p->pos2[a] = p->lo2[a]
+                             + (room2 - p->dir[a] * LEG_FRAMES) / 2;
             else if (p->dir[a])
             {
-                const int margin = leg_margin(p->room2[a]);
-                p->pos2[a] = p->dir[a] > 0 ? margin : p->room2[a] - margin;
+                const int margin = leg_margin(room2);
+                p->pos2[a] = p->dir[a] > 0 ? p->lo2[a] + margin
+                                           : p->hi2[a] - margin;
             }
         }
         return;
     }
-    const int a = p->room2[DOWN] > p->room2[ACROSS] ? DOWN : ACROSS;
-    if (p->room2[a] <= 0)
+    const int across = p->hi2[ACROSS] - p->lo2[ACROSS];
+    const int down = p->hi2[DOWN] - p->lo2[DOWN];
+    const int a = down > across ? DOWN : ACROSS;
+    if (MAX(across, down) <= 0)
         return;
-    p->steps = p->room2[a];
-    if (random_next() & 1)
-    {
-        p->dir[a] = 1;
-        p->pos2[a] = 0;
-    }
-    else
-    {
-        p->dir[a] = -1;
-        p->pos2[a] = p->room2[a];
-    }
+    p->steps = MAX(across, down);
+    p->dir[a] = except && except[a] ? -except[a]
+              : (random_next() & 1) ? 1 : -1;
+    p->pos2[a] = p->dir[a] > 0 ? p->lo2[a] : p->hi2[a];
+}
+
+/* The last motion seen on the pane, so that two in a row never go alike:
+   its way, and the slot of the picture that made it, -1 once its slot is
+   read into again (its way kept). Noted as the picture shown steps
+   (frame_advance(), whose clock runs only as the pane is seen), so that one
+   standing still, or one let go before it moved, as at a row's change,
+   passes on the way seen before it */
+static signed char moving_way[2];
+static signed char moving_of = -1;
+
+/* the picture shown a step on, seen */
+static void seen_moving(void)
+{
+    const struct picture *p = &pic[cur];
+    if (!p->dir[ACROSS] && !p->dir[DOWN])
+        return;
+    moving_way[ACROSS] = p->dir[ACROSS];
+    moving_way[DOWN] = p->dir[DOWN];
+    moving_of = cur;
+}
+
+/* The way the first leg of a picture read into slot leaves out (NULL for
+   none), following the one shown: that one's as it has steps of its leg to
+   go, which it shows before the next fades in (frame_advance()), or as it
+   is held at a row's change until switch_to_wanted() looks again; else,
+   standing still or at rest at its room's end, the last seen moving. The
+   slot's picture before, let go, is no longer the one whose motion was seen
+   last. The reader's, as it stores the picture, with no yield in between */
+static const signed char *way_after(int slot)
+{
+    if (moving_of == slot)
+        moving_of = -1;
+    if (slot == cur || !pic[cur].has)
+        return NULL;
+    const struct picture *shown = &pic[cur];
+    return shown->moved < shown->steps
+           && (shown->dir[ACROSS] || shown->dir[DOWN])
+           ? shown->dir : moving_way;
 }
 
 /* A leg's end with no next picture to fade to: another leg from where it
    stands, a way that fits drawn at random, but back the way it came only if
    none other fits; a picture with room for less than a leg goes back across
-   it. The scroll thread's, or the UI's: random_next() is the reader's too,
-   all of them on one core and none with a yield in it */
+   it. One that stood out its leg at the leg's start (BACK_FRAMES) leaves
+   out the way of the last one seen moving instead, but goes that way if
+   none other fits, so as never to stand for good: from there the way it
+   had before it stood fits. The scroll thread's, or the UI's:
+   random_next() is the reader's too, all of them on one core and none with
+   a yield in it */
 static void leg_turn(struct picture *p)
 {
     p->moved = 0;
     const signed char back[2] = { -p->dir[ACROSS], -p->dir[DOWN] };
-    const int k = p->steps == LEG_FRAMES ? leg_draw(p, false, back) : -1;
+    const bool stood = !back[ACROSS] && !back[DOWN];
+    int k = -1;
+    if (p->steps == LEG_FRAMES)
+    {
+        k = leg_draw(p, false, stood ? moving_way : back);
+        if (k < 0 && stood)
+            k = leg_draw(p, false, NULL);
+    }
     for (int a = ACROSS; a <= DOWN; a++)
         p->dir[a] = k >= 0 ? ways[k][a] : back[a];
 }
@@ -612,7 +722,9 @@ static bool picture_read(int slot, struct picture *p, bool *none,
         return false;
     p->width = width;
     p->height = height;
-    leg_begin(p, false);
+    /* Finder's bars left out as it's loaded */
+    p->left = 0;
+    p->right = width;
     return true;
 }
 
@@ -632,6 +744,47 @@ static bool photo_go_on(void)
     return photo_wanted == job.wanted;
 }
 
+/* A photo's frame just read into pixels, its picture fitted between black
+   bars as Finder stores it: the picture's columns, those dark from top to
+   bottom either side left out, which Finder writes 0; a photo's own black
+   edges with them, so that it moves less. Dark: red and blue at most 1/31
+   of their most, green 3/63. None lit at all: the whole frame. Row by row,
+   each only as far in as the bars found so far: after the first row, about
+   its bars' pixels a row, none of a frame without bars, every pixel of one
+   all black (76,800 on the Video, the most). False if go_on() says no
+   between its parts */
+#define DARK_BITS 0xf79eu   /* RGB565's bits but red's and blue's lowest
+                               and green's lowest two */
+#define BARS_ROWS 48        /* the rows looked at between go_on()'s */
+static bool photo_bars(const fb_data *pixels, struct picture *p,
+                       bool (*go_on)(void))
+{
+    int left = PHOTOS_SLIDE_W, right = 0;
+    for (int y = 0; y < PHOTOS_SLIDE_H; y++)
+    {
+        if (y && y % BARS_ROWS == 0 && !go_on())
+            return false;
+        const fb_data *row = pixels + y * PHOTOS_SLIDE_W;
+        int x = 0;
+        while (x < left && !(row[x] & DARK_BITS))
+            x++;
+        if (x < left)
+            left = x;
+        /* none lit before x: the row's last lit at x or past it */
+        const int from = MAX(right, x);
+        int r = PHOTOS_SLIDE_W - 1;
+        while (r >= from && !(row[r] & DARK_BITS))
+            r--;
+        if (r >= from)
+            right = r + 1;
+    }
+    p->width = PHOTOS_SLIDE_W;
+    p->height = PHOTOS_SLIDE_H;
+    p->left = left < right ? left : 0;
+    p->right = left < right ? right : PHOTOS_SLIDE_W;
+    return true;
+}
+
 /* the next photo of the order, as picture_read() */
 static bool photo_read(int slot, struct picture *p, bool *none,
                        unsigned wanted)
@@ -640,12 +793,8 @@ static bool photo_read(int slot, struct picture *p, bool *none,
     const int got = photos_slide_read(photo_pick, mem.pixels[slot],
                                       mem.stage, photo_go_on);
     *none = got == PHOTOS_SLIDE_NONE;
-    if (got != PHOTOS_SLIDE_READ)
-        return false;
-    p->width = PHOTOS_SLIDE_W;
-    p->height = PHOTOS_SLIDE_H;
-    leg_begin(p, true);
-    return true;
+    return got == PHOTOS_SLIDE_READ
+           && photo_bars(mem.pixels[slot], p, photo_go_on);
 }
 
 #ifdef HAVE_PHOTOS_MENU_SLIDES
@@ -660,13 +809,9 @@ static bool own_read(int slot, struct picture *p, bool *none,
         return false;
     const struct photos_slide slide = own.list[index];
     photo_wanted = wanted;
-    if (photos_slide_read_at(&slide, mem.pixels[slot], photo_go_on)
-        != PHOTOS_SLIDE_READ)
-        return false;
-    p->width = PHOTOS_SLIDE_W;
-    p->height = PHOTOS_SLIDE_H;
-    leg_begin(p, true);
-    return true;
+    return photos_slide_read_at(&slide, mem.pixels[slot], photo_go_on)
+           == PHOTOS_SLIDE_READ
+           && photo_bars(mem.pixels[slot], p, photo_go_on);
 }
 #endif
 #endif
@@ -787,6 +932,12 @@ void menu_slideshow_read(void)
         return;
     }
     src[s].failed = 0;
+    /* Its first leg not the way of the picture shown, which it follows, or
+       as that one stands still or is at rest the last one's seen moving
+       (way_after()): the way that one has as they cross-fade, as none of
+       its legs ends now but into the fade (frame_advance()), or as it is
+       held at a row's change. Between here and the picture held no yield */
+    leg_begin(&p, s != ALBUMS, way_after(slot));
     p.has = true;
     p.source = s;
     p.key = s == MENU ? key : 0;
@@ -859,7 +1010,14 @@ static int answer(void)
 }
 
 /* The row's picture read, the other row's shown: shown in its place, at
-   once, the other kept where it stands (KEEP_FRAMES). The UI's or the
+   once, the other kept where it stands (KEEP_FRAMES). Its way not the last
+   seen moving (moving_way), another picture's: the other's, which a leg of
+   it may have turned to since the read (leg_turn()), or the one's before
+   it, as it stood or was let go before it moved. One not drawn yet has its
+   first leg drawn again. One kept since it was shown goes back where it
+   stands, as far as it came, or with less of its leg gone than BACK_FRAMES
+   stands out its leg where the leg began; as the last motion seen is its
+   own, the other not having moved, it goes on in it. The UI's or the
    scroll thread's, neither yielding in it */
 static bool switch_to_wanted(void)
 {
@@ -867,6 +1025,28 @@ static bool switch_to_wanted(void)
         || (pic[cur].has && of_source(&pic[cur], want)))
         return false;
     cur ^= 1;
+    struct picture *p = &pic[cur];
+    if (moving_of != cur && (p->dir[ACROSS] || p->dir[DOWN])
+        && p->dir[ACROSS] == moving_way[ACROSS]
+        && p->dir[DOWN] == moving_way[DOWN])
+    {
+        if (!p->drawn)
+            leg_begin(p, p->source != ALBUMS, moving_way);
+        else
+        {
+            const int gone = MIN(p->moved, p->steps);
+            const bool stands = p->steps == LEG_FRAMES && gone < BACK_FRAMES;
+            for (int a = ACROSS; a <= DOWN; a++)
+            {
+                /* a step each frame of the leg gone: at its start again */
+                if (stands)
+                    p->pos2[a] -= p->dir[a] * gone;
+                p->dir[a] = stands ? 0 : -p->dir[a];
+            }
+            if (!stands)
+                p->moved = p->steps - gone;
+        }
+    }
     switched_frame = frames;
     redraw = true;
     return true;
@@ -1115,8 +1295,10 @@ static void picture_row(fb_data *dst, const struct picture *p,
     }
     const int at = p->pos2[ACROSS] / 2;
     const fb_data *src = row + at;
-    /* the picture's last column, where the pane ends at it, its own */
-    const int whole = at + n >= w ? n - 1 : n;
+    /* the picture's last column, where the pane ends at it, its own: the
+       frame's, or a photo's before its bar, which a portrait exactly the
+       pane's width ends at (leg_room()) */
+    const int whole = at + n >= p->right ? n - 1 : n;
     if (other)
     {
         const fb_data *src2 = other + at;
@@ -1331,6 +1513,9 @@ static bool compose(bool keys)
     }
     blank = false;
     spin.on = false;
+    pic[cur].drawn = true;
+    if (fade)
+        pic[cur ^ 1].drawn = true;
     static fb_data next_row[PANE_W];
     extern struct frame_buffer_t lcd_framebuffer_default;
     fb_data *const fb = lcd_framebuffer_default.fb_ptr;
@@ -1384,18 +1569,25 @@ static bool compose(bool keys)
 
 /* A frame of the clock: the picture shown a step on; at its leg's end the
    cross-fade to the next, or, without it yet, another leg (leg_turn()); the
-   cross-fade a frame on, the old picture moving on as far as its room goes,
-   and at its end the next shown, the old one's slot to be read into */
+   cross-fade a frame on, the old picture moving on as far as the room its
+   legs keep to goes, and at its end the next shown, the old one's slot to
+   be read into. Each step the last motion seen (seen_moving()) */
 static void frame_advance(void)
 {
     struct picture *p = &pic[cur];
     if (fade)
     {
         if (p->steps > 0)
+        {
+            const short was[2] = { p->pos2[ACROSS], p->pos2[DOWN] };
             for (int a = ACROSS; a <= DOWN; a++)
                 if (p->dir[a])
-                    p->pos2[a] = MAX(0, MIN(p->room2[a],
-                                            p->pos2[a] + p->dir[a]));
+                    p->pos2[a] = MAX(p->lo2[a], MIN(p->hi2[a],
+                                                    p->pos2[a] + p->dir[a]));
+            /* not at its room's end, as one with less room than a leg is */
+            if (p->pos2[ACROSS] != was[ACROSS] || p->pos2[DOWN] != was[DOWN])
+                seen_moving();
+        }
         if (++fade > FADE_FRAMES)
         {
             p->has = false;
@@ -1406,8 +1598,11 @@ static void frame_advance(void)
         return;
     }
     if (p->moved < p->steps)
+    {
         for (int a = ACROSS; a <= DOWN; a++)
             p->pos2[a] += p->dir[a];
+        seen_moving();
+    }
     if (++p->moved < LEG_FRAMES)
         return;
     /* to the next of the same row's, not of one left */
