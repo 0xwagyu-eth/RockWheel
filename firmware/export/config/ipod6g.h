@@ -272,6 +272,12 @@
 
 #define HAVE_HARDWARE_CLICK
 
+#ifndef BOOTLOADER
+/* Settings > Clicker > Hold Clicks: two pulses of the clicker as Hold is
+   switched (backlight.c, piezo_pulse()) */
+#define HAVE_HOLD_CLICKS
+#endif
+
 /* Define this if you have adjustable CPU frequency */
 #define HAVE_ADJUSTABLE_CPU_FREQ
 

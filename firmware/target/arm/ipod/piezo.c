@@ -232,3 +232,14 @@ void piezo_button_beep(bool beep, bool force)
     else
         piezo_play_for_usec(91, 0x80, 4000);
 }
+
+#ifdef HAVE_HOLD_CLICKS
+/* A pulse in the click's tone, Hold Clicks' (backlight.c), served as a timed
+   tone: on the timer under 5 ms, busy-waited by the caller if a fade or
+   plugin has the timer then, and waited out yielding from 5 ms; dropped
+   while another tone sounds, as a click is */
+void piezo_pulse(unsigned int usec)
+{
+    piezo_play_for_usec(91, 0x80, usec);
+}
+#endif

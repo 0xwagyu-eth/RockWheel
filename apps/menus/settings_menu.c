@@ -582,8 +582,13 @@ MAKE_MENU(keyclick_menu, ID2P(LANG_KEYCLICK), 0, Icon_NOICON,
            &keyclick, &keyclick_repeats);
 #endif
 
-/* The clicker of the iPod settings, without the repeats setting */
-#ifdef HAVE_HARDWARE_CLICK
+/* The clicker of the iPod settings, without the repeats setting; Hold
+   Clicks last */
+#ifdef HAVE_HOLD_CLICKS
+MENUITEM_SETTING(hold_clicks_item, &global_settings.hold_clicks, NULL);
+MAKE_MENU(ipod_keyclick_menu, ID2P(LANG_KEYCLICK), 0, Icon_NOICON,
+          &keyclick, &keyclick_hardware, &hold_clicks_item);
+#elif defined(HAVE_HARDWARE_CLICK)
 MAKE_MENU(ipod_keyclick_menu, ID2P(LANG_KEYCLICK), 0, Icon_NOICON,
           &keyclick, &keyclick_hardware);
 #else

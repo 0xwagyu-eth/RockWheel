@@ -3073,6 +3073,11 @@ const struct settings_list settings[] = {
     /* on: the clicker of a stock iPod */
     OFFON_SETTING(0, keyclick_hardware, LANG_KEYCLICK_HARDWARE, true,
         "hardware keyclick", NULL),
+#ifdef HAVE_HOLD_CLICKS
+    /* off: a stock iPod has none */
+    OFFON_SETTING(0, hold_clicks, LANG_HOLD_CLICKS, false, "hold clicks",
+                  NULL),
+#endif
 #else
     CHOICE_SETTING(0, keyclick, LANG_KEYCLICK, 0,
                    "keyclick", "off,weak,moderate,strong", NULL, 4,

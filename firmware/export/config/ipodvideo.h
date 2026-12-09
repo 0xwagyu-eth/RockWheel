@@ -273,6 +273,12 @@
 #define HAVE_HARDWARE_CLICK
 
 #ifndef BOOTLOADER
+/* Settings > Clicker > Hold Clicks: two pulses of the clicker as Hold is
+   switched (backlight.c, piezo_pulse()) */
+#define HAVE_HOLD_CLICKS
+#endif
+
+#ifndef BOOTLOADER
 /* Four thread slots more than the 17: those in use reach 17 in normal use,
    the serial iAP thread made at boot among them, 18 once a car or dock over
    USB was used (its iAP worker, usbstack/usb_iap.c) and 19 with a voice file

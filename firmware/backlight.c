@@ -44,6 +44,9 @@
 #ifdef HAVE_IDLE_SLEEP
 #include "powermgmt.h"
 #endif
+#if defined(HAVE_HOLD_CLICKS) && !defined(SIMULATOR)
+#include "piezo.h"
+#endif
 
 #ifdef HAVE_REMOTE_LCD
 #include "lcd-remote.h"
@@ -115,6 +118,9 @@ enum {
 #ifdef BACKLIGHT_DRIVER_CLOSE
     BACKLIGHT_QUIT,
 #endif
+#ifdef HAVE_HOLD_CLICKS
+    BACKLIGHT_HOLD_CLICKS,
+#endif
 };
 
 static void backlight_thread(void);
@@ -138,6 +144,96 @@ static int backlight_timer SHAREDBSS_ATTR;
    its oldest event when full, and a lost let-go would keep the light on */
 static volatile int keep_on_holds = 1;
 static volatile int keep_on_aside;
+
+#ifdef HAVE_HOLD_CLICKS
+/* Hold Clicks: two pulses of the clicker as Hold is switched, felt through a
+   Taptic Engine mod that the clicker's signal drives. Hold on is "t-TOK", a
+   short pulse and a long one close behind; Hold off "TOK... tok", a long one
+   and a short one later: told apart by their rhythm too, as a mod may give
+   one tap for any length. Each pulse's length in us, and the second's start
+   after the first's in ms, counted in whole ticks */
+static const struct hold_clicks_pattern
+{
+    unsigned short first_us;
+    unsigned short gap_ms;
+    unsigned short second_us;
+} hold_clicks_patterns[2] =
+{
+    /* Hold off */ { 12000, 120,  4000 },
+    /* Hold on */  {  4000,  50, 12000 },
+};
+/* Hold's switches, counted in twos by backlight_hold_changed(), which alone
+   writes it, so that a switch is posted as its count with Hold as it left it
+   in the lowest bit. Then the thread's: the pattern whose second pulse is
+   still to play, -1 for none, its tick, and the count of the switch it plays
+   for */
+static volatile unsigned int hold_clicks_switches;
+static int hold_clicks_pending = -1;
+static long hold_clicks_due;
+static unsigned int hold_clicks_switch;
+
+static void hold_clicks_pulse(unsigned int usec)
+{
+#ifdef SIMULATOR
+    (void)usec; /* no clicker: the DEBUGF lines say what it would play */
+#else
+    piezo_pulse(usec);
+#endif
+}
+
+/* A switch of Hold, as posted: its pattern's first pulse now, and what was
+   left of one under way not played. Only the last switch plays: one that a
+   later switch followed is skipped. With the setting On, the later one's
+   event is queued behind it, as an unread event takes a later switch in its
+   place only while nothing but ONs is behind it (backlight_hold_changed()) */
+static void hold_clicks_start(unsigned int posted)
+{
+    const unsigned int sw = posted & ~1u;
+    hold_clicks_pending = -1;
+    if (sw != hold_clicks_switches)
+    {
+        DEBUGF("hold clicks: switch %u skipped, switch %u came since\n",
+               sw / 2, hold_clicks_switches / 2);
+        return;
+    }
+
+    const bool hold = posted & 1;
+    const struct hold_clicks_pattern *p = &hold_clicks_patterns[hold];
+    hold_clicks_switch = sw;
+    hold_clicks_due = current_tick + (p->gap_ms * HZ + 500) / 1000;
+    hold_clicks_pending = hold;
+    DEBUGF("hold clicks: switch %u, %s, %u us at tick %ld, "
+           "%u us due at tick %ld\n",
+           sw / 2, hold ? "on" : "off", p->first_us, current_tick,
+           p->second_us, hold_clicks_due);
+    hold_clicks_pulse(p->first_us);
+}
+
+/* The second pulse, once its tick has come, whatever event woke the thread.
+   Not played if Hold was switched again since the first, even back as it
+   was: what is left of a pattern never plays after a later switch */
+static void hold_clicks_step(void)
+{
+    if (hold_clicks_pending < 0 || TIME_BEFORE(current_tick, hold_clicks_due))
+        return;
+
+    const struct hold_clicks_pattern *p =
+        &hold_clicks_patterns[hold_clicks_pending];
+    hold_clicks_pending = -1;
+    if (hold_clicks_switch != hold_clicks_switches)
+    {
+        DEBUGF("hold clicks: switch %u, %u us due at tick %ld not played "
+               "at tick %ld, switch %u came since\n",
+               hold_clicks_switch / 2, p->second_us, hold_clicks_due,
+               current_tick, hold_clicks_switches / 2);
+        return;
+    }
+    DEBUGF("hold clicks: switch %u, %u us at tick %ld, due at tick %ld\n",
+           hold_clicks_switch / 2, p->second_us, current_tick,
+           hold_clicks_due);
+    hold_clicks_pulse(p->second_us);
+}
+#endif /* HAVE_HOLD_CLICKS */
 
 static bool keep_on_held(void)
 {
@@ -679,15 +775,29 @@ static void remote_backlight_update_state(void)
 }
 #endif /* HAVE_REMOTE_LCD */
 
-static void backlight_queue_wait(struct queue_event *ev)
+/* Whether the wait was cut short for Hold Clicks' second pulse: a timeout
+   then is not the light's, nor a fade's step */
+static bool backlight_queue_wait(struct queue_event *ev)
 {
+    int ticks = BACKLIGHT_THREAD_TIMEOUT;
 #if  (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_SW_SETTING) \
     || (CONFIG_BACKLIGHT_FADING == BACKLIGHT_FADING_SW_HW_REG)
     if (backlight_fading_state != NOT_FADING)
-        queue_wait_w_tmo(&backlight_queue, ev, FADE_DELAY);
-    else
+        ticks = FADE_DELAY;
 #endif
-        queue_wait_w_tmo(&backlight_queue, ev, BACKLIGHT_THREAD_TIMEOUT);
+#ifdef HAVE_HOLD_CLICKS
+    if (hold_clicks_pending >= 0)
+    {
+        const long left = hold_clicks_due - current_tick;
+        if (left < ticks)
+        {
+            queue_wait_w_tmo(&backlight_queue, ev, MAX(left, 0));
+            return true;
+        }
+    }
+#endif
+    queue_wait_w_tmo(&backlight_queue, ev, ticks);
+    return false;
 }
 
 void backlight_thread(void)
@@ -697,7 +807,13 @@ void backlight_thread(void)
 
     while(1)
     {
-        backlight_queue_wait(&ev);
+        const bool for_pulse = backlight_queue_wait(&ev);
+#ifdef HAVE_HOLD_CLICKS
+        hold_clicks_step();
+#endif
+        if (for_pulse && ev.id == SYS_TIMEOUT)
+            continue; /* the light's time counts again from here, as after
+                         any event */
         switch(ev.id)
         {   /* These events must always be processed */
 #ifdef _BACKLIGHT_FADE_BOOST
@@ -827,6 +943,11 @@ void backlight_thread(void)
                 if (!keep_on_held() && backlight_timer > 0)
                     backlight_update_state();
                 break;
+#ifdef HAVE_HOLD_CLICKS
+            case BACKLIGHT_HOLD_CLICKS:
+                hold_clicks_start((unsigned int)ev.data);
+                break;
+#endif
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
             case BACKLIGHT_BRIGHTNESS_CHANGED:
                 backlight_brightness = (int)ev.data;
@@ -1196,6 +1317,22 @@ void backlight_hold_changed(bool hold_button)
         /*backlight_on(); REMOVED*/
         backlight_post_on();
     }
+#ifdef HAVE_HOLD_CLICKS
+    /* the pattern by the thread, never here in the tick. Every switch is
+       counted. With the setting On it is posted as a brightness is
+       (backlight_set_brightness()): an event not yet read with only ONs
+       behind it takes the new switch in its place, so switches the thread
+       hasn't read keep one slot while nothing else comes between them.
+       Behind any other event a new one is queued, and hold_clicks_start()
+       skips the one before it: either way only the last switch plays. None
+       for Hold on at boot: button_init() finds it before settings_load(), the
+       setting Off until then */
+    const unsigned int switches = hold_clicks_switches + 2;
+    hold_clicks_switches = switches;
+    if (global_settings.hold_clicks)
+        queue_post_or_update(&backlight_queue, BACKLIGHT_HOLD_CLICKS,
+                             (intptr_t)(switches | hold_button), BACKLIGHT_ON);
+#endif
 }
 #endif /* HAS_BUTTON_HOLD */
 

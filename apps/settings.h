@@ -1379,6 +1379,11 @@ struct user_settings
     /* Settings > Appearance > Large Lyrics: synced lyrics on Now Playing in
        the large view, lit word by word (apps/gui/lyrics.c), on at first */
     bool large_lyrics;
+#ifdef HAVE_HOLD_CLICKS
+    /* Settings > Clicker > Hold Clicks: two pulses of the clicker as Hold is
+       switched, whatever Speaker is (firmware/backlight.c); Off at first */
+    bool hold_clicks;
+#endif
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

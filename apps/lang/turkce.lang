@@ -28348,3 +28348,20 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_HOLD_CLICKS
+  desc: in Settings > Clicker, the row under Speaker (LANG_KEYCLICK_HARDWARE), Off or On: on, the iPod's clicker plays two short pulses as the Hold switch is switched, in one rhythm for on and another for off, felt as taps where a Taptic Engine mod takes the clicker's place. Hold named as Apple's iPod guides name the switch in the language, as in Dark on Hold (LANG_DARK_ON_HOLD), and the clicks as Clicker (LANG_KEYCLICK) names them. Short, as Off or On goes beside it on the same row
+  user: core
+  <source>
+    *: none
+    hardware_click: "Hold Clicks"
+  </source>
+  <dest>
+    *: none
+    hardware_click: "Hold'da Tıklama"
+  </dest>
+  <voice>
+    *: none
+    hardware_click: ""
+  </voice>
+</phrase>
