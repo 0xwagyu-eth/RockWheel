@@ -671,12 +671,14 @@ game_of() {
     printf '%s' "$best"
 }
 
-# The games a .rockbox/extra-games names: lines with # and anything that
-# isn't a plugin's name skipped, each name once
+# The games a .rockbox/extra-games names, in any case (a file made by hand):
+# lines with # and anything that isn't a plugin's name skipped, each name
+# once. A leading byte order mark, which Notepad and TextEdit may write, is
+# no part of the first name.
 read_chosen() {
     [ -f "$1" ] || return 0
-    head -c 65536 "$1" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
-        | grep -E '^[a-z0-9_-]{1,64}$' | awk '!seen[$0]++' | head -256 | tr '\n' ' '
+    head -c 65536 "$1" | tr -d '\r' | LC_ALL=C sed $'1s/^\xef\xbb\xbf//; s/^[[:space:]]*//; s/[[:space:]]*$//' \
+        | LC_ALL=C tr 'A-Z' 'a-z' | grep -E '^[a-z0-9_-]{1,64}$' | awk '!seen[$0]++' | head -256 | tr '\n' ' '
 }
 
 # --games=: each name one of the release's games, before anything changes
@@ -702,7 +704,7 @@ remove_games() {
     fw=$(unzip -Z1 "$FILES/$FIRMWARE")
     { printf '%s\n' "$list"; former_files; } | while IFS= read -r f; do
         case "$f" in
-            "$GAMES_DIR"/*/*|"$GAMES_DIR"/) continue ;;
+            "$GAMES_DIR"/*/*|"$GAMES_DIR"/|"$GAMES_DIR"/.|"$GAMES_DIR"/..) continue ;;
             "$GAMES_DIR"/*) ;;
             *) continue ;;
         esac
@@ -718,7 +720,7 @@ remove_games() {
 }
 
 copy_games() {
-    local mount files count size have=0 declined chosen kept="" release wanted="" g f all=0
+    local mount files count size have=0 declined chosen kept="" known=0 release wanted="" g f all=0
     local -a entries=()
     if [ ! -f "$FILES/$GAMES_ZIP" ]; then    # a release or --from folder without them
         [ -n "$GAMES" ] && say "" && say "    There are no games with this release, so they were left as they are."
@@ -736,6 +738,9 @@ copy_games() {
             [ -f "$mount/$GAMES_DIR/$g.rock" ] && have=1
         done
         kept=$(read_chosen "$chosen")
+        # a choice that names none of the games known (a typo) is no choice
+        for g in $kept; do in_list "$g" $release $(former_names) && known=1; done
+        [ "$known" = 1 ] || kept=""
     fi
 
     case "$GAMES" in

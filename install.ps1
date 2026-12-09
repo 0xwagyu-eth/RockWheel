@@ -641,9 +641,10 @@ function Get-ReleaseGames([string[]]$Files) {
     return $out.ToArray()
 }
 
-# A file right in the games' folder: its name there; else nothing
+# A file right in the games' folder: its name there. Nothing for any other
+# path, nor for . or .. or a name with a backslash.
 function Get-GamesLeaf([string]$Path) {
-    if ($Path -cmatch '^\.rockbox/rocks/games/([^/]+)$') { return $Matches[1] }
+    if ($Path -cmatch '^\.rockbox/rocks/games/([^/\\]+)$' -and $Matches[1] -cne '.' -and $Matches[1] -cne '..') { return $Matches[1] }
     return ''
 }
 
@@ -661,8 +662,10 @@ function Get-GameOf([string]$Leaf, [string[]]$Games) {
     return $best
 }
 
-# The games a .rockbox/extra-games names: lines with # and anything that
-# isn't a plugin's name skipped, each name once
+# The games a .rockbox/extra-games names, in any case (a file made by hand):
+# lines with # and anything that isn't a plugin's name skipped, each name
+# once. A leading byte order mark, which Notepad and TextEdit may write, is
+# no part of the first name.
 function Read-Chosen([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
     $fs = [IO.File]::OpenRead($Path)
@@ -672,9 +675,11 @@ function Read-Chosen([string]$Path) {
     } finally {
         $fs.Dispose()
     }
+    $text = [Text.Encoding]::UTF8.GetString($buf, 0, $n)
+    if ($text.StartsWith([string][char]0xFEFF, [StringComparison]::Ordinal)) { $text = $text.Substring(1) }
     $out = New-Object System.Collections.Generic.List[string]
-    foreach ($line in ([Text.Encoding]::UTF8.GetString($buf, 0, $n) -split "`r?`n")) {
-        $l = $line.Trim()
+    foreach ($line in ($text -split "`r?`n")) {
+        $l = $line.Trim().ToLowerInvariant()
         if ($l -cmatch '^[a-z0-9_-]{1,64}$' -and -not $out.Contains($l) -and $out.Count -lt 256) { $out.Add($l) }
     }
     return $out.ToArray()
@@ -743,6 +748,8 @@ function Copy-Games([string]$Root) {
         if (Test-Path -LiteralPath (Get-IPodPath $Root "$GamesDir/$g.rock") -PathType Leaf) { $have = $true }
     }
     $kept = @(Read-Chosen $chosen)
+    # a choice that names none of the games known (a typo) is no choice
+    if (@($kept | Where-Object { @($release + $former) -ccontains $_ }).Count -eq 0) { $kept = @() }
 
     if ($NoGames) {
         $wanted = @()
