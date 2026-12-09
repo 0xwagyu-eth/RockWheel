@@ -71,7 +71,7 @@ The script works on the iPod Video and the iPod Photo:
 
 On an iPod Photo with Rockbox's bootloader v4.0, RockWheel's bootloader takes its place. Any other bootloader stays, and only the firmware files are updated. macOS asks for your password, because reading the iPod's model and installing the bootloader need direct disk access. The script's iPod Photo support on a Mac hasn't run on a real iPod Photo yet; the app's has.
 
-The script also asks whether to add eight extra games to Extras. Press Return to skip them. Your choice is saved for future updates. To add the games later, run the same command with `--games` at the end.
+The script also asks whether to add eight extra games to Extras. Press Return to skip them. Your choice is saved for future updates. To add the games later, run the same command with `--games` at the end. To add only some of them, end it with `--games=` and their names instead, such as `--games=sudoku,2048`.
 
 Apple's latest software is checked only before a bootloader is written. Updating the files of an iPod that already starts RockWheel doesn't need it.
 
@@ -155,12 +155,15 @@ You can also download a script and run it locally: [`install.sh`](../install.sh)
 | Preview the installation without making changes | `--dry-run` | `-DryRun` |
 | Import playlist folders for the next sync | `--folders` (Mac only) | `-Folders` |
 | Add or remove the extra games | `--games`, `--no-games` | `-Games`, `-NoGames` |
+| Add only some of the extra games | `--games=sudoku,2048` | `-GameList sudoku,2048` |
 | Take the files from a folder instead of downloading them | `--from DIR` | `-From DIR` |
 | Choose an iPod when more than one is connected | | `-Drive E:` |
 | Remove the bootloader | `--uninstall` | `-Uninstall` |
 | Install an iPod classic's bootloader again | `--bootloader` | `-Bootloader` |
 
 Playlist folders are imported from Music on a Mac or iTunes on Windows. On the Mac, you're asked to let Terminal read them. On Windows, this needs iTunes from Apple's website: the Microsoft Store version doesn't support this kind of import. On Linux, `--folders` is refused, because there's no Music or iTunes to read them from.
+
+The names for `--games=` and `-GameList` are the games' file names in `.rockbox/rocks/games` without `.rock`: `2048`, `bubbles`, `clix`, `reversi`, `rockblox`, `sokoban`, `spacerocks` and `sudoku`. Put commas between them and no spaces. The script takes the other extra games off the iPod and keeps their high scores and saves. It writes the names in `.rockbox/extra-games`, and later updates from a script or the app keep the same games. The question the script asks covers all eight games or none.
 
 With `--from DIR` on Linux, the folder needs `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` beside the zips. For an iPod classic, the folder needs `bootloader-ipod6g-install.dfu` and `rwclassic` on a Mac, `rwclassic-linux-x86_64` or `rwclassic-linux-aarch64` on Linux, or `rwclassic.exe` on Windows. To remove the bootloader, it also needs `bootloader-ipod6g-uninstall.dfu`.
 
@@ -175,7 +178,7 @@ Build `ipodpatcher` from `utils/ipodpatcher` in this repository. Let it detect t
 1. **Update Apple's software** to 1.3 on the Video or 1.2.1 on the photo, with Update in Finder, not Restore. On older versions the iPod can hang at its logo once the bootloader is in place.
 2. **Check the format.** `sudo ipodpatcher --scan` shows the iPod's disk, such as `/dev/disk4`, and reports `macpod` if it's Mac-formatted. To convert it, run `sudo ipodpatcher /dev/disk4 --convert`, with the disk shown by the scan. This erases the iPod. For iPods with 2048-byte sectors, which the official `ipodpatcher` refuses, the tool prints a command to format the music partition. Run that command as printed: it includes the correct disk.
 3. **Install the bootloader.** Download `bootloader-ipodvideo.ipod` (for the iPod Photo, `bootloader-ipodcolor.ipod`) from [Releases](https://github.com/ssarkisy/RockWheel/releases). Run `sudo ipodpatcher --add-bootloader bootloader-ipodvideo.ipod`, with the file you downloaded. Without a disk argument, it detects the iPod automatically and stops if it finds none or more than one. On the iPod Video, the official [Rockbox Utility](https://www.rockbox.org/wiki/RockboxUtility), run as root, works too. On the iPod Photo, use RockWheel's bootloader: Rockbox's can't start RockWheel's firmware file when the file is stored in pieces on the disk.
-4. **Copy the firmware.** Download `rockbox.zip` (for the iPod Photo, `rockbox-ipodcolor.zip`) from [Releases](https://github.com/ssarkisy/RockWheel/releases) and unzip it at the root of the iPod. Allow about 160 MB of free space on the Video, or about 100 MB on the photo. If extraction stops because the disk is full, free some space and unzip it again. For the extra games, unzip `rockbox-games.zip` (for the photo, `rockbox-games-ipodcolor.zip`) there too. If you previously used plain Rockbox, move its old `.rockbox` folder out of the way first.
+4. **Copy the firmware.** Download `rockbox.zip` (for the iPod Photo, `rockbox-ipodcolor.zip`) from [Releases](https://github.com/ssarkisy/RockWheel/releases) and unzip it at the root of the iPod. Allow about 160 MB of free space on the Video, or about 100 MB on the photo. If extraction stops because the disk is full, free some space and unzip it again. For the extra games, unzip `rockbox-games.zip` (for the photo, `rockbox-games-ipodcolor.zip`) there too. For only some of them, unzip just their files: each game's `.rock` file in `.rockbox/rocks/games`, and for Sokoban also `sokoban.levels`. Then list their names, one per line, in a text file `.rockbox/extra-games`. Without that file, the app and the scripts add all eight games at the next update. If you previously used plain Rockbox, move its old `.rockbox` folder out of the way first.
 5. **Restart and sync.** Eject the iPod, restart it with Menu and Select, reconnect it and sync from Finder. The library updates after you unplug it.
 
 ### On Linux
@@ -196,14 +199,14 @@ Users have installed RockWheel this way. If these steps don't work for you, plea
 1. **Update Apple's software** to 1.3 with Update in iTunes, not Restore.
 2. **Check the format.** An iPod set up by iTunes on Windows is already FAT32. To convert a Mac-formatted iPod, restore it in iTunes on Windows. This erases everything on it.
 3. **Install the Rockbox bootloader.** Run the official [Rockbox Utility](https://www.rockbox.org/wiki/RockboxUtility) as administrator. Choose the iPod Video and install only the bootloader. Skip this step if the iPod already starts Rockbox.
-4. **Copy the firmware.** Download `rockbox.zip` from [Releases](https://github.com/ssarkisy/RockWheel/releases) and extract it to the iPod's drive, with `.rockbox` at the root. Allow about 160 MB of free space. If extraction stops because the disk is full, free some space and try again. Extract `rockbox-games.zip` the same way if you want the extra games. If you previously used plain Rockbox, rename its `.rockbox` folder first.
+4. **Copy the firmware.** Download `rockbox.zip` from [Releases](https://github.com/ssarkisy/RockWheel/releases) and extract it to the iPod's drive, with `.rockbox` at the root. Allow about 160 MB of free space. If extraction stops because the disk is full, free some space and try again. Extract `rockbox-games.zip` the same way if you want the extra games. To install only some of them, follow step 4 on a Mac. If you previously used plain Rockbox, rename its `.rockbox` folder first.
 5. **Restart and sync.** Eject and unplug the iPod, then hold Menu and Select until it restarts. The first start reads your library. After that, sync from iTunes as usual.
 
 ## Updating
 
-**With the app:** connect the iPod and click Update. **With a script:** run the install command again. Either way your settings, library, play counts and games are kept. A script asks for your password or administrator permission. If you haven't chosen whether to install the extra games before, it asks once and saves your choice.
+**With the app:** connect the iPod and click Update. **With a script:** run the install command again. Either way your settings, library, play counts and games are kept. A script asks for your password or administrator permission. If you haven't chosen whether to install the extra games before, it asks once and saves your choice. If you chose only some of the games, updates keep just those.
 
-**By hand:** extract the firmware zip for your iPod onto it, replacing the existing files. If you installed the extra games, extract the games zip too. Update both each time: games from an older version don't run with newer firmware. Saved games and high scores are kept.
+**By hand:** extract the firmware zip for your iPod onto it, replacing the existing files. If you installed the extra games, extract the games zip too, or only the files of the games you chose. Update both each time: games from an older version don't run with newer firmware. Saved games and high scores are kept.
 
 **From 2.2.0:** see "Before you update" in the [2.2.1 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.2.1).
 

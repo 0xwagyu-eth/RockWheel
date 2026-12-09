@@ -198,7 +198,7 @@ On a Steam Deck, switch to Desktop Mode. The app and the script need your accoun
 
 For future updates, connect your iPod and choose **Update** in the app. Your settings, ratings, play counts and playback positions carry over. If you're coming from 1.4.1, read Before you update in the [2.0 release notes](https://github.com/ssarkisy/RockWheel/releases/tag/v2.0.0), because the wheel, the queue and Artists work a little differently.
 
-In **Options** you can add eight games from Rockbox: Rockblox, 2048, Sudoku, Sokoban, Reversi, Space Rocks, Bubbles and Clix. The **Covers** card there tells you whether any covers are missing and what brings them back.
+In **Options** you can add eight games from Rockbox: Rockblox, 2048, Sudoku, Sokoban, Reversi, Space Rocks, Bubbles and Clix. You can check just the ones you want. The app applies your choice the next time you install, update or reinstall, and later updates keep it. When a game is taken off, its high scores and saves stay on the iPod. The **Covers** card there tells you whether any covers are missing and what brings them back.
 
 <img src="docs/screenshots/2.2/app-options.png" width="720" alt="The RockWheel app with an iPod connected, an update ready, and Options with the Covers card beside it">
 
@@ -224,7 +224,7 @@ On Windows, in PowerShell, not as administrator:
 irm https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.ps1 | iex
 ```
 
-The script finds the iPod, downloads and checks the files for its model, installs the bootloader if needed, copies the firmware and ejects the iPod. macOS and Linux ask for your password, and Windows asks for administrator permission. On a Mac, the script can also convert a Mac-formatted iPod after you type `ERASE`, and on Linux and Windows an iPod classic. On an iPod classic, it guides you through the iPod's update mode to install the bootloader. It asks whether to add the extra games. After the install, sync as in step 3 above. To update later, run the same line again. The script's options are in the [advanced guide](docs/advanced.md#script-options).
+The script finds the iPod, downloads and checks the files for its model, installs the bootloader if needed, copies the firmware and ejects the iPod. macOS and Linux ask for your password, and Windows asks for administrator permission. On a Mac, the script can also convert a Mac-formatted iPod after you type `ERASE`, and on Linux and Windows an iPod classic. On an iPod classic, it guides you through the iPod's update mode to install the bootloader. It asks whether to add the extra games. An option adds only the ones you name. After the install, sync as in step 3 above. To update later, run the same line again. The script's options are in the [advanced guide](docs/advanced.md#script-options).
 
 [Advanced guide](docs/advanced.md) · [Removing RockWheel](docs/advanced.md#removing-rockwheel) · [Report a problem](https://github.com/ssarkisy/RockWheel/issues)
 

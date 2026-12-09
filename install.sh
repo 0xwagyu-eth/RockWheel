@@ -14,6 +14,9 @@
 #   --folders        (Mac) put your playlist folders from Music on the iPod, for
 #                    them to show there after the next sync
 #   --games          add Rockbox's games to Extras > Games without asking
+#   --games=sudoku,2048
+#                    add only these of the games, by their files' names, and
+#                    take the others off; each update keeps the same choice
 #   --no-games       take those games off the iPod, and don't ask about them again
 #
 # It changes nothing without asking, unless all it has to do is update the firmware
@@ -50,7 +53,15 @@ REINSTALL=0
 # what a classic's run that stops after its files says to finish it
 RESUME=""
 FOLDERS=0
+# yes, no, some (the names in GAME_LIST), or empty: as the iPod has them
 GAMES=""
+GAME_LIST=""
+# The games' folder on the iPod, and the extra games that releases had once
+# and have no more, as "name:file,file" with their files in that folder: each
+# run takes them off the iPod and out of the choice (the app's table,
+# core/src/games.rs, has the same)
+GAMES_DIR=.rockbox/rocks/games
+FORMER_GAMES=""
 FROM=""
 WORK=""
 DISK=""
@@ -123,8 +134,12 @@ while [ $# -gt 0 ]; do
         --games)     GAMES=yes ;;
         --no-games)  GAMES=no ;;
         --from)      shift; FROM="${1:-}"; [ -n "$FROM" ] || die "--from needs a folder" ;;
-        -h|--help)   if [ -f "$0" ]; then sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
-                     else say "Options: --dry-run --folders --games --no-games --from DIR --uninstall --bootloader"; fi
+        --games=*)   GAMES=some; GAME_LIST=$(printf '%s' "${1#--games=}" | LC_ALL=C tr 'A-Z' 'a-z')
+                     case "$GAME_LIST" in
+                         *[!a-z0-9_,-]*|"") die "--games= takes the games' names with commas between them, as in --games=sudoku,2048" ;;
+                     esac ;;
+        -h|--help)   if [ -f "$0" ]; then sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+                     else say "Options: --dry-run --folders --games --games=NAME,NAME --no-games --from DIR --uninstall --bootloader"; fi
                      exit 0 ;;
         *)           die "Unknown option: $1" ;;
     esac
@@ -614,58 +629,197 @@ copy_firmware() {
 }
 
 # Rockbox's games for Extras > Games, in an archive of their own: asked about
-# while they aren't on the iPod, then kept up to date with the firmware. A no is
-# kept in a file on the iPod, so that an update doesn't ask again.
+# while they aren't on the iPod, then kept up to date with the firmware. The
+# choice is kept on the iPod, so that an update keeps it: an empty
+# .rockbox/no-extra-games for none of them, and .rockbox/extra-games with the
+# chosen games' names, one a line, while some of them but not all are chosen.
+# Neither file with the games there is all of them.
+
+in_list() {
+    local x="$1" y
+    shift
+    for y in "$@"; do [ "$x" = "$y" ] && return 0; done
+    return 1
+}
+words() { echo $#; }
+commas() { local IFS=,; local s="$*"; printf '%s' "${s//,/, }"; }
+
+# The release's games, by their plugins right in the games' folder, in the
+# archive's order
+release_games() {
+    unzip -Z1 "$FILES/$GAMES_ZIP" | sed -n "s#^$GAMES_DIR/\([a-z0-9_-]*\)\.rock\$#\1#p" | awk '!seen[$0]++' | tr '\n' ' '
+}
+former_names() { local g; for g in $FORMER_GAMES; do printf '%s ' "${g%%:*}"; done; }
+former_files() {
+    local g f
+    for g in $FORMER_GAMES; do
+        for f in $(printf '%s' "${g#*:}" | tr ',' ' '); do printf '%s\n' "$GAMES_DIR/$f"; done
+    done
+}
+
+# The game a file right in the games' folder goes with, of those in $2, by
+# buildzip.pl's rule as the app has it: the name up to the first dot is the
+# game's, or starts with the game's and "_" (sokoban.levels goes with
+# Sokoban); the longest name wins. Nothing for a file of no game's.
+game_of() {
+    local stem="${1%%.*}" g best=""
+    for g in $2; do
+        if [ "$stem" = "$g" ] || [ "${stem#"${g}"_}" != "$stem" ]; then
+            [ ${#g} -gt ${#best} ] && best=$g
+        fi
+    done
+    printf '%s' "$best"
+}
+
+# The games a .rockbox/extra-games names: lines with # and anything that
+# isn't a plugin's name skipped, each name once
+read_chosen() {
+    [ -f "$1" ] || return 0
+    head -c 65536 "$1" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+        | grep -E '^[a-z0-9_-]{1,64}$' | awk '!seen[$0]++' | head -256 | tr '\n' ' '
+}
+
+# --games=: each name one of the release's games, before anything changes
+check_game_list() {
+    local release g n=0
+    [ "$GAMES" = some ] || return 0
+    [ -f "$FILES/$GAMES_ZIP" ] || return 0    # none with this release: copy_games says so
+    release=$(release_games)
+    for g in $(printf '%s' "$GAME_LIST" | tr ',' ' '); do
+        in_list "$g" $release || die "This release has no game called $g. Its games are $(commas $(printf '%s\n' $release | sort))."
+        n=$((n + 1))
+    done
+    [ "$n" -gt 0 ] || die "--games= takes the games' names with commas between them, as in --games=sudoku,2048"
+}
+
+# Takes off the iPod the files of the games in $2 that aren't in $3: the ones
+# the games' archive ($4, its file list) has for them and the former games'
+# table lists, right in the games' folder, never one the firmware's archive
+# has; with none kept, also the archive's files there of no game's. High
+# scores and saves are in no archive, so they stay.
+remove_games() {
+    local mount="$1" games="$2" keep="$3" list="$4" fw f g
+    fw=$(unzip -Z1 "$FILES/$FIRMWARE")
+    { printf '%s\n' "$list"; former_files; } | while IFS= read -r f; do
+        case "$f" in
+            "$GAMES_DIR"/*/*|"$GAMES_DIR"/) continue ;;
+            "$GAMES_DIR"/*) ;;
+            *) continue ;;
+        esac
+        g=$(game_of "${f#"$GAMES_DIR"/}" "$games")
+        if [ -n "$g" ]; then
+            in_list "$g" $keep && continue
+        elif [ -n "$keep" ]; then
+            continue
+        fi
+        printf '%s\n' "$fw" | grep -Fxq -- "$f" && continue
+        rm -f "$mount/$f"
+    done
+}
+
 copy_games() {
-    local mount files count size have=0 declined
+    local mount files count size have=0 declined chosen kept="" release wanted="" g f all=0
+    local -a entries=()
     if [ ! -f "$FILES/$GAMES_ZIP" ]; then    # a release or --from folder without them
         [ -n "$GAMES" ] && say "" && say "    There are no games with this release, so they were left as they are."
         return 0
     fi
     files=$(unzip -Z1 "$FILES/$GAMES_ZIP" | grep -v '/$')
-    count=$(printf '%s\n' "$files" | grep -c '\.rock$')
+    release=$(release_games)
+    count=$(words $release)
     size=$(unzip -l "$FILES/$GAMES_ZIP" | tail -1 | awk '{ printf "%.1f", $1 / 1048576 }')
     mount=$(music_mount)
     declined="$mount/.rockbox/no-extra-games"
+    chosen="$mount/.rockbox/extra-games"
     if [ -n "$mount" ]; then
-        while IFS= read -r f; do
-            case "$f" in *.rock) [ -f "$mount/$f" ] && have=1 ;; esac
-        done <<< "$files"
+        for g in $release $(former_names); do
+            [ -f "$mount/$GAMES_DIR/$g.rock" ] && have=1
+        done
+        kept=$(read_chosen "$chosen")
     fi
 
-    if [ "$GAMES" = "no" ]; then
+    case "$GAMES" in
+        yes) wanted=$release ;;
+        no)  wanted="" ;;
+        some)
+            for g in $release; do
+                in_list "$g" $(printf '%s' "$GAME_LIST" | tr ',' ' ') && wanted="$wanted $g"
+            done ;;
+        *)
+            # as the iPod has them: the games chosen before (no-extra-games is
+            # the newer word while none of them is there), all of them, none
+            if [ -n "$kept" ] && { [ "$have" = 1 ] || [ ! -f "$declined" ]; }; then
+                for g in $release; do in_list "$g" $kept && wanted="$wanted $g"; done
+                say ""
+                if [ -n "$wanted" ]; then
+                    say "    The games you chose are kept: $(commas $wanted). To change them, run"
+                    say "    this again with --games=NAME,NAME or --games for all of them at the end."
+                fi
+            elif [ "$have" = 1 ]; then
+                wanted=$release
+            else
+                say ""
+                if [ -n "$mount" ] && [ -f "$declined" ]; then
+                    say "    The extra games are left out, as you chose before. To add them, run"
+                    say "    this again with --games at the end."
+                    return
+                fi
+                if [ "$DRY_RUN" = 1 ]; then
+                    say "    Would ask whether to add $count games from Rockbox to Extras > Games."
+                    return
+                fi
+                ask "Add $count games from Rockbox to Extras > Games? About $size MB. [y/N]"
+                case "$REPLY" in
+                    [yY]|[yY][eE][sS]) wanted=$release ;;
+                    *)  [ -n "$mount" ] && : > "$declined"
+                        say "    Not added, and not asked again. To add them later, run this again"
+                        say "    with --games at the end."
+                        return ;;
+                esac
+            fi ;;
+    esac
+
+    if [ -z "$wanted" ]; then
         step "Taking the extra games off the iPod"
         would "remove the $count games of Extras > Games that came with $GAMES_ZIP" && return
         [ -n "$mount" ] || die "Couldn't find the iPod's music partition."
-        while IFS= read -r f; do rm -f "$mount/$f"; done <<< "$files"
+        remove_games "$mount" "$release $(former_names)" "" "$files"
         : > "$declined"
+        rm -f "$chosen"
         sync
         return
     fi
-    if [ "$GAMES" != "yes" ] && [ "$have" = 0 ]; then
-        say ""
-        if [ -n "$mount" ] && [ -f "$declined" ]; then
-            say "    The extra games are left out, as you chose before. To add them, run"
-            say "    this again with --games at the end."
-            return
-        fi
-        if [ "$DRY_RUN" = 1 ]; then
-            say "    Would ask whether to add $count games from Rockbox to Extras > Games."
-            return
-        fi
-        ask "Add $count games from Rockbox to Extras > Games? About $size MB. [y/N]"
-        case "$REPLY" in
-            [yY]|[yY][eE][sS]) ;;
-            *)  [ -n "$mount" ] && : > "$declined"
-                say "    Not added, and not asked again. To add them later, run this again"
-                say "    with --games at the end."
-                return ;;
-        esac
-    fi
+    [ "$(words $wanted)" = "$count" ] && all=1
     step "Copying the games"
-    would "copy the files of $GAMES_ZIP to the iPod" && return
+    if [ "$all" = 1 ]; then
+        would "copy the files of $GAMES_ZIP to the iPod" && return
+    else
+        would "copy $(commas $wanted) from $GAMES_ZIP to the iPod, and take the other games off" && return
+    fi
     [ -n "$mount" ] || die "Couldn't find the iPod's music partition."
-    unzip -oq "$FILES/$GAMES_ZIP" -d "$mount" || die "Copying the games failed. Is the iPod full?"
+    if [ "$all" = 1 ]; then
+        rm -f "$chosen"
+        remove_games "$mount" "$(former_names)" "" ""
+        unzip -oq "$FILES/$GAMES_ZIP" -d "$mount" || die "Copying the games failed. Is the iPod full?"
+    else
+        # the choice first: a run cut short keeps it, and the next one completes it
+        { say "# The extra games to keep on this iPod, chosen in the RockWheel app or a script."
+          say "# The others are taken off at each install or update."
+          for g in $wanted; do say "$g"; done; } > "$chosen" || die "Couldn't write the choice of games on the iPod."
+        rm -f "$declined"
+        remove_games "$mount" "$release $(former_names)" "$wanted" "$files"
+        # the chosen games' files, and the archive's of no game's
+        while IFS= read -r f; do
+            case "$f" in
+                "$GAMES_DIR"/*/*) ;;
+                "$GAMES_DIR"/*)
+                    g=$(game_of "${f#"$GAMES_DIR"/}" "$release")
+                    [ -n "$g" ] && ! in_list "$g" $wanted && continue ;;
+            esac
+            entries+=("$f")
+        done <<< "$files"
+        unzip -oq "$FILES/$GAMES_ZIP" "${entries[@]}" -d "$mount" || die "Copying the games failed. Is the iPod full?"
+    fi
     find "$mount/.rockbox" -name '._*' -delete 2>/dev/null
     rm -f "$declined"
     sync
@@ -1719,6 +1873,7 @@ classic_main() {
     fi
 
     fetch_model
+    check_game_list
     # Apple's description, and its version before a bootloader goes in; an
     # update asks for no password just for it where it is already whole
     if [ "$FIND_view" = window ]; then
@@ -1876,6 +2031,7 @@ if [ "$OS" = linux ]; then
 fi
 
 fetch_model
+check_game_list
 
 # The bootloader to write: none there yet, or (the photo) Rockbox's v4.0 in place
 # of RockWheel's. Apple's last firmware is checked first, before anything changes:

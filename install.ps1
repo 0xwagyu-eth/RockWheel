@@ -16,6 +16,9 @@ Options, after a download of this script, in PowerShell:
     -Folders     put your playlist folders from iTunes on the iPod, for them to
                  show there after the next sync
     -Games       add Rockbox's games to Extras > Games without asking
+    -GameList sudoku,2048
+                 add only these of the games, by their files' names, and take
+                 the others off; each update keeps the same choice
     -NoGames     take those games off the iPod, and don't ask about them again
     -Drive E:    the iPod to use, when more than one is connected
 
@@ -35,6 +38,7 @@ param(
     [switch]$Bootloader,
     [switch]$Folders,
     [switch]$Games,
+    [string[]]$GameList = @(),
     [switch]$NoGames,
     [string]$Drive = ''
 )
@@ -83,6 +87,12 @@ $PhotoReplacedLength = 49988
 $Distribution = 'RockWheel'
 $Marker = '.rockbox/wps/iClassic-Square/About Backdrop.bmp'
 $RockWheelState = @('.rockbox/health.log', '.rockbox/itunesdb_ids.dat')
+# The games' folder on the iPod, and the extra games that releases had once
+# and have no more, each with its files in that folder ('name' = @('name.rock')):
+# each run takes them off the iPod and out of the choice (the app's table,
+# core/src/games.rs, has the same)
+$GamesDir = '.rockbox/rocks/games'
+$FormerGames = @{}
 
 $script:Work = ''
 $script:Files = ''
@@ -441,12 +451,14 @@ function Add-Bootloader([int]$DiskNumber, [int]$Sector) {
 }
 
 # a zip into the iPod: each file put in place, replacing the one there
-function Expand-Into([string]$Zip, [string]$Root) {
+# The archive's files under Root; with Only, just the files it names
+function Expand-Into([string]$Zip, [string]$Root, [string[]]$Only = $null) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $z = [IO.Compression.ZipFile]::OpenRead($Zip)
     try {
         foreach ($e in $z.Entries) {
             if ($e.FullName -match '(^|[\\/])\.\.([\\/]|$)') { continue }
+            if ($null -ne $Only -and $Only -cnotcontains $e.FullName) { continue }
             $target = Get-IPodPath $Root $e.FullName
             if ($e.FullName.EndsWith('/')) {
                 New-Item -ItemType Directory -Force -Path $target | Out-Null
@@ -595,12 +607,121 @@ function Copy-Firmware([string]$Root) {
 }
 
 # Rockbox's games for Extras > Games, in an archive of their own: asked about
-# while they aren't on the iPod, then kept up to date with the firmware. A no is
-# kept in a file on the iPod, so that an update doesn't ask again.
+# while they aren't on the iPod, then kept up to date with the firmware. The
+# choice is kept on the iPod, so that an update keeps it: an empty
+# .rockbox/no-extra-games for none of them, and .rockbox/extra-games with the
+# chosen games' names, one a line, while some of them but not all are chosen.
+# Neither file with the games there is all of them.
+
+# An archive's files, without its folders
+function Get-ZipFiles([string]$Zip) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $z = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try {
+        return @($z.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object { $_.FullName })
+    } finally {
+        $z.Dispose()
+    }
+}
+
+# -GameList's names as one list: "sudoku,2048" comes as one string through
+# -File, as two from a script block
+function Get-GameList {
+    return @($GameList | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } |
+        Where-Object { $_ } | Select-Object -Unique)
+}
+
+# The release's games, by their plugins right in the games' folder, in the
+# archive's order
+function Get-ReleaseGames([string[]]$Files) {
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($f in $Files) {
+        if ($f -cmatch '^\.rockbox/rocks/games/([a-z0-9_-]{1,64})\.rock$' -and -not $out.Contains($Matches[1])) { $out.Add($Matches[1]) }
+    }
+    return $out.ToArray()
+}
+
+# A file right in the games' folder: its name there; else nothing
+function Get-GamesLeaf([string]$Path) {
+    if ($Path -cmatch '^\.rockbox/rocks/games/([^/]+)$') { return $Matches[1] }
+    return ''
+}
+
+# The game a file right in the games' folder goes with, of Games, by
+# buildzip.pl's rule as the app has it: the name up to the first dot is the
+# game's, or starts with the game's and "_" (sokoban.levels goes with
+# Sokoban); the longest name wins. Nothing for a file of no game's.
+function Get-GameOf([string]$Leaf, [string[]]$Games) {
+    $stem = $Leaf.Split('.')[0]
+    $best = ''
+    foreach ($g in $Games) {
+        $his = $stem -ceq $g -or $stem.StartsWith($g + '_', [StringComparison]::Ordinal)
+        if ($his -and $g.Length -gt $best.Length) { $best = $g }
+    }
+    return $best
+}
+
+# The games a .rockbox/extra-games names: lines with # and anything that
+# isn't a plugin's name skipped, each name once
+function Read-Chosen([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
+    $fs = [IO.File]::OpenRead($Path)
+    try {
+        $buf = New-Object byte[] ([Math]::Min($fs.Length, 65536))
+        $n = $fs.Read($buf, 0, $buf.Length)
+    } finally {
+        $fs.Dispose()
+    }
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($line in ([Text.Encoding]::UTF8.GetString($buf, 0, $n) -split "`r?`n")) {
+        $l = $line.Trim()
+        if ($l -cmatch '^[a-z0-9_-]{1,64}$' -and -not $out.Contains($l) -and $out.Count -lt 256) { $out.Add($l) }
+    }
+    return $out.ToArray()
+}
+
+# -GameList: each name one of the release's games, before anything changes
+function Test-GameList {
+    if ($GameList.Count -eq 0) { return }
+    if ($Games -or $NoGames) { Die 'Choose one of -Games, -GameList and -NoGames.' }
+    $names = @(Get-GameList)
+    $form = "-GameList takes the games' names with commas between them, as in -GameList sudoku,2048"
+    if ($names.Count -eq 0) { Die $form }
+    foreach ($n in $names) { if ($n -cnotmatch '^[a-z0-9_-]{1,64}$') { Die $form } }
+    $zip = Join-Path $script:Files $script:Model.Games
+    if (-not (Test-Path -LiteralPath $zip)) { return }    # none with this release: Copy-Games says so
+    $release = @(Get-ReleaseGames @(Get-ZipFiles $zip))
+    foreach ($n in $names) {
+        if ($release -cnotcontains $n) { Die "This release has no game called $n. Its games are $((@($release | Sort-Object)) -join ', ')." }
+    }
+}
+
+# Takes off the iPod the files of the games in Of that aren't in Keep: the
+# ones the games' archive (List, its files) has for them and the former
+# games' table lists, right in the games' folder, never one the firmware's
+# archive has; with none kept, also the archive's files there of no game's.
+# High scores and saves are in no archive, so they stay.
+function Remove-Games([string]$Root, [string[]]$Of, [string[]]$Keep, [string[]]$List) {
+    $fw = @(Get-ZipFiles (Join-Path $script:Files $script:Model.Firmware))
+    $former = @($FormerGames.GetEnumerator() | ForEach-Object { foreach ($f in $_.Value) { "$GamesDir/$f" } })
+    foreach ($f in @(@($List) + $former)) {
+        $leaf = Get-GamesLeaf $f
+        if (-not $leaf) { continue }
+        $g = Get-GameOf $leaf $Of
+        if ($g) {
+            if ($Keep -ccontains $g) { continue }
+        } elseif ($Keep.Count -gt 0) {
+            continue
+        }
+        if ($fw -ccontains $f) { continue }
+        Remove-Item -LiteralPath (Get-IPodPath $Root $f) -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Copy-Games([string]$Root) {
     $zip = Join-Path $script:Files $script:Model.Games
     if (-not (Test-Path -LiteralPath $zip)) {    # a release or -From folder without them
-        if ($Games -or $NoGames) { Say ''; Say '    There are no games with this release, so they were left as they are.' }
+        if ($Games -or $NoGames -or $GameList.Count -gt 0) { Say ''; Say '    There are no games with this release, so they were left as they are.' }
         return
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -611,22 +732,37 @@ function Copy-Games([string]$Root) {
     } finally {
         $z.Dispose()
     }
-    $count = @($files | Where-Object { $_ -like '*.rock' }).Count
+    $release = @(Get-ReleaseGames $files)
+    $former = @($FormerGames.Keys)
+    $count = $release.Count
     $mb = '{0:0.0}' -f ($size / 1MB)
     $declined = Get-IPodPath $Root '.rockbox/no-extra-games'
+    $chosen = Get-IPodPath $Root '.rockbox/extra-games'
     $have = $false
-    foreach ($f in $files) {
-        if ($f -like '*.rock' -and (Test-Path -LiteralPath (Get-IPodPath $Root $f))) { $have = $true }
+    foreach ($g in @($release + $former)) {
+        if (Test-Path -LiteralPath (Get-IPodPath $Root "$GamesDir/$g.rock") -PathType Leaf) { $have = $true }
     }
+    $kept = @(Read-Chosen $chosen)
 
     if ($NoGames) {
-        Step 'Taking the extra games off the iPod'
-        if (Would "remove the $count games of Extras > Games that came with $($script:Model.Games)") { return }
-        foreach ($f in $files) { Remove-Item -LiteralPath (Get-IPodPath $Root $f) -ErrorAction SilentlyContinue }
-        New-Item -ItemType File -Force -Path $declined | Out-Null
-        return
-    }
-    if (-not $Games -and -not $have) {
+        $wanted = @()
+    } elseif ($Games) {
+        $wanted = $release
+    } elseif ($GameList.Count -gt 0) {
+        $list = @(Get-GameList)
+        $wanted = @($release | Where-Object { $list -ccontains $_ })
+    } elseif ($kept.Count -gt 0 -and ($have -or -not (Test-Path -LiteralPath $declined))) {
+        # the games chosen before; no-extra-games is the newer word while
+        # none of them is there
+        $wanted = @($release | Where-Object { $kept -ccontains $_ })
+        if ($wanted.Count -gt 0) {
+            Say ''
+            Say "    The games you chose are kept: $($wanted -join ', '). To change them, run the"
+            Say '    installer again with -GameList or -Games, as Script options in docs/advanced.md shows.'
+        }
+    } elseif ($have) {
+        $wanted = $release
+    } else {
         Say ''
         if (Test-Path -LiteralPath $declined) {
             Say '    The extra games are left out, as you chose before. To add them, run the'
@@ -644,10 +780,41 @@ function Copy-Games([string]$Root) {
             Say '    again with -Games, as Script options in docs/advanced.md shows.'
             return
         }
+        $wanted = $release
     }
+
+    if ($wanted.Count -eq 0) {
+        Step 'Taking the extra games off the iPod'
+        if (Would "remove the $count games of Extras > Games that came with $($script:Model.Games)") { return }
+        Remove-Games $Root @($release + $former) @() $files
+        New-Item -ItemType File -Force -Path $declined | Out-Null
+        Remove-Item -LiteralPath $chosen -ErrorAction SilentlyContinue
+        return
+    }
+    $all = $wanted.Count -eq $count
     Step 'Copying the games'
-    if (Would "copy the files of $($script:Model.Games) to the iPod") { return }
-    try { Expand-Into $zip $Root } catch { Die 'Copying the games failed. Is the iPod full?' }
+    if ($all) {
+        if (Would "copy the files of $($script:Model.Games) to the iPod") { return }
+        Remove-Item -LiteralPath $chosen -ErrorAction SilentlyContinue
+        Remove-Games $Root $former @() @()
+        try { Expand-Into $zip $Root } catch { Die 'Copying the games failed. Is the iPod full?' }
+    } else {
+        if (Would "copy $($wanted -join ', ') from $($script:Model.Games) to the iPod, and take the other games off") { return }
+        # the choice first: a run cut short keeps it, and the next one completes it
+        $text = "# The extra games to keep on this iPod, chosen in the RockWheel app or a script.`n" +
+            "# The others are taken off at each install or update.`n" + (($wanted | ForEach-Object { "$_`n" }) -join '')
+        try { [IO.File]::WriteAllText($chosen, $text) } catch { Die "Couldn't write the choice of games on the iPod." }
+        Remove-Item -LiteralPath $declined -ErrorAction SilentlyContinue
+        Remove-Games $Root @($release + $former) $wanted $files
+        # the chosen games' files, and the archive's of no game's
+        $only = @($files | Where-Object {
+            $leaf = Get-GamesLeaf $_
+            if (-not $leaf) { return $true }
+            $g = Get-GameOf $leaf $release
+            return (-not $g) -or ($wanted -ccontains $g)
+        })
+        try { Expand-Into $zip $Root $only } catch { Die 'Copying the games failed. Is the iPod full?' }
+    }
     Remove-Item -LiteralPath $declined -ErrorAction SilentlyContinue
 }
 
@@ -1382,6 +1549,7 @@ function Invoke-Classic {
     }
 
     Get-ModelFiles
+    Test-GameList
     # Apple's description, and its version before a bootloader goes in; an
     # update asks for no permission just for it where it is already whole
     $plan = $null
@@ -1567,6 +1735,7 @@ function Invoke-Install {
     }
 
     Get-ModelFiles
+    Test-GameList
 
     # The bootloader to write: none there yet, or (the photo) Rockbox's v4.0 in
     # place of RockWheel's. Apple's last firmware is checked first, before
