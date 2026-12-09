@@ -3525,6 +3525,8 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     const long start = current_tick;
     if (!begin(buf, size, stop, false) || !sources_known())
         return;
+    /* its parts' ends, for its line */
+    const long begun = current_tick;
     /* the iPod's plays in a plays file of a later format would be taken
        for the Mac's */
     bool ok = plays_load();
@@ -3543,9 +3545,11 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
         return;
     }
     keys_resolve();
+    const long loaded = current_tick;
     if (!entries || !tagcache_history_pass(snap_want, snap_take, NULL, hb.bufs,
                                            stop))
         return;
+    const long passed = current_tick;
     /* the iPod's counted plays of each, by its paths now and before */
     uint32_t *ipod = hb_take((snap.n + 1) * sizeof(uint32_t));
     if (!ipod)
@@ -3688,16 +3692,23 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
         hb_put32(r + 8, snap.count[i]);
         hb_put32(r + 12, ipod[i]);
     }
+    const long compared = current_tick;
     qsort(d + 32, snap.n, 16, cmp_row16);
+    const long sorted = current_tick;
     hb_put32(d + 16, hb.now);
     hb_put32(d + 20, serial);
     hb_head(d, 32 + (size_t)snap.n * 16, HISTORY_MAGIC('R','W','C','N'), 1,
             32, snap.n);
     ok = write_parts(HISTORY_COUNTS_FILE, (const void *[]){ d },
                      (const size_t[]){ 32 + (size_t)snap.n * 16 }, 1, true);
-    health_note("history: snapshot %ld.%ld s, %lu songs, %lu Mac plays in "
-                "%lu rows%s", (current_tick - start) / HZ,
-                (current_tick - start) % HZ * 10 / HZ,
+    const long end = current_tick;
+    health_note("history: snapshot %ld.%ld s (begun %ld, loaded %ld, pass "
+                "%ld, compared %ld, sorted %ld, written %ld ms), %lu songs, "
+                "%lu Mac plays in %lu rows%s", (end - start) / HZ,
+                (end - start) % HZ * 10 / HZ, (begun - start) * 1000 / HZ,
+                (loaded - begun) * 1000 / HZ, (passed - loaded) * 1000 / HZ,
+                (compared - passed) * 1000 / HZ,
+                (sorted - compared) * 1000 / HZ, (end - sorted) * 1000 / HZ,
                 (unsigned long)snap.n, (unsigned long)mac_plays,
                 (unsigned long)n_rows, ok ? "" : ", counts not written");
 }

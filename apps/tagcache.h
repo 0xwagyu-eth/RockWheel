@@ -321,6 +321,9 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
                                            struct tagcache_runtime *rt,
                                            void *data),
                              void *data);
+/* the last pass's entries above: given to update(), written back changed,
+   and removed; for health.log */
+void tagcache_update_runtime_counts(long *looked, long *set, long *removed);
 /* Reading only, as tagcache_update_runtime() whose update() returns 0:
    seen() with the path hash (itunesdb_path_hash()) and runtime values of
    every entry, in the order of the hashes, from the table of names in

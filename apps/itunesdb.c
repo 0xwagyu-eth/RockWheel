@@ -3868,6 +3868,9 @@ static bool unsent_taken(void)
     return uns.hdr.went && took >= dropped;
 }
 
+/* the last import's, for health.log (itunesdb_import_parts()) */
+static struct itunesdb_import_parts import_parts;
+
 /* after a sync: the offers made against the iTunesDB the last import was
    of; false when they can't be known, and the import waits */
 static bool unsent_begin(bool passing)
@@ -3879,6 +3882,7 @@ static bool unsent_begin(bool passing)
         && (!itunesdb_imported_stamp(&size, &mtime)
             || (size == uns.hdr.db_size && mtime == uns.hdr.db_mtime))
         && (!uns.hdr.made || passing);
+    import_parts.offers = ITUNESDB_OFFERS_READ;
     if (!usable)
     {
         unload_unsent();
@@ -4276,7 +4280,7 @@ bool itunesdb_pass_due(void)
     return !ok;
 }
 
-void itunesdb_import(void)
+static void import_counts(void)
 {
     if (!load_pending())
         return; /* the next boot reads iTunesDB again */
@@ -4285,8 +4289,10 @@ void itunesdb_import(void)
         /* A sync with nothing new: nothing to set and nothing to remove. Plays that
            Finder hasn't taken stay, to go in Play Counts next time. A place
            moved on the Mac alone is new, though the counts aren't. */
+        import_parts.kind = ITUNESDB_IMPORT_NOTHING_NEW;
         if (stamp_state())
         {
+            import_parts.stamped = true;
             tags_promote();
             remove(PENDING_FILE);
             remove(PROGRESS_FILE);
@@ -4313,6 +4319,7 @@ void itunesdb_import(void)
             unload_pending();
             return;
         }
+        import_parts.kind = ITUNESDB_IMPORT_PASS;
         counts_kept = counts_of_this_itunesdb();
         const int progress = import_progress();
         /* a pass begun before and cut short: what it had changed is under
@@ -4323,7 +4330,11 @@ void itunesdb_import(void)
         if (!counts_kept)
         {
             load_moves();
+            const long offers_start = current_tick;
             go = unsent_begin(progress & IMPORT_PASSING);
+            import_parts.offers_ticks = current_tick - offers_start;
+            if (!go)
+                import_parts.offers = ITUNESDB_OFFERS_UNKNOWN;
         }
         /* a boot at most, its tries again in it too: a sync's songs wait for
            the import, and would for good with the memory short each time */
@@ -4344,8 +4355,20 @@ void itunesdb_import(void)
         }
         if (go)
             import_progress_set(progress | IMPORT_PASSING);
+        const long pass_start = current_tick;
         const bool set = go && tagcache_update_runtime(update_entry, NULL);
-        if (set && write_state())
+        if (go)
+        {
+            import_parts.pass_ticks = current_tick - pass_start;
+            tagcache_update_runtime_counts(&import_parts.looked,
+                                           &import_parts.set,
+                                           &import_parts.removed);
+        }
+        const long state_start = current_tick;
+        const bool written = set && write_state();
+        if (set)
+            import_parts.state_ticks = current_tick - state_start;
+        if (written)
         {
             tags_promote();
             remove(PENDING_FILE);
@@ -4368,6 +4391,21 @@ void itunesdb_import(void)
     }
     logf("itunesdb: %lu tracks imported", (unsigned long)pend.hdr.count);
     unload_pending();
+}
+
+void itunesdb_import(void)
+{
+    const long start = current_tick;
+    memset(&import_parts, 0, sizeof(import_parts));
+    import_parts.offers_ticks = import_parts.pass_ticks = -1;
+    import_parts.state_ticks = -1;
+    import_counts();
+    import_parts.ticks = current_tick - start;
+}
+
+void itunesdb_import_parts(struct itunesdb_import_parts *parts)
+{
+    *parts = import_parts;
 }
 
 /* The database is going, and its counts and ratings with it: Play Counts must not
@@ -4476,6 +4514,7 @@ static struct {
     struct played *now;
     int count;
     int at;                      /* in by_hash, of walk_played() */
+    bool every;                  /* pc_load() passed over every entry */
 } pc;
 
 static int cmp_state_hash(const void *a, const void *b)
@@ -4540,6 +4579,7 @@ static void walk_played(uint64_t hash, const struct tagcache_runtime *rt,
 static bool pc_load(const char *file, uint32_t count)
 {
     pc.count = count;
+    pc.every = false;
     pc.handle = db_alloc(pc.count * (sizeof(struct state_entry)
                            + sizeof(uint32_t) + sizeof(struct played)));
     if (pc.handle <= 0)
@@ -4579,6 +4619,7 @@ static bool pc_load(const char *file, uint32_t count)
     if (distinct && find_state(itunesdb_path_hash("")) < 0
         && tagcache_runtime_by_hash(walk_played, NULL))
         return true;
+    pc.every = true;
     return tagcache_update_runtime(read_played, NULL);
 }
 
@@ -4710,6 +4751,7 @@ static bool unsent_make(void)
     {
         /* nothing to count from: none to keep, nor one that won't load */
         remove(UNSENT_FILE);
+        import_parts.offers = ITUNESDB_OFFERS_NONE;
         return true;
     }
     /* its pass over the database, before the import's own: a part of
@@ -4717,6 +4759,8 @@ static bool unsent_make(void)
     tagcache_counts_unsent(true);
     const bool loaded = pc_load(file, hdr.count);
     tagcache_counts_unsent(false);
+    import_parts.offers = pc.every ? ITUNESDB_OFFERS_EVERY
+                                   : ITUNESDB_OFFERS_MADE;
     const bool ok = loaded
                     && write_unsent(hdr.db_size, hdr.db_mtime, true, true);
     pc_free();

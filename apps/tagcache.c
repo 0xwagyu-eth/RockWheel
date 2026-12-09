@@ -766,7 +766,7 @@ static void check_failed(void)
    size. */
 #define UNREADABLE_BYTES_MAX (16 * 1024 * 1024)
 /* The lines naming them, each check, in bytes: all of health.log's notes
-   until the next flush share 2 KB (health_log.c), and the check's own lines
+   until the next flush share 3 KB (health_log.c), and the check's own lines
    after these need room. A line's words and numbers are at most
    UNREADABLE_LINE_WORDS bytes; a longer path than UNREADABLE_PATH_SHOWN
    shows its end, so that its file's name is seen, and the line stays within
@@ -10105,6 +10105,17 @@ static bool runtime_set(struct index_entry *idx,
     return changed;
 }
 
+/* the last tagcache_update_runtime()'s entries: given to update(), written
+   back changed, and removed */
+static struct { long looked, set, removed; } runtime_counted;
+
+void tagcache_update_runtime_counts(long *looked, long *set, long *removed)
+{
+    *looked = runtime_counted.looked;
+    *set = runtime_counted.set;
+    *removed = runtime_counted.removed;
+}
+
 /* Calls update() with the filename and runtime values of every entry, and
    writes them back if it returns more than 0 and they changed, or removes
    the entry if it returns less than 0. One pass, for
@@ -10123,6 +10134,7 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
     char buf[TAGCACHE_BUFSZ];
     int masterfd;
 
+    memset(&runtime_counted, 0, sizeof(runtime_counted));
     if (!tagcache_search(&tcs, tag_filename))
         return false;
 
@@ -10162,6 +10174,7 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
         };
         const long dates[] = { rt.dateadded, rt.date, rt.year };
         int action = update(buf, &rt, data);
+        runtime_counted.looked++;
         if (action < 0)
         {
             /* a file that is gone, like the files a sync replaced */
@@ -10169,6 +10182,7 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
                                 true))
             {
                 deleted++;
+                runtime_counted.removed++;
 #if !defined(__PCTOOL__) && !defined(PLUGIN)
                 lp_gone_note(buf);
 #endif
@@ -10184,7 +10198,9 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
             {
                 runtime_set(&idx, &rt);
                 idx.flag |= FLAG_DIRTYNUM;
-                failed |= !write_index(masterfd, i, &idx);
+                const bool written = write_index(masterfd, i, &idx);
+                failed |= !written;
+                runtime_counted.set += written;
                 redated |= rt.dateadded != dates[0] || rt.date != dates[1]
                            || rt.year != dates[2];
             }
@@ -12203,6 +12219,11 @@ static void synced_walk(void)
 }
 #endif
 
+/* the last look below's, for Updating Play Counts' line in health.log:
+   whether it ran past its conditions, and its ticks: all of it, its wait
+   for the dircache and its walk of Finder's folder */
+static struct { bool ran; long ticks, waited, walk; } synced_times;
+
 /* Updating Library's look for the files of Finder's folder, which iTunesDB
    lists whether they're there or not (check_synced_file()). Only with no
    import due: an import, after a sync, gives a song Finder moved the numbers
@@ -12211,6 +12232,8 @@ static void synced_walk(void)
    for, as before, which health.log says once. */
 static void check_synced_files(void)
 {
+    const long start = current_tick;
+    memset(&synced_times, 0, sizeof(synced_times));
     if (itunesdb_changed() || itunesdb_pass_due())
         return;
 #ifdef HAVE_DIRCACHE
@@ -12220,7 +12243,9 @@ static void check_synced_files(void)
         return;
     static bool said;
     struct dircache_info info;
+    const long wait_start = current_tick;
     dircache_wait();
+    synced_times.waited = current_tick - wait_start;
     dircache_get_info(&info);
     if (info.status != DIRCACHE_READY)
     {
@@ -12231,11 +12256,14 @@ static void check_synced_files(void)
         return;
     }
 #endif
+    synced_times.ran = true;
     const bool skips = check_skips_synced, outside = scan_outside;
     check_skips_synced = scan_outside = false;
     check_synced_only = true;
 #if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+    const long walk_start = current_tick;
     synced_walk();
+    synced_times.walk = current_tick - walk_start;
 #endif
     const bool looked = check_deleted_file_refs(true);
 #ifdef TAGCACHE_FINGERPRINT
@@ -12246,6 +12274,7 @@ static void check_synced_files(void)
     check_synced_only = false;
     check_skips_synced = skips;
     scan_outside = outside;
+    synced_times.ticks = current_tick - start;
 }
 #endif
 
@@ -15016,20 +15045,33 @@ static bool history_stop(void)
            || usb_waits_in_queue();
 }
 
+/* the last snapshot's ticks, for Updating Play Counts' line in health.log:
+   the memory's taking, then the snapshot; -1 for one not made */
+static struct { long memory, snapshot; } snapshot_times;
+
 /* phase A, before a sync's import, or the counts' snapshot after its
    exchange: on Updating Library's screen, as its "plays" phase */
 static void history_sync_phase(bool snapshot)
 {
+    if (snapshot)
+        snapshot_times.memory = snapshot_times.snapshot = -1;
     if (!global_settings.listening_history)
         return;
     const int phase = import_phase;
     if (!snapshot)
         set_import_phase(TAGCACHE_IMPORT_PLAYS);
+    const long memory_start = current_tick;
     allocate_tempbuf();
+    if (snapshot)
+        snapshot_times.memory = current_tick - memory_start;
     if (tempbuf_size)
     {
         if (snapshot)
+        {
+            const long start = current_tick;
             history_snapshot(tempbuf, tempbuf_size, check_event_queue);
+            snapshot_times.snapshot = current_tick - start;
+        }
         else
             history_phase_a(tempbuf, tempbuf_size, check_event_queue);
         free_tempbuf();
@@ -15075,6 +15117,72 @@ static void history_report(void)
     cpu_boost(false);
 }
 #endif
+
+/* Updating Play Counts' line in health.log, as the import ends: its parts
+   (itunesdb_import_parts()), Finder's files when the sync scanned and they
+   were looked for, and Listening History's memory and snapshot when it's
+   on; in ms. The phase's whole time is the "library update:" line's */
+static void counts_note(bool finder)
+{
+    static const char * const offers[] = {
+        [ITUNESDB_OFFERS_KEPT] = "counts kept",
+        [ITUNESDB_OFFERS_READ] = "offers read",
+        [ITUNESDB_OFFERS_NONE] = "offers none",
+        [ITUNESDB_OFFERS_MADE] = "offers made",
+        [ITUNESDB_OFFERS_EVERY] = "offers made over every entry",
+        [ITUNESDB_OFFERS_UNKNOWN] = "offers not known",
+    };
+    struct itunesdb_import_parts p;
+    itunesdb_import_parts(&p);
+    char line[240];
+    int len = 0;
+    /* cut at the line's end, as health_note() would */
+#define COUNTS_PUT(...) \
+    (len += snprintf(line + len, sizeof(line) - len, __VA_ARGS__), \
+     len = MIN(len, (int)sizeof(line) - 1))
+#define MS(ticks) ((ticks) * 1000 / HZ)
+    COUNTS_PUT("counts: import %ld ms", MS(p.ticks));
+    if (p.kind == ITUNESDB_IMPORT_NONE)
+        COUNTS_PUT(" (pending or its dates not read)");
+    else if (p.kind == ITUNESDB_IMPORT_NOTHING_NEW)
+        COUNTS_PUT(" (nothing new, %s)", p.stamped ? "stamped" : "not stamped");
+    else
+    {
+        COUNTS_PUT(" (%s", offers[p.offers]);
+        if (p.offers_ticks >= 0)
+            COUNTS_PUT(" %ld ms", MS(p.offers_ticks));
+        if (p.pass_ticks >= 0)
+            COUNTS_PUT(", pass %ld over %ld entries, %ld set, %ld removed",
+                       MS(p.pass_ticks), p.looked, p.set, p.removed);
+        else
+            COUNTS_PUT(", pass put off");
+        if (p.state_ticks >= 0)
+            COUNTS_PUT(", state %ld", MS(p.state_ticks));
+        COUNTS_PUT(")");
+    }
+    if (finder && synced_times.ran)
+    {
+        COUNTS_PUT(", Finder's files %ld ms", MS(synced_times.ticks));
+#if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+        COUNTS_PUT(" (walk %ld ms", MS(synced_times.walk));
+        if (synced_times.waited > 0)
+            COUNTS_PUT(", dircache wait %ld", MS(synced_times.waited));
+        COUNTS_PUT(")");
+#else
+        if (synced_times.waited > 0)
+            COUNTS_PUT(" (dircache wait %ld)", MS(synced_times.waited));
+#endif
+    }
+#if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
+    if (snapshot_times.memory >= 0)
+        COUNTS_PUT(", memory %ld ms", MS(snapshot_times.memory));
+    if (snapshot_times.snapshot >= 0)
+        COUNTS_PUT(", snapshot %ld ms", MS(snapshot_times.snapshot));
+#endif
+#undef MS
+#undef COUNTS_PUT
+    health_note("%s", line);
+}
 
 static void tagcache_thread(void)
 {
@@ -15442,6 +15550,7 @@ static void tagcache_thread(void)
                     /* the live smart playlists worked out again, by the
                        counts just in, as each next opens */
                     smart_forget();
+                    counts_note(!unchanged);
                 }
                 else
                     health_note("import not completed: scan file waiting %s",

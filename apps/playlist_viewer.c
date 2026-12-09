@@ -1365,7 +1365,7 @@ static bool update_viewer(struct gui_synclist *playlist_lists, enum pv_context_r
    the window took a name from a file or UP_NEXT_SLOW_MS or more: on the
    iPod, where its names came from, with other threads' lookups meanwhile
    (playlist_get_names_found()). At most UP_NEXT_NOTES a boot, so that the
-   notes' 2 KB keep room for the rest; nothing otherwise, nor a tally, whose
+   notes' 3 KB keep room for the rest; nothing otherwise, nor a tally, whose
    few kinds are for what goes wrong */
 #define UP_NEXT_SLOW_MS 100
 #define UP_NEXT_NOTES   4

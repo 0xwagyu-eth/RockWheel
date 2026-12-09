@@ -75,7 +75,7 @@
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
 #define NOTE_MAX        256
 
-static char notes[2048];
+static char notes[3072];
 static int notes_len;
 static int notes_lost; /* lines that found it full */
 
@@ -102,7 +102,7 @@ void health_note(const char *fmt, ...)
 }
 
 /* The songs named since the last flush (health_note_song()), their lines'
-   bytes, of the notes' 2 KB, and their paths' hashes: the rest of what a
+   bytes, of the notes' 3 KB, and their paths' hashes: the rest of what a
    session notes keeps its room, and a song that fails again isn't named
    again. Those past either limit, or whose line the notes have no room left
    for, are counted, each time, since no hash of theirs is kept; the flush

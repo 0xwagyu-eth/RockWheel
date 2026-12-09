@@ -57,6 +57,32 @@ bool itunesdb_synced_path(const char *path);
    itunesdb_import_tracks() read after the sync. Runs on the tagcache thread
    once the database has been updated from the files */
 void itunesdb_import(void);
+/* What the last itunesdb_import() did, and its parts' ticks, for Updating
+   Play Counts' line in health.log (tagcache.c); -1 for a part not made */
+enum {
+    ITUNESDB_IMPORT_NONE,        /* the pending file or its dates not read */
+    ITUNESDB_IMPORT_NOTHING_NEW, /* nothing new: the state stamped, no pass */
+    ITUNESDB_IMPORT_PASS,        /* the pass over the database */
+};
+enum {
+    ITUNESDB_OFFERS_KEPT,    /* none looked at: the counts kept */
+    ITUNESDB_OFFERS_READ,    /* the file's, of the last connection */
+    ITUNESDB_OFFERS_NONE,    /* none to count from */
+    ITUNESDB_OFFERS_MADE,    /* made in a walk of the names' table */
+    ITUNESDB_OFFERS_EVERY,   /* made in a pass over every entry */
+    ITUNESDB_OFFERS_UNKNOWN, /* not known: the pass put off, or made
+                                without them after a boot's wait or
+                                with the disk full */
+};
+struct itunesdb_import_parts {
+    long ticks;
+    int kind;                  /* ITUNESDB_IMPORT_... */
+    bool stamped;              /* nothing new: the stamp written */
+    int offers;                /* ITUNESDB_OFFERS_... */
+    long offers_ticks, pass_ticks, state_ticks;
+    long looked, set, removed; /* the pass's entries */
+};
+void itunesdb_import_parts(struct itunesdb_import_parts *parts);
 void itunesdb_forget_state(void);
 /* At boot, before anything reads them: the files of ours that can't be made
    again (file_write.h, FW_KEEP) as a cut left them, put right: the import's
