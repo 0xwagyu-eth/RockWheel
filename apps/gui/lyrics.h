@@ -37,9 +37,11 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head);
    may have brought an .lrc for the track playing */
 void lyrics_forget(void);
 
-/* synced lyrics: the line sung at elapsed ms becomes the current one and
-   the view follows it, unless the wheel moved it a moment ago; true when
-   they should be drawn again */
+/* synced lyrics: the line sung at elapsed ms, or about to be, becomes the
+   current one and the view follows it, unless the wheel moved it a moment
+   ago; true when they should be drawn again. A line with words' times is
+   current a moment before it is first heard, to be read in time, once the
+   line before has ended; its words lit at their own times */
 bool lyrics_follow(unsigned long elapsed);
 
 /* the lines in view, in vp, cleared; first head_draw, if given, for the
@@ -63,8 +65,9 @@ bool lyrics_scroll(int delta);
    lacks or more letters than its cache holds, stay as they are. */
 
 /* the ticks from elapsed ms to the large view's next step: the next word's
-   or line's start, or while a word is sung its sweep's next frame; -1 for
-   none, in any other view and while paused */
+   start, the current line's own time, the next line's coming, or while a
+   word is sung its sweep's next frame; -1 for none, in any other view and
+   while paused */
 int lyrics_next_step(unsigned long elapsed);
 
 /* the large view's rows of the line sung now drawn again where the sweep

@@ -19,6 +19,7 @@
  ****************************************************************************/
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
 #include "string-extra.h"
 #include "config.h"
 #include "system.h"
@@ -50,6 +51,21 @@
 #define LYRICS_DIR       "/Lyrics"
 /* the view stays where the wheel left it this long, then follows again */
 #define LYRICS_HOLD      (4*HZ)
+/* Synced lyrics' view moves on to a line with words' times in time to read
+   it (times_lead()), in ms: LYRICS_LEAD before it is first heard, at its
+   first word's time, or its own for text before that word, but not before
+   the line before is seen to end, nor after the line is first heard. To a
+   line without words' times, an empty one too, it moves on at the line's
+   own time, which is often ahead of the singing already, as it does to one
+   first heard no earlier than the next line's time. Lines of one time come
+   together, all but the last passed over as before, as the one of them with
+   words' times heard first would: a translation without them comes with its
+   line. A line keeps the view at least as long as it did at the lines' own
+   times, or LYRICS_SHOWN_MIN if that is less, where that does not keep the
+   next line from the view as it is first heard: in very fast short lines
+   the lead shrinks so that each line keeps its old time */
+#define LYRICS_LEAD       300
+#define LYRICS_SHOWN_MIN  500
 
 /* aligned for words[], which it holds once the file read into it is
    decoded into text and parsed */
@@ -74,9 +90,14 @@ static struct timed_line {
     long ms;
     unsigned short start, len; /* in text */
     short line;                /* its first line in lines[] */
+    short lead;                /* the view on it this long before ms, after
+                                  it where less than 0 */
 } times[LYRICS_MAX_TIMES];
 static int time_count;
-static int current = -1;       /* the line sung now, or -1 before the first */
+/* the line sung now, as the view has it: from as the view moves on to it,
+   a moment before it is first heard (times_lead()), its words still lit at
+   their own times; -1 before the first */
+static int current = -1;
 static long hold_until;
 
 /* An enhanced LRC times each word too, <mm:ss.xx> before it: where each
@@ -1045,6 +1066,8 @@ static int line_pitch(int font)
     return MAX(height, ui_metric(UI_METRIC_LYRICS_PITCH));
 }
 
+static void times_lead(void);
+
 bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
 {
     /* taken before the reads: vp is in the skin's memory, which can move
@@ -1093,6 +1116,8 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     }
     if (!found)
         found = read_notes(id3);
+    if (time_count > 0)
+        times_lead();
     /* synced, in the large view if its font has all their letters: all
        their glyphs read into its cache now, then wrapped in it within its
        margins, no header */
@@ -1274,9 +1299,10 @@ static int line_words(int line, int *last, long *end_ms)
    the spaces after it, sung from *t0 to *t1. -1 before the line's first
    word, *a0 and *a1 both where that starts, what is before it lit with the
    line; and for a line without words' times, both at its end, all of it
-   lit so. The last word's end, where the file gives none, as long as the
-   line's words took on average, a second for one alone, and no later than
-   the next line */
+   lit so; before the line's own time, which the view may come to it ahead
+   of (times_lead()), both at its start, none of it lit. The last word's end,
+   where the file gives none, as long as the line's words took on average,
+   a second for one alone, and no later than the next line */
 static int sung_word(int line, long t, int *a0, int *a1, long *t0, long *t1)
 {
     int last;
@@ -1288,7 +1314,8 @@ static int sung_word(int line, long t, int *a0, int *a1, long *t0, long *t1)
         w = i;
     if (w < 0)
     {
-        *a0 = *a1 = lo < last ? words[lo].at : end;
+        *a0 = *a1 = t < times[line].ms ? times[line].start
+                    : lo < last ? words[lo].at : end;
         *t0 = *t1 = times[line].ms;
         return -1;
     }
@@ -1312,6 +1339,89 @@ static int sung_word(int line, long t, int *a0, int *a1, long *t0, long *t1)
     return w;
 }
 
+/* when the timed line, one with another after it, is seen to end: as its
+   last word ends, by the file or as sung_word() reckons it; one without
+   words' times, lit whole at its time, at the next line; a line of none, a
+   pause, at its time */
+static long sung_end(int line)
+{
+    int a0, a1;
+    long t0, t1;
+    if (times[line].len == 0)
+        return times[line].ms;
+    if (sung_word(line, LONG_MAX, &a0, &a1, &t0, &t1) < 0)
+        return times[line + 1].ms;
+    return t1;
+}
+
+/* Each timed line's lead, once the lines are read, the same for the lines of
+   one time, as a duet or a line with its translation: the view passes over
+   all but the last, as before. They are first heard as the earliest of them
+   with words' times is, at its first word's time, or at its own for text
+   before that word: the view comes to them LYRICS_LEAD before then, but not
+   before the lines before are seen to end, as the latest of those with
+   words' times does, or the last where none has them, nor after they are
+   first heard; the song's start counts as an end for the first. Lines none
+   of which has words' times, and those first heard no earlier than the next
+   lines' time, come at their own time. Then the lines before keep the view
+   at least as long as they did at the lines' own times, or LYRICS_SHOWN_MIN
+   if that is less, unless the lines would come after they are first heard.
+   So they come in their order, none passed over but as before, each by when
+   it is first heard; the lead is at most LYRICS_LEAD, and less than 0 where
+   the lines come after their own time, by no more than a word's time after
+   its line can be (word_add()), which a short holds */
+static void times_lead(void)
+{
+    long due_before = 0, end_before = 0;
+    for (int i = 0; i < time_count;)
+    {
+        const long ms = times[i].ms;
+        int next = i + 1;
+        while (next < time_count && times[next].ms == ms)
+            next++;
+        /* -1 for none with words' times; their end only for lines after */
+        long from = -1, end = -1;
+        for (int line = i; line < next; line++)
+        {
+            int last;
+            const int lo = line_words(line, &last, NULL);
+            if (lo == last)
+                continue;
+            const long at = words[lo].at == times[line].start
+                            ? ms + WORD_MS(words[lo]) : ms;
+            if (from < 0 || at < from)
+                from = at;
+            if (next < time_count)
+            {
+                const long sung = sung_end(line);
+                end = MAX(end, sung);
+            }
+        }
+        if (end < 0 && next < time_count)
+            end = sung_end(next - 1);
+        long due = ms;
+        if (from >= 0 && (next == time_count || from < times[next].ms))
+            due = MIN(from, MAX(from - LYRICS_LEAD, end_before));
+        else
+            from = ms;
+        /* later than due_before, as that is before this line's time,
+           which from never is */
+        if (i > 0)
+            due = MAX(due, MIN(from, due_before + MIN(LYRICS_SHOWN_MIN,
+                                                 ms - times[i - 1].ms)));
+        for (; i < next; i++)
+            times[i].lead = ms - due;
+        due_before = due;
+        end_before = end;
+    }
+}
+
+/* when the view moves on to the timed line */
+static long line_due(int line)
+{
+    return times[line].ms - times[line].lead;
+}
+
 /* the first timed line from t on with words, which the large view shows:
    a pause between lines, a line of none, takes no room in it */
 static int big_shown(int t)
@@ -1324,7 +1434,9 @@ static int big_shown(int t)
 /* The rows of the line sung now to pass over at t when it is taller than
    the view: a row at a time, as the word being sung comes to one below the
    last shown, the rows above it sung already; for a line without words'
-   times, as the share of its time gone to the next line reaches one */
+   times, as the share of its time gone reaches one when the view moves on
+   to the next line, which is after this line's own time but for a next of
+   the same time, which it is passed over for (times_lead()) */
 static int big_skip_at(long t)
 {
     if (current < 0)
@@ -1346,7 +1458,7 @@ static int big_skip_at(long t)
     {
         if (current + 1 >= time_count)
             return 0;
-        const long span = times[current + 1].ms - times[current].ms;
+        const long span = line_due(current + 1) - times[current].ms;
         if (span <= 0)
             return 0;
         at = times[current].start
@@ -1364,9 +1476,9 @@ bool lyrics_follow(unsigned long elapsed)
     if (time_count == 0)
         return false;
     int now = current;
-    if (now >= 0 && times[now].ms > (long)elapsed)
+    if (now >= 0 && line_due(now) > (long)elapsed)
         now = -1; /* back, as after a seek */
-    while (now + 1 < time_count && times[now + 1].ms <= (long)elapsed)
+    while (now + 1 < time_count && line_due(now + 1) <= (long)elapsed)
         now++;
     bool changed = now != current;
     current = now;
@@ -1693,23 +1805,30 @@ int lyrics_next_step(unsigned long elapsed)
         long t0, t1;
         if (sung_word(current, t, &a0, &a1, &t0, &t1) >= 0 && t < t1 && a1 > a0)
             return LYRICS_SWEEP_TICKS;
-        /* else as the next word starts */
-        int last;
-        for (int i = line_words(current, &last, NULL); i < last; i++)
+        /* else as the line's own time comes, where the view is on it ahead
+           of that, or as its next word starts */
+        if (t < times[current].ms)
+            next = times[current].ms - t;
+        else
         {
-            const long at = times[current].ms + WORD_MS(words[i]);
-            if (at > t)
+            int last;
+            for (int i = line_words(current, &last, NULL); i < last; i++)
             {
-                next = at - t;
-                break;
+                const long at = times[current].ms + WORD_MS(words[i]);
+                if (at > t)
+                {
+                    next = at - t;
+                    break;
+                }
             }
         }
     }
-    /* or the next line, by the song's own time: at it, that line is
-       current, and nothing wakes again for it */
+    /* or the next line, by the song's own time, as the view moves on to it
+       (times_lead()): then that line is current, and nothing wakes again
+       for it */
     if (current + 1 < time_count)
     {
-        const long line = times[current + 1].ms - (long)elapsed;
+        const long line = line_due(current + 1) - (long)elapsed;
         if (next < 0 || line < next)
             next = line;
     }
