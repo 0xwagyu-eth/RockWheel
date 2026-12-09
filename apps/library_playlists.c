@@ -2207,6 +2207,10 @@ static struct {
     bool stopped;   /* by go_on(), as USB came: the overflow not of the room */
     bool covers;    /* each one's collage chosen again (LP_COVERS_TODO) */
     bool (*go_on)(void);
+    /* the playlists gone through, of those the mark's walk counted
+       (catalog_print()), for progress */
+    void (*progress)(int done, int total);
+    int done, total;
 } all;
 
 /* A playlist's header made again from its index, which is of the database
@@ -2350,6 +2354,8 @@ static int index_folder(char *path, size_t len, int depth, bool mine)
             }
             pass_row(path, n, n >= 0 ? &state : NULL, 0);
             playlists++;
+            if (all.progress)
+                all.progress(++all.done, all.total);
             if (own)
                 pass.unsynced++;
             if (all.seen_count < LP_SEEN_MAX)
@@ -2414,6 +2420,8 @@ static uint64_t catalog_print(char *path, size_t len, int depth, uint64_t h)
         if (!is_dir && !(ext && (!strcasecmp(ext, ".m3u8")
                                  || !strcasecmp(ext, ".m3u"))))
             continue;
+        if (!is_dir)
+            all.total++; /* the pass's count of them, as index_folder() */
         h = mix(h, path, len);
         h = mix(h, e->d_name, strlen(e->d_name) + 1);
         h = mix(h, &info.size, sizeof(info.size));
@@ -2553,7 +2561,7 @@ static void remove_gone(void)
     closedir(dir);
 }
 
-void lp_index_all(bool (*go_on)(void))
+void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void))
 {
     size_t size;
     char path[MAX_PATH];
@@ -2568,6 +2576,10 @@ void lp_index_all(bool (*go_on)(void))
                             || file_exists(LP_GONE_TAKEN);
     const unsigned unknown_before = headers_unknown;
     struct lp_mark now, last;
+    /* the playlists counted as the mark's walk goes, for the pass's
+       progress: no walk of their own */
+    all.total = all.done = 0;
+    all.progress = progress;
     mark_now(&now, path);
     int fd = open(LP_MARK, O_RDONLY);
     if (fd >= 0)

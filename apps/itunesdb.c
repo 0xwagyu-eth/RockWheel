@@ -4712,7 +4712,12 @@ static bool unsent_make(void)
         remove(UNSENT_FILE);
         return true;
     }
-    const bool ok = pc_load(file, hdr.count)
+    /* its pass over the database, before the import's own: a part of
+       Updating Play Counts' bar of its own */
+    tagcache_counts_unsent(true);
+    const bool loaded = pc_load(file, hdr.count);
+    tagcache_counts_unsent(false);
+    const bool ok = loaded
                     && write_unsent(hdr.db_size, hdr.db_mtime, true, true);
     pc_free();
     return ok;

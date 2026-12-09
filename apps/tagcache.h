@@ -242,19 +242,22 @@ bool tagcache_import_changelog(void);
 /* entries in the database, -1 until known */
 int tagcache_get_song_count(void);
 int tagcache_get_tag_count(int tag);
-/* Where the import after a sync is, for showing its progress; done and
-   total are of the files scanned and of the commit's steps */
+/* Where the import after a sync is, for showing its progress: done of total
+   of each phase's bar */
 enum {
     TAGCACHE_IMPORT_NONE = 0, /* none, or done */
     TAGCACHE_IMPORT_READING,  /* iTunesDB */
-    TAGCACHE_IMPORT_SCANNING, /* the files, about total of them */
-    TAGCACHE_IMPORT_SAVING,   /* the commit */
+    TAGCACHE_IMPORT_SCANNING, /* the files, about total of them, each
+                                 counted once read */
+    TAGCACHE_IMPORT_SAVING,   /* the commit: with the load after it one bar,
+                                 in per mille */
     TAGCACHE_IMPORT_LOADING,  /* into memory, and the file references */
-    TAGCACHE_IMPORT_COUNTS,   /* ratings and play counts */
+    TAGCACHE_IMPORT_COUNTS,   /* ratings and play counts, then Finder's
+                                 songs looked for */
     TAGCACHE_IMPORT_COVERS,   /* Cover Flow's slides, done of total */
     TAGCACHE_IMPORT_SLIDES,   /* only those, without a sync */
     TAGCACHE_IMPORT_CHECKING, /* the songs outside Finder's folder, without
-                                 a sync: found of those known */
+                                 a sync: in the units of its work */
     TAGCACHE_IMPORT_PLAYLISTS, /* Finder's playlists alone, after an update
                                   (itunesdb_playlists_due()) */
     TAGCACHE_IMPORT_PLAYS,    /* Listening History's plays put to their songs
@@ -328,6 +331,11 @@ bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
                                            const struct tagcache_runtime *rt,
                                            void *data),
                               void *data);
+/* the import's pass for the plays and ratings offered to Finder and not yet
+   taken begins (going) or ends, before the counts' own pass: under Updating
+   Play Counts, its bar gives it a part of its own (itunesdb.c's
+   unsent_make()) */
+void tagcache_counts_unsent(bool going);
 /* An entry of the database as Listening History's builder reads it, on the
    database's thread (history_build.c): the path, its hash and numbers for
    every entry; its tags, "" for none, for those want() asks for */

@@ -639,7 +639,9 @@ static struct search_roots_ll *scan_roots; /* the scan's, for the count */
    starts (check_bar_plan()), by what is known then: import_done goes from 0
    to the walk's start at check_walk_at, to Finder's folder at
    check_synced_at, to Finder's pass at check_pass_at, and to a unit short of
-   import_total at that pass's end. */
+   import_total at that pass's end. A check that commits has the commit and
+   the load under their own step after its walk, then goes on under its own
+   from where the walk left its bar (check_outside()). */
 static int check_walk_at, check_synced_at, check_pass_at;
 /* the units of the song whose tags the walk reads, counted as it goes on */
 static int check_read_owed;
@@ -4584,6 +4586,278 @@ static struct
     bool any;
 } phase_times;
 
+/* Updating Library's one bar for the commit and the load after it, in per
+   mille (tagcache_get_import()): the commit's steps, its tag files built
+   and then its end, in the first COMMIT_SHARE; then the load, its tag files
+   read, in the first half of the rest, and in the second the pass after it
+   over the files gone after a sync. The load of a check that committed has
+   no pass after it, the check's own step coming back for Finder's songs
+   (check_outside()): its tag files fill LOAD_ALONE_READ of its part. Other
+   loads with no pass after them end at its middle. A phase of the two
+   entered from the other goes on from where that left the bar, never back;
+   from any other phase, from none. */
+#define BAR_WHOLE 1000
+/* an estimate, not a measure of each library: an iPod Video's health.log
+   (J68) had the commit at 6.4-6.9 s, the load with its pass at 1.1-4.4 s */
+#define COMMIT_SHARE 650
+static volatile int commit_built;  /* the commit's steps over, its end one */
+static volatile int load_done;     /* of BAR_WHOLE, the load's and its pass's */
+static int bar_floor;              /* where the phase before left the bar */
+static int load_from;              /* where the load's part of it begins */
+
+/* the tag files the commit builds and the load reads, of the tags before
+   the given one: each tag's that isn't numeric */
+static int tag_files(int before)
+{
+    int files = 0;
+    for (int tag = 0; tag < MIN(before, TAG_COUNT); tag++)
+        files += !TAGCACHE_IS_NUMERIC(tag);
+    return files;
+}
+
+static int save_load_at(int phase)
+{
+    int at;
+    if (phase == TAGCACHE_IMPORT_SAVING)
+    {
+        /* the steps of commit(): a tag file each, then its end */
+        const int steps = tag_files(TAG_COUNT) + 1;
+        at = COMMIT_SHARE * MIN(commit_built, steps) / steps;
+    }
+    else
+        at = load_from + (BAR_WHOLE - load_from) * MIN(load_done, BAR_WHOLE)
+                         / BAR_WHOLE;
+    return MAX(at, bar_floor);
+}
+
+#ifndef __PCTOOL__
+/* the check's load after its commit (check_outside()): its tag files to
+   LOAD_ALONE_READ of its part, the paths' sort after them, which has no
+   count, short of its end. The share is a guess, as PLAYLISTS_LOADED's */
+#define LOAD_ALONE_READ 900
+static bool load_alone;
+
+#ifdef HAVE_TC_RAMCACHE
+/* Finder's playlists made again at a boot, then the database loaded into
+   memory under their step (the tagcache thread's playlists_made), one bar
+   in per mille (tagcache_get_import()): the playlists in the first
+   PLAYLISTS_SHARE, the load's tag files to PLAYLISTS_LOADED, its paths'
+   sort after them, which has no count, short of the end. Kept for a load
+   only as the step begins with Load to RAM on and the database not yet in
+   memory; without one, the playlists' own bar. The shares are estimates,
+   not measures of each library: the step took 10.5 s on a 23,001-entry
+   iPod Video (health.log, 2026-11-30), loads into memory 1.9-4.2 s; the
+   sort's a guess. */
+#define PLAYLISTS_SHARE 700
+#define PLAYLISTS_LOADED 950
+static bool playlists_load;    /* a load is to follow, as the step began */
+static bool playlists_loading; /* and has begun */
+
+static int playlists_at(void)
+{
+    if (playlists_loading)
+        return PLAYLISTS_SHARE + (PLAYLISTS_LOADED - PLAYLISTS_SHARE)
+                                 * MIN(load_done, BAR_WHOLE / 2)
+                                 / (BAR_WHOLE / 2);
+    const int done = import_done, total = import_total;
+    return total > 0
+           ? (int)((int64_t)PLAYLISTS_SHARE * MIN(MAX(done, 0), total) / total)
+           : 0;
+}
+
+/* the load's half of its part, by its tag files read of those there are,
+   the tags before read; LOAD_ALONE_READ of it for the check's; or, under
+   the playlists' step, all of its part */
+static void load_bar_tag(int read)
+{
+    if (import_phase == TAGCACHE_IMPORT_PLAYLISTS && playlists_load)
+        playlists_loading = true;
+    else if (import_phase != TAGCACHE_IMPORT_LOADING)
+        return;
+    const int share = load_alone ? LOAD_ALONE_READ : BAR_WHOLE / 2;
+    load_done = MAX(load_done, share * tag_files(read)
+                               / MAX(tag_files(TAG_COUNT), 1));
+}
+#endif
+
+/* The files the walk of Finder's folder in the dircache before Finder's
+   pass meets (synced_walk()), by the songs the database in memory has there:
+   none without that walk */
+static long finder_files(void)
+{
+    long files = 0;
+#if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+    if (!tc_stat.ramcache || !tcramcache.hdr)
+        return 0;
+    const uint8_t *kinds = ram_kinds();
+    const long n = MIN(current_tcmh.tch.entry_count, ram_kinds_count);
+    for (long i = 0; i < n; i++)
+        files += !(kinds[i] & RAM_KIND_OUTSIDE)
+                 && !(tcramcache.hdr->indices[i].flag & FLAG_DELETED);
+#endif
+    return files;
+}
+
+/* and the pass's half, at its nth entry: a unit short of the end, which the
+   pass's own end has to come; on the disk's path its count reaches the
+   entries at the last */
+static void load_bar_pass(long n)
+{
+    const long entries = MAX(current_tcmh.tch.entry_count, 1);
+    load_done = MAX(load_done, BAR_WHOLE / 2
+                    + (int)(BAR_WHOLE / 2 * MIN(n, entries - 1) / entries));
+}
+
+/* Updating Play Counts' bar, in entries, by its passes in turn, each in a
+   part of its own, as planned at the first one's first entry. First, if the
+   import makes them, the pass for the plays and ratings offered to Finder
+   and not yet taken (itunesdb.c's unsent_make(), tagcache_counts_unsent()):
+   from memory by the paths' hashes (tagcache_runtime_by_hash()), or over
+   every entry. Then the counts' pass (tagcache_update_runtime()); the walk
+   of Finder's folder, by its files (finder_files()), and the pass over
+   Finder's songs, which may follow (check_synced_files()); then the
+   history's snapshot, which has no count of its own and waits in the last
+   part, two thirds of a pass. Those shares are estimates, by an iPod
+   Video's health.log (J68): Finder's pass about 3 s, the snapshot 2 s; the
+   offers' pass has a pass's part, unmeasured. Finder's walk and pass have
+   parts only after an import that scanned: a sync that changed no song, as
+   one of plays alone, has none (the tagcache thread's Q_IMPORT_ITUNES). */
+static long counts_entries; /* a pass's part, as planned: none until then */
+static long counts_walk;    /* the walk's files */
+static bool counts_finder;  /* this import scanned (phase_bar_enter()) */
+static bool counts_unsent;  /* the offers' pass has the first part */
+static bool counts_offers;  /* and is under way */
+
+/* the bar's parts, as its first pass begins: a pass's part is the
+   database's entries, whichever pass that is, each scaling its own count to
+   it (counts_bar()). The pass by the hashes counts fewer, the names in
+   memory, without the entries deleted or with none (ram_names_count);
+   Finder's pass goes up to the entries. */
+static void counts_plan(void)
+{
+    counts_entries = MAX(current_tcmh.tch.entry_count, 1);
+    counts_walk = counts_finder ? finder_files() : 0;
+    import_total = (counts_unsent ? counts_entries : 0)
+                   + (counts_finder ? 2 * counts_entries : counts_entries)
+                   + counts_walk + 2 * counts_entries / 3;
+}
+
+/* where the counts' own pass ends */
+static long counts_passed(void)
+{
+    return (counts_unsent ? 2 : 1) * counts_entries;
+}
+
+/* the offers' pass or the counts' at its ith entry of n */
+static void counts_bar(long i, long n)
+{
+    if (counts_entries <= 0)
+        counts_plan();
+    const long from = counts_offers ? 0 : counts_passed() - counts_entries;
+    const long at = n > 0 ? (long)((int64_t)MIN(MAX(i, 0), n)
+                                   * counts_entries / n) : 0;
+    import_done = MAX(import_done, from + at);
+}
+
+void tagcache_counts_unsent(bool going)
+{
+    if (import_phase != TAGCACHE_IMPORT_COUNTS)
+        return;
+    /* its part only if the bar isn't planned yet: else it waits there */
+    if (going && counts_entries <= 0)
+        counts_unsent = true;
+    counts_offers = going;
+}
+
+/* Finder's pass after it, at its nth entry */
+static void counts_bar_pass(long n)
+{
+    if (counts_entries <= 0)
+        counts_plan();
+    import_done = MAX(import_done, counts_passed() + counts_walk
+                                   + MIN(n, counts_entries));
+}
+
+#if !defined(PLUGIN) && defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
+/* A bar at the nth file of the walk of Finder's folder, under the phase it
+   comes in: the check's (check_bar_plan()), also after its commit
+   (check_outside()), or the counts', after their pass */
+static void walk_bar(long n)
+{
+    if (import_phase == TAGCACHE_IMPORT_CHECKING)
+        import_done = MIN(check_synced_at + n, check_pass_at);
+    else if (import_phase == TAGCACHE_IMPORT_COUNTS)
+    {
+        if (counts_entries <= 0)
+            counts_plan();
+        import_done = MAX(import_done, counts_passed() + MIN(n, counts_walk));
+    }
+}
+#endif
+#endif /* !__PCTOOL__ */
+
+/* The bar of a sync's scan (Checking Songs), by the songs its walk meets:
+   each counted as the walk goes on past it, its read then over, as the
+   check's are (check_bar_read()). A long parse waits at its song's place in
+   the walk, the last one's short of the end. */
+static int scan_owed; /* the song whose tags the scan reads */
+
+static void scan_bar_step(void)
+{
+    if (import_phase != TAGCACHE_IMPORT_SCANNING)
+        return;
+    import_done += scan_owed;
+    scan_owed = 1;
+}
+
+/* the bars above, as a phase begins: from where the phase before was */
+static void phase_bar_enter(int was, int phase)
+{
+    /* An import's bar from none, not from where the last one ended: a sync's
+       reading and Rebuild Synced Covers set their phase before their first
+       count, and a second sync in a boot opened on the first one's full
+       bar. Not for Finder's playlists' step, whose load at boot, under the
+       step entered again, goes on from the count of the playlists made under
+       it (the tagcache thread's playlists_made); each other step entered
+       from none sets its own count, or none, after this */
+    if (was == TAGCACHE_IMPORT_NONE && phase != TAGCACHE_IMPORT_PLAYLISTS)
+        import_done = import_total = 0;
+#ifndef __PCTOOL__
+    /* an import begins from none; Finder's pass follows its counts only if
+       it scans */
+    if (was == TAGCACHE_IMPORT_NONE)
+        counts_finder = false;
+    if (phase == TAGCACHE_IMPORT_SCANNING)
+        counts_finder = true;
+    if (phase == TAGCACHE_IMPORT_COUNTS && was != phase)
+    {
+        counts_entries = 0;
+        counts_unsent = counts_offers = false;
+    }
+#ifdef HAVE_TC_RAMCACHE
+    if (phase == TAGCACHE_IMPORT_PLAYLISTS && was != phase)
+    {
+        playlists_load = global_settings.tagcache_ram && !tc_stat.ramcache;
+        playlists_loading = false;
+        load_done = 0;
+    }
+#endif
+#endif
+    if (phase == TAGCACHE_IMPORT_SCANNING && was != phase)
+        scan_owed = 0;
+    if (phase != TAGCACHE_IMPORT_SAVING && phase != TAGCACHE_IMPORT_LOADING)
+        return;
+    bar_floor = was == TAGCACHE_IMPORT_SAVING || was == TAGCACHE_IMPORT_LOADING
+                ? save_load_at(was) : 0;
+    if (phase == TAGCACHE_IMPORT_SAVING && was != phase)
+        commit_built = 0;
+    if (phase == TAGCACHE_IMPORT_LOADING && was != phase)
+    {
+        load_done = 0;
+        load_from = bar_floor;
+    }
+}
+
 static void set_import_phase(int phase)
 {
     static const char * const names[IMPORT_PHASES] = {
@@ -4606,12 +4880,19 @@ static void set_import_phase(int phase)
     if (was > TAGCACHE_IMPORT_NONE && was < IMPORT_PHASES)
     {
         phase_times.ticks[was] += now - phase_times.start;
-        phase_times.done[was] = MAX(phase_times.done[was], import_done);
-        phase_times.total[was] = MAX(phase_times.total[was], import_total);
+        /* the commit's and the load's, by their bar: they leave the counts
+           as the step before had them, as a check's */
+        const bool own_bar = was == TAGCACHE_IMPORT_SAVING
+                             || was == TAGCACHE_IMPORT_LOADING;
+        phase_times.done[was] = MAX(phase_times.done[was],
+                                    own_bar ? save_load_at(was) : import_done);
+        phase_times.total[was] = MAX(phase_times.total[was],
+                                     own_bar ? BAR_WHOLE : import_total);
         phase_times.fat[was] += fat - phase_times.fat_at;
         phase_times.fat_us[was] += fat_us - phase_times.fat_us_at;
         phase_times.any = true;
     }
+    phase_bar_enter(was, phase);
     import_phase = phase;
     if (phase == TAGCACHE_IMPORT_NONE)
         import_kind = TAGCACHE_IMPORT_OTHER;
@@ -5853,8 +6134,7 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
     int afmt = probe_file_format(path);
     if (afmt == AFMT_UNKNOWN)
         return;
-    if (import_phase == TAGCACHE_IMPORT_SCANNING)
-        import_done++;
+    scan_bar_step();
 #ifndef __PCTOOL__
     check_bar_step(1);
 #endif
@@ -8601,6 +8881,9 @@ static bool commit(void)
             tc_stat.commit_step = 0;
             goto commit_error;
         }
+#if !defined(PLUGIN)
+        commit_built++; /* the bar's step, once the tag's file is built */
+#endif
         do_timed_yield();
     }
 
@@ -8668,6 +8951,10 @@ static bool commit(void)
             tagcache_start_scan();
 #endif /* HAVE_TC_RAMCACHE */
 
+#if !defined(PLUGIN)
+        /* and its last: the numbers, the master, the swap */
+        commit_built++;
+#endif
         rc = true;
     } /*!USR_CANCEL*/
 
@@ -9855,10 +10142,7 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
     for (int i = 0; i < myhdr.tch.entry_count; i++)
     {
         if (import_phase == TAGCACHE_IMPORT_COUNTS)
-        {
-            import_done = i;
-            import_total = myhdr.tch.entry_count;
-        }
+            counts_bar(i, myhdr.tch.entry_count);
         /* From memory when the database is there, as it is for Play Counts
            on every connection to a computer. Only an entry that changes is
            read from the disk: the copy in memory has seeks of its own. */
@@ -9968,10 +10252,7 @@ bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
     {
         const long i = names[k].idx_id;
         if (import_phase == TAGCACHE_IMPORT_COUNTS)
-        {
-            import_done = k;
-            import_total = ram_names_count;
-        }
+            counts_bar(k, ram_names_count);
         /* as get_index() takes it from memory */
         if (i < 0 || i >= myhdr.tch.entry_count
             || i >= current_tcmh.tch.entry_count
@@ -11199,7 +11480,13 @@ static bool load_tagcache(void)
            as close() lets a thread waiting on the file system's lock run */
         close(fd);
         fd = -1;
+#ifndef __PCTOOL__
+        load_bar_tag(tag + 1);
+#endif
     }
+#ifndef __PCTOOL__
+    load_bar_tag(TAG_COUNT);
+#endif
 
     tc_stat.ramcache_used = tc_stat.ramcache_allocated - bytesleft;
     logf("tagcache loaded into ram!");
@@ -11636,19 +11923,26 @@ static int check_file_ref(long idx_id, const char *path, bool auto_update)
 }
 
 #ifndef __PCTOOL__
-/* The check's bar at the nth entry of a pass of its own over the database:
-   the songs gone outside Finder's folder, the first; Finder's after the
-   walk of its folder, while it shows Checking Songs, to a unit short of the
-   bar's end, which the check's own end after its last entry still has to
-   come. After a commit Finder's goes under the commit's load, whose bar is
-   its own. Each file gone took 0.17 s to remove, and a hundred left a bar by
-   those alone empty. */
+/* A bar at the nth entry of a pass over the database. The check's: the
+   songs gone outside Finder's folder, the first; Finder's after the walk of
+   its folder, while it shows Checking Songs, also after its commit, to a
+   unit short of the bar's end, which the check's own end after its last
+   entry still has to come. Each file gone took 0.17 s to remove, and a
+   hundred left a bar by those alone empty. Under the load, the pass after
+   it over the files gone after a sync (load_bar_pass()). Under the counts,
+   Finder's after them (counts_bar_pass()). */
 static void check_bar_entry(long n)
 {
     if (scan_outside)
         import_done = MIN(n, check_walk_at);
-    else if (check_synced_only && import_phase == TAGCACHE_IMPORT_CHECKING)
-        import_done = MIN(check_pass_at + n, import_total - 1);
+    else if (import_phase == TAGCACHE_IMPORT_LOADING)
+        load_bar_pass(n);
+    else if (!check_synced_only)
+        return;
+    else if (import_phase == TAGCACHE_IMPORT_CHECKING)
+        import_done = MAX(MIN(check_pass_at + n, import_total - 1), 0);
+    else if (import_phase == TAGCACHE_IMPORT_COUNTS)
+        counts_bar_pass(n);
 }
 #endif
 
@@ -11878,10 +12172,8 @@ static void synced_walk(void)
         if (!(n & 63) && check_event_queue())
             break;
         do_timed_yield();
-        /* the check's bar by the files walked, to Finder's pass; none under
-           a commit's load */
-        if (import_phase == TAGCACHE_IMPORT_CHECKING)
-            import_done = MIN(check_synced_at + n, check_pass_at);
+        /* the bar by the files walked, to Finder's pass */
+        walk_bar(n);
         struct dircache_fileref ref;
         if (dircache_walk_next(&walk, dirname, name, sizeof(name), &ref) <= 0)
             break;
@@ -14063,17 +14355,21 @@ static bool update_and_reload(void)
     tagcache_build();
     itunesdb_forget_metadata(); /* if the scan was skipped */
     bool scanned = !scan_cut_short;
-    if (import_phase != TAGCACHE_IMPORT_NONE
-        && import_phase != TAGCACHE_IMPORT_CHECKING)
-        set_import_phase(TAGCACHE_IMPORT_LOADING);
     if (scanned && db_file_exists(TAGCACHE_FILE_TEMP))
     {
         /* The commit found no buffer to borrow and waits for the next
-           boot; take one just for it, as at boot */
+           boot; take one just for it, as at boot. Under the commit's phase
+           (SAVING), as the build leaves it, whose bar counts its steps: not
+           under the load's, whose bar waited at its start through it */
+        if (import_phase == TAGCACHE_IMPORT_SCANNING)
+            set_import_phase(TAGCACHE_IMPORT_SAVING);
         allocate_tempbuf();
         commit();
         free_tempbuf();
     }
+    if (import_phase != TAGCACHE_IMPORT_NONE
+        && import_phase != TAGCACHE_IMPORT_CHECKING)
+        set_import_phase(TAGCACHE_IMPORT_LOADING);
     /* The import isn't done: its scan was skipped for that file, and
        iTunesDB's songs were let go. Tried again by the next import, the next
        boot's, or USB's when iTunesDB differs from its stamp, which commits
@@ -14183,7 +14479,15 @@ static void check_outside(void)
 #endif
     {
         const bool refs = check_deleted_file_refs(true);
+        /* With songs new it commits, then loads (Updating Library's bar,
+           with no pass after the load: load_alone); then the check's own
+           step again for Finder's walk and pass, as its bar planned them
+           (check_bar_plan()), from where its walk left that bar */
+        load_alone = true;
         const bool updated = update_and_reload();
+        load_alone = false;
+        if (import_phase == TAGCACHE_IMPORT_LOADING)
+            set_import_phase(TAGCACHE_IMPORT_CHECKING);
         check_synced_files();
         passes = refs && updated;
     }
@@ -14379,11 +14683,20 @@ int tagcache_get_import(int *done, int *total)
     int phase = import_phase;
     *done = import_done;
     *total = import_total;
-    if (phase == TAGCACHE_IMPORT_SAVING)
+    /* the commit and the load after it, one bar (save_load_at()) */
+    if (phase == TAGCACHE_IMPORT_SAVING || phase == TAGCACHE_IMPORT_LOADING)
     {
-        *done = tc_stat.commit_step;
-        *total = tagcache_get_max_commit_step();
+        *done = save_load_at(phase);
+        *total = BAR_WHOLE;
     }
+#ifdef HAVE_TC_RAMCACHE
+    /* Finder's playlists and the load after them (playlists_at()) */
+    else if (phase == TAGCACHE_IMPORT_PLAYLISTS && playlists_load)
+    {
+        *done = playlists_at();
+        *total = BAR_WHOLE;
+    }
+#endif
     return phase;
 }
 
@@ -14977,8 +15290,22 @@ static void tagcache_thread(void)
         if (boot_work && global_settings.tagcache_ram && !tc_stat.ramcache
             && tc_stat.ready && !check_event_queue())
         {
+            /* under the load's own bar (load_bar_tag()), as the sort's
+               above, and the phase kept back after it. Not under the
+               playlists' step, whose bar counts it, nor a check's: Updating
+               Library takes those for a library kept as it was
+               (library_update_screen()), and the load's phase for one
+               changed. Nor with none */
+            const int phase = import_phase;
+            const bool own_bar = phase != TAGCACHE_IMPORT_NONE
+                                 && phase != TAGCACHE_IMPORT_PLAYLISTS
+                                 && phase != TAGCACHE_IMPORT_CHECKING;
+            if (own_bar)
+                set_import_phase(TAGCACHE_IMPORT_LOADING);
             load_ramcache();
             refs_due = tc_stat.ramcache;
+            if (own_bar)
+                set_import_phase(phase);
         }
 #endif
         /* the boot's own work over: its phase let go, the sort's or the

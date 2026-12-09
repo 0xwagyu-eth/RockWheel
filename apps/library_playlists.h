@@ -145,8 +145,9 @@ int lp_insert_playlist(const char *file, int position, bool queue,
 
 /* each of the library's playlists without an index of the database as it is,
    one made from its file: before the menu, on Updating Library, for as long
-   as go_on says */
-void lp_index_all(bool (*go_on)(void));
+   as go_on says; progress, if not NULL, by the playlists gone through of
+   those its folders have */
+void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void));
 /* At boot, before anything reads or moves them: the playlists in the
    catalogue's folder as a cut left them (fw_recover()), only if a reading of
    its folders finds something left */
