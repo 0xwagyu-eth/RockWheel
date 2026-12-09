@@ -111,6 +111,16 @@ void menu_cover_hidden(const struct viewport *vp);
 bool menu_cover_area(int *x0, int *y0, int *x1, int *y1);
 /* the theme's pane on the screen beside a list, with nothing over it */
 bool menu_cover_pane_shown(void);
+/* The theme switched off on the main screen (viewport.c's toggle_theme()),
+   for a screen of the whole display: as menu_cover_stop(), the COP's step
+   waited for to its end, and none of the pane's frames sent from here
+   until menu_cover_theme_shown() */
+void menu_cover_theme_off(void);
+/* the theme on the screen again, with the screen it is beside
+   (viewport.c's viewportmanager_update()): the pane's frames go again */
+void menu_cover_theme_shown(void);
+/* the pane shown, and its frames not held by menu_cover_theme_off() */
+bool menu_cover_pane_sends(void);
 /* A theme whose pane is a recess (UI_METRIC_PANE_SHADE): its left wall's
    shadow over the cover drawn there, the screen's rows y0 to y1 of it: of
    its two columns those at or right of the cover's left edge (x0, the
@@ -168,6 +178,8 @@ static inline int menu_cover_pane_shadow_width(void) { return 0; }
 static inline int menu_cover_pane_shadow_keep(unsigned short *keep, int n)
 { (void)keep; (void)n; return 0; }
 static inline bool menu_cover_pane_shown(void) { return false; }
+static inline void menu_cover_theme_off(void) {}
+static inline void menu_cover_theme_shown(void) {}
 #endif
 
 #endif /* _MENU_COVER_H_ */

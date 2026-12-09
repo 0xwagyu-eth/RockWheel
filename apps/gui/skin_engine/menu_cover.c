@@ -667,11 +667,24 @@ static int pan_at(long t, long *until)
     return leg_moved(t - PAN_REST, until);
 }
 
+/* From the theme's switch-off on the main screen, for a screen of the whole
+   display (USB's, Updating Library's, the charging and eject screens, a
+   plugin's), until the theme given back is on the screen with the screen
+   it is beside (menu_cover_theme_shown()): no frame of the pane's sent,
+   Moving Cover's, the sharp cover's or the slideshow's (cop_settle()'s
+   re-send of a late step's rows aside). The theme drawn whole meanwhile,
+   as an activity pushed or popped or the theme given back draws it before
+   the list beside it is drawn, places the pane and draws it into the
+   framebuffer over that screen: a frame sent then put the cover on the
+   display over it */
+static bool pane_held;
+
 /* the cover on the screen is one that moves: the playing song's, or with
    nothing playing the cover of the song to resume, on a lit screen */
 static bool cover_live(void)
 {
-    return menu_art.width == pan.width && menu_art.height == pan.height
+    return !pane_held
+        && menu_art.width == pan.width && menu_art.height == pan.height
         && ((audio_status() & AUDIO_STATUS_PLAY)
             /* for PAN_RESUME_REST after the last press: it would keep the
                CPU at work for as long as the screen is lit, with nothing
@@ -1320,6 +1333,28 @@ bool menu_cover_send_free(void)
 bool menu_cover_pane_shown(void)
 {
     return pane_shown();
+}
+
+bool menu_cover_pane_sends(void)
+{
+    return !pane_held && pane_shown();
+}
+
+void menu_cover_theme_off(void)
+{
+    pane_held = true;
+    menu_cover_stop();
+    /* A step the COP still sends after menu_cover_stop()'s HZ/20 went to
+       the display after the screen drawn next, over it: waited for to its
+       end, HZ at most, as before a plugin, the rows it sent then drawn over
+       whole by that screen. Mostly the thread has ended within that HZ/20
+       already, and this returns at once. */
+    cop_end(true);
+}
+
+void menu_cover_theme_shown(void)
+{
+    pane_held = false;
 }
 
 /* At 80 MHz while it moves: at 30 MHz a frame isn't drawn and sent within

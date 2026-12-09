@@ -1418,10 +1418,11 @@ static void frame_advance(void)
         leg_turn(p);
 }
 
-/* the pane on the screen as placed, lit, nothing over it or sliding */
+/* the pane on the screen as placed, lit, nothing over it or sliding, and
+   its frames not held for a screen of the whole display */
 static bool visible(void)
 {
-    return place.placed && mem.handle && menu_cover_pane_shown()
+    return place.placed && mem.handle && menu_cover_pane_sends()
         && !transition_active() && (!plugin_is_running() || own.on)
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
         && lcd_active()
