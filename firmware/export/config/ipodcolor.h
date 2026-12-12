@@ -79,6 +79,9 @@
 #define HAVE_LCD_SLEEP
 #define LCD_SLEEP_TIMEOUT (-1)
 #define LCD_SLEEP_ASLEEP_ONLY
+/* The panel's type as lcd_init_device() found it, for health.log
+   (lcd_get_panel_info()) */
+#define HAVE_LCD_PANEL_INFO
 #endif
 
 /* LCD stays visible without backlight - simulator hint */

@@ -52,6 +52,15 @@
 #define LCD_TYPE0_ENTRY_MODE            0x18
 #define LCD_TYPE0_ENTRY_ROWS            0x6
 #define LCD_TYPE0_ENTRY_COLUMNS         0x0
+/* lcd_type 1 and 3: the panel as type 0's, taken to refresh along our
+   columns too, as Apple's firmware 1.2.1 writes it. Their entry mode, R03:
+   - ROWS (I/D 01, AM 1): along our rows, as lcd_blit_yuv() sends them;
+   - COLUMNS (HWM, I/D 11, AM 0), as Apple's firmware sets it: each of our
+     columns top to bottom, from the right one leftwards. The high speed
+     write mode takes the column's pixels in groups of 4, and 8 at least */
+#define LCD_TYPE13_ENTRY_MODE           0x03
+#define LCD_TYPE13_ENTRY_ROWS           0x0018
+#define LCD_TYPE13_ENTRY_COLUMNS        0x0230
 #endif
 
 /*** globals ***/
@@ -211,6 +220,14 @@ void lcd_init_device(void)
 #endif
 }
 
+#ifdef HAVE_LCD_PANEL_INFO
+void lcd_get_panel_info(struct lcd_panel_info *info)
+{
+    info->type = lcd_type;
+    info->hw_revision = IPOD_HW_REVISION;
+}
+#endif
+
 #ifdef HAVE_LCD_SHUTDOWN
 void lcd_shutdown(void) {
     /* Immediately switch off the backlight to avoid flashing. */
@@ -287,6 +304,10 @@ static void lcd_setup_drawing_region(int x, int y, int width, int height)
         lcd_cmd_data(0x15, y1);      /* end vert */
         lcd_cmd_data(0x16, x0);      /* end horiz */
     } else {
+#if CONFIG_LCD == LCD_IPODCOLOR
+        /* as for type 0 */
+        lcd_cmd_data(LCD_TYPE13_ENTRY_MODE, LCD_TYPE13_ENTRY_ROWS);
+#endif
         /* max horiz << 8 | start horiz */
         lcd_cmd_data(LCD_CNTL_HORIZ_RAM_ADDR_POS, (y1 << 8) | y0);
         /* max vert << 8 | start vert */
@@ -493,15 +514,30 @@ static NO_INLINE void lcd_write_column_tint(const fb_data *src, int pairs,
 }
 #endif
 
-/* lcd_type 0 and 2: the panel's region for a rectangle sent column by
-   column, in the order the panel refreshes them (LCD_TYPE0_ENTRY_COLUMNS) */
+/* The panel's region for a rectangle sent column by column, in the order the
+   panel refreshes them (LCD_TYPE0_ENTRY_COLUMNS, LCD_TYPE13_ENTRY_COLUMNS) */
 static void lcd_columns_region(int x, int y, int width, int height)
 {
-    lcd_cmd_data(LCD_TYPE0_ENTRY_MODE, LCD_TYPE0_ENTRY_COLUMNS);
-    lcd_cmd_data(0x12, y);                                 /* start vert */
-    lcd_cmd_data(0x13, (LCD_WIDTH - 1) - (x + width - 1)); /* start horiz */
-    lcd_cmd_data(0x15, y + height - 1);                    /* end vert */
-    lcd_cmd_data(0x16, (LCD_WIDTH - 1) - x);               /* end horiz */
+    /* the panel's address of our rightmost column, the first */
+    const int v0 = (LCD_WIDTH - 1) - (x + width - 1);
+
+    if ((lcd_type&1) == 0) {
+        lcd_cmd_data(LCD_TYPE0_ENTRY_MODE, LCD_TYPE0_ENTRY_COLUMNS);
+        lcd_cmd_data(0x12, y);                             /* start vert */
+        lcd_cmd_data(0x13, v0);                            /* start horiz */
+        lcd_cmd_data(0x15, y + height - 1);                /* end vert */
+        lcd_cmd_data(0x16, (LCD_WIDTH - 1) - x);           /* end horiz */
+    } else {
+        lcd_cmd_data(LCD_TYPE13_ENTRY_MODE, LCD_TYPE13_ENTRY_COLUMNS);
+        lcd_cmd_data(LCD_CNTL_HORIZ_RAM_ADDR_POS, ((y + height - 1) << 8) | y);
+        lcd_cmd_data(LCD_CNTL_VERT_RAM_ADDR_POS,
+                     (((LCD_WIDTH - 1) - x) << 8) | v0);
+        lcd_cmd_data(LCD_CNTL_RAM_ADDR_SET, (v0 << 8) | y);
+
+        lcd_wait_write();
+        LCD2_PORT = LCD2_CMD_MASK;
+        LCD2_PORT = (LCD2_CMD_MASK|LCD_CNTL_WRITE_TO_GRAM);
+    }
 }
 
 /* The panel's frame time. A write that crosses the screen as fast as the
@@ -521,8 +557,8 @@ static void lcd_columns_region(int x, int y, int width, int height)
    a screen takes 12 ms at 80 MHz, 31 at 30 */
 #define LCD_BUS_CYCLES_PX   26
 
-/* lcd_type 0 and 2: the rectangle column by column, in the order the panel
-   refreshes them, at the panel's pace */
+/* Every lcd_type: the rectangle column by column, in the order the panel
+   refreshes them, at the pace above, tuned on a type 0 panel */
 static void lcd_update_rect_columns(int x, int y, int width, int height)
 {
     /* paced where a cut could be seen: not in a bar, nor with the backlight
@@ -535,10 +571,20 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
                width == LCD_WIDTH && height == LCD_HEIGHT;
 #endif
 
-    /* the pixels go in pairs down each column */
-    height += y & 1;
-    y &= ~1;
-    height = (height + 1) & ~1;
+    if (lcd_type & 1) {
+        /* the high speed write mode's groups of 4 down each column, from a
+           multiple of 4, and 8 at least: at the bottom edge, from 168 */
+        height += y & 3;
+        y &= ~3;
+        height = MAX((height + 3) & ~3, 8);
+        if (y + height > LCD_HEIGHT)
+            y = LCD_HEIGHT - height;
+    } else {
+        /* the pixels go in pairs down each column */
+        height += y & 1;
+        y &= ~1;
+        height = (height + 1) & ~1;
+    }
 
     /* a column's slot, in 1/16 us */
     const unsigned long step = (LCD_FRAME_US << 4) / LCD_WIDTH;
@@ -597,6 +643,12 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
         width -= columns;
     }
 
+    /* back in the row order, for a firmware started from this one without a
+       reset (ROLO after a USB copy, the bootloader's jump): no earlier
+       firmware sets R03 on these panels, and their rows need it */
+    if (lcd_type & 1)
+        lcd_cmd_data(LCD_TYPE13_ENTRY_MODE, LCD_TYPE13_ENTRY_ROWS);
+
 #if defined(HAVE_ADJUSTABLE_CPU_FREQ) && !defined(BOOTLOADER)
     if (boost)
         cpu_boost(false);
@@ -610,10 +662,9 @@ static void write_rect(int x, int y, int width, int height)
     unsigned long *addr;
 
 #if CONFIG_LCD == LCD_IPODCOLOR
-    if ((lcd_type&1) == 0) {
-        lcd_update_rect_columns(x, y, width, height);
-        return;
-    }
+    /* every lcd_type; the rows below are the Nano's */
+    lcd_update_rect_columns(x, y, width, height);
+    return;
 #endif
 
     /* x and width even, to read the framebuffer 32 bits at a time */

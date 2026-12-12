@@ -70,6 +70,11 @@
 #define HAVE_USB_SESSION_LINE /* usb_storage_session_ended(), in usb.c */
 #endif
 
+#ifdef HAVE_LCD_PANEL_INFO
+/* lcd_get_panel_info(), in lcd-color_nano.c or the simulator's lcd-common.c */
+#include "lcd.h"
+#endif
+
 #define HEALTH_FILE     ROCKBOX_DIR "/health.log"
 #define HEALTH_OLD_FILE ROCKBOX_DIR "/health.old.log"
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
@@ -596,6 +601,25 @@ static inline int memory_line(char *line, size_t size)
 }
 #endif /* HAVE_FILE_LINES */
 
+#ifdef HAVE_LCD_PANEL_INFO
+/* The iPod Photo's panel as the boot found it, on the first flush's line, as
+   the memory's: which type a report of its screen is about
+   (lcd_get_panel_info()). Its length, 0 for none. */
+static bool panel_noted;
+
+static int panel_line(char *line, size_t size)
+{
+    if (panel_noted)
+        return 0;
+    struct lcd_panel_info p;
+    lcd_get_panel_info(&p);
+    const int n = snprintf(line, size, "%ld lcd: panel type %d on hardware"
+                           " revision 0x%lx\n",
+                           current_tick / HZ, p.type, p.hw_revision);
+    return MIN(n, (int)size - 1);
+}
+#endif
+
 #ifdef HAVE_DIRCACHE
 /* The dircache once it is built, and again after another build or when
    more entries found no room: those it goes without, which are then found
@@ -985,11 +1009,19 @@ void health_flush(void)
     const int usb_len = usb_line(usb, sizeof(usb));
     const int fat_len = fat_line(fat, sizeof(fat));
     const int kernel_len = kernel_line(kernel, sizeof(kernel));
-    /* and the memory's, the descriptors', the fonts', the dircache's and the
-       tallies': static, as the stack has little to spare here */
+    /* and the memory's, the panel's, the descriptors', the fonts', the
+       dircache's and the tallies': static, as the stack has little to spare
+       here */
     static char memory[NOTE_MAX], files[NOTE_MAX], fonts[NOTE_MAX],
                 dc[NOTE_MAX], tally[NOTE_MAX], battery[96];
     const int memory_len = memory_line(memory, sizeof(memory));
+#ifdef HAVE_LCD_PANEL_INFO
+    static char panel[64];
+    const int panel_len = panel_line(panel, sizeof(panel));
+#else
+    const char *panel = NULL;
+    const int panel_len = 0;
+#endif
     const int files_len = files_line(files, sizeof(files));
     const int fonts_len = fonts_line(fonts, sizeof(fonts));
     const int dc_len = dircache_line(dc, sizeof(dc));
@@ -1013,8 +1045,8 @@ void health_flush(void)
     const int named = songs_named, named_bytes = songs_named_bytes;
     const unsigned int unnamed = songs_unnamed;
     if (!len && !drive_len && !usb_len && !fat_len && !kernel_len && !cpu_len
-        && !memory_len && !files_len && !fonts_len && !dc_len && !tally_len
-        && !unnamed && !sleeps_len)
+        && !memory_len && !panel_len && !files_len && !fonts_len && !dc_len
+        && !tally_len && !unnamed && !sleeps_len)
         return;
     const int battery_len = battery_line(battery, sizeof(battery));
 
@@ -1058,6 +1090,7 @@ void health_flush(void)
         ok = write(fd, text, n) == n;
     }
     ok = ok && (!memory_len || write(fd, memory, memory_len) == memory_len)
+            && (!panel_len || write(fd, panel, panel_len) == panel_len)
             && (!battery_len || write(fd, battery, battery_len) == battery_len)
             && (!sleeps_len || write(fd, sleeps, sleeps_len) == sleeps_len)
             && (!drive_len || write(fd, drive, drive_len) == drive_len)
@@ -1089,6 +1122,10 @@ void health_flush(void)
         kernel_noted = kernel_seen;
     if (memory_len)
         memory_noted = true;
+#ifdef HAVE_LCD_PANEL_INFO
+    if (panel_len)
+        panel_noted = true;
+#endif
     if (files_len)
         files_line_written();
     if (fonts_len)

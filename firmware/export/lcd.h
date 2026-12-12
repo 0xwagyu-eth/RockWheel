@@ -644,6 +644,20 @@ extern bool lcd_active(void);
 extern void lcd_shutdown(void);
 #endif
 
+#ifdef HAVE_LCD_PANEL_INFO
+/* The iPod Color/Photo's panel as lcd_init_device() found it, for
+   health.log (lcd-color_nano.c). The simulator's stands for the test
+   iPod's: type 0 on 0x60000. */
+struct lcd_panel_info
+{
+    int type;                  /* 0 to 3 */
+    unsigned long hw_revision; /* IPOD_HW_REVISION, which it went by: 0x60000
+                                  has type 0, any other the type read from
+                                  GPIO A */
+};
+extern void lcd_get_panel_info(struct lcd_panel_info *info);
+#endif
+
 #define FORMAT_TRANSPARENT 0x40000000
 #define FORMAT_DITHER      0x20000000
 #define FORMAT_REMOTE      0x10000000
