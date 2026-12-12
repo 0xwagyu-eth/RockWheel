@@ -505,9 +505,15 @@ static int voltage_to_battery_level(int millivolts)
  * samples), then as above.
  * At boot it is at once the level a clean shutdown kept
  * (battery_level_restore()), checked against the measurement once the
- * filter, begun from one reading the boot's offset raised, has settled;
- * without one, or on a power input, the measurement's until then, so that a
- * reading the boot's load pressed down isn't held for good. */
+ * filter, begun from one reading the boot's offset raised, has settled. On
+ * a power input it rises from it as above, rather than from the measurement
+ * the charge current lifts: checked there only against a measurement more
+ * than LEVEL_KEPT_OFF % under it, as the charge only raises the measurement,
+ * and both ways once the filter has settled after the unplug. A check still
+ * pending as an input comes (a boot on battery, an unplug) goes on the same
+ * way. Without one the measurement's until then (on the input, under
+ * 100 %), so that a reading the boot's load pressed down isn't held for
+ * good. */
 #define LEVEL_HONEST  10 /* % */
 /* the settled measurement this many % above the level kept at boot: the
    battery was charged elsewhere (Apple's firmware); below it, used there.
@@ -552,8 +558,15 @@ static long level_idle_tick;  /* ...since */
 static bool level_rising;     /* on the input, the measurement above the
                                  level shown... */
 static long level_rise_tick;  /* ...since, or since its last rise */
-static int level_at_plug;     /* shown as the input came; -1 before the
-                                 hold began, at boot */
+static int level_at_plug;     /* shown as the input came, or the level
+                                 kept at a boot on it; -1 before the hold
+                                 began, at boot, or the level kept found
+                                 wrong on the input */
+static int level_input_check = -1; /* that kept level, or a check pending
+                                      as the input came, to check once
+                                      settled on the input */
+static bool level_input_kept; /* the input's hold begun from either, to
+                                 check after the unplug */
 static int level_gap_first = -1; /* the gap as it passed LEVEL_CATCH_GAP */
 static bool level_catch;      /* a real fall caught up with... */
 static int level_catch_low;   /* ...its lowest measurement, */
@@ -695,8 +708,24 @@ static long level_rise_ticks(void)
 static int level_charging(int measured)
 {
     const long now = current_tick;
-    /* plugged before the hold began, at boot: the measurement's until the
-       filter has settled, as on battery */
+    /* begun from the level kept at boot, or with a check pending, the
+       filter settled: one more than LEVEL_KEPT_OFF % over the measurement,
+       which the charge only lifts, was wrong (the battery used while off,
+       or elsewhere); the measurement's then, and on as with none kept: no
+       floor after the unplug at a measurement the charge lifted */
+    if (level_input_check >= 0 && level_samples >= LEVEL_SETTLE)
+    {
+        const int kept = level_input_check;
+        level_input_check = -1;
+        if (measured < kept - LEVEL_KEPT_OFF)
+        {
+            level_input_kept = level_rising = level_below = false;
+            level_at_plug = -1;
+            return MIN(measured, 99);
+        }
+    }
+    /* plugged before the hold began, at boot, with no level kept: the
+       measurement's until the filter has settled, as on battery */
     if (level_at_plug < 0 && level_samples < LEVEL_SETTLE)
     {
         level_rising = level_below = false;
@@ -746,12 +775,30 @@ static int level_hold(int measured)
         {
             level_at_plug = level_held ? percent_now : -1;
             level_below = level_idle = level_rising = false;
+            /* a check still pending (the level kept at a boot on battery,
+               or one after an unplug): on the input, then after the unplug,
+               as for a boot on it */
+            if (level_check >= 0)
+            {
+                level_input_check = level_check;
+                level_input_kept = true;
+            }
         }
         level_held = level_powered = true;
         level_follow = level_full = false;
         level_catch = false;
         level_gap_first = -1;
-        level_kept = level_check = -1;
+        level_check = -1;
+        /* a boot on the input: from the level kept
+           (battery_level_restore()), as the input came */
+        const bool kept = level_kept >= 0;
+        if (kept)
+        {
+            level_at_plug = level_input_check = level_kept;
+            level_kept = -1;
+            level_input_kept = true;
+            level_below = level_rising = false;
+        }
         if (charging_state())
             level_idle = false;
         else if (!level_idle)
@@ -770,12 +817,18 @@ static int level_hold(int measured)
             level_below = level_rising = false;
             return measured;
         }
+        if (kept)
+            return MIN(level_at_plug, 99);
         return level_charging(measured);
     }
     if (level_powered)
     {
         level_powered = false;
         level_below = false;
+        level_input_check = -1;
+        /* never left for a later plug: the level kept is for the hold's
+           beginning only */
+        level_kept = -1;
         if (level_charged)
         {
             /* from the level shown: after a top-off's 99 % it holds 99,
@@ -788,7 +841,13 @@ static int level_hold(int measured)
         {
             level_follow = true;
             level_samples = 0;
+            /* begun from the level kept at boot or with a check pending:
+               checked against the measurement once settled, as at a boot on
+               battery, a charge elsewhere being seen only now */
+            if (level_input_kept)
+                level_check = percent_now;
         }
+        level_input_kept = false;
     }
     if (level_full)
     {
@@ -947,8 +1006,14 @@ void battery_level_restore(bool crashed)
 {
     const int kept = battery_level_kept;
     battery_level_kept = -1;
-    /* none, or a crash's; not after a power input or the filter settled */
-    if (crashed || kept < 0 || kept > 100 || level_held)
+    /* none, or a crash's; not once the hold has begun (on battery, the
+       filter settled; a power input come after, or gone, if only as the
+       power thread last read it), but on an input there since before it
+       began, until the filter has settled */
+    if (crashed || kept < 0 || kept > 100
+        || (level_held && !(level_powered && power_input_present()
+                            && level_at_plug < 0
+                            && level_samples < LEVEL_SETTLE)))
         return;
     level_kept = kept;
     if (voltage_avg > 0)
