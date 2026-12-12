@@ -96,6 +96,9 @@ $script:Old = ''
 $script:RwClassic = ''
 $script:Scratch = ''
 $script:Resume = ''
+# the classic's disk found, and then ejected, in this run: rwclassic dfu --seen
+$script:ClassicSeen = $false
+$script:ClassicLeft = $false
 
 function Say([string]$Text) { Write-Host $Text }
 function Step([string]$Text) { Write-Host ''; Write-Host "==> $Text" }
@@ -855,12 +858,21 @@ function Invoke-RwClassic([string[][]]$Runs, [switch]$Elevate, [string]$Why = "W
     return , $results.ToArray()
 }
 
-# What rwclassic said on a failure: its last lines
+# What rwclassic said on a failure: its error= line, then the last lines it
+# wrote to stderr
 function Show-RwClassicError($Result) {
-    $lines = @($Result.Error -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 5)
+    $lines = @()
+    if ($Result.Said -and $Result.Said['error']) { $lines += [string]$Result.Said['error'] }
+    $lines += @($Result.Error -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 5)
     if ($lines.Count -eq 0) { return }
     Say ''
     foreach ($l in $lines) { Say "    $l" }
+}
+
+# The bootloader the classic reported (C4) is one RockWheel writes or keeps,
+# not one it replaces (C7's bootloader_role)
+function Test-ClassicOurs($Said) {
+    return ([string]$Said['bootloader']).StartsWith('known:') -and $Said['bootloader_role'] -in @('writes', 'kept')
 }
 
 # The classic and its state (C1): what rwclassic find said, and its volume as
@@ -887,6 +899,7 @@ function Find-Classic {
     if ([string]$s['disk'] -notmatch '^(\\\\\.\\)?(PhysicalDrive)?\d+$') { Die "Couldn't look at the iPod. Nothing was changed." }
     $letter = ''
     if ($s['mount'] -match '^([A-Za-z]:)\\?$') { $letter = $Matches[1].ToUpperInvariant() }
+    $script:ClassicSeen = $true
     return [pscustomobject]@{ Said = $s; Disk = [string]$s['disk']; Letter = $letter }
 }
 
@@ -989,13 +1002,14 @@ function Convert-Classic($Found, $Plan) {
     $c = (Invoke-RwClassic @(, @('convert', '--disk', $Found.Disk, '--identity', $Plan.Said['identity'], '--confirm', 'ERASE')) -Elevate)[0]
     switch ($c.Code) {
         0 { }
-        2 { Show-RwClassicError $c; Die "The iPod wasn't converted. Nothing was changed." }
+        { $_ -in 1, 2, 4 } { Show-RwClassicError $c; Die "The iPod wasn't converted. Nothing was changed." }
         3 {
-            Show-RwClassicError $c
+            # converted, not seen mounted within rwclassic's wait: found again below
+            if ($c.Said['state'] -ne 'converted') { Show-RwClassicError $c }
             switch ($c.Said['state']) {
                 'restored' { Die 'Converting failed, and the iPod was put back as it was. Nothing was changed.' }
                 'unfinished' { Die "Converting stopped part way: the iPod is erased, but not yet FAT32. Run this again to do it once more; don't format it in Windows." }
-                'converted' { Die "The iPod is converted, but its new volume hasn't shown up. Unplug it, connect it again and run this again." }
+                'converted' { }
                 default { Die 'Converting failed after it began. Restore the iPod in iTunes: that erases it. Then run this again.' }
             }
         }
@@ -1013,15 +1027,17 @@ function Convert-Classic($Found, $Plan) {
 # Ejected, so that RockWheel or Apple's disk mode lets go of the disk; before
 # the update mode it has to be
 function Eject-Classic([string]$Letter, [switch]$BeforeDfu) {
-    if (-not $Letter) { return }
-    Eject-IPod $Letter
-    if (-not $BeforeDfu -or $DryRun) { return }
-    for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath "$Letter\"); $i++) { Start-Sleep -Milliseconds 250 }
-    if (Test-Path -LiteralPath "$Letter\") {
-        $why = $script:Resume
-        if (-not $why) { $why = 'Nothing was changed.' }
-        Die "Couldn't eject the iPod. Close any File Explorer window on the iPod. $why"
+    if ($Letter) {
+        Eject-IPod $Letter
+        if (-not $BeforeDfu -or $DryRun) { return }
+        for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath "$Letter\"); $i++) { Start-Sleep -Milliseconds 250 }
+        if (Test-Path -LiteralPath "$Letter\") {
+            $why = $script:Resume
+            if (-not $why) { $why = 'Nothing was changed.' }
+            Die "Couldn't eject the iPod. Close any File Explorer window on the iPod. $why"
+        }
     }
+    if ($BeforeDfu) { $script:ClassicLeft = $true }
 }
 
 function Show-DfuSteps {
@@ -1043,10 +1059,9 @@ function Show-DfuFailure([string]$Outcome, [string]$Mode) {
     Say ''
     switch ($Outcome) {
         'taken_over' {
-            Say 'Your PC took over the iPod first. A moment after an iPod enters update mode,'
-            Say "Windows loads Apple's recovery into it, and RockWheel can't use it then."
-            Say 'Nothing was changed. Hold Menu and the centre button until the iPod restarts,'
-            Say 'then try again.'
+            Say 'The iPod left its update mode before RockWheel could send to it: another program'
+            Say 'may have taken it. Nothing was changed. If iTunes is open, quit it. Then hold'
+            Say 'Menu and the centre button until the iPod restarts, and try again.'
             return $true
         }
         { $_ -in 'send_failed', 'not_run' } {
@@ -1073,6 +1088,7 @@ function Show-DfuFailure([string]$Outcome, [string]$Mode) {
             Say 'low tone, or two?'
             if ($DryRun) { return $false }
             if ((Read-Host "Type 1 or 2, or press Enter if you aren't sure") -eq '2') {
+                $script:NoResume = $true
                 Say "There's no room for it in the iPod's memory. Nothing was changed. Please report"
                 Say "this at https://github.com/$Repo/issues, with what this window says."
             } else {
@@ -1081,11 +1097,18 @@ function Show-DfuFailure([string]$Outcome, [string]$Mode) {
             return $false
         }
         'damaged' {
+            $script:NoResume = $true
             Say "The iPod's start-up memory may be damaged. Restore it in iTunes: that erases it."
             Say 'Your music comes back with a sync.'
             return $false
         }
         'no_return' {
+            if ($Mode -eq 'uninstall') {
+                Say "The iPod hasn't come back. If it starts Apple's software, RockWheel's"
+                Say 'bootloader is removed. If the screen is black, hold Menu and the centre button'
+                Say 'until the iPod restarts.'
+                return $false
+            }
             Say "The iPod hasn't come back. If its screen shows RockWheel, the bootloader is"
             Say 'installed: choose Sync on it, or set Settings > Connections > USB to Sync. If'
             Say 'the screen is black, hold Menu and the centre button until the iPod restarts.'
@@ -1112,7 +1135,9 @@ function Show-DfuFailure([string]$Outcome, [string]$Mode) {
 # rwclassic watches for the iPod in update mode, sends the image the moment it
 # appears and watches it restart (C3); its lines, read as it writes them, say
 # how far it is. With an administrator's permission, asked before the steps.
-# Up to 3 tries in a run.
+# Up to 3 tries in a run. It takes an iPod in update mode only after the
+# classic's disk was seen and left in this run (C7): here, found and then
+# ejected, which --seen tells it.
 function Invoke-ClassicDfu([string]$Mode) {
     $m = $script:Model
     if ($Mode -eq 'install') {
@@ -1126,13 +1151,20 @@ function Invoke-ClassicDfu([string]$Mode) {
         Step "The iPod's update mode"
     }
     if (Would "put the iPod into its update mode and send $(Split-Path -Leaf $image), with the steps for it") { return }
+    if (-not ($script:ClassicSeen -and $script:ClassicLeft)) {
+        $why = $script:Resume
+        if (-not $why) { $why = 'Nothing was changed.' }
+        Die "The iPod wasn't found and ejected first. $why"
+    }
     $out = Join-Path $script:Scratch 'dfu.out'
     $err = Join-Path $script:Scratch 'dfu.err'
+    $script:NoResume = $false
+    $outcome = ''
     for ($try = 1; $try -le 3; $try++) {
         Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue
         Say 'Windows will ask for permission to use the iPod''s update mode.'
         $line = '/d /c ""' + $script:RwClassic + '" "dfu" "--' + $Mode + '" "' + $image + '" "--sha256" "' + $sha +
-            '" "--timeout" "180" > "' + $out + '" 2> "' + $err + '""'
+            '" "--timeout" "180" "--seen" > "' + $out + '" 2> "' + $err + '""'
         try {
             $p = Start-Process -FilePath 'cmd.exe' -ArgumentList $line -Verb RunAs -PassThru -WindowStyle Hidden
         } catch {
@@ -1184,12 +1216,21 @@ function Invoke-ClassicDfu([string]$Mode) {
             return
         }
         if ($code -eq 5 -and -not $outcome) { $outcome = 'permission' }
-        if (-not $outcome) { Show-RwClassicError ([pscustomobject]@{ Error = [string](Get-Content -LiteralPath $err -Raw -ErrorAction SilentlyContinue) }) }
+        if (-not $outcome) {
+            Show-RwClassicError ([pscustomobject]@{ Said = (Read-RwClassicLines $out); Error = [string](Get-Content -LiteralPath $err -Raw -ErrorAction SilentlyContinue) })
+        }
         if (-not (Show-DfuFailure $outcome $Mode)) { break }
         if ($try -ge 3) { break }
         if ((Read-Host 'Press Enter to try again, or type q to stop') -eq 'q') { break }
     }
-    if ($Mode -eq 'install') { Die "RockWheel's bootloader isn't installed. $($script:Resume)" }
+    if ($outcome -eq 'no_return') {
+        if ($Mode -eq 'install') { Die "Nothing more to do if the iPod shows RockWheel; otherwise run this again with -Bootloader." }
+        Die "Nothing more to do if the iPod starts Apple's software; otherwise run this again with -Uninstall."
+    }
+    if ($Mode -eq 'install') {
+        if ($script:NoResume) { Die "RockWheel's bootloader isn't installed." }
+        Die "RockWheel's bootloader isn't installed. $($script:Resume)"
+    }
     Die "RockWheel's bootloader wasn't removed."
 }
 
@@ -1279,25 +1320,32 @@ function Invoke-Classic {
     if (-not $erase -and -not $root) {
         Die "The iPod's music volume isn't in File Explorer. Unplug the iPod, connect it again and run this again. Nothing was changed."
     }
-    $known = ([string]$s['bootloader']).StartsWith('known:')
+    # §1.4's table (C1). A bootloader the report names as ours proves itself
+    # only where RockWheel runs (P); in Apple's disk mode the report may be
+    # older than an Update in iTunes, so the DFU is still offered there for
+    # any other
+    $ours = Test-ClassicOurs $s
     $dfu = 'no'
     $has = "$($s['layout'])/$($s['content'])"
     if ($erase -or $has -in @('apple_fat/none', 'apple_fat/other_model', 'physical/rockbox')) {
         $dfu = 'yes'
     } elseif ($has -eq 'apple_fat/rockbox') {
         $dfu = 'ask'
-    } elseif ($has -eq 'physical/rockwheel') {
-        if (-not $known) { $dfu = 'ask' }
+    } elseif ($has -in @('apple_fat/rockwheel', 'physical/rockwheel')) {
+        if (-not $ours) { $dfu = 'ask' }
     } elseif ($has -in @('physical/none', 'physical/other_model')) {
-        if (-not $known) { $dfu = 'yes' }
+        if (-not $ours) { $dfu = 'yes' }
     }
     if ($Bootloader) { $dfu = 'yes' }
     if ($dfu -eq 'ask') {
         Say ''
         if ($s['content'] -eq 'rockbox') {
             Say "Rockbox is on this iPod. RockWheel's bootloader can replace Rockbox's: it starts"
-            Say "quietly with Apple's logo, and Hold starts Apple's software."
+            Say "quietly, and Hold starts Apple's software."
             $q = "Replace it, through the iPod's update mode, after the files? [y/N]"
+        } elseif ($s['bootloader_role'] -eq 'replaced') {
+            Say "This iPod starts with a bootloader that isn't RockWheel's."
+            $q = "Install RockWheel's bootloader in its place, through the iPod's update mode, after the files? [y/N]"
         } else {
             Say "RockWheel can't tell which bootloader this iPod starts with."
             $q = "Install RockWheel's bootloader, through the iPod's update mode, after the files? [y/N]"
@@ -1344,15 +1392,23 @@ function Invoke-Classic {
     if ($dfu -eq 'no') {
         Say ''
         if ($s['content'] -eq 'rockbox') {
-            Say "Rockbox's bootloader stays, and starts RockWheel."
-        } else {
+            Say "This only updates the files. Rockbox's bootloader, if the iPod has it, starts"
+            Say "RockWheel. If the iPod starts Apple's software instead, run this again with"
+            Say '-Bootloader.'
+        } elseif ($s['view'] -eq 'window') {
+            Say "This updates the firmware files. If the iPod then starts Apple's software, run"
+            Say "this again with -Bootloader: that puts RockWheel's bootloader in."
+        } elseif ($ours) {
             Say 'The bootloader is already installed, so this only updates the firmware files.'
-            if (-not $script:Aside) { Say 'Settings, the library and play counts on the iPod are kept.' }
+        } else {
+            Say "This only updates the firmware files. To put RockWheel's bootloader in later,"
+            Say 'run this again with -Bootloader.'
         }
+        if ($s['content'] -ne 'rockbox' -and -not $script:Aside) { Say 'Settings, the library and play counts on the iPod are kept.' }
     } elseif ($s['content'] -eq 'rockbox') {
         Say ''
-        Say "RockWheel's bootloader replaces Rockbox's: it starts quietly with Apple's logo, and"
-        Say "Hold starts Apple's software."
+        Say "RockWheel's bootloader replaces Rockbox's: it starts quietly, and Hold starts"
+        Say "Apple's software."
     }
     if ($root) {
         Copy-Firmware $root
@@ -1376,7 +1432,12 @@ function Invoke-Classic {
     }
     Step 'Done'
     if ($fresh -or $dfu -eq 'yes') {
-        Say "1. Unplug the iPod. If it doesn't restart by itself, hold Menu and Select until it does."
+        # after the update mode the iPod has restarted into RockWheel by itself
+        if ($dfu -eq 'yes') {
+            Say '1. Unplug the iPod.'
+        } else {
+            Say "1. Unplug the iPod. If it doesn't restart by itself, hold Menu and Select until it does."
+        }
         Say '2. Connect it again. It appears in iTunes as an iPod: sync your music from there.'
         Say "   Don't choose Update or Restore in iTunes: Update removes RockWheel's"
         Say '   bootloader, and Restore erases the iPod.'

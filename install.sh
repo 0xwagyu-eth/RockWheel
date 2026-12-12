@@ -54,9 +54,15 @@ GAMES=""
 FROM=""
 WORK=""
 DISK=""
-# An iPod classic, and its music volume as rwclassic found it
+# An iPod classic, and its music volume as rwclassic found it; its disk found
+# and then ejected in this run, before the update mode
 CLASSIC=0
 CLASSIC_MOUNT=""
+CLASSIC_SEEN=0
+CLASSIC_LEFT=0
+# the last update mode's outcome; NO_RESUME after one a rerun can't mend
+DFU_OUTCOME=""
+NO_RESUME=0
 # read_directory's error after a write (add_bootloader)
 DIR_FAIL=""
 
@@ -1057,7 +1063,8 @@ fetch_rwclassic() {
 # The keys rwclassic prints (C7), one key=value a line, the value to the end
 # of its line
 CLASSIC_KEYS="disk usb view layout block bytes fat_offset fat_bytes mount window_offset
-    content target version bootloader family latest ok identity state outcome returned seconds"
+    content target version bootloader bootloader_role family latest ok identity state
+    outcome returned seconds error"
 
 # Its output as <prefix>_<key>, for the keys above only; the others empty
 classic_values() {  # <prefix> <output>
@@ -1070,11 +1077,25 @@ classic_values() {  # <prefix> <output>
     done <<< "$2"
 }
 
-# What rwclassic said on a failure: its last lines
-classic_said() {
-    [ -s "$SCRATCH/err" ] || return 0
+# What rwclassic said on a failure: its error= line, then the last lines of
+# what it wrote to stderr
+classic_said() {  # [prefix of its values]
+    local v="${1:-NONE}_error" e=""
+    [ -n "${1:-}" ] && e=${!v:-}
+    [ -n "$e" ] || [ -s "$SCRATCH/err" ] || return 0
     printf '\n' >&2
-    grep -v '^[[:space:]]*$' "$SCRATCH/err" | tail -5 | sed 's/^/    /' >&2
+    [ -n "$e" ] && printf '    %s\n' "$e" >&2
+    [ -s "$SCRATCH/err" ] && grep -v '^[[:space:]]*$' "$SCRATCH/err" | tail -5 | sed 's/^/    /' >&2
+    return 0
+}
+
+# The bootloader the classic reported (C4) is one RockWheel writes or keeps,
+# not one it replaces (C7's bootloader_role)
+classic_ours() {
+    case "$FIND_bootloader/$FIND_bootloader_role" in
+        known:*/writes|known:*/kept) return 0 ;;
+    esac
+    return 1
 }
 
 # sudo's password, asked once, saying what it is for
@@ -1087,12 +1108,15 @@ classic_sudo() {  # <what for>
     esac
 }
 
-# The classic and its state (C1), into FIND_<key>, DISK and CLASSIC_MOUNT
+# The classic and its state (C1), into FIND_<key>, DISK and CLASSIC_MOUNT.
+# CLASSIC_SEEN: its disk was found in this run, which rwclassic dfu --seen
+# stands for (C7)
 classic_find() {
     local out code
     while :; do
         out=$("$RWCLASSIC" find 2>"$SCRATCH/err")
         code=$?
+        classic_values FIND "$out"
         case $code in
             0) break ;;
             4) say "No iPod classic found to install on, or more than one. Leave only the one"
@@ -1101,18 +1125,47 @@ classic_find() {
                [ "$REPLY" = "q" ] && die "Stopped. Nothing was changed." ;;
             5) die "No permission to look at the iPod's disk. Nothing was changed." ;;
             6) die "Couldn't read the iPod's disk. Unplug it, connect it again and run this again. Nothing was changed." ;;
-            *) classic_said; die "Couldn't look at the iPod. Nothing was changed." ;;
+            *) classic_said FIND; die "Couldn't look at the iPod. Nothing was changed." ;;
         esac
     done
-    classic_values FIND "$out"
     DISK=${FIND_disk#/dev/}
     CLASSIC_MOUNT=$FIND_mount
-    # a whole disk's name, as diskutil and the kernel give it
+    classic_disk_ok || die "Couldn't look at the iPod. Nothing was changed."
+    CLASSIC_SEEN=1
+}
+
+# DISK is a whole disk's name, as diskutil and the kernel give it
+classic_disk_ok() {
     case $OS/$DISK in
-        mac/disk[0-9]|mac/disk[0-9][0-9]|mac/disk[0-9][0-9][0-9]) ;;
-        linux/[a-z]*) case "$DISK" in *[!a-z0-9]*) die "Couldn't look at the iPod. Nothing was changed." ;; esac ;;
-        *) die "Couldn't look at the iPod. Nothing was changed." ;;
+        mac/disk[0-9]|mac/disk[0-9][0-9]|mac/disk[0-9][0-9][0-9]) return 0 ;;
+        linux/[a-z]*) case "$DISK" in *[!a-z0-9]*) return 1 ;; esac; return 0 ;;
     esac
+    return 1
+}
+
+# On Linux without automount, the classic's FAT32 mounted through udisks as the
+# Video's is (mount_linux), then found again. The partition is chosen by what
+# it is, FAT (lsblk's FSTYPE) and starting at find's fat_offset (sysfs' start,
+# in 512-byte units), never by its number: in the whole disk's view partition 2
+# is Apple's firmware area. 0 once the volume is mounted.
+classic_fat_mount() {
+    local p name start dev="" n=0
+    [ "$OS" = linux ] && [ -z "$CLASSIC_MOUNT" ] || return 1
+    case "$FIND_layout" in apple_fat|physical) ;; *) return 1 ;; esac
+    case "$FIND_fat_offset" in ''|*[!0-9]*) return 1 ;; esac
+    command -v udisksctl >/dev/null 2>&1 || return 1
+    for p in /sys/block/"$DISK"/"$DISK"*; do
+        [ -f "$p/partition" ] || continue
+        name=${p##*/} start=$(cat "$p/start" 2>/dev/null)
+        case "$start" in ''|*[!0-9]*) continue ;; esac
+        [ "$((start * 512))" = "$FIND_fat_offset" ] || continue
+        [ "$(lsblk -n -o FSTYPE "/dev/$name" 2>/dev/null)" = vfat ] || continue
+        dev=/dev/$name n=$((n + 1))
+    done
+    [ "$n" = 1 ] || return 1
+    udisksctl mount -b "$dev" >/dev/null 2>&1 || return 1
+    classic_find
+    [ -n "$CLASSIC_MOUNT" ]
 }
 
 # Apple's description of the iPod is whole, as the firmware serves it to Finder
@@ -1148,9 +1201,11 @@ classic_describe() {  # [gate]
     code=$?
     classic_values DESC "$out"
     [ "${1:-}" = gate ] || return 0
+    # ok= comes whenever a description was read, also one describe won't write
+    # as the iPod's (exit 2, C7)
     case "$code/$DESC_ok" in
-        0/yes) return 0 ;;
-        0/old) case $OS in
+        0/yes|2/yes) return 0 ;;
+        0/old|2/old) case $OS in
                    mac)   die "This iPod has Apple's software $DESC_version, and RockWheel needs $DESC_latest. Update it before RockWheel goes on: an Update in Finder afterwards removes RockWheel's bootloader. Select the iPod in Finder and click Update, not Restore: Update keeps your music. Then run this again. Nothing was changed." ;;
                    linux) die "This iPod has Apple's software $DESC_version, and RockWheel needs $DESC_latest. Update it before RockWheel goes on: an Update afterwards removes RockWheel's bootloader. Update it with Finder on a Mac or iTunes on Windows (Update, not Restore: Update keeps your music), then run this again. Nothing was changed." ;;
                esac ;;
@@ -1219,7 +1274,7 @@ classic_convert() {
     code=$?
     classic_values PLAN "$out"
     if [ "$code" != 0 ] || [ -z "$PLAN_identity" ]; then
-        classic_said
+        classic_said PLAN
         die "RockWheel can't convert this iPod. Nothing was changed."
     fi
     [ "$DRY_RUN" = 1 ] || confirm_erase
@@ -1234,19 +1289,24 @@ classic_convert() {
     classic_values CONV "$out"
     case $code in
         0) ;;
-        2) classic_said; die "The iPod wasn't converted. Nothing was changed." ;;
-        3) classic_said
+        1|2|4) classic_said CONV; die "The iPod wasn't converted. Nothing was changed." ;;
+        3) [ "$CONV_state" = converted ] || classic_said CONV
            case "$CONV_state" in
                restored)   die "Converting failed, and the iPod was put back as it was. Nothing was changed." ;;
                unfinished) die "Converting stopped part way: the iPod is erased, but not yet FAT32. Run this again to do it once more." ;;
-               converted)  die "The iPod is converted, but its new volume hasn't shown up. Unplug it, connect it again and run this again." ;;
+               converted)  # not seen mounted within rwclassic's wait: once more, as below
+                           classic_find
+                           classic_fat_mount
+                           [ "$FIND_layout" = apple_fat ] && [ -n "$CLASSIC_MOUNT" ] && return 0
+                           die "The iPod is converted, but its new volume hasn't shown up. Unplug it, connect it again and run this again." ;;
                *)          die "Converting failed after it began. Restore the iPod in $RESTORE_IN: that erases it. Then run this again." ;;
            esac ;;
         5) die "No permission to write the iPod's disk. Nothing was changed." ;;
         6) die "Couldn't read the iPod's disk. Nothing was changed." ;;
-        *) classic_said; die "Converting failed." ;;
+        *) classic_said CONV; die "Converting failed." ;;
     esac
     classic_find
+    classic_fat_mount
     [ "$FIND_layout" = apple_fat ] && [ -n "$CLASSIC_MOUNT" ] \
         || die "The iPod is converted, but its new volume hasn't shown up. Unplug it, connect it again and run this again."
 }
@@ -1260,10 +1320,13 @@ classic_eject() {  # [dfu]
     would "eject the iPod" && return
     sync
     case $OS in
-        mac)   diskutil eject "/dev/$DISK" >/dev/null 2>&1 && return ;;
+        mac)   if diskutil eject "/dev/$DISK" >/dev/null 2>&1; then
+                   [ "${1:-}" = dfu ] && CLASSIC_LEFT=1
+                   return
+               fi ;;
         linux) [ -n "$CLASSIC_MOUNT" ] && dev=$(findmnt -n -o SOURCE --mountpoint "$CLASSIC_MOUNT" 2>/dev/null | head -1)
                if [ -z "$dev" ] || udisksctl unmount -b "$dev" >/dev/null 2>&1 || sudo umount "$dev" 2>/dev/null; then
-                   [ "${1:-}" = dfu ] && return
+                   [ "${1:-}" = dfu ] && { CLASSIC_LEFT=1; return; }
                    (udisksctl power-off -b "/dev/$DISK"; exit $?) >/dev/null 2>&1 && return
                    sudo eject "/dev/$DISK" 2>/dev/null && return
                fi ;;
@@ -1327,14 +1390,20 @@ dfu_failed() {  # <outcome> <install|uninstall>
             [ "$DRY_RUN" = 1 ] && return 1
             ask "Type 1 or 2, or press Return if you aren't sure:"
             if [ "$REPLY" = 2 ]; then
+                NO_RESUME=1
                 say "There's no room for it in the iPod's memory. Nothing was changed. Please report"
                 say "this at https://github.com/$REPO/issues, with what this window says."
             else
                 say "Nothing was changed."
             fi ;;
         damaged/*)
+            NO_RESUME=1
             say "The iPod's start-up memory may be damaged. Restore it in $RESTORE_IN: that"
             say "erases it. Your music comes back with a sync." ;;
+        no_return/uninstall)
+            say "The iPod hasn't come back. If it starts Apple's software, RockWheel's"
+            say "bootloader is removed. If the screen is black, hold Menu and the centre button"
+            say "until the iPod restarts." ;;
         no_return/*)
             say "The iPod hasn't come back. If its screen shows RockWheel, the bootloader is"
             say "installed: choose Sync on it, or set Settings > Connections > USB to Sync. If"
@@ -1343,15 +1412,16 @@ dfu_failed() {  # <outcome> <install|uninstall>
             say "RockWheel wasn't allowed to use the iPod's update mode. Nothing was changed." ;;
         wrong_image/*)
             say "The file to send isn't the one this installer expects. Nothing was changed." ;;
-        *)  classic_said
-            say "The iPod's update mode didn't finish." ;;
+        *)  say "The iPod's update mode didn't finish." ;;
     esac
     return 1
 }
 
 # rwclassic watches for the iPod in update mode, sends the image the moment it
 # appears and watches it restart (C3); its lines say how far it is. As root on
-# Linux, whose USB devices only root may open. Up to 3 tries in a run.
+# Linux, whose USB devices only root may open. Up to 3 tries in a run. It takes
+# an iPod in update mode only after the classic's disk was seen and left in
+# this run (C7): here, found and then ejected, which --seen tells it.
 classic_dfu() {  # install|uninstall
     local image sha tries=0 line code outcome let_go
     case $1 in
@@ -1362,10 +1432,12 @@ classic_dfu() {  # install|uninstall
                    step "The iPod's update mode" ;;
     esac
     would "put the iPod into its update mode and send ${image##*/}, with the steps for it" && return
+    [ "$CLASSIC_SEEN" = 1 ] && [ "$CLASSIC_LEFT" = 1 ] \
+        || die "The iPod wasn't found and ejected first. ${RESUME:-Nothing was changed.}"
     [ "$OS" = linux ] && classic_sudo "to use the iPod's update mode"
     while [ $tries -lt 3 ]; do
         tries=$((tries + 1))
-        outcome="" code="" let_go=0
+        outcome="" code="" let_go=0 DFU_error=""
         while IFS= read -r line; do
             case "$line" in
                 waiting=1)
@@ -1384,14 +1456,16 @@ classic_dfu() {  # install|uninstall
                     say "The iPod is restarting." ;;
                 outcome=*)
                     outcome=${line#outcome=} ;;
+                error=*)
+                    DFU_error=${line#error=} ;;
                 rwclassic-exit=*)
                     code=${line#rwclassic-exit=} ;;
             esac
         done < <(
             if [ "$OS" = linux ]; then
-                sudo "$RWCLASSIC" dfu "--$1" "$image" --sha256 "$sha" --timeout 180 2>"$SCRATCH/err"
+                sudo "$RWCLASSIC" dfu "--$1" "$image" --sha256 "$sha" --timeout 180 --seen 2>"$SCRATCH/err"
             else
-                "$RWCLASSIC" dfu "--$1" "$image" --sha256 "$sha" --timeout 180 2>"$SCRATCH/err"
+                "$RWCLASSIC" dfu "--$1" "$image" --sha256 "$sha" --timeout 180 --seen 2>"$SCRATCH/err"
             fi
             printf '\nrwclassic-exit=%s\n' "$?")
         if [ "$code" = 0 ]; then
@@ -1407,14 +1481,23 @@ classic_dfu() {  # install|uninstall
             esac
         fi
         [ "$code" = 5 ] && [ -z "$outcome" ] && outcome=permission
+        [ -z "$outcome" ] && classic_said DFU
+        DFU_OUTCOME=$outcome
         dfu_failed "$outcome" "$1" || break
         [ $tries -lt 3 ] || break
         ask "Press Return to try again, or type q to stop:"
         [ "$REPLY" = "q" ] && break
     done
-    case $1 in
-        install)   die "RockWheel's bootloader isn't installed.${RESUME:+ $RESUME}" ;;
-        uninstall) die "RockWheel's bootloader wasn't removed." ;;
+    case "$1/$DFU_OUTCOME" in
+        install/no_return)
+            die "Nothing more to do if the iPod shows RockWheel; otherwise run this again with --bootloader at the end." ;;
+        uninstall/no_return)
+            die "Nothing more to do if the iPod starts Apple's software; otherwise run this again with --uninstall at the end." ;;
+        install/*)
+            [ "$NO_RESUME" = 1 ] && die "RockWheel's bootloader isn't installed."
+            die "RockWheel's bootloader isn't installed.${RESUME:+ $RESUME}" ;;
+        uninstall/*)
+            die "RockWheel's bootloader wasn't removed." ;;
     esac
 }
 
@@ -1431,7 +1514,7 @@ classic_eject_again() {
     classic_values FIND "$out"
     DISK=${FIND_disk#/dev/}
     CLASSIC_MOUNT=$FIND_mount
-    [ -n "$DISK" ] && classic_eject
+    classic_disk_ok && classic_eject
 }
 
 # The classic's uninstall image, from the release or --from, checked
@@ -1486,6 +1569,7 @@ classic_main() {
     fetch_rwclassic
     step "Looking for the iPod"
     classic_find
+    classic_fat_mount
     say "Found /dev/$DISK."
     if [ "$FIND_view" = window ]; then
         say "Model: iPod classic, in Apple's disk mode."
@@ -1502,29 +1586,39 @@ classic_main() {
         return
     fi
 
-    case "$FIND_view/$FIND_layout" in
-        window/mac|window/misplaced_fat|window/unfinished) erase=1 ;;
-        window/apple_fat|physical/physical) ;;
-        *) die "This iPod's disk isn't laid out the way Apple or RockWheel lays it out, so RockWheel leaves it alone. Restore it in $RESTORE_IN: that erases it. Then run this again. Nothing was changed." ;;
-    esac
-    if [ "$erase" = 0 ] && [ "$FIND_content" = no_volume ]; then
-        [ "$FIND_view" = physical ] \
-            && die "This iPod's music volume can't be used, and RockWheel formats it only in Apple's disk mode. Turn the iPod off (hold Play). Turn it on and at once hold Select and Play until the disk mode screen appears. Then connect it and run this again. Nothing was changed."
-        die "The iPod's music volume isn't mounted. Unplug the iPod, connect it again and run this again. Nothing was changed."
-    fi
-    case "$FIND_layout/$FIND_content" in
-        mac/*|misplaced_fat/*|unfinished/*|apple_fat/none|apple_fat/other_model|physical/rockbox) dfu=1 ;;
-        apple_fat/rockbox) dfu=ask ;;
-        physical/rockwheel) case "$FIND_bootloader" in known:*) ;; *) dfu=ask ;; esac ;;
-        physical/none|physical/other_model) case "$FIND_bootloader" in known:*) ;; *) dfu=1 ;; esac ;;
+    # §1.4's table (C1): erase, and dfu 1, ask or 0. A bootloader the report
+    # names as ours proves itself only where RockWheel runs (P); in Apple's
+    # disk mode the report may be older than an Update in Finder, so the DFU is
+    # still offered there for any other
+    case "$FIND_view/$FIND_layout/$FIND_content" in
+        window/mac/*|window/misplaced_fat/*|window/unfinished/*)
+            erase=1 dfu=1 ;;
+        window/apple_fat/none|window/apple_fat/other_model)
+            dfu=1 ;;
+        window/apple_fat/rockwheel|physical/physical/rockwheel)
+            classic_ours || dfu=ask ;;
+        window/apple_fat/rockbox)
+            dfu=ask ;;
+        physical/physical/rockbox)
+            dfu=1 ;;
+        physical/physical/none|physical/physical/other_model)
+            classic_ours || dfu=1 ;;
+        physical/physical/no_volume)
+            die "This iPod's music volume can't be used, and RockWheel formats it only in Apple's disk mode. Turn the iPod off (hold Play). Turn it on and at once hold Select and Play until the disk mode screen appears. Then connect it and run this again. Nothing was changed." ;;
+        window/apple_fat/no_volume)
+            die "The iPod's music volume isn't mounted. Unplug the iPod, connect it again and run this again. Nothing was changed." ;;
+        *)  die "This iPod's disk isn't laid out the way Apple or RockWheel lays it out, so RockWheel leaves it alone. Restore it in $RESTORE_IN: that erases it. Then run this again. Nothing was changed." ;;
     esac
     [ "$REINSTALL" = 1 ] && dfu=1
     if [ "$dfu" = ask ]; then
         say ""
         if [ "$FIND_content" = rockbox ]; then
             say "Rockbox is on this iPod. RockWheel's bootloader can replace Rockbox's: it starts"
-            say "quietly with Apple's logo, and Hold starts Apple's software."
+            say "quietly, and Hold starts Apple's software."
             q="Replace it, through the iPod's update mode, after the files? [y/N]"
+        elif [ "$FIND_bootloader_role" = replaced ]; then
+            say "This iPod starts with a bootloader that isn't RockWheel's."
+            q="Install RockWheel's bootloader in its place, through the iPod's update mode, after the files? [y/N]"
         else
             say "RockWheel can't tell which bootloader this iPod starts with."
             q="Install RockWheel's bootloader, through the iPod's update mode, after the files? [y/N]"
@@ -1560,15 +1654,24 @@ classic_main() {
     if [ "$dfu" = 0 ]; then
         say ""
         if [ "$FIND_content" = rockbox ]; then
-            say "Rockbox's bootloader stays, and starts RockWheel."
-        else
+            say "This only updates the files. Rockbox's bootloader, if the iPod has it, starts"
+            say "RockWheel. If the iPod starts Apple's software instead, run this again with"
+            say "--bootloader at the end."
+        elif [ "$FIND_view" = window ]; then
+            say "This updates the firmware files. If the iPod then starts Apple's software, run"
+            say "this again with --bootloader at the end: that puts RockWheel's bootloader in."
+        elif classic_ours; then
             say "The bootloader is already installed, so this only updates the firmware files."
-            [ "$ASIDE" = 1 ] || say "Settings, the library and play counts on the iPod are kept."
+        else
+            say "This only updates the firmware files. To put RockWheel's bootloader in later,"
+            say "run this again with --bootloader at the end."
         fi
+        [ "$FIND_content" = rockbox ] || [ "$ASIDE" = 1 ] \
+            || say "Settings, the library and play counts on the iPod are kept."
     elif [ "$FIND_content" = rockbox ]; then
         say ""
-        say "RockWheel's bootloader replaces Rockbox's: it starts quietly with Apple's logo, and"
-        say "Hold starts Apple's software."
+        say "RockWheel's bootloader replaces Rockbox's: it starts quietly, and Hold starts"
+        say "Apple's software."
     fi
     copy_firmware
     copy_games
@@ -1587,7 +1690,12 @@ classic_main() {
     fi
     step "Done"
     if [ "$FRESH" = 1 ] || [ "$dfu" = 1 ]; then
-        say "1. Unplug the iPod. If it doesn't restart by itself, hold Menu and Select until it does."
+        # after the update mode the iPod has restarted into RockWheel by itself
+        if [ "$dfu" = 1 ]; then
+            say "1. Unplug the iPod."
+        else
+            say "1. Unplug the iPod. If it doesn't restart by itself, hold Menu and Select until it does."
+        fi
         case $OS in
             mac)   say "2. Connect it again. It appears in Finder as an iPod: sync your music from there."
                    say "   Don't choose Update or Restore in Finder: Update removes RockWheel's"
