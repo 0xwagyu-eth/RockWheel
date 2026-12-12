@@ -151,7 +151,7 @@ static bool catalog_on_otg; /* the cursor was on it, and goes back there */
    Unsynced at its top; as a playlist is picked, New Playlist and New Folder;
    as a folder is, Move Here and New Folder; as the folder of something new
    is (BROWSE_PICK_PLACE), ".." below Unsynced's top, then Create Here. As
-   it's viewed, its New Playlist, New Smart Playlist and New Folder are in
+   it's viewed, its New Playlist, New Folder and New Smart Playlist are in
    the menu of a held Select, with its Sort By (tree_catalog_new()) */
 enum {
     LEAD_UNSYNCED, LEAD_NEW_PLAYLIST, LEAD_NEW_FOLDER, LEAD_MOVE_HERE,
@@ -1647,9 +1647,10 @@ void tree_select_after_reload(const char *path)
 /* one of the menus a held Select opens on a row of the list open */
 static bool sort_menu_open;
 
-/* The rows of a held Select's menu at any place of Playlists, after the
-   row's own and before Sort By: New Playlist, New Smart Playlist and New
-   Folder (smart-mix-s4b, the owner's decision, 2026-12-06) */
+/* The rows at the top of a held Select's menu at any place of Playlists,
+   before Sort By and the row's own: New Playlist, New Folder and New Smart
+   Playlist (smart-mix-s4b, the owner's decision, 2026-12-06; at the top,
+   in this order, his of 2026-12-09) */
 bool tree_catalog_makes(void)
 {
     return catalog_viewed();
@@ -1739,59 +1740,17 @@ int tree_catalog_new(int kind)
     return r;
 }
 
-/* A held Select on a folder of the catalogue the iPod may change: Rename
-   and Delete. False for USB. */
+/* A held Select on a folder of the catalogue the iPod may change: the menu
+   of a place of it (onplay_sort_menu()), titled by the folder's name as the
+   others are by their row's, its Rename and Delete under This Folder before
+   Cancel. False for USB. */
 static bool catalog_folder_menu(const char *path, const char *name)
 {
-    /* then the place's New rows and the catalogue's Sort By, Cancel last,
-       as the other menus a held Select opens, titled by the folder's name
-       as they are by their row's. Select on Sort By switches it, the menu
-       open again on it */
-    static char sort_row[64];
-    static char title[MAX_PATH];
-    MENUITEM_STRINGLIST(folder_menu, title, onplay_cancel_callback,
-                        ID2P(LANG_RENAME), ID2P(LANG_DELETE),
-                        ID2P(LANG_NEW_PLAYLIST), ID2P(LANG_SMART_NEW),
-                        ID2P(LANG_NEW_FOLDER), sort_row,
-                        ID2P(LANG_CANCEL_0));
-    char done[MAX_PATH];
-    int r = 0, choice, selected = 0;
-    strmemccpy(title, name, sizeof(title));
-    tree_catalog_new_shown();
     sort_menu_open = true;
-    do
-    {
-        snprintf(sort_row, sizeof(sort_row), "%s\t%s", str(LANG_SORT_BY),
-                 tree_sort_value());
-        choice = do_menu(&folder_menu, &selected, NULL, false);
-    }
-    while (choice == 5 && onplay_sort_next());
+    const int r = onplay_sort_menu(name, path);
     sort_menu_open = false;
-    switch (choice)
-    {
-        case 0:
-            r = ip_rename(path, done, sizeof(done));
-            if (r > 0)
-                tree_select_after_reload(done);
-            break;
-        case 1:
-            r = ip_delete(path, name);
-            break;
-        case 2:
-            r = tree_catalog_new(CATALOG_NEW_PLAYLIST);
-            break;
-        case 3:
-            r = tree_catalog_new(CATALOG_NEW_SMART);
-            break;
-        case 4:
-            r = tree_catalog_new(CATALOG_NEW_FOLDER);
-            break;
-        case MENU_ATTACHED_USB:
-            r = -1;
-            break;
-    }
     reload_dir = true;
-    return r >= 0;
+    return r != ONPLAY_MAINMENU;
 }
 #endif
 
@@ -1927,7 +1886,7 @@ static bool sort_hotkey(void)
 static bool catalog_sort_menu(const char *name)
 {
     sort_menu_open = true;
-    const int r = onplay_sort_menu(name);
+    const int r = onplay_sort_menu(name, NULL);
     sort_menu_open = false;
     return r != ONPLAY_MAINMENU;
 }
@@ -2527,9 +2486,9 @@ static int dirbrowse(void)
                 if (tc.browse->flags & BROWSE_NO_CONTEXT_MENU)
                     break;
                 /* a folder of playlists has no songs of its own for Playing Next
-                   and Add to Playlist: its menu, of one made on the iPod, has
-                   Rename and Delete; of one from the computer, Sort By alone,
-                   as the catalogue is viewed */
+                   and Add to Playlist: its menu has the New rows and Sort By,
+                   with Rename and Delete under This Folder for one made on the
+                   iPod; a computer's folder has it as the catalogue is viewed */
                 if (numentries && *tc.dirfilter == SHOW_M3U
                     && (get_valid_entry(__func__, &tc, tc.selected_item)->attr
                         & ATTR_DIRECTORY))

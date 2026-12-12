@@ -28409,3 +28409,31 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THIS_PLAYLIST
+  desc: Playlists, the menu held Select opens on a playlist: a section's name, shown on its own bar as a heading, over the playlist's own rows (Add to On-The-Go, Rename, Delete...), under New Playlist, New Folder, New Smart Playlist and Sort By, which are of the list of playlists. The playlist as LANG_NEW_PLAYLIST names it
+  user: core
+  <source>
+    *: "This Playlist"
+  </source>
+  <dest>
+    *: "Ця підбірка"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_THIS_FOLDER
+  desc: Playlists, the menu held Select opens on a folder made on the iPod: the same heading as LANG_THIS_PLAYLIST, over that folder's own rows, Rename and Delete. The folder as LANG_NEW_FOLDER names it
+  user: core
+  <source>
+    *: "This Folder"
+  </source>
+  <dest>
+    *: "Ця папка"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

@@ -144,7 +144,7 @@ void tree_sort_chosen(int value);
 /* Playlists' callback_show_item: at the catalogue's top the playlists and
    folders synced from the computer, and in Unsynced those that aren't */
 bool tree_catalog_show_item(char *name, int attr, struct tree_context *c);
-/* New Playlist, New Smart Playlist and New Folder in the menu of a held
+/* New Playlist, New Folder and New Smart Playlist in the menu of a held
    Select, at any place of Playlists: whether the list open is one; once
    they've shown, the hint of where they are no more; and one chosen, made
    where it goes, the list to be loaded again: 1 made, 0 not, also as USB

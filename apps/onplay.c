@@ -2138,10 +2138,9 @@ static char *sort_by_name(int selected_item, void *data, char *buffer,
     return buffer;
 }
 
-static int sort_by_callback(int action, const struct menu_item_ex *this_item,
-                            struct gui_synclist *this_list)
+/* where the list open has an order to choose, ending the hint as it shows */
+static int sort_by_shown(int action)
 {
-    (void)this_item; (void)this_list;
     if (action != ACTION_REQUEST_MENUITEM)
         return action;
     if (!tree_sort_setting())
@@ -2154,15 +2153,44 @@ static int sort_by_callback(int action, const struct menu_item_ex *this_item,
     return action;
 }
 
+/* last before Cancel; not in Playlists, which has it at the top
+   (catalog_sort_by_item) */
+static int sort_by_callback(int action, const struct menu_item_ex *this_item,
+                            struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+#ifdef HAVE_TAGCACHE
+    if (action == ACTION_REQUEST_MENUITEM && tree_catalog_makes())
+        return ACTION_EXIT_MENUITEM;
+#endif
+    return sort_by_shown(action);
+}
+
 /* with this flag, the menu stays open */
 MENUITEM_FUNCTION_DYNTEXT(sort_by_item, MENU_EXITAFTERTHISMENU,
                           sort_by_do, sort_by_name, NULL, NULL,
                           sort_by_callback, Icon_NOICON);
 
 #ifdef HAVE_TAGCACHE
-/* New Playlist, New Smart Playlist and New Folder, at any place of Playlists
-   (tree_catalog_makes()), before Sort By: made where tree_catalog_new()
-   puts them */
+/* and in Playlists, after the New rows, as it sorts the list of playlists,
+   not a playlist's songs */
+static int catalog_sort_by_callback(int action,
+                                    const struct menu_item_ex *this_item,
+                                    struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !tree_catalog_makes())
+        return ACTION_EXIT_MENUITEM;
+    return sort_by_shown(action);
+}
+
+MENUITEM_FUNCTION_DYNTEXT(catalog_sort_by_item, MENU_EXITAFTERTHISMENU,
+                          sort_by_do, sort_by_name, NULL, NULL,
+                          catalog_sort_by_callback, Icon_NOICON);
+
+/* New Playlist, New Folder and New Smart Playlist, at the top of the menu
+   at any place of Playlists (tree_catalog_makes()), Sort By after them: made
+   where tree_catalog_new() puts them */
 static int catalog_new_callback(int action, const struct menu_item_ex *this_item,
                                 struct gui_synclist *this_list)
 {
@@ -2203,35 +2231,118 @@ MENUITEM_FUNCTION(catalog_new_smart_item, 0, ID2P(LANG_SMART_NEW),
                   catalog_new_smart, catalog_new_callback, Icon_NOICON);
 MENUITEM_FUNCTION(catalog_new_folder_item, 0, ID2P(LANG_NEW_FOLDER),
                   catalog_new_folder, catalog_new_callback, Icon_NOICON);
+
+/* A section's name, a bar none selects, drawn as Settings' are
+   (MENUITEM_GROUP), shown as its callback says */
+#define ONPLAY_GROUP(name, str, callback)                                   \
+    static const struct menu_callback_with_desc name##_ =                  \
+        {callback, str, Icon_NOICON};                                       \
+    static const struct menu_item_ex name =                                 \
+        { MT_GROUP|MENU_HAS_DESC, { .value = 0 },                           \
+          {.callback_and_desc = & name##_}};
+
+/* In Playlists, under the New rows and Sort By, the row's own rows below a
+   heading: This Playlist over a playlist's, of which Add to On-The-Go always
+   shows (on_the_go_callback()), so that a row is under it; a folder's in
+   onplay_sort_menu()'s */
+static int this_playlist_callback(int action,
+                                  const struct menu_item_ex *this_item,
+                                  struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM
+        && !(tree_catalog_makes() && selected_file.path
+             && (selected_file.attr & FILE_ATTR_MASK) == FILE_ATTR_M3U))
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+ONPLAY_GROUP(this_playlist_group, ID2P(LANG_THIS_PLAYLIST),
+             this_playlist_callback);
+
+/* and This Folder over the Rename and Delete of a folder made on the iPod,
+   the folder onplay_sort_menu() was given */
+static const char *menu_folder, *menu_folder_name;
+
+static int this_folder_callback(int action,
+                                const struct menu_item_ex *this_item,
+                                struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM
+        && !(menu_folder && tree_catalog_makes()))
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+ONPLAY_GROUP(this_folder_group, ID2P(LANG_THIS_FOLDER), this_folder_callback);
+
+static int folder_rename(void)
+{
+    char done[MAX_PATH];
+    const int r = ip_rename(menu_folder, done, sizeof(done));
+    ipod_playlist_done(r, done);
+    return 0;
+}
+
+static int folder_delete(void)
+{
+    ipod_playlist_done(ip_delete(menu_folder, menu_folder_name), NULL);
+    return 0;
+}
+
+MENUITEM_FUNCTION(folder_rename_item, 0, ID2P(LANG_RENAME),
+                  folder_rename, this_folder_callback, Icon_NOICON);
+MENUITEM_FUNCTION(folder_delete_item, 0, ID2P(LANG_DELETE),
+                  folder_delete, this_folder_callback, Icon_NOICON);
 #endif
 
 /* and the menu of a row with no other, as the catalogue's Unsynced, or of a
    place of it with no rows: its New rows, Sort By and Cancel, by the row's
-   name or the place's */
+   name or the place's; of a folder made on the iPod, its own rows before
+   Cancel */
 static char sort_menu_title[MAX_PATH];
 MAKE_ONPLAYMENU(sort_onplay_menu, sort_menu_title, onplay_cancel_callback,
                 Icon_NOICON,
 #ifdef HAVE_TAGCACHE
-                &catalog_new_playlist_item, &catalog_new_smart_item,
-                &catalog_new_folder_item,
+                &catalog_new_playlist_item, &catalog_new_folder_item,
+                &catalog_new_smart_item, &catalog_sort_by_item,
+                &this_folder_group, &folder_rename_item, &folder_delete_item,
+#else
+                &sort_by_item,
 #endif
-                &sort_by_item, &cancel_item);
+                &cancel_item);
 
-int onplay_sort_menu(const char *title)
+int onplay_sort_menu(const char *title, const char *folder)
 {
     onplay_result = ONPLAY_OK;
     strmemccpy(sort_menu_title, title, sizeof(sort_menu_title));
-    if (do_menu(&sort_onplay_menu, NULL, NULL, false) == MENU_ATTACHED_USB)
+#ifdef HAVE_TAGCACHE
+    menu_folder = folder;
+    menu_folder_name = title;
+#else
+    (void)folder;
+#endif
+    const int r = do_menu(&sort_onplay_menu, NULL, NULL, false);
+#ifdef HAVE_TAGCACHE
+    menu_folder = menu_folder_name = NULL;
+#endif
+    if (r == MENU_ATTACHED_USB)
         return ONPLAY_MAINMENU;
     return onplay_result;
 }
 
 MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
            onplaymenu_callback, Icon_file_view_menu,
+#ifdef HAVE_TAGCACHE
+           /* in Playlists first, as they're of the list of playlists */
+           &catalog_new_playlist_item, &catalog_new_folder_item,
+           &catalog_new_smart_item, &catalog_sort_by_item,
+           &this_playlist_group,
+#endif
            /* no Add to Playlist, as on a stock iPod: it picked any playlist,
               those of the library too, which the next sync writes again, and
               named a new one by its path with the keyboard; On-The-Go goes to
-              the Mac instead. Play Next and Play Last first, a Select away. */
+              the Mac instead. Play Next and Play Last first of the row's own,
+              a Select away outside Playlists. */
            &i_first_pl_item, &i_last_pl_item,
 #ifdef HAVE_TAGCACHE
            &episode_start_over_item, &book_start_over_item,
@@ -2258,12 +2369,7 @@ MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
            &set_backdrop_item,
 #endif
            &add_to_faves_item, &set_as_dir_menu,
-#ifdef HAVE_TAGCACHE
-           /* in Playlists, after the row's own */
-           &catalog_new_playlist_item, &catalog_new_smart_item,
-           &catalog_new_folder_item,
-#endif
-           /* the list's order, last before Cancel */
+           /* the list's order, last before Cancel, outside Playlists */
            &sort_by_item,
            &cancel_item,
          );
