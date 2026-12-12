@@ -124,13 +124,13 @@ If an installation fails, please open an issue with the script's output, or with
 Both scripts also install on the iPod classic, with the same command. In place of `ipodpatcher`, they download `rwclassic`, a small program made from the RockWheel app's code, and check it against the release's checksums.
 
 1. The script finds the iPod and reads how its disk is laid out.
-2. Before it writes a bootloader or erases anything, it reads Apple's software version from the iPod. It needs Apple's latest for the iPod's generation. Update Apple's software in Finder or iTunes first, because an Update afterwards removes RockWheel's bootloader.
+2. In Apple's disk mode, before it writes a bootloader or erases anything, it reads Apple's software version from the iPod. It needs Apple's latest for the iPod's generation. When the iPod is connected while it runs RockWheel or Rockbox, the version can't be read, and the script doesn't check it. Either way, update Apple's software in Finder or iTunes first, because an Update afterwards removes RockWheel's bootloader.
 3. If the iPod is Mac-formatted, the script converts it to FAT32 on a Mac, on Linux and on Windows, but only after you type `ERASE`. This erases the iPod.
 4. It copies the firmware. In Apple's disk mode, it also saves the description that Finder and iTunes read for the iPod's model, if it isn't there yet.
 5. It ejects the iPod and installs the bootloader through the iPod's update mode. It shows the steps: slide the Hold switch on and off, then hold Menu and the centre button until the iPod restarts and its screen stays black. It sends the bootloader when the iPod appears in update mode, and tries up to three times.
 6. It waits for the iPod to start and ejects it.
 
-An iPod classic that already starts RockWheel only has its files updated. Over Rockbox, RockWheel's bootloader replaces Rockbox's; when the iPod is in Apple's disk mode, the script asks first. macOS asks for your password only to convert the iPod. Linux asks for your password, and Windows for administrator permission, to read Apple's software version, to convert the iPod and to install the bootloader. On Windows, the update mode needs iTunes from Apple's website.
+An iPod classic that already starts RockWheel only has its files updated. If the script can't tell that the iPod starts RockWheel's bootloader, it asks whether to install it. In Apple's disk mode, it goes by what RockWheel last reported. Over Rockbox, RockWheel's bootloader replaces Rockbox's; when the iPod is in Apple's disk mode, the script asks first. macOS asks for your password only to convert the iPod. Linux asks for your password, and Windows for administrator permission, to read Apple's software version, to convert the iPod and to install the bootloader. On Windows, install iTunes from Apple's website before you start. The update mode hasn't been tried on Windows yet.
 
 If an Update in Finder or iTunes removed the bootloader, the iPod starts Apple's software. To install the bootloader again, run the install command with `--bootloader` at the end, or `-Bootloader` on Windows.
 
@@ -219,7 +219,7 @@ Users have installed RockWheel this way. If these steps don't work for you, plea
 
 ## Removing RockWheel
 
-The app doesn't remove RockWheel. Use a script:
+In the app, choose **Remove RockWheel…** under the main button. It removes the bootloader and leaves your music and RockWheel's folder on the iPod. A script does the same:
 
 - **Mac or Linux, any iPod:** run the install command with `--uninstall` at the end.
 - **Windows, any iPod:** run the second form under [script options](#script-options), with `-Uninstall`.
