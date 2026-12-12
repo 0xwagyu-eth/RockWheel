@@ -1335,6 +1335,7 @@ void settings_apply(bool read_disk)
 
     dsp_dither_enable(global_settings.dithering_enabled);
     surround_apply();
+    tape_apply();
 #ifdef HAVE_CAR_SETTING
     /* the effects left out or not as the output and Effects in Car have it */
     car_effects_follow();

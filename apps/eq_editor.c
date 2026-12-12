@@ -715,8 +715,9 @@ static int next_gain(int g, int dir)
    whose next get_action() puts them on (GUI_EVENT_ACTIONUPDATE), in its
    thread, as the codec's register can't be written from the tick. A makeup set
    directly (eq_makeup_now()) drops them. Each carries Crossfeed Delay's too,
-   whose precut takes what the EQ's leaves (crossfeed_delay_precut()): Surround's
-   and the delay's makeup then (dsp_makeup_value()), or -1 once one set directly
+   whose precut takes what the EQ's leaves (crossfeed_delay_precut()): Surround's,
+   Analog Effect's and the delay's makeup then (dsp_makeup_value()), or -1 once
+   one set directly
    (dsp_makeup_apply()) is newer. */
 #define MAKEUPS 16
 static struct { int value; int dsp; unsigned long mark; } makeups[MAKEUPS];

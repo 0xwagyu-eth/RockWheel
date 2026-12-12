@@ -864,10 +864,11 @@ static int32_t getlang_unit_0_is_off(int value, int unit)
         return TALK_ID(value,unit);
 }
 
-/* Surround's and Crossfeed Delay's precuts, made up on the analog volume */
+/* Surround's, Crossfeed Delay's and Tape's precuts, made up on the analog
+   volume */
 int dsp_makeup_value(void)
 {
-    return dsp_surround_precut() + dsp_crossfeed_precut();
+    return dsp_surround_precut() + dsp_crossfeed_precut() + dsp_tape_precut();
 }
 
 void dsp_makeup_apply(void)
@@ -949,6 +950,12 @@ void surround_apply(void)
     dsp_makeup_apply();
 }
 
+void tape_apply(void)
+{
+    dsp_tape_enable(global_settings.tape_kind);
+    dsp_makeup_apply();
+}
+
 /* each level heard at once as it's chosen, the row changing in place, with
    Crossfeed Delay's precut and its makeup, made while the music is paused */
 static void crossfeed_changed(int value)
@@ -974,6 +981,13 @@ static void surround_changed(int value)
 {
     (void)value;
     dsp_change_heard_now(surround_apply);
+}
+
+/* the same: each kind heard at once, from the place heard */
+static void tape_changed(int value)
+{
+    (void)value;
+    dsp_change_heard_now(tape_apply);
 }
 
 #ifdef HAVE_CAR_SETTING
@@ -2718,6 +2732,17 @@ const struct settings_list settings[] = {
                    "surround", "off,light,medium,strong", surround_changed, 4,
                    ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
                    ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
+    /* Analog Effect, by kinds (enum tape_kind): the sound of a tape or a
+       record played back. Its config.cfg name is "tape", from when the
+       setting was Tape, and its values keep their names. Five values open
+       a list: the wheel moves the choice only, Select applies a new one,
+       once, as for Pitch, since each change stops and seeks the music */
+    CHOICE_SETTING(F_SOUNDSETTING|F_TEMPVAR|F_CB_ON_SELECT_ONLY|
+                   F_CB_ONLY_IF_CHANGED, tape_kind, LANG_ANALOG_EFFECT, 0,
+                   "tape", "off,cassette,reel,worn,vinyl", tape_changed, 5,
+                   ID2P(LANG_OFF), ID2P(LANG_CASSETTE_TAPE),
+                   ID2P(LANG_REEL_TAPE), ID2P(LANG_WORN_TAPE),
+                   ID2P(LANG_VINYL)),
 #ifdef HAVE_CAR_SETTING
     /* Effects in Car, last in Settings > Connections: whether a car's USB
        audio gets the EQ and the effects (car_effects_follow()) */

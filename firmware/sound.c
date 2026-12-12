@@ -312,9 +312,9 @@ static void write_prescaled_volume(void)
     audiohw_set_volume(volume);
 #else /* Stereo volume */
     /* The software EQ's precut keeps its boosts from clipping, Surround's
-       its wider side and Crossfeed Delay's its comb: the analog volume makes
-       up for them as far as it goes, so that a preset or an effect is no
-       quieter than none */
+       its wider side, Crossfeed Delay's its comb and Tape's its head bump
+       and curve: the analog volume makes up for them as far as it goes, so
+       that a preset or an effect is no quieter than none */
     if (volume > minvol)
         volume = MIN(volume + sound_prescaler.eq_makeup
                      + sound_prescaler.dsp_makeup,

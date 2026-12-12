@@ -213,17 +213,18 @@ bool dsp_get_light(void)
 
 /* The effects that shape the sound for the listener's own headphones, and
    their precuts: the EQ (its presets and AutoEq's are its bands), Crossfeed
-   and Crossfeed Delay (one stage), Surround, PBE (its precut is its own)
-   and the compressor, which a .cfg alone can turn on, and AFR, which
+   and Crossfeed Delay (one stage), Surround, Tape, PBE (its precut is its
+   own) and the compressor, which a .cfg alone can turn on, and AFR, which
    settings_apply() keeps off. Kept: Sound Check (the PGA's ReplayGain),
    pitch and speed, the resampler, the dither, and the channel mode, whose
    Mono and Swap are chosen for the listener's ears or the wiring, as a
    stock iPod's Mono Audio is on every output. */
 #define EFFECT_STAGES (BIT_N(DSP_PROC_CROSSFEED) | BIT_N(DSP_PROC_EQUALIZER) | \
                        BIT_N(DSP_PROC_PBE) | BIT_N(DSP_PROC_AFR) | \
-                       BIT_N(DSP_PROC_SURROUND) | BIT_N(DSP_PROC_COMPRESSOR))
+                       BIT_N(DSP_PROC_SURROUND) | BIT_N(DSP_PROC_TAPE) | \
+                       BIT_N(DSP_PROC_COMPRESSOR))
 #define EFFECT_GAINS (BIT_N(PGA_EQ_PRECUT) | BIT_N(PGA_SURROUND_PRECUT) | \
-                      BIT_N(PGA_CROSSFEED_PRECUT))
+                      BIT_N(PGA_CROSSFEED_PRECUT) | BIT_N(PGA_TAPE_PRECUT))
 
 bool dsp_effects_bypass(bool bypass)
 {

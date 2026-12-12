@@ -70,9 +70,11 @@
  * - The core that gives it writes its cache back, the one that takes it
  *   drops its own. The DSP's state is in IRAM, uncached, but for what its
  *   setters write, which the COP only reads, and the EQ's crossfade (eq.c),
- *   in cache lines of its own. The stages whose processing writes anything
- *   else (PBE, AFR, Surround, the compressor, timestretch at another speed)
- *   keep the DSP on the CPU while they run.
+ *   in cache lines of its own, and Tape's state and delay line (tape.c),
+ *   which its processing writes, in cache lines of their own too. The
+ *   stages whose processing writes anything else (PBE, AFR, Surround, the
+ *   compressor, timestretch at another speed) keep the DSP on the CPU while
+ *   they run.
  * The COP writes what comes out into the ring, 16-bit stereo (REC_OUT), and
  * the host copies it into the PCM buffer as the CPU's DSP would have written
  * it there: the same samples as the CPU's DSP makes of the same pieces. */
@@ -93,6 +95,7 @@
 #include "dsp_proc_entry.h"
 #include "dsp_misc.h"
 #include "eq.h"
+#include "tape.h"
 #include "health_log.h"
 #include "panic.h"
 #include "button.h"
@@ -801,6 +804,13 @@ static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
         post += 10;
     if (global_settings.dithering_enabled)
         post += 24;
+    /* Tape at its most as J81's measured it on the iPod Video (J81TM),
+       raised so that 1.1 times each covers the COP's figure too: a record's
+       272 on the CPU and up to 307 on the COP, a tape's up to 237 and 248.
+       Tape's passes for ARM (tape_arm.S) take less; these stand until their
+       own figures are measured on an iPod */
+    if (dsp_proc_running(dsp, DSP_PROC_TAPE))
+        post += dsp_tape_kind() == TAPE_VINYL ? 280 : 240;
     return (pre * in + post * out) / 44100;
 }
 
@@ -821,8 +831,7 @@ static bool cop_load_fits(const struct mp3entry *id3, unsigned int *dsp_part)
 
 /* Nothing keeps the DSP on the CPU: the stages whose processing writes what
    is neither in IRAM nor in cache lines of its own (PBE, AFR, Surround, the
-   compressor, timestretch at another speed), low latency (the EQ editor,
-   the sound menus), USB audio's DSP */
+   compressor, timestretch at another speed); low latency (the EQ editor, the sound menus); USB audio's DSP */
 static bool dsp_may_go(struct dsp_config *dsp)
 {
     if (pcmbuf_low_latency())

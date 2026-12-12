@@ -186,6 +186,7 @@ static const struct {
     { &global_settings.crossfeed, LANG_HINT_CROSSFEED },
     { &global_settings.crossfeed_delay, LANG_HINT_CROSSFEED_DELAY },
     { &global_settings.surround_level, LANG_HINT_SURROUND },
+    { &global_settings.tape_kind, LANG_HINT_ANALOG_EFFECT },
 #ifdef HAVE_CROSSFADE
     { &global_settings.crossfade, LANG_HINT_CROSSFADE },
 #endif

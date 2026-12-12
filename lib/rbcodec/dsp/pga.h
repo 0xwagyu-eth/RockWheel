@@ -29,6 +29,7 @@ enum pga_gain_ids
     PGA_REPLAYGAIN,
     PGA_SURROUND_PRECUT, /* while Surround is on (surround.c) */
     PGA_CROSSFEED_PRECUT, /* while Crossfeed Delay is on (crossfeed.c) */
+    PGA_TAPE_PRECUT,      /* while Tape is on (tape.c) */
     PGA_NUM_GAINS,
 };
 

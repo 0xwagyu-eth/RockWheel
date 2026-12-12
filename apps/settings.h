@@ -370,12 +370,13 @@ void settings_apply_skins(void);
 
 void settings_apply(bool read_disk);
 void settings_apply_pm_range(void);
-/* Crossfeed's level and Crossfeed Delay to the DSP, Surround's level, and
-   their precuts' makeup to the volume (settings_list.c) */
+/* Crossfeed's level and Crossfeed Delay to the DSP, Surround's level,
+   Tape's kind, and their precuts' makeup to the volume (settings_list.c) */
 void crossfeed_apply(void);
 void surround_apply(void);
-/* Surround's and Crossfeed Delay's precuts as set: the analog makeup they
-   need, and that put on the volume at once */
+void tape_apply(void);
+/* Surround's, Crossfeed Delay's and Tape's precuts as set: the analog makeup
+   they need, and that put on the volume at once */
 int dsp_makeup_value(void);
 void dsp_makeup_apply(void);
 /* Crossfeed Delay's precut at the settings' level, in tenths of a dB, with an
@@ -1331,7 +1332,8 @@ struct user_settings
 #endif
 #ifdef HAVE_CAR_SETTING
     /* Settings > Connections > Effects in Car: On, a car's USB audio gets
-       the EQ, Crossfeed, Crossfeed Delay and Surround as the headphones do;
+       the EQ, Crossfeed, Crossfeed Delay, Surround and Analog Effect as the
+       headphones do;
        Off at first, the car gets the music without them
        (car_effects_follow()) */
     bool car_effects;
@@ -1379,6 +1381,9 @@ struct user_settings
        switched, whatever Speaker is (firmware/backlight.c); Off at first */
     bool hold_clicks;
 #endif
+    /* Settings > Stereo > Analog Effect: Off or a kind, enum tape_kind
+       (tape.h) */
+    int tape_kind;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

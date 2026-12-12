@@ -60,7 +60,7 @@ extern const struct menu_item_ex
         lastfm_item,
 #endif
         volume_limit, balance, crossfeed, crossfeed_delay, /* sound_menu.c  */
-        surround, afr_enabled,
+        surround, tape, afr_enabled,
         ipod_eq_row,                                /* eq_menu.c        */
 #ifdef HAVE_BACKLIGHT
         backlight_timeout, backlight_folder, wake_screen_item,

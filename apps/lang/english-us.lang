@@ -28761,3 +28761,87 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_ANALOG_EFFECT
+  desc: In Settings > Stereo, after Surround, Off or a kind (Cassette Tape, Reel Tape, Worn Tape, Vinyl): the sound of music played back from a tape or a record. Short, to fit beside its value on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Analog Effect"
+  </source>
+  <dest>
+    *: "Analog Effect"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CASSETTE_TAPE
+  desc: A value of Settings > Stereo > Analog Effect, after Off: the sound of a compact cassette. Short, beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Cassette Tape"
+  </source>
+  <dest>
+    *: "Cassette Tape"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_REEL_TAPE
+  desc: A value of Settings > Stereo > Analog Effect, after Cassette Tape: the sound of a reel-to-reel tape recorder, cleaner than a cassette. Short, beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Reel Tape"
+  </source>
+  <dest>
+    *: "Reel Tape"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_WORN_TAPE
+  desc: A value of Settings > Stereo > Analog Effect, after Reel Tape: the sound of an old, worn cassette: dull highs, a saturated sound and loud hiss. Worn: an adjective for a tape worn by use; short, beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Worn Tape"
+  </source>
+  <dest>
+    *: "Worn Tape"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VINYL
+  desc: A value of Settings > Stereo > Analog Effect, after Worn Tape: the sound of a good vinyl record on a good turntable: soft surface noise and ticks, a narrower stereo. The language's usual word for a vinyl record; short, beside the name on the iPod photo's rows of one line
+  user: core
+  <source>
+    *: "Vinyl"
+  </source>
+  <dest>
+    *: "Vinyl"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_ANALOG_EFFECT
+  desc: The hint in the band under Settings > Stereo while Analog Effect is selected, in three lines at most: what the user gets from it; the wobble: the pitch's slight unsteadiness of a tape or a record
+  user: core
+  <source>
+    *: "Makes music sound as if played from tape or vinyl: warmer and softer, with a little noise and wobble."
+  </source>
+  <dest>
+    *: "Makes music sound as if played from tape or vinyl: warmer and softer, with a little noise and wobble."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

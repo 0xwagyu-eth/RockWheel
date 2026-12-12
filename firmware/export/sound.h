@@ -50,8 +50,8 @@ void sound_set_volume_heard(int value);
 void sound_set_volume_muted(bool muted);
 /* How much the software EQ has cut the level by, for the analog volume to make up for */
 void sound_set_eq_makeup(int tenth_db);
-/* The same for Surround's and Crossfeed Delay's precuts, together
-   (dsp_surround_precut(), dsp_crossfeed_precut()) */
+/* The same for Surround's, Crossfeed Delay's and Tape's precuts, together
+   (dsp_surround_precut(), dsp_crossfeed_precut(), dsp_tape_precut()) */
 void sound_set_dsp_makeup(int tenth_db);
 /* Both with one write of the volume, so that it never sits between the two;
    a dsp_tenth_db below 0 keeps the DSP's as it is */
