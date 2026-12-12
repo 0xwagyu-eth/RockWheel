@@ -456,17 +456,22 @@ extern int list_hint_band(struct gui_synclist *list, enum screen_type screen);
    the list's foot (UI_METRIC_ROW_SPREAD): 0 for rows all of one height */
 extern int list_row_spread(const struct gui_synclist *list,
                            enum screen_type screen, int height);
-/* whether the hint of the list's selected row is held back, as the wheel
-   turns: the rows go on over its band as for a row without one */
-extern bool list_hint_waits(const struct gui_synclist *list);
+/* the text of the list's band of hints, to draw it now: the hint of its
+   selected row; "" for the band without text, on a row without one while
+   the band shows and the wheel hasn't rested; NULL for no band, where the
+   rows go on over its place: while the wheel turns with no band shown, or
+   rested on a row without one. For a list with hints (list_hint_band()).
+   It notes the band as shown or gone: call it only as the band is drawn */
+extern const char *list_hint_text(const struct gui_synclist *list);
 /* three lines of hints and their margins in the theme's font and pitch:
    Classic's 72, less in a theme of smaller hints, which leaves a row more */
 #define LIST_HINT_BAND (ui_metric(UI_METRIC_HINT_TOP) \
                         + 3 * ui_metric(UI_METRIC_HINT_PITCH) + 3)
 /* a band of hints with this text, as under Settings' folders, in a viewport
-   of the screen: for a screen other than a list's too. bar_room: the
-   columns at the band's end to a list's scrollbar's thumb, which the text
-   keeps a gap from, 0 for none */
+   of the screen: for a screen other than a list's too; "" for the band
+   without text, its ground and its rule. bar_room: the columns at the
+   band's end to a list's scrollbar's thumb, which the text keeps a gap
+   from, 0 for none */
 extern void list_draw_hint(struct screen *display, struct viewport *band,
                            const char *text, int bar_room);
 /* Of a text from p, a line as wide as width at most in font, broken where a

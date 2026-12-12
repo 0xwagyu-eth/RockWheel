@@ -641,7 +641,7 @@ void list_draw_hint(struct screen *display, struct viewport *band,
         display->set_drawmode(DRMODE_SOLID);
         display->fillrect(0, 0, band->width, band->height);
     }
-    if (!text || !*text || font < 0)
+    if (font < 0)
         return;
     if (ui_metric(UI_METRIC_HINT_RULE) == 2)
     {
@@ -653,6 +653,10 @@ void list_draw_hint(struct screen *display, struct viewport *band,
         display->set_foreground(ui_colour(UI_COLOUR_SEARCH_RULE));
         display->hline(HINT_X, band->width - HINT_X - 1, 0);
     }
+    /* the band without text, its rule too, as the wheel turns from a row
+       with a hint to one without (list_hint_text()) */
+    if (!text || !*text)
+        return;
     /* and at the bar's end, HINT_BAR_GAP from the thumb at least (Dieter's
        lines ended in the column before it) */
     const int width = band->width - HINT_X
@@ -1144,9 +1148,11 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 
     /* a list of hints: its rows, and the band below them to the end with the
        hint of the row selected. A row without one has the rows go on over the
-       band, though the list scrolls as if it were there: no row moves as the
-       hints come and go, and the selection never goes under it. So do they
-       while the hint waits for the wheel to rest (list_hint_waits()) */
+       band once the wheel has rested on it, though the list scrolls as if it
+       were there: no row moves as the band comes and goes, and the selection
+       never goes under it. So do they while the band, not shown, waits for
+       the wheel to rest on a row with one; a band shown stays, without text,
+       while the wheel hasn't rested on a row without (list_hint_text()) */
     struct viewport band = *list_text_vp;
     const char *hint = NULL;
     if (list_hint_band(list, screen) > 0)
@@ -1157,9 +1163,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             hint = " ";
         else
 #endif
-        hint = list_hint_waits(list) ? NULL
-               : list->callback_get_hint(list->selected_item, list->data);
-        if (hint && *hint)
+        hint = list_hint_text(list);
+        if (hint)
         {
             list_text_vp->height = nb_lines * list->line_height[screen]
                                    + MIN(nb_lines, spread);
@@ -1167,10 +1172,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             band.height = parent->y + parent->height - band.y;
         }
         else
-        {
-            hint = NULL;
             draw_lines = list_text_vp->height / list->line_height[screen];
-        }
     }
 
     linedes.height = list->line_height[screen];

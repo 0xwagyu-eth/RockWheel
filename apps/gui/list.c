@@ -111,18 +111,45 @@ int list_hint_band(struct gui_synclist *list, enum screen_type screen)
     return LIST_HINT_BAND;
 }
 
-/* A hint shows once the wheel has rested this long after its last step (the
-   owner tunes it on the iPod), the whole list drawn again with it: shown at
-   each step, the band came and went as the wheel passed rows with and
-   without one. Here, not in struct gui_synclist, which plugins see: the list
-   whose hint waits, and when it's due */
-#define HINT_DELAY (HZ / 2)
+/* The band of hints comes and goes only once the wheel has rested this long
+   after its last step (the owner tunes it on the iPod), the whole list drawn
+   again: shown and taken off at each step, it came and went as the wheel
+   passed rows with and without one. While it shows, each step has the new
+   row's hint in it at once, and a row without one leaves it there without
+   text until the wheel rests: its ground stays as the wheel goes over rows
+   with hints and without. While it doesn't, it stays off until the wheel
+   rests on a row with a hint. Here, not in struct gui_synclist, which
+   plugins see: the list whose band waits, when it's due, and the list whose
+   band shows */
+#define HINT_DELAY (HZ * 15 / 100) /* 150 ms */
 static const struct gui_synclist *hint_waiting;
 static long hint_due;
+static const struct gui_synclist *hint_shown;
 
-bool list_hint_waits(const struct gui_synclist *list)
+static bool hint_waits(const struct gui_synclist *list)
 {
     return list == hint_waiting && TIME_BEFORE(current_tick, hint_due);
+}
+
+const char *list_hint_text(const struct gui_synclist *list)
+{
+    const char *hint = list->callback_get_hint
+                       ? list->callback_get_hint(list->selected_item,
+                                                 list->data)
+                       : NULL;
+    const bool shown = list == hint_shown;
+    if (hint && *hint && (shown || !hint_waits(list)))
+    {
+        hint_shown = list;
+        return hint;
+    }
+    if (!shown)
+        return NULL;
+    /* a row without one: the band without text until the wheel rests */
+    if (hint_waits(list))
+        return "";
+    hint_shown = NULL;
+    return NULL;
 }
 
 static int list_nb_lines(struct gui_synclist *list, enum screen_type screen)
@@ -287,9 +314,11 @@ void gui_synclist_init(struct gui_synclist * gui_list,
                                                   : LIST_SELECTION_THEME;
 #endif
     /* a list made anew, as a folder entered or left or a value changed,
-       shows its hint at once */
+       shows its hint at once, or no band for a row without one */
     if (hint_waiting == gui_list)
         hint_waiting = NULL;
+    if (hint_shown == gui_list)
+        hint_shown = NULL;
 }
 
 int gui_list_get_item_offset(struct gui_synclist * gui_list,
@@ -1154,8 +1183,9 @@ bool gui_synclist_keyclick_callback(int action, void* data)
  * two functions in the correct order or the list wont work.
  */
 
-/* a step of the wheel that moved the selection from was: the hint waits until
-   it rests. One at an end that didn't, as without wraparound, leaves it */
+/* a step of the wheel that moved the selection from was: the band waits
+   until it rests to come or go. One at an end that didn't, as without
+   wraparound, leaves it */
 static void hint_wait(const struct gui_synclist *lists, int was)
 {
     if (!lists->callback_get_hint || lists->selected_item == was)
@@ -1279,15 +1309,16 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
     /* Disable the skin redraw callback */
     current_lists = NULL;
 
-    /* the hint held back, as the wheel rests: the whole list again with it,
-       where the selected row has one */
+    /* the band held back, as the wheel rests: the whole list again with it,
+       where the selected row has a hint and it doesn't show yet, or without
+       it, where the row has none and it shows */
     if (hint_waiting == lists && action == ACTION_NONE
         && lists->callback_get_hint && !TIME_BEFORE(current_tick, hint_due))
     {
         hint_waiting = NULL;
         const char *hint = lists->callback_get_hint(lists->selected_item,
                                                     lists->data);
-        if (hint && *hint)
+        if ((hint && *hint) != (hint_shown == lists))
             gui_synclist_draw(lists);
     }
 
@@ -1527,7 +1558,7 @@ int list_do_action_timeout(struct gui_synclist *lists, int timeout)
         if (timeout > delay || timeout == TIMEOUT_BLOCK)
             timeout = delay;
     }
-    /* the hint held back, as it's due */
+    /* the band held back, as it's due */
     if (hint_waiting == lists)
     {
         const long delay = MAX(hint_due - current_tick, 0);
