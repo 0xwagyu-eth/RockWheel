@@ -338,6 +338,20 @@ int sound_check_lang(int type);
    old music. */
 void dsp_change_heard_now(void (*change)(void));
 
+/* Settings > Playback, after Pause in Cover Flow (coverflow_effects_rest):
+   on, Analog Effect and the EQ's bands rest while Cover Flow is open
+   (dsp_effects_rest()), so that their CPU goes to the covers. Cover Flow
+   calls it with open true as it opens, or, where Pause in Cover Flow paused
+   the music, once that plays in it again; with false while its screen is
+   dark, where no cover is drawn, and true as it's lit again, but not while
+   the music it paused waits for Play; with false as it quits, and
+   plugin_load() too after any plugin, however it left. Closed, they're as
+   set, whatever the setting is now, which a .cfg or a reset may have
+   changed meanwhile. What's decoded from then on changes; the seconds
+   already in the PCM buffer play as they were. Static state alone: nothing
+   allocated as music plays. */
+void effects_follow_cover_flow(bool open);
+
 #ifdef HAVE_CAR_SETTING
 /* Effects in Car (car_effects): Off, a car's USB audio gets the music
    without the effects for headphones and their precuts

@@ -38,6 +38,16 @@ bool dsp_get_light(void);
    the sound changed: one of them was doing something. */
 bool dsp_effects_bypass(bool bypass);
 
+/* The EQ's bands and Tape at rest, or as set again: the music passes them as
+   it comes, the EQ's precut and Tape's kept with their makeups, so that its
+   level never moves; into the rest and out of it without a break, each
+   stage from what it decodes next (eq.c, tape.c). Outside the processing,
+   as a setting. At rest they cost the DSP nothing, and once each has faded
+   into it, the estimate of the DSP on the second core now leaves it out
+   (dsp_eq_rested(), dsp_tape_rested(), codec_cop.c); a codec run's core is
+   chosen with them as set. */
+void dsp_effects_rest(bool rest);
+
 /* Sound Check's On is TRACK, Off OFF, Albums SHUFFLE (apps/settings_list.c),
    in this order since On and Off were the setting's two values: a new order
    is the plugins' too (PLUGIN_API_REVISION) */

@@ -880,7 +880,11 @@ MAKE_MENU(settings_playback, ID2P(LANG_PLAYBACK), NULL, Icon_NOICON,
 #ifdef HAVE_HEADPHONE_DETECTION
           &unplug_mode,
 #endif
-          &cuesheet, &coverflow_pause_item);
+          &cuesheet
+#ifdef HAVE_COVER_FLOW
+          , &coverflow_pause_item, &coverflow_effects_rest_item
+#endif
+          );
 
 #ifdef HAVE_LISTENING_HISTORY
 /* Listening History: the iPod's own log of plays, Last.fm's log, and Clear

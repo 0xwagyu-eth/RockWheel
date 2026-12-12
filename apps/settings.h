@@ -492,6 +492,14 @@ struct system_status
 #define AUDIOBOOK_SPEEDS (PODCAST_SPEEDS + 1)
 #endif
 
+/* Cover Flow is built, as apps/plugins/SUBDIRS has it (pictureflow): its
+   rows of Settings > Playback are there only where it is (coverflow_pause,
+   coverflow_effects_rest), not on the 4G's grey screen */
+#if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && defined(HAVE_LCD_COLOR) \
+    && (LCD_DEPTH == 16) && (LCD_PIXELFORMAT == RGB565)
+#define HAVE_COVER_FLOW
+#endif
+
 struct user_settings
 {
     /* audio settings */
@@ -1388,6 +1396,10 @@ struct user_settings
        Comments, or its folder's info.txt, after the lyrics in the Select
        cycle (wps.c, lyrics.c); Off at first */
     bool album_notes;
+    /* Settings > Playback, after Pause in Cover Flow: Analog Effect and the
+       EQ's bands rest while Cover Flow is open (effects_follow_cover_flow(),
+       misc.h); On at first */
+    bool coverflow_effects_rest;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

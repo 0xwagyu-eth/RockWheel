@@ -7146,6 +7146,34 @@ static bool track_list_ready(void)
     return true;
 }
 
+#ifdef ITUNESDB_HAVE_ART
+/* Analog Effect and the EQ's bands at rest, as the settings have it
+   (effects_follow_cover_flow()), from the opening; while the music waits for
+   Cover Flow paused it (paused_music), once it plays here, as nothing plays
+   till then; an album started here starts at rest. As set again as Cover
+   Flow quits, and before a choice here starts music for Now Playing: it
+   starts as it plays there. And as set while the screen is dark, where no
+   cover is drawn (the main loop's lit), at rest again as it's lit: each way
+   in its glide and fade, which turn back from wherever they are */
+static bool effects_rest, effects_dark;
+
+static void follow_effects(void)
+{
+    rb->effects_follow_cover_flow(effects_rest && !effects_dark);
+}
+
+static void rest_effects(bool rest)
+{
+    effects_rest = rest;
+    follow_effects();
+}
+
+static void dark_effects(bool dark)
+{
+    effects_dark = dark;
+    follow_effects();
+}
+#endif
 
 static bool menu_was_wide;
 
@@ -7295,6 +7323,9 @@ static int context_menu(void)
         case PF_START_MIX:
             /* the mix starts with the song, Now Playing shows it; Menu
                there back to these tracks, as after Select on one */
+#ifdef ITUNESDB_HAVE_ART
+            rest_effects(false);
+#endif
             return rb->song_mix_start(path, false) ? PLUGIN_GOTO_WPS : 0;
         case PF_ON_THE_GO:
             pf_add_to_on_the_go();
@@ -7522,6 +7553,10 @@ static bool start_playback_(bool return_to_WPS)
    opening: Now Playing's own reads waited behind its chunks */
 static bool start_playback(bool return_to_WPS)
 {
+#ifdef ITUNESDB_HAVE_ART
+    /* started for Now Playing, as it plays there; started here, at rest */
+    rest_effects(!return_to_WPS);
+#endif
     rb->pcmbuf_hold_for_ui(HZ);
     rb->buf_hold_fill(2 * HZ);
     const bool played = start_playback_(return_to_WPS);
@@ -8472,6 +8507,16 @@ static int pictureflow_main(void)
             cf_marks.dark_after = current_update - last_use();
         }
         was_lit = lit;
+#ifdef ITUNESDB_HAVE_ART
+        /* dark or lit again, whatever made it so: the backlight's state,
+           which its timeout, Hold, a touch or a button each set */
+        if (effects_dark == lit)
+            dark_effects(!lit);
+        /* the music Cover Flow paused played here again, by Play, a
+           remote's or Playback Control */
+        if (!effects_rest && rb->audio_status() == AUDIO_STATUS_PLAY)
+            rest_effects(true);
+#endif
 
         const unsigned lines_moved = update_scroll_lines();
 #ifdef HAVE_WHEEL_POSITION
@@ -10623,6 +10668,8 @@ enum plugin_status plugin_start(const void *parameter)
     bool file_id3 = (parameter && (((char *) parameter)[0] == '/'));
 #ifdef ITUNESDB_HAVE_ART
     paused_music = false;
+    effects_rest = false;
+    effects_dark = false;
     /* opened again from the history, by Menu: as it was left, the music as
        it is (ITUNESDB_COVER_FLOW_BACK, its state after it, state_left()) */
     const bool back = parameter
@@ -10677,6 +10724,8 @@ enum plugin_status plugin_start(const void *parameter)
             rb->audio_pause();
             paused_music = true;
         }
+        if (!paused_music)
+            rest_effects(true);
         open_tracks_at_start = back
                                && (back_state ? back_tracks : pf_cfg.back_to_tracks)
                                && rb->audio_status();
@@ -10697,6 +10746,7 @@ enum plugin_status plugin_start(const void *parameter)
 #endif
         ret = pictureflow_main();
 #ifdef ITUNESDB_HAVE_ART
+        rest_effects(false);
         /* not when an album was started here meanwhile, which plays */
         if (paused_music && (rb->audio_status() & AUDIO_STATUS_PAUSE))
             rb->audio_resume();

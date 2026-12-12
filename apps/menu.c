@@ -224,7 +224,11 @@ static const struct {
 #endif
     { &global_settings.return_to_wps, LANG_HINT_RETURN_TO_WPS },
 #endif
+#ifdef HAVE_COVER_FLOW
     { &global_settings.coverflow_pause, LANG_HINT_COVER_FLOW_PAUSE },
+    { &global_settings.coverflow_effects_rest,
+      LANG_HINT_COVER_FLOW_EFFECTS_REST },
+#endif
     { &global_settings.large_lyrics, LANG_HINT_LARGE_LYRICS },
     { &global_settings.album_notes, LANG_HINT_ALBUM_NOTES },
 #ifdef HAVE_ALBUMART

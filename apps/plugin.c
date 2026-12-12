@@ -1053,6 +1053,7 @@ static const struct plugin_api rockbox_api = {
 #endif
     photos_panel_slides,
     get_action_busy,
+    effects_follow_cover_flow,
 };
 
 static int plugin_buffer_handle;
@@ -1341,6 +1342,9 @@ int plugin_load(const char* plugin, const void* parameter)
     plugin_running = true;
     int rc = p_hdr->entry_point(parameter); /* run the loaded plugin */
     plugin_running = false;
+    /* the effects as set, however Cover Flow left, by an exit() or a return
+       it didn't see to them before */
+    effects_follow_cover_flow(false);
     /* Photos' own menu's slideshow ended as the plugin ends it, however it
        left: nothing of its memory read past here (photos_panel.h) */
     photos_panel_slides(-1, NULL, 0, 0);

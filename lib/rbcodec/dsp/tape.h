@@ -33,6 +33,16 @@ enum tape_kind
 };
 
 void dsp_tape_enable(int kind);
+/* At rest, the music passing as it comes, its precut kept, or as set again:
+   into it and out of it without a break (tape.c). Called outside the
+   processing, as a setting is (dsp_effects_rest()) */
+void dsp_tape_rest(bool rest);
+/* At rest and there, past the glide and the fade: as the processing last
+   wrote it, read on the CPU while that may run on the COP (codec_cop.c).
+   As the rest is asked the DSP comes home (dsp_changing()), and from there
+   the phase only goes towards it, so a stale value keeps Tape counted
+   until the DSP is next back on the CPU, never less */
+bool dsp_tape_rested(void);
 /* The kind's precut, in tenths of a dB, for the analog volume to make up */
 int dsp_tape_precut(void);
 /* The kind set, TAPE_OFF for none */

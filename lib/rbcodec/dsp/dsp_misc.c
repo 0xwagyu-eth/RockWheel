@@ -31,6 +31,7 @@
 #include "tone_controls.h"
 #endif
 #include "eq.h"
+#include "tape.h"
 #include <string.h>
 
 /** Replaygain settings **/
@@ -233,4 +234,21 @@ bool dsp_effects_bypass(bool bypass)
     const bool stages = dsp_proc_bypass(dsp, bypass ? EFFECT_STAGES : 0);
     const bool gains = pga_bypass_gains(bypass ? EFFECT_GAINS : 0);
     return stages || gains;
+}
+
+/** The effects at rest (while Cover Flow is open, apps/misc.h) **/
+
+static bool rest_now;
+
+/* The EQ's bands and Tape: each into its rest and out of it on its own
+   (eq.c, tape.c), the rest of the DSP as set. Nothing else changes, so
+   nothing is done for a call that asks for what is */
+void dsp_effects_rest(bool rest)
+{
+    if (rest == rest_now)
+        return;
+    dsp_changing(NULL);
+    rest_now = rest;
+    dsp_eq_set_rest(rest);
+    dsp_tape_rest(rest);
 }

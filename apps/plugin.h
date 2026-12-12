@@ -197,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 162
+#define PLUGIN_API_REVISION 163
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1316,6 +1316,9 @@ struct plugin_api {
                                 int count, int photos);
     /* get_action() between a long operation's steps (action.h) */
     int (*get_action_busy)(int context, int timeout);
+    /* Cover Flow open, Analog Effect and the EQ's bands at rest as the
+       settings have it (misc.h) */
+    void (*effects_follow_cover_flow)(bool open);
 };
 
 /* plugin header */

@@ -3275,6 +3275,10 @@ const struct settings_list settings[] = {
        CPU from them while it plays */
     OFFON_SETTING(0, coverflow_pause, LANG_COVER_FLOW_PAUSE, true,
                   "cover flow pause", NULL),
+    /* on: Analog Effect and the EQ's bands rest while Cover Flow is open,
+       which leaves their CPU to the covers (effects_follow_cover_flow()) */
+    OFFON_SETTING(0, coverflow_effects_rest, LANG_COVER_FLOW_EFFECTS_REST,
+                  true, "cover flow effects rest", NULL),
 #ifdef HAVE_TAGCACHE
     /* Settings > Music Menu, in the order of tagtree_section_lang */
     OFFON_SETTING(0, music_menu_show[0], LANG_COVER_FLOW, true,

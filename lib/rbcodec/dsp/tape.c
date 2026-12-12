@@ -90,6 +90,20 @@
  * crossfaded, is no flush: the stage goes on from the last, as the other
  * stages do.
  *
+ * The rest (dsp_tape_rest(), while Cover Flow is open): the stage leaves the
+ * music as it comes, at the cost of a test a pass, its precut and the
+ * analog volume's makeup kept, so that the level never moves and nothing
+ * waits for the seconds in the PCM buffer to be heard. Into it the delay
+ * glides to none first, at most TAPE_GLIDE a frame, the speed off by 0.2%
+ * as in a slow wow; at no delay the tape and the music as it came are in
+ * step, and a crossfade of TAPE_FADE frames, 46 ms, goes from the one to
+ * the other, the hiss and the ticks fading with it. Out of it, the filters
+ * as if they had let the music through (tape_wake(), as the EQ's
+ * eq_warm()), the crossfade back at no delay, and the delay's glide up to
+ * the wobble's, which it follows from there. Asked the other way meanwhile,
+ * it turns round where it is. A flush while it rests leaves it resting:
+ * the music after it comes as it is, from its start.
+ *
  * The work, for ARM7's few registers: up to TAPE_CHUNK frames at a time,
  * the control steps planned first (tape_plan()), and a record's tick if one
  * falls in them, then each channel's own pass through the line
@@ -115,6 +129,23 @@
 #define TAPE_RAMP_BITS  8
 #define TAPE_RAMP       (1 << TAPE_RAMP_BITS) /* frames, 5.8 ms at 44.1 */
 #define TAPE_CHUNK      128                   /* frames planned at once */
+#define TAPE_FADE_SHIFT 11
+#define TAPE_FADE       (1 << TAPE_FADE_SHIFT) /* frames of the rest's
+                                                  crossfade, 46 ms at 44.1 */
+/* the delay's most a frame under the rest's glide, Q16: the speed off by
+   0.2%, about twice a cassette's wow */
+#define TAPE_GLIDE      ((1 << 16) / 500)
+
+/* Where the stage is with the rest (dsp_tape_rest()) */
+enum tape_phase
+{
+    TAPE_PLAYS,  /* the tape as set */
+    TAPE_GLIDES, /* the tape, its delay gliding: to none as the rest is
+                    asked, up to the wobble's as it ends (tape_glide()) */
+    TAPE_FADES,  /* at no delay, the crossfade with the music as it came,
+                   one way or the other (tape_crossfade()) */
+    TAPE_RESTS,  /* the music as it came */
+};
 
 /* Q28: 1.0 is full scale. The line holds up to twice that */
 #define TAPE_ONE        (1 << 28)
@@ -316,6 +347,12 @@ struct tape_state
     int ramp;                   /* frames of the ramp done */
     unsigned int fout;          /* the output rate the values are for */
     unsigned int channels;      /* the last format's, 0 before one */
+    /* the rest: enum tape_phase, the crossfade's part of the tape (of
+       TAPE_FADE) and the chunk of the music as it came, which it mixes
+       with */
+    int phase;
+    int wet;
+    int32_t dry[2][TAPE_CHUNK];
 } CACHEALIGN_ATTR;
 
 static struct tape_state tape_state;
@@ -393,6 +430,8 @@ static inline void tape_rumble(struct dsp_filter *f, int32_t * const buf[],
 }
 
 static int tape_kind = TAPE_OFF;
+/* the rest asked (dsp_tape_rest()), which the processing follows */
+static bool tape_rest;
 
 /* xorshift32: the next of *rng */
 static inline uint32_t tape_rand(uint32_t *rng)
@@ -576,7 +615,8 @@ static void tape_tick(struct tape_state *st)
 }
 
 /* Discard the sample histories: the line and the filters from silence, and
-   the input to rise again */
+   the input to rise again; or at rest, while it's asked: the music after the
+   flush as it comes */
 static void tape_flush(struct tape_state *st)
 {
     filter_flush(&st->bump);
@@ -601,6 +641,8 @@ static void tape_flush(struct tape_state *st)
     st->tick_rng = 0x6a09e667;
     st->tick_left = st->tick_hold ? tape_tick_gap(st) : 0;
     st->tick_at = -1;
+    st->phase = tape_rest ? TAPE_RESTS : TAPE_PLAYS;
+    st->wet = tape_rest ? 0 : TAPE_FADE;
 }
 
 /* Mono, then stereo with no flush between (a track that follows on its
@@ -620,6 +662,23 @@ static void tape_mono_to_stereo(struct tape_state *st)
     st->noise[1].l = st->noise[0].l;
     /* mono has no side */
     st->side_x = st->side_hp = 0;
+}
+
+/* The delay's step a frame under the rest's glide, given the wobble's
+   target: at most TAPE_GLIDE, towards none while the rest is asked, where it
+   stays, under TAPE_STEP of Q16 (tape_rest_pass() takes it from there);
+   else towards the target, which the steps follow as ever from the one that
+   reaches it. Rounded towards none, so never past either, nor under none */
+static int32_t tape_glide(struct tape_state *st, int32_t target)
+{
+    const int32_t d = (tape_rest ? 0 : target) - st->delay;
+    if (d > (TAPE_GLIDE << TAPE_STEP_BITS))
+        return TAPE_GLIDE;
+    if (d < -(TAPE_GLIDE << TAPE_STEP_BITS))
+        return -TAPE_GLIDE;
+    if (!tape_rest)
+        st->phase = TAPE_PLAYS;
+    return d >= 0 ? d >> TAPE_STEP_BITS : -(-d >> TAPE_STEP_BITS);
 }
 
 /* The next control step: where the delay goes over the next TAPE_STEP
@@ -646,7 +705,10 @@ static void tape_control(struct tape_state *st)
         + (int32_t)(((int64_t)st->wow_amp * tape_sin(st->wow_phase)) >> 15)
         + (int32_t)(((int64_t)st->flutter_amp * tape_sin(st->flutter_phase)) >> 15)
         + (int32_t)(((int64_t)st->drift_amp * st->drift2) >> 28);
-    st->ddelay = (target - st->delay) >> TAPE_STEP_BITS;
+    if (UNLIKELY(st->phase == TAPE_GLIDES))
+        st->ddelay = tape_glide(st, target);
+    else
+        st->ddelay = (target - st->delay) >> TAPE_STEP_BITS;
 }
 
 /* The input rising from silence after a flush */
@@ -724,8 +786,8 @@ static FORCE_INLINE unsigned int tape_read(struct tape_state *st, int ch,
             line[w] = v >> 2;
             w = (w + 1) & (TAPE_LINE - 1);
 
-            /* at least 4 frames back, older than the one just put in;
-               linear between i1 and i1 + 1 */
+            /* 4 frames back at least, down to the one just put in as the
+               rest's glide takes the delay to none; linear, i1 to i1 + 1 */
             const uint32_t p = pos & ((TAPE_LINE << 16) - 1);
             pos += step;
             const unsigned int i1 = p >> 16;
@@ -912,11 +974,237 @@ static FORCE_INLINE void tape_shape(struct tape_state *st, int32_t *x, int n,
     }
 }
 
+/* n frames of each channel's x, after the head bump: into the line and read
+   back at the runs' delays (nruns of st->runs, tape_plan()'s or
+   tape_still()'s), the hiss or a record's surface noise and its tick, a
+   record's side, the loss and the curve. Inlined as tape_read(), in the
+   tape's own pass and in the rest's */
+static FORCE_INLINE void tape_chunk(struct tape_state *st, int32_t * const x[],
+                                    int n, unsigned int channels, int sh,
+                                    int nruns)
+{
+    unsigned int w = st->wpos;
+
+    /* a record's tick, if one falls in these frames */
+    st->tick_at = -1;
+    if (st->tick_hold)
+    {
+        if (st->tick_left < n)
+        {
+            st->tick_at = st->tick_left;
+            tape_tick(st);
+        }
+        st->tick_left -= n;
+    }
+
+    for (unsigned int ch = 0; ch < channels; ch++)
+    {
+#ifdef TAPE_ARM
+        if (sh == 0 || sh == 1)
+            w = tape_read_arm(x[ch], tape_line[ch], st->runs, nruns,
+                              st->wpos, sh);
+        else
+#else
+        if (sh == 0)
+            w = tape_read(st, ch, x[ch], nruns, 0);
+        else
+#endif
+            w = tape_read(st, ch, x[ch], nruns, sh);
+        if (st->surface)
+            tape_surface(st, ch, x[ch], n);
+        else
+            tape_hiss(st, ch, x[ch], n);
+    }
+    st->wpos = w;
+
+    if (st->side && channels == 2)
+        tape_side(st, x[0], x[1], n);
+
+    tape_loss(st, x, n, channels);
+
+    for (unsigned int ch = 0; ch < channels; ch++)
+    {
+        if (sh == 0)
+            tape_shape(st, x[ch], n, 0);
+        else
+            tape_shape(st, x[ch], n, sh);
+    }
+}
+
+/* A sample to Q28, as tape_read() takes it into the line */
+static int32_t tape_q28(int32_t v, int sh)
+{
+    if (sh >= 0)
+        v >>= sh;
+    else if (v > (TAPE_LIMIT >> -sh))
+        v = TAPE_LIMIT;
+    else if (v < -(TAPE_LIMIT >> -sh))
+        v = -TAPE_LIMIT;
+    else
+        v <<= -sh;
+    return MAX(-TAPE_LIMIT, MIN(v, TAPE_LIMIT));
+}
+
+/* Out of the rest: the filters, the line and a record's side as if they had
+   let the music through as it comes, from its first frame here, so that
+   only what they change comes in under the crossfade, at their own pace, as
+   the EQ's do (eq_warm()); from silence, a tape's head bump thumped. At no
+   delay, the control steps from now; no ramp, the music playing on. The
+   noise goes on from where it was */
+static void tape_wake(struct tape_state *st, struct dsp_buffer *buf)
+{
+    const unsigned int channels = buf->format.num_channels;
+    const int sh = buf->format.frac_bits - 28;
+    int32_t q[2] = { 0, 0 };
+
+    for (unsigned int ch = 0; ch < channels && ch < 2; ch++)
+    {
+        const int32_t v = buf->remcount > 0 ? buf->p32[ch][0] : 0;
+        q[ch] = tape_q28(v, sh);
+        for (int i = 0; i < 4; i++)
+        {
+            st->bump.history[ch][i] = v;     /* the samples' format */
+            st->loss.history[ch][i] = q[ch]; /* Q28 */
+        }
+        st->bump.frac[ch] = st->loss.frac[ch] = 0;
+        for (int i = 0; i < TAPE_LINE; i++)
+            tape_line[ch][i] = q[ch] >> 2;   /* Q26 */
+    }
+    st->side_x = st->side_hp = 0;
+    if (st->side && channels == 2)
+    {
+        st->side_x = (q[0] >> 1) - (q[1] >> 1);
+        st->side_hp = (int64_t)st->side_x *
+                      tape_kinds[tape_kind].side_level / 1000;
+    }
+    st->delay = st->ddelay = 0;
+    st->step_left = 0;
+    st->ramp = TAPE_RAMP;
+    st->wet = 0;
+    st->phase = TAPE_FADES;
+}
+
+/* The next n frames at the delay as it is, held still under the crossfade:
+   their run in st->runs, the control steps left where they were */
+static int tape_still(struct tape_state *st, int n)
+{
+    st->runs[0].delay = st->delay;
+    st->runs[0].ddelay = 0;
+    st->runs[0].frames = n;
+    return 1;
+}
+
+/* n frames of the crossfade over each channel's x, the tape, with st->dry,
+   the music as it came: a frame of TAPE_FADE further each, to the music
+   while the rest is asked, else to the tape, as far as it goes; there, at
+   rest, or the tape's own again, its delay gliding up */
+static void tape_crossfade(struct tape_state *st, int32_t * const x[], int n,
+                           unsigned int channels)
+{
+    const int step = tape_rest ? -1 : 1;
+    const int goal = tape_rest ? 0 : TAPE_FADE;
+    int wet = st->wet;
+
+    for (unsigned int ch = 0; ch < channels; ch++)
+    {
+        int32_t *d = x[ch];
+        const int32_t *dry = st->dry[ch];
+        wet = st->wet;
+        for (int i = 0; i < n; i++)
+        {
+            if (wet != goal)
+                wet += step;
+            d[i] = dry[i] + (int32_t)((((int64_t)d[i] - dry[i]) * wet)
+                                      >> TAPE_FADE_SHIFT);
+        }
+    }
+    st->wet = wet;
+    if (wet == 0)
+        st->phase = TAPE_RESTS;
+    else if (wet == TAPE_FADE)
+        st->phase = TAPE_GLIDES;
+}
+
+/* The pass in the crossfade (TAPE_FADES), and on from its end in the same
+   pass: a chunk at a time, the head bump with it, each chunk of the
+   crossfade mixed with the music as it came. Done once at rest, what's left
+   as it came */
+static void tape_transition(struct tape_state *st, struct dsp_buffer *buf)
+{
+    const int count = buf->remcount;
+    const unsigned int channels = buf->format.num_channels;
+    const int sh = buf->format.frac_bits - 28;
+
+    if (st->ramp < TAPE_RAMP)
+        tape_ramp(st, buf, channels);
+
+    for (int done = 0; done < count && st->phase != TAPE_RESTS; )
+    {
+        const int n = MIN(count - done, TAPE_CHUNK);
+        const bool fading = st->phase == TAPE_FADES;
+        int32_t *x[2];
+
+        for (unsigned int ch = 0; ch < channels; ch++)
+        {
+            x[ch] = buf->p32[ch] + done;
+            if (fading)
+                memcpy(st->dry[ch], x[ch], n * sizeof (int32_t));
+        }
+
+        if (st->rumble)
+            tape_rumble(&st->bump, x, n, channels);
+        else
+            tape_bump(&st->bump, x, n, channels);
+
+        tape_chunk(st, x, n, channels, sh,
+                   fading ? tape_still(st, n) : tape_plan(st, n));
+
+        if (fading)
+            tape_crossfade(st, x, n, channels);
+
+        done += n;
+    }
+}
+
+/* With the rest asked, or on its way in or out: true if the pass is done
+   here, false for the tape's own, its delay maybe gliding (tape_glide()) */
+static bool tape_rest_pass(struct tape_state *st, struct dsp_buffer *buf)
+{
+    switch (st->phase)
+    {
+    case TAPE_PLAYS:
+        /* asked: the delay to none first */
+        st->phase = TAPE_GLIDES;
+        return false;
+    case TAPE_GLIDES:
+        /* there once it's under TAPE_STEP of Q16, where it then stays: held
+           still for the crossfade, the next control step from none */
+        if (!tape_rest || st->delay >= TAPE_STEP)
+            return false;
+        st->phase = TAPE_FADES;
+        st->ddelay = 0;
+        st->step_left = 0;
+        break;
+    case TAPE_RESTS:
+        if (tape_rest)
+            return true; /* the music as it came */
+        tape_wake(st, buf);
+        break;
+    }
+    tape_transition(st, buf);
+    return true;
+}
+
 static void tape_process(struct dsp_proc_entry *this,
                          struct dsp_buffer **buf_p)
 {
     struct tape_state *st = (void *)this->data;
     struct dsp_buffer *buf = *buf_p;
+
+    if (UNLIKELY(tape_rest || st->phase != TAPE_PLAYS)
+        && tape_rest_pass(st, buf))
+        return;
+
     const int count = buf->remcount;
     const unsigned int channels = buf->format.num_channels;
     /* the samples' bits of fraction over Q28's: -6 (MIDI) to 3 (WMA
@@ -936,53 +1224,10 @@ static void tape_process(struct dsp_proc_entry *this,
         const int n = MIN(count - done, TAPE_CHUNK);
         const int nruns = tape_plan(st, n);
         int32_t *x[2];
-        unsigned int w = st->wpos;
-
-        /* a record's tick, if one falls in these frames */
-        st->tick_at = -1;
-        if (st->tick_hold)
-        {
-            if (st->tick_left < n)
-            {
-                st->tick_at = st->tick_left;
-                tape_tick(st);
-            }
-            st->tick_left -= n;
-        }
 
         for (unsigned int ch = 0; ch < channels; ch++)
-        {
             x[ch] = buf->p32[ch] + done;
-#ifdef TAPE_ARM
-            if (sh == 0 || sh == 1)
-                w = tape_read_arm(x[ch], tape_line[ch], st->runs, nruns,
-                                  st->wpos, sh);
-            else
-#else
-            if (sh == 0)
-                w = tape_read(st, ch, x[ch], nruns, 0);
-            else
-#endif
-                w = tape_read(st, ch, x[ch], nruns, sh);
-            if (st->surface)
-                tape_surface(st, ch, x[ch], n);
-            else
-                tape_hiss(st, ch, x[ch], n);
-        }
-        st->wpos = w;
-
-        if (st->side && channels == 2)
-            tape_side(st, x[0], x[1], n);
-
-        tape_loss(st, x, n, channels);
-
-        for (unsigned int ch = 0; ch < channels; ch++)
-        {
-            if (sh == 0)
-                tape_shape(st, x[ch], n, 0);
-            else
-                tape_shape(st, x[ch], n, sh);
-        }
+        tape_chunk(st, x, n, channels, sh, nruns);
 
         done += n;
     }
@@ -1010,6 +1255,18 @@ void dsp_tape_enable(int kind)
        values, from silence */
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
     dsp_proc_enable(dsp, DSP_PROC_TAPE, kind != TAPE_OFF);
+}
+
+/* At rest, the music as it comes, or as set again (dsp_effects_rest()) */
+void dsp_tape_rest(bool rest)
+{
+    dsp_changing(NULL);
+    tape_rest = rest;
+}
+
+bool dsp_tape_rested(void)
+{
+    return tape_rest && tape_state.phase == TAPE_RESTS;
 }
 
 /* The precut of the kind set, in tenths of a dB */

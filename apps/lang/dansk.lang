@@ -15077,9 +15077,11 @@
   user: core
   <source>
     *: "Pause in Cover Flow"
+    ipodcolor: "Pause in Cover Flow"
   </source>
   <dest>
     *: "Pause i Cover Flow"
+    ipodcolor: "Pause i Cover Flow"
   </dest>
   <voice>
     *: ""
@@ -25311,6 +25313,38 @@
   </source>
   <dest>
     *: "Efter sangteksten viser Select sangens “Kommentarer” eller en info.txt ved siden af den."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_COVER_FLOW_EFFECTS_REST
+  desc: a setting of Settings > Playback, its last row, right after Pause in Cover Flow (LANG_COVER_FLOW_PAUSE), On or Off: On, while Cover Flow is open, Analog Effect (LANG_ANALOG_EFFECT) and the EQ (LANG_EQUALIZER) are left out for that time, which leaves the iPod's processor to the covers, so that they glide smoothly as the music plays; they are back as Cover Flow closes. Pause: a break from the effects, not the music's pause. Short: a row's name beside its value On or Off; on the Color (ipodcolor) shorter where it must be, without in Cover Flow if need be, as the row is right under Pause in Cover Flow
+  user: core
+  <source>
+    *: "Pause Effects in Cover Flow"
+    ipodcolor: "No Effects in Cover Flow"
+  </source>
+  <dest>
+    *: "Effektpause i Cover Flow"
+    ipodcolor: "Effektpause i Cover Flow"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_COVER_FLOW_EFFECTS_REST
+  desc: the hint in the band under Settings > Playback while Pause Effects in Cover Flow (LANG_COVER_FLOW_EFFECTS_REST) is selected, in three lines at most: what the user gets from it. Analog Effect and EQ by their names in the settings (LANG_ANALOG_EFFECT, LANG_EQUALIZER); rest: are left out for that time
+  user: core
+  <source>
+    *: "Analog Effect and the EQ rest while Cover Flow is open, so the covers glide smoothly."
+    ipodcolor: "Analog Effect and the EQ rest while Cover Flow is open, so the covers glide smoothly."
+  </source>
+  <dest>
+    *: "Analog effekt og EQ holder pause, mens Cover Flow er åben, så coverne glider jævnt."
+    ipodcolor: "Analog effekt og EQ holder pause, mens Cover Flow er åben, så coverne glider jævnt."
   </dest>
   <voice>
     *: ""

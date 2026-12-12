@@ -55,7 +55,10 @@ extern const struct menu_item_ex
 #ifdef HAVE_HEADPHONE_DETECTION
         unplug_mode,
 #endif
-        resume_rewind, cuesheet, coverflow_pause_item,
+        resume_rewind, cuesheet,
+#ifdef HAVE_COVER_FLOW
+        coverflow_pause_item, coverflow_effects_rest_item,
+#endif
 #ifdef HAVE_SCROBBLER
         lastfm_item,
 #endif

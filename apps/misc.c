@@ -1883,6 +1883,11 @@ void dsp_change_heard_now(void (*change)(void))
         audio_ff_rewind(id3->elapsed);
 }
 
+void effects_follow_cover_flow(bool open)
+{
+    dsp_effects_rest(open && global_settings.coverflow_effects_rest);
+}
+
 #ifdef HAVE_CAR_SETTING
 /* the music plays to a car's USB audio, iAP's or iAP2's */
 static bool output_is_car(void)

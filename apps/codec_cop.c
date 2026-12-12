@@ -827,9 +827,12 @@ static unsigned int decode_cost(const struct mp3entry *id3)
    PGA, Crossfeed, the EQ's bands and Tape as J82T8 measured them on the
    iPod Video's CPU, with an EQ of five peaks and two shelves: 1.1 times
    each covers the COP's figure too (cop_load_fits()). The others as
-   before */
+   before. Now (now true), the EQ's bands and Tape that have faded into their
+   rest while Cover Flow is open (dsp_effects_rest()) leave it; for a run's
+   core, which outlasts Cover Flow, and for what the DSP does (dsp_work()),
+   they count as set */
 static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
-                             unsigned long out)
+                             unsigned long out, bool now)
 {
     unsigned int pre = DSP_PASS_PRE, post = DSP_PASS_POST;
     if (dsp_proc_running(dsp, DSP_PROC_PGA))
@@ -838,7 +841,8 @@ static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
         post += 40;
     if (dsp_proc_running(dsp, DSP_PROC_CROSSFEED))
         post += 22;
-    if (dsp_proc_running(dsp, DSP_PROC_EQUALIZER))
+    if (dsp_proc_running(dsp, DSP_PROC_EQUALIZER)
+        && !(now && dsp_eq_rested()))
     {
         /* the bands it filters, those with a gain: the seven's sum shared
            between a peak and a shelf as a model of the ARM code has them,
@@ -863,7 +867,7 @@ static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
        (tape_arm.S): a tape kind's 126 to 138 on either core, the record's
        142 on the CPU and 147 on the COP; 1.1 times 140 and 145 covers the
        most of any call measured, 146 and 148 */
-    if (dsp_proc_running(dsp, DSP_PROC_TAPE))
+    if (dsp_proc_running(dsp, DSP_PROC_TAPE) && !(now && dsp_tape_rested()))
         post += dsp_tape_kind() == TAPE_VINYL ? 145 : 140;
     return (pre * in + post * out) / 44100;
 }
@@ -871,18 +875,24 @@ static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
 /* What the COP would take with the DSP there leaves it room, what the DSP's
    stages take beyond a pass's own work in *stages: the DSP at 1.1 times
    what it takes on the CPU, which is what the COP's figures were found at
-   against the CPU's */
-static bool cop_load_fits(const struct mp3entry *id3, unsigned int *stages)
+   against the CPU's. The DSP as it is now, or as set (dsp_cost()) */
+static bool cop_load_fits_as(const struct mp3entry *id3, unsigned int *stages,
+                             bool now)
 {
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
     const unsigned long freq = id3->frequency ? id3->frequency : 44100;
     const unsigned long in = (uint64_t)freq * dsp_get_pitch() / PITCH_SPEED_100;
     const unsigned long out = dsp_get_output_frequency(dsp);
     const unsigned int decode = decode_cost(id3);
-    const unsigned int part = dsp_cost(dsp, in, out);
+    const unsigned int part = dsp_cost(dsp, in, out, now);
     if (stages)
         *stages = part - (DSP_PASS_PRE * in + DSP_PASS_POST * out) / 44100;
     return decode && decode + part * 11 / 10 <= DSP_COP_MOST;
+}
+
+static bool cop_load_fits(const struct mp3entry *id3, unsigned int *stages)
+{
+    return cop_load_fits_as(id3, stages, true);
 }
 
 /* What the DSP does, as far as the COP's keeping up with it goes: the
@@ -896,7 +906,8 @@ static uint32_t dsp_work(void)
     const unsigned long freq = id3->frequency ? id3->frequency : 44100;
     const unsigned long in = (uint64_t)freq * dsp_get_pitch() / PITCH_SPEED_100;
     const unsigned long out = dsp_get_output_frequency(dsp);
-    uint32_t work = dsp_cost(dsp, in, out) * TAPE_NUM_KINDS + dsp_tape_kind();
+    uint32_t work = dsp_cost(dsp, in, out, false) * TAPE_NUM_KINDS
+                    + dsp_tape_kind();
     work = work * 31 + global_settings.eq_enabled;
     work = work * 31 + global_settings.eq_precut;
     for (int i = 0; i < EQ_NUM_BANDS; i++)
@@ -1153,7 +1164,9 @@ static bool mp3_on_cop(void)
     if (!armed_out || !armed_id3)
         return false;
     unsigned int stages;
-    const bool fits = cop_load_fits(armed_id3, &stages);
+    /* the whole track's: the effects as set, though Cover Flow rests them
+       as it starts */
+    const bool fits = cop_load_fits_as(armed_id3, &stages, false);
     return fits && stages >= DSP_COP_MP3_LEAST &&
            dsp_may_go(dsp_get_config(CODEC_IDX_AUDIO));
 }

@@ -59,12 +59,14 @@ static struct eq_state
    without the bands, the precut kept: the decoder keeps up on a fraction of the
    CPU it took. Into that and out of it, a crossfade of EQ_FADE samples, 46 ms,
    over as many passes of the DSP as it takes, each EQ_PIECE at most at a time.
-   The EQ editor's compare goes the same way, whatever the UI does. */
+   The EQ editor's compare goes the same way, whatever the UI does, and so does
+   the rest while Cover Flow is open (dsp_effects_rest()). */
 #define EQ_FADE_SHIFT 11
 #define EQ_FADE (1 << EQ_FADE_SHIFT)
 #define EQ_PIECE 192
 static bool eq_light;          /* asked for as the UI animates */
 static bool eq_bypass;         /* asked for by the EQ editor */
+static bool eq_rest;           /* asked for as Cover Flow is open */
 /* Written as the DSP works, on either core where its processing can go to
    the second (codec_cop.c): whole lines of the cache of their own, the type
    aligned so that its size is too, and neither core's write-back of a line
@@ -250,9 +252,20 @@ void dsp_eq_set_bypass(bool bypass)
     eq_bypass = bypass;
 }
 
+void dsp_eq_set_rest(bool rest)
+{
+    dsp_changing(NULL);
+    eq_rest = rest;
+}
+
+bool dsp_eq_rested(void)
+{
+    return eq_rest && eq_fade.wet == 0;
+}
+
 static bool eq_dry_asked(void)
 {
-    return eq_light || eq_bypass;
+    return eq_light || eq_bypass || eq_rest;
 }
 
 /* After a seek or a change of track, the sound starts again: it's as asked at
