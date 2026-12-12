@@ -41,6 +41,7 @@
 #include "appevents.h"
 #include "usb_screen.h"
 #include "skin_engine/skin_engine.h"
+#include "statusbar-skinned.h"
 #include "playlist.h"
 #include "misc.h"
 #include "bidi.h"
@@ -1541,11 +1542,17 @@ static int eject_percent(const char *words, int percent)
     return eject_shown;
 }
 
-static void eject_screen_draw(void)
+/* its look with the bar at percent */
+static void eject_sign_draw(int percent)
 {
     sign_library = false;
     sign_ejected = true;
-    sign_screen_show(str(LANG_USB_OK_TO_DISCONNECT_TITLE), eject_shown, NULL, 0, 0);
+    sign_screen_show(str(LANG_USB_OK_TO_DISCONNECT_TITLE), percent, NULL, 0, 0);
+}
+
+static void eject_screen_draw(void)
+{
+    eject_sign_draw(eject_shown);
 }
 #endif
 
@@ -2083,10 +2090,19 @@ static void usb_screens_draw(struct usb_screen_vps_t *usb_screen_vps_ar)
 #endif
 }
 
+#ifdef SIMULATOR /* the sim allows toggling USB fast enough to overflow viewportmanagers stack */
+static bool in_usb_screen = false;
+#endif
+#ifdef HAVE_USB_ASK
+static bool usb_screen_kept; /* left up by gui_usb_screen_run() */
+static void usb_screen_draw_next(void);
+#endif
+
+static void usb_screen_give_back(bool early_usb);
+
 void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
 {
-#ifdef SIMULATOR /* the sim allows toggling USB fast enough to overflow viewportmanagers stack */
-    static bool in_usb_screen = false;
+#ifdef SIMULATOR
     if (in_usb_screen)
         return;
     in_usb_screen = true;
@@ -2167,38 +2183,94 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     touchscreen_set_mode(old_mode);
 #endif
 
+#ifdef HAVE_USB_ASK
+    /* Another firmware on the disk, which misc.c starts next: this screen
+       stays as it is until that firmware draws its boot logo. Given back
+       here, the theme came back and ROLO's clear showed its backdrop, an
+       empty menu, while the file loaded, and the fonts, settings and
+       playlist were loaded again for a firmware about to go.
+       gui_usb_screen_close() gives all of it back if the file can't be
+       started */
+    if (!early_usb && ipod_usb_new_firmware())
+    {
+        usb_screen_kept = true;
+        return;
+    }
+#endif
+    usb_screen_give_back(early_usb);
+}
+
+/* The screen below given back as the session ends: the fonts, settings and
+   playlist (not after the boot's early USB), the theme and the activity */
+static void usb_screen_give_back(bool early_usb)
+{
     if(!early_usb)
     {
         font_enable_all();
+#ifdef HAVE_USB_ASK
+        /* ejected, the cable still in: the screen that follows drawn now,
+           before settings_apply() lights the display, the letters it lacks
+           read from the fonts' files open again. A Video's panel asleep
+           woke onto USB's screen as it was before the eject ("Do not
+           disconnect.", Classic's "Connected"), its ejected look coming
+           only 3 s after the hand-back (ipod_usb_ejected_now()). The same
+           condition as usb_charge_after_session_open()'s, which opens that
+           screen after the steps after USB in misc.c */
+        if (ipod_usb_handed_back && usb_inserted())
+            usb_screen_draw_next();
+#endif
         /* Not pretty, reload all settings so fonts are loaded again correctly */
         settings_apply(true);
-        /* Reload playlist, with no "Loading..." over USB's screen, which
-           shows until the next is drawn */
+        /* Reload playlist, with no "Loading..." over what shows until the
+           next screen is drawn: USB's screen, or after an eject the one
+           drawn ahead */
         playlist_resume_unshown();
     }
 
+#ifdef HAVE_USB_ASK
+    /* After a session the theme and the status line are given back
+       undrawn: drawn just before the screen next (misc.c, with
+       gui_usb_screen_theme_draw()), or by the end of the eject's or
+       charging screen if that comes first. Drawn here, they lay in the
+       framebuffer without the screen's list through the steps after USB
+       before the screen next, the dircache's rebuild among them
+       (misc.c's system_restore()). The light comes on meanwhile, by
+       settings_apply()'s backlight_set_timeout() above or by an unplug,
+       and a Video's panel asleep woke onto them, the whole framebuffer
+       sent: the right pane, or an empty menu, before Classic (7G)'s "OK to
+       Disconnect" or the charging screen */
+    const bool later = !early_usb;
+#else
+    const bool later = false;
+#endif
     FOR_NB_SCREENS(i)
     {
-        /* The light at boot only. After a session it comes with the screen
-           next, once that is drawn (misc.c): lit here, a Video's panel asleep
-           woke onto the theme given back below without its list, which
-           showed while the work after USB ran */
+        /* Lit here at boot only. After a session settings_apply() above
+           lights it, or the unplug does, onto what the framebuffer has
+           then: USB's screen, or after an eject the cable still in, the
+           screen that follows (usb_screen_draw_next()). That screen, or
+           the one the session returned to, comes over it as drawn */
         if (early_usb)
             screens[i].backlight_on();
-        viewportmanager_theme_undo(i, false);
+        if (later)
+            viewportmanager_theme_undo_unshown(i);
+        else
+            viewportmanager_theme_undo(i, false);
     }
 
     /* The status line drawn again as the activity below comes back only
-       with the theme given back on. Given back off (a session answered
-       under a screen that hides it: Updating Library's import, Now Playing
-       without a status bar), it went into the frame over this screen,
-       where a press that woke a Video's panel asleep could show it until
-       the next screen was drawn. The theme enabled again draws it whole
-       (viewport.c toggle_theme()) */
+       with the theme given back on and drawn. Given back off (a session
+       answered under a screen that hides it: Updating Library's import,
+       Now Playing without a status bar), it went into the frame over this
+       screen, where a press that woke a Video's panel asleep could show it
+       until the next screen was drawn. The theme enabled again draws it
+       whole (viewport.c toggle_theme()). Given back undrawn, after a
+       session, it is drawn with the theme: by gui_usb_screen_theme_draw()
+       (misc.c), or by charge_screen_close() */
     bool theme_on = false;
     FOR_NB_SCREENS(i)
         theme_on = theme_on || viewportmanager_theme_enabled(i);
-    if (theme_on)
+    if (theme_on && !later)
         pop_current_activity();
     else
         pop_current_activity_without_refresh();
@@ -2206,6 +2278,33 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     in_usb_screen = false;
 #endif
 }
+
+#ifdef HAVE_USB_ASK
+bool gui_usb_screen_up(void)
+{
+    return usb_screen_kept;
+}
+
+void gui_usb_screen_close(void)
+{
+    if (!usb_screen_kept)
+        return;
+    usb_screen_kept = false;
+    usb_screen_give_back(false);
+}
+
+void gui_usb_screen_theme_draw(void)
+{
+    if (!viewportmanager_theme_unshown())
+        return;
+    viewportmanager_theme_draw_unshown();
+    /* and the status line, as pop_current_activity() draws it: on a panel
+       asleep the toggle's draw (sb_skin_update()) draws nothing */
+    FOR_NB_SCREENS(i)
+        skin_update(CUSTOM_STATUSBAR, i, SKIN_REFRESH_ALL);
+    sb_skin_force_next_update();
+}
+#endif
 
 #ifdef HAVE_USB_ASK
 /* The charging screen: the state in the middle of the bar and no icons, a
@@ -2493,7 +2592,11 @@ static void charge_screen_begin(void)
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
     cover_palette_leave();
 #endif
-    push_current_activity(ACTIVITY_USBSCREEN);
+    /* the status line not drawn for it, the theme going off: after a
+       session it went into the framebuffer over the screen still shown,
+       USB's or this one drawn ahead (usb_screen_draw_next()), and a panel
+       woken before this screen was drawn showed it */
+    push_activity_without_refresh(ACTIVITY_USBSCREEN);
     FOR_NB_SCREENS(i)
     {
         screens[i].set_viewport(NULL);
@@ -2514,6 +2617,17 @@ static void eject_screen_open(void)
     eject_screen_draw();
     FOR_NB_SCREENS(i)
         screens[i].backlight_on();
+}
+
+/* Classic's bar's states, which change while it shows; Classic (5G)'s in
+   the UI's font, its skin's */
+static void charge_cache_letters(void)
+{
+    if (theme_usb_look())
+        return;
+    const int font = classic5g_power() ? FONT_UI : classic_bar_font();
+    ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGING), font);
+    ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGED), font);
 }
 
 /* The charging screen, with the words given or none (-1), drawn and then
@@ -2538,17 +2652,44 @@ static void charge_screen_open(int words)
         }
     }
 #endif
-    if (!theme_usb_look())
-    {
-        /* Classic's bar's states, which change while it shows; Classic
-           (5G)'s in the UI's font, its skin's */
-        const int font = classic5g_power() ? FONT_UI : classic_bar_font();
-        ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGING), font);
-        ipod_usb_cache_letters(str(LANG_CHARGE_SCREEN_CHARGED), font);
-    }
+    charge_cache_letters();
     charge_draw(&parent[SCREEN_MAIN]);
     FOR_NB_SCREENS(i)
         screens[i].backlight_on();
+}
+
+/* The screen that follows an eject the cable still in, as it opens
+   (usb_charge_after_session_open()): Classic (7G)'s "OK to Disconnect" with
+   its bar empty, in another theme the charging screen without words. Drawn
+   where USB's screen was, the theme still off for it, and the display
+   updated. Which screens are up, which sign screen is (sign_library,
+   sign_ejected), the eject bar's progress and the charging screen's words
+   are left as they are. What a draw keeps of what it drew, a sign's bar
+   and count places, the arrows' step, the battery's state shown, is this
+   frame's: the screen opening next draws it again the same, and any
+   other sets its own as it is shown */
+static void usb_screen_draw_next(void)
+{
+    ipod_usb_prepare();
+    if (classic7g_power())
+    {
+        const bool library = sign_library, ejected = sign_ejected;
+        eject_sign_draw(0);
+        sign_library = library;
+        sign_ejected = ejected;
+    }
+    else
+    {
+        /* the charging screen's whole screen, as charge_screen_begin()
+           sets it up, the theme off */
+        struct viewport parent;
+        viewport_set_defaults(&parent, SCREEN_MAIN);
+        const int words = charge_words;
+        charge_words = -1;
+        charge_cache_letters();
+        charge_draw(&parent);
+        charge_words = words;
+    }
 }
 
 /* until a button or the cable out */

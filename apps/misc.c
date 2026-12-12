@@ -992,12 +992,24 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             gui_usb_screen_run(false, seqnum);
             /* the computer may have changed On-The-Go */
             otg_forget();
-            hang_hold(HANG_HOLD_USB, false);
+            /* USB's screen still up for the new firmware the session left
+               on the disk (gui_usb_screen_up()), which starts next: the
+               hold until the screen ends, as for the rest of it */
+            const bool screen_up = gui_usb_screen_up();
+            if (!screen_up)
+                hang_hold(HANG_HOLD_USB, false);
 #ifdef BOOTFILE
 #if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF)
             check_bootfile(true);
 #endif
 #endif
+            if (screen_up)
+            {
+                /* not started, its file failing to load or not found
+                   again: the session's end, and this firmware goes on */
+                gui_usb_screen_close();
+                hang_hold(HANG_HOLD_USB, false);
+            }
             system_restore();
             /* the computer may have left FSInfo's count of free clusters off */
             free_space_usb_ended();
@@ -1039,7 +1051,9 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             backlight_keep_on_aside(false);
             usb_screens--;
             /* the screen the session returned to, drawn by its caller as
-               after any session, then the work as it reads SYS_USB_AFTER */
+               after any session, then the work as it reads SYS_USB_AFTER;
+               its theme, given back undrawn, drawn just before it */
+            gui_usb_screen_theme_draw();
             usb_after_owed = true;
             usb_after_post();
             return SYS_USB_CONNECTED;
@@ -1317,6 +1331,56 @@ static time_t bootfile_mtime_now(void)
     return mtime;
 }
 
+#if defined(HAVE_USB_ASK) && defined(HAVE_BACKLIGHT) \
+    && (defined(HAVE_LCD_SLEEP) || defined(HAVE_LCD_ENABLE))
+/* rolo_screen_wake()'s: a wake of the panel over, its first frame sent */
+static volatile bool rolo_lcd_woken;
+
+static void rolo_lcd_activated(unsigned short id, void *data)
+{
+    (void)id;
+    (void)data;
+    rolo_lcd_woken = true;
+}
+
+/* USB's screen kept for the new firmware: a panel asleep woken onto it, and
+   the wake over, before ROLO. Nothing else would wake it before the jump
+   but the unplug's light (SYS_CHARGER_DISCONNECTED), up to half a second
+   after the cable is out, in the middle of ROLO's load: a Video's BCM
+   powered by the wake but not yet started is taken for started by the new
+   firmware (lcd-video.c's lcd_init_device()), whose first frame can then
+   wait on it for good. Awake, later lights find it awake, and the light's
+   shortest time, 2 s, is longer than the load should take, so that its
+   going out doesn't put the panel to sleep within it either. The wait
+   ends with the wake's activation, its first frame sent (lcd_active() is
+   true before that), and lasts a second at most; none if awake. Nothing
+   with the light Off: no light wakes the panel then, and asked to come on,
+   the light would count the panel's sleep down instead, at once with Keep
+   Picture Off */
+static void rolo_screen_wake(void)
+{
+    if (backlight_get_current_timeout() < 0)
+        return;
+    const bool asleep = !lcd_active();
+    rolo_lcd_woken = false;
+    /* added only here and removed before ROLO, so never twice, the one
+       case add_event() turns down (a full table panics) */
+    if (asleep)
+        add_event(LCD_EVENT_ACTIVATION, rolo_lcd_activated);
+    /* not one that a press asked to pass over (action.c) */
+    backlight_on_ignore(false, 0);
+    backlight_on();
+    if (!asleep)
+        return;
+    const long end = current_tick + HZ;
+    while (!rolo_lcd_woken && TIME_BEFORE(current_tick, end))
+        sleep(1);
+    remove_event(LCD_EVENT_ACTIVATION, rolo_lcd_activated);
+}
+#else
+#define rolo_screen_wake() do {} while (0)
+#endif
+
 void check_bootfile(bool do_rolo)
 {
     const time_t mtime = bootfile_mtime_now();
@@ -1327,9 +1391,17 @@ void check_bootfile(bool do_rolo)
     {
         /* Straight into the new firmware, with nothing to ask: its
            Select was hard to press on the wheel without saying no. A
-           file that can't be started says so here and this goes on. */
+           file that can't be started says so here and this goes on.
+           USB's screen, if still up, stays until the new firmware's logo,
+           with nothing drawn over it on the way */
         audio_hard_stop();
-        rolo_load(BOOTDIR "/" BOOTFILE);
+        if (gui_usb_screen_up())
+        {
+            rolo_screen_wake();
+            rolo_load_quiet(BOOTDIR "/" BOOTFILE);
+        }
+        else
+            rolo_load(BOOTDIR "/" BOOTFILE);
     }
     bootfile_mtime = mtime;
 }

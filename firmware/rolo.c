@@ -36,6 +36,7 @@
 #include "storage.h"
 #include "rolo.h"
 #include "hang.h"
+#include "font.h"
 
 #include "loader_strerror.h"
 #if defined(MI4_FORMAT)
@@ -119,10 +120,25 @@ void rolo_restart_cop(void)
 #endif /* NUM_CORES > 1 */
 #endif /* CPU_PP */
 
+/* rolo_load_quiet()'s load: the screen left as it is unless it fails */
+static bool rolo_quiet;
+
 static void rolo_error(const char *text)
 {
     hang_hold(HANG_HOLD_ROLO, false); /* the UI reads buttons again */
     rolo_handle = core_free(rolo_handle);
+    /* Quiet, the caller's fonts may have their files closed (USB's screen
+       still up), and a glyph not in a font's cache would draw as a
+       placeholder: the lines in the whole screen's viewport, in the system
+       font, and the viewport and its font given back after */
+    struct viewport *last_vp = NULL;
+    int last_font = FONT_SYSFIXED;
+    if (rolo_quiet)
+    {
+        last_vp = lcd_set_viewport(NULL);
+        last_font = lcd_getfont();
+        lcd_setfont(FONT_SYSFIXED);
+    }
     lcd_clear_display();
     lcd_puts(0, 0, "ROLO error:");
     lcd_puts_scroll(0, 1, text);
@@ -131,6 +147,11 @@ static void rolo_error(const char *text)
     button_get(true);
     button_get(true);
     lcd_scroll_stop();
+    if (rolo_quiet)
+    {
+        lcd_setfont(last_font);
+        lcd_set_viewport(last_vp);
+    }
 }
 
 #if CONFIG_CPU == IMX31L || CONFIG_CPU == RK27XX || CONFIG_CPU == X1000 \
@@ -217,12 +238,15 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
 /* This is assigned in the linker control file */
 extern unsigned long loadaddress;
 
-/* On the way to the boot logo there's nothing here to read */
+/* On the way to the boot logo there's nothing here to read; and quiet,
+   nothing is drawn at all, not even the clears */
 #ifdef STOCK_BOOT_LOGO
 #define rolo_puts(x, y, text) do {} while (0)
 #else
-#define rolo_puts lcd_puts
+#define rolo_puts(x, y, text) do { if (!rolo_quiet) lcd_puts(x, y, text); } while (0)
 #endif
+#define rolo_clear() do { if (!rolo_quiet) lcd_clear_display(); } while (0)
+#define rolo_update() do { if (!rolo_quiet) lcd_update(); } while (0)
 
 /***************************************************************************
  *
@@ -241,15 +265,18 @@ int rolo_load(const char* filename)
     /* the file is read by the UI, which reads no button meanwhile, and the
        wait for the COP spins: no hang catcher, unless it fails */
     hang_hold(HANG_HOLD_ROLO, true);
-    lcd_clear_display();
+    rolo_clear();
     rolo_puts(0, 0, "ROLO");
     rolo_puts(0, 1, "Loading...");
-    lcd_update();
+    rolo_update();
 #ifdef HAVE_REMOTE_LCD
-    lcd_remote_clear_display();
-    lcd_remote_puts(0, 0, "ROLO");
-    lcd_remote_puts(0, 1, "Loading...");
-    lcd_remote_update();
+    if (!rolo_quiet)
+    {
+        lcd_remote_clear_display();
+        lcd_remote_puts(0, 0, "ROLO");
+        lcd_remote_puts(0, 1, "Loading...");
+        lcd_remote_update();
+    }
 #endif
 
     /* get the system buffer. release only in case of error, otherwise
@@ -303,30 +330,33 @@ int rolo_load(const char* filename)
 
 #if defined(CPU_PP) && NUM_CORES > 1
     rolo_puts(0, 2, "Waiting for coprocessor...");
-    lcd_update();
+    rolo_update();
     rolo_restart_cop();
     /* Wait for COP to be in safe code */
     while(cpu_reply != 1);
-    lcd_clear_display();
+    rolo_clear();
     rolo_puts(0, 0, "ROLO");
     rolo_puts(0, 1, "Loading...");
-    lcd_update();
+    rolo_update();
 #endif
 
 #ifdef HAVE_STORAGE_FLUSH
     rolo_puts(0, 1, "Flushing storage buffers...");
-    lcd_update();
+    rolo_update();
     storage_flush();
-    lcd_clear_display();
+    rolo_clear();
     rolo_puts(0, 0, "ROLO");
-    lcd_update();
+    rolo_update();
 #endif
 
     rolo_puts(0, 1, "Executing...");
-    lcd_update();
+    rolo_update();
 #ifdef HAVE_REMOTE_LCD
-    lcd_remote_puts(0, 1, "Executing...");
-    lcd_remote_update();
+    if (!rolo_quiet)
+    {
+        lcd_remote_puts(0, 1, "Executing...");
+        lcd_remote_update();
+    }
 #endif
 
 #if defined(FIIO_M3K) || defined(SONY_NWZE370)
@@ -362,4 +392,12 @@ int rolo_load(const char* filename)
 
     /* never reached */
     return 0;
+}
+
+int rolo_load_quiet(const char* filename)
+{
+    rolo_quiet = true;
+    const int rc = rolo_load(filename);
+    rolo_quiet = false;
+    return rc;
 }

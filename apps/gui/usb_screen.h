@@ -29,6 +29,25 @@ extern void gui_usb_screen_run(bool early_usb, intptr_t seqnum);
 #endif
 
 #include "usb.h"
+#ifdef HAVE_USB_ASK
+/* A session over with another firmware on the disk: gui_usb_screen_run()
+   returned with its screen still up, nothing given back, so that the screen
+   shows until that firmware's boot logo (misc.c's check_bootfile(true)) */
+bool gui_usb_screen_up(void);
+/* if it's up: the session's end, as gui_usb_screen_run()'s own, for the
+   firmware that goes on, the new one not started */
+void gui_usb_screen_close(void);
+/* A session's end gives the theme of the screen it returned to back
+   undrawn: this draws it whole, with its status line, right before that
+   screen is drawn over it (misc.c). Nothing if something drew it since, as
+   the eject's or charging screen's end does */
+void gui_usb_screen_theme_draw(void);
+#else
+#define gui_usb_screen_up() false
+#define gui_usb_screen_close() do {} while (0)
+#define gui_usb_screen_theme_draw() do {} while (0)
+#endif
+
 #ifdef USB_IPOD_IDENTITY
 /* Each glyph of the text as drawn (Arabic's joined forms, a fallback
    font's) read into the fonts' caches, while their files may be read; in
