@@ -756,8 +756,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        the scrollbar, or Classic's bar (Scrollbar's kinds, scrollbar_look).
        The main menu's pane as stock's (themes/Classic-7G), the list's shadow
        over it as Classic's; its Now Playing pane a small cover, the skin's
-       alone. A setting's value in stock's blue; no Colour row, nor colours
-       of the cover. Now Playing's cover turned as stock's, with an Angled
+       alone. A setting's value in stock's blue; Classic's Colour on its own
+       blues (accent_own, accent_update()). Now Playing's cover turned as
+       stock's, with an Angled
        Cover of its own that is on at first. Its Music pane the albums'
        pictures one after another, as stock's, and its radio's screen as
        stock's. Its dark look by Classic Dark's rule (CLASSIC7G_LOOK_DARK) */
@@ -773,6 +774,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .cover_angle = &classic7g_angle,
         .pane_slideshow = true,
         .split_slide = true,
+        .accent_own = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
@@ -1893,6 +1895,9 @@ bool ui_theme_classic_colour(void)
 #ifdef UI_THEME_HAS_CLASSIC_5G
            || global_settings.ui_theme == UI_THEME_CLASSIC_5G
 #endif
+#ifdef UI_THEME_HAS_CLASSIC_7G
+           || global_settings.ui_theme == UI_THEME_CLASSIC_7G
+#endif
            ;
 }
 
@@ -1972,15 +1977,40 @@ static const struct ui_accent accent_sections[UI_SECTION_SYSTEM] = {
 static const unsigned accent_base[2] = {
     RGB(0x6b, 0xa6, 0xde), RGB(0x18, 0x6d, 0xbd),
 };
+/* Classic (7G)'s colours in Classic's (accent_own): its own blues, in either
+   look, its selection's two ends and two lines and a setting's value
+   (UI_COLOUR_ACCENT), and its pictures that take the colour (%xA). Each
+   takes the colour's hue, and its saturation scaled by the colour's, by the
+   rule above; but its light is its own times the colour's lightness in
+   Classic: the light of the middle of Classic's selection in it over that of
+   the blue it is made from (accent_base's middle). So the selection keeps a
+   stock classic's light top over its deep foot, which its blue's turn to
+   cyan gives it and one hue alone doesn't, and white reads on it as on
+   Classic's in the colour. Blue is its own, stock's. A setting's value on
+   the light ground is no lighter than reads ACCENT_VALUE_READS hundredths
+   of a contrast on it, as large text: in Bold 24, stock's blue reads 3.8 */
+static const unsigned char accent_own_roles[] = {
+    UI_COLOUR_SELECTOR_START, UI_COLOUR_SELECTOR_END,
+    UI_COLOUR_SELECTOR_TOP_LINE, UI_COLOUR_SELECTOR_FOOT_LINE,
+    UI_COLOUR_ACCENT,
+};
+#define ACCENT_OWN_ROLES   ARRAYLEN(accent_own_roles)
+#define ACCENT_OWN_VALUE   4    /* accent_own_roles[]'s UI_COLOUR_ACCENT */
+#define ACCENT_VALUE_READS 300
 static int accent_choice = UI_ACCENT_DEFAULT;
 /* the theme's colours taken (ui_theme_to_settings()): at boot the setting's
    value comes first and is only kept */
 static bool accent_taken;
-/* Classic's colour now, Classic (5G)'s too, NULL for its own blue and in
-   another theme; and made of it, the selection's ends, the scrollbar's
-   thumb and its track by look */
+/* Classic's colour now, in a theme that takes it (ui_theme_classic_colour()),
+   NULL for its own blue and in another theme; and made of it, the
+   selection's ends, the scrollbar's thumb and its track by look; in a theme
+   with accent_own its own blues by look (accent_own_roles), and the share of
+   light they take, of 1 << 16 (accent_own_share()) */
 static const struct ui_accent *accent;
+static bool accent_own_now;
+static uint32_t accent_own_light;
 static unsigned accent_selector[2];
+static unsigned accent_own[2][ACCENT_OWN_ROLES];
 static unsigned accent_thumb[UI_SCROLLBAR_THUMB_STEPS];
 static unsigned char accent_track[2][2][3];
 static struct ui_scrollbar_steps accent_steps[2];
@@ -2000,8 +2030,8 @@ static const struct ui_accent *accent_of(int colour, int section)
 
 /* a colour in an accent, 8 bits a part; any_hue, of the blue family
    whatever its hue (the scrollbar's thumb, which goes to cyan); keep_pale,
-   one of 12 % saturation or less as it is */
-static void accent_rgb(const struct ui_accent *a, int rgb[3], bool any_hue,
+   one of 12 % saturation or less as it is: false for one it leaves */
+static bool accent_rgb(const struct ui_accent *a, int rgb[3], bool any_hue,
                        bool keep_pale)
 {
     const int r = rgb[0], g = rgb[1], b = rgb[2];
@@ -2009,12 +2039,12 @@ static void accent_rgb(const struct ui_accent *a, int rgb[3], bool any_hue,
     /* over 6 % saturation; blue the most, and 240 + 60 (r - g) / d degrees
        from 185 to 235 */
     if (d * 50 <= hi * 3)
-        return;
+        return false;
     if (!any_hue && (b != hi || 12 * (g - r) < d || 12 * (g - r) > 11 * d))
-        return;
+        return false;
     const int s = d * ACCENT_ONE / hi;
     if (keep_pale && s <= 1200)
-        return;
+        return false;
     const int f = MIN(MAX((s - 1200) * ACCENT_ONE / 3800, 0), ACCENT_ONE);
     const int s2 = MIN(s * a->s / ACCENT_ONE, ACCENT_ONE);
     /* in hundredths of a level */
@@ -2036,6 +2066,7 @@ static void accent_rgb(const struct ui_accent *a, int rgb[3], bool any_hue,
     }
     for (int i = 0; i < 3; i++)
         rgb[i] = (out[i] + 50) / 100;
+    return true;
 }
 
 static unsigned accent_colour(const struct ui_accent *a, unsigned colour,
@@ -2047,9 +2078,110 @@ static unsigned accent_colour(const struct ui_accent *a, unsigned colour,
     return LCD_RGBPACK(rgb[0], rgb[1], rgb[2]);
 }
 
+static uint32_t caret_light(const int rgb[3]);
+
+static void accent_unpack(unsigned colour, int rgb[3])
+{
+    rgb[0] = RGB_UNPACK_RED(colour);
+    rgb[1] = RGB_UNPACK_GREEN(colour);
+    rgb[2] = RGB_UNPACK_BLUE(colour);
+}
+
+/* a colour's light, of 1 << 24 (caret_light()) */
+static uint32_t accent_light(unsigned colour)
+{
+    int rgb[3];
+    accent_unpack(colour, rgb);
+    return caret_light(rgb);
+}
+
+/* the light of the middle of two colours */
+static uint32_t accent_mid_light(unsigned a, unsigned b)
+{
+    int x[3], y[3];
+    accent_unpack(a, x);
+    accent_unpack(b, y);
+    for (int k = 0; k < 3; k++)
+        x[k] = (x[k] + y[k]) / 2;
+    return caret_light(x);
+}
+
+/* a colour's hue and saturation at the value whose light is the most up to
+   light: its parts scaled, in 256ths, no part past 255 */
+static unsigned accent_at_light(unsigned colour, uint32_t light)
+{
+    int rgb[3], c[3];
+    accent_unpack(colour, rgb);
+    const int hi = MAX(rgb[0], MAX(rgb[1], rgb[2]));
+    if (hi == 0)
+        return colour;
+    int lo = 0, top = 255 * 256 / hi;
+    while (lo < top)
+    {
+        const int m = (lo + top + 1) / 2;
+        for (int k = 0; k < 3; k++)
+            c[k] = MIN((rgb[k] * m + 128) / 256, 255);
+        if (caret_light(c) <= light)
+            lo = m;
+        else
+            top = m - 1;
+    }
+    for (int k = 0; k < 3; k++)
+        c[k] = MIN((rgb[k] * lo + 128) / 256, 255);
+    return LCD_RGBPACK(c[0], c[1], c[2]);
+}
+
+/* a colour's lightness in Classic, of 1 << 16: the light of the middle of
+   Classic's selection in it over that of the blue it is made from */
+static uint32_t accent_own_share(const struct ui_accent *a)
+{
+    const uint32_t base = accent_mid_light(accent_base[0], accent_base[1]);
+    const uint32_t made = accent_mid_light(accent_colour(a, accent_base[0], false, false),
+                                           accent_colour(a, accent_base[1], false, false));
+    return base ? (uint32_t)(((uint64_t)made << 16) / base) : 1 << 16;
+}
+
+/* one of a theme's own blues in the colour a with the share of light share
+   (accent_own_roles); keep_pale as accent_rgb()'s; one not of the blue
+   family as it is */
+static unsigned accent_own_colour(const struct ui_accent *a, uint32_t share,
+                                  unsigned colour, bool keep_pale)
+{
+    int rgb[3];
+    accent_unpack(colour, rgb);
+    if (!accent_rgb(a, rgb, false, keep_pale))
+        return colour;
+    return accent_at_light(LCD_RGBPACK(rgb[0], rgb[1], rgb[2]),
+                           ((uint64_t)accent_light(colour) * share) >> 16);
+}
+
+/* a theme's own blues (accent_own_roles) in the colour a, by look; with a
+   NULL its own. Returns the colour's share of light, 0 for none */
+static uint32_t accent_own_make(const struct ui_accent *a, const struct ui_theme *theme,
+                                unsigned own[2][ACCENT_OWN_ROLES])
+{
+    const uint32_t share = a ? accent_own_share(a) : 0;
+    for (int dark = 0; dark < 2; dark++)
+        for (unsigned i = 0; i < ACCENT_OWN_ROLES; i++)
+        {
+            const unsigned colour = theme->look[dark].colour[accent_own_roles[i]];
+            own[dark][i] = a ? accent_own_colour(a, share, colour, false) : colour;
+        }
+    if (!a)
+        return 0;
+    /* the value on the light ground, as light as reads ACCENT_VALUE_READS
+       on it at most */
+    const uint64_t flare = 838861;
+    const uint64_t ground = accent_light(theme->look[0].colour[UI_COLOUR_GROUND]) + flare;
+    const uint64_t most = ground * 100 / ACCENT_VALUE_READS;
+    if (most > flare && accent_light(own[0][ACCENT_OWN_VALUE]) > most - flare)
+        own[0][ACCENT_OWN_VALUE] = accent_at_light(own[0][ACCENT_OWN_VALUE], most - flare);
+    return share;
+}
+
 /* Classic's colour as the theme, the setting and the section have it, and
    what is made of it from the theme's own entry, Classic's or Classic
-   (5G)'s; Classic (7G)'s own colours, which take none: true if the colour
+   (5G)'s; Classic (7G)'s own blues (accent_own): true if the colour
    changed, or the theme did */
 static bool accent_update(void)
 {
@@ -2061,9 +2193,14 @@ static bool accent_update(void)
     if (accent == was && theme == made_for)
         return false;
     made_for = theme;
+    accent_own_now = theme->accent_own;
+    if (accent_own_now)
+        accent_own_light = accent_own_make(accent, theme, accent_own);
+    /* (a theme with accent_own reads its own; its light look's here, for
+       Search's caret) */
     for (int i = 0; i < 2; i++)
-        accent_selector[i] = accent
-            ? accent_colour(accent, accent_base[i], false, false)
+        accent_selector[i] = accent_own_now ? accent_own[0][i]
+            : accent ? accent_colour(accent, accent_base[i], false, false)
             : theme->look[0].colour[UI_COLOUR_SELECTOR_START + i];
     for (int i = 0; i < UI_SCROLLBAR_THUMB_STEPS; i++)
         accent_thumb[i] = accent ? accent_colour(accent, theme->scrollbar_thumb[i],
@@ -2489,7 +2626,13 @@ unsigned ui_colour(enum ui_colour role)
         return tone_now->colour[role];
 #endif
 #ifdef HAVE_ACCENT
-    if (accent && (role == UI_COLOUR_SELECTOR_START || role == UI_COLOUR_SELECTOR_END))
+    if (accent && accent_own_now)
+    {
+        for (unsigned i = 0; i < ACCENT_OWN_ROLES; i++)
+            if (role == accent_own_roles[i])
+                return accent_own[global_settings.dark_theme ? 1 : 0][i];
+    }
+    else if (accent && (role == UI_COLOUR_SELECTOR_START || role == UI_COLOUR_SELECTOR_END))
         return accent_selector[role - UI_COLOUR_SELECTOR_START];
 #endif
     return ui_theme_look(global_settings.dark_theme)->colour[role];
@@ -2578,11 +2721,29 @@ unsigned ui_theme_accent_swatch(int colour, int quarter)
         UI_SECTION_PODCASTS,
     };
     const struct ui_accent *const a = accent_of(colour, round[quarter & 3]);
+    const int dark = global_settings.dark_theme ? 1 : 0;
+    /* Classic (7G)'s own selection in the colour, in the look shown */
+    const struct ui_theme *const theme = ui_theme_current();
+    if (theme->accent_own)
+    {
+        const unsigned *const own = theme->look[dark].colour;
+        unsigned ends[2] = { own[UI_COLOUR_SELECTOR_START], own[UI_COLOUR_SELECTOR_END] };
+        int start[3], end[3];
+        if (a)
+        {
+            const uint32_t share = accent_own_share(a);
+            for (int i = 0; i < 2; i++)
+                ends[i] = accent_own_colour(a, share, ends[i], false);
+        }
+        accent_unpack(ends[0], start);
+        accent_unpack(ends[1], end);
+        return LCD_RGBPACK((start[0] + end[0]) / 2, (start[1] + end[1]) / 2,
+                           (start[2] + end[2]) / 2);
+    }
     /* Blue's, and Multicolor's system quarter, in the look shown: the dark
        one's selection is calmer (the owner, 2026-12-06) */
     const unsigned *const plain = a ? accent_base
-        : &ui_themes[UI_THEME_CLASSIC].look[global_settings.dark_theme ? 1 : 0]
-              .colour[UI_COLOUR_SELECTOR_START];
+        : &ui_themes[UI_THEME_CLASSIC].look[dark].colour[UI_COLOUR_SELECTOR_START];
     int mid[3];
     for (int k = 0; k < 3; k++)
         mid[k] = 0;
@@ -2744,7 +2905,9 @@ unsigned ui_theme_accent(unsigned colour, bool status)
         || (colour == LCD_BLACK && accent_seen[hash].to != LCD_BLACK))
     {
         accent_seen[hash].from = colour;
-        accent_seen[hash].to = accent_colour(accent, colour, false, status);
+        accent_seen[hash].to = accent_own_now
+            ? accent_own_colour(accent, accent_own_light, colour, status)
+            : accent_colour(accent, colour, false, status);
     }
     return accent_seen[hash].to;
 #else
@@ -3064,13 +3227,14 @@ void ui_theme_to_settings(bool dark)
     s->list_selector_bevel = theme->selector_bevel;
     s->list_text_padding = theme->metric[UI_METRIC_TEXT_INSET];
 #ifdef HAVE_ACCENT
-    /* Classic in its user's colour, if not its own */
+    /* Classic in its user's colour, if not its own; Classic (7G)'s own blues
+       in it, by look */
     accent_taken = true;
     accent_update();
     if (accent)
     {
-        s->lss_color = accent_selector[0];
-        s->lse_color = accent_selector[1];
+        s->lss_color = accent_own_now ? accent_own[dark][0] : accent_selector[0];
+        s->lse_color = accent_own_now ? accent_own[dark][1] : accent_selector[1];
     }
 #endif
 #ifdef HAVE_COVER_TONE

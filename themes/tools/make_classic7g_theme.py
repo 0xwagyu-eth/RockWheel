@@ -569,9 +569,10 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
     return out
 
 
-# a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a
+# a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a. The play glyph in
+# Classic's Colour (%xA), as Classic's
 BAR_PICTURES = ['%xl(B,Status Battery.bmp,0,0,24)', '%xK(B)',
-                '%xl(P,Status Playing.bmp,0,0,2)',
+                '%xl(P,Status Playing.bmp,0,0,2)', '%xA(P)',
                 '%xl(h,Status Hold.bmp,0,0)',
                 '%xl(N,Status Night.bmp,0,0)',
                 '%xl(rtb,Status Radio.bmp,0,0)']
@@ -870,7 +871,10 @@ def wps():
                      '%%xl(track,Bar Track.bmp,0,0)\n'
                      '%%Vl(pb,0,%d,320,%d,%d)%%Vf(000000)\n'
                      '%%pb(%d,0,%d,%d,Bar Fill.bmp,backdrop,track,times,%d,inset,8,14)\n'
+                     '# the fill in Classic\'s Colour, the volume\'s and the speed\'s too, which are this picture\n'
+                     '%%xA(Bar Fill.bmp)\n'
                      % (A.NP_BAR_Y, A.NP_BAR_ROWS, times, A.NP_BAR_X0, bw, A.NP_BAR_ROWS, t))
+    s = replace_once(s, '%xl(K,Scrub Knob.bmp,0,0)\n', '%xl(K,Scrub Knob.bmp,0,0)\n%xA(K)\n')
     s = replace_once(s, '%Vl(volume,51,206,218,23,-)\n%pv(7,0,204,23,PB.bmp)',
                      '%%Vl(volume,%d,%d,%d,%d,-)\n%%pv(7,0,%d,%d,Bar Fill.bmp,backdrop,track)'
                      % (A.NP_BAR_X0 - 7, A.NP_BAR_Y, bw + 14, A.NP_BAR_ROWS, bw, A.NP_BAR_ROWS))
@@ -901,7 +905,8 @@ def wps():
         '# rating: stock\'s stars in the bar\'s place, over its reflection\'s, a frame for',
         '# each rating by halves (%rr); the wheel sets them; right to left (%Sr) their',
         '# mirror, set from the right',
-        '%%xl(T,Stars.bmp,%d,0,11)' % x, '%xC(T)', '%%xl(t,Stars RTL.bmp,%d,0,11)' % x, '%xC(t)',
+        '%%xl(T,Stars.bmp,%d,0,11)' % x, '%xC(T)', '%xA(T)', '%%xl(t,Stars RTL.bmp,%d,0,11)' % x, '%xC(t)',
+        '%xA(t)',
         '%%Vl(rating,%d,%d,%d,%d,-)' % (A.NP_BAR_X0, NP.BIG_Y0, bw, NP.BIG_H),
         '%?Sr<%?rr<' + frames.replace('(T', '(t') + '>|%?rr<' + frames + '>>']) + '\n' + s[end:]
     # the details: the artist, album and count in one dark grey, as stock's

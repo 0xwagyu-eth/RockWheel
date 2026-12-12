@@ -78,8 +78,16 @@ allow, in Classic's fonts (Inter):
   light on #121214 with stock's blue selection, Now Playing and Cover Flow on
   the dark ground, the radio's ground dimmed. The main menu's pane and
   the USB screens are the same in both, as they are dark already.
-- Colour, Cover Colours and Moving Cover are not in the list: the colours
-  are stock's, and the pane's cover stands still as stock's.
+- **Colour** is Classic's, with its colours (Blue, stock's, at first): the
+  selection with its two lines, a setting's value and Now Playing's pictures
+  in blue (its bar, the scrubber's knob, the stars, the play sign) take the
+  colour chosen, and Multicolor gives Music, Podcasts and Audiobooks their
+  own, as in Classic. Each of the theme's blues takes the colour's hue and
+  saturation by Classic's rule, at its own light times the colour's
+  lightness in Classic, so the selection keeps stock's light top over its
+  deep foot; a value on the light ground reads 3 to 1 at least
+  (`apps/gui/ui_theme.c`, `accent_own`). Moving Cover is not in the list:
+  the pane's cover stands still as stock's.
 
 ## On the iPod photo
 
@@ -146,7 +154,8 @@ SemiBold for the second lines and the hints, and the radio's own
 Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), its two looks
 `CLASSIC7G_LOOK` and `CLASSIC7G_LOOK_DARK` (each look's skin, backdrop and
 colours), with the flags
-`own_angled_cover` and `cover_angle` (Now Playing's turn), `pane_slideshow`
+`own_angled_cover` and `cover_angle` (Now Playing's turn), `accent_own`
+(Classic's Colour on its own blues, `accent_update()`), `pane_slideshow`
 (the Music pane's pictures, `apps/gui/skin_engine/menu_slideshow.c`, with
 their index built at Updating Library) and `split_slide` (the slide beside
 the pane, `apps/gui/transition.c`), and these metrics

@@ -949,14 +949,14 @@ static bool bar_part;
 #if LCD_DEPTH >= 16
 /* A line of a picture that takes Classic's colour, in it if it has one (as
    it has a line of the screen's width at most): the line at the screen's
-   row y, whose pale tints are the status line's own there; else the
-   picture's own */
+   row y, whose pale tints are the status line's own there (the theme's
+   rows of it, Classic (7G)'s 20); else the picture's own */
 static const fb_data *accent_row(bool accent, const fb_data *row, int count, int y)
 {
     static fb_data line[LCD_WIDTH];
     if (!accent)
         return row;
-    const bool status = y < UI_CLASSIC_STATUS_ROWS;
+    const bool status = y < ui_theme_status_rows();
     fb_data from = 0, to = 0;
     for (int i = 0; i < count; i++)
     {

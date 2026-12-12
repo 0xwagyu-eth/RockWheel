@@ -605,6 +605,9 @@ struct ui_theme {
     /* a slide between a list beside the pane and one of the whole width
        splits there as a stock iPod classic's (transition.c) */
     bool split_slide;
+    /* Classic's Colour on the theme's own blues, by look, not on Classic's
+       selection (ui_theme.c accent_update()): Classic (7G)'s */
+    bool accent_own;
     const char *font[UI_FONT_COUNT]; /* files, with their folder */
     short metric[UI_METRIC_COUNT];
     unsigned scrollbar_thumb[UI_SCROLLBAR_THUMB_STEPS]; /* across it */
@@ -616,8 +619,8 @@ const struct ui_theme *ui_theme_current(void);
    names' ground, the equalizer's layout, and the screens of About, the
    volume's limit, the brightness and the power */
 bool ui_theme_classic_family(void);
-/* the theme takes Classic's Colour row and its colours: Classic and Classic
-   (5G); Classic (7G) is in a stock iPod classic's blue alone */
+/* the theme takes Classic's Colour row and its colours: Classic, Classic
+   (5G), and Classic (7G) on its own blues (accent_own) */
 bool ui_theme_classic_colour(void);
 /* the rows of the status line with its hairline, as the theme's backdrop
    has them, which a group's name's bar takes its ground from in the
@@ -687,25 +690,26 @@ bool ui_theme_set_section(int section, bool status_line);
    in Classic */
 bool ui_theme_multicolor(void);
 /* Classic's colour, one of enum ui_accent_colour: the setting's value as it
-   is taken, at boot and on Select. In Classic the selection and the rest
-   (ui_theme_accent()) are in it from now, and the screen is to be drawn
-   again whole: nothing is loaded */
+   is taken, at boot and on Select. In a theme that takes it the selection
+   and the rest (ui_theme_accent()) are in it from now, and the screen is to
+   be drawn again whole: nothing is loaded */
 void ui_theme_set_accent(int colour);
 /* that colour as a mark beside its name in the list of them, by quarters as
-   ui_theme_colour_swatch(): the middle of its selection */
+   ui_theme_colour_swatch(): the middle of its selection, in Classic (7G)
+   its own selection's in the look shown */
 unsigned ui_theme_accent_swatch(int colour, int quarter);
-/* Whether Classic is in a colour other than its own blue: the pictures of
-   its skins that take it (%xA, Now Playing's bar and the status line's play
-   glyph) are drawn in it, by ui_theme_accent() */
+/* Whether the theme is in a colour of Classic's other than its own blue:
+   the pictures of its skins that take it (%xA, Now Playing's bar and the
+   status line's play glyph) are drawn in it, by ui_theme_accent() */
 bool ui_theme_accent_shown(void);
 /* A setting's value beside its name (menu_value_colour()), in the theme's
    colour: in Classic that of its light look's selection, the darker end on
    the light ground and the lighter on the dark one (#2969D6 and #5A9AEF in
    Classic's blue, as Multicolor has in Settings; the dark look's selection
    is calmer); in Classic (5G) black, as a stock
-   5G's; Dieter's signal colour; in Classic (7G) a stock classic's blue,
-   and in Modern and Neo, UI_COLOUR_ACCENT:
-   Modern's pink and the tint of Neo's tone */
+   5G's; Dieter's signal colour; in Classic (7G) a stock classic's blue in
+   Classic's colour (UI_COLOUR_ACCENT, accent_update()), and in Modern and
+   Neo, UI_COLOUR_ACCENT: Modern's pink and the tint of Neo's tone */
 unsigned ui_theme_settings_value(void);
 /* Search's caret in a dark look of the Classic family or Neo, on its field
    (music_search.c draw_field()): the selection's darker end hardly shows
@@ -721,9 +725,10 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 /* the setting changed: the screen is to be drawn again whole, the skins
    choosing their pictures by it */
 void ui_theme_signal_changed(void);
-/* A colour of such a picture in Classic's colour, or as it is if it isn't
-   of the blue family; with status, in the status line, a pale tint too,
-   which is the status line's own and stays */
+/* A colour of such a picture in Classic's colour (in Classic (7G) as its
+   own blues take it), or as it is if it isn't of the blue family; with
+   status, in the status line, a pale tint too, which is the status line's
+   own and stays */
 unsigned ui_theme_accent(unsigned colour, bool status);
 /* the scrollbar's thumb across it and its track, inner then outer in 8-bit
    parts, as the theme and its colour have them now */

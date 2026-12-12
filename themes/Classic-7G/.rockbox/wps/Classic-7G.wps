@@ -50,6 +50,7 @@
 %xl(B,Status Battery.bmp,0,0,24)
 %xK(B)
 %xl(P,Status Playing.bmp,0,0,2)
+%xA(P)
 %xl(h,Status Hold.bmp,0,0)
 %xl(N,Status Night.bmp,0,0)
 %xl(rtb,Status Radio.bmp,0,0)
@@ -241,6 +242,8 @@
 %xl(track,Bar Track.bmp,0,0)
 %Vl(pb,0,207,320,25,5)%Vf(000000)
 %pb(54,0,212,25,Bar Fill.bmp,backdrop,track,times,0,inset,8,14)
+# the fill in Classic's Colour, the volume's and the speed's too, which are this picture
+%xA(Bar Fill.bmp)
 %Vl(volume,47,207,226,25,-)
 %pv(7,0,212,25,Bar Fill.bmp,backdrop,track)
 %xl(V,Volume Right.bmp,0,0)
@@ -257,6 +260,7 @@
 # scrubber: the bar's track without its fill, as stock's, and a slider, the
 # wheel moves it
 %xl(K,Scrub Knob.bmp,0,0)
+%xA(K)
 %Vl(scrub,0,207,320,25,5)%Vf(000000)
 %pb(54,0,212,25,Bar Track.bmp,backdrop,track,slider,K,slidercentre,times,0,inset,8,14)
 # the chapter a song or an episode is in, "Chapter 2 · Objects and stories", and for a
@@ -278,8 +282,10 @@
 # mirror, set from the right
 %xl(T,Stars.bmp,52,0,11)
 %xC(T)
+%xA(T)
 %xl(t,Stars RTL.bmp,52,0,11)
 %xC(t)
+%xA(t)
 %Vl(rating,54,199,212,27,-)
 %?Sr<%?rr<%xd(ta)|%xd(tb)|%xd(tc)|%xd(td)|%xd(te)|%xd(tf)|%xd(tg)|%xd(th)|%xd(ti)|%xd(tj)|%xd(tk)>|%?rr<%xd(Ta)|%xd(Tb)|%xd(Tc)|%xd(Td)|%xd(Te)|%xd(Tf)|%xd(Tg)|%xd(Th)|%xd(Ti)|%xd(Tj)|%xd(Tk)>>
 # lyrics view: the WPS code draws the lyrics into this viewport

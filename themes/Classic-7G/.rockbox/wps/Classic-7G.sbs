@@ -17,6 +17,7 @@
 %xl(B,Status Battery.bmp,0,0,24)
 %xK(B)
 %xl(P,Status Playing.bmp,0,0,2)
+%xA(P)
 %xl(h,Status Hold.bmp,0,0)
 %xl(N,Status Night.bmp,0,0)
 %xl(rtb,Status Radio.bmp,0,0)

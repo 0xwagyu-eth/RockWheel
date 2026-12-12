@@ -243,14 +243,16 @@ paths are from the repository's root.
   - the flags `selector_bevel`; `cover_colours`, Now Playing in colours from
     the cover, as Classic; `cover_tone`, a tinted theme as Neo, with Colour
     and Tinted Background; `flat_cover`, a cover that never turns, which
-    hides Angled Cover;
+    hides Angled Cover; `accent_own`, Classic's Colour on the theme's own
+    blues rather than on Classic's selection, as Classic (7G);
   - `scrollbar_thumb[]`.
 - [ ] **Code that names a theme.** `glyphs[]` in `apps/gui/line.c` has the
   list marks of each theme: give the new one a row, an existing theme's if
   need be. The note of an album without a cover (`apps/album_header.c`) and
   the USB screen (`apps/gui/usb_screen.c`) are Classic's unless the theme is
   named there. `apps/menus/display_menu.c` hides rows by the flags above, and
-  Classic's own Colour row by `UI_THEME_CLASSIC`.
+  Classic's Colour row by `ui_theme_classic_colour()` (`apps/gui/ui_theme.c`),
+  which names the themes that take it.
 - [ ] **The name phrase.** A `LANG_THEME_<NAME>` phrase at the end of
   `apps/lang/english.lang`, as that file asks, and in every other
   `apps/lang/*.lang` but `walon.lang`, in each language's own terms (Modern
