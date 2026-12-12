@@ -729,43 +729,40 @@ static void check_failed(void)
     check_failures++;
 }
 
+/* The parsers' judgement of the files two lists leave out: the unreadable
+   songs the library check remembers (unreadable_key()) and the files whose
+   reading never ended (TAGCACHE_FILE_SKIPPED, scan_skips_write()). A
+   parser's change rarely makes such a file readable, so a firmware's
+   update keeps both lists, each file in them until it changes. Bump this
+   by hand with a change to the parsers meant to read such files: neither
+   list made before stands then, and the next scans read each of their
+   files once again. */
+#define UNREADABLE_PARSERS 1
+
 #if defined(TAGCACHE_FINGERPRINT) \
     && ((CONFIG_PLATFORM & PLATFORM_NATIVE) || defined(SIMULATOR))
 /* the file layer tells a song's reads failed from its tags not making
-   sense, and where the bytes its parse read lie (file_watch_reads()) */
+   sense, and how many bytes its parse read (file_watch_reads()) */
 #define TAGCACHE_READ_WATCH
-#include "hang.h"
 /* Songs whose reads all succeeded, one cut short only by the file's end
    aside, and whose tags still couldn't be made out: the same at the next
    check, while the file is as it is. The fingerprint holds each by its
-   name, size and FAT time, and by a sum of the bytes its parse read, in
-   the ranges the file layer gave (file_watched_ranges()), which the
-   decision to skip the check reads again (fp_unreadable_same()). A parser
-   goes by its file's name, size and those bytes alone: where it reads and
-   seeks next, and what a read at the end gives it, follow from them, so
-   the same bytes there fail it the same way. A good copy put in its place
-   with the same name, size and time is seen. As many as UNREADABLE_MAX,
-   with UNREADABLE_BYTES_MAX of those bytes in all, don't keep the check
-   from being skipped; more do, as one whose parse read more does. Named,
-   as many as UNREADABLE_NAMES_BYTES let, for a user to find. Counted from
-   each check's start, as check_failures.
-   A scan, of an import or a check, doesn't parse one of them again while
-   its file has the name, size and time the scan saw, its parse's bytes are
-   the same, and the firmware is the one that parsed it
-   (unreadable_as_before()): an MP3 without a frame took a million reads
-   of a byte, 18 s on an iPod Video, at each scan. */
-#define UNREADABLE_MAX 8
-/* Those bytes of the songs remembered so, each and in all: the decision to
-   skip reads them again on the UI thread, at boot and after USB, with no
-   screen and the menu waiting meanwhile: the limit bounds that wait. On an
-   iPod Video 1 MB by DMA took 219 ms, 74 of them in read(), so 16 MB is
-   about 3.5 s, and about twice that where ranges start off a multiple of
-   16 bytes (CHECK_CONTENT_BUF's note); the skip's health line gives the
-   time and the part in read(). Each
-   read tells the hang catcher the UI goes on (ranges_sum()). An MP3's
-   parse reads its ID3v2 tag and up to 1 MB after it, whatever the file's
-   size. */
-#define UNREADABLE_BYTES_MAX (16 * 1024 * 1024)
+   key, of its path, size and FAT time (unreadable_key()), as it holds
+   every file it sums by those alone: a file changed in place with all
+   three kept is the check's own boundary, for a damaged song as for a good
+   one, so a good copy put in its place with the same name, size and time
+   stays out until it changes. A scan, of an import or a check, doesn't
+   parse one of them again while its file has the name, size and time the
+   list has (unreadable_as_before()), whatever the firmware: an MP3 without
+   a frame took a million reads of a byte, 18 s on an iPod Video, at each
+   scan. Nothing of them is read for the decision to skip a check, whose
+   sums of the files have their names, sizes and times. As many as
+   UNREADABLE_MAX, the first the check's walk meets, are remembered; more
+   are parsed again at each check that runs, but don't keep its
+   fingerprint from being saved, so a boot with nothing changed parses
+   none. Named, as many as UNREADABLE_NAMES_BYTES let, for a user to find.
+   Counted from each check's start, as check_failures. */
+#define UNREADABLE_MAX 1024
 /* The lines naming them, each check, in bytes: all of health.log's notes
    until the next flush share 4 KB (health_log.c), and the check's own lines
    after these need room. A line's words and numbers are at most
@@ -775,110 +772,42 @@ static void check_failed(void)
 #define UNREADABLE_NAMES_BYTES 1024
 #define UNREADABLE_LINE_WORDS 112
 #define UNREADABLE_PATH_SHOWN 128
-struct fp_unreadable
-{
-    uint64_t sum;              /* ranges_sum() */
-    uint32_t ranges;           /* in range[], the rest 0 */
-    /* the file's size and time as the scan had them (add_tagcache()), and
-       scan_firmware() of the firmware that parsed it */
-    uint32_t size, mtime, firmware;
-    struct file_range range[FILE_WATCH_RANGES];
-    char path[MAX_PATH];
-};
 static unsigned int check_unreadable;  /* all met, remembered or not */
 static unsigned int unreadable_named;  /* of those, named */
 static unsigned int unreadable_names_bytes; /* the lines', at most */
+/* The check's, by their keys, in the order its walk met them: saved after
+   the fingerprint's record in FP_FILE, so that file is at most
+   UNREADABLE_MAX * 8 bytes past it, 8 KB */
+static uint64_t unreadable[UNREADABLE_MAX];
 static unsigned int unreadable_kept;   /* in unreadable[] */
-static uint32_t unreadable_bytes;      /* their ranges' */
-/* past the limits: one whose parse read more than all may, or with the
-   room in all taken, which keep the save from being made, as a ninth does */
-static unsigned int unreadable_too_big, unreadable_over_total;
-static struct fp_unreadable unreadable[UNREADABLE_MAX];
+/* the bytes this check's parses of those read: none for one not parsed
+   again (the RockWheel app's parser, health.rs, reads "with ... bytes") */
+static uint64_t unreadable_bytes;
 static struct file_range song_range[FILE_WATCH_RANGES]; /* the last parse's */
-/* Those the saved fingerprint lists, for a scan: each by its path's hash,
-   size, time and place in the list, of this firmware's alone, read from it
-   as the scan starts (unreadable_known_load()); and how many the scan
-   didn't parse again */
-static struct
-{
-    uint64_t hash;
-    uint32_t size, mtime, at;
-} unreadable_known[UNREADABLE_MAX];
+/* Those the saved fingerprint lists, by their keys, read from it as a scan
+   starts (unreadable_known_load()); and how many the scan didn't parse
+   again. With unreadable[], 16 KB of static memory: a scan's lookups and
+   the save allocate nothing. */
+static uint64_t unreadable_known[UNREADABLE_MAX];
 static unsigned int unreadable_known_count, unreadable_skipped;
-static struct fp_unreadable unreadable_read; /* one of the list, read again */
-static uint32_t scan_firmware(void);
-static void unreadable_known_load(void);
+static bool unreadable_known_load(void);
 static bool unreadable_as_before(const char *path, uint64_t hash, off_t size,
                                  unsigned long mtime);
 
-/* The reads of the ranges: the database thread's for the check, in 1 KB;
-   the UI's for the decision to skip, in 8 KB, fewer reads of the disk. Any
-   size that is a multiple of 4 gives the same sum (ranges_sum()). Aligned
-   for the storage: the file layer reads a range's whole sectors straight
-   into the buffer, after the bytes up to the first sector boundary, and
-   the PP502x's ATA takes DMA only at an address that is a multiple of 16,
-   else the CPU copies every halfword. So a range takes DMA where its start
-   is a multiple of 16 bytes. */
-#define CHECK_CONTENT_BUF 1024
-#define SKIP_CONTENT_BUF  8192
-static unsigned char check_content_buf[CHECK_CONTENT_BUF] STORAGE_ALIGN_ATTR;
-
-static unsigned long fp_us(void);
-
-static uint64_t fnv_u32(uint64_t h, uint32_t w)
+/* A song's key in the list: a 64-bit FNV-1a sum of its path's hash
+   (itunesdb_path_hash()), size and FAT time as the scan had them
+   (add_tagcache()), and UNREADABLE_PARSERS */
+static uint64_t unreadable_key(uint64_t hash, off_t size, unsigned long mtime)
 {
-    return (h ^ w) * 0x100000001b3ull;
-}
-
-/* A file's bytes in ranges, a 64-bit FNV-1a sum of each range's start and
-   end and of its 32-bit words from its start, then of their number: false
-   if a range couldn't be read whole. Read in reads of size bytes, a
-   multiple of 4, each of a range but its last whole, so the words are the
-   same whatever the size. On the UI thread, ui_reading is given: each read
-   tells the hang catcher the UI goes on (hang_ui_alive()), the bytes being
-   bounded (UNREADABLE_BYTES_MAX), and the microseconds the reads took are
-   added to it. NULL on the database thread. */
-static bool ranges_sum(int fd, const struct file_range *range,
-                       uint32_t ranges, uint64_t *sum, unsigned char *buf,
-                       size_t size, unsigned long *ui_reading)
-{
+    const uint32_t words[5] = {
+        (uint32_t)hash, (uint32_t)(hash >> 32), (uint32_t)size,
+        (uint32_t)mtime, UNREADABLE_PARSERS
+    };
+    const unsigned char *p = (const unsigned char *)words;
     uint64_t h = 0xcbf29ce484222325ull;
-    unsigned int chunks = 0;
-    for (uint32_t r = 0; r < ranges; r++)
-    {
-        const uint32_t start = range[r].start, end = range[r].end;
-        const off_t at = start; /* < 0 past an iPod's 32-bit off_t */
-        if (end <= start || at < 0 || lseek(fd, at, SEEK_SET) != at)
-            return false;
-        h = fnv_u32(fnv_u32(h, start), end);
-        for (uint32_t left = end - start; left; )
-        {
-            const size_t n = MIN(left, size);
-            const unsigned long reading = ui_reading ? fp_us() : 0;
-            if (read(fd, buf, n) != (ssize_t)n)
-                return false;
-            if (ui_reading)
-            {
-                *ui_reading += fp_us() - reading;
-                hang_ui_alive();
-            }
-            size_t i = 0;
-            /* little-endian words on every CPU, as memcpy() gave them on
-               the iPod and the simulator; from bytes, as an ARM7 has no
-               unaligned load and a memcpy() of 4 bytes is a call */
-            for (; i + 4 <= n; i += 4)
-                h = fnv_u32(h, buf[i] | (uint32_t)buf[i + 1] << 8
-                               | (uint32_t)buf[i + 2] << 16
-                               | (uint32_t)buf[i + 3] << 24);
-            for (; i < n; i++)
-                h = (h ^ buf[i]) * 0x100000001b3ull;
-            left -= n;
-            if (!(++chunks & 63))
-                yield();
-        }
-    }
-    *sum = fnv_u32(h, ranges);
-    return true;
+    for (size_t i = 0; i < sizeof(words); i++)
+        h = (h ^ p[i]) * 0x100000001b3ull;
+    return h;
 }
 
 /* The list of the damaged files the library check leaves out, DAMAGED_FILE,
@@ -1166,35 +1095,24 @@ static const char *unreadable_name(const char *path, const char **cut)
     return shown;
 }
 
-/* The place in unreadable[] for one whose parse read bytes, while the
-   limits let it, else NULL; what says which. Past them, nothing more is
-   read for it: the save is refused (check_incomplete()). */
-static struct fp_unreadable *unreadable_slot(uint32_t bytes, const char **what)
+/* A key kept in unreadable[] while there is room, with the bytes its
+   parse read now; what says which */
+static void unreadable_keep(uint64_t key, uint32_t bytes, const char **what)
 {
     if (unreadable_kept >= UNREADABLE_MAX)
         *what = "past those remembered"; /* check_unreadable counts it */
-    else if (bytes > UNREADABLE_BYTES_MAX)
-    {
-        unreadable_too_big++;
-        *what = "too big to remember";
-    }
-    else if (unreadable_bytes + bytes > UNREADABLE_BYTES_MAX)
-    {
-        unreadable_over_total++;
-        *what = "over 16 MB in all";
-    }
     else
     {
+        unreadable[unreadable_kept++] = key;
+        unreadable_bytes += bytes;
         *what = "remembered";
-        return &unreadable[unreadable_kept];
     }
-    return NULL;
 }
 
 /* A song unreadable as it is, whose parse read the ranges in song_range[],
-   of the size and time the scan had (add_tagcache()): kept in unreadable[],
-   its ranges summed, while the limits let it, and named with what became
-   of it. False where it couldn't be told, as a later check could. */
+   of the size and time the scan had (add_tagcache()): kept in unreadable[]
+   by its key while there is room, and named with what became of it. False
+   where it couldn't be told, as a later check could. */
 static bool unreadable_add(int fd, const char *path, int ranges,
                            off_t scan_size, unsigned long scan_mtime)
 {
@@ -1211,22 +1129,8 @@ static bool unreadable_add(int fd, const char *path, int ranges,
     for (int r = 0; r < ranges; r++)
         bytes += song_range[r].end - song_range[r].start;
     const char *what;
-    struct fp_unreadable *u = unreadable_slot(bytes, &what);
-    if (u)
-    {
-        memset(u, 0, sizeof(*u));
-        if (!ranges_sum(fd, song_range, ranges, &u->sum, check_content_buf,
-                        CHECK_CONTENT_BUF, NULL))
-            return false;
-        u->ranges = ranges;
-        u->size = scan_size;
-        u->mtime = scan_mtime;
-        u->firmware = scan_firmware();
-        memcpy(u->range, song_range, ranges * sizeof(song_range[0]));
-        strmemccpy(u->path, path, sizeof(u->path));
-        unreadable_kept++;
-        unreadable_bytes += bytes;
-    }
+    unreadable_keep(unreadable_key(itunesdb_path_hash(path), scan_size,
+                                   scan_mtime), bytes, &what);
     check_unreadable++;
     damaged_note(DAMAGED_UNREADABLE, scan_size, path);
     if ((name = unreadable_name(path, &cut)))
@@ -5708,14 +5612,16 @@ static void carry_numbers(struct temp_file_entry *entry,
    crash record it logged is the database thread's; else only at the second
    boot in a row that ended in its reading (strikes), as a user's reset can
    come while a sound file is read. The scans leave a listed file out until
-   it changes, or the firmware does, whose parsers may read it by then. The
-   marked file's reading returning, a boot ending outside a reading, or a
-   power-off, which the memory doesn't keep, starts the count again. */
+   it changes, or UNREADABLE_PARSERS does; another firmware keeps the list.
+   The marked file's reading returning, a boot ending outside a reading, or
+   a power-off, which the memory doesn't keep, starts the count again. */
 #define TAGCACHE_FILE_SKIPPED "database_skipped.tcd"
 #define SCAN_MARK_MAGIC       0x4b4d5752 /* "RWMK" */
 #define SCAN_SKIP_MAGIC       0x4b535752 /* "RWSK" */
 #define SCAN_MARK_COPIES      3
-#define SCAN_SKIP_MAX         32 /* the oldest goes for one more */
+/* the oldest goes for one more; so the list's file is at most 12 + 32 * 16
+   bytes, 524 */
+#define SCAN_SKIP_MAX         32
 
 struct scan_file
 {
@@ -5737,7 +5643,10 @@ struct scan_mark
 struct scan_skip_header
 {
     uint32_t magic;
-    uint32_t firmware;  /* crc_32() of rbversion */
+    /* UNREADABLE_PARSERS. An older list has its firmware's crc_32() of
+       rbversion here: its files are read again once (scan_guard_boot()),
+       as at any firmware's change before. */
+    uint32_t parsers;
     uint32_t count;
 };
 
@@ -5810,7 +5719,7 @@ static void scan_skips_write(void)
         return;
     }
     const struct scan_skip_header h = {
-        SCAN_SKIP_MAGIC, scan_firmware(), scan_skip_count
+        SCAN_SKIP_MAGIC, UNREADABLE_PARSERS, scan_skip_count
     };
     const ssize_t size = scan_skip_count * sizeof(scan_skips[0]);
     const int fd = open_db_fd(TAGCACHE_FILE_SKIPPED,
@@ -5836,13 +5745,13 @@ static void scan_guard_boot(void)
             && read(fd, scan_skips, h.count * sizeof(scan_skips[0]))
                == (ssize_t)(h.count * sizeof(scan_skips[0]));
         close(fd);
-        if (whole && h.firmware == scan_firmware())
+        if (whole && h.parsers == UNREADABLE_PARSERS)
             scan_skip_count = h.count;
         else
         {
             if (whole)
                 health_note("scan: %lu files left out are read again, by"
-                            " another firmware", (unsigned long)h.count);
+                            " other parsers", (unsigned long)h.count);
             remove_db_file(TAGCACHE_FILE_SKIPPED);
         }
     }
@@ -5859,8 +5768,11 @@ static void scan_guard_boot(void)
     if (!scan_mark_get(&m))
         return;
     scan_mark_clear();
+    /* the list outlives a firmware, but not a mark of another's: a reset
+       to install one, as into disk mode, can come during a reading, and a
+       firmware counts its own strikes */
     if (m.firmware != scan_firmware())
-        return; /* another firmware's parsers */
+        return;
     const char *what = m.afmt < AFMT_NUM_CODECS ? audio_formats[m.afmt].label
                                                 : "?";
     const char *thread = crash_log_boot_thread();
@@ -13480,14 +13392,15 @@ static long temp_entries(void)
      ignored folders too, whose images it sums.
    - finder: all of Finder's folder (ITUNESDB_MUSIC_DIR), whose files
      check_synced_files() looks for, by the same.
-   - identity: this firmware (its parsers, the scan's list of files left
-     out), the menu language's first alphabets (order_stale()), the
-     database's commit id, entries and data size, and the size and FAT
-     time of each of its files but those of the statistics and the dumps,
-     of Finder's Sort fields and of iTunesDB, whose records the scan compares
-     the songs outside Finder's folder with (retag_differs()). Without those
-     two, which every sync changes (Finder writes iTunesDB, its import the
-     Sort fields), it is the core one, kept apart.
+   - identity: this firmware, as another may read the songs' tags otherwise
+     (the songs remembered as unreadable and the scan's list of files left out
+     go by UNREADABLE_PARSERS instead), the menu language's first alphabets
+     (order_stale()), the database's commit id, entries and data size, and the
+     size and FAT time of each of its files but those of the statistics and the
+     dumps, of Finder's Sort fields and of iTunesDB, whose records the scan
+     compares the songs outside Finder's folder with (retag_differs()). Without
+     those two, which every sync changes (Finder writes iTunesDB, its import
+     the Sort fields), it is the core one, kept apart.
    An import whose iTunesDB lists the last import's songs with their tags
    goes by it too (import_unchanged()): saved after an import of the same
    songs (FP_AFTER_IMPORT, by the sum of their paths), with the files' sums
@@ -13502,15 +13415,16 @@ static long temp_entries(void)
    an import due again), or none was saved. Saved, with the images' sum the
    check found (outside_images), only by a check that went through, or by an
    import that needed none (fp_check_end()); kept in FP_FILE, read once at
-   boot, with the unreadable songs that check left out after it, the bytes
-   their parse read read again and summed at the decision to skip
-   (fp_unreadable_same()). */
+   boot, with the keys of the unreadable songs that check left out after it
+   (unreadable_key()), which the decision to skip doesn't read. */
 #define FP_FILE    ROCKBOX_DIR "/library_check.dat"
 #define FP_MAGIC   0x50465752 /* "RWFP" */
 /* 2: the unreadable songs; 3: by the bytes their parse read, not all;
    4: the core identity, and the import's songs; 5: each unreadable song's
-   size, time and firmware */
-#define FP_VERSION 5
+   size, time and firmware; 6: each by its key alone, of any firmware, none
+   read again. A record of another version is none: the next check runs and
+   saves this one, its unreadable songs parsed once. */
+#define FP_VERSION 6
 /* saved by the check after an import whose scan left none of Finder's songs
    out by a failure, a folder passed over or want of memory (fp_chain_due()),
    or after one that needed none (fp_import_end()): the database then had
@@ -13526,8 +13440,8 @@ struct fp_record
     uint64_t songs;    /* itunesdb_songs_sum() of that import, for its flag */
     uint32_t images;   /* the images' sum the check found */
     uint32_t files;    /* the files summed, for the log */
-    /* the unreadable songs listed after it in FP_FILE, and crc_32() of
-       that list */
+    /* the unreadable songs' keys listed after it in FP_FILE, at most
+       UNREADABLE_MAX, and crc_32() of that list */
     uint32_t unreadable, unreadable_crc;
     uint32_t flags;    /* FP_AFTER_IMPORT */
     uint32_t crc;      /* crc_32() of the fields before it */
@@ -13936,192 +13850,58 @@ static int fp_outside_songs(void)
 }
 
 #ifdef TAGCACHE_READ_WATCH
-static unsigned char skip_content_buf[SKIP_CONTENT_BUF]
-    STORAGE_ALIGN_ATTR; /* the UI's */
-
-/* The unreadable songs the last check that went through listed, after its
-   record in FP_FILE: the bytes each one's parse read, read again and summed
-   as then, their number added to bytes and, on the UI thread, the
-   microseconds the reads took to reading; NULL on the database thread. NULL
-   if all are as they were, else why the check runs: one changed, one not
-   read again, or the list not whole. With keep, all of them in unreadable[]
-   as the check's own, for a save without one (import_unchanged()). */
-static const char *fp_unreadable_same(uint32_t *bytes, unsigned long *reading,
-                                      bool keep)
-{
-    const int fd = open(FP_FILE, O_RDONLY);
-    if (fd < 0)
-        return "the unreadable songs' list not read";
-    const char *why = NULL;
-    struct fp_record r;
-    /* the record loaded at boot, which the list goes with */
-    if (read(fd, &r, sizeof(r)) != sizeof(r) || r.crc != fp_saved.crc
-        || r.unreadable != fp_saved.unreadable
-        || r.unreadable_crc != fp_saved.unreadable_crc)
-        why = "the unreadable songs' list not read";
-    uint32_t crc = 0xffffffff;
-    for (uint32_t i = 0; !why && i < fp_saved.unreadable; i++)
-    {
-        /* the UI's (fp_check_skip()) and the database thread's
-           (import_unchanged()): never both, as tagcache_check_sync()
-           returns while an import's phase is set */
-        static struct fp_unreadable u;
-        if (read(fd, &u, sizeof(u)) != sizeof(u))
-        {
-            why = "the unreadable songs' list not read";
-            break;
-        }
-        crc = crc_32(&u, sizeof(u), crc);
-        u.path[sizeof(u.path) - 1] = '\0';
-        /* within the limits the save kept, before the list's sum at its
-           end is known: no more read on the UI thread for a damaged one.
-           The file layer gives no empty range, so one ending at or before
-           its start is damage, whose wrapped length would lower all. */
-        uint64_t all = *bytes;
-        bool damaged = u.ranges > FILE_WATCH_RANGES;
-        for (uint32_t k = 0; !damaged && k < u.ranges; k++)
-        {
-            damaged = u.range[k].end <= u.range[k].start;
-            all += u.range[k].end - (uint64_t)u.range[k].start;
-        }
-        if (damaged || all > UNREADABLE_BYTES_MAX)
-        {
-            why = "the unreadable songs' list damaged";
-            break;
-        }
-        *bytes = all;
-        const int song = open(u.path, O_RDONLY);
-        uint64_t sum;
-        if (song < 0 || !ranges_sum(song, u.range, u.ranges, &sum,
-                                    reading ? skip_content_buf
-                                            : check_content_buf,
-                                    reading ? SKIP_CONTENT_BUF
-                                            : CHECK_CONTENT_BUF, reading))
-            why = "an unreadable song not read again";
-        else if (sum != u.sum)
-            why = "an unreadable song's bytes";
-        else if (keep && i < UNREADABLE_MAX)
-            unreadable[i] = u;
-        if (song >= 0)
-            close(song);
-    }
-    if (!why && crc != fp_saved.unreadable_crc)
-        why = "the unreadable songs' list damaged";
-    if (!why && keep && fp_saved.unreadable > UNREADABLE_MAX)
-        why = "the unreadable songs' list damaged";
-    close(fd);
-    if (keep)
-    {
-        check_unreadable = unreadable_kept = why ? 0 : fp_saved.unreadable;
-        unreadable_bytes = why ? 0 : *bytes;
-        unreadable_named = unreadable_names_bytes = 0;
-        unreadable_too_big = unreadable_over_total = 0;
-    }
-    return why;
-}
-
-/* At a scan's start: the unreadable songs the saved fingerprint lists, of
-   this firmware's parse, by their keys (unreadable_known[]); none if the
-   list isn't read whole. The names' room begins again, as at a check's
-   start. */
-static void unreadable_known_load(void)
+/* At a scan's start, and for an import that needs none: the unreadable
+   songs the last check that went through listed after its record in
+   FP_FILE, by their keys (unreadable_known[]), whichever firmware saved
+   them. True with all of them read, or none listed; false, none known,
+   where the list isn't read whole. The names' room begins again, as at a
+   check's start. */
+static bool unreadable_known_load(void)
 {
     unreadable_known_count = unreadable_skipped = 0;
     unreadable_named = unreadable_names_bytes = 0;
-    if (!fp_saved_valid || !fp_saved.unreadable
-        || fp_saved.unreadable > UNREADABLE_MAX)
-        return;
+    if (!fp_saved_valid || !fp_saved.unreadable)
+        return true;
+    if (fp_saved.unreadable > UNREADABLE_MAX)
+        return false;
+    const ssize_t size = fp_saved.unreadable * sizeof(unreadable_known[0]);
     const int fd = open(FP_FILE, O_RDONLY);
     if (fd < 0)
-        return;
+        return false;
     struct fp_record r;
-    bool whole = read(fd, &r, sizeof(r)) == sizeof(r)
-                 && r.crc == fp_saved.crc;
-    const uint32_t firmware = scan_firmware();
-    uint32_t crc = 0xffffffff;
-    unsigned int n = 0;
-    for (uint32_t i = 0; whole && i < fp_saved.unreadable; i++)
-    {
-        struct fp_unreadable *const u = &unreadable_read;
-        whole = read(fd, u, sizeof(*u)) == sizeof(*u);
-        if (!whole)
-            break;
-        crc = crc_32(u, sizeof(*u), crc);
-        if (u->firmware != firmware)
-            continue;
-        u->path[sizeof(u->path) - 1] = '\0';
-        unreadable_known[n].hash = itunesdb_path_hash(u->path);
-        unreadable_known[n].size = u->size;
-        unreadable_known[n].mtime = u->mtime;
-        unreadable_known[n].at = i;
-        n++;
-    }
+    /* the record loaded at boot, which the list goes with */
+    const bool whole = read(fd, &r, sizeof(r)) == sizeof(r)
+                       && r.crc == fp_saved.crc
+                       && read(fd, unreadable_known, size) == size;
     close(fd);
-    if (whole && crc == fp_saved.unreadable_crc)
-        unreadable_known_count = n;
+    if (!whole || crc_32(unreadable_known, size, 0xffffffff)
+                  != fp_saved.unreadable_crc)
+        return false;
+    unreadable_known_count = fp_saved.unreadable;
+    return true;
 }
 
 /* A song new to the scan, of the size and time the scan has for it: true
-   when the saved list has it as unreadable by this firmware's parse, by
-   the same name, size and time, and the bytes that parse read are the same
-   now; it isn't parsed again, and a check keeps it for its fingerprint as
-   the parse would have (unreadable_add()). False to parse it. */
+   when the saved list has its key (unreadable_key()), unreadable by the
+   same name, size and time; it isn't parsed again, and a check keeps it
+   for its fingerprint as the parse would have (unreadable_add()). False to
+   parse it. The keys are in memory, at most UNREADABLE_MAX compared. */
 static bool unreadable_as_before(const char *path, uint64_t hash, off_t size,
                                  unsigned long mtime)
 {
+    if (!unreadable_known_count)
+        return false;
+    const uint64_t key = unreadable_key(hash, size, mtime);
     unsigned int k = 0;
-    while (k < unreadable_known_count
-           && (unreadable_known[k].hash != hash
-               || unreadable_known[k].size != (uint32_t)size
-               || unreadable_known[k].mtime != (uint32_t)mtime))
+    while (k < unreadable_known_count && unreadable_known[k] != key)
         k++;
     if (k == unreadable_known_count)
-        return false;
-    struct fp_unreadable *const u = &unreadable_read;
-    const int fd = open(FP_FILE, O_RDONLY);
-    if (fd < 0)
-        return false;
-    const off_t at = sizeof(struct fp_record)
-                     + (off_t)unreadable_known[k].at * sizeof(*u);
-    bool same = lseek(fd, at, SEEK_SET) == at
-                && read(fd, u, sizeof(*u)) == sizeof(*u);
-    close(fd);
-    u->path[sizeof(u->path) - 1] = '\0';
-    same = same && !strcmp(u->path, path) && u->ranges <= FILE_WATCH_RANGES;
-    /* as the list was saved; a damaged range, which would lower the sum of
-       their lengths, read as no song */
-    uint64_t bytes = 0;
-    for (uint32_t r = 0; same && r < u->ranges; r++)
-    {
-        same = u->range[r].end > u->range[r].start;
-        bytes += u->range[r].end - (uint64_t)u->range[r].start;
-    }
-    if (same && bytes <= UNREADABLE_BYTES_MAX)
-    {
-        const int song = open(path, O_RDONLY);
-        uint64_t sum;
-        same = song >= 0 && ranges_sum(song, u->range, u->ranges, &sum,
-                                       check_content_buf, CHECK_CONTENT_BUF,
-                                       NULL)
-               && sum == u->sum;
-        if (song >= 0)
-            close(song);
-    }
-    else
-        same = false;
-    if (!same)
         return false;
     unreadable_skipped++;
     const char *what = NULL, *cut, *name;
     if (scan_outside)
     {
-        struct fp_unreadable *slot = unreadable_slot(bytes, &what);
-        if (slot)
-        {
-            *slot = *u;
-            unreadable_kept++;
-            unreadable_bytes += bytes;
-        }
+        unreadable_keep(key, 0, &what);
         check_unreadable++;
         damaged_note(DAMAGED_UNREADABLE, size, path);
     }
@@ -14169,48 +13949,21 @@ static bool fp_check_skip(void)
     const bool outside = now.outside != fp_saved.outside;
     const bool finder = now.finder != fp_saved.finder;
     const bool database = identity.h != fp_saved.identity;
-    const char *song = NULL;
-#ifdef TAGCACHE_READ_WATCH
-    /* the unreadable songs' bytes too: a good copy with the same name,
-       size and time, as Finder keeps a file's time as it copies */
-    unsigned long read_again = 0, reading_us = 0;
-    uint32_t bytes_again = 0;
-    if (!outside && !finder && !database && fp_saved.unreadable)
-    {
-        /* the UI waits on it, with no screen */
-        cpu_boost(true);
-        const unsigned long reading = fp_us();
-        song = fp_unreadable_same(&bytes_again, &reading_us, false);
-        read_again = fp_ms_since(reading);
-        cpu_boost(false);
-    }
-#endif
-    if (!outside && !finder && !database && !song)
+    if (!outside && !finder && !database)
     {
         fp_pending_valid = false;
-#ifdef TAGCACHE_READ_WATCH
+        /* the unreadable songs among them, by their names, sizes and times
+           alone (TAGCACHE_READ_WATCH): none read */
         if (fp_saved.unreadable)
             health_note("library check skipped: unchanged, %lu files, %ld ms;"
-                        " unreadable songs read again %lu, %lu bytes in %lu"
-                        " ms, %lu ms of it reading", (unsigned long)now.files,
-                        ms, (unsigned long)fp_saved.unreadable,
-                        (unsigned long)bytes_again, read_again,
-                        reading_us / 1000);
+                        " unreadable songs remembered %lu",
+                        (unsigned long)now.files, ms,
+                        (unsigned long)fp_saved.unreadable);
         else
-#endif
-        health_note("library check skipped: unchanged, %lu files, %ld ms",
-                    (unsigned long)now.files, ms);
+            health_note("library check skipped: unchanged, %lu files, %ld ms",
+                        (unsigned long)now.files, ms);
         return true;
     }
-#ifdef TAGCACHE_READ_WATCH
-    if (song)
-    {
-        health_note("library check: changed (%s), %lu files, %ld ms;"
-                    " read again in %lu ms", song, (unsigned long)now.files,
-                    ms, read_again);
-        return false;
-    }
-#endif
     health_note("library check: changed (%s%s%s%s%s), %lu files, %ld ms",
                 outside ? "songs outside Finder's folder" : "",
                 outside && (finder || database) ? ", " : "",
@@ -14273,7 +14026,7 @@ static void fp_check_end(const char *incomplete)
     else
         r.songs = 0;
     r.images = outside_images;
-    /* the unreadable songs after it, as many as check_incomplete() let by */
+    /* the unreadable songs' keys after it, the first UNREADABLE_MAX met */
     const void *list = NULL;
     size_t list_size = 0;
     r.unreadable = r.unreadable_crc = 0;
@@ -14489,14 +14242,6 @@ static const char *check_incomplete(bool passes)
         return "its walk cut short";
     if (check_failures)
         return "a file or folder failed";
-#ifdef TAGCACHE_READ_WATCH
-    if (unreadable_too_big)
-        return "an unreadable song too big to remember";
-    if (unreadable_over_total)
-        return "unreadable songs over the limit in all";
-    if (check_unreadable > UNREADABLE_MAX)
-        return "more unreadable songs than are remembered";
-#endif
     if (walk_too_deep || walk_loops)
         return "folders passed over";
     if (!synced_pass_done)
@@ -14526,7 +14271,6 @@ static void check_outside(void)
 #ifdef TAGCACHE_READ_WATCH
     check_unreadable = unreadable_kept = 0;
     unreadable_named = unreadable_names_bytes = 0;
-    unreadable_too_big = unreadable_over_total = 0;
     unreadable_bytes = 0;
     damaged_begin();
 #endif
@@ -14559,7 +14303,8 @@ static void check_outside(void)
         health_note("library check: unreadable songs left out %u,"
                     " remembered %u with %lu bytes, not named %u, not parsed"
                     " again %u", check_unreadable, unreadable_kept,
-                    (unsigned long)unreadable_bytes,
+                    /* no %llu in the iPod's printf (vuprintf.c) */
+                    (unsigned long)MIN(unreadable_bytes, ULONG_MAX),
                     check_unreadable - unreadable_named, unreadable_skipped);
     /* Whole where the walk ran to its end: not cut short, as by USB, a
        switch off, a top folder not opened or a failed write
@@ -14613,16 +14358,15 @@ static bool fp_chain_due(bool whole)
    tags (itunesdb_songs_changed()); the last check that went through came
    after an import of those same songs, whose scan left none out that it
    could add (FP_AFTER_IMPORT); and since then no file the check reads
-   changed, nor the database but for its statistics (the core identity),
-   nor an unreadable song's bytes. The database then has every song this
-   iTunesDB lists that the scan could add, whose file is there, as the scan
-   would make it, and is as the files are outside Finder's folder. What the
-   scan leaves to its end is asked for too: a scan's file waiting, the songs
-   read once for their marks. The files' sums and the unreadable songs are
-   kept for the fingerprint saved after the counts (fp_import_end()), with
-   the images' sum that check found. A file changed in place with its name,
-   size and time is the check's own boundary. One line in health.log either
-   way. */
+   changed, nor the database but for its statistics (the core identity).
+   The database then has every song this iTunesDB lists that the scan could
+   add, whose file is there, as the scan would make it, and is as the files
+   are outside Finder's folder. What the scan leaves to its end is asked for
+   too: a scan's file waiting, the songs read once for their marks. The
+   files' sums and the unreadable songs' keys are kept for the fingerprint
+   saved after the counts (fp_import_end()), with the images' sum that check
+   found. A file changed in place with its name, size and time is the
+   check's own boundary. One line in health.log either way. */
 static bool import_unchanged(void)
 {
     const unsigned long start = fp_us();
@@ -14673,11 +14417,17 @@ static bool import_unchanged(void)
     if (!why && core != fp_saved.core)
         why = "the database changed";
 #ifdef TAGCACHE_READ_WATCH
-    uint32_t bytes = 0;
+    /* the list as the check's own, for a save without one */
     check_unreadable = unreadable_kept = 0;
     unreadable_bytes = 0;
-    if (!why && fp_saved.unreadable)
-        why = fp_unreadable_same(&bytes, NULL, true);
+    if (!why && !unreadable_known_load())
+        why = "the unreadable songs' list not read";
+    if (!why)
+    {
+        memcpy(unreadable, unreadable_known,
+               unreadable_known_count * sizeof(unreadable[0]));
+        check_unreadable = unreadable_kept = unreadable_known_count;
+    }
 #endif
     const long ms = fp_ms_since(start);
     if (why)

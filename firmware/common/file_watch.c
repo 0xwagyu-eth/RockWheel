@@ -118,7 +118,7 @@ void file_watch_read(int fildes, uint64_t at, ssize_t rc)
     if (++range_count <= FILE_WATCH_RANGES)
         return;
     /* one too many: the two nearest joined, with the bytes between them,
-       which a later look at the ranges reads too */
+       which the bytes read (a health line's "N read") then count too */
     int k = 0;
     for (int j = 1; j + 1 < range_count; j++)
     {

@@ -423,6 +423,10 @@ unsigned int probe_file_format(const char *filename)
     return AFMT_UNKNOWN;
 }
 
+/* A parser's fix meant to read the files the library check remembers as
+ * unreadable, or those its scan leaves out because their reading never
+ * ended, must raise UNREADABLE_PARSERS in apps/tagcache.c too: until then
+ * the check doesn't parse them again. */
 /* Get metadata for track - return false if parsing showed problems with the
  * file that would prevent playback. supply a filedescriptor <0 and the file will be opened
  * and closed automatically within the get_metadata call
