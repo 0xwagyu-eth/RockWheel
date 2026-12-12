@@ -898,15 +898,17 @@ sub buildzip {
     # the themes' fonts. Not iClassic Square's, which Classic had before it
     # took Classic (7G)'s look: themes/iClassic-Square stays, as the source
     # the other themes' tools read (themes/README.md). Of it only its About
-    # Backdrop, .rockbox/wps/iClassic-Square/About Backdrop.bmp, which is
-    # RockWheel's marker: the RockWheel app (RockWheel-Installer's
-    # core/src/state.rs ROCKWHEEL_MARKER, which its main screen, install.rs
-    # and Last.fm agent read) and install.sh and install.ps1 tell RockWheel
-    # from another Rockbox by that file alone. Without it they offer a first
-    # install, and the next one moves .rockbox aside as .rockbox-old-<date>,
-    # settings and database with it. It is packaged as 2.2.1 packaged it,
-    # dithered as the backdrop its skins named, so an update writes the same
-    # bytes; no theme names iClassic Square's skins (apps/gui/ui_theme.c)
+    # Backdrop, .rockbox/wps/iClassic-Square/About Backdrop.bmp, RockWheel's
+    # marker before rockbox-info.txt said "Distribution: RockWheel"
+    # (tools/mkinfo.pl): the RockWheel app 1.1.0 and the install.sh and
+    # install.ps1 of 2.2.1 and before tell RockWheel from another Rockbox by
+    # that file alone, the later ones by either. Without it those offer a
+    # first install, and the next one moves .rockbox aside as
+    # .rockbox-old-<date>, settings and database with it. It is packaged as
+    # 2.2.1 packaged it, dithered as the backdrop its skins named, so an
+    # update writes the same bytes; no theme names iClassic Square's skins
+    # (apps/gui/ui_theme.c). tools/check_rockwheel_zip.pl fails make zip on
+    # a zip without it
     my @themedirs;
     my %fonts_taken;
     my $installed = sub { grep { !m{/themes/iClassic-Square/} } @_ };
