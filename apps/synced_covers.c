@@ -26,6 +26,7 @@
 #include "synced_covers.h"
 #include "file_write.h"
 #include "health_log.h"
+#include "ipod_description.h"
 
 #ifdef ITUNESDB_HAVE_ART
 
@@ -42,118 +43,8 @@
 #define DESCRIPTION_FILE    DESCRIPTION_DIR "/SysInfoExtended"
 /* as it was before the format was added; never read again */
 #define DESCRIPTION_KEPT    DESCRIPTION_FILE ".original"
-/* what USB gives of the file (usb_storage.c): 62 pages of 248 bytes */
-#define DESCRIPTION_MAX     15376
-#define KEY_SPECS   "<key>ImageSpecifications</key>"
-#define KEY_COVERS  "<key>AlbumArt</key>"
-#define KEY_FORMAT  "<key>1024</key>"
-#define ID_FORMAT   "<integer>1024</integer>"
-
-/* where s is in [from, to), the only one there, or NULL */
-static const char *only(const char *from, const char *to, const char *s)
-{
-    const char *at = strstr(from, s);
-    if (!at || at + strlen(s) > to)
-        return NULL;
-    const char *next = strstr(at + 1, s);
-    return next && next + strlen(s) <= to ? NULL : at;
-}
-
-static const char *past_space(const char *p)
-{
-    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
-        p++;
-    return p;
-}
-
-/* The list after a key: from past its <array> to its </array>, with no
-   list inside it; false for any other shape */
-static bool list_after(const char *text, const char *end, const char *key,
-                       const char **from, const char **to)
-{
-    const char *p = only(text, end, key);
-    if (!p)
-        return false;
-    p = past_space(p + strlen(key));
-    if (strncmp(p, "<array>", 7))
-        return false;
-    p += 7;
-    const char *close = strstr(p, "</array>");
-    const char *inner = strstr(p, "<array");
-    if (!close || (inner && inner < close))
-        return false;
-    *from = p;
-    *to = close;
-    return true;
-}
-
-/* The one change Finder takes: the model's own photo format 1024 (320x240),
-   as ImageSpecifications has it, byte for byte, at the end of the AlbumArt
-   list. A format the model hasn't, or another size of one it has, and
-   Finder refuses the iPod. text ends in a zero at text[len]. */
-static enum synced_covers_description
-description_look(const char *text, size_t len, const char **entry,
-                 size_t *entry_len, const char **at)
-{
-    const char *end = text + len;
-    const char *from, *to;
-    /* XML and whole; a binary list has zeros */
-    if (len < 16 || strlen(text) != len || strncmp(text, "<?xml", 5))
-        return DESCRIPTION_UNKNOWN;
-    /* nothing that can hold the look of a list's end */
-    if (strstr(text, "<!--") || strstr(text, "<![CDATA["))
-        return DESCRIPTION_UNKNOWN;
-    const char *last = end;
-    while (last > text && isspace((unsigned char)last[-1]))
-        last--;
-    if (last - text < 8 || strncmp(last - 8, "</plist>", 8))
-        return DESCRIPTION_UNKNOWN;
-    if (!list_after(text, end, KEY_COVERS, &from, &to))
-        return DESCRIPTION_UNKNOWN;
-    /* a list of formats by their keys, the last one closed right before
-       the list's end */
-    const char *tail = to;
-    while (tail > from && isspace((unsigned char)tail[-1]))
-        tail--;
-    if (strncmp(past_space(from), "<key>", 5)
-        || tail - from < 7 || strncmp(tail - 7, "</dict>", 7))
-        return DESCRIPTION_UNKNOWN;
-    const char *has = strstr(from, KEY_FORMAT);
-    const char *id = strstr(from, ID_FORMAT);
-    if ((has && has < to) || (id && id < to))
-        return DESCRIPTION_READY;
-    *at = to;
-
-    if (!list_after(text, end, KEY_SPECS, &from, &to))
-        return DESCRIPTION_UNKNOWN;
-    const char *key = only(from, to, KEY_FORMAT);
-    if (!key)
-        return DESCRIPTION_UNKNOWN;
-    const char *p = past_space(key + strlen(KEY_FORMAT));
-    if (strncmp(p, "<dict>", 6))
-        return DESCRIPTION_UNKNOWN;
-    p += 6;
-    const char *close = strstr(p, "</dict>");
-    const char *inner = strstr(p, "<dict");
-    if (!close || close > to || (inner && inner < close))
-        return DESCRIPTION_UNKNOWN;
-    /* the frames the firmware reads: 320x240 of this format */
-    id = strstr(p, ID_FORMAT);
-    const char *width = strstr(p, "<integer>320</integer>");
-    const char *height = strstr(p, "<integer>240</integer>");
-    if (!id || id > close || !width || width > close
-        || !height || height > close)
-        return DESCRIPTION_UNKNOWN;
-    /* with the space after it, up to the next entry or the list's end */
-    close = past_space(close + 7);
-    if (close > to)
-        return DESCRIPTION_UNKNOWN;
-    *entry = key;
-    *entry_len = close - key;
-    if (len + *entry_len > DESCRIPTION_MAX)
-        return DESCRIPTION_UNKNOWN;
-    return DESCRIPTION_CHANGED;
-}
+/* what USB gives of the file (usb_storage.c) */
+#define DESCRIPTION_MAX     IPOD_DESCRIPTION_MAX
 
 /* The file as it was is kept beside it, once; the new one takes its place
    once whole, the old one kept until then (FW_KEEP): nothing makes either
@@ -179,7 +70,7 @@ static bool description_write(const char *text, size_t len, const char *entry,
 /* An older firmware wrote the new description in place as
    "SysInfoExtended.new", fw_recover()'s name for one whole: one it left cut
    short isn't raised. Whole, it is XML to its "</plist>", any space after
-   it, as description_look() takes it. */
+   it, as ipod_description_look() takes it. */
 static bool description_whole(const char *new)
 {
     char block[64];
@@ -231,7 +122,13 @@ enum synced_covers_description synced_covers_describe(void)
         fd = -1;
         text[size] = '\0';
         if (whole)
-            is = description_look(text, size, &entry, &entry_len, &at);
+        {
+            const enum ipod_description_shape shape =
+                ipod_description_look(text, size, &entry, &entry_len, &at);
+            is = shape == IPOD_DESCRIPTION_LISTS ? DESCRIPTION_READY
+                 : shape == IPOD_DESCRIPTION_LACKS ? DESCRIPTION_CHANGED
+                 : DESCRIPTION_UNKNOWN;
+        }
         if (is == DESCRIPTION_CHANGED
             && !description_write(text, size, entry, entry_len, at))
             is = DESCRIPTION_UNKNOWN;

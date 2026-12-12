@@ -257,11 +257,13 @@
 #define HAVE_USB_HID_MOUSE
 
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names and
-   the description in iPod_Control/Device/SysInfoExtended, so that Finder sees
-   an iPod and syncs it */
+   this iPod's description, which lists the photo format 1024 for the main
+   menu's covers: iPod_Control/Device/SysInfoExtended when it is this iPod's
+   and lists it in Apple's shape, else one made from its SysCfg
+   (usb_storage.c), so that Finder sees an iPod and syncs it */
 #define USB_IPOD_IDENTITY
 
-/* without that file, hand a computer over to Apple's disk mode instead */
+/* without a description, hand a computer over to Apple's disk mode instead */
 #define USB_APPLE_DISK_MODE
 
 /* the part of a USB write taken at a time, instead of the 24 KB ATA targets

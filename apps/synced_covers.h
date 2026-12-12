@@ -35,7 +35,9 @@
 #define HAVE_SYNCED_MENU_COVERS
 #endif
 /* The Video's description on the disk is edited to list its photo format
-   1024 (320x240). The photo's lists its format 1013, built in, or added in
+   1024 (320x240), where it has Apple's shape (ipod_description.h); USB gives
+   it only when it is this iPod's and lists the format, else the firmware's
+   own, which does. The photo's lists its format 1013, built in, or added in
    memory to one read from the disk that has the shape for it (usb_storage.c);
    a file without it is left as it is, and then the made pictures cover the
    pane. Its file is never written, and synced_covers_describe() says it is

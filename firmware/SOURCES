@@ -347,6 +347,9 @@ common/inflate.c
     && (defined(IPOD_ACCESSORY_PROTOCOL) || defined(USB_ENABLE_IAP))
 common/acclog.c
 #endif
+#if defined(IPOD_VIDEO) && !defined(BOOTLOADER)
+common/ipod_description.c
+#endif
 
 /* Standard library */
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE) || defined(HAVE_ROCKBOX_C_LIBRARY)
