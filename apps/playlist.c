@@ -4063,6 +4063,85 @@ unsigned int playlist_get_filename_crc32(struct playlist_info *playlist,
     return filename_crc32(filename);
 }
 
+/* The track whose name's crc32 is crc nearest from start on, going round, as
+   a look from start a name at a time finds it: -1 for none. Its names are
+   read in their files' order, through a window, as the spread reads them
+   (spread_begin()): a read gives many lines, where a name read at its place
+   is a read of its own, 1-5 ms on the iPod (Up Next's, 2026-12-07). A song
+   an order read again after a sync had moved back a place had Now Playing
+   read nearly all the names of a 14,000-song Shuffle Songs list so, for
+   about 10 s, nothing drawn meanwhile. In the albums' room (on the iPod the
+   tracks' dircache references, reset after, as by a shuffle): nothing is
+   allocated. -2 without the room. The playlist's lock held, the dircache's
+   scan stopped. */
+static int find_name_crc_unlocked(struct playlist_info *playlist, int start,
+                                  unsigned int crc)
+{
+    const int amount = playlist->amount;
+    const int handle = albums_room(playlist);
+    const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
+    const size_t keys_size = spread_keys_size(amount);
+    if (handle <= 0 || amount <= 0 || start < 0
+        || room < keys_size + 2 * 512 + 32)
+        return -2;
+    start %= amount;
+
+    cpu_boost(true);
+    if (playlist == &current_playlist)
+        core_pin(indices_handle);
+    uint64_t *keys = core_get_data_pinned(handle);
+    char *path = (char *)(keys + amount);
+    char *line = path + MAX_PATH + 1, *temp = line + MAX_PATH + 1;
+    struct lines_window w = {
+        .buf = (char *)keys + keys_size, .size = room - keys_size, .fd = -1,
+    };
+    /* on the disk's own boundary, or the iPod reads into it without DMA */
+    STORAGE_ALIGN_BUFFER(w.buf, w.size);
+    w.size = MIN(w.size & ~511u, 16u * 1024);
+    const off_t control_at = playlist->control_fd >= 0
+                             ? lseek(playlist->control_fd, 0, SEEK_CUR) : -1;
+    /* each track's line, the playlist's file's before the control file's,
+       and its place in the list: sorted, in the files' order */
+    for (int p = 0; p < amount; p++)
+    {
+        const unsigned long index = playlist->indices[p];
+        keys[p] = (uint64_t)((index & PLAYLIST_INSERT_TYPE_MASK) != 0) << 63
+                  | (uint64_t)(index & PLAYLIST_SEEK_MASK) << 32
+                  | (uint32_t)p;
+    }
+    qsort(keys, amount, sizeof(*keys), compare_album_keys);
+    int found = -1, ahead = amount;
+    uint64_t read_line = ~(uint64_t)0;
+    bool same = false; /* the name of that line, read last, is crc's */
+    for (int i = 0; i < amount; i++)
+    {
+        const int p = (uint32_t)keys[i];
+        if (keys[i] >> 32 != read_line)
+        {
+            read_line = keys[i] >> 32;
+            same = track_path(playlist, playlist->indices[p], &w, line, temp,
+                              path) > 0
+                   && filename_crc32(path) == crc;
+        }
+        if (same && (p - start + amount) % amount < ahead)
+        {
+            ahead = (p - start + amount) % amount;
+            found = p;
+        }
+        if ((i & 63) == 63)
+            yield();
+    }
+    if (control_at >= 0)
+        lseek(playlist->control_fd, control_at, SEEK_SET);
+    core_put_data_pinned(keys);
+    if (playlist == &current_playlist)
+        core_unpin(indices_handle);
+    /* the room is the references' again */
+    dc_init_filerefs(playlist, 0, playlist->max_playlist_size);
+    cpu_boost(false);
+    return found;
+}
+
 /* The resume point's crc32, for the track at index of the current playlist,
    and its filename kept with it in the status: after a boot the playlist
    isn't loaded until it's resumed, and the menus show that track's cover.
@@ -5927,6 +6006,29 @@ int playlist_resume(void)
     /* before the index is the resumed one: an order reads the track at it */
     resume_order_unlocked(playlist, &order, &sorted);
 
+    /* The resume point's song where the order read has put it: a spread
+       order or one by albums, read with a database a sync has changed since,
+       or a playlist's file written again since, puts the songs at other
+       places, and the place the status keeps is then another song's, which
+       Now Playing, Play Next with the music stopped and the check for the
+       song gone (playlist_check_resume()) went by. Not saved here: the
+       status writes it as it writes any place, a load with this database
+       reads it back and any other load looks it up again. Kept if the song
+       isn't in the list. Like the order, the look runs to its end once
+       begun: a key waiting or a quiet load out of time waits for it. */
+    if (global_status.resume_index >= 0 && playlist->amount > 0
+        && global_status.resume_crc32 != (uint32_t)-1
+        && playlist_get_filename_crc32(playlist,
+               global_status.resume_index % playlist->amount)
+           != global_status.resume_crc32)
+    {
+        const int found = find_name_crc_unlocked(playlist,
+                                                 global_status.resume_index,
+                                                 global_status.resume_crc32);
+        if (found >= 0)
+            global_status.resume_index = found;
+    }
+
     if (global_status.resume_index != -1) {
         playlist->index = global_status.resume_index;
     }
@@ -6177,6 +6279,30 @@ static void resume_track(int start_index, unsigned int crc,
     int i;
     unsigned int tmp_crc;
     struct playlist_info* playlist = &current_playlist;
+
+    /* where it was; else looked for in the files' order, a pass of reads
+       (find_name_crc_unlocked()), not a read for each name from there */
+    if (playlist->amount > 0 && start_index >= 0 && crc != (unsigned int)-1)
+    {
+        int found = start_index % playlist->amount;
+        if (playlist_get_filename_crc32(playlist, found) != crc)
+        {
+            dc_thread_stop(playlist);
+            playlist_write_lock(playlist);
+            found = find_name_crc_unlocked(playlist, found, crc);
+            playlist_write_unlock(playlist);
+            dc_thread_start(playlist, true);
+        }
+        /* none: from the beginning, as below */
+        if (found != -2)
+        {
+            if (found >= 0)
+                start_playing(found, elapsed, offset, paused, false);
+            else
+                start_playing(0, 0, 0, paused, false);
+            return;
+        }
+    }
 
     for (i = 0 ; i < playlist->amount; i++)
     {
