@@ -91,8 +91,40 @@ allow, in Classic's fonts (Inter):
 
 ## On the iPod photo
 
-Classic (7G) is on the iPod Video alone as yet. On the iPod photo the list of
-themes doesn't have it, and a config.cfg that names it shows Classic.
+On the iPod photo's 220x176 screen Classic (7G) has its own skins and
+pictures, in `220x176/.rockbox`, which `tools/buildzip.pl` installs there.
+They are this theme laid out by the rules Classic's photo version follows,
+the Video's measures at 11/15:
+
+- The title bar has 16 rows: 15 of the Video's gradient rows, taken evenly,
+  over its line. Its signs, the battery and the lock are the Video's at
+  their size; the name is in Inter Bold 14 and Battery Percentage in
+  SemiBold 12. On a screen whose bar is beside the pane, the level takes the
+  play sign's place, as in Classic's.
+- Lists in Inter Bold 17, as Classic's there, in rows of 20 px, eight of them
+  under the bar; rows of two lines 32 px, the second line in Medium 14. The
+  chevron, a setting's value (Medium 14), the thumb of 3 px that fades and
+  the hints in SemiBold 14 on the Settings pane's slate keep their places
+  in the row at 11/15.
+- The main menu's pane is 110 px from column 110. Its pictures are the
+  Video's at 11/15, as Classic's are there (`make_pane_art_220x176.py`), the
+  Extras clock's numerals drawn again at this size and the hands where the
+  firmware puts them on this screen.
+- Now Playing is Classic's there with this theme's title bar and bar: the
+  cover of 96 px turned as the Video's, its reflection, the title, artist,
+  album and count beside it, and the bar under them; the views slide as the
+  Video's. Cover Flow is Classic (5G)'s there, stock's motion under the
+  skin's title bar.
+- Brightness, Volume Limit and About are Classic's there, as their stock
+  screens are drawn for the Video's rows. The USB screens are as on the
+  Video, at this screen's size: Classic's disc, on which the sync arrows
+  turn while the computer copies, and "OK to Disconnect" with the stock bar
+  after an eject with the cable still in. The photo has no tuner, so no
+  radio; the set still has its `.fms`, as Classic's and Classic (5G)'s photo
+  sets have.
+
+A firmware from before Classic (7G) came to the iPod photo shows Classic for
+it.
 
 ## How it is built
 
@@ -106,6 +138,9 @@ radio's screen), their pictures in `wps/Classic-7G/` and
 `backdrops/Classic7G_bd.bmp`; and the dark version from them by Classic
 Dark's rule (`make_dark_theme.py`): `Classic-7G-Dark.sbs`, `.wps` and `.fms`,
 the pictures in `wps/Classic-7G-Dark/` and `backdrops/Classic7G_bd_dark.bmp`.
+Then it writes the same for the iPod photo in `220x176/.rockbox`, from the
+Video's pictures it has just made and Classic's photo skins
+(`../iClassic-Square/220x176`).
 Its pictures of the ground under Now Playing's modes and stars are Classic
 Dark's. It also writes five headers the firmware draws from:
 `apps/gui/classic7g_glyphs.h`, the lists' chevron,

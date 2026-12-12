@@ -195,14 +195,16 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
 #endif
 
 #ifdef UI_THEME_HAS_CLASSIC_7G
-/* Classic (7G)'s skins and backdrop (themes/Classic-7G) */
+/* Classic (7G)'s skins and backdrop (themes/Classic-7G, on the iPod photo
+   themes/Classic-7G/220x176) */
 #define CLASSIC7G_SKIN     "Classic-7G"
 #define CLASSIC7G_BACKDROP BACKDROP_DIR "/Classic7G_bd.bmp"
 
 /* Now Playing's cover turned as firmware 2.0.5 turns it, in its skin's
    space of 136 at (9, 33): the left edge x 9 from y 32.8 to 168.7, the right
    one x 146 from 43.2 to 162.9, 0.88 of the left one's height and its middle
-   2.3 px lower (measured in the emulator's frames) */
+   2.3 px lower (measured in the emulator's frames); on the iPod photo the
+   same in its space of 96 at (5, 25) */
 static const struct ui_cover_angle classic7g_angle = {
     .near = 256, .far = 225, .width = 258,
     .left = 0, .drop = 0,
@@ -775,6 +777,92 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .pane_slideshow = true,
         .split_slide = true,
         .accent_own = true,
+#ifdef UI_220X176
+        /* The iPod photo's, as Classic's there and by its rules: the title
+           bar of 16 rows, the Video's marks in it as they are (themes/
+           Classic-7G/220x176); the list in Classic's Bold 17 in rows of 20,
+           eight of them under the bar, a row's second line in Medium 14 in
+           stock's grey, a row of two lines 32 px, five of them; the pane
+           from x 110, the Video's at 11/15, as Classic's; the hints on the
+           pane's slate there. Now Playing Classic's there with this theme's
+           bar and turned cover, sliding as the Video's. No radio (the
+           photo has no tuner, config/ipodcolor.h), so no
+           UI_METRIC_RADIO_7G; its .fms, as Classic (5G)'s there, only
+           Classic's under this theme's bar. Settings' own screens Classic's;
+           USB's Classic's with this theme's sync arrows while the computer
+           moves data and its "OK to Disconnect" after an eject, as on the
+           Video (classic7g_power()). Cover Flow under the skin's own bar,
+           as Classic's and Classic (5G)'s there */
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/14-Inter-SemiBold.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/14-Inter-Medium.fnt",
+            /* Now Playing's, which its skin loads */
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_HEIGHT]           = 20,
+            [UI_METRIC_TEXT_INSET]           = 4,
+            [UI_METRIC_INITIAL_HEIGHT]       = 64,
+            [UI_METRIC_INITIAL_MARGIN]       = 12,
+            /* the title bar's rows with its line */
+            [UI_METRIC_STATUS_ROWS]          = 16,
+            /* the chevron, the Video's, 5 px from the row's end, the value
+               4 px before it: the Video's at 11/15 */
+            [UI_METRIC_CHEVRON_MARGIN]       = 5,
+            [UI_METRIC_LEAD_GAP]             = 6,
+            [UI_METRIC_VALUE_MARGIN]         = 5,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
+            [UI_METRIC_VALUE_GAP]            = 6,
+            [UI_METRIC_HINT_X]               = 5,
+            [UI_METRIC_HINT_TOP]             = 4,
+            [UI_METRIC_HINT_PITCH]           = 16,
+            [UI_METRIC_HINT_PANE]            = 1,
+            /* 32 px as Classic's there: the name's cell of 17 whole, a row
+               under it the second line's 14 */
+            [UI_METRIC_NAME_PART_CUT]        = 0,
+            [UI_METRIC_SUBLINE_GAP]          = 1,
+            [UI_METRIC_NAME_TEXT_DY]         = 0,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            [UI_METRIC_ROW_COVER_GAP]        = 7,
+            [UI_METRIC_PANE_LEFT]            = 110,
+            [UI_METRIC_PANE_SHADOW]          = 100,
+            /* Classic's photo's header */
+            [UI_METRIC_HEADER_COVER_TOP]     = 4,
+            [UI_METRIC_HEADER_COVER_GAP]     = 7,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 5,
+            [UI_METRIC_HEADER_NAME_TOP]      = 2,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 1,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 1,
+            [UI_METRIC_HEADER_FOOT]          = 2,
+            [UI_METRIC_HEADER_COVER_SIZE]    = 44,
+            [UI_METRIC_CHEVRON_ALL]          = 0,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* stock's thumb that fades, the Video's 4 px at 11/15 */
+            [UI_METRIC_SCROLLBAR_CAPSULE]    = 3,
+            [UI_METRIC_SCROLLBAR_FADE]       = 1,
+            [UI_METRIC_ROW_RULE]             = 2,
+            [UI_METRIC_SELECTION_LINES]      = 1,
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+            /* Now Playing's views slide as the Video's: the bar's strip
+               from the stars' top row, the pages under the title bar */
+            [UI_METRIC_NP_SLIDE]             = 2,
+            [UI_METRIC_NP_STRIP_TOP]         = 136,
+            [UI_METRIC_NP_PAGE_TOP]          = 16,
+            [UI_METRIC_ROW_SPREAD]           = 1,
+        },
+#else
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
@@ -847,6 +935,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             /* stock's rows: the list's 220 px as nine, the first four 25 */
             [UI_METRIC_ROW_SPREAD]           = 1,
         },
+#endif /* UI_220X176 */
         /* Scrollbar 5G's, Classic's bar: its thumb, on its track (the look's
            scrollbar_track, Classic's too) */
         .scrollbar_thumb = {

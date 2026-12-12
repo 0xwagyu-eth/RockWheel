@@ -5,8 +5,7 @@ installed in (`<theme>/.rockbox/...`): iClassic Square, which Settings calls
 Classic, Classic (5G), Classic (7G), Modern, Neo and Dieter. Each has a dark
 version beside it, which Dark Theme shows.
 
-Classic (7G) is on the Video alone as yet; the iPod photo shows Classic for
-it. The iPod photo's 220x176 screen has each other theme's own skins, in
+The iPod photo's 220x176 screen has each theme's own skins, in
 `<theme>/220x176/.rockbox/...`, which `tools/buildzip.pl` installs for that
 screen instead. They are the same themes laid out by the same rules for a
 screen three quarters as high, in smaller fonts and with the same glyphs at
@@ -19,7 +18,10 @@ Settings > Appearance > Theme > Cover Beside Menu off. Classic (5G)'s main
 menu has no pane on either screen, and no Cover Beside Menu. Modern's, Neo's,
 Dieter's and Classic (5G)'s are written by their scripts with the 320x240 ones;
 Classic's pictures by `tools/make_classic_220x176.py` from its 320x240 ones,
-its skins by hand as those are.
+its skins by hand as those are. Classic (7G)'s are written by its script with
+the 320x240 ones, on Classic's rules there: its pane's pictures the Video's at
+11/15 as Classic's are, its title bar's and Now Playing's signs the Video's
+at their size (`Classic-7G/README.md`).
 
 iClassic Square is licensed under Creative Commons Attribution-Share Alike 3.0
 (http://creativecommons.org/licenses/by-sa/3.0/), and so are the changes made

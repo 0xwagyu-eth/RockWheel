@@ -57,14 +57,12 @@
    each theme's table (ui_theme.c, line.c, cover_caution.c) and a value of
    the Theme setting (settings_list.c) */
 #define UI_THEME_HAS_CLASSIC_5G
-#ifndef UI_220X176
 /* Classic (7G), a stock iPod classic's look with firmware 2.0.5 in
-   Classic's Inter (themes/tools/make_classic7g_theme.py), on the Video as
-   yet: an entry in each theme's table (ui_theme.c, line.c,
+   Classic's Inter (themes/tools/make_classic7g_theme.py), on either
+   screen: an entry in each theme's table (ui_theme.c, line.c,
    cover_caution.c) and a value of the Theme setting (settings_list.c). A
-   firmware without it, and the iPod photo, read Classic for it */
+   firmware without it reads Classic for it */
 #define UI_THEME_HAS_CLASSIC_7G
-#endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
    plugins read, has their numbers, config.cfg their names */
