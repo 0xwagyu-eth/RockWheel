@@ -2393,7 +2393,8 @@ static void keep_album_art(int index, int handle)
    With Angled Cover it's turned a little away from the text, as an iPod
    classic shows it, and larger than the space: its left edge taller and nearer
    the screen's edge, the right one further and shorter, its top and bottom
-   edges smoothed. The reflection ends where the space's would. */
+   edges smoothed and its picture filtered as Cover Flow's covers at rest.
+   The reflection ends where the space's would. */
 /* As measured on a photo of an iPod classic taken straight on, in its screen's
    pixels: the left edge 142 high from 11 px off the screen's edge, the right one
    0.87 of it, 0.96 of the left edge's height wide, its middle 2 px below the
@@ -2425,6 +2426,67 @@ static fb_data mix_pixel(fb_data one, fb_data other, int a)
         (RGB_UNPACK_RED_LCD(one) * a + RGB_UNPACK_RED_LCD(other) * (256 - a)) >> 8,
         (RGB_UNPACK_GREEN_LCD(one) * a + RGB_UNPACK_GREEN_LCD(other) * (256 - a)) >> 8,
         (RGB_UNPACK_BLUE_LCD(one) * a + RGB_UNPACK_BLUE_LCD(other) * (256 - a)) >> 8);
+}
+
+/* The turned cover's picture filtered as Cover Flow's covers at rest
+   (pictureflow.c smooth_lerp(), smooth_at()): a pixel spread with room above
+   each of its channels, and from a towards b by f in 32nds, every channel at
+   once, rounded */
+static inline uint32_t cover_spread(fb_data c)
+{
+#if LCD_PIXELFORMAT == RGB565SWAPPED
+    c = swap16(c);
+#endif
+    return ((uint32_t)c | ((uint32_t)c << 16)) & 0x07e0f81fu;
+}
+
+static inline fb_data cover_unspread(uint32_t w)
+{
+    const fb_data c = (w & 0xf81fu) | ((w >> 16) & 0x07e0u);
+#if LCD_PIXELFORMAT == RGB565SWAPPED
+    return swap16(c);
+#else
+    return c;
+#endif
+}
+
+static inline uint32_t cover_lerp(uint32_t a, uint32_t b, unsigned f)
+{
+    return ((a * (32 - f) + b * f + 0x02008010u) >> 5) & 0x07e0f81fu;
+}
+
+/* The picture at v, in 16.16 of its rows from its top edge, in the column
+   col: the pixel v is in; or smooth, the four round it, each by how near v
+   falls to its middle, across from col's towards next's by fx 32nds */
+static inline fb_data cover_at(const fb_data *col, const fb_data *next,
+                               int stride, unsigned fx, bool smooth, int sh,
+                               long v)
+{
+    if (!smooth)
+        return col[MAX(0, MIN((int)(v >> 16), sh - 1)) * stride];
+    const long w = v - 32768; /* from the middle of its first row */
+    int r = 0;
+    unsigned fy = 0;
+    if (w > 0)
+    {
+        r = w >> 16;
+        fy = (w >> 11) & 31;
+        if (r >= sh - 1)
+        {
+            r = sh - 1;
+            fy = 0;
+        }
+    }
+    col += r * stride;
+    next += r * stride;
+    if (!fx && !fy)
+        return *col;
+    const uint32_t top = cover_lerp(cover_spread(*col), cover_spread(*next), fx);
+    if (!fy)
+        return cover_unspread(top);
+    return cover_unspread(cover_lerp(top, cover_lerp(cover_spread(col[stride]),
+                                                     cover_spread(next[stride]), fx),
+                                     fy));
 }
 
 /* the background of each row of the area, as beside the cover */
@@ -2465,14 +2527,15 @@ static void set_reflection_curve(int alpha, int fade)
     }
 }
 
-/* A column of the cover in the area's column px, from the source column sx:
-   its top and height in 16.16 rows of the area, and its reflection under it,
-   as much shorter as the column is, down to the area's foot at most. A row of
-   the source is found with a multiply by the column's step: a 64-bit divide
-   for each pixel was 60 ms for the cover each time it was drawn. */
+/* A column of the cover in the area's column px, from the source column sx,
+   or smooth from it towards the next by fx 32nds (cover_at()): its top and
+   height in 16.16 rows of the area, and its reflection under it, as much
+   shorter as the column is, down to the area's foot at most. A row of the
+   source is found with a multiply by the column's step: a 64-bit divide for
+   each pixel was 60 ms for the cover each time it was drawn. */
 static void draw_cover_column(const struct viewport *area, const fb_data *src,
-                              int stride, int sx, int sh, int px,
-                              long top, long col_h)
+                              int stride, int sx, unsigned fx, bool smooth,
+                              int sh, int px, long top, long col_h)
 {
     if (px < 0 || px >= area->width)
         return;
@@ -2486,6 +2549,7 @@ static void draw_cover_column(const struct viewport *area, const fb_data *src,
         return;
     /* rows of the source to one of the area's 16.16, in 32.32 */
     const int64_t rows = ((int64_t)sh << 32) / col_h;
+    const fb_data *const col = src + sx, *const next = fx ? col + 1 : col;
     fb_data *fb = area->buffer->get_address_fn(area->x + px, area->y + first);
     const ptrdiff_t step = area->buffer->stride;
     for (int r = first; r <= last; r++, fb += step)
@@ -2497,8 +2561,12 @@ static void draw_cover_column(const struct viewport *area, const fb_data *src,
         if (to > bottom && fade > 0)
         {
             const long below = MAX(mid - bottom, 0);
-            int sy = sh - 1 - (int)(((int64_t)below * rows) >> 32);
-            sy = MAX(0, MIN(sy, sh - 1));
+            /* the place mirrored in the source: as far up from its foot as
+               the row's middle is below the column's foot, in 16.16 of its
+               rows; a 16.16 step less, so that one on the line between two
+               rows is in the upper one */
+            const int64_t up = ((int64_t)below * rows) >> 16;
+            const long v = (long)MAX(((int64_t)sh << 16) - 1 - up, -1);
             int a;
             if (reflection_fade)
             {
@@ -2509,15 +2577,15 @@ static void draw_cover_column(const struct viewport *area, const fb_data *src,
             else
                 a = reflection_alpha * (fade - below) / fade;
             if (a > 0)
-                under = mix_pixel(src[sy * stride + sx], bg, a);
+                under = mix_pixel(cover_at(col, next, stride, fx, smooth, sh, v),
+                                  bg, a);
         }
         /* the cover over it, as much of the row as it covers */
         const int cover = MAX(0, (int)((MIN(bottom, to) - MAX(top, from)) >> 8));
         if (cover > 0)
         {
-            int sy = (int)(((int64_t)(MIN(mid, bottom - 1) - top) * rows) >> 32);
-            sy = MAX(0, MIN(sy, sh - 1));
-            const fb_data pixel = src[sy * stride + sx];
+            const long v = (long)(((int64_t)(MIN(mid, bottom - 1) - top) * rows) >> 16);
+            const fb_data pixel = cover_at(col, next, stride, fx, smooth, sh, v);
             /* above the cover, the background; below, the reflection */
             const fb_data behind = from < top ? bg : under;
             *fb = cover >= 256 ? pixel : mix_pixel(pixel, behind, cover);
@@ -2531,15 +2599,30 @@ static void draw_cover_column(const struct viewport *area, const fb_data *src,
    from 1 to the angle's far, and the place on the cover with it, as a plane
    in perspective has them: s * far / near of the way across, its height
    near of the left edge's, and its middle on the line from the left edge's
-   to the right one's. The place in the source, the column's top and height
-   in 16.16 rows of the area */
+   to the right one's. The place in the source, between its column sx and
+   the next, fx 32nds of the way; the column's top and height in 16.16 rows
+   of the area */
 static void angled_column(const struct ui_cover_angle *angle, int c, int pw,
                           int near_h, long middle, int sw,
-                          int *sx, long *top, long *col_h)
+                          int *sx, unsigned *fx, long *top, long *col_h)
 {
     const long s16 = ((long)c << 16) / pw + (32768 / pw);
     const long near = 65536 - (((256 - angle->far) * s16) >> 8);
-    *sx = MIN((int)(((int64_t)s16 * angle->far * sw) / ((int64_t)near * 256)), sw - 1);
+    /* in 16.16 of the source's columns, from the middle of its first */
+    const int64_t u = (((int64_t)s16 * angle->far * sw) << 16) / ((int64_t)near * 256)
+                      - 32768;
+    *sx = 0;
+    *fx = 0;
+    if (u > 0)
+    {
+        *sx = (int)(u >> 16);
+        *fx = (unsigned)(u >> 11) & 31;
+        if (*sx >= sw - 1)
+        {
+            *sx = sw - 1;
+            *fx = 0;
+        }
+    }
     *col_h = (long)near_h * near;
     *top = middle + ((angle->slope * s16) >> 4) - *col_h / 2;
 }
@@ -2769,10 +2852,12 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
             if (angled && pw > 0)
             {
                 int sx;
+                unsigned fx;
                 long top, col_h;
-                angled_column(angle, 0, pw, near_h, middle, sw, &sx, &top, &col_h);
+                angled_column(angle, 0, pw, near_h, middle, sw, &sx, &fx, &top, &col_h);
                 foot = top + col_h;
-                angled_column(angle, pw - 1, pw, near_h, middle, sw, &sx, &top, &col_h);
+                angled_column(angle, pw - 1, pw, near_h, middle, sw, &sx, &fx, &top,
+                              &col_h);
                 foot = MAX(foot, top + col_h);
             }
             const int y0 = MAX(area.y + (int)((foot + 65535) >> 16), vp->y + y + h);
@@ -2792,15 +2877,17 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
             for (int c = 0; c < pw; c++)
             {
                 int sx;
+                unsigned fx;
                 long top, col_h;
-                angled_column(angle, c, pw, near_h, middle, sw, &sx, &top, &col_h);
-                draw_cover_column(&area, src, stride, sx, sh, left + c, top, col_h);
+                angled_column(angle, c, pw, near_h, middle, sw, &sx, &fx, &top, &col_h);
+                draw_cover_column(&area, src, stride, sx, fx, true, sh, left + c,
+                                  top, col_h);
             }
         }
         else
         {
             for (int c = 0; c < MIN(w, sw); c++)
-                draw_cover_column(&area, src, stride, c, sh, ax + c,
+                draw_cover_column(&area, src, stride, c, 0, false, sh, ax + c,
                                   (long)ay << 16, (long)MIN(h, sh) << 16);
             /* rounded at the top where the theme rounds its covers, square
                at the foot, which the reflection goes on from */
