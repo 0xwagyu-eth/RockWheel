@@ -7505,6 +7505,15 @@ error:
     return err;
 }
 
+/* whether any of the list's songs is queued */
+static bool queued_any_unlocked(const struct playlist_info *playlist)
+{
+    for (int i = 0; i < playlist->amount; i++)
+        if (playlist->indices[i] & PLAYLIST_QUEUED)
+            return true;
+    return false;
+}
+
 int playlist_save(struct playlist_info* playlist, char *filename)
 {
     char save_path[MAX_PATH+1];
@@ -7521,27 +7530,43 @@ int playlist_save(struct playlist_info* playlist, char *filename)
     if (pathlen < 0)
         return -1;
 
+    /* Whether the queued songs are to leave the list, so that it can be
+       bookmarked after it's saved; its file has none of them either way
+       (pl_save_playlist()). Asked before the lock is taken: a question
+       under it held the audio thread at the next song's change, which takes
+       it too (get_track_filename()), and answered an unplug's pause, a send
+       to that thread, or a USB session within it. Those still queued as the
+       lock is taken leave: one played meanwhile has already left
+       (playlist_next()), one queued meanwhile leaves with them */
+    playlist_read_lock(playlist);
+    const bool queued = queued_any_unlocked(playlist);
+    const unsigned long created = playlist->created_tick;
+    playlist_read_unlock(playlist);
+    const bool remove_queued = queued
+        && yesno_pop(ID2P(LANG_REMOVE_QUEUED_TRACKS));
+
     cpu_boost(true);
     dc_thread_stop(playlist);
     playlist_write_lock(playlist);
 
-    if (playlist->amount <= 0)
+    /* Not saved if it's empty, or if another list has taken its place since
+       it was looked at, as while the question was up (created_tick, set by
+       empty_playlist_unlocked()): After an Album's mix as the album ended, a
+       car's load, or the reload at the end of a USB session the question
+       answered. The name was chosen for the list that was replaced */
+    if (playlist->amount <= 0 || playlist->created_tick != created)
     {
         rc = -1;
         goto error;
     }
 
-    /* Ask if queued tracks should be removed, so that
-    playlist can be bookmarked after it's been saved */
-    for (int i = playlist->amount - 1; i >= 0; i--)
-        if (playlist->indices[i] & PLAYLIST_QUEUED)
-        {
-            if (reload_tracks || (reload_tracks =
-                (yesno_pop(ID2P(LANG_REMOVE_QUEUED_TRACKS)))))
+    if (remove_queued)
+        for (int i = playlist->amount - 1; i >= 0; i--)
+            if (playlist->indices[i] & PLAYLIST_QUEUED)
+            {
                 remove_track_unlocked(playlist, i, false);
-            else
-                break;
-        }
+                reload_tracks = true;
+            }
 
     rc = pl_save_playlist(playlist, save_path, tmpbuf, sizeof(tmpbuf));
     if (rc < 0)
