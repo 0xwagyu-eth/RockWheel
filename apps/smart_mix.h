@@ -35,10 +35,12 @@
    in endless rounds (PLAYLIST_FLAG_MIX), an own one's chosen by its
    conditions as it starts. The rows and their collages are made at Updating
    Library, kept in a table across a boot with each mix's songs but the kinds
-   of plays', which are chosen as the mix starts; for a library it isn't of,
-   the rows are worked out as the screen opens, Making Mix shown if that takes
-   long, and a mix's songs as it starts. A record of the mix last started is
-   kept too, which a resume after a library change makes the mix again by. */
+   of plays', which are chosen as the mix starts, and each page's mosaic of
+   covers in a file of their own, which a page draws at once; for a library
+   it isn't of, the rows are worked out as the screen opens, Making Mix shown
+   if that takes long, a page's covers read one at a time, and a mix's songs
+   as it starts. A record of the mix last started is kept too, which a resume
+   after a library change makes the mix again by. */
 
 /* the screen, as the root loop's: GO_TO_WPS for a mix started or the one
    playing, paused or stopped to resume, GO_TO_PREVIOUS back, GO_TO_ROOT for
@@ -109,6 +111,20 @@ void smart_mixes_forget(void);
    stop, the bar standing meanwhile; nothing if those in memory are of
    both. True if they were made, not read nor kept. */
 bool smart_mixes_own_update(bool (*go_on)(void));
+/* The pages' mosaics of covers (the owner's request, 2026-12-09), kept in
+   smart_mixes_covers.dat for a page to show its covers with its first draw:
+   Updating Library's (root_menu.c), after the table is made and after the
+   own ones' pages, each row's whose albums are of the table of years as it
+   is, those the file has kept read back from it, the others made of their
+   covers in the plugins' buffer, until go_on() says to stop, progress, if
+   given, after each; one left out if a cover of it isn't read, its page
+   then reading them as it opens; nothing if the file has them all, nor
+   without the next import's room. True if the file was written.
+   Forgotten, the file gone, as the covers change and as the lists' covers
+   are made again (list_covers.c) */
+bool smart_mixes_mosaics_update(void (*progress)(int done, int total),
+                                bool (*go_on)(void));
+void smart_mixes_mosaics_forget(void);
 /* The editor's Done (smart_own_write()): whether the page of file, to be
    written with the conditions of line, is to be made again, as when line
    is marked or the file was; told before the plugin buffer is taken. Then,

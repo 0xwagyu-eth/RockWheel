@@ -2692,6 +2692,13 @@ static void library_rows_mixes_progress(int done, int total)
 {
     library_update_forward(STAGE_MIXES, done, total);
 }
+
+/* and their pages' mosaics after the table, in the bar's last quarter, its
+   steps' 3 of 4 being the table's last count (smart_mixes_make()) */
+static void library_mixes_covers_progress(int done, int total)
+{
+    library_update_part(STAGE_MIXES, 75, 100, done, total);
+}
 #endif
 
 void library_update_songs_progress(int done, int total)
@@ -3526,6 +3533,12 @@ static bool library_update_screen(const char *words)
             step_begin();
             smart_mixes_make(library_rows_mixes_progress,
                              library_playlists_go_on);
+            /* and their pages' mosaics of covers, for a page to show its
+               covers with its first draw: the own ones' after their pages,
+               below */
+            if (!held_event)
+                smart_mixes_mosaics_update(library_mixes_covers_progress,
+                                           library_playlists_go_on);
             step_end(STEP_MIXES);
         }
     }
@@ -3596,7 +3609,15 @@ static bool library_update_screen(const char *words)
         if (!held_event)
         {
             step_begin();
-            if (smart_mixes_own_update(library_playlists_go_on))
+            bool mixes = smart_mixes_own_update(library_playlists_go_on);
+            /* and the pages' mosaics, as those pages and the table are now:
+               the own ones' made, the others' kept from their file, as one
+               made above; nothing if the file has them all, as at a boot
+               with nothing changed */
+            if (!held_event)
+                mixes |= smart_mixes_mosaics_update(NULL,
+                                                    library_playlists_go_on);
+            if (mixes)
                 step_end(STEP_MIXES);
         }
         /* With Car's iPhone Mode, the songs and playlists an iAP2 car is sent,

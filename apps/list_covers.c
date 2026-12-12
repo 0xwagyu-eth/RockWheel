@@ -603,6 +603,8 @@ void list_covers_forget(void)
     lp_covers_changed();
     /* and the slideshow's albums with a picture */
     menu_slideshow_forget();
+    /* and Smart Mixes' pages' mosaics, made of the covers as they were */
+    smart_mixes_mosaics_forget();
 }
 
 /* an album's slot in the file, -1 for none or none known, as with the file
@@ -1511,9 +1513,10 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
        as they're being written or freed */
     album_header_reader_wait();
     /* the artists' covers and Smart Mixes' collages chosen among these again,
-       after them */
+       after them, and their pages' mosaics made of them again */
     artist_rows_forget();
     smart_mixes_forget();
+    smart_mixes_mosaics_forget();
 #ifdef HAVE_FILE_MAP
     if (covers)
         covers->map.runs = 0;

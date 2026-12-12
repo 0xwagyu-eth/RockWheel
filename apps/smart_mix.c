@@ -25,6 +25,7 @@
 #include "general.h"
 #include "kernel.h"
 #include "file.h"
+#include "mv.h"
 #include "action.h"
 #include "audio.h"
 #include "lang.h"
@@ -2873,38 +2874,289 @@ static void cells_of(int n, struct cell *c)
 }
 
 /* A mix's covers in the plugin buffer, by its row, read as its page or one
-   near it shows */
-#define CELL_ROOM (MOSAIC_INSIDE * MOSAIC_INSIDE)
+   near it shows: its mosaic's cells one after another from the start of its
+   slot, of whole sectors, as their file has it (below) */
+#define CELL_ROOM  (MOSAIC_INSIDE * MOSAIC_INSIDE)
+#define ART_SLOT   ((CELL_ROOM * sizeof(fb_data) + 511) / 512 * 512)
+#define ART_STRIDE (ART_SLOT / sizeof(fb_data))
+/* where the disk puts what's read at once, as list_covers.c's READ_ALIGN */
+#define ART_ALIGN  64
 enum { CELL_UNREAD, CELL_READ, CELL_NONE };
+
+/** The pages' mosaics, made at Updating Library **/
+
+/* smart_mixes_covers.dat (the owner's request, 2026-12-09: a page's covers
+   at once as Smart Mixes opens, not one by one): each mix's mosaic, its
+   cells' pixels as a page reads its covers one at a time, made at Updating
+   Library (smart_mixes_mosaics_update()) and never as the pages are
+   browsed. A page reads its own in one read before it's first drawn, then
+   those of the pages near it, each whole and drawn once. Its head tells
+   the firmware, the library and its table of years as table_current()
+   does, the mosaic's size and the LCD's pixels; each mosaic is of its
+   mix's albums, which a row of the same albums draws, whichever row that
+   is. Of another library, firmware or size, damaged, or without a row's
+   albums, the page reads that mix's covers one at a time, as before. Gone
+   as the covers change (smart_mixes_mosaics_forget()). Its head and
+   entries in its first sector, then a slot of ART_SLOT bytes a mosaic,
+   SM_ALL_ROWS of them at most: 673,280 bytes on the Video and the classic,
+   332,288 on the iPod photo */
+#define MOSAICS_FILE    ROCKBOX_DIR "/smart_mixes_covers.dat"
+#define MOSAICS_MAGIC   0x534d4d43 /* "SMMC" */
+#define MOSAICS_VERSION 1
+#define MOSAICS_DATA    512
+#define MOSAICS_FORMAT  ((uint32_t)LCD_PIXELFORMAT << 16 | LCD_DEPTH << 8 \
+                         | sizeof(fb_data))
+
+struct mosaics_key {
+    uint32_t firmware;          /* crc_32() of rbversion */
+    int32_t commitid;
+    uint32_t entries;           /* tagcache_entry_count() */
+    uint32_t albums, years;     /* album_years_count(), album_years_hash() */
+    uint32_t side, tile;        /* MOSAIC_INSIDE, MOSAIC_TILE */
+    uint32_t format;            /* MOSAICS_FORMAT */
+};
+
+struct mosaics_head {
+    uint32_t magic, version;
+    struct mosaics_key key;
+    uint32_t count;             /* of mosaics, SM_ALL_ROWS at most */
+    uint32_t crc;               /* crc_32() of their entries */
+};
+
+struct mosaic_entry {
+    int32_t album[LP_COLLAGE];  /* its mix's, -1 past them */
+    uint8_t albums;             /* 1 to LP_COLLAGE */
+    uint8_t covers;             /* a bit a cell: its cover's, else a tile */
+    uint16_t pad;
+    uint32_t sum;               /* mosaic_sum() of its slot */
+};
+_Static_assert(sizeof(struct mosaics_head)
+               + SM_ALL_ROWS * sizeof(struct mosaic_entry) <= MOSAICS_DATA,
+               "the mosaics' entries past the file's first sector");
+
+/* the file as a page found it: none, of another library, firmware or size,
+   damaged, or of the library as it is */
+enum { MOSAICS_NONE, MOSAICS_STALE, MOSAICS_DAMAGED, MOSAICS_FOUND };
+/* a page found the file damaged, its head or a slot: written again at the
+   next Updating Library, which reads a slot only to keep it */
+static bool mosaics_damaged;
+
+static void mosaics_key_now(struct mosaics_key *k)
+{
+    memset(k, 0, sizeof(*k));
+    k->firmware = crc_32(rbversion, strlen(rbversion), 0xffffffff);
+    k->commitid = tagcache_get_commitid();
+    k->entries = tagcache_entry_count();
+    k->albums = album_years_count();
+    k->years = album_years_hash();
+    k->side = MOSAIC_INSIDE;
+    k->tile = MOSAIC_TILE;
+    k->format = MOSAICS_FORMAT;
+}
+
+/* the file's first sector, read into h, by the key now */
+static int mosaics_state(const struct mosaics_head *h,
+                         const struct mosaics_key *now)
+{
+    if (h->magic != MOSAICS_MAGIC || h->version != MOSAICS_VERSION
+        || memcmp(&h->key, now, sizeof(*now)))
+        return MOSAICS_STALE;
+    const struct mosaic_entry *e = (const struct mosaic_entry *)(h + 1);
+    if (h->count > SM_ALL_ROWS
+        || crc_32(e, h->count * sizeof(*e), 0xffffffff) != h->crc)
+        return MOSAICS_DAMAGED;
+    for (uint32_t i = 0; i < h->count; i++)
+    {
+        if (e[i].albums < 1 || e[i].albums > LP_COLLAGE)
+            return MOSAICS_DAMAGED;
+    }
+    return MOSAICS_FOUND;
+}
+
+/* a slot's sum, about as cheap as its read: Fletcher's of its 32-bit
+   words, for a damaged one not to be drawn */
+static uint32_t mosaic_sum(const void *slot)
+{
+    const uint32_t *w = slot;
+    uint32_t a = 1, b = 0;
+    for (size_t i = 0; i < ART_SLOT / sizeof(*w); i++)
+    {
+        a += w[i];
+        b += a;
+    }
+    return a ^ (b << 16 | b >> 16);
+}
+
+static bool mosaic_is(const struct mosaic_entry *e, const struct mix *m)
+{
+    if (e->albums != m->albums)
+        return false;
+    for (int k = 0; k < m->albums; k++)
+    {
+        if (e->album[k] != m->album[k])
+            return false;
+    }
+    return true;
+}
+
+/* of n entries, the one of m's albums: -1 for none */
+static int mosaic_of(const struct mosaic_entry *e, int n, const struct mix *m)
+{
+    for (int i = 0; i < n; i++)
+    {
+        if (mosaic_is(&e[i], m))
+            return i;
+    }
+    return -1;
+}
+
+/* the row's albums are of the table of years as it is, as the file's are */
+static bool row_current(int row)
+{
+    return row_own(row) ? owns_library_current() : rows_current();
+}
+
+/* album no's cover into the cell c at px, as its page shows it: 1 read, 0
+   none, -1 not known, as with the database busy */
+static int cell_read(int no, const struct cell *c, fb_data *px)
+{
+    struct itunesdb_art a;
+    const int32_t song = album_header_cover_song(no);
+    const int found = song >= 0 ? album_header_find_art(song, &a) : 0;
+    if (found <= 0)
+        return found;
+    struct bitmap bm;
+    memset(&bm, 0, sizeof(bm));
+    bm.width = c->w;
+    bm.height = c->h;
+    bm.data = (unsigned char *)px;
+    const int bytes = bm.width * bm.height * sizeof(fb_data);
+    return itunesdb_load_small_art_filled(&a, &bm, sizeof(bm) + bytes) >= 0
+           && bm.width == c->w && bm.height == c->h ? 1 : 0;
+}
+
+/* a row's mosaic among the file's (art.kept): one to read, or none; read
+   from it; or found damaged as it was read */
+#define KEPT_NONE  -1
+#define KEPT_READ  -2
+#define KEPT_BAD   -3
 static struct {
-    fb_data *pixels;        /* CELL_ROOM a mix */
+    fb_data *pixels;        /* ART_SLOT bytes a mix */
     uint8_t (*state)[LP_COLLAGE];
+    int8_t *kept;           /* the row's mosaic in the file, or KEPT_* */
+    struct mosaics_head *head; /* the file's first sector */
+    int file;               /* the file as it was taken: MOSAICS_* */
     unsigned gen;
     bool ok;
 } art;
+
+/* Smart Mixes' first opening after each Updating Library, at the boot or
+   after USB, for its line in health.log, which an iPod's owner can send:
+   from the screen's start to the first draw of a page with each of its
+   covers there, or to the screen's end before one (smart_mix_screen()) */
+static struct {
+    bool done;
+    bool waited;            /* its rows made first, Making Mix shown */
+    long start;
+    int draws, turns;
+} opening;
+
+/* the file's head and entries into art's, each row's mosaic among them if
+   it's of the library as it is, as the row's albums are */
+static int mosaics_find(int n)
+{
+    struct mosaics_head *h = art.head;
+    const int fd = open(MOSAICS_FILE, O_RDONLY);
+    if (fd < 0)
+        return MOSAICS_NONE;
+    const bool whole = read(fd, h, MOSAICS_DATA) == MOSAICS_DATA;
+    close(fd);
+    struct mosaics_key now;
+    mosaics_key_now(&now);
+    const int state = whole ? mosaics_state(h, &now) : MOSAICS_DAMAGED;
+    if (state == MOSAICS_DAMAGED)
+        mosaics_damaged = true;
+    if (state != MOSAICS_FOUND)
+        return state;
+    const struct mosaic_entry *e = (const struct mosaic_entry *)(h + 1);
+    for (int row = 0; row < n; row++)
+    {
+        const struct mix *m = mix_at(row);
+        if (m->albums > 0 && row_current(row))
+        {
+            const int i = mosaic_of(e, h->count, m);
+            art.kept[row] = i >= 0 ? i : KEPT_NONE;
+        }
+    }
+    return MOSAICS_FOUND;
+}
 
 static bool art_take(void)
 {
     size_t size;
     char *buf = plugin_get_buffer(&size);
     const int n = mix_count();
-    const size_t need = n * (CELL_ROOM * sizeof(fb_data) + LP_COLLAGE) + 8;
+    const size_t need = ART_ALIGN + n * (ART_SLOT + LP_COLLAGE + 1) + 8
+                        + MOSAICS_DATA;
     art.ok = buf && size >= need;
     if (!art.ok)
         return false;
-    art.pixels = (fb_data *)ALIGN_UP((uintptr_t)buf, 4);
-    art.state = (uint8_t (*)[LP_COLLAGE])(art.pixels + n * CELL_ROOM);
+    art.pixels = (fb_data *)ALIGN_UP((uintptr_t)buf, ART_ALIGN);
+    art.state = (uint8_t (*)[LP_COLLAGE])((char *)art.pixels + n * ART_SLOT);
+    art.kept = (int8_t *)(art.state + n);
+    art.head = (struct mosaics_head *)ALIGN_UP((uintptr_t)(art.kept + n), 8);
     memset(art.state, CELL_UNREAD, n * LP_COLLAGE);
+    memset(art.kept, KEPT_NONE, n);
     art.gen = plugin_buffer_gen();
+    art.file = mosaics_find(n);
     return true;
 }
 
-/* one cell of the page's mix or of one near it read, the page's first:
-   false if none is left to read */
-static bool art_read_one(int page)
+/* the row's mosaic from the file in one read, its cells' states with it:
+   false if it couldn't be read or isn't as its sum, its covers then read one
+   at a time */
+static bool mosaic_read(int row)
+{
+    const int i = art.kept[row];
+    const struct mosaic_entry *e = (const struct mosaic_entry *)(art.head + 1)
+                                   + i;
+    fb_data *px = art.pixels + row * ART_STRIDE;
+    const off_t at = MOSAICS_DATA + (off_t)i * ART_SLOT;
+    const int fd = open(MOSAICS_FILE, O_RDONLY);
+    const bool ok = fd >= 0 && lseek(fd, at, SEEK_SET) == at
+                    && read(fd, px, ART_SLOT) == (ssize_t)ART_SLOT
+                    && mosaic_sum(px) == e->sum;
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+    {
+        if (fd >= 0)
+            mosaics_damaged = true;
+        art.kept[row] = fd >= 0 ? KEPT_BAD : KEPT_NONE;
+        return false;
+    }
+    art.kept[row] = KEPT_READ;
+    for (int k = 0; k < e->albums; k++)
+        art.state[row][k] = e->covers & (1 << k) ? CELL_READ : CELL_NONE;
+    return true;
+}
+
+/* the art's room taken again, and the page's mosaic read from the file
+   before the page is drawn, if it's there */
+static void art_take_at(int page)
+{
+    const int row = pages.row[page];
+    if (art_take() && art.kept[row] >= 0)
+        mosaic_read(row);
+}
+
+/* the covers of the page's mix or of one near it read, the page's first:
+   a mosaic whole from the file if it's there, else a cell. The row read,
+   -1 if none is left to read */
+static int art_read_one(int page)
 {
     if (plugin_buffer_gen() != art.gen && !art_take())
-        return false;
+        return -1;
     const int n = pages.count;
     for (int d = 0; d < 2 * n; d++)
     {
@@ -2912,33 +3164,190 @@ static bool art_read_one(int page)
         if (near < 0 || near >= n)
             continue;
         const int row = pages.row[near];
+        if (art.kept[row] >= 0 && mosaic_read(row))
+            return row;
         const struct mix *m = mix_at(row);
         struct cell c[LP_COLLAGE];
         cells_of(m->albums, c);
-        fb_data *px = art.pixels + row * CELL_ROOM;
+        fb_data *px = art.pixels + row * ART_STRIDE;
         for (int k = 0; k < m->albums; k++)
         {
             if (art.state[row][k] == CELL_UNREAD)
             {
-                struct itunesdb_art a;
-                const int32_t song = album_header_cover_song(m->album[k]);
-                struct bitmap bm;
-                memset(&bm, 0, sizeof(bm));
-                bm.width = c[k].w;
-                bm.height = c[k].h;
-                bm.data = (unsigned char *)px;
-                const int bytes = bm.width * bm.height * sizeof(fb_data);
-                art.state[row][k] =
-                    song >= 0 && album_header_find_art(song, &a) > 0
-                    && itunesdb_load_small_art_filled(&a, &bm, sizeof(bm) + bytes) >= 0
-                    && bm.width == c[k].w && bm.height == c[k].h
-                    ? CELL_READ : CELL_NONE;
-                return true;
+                art.state[row][k] = cell_read(m->album[k], &c[k], px) > 0
+                                    ? CELL_READ : CELL_NONE;
+                return row;
             }
             px += c[k].w * c[k].h;
         }
     }
-    return false;
+    return -1;
+}
+
+/* A mosaic's cells as a page reads them one at a time, into its slot at px,
+   the rest of it zeros: false unless each cover was read (cell_read() 1).
+   One not looked up (-1), as with the database busy, or read as none (0):
+   a collage's albums are chosen for their covers as the rows are made, so
+   none is usually of a failure that passes, a short read of the artwork or
+   its indexes or the table of cover songs not in memory. Its page then
+   reads its covers as it opens, rather than keep a tile in the file for as
+   long as its key holds */
+static bool mosaic_make(struct mosaic_entry *e, fb_data *px)
+{
+    memset(px, 0, ART_SLOT);
+    struct cell c[LP_COLLAGE];
+    cells_of(e->albums, c);
+    e->covers = 0;
+    for (int k = 0; k < e->albums; k++)
+    {
+        if (cell_read(e->album[k], &c[k], px) <= 0)
+            return false;
+        e->covers |= 1 << k;
+        px += c[k].w * c[k].h;
+    }
+    return true;
+}
+
+bool smart_mixes_mosaics_update(void (*progress)(int done, int total),
+                                bool (*go_on)(void))
+{
+    /* the next opening timed again, as of the file as it is then */
+    opening.done = false;
+    if (!tagcache_finds_entries() || !album_years_ready())
+        return false;
+    /* in the plugin buffer, free at Updating Library: the file's first
+       sector as it was and as it's made, then the slots */
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf || size < ART_ALIGN + 2 * MOSAICS_DATA + SM_ALL_ROWS * ART_SLOT)
+        return false;
+    char *first = (char *)ALIGN_UP((uintptr_t)buf, ART_ALIGN);
+    struct mosaics_head *was = (struct mosaics_head *)first;
+    struct mosaics_head *h = (struct mosaics_head *)(first + MOSAICS_DATA);
+    fb_data *slots = (fb_data *)(first + 2 * MOSAICS_DATA);
+    const struct mosaic_entry *old = (const struct mosaic_entry *)(was + 1);
+    struct mosaic_entry *e = (struct mosaic_entry *)(h + 1);
+    memset(h, 0, MOSAICS_DATA);
+    h->magic = MOSAICS_MAGIC;
+    h->version = MOSAICS_VERSION;
+    mosaics_key_now(&h->key);
+    /* those of the rows with a collage, of the table of years as it is, one
+       for each set of albums, hidden or not: their rows into of */
+    int of[SM_ALL_ROWS], count = 0;
+    for (int row = 0; row < mix_count() && count < SM_ALL_ROWS; row++)
+    {
+        const struct mix *m = mix_at(row);
+        if (m->albums == 0 || !row_current(row) || mosaic_of(e, count, m) >= 0)
+            continue;
+        for (int k = 0; k < LP_COLLAGE; k++)
+            e[count].album[k] = k < m->albums ? m->album[k] : -1;
+        e[count].albums = m->albums;
+        of[count++] = row;
+    }
+    /* the file as it is: nothing to make if it has each of them, of the
+       library as it is, unless a page found it damaged */
+    const int fd = open(MOSAICS_FILE, O_RDONLY);
+    const bool had = fd >= 0 && read(fd, was, MOSAICS_DATA) == MOSAICS_DATA
+                     && mosaics_state(was, &h->key) == MOSAICS_FOUND;
+    int from[SM_ALL_ROWS], carried = 0;
+    for (int i = 0; i < count; i++)
+    {
+        from[i] = had ? mosaic_of(old, was->count, mix_at(of[i])) : -1;
+        carried += from[i] >= 0;
+    }
+    if (count == 0 || (had && carried == count && !mosaics_damaged))
+    {
+        if (fd >= 0)
+            close(fd);
+        /* none of use: none kept */
+        if (count == 0 && fd >= 0 && !had)
+            remove(MOSAICS_FILE);
+        return false;
+    }
+    /* the next import's room kept, as the lists' covers keep it: else none
+       made, the pages reading their covers one at a time */
+    sector_t free_kb = 0;
+    volume_size(IF_MV(0,) NULL, &free_kb);
+    if (free_kb < (MOSAICS_DATA + count * ART_SLOT) / 1024 + 1
+                  + tagcache_caches_floor_kb())
+    {
+        if (fd >= 0)
+            close(fd);
+        health_note("smart mixes' covers not made: the next import's room "
+                    "kept");
+        return false;
+    }
+    /* the CPU boosted for the covers' scaling, the steps telling the hang
+       catcher the UI goes on */
+    smart_making_begin_unseen();
+    const long start = current_tick;
+    int made = 0, kept = 0, out = 0;
+    bool stopped = false;
+    for (int i = 0; i < count && !stopped; i++)
+    {
+        /* the file's, if it reads as its sum; else made. One with a cover
+           not read left out (mosaic_make()) */
+        struct mosaic_entry w = e[i];
+        fb_data *px = slots + out * ART_STRIDE;
+        bool ok = false;
+        if (from[i] >= 0)
+        {
+            const off_t at = MOSAICS_DATA + (off_t)from[i] * ART_SLOT;
+            ok = lseek(fd, at, SEEK_SET) == at
+                 && read(fd, px, ART_SLOT) == (ssize_t)ART_SLOT
+                 && mosaic_sum(px) == old[from[i]].sum;
+            w.covers = old[from[i]].covers;
+            kept += ok;
+        }
+        if (!ok)
+        {
+            ok = mosaic_make(&w, px);
+            made += ok;
+        }
+        if (ok)
+        {
+            w.sum = mosaic_sum(px);
+            e[out++] = w;
+        }
+        smart_making_at(100 * (i + 1) / count);
+        if (progress)
+            progress(i + 1, count);
+        stopped = go_on && !go_on();
+    }
+    if (fd >= 0)
+        close(fd);
+    /* the file whole, of those made and kept, or none if they were cut
+       short: the one there left as it was, and as it was if it holds just
+       those kept, none made, as when one left out is left out again */
+    const bool same = had && made == 0 && kept == (int)was->count;
+    if (same)
+        mosaics_damaged = false;
+    bool written = false;
+    if (!stopped && !same)
+    {
+        memset(e + out, 0, (count - out) * sizeof(*e));
+        h->count = out;
+        h->crc = crc_32(e, out * sizeof(*e), 0xffffffff);
+        struct fw f;
+        if (fw_open(&f, MOSAICS_FILE, FW_OPTIONAL, NULL, 0))
+            written = fw_close(&f, fw_put(&f, h, MOSAICS_DATA)
+                                   && fw_put(&f, slots, out * ART_SLOT));
+        if (written)
+            mosaics_damaged = false;
+    }
+    smart_making_end(NULL);
+    /* for its owner to send: where Updating Library's time went */
+    health_note("smart mixes' covers: %d mosaics of %d, %d made and %d kept "
+                "from their file in %ld ms, %s", out, count, made, kept,
+                (current_tick - start) * 1000 / HZ,
+                stopped ? "cut short" : same ? "the file as it was"
+                : written ? "written" : "not written");
+    return written;
+}
+
+void smart_mixes_mosaics_forget(void)
+{
+    remove(MOSAICS_FILE);
 }
 
 /* the mosaic's cells inside its frame at x, y: each cover read, a tile for
@@ -2952,7 +3361,7 @@ static void mosaic_cells(int page, int x, int y, unsigned tile)
     /* none from a buffer another user has had since (art_read_one() takes
        it again) */
     const fb_data *px = art.ok && art.gen == plugin_buffer_gen()
-                        ? art.pixels + row * CELL_ROOM : NULL;
+                        ? art.pixels + row * ART_STRIDE : NULL;
     lcd_set_foreground(tile);
     if (m->albums == 0)
         lcd_fillrect(x, y, MOSAIC_INSIDE, MOSAIC_INSIDE);
@@ -3319,6 +3728,44 @@ static bool page_click(int action, void *data)
     }
 }
 
+/* the page drawn: the time its covers took, once they're all there */
+static void opening_drawn(int page)
+{
+    if (opening.done)
+        return;
+    opening.draws++;
+    const int row = pages.row[page];
+    const struct mix *m = mix_at(row);
+    int covers = 0;
+    for (int k = 0; k < m->albums; k++)
+    {
+        if (!art.ok || art.state[row][k] == CELL_UNREAD)
+            return;
+        covers += art.state[row][k] == CELL_READ;
+    }
+    opening.done = true;
+    static const char *const file_was[] = {
+        [MOSAICS_NONE] = "no file",
+        [MOSAICS_STALE] = "their file of another library or firmware",
+        [MOSAICS_DAMAGED] = "their file damaged",
+        [MOSAICS_FOUND] = "its mosaic not in their file",
+    };
+    const char *how = "none to read", *why = "";
+    if (m->albums > 0 && art.kept[row] == KEPT_READ)
+        how = "from their file";
+    else if (m->albums > 0)
+    {
+        how = "read one at a time, ";
+        why = art.kept[row] == KEPT_BAD ? "its mosaic damaged"
+                                        : file_was[art.file];
+    }
+    health_note("smart mixes opened: the page's %d covers of %d cells drawn "
+                "after %ld ms, at its draw %d%s%s, %s%s", covers, m->albums,
+                (current_tick - opening.start) * 1000 / HZ, opening.draws,
+                opening.turns ? ", pages turned first" : "",
+                opening.waited ? ", its rows made first" : "", how, why);
+}
+
 /* the pages from *at, there as it ends */
 static int page_screen(int *at)
 {
@@ -3330,10 +3777,12 @@ static int page_screen(int *at)
     struct viewport vp;
     viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);
     struct viewport *last = screens[SCREEN_MAIN].set_viewport(&vp);
-    /* its covers read here, not by the reader's thread, as a plugin's */
+    /* its covers read here, not by the reader's thread, as a plugin's: the
+       page's mosaic from their file first, if it's there, for its first
+       draw to show it */
     album_header_reader_wait();
     album_header_reader_hold();
-    art_take();
+    art_take_at(page);
     int ret = SM_STAY;
     bool redraw = true;
     int bar = bar_state(own);
@@ -3343,14 +3792,16 @@ static int page_screen(int *at)
         {
             bar = bar_state(own);
             page_show(page, &vp, own);
+            opening_drawn(page);
         }
         redraw = false;
-        /* a cover at a time between the buttons, the page's first */
-        const bool reading = art.ok && art_read_one(page);
+        /* a mosaic or a cover at a time between the buttons, the page's
+           first: the page drawn again for its own alone */
+        const int read = art.ok ? art_read_one(page) : -1;
         keyclick_set_callback(page_click, &page);
         int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK,
-                                reading ? 0 : HZ / 2);
-        if (reading)
+                                read >= 0 ? 0 : HZ / 2);
+        if (read >= 0 && read == pages.row[page])
             redraw = true;
         if ((get_action_statuscode(NULL) & ACTION_REMOTE)
             && gui_list_skip_track(action))
@@ -3362,6 +3813,7 @@ static int page_screen(int *at)
                 if (page < pages.count - 1)
                 {
                     page++;
+                    opening.turns++;
                     redraw = true;
                 }
                 break;
@@ -3370,6 +3822,7 @@ static int page_screen(int *at)
                 if (page > 0)
                 {
                     page--;
+                    opening.turns++;
                     redraw = true;
                 }
                 break;
@@ -3387,8 +3840,9 @@ static int page_screen(int *at)
                 if (ret == SM_STAY)
                 {
                     transition_cancel();
-                    /* the art's room taken by the making: read again */
-                    art_take();
+                    /* the art's room taken by the making: read again, the
+                       page's mosaic first */
+                    art_take_at(page);
                 }
                 redraw = true;
                 break;
@@ -3502,7 +3956,13 @@ int smart_mix_screen(void)
     if (!was_wide)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_DATABASEBROWSER);
+    if (!opening.done)
+    {
+        opening.start = current_tick;
+        opening.draws = opening.turns = 0;
+    }
     const bool waited = make_rows();
+    opening.waited = waited;
     /* the mixes hidden as the file has them now */
     hidden_load(true);
     int row = MIN(last_row, mix_count() - 1);
@@ -3532,6 +3992,13 @@ int smart_mix_screen(void)
             ret = empty_screen();
     }
     last_row = row;
+    if (!opening.done && opening.draws > 0)
+    {
+        opening.done = true;
+        health_note("smart mixes opened: left after %ld ms and %d draws, "
+                    "before the page's covers were all there",
+                    (current_tick - opening.start) * 1000 / HZ, opening.draws);
+    }
     pop_current_activity_without_refresh();
     if (!was_wide)
         menu_set_wide(false);
