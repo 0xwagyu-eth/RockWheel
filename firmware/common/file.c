@@ -812,6 +812,10 @@ static ssize_t readwrite(struct filestr_desc *file, void *buf, size_t nbyte,
             nbyte -= sector_size;
             sector++;
             sectorcount--;
+            /* count it as the direct runs count theirs: a transfer of just
+               this sector would otherwise return 0, as at the end of the
+               file, though its bytes were moved */
+            rc = 1;
         }
     }
 
