@@ -61,18 +61,21 @@ bool lyrics_scroll(int delta);
 
 /* Large Lyrics, the large view of synced lyrics: lit word by word as they
    are sung, the line sung now at the top in a font far larger than the
-   lists'. Plain lyrics, and those with letters of an alphabet the font
-   lacks or more letters than its cache holds, stay as they are. */
+   lists', at a long pause three dots in its place that count down to the
+   next line, as Apple Music's. Plain lyrics, and those with letters of an
+   alphabet the font lacks or more letters than its cache holds, stay as
+   they are. */
 
 /* the ticks from elapsed ms to the large view's next step: the next word's
-   start, the current line's own time, the next line's coming, or while a
-   word is sung its sweep's next frame; -1 for none, in any other view and
-   while paused */
+   start, the current line's own time, the next line's coming, a long
+   pause's next dot lit, or while a word is sung its sweep's next frame; -1
+   for none, in any other view and while paused */
 int lyrics_next_step(unsigned long elapsed);
 
 /* the large view's rows of the line sung now drawn again where the sweep
-   moved since, each alone; after lyrics_follow() found nothing else to draw.
-   Nothing in any other view */
+   moved since, each alone, or a long pause's dots alone as more of them are
+   lit; after lyrics_follow() found nothing else to draw. Nothing in any
+   other view */
 void lyrics_sweep_draw(struct screen *display, struct viewport *vp);
 
 /* Its font, loaded for good while the setting is on, which it is at first,

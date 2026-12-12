@@ -32,6 +32,7 @@
 #include "settings.h"
 #include "rbunicode.h"
 #include "lyrics.h"
+#include "line.h"
 #include "itunesdb.h"
 #include "tagtree.h"
 #include "skin_engine/cover_palette.h"
@@ -171,6 +172,19 @@ static struct row_lit big_lit[BIG_ROWS];
    the one being sung shows (big_skip_at()); big_fit: the rows it holds */
 static int big_skip;
 static int big_fit = BIG_ROWS;
+/* A long pause, as Apple Music shows one: three round dots in the place of
+   the line sung now, the lines to come below them, lit one after another so
+   that they count down to the next line. Where the view is at a pause, an
+   empty timed line, or before the first line, and the next line comes on
+   LYRICS_DOTS_MIN or more after the pause starts (big_pause()); a shorter
+   one, a breath between lines as most of lrclib's of 2 to 4 s are, stays as
+   it was, the next line at the top, faint. All three are lit
+   LYRICS_DOTS_LAST before that line comes (dots_lit()). big_dots: those lit
+   as drawn, 0 for none; big_dots_y: their row's top in the viewport */
+#define LYRICS_DOTS_MIN   4000
+#define LYRICS_DOTS_LAST  1000
+static int big_dots;
+static int big_dots_y;
 
 /* what the lines are of, also when the track has none */
 static struct {
@@ -1086,7 +1100,7 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     line_count = top_line = time_count = 0;
     head_lines = head > 0 ? (head + height - 1) / height : 0;
     current = big_anchor = big_live = -1;
-    big_rows = big_skip = 0;
+    big_rows = big_skip = big_dots = 0;
     hold_until = current_tick;
     rows_shown = MAX(1, vp->height / height);
 
@@ -1423,12 +1437,46 @@ static long line_due(int line)
 }
 
 /* the first timed line from t on with words, which the large view shows:
-   a pause between lines, a line of none, takes no room in it */
+   a pause between lines, a line of none, takes no room in it but for a long
+   one's dots (big_pause()) */
 static int big_shown(int t)
 {
     while (t < time_count && times[t].len == 0)
         t++;
     return t;
+}
+
+/* Whether the large view is at a long pause: the line sung now a pause, or
+   none sung yet, with a line of words to come; in *from and *to, of the
+   song's time, from the song's start, or from as the view moved on to the
+   first of the pauses in a row before that line, to as it moves on to that
+   line, LYRICS_DOTS_MIN or more apart. None at the song's end, with no line
+   to come */
+static bool big_pause(long *from, long *to)
+{
+    if (current >= 0 && times[current].len > 0)
+        return false;
+    const int next = big_shown(current + 1);
+    if (next >= time_count)
+        return false;
+    int first = current;
+    while (first > 0 && times[first - 1].len == 0)
+        first--;
+    *from = first > 0 ? line_due(first) : 0;
+    *to = line_due(next);
+    return *to - *from >= LYRICS_DOTS_MIN;
+}
+
+/* The dots lit at t of the pause from from to to: the first from its start,
+   all three LYRICS_DOTS_LAST before its end, or a third of the pause if
+   that is less, the second half way between; in *next when more are lit,
+   -1 with all three */
+static int dots_lit(long t, long from, long to, long *next)
+{
+    const long last = to - MIN(LYRICS_DOTS_LAST, (to - from) / 3);
+    const long second = from + (last - from) / 2;
+    *next = t < second ? second : t < last ? last : -1;
+    return t < second ? 1 : t < last ? 2 : 3;
 }
 
 /* The rows of the line sung now to pass over at t when it is taller than
@@ -1701,10 +1749,52 @@ static void big_row_draw(struct screen *display, struct viewport *vp, int l,
     display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
 }
 
+/* A pause's dots in the row at big_dots_y of vp, the display's viewport
+   before and after, big_dots of them lit, in the colour of the words sung,
+   the others as those still to be sung of a line: round, in the large
+   font's measures, none of its glyphs, from the row's start within the
+   margins, as a line's text is, on the middle of its small letters, Inter's
+   0.56 of its ascent; alone: only they, cleared first and pushed */
+static void big_dots_draw(struct screen *display, struct viewport *vp,
+                          unsigned lit, unsigned waiting, bool alone)
+{
+    const struct font *pf = font_get(large_font);
+    const int small = pf->ascent * 56 / 100;
+    /* across, 0.7 of the small letters' height, even, as a round of half
+       that: 12 pixels in the 37 pixels' font, 8 in the photo's 28 */
+    const int size = (small * 7 / 10 + 1) & ~1, gap = size / 2;
+    struct viewport dots = *vp;
+    dots.x += big_margin(vp->width) + size / 4;
+    dots.y += big_dots_y + pf->ascent - small / 2 - size / 2;
+    dots.width = 3 * size + 2 * gap;
+    dots.height = size;
+    dots.flags &= ~VP_FLAG_ALIGNMENT_MASK; /* from the left, as the lines */
+    display->set_viewport_ex(&dots, VP_FLAG_VP_SET_CLEAN);
+    if (alone)
+    {
+        display->set_drawmode(DRMODE_SOLID);
+#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
+        if (!cover_palette_clear(display, &dots))
+#endif
+        {
+            display->set_foreground(dots.bg_pattern);
+            display->fillrect(0, 0, dots.width, dots.height);
+        }
+    }
+    for (int i = 0; i < 3; i++)
+        line_fill_rounded_over(display, i * (size + gap), 0, size, size,
+                               size / 2, i < big_dots ? lit : waiting);
+    display->set_drawmode(DRMODE_SOLID);
+    if (alone)
+        display->update_viewport();
+    display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
+}
+
 /* All of vp, the display's viewport, in the large view: from the line at
    its top on, the line sung now as lit, the others faint, the rows that fit
-   whole, the line sung now at the top from its row big_skip; where that
-   line's rows are kept for the sweep */
+   whole, the line sung now at the top from its row big_skip; at a long
+   pause its dots at the top first; where that line's rows are kept for the
+   sweep */
 static void big_draw(struct screen *display, struct viewport *vp)
 {
     const int height = font_get(large_font)->height, gap = height / 2;
@@ -1730,6 +1820,17 @@ static void big_draw(struct screen *display, struct viewport *vp)
     int y = height / 4;
     big_fit = MAX(1, (vp->height - y) / height);
     big_skip = big_skip_at(sweep_at);
+    /* a long pause's dots in the place of the line sung now, where the view
+       is on it, not where the wheel moved it */
+    long from, to, next;
+    big_dots = big_anchor == current && big_pause(&from, &to)
+               ? dots_lit(sweep_at, from, to, &next) : 0;
+    if (big_dots > 0)
+    {
+        big_dots_y = y;
+        big_dots_draw(display, vp, fg, dim, false);
+        y += height + gap;
+    }
     const int top = big_shown(MAX(big_anchor, 0));
     for (int t = top; t < time_count && y + height <= vp->height;
          t = big_shown(t + 1))
@@ -1758,6 +1859,26 @@ static void big_draw(struct screen *display, struct viewport *vp)
 
 void lyrics_sweep_draw(struct screen *display, struct viewport *vp)
 {
+    /* a long pause's dots, as more of them are lit */
+    if (big && vp && big_dots > 0 && big_live == current
+        && big_anchor == current)
+    {
+        long from, to, next;
+        const int lit = big_pause(&from, &to)
+                        ? dots_lit(sweep_at, from, to, &next) : big_dots;
+        if (lit == big_dots)
+            return;
+        big_dots = lit;
+        struct viewport *last_vp = display->set_viewport_ex(vp,
+                                                            VP_FLAG_VP_SET_CLEAN);
+        const unsigned fg = display->get_foreground();
+        unsigned ground;
+        big_dots_draw(display, vp, fg, lyrics_dim(display, vp, fg, &ground),
+                      true);
+        display->set_foreground(fg);
+        display->set_viewport_ex(last_vp, VP_FLAG_VP_SET_CLEAN);
+        return;
+    }
     /* not drawn since the line changed, which lyrics_draw() is due for */
     if (!big || !vp || current < 0 || big_live != current || big_rows == 0)
         return;
@@ -1798,7 +1919,14 @@ int lyrics_next_step(unsigned long elapsed)
         return 1;
     const long t = sweep_time(elapsed);
     long next = -1;
-    if (current >= 0 && big_rows > 0)
+    if (big_dots > 0)
+    {
+        /* a long pause's dots: as more of them are lit */
+        long from, to, at;
+        if (big_pause(&from, &to) && dots_lit(t, from, to, &at) < 3)
+            next = at - t;
+    }
+    else if (current >= 0 && big_rows > 0)
     {
         /* a word being sung: its sweep's next frame */
         int a0, a1;
@@ -1919,9 +2047,14 @@ bool lyrics_scroll(int delta)
     hold_until = current_tick + LYRICS_HOLD;
     if (big)
     {
-        /* a timed line at a time, of those it shows */
+        /* a timed line at a time, of those it shows; from a long pause's
+           dots, the line under them first */
         const int from = big_shown(MAX(big_anchor, 0));
         int top = from;
+        const bool off_dots = delta > 0 && big_dots > 0
+                              && big_anchor == current;
+        if (off_dots)
+            delta--;
         for (; delta > 0 && big_shown(top + 1) < time_count; delta--)
             top = big_shown(top + 1);
         for (; delta < 0; delta++)
@@ -1933,7 +2066,7 @@ bool lyrics_scroll(int delta)
                 break;
             top = before;
         }
-        if (top == from)
+        if (top == from && !off_dots)
             return false;
         big_anchor = top;
         return true;
