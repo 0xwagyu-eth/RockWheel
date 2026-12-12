@@ -249,11 +249,12 @@ enum {
     TAGCACHE_IMPORT_READING,  /* iTunesDB */
     TAGCACHE_IMPORT_SCANNING, /* the files, about total of them, each
                                  counted once read */
-    TAGCACHE_IMPORT_SAVING,   /* the commit: with the load after it one bar,
-                                 in per mille */
-    TAGCACHE_IMPORT_LOADING,  /* into memory, and the file references */
+    TAGCACHE_IMPORT_SAVING,   /* the commit: done of total of its steps */
+    TAGCACHE_IMPORT_LOADING,  /* into memory, and the file references: in
+                                 per mille */
     TAGCACHE_IMPORT_COUNTS,   /* ratings and play counts, then Finder's
-                                 songs looked for */
+                                 songs looked for and the history's
+                                 snapshot */
     TAGCACHE_IMPORT_COVERS,   /* Cover Flow's slides, done of total */
     TAGCACHE_IMPORT_SLIDES,   /* only those, without a sync */
     TAGCACHE_IMPORT_CHECKING, /* the songs outside Finder's folder, without
@@ -266,14 +267,44 @@ enum {
                                  done of total steps */
 };
 int tagcache_get_import(int *done, int *total);
+/* The step of the import under way, for Updating Library's screen, each
+   step with a bar of its own from none: done of total of that bar. A phase
+   above may be several steps, as the counts' (Updating Play Counts, then
+   Finder's songs looked for, then the history's snapshot), and a step may
+   come in several phases, as Finder's songs looked for after the counts or
+   in the check. With whole_check, the check of the songs outside Finder's
+   folder that runs after an import, or after the boot's own work, is one
+   step and one bar, its commit, load and look at Finder's songs in it */
+enum {
+    TAGCACHE_STEP_NONE = 0,
+    TAGCACHE_STEP_PLAYS,      /* Listening History's plays: no count */
+    TAGCACHE_STEP_READING,    /* iTunesDB */
+    TAGCACHE_STEP_PLAYLISTS,  /* Finder's playlists made again at a boot */
+    TAGCACHE_STEP_SCANNING,   /* the sync's scan, and its look at the files
+                                 before (no count) */
+    TAGCACHE_STEP_SIDELOADED, /* the check of the songs outside Finder's
+                                 folder */
+    TAGCACHE_STEP_SAVING,     /* the commit */
+    TAGCACHE_STEP_LOADING,    /* the load into memory, and a sync's pass
+                                 over the files gone after it */
+    TAGCACHE_STEP_COUNTS,     /* Finder's counts and ratings */
+    TAGCACHE_STEP_SYNCED,     /* Finder's songs given their files, those gone
+                                 removed */
+    TAGCACHE_STEP_HISTORY,    /* Listening History's snapshot: no count */
+    TAGCACHE_STEP_SLIDES,     /* Cover Flow's slides */
+    TAGCACHE_STEP_OTHER,      /* Listening History's report, its own screen */
+};
+int tagcache_get_step(int *done, int *total, bool whole_check);
 /* What the import under way began as, for Updating Library's count of its
    steps: a sync's (also the rebuild of a database that couldn't be read),
-   Rebuild Synced Covers' pass, or another (a check after USB, a sort, an
-   older firmware's notes). Kept until the phase goes back to none */
+   Rebuild Synced Covers' pass, the check of the songs outside Finder's
+   folder after a boot or USB, or another (a sort, an older firmware's
+   notes). Kept until the phase goes back to none */
 enum {
     TAGCACHE_IMPORT_OTHER = 0,
     TAGCACHE_IMPORT_SYNC,
     TAGCACHE_IMPORT_COVERS_PASS,
+    TAGCACHE_IMPORT_CHECK,
 };
 int tagcache_import_kind(void);
 /* an import or a check after USB, or a commit, was left for want of room on

@@ -28264,3 +28264,227 @@
     hardware_click: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SAVING_PLAYS
+  desc: Updating Library, a stage of a sync: the plays Listening History noted are kept with their songs before the sync changes the library. Shown with the stage's place, (k / n); every stage's words differ from the others'
+  user: core
+  <source>
+    *: "Saving Plays"
+  </source>
+  <dest>
+    *: "Lejátszások mentése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PREPARING_PLAYLISTS
+  desc: Updating Library, a stage at a boot after RockWheel was updated: the playlists synced from the computer are made again
+  user: core
+  <source>
+    *: "Preparing Playlists"
+  </source>
+  <dest>
+    *: "Lejátszási listák előkészítése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_LOOKING_FOR_NEW_SONGS
+  desc: Updating Library, a stage of a sync: the song files are looked through for those new or changed
+  user: core
+  <source>
+    *: "Looking for New Songs"
+  </source>
+  <dest>
+    *: "Új dalok keresése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CHECKING_SIDELOADED_SONGS
+  desc: Updating Library: the stage that checks the songs copied to the iPod by hand, outside the computer's sync (sideloaded): new, changed or deleted. Translate 'sideloaded' in the language's own terms, e.g. 'copied by hand', not by transliteration
+  user: core
+  <source>
+    *: "Checking Sideloaded Songs"
+  </source>
+  <dest>
+    *: "Kézzel másolt dalok ellenőrzése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SAVING_LIBRARY
+  desc: Updating Library: the stage that writes the library's database
+  user: core
+  <source>
+    *: "Saving Library"
+  </source>
+  <dest>
+    *: "Könyvtár mentése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_LOADING_LIBRARY
+  desc: Updating Library: the stage that loads the library's database into memory; other words than LANG_READING_LIBRARY's
+  user: core
+  <source>
+    *: "Loading Library"
+  </source>
+  <dest>
+    *: "Könyvtár betöltése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SCANNING_SYNCED_SONGS
+  desc: Updating Library: the stage that finds the files of the songs synced from the computer, and lets go of those deleted by hand
+  user: core
+  <source>
+    *: "Scanning Synced Songs"
+  </source>
+  <dest>
+    *: "Szinkronizált dalok vizsgálata"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SCANNING_EXTERNAL_PLAYS
+  desc: Updating Library, a stage of a sync: Listening History notes the plays made on the computer, not on the iPod, since the last sync
+  user: core
+  <source>
+    *: "Scanning External Plays"
+  </source>
+  <dest>
+    *: "Számítógépes lejátszások vizsgálata"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PREPARING_ALBUM_LIST
+  desc: Updating Library: the stage that makes Cover Flow's list of albums
+  user: core
+  <source>
+    *: "Preparing Albums"
+  </source>
+  <dest>
+    *: "Albumok előkészítése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_READING_SONG_COVERS
+  desc: Updating Library: the stage that reads, from their files, the covers of songs the computer sent none for
+  user: core
+  <source>
+    *: "Reading Song Covers"
+  </source>
+  <dest>
+    *: "Dalborítók olvasása"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_READING_ALBUM_DATES
+  desc: Updating Library: the stage that finds each album's year, which an artist's albums are listed by
+  user: core
+  <source>
+    *: "Reading Album Dates"
+  </source>
+  <dest>
+    *: "Albumdátumok olvasása"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MAKING_LIST_COVERS
+  desc: Updating Library: the stage that makes the small covers on the rows of the lists
+  user: core
+  <source>
+    *: "Making List Covers"
+  </source>
+  <dest>
+    *: "Listaborítók készítése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_PREPARING_SMART_MIXES
+  desc: Updating Library: the stage that prepares Smart Mixes (LANG_SMART_MIXES)
+  user: core
+  <source>
+    *: "Preparing Smart Mixes"
+  </source>
+  <dest>
+    *: "Intelligens mixek előkészítése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SORTING_SONGS
+  desc: Updating Library: the stage that puts the list of all songs in the order chosen
+  user: core
+  <source>
+    *: "Sorting Songs"
+  </source>
+  <dest>
+    *: "Dalok rendezése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_INDEXING_FOR_SEARCH
+  desc: Updating Library: the stage that prepares Search (LANG_SEARCH) for the library
+  user: core
+  <source>
+    *: "Indexing for Search"
+  </source>
+  <dest>
+    *: "Keresési index készítése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_UPDATING_PLAYLISTS
+  desc: Updating Library: its last stage, which updates the playlists' songs, then the car's list and the free space
+  user: core
+  <source>
+    *: "Updating Playlists"
+  </source>
+  <dest>
+    *: "Lejátszási listák frissítése"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
