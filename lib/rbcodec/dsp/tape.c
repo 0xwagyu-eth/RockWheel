@@ -188,11 +188,19 @@ static const struct tape_kind_params
 } tape_kinds[TAPE_NUM_KINDS] =
 {
     /* design.md section 2 gives each value's reason, but for the hiss and
-       a record's surface noise, each 3 dB under its level there: the
-       owner's choice (2026-12-10), as an EQ that lifts the highs lifts
-       them too, the way an amplifier's does a deck's hiss. And a record's
-       rumble filter is one pole at 14 Hz, its side without the crosstalk's
-       low-pass: they cost less, and he heard no difference (2026-12-10).
+       a record's surface noise. Reel's hiss and the surface noise are
+       each 3 dB under their level there: the owner's choice (2026-12-10),
+       as an EQ that lifts the highs lifts them too, the way an
+       amplifier's does a deck's hiss. Then he asked (2026-12-11) for
+       Worn's hiss to be what Cassette's was and for Cassette's to be a
+       little above Reel's. As heard, A-weighted out of the loss, Worn's
+       is now -65.4 dBFS, Cassette's -76.2 and Reel's -78.2. Their hiss_db,
+       the levels into the loss, differ more than that: Worn's loss takes
+       more of its hiss than Cassette's, and Cassette's more than Reel's,
+       whose hiss reaches the highs, where the ear hears less. And a
+       record's rumble filter is one pole at 14 Hz, its side without the
+       crosstalk's low-pass: they cost less, and he heard no difference
+       (2026-12-10).
        A kind's character is in 2 to 10 kHz and in the bass, where it is
        heard at once; the speed's wobble is slow and small, never a
        stutter */
@@ -205,7 +213,7 @@ static const struct tape_kind_params
         .wow_ppm = 1000, .wow_chz = 70,
         .flutter_ppm = 400, .flutter_chz = 650,
         .drift_us = 100, .drift_ms = 800, .drift_hold_ms = 2000,
-        .hiss_db = -6000, .hiss_hz = 1500,
+        .hiss_db = -7080, .hiss_hz = 1500,
     },
     [TAPE_REEL] =
     {
@@ -227,7 +235,7 @@ static const struct tape_kind_params
         .wow_ppm = 1200, .wow_chz = 45,
         .flutter_ppm = 300, .flutter_chz = 700,
         .drift_us = 0, .drift_ms = 800, .drift_hold_ms = 2000,
-        .hiss_db = -5000, .hiss_hz = 1500,
+        .hiss_db = -5740, .hiss_hz = 1500,
     },
     /* a good record on a good turntable: its character is the surface
        noise and the ticks on quiet music, and on any a narrower stereo
