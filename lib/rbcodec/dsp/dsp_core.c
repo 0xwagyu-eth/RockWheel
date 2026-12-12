@@ -580,13 +580,17 @@ void dsp_changing(struct dsp_config *dsp)
         dsp = &dsp_conf[CODEC_IDX_AUDIO];
     /* noted first: the processing goes to the other core only with nothing
        noted (codec_cop.c). The next pass here, which may come between two of
-       a setter's DSP calls, takes in what was set before it; and a grant
-       can't complete while a setter is between its DSP calls, as each of
-       them starts here and takes the processing back before it writes,
-       and a host that runs first from the take-back's release is above
-       the UI only with less PCM than a grant needs */
+       a setter's DSP calls, takes in what was set before it. Each of them
+       starts here and takes the processing back before it writes: from here
+       to the setter's first yield after the take-back no grant completes,
+       whatever the threads' priorities, as one is refused while a thread
+       other than the host's takes it back (codec_cop_dsp_home()). Noted
+       again after it: a pass the host made as the setter waited took in
+       nothing of what the setter writes after it, and the change holds a
+       grant off until a pass that does */
     format_due[dsp_get_id(dsp)] = true;
     DSP_HOME(dsp);
+    format_due[dsp_get_id(dsp)] = true;
 }
 
 bool dsp_format_settled(struct dsp_config *dsp)

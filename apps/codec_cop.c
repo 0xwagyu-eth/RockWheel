@@ -64,9 +64,11 @@
  *   so that the stages' format handlers run there only.
  * - It comes back (dsp_cop_reclaim()) as the host's policy says, and before
  *   anything on the CPU changes it (DSP_HOME, rbcodecconfig.h): a codec's
- *   configure, a seek's flush, a setting. The COP holds dsp_busy only while
- *   a piece goes through the DSP, and waits for nothing of the CPU's
- *   meanwhile: it only yields to its own other threads.
+ *   configure, a seek's flush, a setting. No grant completes while a thread
+ *   other than the host takes it back (codec_cop_dsp_home()), whatever the
+ *   threads' priorities. The COP holds dsp_busy only while a piece goes
+ *   through the DSP, and waits for nothing of the CPU's meanwhile: it only
+ *   yields to its own other threads.
  * - The core that gives it writes its cache back, the one that takes it
  *   drops its own. The DSP's state is in IRAM, uncached, but for what its
  *   setters write, which the COP only reads, and the EQ's crossfade (eq.c),
@@ -697,18 +699,37 @@ static bool dsp_busy_made;  /* dsp_busy is set up, once */
 static bool dsp_backoff;    /* the COP fell behind with it, for this run */
 static bool dsp_boosted;    /* the CPU boosted as the UI is busy */
 static long dsp_steered;    /* the tick of the policy's last look */
+static unsigned int host_thread; /* the host's, the codec thread */
+/* threads other than the host's in codec_cop_dsp_home(): from before their
+   take-back to after their release of dsp_busy, only on the CPU */
+static volatile int dsp_homing;
 
 /* the UI is busy for this long after an input */
 #define DSP_COP_BUSY      (2*HZ)
 /* PCM to be heard, in ticks: the least the COP gets the DSP with, and the
-   least it keeps it with, below which the DSP comes back for the run */
-#define DSP_COP_PCM_GO    (2*HZ)
+   least it keeps it with, below which the DSP comes back for the run. The
+   first is a little over the second, and under 1.6 s, below which the codec
+   on the CPU has a priority above the UI's (boost_codec_thread()): a buffer
+   that a seek or a switch of Analog Effect's kind emptied gets there sooner
+   than to 2 s, where the two take turns and which it may not reach while a
+   list is scrolled with Analog Effect's DSP on the CPU. Given the DSP at 2 s
+   or more in J82T8 on the Video, the COP kept the PCM at 1.99 s or more with
+   ALAC and Cassette, Worn or Vinyl, and with ALAC or AAC and no effect; it
+   fell to 1.83 s with Reel, and to 1.77 s with MP3 and no effect, whose
+   decoding the estimate puts the furthest under its measure */
+#define DSP_COP_PCM_GO    (HZ*5/4)
 #define DSP_COP_PCM_LOW   (1*HZ)
 /* of the COP's 80 MHz, in 0.1 MHz: the most a run's estimate may take */
 #define DSP_COP_MOST      720
-/* the least of a DSP that takes MP3 to the COP, whose decoding's own thread
-   there leaves the CPU less to do than a run there: about an EQ's worth */
-#define DSP_COP_MP3_LEAST 60
+/* a pass's own work, in 0.1 MHz at 44.1 kHz: before the resampler, and
+   after it (dsp_cost()) */
+#define DSP_PASS_PRE      20
+#define DSP_PASS_POST     18
+/* the least of the DSP's stages, beyond a pass's own work, that takes MP3 to
+   the COP, whose decoding's own thread there leaves the CPU less to do than
+   a run there: about an EQ's worth. Before J83, 60 of a whole DSP whose pass
+   was put at 19 */
+#define DSP_COP_MP3_LEAST 41
 /* the longest the DSP may take to come back from the COP: a piece through
    it, and the turns of the COP's other threads as it yields, take
    milliseconds; longer is a hang, which the panic names */
@@ -774,26 +795,32 @@ static unsigned int decode_cost(const struct mp3entry *id3)
 }
 
 /* The audio DSP's, in 0.1 MHz, by the stages that run: before the
-   resampler at the rate in, the rest at the rate out */
+   resampler at the rate in, the rest at the rate out. A pass's own work,
+   PGA, Crossfeed, the EQ's bands and Tape as J82T8 measured them on the
+   iPod Video's CPU, with an EQ of five peaks and two shelves: 1.1 times
+   each covers the COP's figure too (cop_load_fits()). The others as
+   before */
 static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
                              unsigned long out)
 {
-    unsigned int pre = 10, post = 9;
+    unsigned int pre = DSP_PASS_PRE, post = DSP_PASS_POST;
     if (dsp_proc_running(dsp, DSP_PROC_PGA))
         pre += 12;
     if (in != out)
         post += 40;
     if (dsp_proc_running(dsp, DSP_PROC_CROSSFEED))
-        post += 19;
+        post += 22;
     if (dsp_proc_running(dsp, DSP_PROC_EQUALIZER))
     {
-        /* the bands it filters: those with a gain */
+        /* the bands it filters, those with a gain: the seven's sum shared
+           between a peak and a shelf as a model of the ARM code has them,
+           24.5 to 36 */
         for (int i = 0; i < EQ_NUM_BANDS; i++)
         {
             const struct eq_band_setting *band =
                 &global_settings.eq_band_settings[i];
             if (band->gain != 0)
-                post += band->type == EQ_FILTER_PEAK ? 29 : 40;
+                post += band->type == EQ_FILTER_PEAK ? 26 : 38;
         }
     }
 #ifdef HAVE_SW_TONE_CONTROLS
@@ -804,28 +831,29 @@ static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
         post += 10;
     if (global_settings.dithering_enabled)
         post += 24;
-    /* Tape at its most as J81's measured it on the iPod Video (J81TM),
-       raised so that 1.1 times each covers the COP's figure too: a record's
-       272 on the CPU and up to 307 on the COP, a tape's up to 237 and 248.
-       Tape's passes for ARM (tape_arm.S) take less; these stand until their
-       own figures are measured on an iPod */
+    /* Tape as J82T8 measured it on the iPod Video, its passes for ARM
+       (tape_arm.S): a tape kind's 126 to 138 on either core, the record's
+       142 on the CPU and 147 on the COP; 1.1 times 140 and 145 covers the
+       most of any call measured, 146 and 148 */
     if (dsp_proc_running(dsp, DSP_PROC_TAPE))
-        post += dsp_tape_kind() == TAPE_VINYL ? 280 : 240;
+        post += dsp_tape_kind() == TAPE_VINYL ? 145 : 140;
     return (pre * in + post * out) / 44100;
 }
 
-/* What the COP would take with the DSP there leaves it room, the DSP's part
-   in *dsp_part: the DSP at 1.1 times what it takes on the CPU, which is
-   what the COP's figures were found at against the CPU's */
-static bool cop_load_fits(const struct mp3entry *id3, unsigned int *dsp_part)
+/* What the COP would take with the DSP there leaves it room, what the DSP's
+   stages take beyond a pass's own work in *stages: the DSP at 1.1 times
+   what it takes on the CPU, which is what the COP's figures were found at
+   against the CPU's */
+static bool cop_load_fits(const struct mp3entry *id3, unsigned int *stages)
 {
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
     const unsigned long freq = id3->frequency ? id3->frequency : 44100;
     const unsigned long in = (uint64_t)freq * dsp_get_pitch() / PITCH_SPEED_100;
+    const unsigned long out = dsp_get_output_frequency(dsp);
     const unsigned int decode = decode_cost(id3);
-    const unsigned int part = dsp_cost(dsp, in, dsp_get_output_frequency(dsp));
-    if (dsp_part)
-        *dsp_part = part;
+    const unsigned int part = dsp_cost(dsp, in, out);
+    if (stages)
+        *stages = part - (DSP_PASS_PRE * in + DSP_PASS_POST * out) / 44100;
     return decode && decode + part * 11 / 10 <= DSP_COP_MOST;
 }
 
@@ -896,10 +924,11 @@ static void dsp_boost(bool on)
 
 /* The COP asks for the DSP between two of the codec's inserts, all it sent
    of the samples before them done here (host_serve()). Given if it's due
-   there, nothing waits for a pass here (dsp_format_settled()) and it isn't
-   light; but for those two, the COP stops asking until the policy wants it
-   there again. The CPU's cache written back for the COP, which drops its
-   own as it starts */
+   there, nothing waits for a pass here (dsp_format_settled()), it isn't
+   light, and no thread other than the host's is taking it back: refused for
+   one of the last three, the COP asks again on its next piece, and for
+   anything else it stops asking until the policy wants it there again. The
+   CPU's cache written back for the COP, which drops its own as it starts */
 static bool dsp_cop_grant(void)
 {
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
@@ -921,6 +950,15 @@ static bool dsp_cop_grant(void)
     }
 
     semaphore_wait(&dsp_busy, TIMEOUT_BLOCK);
+    /* Not while another thread takes it back: the wait above may have
+       ended at that thread's release, before it wrote what it takes it back
+       for (codec_cop_dsp_home()). Nor with a change noted since the look
+       above. Asked again on the COP's next piece */
+    if (dsp_homing || !dsp_format_settled(dsp))
+    {
+        semaphore_release(&dsp_busy);
+        return false;
+    }
     commit_dcache();
     dsh.ratio = (uint32_t)(((uint64_t)out << 16) / in) + 1;
     dsh.cop_fresh = false;
@@ -976,12 +1014,25 @@ void codec_cop_dsp_arm(codec_cop_out_fn out, const struct mp3entry *id3)
     armed_id3 = out ? id3 : NULL;
 }
 
+/* A setter's take-back on a thread other than the host's (the UI's, a
+   PRIORITY_SYSTEM thread's) is counted until its release of dsp_busy has
+   returned. That release may switch to the host waiting in a grant, which
+   is refused (dsp_cop_grant()), as is any other grant before the setter is
+   back from it; back, the setter writes before the host runs again. With
+   the DSP on the CPU there is nothing to take back, and nothing to count:
+   the setter writes before the host runs, and the change it noted holds a
+   grant off until a pass here (dsp_changing()) */
 void codec_cop_dsp_home(struct dsp_config *dsp)
 {
     if (LIKELY(dsh.state != DSP_ON_COP) || CURRENT_CORE != CPU ||
         dsp_get_id(dsp) != CODEC_IDX_AUDIO)
         return;
+    const bool other = thread_self() != host_thread;
+    if (other)
+        dsp_homing++;
     dsp_cop_reclaim();
+    if (other)
+        dsp_homing--;
 }
 
 void codec_cop_dsp_steer(void)
@@ -1000,9 +1051,9 @@ static bool mp3_on_cop(void)
 {
     if (!armed_out || !armed_id3)
         return false;
-    unsigned int part;
-    const bool fits = cop_load_fits(armed_id3, &part);
-    return fits && part >= DSP_COP_MP3_LEAST &&
+    unsigned int stages;
+    const bool fits = cop_load_fits(armed_id3, &stages);
+    return fits && stages >= DSP_COP_MP3_LEAST &&
            dsp_may_go(dsp_get_config(CODEC_IDX_AUDIO));
 }
 
@@ -1336,6 +1387,7 @@ int codec_cop_run(struct codec_api *api, int stereo_mode, int depth,
     }
     host_out = out;
     host_waiting = msg_waiting;
+    host_thread = thread_self();
     dsp_backoff = false;
     dsp_steered = current_tick - 1;
     dsh.want = false;
