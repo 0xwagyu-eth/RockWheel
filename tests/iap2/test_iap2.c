@@ -209,7 +209,7 @@ bool iap2_player_now(struct iap2_now *np)
 int iap2_player_state(void) { return state; }
 int iap2_player_queue_index(void) { return 6; }
 int iap2_player_queue_count(void) { return 12; }
-bool iap2_player_shuffle(void) { return false; }
+int iap2_player_shuffle(void) { return 0; }
 int iap2_player_repeat(void) { return 0; }
 static bool next_follows = true;
 static uint32_t change_lead;

@@ -1338,8 +1338,9 @@ void iap2_run_jobs(void)
         play_job(gen);
     if ((now & JOB_SHUFFLE) && iap2_port_live(gen))
     {
+        /* Off, Songs, Albums, as every accessory's button */
         global_settings.playlist_shuffle =
-            global_settings.playlist_shuffle ? SHUFFLE_OFF : SHUFFLE_SONGS;
+            shuffle_advance_mode(global_settings.playlist_shuffle);
         settings_save();
         if (audio_status() & AUDIO_STATUS_PLAY)
             playlist_reorder(global_settings.playlist_shuffle);
@@ -1409,9 +1410,17 @@ int iap2_player_queue_count(void)
     return MAX(0, playlist_amount());
 }
 
-bool iap2_player_shuffle(void)
+int iap2_player_shuffle(void)
 {
-    return global_settings.playlist_shuffle != SHUFFLE_OFF;
+    switch (global_settings.playlist_shuffle)
+    {
+    case SHUFFLE_OFF:
+        return 0;
+    case SHUFFLE_ALBUMS:
+        return 2;
+    default:
+        return 1;
+    }
 }
 
 int iap2_player_repeat(void)

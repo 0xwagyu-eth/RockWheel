@@ -1388,7 +1388,7 @@ static void send_now_playing(bool media)
     if (playback_mask & 1u << PB_CHAPTER_INDEX)
         param_u32(PB_CHAPTER_INDEX, 0);
     if (playback_mask & 1u << PB_SHUFFLE)
-        param_u8(PB_SHUFFLE, iap2_player_shuffle() ? 1 : 0);
+        param_u8(PB_SHUFFLE, iap2_player_shuffle());
     if (playback_mask & 1u << PB_REPEAT)
         param_u8(PB_REPEAT, iap2_player_repeat());
     if (playback_mask & 1u << PB_APP_NAME)

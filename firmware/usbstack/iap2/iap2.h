@@ -250,7 +250,9 @@ bool iap2_player_now(struct iap2_now *np);
 int iap2_player_state(void);
 int iap2_player_queue_index(void);
 int iap2_player_queue_count(void);
-bool iap2_player_shuffle(void);
+/* 0 off, 1 songs, 2 albums, as iAP2 has them; Except Albums as songs, as
+ * iAP1 tells it */
+int iap2_player_shuffle(void);
 /* 0 off, 1 one, 2 all, as iAP2 has them */
 int iap2_player_repeat(void);
 /* another track follows the playing one by itself: not at the playlist's
