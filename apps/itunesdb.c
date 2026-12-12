@@ -13089,6 +13089,147 @@ bool itunesdb_moved_to(uint64_t old_hash, char *path, size_t size)
     return found;
 }
 
+/* Where itunesdb_moved_to()'s probes find old_hash among count hashes in
+   memory, each step bytes after the one before: the same lo, hi and mid,
+   so the same entry of one there twice. -1 if they don't */
+static int moved_probe(const char *first, size_t step, int count,
+                       uint64_t old_hash)
+{
+    int lo = 0, hi = count - 1;
+    while (lo <= hi)
+    {
+        const int mid = (lo + hi) / 2;
+        uint64_t hash;
+        memcpy(&hash, first + (size_t)mid * step, sizeof(hash));
+        if (hash == old_hash)
+            return mid;
+        if (hash < old_hash)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return -1;
+}
+
+/* Read whole in one go, where each itunesdb_moved_to() opens the list and
+   reads a sector at each probe, about 12 of them for a few thousand songs
+   moved: one playlist's cleaning took 25.7 s on the iPod Video, in a pass
+   whose lines had 3149 the database hadn't (health.log, J84, 2026-12-11).
+   The hashes alone are read a block at a time, through the room after
+   them. */
+#define MOVED_BLOCK 64 /* entries */
+
+void itunesdb_moved_begin(struct itunesdb_moved_run *run, void *room,
+                          size_t size)
+{
+    memset(run, 0, sizeof(*run));
+    run->fd = -1;
+    const int fd = open(ITUNESDB_MOVED_LIST, O_RDONLY);
+    if (fd < 0)
+    {
+        /* none only where there's no list: any other failure leaves each
+           lookup itunesdb_moved_to()'s own, which opens it again, as before,
+           rather than one failure taking every move of the playlist */
+        run->none = errno == ENOENT;
+        return;
+    }
+    const size_t entry = sizeof(struct itunesdb_moved);
+    const off_t bytes = ffilesize(fd);
+    const long n = bytes >= 0 ? (long)(bytes / entry) : -1;
+    if (n == 0)
+    {
+        /* none in it: no probe */
+        close(fd);
+        run->none = true;
+        return;
+    }
+    char *start = room ? (char *)ALIGN_UP((uintptr_t)room, sizeof(uint64_t))
+                       : NULL;
+    size = start && (size_t)(start - (char *)room) < size
+           ? size - (start - (char *)room) : 0;
+    if (n > 0 && (size_t)n <= size / entry)
+    {
+        /* whole: one read */
+        const ssize_t want = (ssize_t)(n * entry);
+        if (read(fd, start, want) == want)
+        {
+            struct itunesdb_moved *m = (struct itunesdb_moved *)start;
+            for (long i = 0; i < n; i++)
+                m[i].path[sizeof(m[i].path) - 1] = '\0';
+            run->list = m;
+            run->count = n;
+        }
+        close(fd);
+        return;
+    }
+    if (n > 0 && (size_t)n <= (size - MIN(size, MOVED_BLOCK * entry))
+                              / sizeof(uint64_t))
+    {
+        /* the hashes, the list kept open for their paths */
+        uint64_t *hashes = (uint64_t *)start;
+        struct itunesdb_moved *block =
+            (struct itunesdb_moved *)(start + n * sizeof(uint64_t));
+        long at = 0;
+        while (at < n)
+        {
+            const long k = MIN(n - at, MOVED_BLOCK);
+            const ssize_t want = k * entry;
+            if (read(fd, block, want) != want)
+                break;
+            for (long i = 0; i < k; i++)
+                hashes[at + i] = block[i].old_hash;
+            at += k;
+        }
+        if (at == n)
+        {
+            run->hashes = hashes;
+            run->count = n;
+            run->fd = fd;
+            return;
+        }
+    }
+    /* each from the disk */
+    close(fd);
+}
+
+bool itunesdb_moved_find(struct itunesdb_moved_run *run, uint64_t old_hash,
+                         char *path, size_t size)
+{
+    if (run->none)
+        return false;
+    const size_t entry = sizeof(struct itunesdb_moved);
+    if (run->list)
+    {
+        const int at = moved_probe((const char *)&run->list[0].old_hash,
+                                   entry, run->count, old_hash);
+        if (at < 0)
+            return false;
+        strmemccpy(path, run->list[at].path, size);
+        return true;
+    }
+    if (run->hashes)
+    {
+        const int at = moved_probe((const char *)run->hashes,
+                                   sizeof(uint64_t), run->count, old_hash);
+        struct itunesdb_moved m;
+        if (at < 0 || lseek(run->fd, (off_t)at * entry, SEEK_SET) < 0
+            || read(run->fd, &m, entry) != (ssize_t)entry)
+            return false;
+        m.path[sizeof(m.path) - 1] = '\0';
+        strmemccpy(path, m.path, size);
+        return true;
+    }
+    return itunesdb_moved_to(old_hash, path, size);
+}
+
+void itunesdb_moved_end(struct itunesdb_moved_run *run)
+{
+    if (run->fd >= 0)
+        close(run->fd);
+    memset(run, 0, sizeof(*run));
+    run->fd = -1;
+}
+
 int itunesdb_same_song(uint64_t hash)
 {
     if (meta.songs_handle <= 0)

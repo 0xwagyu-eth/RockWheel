@@ -263,6 +263,32 @@ bool itunesdb_moved_to(uint64_t hash, char *buf, size_t size)
     return moved;
 }
 
+#ifdef LINES_TREE
+/* The tree's run of those lookups for a cleaning, which reads the list into
+   its room (itunesdb.c): here each is the stand-in's above, as BASE's made
+   it, so that the traces are the same */
+void itunesdb_moved_begin(struct itunesdb_moved_run *run, void *room,
+                          size_t size)
+{
+    (void)room;
+    (void)size;
+    memset(run, 0, sizeof(*run));
+    run->fd = -1;
+}
+
+bool itunesdb_moved_find(struct itunesdb_moved_run *run, uint64_t hash,
+                         char *buf, size_t size)
+{
+    (void)run;
+    return itunesdb_moved_to(hash, buf, size);
+}
+
+void itunesdb_moved_end(struct itunesdb_moved_run *run)
+{
+    (void)run;
+}
+#endif
+
 bool itunesdb_own_playlist(const char *file)
 {
     (void)file;
@@ -1033,7 +1059,13 @@ static void run_clean(const struct text *t, size_t size, int mode)
     run_head(" clean size %zu mode %d", size, mode);
     snap_take(&before);
     faults_start(mode, size * 13);
+    /* the tree's with no room for the moved list, which the stand-ins
+       above don't read, and no progress */
+#ifdef LINES_TREE
+    const bool changed = clean_playlist(file, buf, size, NULL, 0, NULL);
+#else
     const bool changed = clean_playlist(file, buf, size);
+#endif
     faults_end();
     check_failure('c', file, !changed);
     gone_set = NULL;

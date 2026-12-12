@@ -63,6 +63,7 @@
 #include "storage.h"
 #include "ata_idle_notify.h"
 #include "health_log.h"
+#include "hang.h"
 
 /* Rockbox's viewer read them a window of 200 lines at a time from the file,
    again as it scrolled past one, and looked up each title as it showed,
@@ -588,16 +589,23 @@ bool lp_in_file_order(const struct lp_song *songs, int count,
    are made, the iPod's own cleaned of lines the database hasn't, the keys
    of indexes found again looked up, the headers made, the indexes written,
    the catalogue's folder walked for the mark. And the lines read, those of
-   no song among them, and the files cleaned, those written again. Each
-   part timed apart from the others, the rest of the pass what's left. */
+   no song among them, and the files cleaned, those written again, with
+   the lookups of their lines in the moved list and how each cleaning read
+   it (itunesdb_moved_begin()). Each part timed apart from the others, the
+   rest of the pass what's left. */
 enum {
     SPENT_LINES, SPENT_CLEANING, SPENT_KEYS, SPENT_HEADS, SPENT_WRITES,
     SPENT_MARK, SPENT_PARTS
 };
+enum { MOVED_WHOLE, MOVED_HASHES, MOVED_DISK, MOVED_WAYS };
 static struct {
     unsigned long us[SPENT_PARTS];
     unsigned long lines, unmatched;
     int cleaned, written;
+    unsigned long lookups;
+    int moved[MOVED_WAYS];  /* cleanings that looked in the list, by the way */
+    int moved_count;        /* its entries, the most a cleaning read into
+                               memory found: 0 for those on the disk */
 } spent;
 
 static unsigned long spent_now(void)
@@ -1517,13 +1525,17 @@ static bool playing_straight_from(const char *file)
 
 /* Where a sync moved a song the database hasn't, from at, into moved, and
    on, if a later one moved it again before this: true if one did. at may
-   be moved: its hash is taken before it's written over */
-static bool moved_on(const char *at, char *moved, size_t size)
+   be moved: its hash is taken before it's written over. By the moved list
+   as the run has it */
+static bool moved_on(struct itunesdb_moved_run *run, const char *at,
+                     char *moved, size_t size)
 {
     bool did = false;
-    for (int hop = 0; hop < 4 && itunesdb_moved_to(itunesdb_path_hash(at),
-                                                   moved, size); hop++)
+    for (int hop = 0; hop < 4; hop++)
     {
+        spent.lookups++;
+        if (!itunesdb_moved_find(run, itunesdb_path_hash(at), moved, size))
+            break;
         did = true;
         at = moved;
         if (tagcache_find_entry(moved) >= 0)
@@ -1537,8 +1549,17 @@ static bool moved_on(const char *at, char *moved, size_t size)
    one whose file is gone, deleted from the computer or by a sync, out. Those
    not in the database whose files are there stay, as they play. The file
    written again only if a line changed; through buf, a block at a time. True
-   if it was. */
-static bool clean_playlist(const char *file, char *buf, size_t size)
+   if it was. The moved list read into room for the lines' lookups
+   (itunesdb_moved_begin()), whose bytes are free until the end; progress,
+   if not NULL, told of the bytes read of the file's as each block is. Each
+   line tells the hang catcher the UI goes on (hang_ui_alive()): the file's
+   lines are bounded, and so are each line's lookups, which for a playlist
+   of thousands of songs moved took longer than the catcher's 20 s
+   (HANG_UI_AWAY_S) when each was made on the disk, as they still are when
+   the list doesn't fit in room or couldn't be opened */
+static bool clean_playlist(const char *file, char *buf, size_t size,
+                           void *room, size_t room_size,
+                           void (*progress)(off_t done, off_t total))
 {
     char dir[MAX_PATH];
     const bool m3u = lp_playlist_dir(file, dir, sizeof(dir));
@@ -1548,6 +1569,15 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
         if (fd >= 0)
             close(fd);
         return false;
+    }
+    const off_t total = ffilesize(fd);
+    struct itunesdb_moved_run run;
+    itunesdb_moved_begin(&run, room, room_size);
+    if (!run.none)
+    {
+        spent.moved[run.list ? MOVED_WHOLE
+                    : run.hashes ? MOVED_HASHES : MOVED_DISK]++;
+        spent.moved_count = MAX(spent.moved_count, run.count);
     }
     struct fw w = { .fd = -1 };
     bool changed = false, ok = true;
@@ -1583,7 +1613,7 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
                                                 sizeof(resolved), &idx);
                 if (song && idx < 0)
                 {
-                    replace = moved_on(song, moved, sizeof(moved));
+                    replace = moved_on(&run, song, moved, sizeof(moved));
                     drop = !replace && gone(song);
                     /* a relative line from the root too, as lp_song_path()
                        takes it there: its path made in moved. Not if the
@@ -1595,8 +1625,8 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
                         && root_path(line, m3u, moved, sizeof(moved)))
                     {
                         drop = gone(moved);
-                        replace = !drop
-                                  && moved_on(moved, moved, sizeof(moved));
+                        replace = !drop && moved_on(&run, moved, moved,
+                                                    sizeof(moved));
                         if ((drop || replace) && file_exists(song))
                             drop = replace = false;
                     }
@@ -1638,11 +1668,15 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
                     put += tlen + 1;
                 }
             }
+            hang_ui_alive();
         }
+        if (progress)
+            progress(read_at + lines.start + (off_t)lines.have, total);
         library_update_poll();
         yield();
     }
     close(fd);
+    itunesdb_moved_end(&run);
     if (!changed)
         return false;
     if (ok && put)
@@ -1653,9 +1687,11 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
 /* A playlist's index from its file, in the file's order: the import's in
    iTunesDB's, a live smart one's as the iPod last placed its songs. With
    the keys of its lines, if they fit in the room of so many bytes from
-   songs on, max songs and more */
+   songs on, max songs and more. A cleaning's progress as clean_playlist()
+   has it, NULL for none */
 static int index_make(const char *file, struct lp_song *songs, int max,
-                      size_t room, char *buf, size_t size)
+                      size_t room, char *buf, size_t size,
+                      void (*progress)(off_t done, off_t total))
 {
     struct lp_state state;
     struct lp_keys keys;
@@ -1675,7 +1711,15 @@ static int index_make(const char *file, struct lp_song *songs, int max,
            lines by where they are in the file */
         if (state.unmatched > 0 && !playing_straight_from(file))
         {
-            const bool written = clean_playlist(file, buf, size);
+            /* the moved list between the songs found and their keys, kept
+               for the index of a file not written again; all of the room
+               after the songs without the keys */
+            char *gap = (char *)(songs + n);
+            char *gap_end = keys.on ? (char *)keys.next : (char *)songs + room;
+            const bool written = clean_playlist(file, buf, size, gap,
+                                                gap_end > gap ? gap_end - gap
+                                                              : 0,
+                                                progress);
             t = spent_since(SPENT_CLEANING, t);
             spent.cleaned++;
             if (written)
@@ -2693,6 +2737,21 @@ static int index_remap(const char *file, long size, time_t time)
     return ok ? REMAPPED_HEAD : MADE_VERSION;
 }
 
+/* A playlist's cleaning in the pass, at done of its file's total bytes:
+   Updating Playlists' bar on within the playlist's step, from the playlists
+   gone through towards the next, as a playlist of thousands of songs moved
+   can take a while. Only forward: done grows as the file is read, to the
+   next playlist's start at its end, and the bar stands at the highest it
+   was shown (stage_show()) */
+#define CLEAN_STEPS 64
+static void clean_progress(off_t done, off_t total)
+{
+    if (!all.progress || total <= 0)
+        return;
+    const int part = (uint64_t)MAX(MIN(done, total), 0) * CLEAN_STEPS / total;
+    all.progress(all.done * CLEAN_STEPS + part, all.total * CLEAN_STEPS);
+}
+
 /* A playlist's index in the pass, of the database as it is and of its file,
    whose size and time its folder has: kept if it is, else found again by
    its keys if it can be, else made again. Its songs, and its state, or -1
@@ -2730,7 +2789,8 @@ static int index_one(const char *file, long size, time_t time,
         }
     }
     all.made[why]++;
-    index_make(file, all.songs, all.max, all.room, all.buf, all.size);
+    index_make(file, all.songs, all.max, all.room, all.buf, all.size,
+               clean_progress);
     return lp_index_read(file, NULL, 0, state);
 }
 
@@ -3059,8 +3119,31 @@ static void pass_note(unsigned long start)
             len = put(len, ", %lu unmatched", spent.unmatched);
     }
     if (spent.cleaned)
+    {
         len = put(len, "; %d cleaned in %lu ms, %d written", spent.cleaned,
                   spent.us[SPENT_CLEANING] / 1000, spent.written);
+        if (spent.lookups)
+            len = put(len, ", %lu looked up", spent.lookups);
+        /* in the moved list as the cleanings read it: whole into memory,
+           its hashes alone, or a lookup at a time from the disk; of so many
+           entries where one read it into memory, none counted on the disk */
+        static const char *const ways[MOVED_WAYS] = {
+            [MOVED_WHOLE] = "whole", [MOVED_HASHES] = "hashes",
+            [MOVED_DISK] = "disk",
+        };
+        const char *sep = ":";
+        for (int i = 0; i < MOVED_WAYS; i++)
+        {
+            if (!spent.moved[i])
+                continue;
+            if (sep[0] == ':')
+                len = spent.moved_count
+                      ? put(len, " in the moved list of %d", spent.moved_count)
+                      : put(len, " in the moved list");
+            len = put(len, "%s %s %d", sep, ways[i], spent.moved[i]);
+            sep = ",";
+        }
+    }
     if (all.keys)
         len = put(len, "; %lu keys in %lu ms", all.keys,
                   spent.us[SPENT_KEYS] / 1000);
@@ -3309,7 +3392,8 @@ static bool lp_load(void)
         lp.waited = true;
         /* the keys of its lines over the titles' places, not yet taken */
         n = index_make(lp.file, lp.songs, max,
-                       (char *)lp.pool - (char *)lp.songs, lp.pool, pool_size);
+                       (char *)lp.pool - (char *)lp.songs, lp.pool, pool_size,
+                       NULL);
         if (n < 0)
             return false;
         n = lp_index_read(lp.file, lp.songs, max, &lp.state);

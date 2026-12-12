@@ -138,6 +138,31 @@ struct itunesdb_moved {
 };
 /* the path now of a song moved from the path of old_hash */
 bool itunesdb_moved_to(uint64_t old_hash, char *path, size_t size);
+/* The same lookups, many of them, as a playlist's cleaning makes, through
+   the caller's room, from begin to end: the list read into it whole if it
+   fits, else its hashes alone, each path then read as it's found from the
+   list kept open, else each lookup itunesdb_moved_to()'s own from the disk,
+   as also where begin couldn't open it for another reason than its
+   absence. Each answer is itunesdb_moved_to()'s, probe for probe: read
+   into memory, of the list as begin found it, so that an old path there
+   twice, or a list an import cut short left unsorted, gives the same; from
+   the disk, of the list as that lookup finds it. None if begin found no
+   list, or one of no entry. Only an import writes the list, and none runs
+   beside Updating Library's playlists; a playlist opened while one goes on
+   behind the menus is cleaned by the list as begin read it, or as each
+   lookup from the disk finds it. Nothing is allocated. */
+struct itunesdb_moved_run {
+    const struct itunesdb_moved *list; /* the whole list, or NULL */
+    const uint64_t *hashes;            /* or its hashes alone, or NULL */
+    int count;                         /* of either */
+    int fd;                            /* the list, for the hashes' paths */
+    bool none;                         /* begin found no list */
+};
+void itunesdb_moved_begin(struct itunesdb_moved_run *run, void *room,
+                          size_t size);
+bool itunesdb_moved_find(struct itunesdb_moved_run *run, uint64_t old_hash,
+                         char *path, size_t size);
+void itunesdb_moved_end(struct itunesdb_moved_run *run);
 /* The dbid and path hash of each song of the last sync, sorted by dbid,
    after a head of the magic and their count: kept for the moved list, and
    read by iAP2 for its keys (firmware/usbstack/iap2/library.c) */
