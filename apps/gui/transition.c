@@ -88,6 +88,10 @@ static bool close_split;
 /* both screens lent to the Control Center (transition_lend()): no slide
    begins */
 static bool lent;
+/* the Control Center's close begun as it gave them back
+   (transition_give_back_shade()): its frame in old_pic goes up off the
+   screen drawn next */
+static bool shade;
 
 /* The doors, as stock 2.0.5's Cover Flow opens from Music's menu, and in
    the themes with that Cover Flow, and on the iPod photo, any screen of the
@@ -107,6 +111,16 @@ static bool lent;
 static fb_data *row(int y)
 {
     return FBADDR(0, y);
+}
+
+/* the display awake and its light on: else a slide has none to see it */
+static bool display_lit(void)
+{
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!lcd_active())
+        return false;
+#endif
+    return is_backlight_on(false);
 }
 
 /* A title bar as long as a list beside the theme's panel, whose top is right
@@ -338,6 +352,7 @@ void transition_begin(enum transition_dir dir)
     transition_cancel();
     view_kind = 0;
     band_h = 0;
+    shade = false;
     close_split = false;
     /* a plugin's menus are over a screen of its own, which it draws as it
        likes: none there */
@@ -380,6 +395,7 @@ static void view_begin(int top_row, bool strip, int motion)
     transition_cancel();
     view_kind = 0;
     band_h = 0;
+    shade = false;
     const int kind = ui_metric(UI_METRIC_NP_SLIDE);
     if (!kind || plugin_is_running() || lent || top_row < 0
         || top_row >= LCD_HEIGHT)
@@ -422,16 +438,13 @@ void transition_begin_band(int y, int h, int foot, int pitch, int spread,
     transition_cancel();
     view_kind = 0;
     band_h = 0;
+    shade = false;
     if (plugin_is_running() || lent || y < 0 || h <= 0 || y + h >= LCD_HEIGHT
         || foot < 0 || y + h + foot >= LCD_HEIGHT)
         return;
     /* none to see, the display asleep or its light out, as a dark Play
        leaves it: the screen drawn next at once, as wps.c's view slides */
-#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
-    if (!lcd_active())
-        return;
-#endif
-    if (!is_backlight_on(false))
+    if (!display_lit())
         return;
 
     top = y;
@@ -493,6 +506,51 @@ void transition_give_back(void)
     lent = false;
 }
 
+void transition_shade_hold(void)
+{
+    if (lent)
+        lcd_hold_updates(HOLD_TICKS);
+}
+
+static void shade_run(const fb_data *over, const fb_data *under, bool down);
+
+void transition_shade(const fb_data *over, const fb_data *under, bool down)
+{
+    /* the time was up and the screen shown, or none to see a slide: the
+       framebuffer, the slide's last frame, at once */
+    if (!lcd_release_updates() || !display_lit())
+    {
+        lcd_update();
+        return;
+    }
+    sliding = true;
+    shade_run(over, under, down);
+    sliding = false;
+}
+
+void transition_give_back_shade(void)
+{
+    lent = false;
+    view_kind = 0;
+    band_h = 0;
+    close_split = false;
+    /* old_pic keeps the screen a plugin opens over with the doors */
+    shade = !kept && display_lit();
+    /* the hold run out while the theme was drawn again here, and the display
+       shows that already: no slide */
+    if (shade && !lcd_release_updates())
+        shade = false;
+    if (!shade)
+    {
+        if (lcd_release_updates())
+            lcd_update();
+        return;
+    }
+    pending_dir = TRANSITION_BACK;
+    pending = true;
+    lcd_hold_updates(HOLD_TICKS);
+}
+
 void transition_keep(void)
 {
     transition_cancel();
@@ -549,6 +607,7 @@ void transition_cancel(void)
     if (!pending)
         return;
     pending = false;
+    shade = false;
     if (lcd_release_updates())
         lcd_update();
 }
@@ -558,6 +617,7 @@ void transition_drop(void)
     if (!pending)
         return;
     pending = false;
+    shade = false;
     lcd_release_updates();
 }
 
@@ -738,6 +798,51 @@ static void band_run(void)
     lcd_set_viewport(vp);
 }
 
+/* A frame over another, both all of the screen: the over's last rows shown
+   from the top, as far down as its foot has come, the under's rows after
+   them */
+static void shade_draw(const fb_data *over, const fb_data *under, int shown)
+{
+    for (int y = 0; y < LCD_HEIGHT; y++)
+        memcpy(row(y), y < shown ? over + (LCD_HEIGHT - shown + y) * LCD_WIDTH
+                                 : under + y * LCD_WIDTH,
+               LCD_WIDTH * sizeof(fb_data));
+}
+
+/* The Control Center's slide: its frame, over, comes down from the top
+   over the screen under it, or goes back up off it; at a menu slide's pace
+   and ease, a frame a tick, all of the screen each. Not ended by a key: the
+   chord's buttons come up as it opens, and Menu held, which closes it, as
+   it goes */
+static void shade_run(const fb_data *over, const fb_data *under, bool down)
+{
+    struct viewport *vp = lcd_set_viewport(NULL);
+    lcd_own_updates(true);
+    lcd_update_wait();
+    cpu_boost(true);
+    const long start = current_tick;
+    long now = start;
+    int t;
+    do
+    {
+        while (current_tick == now)
+            yield();
+        lcd_update_wait();
+        now = current_tick;
+        t = MIN(now - start, SLIDE_TICKS);
+        const int left = SLIDE_TICKS - t;
+        const int come = LCD_HEIGHT - LCD_HEIGHT * left * left * left
+                                      / (SLIDE_TICKS * SLIDE_TICKS * SLIDE_TICKS);
+        shade_draw(over, under, down ? come : LCD_HEIGHT - come);
+        lcd_update_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+    } while (t < SLIDE_TICKS);
+    cpu_boost(false);
+    /* what other threads drew meanwhile shows now */
+    if (lcd_own_updates(false))
+        lcd_update();
+    lcd_set_viewport(vp);
+}
+
 void transition_run(void)
 {
     if (!pending)
@@ -746,10 +851,23 @@ void transition_run(void)
     /* the time was up and the screen shown */
     if (!lcd_release_updates())
     {
+        shade = false;
         lcd_update();
         return;
     }
     sliding = true;
+    if (shade)
+    {
+        /* the screen under the Control Center, drawn again, from under its
+           frame going up */
+        struct viewport *vp = lcd_set_viewport(NULL);
+        memcpy(new_pic, row(0), LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
+        lcd_set_viewport(vp);
+        shade_run(old_pic, new_pic, false);
+        shade = false;
+        sliding = false;
+        return;
+    }
     if (view_kind)
     {
         view_run();

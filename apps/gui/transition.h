@@ -83,11 +83,28 @@ void transition_wait(long ticks);
 fb_data *transition_spare(void);
 /* The Control Center's (control_center.c), for as long as it shows: the
    first of them, for the screen under it, and the second in *second, for
-   Classic (7G)'s ground; no slide begins until they're given back. NULL
+   its frame as it slides (transition_shade()); no slide begins until
+   they're given back. NULL
    while a slide is begun or running; with a screen kept for a plugin's
    open, the first is the second and *second NULL */
 fb_data *transition_lend(fb_data **second);
 void transition_give_back(void);
+/* The Control Center's slides, with the memory lent. As it opens,
+   transition_shade_hold() keeps the display as it is while its first
+   frame is drawn, then transition_shade(over, under, true) brings that
+   frame, all of the screen in over, down from the top over the screen
+   under it, in under. As it closes over the screen given back as it was,
+   the display held again while that is drawn: transition_shade(over,
+   under, false) takes the frame it showed, in over, back up off that
+   screen, in under. Either way the framebuffer holds the last frame
+   already. At a menu slide's pace; at once if the hold had lapsed, or with
+   the display asleep or dark. Where the screen under it draws itself again
+   instead, in a theme changed in it: transition_give_back_shade(), its
+   frame in the first, gives the memory back and begins the slide up off
+   the screen drawn next, as transition_begin() does */
+void transition_shade_hold(void);
+void transition_shade(const fb_data *over, const fb_data *under, bool down);
+void transition_give_back_shade(void);
 /* A plugin that opens over the screen shown, a list beside the theme's pane
    (plugin_load_slide_off()), as stock 2.0.5's Cover Flow does:
    transition_keep() keeps that screen as the plugin loads. The plugin draws
@@ -118,6 +135,10 @@ static inline void transition_wait(long ticks) { (void)ticks; }
 static inline fb_data *transition_spare(void) { return NULL; }
 static inline fb_data *transition_lend(fb_data **second) { *second = NULL; return NULL; }
 static inline void transition_give_back(void) {}
+static inline void transition_shade_hold(void) {}
+static inline void transition_shade(const fb_data *over, const fb_data *under, bool down)
+{ (void)over; (void)under; (void)down; lcd_update(); }
+static inline void transition_give_back_shade(void) {}
 static inline void transition_keep(void) {}
 static inline bool transition_open(void) { lcd_update(); return false; }
 static inline void transition_close(bool back) { (void)back; }

@@ -86,12 +86,6 @@ bool control_center_settings_context(const struct menu_item_ex *item);
 int control_center_list_band(const struct gui_synclist *list);
 /* the dots in it (bitmap/list.c) */
 void control_center_draw_band(const struct viewport *band);
-/* Classic (7G)'s page 2: its rows on the ground of its own, in white; the
-   value's colour, for menu_value_colour() */
-bool control_center_list_light(const struct gui_synclist *list, unsigned *value);
-/* before a menu's list is drawn (menu.c): page 2's and its folders' look
-   in Classic (7G) */
-void control_center_before_draw(struct gui_synclist *list);
 
 /* Settings > Reset Settings: page 2's defaults again */
 void control_center_reset(void);

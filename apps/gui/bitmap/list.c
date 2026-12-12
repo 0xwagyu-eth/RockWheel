@@ -1911,10 +1911,6 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         const int shown = MIN(n, MAX(vp.height / pitch, 1));
         int y = MAX((vp.height - shown * pitch) / 2, 0);
         unsigned colour = LIST_GROUP_COLOUR;
-#ifdef HAVE_CONTROL_CENTER
-        /* on Classic (7G)'s ground on the Control Center's page 2, light */
-        control_center_list_light(list, &colour);
-#endif
         display->set_foreground(colour);
         display->set_drawmode(DRMODE_FG);
         for (int i = 0; i < shown; i++, y += pitch)

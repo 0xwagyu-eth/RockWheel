@@ -64,7 +64,8 @@
     && defined(UI_CLASSIC_5G_POWER)
 #include "classic5g_power.h"
 #include "control_center_glyphs.h"
-/* Classic (7G)'s pages, on its About's ground (cc7g_*) */
+#include "classic7g_glyphs.h"
+/* Classic (7G)'s page 1 of its own (cc7g_*) */
 #define CC_7G
 #endif
 
@@ -445,9 +446,12 @@ static bool step(int control, int steps)
     {
         case C_VOLUME:
         {
-            const int old = global_status.volume;
+            /* by the bar's step too: steps next to each other can have one
+               dB (volume_of_step()), and each is drawn and clicked, as in
+               Now Playing, up to the limit's */
+            const int old = global_status.volume, old_percent = volume_percent();
             adjust_volume(steps);
-            return global_status.volume != old;
+            return global_status.volume != old || volume_percent() != old_percent;
         }
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
         case C_BRIGHTNESS:
@@ -481,12 +485,14 @@ static bool step(int control, int steps)
 /* what page 1 shows, to draw it again when anything of it changed under it,
    as the volume by a remote or Night Mode's hour */
 struct shown {
-    int volume, limit, brightness, shuffle, repeat, bar;
+    int volume, percent, limit, brightness, shuffle, repeat, bar;
 };
 
 static void shown_now(struct shown *s)
 {
     s->volume = global_status.volume;
+    /* the bar's step, which a step of the same dB changes alone */
+    s->percent = volume_percent();
     s->limit = volume_limit_step();
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
     s->brightness = global_settings.brightness;
@@ -953,37 +959,55 @@ static void theme_page1(const struct geom *g, int sel)
 }
 
 #ifdef CC_7G
-/** Classic (7G)'s pages, on its About's ground, as stock 2.0.5's screens of
-    Settings that have one: white text in Inter Bold 17, About's capsule for
-    the bars, the signs white going light grey with a shadow under them, the
-    selected control in a dark glass box as stock's Brightness's **/
+/** Classic (7G)'s page 1, as stock 2.0.5's screens of Settings on a ground
+    of their own, Brightness's and Volume Limit's: each control in
+    Brightness's dark box, glossy above and black below, at its size
+    (control_center_glyphs.h, from the theme's models). The volume and the
+    brightness alike, their name and value in white over the gloss, each
+    Brightness's track between the box's signs, Volume Limit's speakers or
+    Brightness's moon and sun. Shuffle and Repeat each in a box of its own,
+    as GlossySlate's tiles: Now Playing's sign over the name, white while
+    it's on, Repeat One's with its 1, the value under them smaller, the
+    selected tile's chevrons at its ends. The selected box in the theme's
+    selection, its lists' blue. Page 2 is the theme's list. Page 1 is drawn
+    whole as it opens; a step then draws only what it changes, over the
+    box's face, and a new selection only its two boxes, the ground under
+    their edges first **/
 
 #define CC7G_TOP        CLASSIC7G_SETTINGS_TOP
-/* page 1's controls: their boxes from CC7G_X, CC7G_W wide, CC7G_H high,
-   CC7G_GAP apart, between CC7G_TOP + 4 and CC7G_FOOT */
+/* page 1's boxes: from CC7G_X, CC7G_W wide, CC7G_H high, CC7G_GAP apart,
+   between CC7G_TOP + 4 and CC7G_FOOT */
 #define CC7G_X          8
 #define CC7G_W          (LCD_WIDTH - 2 * CC7G_X)
 #define CC7G_H          58
 #define CC7G_GAP        4
 #define CC7G_FOOT       208
-/* in a box: the name from CC7G_NAME_X, the value ending at CC7G_W - it,
-   their capitals' foot CC7G_NAME_FOOT down; the bar CC7G_BAR_Y down,
-   CC7G_BAR_H high, between the signs, CC7G_SIGN_GAP from each */
+/* in a box: the name from CC7G_NAME_X, the value ending as far from its
+   right, their capitals' foot CC7G_NAME_FOOT down, in the gloss; the
+   track's middle row CC7G_TRACK_MID down, in the black. In a tile: the
+   sign's middle row CC7G_TILE_SIGN down, in the gloss; the name's
+   capitals' foot CC7G_TILE_NAME down and the value's CC7G_TILE_VALUE, in
+   the black; both CC7G_TILE_ROOM in from its ends at least, clear of the
+   chevrons, which are CC7G_TILE_CHEVRON in */
 #define CC7G_NAME_X     12
-#define CC7G_NAME_FOOT  21
-#define CC7G_BAR_Y      31
-#define CC7G_BAR_H      14
-#define CC7G_SIGN_GAP   7
-/* a tile's name's capitals' foot, its value's */
-#define CC7G_TILE_NAME  23
-#define CC7G_TILE_VALUE 46
-#define CC7G_BOX_R8     80 /* the box's corners, in eighths */
+#define CC7G_NAME_FOOT  18
+#define CC7G_TRACK_MID  37
+#define CC7G_TILE_SIGN    12
+#define CC7G_TILE_NAME    36
+#define CC7G_TILE_VALUE   50
+#define CC7G_TILE_ROOM    22
+#define CC7G_TILE_CHEVRON 8
+/* a box's columns at either end that its outline's rounding and its rim
+   make of the ground; inside them its face fills each row */
+#define CC7G_EDGE       CC_BOX_RADIUS
 /* About's dots */
 #define CC7G_DOT        6
 #define CC7G_DOT_PITCH  13
 #define CC7G_DOT_Y      220
 
-#define CC7G_GLOSS_PCT  35
+#if CC7G_H < CC_BOX_MIN_H
+#error "page 1's boxes are lower than Brightness's head and foot"
+#endif
 
 static int font_7g(void)
 {
@@ -994,6 +1018,13 @@ static int font_7g(void)
 static unsigned rgb(int r, int g, int b)
 {
     return LCD_RGBPACK(r, g, b);
+}
+
+/* a colour of control_center_glyphs.h's, in RGB565 */
+static unsigned c565(unsigned c)
+{
+    return LCD_RGBPACK((c >> 11) * 255 / 31, ((c >> 5) & 63) * 255 / 63,
+                       (c & 31) * 255 / 31);
 }
 
 static unsigned get_px(int x, int y)
@@ -1040,114 +1071,192 @@ static int cover(int px, int py, int w, int h, int r8)
     return n;
 }
 
-/* the dark glass box, over the ground there: a third of a black, a white
-   rim of a pixel round it, and a sheen over its top half */
-static void glass_box(int x, int y, int w, int h)
+/* a box, its place as in a language written from the left */
+struct box_7g {
+    int x, y, w, h;
+};
+
+/* a box's face's colour on its row of its h, and its rim's: Brightness's
+   box's, or the theme's selection's, its top line on the top rim's row,
+   its foot line on the foot rim's and its gradient between, the rim as
+   much whiter as Brightness's */
+static void box_colours(int row, int h, bool sel, unsigned *face, unsigned *rim)
 {
-    x = place(x, w);
+    unsigned f, r;
+    int share;
+    if (row < CC_BOX_HEAD)
+    {
+        f = cc_box_head_face[row];
+        r = cc_box_head_rim[row];
+        share = cc_box_head_share[row];
+    }
+    else if (row >= h - CC_BOX_FOOT)
+    {
+        const int i = row - (h - CC_BOX_FOOT);
+        f = cc_box_foot_face[i];
+        r = cc_box_foot_rim[i];
+        share = cc_box_foot_share[i];
+    }
+    else
+    {
+        f = CC_BOX_BODY_FACE;
+        r = CC_BOX_BODY_RIM;
+        share = CC_BOX_BODY_SHARE;
+    }
+    if (!sel)
+    {
+        *face = c565(f);
+        *rim = c565(r);
+        return;
+    }
+    if (row <= 1)
+        *face = ui_colour(UI_COLOUR_SELECTOR_TOP_LINE);
+    else if (row >= h - 2)
+        *face = ui_colour(UI_COLOUR_SELECTOR_FOOT_LINE);
+    else
+        *face = mix(global_settings.lss_color, global_settings.lse_color,
+                    (row - 2) * 100 / MAX(h - 5, 1));
+    *rim = mix(*face, LCD_WHITE, share * 100 / 256);
+}
+
+/* the box's shadow, Brightness's, on the ground in columns x0 to x1 - 1 of
+   rows y0 to y1 - 1 */
+static void shadow_7g(const struct box_7g *b, int x0, int y0, int x1, int y1)
+{
+    const int bx = place(b->x, b->w);
+    for (int r = 0; r < CC_BOX_SHADE_ROWS; r++)
+    {
+        const int y = b->y + b->h + r;
+        if (y < y0 || y >= y1 || y >= LCD_HEIGHT)
+            continue;
+        for (int x = MAX(bx, x0); x < MIN(bx + b->w, x1); x++)
+        {
+            const int s = cc_box_shade[r] * MIN(MIN(x - bx + 1, bx + b->w - x),
+                                                CC_BOX_SHADE_RAMP)
+                          / CC_BOX_SHADE_RAMP;
+            const unsigned g = get_px(x, y);
+            put_px(x, y, LCD_RGBPACK(RGB_UNPACK_RED(g) * (256 - s) >> 8,
+                                     RGB_UNPACK_GREEN(g) * (256 - s) >> 8,
+                                     RGB_UNPACK_BLUE(g) * (256 - s) >> 8));
+        }
+    }
+}
+
+/* one of a box's pixels, px, py from its top left, over the ground g
+   there: its outline the ground darkened, the rim and the face inside it,
+   each as much as its rounded rectangle covers of the pixel
+   (classic7g_settings.py box_picture()) */
+static unsigned box_px(int px, int py, int w, int h, unsigned g,
+                       unsigned face, unsigned rim)
+{
+    const int o = cover(px, py, w, h, 8 * CC_BOX_RADIUS);
+    if (!o)
+        return g;
+    const int i = cover(px - 1, py - 1, w - 2, h - 2, 8 * CC_BOX_FACE_RADIUS);
+    const int c = cover(px - 2, py - 2, w - 4, h - 4, 8 * CC_BOX_FACE_RADIUS);
+    int a = py == 0 ? CC_BOX_OUTLINE_TOP
+            : py == h - 1 ? CC_BOX_OUTLINE_FOOT : CC_BOX_OUTLINE_SIDE;
+    if ((px == 0 || px == w - 1) && py >= 4 && py < 8)
+        a = a * cc_box_side_fade[py - 4] / 256;
+    /* in 1/4096: the ground where the outline isn't, the outline's ground
+       darkened, the face, the rim */
+    const int kg = 256 * (16 - o) + (256 - a) * (o - i);
+    const int kf = 256 * c, kr = 256 * (i - c);
+#define CH(u) (((int)u(g) * kg + (int)u(face) * kf + (int)u(rim) * kr + 2048) / 4096)
+    return LCD_RGBPACK(CH(RGB_UNPACK_RED), CH(RGB_UNPACK_GREEN), CH(RGB_UNPACK_BLUE));
+#undef CH
+}
+
+/* A box at its place over the ground, selected or not; ground() first
+   under its edges where it's drawn over itself (a new selection), the
+   ground there of those that are drawn over the ground already */
+static void box_draw_7g(const struct box_7g *b, bool sel,
+                        void (*ground)(int x0, int y0, int x1, int y1))
+{
+    const int x = place(b->x, b->w), w = b->w, h = b->h;
+    if (ground)
+    {
+        ground(x, b->y, x + w, b->y + 1);
+        ground(x, b->y + h - 1, x + w, b->y + h);
+        ground(x, b->y + 1, x + CC7G_EDGE, b->y + h - 1);
+        ground(x + w - CC7G_EDGE, b->y + 1, x + w, b->y + h - 1);
+    }
     for (int py = 0; py < h; py++)
+    {
+        unsigned face, rim;
+        box_colours(py, h, sel, &face, &rim);
+        fb_data *p = FBADDR(x, b->y + py);
+        const fb_data f = FB_SCALARPACK_LCD(face);
+        const bool edge = py == 0 || py == h - 1;
         for (int px = 0; px < w; px++)
         {
-            const int a = cover(px, py, w, h, CC7G_BOX_R8);
-            if (!a)
-                continue;
-            unsigned c = get_px(x + px, y + py);
-            const unsigned under = c;
-            c = mix(c, rgb(12, 14, 18), 58);
-            if (py < h / 2)
-                c = mix(c, LCD_WHITE, 6 * (h / 2 - py) / (h / 2));
-            const int inner = cover(px - 1, py - 1, w - 2, h - 2, CC7G_BOX_R8 - 8);
-            c = blend(c, mix(under, LCD_WHITE, py < h / 2 ? 34 : 18), a - inner);
-            put_px(x + px, y + py, blend(under, c, a));
+            if (!edge && px >= CC7G_EDGE && px < w - CC7G_EDGE)
+                p[px] = f;
+            else
+                p[px] = FB_SCALARPACK_LCD(box_px(px, py, w, h, FB_UNPACK_SCALAR_LCD(p[px]),
+                                                 face, rim));
         }
+    }
 }
 
-/* About's capsule: the kind's colours in the filled part, light over half
-   and darker under, the light's top whiter; the free space's grey after it;
-   About's gloss */
-struct kind_7g {
-    unsigned light[2], dark[2];
-};
-
-static const struct kind_7g volume_kind = {
-    { LCD_RGBPACK(148, 190, 231), LCD_RGBPACK(140, 178, 222) },
-    { LCD_RGBPACK(99, 162, 222), LCD_RGBPACK(90, 142, 206) },
-};
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-static const struct kind_7g bright_kind = {
-    { LCD_RGBPACK(239, 199, 107), LCD_RGBPACK(231, 186, 90) },
-    { LCD_RGBPACK(231, 170, 49), LCD_RGBPACK(206, 158, 41) },
-};
-#endif
-
-static unsigned kind_row(const struct kind_7g *k, int row, int rows)
+/* the box's face again over its rows from y0 to y1 - 1, between its edges:
+   under the parts of it that change */
+static void face_7g(const struct box_7g *b, bool sel, int y0, int y1)
 {
-    const int half = rows / 2;
-    if (row < half)
-        return mix(mix(k->light[0], LCD_WHITE, 15), k->light[1],
-                   half > 1 ? row * 100 / (half - 1) : 0);
-    return mix(k->dark[0], mix(k->dark[1], LCD_BLACK, 8),
-               rows - half > 1 ? (row - half) * 100 / (rows - half - 1) : 0);
+    const int x = place(b->x, b->w) + CC7G_EDGE, w = b->w - 2 * CC7G_EDGE;
+    for (int y = MAX(y0, b->y + 1); y < MIN(y1, b->y + b->h - 1); y++)
+    {
+        unsigned face, rim;
+        box_colours(y - b->y, b->h, sel, &face, &rim);
+        const fb_data f = FB_SCALARPACK_LCD(face);
+        fb_data *p = FBADDR(x, y);
+        for (int i = 0; i < w; i++)
+            p[i] = f;
+    }
 }
 
-static unsigned free_row(int row, int rows)
+/* Brightness's track, w wide, from x of the screen and row y, over the
+   box's face: filled to filled from its start, its left or its right in a
+   language written from the right, its ends rounded (bright_box()) */
+static void track_7g(const struct box_7g *b, bool sel, int x, int y, int w, int filled)
 {
-    if (row == rows - 1)
-        return rgb(189, 190, 189);
-    return mix(rgb(247, 243, 247), rgb(206, 207, 206), row * 100 / MAX(rows - 2, 1));
-}
-
-static void capsule(int x, int y, int w, int h, int filled, const struct kind_7g *k)
-{
-    const int left = place(x, w);
     const bool rtl = lang_is_rtl();
-    const int gloss_h = h * 42 / 100 - 2;
-    for (int py = 0; py < h; py++)
+    const int cap = (CC_TRACK_ROWS + 1) / 2;
+    for (int r = 0; r < CC_TRACK_ROWS; r++)
     {
-        const unsigned on = kind_row(k, py, h), off = free_row(py, h);
-        for (int px = 0; px < w; px++)
+        unsigned face, rim;
+        box_colours(y + r - b->y, b->h, sel, &face, &rim);
+        const unsigned empty = c565(cc_track_empty[r]), full = c565(cc_track_fill[r]);
+        fb_data *p = FBADDR(x, y + r);
+        for (int c = 0; c < w; c++)
         {
-            const int a = cover(px, py, w, h, 4 * h);
-            if (!a)
-                continue;
-            const int along = rtl ? w - 1 - px : px;
-            unsigned c = along < filled ? on : off;
-            if (py < gloss_h + 2)
-                c = blend(c, LCD_WHITE,
-                          cover(px - 2, py - 2, w - 4, gloss_h, 2 * h) * CC7G_GLOSS_PCT / 100);
-            put_px(left + px, y + py, blend(get_px(left + px, y + py), c, a));
+            const int along = rtl ? w - 1 - c : c;
+            const unsigned grey = along < filled ? full : empty;
+            const int a = c < cap || c >= w - cap
+                          ? cover(c, r, w, CC_TRACK_ROWS, 4 * CC_TRACK_ROWS) : 16;
+            p[c] = FB_SCALARPACK_LCD(blend(face, grey, a));
         }
     }
 }
 
-/* a sign white going light grey, its shadow a pixel under it a little
-   darker than the ground there */
-static void sign_7g(const unsigned char *alpha, int w, int h, int x, int y)
+/* text in colour, its capitals' foot at foot */
+static void text_7g(int x, int foot, const char *s, int font, unsigned colour)
 {
-    lcd_set_viewport(NULL);
-    lcd_set_drawmode(DRMODE_FG);
-    const int sx = place(x, w);
-    for (int row = 0; row < h; row++)
-    {
-        lcd_set_foreground(mix(get_px(sx + w / 2, y + row + 1), LCD_BLACK, 45));
-        lcd_alpha_bitmap_part(alpha, 0, row, w, sx, y + row + 1, w, 1);
-    }
-    lcd_set_drawmode(DRMODE_SOLID);
-    alpha_sign(alpha, w, h, x, y, LCD_WHITE, rgb(196, 201, 208));
+    text_at(x, foot + 1 - (int)font_get(font)->ascent, s, font, colour);
 }
 
-/* white, its capitals' foot at foot */
-static void text_7g(int x, int foot, const char *s, int font)
-{
-    text_at(x, foot + 1 - (int)font_get(font)->ascent, s, font, LCD_WHITE);
-}
-
-static void text_7g_fit(int x, int foot, const char *s, int room)
+static void text_7g_fit(int x, int foot, const char *s, int room, unsigned colour)
 {
     char fitted[MAX_PATH];
     const char *t = line_fit(s, font_7g(), room, fitted, sizeof(fitted));
     if (t)
-        text_7g(x, foot, t, font_7g());
+        text_7g(x, foot, t, font_7g(), colour);
+}
+
+/* a value's colour, light on the dark box, white on the selection's */
+static unsigned value_7g(bool sel)
+{
+    return sel ? LCD_WHITE : rgb(0xdd, 0xe6, 0xf0);
 }
 
 static void dots_7g(int page)
@@ -1174,86 +1283,6 @@ static void bar_7g(void)
     classic7g_settings_bar(str(LANG_CONTROL_CENTER), FONT_UI);
 }
 
-/* a bar's box: the name and the value, the bar between its signs */
-static void bar_box_7g(int control, int y, bool selected)
-{
-    if (selected)
-        glass_box(CC7G_X, y, CC7G_W, CC7G_H);
-    char buf[24];
-    const char *name, *value;
-    const unsigned char *small, *large;
-    int small_w, large_w;
-    const struct kind_7g *kind;
-    int filled_of_1000;
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-    if (control == C_BRIGHTNESS)
-    {
-        name = str(LANG_BRIGHTNESS);
-        value = bright_text(buf, sizeof(buf));
-        small = brightness_sun_small_alpha;
-        large = brightness_sun_large_alpha;
-        small_w = BRIGHTNESS_SUN_SMALL;
-        large_w = BRIGHTNESS_SUN_LARGE;
-        kind = &bright_kind;
-        filled_of_1000 = bright_fill(1000);
-    }
-    else
-#endif
-    {
-        (void)control;
-        name = str(LANG_VOLUME);
-        value = volume_text(buf, sizeof(buf));
-        small = cc_speaker_small_alpha;
-        large = cc_speaker_large_alpha;
-        small_w = CC_SPEAKER_SMALL_W;
-        large_w = CC_SPEAKER_LARGE_W;
-        kind = &volume_kind;
-        filled_of_1000 = volume_fill(1000);
-    }
-    const int font = font_7g();
-    const int right = CC7G_X + CC7G_W - CC7G_NAME_X;
-    const int value_w = text_w(value, font);
-    text_7g_fit(CC7G_X + CC7G_NAME_X, y + CC7G_NAME_FOOT, name,
-                right - value_w - 10 - CC7G_X - CC7G_NAME_X);
-    text_7g(right - value_w, y + CC7G_NAME_FOOT, value, font);
-    const int mid = y + CC7G_BAR_Y + CC7G_BAR_H / 2;
-    const int sx = CC7G_X + CC7G_NAME_X - 2;
-    const int lx = CC7G_X + CC7G_W - CC7G_NAME_X + 2 - large_w;
-    const int bx = sx + small_w + CC7G_SIGN_GAP;
-    const int bw = lx - CC7G_SIGN_GAP - bx;
-    sign_7g(small, small_w, small_w, sx, mid - small_w / 2);
-    sign_7g(large, large_w, large_w, lx, mid - large_w / 2);
-    capsule(bx, y + CC7G_BAR_Y, bw, CC7G_BAR_H,
-            (filled_of_1000 * bw + 500) / 1000, kind);
-}
-
-static void tile_7g(int control, int x, int y, int w, bool selected)
-{
-    if (selected)
-        glass_box(x, y, w, CC7G_H);
-    const char *value = control == C_SHUFFLE ? shuffle_text() : repeat_text();
-    const unsigned char *sign = control == C_SHUFFLE ? cc_shuffle_alpha : cc_repeat_alpha;
-    char fitted[MAX_PATH];
-    /* the sign and the name together in the middle, in the one font of the
-       page: a name too long its shorter word (tile_name()), or else cut
-       short with "…", as a stock iPod's are */
-    const int sign_gap = 6;
-    const int room = w - 12;
-    const int name_room = room - CC_SHUFFLE_W - sign_gap;
-    const int nf = font_7g(), vf = nf;
-    const char *name = tile_name(control, nf, name_room);
-    const char *n = line_fit(name, nf, name_room, fitted, sizeof(fitted));
-    const int nw = n ? text_w(n, nf) : 0;
-    const int start = x + (w - CC_SHUFFLE_W - sign_gap - nw) / 2;
-    sign_7g(sign, CC_SHUFFLE_W, CC_SHUFFLE_H, start,
-            y + CC7G_TILE_NAME - 12 - (CC_SHUFFLE_H - 12) / 2);
-    if (n)
-        text_7g(start + CC_SHUFFLE_W + sign_gap, y + CC7G_TILE_NAME, n, nf);
-    const char *v = line_fit(value, vf, room, fitted, sizeof(fitted));
-    if (v)
-        text_7g(x + (w - text_w(v, vf)) / 2, y + CC7G_TILE_VALUE, v, vf);
-}
-
 static int box_top_7g(int row)
 {
     const int n = BAR_ROWS + 1;
@@ -1262,19 +1291,233 @@ static int box_top_7g(int row)
     return CC7G_TOP + 4 + (room - used) / 2 + row * (CC7G_H + CC7G_GAP);
 }
 
+/* a control's box on page 1: a bar's across the screen, the tiles' side by
+   side under them */
+static void box_of_7g(int control, struct box_7g *b)
+{
+    b->h = CC7G_H;
+    if (control < BAR_ROWS)
+    {
+        b->x = CC7G_X;
+        b->y = box_top_7g(control);
+        b->w = CC7G_W;
+        return;
+    }
+    const int half = (CC7G_W - CC7G_GAP) / 2;
+    b->y = box_top_7g(BAR_ROWS);
+    b->w = half;
+    b->x = control == C_SHUFFLE ? CC7G_X : CC7G_X + CC7G_W - half;
+}
+
+/* page 1's ground, its boxes' shadows on it: columns x0 to x1 - 1 of rows
+   y0 to y1 - 1 */
+static void ground_7g(int x0, int y0, int x1, int y1)
+{
+    classic7g_settings_ground(x0, y0, x1, y1, CLASSIC7G_GROUND_PLAIN);
+    for (int c = 0; c < C_COUNT; c++)
+    {
+        struct box_7g b;
+        box_of_7g(c, &b);
+        shadow_7g(&b, x0, y0, x1, y1);
+    }
+}
+
+/* a bar's name and value, its signs, its share filled of 1000 */
+struct bar_7g {
+    const char *name, *value;
+    const unsigned char *small, *large;
+    int small_w, small_h, small_dy, large_w, large_h, large_dy;
+    int filled;
+};
+
+static void bar_of_7g(int control, struct bar_7g *k, char *buf, size_t size)
+{
+#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+    if (control == C_BRIGHTNESS)
+    {
+        k->name = str(LANG_BRIGHTNESS);
+        k->value = bright_text(buf, size);
+        k->small = cc_moon_alpha;
+        k->small_w = CC_MOON_W;
+        k->small_h = CC_MOON_H;
+        k->small_dy = CC_MOON_DY;
+        k->large = cc_sun_alpha;
+        k->large_w = CC_SUN_W;
+        k->large_h = CC_SUN_H;
+        k->large_dy = CC_SUN_DY;
+        k->filled = bright_fill(1000);
+        return;
+    }
+#endif
+    (void)control;
+    k->name = str(LANG_VOLUME);
+    k->value = volume_text(buf, size);
+    k->small = cc_quiet_alpha;
+    k->small_w = CC_QUIET_W;
+    k->small_h = CC_QUIET_H;
+    k->small_dy = CC_QUIET_DY;
+    k->large = cc_loud_alpha;
+    k->large_w = CC_LOUD_W;
+    k->large_h = CC_LOUD_H;
+    k->large_dy = CC_LOUD_DY;
+    k->filled = volume_fill(1000);
+}
+
+/* a bar's name and value; the rows of their line */
+static void bar_line_7g(const struct box_7g *b, const struct bar_7g *k, bool sel)
+{
+    const int font = font_7g();
+    const int right = b->x + b->w - CC7G_NAME_X;
+    const int value_w = text_w(k->value, font);
+    text_7g_fit(b->x + CC7G_NAME_X, b->y + CC7G_NAME_FOOT, k->name,
+                right - value_w - 10 - b->x - CC7G_NAME_X, LCD_WHITE);
+    text_7g(right - value_w, b->y + CC7G_NAME_FOOT, k->value, font, value_7g(sel));
+}
+
+static int line_top_7g(const struct box_7g *b)
+{
+    return b->y + CC7G_NAME_FOOT + 1 - (int)font_get(font_7g())->ascent;
+}
+
+/* the track as far from the box's ends as Brightness's, the signs beside
+   it as its moon and sun are, on its middle row as theirs */
+static void bar_track_7g(const struct box_7g *b, const struct bar_7g *k, bool sel)
+{
+    const int x = b->x + CC_TRACK_LEFT, w = b->w - CC_TRACK_LEFT - CC_TRACK_RIGHT;
+    track_7g(b, sel, place(x, w), b->y + CC7G_TRACK_MID - CC_TRACK_ROWS / 2, w,
+             (k->filled * w + 500) / 1000);
+}
+
+static void bar_signs_7g(const struct box_7g *b, const struct bar_7g *k)
+{
+    const int mid = b->y + CC7G_TRACK_MID;
+    alpha_sign(k->small, k->small_w, k->small_h, b->x + CC_SIGN_LEFT,
+               mid + k->small_dy, LCD_WHITE, LCD_WHITE);
+    alpha_sign(k->large, k->large_w, k->large_h,
+               b->x + b->w - CC_SIGN_RIGHT - k->large_w, mid + k->large_dy,
+               LCD_WHITE, LCD_WHITE);
+}
+
+/* the value's font in a tile, smaller than its name's */
+static int font_small_7g(void)
+{
+    const int font = font_find(ui_font_file(UI_FONT_HEADER_COUNTS));
+    return font >= 0 ? font : font_7g();
+}
+
+/* Classic (7G)'s lists' chevron, pointing out from the end of a box it's
+   at, the right's or the left's, in colour */
+static void chevron_7g(int x, int y, bool left, unsigned colour)
+{
+    const int w = CLASSIC7G_CHEVRON_W, h = CLASSIC7G_CHEVRON_H;
+    x = place(x, w);
+    if (lang_is_rtl())
+        left = !left;
+    for (int r = 0; r < h; r++)
+        for (int c = 0; c < w; c++)
+        {
+            /* the alpha as an anti-aliased font's glyphs have it, a row's
+               width the stride; the left one's from its right column */
+            const int i = r * w + (left ? w - 1 - c : c);
+            const int a = 15 - ((classic7g_chevron_alpha[i >> 1] >> (4 * (i & 1))) & 15);
+            if (a)
+                put_px(x + c, y + r, blend(get_px(x + c, y + r), colour, (a * 16 + 7) / 15));
+        }
+}
+
+/* text in the middle of a box, its capitals' foot at foot, cut short with
+   "…" if it doesn't fit in room */
+static void centred_7g(const struct box_7g *b, int foot, const char *s, int font,
+                       int room, unsigned colour)
+{
+    char fitted[MAX_PATH];
+    const char *t = line_fit(s, font, room, fitted, sizeof(fitted));
+    if (t)
+        text_7g(b->x + (b->w - text_w(t, font)) / 2, foot, t, font, colour);
+}
+
+/* A tile as GlossySlate's (the owner's choice A, 2026-12-09), each part in
+   its middle: Now Playing's sign at its top, white while it's on and grey
+   while it's off, Repeat One's with its 1; the name under it, and the value
+   under that, smaller; the selected tile's chevrons at its ends, its value
+   the wheel's. A name too long its shorter word (tile_name()), or else cut
+   short with "…", as a stock iPod's are */
+static void tile_7g(const struct box_7g *b, int control, bool sel)
+{
+    const bool shuffle = control == C_SHUFFLE;
+    const bool on = shuffle ? global_settings.playlist_shuffle != SHUFFLE_OFF
+                            : global_settings.repeat_mode != REPEAT_OFF;
+    const unsigned char *sign = shuffle ? cc_shuffle_alpha
+                                : global_settings.repeat_mode == REPEAT_ONE
+                                ? cc_repeat_one_alpha : cc_repeat_alpha;
+    const int sw = shuffle ? CC_SHUFFLE_W : CC_REPEAT_W;
+    const int sh = shuffle ? CC_SHUFFLE_H : CC_REPEAT_H;
+    unsigned ink = LCD_WHITE;
+    if (!on)
+    {
+        unsigned face, rim;
+        box_colours(CC7G_TILE_SIGN, b->h, sel, &face, &rim);
+        ink = mix(face, LCD_WHITE, 45);
+    }
+    alpha_sign(sign, sw, sh, b->x + (b->w - sw) / 2, b->y + CC7G_TILE_SIGN - sh / 2,
+               ink, ink);
+    const int font = font_7g();
+    const int room = b->w - 2 * CC7G_TILE_ROOM;
+    centred_7g(b, b->y + CC7G_TILE_NAME, tile_name(control, font, room), font, room,
+               LCD_WHITE);
+    centred_7g(b, b->y + CC7G_TILE_VALUE, shuffle ? shuffle_text() : repeat_text(),
+               font_small_7g(), room, value_7g(sel));
+    if (sel)
+    {
+        const int y = b->y + (b->h - CLASSIC7G_CHEVRON_H) / 2;
+        chevron_7g(b->x + CC7G_TILE_CHEVRON, y, true, LCD_WHITE);
+        chevron_7g(b->x + b->w - CC7G_TILE_CHEVRON - CLASSIC7G_CHEVRON_W, y, false,
+                   LCD_WHITE);
+    }
+}
+
+/* how much of a control page 1 draws: its box and all in it, over the
+   ground, or over itself (a new selection), or only what its value
+   changes, over its box's face */
+enum { CONTROL_WHOLE, CONTROL_ANEW, CONTROL_VALUE };
+
+static void control_7g(int control, bool sel, int how)
+{
+    struct box_7g b;
+    box_of_7g(control, &b);
+    if (how != CONTROL_VALUE)
+        box_draw_7g(&b, sel, how == CONTROL_ANEW ? ground_7g : NULL);
+    if (control >= BAR_ROWS)
+    {
+        if (how == CONTROL_VALUE)
+            face_7g(&b, sel, b.y + 1, b.y + b.h - 1);
+        tile_7g(&b, control, sel);
+        return;
+    }
+    char buf[24];
+    struct bar_7g k;
+    bar_of_7g(control, &k, buf, sizeof(buf));
+    if (how == CONTROL_VALUE)
+    {
+        const int top = line_top_7g(&b);
+        face_7g(&b, sel, top, top + font_h(font_7g()));
+    }
+    bar_line_7g(&b, &k, sel);
+    bar_track_7g(&b, &k, sel);
+    if (how != CONTROL_VALUE)
+        bar_signs_7g(&b, &k);
+}
+
 static void page1_7g(int sel)
 {
     lcd_set_viewport(NULL);
     bar_7g();
-    classic7g_settings_ground(0, CC7G_TOP, LCD_WIDTH, LCD_HEIGHT, CLASSIC7G_GROUND_PLAIN);
-    for (int r = 0; r < BAR_ROWS; r++)
-        bar_box_7g(r, box_top_7g(r), sel == r);
-    const int y = box_top_7g(BAR_ROWS);
-    const int half = (CC7G_W - CC7G_GAP) / 2;
-    tile_7g(C_SHUFFLE, CC7G_X, y, half, sel == C_SHUFFLE);
-    tile_7g(C_REPEAT, CC7G_X + CC7G_W - half, y, half, sel == C_REPEAT);
+    ground_7g(0, CC7G_TOP, LCD_WIDTH, LCD_HEIGHT);
+    for (int c = 0; c < C_COUNT; c++)
+        control_7g(c, c == sel, CONTROL_WHOLE);
     dots_7g(0);
 }
+
 #endif /* CC_7G */
 
 static bool look_7g(void)
@@ -1314,19 +1557,79 @@ static void click(int button)
 }
 
 static int page1_sel;
+#ifdef CC_7G
+/* what Classic (7G)'s page 1 shows: its selected control, -1 before it's
+   drawn whole, and its values */
+static int page1_drawn_sel = -1;
+static struct shown page1_drawn;
+#endif
 
+/* page 1 drawn whole, and shown */
 static void page1_draw(const struct geom *g)
 {
+#ifdef CC_7G
+    page1_drawn_sel = -1;
+#endif
     if (look_7g())
     {
 #ifdef CC_7G
+        /* the values before they're drawn: one changed meanwhile, by another
+           thread, is drawn again next */
+        shown_now(&page1_drawn);
         page1_7g(page1_sel);
+        page1_drawn_sel = page1_sel;
 #endif
     }
     else
         theme_page1(g, page1_sel);
     lcd_set_viewport(NULL);
     lcd_update();
+}
+
+/* page 1 again for a step, a new selection or a change of a value under
+   it, and shown, all of the screen: in Classic (7G) only what changed is
+   drawn, the two boxes of a new selection, the values that changed, the
+   title bar whole where its play, pause or battery changed; in the other
+   themes all of it */
+static void page1_redraw(const struct geom *g)
+{
+#ifdef CC_7G
+    if (look_7g() && page1_drawn_sel >= 0)
+    {
+        struct shown now;
+        shown_now(&now);
+        lcd_set_viewport(NULL);
+        const int from = page1_drawn_sel;
+        if (from != page1_sel)
+        {
+            control_7g(from, false, CONTROL_ANEW);
+            control_7g(page1_sel, true, CONTROL_ANEW);
+        }
+        const bool changed[C_COUNT] = {
+            [C_VOLUME] = now.volume != page1_drawn.volume
+                         || now.percent != page1_drawn.percent
+                         || now.limit != page1_drawn.limit,
+#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+            [C_BRIGHTNESS] = now.brightness != page1_drawn.brightness,
+#endif
+            [C_SHUFFLE] = now.shuffle != page1_drawn.shuffle,
+            [C_REPEAT] = now.repeat != page1_drawn.repeat,
+        };
+        for (int c = 0; c < C_COUNT; c++)
+            if (changed[c] && c != from && c != page1_sel)
+                control_7g(c, false, CONTROL_VALUE);
+            else if (changed[c] && c == page1_sel && from == page1_sel)
+                control_7g(c, true, CONTROL_VALUE);
+        if (now.bar != page1_drawn.bar)
+            bar_7g();
+        page1_drawn_sel = page1_sel;
+        page1_drawn = now;
+        lcd_set_viewport(NULL);
+        lcd_update();
+        return;
+    }
+#endif
+    page1_draw(g);
 }
 
 static void page1_theme_drawn(unsigned short id, void *data, void *g)
@@ -1337,12 +1640,21 @@ static void page1_theme_drawn(unsigned short id, void *data, void *g)
 }
 
 /* held, the buttons down as it came, their repeats and releases taken
-   too: an event, or what's next */
-static int page1_run(int *held)
+   too; frame, as it opens: its first frame, drawn with the display held,
+   taken there to come down over the screen under it, in under. An event,
+   or what's next */
+static int page1_run(int *held, const fb_data *under, fb_data *frame)
 {
     struct viewport vp;
     struct geom g;
     const bool own = look_7g();
+    /* the first frame boosted, as the slide after it; braced, as
+       cpu_boost() is nothing where the CPU's speed is fixed (the
+       simulator's), and the if's body would be empty */
+    if (frame)
+    {
+        cpu_boost(true);
+    }
     /* the theme's status line with the title, in the themes that draw it */
     sb_set_persistent_title(str(LANG_CONTROL_CENTER), Icon_NOICON, SCREEN_MAIN);
     viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);
@@ -1354,6 +1666,17 @@ static int page1_run(int *held)
        under its status line, as a list is (list.c) */
     if (!own)
         add_event_ex(GUI_EVENT_NEED_UI_UPDATE, false, page1_theme_drawn, &g);
+    if (frame)
+    {
+        /* the theme's part of it too, then all of it down over the
+           screen under it */
+        if (!own)
+            send_event(GUI_EVENT_ACTIONUPDATE, NULL);
+        cpu_boost(false);
+        lcd_set_viewport(NULL);
+        memcpy(frame, FBADDR(0, 0), LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
+        transition_shade(frame, under, true);
+    }
     int pressed = 0;
     int ret = CC_CLOSE;
     while (true)
@@ -1371,7 +1694,7 @@ static int page1_run(int *held)
         if (memcmp(&now, &was, sizeof(now)))
         {
             was = now;
-            page1_draw(&g);
+            page1_redraw(&g);
         }
         if (button == BUTTON_NONE)
             continue;
@@ -1398,7 +1721,12 @@ static int page1_run(int *held)
             {
                 click(button);
                 shown_now(&was);
-                page1_draw(&g);
+                /* whole after Shuffle's or Repeat's, which may have put the
+                   playlist's splash of an error over all of it */
+                if (page1_sel >= BAR_ROWS)
+                    page1_draw(&g);
+                else
+                    page1_redraw(&g);
             }
             continue;
         }
@@ -1408,7 +1736,7 @@ static int page1_run(int *held)
         {
             step(C_VOLUME, keys == BUTTON_RC_VOL_UP ? 2 : -2);
             shown_now(&was);
-            page1_draw(&g);
+            page1_redraw(&g);
             continue;
         }
 #endif
@@ -1437,7 +1765,7 @@ static int page1_run(int *held)
         if (keys == BUTTON_SELECT)
         {
             page1_sel = (page1_sel + 1) % C_COUNT;
-            page1_draw(&g);
+            page1_redraw(&g);
         }
         else if (keys == BUTTON_MENU)
             break;
@@ -1469,14 +1797,8 @@ static int p2_moving = -1;  /* the row being moved, its index in rows[] */
 static int p2_moved_from;   /* where it was, in */
 static const struct menu_item_ex *p2_was[CC_ROWS]; /* the order before it */
 static struct geom p2_geom;
-static struct viewport p2_vp[NB_SCREENS];
 /* page 2's do_menu() list, its folders' too, while it's open */
 static struct gui_synclist *p2_list;
-#ifdef CC_7G
-static fb_data *p2_ground; /* Classic (7G)'s, the list's backdrop */
-static char p2_title[64];  /* the list's, in the bar */
-static int p2_bar = -1;    /* the bar's play, pause and battery drawn */
-#endif
 
 static int p2_callback(int action, const struct menu_item_ex *this_item,
                        struct gui_synclist *list);
@@ -1495,15 +1817,6 @@ bool control_center_shows(void)
     return showing;
 }
 
-static bool p2_light(void)
-{
-#ifdef CC_7G
-    return p2_ground != NULL;
-#else
-    return false;
-#endif
-}
-
 int control_center_list_band(const struct gui_synclist *list)
 {
     return showing && list == p2_list && list->data == &p2_menu ? p2_geom.dots_h : 0;
@@ -1512,72 +1825,8 @@ int control_center_list_band(const struct gui_synclist *list)
 void control_center_draw_band(const struct viewport *band)
 {
     struct viewport *last = lcd_set_viewport(NULL);
-#ifdef CC_7G
-    if (p2_ground)
-    {
-        for (int y = band->y; y < band->y + band->height && y < LCD_HEIGHT; y++)
-            memcpy(FBADDR(0, y), p2_ground + y * LCD_WIDTH, LCD_WIDTH * sizeof(fb_data));
-        dots_7g(1);
-        lcd_set_viewport(last);
-        return;
-    }
-#endif
     theme_dots(band->y, band->height, 1);
     lcd_set_viewport(last);
-}
-
-bool control_center_list_light(const struct gui_synclist *list, unsigned *value)
-{
-    if (!showing || list != p2_list || !p2_light())
-        return false;
-    *value = LCD_RGBPACK(0xdd, 0xe6, 0xf0);
-    return true;
-}
-
-#ifdef CC_7G
-static int p2_white(int selected_item, void *data)
-{
-    (void)selected_item; (void)data;
-    return LCD_WHITE;
-}
-
-/* the bar with the list's title, for it or for a change of its play, pause
-   or battery */
-static void p2_bar_draw(bool anew)
-{
-    const int state = classic5g_title_bar_state();
-    if (!anew && state == p2_bar)
-        return;
-    p2_bar = state;
-    struct viewport *last = lcd_set_viewport(NULL);
-    classic7g_settings_bar(p2_title, FONT_UI);
-    lcd_update_rect(0, 0, LCD_WIDTH, CC7G_TOP);
-    lcd_set_viewport(last);
-}
-
-#endif /* CC_7G */
-
-/* Before each draw of page 2's list, or of a folder's in it, as each time
-   it's set up anew (init_menu_lists()), the theme's look for it given back:
-   in Classic (7G) on the ground, the backdrop again, which a screen of the
-   theme's took off, its rows in white, its title in the bar */
-void control_center_before_draw(struct gui_synclist *list)
-{
-#ifdef CC_7G
-    if (!showing || list != p2_list || !p2_ground)
-        return;
-    lcd_set_backdrop(p2_ground);
-    list->callback_get_item_color = p2_white;
-    const bool titled = list->title != NULL;
-    if (titled)
-    {
-        strlcpy(p2_title, P2STR((const unsigned char *)list->title), sizeof(p2_title));
-        list->title = NULL;
-    }
-    p2_bar_draw(titled);
-#else
-    (void)list;
-#endif
 }
 
 /* the visible rows' positions in rows[]: those whose callback doesn't hide
@@ -1613,10 +1862,6 @@ static int p2_callback(int action, const struct menu_item_ex *this_item,
                                     str(LANG_CONTROL_CENTER_EMPTY));
         return action;
     }
-#ifdef CC_7G
-    if (p2_light())
-        p2_bar_draw(false);
-#endif
     const int sel = list->nb_items ? menu_selected_row(list) : -1;
     if (p2_moving >= 0)
     {
@@ -1752,7 +1997,9 @@ static int strings_menu(const struct menu_item_ex *row, const char **strings, in
     return do_menu(&m, NULL, NULL, false);
 }
 
-/* page 2's list, under the title, the dots under it */
+/* page 2's list, the theme's as its Settings' lists are, in Classic (7G)
+   too: under its title, the dots in the band under its rows where a list
+   has its hints */
 static int page2_run(int *selected)
 {
     /* the keys that came here let go first: the list acts on releases */
@@ -1763,35 +2010,14 @@ static int page2_run(int *selected)
             return button;
     }
     struct viewport vp;
-    viewportmanager_theme_enable(SCREEN_MAIN, !look_7g(), &vp);
+    viewportmanager_theme_enable(SCREEN_MAIN, true, &vp);
     geom_get(&p2_geom, &vp);
     viewportmanager_theme_undo(SCREEN_MAIN, false);
-    FOR_NB_SCREENS(i)
-        p2_vp[i] = vp;
-    bool hide = false;
-#ifdef CC_7G
-    if (p2_light())
-    {
-        /* the whole screen under the bar, the dots' band as About's */
-        viewport_set_fullscreen(&p2_vp[SCREEN_MAIN], SCREEN_MAIN);
-        p2_vp[SCREEN_MAIN].y = CC7G_TOP;
-        p2_vp[SCREEN_MAIN].height = LCD_HEIGHT - CC7G_TOP;
-        p2_vp[SCREEN_MAIN].fg_pattern = LCD_WHITE;
-        p2_vp[SCREEN_MAIN].bg_pattern = LCD_BLACK;
-        /* whole rows over a band of the dots' rows and as much under them
-           at least */
-        const int room = LCD_HEIGHT - CC7G_TOP;
-        const int rows_fit = (room - 2 * (LCD_HEIGHT - CC7G_DOT_Y)
-                              + CC7G_DOT) / p2_geom.row_h;
-        p2_geom.dots_h = room - rows_fit * p2_geom.row_h;
-        hide = true;
-    }
-#endif
     p2_desc.desc = ID2P(LANG_CONTROL_CENTER);
     p2_menu.flags = MT_MENU | MENU_HAS_DESC | MENU_ITEM_COUNT(row_count);
     p2_exit = 0;
     p2_event = 0;
-    const int r = do_menu(&p2_menu, selected, hide ? p2_vp : NULL, hide);
+    const int r = do_menu(&p2_menu, selected, NULL, false);
     /* the list gone: another made where it was isn't it */
     if (p2_list)
         gui_synclist_set_empty_text(p2_list, NULL);
@@ -1896,6 +2122,12 @@ int control_center_run(int held, int context)
     menu_cover_wait();
     struct viewport *last_vp = lcd_set_viewport(NULL);
     memcpy(keep, FBADDR(0, 0), LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
+    /* the display as it is while the first frame is drawn, which then
+       comes down over it from the top (page1_run()), where there's the
+       memory for it */
+    bool opening = spare != NULL;
+    if (opening)
+        transition_shade_hold();
     /* the whole screen's viewport as the screen under it left it, which the
        drawing here changes (classic7g_settings_bar()'s font): a plugin draws
        on in it, as Cover Flow its caption */
@@ -1939,7 +2171,9 @@ int control_center_run(int held, int context)
     {
         if (page == 1)
         {
-            const int r = page1_run(&held);
+            /* the first frame down over the screen under it as it opens */
+            const int r = page1_run(&held, keep, opening ? spare : NULL);
+            opening = false;
             if (r == CC_PAGE2)
             {
                 page = 2;
@@ -1949,24 +2183,9 @@ int control_center_run(int held, int context)
                 ret = r;
             break;
         }
-#ifdef CC_7G
-        p2_ground = NULL;
-        if (look_7g() && spare)
-        {
-            /* the ground drawn on the frame, taken as the list's backdrop */
-            lcd_set_viewport(NULL);
-            classic7g_settings_ground(0, 0, LCD_WIDTH, LCD_HEIGHT, CLASSIC7G_GROUND_PLAIN);
-            memcpy(spare, FBADDR(0, 0), LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
-            p2_ground = spare;
-        }
-#endif
         const uint32_t crc = settings_crc();
         const int r = page2_run(&sel2);
         p2_changed |= settings_crc() != crc;
-#ifdef CC_7G
-        p2_ground = NULL;
-        lcd_set_backdrop(NULL);
-#endif
         if (r == CC_PAGE1)
         {
             page = 1;
@@ -1994,14 +2213,27 @@ int control_center_run(int held, int context)
     }
     p2_moving = -1;
 
-    menu_state_restore();
-    if (!was_wide)
-        menu_set_wide_later(false);
     /* the theme or its colours changed meanwhile: the screen under it drawn
        anew in them where it draws itself again (night_mode_theme_can_change()),
        else given back as it was, and the theme's part of it drawn again */
     const bool changed = night_mode_theme_serial() != theme;
     const bool as_it_was = !changed || theme_waits;
+    /* closed by its own keys, not for an event or for Now Playing: the
+       frame shown goes back up off the screen under it, taken into the
+       second, or into the first where that screen draws itself again; the
+       display held while that screen is given back */
+    const bool slide = spare && ret == ACTION_REDRAW
+                       && usb_session_count() == sessions;
+    if (slide)
+    {
+        lcd_set_viewport(NULL);
+        memcpy(as_it_was ? spare : keep, FBADDR(0, 0),
+               LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
+        transition_shade_hold();
+    }
+    menu_state_restore();
+    if (!was_wide)
+        menu_set_wide_later(false);
     /* the lists' viewport beside the pane, Music's or the main menu's, which
        the theme drawn in the whole width meanwhile chose otherwise: else the
        list under it, drawn next, took the whole width, and the pane drawn
@@ -2044,12 +2276,22 @@ int control_center_run(int held, int context)
         lcd_set_background(vp_bg);
     }
     lcd_update();
+    if (slide && as_it_was)
+    {
+        /* that screen as given back, from under the frame going up */
+        memcpy(keep, FBADDR(0, 0), LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
+        transition_shade(spare, keep, false);
+    }
     if (title_persistent)
         sb_set_persistent_title(title, icon, SCREEN_MAIN);
     else
         sb_set_title_text(title_now, icon, SCREEN_MAIN);
     lcd_set_viewport(last_vp);
-    transition_give_back();
+    /* or from the screen drawn next, as it draws itself again */
+    if (slide && !as_it_was)
+        transition_give_back_shade();
+    else
+        transition_give_back();
     night_mode_hold_theme(false);
     showing = false;
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS

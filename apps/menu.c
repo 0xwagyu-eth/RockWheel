@@ -880,12 +880,6 @@ static bool menu_of_settings(const struct gui_synclist *list)
 
 unsigned menu_value_colour(const struct gui_synclist *list)
 {
-#ifdef HAVE_CONTROL_CENTER
-    /* on Classic (7G)'s ground, light */
-    unsigned light;
-    if (control_center_list_light(list, &light))
-        return light;
-#endif
     return menu_of_settings(list) ? ui_theme_settings_value() : VALUE_COLOUR;
 }
 
@@ -1286,12 +1280,6 @@ static void draw_value_line(struct list_putlineinfo_t *info,
                                : ui_theme_settings_value())
                    : setting && bar ? (unsigned)info->linedes->text_color
                    : ui_colour(UI_COLOUR_VALUE_SELECTED);
-#ifdef HAVE_CONTROL_CENTER
-        /* on Classic (7G)'s ground on the Control Center's page 2, light */
-        unsigned light;
-        if (!inked && control_center_list_light(info->list, &light))
-            end.colour = light;
-#endif
     }
     end.text = value;
 
@@ -1772,9 +1760,6 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
 static void panel_before_draw(struct gui_synclist *lists)
 {
     static bool drawing;
-#ifdef HAVE_CONTROL_CENTER
-    control_center_before_draw(lists);
-#endif
     if (drawing)
         return;
     const struct menu_item_ex *menu = lists->data;
