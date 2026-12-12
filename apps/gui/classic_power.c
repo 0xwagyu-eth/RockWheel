@@ -147,31 +147,63 @@ static unsigned int isqrt(unsigned int v)
     return r;
 }
 
-/* the screen's colour nearest */
-static fb_data near565(struct col c)
+/* n / 255 for any n, by the multiply GCC uses for it but at -Os, where it
+   calls the library's division: three of those a pixel were a good part of
+   these screens' time on the iPod */
+static FORCE_INLINE unsigned int div255(unsigned int n)
 {
-    return FB_RGBPACK_LCD(clamp((c.r * 31 + 2040) / 4080, 0, 31),
-                          clamp((c.g * 63 + 2040) / 4080, 0, 63),
-                          clamp((c.b * 31 + 2040) / 4080, 0, 31));
+    return (unsigned int)(((unsigned long long)n * 0x80808081u) >> 39);
 }
 
-/* or by a 4x4 ordered dither, a slow gradient without bands */
+/* clamp(n / (255 << shift), 0, max): a negative n's quotient is 0 or less */
+static FORCE_INLINE int level565(int n, int shift, int max)
+{
+    if (n < 0)
+        return 0;
+    const int q = (int)div255((unsigned int)n >> shift);
+    return q < max ? q : max;
+}
+
+/* the screen's colour nearest: of 4080, 255 << 4 */
+static fb_data near565(struct col c)
+{
+    return FB_RGBPACK_LCD(level565(c.r * 31 + 2040, 4, 31),
+                          level565(c.g * 63 + 2040, 4, 63),
+                          level565(c.b * 31 + 2040, 4, 31));
+}
+
+/* or by a 4x4 ordered dither, a slow gradient without bands: of 130560,
+   255 << 9 */
 static const unsigned char bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6,
                                          3, 11, 1, 9, 15, 7, 13, 5 };
 
+/* the threshold of pixel x, y's cell, of 130560 */
+static inline int dither_at(int x, int y)
+{
+    return (2 * bayer[((y & 3) << 2) | (x & 3)] + 1) * 4080;
+}
+
+/* levels r, g, b of 4080 by threshold d */
+static FORCE_INLINE fb_data dithered(int r, int g, int b, int d)
+{
+    return FB_RGBPACK_LCD(level565(r * 992 + d, 9, 31), level565(g * 2016 + d, 9, 63),
+                          level565(b * 992 + d, 9, 31));
+}
+
 static fb_data dither565(struct col c, int x, int y)
 {
-    const int d = (2 * bayer[((y & 3) << 2) | (x & 3)] + 1) * 4080;
-    return FB_RGBPACK_LCD(clamp((c.r * 992 + d) / 130560, 0, 31),
-                          clamp((c.g * 2016 + d) / 130560, 0, 63),
-                          clamp((c.b * 992 + d) / 130560, 0, 31));
+    return dithered(c.r, c.g, c.b, dither_at(x, y));
+}
+
+static struct col unpack565(fb_data p)
+{
+    return (struct col){ FB_UNPACK_RED(p) * 16, FB_UNPACK_GREEN(p) * 16,
+                         FB_UNPACK_BLUE(p) * 16 };
 }
 
 static struct col pixel(int x, int y)
 {
-    const fb_data p = *FBADDR(x, y);
-    return (struct col){ FB_UNPACK_RED(p) * 16, FB_UNPACK_GREEN(p) * 16,
-                         FB_UNPACK_BLUE(p) * 16 };
+    return unpack565(*FBADDR(x, y));
 }
 
 /* c over the pixel, a of 4096 of it */
@@ -195,34 +227,61 @@ static void fill(int x, int y, int w, int h, struct col c)
 
 /* ---------------------------------------------------------------- frame */
 
-/* The slate ground of the rectangle, under a bar of top rows or none: the
-   middle column's colour, the sides darker toward the top, by up to 25
-   levels there and 3 at the foot, the more the nearer the edge; dithered */
+/* The slate ground, under a bar of top rows or none: the middle column's
+   colour, the sides darker toward the top, by up to 25 levels there and 3
+   at the foot, the more the nearer the edge; dithered. A row's part worked
+   out once (ground_row()), then each pixel's (ground_px()) */
+struct ground_row
+{
+    struct col mid;
+    int levels;
+    int d[4]; /* the dither's thresholds of its columns, by x & 3 */
+};
+
+/* 1 - (1 - d^2)^1.5 of 4096, d a column's distance from the middle, of
+   LCD_WIDTH - 1 half columns; made at the first ground's first row */
+static short ground_side[LCD_WIDTH / 2];
+static bool ground_side_made;
+
+static void ground_row(struct ground_row *g, int top, int y)
+{
+    if (!ground_side_made)
+    {
+        const int half = LCD_WIDTH - 1;
+        for (int i = 0; i < LCD_WIDTH / 2; i++)
+        {
+            const int a = 2 * i + 1;
+            ground_side[i] = 4096 - power(CC_POW_1_5, 4096 - a * a * 4096 / (half * half));
+        }
+        ground_side_made = true;
+    }
+    const int v = (y - top) * 4096 / (LCD_HEIGHT - 1 - top);
+    g->mid = STOP(cc_ground, v);
+    g->levels = 16 * CC_GROUND_SIDE_FOOT
+        + ((16 * (CC_GROUND_SIDE_TOP - CC_GROUND_SIDE_FOOT)
+            * power(CC_POW_1_6, 4096 - v) + 2048) >> 12);
+    for (int i = 0; i < 4; i++)
+        g->d[i] = dither_at(i, y);
+}
+
+static FORCE_INLINE fb_data ground_px(const struct ground_row *g, int x)
+{
+    const int k = (g->levels * ground_side[(iabs(2 * x - (LCD_WIDTH - 1)) - 1) >> 1]
+                   + 2048) >> 12;
+    return dithered(g->mid.r - ((k * 243 + 128) >> 8), g->mid.g - k,
+                    g->mid.b - ((k * 269 + 128) >> 8), g->d[x & 3]);
+}
+
+/* the ground of the rectangle */
 static void ground(int top, int x0, int y0, int w, int h)
 {
-    /* 1 - (1 - d^2)^1.5 of 4096, d a column's distance from the middle */
-    short side[LCD_WIDTH / 2];
-    const int half = LCD_WIDTH - 1; /* the distance's unit, in half columns */
-    for (int i = 0; i < LCD_WIDTH / 2; i++)
-    {
-        const int a = 2 * i + 1;
-        side[i] = 4096 - power(CC_POW_1_5, 4096 - a * a * 4096 / (half * half));
-    }
     for (int y = y0; y < y0 + h; y++)
     {
-        const int v = (y - top) * 4096 / (LCD_HEIGHT - 1 - top);
-        const struct col mid = STOP(cc_ground, v);
-        const int levels = 16 * CC_GROUND_SIDE_FOOT
-            + ((16 * (CC_GROUND_SIDE_TOP - CC_GROUND_SIDE_FOOT)
-                * power(CC_POW_1_6, 4096 - v) + 2048) >> 12);
+        struct ground_row g;
+        ground_row(&g, top, y);
         fb_data *p = FBADDR(x0, y);
         for (int x = x0; x < x0 + w; x++)
-        {
-            const int k = (levels * side[(iabs(2 * x - half) - 1) >> 1] + 2048) >> 12;
-            const struct col c = { mid.r - ((k * 243 + 128) >> 8), mid.g - k,
-                                   mid.b - ((k * 269 + 128) >> 8) };
-            *p++ = dither565(c, x, y);
-        }
+            *p++ = ground_px(&g, x);
     }
 }
 
@@ -545,34 +604,57 @@ static struct col disc_at(int middle, int y)
 
 /* The orange disc, its middle at mx, my: a soft shadow a little low, a thin
    dark line round it, a colour a row, a light ring at its edge and a rim
-   light round its lower half */
+   light round its lower half. A distance d is isqrt(q), q its square, so
+   d <= k exactly where q < (k + 1)^2: q alone tells the pixels each part
+   leaves alone, and those that are their row's colour alone, the root
+   taken only for the rest */
 static void disc(int mx, int my)
 {
     const int cx = mx * 64, cy = my * 64, r = CC_DISC_R * 64;
     const int x0 = mx - CC_DISC_R - 9, x1 = mx + CC_DISC_R + 9;
     const int y0 = my - CC_DISC_R - 4, y1 = my + CC_DISC_R + 10;
     const struct col edge = rgb(CC_DISC_EDGE), ring = rgb(CC_RING_LIGHT), rim = rgb(CC_RIM_LIGHT);
+    /* the shadow's ring, past r - 128 and short of r + its spread */
+    const int shadow_in = (r - 127) * (r - 127);
+    const int shadow_out = (r + CC_DISC_SPREAD) * (r + CC_DISC_SPREAD);
     for (int y = y0; y <= y1; y++)
     {
         for (int x = x0; x <= x1; x++)
         {
             const int dx = x * 64 + 32 - cx, dy = y * 64 + 32 - cy - CC_DISC_DROP;
-            const int d = isqrt(dx * dx + dy * dy);
-            if (d <= r - 128 || d >= r + CC_DISC_SPREAD)
+            const int q = dx * dx + dy * dy;
+            if (q < shadow_in || q >= shadow_out)
                 continue;
+            const int d = isqrt(q);
             const int f = 4096 - (d - r + 64) * 4096 / (CC_DISC_SPREAD + 64);
             blend(x, y, BLACK, (1393 * power(CC_POW_1_6, f) + 2048) >> 12); /* 0.34 */
         }
     }
+    /* none of it from r + 96 out; from deep in, at least 32 and the ring's
+       and in the lower half the rim's widths inside the edge, nothing but
+       the row's colour: no line, the whole pixel, the lights' powers of 0 */
+    const int outside = (r + 96) * (r + 96);
     for (int y = y0; y <= y1; y++)
     {
         const int dy = y * 64 + 32 - cy;
         const struct col row = disc_at(my, y);
         const int low = dy * 4096 / r; /* 0 at the middle, 4096 at the foot */
+        const int deep = r - MAX(32, MAX(CC_DISC_RING, low > 0 ? CC_DISC_RIM : 0)) + 1;
+        const int inside = deep * deep;
+        const fb_data plain = near565(row);
         for (int x = x0; x <= x1; x++)
         {
             const int dx = x * 64 + 32 - cx;
-            const int d = isqrt(dx * dx + dy * dy);
+            const int q = dx * dx + dy * dy;
+            if (q >= outside)
+                continue;
+            if (q < inside)
+            {
+                if (x >= 0 && y >= 0 && x < LCD_WIDTH && y < LCD_HEIGHT)
+                    *FBADDR(x, y) = plain;
+                continue;
+            }
+            const int d = isqrt(q);
             /* the line: 1 px outside the edge */
             blend(x, y, edge, (covered(MAX(r - d, d - r - 64)) * 1843) >> 6); /* 0.45 */
             const int a = covered(d - r);
@@ -667,35 +749,75 @@ static void connector(bool arrow)
    connector, keep within, and the anti-aliasing's pixel */
 #define SYNC_REACH  ((37 * CC_DISC_R + 46) / 47)
 
-/* how far a point, Q6 from the middle in the arrows' own turn, is from the
-   upper arrow (Q6, negative inside): its body a pixel past its head's base,
-   which the head meets there without a seam */
-static int sync_arrow_distance(int u, int v)
+/* The coverage, of 64, of the pixel whose middle is a point Q6 from the
+   middle in the arrows' own turn: covered() of its distance from the arrows
+   (Q6, negative inside), the lesser of the upper arrow's and the lower's,
+   which is the upper's at the point turned half round. An arrow's distance
+   is the lesser of its head's and its body's, the body a pixel past the
+   head's base, which the head meets there without a seam, and the greater
+   of the ring's and its two ends', the tail and that base. As covered()
+   goes down with the distance, the coverage is the greater of the heads'
+   and the lesser of the ring's and the ends', each worked out alone: the
+   ring's, the only root, only where the others leave it to matter, and
+   there by rho's square but where the ring's edges cross the pixel (as in
+   disc()) */
+#define SYNC_RING_IN0  ((SYNC_R_IN - 31) * (SYNC_R_IN - 31))   /* rho <= R_IN - 32 under it */
+#define SYNC_RING_IN1  ((SYNC_R_IN + 32) * (SYNC_R_IN + 32))   /* rho >= R_IN + 32 from it */
+#define SYNC_RING_OUT0 ((SYNC_R_OUT - 31) * (SYNC_R_OUT - 31)) /* rho <= R_OUT - 32 under it */
+#define SYNC_RING_OUT1 ((SYNC_R_OUT + 32) * (SYNC_R_OUT + 32)) /* rho >= R_OUT + 32 from it */
+
+static int sync_arrows_cover(int u, int v)
 {
-    const int rho = isqrt(u * u + v * v);
-    const int across = (SYNC_NU * u + SYNC_NV * v) / 4096 - SYNC_BASE;
-    const int body = MAX(MAX(SYNC_R_IN - rho, rho - SYNC_R_OUT),
-                         MAX(v + SYNC_TAIL, across - 64));
-    const int head = MAX(MAX(u - SYNC_HEAD_U, v - SYNC_HEAD_V), -across);
-    return MIN(body, head);
+    /* past the upper arrow's head's base by t - SYNC_BASE, the lower's by
+       -t - SYNC_BASE: C's division of a sum negated is the quotient negated */
+    const int t = (SYNC_NU * u + SYNC_NV * v) / 4096;
+    const int heads = MIN(MAX(MAX(u - SYNC_HEAD_U, v - SYNC_HEAD_V), SYNC_BASE - t),
+                          MAX(MAX(-u - SYNC_HEAD_U, -v - SYNC_HEAD_V), SYNC_BASE + t));
+    const int by_heads = covered(heads);
+    if (by_heads >= 64)
+        return 64;
+    const int ends = MIN(MAX(v + SYNC_TAIL, t - SYNC_BASE - 64),
+                         MAX(-v + SYNC_TAIL, -t - SYNC_BASE - 64));
+    const int by_ends = covered(ends);
+    if (by_ends <= by_heads)
+        return by_heads;
+    const int q = u * u + v * v;
+    int by_ring;
+    if (q < SYNC_RING_IN0 || q >= SYNC_RING_OUT1)
+        by_ring = 0;
+    else if (q >= SYNC_RING_IN1 && q < SYNC_RING_OUT0)
+        by_ring = 64;
+    else
+    {
+        const int rho = isqrt(q);
+        by_ring = covered(MAX(SYNC_R_IN - rho, rho - SYNC_R_OUT));
+    }
+    return MAX(by_heads, MIN(by_ring, by_ends));
 }
 
 /* both arrows turned clockwise to the step, over the middle of the disc
-   whose middle is at mx, my */
+   whose middle is at mx, my; each pixel's point turned summed from the one
+   before it in the row, the same sums as its own products */
 static void sync_arrows(int mx, int my, int step)
 {
     const int deg = step * 180 / CLASSIC_SYNC_STEPS;
     const long c = fp14_cos(deg), s = fp14_sin(deg);
     const struct col ink = rgb(CC_CONN_INK);
-    for (int y = my - SYNC_REACH; y < my + SYNC_REACH; y++)
+    const fb_data solid = near565(ink);
+    const int x0 = MAX(0, mx - SYNC_REACH), x1 = MIN(LCD_WIDTH, mx + SYNC_REACH);
+    const int y1 = MIN(LCD_HEIGHT, my + SYNC_REACH);
+    for (int y = MAX(0, my - SYNC_REACH); y < y1; y++)
     {
-        const int dy = y * 64 + 32 - my * 64;
-        for (int x = mx - SYNC_REACH; x < mx + SYNC_REACH; x++)
+        const int dy = y * 64 + 32 - my * 64, dx = x0 * 64 + 32 - mx * 64;
+        long along = dx * c + dy * s, down = dy * c - dx * s;
+        fb_data *p = FBADDR(x0, y);
+        for (int x = x0; x < x1; x++, p++, along += 64 * c, down -= 64 * s)
         {
-            const int dx = x * 64 + 32 - mx * 64;
-            const int u = (int)((dx * c + dy * s) >> 14), v = (int)((dy * c - dx * s) >> 14);
-            const int d = MIN(sync_arrow_distance(u, v), sync_arrow_distance(-u, -v));
-            blend(x, y, ink, covered(d) << 6);
+            const int a = sync_arrows_cover((int)(along >> 14), (int)(down >> 14));
+            if (a >= 64)
+                *p = solid;
+            else if (a > 0)
+                *p = near565(mix(unpack565(*p), ink, a << 6));
         }
     }
 }
@@ -961,22 +1083,36 @@ static const unsigned long stock_bar_track[12] = {
     0x3a4149, 0x3a4149, 0x3b424a, 0x3a4048, 0x3c434b, 0x383e46,
 };
 /* the ground, then each pixel by its distance from the capsule's middle
-   line, the fill's colour left of its end and the track's from there */
+   line, the fill's colour left of its end and the track's from there. A
+   pixel the capsule covers whole is its colour alone, as the round ends'
+   columns aside are in each row: the ground is worked out for the others */
 static void stock_bar(int percent)
 {
     const int y0 = car_bar_y, r = STOCK_BAR_H * 32; /* Q6 */
     const int end = STOCK_BAR_X + (STOCK_BAR_W * clamp(percent, 0, 100) + 50) / 100;
     const int left = STOCK_BAR_X * 64 + r, right = (STOCK_BAR_X + STOCK_BAR_W) * 64 - r;
-    ground(CC_BAR_H, STOCK_BAR_X, y0, STOCK_BAR_W, STOCK_BAR_H);
     for (int y = 0; y < STOCK_BAR_H; y++)
     {
         const int row = y * 12 / STOCK_BAR_H, dy = y * 64 + 32 - r;
         const struct col f = rgb(stock_bar_fill[row]), t = rgb(stock_bar_track[row]);
-        for (int x = STOCK_BAR_X; x < STOCK_BAR_X + STOCK_BAR_W; x++)
+        const fb_data f565 = near565(f), t565 = near565(t);
+        /* between the ends, dx 0 */
+        const int middle = covered((int)isqrt(dy * dy) - r) << 6;
+        struct ground_row g;
+        ground_row(&g, CC_BAR_H, y0 + y);
+        fb_data *p = FBADDR(STOCK_BAR_X, y0 + y);
+        for (int x = STOCK_BAR_X; x < STOCK_BAR_X + STOCK_BAR_W; x++, p++)
         {
             const int px = x * 64 + 32;
             const int dx = px < left ? left - px : px > right ? px - right : 0;
-            blend(x, y0 + y, x < end ? f : t, covered((int)isqrt(dx * dx + dy * dy) - r) << 6);
+            if (!dx && middle >= 4096)
+            {
+                *p = x < end ? f565 : t565;
+                continue;
+            }
+            *p = ground_px(&g, x);
+            blend(x, y0 + y, x < end ? f : t,
+                  dx ? covered((int)isqrt(dx * dx + dy * dy) - r) << 6 : middle);
         }
     }
 }
