@@ -5852,8 +5852,8 @@ static struct frame_buffer_t *panel_fb; /* NULL for the screen's */
 /* the themes whose card is a stock 2.0.5's */
 static bool stock_card_theme(void)
 {
-#ifdef UI_THEME_HAS_CLASSIC_7G
-    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G)
+#ifdef UI_CLASSIC_7G
+    if (rb->global_settings->ui_theme == UI_THEME_CLASSIC)
         return true;
 #endif
 #ifdef UI_THEME_HAS_CLASSIC_5G
@@ -7719,8 +7719,8 @@ static bool init(void)
     /* Classic (5G)'s look and Classic (7G)'s, light or dark by the look
        Dark Theme gives them: Classic (5G)'s on the iPod photo too */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
-#ifdef UI_THEME_HAS_CLASSIC_7G
-        || rb->global_settings->ui_theme == UI_THEME_CLASSIC_7G
+#ifdef UI_CLASSIC_7G
+        || rb->global_settings->ui_theme == UI_THEME_CLASSIC
 #endif
        )
         pf_light = RGB_UNPACK_GREEN(rb->ui_colour(UI_COLOUR_GROUND)) >= 128;

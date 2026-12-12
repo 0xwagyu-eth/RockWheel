@@ -84,7 +84,7 @@
 #include "photos_panel.h"
 #include "disk_use.h"
 #include "about_screen.h"
-#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
+#if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER)
 #include "classic5g_power.h"
 #include "skin_engine/skin_engine.h"
@@ -777,7 +777,7 @@ static void draw(int card)
 
 static bool about_7g(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+    return global_settings.ui_theme == UI_THEME_CLASSIC;
 }
 
 /* Inter Bold 17, as near as Inter is to stock's names and figures (their

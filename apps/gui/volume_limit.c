@@ -44,7 +44,7 @@
 #include "menus/exported_menus.h"
 #include "volume_limit.h"
 #include "classic5g_power.h"
-#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
+#if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER)
 /* Classic (7G)'s screen as stock 2.0.5's (draw_7g()) */
 #define VOLUME_LIMIT_7G
@@ -548,7 +548,7 @@ static void draw(void)
 #ifdef VOLUME_LIMIT_7G
 static bool own_7g(void)
 {
-    return global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+    return global_settings.ui_theme == UI_THEME_CLASSIC;
 }
 
 /* Classic (7G)'s, as stock 2.0.5's, in the whole screen without the skin:

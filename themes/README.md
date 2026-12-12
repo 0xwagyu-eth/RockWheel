@@ -1,39 +1,49 @@
 # iPod themes
 
 The themes for the iPod Video (320x240), each kept here in the layout it is
-installed in (`<theme>/.rockbox/...`): iClassic Square, which Settings calls
-Classic, Classic (5G), Classic (7G), Modern, Neo and Dieter. Each has a dark
-version beside it, which Dark Theme shows.
+installed in (`<theme>/.rockbox/...`): Classic (`Classic-7G`, which Settings
+called Classic (7G) until it took Classic's place), Classic (5G), Modern, Neo
+and Dieter. Each has a dark version beside it, which Dark Theme shows.
+
+iClassic Square (`iClassic-Square`), which Settings called Classic before, is
+no longer installed: `tools/buildzip.pl` leaves it out on either screen. It
+stays here as the source the other themes' scripts read: Classic's Now
+Playing started from its skin and takes some of its pictures, and Classic
+(5G) takes pictures drawn in its folders. The scripts in `tools/` that make
+it still call it Classic.
 
 The iPod photo's 220x176 screen has each theme's own skins, in
 `<theme>/220x176/.rockbox/...`, which `tools/buildzip.pl` installs for that
 screen instead. They are the same themes laid out by the same rules for a
 screen three quarters as high, in smaller fonts and with the same glyphs at
-their own sizes: none of their pictures is scaled but Classic's About Backdrop
-and Disk Fill. The pane is beside the main menu alone and shows by the row
-selected, as on the Video: the disk for Settings (Classic: and for Extras),
-the photos one after another for Photos, the music for the rest. Every other list takes
+their own sizes: none of their pictures is scaled but some of the main menu
+pane's, the Video's at 11/15 (`tools/make_pane_art_220x176.py`), and iClassic
+Square's About Backdrop and Disk Fill. The pane is beside the main menu alone
+and shows by the row selected, as on the Video: the disk for Settings, a
+clock or the time for Extras, the photos one after another for Photos, the
+music for the rest. Every other list takes
 the screen's width, as on a stock iPod photo, and so does the main menu with
 Settings > Appearance > Theme > Cover Beside Menu off. Classic (5G)'s main
 menu has no pane on either screen, and no Cover Beside Menu. Modern's, Neo's,
-Dieter's and Classic (5G)'s are written by their scripts with the 320x240 ones;
-Classic's pictures by `tools/make_classic_220x176.py` from its 320x240 ones,
-its skins by hand as those are. Classic (7G)'s are written by its script with
-the 320x240 ones, on Classic's rules there: its pane's pictures the Video's at
-11/15 as Classic's are, its title bar's and Now Playing's signs the Video's
-at their size (`Classic-7G/README.md`).
+Dieter's and Classic (5G)'s are written by their scripts with the 320x240 ones.
+Classic's are written by its script with the 320x240 ones, on the rules
+iClassic Square's photo skins follow: its pane's pictures the Video's at
+11/15 as iClassic Square's are, its title bar's and Now Playing's signs the
+Video's at their size (`Classic-7G/README.md`). iClassic Square's photo
+pictures are made by `tools/make_classic_220x176.py` from its 320x240 ones,
+its skins by hand as those are.
 
 iClassic Square is licensed under Creative Commons Attribution-Share Alike 3.0
 (http://creativecommons.org/licenses/by-sa/3.0/), and so are the changes made
-to it here. Modern, Neo, Dieter, Classic (5G) and Classic (7G) were designed
-by Sergei Sarkisian for RockWheel. Their skins, images and glyphs are licensed
+to it here. Classic, Classic (5G), Modern, Neo and Dieter were designed by
+Sergei Sarkisian for RockWheel. Their skins, images and glyphs are licensed
 under the same Creative Commons Attribution-ShareAlike 3.0, so all six themes
-share one
+here share one
 licence, or, at your choice, under the GNU General Public License, version 2
 or later, as their glyphs are also built into the firmware
 (`apps/gui/*_glyphs.h`, Classic (5G)'s pictures also in
 `apps/gui/classic5g_power_art.h` and `apps/gui/classic5g_brightness_art.h`,
-Classic (7G)'s in `apps/gui/classic7g_clock.h` and
+Classic's in `apps/gui/classic7g_clock.h` and
 `apps/gui/classic7g_bar_art.h`).
 The scripts in `tools/` are code, licensed under the GNU General Public
 License, version 2 or later, as the rest of the repository. The fonts'
@@ -41,7 +51,7 @@ licences are below. Classic (5G)'s shuffle and repeat signs and its Now
 Playing's speakers are iClassic Square's; its lock, tortoise, hare, Normal's
 mark, podcast hints and radio pictures were drawn for RockWheel in iClassic
 Square's folders. All of them are under that licence alone, as are the iClassic Square pictures
-Classic (7G)'s Now Playing takes (listed in `Classic-7G/README.md`).
+Classic's Now Playing takes (listed in `Classic-7G/README.md`).
 `Classic-5G/README.md`, `Classic-7G/README.md`, `Modern/README.md`,
 `Neo/README.md` and `Dieter/README.md` describe those themes and how they are
 made.
@@ -55,11 +65,11 @@ UnifontExMono 15.0.06, UnifontEX's derivative of GNU Unifont 15.0.06-JP
 (https://github.com/stgiga/UnifontEX), which comes with its copyright line
 alone. `53-Inter-Letters.fnt` is the large
 letter of Quick Scroll over a long list: Inter Bold in 52 px, only the capitals
-of Latin, Greek and Cyrillic, the digits, "#" and the point, which Classic's
-pane beside the main menu also takes for the radio's frequency, and the
+of Latin, Greek and Cyrillic, the digits, "#" and the point, which iClassic
+Square's pane beside the main menu also takes for the radio's frequency, and the
 colon, raised between digits, for Modern's and Neo's time beside Extras. The radio's
 own, `93-Inter-Digits.fnt` and `35-Inter-Unit.fnt` on the Video (and
-`84-Inter-Digits.fnt`, Classic (7G)'s, at stock's size) and
+`84-Inter-Digits.fnt`, Classic's, at stock's size) and
 `64-Inter-Digits.fnt` and `25-Inter-Unit.fnt` on the photo, are Inter Bold
 with only the frequency's digits and point, and "MHz", made by
 `tools/make_radio_fonts.sh`, which `make_fonts.sh` runs. Large Lyrics' synced
@@ -120,13 +130,13 @@ ideographs and kana as well, merged in as into the Inter fonts above and from
 the same typefaces, under the licences beside them: the ideographs and kana a
 pixel taller than the capitals, the others at the font's em.
 
-- **Modern**, **Neo**, **Dieter**, **Classic (5G)** and **Classic (7G)**: designed by Sergei
-  Sarkisian for RockWheel.
+- **Classic**, **Classic (5G)**, **Modern**, **Neo** and **Dieter**: designed by
+  Sergei Sarkisian for RockWheel.
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo
 
-Changes from the originals:
+iClassic Square's changes from the originals, made while it was Classic:
 
 - The WPS follows the display mode (`%mw`) that the centre button cycles
   through: normal, scrubber, album art, lyrics, rating.
@@ -164,7 +174,7 @@ Changes from the originals:
   a line of its dark end over its gradient, without an edge at its foot.
 
 The extra bitmaps are drawn by the scripts in `tools/`, which are run again
-after a change, in this order:
+after a change, in this order (Classic in the first ones is iClassic Square):
 
 - `make_assets.py`, `make_about_panel.py`: bitmaps of their own.
 - `make_menu_icons.py`: the backdrops' placeholder note and its reflection, and
@@ -196,11 +206,11 @@ after a change, in this order:
   light and dark, of either screen; a picture that has it is left alone. The
   firmware gives it to all that is drawn over the pane, last, as the screen
   goes to the display (`UI_METRIC_PANE_SHADOW`).
-- `make_classic7g_theme.py`, last: Classic (7G)'s skins and pictures, light
+- `make_classic7g_theme.py`, last: Classic's skins and pictures, light
   and dark, and the glyphs the firmware draws in it (see
-  `Classic-7G/README.md`). It takes some of Classic's pictures, among them
-  the About Backdrop's logo and the note of Now Playing's tile, so it runs
-  after all that makes them.
+  `Classic-7G/README.md`). It takes some of iClassic Square's pictures,
+  among them the About Backdrop's logo and the note of Now Playing's tile,
+  so it runs after all that makes them.
 Dieter's skins, pictures and the glyphs the firmware draws in it are all written by
 `make_dieter_theme.py` (see `Dieter/README.md`).
 Modern's and Neo's skins, light and dark, are written by `make_modern_theme.py`
@@ -208,7 +218,9 @@ and `make_neo_theme.py`, and their glyphs come from the mockups' export through
 `make_modern_glyphs.py` and `make_theme_glyphs.py`, which draw the play glyph's
 triangles themselves, smooth. None of these skins is edited by hand.
 
-To try them in the simulator, copy them over the simulator disk:
+To try them in the simulator, run `make install` in its build folder, which
+installs them as `make zip` does, or copy them over the simulator disk
+(iClassic Square's too, which the firmware no longer reads):
 
     rsync -a themes/*/.rockbox/ build-sim/simdisk/.rockbox/
 
@@ -227,7 +239,7 @@ paths are from the repository's root.
   `UI_THEME_CLASSIC`, `UI_THEME_CLASSIC_5G`, `UI_THEME_MODERN`, before
   `UI_THEME_COUNT`. In `apps/settings_list.c`, the `ui_theme` setting: add
   the theme's name for config.cfg to `UI_THEME_NAMES`
-  (`"classic,classic 5g,classic 7g,modern,neo,dieter"` on the Video) and its name phrase
+  (`"classic,classic 5g,modern,neo,dieter"`) and its name phrase
   (`ID2P(LANG_THEME_…)`) to `UI_THEME_PHRASES`, both in the enum's order. config.cfg keeps the theme by that name, so the order is only
   the row's.
 - [ ] **The table entry.** `ui_themes[]` in `apps/gui/ui_theme.c`, one entry
@@ -246,7 +258,7 @@ paths are from the repository's root.
     the cover, as Classic; `cover_tone`, a tinted theme as Neo, with Colour
     and Tinted Background; `flat_cover`, a cover that never turns, which
     hides Angled Cover; `accent_own`, Classic's Colour on the theme's own
-    blues rather than on Classic's selection, as Classic (7G);
+    blues rather than on Classic (5G)'s selection, as Classic;
   - `scrollbar_thumb[]`.
 - [ ] **Code that names a theme.** `glyphs[]` in `apps/gui/line.c` has the
   list marks of each theme: give the new one a row, an existing theme's if
@@ -271,11 +283,11 @@ paths are from the repository's root.
 
   `<base>` is the revision before the change. The last command measures the
   name beside "Theme" in each language.
-- [ ] **Assets and fonts.** `themes/<Name>/.rockbox/wps/` holds `<Name>.sbs`
-  and `<Name>.wps`, `<Name>-Dark.sbs` and `<Name>-Dark.wps`, and the folders
-  `<Name>/` and `<Name>-Dark/` with their bitmaps: a skin reads its images
-  from the folder of its own name. Classic and Classic (7G) also have a `.fms`, for the radio
-  screen; Modern and Neo don't. The skins load their fonts with `%Fl`. A new
+- [ ] **Assets and fonts.** `themes/<Name>/.rockbox/wps/` holds `<Name>.sbs`,
+  `<Name>.wps` and `<Name>.fms` (the radio screen's, which every theme has
+  on either screen), their `-Dark` ones, and the folders `<Name>/` and
+  `<Name>-Dark/` with their bitmaps: a skin reads its images from the folder
+  of its own name. The skins load their fonts with `%Fl`. A new
   font goes in `themes/fonts/.rockbox/fonts/` with its licence; the Inter
   ones are made by `themes/tools/make_fonts.sh` and
   `themes/tools/make_script_fonts.sh`, as described above.
@@ -287,10 +299,12 @@ paths are from the repository's root.
   plays. Commit the script with what it writes, and don't edit what it
   writes.
 - [ ] **What the build installs.** `tools/buildzip.pl` copies every
-  `themes/*/.rockbox` folder into `.rockbox` for a 320x240 colour target, in
+  `themes/*/.rockbox` folder but iClassic Square's into `.rockbox` for a
+  320x240 colour target, in
   `make zip` and in the simulator's `make install`. It turns 24-bit BMPs into
   the screen's 16-bit format and copies 32-bit ones, with alpha, as they are.
-  For the iPod photo it copies `themes/*/220x176/.rockbox` instead, with the
+  For the iPod photo it copies `themes/*/220x176/.rockbox` instead (but
+  iClassic Square's), with the
   fonts those take, and on both it dithers a backdrop (a picture in
   `backdrops/`, a `.cfg`'s `backdrop:` or one a skin names in `%X`, `%XS` or
   `%XW`) as the firmware's backdrop loader would, with a warning for a name

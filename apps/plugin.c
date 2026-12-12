@@ -1048,7 +1048,7 @@ static const struct plugin_api rockbox_api = {
 #endif
     plural_str,
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER) \
-    && defined(UI_THEME_HAS_CLASSIC_7G)
+    && defined(UI_CLASSIC_7G)
     classic7g_photos_bar,
 #endif
     photos_panel_slides,

@@ -71,7 +71,7 @@ static inline void menu_cover_resume_look(void) {}
    as the sharp cover's and Moving Cover's are; and on the iPod photo, whose
    main menu's pane has it on its Music row */
 #if defined(HAVE_JPEG) && defined(HAVE_TAGCACHE) \
-    && ((defined(HAVE_MOVING_COVER) && defined(UI_THEME_HAS_CLASSIC_7G)) \
+    && ((defined(HAVE_MOVING_COVER) && defined(UI_CLASSIC_7G)) \
         || defined(UI_220X176))
 #define HAVE_MENU_SLIDESHOW
 #endif

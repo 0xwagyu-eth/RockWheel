@@ -18580,7 +18580,7 @@
 </phrase>
 <phrase>
   id: LANG_THEME_CLASSIC
-  desc: a value of Theme under Settings > Appearance: the look of an iPod classic, the one RockWheel has had; short, it shows beside the row's name
+  desc: a value of Theme under Settings > Appearance, the first: the look of a stock iPod classic with its firmware 2.0.5, the one RockWheel has at first; short, it shows beside the row's name
   user: core
   <source>
     *: "Classic"
@@ -22261,13 +22261,13 @@
 </phrase>
 <phrase>
   id: LANG_THEME_CLASSIC_7G
-  desc: a value of Theme under Settings > Appearance, after Classic (5G): the look of a stock iPod classic with its firmware 2.0.5; 7G, the iPod's generation, kept as it is; short, it shows beside the row's name
+  desc: deprecated
   user: core
   <source>
-    *: "Classic (7G)"
+    *: ""
   </source>
   <dest>
-    *: "Clásico (7G)"
+    *: ""
   </dest>
   <voice>
     *: ""
@@ -22275,7 +22275,7 @@
 </phrase>
 <phrase>
   id: LANG_TIME_IN_TITLE
-  desc: a setting of Settings > Appearance, after Dark Theme: On, the title bar shows the time: in the main menu, and in Classic (5G) and Classic (7G) on every screen 2 seconds after the screen's name, as a stock iPod's Time in Title; Off, the name. Short: it shows beside its value, On or Off
+  desc: a setting of Settings > Appearance, after Dark Theme: On, the title bar shows the time: in the main menu, and in Classic and Classic (5G) on every screen 2 seconds after the screen's name, as a stock iPod's Time in Title; Off, the name. Short: it shows beside its value, On or Off
   user: core
   <source>
     *: "Time in Title"
@@ -22289,7 +22289,7 @@
 </phrase>
 <phrase>
   id: LANG_SCROLLBAR_7G
-  desc: a value of Settings > Appearance > Scrollbar in Classic (7G), its first: a thin grey thumb over a long list that shows as the list opens or moves and then fades away, as on a stock iPod classic. Short: it shows beside the row's name
+  desc: a value of Settings > Appearance > Scrollbar in Classic, its first: a thin grey thumb over a long list that shows as the list opens or moves and then fades away, as on a stock iPod classic. Short: it shows beside the row's name
   user: core
   <source>
     *: "7G"
@@ -22303,7 +22303,7 @@
 </phrase>
 <phrase>
   id: LANG_SCROLLBAR_5G
-  desc: a value of Settings > Appearance > Scrollbar in Classic (7G), its second: Classic's bar, which stays beside a long list, as on a stock 5th-generation iPod. Short: it shows beside the row's name
+  desc: a value of Settings > Appearance > Scrollbar in Classic, its second: a bar that stays beside a long list, as on a stock 5th-generation iPod. Short: it shows beside the row's name
   user: core
   <source>
     *: "5G"
@@ -23087,7 +23087,7 @@
 </phrase>
 <phrase>
   id: LANG_VOLUME_LIMIT_PRESS_SELECT
-  desc: Classic (7G)'s Volume Limit screen, in white under the volume bar, on one line if it fits, as a stock iPod classic says "Press Play to Lock Volume Limit": turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_VOLUME_LIMIT_PROMPT does; the limit as LANG_VOLUME_LIMIT names it. English in title case, as stock's
+  desc: Classic's Volume Limit screen, in white under the volume bar, on one line if it fits, as a stock iPod classic says "Press Play to Lock Volume Limit": turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_VOLUME_LIMIT_PROMPT does; the limit as LANG_VOLUME_LIMIT names it. English in title case, as stock's
   user: core
   <source>
     *: "Press Select to Set Volume Limit"

@@ -60,7 +60,7 @@
 #include "brightness_strip.h"
 #include "brightness_glyphs.h"
 #endif
-#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
+#if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER)
 #include "classic5g_power.h"
 #include "control_center_glyphs.h"
@@ -1798,7 +1798,7 @@ static void page1_7g(int sel)
 static bool look_7g(void)
 {
 #ifdef CC_7G
-    return global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+    return global_settings.ui_theme == UI_THEME_CLASSIC;
 #else
     return false;
 #endif

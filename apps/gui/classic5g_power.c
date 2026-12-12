@@ -51,7 +51,7 @@
 #include "string-extra.h"
 #include "skin_engine/skin_display.h"
 #include "classic5g_power_art.h"
-#ifdef UI_THEME_HAS_CLASSIC_7G
+#ifdef UI_CLASSIC_7G
 #include "language.h"
 #include "classic7g_bar_art.h"
 #include "classic7g_settings_art.h"
@@ -328,7 +328,7 @@ static void bar_battery(int level)
     }
 }
 
-#ifdef UI_THEME_HAS_CLASSIC_7G
+#ifdef UI_CLASSIC_7G
 static fb_data rgb565(unsigned short c)
 {
     return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
@@ -640,8 +640,8 @@ void classic5g_title_bar_start(void)
 void classic5g_title_bar(const char *s, int font)
 {
     const int state = classic5g_title_bar_state();
-#ifdef UI_THEME_HAS_CLASSIC_7G
-    if (global_settings.ui_theme == UI_THEME_CLASSIC_7G)
+#ifdef UI_CLASSIC_7G
+    if (global_settings.ui_theme == UI_THEME_CLASSIC)
     {
         title_bar_7g(s, font, state);
         return;

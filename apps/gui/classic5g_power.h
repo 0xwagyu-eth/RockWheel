@@ -65,7 +65,7 @@ int classic5g_title_bar_state(void);
    light or dark, as Cover Flow keeps the ground it takes then */
 void classic5g_title_bar_start(void);
 
-#ifdef UI_THEME_HAS_CLASSIC_7G
+#ifdef UI_CLASSIC_7G
 /* Classic (7G)'s screens of Settings that stock 2.0.5 draws on a ground of
    their own (Brightness, Volume Limit, About), in either look: the dark
    title bar over rows 0 to CLASSIC7G_SETTINGS_TOP - 1 with title in its

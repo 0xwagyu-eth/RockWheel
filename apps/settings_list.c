@@ -353,13 +353,9 @@ static const int backlight_fade[] = {0,100,200,300,500,1000,2000,3000,5000,10000
 static const char graphic_numeric[] = "graphic,numeric";
 
 /* the Theme setting's values in config.cfg and on the screen, in the order
-   of enum's (ui_theme.h) */
-#ifdef UI_THEME_HAS_CLASSIC_7G
-#define UI_THEME_NAMES "classic,classic 5g,classic 7g,modern,neo,dieter"
-#define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
-                         ID2P(LANG_THEME_CLASSIC_7G), ID2P(LANG_THEME_MODERN), \
-                         ID2P(LANG_THEME_NEO), ID2P(LANG_THEME_DIETER)
-#elif defined(UI_THEME_HAS_CLASSIC_5G)
+   of enum's (ui_theme.h). Classic (7G)'s "classic 7g" reads Classic, which
+   took its look (settings.c cfg_was[]) */
+#if defined(UI_THEME_HAS_CLASSIC_5G)
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
                          ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
@@ -373,10 +369,10 @@ static const char graphic_numeric[] = "graphic,numeric";
 /* Default theme settings */
 #if (((LCD_WIDTH == 320) && (LCD_HEIGHT == 240)) \
      || ((LCD_WIDTH == 220) && (LCD_HEIGHT == 176))) && defined(HAVE_LCD_COLOR)
-/* The stock iPod look: iClassic Square from themes/, which buildzip.pl
+/* The stock iPod look, Classic's: themes/Classic-7G, which buildzip.pl
    installs for this screen size, on the iPod photo's that of
-   themes/iClassic-Square/220x176 */
-#define DEFAULT_THEME_ICLASSIC
+   themes/Classic-7G/220x176 */
+#define DEFAULT_THEME_CLASSIC
 #define DEFAULT_WPSNAME  UI_CLASSIC_SKIN
 #define DEFAULT_SBSNAME  UI_CLASSIC_SKIN
 #define DEFAULT_FMS_NAME UI_CLASSIC_SKIN
@@ -462,11 +458,11 @@ static const char graphic_numeric[] = "graphic,numeric";
 #endif
 #endif /* HAVE_REMOTE_LCD */
 
-#ifdef DEFAULT_THEME_ICLASSIC
+#ifdef DEFAULT_THEME_CLASSIC
 #define DEFAULT_THEME_FOREGROUND UI_CLASSIC_TEXT
 #define DEFAULT_THEME_BACKGROUND UI_CLASSIC_GROUND
-#define DEFAULT_THEME_SELECTOR_START UI_CLASSIC_SELECTOR_START
-#define DEFAULT_THEME_SELECTOR_END UI_CLASSIC_SELECTOR_END
+#define DEFAULT_THEME_SELECTOR_START UI_CLASSIC_7G_SELECTOR_START
+#define DEFAULT_THEME_SELECTOR_END UI_CLASSIC_7G_SELECTOR_END
 #define DEFAULT_THEME_SELECTOR_TEXT UI_CLASSIC_SELECTOR_TEXT
 #define DEFAULT_BACKDROP    UI_CLASSIC_BACKDROP
 #define DEFAULT_STATUSBAR   STATUSBAR_OFF
@@ -568,7 +564,7 @@ static const char graphic_numeric[] = "graphic,numeric";
 # define MAX_FILES_IN_DIR_STEP      50
 #endif
 
-#ifdef DEFAULT_THEME_ICLASSIC
+#ifdef DEFAULT_THEME_CLASSIC
 /* right, 11 px, as a stock 5G's */
 # define SCROLLBAR_DEFAULT SCROLLBAR_RIGHT
 # define SCROLLBAR_WIDTH_DEFAULT 11

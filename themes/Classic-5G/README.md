@@ -45,7 +45,7 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
   wheel a cover, under the same title bar.
 - Settings > Brightness is a stock 5G's: no text, only Now Playing's blue
   bar across the middle between a small sun and a large one.
-- The radio shows Classic's LCD, the frequency large over the dial, under
+- The radio shows iClassic Square's LCD, the frequency large over the dial, under
   the title bar, with the radio's sign at its left while it plays.
 
 ## Settings
@@ -55,7 +55,7 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
   Brightness's bar take the colour, as in Classic.
 - **Cover Colours** puts Now Playing in the cover's colours, each of the
   views Select goes through as well.
-- **Dark Theme** shows its dark look, made as Classic's dark one is: the
+- **Dark Theme** shows its dark look, made as iClassic Square's dark one is: the
   lists in Classic Dark's colours on its near-black ground, the title bar in
   dark greys with its signs light and the battery's and the play sign's
   colours kept, and Now Playing, its views, Brightness, Cover Flow and the
@@ -77,8 +77,9 @@ An iPod 5G with Apple's firmware 1.3, as close as RockWheel's screens allow:
 
 The photo's 220x176 screen has skins of its own, in `220x176/.rockbox`. The
 title bar, its signs and Now Playing's progress bar are the Video's, not
-scaled, as Classic's are there; the shuffle and repeat signs are Classic's
-smaller ones. The radio's LCD is Classic's there, under the taller title bar.
+scaled, as iClassic Square's are there; the shuffle and repeat signs are
+iClassic Square's smaller ones. The radio's LCD is iClassic Square's there,
+under the taller title bar.
 Select in Now Playing goes through the Video's views, in the same order and
 with the same speakers, tortoise, hare, diamond and stars: the cover at
 140 px, and the lyrics in Inter SemiBold 15 under the song's name in Bold 14.
@@ -86,7 +87,8 @@ The lists are in RockWheel Sans Bold 14, eight rows of 19 px; rows of two
 lines are 38 px. Now Playing's cover is 70 px. RockWheel Sans has no smaller
 sizes and no Regular of that size yet, so the second lines, the hints and an
 album's artist and counts take Inter there, and its songs' numbers and
-lengths Bold. The USB and charging screens are Classic's, and Cover Flow
+lengths Bold. The USB and charging screens are the ones Classic had before
+it took Classic (7G)'s look, and Cover Flow
 moves as in the other themes. Cover Beside Menu is not in the list, as there
 is no pane.
 

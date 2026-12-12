@@ -1355,13 +1355,13 @@ struct user_settings
        every screen once its name has shown 2 s; Off at first, as stock */
     bool time_in_title;
     /* Settings > Appearance > Scrollbar in a theme whose thumb fades
-       (UI_METRIC_SCROLLBAR_FADE), Classic (7G)'s: the kind of its bar, the
-       thumb that fades (7G, at first) or Classic's that stays (5G); with
+       (UI_METRIC_SCROLLBAR_FADE), Classic's: the kind of its bar, the
+       thumb that fades (7G, at first) or its table's that stays (5G); with
        list_scrollbar off, none. Its row's value (scrollbar_row) is made of
        the two as Appearance lists it, and not saved */
     int scrollbar_look;
     int scrollbar_row;
-    /* Classic (7G)'s Angled Cover (ui_theme.own_angled_cover), on at first
+    /* Classic's Angled Cover (ui_theme.own_angled_cover), on at first
        as a stock iPod classic turns the cover; angled_cover the others' */
     bool angled_cover_7g;
     /* Settings > Listening History > Listening History: each play logged in

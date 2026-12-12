@@ -1372,11 +1372,10 @@ static void draw_value_row(struct list_putlineinfo_t *info)
 }
 
 /* a share's bar in the theme's accent, its values' colour (accent()); in
-   Classic and Classic (5G) the user's colour (Settings > Theme > Colour)
-   as their selection has it, its darker end on the light ground and its
-   lighter on the dark one: Classic's values' colour too, while Classic
-   (5G)'s values are black, as a stock 5G's. Classic (7G)'s values are in
-   the user's colour themselves (accent_own) */
+   Classic (5G) the user's colour (Settings > Theme > Colour) as its
+   selection has it, its darker end on the light ground and its lighter on
+   the dark one, while its values are black, as a stock 5G's. Classic's
+   values are in the user's colour themselves (accent_own) */
 static unsigned share_colour(void)
 {
     if (ui_theme_classic_colour() && !ui_theme_current()->accent_own)

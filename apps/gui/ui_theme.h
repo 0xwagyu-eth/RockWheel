@@ -57,12 +57,17 @@
    each theme's table (ui_theme.c, line.c, cover_caution.c) and a value of
    the Theme setting (settings_list.c) */
 #define UI_THEME_HAS_CLASSIC_5G
-/* Classic (7G), a stock iPod classic's look with firmware 2.0.5 in
-   Classic's Inter (themes/tools/make_classic7g_theme.py), on either
-   screen: an entry in each theme's table (ui_theme.c, line.c,
-   cover_caution.c) and a value of the Theme setting (settings_list.c). A
-   firmware without it reads Classic for it */
-#define UI_THEME_HAS_CLASSIC_7G
+#ifdef HAVE_LCD_COLOR
+/* Classic is a stock iPod classic's look with firmware 2.0.5 in Inter, on
+   either screen (themes/tools/make_classic7g_theme.py): the look Settings
+   called Classic (7G) until it took Classic's place, whose code, files and
+   comments keep its name (classic7g_*, themes/Classic-7G, "Classic (7G)").
+   The iClassic Square skins Classic had are no longer installed. A
+   config.cfg's "classic 7g" reads Classic (settings.c cfg_was[]). The iPod
+   4G's Classic, without skins for its screen, keeps the entry it had in
+   ui_theme.c's table */
+#define UI_CLASSIC_7G
+#endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
    plugins read, has their numbers, config.cfg their names */
@@ -70,9 +75,6 @@ enum {
     UI_THEME_CLASSIC,
 #ifdef UI_THEME_HAS_CLASSIC_5G
     UI_THEME_CLASSIC_5G,
-#endif
-#ifdef UI_THEME_HAS_CLASSIC_7G
-    UI_THEME_CLASSIC_7G,
 #endif
     UI_THEME_MODERN,
     UI_THEME_NEO,
@@ -82,19 +84,26 @@ enum {
 
 /* Classic's, where a constant is needed: the settings' defaults. Its skins
    and backdrops have the same names on either screen */
-#define UI_CLASSIC_SKIN          "iClassic-Square"
+#define UI_CLASSIC_SKIN          "Classic-7G"
 #define UI_CLASSIC_SKIN_DARK     UI_CLASSIC_SKIN "-Dark"
 #ifdef UI_220X176
 #define UI_CLASSIC_FONT          "17-Inter-Bold"
 #else
 #define UI_CLASSIC_FONT          "24-Inter-Bold"
 #endif
-#define UI_CLASSIC_BACKDROP      BACKDROP_DIR "/iClassic_bd.bmp"
-#define UI_CLASSIC_BACKDROP_DARK BACKDROP_DIR "/iClassic_bd_dark.bmp"
+#define UI_CLASSIC_BACKDROP      BACKDROP_DIR "/Classic7G_bd.bmp"
+#define UI_CLASSIC_BACKDROP_DARK BACKDROP_DIR "/Classic7G_bd_dark.bmp"
 #define UI_CLASSIC_TEXT          LCD_RGBPACK(0x00, 0x00, 0x00)
 #define UI_CLASSIC_GROUND        LCD_RGBPACK(0xff, 0xff, 0xff)
-/* the selected row's gradient, a stock 5G's: from the row under its top
-   line, which is the dark end (line.c selection_gradient()), to its foot */
+/* Classic's selected row in its light look, a stock iPod classic's, between
+   its two lines (ui_theme.c CLASSIC7G_LOOK) */
+#define UI_CLASSIC_7G_SELECTOR_START LCD_RGBPACK(0x08, 0xa6, 0xe7)
+#define UI_CLASSIC_7G_SELECTOR_END   LCD_RGBPACK(0x00, 0x65, 0xd6)
+/* the selected row's gradient, a stock 5G's, which Classic had before it
+   took Classic (7G)'s look: Classic (5G)'s, the iPod 4G's Classic's; its
+   start also the light the dark caret's tone is measured against
+   (ui_theme.c ui_theme_dark_caret()). From the row under its top line,
+   which is the dark end (line.c selection_gradient()), to its foot */
 #define UI_CLASSIC_SELECTOR_START LCD_RGBPACK(0x5a, 0x9a, 0xef)
 #define UI_CLASSIC_SELECTOR_END  LCD_RGBPACK(0x29, 0x69, 0xd6)
 #define UI_CLASSIC_SELECTOR_TEXT LCD_RGBPACK(0xff, 0xff, 0xff)
@@ -415,29 +424,29 @@ enum ui_metric {
     /* 1: a gradient selection between two lines, as a stock iPod
        classic's: its top row in UI_COLOUR_SELECTOR_TOP_LINE, its last in
        UI_COLOUR_SELECTOR_FOOT_LINE, the gradient on the rows between
-       (line.c selection_gradient()): Classic (7G)'s; 0 as Classic's, its
+       (line.c selection_gradient()): Classic's; 0 as Classic (5G)'s, its
        top row the gradient's dark end, none at its foot */
     UI_METRIC_SELECTION_LINES,
     /* 1: the main menu's pane shows the skin's cover at the skin's size
        alone: none of the pane's crisp cover's memory nor Moving Cover's
        frames are taken (menu_cover.c), and Display has no Moving Cover row:
        every theme's with the pane, whose Now Playing pane has the skin's
-       cover as Classic (7G)'s, a small one on the 320x240 screen, one 110 px
+       cover as Classic's, a small one on the 320x240 screen, one 110 px
        across the pane's top on the iPod photo */
     UI_METRIC_PANE_PLAIN_COVER,
     /* 1: the capsule a stock iPod classic's thumb over the rows, which keep
        their width: 1 px from the list's end, at least 38 px, its ends round;
        it shows as a list opens or its selection moves, stays 0.42 s, then
-       fades away in 0.45 s, and none beside a pane (list.c): Classic
-       (7G)'s, whose Scrollbar row has kinds (scrollbar_look); with its 5G
-       kind the theme reads 0 for this and the capsule, and has Classic's
-       bar. 0 the capsule stays */
+       fades away in 0.45 s, and none beside a pane (list.c): Classic's,
+       whose Scrollbar row has kinds (scrollbar_look); with its 5G kind the
+       theme reads 0 for this and the capsule, and has its table's bar. 0
+       the capsule stays */
     UI_METRIC_SCROLLBAR_FADE,
     /* 1: the radio's screen as a stock iPod classic's (radio_skin.c):
        "MHz" closer to the digits, a mirrored reflection of both under them
        with a faint shadow at their foot, and the dial a tick each MHz on a
        dotted line, numbered under it, the needle the dial's whole height:
-       Classic (7G)'s; 0 RockWheel's */
+       Classic's; 0 RockWheel's */
     UI_METRIC_RADIO_7G,
     /* 1: Now Playing's lines that scroll (the skin's %s) scroll as a stock
        5G's title with 1.3: forward, the text again 27 px after its end, 4 px
@@ -447,7 +456,7 @@ enum ui_metric {
     /* 1: the band of hints as a stock iPod classic's Settings pane: its
        slate down the band's rows, the list's shadow over its top
        (classic7g_hint_art.h), the text in UI_COLOUR_HINT_TEXT and each line
-       centred (list.c list_draw_hint()): Classic (7G)'s, the same in both
+       centred (list.c list_draw_hint()): Classic's, the same in both
        looks. 0 the band in UI_COLOUR_HINT_BAND, its lines from
        UI_METRIC_HINT_X */
     UI_METRIC_HINT_PANE,
@@ -603,8 +612,8 @@ struct ui_theme {
     /* a slide between a list beside the pane and one of the whole width
        splits there as a stock iPod classic's (transition.c) */
     bool split_slide;
-    /* Classic's Colour on the theme's own blues, by look, not on Classic's
-       selection (ui_theme.c accent_update()): Classic (7G)'s */
+    /* Classic's Colour on the theme's own blues, by look, not on Classic
+       (5G)'s selection (ui_theme.c accent_update()): Classic's */
     bool accent_own;
     const char *font[UI_FONT_COUNT]; /* files, with their folder */
     short metric[UI_METRIC_COUNT];
@@ -612,13 +621,13 @@ struct ui_theme {
 };
 
 const struct ui_theme *ui_theme_current(void);
-/* the theme is a stock iPod's look, Classic, Classic (5G) or Classic (7G),
-   which share what isn't in the table: All Songs' sections and their
-   names' ground, the equalizer's layout, and the screens of About, the
-   volume's limit, the brightness and the power */
+/* the theme is a stock iPod's look, Classic or Classic (5G), which share
+   what isn't in the table: All Songs' sections and their names' ground,
+   the equalizer's layout, and the screens of About, the volume's limit,
+   the brightness and the power */
 bool ui_theme_classic_family(void);
-/* the theme takes Classic's Colour row and its colours: Classic, Classic
-   (5G), and Classic (7G) on its own blues (accent_own) */
+/* the theme takes Classic's Colour row and its colours: Classic (5G), and
+   Classic on its own blues (accent_own) */
 bool ui_theme_classic_colour(void);
 /* the rows of the status line with its hairline, as the theme's backdrop
    has them, which a group's name's bar takes its ground from in the
@@ -693,21 +702,19 @@ bool ui_theme_multicolor(void);
    be drawn again whole: nothing is loaded */
 void ui_theme_set_accent(int colour);
 /* that colour as a mark beside its name in the list of them, by quarters as
-   ui_theme_colour_swatch(): the middle of its selection, in Classic (7G)
-   its own selection's in the look shown */
+   ui_theme_colour_swatch(): the middle of its selection, in Classic its
+   own selection's in the look shown */
 unsigned ui_theme_accent_swatch(int colour, int quarter);
 /* Whether the theme is in a colour of Classic's other than its own blue:
    the pictures of its skins that take it (%xA, Now Playing's bar and the
    status line's play glyph) are drawn in it, by ui_theme_accent() */
 bool ui_theme_accent_shown(void);
 /* A setting's value beside its name (menu_value_colour()), in the theme's
-   colour: in Classic that of its light look's selection, the darker end on
-   the light ground and the lighter on the dark one (#2969D6 and #5A9AEF in
-   Classic's blue, as Multicolor has in Settings; the dark look's selection
-   is calmer); in Classic (5G) black, as a stock
-   5G's; Dieter's signal colour; in Classic (7G) a stock classic's blue in
-   Classic's colour (UI_COLOUR_ACCENT, accent_update()), and in Modern and
-   Neo, UI_COLOUR_ACCENT: Modern's pink and the tint of Neo's tone */
+   colour: in Classic a stock classic's blue in its Colour (UI_COLOUR_ACCENT,
+   accent_update()); in Classic (5G) black, as a stock 5G's; Dieter's
+   signal colour; and in Modern and Neo, UI_COLOUR_ACCENT: Modern's pink
+   and the tint of Neo's tone. The iPod 4G's Classic its look's value
+   colour (UI_COLOUR_VALUE) */
 unsigned ui_theme_settings_value(void);
 /* Search's caret in a dark look of the Classic family or Neo, on its field
    (music_search.c draw_field()): the selection's darker end hardly shows
@@ -723,8 +730,8 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 /* the setting changed: the screen is to be drawn again whole, the skins
    choosing their pictures by it */
 void ui_theme_signal_changed(void);
-/* A colour of such a picture in Classic's colour (in Classic (7G) as its
-   own blues take it), or as it is if it isn't of the blue family; with
+/* A colour of such a picture in Classic's colour (in Classic as its own
+   blues take it), or as it is if it isn't of the blue family; with
    status, in the status line, a pale tint too, which is the status line's
    own and stays */
 unsigned ui_theme_accent(unsigned colour, bool status);

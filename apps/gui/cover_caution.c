@@ -87,30 +87,24 @@ struct look {
 };
 
 static const struct look looks[UI_THEME_COUNT] = {
+    /* Classic's, Classic (7G)'s look (ui_theme.h UI_CLASSIC_7G): the pane's
+       lines in the 14 px Bold its skin loads, on its ground as the backdrop
+       has it */
     [UI_THEME_CLASSIC] = {
         "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
-        NULL, { "npnote", NULL }, "14-Inter-SemiBold",
+        NULL, { "npnote", NULL }, "14-Inter-Bold",
         { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
-        MARK_CLASSIC_HEADER, 0, 0, true, false },
+        MARK_CLASSIC_HEADER, 0, 0, true, true },
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* Classic's as yet */
+    /* as Classic's were before it took Classic (7G)'s look, but the pane's
+       viewports */
     [UI_THEME_CLASSIC_5G] = {
         "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
         NULL, { "normal", "stopped" }, "14-Inter-SemiBold",
         { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
         { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
         MARK_CLASSIC_HEADER, 0, 0, true, false },
-#endif
-#ifdef UI_THEME_HAS_CLASSIC_7G
-    /* Classic's as yet, but the pane's: its lines in the 14 px Bold its
-       skin loads, on its ground as the backdrop has it */
-    [UI_THEME_CLASSIC_7G] = {
-        "info", "12-Inter-SemiBold", { LCD_WHITE, LCD_WHITE }, 12, 41, 136,
-        NULL, { "npnote", NULL }, "14-Inter-Bold",
-        { LCD_WHITE, LCD_WHITE }, 160, 154, 57, { 160, 161, 162, 319 },
-        { NULL, NULL, 0, 0 }, MARK_CLASSIC_PANE, MARK_CLASSIC_ROW,
-        MARK_CLASSIC_HEADER, 0, 0, true, true },
 #endif
     [UI_THEME_MODERN] = {
         "noart", "14-Inter-Medium",

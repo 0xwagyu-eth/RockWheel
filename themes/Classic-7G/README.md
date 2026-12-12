@@ -1,7 +1,11 @@
-# Classic (7G)
+# Classic
 
-Classic (7G) is one of RockWheel's themes, with Classic, Classic (5G),
-Modern, Neo and Dieter. It is chosen under Settings > Appearance > Theme.
+Classic is the theme RockWheel starts with, one of its themes with Classic
+(5G), Modern, Neo and Dieter. It is chosen under Settings > Appearance >
+Theme. Settings called it Classic (7G) until it took the place of the
+Classic that was iClassic Square (`../iClassic-Square`), which is no longer
+installed. Its folder, its files and scripts, and the firmware's code for it
+keep the name Classic (7G) had: `Classic-7G`, `classic7g_*`.
 
 These skins run only on RockWheel's firmware: they use skin tags, theme
 metrics and settings that stock Rockbox doesn't have.
@@ -9,7 +13,7 @@ metrics and settings that stock Rockbox doesn't have.
 ## What it looks like
 
 An iPod classic with Apple's firmware 2.0.5, as close as RockWheel's screens
-allow, in Classic's fonts (Inter):
+allow, in Inter, iClassic Square's fonts:
 
 - The title bar: 20 rows of a light grey gradient over a dark line, the
   screen's name at the left, the play or pause sign and the battery at the
@@ -69,7 +73,7 @@ allow, in Classic's fonts (Inter):
   themes it only switches the main menu's clock.
 - **Scrollbar** (Settings > Appearance): in this theme one row of three
   values: **7G**, the stock thin thumb that fades (the first value); **5G**,
-  Classic's bar; **Off**, shared with the other themes.
+  a bar that stays, iClassic Square's; **Off**, shared with the other themes.
 - **Angled Cover** turns Now Playing's cover as stock's; this theme has its own,
   on at first.
 - **Battery Percentage** shows the level left of the battery.
@@ -78,53 +82,58 @@ allow, in Classic's fonts (Inter):
   light on #121214 with stock's blue selection, Now Playing and Cover Flow on
   the dark ground, the radio's ground dimmed. The main menu's pane and
   the USB screens are the same in both, as they are dark already.
-- **Colour** is Classic's, with its colours (Blue, stock's, at first): the
-  selection with its two lines, a setting's value and Now Playing's pictures
-  in blue (its bar, the scrubber's knob, the stars, the play sign) take the
-  colour chosen, and Multicolor gives Music, Podcasts and Audiobooks their
-  own, as in Classic. Each of the theme's blues takes the colour's hue and
-  saturation by Classic's rule, at its own light times the colour's
-  lightness in Classic, so the selection keeps stock's light top over its
-  deep foot; a value on the light ground reads 3 to 1 at least
+- **Colour**, with its colours (Blue, stock's, at first): the selection with
+  its two lines, a setting's value and Now Playing's pictures in blue (its
+  bar, the scrubber's knob, the stars, the play sign) take the colour
+  chosen, and Multicolor gives Music, Podcasts and Audiobooks their own, as
+  in Classic (5G). Each of the theme's blues takes the colour's hue and
+  saturation by Classic (5G)'s rule, at its own light times the colour's
+  lightness in Classic (5G), so the selection keeps stock's light top over
+  its deep foot; a value on the light ground reads 3 to 1 at least
   (`apps/gui/ui_theme.c`, `accent_own`). Moving Cover is not in the list:
   the pane's cover stands still as stock's.
 
 ## On the iPod photo
 
-On the iPod photo's 220x176 screen Classic (7G) has its own skins and
-pictures, in `220x176/.rockbox`, which `tools/buildzip.pl` installs there.
-They are this theme laid out by the rules Classic's photo version follows,
+On the iPod photo's 220x176 screen Classic has its own skins and pictures,
+in `220x176/.rockbox`, which `tools/buildzip.pl` installs there. They are
+this theme laid out by the rules iClassic Square's photo version follows,
 the Video's measures at 11/15:
 
 - The title bar has 16 rows: 15 of the Video's gradient rows, taken evenly,
   over its line. Its signs, the battery and the lock are the Video's at
   their size; the name is in Inter Bold 14 and Battery Percentage in
   SemiBold 12. On a screen whose bar is beside the pane, the level takes the
-  play sign's place, as in Classic's.
-- Lists in Inter Bold 17, as Classic's there, in rows of 20 px, eight of them
-  under the bar; rows of two lines 32 px, the second line in Medium 14. The
-  chevron, a setting's value (Medium 14), the thumb of 3 px that fades and
-  the hints in SemiBold 14 on the Settings pane's slate keep their places
-  in the row at 11/15.
+  play sign's place, as in iClassic Square's.
+- Lists in Inter Bold 17, as iClassic Square's there, in rows of 20 px,
+  eight of them under the bar; rows of two lines 32 px, the second line in
+  Medium 14. The chevron, a setting's value (Medium 14), the thumb of 3 px
+  that fades and the hints in SemiBold 14 on the Settings pane's slate keep
+  their places in the row at 11/15.
 - The main menu's pane is 110 px from column 110. Its pictures are the
-  Video's at 11/15, as Classic's are there (`make_pane_art_220x176.py`), the
-  Extras clock's numerals drawn again at this size and the hands where the
-  firmware puts them on this screen.
-- Now Playing is Classic's there with this theme's title bar and bar: the
-  cover of 96 px turned as the Video's, its reflection, the title, artist,
-  album and count beside it, and the bar under them; the views slide as the
-  Video's. Cover Flow is Classic (5G)'s there, stock's motion under the
-  skin's title bar.
-- Brightness, Volume Limit and About are Classic's there, as their stock
-  screens are drawn for the Video's rows. The USB screens are as on the
-  Video, at this screen's size: Classic's disc, on which the sync arrows
-  turn while the computer copies, and "OK to Disconnect" with the stock bar
-  after an eject with the cable still in. The photo has no tuner, so no
-  radio; the set still has its `.fms`, as Classic's and Classic (5G)'s photo
-  sets have.
+  Video's at 11/15, as iClassic Square's are there
+  (`make_pane_art_220x176.py`), the Extras clock's numerals drawn again at
+  this size and the hands where the firmware puts them on this screen.
+- Now Playing is iClassic Square's there with this theme's title bar and
+  bar: the cover of 96 px turned as the Video's, its reflection, the title,
+  artist, album and count beside it, and the bar under them; the views
+  slide as the Video's. Cover Flow is Classic (5G)'s there, stock's motion
+  under the skin's title bar.
+- Brightness, Volume Limit and About are those Classic had there before it
+  took this look, as their stock screens are drawn for the Video's rows.
+  The USB screens are as on the Video, at this screen's size: the disc, on
+  which the sync arrows turn while the computer copies, and "OK to
+  Disconnect" with the stock bar after an eject with the cable still in.
+  The photo has no tuner, so no radio; the set still has its `.fms`, as
+  iClassic Square's and Classic (5G)'s photo sets have.
 
-A firmware from before Classic (7G) came to the iPod photo shows Classic for
-it.
+A config.cfg that names Classic (7G) (`ui theme: classic 7g`) opens Classic,
+with the Colour it names, which applies at once even where Classic (7G) had
+no Colour row before. One of the Classic that was iClassic Square opens this
+theme in its Colour and Dark Theme. Its Angled Cover is this theme's own
+setting (`angled cover 7g`), on at first, so the old choice does not carry
+over, and Cover Flow's card is stock's. A firmware from before shows
+iClassic Square for Classic.
 
 ## How it is built
 
@@ -139,7 +148,7 @@ radio's screen), their pictures in `wps/Classic-7G/` and
 Dark's rule (`make_dark_theme.py`): `Classic-7G-Dark.sbs`, `.wps` and `.fms`,
 the pictures in `wps/Classic-7G-Dark/` and `backdrops/Classic7G_bd_dark.bmp`.
 Then it writes the same for the iPod photo in `220x176/.rockbox`, from the
-Video's pictures it has just made and Classic's photo skins
+Video's pictures it has just made and iClassic Square's photo skins
 (`../iClassic-Square/220x176`).
 Its pictures of the ground under Now Playing's modes and stars are Classic
 Dark's. It also writes five headers the firmware draws from:
@@ -169,19 +178,21 @@ These pictures come from elsewhere:
   the folder holding `ne_110m_land.geojson` and `ne_110m_lakes.geojson` with
   `--natural-earth`. Without it the script keeps the `Extras.bmp` already
   made.
-- The Settings pane's logo is the one of Classic's About Backdrop
+- The Settings pane's logo is the one of iClassic Square's About Backdrop
   (`../iClassic-Square`), moved onto this pane's ground, and so is About's,
   smaller, on About's ground; and the note Now Playing shows where a cover is
-  missing is the one on the tile of Classic's backdrop (`iClassic_bg.bmp`),
-  Classic Dark's in the dark version. Where Classic has other pictures there,
-  run the script again so that this theme has the same ones: it writes
-  `Settings Logo.bmp`, `About Logo.bmp` and `Now Playing.bmp` in both
-  `Classic-7G` and `Classic-7G-Dark`, and the skins, whose logo's place
-  follows the logo's size.
+  missing is the one on the tile of iClassic Square's backdrop
+  (`iClassic_bg.bmp`), Classic Dark's in the dark version. Where iClassic
+  Square has other pictures there, as on a branch whose About Backdrop has
+  a neutral picture rather than Apple's logo, run the script again on that
+  branch so that this theme has the same ones: it writes
+  `Settings Logo.bmp` and `Now Playing.bmp` in both `Classic-7G` and
+  `Classic-7G-Dark` on either screen, `About Logo.bmp` in the Video's, and
+  the skins, whose logo's place follows the logo's size.
 
-The fonts are Classic's Inter ones: 24-Inter-Bold for the lists, Bold 17,
-18 and 14 for the title bar, the times and Battery Percentage, Medium and
-SemiBold for the second lines and the hints, and the radio's own
+The fonts are iClassic Square's Inter ones: 24-Inter-Bold for the lists,
+Bold 17, 18 and 14 for the title bar, the times and Battery Percentage,
+Medium and SemiBold for the second lines and the hints, and the radio's own
 84-Inter-Digits and 35-Inter-Unit. See `../README.md`.
 
 ## What it depends on in the firmware
@@ -190,7 +201,7 @@ Its entry in `ui_themes[]` (`apps/gui/ui_theme.c`), its two looks
 `CLASSIC7G_LOOK` and `CLASSIC7G_LOOK_DARK` (each look's skin, backdrop and
 colours), with the flags
 `own_angled_cover` and `cover_angle` (Now Playing's turn), `accent_own`
-(Classic's Colour on its own blues, `accent_update()`), `pane_slideshow`
+(Colour on its own blues, `accent_update()`), `pane_slideshow`
 (the Music pane's pictures, `apps/gui/skin_engine/menu_slideshow.c`, with
 their index built at Updating Library) and `split_slide` (the slide beside
 the pane, `apps/gui/transition.c`), and these metrics
@@ -213,7 +224,8 @@ The Extras clock's hands are drawn into the viewport labelled `paneclock`
 (`apps/gui/skin_engine/pane_clock.c`). The USB screens take the theme by
 `classic7g_power()` (`apps/gui/classic_power.c`). Its row of glyphs in
 `apps/gui/line.c` takes the chevron from `classic7g_glyphs.h`. The settings'
-values in config.cfg are `ui theme: classic 7g`, `scrollbar look: 7g` or
+values in config.cfg are `ui theme: classic` (and `classic 7g`, its name
+before, read as it: `apps/settings.c` `cfg_was[]`), `scrollbar look: 7g` or
 `5g`, and `angled cover 7g`.
 
 ## Author, credits and licence
@@ -223,16 +235,17 @@ licensed under Creative Commons Attribution-ShareAlike 3.0, or, at your
 choice, under the GNU General Public License, version 2 or later, as the
 other themes' are; the scripts are code, under the GPL.
 
-- Now Playing's skin started from Classic's (`../iClassic-Square`, by
-  Humberto Santana), and these of its pictures are Classic's, copied by the
-  script: the repeat and shuffle signs (Shuffle Songs' and Shuffle Albums'),
-  the speakers and the lock beside the volume's bar, the scrubber's knob and
-  hints, the stars and the ratings, the tortoise, the hare and Normal's mark;
-  in the dark version, Classic Dark's of the same. They are under Creative
-  Commons Attribution-ShareAlike 3.0 alone, as iClassic Square is.
+- Now Playing's skin started from iClassic Square's (`../iClassic-Square`,
+  by Humberto Santana), and these of its pictures are iClassic Square's,
+  copied by the script: the repeat and shuffle signs (Shuffle Songs' and
+  Shuffle Albums'), the speakers and the lock beside the volume's bar, the
+  scrubber's knob and hints, the stars and the ratings, the tortoise, the
+  hare and Normal's mark; in the dark version, Classic Dark's of the same.
+  They are under Creative Commons Attribution-ShareAlike 3.0 alone, as
+  iClassic Square is.
 - The note on Now Playing's tile where a cover is missing, and the Settings
-  pane's and About's logo, are whichever Classic's backdrops have, taken by
-  the script (see above), under the licence of those pictures.
+  pane's and About's logo, are whichever iClassic Square's backdrops have,
+  taken by the script (see above), under the licence of those pictures.
 - Cover Flow's motion follows the description of the stock firmware's Cover
   Flow made for AstraPod: the covers' places, the easing, the timing and the
   reflection.

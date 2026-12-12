@@ -345,6 +345,34 @@ bool copy_filename_setting(char *buf, size_t buflen, const char *input,
     return true;
 }
 
+/* A value a setting no longer has, as a .cfg names it, read as the value
+   that took its place: Classic (7G), whose look Classic took
+   (gui/ui_theme.h UI_CLASSIC_7G); its Colour is a setting of its own
+   (classic colour). Only for a setting that keeps the value itself, not a
+   table's index */
+static const struct {
+    const char *cfg_name;
+    const char *was;
+    int value;
+} cfg_was[] = {
+    { "ui theme", "classic 7g", UI_THEME_CLASSIC },
+};
+
+static bool cfg_was_value(const struct settings_list *setting, int *out,
+                          const char *str)
+{
+    for (size_t i = 0; i < ARRAYLEN(cfg_was); i++)
+    {
+        if (!strcmp(setting->cfg_name, cfg_was[i].cfg_name)
+            && !strcmp(str, cfg_was[i].was))
+        {
+            *out = cfg_was[i].value;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool string_to_cfg(const char *name, char* value, bool *theme_changed)
 {
     const struct settings_list *setting = find_setting_by_cfgname(name);
@@ -398,6 +426,11 @@ bool string_to_cfg(const char *name, char* value, bool *theme_changed)
                     else
                         *v = temp;
                     logf("Val: %d\r\n", *v);
+                }
+                else if (!(flags & F_TABLE_SETTING)
+                         && cfg_was_value(setting, v, value))
+                {
+                    logf("Val: %s = %d\r\n", value, *v);
                 }
                 else if (flags & F_ALLOW_ARBITRARY_VALS)
                 {

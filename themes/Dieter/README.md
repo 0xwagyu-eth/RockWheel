@@ -29,7 +29,7 @@ Quiet and precise, with a little depth:
   row right under the hairline (on 220x176 a lit lip under the hairline, the
   list's first row over both).
 - The main menu's pane is a recess, which shows by the row selected, as
-  Classic (7G)'s: beside Music the albums' pictures one after another,
+  Classic's: beside Music the albums' pictures one after another,
   panning and fading into each other, its wall's shadow over their first
   columns; beside Extras a clock with a printed scale and the date; beside
   Shuffle Songs the shuffle sign in ink with the iPod's name and the number

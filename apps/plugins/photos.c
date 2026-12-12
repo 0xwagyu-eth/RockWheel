@@ -114,7 +114,7 @@
 #define GRID_EMPTY  (DARK_THEME ? LCD_RGBPACK(0x24, 0x24, 0x28) : LCD_RGBPACK(0xe8, 0xe8, 0xe8))
 #define GRID_SELECT LCD_RGBPACK(0xf0, 0xb8, 0x20)
 
-#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(UI_CLASSIC_5G_POWER) \
+#if defined(UI_CLASSIC_7G) && defined(UI_CLASSIC_5G_POWER) \
     && defined(USB_IPOD_IDENTITY)
 /* Classic (7G)'s grid as stock 2.0.5's, in either look: its dark title bar
    (classic7g_photos_bar()) with the shadow under it, its ground, the text's
@@ -1166,7 +1166,7 @@ static void grid_look(void)
     look.stock = false;
     look.theme_bar = theme != UI_THEME_MODERN && theme != UI_THEME_NEO;
 #ifdef STOCK_GRID
-    if (theme == UI_THEME_CLASSIC_7G)
+    if (theme == UI_THEME_CLASSIC)
     {
         look.ground = STOCK_GROUND;
         look.text = STOCK_TEXT;

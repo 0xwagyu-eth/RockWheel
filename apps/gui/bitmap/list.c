@@ -584,7 +584,7 @@ const char *list_line_end(const char *p, int font, int width)
     return hint_line(p, font, width);
 }
 
-#ifdef UI_THEME_HAS_CLASSIC_7G
+#ifdef UI_CLASSIC_7G
 #include "classic7g_hint_art.h"
 /* The band as a stock iPod classic's Settings pane (UI_METRIC_HINT_PANE):
    each row the pane's slate at that row of the screen, the list's shadow
@@ -617,7 +617,7 @@ void list_draw_hint(struct screen *display, struct viewport *band,
     /* the theme's pane; or its own grey, as a group's bar, over the theme's
        backdrop; or, where the band is the ground's and a backdrop is that
        ground, the backdrop */
-#ifdef UI_THEME_HAS_CLASSIC_7G
+#ifdef UI_CLASSIC_7G
     const bool pane = ui_metric(UI_METRIC_HINT_PANE)
                       && display->screen_type == SCREEN_MAIN;
     if (pane)

@@ -218,7 +218,7 @@ static const struct dial_look dial_rockwheel = {
     .needle_dx = -NEEDLE_W / 2, .needle_y = NEEDLE_Y,
 };
 
-#if defined(UI_THEME_HAS_CLASSIC_7G) && LCD_DEPTH == 16 && LCD_HEIGHT >= 240
+#if defined(UI_CLASSIC_7G) && LCD_DEPTH == 16 && LCD_HEIGHT >= 240
 #define RADIO_HAS_7G
 /* A stock iPod classic's (firmware 2.0.5), as the owner's photos show it on
    the band's 36 rows from row 204: a tick each MHz from 88 to 108 for

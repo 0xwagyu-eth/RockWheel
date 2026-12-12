@@ -35,7 +35,7 @@ Neo is calm and airy:
   and ends in an ellipsis if it is wider still. Beside the main menu's pane
   the line holds only the clock and the glyphs.
 - The main menu's list sits beside a pane that starts after a hairline on
-  column 159 and shows by the row selected, as Classic (7G)'s: beside Music
+  column 159 and shows by the row selected, as Classic's: beside Music
   the albums' pictures one after another, panning and fading into each other;
   beside Extras the time in large digits with the date; beside Shuffle Songs
   the shuffle sign with the iPod's name and the number of songs; beside
@@ -356,7 +356,7 @@ The skins also rely on these names, which the firmware looks for:
   gives `%fB` its font;
 - the settings `now playing rating` and `now playing format`, read with
   `%St`;
-- the main menu's pane, Classic (7G)'s on the Video (`UI_METRIC_PANE_PLAIN_COVER`,
+- the main menu's pane, Classic's on the Video (`UI_METRIC_PANE_PLAIN_COVER`,
   `.pane_slideshow` in its entry): `%?LP` and the viewport labelled
   `slideshow`, into which `apps/gui/skin_engine/menu_slideshow.c` draws Music's
   and Photos' pictures, beside Photos' own menu too where it has the pane, on

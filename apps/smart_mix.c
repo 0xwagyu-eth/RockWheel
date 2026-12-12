@@ -3717,7 +3717,7 @@ static int font_of(enum ui_font role)
 }
 
 /* Classic (7G)'s page, as the 7G's Genius Mixes */
-#if defined(UI_THEME_HAS_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
+#if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER) && LCD_WIDTH == 320 && LCD_HEIGHT == 240
 #define SM_PAGE_7G
 
@@ -4038,7 +4038,7 @@ static int page_screen(int *at)
     int page = *at;
     bool own = false;
 #ifdef SM_PAGE_7G
-    own = global_settings.ui_theme == UI_THEME_CLASSIC_7G;
+    own = global_settings.ui_theme == UI_THEME_CLASSIC;
 #endif
     struct viewport vp;
     viewportmanager_theme_enable(SCREEN_MAIN, !own, &vp);

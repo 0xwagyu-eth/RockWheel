@@ -429,8 +429,7 @@ static void make_layout(void)
     const int small = font_find(FONT_DIR "/12-Inter-SemiBold.fnt");
     fonts.axis = small >= 0 ? small : font_of(UI_FONT_SUBLINE);
     fonts.field_label = fonts.label;
-    fonts.field_value = font_of(global_settings.ui_theme == UI_THEME_CLASSIC
-                                ? UI_FONT_HEADER_COUNTS : UI_FONT_MENU_VALUE);
+    fonts.field_value = font_of(UI_FONT_MENU_VALUE);
     const int axis_h = font_get(fonts.axis)->height;
     axis_y = bottom + 4;
     label_y = axis_y + axis_h + 3;

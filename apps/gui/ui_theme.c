@@ -45,10 +45,10 @@
 #define BADGE_LIGHT RGB(0x5a, 0x5d, 0x5a)
 #define BADGE_DARK  RGB(0x8e, 0x8e, 0x93)
 
-/* The selected row's gradient in Classic's and Classic (5G)'s dark looks:
-   the light looks' (UI_CLASSIC_SELECTOR_START and _END) at 80 %, calmer on
-   the dark ground, white on its light end 4.4 to 1 (the owner, 2026-12-06).
-   Classic's dark values keep the light one's start (ui_theme_settings_value()) */
+/* The selected row's gradient in Classic (5G)'s dark look, and the iPod
+   4G's Classic's, as in Classic's before it took Classic (7G)'s look: the
+   light looks' (UI_CLASSIC_SELECTOR_START and _END) at 80 %, calmer on the
+   dark ground, white on its light end 4.4 to 1 (the owner, 2026-12-06) */
 #define CLASSIC_DARK_SELECTOR_START RGB(0x48, 0x7b, 0xbf)
 #define CLASSIC_DARK_SELECTOR_END   RGB(0x21, 0x54, 0xab)
 
@@ -194,11 +194,10 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
     }
 #endif
 
-#ifdef UI_THEME_HAS_CLASSIC_7G
-/* Classic (7G)'s skins and backdrop (themes/Classic-7G, on the iPod photo
-   themes/Classic-7G/220x176) */
-#define CLASSIC7G_SKIN     "Classic-7G"
-#define CLASSIC7G_BACKDROP BACKDROP_DIR "/Classic7G_bd.bmp"
+#ifdef UI_CLASSIC_7G
+/* Classic's skins and backdrops, Classic (7G)'s (themes/Classic-7G, on the
+   iPod photo themes/Classic-7G/220x176): UI_CLASSIC_SKIN and
+   UI_CLASSIC_BACKDROP, and their dark ones */
 
 /* Now Playing's cover turned as firmware 2.0.5 turns it, in its skin's
    space of 136 at (9, 33): the left edge x 9 from y 32.8 to 168.7, the right
@@ -211,12 +210,12 @@ static const struct ui_cover_angle classic7g_angle = {
     .slope = 37,
 };
 
-/* Classic (7G)'s look, a stock iPod classic's colours measured in firmware
-   2.0.5's screens */
+/* Classic's look, Classic (7G)'s, a stock iPod classic's colours measured
+   in firmware 2.0.5's screens */
 #define CLASSIC7G_LOOK \
     {                                                                      \
-        .skin = CLASSIC7G_SKIN,                                            \
-        .backdrop = CLASSIC7G_BACKDROP,                                    \
+        .skin = UI_CLASSIC_SKIN,                                           \
+        .backdrop = UI_CLASSIC_BACKDROP,                                   \
         .colour = {                                                        \
             [UI_COLOUR_TEXT]            = RGB(0x00, 0x00, 0x00),           \
             [UI_COLOUR_GROUND]          = RGB(0xff, 0xff, 0xff),           \
@@ -233,8 +232,8 @@ static const struct ui_cover_angle classic7g_angle = {
             [UI_COLOUR_SEARCH_DIM]      = RGB(0xc8, 0xca, 0xce),           \
             /* the selection between its two lines (line.c                 \
                selection_gradient(), UI_METRIC_SELECTION_LINES) */         \
-            [UI_COLOUR_SELECTOR_START]  = RGB(0x08, 0xa6, 0xe7),           \
-            [UI_COLOUR_SELECTOR_END]    = RGB(0x00, 0x65, 0xd6),           \
+            [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_7G_SELECTOR_START,    \
+            [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_7G_SELECTOR_END,      \
             [UI_COLOUR_SELECTOR_TEXT]   = RGB(0xff, 0xff, 0xff),           \
             [UI_COLOUR_SELECTOR_TOP_LINE]  = RGB(0x94, 0xc7, 0xde),        \
             [UI_COLOUR_SELECTOR_FOOT_LINE] = RGB(0x00, 0x41, 0x84),        \
@@ -269,8 +268,8 @@ static const struct ui_cover_angle classic7g_angle = {
    the dark list as much as the light one's darkens the white one */
 #define CLASSIC7G_LOOK_DARK \
     {                                                                      \
-        .skin = CLASSIC7G_SKIN "-Dark",                                    \
-        .backdrop = BACKDROP_DIR "/Classic7G_bd_dark.bmp",                 \
+        .skin = UI_CLASSIC_SKIN_DARK,                                      \
+        .backdrop = UI_CLASSIC_BACKDROP_DARK,                              \
         .colour = {                                                        \
             [UI_COLOUR_TEXT]            = RGB(0xf2, 0xf2, 0xf6),           \
             [UI_COLOUR_GROUND]          = RGB(UI_CLASSIC_DARK_GROUND_R,    \
@@ -309,448 +308,12 @@ static const struct ui_cover_angle classic7g_angle = {
         .scrollbar_track = { { 0x2a, 0x2d, 0x33 }, { 0x3c, 0x40, 0x48 } }, \
         .initial_opacity = 13,                                             \
     }
-#endif
+#endif /* UI_CLASSIC_7G */
 
 static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
-    [UI_THEME_CLASSIC] = {
-        .look = {
-            {
-                .skin = UI_CLASSIC_SKIN,
-                .backdrop = UI_CLASSIC_BACKDROP,
-                .colour = {
-                    [UI_COLOUR_TEXT]            = RGB(0x00, 0x00, 0x00),
-                    [UI_COLOUR_GROUND]          = RGB(0xff, 0xff, 0xff),
-                    [UI_COLOUR_GROUP_TEXT]      = RGB(0x60, 0x66, 0x70),
-                    [UI_COLOUR_GROUP_BAR]       = RGB(0xe6, 0xe8, 0xec),
-                    [UI_COLOUR_VALUE]           = RGB(0x66, 0x66, 0x66),
-                    [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),
-                    [UI_COLOUR_INITIAL_BOX]     = RGB(0x00, 0x00, 0x00),
-                    /* the scrollbar's, measured on a stock 5G */
-                    [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),
-                    [UI_COLOUR_SEARCH_SECOND]   = RGB(0x66, 0x66, 0x66),
-                    [UI_COLOUR_SEARCH_FIELD]    = RGB(0xe6, 0xe8, 0xec),
-                    [UI_COLOUR_SEARCH_RULE]     = RGB(0xd4, 0xd6, 0xda),
-                    [UI_COLOUR_SEARCH_DIM]      = RGB(0xc8, 0xca, 0xce),
-                    [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_SELECTOR_START,
-                    [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_SELECTOR_END,
-                    [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,
-                    [UI_COLOUR_QUIET]           = RGB(0x66, 0x66, 0x66),
-                    [UI_COLOUR_LEAD]            = RGB(0x66, 0x66, 0x66),
-                    [UI_COLOUR_BITRATE]         = RGB(0x8a, 0x8d, 0x8a),
-                    [UI_COLOUR_HINT_TEXT]       = RGB(0x60, 0x66, 0x70),
-                    [UI_COLOUR_HINT_BAND]       = RGB(0xe6, 0xe8, 0xec),
-                    [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),
-                    [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),
-                    [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),
-                    [UI_COLOUR_NOTE_TOP]        = RGB(0x60, 0x66, 0x70),
-                    [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),
-                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
-                },
-                .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } },
-                .initial_opacity = 11,
-            },
-            {
-                .skin = UI_CLASSIC_SKIN_DARK,
-                .backdrop = UI_CLASSIC_BACKDROP_DARK,
-                .colour = {
-                    [UI_COLOUR_TEXT]            = RGB(0xf2, 0xf2, 0xf6),
-                    [UI_COLOUR_GROUND]          = RGB(UI_CLASSIC_DARK_GROUND_R,
-                                                      UI_CLASSIC_DARK_GROUND_G,
-                                                      UI_CLASSIC_DARK_GROUND_B),
-                    [UI_COLOUR_GROUP_TEXT]      = RGB(0xa0, 0xa6, 0xb0),
-                    [UI_COLOUR_GROUP_BAR]       = RGB(0x2c, 0x2e, 0x33),
-                    [UI_COLOUR_VALUE]           = RGB(0xa0, 0xa2, 0xa8),
-                    [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),
-                    /* lighter than the dark list, over whose black a dark
-                       box didn't show */
-                    [UI_COLOUR_INITIAL_BOX]     = RGB(0x5a, 0x5c, 0x64),
-                    [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),
-                    [UI_COLOUR_SEARCH_SECOND]   = RGB(0xa0, 0xa2, 0xa8),
-                    [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),
-                    [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),
-                    [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),
-                    /* the light look's at 80 %, calmer on the dark ground */
-                    [UI_COLOUR_SELECTOR_START]  = CLASSIC_DARK_SELECTOR_START,
-                    [UI_COLOUR_SELECTOR_END]    = CLASSIC_DARK_SELECTOR_END,
-                    [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,
-                    [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),
-                    [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),
-                    [UI_COLOUR_BITRATE]         = RGB(0x8e, 0x90, 0x94),
-                    [UI_COLOUR_HINT_TEXT]       = RGB(0xa0, 0xa6, 0xb0),
-                    [UI_COLOUR_HINT_BAND]       = RGB(0x2c, 0x2e, 0x33),
-                    [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),
-                    [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),
-                    [UI_COLOUR_COVER_TILE]      = RGB(0x2c, 0x2e, 0x33),
-                    [UI_COLOUR_NOTE_TOP]        = RGB(0xa0, 0xa6, 0xb0),
-                    [UI_COLOUR_NOTE_FOOT]       = RGB(0xa0, 0xa6, 0xb0),
-                    [UI_COLOUR_BADGE]           = BADGE_DARK,
-                },
-                .scrollbar_track = { { 0x2a, 0x2d, 0x33 }, { 0x3c, 0x40, 0x48 } },
-                .initial_opacity = 13,
-            },
-        },
-        .list_font = UI_CLASSIC_FONT,
-        .selector_bevel = true,
-#ifdef UI_220X176
-        /* The iPod photo's: the Video's by its own rules, as the others'
-           are: the list in 17 px Bold in rows of 20, eight of them under
-           the status bar of 16; a row of two lines 32, the name's whole
-           cell over the second line's 14, five of them, with a cover of
-           32 px (LINE_COVER_SIZE) as high as the row: whole rows of either
-           kind in the list's 160 */
-        .cover_colours = true,
-        /* its Music pane the albums' pictures one after another, as the
-           Video's (menu_slideshow.h) */
-        .pane_slideshow = true,
-        .font = {
-            [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
-            [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
-            [UI_FONT_LEAD]          = FONT_DIR "/14-Inter-SemiBold.fnt",
-            [UI_FONT_VALUE]         = FONT_DIR "/14-Inter-Medium.fnt",
-            [UI_FONT_SUBLINE]       = FONT_DIR "/14-Inter-SemiBold.fnt",
-            /* Now Playing's, which its skin loads */
-            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/14-Inter-Bold.fnt",
-            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
-            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
-            [UI_FONT_GROUP]         = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
-            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
-        },
-        .metric = {
-            [UI_METRIC_ROW_HEIGHT]           = 20,
-            [UI_METRIC_TEXT_INSET]           = 4,
-            [UI_METRIC_INITIAL_HEIGHT]       = 64,
-            [UI_METRIC_INITIAL_MARGIN]       = 12,
-            [UI_METRIC_CHEVRON_MARGIN]       = 5,
-            [UI_METRIC_LEAD_GAP]             = 6,
-            [UI_METRIC_VALUE_MARGIN]         = 5,
-            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 16,
-            [UI_METRIC_VALUE_GAP]            = 6,
-            [UI_METRIC_HINT_X]               = 5,
-            [UI_METRIC_HINT_TOP]             = 4,
-            [UI_METRIC_HINT_PITCH]           = 16,
-            /* 32 px: the name's cell of 17 whole, its capitals 4 rows under
-               the row's top, a row under it the second line's 14, its
-               baseline 4 rows over the foot; no letter of either, of any
-               alphabet, reaches into the other's cell */
-            [UI_METRIC_NAME_PART_CUT]        = 0,
-            [UI_METRIC_SUBLINE_GAP]          = 1,
-            [UI_METRIC_NAME_TEXT_DY]         = 0,
-            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
-            /* the cover on columns 0 to 31, the text's cell from 39 */
-            [UI_METRIC_ROW_COVER_GAP]        = 7,
-            /* the pane from the list's end, the list's shadow over it as
-               stock's: in its backdrops, and over all drawn on them */
-            [UI_METRIC_PANE_LEFT]            = 110,
-            [UI_METRIC_PANE_SHADOW]          = 100,
-            /* three rows, 51 px: the cover 44 px, 4 under their top; the
-               texts' three lines 49 px from 2 down */
-            [UI_METRIC_HEADER_COVER_TOP]     = 4,
-            [UI_METRIC_HEADER_COVER_GAP]     = 7,
-            [UI_METRIC_HEADER_TEXT_MARGIN]   = 5,
-            [UI_METRIC_HEADER_NAME_TOP]      = 2,
-            [UI_METRIC_HEADER_NAME_LEADING]  = 1,
-            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
-            [UI_METRIC_HEADER_COUNTS_GAP]    = 1,
-            [UI_METRIC_HEADER_FOOT]          = 2,
-            [UI_METRIC_HEADER_COVER_SIZE]    = 44,
-            [UI_METRIC_CHEVRON_ALL]          = 0,
-            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
-            [UI_METRIC_GROUP_BAR]            = 1,
-            [UI_METRIC_SETTINGS_TWO_LINES]   = 0, /* one line, as the Video's */
-            [UI_METRIC_EXPLICIT_BADGE]       = 1,
-            /* the pane's Now Playing a cover of 110 px over the song's
-               lines, the skin's alone, as the Video's small one: no
-               sharp cover */
-            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
-            /* Cover Flow as the Video's, under the skin's own bar
-               (sb_skin_title_bar()) */
-            [UI_METRIC_COVERFLOW_STOCK]      = 1,
-        },
-#else
-        .cover_colours = true,
-        /* its Music pane the albums' pictures one after another, as
-           Classic (7G)'s (menu_slideshow.h) */
-        .pane_slideshow = true,
-        .font = {
-            [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
-            [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
-            [UI_FONT_LEAD]          = FONT_DIR "/17-Inter-SemiBold.fnt",
-            [UI_FONT_VALUE]         = FONT_DIR "/17-Inter-Medium.fnt",
-            [UI_FONT_SUBLINE]       = FONT_DIR "/14-Inter-SemiBold.fnt",
-            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/17-Inter-Bold.fnt",
-            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
-            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
-            [UI_FONT_GROUP]         = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
-            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
-        },
-        .metric = {
-            [UI_METRIC_ROW_HEIGHT]           = 0,
-            [UI_METRIC_TEXT_INSET]           = UI_CLASSIC_TEXT_INSET,
-            [UI_METRIC_INITIAL_HEIGHT]       = 72,
-            [UI_METRIC_INITIAL_MARGIN]       = 16,
-            [UI_METRIC_CHEVRON_MARGIN]       = 6,
-            [UI_METRIC_LEAD_GAP]             = 8,
-            [UI_METRIC_VALUE_MARGIN]         = 6,
-            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 21,
-            [UI_METRIC_VALUE_GAP]            = 8,
-            [UI_METRIC_HINT_X]               = 6,
-            [UI_METRIC_HINT_TOP]             = 6,
-            [UI_METRIC_HINT_PITCH]           = 21,
-            [UI_METRIC_NAME_PART_CUT]        = 5,
-            [UI_METRIC_SUBLINE_GAP]          = 3,
-            [UI_METRIC_NAME_TEXT_DY]         = 2,
-            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
-            /* the cover on columns 0 to 35, the text's cell from 45 */
-            [UI_METRIC_ROW_COVER_GAP]        = 9,
-            /* the pane from the list's end, the list's shadow over it as
-               stock's: in its backdrops, and over all drawn on them */
-            [UI_METRIC_PANE_LEFT]            = 160,
-            [UI_METRIC_PANE_SHADOW]          = 100,
-            [UI_METRIC_HEADER_COVER_TOP]     = 6,
-            [UI_METRIC_HEADER_COVER_GAP]     = 10,
-            [UI_METRIC_HEADER_TEXT_MARGIN]   = 6,
-            [UI_METRIC_HEADER_NAME_TOP]      = 5,
-            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
-            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
-            [UI_METRIC_HEADER_COUNTS_GAP]    = 2,
-            [UI_METRIC_HEADER_FOOT]          = 6,
-            [UI_METRIC_CHEVRON_ALL]          = 0,
-            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
-            [UI_METRIC_GROUP_BAR]            = 1,
-            [UI_METRIC_EXPLICIT_BADGE]       = 1,
-            /* the pane's Now Playing a small cover, the skin's alone, as
-               Classic (7G)'s: neither the sharp cover nor Moving Cover */
-            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
-            /* Cover Flow as Classic (7G)'s, under the skin's own bar
-               (sb_skin_title_bar()) */
-            [UI_METRIC_COVERFLOW_STOCK]      = 1,
-        },
-#endif /* UI_220X176 */
-        .scrollbar_thumb = {
-            RGB(0x29, 0x51, 0xad), RGB(0x4a, 0x8e, 0xd6),
-            RGB(0xa5, 0xc7, 0xef), RGB(0x94, 0xbe, 0xef),
-            RGB(0x63, 0xa2, 0xe7), RGB(0x6e, 0xac, 0xf7),
-            RGB(0x84, 0xc3, 0xff), RGB(0x9a, 0xdb, 0xff),
-            RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
-        },
-    },
-#ifdef UI_THEME_HAS_CLASSIC_5G
-    /* Classic (5G): a stock 5G's lists with firmware 1.3, in RockWheel
-       Sans; on the Video names, values and sections' names in Bold 18,
-       rows of 24 its cell, the capitals 5 rows under a row's top; second
-       lines in Bold 14, an album's numbers and lengths in Regular 18; the
-       hints in Inter Regular, in lines 20 apart. No pane beside the
-       menus. Now Playing's cover flat, as 1.3's.
-       Classic's colours and selection, the hints' blue apart, a stock 5G's
-       scrollbar (classic5g_scrollbar), and the Colour row's colours made of
-       them (accent_update()). Its dark look Classic Dark's
-       (CLASSIC5G_LOOK_DARK) */
-    [UI_THEME_CLASSIC_5G] = {
-        .look = {
-            CLASSIC5G_LOOK,
-            CLASSIC5G_LOOK_DARK,
-        },
-        .list_font = CLASSIC5G_FONT,
-        .selector_bevel = true,
-        .cover_colours = true,
-        .flat_cover = true,
-        .flat_bar = true,
-#ifdef UI_220X176
-        /* The iPod photo's, as Classic's there: a title bar of 16 rows, the
-           Video's pictures in it as they are, not scaled
-           (themes/Classic-5G/220x176); the list in Bold 14 in rows of 20,
-           eight of them under the bar; a row of two lines 32, five of them.
-           RockWheel Sans has no Regular 14 and no smaller Bold, nor Inter a
-           Regular this small: the values and numbers take Bold 14, the
-           second lines and the album header's lines the nearest Inter files,
-           the hints Classic's there, in a band as wide or wider than
-           Classic's: none cut short where Classic's isn't. The USB and
-           charging screens are Classic's, Cover Flow the Video's */
-        .font = {
-            [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
-            [UI_FONT_LEAD]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_VALUE]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_SUBLINE]       = FONT_DIR "/15-Inter-SemiBold.fnt",
-            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/14-Inter-Bold.fnt",
-            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
-            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_GROUP]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
-        },
-        .metric = {
-            /* rows of 20, as Classic's there: a name's ink from x 5; the
-               capitals 5 rows under a row's top and 5 over its foot */
-            [UI_METRIC_ROW_HEIGHT]           = 20,
-            [UI_METRIC_TEXT_INSET]           = 4,
-            [UI_METRIC_ROW_TEXT_DY]          = -1,
-            /* Quick Scroll's box the Video's at Classic's photo's ratio,
-               its corners too, its letters the same */
-            [UI_METRIC_INITIAL_HEIGHT]       = 73,
-            [UI_METRIC_INITIAL_WIDTH]        = 84,
-            [UI_METRIC_INITIAL_MARGIN]       = 12,
-            [UI_METRIC_INITIAL_RADIUS]       = 13,
-            [UI_METRIC_INITIAL_FLAT]         = 1,
-            [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
-            [UI_METRIC_SELECTION_DITHER]     = 1,
-            [UI_METRIC_ABOUT_LIST]           = 1,
-            [UI_METRIC_CHEVRON_MARGIN]       = 5,
-            [UI_METRIC_LEAD_GAP]             = 6,
-            [UI_METRIC_VALUE_MARGIN]         = 5,
-            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
-            [UI_METRIC_VALUE_GAP]            = 6,
-            /* the hints under a rule across the screen, their first
-               baseline 11 rows under it, the next 16 apart */
-            [UI_METRIC_HINT_X]               = 4,
-            [UI_METRIC_HINT_TOP]             = 1,
-            [UI_METRIC_HINT_PITCH]           = 16,
-            [UI_METRIC_HINT_RULE]            = 2,
-            [UI_METRIC_HINT_WIDE]            = 1,
-            /* 32 px, the cover as high as the row, as Classic's there: the
-               name's part 17 rows, its cell of 19 less 2, its capitals 4
-               rows under the row's top; the second line's cell of 15 right
-               under it, 6 rows between their capitals */
-            [UI_METRIC_NAME_PART_CUT]        = 2,
-            [UI_METRIC_SUBLINE_GAP]          = 0,
-            [UI_METRIC_NAME_TEXT_DY]         = 0,
-            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
-            /* the cover on columns 0 to 31, the text's cell from 39 */
-            [UI_METRIC_ROW_COVER_GAP]        = 7,
-            [UI_METRIC_NO_PANE]              = 1,
-            /* Classic's photo's header, its name in a line */
-            [UI_METRIC_HEADER_COVER_TOP]     = 4,
-            [UI_METRIC_HEADER_COVER_GAP]     = 7,
-            [UI_METRIC_HEADER_TEXT_MARGIN]   = 5,
-            [UI_METRIC_HEADER_NAME_TOP]      = 2,
-            [UI_METRIC_HEADER_NAME_LEADING]  = 1,
-            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
-            [UI_METRIC_HEADER_COUNTS_GAP]    = 1,
-            [UI_METRIC_HEADER_FOOT]          = 2,
-            [UI_METRIC_HEADER_COVER_SIZE]    = 44,
-            [UI_METRIC_HEADER_ONE_LINE]      = 1,
-            [UI_METRIC_VALUES_WITH_NAME]     = 1,
-            [UI_METRIC_CHEVRON_ALL]          = 1,
-            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
-            [UI_METRIC_GROUP_BAR]            = 1,
-            [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
-            [UI_METRIC_EXPLICIT_BADGE]       = 1,
-            [UI_METRIC_NP_MARQUEE]           = 1,
-            /* Now Playing's views as the Video's, in a stock 5G's order and
-               sliding as 1.3's: the bar's strip from the big stars' top
-               row, the pages under the title bar's 16. The lyrics' lines at
-               their font's height (UI_METRIC_LYRICS_PITCH 0) */
-            [UI_METRIC_NP_ORDER_5G]          = 1,
-            [UI_METRIC_NP_SLIDE]             = 1,
-            [UI_METRIC_NP_STRIP_TOP]         = 123,
-            [UI_METRIC_NP_PAGE_TOP]          = 16,
-            /* Cover Flow as the Video's, under the skin's own bar of 16
-               (sb_skin_title_bar()), its album card stock 2.0.5's 3 rows
-               under it; opened with Loading... and closed with a cut, with
-               no pane for the doors */
-            [UI_METRIC_COVERFLOW_STOCK]      = 1,
-        },
-#else
-        .font = {
-            [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_HINT]          = FONT_DIR "/21-Inter-Regular.fnt",
-            [UI_FONT_LEAD]          = FONT_DIR "/24-RockWheel-Sans-Regular.fnt",
-            [UI_FONT_VALUE]         = FONT_DIR "/24-RockWheel-Sans-Regular.fnt",
-            [UI_FONT_SUBLINE]       = FONT_DIR "/19-RockWheel-Sans-Bold.fnt",
-            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/21-RockWheel-Sans-Bold.fnt",
-            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/21-RockWheel-Sans-Bold.fnt",
-            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_GROUP]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
-            [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
-        },
-        .metric = {
-            [UI_METRIC_ROW_HEIGHT]           = 0,
-            /* a name's ink from x 7, as stock's: RockWheel Sans's capitals
-               start a column into their cell */
-            [UI_METRIC_TEXT_INSET]           = 6,
-            [UI_METRIC_ROW_TEXT_DY]          = -1,
-            /* Quick Scroll's box as 1.3's: 95 x 82, its corners of 15, one
-               tone, at x 112 to 206 and y 91 to 172 over the rows */
-            [UI_METRIC_INITIAL_HEIGHT]       = 82,
-            [UI_METRIC_INITIAL_WIDTH]        = 95,
-            [UI_METRIC_INITIAL_MARGIN]       = 16,
-            [UI_METRIC_INITIAL_RADIUS]       = 15,
-            [UI_METRIC_INITIAL_FLAT]         = 1,
-            [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
-            [UI_METRIC_SELECTION_DITHER]     = 1,
-            [UI_METRIC_ABOUT_LIST]           = 1,
-            [UI_METRIC_POWER_5G]             = 1,
-            [UI_METRIC_COVERFLOW_STOCK]      = 1,
-            [UI_METRIC_BRIGHTNESS_5G]        = 1,
-            [UI_METRIC_LYRICS_PITCH]         = 20,
-            [UI_METRIC_NP_ORDER_5G]          = 1,
-            [UI_METRIC_NP_MARQUEE]           = 1,
-            /* Now Playing's views slide as 1.3's: the bar's strip from the
-               big stars' top row, the pages under the title bar's 24 */
-            [UI_METRIC_NP_SLIDE]             = 1,
-            [UI_METRIC_NP_STRIP_TOP]         = 173,
-            [UI_METRIC_NP_PAGE_TOP]          = 24,
-            /* a value or the chevron ending 5 px before the scrollbar, or
-               the screen's edge */
-            [UI_METRIC_CHEVRON_MARGIN]       = 5,
-            [UI_METRIC_LEAD_GAP]             = 8,
-            [UI_METRIC_VALUE_MARGIN]         = 5,
-            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
-            [UI_METRIC_VALUE_GAP]            = 8,
-            /* the hints under a rule across the screen, their first
-               baseline 16 rows under it, the next 20 apart */
-            [UI_METRIC_HINT_X]               = 6,
-            [UI_METRIC_HINT_TOP]             = 1,
-            [UI_METRIC_HINT_PITCH]           = 20,
-            [UI_METRIC_HINT_RULE]            = 2,
-            [UI_METRIC_HINT_WIDE]            = 1,
-            /* rows of two lines 36 px, six on the screen, as its page has
-               them: the name's baseline 15 rows under the row's top, the
-               second line's 31. The name's part 20 rows, to its descenders'
-               foot; the second line's cell from row 17, over the name's
-               part's last rows: only an accent over a capital reaches row
-               19, the descenders' last, and while a name scrolls the second
-               line is drawn again over it (line.c, part_sublines) */
-            [UI_METRIC_NAME_PART_CUT]        = 4,
-            [UI_METRIC_SUBLINE_GAP]          = -3,
-            [UI_METRIC_NAME_TEXT_DY]         = -1,
-            [UI_METRIC_SUBLINE_TOP_DY]       = -3,
-            /* the cover on columns 0 to 35, the text's cell from 45 */
-            [UI_METRIC_ROW_COVER_GAP]        = 9,
-            [UI_METRIC_NO_PANE]              = 1,
-            /* an album's header in three rows, its name in a line: the
-               cover 6 px under their top, the texts' ink from x 75, their
-               baselines 22, 42 and 60 px under it (Bold 18, then Bold 15's
-               cells overlapping a little), cut where their ink would pass
-               x 305 beside the scrollbar (album_header.c leaves its width),
-               x 316 without one */
-            [UI_METRIC_HEADER_COVER_TOP]     = 6,
-            [UI_METRIC_HEADER_COVER_GAP]     = 8,
-            [UI_METRIC_HEADER_TEXT_MARGIN]   = 2,
-            [UI_METRIC_HEADER_NAME_TOP]      = 4,
-            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
-            [UI_METRIC_HEADER_ARTIST_GAP]    = -1,
-            [UI_METRIC_HEADER_COUNTS_GAP]    = -3,
-            [UI_METRIC_HEADER_FOOT]          = 6,
-            [UI_METRIC_HEADER_ONE_LINE]      = 1,
-            [UI_METRIC_VALUES_WITH_NAME]     = 1,
-            [UI_METRIC_CHEVRON_ALL]          = 1,
-            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
-            [UI_METRIC_GROUP_BAR]            = 1,
-            [UI_METRIC_EXPLICIT_BADGE]       = 1,
-        },
-#endif /* UI_220X176 */
-        /* its look's steps' thumb (classic5g_scrollbar), from which a
-           colour's is made (accent_update()) */
-        .scrollbar_thumb = {
-            RGB( 41,  81, 173), RGB( 75, 138, 214), RGB(159, 196, 239),
-            RGB(148, 189, 238), RGB( 93, 158, 231), RGB( 99, 166, 243),
-            RGB(123, 189, 255), RGB(144, 212, 255), RGB(163, 238, 255),
-            RGB( 89, 112, 123),
-        },
-    },
-#endif /* UI_THEME_HAS_CLASSIC_5G */
-#ifdef UI_THEME_HAS_CLASSIC_7G
-    /* Classic (7G): a stock iPod classic's look with firmware 2.0.5 in
+#ifdef UI_CLASSIC_7G
+    /* Classic, Classic (7G) until it took Classic's place (the owner,
+       2026-12-11): a stock iPod classic's look with firmware 2.0.5 in
        Classic's fonts (the owner, 2026-12-04): the title bar of 20 rows,
        the list from y 20 in Classic's Bold rows of 24, a row's second line
        in Medium 12 in stock's grey, the selection between its two lines,
@@ -764,7 +327,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        Cover of its own that is on at first. Its Music pane the albums'
        pictures one after another, as stock's, and its radio's screen as
        stock's. Its dark look by Classic Dark's rule (CLASSIC7G_LOOK_DARK) */
-    [UI_THEME_CLASSIC_7G] = {
+    [UI_THEME_CLASSIC] = {
         .look = {
             CLASSIC7G_LOOK,
             CLASSIC7G_LOOK_DARK,
@@ -778,21 +341,21 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .split_slide = true,
         .accent_own = true,
 #ifdef UI_220X176
-        /* The iPod photo's, as Classic's there and by its rules: the title
-           bar of 16 rows, the Video's marks in it as they are (themes/
-           Classic-7G/220x176); the list in Classic's Bold 17 in rows of 20,
-           eight of them under the bar, a row's second line in Medium 14 in
-           stock's grey, a row of two lines 32 px, five of them; the pane
-           from x 110, the Video's at 11/15, as Classic's; the hints on the
-           pane's slate there. Now Playing Classic's there with this theme's
-           bar and turned cover, sliding as the Video's. No radio (the
-           photo has no tuner, config/ipodcolor.h), so no
+        /* The iPod photo's, by the rules Classic had there before it took
+           Classic (7G)'s look: the title bar of 16 rows, the Video's marks
+           in it as they are (themes/Classic-7G/220x176); the list in Bold
+           17 in rows of 20, eight of them under the bar, a row's second
+           line in Medium 14 in stock's grey, a row of two lines 32 px, five
+           of them; the pane from x 110, the Video's at 11/15; the hints on
+           the pane's slate there. Now Playing iClassic Square's there with
+           this theme's bar and turned cover, sliding as the Video's. No
+           radio (the photo has no tuner, config/ipodcolor.h), so no
            UI_METRIC_RADIO_7G; its .fms, as Classic (5G)'s there, only
-           Classic's under this theme's bar. Settings' own screens Classic's;
-           USB's Classic's with this theme's sync arrows while the computer
-           moves data and its "OK to Disconnect" after an eject, as on the
-           Video (classic7g_power()). Cover Flow under the skin's own bar,
-           as Classic's and Classic (5G)'s there */
+           iClassic Square's under this theme's bar. Settings' own screens
+           as Classic's were there; USB's as Classic's were, with this
+           theme's sync arrows while the computer moves data and its "OK to
+           Disconnect" after an eject, as on the Video (classic7g_power()).
+           Cover Flow under the skin's own bar, as Classic (5G)'s there */
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
             [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
@@ -946,7 +509,374 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
         },
     },
-#endif /* UI_THEME_HAS_CLASSIC_7G */
+#else
+    /* The iPod 4G's Classic, which has no skins for its screen: as it was
+       before Classic took Classic (7G)'s look */
+    [UI_THEME_CLASSIC] = {
+        .look = {
+            {
+                .skin = UI_CLASSIC_SKIN,
+                .backdrop = UI_CLASSIC_BACKDROP,
+                .colour = {
+                    [UI_COLOUR_TEXT]            = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_GROUND]          = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_GROUP_TEXT]      = RGB(0x60, 0x66, 0x70),
+                    [UI_COLOUR_GROUP_BAR]       = RGB(0xe6, 0xe8, 0xec),
+                    [UI_COLOUR_VALUE]           = RGB(0x66, 0x66, 0x66),
+                    [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_INITIAL_BOX]     = RGB(0x00, 0x00, 0x00),
+                    /* the scrollbar's, measured on a stock 5G */
+                    [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),
+                    [UI_COLOUR_SEARCH_SECOND]   = RGB(0x66, 0x66, 0x66),
+                    [UI_COLOUR_SEARCH_FIELD]    = RGB(0xe6, 0xe8, 0xec),
+                    [UI_COLOUR_SEARCH_RULE]     = RGB(0xd4, 0xd6, 0xda),
+                    [UI_COLOUR_SEARCH_DIM]      = RGB(0xc8, 0xca, 0xce),
+                    [UI_COLOUR_SELECTOR_START]  = UI_CLASSIC_SELECTOR_START,
+                    [UI_COLOUR_SELECTOR_END]    = UI_CLASSIC_SELECTOR_END,
+                    [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,
+                    [UI_COLOUR_QUIET]           = RGB(0x66, 0x66, 0x66),
+                    [UI_COLOUR_LEAD]            = RGB(0x66, 0x66, 0x66),
+                    [UI_COLOUR_BITRATE]         = RGB(0x8a, 0x8d, 0x8a),
+                    [UI_COLOUR_HINT_TEXT]       = RGB(0x60, 0x66, 0x70),
+                    [UI_COLOUR_HINT_BAND]       = RGB(0xe6, 0xe8, 0xec),
+                    [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),
+                    [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_COVER_TILE]      = RGB(0xe6, 0xe8, 0xec),
+                    [UI_COLOUR_NOTE_TOP]        = RGB(0x60, 0x66, 0x70),
+                    [UI_COLOUR_NOTE_FOOT]       = RGB(0x60, 0x66, 0x70),
+                    [UI_COLOUR_BADGE]           = BADGE_LIGHT,
+                },
+                .scrollbar_track = { { 0xc6, 0xcf, 0xd6 }, { 0xef, 0xf7, 0xff } },
+                .initial_opacity = 11,
+            },
+            {
+                .skin = UI_CLASSIC_SKIN_DARK,
+                .backdrop = UI_CLASSIC_BACKDROP_DARK,
+                .colour = {
+                    [UI_COLOUR_TEXT]            = RGB(0xf2, 0xf2, 0xf6),
+                    [UI_COLOUR_GROUND]          = RGB(UI_CLASSIC_DARK_GROUND_R,
+                                                      UI_CLASSIC_DARK_GROUND_G,
+                                                      UI_CLASSIC_DARK_GROUND_B),
+                    [UI_COLOUR_GROUP_TEXT]      = RGB(0xa0, 0xa6, 0xb0),
+                    [UI_COLOUR_GROUP_BAR]       = RGB(0x2c, 0x2e, 0x33),
+                    [UI_COLOUR_VALUE]           = RGB(0xa0, 0xa2, 0xa8),
+                    [UI_COLOUR_VALUE_SELECTED]  = RGB(0xff, 0xff, 0xff),
+                    /* lighter than the dark list, over whose black a dark
+                       box didn't show */
+                    [UI_COLOUR_INITIAL_BOX]     = RGB(0x5a, 0x5c, 0x64),
+                    [UI_COLOUR_SCROLLBAR_EDGE]  = RGB(0x5a, 0x61, 0x63),
+                    [UI_COLOUR_SEARCH_SECOND]   = RGB(0xa0, 0xa2, 0xa8),
+                    [UI_COLOUR_SEARCH_FIELD]    = RGB(0x2c, 0x2e, 0x33),
+                    [UI_COLOUR_SEARCH_RULE]     = RGB(0x3a, 0x3c, 0x42),
+                    [UI_COLOUR_SEARCH_DIM]      = RGB(0x4a, 0x4c, 0x52),
+                    /* the light look's at 80 %, calmer on the dark ground */
+                    [UI_COLOUR_SELECTOR_START]  = CLASSIC_DARK_SELECTOR_START,
+                    [UI_COLOUR_SELECTOR_END]    = CLASSIC_DARK_SELECTOR_END,
+                    [UI_COLOUR_SELECTOR_TEXT]   = UI_CLASSIC_SELECTOR_TEXT,
+                    [UI_COLOUR_QUIET]           = RGB(0xa0, 0xa2, 0xa8),
+                    [UI_COLOUR_LEAD]            = RGB(0xa0, 0xa2, 0xa8),
+                    [UI_COLOUR_BITRATE]         = RGB(0x8e, 0x90, 0x94),
+                    [UI_COLOUR_HINT_TEXT]       = RGB(0xa0, 0xa6, 0xb0),
+                    [UI_COLOUR_HINT_BAND]       = RGB(0x2c, 0x2e, 0x33),
+                    [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x5a, 0x61, 0x63),
+                    [UI_COLOUR_INITIAL_TEXT]    = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_COVER_TILE]      = RGB(0x2c, 0x2e, 0x33),
+                    [UI_COLOUR_NOTE_TOP]        = RGB(0xa0, 0xa6, 0xb0),
+                    [UI_COLOUR_NOTE_FOOT]       = RGB(0xa0, 0xa6, 0xb0),
+                    [UI_COLOUR_BADGE]           = BADGE_DARK,
+                },
+                .scrollbar_track = { { 0x2a, 0x2d, 0x33 }, { 0x3c, 0x40, 0x48 } },
+                .initial_opacity = 13,
+            },
+        },
+        .list_font = UI_CLASSIC_FONT,
+        .selector_bevel = true,
+        .cover_colours = true,
+        /* its Music pane the albums' pictures one after another, as the
+           colour iPods' Classic's (menu_slideshow.h) */
+        .pane_slideshow = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/18-Inter-SemiBold.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/17-Inter-SemiBold.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/17-Inter-Medium.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/14-Inter-SemiBold.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/17-Inter-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" UI_CLASSIC_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_HEIGHT]           = 0,
+            [UI_METRIC_TEXT_INSET]           = UI_CLASSIC_TEXT_INSET,
+            [UI_METRIC_INITIAL_HEIGHT]       = 72,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            [UI_METRIC_CHEVRON_MARGIN]       = 6,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 6,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 21,
+            [UI_METRIC_VALUE_GAP]            = 8,
+            [UI_METRIC_HINT_X]               = 6,
+            [UI_METRIC_HINT_TOP]             = 6,
+            [UI_METRIC_HINT_PITCH]           = 21,
+            [UI_METRIC_NAME_PART_CUT]        = 5,
+            [UI_METRIC_SUBLINE_GAP]          = 3,
+            [UI_METRIC_NAME_TEXT_DY]         = 2,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            /* the cover on columns 0 to 35, the text's cell from 45 */
+            [UI_METRIC_ROW_COVER_GAP]        = 9,
+            /* the pane from the list's end, the list's shadow over it as
+               stock's: in its backdrops, and over all drawn on them */
+            [UI_METRIC_PANE_LEFT]            = 160,
+            [UI_METRIC_PANE_SHADOW]          = 100,
+            [UI_METRIC_HEADER_COVER_TOP]     = 6,
+            [UI_METRIC_HEADER_COVER_GAP]     = 10,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 6,
+            [UI_METRIC_HEADER_NAME_TOP]      = 5,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 2,
+            [UI_METRIC_HEADER_FOOT]          = 6,
+            [UI_METRIC_CHEVRON_ALL]          = 0,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            /* the pane's Now Playing a small cover, the skin's alone, as
+               the colour iPods' Classic's: neither the sharp cover nor
+               Moving Cover */
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            /* Cover Flow as the colour iPods' Classic's, under the skin's
+               own bar (sb_skin_title_bar()) */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+        },
+        .scrollbar_thumb = {
+            RGB(0x29, 0x51, 0xad), RGB(0x4a, 0x8e, 0xd6),
+            RGB(0xa5, 0xc7, 0xef), RGB(0x94, 0xbe, 0xef),
+            RGB(0x63, 0xa2, 0xe7), RGB(0x6e, 0xac, 0xf7),
+            RGB(0x84, 0xc3, 0xff), RGB(0x9a, 0xdb, 0xff),
+            RGB(0xad, 0xf4, 0xff), RGB(0x5a, 0x71, 0x7b),
+        },
+    },
+#endif /* UI_CLASSIC_7G */
+#ifdef UI_THEME_HAS_CLASSIC_5G
+    /* Classic (5G): a stock 5G's lists with firmware 1.3, in RockWheel
+       Sans; on the Video names, values and sections' names in Bold 18,
+       rows of 24 its cell, the capitals 5 rows under a row's top; second
+       lines in Bold 14, an album's numbers and lengths in Regular 18; the
+       hints in Inter Regular, in lines 20 apart. No pane beside the
+       menus. Now Playing's cover flat, as 1.3's.
+       The old Classic's colours and selection (iClassic Square's, before
+       Classic took Classic (7G)'s look), the hints' blue apart, a stock
+       5G's scrollbar (classic5g_scrollbar), and the Colour row's colours
+       made of them (accent_update()). Its dark look Classic Dark's
+       (CLASSIC5G_LOOK_DARK) */
+    [UI_THEME_CLASSIC_5G] = {
+        .look = {
+            CLASSIC5G_LOOK,
+            CLASSIC5G_LOOK_DARK,
+        },
+        .list_font = CLASSIC5G_FONT,
+        .selector_bevel = true,
+        .cover_colours = true,
+        .flat_cover = true,
+        .flat_bar = true,
+#ifdef UI_220X176
+        /* The iPod photo's, as the old Classic's there: a title bar of 16
+           rows, the
+           Video's pictures in it as they are, not scaled
+           (themes/Classic-5G/220x176); the list in Bold 14 in rows of 20,
+           eight of them under the bar; a row of two lines 32, five of them.
+           RockWheel Sans has no Regular 14 and no smaller Bold, nor Inter a
+           Regular this small: the values and numbers take Bold 14, the
+           second lines and the album header's lines the nearest Inter files,
+           the hints the old Classic's there, in a band as wide or wider
+           than its: none cut short where its weren't. The USB and charging
+           screens are the old Classic's, Cover Flow the Video's */
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/14-Inter-SemiBold.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/15-Inter-SemiBold.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
+        },
+        .metric = {
+            /* rows of 20, as the old Classic's there: a name's ink from
+               x 5; the capitals 5 rows under a row's top and 5 over its
+               foot */
+            [UI_METRIC_ROW_HEIGHT]           = 20,
+            [UI_METRIC_TEXT_INSET]           = 4,
+            [UI_METRIC_ROW_TEXT_DY]          = -1,
+            /* Quick Scroll's box the Video's at the old Classic's photo's
+               ratio, its corners too, its letters the same */
+            [UI_METRIC_INITIAL_HEIGHT]       = 73,
+            [UI_METRIC_INITIAL_WIDTH]        = 84,
+            [UI_METRIC_INITIAL_MARGIN]       = 12,
+            [UI_METRIC_INITIAL_RADIUS]       = 13,
+            [UI_METRIC_INITIAL_FLAT]         = 1,
+            [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
+            [UI_METRIC_SELECTION_DITHER]     = 1,
+            [UI_METRIC_ABOUT_LIST]           = 1,
+            [UI_METRIC_CHEVRON_MARGIN]       = 5,
+            [UI_METRIC_LEAD_GAP]             = 6,
+            [UI_METRIC_VALUE_MARGIN]         = 5,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
+            [UI_METRIC_VALUE_GAP]            = 6,
+            /* the hints under a rule across the screen, their first
+               baseline 11 rows under it, the next 16 apart */
+            [UI_METRIC_HINT_X]               = 4,
+            [UI_METRIC_HINT_TOP]             = 1,
+            [UI_METRIC_HINT_PITCH]           = 16,
+            [UI_METRIC_HINT_RULE]            = 2,
+            [UI_METRIC_HINT_WIDE]            = 1,
+            /* 32 px, the cover as high as the row, as the old Classic's
+               there: the name's part 17 rows, its cell of 19 less 2, its
+               capitals 4 rows under the row's top; the second line's cell
+               of 15 right under it, 6 rows between their capitals */
+            [UI_METRIC_NAME_PART_CUT]        = 2,
+            [UI_METRIC_SUBLINE_GAP]          = 0,
+            [UI_METRIC_NAME_TEXT_DY]         = 0,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            /* the cover on columns 0 to 31, the text's cell from 39 */
+            [UI_METRIC_ROW_COVER_GAP]        = 7,
+            [UI_METRIC_NO_PANE]              = 1,
+            /* the old Classic's photo's header, its name in a line */
+            [UI_METRIC_HEADER_COVER_TOP]     = 4,
+            [UI_METRIC_HEADER_COVER_GAP]     = 7,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 5,
+            [UI_METRIC_HEADER_NAME_TOP]      = 2,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 1,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 1,
+            [UI_METRIC_HEADER_FOOT]          = 2,
+            [UI_METRIC_HEADER_COVER_SIZE]    = 44,
+            [UI_METRIC_HEADER_ONE_LINE]      = 1,
+            [UI_METRIC_VALUES_WITH_NAME]     = 1,
+            [UI_METRIC_CHEVRON_ALL]          = 1,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_SETTINGS_TWO_LINES]   = 0,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            [UI_METRIC_NP_MARQUEE]           = 1,
+            /* Now Playing's views as the Video's, in a stock 5G's order and
+               sliding as 1.3's: the bar's strip from the big stars' top
+               row, the pages under the title bar's 16. The lyrics' lines at
+               their font's height (UI_METRIC_LYRICS_PITCH 0) */
+            [UI_METRIC_NP_ORDER_5G]          = 1,
+            [UI_METRIC_NP_SLIDE]             = 1,
+            [UI_METRIC_NP_STRIP_TOP]         = 123,
+            [UI_METRIC_NP_PAGE_TOP]          = 16,
+            /* Cover Flow as the Video's, under the skin's own bar of 16
+               (sb_skin_title_bar()), its album card stock 2.0.5's 3 rows
+               under it; opened with Loading... and closed with a cut, with
+               no pane for the doors */
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+        },
+#else
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/21-Inter-Regular.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/24-RockWheel-Sans-Regular.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/24-RockWheel-Sans-Regular.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/19-RockWheel-Sans-Bold.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/21-RockWheel-Sans-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/21-RockWheel-Sans-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/" CLASSIC5G_FONT ".fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/36-RockWheel-Sans-Letters.fnt",
+        },
+        .metric = {
+            [UI_METRIC_ROW_HEIGHT]           = 0,
+            /* a name's ink from x 7, as stock's: RockWheel Sans's capitals
+               start a column into their cell */
+            [UI_METRIC_TEXT_INSET]           = 6,
+            [UI_METRIC_ROW_TEXT_DY]          = -1,
+            /* Quick Scroll's box as 1.3's: 95 x 82, its corners of 15, one
+               tone, at x 112 to 206 and y 91 to 172 over the rows */
+            [UI_METRIC_INITIAL_HEIGHT]       = 82,
+            [UI_METRIC_INITIAL_WIDTH]        = 95,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            [UI_METRIC_INITIAL_RADIUS]       = 15,
+            [UI_METRIC_INITIAL_FLAT]         = 1,
+            [UI_METRIC_SCROLLBAR_RIPPLE]     = 1,
+            [UI_METRIC_SELECTION_DITHER]     = 1,
+            [UI_METRIC_ABOUT_LIST]           = 1,
+            [UI_METRIC_POWER_5G]             = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+            [UI_METRIC_BRIGHTNESS_5G]        = 1,
+            [UI_METRIC_LYRICS_PITCH]         = 20,
+            [UI_METRIC_NP_ORDER_5G]          = 1,
+            [UI_METRIC_NP_MARQUEE]           = 1,
+            /* Now Playing's views slide as 1.3's: the bar's strip from the
+               big stars' top row, the pages under the title bar's 24 */
+            [UI_METRIC_NP_SLIDE]             = 1,
+            [UI_METRIC_NP_STRIP_TOP]         = 173,
+            [UI_METRIC_NP_PAGE_TOP]          = 24,
+            /* a value or the chevron ending 5 px before the scrollbar, or
+               the screen's edge */
+            [UI_METRIC_CHEVRON_MARGIN]       = 5,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 5,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 17,
+            [UI_METRIC_VALUE_GAP]            = 8,
+            /* the hints under a rule across the screen, their first
+               baseline 16 rows under it, the next 20 apart */
+            [UI_METRIC_HINT_X]               = 6,
+            [UI_METRIC_HINT_TOP]             = 1,
+            [UI_METRIC_HINT_PITCH]           = 20,
+            [UI_METRIC_HINT_RULE]            = 2,
+            [UI_METRIC_HINT_WIDE]            = 1,
+            /* rows of two lines 36 px, six on the screen, as its page has
+               them: the name's baseline 15 rows under the row's top, the
+               second line's 31. The name's part 20 rows, to its descenders'
+               foot; the second line's cell from row 17, over the name's
+               part's last rows: only an accent over a capital reaches row
+               19, the descenders' last, and while a name scrolls the second
+               line is drawn again over it (line.c, part_sublines) */
+            [UI_METRIC_NAME_PART_CUT]        = 4,
+            [UI_METRIC_SUBLINE_GAP]          = -3,
+            [UI_METRIC_NAME_TEXT_DY]         = -1,
+            [UI_METRIC_SUBLINE_TOP_DY]       = -3,
+            /* the cover on columns 0 to 35, the text's cell from 45 */
+            [UI_METRIC_ROW_COVER_GAP]        = 9,
+            [UI_METRIC_NO_PANE]              = 1,
+            /* an album's header in three rows, its name in a line: the
+               cover 6 px under their top, the texts' ink from x 75, their
+               baselines 22, 42 and 60 px under it (Bold 18, then Bold 15's
+               cells overlapping a little), cut where their ink would pass
+               x 305 beside the scrollbar (album_header.c leaves its width),
+               x 316 without one */
+            [UI_METRIC_HEADER_COVER_TOP]     = 6,
+            [UI_METRIC_HEADER_COVER_GAP]     = 8,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 2,
+            [UI_METRIC_HEADER_NAME_TOP]      = 4,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = -1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = -3,
+            [UI_METRIC_HEADER_FOOT]          = 6,
+            [UI_METRIC_HEADER_ONE_LINE]      = 1,
+            [UI_METRIC_VALUES_WITH_NAME]     = 1,
+            [UI_METRIC_CHEVRON_ALL]          = 1,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+        },
+#endif /* UI_220X176 */
+        /* its look's steps' thumb (classic5g_scrollbar), from which a
+           colour's is made (accent_update()) */
+        .scrollbar_thumb = {
+            RGB( 41,  81, 173), RGB( 75, 138, 214), RGB(159, 196, 239),
+            RGB(148, 189, 238), RGB( 93, 158, 231), RGB( 99, 166, 243),
+            RGB(123, 189, 255), RGB(144, 212, 255), RGB(163, 238, 255),
+            RGB( 89, 112, 123),
+        },
+    },
+#endif /* UI_THEME_HAS_CLASSIC_5G */
     /* Modern: its mockup's colours (work/mockups/ipod-ios13.html) as the
        screen has them, in Neo's rows of 30 px and its fonts, without
        hairlines between the rows (roadmap 1.4.1, A16): the selected one
@@ -1167,7 +1097,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .selector_bevel = false,
         .cover_colours = false,
         /* its Music pane the albums' pictures one after another, as
-           Classic (7G)'s (menu_slideshow.h) */
+           Classic's (menu_slideshow.h) */
         .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
@@ -1262,9 +1192,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_CHEVRON_INSET]        = 8,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
             /* the pane's Now Playing a small cover, the skin's alone, as
-               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+               Classic's: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
-            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+            /* Cover Flow as Classic's, under the skin's own bar
                (sb_skin_title_bar()) */
             [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
@@ -1506,7 +1436,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .cover_colours = false,
         .cover_tone = true,
         /* its Music pane the albums' pictures one after another, as
-           Classic (7G)'s (menu_slideshow.h) */
+           Classic's (menu_slideshow.h) */
         .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
@@ -1602,9 +1532,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SWITCHES]             = 0,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
             /* the pane's Now Playing a small cover, the skin's alone, as
-               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+               Classic's: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
-            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+            /* Cover Flow as Classic's, under the skin's own bar
                (sb_skin_title_bar()) */
             [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
@@ -1851,7 +1781,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         .cover_colours = false,
         .flat_cover = true,
         /* its Music pane the albums' pictures one after another, as
-           Classic (7G)'s (menu_slideshow.h) */
+           Classic's (menu_slideshow.h) */
         .pane_slideshow = true,
         .font = {
             [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
@@ -1944,9 +1874,9 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             [UI_METRIC_SPLASH_HIGHLIGHT]     = 25,
             [UI_METRIC_EXPLICIT_BADGE]       = 1,
             /* the pane's Now Playing a small cover, the skin's alone, as
-               Classic (7G)'s: neither the sharp cover nor Moving Cover */
+               Classic's: neither the sharp cover nor Moving Cover */
             [UI_METRIC_PANE_PLAIN_COVER]     = 1,
-            /* Cover Flow as Classic (7G)'s, under the skin's own bar
+            /* Cover Flow as Classic's, under the skin's own bar
                (sb_skin_title_bar()) */
             [UI_METRIC_COVERFLOW_STOCK]      = 1,
         },
@@ -1972,9 +1902,6 @@ bool ui_theme_classic_family(void)
 #ifdef UI_THEME_HAS_CLASSIC_5G
            || global_settings.ui_theme == UI_THEME_CLASSIC_5G
 #endif
-#ifdef UI_THEME_HAS_CLASSIC_7G
-           || global_settings.ui_theme == UI_THEME_CLASSIC_7G
-#endif
            ;
 }
 
@@ -1983,9 +1910,6 @@ bool ui_theme_classic_colour(void)
     return global_settings.ui_theme == UI_THEME_CLASSIC
 #ifdef UI_THEME_HAS_CLASSIC_5G
            || global_settings.ui_theme == UI_THEME_CLASSIC_5G
-#endif
-#ifdef UI_THEME_HAS_CLASSIC_7G
-           || global_settings.ui_theme == UI_THEME_CLASSIC_7G
 #endif
            ;
 }
@@ -2066,18 +1990,19 @@ static const struct ui_accent accent_sections[UI_SECTION_SYSTEM] = {
 static const unsigned accent_base[2] = {
     RGB(0x6b, 0xa6, 0xde), RGB(0x18, 0x6d, 0xbd),
 };
-/* Classic (7G)'s colours in Classic's (accent_own): its own blues, in either
+/* Classic's colours in its Colour (accent_own): its own blues, in either
    look, its selection's two ends and two lines and a setting's value
    (UI_COLOUR_ACCENT), and its pictures that take the colour (%xA). Each
    takes the colour's hue, and its saturation scaled by the colour's, by the
    rule above; but its light is its own times the colour's lightness in
-   Classic: the light of the middle of Classic's selection in it over that of
-   the blue it is made from (accent_base's middle). So the selection keeps a
-   stock classic's light top over its deep foot, which its blue's turn to
-   cyan gives it and one hue alone doesn't, and white reads on it as on
-   Classic's in the colour. Blue is its own, stock's. A setting's value on
-   the light ground is no lighter than reads ACCENT_VALUE_READS hundredths
-   of a contrast on it, as large text: in Bold 24, stock's blue reads 3.8 */
+   Classic (5G): the light of the middle of Classic (5G)'s selection in it
+   over that of the blue it is made from (accent_base's middle). So the
+   selection keeps a stock classic's light top over its deep foot, which its
+   blue's turn to cyan gives it and one hue alone doesn't, and white reads
+   on it as on Classic (5G)'s in the colour. Blue is its own, stock's. A
+   setting's value on the light ground is no lighter than reads
+   ACCENT_VALUE_READS hundredths of a contrast on it, as large text: in
+   Bold 24, stock's blue reads 3.8 */
 static const unsigned char accent_own_roles[] = {
     UI_COLOUR_SELECTOR_START, UI_COLOUR_SELECTOR_END,
     UI_COLOUR_SELECTOR_TOP_LINE, UI_COLOUR_SELECTOR_FOOT_LINE,
@@ -2220,8 +2145,8 @@ static unsigned accent_at_light(unsigned colour, uint32_t light)
     return LCD_RGBPACK(c[0], c[1], c[2]);
 }
 
-/* a colour's lightness in Classic, of 1 << 16: the light of the middle of
-   Classic's selection in it over that of the blue it is made from */
+/* a colour's lightness in Classic (5G), of 1 << 16: the light of the middle
+   of Classic (5G)'s selection in it over that of the blue it is made from */
 static uint32_t accent_own_share(const struct ui_accent *a)
 {
     const uint32_t base = accent_mid_light(accent_base[0], accent_base[1]);
@@ -2268,9 +2193,9 @@ static uint32_t accent_own_make(const struct ui_accent *a, const struct ui_theme
     return share;
 }
 
-/* Classic's colour as the theme, the setting and the section have it, and
-   what is made of it from the theme's own entry, Classic's or Classic
-   (5G)'s; Classic (7G)'s own blues (accent_own): true if the colour
+/* Classic's Colour as the theme, the setting and the section have it, and
+   what is made of it from the theme's own entry: Classic (5G)'s selection
+   from accent_base, Classic's own blues (accent_own): true if the colour
    changed, or the theme did */
 static bool accent_update(void)
 {
@@ -2811,7 +2736,7 @@ unsigned ui_theme_accent_swatch(int colour, int quarter)
     };
     const struct ui_accent *const a = accent_of(colour, round[quarter & 3]);
     const int dark = global_settings.dark_theme ? 1 : 0;
-    /* Classic (7G)'s own selection in the colour, in the look shown */
+    /* Classic's own selection in the colour, in the look shown */
     const struct ui_theme *const theme = ui_theme_current();
     if (theme->accent_own)
     {
@@ -2829,10 +2754,11 @@ unsigned ui_theme_accent_swatch(int colour, int quarter)
         return LCD_RGBPACK((start[0] + end[0]) / 2, (start[1] + end[1]) / 2,
                            (start[2] + end[2]) / 2);
     }
-    /* Blue's, and Multicolor's system quarter, in the look shown: the dark
-       one's selection is calmer (the owner, 2026-12-06) */
+    /* Blue's, the theme's own selection, and Multicolor's system quarter,
+       in the look shown: the dark one's selection is calmer (the owner,
+       2026-12-06) */
     const unsigned *const plain = a ? accent_base
-        : &ui_themes[UI_THEME_CLASSIC].look[dark].colour[UI_COLOUR_SELECTOR_START];
+        : &theme->look[dark].colour[UI_COLOUR_SELECTOR_START];
     int mid[3];
     for (int k = 0; k < 3; k++)
         mid[k] = 0;
@@ -2865,16 +2791,6 @@ bool ui_theme_accent_shown(void)
 unsigned ui_theme_settings_value(void)
 {
 #ifdef HAVE_LCD_COLOR
-    if (global_settings.ui_theme == UI_THEME_CLASSIC)
-    {
-        if (!global_settings.dark_theme)
-            return ui_colour(UI_COLOUR_SELECTOR_END);
-        /* the light look's lighter end, as before the dark look's selection
-           went calmer (the owner, 2026-12-06); a colour of Classic's, the
-           same in both looks, as it is */
-        return ui_theme_accent_shown() ? ui_colour(UI_COLOUR_SELECTOR_START)
-                                       : UI_CLASSIC_SELECTOR_START;
-    }
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* the text's, black as a stock 5G's */
     if (global_settings.ui_theme == UI_THEME_CLASSIC_5G)
@@ -2925,7 +2841,7 @@ static uint32_t caret_light_of(unsigned colour)
    4.9 as the screen shows that field); the darker end itself where it
    reads so already. A straight mix of two colours of one hue, or of one
    with white, keeps the hue: a colour's ends have its hue, Classic's
-   blue's nearly one; Classic (7G)'s go from its blue to a cyan, as its
+   blue's nearly one; Classic's go from its blue to a cyan, as its
    selection does. The colours are the screen's, 16 bits; the tone is made
    again only when the ends or the field change */
 unsigned ui_theme_dark_caret(unsigned field)
@@ -3260,7 +3176,7 @@ int ui_metric(enum ui_metric metric)
     if (metric == UI_METRIC_INITIAL_OPACITY)
         return ui_theme_look(global_settings.dark_theme)->initial_opacity;
     /* Scrollbar's 5G in a theme whose thumb fades: its table's bar, as
-       Classic's, for the thumb */
+       Classic (5G)'s, for the thumb */
     if ((metric == UI_METRIC_SCROLLBAR_CAPSULE
          || metric == UI_METRIC_SCROLLBAR_FADE)
         && global_settings.scrollbar_look == SCROLLBAR_LOOK_5G
@@ -3316,7 +3232,7 @@ void ui_theme_to_settings(bool dark)
     s->list_selector_bevel = theme->selector_bevel;
     s->list_text_padding = theme->metric[UI_METRIC_TEXT_INSET];
 #ifdef HAVE_ACCENT
-    /* Classic in its user's colour, if not its own; Classic (7G)'s own blues
+    /* Classic in its user's colour, if not its own; Classic's own blues
        in it, by look */
     accent_taken = true;
     accent_update();

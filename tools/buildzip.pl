@@ -895,13 +895,16 @@ sub buildzip {
     # for the iPod photo's 220x176 each theme's skins of that screen
     # (themes/<theme>/220x176/.rockbox, its own fonts' themes/fonts/220x176
     # too), and only the fonts those and apps/gui/ui_theme.c take there, of
-    # the themes' fonts
+    # the themes' fonts. Not iClassic Square's, which Classic had before it
+    # took Classic (7G)'s look: themes/iClassic-Square stays, as the source
+    # the other themes' tools read (themes/README.md)
     my @themedirs;
     my %fonts_taken;
+    my $installed = sub { grep { !m{/themes/iClassic-Square/} } @_ };
     if ($bitmap && $depth >= 16 && $width == 320 && $height == 240) {
-        @themedirs = glob("$ROOT/themes/*/.rockbox");
+        @themedirs = $installed->(glob("$ROOT/themes/*/.rockbox"));
     } elsif ($bitmap && $depth >= 16 && $width == 220 && $height == 176) {
-        @themedirs = (glob("$ROOT/themes/*/220x176/.rockbox"),
+        @themedirs = ($installed->(glob("$ROOT/themes/*/220x176/.rockbox")),
                       "$ROOT/themes/fonts/.rockbox");
         %fonts_taken = map { $_ => 1 } qw(12-Inter-SemiBold 14-Inter-Bold
             14-Inter-Medium 14-Inter-SemiBold 15-Inter-Medium 15-Inter-SemiBold
