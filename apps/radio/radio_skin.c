@@ -100,7 +100,8 @@ void fms_fix_displays(enum fms_exiting toggle_state)
 int fms_do_button_loop(bool update_screen)
 {
     int button = skin_wait_for_action(FM_SCREEN, CONTEXT_FM|ALLOW_SOFTLOCK,
-                                      update_screen ? TIMEOUT_NOBLOCK : HZ/5);
+                                      update_screen ? TIMEOUT_NOBLOCK : HZ/5,
+                                      NULL, NULL);
 #ifdef HAVE_TOUCHSCREEN
     struct gui_wps *gwps = skin_get_gwps(FM_SCREEN, SCREEN_MAIN);
     int offset;

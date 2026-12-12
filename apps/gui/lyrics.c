@@ -2256,10 +2256,11 @@ bool lyrics_shown(int *count, int *first, int *last)
     return true;
 }
 
-bool lyrics_scroll(int delta)
+/* where a scroll by delta lines takes the view, nothing changed: in *to
+   the large view's timed line at its top, else the first line shown; false
+   where it stays */
+static bool scroll_target(int delta, int *to)
 {
-    /* a look elsewhere: synced lyrics follow the song again later */
-    hold_until = current_tick + LYRICS_HOLD;
     if (big)
     {
         /* a timed line at a time, of those it shows; from a long pause's
@@ -2281,15 +2282,30 @@ bool lyrics_scroll(int delta)
                 break;
             top = before;
         }
-        if (top == from && !off_dots)
-            return false;
-        big_anchor = top;
-        return true;
+        *to = top;
+        return top != from || off_dots;
     }
-    int top = MAX(0, MIN(top_line + delta, head_lines + line_count - rows_shown));
-    if (top == top_line)
+    *to = MAX(0, MIN(top_line + delta, head_lines + line_count - rows_shown));
+    return *to != top_line;
+}
+
+bool lyrics_can_scroll(int delta)
+{
+    int to;
+    return scroll_target(delta, &to);
+}
+
+bool lyrics_scroll(int delta)
+{
+    /* a look elsewhere: synced lyrics follow the song again later */
+    hold_until = current_tick + LYRICS_HOLD;
+    int to;
+    if (!scroll_target(delta, &to))
         return false;
-    top_line = top;
+    if (big)
+        big_anchor = to;
+    else
+        top_line = to;
     return true;
 }
 

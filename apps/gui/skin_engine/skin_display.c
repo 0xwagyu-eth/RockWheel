@@ -4502,20 +4502,28 @@ bool skin_has_sbs(struct gui_wps *gwps)
 }
 
 /* Enter button loop updating peak meter at a high refresh rate */
-int skin_wait_for_action(enum skinnable_screens skin, int context, int timeout)
+int skin_wait_for_action(enum skinnable_screens skin, int context, int timeout,
+                         bool (*click)(int action, void *data),
+                         void *click_data)
 {
     /* Skip updates if peak meter disabled. */
     bool peak_meter_enabled = false;
     FOR_NB_SCREENS(i)
         peak_meter_enabled |= skin_get_gwps(skin, i)->data->peak_meter_enabled;
+    /* the caller's click callback set before each get_action(), which
+       clears it */
     if (!peak_meter_enabled && !volume_pending)
+    {
+        keyclick_set_callback(click, click_data);
         return get_action(context, timeout);
+    }
 
     long next_refresh = current_tick;
     long timeout_tick = current_tick + timeout;
 
     while (true)
     {
+        keyclick_set_callback(click, click_data);
         int action = get_action(context, TIMEOUT_NOBLOCK);
         if (action != ACTION_NONE || !(TIME_BEFORE(current_tick, timeout_tick)))
             return action;
@@ -4534,8 +4542,11 @@ int skin_wait_for_action(enum skinnable_screens skin, int context, int timeout)
                     skin_update_volume(skin, i);
         }
         if (!peak_meter_enabled && !volume_pending)
+        {
+            keyclick_set_callback(click, click_data);
             return get_action(context, TIME_BEFORE(current_tick, timeout_tick)
                                        ? timeout_tick - current_tick : 0);
+        }
 
         if (!peak_meter_enabled || TIME_BEFORE(current_tick, next_refresh))
             continue;

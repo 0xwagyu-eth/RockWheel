@@ -172,8 +172,12 @@ void skin_backdrop_unload(int backdrop_id);
 #define BACKDROP_BUFFERNAME "#backdrop_buffer#"
 void skin_backdrop_set_buffer(int backdrop_id, struct skin_viewport *svp);
 
-/* Enter button loop updating peak meter at a high refresh rate */
-int skin_wait_for_action(enum skinnable_screens skin, int context, int timeout);
+/* Enter button loop updating peak meter at a high refresh rate; click and
+   click_data the keyclick's callback for its actions (keyclick_set_callback()),
+   NULL for none */
+int skin_wait_for_action(enum skinnable_screens skin, int context, int timeout,
+                         bool (*click)(int action, void *data),
+                         void *click_data);
 
 struct gui_wps *skin_get_gwps(enum skinnable_screens skin, enum screen_type screen);
 /* Whether a skin file was loaded for the screen - false when it has none, or

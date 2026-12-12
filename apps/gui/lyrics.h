@@ -73,6 +73,9 @@ bool lyrics_shown(int *count, int *first, int *last);
 /* move the first line shown by delta lines, false if it did not move; in
    the large view by delta timed lines */
 bool lyrics_scroll(int delta);
+/* whether lyrics_scroll(delta) would move them now; nothing changed, the
+   time they are held from following the song neither */
+bool lyrics_can_scroll(int delta);
 
 /* Large Lyrics, the large view of synced lyrics: lit word by word as they
    are sung, the line sung now at the top in a font far larger than the

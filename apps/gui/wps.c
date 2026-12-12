@@ -1312,6 +1312,36 @@ static bool speech_hop(int direction)
     return true;
 }
 
+/* the lines a text page's step of the wheel goes, the large view's timed
+   ones, by the wheel's stages as a list's rows go */
+static int text_page_rows(void)
+{
+    int rows = 1;
+#ifdef HAVE_WHEEL_ACCELERATION
+    rows = MAX(1, wheel_data_rows(get_action_data()));
+#endif
+    return rows;
+}
+
+/* The wheel's click on Album Notes' and the lyrics' page: only for a step
+   that moves the text, as a list has none at its ends
+   (gui_synclist_keyclick_callback()). None at the first line or the last,
+   the large view's too, nor where all of it fits. As ever for any other
+   key, for a remote's volume buttons, the volume there, and for a step
+   after a track change not yet followed (follow_track_change()), the page
+   perhaps the old song's */
+static bool text_page_click(int action, void *data)
+{
+    (void)data;
+    if ((action != ACTION_WPS_VOLUP && action != ACTION_WPS_VOLDOWN)
+        || (get_action_statuscode(NULL) & ACTION_REMOTE)
+        || mode_track_changed
+        || !wps_text_page(get_wps_state()->display_mode))
+        return true;
+    return lyrics_can_scroll((action == ACTION_WPS_VOLUP ? 1 : -1)
+                             * text_page_rows());
+}
+
 static void display_mode_turn(int direction)
 {
     struct wps_state *state = get_wps_state();
@@ -1322,11 +1352,8 @@ static void display_mode_turn(int direction)
 
     if (wps_text_page(state->display_mode))
     {
-        int ticks = 1;
-#ifdef HAVE_WHEEL_ACCELERATION
-        ticks = MAX(1, wheel_data_rows(get_action_data()));
-#endif
-        if (lyrics_scroll(direction * ticks))
+        /* the step text_page_click() asked about */
+        if (lyrics_scroll(direction * text_page_rows()))
         {
             lyrics_moved = current_tick;
             lyrics_thumb_due = lyrics_bar_fades() ? current_tick : 0;
@@ -1799,7 +1826,9 @@ long gui_wps_show(void)
         const int normal_wait = view_wait(MAX(1, update_due - current_tick));
         const int lamp_timeout = rating_lamp_wait(state->id3, normal_wait);
         const int timeout = lyrics_wait(lamp_timeout);
-        button = skin_wait_for_action(WPS, CONTEXT_WPS|ALLOW_SOFTLOCK, timeout);
+        button = skin_wait_for_action(WPS, CONTEXT_WPS|ALLOW_SOFTLOCK, timeout,
+                                      wps_text_page(state->display_mode) ?
+                                      text_page_click : NULL, NULL);
         /* woken for the lamp: a wait it shortened, run out at its step;
            not a BUTTON_NONE posted for a full update (the screen woken, a
            track's cover), which takes the update below */
