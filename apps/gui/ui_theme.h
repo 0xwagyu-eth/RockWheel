@@ -456,10 +456,10 @@ enum ui_metric {
     /* Now Playing's views slide as a stock iPod's (wps.c view_slide(),
        transition.c transition_begin_view()), the old one out to the left as
        the new one comes in from the right: 1 a 5G's with 1.3, in 300 ms,
-       slow at both ends, the volume's strip coming at once and sliding
-       away; 2 a classic's with 2.0.5, in 270 ms, slowing to its end, the
-       volume's strip sliding both ways. The bar's views (the bar, the
-       scrubber, the stars, the speeds, the volume) slide the rows from
+       slow at both ends; 2 a classic's with 2.0.5, in 270 ms, slowing to
+       its end. In both the volume's strip comes and goes at once, gone at
+       its time (wps.c view_wait()). The bar's views (the bar, the
+       scrubber, the stars, the speeds) slide the rows from
        UI_METRIC_NP_STRIP_TOP down, what the skin draws over its backdrop
        moving and the backdrop, a cover's reflection in it, staying; the
        large cover's and the lyrics' all from UI_METRIC_NP_PAGE_TOP down,

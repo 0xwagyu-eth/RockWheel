@@ -963,9 +963,6 @@ static void set_display_mode(enum wps_display_mode mode)
     skin_request_full_update(WPS);
 }
 
-/* the volume's view as last drawn in the normal view (the skin's %mv) */
-static bool volume_view_drawn;
-
 /* the skin's volume view due, as its %mv has it */
 static bool volume_view_due(void)
 {
@@ -1004,59 +1001,22 @@ static void change_display_mode(enum wps_display_mode mode)
     set_display_mode(mode);
 }
 
-/* The volume's view, the wheel's first step in the normal view showing it:
-   sliding in as 2.0.5's where the theme's views slide so
-   (UI_METRIC_NP_SLIDE 2), a 5G's coming at once. True where the slide
-   begins, the view then to be drawn whole */
-static bool volume_view_comes(void)
-{
-    if (get_wps_state()->display_mode != WPS_MODE_VOLUME || volume_view_drawn
-        || !volume_view_due())
-        return false;
-    volume_view_drawn = true;
-    if (ui_metric(UI_METRIC_NP_SLIDE) != 2)
-        return false;
-    view_slide(WPS_MODE_VOLUME, WPS_MODE_VOLUME);
-    return transition_pending();
-}
-
-/* Before Now Playing is drawn: the volume's view gone in the normal view,
-   its time up, sliding away where the theme's views slide, as both stock
-   ones do. True where the slide begins, the view then to be drawn whole */
-static bool volume_view_follow(void)
-{
-    const bool normal = get_wps_state()->display_mode == WPS_MODE_VOLUME;
-    const bool due = normal && volume_view_due();
-    const bool gone = normal && volume_view_drawn && !due;
-    volume_view_drawn = due;
-    if (!gone || !ui_metric(UI_METRIC_NP_SLIDE))
-        return false;
-    view_slide(WPS_MODE_VOLUME, WPS_MODE_VOLUME);
-    return transition_pending();
-}
-
-/* The same while Now Playing's main screen isn't drawn (the display asleep,
-   the idle clock over it): the view's time followed alone, nothing seen to
-   slide away; left set past it, view_wait() woke Now Playing at every tick
-   until the screen was drawn again */
-static void volume_view_keep(void)
-{
-    volume_view_drawn = volume_view_drawn
-                        && get_wps_state()->display_mode == WPS_MODE_VOLUME
-                        && volume_view_due();
-}
-
 /* the idle clock shows (idle_clock_follow() below), Now Playing's main
    screen left to it */
 static bool clock_shown;
 
 /* how long Now Playing may wait for a key, no longer than wait: to the
-   tick the volume's view is gone at, where it slides away then; to the
-   lyrics' thumb's next step, but while the clock shows, which leaves the
-   thumb as it is (display_mode_tick() skipped) */
+   tick the volume's view in the normal view is gone at, in a theme whose
+   views are a stock iPod's (UI_METRIC_NP_SLIDE), Now Playing then drawn
+   again without it at once, as the view came (the skin's %mv); in the
+   others its next update takes it away. To the lyrics' thumb's next step,
+   but while the clock shows, which leaves the thumb as it is
+   (display_mode_tick() skipped) */
 static int view_wait(int wait)
 {
-    if (volume_view_drawn && ui_metric(UI_METRIC_NP_SLIDE))
+    if (ui_metric(UI_METRIC_NP_SLIDE)
+        && get_wps_state()->display_mode == WPS_MODE_VOLUME
+        && volume_view_due())
     {
         const long gone = global_status.last_volume_change
                           + skin_get_gwps(WPS, SCREEN_MAIN)->data->volume_view_ticks;
@@ -1750,7 +1710,6 @@ long gui_wps_show(void)
 
     wps_state_init();
     state->display_mode = WPS_MODE_VOLUME;
-    volume_view_drawn = false;
     lyrics_thumb_due = 0;
     clock_shown = false;
 #ifdef HAVE_PITCHCONTROL
@@ -1798,8 +1757,6 @@ long gui_wps_show(void)
         {
             gwps_caption_backlight(state);
             const bool clock = idle_clock_follow();
-            if (clock || !display_shows())
-                volume_view_keep();
 
             FOR_NB_SCREENS(i)
             {
@@ -1812,9 +1769,6 @@ long gui_wps_show(void)
 #endif
                 {
                     bool full_update = skin_do_full_update(WPS, i);
-                    if (i == SCREEN_MAIN && (update || full_update)
-                        && volume_view_follow())
-                        full_update = true;
                     /* a step of Dieter's half lamp due with this update: it
                        alone first, so that this one finds it on the screen */
                     if (update && !full_update && i == SCREEN_MAIN
@@ -2039,12 +1993,6 @@ long gui_wps_show(void)
                    drawn over it (idle_clock_action()) */
                 if (clock_shown)
                 {
-                    update = false;
-                    break;
-                }
-                if (volume_view_comes())
-                {
-                    skin_request_full_update(WPS);
                     update = false;
                     break;
                 }
