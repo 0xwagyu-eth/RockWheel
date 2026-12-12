@@ -5,7 +5,7 @@
 **Supporters: u/Bauhaus0, ArmstRNG, Ryan Muniz, Martina Cadi, u/mrstorey, u/armanverma**<br>
 Thank you for your donations! They help me keep the project going.
 
-RockWheel is free firmware for the iPod Video and iPod Photo. Everything on it is fast: menus, Cover Flow, album covers, starting a song, library updates and copying music over USB.
+RockWheel is free firmware for the iPod Video, the iPod Photo and the iPod classic. Everything on it is fast: menus, Cover Flow, album covers, starting a song, library updates and copying music over USB.
 
 It feels like the iPod you remember. The main menu looks like Apple's, the click wheel works the same way, and you keep syncing with Finder or iTunes. It also adds things your iPod never had: Cover Flow, FLAC and other formats, lyrics that follow the song and a dark theme.
 
@@ -158,7 +158,8 @@ RockWheel keeps Rockbox's formats, its EQ and copying files straight onto the iP
 - DRM-free iTunes purchases play. Copy-protected songs and audiobooks don't, and neither do Apple Music downloads.
 - If RockWheel detects a freeze, it tells you on screen how to restart it. Please send me the `crash.log` it mentions.
 - I haven't tested RockWheel in a car myself. If your car stereo or dock doesn't work with it, please send me the `accessory.log` it writes. If your car has an AUX input, you can also use the iPod's headphone jack or line out.
-- On Linux, the app doesn't send plays to Last.fm or convert a Mac-formatted iPod yet.
+- On Linux, the app doesn't send plays to Last.fm or convert a Mac-formatted iPod Video or Photo yet.
+- Installed over Rockbox without Apple's disk mode, the iPod describes itself to Finder as a 120 GB model until it is next connected to RockWheel in Apple's disk mode.
 - The app installs and updates RockWheel but doesn't remove it. To go back to Apple's firmware for good, use the command in [Removing RockWheel](docs/advanced.md#removing-rockwheel). You can also restore the iPod in Finder or iTunes, but that erases it.
 
 ## Supported iPods
@@ -167,6 +168,7 @@ RockWheel keeps Rockbox's formats, its EQ and copying files straight onto the iP
 | --- | --- |
 | iPod Video (5th and 5.5th generation) | I use a 30 GB 5.5G with about 13,000 songs and a flash card (iFlash) in place of its hard drive. With the original hard drive, covers take longer to appear when the disk spins up, the battery runs down sooner and library updates take longer. The 60 and 80 GB models have more memory, and I haven't tested RockWheel on one yet. |
 | iPod Photo, and the 4th-generation iPod with a color screen | Beta. Support for it is newer than for the Video, and so far I've tested it on a single 30 GB iPod Photo. At first it had its original hard drive, and now it has a 256 GB SD card in its place. |
+| iPod classic (6th, 6.5th and 7th generation) | Beta. Tested on one 120 GB iPod classic (late 2008) with a flash card (iFlash) in place of its hard drive. The 80 and 160 GB models and the original hard drive haven't been tried. |
 
 I tested both models with Finder on macOS 26. On Windows, I've updated an iPod Video with the app and brought playlist folders over from iTunes. A first install, Last.fm and making covers haven't been tried on Windows yet, and neither has syncing an iPod Photo with iTunes. On Linux, I've installed RockWheel on my iPod Photo from a Steam Deck, with both the app and the script. The iPod Video hasn't been tried on Linux yet. [Tested setups](docs/advanced.md#tested-setups)
 
@@ -184,7 +186,9 @@ On a Steam Deck, switch to Desktop Mode. The app and the script need your accoun
 
 - Sync once to save your ratings and play counts to your computer, and back up any files you sideloaded.
 - The Video needs Apple's iPod software 1.3 and about 160 MB of free space. The Photo needs 1.2.1 and about 100 MB. Finder or iTunes shows the version on the iPod's page. If you need a newer one, choose **Update** there. Apple's software can't be updated from Linux, so use a Mac or a Windows PC for this step.
-- RockWheel uses FAT32. A first install on a FAT32 iPod keeps your music, and an iPod set up with iTunes on Windows is already FAT32. **Converting a Mac-formatted iPod to FAT32 erases it.** On a Mac, the RockWheel app can do the conversion after you type `ERASE`. On Windows, use **Restore** in iTunes to convert a Mac-formatted iPod before you install. On Linux, neither the app nor the script converts it yet, so convert it on a Mac or a Windows PC first. The app tells you which format your iPod has before it changes anything.
+- On an iPod classic, update Apple's software first, not afterwards: an Update in Finder removes RockWheel's bootloader.
+- The first install puts the bootloader into the iPod's own memory through its update mode: RockWheel guides you through holding Menu and the centre button. On Windows this needs iTunes from Apple's website.
+- RockWheel uses FAT32. A first install on a FAT32 iPod keeps your music, and an iPod set up with iTunes on Windows is already FAT32. **Converting a Mac-formatted iPod to FAT32 erases it.** On a Mac, the RockWheel app can do the conversion after you type `ERASE`. On Windows, use **Restore** in iTunes to convert a Mac-formatted iPod Video or Photo before you install. On Linux, neither the app nor the script converts an iPod Video or Photo yet, so convert it on a Mac or a Windows PC first. An iPod classic is converted by the app and the script on all three systems, after you type `ERASE`. The app tells you which format your iPod has before it changes anything.
 
 ### Install with the app
 
@@ -220,7 +224,7 @@ On Windows, in PowerShell, not as administrator:
 irm https://raw.githubusercontent.com/ssarkisy/RockWheel/main/install.ps1 | iex
 ```
 
-The script finds the iPod, downloads and checks the files for its model, installs the bootloader if needed, copies the firmware and ejects the iPod. macOS and Linux ask for your password, and Windows asks for administrator permission. On a Mac, the script can also convert a Mac-formatted iPod after you type `ERASE`. It asks whether to add the extra games. After the install, sync as in step 3 above. To update later, run the same line again. The script's options are in the [advanced guide](docs/advanced.md#script-options).
+The script finds the iPod, downloads and checks the files for its model, installs the bootloader if needed, copies the firmware and ejects the iPod. macOS and Linux ask for your password, and Windows asks for administrator permission. On a Mac, the script can also convert a Mac-formatted iPod after you type `ERASE`, and on Linux and Windows an iPod classic. On an iPod classic, it guides you through the iPod's update mode to install the bootloader. It asks whether to add the extra games. After the install, sync as in step 3 above. To update later, run the same line again. The script's options are in the [advanced guide](docs/advanced.md#script-options).
 
 [Advanced guide](docs/advanced.md) · [Removing RockWheel](docs/advanced.md#removing-rockwheel) · [Report a problem](https://github.com/ssarkisy/RockWheel/issues)
 

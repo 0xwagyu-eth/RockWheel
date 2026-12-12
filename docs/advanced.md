@@ -36,7 +36,9 @@ If you use it on a hard drive, please open an issue and describe how it runs.
 
 **iPod Photo (Beta).** I've tested one: a 30 GB iPod Photo (M9829) on Apple's software 1.2.1, synced with Finder on macOS 26, first with its original hard drive and since 2.1 with a 256 GB SD card in an adapter in its place. The app also recognizes the 20, 40 and 60 GB iPod Photo and iPod color, and the color U2 and Harry Potter editions, but none of them has been tried. iPod Photos were made with several kinds of screen. On the kind in the test iPod, and one other, RockWheel writes each change so that it never shows in pieces. Only the test iPod's kind is switched off while the iPod sleeps: the others stay on, dark. RockWheel hasn't run on the other kinds of screen yet. The iPod Photo with iTunes on Windows hasn't been tried either.
 
-**The scripts.** Both scripts changed in 2.0 for the iPod Photo, and the changes also run when you update an iPod Video. On a Mac and on Windows, they were checked with the real release files and stand-ins for the iPod, but not yet on a real iPod. The Linux part of `install.sh` is new in 2.2.0. On a Steam Deck with SteamOS 3.9.5, it ran on my iPod Photo: a dry run, an update from a folder, removing the bootloader and a first install with the bootloader. In a Linux virtual machine (Ubuntu 22.04 on ARM), it also ran on disk images of both iPods. There it used the real `ipodpatcher` for Linux, downloaded with curl and with wget, and unpacked with unzip, bsdtar and Python. Fedora and Arch haven't been tried, and neither has an iPod Video on Linux. On a Mac, `install.sh` works as in 2.1.1.
+**iPod classic (Beta).** I've tested one: a 120 GB iPod classic (late 2008) with a flash card (iFlash) in place of its hard drive. The 80 and 160 GB models and the original hard drive haven't been tried.
+
+**The scripts.** Both scripts changed in 2.0 for the iPod Photo, and the changes also run when you update an iPod Video. On a Mac and on Windows, they were checked with the real release files and stand-ins for the iPod, but not yet on a real iPod. The Linux part of `install.sh` is new in 2.2.0. On a Steam Deck with SteamOS 3.9.5, it ran on my iPod Photo: a dry run, an update from a folder, removing the bootloader and a first install with the bootloader. In a Linux virtual machine (Ubuntu 22.04 on ARM), it also ran on disk images of both iPods. There it used the real `ipodpatcher` for Linux, downloaded with curl and with wget, and unpacked with unzip, bsdtar and Python. Fedora and Arch haven't been tried, and neither has an iPod Video on Linux. On a Mac, `install.sh` works as in 2.1.1. The scripts' iPod classic part is new in 3.0. It has run only with stand-ins for the iPod and for `rwclassic`, not yet on a real iPod classic.
 
 **The app.** On a Mac (macOS 26), it has:
 
@@ -117,6 +119,21 @@ Windows asks for administrator permission to access the iPod's disk directly. On
 
 If an installation fails, please open an issue with the script's output, or with the output of a dry run (see [script options](#script-options)).
 
+## Install with a script on an iPod classic
+
+Both scripts also install on the iPod classic, with the same command. In place of `ipodpatcher`, they download `rwclassic`, a small program made from the RockWheel app's code, and check it against the release's checksums.
+
+1. The script finds the iPod and reads how its disk is laid out.
+2. Before it writes a bootloader or erases anything, it reads Apple's software version from the iPod. It needs Apple's latest for the iPod's generation. Update Apple's software in Finder or iTunes first, because an Update afterwards removes RockWheel's bootloader.
+3. If the iPod is Mac-formatted, the script converts it to FAT32 on a Mac, on Linux and on Windows, but only after you type `ERASE`. This erases the iPod.
+4. It copies the firmware. In Apple's disk mode, it also saves the description that Finder and iTunes read for the iPod's model, if it isn't there yet.
+5. It ejects the iPod and installs the bootloader through the iPod's update mode. It shows the steps: slide the Hold switch on and off, then hold Menu and the centre button until the iPod restarts and its screen stays black. It sends the bootloader when the iPod appears in update mode, and tries up to three times.
+6. It waits for the iPod to start and ejects it.
+
+An iPod classic that already starts RockWheel only has its files updated. Over Rockbox, RockWheel's bootloader replaces Rockbox's; when the iPod is in Apple's disk mode, the script asks first. macOS asks for your password only to convert the iPod. Linux asks for your password, and Windows for administrator permission, to read Apple's software version, to convert the iPod and to install the bootloader. On Windows, the update mode needs iTunes from Apple's website.
+
+If an Update in Finder or iTunes removed the bootloader, the iPod starts Apple's software. To install the bootloader again, run the install command with `--bootloader` at the end, or `-Bootloader` on Windows.
+
 ## Script options
 
 Add options at the end of the install command. On a Mac or on Linux:
@@ -141,10 +158,11 @@ You can also download a script and run it locally: [`install.sh`](../install.sh)
 | Take the files from a folder instead of downloading them | `--from DIR` | `-From DIR` |
 | Choose an iPod when more than one is connected | | `-Drive E:` |
 | Remove the bootloader | `--uninstall` | `-Uninstall` |
+| Install an iPod classic's bootloader again | `--bootloader` | `-Bootloader` |
 
 Playlist folders are imported from Music on a Mac or iTunes on Windows. On the Mac, you're asked to let Terminal read them. On Windows, this needs iTunes from Apple's website: the Microsoft Store version doesn't support this kind of import. On Linux, `--folders` is refused, because there's no Music or iTunes to read them from.
 
-With `--from DIR` on Linux, the folder needs `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` beside the zips.
+With `--from DIR` on Linux, the folder needs `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` beside the zips. For an iPod classic, the folder needs `bootloader-ipod6g-install.dfu` and `rwclassic` on a Mac, `rwclassic-linux-x86_64` or `rwclassic-linux-aarch64` on Linux, or `rwclassic.exe` on Windows. To remove the bootloader, it also needs `bootloader-ipod6g-uninstall.dfu`.
 
 ## Manual installation
 
@@ -203,8 +221,10 @@ Users have installed RockWheel this way. If these steps don't work for you, plea
 
 The app doesn't remove RockWheel. Use a script:
 
-- **Mac or Linux, either iPod:** run the install command with `--uninstall` at the end.
-- **Windows, either iPod:** run the second form under [script options](#script-options), with `-Uninstall`.
+- **Mac or Linux, any iPod:** run the install command with `--uninstall` at the end.
+- **Windows, any iPod:** run the second form under [script options](#script-options), with `-Uninstall`.
+
+On an iPod classic, the bootloader is in the iPod's own memory, so the script removes it through the iPod's update mode, with the same steps as the install.
 
 This removes the bootloader, so the iPod starts its stock firmware every time. Your library is kept. You can then delete the remaining `.rockbox` folder in Finder, File Explorer or your file manager.
 
@@ -219,9 +239,13 @@ To start the stock firmware just once, turn the Hold switch on while the iPod st
 | RockWheel app for Mac (`.dmg`), Windows (setup `.exe`) and Linux (`RockWheel-linux-x86_64.AppImage`) | The installer app |
 | `rockbox.zip` | The firmware for the iPod Video |
 | `rockbox-ipodcolor.zip` | The firmware for the iPod Photo |
-| `rockbox-games.zip`, `rockbox-games-ipodcolor.zip` | The eight extra games, for each iPod |
+| `rockbox-ipod6g.zip` | The firmware for the iPod classic |
+| `rockbox-games.zip`, `rockbox-games-ipodcolor.zip`, `rockbox-games-ipod6g.zip` | The eight extra games, for each iPod |
 | `bootloader-ipodvideo.ipod` | Rockbox's bootloader for the iPod Video, unchanged since 1.2.0 |
 | `bootloader-ipodcolor.ipod` | RockWheel's bootloader for the iPod Photo |
+| `bootloader-ipod6g.ipod` | RockWheel's bootloader for the iPod classic |
+| `bootloader-ipod6g-install.dfu`, `bootloader-ipod6g-uninstall.dfu` | What the iPod classic runs in its update mode: one writes RockWheel's bootloader into the iPod's own memory and keeps Apple's software, the other removes the bootloader |
+| `rwclassic` (macOS), `rwclassic.exe` (Windows), `rwclassic-linux-x86_64`, `rwclassic-linux-aarch64` | Used by the scripts on an iPod classic |
 | `ipodpatcher` (macOS), `ipodpatcher.exe` (Windows) | Used by the scripts |
 | `ipodpatcher-linux-x86_64`, `ipodpatcher-linux-aarch64` | Used by `install.sh` on Linux. Static builds that run on any 64-bit Linux system |
 | `SHA256SUMS`, `SHA256SUMS-games`, `SHA256SUMS-windows`, `SHA256SUMS-linux` | Checksums. `SHA256SUMS-linux` covers the two Linux ipodpatchers |
@@ -230,6 +254,7 @@ To start the stock firmware just once, turn the Hold switch on while the iPod st
 
 - **iPod Video:** Rockbox's own bootloader v4.0, the one Rockbox Utility installs. An iPod that already has a bootloader keeps it.
 - **iPod Photo:** RockWheel's own. Rockbox's v4.0 for the photo can't start `rockbox.ipod` when the file is stored in pieces on the disk, so the app and the scripts replace v4.0 with it. Any other bootloader is kept. Right after Apple's disk mode, the photo's disk sometimes fails its first read, so RockWheel's bootloader tries up to five times, for at most 60 seconds, before it shows an error. Hold ⏭ while it starts to see what it's doing. It loads `.rockbox/rockbox.ipod`, or `rockbox.ipod` at the root if that's missing.
+- **iPod classic:** RockWheel's own. It sits in the iPod's own memory, not on its disk, and goes in through the iPod's update mode. An Update in Finder or iTunes rewrites that memory and removes it.
 
 Apple's latest software (1.3 on the Video, 1.2.1 on the photo) is required before a bootloader is first written. On older versions the iPod can hang at its logo: the photo did on Apple's 1.0.
 
