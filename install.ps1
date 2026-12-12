@@ -1130,7 +1130,7 @@ function Invoke-ClassicDfu([string]$Mode) {
     $err = Join-Path $script:Scratch 'dfu.err'
     for ($try = 1; $try -le 3; $try++) {
         Remove-Item -LiteralPath $out, $err -ErrorAction SilentlyContinue
-        Say 'Windows will ask for permission, to use the iPod''s update mode.'
+        Say 'Windows will ask for permission to use the iPod''s update mode.'
         $line = '/d /c ""' + $script:RwClassic + '" "dfu" "--' + $Mode + '" "' + $image + '" "--sha256" "' + $sha +
             '" "--timeout" "180" > "' + $out + '" 2> "' + $err + '""'
         try {
@@ -1321,13 +1321,13 @@ function Invoke-Classic {
         Remove-Item -LiteralPath (Join-Path $script:Scratch 'description') -ErrorAction SilentlyContinue
         if ($erase) {
             Say ''
-            Say "Windows will ask for permission, to read the iPod's description and its disk."
+            Say "Windows will ask for permission to read the iPod's description and its disk."
             $r = Invoke-RwClassic @($describe, @('plan', '--disk', $found.Disk)) -Elevate
             Test-ClassicVersion $r[0]
             $plan = $r[1]
         } elseif ($dfu -eq 'yes' -or -not (Test-DescriptionWhole (Get-IPodPath $root 'iPod_Control/Device/SysInfoExtended'))) {
             Say ''
-            Say "Windows will ask for permission, to read the iPod's description from its disk."
+            Say "Windows will ask for permission to read the iPod's description from its disk."
             $r = Invoke-RwClassic @(, $describe) -Elevate
             if ($dfu -eq 'yes') { Test-ClassicVersion $r[0] }
         }
