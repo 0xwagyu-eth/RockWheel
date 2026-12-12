@@ -86,6 +86,7 @@ int button_queue_count(void);
 bool button_queue_empty(void);
 unsigned int button_queue_clears(void);
 bool button_queue_full(void);
+long button_queue_next(void);
 #ifdef HAVE_EXTENDED_MESSAGING_AND_NAME
 bool button_queue_holds(long id);
 #endif

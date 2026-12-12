@@ -247,6 +247,13 @@ bool button_queue_full(void)
     return queue_full(&button_queue);
 }
 
+/* the event the queue gives next, left in it: BUTTON_NONE when it's empty */
+long button_queue_next(void)
+{
+    struct queue_event ev;
+    return queue_peek(&button_queue, &ev) ? ev.id : BUTTON_NONE;
+}
+
 #ifdef HAVE_EXTENDED_MESSAGING_AND_NAME
 /* an event of id in the queue, not read yet */
 bool button_queue_holds(long id)

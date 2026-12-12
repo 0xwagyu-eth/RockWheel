@@ -147,6 +147,11 @@ int fast_readline(int fd, char *buf, int buf_size, void *parameters,
 bool settings_parseline(char* line, char** name, char** value);
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter);
 long default_event_handler(long event);
+/* true for an event that action_userabort_busy() leaves queued, to be acted
+   on when the operation ends: one whose answer by default_event_handler() is
+   work of its own, as a USB session, or waits for the audio thread, as the
+   headphones' unplug */
+bool event_waits_for_operation(long event);
 /* the work after a USB session, if it's still owed and its event
    (SYS_USB_AFTER) is no longer queued: for the main menu's loop */
 void usb_after_session_work(void);

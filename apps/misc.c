@@ -295,7 +295,10 @@ bool show_search_progress(bool init, int display_count, int current, int total)
                     display_count, str(LANG_OFF_ABORT));
         }
 
-        if (action_userabort(TIMEOUT_NOBLOCK))
+        /* USB and the like wait for the screen after it, as the database's
+           search for a list, or an insert's list, is held meanwhile
+           (action_userabort_busy()) */
+        if (action_userabort_busy())
             return false;
         last_tick = current_tick;
         yield();
@@ -928,6 +931,81 @@ static void lo_unplug_change(bool inserted)
 #endif /*HAVE_LINEOUT_POWEROFF*/
 }
 #endif /*HAVE_LINEOUT_DETECTION*/
+
+/* An event not to be answered below within a long operation's look for Menu
+   (action_userabort_busy()), but acted on when the operation ends, by the
+   screen after it:
+   - one whose answer is work of its own, as the list, files, database or
+     screen that operation holds would change under it: a USB session and the
+     work after it (Updating Library, Smart Mixes), the charge-only screens, a
+     power-off or a reboot, After an Album's mix, a car's or a dock's load or
+     resume of the list, a remote's Play from stopped (a load) and Stop (its
+     bookmark's question); a hotswap's and a call's, where there are;
+   - one whose answer waits for the audio thread, a pause or a resume
+     (audio_pause()'s or audio_resume()'s queue_send()): a remote's Play with
+     music playing or paused; the headphones' unplug with Pause on Unplug,
+     their plug with its resume; the line-out's plugs; the car adapter mode's
+     pause as the charger goes, and its resume. The audio thread may itself
+     wait for the playlist's lock that a load or an insert holds, as at a
+     song's change (get_track_filename()), and neither would go on.
+   The others answered here are quick, change no list and wait for no answer
+   of the audio thread: the charger's coming (the car adapter's resume comes
+   later, as an event of its own), the battery's talk, the sleep's writes,
+   iPhone Mode's memory given back, the volume, a remote's Next and
+   Previous. */
+bool event_waits_for_operation(long event)
+{
+    switch (event)
+    {
+        case SYS_USB_CONNECTED:
+        case SYS_USB_AFTER:
+#ifdef HAVE_USB_ASK
+        case SYS_USB_CHARGE_HOST:
+#endif
+        case SYS_POWEROFF:
+        case SYS_REBOOT:
+        case SYS_ALBUM_END:
+#ifdef IPOD_ACCESSORY_PROTOCOL
+        case SYS_IAP_LOAD_PLAYLIST:
+#endif
+#ifdef USB_ENABLE_IAP
+        case SYS_IAP_USB_RESUME:
+#endif
+#ifdef HAVE_HOTSWAP_STORAGE_AS_MAIN
+        case SYS_FS_CHANGED:
+#endif
+#if CONFIG_PLATFORM & (PLATFORM_ANDROID)
+        case SYS_CALL_INCOMING:
+        case SYS_CALL_HUNG_UP:
+#endif
+#ifdef HAVE_MULTIMEDIA_KEYS
+        case BUTTON_MULTIMEDIA_PLAYPAUSE:
+        case BUTTON_MULTIMEDIA_STOP:
+#endif
+#ifdef HAVE_LINEOUT_DETECTION
+        case SYS_LINEOUT_PLUGGED:
+        case SYS_LINEOUT_UNPLUGGED:
+#endif
+#if CONFIG_CHARGING
+        case SYS_CAR_ADAPTER_RESUME:
+#endif
+            return true;
+#ifdef HAVE_HEADPHONE_DETECTION
+        /* as hp_unplug_change() sends */
+        case SYS_PHONE_UNPLUGGED:
+            return global_settings.unplug_mode != 0;
+        case SYS_PHONE_PLUGGED:
+            return global_settings.unplug_mode > 1;
+#endif
+#if CONFIG_CHARGING
+        /* as car_adapter_mode_processing() sends */
+        case SYS_CHARGER_DISCONNECTED:
+            return global_settings.car_adapter_mode;
+#endif
+        default:
+            return false;
+    }
+}
 
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter)
 {

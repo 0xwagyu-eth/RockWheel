@@ -2896,8 +2896,10 @@ int lp_insert_playlist(const char *file, int position, bool queue,
                     break;
                 }
             }
-            /* a press stops it, as Rockbox's own insert, on the UI's thread */
-            if (progress && action_userabort(TIMEOUT_NOBLOCK))
+            /* a press stops it, as Rockbox's own insert, on the UI's thread;
+               USB and the like wait for the screen after it, as the songs
+               go into the list held meanwhile (action_userabort_busy()) */
+            if (progress && action_userabort_busy())
                 break;
             yield();
         }

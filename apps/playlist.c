@@ -529,11 +529,12 @@ static void resume_screen_at(long done, long total)
 /* Whether a shown load may read its abort key: not with the Shuffling
    screen begun, shown or not. Before it shows, an action read over the menu
    draws the menu's skin again, its pane cut (as tagtree.c's shuffle_left()
-   avoids); once it shows, the read would answer a USB connection within the
-   load, and the work after USB begins makings of its own (Smart Mixes'),
-   which leave this screen's theme off for good. The first press of the wait
-   stays queued (the driver drops presses behind an unread event) and acts in
-   the screen next: Now Playing once the song starts, otherwise the menu. */
+   avoids). Once it shows, Menu could be read only after the order, the wait
+   the screen is for, has been made again (at a line after the order's own,
+   which a list of the order alone hasn't), and would throw that work away
+   behind "Cancelled". The first press of the wait stays queued (the driver
+   drops presses behind an unread event) and acts in the screen next: Now
+   Playing once the song starts, otherwise the menu. */
 static bool resume_screen_keys(void)
 {
     return !resume_shuffling;
@@ -4140,8 +4141,10 @@ int playlist_directory_tracksearch(const char* dirname, bool recurse,
 
     for (i=0; i<num_files; i++)
     {
-        /* user abort */
-        if (action_userabort(TIMEOUT_NOBLOCK))
+        /* user abort; USB and the like wait for the screen after it
+           (action_userabort_busy()), as the songs go into a list or a file
+           held meanwhile */
+        if (action_userabort_busy())
         {
             result = -2;
             break;
@@ -4702,8 +4705,10 @@ bool playlist_entries_iterate(const char *filename,
 
     while ((max = read_line(fd, temp_buf, sizeof(temp_buf))) > 0)
     {
-        /* user abort */
-        if (!action_cb && action_userabort(TIMEOUT_NOBLOCK))
+        /* user abort; USB and the like wait for the screen after it
+           (action_userabort_busy()), as the songs go into the list held
+           meanwhile, this file open */
+        if (!action_cb && action_userabort_busy())
             break;
 
         if (temp_buf[0] != '#' && temp_buf[0] != '\0')
@@ -5828,10 +5833,15 @@ int playlist_resume(void)
                 /* a quiet load reads no keys: given up by its time. An
                    unshown one, under USB's screen, reads none either:
                    the keys pressed wait for the screen next; nor does
-                   one with the Shuffling screen (resume_screen_keys()) */
+                   one with the Shuffling screen (resume_screen_keys()).
+                   Any other reads Menu, and leaves USB and the other
+                   events that start work for the screen after it
+                   (action_userabort_busy()): a session answered here
+                   loaded the list again under this load, whose lines left
+                   then went over that list */
                 if (resume_quiet ? TIME_AFTER(current_tick, resume_deadline)
                                  : !resume_unshown && resume_screen_keys()
-                                   && action_userabort(TIMEOUT_NOBLOCK))
+                                   && action_userabort_busy())
                 {
                     useraborted = true;
                     exit_loop = true;

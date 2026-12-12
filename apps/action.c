@@ -55,6 +55,7 @@
 #include "playlist.h"
 #include "root_menu.h"
 #include "title_time.h"
+#include "hang.h"
 
 #ifdef HAVE_BACKLIGHT
 #include "backlight.h"
@@ -1597,6 +1598,46 @@ bool action_userabort(int timeout)
     }
 
     return ret;
+}
+
+bool action_userabort_busy(void)
+{
+    if (event_waits_for_operation(button_queue_next()))
+    {
+        /* The operation stopped as by Menu, the events left queued for the
+           screen after it to answer at once:
+           - with a power-off or a reboot queued, behind the unread event
+             too: its forced cut comes 20 s on whatever is left undone
+             (sys_shutdown_common()), as Updating Library's search stops for
+             one (tagtree.c boot_screen_go_on());
+           - with the queue half full: the releases and the wake-ups still go
+             in behind the unread event, and a full queue would drop that
+             event first (queue_make_room()), a USB connection's leaving the
+             handover waiting for good. */
+        if (button_queue_holds(SYS_POWEROFF) || button_queue_holds(SYS_REBOOT)
+            || button_queue_count() >= QUEUE_LENGTH / 2)
+            return true;
+        /* the look, for the hang catcher, as the read it stands for
+           (button_get_w_tmo()): the operation looks as it goes on, until the
+           screen after it reads the queue; one stuck stops looking, and is
+           caught as it was when it read */
+        hang_ui_alive();
+        return false;
+    }
+    asking_abort = true;
+    const int action = get_custom_action(CONTEXT_STD, TIMEOUT_NOBLOCK, NULL);
+    asking_abort = false;
+    if (action == ACTION_STD_CANCEL)
+        return true;
+    /* A waiting event read anyway: one posted between the look and this
+       read, into a queue the look found empty, or one behind a key that a
+       full queue dropped meanwhile. Put back, behind the rest, for the
+       screen after the operation */
+    if (event_waits_for_operation(action))
+        button_queue_post(action, button_get_data());
+    else
+        default_event_handler(action);
+    return false;
 }
 
 void action_wait_for_release(void)

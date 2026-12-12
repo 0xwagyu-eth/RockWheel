@@ -2200,10 +2200,9 @@ void iap_usb_resume_request(void) {
  * the list it would load, its songs gone since checked
  * (playlist_check_resume()), and the song to resume found again by its name's
  * CRC (playlist_resume_track()). Loaded quietly only, as the boot and
- * Updating Library preload it: a list too long for that load's 5 s isn't
- * resumed from the car (noted in the accessory log), as the shown load reads
- * the keys and passes system events on, a car's next Play among them, into
- * a load of the list it is loading. The car gone meanwhile, nothing starts. */
+ * Updating Library preload it, with nothing drawn and no keys read: a list
+ * too long for that load's 5 s isn't resumed from the car (noted in the
+ * accessory log). The car gone meanwhile, nothing starts. */
 void iap_usb_resume_ui(void) {
     if(!resume_wanted || resume_running) {
         return; /* given up, done, or this one's own, nested */

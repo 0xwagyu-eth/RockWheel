@@ -7216,8 +7216,11 @@ static bool insert_all_playlist(struct tree_context *c,
                 library_update_songs_progress(i, n);
             else /* (voiced) */
                 splash_progress(i, n, "%s", str(LANG_WAIT)); /* stopped as before, unsaid */
+            /* USB and the like wait for the screen after it
+               (action_userabort_busy()), as the songs go into the list or
+               the file held meanwhile, from the search open */
             if (list_on_boot_screen ? !boot_screen_go_on()
-                                    : action_userabort(TIMEOUT_NOBLOCK))
+                                    : action_userabort_busy())
             {
                 exit_loop_now = true;
                 break;
@@ -7970,7 +7973,11 @@ bool tagtree_get_subentry_filename(char *buf, size_t bufsize)
 /* Menu on Shuffling Songs' screen, true to stop: asked once it shows, at
    most every quarter second from *asked, or now for asked NULL. Not before
    it shows, over the main menu: an action read there draws the theme's
-   skin again, the menu's pane cut */
+   skin again, the menu's pane cut. USB and the other events that start work
+   wait for the screen after it (action_userabort_busy()): answered here, the
+   session took the disk from under the search and the file this pass holds
+   open, and the work after it made Smart Mixes with this screen's state,
+   which left the theme off */
 static bool shuffle_left(long *asked)
 {
     if (!smart_making_shown())
@@ -7981,7 +7988,7 @@ static bool shuffle_left(long *asked)
             return false;
         *asked = current_tick;
     }
-    return action_userabort(TIMEOUT_NOBLOCK);
+    return action_userabort_busy();
 }
 
 /* Play all songs in random order, as Shuffle Songs in the main menu of a
@@ -8021,8 +8028,7 @@ bool tagtree_shuffle_songs(bool albums)
     const char *name = tagtree_playlist_names[slot];
     bool ok = playlist_writer_open(&writer, file, true, max);
     /* the open's taking of the plugin buffer, which holds the songs' places
-       at its end (written_offsets): once another takes it, as the work
-       after a USB session in Menu's check may (shuffle_left()), they may be
+       at its end (written_offsets): once another takes it, they may be
        overwritten */
     const unsigned int gen = plugin_buffer_gen();
     /* Finder's Skip When Shuffling, looked up by each song's path only if

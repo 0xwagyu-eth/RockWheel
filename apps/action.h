@@ -415,6 +415,19 @@ void action_volume_screen(bool on);
 
 /* call this if you need to check for ACTION_STD_CANCEL only (i.e user abort! */
 bool action_userabort(int timeout);
+/* action_userabort(TIMEOUT_NOBLOCK) for a long operation of the UI's own
+   that holds the list, a file or a search through it: a playlist's load or
+   insert, a database list's search, Shuffle Songs' pass. An event to be
+   acted on when the operation ends (event_waits_for_operation()), as USB or
+   the headphones' unplug, first in the queue is left there unread, and the
+   keys behind it with it, for the screen after the operation to answer:
+   false then. Menu pressed or released meanwhile doesn't stop the operation,
+   as the driver drops a press behind an unread event
+   (button_queue_post_press()) and its release isn't read; but true, the
+   operation stopped as by Menu, once a power-off or a reboot is queued or
+   the queue is half full. Any other event is read and answered as
+   action_userabort() does. */
+bool action_userabort_busy(void);
 
 /* no other code should need this apart from action.c */
 const struct button_mapping* get_context_mapping(int context);
