@@ -320,9 +320,10 @@ bool itunesdb_import_kept_art(void);
    from them; the music as it is, not paused by Cover Flow Pauses Music, as
    going back changes nothing of it */
 #define ITUNESDB_COVER_FLOW_BACK "--back"
-/* and for opening it as with none, from a list beside the pane with the
-   stock motion: over the screen left, kept (plugin_load_slide_off()), which
-   it opens with the doors (transition_open()) */
+/* and for opening it as with none, from a list beside the pane in a theme
+   whose Cover Flow opens there with the doors (UI_METRIC_COVERFLOW_STOCK):
+   over the screen left, kept (plugin_load_slide_off()), which it opens with
+   them (transition_open()) */
 #define ITUNESDB_COVER_FLOW_SLIDE "--slide"
 
 struct bitmap;

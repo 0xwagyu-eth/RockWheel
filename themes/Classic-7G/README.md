@@ -155,9 +155,9 @@ the pane, `apps/gui/transition.c`), and these metrics
 `UI_METRIC_SCROLLBAR_FADE` (the thumb, which lightens the dark look's
 rows, `apps/gui/bitmap/list.c`), `UI_METRIC_ROW_RULE`,
 `UI_METRIC_SELECTION_LINES`, `UI_METRIC_PANE_PLAIN_COVER`,
-`UI_METRIC_EXPLICIT_BADGE`, `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's motion,
-`apps/plugins/pictureflow/pictureflow.c`, and its title bar,
-`apps/gui/classic5g_power.c`), `UI_METRIC_RADIO_7G` (the radio's dial
+`UI_METRIC_EXPLICIT_BADGE`, `UI_METRIC_COVERFLOW_STOCK` (Cover Flow opening
+with the doors from a list beside the pane, `apps/root_menu.c` and
+`apps/gui/transition.c`), `UI_METRIC_RADIO_7G` (the radio's dial
 and reflection, `apps/radio/radio_skin.c`), `UI_METRIC_ROW_SPREAD` (the rows
 of 25 px, `apps/gui/bitmap/list.c`), `UI_METRIC_HINT_PANE` (the hints on the
 pane, from `apps/gui/classic7g_hint_art.h`) and `UI_METRIC_NP_SLIDE`,

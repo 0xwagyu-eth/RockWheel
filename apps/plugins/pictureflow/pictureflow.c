@@ -280,8 +280,6 @@ typedef fb_data pix_t;
    a stock iPod's, with the room of the status bar it has given to it */
 #define DISPLAY_WIDTH ITUNESDB_SLIDE_SIZE
 #define COVER_FLOW_TOP (LCD_HEIGHT * 11 / 120)
-/* the album and its artist under it this far apart: 22 on a screen 240 high */
-#define COVER_FLOW_LINES (LCD_HEIGHT * 11 / 120)
 #define DISPLAY_OFFS (DISPLAY_WIDTH - LCD_HEIGHT / 2 + COVER_FLOW_TOP)
 #else
 #define DISPLAY_WIDTH MAX((LCD_HEIGHT * LCD_PIXEL_ASPECT_HEIGHT / \
@@ -350,14 +348,13 @@ typedef fb_data pix_t;
 #define CONFIG_VERSION 1
 
 #ifdef ITUNESDB_HAVE_ART
-/* As on a stock iPod: the covers on either side close together, at a steep
-   angle, the nearest ones tucked behind the middle one, of which a strip of a
-   third shows. There's no menu for these here, and an old config file mustn't
-   keep the old look. */
+/* There's no menu for these here, and an old config file mustn't keep
+   another look: the card's zoom, and the covers loaded beside the middle one
+   (view_slides_loaded()). The spacing and the margin, of RockWheel's own
+   motion, are as pictureflow.cfg had them with it. */
 #define COVER_FLOW_SPACING 27
 #define COVER_FLOW_MARGIN  -18
 #define COVER_FLOW_ZOOM    100
-#define COVER_FLOW_TILT    72
 #define COVER_FLOW_SLIDES  5
 #endif
 #define CONFIG_FILE "pictureflow.cfg"
@@ -458,11 +455,11 @@ struct slide_data {
     PFreal cx;
     PFreal cy;
     PFreal distance;
-    /* Classic (5G)'s covers (stock_motion): a cover posed is depth away
-       from the plane of the screen, and distance further, as seen by a
-       stock iPod's eye if near_eye (STOCK_FOCAL away), else by RockWheel's
-       (CAM_DIST); one not posed is placed by distance and angle as
-       RockWheel's covers are */
+    /* a cover posed, as the stock motion's are, is depth away from the
+       plane of the screen, and distance further, as seen by a stock iPod's
+       eye if near_eye (STOCK_FOCAL away), else by RockWheel's (CAM_DIST);
+       one not posed, the card an album opens with, is placed by distance
+       and angle */
     bool posed;
     bool near_eye;
     PFreal depth;
@@ -670,12 +667,10 @@ static void pf_config_read(void)
 static pix_t *buffer; /* for now it always points to the lcd framebuffer */
 static uint8_t reflect_table[REFLECT_HEIGHT];
 static struct slide_data center_slide;
-static struct slide_data left_slides[MAX_SLIDES_COUNT];
-static struct slide_data right_slides[MAX_SLIDES_COUNT];
 
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-/* Every theme's Cover Flow, on the 320x240 screen and on the iPod photo's
-   (UI_METRIC_COVERFLOW_STOCK): a stock iPod Classic's, as AstraPod read it
+/* Every theme's Cover Flow, on the 320x240 screen and on the iPod photo's:
+   a stock iPod Classic's, as AstraPod read it
    from Apple's code. A cover is a square STOCK_SIDE units wide, the eye
    STOCK_EYE units in front of the plane z = 0, and a point (x, y, z) shows
    x * STOCK_FOCAL / (STOCK_EYE - z) px from the middle of the screen. The
@@ -730,13 +725,12 @@ static struct slide_data right_slides[MAX_SLIDES_COUNT];
 /* the cover's names, their caps' feet on a stock 2.0.5's rows */
 #define STOCK_CAPTION_FOOT  (LCD_HEIGHT * 203 / 240)
 #define STOCK_CAPTION_FOOT2 (LCD_HEIGHT * 221 / 240)
-static bool stock_motion;
 /* the album's card and the bar over it as a stock 2.0.5's (panel_places()) */
 static bool stock_card;
 static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 #else
-#define stock_motion false
-#define stock_card false
+/* built only where it can be (apps/plugins/SUBDIRS) */
+#error "Cover Flow is a stock iPod's: RGB565 covers on a colour screen"
 #endif
 #ifdef PF_STOCK_BAR
 /* In a theme without the bar's art, Classic (5G)'s and Classic (7G)'s
@@ -791,26 +785,15 @@ static int stock_bar_state(void)
 static int stock_bar_shown = -1;
 static bool stock_bar_changed(void)
 {
-    return stock_motion
-           && (stock_bar_state() != stock_bar_shown || skin_bar_stale);
+    return stock_bar_state() != stock_bar_shown || skin_bar_stale;
 }
 #else
 #define skin_bar_rows 0
 static inline bool stock_bar_changed(void) { return false; }
 #endif
 
-static int slide_frame;
 static int step;
 static int target;
-/* With a wheel that turns fast the covers roll: they go at a speed that follows
-   the wheel's, and when it's let go, what they follow runs down. In 1/65536 of a
-   slide a frame; roll_speed is 0 when they aren't rolling. */
-static int roll_speed;
-static int roll_aim;
-static bool roll_free; /* the wheel has been let go */
-static int roll_carry; /* what they had when a finger came back on the wheel */
-static bool roll_settling; /* slowing down for good, onto a cover already chosen */
-static int roll_settle_time; /* in 1/16 frames: how fast it slows */
 #ifdef HAVE_WHEEL_POSITION
 static bool wheel_timer_set;
 static bool wheel_events = true; /* the driver's, off over the covers */
@@ -821,36 +804,9 @@ static void wheel_clicks_taken(void);
 static inline void wheel_start(void) {}
 static inline void wheel_clicks_taken(void) {}
 #endif
-static int anim_speed; /* what they last moved by */
-static bool anim_turning; /* just turned back, in the same place */
-/* << or >> held: on to the first album or the last, quicker frame by frame,
-   slowing onto it; what a frame may move so far, in 1/65536 of a slide */
-static bool seeking;
-static int seek_cap;
-/* the wheel's clicks a slide: 16 slides a turn, as many as the lists' rows at
-   Wheel Sensitivity's Low (24 at Medium and High), as users found the covers
-   too quick even turned slowly */
-#define WHEEL_SLIDE_CLICKS  6
-/* of a click a second, at 25 frames a second: at the speed of the wheel */
-#define ROLL_PER_CLICK      (65536 / (WHEEL_SLIDE_CLICKS * 25))
-#define ROLL_SPEED_MAX      81920 /* a slide and a quarter, from one turn */
-#define ROLL_SPEED_TOP      131072 /* two slides, from turns one after the other */
-#define ROLL_SPEED_MIN      18000 /* about what the stop on the next slide starts with */
-#define ROLL_LAST_SLIDES    6554  /* the most for each slide left, with what's below */
-#define ROLL_LAST_SPEED     22000
-#define ROLL_FOLLOW         3     /* 1/n of the difference is made up in a frame */
-#define ROLL_FRICTION       24    /* 1/n of what they follow is lost in a frame */
-#define ROLL_CLICKS_MAX     288   /* a second, 3 turns: over a few moments it's no surer */
-#define ROLL_TRAVEL_FULL    64    /* clicks; with less, it's that much of the wheel's speed */
-/* The end of a roll: what's left of the way is lost at a steady rate, so that the speed
-   falls by the same share every frame, as it does on an iPod touch, and they glide on
-   for about three covers. The cover they land on is chosen so that the speed doesn't
-   change where this begins. */
-#define ROLL_SETTLE_FRAMES  11
-#define ROLL_SETTLE_MIN     900   /* the last of it, or it would never get there */
 /* The animations go by the time and not by the frames drawn, so that the covers
-   are as quick with music playing as without, and the wheel's speed is theirs: in
-   the frames of 1/25 s that all of the above is in, ANIM_ONE to a frame */
+   are as quick with music playing as without: in frames of 1/25 s, ANIM_ONE to
+   a frame */
 #define ANIM_FRAME_US       (1000000 / 25)
 #define ANIM_ONE            256
 #define ANIM_MOST           (3 * ANIM_ONE) /* after a stall, no more than that at once */
@@ -862,11 +818,7 @@ static unsigned long anim_clock;
 static bool anim_clock_running;
 static int anim_part;  /* the time of this frame */
 static int anim_keys;  /* toward the next key frame of the zoom */
-static int fade;
 static int center_index = 0; /* index of the slide that is in the center */
-static int itilt;
-static PFreal offsetX;
-static PFreal offsetY;
 static int number_of_slides;
 static bool is_initial_slide = true;
 static bool show_tracks_while_browsing = false;
@@ -4364,64 +4316,9 @@ static void reset_slides(void)
     center_slide.slide_index = center_index;
 #ifdef PF_STOCK
     /* opened and closed as RockWheel's, by its eye, from where it rests */
-    center_slide.posed = stock_motion;
+    center_slide.posed = true;
     center_slide.depth = STOCK_DEPTH(CAM_DIST, STOCK_MIDDLE_Z);
 #endif
-
-    int i;
-    for (i = 0; i < pf_cfg.num_slides; i++) {
-        struct slide_data *si = &left_slides[i];
-        si->angle = itilt;
-        si->cx = -(offsetX + pf_cfg.slide_spacing * i * PFREAL_ONE);
-        si->cy = offsetY;
-        si->slide_index = center_index - 1 - i;
-        si->distance = 0;
-    }
-
-    for (i = 0; i < pf_cfg.num_slides; i++) {
-        struct slide_data *si = &right_slides[i];
-        si->angle = -itilt;
-        si->cx = offsetX + pf_cfg.slide_spacing * i * PFREAL_ONE;
-        si->cy = offsetY;
-        si->slide_index = center_index + 1 + i;
-        si->distance = 0;
-    }
-}
-
-
-/**
- Updates look-up table and other stuff necessary for the rendering.
- Call this when the viewport size or slide dimension is changed.
- *
- * To calculate the offset that will provide the proper margin, we use the same
- * projection used to render the slides. The solution for xc, the slide center,
- * is:
- *                         xp * (zo + xs * sin(r))
- * xc = xp - xs * cos(r) + ───────────────────────
- *                                    z
- * TODO: support moving the side slides toward or away from the camera
- */
-static void recalc_offsets(void)
-{
-    PFreal xs = PFREAL_HALF - DISPLAY_WIDTH * PFREAL_HALF;
-    PFreal zo;
-    PFreal xp = (DISPLAY_WIDTH * PFREAL_HALF - PFREAL_HALF +
-                pf_cfg.center_margin * PFREAL_ONE) * pf_cfg.zoom / 100;
-    PFreal cosr, sinr;
-
-#ifdef ITUNESDB_HAVE_ART
-    itilt = COVER_FLOW_TILT * IANGLE_MAX / 360;
-#else
-    itilt = 70 * IANGLE_MAX / 360;      /* approx. 70 degrees tilted */
-#endif
-    cosr = fcos(-itilt);
-    sinr = fsin(-itilt);
-    zo = CAM_DIST_R * 100 / pf_cfg.zoom - CAM_DIST_R +
-        fmuln(MAXSLIDE_LEFT_R, sinr, PFREAL_SHIFT - 2, 0);
-    offsetX = xp - fmul(xs, cosr) + fmuln(xp,
-        zo + fmuln(xs, sinr, PFREAL_SHIFT - 2, 0), PFREAL_SHIFT - 2, 0)
-        / CAM_DIST;
-    offsetY = DISPLAY_WIDTH / 2 * (fsin(itilt) + PFREAL_ONE / 2);
 }
 
 /**
@@ -5277,14 +5174,13 @@ static void stock_update(void)
     }
     stock_rest();
     step = 0;
-    fade = 256;
     pf_state = pf_idle;
 }
 
 /* the middle one in the stock poses, rather than as an album opens */
 static bool stock_middle_posed(void)
 {
-    return stock_motion && (pf_state == pf_idle || pf_state == pf_scrolling);
+    return pf_state == pf_idle || pf_state == pf_scrolling;
 }
 
 /* As it opens with the slide: the covers at rest around center_index, the
@@ -5493,7 +5389,6 @@ static inline bool stock_titles_held(void) { return false; }
  */
 static inline void set_current_slide(const int slide_index)
 {
-    roll_speed = 0;
     int old_center_index = center_index;
     step = 0;
     center_index = fbound(0, slide_index, number_of_slides - 1);
@@ -5503,10 +5398,8 @@ static inline void set_current_slide(const int slide_index)
         rb->queue_post(&thread_q, EV_WAKEUP, 0);
     }
     target = center_index;
-    slide_frame = center_index << 16;
     reset_slides();
-    if (stock_motion)
-        stock_rest();
+    stock_rest();
 }
 
 
@@ -5632,51 +5525,11 @@ static bool sort_albums(int new_sorting, bool from_settings)
 }
 
 /**
-  Start the animation for changing slides
- */
-static void start_animation(void)
-{
-    roll_speed = 0;
-    step = (target < center_slide.slide_index) ? -1 : 1;
-    pf_state = pf_scrolling;
-}
-
-static void update_scroll_animation(void);
-
-/**
   Go to the previous slide
  */
 static void show_previous_slide(void)
 {
-    if (stock_motion)
-    {
-        stock_scroll(-1);
-        return;
-    }
-    seeking = false;
-    if (step == 0) {
-        if (center_index > 0) {
-            target = center_index - 1;
-            start_animation();
-        }
-    } else if ( step > 0 ) {
-        roll_speed = 0;
-        anim_turning = true;
-        target = center_index;
-        step = (target <= center_slide.slide_index) ? -1 : 1;
-        if (step < 0)
-            update_scroll_animation();
-    } else {
-        int ahead = fmax(0, center_index - 2);
-        /* the end of a glide: a step this way goes on past the cover it was
-           to stop on, where a finger held still stops it at the next */
-        if (roll_settling && roll_speed) {
-            roll_settling = false;
-            roll_speed = 0;
-            ahead = fmin(ahead, target);
-        }
-        target = ahead;
-    }
+    stock_scroll(-1);
 }
 
 
@@ -5685,34 +5538,7 @@ static void show_previous_slide(void)
  */
 static void show_next_slide(void)
 {
-    if (stock_motion)
-    {
-        stock_scroll(1);
-        return;
-    }
-    seeking = false;
-    if (step == 0) {
-        if (center_index < number_of_slides - 1) {
-            target = center_index + 1;
-            start_animation();
-        }
-    } else if ( step < 0 ) {
-        roll_speed = 0;
-        anim_turning = true;
-        target = center_index;
-        step = (target < center_slide.slide_index) ? -1 : 1;
-        if (step > 0)
-            update_scroll_animation();
-    } else {
-        int ahead = fmin(center_index + 2, number_of_slides - 1);
-        /* as in show_previous_slide() */
-        if (roll_settling && roll_speed) {
-            roll_settling = false;
-            roll_speed = 0;
-            ahead = fmax(ahead, target);
-        }
-        target = ahead;
-    }
+    stock_scroll(1);
 }
 
 
@@ -5835,72 +5661,11 @@ static void add_all_slides(void)
     slide_cols_count = 0;
 #ifdef PF_STOCK
     /* smooth at rest, as the covers stop */
-    pf_smooth = stock_motion && pf_state == pf_idle;
+    pf_smooth = pf_state == pf_idle;
     smooth_given_up = false;
 #endif
 
-    int nleft = pf_cfg.num_slides;
-    int nright = pf_cfg.num_slides;
-
-    int alpha;
-    int index;
-    int incoming_alpha = 0; /* of the one coming to the middle */
-    /* The cover coming to the middle goes in front of the one leaving it as
-       soon as it starts to, as on a stock iPod. Passing by on the way to
-       another, it does once it's the nearer of the two to the middle: the one
-       in the middle is in front again with each cover reached, rather than
-       always under the next. */
-    const int towards = step > 0 ? (slide_frame & 0xffff)
-                                 : 65536 - (slide_frame & 0xffff);
-    const bool passing = roll_speed || abs(target - center_index) > 1;
-    const bool incoming_front = !passing || towards > 32768;
-    if (stock_motion)
-        stock_add_covers();
-    else if (step == 0) {
-        /* no animation, boring plain rendering */
-        for (index = nleft - 2; index >= 0; index--) {
-            alpha = (index < nleft - 2) ? 256 : 128;
-            alpha -= extra_fade;
-            if (alpha > 0 )
-                add_slide(&left_slides[index], alpha);
-        }
-        for (index = nright - 2; index >= 0; index--) {
-            alpha = (index < nright - 2) ? 256 : 128;
-            alpha -= extra_fade;
-            if (alpha > 0 )
-                add_slide(&right_slides[index], alpha);
-        }
-    } else {
-        /* the first and last slide must fade in/fade out */
-
-        /* if step<0 and nleft==1, left_slides[0] is fading in  */
-        alpha = ((step > 0) ? 0 : ((nleft == 1) ? 256 : 128)) - fade / 2;
-        for (index = nleft - 1; index >= 0; index--) {
-            if (alpha > 0) {
-                if (step < 0 && index == 0 && incoming_front)
-                    incoming_alpha = alpha;
-                else
-                    add_slide(&left_slides[index], alpha);
-            }
-            alpha += 128;
-            if (alpha > 256) alpha = 256;
-        }
-        /* if step>0 and nright==1, right_slides[0] is fading in  */
-        alpha = ((step > 0) ? ((nright == 1) ? 128 : 0) : -128) + fade / 2;
-        for (index = nright - 1; index >= 0; index--) {
-            if (alpha > 0) {
-                if (step > 0 && index == 0 && incoming_front)
-                    incoming_alpha = alpha;
-                else
-                    add_slide(&right_slides[index], alpha);
-            }
-            alpha += 128;
-            if (alpha > 256) alpha = 256;
-        }
-    }
-    alpha = 256;
-    if (step != 0 && pf_cfg.num_slides <= 2) /* fading out center slide */
-        alpha = (step > 0) ? 256 - fade / 2 : 128 + fade / 2;
+    stock_add_covers();
     /* turned to its edge, behind the tracks: not a line of it above and below */
 #if CARD_FRAME_COUNT > 0
     if (card_frame && card_drawn)
@@ -5908,11 +5673,7 @@ static void add_all_slides(void)
     else
 #endif
     if (pf_state != pf_show_tracks && !stock_middle_posed())
-        add_slide(&center_slide, alpha);
-    /* the cover coming to the middle over the one leaving it, as soon as it
-       starts to, as on a stock iPod: added last, it's drawn in front */
-    if (incoming_alpha > 0)
-        add_slide(step > 0 ? &right_slides[0] : &left_slides[0], incoming_alpha);
+        add_slide(&center_slide, 256);
 }
 
 /**
@@ -6041,30 +5802,6 @@ static void render_all_slides(void)
 }
 
 
-/* The slide this many from the middle one in the direction they go, or the last */
-static int slide_ahead(int slides)
-{
-    return fbound(0, center_index + slides * step, number_of_slides - 1);
-}
-
-/* the cover they'd get to at this speed, and the rate that gets them there */
-static void roll_settle_start(void)
-{
-    const int want = roll_speed * ROLL_SETTLE_FRAMES;
-    int slides = 1;
-    int way;
-
-    while (true) {
-        target = slide_ahead(slides);
-        way = abs((target << 16) - slide_frame);
-        if (way >= want - 32768 || target == slide_ahead(slides + 1))
-            break;
-        slides++;
-    }
-    roll_settle_time = fmax(way * 16 / roll_speed, 16);
-    roll_settling = true;
-}
-
 /**
   Updates the animation effect. Call this periodically from a timer.
 */
@@ -6072,180 +5809,7 @@ static void update_scroll_animation(void)
 {
     if (step == 0)
         return;
-    if (stock_motion)
-    {
-        stock_update();
-        return;
-    }
-
-    int speed = 16384;
-    int i;
-
-    /* deaccelerate when approaching the target */
-    if (true) {
-        const int max = 2 * 65536;
-
-        int fi = slide_frame;
-        fi -= (target << 16);
-        if (fi < 0)
-            fi = -fi;
-        fi = fmin(fi, max);
-
-        int ia = IANGLE_MAX * (fi - max / 2) / (max * 2);
-        speed = 512 + 16384 * (PFREAL_ONE + fsin(ia)) / PFREAL_ONE;
-    }
-
-    /* a sixth of the way left a frame, from a slide a frame up, doubling:
-       hundreds of albums in a second or so, slowing onto the last ones */
-    if (seeking) {
-        const int left = abs((target << 16) - slide_frame);
-        seek_cap = fmin(seek_cap * 2, 64 * 65536);
-        speed = fmax(fmin(left / 6, seek_cap), 16384);
-    }
-
-    if (roll_speed) {
-        const int left = step > 0 ? number_of_slides - 1 - center_index
-                                  : center_index;
-        if (roll_free)
-            roll_aim -= roll_aim * anim_part / (ROLL_FRICTION * ANIM_ONE);
-        else
-            roll_carry -= roll_carry * anim_part / (ROLL_FRICTION * ANIM_ONE);
-        /* another flick takes them out of it */
-        if (roll_settling && roll_aim >= ROLL_SPEED_MIN)
-            roll_settling = false;
-        if (!roll_settling) {
-            roll_speed += (fmin(roll_aim, left * ROLL_LAST_SLIDES + ROLL_LAST_SPEED)
-                           - roll_speed) * fmin(anim_part, ROLL_FOLLOW * ANIM_ONE)
-                          / (ROLL_FOLLOW * ANIM_ONE);
-            roll_speed = fmax(roll_speed, ROLL_SPEED_MIN);
-            /* the last slide being nearer than that, they stop on it as usual */
-            if (target == center_index + 2 * step)
-                speed = roll_speed;
-            /* run down, or the end of the albums near enough to glide to it */
-            if (roll_free
-                && ((roll_aim < ROLL_SPEED_MIN && roll_speed < ROLL_SPEED_MIN + 2048)
-                    || left * 65536 <= roll_speed * ROLL_SETTLE_FRAMES))
-                roll_settle_start();
-        }
-        if (roll_settling) {
-            /* a finger on the wheel: the next cover will do, at the same pace */
-            if (!roll_free && abs(target - center_index) > 1)
-                target = slide_ahead(1);
-            int left_of_way = abs((target << 16) - slide_frame);
-            speed = fmax(left_of_way * 16 / roll_settle_time, ROLL_SETTLE_MIN);
-            roll_speed = speed;
-        }
-    }
-    anim_speed = speed;
-
-    /* as far as the time of the frame takes them, and not past the cover they
-       stop on, which a stall would: going back, they are on it below its place */
-    /* never still, as a cover just reached going back would be the one left */
-    int move = fmax(speed * anim_part / ANIM_ONE, 1);
-    const int way = step > 0 ? (target << 16) - slide_frame
-                             : slide_frame - ((target << 16) - 1);
-    if (way >= 0 && move > way)
-        move = way;
-    slide_frame += move * step;
-
-    int index = slide_frame >> 16;
-    int pos = slide_frame & 0xffff;
-    int neg = 65536 - pos;
-    int tick = (step < 0) ? neg : pos;
-    PFreal ftick = (tick * PFREAL_ONE) >> 16;
-
-    /* the leftmost and rightmost slide must fade away */
-    fade = pos / 256;
-
-    if (step < 0)
-        index++;
-    if (center_index != index) {
-        center_index = index;
-        /* one waiting is enough: past album after album, quicker than the
-           slide thread read their covers, as from songs with no cover made,
-           they filled its queue, and the plugin stopped on it */
-        rb->queue_remove_from_head(&thread_q, EV_WAKEUP);
-        rb->queue_post(&thread_q, EV_WAKEUP, 0);
-        center_slide.slide_index = center_index;
-        for (i = 0; i < pf_cfg.num_slides; i++)
-            left_slides[i].slide_index = center_index - 1 - i;
-        for (i = 0; i < pf_cfg.num_slides; i++)
-            right_slides[i].slide_index = center_index + 1 + i;
-        /* gliding with the wheel let go, a click an album as it passes, as its
-           steps click while it's turned (watch_wheel()); one a frame at most */
-        if (roll_speed && roll_free)
-            rb->keyclick_click(true, step > 0 ? BUTTON_SCROLL_FWD
-                                              : BUTTON_SCROLL_BACK);
-        const bool rolled = roll_speed != 0 || seeking;
-        if (roll_speed && !roll_settling) {
-            /* a finger stopped them: from the speed that the stop on the next
-               slide starts with */
-            if (roll_aim < ROLL_SPEED_MIN && roll_speed < ROLL_SPEED_MIN + 2048) {
-                roll_speed = 0;
-                target = slide_ahead(1);
-            } else
-                target = slide_ahead(2);
-        }
-        /* rolling, nothing is dropped so they go evenly; and turning back this is
-           the same place counted from the other slide, not a slide reached */
-        if (!anim_turning && !rolled)
-            slide_frame = index << 16;
-    }
-    anim_turning = false;
-
-    center_slide.angle = (step * tick * itilt) >> 16;
-    center_slide.cx = -step * fmul(offsetX, ftick);
-    center_slide.cy = fmul(offsetY, ftick);
-
-    if (center_index == target) {
-        seeking = false;
-        reset_slides();
-        pf_state = pf_idle;
-        slide_frame = center_index << 16;
-        step = 0;
-        fade = 256;
-        roll_speed = 0;
-        roll_settling = false;
-        return;
-    }
-
-    for (i = 0; i < pf_cfg.num_slides; i++) {
-        struct slide_data *si = &left_slides[i];
-        si->angle = itilt;
-        si->cx =
-            -(offsetX + pf_cfg.slide_spacing * i * PFREAL_ONE + step
-                        * pf_cfg.slide_spacing * ftick);
-        si->cy = offsetY;
-    }
-
-    for (i = 0; i < pf_cfg.num_slides; i++) {
-        struct slide_data *si = &right_slides[i];
-        si->angle = -itilt;
-        si->cx =
-            offsetX + pf_cfg.slide_spacing * i * PFREAL_ONE - step
-                      * pf_cfg.slide_spacing * ftick;
-        si->cy = offsetY;
-    }
-
-    if (step > 0) {
-        PFreal ftick = (neg * PFREAL_ONE) >> 16;
-        right_slides[0].angle = -(neg * itilt) >> 16;
-        right_slides[0].cx = fmul(offsetX, ftick);
-        right_slides[0].cy = fmul(offsetY, ftick);
-    } else {
-        PFreal ftick = (pos * PFREAL_ONE) >> 16;
-        left_slides[0].angle = (pos * itilt) >> 16;
-        left_slides[0].cx = -fmul(offsetX, ftick);
-        left_slides[0].cy = fmul(offsetY, ftick);
-    }
-
-    /* must change direction ? */
-    if (target < index)
-        if (step > 0)
-            step = -1;
-    if (target > index)
-        if (step < 0)
-            step = 1;
+    stock_update();
 }
 
 
@@ -6285,7 +5849,7 @@ static int panel_ox = PANEL_X, panel_oy = PANEL_Y;
 static struct frame_buffer_t *panel_fb; /* NULL for the screen's */
 
 #ifdef PF_STOCK
-/* the themes whose card is a stock 2.0.5's, with stock_motion */
+/* the themes whose card is a stock 2.0.5's */
 static bool stock_card_theme(void)
 {
 #ifdef UI_THEME_HAS_CLASSIC_7G
@@ -6321,7 +5885,7 @@ static void panel_places(void)
     panel.rows = PANEL_ROWS;
     panel.pad = PANEL_PAD;
 #ifdef PF_STOCK
-    stock_card = stock_motion && stock_card_theme();
+    stock_card = stock_card_theme();
     if (stock_card)
     {
         panel.w = panel.h = LCD_WIDTH * 4 / 5 - 2;
@@ -6469,11 +6033,11 @@ static bool glyph_rows(int font, ucschar_t ch, int *top, int *bottom)
     return *top >= 0;
 }
 
-/* Classic (5G)'s head (stock_motion): the album's line and the artist's in
-   one block in the middle of the head, STOCK_HEAD_GAP rows between the
-   album's descenders (a 'g''s) and the artist's capitals (an 'H''s), so
-   that its large fonts don't touch; the tops of their cells. False for a
-   font that can't tell, the head then as the other themes have it */
+/* The head as Classic (5G)'s: the album's line and the artist's in one
+   block in the middle of the head, STOCK_HEAD_GAP rows between the album's
+   descenders (a 'g''s) and the artist's capitals (an 'H''s), so that its
+   large fonts don't touch; the tops of their cells. False for a font that
+   can't tell, the album then at the head's top, the artist at its foot */
 #define STOCK_HEAD_GAP 3
 static bool stock_head_rows(int py, int *album_y, int *artist_y)
 {
@@ -6569,12 +6133,11 @@ static void draw_track_panel(bool loading)
     int album_idx = 0;
     const int idx = center_slide.slide_index;
     const char *album = get_album_name_idx(idx, &album_idx);
-    /* the album at the top, the artist's line at the bottom, 3 from it;
-       Classic (5G)'s in the middle of the head */
+    /* in the middle of the head; with a font that can't tell where, the
+       album at the top, the artist's line at the bottom, 3 from it */
     int album_y = py + 1;
     int artist_y = py + panel.head - 3 - rb->font_get(panel_small_font)->height;
-    if (stock_motion)
-        stock_head_rows(py, &album_y, &artist_y);
+    stock_head_rows(py, &album_y, &artist_y);
     rb->lcd_setfont(FONT_UI);
     if (album_idx != (int) pf_idx.album_untagged_idx)
         put_fitted(text_x, album_y, album, text_w, buf, sizeof(buf));
@@ -6812,7 +6375,6 @@ static void adjust_album_display_for_setting(int old_val, int new_val)
         return;
 
     reset_track_list();
-    recalc_offsets();
     reset_slides();
 
     if (pf_state == pf_show_tracks)
@@ -7776,10 +7338,11 @@ static bool open_tracks_at_start;
    quits; not once Play played or paused it meanwhile */
 static bool paused_music;
 
-/* Opened from a list beside the pane with the stock motion
-   (ITUNESDB_COVER_FLOW_SLIDE): it opens over that list and the pane with
-   the core's doors (start_open()), and leaves by Menu on a frame of its
-   covers alone, which the core slides back off (plugin_load_slide_off()) */
+/* Opened from a list beside the pane in a theme whose Cover Flow opens
+   there with the doors (UI_METRIC_COVERFLOW_STOCK, ITUNESDB_COVER_FLOW_SLIDE):
+   it opens over that list and the pane with the core's doors (start_open()),
+   and leaves by Menu on a frame of its covers alone, which the core slides
+   back off (plugin_load_slide_off()) */
 static bool slide_in;
 
 /* Play on the covers, the iPod's and a remote's alike, and a remote's on an
@@ -7993,21 +7556,9 @@ static void draw_album_text(void)
 
     char *albumtxt;
     char *artisttxt;
-    /* the album in the middle, or the one coming to it from half way there: its
-       name at once, as on a stock iPod. Faded out and in between albums, the
-       names blinked as the covers rolled by. */
+    /* the album in the middle, the new one's as the covers start towards it:
+       its name at once, as on a stock iPod */
     albumtxt_index = center_index;
-    /* the stock motion's middle is the new one's as it starts */
-    if ( pf_state == pf_scrolling && !stock_motion ) {
-        /* where the covers are in this frame: slide_frame is set to a new
-           centre as they reach it, which going left read as the whole way
-           to the next one, and the album beyond showed for a frame */
-        int part = fade;
-        if (step < 0)
-            part = 255 - part;
-        if (part > 128)
-            albumtxt_index = center_index + step;
-    }
     albumtxt = get_album_name_idx(albumtxt_index, &album_idx);
 
     if (pf_cfg.show_year && album_shown_year(albumtxt_index) > 0)
@@ -8036,11 +7587,7 @@ static void draw_album_text(void)
             break;
         case ALBUM_NAME_BOTTOM:
         case ALBUM_AND_ARTIST_BOTTOM:
-            albumtxt_y = (LCD_HEIGHT - (char_height * 5 / 2));
-#ifdef PF_STOCK
-            if (stock_motion)
-                albumtxt_y = STOCK_CAPTION_FOOT + 1 - rb->font_get(FONT_UI)->ascent;
-#endif
+            albumtxt_y = STOCK_CAPTION_FOOT + 1 - rb->font_get(FONT_UI)->ascent;
             break;
         case ALBUM_NAME_TOP:
         default:
@@ -8052,8 +7599,7 @@ static void draw_album_text(void)
 
     /* on the reflections, as a stock iPod's: the cell of the line under
        would cut this one's foot too, 18 px apart */
-    if (stock_motion)
-        rb->lcd_set_drawmode(DRMODE_FG);
+    rb->lcd_set_drawmode(DRMODE_FG);
 
     if ((pf_cfg.show_album_name == ALBUM_AND_ARTIST_TOP)
         || (pf_cfg.show_album_name == ALBUM_AND_ARTIST_BOTTOM)){
@@ -8067,22 +7613,13 @@ static void draw_album_text(void)
         if (new_album)
             set_scroll_line(artisttxt, PF_SCROLL_ARTIST);
         artisttxt_x = get_scroll_line_offset(PF_SCROLL_ARTIST);
-#ifdef ITUNESDB_HAVE_ART
         /* the two lines close together, as on a stock iPod */
-        int y_offset = COVER_FLOW_LINES;
-#ifdef PF_STOCK
-        if (stock_motion)
-            y_offset = STOCK_CAPTION_FOOT2 - STOCK_CAPTION_FOOT;
-#endif
-#else
-        int y_offset = char_height + char_height/2;
-#endif
+        const int y_offset = STOCK_CAPTION_FOOT2 - STOCK_CAPTION_FOOT;
         mylcd_putsxy(artisttxt_x, albumtxt_y + y_offset, artisttxt);
     } else {
         mylcd_putsxy(albumtxt_x, albumtxt_y, album_and_year);
     }
-    if (stock_motion)
-        rb->lcd_set_drawmode(DRMODE_SOLID);
+    rb->lcd_set_drawmode(DRMODE_SOLID);
 }
 
 /* The first frame on the screen: the music's buffer, not filled ahead while
@@ -8119,7 +7656,6 @@ static bool init(void)
     rb->memset(&cf_marks, 0, sizeof(cf_marks));
     cf_marks.opened_at = *rb->current_tick;
 #ifdef PF_STOCK
-    stock_motion = rb->ui_metric(UI_METRIC_COVERFLOW_STOCK);
 #ifdef PF_STOCK_BAR
     stock_bar_shown = -1;
     /* the theme's own bar's rows, its memory taken below */
@@ -8127,10 +7663,10 @@ static bool init(void)
     skin_bar_drawn = -1;
     skin_bar_stale = false;
 #ifdef PF_STOCK_BAR_ART
-    skin_bar_rows = stock_motion && !stock_card_theme()
+    skin_bar_rows = !stock_card_theme()
                     ? rb->sb_skin_title_bar(NULL, NULL, 0) : 0;
 #else
-    skin_bar_rows = stock_motion ? rb->sb_skin_title_bar(NULL, NULL, 0) : 0;
+    skin_bar_rows = rb->sb_skin_title_bar(NULL, NULL, 0);
 #endif
     if (skin_bar_rows > SKIN_BAR_MAX_ROWS)
         skin_bar_rows = 0;
@@ -8400,12 +7936,9 @@ static bool init(void)
     pf_tracks.used = 0;
 
     extra_fade = 0;
-    slide_frame = 0;
     step = 0;
     target = 0;
-    fade = 256;
 
-    recalc_offsets();
     reset_slides();
 
 #ifdef USEGSLIB
@@ -8468,26 +8001,15 @@ static bool prompt_reinit(void)
 #ifdef HAVE_WHEEL_POSITION
 #define WHEEL_CLICKS        96 /* in a turn */
 #define WHEEL_READS         100 /* a second */
-#define WHEEL_RECENT        12 /* readings that its speed is taken over */
-#define WHEEL_RECENT_MIN    4  /* as if at least this many, as one can be off */
 #define WHEEL_CLICKS_MAX    8  /* in a reading: more is the place jumping when a finger
                                   comes off, as no one turns it 8 times a second */
 #define WHEEL_LOST          3  /* readings of no finger, as one can be lost for a moment */
-#define WHEEL_HELD          8  /* readings of a finger not moving, that stops the covers */
 
 /* The wheel, read by a timer and not once a frame: a quick swipe can be over before
    the next frame */
 static struct {
     int position; /* -1 with no finger on it */
     int lost;
-    signed char recent[WHEEL_RECENT];
-    int oldest;
-    int sum;      /* of recent */
-    int moving;   /* of recent, since it started to move */
-    int readings; /* since it was touched, or turned back */
-    int travel;   /* clicks this way, positive towards the next slide */
-    int energy;   /* what the covers are to follow, kept when it's let go */
-    bool let_go;
     /* every click it went, positive towards the next slide: the slides it
        steps go by these (watch_wheel()), and not by its events, of which a
        frame takes one, those coming meanwhile held as one by its driver */
@@ -8507,17 +8029,13 @@ static void wheel_read(void)
     if (position < 0)
     {
         if (wheel.position >= 0 && ++wheel.lost >= WHEEL_LOST)
-        {
             wheel.position = -1;
-            wheel.let_go = true;
-        }
         return;
     }
     wheel.lost = 0;
 
-    bool from_start = wheel.position < 0;
     int delta = 0;
-    if (!from_start)
+    if (wheel.position >= 0)
     {
         delta = position - wheel.position;
         if (delta < -WHEEL_CLICKS / 2)
@@ -8529,61 +8047,12 @@ static void wheel_read(void)
            or one turned back at its end */
         if (delta > WHEEL_CLICKS_MAX || delta < -WHEEL_CLICKS_MAX)
             delta = 0;
-        /* it wavers by a click or two when it's held */
-        from_start = (delta ^ wheel.travel) < 0 && abs(delta) > 2;
     }
     wheel.position = position;
     if (delta)
     {
         wheel.clicks += delta;
         wheel.moved_at = *rb->current_tick;
-    }
-
-    if (from_start)
-    {
-        rb->memset(wheel.recent, 0, sizeof(wheel.recent));
-        wheel.sum = wheel.moving = wheel.travel = wheel.energy = wheel.readings = 0;
-        wheel.let_go = false;
-    }
-    wheel.readings++;
-    if (delta == 0 && wheel.moving == 0)
-        return;
-
-    wheel.sum += delta - wheel.recent[wheel.oldest];
-    wheel.recent[wheel.oldest] = delta;
-    wheel.oldest = (wheel.oldest + 1) % WHEEL_RECENT;
-    wheel.moving = fmin(wheel.moving + 1, WHEEL_RECENT);
-    wheel.travel += delta;
-
-    const int direction = wheel.travel > 0 ? 1 : -1;
-    const int speed = direction * wheel.sum * WHEEL_READS
-                      / fmax(wheel.moving, WHEEL_RECENT_MIN);
-    wheel.energy = fmin(fbound(0, speed, ROLL_CLICKS_MAX) * ROLL_PER_CLICK
-                        * fmin(direction * wheel.travel, ROLL_TRAVEL_FULL)
-                        / ROLL_TRAVEL_FULL, ROLL_SPEED_MAX);
-}
-
-/* Start rolling that way if they can. The wheel can be too quick for its events to
-   have got them moving, or turned them back: going the other way, the first only
-   stops them. */
-static void roll_start(int direction)
-{
-    if (pf_state != pf_idle && pf_state != pf_scrolling)
-        return;
-    seeking = false;
-    roll_carry = 0;
-    for (int i = 0; i < 2 && step != direction; i++)
-    {
-        if (direction > 0)
-            show_next_slide();
-        else
-            show_previous_slide();
-    }
-    if (pf_state == pf_scrolling && step == direction)
-    {
-        roll_settling = false;
-        roll_speed = fmax(anim_speed, ROLL_SPEED_MIN);
-        target = slide_ahead(2);
     }
 }
 
@@ -8597,7 +8066,6 @@ static void wheel_clicks_taken(void)
 {
     wheel_clicks_seen = wheel.clicks;
     wheel_clicks_part = 0;
-    wheel.let_go = false;
 }
 
 /* the wheel read from now on, at the start and after a reinit()'s cleanup(),
@@ -8613,10 +8081,8 @@ static void wheel_start(void)
 }
 
 /* The wheel's events, and the click each makes, only away from the covers: there
-   the slides step and click by its readings (watch_wheel()), a click a slide, as
-   its events, a step each 4 clicks, would click 1 to 3 times a slide; gliding,
-   each album passing clicks (update_scroll_animation()). Menus and
-   questions opened from the covers have them (pictureflow_main()). */
+   the slides step and click by its readings (watch_wheel()), a click a step.
+   Menus and questions opened from the covers have them (pictureflow_main()). */
 static void wheel_events_on(bool on)
 {
     if (on != wheel_events)
@@ -8626,37 +8092,25 @@ static void wheel_events_on(bool on)
     }
 }
 
-/* Once a frame: what the wheel means for the covers. What they follow is its speed
-   over the last moments, for as much of a turn as it has made: a touch sends them
-   nowhere, and a short quick swipe as far as it deserves. A finger put back on the
-   wheel adds that to what they have, so that turn after turn speeds them up; held
-   still it stops them, and turning the other way turns them back. */
+/* Once a frame: what the wheel means for the covers, a cover each
+   STOCK_WHEEL_DIV clicks, as a stock iPod's */
 static void watch_wheel(bool lit)
 {
-    /* the slides it stepped: one each WHEEL_SLIDE_CLICKS this way, counted
-       again from a turn back */
+    /* the clicks it went since the last frame */
     const int clicks = wheel.clicks;
     const int moved = clicks - wheel_clicks_seen;
     wheel_clicks_seen = clicks;
     const bool covers = pf_state == pf_idle || pf_state == pf_scrolling;
     /* The touch that lights the dark screen only lights it, as its first
-       press would: its clicks aren't steps, nor its flick a glide, until the
-       finger is off or still a moment with the screen lit. The driver's
-       events are off meanwhile, in the tracks too, so it doesn't click */
+       press would: its clicks aren't steps until the finger is off or still
+       a moment with the screen lit. The driver's events are off meanwhile,
+       in the tracks too, so it doesn't click */
     if (!lit)
         wheel_waking = true;
     if (wheel_timer_set)
         wheel_events_on(!covers && !wheel_waking);
     if (wheel_waking)
     {
-        if (roll_speed && !roll_free)
-        {
-            /* dark under a finger on the wheel (Hold): they run down as
-               after a lift with nothing given, not on to the last album */
-            roll_free = true;
-            roll_aim = 0;
-            roll_carry = 0;
-        }
         wheel_clicks_taken();
         if (lit && (wheel.position < 0
                     || TIME_AFTER(*rb->current_tick, wheel.moved_at + HZ / 4)))
@@ -8665,12 +8119,10 @@ static void watch_wheel(bool lit)
     }
     if (!covers)
         wheel_clicks_part = 0; /* the tracks and a cover turning go by its events */
-#ifdef PF_STOCK
-    else if (stock_motion)
+    else
     {
-        /* a cover each STOCK_WHEEL_DIV clicks, as a stock iPod's: no speed
-           of the wheel's, no glide; the clicks short of a cover kept, turned
-           back too, and a click a frame that steps */
+        /* no speed of the wheel's, no glide; the clicks short of a cover
+           kept, turned back too, and a click a frame that steps */
         wheel_clicks_part += moved;
         const int steps = wheel_clicks_part / STOCK_WHEEL_DIV;
         wheel_clicks_part -= steps * STOCK_WHEEL_DIV;
@@ -8681,65 +8133,6 @@ static void watch_wheel(bool lit)
                                                : BUTTON_SCROLL_BACK);
         }
     }
-#endif
-    else
-    {
-        int stepped = 0;
-        if ((moved > 0 && wheel_clicks_part < 0)
-            || (moved < 0 && wheel_clicks_part > 0))
-            wheel_clicks_part = 0;
-        for (wheel_clicks_part += moved;
-             wheel_clicks_part >= WHEEL_SLIDE_CLICKS;
-             wheel_clicks_part -= WHEEL_SLIDE_CLICKS, stepped = 1)
-            show_next_slide();
-        for (; wheel_clicks_part <= -WHEEL_SLIDE_CLICKS;
-             wheel_clicks_part += WHEEL_SLIDE_CLICKS, stepped = -1)
-            show_previous_slide();
-        /* a click a slide, as its events made one a step: one a frame at
-           most, each holding the frame for its sound */
-        if (stepped)
-            rb->keyclick_click(true, stepped > 0 ? BUTTON_SCROLL_FWD
-                                                 : BUTTON_SCROLL_BACK);
-    }
-
-    if (stock_motion)
-    {
-        wheel.let_go = false;
-        return;
-    }
-    const int direction = wheel.travel > 0 ? 1 : -1;
-    const int energy = wheel.energy;
-
-    if (wheel.let_go)
-    {
-        wheel.let_go = false;
-        if ((!roll_speed || step != direction) && energy >= ROLL_SPEED_MIN)
-            roll_start(direction);
-        if (roll_speed)
-        {
-            roll_aim = fmin(roll_carry + (step == direction ? energy : 0),
-                            ROLL_SPEED_TOP);
-            roll_carry = 0;
-            roll_free = true;
-        }
-        return;
-    }
-
-    if (wheel.position < 0)
-        return;
-
-    if (roll_free)
-    {
-        roll_free = false;
-        roll_carry = roll_aim;
-    }
-    if (wheel.readings >= WHEEL_HELD && abs(wheel.sum) <= 1)
-        roll_carry = 0;
-    if ((!roll_speed || step != direction) && energy >= ROLL_SPEED_MIN
-        && pf_state == pf_scrolling)
-        roll_start(direction);
-    if (roll_speed)
-        roll_aim = fmin(roll_carry + (step == direction ? energy : 0), ROLL_SPEED_TOP);
 }
 
 /* the event a step of the click wheel's, with its readings taken: a finger on
@@ -9593,25 +8986,8 @@ static int pictureflow_main(void)
             if (pf_state == pf_idle || pf_state == pf_scrolling)
             {
                 const int to = button == PF_ALBUM_FIRST ? 0 : number_of_slides - 1;
-                const int way = button == PF_ALBUM_FIRST ? -1 : 1;
                 /* the stock motion's way there: the rest pass as they go */
-                if (stock_motion)
-                    stock_scroll(to - center_index);
-                else if (to != center_index && !(seeking && target == to))
-                {
-                    roll_speed = 0;
-                    roll_settling = false;
-                    if (pf_state == pf_idle || step != way)
-                    {
-                        if (way > 0)
-                            show_next_slide();
-                        else
-                            show_previous_slide();
-                    }
-                    target = to;
-                    seeking = true;
-                    seek_cap = 65536;
-                }
+                stock_scroll(to - center_index);
             }
             break;
         case PF_ALBUM_PREV:
@@ -11214,13 +10590,11 @@ static void start_read(void)
 static void start_open(void)
 {
 #ifdef PF_STOCK
-    if (stock_motion)
-        start_read();
+    start_read();
 #endif
     buf_ctx_lock();
 #ifdef PF_STOCK
-    if (stock_motion)
-        start_read_end(); /* the lock's wait in the mark's time too */
+    start_read_end(); /* the lock's wait in the mark's time too */
 #endif
     want_empty_slide(); /* first, as the slide thread reads it */
     /* the middle cover too, the empty slide until it is read rather than
@@ -11310,14 +10684,13 @@ enum plugin_status plugin_start(const void *parameter)
         if (slide_in)
         {
             /* as stock 2.0.5's: the names and the bar come after it */
-            if (stock_motion)
-                stock_enter();
+            stock_enter();
             start_open();
         }
 #ifdef PF_STOCK
         /* opened without it, as Classic (5G)'s always is: its first frame
            with the covers in view too, as the slide's */
-        else if (stock_motion)
+        else
             start_read();
 #endif
 #endif

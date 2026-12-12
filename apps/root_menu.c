@@ -860,8 +860,9 @@ static int cover_flow_screen(void *param)
     if (nav_from_wps)
         plugin_load_keep_screen();
 #ifdef ITUNESDB_HAVE_ART
-    /* from a list beside the pane, with the stock motion, as a stock iPod
-       classic's: its screen kept, which Cover Flow opens over with the doors
+    /* from a list beside the pane, in a theme whose Cover Flow opens there
+       with the doors (UI_METRIC_COVERFLOW_STOCK) as a stock iPod classic's
+       does: the list's screen kept, which Cover Flow opens over with them
        (transition_open()) */
     else if (!at && ui_metric(UI_METRIC_COVERFLOW_STOCK) && menu_cover_pane_shown())
     {

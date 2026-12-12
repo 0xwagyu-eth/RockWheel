@@ -391,13 +391,14 @@ enum ui_metric {
        (white in the light one) under its title bar (classic5g_power.c):
        Classic (5G)'s; 0 the theme's own (usb_screen.c, classic_power.c) */
     UI_METRIC_POWER_5G,
-    /* 1: Cover Flow's covers in a stock iPod's poses and motion, under the
-       title bar of the theme's skin, their names in the UI font at a stock
-       2.0.5's places (pictureflow.c), opening from a list beside the pane
-       with the doors (transition_open()), as such a list opens any screen
-       of the whole width (transition.c's doors_edge()): every theme's, on
-       either screen; 0 RockWheel's. The iPod photo's main menu opens its
-       screens with the doors without it */
+    /* 1: Cover Flow opening from a list beside the pane with the doors
+       (transition_open()), as such a list opens any screen of the whole
+       width (transition.c's doors_edge()): every theme's, on either screen;
+       0 without them. The iPod photo's main menu opens its screens with the
+       doors without it. Cover Flow itself is a stock iPod's whatever this
+       is: its covers in a stock iPod's poses and motion, under the title bar
+       of the theme's skin, their names in the UI font at a stock 2.0.5's
+       places (pictureflow.c) */
     UI_METRIC_COVERFLOW_STOCK,
     /* 1: Settings > Brightness as a stock 5G's, Now Playing's bar between
        the two suns across the middle, with no text (brightness_strip.c,

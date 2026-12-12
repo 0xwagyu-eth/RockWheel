@@ -136,9 +136,9 @@ metrics (`apps/gui/ui_theme.h`): `UI_METRIC_SCROLLBAR_RIPPLE`,
 `UI_METRIC_HINT_WIDE`, `UI_METRIC_ROW_TEXT_DY`, `UI_METRIC_NO_PANE`,
 `UI_METRIC_HEADER_ONE_LINE`, `UI_METRIC_VALUES_WITH_NAME`,
 `UI_METRIC_ABOUT_LIST`, `UI_METRIC_POWER_5G` (the USB and charging screens,
-`apps/gui/classic5g_power.c`), `UI_METRIC_COVERFLOW_STOCK` (Cover Flow's
-motion and title bar, `apps/plugins/pictureflow/pictureflow.c`),
-`UI_METRIC_BRIGHTNESS_5G` (Settings > Brightness,
+`apps/gui/classic5g_power.c`), `UI_METRIC_COVERFLOW_STOCK` (Cover Flow
+opening with the doors from a list beside the pane, `apps/root_menu.c` and
+`apps/gui/transition.c`), `UI_METRIC_BRIGHTNESS_5G` (Settings > Brightness,
 `apps/gui/brightness_strip.c`), `UI_METRIC_LYRICS_PITCH` (the lyrics' 20 px
 lines, `apps/gui/lyrics.c`) and `UI_METRIC_NP_ORDER_5G` (the order of Now
 Playing's views, `apps/gui/wps.c`, which also draws the lyrics' scrollbar in
