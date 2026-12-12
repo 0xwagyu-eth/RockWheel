@@ -1464,6 +1464,14 @@ IAPBool iap_platform_set_shuffle_setting(struct IAPContext* iap_ctx, uint8_t sta
     return iap_true;
 }
 
+/* the next mode, shuffle_advance_mode()'s, set as an accessory sets it: each
+ * step changes the mode it is told, Except Albums, told as Tracks, going to
+ * Off */
+IAPBool iap_platform_advance_shuffle_setting(struct IAPContext* iap_ctx) {
+    const int mode = shuffle_advance_mode(global_settings.playlist_shuffle);
+    return iap_platform_set_shuffle_setting(iap_ctx, _iap_convert_shuffle_state(mode), iap_false);
+}
+
 IAPBool iap_platform_get_repeat_setting(struct IAPContext* iap_ctx, uint8_t* status) {
     (void)iap_ctx;
     *status = _iap_convert_repeat_state(global_settings.repeat_mode);

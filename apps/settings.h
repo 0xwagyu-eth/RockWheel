@@ -131,6 +131,16 @@ enum
     SHUFFLE_EXCEPT_ALBUMS,
 };
 
+/* An accessory's shuffle button, a dock remote's or a car's: to the next mode
+   in Settings' order, Off, Songs, Albums and Off again. An accessory never
+   picks Except Albums; from it, the next is Off, as in Settings */
+static inline int shuffle_advance_mode(int mode)
+{
+    return mode == SHUFFLE_OFF ? SHUFFLE_SONGS
+           : mode == SHUFFLE_SONGS ? SHUFFLE_ALBUMS
+           : SHUFFLE_OFF;
+}
+
 /* single mode options */
 enum {
     SINGLE_MODE_OFF = 0,

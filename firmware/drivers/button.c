@@ -91,6 +91,16 @@ static bool enable_sw_poweroff = true;
 #ifndef POWEROFF_HELD_TICKS
 #define POWEROFF_HELD_TICKS     (3*HZ)
 #endif
+
+/* the power-off button held, for that sleep and power-off: never in a
+   remote's multimedia code, whose low bits are the iPod's buttons' (VOL+'s
+   is PLAY's, see remote_key()). The classic's headset remote holds VOL+ as
+   one code for up to 5 s (mikey-6g.c). A Play held with a headset key reads
+   as that key, so it doesn't count either */
+static inline bool poweroff_button_held(int btn)
+{
+    return (btn & POWEROFF_BUTTON) && !(btn & BUTTON_MULTIMEDIA);
+}
 #endif
 
 static int lastdata = 0;
@@ -327,7 +337,7 @@ static void button_tick(void)
     check_audio_peripheral_state();
 
 #if defined(HAVE_SW_POWEROFF) && defined(HAVE_IDLE_SLEEP)
-    if (!(btn & POWEROFF_BUTTON))
+    if (!poweroff_button_held(btn))
         held_to_sleep = held_to_off = false;
 #endif
 
@@ -413,7 +423,7 @@ static void button_tick(void)
                            (powermgmt.c). No power_off() as a last resort: a
                            Play held in a pocket would cut the power, nothing
                            saved. */
-                        if (enable_sw_poweroff && (btn & POWEROFF_BUTTON) &&
+                        if (enable_sw_poweroff && poweroff_button_held(btn) &&
                             repeat_count > POWEROFF_COUNT && !held_to_sleep)
                         {
                             held_to_sleep = true;
