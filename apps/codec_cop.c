@@ -191,6 +191,9 @@ static struct
     volatile unsigned long head;
     volatile bool ended;
     volatile int status;
+    volatile unsigned long out_made; /* the frames of the REC_OUT records,
+                                        each counted before it's published */
+    volatile bool room_wait;         /* waiting for room in the ring */
     /* the host's */
     volatile unsigned int rep_seq;
     volatile intptr_t reply[2];
@@ -315,8 +318,13 @@ static struct rec *ring_room(size_t size)
             }
         }
         else if (free >= size)
+        {
+            sh.room_wait = false;
             return r;
+        }
 
+        /* the ring full: the host's policy sees the COP ahead of it */
+        sh.room_wait = true;
         semaphore_wait(&cop_sem, TIMEOUT_BLOCK);
     }
 }
@@ -405,6 +413,9 @@ static bool cop_dsp_piece(const void *ch1, const void *ch2, int n)
     commit_dcache();
     semaphore_release(&dsp_busy);
 
+    /* before the host can take them, so that it never counts more taken
+       than made */
+    sh.out_made += dst.remcount;
     ring_publish(r, REC_OUT, sizeof(struct rec) +
                  ALIGN_UP(dst.remcount * 2 * sizeof(int16_t), REC_ALIGN),
                  dst.remcount, n, 0);
@@ -694,6 +705,8 @@ static void codec_cop_thread(void)
 /* this run's, and the next's (codec_cop_dsp_arm()) */
 static codec_cop_out_fn host_out, armed_out;
 static const struct mp3entry *armed_id3;
+/* the frames of the REC_OUT records taken (sh.out_made) */
+static unsigned long host_out_taken;
 static bool (*host_waiting)(void);
 static bool dsp_busy_made;  /* dsp_busy is set up, once */
 /* the policy's back-offs (dsp_back_off()): one came since the run's start,
@@ -726,7 +739,9 @@ static volatile int dsp_homing;
    or more in J82T8 on the Video, the COP kept the PCM at 1.99 s or more with
    ALAC and Cassette, Worn or Vinyl, and with ALAC or AAC and no effect; it
    fell to 1.83 s with Reel, and to 1.77 s with MP3 and no effect, whose
-   decoding the estimate puts the furthest under its measure */
+   decoding the estimate puts the furthest under its measure. The second
+   is the PCM alone, as the host sees it, but where the COP waits for room
+   in a ring whose output makes it that much (dsp_host_behind()) */
 #define DSP_COP_PCM_GO    (HZ*5/4)
 #define DSP_COP_PCM_LOW   (1*HZ)
 /* After a back-off: the PCM the COP gets the DSP with again, and the least
@@ -1063,8 +1078,34 @@ static void dsp_cop_reclaim(void)
     semaphore_release(&dsp_busy);
 }
 
-/* PCM gone low with the DSP on the COP: the COP isn't keeping up, and the
-   DSP goes back to the CPU (dsp_steer()), to go again after a while with
+/* The COP's output in the ring, in ticks of PCM */
+static unsigned int ring_out_ticks(void)
+{
+    const long frames = (long)(sh.out_made - host_out_taken);
+    const unsigned long hz =
+        dsp_get_output_frequency(dsp_get_config(CODEC_IDX_AUDIO));
+    if (frames <= 0 || !hz)
+        return 0;
+    return (unsigned long)frames * HZ / hz;
+}
+
+/* The PCM's fall is the host's, not the COP's: the COP waits for room in
+   the ring, whose output makes pcm DSP_COP_PCM_LOW or more. The host copies
+   that into the PCM buffer as it goes on from this look (host_take()),
+   save what it drops while a seek, pause or stop waits; the UI's thread had
+   only kept the host from running, drawing for longer than the ring plays
+   (Now Playing's two redraws at a Select, half a second on the Video). A
+   back-off would give that host the DSP's work as well, and the ring would
+   hold half as much music where the codec's samples are of 32 bits, as
+   MP3's, AAC's and ALAC's are */
+static bool dsp_host_behind(unsigned int pcm)
+{
+    return sh.room_wait && pcm + ring_out_ticks() >= DSP_COP_PCM_LOW;
+}
+
+/* PCM gone low with the DSP on the COP, and not for the host
+   (dsp_host_behind()): the COP isn't keeping up, and the DSP goes back to
+   the CPU (dsp_steer()), to go again after a while with
    more PCM (dsp_cop_due()). For the rest of the run, or until what it does
    changes, if this stay had reached DSP_COP_PCM_AGAIN, if a back-off came
    before it since the run's start or its last seek, or if it is the run's
@@ -1101,7 +1142,7 @@ static void dsp_steer(void)
     {
         const unsigned int pcm = pcmbuf_unheard_ticks();
         dsp_stay_most = MAX(dsp_stay_most, pcm);
-        const bool low = pcm < DSP_COP_PCM_LOW;
+        const bool low = pcm < DSP_COP_PCM_LOW && !dsp_host_behind(pcm);
         if (low)
             dsp_back_off();
         if (low || !dsp_cop_due(false))
@@ -1221,6 +1262,10 @@ static bool host_take(unsigned char *bounce)
             host->configure(r->a, r->b);
         break;
     case REC_OUT:
+        /* counted as taken, before they go to the PCM buffer: a look of the
+           policy while that waits for room there (codec_cop_out_callback())
+           leaves the rest of them out of the ring's count, short of it */
+        host_out_taken += r->a;
         host_out(r + 1, r->a, r->b > 0);
         break;
     case REC_ID3:
@@ -1501,6 +1546,7 @@ int codec_cop_run(struct codec_api *api, int stereo_mode, int depth,
         dsp_busy_made = true;
     }
     host_out = out;
+    host_out_taken = 0;
     host_waiting = msg_waiting;
     host_thread = thread_self();
     dsp_backed = dsp_pinned = false;
