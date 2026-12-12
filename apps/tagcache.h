@@ -329,6 +329,10 @@ bool tagcache_usb_stopped_work(void);
    tagcache_check_sync() begins an import */
 bool tagcache_language_resort_due(void);
 bool tagcache_resort_for_language(void);
+/* the same for Settings > Use Sort Fields, set otherwise than the database
+   was sorted with: the sort for either goes by both */
+bool tagcache_sort_fields_resort_due(void);
+bool tagcache_resort_for_sort_fields(void);
 bool tagcache_covers_can_change(void);
 bool tagcache_covers_changing(void);
 void tagcache_covers_changed(bool changed);

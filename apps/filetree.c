@@ -806,8 +806,11 @@ int ft_enter(struct tree_context* c)
                 if (!settings_load_config(buf,true))
                     break;
 #ifdef HAVE_TAGCACHE
-                /* of another language: the library in its order at once */
-                if (!library_language_changed())
+                /* of another language or Use Sort Fields: the library in
+                   its order at once, one sort for both, after the file's
+                   skins; its lines' callbacks left it to this */
+                if (!library_language_changed()
+                    && !library_sort_fields_changed())
 #endif
                     splash(HZ, ID2P(LANG_SETTINGS_LOADED));
                 break;

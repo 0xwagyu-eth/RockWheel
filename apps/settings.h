@@ -336,6 +336,10 @@ void settings_load(void) INIT_ATTR;
 /* there were no settings to load: the iPod's first start, or after they were deleted */
 bool settings_first_start(void);
 bool settings_load_config(const char* file, bool apply);
+/* while that reads a file's lines, whose settings string_to_cfg() calls
+   the callbacks of one by one: a callback that would act on the whole
+   file, as Use Sort Fields' sort, leaves it to the load's caller then */
+bool settings_loading_config(void);
 
 /* of the settings as they are in memory now, saved or not: unequal after
    any change of one */
@@ -1400,6 +1404,11 @@ struct user_settings
        EQ's bands rest while Cover Flow is open (effects_follow_cover_flow(),
        misc.h); On at first */
     bool coverflow_effects_rest;
+    /* Settings > Use Sort Fields, after Half Stars: On at first, the lists
+       sort a name by its Sort field, as Finder's iTunesDB or the file's
+       tags have one, as on a stock iPod; Off, by the name itself. A change
+       has the library sorted again (tagcache.c's order_stale()) */
+    bool use_sort_fields;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

@@ -494,6 +494,13 @@ bool string_to_cfg(const char *name, char* value, bool *theme_changed)
 }
 
 #ifndef __PCTOOL__
+static bool loading_config = false;
+
+bool settings_loading_config(void)
+{
+    return loading_config;
+}
+
 bool settings_load_config(const char* file, bool apply)
 {
     logf("%s()\r\n", __func__);
@@ -515,6 +522,9 @@ bool settings_load_config(const char* file, bool apply)
     if (apply)
         night_mode_settings_loading();
 
+    /* its lines read: settings_loading_config() */
+    const bool outer_loading = loading_config;
+    loading_config = true;
     while (read_line(fd, line, sizeof line) > 0)
     {
         char *name, *value;
@@ -532,6 +542,7 @@ bool settings_load_config(const char* file, bool apply)
             }
         }
     } /* while(...) */
+    loading_config = outer_loading;
 
     close(fd);
 
@@ -554,8 +565,11 @@ bool settings_load_config(const char* file, bool apply)
         night_mode_boot();
         settings_save();
 #ifdef HAVE_TAGCACHE
-        /* of a language its caller sorts the library for */
+        /* of a language or Use Sort Fields its caller sorts the library
+           for, once for both after the skins: not the lines above, whose
+           callbacks left it to the caller (settings_loading_config()) */
         library_language_stop_music();
+        library_sort_fields_stop_music();
 #endif
         /* another theme: all of it, the music stopped while it loads */
         if (global_settings.ui_theme != old_theme)

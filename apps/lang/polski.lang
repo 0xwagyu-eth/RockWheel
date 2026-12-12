@@ -29001,3 +29001,45 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_USE_SORT_FIELDS
+  desc: a setting of Settings, in its Music section, right after Half-Star Ratings (LANG_HALF_STARS): On, Music's lists (artists, albums, songs, composers, their Quick Scroll letters, Cover Flow) sort each name by its sort tag (Sort Artist, Sort Album, Sort Title and the like), as on a stock iPod, so that an artist whose Sort Artist is written last name first is filed under the last name; Off, by the names as shown. Fields: those tags. Values Off and On, shown beside it on the row, on the iPod photo's narrower row too; a change sorts the library again at once
+  user: core
+  <source>
+    *: "Use Sort Fields"
+  </source>
+  <dest>
+    *: "Tagi sortowania"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USE_SORT_FIELDS
+  desc: the hint in the band under Settings' own list while Use Sort Fields (LANG_USE_SORT_FIELDS) is selected, in three lines at most, on the iPod photo's narrower band too: what On and Off do, by their values' words (LANG_ON, LANG_OFF). Sort tags: the songs' Sort Artist, Sort Album, Sort Title and the like, named as tags, not by who set them; file an artist under the last name: an artist whose Sort Artist is written last name first is listed under that name's letter. No particular artist named
+  user: core
+  <source>
+    *: "On sorts by the songs' sort tags, which can file an artist under the last name. Off sorts by the names you see."
+  </source>
+  <dest>
+    *: "„Wł.”: według tagów sortowania, artysta może być pod nazwiskiem. „Wył.”: według widocznych nazw."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SORTING_LIBRARY
+  desc: under the boot logo, the one line of Updating Library's screen while the library is sorted again after Use Sort Fields (LANG_USE_SORT_FIELDS) was changed, in place of the Saving Library step's name (the steps after it keep theirs), as Sorting for New Language (LANG_SORTING_FOR_LANGUAGE) after a menu language; one line of 24 px bold text, at most about 300 px wide
+  user: core
+  <source>
+    *: "Sorting Library"
+  </source>
+  <dest>
+    *: "Sortowanie biblioteki"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

@@ -194,6 +194,8 @@ static const struct {
 #endif
 #ifdef HAVE_TAGCACHE
     { &global_settings.after_album, LANG_HINT_AFTER_ALBUM },
+    /* in Settings' own list, under Half Stars */
+    { &global_settings.use_sort_fields, LANG_HINT_USE_SORT_FIELDS },
 #endif
 #ifdef HAVE_PITCHCONTROL
     { &global_settings.music_pitch, LANG_HINT_MUSIC_PITCH },

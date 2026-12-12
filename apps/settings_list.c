@@ -1549,6 +1549,19 @@ static void time_in_title_changed(bool on)
     skin_request_full_update(WPS);
 }
 
+#ifdef HAVE_TAGCACHE
+/* Use Sort Fields: the library sorted again for it at once, on Updating
+   Library's screen, or at the next boot or Updating Library. Not for a
+   .cfg's line: its loader's caller sorts once for the whole file, after
+   its language and theme, by both (filetree.c) */
+static void sort_fields_changed(bool on)
+{
+    (void)on;
+    if (!settings_loading_config())
+        library_sort_fields_changed();
+}
+#endif
+
 /* Classic (7G)'s Scrollbar row: Off is every theme's (list_scrollbar), a
    kind of bar keeps the bar on */
 static void scrollbar_row_changed(int row)
@@ -2183,6 +2196,16 @@ const struct settings_list settings[] = {
     /* the wheel in Now Playing's rating view: by half stars, or by whole
        ones as on a stock iPod */
     OFFON_SETTING(0, half_stars, LANG_HALF_STARS, false, "half stars", NULL),
+#ifdef HAVE_TAGCACHE
+    /* Settings' Music section, after Half Stars: the lists by the songs'
+       Sort fields, as on a stock iPod, or by the names alone; a change
+       sorts the library again at once, as its row changes in place. In a
+       list of On and Off, as a shortcut opens, only the value chosen with
+       Select, as large lyrics: not a sort at each turn of the wheel */
+    OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
+                  use_sort_fields, LANG_USE_SORT_FIELDS, true,
+                  "use sort fields", sort_fields_changed),
+#endif
     OFFON_SETTING(0, np_format, LANG_NP_FORMAT, false, "now playing format", NULL),
     /* and the level under the volume bar as the volume changes (%nv); off,
        the bar alone, as on a stock iPod */

@@ -249,16 +249,27 @@ struct order_mark {
 };
 /* The rules: SORTKEY_RULES_VERSION, and above it the alphabets sorted before
    the Latin one, the menu language's (sortkey.h); none, as in the marks from
-   before there were any, leaves it the version alone */
-#define ORDER_RULES(first)   (SORTKEY_RULES_VERSION | (uint32_t)(first) << 16)
+   before there were any, leaves it the version alone. In the top bit, the
+   names sorted by themselves alone, Settings > Use Sort Fields Off: none in
+   the marks from before there was the setting, which went by the Sort
+   fields. A firmware from then takes the bit for an alphabet first that no
+   letter has, which orders nothing otherwise (sortkey.c's alphabet_place()),
+   and finds the mark stale for its rules: it sorts the database again once,
+   by the Sort fields. */
+#define ORDER_NAMES_ONLY     0x80000000u
+#define ORDER_RULES(first, fields) \
+    (SORTKEY_RULES_VERSION | (uint32_t)(first) << 16 \
+     | ((fields) ? 0 : ORDER_NAMES_ONLY))
 #define ORDER_VERSION(rules) ((rules) & 0xffff)
-#define ORDER_FIRST(rules)   ((rules) >> 16)
+#define ORDER_FIRST(rules)   (((rules) & ~ORDER_NAMES_ONLY) >> 16)
+#define ORDER_FIELDS(rules)  (!((rules) & ORDER_NAMES_ONLY))
 /* After the mark, the letters Quick Scroll shows over lists of names
    (sortkey_initial()), as the tag files it marks have them: for each tag a
    list can be of, where each letter begins in its file, noted as the commit
-   writes it, from what it sorted by, the Sort field if a name has one. A
-   tag's ideographs, each a letter of its own, may run out of its room: from
-   the last place kept on, the letter isn't known. */
+   writes it, from what it sorted by, the Sort field if a name has one and
+   Use Sort Fields is On. A tag's ideographs, each a letter of its own, may
+   run out of its room: from the last place kept on, the letter isn't
+   known. */
 #define INITIALS_PER_TAG 96
 /* Han's letters at most, of a commit that has it first (tempbuf_sort()) */
 #define INITIALS_HAN_FIRST 40
@@ -482,6 +493,16 @@ static bool commit_resorting;
 /* the alphabets the commit sorts before the Latin one (sortkey.h): the menu
    language's; none for the commit's plugin and the PC's database tool */
 static unsigned commit_first;
+#ifdef TAGCACHE_SORT_FIELDS
+/* The commit sorts a name by its Sort field, if it has one: Settings > Use
+   Sort Fields, as it is at the commit's start. Off, by the name itself, as
+   one without; the Sort fields are kept all the same, for the setting On
+   again (write_sort_files()). And how the database's files were sorted, as
+   their mark says: -1 for not known, without a mark of these rules and of
+   this database, which order_stale() finds stale. */
+static bool commit_sort_fields = true;
+static int db_sort_fields = -1;
+#endif
 
 
 #ifdef HAVE_TC_RAMCACHE
@@ -6505,7 +6526,9 @@ static bool tempbuf_insert(char *str, int id, int idx_id, bool unique)
     tempbuf_pos += len;
 
     /* what it sorts by: its Sort field, copied after it, as Music takes
-       one, with its article; or itself without its own */
+       one, with its article; or itself without its own, or with Use Sort
+       Fields Off. The pair is looked up then too, as one still used, for
+       the database's next file of them (write_sort_files()) */
     const char *key;
     if (!strcmp(str, UNTAGGED))
     {
@@ -6518,6 +6541,8 @@ static bool tempbuf_insert(char *str, int id, int idx_id, bool unique)
         key = index[tempbufidx].str;
 #ifdef TAGCACHE_SORT_FIELDS
         const char *value = sort_build_tag >= 0 ? sort_value(crc32, str) : NULL;
+        if (!commit_sort_fields)
+            value = NULL;
         const int value_len = value ? (int)strlen(value) + 1 : 0;
         if (value && tempbuf_left - value_len - 4 >= 0)
         {
@@ -7863,7 +7888,8 @@ static bool write_sort_files(void)
 static bool write_order_mark(int32_t commitid)
 {
     const struct order_mark mark = {
-        ORDER_MAGIC, ORDER_RULES(commit_first), commitid, sort_finder_crc
+        ORDER_MAGIC, ORDER_RULES(commit_first, commit_sort_fields), commitid,
+        sort_finder_crc
     };
     int fd = open_db_fd(TAGCACHE_FILE_ORDER_NEW, O_WRONLY | O_CREAT | O_TRUNC);
     if (fd < 0)
@@ -7904,12 +7930,13 @@ static void initials_load(void)
    which the lists go by: none without a mark of these rules and of this
    database, as the files of an older firmware, the commit's plugin or the
    PC's tool have, which sort with none. At boot, after a commit a reboot cut
-   short is done or undone. */
+   short is done or undone. And whether by the Sort fields, not known then. */
 static void order_first_load(void)
 {
     struct master_header mh;
     struct order_mark mark;
     unsigned first = 0;
+    db_sort_fields = -1;
     int fd = open_master_fd(&mh, false);
     if (fd >= 0)
     {
@@ -7922,7 +7949,10 @@ static void order_first_load(void)
             && mark.magic == ORDER_MAGIC
             && ORDER_VERSION(mark.rules) == SORTKEY_RULES_VERSION
             && mark.commitid == mh.commitid)
+        {
             first = ORDER_FIRST(mark.rules);
+            db_sort_fields = ORDER_FIELDS(mark.rules);
+        }
         close(fd);
     }
     sortkey_set_first(first);
@@ -7932,6 +7962,12 @@ static void order_first_load(void)
 static unsigned language_first(void)
 {
     return sortkey_language_first((const char *)global_settings.lang_file);
+}
+
+/* and whether it sorts by the Sort fields: Settings > Use Sort Fields */
+static bool sort_fields_wanted(void)
+{
+    return global_settings.use_sort_fields;
 }
 
 /* Songs taken out of the database, and the counts of a changelog, leave the
@@ -8549,8 +8585,9 @@ static bool commit(void)
     remove_db_file(TAGCACHE_STATEFILE);
 #endif
 #ifdef TAGCACHE_SORT_FIELDS
-    /* by the menu language as it is now */
+    /* by the menu language and Use Sort Fields as they are now */
     commit_first = language_first();
+    commit_sort_fields = sort_fields_wanted();
 #endif
 
     /* At first be sure to unload the ramcache! Not under a search or a hold
@@ -8845,6 +8882,7 @@ static bool commit(void)
         initials_commit = tcmh.commitid;
         /* the lists by the files as they're sorted now */
         sortkey_set_first(commit_first);
+        db_sort_fields = commit_sort_fields;
 #endif
 
         logf("tagcache committed");
@@ -13302,8 +13340,10 @@ static void reload_after_commit(void)
 
 /* Whether the tag files are sorted otherwise than by these rules and the Sort
    fields Finder's songs have now: by an older firmware, by the commit's
-   plugin, before a sync changed the Sort fields, or for a menu language with
-   other alphabets first. At boot, from the order's mark and two headers. */
+   plugin, before a sync changed the Sort fields, for a menu language with
+   other alphabets first, or with Use Sort Fields set otherwise. Off, Finder's
+   Sort fields changed by a sync don't count: the names go without them. At
+   boot, from the order's mark and two headers. */
 static bool order_stale(void)
 {
     struct master_header mh;
@@ -13319,17 +13359,19 @@ static bool order_stale(void)
     const bool read_whole = read(fd, &mark, sizeof(mark)) == sizeof(mark)
         && ffilesize(fd) == (off_t)(sizeof(mark) + sizeof(initials));
     close(fd);
+    const bool fields = sort_fields_wanted();
     return !read_whole || mark.magic != ORDER_MAGIC
-           || mark.rules != ORDER_RULES(language_first())
+           || mark.rules != ORDER_RULES(language_first(), fields)
            || mark.commitid != mh.commitid
-           || mark.finder != finder_sort_crc();
+           || (fields && mark.finder != finder_sort_crc());
 }
 
 /* The database sorted again if it's stale, by a commit of no new entries but
    of every tag file, under the import's screen: once at the first boot after
-   an update, after a sync that changed Sort fields, and once the menu language
-   has other alphabets first. Its new commit id has the caches made from it
-   made again, as after a sync. True once sorted. */
+   an update, after a sync that changed Sort fields, once the menu language
+   has other alphabets first, and once Use Sort Fields is changed. Its new
+   commit id has the caches made from it made again, as after a sync. True
+   once sorted. */
 static bool resort_if_stale(void)
 {
     if (!order_stale())
@@ -13398,12 +13440,13 @@ static long temp_entries(void)
    - identity: this firmware, as another may read the songs' tags otherwise
      (the songs remembered as unreadable and the scan's list of files left out
      go by UNREADABLE_PARSERS instead), the menu language's first alphabets
-     (order_stale()), the database's commit id, entries and data size, and the
-     size and FAT time of each of its files but those of the statistics and the
-     dumps, of Finder's Sort fields and of iTunesDB, whose records the scan
-     compares the songs outside Finder's folder with (retag_differs()). Without
-     those two, which every sync changes (Finder writes iTunesDB, its import
-     the Sort fields), it is the core one, kept apart.
+     and Use Sort Fields (order_stale()), the database's commit id, entries
+     and data size, and the size and FAT time of each of its files but those
+     of the statistics and the dumps, of Finder's Sort fields and of iTunesDB,
+     whose records the scan compares the songs outside Finder's folder with
+     (retag_differs()). Without those two, which every sync changes (Finder
+     writes iTunesDB, its import the Sort fields), it is the core one, kept
+     apart.
    An import whose iTunesDB lists the last import's songs with their tags
    goes by it too (import_unchanged()): saved after an import of the same
    songs (FP_AFTER_IMPORT, by the sum of their paths), with the files' sums
@@ -13746,6 +13789,9 @@ static bool fp_identity(struct fp_sum *s, uint64_t *core)
     fp_add_name(s, rbversion);
     fp_add_u32(s, FP_VERSION);
     fp_add_u32(s, language_first());
+    /* Use Sort Fields Off, which On, as before the setting, leaves out */
+    if (!sort_fields_wanted())
+        fp_add_u32(s, ORDER_NAMES_ONLY);
     fp_add_u32(s, current_tcmh.commitid);
     fp_add_u32(s, current_tcmh.tch.entry_count);
     fp_add_u32(s, current_tcmh.tch.datasize);
@@ -14791,22 +14837,34 @@ bool tagcache_check_sync(void)
    it is still queued, and runs next */
 static volatile bool resort_owed;
 
-/* The menu language has other alphabets first than the database was sorted
-   with, and it can be sorted again now: not with another import. Else the
-   next boot or Updating Library sorts it. */
-bool tagcache_language_resort_due(void)
+/* the database can be sorted again now: not with another import */
+static bool resort_can_run(void)
 {
     return tc_stat.initialized && tc_stat.ready
-           && import_phase == TAGCACHE_IMPORT_NONE
-           && language_first() != sortkey_get_first();
+           && import_phase == TAGCACHE_IMPORT_NONE;
 }
 
-/* and begun, on Updating Library's screen, which tagcache_get_import() then
-   follows as after a sync: not under music, whose buffer the commit would
-   take */
-bool tagcache_resort_for_language(void)
+/* The menu language has other alphabets first than the database was sorted
+   with, and it can be sorted again now. Else the next boot or Updating
+   Library sorts it. */
+bool tagcache_language_resort_due(void)
 {
-    if (!tagcache_language_resort_due() || (audio_status() & AUDIO_STATUS_PLAY))
+    return resort_can_run() && language_first() != sortkey_get_first();
+}
+
+/* and Use Sort Fields is otherwise than the database was sorted with, or
+   that isn't known, the same */
+bool tagcache_sort_fields_resort_due(void)
+{
+    return resort_can_run() && db_sort_fields != (int)sort_fields_wanted();
+}
+
+/* that sort begun, on Updating Library's screen, which tagcache_get_import()
+   then follows as after a sync: not under music, whose buffer the commit
+   would take. It sorts by the menu language and Use Sort Fields both. */
+static bool resort_begin(void)
+{
+    if (audio_status() & AUDIO_STATUS_PLAY)
         return false;
     import_done = import_total = 0;
     no_space = false;
@@ -14814,6 +14872,16 @@ bool tagcache_resort_for_language(void)
     set_import_phase(TAGCACHE_IMPORT_SAVING);
     queue_post(&tagcache_queue, Q_RESORT, 0);
     return true;
+}
+
+bool tagcache_resort_for_language(void)
+{
+    return tagcache_language_resort_due() && resort_begin();
+}
+
+bool tagcache_resort_for_sort_fields(void)
+{
+    return tagcache_sort_fields_resort_due() && resort_begin();
 }
 #endif /* TAGCACHE_SORT_FIELDS */
 
@@ -15228,10 +15296,12 @@ static void tagcache_thread(void)
     }
 
     /* Sorted by older rules, before Sort fields an import took in, as after
-       an update, or for another menu language's first alphabets: sorted
-       again once, before the menu. After a sync, the import's commit does;
-       and not with the scan's file still waiting, which the sort would
-       commit too, behind the menu: there was no screen for it. */
+       an update, for another menu language's first alphabets, or with Use
+       Sort Fields set otherwise, as a change a reboot cut short or another
+       import put off leaves: sorted again once, before the menu. After a
+       sync, the import's commit does; and not with the scan's file still
+       waiting, which the sort would commit too, behind the menu: there was
+       no screen for it. */
 #ifdef HAVE_TC_RAMCACHE
     bool refs_due = false; /* the check of the files after the load, below */
 #endif
@@ -15546,11 +15616,11 @@ static void tagcache_thread(void)
 
 #ifdef TAGCACHE_SORT_FIELDS
             case Q_RESORT:
-                /* for the menu language, as after a sync: in memory again
-                   before the screen goes, for the caches made then. Owed
-                   whenever it is taken: the post-USB block lets go only of
-                   a post the wait dropped, and leaves one still queued owed.
-                   The test is a guard only */
+                /* for the menu language or Use Sort Fields, as after a
+                   sync: in memory again before the screen goes, for the
+                   caches made then. Owed whenever it is taken: the post-USB
+                   block lets go only of a post the wait dropped, and leaves
+                   one still queued owed. The test is a guard only */
                 if (!resort_owed)
                     break;
                 resort_owed = false;
@@ -15731,9 +15801,10 @@ static void tagcache_thread(void)
                                 " owed to the menu");
                 }
 #ifdef TAGCACHE_SORT_FIELDS
-                /* and the sort for the menu language, its post dropped too:
-                   its phase let go, the check after USB sorts it, as the
-                   menu shows next. One still queued runs next, as above */
+                /* and the sort for the menu language or Use Sort Fields,
+                   its post dropped too: its phase let go, the check after
+                   USB sorts it, as the menu shows next. One still queued
+                   runs next, as above */
                 if (resort_owed
                     && !queue_peek_ex(&tagcache_queue, NULL, 0,
                                       QPEEK_FILTER1(Q_RESORT)))

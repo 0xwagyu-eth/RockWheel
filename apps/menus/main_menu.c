@@ -93,6 +93,10 @@ static int reset_settings(void)
        or none, in place of those of the theme left */
     night_mode_boot();
     settings_save();
+#ifdef HAVE_TAGCACHE
+    /* Use Sort Fields On again sorts the library below */
+    library_sort_fields_stop_music();
+#endif
     /* the fonts too taken with the music stopped: under music each would
        start the track again */
     audio_reload_begin();
@@ -100,6 +104,11 @@ static int reset_settings(void)
     settings_apply_skins();
     audio_reload_end();
     language_screen();
+#ifdef HAVE_TAGCACHE
+    /* Use Sort Fields On again: the library sorted for it at once, unless
+       the language chosen just had it sorted */
+    library_sort_fields_changed();
+#endif
     return 0;
 }
 static int write_settings_file(void* param)
@@ -992,6 +1001,12 @@ MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
           );
 #endif
 
+#ifdef HAVE_TAGCACHE
+/* Use Sort Fields, under Half Stars: the lists by the songs' Sort fields,
+   or by the names alone; a change sorts the library again at once */
+MENUITEM_SETTING(sort_fields_item, &global_settings.use_sort_fields, NULL);
+#endif
+
 /* Night Shift under them, the screen warmer all the time: right above Night
    Mode, whose menu has a Night Shift of its own for the night */
 #ifdef HAVE_LCD_TINT
@@ -1023,6 +1038,9 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         &radio_region_item, /* with the Radio Remote attached */
 #endif
         &half_stars_item,
+#ifdef HAVE_TAGCACHE
+        &sort_fields_item,
+#endif
 #ifdef HAVE_LISTENING_HISTORY
         &settings_history,
 #endif

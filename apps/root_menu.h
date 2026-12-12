@@ -102,6 +102,10 @@ int text_line_bytes(const unsigned char *text, int width, int font);
    once, if they come first otherwise; true if it was */
 bool library_language_changed(void);
 void library_language_stop_music(void);
+/* and the same for Settings > Use Sort Fields, by its row, a reset or a
+   .cfg, as Updating Library's "Sorting Library" */
+bool library_sort_fields_changed(void);
+void library_sort_fields_stop_music(void);
 /* After USB, once the screen it came in has closed: from within a plugin's,
    it took the plugins' buffer from under the plugin itself */
 void library_update_after_usb(void);

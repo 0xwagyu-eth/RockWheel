@@ -3860,6 +3860,40 @@ void library_language_stop_music(void)
     if (tagcache_language_resort_due() && (audio_status() & AUDIO_STATUS_PLAY))
         audio_stop();
 }
+
+/* Settings > Use Sort Fields set otherwise than the library was sorted
+   with: as for a menu language, sorted again at once, the music stopped
+   for it, on Updating Library's screen, its words "Sorting Library". True
+   if it was. One that can't be now waits for the next boot or Updating
+   Library; the setting changed back before then leaves nothing to do. */
+bool library_sort_fields_changed(void)
+{
+    if (!tagcache_sort_fields_resort_due())
+        return false;
+    /* the setting written at the disk's next idle, as the language: a boot
+       cut short before has the old one, and sorts by the one written */
+    settings_save();
+    if (audio_status() & AUDIO_STATUS_PLAY)
+        audio_stop();
+    if (!tagcache_resort_for_sort_fields())
+        return false;
+    library_update_screen(str(LANG_SORTING_LIBRARY));
+#ifdef ITUNESDB_HAVE_ART
+    menu_cover_resume_look();
+#endif
+    return true;
+}
+
+/* Before the skins of a .cfg or a reset that library_sort_fields_changed()
+   or library_language_changed() will sort the library for after them, as
+   library_language_stop_music(): the music stopped for good now, not
+   started again after them only for the sort to stop it. A .cfg's own
+   line didn't sort (settings_loading_config()) */
+void library_sort_fields_stop_music(void)
+{
+    if (tagcache_sort_fields_resort_due() && (audio_status() & AUDIO_STATUS_PLAY))
+        audio_stop();
+}
 #endif
 
 void library_update_after_usb(void)
