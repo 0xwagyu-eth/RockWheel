@@ -111,11 +111,14 @@ bool smart_own_copy_head(const char *file, struct fw *out);
 /* Which they are, kept in a file of them by Updating Library's pass over the
    playlists, a whole one only (lp_index_all()): begin, then seen for each
    playlist of the iPod's own, with its size and time from its folder and a
-   block of the pass's for reading its head, then end, whole if the pass
-   went through all of them. A file of them lost is made again at the next
-   pass, which isn't skipped then. */
+   block of the pass's for reading its head, true if it's one of them of
+   this version, whose songs the pass then finds again by their keys, none
+   of its file read (library_playlists.c; one whose index has no keys, as
+   an older firmware wrote it, made from its file as before); then end,
+   whole if the pass went through all of them. A file of them lost is
+   made again at the next pass, which isn't skipped then. */
 void smart_own_begin(void);
-void smart_own_seen(const char *file, long size, long time, char *buf,
+bool smart_own_seen(const char *file, long size, long time, char *buf,
                     size_t buf_size);
 void smart_own_end(bool whole);
 /* One renamed or moved on the iPod from from to to, or deleted (NULL), the

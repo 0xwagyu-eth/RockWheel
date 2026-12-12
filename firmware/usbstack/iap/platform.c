@@ -40,6 +40,7 @@
 #include "timefuncs.h"
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
+#include "library_playlists.h"
 #endif
 #include "usb.h"
 #include "usb_drv.h"
@@ -703,19 +704,75 @@ static void title_from_path(const char* path, char* title, size_t title_size) {
 }
 
 /* The file being read for a stream of a playlist's songs, as the database's
- * cursor is, let go by the same rules */
+ * cursor is, let go by the same rules. For one of the iPod's own smart ones
+ * whose file is still to be written from its index, as after a sync moved
+ * its songs, that index instead, its songs found in the database as it is
+ * (lp_ahead_open()): the file would give their paths from before the sync
+ * until the iPod plays, queues or edits it. */
 static struct {
     int      fd;
     uint32_t pl_idx;
     uint32_t next_song; /* the number of the next song line */
     long     used_tick;
+#ifdef HAVE_TAGCACHE
+    bool            ahead; /* its index open, not its file */
+    struct lp_ahead ah;
+#endif
 } plcur = {.fd = -1};
+
+static bool plcur_ahead(void) {
+#ifdef HAVE_TAGCACHE
+    return plcur.ahead;
+#else
+    return false;
+#endif
+}
+
+static bool plcur_is_open(void) {
+    return plcur.fd >= 0 || plcur_ahead();
+}
+
+/* the open index still read, of the database as it is: one whose read
+ * failed, or of a commit before, is opened again, which may find the file
+ * has its songs now */
+static bool plcur_current(void) {
+#ifdef HAVE_TAGCACHE
+    return !plcur.ahead || (plcur.ah.fd >= 0 && plcur.ah.commitid == tagcache_get_commitid());
+#else
+    return true;
+#endif
+}
 
 static void plcur_close(void) {
     if(plcur.fd >= 0) {
         close(plcur.fd);
         plcur.fd = -1;
     }
+#ifdef HAVE_TAGCACHE
+    if(plcur.ahead) {
+        lp_ahead_close(&plcur.ah);
+        plcur.ahead = false;
+    }
+#endif
+}
+
+/* the catalogue's playlist pl_idx, whose file is path, open for its songs
+ * from the first: its index if it is ahead of its file, else its file */
+static bool plcur_open(uint32_t pl_idx, const char* path) {
+    plcur_close();
+#ifdef HAVE_TAGCACHE
+    plcur.ahead = lp_ahead_open(&plcur.ah, path);
+    if(!plcur.ahead)
+#endif
+    {
+        plcur.fd = open(path, O_RDONLY);
+        if(plcur.fd < 0) {
+            return false;
+        }
+    }
+    plcur.pl_idx    = pl_idx;
+    plcur.next_song = 0;
+    return true;
 }
 
 /* the next song line of the open file, its BOM and spaces passed over */
@@ -735,6 +792,46 @@ static char* plcur_next_line(void) {
     return NULL;
 }
 
+#ifdef HAVE_TAGCACHE
+/* the open index's song i's title, as its song's line in the file would
+ * have it once written; none for a song deleted since */
+static void ahead_title(uint32_t i, char* title, size_t title_size) {
+    if(title_size == 0) {
+        return;
+    }
+    title[0]       = '\0';
+    const long idx = lp_ahead_song(&plcur.ah, i);
+    if(idx < 0) {
+        return;
+    }
+    if(tagcache_get_string(idx, tag_title, title, title_size) && title[0] != '\0') {
+        return;
+    }
+    if(lp_ahead_path(&plcur.ah, i, resolved_buf, sizeof(resolved_buf))) {
+        title_from_path(resolved_buf, title, title_size);
+    }
+}
+
+/* playlist_songs() of the open index: as many songs as it has, the target
+ * found without the songs before it read */
+static bool ahead_songs(int32_t target, uint32_t* out_count, char* out_title, size_t out_title_size, bool stream) {
+    const bool found = target >= 0 && (uint32_t)target < plcur.ah.count;
+    if(found) {
+        ahead_title((uint32_t)target, out_title, out_title_size);
+        plcur.next_song = (uint32_t)target + 1;
+    }
+    if(out_count != NULL) {
+        *out_count = plcur.ah.count;
+        plcur_close();
+        return target < 0 || found;
+    }
+    if(!stream || !found) {
+        plcur_close();
+    }
+    return found;
+}
+#endif
+
 /* A playlist's songs counted, or its song number target's title */
 static bool playlist_songs(uint32_t pl_idx, int32_t target, uint32_t* out_count, char* out_title, size_t out_title_size, bool stream) {
     if(out_count != NULL) {
@@ -744,17 +841,16 @@ static bool playlist_songs(uint32_t pl_idx, int32_t target, uint32_t* out_count,
     if(!catalog_path(pl_idx, path_buf, sizeof(path_buf), dir, sizeof(dir))) {
         return false;
     }
-    const bool reuse = out_count == NULL && target >= 0 && plcur.fd >= 0 && plcur.pl_idx == pl_idx && (uint32_t)target >= plcur.next_song;
-    if(!reuse) {
-        plcur_close();
-        plcur.fd = open(path_buf, O_RDONLY);
-        if(plcur.fd < 0) {
-            return false;
-        }
-        plcur.pl_idx    = pl_idx;
-        plcur.next_song = 0;
+    const bool reuse = out_count == NULL && target >= 0 && plcur_is_open() && plcur_current() && plcur.pl_idx == pl_idx && (uint32_t)target >= plcur.next_song;
+    if(!reuse && !plcur_open(pl_idx, path_buf)) {
+        return false;
     }
     plcur.used_tick = current_tick;
+#ifdef HAVE_TAGCACHE
+    if(plcur.ahead) {
+        return ahead_songs(target, out_count, out_title, out_title_size, stream);
+    }
+#endif
 
     char* line;
     while((line = plcur_next_line()) != NULL) {
@@ -1059,12 +1155,28 @@ struct pl_add {
 static bool pl_add_rewind(void* data) {
     (void)data;
     plcur.next_song = 0;
+#ifdef HAVE_TAGCACHE
+    if(plcur.ahead) {
+        return plcur.ah.fd >= 0;
+    }
+#endif
     return lseek(plcur.fd, 0, SEEK_SET) == 0;
 }
 
 static const char* pl_add_next(void* data) {
     struct pl_add* d = data;
-    char*          line;
+#ifdef HAVE_TAGCACHE
+    if(plcur.ahead) {
+        /* a song deleted since passed over (ahead_place()) */
+        while(plcur.next_song < plcur.ah.count) {
+            if(lp_ahead_path(&plcur.ah, plcur.next_song++, resolved_buf, sizeof(resolved_buf))) {
+                return resolved_buf;
+            }
+        }
+        return NULL;
+    }
+#endif
+    char* line;
     while((line = plcur_next_line()) != NULL) {
         if(playlist_resolve_path(resolved_buf, sizeof(resolved_buf), line, d->dir) >= 0) {
             return resolved_buf;
@@ -1073,22 +1185,37 @@ static const char* pl_add_next(void* data) {
     return NULL;
 }
 
+#ifdef HAVE_TAGCACHE
+/* the queue's place of the open index's song start, as the songs deleted
+ * since that come before it aren't queued */
+static int ahead_place(int start) {
+    int place = start;
+    for(int i = 0; i < start && (uint32_t)i < plcur.ah.count; i++) {
+        if(!lp_ahead_path(&plcur.ah, (uint32_t)i, resolved_buf, sizeof(resolved_buf))) {
+            place -= 1;
+        }
+    }
+    return place;
+}
+#endif
+
 /* the catalogue's playlist pl_idx queued from its file and played from its
  * song start, the file's own order: not the file played itself, whose load
- * shows a splash on a long one and takes memory from playback */
+ * shows a splash on a long one and takes memory from playback. From its
+ * index, in the order its file will have, if that is ahead of it
+ * (plcur_open()). */
 static bool play_playlist_file(struct Platform* plt, uint32_t pl_idx, int start) {
     static struct pl_add d;
     plcur_close();
-    if(!catalog_path(pl_idx, path_buf, sizeof(path_buf), d.dir, sizeof(d.dir))) {
+    if(!catalog_path(pl_idx, path_buf, sizeof(path_buf), d.dir, sizeof(d.dir)) || !plcur_open(pl_idx, path_buf)) {
         return false;
     }
-    plcur.fd = open(path_buf, O_RDONLY);
-    if(plcur.fd < 0) {
-        return false;
+#ifdef HAVE_TAGCACHE
+    if(plcur.ahead) {
+        start = ahead_place(start);
     }
-    plcur.pl_idx    = pl_idx;
-    plcur.next_song = 0;
-    const bool ok   = queue_new(pl_add_next, pl_add_rewind, plcur_close, &d, start);
+#endif
+    const bool ok = queue_new(pl_add_next, pl_add_rewind, plcur_close, &d, start);
     if(ok) {
         plt->last_playlist_idx = pl_idx;
     }
@@ -2342,7 +2469,7 @@ void iap_platform_tick(struct IAPContext* iap_ctx) {
         cursor_close(); /* the accessory stopped reading its stream */
     }
 #endif
-    if(plcur.fd >= 0 && TIME_AFTER(current_tick, plcur.used_tick + CURSOR_IDLE)) {
+    if(plcur_is_open() && TIME_AFTER(current_tick, plcur.used_tick + CURSOR_IDLE)) {
         plcur_close();
     }
     iap_platform_after_event(iap_ctx);

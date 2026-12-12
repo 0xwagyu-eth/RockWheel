@@ -75,8 +75,43 @@ struct lp_state {
    has. */
 int lp_index_read(const char *file, struct lp_song *songs, int max,
                   struct lp_state *state);
+/* One of the iPod's own smart ones whose file is still to be written from
+   its index (pending), as after a sync moved its songs (smart_remap()): its
+   songs as that index has them, of the database as it is, for an accessory
+   that lists or plays it from its own thread (iAP), none of its file read.
+   Nothing allocated, neither its file nor its index written; the reads
+   for any thread, while music plays too, each thread through its own
+   (lp_ahead_queue() makes the music's playlist, the music stopped). */
+#define LP_AHEAD_BLOCK 64
+struct lp_ahead {
+    int fd;             /* its index, -1 once closed or a read failed */
+    uint32_t count;     /* its songs */
+    int commitid;       /* of the database it is of */
+    uint32_t first, n;  /* the songs read in block */
+    struct lp_song block[LP_AHEAD_BLOCK];
+};
+/* its index open, true; false for any other playlist, or one whose index
+   isn't of the database or its file as they are, or the database not in
+   memory: its file is read then */
+bool lp_ahead_open(struct lp_ahead *a, const char *file);
+/* its song i's entry in the database, -1 past them, after a read failed or
+   the database changed */
+long lp_ahead_song(struct lp_ahead *a, uint32_t i);
+/* that song's path into buf, as its file's write takes it from the
+   database: false as above, or for a song deleted since. From memory if it
+   has the path; else, if that doesn't wait (tagcache_search_would_wait()),
+   from the dircache or the disk */
+bool lp_ahead_path(struct lp_ahead *a, uint32_t i, char *buf, size_t size);
+/* the music's playlist made of its songs, in their order, those deleted
+   since left out, for an accessory's thread that plays it (iap-lingo4.c),
+   the music stopped: how many, 0 or -1 if none could be */
+int lp_ahead_queue(struct lp_ahead *a);
+void lp_ahead_close(struct lp_ahead *a);
 /* its pending worked out from them and the lines of its file, and what its
-   header shows: from the database in memory, a few covers looked up there */
+   header shows: from the database in memory, a few covers looked up there.
+   One of the iPod's own smart ones of this version with the keys of its
+   songs, their paths' hashes, which Updating Library finds them again by,
+   none of its file read */
 bool lp_index_write(const char *file, const struct lp_song *songs, int count,
                     struct lp_state *state);
 /* from its file, the songs of its lines that the database has, in its

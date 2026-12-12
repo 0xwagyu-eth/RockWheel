@@ -26,6 +26,9 @@
 #include "wps.h"
 #include "playback.h"
 #include "string-extra.h"
+#ifdef HAVE_TAGCACHE
+#include "library_playlists.h"
+#endif
 
 /*
  * This macro is meant to be used inside an IAP mode message handler.
@@ -162,6 +165,16 @@ static void get_playlist_name(unsigned char *dest,
     closedir(dp);
 }
 
+#ifdef HAVE_TAGCACHE
+/* One of the iPod's own smart playlists whose file is still to be written
+ * from its index, as after a sync moved its songs: its file would give
+ * their paths from before the sync until the iPod plays, queues or edits
+ * it, so the queue is made from that index, its songs found in the
+ * database as it is (lp_ahead_queue()), in the order its file will have. */
+static struct lp_ahead ahead;
+static char ahead_file[MAX_PATH];
+#endif
+
 /* Load the playlist at the given index of the playlist catalog and play
  * it from the start. This runs on the iAP thread, so it uses the playlist
  * calls directly instead of ft_play_playlist(), whose bookmark and erase
@@ -170,6 +183,9 @@ static bool play_playlist(unsigned long index)
 {
     const char *dir = global_settings.playlist_catalog_dir;
     char file[MAX_PATH] = "";
+#ifdef HAVE_TAGCACHE
+    bool from_index;
+#endif
 
     /* Party mode only allows adding to the playlist */
     if (global_settings.party_mode && audio_status())
@@ -181,12 +197,27 @@ static bool play_playlist(unsigned long index)
     get_playlist_name((unsigned char *)file, index, sizeof(file));
     if (file[0] == '\0')
         return false;
+#ifdef HAVE_TAGCACHE
+    path_append(ahead_file, dir, file, sizeof(ahead_file));
+    from_index = lp_ahead_open(&ahead, ahead_file);
+#endif
 
     /* Stop playback first, so that the audio thread doesn't go on
      * playing and buffering tracks of the playlist being replaced.
      * playlist_start() then starts the new one. */
     audio_stop();
 
+#ifdef HAVE_TAGCACHE
+    if (from_index)
+    {
+        const int queued = lp_ahead_queue(&ahead);
+
+        lp_ahead_close(&ahead);
+        if (queued <= 0)
+            return false;
+    }
+    else
+#endif
     if (playlist_create(dir, file) == -1 || playlist_amount() == 0)
         return false;
     if (global_settings.playlist_shuffle)

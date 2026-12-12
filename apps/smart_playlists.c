@@ -1578,18 +1578,20 @@ void smart_own_begin(void)
                  && fw_put(&own_out, &own_out_head, sizeof(own_out_head));
 }
 
-void smart_own_seen(const char *file, long size, long time, char *buf,
+bool smart_own_seen(const char *file, long size, long time, char *buf,
                     size_t buf_size)
 {
     bool raw;
-    if (own_out.fd < 0 || !own_out_ok
-        || !own_read_line(file, buf, buf_size, &raw))
-        return;
+    if (!own_read_line(file, buf, buf_size, &raw))
+        return false;
+    if (own_out.fd < 0 || !own_out_ok)
+        return true;
     const struct own_record rec = {
         .path_len = strlen(file), .line_len = strlen(buf),
         .size = size, .time = time, .flags = raw ? OWN_RAW : 0,
     };
     own_out_ok = own_put(&own_out, &own_out_head, &rec, file, buf, -1);
+    return true;
 }
 
 void smart_own_end(bool whole)
