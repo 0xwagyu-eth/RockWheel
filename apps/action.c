@@ -336,6 +336,22 @@ static void action_handle_backlight(bool backlight, bool ignore_next)
 */
 static bool waiting;
 
+/* A new press that isn't a chord on the buttons held before: they went up
+   with no release reaching here, as a Play held into the sleep, whose
+   release button_tick() skips, after its hold had changed the screen (from
+   a menu or a browser it opens Now Playing, in a list it goes back). It is
+   the next press, that button again or another, not their rest, which the
+   context change below would eat with the release that never comes.
+   button_tick() posts a new press only as a button comes down, with all
+   that are down: while those stay down, it has them and one or more. That
+   chord, a repeat or a release is their rest, eaten as ever */
+static inline bool let_go_unseen(int last_button, int button)
+{
+    const int held = last_button & ~(BUTTON_REL | BUTTON_REPEAT);
+    return held != 0 && (button & (BUTTON_REL | BUTTON_REPEAT)) == 0
+           && ((button & held) != held || button == held);
+}
+
 static inline bool action_poll_button(action_last_t *last, action_cur_t *cur)
 {
     bool ret = true;
@@ -388,9 +404,11 @@ static inline bool action_poll_button(action_last_t *last, action_cur_t *cur)
 #endif
    /* *************************************************************
     * On Context Changed eat all buttons until the previous button
-    * was |BUTTON_REL (also eat the |BUTTON_REL button)
+    * was |BUTTON_REL (also eat the |BUTTON_REL button), but not a
+    * new press that shows that button went up (let_go_unseen())
     */
-    else if ((cur->context != last->context) && ((last->button & BUTTON_REL) == 0))
+    else if ((cur->context != last->context) && ((last->button & BUTTON_REL) == 0)
+             && !let_go_unseen(last->button, *button))
     {
         if (has_flag(*button, BUTTON_REL))
         {
