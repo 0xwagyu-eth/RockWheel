@@ -598,7 +598,8 @@ const fb_data *menu_cover_pixels(int *width, int *height)
 /* the wheel's last step less than this ago, as list_covers.c's AT_REST: the
    lists' frames go first */
 #define PAN_AT_REST (HZ / 30 + 1)
-/* the cover of the song to resume moves this long after the last press */
+/* the cover of the song to resume moves this long after the last press, or
+   after it was last drawn whole (pan_came) */
 #define PAN_RESUME_REST (60 * HZ)
 
 /* Where it was last drawn, by the UI: the part of the screen it shows in, of
@@ -619,6 +620,13 @@ static long pan_clock;
 static long pan_last;           /* the tick of the last look */
 static long pan_due;            /* the tick the next step's due */
 static bool pan_going;
+/* The tick it was last drawn whole, to move: placed where it wasn't
+   (menu_cover_place()), as the theme is drawn whole, which unplaces it first
+   (skin_update()'s menu_cover_stop()). The resume cover's PAN_RESUME_REST is
+   counted from then too, as from a press, as the slideshow's REST is: after
+   USB's screen and Updating Library the main menu comes back with no press,
+   a minute or more after the last */
+static long pan_came;
 
 static long leg_ticks(int halves)
 {
@@ -683,14 +691,16 @@ static bool pane_held;
    nothing playing the cover of the song to resume, on a lit screen */
 static bool cover_live(void)
 {
+    const long key = action_last_tick();
+    const long from = TIME_AFTER(pan_came, key) ? pan_came : key;
     return !pane_held
         && menu_art.width == pan.width && menu_art.height == pan.height
         && ((audio_status() & AUDIO_STATUS_PLAY)
-            /* for PAN_RESUME_REST after the last press: it would keep the
-               CPU at work for as long as the screen is lit, with nothing
-               playing */
+            /* for PAN_RESUME_REST after the last press or after it was last
+               drawn whole, whichever is later: it would keep the CPU at work
+               for as long as the screen is lit, with nothing playing */
             || (resume.has && !audio_status()
-                && !TIME_AFTER(current_tick, action_last_tick() + PAN_RESUME_REST)))
+                && !TIME_AFTER(current_tick, from + PAN_RESUME_REST)))
         && !transition_active() && !plugin_is_running()
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
         && lcd_active()
@@ -1941,6 +1951,7 @@ bool menu_cover_take(int handle)
 int menu_cover_place(const struct viewport *vp, int x, int y, int width,
                      int height)
 {
+    const bool was_shown = pan_shown;
     pan_shown = pan_still = false;
     sharp_drawn(true);
     const int left = vp->x + x, top = vp->y + y;
@@ -1983,6 +1994,8 @@ int menu_cover_place(const struct viewport *vp, int x, int y, int width,
     long until;
     /* the whole column; a half step is drawn by the next tick */
     pan_h = pan_at(pan_clock, &until) & ~1;
+    if (!was_shown)
+        pan_came = current_tick;
     pan_shown = true;
     return p0 - pan_h / 2;
 }

@@ -50,10 +50,12 @@
  * the UI waits, a few rows at a time, given up as a key comes; the Video's
  * COP sends the frame as it sends Moving Cover's steps, the classic's one
  * core and the iPod photo's CPU send it at once. It moves only while the
- * screen is lit, and with nothing playing for a minute after the last key;
- * its clock stops meanwhile, and it goes on with the same picture where it
- * was, from the main menu to Music's and back too where Music's menu has the
- * pane (not the iPod photo's).
+ * screen is lit, and with nothing playing for a minute after the last key
+ * or after the theme last drew the pane whole, as the main menu comes back
+ * after USB or Updating Library with no key, or after its first picture
+ * came; its clock stops meanwhile, and it goes on with the same picture
+ * where it was, from the main menu to Music's and back too where Music's
+ * menu has the pane (not the iPod photo's).
  * The Photos row's pane, where Photos is (HAVE_PHOTOS_SLIDES), is the same
  * of the photos: each one's full-screen frame as Finder stores it, black
  * bars and all (photos_panel.h), the screen's size behind the pane, with
@@ -157,7 +159,8 @@
 #define LATENCY     3
 #define PART_ROWS   24      /* the rows a frame is mixed by, between keys */
 /* with nothing playing it moves this long after the last key, as Moving
-   Cover's song to resume: else for as long as the screen is lit */
+   Cover's song to resume, or after it was last drawn whole (came_tick): else
+   for as long as the screen is lit */
 #define REST        (60 * HZ)
 #define AGAIN       (2 * HZ) /* a read given up or failed: not asked before */
 /* As the row changes straight between Music and Photos, the pane drawn in
@@ -312,6 +315,13 @@ static bool going;
 static bool redraw;         /* a frame given up for a key, or the pane to be
                                drawn otherwise: drawn at the next look */
 static long due_tick;       /* the tick the next frame is due */
+/* The tick it was last drawn whole: the pane drawn where it wasn't
+   placed (menu_slideshow_draw()), as the theme draws it whole, or a picture
+   come onto Photos' black. Its REST is counted from then too, as from a key:
+   after USB's screen and Updating Library the main menu comes back with no
+   key, a minute or more after the last, and so does a first picture read as
+   the database can be */
+static long came_tick;
 
 /* the reader's: one picture asked at a time, numbered, as a cancel leaves
    the one being read unshown */
@@ -1511,6 +1521,9 @@ static bool compose(bool keys)
         compose_blank();
         return true;
     }
+    /* its picture come onto the black */
+    if (blank)
+        came_tick = current_tick;
     blank = false;
     spin.on = false;
     pic[cur].drawn = true;
@@ -1628,12 +1641,15 @@ static bool visible(void)
         ;
 }
 
-/* and its picture moving */
+/* and its picture moving: with nothing playing, for REST after the last key
+   or after it was last drawn whole, whichever is later */
 static bool live(void)
 {
+    const long key = action_last_tick();
+    const long from = TIME_AFTER(came_tick, key) ? came_tick : key;
     return visible() && shows_picture()
         && ((audio_status() & AUDIO_STATUS_PLAY)
-            || !TIME_AFTER(current_tick, action_last_tick() + REST));
+            || !TIME_AFTER(current_tick, from + REST));
 }
 
 /* the skin to draw the pane again at once, as for an event
@@ -1900,6 +1916,12 @@ void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
     compose(false);
     display->set_viewport(last);
     menu_cover_pane_anew(place.x0, place.y0, place.x1, place.y1);
+    /* drawn whole (came_tick): each time the theme is drawn whole, which
+       unplaces it first (skin_update()'s menu_cover_stop()), as the main
+       menu comes back after a screen of the whole display, or its viewport
+       shown anew as Music's first picture replaces the theme's own pane */
+    if (!place.placed)
+        came_tick = current_tick;
     place.placed = true;
     /* the black sent by the scroll thread too: an update of the skin that
        shows it newly may leave the pane out (skin_pixels()) */
