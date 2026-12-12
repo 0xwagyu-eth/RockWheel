@@ -333,6 +333,9 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             if (skin_cover_placeholder(gwps, vp, do_refresh))
                 break;
 #endif
+#ifdef HAVE_LCD_COLOR
+            /* rounded in the theme's ground; a greyscale screen has none
+               (line.c round_corners()) */
             if (do_refresh)
             {
                 const unsigned tile = vp->bg_pattern;
@@ -341,6 +344,7 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                                    ui_metric(UI_METRIC_COVER_RADIUS));
                 vp->bg_pattern = tile;
             }
+#endif
             break;
         }
         case SKIN_TOKEN_IMAGE_DISPLAY:

@@ -1095,6 +1095,13 @@ static void find_collage(const int32_t *songs)
     }
 }
 #else
+/* no reader without the library's covers, as on the iPod 4G: a car is told
+   there is no cover (iap2's artwork.c) */
+bool album_header_reader_start_beside(void)
+{
+    return false;
+}
+
 int album_header_song_cover(int32_t song)
 {
     (void)song;

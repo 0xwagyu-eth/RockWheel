@@ -94,6 +94,14 @@ static void list_init_viewports(struct gui_synclist *list)
 
 int list_hint_band(struct gui_synclist *list, enum screen_type screen)
 {
+#ifndef HAVE_LCD_COLOR
+    /* none on a greyscale screen, the iPod 4G's: the band would take half of
+       its 128 rows, and has no font of its own there to fill it with
+       (UI_FONT_HINT); its lists the screen's height, as before */
+    (void)list;
+    (void)screen;
+    return 0;
+#endif
 #ifdef HAVE_CONTROL_CENTER
     /* the Control Center's page dots under page 2's rows, in their place */
     if (screen == SCREEN_MAIN && control_center_list_band(list))

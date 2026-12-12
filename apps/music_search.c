@@ -2229,18 +2229,25 @@ static void draw_key(struct screen *display, int cx, int cy, bool ringed)
 static void fill_rounded(struct screen *display, int x, int y, int w, int h,
                          unsigned top, unsigned bottom)
 {
+#ifdef HAVE_LCD_COLOR
     const int r1 = RGB_UNPACK_RED(top), g1 = RGB_UNPACK_GREEN(top),
               b1 = RGB_UNPACK_BLUE(top);
     const int r2 = RGB_UNPACK_RED(bottom), g2 = RGB_UNPACK_GREEN(bottom),
               b2 = RGB_UNPACK_BLUE(bottom);
+#endif
     for (int j = 0; j < h; j++)
     {
         const int edge = MIN(j, h - 1 - j);
         const int inset = edge == 0 ? 2 : edge == 1 ? 1 : 0;
         const int d = MAX(h - 1, 1);
+#ifdef HAVE_LCD_COLOR
         display->set_foreground(LCD_RGBPACK(r1 + (r2 - r1) * j / d,
                                             g1 + (g2 - g1) * j / d,
                                             b1 + (b2 - b1) * j / d));
+#else
+        /* a greyscale screen's values are its levels */
+        display->set_foreground((int)top + ((int)bottom - (int)top) * j / d);
+#endif
         display->hline(x + inset, x + w - 1 - inset, y + j);
     }
 }
@@ -2327,7 +2334,7 @@ static void draw_field(struct screen *display)
                a dark look, where it hardly shows on the field, a lighter
                tone of the selection's own (ui_theme_dark_caret()) */
             display->set_foreground(ui_theme_dark() ? ui_theme_dark_caret(FIELD_FILL)
-                                                    : (unsigned)global_settings.lse_color);
+                                                    : (unsigned)UI_SETTINGS_SELECTOR_END);
             display->fillrect(text_x + text_w + 1, y + 3, 2, h - 6);
         }
     }
@@ -2446,22 +2453,22 @@ static void draw_strip_item(struct screen *display, int i, int cx, bool chosen)
                selections */
             line_fill_rounded(display, x, y, w, h, MODERN ? 3 : 5,
                               in_results && ui_metric(UI_METRIC_SELECTION_INK) ?
-                              FIELD_FILL : (unsigned)global_settings.lss_color);
+                              FIELD_FILL : (unsigned)UI_SETTINGS_SELECTOR_START);
         else if (in_results)
             fill_rounded(display, x, y, w, h, FIELD_FILL, FIELD_FILL);
         else
-            fill_rounded(display, x, y, w, h, global_settings.lss_color,
-                         global_settings.lse_color);
+            fill_rounded(display, x, y, w, h, UI_SETTINGS_SELECTOR_START,
+                         UI_SETTINGS_SELECTOR_END);
     }
     unsigned colour = letter_possible(i) ? GREY_TEXT : DIM_TEXT;
     if (KEYS)
         colour = letter_possible(i) ? text_colour : DIM_TEXT;
     else if (chosen && ROUNDED && !in_results && ui_metric(UI_METRIC_SELECTION_INK))
-        colour = global_settings.lst_color; /* on the accent's bar */
+        colour = UI_SETTINGS_SELECTOR_TEXT; /* on the accent's bar */
     else if (chosen && (in_results || ROUNDED))
         colour = text_colour;
     else if (chosen)
-        colour = global_settings.lst_color;
+        colour = UI_SETTINGS_SELECTOR_TEXT;
     display->set_foreground(colour);
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     if (MODERN && (strip.c[i] == STRIP_DONE || strip.c[i] == STRIP_DELETE))

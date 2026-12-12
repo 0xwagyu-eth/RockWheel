@@ -219,13 +219,13 @@ static const unsigned stock5g_track[2][STOCK5G_GLASS_ROWS] = {
 
 static unsigned rgb_of(unsigned rgb)
 {
-    return LCD_RGBPACK(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff);
+    return UI_RGB(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff);
 }
 
 static void stock5g_plain_bar(const struct volume_limit_row *r, int fill)
 {
     struct screen *display = &screens[SCREEN_MAIN];
-    const unsigned *track = stock5g_track[global_settings.dark_theme ? 1 : 0];
+    const unsigned *track = stock5g_track[UI_DARK_THEME ? 1 : 0];
     for (int i = 0; i < r->rows; i++)
     {
         const int k = i * STOCK5G_GLASS_ROWS / r->rows;
@@ -286,8 +286,8 @@ void theme_bar_draw(int x, int y, int width, int rows, int fill)
     {
         display->set_drawmode(DRMODE_SOLID);
         display->set_foreground(ui_theme_dark()
-                                ? LCD_RGBPACK(0x4a, 0x4e, 0x55)
-                                : LCD_RGBPACK(0x9c, 0xa2, 0xa5));
+                                ? UI_RGB(0x4a, 0x4e, 0x55)
+                                : UI_RGB(0x9c, 0xa2, 0xa5));
         display->drawrect(x - 1, y - 1, width + 2, rows + 2);
     }
     display->set_foreground(fg);
@@ -319,7 +319,7 @@ static void glass_triangle(int cx, int y)
         { 0x8c, 0xc7, 0xff }, { 0x73, 0xb2, 0xf7 },
     };
     struct screen *display = &screens[SCREEN_MAIN];
-    const unsigned outline = LCD_RGBPACK(0x29, 0x69, 0xc6);
+    const unsigned outline = UI_RGB(0x29, 0x69, 0xc6);
     display->set_foreground(outline);
     display->drawpixel(cx, y);
     display->hline(cx - GLASS_HALF, cx + GLASS_HALF, y + GLASS_HALF + 1);
@@ -337,11 +337,11 @@ static void glass_triangle(int cx, int y)
             int c[3];
             for (int k = 0; k < 3; k++)
                 c[k] = most ? s[k] + (m[k] - s[k]) * in / most : s[k];
-            display->set_foreground(LCD_RGBPACK(c[0], c[1], c[2]));
+            display->set_foreground(UI_RGB(c[0], c[1], c[2]));
             display->drawpixel(cx + x, y + i);
         }
     }
-    if (!global_settings.dark_theme)
+    if (!UI_DARK_THEME)
     {
         /* its two rows, the second faint, their ends lighter */
         static const unsigned char shade[2][2][3] = {
@@ -352,9 +352,9 @@ static void glass_triangle(int cx, int y)
         {
             const int row = y + GLASS_HALF + 2 + i;
             const unsigned char *in = shade[i][0], *end = shade[i][1];
-            display->set_foreground(LCD_RGBPACK(in[0], in[1], in[2]));
+            display->set_foreground(UI_RGB(in[0], in[1], in[2]));
             display->hline(cx - GLASS_HALF + 1, cx + GLASS_HALF - 1, row);
-            display->set_foreground(LCD_RGBPACK(end[0], end[1], end[2]));
+            display->set_foreground(UI_RGB(end[0], end[1], end[2]));
             display->drawpixel(cx - GLASS_HALF, row);
             display->drawpixel(cx + GLASS_HALF, row);
         }

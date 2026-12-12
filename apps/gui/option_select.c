@@ -620,7 +620,7 @@ bool option_screen(const struct settings_list *setting,
     bool cb_on_select_only = HASFLAG(setting, F_CB_ON_SELECT_ONLY);
     bool cb_on_changed = HASFLAG(setting, F_CB_ONLY_IF_CHANGED);
 
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+#if defined(HAVE_BACKLIGHT_BRIGHTNESS) && defined(HAVE_LCD_COLOR)
     /* not a list of its values: the stock slider */
     if (setting->setting == &global_settings.brightness)
         return brightness_slider_screen();

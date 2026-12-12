@@ -535,6 +535,13 @@ bool settings_load_config(const char* file, bool apply)
 
     close(fd);
 
+#ifndef HAVE_LCD_COLOR
+    /* a greyscale screen, the iPod 4G's, has Classic's sizes only, as its
+       Appearance has no Theme to go back with: another theme named by a
+       file, a colour iPod's config.cfg, is read as Classic */
+    global_settings.ui_theme = UI_THEME_CLASSIC;
+#endif
+
 #ifndef __PCTOOL__
     if (import_open_plugins)
         open_plugin_import(file);
@@ -1126,6 +1133,14 @@ void settings_apply(bool read_disk)
 {
     logf("%s", __func__);
     int rc;
+#ifndef HAVE_LCD_COLOR
+    /* Classic only on a greyscale screen (settings_load_config()), whatever
+       set another since: an apply shortcut's string_to_cfg() too, which
+       calls no callback. Its settings_save() only asks for the write,
+       which the storage thread makes later, so the other theme is never
+       written: the settings are as they were, or written with Classic */
+    global_settings.ui_theme = UI_THEME_CLASSIC;
+#endif
     reset_hidden_settings();
     CHART(">set_codepage");
     set_codepage(global_settings.default_codepage);

@@ -1930,8 +1930,8 @@ static bool making_end(void)
     {
         /* as Updating Library's own screen ends (library_work_shown()) */
 #if LCD_DEPTH > 1
-        lcd_set_background(global_settings.bg_color);
-        lcd_set_foreground(global_settings.fg_color);
+        lcd_set_background(UI_SETTINGS_GROUND);
+        lcd_set_foreground(UI_SETTINGS_TEXT);
 #endif
         lcd_clear_display();
         FOR_NB_SCREENS(i)

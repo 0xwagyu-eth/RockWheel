@@ -148,7 +148,9 @@ static bool menu_shows_values(const struct menu_item_ex *menu)
            || control_center_menu(menu)
 #endif
            || menu == &night_menu || menu == &appearance_menu
+#ifdef HAVE_LCD_COLOR
            || menu == &theme_folder
+#endif
            || menu == &settings_stereo || menu == &settings_playback
            || menu == &settings_sleep
 #ifdef HAVE_BACKLIGHT
@@ -214,9 +216,11 @@ static const struct {
 #ifdef HAVE_MOVING_COVER
     { &global_settings.moving_cover, LANG_HINT_MOVING_COVER },
 #endif
+#ifdef HAVE_LCD_COLOR
     { &global_settings.theme_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.classic_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.tinted_background, LANG_HINT_TINTED_BACKGROUND },
+#endif
 #ifdef HAVE_BACKLIGHT
     { &global_settings.wake_screen, LANG_HINT_WAKE_SCREEN },
 #ifdef HAVE_LCD_SLEEP_SETTING
@@ -229,7 +233,9 @@ static const struct {
     { &global_settings.coverflow_effects_rest,
       LANG_HINT_COVER_FLOW_EFFECTS_REST },
 #endif
+#ifdef UI_THEME_FONTS
     { &global_settings.large_lyrics, LANG_HINT_LARGE_LYRICS },
+#endif
     { &global_settings.album_notes, LANG_HINT_ALBUM_NOTES },
 #ifdef HAVE_ALBUMART
     { &global_settings.cover_caution, LANG_HINT_MISSING_COVERS_CAUTION },
@@ -795,7 +801,14 @@ static void draw_row_end(struct screen *display, int y,
             /* two strokes as thick as a letter's, the short one down to the
                long one's foot, their edges soft as the letters' are; in the
                row's text colour, the selection's on the selected row */
+#if defined(HAVE_LCD_COLOR) || LCD_DEPTH < 2
             display->set_foreground(end->inked ? line->text_color : end->colour);
+#else
+            /* on a greyscale screen's inverted bar, the iPod 4G's, as the
+               name is on it */
+            display->set_foreground(end->inked ? display->get_background()
+                                               : end->colour);
+#endif
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
             if (display->screen_type == SCREEN_MAIN)
             {
@@ -1091,6 +1104,17 @@ static void draw_value_line(struct list_putlineinfo_t *info,
             linedes.style = STYLE_NONE | STYLE_COLORED;
             linedes.text_color = global_settings.fg_color;
         }
+#elif LCD_DEPTH > 1
+        /* A greyscale screen, the iPod 4G's, inverts a colour bar as the
+           selected row (line.c): the name in the grey nearest the theme's
+           on the list's ground, as the bar's grey is nearest that */
+        linedes.style = STYLE_DEFAULT;
+        const unsigned old_fg = display->get_foreground();
+        display->set_foreground(GROUP_COLOUR);
+        display->put_line(info->x, bar_y, &linedes, "$*s$*t", info->item_indent,
+                          info->item_offset, text);
+        display->set_foreground(old_fg);
+        return;
 #endif
         display->put_line(info->x, bar_y, &linedes, "$*s$*t", info->item_indent,
                           info->item_offset, text);

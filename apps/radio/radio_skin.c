@@ -614,8 +614,6 @@ static void draw_pane(struct screen *display, struct wps_data *data,
 #if LCD_DEPTH == 16
     const fb_data *backdrop = display->screen_type == SCREEN_MAIN ?
                               lcd_get_backdrop() : NULL;
-#else
-    const void *backdrop = NULL;
 #endif
     for (int y = 0; y < vp->height; y++)
     {

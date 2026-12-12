@@ -81,7 +81,9 @@ tree.c
 tagtree.c
 #if CONFIG_RTC
 scrobbler.c
+#ifdef HAVE_LCD_COLOR
 listening_history.c
+#endif
 history_build.c
 history_years.c
 history_cache.c
@@ -122,7 +124,9 @@ gui/bitmap/list.c
 gui/bitmap/list-skinned.c
 gui/option_select.c
 gui/volume_limit.c
+#ifdef HAVE_LCD_COLOR
 gui/about_screen.c
+#endif
 #ifdef HAVE_PITCHCONTROL
 gui/pitchscreen.c
 #endif

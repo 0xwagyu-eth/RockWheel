@@ -2342,6 +2342,8 @@ static int audio_load_albumart(struct track_info *infop, bool is_current_track,
         return true;
     }
 #endif
+#else
+    (void)ipod_art; /* none without the library's covers, as on the iPod 4G */
 #endif
 
     /* the smallest first: on the WPS it is the one on screen */

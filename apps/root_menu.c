@@ -2574,7 +2574,7 @@ static void library_update_show(const char *text, int percent)
     else
 #endif
     {
-        lcd_set_foreground(LCD_RGBPACK(70, 70, 70));
+        lcd_set_foreground(UI_RGB(70, 70, 70));
         lcd_fillrect(x, y, bar_w, bar_h);
         lcd_set_foreground(LCD_WHITE);
         lcd_fillrect(x, y, bar_w * percent / 100, bar_h);
@@ -2591,7 +2591,7 @@ static void library_update_show(const char *text, int percent)
         lcd_set_foreground(LCD_BLACK);
         lcd_fillrect(0, count_y, LCD_WIDTH, count_h);
     }
-    lcd_set_foreground(LCD_RGBPACK(160, 160, 160));
+    lcd_set_foreground(UI_RGB(160, 160, 160));
     lcd_set_drawmode(DRMODE_FG);
     int w, h;
     if ((!same_screen || count_due) && *count)
@@ -2804,8 +2804,8 @@ void library_work_shown(void (*work)(void (*progress)(int done, int total)))
        dropped, their releases and the system's events kept */
     button_clear_pressed();
     /* as Updating Library's own screen ends */
-    lcd_set_background(global_settings.bg_color);
-    lcd_set_foreground(global_settings.fg_color);
+    lcd_set_background(UI_SETTINGS_GROUND);
+    lcd_set_foreground(UI_SETTINGS_TEXT);
     lcd_clear_display();
     shown_text = NULL;
     FOR_NB_SCREENS(i)
@@ -3031,7 +3031,7 @@ static void library_no_space_show(void)
     lcd_set_foreground(LCD_WHITE);
     lcd_putsxy((LCD_WIDTH - w) / 2, y, title);
     y += h + 4;
-    lcd_set_foreground(LCD_RGBPACK(160, 160, 160));
+    lcd_set_foreground(UI_RGB(160, 160, 160));
     for (int i = 0; i < n; i++, y += h)
     {
         char line[128];
@@ -3750,8 +3750,8 @@ static bool library_update_screen(const char *words)
         if (phase == TAGCACHE_IMPORT_NONE && !held_event)
             library_waiting_show();
 #endif
-        lcd_set_background(global_settings.bg_color);
-        lcd_set_foreground(global_settings.fg_color);
+        lcd_set_background(UI_SETTINGS_GROUND);
+        lcd_set_foreground(UI_SETTINGS_TEXT);
         lcd_clear_display();
         FOR_NB_SCREENS(i)
             viewportmanager_theme_undo(i, true);

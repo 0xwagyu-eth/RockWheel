@@ -17,7 +17,7 @@
  ****************************************************************************/
 #include "config.h"
 
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+#if defined(HAVE_BACKLIGHT_BRIGHTNESS) && defined(HAVE_LCD_COLOR)
 #include <string.h>
 #include "system.h"
 #include "kernel.h"
@@ -399,4 +399,4 @@ bool brightness_slider_screen(void)
         menu_set_wide(false);
     return usb;
 }
-#endif /* HAVE_BACKLIGHT_BRIGHTNESS */
+#endif /* HAVE_BACKLIGHT_BRIGHTNESS && HAVE_LCD_COLOR */

@@ -76,6 +76,7 @@
 
 enum { FIELD_FREQ, FIELD_GAIN, FIELD_Q, FIELD_TYPE, FIELDS };
 
+#ifdef HAVE_LCD_COLOR
 /* Steps of the wheel, a click each, as even as the DSP lets them be. A value off
    these, as a file may have, stays until it's changed, and then goes to the next
    one of them that way. Frequency: a tenth of an octave from 1 kHz, 3 columns on
@@ -108,8 +109,10 @@ static const char *const band_label[EQ_NUM_BANDS] = {
 };
 /* a band's view's grid by decades, labelled at 100, 1k and 10k */
 static const short decade_freq[] = { 50, 100, 200, 500, 1000, 2000, 5000, 10000 };
+#endif
 
 static struct eq_curve curve;
+#ifdef HAVE_LCD_COLOR
 static int sel;            /* the band chosen, as it was left */
 static bool band_view;
 static int field = FIELD_GAIN;
@@ -701,6 +704,8 @@ static int next_gain(int g, int dir)
     return MAX(-GAIN_MAX, MIN(to, GAIN_MAX));
 }
 
+#endif /* HAVE_LCD_COLOR */
+
 /* A precut changed is in what's decoded from now on, which is heard after what's
    decoded already, and its makeup changes the volume as soon as it's set: so
    that the music doesn't step a dB up or down for as long as that plays, each
@@ -818,6 +823,7 @@ static void apply_precut(void)
     makeup_put(global_settings.eq_enabled ? precut : 0, dsp_makeup_value());
 }
 
+#ifdef HAVE_LCD_COLOR
 /* The chosen band so many steps on in the field the wheel changes, step by step
    as long as the DSP plays what the curve shows; each step to the DSP at once */
 static bool step(int steps)
@@ -881,6 +887,7 @@ static void boost(bool on)
     boosted = on;
     cpu_boost(on);
 }
+#endif
 
 static void make_curve(void)
 {
@@ -888,6 +895,7 @@ static void make_curve(void)
         eq_curve_set_band(&curve, i, &global_settings.eq_custom[i]);
 }
 
+#ifdef HAVE_LCD_COLOR
 int eq_editor(bool sought)
 {
     eq_curve_init();
@@ -1054,3 +1062,21 @@ int eq_editor(bool sought)
     pcmbuf_set_low_latency(low_latency);
     return ret;
 }
+#else
+/* The plot and its fields are drawn in colour, pixel by pixel, at the
+   Video's places: a greyscale screen, the iPod 4G's, edits Custom's bands
+   in Rockbox's own Graphical EQ (eq_menu.c), heard as they change; they're
+   Custom's after it, with the precut that keeps them from clipping */
+int eq_editor(bool sought)
+{
+    (void)sought;
+    eq_curve_init();
+    const int usb = eq_menu_graphical();
+    memcpy(global_settings.eq_custom, global_settings.eq_band_settings,
+           sizeof(global_settings.eq_custom));
+    make_curve();
+    apply_precut();
+    settings_save();
+    return usb ? MENU_ATTACHED_USB : 0;
+}
+#endif

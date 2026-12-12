@@ -3083,6 +3083,7 @@ static bool row_current(int row)
     return row_own(row) ? owns_library_current() : rows_current();
 }
 
+#ifdef ITUNESDB_HAVE_ART
 /* album no's cover, as its page shows it: 1 found, 0 none, -1 not known,
    as with the database busy */
 static int cell_find(int no, struct itunesdb_art *a)
@@ -3099,15 +3100,22 @@ static void cell_note(struct mosaic_entry *e, int k,
     e->key[k] = list_covers_album_key(e->album[k]);
     e->source[k] = list_covers_source(a);
 }
+#endif
 
 /* cell k of e as it is now (cell_note()), no picture read: as cell_find() */
 static int cell_now(struct mosaic_entry *e, int k)
 {
+#ifndef ITUNESDB_HAVE_ART
+    /* no covers on this screen, as in cell_read() */
+    (void)e; (void)k;
+    return 0;
+#else
     struct itunesdb_art a;
     const int found = cell_find(e->album[k], &a);
     if (found > 0)
         cell_note(e, k, &a);
     return found;
+#endif
 }
 
 /* album no's cover into the cell c at px, as its page shows it: 1 read, 0
@@ -3116,6 +3124,12 @@ static int cell_now(struct mosaic_entry *e, int k)
 static int cell_read(int no, const struct cell *c, fb_data *px,
                      struct mosaic_entry *e, int k)
 {
+#ifndef ITUNESDB_HAVE_ART
+    /* no covers on this screen (itunesdb.h): each cell the tile of an
+       album without one */
+    (void)no; (void)c; (void)px; (void)e; (void)k;
+    return 0;
+#else
     struct itunesdb_art a;
     const int found = cell_find(no, &a);
     if (found <= 0)
@@ -3130,6 +3144,7 @@ static int cell_read(int no, const struct cell *c, fb_data *px,
     const int bytes = bm.width * bm.height * sizeof(fb_data);
     return itunesdb_load_small_art_filled(&a, &bm, sizeof(bm) + bytes) >= 0
            && bm.width == c->w && bm.height == c->h ? 1 : 0;
+#endif
 }
 
 /* a row's mosaic among the file's (art.kept): one to read, or none; read
@@ -3645,11 +3660,16 @@ static void mosaic_cells(int page, int x, int y, unsigned tile)
 /* from one colour to another by part of 255 */
 static unsigned blend(unsigned from, unsigned to, int part)
 {
+#ifdef HAVE_LCD_COLOR
     const int r = RGB_UNPACK_RED(from), g = RGB_UNPACK_GREEN(from),
               b = RGB_UNPACK_BLUE(from);
     return LCD_RGBPACK(r + ((int)RGB_UNPACK_RED(to) - r) * part / 255,
                        g + ((int)RGB_UNPACK_GREEN(to) - g) * part / 255,
                        b + ((int)RGB_UNPACK_BLUE(to) - b) * part / 255);
+#else
+    /* a greyscale screen's values are its levels */
+    return (int)from + ((int)to - (int)from) * part / 255;
+#endif
 }
 
 /* the dots, 6 px, 12.5 apart, centred on the screen: a window of them
@@ -3745,7 +3765,11 @@ static const unsigned char page_ground[] = {
 
 static unsigned grey(int v)
 {
+#ifdef HAVE_LCD_COLOR
     return LCD_RGBPACK(v, v, v);
+#else
+    return LCD_BRIGHTNESS(v);
+#endif
 }
 
 static void page_draw_7g(int page)

@@ -38,7 +38,7 @@
    pane off (global_settings.menu_pane, menu_theme_wide()), and the
    slideshow's memory with it. */
 #define UI_MAIN_MENU_PANE
-#else
+#elif defined(HAVE_LCD_COLOR)
 /* Every theme's main menu and Music's have a pane beside the list, but
    Classic (5G)'s (UI_METRIC_NO_PANE): the song's cover (menu_cover.c), or
    the photos' slideshow (menu_slideshow.c), Photos' own menu's too. */
@@ -51,6 +51,17 @@
    (brightness_strip.c); the iPod photo's is laid out as Volume Limit
    (UI_METRIC_BRIGHTNESS_5G 0) */
 #define UI_CLASSIC_5G_BRIGHTNESS
+#endif
+/* (a greyscale screen, the iPod 4G's, has none of the panes, the Video's
+   screens or the stock iPod classic's look Classic has on a colour screen
+   (UI_CLASSIC_7G): its lists the screen's width, its looks Rockbox's own) */
+/* The themes' skins and fonts, which buildzip.pl packs for these screens
+   alone, the iPod Video's and classic's and the iPod photo's: Large
+   Lyrics' font is one of them (lyrics.c LARGE_FONT). The iPod 4G's screen
+   has none, so no Large Lyrics row (display_menu.c) */
+#if (LCD_DEPTH >= 16) && (((LCD_WIDTH == 320) && (LCD_HEIGHT == 240)) \
+                          || ((LCD_WIDTH == 220) && (LCD_HEIGHT == 176)))
+#define UI_THEME_FONTS
 #endif
 /* Classic (5G), a stock 5G's look with firmware 1.3 in RockWheel Sans
    (themes/tools/make_classic5g_theme.py), on either screen: an entry in
@@ -93,6 +104,16 @@ enum {
 #endif
 #define UI_CLASSIC_BACKDROP      BACKDROP_DIR "/Classic7G_bd.bmp"
 #define UI_CLASSIC_BACKDROP_DARK BACKDROP_DIR "/Classic7G_bd_dark.bmp"
+/* a colour of the screen's; on a greyscale screen, the iPod 4G's, its level
+   nearest the colour's lightness */
+#ifdef HAVE_LCD_COLOR
+#define UI_RGB(r, g, b) LCD_RGBPACK(r, g, b)
+#elif LCD_DEPTH > 1
+#define UI_RGB(r, g, b) LCD_BRIGHTNESS(((r) * 77 + (g) * 150 + (b) * 29) >> 8)
+#else
+#define UI_RGB(r, g, b) 0
+#endif
+#ifdef HAVE_LCD_COLOR
 #define UI_CLASSIC_TEXT          LCD_RGBPACK(0x00, 0x00, 0x00)
 #define UI_CLASSIC_GROUND        LCD_RGBPACK(0xff, 0xff, 0xff)
 /* Classic's selected row in its light look, a stock iPod classic's, between
@@ -100,13 +121,47 @@ enum {
 #define UI_CLASSIC_7G_SELECTOR_START LCD_RGBPACK(0x08, 0xa6, 0xe7)
 #define UI_CLASSIC_7G_SELECTOR_END   LCD_RGBPACK(0x00, 0x65, 0xd6)
 /* the selected row's gradient, a stock 5G's, which Classic had before it
-   took Classic (7G)'s look: Classic (5G)'s, the iPod 4G's Classic's; its
-   start also the light the dark caret's tone is measured against
-   (ui_theme.c ui_theme_dark_caret()). From the row under its top line,
-   which is the dark end (line.c selection_gradient()), to its foot */
+   took Classic (7G)'s look: Classic (5G)'s (the iPod 4G's Classic has a
+   greyscale screen's own, below); its start also the light the dark
+   caret's tone is measured against (ui_theme.c ui_theme_dark_caret()).
+   From the row under its top line, which is the dark end (line.c
+   selection_gradient()), to its foot */
 #define UI_CLASSIC_SELECTOR_START LCD_RGBPACK(0x5a, 0x9a, 0xef)
 #define UI_CLASSIC_SELECTOR_END  LCD_RGBPACK(0x29, 0x69, 0xd6)
 #define UI_CLASSIC_SELECTOR_TEXT LCD_RGBPACK(0xff, 0xff, 0xff)
+#else
+/* a greyscale screen's own: black on white, the selected row inverted, as
+   the lists draw it there (viewport.c FG_FALLBACK, list.c STYLE_INVERT) */
+#define UI_CLASSIC_TEXT          LCD_DEFAULT_FG
+#define UI_CLASSIC_GROUND        LCD_DEFAULT_BG
+#define UI_CLASSIC_SELECTOR_START LCD_DEFAULT_FG
+#define UI_CLASSIC_SELECTOR_END  LCD_DEFAULT_FG
+#define UI_CLASSIC_SELECTOR_TEXT LCD_DEFAULT_BG
+#endif
+/* the list's text, ground and selected row as the theme put them in the
+   settings (ui_theme_to_settings()); a greyscale screen has no such
+   settings, but its own, as above */
+#ifdef HAVE_LCD_COLOR
+#define UI_SETTINGS_TEXT           global_settings.fg_color
+#define UI_SETTINGS_GROUND         global_settings.bg_color
+#define UI_SETTINGS_SELECTOR_START global_settings.lss_color
+#define UI_SETTINGS_SELECTOR_END   global_settings.lse_color
+#define UI_SETTINGS_SELECTOR_TEXT  global_settings.lst_color
+#else
+#define UI_SETTINGS_TEXT           UI_CLASSIC_TEXT
+#define UI_SETTINGS_GROUND         UI_CLASSIC_GROUND
+#define UI_SETTINGS_SELECTOR_START UI_CLASSIC_SELECTOR_START
+#define UI_SETTINGS_SELECTOR_END   UI_CLASSIC_SELECTOR_END
+#define UI_SETTINGS_SELECTOR_TEXT  UI_CLASSIC_SELECTOR_TEXT
+#endif
+/* Dark Theme, as the screen shows it: never on a greyscale screen, the iPod
+   4G's, which keeps its own black on white (ui_theme_to_settings()) whatever
+   the setting or Night Mode says */
+#ifdef HAVE_LCD_COLOR
+#define UI_DARK_THEME global_settings.dark_theme
+#else
+#define UI_DARK_THEME false
+#endif
 #define UI_CLASSIC_TEXT_INSET    5
 /* the dark ground, as in themes/tools/make_dark_theme.py */
 #define UI_CLASSIC_DARK_GROUND_R 18

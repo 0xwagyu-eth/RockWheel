@@ -88,8 +88,8 @@ static void theme_apply(void)
        and the track starts again where it was, playing or paused */
     cover_palette_theme_changed();
     theme_set_names(global_settings.dark_theme);
-    screens[SCREEN_MAIN].set_foreground(global_settings.fg_color);
-    screens[SCREEN_MAIN].set_background(global_settings.bg_color);
+    screens[SCREEN_MAIN].set_foreground(UI_SETTINGS_TEXT);
+    screens[SCREEN_MAIN].set_background(UI_SETTINGS_GROUND);
     skin_reload_while_playing();
     theme_changed = true;
     theme_serial++;
@@ -114,11 +114,15 @@ static void night_settings_on(void)
     struct user_settings *const s = &global_settings;
 
     s->night_changed = 0;
+#ifdef HAVE_LCD_COLOR
+    /* not on a greyscale screen, the iPod 4G's, whose looks don't change
+       with Dark Theme (UI_DARK_THEME): no theme applied anew for nothing */
     if (s->night_dark && !s->dark_theme)
     {
         s->night_changed |= NIGHT_CHANGED_DARK;
         s->dark_theme = true;
     }
+#endif
     if (s->night_silent)
     {
         s->night_changed |= NIGHT_CHANGED_WHEEL;
@@ -275,6 +279,7 @@ static void night_apply_settings(bool old_dark, int old_volume, bool theme_now)
     if (global_status.volume != old_volume
         || global_status.volume > global_settings.volume_limit)
         setvol();
+#ifdef HAVE_LCD_COLOR
     if (global_settings.dark_theme != old_dark)
     {
         if (theme_now)
@@ -282,6 +287,14 @@ static void night_apply_settings(bool old_dark, int old_volume, bool theme_now)
         else if (theme_shown_dark < 0)
             theme_shown_dark = old_dark;
     }
+#else
+    /* no theme applied anew on a greyscale screen (dark_theme_changed()),
+       as the night ends with NIGHT_CHANGED_DARK too, which a colour iPod's
+       config.cfg may have; nothing held for night_mode_poll() either, and
+       no night shift to take theme_now */
+    (void)old_dark;
+    (void)theme_now;
+#endif
     /* everywhere, a plugin's screen too, from its next update on; at once
        where the theme would change */
     night_shift_apply(theme_now);
@@ -444,8 +457,14 @@ void night_mode_settings_loading(void)
 void dark_theme_changed(bool dark)
 {
     (void)dark;
+#ifdef HAVE_LCD_COLOR
     if (settings_loaded)
         apply_theme();
+#else
+    /* nothing on a greyscale screen, the iPod 4G's, whose looks don't
+       change with Dark Theme (UI_DARK_THEME): a Quick Screen's or a
+       shortcut's change of it applies no theme anew */
+#endif
 }
 
 /* Another theme, or skins that aren't the table's: other fonts, skins and
@@ -461,8 +480,8 @@ void ui_theme_switch(void)
     /* an album's cover was read at the old theme's size */
     album_header_forget_cover();
     theme_set_names(global_settings.dark_theme);
-    screens[SCREEN_MAIN].set_foreground(global_settings.fg_color);
-    screens[SCREEN_MAIN].set_background(global_settings.bg_color);
+    screens[SCREEN_MAIN].set_foreground(UI_SETTINGS_TEXT);
+    screens[SCREEN_MAIN].set_background(UI_SETTINGS_GROUND);
     /* the list's font and the covers' buffers, then the skins and their fonts */
     settings_apply(true);
     settings_apply_skins();
@@ -475,8 +494,14 @@ void ui_theme_switch(void)
 void ui_theme_changed(int theme)
 {
     (void)theme;
+#ifdef HAVE_LCD_COLOR
     if (settings_loaded)
         ui_theme_switch();
+#else
+    /* Classic only on a greyscale screen (settings_load_config()), chosen
+       from a Quick Screen or a shortcut too */
+    global_settings.ui_theme = UI_THEME_CLASSIC;
+#endif
 }
 
 void theme_colour_changed(int colour)

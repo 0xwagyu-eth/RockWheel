@@ -81,7 +81,10 @@ extern const struct menu_item_ex
 #if (CONFIG_BATTERY_MEASURE != 0)
         battery_percentage_item,
 #endif
-        dark_theme_item, half_stars_item, appearance_menu,
+#ifdef HAVE_LCD_COLOR
+        dark_theme_item,
+#endif
+        half_stars_item, appearance_menu,
         night_menu,                                 /* display_menu.c   */
         battery_capacity, ipod_keyclick_menu,       /* settings_menu.c  */
 #ifdef HAVE_IDLE_SLEEP

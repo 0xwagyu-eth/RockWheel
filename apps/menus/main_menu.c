@@ -818,7 +818,13 @@ static int show_info(void)
 /* What this iPod holds and is, on three cards as a stock 5G's */
 static int show_about(void)
 {
+#ifdef HAVE_LCD_COLOR
     return about_screen() ? 1 : 0;
+#else
+    /* the cards are drawn in colour, pixel by pixel: a greyscale screen,
+       the iPod 4G's, has Rockbox's own Info, as before */
+    return show_info();
+#endif
 }
 
 MENUITEM_FUNCTION(show_info_item, 0, ID2P(LANG_ABOUT),

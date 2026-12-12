@@ -15348,6 +15348,9 @@ static void tagcache_thread(void)
         if (!check_owed)
             set_import_phase(TAGCACHE_IMPORT_NONE);
     }
+#elif !defined(HAVE_DIRCACHE)
+    /* no slides and no dircache to wait for: the iPod 4G's simulator */
+    (void)boot_work;
 #endif
 #ifdef HAVE_TC_RAMCACHE
     thread_started = true;

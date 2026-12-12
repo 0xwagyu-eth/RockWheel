@@ -55,6 +55,7 @@ struct cover_palette
     fb_data star[COVER_PALETTE_STAR_KEPT];
 };
 
+#if defined(HAVE_ALBUMART) && LCD_DEPTH >= 16
 /* The colour of a cover */
 uint32_t cover_palette_colour(const fb_data *pixels, int width, int height);
 /* A flat surface of a theme in a tone: the hue at a saturation and a
@@ -203,5 +204,31 @@ bool cover_palette_fill_rect(struct screen *display, int x, int y, int width,
 void cover_palette_tint_viewport(struct screen *display);
 /* What to show instead of this backdrop, or NULL for the backdrop itself */
 fb_data *cover_palette_backdrop(int backdrop_id);
+#else
+/* A screen of fewer colours, the iPod 4G's greyscale one, has no cover's
+   colours (SOURCES): Now Playing in its usual ones, the status line in its
+   own */
+struct viewport;
+static inline const struct cover_palette *cover_palette_get(void) { return NULL; }
+static inline bool cover_palette_update(int art_handle, uint32_t colour)
+{
+    (void)art_handle;
+    (void)colour;
+    return false;
+}
+static inline void cover_palette_theme_changed(void) {}
+static inline unsigned cover_palette_text_colour_in(unsigned colour,
+                                                    const struct viewport *vp)
+{
+    (void)vp;
+    return colour;
+}
+static inline unsigned cover_palette_status_text(unsigned colour,
+                                                 const struct viewport *vp)
+{
+    (void)vp;
+    return colour;
+}
+#endif
 
 #endif /* _COVER_PALETTE_H_ */

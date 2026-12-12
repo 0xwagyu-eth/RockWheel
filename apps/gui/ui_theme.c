@@ -35,7 +35,7 @@
 #ifdef HAVE_LCD_COLOR
 #define RGB(r, g, b) LCD_RGBPACK(r, g, b)
 #else
-#define RGB(r, g, b) 0
+#define RGB(r, g, b) UI_RGB(r, g, b) /* a greyscale screen's level */
 #endif
 
 /* The explicit badge's grey (UI_COLOUR_BADGE), the same in every theme's
@@ -1922,6 +1922,9 @@ int ui_theme_status_rows(void)
 
 const struct ui_theme_look *ui_theme_look(bool dark)
 {
+#ifndef HAVE_LCD_COLOR
+    dark = UI_DARK_THEME;
+#endif
     return &ui_theme_current()->look[dark];
 }
 
@@ -1931,7 +1934,7 @@ bool ui_theme_dark(void)
     return RGB_UNPACK_GREEN(ui_theme_look(global_settings.dark_theme)
                                 ->colour[UI_COLOUR_GROUND]) < 128;
 #else
-    return global_settings.dark_theme;
+    return UI_DARK_THEME;
 #endif
 }
 
@@ -2941,13 +2944,17 @@ unsigned ui_theme_status_surface(unsigned colour)
     return ui_theme_surface(colour);
 }
 
+#ifdef HAVE_LCD_COLOR
+/* (a greyscale screen's skins take its own ground, skin_parser.c) */
 unsigned ui_theme_plain_ground(void)
 {
     return ui_theme_current()->cover_tone
            ? ui_theme_look(global_settings.dark_theme)->colour[UI_COLOUR_GROUND]
            : (unsigned)global_settings.bg_color;
 }
+#endif
 
+#ifdef HAVE_COVER_TONE
 /* the ground and the selected row, which the lists read from the settings */
 static void tone_to_settings(void)
 {
@@ -2959,7 +2966,6 @@ static void tone_to_settings(void)
     s->lst_color = ui_colour(UI_COLOUR_SELECTOR_TEXT);
 }
 
-#ifdef HAVE_COVER_TONE
 /* a tone's table in use, and the main screen's and the skins' grounds */
 static void tone_use(const struct tone_made *made)
 {
@@ -3198,6 +3204,7 @@ int ui_theme_cover_colours(int mode)
 
 bool ui_theme_owns(const void *variable)
 {
+#ifdef HAVE_LCD_COLOR
     const struct user_settings *const s = &global_settings;
     return variable == s->wps_file || variable == s->sbs_file
 #if CONFIG_TUNER
@@ -3208,10 +3215,16 @@ bool ui_theme_owns(const void *variable)
         || variable == &s->lss_color || variable == &s->lse_color
         || variable == &s->lst_color || variable == &s->list_selector_bevel
         || variable == &s->list_text_padding;
+#else
+    /* none on a greyscale screen (ui_theme_to_settings()) */
+    (void)variable;
+    return false;
+#endif
 }
 
 void ui_theme_to_settings(bool dark)
 {
+#ifdef HAVE_LCD_COLOR
     struct user_settings *const s = &global_settings;
     const struct ui_theme *const theme = ui_theme_current();
     const struct ui_theme_look *const look = &theme->look[dark];
@@ -3257,6 +3270,12 @@ void ui_theme_to_settings(bool dark)
         s->lse_color = tone_now->colour[UI_COLOUR_SELECTOR_END];
         s->lst_color = tone_now->colour[UI_COLOUR_SELECTOR_TEXT];
     }
+#endif
+#else
+    /* the themes' skins, fonts and backdrops are drawn for a colour screen:
+       a greyscale one keeps its own, Rockbox's, which Theme Settings
+       choose, black on white */
+    (void)dark;
 #endif
 }
 

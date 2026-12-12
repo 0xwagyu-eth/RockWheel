@@ -917,10 +917,12 @@ static int capsule_edge(int capsule)
 #define THUMB_STEPS 3
 #define THUMB_LEAST 38
 #define THUMB_EDGE  1
+#ifdef HAVE_LCD_COLOR
 /* of 16, an end's rows from its tip: its outer columns', then its inner */
 static const unsigned char thumb_end[3][2] = {
     { 5, 12 }, { 12, 16 }, { 14, 16 },
 };
+#endif
 
 /* the list it showed for and its owner's data, since when, the list's
    rows, selection and top then, the step drawn last, and whether a wait
@@ -1229,7 +1231,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     /* a capsule that fades, over the rows: none beside a pane, as in the
        main menu */
     const bool fade = capsule && ui_metric(UI_METRIC_SCROLLBAR_FADE);
+#ifdef HAVE_LCD_COLOR
     const bool fade_none = fade && parent->x + parent->width < LCD_WIDTH;
+#endif
     const int bar_line = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SCROLLBAR_LINE) : 0;
     /* the scrollbar's first column right of the rows, which an explicit
        badge keeps clear of; -1 for none */
@@ -1608,13 +1612,17 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         linedes.badge = list->callback_is_explicit && screen == SCREEN_MAIN
                         && list->callback_is_explicit(i, list->data);
 
-        /* it's at the right end, over the start of right-to-left text */
+#ifdef HAVE_LCD_COLOR
+        /* it's at the right end, over the start of right-to-left text; a
+           greyscale screen has neither it nor its setting (settings.h), as
+           before */
         if ((is_selected || ui_metric(UI_METRIC_CHEVRON_ALL))
             && global_settings.list_selector_chevron
             && !lang_is_rtl()
             && list->callback_has_children
             && list->callback_has_children(i, list->data))
             style |= STYLE_CHEVRON;
+#endif
 #ifdef HAVE_LCD_COLOR
         /* a section's name in Classic: on the status line's ground, drawn
            under it below, in the list's text colour, its second line too;

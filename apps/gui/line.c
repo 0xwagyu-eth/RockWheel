@@ -226,14 +226,14 @@ static void part_subline_redraw(struct screen *display,
         font_set_text_form(ps->form);
     if (ps->first[0])
     {
-#ifdef HAVE_LCD_COLOR
+#if LCD_DEPTH > 1
         display->set_foreground(ps->first_colour);
 #endif
         display->putsxy(ps->first_x - clip.x, ps->y - clip.y, ps->first);
     }
     if (ps->text[0])
     {
-#ifdef HAVE_LCD_COLOR
+#if LCD_DEPTH > 1
         display->set_foreground(ps->text_colour);
 #endif
         display->putsxy(ps->text_x - clip.x, ps->y - clip.y, ps->text);
@@ -767,6 +767,16 @@ static bool ends_row(const struct line_desc *line, int height)
     return line->row_height <= 0 || line->row_top + height >= line->row_height;
 }
 
+#if !defined(HAVE_LCD_COLOR) && LCD_DEPTH > 1
+/* c1 moved pct percent of the way to c2: a greyscale screen's values are
+   its levels of brightness, a rounded corner's edge in its greys
+   (line_fill_rounded()) */
+static unsigned mix_color(unsigned c1, unsigned c2, int pct)
+{
+    return (int)c1 + ((int)c2 - (int)c1) * pct / 100;
+}
+#endif
+
 #ifdef HAVE_LCD_COLOR
 /* c1 moved pct percent of the way to c2 */
 static unsigned mix_color(unsigned c1, unsigned c2, int pct)
@@ -948,6 +958,7 @@ static int corner_cover(int r, int column, int edge)
    of it left alone. Its corners' pixels are the colour mixed with the ground
    by how much of each is inside the rounding, set rather than blended, so
    that drawing a strip of it again gives the same. */
+#ifdef HAVE_LCD_COLOR
 static void selection_rounded(struct screen *display, int clip_x, int y,
                               int top, int height, int row_h, int inset_y,
                               unsigned colour)
@@ -985,6 +996,7 @@ static void selection_rounded(struct screen *display, int clip_x, int y,
     }
     display->set_foreground(fg);
 }
+#endif
 
 void line_fill_rounded(struct screen *display, int x, int y, int w, int h,
                        int r, unsigned colour)
@@ -1390,11 +1402,13 @@ static bool coloured(const struct line_desc *line, int styles)
 
 /* how much nearer the row's end than its margin a theme has the chevron,
    and with it the value beside it and where a name stops before them */
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
 static int chevron_shift(void)
 {
     const int inset = ui_metric(UI_METRIC_CHEVRON_INSET);
     return inset ? CHEVRON_MARGIN - inset : 0;
 }
+#endif
 
 static void draw_chevron(struct screen *display, int y, struct line_desc *line)
 {
@@ -1469,6 +1483,18 @@ static bool has_value(struct screen *display, const struct line_desc *line)
     return line->value[0] && display->screen_type == SCREEN_MAIN && !lang_is_rtl();
 }
 
+#if !defined(HAVE_LCD_COLOR) && LCD_DEPTH > 1
+/* On a greyscale screen, the iPod 4G's, a text beside the name: on the
+   selected row's inverted bar as the name is (put_text()), else in the
+   grey given */
+static unsigned grey_beside(struct screen *display, const struct line_desc *line,
+                            unsigned grey)
+{
+    return line->style & (STYLE_INVERT|STYLE_COLORBAR|STYLE_GRADIENT) ?
+           display->get_background() : grey;
+}
+#endif
+
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
 /* Where the theme lays the row's end out itself: the column a value ends
    before, right of the chevron's place if the row has one; or, past the
@@ -1495,6 +1521,8 @@ static int value_right(struct screen *display, const struct line_desc *line)
         right -= CHEVRON_W + CHEVRON_MARGIN;
     if (ui_metric(UI_METRIC_ROW_RIGHT))
         right = row_right(display, line, false);
+#else
+    (void)line;
 #endif
     return right;
 }
@@ -1567,6 +1595,8 @@ static void draw_value(struct screen *display, int y, struct line_desc *line)
         display->set_foreground(display->get_background());
     else
         display->set_foreground(LIST_VALUE_COLOUR);
+#elif LCD_DEPTH > 1
+    display->set_foreground(grey_beside(display, line, LIST_VALUE_COLOUR));
 #endif
     display->set_drawmode(DRMODE_FG);
     vp->font = line->value_font;
@@ -2040,6 +2070,8 @@ void line_draw_lead(struct screen *display, int font, int shift, int x, int y,
         display->set_foreground(display->get_background());
     else
         display->set_foreground(ui_colour(UI_COLOUR_LEAD));
+#elif LCD_DEPTH > 1
+    display->set_foreground(grey_beside(display, line, ui_colour(UI_COLOUR_LEAD)));
 #endif
     display->set_drawmode(DRMODE_FG);
     vp->font = font;
@@ -2137,19 +2169,25 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
     if (ui_metric(UI_METRIC_PLAYING_SUBLINE) && (line->style & STYLE_PLAYING)
         && !coloured(line, STYLE_COLORBAR|STYLE_GRADIENT|STYLE_INVERT))
         colour = ui_colour(UI_COLOUR_ACCENT);
+#elif LCD_DEPTH > 1
+    /* the accented start in the name's own */
+    const unsigned colour = grey_beside(display, line, value_colour),
+                   accent_colour = grey_beside(display, line, fg);
+#else
+    (void)value_colour; /* in the line's own colour */
 #endif
     display->set_drawmode(DRMODE_FG);
     vp->font = font;
     if (first)
     {
-#ifdef HAVE_LCD_COLOR
+#if LCD_DEPTH > 1
         display->set_foreground(accent_colour);
 #endif
         display->putsxy(x + text_w, y + top_dy, first);
     }
     if (text)
     {
-#ifdef HAVE_LCD_COLOR
+#if LCD_DEPTH > 1
         display->set_foreground(colour);
 #endif
         display->putsxy(x + (text_w ? 0 : first_w), y + top_dy, text);
@@ -2174,7 +2212,7 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
         ps->first_x = text_left(vp, x + text_w, first_w);
         ps->text_x = text_left(vp, x + (text_w ? 0 : first_w), w);
         ps->y = top;
-#ifdef HAVE_LCD_COLOR
+#if LCD_DEPTH > 1
         ps->first_colour = accent_colour;
         ps->text_colour = colour;
 #endif
@@ -2243,6 +2281,8 @@ void line_fill_rounded_over(struct screen *display, int x, int y, int w, int h,
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     r = MIN(r, MIN(w, h) / 2);
     if (r <= 0 || r > 16 || display->screen_type != SCREEN_MAIN)
+#else
+    (void)r; /* square */
 #endif
     {
         display->fillrect(x, y, w, h);

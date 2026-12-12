@@ -44,8 +44,9 @@
    records wait in memory taken with the setting on, with the music stopped,
    and go to the disk at its own idle, never waking it, and at USB, at
    power-off and as the iPod goes to sleep. Nothing on the screen tells of
-   it. */
-#ifdef HAVE_SCROBBLER
+   it. Its pages are drawn in colour, from the covers (history_screen.c):
+   a greyscale screen, the iPod 4G's, has neither them nor the records. */
+#if defined(HAVE_SCROBBLER) && defined(HAVE_LCD_COLOR)
 #define HAVE_LISTENING_HISTORY
 
 #define HISTORY_DIR         ROCKBOX_DIR "/history"
@@ -109,6 +110,17 @@ static inline void history_start(void) {}
 static inline void history_counted(const struct mp3entry *id3) { (void)id3; }
 static inline void history_flush(void) {}
 static inline void history_clear(void) {}
+/* and the scrobbler's, which a greyscale screen has without the history */
+static inline void history_begin(void) {}
+static inline bool history_track_change(const struct mp3entry *id3,
+                                        unsigned long *floor)
+{ (void)id3; (void)floor; return false; }
+static inline void history_track_finish(const struct mp3entry *id3,
+                                        unsigned int flags,
+                                        unsigned long heard, bool stopped)
+{ (void)id3; (void)flags; (void)heard; (void)stopped; }
+static inline void history_stopped(void) {}
+static inline void history_sounds(void) {}
 #endif
 
 #endif /* _LISTENING_HISTORY_H_ */
