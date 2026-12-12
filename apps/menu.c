@@ -226,6 +226,7 @@ static const struct {
 #endif
     { &global_settings.coverflow_pause, LANG_HINT_COVER_FLOW_PAUSE },
     { &global_settings.large_lyrics, LANG_HINT_LARGE_LYRICS },
+    { &global_settings.album_notes, LANG_HINT_ALBUM_NOTES },
 #ifdef HAVE_ALBUMART
     { &global_settings.cover_caution, LANG_HINT_MISSING_COVERS_CAUTION },
 #endif

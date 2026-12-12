@@ -525,6 +525,14 @@ static bool read_mp4_tags(int fd, struct mp3entry* id3,
             break;
 
         case MP4_ccmt:
+            /* whole, UTF-8 in a data atom, as (c)lyr: read when Album Notes
+               shows it */
+            if (size > 16 && id3->embedded_comment.size == 0)
+            {
+                id3->embedded_comment.pos = lseek(fd, 0, SEEK_CUR) + 16;
+                id3->embedded_comment.size = size - 16;
+                id3->embedded_comment.encoding = CHAR_ENC_UTF_8;
+            }
             read_mp4_tag_string(fd, size, &buffer, &buffer_left,
                 &id3->comment);
             break;

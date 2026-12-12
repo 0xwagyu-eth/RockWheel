@@ -530,10 +530,54 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
             continue;
         }
 
+        /* the first COMMENT or DESCRIPTION, the comment, whole, read when
+           Album Notes shows it as the lyrics are: where its value starts,
+           at a page's end on the next one; in id3->comment too, as before */
+        off_t comment_pos = -1;
+        if (len > 0 && id3->embedded_comment.size == 0
+            && (!strcasecmp(name, "COMMENT")
+                || !strcasecmp(name, "DESCRIPTION")))
+        {
+            if (file.packet_remaining == 0 && !file.packet_ended
+                && ogg_file_read(&file, NULL, 0) < 0)
+            {
+                return 0;
+            }
+            comment_pos = lseek(fd, 0, SEEK_CUR);
+        }
+
 #ifdef HAVE_ALBUMART
         int before_block_pos = lseek(fd, 0, SEEK_CUR);
 #endif
-        read_len = file_read_string(&file, id3->path, sizeof(id3->path), -1, len);
+        if (comment_pos >= 0)
+        {
+            /* its start for id3->comment, as below, and the rest passed
+               over: only a value as long as it says, not one past its
+               packet, is placed */
+            const int32_t head = MIN(len, (int32_t)sizeof(id3->path) - 1);
+            ssize_t rest = 0;
+            read_len = file_read_string(&file, id3->path, sizeof(id3->path),
+                                        -1, head);
+            if (read_len >= 0 && len > head)
+            {
+                rest = ogg_file_read(&file, NULL, len - head);
+                if (rest < 0)
+                {
+                    return 0;
+                }
+            }
+            if (read_len >= 0 && read_len + rest == len)
+            {
+                id3->embedded_comment.pos = comment_pos;
+                id3->embedded_comment.size = len;
+                id3->embedded_comment.encoding = CHAR_ENC_UTF_8;
+            }
+        }
+        else
+        {
+            read_len = file_read_string(&file, id3->path, sizeof(id3->path),
+                                        -1, len);
+        }
 
         if (read_len < 0)
         {

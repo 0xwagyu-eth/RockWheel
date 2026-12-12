@@ -106,6 +106,9 @@ static const char *const outcome_names[] = {
 #define WANT_PATHS 4
 #define WANT_PLAYLISTS 4
 #define WANT_META 4
+/* the "notes" lines, and the most text one has */
+#define WANT_NOTES 4
+#define NOTES_TEXT 1024
 /* a "meta" line's fields: the path, title, artist, album, album artist,
    year, plays and rating */
 #define META_FIELDS 8
@@ -124,7 +127,10 @@ static struct {
     int nunwritten;
     char meta[WANT_META][META_FIELDS][MAX_PATH];
     int nmeta;
-    char notes_path[MAX_PATH], notes[512];
+    struct {
+        char path[MAX_PATH], text[NOTES_TEXT];
+    } notes[WANT_NOTES];
+    int nnotes;
     /* the database in memory at the import; the tracks with a record of
        their tags or none, and their digests for the next import, "0" for
        not known, "1" for known (TAGS_PENDING) */
@@ -193,14 +199,15 @@ static void read_expect(const char *dir)
             while ((field = strtok(NULL, "\t")) && pl->count < WANT_PATHS)
                 snprintf(pl->paths[pl->count++], MAX_PATH, "%s", field);
         }
-        else if (!strcmp(line, "notes"))
+        else if (!strcmp(line, "notes") && want.nnotes < WANT_NOTES)
         {
             /* "<path>\t<text>" */
             char *text = strchr(arg, '\t');
             if (text)
                 *text++ = '\0';
-            snprintf(want.notes_path, sizeof(want.notes_path), "%s", arg);
-            snprintf(want.notes, sizeof(want.notes), "%s", text ? text : "");
+            typeof(want.notes[0]) *n = &want.notes[want.nnotes++];
+            snprintf(n->path, sizeof(n->path), "%s", arg);
+            snprintf(n->text, sizeof(n->text), "%s", text ? text : "");
         }
         else if (!strcmp(line, "unwritten") && want.nunwritten < WANT_PLAYLISTS)
             snprintf(want.unwritten[want.nunwritten++], MAX_PATH, "%s", arg);
@@ -547,16 +554,17 @@ static int run_case(const char *dir, const char *name)
        track's asked for, read where they are */
     for (int i = 0; i < want.nmeta; i++)
         check_meta(i);
-    /* a podcast's notes, as Now Playing reads them */
-    if (want.notes_path[0])
+    /* the notes of a podcast or a song, as Now Playing reads them */
+    for (int i = 0; i < want.nnotes; i++)
     {
-        char text[1024];
-        const int len = itunesdb_read_notes(want.notes_path, text,
+        char text[NOTES_TEXT + 1];
+        const int len = itunesdb_read_notes(want.notes[i].path, text,
                                             sizeof(text) - 1);
         text[len] = '\0';
-        CHECK(!strcmp(text, want.notes));
-        if (strcmp(text, want.notes))
-            fprintf(stderr, "    notes \"%s\", not \"%s\"\n", text, want.notes);
+        CHECK(!strcmp(text, want.notes[i].text));
+        if (strcmp(text, want.notes[i].text))
+            fprintf(stderr, "    notes of %s \"%s\", not \"%s\"\n",
+                    want.notes[i].path, text, want.notes[i].text);
     }
     for (int i = 0; i < tracks_read; i++)
     {

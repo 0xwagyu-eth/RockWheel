@@ -343,8 +343,8 @@ static bool ffwd_rew(int button, bool seek_from_end)
                 }
                 /* the lyrics stay, at the place seeked to: the theme's
                    view of a seek drew over them, and nothing drew them
-                   again */
-                if (gstate->display_mode == WPS_MODE_LYRICS)
+                   again; so does Album Notes' text */
+                if (wps_text_page(gstate->display_mode))
                     draw_lyrics();
 
                 break;
@@ -356,7 +356,7 @@ static bool ffwd_rew(int button, bool seek_from_end)
                 ff_rewind = false;
                 /* the theme's view of a seek is gone with a full update,
                    which draws the lyrics again */
-                if (gstate->display_mode == WPS_MODE_LYRICS)
+                if (wps_text_page(gstate->display_mode))
                     skin_request_full_update(WPS);
                 status_set_ffmode(0);
                 exit = true;
@@ -866,7 +866,7 @@ static void pitch_view_open(void)
    others, the backdrop's empty bar in their place until the wheel turned. */
 void wps_view_redraw(void)
 {
-    if (get_wps_state()->display_mode == WPS_MODE_LYRICS)
+    if (wps_text_page(get_wps_state()->display_mode))
         draw_lyrics();
 }
 
@@ -900,7 +900,19 @@ static bool display_mode_available(enum wps_display_mode mode)
         {
             /* (re)loads them for the current track */
             struct viewport *vp = lyrics_viewport();
-            return vp && lyrics_load(id3, vp, lyrics_head());
+            return vp && lyrics_load(id3, vp, lyrics_head(),
+                                     LYRICS_PAGE_LYRICS);
+        }
+        case WPS_MODE_NOTES:
+        {
+            /* Album Notes, on: a song's, in the lyrics' view, which reads
+               them now for the current track; nothing read while it's off.
+               A podcast's or an audiobook's notes are its lyrics' page */
+            if (!global_settings.album_notes || !id3 || track_kind(id3))
+                return false;
+            struct viewport *vp = lyrics_viewport();
+            return vp && lyrics_load(id3, vp, lyrics_head(),
+                                     LYRICS_PAGE_NOTES);
         }
         case WPS_MODE_SPEED:
 #ifdef HAVE_PITCHCONTROL
@@ -977,8 +989,8 @@ static void view_slide(enum wps_display_mode from, enum wps_display_mode to)
     if (!lcd_active())
         return;
 #endif
-    const bool page = from == WPS_MODE_ALBUMART || from == WPS_MODE_LYRICS
-                      || to == WPS_MODE_ALBUMART || to == WPS_MODE_LYRICS;
+    const bool page = from == WPS_MODE_ALBUMART || wps_text_page(from)
+                      || to == WPS_MODE_ALBUMART || wps_text_page(to);
     transition_begin_view(ui_metric(page ? UI_METRIC_NP_PAGE_TOP
                                          : UI_METRIC_NP_STRIP_TOP), !page);
 }
@@ -1051,7 +1063,7 @@ static int view_wait(int wait)
         wait = MIN(wait, MAX(1, gone - current_tick));
     }
     if (lyrics_thumb_due && !clock_shown
-        && get_wps_state()->display_mode == WPS_MODE_LYRICS)
+        && wps_text_page(get_wps_state()->display_mode))
         wait = MIN(wait, MAX(1, lyrics_thumb_due - current_tick));
     return wait;
 }
@@ -1229,14 +1241,14 @@ static bool idle_clock_follow(void)
    lyrics; in Classic (5G) a stock 5G's with 1.3: the scrubber, the large
    cover, the lyrics, the rating (UI_METRIC_NP_ORDER_5G). A podcast's or an
    audiobook's speeds after the scrubber, and with Pitch in Now Playing a
-   song's Pitch */
+   song's Pitch; with Album Notes its page right after the lyrics */
 static void next_display_mode(void)
 {
     static const enum wps_display_mode orders[2][WPS_MODE_COUNT] = {
         { WPS_MODE_VOLUME, WPS_MODE_SCRUB, WPS_MODE_SPEED, WPS_MODE_RATING,
-          WPS_MODE_ALBUMART, WPS_MODE_LYRICS },
+          WPS_MODE_ALBUMART, WPS_MODE_LYRICS, WPS_MODE_NOTES },
         { WPS_MODE_VOLUME, WPS_MODE_SCRUB, WPS_MODE_SPEED, WPS_MODE_ALBUMART,
-          WPS_MODE_LYRICS, WPS_MODE_RATING },
+          WPS_MODE_LYRICS, WPS_MODE_NOTES, WPS_MODE_RATING },
     };
     const enum wps_display_mode *order =
         orders[ui_metric(UI_METRIC_NP_ORDER_5G) ? 1 : 0];
@@ -1257,7 +1269,8 @@ static void follow_track_change(void)
         return;
     /* the scrubber, rating and speed views were for the old track, as was a
        pending scrub; the album art and lyrics views stay, the skin shows
-       the normal view for a track without them */
+       the normal view for a track without them; so does Album Notes, the
+       new song's read now */
     mode_track_changed = false;
     scrub_pending = false;
     state->ff_rewind_count = 0;
@@ -1271,16 +1284,16 @@ static void follow_track_change(void)
         || state->display_mode == WPS_MODE_RATING
         || state->display_mode == WPS_MODE_SPEED)
         set_display_mode(WPS_MODE_VOLUME);
-    else if (state->display_mode == WPS_MODE_LYRICS)
-        set_display_mode(display_mode_available(WPS_MODE_LYRICS) ?
-                         WPS_MODE_LYRICS : WPS_MODE_VOLUME);
+    else if (wps_text_page(state->display_mode))
+        set_display_mode(display_mode_available(state->display_mode) ?
+                         state->display_mode : WPS_MODE_VOLUME);
 }
 
 /* The wheel in the scrubber, lyrics, rating and speed views */
 bool wps_wheel_is_volume(void)
 {
     const int mode = get_wps_state()->display_mode;
-    return mode != WPS_MODE_SCRUB && mode != WPS_MODE_LYRICS
+    return mode != WPS_MODE_SCRUB && !wps_text_page(mode)
         && mode != WPS_MODE_RATING && mode != WPS_MODE_SPEED;
 }
 
@@ -1347,7 +1360,7 @@ static void display_mode_turn(int direction)
     struct mp3entry *id3 = state->id3;
     mode_last_used = current_tick;
 
-    if (state->display_mode == WPS_MODE_LYRICS)
+    if (wps_text_page(state->display_mode))
     {
         int ticks = 1;
 #ifdef HAVE_WHEEL_ACCELERATION
@@ -1491,7 +1504,7 @@ static void display_mode_tick(void)
     else if (state->display_mode == WPS_MODE_LYRICS)
         lyrics_sweep_draw(&screens[SCREEN_MAIN], lyrics_viewport());
     /* the lyrics' thumb a step fainter, or gone, as due */
-    if (state->display_mode == WPS_MODE_LYRICS && lyrics_thumb_due
+    if (wps_text_page(state->display_mode) && lyrics_thumb_due
         && !TIME_BEFORE(current_tick, lyrics_thumb_due))
         draw_lyrics_bar();
     if (scrub_pending && TIME_AFTER(current_tick, scrub_last_turn + SCRUB_SEEK_DELAY))
@@ -1999,7 +2012,7 @@ long gui_wps_show(void)
                 /* the views turn by the wheel; a remote's volume buttons are
                    the volume in every view */
                 if ((state->display_mode == WPS_MODE_SCRUB
-                     || state->display_mode == WPS_MODE_LYRICS
+                     || wps_text_page(state->display_mode)
                      || state->display_mode == WPS_MODE_RATING
                      || state->display_mode == WPS_MODE_SPEED)
                     && !(get_action_statuscode(NULL) & ACTION_REMOTE))

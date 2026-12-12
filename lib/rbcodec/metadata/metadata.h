@@ -378,6 +378,14 @@ struct mp3entry {
     bool has_embedded_lyrics;
     struct embedded_lyrics embedded_lyrics;
     struct embedded_synced_lyrics synced_lyrics;
+    /* The Comments Music shows, whole, where they are in the file, read
+       when Album Notes shows them (embedded_comment_read()); size 0 for
+       none. ID3's COMM without a description, as Music writes it, not
+       iTunes' own (iTunNORM, iTunSMPB, iTunPGAP), whose descriptions name
+       them; MP4's (c)cmt; the first COMMENT or DESCRIPTION of Vorbis
+       comments, or an APE Comment item. pos, encoding and an Ogg track's
+       pages as embedded_lyrics has them */
+    struct embedded_lyrics embedded_comment;
 
     struct embedded_chapters embedded_chapters;
     /* of the track playing only: its chapters in the audio buffer's scratch */
@@ -446,6 +454,9 @@ void copy_mp3entry(struct mp3entry *dest, const struct mp3entry *orig);
 void wipe_mp3entry(struct mp3entry *id3);
 ssize_t embedded_lyrics_read(int fd, const struct mp3entry *id3, void *buf,
                              size_t size);
+/* and of its comment (embedded_comment), alike */
+ssize_t embedded_comment_read(int fd, const struct mp3entry *id3, void *buf,
+                              size_t size);
 
 /* Called by the chapter readers with each chapter's start and its title as
  * UTF-8 */

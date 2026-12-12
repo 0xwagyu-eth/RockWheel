@@ -72,6 +72,9 @@
    decoded into text and parsed */
 static unsigned char raw[LYRICS_RAW_SIZE] __attribute__((aligned(4)));
 static char text[LYRICS_TEXT_SIZE];
+/* the text in text[] is the start of a longer one, which the read cut at
+   LYRICS_RAW_SIZE, or the import at ITUNESDB_NOTES_MAX (text_cut_mark()) */
+static bool text_cut;
 static struct {
     unsigned short start, len; /* in text */
     short time;                /* the timed line it shows, or -1 */
@@ -186,11 +189,20 @@ static int big_fit = BIG_ROWS;
 static int big_dots;
 static int big_dots_y;
 
-/* what the lines are of, also when the track has none */
+/* what the lines are of, also when the track has none: of which page
+   (enum lyrics_page), as both are read into the same buffer. For that
+   track and layout, each page as it was found, and where it was when the
+   other took the buffer: a page without text isn't looked for again, one
+   with text is read again and shown where it was left */
 static struct {
     char path[MAX_PATH];
-    int width, font, height, head, large;
+    int width, font, height, head, large, page;
     bool found;
+    struct {
+        signed char seen;      /* 1 text, -1 none, 0 not looked for yet */
+        int top, anchor;       /* top_line, big_anchor */
+        long hold;             /* hold_until */
+    } pages[LYRICS_PAGE_NOTES + 1];
 } loaded;
 
 /* The codepage of an .lrc that isn't UTF-8: the one set for tags, unless
@@ -227,28 +239,35 @@ static int utf8_whole(int n)
     return n - (i - 1) < len ? i - 1 : n;
 }
 
-/* the text from raw[] as UTF-8 */
-static void decode(int n, enum character_encoding encoding)
+/* the text from raw[] as UTF-8, at text + at, within text[] */
+static void decode_at(size_t at, int n, enum character_encoding encoding)
 {
-    unsigned char *end = (unsigned char *)text;
+    unsigned char *end = (unsigned char *)text + at;
+    const int room = sizeof(text) - 1 - at;
     switch (encoding)
     {
         case CHAR_ENC_UTF_16_LE:
         case CHAR_ENC_UTF_16_BE:
-            end = utf16decode(raw, end, n / 2, sizeof(text) - 1,
+            end = utf16decode(raw, end, n / 2, room,
                               encoding == CHAR_ENC_UTF_16_LE);
             break;
         case CHAR_ENC_ISO_8859_1:
             /* -1: the codepage set for tags */
-            end = iso_decode_ex(raw, end, -1, n, sizeof(text) - 1);
+            end = iso_decode_ex(raw, end, -1, n, room);
             break;
         default:
-            n = utf8_whole(n);
-            memcpy(text, raw, n);
+            n = MIN(utf8_whole(n), room);
+            memcpy(end, raw, n);
             end += n;
             break;
     }
     *end = '\0'; /* a nil in the text ends it there too */
+}
+
+/* the text from raw[] as UTF-8, in text[] */
+static void decode(int n, enum character_encoding encoding)
+{
+    decode_at(0, n, encoding);
 }
 
 static bool read_embedded(const struct mp3entry *id3)
@@ -261,6 +280,7 @@ static bool read_embedded(const struct mp3entry *id3)
     int n = embedded_lyrics_read(fd, id3, raw,
                                  MIN(lyrics->size, LYRICS_RAW_SIZE));
     close(fd);
+    text_cut = lyrics->size > LYRICS_RAW_SIZE;
     /* without the mark of a .lrc put in as it was */
     if (lyrics->encoding == CHAR_ENC_UTF_8 && n >= 3
         && raw[0] == 0xef && raw[1] == 0xbb && raw[2] == 0xbf)
@@ -298,9 +318,12 @@ static bool read_file(const char *path)
     if (fd < 0)
         return false;
     int n = read(fd, raw, LYRICS_RAW_SIZE);
+    const bool cut = n == LYRICS_RAW_SIZE && ffilesize(fd) > LYRICS_RAW_SIZE;
     close(fd);
+    /* an empty one leaves the mark of the text read before it */
     if (n <= 0)
         return false;
+    text_cut = cut;
 
     /* UTF-8 with or without its mark, UTF-16 by its mark, else a
        codepage of one byte a letter, as the old players' files are */
@@ -712,6 +735,7 @@ static char *sylt_line_close(char *start, char *out, int first_word,
    written over, if none has text. */
 static bool read_sylt(const struct mp3entry *id3)
 {
+    text_cut = false; /* synced: its lines' times stay as they are */
     int fd = open(id3->path, O_RDONLY);
     if (fd < 0)
         return false;
@@ -971,11 +995,171 @@ static bool read_notes(const struct mp3entry *id3)
         text[used++] = '\n';
     memcpy(text + used, raw, n);
     text[used + n] = '\0';
+    text_cut = n > ITUNESDB_NOTES_MAX - 4;
     return true;
 #else
     (void)id3;
     return false;
 #endif
+}
+
+#ifdef HAVE_TAGCACHE
+/* Finder writes no more of a song's Comments into iTunesDB than this many
+   UTF-16 units, cutting longer ones there, mid-word; the song's file has
+   them whole */
+#define FINDER_COMMENTS_MAX 255
+
+/* the UTF-16 units of the n bytes of UTF-8 at s */
+static int utf16_units(const char *s, int n)
+{
+    int units = 0;
+    for (int i = 0; i < n; i++)
+    {
+        const unsigned char c = s[i];
+        if ((c & 0xc0) != 0x80)
+            units += c >= 0xf0 ? 2 : 1;
+    }
+    return units;
+}
+
+/* s, Music's Comments as Finder kept them, begins t, the song file's: their
+   line ends alike as CR LF, CR or LF, and the spaces at s's end left out,
+   as the cut can leave one there */
+static bool comments_begin(const char *s, const char *t)
+{
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n'
+                     || s[n - 1] == '\r'))
+        n--;
+    for (size_t i = 0, j = 0; i < n; i++, j++)
+    {
+        char a = s[i], b = t[j];
+        if (a == '\r')
+        {
+            a = '\n';
+            if (i + 1 < n && s[i + 1] == '\n')
+                i++;
+        }
+        if (b == '\r')
+        {
+            b = '\n';
+            if (t[j + 1] == '\n')
+                j++;
+        }
+        if (a != b)
+            return false; /* the file's ended too, at its nil */
+    }
+    return true;
+}
+
+/* The song file's own comment (embedded_comment), read as the embedded
+   lyrics are: the at bytes of text[] before it hold Finder's start of the
+   Comments, which the file's must begin with (comments_begin()), as a file
+   Finder didn't copy again after the Comments were changed in Music has
+   the old ones. Its text then at the start of text[], 8 KB of it at most;
+   false, text[] as it was before at, for none such */
+static bool read_file_comment(const struct mp3entry *id3, size_t at)
+{
+    const struct embedded_lyrics *comment = &id3->embedded_comment;
+    if (comment->size <= 0)
+        return false;
+    int fd = open(id3->path, O_RDONLY);
+    if (fd < 0)
+        return false;
+    /* an Ogg track's across its pages: none if they aren't all there */
+    const int n = embedded_comment_read(fd, id3, raw,
+                                        MIN(comment->size, LYRICS_RAW_SIZE));
+    close(fd);
+    if (n <= 0)
+        return false;
+    decode_at(at, n, comment->encoding);
+    if (!comments_begin(text, text + at))
+        return false;
+    const size_t len = strlen(text + at);
+    memmove(text, text + at, len + 1);
+    /* cut by the read, or by text[] where a codepage's letters take more
+       room as UTF-8 */
+    text_cut = comment->size > LYRICS_RAW_SIZE
+               || at + len >= sizeof(text) - 4;
+    return true;
+}
+#endif
+
+/* Album Notes (LYRICS_PAGE_NOTES), plain text whatever it has, not parsed
+   for times. A song of Finder's: its Comments, which the import keeps in
+   its notes' file as it does a podcast's notes; where Finder kept only
+   their start, as it does for longer ones, the song file's own, whole.
+   Any other song: the first of an info.txt and an album.txt in its own
+   folder, read as an .lrc is; not for Finder's songs, as its folders
+   aren't an album's each */
+static bool read_album_notes(const struct mp3entry *id3)
+{
+    static const char *const names[] = { "info.txt", "album.txt" };
+    text_cut = false;
+#ifdef HAVE_TAGCACHE
+    if (itunesdb_synced_path(id3->path))
+    {
+        /* none in iTunesDB: Music shows none, nor does the page, whatever
+           comment the file has */
+        const int n = itunesdb_read_notes(id3->path, (char *)raw, sizeof(raw));
+        if (n <= 0)
+            return false;
+        memcpy(text, raw, n);
+        text[n] = '\0';
+        text_cut = n > ITUNESDB_NOTES_MAX - 4;
+        /* Finder's start: the file's whole text, else the start with the
+           mark of a text cut short. Fewer units are the whole Comments */
+        if (utf16_units(text, n) == FINDER_COMMENTS_MAX
+            && !read_file_comment(id3, n + 1))
+            text_cut = true;
+        return true;
+    }
+#endif
+    const char *slash = strrchr(id3->path, '/');
+    if (!slash)
+        return false;
+    const size_t dir = slash + 1 - id3->path;
+    char path[MAX_PATH];
+    for (size_t i = 0; i < ARRAYLEN(names); i++)
+    {
+        if (dir + strlen(names[i]) >= sizeof(path))
+            return false;
+        memcpy(path, id3->path, dir);
+        strcpy(path + dir, names[i]);
+        if (file_exists(path) && read_file(path))
+            return true;
+    }
+    return false;
+}
+
+/* the most of a word cut short that the ellipsis takes the place of: past
+   that, as in a text without spaces, it goes at the cut itself */
+#define CUT_WORD_MAX 32
+
+static bool cut_break(char c)
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+/* Plain text that was cut short (text_cut): its last word, which the cut may
+   have split, left out, the spaces before it too, and an ellipsis in its
+   place, so that the page shows there is more; between characters, and
+   within text[] */
+static void text_cut_mark(void)
+{
+    size_t end = strlen(text);
+    if (end > sizeof(text) - 4)
+        end = sizeof(text) - 4;
+    while (end > 0 && ((unsigned char)text[end] & 0xc0) == 0x80)
+        end--;
+    size_t word = end;
+    while (word > 0 && end - word < CUT_WORD_MAX && !cut_break(text[word - 1]))
+        word--;
+    if (word > 0 && cut_break(text[word - 1]))
+        end = word;
+    while (end > 0 && cut_break(text[end - 1]))
+        end--;
+    memcpy(text + end, "\xe2\x80\xa6", 4); /* U+2026, and the end */
 }
 
 /* the end of the timed lines in text, which they are packed at the start of */
@@ -1082,7 +1266,8 @@ static int line_pitch(int font)
 
 static void times_lead(void);
 
-bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
+bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head,
+                 enum lyrics_page page)
 {
     /* taken before the reads: vp is in the skin's memory, which can move
        while a file is read */
@@ -1090,12 +1275,27 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     int height = line_pitch(font);
     if (!id3)
         return false;
+    const bool same = loaded.path[0] && loaded.width == width
+        && loaded.font == font && loaded.height == height
+        && loaded.head == head && loaded.large == large_font
+        && !strcmp(loaded.path, id3->path);
     /* the view again for the same track: the lines as they were, and
        scrolled where they were; or none, without looking again */
-    if (loaded.path[0] && loaded.width == width && loaded.font == font
-        && loaded.height == height && loaded.head == head
-        && loaded.large == large_font && !strcmp(loaded.path, id3->path))
+    if (same && loaded.page == (int)page)
         return loaded.found;
+    /* the other page's lines kept, rather than lost to a page found to have
+       nothing for this track already */
+    if (same && loaded.pages[page].seen < 0)
+        return false;
+    if (!same)
+        memset(loaded.pages, 0, sizeof(loaded.pages));
+    else if (loaded.found)
+    {
+        /* the page whose lines give way, to be shown where it was */
+        loaded.pages[loaded.page].top = top_line;
+        loaded.pages[loaded.page].anchor = big_anchor;
+        loaded.pages[loaded.page].hold = hold_until;
+    }
 
     line_count = top_line = time_count = 0;
     head_lines = head > 0 ? (head + height - 1) / height : 0;
@@ -1103,16 +1303,18 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     big_rows = big_skip = big_dots = 0;
     hold_until = current_tick;
     rows_shown = MAX(1, vp->height / height);
+    text_cut = false;
 
     /* the track's own lyrics, unless they aren't synced and an .lrc is,
        or its synced ones (SYLT) are: synced lyrics before plain text, an
        .lrc's before the SYLT's, the track's own plain text before an
-       .lrc's */
-    bool embedded = id3->has_embedded_lyrics && read_embedded(id3);
+       .lrc's. Album Notes' text instead, as plain text */
+    const bool lyrics = page == LYRICS_PAGE_LYRICS;
+    bool embedded = lyrics && id3->has_embedded_lyrics && read_embedded(id3);
     if (embedded)
         parse_synced();
     bool found = embedded;
-    if (time_count == 0 && read_lrc(id3))
+    if (lyrics && time_count == 0 && read_lrc(id3))
     {
         parse_synced();
         if (time_count > 0 || !embedded)
@@ -1120,7 +1322,7 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
         else
             read_embedded(id3); /* the track's own plain text is first */
     }
-    if (time_count == 0 && id3->synced_lyrics.size > 0)
+    if (lyrics && time_count == 0 && id3->synced_lyrics.size > 0)
     {
         if (read_sylt(id3))
             found = true;
@@ -1129,9 +1331,11 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
             found = false;
     }
     if (!found)
-        found = read_notes(id3);
+        found = lyrics ? read_notes(id3) : read_album_notes(id3);
     if (time_count > 0)
         times_lead();
+    else if (found && text_cut)
+        text_cut_mark();
     /* synced, in the large view if its font has all their letters: all
        their glyphs read into its cache now, then wrapped in it within its
        margins, no header */
@@ -1152,7 +1356,18 @@ bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head)
     loaded.height = height;
     loaded.head = head;
     loaded.large = large_font;
+    loaded.page = page;
     loaded.found = found && line_count > 0;
+    /* read again: where it was left, within the lines it has now; synced
+       lyrics follow the song from there once the wheel's hold is over */
+    if (same && loaded.found && loaded.pages[page].seen > 0)
+    {
+        top_line = MAX(0, MIN(loaded.pages[page].top,
+                              head_lines + line_count - rows_shown));
+        big_anchor = MIN(loaded.pages[page].anchor, time_count - 1);
+        hold_until = loaded.pages[page].hold;
+    }
+    loaded.pages[page].seen = loaded.found ? 1 : -1;
     return loaded.found;
 }
 

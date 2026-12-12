@@ -25,16 +25,31 @@
 #include "screen_access.h"
 
 /* The lyrics view of the WPS: lyrics embedded in the track, wrapped to a
-   viewport of the skin and scrolled with the wheel */
+   viewport of the skin and scrolled with the wheel; and Album Notes, the
+   same view of another text of the track's */
 
-/* read the lyrics of id3 and wrap them to fit vp, false if there are none;
-   for the track they are of already, they stay as they are. head: the
-   pixels a theme's header takes above the text, scrolling with it, in
-   whole lines; 0 for none */
-bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head);
+/* what the view shows: the track's lyrics, or with Album Notes on the
+   song's Comments in iTunesDB, whole from the song's file where Finder
+   kept only their start, or for a song outside Finder's folder an
+   info.txt, else an album.txt, in its folder. A plain text longer than the
+   view reads (8 KB) ends in an ellipsis; synced lyrics have no mark */
+enum lyrics_page
+{
+    LYRICS_PAGE_LYRICS = 0,
+    LYRICS_PAGE_NOTES,
+};
+
+/* read the page's text of id3 and wrap it to fit vp, false if there is
+   none; for the page and track it is of already, it stays as it is. The
+   two pages share the view's buffer: after the other one, a page with
+   text is read again and shown where it was left; one without is not
+   looked for again for the track. head: the pixels a theme's header takes
+   above the text, scrolling with it, in whole lines; 0 for none */
+bool lyrics_load(const struct mp3entry *id3, struct viewport *vp, int head,
+                 enum lyrics_page page);
 
 /* looked for again the next time, for the same track too: after USB, which
-   may have brought an .lrc for the track playing */
+   may have brought an .lrc or an info.txt for the track playing */
 void lyrics_forget(void);
 
 /* synced lyrics: the line sung at elapsed ms, or about to be, becomes the

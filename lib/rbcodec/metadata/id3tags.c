@@ -439,6 +439,50 @@ static int parselyrics( struct mp3entry* entry, char* tag, int bufferpos )
     return bufferpos;
 }
 
+/* Where the text of the Comments Music shows is (embedded_comment), from
+ * the start of a COMM frame (COM in ID3v2.2): n bytes of it in tag, as
+ * read, of its totlen bytes from pos in the file. The first whose
+ * description is empty, as Music writes it: iTunes' own frames (iTunNORM,
+ * iTunSMPB, iTunPGAP) name themselves in it. Read when shown, so placed
+ * only for a frame read straight from the file, without unsynchronisation.
+ */
+static void comment_place(struct mp3entry *entry, const unsigned char *tag,
+                          int n, off_t pos, long totlen)
+{
+    struct embedded_lyrics *comment = &entry->embedded_comment;
+    const unsigned char enc = tag[0];
+    const bool utf16 = enc == 0x01 || enc == 0x02;
+    const int unit = utf16 ? 2 : 1;
+    int at = 4; /* the encoding and the language */
+    bool le = false;
+
+    if (comment->size > 0 || enc > 0x03)
+        return;
+    /* the description: no character before its end, its mark too */
+    if (enc == 0x01 && n >= at + 2 && utf16_has_bom(tag + at, &le))
+        at += 2;
+    if (n < at + unit || tag[at] || (utf16 && tag[at + 1]))
+        return;
+    at += unit;
+    if (enc == 0x01 && totlen >= at + 2)
+    {
+        /* the text's own mark, which the start read must hold */
+        if (n < at + 2)
+            return;
+        if (utf16_has_bom(tag + at, &le))
+            at += 2;
+    }
+    if (totlen <= at)
+        return;
+
+    comment->encoding = enc == 0x00 ? CHAR_ENC_ISO_8859_1
+                      : enc == 0x03 ? CHAR_ENC_UTF_8
+                      : enc == 0x01 && le ? CHAR_ENC_UTF_16_LE
+                      : CHAR_ENC_UTF_16_BE;
+    comment->pos = pos + at;
+    comment->size = totlen - at;
+}
+
 #ifdef HAVE_ALBUMART
 /* parse embed albumart */
 static int parsealbumart( struct mp3entry* entry, char* tag, int bufferpos )
@@ -1464,6 +1508,10 @@ retry_with_limit:
 
                 /* found a tag matching one in tagList */
                 tag = buffer + bufferpos;
+                /* where a COMM frame starts, for comment_place() */
+                const off_t comment_pos =
+                    tr->offset == offsetof(struct mp3entry, comment) ?
+                    lseek(fd, 0, SEEK_CUR) : -1;
 #ifdef HAVE_ALBUMART
                 /* where the frame starts: what read_unsynched() reads of
                    the file can be longer than the framelen it returns */
@@ -1510,6 +1558,13 @@ retry_with_limit:
                     int offset;
                     if (buffersize - bufferpos <= 4)
                         return; /* Error ?? */
+
+                    /* not one compressed or encrypted, which ID3v2.3 marks
+                       with bits other than ID3v2.4's 0x000c above */
+                    if (!unsynch && !global_unsynch && comment_pos >= 0
+                        && !(version == ID3_VER_2_3 && (flags & 0x00c0)))
+                        comment_place(entry, (const unsigned char *)tag,
+                                      bytesread, comment_pos, totframelen);
 
                     if(bytesread >= 8 && !strncmp(tag+4, "iTun", 4)) {
                         /* check for iTunes gapless information */

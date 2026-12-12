@@ -597,26 +597,39 @@ void wipe_mp3entry(struct mp3entry *id3)
     memset(id3, 0, sizeof (struct mp3entry));
 }
 
-/* The first size bytes of the track's embedded lyrics into buf. Other
-   formats: the bytes as they are in the file; returns what read() returns.
-   An Ogg track: the value without the headers of the pages it goes on to,
-   only if all its recorded bytes are in the file; returns size or -1. */
-ssize_t embedded_lyrics_read(int fd, const struct mp3entry *id3, void *buf,
-                             size_t size)
+/* The first size bytes of the track's text at into buf. Other formats:
+   the bytes as they are in the file; returns what read() returns. An Ogg
+   track: the value without the headers of the pages it goes on to, only if
+   all its recorded bytes are in the file; returns size or -1. */
+static ssize_t embedded_text_read(int fd, const struct mp3entry *id3,
+                                  const struct embedded_lyrics *at,
+                                  void *buf, size_t size)
 {
-    const off_t pos = id3->embedded_lyrics.pos;
+    const off_t pos = at->pos;
     switch (id3->codectype)
     {
         case AFMT_OGG_VORBIS:
         case AFMT_SPEEX:
         case AFMT_OPUS:
-            return ogg_read_packet_at(fd, pos, buf, size,
-                                      id3->embedded_lyrics.size);
+            return ogg_read_packet_at(fd, pos, buf, size, at->size);
         default:
             if (lseek(fd, pos, SEEK_SET) != pos)
                 return -1;
             return read(fd, buf, size);
     }
+}
+
+/* The first size bytes of the track's embedded lyrics into buf */
+ssize_t embedded_lyrics_read(int fd, const struct mp3entry *id3, void *buf,
+                             size_t size)
+{
+    return embedded_text_read(fd, id3, &id3->embedded_lyrics, buf, size);
+}
+
+ssize_t embedded_comment_read(int fd, const struct mp3entry *id3, void *buf,
+                              size_t size)
+{
+    return embedded_text_read(fd, id3, &id3->embedded_comment, buf, size);
 }
 
 /* Glean what is possible from the filename alone - does not parse metadata */

@@ -191,6 +191,16 @@ bool read_ape_tags(int fd, struct mp3entry* id3)
                 }
                 else
                 {
+                    /* the Comment whole, read when Album Notes shows it; in
+                       id3->comment too, as before */
+                    if (strcasecmp(name, "comment") == 0 && item.length > 0
+                        && id3->embedded_comment.size == 0)
+                    {
+                        id3->embedded_comment.pos =
+                            lseek(fd, 0, SEEK_CUR) - item.length;
+                        id3->embedded_comment.size = item.length;
+                        id3->embedded_comment.encoding = CHAR_ENC_UTF_8;
+                    }
                     len = parse_tag(name, value, id3, buf, buf_remaining,
                     TAGTYPE_APE);
                     buf += len;

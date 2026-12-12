@@ -32,8 +32,9 @@ iPod's paths under it and a file "expect" of what reading it gives:
     name <text>     the iPod's name (itunesdb_device_name())
     playlist <file>\t<song>\t...  a playlist written, its songs in order
     unwritten <file>  no playlist written as this file
-    notes <path>\t<text>  the notes of the podcast at this path, as Now
-                    Playing reads them (itunesdb_read_notes())
+    notes <path>\t<text>  the notes of the podcast or the song at this path,
+                    as Now Playing reads them (itunesdb_read_notes()): a
+                    podcast's description, a song's Comments; "" for none
     meta <path>\t<title>\t<artist>\t<album>\t<album artist>\t<year>\t<plays>\t<rating>
                     what the import's records give for the track at this
                     path (itunesdb_get_metadata()), "" for a tag it hasn't
@@ -248,12 +249,16 @@ def meta(tid, old_mhit=False, **tags):
 
 
 def itunesdb(name='Test iPod', tracks=TRACKS, old_mhit=False,
-             list_name='Road Trip', name_after=0, podcasts_first=False):
+             list_name='Road Trip', name_after=0, podcasts_first=False,
+             comments={}):
+    """comments: the Comments (mhod 8) of the tracks of these ids"""
     items = []
     for tid, title, artist, album, path, extra in tracks:
         extra = dict(extra)
         notes = [mhod_string(18, NOTES[tid][0]), mhod_string(14, NOTES[tid][1])
                  ] if tid in NOTES else []
+        if tid in comments:
+            notes.append(mhod_string(8, comments[tid]))
         if old_mhit:
             art = extra.pop('art_id', 0)
             extra['art_count'] = 1 if art else 0
@@ -915,7 +920,7 @@ def combos(db, art, whole):
 
 
 def notes(tid, text):
-    """the notes of a podcast, as Now Playing reads them"""
+    """the notes of a podcast or a song, as Now Playing reads them"""
     return 'notes %s\t%s' % (PATHS[tid], text)
 
 
@@ -1018,6 +1023,17 @@ def main():
     case('whole', db, art,
          whole_expect + [meta(t[0]) for t in TRACKS]
          + [notes(104, NOTES[104][1])])
+    # the songs' Comments, Album Notes in Now Playing: whole past the 500
+    # bytes the import's records of their tags keep, a link as its text, none
+    # for a song without; a podcast's notes stay its description
+    long_comment = ('Recorded live at the Hall, ' * 30).strip()
+    case('comments',
+         itunesdb(comments={101: long_comment,
+                            103: 'https://example.com/single',
+                            104: 'A comment of the episode'}), art,
+         whole_expect + [notes(101, long_comment), notes(102, ''),
+                         notes(103, 'https://example.com/single'),
+                         notes(104, NOTES[104][1])])
 
     # a database of iTunes before 7: the short mhit, covers by the songs' dbids
     # (each image names one song: the second song of the album has none)

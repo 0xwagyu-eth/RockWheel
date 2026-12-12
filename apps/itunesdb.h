@@ -261,11 +261,15 @@ void itunesdb_save_flags(void);
 /* and at USB and shutdown, after a save that is under way */
 void itunesdb_flush_flags(void);
 
-/* The notes of the podcast or audiobook at path, its description in
-   iTunesDB, as UTF-8 into buf, without an end: their length, 0 for none.
-   buf is also the room the file's index is searched in, a few hundred bytes
-   at least. Reads the disk, three reads: for when the view opens. */
+/* The notes of the track at path as UTF-8 into buf, without an end: their
+   length, 0 for none. A podcast's or an audiobook's description in
+   iTunesDB, or else its subtitle; a song's Comments. buf is also the room
+   the file's index is searched in, a few hundred bytes at least. Reads the
+   disk, three reads: for when the view opens. */
 int itunesdb_read_notes(const char *path, char *buf, size_t size);
+/* The most a text has there, in bytes: a longer one was cut between
+   characters, and so is within 3 bytes of it */
+#define ITUNESDB_NOTES_MAX 8192
 /* and they are noted from this iTunesDB, or there is none */
 bool itunesdb_notes_ready(void);
 

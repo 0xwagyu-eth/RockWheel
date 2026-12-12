@@ -2087,7 +2087,11 @@ const char *get_token_value(struct gui_wps *gwps,
             return NULL;
 #endif
         case SKIN_TOKEN_WPS_DISPLAY_MODE:
-            numeric_ret = get_wps_state()->display_mode;
+            /* Album Notes as the lyrics, whose view it is: every theme's
+               %mw has a branch for each mode up to the speed's, and takes
+               its last for a number past them */
+            numeric_ret = get_wps_state()->display_mode == WPS_MODE_NOTES
+                          ? WPS_MODE_LYRICS : get_wps_state()->display_mode;
             itoa_buf(buf, buf_size, numeric_ret);
             numeric_ret++;
             numeric_buf = buf;

@@ -839,6 +839,12 @@ static void print_mp3entry(const struct mp3entry *id3, FILE *f)
                 (int)id3->albumart.type, (long)id3->albumart.pos,
                 (long)id3->albumart.size);
 #endif
+    /* where the comment is that Album Notes reads whole (embedded_comment),
+       as check_comments.py reads it from the file */
+    if (id3->embedded_comment.size > 0)
+        fprintf(f, "Comment text: encoding %d at %ld, %d bytes\n",
+                (int)id3->embedded_comment.encoding,
+                (long)id3->embedded_comment.pos, id3->embedded_comment.size);
     /* TODO: replaygain; cuesheet */
     if (id3->mb_track_id) fprintf(f, "Musicbrainz track ID: %s\n", id3->mb_track_id);
 }

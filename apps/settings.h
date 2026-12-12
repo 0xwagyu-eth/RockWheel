@@ -1384,6 +1384,10 @@ struct user_settings
     /* Settings > Stereo > Analog Effect: Off or a kind, enum tape_kind
        (tape.h) */
     int tape_kind;
+    /* Settings > Appearance, Now Playing: Album Notes, a page of the song's
+       Comments, or its folder's info.txt, after the lyrics in the Select
+       cycle (wps.c, lyrics.c); Off at first */
+    bool album_notes;
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

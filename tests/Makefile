@@ -25,6 +25,9 @@
 #   make -C tests check-genres-tags
 #                                the parsers' every genre value
 #                                (METADATA_ALL_GENRES), through warble
+#   make -C tests check-comments the comment Album Notes reads whole from
+#                                the file, where the parsers place it,
+#                                through warble
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
@@ -113,7 +116,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
 	check-usblog check-usbfallback check-compilations check-genres \
-	check-genres-tags clean
+	check-genres-tags check-comments clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -125,7 +128,8 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
-	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags
+	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
+	check-comments
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -641,6 +645,19 @@ check-genres-tags: warble
 		$(TESTS)/codecs/fixtures $(GENRE_TAG_CASES)
 	@$(PYTHON) -I -B $(TESTS)/metadata/check_genres.py $(WARBLE) \
 		$(GENRE_TAG_CASES)
+
+# the comment Album Notes reads whole from the file (embedded_comment),
+# through warble, in the codecs' fixtures tagged again
+# (metadata/make_comments.py): ID3's COMM without a description in each of
+# its encodings, not iTunes' own, an unsynchronised one or a compressed one;
+# MP4's (c)cmt; FLAC's, Ogg's across their pages, and APE's
+COMMENT_CASES := $(BUILD)/comment-cases
+check-comments: warble
+	@rm -rf $(COMMENT_CASES)
+	@$(PYTHON) -I -B $(TESTS)/metadata/make_comments.py \
+		$(TESTS)/codecs/fixtures $(COMMENT_CASES)
+	@$(PYTHON) -I -B $(TESTS)/metadata/check_comments.py $(WARBLE) \
+		$(COMMENT_CASES)
 
 # Listening History's genres: apps/genres.c with the table
 # tools/genretable makes of tools/genres/genre-table.txt, against the cases

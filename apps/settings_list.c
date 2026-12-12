@@ -2199,6 +2199,10 @@ const struct settings_list settings[] = {
     OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                   large_lyrics, LANG_LARGE_LYRICS, true, "large lyrics",
                   lyrics_large_changed),
+    /* and Album Notes' page after the lyrics in the Select cycle, off at
+       first: read only as Select opens it, or for a new song while it is
+       open, into the lyrics' own buffer */
+    OFFON_SETTING(0, album_notes, LANG_ALBUM_NOTES, false, "album notes", NULL),
     /* backlight fading: none on the Video, the light on and off at once as
        on a stock iPod. No row; settings_apply() puts a config's value back
        to 0 (reset_hidden_settings()) */

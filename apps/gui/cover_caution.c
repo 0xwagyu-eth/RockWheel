@@ -684,7 +684,7 @@ static bool caution_draw(struct gui_wps *gwps)
         const struct viewport *tile = shown_vp(data, lk->tile_vp);
         if (mode == WPS_MODE_ALBUMART && big)
             draw_big(display, lk, big, reason);
-        else if (tile && mode != WPS_MODE_LYRICS)
+        else if (tile && !wps_text_page(mode))
             draw_tile(display, lk, tile, reason);
     }
     else if (shown_vp(data, lk->pane_vp[0]) || shown_vp(data, lk->pane_vp[1]))

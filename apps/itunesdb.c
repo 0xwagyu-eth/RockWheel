@@ -1445,12 +1445,15 @@ static struct {
 
 static void track_sort_fields(const off_t *name_at, const off_t *sort_at);
 
-/* Podcasts' and audiobooks' notes for Now Playing: a header, the texts as UTF-8,
-   NOTES_MAX bytes each at most, then an index by path hash. None kept in memory. */
+/* The notes of Now Playing: a podcast's or an audiobook's description, and
+   a song's Comments, which Album Notes shows. A header, the texts as UTF-8,
+   NOTES_MAX bytes each at most, then an index by path hash. None kept in
+   memory. Version 2 has the songs' Comments too: one of 1 is made again by
+   the boot's import (itunesdb_load_tracks()). */
 #define NOTES_FILE      ROCKBOX_DIR "/itunesdb_notes.dat"
 #define NOTES_MAGIC     0x4e494252 /* "RBIN" */
-#define NOTES_VERSION   1
-#define NOTES_MAX       8192
+#define NOTES_VERSION   2
+#define NOTES_MAX       ITUNESDB_NOTES_MAX
 
 struct notes_header {
     uint32_t magic;
@@ -1688,8 +1691,8 @@ int itunesdb_read_notes(const char *path, char *buf, size_t size)
 }
 
 /* the track at pos read, its mhit ending at end; where its notes are in
-   iTunesDB, an episode's or a book's description or else its subtitle, 0 for
-   none */
+   iTunesDB, an episode's or a book's description or else its subtitle, a
+   song's Comments, 0 for none */
 /* an import reads iTunesDB: the tracks' copyrights to their file */
 static bool copyrights_writing;
 
@@ -1809,6 +1812,10 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
         }
         else if (spoken && (type == 14 || type == 18) && mhod_filled(child))
             *(type == 14 ? &notes_at : &subtitle_at) = child;
+        /* a song's Comments, for Album Notes: the whole of it, as the
+           import's records of its tags keep 500 bytes (add_metadata()) */
+        else if (!spoken && type == 8 && mhod_filled(child))
+            notes_at = child;
         else if (type == 39 && copyrights_writing)
             copyright_at = child;
         else if (type == 2 && !track->path)
@@ -13578,7 +13585,7 @@ bool itunesdb_load_tracks(void)
     /* and the Sort fields, which the covers don't wait for */
     if (!itunesdb_sort_ready())
         return false;
-    /* and the notes of podcasts and audiobooks */
+    /* and the notes of podcasts, audiobooks and songs (NOTES_VERSION) */
     if (!itunesdb_notes_ready())
         return false;
     if (flags_index.handle > 0 || !db_stamp(&size, &mtime))

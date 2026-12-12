@@ -24643,7 +24643,7 @@
 </phrase>
 <phrase>
   id: LANG_LARGE_LYRICS
-  desc: a setting of Settings > Appearance, the last row of its Now Playing section, On or Off: On, synced lyrics show on Now Playing in a large font, the line sung now at the top, lit word by word as it is sung, the lines to come faint under it; Off, as before, in the theme's font
+  desc: a setting of Settings > Appearance, a row of its Now Playing section, before Album Notes (LANG_ALBUM_NOTES), On or Off: On, synced lyrics show on Now Playing in a large font, the line sung now at the top, lit word by word as it is sung, the lines to come faint under it; Off, as before, in the theme's font
   user: core
   <source>
     *: "Large Lyrics"
@@ -25255,6 +25255,34 @@
   </source>
   <dest>
     *: "Ezin da Kontrol-zentrora gehitu"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ALBUM_NOTES
+  desc: a setting of Settings > Appearance, the last row of its Now Playing section, after Large Lyrics (LANG_LARGE_LYRICS), On or Off: On, Now Playing's Select cycle has one more page right after the lyrics, which the wheel scrolls: the song's Comments, the field of its Get Info in Music or iTunes that Finder syncs, or for a song copied outside Finder an info.txt (else album.txt) in its folder; a song without either has no such page. Often notes about the album. Off, no such page, as before
+  user: core
+  <source>
+    *: "Album Notes"
+  </source>
+  <dest>
+    *: "Albumaren oharrak"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_ALBUM_NOTES
+  desc: the hint in the band under Settings > Appearance while Album Notes (LANG_ALBUM_NOTES) is selected, in three lines at most: what the user gets from it and where its text comes from. Comments: the field of a song's Get Info in Music or iTunes, as those apps name it in the language, quoted as the language quotes such names; info.txt is a file name, not translated
+  user: core
+  <source>
+    *: "After the lyrics, Select shows the song's Comments, or an info.txt beside it."
+  </source>
+  <dest>
+    *: "Letraren ondoren, Select-ek abestiaren «Iruzkinak» erakusten ditu, edo ondoko info.txt fitxategia."
   </dest>
   <voice>
     *: ""

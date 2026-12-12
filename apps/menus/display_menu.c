@@ -270,6 +270,8 @@ MENUITEM_SETTING(np_format_item, &global_settings.np_format, NULL);
 MENUITEM_SETTING(volume_number_item, &global_settings.volume_number, NULL);
 /* synced lyrics in the large view, lit word by word */
 MENUITEM_SETTING(large_lyrics_item, &global_settings.large_lyrics, NULL);
+/* the song's Comments, or its folder's info.txt, a page after the lyrics */
+MENUITEM_SETTING(album_notes_item, &global_settings.album_notes, NULL);
 
 MENUITEM_SETTING(ui_theme_item, &global_settings.ui_theme, NULL);
 MENUITEM_SETTING_SHARED(dark_theme_item, &global_settings.dark_theme, NULL);
@@ -515,7 +517,7 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
           &list_scrollbar_item, &scrollbar_row_item, &jump_by_letter_item,
           &appearance_group_now_playing,
           &np_rating_item, &np_format_item, &volume_number_item,
-          &large_lyrics_item,
+          &large_lyrics_item, &album_notes_item,
           );
 
 /* after the screen of a value of the mode */
