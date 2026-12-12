@@ -848,7 +848,7 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
 /*    MAIN MENU                    */
 
 /* Settings in folders by subject, as an iPod nano 6G has them, beside the
-   stock rows on its top: the stereo's effects in Stereo, after Volume
+   stock rows on its top: the sound's effects in Effects, after Volume
    Limit, the EQ and Sound Check; all of how the music plays in Playback */
 MAKE_MENU(settings_stereo, ID2P(LANG_SETTINGS_STEREO), NULL, Icon_NOICON,
           &crossfeed, &crossfeed_delay, &surround, &tape, &balance);
@@ -952,8 +952,8 @@ MENUITEM_SETTING(usb_item, &global_settings.usb_mode, NULL);
 /* Car, under USB: what a car finds on the USB port; its values in a
    list of their own, each with its hint (option_select.c) */
 MENUITEM_SETTING(car_item, &global_settings.car_mode, NULL);
-/* Effects in Car, under Car: whether a car's USB audio gets the EQ and the
-   Stereo folder's effects */
+/* Effects in Car, under Car: whether a car's USB audio gets the EQ and
+   those in the Effects folder */
 MENUITEM_SETTING(car_effects_item, &global_settings.car_effects, NULL);
 #endif
 /* Connections: what a computer and a car get on the USB port, each set once */

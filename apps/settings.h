@@ -522,7 +522,7 @@ struct user_settings
     /* Replaygain */
     struct replaygain_settings replaygain_settings;
 
-    /* Settings > Stereo > Stereo Crossfeed: Off or a level, enum
+    /* Settings > Effects > Stereo Crossfeed: Off or a level, enum
        crossfeed_type (crossfeed.h) */
     int crossfeed;
     /* unused: Rockbox's custom crossfeed, gone; kept where they are, so
@@ -1318,10 +1318,10 @@ struct user_settings
        iPod's single timer (backlight_timeout_plugged) */
     bool backlight_always_on_charging;
 #endif
-    /* Settings > Stereo > Surround: Off or a level, enum surround_level
+    /* Settings > Effects > Surround: Off or a level, enum surround_level
        (surround.h): the side of the stereo widened by a late copy of it */
     int surround_level;
-    /* Settings > Stereo > Crossfeed Delay: the crossfed sound later still,
+    /* Settings > Effects > Crossfeed Delay: the crossfed sound later still,
        at every Crossfeed level (crossfeed.c) */
     bool crossfeed_delay;
 #ifdef HAVE_TAGCACHE
@@ -1381,7 +1381,7 @@ struct user_settings
        switched, whatever Speaker is (firmware/backlight.c); Off at first */
     bool hold_clicks;
 #endif
-    /* Settings > Stereo > Analog Effect: Off or a kind, enum tape_kind
+    /* Settings > Effects > Analog Effect: Off or a kind, enum tape_kind
        (tape.h) */
     int tape_kind;
     /* Settings > Appearance, Now Playing: Album Notes, a page of the song's

@@ -616,7 +616,7 @@
 </phrase>
 <phrase>
   id: LANG_CROSSFEED
-  desc: in Settings > Stereo, the setting that feeds a little of each stereo channel into the other: named as a stereo setting (Stereo Crossfeed), with the language's own word for stereo; short, to fit beside its values (Off, Light, Medium, Strong) on the iPod photo's rows of one line
+  desc: in Settings > Effects, the setting that feeds a little of each stereo channel into the other: named as a stereo setting (Stereo Crossfeed), with the language's own word for stereo; short, to fit beside its values (Off, Light, Medium, Strong) on the iPod photo's rows of one line
   user: core
   <source>
     *: "Stereo Crossfeed"
@@ -16222,7 +16222,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_CROSSFEED
-  desc: the hint in the band under Settings > Stereo while Crossfeed is selected, in three lines at most: what the user gets from it
+  desc: the hint in the band under Settings > Effects while Crossfeed is selected, in three lines at most: what the user gets from it
   user: core
   <source>
     *: "Makes old stereo recordings feel less split between your ears on headphones."
@@ -22622,7 +22622,7 @@
 </phrase>
 <phrase>
   id: LANG_EFFECT_LIGHT
-  desc: a value of Settings > Stereo > Stereo Crossfeed and of Surround, after Off: the effect's lightest level. One word beside both rows' names, so a form that agrees with both names or stands apart from them (an adverb, a level's word); short, as it goes beside the name on the iPod photo's rows of one line
+  desc: a value of Settings > Effects > Stereo Crossfeed and of Surround, after Off: the effect's lightest level. One word beside both rows' names, so a form that agrees with both names or stands apart from them (an adverb, a level's word); short, as it goes beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Light"
@@ -22636,7 +22636,7 @@
 </phrase>
 <phrase>
   id: LANG_EFFECT_MEDIUM
-  desc: a value of Settings > Stereo > Stereo Crossfeed and of Surround, after Light: the effect's middle level, in the same form as LANG_EFFECT_LIGHT and LANG_EFFECT_STRONG; short, as it goes beside the name on the iPod photo's rows of one line
+  desc: a value of Settings > Effects > Stereo Crossfeed and of Surround, after Light: the effect's middle level, in the same form as LANG_EFFECT_LIGHT and LANG_EFFECT_STRONG; short, as it goes beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Medium"
@@ -22650,7 +22650,7 @@
 </phrase>
 <phrase>
   id: LANG_EFFECT_STRONG
-  desc: a value of Settings > Stereo > Stereo Crossfeed and of Surround, after Medium: the effect's strongest level, in the same form as LANG_EFFECT_LIGHT and LANG_EFFECT_MEDIUM; short, as it goes beside the name on the iPod photo's rows of one line
+  desc: a value of Settings > Effects > Stereo Crossfeed and of Surround, after Medium: the effect's strongest level, in the same form as LANG_EFFECT_LIGHT and LANG_EFFECT_MEDIUM; short, as it goes beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Strong"
@@ -22664,7 +22664,7 @@
 </phrase>
 <phrase>
   id: LANG_SOUND_SURROUND
-  desc: in Settings > Stereo, after Stereo Crossfeed, Off or a level (Light, Medium, Strong): the part of the stereo spread across it given a slightly late copy of itself, so that music sounds wider and roomier, what is in the middle unchanged. The language's usual word for surround sound in a player's sound settings; short, to fit beside its value on the iPod photo's rows of one line
+  desc: in Settings > Effects, after Stereo Crossfeed, Off or a level (Light, Medium, Strong): the part of the stereo spread across it given a slightly late copy of itself, so that music sounds wider and roomier, what is in the middle unchanged. The language's usual word for surround sound in a player's sound settings; short, to fit beside its value on the iPod photo's rows of one line
   user: core
   <source>
     *: "Surround"
@@ -22678,7 +22678,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_SURROUND
-  desc: the hint in the band under Settings > Stereo while Surround is selected, in three lines at most: what the user gets from it; the middle: what is centred in the stereo, a singer's voice, the bass
+  desc: the hint in the band under Settings > Effects while Surround is selected, in three lines at most: what the user gets from it; the middle: what is centred in the stereo, a singer's voice, the bass
   user: core
   <source>
     *: "Makes the stereo sound wider and roomier. Voices in the middle stay as they are."
@@ -22692,7 +22692,7 @@
 </phrase>
 <phrase>
   id: LANG_CROSSFEED_DELAY
-  desc: in Settings > Stereo, the row under Stereo Crossfeed, On or Off: the crossfed sound reaches the other ear a little later still, as from speakers in a room. The language's word for a delay with its own name for crossfeed (LANG_CROSSFEED). ipodcolor: the iPod photo's rows of one line, where it must fit beside On or Off; where the whole name doesn't, the word for the delay alone, right under Stereo Crossfeed's row
+  desc: in Settings > Effects, the row under Stereo Crossfeed, On or Off: the crossfed sound reaches the other ear a little later still, as from speakers in a room. The language's word for a delay with its own name for crossfeed (LANG_CROSSFEED). ipodcolor: the iPod photo's rows of one line, where it must fit beside On or Off; where the whole name doesn't, the word for the delay alone, right under Stereo Crossfeed's row
   user: core
   <source>
     *: "Crossfeed Delay"
@@ -22708,7 +22708,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_CROSSFEED_DELAY
-  desc: the hint in the band under Settings > Stereo while Crossfeed Delay is selected, in three lines at most: each channel's sound, fed to the opposite ear, reaches it a little later, as from speakers in front of the listener in a room
+  desc: the hint in the band under Settings > Effects while Crossfeed Delay is selected, in three lines at most: each channel's sound, fed to the opposite ear, reaches it a little later, as from speakers in front of the listener in a room
   user: core
   <source>
     *: "Each side reaches the other ear a little later, as from speakers in a room."
@@ -22976,13 +22976,13 @@
 </phrase>
 <phrase>
   id: LANG_SETTINGS_STEREO
-  desc: a folder of Settings, in its Music section after Sound Check, and the title of its screen: the stereo's effects, Stereo Crossfeed, Crossfeed Delay, Surround and Balance. The language's word for stereo as a noun, as a player's sound settings name it; short, a row's name
+  desc: a folder of Settings, in its Music section after Sound Check, and the title of its screen: Stereo Crossfeed, Crossfeed Delay, Surround, Analog Effect and Balance. The language's word for effects as a player's sound settings name them, the same as in LANG_EFFECTS_IN_CAR; short, a row's name
   user: core
   <source>
-    *: "Stereo"
+    *: "Effects"
   </source>
   <dest>
-    *: "Stereo"
+    *: "Effecten"
   </dest>
   <voice>
     *: ""
@@ -25597,7 +25597,7 @@
 </phrase>
 <phrase>
   id: LANG_ANALOG_EFFECT
-  desc: In Settings > Stereo, after Surround, Off or a kind (Cassette Tape, Reel Tape, Worn Tape, Vinyl): the sound of music played back from a tape or a record. Short, to fit beside its value on the iPod photo's rows of one line
+  desc: In Settings > Effects, after Surround, Off or a kind (Cassette Tape, Reel Tape, Worn Tape, Vinyl): the sound of music played back from a tape or a record. Short, to fit beside its value on the iPod photo's rows of one line
   user: core
   <source>
     *: "Analog Effect"
@@ -25611,7 +25611,7 @@
 </phrase>
 <phrase>
   id: LANG_CASSETTE_TAPE
-  desc: A value of Settings > Stereo > Analog Effect, after Off: the sound of a compact cassette. Short, beside the name on the iPod photo's rows of one line
+  desc: A value of Settings > Effects > Analog Effect, after Off: the sound of a compact cassette. Short, beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Cassette Tape"
@@ -25625,7 +25625,7 @@
 </phrase>
 <phrase>
   id: LANG_REEL_TAPE
-  desc: A value of Settings > Stereo > Analog Effect, after Cassette Tape: the sound of a reel-to-reel tape recorder, cleaner than a cassette. Short, beside the name on the iPod photo's rows of one line
+  desc: A value of Settings > Effects > Analog Effect, after Cassette Tape: the sound of a reel-to-reel tape recorder, cleaner than a cassette. Short, beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Reel Tape"
@@ -25639,7 +25639,7 @@
 </phrase>
 <phrase>
   id: LANG_WORN_TAPE
-  desc: A value of Settings > Stereo > Analog Effect, after Reel Tape: the sound of an old, worn cassette: dull highs, a saturated sound and loud hiss. Worn: an adjective for a tape worn by use; short, beside the name on the iPod photo's rows of one line
+  desc: A value of Settings > Effects > Analog Effect, after Reel Tape: the sound of an old, worn cassette: dull highs, a saturated sound and loud hiss. Worn: an adjective for a tape worn by use; short, beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Worn Tape"
@@ -25653,7 +25653,7 @@
 </phrase>
 <phrase>
   id: LANG_VINYL
-  desc: A value of Settings > Stereo > Analog Effect, after Worn Tape: the sound of a good vinyl record on a good turntable: soft surface noise and ticks, a narrower stereo. The language's usual word for a vinyl record; short, beside the name on the iPod photo's rows of one line
+  desc: A value of Settings > Effects > Analog Effect, after Worn Tape: the sound of a good vinyl record on a good turntable: soft surface noise and ticks, a narrower stereo. The language's usual word for a vinyl record; short, beside the name on the iPod photo's rows of one line
   user: core
   <source>
     *: "Vinyl"
@@ -25667,7 +25667,7 @@
 </phrase>
 <phrase>
   id: LANG_HINT_ANALOG_EFFECT
-  desc: The hint in the band under Settings > Stereo while Analog Effect is selected, in three lines at most: what the user gets from it; the wobble: the pitch's slight unsteadiness of a tape or a record
+  desc: The hint in the band under Settings > Effects while Analog Effect is selected, in three lines at most: what the user gets from it; the wobble: the pitch's slight unsteadiness of a tape or a record
   user: core
   <source>
     *: "Makes music sound as if played from tape or vinyl: warmer and softer, with a little noise and wobble."

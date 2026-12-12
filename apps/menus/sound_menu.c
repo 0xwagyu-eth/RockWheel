@@ -115,7 +115,7 @@ MENUITEM_SETTING(power_mode, &global_settings.power_mode, NULL);
 #endif
 
     /* Stereo Crossfeed and Surround, by levels, Crossfeed Delay, and Analog
-       Effect (tape_kind), by kinds, in Settings > Stereo (main_menu.c) */
+       Effect (tape_kind), by kinds, in Settings > Effects (main_menu.c) */
     MENUITEM_SETTING_SHARED(crossfeed, &global_settings.crossfeed, lowlatency_callback);
     MENUITEM_SETTING_SHARED(crossfeed_delay, &global_settings.crossfeed_delay,
                             lowlatency_callback);
