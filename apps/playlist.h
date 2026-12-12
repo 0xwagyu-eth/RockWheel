@@ -191,6 +191,20 @@ int playlist_resume(void);
    Its errors are said. It reads no keys, not even its abort key: those
    pressed meanwhile wait for the screen next */
 int playlist_resume_unshown(void);
+/* playlist_resume() for Resume Playback, Now Playing and the main menu's
+   look for a song to resume gone over USB (root_menu.c's resume_list()): a
+   list in a shuffle's order, by its control file's first sector, as Shuffle
+   Songs, Shuffle Albums and the Shuffle setting leave it, has the screen
+   Shuffle Songs and Shuffle Albums show as they start, Shuffling Songs or
+   Shuffling Albums, while it's read and its order made again from its seed,
+   in place of "Loading...". Drawn as Making Mix's is, only once a quarter
+   second has gone and as long again is still to come, so a quick load shows
+   nothing; cleared as the load ends, for the screen next to be drawn whole.
+   Such a load reads no keys, not even its abort key; the first press of the
+   wait stays queued (the driver drops presses behind an unread event) and
+   acts in the screen next: Now Playing once the song starts, otherwise the
+   menu. A mix's list, and any other, has "Loading..." as playlist_resume() */
+int playlist_resume_playback(void);
 /* playlist_resume() with nothing shown and no keys read, for the boot and
    Updating Library, with nothing playing: the list in memory before Resume
    Playback is chosen. Given up, and no list left, on any error or once
@@ -213,7 +227,8 @@ bool playlist_preload_running(void);
    meanwhile load it themselves, as with no preload: "Loading..."
    (LANG_WAIT) over the menu until the song starts; the progress, with how
    to abort (LANG_OFF_ABORT), only once one read of the control file takes
-   over half a second to go through. */
+   over half a second to go through. A list in a shuffle's order has the
+   Shuffling screen instead (playlist_resume_playback()). */
 void playlist_preload_later(void);
 void playlist_preload_idle(void);
 void playlist_preload_now(void);

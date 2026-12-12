@@ -117,6 +117,10 @@
 #include "logf.h"
 #include "panic.h"
 #include "hang.h"
+#include "health_log.h"
+#ifdef HAVE_TAGCACHE
+#include "smart_playlists.h"
+#endif
 
 #if 0//def ROCKBOX_HAS_LOGDISKF
 #undef DEBUGF
@@ -382,6 +386,180 @@ static bool resume_key_waits(void)
         return false;
     resume_key_stopped = true;
     return true;
+}
+
+/* playlist_resume_playback()'s, for Resume Playback, Now Playing and the
+   main menu's look for a song gone over USB: a list in a shuffle's order,
+   read again, has the screen Shuffle Songs and Shuffle Albums have as they
+   start, Shuffling Songs or Shuffling Albums by the order
+   (smart_making_begin_as()), in place of "Loading...": drawn as Making Mix's
+   is, only once a quarter second has gone and as long again is still to
+   come, and cleared as the load ends, for the screen next to be drawn whole.
+   Its bar: the control file and the playlist's file read to RESUME_READ_TO,
+   the order made again from its seed to RESUME_ORDER_TO, the song looked for
+   where that put it the rest. Asked, and begun for the load now
+   (resume_screen_begin()) */
+static bool resume_playback;
+static bool resume_shuffling;
+static bool resume_reading; /* the files, before any order is made */
+#define RESUME_READ_TO  20
+#define RESUME_ORDER_TO 85
+/* for its line in health.log: the ticks its orders and its song's look
+   took; by albums, and when it began */
+static long resume_order_ticks, resume_find_ticks;
+#ifdef HAVE_TAGCACHE
+static bool resume_albums;
+static long resume_began;
+
+/* The shuffle a load makes again by the control file's first sector: 'A'
+   by albums, 'S' by songs, 0 for none. As the load reads them, an order's
+   line followed at once by another's is dropped (resume_order_drop()), and
+   any other line has it made first. A mix's (its F: line), which has Making
+   Mix's screen as it starts, is none. Lines further on aren't read: an order
+   changed past half a kilobyte of added or queued songs' lines, as by
+   Shuffle turned on or off after them, is taken as it stands before. */
+static char resume_order_peek(const char *control)
+{
+    char buf[512 + 1];
+    const int fd = open(control, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    const ssize_t got = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (got <= 0 || buf[0] != 'P')
+        return 0;
+    buf[got] = '\0';
+    char shuffle = 0, pending = 0;
+    bool mix = false;
+    /* the lines after the header's, but one cut at the sector's end (the
+       firmware's libc has no strpbrk()) */
+    char *line = buf;
+    while (*line && *line != '\r' && *line != '\n')
+        line++;
+    while (*line)
+    {
+        while (*line == '\r' || *line == '\n')
+            line++;
+        char *end = line;
+        while (*end && *end != '\r' && *end != '\n')
+            end++;
+        if (!*end)
+            break;
+        *end = '\0';
+        if (line[0] == 'S')
+        {
+            /* S:seed:first, ":A" after it by albums */
+            const char *kind = strchr(line, ':');
+            kind = kind ? strchr(kind + 1, ':') : NULL;
+            kind = kind ? strchr(kind + 1, ':') : NULL;
+            pending = kind && kind[1] == 'A' ? 'A' : 'S';
+        }
+        else if (line[0] == 'U')
+            pending = 0;
+        else if (line[0] != '#')
+        {
+            if (line[0] == 'F')
+            {
+                /* F:set:cleared, as the load sets the flags */
+                const char *f = strchr(line, ':');
+                const unsigned long set = f ? strtoul(f + 1, NULL, 10) : 0;
+                f = f ? strchr(f + 1, ':') : NULL;
+                const unsigned long cleared = f ? strtoul(f + 1, NULL, 10) : 0;
+                mix = (mix && !(cleared & PLAYLIST_FLAG_MIX))
+                      || (set & PLAYLIST_FLAG_MIX);
+            }
+            if (pending)
+                shuffle = pending;
+            pending = 0;
+        }
+        line = end + 1;
+    }
+    if (pending)
+        shuffle = pending;
+    return mix ? 0 : shuffle;
+}
+#endif /* HAVE_TAGCACHE */
+
+/* For Resume Playback's load, shown: true for a list in a shuffle's order,
+   its screen begun, nothing else to be shown for it */
+static bool resume_screen_begin(void)
+{
+#ifdef HAVE_TAGCACHE
+    const char shuffle = resume_order_peek(current_playlist.control_filename);
+    if (!shuffle)
+        return false;
+    resume_albums = shuffle == 'A';
+    smart_making_begin_as(str(resume_albums ? LANG_SHUFFLING_ALBUMS
+                                            : LANG_SHUFFLING_SONGS), NULL);
+    smart_making_span(0, RESUME_READ_TO);
+    resume_shuffling = resume_reading = true;
+    resume_began = current_tick;
+    resume_order_ticks = resume_find_ticks = 0;
+    return true;
+#else
+    return false;
+#endif
+}
+
+/* the part of its bar the work now has, and how far that is: done of
+   total */
+static void resume_screen_part(int lo, int hi)
+{
+    if (!resume_shuffling)
+        return;
+    resume_reading = false;
+#ifdef HAVE_TAGCACHE
+    smart_making_span(lo, hi);
+#else
+    (void)lo; (void)hi;
+#endif
+}
+
+static void resume_screen_at(long done, long total)
+{
+#ifdef HAVE_TAGCACHE
+    if (resume_shuffling && total > 0)
+        smart_making_at(done >= total ? 100
+                                      : (int)((int64_t)done * 100 / total));
+#else
+    (void)done; (void)total;
+#endif
+}
+
+/* Whether a shown load may read its abort key: not with the Shuffling
+   screen begun, shown or not. Before it shows, an action read over the menu
+   draws the menu's skin again, its pane cut (as tagtree.c's shuffle_left()
+   avoids); once it shows, the read would answer a USB connection within the
+   load, and the work after USB begins makings of its own (Smart Mixes'),
+   which leave this screen's theme off for good. The first press of the wait
+   stays queued (the driver drops presses behind an unread event) and acts in
+   the screen next: Now Playing once the song starts, otherwise the menu. */
+static bool resume_screen_keys(void)
+{
+    return !resume_shuffling;
+}
+
+/* Its end, as the load's: cleared if it showed, and then its time in
+   health.log, for its owner to send */
+static void resume_screen_end(int amount)
+{
+#ifdef HAVE_TAGCACHE
+    if (!resume_shuffling)
+        return;
+    resume_shuffling = false;
+    if (!smart_making_end(NULL))
+        return;
+    const long all = current_tick - resume_began;
+    health_note("shuffle %s' list resumed in %ld ms: read in %ld ms, "
+                "shuffled again in %ld ms, its song looked for in %ld ms; "
+                "%d songs", resume_albums ? "albums" : "songs",
+                all * 1000 / HZ,
+                (all - resume_order_ticks - resume_find_ticks) * 1000 / HZ,
+                resume_order_ticks * 1000 / HZ, resume_find_ticks * 1000 / HZ,
+                amount);
+#else
+    (void)amount;
+#endif
 }
 
 #define playlist_read_lock(p)       mutex_lock(&(p)->mutex)
@@ -977,6 +1155,8 @@ static int add_indices_to_playlist(struct playlist_info* playlist,
     }
 
     i = lseek(playlist->fd, 0, SEEK_CUR);
+    /* how far it is, for the Shuffling screen of a load that shows it */
+    const off_t size = resume_shuffling ? ffilesize(playlist->fd) : 0;
 
     /* A BOM puts the file three bytes on from a buffer aligned for DMA, and all of it
        would go without. As far on in the buffer it lines up, and the first read then
@@ -1034,7 +1214,9 @@ static int add_indices_to_playlist(struct playlist_info* playlist,
                     dc_init_filerefs(playlist, playlist->amount, 1);
                     playlist->amount++;
 
-                    if (!resume_quiet && !resume_unshown
+                    if ((playlist->amount & 255) == 0)
+                        resume_screen_at(i + count, size);
+                    if (!resume_quiet && !resume_unshown && !resume_shuffling
                         && TIME_AFTER(current_tick, loading_tick))
                     {
                         loading_tick += HZ*10;
@@ -2663,7 +2845,11 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
         }
         keys[p] = (uint64_t)mix32(album ^ salt) << 32 | order << 16 | p;
         if ((p & 63) == 63)
+        {
             yield();
+            /* the keys read, four fifths of the order's part of its bar */
+            resume_screen_at(p + 1, amount + amount / 4);
+        }
     }
     if (control_at >= 0)
         lseek(playlist->control_fd, control_at, SEEK_SET);
@@ -2798,7 +2984,11 @@ static uint64_t *spread_begin(struct playlist_info *playlist)
               && tagcache_artist_key(path, -1, &key);
         keys[p] = known ? (uint64_t)key << 32 : SPREAD_NONE;
         if ((p & 63) == 63)
+        {
             yield();
+            /* as the albums' keys (randomise_albums_unlocked()) */
+            resume_screen_at(p + 1, amount + amount / 4);
+        }
     }
     if (control_at >= 0)
         lseek(playlist->control_fd, control_at, SEEK_SET);
@@ -4129,7 +4319,10 @@ static int find_name_crc_unlocked(struct playlist_info *playlist, int start,
             found = p;
         }
         if ((i & 63) == 63)
+        {
             yield();
+            resume_screen_at(i + 1, amount);
+        }
     }
     if (control_at >= 0)
         lseek(playlist->control_fd, control_at, SEEK_SET);
@@ -5445,6 +5638,9 @@ static void resume_order_unlocked(struct playlist_info *playlist,
     playlist->first_index = order->first_index;
     if (order->command == PLAYLIST_COMMAND_SHUFFLE)
     {
+        /* the order's part of the Shuffling screen's bar, if it shows */
+        resume_screen_part(RESUME_READ_TO, RESUME_ORDER_TO);
+        const long began = current_tick;
         /* Always sort list before shuffling */
         if (!*sorted)
             sort_playlist_unlocked(playlist, false, false);
@@ -5457,6 +5653,8 @@ static void resume_order_unlocked(struct playlist_info *playlist,
         else
             randomise_playlist_unlocked(playlist, order->seed, false, false,
                                         order->spread);
+        if (resume_shuffling)
+            resume_order_ticks += current_tick - began;
     }
     else
         sort_playlist_unlocked(playlist, false, false);
@@ -5523,7 +5721,15 @@ int playlist_resume(void)
     }
 #endif
 
-    if (!resume_quiet && !resume_unshown)
+    /* a load within this one, as by USB answered under it, is neither
+       Resume Playback's nor its screen's */
+    const bool playback = resume_playback;
+    const bool outer_shuffling = resume_shuffling;
+    resume_playback = resume_shuffling = false;
+    /* Resume Playback's of a list in a shuffle's order: Shuffling Songs or
+       Shuffling Albums, if it takes long; else "Loading..." at once */
+    if (!resume_quiet && !resume_unshown
+        && !(playback && resume_screen_begin()))
         splash(0, ID2P(LANG_WAIT));
     cpu_boost(true);
 
@@ -5614,16 +5820,17 @@ int playlist_resume(void)
         for(count=0; count<nread && !exit_loop; count++,p++)
         {
             /* Show a splash while we are loading. */
-            if (!resume_quiet && !resume_unshown)
+            if (!resume_quiet && !resume_unshown && !resume_shuffling)
                 splash_progress((total_read + count), control_file_size,
                              "%s (%s)", str(LANG_WAIT), str(LANG_OFF_ABORT));
             if (TIME_AFTER(current_tick, last_tick + HZ/4))
             {
                 /* a quiet load reads no keys: given up by its time. An
                    unshown one, under USB's screen, reads none either:
-                   the keys pressed wait for the screen next */
+                   the keys pressed wait for the screen next; nor does
+                   one with the Shuffling screen (resume_screen_keys()) */
                 if (resume_quiet ? TIME_AFTER(current_tick, resume_deadline)
-                                 : !resume_unshown
+                                 : !resume_unshown && resume_screen_keys()
                                    && action_userabort(TIMEOUT_NOBLOCK))
                 {
                     useraborted = true;
@@ -5888,6 +6095,9 @@ int playlist_resume(void)
                     default:
                         break;
                 }
+                /* a line done, the header's file read with it */
+                if (resume_reading)
+                    resume_screen_at(total_read + count, control_file_size);
 
                 /* save last_newline in case we need to load more data */
                 last_newline = count;
@@ -6022,9 +6232,14 @@ int playlist_resume(void)
                global_status.resume_index % playlist->amount)
            != global_status.resume_crc32)
     {
+        /* the rest of the Shuffling screen's bar */
+        resume_screen_part(RESUME_ORDER_TO, 100);
+        const long began = current_tick;
         const int found = find_name_crc_unlocked(playlist,
                                                  global_status.resume_index,
                                                  global_status.resume_crc32);
+        if (resume_shuffling)
+            resume_find_ticks = current_tick - began;
         if (found >= 0)
             global_status.resume_index = found;
     }
@@ -6049,6 +6264,11 @@ out_nolock:
     talk_buffer_set_policy(TALK_BUFFER_DEFAULT);
     core_free(handle);
     cpu_boost(false);
+    /* the Shuffling screen's end, its errors said over it before; and the
+       load's, if any, under which this one ran */
+    resume_screen_end(playlist->amount);
+    resume_shuffling = outer_shuffling;
+    resume_playback = playback;
     /* all of it read, and nothing has changed it yet */
     resumed = complete && playlist->control_fd >= 0;
     DEBUGF("playlist resume: %s, %d tracks, %s\n",
@@ -6074,6 +6294,15 @@ int playlist_resume_unshown(void)
     resume_unshown = true;
     const int result = playlist_resume();
     resume_unshown = was;
+    return result;
+}
+
+int playlist_resume_playback(void)
+{
+    const bool was = resume_playback;
+    resume_playback = true;
+    const int result = playlist_resume();
+    resume_playback = was;
     return result;
 }
 

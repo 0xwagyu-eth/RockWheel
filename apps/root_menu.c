@@ -965,10 +965,12 @@ static int shuffle_choice(void)
    after the boot as the main menu waits (playlist_preload_idle()) or before
    Now Playing as the first screen (playlist_preload_now()), on Updating
    Library after USB or by the USB screen, whatever screens were shown since
-   (playlist_resumed()) */
+   (playlist_resumed()). A load of a list in a shuffle's order, as after a
+   sync changed the library, has the Shuffling screen while it takes long
+   (playlist_resume_playback()) */
 static int resume_list(void)
 {
-    return playlist_resumed() ? 0 : playlist_resume();
+    return playlist_resumed() ? 0 : playlist_resume_playback();
 }
 
 bool now_playing_available(void)
@@ -3945,7 +3947,7 @@ void root_menu(void)
     next_screen = root_menu_setup_screens();
     /* Now Playing first: the list read now, before it draws, as the boot
        read it before it owed the load, rather than by Now Playing with its
-       "Loading..." */
+       "Loading..." or Shuffling screen */
     if (next_screen == GO_TO_WPS)
         playlist_preload_now();
     hang_run();
@@ -4001,15 +4003,16 @@ void root_menu(void)
                 if (last_screen != GO_TO_ROOT)
                     selected = get_selection(last_screen);
                 /* the song to resume gone over USB: its list, loaded again
-                   as Resume Playback does unless it's there as just read,
-                   for the next song still there, or for none and no Resume
-                   Playback */
+                   as Resume Playback does unless it's there as just read
+                   (resume_list(), with the Shuffling screen for a list in
+                   a shuffle's order), for the next song still there, or
+                   for none and no Resume Playback */
                 if (!audio_status() && playlist_resume_gone())
                 {
                     /* the boot's owed load first, quietly, as it was read
                        before the menu showed */
                     playlist_preload_now();
-                    if (playlist_resumed() || playlist_resume() >= 0)
+                    if (resume_list() >= 0)
                         playlist_check_resume();
                 }
                 global_status.last_screen = GO_TO_ROOT; /* We've returned to ROOT */
