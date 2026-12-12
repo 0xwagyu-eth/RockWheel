@@ -6734,6 +6734,26 @@ bool playlist_is_mix(void)
            && (current_playlist.flags & PLAYLIST_FLAG_MIX);
 }
 
+void playlist_mark_in_order(bool in_order)
+{
+    struct playlist_info *playlist = &current_playlist;
+    const unsigned int mark = in_order ? PLAYLIST_FLAG_IN_ORDER : 0;
+
+    playlist_write_lock(playlist);
+    if ((playlist->flags & PLAYLIST_FLAG_IN_ORDER) != mark)
+    {
+        playlist->flags ^= PLAYLIST_FLAG_IN_ORDER;
+        if (playlist->control_fd >= 0)
+        {
+            update_control_unlocked(playlist, PLAYLIST_COMMAND_FLAGS, mark,
+                                    PLAYLIST_FLAG_IN_ORDER & ~mark,
+                                    NULL, NULL, NULL);
+            sync_order_unlocked(playlist);
+        }
+    }
+    playlist_write_unlock(playlist);
+}
+
 bool playlist_shuffles(bool album)
 {
     const int mode = global_settings.playlist_shuffle;
@@ -6790,14 +6810,9 @@ int playlist_shuffle_shown(void)
    leave first, D: lines, their entries kept in the index past its end; then
    the order's line; then they come back after the song playing, Q: lines,
    as Resume reads them too. Without that room, the list full, they're
-   ordered with the rest. */
-void playlist_reorder(int mode)
+   ordered with the rest. Under the lock, the dircache's thread stopped */
+static void reorder_unlocked(struct playlist_info *playlist, int mode)
 {
-    struct playlist_info *playlist = &current_playlist;
-
-    dc_thread_stop(playlist);
-    playlist_write_lock(playlist);
-
     check_control(playlist);
     /* a mix by songs, shuffled again, whatever the mode: never put back in
        order */
@@ -6852,9 +6867,37 @@ void playlist_reorder(int mode)
     if (result != -1 && (audio_status() & AUDIO_STATUS_PLAY) &&
         playlist->started)
         audio_flush_and_reload_tracks();
+}
 
+void playlist_reorder(int mode)
+{
+    struct playlist_info *playlist = &current_playlist;
+
+    dc_thread_stop(playlist);
+    playlist_write_lock(playlist);
+    reorder_unlocked(playlist, mode);
     playlist_write_unlock(playlist);
     dc_thread_start(playlist, true);
+}
+
+void playlist_reorder_asked(int mode, bool mix_again)
+{
+    struct playlist_info *playlist = &current_playlist;
+
+    dc_thread_stop(playlist);
+    playlist_write_lock(playlist);
+    const int order = playlist_shuffle_order(mode);
+    const bool reorder = playlist->started
+        && (audio_status() & AUDIO_STATUS_PLAY)
+        && (order != playlist->shuffled
+            || (mix_again && (playlist->flags & PLAYLIST_FLAG_MIX)))
+        && (order == SHUFFLE_OFF
+            || !(playlist->flags & PLAYLIST_FLAG_IN_ORDER));
+    if (reorder)
+        reorder_unlocked(playlist, mode);
+    playlist_write_unlock(playlist);
+    /* a scan again only for a list changed */
+    dc_thread_start(playlist, reorder);
 }
 
 /* Marks the index of the track to be skipped that is "steps" away from
@@ -7474,10 +7517,10 @@ static int pl_save_update_control(struct playlist_info* playlist,
     }
 
     /* Clear dirplay flag, since we now point at a playlist; a playlist is no
-       album played as one nor a mix, which the new control file doesn't say
-       either */
+       album played as one nor a mix nor a show's or a book's own list, which
+       the new control file doesn't say either */
     playlist->flags &= ~(PLAYLIST_FLAG_DIRPLAY | PLAYLIST_FLAG_ALBUM
-                         | PLAYLIST_FLAG_MIX);
+                         | PLAYLIST_FLAG_MIX | PLAYLIST_FLAG_IN_ORDER);
 
     /* Reset shuffle seed */
     playlist->seed = 0;

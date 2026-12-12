@@ -1338,12 +1338,13 @@ void iap2_run_jobs(void)
         play_job(gen);
     if ((now & JOB_SHUFFLE) && iap2_port_live(gen))
     {
-        /* Off, Songs, Albums, as every accessory's button */
+        /* Off, Songs, Albums, as every accessory's button; a playing mix
+           shuffled again, as by the iPod's own Shuffle row, a show's or a
+           book's own list left in order but to sort it */
         global_settings.playlist_shuffle =
             shuffle_advance_mode(global_settings.playlist_shuffle);
         settings_save();
-        if (audio_status() & AUDIO_STATUS_PLAY)
-            playlist_reorder(global_settings.playlist_shuffle);
+        playlist_reorder_asked(global_settings.playlist_shuffle, true);
     }
     if ((now & JOB_REPEAT) && iap2_port_live(gen))
     {

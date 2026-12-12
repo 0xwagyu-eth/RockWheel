@@ -52,6 +52,12 @@
    Shuffle is changed while it plays (playlist_reorder()). In the F: lines
    too: a firmware of before keeps it and plays the list to its end */
 #define PLAYLIST_FLAG_MIX      (1u << 3)
+/* a show's episodes or a book's parts, the list of Podcasts or Audiobooks
+   (tagtree_queue_in_order()) it was started from there (tagtree.c): Shuffle
+   from an accessory leaves it in order, as the iPod's own Shuffle row does,
+   on a thread that can't ask the lists (playlist_reorder_asked()). In the
+   F: lines too: a firmware of before keeps it and doesn't read it */
+#define PLAYLIST_FLAG_IN_ORDER (1u << 4)
 
 enum playlist_command {
     PLAYLIST_COMMAND_PLAYLIST,
@@ -261,6 +267,9 @@ void playlist_mark_album(bool album);
    (PLAYLIST_FLAG_MIX), before it starts; and whether it is one */
 void playlist_mark_mix(bool mix);
 bool playlist_is_mix(void);
+/* The current playlist, just made, marked as a show's or a book's own list
+   or not (PLAYLIST_FLAG_IN_ORDER), before it starts */
+void playlist_mark_in_order(bool in_order);
 /* A mix's songs shuffled, each artist's spread out, whatever Shuffle says:
    with start_index >= 0 that song first, whatever Play Selected says, as a
    mix made again at a resume keeps its song. Its place now */
@@ -321,6 +330,15 @@ int playlist_shuffle_shown(void);
    shuffled or its albums; a Smart Mix's songs shuffled again, whatever the
    mode */
 void playlist_reorder(int mode);
+/* Shuffle set to mode by an accessory, on its own thread: the list put in
+   the order mode gives it, as the iPod's own Shuffle row puts it
+   (shuffle_playlist_callback()), only while it plays or is paused, once
+   started, and not a show's or a book's own (PLAYLIST_FLAG_IN_ORDER) but
+   to sort it; one in that order already stays as it is, a Smart Mix too
+   unless mix_again (iAP2's Random Play shuffles a mix again, as that row
+   does). Looked at under the playlist's lock: a reorder half done on
+   another thread, its order passing through Off, is waited for */
+void playlist_reorder_asked(int mode, bool mix_again);
 /* With the music stopped and the playlist just resumed, all its names to be
    read: the track to resume gone, as over USB, the next one still there
    instead, from its start; none of its files left, the playlist let go of,

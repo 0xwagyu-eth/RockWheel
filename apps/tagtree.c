@@ -279,6 +279,7 @@ static int tagtree_free_slot(int first, char *buf, size_t size)
 
 static int tagtree_play_folder(struct tree_context* c);
 static bool row_protected(struct tree_context *c, int row);
+static bool list_in_order(int32_t idx, const uint32_t *list);
 
 /* on the screen of an import, which shows how far it is */
 static bool list_on_boot_screen;
@@ -9163,6 +9164,12 @@ static int tagtree_play_folder(struct tree_context* c)
     logf( "%s", __func__);
     /* of the songs, past the rows at the top, as insert_all_playlist() */
     int start_index = c->selected_item - c->special_entry_count;
+    /* a song of them, the one chosen or else the first, in the entries
+       read: its album a show's or a book's in their lists or not */
+    const struct tagentry *song =
+        tagtree_get_entry(c, MAX(c->selected_item, c->special_entry_count));
+    const int32_t song_idx = song && song->newtable == TABLE_PLAYTRACK
+                             ? song->extraseek : -1;
     /* Now Playing takes half a second to a second to come, and the slide
        into it waited for half */
     transition_wait(HZ);
@@ -9211,6 +9218,14 @@ static int tagtree_play_folder(struct tree_context* c)
        first, as Play Selected First has it */
     const bool album = album_list(c) && !play_gathered;
     playlist_mark_album(album);
+    /* the list the music is now from, for its speaker; and if it's a show's
+       or a book's own, as the iPod's own Shuffle row leaves it in order
+       (tagtree_queue_in_order()), marked so for an accessory's Shuffle,
+       whose thread can't ask the lists */
+    const uint32_t list_id = loaded_file[0]
+                             ? tagtree_list_id(c->currtable, c->currextra, csi)
+                             : 0;
+    playlist_mark_in_order(list_in_order(song_idx, &list_id));
     if (playlist_shuffles(album)
         && !in_section(LANG_PODCASTS) && !in_section(LANG_AUDIOBOOKS))
     {
@@ -9220,9 +9235,7 @@ static int tagtree_play_folder(struct tree_context* c)
     }
 
     playlist_start(start_index, 0, 0);
-    /* the list the music is now from, for its speaker */
-    tagtree_note_queue(loaded_file, loaded_file[0]
-                       ? tagtree_list_id(c->currtable, c->currextra, csi) : 0);
+    tagtree_note_queue(loaded_file, list_id);
     if (kept_hash) /* as it is now, the playlist made from it */
         keep_list(c, kept_count);
     return 0;
@@ -9830,10 +9843,11 @@ static const char *episode_subline(int32_t idx, char *buf, size_t size)
     return tagtree_track_date(idx, true, buf, size);
 }
 
-/* The music playing is the saved list of the album of the entry idx under
-   Music's section lang, Podcasts or Audiobooks, as it was started there or
+/* The list of the id at list (tagtree_list_id()) is the saved list of the
+   album of the entry idx under Music's section lang, Podcasts or
+   Audiobooks; with list NULL, the music playing, as it was started there or
    resumed after a boot: by the list's id, which the queue has */
-static bool queue_is_list_of(int lang, int32_t idx)
+static bool list_is_of(int lang, int32_t idx, const uint32_t *list)
 {
     const int item = tagnavi_loaded && rootmenu >= 0 ? root_item_of(lang) : -1;
     if (item < 0 || idx < 0 || !song_places_known())
@@ -9846,9 +9860,22 @@ static bool queue_is_list_of(int lang, int32_t idx)
     int artists[MAX_TAGS];
     for (int i = 0; i < MAX_TAGS; i++)
         artists[i] = -1;
-    const uint32_t queue = tagtree_queue_list();
-    return queue && queue == list_hash(TABLE_NAVIBROWSE, 1, si, seeks, artists,
-                                       true);
+    const uint32_t id = list ? *list : tagtree_queue_list();
+    return id && id == list_hash(TABLE_NAVIBROWSE, 1, si, seeks, artists,
+                                 true);
+}
+
+static bool queue_is_list_of(int lang, int32_t idx)
+{
+    return list_is_of(lang, idx, NULL);
+}
+
+/* a show's or a book's own list, of the entry idx, by the list's id at list
+   or the queue's (list_is_of()) */
+static bool list_in_order(int32_t idx, const uint32_t *list)
+{
+    return list_is_of(LANG_PODCASTS, idx, list)
+           || list_is_of(LANG_AUDIOBOOKS, idx, list);
 }
 
 bool tagtree_passes_over(const char *playing, const char *next)
@@ -9867,9 +9894,7 @@ bool tagtree_passes_over(const char *playing, const char *next)
 bool tagtree_queue_in_order(void)
 {
     const struct mp3entry *id3 = audio_current_track();
-    const int32_t idx = id3 ? id3->tagcache_idx - 1 : -1;
-    return queue_is_list_of(LANG_PODCASTS, idx)
-           || queue_is_list_of(LANG_AUDIOBOOKS, idx);
+    return list_in_order(id3 ? id3->tagcache_idx - 1 : -1, NULL);
 }
 
 /* the row selected, if it's an episode of the show listed: NULL if not */

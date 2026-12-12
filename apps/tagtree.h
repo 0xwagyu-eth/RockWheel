@@ -82,7 +82,9 @@ bool tagtree_go_to_song(int idx, bool artist, int *dirlevel, int *selected_item)
    next track, which leaves out what the listener put in the queue by hand */
 bool tagtree_passes_over(const char *playing, const char *next);
 /* the music playing is a show's or a book's own list, of Podcasts or
-   Audiobooks, which Shuffle leaves in its order. On the UI's thread */
+   Audiobooks, which Shuffle leaves in its order. On the UI's thread; an
+   accessory's Shuffle, on its own, goes by the list's mark instead, set as
+   it was started there (PLAYLIST_FLAG_IN_ORDER) */
 bool tagtree_queue_in_order(void);
 /* The row selected is an episode of the show listed, in Podcasts: its state
    (EPISODE_..., tagcache.h), -1 if it isn't one. *marked: Finder's, with a

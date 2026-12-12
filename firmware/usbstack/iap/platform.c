@@ -1314,11 +1314,10 @@ void iap_platform_run_job(void) {
             ok = skip_playlist_catalog(job_plt, j.arg);
             break;
         case JOB_REORDER:
-            /* not a list in that order already: Except Albums restored on
-             * one it shuffled by songs, say */
-            if(playlist_shuffle_order(j.arg) != playlist_get_current()->shuffled) {
-                playlist_reorder(j.arg);
-            }
+            /* not a list in that order already, Except Albums restored on
+             * one it shuffled by songs, say, nor a show's or a book's own
+             * but to sort it, as the iPod's own Shuffle row */
+            playlist_reorder_asked(j.arg, false);
             break;
         case JOB_NONE:
             break;

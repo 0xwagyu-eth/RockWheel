@@ -1384,21 +1384,16 @@ static void send_play_status(unsigned char status)
 /* SHUFFLE_OFF, _SONGS or _ALBUMS, or the user's _EXCEPT_ALBUMS restored, as
  * Settings' Shuffle sets it (shuffle_playlist_callback()): a list playing or
  * paused is put in the new order, but for a show's episodes or a book's
- * parts; a stopped one keeps its order */
+ * parts, as they were marked when the list was made: this is the iap
+ * thread's, which can't ask the lists (tagtree_queue_in_order()); a stopped
+ * one keeps its order */
 static void apply_shuffle(int mode)
 {
-    struct playlist_info *playlist = playlist_get_current();
-
     if (global_settings.playlist_shuffle == mode)
         return;
 
     global_settings.playlist_shuffle = mode;
-    const int order = playlist_shuffle_order(mode);
-    if (playlist->started
-        && (audio_status() & AUDIO_STATUS_PLAY) == AUDIO_STATUS_PLAY
-        && order != playlist->shuffled
-        && (order == SHUFFLE_OFF || !tagtree_queue_in_order()))
-        playlist_reorder(order);
+    playlist_reorder_asked(mode, false);
 }
 
 unsigned char iap_shuffle_byte(void)
@@ -2308,7 +2303,8 @@ static int iap_move_callback(int handle, void* current, void* new)
 
 /* Shuffle set by an accessory: SHUFFLE_OFF, _SONGS or _ALBUMS, Songs with
  * Except Albums set already (iap_shuffle_asked()). A list in that order
- * already stays as it is: Songs on one Except Albums shuffled */
+ * already stays as it is, Songs on one Except Albums shuffled, and so does
+ * a show's or a book's own but to sort it (playlist_reorder_asked()) */
 void iap_shuffle_state(int mode)
 {
     mode = iap_shuffle_asked(mode);
@@ -2316,9 +2312,7 @@ void iap_shuffle_state(int mode)
         return;
     global_settings.playlist_shuffle = mode;
     settings_save();
-    if ((audio_status() & AUDIO_STATUS_PLAY)
-        && playlist_shuffle_order(mode) != playlist_get_current()->shuffled)
-        playlist_reorder(mode);
+    playlist_reorder_asked(mode, false);
 }
 
 /* Change the repeat state */
