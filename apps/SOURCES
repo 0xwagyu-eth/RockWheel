@@ -138,6 +138,9 @@ gui/wps.c
 gui/lyrics.c
 gui/scrollbar.c
 gui/splash.c
+#if defined(HAVE_LCD_COLOR) && (LCD_DEPTH == 16)
+gui/popup.c
+#endif
 gui/statusbar.c
 gui/statusbar-skinned.c
 gui/title_time.c

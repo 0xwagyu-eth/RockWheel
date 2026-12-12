@@ -19943,3 +19943,31 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_POPUP_YES_HINT
+  desc: A yes/no question as a popup: the small hint under its Yes key, the button that answers Yes: the centre button by the name the other phrases give it (LANG_BRICK_CONTINUE). The time left may follow it, as " (10)". Short: under a key 106 px wide on the Video, 76 px on the iPod photo
+  user: core
+  <source>
+    *: "Select"
+  </source>
+  <dest>
+    *: "Select"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_POPUP_NO_HINT
+  desc: The same question's hint under its No key: any other button answers No. Short, as LANG_POPUP_YES_HINT: a longer one takes two lines under its key
+  user: core
+  <source>
+    *: "Other button"
+  </source>
+  <dest>
+    *: "Annar hnappur"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

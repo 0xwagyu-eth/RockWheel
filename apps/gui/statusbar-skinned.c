@@ -43,6 +43,7 @@
 #include "menu.h"
 #include "ui_theme.h"
 #include "transition.h"
+#include "popup.h"
 #ifdef HAVE_TOUCHSCREEN
 #include "sound.h"
 #include "misc.h"
@@ -346,6 +347,13 @@ void sb_skin_update(enum screen_type screen, bool force)
     int i = screen;
     if (!data->wps_loaded)
         return;
+#ifdef HAVE_POPUPS
+    /* not over a popup past the list, on the theme's pane or its status
+       line, while it's on the screen untouched: a popup drawn again in
+       place, as a question waits, is drawn only inside (gui/popup.c) */
+    if (screen == SCREEN_MAIN && popup_over_theme())
+        return;
+#endif
     if (TIME_AFTER(current_tick, next_update[i]) || force ||
         force_waiting[i])
     {

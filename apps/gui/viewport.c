@@ -288,10 +288,11 @@ void viewportmanager_redraw_unshown(void)
    again covers only its own part of it, and the theme draws its parts that
    don't change only when drawn whole, nor what its viewports leave of the
    backdrop. So, before a list is drawn next, the columns beside the list's
-   viewport cleared to the backdrop, as a theme enabled again clears what's
-   around it (toggle_theme()), and the theme drawn whole, unshown, to go on
-   the screen with the list. Not as the splash goes: one waited on, as a
-   progress, is drawn again and again meanwhile */
+   viewport, and the rows above and below it, cleared to the backdrop, as a
+   theme enabled again clears what's around it (toggle_theme()), and the
+   theme drawn whole, unshown, to go on the screen with the list. A popup
+   over the status line marks it too (gui/popup.c). Not as the splash goes:
+   one waited on, as a progress, is drawn again and again meanwhile */
 static bool outside_dirty[NB_SCREENS];
 
 void viewportmanager_outside_dirty(enum screen_type screen)
@@ -318,6 +319,17 @@ void viewportmanager_outside_restore(void)
         set_clear_valid_vp(i, &side);
         side.x = user.x + user.width;
         side.width = screens[i].lcdwidth - side.x;
+        set_clear_valid_vp(i, &side);
+        /* and above and below it, where a popup goes over the status line
+           (gui/popup.c): the theme drawn whole draws the status line's
+           parts again, not the backdrop they leave */
+        side.x = 0;
+        side.width = screens[i].lcdwidth;
+        side.y = 0;
+        side.height = user.y;
+        set_clear_valid_vp(i, &side);
+        side.y = user.y + user.height;
+        side.height = screens[i].lcdheight - side.y;
         set_clear_valid_vp(i, &side);
         screens[i].set_viewport(last_vp);
         any = true;
