@@ -100,6 +100,7 @@ static void dsp_replaygain_set_gains(const struct dsp_replay_gains *gains)
 
 void dsp_replaygain_set_settings(const struct replaygain_settings *settings)
 {
+    dsp_changing(NULL);
     dsp_replaygain_update(settings, &current_gains);
 }
 
@@ -117,6 +118,7 @@ static void dsp_pitch_update(struct dsp_config *dsp)
 
 void dsp_set_pitch(int32_t percent)
 {
+    dsp_changing(NULL);
     if (percent <= 0)
         percent = PITCH_SPEED_100;
 
@@ -137,6 +139,7 @@ int32_t dsp_get_pitch(void)
 /* Set output samplerate for all DSPs */
 void dsp_set_all_output_frequency(unsigned int samplerate)
 {
+    dsp_changing(NULL);
 
     struct dsp_config *dsp;
     for (int i = 0; (dsp = dsp_get_config(i)); i++)
@@ -191,10 +194,19 @@ DSP_PROC_DB_ENTRY(
     MISC_HANDLER,
     misc_handler_configure);
 
+static bool light_now;
+
 void dsp_set_light(bool light)
 {
+    dsp_changing(NULL);
+    light_now = light;
     dsp_eq_set_light(light);
     dsp_dither_set_light(light);
+}
+
+bool dsp_get_light(void)
+{
+    return light_now;
 }
 
 /** The effects left out (Effects in Car) **/
@@ -215,6 +227,7 @@ void dsp_set_light(bool light)
 
 bool dsp_effects_bypass(bool bypass)
 {
+    dsp_changing(NULL);
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
     const bool stages = dsp_proc_bypass(dsp, bypass ? EFFECT_STAGES : 0);
     const bool gains = pga_bypass_gains(bypass ? EFFECT_GAINS : 0);

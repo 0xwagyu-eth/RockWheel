@@ -512,6 +512,11 @@ static size_t hold_floor(void)
     return floor;
 }
 
+bool pcmbuf_ui_held(void)
+{
+    return TIME_BEFORE(current_tick, light_until);
+}
+
 bool pcmbuf_decode_light(void)
 {
     return TIME_BEFORE(current_tick, light_until)

@@ -31,6 +31,20 @@
 
 static struct event_queue button_queue SHAREDBSS_ATTR;
 static intptr_t button_data; /* data value from last message dequeued */
+/* the tick of the last input: a button's, the wheel's, whether it was
+   queued or dropped, not a wake-up's or a system event's */
+static volatile long input_tick;
+
+static inline void note_input(long id)
+{
+    if (id != BUTTON_NONE && !(id & SYS_EVENT))
+        input_tick = current_tick;
+}
+
+long button_input_tick(void)
+{
+    return input_tick;
+}
 
 #ifdef HAVE_ADJUSTABLE_CPU_FREQ
 static bool button_boosted = false;
@@ -175,11 +189,13 @@ static inline void button_queue_wait(struct queue_event *evp, int timeout)
 
 void button_queue_post(long id, intptr_t data)
 {
+    note_input(id);
     queue_post(&button_queue, id, data);
 }
 
 void button_queue_post_remove_head(long id, intptr_t data)
 {
+    note_input(id);
     queue_remove_from_head(&button_queue, id);
     queue_post(&button_queue, id, data);
 }
@@ -199,6 +215,7 @@ bool button_queue_try_post(long button, int data)
     const bool force_post = button & BUTTON_REL;
 #endif
 
+    note_input(button);
     if (!queue_empty(&button_queue))
     {
         if (force_post)
@@ -225,6 +242,7 @@ bool button_queue_try_post(long button, int data)
    to be lost to them instead */
 bool button_queue_post_press(long button, intptr_t data)
 {
+    note_input(button);
 #ifdef HAVE_TOUCHSCREEN
     return button_queue_try_post(button, data);
 #else

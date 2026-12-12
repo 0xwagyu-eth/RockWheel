@@ -77,6 +77,7 @@ static void pga_update(void)
 /* Set a particular gain value - doesn't have to be enabled */
 void pga_set_gain(enum pga_gain_ids id, int32_t value)
 {
+    dsp_changing(NULL);
     if (value == pga_data.gains[id])
         return;
 
@@ -89,6 +90,7 @@ void pga_set_gain(enum pga_gain_ids id, int32_t value)
 /* Enable or disable the specified gain stage */
 void pga_enable_gain(enum pga_gain_ids id, bool enable)
 {
+    dsp_changing(NULL);
     uint32_t bit = BIT_N(id);
 
     if (enable != !(pga_data.enabled & bit))
@@ -105,6 +107,7 @@ void pga_enable_gain(enum pga_gain_ids id, bool enable)
    back. Returns true if the overall gain changed. */
 bool pga_bypass_gains(uint32_t mask)
 {
+    dsp_changing(NULL);
     if (mask == pga_bypassed)
         return false;
 

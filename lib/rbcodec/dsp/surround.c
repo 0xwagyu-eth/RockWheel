@@ -130,6 +130,7 @@ static void surround_update_filter(struct surround_state *state,
 /* Set the level of surround: SURROUND_OFF for none */
 void dsp_surround_enable(int level)
 {
+    dsp_changing(NULL);
     if (level < SURROUND_OFF || level >= SURROUND_NUM_LEVELS)
         level = SURROUND_OFF;
 

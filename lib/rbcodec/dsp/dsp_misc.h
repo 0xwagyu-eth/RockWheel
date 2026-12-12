@@ -29,6 +29,8 @@ void dsp_dither_set_light(bool light); /* in dsp_sample_output.c */
 /* Lighter while the UI animates: no EQ bands and no dither in what's decoded
    then, which the decoder keeps up with on a fraction of the CPU */
 void dsp_set_light(bool light);
+/* as last set */
+bool dsp_get_light(void);
 
 /* The audio DSP's effects for the listener's headphones left out, with
    their precuts, their settings as set (dsp_misc.c has which), or brought

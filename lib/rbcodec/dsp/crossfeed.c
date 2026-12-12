@@ -167,6 +167,7 @@ static void crossfeed_update_filter(struct crossfeed_state *state,
 /* Set the level of crossfeed: CROSSFEED_TYPE_NONE for none */
 void dsp_set_crossfeed_type(int type)
 {
+    dsp_changing(NULL);
     if (type < CROSSFEED_TYPE_NONE || type >= CROSSFEED_NUM_TYPES)
         type = CROSSFEED_TYPE_NONE;
 
@@ -197,6 +198,7 @@ int dsp_crossfeed_delay_own_precut(int level)
    the analog volume makes up for */
 void dsp_set_crossfeed_delay(int level, int precut)
 {
+    dsp_changing(NULL);
     if (level < CROSSFEED_TYPE_NONE || level >= CROSSFEED_NUM_TYPES)
         level = CROSSFEED_TYPE_NONE;
     const int own = dsp_crossfeed_delay_own_precut(level);

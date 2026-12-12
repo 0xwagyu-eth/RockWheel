@@ -65,9 +65,17 @@ static struct eq_state
 #define EQ_PIECE 192
 static bool eq_light;          /* asked for as the UI animates */
 static bool eq_bypass;         /* asked for by the EQ editor */
-static int eq_wet = EQ_FADE;   /* how much of the filtered there is, of EQ_FADE */
-static int32_t eq_dry[2][EQ_PIECE];
-static int32_t eq_last[2][2]; /* the last two samples that came in, of each channel */
+/* Written as the DSP works, on either core where its processing can go to
+   the second (codec_cop.c): whole lines of the cache of their own, the type
+   aligned so that its size is too, and neither core's write-back of a line
+   carries anything else's. Set by the stage's init (eq_light_reset()) before
+   it processes anything, so in .bss */
+static struct CACHEALIGN_ATTR
+{
+    int wet;                   /* how much of the filtered there is, of EQ_FADE */
+    int32_t dry[2][EQ_PIECE];
+    int32_t last[2][2];        /* the last two samples that came in, of each channel */
+} eq_fade;
 
 /* The filters as if they had let the sound through as it is, rather than
    from nothing: only what they change comes in then, at their own pace. From
@@ -87,15 +95,15 @@ static void eq_warm(unsigned int channels)
             int32_t *h = f->history[channels - 1 - ch];
             if (f->peak)
             {
-                h[0] = eq_last[ch][0]; /* x[i - 2] */
-                h[1] = eq_last[ch][1]; /* x[i - 1] */
+                h[0] = eq_fade.last[ch][0]; /* x[i - 2] */
+                h[1] = eq_fade.last[ch][1]; /* x[i - 1] */
                 continue;
             }
 #else
             int32_t *h = f->history[ch];
 #endif
-            h[0] = h[2] = eq_last[ch][1]; /* x[i - 1], y[i - 1] */
-            h[1] = h[3] = eq_last[ch][0]; /* x[i - 2], y[i - 2] */
+            h[0] = h[2] = eq_fade.last[ch][1]; /* x[i - 1], y[i - 1] */
+            h[1] = h[3] = eq_fade.last[ch][0]; /* x[i - 2], y[i - 2] */
         }
     }
 }
@@ -106,8 +114,8 @@ static void eq_keep_last(struct dsp_buffer *buf, int count, unsigned int channel
     for (unsigned int ch = 0; ch < channels && ch < 2; ch++)
     {
         const int32_t *d = buf->p32[ch];
-        eq_last[ch][0] = count > 1 ? d[count - 2] : eq_last[ch][1];
-        eq_last[ch][1] = d[count - 1];
+        eq_fade.last[ch][0] = count > 1 ? d[count - 2] : eq_fade.last[ch][1];
+        eq_fade.last[ch][1] = d[count - 1];
     }
 }
 
@@ -166,12 +174,14 @@ static void update_samplerate(unsigned int fout)
 /* Set the precut gain value */
 void dsp_set_eq_precut(int precut)
 {
+    dsp_changing(NULL);
     pga_set_gain(PGA_EQ_PRECUT, get_replaygain_int(precut * -10));
 }
 
 /* Update the filter configuration for the band */
 void dsp_set_eq_coefs(int band, const struct eq_band_setting *setting)
 {
+    dsp_changing(NULL);
     if (band < 0 || band >= EQ_NUM_BANDS)
         return;
 
@@ -215,6 +225,7 @@ void dsp_set_eq_coefs(int band, const struct eq_band_setting *setting)
 /* Enable or disable the equalizer */
 void dsp_eq_enable(bool enable)
 {
+    dsp_changing(NULL);
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
     bool enabled = dsp_proc_enabled(dsp, DSP_PROC_EQUALIZER);
 
@@ -229,11 +240,13 @@ void dsp_eq_enable(bool enable)
 
 void dsp_eq_set_light(bool light)
 {
+    dsp_changing(NULL);
     eq_light = light;
 }
 
 void dsp_eq_set_bypass(bool bypass)
 {
+    dsp_changing(NULL);
     eq_bypass = bypass;
 }
 
@@ -246,8 +259,8 @@ static bool eq_dry_asked(void)
    once, the filters from nothing */
 static void eq_light_reset(void)
 {
-    eq_wet = eq_dry_asked() ? 0 : EQ_FADE;
-    memset(eq_last, 0, sizeof(eq_last));
+    eq_fade.wet = eq_dry_asked() ? 0 : EQ_FADE;
+    memset(eq_fade.last, 0, sizeof(eq_fade.last));
 }
 
 static void eq_filter(int32_t * const p[2], int count, unsigned int channels)
@@ -263,15 +276,15 @@ static void eq_crossfade(int32_t * const p[2], int n, unsigned int channels, int
     for (unsigned int ch = 0; ch < channels && ch < 2; ch++)
     {
         int32_t *d = p[ch];
-        int wet = eq_wet;
+        int wet = eq_fade.wet;
         for (int i = 0; i < n; i++)
         {
             wet += step;
-            d[i] = eq_dry[ch][i] +
-                   (int32_t)((((int64_t)d[i] - eq_dry[ch][i]) * wet) >> EQ_FADE_SHIFT);
+            d[i] = eq_fade.dry[ch][i] +
+                   (int32_t)((((int64_t)d[i] - eq_fade.dry[ch][i]) * wet) >> EQ_FADE_SHIFT);
         }
     }
-    eq_wet += step * n;
+    eq_fade.wet += step * n;
 }
 
 /* Apply EQ filters to those bands that have got it switched on. */
@@ -283,33 +296,33 @@ static void eq_process(struct dsp_proc_entry *this,
     unsigned int channels = buf->format.num_channels;
     const int target = eq_dry_asked() ? 0 : EQ_FADE;
 
-    if (eq_wet == EQ_FADE && target == EQ_FADE)
+    if (eq_fade.wet == EQ_FADE && target == EQ_FADE)
     {
         eq_filter(buf->p32, count, channels);
         return;
     }
     if (count <= 0)
         return;
-    if (eq_wet == 0 && target != 0)
+    if (eq_fade.wet == 0 && target != 0)
         eq_warm(channels); /* under the dry, from what came before */
     eq_keep_last(buf, count, channels);
 
     /* the crossfade, as much of it as there is here */
     int done = 0;
-    while (done < count && eq_wet != target)
+    while (done < count && eq_fade.wet != target)
     {
-        const int step = target > eq_wet ? 1 : -1;
-        const int n = MIN(MIN(count - done, EQ_PIECE), (target - eq_wet) * step);
+        const int step = target > eq_fade.wet ? 1 : -1;
+        const int n = MIN(MIN(count - done, EQ_PIECE), (target - eq_fade.wet) * step);
         int32_t * const p[2] = { buf->p32[0] + done,
                                  channels > 1 ? buf->p32[1] + done : NULL };
         for (unsigned int ch = 0; ch < channels && ch < 2; ch++)
-            memcpy(eq_dry[ch], p[ch], n * sizeof (int32_t));
+            memcpy(eq_fade.dry[ch], p[ch], n * sizeof (int32_t));
         eq_filter(p, n, channels);
         eq_crossfade(p, n, channels, step);
         done += n;
     }
     /* and after it, the filtered or the dry */
-    if (done < count && eq_wet == EQ_FADE)
+    if (done < count && eq_fade.wet == EQ_FADE)
     {
         int32_t * const p[2] = { buf->p32[0] + done,
                                  channels > 1 ? buf->p32[1] + done : NULL };
