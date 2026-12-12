@@ -116,5 +116,12 @@ void list_covers_load(void);
    no & 7 of byte no / 8 of bits (count / 8 + 1 bytes): false, none set, if
    the file isn't of the table of years as it is */
 bool list_covers_which(uint8_t *bits, int count);
+/* An album's key, by its number in the table of years, and what its cover
+   is made of, its frame or its slide, as the file keeps them, an album's
+   cover kept as the file is made again only if both are the same: what
+   Smart Mixes' mosaics are kept by too (smart_mix.c) */
+struct itunesdb_art;
+uint64_t list_covers_album_key(int no);
+uint32_t list_covers_source(const struct itunesdb_art *art);
 
 #endif /* _LIST_COVERS_H_ */

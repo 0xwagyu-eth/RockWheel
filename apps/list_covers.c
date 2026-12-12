@@ -603,7 +603,8 @@ void list_covers_forget(void)
     lp_covers_changed();
     /* and the slideshow's albums with a picture */
     menu_slideshow_forget();
-    /* and Smart Mixes' pages' mosaics, made of the covers as they were */
+    /* and Smart Mixes' pages' mosaics, made of the covers as they were:
+       looked at again, each by its covers */
     smart_mixes_mosaics_forget();
 }
 
@@ -1290,6 +1291,11 @@ static uint64_t album_key(int no)
     return itunesdb_album_key(name, artist, NULL);
 }
 
+uint64_t list_covers_album_key(int no)
+{
+    return album_key(no);
+}
+
 /* what a cover is made of, as its frame and slide are: another after a sync
    that changed it, or Updating Library's of its folder's image again */
 static uint32_t art_source(const struct itunesdb_art *art)
@@ -1303,6 +1309,11 @@ static uint32_t art_source(const struct itunesdb_art *art)
     for (size_t i = 0; i < ARRAYLEN(parts); i++)
         h = (h ^ parts[i]) * 16777619u;
     return h | 1;
+}
+
+uint32_t list_covers_source(const struct itunesdb_art *art)
+{
+    return art_source(art);
 }
 
 /* in the middle of its place, on white, as Finder makes covers square */
@@ -1513,7 +1524,8 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
        as they're being written or freed */
     album_header_reader_wait();
     /* the artists' covers and Smart Mixes' collages chosen among these again,
-       after them, and their pages' mosaics made of them again */
+       after them, and their pages' mosaics looked at again, each by its
+       covers */
     artist_rows_forget();
     smart_mixes_forget();
     smart_mixes_mosaics_forget();
@@ -1877,6 +1889,12 @@ bool list_covers_which(uint8_t *bits, int count)
     return false;
 }
 bool list_covers_taken(void) { return false; }
+uint64_t list_covers_album_key(int no) { (void)no; return 0; }
+uint32_t list_covers_source(const struct itunesdb_art *art)
+{
+    (void)art;
+    return 0;
+}
 void list_covers_input(void) {}
 void list_covers_opened(void) {}
 void list_covers_draw_soon(struct gui_synclist *list) { (void)list; }

@@ -113,15 +113,20 @@ void smart_mixes_forget(void);
 bool smart_mixes_own_update(bool (*go_on)(void));
 /* The pages' mosaics of covers (the owner's request, 2026-12-09), kept in
    smart_mixes_covers.dat for a page to show its covers with its first draw:
-   Updating Library's (root_menu.c), after the table is made and after the
-   own ones' pages, each row's whose albums are of the table of years as it
-   is, those the file has kept read back from it, the others made of their
-   covers in the plugins' buffer, until go_on() says to stop, progress, if
-   given, after each; one left out if a cover of it isn't read, its page
-   then reading them as it opens; nothing if the file has them all, nor
-   without the next import's room. True if the file was written.
-   Forgotten, the file gone, as the covers change and as the lists' covers
-   are made again (list_covers.c) */
+   Updating Library's (root_menu.c), in one pass after the table is made
+   and the own ones' pages, each row's whose albums are of the table of
+   years as it is: those the file has of the same albums with the same
+   covers kept, as the library changes too (the owner's choice, 2026-12-10),
+   the others made of their covers in the plugins' buffer, until go_on()
+   says to stop, progress, if given, after each of those, done of those to
+   make; one left out if a cover of it isn't read, its page then reading
+   them as it opens; nothing if the file has them all, nor, unless only its
+   head is written over its own, without the next import's room. A line in
+   health.log each time it looks at the file, of those kept and made, and
+   why, or that the room kept them from being made. True if the file or its
+   head was written. Forgotten as the covers change and as the lists'
+   covers are made again (list_covers.c): not shown until the next one has
+   looked at their covers */
 bool smart_mixes_mosaics_update(void (*progress)(int done, int total),
                                 bool (*go_on)(void));
 void smart_mixes_mosaics_forget(void);

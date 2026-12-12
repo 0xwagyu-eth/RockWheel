@@ -2710,13 +2710,6 @@ static void library_rows_mixes_progress(int done, int total)
 {
     library_update_forward(STAGE_MIXES, done, total);
 }
-
-/* and their pages' mosaics after the table, in the bar's last quarter, its
-   steps' 3 of 4 being the table's last count (smart_mixes_make()) */
-static void library_mixes_covers_progress(int done, int total)
-{
-    library_update_part(STAGE_MIXES, 75, 100, done, total);
-}
 #endif
 
 void library_update_songs_progress(int done, int total)
@@ -2731,12 +2724,13 @@ static void library_letters_progress(int done, int total)
 }
 
 /* Updating Playlists' parts, each to the end of its slice: the playlists'
-   indexes, by the playlists gone through, then the car's table, then the
-   free space and About's disk use, which have no count of their own. The
-   slices are estimates by an iPod Video's health.log (J68: playlists
-   2.1-13 s, the car's table 1.6 s, the disk use 0.9-1.0 s), not measures
-   of each library */
-enum { FINISH_PLAYLISTS = 70, FINISH_CARS = 88 };
+   indexes, by the playlists gone through, then Smart Mixes' mosaics, by
+   those made, then the car's table, then the free space and About's disk
+   use, which have no count of their own. The slices are estimates by an
+   iPod Video's health.log (J68: playlists 2.1-13 s, the car's table 1.6 s,
+   the disk use 0.9-1.0 s; J82T8: the mosaics, all 12 made after a new
+   firmware, 3.3 s), not measures of each library */
+enum { FINISH_PLAYLISTS = 70, FINISH_MIXES = 82, FINISH_CARS = 88 };
 /* while Updating Playlists' bar shows, which the playlists' count draws */
 static bool finish_bar;
 
@@ -2744,6 +2738,14 @@ static void library_finish_progress(int done, int total)
 {
     if (finish_bar)
         library_update_part(STAGE_FINISH, 0, FINISH_PLAYLISTS, done, total);
+}
+
+/* the mosaics made of those to make: none made, the bar as it was */
+static void library_mixes_covers_progress(int done, int total)
+{
+    if (finish_bar)
+        library_update_part(STAGE_FINISH, FINISH_PLAYLISTS, FINISH_MIXES,
+                            done, total);
 }
 
 #ifdef USB_IPOD_IDENTITY
@@ -3551,12 +3553,7 @@ static bool library_update_screen(const char *words)
             step_begin();
             smart_mixes_make(library_rows_mixes_progress,
                              library_playlists_go_on);
-            /* and their pages' mosaics of covers, for a page to show its
-               covers with its first draw: the own ones' after their pages,
-               below */
-            if (!held_event)
-                smart_mixes_mosaics_update(library_mixes_covers_progress,
-                                           library_playlists_go_on);
+            /* their pages' mosaics after the own ones' pages, below */
             step_end(STEP_MIXES);
         }
     }
@@ -3628,13 +3625,13 @@ static bool library_update_screen(const char *words)
         {
             step_begin();
             bool mixes = smart_mixes_own_update(library_playlists_go_on);
-            /* and the pages' mosaics, as those pages and the table are now:
-               the own ones' made, the others' kept from their file, as one
-               made above; nothing if the file has them all, as at a boot
-               with nothing changed */
+            /* and the pages' mosaics, as those pages and the table are now,
+               in one pass: those of the same albums and covers kept, the
+               others made, the bar going on with them; nothing if the file
+               has them all, as at a boot with nothing changed */
             if (!held_event)
-                mixes |= smart_mixes_mosaics_update(NULL,
-                                                    library_playlists_go_on);
+                mixes |= smart_mixes_mosaics_update(
+                    library_mixes_covers_progress, library_playlists_go_on);
             if (mixes)
                 step_end(STEP_MIXES);
         }
@@ -3657,7 +3654,7 @@ static bool library_update_screen(const char *words)
         }
         /* the free space and the disk use, below, from here */
         if (finish_bar)
-            library_update_part(STAGE_FINISH, FINISH_PLAYLISTS, FINISH_CARS,
+            library_update_part(STAGE_FINISH, FINISH_MIXES, FINISH_CARS,
                                 1, 1);
     }
     /* the free space counted again, if it wasn't before an import the boot
