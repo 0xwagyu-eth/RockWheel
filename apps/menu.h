@@ -178,6 +178,12 @@ void menu_set_wide(bool wide);
    has the screen without it. Drawn at once, it took 110-230 ms then. */
 void menu_set_wide_later(bool wide);
 void menu_draw_value_line(struct list_putlineinfo_t *info);
+/* the same, the value beside the name drawn as a setting's whatever the
+   list, in the theme's colour for them, or the text's where that is no
+   colour beside the grey, and on a bar of colour in the name's; or else grey
+   as another value: a smart playlist's conditions, set and at their
+   defaults (smart_editor.c) */
+void menu_draw_value_line_as(struct list_putlineinfo_t *info, bool setting);
 /* the colour of a value under its name in Settings' rows of two lines, not
    selected: grey; in the lists of settings, Settings' own and those of the
    menu over Now Playing, the theme's for them (ui_theme_settings_value()). A

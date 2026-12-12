@@ -1138,9 +1138,21 @@ static bool pick_fits(void)
     return made && (rest ? rest + 1 : 0) + part + LINE_ONE_VALUES < LINE;
 }
 
+/* A value of several: a chosen one's On drawn as a set value
+   (set_value_colour() in menu.c), Off grey; Any's On grey too, the
+   condition's default, as the editor's rows have them (ed_draw_row()).
+   A list of one has a check mark instead */
+static void pick_draw_row(struct list_putlineinfo_t *info)
+{
+    const int item = info->line;
+    menu_draw_value_line_as(info, item >= 0 && item < pick.count
+                                  && pick.rows[item].kind != ROW_ANY
+                                  && pick.rows[item].on);
+}
+
 static int pick_action(int action, struct gui_synclist *lists)
 {
-    lists->callback_draw_item = menu_draw_value_line;
+    lists->callback_draw_item = pick_draw_row;
     lists->callback_is_group = pick_is_group;
     if (pick.kind == PICK_ARTIST)
         gui_synclist_set_initial_callback(lists, pick_initial);
@@ -1425,19 +1437,43 @@ static const char *value_fit(const char *value, bool several, int font,
     return fit ? buf : NULL;
 }
 
-/* A row's value cut short where the row's name would lose its room beside
-   it, so that the name is always whole: menu_draw_value_line() draws a value
-   whole and cuts the name, as Settings have it, and the photo's rows are too
-   narrow for some languages' longest values, as "Least Recently Played" or
-   VALUE_CHARS of several; each shows whole in its own list */
+/* whether a row's value is other than its condition's default: Any, Off,
+   Limit's None and Selected By's Random, which are grey, the others drawn
+   as a set value (set_value_colour() in menu.c; the owner, 2026-12-09).
+   The defaults are the ones the rows' value and text functions show:
+   a default changed there must change here too */
+static bool ed_changed(int row)
+{
+    switch (row)
+    {
+        case E_GENRE:  return ed->genre.count || ed->family.count;
+        case E_ARTIST: return ed->artist.count;
+        case E_YEARS:  return ed->years;
+        case E_ADDED:  return ed->added;
+        case E_RATING: return ed->stars;
+        case E_PLAYS:  return ed->plays;
+        case E_LIMIT:  return ed->limit;
+        case E_ORDER:  return ed->order != BY_RANDOM;
+        case E_MIX:    return ed->mix;
+        default:       return false;
+    }
+}
+
+/* A row's value, in the accent if it's changed (ed_changed()), cut short
+   where the row's name would lose its room beside it, so that the name is
+   always whole: menu_draw_value_line() draws a value whole and cuts the
+   name, as Settings have it, and the photo's rows are too narrow for some
+   languages' longest values, as "Least Recently Played" or VALUE_CHARS of
+   several; each shows whole in its own list */
 static void ed_draw_row(struct list_putlineinfo_t *info)
 {
     const int row = ed_row(info->line);
+    const bool changed = ed_changed(row);
     const char *text = info->dsp_text;
     const char *tab = strchr(text, '\t');
     if (!tab || row == E_MIX)
     {
-        menu_draw_value_line(info);
+        menu_draw_value_line_as(info, changed);
         return;
     }
     char name[MAX_PATH];
@@ -1462,13 +1498,13 @@ static void ed_draw_row(struct list_putlineinfo_t *info)
                   value_font, room, value, sizeof(value)) : NULL;
     if (!fit)
     {
-        menu_draw_value_line(info);
+        menu_draw_value_line_as(info, changed);
         return;
     }
     snprintf(line, sizeof(line), "%s\t%s", name, fit);
     struct list_putlineinfo_t fitted = *info;
     fitted.dsp_text = line;
-    menu_draw_value_line(&fitted);
+    menu_draw_value_line_as(&fitted, changed);
 }
 
 /* those marked Show in Smart Mixes but the one edited, as the file of

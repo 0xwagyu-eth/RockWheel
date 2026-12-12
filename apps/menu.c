@@ -923,7 +923,39 @@ static int music_row_indent(const struct list_putlineinfo_t *info)
 }
 #endif
 
-void menu_draw_value_line(struct list_putlineinfo_t *info)
+/* a value beside its name drawn as a setting's or grey: as the list and
+   the row are (row_is_setting()), or as its caller says */
+enum value_as { VALUE_AS_ROW, VALUE_AS_PLAIN, VALUE_AS_SETTING };
+
+#ifdef HAVE_LCD_COLOR
+/* how much more colourful than the grey a setting's colour is to be, of
+   255, to stand out from it beside grey values (set_value_colour()) */
+#define SET_VALUE_CHROMA 32
+
+static int chroma(unsigned colour)
+{
+    const int r = RGB_UNPACK_RED(colour), g = RGB_UNPACK_GREEN(colour),
+              b = RGB_UNPACK_BLUE(colour);
+    return MAX(r, MAX(g, b)) - MIN(r, MIN(g, b));
+}
+#endif
+
+/* A set value among grey ones (VALUE_AS_SETTING): the theme's colour for
+   a setting's, or the text's where that is less than SET_VALUE_CHROMA
+   more colourful than the grey (Classic's Graphite; Neo's Tinted
+   Background, which gives both the same tint) */
+static unsigned set_value_colour(void)
+{
+    const unsigned accent = ui_theme_settings_value();
+#ifdef HAVE_LCD_COLOR
+    if (chroma(accent) < chroma(VALUE_COLOUR) + SET_VALUE_CHROMA)
+        return ui_colour(UI_COLOUR_TEXT);
+#endif
+    return accent;
+}
+
+static void draw_value_line(struct list_putlineinfo_t *info,
+                            enum value_as value_as)
 {
     struct screen *display = info->display;
     const char *text = info->dsp_text;
@@ -1232,14 +1264,19 @@ void menu_draw_value_line(struct list_putlineinfo_t *info)
         end.x = end_x;
         end.dy = (info->linedes->height - height) / 2
                  + font_get(name_font)->ascent - font_get(end.font)->ascent;
-        /* a setting's in the theme's colour for them, and on a selected
+        /* a setting's in the theme's colour for them (one set among grey
+           ones as set_value_colour() has it), and on a selected
            bar of colour in its name's (Dieter's signal colour on its band);
            another value grey, and on the selected row the theme's for values
            there, as on a pointer's or an inverse bar's, which set no colour
            for the name */
-        const bool setting = row_is_setting(info->list, text);
+        const bool setting = value_as == VALUE_AS_ROW
+                             ? row_is_setting(info->list, text)
+                             : value_as == VALUE_AS_SETTING;
         const bool bar = info->linedes->style & (STYLE_COLORBAR|STYLE_GRADIENT);
-        end.colour = !inked ? (setting ? ui_theme_settings_value() : VALUE_COLOUR)
+        end.colour = !inked ? (!setting ? VALUE_COLOUR
+                               : value_as == VALUE_AS_SETTING ? set_value_colour()
+                               : ui_theme_settings_value())
                    : setting && bar ? (unsigned)info->linedes->text_color
                    : ui_colour(UI_COLOUR_VALUE_SELECTED);
     }
@@ -1270,6 +1307,16 @@ void menu_draw_value_line(struct list_putlineinfo_t *info)
     }
     display->put_line(info->x, info->y, &linedes, "$*s$*t", info->item_indent,
                       info->item_offset, name);
+}
+
+void menu_draw_value_line(struct list_putlineinfo_t *info)
+{
+    draw_value_line(info, VALUE_AS_ROW);
+}
+
+void menu_draw_value_line_as(struct list_putlineinfo_t *info, bool setting)
+{
+    draw_value_line(info, setting ? VALUE_AS_SETTING : VALUE_AS_PLAIN);
 }
 
 static enum themable_icons  menu_get_icon(int selected_item, void * data)
