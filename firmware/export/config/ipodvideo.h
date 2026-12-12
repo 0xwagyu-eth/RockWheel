@@ -107,6 +107,16 @@
 /* The WM8758's PLL, DAC, mixers and outputs can be off while no PCM plays
    (wm8758.c, dac_standby.h) */
 #define HAVE_DAC_STANDBY
+/* Asleep with all done, the PP5022 stops on its 32 kHz clock with SDRAM in
+   self-refresh, as Apple's firmware sleeps, until a use, Hold, the
+   headphones, USB, a charger or the PMU's alarm wakes it (sleep32.h,
+   powermgmt.c) */
+#define HAVE_SLEEP_32KHZ
+/* each sleep in health.log: its battery at its start, each hour of it on
+   battery and at its end, its time at 32 kHz and what woke it there, kept
+   in memory until USB, a power-off or the next sleep writes it
+   (powermgmt.c, health_log.c) */
+#define HAVE_SLEEP_LOG
 #endif
 #endif
 

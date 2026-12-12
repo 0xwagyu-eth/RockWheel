@@ -69,6 +69,12 @@ static inline void button_set_dark_controls(bool stock, bool buttons,
                                             bool wheel, bool remote_tracks)
 { (void)stock; (void)buttons; (void)wheel; (void)remote_tracks; }
 #endif
+#ifdef HAVE_IDLE_SLEEP
+/* After a sleep the first press of the iPod's own buttons only wakes it, as
+   on Apple's firmware: what arms and disarms it is in button.c, above its
+   wake_armed */
+void button_wake_silence(bool on);
+#endif
 #ifdef HAVE_BACKLIGHT
 void set_backlight_filter_keypress(bool value);
 #ifdef HAVE_REMOTE_LCD

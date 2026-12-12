@@ -40,6 +40,9 @@
 #include "power.h"
 #include "powermgmt.h"
 #include "wheel_policy.h"
+#ifdef HAVE_SLEEP_32KHZ
+#include "sleep32.h"
+#endif
 #ifdef IPOD_NANO2G
 #include "pmu-target.h"
 #endif
@@ -162,6 +165,162 @@ static bool touch_lit;  /* a reading found the light on, or lit it */
 #define WHEEL_REST_LIGHT_TICKS (5 * 60 * HZ)
 static uint32_t touch_tick; /* the last reading of a finger */
 
+#ifdef HAVE_SLEEP_32KHZ
+/* The sleep at 32 kHz woke by the wheel, whose packet was lost
+   (sleep32.h): the next packet to stand in for it, after the query found
+   nothing held or wasn't made, a packet having come (a touch keeps the
+   first press's rule), or had no answer (a touch ends it too); and what
+   that packet was, for the sleep's line */
+enum { WAKE_NEXT_NONE, WAKE_NEXT_LIFT_ENDS, WAKE_NEXT_ANY_ENDS };
+static volatile unsigned char wake_next;
+static volatile unsigned char wake_how = SLEEP32_NEXT_NONE;
+
+/* The wheel's controller asked which buttons are held, as Apple's firmware
+   asks after its sleep at 32 kHz (its 0x283ea0, 0x283fa0) and the
+   bootloader at its start (opto_keypad_read()): 0x8000023a sent, the line
+   B7 given to the receiver and B4 low meanwhile, and the answer the same
+   word with the buttons in bits 16-20. Each wait up to 1.5 ms and up to 5
+   tries, as Apple's. The word that came is read once. A packet that comes
+   instead is left to its interrupt, as the next, and nothing more asked; a
+   bad word is dropped. An answer that comes after the last wait reaches
+   the interrupt, which takes its buttons as a packet's
+   (ipod_4g_button_read()). The buttons, OPTO_NO_ANSWER or OPTO_PACKET.
+   With interrupts off: up to 15 ms */
+#define OPTO_QUERY       0x8000023a
+#define OPTO_QUERY_TRIES 5
+#define OPTO_WAIT_USEC   1500
+#define OPTO_NO_ANSWER   (-1)
+#define OPTO_PACKET      (-2)
+
+/* the buttons an answer has held, the packet's bits 8-12 in its 16-20 */
+static int opto_answer_buttons(unsigned long status)
+{
+    int btn = BUTTON_NONE;
+    if (status & 0x00010000)
+        btn |= BUTTON_SELECT;
+    if (status & 0x00020000)
+        btn |= BUTTON_RIGHT;
+    if (status & 0x00040000)
+        btn |= BUTTON_LEFT;
+    if (status & 0x00080000)
+        btn |= BUTTON_PLAY;
+    if (status & 0x00100000)
+        btn |= BUTTON_MENU;
+    return btn;
+}
+
+/* a whole packet in the receiver, not yet read */
+static bool opto_packet_waiting(void)
+{
+    return (inl(0x7000c104) & 0x04000000)
+           && (CLICKWHEEL_DATA & 0x800000ff) == 0x8000001a;
+}
+
+static void opto_send(unsigned long word)
+{
+    GPIO_CLEAR_BITWISE(GPIOB_ENABLE, 0x80);
+    outl(inl(0x7000c104) | 0x0c000000, 0x7000c104);
+    outl(word, 0x7000c120);
+    outl(inl(0x7000c100) | 0x80000000, 0x7000c100);
+    GPIO_CLEAR_BITWISE(GPIOB_OUTPUT_VAL, 0x10);
+    GPIO_SET_BITWISE(GPIOB_OUTPUT_EN, 0x10);
+    const unsigned long start = USEC_TIMER;
+    while ((inl(0x7000c104) & 0x80000000)
+           && USEC_TIMER - start < OPTO_WAIT_USEC)
+        ; /* sent */
+    outl(inl(0x7000c100) & ~0x80000000, 0x7000c100);
+    GPIO_SET_BITWISE(GPIOB_ENABLE, 0x80);
+    GPIO_SET_BITWISE(GPIOB_OUTPUT_VAL, 0x10);
+    GPIO_CLEAR_BITWISE(GPIOB_OUTPUT_EN, 0x10);
+    outl(inl(0x7000c104) | 0x0c000000, 0x7000c104);
+    outl(inl(0x7000c100) | 0x60000000, 0x7000c100);
+}
+
+static int opto_query(unsigned char *tries)
+{
+    for (int t = 1; t <= OPTO_QUERY_TRIES; t++)
+    {
+        *tries = t;
+        opto_send(OPTO_QUERY);
+        const unsigned long start = USEC_TIMER;
+        while (!(inl(0x7000c104) & 0x04000000)
+               && USEC_TIMER - start < OPTO_WAIT_USEC)
+            ; /* answered */
+        /* only a word that came now: the register keeps the last */
+        const bool came = inl(0x7000c104) & 0x04000000;
+        const unsigned long status = came ? CLICKWHEEL_DATA : 0;
+        if (came && (status & 0x800000ff) == 0x8000001a)
+            return OPTO_PACKET;
+        outl(inl(0x7000c100) | 0x60000000, 0x7000c100);
+        outl(inl(0x7000c104) | 0x0c000000, 0x7000c104);
+        if (came && (status & 0x8000ffff) == OPTO_QUERY)
+            return opto_answer_buttons(status);
+    }
+    return OPTO_NO_ANSWER;
+}
+
+void button_wheel_woke(struct sleep32_press *p)
+{
+    p->query = SLEEP32_QUERY_PACKET;
+    p->held = 0;
+    p->tries = 0;
+    p->usec = 0;
+    /* a finger whose press came before the sleep, as Play held for it,
+       still on the ring by the readings, no lift seen: the lost packet was
+       its own as it rested, slid or lifted, which wakes nothing, as at
+       24 MHz (ipod_4g_button_read()), unless the query finds it pressing
+       a button now. No rule for the next packet then: its lift lights
+       nothing */
+    const bool kept = wheel.touched && touch_play;
+    wake_how = kept ? SLEEP32_NEXT_KEPT : SLEEP32_NEXT_PENDING;
+    /* the next packet, once interrupts are on, after nothing held: a
+       touch keeps the rule, till it lights the screen itself */
+    wake_next = kept ? WAKE_NEXT_NONE : WAKE_NEXT_LIFT_ENDS;
+    /* a whole packet came as it woke: the controller not asked, which
+       would drop it. A part of one dropped, the receiver reset as Apple's
+       firmware resets it here (its 0x27ea44) */
+    if (opto_packet_waiting())
+        return;
+    outl(inl(0x7000c100) & ~0x60000000, 0x7000c100);
+    outl(inl(0x7000c104) | 0x04000000, 0x7000c104);
+    outl(inl(0x7000c100) | 0x60000000, 0x7000c100);
+
+    const unsigned long start = USEC_TIMER;
+    const int held = opto_query(&p->tries);
+    const unsigned long usec = USEC_TIMER - start;
+    p->usec = MIN(usec, 0xffffUL);
+    if (held == OPTO_PACKET)
+        return;
+    /* the receiver as ipod_4g_button_int() leaves it after a packet */
+    outl(inl(0x7000c104) | 0x0c000000, 0x7000c104);
+    outl(0x400a1f00, 0x7000c100);
+    if (held > 0)
+    {
+        /* pressed now, as the tick will take it: it only wakes, and its
+           release, which the next packet gives, ends that (button.c) */
+        int_btn = held;
+        p->query = SLEEP32_QUERY_HELD;
+        p->held = held;
+        wake_next = WAKE_NEXT_NONE;
+        wake_how = SLEEP32_NEXT_NONE;
+    }
+    else if (held == 0)
+        p->query = SLEEP32_QUERY_NOTHING;
+    else
+    {
+        /* the press may have been lost: a touch ends the rule too */
+        p->query = SLEEP32_QUERY_SILENT;
+        if (!kept)
+            wake_next = WAKE_NEXT_ANY_ENDS;
+    }
+}
+
+int button_wheel_next(void)
+{
+    return wake_how;
+}
+#endif
+
 static inline int ipod_4g_button_read(void)
 {
     int whl = -1;
@@ -188,6 +347,44 @@ static inline int ipod_4g_button_read(void)
                 btn |= BUTTON_PLAY;
             if (status & 0x00001000)
                 btn |= BUTTON_MENU;
+#ifdef HAVE_SLEEP_32KHZ
+            if (wake_next != WAKE_NEXT_NONE)
+            {
+                /* the first after the wake, the query having read no
+                   button or not asked: one with a button is the wake's
+                   press, which only wakes it (button.c) */
+                const bool touched = wheel_packet_touched(status);
+                const bool any_ends = wake_next == WAKE_NEXT_ANY_ENDS;
+                wake_next = WAKE_NEXT_NONE;
+                if (btn)
+                    wake_how = SLEEP32_NEXT_PRESS;
+                else if (!touched || any_ends)
+                {
+                    /* a lift's: after a quick press of Select with the
+                       thumb off the ring, which lights the screen at 24 MHz
+                       whatever Wake Screen is, or a quick tap's; or, with
+                       no answer, the release of a press on the ring. That
+                       press, lost, was the one that only wakes it: the next
+                       acts, as at 24 MHz, which sees it. A quick tap's lift
+                       reads the same, so after a tap the next press acts
+                       too, where at 24 MHz, a tap being no press, it would
+                       only wake */
+                    backlight_on();
+                    button_wake_silence(false);
+                    wake_how = touched ? SLEEP32_NEXT_TOUCH_END
+                                       : SLEEP32_NEXT_LIFT;
+                }
+                else
+                    /* a finger on the ring, nothing held: the press it
+                       makes next only wakes it, as on Apple's firmware,
+                       unless it lights the screen first (below) */
+                    wake_how = SLEEP32_NEXT_TOUCH;
+            }
+            else if (btn && wake_how == SLEEP32_NEXT_KEPT)
+                /* after a finger kept on the ring, a press, which the tick
+                   takes as the wake's and a use: the sleep's line says so */
+                wake_how = SLEEP32_NEXT_PRESS;
+#endif
             if (wheel_packet_touched(status))
             {
                 unsigned long usec = USEC_TIMER;
@@ -205,16 +402,45 @@ static inline int ipod_4g_button_read(void)
                 if (btn)
                     touch_play = true;
                 touch_tick = current_tick;
+#ifdef HAVE_IDLE_SLEEP
+                /* asleep, the readings of a finger whose press in this touch
+                   came first light nothing, as they wake nothing (below):
+                   not even by Always On, which says lit whatever the sleep
+                   did. The press lit it, by the tick */
+                const bool kept = touch_play && powermgmt_asleep();
+#else
+                const bool kept = false;
+#endif
                 /* switch on backlight (again), reset power-off timer; on Now
                    Playing, as Wake Screen may have it, not with the volume */
-                if (lit
+                if ((lit && !kept)
                     || (!touch_lit && !touch_play && !button_dark_wheel()
                         && TIME_AFTER(usec, touch_since_usec + TOUCH_LIGHT_USEC)))
                 {
+#ifdef HAVE_IDLE_SLEEP
+                    /* a light of this touch, no press in it before: the
+                       next press acts, though on Apple's firmware it would
+                       only wake (button.c). Dark till now, it lights by
+                       TOUCH_LIGHT_USEC, or at once with Always On, which the
+                       sleep keeps dark too, also for a still finger that lit
+                       it before a sleep by idle or the Sleep Timer; lit
+                       already, the next acts as well. Not with Backlight
+                       Off, which lights nothing.
+                       After a press in this touch, the wake's, the rule is
+                       as the press left it (touch_play) */
+                    if (!touch_play && (!lit || is_backlight_on(true)))
+                        button_wake_silence(false);
+#endif
                     backlight_on();
                     touch_lit = true;
                 }
-                reset_poweroff_timer();
+                /* a use, which wakes the iPod's sleep; not the readings of a
+                   finger whose press in this touch came before it, as Play
+                   held for it, while it rests on the ring or slides off as
+                   it lifts: the light would stay dark, and the iPod awake.
+                   Its turn is one (below), and a press the tick's */
+                if (!kept)
+                    reset_poweroff_timer();
 
                 in.usec = usec;
                 in.fine = button_wheel_is_fine();
@@ -249,6 +475,12 @@ static inline int ipod_4g_button_read(void)
 
             if (ev.direction)
             {
+#ifdef HAVE_IDLE_SLEEP
+                /* a turn acts at once after a sleep, and the press after
+                   it too (button.c); it wakes the sleep whoever's finger */
+                button_wake_silence(false);
+                reset_poweroff_timer();
+#endif
                 /* turned: it's to be seen */
                 if (!button_dark_wheel() || is_backlight_on(false))
                 {
@@ -270,6 +502,14 @@ static inline int ipod_4g_button_read(void)
             outl(inl(0x7000c104) | 0x04000000, 0x7000c104);
             outl(inl(0x7000c100) | 0x60000000, 0x7000c100);
         }
+#ifdef HAVE_SLEEP_32KHZ
+        else if ((status & 0x8000ffff) == OPTO_QUERY)
+            /* a late answer to the query after the sleep at 32 kHz
+               (button_wheel_woke()): the buttons held when it was made,
+               taken as a packet's. The controller sends in order, so a
+               release after it comes as the next packet */
+            btn = opto_answer_buttons(status);
+#endif
 #if CONFIG_CPU==S5L8701 || CONFIG_CPU==S5L8702 || CONFIG_CPU==S5L8720
         else if ((status & 0x8000FFFF) == 0x8000023A)
         {
@@ -531,6 +771,9 @@ int button_read_device(void)
                don't come in on each other */
             if (wheel.touched)
                 wheel_lift(&wheel, current_tick);
+#ifdef HAVE_SLEEP_32KHZ
+            wake_next = WAKE_NEXT_NONE; /* no packet comes now */
+#endif
 #ifdef CPU_PP
             /* lock -> disable wheel sensor */
             DEV_EN &= ~DEV_OPTO;

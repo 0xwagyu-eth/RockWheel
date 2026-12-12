@@ -890,6 +890,11 @@ static void hp_unplug_change(bool inserted)
         if (inserted)
         {
             backlight_on();
+#ifdef HAVE_IDLE_SLEEP
+            /* lit, after a sleep too, which their plugging in woke
+               (button.c): the next press acts, not only wakes it */
+            button_wake_silence(false);
+#endif
             if ((audio_stat & AUDIO_STATUS_PLAY) &&
                     headphone_caused_pause &&
                     global_settings.unplug_mode > 1 )
@@ -1198,6 +1203,11 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                drive's and the health log's lines; and the disk's idle work:
                the database's counts, the settings, the place. Not
                on a battery too low to write safely, as the power-off doesn't. */
+#ifdef HAVE_SLEEP_32KHZ
+            /* its number, told back once written: the sleep at 32 kHz waits
+               for it (powermgmt.c) */
+            const long flush = button_get_data();
+#endif
             if (!battery_level_safe())
                 return 0;
             if (audio_status() == (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
@@ -1220,6 +1230,9 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             health_flush();
 #endif
             call_storage_idle_notifys(true);
+#ifdef HAVE_SLEEP_32KHZ
+            powermgmt_sleep_flushed(flush);
+#endif
             return 0;
         }
 #endif

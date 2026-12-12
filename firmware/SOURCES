@@ -1475,6 +1475,10 @@ target/arm/ipod/video/lcd-video.c
 #ifndef BOOTLOADER
 target/arm/ipod/video/battery-video.c
 #endif /* BOOTLOADER */
+#ifdef HAVE_SLEEP_32KHZ
+target/arm/ipod/video/sleep32-as-video.S
+target/arm/ipod/video/sleep32-video.c
+#endif
 #endif /* IPOD_VIDEO */
 
 #ifdef IPOD_3G

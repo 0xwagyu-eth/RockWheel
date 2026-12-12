@@ -701,6 +701,12 @@ static void NORETURN_ATTR usb_thread(void)
             if(usb_state != USB_EXTRACTED)
                 break;
 
+#ifdef HAVE_IDLE_SLEEP
+            /* a cable in, a computer's or a charger's, also as it wakes a
+               sleep: the first press after it acts (button.c) */
+            button_wake_silence(false);
+#endif
+
             if(usb_do_screendump())
             {
                 usb_state = USB_SCREENDUMP;

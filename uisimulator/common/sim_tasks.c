@@ -217,6 +217,9 @@ void sim_trigger_usb(bool inserted)
     int usbmode = -1;
     if (inserted)
     {
+#ifdef HAVE_IDLE_SLEEP
+        button_wake_silence(false); /* as usb.c's USB_INSERTED */
+#endif
         send_event(SYS_EVENT_USB_INSERTED, &usbmode);
 #ifdef HAVE_USB_ASK
         if (sim_usb_mode != USB_MODE_MASS_STORAGE)

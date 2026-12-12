@@ -213,6 +213,11 @@ bool powermgmt_asleep(void);
 void powermgmt_set_sleep_options(bool auto_sleep, bool lower_clock);
 /* from the power thread: into the sleep or out of it */
 void powermgmt_sleep_now(bool on);
+#ifdef HAVE_SLEEP_32KHZ
+/* SYS_SLEEP_FLUSH's flush done, its event's data given back (misc.c): the
+   sleep at 32 kHz waits for it */
+void powermgmt_sleep_flushed(long flush);
+#endif
 #endif
 #ifdef HAVE_SLEEP_LOG
 /* A sleep's battery, for health.log's lines while the target's
@@ -253,6 +258,26 @@ struct sleep_log
     unsigned char hours;    /* hourly_mv taken, on battery from its start */
     struct sleep_log_battery start, stop;
     short hourly_mv[SLEEP_LOG_HOURS];
+#ifdef HAVE_SLEEP_32KHZ
+    /* its time at 32 kHz (sleep32.h), which current_tick doesn't count:
+       begun and ended leave it out, the hours count it */
+    long deep_ticks;
+    unsigned short deep_n;  /* times there */
+    /* what woke it there each time, by SLEEP32_BY_'s bits in their order;
+       several may come at once */
+    unsigned short deep_woke[8];
+    unsigned char deep_last; /* the last time's SLEEP32_BY_ */
+    unsigned char deep_why;  /* the last refusal's SLEEP32_WHY_, or
+                                SLEEP32_WHY_NONE */
+    /* the battery read at once as it first went there and as it last
+       woke: the filter takes no reading there */
+    short deep_mv_first, deep_mv_last;
+    signed char deep_level_first, deep_level_last; /* their levels, % */
+    /* the wake by the wheel, which ends it: how its press was found,
+       sleep32.h's struct sleep32_press, its next as the sleep ended */
+    unsigned char press_query, press_next, press_held, press_tries;
+    unsigned short press_usec;
+#endif
 };
 /* The ended sleeps not yet written, oldest first, then, with going_on, a
    copy of the one going on (its end not SLEEP_END_USE) if USB is connected

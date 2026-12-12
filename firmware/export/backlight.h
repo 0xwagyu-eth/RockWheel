@@ -74,6 +74,10 @@ void backlight_set_timeout_plugged(int value);
 #ifdef HAS_BUTTON_HOLD
 void backlight_hold_changed(bool hold_button);
 #endif
+#if defined(HAVE_HOLD_CLICKS) && defined(HAVE_SLEEP_32KHZ)
+/* Hold Clicks' pattern under way, but for a pulse sounding (piezo_busy()) */
+bool backlight_hold_clicks_busy(void);
+#endif
 void backlight_set_on_button_hold(int index);
 
 #if defined(HAVE_LCD_SLEEP) && defined(HAVE_LCD_SLEEP_SETTING)

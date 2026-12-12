@@ -43,6 +43,7 @@
 #include "font.h"
 #include "logf.h"
 #include "dac_standby.h"
+#include "sleep32.h"
 #ifdef HAVE_IDLE_SLEEP
 #include "pcm.h"
 #include "pcm-internal.h"
@@ -188,7 +189,9 @@ unsigned short power_history[POWER_HISTORY_LEN] = {0};
 
 #if (CONFIG_CPU == JZ4732) || (CONFIG_CPU == JZ4760B) || \
     (CONFIG_CPU == X1000) || (CONFIG_CPU == X1600) || \
-    (CONFIG_PLATFORM & PLATFORM_HOSTED)
+    (CONFIG_PLATFORM & PLATFORM_HOSTED) || defined(HAVE_SLEEP_32KHZ)
+/* with the sleep at 32 kHz too: its frame reads the RTC and the PMU's ADC
+   and sets its alarm deeper down (sleep32-video.c) */
 static long power_stack[DEFAULT_STACK_SIZE/sizeof(long)];
 #else
 static long power_stack[DEFAULT_STACK_SIZE/2/sizeof(long)];
@@ -765,6 +768,20 @@ static int level_charging(int measured)
     return shown;
 }
 
+#ifdef HAVE_SLEEP_32KHZ
+/* Time the tick didn't count (the sleep at 32 kHz): the full hold's hour and
+   its estimate's use go on by it, as asleep, up to the hold's end. The
+   rest goes by measurements, which none were meanwhile. */
+static void level_time_passed(long ticks)
+{
+    if (!level_full)
+        return;
+    ticks = MIN(ticks, LEVEL_FULL_TICKS);
+    level_full_since -= ticks;
+    level_full_last -= ticks;
+}
+#endif
+
 /* the level to show, from the measured one and the one shown */
 static int level_hold(int measured)
 {
@@ -1234,6 +1251,9 @@ static inline bool detect_charger(unsigned int pwr)
             charger_input_state = CHARGER;
 #ifdef HAVE_IDLE_SLEEP
             reset_poweroff_timer(); /* a hand did it: wakes the sleep */
+            /* and the backlight thread lights the screen for the event: the
+               next press acts, not only wakes it (button.c) */
+            button_wake_silence(false);
 #endif
             break;
 
@@ -1255,6 +1275,7 @@ static inline bool detect_charger(unsigned int pwr)
             charger_input_state = NO_CHARGER;
 #ifdef HAVE_IDLE_SLEEP
             reset_poweroff_timer();
+            button_wake_silence(false); /* lit so too */
 #endif
             break;
 
@@ -1825,6 +1846,13 @@ static void sleep_log_begin(void)
     sleep_log_cause = SLEEP_BY_OTHER;
 }
 
+#ifdef HAVE_SLEEP_32KHZ
+/* its hours count its time at 32 kHz too */
+#define SLEEP_LOG_DEEP(l) ((l)->deep_ticks)
+#else
+#define SLEEP_LOG_DEEP(l) 0
+#endif
+
 /* each step of it: the voltage at each hour of a sleep on battery all
    along; none once a power input came */
 static void sleep_log_step(long tick)
@@ -1833,10 +1861,49 @@ static void sleep_log_step(long tick)
     if (power_input_present())
         l->powered = true;
     else if (!l->powered && l->hours < SLEEP_LOG_HOURS
-             && TIME_AFTER(tick, l->begun
+             && TIME_AFTER(tick + SLEEP_LOG_DEEP(l), l->begun
                                  + (long)(l->hours + 1) * SLEEP_HOUR_TICKS))
         l->hourly_mv[l->hours++] = voltage_now;
 }
+
+#ifdef HAVE_SLEEP_32KHZ
+_Static_assert(ARRAYLEN(sleep_log_now.deep_woke) == SLEEP32_BY_COUNT,
+               "deep_woke");
+
+/* a time at 32 kHz ended, passed its ticks the tick didn't count: what woke
+   it, and the battery as read then, which also stands for each hour it
+   passed, as the filter took no reading meanwhile */
+static void sleep_log_deep(const struct sleep32 *s, long passed)
+{
+    struct sleep_log *l = &sleep_log_now;
+    if (!l->deep_n)
+    {
+        l->deep_mv_first = s->mv_before;
+        l->deep_level_first = voltage_to_battery_level(s->mv_before);
+    }
+    if (l->deep_n < 0xffff)
+        l->deep_n++;
+    l->deep_ticks += passed;
+    for (int i = 0; i < SLEEP32_BY_COUNT; i++)
+        if ((s->woke & (1u << i)) && l->deep_woke[i] < 0xffff)
+            l->deep_woke[i]++;
+    l->deep_last = s->woke;
+    l->deep_why = SLEEP32_WHY_NONE;
+    if (s->woke & SLEEP32_BY_WHEEL)
+    {
+        l->press_query = s->press.query;
+        l->press_held = s->press.held;
+        l->press_tries = s->press.tries;
+        l->press_usec = s->press.usec;
+    }
+    l->deep_mv_last = s->mv_after;
+    l->deep_level_last = voltage_to_battery_level(s->mv_after);
+    while (!l->powered && l->hours < SLEEP_LOG_HOURS && s->mv_after >= 0
+           && TIME_AFTER(current_tick + l->deep_ticks,
+                         l->begun + (long)(l->hours + 1) * SLEEP_HOUR_TICKS))
+        l->hourly_mv[l->hours++] = s->mv_after;
+}
+#endif
 
 /* as it ends by a use: kept for the next flush, the oldest dropped */
 static void sleep_log_woken(void)
@@ -1844,6 +1911,11 @@ static void sleep_log_woken(void)
     sleep_log_now.end = SLEEP_END_USE;
     sleep_log_now.ended = current_tick;
     sleep_log_battery(&sleep_log_now.stop);
+#ifdef HAVE_SLEEP_32KHZ
+    /* the packet after a wake by the wheel, by now, half a second on */
+    if (sleep_log_now.press_query != SLEEP32_QUERY_NONE)
+        sleep_log_now.press_next = button_wheel_next();
+#endif
     if (sleep_logs_n == SLEEP_LOG_KEPT)
     {
         memmove(&sleep_logs[0], &sleep_logs[1],
@@ -1886,6 +1958,196 @@ void powermgmt_sleep_log_written(void)
 #define SLEEP_LOG_CAUSE(c)
 #endif
 
+#ifdef HAVE_SLEEP_32KHZ
+/* The sleep at 32 kHz (sleep32.h): asleep with all done (the flush written,
+   the disk, the screen's controller and the codec off, no PCM) and on
+   battery, the iPod stops until a use, USB, a charger, Hold or the
+   headphones wake it, as Apple's firmware sleeps, or the PMU's alarm: for
+   the battery's measurement each SLEEP32_CHECK_SECONDS, or for Turn Off
+   After Sleep's power-off if that comes first. The sleep's hours go on by
+   the RTC's seconds there, and what the sleep at 24 MHz decides by them,
+   the power-off, is decided as it wakes. Not under SLEEP32_LOW_PERCENT,
+   which leaves a low battery's power-off to the sleep at 24 MHz, nor with
+   a power-off due within SLEEP32_SOON_SECONDS, nor in a held Play's hold.
+   Given up for the rest of the sleep, at 24 MHz, after a failure, or after
+   SLEEP32_QUICK_MAX wakes in a row within SLEEP32_QUICK_SECONDS that
+   weren't a use. */
+/* at 24 MHz before it and after each wake: a use's events reach the power
+   thread meanwhile, and the headphones' after their debounce (button.c) */
+#define SLEEP32_PAUSE_TICKS   (2 * HZ)
+#define SLEEP32_LOW_PERCENT   (SLEEP_LOW_PERCENT + 10)
+/* the battery measured each hour: from SLEEP32_LOW_PERCENT, an hour that
+   takes it under SLEEP_LOW_PERCENT would draw several times the sleep's
+   current at 24 MHz (SLEEP_CURRENT_UA) */
+#define SLEEP32_CHECK_SECONDS (60 * 60)
+#define SLEEP32_SOON_SECONDS  60
+#define SLEEP32_QUICK_SECONDS 2
+#define SLEEP32_QUICK_MAX     3
+/* the RTC's seconds over this taken for a wrong reading */
+#define SLEEP32_SECONDS_MAX   (30L * 24 * 60 * 60)
+
+static struct sleep32 sleep32;
+static long sleep32_flush;   /* the number of the sleep's flush... */
+static bool sleep32_flushed; /* ...done (powermgmt_sleep_flushed()) */
+static long sleep32_after;   /* not before this tick */
+static int sleep32_quick;    /* quick wakes in a row */
+static bool sleep32_off;     /* given up for this sleep */
+static bool sleep32_jack;    /* the headphones at the last step */
+static int sleep32_level;    /* the battery's level as it last woke */
+static bool sleep32_wheel;   /* woken by the wheel: its use at the next step */
+
+static void sleep32_begin(bool flush)
+{
+    if (flush)
+        sleep32_flush++;
+    sleep32_flushed = !flush;
+    sleep32_after = current_tick + SLEEP32_PAUSE_TICKS;
+    sleep32_quick = 0;
+    sleep32_off = false;
+    sleep32_jack = headphones_inserted();
+    sleep32_level = 100;
+    sleep32_wheel = false;
+}
+
+/* misc.c's, from the UI thread: a flush of an earlier sleep may be done only
+   now */
+void powermgmt_sleep_flushed(long flush)
+{
+    if (flush == sleep32_flush)
+        sleep32_flushed = true;
+}
+
+/* why it wasn't entered, for the sleep's line */
+static void sleep32_note(int why)
+{
+#ifdef HAVE_SLEEP_LOG
+    sleep_log_now.deep_why = why;
+#else
+    (void)why;
+#endif
+}
+
+/* sleep32_sleep()'s last check, with interrupts off: still asleep as the
+   step found it, nothing used since (idle_sleep_step()'s wake), no
+   power-off on its way, the headphones as they were */
+static bool sleep32_still(void)
+{
+    return sleeping && !shutdown_timeout && !sleep_requested
+           && !sleep_off_requested && last_event_tick == sleep_event_tick
+           && headphones_inserted() == sleep32_jack;
+}
+
+/* woken from it, before at that tick */
+static void sleep32_woke(const struct sleep32 *s, long before)
+{
+    /* the RTC's time the tick didn't count: the sleep's hours go on by it */
+    long passed = 0;
+    if (s->rtc_read && s->rtc_after >= s->rtc_before
+        && s->rtc_after - s->rtc_before < SLEEP32_SECONDS_MAX)
+        passed = MAX((long)(s->rtc_after - s->rtc_before) * HZ
+                     - (current_tick - before), 0);
+    if (passed > 0)
+    {
+        sleep_since -= passed;
+#ifdef HAVE_BATTERY_LEVEL_HOLD
+        level_time_passed(passed);
+#endif
+    }
+    if (s->mv_after >= 0)
+        sleep32_level = voltage_to_battery_level(s->mv_after);
+#ifdef HAVE_SLEEP_LOG
+    sleep_log_deep(s, passed);
+#endif
+    /* the wheel's wake is its use, as the packet that woke it would have
+       been, which was lost and isn't sent again: a touch or a press wakes
+       the sleep as at 24 MHz. A button still held, as the controller
+       answers, lights the screen as its press there; else the next packet
+       lights it as there, a press's or a touch's by their rules, a lift's
+       in the lost one's place (button_wheel_woke()). Not the packet of a
+       finger still on the ring since its press before the sleep, which
+       wakes nothing there either, unless a press came in it, the tick's
+       use besides. Taken at the next step, half a second on
+       (sleep32_wheel_use()) */
+    if ((s->woke & SLEEP32_BY_WHEEL)
+        && button_wheel_next() != SLEEP32_NEXT_KEPT)
+        sleep32_wheel = true;
+    if (passed >= SLEEP32_QUICK_SECONDS * HZ)
+        sleep32_quick = 0;
+    else if (++sleep32_quick >= SLEEP32_QUICK_MAX)
+    {
+        sleep32_off = true;
+        sleep32_note(SLEEP32_WHY_QUICK);
+    }
+}
+
+/* The wheel's wake as a use, at the step after it, unless Hold is on by
+   then: switching Hold on turns the wheel's controller off, which takes its
+   lines low, and so may wake it by them before Hold's own pin has changed,
+   as it reads at the wake. Locked, nothing the wheel did there is a use:
+   it stays asleep, dark, and goes back to 32 kHz; the Hold Clicks play.
+   Its press or its next packet, if they came, have counted already */
+static void sleep32_wheel_use(void)
+{
+    if (!sleep32_wheel)
+        return;
+    sleep32_wheel = false;
+    if (!button_hold())
+        reset_poweroff_timer();
+}
+
+/* Asleep on battery, at each step of idle_sleep_step() that powers nothing
+   off: left, the ticks to its power-off by the clock, -1 for none */
+static void sleep32_step(long tick, long left)
+{
+    const bool jack = headphones_inserted();
+    if (jack != sleep32_jack)
+    {
+        /* their use comes after button.c's debounce, by the tick */
+        sleep32_jack = jack;
+        sleep32_after = tick + SLEEP32_PAUSE_TICKS;
+    }
+    if (sleep32_off || TIME_BEFORE(tick, sleep32_after))
+        return;
+    sleep32_after = tick + SLEEP32_PAUSE_TICKS; /* the next try */
+
+    const int level = MIN(percent_fast, sleep32_level);
+    int why;
+    if (!sleep32_flushed)
+        why = SLEEP32_WHY_FLUSH;
+    else if (!sleep_clock_low)
+        why = SLEEP32_WHY_CLOCK;
+    else if (left >= 0 && left < SLEEP32_SOON_SECONDS * HZ)
+        why = SLEEP32_WHY_SOON;
+    else if (level < SLEEP32_LOW_PERCENT)
+        why = SLEEP32_WHY_BATTERY;
+    else if (sleep_held)
+        why = SLEEP32_WHY_HELD;
+    else
+    {
+        /* the alarm for the next measurement, or a second after the
+           power-off's time */
+        sleep32.alarm = left >= 0 ? MIN(left / HZ + 1, SLEEP32_CHECK_SECONDS)
+                                  : SLEEP32_CHECK_SECONDS;
+        sleep32.still = sleep32_still;
+        const long before = current_tick;
+        sleep32_sleep(&sleep32);
+        sleep32_after = current_tick + SLEEP32_PAUSE_TICKS;
+        if (sleep32.status == SLEEP32_WOKE)
+        {
+            sleep32_woke(&sleep32, before);
+            return;
+        }
+        why = sleep32.why;
+        if (sleep32.status != SLEEP32_NOT_NOW)
+        {
+            sleep32_off = true;
+            why = SLEEP32_WHY_FAILED;
+        }
+    }
+    sleep32_note(why);
+}
+#endif /* HAVE_SLEEP_32KHZ */
+
 /* in the power thread */
 static void sleep_enter(bool pause, bool flush)
 {
@@ -1901,9 +2163,19 @@ static void sleep_enter(bool pause, bool flush)
     /* what's kept in memory to the disk, as a power-off would write it, so
        that a reset in the sleep loses none of it: by the UI thread, whose
        stack is big enough (misc.c), as it does a plugged headphone's */
+#ifdef HAVE_SLEEP_32KHZ
+    /* its number, told back once written: the sleep at 32 kHz waits for it */
+    sleep32_begin(flush);
+    if (flush)
+        button_queue_post(SYS_SLEEP_FLUSH, sleep32_flush);
+#else
     if (flush)
         button_queue_post(SYS_SLEEP_FLUSH, 0);
+#endif
     sleeping = true;
+    /* the first press after it only wakes it, as on Apple's firmware: the
+       music is paused or stopped by now (button.c) */
+    button_wake_silence(true);
     /* the UI only waits, and flushes: D2 off, its count begun again at the
        wake */
     hang_hold(HANG_HOLD_ASLEEP, true);
@@ -2006,7 +2278,13 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
     if (sleep_held
         && (TIME_AFTER(tick, sleep_held_last + SLEEP_HELD_QUIET_TICKS)
             || TIME_AFTER(tick, sleep_held_since + SLEEP_HELD_MAX_TICKS)))
+    {
         sleep_held = false;
+        /* a press in the hold didn't wake it: the first after it still
+           only wakes it */
+        if (sleeping)
+            button_wake_silence(true);
+    }
 
     if (shutdown_timeout)
     {
@@ -2032,6 +2310,9 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
 
     if (sleeping)
     {
+#ifdef HAVE_SLEEP_32KHZ
+        sleep32_wheel_use();
+#endif
         /* a use, or music started (a remote, the dock) */
         if (last_event_tick != sleep_event_tick
             || audio_stat == AUDIO_STATUS_PLAY)
@@ -2060,7 +2341,12 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
         }
 #endif
         if (!sleep_auto && !sleep_off_requested)
+        {
+#ifdef HAVE_SLEEP_32KHZ
+            sleep32_step(tick, -1);
+#endif
             return;
+        }
         const long slept = tick - sleep_since;
         const long most = sleep_poweroff_ticks();
         /* voltage_now's, as the other power-off decisions, not the level
@@ -2087,6 +2373,12 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
 #endif
             sys_poweroff();
         }
+#ifdef HAVE_SLEEP_32KHZ
+        else
+            /* a power-off asked for and refused waits at 24 MHz */
+            sleep32_step(tick, sleep_off_requested ? 0
+                               : most >= 0 ? MAX(most - slept, 0) : -1);
+#endif
         return;
     }
 
@@ -2208,6 +2500,15 @@ void handle_auto_poweroff(void)
     }
 
 #ifdef HAVE_IDLE_SLEEP
+    /* with sound playing every press acts, after a sleep too: one a remote
+       or the dock started, or the wake. Before the step, whose sleep it
+       pauses for */
+    if (audio_stat == AUDIO_STATUS_PLAY
+#if CONFIG_TUNER
+        || (get_radio_status() & FMRADIO_PLAYING)
+#endif
+       )
+        button_wake_silence(false);
     idle_sleep_step(timeout, audio_stat, tick);
 #else
     if (timeout &&

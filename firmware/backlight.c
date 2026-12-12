@@ -171,6 +171,14 @@ static volatile unsigned int hold_clicks_switches;
 static int hold_clicks_pending = -1;
 static long hold_clicks_due;
 static unsigned int hold_clicks_switch;
+#ifdef HAVE_SLEEP_32KHZ
+/* the last switch posted and its tick, and the last the thread read, played
+   or not: unequal while its event waits in the queue, for
+   backlight_hold_clicks_busy() */
+static volatile unsigned int hold_clicks_posted;
+static volatile long hold_clicks_posted_tick;
+static unsigned int hold_clicks_read;
+#endif
 
 static void hold_clicks_pulse(unsigned int usec)
 {
@@ -233,6 +241,20 @@ static void hold_clicks_step(void)
            hold_clicks_due);
     hold_clicks_pulse(p->second_us);
 }
+
+#ifdef HAVE_SLEEP_32KHZ
+/* For the sleep at 32 kHz (sleep32-video.c), which stops the tick the
+   second pulse waits on: a switch posted that the thread hasn't read yet,
+   or a second pulse still to play. A pulse sounding is piezo_busy()'s. On
+   the CPU, as the thread. An event unread a second on is taken as one the
+   full queue dropped */
+bool backlight_hold_clicks_busy(void)
+{
+    return hold_clicks_pending >= 0
+           || (hold_clicks_read != hold_clicks_posted
+               && TIME_BEFORE(current_tick, hold_clicks_posted_tick + HZ));
+}
+#endif
 #endif /* HAVE_HOLD_CLICKS */
 
 static bool keep_on_held(void)
@@ -809,6 +831,10 @@ void backlight_thread(void)
     {
         const bool for_pulse = backlight_queue_wait(&ev);
 #ifdef HAVE_HOLD_CLICKS
+#ifdef HAVE_SLEEP_32KHZ
+        if (ev.id == BACKLIGHT_HOLD_CLICKS)
+            hold_clicks_read = (unsigned int)ev.data & ~1u; /* locked too */
+#endif
         hold_clicks_step();
 #endif
         if (for_pulse && ev.id == SYS_TIMEOUT)
@@ -1305,10 +1331,16 @@ void backlight_hold_changed(bool hold_button)
     skin_request_update_locked(hold_button);
 #endif
 #ifdef HAVE_IDLE_SLEEP
-    /* unlocked by a hand: wakes the sleep. Not locked: holding Play, then
-       sliding Hold on, is how Apple's firmware is put to sleep */
+    /* unlocked by a hand: wakes the sleep, at 24 MHz or at 32 kHz, whose
+       wake by Hold the tick takes here too; and it lights the screen below,
+       so the next press acts, not only wakes it (button.c). Not locked:
+       holding Play, then sliding Hold on, is how Apple's firmware is put to
+       sleep */
     if (!hold_button)
+    {
         reset_poweroff_timer();
+        button_wake_silence(false);
+    }
 #endif
     if (!hold_button || (backlight_on_button_hold > 0))
     {
@@ -1330,8 +1362,14 @@ void backlight_hold_changed(bool hold_button)
     const unsigned int switches = hold_clicks_switches + 2;
     hold_clicks_switches = switches;
     if (global_settings.hold_clicks)
+    {
+#ifdef HAVE_SLEEP_32KHZ
+        hold_clicks_posted_tick = current_tick;
+        hold_clicks_posted = switches;
+#endif
         queue_post_or_update(&backlight_queue, BACKLIGHT_HOLD_CLICKS,
                              (intptr_t)(switches | hold_button), BACKLIGHT_ON);
+    }
 #endif
 }
 #endif /* HAS_BUTTON_HOLD */

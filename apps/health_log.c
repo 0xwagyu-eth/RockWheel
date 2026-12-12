@@ -30,6 +30,8 @@
 #include "cpu_time.h"
 #include "power.h"
 #include "powermgmt.h"
+#include "sleep32.h"
+#include "button.h"
 #include "health_log.h"
 
 #if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
@@ -733,6 +735,13 @@ static inline void fat_line_written(void)
 #ifdef HAVE_CPU_TIME
 #define CPU_LINE_MIN (60 * 1000000ull) /* the least time a line tells of */
 #define CPU_NAMES    8 /* threads kept by name; any more go as others */
+/* the time no clock counts: the sleep at 32 kHz stops the microsecond
+   timer and the tick that count it (sleep32.h) */
+#ifdef HAVE_SLEEP_32KHZ
+#define CPU_NOT_COUNTED "USB and the sleep at 32 kHz"
+#else
+#define CPU_NOT_COUNTED "USB"
+#endif
 
 /* The time no line has told of yet: each flush takes the firmware's into it,
    and it is kept until a line of a minute or more is written */
@@ -793,10 +802,11 @@ static int cpu_held_text(int len, const char *sep, const char *name,
                           tenths % 10);
 }
 
-/* The time at each clock since the last line, or since boot, with the USB
-   sessions left out, and the threads that held the boost up longest; with
-   the flush's second. Its length, 0 for none: under a minute is kept for the
-   next. Holds overlap, and so may add up to more than the time at 80 MHz. */
+/* The time at each clock since the last line, or since boot, with what
+   CPU_NOT_COUNTED names left out, and the threads that held the boost up
+   longest; with the flush's second. Its length, 0 for none: under a minute
+   is kept for the next. Holds overlap, and so may add up to more than the
+   time at 80 MHz. */
 static int cpu_line(const char **text)
 {
     const size_t size = sizeof(cpu_text);
@@ -817,7 +827,8 @@ static int cpu_line(const char **text)
     const unsigned long secs_80 = (cpu_kept.usec[CPU_TIME_80MHZ] + 500000)
                                   / 1000000;
     int len = snprintf(line, size, "%ld cpu: %lu s since start or the last"
-                " cpu line, USB not counted; 24 MHz %u.%u%%, 30 MHz %u.%u%%,"
+                " cpu line, " CPU_NOT_COUNTED " not counted; 24 MHz %u.%u%%,"
+                " 30 MHz %u.%u%%,"
                 " 80 MHz %u.%u%% (%lu s, raised %u time%s)", current_tick / HZ,
                 secs, pm[CPU_TIME_24MHZ] / 10, pm[CPU_TIME_24MHZ] % 10,
                 pm[CPU_TIME_30MHZ] / 10, pm[CPU_TIME_30MHZ] % 10,
@@ -894,8 +905,113 @@ static int battery_line(char *line, size_t size)
    one on battery all along, and as it ended or as the flush finds it going
    on, for the target's SLEEP_CURRENT_UA. Written as any flush's lines are:
    at USB, at a power-off and as the next sleep begins. */
+#ifdef HAVE_SLEEP_32KHZ
+/* With the sleep at 32 kHz, its time there besides, which the seconds after
+   start, current_tick's, don't count, and what woke it there; the battery
+   as read at once as it first went there and as it last woke, as the
+   filter's voltage, at either end of the sleep, took no reading there; and
+   after a wake by the wheel, how its press was found and the query's time,
+   which is busy while the screen comes on. A day's, woken by five sources,
+   about 650; a longer one is cut */
+#define SLEEP_LINE_MAX (600 + SLEEP_LOG_HOURS * 5)
+/* by SLEEP32_BY_'s bits, and by enum sleep32_why */
+static const char *const sleep32_wakes[] =
+    { "the wheel", "Hold", "the headphones", "USB", "the dock",
+      "the alarm", "the PMU", "nothing seen" };
+static const char *const sleep32_whys[] =
+    { "", "the clock", "a power input", "the disk", "the LCD's controller on",
+      "sound", "Hold changing", "a timer", "the clicker", "an accessory",
+      "the PMU", "a use just then", "the flush not done", "the battery low",
+      "a power-off due", "a held Play", "a failure", "quick wakes" };
+_Static_assert(ARRAYLEN(sleep32_wakes) == SLEEP32_BY_COUNT, "wakes");
+_Static_assert(ARRAYLEN(sleep32_whys) == SLEEP32_WHY_COUNT, "whys");
+/* the wheel's wake's press, by enum sleep32_query and enum sleep32_next */
+static const char *const sleep32_queries[] =
+    { "", "the query read", "the query read nothing held",
+      "no answer to the query", "a packet came first" };
+static const char *const sleep32_nexts[] =
+    { "", "; no packet then by the sleep's end",
+      "; then a press, which only woke it",
+      "; then a lift: lit, the press taken as lost, the next acts",
+      "; then a touch: the press taken as lost, the next acts",
+      "; then a touch: the next press only wakes it, unless the touch"
+      " lit the screen",
+      "; a finger on the ring since a press before the sleep, no lift seen:"
+      " no use" };
+_Static_assert(ARRAYLEN(sleep32_queries) == SLEEP32_QUERY_PACKET + 1,
+               "queries");
+_Static_assert(ARRAYLEN(sleep32_nexts) == SLEEP32_NEXT_KEPT + 1, "nexts");
+#else
 #define SLEEP_LINE_MAX (240 + SLEEP_LOG_HOURS * 5) /* the longest about 355 */
+#endif
 static struct sleep_log sleep_logs[SLEEP_LOG_KEPT + 1];
+
+#ifdef HAVE_SLEEP_32KHZ
+/* the sleep's time at 32 kHz, at line + len of size: its length after */
+static int sleep32_text(char *line, int len, size_t size,
+                        const struct sleep_log *l)
+{
+    if (len < (int)size && !l->deep_n)
+        return len + snprintf(line + len, size - len, "; not at 32 kHz%s%s",
+                              l->deep_why ? ": " : "",
+                              sleep32_whys[l->deep_why < SLEEP32_WHY_COUNT
+                                           ? l->deep_why : 0]);
+    /* in seconds under an hour, to set beside a wait counted by the clock:
+       the seconds after start above don't count this time */
+    const bool short_deep = l->deep_ticks < 60 * 60 * HZ;
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; at 32 kHz %ld %s of it,"
+                        " %u time%s, the battery %d mV %d%% to %d mV %d%% as"
+                        " read there; woken there by",
+                        l->deep_ticks / (short_deep ? HZ : 60 * HZ),
+                        short_deep ? "s" : "min",
+                        l->deep_n, l->deep_n == 1 ? "" : "s",
+                        l->deep_mv_first, l->deep_level_first,
+                        l->deep_mv_last, l->deep_level_last);
+    for (int i = 0, n = 0; i < SLEEP32_BY_COUNT && len < (int)size; i++)
+        if (l->deep_woke[i])
+            len += snprintf(line + len, size - len, "%s %s %u",
+                            n++ ? "," : "", sleep32_wakes[i],
+                            l->deep_woke[i]);
+    for (int i = 0, n = 0; i < SLEEP32_BY_COUNT && len < (int)size; i++)
+        if (l->deep_last & (1u << i))
+            len += snprintf(line + len, size - len, "%s %s",
+                            n++ ? " and" : ", the last time by",
+                            sleep32_wakes[i]);
+    if (len < (int)size && l->press_query != SLEEP32_QUERY_NONE)
+    {
+        /* the buttons as button-target.h has them */
+        static const struct { int button; const char *name; } held[] =
+            { { BUTTON_MENU, "Menu" }, { BUTTON_PLAY, "Play" },
+              { BUTTON_SELECT, "Select" }, { BUTTON_LEFT, "Previous" },
+              { BUTTON_RIGHT, "Next" } };
+        len += snprintf(line + len, size - len, "; the wheel's press: %s",
+                        sleep32_queries[l->press_query
+                                        < ARRAYLEN(sleep32_queries)
+                                        ? l->press_query : 0]);
+        for (unsigned int i = 0; i < ARRAYLEN(held) && len < (int)size; i++)
+            if (l->press_held & held[i].button)
+                len += snprintf(line + len, size - len, " %s", held[i].name);
+        if (len < (int)size && l->press_query == SLEEP32_QUERY_HELD)
+            len += snprintf(line + len, size - len, " held");
+        if (len < (int)size && l->press_tries)
+            len += snprintf(line + len, size - len, " (%u tr%s, %u us)",
+                            l->press_tries,
+                            l->press_tries == 1 ? "y" : "ies",
+                            l->press_usec);
+        if (len < (int)size)
+            len += snprintf(line + len, size - len, "%s",
+                            sleep32_nexts[l->press_next
+                                          < ARRAYLEN(sleep32_nexts)
+                                          ? l->press_next : 0]);
+    }
+    if (len < (int)size && l->deep_why)
+        len += snprintf(line + len, size - len, "; then not there: %s",
+                        sleep32_whys[l->deep_why < SLEEP32_WHY_COUNT
+                                     ? l->deep_why : 0]);
+    return len;
+}
+#endif
 
 static int sleep_line(char *line, size_t size, const struct sleep_log *l)
 {
@@ -906,7 +1022,11 @@ static int sleep_line(char *line, size_t size, const struct sleep_log *l)
           "asleep, powering off after Turn Off After Sleep's hours",
           "asleep, powering off for a low battery",
           "asleep, powering off for Play held" };
+#ifdef HAVE_SLEEP_32KHZ
+    const long secs = (l->ended - l->begun + l->deep_ticks) / HZ;
+#else
     const long secs = (l->ended - l->begun) / HZ;
+#endif
     int len = snprintf(line, size, "%ld sleep%s: %ld s to %ld s after start"
                        " (%ld min), %s; %d mV %d%% (%d%% by the voltage) to"
                        " %d mV %d%% (%d%%); %s", current_tick / HZ,
@@ -920,6 +1040,9 @@ static int sleep_line(char *line, size_t size, const struct sleep_log *l)
         len += snprintf(line + len, size - len, "; mV each hour:");
     for (int i = 0; i < l->hours && len < (int)size; i++)
         len += snprintf(line + len, size - len, " %d", l->hourly_mv[i]);
+#ifdef HAVE_SLEEP_32KHZ
+    len = sleep32_text(line, len, size, l);
+#endif
     len = MIN(len, (int)size - 2); /* cut: it still ends its line */
     line[len++] = '\n';
     line[len] = '\0';
