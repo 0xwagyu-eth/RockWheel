@@ -293,6 +293,20 @@ void skin_update(enum skinnable_screens skin, enum screen_type screen,
         if (skin == CUSTOM_STATUSBAR)
             lcd_update_filter_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
 #endif
+        /* Now Playing drawn whole as this update found it due, its
+           viewport left dirty (as for a view's slide) or its kept cover
+           expired, all of it shown: not hashed now, 7 ms before a slide,
+           but at its next update, which then shows all of it once more.
+           Not so the status bar, drawn whole as the menus change: its next
+           update would show all of the screen again each time. Nor one
+           asked for that Now Playing's loop takes with its own
+           skin_do_full_update() (wps.c): it comes here as not full */
+        if (full && skin == WPS)
+        {
+            shown_known[skin] = false;
+            skin_mark_dirty(screen);
+            return;
+        }
         bool known;
         const uint32_t now = skin_pixels(gwps, skin, &known);
         const bool same = !full && known && shown_known[skin]

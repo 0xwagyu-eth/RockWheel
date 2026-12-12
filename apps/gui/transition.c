@@ -642,17 +642,24 @@ static int view_off(int t, int ticks)
    the right, both whole, or in a strip only what differs from the backdrop
    under it, carried over the backdrop of its place now; the idle clock's,
    all of the screen, pushed the other way or covered (view_motion). The
-   title's rows at once, as stock changes its title as the slide begins */
+   title's rows at once, as stock changes its title as the slide begins.
+   The viewports switched without marking them dirty, as the scrolling
+   lines' are (lcd-scroll.c): the slide's last frame is the screen just
+   drawn whole, and one left dirty had Now Playing draw all of it again at
+   its next update (skin_do_full_update()), 220 ms on the iPod Video in
+   Classic (7G) with the cover. view_begin() still marks it: Now Playing's
+   next redraw, whole anyway, clears all of the screen first for it
+   (skin_render()) */
 static void view_run(void)
 {
-    struct viewport *vp = lcd_set_viewport(NULL);
+    struct viewport *vp = lcd_set_viewport_ex(NULL, 0);
     for (int y = 0; y < rows; y++)
         memcpy(new_pic + y * LCD_WIDTH, row(top + y), LCD_WIDTH * sizeof(fb_data));
     /* nothing that would move, as where the skin has the one view */
     if (!memcmp(old_pic, new_pic, rows * LCD_WIDTH * sizeof(fb_data)))
     {
         lcd_update();
-        lcd_set_viewport(vp);
+        lcd_set_viewport_ex(vp, 0);
         return;
     }
     const fb_data *backdrop = view_strip ? lcd_get_backdrop() : NULL;
@@ -717,7 +724,7 @@ static void view_run(void)
     /* what other threads drew meanwhile shows now */
     if (lcd_own_updates(false))
         lcd_update();
-    lcd_set_viewport(vp);
+    lcd_set_viewport_ex(vp, 0);
 }
 
 /* the row of the list's screen without the band to show u rows under the
