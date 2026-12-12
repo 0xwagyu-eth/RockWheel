@@ -41,10 +41,14 @@ unsigned short percent_to_volt_discharge[11] =
 };
 
 #if CONFIG_CHARGING
-/* voltages (millivolt) of 0%, 10%, ... 100% when charging enabled */
+/* voltages (millivolt) of 0%, 10%, ... 100% when charging enabled: the
+   discharge table's, as the iPod Video's and the photo's. The level shown on
+   a power input rises no faster than a charge can raise it (powermgmt.c);
+   upstream's charge table, 3700 to 4200 mV, read 25 to 30 % under the level
+   shown on battery as the classic's 330 to 340 mA charge began */
 unsigned short percent_to_volt_charge[11] =
 {
-    3700, 3820, 3900, 3950, 3990, 4030, 4070, 4120, 4170, 4190, 4200
+    3500, 3670, 3720, 3750, 3770, 3800, 3860, 3920, 3980, 4070, 4170
 };
 #endif /* CONFIG_CHARGING */
 

@@ -23644,7 +23644,7 @@
 </phrase>
 <phrase>
   id: LANG_BATTERY_CAPACITY_SHORT
-  desc: on the iPod photo, Battery Capacity's name in Settings > Battery, whose values, up to "1200 mAh", have to fit beside it in its narrower rows: LANG_BATTERY_CAPACITY where that leaves them room, else the language's own shorter word for it, such as "Capacity"; not a cut word
+  desc: on the iPod photo, Battery Capacity's name in Settings > Battery, whose values, up to "5000 mAh", have to fit beside it in its narrower rows: LANG_BATTERY_CAPACITY where that leaves them room, else the language's own shorter word for it, such as "Capacity"; not a cut word
   user: core
   <source>
     *: none

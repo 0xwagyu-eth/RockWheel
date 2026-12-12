@@ -170,9 +170,11 @@
 #define HAVE_HEADPHONE_DETECTION
 
 #define BATTERY_CAPACITY_DEFAULT 700 /* default battery capacity */
-#define BATTERY_CAPACITY_MIN 700  /* min. capacity selectable */
-#define BATTERY_CAPACITY_MAX 1200 /* max. capacity selectable */
-#define BATTERY_CAPACITY_INC 10   /* capacity increment */
+/* Battery Capacity's range, as the iPod Video's and the classic's
+   (ipodvideo.h) */
+#define BATTERY_CAPACITY_MIN 300  /* min. capacity selectable */
+#define BATTERY_CAPACITY_MAX 5000 /* max. capacity selectable */
+#define BATTERY_CAPACITY_INC 50   /* capacity increment */
 
 
 #define CONFIG_BATTERY_MEASURE VOLTAGE_MEASURE

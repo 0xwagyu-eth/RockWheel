@@ -202,9 +202,11 @@
    goes by its RAM (battery_default_capacity(), powermgmt-6g.c) */
 #define BATTERY_CAPACITY_DEFAULT_THIN  550
 #define BATTERY_CAPACITY_DEFAULT_THICK 850 /* the 160 GB of 2007 */
+/* Battery Capacity's range, as the iPod Video's and the photo's
+   (ipodvideo.h) */
 #define BATTERY_CAPACITY_MIN     300 /* min. capacity selectable */
-#define BATTERY_CAPACITY_MAX     3000 /* max. capacity selectable */
-#define BATTERY_CAPACITY_INC      10 /* capacity increment */
+#define BATTERY_CAPACITY_MAX     5000 /* max. capacity selectable */
+#define BATTERY_CAPACITY_INC      50 /* capacity increment */
 
 
 #define CONFIG_BATTERY_MEASURE VOLTAGE_MEASURE

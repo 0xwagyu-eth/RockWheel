@@ -491,44 +491,69 @@ static int voltage_to_battery_level(int millivolts)
  * that are hidden so; a real fall catches up (LEVEL_CATCH_GAP). Below
  * LEVEL_HONEST % as measured it follows at once, honest before the
  * power-off.
- * On a power input it is the measurement, rising too. Unplugged after a
- * finished charge it holds full (LEVEL_FULL_TICKS), which defers the
- * relaxation after the charge to the hold's end; unplugged before, it
- * follows the measurement down, which the charge current no longer raises,
- * though not under the level shown as the input came, until the filter has
- * settled (LEVEL_SETTLE samples), then as above.
+ * On a power input it rises a percent at most each level_rise_ticks(), so
+ * that the voltage the charge current lifts (150 mV on the Video) shows as
+ * the charge comes rather than at once, and is under 100 % until the charger
+ * has reported the end (LEVEL_DONE_TICKS); it falls there only while the
+ * measurement is more than the catch's gap below it (LEVEL_CATCH_GAP, under
+ * LEVEL_STEP_MIN_ABOVE % LEVEL_CATCH_GAP_KNEE), a use the input doesn't
+ * cover, a percent each level_step_ticks(). Unplugged after a finished
+ * charge it holds full (LEVEL_FULL_TICKS), which defers the relaxation after
+ * the charge to the hold's end; unplugged before, it follows the measurement
+ * down, which the charge current no longer raises, though not under the
+ * level shown as the input came, until the filter has settled (LEVEL_SETTLE
+ * samples), then as above.
  * At boot it is at once the level a clean shutdown kept
  * (battery_level_restore()), checked against the measurement once the
  * filter, begun from one reading the boot's offset raised, has settled;
- * without one the measurement's until then, so that a reading the boot's
- * load pressed down isn't held for good. */
+ * without one, or on a power input, the measurement's until then, so that a
+ * reading the boot's load pressed down isn't held for good. */
 #define LEVEL_HONEST  10 /* % */
 /* the settled measurement this many % above the level kept at boot: the
    battery was charged elsewhere (Apple's firmware); below it, used there.
    The measurement's then */
 #define LEVEL_KEPT_OFF 20
-/* Full after a charge: unplugged once the charge had finished (the
-   measurement 100 % on the power input, as it is only when not charging), it
-   shows 100 % and then falls by the use battery_current() estimates (the
-   time left's figure; asleep, SLEEP_CURRENT_UA's), not by the voltage, whose
-   relaxation and the table's top would take 5 % off in minutes; never under
-   the measurement. For LEVEL_FULL_TICKS, or until the measurement stays more
-   than LEVEL_FULL_DRAIN % below the estimate for level_step_ticks(), a real
-   fast use, or is under LEVEL_HONEST %; then on as above. */
+/* Full after a charge: unplugged once the charge had finished
+   (LEVEL_DONE_TICKS), it shows 100 % and then falls by the use
+   battery_current() estimates (the time left's figure; asleep,
+   SLEEP_CURRENT_UA's), not by the voltage, whose relaxation and the table's
+   top would take 5 % off in minutes; never under the measurement. For
+   LEVEL_FULL_TICKS, or until the measurement stays more than
+   LEVEL_FULL_DRAIN % below the estimate for level_step_ticks(), a real fast
+   use, or is under LEVEL_HONEST %; then on as above. */
 #define LEVEL_FULL_TICKS (60 * 60 * HZ)
 #define LEVEL_FULL_DRAIN 10 /* % */
+/* The charge finished: on the power input, not charging all along this
+   long, and the measurement 100 % (as it is only when not charging). Not a
+   moment of it: a cable pulled during a step's sleep, as the step reads the
+   input before the sleep and the charger after it, or a charger letting go
+   as the power goes, would turn a charge left at 99 % into an hour of the
+   full hold */
+#define LEVEL_DONE_TICKS (60 * HZ)
+/* On the power input the level shown rises a percent at most each time this
+   current would charge one of Battery Capacity: more than the chargers give
+   (the Video's about 280 mA from USB as measured, the classic's 330 to 340
+   that its RPROG resistor sets, as power-6g.c says), so that, for a capacity
+   set at the cell's size, it doesn't fall behind a real charge */
+#define LEVEL_RISE_MA 500
 
 int battery_level_kept = -1;
 static int level_kept = -1;   /* battery_level_restore()'s, for level_hold() */
 static bool level_held;       /* the hold begun: restored, settled or powered */
 static bool level_below;      /* the measurement below the level shown (or
-                                 the full hold's bound)... */
+                                 the full hold's bound; on the power input,
+                                 more than the catch's gap below)... */
 static long level_below_tick; /* ...since */
 static int level_check = -1;  /* the level restored, to check once settled */
 static bool level_powered;    /* on a power input at the last step */
 static bool level_charged;    /* the charge finished then */
-static int level_at_plug;     /* shown as the input came; 0 before the hold
-                                 began, at boot */
+static bool level_idle;       /* on the input, not charging... */
+static long level_idle_tick;  /* ...since */
+static bool level_rising;     /* on the input, the measurement above the
+                                 level shown... */
+static long level_rise_tick;  /* ...since, or since its last rise */
+static int level_at_plug;     /* shown as the input came; -1 before the
+                                 hold began, at boot */
 static int level_gap_first = -1; /* the gap as it passed LEVEL_CATCH_GAP */
 static bool level_catch;      /* a real fall caught up with... */
 static int level_catch_low;   /* ...its lowest measurement, */
@@ -659,25 +684,93 @@ static bool level_full_step(int measured, int *estimate)
     return true;
 }
 
+/* a percent of Battery Capacity at LEVEL_RISE_MA, in ticks */
+static long level_rise_ticks(void)
+{
+    return (long)battery_capacity * 36 * HZ / LEVEL_RISE_MA;
+}
+
+/* on the power input, the charge not finished: the level to show, under
+   100 % */
+static int level_charging(int measured)
+{
+    const long now = current_tick;
+    /* plugged before the hold began, at boot: the measurement's until the
+       filter has settled, as on battery */
+    if (level_at_plug < 0 && level_samples < LEVEL_SETTLE)
+    {
+        level_rising = level_below = false;
+        return MIN(measured, 99);
+    }
+    int shown = MIN(percent_now, 99);
+    const int gap = shown - measured;
+    if (gap < 0 && shown < 99)
+    {
+        level_below = false;
+        if (!level_rising)
+        {
+            level_rising = true;
+            level_rise_tick = now;
+        }
+        else if (now - level_rise_tick >= level_rise_ticks())
+        {
+            shown++;
+            level_rise_tick = now;
+        }
+        return shown;
+    }
+    level_rising = false;
+    if (gap <= (measured < LEVEL_STEP_MIN_ABOVE ? LEVEL_CATCH_GAP_KNEE
+                                                : LEVEL_CATCH_GAP))
+        level_below = false;
+    else if (!level_below)
+    {
+        level_below = true;
+        level_below_tick = now;
+    }
+    else if (now - level_below_tick >= level_step_ticks(measured))
+    {
+        shown--;
+        level_below_tick = now;
+    }
+    return shown;
+}
+
 /* the level to show, from the measured one and the one shown */
 static int level_hold(int measured)
 {
     if (power_input_present())
     {
+        const long now = current_tick;
         if (!level_powered)
-            level_at_plug = level_held ? percent_now : 0;
+        {
+            level_at_plug = level_held ? percent_now : -1;
+            level_below = level_idle = level_rising = false;
+        }
         level_held = level_powered = true;
-        level_below = level_follow = level_full = false;
+        level_follow = level_full = false;
         level_catch = false;
         level_gap_first = -1;
         level_kept = level_check = -1;
-        /* finished: 100 % only when it no longer charges, the charge table
-           stopping at 99; still through a top-off after it, but a fall on
-           the input takes it back */
-        level_charged = measured >= 100
-                        || (level_charged && charging_state()
-                            && measured >= 98);
-        return measured;
+        if (charging_state())
+            level_idle = false;
+        else if (!level_idle)
+        {
+            level_idle = true;
+            level_idle_tick = now;
+        }
+        /* finished: the charger's end held LEVEL_DONE_TICKS; still through
+           a top-off after it, and the step that pulls the cable, but a fall
+           on the input takes it back */
+        level_charged = (level_idle && measured >= 100
+                         && now - level_idle_tick >= LEVEL_DONE_TICKS)
+                        || (level_charged && measured >= 98);
+        if (level_charged)
+        {
+            level_below = level_rising = false;
+            return measured;
+        }
+        return level_charging(measured);
     }
     if (level_powered)
     {
