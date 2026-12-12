@@ -250,10 +250,12 @@ void smart_making_begin_as(const char *words, const char *line);
    would draw the theme's skin over the menu's pane */
 bool smart_making_shown(void);
 /* After smart_count_songs(), from what it read, while that is kept: the
-   decades the library's music has years in, bit n for the one from
-   SMART_DECADE_FIRST + 10 n; 0 once it's gone */
+   years the library's music has, of the SMART_YEARS from
+   SMART_DECADE_FIRST: bit n % 32 of years[n / 32] for the year
+   SMART_DECADE_FIRST + n; all 0 once it's gone */
 #define SMART_DECADE_FIRST 1800
-uint32_t smart_decades(void);
+#define SMART_YEARS        320
+void smart_years(uint32_t years[SMART_YEARS / 32]);
 /* After smart_count_songs(), while what it read is kept: the genre table, if
    there is one, and the scratch its calls take (genres.h), the values of a
    split too; false without it, or once that's gone. Valid until the next

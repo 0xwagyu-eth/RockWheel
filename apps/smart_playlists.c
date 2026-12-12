@@ -2851,20 +2851,23 @@ bool smart_rows_masks(char *buf, size_t size, const char *const *lines,
     return true;
 }
 
-uint32_t smart_decades(void)
+void smart_years(uint32_t years[SMART_YEARS / 32])
 {
-    uint32_t decades = 0;
+    memset(years, 0, SMART_YEARS / 32 * sizeof(*years));
     if (!counted_there())
-        return 0;
+        return;
     for (int i = 0; i < sp.count; i++)
     {
         if (sp.entries[i].kind != 0x01)
             continue;
         const long year = tagcache_get_numeric_ram(sp.entries[i].idx, tag_year);
-        if (year >= SMART_DECADE_FIRST && year < SMART_DECADE_FIRST + 320)
-            decades |= 1u << ((year - SMART_DECADE_FIRST) / 10);
+        if (year >= SMART_DECADE_FIRST
+            && year < SMART_DECADE_FIRST + SMART_YEARS)
+        {
+            const int n = year - SMART_DECADE_FIRST;
+            years[n / 32] |= 1u << (n % 32);
+        }
     }
-    return decades;
 }
 
 bool smart_genre_table(const struct genre_table **table,

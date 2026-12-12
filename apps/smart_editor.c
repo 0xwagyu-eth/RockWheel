@@ -73,10 +73,29 @@ static const int order_names[ORDERS] = {
 /* the plays a song has: from and to, PLAYS_ON for none above */
 #define PLAYS_ON LONG_MAX
 
+/* years= as the editor has it: Decades' and Years', two rules of one
+   condition, a song met by either (the owner, 2026-12-09). A decade, as
+   "2010-2019", is Decades'; any other value Years', a range as its single
+   years but for the whole decades in it, which are Decades': "1985-2003"
+   is 1985 to 1989, the 1990s and 2000 to 2003, as the editor shows no
+   range (the owner) */
+#define YEAR_LAST    9999
+#define YEAR_WORDS   (YEAR_LAST / 32 + 1)
+#define DECADE_WORDS (YEAR_LAST / 10 / 32 + 1)
+
+struct years_set {
+    uint32_t year[YEAR_WORDS];      /* bit y: the year y */
+    uint32_t decade[DECADE_WORDS];  /* bit d: the decade from 10 d */
+};
+
 struct ed {
     struct names genre, family, artist;
+    /* years= as the file had it, or as a list made it anew; and its years
+       as the editor has them (years_expand()) */
     int years;
     int16_t year_from[VALUES], year_to[VALUES];
+    struct years_set set;
+    struct years_set scratch;   /* a list's, as it would make them */
     long added;                 /* days, 0 for any */
     uint8_t stars;              /* bit n for n stars, bit 0 for none; 0 any */
     bool plays;
@@ -411,14 +430,125 @@ static void line_read(char *line)
 
 /** values as the rows show them **/
 
+/* the years, Decades' and Years' (struct years_set) */
+static bool bit(const uint32_t *bits, int n)
+{
+    return bits[n / 32] & 1u << (n % 32);
+}
+
+static void bit_set(uint32_t *bits, int n)
+{
+    bits[n / 32] |= 1u << (n % 32);
+}
+
+/* the first bit from n on, -1 for none */
+static int bit_next(const uint32_t *bits, int words, int n)
+{
+    for (int w = n / 32; w < words; w++, n = w * 32)
+    {
+        const uint32_t left = bits[w] & (~0u << (n % 32));
+        if (left)
+            return w * 32 + __builtin_ctz(left);
+    }
+    return -1;
+}
+
+static int bits_count(const uint32_t *bits, int words)
+{
+    int n = 0;
+    for (int w = 0; w < words; w++)
+        n += __builtin_popcount(bits[w]);
+    return n;
+}
+
+/* a value of years= , from and to, into the set */
+static void years_add(struct years_set *s, int from, int to)
+{
+    for (int y = from; y <= to; )
+    {
+        if (y % 10 == 0 && y + 9 <= to)
+        {
+            bit_set(s->decade, y / 10);
+            y += 10;
+        }
+        else
+            bit_set(s->year, y++);
+    }
+}
+
+/* ed's set, of its years= */
+static void years_expand(void)
+{
+    memset(&ed->set, 0, sizeof(ed->set));
+    for (int i = 0; i < ed->years; i++)
+        years_add(&ed->set, ed->year_from[i], ed->year_to[i]);
+}
+
+/* whether a year is of the set, by itself or by its decade */
+static bool years_in(const struct years_set *s, int y)
+{
+    return bit(s->year, y) || bit(s->decade, y / 10);
+}
+
+/* years= of a set, into from and to: each decade and year a value, as
+   many as the editor takes (VALUES); more only of an older file's ranges,
+   then each run of years one value, as its ranges were: false if even
+   those are more */
+static bool years_write(const struct years_set *s, int16_t *from,
+                        int16_t *to, int *count)
+{
+    int n = 0;
+    if (bits_count(s->year, YEAR_WORDS) + bits_count(s->decade, DECADE_WORDS)
+        <= VALUES)
+    {
+        for (int y = 1; y <= YEAR_LAST; y++)
+        {
+            if (y % 10 == 0 && bit(s->decade, y / 10))
+            {
+                from[n] = y;
+                to[n++] = y + 9;
+            }
+            if (bit(s->year, y))
+            {
+                from[n] = y;
+                to[n++] = y;
+            }
+        }
+    }
+    else
+    {
+        for (int y = 1; y <= YEAR_LAST; y++)
+        {
+            if (!years_in(s, y))
+                continue;
+            if (n == VALUES)
+                return false;
+            from[n] = y;
+            while (y < YEAR_LAST && years_in(s, y + 1))
+                y++;
+            to[n++] = y;
+        }
+    }
+    *count = n;
+    return true;
+}
+
+/* Decades' row's values, Years', or all of them */
+enum { OF_ALL, OF_DECADES, OF_YEARS };
+
+static int years_count(int of)
+{
+    return (of != OF_YEARS ? bits_count(ed->set.decade, DECADE_WORDS) : 0)
+           + (of != OF_DECADES ? bits_count(ed->set.year, YEAR_WORDS) : 0);
+}
+
+/* a row's of Decades' or Years': a decade, or a year */
 static const char *decade_text(int from, int to, char *buf, size_t size)
 {
     if (from == to)
         snprintf(buf, size, "%d", from);
-    else if (from % 10 == 0 && to == from + 9)
-        snprintf(buf, size, str(LANG_SMART_DECADE), from);
     else
-        snprintf(buf, size, "%d-%d", from, to);
+        snprintf(buf, size, str(LANG_SMART_DECADE), from);
     return buf;
 }
 
@@ -522,14 +652,20 @@ static void join(struct joined *j, const char *s)
     j->chars += sep + chars;
 }
 
+/* whether a count's phrase is a label before it, "Gwiazdki: %d" */
+static bool count_label(const char *phrase)
+{
+    const char *d = strstr(phrase, "%d");
+    return d && !strcmp(d, "%d") && d > phrase
+           && (d[-1] == ':' || (d[-1] == ' ' && d - phrase >= 2
+                                && d[-2] == ':'));
+}
+
 /* A count in its phrase: one that is a label before it, "Gwiazdki: %d",
    once for the counts after it in that phrase, "Gwiazdki: 2, 3" */
 static void join_count(struct joined *j, const char *phrase, int n)
 {
-    const char *d = strstr(phrase, "%d");
-    const bool label = d && !strcmp(d, "%d") && d > phrase
-                       && (d[-1] == ':' || (d[-1] == ' ' && d - phrase >= 2
-                                            && d[-2] == ':'));
+    const bool label = count_label(phrase);
     char one[64];
     if (label && j->label && !strcmp(j->label, phrase))
         snprintf(one, sizeof(one), "%d", n);
@@ -564,20 +700,49 @@ static const char *artist_value(char *buf, size_t size, bool bare)
     return buf;
 }
 
-static const char *years_value(char *buf, size_t size, bool bare)
+/* Decades' or Years' value, or for a name all the years: with none, Any
+   while the other row has none either, else None, as Any would read as any
+   year (the owner, 2026-12-09) */
+static const char *years_value(char *buf, size_t size, bool bare, int of)
 {
-    if (!ed->years)
-        return str(LANG_SMART_VALUE_ANY_YEARS);
+    if (!years_count(of))
+    {
+        if (of != OF_ALL
+            && years_count(of == OF_DECADES ? OF_YEARS : OF_DECADES))
+            return str(of == OF_DECADES ? LANG_SMART_VALUE_NONE_DECADES
+                                        : LANG_SMART_VALUE_NONE_YEARS);
+        return str(of == OF_DECADES ? LANG_SMART_VALUE_ANY_DECADES
+                                    : LANG_SMART_VALUE_ANY_YEARS);
+    }
     struct joined j = { .buf = buf, .size = size, .bare = bare };
     buf[0] = '\0';
     char one[32];
-    for (int i = 0; i < ed->years; i++)
+    /* by their first year, a decade before a year of its own; but all of
+       them, where a decade is a label, "Évtized: 1990", the years first,
+       as a year after the label would read as a decade: "2001, Évtized:
+       1990, 2000". For a name, the years after another as one,
+       "1985-1987, 1990s, 2001", so that what it has room for says more */
+    const bool label = of == OF_ALL && count_label(str(LANG_SMART_DECADE));
+    int d = of != OF_YEARS ? bit_next(ed->set.decade, DECADE_WORDS, 0) : -1;
+    int y = of != OF_DECADES ? bit_next(ed->set.year, YEAR_WORDS, 0) : -1;
+    while ((d >= 0 || y >= 0) && !j.cut)
     {
-        const int from = ed->year_from[i], to = ed->year_to[i];
-        if (from % 10 == 0 && to == from + 9)
-            join_count(&j, str(LANG_SMART_DECADE), from);
+        if (d >= 0 && (y < 0 || (!label && 10 * d <= y)))
+        {
+            join_count(&j, str(LANG_SMART_DECADE), 10 * d);
+            d = bit_next(ed->set.decade, DECADE_WORDS, d + 1);
+            continue;
+        }
+        int last = y;
+        while (of == OF_ALL && last < YEAR_LAST
+               && bit(ed->set.year, last + 1))
+            last++;
+        if (last > y)
+            snprintf(one, sizeof(one), "%d-%d", y, last);
         else
-            join(&j, decade_text(from, to, one, sizeof(one)));
+            snprintf(one, sizeof(one), "%d", y);
+        join(&j, one);
+        y = bit_next(ed->set.year, YEAR_WORDS, last + 1);
     }
     return buf;
 }
@@ -634,8 +799,8 @@ struct row {
 
 /* in the editor's order of rows (E_GENRE...) */
 enum {
-    PICK_GENRE, PICK_ARTIST, PICK_YEARS, PICK_ADDED, PICK_RATING, PICK_PLAYS,
-    PICK_LIMIT, PICK_ORDER,
+    PICK_GENRE, PICK_ARTIST, PICK_DECADES, PICK_YEARS, PICK_ADDED,
+    PICK_RATING, PICK_PLAYS, PICK_LIMIT, PICK_ORDER,
 };
 
 static struct {
@@ -645,13 +810,52 @@ static struct {
     char *names_end;            /* the pool, from the room's end down */
     char *names_low;
     int title;
+    bool any;                   /* the Any row chosen: set by every list's,
+                                   read by Decades' and Years' alone, whose
+                                   Any Year clears both (pick_kept()) */
 } pick;
+
+/* Decades' or Years' list, of years= */
+static bool pick_years(void)
+{
+    return pick.kind == PICK_DECADES || pick.kind == PICK_YEARS;
+}
 
 /* On and Off for several values; else one, with a check mark */
 static bool pick_several(void)
 {
     return pick.kind == PICK_GENRE || pick.kind == PICK_ARTIST
-           || pick.kind == PICK_YEARS || pick.kind == PICK_RATING;
+           || pick_years() || pick.kind == PICK_RATING;
+}
+
+/* the values of years= the other of Decades' and Years' lists has, kept as
+   this one closes: none once Any Year was chosen in it, every year */
+static int pick_kept(void)
+{
+    if (!pick_years() || pick.any)
+        return 0;
+    return years_count(pick.kind == PICK_DECADES ? OF_YEARS : OF_DECADES);
+}
+
+/* the years Decades' or Years' list would give now, into ed's scratch:
+   its values On, and the other list's kept (pick_kept()) */
+static struct years_set *pick_set(void)
+{
+    struct years_set *s = &ed->scratch;
+    const bool decades = pick.kind == PICK_DECADES;
+    memset(s, 0, sizeof(*s));
+    if (!pick.any && decades)
+        memcpy(s->year, ed->set.year, sizeof(s->year));
+    else if (!pick.any)
+        memcpy(s->decade, ed->set.decade, sizeof(s->decade));
+    for (int i = 0; i < pick.count; i++)
+    {
+        const struct row *r = &pick.rows[i];
+        if (r->on && r->kind == ROW_VALUE)
+            bit_set(decades ? s->decade : s->year,
+                    decades ? r->from / 10 : r->from);
+    }
+    return s;
 }
 
 static struct row *row_add(int kind, const char *name, size_t len)
@@ -858,47 +1062,34 @@ static void artist_rows(void)
                           || name_chosen(&ed->artist, pick.rows[i].name);
 }
 
-/* Years': Any Year, the decades the library has, and the years chosen
-   that aren't one, each by its first year */
+/* Decades' and Years': Any Year, which clears both; then by their first
+   year the decades the library has, or its years, and those of the row
+   chosen, of ed's set, that it hasn't: rows for some thousand at most, as
+   an older file's widest ranges give, which the room holds */
 static void years_rows(void)
 {
+    const bool decades = pick.kind == PICK_DECADES;
+    const int step = decades ? 10 : 1;
+    const uint32_t *chosen = decades ? ed->set.decade : ed->set.year;
+    uint32_t has[SMART_YEARS / 32];
+    smart_years(has);
     row_add(ROW_ANY, NULL, 0);
-    const uint32_t decades = smart_decades();
-    for (int d = 0; d < 32; d++)
+    for (int n = 1; n * step <= YEAR_LAST; n++)
     {
-        if (!(decades & 1u << d))
-            continue;
-        struct row *r = row_add(ROW_VALUE, NULL, 0);
+        const int from = n * step;
+        bool in = false;
+        for (int y = from; y < from + step; y++)
+        {
+            const int k = y - SMART_DECADE_FIRST;
+            in = in || (k >= 0 && k < SMART_YEARS && bit(has, k));
+        }
+        const bool on = bit(chosen, n);
+        struct row *r = in || on ? row_add(ROW_VALUE, NULL, 0) : NULL;
         if (r)
         {
-            r->from = SMART_DECADE_FIRST + 10 * d;
-            r->to = r->from + 9;
-        }
-    }
-    for (int i = 0; i < ed->years; i++)
-    {
-        int k = 1;
-        while (k < pick.count && (pick.rows[k].from != ed->year_from[i]
-                                  || pick.rows[k].to != ed->year_to[i]))
-            k++;
-        struct row *r = k < pick.count ? &pick.rows[k]
-                        : row_add(ROW_VALUE, NULL, 0);
-        if (r)
-        {
-            r->from = ed->year_from[i];
-            r->to = ed->year_to[i];
-            r->on = true;
-        }
-    }
-    /* by their first year */
-    for (int i = 2; i < pick.count; i++)
-    {
-        for (int j = i; j > 1 && pick.rows[j - 1].from > pick.rows[j].from;
-             j--)
-        {
-            const struct row t = pick.rows[j];
-            pick.rows[j] = pick.rows[j - 1];
-            pick.rows[j - 1] = t;
+            r->from = from;
+            r->to = from + step - 1;
+            r->on = on;
         }
     }
 }
@@ -984,6 +1175,7 @@ static const char *row_text(const struct row *r, char *buf, size_t size)
             return family_text(r->name, buf, size);
         case PICK_ARTIST:
             return str(LANG_SMART_ANY_ARTIST);
+        case PICK_DECADES:
         case PICK_YEARS:
             if (r->kind == ROW_ANY)
                 return str(LANG_SMART_ANY_YEAR);
@@ -1007,6 +1199,8 @@ static const char *row_text(const struct row *r, char *buf, size_t size)
     }
 }
 
+/* Any's On: none of the list on; Any Year's, none of the other list's
+   either */
 static bool pick_any_on(void)
 {
     for (int i = 0; i < pick.count; i++)
@@ -1014,7 +1208,7 @@ static bool pick_any_on(void)
         if (pick.rows[i].on && pick.rows[i].kind != ROW_ANY)
             return false;
     }
-    return true;
+    return !pick_kept();
 }
 
 static const char *pick_name(int item, void *data, char *buf, size_t size)
@@ -1081,10 +1275,7 @@ static size_t pick_bytes(int kind, const char *key)
         const struct row *r = &pick.rows[i];
         if (!r->on || r->kind != kind)
             continue;
-        if (pick.kind == PICK_YEARS && r->from != r->to)
-            bytes += snprintf(num, sizeof(num), "%d-%d", (int)r->from,
-                              (int)r->to);
-        else if (pick.kind == PICK_YEARS || pick.kind == PICK_RATING)
+        if (pick.kind == PICK_RATING)
             bytes += snprintf(num, sizeof(num), "%d", (int)r->from);
         else
         {
@@ -1108,6 +1299,7 @@ static bool pick_fits(void)
     struct names none = { .count = 0 };
     struct names *g = &ed->genre, *f = &ed->family, *a = &ed->artist;
     const int years = ed->years;
+    int16_t year_from[VALUES], year_to[VALUES];
     const uint8_t stars = ed->stars;
     size_t part;
     switch (pick.kind)
@@ -1121,9 +1313,21 @@ static bool pick_fits(void)
             a = &none;
             part = pick_bytes(ROW_VALUE, "artist=");
             break;
+        case PICK_DECADES:
         case PICK_YEARS:
-            ed->years = 0;
-            part = pick_bytes(ROW_VALUE, "years=");
+            /* years= as the list would write it (pick_take()), in the
+               rest, and then as it was */
+            memcpy(year_from, ed->year_from, sizeof(year_from));
+            memcpy(year_to, ed->year_to, sizeof(year_to));
+            if (!years_write(pick_set(), ed->year_from, ed->year_to,
+                             &ed->years))
+            {
+                memcpy(ed->year_from, year_from, sizeof(year_from));
+                memcpy(ed->year_to, year_to, sizeof(year_to));
+                ed->years = years;
+                return false;
+            }
+            part = 0;
             break;
         default:
             ed->stars = 0;
@@ -1131,6 +1335,11 @@ static bool pick_fits(void)
             break;
     }
     const bool made = line_make_of(ed->line, sizeof(ed->line), g, f, a);
+    if (pick_years())
+    {
+        memcpy(ed->year_from, year_from, sizeof(year_from));
+        memcpy(ed->year_to, year_to, sizeof(year_to));
+    }
     ed->years = years;
     ed->stars = stars;
     const size_t rest = strlen(ed->line);
@@ -1164,21 +1373,39 @@ static int pick_action(int action, struct gui_synclist *lists)
     struct row *r = &pick.rows[item];
     if (r->kind == ROW_ANY)
     {
+        /* every value Off; in Decades' or Years', Any Year, the other
+           list's values too, as it says (pick.any) */
         for (int i = 0; i < pick.count; i++)
             pick.rows[i].on = false;
+        pick.any = true;
         return ACTION_REDRAW;
     }
     if (!r->on)
     {
         /* as many as the format takes, all the conditions in a line of its
-           size: else Done couldn't write them */
+           size: else Done couldn't write them. Decades' and Years' share
+           years= , the other's values kept counted */
         const int n = pick_on(r->kind);
         r->on = true;
-        const bool fits = n < VALUES && pick_fits();
+        const bool fits = n + pick_kept() < VALUES && pick_fits();
         r->on = false;
         if (!fits)
         {
             splashf(HZ, str(LANG_SMART_VALUES_MAX), MIN(n, VALUES));
+            return ACTION_REDRAW;
+        }
+    }
+    else if (pick_years())
+    {
+        /* Off: more years than the editor takes are an older file's
+           ranges', written as runs of years (years_write()), which one
+           more gap could make more than the format takes */
+        r->on = false;
+        const bool fits = pick_fits();
+        r->on = true;
+        if (!fits)
+        {
+            splashf(HZ, str(LANG_SMART_VALUES_MAX), VALUES);
             return ACTION_REDRAW;
         }
     }
@@ -1239,17 +1466,25 @@ static void pick_take(void)
         case PICK_ARTIST:
             names_again(pick.kind);
             break;
+        case PICK_DECADES:
         case PICK_YEARS:
-            ed->years = 0;
-            for (int i = 0; i < pick.count && ed->years < VALUES; i++)
+        {
+            /* as it was if the years are, the line as the file had it,
+               ranges and all; else written anew (years_write()), which a
+               change the list let through fits */
+            const struct years_set *now = pick_set();
+            int16_t from[VALUES], to[VALUES];
+            int n;
+            if (memcmp(now, &ed->set, sizeof(*now))
+                && years_write(now, from, to, &n))
             {
-                if (pick.rows[i].on && pick.rows[i].kind == ROW_VALUE)
-                {
-                    ed->year_from[ed->years] = pick.rows[i].from;
-                    ed->year_to[ed->years++] = pick.rows[i].to;
-                }
+                memcpy(ed->year_from, from, sizeof(from));
+                memcpy(ed->year_to, to, sizeof(to));
+                ed->years = n;
+                years_expand();
             }
             break;
+        }
         case PICK_RATING:
             ed->stars = 0;
             for (int i = 0; i < pick.count; i++)
@@ -1288,9 +1523,9 @@ static bool pick_one(int item)
 }
 
 static const int row_titles[] = {
-    LANG_ID3_GENRE, LANG_ID3_ARTIST, LANG_SMART_YEARS, LANG_SMART_DATE_ADDED,
-    LANG_SMART_RATING, LANG_SMART_PLAYS, LANG_SMART_LIMIT,
-    LANG_SMART_SELECTED_BY,
+    LANG_ID3_GENRE, LANG_ID3_ARTIST, LANG_SMART_DECADES, LANG_SMART_YEARS,
+    LANG_SMART_DATE_ADDED, LANG_SMART_RATING, LANG_SMART_PLAYS,
+    LANG_SMART_LIMIT, LANG_SMART_SELECTED_BY,
 };
 
 /* The list of a condition's values: 1 if done, -1 for USB */
@@ -1304,6 +1539,7 @@ static int pick_show(int kind)
     {
         case PICK_GENRE:  genre_rows(); break;
         case PICK_ARTIST: artist_rows(); break;
+        case PICK_DECADES:
         case PICK_YEARS:  years_rows(); break;
         case PICK_RATING: rating_rows(); break;
         case PICK_ADDED:  one_rows(added, ARRAYLEN(added), ed->added); break;
@@ -1342,8 +1578,8 @@ static int pick_show(int kind)
 /** the editor **/
 
 enum {
-    E_COUNT, E_GENRE, E_ARTIST, E_YEARS, E_ADDED, E_RATING, E_PLAYS, E_LIMIT,
-    E_ORDER, E_MIX, E_DONE,
+    E_COUNT, E_GENRE, E_ARTIST, E_DECADES, E_YEARS, E_ADDED, E_RATING,
+    E_PLAYS, E_LIMIT, E_ORDER, E_MIX, E_DONE,
 };
 
 static const char *ed_title;
@@ -1379,7 +1615,12 @@ static const char *ed_name(int item, void *data, char *buf, size_t size)
         }
         case E_GENRE:  v = genre_value(value, sizeof(value), false); break;
         case E_ARTIST: v = artist_value(value, sizeof(value), false); break;
-        case E_YEARS:  v = years_value(value, sizeof(value), false); break;
+        case E_DECADES:
+            v = years_value(value, sizeof(value), false, OF_DECADES);
+            break;
+        case E_YEARS:
+            v = years_value(value, sizeof(value), false, OF_YEARS);
+            break;
         case E_ADDED:  v = added_text(ed->added, value, sizeof(value)); break;
         case E_RATING: v = rating_value(value, sizeof(value), false); break;
         case E_PLAYS:
@@ -1438,17 +1679,18 @@ static const char *value_fit(const char *value, bool several, int font,
 }
 
 /* whether a row's value is other than its condition's default: Any, Off,
-   Limit's None and Selected By's Random, which are grey, the others drawn
-   as a set value (set_value_colour() in menu.c; the owner, 2026-12-09).
-   The defaults are the ones the rows' value and text functions show:
-   a default changed there must change here too */
+   Limit's None, Decades' or Years' None and Selected By's Random, which are
+   grey, the others drawn as a set value (set_value_colour() in menu.c; the
+   owner, 2026-12-09). The defaults are the ones the rows' value and text
+   functions show: a default changed there must change here too */
 static bool ed_changed(int row)
 {
     switch (row)
     {
         case E_GENRE:  return ed->genre.count || ed->family.count;
         case E_ARTIST: return ed->artist.count;
-        case E_YEARS:  return ed->years;
+        case E_DECADES: return years_count(OF_DECADES);
+        case E_YEARS:  return years_count(OF_YEARS);
         case E_ADDED:  return ed->added;
         case E_RATING: return ed->stars;
         case E_PLAYS:  return ed->plays;
@@ -1494,7 +1736,8 @@ static void ed_draw_row(struct list_putlineinfo_t *info)
     char value[MAX_PATH], line[MAX_PATH];
     const char *fit = value_w > room ?
         value_fit(tab + 1, row == E_GENRE || row == E_ARTIST
-                           || row == E_YEARS || row == E_RATING,
+                           || row == E_DECADES || row == E_YEARS
+                           || row == E_RATING,
                   value_font, room, value, sizeof(value)) : NULL;
     if (!fit)
     {
@@ -1614,8 +1857,8 @@ static void name_make(char *name, size_t size)
         parts[n++] = genre_value(g, sizeof(g), true);
     if (ed->artist.count)
         parts[n++] = artist_value(a, sizeof(a), true);
-    if (ed->years)
-        parts[n++] = years_value(y, sizeof(y), true);
+    if (years_count(OF_ALL))
+        parts[n++] = years_value(y, sizeof(y), true, OF_ALL);
     if (!n && ed->stars)
         parts[n++] = rating_value(g, sizeof(g), true);
     for (int i = 0; i < n; i++)
@@ -1704,6 +1947,7 @@ int smart_editor_edit(const char *file)
     strmemccpy(ed->was, ed->pick_buf, sizeof(ed->was));
     strmemccpy(ed->line, ed->was, sizeof(ed->line));
     line_read(ed->line);
+    years_expand();
     /* its name, without .m3u8 */
     static char title[MAX_PATH];
     const char *base = strrchr(file, '/');

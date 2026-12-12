@@ -26243,7 +26243,7 @@
 </phrase>
 <phrase>
   id: LANG_SMART_YEARS
-  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of the years a song is of, by its decades, and the title of its list
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of the single years a song is of, as '2001', and the title of its list; a song of a year chosen here or of a decade chosen in Decades (LANG_SMART_DECADES) matches
   user: core
   <source>
     *: "Years"
@@ -26355,7 +26355,7 @@
 </phrase>
 <phrase>
   id: LANG_SMART_VALUE_ANY_YEARS
-  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Years (LANG_SMART_YEARS), any year; agrees with that word
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Years (LANG_SMART_YEARS), while Decades has none either, any year; agrees with that word
   user: core
   <source>
     *: "Any"
@@ -26439,7 +26439,7 @@
 </phrase>
 <phrase>
   id: LANG_SMART_ANY_YEAR
-  desc: the first row of a condition's list of values in the smart playlist editor, On when none of the values below is chosen: of Years
+  desc: the first row of a condition's list of values in the smart playlist editor, On when none of the values below is chosen: of Decades and of Years, On while neither has a value, and choosing it clears both
   user: core
   <source>
     *: "Any Year"
@@ -26481,7 +26481,7 @@
 </phrase>
 <phrase>
   id: LANG_SMART_DECADE
-  desc: a decade of years, %d its first year, as '2010s': a row of Years' list in the smart playlist editor, and its value
+  desc: a decade of years, %d its first year, as '2010s': a row of Decades' list in the smart playlist editor, and its value
   user: core
   <source>
     *: "%ds"
@@ -28717,6 +28717,62 @@
   </source>
   <dest>
     *: "이 폴더"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_DECADES
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: the row of the decades a song is of, as '2010s', and the title of its list; a song of a decade chosen here or of a year chosen in Years (LANG_SMART_YEARS) matches
+  user: core
+  <source>
+    *: "Decades"
+  </source>
+  <dest>
+    *: "연대"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_ANY_DECADES
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end, when the condition is not set: beside Decades (LANG_SMART_DECADES), while Years has none either, any year; agrees with that word
+  user: core
+  <source>
+    *: "Any"
+  </source>
+  <dest>
+    *: "모두"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_NONE_DECADES
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end: beside Decades (LANG_SMART_DECADES) while it has no decade chosen and Years has a year, so that the playlist has those years alone: no decade; agrees with that word, as LANG_SMART_VALUE_ANY_DECADES does
+  user: core
+  <source>
+    *: "None"
+  </source>
+  <dest>
+    *: "없음"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_VALUE_NONE_YEARS
+  desc: in the smart playlist editor (Playlists > Unsynced > New Smart Playlist, or Edit Conditions), the screen laid out as Settings: a row's value at its right end: beside Years (LANG_SMART_YEARS) while it has no year chosen and Decades has a decade, so that the playlist has those decades alone: no year; agrees with that word, as LANG_SMART_VALUE_ANY_YEARS does
+  user: core
+  <source>
+    *: "None"
+  </source>
+  <dest>
+    *: "없음"
   </dest>
   <voice>
     *: ""
