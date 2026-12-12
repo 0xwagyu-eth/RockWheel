@@ -66,6 +66,7 @@
 #include "quickscreen.h"
 #include "shortcuts.h"
 #include "statusbar-skinned.h"
+#include "gui/control_center.h"
 
 #include "icons.h"
 
@@ -143,6 +144,9 @@ extern const struct menu_item_ex main_menu_, settings_stereo, settings_playback,
 static bool menu_shows_values(const struct menu_item_ex *menu)
 {
     return menu_wide() || menu == &main_menu_ || menu == &ipod_keyclick_menu
+#ifdef HAVE_CONTROL_CENTER
+           || control_center_menu(menu)
+#endif
            || menu == &night_menu || menu == &appearance_menu
            || menu == &theme_folder
            || menu == &settings_stereo || menu == &settings_playback
@@ -212,9 +216,6 @@ static const struct {
     { &global_settings.theme_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.classic_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.tinted_background, LANG_HINT_TINTED_BACKGROUND },
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-    { &global_settings.brightness_shortcut, LANG_HINT_BRIGHTNESS_SHORTCUT },
-#endif
 #ifdef HAVE_BACKLIGHT
     { &global_settings.wake_screen, LANG_HINT_WAKE_SCREEN },
 #ifdef HAVE_LCD_SLEEP_SETTING
@@ -879,6 +880,12 @@ static bool menu_of_settings(const struct gui_synclist *list)
 
 unsigned menu_value_colour(const struct gui_synclist *list)
 {
+#ifdef HAVE_CONTROL_CENTER
+    /* on Classic (7G)'s ground, light */
+    unsigned light;
+    if (control_center_list_light(list, &light))
+        return light;
+#endif
     return menu_of_settings(list) ? ui_theme_settings_value() : VALUE_COLOUR;
 }
 
@@ -1279,6 +1286,12 @@ static void draw_value_line(struct list_putlineinfo_t *info,
                                : ui_theme_settings_value())
                    : setting && bar ? (unsigned)info->linedes->text_color
                    : ui_colour(UI_COLOUR_VALUE_SELECTED);
+#ifdef HAVE_CONTROL_CENTER
+        /* on Classic (7G)'s ground on the Control Center's page 2, light */
+        unsigned light;
+        if (!inked && control_center_list_light(info->list, &light))
+            end.colour = light;
+#endif
     }
     end.text = value;
 
@@ -1637,7 +1650,12 @@ static const struct menu_item_ex *tree_root;
 
 bool menu_in_settings(void)
 {
-    return tree_root == &main_menu_;
+    return tree_root == &main_menu_
+#ifdef HAVE_CONTROL_CENTER
+        /* the Control Center's page 2, whose rows are Settings' */
+        || control_center_menu(tree_root)
+#endif
+        ;
 }
 
 /* The screens a row of the menu over Now Playing opens over it, as Chapters,
@@ -1650,6 +1668,51 @@ static int now_playing_away;
 void menu_now_playing_away(bool away)
 {
     now_playing_away += away ? 1 : -1;
+}
+
+#ifdef HAVE_CONTROL_CENTER
+static struct {
+    struct menu_item_ex *submenus_menu;
+    uint16_t subitems[MAX_MENU_SUBITEMS];
+    int subitems_count;
+    const struct menu_item_ex *tree_root;
+    int now_playing_away;
+    enum menu_panel selected_panel;
+    bool root_requested;
+} kept_state;
+
+void menu_state_save(void)
+{
+    kept_state.submenus_menu = current_submenus_menu;
+    memcpy(kept_state.subitems, current_subitems,
+           current_subitems_count * sizeof(current_subitems[0]));
+    kept_state.subitems_count = current_subitems_count;
+    kept_state.tree_root = tree_root;
+    kept_state.now_playing_away = now_playing_away;
+    kept_state.selected_panel = selected_panel;
+    kept_state.root_requested = root_requested;
+    tree_root = NULL;
+    now_playing_away = 0;
+    selected_panel = MENU_PANEL_NONE;
+    root_requested = false;
+}
+
+void menu_state_restore(void)
+{
+    current_submenus_menu = kept_state.submenus_menu;
+    memcpy(current_subitems, kept_state.subitems,
+           kept_state.subitems_count * sizeof(current_subitems[0]));
+    current_subitems_count = kept_state.subitems_count;
+    tree_root = kept_state.tree_root;
+    now_playing_away = kept_state.now_playing_away;
+    selected_panel = kept_state.selected_panel;
+    root_requested = kept_state.root_requested;
+}
+#endif
+
+int menu_selected_row(struct gui_synclist *lists)
+{
+    return get_menu_selection(gui_synclist_get_sel_pos(lists), lists->data);
 }
 
 bool menu_in_now_playing(void)
@@ -1709,6 +1772,9 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
 static void panel_before_draw(struct gui_synclist *lists)
 {
     static bool drawing;
+#ifdef HAVE_CONTROL_CENTER
+    control_center_before_draw(lists);
+#endif
     if (drawing)
         return;
     const struct menu_item_ex *menu = lists->data;
@@ -1899,6 +1965,18 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                 else
                     type = -1;
 
+#ifdef HAVE_CONTROL_CENTER
+                /* in Settings, its rows' Add to Control Center or Remove;
+                   its list made again after that menu, whose rows its were */
+                if (type != -1 && tree_root == &main_menu_
+                    && control_center_settings_context(temp))
+                {
+                    init_menu_lists(menu, &lists, selected, false, vps,
+                                    buf, sizeof buf);
+                    redraw_lists = true;
+                }
+                else
+#endif
                 if ((type == MT_SETTING_W_TEXT || type == MT_SETTING)
                     && !menu_shows_values(menu))
                 {

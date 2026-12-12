@@ -1052,6 +1052,7 @@ static const struct plugin_api rockbox_api = {
     classic7g_photos_bar,
 #endif
     photos_panel_slides,
+    get_action_busy,
 };
 
 static int plugin_buffer_handle;

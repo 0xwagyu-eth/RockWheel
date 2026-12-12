@@ -274,17 +274,8 @@ enum {
     WPS_MENU_COVER_FLOW,
     WPS_MENU_GO_TO_ARTIST,
     WPS_MENU_GO_TO_ALBUM,
-    WPS_MENU_SHUFFLE,
-    WPS_MENU_REPEAT,
     WPS_MENU_CURRENT_PLAYLIST,
     WPS_MENU_ON_THE_GO,
-    WPS_MENU_VOLUME_LIMIT,
-    WPS_MENU_EQ,
-    WPS_MENU_SOUND_CHECK,
-    WPS_MENU_BRIGHTNESS,
-    WPS_MENU_COVER_COLOURS,
-    WPS_MENU_DARK_THEME,
-    WPS_MENU_NIGHT_MODE,
     WPS_MENU_ROWS
 };
 
@@ -1282,12 +1273,6 @@ struct user_settings
        NIGHT_SHIFT_STEP; NIGHT_SHIFT_OFF (0) at first, Settings > Display's
        night_shift then in effect (night_mode.h) */
     int night_night_shift;
-#endif
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-    /* Settings > Brightness Shortcut: Select and Menu pressed together open
-       the brightness strip over the screen (brightness_strip.h); off at
-       first */
-    bool brightness_shortcut;
 #endif
 #ifdef HAVE_PITCHCONTROL
     /* Settings > Playback > Pitch, and Now Playing's view of it: how fast

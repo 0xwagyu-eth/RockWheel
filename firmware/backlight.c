@@ -1441,7 +1441,7 @@ bool is_remote_backlight_on(bool ignore_always_off)
 
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
 /* Only the last level set matters. The wheel sets it step by step (the
-   brightness strip and slider, Night Mode's brightness) and posts ONs for
+   Control Center and the slider, Night Mode's brightness) and posts ONs for
    its packets in between: BR ON BR ON... The ONs fold at the tail
    (backlight_post_on()), but a BR for each step would still fill the queue
    in one long stall of the backlight thread, and the full queue drops its

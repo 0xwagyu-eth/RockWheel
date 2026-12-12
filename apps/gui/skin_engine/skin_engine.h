@@ -66,8 +66,8 @@ int skin_volume_share(void);
    the bar stands. Of another width than its picture, the picture's ends at
    its ends: narrower, each half of it is that end of the picture; wider, the
    picture's middle column fills the room between. False, nothing drawn, if
-   Now Playing has no bar (Dieter's volume is a knob): the brightness strip
-   and slider (brightness_strip.c), Volume Limit's screen (volume_limit.c) */
+   Now Playing has no bar (Dieter's volume is a knob): the brightness slider
+   (brightness_strip.c), Volume Limit's screen (volume_limit.c) */
 bool skin_volume_bar_draw(int x, int y, int width, int rows, int fill);
 /* the rows of that bar, its picture's height; 0 for none */
 int skin_volume_bar_rows(int width);

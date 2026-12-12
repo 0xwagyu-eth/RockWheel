@@ -57,26 +57,9 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
 
-/* The strip's places, as the 2.2.0 mockups have them (sheet 10): where the
-   mini player is to dock, a hairline over it; the bar in the middle, the
-   theme's bar (volume_limit.h), Now Playing's own on the Video, as wide as
-   the photo's; the suns so far from it. The slider screen is laid out as
-   Volume Limit's (slider_draw()) */
-#ifdef UI_220X176
-#define STRIP_ROWS 20
-#else
-#define STRIP_ROWS 36
-#endif
-#define BAR_WIDTH  THEME_BAR_WIDTH
-#define STRIP_TOP  (LCD_HEIGHT - STRIP_ROWS)
-#define BAR_X      ((LCD_WIDTH - BAR_WIDTH) / 2)
-#define SMALL_GAP  9   /* from the small sun's right to the bar */
-#define LARGE_GAP  10  /* from the bar's end to the large sun */
 /* a bar's body: a taller bar has its reflection under it, as Classic's
    (PB.bmp's rows 14-22) */
 #define BODY_ROWS  14
-/* it goes so long after the last turn, or the last button up */
-#define CLOSE_TICKS (2 * HZ)
 
 /* a toward b by pct; the parts signed, as b's may be the smaller */
 static unsigned mix(unsigned a, unsigned b, int pct)
@@ -98,20 +81,6 @@ static int bar_fill(int width)
 {
     return (global_settings.brightness * width + MAX_BRIGHTNESS_SETTING / 2)
            / MAX_BRIGHTNESS_SETTING;
-}
-
-/* the strip's bar's rows */
-static int bar_rows(void)
-{
-    return theme_bar_rows(BAR_WIDTH);
-}
-
-/* The strip's bar from y, the theme's (theme_bar_draw()), with the
-   brightness's fill; Classic's hairline holds its light track on the
-   status line's grey */
-static void draw_bar(int y, int rows)
-{
-    theme_bar_draw(BAR_X, y, BAR_WIDTH, rows, bar_fill(BAR_WIDTH));
 }
 
 /* a sun with its top at y, its colour from top to foot: Classic's the
@@ -136,70 +105,6 @@ static void draw_sun(const unsigned char *alpha, int size, int x, int y)
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* both, beside the strip's bar from y, rows high: in the middle of its
-   height */
-static void draw_suns(int y, int rows)
-{
-    const int small = BRIGHTNESS_SUN_SMALL, large = BRIGHTNESS_SUN_LARGE;
-    draw_sun(brightness_sun_small_alpha, small, BAR_X - SMALL_GAP - small,
-             (2 * y + rows - 1 - small) / 2);
-    draw_sun(brightness_sun_large_alpha, large, BAR_X + BAR_WIDTH + LARGE_GAP,
-             (2 * y + rows - 1 - large) / 2);
-}
-
-/* The strip's ground, from the row over it, its hairline, to the foot. In
-   Classic the status line's own, as its skin's backdrop has it, drawn out
-   to the strip's height, its hairline on top. In another theme, without
-   that backdrop, or under a status skin or a backdrop not Classic's own
-   (one picked in the file browser), the theme's band grey (a group's bar,
-   UI_COLOUR_GROUP_BAR) under a hairline a little toward the text's colour */
-static void draw_ground(void)
-{
-    const fb_data *backdrop = classic() && ui_theme_status_own() ?
-                              skin_status_backdrop() : NULL;
-    const int status = ui_theme_status_rows();
-    if (backdrop)
-    {
-        /* a dither of 8 columns, from a place of it no glyph is over */
-        const fb_data *line = backdrop + (status - 1) * LCD_WIDTH + 100;
-        for (int x = 0; x < LCD_WIDTH; x++)
-            *FBADDR(x, STRIP_TOP - 1) = line[x & 7];
-        for (int i = 0; i < STRIP_ROWS; i++)
-        {
-            const int r = MIN(status - 2, i * (status - 1) / (STRIP_ROWS - 1));
-            line = backdrop + r * LCD_WIDTH + 100;
-            fb_data *dst = FBADDR(0, STRIP_TOP + i);
-            for (int x = 0; x < LCD_WIDTH; x++)
-                dst[x] = line[x & 7];
-        }
-        return;
-    }
-    const unsigned ground = ui_colour(UI_COLOUR_GROUP_BAR);
-    lcd_set_drawmode(DRMODE_SOLID);
-    lcd_set_foreground(mix(ground, ui_colour(UI_COLOUR_TEXT), 15));
-    lcd_hline(0, LCD_WIDTH - 1, STRIP_TOP - 1);
-    lcd_set_foreground(ground);
-    lcd_fillrect(0, STRIP_TOP, LCD_WIDTH, STRIP_ROWS);
-}
-
-/* the strip whole, in the framebuffer and on the display; the screen's
-   viewport's colours as they were */
-static void strip_draw(void)
-{
-    const unsigned fg = lcd_get_foreground();
-    const int rows = bar_rows();
-    const int y = STRIP_TOP + (STRIP_ROWS - rows) / 2;
-    /* for no scrolling line's step under it to go out over it (the slide's
-       reason, transition_run()) */
-    lcd_update_wait();
-    draw_ground();
-    draw_bar(y, rows);
-    draw_suns(y, rows);
-    lcd_set_foreground(fg);
-    lcd_set_drawmode(DRMODE_SOLID);
-    lcd_update_rect(0, STRIP_TOP - 1, LCD_WIDTH, STRIP_ROWS + 1);
-}
-
 /* a step of the wheel: the brightness at once */
 static bool step(int steps)
 {
@@ -209,172 +114,6 @@ static bool step(int steps)
         return false;
     global_settings.brightness = value;
     backlight_set_brightness(value);
-    return true;
-}
-
-/* the click wheel's buttons held, not its turns */
-static int buttons_down(void)
-{
-    return button_status() & ~(BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD);
-}
-
-/* a remote's volume button: it closes the strip and sets the volume */
-static bool remote_volume(int keys)
-{
-#if defined(BUTTON_RC_VOL_UP) && defined(BUTTON_RC_VOL_DOWN)
-    return keys == BUTTON_RC_VOL_UP || keys == BUTTON_RC_VOL_DOWN;
-#else
-    (void)keys;
-    return false;
-#endif
-}
-
-/* the clicker's click for a press or a step that changed the brightness,
-   as a list's, which doesn't click past its end */
-static void click(int button)
-{
-    keyclick_click(true, button);
-}
-
-/* a system event, which closes the strip and goes on to the caller */
-static bool system_event(int button)
-{
-    return button != BUTTON_REDRAW && (button & (SYS_EVENT | BUTTON_MULTIMEDIA));
-}
-
-int brightness_strip_run(int held, int *pass)
-{
-    *pass = BUTTON_NONE;
-    fb_data *keep = transition_spare();
-    if (!keep)
-        return ACTION_NONE;
-    /* a list's rule for its clicks, set for the list's own wheel, isn't
-       the strip's */
-    keyclick_set_callback(NULL, NULL);
-    if (held)
-        click(held);
-    const int top = STRIP_TOP - 1, rows = STRIP_ROWS + 1;
-    /* the pane's cover, a frame on its way to the display from the COP */
-    menu_cover_wait();
-    struct viewport *last = lcd_set_viewport(NULL);
-    for (int r = 0; r < rows; r++)
-        memcpy(keep + r * LCD_WIDTH, FBADDR(0, top + r), LCD_WIDTH * sizeof(fb_data));
-    lcd_own_updates(true);
-#ifdef HAVE_WHEEL_ACCELERATION
-    /* a step of the wheel a step of the brightness, as in Now Playing too */
-    button_wheel_fine(false);
-#endif
-    const int old = global_settings.brightness;
-    strip_draw();
-
-    int ret = ACTION_NONE;
-    bool dirty = false, redraw = false;
-    long due = current_tick + CLOSE_TICKS;
-    while (true)
-    {
-        if (dirty && button_queue_empty())
-        {
-            strip_draw();
-            dirty = false;
-        }
-        /* held, the time counts from when it's let go */
-        if (held & buttons_down())
-            due = current_tick + CLOSE_TICKS;
-        const long wait = due - current_tick;
-        if (wait <= 0)
-            break;
-        const int button = button_get_w_tmo(MAX(MIN(wait, HZ / 10), 1));
-        if (button == BUTTON_NONE)
-            continue;
-        if (button == BUTTON_REDRAW)
-        {
-            redraw = true;
-            continue;
-        }
-        if (system_event(button))
-        {
-            ret = button;
-            break;
-        }
-        const int keys = button & ~(BUTTON_REL | BUTTON_REPEAT);
-        if (keys & (BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD))
-        {
-            const int steps = wheel_event_steps(button_get_data());
-            if (step(keys & BUTTON_SCROLL_FWD ? steps : -steps))
-            {
-                click(button);
-                dirty = true;
-            }
-            due = current_tick + CLOSE_TICKS;
-            continue;
-        }
-        /* the opening buttons' repeats and releases, and any release */
-        if (button & (BUTTON_REL | BUTTON_REPEAT))
-        {
-            if (button & BUTTON_REL)
-                held &= ~keys;
-            continue;
-        }
-        /* a press closes it and does nothing else; a remote's volume, with
-           the strip's own buttons up, goes on to set the volume */
-        if (remote_volume(keys) && !(held & buttons_down()))
-            *pass = button;
-        else
-            click(button);
-        break;
-    }
-
-    /* the rows under it as they were */
-    for (int r = 0; r < rows; r++)
-        memcpy(FBADDR(0, top + r), keep + r * LCD_WIDTH, LCD_WIDTH * sizeof(fb_data));
-    lcd_update_rect(0, top, LCD_WIDTH, rows);
-    /* what other threads drew meanwhile, as a scrolling line's steps */
-    if (lcd_own_updates(false))
-        lcd_update();
-    lcd_set_viewport(last);
-    if (global_settings.brightness != old)
-        settings_save();
-
-    /* the remote's volume press, taken by get_action() as it came: its
-       repeats and its release after it as ever */
-    if (*pass != BUTTON_NONE)
-        return ret;
-    /* the buttons still down let go before anything else is read: their
-       repeats and releases, and the closing press's, go nowhere */
-    while (ret == ACTION_NONE && (buttons_down() || !button_queue_empty()))
-    {
-        const int button = buttons_down() ? button_get_w_tmo(HZ / 10)
-                                          : button_get(false);
-        if (button == BUTTON_REDRAW)
-            redraw = true;
-        else if (system_event(button))
-            ret = button;
-    }
-    /* a brightness the screen may show, as Settings' row its number: drawn
-       again, whole, as it was but for that */
-    if (ret == ACTION_NONE && (redraw || global_settings.brightness != old))
-        ret = ACTION_REDRAW;
-    return ret;
-}
-
-static long asked_at;
-static bool asked;
-
-void brightness_strip_ask(void)
-{
-    asked = true;
-    asked_at = current_tick;
-}
-
-bool brightness_strip_due(bool wps)
-{
-    if (!asked)
-        return false;
-    if (TIME_AFTER(current_tick, asked_at + CLOSE_TICKS))
-        asked = false;
-    if (!asked || !wps)
-        return false;
-    asked = false;
     return true;
 }
 

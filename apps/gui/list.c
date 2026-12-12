@@ -33,6 +33,7 @@
 #include "menu.h"
 #include "screen_access.h"
 #include "list.h"
+#include "control_center.h"
 #include "skin_engine/menu_cover.h"
 #include "scrollbar.h"
 #include "lang.h"
@@ -93,6 +94,11 @@ static void list_init_viewports(struct gui_synclist *list)
 
 int list_hint_band(struct gui_synclist *list, enum screen_type screen)
 {
+#ifdef HAVE_CONTROL_CENTER
+    /* the Control Center's page dots under page 2's rows, in their place */
+    if (screen == SCREEN_MAIN && control_center_list_band(list))
+        return control_center_list_band(list);
+#endif
     if (!list->callback_get_hint || screen != SCREEN_MAIN)
         return 0;
     /* in a list of rows of two lines (the iPod photo's Settings), the
@@ -1158,6 +1164,11 @@ static void hint_wait(const struct gui_synclist *lists, int was)
     hint_due = current_tick + HINT_DELAY;
 }
 
+void gui_synclist_skin_redraw_off(void)
+{
+    current_lists = NULL;
+}
+
 static void _lists_uiviewport_update_callback(unsigned short id,
                                               void *data, void *userdata)
 {
@@ -1171,6 +1182,13 @@ static void _lists_uiviewport_update_callback(unsigned short id,
 
 bool gui_list_skip_track(int action)
 {
+#ifdef HAVE_CONTROL_CENTER
+    /* its pages', and nothing in the screens it opens: taken, no song
+       skipped */
+    if (control_center_shows()
+        && (action == ACTION_LIST_SKIPPREV || action == ACTION_LIST_SKIPNEXT))
+        return true;
+#endif
     switch (action)
     {
         case ACTION_LIST_SKIPPREV:

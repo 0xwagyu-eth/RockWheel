@@ -269,6 +269,9 @@ const char *tagtree_entry_initial(struct tree_context *c, int row, char *buf,
 int *tagtree_sort_setting(struct tree_context *c);
 const char *tagtree_sort_value(struct tree_context *c);
 void tagtree_sort_by_chosen(struct tree_context *c, int value);
+/* the row selected, found again as the list is next loaded (tagtree_load()),
+   its rows maybe others: the same album, song or show */
+void tagtree_keep_row(struct tree_context *c);
 /* the row opens a list: not a song */
 bool tagtree_row_has_children(struct tree_context *c, int row);
 /* The bars of groups among the list's songs, which aren't its entries: how

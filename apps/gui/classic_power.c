@@ -1202,8 +1202,8 @@ void classic_full_draw(const char *name, int name_font, int name_x, int level,
 #define C5G_WORDS_GAP  14   /* from the disc's foot to the words' cell */
 #define C5G_TRACK_GAP  10   /* from the words' cells to the bar */
 #define C5G_CAPS_FOOT  17
-/* the bar the theme's (theme_bar_draw()), as wide as the brightness
-   strip's, in a hairline: its rows and the hairline's two */
+/* the bar the theme's (theme_bar_draw()), THEME_BAR_WIDTH wide, in a
+   hairline: its rows and the hairline's two */
 #define C5G_TRACK_W    THEME_BAR_WIDTH
 #define C5G_TRACK_X    ((LCD_WIDTH - C5G_TRACK_W) / 2)
 #define C5G_TRACK_ROWS (theme_bar_rows(C5G_TRACK_W) + 2)

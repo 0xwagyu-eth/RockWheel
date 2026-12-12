@@ -748,6 +748,10 @@ static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 static int skin_bar_rows;
 static pix_t *skin_bar;
 static int skin_bar_drawn = -1;
+/* the bar perhaps in colours changed meanwhile, as the Control Center
+   closes (ACTION_REDRAW): drawn again as it is next drawn in the screen's
+   framebuffer, the last drawn shown till then */
+static bool skin_bar_stale;
 /* what the title bar shows: the battery, the charger, the music; and in a
    skin's bar the battery's percent too, Hold, Night Mode and the clock's
    minute */
@@ -787,7 +791,8 @@ static int stock_bar_state(void)
 static int stock_bar_shown = -1;
 static bool stock_bar_changed(void)
 {
-    return stock_motion && stock_bar_state() != stock_bar_shown;
+    return stock_motion
+           && (stock_bar_state() != stock_bar_shown || skin_bar_stale);
 }
 #else
 #define skin_bar_rows 0
@@ -1166,7 +1171,7 @@ static bool progress_cancel(int step, int count, char *msg)
     const struct text_message prompt = {
             (const char*[]) {"Quit?", "Progress will be lost"}, 2};
 
-    int action = rb->get_action(CONTEXT_STD,TIMEOUT_NOBLOCK);
+    int action = rb->get_action_busy(CONTEXT_STD,TIMEOUT_NOBLOCK);
 #ifdef ITUNESDB_HAVE_ART
     if (preparing && (action == SYS_USB_CONNECTED || action == SYS_POWEROFF
                       || action == SYS_REBOOT))
@@ -8120,6 +8125,7 @@ static bool init(void)
     /* the theme's own bar's rows, its memory taken below */
     skin_bar = NULL;
     skin_bar_drawn = -1;
+    skin_bar_stale = false;
 #ifdef PF_STOCK_BAR_ART
     skin_bar_rows = stock_motion && !stock_card_theme()
                     ? rb->sb_skin_title_bar(NULL, NULL, 0) : 0;
@@ -9286,11 +9292,15 @@ static int pictureflow_main(void)
                        drawn there, not while the COP shows it: the last
                        drawn meanwhile, and none before the first */
                     const int state = stock_bar_state();
-                    if (state != skin_bar_drawn && buffer == LCD_BUF
+                    if ((state != skin_bar_drawn || skin_bar_stale)
+                        && buffer == LCD_BUF
                         && rb->sb_skin_title_bar(rb->str(LANG_COVER_FLOW),
                                                  skin_bar, skin_bar_rows)
                            == skin_bar_rows)
+                    {
                         skin_bar_drawn = state;
+                        skin_bar_stale = false;
+                    }
                     stock_bar_shown = skin_bar_drawn;
                     bar_rows = skin_bar_drawn >= 0 ? skin_bar_rows : 0;
                     rb->memcpy(buffer, skin_bar,
@@ -9703,6 +9713,13 @@ static int pictureflow_main(void)
 #endif
             }
             break;
+#ifdef PF_STOCK_BAR
+        case ACTION_REDRAW:
+            /* the Control Center gone, which may have changed the theme's
+               colours: the skin's bar drawn again, in them */
+            skin_bar_stale = skin_bar_rows > 0;
+            break;
+#endif
         default:
             exit_on_usb(button);
             break;

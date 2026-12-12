@@ -12713,7 +12713,7 @@
 </phrase>
 <phrase>
   id: LANG_SHUFFLE_ITEM
-  desc: shuffle with its value after it, in the menu over Now Playing where a line is short
+  desc: Shuffle (LANG_SHUFFLE) in fewer letters, on Control Center's Shuffle tile, over its value, where Shuffle doesn't fit
   user: core
   <source>
     *: "Shuffle"
@@ -21467,36 +21467,30 @@
 </phrase>
 <phrase>
   id: LANG_BRIGHTNESS_SHORTCUT
-  desc: in Settings, under Display, the row after Brightness, Off or On: with it on, Select and Menu pressed together open a strip at the foot of any screen whose wheel sets the brightness; short, as Off or On goes beside it on the same row
+  desc: deprecated
   user: core
   <source>
-    *: none
-    backlight_brightness: "Brightness Shortcut"
+    *: ""
   </source>
   <dest>
-    *: none
-    backlight_brightness: "Distira-lasterbidea"
+    *: ""
   </dest>
   <voice>
-    *: none
-    backlight_brightness: ""
+    *: ""
   </voice>
 </phrase>
 <phrase>
   id: LANG_HINT_BRIGHTNESS_SHORTCUT
-  desc: the hint in the band under Settings while Brightness Shortcut is selected, in three lines at most: Select and Menu, the iPod buttons, keep their names
+  desc: deprecated
   user: core
   <source>
-    *: none
-    backlight_brightness: "Press Select and Menu together to set the brightness from any screen."
+    *: ""
   </source>
   <dest>
-    *: none
-    backlight_brightness: "Sakatu Select eta Menu batera distira edozein pantailatan doitzeko."
+    *: ""
   </dest>
   <voice>
-    *: none
-    backlight_brightness: ""
+    *: ""
   </voice>
 </phrase>
 <phrase>
@@ -21669,7 +21663,7 @@
 </phrase>
 <phrase>
   id: LANG_VOLUME_LIMIT_PROMPT
-  desc: Volume Limit's screen, in bold over the volume bar in two or three lines: turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_HINT_BRIGHTNESS_SHORTCUT does; choosing the volume is the language's own verb, so that Select isn't said twice
+  desc: Volume Limit's screen, in bold over the volume bar in two or three lines: turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_CONTROL_CENTER_EMPTY does; choosing the volume is the language's own verb, so that Select isn't said twice
   user: core
   <source>
     *: "Choose a new maximum volume and press Select to continue."
@@ -21907,7 +21901,7 @@
 </phrase>
 <phrase>
   id: LANG_BRIGHTNESS_PROMPT
-  desc: Settings > Brightness, in bold over the brightness bar as Volume Limit's text is over its bar, in at most three lines: turning the wheel sets the brightness at once, and Select (the centre button) leaves with it set. Name the button Select in Latin letters, as LANG_HINT_BRIGHTNESS_SHORTCUT does
+  desc: Settings > Brightness, in bold over the brightness bar as Volume Limit's text is over its bar, in at most three lines: turning the wheel sets the brightness at once, and Select (the centre button) leaves with it set. Name the button Select in Latin letters, as LANG_CONTROL_CENTER_EMPTY does
   user: core
   <source>
     *: "Choose a brightness and press Select to continue."
@@ -24939,6 +24933,76 @@
   </source>
   <dest>
     *: "Nahasketa adimendunek 8 zerrenda dituzte jada"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER
+  desc: The Control Center, which Select and Menu pressed together open over any screen: its title, and the end of LANG_ADD_TO_CONTROL_CENTER and LANG_REMOVE_FROM_CONTROL_CENTER. As the iPhone's Control Center is named in the language; short, a screen's title
+  user: core
+  <source>
+    *: "Control Center"
+  </source>
+  <dest>
+    *: "Kontrol-zentroa"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER_EMPTY
+  desc: The Control Center's second page with no settings on it, in the middle of the screen in at most four lines, on the iPod photo's too: how to put one there. Select, the iPod's centre button, keeps its name in Latin letters; Settings as LANG_SETTINGS and Add to Control Center as LANG_ADD_TO_CONTROL_CENTER have them
+  user: core
+  <source>
+    *: "No quick settings yet. In Settings, hold Select on a setting and choose Add to Control Center."
+  </source>
+  <dest>
+    *: "Oraindik ez dago ezarpen azkarrik. Aukeretan, eutsi sakatuta Select ezarpen batean eta aukeratu «Gehitu Kontrol-zentrora»."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ADD_TO_CONTROL_CENTER
+  desc: The menu held Select opens on a row of Settings: puts that setting at the end of the Control Center's second page (LANG_CONTROL_CENTER's name). A command, as LANG_ADD_TO_ON_THE_GO; whole on one row of a menu
+  user: core
+  <source>
+    *: "Add to Control Center"
+  </source>
+  <dest>
+    *: "Gehitu Kontrol-zentrora"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_REMOVE_FROM_CONTROL_CENTER
+  desc: The same menu on a row of Settings that is on the Control Center's second page already: takes it off there, the setting itself as it is. A command, as LANG_ADD_TO_CONTROL_CENTER; whole on one row of a menu
+  user: core
+  <source>
+    *: "Remove from Control Center"
+  </source>
+  <dest>
+    *: "Kendu Kontrol-zentrotik"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER_FULL
+  desc: Settings, held Select on a setting while the Control Center's second page has 16 settings already, the most it takes: said in a splash, and the setting isn't added. 16 is fixed; the Control Center as LANG_CONTROL_CENTER names it. As LANG_SMART_MIXES_FULL says Smart Mixes is full
+  user: core
+  <source>
+    *: "Control Center already has 16 settings"
+  </source>
+  <dest>
+    *: "Kontrol-zentroak 16 ezarpen ditu dagoeneko"
   </dest>
   <voice>
     *: ""

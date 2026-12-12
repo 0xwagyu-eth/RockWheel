@@ -302,52 +302,15 @@ WPS_MENU_SETTING(wps_menu_cover_flow, WPS_MENU_COVER_FLOW);
 WPS_MENU_SETTING(wps_menu_go_to_artist, WPS_MENU_GO_TO_ARTIST);
 WPS_MENU_SETTING(wps_menu_go_to_album, WPS_MENU_GO_TO_ALBUM);
 #endif
-WPS_MENU_SETTING(wps_menu_shuffle, WPS_MENU_SHUFFLE);
-WPS_MENU_SETTING(wps_menu_repeat, WPS_MENU_REPEAT);
 WPS_MENU_SETTING(wps_menu_current_playlist, WPS_MENU_CURRENT_PLAYLIST);
 WPS_MENU_SETTING(wps_menu_on_the_go, WPS_MENU_ON_THE_GO);
-WPS_MENU_SETTING(wps_menu_volume_limit, WPS_MENU_VOLUME_LIMIT);
-WPS_MENU_SETTING(wps_menu_eq, WPS_MENU_EQ);
-WPS_MENU_SETTING(wps_menu_sound_check, WPS_MENU_SOUND_CHECK);
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-WPS_MENU_SETTING(wps_menu_brightness, WPS_MENU_BRIGHTNESS);
-#endif
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-/* not in a theme that takes nothing from the cover, whose menu has no such
-   row to show */
-static int wps_menu_cover_colours_callback(int action,
-                                           const struct menu_item_ex *this_item,
-                                           struct gui_synclist *this_list)
-{
-    (void)this_item;
-    (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !ui_theme_current()->cover_colours
-        && !ui_theme_current()->cover_tone)
-        return ACTION_EXIT_MENUITEM;
-    return action;
-}
-MENUITEM_SETTING(wps_menu_cover_colours,
-                 &global_settings.wps_menu_show[WPS_MENU_COVER_COLOURS],
-                 wps_menu_cover_colours_callback);
-#endif
-WPS_MENU_SETTING(wps_menu_dark_theme, WPS_MENU_DARK_THEME);
-WPS_MENU_SETTING(wps_menu_night_mode, WPS_MENU_NIGHT_MODE);
 MAKE_MENU(wps_menu_items, ID2P(LANG_NOW_PLAYING_MENU), NULL, Icon_NOICON,
           /* in the order of the menu's own rows */
           &wps_menu_current_playlist,
 #ifdef HAVE_TAGCACHE
           &wps_menu_cover_flow, &wps_menu_go_to_artist, &wps_menu_go_to_album,
 #endif
-          &wps_menu_shuffle, &wps_menu_repeat,
-          &wps_menu_on_the_go, &wps_menu_volume_limit, &wps_menu_eq,
-          &wps_menu_sound_check,
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-          &wps_menu_brightness,
-#endif
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-          &wps_menu_cover_colours,
-#endif
-          &wps_menu_dark_theme, &wps_menu_night_mode, &wps_menu_reset_item);
+          &wps_menu_on_the_go, &wps_menu_reset_item);
 
 static int wps_menu_open(void)
 {

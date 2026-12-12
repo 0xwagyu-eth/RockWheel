@@ -619,8 +619,8 @@ bool ui_theme_classic_family(void);
    (5G); Classic (7G) is in a stock iPod classic's blue alone */
 bool ui_theme_classic_colour(void);
 /* the rows of the status line with its hairline, as the theme's backdrop
-   has them, which a group's name's bar and the brightness strip take their
-   ground from in the Classic family, and Now Playing's cover colours their
+   has them, which a group's name's bar takes its ground from in the
+   Classic family, and Now Playing's cover colours their
    status bar (cover_palette.c): UI_METRIC_STATUS_ROWS where the theme
    has it, else Classic's (UI_CLASSIC_STATUS_ROWS) */
 int ui_theme_status_rows(void);

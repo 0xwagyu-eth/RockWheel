@@ -213,6 +213,17 @@ bool menu_in_now_playing(void);
    Add to Playlist's catalogue or a hotkey's, opened (true) and closed
    (false): its own menus aren't that menu's */
 void menu_now_playing_away(bool away);
+/* The Control Center's lists, opened inside another list's get_action()
+   (control_center.c): what this file keeps of the lists open (the rows the
+   list on the screen shows, the tree, the menu over Now Playing's, the
+   panel) kept aside, and no list open, until it's given back. One at a
+   time */
+void menu_state_save(void);
+void menu_state_restore(void);
+struct gui_synclist;
+/* the item of its menu the row selected in a list of do_menu()'s is: its
+   index in the menu, its hidden rows counted */
+int menu_selected_row(struct gui_synclist *lists);
 int do_menu(const struct menu_item_ex *menu, int *start_selected,
             struct viewport parent[NB_SCREENS], bool hide_theme);
 

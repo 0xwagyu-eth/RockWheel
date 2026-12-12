@@ -181,6 +181,20 @@ struct viewport *sb_skin_peek_info_vp(enum screen_type screen)
     return &vp->vp;
 }
 
+static OFFSETTYPE(char*) kept_infovp_label, kept_oldinfovp_label;
+
+void sb_skin_keep_info_vp(void)
+{
+    kept_infovp_label = infovp_label[SCREEN_MAIN];
+    kept_oldinfovp_label = oldinfovp_label[SCREEN_MAIN];
+}
+
+void sb_skin_restore_info_vp(void)
+{
+    infovp_label[SCREEN_MAIN] = kept_infovp_label;
+    oldinfovp_label[SCREEN_MAIN] = kept_oldinfovp_label;
+}
+
 struct viewport *sb_skin_get_info_vp(enum screen_type screen)
 {
     if (sbs_loaded[screen] == false)

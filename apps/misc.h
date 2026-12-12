@@ -160,6 +160,16 @@ void usb_after_session_work(void);
    owed still; and one read */
 void usb_after_poll(void);
 void usb_after_read(void);
+/* USB sessions begun so far */
+unsigned int usb_session_count(void);
+/* A session's screen ran inside a screen's get_action(), on the Control
+   Center's page 2 (control_center.c), which gives that screen
+   SYS_USB_CONNECTED: its default_event_handler() then calls back as after
+   a session of its own and returns SYS_USB_CONNECTED, so that it leaves as
+   it would, with no USB screen again. Until its next get_action() only
+   (usb_session_inside_done()) */
+void usb_session_handled_inside(void);
+void usb_session_inside_done(void);
 bool list_stop_handler(void);
 void car_adapter_mode_init(void) INIT_ATTR;
 void validate_start_directory_init(void) INIT_ATTR;
@@ -403,6 +413,9 @@ int volume_limit_step(void);
 void volume_limit_set(int step);
 /* "73%", or Off */
 const char *format_volume_limit(char *buf, size_t buf_sz);
+/* the volume as Now Playing's %nv says it: the share of the bar it fills,
+   rounded, or a step of the table's (volume_steps) as its percentage */
+int volume_percent(void);
 /* the same for a step not set yet, as Volume Limit's triangle's */
 const char *format_volume_limit_step(char *buf, size_t buf_sz, int step);
 /* the volume up at its limit, at the limit's step of the bar: Now Playing's

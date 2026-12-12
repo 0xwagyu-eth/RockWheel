@@ -428,6 +428,12 @@ bool action_userabort(int timeout);
    the queue is half full. Any other event is read and answered as
    action_userabort() does. */
 bool action_userabort_busy(void);
+/* get_action() as a long operation looks for Menu between its steps, as a
+   copy's progress does: its action given back, a system event's too, for it
+   to answer. As within action_userabort(), the screen isn't there: no
+   Control Center, no slide, and the work after USB and the list's preload
+   wait for its end */
+int get_action_busy(int context, int timeout);
 
 /* no other code should need this apart from action.c */
 const struct button_mapping* get_context_mapping(int context);

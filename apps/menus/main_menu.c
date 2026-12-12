@@ -63,6 +63,7 @@
 #include "core_alloc.h"
 #include "file.h"
 #include "about_screen.h"
+#include "gui/control_center.h"
 
 static const struct browse_folder_info config = {ROCKBOX_DIR, SHOW_CFG};
 static int show_info(void);
@@ -82,6 +83,11 @@ static int reset_settings(void)
     char lang[sizeof(global_settings.lang_file)];
     strmemccpy(lang, global_settings.lang_file, sizeof(lang));
     settings_reset();
+#ifdef HAVE_CONTROL_CENTER
+    /* the Control Center's page 2 too: its six rows at first, written with
+       the settings below */
+    control_center_reset();
+#endif
     strmemccpy(global_settings.lang_file, lang, sizeof(global_settings.lang_file));
     /* as after a config is loaded: the default theme's names, and its tone
        or none, in place of those of the theme left */
@@ -963,11 +969,6 @@ MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
           );
 #endif
 
-/* Brightness Shortcut, right under Brightness */
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-MENUITEM_SETTING(brightness_shortcut_item, &global_settings.brightness_shortcut,
-                 NULL);
-#endif
 /* Night Shift under them, the screen warmer all the time: right above Night
    Mode, whose menu has a Night Shift of its own for the night */
 #ifdef HAVE_LCD_TINT
@@ -1007,7 +1008,7 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         &backlight_folder,
 #endif
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
-        &brightness_item, &brightness_shortcut_item,
+        &brightness_item,
 #endif
 #ifdef HAVE_LCD_TINT
         &night_shift_item,

@@ -47,10 +47,10 @@ void volume_limit_bar(const struct volume_limit_row *r, int fill);
 void volume_limit_text(const struct viewport *vp, const char *text,
                        const struct volume_limit_row *r);
 
-/* The theme's bar of a part done, one look wherever it shows: the
-   brightness strip's (brightness_strip.c), Listening History's while its
-   report is made, Classic (5G)'s Updating Library's (classic_power.c). As
-   wide as the strip has it */
+/* The theme's bar of a part done, one look wherever it shows: the Control
+   Center's page 1 (control_center.c), Listening History's while its report
+   is made, Classic (5G)'s Updating Library's (classic_power.c). The last
+   two THEME_BAR_WIDTH wide */
 #ifdef UI_220X176
 #define THEME_BAR_WIDTH 140
 #else

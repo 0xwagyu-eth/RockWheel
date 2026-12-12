@@ -257,7 +257,7 @@ void volume_limit_bar(const struct volume_limit_row *r, int fill)
     }
 }
 
-/* the theme's bar's rows where Now Playing has no bar, the strip's */
+/* the theme's bar's rows where Now Playing has no bar (Dieter's knob) */
 #define THEME_BAR_PLAIN_ROWS 8
 
 int theme_bar_rows(int width)

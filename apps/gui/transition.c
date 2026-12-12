@@ -85,6 +85,9 @@ static bool band_up;
 static bool kept;
 static int kept_edge;
 static bool close_split;
+/* both screens lent to the Control Center (transition_lend()): no slide
+   begins */
+static bool lent;
 
 /* The doors, as stock 2.0.5's Cover Flow opens from Music's menu, and in
    the themes with that Cover Flow, and on the iPod photo, any screen of the
@@ -338,7 +341,7 @@ void transition_begin(enum transition_dir dir)
     close_split = false;
     /* a plugin's menus are over a screen of its own, which it draws as it
        likes: none there */
-    if (plugin_is_running())
+    if (plugin_is_running() || lent)
         return;
 
     struct viewport *info = sb_skin_get_info_vp(SCREEN_MAIN);
@@ -378,7 +381,8 @@ static void view_begin(int top_row, bool strip, int motion)
     view_kind = 0;
     band_h = 0;
     const int kind = ui_metric(UI_METRIC_NP_SLIDE);
-    if (!kind || plugin_is_running() || top_row < 0 || top_row >= LCD_HEIGHT)
+    if (!kind || plugin_is_running() || lent || top_row < 0
+        || top_row >= LCD_HEIGHT)
         return;
 
     top = top_row;
@@ -418,7 +422,7 @@ void transition_begin_band(int y, int h, int foot, int pitch, int spread,
     transition_cancel();
     view_kind = 0;
     band_h = 0;
-    if (plugin_is_running() || y < 0 || h <= 0 || y + h >= LCD_HEIGHT
+    if (plugin_is_running() || lent || y < 0 || h <= 0 || y + h >= LCD_HEIGHT
         || foot < 0 || y + h + foot >= LCD_HEIGHT)
         return;
     /* none to see, the display asleep or its light out, as a dark Play
@@ -468,13 +472,33 @@ void transition_wait(long ticks)
 
 fb_data *transition_spare(void)
 {
-    return pending || sliding || kept ? NULL : old_pic;
+    return pending || sliding || kept || lent ? NULL : old_pic;
+}
+
+fb_data *transition_lend(fb_data **second)
+{
+    *second = NULL;
+    if (pending || sliding || lent)
+        return NULL;
+    lent = true;
+    /* old_pic keeps the screen a plugin opens over with the doors */
+    if (kept)
+        return new_pic;
+    *second = new_pic;
+    return old_pic;
+}
+
+void transition_give_back(void)
+{
+    lent = false;
 }
 
 void transition_keep(void)
 {
     transition_cancel();
     kept = false;
+    if (lent)
+        return;
     const int edge = ui_metric(UI_METRIC_PANE_LEFT);
     if (edge <= 0 || edge >= LCD_WIDTH)
         return;

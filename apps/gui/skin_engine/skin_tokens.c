@@ -1981,29 +1981,9 @@ const char *get_token_value(struct gui_wps *gwps,
                iPod, whatever the skin */
             if (!global_settings.volume_number)
                 return NULL;
-            /* as much of the bar as it fills, rounded, or a step of the table's
-               (volume_steps) as its percentage, so that a volume of 80% there
-               says 80%; then the limit, if one is set */
-            long percent = -1;
-#ifdef HAVE_PERCEPTUAL_VOLUME
-            /* by the volume's step of the bar's even ones, a step of the
-               wheel's each: as it fills the bar */
-            if (global_settings.volume_adjust_mode == VOLUME_ADJUST_PERCEPTUAL)
-            {
-                int count;
-                const int step = volume_get_step(&count);
-                percent = (step * 100L + count / 2) / MAX(count, 1);
-            }
-#endif
-            for (int i = 0; percent < 0 && i < VOLUME_STEPS; i++)
-            {
-                if (volume_steps[i] == global_status.volume)
-                    percent = 100 - 5 * i;
-            }
-            if (percent < 0)
-                percent = (to_normalized_volume(global_status.volume,
-                                                sound_min(SOUND_VOLUME),
-                                                sound_max(SOUND_VOLUME), 1000) + 5) / 10;
+            /* as much of the bar as it fills (volume_percent()); then the
+               limit, if one is set */
+            const long percent = volume_percent();
             /* "Volume: 62%"; with %nv(1) the level alone, "62%", where the
                skin prints the name itself; with %nv(2) "Volume 62%", the
                level beside the name */

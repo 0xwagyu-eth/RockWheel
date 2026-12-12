@@ -35,6 +35,15 @@ char* sb_create_from_settings(enum screen_type screen);
 void sb_skin_init(void) INIT_ATTR;
 struct viewport *sb_skin_get_info_vp(enum screen_type screen);
 struct viewport *sb_skin_peek_info_vp(enum screen_type screen);
+/* The lists' viewport the main screen's theme chose as last drawn, kept
+   before a screen over it has it drawn otherwise (the Control Center's, in
+   the whole width over the pane), and given back as that closes, the theme
+   not loaded anew meanwhile: the screen under it is drawn next in its own,
+   as before, and the theme's next drawing, choosing that one, doesn't
+   switch the theme off and on, which takes the title off
+   (sb_skin_get_info_vp()) */
+void sb_skin_keep_info_vp(void);
+void sb_skin_restore_info_vp(void);
 int sb_skin_bar_icons(enum screen_type screen, int top, int width);
 void sb_skin_update(enum screen_type screen, bool force);
 #if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE

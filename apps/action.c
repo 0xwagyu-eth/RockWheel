@@ -50,6 +50,7 @@
 #endif
 #include "transition.h"
 #include "brightness_strip.h"
+#include "control_center.h"
 #include "wps.h"
 #include "plugin.h"
 #include "playlist.h"
@@ -1175,6 +1176,11 @@ static bool dark_return_due(int context)
        context, the browsers in theirs, not the plain lists of Settings (About,
        the EQ's) nor the playlist viewer, where a song being moved was let go */
     context &= ~ALLOW_SOFTLOCK;
+#ifdef HAVE_CONTROL_CENTER
+    /* nor in the Control Center, whose menus are over another screen */
+    if (control_center_shows())
+        return false;
+#endif
     const enum current_activity activity = get_current_activity();
     const bool menus = context == CONTEXT_MAINMENU
         && (activity == ACTIVITY_MAINMENU || activity == ACTIVITY_SETTINGS);
@@ -1292,7 +1298,7 @@ static inline void remote_volume(action_cur_t *cur)
 #endif
 }
 
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+#ifdef HAVE_CONTROL_CENTER
 /* Whether the core's map of a context, or one it goes on to, has a press of
    this for an action (not for ACTION_NONE, which says it does nothing
    there), whatever the button before. Not a plugin's map, which may give
@@ -1325,23 +1331,32 @@ static bool is_action(int action)
     return action != ACTION_UNKNOWN && action != ACTION_NONE;
 }
 
-/* Select and Menu pressed together, with Settings > Brightness Shortcut on:
-   the brightness strip, as the press of the second, once it was looked up
-   as ever. Not in a game, whose buttons are all its own, nor where the
-   screen takes the two together (pluginlib's plugins quit with them), nor
-   where Select's press or Menu's acts at once, as the keyboard's, a
-   yes/no's and the clock's: the first would have acted before the second
-   came. Its press's own lookup tells, the button before; the core's maps,
-   read at each chord, tell for both. Nor as a list that loads asks whether
-   to stop (the screen isn't there yet), nor while a slide is to come, nor on
-   the Brightness slider itself. Elsewhere Select and Menu act as they are
-   let go, and the press of either alone goes on as ever, at once */
-static bool brightness_chord(const action_last_t *last, const action_cur_t *cur)
+/* Select and Menu pressed together: the Control Center, as the press of the
+   second, once it was looked up as ever. Not in a game, whose buttons are
+   all its own, nor where the screen takes the two together (pluginlib's
+   plugins quit with them), nor where Select's press or Menu's acts at once,
+   as the keyboard's, a yes/no's and the clock's: the first would have acted
+   before the second came. Its press's own lookup tells, the button before;
+   the core's maps, read at each chord, tell for both. Nor within a long
+   operation, as it looks for Menu between its steps: a list that loads
+   (action_userabort(), action_userabort_busy()), a copy's or Cover Flow's
+   progress (get_action_busy()), and the library's steps, the boot's, Updating
+   Library's and the free space's count (root_menu_playlist_ready()), whose
+   loops pass system events on. Its screen isn't there to come back to, and
+   page 2 would change settings under it. Nor while a slide is to come, nor
+   on the Brightness slider, nor in the Control Center itself. Elsewhere
+   Select and Menu act as they are let go, and the press of either alone
+   goes on as ever, at once */
+static bool control_center_chord(const action_last_t *last, const action_cur_t *cur)
 {
-    if (cur->button != (BUTTON_SELECT | BUTTON_MENU)
-        || !global_settings.brightness_shortcut || is_action(cur->action)
-        || asking_abort || transition_active() || plugin_is_game()
-        || brightness_slider_shows())
+    if (cur->button != (BUTTON_SELECT | BUTTON_MENU) || is_action(cur->action)
+        || asking_abort || !root_menu_playlist_ready()
+        || transition_active() || plugin_is_game()
+        || control_center_shows()
+#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+        || brightness_slider_shows()
+#endif
+        )
         return false;
     if ((last->button == BUTTON_SELECT || last->button == BUTTON_MENU)
         && is_action(last->action))
@@ -1350,31 +1365,21 @@ static bool brightness_chord(const action_last_t *last, const action_cur_t *cur)
         && !press_taken(cur->context, BUTTON_MENU);
 }
 
-/* a brightness changed on the strip, which a remote's volume press closed:
-   the screen drawn again at the next call, for a number it shows */
-static bool strip_redraw_owed;
-
-/* The strip, from the chord (held, its buttons) or Now Playing's menu;
-   gone, every button up: as if none had been pressed, or a remote's volume
-   press that closed it taken as it came */
-static int brightness_strip(action_last_t *last, action_cur_t *cur, int held)
+/* The Control Center, from the chord (held, its buttons); gone, every
+   button up: as if none had been pressed. Its lists read their keys with
+   get_action() inside it: the chord's press not one still held for them */
+static int control_center(action_last_t *last, action_cur_t *cur, int held)
 {
-    const int old = global_settings.brightness;
-    int pass;
-    const int ret = brightness_strip_run(held, &pass);
+    last->button = BUTTON_NONE | BUTTON_REL;
+    last->wait_for_release = false;
+    const int ret = control_center_run(held, cur->context);
     last->action = ACTION_NONE;
     last->button = BUTTON_NONE | BUTTON_REL;
     last->context = cur->context;
     last->wait_for_release = false;
     last->repeated = false;
     last->tick = current_tick;
-    if (pass == BUTTON_NONE)
-        return no_click(ret);
-    strip_redraw_owed = global_settings.brightness != old;
-    cur->button = pass;
-    action_code_lookup(last, cur);
-    remote_volume(cur);
-    return update_action_last(last, cur);
+    return no_click(ret);
 }
 #endif
 
@@ -1382,6 +1387,9 @@ static int brightness_strip(action_last_t *last, action_cur_t *cur, int held)
 
 static int get_action_worker(action_last_t *last, action_cur_t *cur)
 {
+    /* a USB session's screen that ran inside the Control Center: its
+       SYS_USB_CONNECTED read by the screen under it by now */
+    usb_session_inside_done();
     send_event(GUI_EVENT_ACTIONUPDATE, NULL);
     /* the screen is drawn, the theme's part too: from the last to it. Not when
        a list that loads asks whether to stop, which may show a splash: the
@@ -1415,22 +1423,11 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
     if (dark_return_due(cur->context))
         return no_click(ACTION_TREE_WPS);
 
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-    if (strip_redraw_owed)
-    {
-        strip_redraw_owed = false;
-        return no_click(ACTION_REDRAW);
-    }
-    /* Now Playing's menu's Brightness, as Now Playing shows again */
-    if (!asking_abort && !transition_active()
-        && brightness_strip_due((cur->context & ~ALLOW_SOFTLOCK) == CONTEXT_WPS))
-        return brightness_strip(last, cur, 0);
-#endif
-
     /* the work after USB, its event lost before a screen read it: posted
        again, for this screen to read as it would have. Not within a long
-       operation's look for Menu (action_userabort()), which would run the
-       work in the middle of it, as a playlist's songs being added */
+       operation's look for Menu (action_userabort(),
+       action_userabort_busy()), which would run the work in the middle of
+       it, as a playlist's songs being added */
     if (!asking_abort)
     {
         usb_after_poll();
@@ -1470,9 +1467,9 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
 
     do_softlock(last, cur);
 
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-    if (brightness_chord(last, cur))
-        return brightness_strip(last, cur, cur->button);
+#ifdef HAVE_CONTROL_CENTER
+    if (control_center_chord(last, cur))
+        return control_center(last, cur, cur->button);
 #endif
 
     remote_volume(cur);
@@ -1598,6 +1595,15 @@ bool action_userabort(int timeout)
     }
 
     return ret;
+}
+
+int get_action_busy(int context, int timeout)
+{
+    const bool was = asking_abort;
+    asking_abort = true;
+    const int action = get_action(context, timeout);
+    asking_abort = was;
+    return action;
 }
 
 bool action_userabort_busy(void)

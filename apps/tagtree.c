@@ -343,9 +343,10 @@ static int entries_shows;
 enum { LIST_SORT_NONE, LIST_SORT_ALBUMS, LIST_SORT_SONGS, LIST_SORT_SHOWS,
        LIST_SORT_PERSONS, LIST_SORT_ALL_SONGS };
 static int entries_sort;
-/* The row selected as the list was put in another order (Sort By): the same
-   album, song or show selected again as it's loaded in it (tagtree_load()),
-   by its seek and its album's number, or its seek alone */
+/* The row selected as the list was put in another order (Sort By), or
+   loaded again in a setting's change (tagtree_keep_row()): the same album,
+   song or show selected again as it's loaded (tagtree_load()), by its seek
+   and its album's number, or its seek alone */
 static struct {
     bool on;
     int dirlevel, table, extra;
@@ -6800,10 +6801,7 @@ static void songs_place_reset(struct tagtree_place *place)
         place->selected_item = -1;
 }
 
-/* Sort By's order chosen in the menu of a held Select: the list's setting
-   (tagtree_sort_setting()) set to it, the places in lists put in another
-   order by it forgotten; the list then loaded again by the caller */
-void tagtree_sort_by_chosen(struct tree_context *c, int value)
+void tagtree_keep_row(struct tree_context *c)
 {
     const struct tagentry *entry = c->selected_item >= c->special_entry_count
         ? tagtree_get_entry(c, c->selected_item) : NULL;
@@ -6816,6 +6814,14 @@ void tagtree_sort_by_chosen(struct tree_context *c, int value)
         sort_keep.seek = entry->extraseek;
         sort_keep.no = entry->album.no;
     }
+}
+
+/* Sort By's order chosen in the menu of a held Select: the list's setting
+   (tagtree_sort_setting()) set to it, the places in lists put in another
+   order by it forgotten; the list then loaded again by the caller */
+void tagtree_sort_by_chosen(struct tree_context *c, int value)
+{
+    tagtree_keep_row(c);
     if (entries_sort == LIST_SORT_ALL_SONGS)
     {
         global_settings.all_songs_sort = value;

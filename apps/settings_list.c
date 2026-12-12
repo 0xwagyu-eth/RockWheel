@@ -2091,9 +2091,6 @@ const struct settings_list settings[] = {
                 MIN_BRIGHTNESS_SETTING, MAX_BRIGHTNESS_SETTING, 1,
                 formatter_brightness, getlang_brightness,
                 backlight_set_brightness),
-    /* Select and Menu together: the brightness strip (brightness_strip.h) */
-    OFFON_SETTING(0, brightness_shortcut, LANG_BRIGHTNESS_SHORTCUT, false,
-                  "brightness shortcut", NULL),
 #endif
 #ifdef HAVE_LCD_TINT
     /* Settings > Display's, all the time, from its list of Off and 10 to
@@ -3436,28 +3433,10 @@ const struct settings_list settings[] = {
                   "now playing menu go to artist", NULL),
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_GO_TO_ALBUM], LANG_GO_TO_ALBUM, true,
                   "now playing menu go to album", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_SHUFFLE], LANG_SHUFFLE, true,
-                  "now playing menu shuffle", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_REPEAT], LANG_REPEAT, true,
-                  "now playing menu repeat", NULL),
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_CURRENT_PLAYLIST], LANG_UP_NEXT,
                   true, "now playing menu current playlist", NULL),
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_ON_THE_GO], LANG_ADD_TO_ON_THE_GO, true,
                   "now playing menu on-the-go", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_VOLUME_LIMIT], LANG_VOLUME_LIMIT, true,
-                  "now playing menu volume limit", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_EQ], LANG_EQUALIZER, true,
-                  "now playing menu eq", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_SOUND_CHECK], LANG_REPLAYGAIN_MODE, true,
-                  "now playing menu sound check", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_BRIGHTNESS], LANG_BRIGHTNESS, true,
-                  "now playing menu brightness", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_COVER_COLOURS], LANG_COVER_COLOURS, true,
-                  "now playing menu cover colours", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_DARK_THEME], LANG_DARK_THEME, true,
-                  "now playing menu dark theme", NULL),
-    OFFON_SETTING(0, wps_menu_show[WPS_MENU_NIGHT_MODE], LANG_NIGHT_MODE, true,
-                  "now playing menu night mode", NULL),
 #ifdef HAVE_PITCHCONTROL
     /* How fast podcasts and audiobooks play, set with Select. config.cfg keeps the
        stock iPod's slower, normal, faster; then the speeds' names up to the top. */

@@ -93,6 +93,7 @@
 #include "notification.h"
 #endif
 #include "shortcuts.h"
+#include "gui/control_center.h"
 
 #ifdef IPOD_ACCESSORY_PROTOCOL
 #include "iap.h"
@@ -528,6 +529,9 @@ static void init(void)
     filetype_init();
     playlist_init();
     shortcuts_init();
+#ifdef HAVE_CONTROL_CENTER
+    control_center_init();
+#endif
     audio_init();
 #ifdef HAVE_CAR_SETTING
     car_effects_init();
@@ -868,6 +872,9 @@ static void init(void)
     filetype_init();
 
     shortcuts_init();
+#ifdef HAVE_CONTROL_CENTER
+    control_center_init();
+#endif
 
     CHART(">audio_init");
     audio_init();

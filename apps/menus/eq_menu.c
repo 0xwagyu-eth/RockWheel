@@ -2127,7 +2127,7 @@ static char *eq_setting_name(void)
     return str(!preset ? LANG_OFF : eq_presets[preset - 1].lang_id);
 }
 
-/* in the settings list, and in the menu over Now Playing */
+/* in the settings list, and on the Control Center's page 2 */
 static char *eq_row_name(int selected_item, void *data,
                          char *buffer, size_t buffer_len)
 {
@@ -2138,10 +2138,6 @@ static char *eq_row_name(int selected_item, void *data,
     snprintf(buffer, buffer_len, "%s\t%s", str(LANG_EQUALIZER), name);
     return buffer;
 }
-
-MENUITEM_FUNCTION_DYNTEXT(ipod_eq_menu, MENU_EXITAFTERTHISMENU|MENU_FUNC_OPENS_SCREEN,
-                          eq_choose_preset, eq_row_name,
-                          NULL, NULL, lowlatency_callback, Icon_EQ);
 
 /* Play held in its lists goes on to Now Playing (eq_choose_preset()) */
 MENUITEM_FUNCTION_DYNTEXT(ipod_eq_row, MENU_FUNC_CHECK_RETVAL, eq_choose_preset,

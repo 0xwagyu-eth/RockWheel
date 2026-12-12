@@ -36,6 +36,7 @@
 #include "settings.h"
 #include "hang_text.h"
 #include "gui/classic_power.h"
+#include "gui/control_center.h"
 #ifdef HAVE_COMPOSITE_VIDEO_OUT
 #include "videoout.h"
 #endif
@@ -826,6 +827,9 @@ static void flush_config_block_callback(void)
 #ifdef LOGF_ENABLE
     else
         logf("No changes to user_settings");
+#endif
+#ifdef HAVE_CONTROL_CENTER
+    control_center_flush();
 #endif
     /* remove any outstanding status_cb and call it unconditionally */
     next_status_update_tick = current_tick - 1;

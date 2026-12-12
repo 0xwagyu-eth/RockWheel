@@ -566,6 +566,23 @@ void usb_after_read(void)
     usb_after_reposts = 0;
 }
 
+unsigned int usb_session_count(void)
+{
+    return usb_sessions;
+}
+
+static bool usb_session_inside;
+
+void usb_session_handled_inside(void)
+{
+    usb_session_inside = true;
+}
+
+void usb_session_inside_done(void)
+{
+    usb_session_inside = false;
+}
+
 /* SYS_USB_AFTER ahead of the events come since the session ended, as keys
    pressed then: the work's own waits (library_playlists_go_on()) read and
    drop them, as when it ran as the session ended */
@@ -1027,6 +1044,14 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             break;
         case SYS_USB_CONNECTED:
         {
+            /* a session whose screen came and went inside get_action() */
+            if (usb_session_inside)
+            {
+                usb_session_inside = false;
+                if (callback != NULL)
+                    callback(parameter);
+                return SYS_USB_CONNECTED;
+            }
             /* A connection already over, read only after it ended: nothing
                on this thread answered it in time (a step that reads no
                events, as the boot's wait for the dircache), and the
@@ -2057,6 +2082,29 @@ const char *format_volume_limit_step(char *buf, size_t buf_sz, int step)
 const char *format_volume_limit(char *buf, size_t buf_sz)
 {
     return format_volume_limit_step(buf, buf_sz, volume_limit_step());
+}
+
+int volume_percent(void)
+{
+#ifdef HAVE_PERCEPTUAL_VOLUME
+    /* by the volume's step of the bar's even ones, a step of the wheel's
+       each: as it fills the bar */
+    if (global_settings.volume_adjust_mode == VOLUME_ADJUST_PERCEPTUAL)
+    {
+        int count;
+        const int step = volume_get_step(&count);
+        return (step * 100L + count / 2) / MAX(count, 1);
+    }
+#endif
+    /* a step of the table's says its percentage, so that a volume of 80%
+       there says 80% */
+    for (int i = 0; i < VOLUME_STEPS; i++)
+    {
+        if (volume_steps[i] == global_status.volume)
+            return 100 - 5 * i;
+    }
+    return (to_normalized_volume(global_status.volume, sound_min(SOUND_VOLUME),
+                                 sound_max(SOUND_VOLUME), 1000) + 5) / 10;
 }
 
 bool volume_at_limit(void)

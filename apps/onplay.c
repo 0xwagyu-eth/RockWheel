@@ -38,12 +38,10 @@
 #include "tree.h"
 #include "settings.h"
 #include "settings_list.h"
-#include "gui/ui_theme.h"
 #include "playlist_viewer.h"
 #include "talk.h"
 #include "onplay.h"
 #include "transition.h"
-#include "brightness_strip.h"
 #include "root_menu.h"
 #include "filetypes.h"
 #include "fileop.h"
@@ -81,11 +79,7 @@
 #include "storage.h"
 #endif
 #include "language.h"
-#include "night_mode.h"
 #include "on_the_go.h"
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-#include "skin_engine/cover_palette.h"
-#endif
 
 static int onplay_result = ONPLAY_OK;
 static bool in_queue_submenu = false;
@@ -1576,240 +1570,6 @@ MENUITEM_FUNCTION(wps_start_mix_item, 0, ID2P(LANG_START_MIX), wps_start_mix,
                   wps_start_mix_callback, Icon_NOICON);
 #endif
 
-/* Shuffle, repeat and Sound Check, changed right here by selecting them, with the same effect
-   on what's playing as changing the settings */
-static int cycle_shuffle(void)
-{
-    const struct settings_list *setting =
-        find_setting(&global_settings.playlist_shuffle);
-
-    /* to the next mode: the setting, and the list playing with it */
-    switch (global_settings.playlist_shuffle)
-    {
-        case SHUFFLE_OFF:    global_settings.playlist_shuffle = SHUFFLE_SONGS; break;
-        case SHUFFLE_SONGS:  global_settings.playlist_shuffle = SHUFFLE_ALBUMS; break;
-        case SHUFFLE_ALBUMS: global_settings.playlist_shuffle = SHUFFLE_EXCEPT_ALBUMS; break;
-        default:             global_settings.playlist_shuffle = SHUFFLE_OFF; break;
-    }
-    if (setting)
-        setting->choice_setting->option_callback(global_settings.playlist_shuffle);
-    settings_save();
-    return 0;
-}
-
-static char *shuffle_item_name(int selected_item, void *data,
-                               char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    int value;
-    /* the mode, as Settings names it; the sign beside the music shows what
-       it does with the list playing */
-    switch (global_settings.playlist_shuffle)
-    {
-        case SHUFFLE_SONGS:         value = LANG_SONGS; break;
-        case SHUFFLE_ALBUMS:        value = LANG_ALBUMS; break;
-        case SHUFFLE_EXCEPT_ALBUMS: value = LANG_EXCEPT_ALBUMS; break;
-        default:                    value = LANG_OFF; break;
-    }
-    snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SHUFFLE), str(value));
-    return buffer;
-}
-
-static int cycle_repeat(void)
-{
-    const struct settings_list *setting =
-        find_setting(&global_settings.repeat_mode);
-
-    switch (global_settings.repeat_mode)
-    {
-        case REPEAT_OFF: global_settings.repeat_mode = REPEAT_ALL; break;
-        case REPEAT_ALL: global_settings.repeat_mode = REPEAT_ONE; break;
-        default:         global_settings.repeat_mode = REPEAT_OFF; break;
-    }
-    if (setting)
-        setting->choice_setting->option_callback(global_settings.repeat_mode);
-    settings_save();
-    return 0;
-}
-
-static char *repeat_item_name(int selected_item, void *data,
-                              char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    int value;
-    switch (global_settings.repeat_mode)
-    {
-        case REPEAT_OFF:     value = LANG_OFF; break;
-        case REPEAT_ALL:     value = LANG_ALL; break;
-        case REPEAT_ONE:     value = LANG_REPEAT_ONE; break;
-        case REPEAT_SHUFFLE: value = LANG_SHUFFLE; break;
-#ifdef AB_REPEAT_ENABLE
-        case REPEAT_AB:      value = LANG_REPEAT_AB; break;
-#endif
-        default:             value = LANG_OFF; break;
-    }
-    snprintf(buffer, buffer_len, "%s\t%s", str(LANG_REPEAT), str(value));
-    return buffer;
-}
-
-/* to Sound Check's next value, in its list's order, as Shuffle's row goes
-   through its own */
-static int cycle_sound_check(void)
-{
-    const struct settings_list *setting =
-        find_setting(&global_settings.replaygain_settings.type);
-    int *type = &global_settings.replaygain_settings.type;
-
-    switch (*type)
-    {
-        case REPLAYGAIN_OFF:   *type = REPLAYGAIN_TRACK; break;
-        case REPLAYGAIN_TRACK: *type = REPLAYGAIN_SHUFFLE; break;
-        default:               *type = REPLAYGAIN_OFF; break;
-    }
-    if (setting)
-        setting->table_setting->option_callback(*type);
-    settings_save();
-    return 0;
-}
-
-static char *sound_check_item_name(int selected_item, void *data,
-                                   char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    snprintf(buffer, buffer_len, "%s\t%s", str(LANG_REPLAYGAIN_MODE),
-             str(sound_check_lang(global_settings.replaygain_settings.type)));
-    return buffer;
-}
-
-static int wps_set_volume_limit(void)
-{
-    volume_limit_screen();
-    setvol();
-    return 0;
-}
-
-/* by a shorter name for the narrow menu: its screen has the whole one */
-static char *volume_limit_item_name(int selected_item, void *data,
-                                    char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    char value[16];
-    snprintf(buffer, buffer_len, "%s\t%s", str(LANG_VOLUME_LIMIT),
-             format_volume_limit(value, sizeof(value)));
-    return buffer;
-}
-
-MENUITEM_FUNCTION_DYNTEXT(wps_volume_limit_item,
-                          MENU_EXITAFTERTHISMENU|MENU_FUNC_OPENS_SCREEN,
-                          wps_set_volume_limit, volume_limit_item_name,
-                          NULL, NULL, NULL, Icon_NOICON);
-
-static int toggle_dark_theme(void)
-{
-    dark_theme_toggle();
-    return 0;
-}
-
-static char *dark_theme_item_name(int selected_item, void *data,
-                                  char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    snprintf(buffer, buffer_len, "%s\t%c%s", str(LANG_DARK_THEME),
-             MENU_SWITCH(global_settings.dark_theme),
-             str(global_settings.dark_theme ? LANG_ON : LANG_OFF));
-    return buffer;
-}
-
-MENUITEM_FUNCTION_DYNTEXT(wps_dark_theme_item, MENU_EXITAFTERTHISMENU,
-                          toggle_dark_theme, dark_theme_item_name,
-                          NULL, NULL, NULL, Icon_NOICON);
-
-static int toggle_night_mode(void)
-{
-    night_mode_toggle();
-    return 0;
-}
-
-static char *night_mode_item_name(int selected_item, void *data,
-                                  char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    snprintf(buffer, buffer_len, "%s\t%c%s", str(LANG_NIGHT_MODE),
-             MENU_SWITCH(global_settings.night_mode),
-             str(global_settings.night_mode ? LANG_ON : LANG_OFF));
-    return buffer;
-}
-
-MENUITEM_FUNCTION_DYNTEXT(wps_night_mode_item, MENU_EXITAFTERTHISMENU,
-                          toggle_night_mode, night_mode_item_name,
-                          NULL, NULL, NULL, Icon_NOICON);
-
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-static int cycle_cover_colours(void)
-{
-    const struct settings_list *setting =
-        find_setting(&global_settings.cover_colours);
-    int *mode = &global_settings.cover_colours;
-
-    *mode = *mode == COVER_COLOURS_FILL ? COVER_COLOURS_OFF : *mode + 1;
-    if (setting)
-        setting->choice_setting->option_callback(*mode);
-    settings_save();
-    return 0;
-}
-
-static char *cover_colours_item_name(int selected_item, void *data,
-                                     char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    int value = LANG_OFF;
-    if (global_settings.cover_colours == COVER_COLOURS_TEXT)
-        value = LANG_COVER_TEXT;
-    else if (global_settings.cover_colours == COVER_COLOURS_SCREEN)
-        value = LANG_COVER_SCREEN;
-    else if (global_settings.cover_colours == COVER_COLOURS_FILL)
-        value = LANG_COVER_FILL;
-    snprintf(buffer, buffer_len, "%s\t%s", str(LANG_COVER_COLOURS), str(value));
-    return buffer;
-}
-
-MENUITEM_FUNCTION_DYNTEXT(wps_cover_colours_item, MENU_EXITAFTERTHISMENU,
-                          cycle_cover_colours, cover_colours_item_name,
-                          NULL, NULL, NULL, Icon_NOICON);
-#endif
-
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-/* back to Now Playing, the brightness strip over it at its foot, as Select
-   and Menu together open it there */
-static int wps_set_brightness(void)
-{
-    brightness_strip_ask();
-    return GO_TO_WPS;
-}
-
-static char *brightness_item_name(int selected_item, void *data,
-                                  char *buffer, size_t buffer_len)
-{
-    (void)selected_item; (void)data;
-    snprintf(buffer, buffer_len, "%s\t%d%%", str(LANG_BRIGHTNESS),
-             brightness_percent(global_settings.brightness));
-    return buffer;
-}
-
-MENUITEM_FUNCTION_DYNTEXT(wps_brightness_item, MENU_FUNC_CHECK_RETVAL,
-                          wps_set_brightness, brightness_item_name,
-                          NULL, NULL, NULL, Icon_NOICON);
-#endif
-
-/* with this flag on an item, the menu with it stays open */
-MENUITEM_FUNCTION_DYNTEXT(wps_shuffle_item, MENU_EXITAFTERTHISMENU, cycle_shuffle,
-                          shuffle_item_name, NULL, NULL, NULL, Icon_NOICON);
-MENUITEM_FUNCTION_DYNTEXT(wps_repeat_item, MENU_EXITAFTERTHISMENU, cycle_repeat,
-                          repeat_item_name, NULL, NULL, NULL, Icon_NOICON);
-MENUITEM_FUNCTION_DYNTEXT(wps_sound_check_item, MENU_EXITAFTERTHISMENU,
-                          cycle_sound_check, sound_check_item_name,
-                          NULL, NULL, NULL, Icon_NOICON);
-
 #ifdef HAVE_PITCHCONTROL
 /* Pitch, of music: back to Now Playing, its view of it open there (wps.c),
    as Brightness opens its strip */
@@ -1846,7 +1606,6 @@ MENUITEM_FUNCTION_DYNTEXT(wps_pitch_item, MENU_FUNC_CHECK_RETVAL,
 #endif
 
 MENUITEM_GROUP(wps_group_playback, ID2P(LANG_PLAYBACK));
-MENUITEM_GROUP(wps_group_settings, ID2P(LANG_SETTINGS));
 
 /* Chapters, of a track playing that has them: their list */
 static int chapters_callback(int action, const struct menu_item_ex *this_item,
@@ -1894,7 +1653,6 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_NOW_PLAYING),
 #endif
            &chapters_item,
            &wps_group_playback,
-           &wps_shuffle_item, &wps_repeat_item,
            /* On-The-Go, as on a stock iPod, rather than a playlist picked or
               named with the keyboard */
 #ifdef HAVE_TAGCACHE
@@ -1904,23 +1662,12 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_NOW_PLAYING),
 #ifdef HAVE_TAGCACHE
            &add_to_playlist_item,
 #endif
-           &wps_group_settings,
-           /* the two that change with the headphones first */
-           &wps_volume_limit_item, &ipod_eq_menu, &wps_sound_check_item,
 #ifdef HAVE_PITCHCONTROL
            /* music's, not one of the rows Settings > Now Playing Menu shows
-              or not */
+              or not. Shuffle, Repeat and Brightness are on the Control
+              Center's page 1, the settings that were here on its page 2 */
            &wps_pitch_item,
 #endif
-           /* then the screen's own */
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-           &wps_brightness_item,
-#endif
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-           &wps_cover_colours_item,
-#endif
-           &wps_dark_theme_item,
-           &wps_night_mode_item,
 #ifndef HAVE_HOTKEY
            &context_item_0,
 #endif
@@ -1943,8 +1690,6 @@ static const struct {
     { &go_to_artist_item, WPS_MENU_GO_TO_ARTIST },
     { &go_to_album_item, WPS_MENU_GO_TO_ALBUM },
 #endif
-    { &wps_shuffle_item, WPS_MENU_SHUFFLE },
-    { &wps_repeat_item, WPS_MENU_REPEAT },
     /* Up Next; Playing From, when it's known, has no row of its own */
     { &wps_view_cur_playlist_item, WPS_MENU_CURRENT_PLAYLIST },
     { &on_the_go_item, WPS_MENU_ON_THE_GO },
@@ -1952,17 +1697,6 @@ static const struct {
     /* with Add to On-The-Go, which the setting is of */
     { &add_to_playlist_item, WPS_MENU_ON_THE_GO },
 #endif
-    { &wps_volume_limit_item, WPS_MENU_VOLUME_LIMIT },
-    { &ipod_eq_menu, WPS_MENU_EQ },
-    { &wps_sound_check_item, WPS_MENU_SOUND_CHECK },
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-    { &wps_brightness_item, WPS_MENU_BRIGHTNESS },
-#endif
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-    { &wps_cover_colours_item, WPS_MENU_COVER_COLOURS },
-#endif
-    { &wps_dark_theme_item, WPS_MENU_DARK_THEME },
-    { &wps_night_mode_item, WPS_MENU_NIGHT_MODE },
 };
 
 /* -1 for one that isn't of them */
@@ -1971,17 +1705,7 @@ static int wps_row(const struct menu_item_ex *item)
     for (unsigned i = 0; i < ARRAYLEN(wps_rows); i++)
     {
         if (wps_rows[i].item == item)
-        {
-#if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
-            /* not in a theme that takes nothing from the cover, where the
-               setting is as Off */
-            if (item == &wps_cover_colours_item
-                && !ui_theme_current()->cover_colours
-                && !ui_theme_current()->cover_tone)
-                return 0;
-#endif
             return global_settings.wps_menu_show[wps_rows[i].row];
-        }
     }
     return -1;
 }

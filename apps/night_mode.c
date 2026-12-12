@@ -59,6 +59,12 @@ static bool theme_changed;
 /* Loading the settings calls their callbacks as well: night_mode_boot() sorts it all
    out afterwards */
 static bool settings_loaded;
+/* the theme's files loaded anew, or its colours changed, counted
+   (night_mode_theme_serial()) */
+static unsigned int theme_serial;
+/* a change of the theme held for a screen it can change on, whatever made
+   it (night_mode_hold_theme()) */
+static bool theme_held;
 
 static void theme_set_names(bool dark)
 {
@@ -86,11 +92,13 @@ static void theme_apply(void)
     screens[SCREEN_MAIN].set_background(global_settings.bg_color);
     skin_reload_while_playing();
     theme_changed = true;
+    theme_serial++;
 }
 
 void night_mode_colours_changed(void)
 {
     theme_changed = true;
+    theme_serial++;
 }
 
 bool night_mode_theme_changed(void)
@@ -234,8 +242,26 @@ static int theme_shown_dark = -1;
 
 static void apply_theme(void)
 {
+    /* held: the theme on the screen the one before the change, unless one
+       already waits, which says so */
+    if (theme_held)
+    {
+        if (theme_shown_dark < 0)
+            theme_shown_dark = !global_settings.dark_theme;
+        return;
+    }
     theme_shown_dark = -1;
     theme_apply();
+}
+
+void night_mode_hold_theme(bool hold)
+{
+    theme_held = hold;
+}
+
+unsigned int night_mode_theme_serial(void)
+{
+    return theme_serial;
 }
 
 /* What they now say, on the screen and in the sound: the theme at once only
@@ -358,15 +384,16 @@ static bool theme_can_change_here(int context)
 /* The schedule goes by on every screen: in a plugin, Cover Flow's say, all the
    night went by without the volume limit or the dimming. Only the theme waits
    for a screen it can change on. */
+bool night_mode_theme_can_change(int context)
+{
+    return !theme_held && theme_can_change_here(context & ~ALLOW_SOFTLOCK);
+}
+
 bool night_mode_poll(int context)
 {
-#if CONFIG_RTC
-    static long next_poll;
-
-    if (!global_settings.night_schedule || TIME_BEFORE(current_tick, next_poll))
-        return false;
-    next_poll = current_tick + POLL_TIME;
-    const bool theme_here = theme_can_change_here(context & ~ALLOW_SOFTLOCK);
+    /* a change held, the schedule's or one made over a screen that couldn't
+       take it (the Control Center's), on the first screen that can */
+    const bool theme_here = night_mode_theme_can_change(context);
     if (theme_here && theme_shown_dark >= 0)
     {
         /* changed and changed back meanwhile, it isn't read again */
@@ -378,6 +405,12 @@ bool night_mode_poll(int context)
             return true;
         }
     }
+#if CONFIG_RTC
+    static long next_poll;
+
+    if (!global_settings.night_schedule || TIME_BEFORE(current_tick, next_poll))
+        return false;
+    next_poll = current_tick + POLL_TIME;
 
     struct tm *tm = get_time();
     if (!valid_time(tm))
@@ -399,7 +432,6 @@ bool night_mode_poll(int context)
     night_set(in, true, theme_here);
     return theme_here;
 #else
-    (void)context;
     return false;
 #endif
 }
@@ -436,6 +468,7 @@ void ui_theme_switch(void)
     settings_apply_skins();
     lyrics_forget();
     theme_changed = true;
+    theme_serial++;
     audio_reload_end();
 }
 
@@ -482,18 +515,6 @@ void night_mode_changed(bool on)
 {
     if (settings_loaded)
         night_set(on, false, true);
-}
-
-void dark_theme_toggle(void)
-{
-    global_settings.dark_theme = !global_settings.dark_theme;
-    apply_theme();
-    settings_save();
-}
-
-void night_mode_toggle(void)
-{
-    night_set(!global_settings.night_mode, false, true);
 }
 
 /* What it does has changed while it's on: from what there was before it, again. A change

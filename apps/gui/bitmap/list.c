@@ -34,6 +34,7 @@
 #include "action.h"
 #include "screen_access.h"
 #include "list.h"
+#include "control_center.h"
 #include "cover_caution.h"
 #include "scrollbar.h"
 #include "lang.h"
@@ -298,8 +299,8 @@ int list_pinned_row(const struct gui_synclist *list, int start)
    them (UI_CLASSIC_BAR_LINE): over the bar's height less two, or less one
    at the list's top, where none is over it, under the status line's
    hairline or Search's rule, and the first row is drawn twice. Each
-   row from the dither of 8 columns no glyph is over, which the brightness
-   strip takes too (brightness_strip.c). In the dark look the dark one's.
+   row from the dither of 8 columns no glyph is over. In the dark look the
+   dark one's.
    Without that backdrop, or under a status skin or a backdrop not
    Classic's own (one picked in the file browser), whose ground the name's
    colour may not suit, UI_COLOUR_GROUP_BAR's grey */
@@ -1150,6 +1151,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
     const char *hint = NULL;
     if (list_hint_band(list, screen) > 0)
     {
+#ifdef HAVE_CONTROL_CENTER
+        /* the Control Center's page dots, in its rows' hints' place */
+        if (control_center_list_band(list))
+            hint = " ";
+        else
+#endif
         hint = list_hint_waits(list) ? NULL
                : list->callback_get_hint(list->selected_item, list->data);
         if (hint && *hint)
@@ -1818,6 +1825,11 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                                          : band.x + band.width - left;
         }
 #endif
+#ifdef HAVE_CONTROL_CENTER
+        if (control_center_list_band(list))
+            control_center_draw_band(&band);
+        else
+#endif
         list_draw_hint(display, &band, hint, bar_room);
     }
 #ifdef HAVE_LCD_COLOR
@@ -1898,7 +1910,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         const int pitch = font_get(vp.font)->height;
         const int shown = MIN(n, MAX(vp.height / pitch, 1));
         int y = MAX((vp.height - shown * pitch) / 2, 0);
-        display->set_foreground(LIST_GROUP_COLOUR);
+        unsigned colour = LIST_GROUP_COLOUR;
+#ifdef HAVE_CONTROL_CENTER
+        /* on Classic (7G)'s ground on the Control Center's page 2, light */
+        control_center_list_light(list, &colour);
+#endif
+        display->set_foreground(colour);
         display->set_drawmode(DRMODE_FG);
         for (int i = 0; i < shown; i++, y += pitch)
         {

@@ -90,6 +90,7 @@
 #include "list_covers.h"
 #include "library_playlists.h"
 #include "itunesdb.h"
+#include "gui/control_center.h"
 #endif
 
 static struct gui_synclist tree_lists;
@@ -2138,6 +2139,19 @@ static int dirbrowse(void)
         /* an entry's still, for what goes by it */
         tc.selected_item = on_otg ? MAX(tc.filesindir - 1, 0)
                                   : index_of(gui_synclist_get_sel_pos(&tree_lists));
+#ifdef HAVE_CONTROL_CENTER
+        /* a setting changed on the Control Center's page 2 over the list, as
+           Covers in Lists: loaded again in it, on the same row, as for an
+           order chosen (tree_sort_chosen()) */
+        if (control_center_settings_changed())
+        {
+#ifdef HAVE_TAGCACHE
+            if (*tc.dirfilter == SHOW_ID3DB)
+                tagtree_keep_row(&tc);
+#endif
+            reload_dir = true;
+        }
+#endif
 #ifdef HAVE_HOTKEY
         /* Select+Play: the list's next order, if it has one */
         if (button == ACTION_TREE_HOTKEY && sort_hotkey())

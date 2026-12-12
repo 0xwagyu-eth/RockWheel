@@ -75,12 +75,19 @@ void transition_drop(void);
    chosen: the slide waits for it this long from now */
 void transition_wait(long ticks);
 /* Between slides, one of their two screens' memory lent, of LCD_WIDTH *
-   LCD_HEIGHT pixels: the rows under the brightness strip kept there while
-   it shows (brightness_strip.c), and the framebuffer while the theme's
-   title bar is drawn for a plugin (sb_skin_title_bar()). NULL while a
-   slide is begun or running, or a screen kept (transition_keep()). The
-   borrower gives it back before anything can begin one */
+   LCD_HEIGHT pixels: the framebuffer kept there while the theme's title bar
+   is drawn for a plugin (sb_skin_title_bar()). NULL while a slide is begun
+   or running, a screen kept (transition_keep()) or the memory lent to the
+   Control Center. The borrower gives it back before anything can begin
+   one */
 fb_data *transition_spare(void);
+/* The Control Center's (control_center.c), for as long as it shows: the
+   first of them, for the screen under it, and the second in *second, for
+   Classic (7G)'s ground; no slide begins until they're given back. NULL
+   while a slide is begun or running; with a screen kept for a plugin's
+   open, the first is the second and *second NULL */
+fb_data *transition_lend(fb_data **second);
+void transition_give_back(void);
 /* A plugin that opens over the screen shown, a list beside the theme's pane
    (plugin_load_slide_off()), as stock 2.0.5's Cover Flow does:
    transition_keep() keeps that screen as the plugin loads. The plugin draws
@@ -109,6 +116,8 @@ static inline void transition_cancel(void) {}
 static inline void transition_drop(void) {}
 static inline void transition_wait(long ticks) { (void)ticks; }
 static inline fb_data *transition_spare(void) { return NULL; }
+static inline fb_data *transition_lend(fb_data **second) { *second = NULL; return NULL; }
+static inline void transition_give_back(void) {}
 static inline void transition_keep(void) {}
 static inline bool transition_open(void) { lcd_update(); return false; }
 static inline void transition_close(bool back) { (void)back; }
