@@ -2134,8 +2134,13 @@ void menu_slideshow_make(void (*progress)(int done, int total),
         return;
     }
     remove(SLIDES_TODO);
-    /* read from the new one's pictures from here, its order new (the
-       reader has ended, above) */
+    /* read from the new one's pictures from here, its order new. The
+       reader ended as this began (album_header_reader_wait()); a read asked
+       since, at a yield, was of the one before, or of none between the
+       remove and the rename: given up, so that its end, which may come
+       after this, sets neither none nor a failure (menu_slideshow_read()),
+       and asked again */
+    menu_slideshow_read_cancel();
     src[ALBUMS].none = false;
     src[ALBUMS].failed = 0;
     src[ALBUMS].order.count = 0;
