@@ -396,6 +396,16 @@ void filter_process(struct dsp_filter *f, int32_t * const buf[], int count,
 }
 #endif /* CPU */
 
+/* The ARM's (dsp_arm.S) has the loops of filter_process() inside it */
+#if !defined(CPU_ARM) || defined(CPU_ARM_MICRO)
+void filter_process_chain(struct dsp_filter * const f[], int32_t * const buf[],
+                          int count, unsigned int channels)
+{
+    for (; *f; f++)
+        filter_process(*f, buf, count, channels);
+}
+#endif /* CPU */
+
 /* ring buffer */
 int32_t dequeue(int32_t* buffer, int *head, int boundary)
 {

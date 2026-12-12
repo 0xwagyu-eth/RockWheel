@@ -263,10 +263,26 @@ static void eq_light_reset(void)
     memset(eq_fade.last, 0, sizeof(eq_fade.last));
 }
 
-static void eq_filter(int32_t * const p[2], int count, unsigned int channels)
+/* The enabled bands eq_data.bands[first] to bands[end - 1], or to the list's
+   end if that comes first, in order, all in one call (filter_process_chain()):
+   first 0 and end EQ_NUM_BANDS are all of them. Each band has its own history
+   and frac, so [0, b) and then [b, EQ_NUM_BANDS) over the same samples are all
+   of them to the bit; so the range comes with each call, not from anything
+   they share. The crossfade and eq_warm() go over all the bands. */
+static void eq_filter(int32_t * const p[2], int count, unsigned int channels,
+                      unsigned int first, unsigned int end)
 {
-    FOR_EACH_ENB_BAND(b)
-        filter_process(&eq_data.filters[*b], p, count, channels);
+    struct dsp_filter *chain[EQ_NUM_BANDS + 1];
+    struct dsp_filter **f = chain;
+
+    for (unsigned int i = 0; i < end && eq_data.bands[i] < EQ_NUM_BANDS; i++)
+    {
+        if (i >= first)
+            *f++ = &eq_data.filters[eq_data.bands[i]];
+    }
+    *f = NULL;
+
+    filter_process_chain(chain, p, count, channels);
 }
 
 /* n samples of the crossfade, from the filtered to the dry or back, a sample of
@@ -298,7 +314,7 @@ static void eq_process(struct dsp_proc_entry *this,
 
     if (eq_fade.wet == EQ_FADE && target == EQ_FADE)
     {
-        eq_filter(buf->p32, count, channels);
+        eq_filter(buf->p32, count, channels, 0, EQ_NUM_BANDS);
         return;
     }
     if (count <= 0)
@@ -317,7 +333,7 @@ static void eq_process(struct dsp_proc_entry *this,
                                  channels > 1 ? buf->p32[1] + done : NULL };
         for (unsigned int ch = 0; ch < channels && ch < 2; ch++)
             memcpy(eq_fade.dry[ch], p[ch], n * sizeof (int32_t));
-        eq_filter(p, n, channels);
+        eq_filter(p, n, channels, 0, EQ_NUM_BANDS);
         eq_crossfade(p, n, channels, step);
         done += n;
     }
@@ -326,7 +342,7 @@ static void eq_process(struct dsp_proc_entry *this,
     {
         int32_t * const p[2] = { buf->p32[0] + done,
                                  channels > 1 ? buf->p32[1] + done : NULL };
-        eq_filter(p, count - done, channels);
+        eq_filter(p, count - done, channels, 0, EQ_NUM_BANDS);
     }
 
     (void)this;
