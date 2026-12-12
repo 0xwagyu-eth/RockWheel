@@ -696,7 +696,17 @@ static codec_cop_out_fn host_out, armed_out;
 static const struct mp3entry *armed_id3;
 static bool (*host_waiting)(void);
 static bool dsp_busy_made;  /* dsp_busy is set up, once */
-static bool dsp_backoff;    /* the COP fell behind with it, for this run */
+/* the policy's back-offs (dsp_back_off()): one came since the run's start,
+   its last seek or the last change of what the DSP does, or one for the run
+   holds; one is for the run, the DSP on the CPU for the rest of it or until
+   what it does changes; the last one's tick, and what the DSP did then
+   (dsp_work()); their count in the run since that changed; the most PCM of
+   the DSP's stay on the COP */
+static bool dsp_backed, dsp_pinned;
+static long dsp_backed_tick;
+static uint32_t dsp_backed_work;
+static unsigned int dsp_backoffs;
+static unsigned int dsp_stay_most;
 static bool dsp_boosted;    /* the CPU boosted as the UI is busy */
 static long dsp_steered;    /* the tick of the policy's last look */
 static unsigned int host_thread; /* the host's, the codec thread */
@@ -707,7 +717,7 @@ static volatile int dsp_homing;
 /* the UI is busy for this long after an input */
 #define DSP_COP_BUSY      (2*HZ)
 /* PCM to be heard, in ticks: the least the COP gets the DSP with, and the
-   least it keeps it with, below which the DSP comes back for the run. The
+   least it keeps it with, below which the DSP backs off (dsp_back_off()). The
    first is a little over the second, and under 1.6 s, below which the codec
    on the CPU has a priority above the UI's (boost_codec_thread()): a buffer
    that a seek or a switch of Analog Effect's kind emptied gets there sooner
@@ -719,6 +729,24 @@ static volatile int dsp_homing;
    decoding the estimate puts the furthest under its measure */
 #define DSP_COP_PCM_GO    (HZ*5/4)
 #define DSP_COP_PCM_LOW   (1*HZ)
+/* After a back-off: the PCM the COP gets the DSP with again, and the least
+   time from the back-off to then. With ALAC in J83 on the Video, the least
+   PCM with the DSP on the COP was 0.99 to 1.11 s with Analog Effect Off,
+   Cassette or Vinyl, whose grants came at 1.25 s and up. Cassette's one
+   grant, at 1.25 to 1.5 s, ended in a back-off at 0.99 s with the COP idle
+   40 % of its 0.76 s there, and with the DSP back on the CPU the PCM was
+   under 1 s again at 62 of the policy's looks: falls that the COP's load
+   didn't make, and that a grant at 2 s rides out, as all of J82T8's did
+   with ALAC. Back on the CPU with the UI busy, the PCM was at 2 s or more
+   at 28 to 65 % of the looks. A stay on the COP that reached 2 s and still
+   fell under DSP_COP_PCM_LOW finds the COP short of time for that music
+   and DSP, as MP3 at 320 kbps with an EQ was in Now Playing: the DSP stays
+   on the CPU then */
+#define DSP_COP_PCM_AGAIN   (2*HZ)
+#define DSP_COP_AGAIN_AFTER (2*HZ)
+/* the back-offs in a run, its seeks between them, after which the DSP stays
+   on the CPU until what it does changes */
+#define DSP_COP_BACKOFFS    3
 /* of the COP's 80 MHz, in 0.1 MHz: the most a run's estimate may take */
 #define DSP_COP_MOST      720
 /* a pass's own work, in 0.1 MHz at 44.1 kHz: before the resampler, and
@@ -857,6 +885,32 @@ static bool cop_load_fits(const struct mp3entry *id3, unsigned int *stages)
     return decode && decode + part * 11 / 10 <= DSP_COP_MOST;
 }
 
+/* What the DSP does, as far as the COP's keeping up with it goes: the
+   estimate (dsp_cost()) of its stages as set, so that the effects' rest, as
+   in Cover Flow, is no change of it; Analog Effect's kind, whose tapes the
+   estimate puts at the same; and the EQ's settings */
+static uint32_t dsp_work(void)
+{
+    struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
+    const struct mp3entry *id3 = host->id3;
+    const unsigned long freq = id3->frequency ? id3->frequency : 44100;
+    const unsigned long in = (uint64_t)freq * dsp_get_pitch() / PITCH_SPEED_100;
+    const unsigned long out = dsp_get_output_frequency(dsp);
+    uint32_t work = dsp_cost(dsp, in, out) * TAPE_NUM_KINDS + dsp_tape_kind();
+    work = work * 31 + global_settings.eq_enabled;
+    work = work * 31 + global_settings.eq_precut;
+    for (int i = 0; i < EQ_NUM_BANDS; i++)
+    {
+        const struct eq_band_setting *band =
+            &global_settings.eq_band_settings[i];
+        work = work * 31 + band->type;
+        work = work * 31 + band->cutoff;
+        work = work * 31 + band->q;
+        work = work * 31 + band->gain;
+    }
+    return work;
+}
+
 /* Nothing keeps the DSP on the CPU: the stages whose processing writes what
    is neither in IRAM nor in cache lines of its own (PBE, AFR, Surround, the
    compressor, timestretch at another speed); low latency (the EQ editor, the sound menus); USB audio's DSP */
@@ -892,16 +946,26 @@ static bool ui_busy(void)
     return mixer_channel_status(PCM_MIXER_CHAN_PLAYBACK) == CHANNEL_PLAYING;
 }
 
+/* A back-off holds the DSP on the CPU: for the run, or for a while after
+   it (DSP_COP_AGAIN_AFTER) */
+static bool dsp_held_back(void)
+{
+    return dsp_pinned || (dsp_backed &&
+           TIME_BEFORE(current_tick, dsp_backed_tick + DSP_COP_AGAIN_AFTER));
+}
+
 /* The DSP should be on the COP now: to go there, or to stay. Not as covers
-   roll (pcmbuf_ui_held()), when the CPU's DSP goes light as before */
+   roll (pcmbuf_ui_held()), when the CPU's DSP goes light as before. To go,
+   not while a back-off holds it here, and with more PCM after one */
 static bool dsp_cop_due(bool go)
 {
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
-    if (dsp_backoff || !ui_busy() || pcmbuf_ui_held() || !dsp_may_go(dsp))
+    if (!ui_busy() || pcmbuf_ui_held() || !dsp_may_go(dsp))
         return false;
-    if (go && ((host_waiting && host_waiting()) ||
+    if (go && (dsp_held_back() || (host_waiting && host_waiting()) ||
                audio_pcmbuf_skip_pending() ||
-               pcmbuf_unheard_ticks() < DSP_COP_PCM_GO))
+               pcmbuf_unheard_ticks() < (dsp_backed ? DSP_COP_PCM_AGAIN
+                                                    : DSP_COP_PCM_GO)))
         return false;
     return cop_load_fits(host->id3, NULL);
 }
@@ -964,6 +1028,7 @@ static bool dsp_cop_grant(void)
     dsh.cop_fresh = false;
     dsh.state = DSP_ON_COP;
     semaphore_release(&dsp_busy);
+    dsp_stay_most = pcmbuf_unheard_ticks();
     dsp_boost(ui_busy());
     return true;
 }
@@ -987,23 +1052,59 @@ static void dsp_cop_reclaim(void)
     semaphore_release(&dsp_busy);
 }
 
+/* PCM gone low with the DSP on the COP: the COP isn't keeping up, and the
+   DSP goes back to the CPU (dsp_steer()), to go again after a while with
+   more PCM (dsp_cop_due()). For the rest of the run, or until what it does
+   changes, if this stay had reached DSP_COP_PCM_AGAIN, if a back-off came
+   before it since the run's start or its last seek, or if it is the run's
+   DSP_COP_BACKOFFS-th */
+static void dsp_back_off(void)
+{
+    dsp_backoffs++;
+    if (dsp_backed || dsp_stay_most >= DSP_COP_PCM_AGAIN ||
+        dsp_backoffs >= DSP_COP_BACKOFFS)
+        dsp_pinned = true;
+    dsp_backed = true;
+    dsp_backed_tick = current_tick;
+    dsp_backed_work = dsp_work();
+}
+
+/* Afresh after a back-off: at a change of what the DSP does (work), or at a
+   seek, which keeps one for the run and the run's count */
+static void dsp_afresh(bool work)
+{
+    if (work)
+    {
+        dsp_pinned = false;
+        dsp_backoffs = 0;
+    }
+    if (!dsp_pinned)
+        dsp_backed = false;
+}
+
 /* The host's policy, at most once a tick: what it wants of the DSP's place,
-   and the DSP back if it's on the COP and shouldn't be. PCM gone low there
-   means the COP isn't keeping up: back for the rest of the run */
+   and the DSP back if it's on the COP and shouldn't be, or backs off */
 static void dsp_steer(void)
 {
     if (dsh.state == DSP_ON_COP)
     {
-        if (pcmbuf_unheard_ticks() < DSP_COP_PCM_LOW)
-            dsp_backoff = true;
-        if (!dsp_cop_due(false))
+        const unsigned int pcm = pcmbuf_unheard_ticks();
+        dsp_stay_most = MAX(dsp_stay_most, pcm);
+        const bool low = pcm < DSP_COP_PCM_LOW;
+        if (low)
+            dsp_back_off();
+        if (low || !dsp_cop_due(false))
         {
             dsh.want = false;
             dsp_cop_reclaim();
         }
     }
     else
+    {
+        if (dsp_backoffs && dsp_work() != dsp_backed_work)
+            dsp_afresh(true);
         dsh.want = dsp_cop_due(true);
+    }
 
     dsp_boost(dsh.state == DSP_ON_COP && ui_busy());
 }
@@ -1202,6 +1303,7 @@ static void host_serve(unsigned char *bounce)
             host->curpos = sh.arg[0];
             host->seek_complete();
             host->curpos = pos;
+            dsp_afresh(false);
             break;
         }
         case REQ_LOOP_TRACK:
@@ -1388,7 +1490,8 @@ int codec_cop_run(struct codec_api *api, int stereo_mode, int depth,
     host_out = out;
     host_waiting = msg_waiting;
     host_thread = thread_self();
-    dsp_backoff = false;
+    dsp_backed = dsp_pinned = false;
+    dsp_backoffs = 0;
     dsp_steered = current_tick - 1;
     dsh.want = false;
     dsh.cop_fresh = false;
