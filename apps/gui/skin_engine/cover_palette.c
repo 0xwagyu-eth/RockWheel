@@ -1205,6 +1205,35 @@ bool cover_palette_backdrop_ground(int x, int y, fb_data *ground)
     return true;
 }
 
+void cover_palette_backdrop_grounds(int x, int y, int count, unsigned char *mask,
+                                    fb_data *dst)
+{
+    /* what cover_palette_backdrop_ground() finds for each pixel, the row's
+       part of it found once: Fill's ground took three divides a pixel */
+    const bool row = buffers && tinted_backdrop_id >= 0 && y >= HEADER_HEIGHT
+                     && y < LCD_HEIGHT;
+    const bool fill = screen_colours.fill;
+    const bool trough_row = fill && y >= trough.y && y < trough.y + trough.height;
+    const fb_data plain = row && fill && dst ? pack_nearest(screen_colours.background) : 0;
+    for (int i = 0; i < count; i++)
+    {
+        const unsigned char bit = 1 << (i & 7);
+        if (!(mask[i >> 3] & bit))
+            continue;
+        const int px = x + i;
+        if (!row || px < 0 || px >= LCD_WIDTH
+            || (trough_row && px >= trough.x && px < trough.x + trough.width))
+        {
+            mask[i >> 3] &= ~bit;
+            continue;
+        }
+        if (dst)
+            dst[i] = fill ? plain
+                : buffers->dithered[buffers->backdrop_index[y * LCD_WIDTH + px]]
+                                   [(y & 3) * 4 + (px & 3)];
+    }
+}
+
 /* the background mixed towards white or black, opacity of 100, or as far as contrast
    by 100 asks */
 static void contrasting_ink(const int bg[3], bool light, int opacity, int target, int out[3])

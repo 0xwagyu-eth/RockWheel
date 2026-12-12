@@ -2434,7 +2434,7 @@ static const struct ui_cover_angle *cover_angle(void)
 }
 
 /* a of 256 of one, the rest of the other */
-static fb_data mix_pixel(fb_data one, fb_data other, int a)
+static FORCE_INLINE fb_data mix_pixel(fb_data one, fb_data other, int a)
 {
     return LCD_RGBPACK_LCD(
         (RGB_UNPACK_RED_LCD(one) * a + RGB_UNPACK_RED_LCD(other) * (256 - a)) >> 8,
@@ -2446,7 +2446,7 @@ static fb_data mix_pixel(fb_data one, fb_data other, int a)
    (pictureflow.c smooth_lerp(), smooth_at()): a pixel spread with room above
    each of its channels, and from a towards b by f in 32nds, every channel at
    once, rounded */
-static inline uint32_t cover_spread(fb_data c)
+static FORCE_INLINE uint32_t cover_spread(fb_data c)
 {
 #if LCD_PIXELFORMAT == RGB565SWAPPED
     c = swap16(c);
@@ -2454,7 +2454,7 @@ static inline uint32_t cover_spread(fb_data c)
     return ((uint32_t)c | ((uint32_t)c << 16)) & 0x07e0f81fu;
 }
 
-static inline fb_data cover_unspread(uint32_t w)
+static FORCE_INLINE fb_data cover_unspread(uint32_t w)
 {
     const fb_data c = (w & 0xf81fu) | ((w >> 16) & 0x07e0u);
 #if LCD_PIXELFORMAT == RGB565SWAPPED
@@ -2464,7 +2464,7 @@ static inline fb_data cover_unspread(uint32_t w)
 #endif
 }
 
-static inline uint32_t cover_lerp(uint32_t a, uint32_t b, unsigned f)
+static FORCE_INLINE uint32_t cover_lerp(uint32_t a, uint32_t b, unsigned f)
 {
     return ((a * (32 - f) + b * f + 0x02008010u) >> 5) & 0x07e0f81fu;
 }
@@ -2472,9 +2472,9 @@ static inline uint32_t cover_lerp(uint32_t a, uint32_t b, unsigned f)
 /* The picture at v, in 16.16 of its rows from its top edge, in the column
    col: the pixel v is in; or smooth, the four round it, each by how near v
    falls to its middle, across from col's towards next's by fx 32nds */
-static inline fb_data cover_at(const fb_data *col, const fb_data *next,
-                               int stride, unsigned fx, bool smooth, int sh,
-                               long v)
+static FORCE_INLINE fb_data cover_at(const fb_data *col, const fb_data *next,
+                                     int stride, unsigned fx, bool smooth, int sh,
+                                     long v)
 {
     if (!smooth)
         return col[MAX(0, MIN((int)(v >> 16), sh - 1)) * stride];
@@ -2545,67 +2545,198 @@ static void set_reflection_curve(int alpha, int fade)
    or smooth from it towards the next by fx 32nds (cover_at()): its top and
    height in 16.16 rows of the area, and its reflection under it, as much
    shorter as the column is, down to the area's foot at most. A row of the
-   source is found with a multiply by the column's step: a 64-bit divide for
-   each pixel was 60 ms for the cover each time it was drawn. */
-static void draw_cover_column(const struct viewport *area, const fb_data *src,
-                              int stride, int sx, unsigned fx, bool smooth,
-                              int sh, int px, long top, long col_h)
+   source is found with a multiply by the column's step at the cover's edges
+   and by an addition elsewhere; a 64-bit divide per pixel took 60 ms. */
+struct cover_column {
+    fb_data *fb;                /* its pixel in the next of its rows drawn */
+    const fb_data *col, *next;  /* its column of the source, and the next */
+    long top, bottom, fade;     /* in 16.16 rows of the area */
+    int64_t rows;               /* rows of the source to one of the area's */
+    int first, last;            /* the rows of the area it draws */
+    /* the rows it covers whole, and from the first wholly under its foot
+       those under it: in each of them the place in the source is the last
+       one's and rows more, and is kept so for the next of them, the cover's
+       v (a long, wrapping as cover_column_pixel()'s does), and the
+       reflection's up and below */
+    int whole_first, whole_last, under_first;
+    unsigned long whole_v;
+    int64_t up;
+    long below;
+    unsigned fx;
+};
+
+/* Column k set out, its rows of the source to one of the area's 16.16 in
+   32.32 being (sh << 32) / col_h: false where none of it is in the area */
+static bool cover_column(const struct viewport *area, const fb_data *src, int sx,
+                         unsigned fx, int px, long top, long col_h, int64_t rows,
+                         struct cover_column *k)
 {
     if (px < 0 || px >= area->width)
-        return;
-    const long bottom = top + col_h;
+        return false;
+    k->top = top;
+    k->bottom = top + col_h;
     /* to the foot of the area, where the space's would end: none at the foot
        of the screen */
-    const long fade = MAX(((long)area->height << 16) - bottom, 0);
-    const int first = MAX(0, (int)(top >> 16));
-    const int last = MIN(area->height - 1, (int)((bottom + fade - 1) >> 16));
-    if (first > last)
-        return;
-    /* rows of the source to one of the area's 16.16, in 32.32 */
-    const int64_t rows = ((int64_t)sh << 32) / col_h;
-    const fb_data *const col = src + sx, *const next = fx ? col + 1 : col;
-    fb_data *fb = area->buffer->get_address_fn(area->x + px, area->y + first);
-    const ptrdiff_t step = area->buffer->stride;
-    for (int r = first; r <= last; r++, fb += step)
+    k->fade = MAX(((long)area->height << 16) - k->bottom, 0);
+    k->first = MAX(0, (int)(top >> 16));
+    k->last = MIN(area->height - 1, (int)((k->bottom + k->fade - 1) >> 16));
+    if (k->first > k->last)
+        return false;
+    k->rows = rows;
+    k->col = src + sx;
+    k->next = fx ? k->col + 1 : k->col;
+    k->fx = fx;
+    k->fb = area->buffer->get_address_fn(area->x + px, area->y + k->first);
+    k->whole_first = MAX(k->first, (int)((top + 65535) >> 16));
+    k->whole_last = MIN(k->last, (int)(k->bottom >> 16) - 1);
+    k->whole_v = (unsigned long)(long)(((int64_t)(((long)k->whole_first << 16)
+                                                  + 32768 - top) * k->rows) >> 16);
+    k->under_first = MAX(k->first, (int)((k->bottom + 65535) >> 16));
+    k->below = ((long)k->under_first << 16) + 32768 - k->bottom;
+    k->up = ((int64_t)k->below * k->rows) >> 16;
+    return true;
+}
+
+/* the reflection's strength of 256 below the foot of a column whose fade is
+   that */
+static FORCE_INLINE int reflection_at(long below, long fade)
+{
+    if (reflection_fade)
     {
-        const long from = (long)r << 16, to = from + 65536, mid = from + 32768;
+        const int i = below >> 16, f = (below >> 8) & 255;
+        return i > SKIN_REFLECTION_ROWS_MAX ? 0
+               : (reflection_curve[i] * (256 - f) + reflection_curve[i + 1] * f) >> 8;
+    }
+    return reflection_alpha * (fade - below) / fade;
+}
+
+/* Column k's pixel in the area's row r, whose background is bg */
+static NO_INLINE fb_data cover_column_pixel(const struct cover_column *k,
+                                            int stride, bool smooth, int sh, int r,
+                                            fb_data bg)
+{
+    const long from = (long)r << 16, to = from + 65536, mid = from + 32768;
+    /* the reflection at this row, the cover upside down and fading */
+    fb_data under = bg;
+    if (to > k->bottom && k->fade > 0)
+    {
+        const long below = MAX(mid - k->bottom, 0);
+        /* the place mirrored in the source: as far up from its foot as
+           the row's middle is below the column's foot, in 16.16 of its
+           rows; a 16.16 step less, so that one on the line between two
+           rows is in the upper one */
+        const int64_t up = ((int64_t)below * k->rows) >> 16;
+        const long v = (long)MAX(((int64_t)sh << 16) - 1 - up, -1);
+        const int a = reflection_at(below, k->fade);
+        if (a > 0)
+            under = mix_pixel(cover_at(k->col, k->next, stride, k->fx, smooth, sh, v),
+                              bg, a);
+    }
+    /* the cover over it, as much of the row as it covers */
+    const int cover = MAX(0, (int)((MIN(k->bottom, to) - MAX(k->top, from)) >> 8));
+    if (cover <= 0)
+        return under;
+    const long v = (long)(((int64_t)(MIN(mid, k->bottom - 1) - k->top) * k->rows) >> 16);
+    const fb_data pixel = cover_at(k->col, k->next, stride, k->fx, smooth, sh, v);
+    /* above the cover, the background; below, the reflection */
+    const fb_data behind = from < k->top ? bg : under;
+    return cover >= 256 ? pixel : mix_pixel(pixel, behind, cover);
+}
+
+/* Column k's pixel in the next of the rows it covers whole: its v as
+   cover_column_pixel() has it, taken on by its step */
+static FORCE_INLINE fb_data whole_pixel(struct cover_column *k, int stride,
+                                        bool smooth, int sh)
+{
+    const fb_data pixel = cover_at(k->col, k->next, stride, k->fx, smooth, sh,
+                                   (long)k->whole_v);
+    k->whole_v += (unsigned long)k->rows;
+    return pixel;
+}
+
+/* Column k's pixel in the next of the rows wholly under its foot, whose
+   background is bg: its reflection's, as cover_column_pixel() has it */
+static FORCE_INLINE fb_data under_pixel(struct cover_column *k, int stride,
+                                        bool smooth, int sh, fb_data bg)
+{
+    fb_data pixel = bg;
+    if (k->fade > 0)
+    {
+        const long v = (long)MAX(((int64_t)sh << 16) - 1 - k->up, -1);
+        const int a = reflection_at(k->below, k->fade);
+        if (a > 0)
+            pixel = mix_pixel(cover_at(k->col, k->next, stride, k->fx, smooth, sh, v),
+                              bg, a);
+    }
+    k->up += k->rows;
+    k->below += 65536;
+    return pixel;
+}
+
+/* Columns of the cover side by side, at most COVER_BAND of them set out in
+   cover_band[], drawn a row of them at a time: so that the pixels drawn one
+   after another, and those read for them in the source, are next to each
+   other in memory, not a row of each apart, as a column at a time has them.
+   Each pixel as cover_column_pixel() has it; in the rows a column covers
+   whole and those wholly under it, as whole_pixel() and under_pixel() find
+   it, and in the rows where every column of the band is in one of those,
+   without asking which for each */
+#define COVER_BAND 16
+static struct cover_column cover_band[COVER_BAND];
+
+static void draw_cover_band(const struct viewport *area, int n, int stride,
+                            bool smooth, int sh)
+{
+    if (n <= 0)
+        return;
+    int first = cover_band[0].first, last = cover_band[0].last;
+    int whole_first = cover_band[0].whole_first, whole_last = cover_band[0].whole_last;
+    int under_first = cover_band[0].under_first, under_last = cover_band[0].last;
+    for (int i = 1; i < n; i++)
+    {
+        const struct cover_column *k = &cover_band[i];
+        first = MIN(first, k->first);
+        last = MAX(last, k->last);
+        whole_first = MAX(whole_first, k->whole_first);
+        whole_last = MIN(whole_last, k->whole_last);
+        under_first = MAX(under_first, k->under_first);
+        under_last = MIN(under_last, k->last);
+    }
+    const ptrdiff_t step = area->buffer->stride;
+    struct cover_column *const end = cover_band + n;
+    for (int r = first; r <= last; r++)
+    {
         const fb_data bg = cover_bg[r];
-        /* the reflection at this row, the cover upside down and fading */
-        fb_data under = bg;
-        if (to > bottom && fade > 0)
+        if (r >= whole_first && r <= whole_last)
         {
-            const long below = MAX(mid - bottom, 0);
-            /* the place mirrored in the source: as far up from its foot as
-               the row's middle is below the column's foot, in 16.16 of its
-               rows; a 16.16 step less, so that one on the line between two
-               rows is in the upper one */
-            const int64_t up = ((int64_t)below * rows) >> 16;
-            const long v = (long)MAX(((int64_t)sh << 16) - 1 - up, -1);
-            int a;
-            if (reflection_fade)
+            for (struct cover_column *k = cover_band; k < end; k++)
             {
-                const int i = below >> 16, f = (below >> 8) & 255;
-                a = i > SKIN_REFLECTION_ROWS_MAX ? 0
-                    : (reflection_curve[i] * (256 - f) + reflection_curve[i + 1] * f) >> 8;
+                *k->fb = whole_pixel(k, stride, smooth, sh);
+                k->fb += step;
             }
-            else
-                a = reflection_alpha * (fade - below) / fade;
-            if (a > 0)
-                under = mix_pixel(cover_at(col, next, stride, fx, smooth, sh, v),
-                                  bg, a);
+            continue;
         }
-        /* the cover over it, as much of the row as it covers */
-        const int cover = MAX(0, (int)((MIN(bottom, to) - MAX(top, from)) >> 8));
-        if (cover > 0)
+        if (r >= under_first && r <= under_last)
         {
-            const long v = (long)(((int64_t)(MIN(mid, bottom - 1) - top) * rows) >> 16);
-            const fb_data pixel = cover_at(col, next, stride, fx, smooth, sh, v);
-            /* above the cover, the background; below, the reflection */
-            const fb_data behind = from < top ? bg : under;
-            *fb = cover >= 256 ? pixel : mix_pixel(pixel, behind, cover);
+            for (struct cover_column *k = cover_band; k < end; k++)
+            {
+                *k->fb = under_pixel(k, stride, smooth, sh, bg);
+                k->fb += step;
+            }
+            continue;
         }
-        else
-            *fb = under;
+        for (struct cover_column *k = cover_band; k < end; k++)
+        {
+            if (r < k->first || r > k->last)
+                continue;
+            if (r >= k->whole_first && r <= k->whole_last)
+                *k->fb = whole_pixel(k, stride, smooth, sh);
+            else if (r >= k->under_first)
+                *k->fb = under_pixel(k, stride, smooth, sh, bg);
+            else
+                *k->fb = cover_column_pixel(k, stride, smooth, sh, r, bg);
+            k->fb += step;
+        }
     }
 }
 
@@ -2685,13 +2816,10 @@ static void strip_clear(struct gui_wps *gwps, struct skin_reflection_strip *stri
         for (int r = 0; r < strip->height; r++)
         {
             fb_data *row = tinted + (strip->y + r) * LCD_FBWIDTH + strip->x;
-            for (int c = 0; c < strip->width; c++)
-            {
-                fb_data ground;
-                if (strip_ground(strip, c, r)
-                    && cover_palette_backdrop_ground(strip->x + c, strip->y + r, &ground))
-                    row[c] = ground;
-            }
+            unsigned char ground[sizeof(strip->mask[0])];
+            memcpy(ground, strip->mask[r], sizeof(ground));
+            cover_palette_backdrop_grounds(strip->x, strip->y + r, strip->width, ground,
+                                           row);
         }
 #endif
         return;
@@ -2793,15 +2921,21 @@ static void strip_store(struct skin_reflection_strip *strip, fb_data *backdrop,
     {
         fb_data *fb = area->buffer->get_address_fn(strip->x, strip->y + r);
         fb_data *bd = backdrop + (strip->y + r) * LCD_FBWIDTH + strip->x;
+        const unsigned char *bits = strip->mask[r];
+#ifdef HAVE_ALBUMART
+        /* in the cover's colours' backdrop, its ground where that has one */
+        unsigned char tinted[sizeof(strip->mask[0])];
+        if (strip->tinted)
+        {
+            memcpy(tinted, bits, sizeof(tinted));
+            cover_palette_backdrop_grounds(strip->x, strip->y + r, strip->width, tinted,
+                                           NULL);
+            bits = tinted;
+        }
+#endif
         for (int c = 0; c < strip->width; c++)
         {
-            bool ground = strip_ground(strip, c, r);
-#ifdef HAVE_ALBUMART
-            fb_data plain;
-            if (ground && strip->tinted)
-                ground = cover_palette_backdrop_ground(strip->x + c, strip->y + r, &plain);
-#endif
-            if (ground)
+            if (bits[c >> 3] & (1 << (c & 7)))
                 bd[c] = fb[c];
             else
                 fb[c] = bd[c];
@@ -2885,6 +3019,7 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
             display->hline(0, area.width - 1, r);
         }
 
+        int n = 0;
         if (angled)
         {
             const int left = ax - angle->left;
@@ -2894,15 +3029,32 @@ static void draw_cover(struct gui_wps *gwps, struct skin_albumart *aa,
                 unsigned fx;
                 long top, col_h;
                 angled_column(angle, c, pw, near_h, middle, sw, &sx, &fx, &top, &col_h);
-                draw_cover_column(&area, src, stride, sx, fx, true, sh, left + c,
-                                  top, col_h);
+                if (cover_column(&area, src, sx, fx, left + c, top, col_h,
+                                 ((int64_t)sh << 32) / col_h, &cover_band[n])
+                    && ++n == COVER_BAND)
+                {
+                    draw_cover_band(&area, n, stride, true, sh);
+                    n = 0;
+                }
             }
+            draw_cover_band(&area, n, stride, true, sh);
         }
         else
         {
+            /* every column as high as the next */
+            const long col_h = (long)MIN(h, sh) << 16;
+            const int64_t rows = ((int64_t)sh << 32) / col_h;
             for (int c = 0; c < MIN(w, sw); c++)
-                draw_cover_column(&area, src, stride, c, 0, false, sh, ax + c,
-                                  (long)ay << 16, (long)MIN(h, sh) << 16);
+            {
+                if (cover_column(&area, src, c, 0, ax + c, (long)ay << 16, col_h, rows,
+                                 &cover_band[n])
+                    && ++n == COVER_BAND)
+                {
+                    draw_cover_band(&area, n, stride, false, sh);
+                    n = 0;
+                }
+            }
+            draw_cover_band(&area, n, stride, false, sh);
             /* rounded at the top where the theme rounds its covers, square
                at the foot, which the reflection goes on from */
             area.bg_pattern = cover_bg[MAX(ay, 0)];

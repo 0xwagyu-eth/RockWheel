@@ -191,6 +191,12 @@ void cover_palette_track_line(const struct bitmap *bm, int src_x, int y,
    skin's ground: false without that backdrop, and in its status bar and
    Fill's trough, which keep their own */
 bool cover_palette_backdrop_ground(int x, int y, fb_data *ground);
+/* The same along row y of the screen for the count pixels from x on, at
+   those whose bits are set in mask (bit 0 of mask[0] for x, as a reflection
+   strip's): the bits of those without a ground cleared, and each other's
+   ground written into dst[i] if dst isn't NULL */
+void cover_palette_backdrop_grounds(int x, int y, int count, unsigned char *mask,
+                                    fb_data *dst);
 /* Clears the viewport to the plain background of the whole screen, if it's on */
 struct screen;
 bool cover_palette_clear(struct screen *display, const struct viewport *vp);
