@@ -897,15 +897,28 @@ sub buildzip {
     # too), and only the fonts those and apps/gui/ui_theme.c take there, of
     # the themes' fonts. Not iClassic Square's, which Classic had before it
     # took Classic (7G)'s look: themes/iClassic-Square stays, as the source
-    # the other themes' tools read (themes/README.md)
+    # the other themes' tools read (themes/README.md). Of it only its About
+    # Backdrop, .rockbox/wps/iClassic-Square/About Backdrop.bmp, which is
+    # RockWheel's marker: the RockWheel app (RockWheel-Installer's
+    # core/src/state.rs ROCKWHEEL_MARKER, which its main screen, install.rs
+    # and Last.fm agent read) and install.sh and install.ps1 tell RockWheel
+    # from another Rockbox by that file alone. Without it they offer a first
+    # install, and the next one moves .rockbox aside as .rockbox-old-<date>,
+    # settings and database with it. It is packaged as 2.2.1 packaged it,
+    # dithered as the backdrop its skins named, so an update writes the same
+    # bytes; no theme names iClassic Square's skins (apps/gui/ui_theme.c)
     my @themedirs;
     my %fonts_taken;
     my $installed = sub { grep { !m{/themes/iClassic-Square/} } @_ };
+    my $marker = "wps/iClassic-Square/About Backdrop.bmp";
+    my $marker_from;
     if ($bitmap && $depth >= 16 && $width == 320 && $height == 240) {
         @themedirs = $installed->(glob("$ROOT/themes/*/.rockbox"));
+        $marker_from = "$ROOT/themes/iClassic-Square/.rockbox";
     } elsif ($bitmap && $depth >= 16 && $width == 220 && $height == 176) {
         @themedirs = ($installed->(glob("$ROOT/themes/*/220x176/.rockbox")),
                       "$ROOT/themes/fonts/.rockbox");
+        $marker_from = "$ROOT/themes/iClassic-Square/220x176/.rockbox";
         %fonts_taken = map { $_ => 1 } qw(12-Inter-SemiBold 14-Inter-Bold
             14-Inter-Medium 14-Inter-SemiBold 15-Inter-Medium 15-Inter-SemiBold
             17-Inter-Bold 53-Inter-Letters 16-GNU-Unifont
@@ -914,6 +927,12 @@ sub buildzip {
             28-Inter-Bold-Lyrics);
     }
     theme_install($temp_dir, $width, $height, \%fonts_taken, @themedirs);
+    if (defined($marker_from)) {
+        glob_mkdir("$temp_dir/wps/iClassic-Square");
+        copy("$marker_from/$marker", "$temp_dir/$marker")
+            or die "can't copy $marker_from/$marker: $!\n";
+        theme_bmp_for_screen("$temp_dir/$marker", 1);
+    }
 
     # and the info file
     copy("rockbox-info.txt", "$temp_dir/rockbox-info.txt");
