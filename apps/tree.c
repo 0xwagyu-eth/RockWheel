@@ -107,6 +107,17 @@ static int lasttable, lastextra;
 
 static bool reload_dir = false;
 
+#ifdef HAVE_TAGCACHE
+/* Music's lists asking for their next key: the Control Center, opened only
+   inside that, is over them then (tree_db_lists_shown()) */
+static bool db_lists_asking;
+
+bool tree_db_lists_shown(void)
+{
+    return db_lists_asking;
+}
+#endif
+
 static bool start_wps = false;
 static int curr_context = false;/* id3db or tree*/
 
@@ -2060,7 +2071,10 @@ static int dirbrowse(void)
         int timeout = list_do_action_timeout(&tree_lists, cover ? HZ/10 : HZ/2);
         if (row_covers)
             timeout = list_covers_timeout(timeout);
+        const bool asking = db_lists_asking;
+        db_lists_asking = id3db;
         button = get_action(CONTEXT_TREE|ALLOW_SOFTLOCK, timeout);
+        db_lists_asking = asking;
         if (row_covers && button != ACTION_NONE)
             list_covers_input();
         bool came = row_covers && list_covers_poll();
@@ -2101,8 +2115,17 @@ static int dirbrowse(void)
 #ifdef HAVE_CONTROL_CENTER
         /* a setting changed on the Control Center's page 2 over the list, as
            Covers in Lists: loaded again in it, on the same row, as for an
-           order chosen (tree_sort_chosen()) */
-        if (control_center_settings_changed())
+           order chosen (tree_sort_chosen()); or in Music, where Music Menu
+           made Artists' rows others, at the list they're now in, from its
+           first row (tagtree_shown_cut()), as the row the list is on is
+           known only now */
+        const bool cc_changed = control_center_settings_changed();
+#ifdef HAVE_TAGCACHE
+        if (id3db && tagtree_shown_cut(&tc))
+            reload_dir = true;
+        else
+#endif
+        if (cc_changed)
         {
 #ifdef HAVE_TAGCACHE
             if (*tc.dirfilter == SHOW_ID3DB)

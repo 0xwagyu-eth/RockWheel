@@ -76,11 +76,11 @@ extern const struct menu_item_ex main_menu_;
 
 #define CC_FILE ROCKBOX_DIR "/control_center.txt"
 
-/** page 2's rows: Settings' own items, by their config names **/
+/** page 2's rows: Settings' own items and folders, by their config names **/
 
 /* as many as two screens of rows; a key of the file at most so long */
 #define CC_ROWS 16
-#define CC_KEY 40
+#define CC_KEY 48
 
 /* the rows of Settings that aren't a setting of their own, a folder or a
    screen with a value beside its name: by the config name of the setting
@@ -99,6 +99,15 @@ static const struct {
 #if CONFIG_TUNER
     { &radio_region_item, "fm_region" },
 #endif
+    /* Menus' rows, which open their lists from a function (settings_menu.c
+       open_rows()), whose rows don't come one by one: what the main menu
+       and the others show. Named with a colon, as a folder's key is
+       (folder_key()) */
+#ifdef HAVE_TAGCACHE
+    { &main_menu_row, "menu: main" },
+    { &music_menu_row, "menu: music" },
+#endif
+    { &wps_menu_row, "menu: now playing" },
 };
 
 /* Settings' rows that don't come here: those whose change reloads fonts or
@@ -123,25 +132,189 @@ static const char *const default_keys[] = {
     "dark theme", "night mode",
 };
 
-static const struct menu_item_ex *rows[CC_ROWS];
+/* and Add Setting…'s row after them, while page 2 shows */
+static const struct menu_item_ex *rows[CC_ROWS + 1];
 static int row_count;
 /* changed since the file was written: written with the settings */
 static bool rows_dirty;
 
-/* a row's key: its setting's config name, or named_rows[]'s; NULL for one
-   that can't come here */
-static const char *row_key(const struct menu_item_ex *item)
+/* a row of Settings that is a folder: its rows, NULL for another */
+static const struct menu_item_ex *folder_rows(const struct menu_item_ex *item)
 {
-    for (unsigned i = 0; i < ARRAYLEN(named_rows); i++)
-        if (named_rows[i].item == item)
-            return named_rows[i].key;
+    return (item->flags & MENU_TYPE_MASK) == MT_MENU ? item : NULL;
+}
+
+/* as deep as Settings' folders are looked in, Settings' own rows the first */
+#define CC_DEPTH 5
+
+/* a row's setting, one with a config name */
+static const struct settings_list *row_setting(const struct menu_item_ex *item)
+{
     const int type = item->flags & MENU_TYPE_MASK;
     if (type != MT_SETTING && type != MT_SETTING_W_TEXT)
         return NULL;
     const struct settings_list *s = find_setting(item->variable);
-    if (!s || !s->cfg_name || key_kept_out(s->cfg_name))
+    return s && s->cfg_name ? s : NULL;
+}
+
+/* the key of a row that is a setting or named_rows[]' one; NULL for others */
+static const char *setting_key(const struct menu_item_ex *item)
+{
+    for (unsigned i = 0; i < ARRAYLEN(named_rows); i++)
+        if (named_rows[i].item == item)
+            return named_rows[i].key;
+    const struct settings_list *s = row_setting(item);
+    if (!s || key_kept_out(s->cfg_name))
         return NULL;
     return s->cfg_name;
+}
+
+/* the first row in menu, its folders' too, of a setting kept out of page 2
+   (key_kept_out()): a folder that has one doesn't come there either */
+static const struct menu_item_ex *kept_out_in(const struct menu_item_ex *menu,
+                                              int depth)
+{
+    const int count = MENU_GET_COUNT(menu->flags);
+    for (int i = 0; i < count; i++)
+    {
+        const struct menu_item_ex *item = menu->submenus[i];
+        const struct settings_list *s = row_setting(item);
+        if (s && key_kept_out(s->cfg_name))
+            return item;
+        const struct menu_item_ex *sub = folder_rows(item);
+        if (sub && depth + 1 < CC_DEPTH)
+        {
+            const struct menu_item_ex *out = kept_out_in(sub, depth + 1);
+            if (out)
+                return out;
+        }
+    }
+    return NULL;
+}
+
+/* the first row of a setting in menu, its folders' first, how far down
+   (1: in menu itself) */
+static const struct menu_item_ex *first_setting(const struct menu_item_ex *menu,
+                                                int depth, int *down)
+{
+    const int count = MENU_GET_COUNT(menu->flags);
+    for (int i = 0; i < count; i++)
+    {
+        const struct menu_item_ex *item = menu->submenus[i];
+        if (row_setting(item))
+        {
+            *down = depth;
+            return item;
+        }
+        const struct menu_item_ex *sub = folder_rows(item);
+        if (sub && depth + 1 < CC_DEPTH)
+        {
+            const struct menu_item_ex *first = first_setting(sub, depth + 1, down);
+            if (first)
+                return first;
+        }
+    }
+    return NULL;
+}
+
+/* Settings' first row of a setting, by its variable or else its config
+   name, and the rows down to it, path[0] in Settings itself: at, its own */
+static bool setting_path(const struct menu_item_ex *menu, const void *variable,
+                         const char *cfg, const struct menu_item_ex **path,
+                         int depth, int *at)
+{
+    const int count = MENU_GET_COUNT(menu->flags);
+    for (int i = 0; i < count; i++)
+    {
+        const struct menu_item_ex *item = menu->submenus[i];
+        path[depth] = item;
+        const int type = item->flags & MENU_TYPE_MASK;
+        if (type == MT_SETTING || type == MT_SETTING_W_TEXT)
+        {
+            const struct settings_list *s;
+            if (variable ? item->variable == variable
+                         : (s = row_setting(item)) && !strcmp(s->cfg_name, cfg))
+            {
+                *at = depth;
+                return true;
+            }
+        }
+        const struct menu_item_ex *sub = folder_rows(item);
+        if (sub && depth + 1 < CC_DEPTH
+            && setting_path(sub, variable, cfg, path, depth + 1, at))
+            return true;
+    }
+    return false;
+}
+
+/* A folder's key: "folder: crossfade", the folder Crossfade's row is in,
+   wherever in it; "folder 2: crossfade", the one that one is in. Written
+   by the folder's first setting, read by the one named: a setting put
+   before it in a later build leaves the row as it was. A setting moved to
+   another folder takes the row with it, to that one; one gone, or now in
+   Settings itself, leaves it out, as a name the file has that the firmware
+   doesn't. By a config name, as a setting's row: the same in every
+   language and build. No config name has a colon (a line of config.cfg is
+   "name: value"), so none is a folder's; a firmware without folders
+   leaves the line out (control_center_init()) */
+#define FOLDER_KEY "folder"
+
+static const struct menu_item_ex *folder_of_key(const char *key)
+{
+    const size_t len = strlen(FOLDER_KEY);
+    if (strncmp(key, FOLDER_KEY, len))
+        return NULL;
+    const char *p = key + len;
+    int up = 1;
+    if (*p == ' ')
+    {
+        up = atoi(p + 1);
+        p = strchr(p, ':');
+        if (!p)
+            return NULL;
+    }
+    if (p[0] != ':' || p[1] != ' ' || up < 1)
+        return NULL;
+    const struct menu_item_ex *path[CC_DEPTH];
+    int at;
+    if (!setting_path(&main_menu_, NULL, p + 2, path, 0, &at) || at - up < 0)
+        return NULL;
+    return folder_rows(path[at - up]) ? path[at - up] : NULL;
+}
+
+static const char *folder_key(const struct menu_item_ex *folder, char *buf,
+                              size_t size)
+{
+    int down = 0;
+    const struct menu_item_ex *first = first_setting(folder_rows(folder), 1, &down);
+    if (!first)
+        return NULL;
+    const char *cfg = row_setting(first)->cfg_name;
+    const int len = down == 1 ? snprintf(buf, size, FOLDER_KEY ": %s", cfg)
+                              : snprintf(buf, size, FOLDER_KEY " %d: %s", down, cfg);
+    if (len < 0 || (size_t)len >= size)
+        return NULL;
+    /* read back as this folder: not where that setting comes earlier in
+       another */
+    const struct menu_item_ex *path[CC_DEPTH];
+    int at;
+    if (!setting_path(&main_menu_, first->variable, NULL, path, 0, &at)
+        || at - down < 0 || path[at - down] != folder)
+        return NULL;
+    return buf;
+}
+
+/* a row's key: its setting's config name, named_rows[]'s, or a folder's
+   (in buf); NULL for one that can't come here */
+static const char *row_key(const struct menu_item_ex *item, char *buf, size_t size)
+{
+    const char *key = setting_key(item);
+    if (key)
+        return key;
+    const struct menu_item_ex *sub = folder_rows(item);
+    if (!sub || kept_out_in(sub, 1))
+        return NULL;
+    return folder_key(item, buf, size);
 }
 
 /* Settings' rows from menu down, its folders' and theirs, for each of keys
@@ -154,23 +327,32 @@ static void find_rows(const struct menu_item_ex *menu, const char *const *keys,
     for (int i = 0; i < count; i++)
     {
         const struct menu_item_ex *item = menu->submenus[i];
-        const char *key = row_key(item);
+        const char *key = setting_key(item);
         if (key)
         {
             for (int k = 0; k < n; k++)
                 if (!found[k] && !strcmp(key, keys[k]))
                     found[k] = item;
         }
-        if ((item->flags & MENU_TYPE_MASK) == MT_MENU && depth < 4)
-            find_rows(item, keys, n, found, depth + 1);
+        const struct menu_item_ex *sub = folder_rows(item);
+        if (sub && depth + 1 < CC_DEPTH)
+            find_rows(sub, keys, n, found, depth + 1);
     }
 }
+
+static bool row_addable(const struct menu_item_ex *item);
 
 static void resolve(const char *const *keys, int n)
 {
     const struct menu_item_ex *found[CC_ROWS];
     n = MIN(n, CC_ROWS);
     memset(found, 0, sizeof(found));
+    for (int k = 0; k < n; k++)
+    {
+        const struct menu_item_ex *folder = folder_of_key(keys[k]);
+        if (folder && row_addable(folder))
+            found[k] = folder;
+    }
     for (unsigned i = 0; i < ARRAYLEN(named_rows); i++)
         for (int k = 0; k < n; k++)
             if (!found[k] && !strcmp(named_rows[i].key, keys[k]))
@@ -190,18 +372,25 @@ static void resolve(const char *const *keys, int n)
 }
 
 /* the item of Settings the row's key names, as the file is read: the same
-   row, for a row that can come here */
+   row, for a row that can come here. A setting's, the first of its rows,
+   found by its variable: a walk of Settings without a search of the
+   settings' list at each row, once for each row the picker shows */
 static bool row_addable(const struct menu_item_ex *item)
 {
-    const char *key = row_key(item);
+    char buf[CC_KEY];
+    const char *key = row_key(item, buf, sizeof(buf));
     if (!key)
         return false;
-    const struct menu_item_ex *found = NULL;
-    find_rows(&main_menu_, &key, 1, &found, 0);
+    /* a folder's, read back as it was made */
+    if (key == buf)
+        return true;
     for (unsigned i = 0; i < ARRAYLEN(named_rows); i++)
         if (!strcmp(named_rows[i].key, key))
-            found = named_rows[i].item;
-    return found == item;
+            return named_rows[i].item == item;
+    const struct menu_item_ex *path[CC_DEPTH];
+    int at;
+    return setting_path(&main_menu_, item->variable, NULL, path, 0, &at)
+           && path[at] == item;
 }
 
 static int row_index(const struct menu_item_ex *item)
@@ -278,7 +467,8 @@ void control_center_flush(void)
     size_t len = 0;
     for (int i = 0; i < row_count && len < sizeof(text); i++)
     {
-        const char *key = row_key(rows[i]);
+        char buf[CC_KEY];
+        const char *key = row_key(rows[i], buf, sizeof(buf));
         if (key)
             len += snprintf(text + len, sizeof(text) - len, "%s\n", key);
     }
@@ -387,9 +577,99 @@ static int bright_fill(int width)
 }
 #endif
 
+/* Page 1's Shuffle and Repeat. Their callbacks reorder the list playing,
+   its control file written, or load its next songs again, each time they
+   run: so a tile shows the value the wheel turns it to at once, and the
+   setting takes it later with its callback, once, where it then differs
+   from the one in force (mode_set()); a turn there and back changes
+   nothing. Repeat as page 2 opens (modes_page2()), else as the Control
+   Center closes (modes_apply()); Shuffle as it closes. While page 1 shows
+   the music goes on in the modes it had, a song that ends followed as they
+   had it. Set alone, Repeat let the list step by the new mode while the
+   songs loaded after the one playing came by the old one: one was skipped
+   or the wrong one repeated. Nothing steps by Shuffle. Page 2's rows show
+   and set the tiles' values */
+static int *const modes[] = {
+    &global_settings.playlist_shuffle, &global_settings.repeat_mode,
+};
+#define MODES ((int)ARRAYLEN(modes))
+enum { M_SHUFFLE, M_REPEAT };
+/* the tiles' values, and those in force, which the settings have but while
+   page 2 shows; and whether one was set since it opened */
+static int mode_tile[MODES], mode_in_force[MODES];
+static bool modes_set;
+
+static void modes_open(void)
+{
+    modes_set = false;
+    for (int i = 0; i < MODES; i++)
+        mode_tile[i] = mode_in_force[i] = *modes[i];
+}
+
+/* one to its tile's value with its callback, where that isn't in force */
+static void mode_set(int i)
+{
+    if (mode_tile[i] == mode_in_force[i])
+        return;
+    *modes[i] = mode_in_force[i] = mode_tile[i];
+    const struct settings_list *s = find_setting(modes[i]);
+    if (s && s->choice_setting->option_callback)
+        s->choice_setting->option_callback(*modes[i]);
+    modes_set = true;
+}
+
+/* one set meanwhile by another, as a car's Shuffle, with what it does: in
+   force, and shown */
+static void modes_follow(void)
+{
+    for (int i = 0; i < MODES; i++)
+        if (*modes[i] != mode_in_force[i])
+            mode_tile[i] = mode_in_force[i] = *modes[i];
+}
+
+/* Page 2 shows the tiles' values in its rows, its folders' too. Repeat's is
+   set first, its callback only asking for the songs after the one playing
+   to be loaded again: a song that ends there, or a row's reorder there,
+   follows it. Shuffle's stays to be done as it closes, a reorder that page
+   2 would wait on. A row's Select sets one with its own callback: in force
+   then, where taken. Not after a USB connection's screen there, which
+   leaves a list of values as it was turned, without the callback: still to
+   be done. Page 1 again, the settings as they are in force */
+static void modes_page2(bool shows, bool taken)
+{
+    if (shows)
+    {
+        modes_follow();
+        mode_set(M_REPEAT);
+    }
+    for (int i = 0; i < MODES; i++)
+    {
+        if (shows)
+        {
+            *modes[i] = mode_tile[i];
+            continue;
+        }
+        /* the tile's value the one page 2 showed */
+        if (taken && *modes[i] != mode_tile[i])
+            mode_in_force[i] = *modes[i];
+        mode_tile[i] = *modes[i];
+        *modes[i] = mode_in_force[i];
+    }
+}
+
+/* as it closes: the settings as the tiles have them, and saved */
+static void modes_apply(void)
+{
+    modes_follow();
+    for (int i = 0; i < MODES; i++)
+        mode_set(i);
+    if (modes_set)
+        settings_save();
+}
+
 static const char *shuffle_text(void)
 {
-    switch (global_settings.playlist_shuffle)
+    switch (mode_tile[M_SHUFFLE])
     {
         case SHUFFLE_SONGS:         return str(LANG_SONGS);
         case SHUFFLE_ALBUMS:        return str(LANG_ALBUMS);
@@ -400,7 +680,7 @@ static const char *shuffle_text(void)
 
 static const char *repeat_text(void)
 {
-    switch (global_settings.repeat_mode)
+    switch (mode_tile[M_REPEAT])
     {
         case REPEAT_ALL: return str(LANG_ALL);
         case REPEAT_ONE: return str(LANG_REPEAT_ONE);
@@ -422,8 +702,7 @@ enum {
 /* the bars' rows over the tiles' one */
 #define BAR_ROWS (C_SHUFFLE)
 
-/* a choice setting to its next value or the one before, along order, as
-   Settings sets it: its callback too, which does it to the list playing */
+/* a choice to its next value or the one before, along order */
 static bool step_choice(int *value, const int *order, int n, int steps)
 {
     int i = 0;
@@ -433,10 +712,6 @@ static bool step_choice(int *value, const int *order, int n, int steps)
     if (to == i)
         return false;
     *value = order[to];
-    const struct settings_list *s = find_setting(value);
-    if (s && s->choice_setting->option_callback)
-        s->choice_setting->option_callback(*value);
-    settings_save();
     return true;
 }
 
@@ -469,14 +744,14 @@ static bool step(int control, int steps)
         {
             static const int order[] = { SHUFFLE_OFF, SHUFFLE_SONGS, SHUFFLE_ALBUMS,
                                          SHUFFLE_EXCEPT_ALBUMS };
-            return step_choice(&global_settings.playlist_shuffle, order,
-                               ARRAYLEN(order), steps);
+            return step_choice(&mode_tile[M_SHUFFLE], order, ARRAYLEN(order),
+                               steps);
         }
         case C_REPEAT:
         {
             static const int order[] = { REPEAT_OFF, REPEAT_ALL, REPEAT_ONE };
-            return step_choice(&global_settings.repeat_mode, order,
-                               ARRAYLEN(order), steps);
+            return step_choice(&mode_tile[M_REPEAT], order, ARRAYLEN(order),
+                               steps);
         }
     }
     return false;
@@ -499,8 +774,8 @@ static void shown_now(struct shown *s)
 #else
     s->brightness = 0;
 #endif
-    s->shuffle = global_settings.playlist_shuffle;
-    s->repeat = global_settings.repeat_mode;
+    s->shuffle = mode_tile[M_SHUFFLE];
+    s->repeat = mode_tile[M_REPEAT];
 #ifdef CC_7G
     s->bar = classic5g_title_bar_state();
 #else
@@ -1445,10 +1720,10 @@ static void centred_7g(const struct box_7g *b, int foot, const char *s, int font
 static void tile_7g(const struct box_7g *b, int control, bool sel)
 {
     const bool shuffle = control == C_SHUFFLE;
-    const bool on = shuffle ? global_settings.playlist_shuffle != SHUFFLE_OFF
-                            : global_settings.repeat_mode != REPEAT_OFF;
+    const bool on = shuffle ? mode_tile[M_SHUFFLE] != SHUFFLE_OFF
+                            : mode_tile[M_REPEAT] != REPEAT_OFF;
     const unsigned char *sign = shuffle ? cc_shuffle_alpha
-                                : global_settings.repeat_mode == REPEAT_ONE
+                                : mode_tile[M_REPEAT] == REPEAT_ONE
                                 ? cc_repeat_one_alpha : cc_repeat_alpha;
     const int sw = shuffle ? CC_SHUFFLE_W : CC_REPEAT_W;
     const int sh = shuffle ? CC_SHUFFLE_H : CC_REPEAT_H;
@@ -1689,6 +1964,7 @@ static int page1_run(int *held, const fb_data *under, fb_data *frame)
         button_wheel_fine(page1_sel == C_VOLUME);
 #endif
         const int button = button_get_w_tmo(HZ / 2);
+        modes_follow();
         struct shown now;
         shown_now(&now);
         if (memcmp(&now, &was, sizeof(now)))
@@ -1721,12 +1997,7 @@ static int page1_run(int *held, const fb_data *under, fb_data *frame)
             {
                 click(button);
                 shown_now(&was);
-                /* whole after Shuffle's or Repeat's, which may have put the
-                   playlist's splash of an error over all of it */
-                if (page1_sel >= BAR_ROWS)
-                    page1_draw(&g);
-                else
-                    page1_redraw(&g);
+                page1_redraw(&g);
             }
             continue;
         }
@@ -1795,7 +2066,7 @@ static int p2_event;
 static int p2_row;          /* the row whose menu held Select asked for */
 static int p2_moving = -1;  /* the row being moved, its index in rows[] */
 static int p2_moved_from;   /* where it was, in */
-static const struct menu_item_ex *p2_was[CC_ROWS]; /* the order before it */
+static const struct menu_item_ex *p2_was[CC_ROWS + 1]; /* the order before it */
 static struct geom p2_geom;
 /* page 2's do_menu() list, its folders' too, while it's open */
 static struct gui_synclist *p2_list;
@@ -1806,6 +2077,24 @@ static struct menu_callback_with_desc p2_desc = { p2_callback, NULL, Icon_NOICON
 static struct menu_item_ex p2_menu = {
     MT_MENU | MENU_HAS_DESC, { .submenus = rows }, { .callback_and_desc = &p2_desc }
 };
+
+/* Add Setting…, the last row, after the sixteen at most: the picker */
+static int p2_add_open(void);
+static const struct menu_callback_with_desc p2_add_desc = {
+    NULL, ID2P(LANG_CONTROL_CENTER_ADD), Icon_NOICON
+};
+static const struct menu_func p2_add_func = { p2_add_open };
+static const struct menu_item_ex p2_add = {
+    MT_FUNCTION_CALL | MENU_HAS_DESC | MENU_FUNC_CHECK_RETVAL,
+    { .function = &p2_add_func }, { .callback_and_desc = &p2_add_desc }
+};
+
+/* the rows and Add Setting… after them, as the list is made of them */
+static void p2_rows_set(void)
+{
+    rows[row_count] = &p2_add;
+    p2_menu.flags = MT_MENU | MENU_HAS_DESC | MENU_ITEM_COUNT((row_count + 1));
+}
 
 bool control_center_menu(const struct menu_item_ex *menu)
 {
@@ -1858,8 +2147,6 @@ static int p2_callback(int action, const struct menu_item_ex *this_item,
     if (action == ACTION_ENTER_MENUITEM)
     {
         p2_list = list;
-        gui_synclist_set_empty_text(list, (const unsigned char *)
-                                    str(LANG_CONTROL_CENTER_EMPTY));
         return action;
     }
     const int sel = list->nb_items ? menu_selected_row(list) : -1;
@@ -1932,7 +2219,8 @@ events:
         case ACTION_STD_OK:
             return sel >= 0 ? action : ACTION_NONE;
         case ACTION_STD_CONTEXT:
-            if (sel < 0)
+            /* none for Add Setting… */
+            if (sel < 0 || sel >= row_count)
                 return ACTION_NONE;
             p2_exit = CC_ROW_MENU;
             p2_row = sel;
@@ -2014,13 +2302,11 @@ static int page2_run(int *selected)
     geom_get(&p2_geom, &vp);
     viewportmanager_theme_undo(SCREEN_MAIN, false);
     p2_desc.desc = ID2P(LANG_CONTROL_CENTER);
-    p2_menu.flags = MT_MENU | MENU_HAS_DESC | MENU_ITEM_COUNT(row_count);
+    p2_rows_set();
     p2_exit = 0;
     p2_event = 0;
     const int r = do_menu(&p2_menu, selected, NULL, false);
     /* the list gone: another made where it was isn't it */
-    if (p2_list)
-        gui_synclist_set_empty_text(p2_list, NULL);
     p2_list = NULL;
     if (r == MENU_ATTACHED_USB)
         return SYS_USB_CONNECTED;
@@ -2056,12 +2342,280 @@ static int row_menu(int index)
     return 0;
 }
 
+/** Add Setting…'s picker **/
+
+/* Settings' own rows as Settings has them, those that can come to page 2
+   and the folders that have one, a folder opening into its own: Select on
+   a row puts it on page 2 or takes it off, a check at its end while it's
+   there. A folder that can come has This Folder first, for itself; one
+   that can't, as Appearance with the theme in it, only its rows. The rows
+   are in the levels' arrays below, static: the Control Center opens while
+   the music plays, and nothing is allocated for it. Every level's row of
+   a kind is one item, the level's; which row Select was on its callback
+   keeps */
+
+/* Settings, Appearance, Theme in it: as deep as one goes with a row for it */
+#define PICK_LEVELS 4
+/* a level's rows at most, its groups' names among them: Settings has 26 */
+#define PICK_ROWS 40
+
+struct pick_level {
+    /* the row of Settings it opened from; NULL for Settings itself */
+    const struct menu_item_ex *folder;
+    /* each row's row of Settings: the folder's own for This Folder */
+    const struct menu_item_ex *from[PICK_ROWS];
+    /* do_menu()'s: a group's name Settings' own, else toggle or open */
+    const struct menu_item_ex *items[PICK_ROWS];
+    int count;
+    struct menu_item_ex menu, toggle, open;
+    struct menu_get_name_and_icon name;
+};
+static struct pick_level pick[PICK_LEVELS];
+/* the level and its row Select was pressed on */
+static int pick_at, pick_row;
+/* page 2's rows changed in it */
+static bool picked;
+
+/* Add Setting… without its dots, and a space before them, for the
+   picker's title */
+static char *pick_title(char *buf, size_t size)
+{
+    strlcpy(buf, str(LANG_CONTROL_CENTER_ADD), size);
+    size_t len = strlen(buf);
+    if (len >= 3 && (!strcmp(buf + len - 3, "\xe2\x80\xa6")
+                     || !strcmp(buf + len - 3, "...")))
+        buf[len -= 3] = '\0';
+    while (len > 0 && buf[len - 1] == ' ')
+        buf[--len] = '\0';
+    return buf;
+}
+
+static char *pick_name(int i, void *data, char *buf, size_t size)
+{
+    const struct pick_level *level = data;
+    if (i < 0)
+    {
+        if (!level->folder)
+            return pick_title(buf, size);
+        row_name(level->folder, buf, size);
+        return buf;
+    }
+    if (i >= level->count)
+        return "";
+    const struct menu_item_ex *from = level->from[i];
+    char name[64];
+    if (from == level->folder)
+        strlcpy(name, str(LANG_CONTROL_CENTER_THIS_FOLDER), sizeof(name));
+    else
+        row_name(from, name, sizeof(name));
+    if (level->items[i] == &level->toggle && row_index(from) >= 0)
+        snprintf(buf, size, "%s\t%c", name, MENU_CHECK);
+    else
+        strlcpy(buf, name, size);
+    return buf;
+}
+
+static int pick_callback(int action, const struct menu_item_ex *this_item,
+                         struct gui_synclist *list)
+{
+    (void)this_item;
+    /* Play held, as on page 2 */
+    if (action == ACTION_TREE_STOP || action == ACTION_TREE_WPS)
+        return ACTION_NONE;
+    if (action == ACTION_ENTER_MENUITEM && list)
+    {
+        for (int k = 0; k < PICK_LEVELS; k++)
+            if (list->data == &pick[k].menu)
+            {
+                pick_at = k;
+                pick_row = menu_selected_row(list);
+            }
+    }
+    return action;
+}
+
+/* a folder with a row for page 2, its own or in a folder of its */
+static bool pick_has(const struct menu_item_ex *menu, int depth)
+{
+    const int count = MENU_GET_COUNT(menu->flags);
+    for (int i = 0; i < count; i++)
+    {
+        const struct menu_item_ex *item = menu->submenus[i];
+        if (!row_shown(item))
+            continue;
+        if (row_addable(item))
+            return true;
+        const struct menu_item_ex *sub = folder_rows(item);
+        if (sub && depth + 1 < PICK_LEVELS && pick_has(sub, depth + 1))
+            return true;
+    }
+    return false;
+}
+
+static void pick_add(struct pick_level *level, const struct menu_item_ex *from,
+                     const struct menu_item_ex *item)
+{
+    if (level->count >= PICK_ROWS)
+        return;
+    level->from[level->count] = from;
+    level->items[level->count] = item;
+    level->count++;
+}
+
+static int pick_toggle(void);
+static int pick_open(void);
+static const struct menu_func pick_toggle_func = { pick_toggle };
+static const struct menu_func pick_open_func = { pick_open };
+
+/* level k's rows, of folder (NULL: Settings) */
+static void pick_fill(int k, const struct menu_item_ex *folder)
+{
+    struct pick_level *level = &pick[k];
+    const struct menu_item_ex *menu = folder ? folder_rows(folder) : &main_menu_;
+    level->folder = folder;
+    level->count = 0;
+    level->name.menu_callback = pick_callback;
+    level->name.list_get_name = pick_name;
+    level->name.list_speak_item = NULL;
+    level->name.list_get_name_data = level;
+    level->name.icon_id = Icon_NOICON;
+    /* a row that changes here, opening nothing: no chevron (menu.c) */
+    level->toggle.flags = MT_FUNCTION_CALL | MENU_DYNAMIC_DESC | MENU_EXITAFTERTHISMENU;
+    level->toggle.function = &pick_toggle_func;
+    level->toggle.menu_get_name_and_icon = &level->name;
+    level->open.flags = MT_FUNCTION_CALL | MENU_DYNAMIC_DESC | MENU_FUNC_CHECK_RETVAL;
+    level->open.function = &pick_open_func;
+    level->open.menu_get_name_and_icon = &level->name;
+    if (folder && row_addable(folder))
+        pick_add(level, folder, &level->toggle);
+    /* a group's name, Settings' own, left out with no row under it */
+    int group = -1;
+    const int count = MENU_GET_COUNT(menu->flags);
+    for (int i = 0; i < count; i++)
+    {
+        const struct menu_item_ex *item = menu->submenus[i];
+        if (!row_shown(item))
+            continue;
+        if ((item->flags & MENU_TYPE_MASK) == MT_GROUP)
+        {
+            if (group >= 0 && group == level->count - 1)
+                level->count--;
+            group = level->count;
+            pick_add(level, item, item);
+            continue;
+        }
+        const struct menu_item_ex *sub = folder_rows(item);
+        if (sub && k + 1 < PICK_LEVELS
+            && (row_addable(item) || pick_has(sub, k + 1)))
+            pick_add(level, item, &level->open);
+        else if (!sub && row_addable(item))
+            pick_add(level, item, &level->toggle);
+    }
+    if (group >= 0 && group == level->count - 1)
+        level->count--;
+    level->menu.flags = MT_MENU | MENU_DYNAMIC_DESC | MENU_ITEM_COUNT(level->count);
+    level->menu.submenus = level->items;
+    level->menu.menu_get_name_and_icon = &level->name;
+}
+
+/* Menu held in the list: out of all its levels, and page 2, as from a
+   folder of page 2 */
+static bool pick_root;
+
+/* level k open, of folder, without a slide, as page 2's folders open inside
+   the Control Center (transition_begin()); Now Playing or a USB connection
+   asked for in it, out of them all, and Menu held as open_rows() has it */
+static int pick_run(int k, const struct menu_item_ex *folder)
+{
+    pick_fill(k, folder);
+    const int r = do_menu(&pick[k].menu, NULL, NULL, false);
+    if (r == GO_TO_ROOT)
+    {
+        pick_root = true;
+        menu_request_root();
+    }
+    return r == GO_TO_PREVIOUS_MUSIC || r == MENU_ATTACHED_USB ? r : 0;
+}
+
+static int pick_open(void)
+{
+    const struct pick_level *level = &pick[pick_at];
+    if (pick_at + 1 >= PICK_LEVELS || pick_row < 0 || pick_row >= level->count)
+        return 0;
+    return pick_run(pick_at + 1, level->from[pick_row]);
+}
+
+/* the row on page 2, at its end, or off it; full, as Settings' held Select
+   says it is */
+static int pick_toggle(void)
+{
+    const struct pick_level *level = &pick[pick_at];
+    if (pick_row < 0 || pick_row >= level->count)
+        return 0;
+    const struct menu_item_ex *item = level->from[pick_row];
+    const int at = row_index(item);
+    if (at >= 0)
+    {
+        for (int i = at; i + 1 < row_count; i++)
+            rows[i] = rows[i + 1];
+        row_count--;
+    }
+    else if (row_count >= CC_ROWS)
+    {
+        splashf(HZ * 2, "%s", str(LANG_CONTROL_CENTER_FULL));
+        return 0;
+    }
+    else
+        rows[row_count++] = item;
+    rows_changed();
+    picked = true;
+    return 0;
+}
+
+/* Add Setting…: back on page 2 on it, where the rows added are just over
+   it; page 2 made again for that (CC_AGAIN), whose rows changed. Menu held
+   in it closes the Control Center, the rows as they were left */
+static int p2_add_open(void)
+{
+    picked = false;
+    pick_root = false;
+    const int r = pick_run(0, NULL);
+    p2_rows_set();
+    if (r)
+        return r;
+    if (!picked || pick_root)
+        return 0;
+    p2_exit = CC_AGAIN;
+    p2_row = row_count;
+    return MENU_SELECTED_EXIT;
+}
+
 /** Settings' held Select **/
 
 bool control_center_settings_context(const struct menu_item_ex *item)
 {
-    if (!item || showing || !row_addable(item))
+    if (!item || showing)
         return false;
+    if (!row_addable(item))
+    {
+        /* a setting kept out (key_kept_out()): that it can't come, at once */
+        const struct settings_list *s = row_setting(item);
+        if (s && key_kept_out(s->cfg_name))
+        {
+            splashf(HZ * 2, "%s", str(LANG_CONTROL_CENTER_KEPT_OUT));
+            return true;
+        }
+        /* a folder with one in it: which */
+        const struct menu_item_ex *sub = folder_rows(item);
+        const struct menu_item_ex *out = sub && !setting_key(item)
+                                         ? kept_out_in(sub, 1) : NULL;
+        if (!out)
+            return false;
+        char name[64];
+        splashf(HZ * 2, str(LANG_CONTROL_CENTER_HOLDS),
+                row_name(out, name, sizeof(name)));
+        return true;
+    }
     const int at = row_index(item);
     /* page 2 full: said, as Smart Mixes says it is */
     if (at < 0 && row_count >= CC_ROWS)
@@ -2092,13 +2646,20 @@ bool control_center_settings_context(const struct menu_item_ex *item)
 /** the whole **/
 
 /* a setting changed on page 2 over a browser's list: loaded again as it
-   closes (tree.c) */
-static bool list_stale;
+   closes (tree.c); over the main menu, its rows made again (menu.c) */
+static bool list_stale, main_menu_stale;
 
 bool control_center_settings_changed(void)
 {
     const bool was = list_stale;
     list_stale = false;
+    return was;
+}
+
+bool control_center_main_menu_changed(void)
+{
+    const bool was = main_menu_stale;
+    main_menu_stale = false;
     return was;
 }
 
@@ -2165,6 +2726,7 @@ int control_center_run(int held, int context)
     int ret = ACTION_REDRAW;
     int page = 1, sel2 = 0;
     bool p2_changed = false;
+    modes_open();
     page1_sel = C_VOLUME;
     p2_moving = -1;
     while (true)
@@ -2183,9 +2745,13 @@ int control_center_run(int held, int context)
                 ret = r;
             break;
         }
+        modes_page2(true, false);
+        /* what page 2 changed, not page 1's Repeat set as it opened */
         const uint32_t crc = settings_crc();
+        const unsigned int p2_sessions = usb_session_count();
         const int r = page2_run(&sel2);
         p2_changed |= settings_crc() != crc;
+        modes_page2(false, usb_session_count() == p2_sessions);
         if (r == CC_PAGE1)
         {
             page = 1;
@@ -2305,6 +2871,7 @@ int control_center_run(int held, int context)
     list_stale |= p2_changed && (activity == ACTIVITY_DATABASEBROWSER
                                  || activity == ACTIVITY_FILEBROWSER
                                  || activity == ACTIVITY_PLAYLISTBROWSER);
+    main_menu_stale |= p2_changed && activity == ACTIVITY_MAINMENU;
 
     /* a USB connection's screen on page 2 (a row's own, or its list's): the
        screen under it leaves as after one of its own */
@@ -2322,6 +2889,13 @@ int control_center_run(int held, int context)
         if (system_event(button))
             ret = button;
     }
+    /* page 1's Shuffle and Repeat done to the list playing, on every way
+       out: after the screen under it is given back, its slide shown, so
+       that a reorder's writing doesn't hold the frames up (where that
+       screen draws itself again in a new theme, before its slide); and
+       after the buttons that closed it are let go, so that a button pressed
+       while a reorder writes comes to that screen, not to the loop above */
+    modes_apply();
     return ret;
 }
 

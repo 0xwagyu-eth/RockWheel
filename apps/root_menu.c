@@ -126,6 +126,10 @@ static int last_db_dirlevel = 0, last_db_selection = 0;
 #ifdef HAVE_TAGCACHE
 /* Music chosen in the main menu, which opens it at its own menu */
 static bool music_from_main_menu = false;
+/* Music's lists open, on the screen or under a screen of theirs, as a held
+   Select's menu: their place is the tree's then, last_db_dirlevel and
+   last_db_selection only where they were last left */
+static bool db_lists_open = false;
 #endif
 
 /* The history (the owner's rule, 2026-11-25): the screens Menu goes back
@@ -742,7 +746,15 @@ static int browser(void* param)
         .root = folder,
     };
 
+#ifdef HAVE_TAGCACHE
+    const bool lists_were_open = db_lists_open;
+    if ((intptr_t)param == GO_TO_DBBROWSER)
+        db_lists_open = true;
+#endif
     ret_val = rockbox_browse(&browse);
+#ifdef HAVE_TAGCACHE
+    db_lists_open = lists_were_open;
+#endif
 
     if (ret_val == GO_TO_WPS
         || ret_val == GO_TO_PREVIOUS_MUSIC
@@ -794,6 +806,11 @@ bool root_menu_play_found(int tag, const char *name, int32_t artist)
     tc->dirlevel = dirlevel;
     tc->selected_item = selected_item;
     return played;
+}
+
+bool root_menu_db_lists_open(void)
+{
+    return db_lists_open;
 }
 
 void root_menu_artists_grouping_changed(bool on)

@@ -160,6 +160,12 @@ bool tree_picked_to_play(void);
 /* Music's lists, as they open next, on the song playing if the list is the
    one the music is from: back from Now Playing by Menu; false: not after all */
 void tree_select_playing(bool select);
+#ifdef HAVE_TAGCACHE
+/* Music's lists the screen under the Control Center, which they opened as
+   they asked for a key: their place is the tree's own then, and changes
+   to it wait until they have their key (tagtree_shown_cut()) */
+bool tree_db_lists_shown(void);
+#endif
 int rockbox_browse(struct browse_context *browse);
 int create_playlist(void);
 void resume_directory(const char *dir);

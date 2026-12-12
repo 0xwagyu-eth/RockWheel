@@ -370,16 +370,24 @@ const char *tagtree_get_title_above(struct tree_context *c);
 void tagtree_albums_reordered(void);
 /* Artists and Genres as Group by Album Artist has them, if they aren't: they
    list the other artists, and the lists left in them, at the place given, go
-   back up to those */
+   back up to those. With the lists on the screen under the Control Center
+   (tree_db_lists_shown()), their own place instead, as they have their key
+   (tagtree_shown_cut()) */
 void tagtree_artists_grouping_changed(int *dirlevel, int *selected_item);
 /* Compilations turned on or off in Music Menu, or the library's first come
    or its last gone: Music's own rows and Artists', which leave the
    compilations out while Music has them, are others. The lists left in
-   Artists, at the place given if not NULL, go back to their top */
+   Artists, at the place given if not NULL, go back to their top; or the
+   lists' own place, as above */
 void tagtree_compilations_changed(int *dirlevel, int *selected_item);
 /* the same if Music Menu > Compilations changed since the last call or the
    last change */
 void tagtree_compilations_check(int *dirlevel, int *selected_item);
+/* tree.c, as the lists have their key, the row they're on taken from the
+   list: their place cut as the changes of the grouping and the compilations
+   had it wait. True if the list shown is another or at its first row, to be
+   loaded again so, without the row it was on (tagtree_keep_row()) */
+bool tagtree_shown_cut(struct tree_context *c);
 int tagtree_get_icon(struct tree_context* c);
 int tagtree_get_filename(struct tree_context* c, char *buf, int buflen);
 int tagtree_get_custom_action(struct tree_context* c);

@@ -21663,7 +21663,7 @@
 </phrase>
 <phrase>
   id: LANG_VOLUME_LIMIT_PROMPT
-  desc: Volume Limit's screen, in bold over the volume bar in two or three lines: turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_CONTROL_CENTER_EMPTY does; choosing the volume is the language's own verb, so that Select isn't said twice
+  desc: Volume Limit's screen, in bold over the volume bar in two or three lines: turning the wheel moves the mark under the bar to the highest volume allowed, and the iPod's centre button sets it. Name that button Select, in Latin letters, as LANG_BRIGHTNESS_PROMPT does; choosing the volume is the language's own verb, so that Select isn't said twice
   user: core
   <source>
     *: "Choose a new maximum volume and press Select to continue."
@@ -21901,7 +21901,7 @@
 </phrase>
 <phrase>
   id: LANG_BRIGHTNESS_PROMPT
-  desc: Settings > Brightness, in bold over the brightness bar as Volume Limit's text is over its bar, in at most three lines: turning the wheel sets the brightness at once, and Select (the centre button) leaves with it set. Name the button Select in Latin letters, as LANG_CONTROL_CENTER_EMPTY does
+  desc: Settings > Brightness, in bold over the brightness bar as Volume Limit's text is over its bar, in at most three lines: turning the wheel sets the brightness at once, and Select (the centre button) leaves with it set. Name the button Select in Latin letters, as LANG_VOLUME_LIMIT_PROMPT does
   user: core
   <source>
     *: "Choose a brightness and press Select to continue."
@@ -24954,13 +24954,13 @@
 </phrase>
 <phrase>
   id: LANG_CONTROL_CENTER_EMPTY
-  desc: The Control Center's second page with no settings on it, in the middle of the screen in at most four lines, on the iPod photo's too: how to put one there. Select, the iPod's centre button, keeps its name in Latin letters; Settings as LANG_SETTINGS and Add to Control Center as LANG_ADD_TO_CONTROL_CENTER have them
+  desc: deprecated
   user: core
   <source>
-    *: "No quick settings yet. In Settings, hold Select on a setting and choose Add to Control Center."
+    *: ""
   </source>
   <dest>
-    *: "Oraindik ez dago ezarpen azkarrik. Aukeretan, eutsi sakatuta Select ezarpen batean eta aukeratu «Gehitu Kontrol-zentrora»."
+    *: ""
   </dest>
   <voice>
     *: ""
@@ -25199,6 +25199,62 @@
   </source>
   <dest>
     *: "Beste botoia"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER_ADD
+  desc: The last row of the Control Center's second page, always there: opens a list of Settings' rows, in Settings' own folders, where Select puts one on that page or takes it off. Without its dots, the title of that list. A command that opens a list; the dots as the language writes an ellipsis, a setting as LANG_CONTROL_CENTER_FULL says it
+  user: core
+  <source>
+    *: "Add Setting…"
+  </source>
+  <dest>
+    *: "Gehitu ezarpena…"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER_THIS_FOLDER
+  desc: In LANG_CONTROL_CENTER_ADD's list, opened into one of Settings' folders: its first row, which puts that folder itself on the Control Center's second page, as a row that opens it, or takes it off; a check mark at its end while it is there. Short, on one row
+  user: core
+  <source>
+    *: "This Folder"
+  </source>
+  <dest>
+    *: "Karpeta hau"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER_HOLDS
+  desc: Settings, held Select on a folder that can't go onto the Control Center's second page, because a setting in it can't (the theme, Large Lyrics, the brightness): said in a splash. %s is that setting's name as Settings shows it, as Theme
+  user: core
+  <source>
+    *: "Can't be added: %s is in this folder"
+  </source>
+  <dest>
+    *: "Ezin da gehitu: %s karpeta honetan dago"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_CONTROL_CENTER_KEPT_OUT
+  desc: Settings, held Select on the theme, Large Lyrics or the brightness, which can't go onto the Control Center's second page: said in a splash. The Control Center as LANG_ADD_TO_CONTROL_CENTER names it
+  user: core
+  <source>
+    *: "Can't be added to Control Center"
+  </source>
+  <dest>
+    *: "Ezin da Kontrol-zentrora gehitu"
   </dest>
   <voice>
     *: ""

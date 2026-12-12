@@ -1869,6 +1869,19 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
             }
         }
 #endif
+#ifdef HAVE_CONTROL_CENTER
+        /* a setting changed on the Control Center's page 2 over the main
+           menu, as a row of Main Menu: its rows at once, as for the Radio
+           Remote; what it gave back, never a key of the list, goes on */
+        if (menu == &root_menu_ && control_center_main_menu_changed())
+        {
+            init_menu_lists(menu, &lists,
+                            get_menu_selection(gui_synclist_get_sel_pos(&lists),
+                                               menu),
+                            false, vps, buf, sizeof buf);
+            redraw_lists = true;
+        }
+#endif
 
 #ifdef HAVE_TOUCHSCREEN
         /* need to translate touch actions *first* so the menu callback has

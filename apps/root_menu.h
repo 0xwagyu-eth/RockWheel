@@ -66,8 +66,12 @@ bool root_menu_back_to_cover_flow(void);
    from its row in Albums or Artists, the lists left as they were. True if
    the music plays */
 bool root_menu_play_found(int tag, const char *name, int32_t artist);
+/* Music's lists open, on the screen or under a screen of theirs, as a held
+   Select's menu */
+bool root_menu_db_lists_open(void);
 /* Settings > Music Menu > Group by Album Artist's callback: the lists of
-   artists change, and where the lists were left in them with them */
+   artists change, and where the lists were left in them with them, or where
+   they are, on the screen under the Control Center (tree_db_lists_shown()) */
 void root_menu_artists_grouping_changed(bool on);
 /* and Music Menu > Compilations', which Artists' rows go by; and the same
    only if it changed since the last call, as settings applied from a .cfg

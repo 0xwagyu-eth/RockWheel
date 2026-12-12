@@ -6703,6 +6703,14 @@ static bool artists_place_cut(struct tagtree_place *place)
     return true;
 }
 
+/* Music's lists on the screen under the Control Center, whose Music Menu
+   made Artists' rows others: what their own place waits for, cut as they
+   have their key (tagtree_shown_cut()), as tree.c takes the row they're on
+   from the list then. Not at once, nor at the place they were left at,
+   which is another while they're open (root_menu.c's last_db_dirlevel) */
+enum { SHOWN_CUT_ARTISTS = 1, SHOWN_CUT_ROWS = 2 };
+static int shown_cut;
+
 void tagtree_artists_grouping_changed(int *dirlevel, int *selected_item)
 {
     /* as they are already, as after a .cfg that didn't change it, or none */
@@ -6714,10 +6722,15 @@ void tagtree_artists_grouping_changed(int *dirlevel, int *selected_item)
     artists_place_cut(&go_to_place);
     artists_place_cut(&played_place);
     NAV_PLACES(artists_place_cut(nav_place));
-    /* where the lists were left */
-    place_save(&scratch_place, *dirlevel, *selected_item);
-    if (artists_place_cut(&scratch_place))
-        place_restore(&scratch_place, dirlevel, selected_item);
+    /* where the lists were left, or are */
+    if (tree_db_lists_shown())
+        shown_cut |= SHOWN_CUT_ARTISTS;
+    else
+    {
+        place_save(&scratch_place, *dirlevel, *selected_item);
+        if (artists_place_cut(&scratch_place))
+            place_restore(&scratch_place, dirlevel, selected_item);
+    }
     const int section = section_of(LANG_ARTISTS);
     if (section >= 0)
         section_rows[section] = -1;
@@ -6727,6 +6740,29 @@ void tagtree_artists_grouping_changed(int *dirlevel, int *selected_item)
 static bool artists_rows_cut(struct tagtree_place *place)
 {
     return section_is(place->csi, LANG_ARTISTS) && artists_place_cut(place);
+}
+
+bool tagtree_shown_cut(struct tree_context *c)
+{
+    const int cut = shown_cut;
+    shown_cut = 0;
+    if (!cut)
+        return false;
+    place_save(&scratch_place, c->dirlevel, c->selected_item);
+    bool in = false;
+    if (cut & SHOWN_CUT_ARTISTS)
+        in |= artists_place_cut(&scratch_place);
+    if (cut & SHOWN_CUT_ROWS)
+        in |= artists_rows_cut(&scratch_place);
+    if (!in)
+        return false;
+    place_restore(&scratch_place, &c->dirlevel, &c->selected_item);
+    /* only the rows to go back to below the list shown forgotten: it is
+       loaded again on its row as for any other change */
+    if (c->selected_item >= 0)
+        return false;
+    sort_keep.on = false;
+    return true;
 }
 
 /* Music Menu > Compilations as the last change or check found it, -1 for
@@ -6752,7 +6788,9 @@ void tagtree_compilations_changed(int *dirlevel, int *selected_item)
     artists_rows_cut(&go_to_place);
     artists_rows_cut(&played_place);
     NAV_PLACES(artists_rows_cut(nav_place));
-    if (dirlevel && selected_item)
+    if (tree_db_lists_shown())
+        shown_cut |= SHOWN_CUT_ROWS;
+    else if (dirlevel && selected_item)
     {
         place_save(&scratch_place, *dirlevel, *selected_item);
         if (artists_rows_cut(&scratch_place))

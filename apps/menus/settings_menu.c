@@ -62,6 +62,7 @@
 #include "misc.h"
 #include "language.h"
 #include "viewport.h"
+#include "gui/control_center.h"
 
 #if !defined(SIMULATOR) && !defined(USB_NONE) && (defined(HAVE_USB_ADB) || defined(HAVE_USB_POWER))
 #define HAVE_USB_MODE
@@ -439,8 +440,28 @@ static int music_menu_open(void)
 {
     return open_rows(&music_menu_items);
 }
+#ifdef HAVE_CONTROL_CENTER
+/* on the Control Center's page 2 and in its Add Setting…, not while Music's
+   lists are open under another screen of theirs, as a held Select's menu,
+   which acts on the row they're on: Artists' rows would change under it.
+   Over the lists themselves, which take the change as they have their key
+   (tree_db_lists_shown()), and elsewhere, it's there */
+static int music_menu_row_callback(int action,
+                                   const struct menu_item_ex *this_item,
+                                   struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && control_center_shows()
+        && root_menu_db_lists_open() && !tree_db_lists_shown())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+#else
+#define music_menu_row_callback NULL
+#endif
 MENUITEM_FUNCTION(music_menu_row, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_MUSIC_MENU),
-                  music_menu_open, NULL, Icon_NOICON);
+                  music_menu_open, music_menu_row_callback, Icon_NOICON);
 
 #endif
 
