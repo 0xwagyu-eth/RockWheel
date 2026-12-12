@@ -332,17 +332,15 @@ static int rebuild_covers(void)
         covers_make_waiting(waiting, playing);
         return 0;
     }
-    enum synced_covers_description described = DESCRIPTION_READY;
     if (!put_back)
     {
-        /* it takes memory: under music after the question, which stops it */
+        /* The Video's description made to list the format where it has
+           the shape for it (synced_covers.h): it takes memory, under music
+           after the question, which stops it. One of another shape is left
+           as it is, and USB gives the firmware's own instead, which lists
+           it (usb_storage.c). */
         if (!playing)
-            described = synced_covers_describe();
-        if (described == DESCRIPTION_UNKNOWN)
-        {
-            splash(HZ * 3, ID2P(LANG_REBUILD_COVERS_CANNOT));
-            return 0;
-        }
+            synced_covers_describe();
         /* none to set aside: the next sync makes them as it is */
         if (!synced_covers_present())
         {
@@ -356,13 +354,12 @@ static int rebuild_covers(void)
     {
         audio_stop();
         if (!put_back)
-            described = synced_covers_describe();
+            synced_covers_describe();
     }
     /* the import is taken before the folder is renamed: none other starts
        between, and the index is never left for artwork that moved */
     bool moved = false;
-    const bool taken = described != DESCRIPTION_UNKNOWN
-                       && tagcache_covers_changing();
+    const bool taken = tagcache_covers_changing();
     if (taken)
     {
         moved = put_back ? synced_covers_put_back() : synced_covers_set_aside();
@@ -383,8 +380,8 @@ static int rebuild_covers(void)
     if (put_back ? !moved : moved)
         splash(HZ * 3, ID2P(LANG_REBUILD_COVERS_NEXT_SYNC));
     else if (!put_back)
-        splash(HZ * 3, taken || described == DESCRIPTION_UNKNOWN ?
-               ID2P(LANG_REBUILD_COVERS_CANNOT) : ID2P(LANG_TAGCACHE_BUSY));
+        splash(HZ * 3, taken ? ID2P(LANG_REBUILD_COVERS_CANNOT)
+                             : ID2P(LANG_TAGCACHE_BUSY));
     return 0;
 }
 
