@@ -467,20 +467,32 @@ static bool name_taken(const char *name)
     return file_exists(path);
 }
 
-/* the room a name has in dir, for a playlist's file with its extension.
-   With volumes, in the longest path the browser gives one there, whichever
-   form dir has: the root's real path first, "/<HDD0>/" on an iPod, and a
-   separator doubled after the catalogue's top,
-   "/<HDD0>/Playlists//Sub/Name.m3u8" (ft_assemble_path()), which the list
-   must reach to open or play it; without, in dir's own */
+static void tidy_dir(char *path);
+
+/* The length of the longest path the browser gives a folder in, before the
+   separator and the name of one in it, whichever form dir has: the root's
+   real path first, "/<HDD0>/" on an iPod, then dir past its volume tidied,
+   its separator doubled after the catalogue's top and the one at its end
+   left out ("/Playlists/Sub"), as that root's '/' stands for the one
+   doubled: "/<HDD0>/Playlists//Sub/Name.m3u8" (ft_assemble_path()), which
+   the list must reach to open or play it. So each form of a folder counts
+   the same, as Rename's ("/<HDD0>/Playlists//Sub") and Move to Folder's,
+   which may come without the doubled one ("/<HDD0>/Playlists/Sub" after
+   going down and back up), as Create Here's. Without volumes the browser
+   puts the root's real path in front and doubles the separator alike */
+static size_t browser_dir_len(const char *dir)
+{
+    char past[MAX_PATH];
+    strmemccpy(past, ip_past_volume(dir), sizeof(past));
+    tidy_dir(past);
+    return strlen(root_realpath()) + strlen(past);
+}
+
+/* the room a name has in dir, for a playlist's file with its extension, in
+   the longest path the browser gives one there (browser_dir_len()) */
 static size_t name_room(const char *dir)
 {
-#ifdef HAVE_MULTIVOLUME
-    const size_t len = strlen(root_realpath()) + strlen(ip_past_volume(dir));
-#else
-    const size_t len = strlen(dir);
-#endif
-    const size_t used = len + 1 + sizeof(".m3u8");
+    const size_t used = browser_dir_len(dir) + 1 + sizeof(".m3u8");
     return used < MAX_PATH ? MAX_PATH - used : 0;
 }
 
@@ -631,6 +643,11 @@ int ip_move(const char *path, const char *to_dir, char *moved_to, size_t size)
     if (!base)
         return 0;
     if ((size_t)snprintf(moved_to, size, "%s%s", to_dir, base) >= size)
+        return 0;
+    /* nor past the longest path the browser gives it there, as a name made
+       there fits (name_room()), whatever form to_dir has: else the list
+       there couldn't open or play it */
+    if (browser_dir_len(to_dir) + strlen(base) >= MAX_PATH)
         return 0;
     /* where it is already: the browser gives its path with the volume on the
        iPod ("/<HDD0>/Playlists//X"), the picker the folder at the catalogue's

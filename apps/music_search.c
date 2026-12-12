@@ -3319,7 +3319,13 @@ int music_search_name(const char *title, char *buf, size_t size,
     naming = true;
     name_text = buf;
     name_max = MIN(size - 1, max_bytes);
-    name_text[name_max] = '\0';
+    /* a name begun with that is longer, as one made by an older build with
+       more room, cut there before a character it would split */
+    size_t cut = name_max;
+    if (!memchr(name_text, '\0', name_max))
+        while (cut > 0 && (name_text[cut] & 0xc0) == 0x80)
+            cut--;
+    name_text[cut] = '\0';
     name_title = title;
     /* the title in the status line at once, as draw() sets it, and the
        caller's again as it draws once this is done: the status line's timed
