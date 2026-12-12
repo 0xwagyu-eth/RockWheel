@@ -1809,15 +1809,6 @@ static long find_path_hash(int handle, long count, uint64_t hash,
     return found;
 }
 
-/* the entry of the file at path, or -1 */
-static long find_path_name(int handle, long count, const char *path,
-                           uint32_t *mtime)
-{
-    if (handle <= 0)
-        return -1;
-    return find_path_hash(handle, count, itunesdb_path_hash(path), mtime);
-}
-
 /* the changes to places, plays and marks since boot */
 static long states_generation;
 #endif /* !__PCTOOL__ */
@@ -2379,7 +2370,7 @@ static long find_entry_ram(const char *filename)
 
 /* The next character of a path as find_entry_disk() compares them, after
    the one before it, last, '\0' at its end: as itunesdb_path_hash() takes
-   them, which the lookups in memory compare (find_path_name()), ASCII's
+   them, which the lookups in memory compare (tagcache_find_entry()), ASCII's
    case folded and a separator doubled left out, as the browser gives one
    ("/Playlists//X"). Its own, as itunesdb.c isn't in the database tool. */
 static unsigned char path_char_next(const char **s, unsigned char *last)
@@ -9356,18 +9347,30 @@ bool tagcache_finds_entries(void)
 #endif
 }
 
-/* the entry of a file, from memory, or -1 */
-long tagcache_find_entry(const char *filename)
+/* the entry of a file by its path's hash, from memory, or -1 */
+long tagcache_entry_of_hash(uint64_t hash)
 {
 #ifdef HAVE_TC_RAMCACHE
     if (tagcache_finds_entries())
     {
-        const long idx_id = find_path_name(ram_names_handle, ram_names_count,
-                                           filename, NULL);
+        const long idx_id = find_path_hash(ram_names_handle, ram_names_count,
+                                           hash, NULL);
         if (idx_id >= 0 && idx_id < current_tcmh.tch.entry_count
             && !(tcramcache.hdr->indices[idx_id].flag & FLAG_DELETED))
             return idx_id;
     }
+#endif
+    (void)hash;
+    return -1;
+}
+
+/* the entry of a file, from memory, or -1: by its path's hash, its path's
+   not taken without the names there */
+long tagcache_find_entry(const char *filename)
+{
+#ifdef HAVE_TC_RAMCACHE
+    if (tagcache_finds_entries())
+        return tagcache_entry_of_hash(itunesdb_path_hash(filename));
 #endif
     (void)filename;
     return -1;

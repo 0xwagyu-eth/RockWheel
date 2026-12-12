@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <stdarg.h>
 #include "string-extra.h"
 #include "system.h"
 #include "kernel.h"
@@ -79,8 +80,9 @@
 #define LP_MAGIC   0x504c4958   /* "PLIX" */
 /* 4: with what its header shows; 5: a compilation one album in its collage,
    and its header not made marked so; 6: relative lines from the root too,
-   a Mac's "._" lines not counted. An older one is made again */
-#define LP_VERSION 6
+   a Mac's "._" lines not counted; 7: the keys of its file's lines, its
+   file's time. An older one is made again */
+#define LP_VERSION 7
 
 struct lp_head {
     uint32_t magic, version;
@@ -97,7 +99,23 @@ struct lp_head {
     uint32_t seconds;
     uint32_t collage_seen;
     int32_t collage[LP_COLLAGE];
+    /* An index made from its file's lines (index_make()) may have after
+       its songs a key of each of those lines, in their order: the
+       itunesdb_path_hash() of the one path the line names, the path its
+       song is looked up by, 0 for none: keys of them, its lines', and
+       LP_KEYED. None, without LP_KEYED, where struct lp_keys says, or for
+       one written from its songs, which has no lines of its own. With them
+       a database after this one finds its songs again, none of the file
+       read, while the file is as it was, by its size and time, as its
+       folder has them (index_remap()) */
+    uint32_t time;
+    uint32_t keys;
+    uint32_t flags;
 };
+#define LP_KEYED     0x0001
+/* not the import's, made on the iPod or put there by hand: index_make()
+   takes the lines of the songs gone out of its file */
+#define LP_MADE_HERE 0x0002
 
 /* the collage the header is given is as long as the index's */
 #if LP_COLLAGE != ALBUM_HEADER_COLLAGE
@@ -228,9 +246,14 @@ static const char *root_path(const char *line, bool m3u, char *buf,
    codepage of the settings. A line of a Mac's "._" file is passed over
    before this (playlist_line_appledouble()). NULL if it can't be one. On
    the UI's thread, and the database's for the smart playlists after an
-   import (run_rules()): either stack has room for the root's MAX_PATH */
-const char *lp_song_path(const char *line, const char *dir, bool m3u,
-                         char *buf, size_t size, long *idx)
+   import (run_rules()): either stack has room for the root's MAX_PATH.
+   With key and idx, the line's key too (struct lp_head): the hash of the
+   path its song was looked up by, 0 for none; and in keyed whether that is
+   its one path wherever the file is, false for a relative one, whose song
+   is of the file's folder, or of the root too. */
+static const char *song_path(const char *line, const char *dir, bool m3u,
+                             char *buf, size_t size, long *idx,
+                             uint64_t *key, bool *keyed)
 {
     /* into buf, which resolving takes a copy of first */
     const char *raw = line;
@@ -244,9 +267,26 @@ const char *lp_song_path(const char *line, const char *dir, bool m3u,
         && !strchr(line, '\\') && !strstr(line, "/."))
     {
         if (idx)
-            *idx = tagcache_find_entry(line);
+        {
+            /* as tagcache_find_entry() of it */
+            const uint64_t hash = itunesdb_path_hash(line);
+            *idx = tagcache_entry_of_hash(hash);
+            if (key)
+            {
+                *key = hash;
+                *keyed = true;
+            }
+        }
         return line;
     }
+    /* of one path whatever the folder: from the root, before buf is the
+       resolved one; a drive's only with a separator after it, as resolving
+       takes it, "C:foo" being of the folder (format_track_path()) */
+    const char *after_drive;
+    if (key)
+        *keyed = line[0] == '/' || line[0] == '\\'
+                 || (path_strip_drive(line, &after_drive, false) >= 0
+                     && (after_drive[0] == '/' || after_drive[0] == '\\'));
     const char *song = playlist_resolve_path(buf, size, line, dir) < 0
                        ? NULL : buf;
     if (song && !strncasecmp(buf, "/Volumes/", 9))
@@ -257,7 +297,10 @@ const char *lp_song_path(const char *line, const char *dir, bool m3u,
         else
             song = NULL;
     }
-    long entry = song ? tagcache_find_entry(song) : -1;
+    const uint64_t hash = song ? itunesdb_path_hash(song) : 0;
+    long entry = song ? tagcache_entry_of_hash(hash) : -1;
+    if (key)
+        *key = hash;
     char root[MAX_PATH];
     if (entry < 0 && root_path(raw, m3u, root, sizeof(root)))
     {
@@ -271,6 +314,12 @@ const char *lp_song_path(const char *line, const char *dir, bool m3u,
     if (idx)
         *idx = entry;
     return song;
+}
+
+const char *lp_song_path(const char *line, const char *dir, bool m3u,
+                         char *buf, size_t size, long *idx)
+{
+    return song_path(line, dir, m3u, buf, size, idx, NULL, NULL);
 }
 
 /* a playlist's folder, which its relative lines are of, and whether it's an
@@ -534,13 +583,47 @@ bool lp_in_file_order(const struct lp_song *songs, int count,
     return true;
 }
 
-bool lp_index_write(const char *file, const struct lp_song *songs, int count,
-                    struct lp_state *state)
+/* Where the playlists' pass spends its time, for its line in health.log
+   (lp_index_all()), in us: the files' lines read and looked up as indexes
+   are made, the iPod's own cleaned of lines the database hasn't, the keys
+   of indexes found again looked up, the headers made, the indexes written,
+   the catalogue's folder walked for the mark. And the lines read, those of
+   no song among them, and the files cleaned, those written again. Each
+   part timed apart from the others, the rest of the pass what's left. */
+enum {
+    SPENT_LINES, SPENT_CLEANING, SPENT_KEYS, SPENT_HEADS, SPENT_WRITES,
+    SPENT_MARK, SPENT_PARTS
+};
+static struct {
+    unsigned long us[SPENT_PARTS];
+    unsigned long lines, unmatched;
+    int cleaned, written;
+} spent;
+
+static unsigned long spent_now(void)
 {
-    state->pending = !lp_in_file_order(songs, count, state);
-    /* what its header shows, from memory: the songs' lengths added, a few
-       covers looked up; not made without the database there, as during a
-       commit, rather than none */
+#ifdef USEC_TIMER
+    return USEC_TIMER;
+#else
+    return (unsigned long)current_tick * (1000000 / HZ);
+#endif
+}
+
+/* the time since since added to part's: now */
+static unsigned long spent_since(int part, unsigned long since)
+{
+    const unsigned long now = spent_now();
+    spent.us[part] += now - since;
+    return now;
+}
+
+/* What an index's header shows, from memory: the songs' lengths added, a
+   few covers looked up; not made without the database there, as during a
+   commit, rather than none */
+static void header_make(const struct lp_song *songs, int count,
+                        struct lp_state *state)
+{
+    const unsigned long start = spent_now();
     if (tagcache_finds_entries())
     {
         state->seconds = 0;
@@ -562,11 +645,28 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
         state->seconds = LP_HEADER_UNKNOWN;
         collage_unknown(state->collage, &state->collage_seen);
     }
+    spent_since(SPENT_HEADS, start);
+}
+
+/* The index with its header made, and keys, the keys of all the lines of
+   its file, those of its songs among them, NULL for none: kept only for
+   an index in the file's order, with the file's time as its folder has it
+   at the size it's written at */
+static bool index_write(const char *file, const struct lp_song *songs,
+                        int count, struct lp_state *state,
+                        const uint64_t *keys, uint32_t flags)
+{
+    state->pending = !lp_in_file_order(songs, count, state);
     char path[MAX_PATH];
     index_path(itunesdb_path_hash(file), path, sizeof(path));
     const long size = file_size(file);
     if (size < 0)
         return false;
+    long listed = -1;
+    time_t time = 0;
+    if (keys && (state->pending || !lp_file_stamp(file, &listed, &time)
+                 || listed != size))
+        keys = NULL;
     mkdir(LP_DIR);
     /* made again from the playlist if lost (FW_CACHE) */
     struct fw w;
@@ -579,10 +679,15 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
         .unmatched = state->unmatched, .pending = state->pending,
         .sort = state->sort, .seconds = state->seconds,
         .collage_seen = state->collage_seen,
+        .time = keys ? (uint32_t)time : 0,
+        .keys = keys ? state->lines : 0,
+        .flags = keys ? flags | LP_KEYED : 0,
     };
     memcpy(head.collage, state->collage, sizeof(head.collage));
     fw_put(&w, &head, sizeof(head));
     fw_put(&w, songs, count * sizeof(*songs));
+    if (keys)
+        fw_put(&w, keys, head.keys * sizeof(*keys));
     /* a live smart one's worked out again as it next opens, if it isn't
        their own pass that writes it (smart_prepare()) */
     smart_index_written(file);
@@ -590,6 +695,13 @@ bool lp_index_write(const char *file, const struct lp_song *songs, int count,
         return false;
     rows_put(file, count, state);
     return true;
+}
+
+bool lp_index_write(const char *file, const struct lp_song *songs, int count,
+                    struct lp_state *state)
+{
+    header_make(songs, count, state);
+    return index_write(file, songs, count, state, NULL, 0);
 }
 
 void lp_set_progress(void (*progress)(int done, int total))
@@ -657,10 +769,14 @@ void lp_index_appended(const char *file, long old_size)
        its songs, walked to their end: on with the songs added, which come
        after them */
     struct collage_walk walk = { .on = false };
+    /* the keys of its lines, which the songs added are written over: none
+       now, the file cut after its songs (lp_head) */
+    const bool keyed = indexed && (head.flags & LP_KEYED);
     if (indexed)
     {
         collage_walk_begin(&walk, head.collage, &head.collage_seen, false);
         walk.on = head.collage_seen == head.count;
+        head.time = head.keys = head.flags = 0;
     }
     if (!indexed)
     {
@@ -751,6 +867,8 @@ void lp_index_appended(const char *file, long old_size)
     head.size = file_size(file);
     ok = ok && head.count <= LP_MAX && lseek(ifd, 0, SEEK_SET) == 0
          && write(ifd, &head, sizeof(head)) == sizeof(head);
+    ok = ok && (!keyed || ftruncate(ifd, sizeof(head) + head.count
+                                         * sizeof(struct lp_song)) == 0);
     if (close(ifd) < 0 || !ok)
     {
         remove(path);
@@ -782,8 +900,42 @@ void lp_index_moved(const char *from, const char *to)
     rows_moved(from, to);
 }
 
-int lp_index_build(const char *file, struct lp_song *songs, int max,
-                   char *buf, size_t size, struct lp_state *state)
+/* The keys of a build's lines (struct lp_head), in the songs' room: from
+   its top down as the songs go up from its start, each line's below the one
+   before. None once they'd meet, or for a file whose lines aren't each of
+   one path: an .m3u's, as they're in the codepage the settings have, or a
+   relative line's, "C:foo" too (song_path()); nor of one cut at max */
+struct lp_keys {
+    uint64_t *top, *next;
+    bool on;
+};
+
+static void keys_begin(struct lp_keys *k, struct lp_song *songs, size_t room)
+{
+    k->top = k->next = (uint64_t *)ALIGN_DOWN((uintptr_t)songs + room,
+                                              sizeof(uint64_t));
+    k->on = room >= sizeof(uint64_t);
+}
+
+/* those of the build's lines, in their order, if each line has one: NULL
+   for none */
+static const uint64_t *keys_made(struct lp_keys *k, uint32_t lines)
+{
+    if (!k->on || (uint32_t)(k->top - k->next) != lines)
+        return NULL;
+    for (uint64_t *a = k->next, *b = k->top - 1; a < b; a++, b--)
+    {
+        const uint64_t t = *a;
+        *a = *b;
+        *b = t;
+    }
+    return k->next;
+}
+
+/* lp_index_build(), and with keys its lines' keys */
+static int index_build(const char *file, struct lp_song *songs, int max,
+                       char *buf, size_t size, struct lp_state *state,
+                       struct lp_keys *keys)
 {
     state->sort = ITUNESDB_SORT_MANUAL;
     state->lines = state->unmatched = 0;
@@ -792,6 +944,8 @@ int lp_index_build(const char *file, struct lp_song *songs, int max,
         return -1;
     char dir[MAX_PATH];
     const bool m3u = lp_playlist_dir(file, dir, sizeof(dir));
+    if (keys && m3u)
+        keys->on = false;
     const int fd = open_utf8(file, O_RDONLY);
     if (fd < 0)
         return -1;
@@ -825,11 +979,25 @@ int lp_index_build(const char *file, struct lp_song *songs, int max,
                 if (count >= max)
                 {
                     full = true;
+                    if (keys)
+                        keys->on = false;
                     break;
                 }
                 char resolved[MAX_PATH];
                 long idx;
-                lp_song_path(line, dir, m3u, resolved, sizeof(resolved), &idx);
+                uint64_t key = 0;
+                bool keyed = false;
+                song_path(line, dir, m3u, resolved, sizeof(resolved), &idx,
+                          keys && keys->on ? &key : NULL, &keyed);
+                if (keys && keys->on)
+                {
+                    /* above the song it may be, below the key before */
+                    if (!keyed || (char *)(keys->next - 1)
+                                  < (char *)(songs + count + 1))
+                        keys->on = false;
+                    else
+                        *--keys->next = key;
+                }
                 if (idx >= 0)
                 {
                     songs[count].idx = idx;
@@ -845,11 +1013,19 @@ int lp_index_build(const char *file, struct lp_song *songs, int max,
         yield();
     }
     close(fd);
+    spent.lines += line_no;
+    spent.unmatched += state->unmatched;
     if (lines.failed)
         return -1;
     /* those past max not counted: not in the file's order then */
     state->lines = line_no;
     return count;
+}
+
+int lp_index_build(const char *file, struct lp_song *songs, int max,
+                   char *buf, size_t size, struct lp_state *state)
+{
+    return index_build(file, songs, max, buf, size, state, NULL);
 }
 
 /* What each column orders songs by, as on the Mac: a column's tag, then
@@ -1026,6 +1202,32 @@ static uint32_t keep_unmatched(const char *file, struct fw *out)
    wrote the others: no line can be it */
 #define LP_UNWRITTEN (LP_NO_LINE - 1)
 
+/* The keys of its index's lines no longer said to be its file's, before
+   the file is written again at the time it had (lp_write_file()), maybe
+   at the size it had: an index left as it was, as by a cut before it's
+   written too, then can't be taken for one of the new lines at a later
+   database (index_remap()). Its index removed if its head can't be. The
+   caller's buffer for the index's path, off a deep stack. */
+static void index_unkey(const char *file, char *path, size_t size)
+{
+    index_path(itunesdb_path_hash(file), path, size);
+    const int fd = open(path, O_RDWR);
+    if (fd < 0)
+        return;
+    struct lp_head head;
+    bool ok = true;
+    if (read(fd, &head, sizeof(head)) == sizeof(head)
+        && head.magic == LP_MAGIC && head.version == LP_VERSION
+        && (head.flags & LP_KEYED))
+    {
+        head.time = head.keys = head.flags = 0;
+        ok = lseek(fd, 0, SEEK_SET) == 0
+             && write(fd, &head, sizeof(head)) == sizeof(head);
+    }
+    if (close(fd) < 0 || !ok)
+        remove(path);
+}
+
 bool lp_write_file(const char *file, struct lp_song *songs, int count,
                    struct lp_state *state, void *buf, size_t size)
 {
@@ -1043,6 +1245,7 @@ bool lp_write_file(const char *file, struct lp_song *songs, int count,
     struct tagcache_search tcs;
     if (!tagcache_search(&tcs, tag_filename))
         return false;
+    index_unkey(file, path, sizeof(path));
     /* Whole blocks of 2 KB, the first with the head, each write starting
        and ending at a sector's edge, as a write inside one costs the disk
        several commands; word-aligned, for its DMA. The caller's block if it
@@ -1448,31 +1651,50 @@ static bool clean_playlist(const char *file, char *buf, size_t size)
 }
 
 /* A playlist's index from its file, in the file's order: the import's in
-   iTunesDB's, a live smart one's as the iPod last placed its songs */
+   iTunesDB's, a live smart one's as the iPod last placed its songs. With
+   the keys of its lines, if they fit in the room of so many bytes from
+   songs on, max songs and more */
 static int index_make(const char *file, struct lp_song *songs, int max,
-                      char *buf, size_t size)
+                      size_t room, char *buf, size_t size)
 {
     struct lp_state state;
-    int n = lp_index_build(file, songs, max, buf, size, &state);
+    struct lp_keys keys;
+    keys_begin(&keys, songs, room);
+    unsigned long t = spent_now();
+    int n = index_build(file, songs, max, buf, size, &state, &keys);
+    t = spent_since(SPENT_LINES, t);
     if (n < 0)
         return n;
     /* one made on the iPod of no column, whatever its head says, as it was
        copied from one of the import's: no letters, songs added at its end
        (lp_index_appended()); without the songs gone */
-    if (!itunesdb_own_playlist(file))
+    const bool here = !itunesdb_own_playlist(file);
+    if (here)
     {
         /* not under the music playing straight from it, which keeps its
            lines by where they are in the file */
-        if (state.unmatched > 0 && !playing_straight_from(file)
-            && clean_playlist(file, buf, size))
+        if (state.unmatched > 0 && !playing_straight_from(file))
         {
-            n = lp_index_build(file, songs, max, buf, size, &state);
-            if (n < 0)
-                return n;
+            const bool written = clean_playlist(file, buf, size);
+            t = spent_since(SPENT_CLEANING, t);
+            spent.cleaned++;
+            if (written)
+            {
+                spent.written++;
+                keys_begin(&keys, songs, room);
+                n = index_build(file, songs, max, buf, size, &state, &keys);
+                spent_since(SPENT_LINES, t);
+                if (n < 0)
+                    return n;
+            }
         }
         state.sort = ITUNESDB_SORT_MANUAL;
     }
-    lp_index_write(file, songs, n, &state);
+    header_make(songs, n, &state);
+    t = spent_now();
+    index_write(file, songs, n, &state, keys_made(&keys, state.lines),
+                here ? LP_MADE_HERE : 0);
+    spent_since(SPENT_WRITES, t);
     return n;
 }
 
@@ -2196,9 +2418,27 @@ static bool rows_file_current(void)
    catalogue's folder and those in it, one that isn't of the database as it
    is; and those of playlists gone, removed */
 #define LP_SEEN_MAX 1024
+/* why an index was made again in the pass, for its line in health.log */
+enum {
+    MADE_NONE,      /* there was none */
+    MADE_VERSION,   /* of another version, or not whole; or found again
+                       but not written, or the database changed meanwhile */
+    MADE_CHANGED,   /* its file's size or time not the index's */
+    MADE_UNKEYED,   /* of another database, without keys of its lines, or
+                       with more than the pass's room holds */
+    MADE_UNMATCHED, /* one made on the iPod with lines the database hasn't:
+                       index_make() takes those of songs gone out */
+    MADE_GONE,      /* index_has_gone() */
+    MADE_WHYS,
+    /* or not made again but found again by its keys (index_remap()): in a
+       whole index written, or in its head alone */
+    REMAPPED = MADE_WHYS,
+    REMAPPED_HEAD,
+};
 static struct {
     struct lp_song *songs;
     int max;
+    size_t room;    /* from songs on, more than max songs: their keys too */
     char *buf;
     size_t size;
     uint64_t *seen;
@@ -2211,6 +2451,10 @@ static struct {
        (catalog_print()), for progress */
     void (*progress)(int done, int total);
     int done, total;
+    /* what it did, by its playlists */
+    int playlists, made[MADE_WHYS], remapped, remapped_head, covers_again;
+    int kept;
+    unsigned long keys;     /* looked up */
 } all;
 
 /* A playlist's header made again from its index, which is of the database
@@ -2293,6 +2537,203 @@ static bool index_has_gone(const char *file)
     return false;
 }
 
+/* An index of the file as it is but of a database before this one, made
+   from the file's lines (index_make()): its songs found in this one by
+   their lines' keys, as index_make() would find them by the lines, none of
+   the file read. A line's song another entry now, as a song whose tags
+   changed is, or every song in a database made again, has that entry; a
+   song the database lost goes, its line one the database hasn't, as a
+   line none is of; a song it gained comes, at its line. The lines' places
+   never change, nor the file, so nothing is pending. Written whole if a
+   song changed, else its head alone, in place, its header made again
+   either way. Not one made on the iPod with a line the database hasn't
+   now, whose index_make() writes its file again without the lines of songs
+   gone (clean_playlist()). REMAPPED or REMAPPED_HEAD, or why it's to be
+   made again. Through the pass's room: its keys at the top, the songs
+   found from its start, the songs before through its block. */
+static int index_remap(const char *file, long size, time_t time)
+{
+    unsigned long t = spent_now();
+    char path[MAX_PATH];
+    index_path(itunesdb_path_hash(file), path, sizeof(path));
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return MADE_NONE;
+    const int commitid = tagcache_get_commitid();
+    const int entries = tagcache_entry_count();
+    struct lp_head head;
+    int why = -1;
+    if (read(fd, &head, sizeof(head)) != sizeof(head)
+        || head.magic != LP_MAGIC || head.version != LP_VERSION
+        || head.count > LP_MAX)
+        why = MADE_VERSION;
+    else if ((long)head.size != size)
+        why = MADE_CHANGED;
+    else if (!(head.flags & LP_KEYED))
+        why = MADE_UNKEYED;
+    else if (head.time != (uint32_t)time)
+        why = MADE_CHANGED;
+    /* of this database and file, yet not read: not whole; nor one whose
+       keys aren't of its lines as index_make() writes them */
+    else if ((head.commitid == (uint32_t)commitid
+              && head.entries == (uint32_t)entries)
+             || head.keys != head.lines || head.pending
+             || head.count + head.unmatched != head.lines)
+        why = MADE_VERSION;
+    else if ((head.flags & LP_MADE_HERE) && head.unmatched)
+        why = MADE_UNMATCHED;
+    /* as many as the pass's index_make() takes without cutting it short,
+       with room for their keys and songs both */
+    else if (head.lines > (uint32_t)all.max
+             || (size_t)head.lines * (sizeof(struct lp_song) + sizeof(uint64_t))
+                + sizeof(uint64_t) > all.room)
+        why = MADE_UNKEYED;
+    uint64_t *keys = NULL;
+    if (why < 0)
+    {
+        keys = (uint64_t *)ALIGN_DOWN((uintptr_t)all.songs + all.room,
+                                      sizeof(uint64_t)) - head.lines;
+        const ssize_t bytes = head.lines * sizeof(*keys);
+        if (lseek(fd, sizeof(head) + head.count * sizeof(struct lp_song),
+                  SEEK_SET) < 0
+            || read(fd, keys, bytes) != bytes)
+            why = MADE_VERSION;
+    }
+    if (why >= 0)
+    {
+        close(fd);
+        spent_since(SPENT_KEYS, t);
+        return why;
+    }
+    const bool here = head.flags & LP_MADE_HERE;
+    int n = 0;
+    uint32_t unmatched = 0, line;
+    for (line = 0; line < head.lines; line++)
+    {
+        const long idx = keys[line] ? tagcache_entry_of_hash(keys[line]) : -1;
+        if (idx >= 0)
+        {
+            all.songs[n].idx = idx;
+            all.songs[n].line = line;
+            n++;
+        }
+        else if (here)
+        {
+            why = MADE_UNMATCHED;
+            break;
+        }
+        else
+            unmatched++;
+        if ((line & 1023) == 1023)
+        {
+            library_update_poll();
+            yield();
+        }
+    }
+    all.keys += line;
+    /* the database as the keys were looked up in it */
+    if (why < 0 && (!database_in_ram() || commitid != tagcache_get_commitid()
+                    || entries != tagcache_entry_count()))
+        why = MADE_VERSION;
+    /* the same songs as before, read back a block at a time */
+    bool same = why < 0 && (uint32_t)n == head.count
+                && lseek(fd, sizeof(head), SEEK_SET) == (off_t)sizeof(head);
+    const int block = all.size / sizeof(struct lp_song);
+    for (int i = 0; same && i < n; i += block)
+    {
+        const ssize_t bytes = MIN(n - i, block) * sizeof(struct lp_song);
+        same = read(fd, all.buf, bytes) == bytes
+               && !memcmp(all.buf, all.songs + i, bytes);
+    }
+    close(fd);
+    spent_since(SPENT_KEYS, t);
+    if (why >= 0)
+        return why;
+    struct lp_state state = {
+        .lines = head.lines, .unmatched = unmatched, .sort = head.sort,
+    };
+    header_make(all.songs, n, &state);
+    t = spent_now();
+    if (!same)
+    {
+        const bool ok = index_write(file, all.songs, n, &state, keys,
+                                    head.flags);
+        spent_since(SPENT_WRITES, t);
+        return ok ? REMAPPED : MADE_VERSION;
+    }
+    /* its head, in place, if it's still the one read: one half written is
+       made again */
+    fd = open(path, O_RDWR);
+    struct lp_head was;
+    bool ok = fd >= 0 && read(fd, &was, sizeof(was)) == sizeof(was)
+              && !memcmp(&was, &head, sizeof(head));
+    if (ok)
+    {
+        head.commitid = tagcache_get_commitid();
+        head.entries = tagcache_entry_count();
+        head.unmatched = state.unmatched;
+        head.pending = false;
+        head.seconds = state.seconds;
+        head.collage_seen = state.collage_seen;
+        memcpy(head.collage, state.collage, sizeof(head.collage));
+        ok = lseek(fd, 0, SEEK_SET) == 0
+             && write(fd, &head, sizeof(head)) == sizeof(head);
+    }
+    if (fd >= 0 && close(fd) < 0)
+        ok = false;
+    if (ok)
+    {
+        /* as lp_index_write() has it */
+        smart_index_written(file);
+        rows_put(file, n, &state);
+    }
+    else if (fd >= 0)
+        remove(path);
+    spent_since(SPENT_WRITES, t);
+    return ok ? REMAPPED_HEAD : MADE_VERSION;
+}
+
+/* A playlist's index in the pass, of the database as it is and of its file,
+   whose size and time its folder has: kept if it is, else found again by
+   its keys if it can be, else made again. Its songs, and its state, or -1
+   for none */
+static int index_one(const char *file, long size, time_t time,
+                     struct lp_state *state)
+{
+    all.playlists++;
+    int n = lp_index_read(file, NULL, 0, state);
+    int why;
+    if (n >= 0 && !index_has_gone(file))
+    {
+        if (!all.covers)
+        {
+            all.kept++;
+            return n;
+        }
+        all.covers_again++;
+        const unsigned long t = spent_now();
+        collage_again(file);
+        spent_since(SPENT_HEADS, t);
+        return lp_index_read(file, NULL, 0, state);
+    }
+    if (n >= 0)
+        why = MADE_GONE;
+    else
+    {
+        why = index_remap(file, size, time);
+        if (why >= REMAPPED)
+        {
+            all.remapped++;
+            if (why == REMAPPED_HEAD)
+                all.remapped_head++;
+            return lp_index_read(file, NULL, 0, state);
+        }
+    }
+    all.made[why]++;
+    index_make(file, all.songs, all.max, all.room, all.buf, all.size);
+    return lp_index_read(file, NULL, 0, state);
+}
+
 /* The playlists of a folder and those in it: their indexes, and their rows
    and the folders', those of Unsynced counted, at its top or under a folder
    of it (mine). How many playlists */
@@ -2341,17 +2782,7 @@ static int index_folder(char *path, size_t len, int depth, bool mine)
             if (own && !strcasecmp(ext, ".m3u8"))
                 smart_own_seen(path, info.size, info.mtime, all.buf, all.size);
             struct lp_state state;
-            int n = lp_index_read(path, NULL, 0, &state);
-            if (n < 0 || index_has_gone(path))
-            {
-                index_make(path, all.songs, all.max, all.buf, all.size);
-                n = lp_index_read(path, NULL, 0, &state);
-            }
-            else if (all.covers)
-            {
-                collage_again(path);
-                n = lp_index_read(path, NULL, 0, &state);
-            }
+            const int n = index_one(path, info.size, info.mtime, &state);
             pass_row(path, n, n >= 0 ? &state : NULL, 0);
             playlists++;
             if (all.progress)
@@ -2519,11 +2950,13 @@ void lp_files_boot(void)
 
 static void mark_now(struct lp_mark *mark, char *path)
 {
+    const unsigned long t = spent_now();
     mark->magic = LP_MARK_MAGIC;
     mark->version = LP_VERSION;
     mark->commitid = tagcache_get_commitid();
     mark->entries = tagcache_entry_count();
     mark->catalog = catalog_print(path, strlen(path), 0, 0xcbf29ce484222325ull);
+    spent_since(SPENT_MARK, t);
 }
 
 static void remove_gone(void)
@@ -2561,10 +2994,103 @@ static void remove_gone(void)
     closedir(dir);
 }
 
+/* what put() put after the note's len bytes in all.buf, at most to its end */
+static size_t put(size_t len, const char *fmt, ...)
+{
+    if (len >= all.size)
+        return len;
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(all.buf + len, all.size - len, fmt, ap);
+    va_end(ap);
+    return n > 0 ? MIN(len + n, all.size - 1) : len;
+}
+
+/* The pass's line in health.log, whatever it took, from start on: what it
+   did with the playlists it saw, each made again by why, and where its time
+   went (spent), the parts of none left out. Through the pass's block. On two
+   lines, at a part's end, if one doesn't fit in a note: none cut short */
+#define PASS_NOTE_MAX 240
+static void pass_note(unsigned long start)
+{
+    static const char *const whys[MADE_WHYS] = {
+        [MADE_NONE] = "no index", [MADE_VERSION] = "version",
+        [MADE_CHANGED] = "size/time", [MADE_UNKEYED] = "no keys",
+        [MADE_UNMATCHED] = "unmatched", [MADE_GONE] = "gone",
+    };
+    const unsigned long total = spent_now() - start;
+    unsigned long rest = total;
+    for (int i = 0; i < SPENT_PARTS; i++)
+        rest -= MIN(rest, spent.us[i]);
+    int made = 0;
+    for (int i = 0; i < MADE_WHYS; i++)
+        made += all.made[i];
+    size_t len = put(0, "playlists: %lu ms, %d seen", total / 1000,
+                     all.playlists);
+    if (made)
+    {
+        const char *sep = " (";
+        len = put(len, ", %d made again", made);
+        for (int i = 0; i < MADE_WHYS; i++)
+        {
+            if (all.made[i])
+            {
+                len = put(len, "%s%s %d", sep, whys[i], all.made[i]);
+                sep = ", ";
+            }
+        }
+        len = put(len, ")");
+    }
+    if (all.remapped)
+    {
+        len = put(len, ", %d remapped", all.remapped);
+        if (all.remapped_head)
+            len = put(len, " (%d head only)", all.remapped_head);
+    }
+    if (all.kept)
+        len = put(len, ", %d kept", all.kept);
+    if (all.covers_again)
+        len = put(len, ", %d covers again", all.covers_again);
+    if (spent.lines)
+    {
+        len = put(len, "; %lu lines in %lu ms", spent.lines,
+                  spent.us[SPENT_LINES] / 1000);
+        if (spent.unmatched)
+            len = put(len, ", %lu unmatched", spent.unmatched);
+    }
+    if (spent.cleaned)
+        len = put(len, "; %d cleaned in %lu ms, %d written", spent.cleaned,
+                  spent.us[SPENT_CLEANING] / 1000, spent.written);
+    if (all.keys)
+        len = put(len, "; %lu keys in %lu ms", all.keys,
+                  spent.us[SPENT_KEYS] / 1000);
+    len = put(len, "; heads %lu, writes %lu, mark %lu, rest %lu ms%s",
+              spent.us[SPENT_HEADS] / 1000, spent.us[SPENT_WRITES] / 1000,
+              spent.us[SPENT_MARK] / 1000, rest / 1000,
+              all.stopped ? ", stopped for USB"
+              : all.overflow ? ", not all seen" : "");
+    size_t cut = len;
+    if (len > PASS_NOTE_MAX)
+    {
+        for (cut = PASS_NOTE_MAX; cut > 0; cut--)
+        {
+            if (all.buf[cut] == ';')
+                break;
+        }
+        if (!cut)
+            cut = len;
+    }
+    health_note("%.*s", (int)cut, all.buf);
+    if (cut < len)
+        health_note("playlists, then:%s", all.buf + cut + 1);
+}
+
 void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void))
 {
     size_t size;
     char path[MAX_PATH];
+    const unsigned long start = spent_now();
+    memset(&spent, 0, sizeof(spent));
     /* not made here if there's none */
     if (!database_in_ram() || !catalog_directory_name(path, sizeof(path)))
         return;
@@ -2650,8 +3176,12 @@ void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void))
     all.buf = (char *)(pass.rows + LP_ROWS_MAX);
     all.size = read_size;
     all.songs = (struct lp_song *)(all.buf + read_size);
-    all.max = MIN((buf + size - (char *)all.songs) / sizeof(struct lp_song),
-                  LP_MAX);
+    all.room = buf + size - (char *)all.songs;
+    all.max = MIN(all.room / sizeof(struct lp_song), LP_MAX);
+    all.playlists = all.remapped = all.remapped_head = all.covers_again = 0;
+    all.kept = 0;
+    memset(all.made, 0, sizeof(all.made));
+    all.keys = 0;
     cpu_boost(true);
     /* and which the iPod's own smart ones are, as it goes */
     smart_own_begin();
@@ -2659,18 +3189,12 @@ void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void))
     /* On-The-Go too, out of the catalogue's folder */
     if (file_exists(OTG_FILE))
     {
+        long otg_size;
+        time_t otg_time = 0;
+        if (!lp_file_stamp(OTG_FILE, &otg_size, &otg_time))
+            otg_size = -1;
         struct lp_state state;
-        int n = lp_index_read(OTG_FILE, NULL, 0, &state);
-        if (n < 0 || index_has_gone(OTG_FILE))
-        {
-            index_make(OTG_FILE, all.songs, all.max, all.buf, all.size);
-            n = lp_index_read(OTG_FILE, NULL, 0, &state);
-        }
-        else if (covers)
-        {
-            collage_again(OTG_FILE);
-            n = lp_index_read(OTG_FILE, NULL, 0, &state);
-        }
+        const int n = index_one(OTG_FILE, otg_size, otg_time, &state);
         /* in the head, not of the pass's room */
         row_made(&pass.otg, OTG_FILE, n, n >= 0 ? &state : NULL, 0);
         if (all.seen_count < LP_SEEN_MAX)
@@ -2710,6 +3234,8 @@ void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void))
                         "than 8 or a path too long: Playlist Covers off",
                         LP_SEEN_MAX);
     }
+    /* what it did, whatever it took */
+    pass_note(start);
     rows_held = false;
     cpu_boost(false);
     /* in memory again, as the list shows them, music stopped */
@@ -2781,7 +3307,9 @@ static bool lp_load(void)
         /* none yet, as after Rockbox's own update of the database: made now */
         splash(0, ID2P(LANG_WAIT));
         lp.waited = true;
-        n = index_make(lp.file, lp.songs, max, lp.pool, pool_size);
+        /* the keys of its lines over the titles' places, not yet taken */
+        n = index_make(lp.file, lp.songs, max,
+                       (char *)lp.pool - (char *)lp.songs, lp.pool, pool_size);
         if (n < 0)
             return false;
         n = lp_index_read(lp.file, lp.songs, max, &lp.state);

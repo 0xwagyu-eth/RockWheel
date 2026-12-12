@@ -414,6 +414,9 @@ void tagcache_lists_room(int setting, size_t entry_bytes, int *rows,
                          int *names_size);
 bool tagcache_finds_entries(void);
 long tagcache_find_entry(const char *filename);
+/* tagcache_find_entry() of a path by its itunesdb_path_hash() alone, the
+   path not needed: an entry deleted none, as there */
+long tagcache_entry_of_hash(uint64_t hash);
 /* A file's album, for an order of albums that an update of the database
    leaves as it was: a hash of the album's name and its album artist's, not
    their places in the database. And the song's place in the album, by disc
