@@ -62,13 +62,20 @@ $Models = @{
 # v4.0's length can be v4.0, so only such a one is read.
 $PhotoReplaced = '5c47d85d9d0346fcbb17ac2847ca5d97c1ef0cea055b6d1fd9778135be8aba6f'
 $PhotoReplacedLength = 49988
-# what RockWheel has and plain Rockbox hasn't
+# What RockWheel's firmware leaves in .rockbox, by which it is told from
+# another (Get-RockWheelSign): the line its rockbox-info.txt has since 3.0, the
+# file every release before 3.0 has, and its own files plain Rockbox never writes
+$Distribution = 'RockWheel'
 $Marker = '.rockbox/wps/iClassic-Square/About Backdrop.bmp'
+$RockWheelState = @('.rockbox/health.log', '.rockbox/itunesdb_ids.dat')
 
 $script:Work = ''
 $script:Files = ''
 $script:Patcher = ''
 $script:Model = $null
+# another firmware's .rockbox goes aside once agreed to, by this name (Confirm-Aside)
+$script:Aside = $false
+$script:Old = ''
 
 function Say([string]$Text) { Write-Host $Text }
 function Step([string]$Text) { Write-Host ''; Write-Host "==> $Text" }
@@ -458,23 +465,108 @@ function Test-Room([string]$Zip, [string]$Root, [bool]$Moving) {
     }
 }
 
+# RockWheel on the iPod, by what its firmware leaves in .rockbox: 'info' when
+# rockbox-info.txt says "Distribution: RockWheel", as every build of the
+# firmware's since 3.0 writes it (its tools/mkinfo.pl); 'marker' for the file
+# every release before 3.0 has, and 3.0's zips keep (tools/buildzip.pl);
+# 'state' for neither but RockWheel's own files, which plain Rockbox never
+# writes: its health log, written at every USB connection since 1.4.0
+# (apps/health_log.c), or the ids of the songs of the last sync, written by
+# every sync's import since 1.3.0 (apps/itunesdb.h). '' for another firmware's
+# .rockbox, or none. The app and install.sh have the same rule
+# (RockWheel-Installer's core/src/state.rs, rockwheel_sign()): the first
+# Distribution line with a value counts, as the app reads it.
+function Get-RockWheelSign([string]$Root) {
+    $info = Get-IPodPath $Root '.rockbox/rockbox-info.txt'
+    if (Test-Path -LiteralPath $info -PathType Leaf) {
+        $text = ''
+        try {
+            $s = [IO.File]::OpenRead($info)
+            try {
+                $buf = New-Object byte[] 65536
+                $n = 0
+                while ($n -lt $buf.Length) {
+                    $got = $s.Read($buf, $n, $buf.Length - $n)
+                    if ($got -le 0) { break }
+                    $n += $got
+                }
+                $text = [Text.Encoding]::UTF8.GetString($buf, 0, $n)
+            } finally {
+                $s.Dispose()
+            }
+        } catch {
+            $text = ''    # unread, it says nothing: the other signs, or the question
+        }
+        foreach ($line in ($text -split "`r?`n")) {
+            $i = $line.IndexOf(':')
+            if ($i -lt 0 -or $line.Substring(0, $i).Trim() -cne 'Distribution') { continue }
+            $value = $line.Substring($i + 1).Trim()
+            if ($value -eq '') { continue }
+            if ($value -ceq $Distribution) { return 'info' }
+            break
+        }
+    }
+    if (Test-Path -LiteralPath (Get-IPodPath $Root $Marker) -PathType Leaf) { return 'marker' }
+    foreach ($f in $RockWheelState) {
+        if (Test-Path -LiteralPath (Get-IPodPath $Root $f) -PathType Leaf) { return 'state' }
+    }
+    return ''
+}
+
+# Another firmware's .rockbox is renamed, so that its settings and database
+# don't meet RockWheel's, never on a guess: only once the person says yes.
+# $script:Aside is $true then, and $script:Old the name it gets; in a dry run,
+# $true once it says it would ask. A RockWheel known only by its own files is
+# updated in place, and the run says so. No answer, as from a PowerShell that
+# can't ask, is no.
+function Confirm-Aside([string]$Root) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Root '.rockbox') -PathType Container)) { return }
+    $sign = Get-RockWheelSign $Root
+    if ($sign -eq 'info' -or $sign -eq 'marker') { return }
+    if ($sign -eq 'state') {
+        Say ''
+        Say "    RockWheel's own files are in .rockbox, but not the file that marks it as"
+        Say "    RockWheel's: it is updated in place."
+        return
+    }
+    if ($DryRun) {
+        Say "    Would ask whether to rename the .rockbox folder, which isn't RockWheel's, to"
+        Say '    .rockbox-old-<date>.'
+        $script:Aside = $true
+        return
+    }
+    $script:Old = '.rockbox-old-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+    Say ''
+    Say "The .rockbox folder on this iPod isn't RockWheel's. It will be renamed"
+    Say "$($script:Old) and stay on the iPod, and its settings and database"
+    Say "won't carry over to RockWheel."
+    $r = $null
+    try { $r = Read-Host 'Rename it and install RockWheel? [y/N]' } catch { $r = $null }
+    if ($null -eq $r) {
+        Die 'Nothing was changed: renaming the .rockbox folder needs a yes, and no answer came. Run the installer in a PowerShell window to answer.'
+    }
+    if ($r.Trim() -notmatch '^(y|yes)$') { Die 'Stopped. Nothing was changed.' }
+    $script:Aside = $true
+}
+
 # Before the bootloader goes on and before an old folder is moved aside, so
-# that a refusal leaves the iPod as it was
+# that a refusal leaves the iPod as it was; the question about another
+# firmware's .rockbox too (Confirm-Aside), which a dry run says it would ask
 function Confirm-Room([string]$Root) {
+    Confirm-Aside $Root
     if ($DryRun) { return }
-    $moving = (Test-Path -LiteralPath (Join-Path $Root '.rockbox')) -and -not (Test-Path -LiteralPath (Get-IPodPath $Root $Marker))
-    Test-Room (Join-Path $script:Files $script:Model.Firmware) $Root $moving
+    Test-Room (Join-Path $script:Files $script:Model.Firmware) $Root $script:Aside
 }
 
 function Copy-Firmware([string]$Root) {
     Step 'Copying the firmware'
     if (Would "copy the files of $($script:Model.Firmware) to the iPod") { return }
-    # Plain Rockbox's settings and database don't carry over
+    # Plain Rockbox's settings and database don't carry over: its folder goes
+    # aside, as the person agreed (Confirm-Aside)
     $rockbox = Join-Path $Root '.rockbox'
-    if ((Test-Path -LiteralPath $rockbox) -and -not (Test-Path -LiteralPath (Get-IPodPath $Root $Marker))) {
-        $old = '.rockbox-old-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
-        try { Rename-Item -LiteralPath $rockbox -NewName $old } catch { Die "Couldn't move the old .rockbox folder aside." }
-        Say "    Your previous Rockbox folder is now $old on the iPod."
+    if ($script:Aside -and (Test-Path -LiteralPath $rockbox)) {
+        try { Rename-Item -LiteralPath $rockbox -NewName $script:Old } catch { Die "Couldn't move the old .rockbox folder aside." }
+        Say "    Your previous Rockbox folder is now $($script:Old) on the iPod."
     }
     try { Expand-Into (Join-Path $script:Files $script:Model.Firmware) $Root } catch { Die 'Copying failed. Is the iPod full?' }
 }
@@ -702,7 +794,7 @@ function Invoke-Install {
     if (-not $write) {
         Say ''
         Say 'The bootloader is already installed, so this only updates the firmware files.'
-        Say 'Settings, the library and play counts on the iPod are kept.'
+        if (-not $script:Aside) { Say 'Settings, the library and play counts on the iPod are kept.' }
     } else {
         if ($ipod.HasBootloader) {
             Say ''

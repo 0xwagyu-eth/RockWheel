@@ -435,6 +435,75 @@ add_bootloader() {
         || die "The bootloader on the iPod isn't the one written."
 }
 
+# RockWheel on the iPod, by what its firmware leaves in .rockbox: "info" when
+# rockbox-info.txt says "Distribution: RockWheel", as every build of the
+# firmware's since 3.0 writes it (its tools/mkinfo.pl); "marker" for the file
+# every release before 3.0 has, and 3.0's zips keep (tools/buildzip.pl);
+# "state" for neither but RockWheel's own files, which plain Rockbox never
+# writes: its health log, written at every USB connection since 1.4.0
+# (apps/health_log.c), or the ids of the songs of the last sync, written by
+# every sync's import since 1.3.0 (apps/itunesdb.h). Nothing for another
+# firmware's .rockbox, or none. The app and install.ps1 have the same rule
+# (RockWheel-Installer's core/src/state.rs, rockwheel_sign()): the first
+# Distribution line with a value counts, as the app reads it.
+rockwheel_sign() {  # <mount>
+    local r="$1/.rockbox"
+    if [ -f "$r/rockbox-info.txt" ] && head -c 65536 "$r/rockbox-info.txt" 2>/dev/null \
+            | awk -F: '{ k = $1; gsub(/^[ \t]+|[ \t\r]+$/, "", k) }
+                       k == "Distribution" { v = substr($0, index($0, ":") + 1)
+                                             gsub(/^[ \t]+|[ \t\r]+$/, "", v)
+                                             if (v == "") next; found = v == "RockWheel"; exit }
+                       END { exit !found }'; then
+        echo info
+    elif [ -f "$r/wps/iClassic-Square/About Backdrop.bmp" ]; then
+        echo marker
+    elif [ -f "$r/health.log" ] || [ -f "$r/itunesdb_ids.dat" ]; then
+        echo state
+    fi
+}
+
+# Another firmware's .rockbox is renamed, so that its settings and database
+# don't meet RockWheel's, never on a guess: only once the person says yes.
+# ASIDE is 1 then, and OLD the name it gets; in a dry run, 1 once it says it
+# would ask. A RockWheel known only by its own files is updated in place, and
+# the run says so. A volume formatted by this run has no .rockbox.
+ASIDE=0
+OLD=""
+decide_aside() {  # <mount>
+    local sign
+    [ "$FRESH" = 1 ] && return 0
+    [ -d "$1/.rockbox" ] || return 0
+    sign=$(rockwheel_sign "$1")
+    case "$sign" in
+        info|marker) return 0 ;;
+        state) say ""
+               say "    RockWheel's own files are in .rockbox, but not the file that marks it as"
+               say "    RockWheel's: it is updated in place."
+               return 0 ;;
+    esac
+    if [ "$DRY_RUN" = 1 ]; then
+        say "    Would ask whether to rename the .rockbox folder, which isn't RockWheel's, to"
+        say "    .rockbox-old-<date>."
+        ASIDE=1
+        return 0
+    fi
+    OLD=".rockbox-old-$(date +%Y%m%d-%H%M%S)"
+    say ""
+    say "The .rockbox folder on this iPod isn't RockWheel's. It will be renamed"
+    say "$OLD and stay on the iPod, and its settings and database"
+    say "won't carry over to RockWheel."
+    printf '%s ' "Rename it and install RockWheel? [y/N]"
+    REPLY=""
+    if ! read -r REPLY <&3 && [ -z "$REPLY" ]; then
+        say ""
+        die "Nothing was changed: renaming the .rockbox folder needs a yes, and no answer came. Run the installer in a terminal to answer."
+    fi
+    case "$REPLY" in
+        [yY]|[yY][eE][sS]) ASIDE=1 ;;
+        *) die "Stopped. Nothing was changed." ;;
+    esac
+}
+
 # Stops before anything is changed if the archive's files don't fit: cut
 # short, a copy leaves the new firmware with some of the old one's fonts and
 # languages. What the archive replaces on the iPod gives its room back, so an
@@ -460,20 +529,27 @@ check_room() {
 }
 
 # Before the bootloader goes on and before an old folder is moved aside, so
-# that a refusal leaves the iPod as it was
+# that a refusal leaves the iPod as it was; the question about another
+# firmware's .rockbox too (decide_aside). A dry run mounts nothing: it says
+# what it would ask if the partition is mounted.
 ensure_room() {
-    local part="${DISK}s2" mount="" moving=0
-    [ "$DRY_RUN" = 1 ] && return
+    local part="${DISK}s2" mount=""
+    if [ "$DRY_RUN" = 1 ]; then
+        case $OS in
+            mac)   mount=$(disk_value MountPoint "$part") ;;
+            linux) mount=$(mount_point_linux) ;;
+        esac
+        [ -n "$mount" ] && decide_aside "$mount"
+        return
+    fi
     case $OS in
         mac)   diskutil mount "$part" >/dev/null 2>&1
                mount=$(disk_value MountPoint "$part") ;;
         linux) mount=$(mount_linux) ;;
     esac
     [ -n "$mount" ] && [ -d "$mount" ] || die "Couldn't mount the iPod's music partition."
-    if [ -d "$mount/.rockbox" ] && [ ! -f "$mount/.rockbox/wps/iClassic-Square/About Backdrop.bmp" ]; then
-        moving=1
-    fi
-    check_room "$FILES/$FIRMWARE" "$mount" "$moving"
+    decide_aside "$mount"
+    check_room "$FILES/$FIRMWARE" "$mount" "$ASIDE"
 }
 
 copy_firmware() {
@@ -488,12 +564,11 @@ copy_firmware() {
         linux) mount=$(mount_linux) ;;
     esac
     [ -n "$mount" ] && [ -d "$mount" ] || die "Couldn't mount the iPod's music partition."
-    # Plain Rockbox's settings and database don't carry over
-    if [ -d "$mount/.rockbox" ] && [ ! -f "$mount/.rockbox/wps/iClassic-Square/About Backdrop.bmp" ]; then
-        local old
-        old=".rockbox-old-$(date +%Y%m%d-%H%M%S)"
-        mv "$mount/.rockbox" "$mount/$old" || die "Couldn't move the old .rockbox folder aside."
-        say "    Your previous Rockbox folder is now $old on the iPod."
+    # Plain Rockbox's settings and database don't carry over: its folder goes
+    # aside, as the person agreed (decide_aside)
+    if [ "$ASIDE" = 1 ] && [ -d "$mount/.rockbox" ]; then
+        mv "$mount/.rockbox" "$mount/$OLD" || die "Couldn't move the old .rockbox folder aside."
+        say "    Your previous Rockbox folder is now $OLD on the iPod."
     fi
     unzip -oq "$FILES/$FIRMWARE" -d "$mount" || die "Copying failed. Is the iPod full?"
     find "$mount/.rockbox" -name '._*' -delete 2>/dev/null
@@ -965,7 +1040,7 @@ ensure_room
 if [ "$WRITE_BOOTLOADER" = 0 ]; then
     say ""
     say "The bootloader is already installed, so this only updates the firmware files."
-    say "Settings, the library and play counts on the iPod are kept."
+    [ "$ASIDE" = 1 ] || say "Settings, the library and play counts on the iPod are kept."
 else
     if [ "$HAS_BOOTLOADER" = 1 ]; then
         say ""
