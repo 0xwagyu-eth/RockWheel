@@ -83,6 +83,10 @@ struct ed {
     long plays_from, plays_to;
     long limit;                 /* songs, 0 for none */
     int order;
+    bool mix;                   /* Show in Smart Mixes (SMART_OWN_SHOWN) */
+    /* the parts of keys it doesn't edit, as idle= written by hand or a
+       later version's, as the file had them: written back after its own */
+    char kept[LINE];
     /* the names' text, in one pool and then, as a list closes, the other */
     char pool[2][LINE];
     int pool_now;
@@ -95,10 +99,14 @@ struct ed {
     unsigned long seconds;
     char *count_buf, *pick_buf;
     size_t count_size, pick_size;
-    unsigned int gen;           /* plugin_buffer_gen() as it was taken */
 };
 
 static struct ed *ed;
+/* plugin_buffer_gen() as ed was taken: kept out of ed, which the buffer's
+   next user writes over */
+static unsigned int ed_gen;
+/* the file edited, NULL for a new one: not of the others Smart Mixes has */
+static const char *ed_file;
 
 /** the line **/
 
@@ -248,6 +256,9 @@ static bool line_make_of(char *line, size_t size, struct names *g,
              && put_text(&out, end, order_keys[ed->order])
              && put_text(&out, end, ";");
     }
+    ok = ok && put_text(&out, end, ed->kept);
+    if (ok && ed->mix)
+        ok = put_text(&out, end, SMART_OWN_SHOWN ";");
     /* without the last ';' */
     if (ok && out > line)
         out[-1] = '\0';
@@ -282,9 +293,24 @@ static bool digits(const char *s, long *v)
     return k > 0;
 }
 
+/* the keys it edits, Show in Smart Mixes' too */
+static bool key_edited(const char *key)
+{
+    static const char *const keys[] = {
+        "genre", "family", "artist", "years", "added", "rating", "plays",
+        "limit", "order", "mix",
+    };
+    for (size_t i = 0; i < ARRAYLEN(keys); i++)
+    {
+        if (!strcmp(key, keys[i]))
+            return true;
+    }
+    return false;
+}
+
 /* The conditions of a line, in place: what the engine takes of it (the
    file is of this version, smart_own_read()); a value it wouldn't take
-   left out */
+   left out. A key it doesn't edit kept as it is, for the line it makes */
 static void line_read(char *line)
 {
     for (char *part = line, *next; part; part = next)
@@ -296,6 +322,19 @@ static void line_read(char *line)
         if (!list)
             continue;
         *list++ = '\0';
+        if (!key_edited(part))
+        {
+            /* within the line the file had, as this is of it */
+            const size_t at = strlen(ed->kept);
+            snprintf(ed->kept + at, sizeof(ed->kept) - at, "%s=%s;", part,
+                     list);
+            continue;
+        }
+        if (!strcmp(part, "mix"))
+        {
+            ed->mix = !strcmp(list, "on");
+            continue;
+        }
         for (char *v = list, *more; v; v = more)
         {
             more = strchr(v, ',');
@@ -577,7 +616,7 @@ static void recount(void)
    given up */
 static bool ed_lost(void)
 {
-    return plugin_buffer_gen() != ed->gen;
+    return plugin_buffer_gen() != ed_gen;
 }
 
 /** the lists of values **/
@@ -1057,9 +1096,9 @@ static size_t pick_bytes(int kind, const char *key)
     return bytes ? strlen(key) + bytes : 0;
 }
 
-/* Date Added, Plays, Limit and Selected By at their longest together, set
-   or not: kept free for them in the line */
-#define LINE_ONE_VALUES 96
+/* Date Added, Plays, Limit and Selected By at their longest together, and
+   Show in Smart Mixes, set or not: kept free for them in the line */
+#define LINE_ONE_VALUES 104
 
 /* whether the line of the conditions fits the format's, with the values of
    the list open as they're on now: the rest made, into ed->line, which the
@@ -1292,7 +1331,7 @@ static int pick_show(int kind)
 
 enum {
     E_COUNT, E_GENRE, E_ARTIST, E_YEARS, E_ADDED, E_RATING, E_PLAYS, E_LIMIT,
-    E_ORDER, E_DONE,
+    E_ORDER, E_MIX, E_DONE,
 };
 
 static const char *ed_title;
@@ -1337,6 +1376,11 @@ static const char *ed_name(int item, void *data, char *buf, size_t size)
             break;
         case E_LIMIT:  v = limit_text(ed->limit, value, sizeof(value)); break;
         case E_ORDER:  v = str(order_names[ed->order]); break;
+        case E_MIX:
+            /* On and Off in place, as Settings > Music Menu's rows */
+            snprintf(buf, size, "%s\t%c%s", str(LANG_SMART_SHOW_IN_MIXES),
+                     MENU_SWITCH(ed->mix), str(ed->mix ? LANG_ON : LANG_OFF));
+            return buf;
         default:
             return str(LANG_SMART_DONE);
     }
@@ -1391,7 +1435,7 @@ static void ed_draw_row(struct list_putlineinfo_t *info)
     const int row = ed_row(info->line);
     const char *text = info->dsp_text;
     const char *tab = strchr(text, '\t');
-    if (!tab)
+    if (!tab || row == E_MIX)
     {
         menu_draw_value_line(info);
         return;
@@ -1427,11 +1471,39 @@ static void ed_draw_row(struct list_putlineinfo_t *info)
     menu_draw_value_line(&fitted);
 }
 
+/* those marked Show in Smart Mixes but the one edited, as the file of
+   them has them, through the pick room, free on the editor's own list */
+static void count_other(const char *path, const char *line, void *data)
+{
+    (void)line;
+    if (!ed_file || !lp_same_file(path, ed_file))
+        (*(int *)data)++;
+}
+
+static int marked_others(void)
+{
+    int n = 0;
+    smart_own_shown(ed->pick_buf, ed->pick_size, count_other, &n);
+    return n;
+}
+
 static int ed_action(int action, struct gui_synclist *lists)
 {
     lists->callback_draw_item = ed_draw_row;
     lists->callback_is_group = ed_is_group;
-    return action;
+    /* nothing read through ed once the buffer was taken from under it, as
+       by Night Mode's switch of the theme over a folder's menu: the list
+       left, for ed_show() to give up */
+    if (action != ACTION_STD_OK || ed_lost()
+        || ed_row(gui_synclist_get_sel_pos(lists)) != E_MIX)
+        return action;
+    /* switched in place; an On for one more than Smart Mixes has pages for
+       said, and left Off (the owner's decisions, 2026-12-08) */
+    if (!ed->mix && marked_others() >= SMART_OWN_SHOWN_MAX)
+        splashf(HZ * 2, "%s", str(LANG_SMART_MIXES_FULL));
+    else
+        ed->mix = !ed->mix;
+    return ACTION_REDRAW;
 }
 
 /* The editor on the conditions it has, the cursor on row: 1 for Done, 0
@@ -1456,7 +1528,7 @@ static int ed_show(int row)
         const int row = ed_row(selection);
         if (row == E_DONE)
             return 1;
-        if (row == E_COUNT)
+        if (row == E_COUNT || row == E_MIX)
             continue;
         transition_begin(TRANSITION_FORWARD);
         const int r = pick_show(row - E_GENRE);
@@ -1485,7 +1557,7 @@ static bool ed_take(void)
         return false;
     ed = (struct ed *)at;
     memset(ed, 0, sizeof(*ed));
-    ed->gen = plugin_buffer_gen();
+    ed_gen = plugin_buffer_gen();
     ed->count_buf = at + ALIGN_UP(sizeof(struct ed), 8);
     ed->count_size = count;
     ed->pick_buf = ed->count_buf + count;
@@ -1540,6 +1612,7 @@ static void name_make(char *name, size_t size)
 
 int smart_editor_new(const char *dir, char *made, size_t size)
 {
+    ed_file = NULL;
     if (!ed_take())
     {
         splashf(HZ, "%s", str(LANG_FAILED));
@@ -1583,6 +1656,7 @@ int smart_editor_new(const char *dir, char *made, size_t size)
 
 int smart_editor_edit(const char *file)
 {
+    ed_file = file;
     if (!ed_take())
     {
         splashf(HZ, "%s", str(LANG_FAILED));

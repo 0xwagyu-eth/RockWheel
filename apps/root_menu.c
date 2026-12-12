@@ -3586,6 +3586,17 @@ static bool library_update_screen(const char *words)
         /* noted only where it took long: it runs after every screen */
         if (current_tick - step_start >= HZ)
             step_end(STEP_PLAYLISTS);
+        /* Smart Mixes' pages of the iPod's own marked for them, by the file
+           of them that pass wrote: read back, or made again where it or the
+           library changed, within this stage, its bar standing at the
+           playlists' end meanwhile, the arrows turning; timed with the
+           table if made */
+        if (!held_event)
+        {
+            step_begin();
+            if (smart_mixes_own_update(library_playlists_go_on))
+                step_end(STEP_MIXES);
+        }
         /* With Car's iPhone Mode, the songs and playlists an iAP2 car is sent,
            by the database and the playlists' indexes as they are now: read
            from its copy, or made and the copy written, and never as a car

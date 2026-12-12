@@ -54,6 +54,7 @@
 #include "thread.h"
 #include "hang.h"
 #include "health_log.h"
+#include "smart_mix.h"
 #include <limits.h>
 
 /* Live smart playlists, as the stock firmware keeps them: a song rated five
@@ -263,6 +264,9 @@ struct sp_entry {
                                database's order, those without a date
                                added last by newest and by oldest, and
                                those never played first by the last
+       mix=on                  a page of its own in Smart Mixes
+                               (SMART_OWN_SHOWN), choosing no song; off
+                               as none
    Music only, as iTunes makes a smart playlist new. A comma, a semicolon or
    a percent sign of a name is written %2C, %3B and %25. A key twice, or one
    or a value this version doesn't know, as a later one's may be, or a
@@ -369,6 +373,19 @@ static int32_t day_now(void)
 
 static void making_at(int percent);
 
+static void entry_fill(struct sp_entry *e, int idx_id,
+                       const struct tagcache_numbers *n)
+{
+    e->idx = idx_id;
+    e->length = n->length;
+    e->last = n->lastplayed >= LASTPLAYED_TIME ?
+              (uint32_t)(n->lastplayed + MAC_EPOCH) : 0;
+    e->plays = MIN(n->playcount, 0xffff);
+    e->rating = MIN(n->rating, 10) * 10;
+    static const uint8_t kinds[] = { 0x01, 0x04, 0x08 };
+    e->kind = n->kind >= 0 && n->kind < 3 ? kinds[n->kind] : 0x01;
+}
+
 static void read_entry(int idx_id, const char *filename,
                        const struct tagcache_numbers *n, void *data)
 {
@@ -379,15 +396,7 @@ static void read_entry(int idx_id, const char *filename,
         sp.overflow = true;
         return;
     }
-    struct sp_entry *e = &sp.entries[sp.count++];
-    e->idx = idx_id;
-    e->length = n->length;
-    e->last = n->lastplayed >= LASTPLAYED_TIME ?
-              (uint32_t)(n->lastplayed + MAC_EPOCH) : 0;
-    e->plays = MIN(n->playcount, 0xffff);
-    e->rating = MIN(n->rating, 10) * 10;
-    static const uint8_t kinds[] = { 0x01, 0x04, 0x08 };
-    e->kind = n->kind >= 0 && n->kind < 3 ? kinds[n->kind] : 0x01;
+    entry_fill(&sp.entries[sp.count++], idx_id, n);
     /* the first part of Making Playlist's bar */
     if ((sp.count & 255) == 0 && sp.total > 0)
         making_at(30 * sp.count / sp.total);
@@ -553,9 +562,9 @@ static bool own_parse(char *line, struct own_rules *o)
 {
     static const char *const keys[] = {
         "genre", "artist", "years", "added", "rating", "plays", "limit",
-        "order", "family", "idle" };
+        "order", "family", "idle", "mix" };
     enum { K_GENRE, K_ARTIST, K_YEARS, K_ADDED, K_RATING, K_PLAYS, K_LIMIT,
-           K_ORDER, K_FAMILY, K_IDLE };
+           K_ORDER, K_FAMILY, K_IDLE, K_MIX };
     static const char *const orders[] = {
         "random", "most_played", "least_played", "highest_rated",
         "lowest_rated", "newest", "oldest", "least_recently_played" };
@@ -649,6 +658,10 @@ static bool own_parse(char *line, struct own_rules *o)
                     order = i;
                     break;
                 }
+                case K_MIX:
+                    if (values > 1 || (strcmp(v, "on") && strcmp(v, "off")))
+                        return false;
+                    break;
             }
         }
         if (bad)
@@ -1263,6 +1276,25 @@ struct own_record {
    opens, if live (run_one()) */
 #define OWN_RAW 1
 
+/* the file's head as this firmware last wrote or read it: read again at
+   Updating Library's check (smart_own_check()), as USB may have changed
+   it; and the changes since the boot, by which Smart Mixes' pages of them
+   are checked again (smart_own_generation()) */
+static struct {
+    bool known;
+    uint32_t count;
+    uint64_t sum;
+} own_stamp;
+static unsigned own_writes;
+
+static void own_stamped(const struct own_head *h)
+{
+    own_stamp.known = true;
+    own_stamp.count = h->count;
+    own_stamp.sum = h->sum;
+    own_writes++;
+}
+
 /* the file, at its first record, or -1; one whose records aren't of the sum
    in its head, as damaged, taken for none, and so made again */
 static int own_open(struct own_head *head)
@@ -1579,7 +1611,10 @@ void smart_own_end(bool whole)
     const bool ok = fw_seek(&own_out, 0)
                     && fw_put(&own_out, &own_out_head, sizeof(own_out_head));
     if (fw_close(&own_out, ok))
+    {
         own_slots_reset();
+        own_stamped(&own_out_head);
+    }
 }
 
 /* whether OWN_FILE, open as fd with its head h, has file's record, or may
@@ -1668,13 +1703,76 @@ static bool own_rewrite(const char *from, const char *to, const char *add,
                 || (fw_seek(&w, 0) && fw_put(&w, &head, sizeof(head))));
     const bool placed = fw_close(&w, ok && changed);
     if (placed)
+    {
         own_slots_reset();
+        own_stamped(&head);
+    }
     return ok && (placed || !changed);
 }
 
 void smart_own_moved(const char *from, const char *to)
 {
     own_rewrite(from, to, NULL, NULL);
+    /* and its page in Smart Mixes, if it has one, with it */
+    smart_mix_own_moved(from, to);
+}
+
+unsigned smart_own_generation(void)
+{
+    return own_writes;
+}
+
+/* whether a line has the key and value kv, "mix=on", or the key k, "idle":
+   parts between ';', as own_parse() reads them */
+static bool line_has(const char *line, const char *kv, const char *k)
+{
+    const size_t kv_len = kv ? strlen(kv) : 0, k_len = k ? strlen(k) : 0;
+    for (const char *p = line; p; )
+    {
+        const char *end = strchr(p, ';');
+        const size_t len = end ? (size_t)(end - p) : strlen(p);
+        if ((kv && len == kv_len && !strncmp(p, kv, len))
+            || (k && len > k_len && p[k_len] == '=' && !strncmp(p, k, k_len)))
+            return true;
+        p = end ? end + 1 : NULL;
+    }
+    return false;
+}
+
+bool smart_line_shown(const char *line)
+{
+    return line_has(line, SMART_OWN_SHOWN, NULL);
+}
+
+bool smart_line_dated(const char *line)
+{
+    return line_has(line, NULL, "added") || line_has(line, NULL, "idle");
+}
+
+int smart_own_shown(char *buf, size_t size,
+                    void (*each)(const char *path, const char *line,
+                                 void *data),
+                    void *data)
+{
+    int n = 0;
+    struct own_head head;
+    const int fd = size >= OWN_LINE_MAX ? own_open(&head) : -1;
+    char path[MAX_PATH];
+    off_t pos = sizeof(head);
+    struct own_record rec;
+    for (uint32_t i = 0; fd >= 0 && i < head.count
+                         && own_next(fd, &pos, &rec, path, sizeof(path), buf);
+         i++)
+    {
+        if (!smart_line_shown(buf))
+            continue;
+        n++;
+        if (each)
+            each(path, buf, data);
+    }
+    if (fd >= 0)
+        close(fd);
+    return n;
 }
 
 bool smart_own_listed(const char *file)
@@ -2124,6 +2222,10 @@ static bool running;
 /* file, if it's one of them and not known to be right, worked out through
    the plugin buffer, on the screen's thread, Making Playlist shown if it
    takes long: true if it was */
+/* the passes run() began since the boot: whether sp is of the one just
+   asked for (smart_own_write()) */
+static unsigned run_passes;
+
 static bool run(const char *file, bool files)
 {
     if (running || !file || !file[0] || !tagcache_finds_entries())
@@ -2139,6 +2241,7 @@ static bool run(const char *file, bool files)
     if (!buf)
         return false;
     running = true;
+    run_passes++;
     const long start = current_tick;
     /* within a mix's making, its screen's: its part of the bar */
     const bool outer = making.outer;
@@ -2166,10 +2269,23 @@ void smart_own_check(void)
        then */
     struct own_head own_head;
     const int ofd = own_open(&own_head);
+    /* and its head as it is now, as USB may have left it: one other than
+       this firmware knew of is a change of it */
+    const bool was = own_stamp.known;
+    const uint32_t was_count = own_stamp.count;
+    const uint64_t was_sum = own_stamp.sum;
+    own_stamp.known = ofd >= 0;
     if (ofd >= 0)
+    {
         close(ofd);
+        own_stamp.count = own_head.count;
+        own_stamp.sum = own_head.sum;
+    }
     else
         lp_pass_due();
+    if (was != own_stamp.known
+        || (was && (was_count != own_stamp.count || was_sum != own_stamp.sum)))
+        own_writes++;
     own_listed.read = false;
 }
 
@@ -2261,6 +2377,9 @@ bool smart_own_write(const char *file, const char *line)
 {
     if (smart_own_playing(file))
         return false;
+    /* whether its page in Smart Mixes is to be made again: told before the
+       plugin buffer is taken, which line may be in */
+    const bool page = smart_mix_own_due(file, line);
     /* its head of these conditions, and none of its songs yet: those it
        has are chosen again, as of a playlist new */
     struct fw w;
@@ -2281,7 +2400,38 @@ bool smart_own_write(const char *file, const char *line)
     }
     /* its songs at once, its file too: a car finds it whole, as it lists
        the iPod's playlists from their files */
+    if (!page)
+    {
+        run(file, true);
+        smart_mix_own_made(file, false);
+        return true;
+    }
+    /* and its page in Smart Mixes (the owner's decision, 2026-12-08), under
+       the same Making Playlist, a user's action: the songs' part of the bar
+       first, then the page's */
+    const long start = current_tick;
+    smart_making_begin_as(str(LANG_MAKING_PLAYLIST), NULL);
+    smart_making_span(0, 70);
+    const unsigned passes = run_passes;
     run(file, true);
+    /* the songs its pass read, none if run() made none, sp then of
+       another */
+    const int read = run_passes != passes ? sp.count : -1;
+    const long songs = current_tick - start;
+    smart_making_span(70, 100);
+    smart_mix_own_made(file, true);
+    /* as run()'s line, for its owner to send, with the page's part */
+    if (smart_making_end(NULL))
+    {
+        const long page = (current_tick - start - songs) * 1000 / HZ;
+        if (read >= 0)
+            health_note("smart playlist made in %ld ms, of %d songs read, "
+                        "its Smart Mixes page in %ld ms more",
+                        songs * 1000 / HZ, read, page);
+        else
+            health_note("smart playlist's Smart Mixes page made in %ld ms",
+                        page);
+    }
     return true;
 }
 
@@ -2383,6 +2533,55 @@ int smart_choose_songs(const char *line, char *buf, size_t size,
     const int n = count_choose(line, buf, size);
     for (int i = 0; i < n && i < max; i++)
         songs[i] = sp.songs[i].idx;
+    return n;
+}
+
+/* smart_choose_masks()'s pass: only the songs that meet own's conditions
+   kept, each as read_entry() has it */
+static struct own_rules *met_own;
+
+static void read_met(int idx_id, const char *filename,
+                     const struct tagcache_numbers *n, void *data)
+{
+    (void)filename;
+    (void)data;
+    struct sp_entry e;
+    entry_fill(&e, idx_id, n);
+    if ((idx_id & 255) == 0 && sp.total > 0)
+        making_at(30 * idx_id / sp.total);
+    if (sp.overflow || !own_met(met_own, &e))
+        return;
+    if (sp.count >= sp.max)
+        sp.overflow = true;
+    else
+        sp.entries[sp.count++] = e;
+}
+
+int smart_choose_masks(const char *line, char *buf, size_t size,
+                       uint8_t *masks, int entries)
+{
+    /* sp laid out in another buffer than the counts': none of them kept */
+    counted.ready = false;
+    if (running || !tagcache_finds_entries() || !sp_room(buf, size))
+        return -1;
+    sp_clock();
+    strmemccpy(sp.fixed->line, line, sizeof(sp.fixed->line));
+    struct own_rules *own = &sp.fixed->own;
+    if (!own_parse(sp.fixed->line, own) || !own_resolve(sp.fixed, own)
+        || ((own->added || own->idle) && sp.today == DAY_NO_CLOCK))
+        return -1;
+    met_own = own;
+    if (!tagcache_read_entries(read_met, NULL, false) || sp.overflow)
+        return -1;
+    /* their limit, as count_choose()'s: all of them meet the rest again */
+    int kept;
+    const int n = choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);
+    memset(masks, 0, entries);
+    for (int i = 0; i < n; i++)
+    {
+        if (sp.songs[i].idx < (uint32_t)entries)
+            masks[sp.songs[i].idx] = 1;
+    }
     return n;
 }
 

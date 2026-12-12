@@ -628,25 +628,28 @@ static int write_mix(char *room, size_t size, int n, int32_t seed,
 
 /* A line's songs from Smart Mixes' table, as the pass would find them
    (pass_each()), each of the line's level, read before anything else is
-   put in the room: its entries' bytes at its end, read by masks(), those of
-   the bit it gives, the deleted since passed over. False, the room to lay
-   out again, if they can't be */
+   put in the room: its entries' bytes at its end, read by masks(), which
+   has the room before them meanwhile, those of the bit it gives, the
+   deleted since passed over; of no line, all of them, of no level. False,
+   the room to lay out again, if they can't be */
 static bool table_pass(char *room, size_t size, const char *line,
-                       int (*masks)(uint8_t *to, int entries), unsigned *need)
+                       int (*masks)(uint8_t *to, int entries, char *room,
+                                    size_t size),
+                       unsigned *need)
 {
     const int entries = tagcache_entry_count();
     const size_t bytes = ALIGN_UP((size_t)MAX(entries, 0), 8);
     if (entries <= 0 || size < bytes + 64 * sizeof(*sm.cand))
         return false;
     const uint8_t *mask = (const uint8_t *)room + size - bytes;
-    const int bit = masks((uint8_t *)mask, entries);
+    const int bit = masks((uint8_t *)mask, entries, room, size - bytes);
     if (!bit)
         return false;
     sm.table = false;
     sm.cand = (uint64_t *)room;
     sm.max = (size - bytes) / sizeof(*sm.cand);
     sm.count = 0;
-    *need = read_conditions(line);
+    *need = line ? read_conditions(line) : 0;
     smart_making_span(0, 60);
     for (int idx = 0; idx < entries && idx <= ENTRY_MAX; idx++)
     {
@@ -677,18 +680,23 @@ static char *room_aligned(char *room, size_t *size)
    -1 for none, each artist's songs capped as a song's mix has them, or with
    whole all of them, as Smart Mixes' own of the line; with masks, a line of
    Smart Mixes' table's, and no seed, its songs from the table if they can
-   be (table_pass()) */
+   be (table_pass()); with masks and no line, those it gives alone, none if
+   it gives none */
 static int make(char *room, size_t size, int32_t seed, const char *line,
-                bool after, bool whole, int (*masks)(uint8_t *to, int entries),
+                bool after, bool whole,
+                int (*masks)(uint8_t *to, int entries, char *room,
+                             size_t size),
                 struct made *m)
 {
     room = room_aligned(room, &size);
     if (!room)
         return NO_SONGS;
     unsigned need = 0;
-    if (!(line && masks && seed < 0 && table_pass(room, size, line, masks,
-                                                   &need)))
+    if (!(masks && seed < 0 && table_pass(room, size, line, masks, &need)))
     {
+        /* never the whole library's for those masks() gives */
+        if (!line && masks)
+            return NO_SONGS;
         if (!room_layout(room, size))
             return NO_SONGS;
         if (line)
@@ -715,7 +723,7 @@ static int make(char *room, size_t size, int32_t seed, const char *line,
 
     /* the first level with songs enough, or the given one */
     int cap = 0, n = 0;
-    if (line)
+    if (line || masks)
     {
         cap = whole ? sm.count : level_cap(need, true);
         n = cap ? level_songs(need, cap) : 0;
@@ -828,7 +836,9 @@ bool song_mix_start(const char *path, bool after)
    playlist then, not started. Its first place, *kept whether that's seed's;
    SONG_MIX_UNMADE if it wasn't made, the list then as it was */
 static int remake(const char *line, int32_t seed, bool whole,
-                  int (*masks)(uint8_t *to, int entries), bool *kept)
+                  int (*masks)(uint8_t *to, int entries, char *room,
+                               size_t size),
+                  bool *kept)
 {
     static struct made m;
     *kept = false;
@@ -858,7 +868,9 @@ int song_mix_remake(const char *line, const char *keep, bool *kept)
     return first;
 }
 
-int song_mix_of(const char *line, int (*masks)(uint8_t *to, int entries))
+int song_mix_of(const char *line,
+                int (*masks)(uint8_t *to, int entries, char *room,
+                             size_t size))
 {
     bool kept;
     smart_making_begin_unseen();

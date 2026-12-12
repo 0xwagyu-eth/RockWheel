@@ -23,9 +23,10 @@
 
 /* The iPod's own smart playlists made and edited on it, as Settings is laid
    out: a row each of Genre, Artist, Years, Date Added, Rating, Plays and
-   Limit with its value at the right, Selected By under a limit, and Done;
-   over them a bar with the songs they choose now and their length. Each
-   row opens a list of its values: On and Off for any of several, "Any …"
+   Limit with its value at the right, Selected By under a limit, Show in
+   Smart Mixes, switched in place, and Done; over them a bar with the songs
+   they choose now and their length. Each other row opens a list of its
+   values: On and Off for any of several, "Any …"
    first; a check mark for one. Through the plugin buffer while it's open. */
 
 /* New Smart Playlist, from its row in Unsynced or a folder of it, dir: the

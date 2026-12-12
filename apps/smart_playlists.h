@@ -138,11 +138,37 @@ bool smart_own_playing(const char *file);
 /* The editor's Done: file written with the conditions of line, made new or
    in place of the one it was, its songs chosen again and written at once,
    Making Playlist shown if that takes long, and its record in the file of
-   them. False if it couldn't be written, or the music plays from it
-   straight, by places in it. Its record not written, Failed is shown and
-   the file kept, which the next pass over the playlists records. Takes the
-   plugin buffer once line is written: line may be in it. */
+   them; and its page in Smart Mixes made again under the same screen if it
+   has one or is to have one (smart_mix_own_due()). False if it couldn't be
+   written, or the music plays from it straight, by places in it. Its record
+   not written, Failed is shown and the file kept, which the next pass over
+   the playlists records. Takes the plugin buffer once line is written: line
+   may be in it. */
 bool smart_own_write(const char *file, const char *line);
+
+/* Show in Smart Mixes (the owner's decisions, 2026-12-08): one of them
+   whose conditions have SMART_OWN_SHOWN has a page of its own in Smart
+   Mixes (smart_mix.c), SMART_OWN_SHOWN_MAX of them at most, the first by
+   name, each of SMART_OWN_SHOWN_LEAST songs or more. The key chooses no
+   song; "mix=off" is as none */
+#define SMART_OWN_SHOWN       "mix=on"
+#define SMART_OWN_SHOWN_MAX   8
+#define SMART_OWN_SHOWN_LEAST 10
+/* whether a line of conditions has it, and whether it has a key by the
+   clock, the date added or the last play, which choose nothing without it */
+bool smart_line_shown(const char *line);
+bool smart_line_dated(const char *line);
+/* Those the file of them has with it: how many, each() given each one's
+   path and line, read through buf, of SMART_OWN_LINE_MAX bytes at least,
+   if not NULL */
+int smart_own_shown(char *buf, size_t size,
+                    void (*each)(const char *path, const char *line,
+                                 void *data),
+                    void *data);
+/* how many times the file of them changed since the boot, by this
+   firmware's writes or as Updating Library's check found it: for whether
+   Smart Mixes' pages of them may be of it still */
+unsigned smart_own_generation(void);
 /* The editor's: how many songs the conditions of line choose now, and their
    length in seconds. Through buf, of size: the database's numbers read into
    it are kept for the next call while the plugin buffer isn't handed out
@@ -157,6 +183,16 @@ size_t smart_count_room(void);
    many as max, songs not in buf: how many, -1 if it can't tell */
 int smart_choose_songs(const char *line, char *buf, size_t size,
                        uint32_t *songs, int max);
+/* The same choice through a room that holds the songs it meets, not the
+   library's: After an Album's Random Mix of a playlist's page in Smart Mixes
+   (smart_mix.c), in the room the current playlist lends (song_mix.c), as
+   the plugin buffer may be Cover Flow's. 29 bytes a song met and about 77 KB
+   besides, line not in buf. Each song chosen sets masks[idx] to 1, of
+   entries, the rest 0. How many, -1 if it can't tell, as when the songs met
+   are more than the room holds. What smart_count_songs() kept is
+   forgotten. */
+int smart_choose_masks(const char *line, char *buf, size_t size,
+                       uint8_t *masks, int entries);
 /* Smart Mixes' automatic ones (smart_mix.c), through buf as above: the
    library's music by each family of the genre table but Other, each shown
    genre but a family's own row and those of Other or of no family of music,

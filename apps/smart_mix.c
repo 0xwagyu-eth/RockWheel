@@ -55,6 +55,8 @@
 #include "library_playlists.h"
 #include "list_covers.h"
 #include "album_header.h"
+#include "filetree.h"
+#include "smart_editor.h"
 #include "root_menu.h"
 #include "health_log.h"
 #include "gui/line.h"
@@ -68,20 +70,30 @@
 /* The mixes: the library's SM_AUTOS largest genres, genre families and
    decades, of SM_LEAST_AUTO songs or more, as stock's Genius Mixes are made
    for the library; smart playlists stay in Playlists (the owner's decision,
-   2026-12-06). Before them, and not of their count, the SM_KINDS of plays
-   that have as many songs: Forgotten Favourites and Never Played (the
-   owner's decision, 2026-12-06, smart-mix-s4b). What each row shows is kept
-   in memory: from the table made at Updating Library with the songs of each
-   (below, the owner's decision, 2026-12-06), else made as the screen opens,
-   again only when the library changed. A mix's songs as it starts, from the
-   table if it's of the library as it is, else chosen again; those of a kind
-   of plays always chosen again, by the plays as they are then. */
+   2026-12-06), the iPod's own marked Show in Smart Mixes with a page here
+   too (the last of this). Before the library's, and not of their count, the
+   SM_KINDS of plays that have as many songs: Forgotten Favourites and Never
+   Played (the owner's decision, 2026-12-06, smart-mix-s4b). What each row
+   shows is kept in memory: from the table made at Updating Library with the
+   songs of each (below, the owner's decision, 2026-12-06), else made as the
+   screen opens, again only when the library changed. A mix's songs as it
+   starts, from the table if it's of the library as it is, else chosen
+   again; those of a kind of plays always chosen again, by the plays as they
+   are then. Before all of them the pages of the iPod's own smart playlists
+   marked to have one (the owner's decisions, 2026-12-08), SM_OWNS at most,
+   which are rows of their own (below), the first of the screen's rows'
+   numbers. */
 #define SM_AUTOS       8
 #define SM_KINDS       2
 #define SM_ROWS        (SM_KINDS + SM_AUTOS)
+#define SM_OWNS        SMART_OWN_SHOWN_MAX
+#define SM_ALL_ROWS    (SM_OWNS + SM_ROWS)
 #define SM_LEAST_AUTO  50
 #define SM_ARTIST_ROOM 48
 #define SM_NAME_ROOM   64
+/* an own one's conditions as smart_own_read() reads them: the line, and a
+   block after it that its file's head is read through, a few reads of it */
+#define SM_LINE_ROOM   (SMART_OWN_LINE_MAX + 512)
 #define SM_NONE        0xffff
 /* the artists' runs looked at for the collage, the largest first, and the
    albums of each tried for one with a cover */
@@ -102,9 +114,13 @@
 /* A record's kinds, as smart_mix.dat keeps them: a smart playlist's mix
    (MIX_OWN, MIX_FINDER) only in a record of before the lists left Smart
    Mixes; a song's (song_mix.c), of no row, its record's source its
-   conditions; and the kinds of plays, of no value nor name */
+   conditions; the kinds of plays, of no value nor name; and an own one's
+   page (MIX_MARKED), its source its file's path and its value OWN_DATED if
+   it goes by the clock. An older firmware takes the last for a genre of
+   that name, which has no songs: it plays on as it was loaded */
 enum { MIX_OWN, MIX_FINDER, MIX_FAMILY, MIX_GENRE, MIX_DECADE, MIX_SONG,
-       MIX_FORGOTTEN, MIX_UNPLAYED };
+       MIX_FORGOTTEN, MIX_UNPLAYED, MIX_MARKED };
+#define OWN_DATED 1
 /* the kinds of plays, in the rows' order: songs played SM_FORGOTTEN_PLAYS
    times or more, the last time more than SM_FORGOTTEN_DAYS days ago; and
    those never played, on the iPod or in Finder, whose plays the database
@@ -132,6 +148,29 @@ struct rows {
     char pool[(SM_NAME_ROOM + 2 * SM_ARTIST_ROOM) * SM_ROWS];
 };
 static struct rows autos;
+
+/* The own ones' pages, rows before the autos': each one's path, and its
+   artists' names in a room of its own, which its mix's artist[] are
+   places in; the paths' hashes (itunesdb_path_hash()) of all those
+   marked, with a page or not, and their lines' crc_32(), while they're
+   SM_OWNS at most, for whether a Done or a Rename touches one; and of all
+   of them the sum of each one's path and line (own_mark()), whatever
+   their order, which they're of: the same as songs change, which change
+   their files' sizes and times. Kept as it is in smart_mixes_own.dat */
+#define SM_OWN_ROOM    (2 * SM_ARTIST_ROOM)
+struct own_pages {
+    struct mix mix[SM_OWNS];
+    int32_t count;
+    int32_t marked;
+    uint64_t marks;
+    uint64_t seen[SM_OWNS];
+    uint32_t lines[SM_OWNS];
+    char path[SM_OWNS][MAX_PATH];
+    char artists[SM_OWNS][SM_OWN_ROOM];
+};
+static struct own_pages owns;
+/* where they're kept (own_save()) */
+#define OWN_PAGES_FILE ROCKBOX_DIR "/smart_mixes_own.dat"
 
 /* the rows, by the library alone: of the table, whose key table_of is, or
    made as the screen opened */
@@ -206,6 +245,42 @@ struct table_head {
 /* the key of the table the rows in memory are of, with autos_state.table */
 static struct table_key table_of;
 
+/* the own ones' pages in memory: made or read back, of the library whose
+   key is key, and of the file of the iPod's own as it was at its change
+   gen (smart_own_generation()), or found the same since */
+static struct {
+    bool made;
+    unsigned gen;
+    struct table_key key;
+} owns_state;
+
+/* They're of the library as it is, by what is cheap to tell, as the
+   table's rows are (table_current()); and of the file of them, changed
+   gen times since the boot */
+static bool owns_library_current(void)
+{
+    return owns_state.made
+           && owns_state.key.commitid == tagcache_get_commitid()
+           && owns_state.key.entries == (uint32_t)tagcache_entry_count()
+           && owns_state.key.albums == (uint32_t)album_years_count()
+           && owns_state.key.years == album_years_hash();
+}
+
+static bool owns_current(void)
+{
+    return owns_library_current()
+           && owns_state.gen == smart_own_generation();
+}
+
+/* the changes of the file of them since the pages were made of it: 1
+   after a Done, a Rename, a Move or a Delete, each of whose changes is
+   made to them alone; -1 if they aren't of the library as it is */
+static int own_changes(void)
+{
+    return owns_library_current()
+           ? (int)(smart_own_generation() - owns_state.gen) : -1;
+}
+
 /* The rows in memory are the table's and of the library as it is, by what
    is cheap to tell, as the screen opens and a mix starts: its genres and
    the rest are told at Updating Library (smart_mixes_stale()), which makes
@@ -248,24 +323,53 @@ static uint16_t pool_put(char *pool, size_t room, size_t *used,
 
 static int mix_count(void)
 {
-    return autos.count;
+    return owns.count + autos.count;
+}
+
+/* the own ones' first */
+static bool row_own(int row)
+{
+    return row < owns.count;
 }
 
 static const struct mix *mix_at(int row)
 {
-    return &autos.mix[row];
+    return row_own(row) ? &owns.mix[row] : &autos.mix[row - owns.count];
 }
 
+/* where its artists' names are */
+static const char *row_pool(int row)
+{
+    return row_own(row) ? owns.artists[row] : autos.pool;
+}
+
+/* a genre's or a family's name, an own one's path */
 static const char *mix_source(int row)
 {
-    return pool_str(autos.pool, mix_at(row)->source);
+    return row_own(row) ? owns.path[row]
+                        : pool_str(autos.pool, mix_at(row)->source);
 }
 
-/* its name: a genre's, a family's, a decade's or a kind of plays' */
+/* an own one's name, as Playlists shows it: its file's, without the
+   extension */
+static const char *own_name(const char *path, char *buf, size_t size)
+{
+    const char *slash = strrchr(path, '/');
+    strmemccpy(buf, slash ? slash + 1 : path, size);
+    char *ext = strrchr(buf, '.');
+    if (ext && ext != buf)
+        *ext = '\0';
+    return buf;
+}
+
+/* its name: an own one's, a genre's, a family's, a decade's or a kind of
+   plays' */
 static const char *mix_name(int row, char *buf, size_t size)
 {
     const struct mix *m = mix_at(row);
-    if (m->kind == MIX_FORGOTTEN || m->kind == MIX_UNPLAYED)
+    if (m->kind == MIX_MARKED)
+        own_name(mix_source(row), buf, size);
+    else if (m->kind == MIX_FORGOTTEN || m->kind == MIX_UNPLAYED)
         strmemccpy(buf, str(m->kind == MIX_FORGOTTEN ? LANG_MIX_FORGOTTEN
                                                      : LANG_MIX_UNPLAYED), size);
     else if (m->kind == MIX_DECADE)
@@ -279,8 +383,8 @@ static const char *mix_name(int row, char *buf, size_t size)
 static const char *mix_artists(int row, char *buf, size_t size)
 {
     const struct mix *m = mix_at(row);
-    const char *a = pool_str(autos.pool, m->artist[0]);
-    const char *b = pool_str(autos.pool, m->artist[1]);
+    const char *a = pool_str(row_pool(row), m->artist[0]);
+    const char *b = pool_str(row_pool(row), m->artist[1]);
     if (m->artists == 0 || !a[0])
         return "";
     if (m->artists == 1 || !b[0])
@@ -303,8 +407,9 @@ struct mix_record {
     uint8_t pad;
     uint16_t value;
     char slot[MAX_PATH];    /* the playlist's file it plays from */
-    char source[MAX_PATH];  /* a genre's name, a song's mix's conditions;
-                               an older record's list's path */
+    char source[MAX_PATH];  /* a genre's name, a song's mix's conditions,
+                               an own one's path; an older record's list's
+                               path */
 };
 
 static struct {
@@ -347,6 +452,17 @@ static void record_drop_unless_playing(void)
         record_drop();
 }
 
+static void record_put(void)
+{
+    const struct mix_record *r = &record.r;
+    const int fd = open(RECORD_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    record.ok = fd >= 0 && write(fd, r, sizeof(*r)) == sizeof(*r);
+    if (fd >= 0)
+        close(fd);
+    if (!record.ok)
+        remove(RECORD_FILE);
+}
+
 static void record_write(const struct mix *m, const char *source)
 {
     struct mix_record *r = &record.r;
@@ -359,14 +475,8 @@ static void record_write(const struct mix *m, const char *source)
     strmemccpy(r->source, source, sizeof(r->source));
     record.read = true;
     record.ok = playlist_get_name(NULL, r->slot, sizeof(r->slot)) != NULL;
-    if (!record.ok)
-        return;
-    const int fd = open(RECORD_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    record.ok = fd >= 0 && write(fd, r, sizeof(*r)) == sizeof(*r);
-    if (fd >= 0)
-        close(fd);
-    if (!record.ok)
-        remove(RECORD_FILE);
+    if (record.ok)
+        record_put();
 }
 
 bool smart_mix_playing(void)
@@ -398,12 +508,22 @@ static bool clock_set(void)
 }
 
 static bool hidden_is(int kind, unsigned value, const char *name);
+static int playing_row(void);
+static bool row_open(int row);
 
 /* and with a page: one hidden plays on, no page shows it, nor one of
-   Forgotten Favourites without the clock */
+   Forgotten Favourites without the clock; nor an own one's without its
+   page, as after a Delete, nor without the clock for one by it */
 bool smart_mix_playing_listed(void)
 {
-    return smart_mix_playing() && kind_listed(record.r.kind)
+    if (!smart_mix_playing())
+        return false;
+    if (record.r.kind == MIX_MARKED)
+    {
+        const int row = playing_row();
+        return row >= 0 && row_open(row);
+    }
+    return kind_listed(record.r.kind)
            && !hidden_is(record.r.kind, record.r.value, record.r.source)
            && (record.r.kind != MIX_FORGOTTEN || clock_set());
 }
@@ -534,18 +654,23 @@ static bool hidden_add(int kind, unsigned value, const char *name)
     return false;
 }
 
+/* an own one's never: Edit Conditions takes it out */
 static bool row_hidden(int row)
 {
     const struct mix *m = mix_at(row);
-    return hidden_is(m->kind, m->value, mix_source(row));
+    return !row_own(row) && hidden_is(m->kind, m->value, mix_source(row));
 }
 
 /* a row with a page, and drawn for After an Album: not hidden, and
-   Forgotten Favourites only with the clock set (clock_set()) */
+   Forgotten Favourites and an own one by the clock only with it set
+   (clock_set()) */
 static bool row_open(int row)
 {
+    const struct mix *m = mix_at(row);
     return !row_hidden(row)
-           && (mix_at(row)->kind != MIX_FORGOTTEN || clock_set());
+           && ((m->kind != MIX_FORGOTTEN
+                && !(m->kind == MIX_MARKED && (m->value & OWN_DATED)))
+               || clock_set());
 }
 
 /* some row hidden, which Restore Hidden Mixes brings back */
@@ -561,10 +686,13 @@ static bool any_row_hidden(void)
 
 /* whether row is the mix of kind and value, and of source's name for a
    genre or a family: a genre's value is its place in the genre table,
-   another genre's in another table */
+   another genre's in another table; an own one's by its path alone, its
+   value its conditions' as it started */
 static bool row_is(int row, int kind, unsigned value, const char *source)
 {
     const struct mix *m = mix_at(row);
+    if (kind == MIX_MARKED)
+        return m->kind == MIX_MARKED && lp_same_file(mix_source(row), source);
     return m->kind == kind && m->value == value
            && ((kind != MIX_GENRE && kind != MIX_FAMILY)
                || !strcmp(mix_source(row), source));
@@ -853,7 +981,6 @@ static bool make_autos(char *buf, size_t size)
     const int commitid = tagcache_get_commitid();
     if (rows_current())
         return false;
-    smart_making_span(0, 100);
     memset(&autos_took, 0, sizeof(autos_took));
     /* none of another library's, if they can't be counted now */
     autos.count = 0;
@@ -915,19 +1042,34 @@ static bool make_autos(char *buf, size_t size)
     return true;
 }
 
+static void owns_fallback(char *buf, size_t size);
+
 /* the rows as the library is now, Making Mix shown if that takes long: true
    if it was. Nothing at all while those in memory are of it: the table's,
-   or made before */
+   or made before; and the own ones' pages, as Updating Library or a Done
+   would have made them but couldn't, a line in health.log telling it */
 static bool make_rows(void)
 {
-    if (rows_current())
+    const bool autos_due = !rows_current();
+    const bool owns_due = !owns_current();
+    if (!autos_due && !owns_due)
         return false;
     size_t size;
     char *buf = plugin_get_buffer(&size);
     if (!buf || size <= SM_ENGINE_AT)
         return false;
     smart_making_begin();
-    const bool made = make_autos(buf, size);
+    bool made = false;
+    if (autos_due)
+    {
+        smart_making_span(0, owns_due ? 80 : 100);
+        made = make_autos(buf, size);
+    }
+    if (owns_due)
+    {
+        smart_making_span(autos_due ? 80 : 0, 100);
+        owns_fallback(buf, size);
+    }
     const bool shown = smart_making_end("smart mixes' rows");
     /* and where its time went, for its owner to send: of rows made */
     if (shown && made)
@@ -1013,6 +1155,10 @@ void smart_mixes_forget(void)
     remove(TABLE_FILE);
     /* the rows stay, of the same library, a mix's songs chosen again */
     autos_state.table = false;
+    /* and the own ones' pages, whose collages are of the lists' covers too:
+       made again after the playlists' pass */
+    remove(OWN_PAGES_FILE);
+    owns_state.made = false;
 }
 
 static bool in_field(const char *s, size_t size)
@@ -1544,6 +1690,552 @@ end:
                     written ? "written in" : "its write failed after",
                     took_write * 1000 / HZ);
 }
+
+/** The own ones' pages **/
+
+/* smart_mixes_own.dat: the pages as owns has them, of the library whose key
+   its head has, as the table's (key_now()), and of those marked whose sum
+   (own_mark()) it has. Written whole as they change, at Updating Library, a
+   Done, a Rename, a Move or a Delete, and as the screen opens if it makes
+   them (owns_fallback()); read back at Updating Library if it's of both, as
+   at a boot with nothing changed, and as the screen opens with those in
+   memory not of both. Of another firmware, as the key tells, or damaged,
+   made again. A file of its own, not the table's: these change with each of
+   those, the table only with the library, and are made after the playlists'
+   pass, which writes the file of them */
+#define OWN_PAGES_MAGIC   0x534d4f50 /* "SMOP" */
+#define OWN_PAGES_VERSION 1
+
+struct own_pages_head {
+    uint32_t magic, version;
+    struct table_key key;
+    uint64_t marks;         /* owns.marks */
+    uint32_t size;          /* sizeof(struct own_pages) */
+    uint32_t crc;           /* crc_32() of the pages */
+};
+
+/* a marked one's share of the sum: its path's hash and its line's crc,
+   mixed, so that two swapping their lines change it */
+static uint64_t own_mark(uint64_t path, uint32_t line)
+{
+    uint64_t x = path ^ (line * 0x9e3779b97f4a7c15ull);
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+    return x ^ (x >> 31);
+}
+
+static uint32_t own_line_crc(const char *line)
+{
+    return crc_32(line, strlen(line), 0xffffffff);
+}
+
+/* the sum of those marked as the file of them has them now, their lines
+   read through buf, of SMART_OWN_LINE_MAX bytes at least */
+static void own_add(const char *path, const char *line, void *data)
+{
+    *(uint64_t *)data += own_mark(itunesdb_path_hash(path),
+                                  own_line_crc(line));
+}
+
+static uint64_t own_marks(char *buf, size_t size)
+{
+    uint64_t marks = 0;
+    smart_own_shown(buf, size, own_add, &marks);
+    return marks;
+}
+
+/* the pages in memory to their file */
+static void own_save(void)
+{
+    struct own_pages_head h;
+    memset(&h, 0, sizeof(h));
+    h.magic = OWN_PAGES_MAGIC;
+    h.version = OWN_PAGES_VERSION;
+    h.key = owns_state.key;
+    h.marks = owns.marks;
+    h.size = sizeof(owns);
+    h.crc = crc_32(&owns, sizeof(owns), 0xffffffff);
+    struct fw f;
+    if (fw_open(&f, OWN_PAGES_FILE, FW_OPTIONAL, NULL, 0))
+        fw_close(&f, fw_put(&f, &h, sizeof(h))
+                     && fw_put(&f, &owns, sizeof(owns)));
+}
+
+/* pages as their file may have them, damaged or not: each a page of
+   albums' collage */
+static bool own_valid(const struct own_pages *p, uint32_t albums)
+{
+    if (p->count < 0 || p->count > SM_OWNS || p->marked < p->count)
+        return false;
+    for (int i = 0; i < p->count; i++)
+    {
+        const struct mix *m = &p->mix[i];
+        if (m->kind != MIX_MARKED || m->bit != SM_NO_BIT
+            || m->value > OWN_DATED || m->artists > 3
+            || m->albums > LP_COLLAGE || m->songs < SMART_OWN_SHOWN_LEAST
+            || !in_field(p->path[i], sizeof(p->path[i]))
+            || p->path[i][0] != '/')
+            return false;
+        for (int a = 0; a < 2; a++)
+        {
+            const unsigned at = m->artist[a];
+            if (at != SM_NONE && (at >= SM_OWN_ROOM
+                                  || !in_field(p->artists[i] + at,
+                                               SM_OWN_ROOM - at)))
+                return false;
+        }
+        for (int a = 0; a < m->albums; a++)
+        {
+            if (m->album[a] < 0 || m->album[a] >= (int32_t)albums)
+                return false;
+        }
+    }
+    return true;
+}
+
+/* the file's pages into memory, if it's of the library as key has it and
+   of those marked whose sum is marks */
+static bool own_load(const struct table_key *key, uint64_t marks)
+{
+    struct own_pages_head h;
+    const int fd = open(OWN_PAGES_FILE, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool head = read(fd, &h, sizeof(h)) == sizeof(h)
+                      && h.magic == OWN_PAGES_MAGIC
+                      && h.version == OWN_PAGES_VERSION
+                      && !memcmp(&h.key, key, sizeof(*key))
+                      && h.marks == marks && h.size == sizeof(owns);
+    /* those in memory aren't of them, or this wouldn't be read */
+    const bool ok = head && read(fd, &owns, sizeof(owns)) == sizeof(owns)
+                    && crc_32(&owns, sizeof(owns), 0xffffffff) == h.crc
+                    && owns.marks == marks && own_valid(&owns, key->albums);
+    close(fd);
+    if (head && !ok)
+    {
+        memset(&owns, 0, sizeof(owns));
+        owns_state.made = false;
+    }
+    if (!ok)
+        return false;
+    owns_state.made = true;
+    owns_state.gen = smart_own_generation();
+    owns_state.key = *key;
+    return true;
+}
+
+/* by name, as Playlists has them from A to Z, whichever way it's set to
+   sort (ft_catalogue_compare()), the first marked by name having the
+   pages, which a list's setting doesn't move; one name in two folders by
+   their paths */
+static int own_cmp(const char *a, const char *b)
+{
+    const char *na = strrchr(a, '/'), *nb = strrchr(b, '/');
+    int d = ft_catalogue_compare(na ? na + 1 : a, nb ? nb + 1 : b, true);
+    if (global_settings.playlists_sort)
+        d = -d;
+    return d ? d : strcmp(a, b);
+}
+
+/* a page's room in p made at i, or taken away, the others in their order;
+   none's bytes left over, as the file's crc goes by all of them */
+static void own_insert(struct own_pages *p, int i)
+{
+    const int after = p->count - i;
+    memmove(&p->mix[i + 1], &p->mix[i], after * sizeof(p->mix[0]));
+    memmove(p->path[i + 1], p->path[i], after * sizeof(p->path[0]));
+    memmove(p->artists[i + 1], p->artists[i], after * sizeof(p->artists[0]));
+    memset(&p->mix[i], 0, sizeof(p->mix[i]));
+    memset(p->path[i], 0, sizeof(p->path[i]));
+    memset(p->artists[i], 0, sizeof(p->artists[i]));
+    p->count++;
+}
+
+static void own_remove(struct own_pages *p, int i)
+{
+    const int after = p->count - i - 1;
+    memmove(&p->mix[i], &p->mix[i + 1], after * sizeof(p->mix[0]));
+    memmove(p->path[i], p->path[i + 1], after * sizeof(p->path[0]));
+    memmove(p->artists[i], p->artists[i + 1], after * sizeof(p->artists[0]));
+    p->count--;
+    memset(&p->mix[p->count], 0, sizeof(p->mix[0]));
+    memset(p->path[p->count], 0, sizeof(p->path[0]));
+    memset(p->artists[p->count], 0, sizeof(p->artists[0]));
+}
+
+/* path no more one of those marked, nor its page, of p's SM_OWNS marked at
+   most */
+static void own_forget(struct own_pages *p, const char *path)
+{
+    const uint64_t hash = itunesdb_path_hash(path);
+    for (int i = 0; i < p->marked; i++)
+    {
+        if (p->seen[i] == hash)
+        {
+            p->marks -= own_mark(hash, p->lines[i]);
+            p->marked--;
+            p->seen[i] = p->seen[p->marked];
+            p->lines[i] = p->lines[p->marked];
+            p->seen[p->marked] = 0;
+            p->lines[p->marked] = 0;
+            break;
+        }
+    }
+    for (int i = 0; i < p->count; i++)
+    {
+        if (lp_same_file(p->path[i], path))
+        {
+            own_remove(p, i);
+            break;
+        }
+    }
+}
+
+/* The plugin buffer as their making lays it out, as make_autos()' does, so
+   that one read of the database's numbers serves the two: a page's songs
+   in the songs' room but its end, which keeps this, and the covers' bits
+   after it; the keys' room; the numbers after it */
+#define OWN_WORK_ROOM  (32 * 1024)
+#define OWN_SONGS_MAX  ((SM_SONGS_ROOM - OWN_WORK_ROOM) / sizeof(uint32_t))
+struct own_work {
+    char line[SM_LINE_ROOM];                /* a file's conditions, read */
+    struct own_pages made;
+    int tops;                               /* the first marked by name */
+    char top[SM_OWNS][MAX_PATH];
+};
+
+static struct own_work *own_work_of(char *buf)
+{
+    struct own_work *w = (struct own_work *)ALIGN_UP(
+        (uintptr_t)(buf + SM_SONGS_ROOM - OWN_WORK_ROOM), 8);
+    memset(w, 0, sizeof(*w));
+    return w;
+}
+
+/* the covers' bits of albums after w, if they're of the table of years as
+   it is (list_covers_which()): NULL for the iTunes database's art, as the
+   table's rows have without them */
+static const uint8_t *own_covers(char *buf, struct own_work *w, int albums)
+{
+    uint8_t *covers = (uint8_t *)(w + 1);
+    return (char *)covers + albums / 8 + 1 <= buf + SM_SONGS_ROOM
+           && list_covers_which(covers, albums) ? covers : NULL;
+}
+
+/* how long the pages' last making took in its parts, in ticks, for its
+   line in health.log */
+static struct {
+    long reading, songs, covers;
+} own_took;
+
+/* each marked one as the file of them has it: in the sum, among the
+   first SM_OWNS by name, and known, while they're as many at most */
+static void own_each(const char *path, const char *line, void *data)
+{
+    struct own_work *w = data;
+    struct own_pages *p = &w->made;
+    const uint64_t hash = itunesdb_path_hash(path);
+    const uint32_t crc = own_line_crc(line);
+    p->marks += own_mark(hash, crc);
+    if (p->marked < SM_OWNS)
+    {
+        p->seen[p->marked] = hash;
+        p->lines[p->marked] = crc;
+    }
+    p->marked++;
+    int at = w->tops;
+    while (at > 0 && own_cmp(path, w->top[at - 1]) < 0)
+        at--;
+    if (at >= SM_OWNS)
+        return;
+    if (w->tops < SM_OWNS)
+        w->tops++;
+    memmove(w->top[at + 1], w->top[at],
+            (w->tops - 1 - at) * sizeof(w->top[0]));
+    strmemccpy(w->top[at], path, sizeof(w->top[at]));
+}
+
+/* path's page into p, in its place by name, if its file is still marked
+   and its conditions choose SMART_OWN_SHOWN_LEAST songs or more now,
+   through w and buf as own_work_of() lays them out: its artists and
+   collage as describe() makes an automatic one's, by covers of albums */
+static void own_row(struct own_pages *p, const char *path, struct own_work *w,
+                    char *buf, size_t size, const uint8_t *covers, int albums)
+{
+    if (p->count >= SM_OWNS
+        || !smart_own_read(path, w->line, sizeof(w->line))
+        || !smart_line_shown(w->line))
+        return;
+    uint32_t *songs = (uint32_t *)buf;
+    long at = current_tick;
+    const int n = smart_choose_songs(w->line, buf + SM_ENGINE_AT,
+                                     size - SM_ENGINE_AT, songs,
+                                     OWN_SONGS_MAX);
+    own_took.songs += current_tick - at;
+    own_took.reading += smart_read_ticks();
+    if (n < SMART_OWN_SHOWN_LEAST)
+        return;
+    struct mix m;
+    memset(&m, 0, sizeof(m));
+    m.kind = MIX_MARKED;
+    m.bit = SM_NO_BIT;
+    m.value = smart_line_dated(w->line) ? OWN_DATED : 0;
+    m.source = SM_NONE;
+    m.songs = n;
+    char pool[SM_OWN_ROOM];
+    memset(pool, 0, sizeof(pool));
+    size_t used = 0;
+    at = current_tick;
+    describe(&m, pool, sizeof(pool), &used, songs, MIN(n, (int)OWN_SONGS_MAX),
+             (uint64_t *)(buf + SM_SONGS_ROOM),
+             SM_KEYS_ROOM / sizeof(uint64_t), covers, albums);
+    own_took.covers += current_tick - at;
+    int i = p->count;
+    while (i > 0 && own_cmp(path, p->path[i - 1]) < 0)
+        i--;
+    own_insert(p, i);
+    p->mix[i] = m;
+    strmemccpy(p->path[i], path, sizeof(p->path[i]));
+    memcpy(p->artists[i], pool, sizeof(pool));
+}
+
+/* The pages made again of the file of the iPod's own as it is now
+   (smart_own_shown()), into owns, of the library as key has it, through
+   buf of size, the making's bar going over them: false, those in memory
+   left as they were, if go_on(), if given, said to stop. Its line in
+   health.log with when, if not NULL */
+static bool own_make(char *buf, size_t size, const struct table_key *key,
+                     bool (*go_on)(void), const char *when)
+{
+    const long start = current_tick;
+    memset(&own_took, 0, sizeof(own_took));
+    struct own_work *w = own_work_of(buf);
+    const unsigned gen = smart_own_generation();
+    smart_own_shown(w->line, sizeof(w->line), own_each, w);
+    const uint8_t *covers = own_covers(buf, w, key->albums);
+    bool stopped = false;
+    for (int i = 0; i < w->tops && !stopped; i++)
+    {
+        smart_making_at(100 * i / w->tops);
+        stopped = go_on && !go_on();
+        if (!stopped)
+            own_row(&w->made, w->top[i], w, buf, size, covers, key->albums);
+    }
+    if (when && stopped)
+        health_note("smart mixes' own pages cut short %s after %ld ms", when,
+                    (current_tick - start) * 1000 / HZ);
+    else if (when)
+        health_note("smart mixes' own pages made %s in %ld ms: %d of %d "
+                    "marked, their songs chosen in %ld ms with the library "
+                    "read in %ld ms of it, their artists and covers in %ld ms",
+                    when, (current_tick - start) * 1000 / HZ,
+                    (int)w->made.count, (int)w->made.marked,
+                    own_took.songs * 1000 / HZ, own_took.reading * 1000 / HZ,
+                    own_took.covers * 1000 / HZ);
+    if (stopped)
+        return false;
+    owns = w->made;
+    owns_state.made = true;
+    owns_state.gen = gen;
+    owns_state.key = *key;
+    smart_making_at(100);
+    return true;
+}
+
+/* all of them made again at a Done, of the library as it is */
+static bool own_again(char *buf, size_t size)
+{
+    struct table_key key;
+    key_now(&key);
+    return own_make(buf, size, &key, NULL, NULL);
+}
+
+/* At a Done, the one change of the file of them since the pages were made,
+   SM_OWNS marked at most: file's page alone made again, the rest kept as
+   they are; all of them if it's one more marked than that */
+static bool own_one(char *buf, size_t size, const char *file)
+{
+    struct own_work *w = own_work_of(buf);
+    w->made = owns;
+    struct own_pages *p = &w->made;
+    own_forget(p, file);
+    if (smart_own_read(file, w->line, sizeof(w->line))
+        && smart_line_shown(w->line))
+    {
+        if (p->marked >= SM_OWNS)
+            return own_again(buf, size);
+        const uint64_t hash = itunesdb_path_hash(file);
+        const uint32_t crc = own_line_crc(w->line);
+        p->marks += own_mark(hash, crc);
+        p->seen[p->marked] = hash;
+        p->lines[p->marked++] = crc;
+        const int albums = owns_state.key.albums;
+        own_row(p, file, w, buf, size, own_covers(buf, w, albums), albums);
+    }
+    owns = *p;
+    owns_state.gen = smart_own_generation();
+    return true;
+}
+
+bool smart_mixes_own_update(bool (*go_on)(void))
+{
+    if (!tagcache_finds_entries() || !album_years_ready())
+        return false;
+    struct table_key key;
+    key_now(&key);
+    const unsigned gen = smart_own_generation();
+    const bool of_library = owns_state.made
+                            && !memcmp(&owns_state.key, &key, sizeof(key));
+    if (of_library && owns_state.gen == gen)
+        return false;
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf || size <= SM_ENGINE_AT)
+        return false;
+    /* the file of them written again, as its pass does once a playlist's
+       songs changed its size or time: kept if those marked are as they
+       were */
+    const uint64_t marks = own_marks(buf, size);
+    if (of_library && owns.marks == marks)
+    {
+        owns_state.gen = gen;
+        return false;
+    }
+    if (own_load(&key, marks))
+        return false;
+    /* the songs' names and places held still as they're read, as for the
+       table: a making unseen, its steps turning the screen's arrows */
+    if (!tagcache_hold())
+        return false;
+    smart_making_begin_unseen();
+    const bool made = own_make(buf, size, &key, go_on, "at Updating Library");
+    smart_making_end(NULL);
+    tagcache_release();
+    if (made)
+        own_save();
+    return made;
+}
+
+bool smart_mix_own_due(const char *file, const char *line)
+{
+    if (smart_line_shown(line))
+        return true;
+    /* were they made, it was marked if they know it was, or may have been
+       if they're more than they know of */
+    if (!owns_state.made)
+        return false;
+    if (owns.marked > SM_OWNS)
+        return true;
+    const uint64_t hash = itunesdb_path_hash(file);
+    for (int i = 0; i < owns.marked; i++)
+    {
+        if (owns.seen[i] == hash)
+            return true;
+    }
+    return false;
+}
+
+void smart_mix_own_made(const char *file, bool due)
+{
+    const int changes = own_changes();
+    if (!due)
+    {
+        /* none of the pages changed, nor those marked: they're of the file
+           of them now */
+        if (changes == 1)
+            owns_state.gen = smart_own_generation();
+        return;
+    }
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf || size <= SM_ENGINE_AT || !tagcache_finds_entries()
+        || !album_years_ready())
+        return;
+    const bool made = changes == 1 && owns.marked <= SM_OWNS
+                      ? own_one(buf, size, file) : own_again(buf, size);
+    if (made)
+        own_save();
+}
+
+/* smart_mix_own_moved()'s, for the pages: the one change of the file of
+   them since they were made, else nothing, as for a playlist not of them,
+   or pages to be made again anyway */
+static void own_moved(const char *from, const char *to)
+{
+    if (own_changes() != 1)
+        return;
+    if (owns.marked > SM_OWNS)
+    {
+        /* which come first by name may be others now: made again at the
+           next Updating Library, or as the screen opens */
+        owns_state.made = false;
+        remove(OWN_PAGES_FILE);
+        return;
+    }
+    const uint64_t hash = itunesdb_path_hash(from);
+    int seen = -1;
+    for (int i = 0; i < owns.marked; i++)
+    {
+        if (owns.seen[i] == hash)
+            seen = i;
+    }
+    owns_state.gen = smart_own_generation();
+    /* not marked: none of them changed */
+    if (seen < 0)
+        return;
+    if (!to)
+        own_forget(&owns, from);
+    else
+    {
+        const uint64_t now = itunesdb_path_hash(to);
+        owns.marks += own_mark(now, owns.lines[seen])
+                      - own_mark(hash, owns.lines[seen]);
+        owns.seen[seen] = now;
+        for (int row = 0; row < owns.count; row++)
+        {
+            if (!lp_same_file(owns.path[row], from))
+                continue;
+            /* by its new name, in its place */
+            const struct mix m = owns.mix[row];
+            char artists[SM_OWN_ROOM];
+            memcpy(artists, owns.artists[row], sizeof(artists));
+            own_remove(&owns, row);
+            int i = owns.count;
+            while (i > 0 && own_cmp(to, owns.path[i - 1]) < 0)
+                i--;
+            own_insert(&owns, i);
+            owns.mix[i] = m;
+            strmemccpy(owns.path[i], to, sizeof(owns.path[i]));
+            memcpy(owns.artists[i], artists, sizeof(artists));
+            break;
+        }
+    }
+    own_save();
+}
+
+/* make_rows()' for the own ones' pages, as Updating Library or a Done
+   would have made them and couldn't */
+static void owns_fallback(char *buf, size_t size)
+{
+    if (!tagcache_finds_entries() || !album_years_ready())
+        return;
+    struct table_key key;
+    key_now(&key);
+    const unsigned gen = smart_own_generation();
+    const uint64_t marks = own_marks(buf, size);
+    if (owns_state.made && !memcmp(&owns_state.key, &key, sizeof(key))
+        && owns.marks == marks)
+    {
+        owns_state.gen = gen;
+        health_note("smart mixes' own pages found current as Smart Mixes "
+                    "opened");
+    }
+    else if (own_load(&key, marks))
+        health_note("smart mixes' own pages read back as Smart Mixes opened");
+    else if (own_make(buf, size, &key, NULL, "as Smart Mixes opened"))
+        own_save();
+}
+
 #else /* !HAVE_TC_RAMCACHE */
 bool smart_mixes_stale(void) { return false; }
 void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void))
@@ -1552,6 +2244,35 @@ void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void)
 }
 bool smart_mixes_load(void) { return false; }
 void smart_mixes_forget(void) {}
+bool smart_mixes_own_update(bool (*go_on)(void))
+{
+    (void)go_on;
+    return false;
+}
+bool smart_mix_own_due(const char *file, const char *line)
+{
+    (void)file; (void)line;
+    return false;
+}
+void smart_mix_own_made(const char *file, bool due)
+{
+    (void)file; (void)due;
+}
+static void own_moved(const char *from, const char *to)
+{
+    (void)from; (void)to;
+}
+/* none without the database's memory: as of each library, none */
+static void owns_fallback(char *buf, size_t size)
+{
+    (void)buf; (void)size;
+    owns_state.made = true;
+    owns_state.gen = smart_own_generation();
+    owns_state.key.commitid = tagcache_get_commitid();
+    owns_state.key.entries = tagcache_entry_count();
+    owns_state.key.albums = album_years_count();
+    owns_state.key.years = album_years_hash();
+}
 static int table_masks(int kind, unsigned value, const char *source,
                        uint8_t *to, size_t size)
 {
@@ -1565,12 +2286,38 @@ static int table_songs(const uint8_t *mask, int bit, uint32_t *songs, int max)
 }
 #endif /* HAVE_TC_RAMCACHE */
 
+void smart_mix_own_moved(const char *from, const char *to)
+{
+    /* the record of its mix playing by its new path, for a resume after a
+       library change to find its conditions; after a Delete it plays on
+       as it was made */
+    if (to && record_load() && record.r.kind == MIX_MARKED
+        && lp_same_file(record.r.source, from))
+    {
+        strmemccpy(record.r.source, to, sizeof(record.r.source));
+        record_put();
+    }
+    own_moved(from, to);
+}
+
 /* a mix's songs, as it is now, into the buffer's first part: how many.
    From the table if it's of the library as it is, its bytes read into the
-   keys' room (*table then), else chosen from the database's numbers */
+   keys' room (*table then), else chosen from the database's numbers; an
+   own one's by its file's conditions as they are, read into the keys'
+   room, none if it's gone */
 static int mix_songs(int kind, unsigned value, const char *source, char *buf,
                      size_t size, bool *table)
 {
+    if (kind == MIX_MARKED)
+    {
+        *table = false;
+        char *line = buf + SM_SONGS_ROOM;
+        return smart_own_read(source, line, SM_LINE_ROOM)
+               ? smart_choose_songs(line, buf + SM_ENGINE_AT,
+                                    size - SM_ENGINE_AT, (uint32_t *)buf,
+                                    SM_SONGS_ROOM / sizeof(uint32_t))
+               : 0;
+    }
     uint8_t *mask = (uint8_t *)buf + SM_SONGS_ROOM;
     const int bit = table_masks(kind, value, source, mask,
                                 size - SM_SONGS_ROOM);
@@ -1768,7 +2515,8 @@ struct draw {
     int at;
     int kind;
     unsigned value;
-    char source[SM_NAME_ROOM];
+    char source[MAX_PATH];  /* a genre's or a family's name, an own one's
+                               path */
 };
 
 static void draw_take(struct draw *d, int at, int kind, unsigned value,
@@ -1794,15 +2542,27 @@ static bool draw_tried(const int *tried, int n, int at)
     return false;
 }
 
-/* the drawn row's songs, from the table if it's of the library as it is,
-   for song_mix.c to read into its room */
+/* the drawn row's songs, for song_mix.c to read into its room: from the
+   table if it's of the library as it is; an own one's chosen by its file's
+   conditions in the room's part before them, of size, the line at its
+   start, the choice after it (smart_choose_masks()), which holds as many
+   songs met as smart_mix_random() tells; of more, none */
 static struct draw drawn;
 
-static int drawn_masks(uint8_t *to, int entries)
+static int drawn_masks(uint8_t *to, int entries, char *room, size_t size)
 {
-    return entries > 0 ? table_masks(drawn.kind, drawn.value, drawn.source,
-                                     to, entries)
-                       : 0;
+    if (entries <= 0)
+        return 0;
+    if (drawn.kind != MIX_MARKED)
+        return table_masks(drawn.kind, drawn.value, drawn.source, to, entries);
+    if (size < SM_LINE_ROOM + 8
+        || !smart_own_read(drawn.source, room, SM_LINE_ROOM))
+        return 0;
+    char *after = (char *)ALIGN_UP((uintptr_t)(room + SM_LINE_ROOM), 8);
+    if (after >= room + size)
+        return 0;
+    return smart_choose_masks(room, after, room + size - after, to,
+                              entries) > 0 ? 1 : 0;
 }
 
 bool smart_mix_random(void)
@@ -1824,17 +2584,26 @@ bool smart_mix_random(void)
                                                &drawn_autos.p);
         }
     }
+    /* the own ones' pages, if they're of the library and of the file of
+       them as they are, each as likely as another */
+    const int own = owns_current() ? owns.count : 0;
     /* one that makes no mix, as a kind of plays' whose songs are chosen by
        the plays as they are now, none of them left, passed over for another
        of the rest; none at all if every one is hidden */
-    int tried[SM_ROWS];
-    for (int n = 0; n < SM_ROWS; n++)
+    int tried[SM_ALL_ROWS];
+    for (int n = 0; n < SM_ALL_ROWS; n++)
     {
         drawn.seen = 0;
+        for (int row = 0; row < own; row++)
+        {
+            if (row_open(row) && !draw_tried(tried, n, row))
+                draw_take(&drawn, row, MIX_MARKED, mix_at(row)->value,
+                          mix_source(row));
+        }
         if (rows)
         {
             /* the rows with a page */
-            for (int row = 0; row < mix_count(); row++)
+            for (int row = owns.count; row < mix_count(); row++)
             {
                 if (row_open(row) && !draw_tried(tried, n, row))
                     draw_take(&drawn, row, mix_at(row)->kind,
@@ -1849,16 +2618,21 @@ bool smart_mix_random(void)
                 const struct auto_pick *p = &drawn_autos.p.pick[i];
                 if (auto_listed(p)
                     && !hidden_is(kind_of_pick(p->by), p->value, p->name)
-                    && !draw_tried(tried, n, i))
-                    draw_take(&drawn, i, kind_of_pick(p->by), p->value,
-                              p->name);
+                    && !draw_tried(tried, n, SM_OWNS + i))
+                    draw_take(&drawn, SM_OWNS + i, kind_of_pick(p->by),
+                              p->value, p->name);
             }
         }
         if (drawn.seen == 0)
             return false;
+        /* an own one's songs by its masks alone, none if they can't be
+           chosen, never the library's */
         char line[2 * SM_NAME_ROOM + 16];
-        auto_line(drawn.kind, drawn.value, drawn.source, line, sizeof(line));
-        const int first = song_mix_of(line, drawn_masks);
+        if (drawn.kind != MIX_MARKED)
+            auto_line(drawn.kind, drawn.value, drawn.source, line,
+                      sizeof(line));
+        const int first = song_mix_of(drawn.kind == MIX_MARKED ? NULL : line,
+                                      drawn_masks);
         if (first >= 0)
         {
             struct mix m;
@@ -1913,7 +2687,7 @@ static int choose(int row)
    the clock set (row_open()): a page each */
 static struct {
     int count;
-    uint8_t row[SM_ROWS];
+    uint8_t row[SM_ALL_ROWS];
 } pages;
 
 static void pages_make(void)
@@ -1946,7 +2720,9 @@ static bool page_playing(int page)
    Hidden Mixes undoes it; and Restore Hidden Mixes while one of the rows
    is hidden, on the page with none left too, which brings all of them back
    at once. Not in Settings (the owner's decisions, 2026-12-06 and
-   2026-12-07) */
+   2026-12-07). On an own one's page Edit Conditions instead of Hide, the
+   editor of Playlists' (the owner's decision, 2026-12-08), as Playlists
+   has it: not while the music plays from the playlist itself */
 static char menu_title[MAX_PATH];
 /* the row of the page it was opened on, -1 for none */
 static int menu_row;
@@ -1959,6 +2735,30 @@ static int mix_hide(void)
     if (!hidden_add(m->kind, m->value, mix_source(menu_row)))
         splash(HZ * 2, ID2P(LANG_FAILED));
     menu_result = SM_AGAIN;
+    return 1;
+}
+
+/* the path the editor has, the page's rows made again meanwhile */
+static char edit_path[MAX_PATH];
+
+/* whether the own one of row can be edited now */
+static bool own_editable(int row)
+{
+    return row_own(row) && smart_own_copy_head(mix_source(row), NULL)
+           && !smart_own_playing(mix_source(row));
+}
+
+static int mix_edit(void)
+{
+    strmemccpy(edit_path, mix_source(menu_row), sizeof(edit_path));
+    /* the editor's lists with the theme's bar, as Classic (7G)'s page has
+       none of its own */
+    FOR_NB_SCREENS(i)
+        viewportmanager_theme_enable(i, true, NULL);
+    const int r = smart_editor_edit(edit_path);
+    FOR_NB_SCREENS(i)
+        viewportmanager_theme_undo(i, false);
+    menu_result = r < 0 ? GO_TO_ROOT : SM_AGAIN;
     return 1;
 }
 
@@ -1978,6 +2778,10 @@ static int mixes_restore(void)
 static int menu_item_shown(int action, const struct menu_item_ex *this_item,
                            struct gui_synclist *this_list);
 /* each done at once, and the menu with it */
+MENUITEM_FUNCTION(smart_mix_edit_item,
+                  MENU_EXITAFTERTHISMENU | MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_SMART_EDIT_CONDITIONS), mix_edit, menu_item_shown,
+                  Icon_NOICON);
 MENUITEM_FUNCTION(smart_mix_hide_item,
                   MENU_EXITAFTERTHISMENU | MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_HIDE), mix_hide, menu_item_shown, Icon_NOICON);
@@ -1991,12 +2795,16 @@ static int menu_item_shown(int action, const struct menu_item_ex *this_item,
     (void)this_list;
     if (action != ACTION_REQUEST_MENUITEM)
         return action;
-    const bool shown = this_item == &smart_mix_hide_item
-                       ? menu_row >= 0 : any_row_hidden();
+    const bool shown =
+        this_item == &smart_mix_edit_item ? menu_row >= 0
+                                            && own_editable(menu_row)
+        : this_item == &smart_mix_hide_item ? menu_row >= 0
+                                              && !row_own(menu_row)
+        : any_row_hidden();
     return shown ? action : ACTION_EXIT_MENUITEM;
 }
 static const struct menu_item_ex *smart_mix_menu_items[] = {
-    &smart_mix_hide_item, &smart_mix_restore_item,
+    &smart_mix_edit_item, &smart_mix_hide_item, &smart_mix_restore_item,
 };
 static const struct menu_callback_with_desc smart_mix_menu_desc = {
     NULL, (unsigned char *)menu_title, Icon_NOICON,
@@ -2013,6 +2821,10 @@ static int page_menu(int row)
 {
     menu_row = row;
     menu_result = SM_STAY;
+    /* none at all on an own one's page that can't be edited now, with none
+       hidden: Select held does nothing */
+    if (row >= 0 && row_own(row) && !own_editable(row) && !any_row_hidden())
+        return SM_STAY;
     if (row >= 0)
         mix_name(row, menu_title, sizeof(menu_title));
     else

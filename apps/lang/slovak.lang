@@ -28097,13 +28097,13 @@
 </phrase>
 <phrase>
   id: LANG_MIXES_HOW
-  desc: Music > Smart Mixes when there are none, in the middle of the screen, wrapped into lines: what they are and how to get one, as the iPod's empty Genius Mixes page says (a genre or a decade of 50 songs or more). In the language's word for Smart Mixes (LANG_SMART_MIXES); short, a few lines on the iPod photo's small screen
+  desc: Music > Smart Mixes when there are none, in the middle of the screen, wrapped into lines: what they are and how to get one, as the iPod's empty Genius Mixes page says (a genre or a decade of 50 songs or more), and the other way: the smart playlist editor's row Show in Smart Mixes (LANG_SMART_SHOW_IN_MIXES, its words as that phrase has them) for a smart playlist of 10 songs or more. In the language's word for Smart Mixes (LANG_SMART_MIXES); short, a few lines on the iPod photo's small screen
   user: core
   <source>
-    *: "Smart Mixes are made for you from your library. To get one, add 50 or more songs of a genre or a decade."
+    *: "Smart Mixes are made for you from your library. To get one, add 50 or more songs of a genre or a decade. Or turn on Show in Smart Mixes for one of your smart playlists with 10 songs or more."
   </source>
   <dest>
-    *: "Inteligentné mixy sa pre vás vytvárajú z vašej knižnice. Ak chcete mix, pridajte 50 a viac skladieb jedného žánru či desaťročia."
+    *: "Inteligentné mixy sa pre vás vytvárajú z vašej knižnice. Ak chcete mix, pridajte 50 a viac skladieb jedného žánru či desaťročia. Alebo pri svojom inteligentnom plejliste s 10 a viac skladbami zapnite „Zobraziť v mixoch“."
   </dest>
   <voice>
     *: ""
@@ -28583,6 +28583,34 @@
   </source>
   <dest>
     *: "Aktualizácia plejlistov"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_SHOW_IN_MIXES
+  desc: The smart playlist editor (New Smart Playlist, Edit Conditions): the row, On or Off, switched in place, that gives the smart playlist a page of its own in Music > Smart Mixes (LANG_SMART_MIXES's word). Short: it goes whole beside On or Off on the iPod photo's Classic (5G) list
+  user: core
+  <source>
+    *: "Show in Smart Mixes"
+  </source>
+  <dest>
+    *: "Zobraziť v mixoch"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SMART_MIXES_FULL
+  desc: The smart playlist editor: a splash as Show in Smart Mixes (LANG_SMART_SHOW_IN_MIXES) is turned on for a ninth smart playlist, for which Smart Mixes has no room; the row stays Off. 8 is fixed
+  user: core
+  <source>
+    *: "Smart Mixes already has 8 playlists"
+  </source>
+  <dest>
+    *: "V inteligentných mixoch je už 8 plejlistov"
   </dest>
   <voice>
     *: ""
