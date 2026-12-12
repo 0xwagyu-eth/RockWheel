@@ -9,11 +9,13 @@ import os, subprocess, sys
 
 BASE = '73831a8bd9'
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = subprocess.check_output(['git', '-C', HERE, 'rev-parse', '--show-toplevel'],
-                               text=True).strip()
+ROOT = os.path.dirname(os.path.dirname(HERE))
+# BASE's files from the tree's git, or from the checkout TESTS_GIT names, for
+# a tree that isn't one, as a copy of a checkout's files
+GIT = os.environ.get('TESTS_GIT') or ROOT
 
 def lines(path, first, last):
-    text = subprocess.check_output(['git', '-C', ROOT, 'show', f'{BASE}:{path}'],
+    text = subprocess.check_output(['git', '-C', GIT, 'show', f'{BASE}:{path}'],
                                    text=True).split('\n')
     block = '\n'.join(text[first - 1:last]) + '\n'
     return f'/* BASE {path}:{first}-{last} */\n' + block + '/* END */\n'

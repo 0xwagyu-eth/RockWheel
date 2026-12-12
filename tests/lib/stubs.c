@@ -44,6 +44,8 @@
 #include "audio.h"
 #include "smart_playlists.h"
 #include "library_playlists.h"
+#include "album_copyright.h"
+#include "root_menu.h"
 #include "synced_covers.h"
 #include "album_header.h"
 #include "list_covers.h"
@@ -171,6 +173,11 @@ void library_no_room(void)
     stubs.no_room++;
 }
 
+/* no Updating Library's screen to turn */
+void library_update_poll(void)
+{
+}
+
 void health_note(const char *fmt, ...)
 {
     stubs.health_notes++;
@@ -251,6 +258,29 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
     (void)update;
     (void)data;
     return true;
+}
+
+/* that pass looked at none */
+void tagcache_update_runtime_counts(long *looked, long *set, long *removed)
+{
+    *looked = *set = *removed = 0;
+}
+
+/* none seen, as from the names in memory when the database is there (a
+   case's "ram 1"); else false, for the pass above */
+bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
+                                           const struct tagcache_runtime *rt,
+                                           void *data),
+                              void *data)
+{
+    (void)seen;
+    (void)data;
+    return stub_ram_loaded;
+}
+
+void tagcache_counts_unsent(bool going)
+{
+    (void)going;
 }
 
 int tagcache_entry_count(void)
@@ -369,6 +399,13 @@ bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size)
     return false;
 }
 
+/* no tag files in memory */
+uint64_t tagcache_tag_file_hash(int tag)
+{
+    (void)tag;
+    return 0;
+}
+
 /* smart playlists: the rules noted, not worked out */
 
 void smart_import_begin(void)
@@ -433,6 +470,47 @@ void lp_files_boot(void)
 void lp_index_forget(const char *file)
 {
     (void)file;
+}
+
+/* as library_playlists.c's: the columns lp_merge() places songs by */
+bool lp_column_orders(uint32_t sort)
+{
+    switch (sort)
+    {
+        case ITUNESDB_SORT_ARTIST:
+        case ITUNESDB_SORT_ALBUM:
+        case ITUNESDB_SORT_TITLE:
+        case ITUNESDB_SORT_GENRE:
+        case ITUNESDB_SORT_COMPOSER:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/* the albums' copyright lines Finder's songs give: none kept */
+
+void album_copyright_finder_begin(uint32_t db_size, uint32_t db_mtime)
+{
+    (void)db_size;
+    (void)db_mtime;
+}
+
+uint32_t album_copyright_finder_text(const char *text)
+{
+    (void)text;
+    return 0;
+}
+
+void album_copyright_finder_song(uint64_t hash, uint32_t text)
+{
+    (void)hash;
+    (void)text;
+}
+
+void album_copyright_finder_end(bool ok)
+{
+    (void)ok;
 }
 
 void menu_cover_kept_forget(void)

@@ -36,8 +36,8 @@
 #   make -C tests check-mount    disk.c's mount of disk images against
 #                                BASE's, on the classic, Video and photo;
 #                                fat.c's of a volume by its FSInfo
-#   make -C tests check-lines    the playlists' line reader against the loops
-#                                it replaced
+#   make -C tests check-lines    the playlists' readers of their lines
+#                                against BASE's (lines/ref)
 #   make -C tests check-panic    the crash record, its copies and their vote
 #   make -C tests check-hang     the hang catcher's detectors, phases and holds
 #   make -C tests check-fw       file_write.c with each operation failing or
@@ -60,6 +60,11 @@
 # builds them, but with buflib's malloc backend, so that ASan sees each
 # allocation on its own. include/autoconf.h is configure's output, kept: made
 # again when configure's template of it changes.
+#
+# The references check-disk, check-ata, check-mount and check-lines take out
+# of git at their BASE come from the tree's own repository. In a copy of a
+# checkout's files, without .git, TESTS_GIT names a checkout to read them
+# from, which nothing writes to: make -C tests check TESTS_GIT=<checkout>
 #
 # Needs Xcode's Command Line Tools; check-codecs also SDL2's headers and
 # sdl2-config (Homebrew's sdl2), which configure asks for and warble.c
@@ -494,20 +499,23 @@ check-mount: $(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c)) \
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by
-# lines/make_ref.py from git) and with the tree's, which read through
-# line_reader.c; each runs the same cases. The traces of the runs without a
-# failure are compared between the two; that of the runs with one, where a
-# failed read now stops the readers, is the tree's against
-# lines/fault-baseline.txt (make lines-baseline makes it again, for a change
-# meant). The tree's build also fails if a failure left a playlist shorter,
-# gone or rewritten. simfs.c's open, read and write go through the test's,
-# which cut reads short and fail them. lines/unused.c stands in for the
-# firmware the two files call from what the test doesn't run.
+# lines/make_ref.py from git, 73831a8bd9's) and with the tree's, both reading
+# through line_reader.c; each runs the same cases, so that what the tree
+# changed in them since BASE shows. The traces of the runs without a failure
+# are compared between the two; that of the runs with one, where a failed
+# read stops the readers, is the tree's against lines/fault-baseline.txt
+# (make lines-baseline makes it again, for a change meant). The tree's build
+# also fails if a failure left a playlist shorter, gone or rewritten.
+# simfs.c's open, read and write go through the test's, which cut reads
+# short and fail them. lines/unused.c stands in for the firmware the two
+# files call from what the test doesn't run. Both halves link the tree's
+# line_reader.o, today the same as 73831a8bd9's, so a later change to
+# line_reader.c would not show in the comparison of the two.
 LINES_DEF_ref := -DLP_SOURCE=\"$(TESTS)/lines/ref/library_playlists.c\" \
 	-DOTG_SOURCE=\"$(TESTS)/lines/ref/on_the_go.c\" -DLINES_NAME=\"ref\"
 LINES_DEF_new := -DLP_SOURCE=\"$(ROOT)/apps/library_playlists.c\" \
 	-DOTG_SOURCE=\"$(ROOT)/apps/on_the_go.c\" -DLINES_NAME=\"new\" \
-	-DLINES_STRICT
+	-DLINES_STRICT -DLINES_TREE
 LINES_OBJ := $(OBJ)/lines/host.o $(OBJ)/lines/simfs.o $(OBJ)/lines/unused.o \
 	$(OBJ)/apps/file_write.o $(FIRMWARE_OBJ)
 LINES_CFLAGS := -I$(TESTS)/lines $(CFLAGS) -Wno-format-security \
@@ -530,7 +538,8 @@ $(OBJ)/lines/host.o $(OBJ)/lines/unused.o: $(OBJ)/lines/%.o: $(TESTS)/lines/%.c
 	@echo CC lines/$*.o
 	@$(HOST_CC) -std=gnu11 -g -O1 $(SANITIZE) -MMD -c $< -o $@
 
-$(BUILD)/test_lines_ref: $(OBJ)/lines/test_lines_ref.o $(LINES_OBJ)
+$(BUILD)/test_lines_ref: $(OBJ)/lines/test_lines_ref.o \
+		$(OBJ)/apps/line_reader.o $(LINES_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 

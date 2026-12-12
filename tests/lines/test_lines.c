@@ -19,17 +19,22 @@
  ****************************************************************************/
 
 /* The six readers of a playlist's lines in library_playlists.c and
-   on_the_go.c, each a loop of its own until line_reader.c: built twice, once
-   with BASE's files (ref/, made by make_ref.py) and once with the tree's
-   (LP_SOURCE and OTG_SOURCE), each in a program of its own. Both run the
-   same cases in a folder of their own and write what they did to a trace:
-   what each function returned, the state it left, every call it made of the
-   firmware below (the database, the queue, yields, reads), and every file
-   in the folder afterwards, byte for byte (one over 4 KB by its size and
-   SHA-256). The runs without a failure go to one trace, which the Makefile
-   compares between the two builds; those with a failed read or write go to
-   another, which since a failed read stops the readers (fix-read) is the
-   tree's own, held by fault-baseline.txt (check-lines).
+   on_the_go.c, which read through line_reader.c: built twice, once with
+   BASE's files (ref/, made by make_ref.py, 73831a8bd9's) and once with the
+   tree's (LP_SOURCE and OTG_SOURCE), each in a program of its own, so that
+   what the tree changed in them since BASE shows. Both run the same cases
+   in a folder of their own and write what they did to a trace: what each
+   function returned, the state it left, every call it made of the firmware
+   below (the database, the queue, yields, reads), and every file in the
+   folder afterwards, byte for byte (one over 4 KB by its size and SHA-256).
+   The runs without a failure go to one trace, which the Makefile compares
+   between the two builds; those with a failed read or write go to another,
+   which since a failed read stops the readers (fix-read) is the tree's
+   own, held by fault-baseline.txt (check-lines).
+
+   BASE was 1be9ae95b6, each reader a loop of its own, for the proof of the
+   line reader (4c54eb9f2b). The stand-ins below that kept that one's traces
+   like the tree's stay, and the cases with them, as they were.
 
    The cases: playlists written for the readers' corners (CRLF, no last
    '\n', a BOM, notes, empty files and lines, a '\r' alone, a line as long as
@@ -139,9 +144,9 @@ static const char *path_of(int fd)
     return fd >= 0 && fd < (int)ARRAYLEN(fd_path) ? fd_path[fd] : "";
 }
 
-/* A playlist's index: struct lp_head, then its songs. BASE's head is of 10
-   words (version 3); the tree's, since the playlists' lengths and collages
-   (version 5), has their seconds, collage_seen and collage after them */
+/* A playlist's index: struct lp_head, then its songs. 1be9ae95b6's head was
+   of 10 words (version 3); since the playlists' lengths and collages
+   (version 5) it has their seconds, collage_seen and collage after them */
 #define LP_HEAD_BASE 40
 static bool is_index(const char *path)
 {
@@ -162,8 +167,9 @@ ssize_t sim_read(int fildes, void *buf, size_t nbyte)
     if (faults.short_reads && nbyte > 1)
     {
         const uint32_t r = next_rng(&read_rng);
-        /* an index's head cut as BASE's of LP_HEAD_BASE bytes was, whatever
-           this build's is: whole for the same draws, short as often */
+        /* an index's head cut as 1be9ae95b6's of LP_HEAD_BASE bytes was,
+           whatever this build's is: whole for the same draws, short as
+           often */
         if (nbyte == sizeof(struct lp_head) && is_index(path_of(fildes))
             && lseek(fildes, 0, SEEK_CUR) == 0)
             nbyte = r % LP_HEAD_BASE == LP_HEAD_BASE - 1 ? nbyte
@@ -302,8 +308,8 @@ void tagcache_search_finish(struct tagcache_search *tcs)
     (void)tcs;
 }
 
-/* the songs' tags, which the tree's index sums and makes its collage of,
-   BASE's didn't: none, so that neither is made and the traces compare */
+/* the songs' tags, which the index sums and makes its collage of, as
+   1be9ae95b6's didn't: none, so that neither is made */
 long tagcache_sort_key(int idx_id, int tag)
 {
     (void)idx_id;
@@ -317,11 +323,43 @@ bool tagcache_track_compilation(int idx_id)
     return false;
 }
 
+bool tagcache_track_explicit(int idx_id)
+{
+    (void)idx_id;
+    return false;
+}
+
+/* Updating Library's screen, which BASE didn't turn: none here */
+void library_update_poll(void)
+{
+}
+
+/* the iPod's own smart playlists: none of the cases' is one, nothing is
+   worked out. The tree's smart_prepare() is also told whether to write the
+   files (LINES_TREE, the tree's build), and lp_sync() asks it first. */
+void smart_index_written(const char *file)
+{
+    (void)file;
+}
+
+#ifdef LINES_TREE
+bool smart_prepare(const char *file, bool files)
+{
+    (void)files;
+#else
+bool smart_prepare(const char *file)
+{
+#endif
+    (void)file;
+    return false;
+}
+
 /* The catalogue's folder, the settings' default. The playlists' rows (the
    tree's catalog_rows.dat) then go as far as on an iPod with Playlist Covers
    off and no rows file yet: a playlist in it isn't in memory, and the file
-   that isn't there is removed. That reads and writes nothing, as BASE, which
-   has none, does; the rows in memory (unused.c's) are never reached */
+   that isn't there is removed. That reads and writes nothing, as
+   1be9ae95b6, which had none, did; the rows in memory (unused.c's) are
+   never reached */
 bool catalog_directory_name(char *dirbuf, size_t dirbuf_sz)
 {
     return (size_t)snprintf(dirbuf, dirbuf_sz, "/Playlists") < dirbuf_sz;
@@ -501,10 +539,10 @@ static void t_blob(const char *what, const void *data, size_t n)
     T("\n");
 }
 
-/* a file's bytes; an index by the fields of its head BASE's and the tree's
-   both have, its version as this build's own or another, then its songs:
-   not the seconds, collage_seen and collage the tree's has as well. One
-   shorter than this build's head as it is */
+/* a file's bytes; an index by the fields of its head 1be9ae95b6's had too,
+   its version as this build's own or another, then its songs: not the
+   seconds, collage_seen and collage it lacked. One shorter than this
+   build's head as it is */
 static void t_file(const char *path, const void *data, size_t n)
 {
     struct lp_head head;
@@ -951,12 +989,12 @@ static void run_build(const struct text *t, size_t size, int max, int mode)
 }
 
 /* Songs added to a playlist. For one that was empty, with no good index,
-   the tree begins its index there and then (so that its row counts the
-   songs at once), which BASE didn't. In the runs compared with BASE the call
-   has the database not in memory, where neither begins one; the index set
-   up before it still has it. With the database in memory, in the runs with
-   a failure and in a run of its own (begun), the tree's trace is its own,
-   held by the baseline */
+   the reader begins its index there and then (so that its row counts the
+   songs at once), which 1be9ae95b6's didn't. In the runs without a failure
+   the call has the database not in memory, where none begins one; the index
+   set up before it still has it. With the database in memory, in the runs
+   with a failure and in a run of its own (begun), the trace is the one of
+   the runs with a failure, held by the baseline */
 static void run_appended(const struct text *t, size_t cut, bool indexed,
                          bool playing, int mode, bool begun)
 {
@@ -1018,7 +1056,12 @@ static void run_copy(const struct text *t, size_t room, bool second, int mode)
     run_head(" copy room %zu second %d mode %d", room, second, mode);
     snap_take(&before);
     faults_start(mode, room * 3 + second);
+    /* the tree's names no songs as it goes, without the names' block */
+#ifdef LINES_TREE
+    const char *copy = make_copy(file, NULL);
+#else
     const char *copy = make_copy(file);
+#endif
     faults_end();
     check_failure('p', file, !copy);
     playing_name = NULL;

@@ -31,7 +31,11 @@
 #include "album_years.h"
 #include "itunesdb.h"
 #include "tagcache.h"
+#include "version.h"
 #include "check.h"
+
+/* the build's, which album_years.c's table is stamped with */
+const char rbversion[] = "test";
 
 /* a name's place in a list of them, as tagtree.c's sortkey_compare_n() */
 static int sign(int x)

@@ -307,7 +307,8 @@ static bool track_meta(const char *path, char fields[META_FIELDS][MAX_PATH])
     struct tagcache_runtime rt;
     long date, added;
     memset(&rt, 0, sizeof(rt));
-    if (!itunesdb_get_metadata(path, &id3, &rt, &date, &added))
+    if (!itunesdb_get_metadata(itunesdb_path_hash(path), &id3, &rt, &date,
+                               &added))
         return false;
     const char *const tags[] = { id3.title, id3.artist, id3.album,
                                  id3.albumartist };
@@ -530,14 +531,16 @@ static int run_case(const char *dir, const char *name)
     const int count = itunesdb_import_tracks(true, &done, &total);
     for (int i = 0; i < want.nrecord; i++)
     {
-        CHECK(itunesdb_has_record(want.record[i]));
-        if (!itunesdb_has_record(want.record[i]))
+        const uint64_t hash = itunesdb_path_hash(want.record[i]);
+        CHECK(itunesdb_has_record(hash));
+        if (!itunesdb_has_record(hash))
             fprintf(stderr, "no record of %s\n", want.record[i]);
     }
     for (int i = 0; i < want.nnorecord; i++)
     {
-        CHECK(!itunesdb_has_record(want.norecord[i]));
-        if (itunesdb_has_record(want.norecord[i]))
+        const uint64_t hash = itunesdb_path_hash(want.norecord[i]);
+        CHECK(!itunesdb_has_record(hash));
+        if (itunesdb_has_record(hash))
             fprintf(stderr, "a record of %s\n", want.norecord[i]);
     }
     for (int i = 0; i < want.ndigest; i++)
