@@ -41,6 +41,7 @@
 #include "scrollbar.h"
 #include "screen_access.h"
 #include "line.h"
+#include "stepped_div.h"
 #include "glass.h"
 #include "gui/ui_theme.h"
 #include "playlist.h"
@@ -2620,6 +2621,12 @@ struct cover_column {
     int64_t up;
     long below;
     unsigned fx;
+    /* the linear fade's strength under the foot, reflection_at()'s
+       alpha * (fade - below) / fade, rounded down (the same where it's over
+       0, the only strength drawn) and stepped a row at a time; where no
+       product of it goes past 31 bits */
+    bool fade_stepped;
+    struct stepped_div fade_at;
 };
 
 /* Column k set out, its rows of the source to one of the area's 16.16 in
@@ -2651,6 +2658,11 @@ static bool cover_column(const struct viewport *area, const fb_data *src, int sx
     k->under_first = MAX(k->first, (int)((k->bottom + 65535) >> 16));
     k->below = ((long)k->under_first << 16) + 32768 - k->bottom;
     k->up = ((int64_t)k->below * k->rows) >> 16;
+    k->fade_stepped = !reflection_fade && k->fade > 0
+                      && (int64_t)reflection_alpha * k->fade <= INT32_MAX;
+    if (k->fade_stepped)
+        stepped_div_start(&k->fade_at, reflection_alpha * (k->fade - k->below),
+                          -((long)reflection_alpha << 16), k->fade);
     return true;
 }
 
@@ -2720,10 +2732,13 @@ static FORCE_INLINE fb_data under_pixel(struct cover_column *k, int stride,
     if (k->fade > 0)
     {
         const long v = (long)MAX(((int64_t)sh << 16) - 1 - k->up, -1);
-        const int a = reflection_at(k->below, k->fade);
+        const int a = k->fade_stepped ? (int)k->fade_at.q
+                                      : reflection_at(k->below, k->fade);
         if (a > 0)
             pixel = mix_pixel(cover_at(k->col, k->next, stride, k->fx, smooth, sh, v),
                               bg, a);
+        if (k->fade_stepped)
+            stepped_div_next(&k->fade_at);
     }
     k->up += k->rows;
     k->below += 65536;
