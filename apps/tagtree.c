@@ -5554,6 +5554,8 @@ bool tagtree_go_to_from(int *dirlevel, int *selected_item)
     for (int i = c->special_entry_count; i < c->dirlength && idx >= 0; i++)
     {
         const struct tagentry *entry = tagtree_get_entry(c, i);
+        if (!entry)
+            break;
         if (entry->newtable == TABLE_PLAYTRACK && entry->extraseek == idx)
         {
             row = i;
@@ -5733,6 +5735,8 @@ static int tagtree_find_row(struct tree_context *c, const char *name)
         /* got first: a part of a list in chunks finds its seek. A tag with
            the name that row shows isn't it, where the row isn't moved last */
         const struct tagentry *row = tagtree_get_entry(c, i);
+        if (!row)
+            return -1;
         const bool unknown = entries_untagged >= 0
                              && row->extraseek == entries_untagged;
         if (untagged ? unknown : !unknown && !strcmp(row->name, name))
@@ -5752,6 +5756,8 @@ static int find_album_row(struct tree_context *c, const char *name,
                                          && artist >= 0; i++)
     {
         const struct tagentry *row = tagtree_get_entry(c, i);
+        if (!row)
+            return -1;
         if (row->album.no < 0 || strcmp(row->name, name))
             continue;
         if (album_years_artist(row->album.no) == artist
@@ -5932,7 +5938,10 @@ static int go_to_song(int idx, bool artist, struct tagtree_place *back,
     }
     for (int i = 0; i < c->dirlength; i++)
     {
-        if (tagtree_get_entry(c, i)->extraseek == idx)
+        const struct tagentry *entry = tagtree_get_entry(c, i);
+        if (!entry)
+            break;
+        if (entry->extraseek == idx)
             return i;
     }
     return first_row(c);
@@ -6376,6 +6385,8 @@ int tagtree_enter(struct tree_context* c, bool is_visible)
             return 0;
 
         dptr = (tagtree_get_entry(c, c->special_entry_count+(rand() % (c->filesindir-c->special_entry_count))));
+        if (!dptr)
+            return 0;
         seek = dptr->extraseek;
     }
     newextra = dptr->newtable;
@@ -6940,8 +6951,10 @@ void tagtree_music_menu_changed(bool shown)
 int tagtree_get_filename(struct tree_context* c, char *buf, int buflen)
 {
     struct tagcache_search tcs;
-    int extraseek = tagtree_get_entry(c, c->selected_item)->extraseek;
-
+    const struct tagentry *entry = tagtree_get_entry(c, c->selected_item);
+    if (!entry)
+        return -1;
+    int extraseek = entry->extraseek;
 
     if (!tagcache_search(&tcs, tag_filename))
         return -1;
@@ -6959,9 +6972,9 @@ int tagtree_get_filename(struct tree_context* c, char *buf, int buflen)
 
 int tagtree_get_custom_action(struct tree_context* c)
 {
-    if (c->dirlength == 0)
-        return 0;
-    return tagtree_get_entry(c, c->selected_item)->customaction;
+    const struct tagentry *entry = c->dirlength > 0
+        ? tagtree_get_entry(c, c->selected_item) : NULL;
+    return entry ? entry->customaction : ONPLAY_NO_CUSTOMACTION;
 }
 
 static void swap_array_bool(bool *a, bool *b)
@@ -7253,6 +7266,8 @@ static bool insert_all_playlist(struct tree_context *c,
     }
 
     bool exit_loop_now = false;
+    /* a row of a list in parts not loaded, as while a commit runs */
+    bool failed = false;
     for (int i = 0; i < n; i++)
     {
         if (TIME_AFTER(current_tick, last_tick + HZ/4))
@@ -7308,7 +7323,13 @@ static bool insert_all_playlist(struct tree_context *c,
             }
         }
 
-        const int entry = tagtree_get_entry(c, first + i)->extraseek;
+        const struct tagentry *row = tagtree_get_entry(c, first + i);
+        if (!row)
+        {
+            failed = true;
+            break;
+        }
+        const int entry = row->extraseek;
         if (!tagcache_retrieve(&tcs, entry, tcs.type, buf, sizeof buf))
             continue;
         writer.entry = entry;
@@ -7346,7 +7367,7 @@ static bool insert_all_playlist(struct tree_context *c,
             break;
     }
 
-    bool ok = true;
+    bool ok = !failed;
     if (playlist == NULL)
         playlist_insert_context_release(&context);
     else
@@ -7356,7 +7377,9 @@ static bool insert_all_playlist(struct tree_context *c,
            Library makes the list again */
         if (exit_loop_now && list_on_boot_screen)
             writer.used = 0;
-        ok = playlist_writer_close(&writer);
+        if (failed)
+            writer.ok = false;
+        ok = playlist_writer_close(&writer) && ok;
         if (exit_loop_now)
             written_offsets = NULL;
     }
@@ -7379,7 +7402,10 @@ static bool goto_allsubentries(int newtable)
         tc->selected_item = tc->special_entry_count;
         if (tc->selected_item >= tc->filesindir)
             return false;
-        newtable = tagtree_get_entry(tc, tc->selected_item)->newtable;
+        const struct tagentry *entry = tagtree_get_entry(tc, tc->selected_item);
+        if (!entry)
+            return false;
+        newtable = entry->newtable;
         i++;
     }
     return (newtable == TABLE_PLAYTRACK);
@@ -7564,8 +7590,9 @@ static bool goto_all_songs(void)
         if (tc->dirlevel != level + 1 || tagtree_load(tc) < 0
             || tc->dirlevel != level + 1 || tc->filesindir <= 0)
             return false;
-        return tagtree_get_entry(tc, tc->special_entry_count)->newtable
-               == TABLE_PLAYTRACK;
+        const struct tagentry *first =
+            tagtree_get_entry(tc, tc->special_entry_count);
+        return first && first->newtable == TABLE_PLAYTRACK;
     }
     if (tc->currtable != TABLE_NAVIBROWSE || !csi)
         return false;
@@ -7901,7 +7928,10 @@ static bool tagtree_insert_selection(int position, bool queue,
 #endif
         , 0, 0, 0);
 
-    newtable = tagtree_get_entry(tc, tc->selected_item)->newtable;
+    const struct tagentry *entry = tagtree_get_entry(tc, tc->selected_item);
+    if (!entry)
+        return false;
+    newtable = entry->newtable;
 
     if (newtable == TABLE_PLAYTRACK) /* Insert a single track? */
     {
@@ -7965,9 +7995,11 @@ bool tagtree_entries_iterate(struct tagcache_search *tcs,
                 last_tick = current_tick;
             }
 
-            if (!action_cb(tagcache_retrieve(tcs,
-                                             tagtree_get_entry(tc, first + i)->extraseek,
-                                             tcs->type, buf, buf_sz) ? buf : NULL))
+            const struct tagentry *entry = tagtree_get_entry(tc, first + i);
+            if (!entry
+                || !action_cb(tagcache_retrieve(tcs, entry->extraseek,
+                                                tcs->type, buf, buf_sz)
+                              ? buf : NULL))
             {
                 ret = false;
                 break;
@@ -7994,9 +8026,9 @@ bool tagtree_get_subentry_filename(char *buf, size_t bufsize)
     int ret = true;
     int dirlevel = tc->dirlevel;
     int selected_item = tc->selected_item;
-    int newtable = tagtree_get_entry(tc, tc->selected_item)->newtable;
-
-    if (!goto_allsubentries(newtable) || tagtree_get_filename(tc, buf, bufsize) < 0)
+    const struct tagentry *entry = tagtree_get_entry(tc, tc->selected_item);
+    if (!entry || !goto_allsubentries(entry->newtable)
+        || tagtree_get_filename(tc, buf, bufsize) < 0)
         ret = false;
 
     reset_tc_to_prev(dirlevel, selected_item);
@@ -8313,8 +8345,9 @@ void tagtree_reload_after_browse(void)
 
 bool tagtree_selected_song_file(char *buf, int size)
 {
-    if (tc && tc->dirlength > 0
-        && tagtree_get_entry(tc, tc->selected_item)->newtable == TABLE_PLAYTRACK
+    const struct tagentry *entry = tc && tc->dirlength > 0
+        ? tagtree_get_entry(tc, tc->selected_item) : NULL;
+    if (entry && entry->newtable == TABLE_PLAYTRACK
         && tagtree_get_filename(tc, buf, size) >= 0)
         return true;
     buf[0] = '\0';
@@ -9585,7 +9618,10 @@ bool tagtree_row_has_children(struct tree_context *c, int row)
 {
     /* of the rows at the top, All Songs, a list of its own */
     if (row < c->special_entry_count)
-        return tagtree_get_entry(c, row)->newtable == TABLE_ALLSUBENTRIES;
+    {
+        const struct tagentry *entry = tagtree_get_entry(c, row);
+        return entry && entry->newtable == TABLE_ALLSUBENTRIES;
+    }
     return tagtree_get_attr(c) == ATTR_DIRECTORY;
 }
 

@@ -432,8 +432,10 @@ static const char* tree_get_filename(int selected_item, void *data,
         /* a group's name, as "Disc 2" */
         if (group >= 0)
             return tagtree_group_name(&tc, group, buffer, buffer_len);
-        return tagtree_get_entry_name(&tc, index_of(selected_item), buffer,
-                                      buffer_len);
+        /* NULL for a row of a part that can't be loaded */
+        const char *row = tagtree_get_entry_name(&tc, index_of(selected_item),
+                                                 buffer, buffer_len);
+        return row ? row : "";
     }
     else
 #endif
@@ -854,6 +856,8 @@ static int tree_voice_cb(int selected_item, void * data)
         attr = tagtree_get_attr(local_tc);
         name = tagtree_get_entry_name(local_tc, index_of(selected_item), buf,
                                       sizeof(buf));
+        if (!name)
+            return 0;
         customaction = tagtree_get_custom_action(local_tc);
 
         /* See if name is an encoded ID, if it is, then speak it normally */
@@ -2588,10 +2592,11 @@ static int dirbrowse(void)
                                     title_len = 0;
                             }
 
-                            if (title_len < (int) sizeof(buf))
-                                tagtree_get_entry_name(&tc, tc.selected_item,
-                                                       buf + title_len,
-                                                       sizeof(buf) - title_len);
+                            if (title_len < (int) sizeof(buf)
+                                && !tagtree_get_entry_name(&tc, tc.selected_item,
+                                                           buf + title_len,
+                                                           sizeof(buf) - title_len))
+                                buf[title_len] = '\0';
 
                             fix_path_part(buf, 0, sizeof(buf) - 1);
                         }
