@@ -191,15 +191,19 @@ void ip_synced_load(void)
     synced_count = smart_count = 0;
     synced_loaded = true;
     int fd = open(ITUNESDB_PLAYLISTS_LIST, O_RDONLY);
-    /* a line a playlist or folder: room for each */
+    /* a line a playlist or folder: room for each, the last with a newline
+       or without, as read_line() reads it */
     char buf[512];
     int lines = 0;
+    char last = '\n';
     ssize_t n;
     while (fd >= 0 && (n = read(fd, buf, sizeof(buf))) > 0)
     {
         for (ssize_t i = 0; i < n; i++)
             lines += buf[i] == '\n';
+        last = buf[n - 1];
     }
+    lines += last != '\n';
     /* The list of another iTunesDB, as when an import couldn't write it all,
        one before 2.1.0, or none, as when lost: the marks looked at too, with
        room for each playlist and folder there */
