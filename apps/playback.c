@@ -2540,7 +2540,8 @@ static bool audio_buffer_codec(struct track_info *track_infop,
 /* The track at path, loaded after the last of the list, is a played episode
    that a show's own queue passes over (tagtree_passes_over()): never the
    first loaded, which the listener chose, nor one put in the queue by hand */
-static bool played_episode_next(const char *path)
+static bool played_episode_next(const char *path,
+                                struct tagtree_passing *passing)
 {
     /* after the queue, the episode the show's list goes on from, not the
        queued song buffered before it */
@@ -2548,13 +2549,13 @@ static bool played_episode_next(const char *path)
     const char *from = playlist_peek_past_queue(playlist_peek_offset, before,
                                                 sizeof(before));
     if (from)
-        return tagtree_passes_over(from, path)
+        return tagtree_passes_over(passing, from, path)
                && playlist_pass_entry(playlist_peek_offset, false);
     struct track_info prev;
     if (!track_list_last(0, &prev))
         return false;
     const struct mp3entry *id3 = valid_mp3entry(bufgetid3(prev.id3_hid));
-    return id3 && tagtree_passes_over(id3->path, path)
+    return id3 && tagtree_passes_over(passing, id3->path, path)
            && playlist_pass_entry(playlist_peek_offset, false);
 }
 #endif
@@ -2627,6 +2628,9 @@ static int audio_load_track(void)
     /* episodes passed over as played: no more than the list has, as with
        Repeat on each has a successor */
     int passed = 0;
+#ifdef HAVE_TAGCACHE
+    struct tagtree_passing passing = { .known = false };
+#endif
     while (1)
     {
         path = playlist_peek(playlist_peek_offset,
@@ -2641,7 +2645,8 @@ static int audio_load_track(void)
         if (file_exists(path))
         {
 #ifdef HAVE_TAGCACHE
-            played = passed < playlist_amount() && played_episode_next(path);
+            played = passed < playlist_amount()
+                     && played_episode_next(path, &passing);
 #endif
             if (!played)
             {

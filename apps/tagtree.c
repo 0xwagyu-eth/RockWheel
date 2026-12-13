@@ -10070,17 +10070,32 @@ static bool list_in_order(int32_t idx, const uint32_t *list)
            || list_is_of(LANG_AUDIOBOOKS, idx, list);
 }
 
-bool tagtree_passes_over(const char *playing, const char *next)
+bool tagtree_passes_over(struct tagtree_passing *from, const char *playing,
+                         const char *next)
 {
     if (global_settings.repeat_mode != REPEAT_OFF
-        || !(itunesdb_track_flags(next) & ITUNESDB_PODCAST)
-        || !(itunesdb_track_flags(playing) & ITUNESDB_PODCAST))
+        || !(itunesdb_track_flags(next) & ITUNESDB_PODCAST))
         return false;
-    const long a = tagcache_find_entry(playing), b = tagcache_find_entry(next);
-    return a >= 0 && b >= 0 && a != b
-           && tagcache_sort_key(a, tag_album) == tagcache_sort_key(b, tag_album)
-           && tagcache_episode_state(b) == EPISODE_PLAYED
-           && queue_is_list_of(LANG_PODCASTS, a);
+    const uint64_t hash = itunesdb_path_hash(playing);
+    if (!from->known || from->hash != hash)
+    {
+        from->known = true;
+        from->hash = hash;
+        from->podcast = itunesdb_track_flags(playing) & ITUNESDB_PODCAST;
+        from->entry = from->podcast ? tagcache_find_entry(playing) : -1;
+        from->album = from->entry >= 0
+                      ? tagcache_sort_key(from->entry, tag_album) : 0;
+        from->listed = -1;
+    }
+    const long a = from->entry;
+    const long b = from->podcast ? tagcache_find_entry(next) : -1;
+    if (a < 0 || b < 0 || a == b
+        || from->album != tagcache_sort_key(b, tag_album)
+        || tagcache_episode_state(b) != EPISODE_PLAYED)
+        return false;
+    if (from->listed < 0)
+        from->listed = queue_is_list_of(LANG_PODCASTS, a);
+    return from->listed;
 }
 
 bool tagtree_queue_in_order(void)

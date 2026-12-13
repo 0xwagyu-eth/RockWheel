@@ -75,12 +75,23 @@ int tagtree_row_song(void);
 bool tagtree_song_in_compilations(int idx);
 bool tagtree_path_in_compilations(const char *path);
 bool tagtree_go_to_song(int idx, bool artist, int *dirlevel, int *selected_item);
+/* What tagtree_passes_over() looks up of the episode at playing, kept by
+   the caller for the candidates of one track's load: by
+   itunesdb_path_hash() of the path, which its lookups go by; zeroed before
+   the first */
+struct tagtree_passing {
+    uint64_t hash;
+    bool known, podcast;
+    int8_t listed;      /* queue_is_list_of(), -1 until looked at */
+    long entry, album;
+};
 /* The file at next is a played episode that the music, going on from the
    episode at playing, passes over: both Finder's podcasts of one show, the
    queue that show's own list in Podcasts, as started there or resumed, and
    Repeat off. From memory only; for the playback's thread as it loads the
    next track, which leaves out what the listener put in the queue by hand */
-bool tagtree_passes_over(const char *playing, const char *next);
+bool tagtree_passes_over(struct tagtree_passing *from, const char *playing,
+                         const char *next);
 /* the music playing is a show's or a book's own list, of Podcasts or
    Audiobooks, which Shuffle leaves in its order. On the UI's thread; an
    accessory's Shuffle, on its own, goes by the list's mark instead, set as
