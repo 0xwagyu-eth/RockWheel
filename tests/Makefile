@@ -682,7 +682,8 @@ check-comments: warble
 # metadata/make_tag_walks.py's files, built with the iPod's lseek()
 # (metadata/test_tag_walks.c's device_lseek()): what each file reads,
 # against metadata/tag_walks_expected.txt
-TAGWALKS_SRC := mp4.c id3tags.c mp3data.c metadata_common.c replaygain.c
+TAGWALKS_SRC := mp4.c mp3.c id3tags.c mp3data.c metadata_common.c \
+	replaygain.c aiff.c nsf.c rm.c smaf.c asf.c wave.c
 TAGWALKS_OBJ := $(addprefix $(OBJ)/tagwalks/,$(TAGWALKS_SRC:.c=.o))
 TAGWALKS_RUN := $(BUILD)/tag-walks
 

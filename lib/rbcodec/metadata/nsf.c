@@ -66,6 +66,7 @@ static bool parse_nsfe(int fd, struct mp3entry *id3)
 
     struct NSFE_INFOCHUNK info;
     memset(&info, 0, sizeof(struct NSFE_INFOCHUNK));
+    const off_t end = ffilesize(fd);
 
      /* default values */
     info.nTrackCount = 1;
@@ -207,6 +208,10 @@ static bool parse_nsfe(int fd, struct mp3entry *id3)
             }
         } /* end switch */
 
+        /* the rest of the chunk, refused past the file's end: a size of
+           2 GB or more would take the iPod's 32-bit offset back */
+        if (chunk_size > (uint32_t)(end - lseek(fd, 0, SEEK_CUR)))
+            return false;
         lseek(fd, chunk_size, SEEK_CUR);
     } /* end while */
 

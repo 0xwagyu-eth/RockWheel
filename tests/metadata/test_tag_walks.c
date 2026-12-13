@@ -43,6 +43,7 @@
 
 #include "metadata.h"
 #include "metadata_parsers.h"
+#include <codecs/librm/rm.h>
 #include "stubs.h"
 
 #include "check.h"
@@ -105,6 +106,14 @@ static const struct parser {
     unsigned int afmt;
 } parsers[] = {
     { "mp4",  get_mp4_metadata,  AFMT_MP4_AAC },
+    { "mp3",  get_mp3_metadata,  AFMT_MPA_L3 },
+    { "aiff", get_aiff_metadata, AFMT_AIFF },
+    { "nsf",  get_nsf_metadata,  AFMT_NSF },
+    { "rm",   get_rm_metadata,   AFMT_RM_COOK },
+    { "smaf", get_smaf_metadata, AFMT_SMAF },
+    { "asf",  get_asf_metadata,  AFMT_WMA },
+    { "wave", get_wave_metadata, AFMT_PCM_WAV },
+    { "wave64", get_wave64_metadata, AFMT_WAVE64 },
 };
 
 /* what a file read: a line for each field that isn't 0 or NULL */
@@ -250,6 +259,24 @@ static void dump_entry(struct dump *d, int fd, const struct mp3entry *id3)
     }
 }
 
+/* what rm.c leaves the RealMedia codecs, in id3v2buf as get_rm_metadata()
+   places it: a lost DATA object shows as its packets and place gone */
+static void dump_rm_context(struct dump *d, const struct mp3entry *id3)
+{
+    const RMContext *rmctx =
+        (const RMContext *)(((intptr_t)id3->id3v2buf + 3) & ~3);
+    put(d, "rm codec_type=%d nb_packets=%lu duration=%lu bit_rate=%lu "
+           "flags=0x%x\n", (int)rmctx->codec_type,
+        (unsigned long)rmctx->nb_packets, (unsigned long)rmctx->duration,
+        (unsigned long)rmctx->bit_rate, rmctx->flags);
+    put(d, "rm sample_rate=%u nb_channels=%u sub_packet_h=%u "
+           "block_align=%u sub_packet_size=%u extradata_size=%lu\n",
+        rmctx->sample_rate, rmctx->nb_channels, rmctx->sub_packet_h,
+        rmctx->block_align, rmctx->sub_packet_size,
+        (unsigned long)rmctx->extradata_size);
+    NUM(d, "@rm.data_offset", rmctx->data_offset);
+}
+
 /* the file read as get_metadata_afmt() reads it, with flags */
 static bool read_file(const char *name, const struct parser *p, int flags,
                       struct dump *d)
@@ -276,6 +303,8 @@ static bool read_file(const char *name, const struct parser *p, int flags,
         dump_entry(d, fd, &id3);
         if (!strcmp(p->name, "mp4") && mp4_protected(fd))
             put(d, "protected\n");
+        if (!strcmp(p->name, "rm"))
+            dump_rm_context(d, &id3);
     }
     close(fd);
     return ok;

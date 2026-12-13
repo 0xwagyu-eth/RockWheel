@@ -351,7 +351,10 @@ static int asf_parse_header(int fd, struct mp3entry* id3,
     if (subobjects > 0) {
         header.datalen = header.size - 30;
 
-        /* TODO: Check that we have datalen bytes left in the file */
+        /* the header's objects lie within the file */
+        if (header.datalen
+            > (uint64_t)(ffilesize(fd) - lseek(fd, 0, SEEK_CUR)))
+            return ASF_ERROR_OBJECT_SIZE;
         datalen = header.datalen;
 
         for (i=0; i<(int)subobjects; i++) {

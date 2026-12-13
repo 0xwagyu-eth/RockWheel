@@ -16,9 +16,12 @@
 # This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
 # KIND, either express or implied.
 
-"""The files test_tag_walks reads: the codecs' MP4 fixtures, tagged and with
-chapters; and MP4 atoms nested as deep as the reader goes and one more, and
-200,000 deep.
+"""The files test_tag_walks reads: the codecs' MP4 and MP3 fixtures, tagged
+and with chapters; MP4 atoms nested as deep as the reader goes and one more,
+and 200,000 deep; for each other reader whose walk a chunk's size
+could take back, a file that does it, and its twin that doesn't; and
+Wave64 chunks of sizes that don't step on, and a RealMedia stream header
+the walk steps over from its start.
 
     make_tag_walks.py <codecs' fixtures> <out dir>
 
@@ -32,6 +35,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_compilations as M   # noqa: E402
+import make_genres as G         # noqa: E402
 
 # mp4.c's MP4_MAX_DEPTH: the deepest container read, the file being 0
 MAX_DEPTH = 12
@@ -148,6 +152,149 @@ def chapter_track(data):
     return grow_moov(data, (b'moov',), trak(at) + atom(b'free', samples))
 
 
+# ID3v2.3: a frame skipped as compressed or encrypted (its flags' 0x000c,
+# as id3tags.c tests them), of a size that fits, or 2^32 - 10, which the
+# iPod's 32-bit long makes -10, the frame's own header
+
+def id3_skipped(audio, size):
+    frames = [M.id3v23_frame('TIT2', b'\x00Song'),
+              b'XXXX' + struct.pack('>I', size) + b'\x00\x0c' + b'abcdef',
+              M.id3v23_frame('TPE1', b'\x00Artist')]
+    body = b''.join(frames)
+    return (b'ID3\x03\x00\x00' + M.syncsafe(len(body)) + body
+            + M.mpeg_audio(audio))
+
+
+# AIFF: COMM, NAME and SSND, and a chunk after them whose size takes the
+# iPod's 32-bit offset of the next one back to its own header
+
+def aiff(extra=b''):
+    comm = struct.pack('>hIh', 2, 4410, 16) + bytes.fromhex(
+        '400eac44000000000000')
+    sound = struct.pack('>II', 0, 0) + bytes(4410 * 4)
+    chunks = (b'COMM' + struct.pack('>I', len(comm)) + comm
+              + b'NAME' + struct.pack('>I', 4) + b'Song'
+              + b'SSND' + struct.pack('>I', len(sound)) + sound + extra)
+    return b'FORM' + struct.pack('>I', 4 + len(chunks)) + b'AIFF' + chunks
+
+
+# NSFE: INFO, DATA, auth, NEND; and an unknown chunk before NEND whose size
+# takes the offset back to its header
+
+def nsfe_chunk(kind, body, size=None):
+    return struct.pack('<I', len(body) if size is None else size) + kind + body
+
+
+def nsfe(extra=b''):
+    info = struct.pack('<HHHBBBB', 0x8000, 0x8000, 0x8003, 0, 0, 3, 0)
+    return (b'NSFE' + nsfe_chunk(b'INFO', info)
+            + nsfe_chunk(b'DATA', bytes(16))
+            + nsfe_chunk(b'auth', b'Game\0Composer\0Maker\0') + extra
+            + nsfe_chunk(b'NEND', b''))
+
+
+# RealMedia: .RMF, PROP, an MDPR of a cook stream, CONT, DATA of ten
+# packets; an object of no size before DATA, whose seek past its header
+# went back to it, and which ends the walk; and a second MDPR, of no
+# type-specific data, which the reader reads past and steps over from
+# its start
+
+PACKETS = 10
+
+
+def rm_object(kind, body, size=None):
+    return kind + struct.pack('>IH', 10 + len(body) if size is None
+                              else size, 0) + body
+
+
+# an MDPR of stream 1, of no name, mime type or type-specific data
+EMPTY_MDPR = rm_object(b'MDPR', struct.pack('>HIIIIIII', 1, 0, 0, 0, 0, 0, 0,
+                                            0) + bytes(2) + bytes(4))
+
+
+def rm(extra=b''):
+    prop = struct.pack('>IIIIIIIIIHH', 128000, 64000, 256, 256, 10, 3000, 0,
+                       0, 0, 1, 0)
+    # the .ra 4 header: its own object header, size and flavour, then
+    # sub_packet_h, block_align, sub_packet_size, the rate, channels,
+    # interleaver and the codec, and cook's extradata
+    ra = (b'.ra\xfd' + struct.pack('>I', 0x00040000) + bytes(20) + bytes(12)
+          + struct.pack('>HHH', 1, 256, 256) + bytes(2)
+          + struct.pack('>H', 44100) + bytes(4) + struct.pack('>H', 2)
+          + bytes(6) + b'cook' + bytes(3)
+          + struct.pack('>I', 8) + bytes([1, 0, 0, 0, 0, 0x80, 0, 0]))
+    mdpr = (struct.pack('>HIIIIIII', 0, 128000, 64000, 256, 256, 0, 0, 3000)
+            + bytes([5]) + b'Audio' + bytes([20]) + b'audio/x-pn-realaudio'
+            + struct.pack('>I', len(ra)) + ra)
+    cont = b''.join(bytes([len(s)]) + s for s in (b'Song', b'Artist',
+                                                  b'2026', b'Note'))
+    # the packets: their version, which the reader reads as DATA's, and
+    # the rest of each
+    data = struct.pack('>IIH', PACKETS, 0, 0) + bytes(PACKETS * 256 - 2)
+    objects = (rm_object(b'PROP', prop) + rm_object(b'MDPR', mdpr)
+               + rm_object(b'CONT', cont) + extra
+               + rm_object(b'DATA', data))
+    return rm_object(b'.RMF', struct.pack('>II', 0, 4)) + objects
+
+
+# SMAF: a PCM audio track's file; and a chunk before the track whose size
+# takes the offset back to its header
+
+def smaf_chunk(kind, body, size=None):
+    return kind + struct.pack('>I', len(body) if size is None
+                              else size) + body
+
+
+def smaf(extra=b''):
+    # contents info: class, type, ISO 8859-1, status, counts; the tags
+    cnti = smaf_chunk(b'CNTI', bytes([0, 0, 1, 0, 0]) + b'ST:Song,AN:Artist,')
+    atr = smaf_chunk(b'ATR\x00', bytes([0, 0, 0x04, 0x10, 0, 0])
+                     + smaf_chunk(b'Awa\x01', bytes(8000)))
+    body = cnti + extra + atr
+    return b'MMMD' + struct.pack('>I', len(body)) + body
+
+
+# Wave64 and RIFF: fmt and a tenth of a second of data; and after it a
+# zeroed tail, as some writers leave, whose chunk of size 0 Wave64 counts
+# with its header (24) and took back onto itself; a chunk of size 8, under
+# its header; one of 2^63, past the file
+
+W64_GUID = bytes.fromhex('f3acd3118cd100c04f8edb8a')
+W64_RIFF = b'riff' + bytes.fromhex('2e91cf11a5d628db04c10000')
+
+
+def w64_chunk(name, body, size=None):
+    pad = (-len(body)) % 8
+    return (name + W64_GUID + struct.pack('<Q', 24 + len(body)
+                                          if size is None else size)
+            + body + bytes(pad))
+
+
+def w64(tail=b''):
+    fmt = struct.pack('<HHIIHH', 1, 2, 44100, 176400, 4, 16)
+    body = (b'wave' + W64_GUID + w64_chunk(b'fmt ', fmt)
+            + w64_chunk(b'data', bytes(17640)))
+    return W64_RIFF + struct.pack('<Q', 24 + len(body)) + body + tail
+
+
+def wav(tail=b''):
+    fmt = struct.pack('<HHIIHH', 1, 2, 44100, 176400, 4, 16)
+    body = (b'WAVE' + b'fmt ' + struct.pack('<I', len(fmt)) + fmt
+            + b'data' + struct.pack('<I', 17640) + bytes(17640))
+    return b'RIFF' + struct.pack('<I', len(body)) + body + tail
+
+
+# ASF: the genres' WMA header; and one of a size past the file whose
+# objects go back to themselves: an Extended Content Description of 4 GB,
+# which its 32-bit count of the bytes left takes back to its own header
+
+def asf_cycle():
+    ecd = G.EXTENDED_CONTENT + struct.pack('<Q', 1 << 32) + struct.pack(
+        '<H', 0)
+    header = G.HEADER + struct.pack('<QIBB', 1 << 62, 0x7fffffff, 1, 2) + ecd
+    return header + bytes(64)
+
+
 def make(fixtures, out):
     os.makedirs(out, exist_ok=True)
 
@@ -180,6 +327,39 @@ def make(fixtures, out):
         case('wrap-%s-%d.m4a' % (k, n + 1), wrap_moov(aac, kind, n + 1),
              'mp4', 'refused')
         case('nested-%s.m4a' % k, nested(kind, NESTED), 'mp4', 'refused')
+
+    for name in ('mp3-128.mp3', 'mp3-v6-mono.mp3'):
+        case(name, read(name), 'mp3', 'reads')
+    mp3 = read('mp3-128.mp3')
+    case('id3-skipped.mp3', id3_skipped(mp3, 6), 'mp3', 'reads')
+    case('id3-skipped-back.mp3', id3_skipped(mp3, 0xfffffff6), 'mp3',
+         'reads')
+
+    case('plain.aiff', aiff(), 'aiff', 'reads')
+    case('back.aiff', aiff(b'junk' + struct.pack('>I', 0xfffffff8)), 'aiff',
+         'as plain.aiff')
+    case('plain.nsfe', nsfe(), 'nsf', 'reads')
+    case('back.nsfe', nsfe(nsfe_chunk(b'junk', b'', 0xfffffff8)), 'nsf',
+         'refused')
+    case('plain.rm', rm(), 'rm', 'reads')
+    case('back.rm', rm(rm_object(b'JUNK', b'', 0)), 'rm', 'reads')
+    case('empty-mdpr.rm', rm(EMPTY_MDPR), 'rm', 'as plain.rm')
+    case('plain.mmf', smaf(), 'smaf', 'reads')
+    case('back.mmf', smaf(smaf_chunk(b'junk', b'', 0xfffffff8)), 'smaf',
+         'refused')
+    case('plain.wma', G.wma([
+        G.file_properties(), G.stream_properties(),
+        G.extended_content([('WM/AlbumTitle', 0, 'Album'),
+                            ('WM/Genre', 0, 'Rock')])]), 'asf', 'reads')
+    case('back.wma', asf_cycle(), 'asf', 'refused')
+    case('plain.w64', w64(), 'wave64', 'reads')
+    case('zero-tail.w64', w64(bytes(64)), 'wave64', 'as plain.w64')
+    case('small-chunk.w64', w64(w64_chunk(b'junk', b'', 8) + bytes(16)),
+         'wave64', 'as plain.w64')
+    case('big-chunk.w64', w64(w64_chunk(b'junk', b'', 1 << 63)), 'wave64',
+         'as plain.w64')
+    case('plain.wav', wav(), 'wave', 'reads')
+    case('zero-tail.wav', wav(bytes(64)), 'wave', 'as plain.wav')
 
     with open(os.path.join(out, 'cases.txt'), 'w') as f:
         f.write('\n'.join(cases) + '\n')
