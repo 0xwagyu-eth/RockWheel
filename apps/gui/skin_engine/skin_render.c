@@ -1433,6 +1433,8 @@ void skin_render_playlistviewer(struct playlistviewer* viewer,
         info.line_dy = 0;
         info.line_badge = false;
         info.force_redraw = false;
+        info.bar_count = 0;
+        info.line_speaker = false;
 
         info.cur_align_start = info.buf;
         align->left = info.buf;
