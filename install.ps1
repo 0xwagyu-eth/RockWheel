@@ -11,6 +11,8 @@ Options, after a download of this script, in PowerShell:
     -DryRun      look at the iPod and say what would be done, changing nothing
     -From DIR    take the files from DIR instead of downloading them
     -Uninstall   remove the bootloader, so the iPod starts its stock firmware
+    -Backup DIR  save the backup of the firmware partition, made before a
+                 bootloader is written or removed, in DIR (Video and photo)
     -Bootloader  (iPod classic) install RockWheel's bootloader again, as after an
                  Update in iTunes removed it
     -Folders     put your playlist folders from iTunes on the iPod, for them to
@@ -27,7 +29,9 @@ files, and the games if you added them. Windows asks for an administrator's
 permission only to reach the iPod's disk directly, for the bootloader, and on
 an iPod classic for its update mode too. A Mac-formatted iPod Video or photo
 has to be restored in iTunes on this PC first; a Mac-formatted iPod classic is
-erased here, only after you type ERASE.
+erased here, only after you type ERASE. Before it writes or removes an iPod
+Video's or photo's bootloader, it saves the iPod's firmware partition on this
+PC, beside the RockWheel app's backups.
 
 Written for Windows PowerShell 5.1, which every Windows 10 and 11 has.
 #>
@@ -40,7 +44,8 @@ param(
     [switch]$Games,
     [string[]]$GameList = @(),
     [switch]$NoGames,
-    [string]$Drive = ''
+    [string]$Drive = '',
+    [string]$Backup = ''
 )
 
 $Repo = 'ssarkisy/RockWheel'
@@ -433,9 +438,9 @@ function Read-Bytes($Stream, [long]$At, [long]$Count, [string]$Why) {
 }
 
 # The firmware partition's directory as ipodpatcher reads it, in the copy of
-# the partition its --read-partition makes (deleted here): the bootloader in
-# the main firmware, by the SHA-256 of its bytes ('' for none)
-function Get-BootloaderHash([string]$Copy, [int]$Sector, [string]$Why) {
+# the partition its --read-partition makes (deleted here, unless -Keep): the
+# bootloader in the main firmware, by the SHA-256 of its bytes ('' for none)
+function Get-BootloaderHash([string]$Copy, [int]$Sector, [string]$Why, [switch]$Keep) {
     if (-not (Test-Path -LiteralPath $Copy -PathType Leaf)) { Die $Why }
     $s = [IO.File]::OpenRead($Copy)
     try {
@@ -456,16 +461,128 @@ function Get-BootloaderHash([string]$Copy, [int]$Sector, [string]$Why) {
         }
     } finally {
         $s.Dispose()
-        Remove-Item -LiteralPath $Copy -ErrorAction SilentlyContinue
+        if (-not $Keep) { Remove-Item -LiteralPath $Copy -ErrorAction SilentlyContinue }
     }
     Die $Why
 }
 
-# The bootloader on the iPod, by the SHA-256 of its bytes
+# The whole firmware partition, Apple's firmware and any bootloader in it,
+# read by ipodpatcher into the run's folder before anything is written: its
+# path, which the backup takes (Backup-Firmware). ipodpatcher answers 0 also
+# when it couldn't read it (its main.c), so only a run that says "Partition
+# extracted to" and leaves a file that isn't empty counts; any other stops
+# with <why>. An elevated run's status may not reach this one: an unknown
+# status leaves it to those two.
+$script:PartitionRead = ''
+function Read-Partition([int]$DiskNumber, [string]$Why) {
+    $copy = Join-Path $script:Work 'firmware-partition-before.bin'
+    $r = Invoke-Patcher $DiskNumber @(, @('--read-partition', $copy))
+    if (($null -ne $r.ExitCode -and $r.ExitCode -ne 0) -or $r.Output -notmatch 'Partition extracted to' -or
+            -not (Test-Path -LiteralPath $copy -PathType Leaf) -or (Get-Item -LiteralPath $copy -Force).Length -eq 0) {
+        Show-PatcherError $r.Output
+        Remove-Item -LiteralPath $copy -ErrorAction SilentlyContinue
+        Die $Why
+    }
+    $script:PartitionRead = $copy
+    return $copy
+}
+
+# The bootloader on the iPod, by the SHA-256 of its bytes, from a read of the
+# whole partition, which the backup takes if a bootloader is then written
 function Read-Bootloader([int]$DiskNumber, [int]$Sector) {
-    $copy = Join-Path $script:Work 'firmware-partition.bin'
-    Invoke-Patcher $DiskNumber @(, @('--read-partition', $copy)) | Out-Null
-    return Get-BootloaderHash $copy $Sector "Couldn't read the iPod's firmware directory."
+    $why = "Couldn't read the iPod's firmware directory."
+    return Get-BootloaderHash (Read-Partition $DiskNumber $why) $Sector $why -Keep
+}
+
+# The RockWheel app's folder for its backups of what a bootloader write
+# changes, in its data folder: Tauri's app data folder for the release app's
+# identifier, in the roaming AppData folder, and the app's prepare.rs BACKUPS.
+# The app reads only its own entries there, folders that have a backup.json.
+$AppId = 'io.github.ssarkisy.rockwheel-installer'
+# The roaming AppData folder as the app finds it, Windows' known folder
+function Get-AppData { return [Environment]::GetFolderPath('ApplicationData') }
+
+function Get-BackupDir {
+    if ($Backup) {
+        try {
+            return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Backup)
+        } catch {
+            Die "Couldn't make the backup file in $Backup. To keep it elsewhere, run this again with -Backup and a folder. Nothing was changed."
+        }
+    }
+    $data = Get-AppData
+    if (-not $data) {
+        Die "Couldn't find your AppData folder, for the backup of the firmware partition. To keep it elsewhere, run this again with -Backup and a folder. Nothing was changed."
+    }
+    return [IO.Path]::Combine($data, $AppId, 'bootloader-backups')
+}
+
+# What failed, in .NET's words, without PowerShell's wrapping of a method's
+# exception
+function Show-Why($Record) {
+    $e = $Record.Exception
+    if ($e.InnerException) { $e = $e.InnerException }
+    Say "    $($e.Message)"
+}
+
+# The whole firmware partition, saved on this PC before ipodpatcher first
+# writes or removes a bootloader in this run, with no question; a backup that
+# fails stops the run before anything is written. This process makes the
+# folder and the file, not the elevated one, so that they are the user's, and
+# the file has its own name only once it is whole. ipodpatcher's
+# --write-partition puts it back.
+$script:BackedUp = $false
+function Backup-Firmware([int]$DiskNumber) {
+    if ($script:BackedUp) { return }
+    $dir = Get-BackupDir
+    $file = [IO.Path]::Combine($dir, (Get-Date -Format 'yyyyMMdd-HHmmss') + "-$($script:Model.Target)-firmware-partition.bin")
+    if (Would 'back up the firmware partition to') {
+        Say "    $file"
+        $script:BackedUp = $true
+        return
+    }
+    Say '    Backing up the firmware partition to'
+    Say "    $file"
+    $part = "$file.part"
+    $out = $null
+    try {
+        try {
+            [void][IO.Directory]::CreateDirectory($dir)
+            if (Test-Path -LiteralPath $file) { throw "$file is there already." }
+            $out = [IO.File]::Open($part, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        } catch {
+            Show-Why $_
+            Die "Couldn't make the backup file in $dir. To keep it elsewhere, run this again with -Backup and a folder. Nothing was changed."
+        }
+        $copy = $script:PartitionRead
+        if (-not $copy) {
+            Say '    Windows will ask again, to read it from the iPod.'
+            $copy = Read-Partition $DiskNumber 'Backing up the firmware partition failed. Nothing was changed.'
+        }
+        try {
+            $src = [IO.File]::OpenRead($copy)
+            try { $src.CopyTo($out) } finally { $src.Dispose() }
+            $out.Dispose()
+        } catch {
+            Show-Why $_
+            Die 'Backing up the firmware partition failed. Nothing was changed.'
+        }
+        try {
+            [IO.File]::Move($part, $file)
+        } catch {
+            Show-Why $_
+            Die "Couldn't name the backup file $file. Nothing was changed."
+        }
+    } finally {
+        # only this run's own .part, which a finished backup no longer has
+        if ($out) {
+            $out.Dispose()
+            Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $script:BackedUp = $true
+    Say "    To put it back, run the release's ipodpatcher.exe as administrator:"
+    Say '    .\ipodpatcher.exe --write-partition <that file>'
 }
 
 # RockWheel's bootloader needs Apple's last firmware for the iPod. Checked
@@ -483,6 +600,7 @@ function Test-AppleFirmware($Version) {
 function Add-Bootloader([int]$DiskNumber, [int]$Sector) {
     $m = $script:Model
     Step 'Installing the bootloader'
+    Backup-Firmware $DiskNumber
     if (Would "add $($m.BootName) to the firmware partition, keeping the stock firmware") { return }
     $file = Join-Path $script:Files $m.Bootloader
     $copy = Join-Path $script:Work 'firmware-partition.bin'
@@ -1791,6 +1909,7 @@ function Invoke-Install {
         Step 'Removing the bootloader'
         $r = Read-Host 'The iPod will start its stock firmware again. Type yes to go on'
         if ($r -ne 'yes') { Die 'Stopped. Nothing was changed.' }
+        Backup-Firmware $disk.Index
         if (-not (Would 'remove the bootloader')) {
             # ipodpatcher answers 0 also when it couldn't remove it
             $res = Invoke-Patcher $disk.Index @(@('--delete-bootloader'), @('--list'))
