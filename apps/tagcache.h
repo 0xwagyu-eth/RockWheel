@@ -160,8 +160,8 @@ struct tagcache_search {
     bool valid;
     bool initialized;
     uint32_t *unique_list;
-    int unique_list_capacity;
-    int unique_list_count;
+    int unique_list_capacity; /* < 0: the bits' bytes (set_uniqbits()) */
+    int unique_list_count;    /* with bits, the window's first seek */
     /* told of each song that matches, before its name is passed over as
        found already: with the database's memory held still, so it doesn't
        wait for anything */
@@ -199,6 +199,39 @@ void tagcache_search_set_match(struct tagcache_search *tcs,
                                void *data);
 void tagcache_search_set_uniqbuf(struct tagcache_search *tcs,
                                  void *buffer, long length);
+/* As set_uniqbuf(), for a unique tag: the names given kept in buffer as a
+   bit for each 8 bytes of the tag's file, length bytes of them for the
+   64 * length bytes from the seek from. A name outside those is given each
+   time, as its result_seek tells. */
+void tagcache_search_set_uniqbits(struct tagcache_search *tcs,
+                                  void *buffer, long length, int32_t from);
+/* the database entry of the song the last name was given for, in a search
+   with a filter or a clause; -1 in another */
+int32_t tagcache_search_song(const struct tagcache_search *tcs);
+/* tagcache_search_pass()'s count of the songs that give a name first, in
+   the database's order */
+struct tagcache_pass {
+    int32_t first;   /* the entry the marks begin at */
+    uint32_t before; /* those before it */
+    uint32_t marked; /* those marked */
+    uint32_t after;  /* those past the marks */
+    int32_t then;    /* the first of those past them; INT32_MAX before any */
+    bool more;       /* a name past the window met */
+    int32_t next;    /* the first of those, the next window's start */
+};
+/* A walk of a new search with a filter or a clause over one window of its
+   names: those from the seek from on, for 64 * length bytes of the tag's
+   file, kept given once in bits. Each song that gives one of them first,
+   but a name equal to skip, is counted in p, and marked in marks a bit each
+   from the entry p->first for 8 * marks_length entries. Its windows' walks
+   one after another, each from the last's p->next while p->more, give each
+   name's first song once: as one walk with tagcache_search_set_uniqbits()
+   gives the names, without a limit on how far they are apart. buf and size
+   as tagcache_get_next()'s. */
+void tagcache_search_pass(struct tagcache_search *tcs, void *bits,
+                          long length, int32_t from, uint8_t *marks,
+                          long marks_length, const char *skip,
+                          char *buf, long size, struct tagcache_pass *p);
 bool tagcache_search_add_filter(struct tagcache_search *tcs,
                                 int tag, int seek);
 bool tagcache_search_add_clause(struct tagcache_search *tcs,
@@ -482,8 +515,9 @@ int tagcache_match_entry(const int32_t *tag_seek);
    memory and in the flags (itunesdb_set_unplayed()): false for an entry
    without one. path is the entry's file */
 bool tagcache_set_unplayed(int idx_id, const char *path, bool unplayed);
-/* the changes to places, plays and marks since boot, which the lists with
-   the episodes' states go by */
+/* the changes to places, plays and marks since boot, and the songs deleted
+   (tagcache_delete_track()), which the lists with the episodes' states go
+   by */
 long tagcache_states_generation(void);
 /* An entry's kind, 0 music, 1 podcast, 2 audiobook: iTunesDB's, or for a track
    it doesn't call one, a book by .m4b or the genre Audiobook(s), a podcast by

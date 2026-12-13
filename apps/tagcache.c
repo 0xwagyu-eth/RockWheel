@@ -3268,6 +3268,24 @@ bool tagcache_check_clauses(struct tagcache_search *tcs,
     return check_clauses(tcs, &idx, clause, count);
 }
 
+/* The names a search with tagcache_search_set_uniqbits() has given: a bit
+   for each 8 bytes of the tag's file from the window's first seek
+   (unique_list_count), as a name's entry is over 8 bytes, in
+   -unique_list_capacity bytes. A name outside the window is given each
+   time. */
+static bool add_uniqbits(struct tagcache_search *tcs, uint32_t seek)
+{
+    const uint32_t at = (seek - (uint32_t)tcs->unique_list_count) >> 3;
+    if (at >= (uint32_t)-tcs->unique_list_capacity * 8u)
+        return true;
+    uint8_t *const byte = (uint8_t *)tcs->unique_list + (at >> 3);
+    const uint8_t bit = 1u << (at & 7);
+    if (*byte & bit)
+        return false;
+    *byte |= bit;
+    return true;
+}
+
 static bool add_uniqbuf(struct tagcache_search *tcs, uint32_t id)
 {
     int i;
@@ -3278,6 +3296,8 @@ static bool add_uniqbuf(struct tagcache_search *tcs, uint32_t id)
     {
         return true;
     }
+    if (tcs->unique_list_capacity < 0)
+        return add_uniqbits(tcs, id);
 
     for (i = 0; i < tcs->unique_list_count; i++)
     {
@@ -3500,6 +3520,68 @@ void tagcache_search_set_uniqbuf(struct tagcache_search *tcs,
     tcs->unique_list_capacity = length / sizeof(*tcs->unique_list);
     tcs->unique_list_count = 0;
     memset(tcs->unique_list, 0, tcs->unique_list_capacity);
+}
+
+void tagcache_search_set_uniqbits(struct tagcache_search *tcs,
+                                  void *buffer, long length, int32_t from)
+{
+    if (!TAGCACHE_IS_UNIQUE(tcs->type) || length <= 0)
+        return;
+    tcs->unique_list = (uint32_t *)buffer;
+    tcs->unique_list_capacity = -length;
+    tcs->unique_list_count = from;
+    memset(buffer, 0, length);
+}
+
+int32_t tagcache_search_song(const struct tagcache_search *tcs)
+{
+    return (tcs->filter_count > 0 || tcs->clause_count > 0)
+           && tcs->list_position > 0
+           ? tcs->seeklist[tcs->list_position - 1].idx_id : -1;
+}
+
+void tagcache_search_pass(struct tagcache_search *tcs, void *bits,
+                          long length, int32_t from, uint8_t *marks,
+                          long marks_length, const char *skip,
+                          char *buf, long size, struct tagcache_pass *p)
+{
+    tagcache_search_set_uniqbits(tcs, bits, length, from);
+    const uint32_t span = (uint32_t)length * 64;
+    const int32_t marked = marks_length * 8;
+    unsigned int steps = 0;
+    p->more = false;
+    while (tagcache_get_next(tcs, buf, size))
+    {
+        /* a whole library's walk in memory takes some tens of ms */
+        if ((++steps & 255) == 0)
+            yield();
+        const int32_t seek = tcs->result_seek;
+        if (seek < from)
+            continue;
+        if ((uint32_t)seek - (uint32_t)from >= span)
+        {
+            if (!p->more || seek < p->next)
+                p->next = seek;
+            p->more = true;
+            continue;
+        }
+        if (skip && !strcmp(buf, skip))
+            continue;
+        const int32_t song = tagcache_search_song(tcs) - p->first;
+        if (song < 0)
+            p->before++;
+        else if (song < marked)
+        {
+            marks[song >> 3] |= 1u << (song & 7);
+            p->marked++;
+        }
+        else
+        {
+            p->after++;
+            if (song + p->first < p->then)
+                p->then = song + p->first;
+        }
+    }
 }
 
 bool tagcache_search_add_filter(struct tagcache_search *tcs,
@@ -3736,7 +3818,7 @@ bool tagcache_get_next(struct tagcache_search *tcs, char *buf, long size)
         }
     }
 #ifdef LOGF_ENABLE
-    if (tcs->unique_list_count > 0)
+    if (tcs->unique_list_count > 0 && tcs->unique_list_capacity > 0)
         logf(" uniqbuf: %d used / %d avail", tcs->unique_list_count, tcs->unique_list_capacity);
 #endif
 

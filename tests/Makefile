@@ -46,6 +46,10 @@
 #                                proof
 #   make -C tests check-bar      a bar's slider's place and the skins'
 #                                percentages, against the old 32-bit maths
+#   make -C tests check-iap      libiap's lingoes against a platform the
+#                                test plays; a car's lists (lingo 4)
+#                                through platform.c, from a database the
+#                                test plays and a playlists' folder
 #   make -C tests check-iap2     iAP2's link layer and control session
 #                                against a car the test plays; the car
 #                                table's copy on the disk
@@ -126,7 +130,8 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
 	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio \
-	$(BUILD)/test_iap $(BUILD)/test_iap2 $(BUILD)/test_iap2_copy \
+	$(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap2 \
+	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres
 
 check: check-keys check-itunesdb check-covers check-noise check-wheel \
@@ -730,8 +735,51 @@ $(BUILD)/test_iap: $(OBJ)/iap/test_iap.o $(IAP_LIB_OBJ) $(OBJ)/lib/check.o
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
-check-iap: $(BUILD)/test_iap
+# A car's lists through platform.c as it is, with libiap, against
+# db_library.c's database, whose searches keep their names given once with
+# tagcache.c's own code (iap/make_uniq_src.py takes it out), and a
+# playlists' folder over simfs.c. platform.c's folders and sorts counted
+# (-D), and its one call of usb_drv.h the test's (iap/db_inc)
+IAPDB_CFLAGS := -I$(TESTS)/iap/db_inc $(CFLAGS) -DUSB_ENABLE_IAP \
+	-I$(ROOT)/firmware/usbstack/iap -I$(ROOT)/firmware/usbstack -Wall -Wextra
+IAPDB_UNIQ := $(BUILD)/iapdb/uniq_src.c
+IAPDB_OBJ := $(OBJ)/iapdb/platform.o $(OBJ)/iapdb/db_library.o \
+	$(OBJ)/iapdb/test_iap_db.o $(IAP_LIB_OBJ) $(OBJ)/lib/check.o \
+	$(OBJ)/lib/simfs.o $(OBJ)/firmware/common/pathfuncs.o \
+	$(OBJ)/firmware/common/strmemccpy.o
+
+$(IAPDB_UNIQ): $(ROOT)/apps/tagcache.c $(TESTS)/iap/make_uniq_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/iap/make_uniq_src.py $< $@
+
+# -Wno-format: a debug dump's %X of a size_t, 32 bits on the iPod.
+# PASS_SONGS: a long list's passes over fewer songs each, for more of them
+$(OBJ)/iapdb/platform.o: $(ROOT)/firmware/usbstack/iap/platform.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -Wno-format -Dsim_opendir=test_opendir \
+		-Dsim_readdir=test_readdir -Dqsort=test_qsort -DPASS_SONGS=2048 \
+		-MMD -c $< -o $@
+
+$(OBJ)/iapdb/db_library.o: $(TESTS)/iap/db_library.c $(IAPDB_UNIQ)
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -DUNIQ_SRC=\"$(IAPDB_UNIQ)\" -MMD -c $< -o $@
+
+$(OBJ)/iapdb/test_iap_db.o: $(TESTS)/iap/test_iap_db.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -MMD -c $< -o $@
+
+$(BUILD)/test_iap_db: $(IAPDB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+IAPDB_RUN := $(BUILD)/iapdb/run
+check-iap: $(BUILD)/test_iap $(BUILD)/test_iap_db
 	@$(BUILD)/test_iap
+	@rm -rf $(IAPDB_RUN)
+	@$(BUILD)/test_iap_db $(IAPDB_RUN)
 
 # iAP2 without a car: the link layer, the control session and the covers
 # against a car the test plays, through HID reports; the playback buffer,
