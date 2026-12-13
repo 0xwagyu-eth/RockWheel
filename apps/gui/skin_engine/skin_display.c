@@ -883,6 +883,16 @@ static bool in_cover_colours(const struct gui_wps *gwps, const struct bitmap *bm
         && !ui_theme_current()->cover_tone;
 }
 
+/* The columns of a picture's line that a part of it from src_x, width wide,
+   draws, the only ones the screen's bitmap functions read of it as they
+   clip it: from *from, *to - *from of them, 0 or fewer for none */
+static void part_columns(const struct bitmap *bm, int src_x, int width,
+                         int *from, int *to)
+{
+    *from = MAX(src_x, 0);
+    *to = MIN(src_x + width, bm->width);
+}
+
 /* A part of a picture of a theme with a tone whose shape is in its alpha, as
    its stars and glyphs, or of any theme's on the lists' status line in a
    page's colours: each pixel's colour by cover_palette_mark_colour(),
@@ -900,12 +910,14 @@ static void draw_marks_part(struct screen *display, const struct bitmap *bm,
     fb_data *const pixels = (fb_data *)line;
     struct bitmap line_bm = *bm;
 
+    int from, to;
+    part_columns(bm, src_x, width, &from, &to);
     line_bm.data = (void *)line;
     line_bm.height = 1;
     line_bm.alpha_offset = bm->width * sizeof(fb_data);
     for (int i = 0; i < height; i++, row += bm->width, alpha += alpha_stride)
     {
-        for (int c = 0; c < bm->width; c++)
+        for (int c = from; c < to; c++)
             pixels[c] = FB_SCALARPACK(
                 cover_palette_mark_colour(FB_UNPACK_SCALAR_LCD(row[c]), status));
         memcpy((unsigned char *)line + line_bm.alpha_offset, alpha, alpha_stride);
@@ -936,13 +948,15 @@ static void draw_cover_bar_part(struct screen *display, const struct bitmap *bm,
     fb_data *const pixels = (fb_data *)line;
     struct bitmap line_bm = *bm;
 
+    int from, to;
+    part_columns(bm, src_x, width, &from, &to);
     line_bm.data = (void *)line;
     line_bm.height = 1;
     if (bm->alpha_offset > 0)
         line_bm.alpha_offset = bm->width * sizeof(fb_data);
     for (int i = 0; i < height; i++, row += bm->width, alpha += alpha_stride)
     {
-        cover_palette_bar_line(row, pixels, bm->width);
+        cover_palette_bar_line(row + from, pixels + from, to - from);
         if (bm->alpha_offset > 0)
             memcpy((unsigned char *)line + line_bm.alpha_offset, alpha, alpha_stride);
         display->bmp_part(&line_bm, src_x, 0, x, y + i, width, 1);
@@ -1065,8 +1079,9 @@ static void draw_bmp_part(struct gui_wps *gwps, const struct bitmap *bm,
         if (bm->alpha_offset > 0)
         {
             /* Its alpha channel comes after its pixels, in whole bytes a row, so a line
-               of each with the line's alpha after it. The width it's tinted in is all
-               of the bitmap's, so its alpha and its pixels stay in step. */
+               of each with the line's alpha after it. The line is laid out at all of
+               the bitmap's width, so its alpha and its pixels stay in step; only the
+               part's columns are tinted (part_columns()). */
             static uint32_t alpha_line[(LCD_WIDTH * sizeof(fb_data) + LCD_WIDTH / 2) / 4 + 2];
             fb_data *const pixels = (fb_data *)alpha_line;
             const int alpha_stride = (bm->width + 1) / 2;
@@ -1077,18 +1092,22 @@ static void draw_bmp_part(struct gui_wps *gwps, const struct bitmap *bm,
                 return;
             }
             row -= src_x;
+            int from, to;
+            part_columns(bm, src_x, width, &from, &to);
             line_bm.data = (void *)alpha_line;
             line_bm.height = 1;
             line_bm.alpha_offset = bm->width * sizeof(fb_data);
             for (int i = 0; i < height; i++, row += bm->width, alpha += alpha_stride)
             {
-                cover_palette_tint_line(row, pixels, bm->width, top + i);
+                cover_palette_tint_line(row + from, pixels + from, to - from, top + i);
                 if (own_ink)
-                    cover_palette_keep_ink(accent_row(accent, row, bm->width, top + i),
-                                           pixels, bm->width);
+                    cover_palette_keep_ink(accent_row(accent, row + from, to - from,
+                                                      top + i),
+                                           pixels + from, to - from);
                 else if (keep_own_colours)
-                    cover_palette_keep_colours(accent_row(accent, row, bm->width, top + i),
-                                               pixels, bm->width);
+                    cover_palette_keep_colours(accent_row(accent, row + from, to - from,
+                                                          top + i),
+                                               pixels + from, to - from);
                 memcpy((unsigned char *)alpha_line + line_bm.alpha_offset, alpha, alpha_stride);
                 gwps->display->bmp_part(&line_bm, src_x, 0, x, y + i, width, 1);
             }
@@ -1135,14 +1154,18 @@ static void draw_bmp_part(struct gui_wps *gwps, const struct bitmap *bm,
         const fb_data *row = (const fb_data *)bm->data + src_y * bm->width;
         const int alpha_stride = (bm->width + 1) / 2;
         const unsigned char *alpha = bm->data + bm->alpha_offset + src_y * alpha_stride;
+        int from, to;
+        part_columns(bm, src_x, width, &from, &to);
         line_bm.data = (void *)accent_line;
         line_bm.height = 1;
         if (bm->alpha_offset > 0)
             line_bm.alpha_offset = bm->width * sizeof(fb_data);
         for (int i = 0; i < height; i++, row += bm->width, alpha += alpha_stride)
         {
-            memcpy(accent_line, accent_row(true, row, bm->width, top + i),
-                   bm->width * sizeof(fb_data));
+            if (to > from)
+                memcpy((fb_data *)accent_line + from,
+                       accent_row(true, row + from, to - from, top + i),
+                       (to - from) * sizeof(fb_data));
             if (bm->alpha_offset > 0)
                 memcpy((unsigned char *)accent_line + line_bm.alpha_offset, alpha,
                        alpha_stride);
