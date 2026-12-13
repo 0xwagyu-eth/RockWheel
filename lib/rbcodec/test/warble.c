@@ -561,11 +561,24 @@ static void *ci_request_buffer(size_t *realsize, size_t reqsize)
  * until the next request, read or seek, which the pipelined MP3 decoder
  * (mpa.c) relies on; the part advanced over is invalid, as the firmware may
  * fill it again: with AddressSanitizer, a read of it is reported.
+ *
+ * The amount moves as on the iPod (codec_thread.c's
+ * codec_advance_buffer_counters()): bufadvance()'s 32-bit off_t takes one
+ * of 2 GB or more back, and a move before the start or past the end of the
+ * file goes to its end.
  */
 static void ci_advance_buffer(size_t amount)
 {
+    const off_t step = (int32_t)(uint32_t)amount;
+    off_t to = ci.curpos + step;
+
+    if (to < 0 || to > ci.filesize)
+        to = ci.filesize;
+
     if (input_buffer) {
-        size_t over = MIN(amount, input_buffer_size - input_buffer_used);
+        size_t left = input_buffer_size - input_buffer_used;
+        size_t over = to - ci.curpos == step && step >= 0 ?
+                      MIN((size_t)step, left) : left;
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
         ASAN_POISON_MEMORY_REGION(input_buffer + input_buffer_used, over);
@@ -574,8 +587,8 @@ static void ci_advance_buffer(size_t amount)
         input_buffer_used += over;
     }
 
-    lseek(input_fd, amount, SEEK_CUR);
-    ci.curpos += amount;
+    lseek(input_fd, to, SEEK_SET);
+    ci.curpos = to;
     ci.id3->offset = ci.curpos;
 }
 

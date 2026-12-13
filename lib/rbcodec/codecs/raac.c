@@ -153,6 +153,9 @@ enum codec_status codec_run(void)
                 buffer = ci->request_buffer(&n,rmctx.audio_framesize + 1000);               
                 pkt_offset = skipped - pkt.length;
                 consumed = rm_get_packet(&buffer, &rmctx, &pkt);
+                /* a packet shorter than its header would hold the walk */
+                if (pkt.length < PACKET_HEADER_SIZE)
+                    consumed = -1;
                 if(consumed < 0 && playback_on != 0) {
                     if(playback_on == -1) {
                     /* Error only if packet-parsing failed and playback hadn't started */
@@ -185,6 +188,9 @@ enum codec_status codec_run(void)
         /* Request the required number of bytes from the input buffer */ 
         buffer=ci->request_buffer(&n,rmctx.audio_framesize + 1000);        
         consumed = rm_get_packet(&buffer, &rmctx, &pkt);
+        /* a packet shorter than its header would hold playback on it */
+        if (pkt.length < PACKET_HEADER_SIZE)
+            consumed = -1;
 
         if(consumed < 0 && playback_on != 0) {
             if(playback_on == -1) {

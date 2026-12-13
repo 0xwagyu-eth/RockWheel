@@ -17,10 +17,12 @@
 # KIND, either express or implied.
 
 """make_codec_walks.py's files played through warble (-f, the codec's own
-output). Each ends within a time limit, without a sanitizer's report:
+output), whose ci->advance_buffer() moves as the iPod's does. Each ends
+within a time limit, without a sanitizer's report:
 
   plays     with sound decoded;
-  as <f>    with the sound <f> gave, sample for sample.
+  as <f>    with the sound <f> gave, sample for sample;
+  error     with the codec's error.
 
 What each did, a line for each, goes to <what they did> for the Makefile to
 compare with what they did before.
@@ -102,7 +104,9 @@ def main():
             done[name] = digest
             out.write('%s: %s\n' % (name, what))
             out.flush()
-            if expect == 'as':
+            if expect == 'error':
+                ok = what == 'error'
+            elif expect == 'as':
                 ok = digest is not None and digest == done.get(ref[0])
             else:
                 ok = digest is not None

@@ -263,7 +263,9 @@ enum codec_status codec_run(void)
             if (n == 0)
                 break;
 
-            if (rm_get_packet(&filebuf, &rmctx, &pkt) < 0 && playback_on != 0) {
+            /* a packet shorter than its header would hold playback on it */
+            if ((rm_get_packet(&filebuf, &rmctx, &pkt) < 0
+                 || pkt.length < PACKET_HEADER_SIZE) && playback_on != 0) {
                 if(playback_on == -1) {
                     /* Error only if packet-parsing failed and playback hadn't started */
                     DEBUGF("rm_get_packet failed\n");

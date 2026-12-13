@@ -2,3 +2,15 @@ aac-lc-128.m4a: plays 132300 frames 1249bf6da7b6170b
 nested-stbl-12.m4a: plays 132300 frames 1249bf6da7b6170b
 nested-stbl-190.m4a: plays 132300 frames 1249bf6da7b6170b
 nested-stbl-300000.m4a: plays 132300 frames 1249bf6da7b6170b
+mdat-first.m4a: plays 132300 frames 1249bf6da7b6170b
+mdat-first-back.m4a: plays 132300 frames 1249bf6da7b6170b
+plain.adx: plays 12800 frames f627ca4c2c322f15
+seek.adx: plays 8416 frames e90cd6c4b3fc5924
+loop-frameless.adx: plays 12800 frames f627ca4c2c322f15
+plain.vgm: plays 6144 frames 617e376c7b8855b1
+loop-no-time.vgm: plays 6144 frames 617e376c7b8855b1
+loop-no-time.vgz: plays 6144 frames 617e376c7b8855b1
+raac-zero-packet.rm: error
+ac3-zero-packet.rm: error
+plain.nsfe: plays 45056 frames 25b3bdbb0b645439
+long-playlist.nsfe: plays 45056 frames 25b3bdbb0b645439

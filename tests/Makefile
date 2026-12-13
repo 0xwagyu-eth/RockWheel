@@ -614,11 +614,12 @@ check-fw: $(BUILD)/test_fw
 	@$(BUILD)/test_fw $(FW_RUN)
 
 # warble, from its own configure in build/warble, with clang and ASan; only
-# the codecs the fixtures need, and without SDL (lib/sdl_stub.c). DEBUG makes
-# its codecs copied, not stripped by an objcopy macOS doesn't have.
+# the codecs the fixtures and the codec walks need, and without SDL
+# (lib/sdl_stub.c). DEBUG makes its codecs copied, not stripped by an
+# objcopy macOS doesn't have.
 WARBLE_DIR    := $(BUILD)/warble
 WARBLE        := $(WARBLE_DIR)/warble.ipodvideo
-WARBLE_CODECS := mpa aac alac flac vorbis opus wavpack
+WARBLE_CODECS := mpa aac alac flac vorbis opus wavpack adx vgm raac a52_rm nsf
 WARBLE_SAN    := -fsanitize=address -fno-omit-frame-pointer
 WARBLE_MAKE   := $(MAKE) -C $(WARBLE_DIR) CC=$(HOST_CC) \
 	CPP="$(HOST_CC) -E" AR=ar RANLIB=ranlib DEBUG=-DDEBUG \
@@ -648,8 +649,8 @@ check-codecs: warble
 		$(TESTS)/codecs/fixtures $(TESTS)/codecs/expected.txt
 
 # the codecs' own walks over a file, where the tag reader doesn't make them,
-# in codecs/make_codec_walks.py's files, through warble: what each did,
-# against codecs/codec_walks_expected.txt
+# in codecs/make_codec_walks.py's files, through warble, which advances as
+# the iPod does: what each did, against codecs/codec_walks_expected.txt
 CODECWALKS_RUN := $(BUILD)/codec-walks
 check-codec-walks: warble
 	@rm -rf $(CODECWALKS_RUN)

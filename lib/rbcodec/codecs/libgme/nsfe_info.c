@@ -200,8 +200,10 @@ blargg_err_t Info_load( struct Nsfe_Info* this, void* data, long size, struct Ns
 			}
 			
 			case BLARGG_4CHAR('e','m','i','t'):
-				this->track_times_size = chunk_size / 4;
+				// as many times as there is room for, the rest skipped
+				this->track_times_size = min( chunk_size / 4, (int) (sizeof this->track_times / sizeof this->track_times [0]) );
 				RETURN_ERR( in_read( this->track_times, this->track_times_size * 4, data, &offset, size ) );
+				RETURN_ERR( in_skip( chunk_size - this->track_times_size * 4, &offset, size ) );
 				break;
 			
 			case BLARGG_4CHAR('l','b','l','t'):
@@ -209,8 +211,10 @@ blargg_err_t Info_load( struct Nsfe_Info* this, void* data, long size, struct Ns
 				break;
 			
 			case BLARGG_4CHAR('t','s','l','p'):
-				this->playlist_size = chunk_size;
-				RETURN_ERR( in_read( &this->playlist [0], chunk_size, data, &offset, size ) );
+				// as many tracks as there is room for, the rest skipped
+				this->playlist_size = min( chunk_size, (int) sizeof this->playlist );
+				RETURN_ERR( in_read( &this->playlist [0], this->playlist_size, data, &offset, size ) );
+				RETURN_ERR( in_skip( chunk_size - this->playlist_size, &offset, size ) );
 				break;
 			
 			case BLARGG_4CHAR('A','T','A','D'): {
