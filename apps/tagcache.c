@@ -1970,6 +1970,7 @@ static const int music_tags[] = {
 #define MUSIC_TAGS_SOLO 6
 static long music_names_room;                     /* bytes, 0 for none */
 static int32_t music_names_at[ARRAYLEN(music_tags)]; /* -1 not marked */
+static int32_t music_names_bytes[ARRAYLEN(music_tags)];
 /* the songs of music that are part of a compilation, -1 until counted, and
    a hash of which they are */
 static long compilation_songs = -1;
@@ -2030,6 +2031,7 @@ static void music_names_make(void)
         if (at + bytes > music_names_room)
             break; /* the tags after it stay unmarked */
         music_names_at[t] = at;
+        music_names_bytes[t] = bytes;
         at += bytes;
     }
     uint8_t *bits = music_names();
@@ -2074,7 +2076,11 @@ bool tagcache_name_has_music(int tag, int32_t seek, bool solo)
 {
     if (!tagcache_names_marked(tag, solo) || seek < 0)
         return true;
-    return music_names()[music_names_at[music_tag(tag, solo)] + (seek >> 6)]
+    /* past the last name a live song has, none has it */
+    const int t = music_tag(tag, solo);
+    if ((seek >> 6) >= music_names_bytes[t])
+        return false;
+    return music_names()[music_names_at[t] + (seek >> 6)]
            & (1 << ((seek >> 3) & 7));
 }
 
