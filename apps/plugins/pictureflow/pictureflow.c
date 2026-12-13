@@ -4404,6 +4404,7 @@ struct slide_cols {
     PFreal zo, sinr;
     PFreal xsnum, xsden, xsnumi, xsdeni;  /* at column xi */
     PFreal xs;          /* at column xi, when flat */
+    const PFreal *xs_at; /* turned, each column's xs from xi on; or NULL */
     int xi, xend;       /* its columns */
     int offs;           /* its rows below the horizon, as the covers' DISPLAY_OFFS */
     bool reflect;       /* with its reflection under it */
@@ -4497,6 +4498,12 @@ static volatile int cop_from SHAREDBSS_ATTR;
 
 static struct slide_cols slide_cols[2 * MAX_SLIDES_COUNT + 1];
 static int slide_cols_count;
+/* the turned slides' columns' xs, divided for once a frame as add_picture()
+   finds where each slide ends; a slide whose columns don't all fit keeps
+   none here, and all its columns are divided again as they're drawn */
+#define COLUMN_XS (2 * LCD_WIDTH)
+static PFreal column_xs[COLUMN_XS];
+static int column_xs_used;
 
 /**
   Ready a picture to be drawn as a slide is with the given alpha, in front of
@@ -4598,6 +4605,8 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
        zero, and gives nonsense there */
     PFreal xsnum = s->xsnum, xsden = s->xsden;
     xs = s->xs;
+    PFreal *at = s->flat ? NULL : &column_xs[column_xs_used];
+    const int room = COLUMN_XS - column_xs_used;
     int x;
     for (x = xi; x < LCD_WIDTH; x++) {
         int column = (xs - s->slide_left) / PFREAL_ONE;
@@ -4607,12 +4616,19 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
             xs += PFREAL_ONE;
         else
         {
+            if (x - xi < room)
+                at[x - xi] = xs;
+            else
+                at = NULL;
             xsnum += s->xsnumi;
             xsden += s->xsdeni;
             xs = fdiv(xsnum, xsden);
         }
     }
     s->xend = x;
+    s->xs_at = at;
+    if (at)
+        column_xs_used += x - xi;
     slide_cols_count++;
 }
 
@@ -4923,6 +4939,8 @@ static void render_slide_columns(const struct slide_cols *s, struct strip *st,
     PFreal xsnum = 0, xsden = 0, xs;
     if (s->flat)
         xs = s->xs + (x - s->xi) * PFREAL_ONE;
+    else if (s->xs_at)
+        xs = s->xs_at[x - s->xi];
     else
     {
         xsnum = s->xsnum + (x - s->xi) * s->xsnumi;
@@ -4945,6 +4963,11 @@ static void render_slide_columns(const struct slide_cols *s, struct strip *st,
 
         if (s->flat)
             xs += PFREAL_ONE;
+        else if (s->xs_at)
+        {
+            if (x + 1 < x1)
+                xs = s->xs_at[x + 1 - s->xi];
+        }
         else
         {
             xsnum += s->xsnumi;
@@ -5659,6 +5682,7 @@ static void add_all_slides(void)
 {
     mylcd_set_background(pf_back);
     slide_cols_count = 0;
+    column_xs_used = 0;
 #ifdef PF_STOCK
     /* smooth at rest, as the covers stop */
     pf_smooth = pf_state == pf_idle;
