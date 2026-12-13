@@ -369,6 +369,13 @@ static struct book_parts {
     int parts, current;
     bool finished;
     long length;
+    /* the part whose start book_value() found last, from the parts' first,
+       and that start: rows are drawn in order */
+    int known;
+    long known_start;
+#ifdef HAVE_TC_RAMCACHE
+    unsigned long known_entries;    /* tagcache_entries_generation() then */
+#endif
 } entries_parts;
 static bool kept_books;
 static struct book_parts kept_parts;
@@ -1112,6 +1119,7 @@ static int kept_list(struct tree_context *c)
     entries_artists_solo = kept_artists & 1;
     entries_books = kept_books;
     entries_parts = kept_parts;
+    entries_parts.known = entries_parts.known_start = 0;
     return kept_count;
 }
 
@@ -4852,12 +4860,18 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     {
         struct tagentry *entries = get_entries(c);
         const bool numbers = album_years_ready() && album_numbers_fit();
+        /* a row's sums by its album, those after the last row's tried
+           first: both are in the search's order */
+        int k = -1, n;
         for (i = c->special_entry_count; i < current_entry_count; i++)
         {
             const int32_t seek = entries[i].extraseek;
-            int k = 0, n;
-            while (k < counting.count && counting.end[-1 - k].album != seek)
-                k++;
+            if (++k >= counting.count || counting.end[-1 - k].album != seek)
+            {
+                for (k = 0; k < counting.count
+                            && counting.end[-1 - k].album != seek; k++)
+                    ;
+            }
             if (k == counting.count)
                 break;
             int no = -1;
@@ -7952,8 +7966,9 @@ static int make_all_songs(struct tree_context *c, int extra, bool init)
     if (by_name)
     {
         /* by the places of their titles, as Songs: from the database in
-           memory, or else by name, but for too many to sort, which stay in
-           the database's order */
+           memory, or else by name, but for too many to sort, which go in
+           the database's order: without it in memory every key is 0, and
+           this sorts them by entry */
         if (song_places_known() || n > TAGTREE_SORT_MAX)
         {
             for (int i = 0; i < n; i++)
@@ -11035,6 +11050,12 @@ const char *tagtree_album_counts(struct tree_context *c, char *buf, size_t size)
     return buf;
 }
 
+static long part_length(struct tree_context *c, int row)
+{
+    const struct tagentry *entry = tagtree_get_entry(c, row);
+    return entry ? MAX(tagcache_sort_key(entry->extraseek, tag_length), 0) : 0;
+}
+
 /* a book's rows: at Resume's right the part it goes on with, "Part 3"; at a
    part's where it starts in the book; at a one-file book's row its length */
 static const char *book_value(struct tree_context *c, int row, char *buf,
@@ -11053,14 +11074,23 @@ static const char *book_value(struct tree_context *c, int row, char *buf,
         snprintf(buf, size, str(LANG_PART_NUMBER), entries_parts.current + 1);
         return buf;
     }
-    long start = 0;
-    for (int i = first; i < row; i++)
+    const int part = row - first;
+    struct book_parts *b = &entries_parts;
+#ifdef HAVE_TC_RAMCACHE
+    const unsigned long entries = tagcache_entries_generation();
+    if (b->known_entries != entries)
     {
-        const struct tagentry *entry = tagtree_get_entry(c, i);
-        start += entry ? MAX(tagcache_sort_key(entry->extraseek, tag_length), 0)
-                       : 0;
+        b->known = b->known_start = 0;
+        b->known_entries = entries;
     }
-    format_time(buf, size, start);
+#endif
+    if (part < b->known - part)
+        b->known = b->known_start = 0;
+    for (; b->known < part; b->known++)
+        b->known_start += part_length(c, first + b->known);
+    for (; b->known > part; b->known--)
+        b->known_start -= part_length(c, first + b->known - 1);
+    format_time(buf, size, b->known_start);
     return buf;
 }
 
@@ -11167,6 +11197,13 @@ int tagtree_list_songs(struct tree_context *c, int32_t *idx, int n)
     return count;
 }
 
+static bool row_plays(struct tree_context *c, int row, long playing)
+{
+    const struct tagentry *entry = tagtree_get_entry(c, row);
+    return entry && entry->newtable == TABLE_PLAYTRACK
+           && entry->extraseek + 1 == playing;
+}
+
 /* The row of the song playing in this list, if it is the list the music is
    from, the one its speaker marks (tagtree_row_is_playing()): looked for from
    the row from on, where it usually is or a few rows after, and then from the
@@ -11183,13 +11220,15 @@ int tagtree_playing_row(struct tree_context *c, int from)
     const int n = c->filesindir - first;
     if (n <= 0)
         return -1;
-    const int start = from >= first && from < c->filesindir ? from - first : 0;
-    for (int k = 0; k < n; k++)
+    const int start = from >= first && from < c->filesindir ? from : first;
+    for (int row = start; row < c->filesindir; row++)
     {
-        const int row = first + (start + k) % n;
-        const struct tagentry *entry = tagtree_get_entry(c, row);
-        if (entry && entry->newtable == TABLE_PLAYTRACK
-            && entry->extraseek + 1 == playing)
+        if (row_plays(c, row, playing))
+            return row;
+    }
+    for (int row = first; row < start; row++)
+    {
+        if (row_plays(c, row, playing))
             return row;
     }
     return -1;
