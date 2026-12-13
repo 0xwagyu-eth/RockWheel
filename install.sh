@@ -62,6 +62,9 @@ CLASSIC_SEEN=0
 CLASSIC_LEFT=0
 # find gave a mount the user can't write (C7 item 15)
 CLASSIC_FOREIGN=0
+# classic_fat_mount's try: "failed" when the FAT32 is there but couldn't be
+# mounted for the user, "would" when a dry run stopped short of it
+CLASSIC_MOUNT_TRY=""
 # the last update mode's outcome; NO_RESUME after one a rerun can't mend
 DFU_OUTCOME=""
 NO_RESUME=0
@@ -1165,7 +1168,8 @@ classic_usable() {
 # the new FAT32 for root (uid 0, under /run/media/root). The partition is
 # chosen by what it is, FAT (lsblk's FSTYPE) and starting at find's fat_offset
 # (sysfs' start, in 512-byte units), never by its number: in the whole disk's
-# view partition 2 is Apple's firmware area. 0 once the volume is usable.
+# view partition 2 is Apple's firmware area. 0 once the volume is usable. A
+# dry run mounts nothing and lets go of nothing: it says what it would do.
 classic_fat_mount() {
     local p name start dev="" n=0
     [ "$OS" = linux ] || return 1
@@ -1174,13 +1178,16 @@ classic_fat_mount() {
         CLASSIC_FOREIGN=1
         dev=$(findmnt -n -o SOURCE --mountpoint "$CLASSIC_MOUNT" 2>/dev/null | head -1)
         case "$dev" in "/dev/$DISK"[0-9]*|"/dev/${DISK}p"[0-9]*) ;; *) return 1 ;; esac
-        classic_sudo "to mount the iPod's music volume for you" optional || return 1
-        { sudo udisksctl unmount -b "$dev" >/dev/null 2>&1 || sudo umount "$dev" 2>/dev/null; } || return 1
+        if would "let go of the iPod's music volume, which you can't write to"; then
+            CLASSIC_MOUNT_TRY=would
+        else
+            classic_sudo "to mount the iPod's music volume for you" optional || return 1
+            { sudo udisksctl unmount -b "$dev" >/dev/null 2>&1 || sudo umount "$dev" 2>/dev/null; } || return 1
+        fi
         CLASSIC_MOUNT="" dev=""
     fi
     case "$FIND_layout" in apple_fat|physical) ;; *) return 1 ;; esac
     case "$FIND_fat_offset" in ''|*[!0-9]*) return 1 ;; esac
-    command -v udisksctl >/dev/null 2>&1 || return 1
     for p in /sys/block/"$DISK"/"$DISK"*; do
         [ -f "$p/partition" ] || continue
         name=${p##*/} start=$(cat "$p/start" 2>/dev/null)
@@ -1190,10 +1197,17 @@ classic_fat_mount() {
         dev=/dev/$name n=$((n + 1))
     done
     [ "$n" = 1 ] || return 1
+    if would "mount the iPod's music volume for you"; then
+        CLASSIC_MOUNT_TRY=would
+        return 1
+    fi
+    CLASSIC_MOUNT_TRY=failed
+    command -v udisksctl >/dev/null 2>&1 || return 1
     # mounted by the user, or by the desktop as udisks let go
     udisksctl mount -b "$dev" >/dev/null 2>&1
     classic_find
-    classic_usable
+    classic_usable || return 1
+    CLASSIC_MOUNT_TRY=""
 }
 
 # A mount the user can't write is never written to, and never called missing
@@ -1204,9 +1218,10 @@ classic_need_usable() {
     die "RockWheel can't write to the iPod's music volume. Unplug the iPod, connect it again and run this again. Nothing was changed."
 }
 
-# Apple's description of the iPod is whole, as the firmware serves it to Finder
-# (firmware/usbstack/usb_storage.c): XML that ends, at most 15,376 bytes, an
-# iPod classic's (FamilyID 11)
+# Apple's description of the iPod is whole: at most 15,376 bytes, ending in
+# </plist> with white space left out, an iPod classic's (FamilyID 11). The
+# firmware gives Finder the file only when it ends so and is this iPod's, and
+# its own description otherwise (firmware/usbstack/usb_storage.c)
 description_whole() {  # <file>
     local size flat
     [ -f "$1" ] || return 1
@@ -1273,7 +1288,7 @@ classic_describe() {  # [gate]
 }
 
 # An update that read no description (C7 item 12) goes on: what Finder is given
-# until one is read, the firmware's 6.5G template where the iPod has no whole one
+# until one is read, the firmware's 6.5G template where the file isn't whole
 classic_no_description() {
     say ""
     if description_whole "$CLASSIC_MOUNT/iPod_Control/Device/SysInfoExtended"; then
@@ -1637,6 +1652,12 @@ classic_main() {
         classic_uninstall
         return
     fi
+    if [ "$CLASSIC_MOUNT_TRY" = would ]; then
+        say "    What else it would do depends on what the iPod's music volume holds,"
+        say "    which RockWheel reads once the volume is mounted for you."
+        step "Dry run finished. Nothing was changed."
+        return
+    fi
     classic_need_usable
     if [ "$FOLDERS" = 1 ]; then
         put_folders
@@ -1665,6 +1686,8 @@ classic_main() {
                 || die "RockWheel can't read the iPod's music volume. Unplug the iPod, connect it again and run this again. Nothing was changed."
             [ "$FIND_view" = window ] \
                 && die "The iPod's music volume isn't mounted. Unplug the iPod, connect it again and run this again. Nothing was changed."
+            [ "$CLASSIC_MOUNT_TRY" = failed ] \
+                && die "RockWheel couldn't mount the iPod's music volume. Mount it in your file manager, then run this again. Nothing was changed."
             die "This iPod's music volume can't be used, and RockWheel formats it only in Apple's disk mode. Turn the iPod off (hold Play). Turn it on and at once hold Select and Play until the disk mode screen appears. Then connect it and run this again. Nothing was changed." ;;
         *)  die "This iPod's disk isn't laid out the way Apple or RockWheel lays it out, so RockWheel leaves it alone. Restore it in $RESTORE_IN: that erases it. Then run this again. Nothing was changed." ;;
     esac

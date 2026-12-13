@@ -905,15 +905,17 @@ function Find-Classic {
     return [pscustomobject]@{ Said = $s; Disk = [string]$s['disk']; Letter = $letter }
 }
 
-# Apple's description of the iPod is whole, as the firmware serves it to Finder
-# and iTunes (firmware/usbstack/usb_storage.c): XML that ends, at most 15,376
-# bytes, an iPod classic's (FamilyID 11)
+# Apple's description of the iPod is whole: at most 15,376 bytes, ending in
+# </plist> with white space left out, an iPod classic's (FamilyID 11). The
+# firmware gives iTunes the file only when it ends so and is this iPod's, and
+# its own description otherwise (firmware/usbstack/usb_storage.c)
 function Test-DescriptionWhole([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     $bytes = [IO.File]::ReadAllBytes($Path)
     if ($bytes.Length -eq 0 -or $bytes.Length -gt 15376) { return $false }
     $flat = [Text.Encoding]::ASCII.GetString($bytes) -replace '[ \t\r\n]', ''
-    return ($flat.EndsWith('</plist>') -and $flat.Contains('<key>FamilyID</key><integer>11</integer>'))
+    # ordinal: a culture-aware EndsWith skips NULs, which a cut file padded with them ends in
+    return ($flat.EndsWith('</plist>', [StringComparison]::Ordinal) -and $flat.Contains('<key>FamilyID</key><integer>11</integer>'))
 }
 
 function Get-DescriptionGuid([string]$Path) {
@@ -945,7 +947,7 @@ function Test-ClassicVersion($Result) {
 }
 
 # An update that read no description goes on: what iTunes is given until one
-# is read, the firmware's 6.5G template where the iPod has no whole one
+# is read, the firmware's 6.5G template where the file isn't whole
 function Show-NoDescription([string]$Root) {
     Say ''
     if ($Root -and (Test-DescriptionWhole (Get-IPodPath $Root 'iPod_Control/Device/SysInfoExtended'))) {
