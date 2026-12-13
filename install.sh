@@ -218,6 +218,14 @@ check_sum() {  # <sums file> <name>
     [ -n "$want" ] && [ "$(shasum -a 256 "$FILES/$2" | cut -d' ' -f1)" = "$want" ]
 }
 
+# A --from folder's file, by the folder's checksum file `sums` when it lists
+# the file, as a release's files downloaded together do; a file the folder
+# has no checksum for is taken as it is
+from_sum() {  # <sums file> <name>
+    [ -n "$FROM" ] && [ -f "$FILES/$1" ] && listed "$1" "$2" || return 0
+    check_sum "$1" "$2" || die "$2 in $FROM doesn't match the folder's $1. Nothing was changed."
+}
+
 # ipodpatcher first, which reads the iPod's model: the rest of the files are
 # that model's (fetch_model)
 fetch_patcher() {
@@ -236,6 +244,7 @@ fetch_patcher() {
         check_sum SHA256SUMS ipodpatcher || die "The download is damaged: its checksums don't match."
     fi
     [ -f "$FILES/ipodpatcher" ] || die "ipodpatcher is missing from $FILES"
+    from_sum SHA256SUMS ipodpatcher
     chmod +x "$FILES/ipodpatcher"
     xattr -d com.apple.quarantine "$FILES/ipodpatcher" 2>/dev/null
     PATCHER="$FILES/ipodpatcher"
@@ -275,7 +284,9 @@ fetch_model() {
     fi
     for f in "$FIRMWARE" "$BOOTLOADER"; do
         [ -f "$FILES/$f" ] || die "$f is missing from $FILES"
+        from_sum SHA256SUMS "$f"
     done
+    [ -f "$FILES/$GAMES_ZIP" ] && from_sum SHA256SUMS-games "$GAMES_ZIP"
     [ "$(shasum -a 256 "$FILES/$BOOTLOADER" | cut -d' ' -f1)" = "$BOOTLOADER_SHA256" ] \
         || die "$BOOTLOADER isn't the bootloader this installer expects."
     # the firmware's own word on the player it is for
@@ -1041,6 +1052,7 @@ fetch_patcher_linux() {
         check_sum SHA256SUMS-linux "$name" || die "The download is damaged: its checksums don't match."
     fi
     [ -f "$FILES/$name" ] || die "$name is missing from $FILES"
+    from_sum SHA256SUMS-linux "$name"
     chmod +x "$FILES/$name"
     PATCHER="$FILES/$name"
 }
@@ -1234,6 +1246,7 @@ fetch_rwclassic() {
         check_sum "$sums" "$name" || die "The download is damaged: its checksums don't match."
     fi
     [ -f "$FILES/$name" ] || die "$name is missing from $FILES"
+    from_sum "$sums" "$name"
     chmod +x "$FILES/$name"
     [ "$OS" = mac ] && xattr -d com.apple.quarantine "$FILES/$name" 2>/dev/null
     RWCLASSIC="$FILES/$name"
@@ -1780,6 +1793,7 @@ fetch_uninstaller() {
         check_sum SHA256SUMS "$f" || die "The download is damaged: its checksums don't match."
     fi
     [ -f "$FILES/$f" ] || die "$f is missing from $FILES"
+    from_sum SHA256SUMS "$f"
     [ "$(shasum -a 256 "$FILES/$f" | cut -d' ' -f1)" = "$CLASSIC_UNINSTALL_SHA256" ] \
         || die "$f isn't the file this installer expects."
 }
