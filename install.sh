@@ -9,6 +9,8 @@
 #   --dry-run        look at the iPod and say what would be done, changing nothing
 #   --from DIR       take the files from DIR instead of downloading them
 #   --uninstall      remove the bootloader, so the iPod starts its stock firmware
+#   --backup DIR     save the backup of the firmware partition, made before a
+#                    bootloader is written or removed, in DIR (Video and photo)
 #   --bootloader     (iPod classic) install RockWheel's bootloader again, as after
 #                    an Update in Finder removed it
 #   --folders        (Mac) put your playlist folders from Music on the iPod, for
@@ -22,6 +24,8 @@
 # It changes nothing without asking, unless all it has to do is update the firmware
 # files, and the games if you added them. A Mac-formatted iPod has to be erased,
 # and only after you type ERASE: on a Mac, and an iPod classic on Linux too.
+# Before it writes or removes an iPod Video's or photo's bootloader, it saves the
+# iPod's firmware partition on this computer, beside the RockWheel app's backups.
 
 set -u
 
@@ -63,6 +67,8 @@ GAME_LIST=""
 GAMES_DIR=.rockbox/rocks/games
 FORMER_GAMES=""
 FROM=""
+# --backup's folder; the app's own folder for its backups otherwise (backups_dir)
+BACKUP_DIR=""
 WORK=""
 DISK=""
 # An iPod classic, and its music volume as rwclassic found it; its disk found
@@ -97,12 +103,15 @@ SCRATCH=""
 # Linux: the script's own folder for the iPod's music volume, where mount(8)
 # mounts it without udisks (user_mount_linux); let go of at exit
 OWN_MOUNT=""
+# backup_firmware's file while ipodpatcher fills it, removed if the run stops
+PART=""
 
 cleanup() {
     if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
     if [ -n "$SCRATCH" ]; then rm -rf "$SCRATCH"; fi
     # the script's own mount of the iPod's music volume (user_mount_linux)
     if [ -n "$OWN_MOUNT" ]; then own_mount_gone; fi
+    if [ -n "$PART" ]; then rm -f "$PART"; fi
 }
 trap cleanup EXIT
 
@@ -149,8 +158,11 @@ while [ $# -gt 0 ]; do
                      case "$GAME_LIST" in
                          *[!a-z0-9_,-]*|"") die "--games= takes the games' names with commas between them, as in --games=sudoku,2048" ;;
                      esac ;;
-        -h|--help)   if [ -f "$0" ]; then sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
-                     else say "Options: --dry-run --folders --games --games=NAME,NAME --no-games --from DIR --uninstall --bootloader"; fi
+        --backup)    shift; BACKUP_DIR="${1:-}"; [ -n "$BACKUP_DIR" ] || die "--backup needs a folder"
+                     case "$BACKUP_DIR" in /*) ;; *) BACKUP_DIR="$PWD/$BACKUP_DIR" ;; esac ;;
+        -h|--help)   if [ -f "$0" ]; then sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+                     else say "Options: --dry-run --folders --games --games=NAME,NAME --no-games --from DIR"
+                          say "         --uninstall --backup DIR --bootloader"; fi
                      exit 0 ;;
         *)           die "Unknown option: $1" ;;
     esac
@@ -469,6 +481,7 @@ check_apple_firmware() {
 
 convert_to_fat32() {
     step "Converting the iPod to FAT32"
+    [ "$WRITE_BOOTLOADER" = 1 ] && backup_firmware
     would "write a new partition table to /dev/$DISK" && return
     same_ipod
     diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 \
@@ -516,6 +529,7 @@ format_data() {
     fatunit=$((per4m / 2))
     fat=$(( (fat + fatunit - 1) / fatunit * fatunit ))
     step "Formatting the music partition as FAT32"
+    [ "$WRITE_BOOTLOADER" = 1 ] && backup_firmware
     would "run: newfs_msdos -F 32 -c $cluster -r $reserved -a $fat -v IPOD /dev/r$part" && return
     same_ipod
     diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1
@@ -524,9 +538,109 @@ format_data() {
         || die "Formatting failed."
 }
 
+# The RockWheel app's folder for its backups of what a bootloader write
+# changes, in its data folder: Tauri's app data folder for the release app's
+# identifier, and the app's prepare.rs BACKUPS. The app reads only its own
+# entries there, folders that have a backup.json.
+APP_ID=io.github.ssarkisy.rockwheel-installer
+
+# The user a run started with sudo is for (SUDO_UID): the backup's folders
+# and file are made as them, so that nothing in their home folder becomes
+# root's. Empty when run as the user, or as root itself (su -, a root login).
+FOR_UID=""
+if [ "$(id -u)" = 0 ]; then
+    case "${SUDO_UID:-}" in ''|0|*[!0-9]*) ;; *) FOR_UID=$SUDO_UID ;; esac
+fi
+
+# A command as that user, or else as this one
+as_user() {
+    if [ -n "$FOR_UID" ]; then
+        sudo -u "#$FOR_UID" "$@"
+    else
+        "$@"
+    fi
+}
+
+# That user's home folder, from the user database: under sudo, HOME is
+# root's on most Linux systems and the user's on a Mac
+user_home() {
+    case $OS in
+        mac)   dscacheutil -q user -a uid "$FOR_UID" 2>/dev/null | sed -n 's/^dir: //p' | head -1 ;;
+        linux) { getent passwd "$FOR_UID" 2>/dev/null \
+                     || awk -F: -v u="$FOR_UID" '$3 == u' /etc/passwd 2>/dev/null; } | head -1 | cut -d: -f6 ;;
+    esac
+}
+
+# Nothing when the home folder can't be found
+backups_dir() {
+    local home=~ xdg=${XDG_DATA_HOME:-}
+    if [ -n "$FOR_UID" ]; then
+        home=$(user_home)
+        # root's own XDG_DATA_HOME isn't the user's
+        case "$xdg" in "$home"/*) ;; *) xdg="" ;; esac
+    fi
+    case "$home" in /?*) ;; *) return 0 ;; esac
+    case $OS in
+        mac)   printf '%s\n' "$home/Library/Application Support/$APP_ID/bootloader-backups" ;;
+        linux) case "$xdg" in
+                   /*) printf '%s\n' "$xdg/$APP_ID/bootloader-backups" ;;
+                   *)  printf '%s\n' "$home/.local/share/$APP_ID/bootloader-backups" ;;
+               esac ;;
+    esac
+}
+
+# The whole firmware partition, Apple's firmware and any bootloader in it,
+# saved on this computer before ipodpatcher first writes or removes a
+# bootloader in this run, with no question; a backup that fails stops the run
+# before anything is written. ipodpatcher --write-partition puts it back.
+BACKED_UP=0
+backup_firmware() {
+    local dir file part out
+    [ "$BACKED_UP" = 1 ] && return 0
+    dir=${BACKUP_DIR:-$(backups_dir)}
+    [ -n "$dir" ] \
+        || die "Couldn't find your home folder, for the backup of the firmware partition. To keep it elsewhere, run this again with --backup and a folder. Nothing was changed."
+    file="$dir/$(date +%Y%m%d-%H%M%S)-$TARGET-firmware-partition.bin"
+    part="$file.part"
+    if would "back up the firmware partition to"; then
+        say "    $file"
+        BACKED_UP=1
+        return 0
+    fi
+    same_ipod
+    say "    Backing up the firmware partition to"
+    say "    $file"
+    # made by the user, so that the folders and the file are theirs, the file
+    # with mode 600: ipodpatcher, as root, opens it with O_TRUNC, which keeps
+    # both. It has its own name only once it has passed the checks below.
+    as_user /bin/sh -c 'umask 077 && mkdir -p "$1" && [ ! -e "$2" ] && set -C && : > "$3"' \
+            sh "$dir" "$file" "$part" 2>/dev/null \
+        || die "Couldn't make the backup file in $dir. To keep it elsewhere, run this again with --backup and a folder. Nothing was changed."
+    PART=$part
+    # ipodpatcher answers 0 also when it couldn't read it (its main.c)
+    if ! out=$(sudo "$PATCHER" "/dev/$DISK" --read-partition "$part" 2>&1) \
+            || case "$out" in *"Partition extracted to"*) false ;; *) true ;; esac \
+            || [ ! -s "$part" ]; then
+        patcher_said "$out"
+        rm -f "$part"
+        PART=""
+        die "Backing up the firmware partition failed. Nothing was changed."
+    fi
+    if ! as_user mv "$part" "$file" 2>/dev/null; then
+        rm -f "$part"
+        PART=""
+        die "Couldn't name the backup file $file. Nothing was changed."
+    fi
+    PART=""
+    BACKED_UP=1
+    say "    To put it back, run the release's ipodpatcher with that file:"
+    say "    sudo ./${PATCHER##*/} /dev/$DISK --write-partition <that file>"
+}
+
 add_bootloader() {
     local out
     step "Installing the bootloader"
+    backup_firmware
     would "add $BOOT_NAME to the firmware partition, keeping the stock firmware" && return
     same_ipod
     case $OS in
@@ -2210,6 +2324,7 @@ if [ "$UNINSTALL" = 1 ]; then
     step "Removing the bootloader"
     ask "The iPod will start its stock firmware again. Type yes to go on:"
     [ "$REPLY" = "yes" ] || die "Stopped. Nothing was changed."
+    backup_firmware
     if ! would "remove the bootloader"; then
         same_ipod
         case $OS in
