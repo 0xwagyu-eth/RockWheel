@@ -403,7 +403,7 @@ static struct control controls[MAX_CONTROLS];
 static size_t n_controls;
 static bool report_ids;
 static uint8_t last_report[4][16];
-static uint8_t last_report_id[4];
+static uint16_t last_report_id[4];  /* the ID + 1, 0 for a free slot */
 
 /* the answers waiting for room, oldest first: see what waits for room */
 enum

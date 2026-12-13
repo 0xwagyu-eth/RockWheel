@@ -1903,6 +1903,36 @@ static void tracks_rebuilt(void)
     CHECK_EQ(done, 1);
 }
 
+/* A control in a report of ID 255 held down: one press, as in another
+ * report */
+static void hid_report_255(void)
+{
+    uint8_t params[64];
+    size_t pn;
+    const uint8_t desc[] = {
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0xFF, 0x15, 0x00,
+        0x25, 0x01, 0x75, 0x01, 0x95, 0x01, 0x09, 0xCD, 0x81, 0x02,
+        0x95, 0x07, 0x81, 0x03, 0xC0,
+    };
+    const uint8_t c2[2] = {0, 1};
+
+    connect_car(5, 3, 1000, 0);
+    pn = put_param(params, 0, c2, 2);
+    pn += put_param(params + pn, 4, desc, sizeof(desc));
+    car_message(0x6800, params, pn);
+    presses = 0;
+    static const uint8_t reports[][2] = {
+        {0xFF, 0x01}, {0xFF, 0x01}, {0xFF, 0x01}, {0xFF, 0x00}, {0xFF, 0x01},
+    };
+    for (size_t i = 0; i < ARRAYLEN(reports); i++)
+    {
+        pn = put_param(params, 0, c2, 2);
+        pn += put_param(params + pn, 1, reports[i], 2);
+        car_message(0x6802, params, pn);
+    }
+    CHECK_EQ(presses, 2);
+}
+
 int main(int argc, char **argv)
 {
     verbose = argc > 1 && !strcmp(argv[1], "-v");
@@ -1949,6 +1979,9 @@ int main(int argc, char **argv)
     check_case = "tracks, the table made again";
     current_tick = 47000;
     tracks_rebuilt();
+    check_case = "HID, report 255";
+    current_tick = 48000;
+    hid_report_255();
 
     /* covers: the file's JPEG as it is, or one made, at each change of
      * track, to a car that takes 4096-byte packets and to one of 1024 */
