@@ -28,6 +28,10 @@
 #   make -C tests check-comments the comment Album Notes reads whole from
 #                                the file, where the parsers place it,
 #                                through warble
+#   make -C tests check-tag-walks
+#                                the parsers' walks over a file's atoms
+#                                and chunks, nested or going back, with
+#                                the iPod's lseek()
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
@@ -125,21 +129,22 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
 	check-usblog check-usbfallback check-compilations check-genres \
-	check-genres-tags check-comments clean
+	check-genres-tags check-comments check-tag-walks clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
 	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio \
 	$(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap2 \
 	$(BUILD)/test_iap2_copy \
-	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres
+	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
+	$(BUILD)/test_tag_walks
 
 check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
-	check-comments
+	check-comments check-tag-walks
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -672,6 +677,40 @@ check-comments: warble
 		$(TESTS)/codecs/fixtures $(COMMENT_CASES)
 	@$(PYTHON) -I -B $(TESTS)/metadata/check_comments.py $(WARBLE) \
 		$(COMMENT_CASES)
+
+# the parsers' walks over a file's atoms, chunks, objects and frames, in
+# metadata/make_tag_walks.py's files, built with the iPod's lseek()
+# (metadata/test_tag_walks.c's device_lseek()): what each file reads,
+# against metadata/tag_walks_expected.txt
+TAGWALKS_SRC := mp4.c id3tags.c mp3data.c metadata_common.c replaygain.c
+TAGWALKS_OBJ := $(addprefix $(OBJ)/tagwalks/,$(TAGWALKS_SRC:.c=.o))
+TAGWALKS_RUN := $(BUILD)/tag-walks
+
+$(OBJ)/tagwalks/%.o: $(ROOT)/lib/rbcodec/metadata/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<) for tag walks
+	@$(HOST_CC) $(CFLAGS) -Dsim_lseek=device_lseek -MMD -c $< -o $@
+
+$(OBJ)/metadata/%.o: $(TESTS)/metadata/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -MMD -c $< -o $@
+
+$(BUILD)/test_tag_walks: $(OBJ)/metadata/test_tag_walks.o $(TAGWALKS_OBJ) \
+		$(FIRMWARE_OBJ) $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o \
+		$(OBJ)/lib/simfs.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^ -lm
+
+check-tag-walks: $(BUILD)/test_tag_walks
+	@rm -rf $(TAGWALKS_RUN)
+	@$(PYTHON) -I -B $(TESTS)/metadata/make_tag_walks.py \
+		$(TESTS)/codecs/fixtures $(TAGWALKS_RUN)
+	@$(BUILD)/test_tag_walks $(TAGWALKS_RUN) $(TAGWALKS_RUN)/read.txt; \
+	status=$$?; \
+	diff -u $(TESTS)/metadata/tag_walks_expected.txt \
+		$(TAGWALKS_RUN)/read.txt || status=1; \
+	exit $$status
 
 # Listening History's genres: apps/genres.c with the table
 # tools/genretable makes of tools/genres/genre-table.txt, against the cases

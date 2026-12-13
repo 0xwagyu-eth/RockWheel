@@ -456,9 +456,10 @@ static void read_mp4_tag_i_from_n(int fd, int *i, char** i_from_n_string, uint32
     }
 }
 
-/* *smpb is set when iTunSMPB gives the trims */
-static bool read_mp4_tags(int fd, struct mp3entry* id3,
-                          uint32_t size_left, bool *smpb)
+/* *smpb is set when iTunSMPB gives the trims. Out of line, so that its
+ * buffers aren't in each of read_mp4_container()'s frames. */
+static NO_INLINE bool read_mp4_tags(int fd, struct mp3entry* id3,
+                                    uint32_t size_left, bool *smpb)
 {
     uint32_t size;
     uint32_t type;
@@ -817,14 +818,28 @@ struct mp4_tracks {
     bool smpb_lead;
 };
 
+/* Containers in containers, the file's own atoms at depth 0: as encoders
+ * write a file, the deepest are a track's sample entries, at 6 in
+ * moov/trak/mdia/minf/stbl/stsd. Each depth is a frame of
+ * read_mp4_container() for 8 bytes of the file; a file nested deeper than
+ * this is refused. */
+#define MP4_MAX_DEPTH 12
+
 static bool read_mp4_container(int fd, struct mp3entry* id3,
-                               uint32_t size_left, struct mp4_tracks *tracks)
+                               uint32_t size_left, struct mp4_tracks *tracks,
+                               int depth)
 {
     uint32_t size    = 0;
     uint32_t type    = 0;
     uint32_t handler = 0;
     bool rc = true;
     bool done = false;
+
+    if (depth > MP4_MAX_DEPTH)
+    {
+        logf("MP4 atoms nested too deep");
+        return false;
+    }
 
     do
     {
@@ -878,7 +893,7 @@ static bool read_mp4_container(int fd, struct mp3entry* id3,
         case MP4_mdia:
         case MP4_stbl:
         case MP4_tref:
-            rc = read_mp4_container(fd, id3, size, tracks);
+            rc = read_mp4_container(fd, id3, size, tracks, depth + 1);
             size = 0;
             break;
 
@@ -887,7 +902,7 @@ static bool read_mp4_container(int fd, struct mp3entry* id3,
                 off_t pos = lseek(fd, 0, SEEK_CUR);
 
                 tracks->id = tracks->handler = 0;
-                rc = read_mp4_container(fd, id3, size, tracks);
+                rc = read_mp4_container(fd, id3, size, tracks, depth + 1);
                 if (tracks->id && tracks->count < MP4_MAX_TRACKS)
                 {
                     tracks->trak[tracks->count].id = tracks->id;
@@ -930,7 +945,7 @@ static bool read_mp4_container(int fd, struct mp3entry* id3,
         case MP4_minf:
             if (handler == MP4_soun)
             {
-                rc = read_mp4_container(fd, id3, size, tracks);
+                rc = read_mp4_container(fd, id3, size, tracks, depth + 1);
                 size = 0;
             }
             break;
@@ -943,7 +958,7 @@ static bool read_mp4_container(int fd, struct mp3entry* id3,
                 break;
             lseek(fd, 8, SEEK_CUR);
             size -= 8;
-            rc = read_mp4_container(fd, id3, size, tracks);
+            rc = read_mp4_container(fd, id3, size, tracks, depth + 1);
             size = 0;
             break;
 
@@ -1441,7 +1456,7 @@ bool get_mp4_metadata(int fd, struct mp3entry* id3)
     errno = 0;
     memset(&tracks, 0, sizeof(tracks));
 
-    if (read_mp4_container(fd, id3, ffilesize(fd), &tracks) && (errno == 0)
+    if (read_mp4_container(fd, id3, ffilesize(fd), &tracks, 0) && (errno == 0)
         && (id3->samples > 0) && (id3->frequency > 0)
         && (id3->filesize > 0))
     {
