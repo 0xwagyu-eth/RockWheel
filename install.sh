@@ -81,17 +81,28 @@ DFU_OUTCOME=""
 NO_RESUME=0
 # read_directory's error after a write (add_bootloader)
 DIR_FAIL=""
+# something was written to the iPod in this run, so that a stop no longer
+# says "Nothing was changed." (nothing_changed)
+CHANGED=0
 
 say()  { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
 die()  { printf '\nError: %s\n' "$*" >&2; exit 1; }
+# What a stop adds while this run has written nothing to the iPod: " Nothing
+# was changed.", or unchanged's words once a classic's description went in
+nothing_changed() { [ "$CHANGED" = 1 ] || printf ' %s' "$(unchanged "Nothing was changed.")"; }
 
 # the classic's own temporary folder, kept apart from --from's
 SCRATCH=""
+# Linux: the script's own folder for the iPod's music volume, where mount(8)
+# mounts it without udisks (user_mount_linux); let go of at exit
+OWN_MOUNT=""
 
 cleanup() {
     if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
     if [ -n "$SCRATCH" ]; then rm -rf "$SCRATCH"; fi
+    # the script's own mount of the iPod's music volume (user_mount_linux)
+    if [ -n "$OWN_MOUNT" ]; then own_mount_gone; fi
 }
 trap cleanup EXIT
 
@@ -424,6 +435,7 @@ convert_to_fat32() {
     would "write a new partition table to /dev/$DISK" && return
     diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 \
         || die "Couldn't unmount the iPod. Close Finder windows and apps using it, then run this again."
+    CHANGED=1
     printf 'y\n' | sudo "$PATCHER" "/dev/$DISK" --convert >/dev/null 2>&1 \
         || die "Writing the partition table failed."
     # ipodpatcher answers 0 even when it wrote nothing, and a Mac-formatted
@@ -468,6 +480,7 @@ format_data() {
     step "Formatting the music partition as FAT32"
     would "run: newfs_msdos -F 32 -c $cluster -r $reserved -a $fat -v IPOD /dev/r$part" && return
     diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1
+    CHANGED=1
     sudo newfs_msdos -F 32 -c "$cluster" -r "$reserved" -a "$fat" -v IPOD "/dev/r$part" >/dev/null \
         || die "Formatting failed."
 }
@@ -481,6 +494,7 @@ add_bootloader() {
         linux) unmount_linux ;;
     esac
     # ipodpatcher answers 0 also when it couldn't write it
+    CHANGED=1
     out=$(sudo "$PATCHER" "/dev/$DISK" --add-bootloader "$FILES/$BOOTLOADER" 2>&1) \
         || { patcher_said "$out"; die "Installing the bootloader failed."; }
     [ "$OS" = linux ] && settle_linux
@@ -608,18 +622,28 @@ check_room() {
     fi
 }
 
-# The music partition's mount point, mounted first when asked to; nothing if
-# it isn't mounted. A classic's is the volume rwclassic found by its type and
-# offset: its partition 2 is Apple's firmware area when it shows its whole disk.
-music_mount() {  # [mount]
+# The music partition's mount point; nothing if it isn't mounted. A
+# classic's is the volume rwclassic found by its type and offset: its
+# partition 2 is Apple's firmware area when it shows its whole disk.
+music_mount() {
     if [ "$CLASSIC" = 1 ]; then
         printf '%s\n' "$CLASSIC_MOUNT"
         return
     fi
     case $OS in
-        mac)   [ "${1:-}" = mount ] && diskutil mount "${DISK}s2" >/dev/null 2>&1
-               disk_value MountPoint "${DISK}s2" ;;
-        linux) if [ "${1:-}" = mount ]; then mount_linux; else mount_point_linux; fi ;;
+        mac)   disk_value MountPoint "${DISK}s2" ;;
+        linux) mount_point_linux ;;
+    esac
+}
+
+# The music partition mounted if it isn't, in this shell rather than in a
+# subshell of music_mount's: on Linux it may ask for the password, and it
+# says what it did
+mount_music() {
+    [ "$CLASSIC" = 1 ] && return
+    case $OS in
+        mac)   diskutil mount "${DISK}s2" >/dev/null 2>&1 ;;
+        linux) mount_linux ;;
     esac
 }
 
@@ -632,10 +656,15 @@ ensure_room() {
     local mount=""
     if [ "$DRY_RUN" = 1 ]; then
         mount=$(music_mount)
+        if [ "$CLASSIC$OS" = 0linux ] && [ -n "$mount" ] && ! writable_mount "$mount"; then
+            say "    Would let go of the iPod's music partition, which you can't write to, and"
+            say "    mount it again for you."
+        fi
         [ -n "$mount" ] && decide_aside "$mount"
         return
     fi
-    mount=$(music_mount mount)
+    mount_music
+    mount=$(music_mount)
     [ -n "$mount" ] && [ -d "$mount" ] || die "Couldn't mount the iPod's music partition."
     decide_aside "$mount"
     check_room "$FILES/$FIRMWARE" "$mount" "$ASIDE"
@@ -647,8 +676,10 @@ copy_firmware() {
     if would "copy the files of $FIRMWARE to the iPod"; then
         return
     fi
-    mount=$(music_mount mount)
+    mount_music
+    mount=$(music_mount)
     [ -n "$mount" ] && [ -d "$mount" ] || die "Couldn't mount the iPod's music partition."
+    CHANGED=1
     # Plain Rockbox's settings and database don't carry over: its folder goes
     # aside, as the person agreed (decide_aside)
     if [ "$ASIDE" = 1 ] && [ -d "$mount/.rockbox" ]; then
@@ -981,26 +1012,108 @@ sudo_linux() {  # [what it is for]
 # The music partition's mount point, or nothing
 mount_point_linux() { findmnt -n -o TARGET --source "/dev/$(part_linux)" 2>/dev/null | head -1; }
 
-# The music partition's mount point, mounted through udisks if it isn't (the
-# desktop's own disks need no password); nothing if it can't be
-mount_linux() {
-    local m
-    m=$(mount_point_linux)
-    if [ -z "$m" ] && command -v udisksctl >/dev/null 2>&1; then
-        udisksctl mount -b "/dev/$(part_linux)" >/dev/null 2>&1
-        m=$(mount_point_linux)
-    fi
-    printf '%s\n' "$m"
+# ---- The music volume, mounted as this user (C7 item 15), one way for every
+# model: the Video's and the photo's music partition (mount_linux) and the
+# classic's FAT32 (classic_fat_mount). Only a mount this user can write is
+# used. One they can't write (root's, as a conversion run under sudo leaves
+# it) is let go of only to be made again as theirs, and the run says so.
+
+writable_mount() { [ -n "$1" ] && [ -d "$1" ] && [ -w "$1" ] && [ -x "$1" ]; }
+
+music_noun() { if [ "$CLASSIC" = 1 ]; then echo "music volume"; else echo "music partition"; fi; }
+
+# A mount this user can't write, let go of with sudo: through udisks, which
+# may have made it for root, or else umount
+let_go_linux() {  # <partition>
+    sudo udisksctl unmount -b "$1" >/dev/null 2>&1 || sudo umount "$1" 2>/dev/null
 }
 
-# Before ipodpatcher writes the firmware partition. Without udisks the music
-# partition stays mounted, since nothing could mount it again: the write
-# doesn't touch it.
+# The partition mounted as this user's: through udisks, as the desktop mounts
+# it; or, without udisks or where it refuses (polkit outside a desktop
+# session), by mount(8) on the script's own folder with this user's uid and
+# gid. A mount that appears meanwhile, as a desktop does once udisks lets go,
+# is left to the caller to judge. The folder's place is said once, unless the
+# caller says what was done ("again").
+user_mount_linux() {  # <partition> [again]
+    local what first=0
+    what=$(music_noun)
+    command -v udisksctl >/dev/null 2>&1 && udisksctl mount -b "$1" >/dev/null 2>&1 && return 0
+    [ -z "$(findmnt -n -o TARGET --source "$1" 2>/dev/null | head -1)" ] || return 0
+    classic_sudo "to mount the iPod for you" optional || return 1
+    if [ -z "$OWN_MOUNT" ]; then
+        OWN_MOUNT=$(mktemp -d "${TMPDIR:-/tmp}/rockwheel-ipod.XXXXXX") || { OWN_MOUNT=""; return 1; }
+        first=1
+    fi
+    sudo mount -t vfat -o "uid=$(id -u),gid=$(id -g),umask=022,shortname=mixed,utf8,flush,noatime" \
+        "$1" "$OWN_MOUNT" >/dev/null 2>&1 || return 1
+    if [ "$first/${2:-}" = 1/ ]; then
+        say "    RockWheel mounted the iPod's $what for you at"
+        say "    $OWN_MOUNT"
+    fi
+    return 0
+}
+
+# What was done with a mount this user couldn't write: <where it is now>
+said_remounted() {
+    say "    The iPod's $(music_noun) was mounted where you can't write to it."
+    say "    RockWheel let go of it and mounted it again for you, at"
+    say "    $1"
+}
+
+# At exit: the script's own mount let go of, so that a run that stops part way
+# leaves none behind, and its folder removed once empty (rmdir, never rm -r)
+own_mount_gone() {
+    [ -n "$OWN_MOUNT" ] || return 0
+    if [ -n "$(findmnt -n -o SOURCE --mountpoint "$OWN_MOUNT" 2>/dev/null)" ]; then
+        sync
+        if ! sudo umount "$OWN_MOUNT" 2>/dev/null; then
+            printf '\nThe iPod is still mounted. Before you unplug it, run:\n    sudo umount %s\n' \
+                "$OWN_MOUNT" >&2
+            return 0
+        fi
+    fi
+    rmdir "$OWN_MOUNT" 2>/dev/null
+}
+
+# The music partition mounted for this user (user_mount_linux) if it isn't
+# mounted, or mounted again as theirs if they can't write where it is
+mount_linux() {
+    local p m
+    p="/dev/$(part_linux)"
+    m=$(mount_point_linux)
+    writable_mount "$m" && return 0
+    if [ -z "$m" ]; then
+        user_mount_linux "$p"
+        return 0
+    fi
+    let_go_linux "$p" \
+        || die "Couldn't unmount the iPod's music partition, which you can't write to. Close windows and apps using it, then run this again.$(nothing_changed)"
+    user_mount_linux "$p" again
+    m=$(mount_point_linux)
+    writable_mount "$m" \
+        || die "RockWheel let go of the iPod's music partition, which you can't write to, and couldn't mount it again for you. Unplug the iPod, connect it again and run this again.$(nothing_changed)"
+    said_remounted "$m"
+}
+
+# A mount of the music volume let go of: the script's own by umount itself,
+# since udisks takes a mount it didn't make for root's and may ask for a
+# password; any other through udisks, or else umount
+unmount_one_linux() {  # <partition> <its mount point>
+    if [ -n "$OWN_MOUNT" ] && [ "$2" = "$OWN_MOUNT" ]; then
+        sudo umount "$OWN_MOUNT" 2>/dev/null
+        return
+    fi
+    { command -v udisksctl >/dev/null 2>&1 && udisksctl unmount -b "$1" >/dev/null 2>&1; } \
+        || sudo umount "$1" 2>/dev/null
+}
+
+# Before ipodpatcher writes the firmware partition, with or without udisks:
+# an install's copy_firmware mounts it again, an uninstall ejects the iPod
 unmount_linux() {
-    [ -n "$(mount_point_linux)" ] || return 0
-    command -v udisksctl >/dev/null 2>&1 || return 0
-    udisksctl unmount -b "/dev/$(part_linux)" >/dev/null 2>&1 \
-        || sudo umount "/dev/$(part_linux)" 2>/dev/null \
+    local m
+    m=$(mount_point_linux)
+    [ -n "$m" ] || return 0
+    unmount_one_linux "/dev/$(part_linux)" "$m" \
         || die "Couldn't unmount the iPod. Close windows and apps using it, then run this again."
 }
 
@@ -1015,18 +1128,19 @@ settle_linux() {
 }
 
 eject_ipod_linux() {
-    local p
+    local p m
     p="/dev/$(part_linux)"
     step "Ejecting"
     would "eject the iPod" && return
     sync
+    m=$(mount_point_linux)
     if command -v udisksctl >/dev/null 2>&1; then
         # unmounted, then the USB port's power off: the iPod says it's safe.
         # In a subshell that doesn't exec it: bash's own word of a crash
         # (udisksctl 2.9 on a disk without a drive) goes to its stderr too.
-        { [ -z "$(mount_point_linux)" ] || udisksctl unmount -b "$p" >/dev/null 2>&1; } \
+        { [ -z "$m" ] || unmount_one_linux "$p" "$m"; } \
             && (udisksctl power-off -b "/dev/$DISK"; exit $?) >/dev/null 2>&1 && return
-    elif { [ -z "$(mount_point_linux)" ] || sudo umount "$p" 2>/dev/null; } \
+    elif { [ -z "$m" ] || unmount_one_linux "$p" "$m"; } \
             && sudo eject "/dev/$DISK" 2>/dev/null; then
         return
     fi
@@ -1351,33 +1465,25 @@ classic_disk_ok() {
 }
 
 # find's mount is one the user can write: only then is it used (C7 item 15)
-classic_usable() {
-    [ -n "$CLASSIC_MOUNT" ] && [ -d "$CLASSIC_MOUNT" ] && [ -w "$CLASSIC_MOUNT" ] && [ -x "$CLASSIC_MOUNT" ]
-}
+classic_usable() { writable_mount "$CLASSIC_MOUNT"; }
 
-# On Linux, the classic's FAT32 mounted for the user through udisks as the
-# Video's is (mount_linux), then found again. A mount the user can't write is
-# let go of first, with sudo: rwclassic convert, run as root, has udisks mount
-# the new FAT32 for root (uid 0, under /run/media/root). The partition is
-# chosen by what it is, FAT (lsblk's FSTYPE) and starting at find's fat_offset
-# (sysfs' start, in 512-byte units), never by its number: in the whole disk's
-# view partition 2 is Apple's firmware area. 0 once the volume is usable. A
-# dry run mounts nothing and lets go of nothing: it says what it would do.
+# On Linux, the classic's FAT32 mounted for the user as the Video's is
+# (user_mount_linux), then found again. A mount the user can't write is let go
+# of first, with sudo, and only once its FAT32 is found to mount again:
+# rwclassic convert, run as root, has udisks mount the new FAT32 for root
+# (uid 0, under /run/media/root). The partition is chosen by what it is, FAT
+# (lsblk's FSTYPE) and starting at find's fat_offset (sysfs' start, in
+# 512-byte units), never by its number: in the whole disk's view partition 2
+# is Apple's firmware area. 0 once the volume is usable. A dry run mounts
+# nothing and lets go of nothing: it says what it would do.
 classic_fat_mount() {
-    local p name start dev="" n=0
+    local p name start dev="" n=0 held=""
     [ "$OS" = linux ] || return 1
     classic_usable && return 0
     if [ -n "$CLASSIC_MOUNT" ]; then
         CLASSIC_FOREIGN=1
-        dev=$(findmnt -n -o SOURCE --mountpoint "$CLASSIC_MOUNT" 2>/dev/null | head -1)
-        case "$dev" in "/dev/$DISK"[0-9]*|"/dev/${DISK}p"[0-9]*) ;; *) return 1 ;; esac
-        if would "let go of the iPod's music volume, which you can't write to"; then
-            CLASSIC_MOUNT_TRY=would
-        else
-            classic_sudo "to mount the iPod's music volume for you" optional || return 1
-            { sudo udisksctl unmount -b "$dev" >/dev/null 2>&1 || sudo umount "$dev" 2>/dev/null; } || return 1
-        fi
-        CLASSIC_MOUNT="" dev=""
+        held=$(findmnt -n -o SOURCE --mountpoint "$CLASSIC_MOUNT" 2>/dev/null | head -1)
+        case "$held" in "/dev/$DISK"[0-9]*|"/dev/${DISK}p"[0-9]*) ;; *) return 1 ;; esac
     fi
     case "$FIND_layout" in apple_fat|physical) ;; *) return 1 ;; esac
     case "$FIND_fat_offset" in ''|*[!0-9]*) return 1 ;; esac
@@ -1390,17 +1496,35 @@ classic_fat_mount() {
         dev=/dev/$name n=$((n + 1))
     done
     [ "$n" = 1 ] || return 1
+    if [ -n "$held" ]; then
+        if would "let go of the iPod's music volume, which you can't write to"; then
+            CLASSIC_MOUNT_TRY=would
+        else
+            classic_sudo "to mount the iPod's music volume for you" optional || return 1
+            let_go_linux "$held" || return 1
+        fi
+        CLASSIC_MOUNT=""
+    fi
     if would "mount the iPod's music volume for you"; then
         CLASSIC_MOUNT_TRY=would
         return 1
     fi
     CLASSIC_MOUNT_TRY=failed
-    command -v udisksctl >/dev/null 2>&1 || return 1
     # mounted by the user, or by the desktop as udisks let go
-    udisksctl mount -b "$dev" >/dev/null 2>&1
+    user_mount_linux "$dev" ${held:+again}
     classic_find
-    classic_usable || return 1
+    if ! classic_usable; then
+        if [ -n "$held" ]; then
+            say "    RockWheel let go of the iPod's music volume, which you can't write to, but"
+            say "    couldn't mount it again for you."
+        fi
+        return 1
+    fi
     CLASSIC_MOUNT_TRY=""
+    if [ -n "$held" ]; then
+        said_remounted "$CLASSIC_MOUNT"
+    fi
+    return 0
 }
 
 # A mount the user can't write is never written to, and never called missing
@@ -1590,7 +1714,7 @@ classic_eject() {  # [dfu]
                    return
                fi ;;
         linux) [ -n "$CLASSIC_MOUNT" ] && dev=$(findmnt -n -o SOURCE --mountpoint "$CLASSIC_MOUNT" 2>/dev/null | head -1)
-               if [ -z "$dev" ] || udisksctl unmount -b "$dev" >/dev/null 2>&1 || sudo umount "$dev" 2>/dev/null; then
+               if [ -z "$dev" ] || unmount_one_linux "$dev" "$CLASSIC_MOUNT"; then
                    [ "${1:-}" = dfu ] && { CLASSIC_LEFT=1; return; }
                    (udisksctl power-off -b "/dev/$DISK"; exit $?) >/dev/null 2>&1 && return
                    sudo eject "/dev/$DISK" 2>/dev/null && return
@@ -2047,6 +2171,7 @@ if [ "$UNINSTALL" = 1 ]; then
             mac)   diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 ;;
             linux) unmount_linux ;;
         esac
+        CHANGED=1
         SAID=$(sudo "$PATCHER" "/dev/$DISK" --delete-bootloader 2>&1) \
             || { patcher_said "$SAID"; die "Removing the bootloader failed."; }
         [ "$OS" = linux ] && settle_linux
