@@ -620,7 +620,7 @@ check-fw: $(BUILD)/test_fw
 WARBLE_DIR    := $(BUILD)/warble
 WARBLE        := $(WARBLE_DIR)/warble.ipodvideo
 WARBLE_CODECS := mpa aac alac flac vorbis opus wavpack adx vgm raac a52_rm nsf \
-                 cook atrac3_rm
+                 cook atrac3_rm gbs hes kss sgc ay
 WARBLE_SAN    := -fsanitize=address -fno-omit-frame-pointer
 WARBLE_MAKE   := $(MAKE) -C $(WARBLE_DIR) CC=$(HOST_CC) \
 	CPP="$(HOST_CC) -E" AR=ar RANLIB=ranlib DEBUG=-DDEBUG \

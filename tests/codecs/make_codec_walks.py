@@ -42,7 +42,11 @@ the data it was given, and the file it plays as:
   - RealMedia cook and ATRAC3: a scrambling unit cut by the end of the file,
     one of version-1 packets in a file of version 0, units longer than
     request_buffer() gives at once, and frames longer than the decoders'
-    buffers.
+    buffers;
+  - VGM: a loop and a start past the data;
+  - KSS: a load size past the file;
+  - AY: a block whose data lies past the file;
+  - NSFE: a DATA chunk shorter than a bank.
 
     make_codec_walks.py <codecs' fixtures> <out dir>
 
@@ -143,9 +147,10 @@ def adx(frames, loop=None):
     return bytes(head) + bytes(18 * frames)
 
 
-def vgm(loop):
+def vgm(loop, loop_offset=None, data_offset=0x40 - 0x34):
     """a PSG tone for 100 ms; loop: back to a PSG write before the end
-    command, the loop taking no time"""
+    command, the loop taking no time; loop_offset: the loop's offset field,
+    of a loop of no length"""
     tone = b'\x50\x8e\x50\x0f\x50\x90'
     data = tone + b'\x61' + struct.pack('<H', 4410)
     loop_at = 0x40 + len(data)
@@ -156,7 +161,9 @@ def vgm(loop):
     struct.pack_into('<I', head, 0x18, 4410)
     if loop:
         struct.pack_into('<II', head, 0x1c, loop_at - 0x1c, 1)
-    struct.pack_into('<I', head, 0x34, 0x40 - 0x34)
+    if loop_offset is not None:
+        struct.pack_into('<I', head, 0x1c, loop_offset)
+    struct.pack_into('<I', head, 0x34, data_offset)
     return bytes(head) + data
 
 
@@ -324,14 +331,43 @@ def atrac3_frame(size):
     return bytes(a ^ b for a, b in zip(half + half, key))
 
 
-def nsfe(tracks=0):
-    """NSFE of three tracks, its init and play routines returning at once,
-    in a whole bank of ROM, which the emulator reads; tracks: a playlist of
-    that many, each the first"""
+def kss(load_size, code=b'\xc9' * 256):
+    """KSSX of one track, its code in RAM at 0x4000, returning at once,
+    load_size claimed for it"""
+    head = (b'KSSX' + struct.pack('<HHHH', 0x4000, load_size, 0x4000, 0x4000)
+            + bytes([0, 0, 0x10, 0]))
+    ext = struct.pack('<IIHH', len(code), 0, 0, 0) + bytes(4)
+    return head + ext + code
+
+
+def ay(past=False):
+    """ZXAY of one track of 5 s, its code at 0x4000 returning at once; past:
+    then a block at 0x5000 whose data's offset lies past the file"""
+    def offset(at, to):
+        return struct.pack('>h', to - at)
+    # the header, the track table at 0x14, the track's data at 0x18, its
+    # stack, init and play addresses at 0x26, its blocks at 0x2c
+    blocks = 0x2c
+    code = blocks + (12 if past else 6) + 2
+    data = (b'ZXAYEMUL' + bytes(8) + bytes([0, 0]) + offset(0x12, 0x14)
+            + bytes(2) + offset(0x16, 0x18)
+            + bytes([0, 1, 2, 3]) + struct.pack('>HHH', 250, 0, 0)
+            + offset(0x22, 0x26) + offset(0x24, blocks))
+    data += struct.pack('>HHH', 0xf000, 0x4000, 0)
+    data += struct.pack('>HH', 0x4000, 256) + offset(blocks + 4, code)
+    if past:
+        data += struct.pack('>HH', 0x5000, 256) + offset(blocks + 10, 0x7000)
+    return data + bytes(2) + b'\xc9' * 256
+
+
+def nsfe(tracks=0, rom=b'\x60' * 0x8000):
+    """NSFE of three tracks, rom its ROM: by default its init and play
+    routines returning at once, in a whole bank, which the emulator reads;
+    tracks: a playlist of that many, each the first"""
     info = struct.pack('<HHHBBBB', 0x8000, 0x8000, 0x8000, 0, 0, 3, 0)
     plst = T.nsfe_chunk(b'plst', bytes(tracks)) if tracks else b''
     return (b'NSFE' + T.nsfe_chunk(b'INFO', info)
-            + T.nsfe_chunk(b'DATA', b'\x60' * 0x8000) + plst
+            + T.nsfe_chunk(b'DATA', rom) + plst
             + T.nsfe_chunk(b'NEND', b''))
 
 
@@ -368,6 +404,11 @@ def make(fixtures, out):
     # size at least
     case('loop-no-time.vgz', gzip.compress(vgm(True), 0, mtime=0), '-',
          'as plain.vgm')
+    # 4 GB on: before the data where the iPod's addresses are 32-bit
+    case('loop-past.vgm', vgm(False, loop_offset=0xffffff00), '-',
+         'as plain.vgm')
+    case('start-past.vgm', vgm(False, data_offset=0xffffff00), '-',
+         'silent')
 
     # AAC's object type 2, LC, as raac.c takes the extradata's first byte;
     # a packet of size 0 with no AAC frames
@@ -426,10 +467,18 @@ def make(fixtures, out):
                      lambda n: atrac3_frame(30000), channels=2), '-',
          'error')
 
+    case('plain.kss', kss(256), 'wait=44100:halt=1', 'plays')
+    case('load-past.kss', kss(0xffff), 'wait=44100:halt=1', 'as plain.kss')
+    case('plain.ay', ay(), 'wait=44100:halt=1', 'plays')
+    case('block-past.ay', ay(True), 'wait=44100:halt=1', 'as plain.ay')
+
     # a second of each, the codec's tracks being as long as the tag reader
     # gives
     case('plain.nsfe', nsfe(), 'wait=44100:halt=1', 'plays')
     case('long-playlist.nsfe', nsfe(65536), 'wait=44100:halt=1',
+         'as plain.nsfe')
+    # routines that run on past the end of their 16 bytes
+    case('short-data.nsfe', nsfe(rom=b'\xea' * 16), 'wait=44100:halt=1',
          'as plain.nsfe')
 
     with open(os.path.join(out, 'cases.txt'), 'w') as f:

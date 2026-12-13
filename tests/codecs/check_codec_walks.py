@@ -22,6 +22,7 @@ within a time limit, without a sanitizer's report:
 
   plays     with sound decoded;
   as <f>    with the sound <f> gave, sample for sample;
+  silent    with none;
   error     with the codec's error.
 
 What each did, a line for each, goes to <what they did> for the Makefile to
@@ -81,8 +82,10 @@ def play(warble, path, config):
         with open(out, 'rb') as f:
             data = f.read()
         # warble -f's WAV: a 0x2e-byte header, then 64-bit samples
-        channels = struct.unpack_from('<H', data, 0x16)[0]
         body = data[0x2e:]
+        if not body:
+            return 'silent', None
+        channels = struct.unpack_from('<H', data, 0x16)[0]
         frames = len(body) // (8 * channels)
         if frames == 0:
             return 'silent', None
@@ -104,8 +107,8 @@ def main():
             done[name] = digest
             out.write('%s: %s\n' % (name, what))
             out.flush()
-            if expect == 'error':
-                ok = what == 'error'
+            if expect in ('error', 'silent'):
+                ok = what == expect
             elif expect == 'as':
                 ok = digest is not None and digest == done.get(ref[0])
             else:
