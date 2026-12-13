@@ -179,6 +179,17 @@ function Test-Sums([string]$SumsName, [string[]]$Names) {
     }
 }
 
+# A -From folder's file, by the folder's checksum file when it lists the file,
+# as a release's files downloaded together do; a file the folder has no
+# checksum for is taken as it is
+function Test-FromSum([string]$SumsName, [string]$Name) {
+    if (-not $From -or -not (Test-Path -LiteralPath (Join-Path $script:Files $SumsName) -PathType Leaf)) { return }
+    $sums = Get-Sums $SumsName
+    if (-not $sums.ContainsKey($Name)) { return }
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $script:Files $Name)).Hash.ToLowerInvariant()
+    if ($sums[$Name] -ne $hash) { Die "$Name in $From doesn't match the folder's $SumsName. Nothing was changed." }
+}
+
 # ipodpatcher.exe first, which reads the iPod's model: the rest of the files
 # are that model's (Get-ModelFiles)
 function Get-Patcher {
@@ -194,6 +205,7 @@ function Get-Patcher {
         Test-Sums 'SHA256SUMS-windows' @('ipodpatcher.exe')
     }
     if (-not (Test-Path -LiteralPath (Join-Path $script:Files 'ipodpatcher.exe'))) { Die "ipodpatcher.exe is missing from $($script:Files)" }
+    Test-FromSum 'SHA256SUMS-windows' 'ipodpatcher.exe'
     $script:Patcher = Join-Path $script:Files 'ipodpatcher.exe'
 }
 
@@ -238,7 +250,9 @@ function Get-ModelFiles {
     }
     foreach ($f in @($m.Firmware, $m.Bootloader)) {
         if (-not (Test-Path -LiteralPath (Join-Path $script:Files $f))) { Die "$f is missing from $($script:Files)" }
+        Test-FromSum 'SHA256SUMS' $f
     }
+    if (Test-Path -LiteralPath (Join-Path $script:Files $m.Games)) { Test-FromSum 'SHA256SUMS-games' $m.Games }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $script:Files $m.Bootloader)).Hash.ToLowerInvariant()
     if ($hash -ne $m.BootloaderSha256) { Die "$($m.Bootloader) isn't the bootloader this installer expects." }
     # the firmware's own word on the player it is for
@@ -992,6 +1006,7 @@ function Get-RwClassic {
     }
     $script:RwClassic = Join-Path $script:Files 'rwclassic.exe'
     if (-not (Test-Path -LiteralPath $script:RwClassic)) { Die "rwclassic.exe is missing from $($script:Files)" }
+    Test-FromSum 'SHA256SUMS-windows' 'rwclassic.exe'
 }
 
 # rwclassic's key=value lines (C7), a line each, the value to its end
@@ -1469,6 +1484,7 @@ function Get-Uninstaller {
     }
     $path = Join-Path $script:Files $f
     if (-not (Test-Path -LiteralPath $path)) { Die "$f is missing from $($script:Files)" }
+    Test-FromSum 'SHA256SUMS' $f
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
     if ($hash -ne $m.UninstallerSha256) { Die "$f isn't the file this installer expects." }
 }
