@@ -7097,6 +7097,20 @@ static int8_t frame_noise = -1;
 /* frame_buf is a large frame halved (get_slide_frame()), which get_frame()
    doesn't take for the frame at its place */
 static bool frame_halved;
+
+/* Bytes of frame_raw the halved frame takes, 0 if it can't be halved there:
+   read_halved() reads a band of two or more stored rows behind it, each
+   band from the sector it starts in */
+static size_t halved_made(uint32_t width, uint32_t height)
+{
+    if (width < 2 || height < 2 || (width | height) & 1
+        || width > 2 * LCD_WIDTH || (width / 2) * (height / 2) > FRAME_MAX)
+        return 0;
+    const size_t made = ALIGN_UP((width / 2) * (height / 2) * sizeof(fb_data),
+                                 512);
+    return made + 2 * READ_ALIGN + 2 * width * sizeof(fb_data)
+           <= sizeof(frame_raw) ? made : 0;
+}
 #endif
 /* The albums found with covers of noise, for health.log: how many, and the
    first NOISE_NAMED of them by their slides, from 1, each once */
@@ -7357,9 +7371,17 @@ static bool art_place(uint8_t format, uint8_t file, uint32_t offset,
     if (format >= index_hdr.nformats || format >= ART_FORMATS)
         return false;
     const struct art_format *f = &index_hdr.formats[format];
-    /* as read_image() takes them, for an index that was damaged */
+    /* as read_image() takes them, for an index that was damaged: a cover's
+       frame, or the classic's large one that halves for the slides */
     if (f->width < 2 || f->height < 2 || f->width > LCD_WIDTH * 2
         || f->height > LCD_WIDTH * 2)
+        return false;
+    const uint32_t w = f->width, h = f->height;
+    if (!(w * h <= FRAME_MAX && w <= 2 * h && h <= 2 * w)
+#ifdef ITUNESDB_LARGE_REDUCED
+        && !(w * h > FRAME_MAX && LARGE_TAKEN(w, h) && halved_made(w, h))
+#endif
+        )
         return false;
     if ((size_t)snprintf(art->path, sizeof(art->path),
                          ARTWORK_DIR "/F%lu_%lu.ithmb",
@@ -7765,13 +7787,13 @@ static void halve_row(const fb_data *a, const fb_data *b, fb_data *out,
    by noise_of() else. NULL if a read failed. */
 static const fb_data *read_halved(const struct itunesdb_art *art)
 {
-    const int w = art->width / 2, h = art->height / 2;
-    const size_t made = ALIGN_UP(w * h * sizeof(fb_data), 512);
+    const int w = art->width / 2;
+    const size_t made = halved_made(art->width, art->height);
+    if (!made)
+        return NULL;
     const size_t row = art->width * sizeof(fb_data);
     const int band = (int)((sizeof(frame_raw) - made - 2 * READ_ALIGN) / row)
                      & ~1;
-    if (band < 2 || made > sizeof(frame_raw))
-        return NULL;
     unsigned char *raw = frame_raw + made;
     fb_data *out = (fb_data *)frame_raw;
     const int fd = open(art->path, O_RDONLY);
@@ -7822,8 +7844,7 @@ static const fb_data *get_slide_frame(struct itunesdb_art *art)
 {
     if (art->width * art->height <= FRAME_MAX)
         return get_frame(art);
-    if ((art->width | art->height) & 1
-        || (art->width / 2) * (art->height / 2) > FRAME_MAX)
+    if (!halved_made(art->width, art->height))
         return NULL;
     if (!frame_buf || frame_offset != art->offset || !frame_halved
         || strcmp(frame_path, art->path))
