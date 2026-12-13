@@ -500,20 +500,79 @@ static void line_time_add(long ms, const char *start, const char *out)
     }
 }
 
+static void times_reverse(struct timed_line *a, struct timed_line *b)
+{
+    while (a < --b)
+    {
+        const struct timed_line t = *a;
+        *a++ = *b;
+        *b = t;
+    }
+}
+
+/* Two runs in the order they are sung, [a, m) and [m, b), as one in place,
+   lines of the same time in the order they came: the longer run's middle
+   line and the place it goes in the other found, the lines between them
+   swapped round, and each side so again */
+static void times_merge(struct timed_line *a, struct timed_line *m,
+                        struct timed_line *b)
+{
+    if (a == m || m == b || m[-1].ms <= m->ms)
+        return;
+    struct timed_line *cut1, *cut2;
+    if (m - a >= b - m)
+    {
+        /* before it, the other run's sung sooner */
+        cut1 = a + (m - a) / 2;
+        cut2 = m;
+        for (int n = b - m; n > 0; )
+        {
+            const int half = n / 2;
+            if (cut2[half].ms < cut1->ms)
+            {
+                cut2 += half + 1;
+                n -= half + 1;
+            }
+            else
+                n = half;
+        }
+    }
+    else
+    {
+        /* after it, the other run's sung later */
+        cut2 = m + (b - m) / 2;
+        cut1 = a;
+        for (int n = m - a; n > 0; )
+        {
+            const int half = n / 2;
+            if (cut1[half].ms <= cut2->ms)
+            {
+                cut1 += half + 1;
+                n -= half + 1;
+            }
+            else
+                n = half;
+        }
+    }
+    times_reverse(cut1, m);
+    times_reverse(m, cut2);
+    times_reverse(cut1, cut2);
+    struct timed_line *const middle = cut1 + (cut2 - m);
+    times_merge(a, cut1, middle);
+    times_merge(middle, cut2, b);
+}
+
 /* in the order they are sung, the same line where a chorus repeats; a
-   positive offset shows the lines sooner */
+   positive offset shows the lines sooner. Runs of 1, 2, 4... merged, which
+   keeps lines of the same time in the order they came */
 static void times_sort(long offset)
 {
     for (int i = 0; i < time_count; i++)
         times[i].ms = MAX(0, times[i].ms - offset);
-    for (int i = 1; i < time_count; i++)
-    {
-        struct timed_line t = times[i];
-        int j = i;
-        for (; j > 0 && times[j - 1].ms > t.ms; j--)
-            times[j] = times[j - 1];
-        times[j] = t;
-    }
+    for (int width = 1; width < time_count; width *= 2)
+        for (int i = 0; i + width < time_count; i += 2 * width)
+            times_merge(times + i, times + i + width,
+                        times + MIN(i + 2 * width, time_count));
 }
 
 /* Lyrics in LRC, two lines or more starting with a time: the lines in
