@@ -731,31 +731,37 @@ static void draw_rippled_thumb(struct screen *display, int x, int y,
                                const unsigned *thumb,
                                const struct ui_scrollbar_steps *steps)
 {
-    for (int i = 0; i < track_w; i++)
-    {
-        const int k = i * UI_SCROLLBAR_THUMB_STEPS / track_w;
-        const unsigned c = thumb[k];
-        const int r = steps ? steps->thumb[k][0] : (int)RGB_UNPACK_RED(c),
-                  g = steps ? steps->thumb[k][1] : (int)RGB_UNPACK_GREEN(c),
-                  b = steps ? steps->thumb[k][2] : (int)RGB_UNPACK_BLUE(c);
-        const int column = left ? track_w - 1 - i : i;
-        for (int row = 0; row < RIPPLE_ROWS; row++)
-        {
-            const int step = thumb_ripple[row];
-            const unsigned rippled = LCD_RGBPACK(ripple_channel(r, step),
-                                                 ripple_channel(g, step),
-                                                 ripple_channel(b, step));
-#if LCD_STRIDEFORMAT == VERTICAL_STRIDE
-            ripple_tile[column * RIPPLE_ROWS + row] = FB_SCALARPACK(rippled);
-#else
-            ripple_tile[row * RIPPLE_W + column] = FB_SCALARPACK(rippled);
-#endif
-        }
-    }
     const int stride = STRIDE(SCREEN_MAIN, RIPPLE_W, RIPPLE_ROWS);
-    for (int row = 0; row < thumb_h; row += RIPPLE_ROWS)
-        display->bitmap_part(ripple_tile, 0, 0, stride, x, y + row, track_w,
-                             MIN(RIPPLE_ROWS, thumb_h - row));
+    /* a track wider than the tile, as a skin's lyricsbar may be: the tile's
+       columns at a time */
+    for (int from = 0; from < track_w; from += RIPPLE_W)
+    {
+        const int columns = MIN(RIPPLE_W, track_w - from);
+        for (int column = 0; column < columns; column++)
+        {
+            const int i = left ? track_w - 1 - (from + column) : from + column;
+            const int k = i * UI_SCROLLBAR_THUMB_STEPS / track_w;
+            const unsigned c = thumb[k];
+            const int r = steps ? steps->thumb[k][0] : (int)RGB_UNPACK_RED(c),
+                      g = steps ? steps->thumb[k][1] : (int)RGB_UNPACK_GREEN(c),
+                      b = steps ? steps->thumb[k][2] : (int)RGB_UNPACK_BLUE(c);
+            for (int row = 0; row < RIPPLE_ROWS; row++)
+            {
+                const int step = thumb_ripple[row];
+                const unsigned rippled = LCD_RGBPACK(ripple_channel(r, step),
+                                                     ripple_channel(g, step),
+                                                     ripple_channel(b, step));
+#if LCD_STRIDEFORMAT == VERTICAL_STRIDE
+                ripple_tile[column * RIPPLE_ROWS + row] = FB_SCALARPACK(rippled);
+#else
+                ripple_tile[row * RIPPLE_W + column] = FB_SCALARPACK(rippled);
+#endif
+            }
+        }
+        for (int row = 0; row < thumb_h; row += RIPPLE_ROWS)
+            display->bitmap_part(ripple_tile, 0, 0, stride, x + from, y + row,
+                                 columns, MIN(RIPPLE_ROWS, thumb_h - row));
+    }
 }
 
 /* thumb at least square: of 13000 songs it'd be a fraction of a pixel; or,

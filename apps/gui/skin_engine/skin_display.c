@@ -1323,6 +1323,9 @@ bool skin_volume_bar_draw(int x, int y, int width, int rows, int fill)
     const int bar_x = p.x, bar_y = p.y;
     rows = MIN(rows, p.rows);
     fill = MAX(MIN(fill, width), 0);
+    /* the rows on the screen, for the loops that write the framebuffer
+       themselves, clipped as the pictures' drawing clips */
+    const int row_from = MAX(-y, 0), row_to = MIN(rows, LCD_HEIGHT - y);
 
     struct screen *display = &screens[SCREEN_MAIN];
     struct viewport *last = display->set_viewport(NULL);
@@ -1341,10 +1344,12 @@ bool skin_volume_bar_draw(int x, int y, int width, int rows, int fill)
             const int w = run[i].repeat ? 1 : run[i].width;
             if (!track)
             {
-                for (int r = 0; r < rows; r++)
-                    memcpy(FBADDR(x + dst, y + r),
-                           backdrop + (bar_y + r) * LCD_WIDTH + bar_x + src,
-                           w * sizeof(fb_data));
+                const int skip = MAX(-(x + dst), 0);
+                const int cols = MIN(w, LCD_WIDTH - (x + dst)) - skip;
+                for (int r = row_from; cols > 0 && r < row_to; r++)
+                    memcpy(FBADDR(x + dst + skip, y + r),
+                           backdrop + (bar_y + r) * LCD_WIDTH + bar_x + src
+                           + skip, cols * sizeof(fb_data));
                 continue;
             }
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
@@ -1399,11 +1404,13 @@ bool skin_volume_bar_draw(int x, int y, int width, int rows, int fill)
                turned to Classic's colour, a run of one colour at a time */
             if (accent && bm->alpha_offset == 0)
             {
-                for (int r = 0; r < rows; r++)
+                const int skip = MAX(-(x + dst), 0);
+                const int cols = MIN(w, LCD_WIDTH - (x + dst)) - skip;
+                for (int r = row_from; cols > 0 && r < row_to; r++)
                 {
-                    fb_data *px = FBADDR(x + dst, y + r);
+                    fb_data *px = FBADDR(x + dst + skip, y + r);
                     fb_data from = 0, to = 0;
-                    for (int k = 0; k < w; k++)
+                    for (int k = 0; k < cols; k++)
                     {
                         if (k == 0 || px[k] != from)
                         {

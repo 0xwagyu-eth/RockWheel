@@ -992,8 +992,9 @@ static void theme_speaker(const struct bitmap *bm, int x, int y, bool on_sel)
     const fb_data *src = (const fb_data *)bm->data;
     const unsigned corner = FB_UNPACK_SCALAR_LCD(src[0]);
     const int ground = corner == (unsigned)TRANSPARENT_COLOR ? 255 : lum_of(corner);
-    for (int r = 0; r < bm->height; r++)
-        for (int c = 0; c < bm->width; c++)
+    /* a skin's picture, of any size: clipped as bmp_part() clips it */
+    for (int r = MAX(-y, 0); r < MIN(bm->height, LCD_HEIGHT - y); r++)
+        for (int c = MAX(-x, 0); c < MIN(bm->width, LCD_WIDTH - x); c++)
         {
             const unsigned p = FB_UNPACK_SCALAR_LCD(src[r * bm->width + c]);
             if (p == (unsigned)TRANSPARENT_COLOR)
