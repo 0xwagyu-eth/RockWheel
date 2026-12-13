@@ -60,6 +60,8 @@ CLASSIC=0
 CLASSIC_MOUNT=""
 CLASSIC_SEEN=0
 CLASSIC_LEFT=0
+# find gave a mount the user can't write (C7 item 15)
+CLASSIC_FOREIGN=0
 # the last update mode's outcome; NO_RESUME after one a rerun can't mend
 DFU_OUTCOME=""
 NO_RESUME=0
@@ -1098,13 +1100,22 @@ classic_ours() {
     return 1
 }
 
-# sudo's password, asked once, saying what it is for
-classic_sudo() {  # <what for>
+# sudo's password, asked once, saying what it is for; with "optional", 1
+# rather than a stop when it isn't given
+classic_sudo() {  # <what for> [optional]
     sudo -n true 2>/dev/null && return 0
     case $OS in
         mac)   say "macOS will ask for your password, $1."
-               sudo -v || die "No permission to reach the disk. Nothing was changed." ;;
-        linux) sudo_linux "$1" ;;
+               sudo -v && return 0
+               [ "${2:-}" = optional ] && return 1
+               die "No permission to reach the disk. Nothing was changed." ;;
+        linux) if [ "${2:-}" = optional ] && [ "$(id -u)" != 0 ]; then
+                   command -v sudo >/dev/null 2>&1 || return 1
+                   say "Linux will ask for your password (sudo), $1."
+                   sudo -v
+                   return
+               fi
+               sudo_linux "$1" ;;
     esac
 }
 
@@ -1143,14 +1154,30 @@ classic_disk_ok() {
     return 1
 }
 
-# On Linux without automount, the classic's FAT32 mounted through udisks as the
-# Video's is (mount_linux), then found again. The partition is chosen by what
-# it is, FAT (lsblk's FSTYPE) and starting at find's fat_offset (sysfs' start,
-# in 512-byte units), never by its number: in the whole disk's view partition 2
-# is Apple's firmware area. 0 once the volume is mounted.
+# find's mount is one the user can write: only then is it used (C7 item 15)
+classic_usable() {
+    [ -n "$CLASSIC_MOUNT" ] && [ -d "$CLASSIC_MOUNT" ] && [ -w "$CLASSIC_MOUNT" ] && [ -x "$CLASSIC_MOUNT" ]
+}
+
+# On Linux, the classic's FAT32 mounted for the user through udisks as the
+# Video's is (mount_linux), then found again. A mount the user can't write is
+# let go of first, with sudo: rwclassic convert, run as root, has udisks mount
+# the new FAT32 for root (uid 0, under /run/media/root). The partition is
+# chosen by what it is, FAT (lsblk's FSTYPE) and starting at find's fat_offset
+# (sysfs' start, in 512-byte units), never by its number: in the whole disk's
+# view partition 2 is Apple's firmware area. 0 once the volume is usable.
 classic_fat_mount() {
     local p name start dev="" n=0
-    [ "$OS" = linux ] && [ -z "$CLASSIC_MOUNT" ] || return 1
+    [ "$OS" = linux ] || return 1
+    classic_usable && return 0
+    if [ -n "$CLASSIC_MOUNT" ]; then
+        CLASSIC_FOREIGN=1
+        dev=$(findmnt -n -o SOURCE --mountpoint "$CLASSIC_MOUNT" 2>/dev/null | head -1)
+        case "$dev" in "/dev/$DISK"[0-9]*|"/dev/${DISK}p"[0-9]*) ;; *) return 1 ;; esac
+        classic_sudo "to mount the iPod's music volume for you" optional || return 1
+        { sudo udisksctl unmount -b "$dev" >/dev/null 2>&1 || sudo umount "$dev" 2>/dev/null; } || return 1
+        CLASSIC_MOUNT="" dev=""
+    fi
     case "$FIND_layout" in apple_fat|physical) ;; *) return 1 ;; esac
     case "$FIND_fat_offset" in ''|*[!0-9]*) return 1 ;; esac
     command -v udisksctl >/dev/null 2>&1 || return 1
@@ -1163,9 +1190,18 @@ classic_fat_mount() {
         dev=/dev/$name n=$((n + 1))
     done
     [ "$n" = 1 ] || return 1
-    udisksctl mount -b "$dev" >/dev/null 2>&1 || return 1
+    # mounted by the user, or by the desktop as udisks let go
+    udisksctl mount -b "$dev" >/dev/null 2>&1
     classic_find
-    [ -n "$CLASSIC_MOUNT" ]
+    classic_usable
+}
+
+# A mount the user can't write is never written to, and never called missing
+# (C7 item 15)
+classic_need_usable() {
+    classic_usable && return 0
+    [ -z "$CLASSIC_MOUNT" ] && [ "$CLASSIC_FOREIGN" = 0 ] && return 0
+    die "RockWheel can't write to the iPod's music volume. Unplug the iPod, connect it again and run this again. Nothing was changed."
 }
 
 # Apple's description of the iPod is whole, as the firmware serves it to Finder
@@ -1193,14 +1229,22 @@ classic_describe() {  # [gate]
     local out code q
     rm -f "$SCRATCH/description"
     if [ "$OS" = linux ]; then
-        classic_sudo "to read the iPod's description from its disk"
+        if [ "${1:-}" = gate ]; then
+            classic_sudo "to read the iPod's description from its disk"
+        elif ! classic_sudo "to read the iPod's description from its disk" optional; then
+            classic_no_description
+            return 0
+        fi
         out=$(sudo "$RWCLASSIC" describe --disk "$DISK" --out "$SCRATCH/description" 2>"$SCRATCH/err")
     else
         out=$("$RWCLASSIC" describe --disk "$DISK" --out "$SCRATCH/description" 2>"$SCRATCH/err")
     fi
     code=$?
     classic_values DESC "$out"
-    [ "${1:-}" = gate ] || return 0
+    if [ "${1:-}" != gate ]; then
+        description_whole "$SCRATCH/description" || classic_no_description
+        return 0
+    fi
     # ok= comes whenever a description was read, also one describe won't write
     # as the iPod's (exit 2, C7)
     case "$code/$DESC_ok" in
@@ -1226,6 +1270,18 @@ classic_describe() {  # [gate]
     fi
     ask "$q"
     [ "$REPLY" = "yes" ] || die "Stopped. Nothing was changed."
+}
+
+# An update that read no description (C7 item 12) goes on: what Finder is given
+# until one is read, the firmware's 6.5G template where the iPod has no whole one
+classic_no_description() {
+    say ""
+    if description_whole "$CLASSIC_MOUNT/iPod_Control/Device/SysInfoExtended"; then
+        say "The iPod's description stays as it is, for $RESTORE_IN."
+    else
+        say "Until RockWheel reads this iPod's own description,"
+        say "$RESTORE_IN shows it as a 120 GB iPod classic."
+    fi
 }
 
 # The description where the firmware serves it from (C5): a whole one of this
@@ -1297,8 +1353,8 @@ classic_convert() {
                converted)  # not seen mounted within rwclassic's wait: once more, as below
                            classic_find
                            classic_fat_mount
-                           [ "$FIND_layout" = apple_fat ] && [ -n "$CLASSIC_MOUNT" ] && return 0
-                           die "The iPod is converted, but its new volume hasn't shown up. Unplug it, connect it again and run this again." ;;
+                           [ "$FIND_layout" = apple_fat ] && classic_usable && return 0
+                           die "The iPod is converted, but its new volume can't be used yet. Unplug it, connect it again and run this again." ;;
                *)          die "Converting failed after it began. Restore the iPod in $RESTORE_IN: that erases it. Then run this again." ;;
            esac ;;
         5) die "No permission to write the iPod's disk. Nothing was changed." ;;
@@ -1307,8 +1363,8 @@ classic_convert() {
     esac
     classic_find
     classic_fat_mount
-    [ "$FIND_layout" = apple_fat ] && [ -n "$CLASSIC_MOUNT" ] \
-        || die "The iPod is converted, but its new volume hasn't shown up. Unplug it, connect it again and run this again."
+    [ "$FIND_layout" = apple_fat ] && classic_usable \
+        || die "The iPod is converted, but its new volume can't be used yet. Unplug it, connect it again and run this again."
 }
 
 # Ejected, so that RockWheel or Apple's disk mode lets go of the disk. Before
@@ -1569,20 +1625,21 @@ classic_main() {
     fetch_rwclassic
     step "Looking for the iPod"
     classic_find
-    classic_fat_mount
     say "Found /dev/$DISK."
     if [ "$FIND_view" = window ]; then
         say "Model: iPod classic, in Apple's disk mode."
     else
         say "Model: iPod classic."
     fi
+    classic_fat_mount
 
-    if [ "$FOLDERS" = 1 ]; then
-        put_folders
-        return
-    fi
     if [ "$UNINSTALL" = 1 ]; then
         classic_uninstall
+        return
+    fi
+    classic_need_usable
+    if [ "$FOLDERS" = 1 ]; then
+        put_folders
         return
     fi
 
@@ -1593,7 +1650,7 @@ classic_main() {
     case "$FIND_view/$FIND_layout/$FIND_content" in
         window/mac/*|window/misplaced_fat/*|window/unfinished/*)
             erase=1 dfu=1 ;;
-        window/apple_fat/none|window/apple_fat/other_model)
+        window/apple_fat/none)
             dfu=1 ;;
         window/apple_fat/rockwheel|physical/physical/rockwheel)
             classic_ours || dfu=ask ;;
@@ -1601,12 +1658,14 @@ classic_main() {
             dfu=ask ;;
         physical/physical/rockbox)
             dfu=1 ;;
-        physical/physical/none|physical/physical/other_model)
+        physical/physical/none|physical/physical/other_model|window/apple_fat/other_model)
             classic_ours || dfu=1 ;;
-        physical/physical/no_volume)
+        window/apple_fat/no_volume|physical/physical/no_volume)
+            [ -z "$CLASSIC_MOUNT" ] \
+                || die "RockWheel can't read the iPod's music volume. Unplug the iPod, connect it again and run this again. Nothing was changed."
+            [ "$FIND_view" = window ] \
+                && die "The iPod's music volume isn't mounted. Unplug the iPod, connect it again and run this again. Nothing was changed."
             die "This iPod's music volume can't be used, and RockWheel formats it only in Apple's disk mode. Turn the iPod off (hold Play). Turn it on and at once hold Select and Play until the disk mode screen appears. Then connect it and run this again. Nothing was changed." ;;
-        window/apple_fat/no_volume)
-            die "The iPod's music volume isn't mounted. Unplug the iPod, connect it again and run this again. Nothing was changed." ;;
         *)  die "This iPod's disk isn't laid out the way Apple or RockWheel lays it out, so RockWheel leaves it alone. Restore it in $RESTORE_IN: that erases it. Then run this again. Nothing was changed." ;;
     esac
     [ "$REINSTALL" = 1 ] && dfu=1
@@ -1616,6 +1675,10 @@ classic_main() {
             say "Rockbox is on this iPod. RockWheel's bootloader can replace Rockbox's: it starts"
             say "quietly, and Hold starts Apple's software."
             q="Replace it, through the iPod's update mode, after the files? [y/N]"
+        elif [ "$FIND_bootloader_role" = replaced ] && [ "$FIND_view" = window ]; then
+            say "When RockWheel last started on this iPod, it found a bootloader that isn't its"
+            say "own. If the iPod still starts with that one, put RockWheel's in its place."
+            q="Install RockWheel's bootloader in its place, through the iPod's update mode, after the files? [y/N]"
         elif [ "$FIND_bootloader_role" = replaced ]; then
             say "This iPod starts with a bootloader that isn't RockWheel's."
             q="Install RockWheel's bootloader in its place, through the iPod's update mode, after the files? [y/N]"

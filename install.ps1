@@ -819,7 +819,8 @@ function Read-RwClassicLines([string]$Path) {
 # rwclassic.exe's runs: what each said, and its status. -Elevate runs them in one
 # command line Windows asks permission for once, one after the other, through
 # cmd.exe as Invoke-Patcher does: then only the last one's status is known.
-function Invoke-RwClassic([string[][]]$Runs, [switch]$Elevate, [string]$Why = "Windows didn't give permission to reach the iPod's disk. Nothing was changed.") {
+# With -Optional, a refused permission gives $null rather than a stop.
+function Invoke-RwClassic([string[][]]$Runs, [switch]$Elevate, [switch]$Optional, [string]$Why = "Windows didn't give permission to reach the iPod's disk. Nothing was changed.") {
     $results = New-Object System.Collections.Generic.List[object]
     $outs = New-Object System.Collections.Generic.List[string]
     $errs = New-Object System.Collections.Generic.List[string]
@@ -840,6 +841,7 @@ function Invoke-RwClassic([string[][]]$Runs, [switch]$Elevate, [string]$Why = "W
         try {
             $p = Start-Process -FilePath 'cmd.exe' -ArgumentList $line -Verb RunAs -Wait -PassThru -WindowStyle Hidden
         } catch {
+            if ($Optional) { return $null }
             Die $Why
         }
         $codes = @($null) * ($Runs.Count - 1) + @($p.ExitCode)
@@ -942,6 +944,18 @@ function Test-ClassicVersion($Result) {
     if ((Read-Host $q) -ne 'yes') { Die 'Stopped. Nothing was changed.' }
 }
 
+# An update that read no description goes on: what iTunes is given until one
+# is read, the firmware's 6.5G template where the iPod has no whole one
+function Show-NoDescription([string]$Root) {
+    Say ''
+    if ($Root -and (Test-DescriptionWhole (Get-IPodPath $Root 'iPod_Control/Device/SysInfoExtended'))) {
+        Say "The iPod's description stays as it is, for iTunes."
+    } else {
+        Say "Until RockWheel reads this iPod's own description, iTunes shows it as a 120 GB"
+        Say 'iPod classic.'
+    }
+}
+
 # The description where the firmware serves it from (C5): a whole one of this
 # iPod's, when the iPod has none, or one that isn't whole or isn't its own
 function Put-Description([string]$Root) {
@@ -1037,6 +1051,7 @@ function Eject-Classic([string]$Letter, [switch]$BeforeDfu) {
             Die "Couldn't eject the iPod. Close any File Explorer window on the iPod. $why"
         }
     }
+    # with no letter there is no volume to let go of
     if ($BeforeDfu) { $script:ClassicLeft = $true }
 }
 
@@ -1327,13 +1342,13 @@ function Invoke-Classic {
     $ours = Test-ClassicOurs $s
     $dfu = 'no'
     $has = "$($s['layout'])/$($s['content'])"
-    if ($erase -or $has -in @('apple_fat/none', 'apple_fat/other_model', 'physical/rockbox')) {
+    if ($erase -or $has -in @('apple_fat/none', 'physical/rockbox')) {
         $dfu = 'yes'
     } elseif ($has -eq 'apple_fat/rockbox') {
         $dfu = 'ask'
     } elseif ($has -in @('apple_fat/rockwheel', 'physical/rockwheel')) {
         if (-not $ours) { $dfu = 'ask' }
-    } elseif ($has -in @('physical/none', 'physical/other_model')) {
+    } elseif ($has -in @('physical/none', 'physical/other_model', 'apple_fat/other_model')) {
         if (-not $ours) { $dfu = 'yes' }
     }
     if ($Bootloader) { $dfu = 'yes' }
@@ -1343,6 +1358,10 @@ function Invoke-Classic {
             Say "Rockbox is on this iPod. RockWheel's bootloader can replace Rockbox's: it starts"
             Say "quietly, and Hold starts Apple's software."
             $q = "Replace it, through the iPod's update mode, after the files? [y/N]"
+        } elseif ($s['bootloader_role'] -eq 'replaced' -and $s['view'] -eq 'window') {
+            Say "When RockWheel last started on this iPod, it found a bootloader that isn't its"
+            Say "own. If the iPod still starts with that one, put RockWheel's in its place."
+            $q = "Install RockWheel's bootloader in its place, through the iPod's update mode, after the files? [y/N]"
         } elseif ($s['bootloader_role'] -eq 'replaced') {
             Say "This iPod starts with a bootloader that isn't RockWheel's."
             $q = "Install RockWheel's bootloader in its place, through the iPod's update mode, after the files? [y/N]"
@@ -1373,11 +1392,17 @@ function Invoke-Classic {
             $r = Invoke-RwClassic @($describe, @('plan', '--disk', $found.Disk)) -Elevate
             Test-ClassicVersion $r[0]
             $plan = $r[1]
-        } elseif ($dfu -eq 'yes' -or -not (Test-DescriptionWhole (Get-IPodPath $root 'iPod_Control/Device/SysInfoExtended'))) {
+        } elseif ($dfu -eq 'yes') {
             Say ''
             Say "Windows will ask for permission to read the iPod's description from its disk."
             $r = Invoke-RwClassic @(, $describe) -Elevate
-            if ($dfu -eq 'yes') { Test-ClassicVersion $r[0] }
+            Test-ClassicVersion $r[0]
+        } elseif (-not (Test-DescriptionWhole (Get-IPodPath $root 'iPod_Control/Device/SysInfoExtended'))) {
+            # an update goes on without it (C7 item 12)
+            Say ''
+            Say "Windows will ask for permission to read the iPod's description from its disk."
+            $null = Invoke-RwClassic @(, $describe) -Elevate -Optional
+            if (-not (Test-DescriptionWhole (Join-Path $script:Scratch 'description'))) { Show-NoDescription $root }
         }
     }
     $fresh = $false
@@ -1471,7 +1496,14 @@ function Invoke-Install {
         $classicSeen = $true
         if (Invoke-Classic) { return }
     }
-    if ($Bootloader) { Die '-Bootloader is for an iPod classic, and none is connected. Connect it, then run this again.' }
+    if ($Bootloader) {
+        if ($Drive) {
+            $named = $Drive.TrimEnd('\').ToUpperInvariant()
+            if ($named.Length -eq 1) { $named += ':' }
+            Die "-Drive $named isn't an iPod classic."
+        }
+        Die '-Bootloader is for an iPod classic, and none is connected. Connect it, then run this again.'
+    }
 
     if ($Folders) {
         Step 'Looking for the iPod'
