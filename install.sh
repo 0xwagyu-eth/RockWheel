@@ -184,6 +184,43 @@ disk_value() {  # the value of a key in diskutil's description of a disk
     diskutil info -plist "$2" 2>/dev/null | plutil -extract "$1" raw -o - - 2>/dev/null
 }
 
+# The iPod's disk as it was found, to check it again before each write
+# (same_ipod): a disk's name, disk4 or sdb, goes to the next disk that comes
+# once the iPod is gone, and a download or a question can take minutes. On
+# Linux, by the iPod's serial number and the disk's size; diskutil shows no
+# serial, so on a Mac by the disk's own name for itself and its size.
+DISK_ID=""
+disk_id() {
+    case $OS in
+        mac)   printf '%s|%s\n' "$(disk_value MediaName "$DISK")" "$(disk_value TotalSize "$DISK")" ;;
+        linux) lsblk -d -n -b -r -o SERIAL,SIZE "/dev/$DISK" 2>/dev/null | head -1 ;;
+    esac
+}
+
+# The Video's and the photo's disk, just before a write, is still the iPod
+# found at the start (the classic's path doesn't use it). A read that fails
+# or differs is taken again a second later, as a disk can be slow to answer
+# right after a write.
+same_ipod() {
+    local id what
+    [ "$CLASSIC" = 1 ] && return 0
+    [ -n "$DISK_ID" ] && [ "$(disk_id)" = "$DISK_ID" ] && return 0
+    sleep 1
+    id=$(disk_id)
+    [ -n "$DISK_ID" ] && [ "$id" = "$DISK_ID" ] && return 0
+    [ -n "$DISK_ID" ] || id=""
+    case "$id" in
+        ''|'|') case $OS in
+                    mac)   what="name and size" ;;
+                    linux) what="serial number and size" ;;
+                esac
+                what="Couldn't read the $what of /dev/$DISK, twice, to check that it is still the iPod found at the start: it may have been unplugged." ;;
+        *)      what="/dev/$DISK isn't the iPod found at the start any more." ;;
+    esac
+    [ "$CHANGED" = 1 ] && die "$what Connect the iPod again and run this again to finish."
+    die "$what Connect the iPod again and run this again. Nothing was changed."
+}
+
 find_ipod() {
     local found="" d name
     while :; do
@@ -196,7 +233,7 @@ find_ipod() {
         done
         set -- $found
         case $# in
-            1) DISK=$1; return ;;
+            1) DISK=$1; DISK_ID=$(disk_id); return ;;
             0) say "No iPod found. Connect it with its cable. On the stock firmware it should"
                say "show up in Finder; if it doesn't, enable disk use for it in Finder first."
                ask "Press Return to look again, or type q to stop:"
@@ -433,6 +470,7 @@ check_apple_firmware() {
 convert_to_fat32() {
     step "Converting the iPod to FAT32"
     would "write a new partition table to /dev/$DISK" && return
+    same_ipod
     diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 \
         || die "Couldn't unmount the iPod. Close Finder windows and apps using it, then run this again."
     CHANGED=1
@@ -479,6 +517,7 @@ format_data() {
     fat=$(( (fat + fatunit - 1) / fatunit * fatunit ))
     step "Formatting the music partition as FAT32"
     would "run: newfs_msdos -F 32 -c $cluster -r $reserved -a $fat -v IPOD /dev/r$part" && return
+    same_ipod
     diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1
     CHANGED=1
     sudo newfs_msdos -F 32 -c "$cluster" -r "$reserved" -a "$fat" -v IPOD "/dev/r$part" >/dev/null \
@@ -489,6 +528,7 @@ add_bootloader() {
     local out
     step "Installing the bootloader"
     would "add $BOOT_NAME to the firmware partition, keeping the stock firmware" && return
+    same_ipod
     case $OS in
         mac)   diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 ;;
         linux) unmount_linux ;;
@@ -676,6 +716,7 @@ copy_firmware() {
     if would "copy the files of $FIRMWARE to the iPod"; then
         return
     fi
+    same_ipod
     mount_music
     mount=$(music_mount)
     [ -n "$mount" ] && [ -d "$mount" ] || die "Couldn't mount the iPod's music partition."
@@ -839,7 +880,8 @@ copy_games() {
                 ask "Add $count games from Rockbox to Extras > Games? About $size MB. [y/N]"
                 case "$REPLY" in
                     [yY]|[yY][eE][sS]) wanted=$release ;;
-                    *)  [ -n "$mount" ] && : > "$declined"
+                    *)  same_ipod
+                        [ -n "$mount" ] && : > "$declined"
                         say "    Not added, and not asked again. To add them later, run this again"
                         say "    with --games at the end."
                         return ;;
@@ -850,6 +892,7 @@ copy_games() {
     if [ -z "$wanted" ]; then
         step "Taking the extra games off the iPod"
         would "remove the $count games of Extras > Games that came with $GAMES_ZIP" && return
+        same_ipod
         [ -n "$mount" ] || die "Couldn't find the iPod's music partition."
         remove_games "$mount" "$release $(former_names)" "" "$files"
         : > "$declined"
@@ -864,6 +907,7 @@ copy_games() {
     else
         would "copy $(commas $wanted) from $GAMES_ZIP to the iPod, and take the other games off" && return
     fi
+    same_ipod
     [ -n "$mount" ] || die "Couldn't find the iPod's music partition."
     if [ "$all" = 1 ]; then
         rm -f "$chosen"
@@ -972,7 +1016,7 @@ find_ipod_linux() {
         # shellcheck disable=SC2086 # the names, split on purpose
         set -- $found
         case $# in
-            1) DISK=$1; return ;;
+            1) DISK=$1; DISK_ID=$(disk_id); return ;;
             0) say "No iPod found. Connect it with its cable: it should show up as a disk in"
                say "your file manager."
                ask "Press Return to look again, or type q to stop:"
@@ -2167,6 +2211,7 @@ if [ "$UNINSTALL" = 1 ]; then
     ask "The iPod will start its stock firmware again. Type yes to go on:"
     [ "$REPLY" = "yes" ] || die "Stopped. Nothing was changed."
     if ! would "remove the bootloader"; then
+        same_ipod
         case $OS in
             mac)   diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 ;;
             linux) unmount_linux ;;
