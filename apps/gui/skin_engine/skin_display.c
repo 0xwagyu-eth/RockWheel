@@ -3449,18 +3449,55 @@ static void cover_in_box(const fb_data *pixels, int sw, int sh, int x, int y,
         dw = MAX(1, sw * h / sh);
     x += (w - dw) / 2;
     y += (h - dh) / 2;
+    if (dw <= 0 || dh <= 0)
+        return;
+    /* ox * sw / dw and oy * sh / dh as they step; a pixel covers one of two
+       counts across and down, each mean divided by a reciprocal of its
+       count, exact for sums under 256 times a count of up to 4096 */
+    const int qx = sw / dw, rx = sw % dw, qy = sh / dh, ry = sh % dh;
+    const int nx0 = MAX(1, qx), ny0 = MAX(1, qy);
+    const bool by_recip = (nx0 + 1) * (ny0 + 1) <= 4096;
+    uint64_t recip[2][2] = { { 0, 0 }, { 0, 0 } };
+    if (by_recip)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            const uint64_t n = (ny0 + (i >> 1)) * (nx0 + (i & 1));
+            recip[i >> 1][i & 1] = ((1ull << 32) + n - 1) / n;
+        }
+    }
+    int y0 = 0, fy = 0;
     for (int oy = 0; oy < dh; oy++)
     {
-        const int py = y + oy;
+        int next_y = y0 + qy;
+        fy += ry;
+        if (fy >= dh)
+        {
+            fy -= dh;
+            next_y++;
+        }
+        const int py = y + oy, y1 = MAX(y0 + 1, next_y);
         if (py < clip->y || py >= clip->y + clip->height || py < 0 || py >= LCD_HEIGHT)
+        {
+            y0 = next_y;
             continue;
-        const int y0 = oy * sh / dh, y1 = MAX(y0 + 1, (oy + 1) * sh / dh);
+        }
+        int x0 = 0, fx = 0;
         for (int ox = 0; ox < dw; ox++)
         {
-            const int px = x + ox;
+            int next_x = x0 + qx;
+            fx += rx;
+            if (fx >= dw)
+            {
+                fx -= dw;
+                next_x++;
+            }
+            const int px = x + ox, x1 = MAX(x0 + 1, next_x);
             if (px < clip->x || px >= clip->x + clip->width || px < 0 || px >= LCD_WIDTH)
+            {
+                x0 = next_x;
                 continue;
-            const int x0 = ox * sw / dw, x1 = MAX(x0 + 1, (ox + 1) * sw / dw);
+            }
             int r = 0, g = 0, b = 0, n = 0;
             for (int sy = y0; sy < y1; sy++)
                 for (int sx = x0; sx < x1; sx++)
@@ -3471,8 +3508,19 @@ static void cover_in_box(const fb_data *pixels, int sw, int sh, int x, int y,
                     b += RGB_UNPACK_BLUE(c);
                     n++;
                 }
-            *FBADDR(px, py) = FB_RGBPACK((r + n / 2) / n, (g + n / 2) / n, (b + n / 2) / n);
+            if (by_recip)
+            {
+                const uint64_t m = recip[y1 - y0 - ny0][x1 - x0 - nx0];
+                *FBADDR(px, py) = FB_RGBPACK((unsigned)((r + n / 2) * m >> 32),
+                                             (unsigned)((g + n / 2) * m >> 32),
+                                             (unsigned)((b + n / 2) * m >> 32));
+            }
+            else
+                *FBADDR(px, py) = FB_RGBPACK((r + n / 2) / n, (g + n / 2) / n,
+                                             (b + n / 2) / n);
+            x0 = next_x;
         }
+        y0 = next_y;
     }
 }
 #endif
