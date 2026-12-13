@@ -4982,6 +4982,25 @@ static inline pix_t smooth_faded(pix_t c, int a, bool light)
   One column of a wall at rest, smooth, beyond the rows filled there already:
   as render_column() places its rows
  */
+/* (x << 5) / d of an edge's row, x from 0 to under d: a bit of it at a time,
+   five steps without a division. d is under 2^31 / STOCK_FOCAL, so no step
+   goes past 31 bits */
+static inline unsigned edge_part(PFreal x, PFreal d)
+{
+    unsigned q = 0;
+    for (int i = 0; i < 5; i++)
+    {
+        x <<= 1;
+        q <<= 1;
+        if (x >= d)
+        {
+            x -= d;
+            q |= 1;
+        }
+    }
+    return q;
+}
+
 static void render_column_smooth(const struct slide_cols *s, PFreal xs,
                                  pix_t *col, short *up, short *down)
 {
@@ -5026,7 +5045,7 @@ static void render_column_smooth(const struct slide_cols *s, PFreal xs,
                               alpha, light);
     if (n < rows && p > 0)
     {
-        const unsigned part = (p << 5) / dy;
+        const unsigned part = edge_part(p, dy);
         const pix_t mine = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, p)),
                                         alpha, light);
         *pixel = SMOOTH_UNSPREAD(smooth_lerp(back, SMOOTH_SPREAD(mine), part));
@@ -5048,7 +5067,7 @@ static void render_column_smooth(const struct slide_cols *s, PFreal xs,
                               alpha, light);
     if (n < rows && p - half < end && p + half > end)
     {
-        const unsigned part = ((end - (p - half)) << 5) / dy;
+        const unsigned part = edge_part(end - (p - half), dy);
         const pix_t mine = smooth_faded(SMOOTH_UNSPREAD(smooth_at(a, b, fx, sh, p)),
                                         alpha, light);
         uint32_t under = back;
