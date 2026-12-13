@@ -727,12 +727,74 @@ static const char *clean(const char *text, char *buf, size_t size)
     return buf;
 }
 
-/* text broken into at most max lines of at most width, at spaces and at
-   each line feed; a word too wide for a line cut where it fits */
-static int wrap(const char *text, int font, int width, struct line *lines,
-                int max, int *widest)
+/* The words of a text, each measured once for every wrap() of it: a line
+   as wide as its words and the spaces between them. Not for a text with
+   kana in a language whose ideographs aren't Japan's, whose lines' forms
+   go by the kana in each, nor one with bytes the decoder makes a 0 of,
+   where a line's measure stops */
+#define WORDS_MAX 40
+struct words {
+    int n, space;
+    struct {
+        uint8_t at;
+        int16_t w;
+    } word[WORDS_MAX];
+};
+
+static bool words_make(const char *text, int font, struct words *words)
 {
-    int n = 0;
+    if (font_text_form((const unsigned char *)text, -1)
+        != font_text_form((const unsigned char *)"", 0))
+        return false;
+    const unsigned char *s = (const unsigned char *)text, *s_end = s + strlen(text);
+    while (s < s_end)
+    {
+        ucschar_t ch;
+        s = utf8decode(s, &ch);
+        if (!ch)
+            return false;
+    }
+    words->n = 0;
+    words->space = string_width(" ", 1, font);
+    for (const char *p = text; *p;)
+    {
+        while (*p == ' ' || *p == '\n')
+            p++;
+        const char *q = p;
+        while (*q && *q != ' ' && *q != '\n')
+            q++;
+        if (q > p)
+        {
+            if (words->n == WORDS_MAX || q - text > 255)
+                return false;
+            words->word[words->n].at = p - text;
+            words->word[words->n].w = string_width(p, q - p, font);
+            words->n++;
+        }
+        p = q;
+    }
+    return true;
+}
+
+/* the width of the word at q, up to end; *k the next of words to look at */
+static int word_width(const char *text, const char *q, const char *end,
+                      int font, const struct words *words, int *k)
+{
+    const int at = q - text;
+    while (*k < words->n && words->word[*k].at < at)
+        (*k)++;
+    if (*k < words->n && words->word[*k].at == at)
+        return words->word[*k].w;
+    return string_width(q, end - q, font); /* the rest of one cut short */
+}
+
+/* text broken into at most max lines of at most width, at spaces and at
+   each line feed; a word too wide for a line cut where it fits. By words'
+   widths, if given */
+static int wrap(const char *text, int font, int width, struct line *lines,
+                int max, int *widest, const struct words *words)
+{
+    int n = 0, k = 0;
     const char *p = text;
     while (*p && n < max)
     {
@@ -752,7 +814,9 @@ static int wrap(const char *text, int font, int width, struct line *lines,
                 const char *word_end = q;
                 while (word_end < end && *word_end != ' ')
                     word_end++;
-                const int ww = string_width(p, word_end - p, font);
+                const int ww = !words ? string_width(p, word_end - p, font)
+                    : (q > p ? w + (q - line_end) * words->space : 0)
+                      + word_width(text, q, word_end, font, words, &k);
                 if (ww > width)
                 {
                     if (line_end == p)
@@ -786,8 +850,15 @@ static int wrap(const char *text, int font, int width, struct line *lines,
 }
 
 /* the width of the text's widest word */
-static int widest_word(const char *text, int font)
+static int widest_word(const char *text, int font, const struct words *words)
 {
+    if (words)
+    {
+        int widest = 0;
+        for (int i = 0; i < words->n; i++)
+            widest = MAX(widest, words->word[i].w);
+        return widest;
+    }
     int widest = 0;
     for (const char *p = text; *p;)
     {
@@ -818,23 +889,26 @@ static bool all_in(const struct line *lines, int n)
 static int wrap_even(const char *text, int font, struct line *lines, int max,
                      int *widest)
 {
-    int n = wrap(text, font, TEXT_W, lines, max, widest);
+    /* static, as text_buf is: off the stack of the thread that splashes */
+    static struct words words;
+    const struct words *by = words_make(text, font, &words) ? &words : NULL;
+    int n = wrap(text, font, TEXT_W, lines, max, widest, by);
     if (n < 2 || !all_in(lines, n))
         return n;
-    int lo = widest_word(text, font), hi = *widest;
+    int lo = widest_word(text, font, by), hi = *widest;
     if (lo >= hi)
         return n;
     while (lo < hi)
     {
         const int mid = (lo + hi) / 2;
         int w = 0;
-        if (wrap(text, font, mid, lines, max, &w) == n && all_in(lines, n))
+        if (wrap(text, font, mid, lines, max, &w, by) == n && all_in(lines, n))
             hi = w;
         else
             lo = mid + 1;
     }
     *widest = 0;
-    return wrap(text, font, hi, lines, max, widest);
+    return wrap(text, font, hi, lines, max, widest, by);
 }
 
 static int line_pitch(int font)
@@ -1002,7 +1076,7 @@ static bool key_text(struct key_text *k, const char *label, const char *hint,
         if (strlcpy(k->hint, hint, sizeof(k->hint)) >= sizeof(k->hint))
             return false;
         k->n = wrap(k->hint, small, room, k->lines, rows == HINTS_TWO ? 2 : 1,
-                    &widest);
+                    &widest, NULL);
         if (k->n > 0 && !all_in(k->lines, k->n))
             return false;
     }
@@ -1015,7 +1089,7 @@ static bool key_text(struct key_text *k, const char *label, const char *hint,
     {
         strlcpy(k->hint, timed, sizeof(k->hint));
         widest = 0;
-        k->n = wrap(k->hint, small, room, k->lines, 2, &widest);
+        k->n = wrap(k->hint, small, room, k->lines, 2, &widest, NULL);
     }
     else
         snprintf(k->label, sizeof(k->label), "%s (%d)", label, seconds);
