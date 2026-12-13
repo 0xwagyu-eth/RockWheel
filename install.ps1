@@ -272,6 +272,46 @@ function Get-IPodVolume($Disk) {
     return $null
 }
 
+# The iPod's disk as it was found, to check it again before each elevated run
+# of ipodpatcher (Test-SameIPod): Windows gives a disk's number to the next
+# disk that comes once the iPod is gone, and a download or a question can take
+# minutes. By its Plug and Play ID, which names the USB device by its own
+# serial number (an iPod's FireWire GUID), the serial number the disk reports
+# and its size; '' when it has no ID.
+$script:DiskId = ''
+function Get-DiskId($Disk) {
+    if (-not $Disk -or -not $Disk.PNPDeviceID) { return '' }
+    return "$($Disk.PNPDeviceID)|$($Disk.SerialNumber)|$($Disk.Size)"
+}
+
+function Read-DiskId([int]$DiskNumber) {
+    try {
+        $d = @(Get-CimInstance Win32_DiskDrive -Filter "Index=$DiskNumber" -ErrorAction Stop)
+    } catch {
+        return ''
+    }
+    if ($d.Count -ne 1) { return '' }
+    return Get-DiskId $d[0]
+}
+
+# The disk is still the iPod found at the start. A read that fails or differs
+# is taken again a second later, as a disk can be slow to answer right after a
+# write. Checked before each elevated run of ipodpatcher (Invoke-Patcher); a
+# write to the disk and the reads that check it share a run's last one, so a
+# stop here comes before anything was changed.
+function Test-SameIPod([int]$DiskNumber) {
+    $id = ''
+    for ($try = 0; $try -lt 2; $try++) {
+        if ($try) { Start-Sleep -Seconds 1 }
+        $id = Read-DiskId $DiskNumber
+        if ($script:DiskId -and $id -eq $script:DiskId) { return }
+    }
+    if (-not $script:DiskId -or -not $id) {
+        Die "Couldn't read the serial number and size of PhysicalDrive$DiskNumber, twice, to check that it is still the iPod found at the start: it may have been unplugged. Connect the iPod again and run this again. Nothing was changed."
+    }
+    Die "PhysicalDrive$DiskNumber isn't the iPod found at the start any more. Connect the iPod again and run this again. Nothing was changed."
+}
+
 function Find-IPod {
     while ($true) {
         $disks = @(Get-CimInstance Win32_DiskDrive | Where-Object {
@@ -283,7 +323,10 @@ function Find-IPod {
             $disks = @($disks | Where-Object { (Get-IPodVolume $_) -eq $letter })
             if ($disks.Count -eq 0) { Die "$Drive isn't an iPod." }
         }
-        if ($disks.Count -eq 1) { return $disks[0] }
+        if ($disks.Count -eq 1) {
+            $script:DiskId = Get-DiskId $disks[0]
+            return $disks[0]
+        }
         if ($disks.Count -gt 1) {
             Die 'More than one iPod is connected. Leave only the one to install on, or give it with -Drive E:.'
         }
@@ -300,6 +343,7 @@ function Find-IPod {
 # is: ipodpatcher prints to stderr, which PowerShell 5.1 would wrap as errors,
 # and break its lines.
 function Invoke-Patcher([int]$DiskNumber, [string[][]]$Runs) {
+    Test-SameIPod $DiskNumber
     $out = Join-Path $script:Work 'ipodpatcher.txt'
     Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue
     $cmds = foreach ($run in $Runs) {
