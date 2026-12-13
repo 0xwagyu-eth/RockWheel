@@ -583,16 +583,22 @@ decide_aside() {  # <mount>
 # languages. What the archive replaces on the iPod gives its room back, so an
 # update needs far less than a first install; a plain Rockbox folder that is
 # moved aside gives none. 40 MB are kept spare for the file system's clusters
-# and the ._ files unzip writes on a Mac until they are removed.
+# and the ._ files unzip writes on a Mac until they are removed. A size that
+# can't be read stops it too: df's POSIX form keeps a long device name on the
+# volume's line, which some df builds wrap onto a line of its own.
 check_room() {
-    local zip="$1" mount="$2" moving="$3" need free have=0
+    local zip="$1" mount="$2" moving="$3" need free have=0 done
+    done=$(unchanged "Nothing has been changed on the iPod.")
+    [ "$FRESH" = 1 ] && done="Run the installer again."
     need=$(unzip -l "$zip" | tail -1 | awk '{ print int($1 / 1024) + 1 }')
+    case "$need" in ''|*[!0-9]*) die "Couldn't read the size of ${zip##*/}. $done" ;; esac
     if [ "$moving" != 1 ]; then
         have=$(unzip -Z1 "$zip" | grep -v '/$' | while IFS= read -r f; do
                    [ -f "$mount/$f" ] && stat -f %z "$mount/$f"
                done | awk '{ s += $1 } END { print int(s / 1024) }')
     fi
-    free=$(df -k "$mount" | tail -1 | awk '{ print $4 }')
+    free=$(df -Pk "$mount" 2>/dev/null | tail -1 | awk '{ print $4 }')
+    case "$free" in ''|*[!0-9]*) die "Couldn't read the iPod's free space. $done" ;; esac
     need=$((need - have + 40960))
     if [ "$free" -lt "$need" ]; then
         case $OS in
