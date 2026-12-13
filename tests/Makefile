@@ -32,6 +32,9 @@
 #                                the parsers' walks over a file's atoms
 #                                and chunks, nested or going back, with
 #                                the iPod's lseek()
+#   make -C tests check-codec-walks
+#                                the codecs' own walks, nested or going
+#                                back, through warble
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
@@ -129,7 +132,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
 	check-usblog check-usbfallback check-compilations check-genres \
-	check-genres-tags check-comments check-tag-walks clean
+	check-genres-tags check-comments check-tag-walks check-codec-walks clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -144,7 +147,7 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
-	check-comments check-tag-walks
+	check-comments check-tag-walks check-codec-walks
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -643,6 +646,21 @@ warble: $(WARBLE_DIR)/Makefile $(OBJ)/warble/libsdlstub.a
 check-codecs: warble
 	@$(PYTHON) -I -B $(TESTS)/codecs/check_codecs.py $(WARBLE) \
 		$(TESTS)/codecs/fixtures $(TESTS)/codecs/expected.txt
+
+# the codecs' own walks over a file, where the tag reader doesn't make them,
+# in codecs/make_codec_walks.py's files, through warble: what each did,
+# against codecs/codec_walks_expected.txt
+CODECWALKS_RUN := $(BUILD)/codec-walks
+check-codec-walks: warble
+	@rm -rf $(CODECWALKS_RUN)
+	@$(PYTHON) -I -B $(TESTS)/codecs/make_codec_walks.py \
+		$(TESTS)/codecs/fixtures $(CODECWALKS_RUN)
+	@$(PYTHON) -I -B $(TESTS)/codecs/check_codec_walks.py $(WARBLE) \
+		$(CODECWALKS_RUN) $(CODECWALKS_RUN)/did.txt; \
+	status=$$?; \
+	diff -u $(TESTS)/codecs/codec_walks_expected.txt \
+		$(CODECWALKS_RUN)/did.txt || status=1; \
+	exit $$status
 
 # the parsers' compilation mark, through warble, in the codecs' fixtures
 # tagged again (metadata/make_compilations.py)

@@ -1295,8 +1295,11 @@ static bool read_chunk_stbl(qtmovie_t *qtmovie, size_t chunk_len)
 }
 
 /* The rest of a minf, or of its stbl, that is not the audio: note where the
- * track's chunks lie, from its stco or co64.  Leaves the stream after it. */
-static void read_other_minf(qtmovie_t *qtmovie, size_t size_remaining)
+ * track's chunks lie, from its stco or co64.  Leaves the stream after it.
+ * A minf has one stbl: one within it is skipped, as a file nesting them
+ * would run the codec's stack out. */
+static void read_other_minf(qtmovie_t *qtmovie, size_t size_remaining,
+                            bool in_stbl)
 {
     while (size_remaining >= 8)
     {
@@ -1315,7 +1318,10 @@ static void read_other_minf(qtmovie_t *qtmovie, size_t size_remaining)
         switch (sub_chunk_id)
         {
         case MAKEFOURCC('s','t','b','l'):
-            read_other_minf(qtmovie, sub_chunk_len - 8);
+            if (in_stbl)
+                stream_skip(qtmovie->stream, sub_chunk_len - 8);
+            else
+                read_other_minf(qtmovie, sub_chunk_len - 8, true);
             break;
         case MAKEFOURCC('s','t','c','o'):
         case MAKEFOURCC('c','o','6','4'):
@@ -1364,7 +1370,7 @@ static bool read_chunk_minf(qtmovie_t *qtmovie, size_t chunk_len)
     if (header != MAKEFOURCC('s','m','h','d'))
     {
         stream_skip(qtmovie->stream, i - 8);
-        read_other_minf(qtmovie, size_remaining - i);
+        read_other_minf(qtmovie, size_remaining - i, false);
         return true;
     }
     if (i != 16)
