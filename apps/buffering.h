@@ -60,6 +60,8 @@ bool buffering_reset(char *buf, size_t buflen);
  *
  * bufopen   : Reserve space in the buffer for a given file
  * bufalloc  : Open a new handle from data that needs to be copied from memory
+ * bufalloc_in_place, buftrim: one of bufalloc()'s of the most it may need,
+ *             cut after to what it does
  * bufclose  : Close an open handle
  * bufseek   : Set handle reading index, relatively to the start of the file
  * bufadvance: Move handle reading index, relatively to current position
@@ -75,6 +77,13 @@ bool buffering_reset(char *buf, size_t buflen);
 int bufopen(const char *file, off_t offset, enum data_type type,
             void *user_data);
 int bufalloc(const void *src, size_t size, enum data_type type);
+/* As bufalloc(NULL, size, type), but none rather than one placed where a
+   smaller one wouldn't be: cut by buftrim() before another is opened, the
+   buffer is as if it had been allocated at the size cut to */
+int bufalloc_in_place(size_t size, enum data_type type);
+/* The newest handle, of bufalloc()'s, cut to its first size bytes; false if
+   it isn't that */
+bool buftrim(int handle_id, size_t size);
 bool bufclose(int handle_id);
 int bufseek(int handle_id, size_t newpos);
 int bufadvance(int handle_id, off_t offset);

@@ -2239,6 +2239,36 @@ static bool audio_load_cuesheet(struct track_info *infop,
     return true;
 }
 
+/* The chapters read once, into the most a track's take, then cut to their
+   size where that lands as the size itself would: ERR_BUFFER_FULL if it
+   can't be, for them to be measured first */
+static int audio_load_chapters_once(int fd, const struct mp3entry *track_id3)
+{
+    const int hid = bufalloc_in_place(CHAPTERS_SIZE, TYPE_CUESHEET);
+    if (hid < 0)
+        return ERR_BUFFER_FULL;
+
+    void *chapters = NULL;
+    size_t size = 0;
+    int read = 0;
+    buf_pin_handle(hid, true);
+    if (bufgetdata(hid, CHAPTERS_SIZE, &chapters) == CHAPTERS_SIZE)
+    {
+        const int slots = chapters_read_once(fd, track_id3, chapters, &size,
+                                             &read);
+        if (slots == 0 || !buftrim(hid, size))
+            read = 0;
+        else if (read < 0)
+            read = chapters_read(fd, track_id3, chapters, slots, size);
+    }
+    buf_pin_handle(hid, false);
+
+    if (read > 0)
+        return hid;
+    bufclose(hid);
+    return ERR_UNSUPPORTED_TYPE;
+}
+
 /* Read the chapters the tags told of - returns false if the buffer is full.
    A track with a cuesheet plays by that. */
 static bool audio_load_chapters(struct track_info *infop,
@@ -2254,9 +2284,13 @@ static bool audio_load_chapters(struct track_info *infop,
     int fd = infop->cuesheet_hid >= 0 ? -1 : open(track_id3->path, O_RDONLY);
 
     if (fd >= 0)
+        hid = audio_load_chapters_once(fd, track_id3);
+
+    if (fd >= 0 && hid == ERR_BUFFER_FULL)
     {
         size_t size = 0;
         int slots = chapters_measure(fd, track_id3, &size);
+        hid = ERR_UNSUPPORTED_TYPE;
 
         if (slots > 0)
             hid = bufalloc(NULL, size, TYPE_CUESHEET);
@@ -2275,9 +2309,9 @@ static bool audio_load_chapters(struct track_info *infop,
                 hid = ERR_UNSUPPORTED_TYPE;
             }
         }
-
-        close(fd);
     }
+    if (fd >= 0)
+        close(fd);
     buf_pin_handle(infop->id3_hid, false);
 
     if (hid == ERR_BUFFER_FULL)

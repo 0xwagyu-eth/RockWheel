@@ -82,6 +82,8 @@ enum handle_flags
     H_CANWRAP   = 0x1,   /* Handle data may wrap in buffer */
     H_ALLOCALL  = 0x2,   /* All data must be allocated up front */
     H_FIXEDDATA = 0x4,   /* Data is fixed in position */
+    H_INPLACE   = 0x8,   /* None rather than one moved to the buffer's start;
+                            not kept in the handle */
 };
 
 struct memory_handle {
@@ -424,6 +426,8 @@ add_handle(unsigned int flags, size_t data_size, const char *path,
      * or if the data must not but would wrap, move it to the beginning */
     if (index + handlesize > buffer_len ||
         (!(flags & H_CANWRAP) && index + len > buffer_len)) {
+        if (flags & H_INPLACE)
+            return NULL;
         index = 0;
     }
 
@@ -446,7 +450,7 @@ add_handle(unsigned int flags, size_t data_size, const char *path,
 
     h->size     = handlesize;
     h->id       = next_handle_id();
-    h->flags    = flags;
+    h->flags    = flags & ~H_INPLACE;
     h->pinned   = 0; /* Can be moved */
     h->signaled = 0; /* Data can be waited for */
     h->wanted   = 0;
@@ -1257,7 +1261,8 @@ int bufopen(const char *file, off_t offset, enum data_type type,
    requested amount of data can entirely fit in the buffer without wrapping.
    Return value is the handle id for success or <0 for failure.
 */
-int bufalloc(const void *src, size_t size, enum data_type type)
+static int alloc_handle(const void *src, size_t size, enum data_type type,
+                        unsigned int flags)
 {
     if (type == TYPE_UNKNOWN)
         return ERR_UNSUPPORTED_TYPE;
@@ -1267,7 +1272,7 @@ int bufalloc(const void *src, size_t size, enum data_type type)
     mutex_lock(&llist_mutex);
 
     size_t data;
-    struct memory_handle *h = add_handle(H_ALLOCALL, size, NULL, &data);
+    struct memory_handle *h = add_handle(flags, size, NULL, &data);
 
     if (h) {
         handle_id = h->id;
@@ -1298,6 +1303,31 @@ int bufalloc(const void *src, size_t size, enum data_type type)
 
     logf("bufalloc: new hdl %d", handle_id);
     return handle_id;
+}
+
+int bufalloc(const void *src, size_t size, enum data_type type)
+{
+    return alloc_handle(src, size, type, H_ALLOCALL);
+}
+
+int bufalloc_in_place(size_t size, enum data_type type)
+{
+    return alloc_handle(NULL, size, type, H_ALLOCALL | H_INPLACE);
+}
+
+bool buftrim(int handle_id, size_t size)
+{
+    mutex_lock(&llist_mutex);
+    struct memory_handle *h = find_handle(handle_id);
+    const bool ok = h && h == HLIST_LAST && h->fd < 0 && h->start == 0
+                    && h->pos == 0 && (off_t)size <= h->filesize;
+    if (ok) {
+        h->filesize = size;
+        h->end = size;
+        h->widx = ringbuf_add(h->data, size);
+    }
+    mutex_unlock(&llist_mutex);
+    return ok;
 }
 
 /* Close the handle. Return true for success and false for failure */
