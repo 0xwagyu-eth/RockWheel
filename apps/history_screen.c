@@ -249,7 +249,8 @@ static bool sec_read(int year, int type, int key, size_t row, struct sec *s)
     uint8_t *at = mem.buf + mem.used;
     const ssize_t got = history_cache_section(year, type, key, at,
                                               mem.size - mem.used - 4, &n);
-    if (got < 0 || (size_t)got < n * row)
+    /* n is the file's: n * row may wrap */
+    if (got < 0 || (row && n > (size_t)got / row))
         return false;
     at[got] = '\0'; /* a string cut short ends */
     mem.used += ((size_t)got + 4) & ~(size_t)3;
@@ -2612,10 +2613,15 @@ static bool load_chart(void)
                 return false;
             /* rows of the same size: a name, its first year and how many */
             const int lead = genre ? 8 : 4;
+            if (s.pool_size < (size_t)lead + 4)
+                return false;
             const int years = le16(s.e + lead + 2);
             const size_t row = lead + 4 + 4 * years;
+            if (s.n > s.pool_size / row)
+                return false;
             s.row = row;
             s.pool = (const char *)s.e + s.n * row;
+            s.pool_size -= s.n * row;
             for (uint32_t i = 0; i < s.n; i++)
             {
                 const uint8_t *e = sec_entry(&s, i);
