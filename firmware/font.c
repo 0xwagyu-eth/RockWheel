@@ -2179,8 +2179,10 @@ static int fit_glyph(struct font *pf, ucschar_t c, int form, bool dual,
     return w;
 }
 
-int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
-                   int tail, int fontnum)
+/* font_fitstring()'s; with first_overflow the start before the first that
+   doesn't fit instead, as adding a letter at a time finds it */
+static int fit_start(const unsigned char *str, size_t maxbytes, int maxwidth,
+                     int tail, int fontnum, bool first_overflow)
 {
     struct font *pf = font_get(fontnum);
     font_lock(fontnum, true);
@@ -2233,13 +2235,16 @@ int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
         /* each start that ends after this character, up to the next, is as
            wide as the text ended here */
         const bool in_jp = dual && kana;
-        if ((in_jp ? sum_jp + last_jp : sum + last) + (ended ? 0 : tail) <= maxwidth)
+        size_t end = MIN((size_t)(p - str), maxbytes);
+        while (end > at && (str[end] & 0xc0) == 0x80)
+            end--;
+        if (end > at)
         {
-            size_t end = MIN((size_t)(p - str), maxbytes);
-            while (end > at && (str[end] & 0xc0) == 0x80)
-                end--;
-            if (end > at)
+            if ((in_jp ? sum_jp + last_jp : sum + last) + (ended ? 0 : tail)
+                <= maxwidth)
                 fits = end;
+            else if (first_overflow)
+                break;
         }
         /* a longer start has these glyphs and more */
         if (!ended && (in_jp ? sum_jp : dual ? MIN(sum, sum_jp) : sum) > maxwidth)
@@ -2248,6 +2253,37 @@ int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
     font_unlock_all(locked);
     font_lock(fontnum, false);
     return fits;
+}
+
+int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
+                   int tail, int fontnum)
+{
+    return fit_start(str, maxbytes, maxwidth, tail, fontnum, false);
+}
+
+/* whether a character of the first maxbytes bytes starts a sequence that the
+   bytes after it up to maxbytes don't complete: a copy of them ended with a
+   0, decoded, takes the 0 into it and goes on past it */
+static bool utf8_incomplete(const unsigned char *str, size_t maxbytes)
+{
+    for (size_t i = 0; i < maxbytes && str[i]; i++)
+    {
+        const unsigned char c = str[i];
+        const int tail = c < 0xc2 ? 0 : c < 0xe0 ? 1 : c < 0xf0 ? 2
+                         : c < 0xf5 ? 3 : 0;
+        for (int j = 1; j <= tail; j++)
+            if (i + j >= maxbytes || (str[i + j] & 0xc0) != 0x80)
+                return true;
+    }
+    return false;
+}
+
+int font_fitcopy(const unsigned char *str, size_t maxbytes, int maxwidth,
+                 bool first_overflow, int fontnum)
+{
+    if (utf8_incomplete(str, maxbytes))
+        return -1;
+    return fit_start(str, maxbytes, maxwidth, 0, fontnum, first_overflow);
 }
 #endif /* BOOTLOADER */
 

@@ -1386,9 +1386,15 @@ static void title_wrap_make(const char *title, bool badge,
     }
     if (fits == 0)
     {
-        /* a first word wider than the line: its letters that fit */
+        /* a first word wider than the line: its letters that fit, in one
+           pass; a letter at a time off its end, each start measured, where
+           the title has an incomplete character */
         fits = copy_letters(first, text, TITLE_LINE_SIZE);
-        while (fits > 0 && text_width(first, font) > width)
+        const int found = fits > 0 ?
+            font_fitcopy((const unsigned char *)text, fits, width, false, font) : -1;
+        if (found >= 0)
+            fits = found;
+        while (found < 0 && fits > 0 && text_width(first, font) > width)
         {
             do
                 fits--;

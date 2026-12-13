@@ -1054,6 +1054,7 @@ static const struct plugin_api rockbox_api = {
     photos_panel_slides,
     get_action_busy,
     effects_follow_cover_flow,
+    font_fitcopy,
 };
 
 static int plugin_buffer_handle;

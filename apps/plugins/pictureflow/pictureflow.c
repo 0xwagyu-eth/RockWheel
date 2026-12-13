@@ -6170,13 +6170,27 @@ static void stock_head(int x, int y, int w, int h)
 }
 
 /* str as it fits in width in the current font, cut with an ellipsis */
-static const char *fit_text(const char *str, int width, char *buf, size_t size)
+static const char *fit_text(const char *str, int font, int width, char *buf,
+                            size_t size)
 {
     static const char ellipsis[] = "\xe2\x80\xa6";
     int w = rb->lcd_getstringsize(str, NULL, NULL);
     if (w <= width)
         return str;
     const int ew = rb->lcd_getstringsize(ellipsis, NULL, NULL);
+    /* the letters before the first start too wide with it, in one pass; a
+       start a letter at a time, each copied and measured, where the text has
+       an incomplete character */
+    const int found = size > sizeof(ellipsis) ?
+        rb->font_fitcopy((const unsigned char *)str,
+                         MIN(rb->strlen(str), size - sizeof(ellipsis)),
+                         width - ew, true, font) : -1;
+    if (found >= 0)
+    {
+        rb->memcpy(buf, str, found);
+        rb->memcpy(buf + found, ellipsis, sizeof(ellipsis));
+        return buf;
+    }
     size_t fits = 0, len = 0;
     while (str[len] && len + sizeof(ellipsis) < size)
     {
@@ -6247,10 +6261,11 @@ static bool stock_head_rows(int py, int *album_y, int *artist_y)
 
 /* str fitted, in the form of its ideographs whole, as the selected track's
    name scrolls whole */
-static void put_fitted(int x, int y, const char *str, int width, char *buf, size_t size)
+static void put_fitted(int x, int y, const char *str, int font, int width,
+                       char *buf, size_t size)
 {
     rb->font_set_text_form(rb->font_text_form((const unsigned char *)str, -1));
-    rb->lcd_putsxy(x, y, fit_text(str, width, buf, size));
+    rb->lcd_putsxy(x, y, fit_text(str, font, width, buf, size));
     rb->font_set_text_form(-1);
 }
 
@@ -6331,7 +6346,7 @@ static void draw_track_panel(bool loading)
     stock_head_rows(py, &album_y, &artist_y);
     rb->lcd_setfont(FONT_UI);
     if (album_idx != (int) pf_idx.album_untagged_idx)
-        put_fitted(text_x, album_y, album, text_w, buf, sizeof(buf));
+        put_fitted(text_x, album_y, album, FONT_UI, text_w, buf, sizeof(buf));
     rb->lcd_setfont(panel_small_font);
     if (plain_head)
         rb->lcd_set_foreground(rb->ui_colour(UI_COLOUR_VALUE));
@@ -6342,7 +6357,7 @@ static void draw_track_panel(bool loading)
     const int year_w = rb->lcd_getstringsize(year, NULL, NULL);
     const char *artist = get_album_artist_shown(idx);
     rb->font_set_text_form(rb->font_text_form((const unsigned char *)artist, -1));
-    artist = fit_text(artist, text_w - year_w, buf, sizeof(buf));
+    artist = fit_text(artist, panel_small_font, text_w - year_w, buf, sizeof(buf));
     const int artist_w = rb->lcd_getstringsize(artist, NULL, NULL);
     rb->lcd_putsxy(text_x, artist_y, artist);
     rb->font_set_text_form(-1);
@@ -6393,7 +6408,7 @@ static void draw_track_panel(bool loading)
         char *name = get_track_name(i);
         if (!selected)
         {
-            put_fitted(text_x, ty, name, room, buf, sizeof(buf));
+            put_fitted(text_x, ty, name, panel_font, room, buf, sizeof(buf));
             continue;
         }
         /* the chosen one scrolls when it doesn't fit, within its place */

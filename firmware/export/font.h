@@ -200,6 +200,13 @@ void font_set_text_form(int form);
    form, not measured past a 0 the decoder makes of other bytes */
 int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
                    int tail, int fontnum);
+/* The same of the starts as a copy of each, ended with a 0, measures with
+   font_getstringsize(), but -1 where the first maxbytes bytes have an
+   incomplete UTF-8 sequence, one maxbytes cuts too, whose copy's measure
+   goes on past its 0; with first_overflow the start before the first that
+   doesn't fit, as adding a letter at a time finds it */
+int font_fitcopy(const unsigned char *str, size_t maxbytes, int maxwidth,
+                 bool first_overflow, int fontnum);
 /* A number that changes whenever a font is loaded, unloaded, closed for USB
    or opened again, the UI font set or font_set_cache_only() called: while
    it stays, a font id's glyphs are drawn as they were, so what is found of
