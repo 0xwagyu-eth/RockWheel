@@ -89,6 +89,24 @@ static struct IAPContext ctx;
 static struct Platform platform;
 static long dir_opens, dir_reads, sorts;
 
+/* The queue, played here once a case sets model: a car's play makes it of
+   the songs it inserts and starts it where playlist_start() is told.
+   Otherwise there is none, and the calls that would make one fail, as the
+   lists' cases have it. */
+#define Q_SONGS 1100
+static struct {
+    bool model;
+    int amount;     /* playlist_amount() */
+    int first;      /* playlist_get_first_index() */
+    int status;     /* audio_status() */
+    int inserted;   /* by the insert under way */
+    int starts;     /* playlist_start()s */
+    int start;      /* the last one's place */
+    char song[Q_SONGS][160]; /* the paths inserted */
+    uint32_t ahead; /* the songs of a playlist's index ahead of its file */
+    uint32_t gone;  /* the one of them deleted since */
+} q;
+
 unsigned long iap_debug_timestamp(void) { return 0; }
 void yield(void) {}
 unsigned sleep(unsigned ticks) { current_tick += ticks; return 0; }
@@ -125,7 +143,7 @@ bool iap_worker_autoplay_due(void) { return false; }
 unsigned int iap_worker_session(void) { return 1; }
 bool iap_session_live(unsigned int gen) { return gen == 1; }
 
-int audio_status(void) { return 0; }
+int audio_status(void) { return q.status; }
 struct mp3entry *audio_current_track(void) { return NULL; }
 void audio_flush_and_reload_tracks(void) {}
 void audio_next_dir(void) {}
@@ -157,31 +175,53 @@ struct tm *get_time(void)
     return &tm;
 }
 
-bool lp_ahead_open(struct lp_ahead *a, const char *file) { (void)a; (void)file; return false; }
-void lp_ahead_close(struct lp_ahead *a) { (void)a; }
+/* every playlist's index ahead of its file once q.ahead is set: its songs
+   /Music/Ahead/NN.mp3, but q.gone */
+bool lp_ahead_open(struct lp_ahead *a, const char *file)
+{
+    (void)file;
+    if (!q.ahead)
+        return false;
+    a->fd = 1;
+    a->count = q.ahead;
+    a->commitid = tagcache_get_commitid();
+    return true;
+}
+
+void lp_ahead_close(struct lp_ahead *a) { a->fd = -1; }
 
 long lp_ahead_song(struct lp_ahead *a, uint32_t i)
 {
-    (void)a; (void)i;
-    return -1;
+    return i < a->count && i != q.gone ? (long)i : -1;
 }
 
 bool lp_ahead_path(struct lp_ahead *a, uint32_t i, char *buf, size_t size)
 {
-    (void)a; (void)i; (void)buf; (void)size;
-    return false;
+    if (i >= a->count || i == q.gone)
+        return false;
+    snprintf(buf, size, "/Music/Ahead/%02u.mp3", (unsigned)i);
+    return true;
 }
 
 bool mixer_switch_sink(enum pcm_sink_ids sink) { (void)sink; return true; }
 int playback_current_aa_hid(int slot) { (void)slot; return -1; }
 bool playlist_allow_dirplay(const struct playlist_info *playlist) { (void)playlist; return false; }
-int playlist_amount(void) { return 0; }
+int playlist_amount(void) { return q.amount; }
 bool playlist_check(int steps) { (void)steps; return false; }
 void playlist_check_resume(void) {}
-int playlist_create(const char *dir, const char *file) { (void)dir; (void)file; return -1; }
+
+int playlist_create(const char *dir, const char *file)
+{
+    (void)dir; (void)file;
+    if (!q.model)
+        return -1;
+    q.amount = q.inserted = 0;
+    return 0;
+}
+
 struct playlist_info *playlist_get_current(void) { return NULL; }
 int playlist_get_display_index(void) { return 0; }
-int playlist_get_first_index(const struct playlist_info *playlist) { (void)playlist; return 0; }
+int playlist_get_first_index(const struct playlist_info *playlist) { (void)playlist; return q.first; }
 
 int playlist_get_track_info(struct playlist_info *playlist, int index,
                             struct playlist_track_info *info)
@@ -195,14 +235,19 @@ int playlist_insert_context_create(struct playlist_info *playlist,
                                    int position, bool queue, bool progress)
 {
     (void)playlist; (void)context; (void)position; (void)queue; (void)progress;
-    return -1;
+    return q.model ? 0 : -1;
 }
 
 int playlist_insert_context_add(struct playlist_insert_context *context,
                                 const char *filename)
 {
-    (void)context; (void)filename;
-    return -1;
+    (void)context;
+    if (!q.model)
+        return -1;
+    if (q.inserted < Q_SONGS)
+        snprintf(q.song[q.inserted], sizeof(q.song[0]), "%s", filename);
+    q.inserted++;
+    return 0;
 }
 
 void playlist_insert_context_release(struct playlist_insert_context *context) { (void)context; }
@@ -234,10 +279,17 @@ int playlist_shuffle(int random_seed, int start_index)
 
 void playlist_start(int start_index, unsigned long elapsed, unsigned long offset)
 {
-    (void)start_index; (void)elapsed; (void)offset;
+    (void)elapsed; (void)offset;
+    q.starts++;
+    q.start = start_index;
 }
 
-void playlist_sync(struct playlist_info *playlist) { (void)playlist; }
+void playlist_sync(struct playlist_info *playlist)
+{
+    (void)playlist;
+    if (q.model)
+        q.amount = q.inserted;
+}
 int settings_save(void) { return 0; }
 
 char *skip_whitespace(char *const str)
@@ -1220,6 +1272,213 @@ static void case_playlists(void)
     CHECK(cost_since(before).reads > 0);
 }
 
+/** an accessory's numbers at their edges **/
+
+/* the 32 bits a car may send for a song of a list of n: the list's edges,
+   the int's and the wire's, 0xffffffff its "none" */
+static uint32_t edges[7];
+static void edges_of(uint32_t n)
+{
+    const uint32_t e[] = { 0, n - 1, n, 0x7fffffffu, 0x80000000u, 0xfffffffeu,
+                           0xffffffffu };
+    memcpy(edges, e, sizeof(edges));
+}
+
+/* PlayCurrentSelection of the song index: its ack's status */
+static int play_at(uint32_t index)
+{
+    const uint8_t p[4] = { index >> 24, index >> 16, index >> 8, index };
+    send(IAPLingoID_ExtendedInterface, IAPExtendedInterfaceCommandID_PlayCurrentSelection,
+         p, sizeof(p));
+    const int status = ack_of(next_reply());
+    drain();
+    return status;
+}
+
+/* the path of the song the queue has at place, "" for a place it hasn't */
+static const char *queued(int place)
+{
+    return place >= 0 && place < q.amount && place < Q_SONGS ? q.song[place] : "";
+}
+
+/* and its title */
+static const char *queued_title(int place)
+{
+    const char *path = queued(place);
+    for (int i = 0; path[0] && i < lib_songs(); i++)
+        if (!strcmp(lib_name(i, tag_filename), path))
+            return lib_name(i, tag_title);
+    return "";
+}
+
+/* A queue made for the list, of its n songs, and started at its song
+   index if it has that one, else at its first: that place, among the
+   songs */
+static long check_new_queue(uint32_t index, long n)
+{
+    const long want = index < (uint32_t)n ? (long)index : 0;
+    const int starts = q.starts;
+    CHECK_EQ(play_at(index), 0);
+    CHECK_EQ(q.starts, starts + 1);
+    CHECK_EQ(q.amount, n);
+    CHECK(q.start >= 0 && q.start < q.amount);
+    CHECK_EQ(q.start, want);
+    return want;
+}
+
+/* PlayCurrentSelection with no database: the queue as it is, of ten songs
+   whose first is at the raw place 0, then 3; stopped, then playing */
+static void play_queue_as_it_is(void)
+{
+    lib_usable = false;
+    q.amount = 10;
+    edges_of(10);
+    static const int firsts[] = { 0, 3 };
+    for (size_t f = 0; f < ARRAYLEN(firsts); f++)
+    {
+        q.first = firsts[f];
+        for (size_t i = 0; i < ARRAYLEN(edges); i++)
+        {
+            const uint32_t v = edges[i];
+            const bool in = v < 10;
+            q.status = 0;
+            int starts = q.starts;
+            CHECK_EQ(play_at(v), 0);
+            /* stopped, past the queue: from the raw place 0 */
+            CHECK_EQ(q.starts, starts + 1);
+            CHECK(q.start >= 0 && q.start < 10);
+            CHECK_EQ(q.start, in ? (long)(v + firsts[f]) % 10 : 0);
+            /* playing, past the queue: nothing moved */
+            q.status = AUDIO_STATUS_PLAY;
+            starts = q.starts;
+            CHECK_EQ(play_at(v), 0);
+            CHECK_EQ(q.starts, starts + (in ? 1 : 0));
+            if (in)
+                CHECK_EQ(q.start, (long)(v + firsts[f]) % 10);
+        }
+    }
+    q.status = 0;
+    q.first = 0;
+    lib_usable = true;
+}
+
+/* a playlist's songs, from its file, then from its index ahead of it with
+   its fifth song deleted since */
+static void play_playlist(void)
+{
+    reset();
+    const long n = list(IAPDatabaseType_Playlist);
+    const int zeta = names_index(n, "Zeta");
+    CHECK(zeta >= 0);
+    CHECK_EQ(select_record(IAPDatabaseType_Playlist, zeta), 0);
+    const long songs = count_of(IAPDatabaseType_Track);
+    CHECK_EQ(songs, 15);
+    edges_of(songs);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const long k = check_new_queue(edges[i], songs);
+        /* Zeta.m3u, the fourth file made: Album 003's */
+        char path[96];
+        snprintf(path, sizeof(path), "/Music/Album 003/01-%02ld Song 3-%ld.mp3", k + 1, k);
+        CHECK_EQ(strcmp(queued(q.start), path), 0);
+    }
+    q.ahead = 12;
+    q.gone = 4;
+    edges_of(q.ahead);
+    const uint32_t more[] = { q.gone, q.gone + 2 };
+    for (size_t i = 0; i < ARRAYLEN(edges) + ARRAYLEN(more); i++)
+    {
+        const uint32_t v = i < ARRAYLEN(edges) ? edges[i] : more[i - ARRAYLEN(edges)];
+        const int starts = q.starts;
+        CHECK_EQ(play_at(v), 0);
+        CHECK_EQ(q.starts, starts + 1);
+        CHECK_EQ(q.amount, (long)q.ahead - 1);
+        CHECK(q.start >= 0 && q.start < q.amount);
+        /* the deleted one's place is its next song's */
+        const uint32_t want = v >= q.ahead ? 0 : v == q.gone ? v + 1 : v;
+        char path[96];
+        snprintf(path, sizeof(path), "/Music/Ahead/%02u.mp3", (unsigned)want);
+        CHECK_EQ(strcmp(queued(q.start), path), 0);
+    }
+    q.ahead = 0;
+}
+
+/* an album's songs, in its order; a genre's, in the walk's */
+static void play_album_and_genre(void)
+{
+    reset();
+    const long albums = count_of(IAPDatabaseType_Album);
+    CHECK(albums > 2);
+    CHECK_EQ(select_record(IAPDatabaseType_Album, 2), 0);
+    long songs = count_of(IAPDatabaseType_Track);
+    CHECK(songs > 1);
+    CHECK_EQ(retrieve(IAPDatabaseType_Track, 0, 0xffffffffu, names_a), songs);
+    edges_of(songs);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const long want = check_new_queue(edges[i], songs);
+        CHECK_EQ(strcmp(queued_title(q.start), names_a[want]), 0);
+    }
+    reset();
+    const long genres = count_of(IAPDatabaseType_Genre);
+    CHECK_EQ(retrieve(IAPDatabaseType_Genre, 0, 10, names_a), genres);
+    CHECK_EQ(select_record(IAPDatabaseType_Genre, names_index(genres, "Genre 07")), 0);
+    songs = count_of(IAPDatabaseType_Track);
+    CHECK(songs > 1 && songs <= 1024);
+    CHECK_EQ(retrieve(IAPDatabaseType_Track, 0, 0xffffffffu, names_a), songs);
+    edges_of(songs);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const long want = check_new_queue(edges[i], songs);
+        CHECK_EQ(strcmp(queued_title(q.start), names_a[want]), 0);
+    }
+}
+
+/* all of Music's songs, from the one chosen; one past them is none */
+static void play_all_songs(void)
+{
+    reset();
+    const long songs = count_of(IAPDatabaseType_Track);
+    CHECK(songs > 128);
+    CHECK_EQ(retrieve(IAPDatabaseType_Track, 0, 0xffffffffu, names_a), songs);
+    edges_of(songs);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const uint32_t v = edges[i];
+        const uint32_t from = v == 0xffffffffu ? 0 : v;
+        const int starts = q.starts;
+        q.amount = 0; /* none queued: "none" is then Music's first */
+        const int status = play_at(v);
+        if (from >= (uint32_t)songs)
+        {
+            CHECK(status > 0);
+            CHECK_EQ(q.starts, starts);
+            continue;
+        }
+        CHECK_EQ(status, 0);
+        CHECK_EQ(q.starts, starts + 1);
+        CHECK_EQ(q.start, 0);
+        CHECK_EQ(q.amount, MIN(songs - (long)from, 128));
+        CHECK_EQ(strcmp(queued_title(0), names_a[from]), 0);
+    }
+}
+
+/* PlayCurrentSelection's song, whatever 32 bits the car sends: a song of
+   the list it is of, or none */
+static void case_play_index(void)
+{
+    check_case = "PlayCurrentSelection's index";
+    q.model = true;
+    /* past the play guard of the car's identification */
+    current_tick += 7 * HZ;
+    play_queue_as_it_is();
+    play_playlist();
+    play_album_and_genre();
+    play_all_songs();
+    q.model = false;
+    q.amount = 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = NULL;
@@ -1307,9 +1566,15 @@ int main(int argc, char **argv)
     }
     lib_kinds_ram_only = false;
     lib_ram = true;
+    lib_spread = 0;
+    /* an accessory's numbers at their edges: apart from the dump and the
+       costs too */
+    lib_make(12345, 60);
+    open_session();
+    case_play_index();
+    close_session();
     dump = kept_dump;
     costs = kept_costs;
-    lib_spread = 0;
     if (dump)
         fclose(dump);
     if (costs)

@@ -49,6 +49,7 @@
 
 #include "../usb_iap.h"
 #include "debug.h"
+#include "iap-index.h"
 #include "iap-usb.h"
 #include "libiap/constants.h"
 #include "libiap/iap.h"
@@ -1422,7 +1423,7 @@ static bool start_at(int start) {
  * that has gone meanwhile, as that pass yields, changes nothing. The queue
  * is then replaced, its inserts stopped if the car goes during them; there
  * is no copy of the old queue to put back then. */
-static bool queue_new(const char* (*add)(void* data), bool (*rewind)(void* data), void (*finish)(void), void* data, int start) {
+static bool queue_new(const char* (*add)(void* data), bool (*rewind)(void* data), void (*finish)(void), void* data, uint32_t start) {
     int songs = 0;
     while(add(data) != NULL) {
         songs += 1;
@@ -1458,7 +1459,7 @@ static bool queue_new(const char* (*add)(void* data), bool (*rewind)(void* data)
         return false;
     }
     playlist_sync(NULL);
-    return start_at(start < inserted ? start : 0);
+    return start_at(iap_new_queue_start(start, inserted));
 }
 
 #ifdef HAVE_TAGCACHE
@@ -1628,7 +1629,7 @@ static bool play_selection(struct Platform* plt, const struct IAPDBSelection* se
     if(amount <= 0 || !job_live()) {
         return false;
     }
-    if(track_index != 0xFFFFFFFFu && (int)track_index < amount) {
+    if(iap_index_in_queue(track_index, amount)) {
         playlist_start(((int)track_index + playlist_get_first_index(NULL)) % amount, 0, 0);
     } else if(audio_status() == 0) {
         playlist_start(0, 0, 0);

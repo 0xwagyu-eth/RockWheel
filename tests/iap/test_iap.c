@@ -31,6 +31,7 @@
 #include "libiap/spec/hid.h"
 #include "libiap/spec/iap.h"
 #include "libiap/spec/lingoes/general/set-internal-battery-charging-state.h"
+#include "iap-index.h"
 
 #include "../lib/check.h"
 
@@ -1854,6 +1855,26 @@ static void test_audio_attributes_ack(void) {
     iap_deinit_ctx(&ctx);
 }
 
+/* an accessory's 32 bits at the edges of a queue of ten songs, of the int's
+ * range and of the wire's, 0xFFFFFFFF its "none" */
+static const uint32_t edge_indices[] = {0, 9, 10, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFEu, 0xFFFFFFFFu};
+
+/* as an int, half of them are below zero, and none of those is a song */
+static void test_queue_index(void) {
+    check_case = "an index in the queue";
+    for(size_t i = 0; i < ARRAYLEN(edge_indices); i++) {
+        const uint32_t v  = edge_indices[i];
+        const bool     in = v < 10;
+        CHECK_EQ(iap_index_in_queue(v, 10), in);
+        CHECK_EQ(iap_new_queue_start(v, 10), in ? (int)v : 0);
+        CHECK(!iap_index_in_queue(v, 0));
+        CHECK(!iap_index_in_queue(v, -1));
+        CHECK_EQ(iap_new_queue_start(v, 0), 0);
+        CHECK_EQ(iap_index_in_queue(v, INT32_MAX), v < 0x7FFFFFFFu);
+    }
+    check_case = NULL;
+}
+
 int main(void) {
     check_time_limit(30);
     test_identify_lingoes_auth_modes();
@@ -1867,5 +1888,6 @@ int main(void) {
     test_reidentify_auth_bits_and_log();
     test_artwork_transfer_ends();
     test_audio_attributes_ack();
+    test_queue_index();
     return check_done("iap");
 }
