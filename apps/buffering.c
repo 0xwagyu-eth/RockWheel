@@ -620,11 +620,9 @@ fill_buffer     : Call buffer_handle for all handles that have data to buffer
 These functions are used by the buffering thread to manage buffer space.
 */
 
-/* How long so many bytes of a track's audio are taken to play, at least by
-   its estimated rate as above, faster as the music is (pitch and
-   timestretch, never slower than at 100%); id3 its metadata, NULL if not
-   known. Bytes after its last frame, as tags at a file's end, count too. */
-static unsigned long hold_audio_ms(size_t bytes, const struct mp3entry *id3)
+/* the estimated rate as above, in bytes a second, of a track's audio by
+   its metadata */
+static uint64_t hold_rate(const struct mp3entry *id3)
 {
     uint64_t rate = HOLD_BYTES_PER_SEC;
     if (id3)
@@ -637,12 +635,62 @@ static unsigned long hold_audio_ms(size_t bytes, const struct mp3entry *id3)
         if (average > 0)
             rate = MAX(average * HOLD_RATE_FACTOR, HOLD_MIN_BYTES_PER_SEC);
     }
+    return rate;
+}
+
+/* hold_rate() of the tracks walked last, by what it's made of: the walk
+   after each chunk goes over the same few. Under llist_mutex */
+static struct {
+    struct {
+        unsigned long filesize, length;
+        unsigned int bitrate;
+        bool known;
+        uint64_t rate;
+    } kept[4];
+    unsigned int next;
+} hold_rates;
+
+static uint64_t hold_rate_kept(const struct mp3entry *id3)
+{
+    if (!id3)
+        return HOLD_BYTES_PER_SEC;
+    for (size_t i = 0; i < ARRAYLEN(hold_rates.kept); i++)
+    {
+        if (hold_rates.kept[i].known
+            && hold_rates.kept[i].filesize == id3->filesize
+            && hold_rates.kept[i].length == id3->length
+            && hold_rates.kept[i].bitrate == id3->bitrate)
+            return hold_rates.kept[i].rate;
+    }
+    const unsigned int i = hold_rates.next++ % ARRAYLEN(hold_rates.kept);
+    hold_rates.kept[i].filesize = id3->filesize;
+    hold_rates.kept[i].length = id3->length;
+    hold_rates.kept[i].bitrate = id3->bitrate;
+    hold_rates.kept[i].known = true;
+    hold_rates.kept[i].rate = hold_rate(id3);
+    return hold_rates.kept[i].rate;
+}
+
+/* the music's speed (pitch and timestretch), PITCH_SPEED_100 for 100% */
+static uint64_t hold_speed(void)
+{
 #ifdef HAVE_PITCHCONTROL
-    const uint64_t speed = (uint64_t)sound_get_pitch() * dsp_get_timestretch()
-                           / PITCH_SPEED_100;
+    return (uint64_t)sound_get_pitch() * dsp_get_timestretch() / PITCH_SPEED_100;
+#else
+    return PITCH_SPEED_100;
+#endif
+}
+
+/* How long so many bytes of a track's audio are taken to play, at least by
+   its estimated rate, faster as the music is at speed (hold_speed(), never
+   slower than at 100%); id3 its metadata, NULL if not known. Bytes after its
+   last frame, as tags at a file's end, count too. */
+static unsigned long hold_audio_ms(size_t bytes, const struct mp3entry *id3,
+                                   uint64_t speed)
+{
+    uint64_t rate = hold_rate_kept(id3);
     if (speed > PITCH_SPEED_100)
         rate = rate * speed / PITCH_SPEED_100;
-#endif
     return (uint64_t)bytes * 1000 / rate;
 }
 
@@ -665,6 +713,7 @@ static int update_data_counters(struct data_counters *dc)
     int num = num_handles;
     struct memory_handle *m = find_handle(base_handle_id);
     bool is_useful = m == NULL;
+    uint64_t speed = 0; /* hold_speed(), read once a walk when needed */
 
     for (m = HLIST_FIRST; m; m = HLIST_NEXT(m))
     {
@@ -685,7 +734,11 @@ static int update_data_counters(struct data_counters *dc)
         {
             useful += end - pos;
             if (m->type == TYPE_PACKET_AUDIO && hold_on)
-                audio_ms += hold_audio_ms(end - pos, id3);
+            {
+                if (speed == 0)
+                    speed = hold_speed();
+                audio_ms += hold_audio_ms(end - pos, id3, speed);
+            }
         }
         /* only the metadata the filling reads next. One after a handle
            still to buffer, as a long track's next is opened while its audio
