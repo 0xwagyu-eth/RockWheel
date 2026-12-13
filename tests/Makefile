@@ -700,10 +700,11 @@ check-comments: warble
 
 # the parsers' walks over a file's atoms, chunks, objects and frames, in
 # metadata/make_tag_walks.py's files, built with the iPod's lseek()
-# (metadata/test_tag_walks.c's device_lseek()): what each file reads,
-# against metadata/tag_walks_expected.txt
+# (metadata/test_tag_walks.c's device_lseek()) and strlcpy(), whose
+# strlen() ASan sees: what each file reads, against
+# metadata/tag_walks_expected.txt
 TAGWALKS_SRC := mp4.c mp3.c id3tags.c mp3data.c metadata_common.c \
-	replaygain.c aiff.c nsf.c rm.c smaf.c asf.c wave.c
+	replaygain.c aiff.c nsf.c ay.c rm.c smaf.c asf.c wave.c
 TAGWALKS_OBJ := $(addprefix $(OBJ)/tagwalks/,$(TAGWALKS_SRC:.c=.o))
 TAGWALKS_RUN := $(BUILD)/tag-walks
 
@@ -718,8 +719,8 @@ $(OBJ)/metadata/%.o: $(TESTS)/metadata/%.c
 	@$(HOST_CC) $(CFLAGS) -Wall -MMD -c $< -o $@
 
 $(BUILD)/test_tag_walks: $(OBJ)/metadata/test_tag_walks.o $(TAGWALKS_OBJ) \
-		$(FIRMWARE_OBJ) $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o \
-		$(OBJ)/lib/simfs.o
+		$(FIRMWARE_OBJ) $(OBJ)/firmware/common/strlcpy.o \
+		$(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^ -lm
 

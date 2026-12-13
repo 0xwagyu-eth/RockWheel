@@ -53,7 +53,7 @@ const char eof_error [] = "Unexpected end of file";
 // Read n bytes from memory buffer
 static blargg_err_t in_read( void* dst, long bytes, void* data, long* offset, long size )
 {
-	if ((*offset + bytes) > size) return eof_error;
+	if (bytes < 0 || bytes > size - *offset) return eof_error;
 	
 	memcpy(dst, (char*) data + *offset, bytes);
 	*offset += bytes;
@@ -62,7 +62,7 @@ static blargg_err_t in_read( void* dst, long bytes, void* data, long* offset, lo
 
 static blargg_err_t in_skip( long bytes, long *offset, long size )
 {
-	if ((*offset + bytes) > size) return eof_error;
+	if (bytes < 0 || bytes > size - *offset) return eof_error;
 	
 	*offset += bytes;
 	return 0;
@@ -75,10 +75,11 @@ static int read_strs( void* data, long bytes, long* offset, long size,
 		const char* strs [4] )
 {
 	char* chars = (char*) data + *offset;
-	chars [bytes - 1] = 0; // in case last string doesn't have terminator
-	
 	if ( in_skip( bytes, offset, size) )
 		return -1;
+	if ( bytes == 0 )
+		return 0;
+	chars [bytes - 1] = 0; // in case last string doesn't have terminator
 
 	int count = 0, i;
 	for ( i = 0; i < bytes; i++ )
@@ -227,7 +228,7 @@ blargg_err_t Info_load( struct Nsfe_Info* this, void* data, long size, struct Ns
 				else
 				{
 					// Avoid unexpected end of file
-					if ( (offset + chunk_size) > size )
+					if ( chunk_size < 0 || chunk_size > size - offset )
 						return eof_error;
 						
 					RETURN_ERR( Rom_load( &nsf_emu->rom, (char*) data + offset, chunk_size, 0, 0, 0 ) );

@@ -24,7 +24,9 @@
  * or a walk that doesn't end (check_time_limit()) ends; what it read is
  * printed, for the Makefile to compare with what was read before, and
  * checked against cases.txt: read, refused, or read as another file is,
- * but for the places in the file ("@" lines).
+ * but for the places in the file ("@" lines). For a parser whose strings are
+ * in id3v2buf alone, the id3v1buf after it is poisoned (ASan) while it reads,
+ * so that a string kept past id3v2buf's end ends the file's process.
  *
  *     test_tag_walks <make_tag_walks.py's folder> <what they read, to write>
  */
@@ -40,6 +42,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <sanitizer/asan_interface.h>
 
 #include "metadata.h"
 #include "metadata_parsers.h"
@@ -104,11 +107,13 @@ static const struct parser {
     const char *name;
     bool (*parse)(int fd, struct mp3entry *id3);
     unsigned int afmt;
+    bool v2buf_only;    /* its strings in id3v2buf alone, not id3v1buf */
 } parsers[] = {
     { "mp4",  get_mp4_metadata,  AFMT_MP4_AAC },
     { "mp3",  get_mp3_metadata,  AFMT_MPA_L3 },
     { "aiff", get_aiff_metadata, AFMT_AIFF },
-    { "nsf",  get_nsf_metadata,  AFMT_NSF },
+    { "nsf",  get_nsf_metadata,  AFMT_NSF, true },
+    { "ay",   get_ay_metadata,   AFMT_AY, true },
     { "rm",   get_rm_metadata,   AFMT_RM_COOK },
     { "smaf", get_smaf_metadata, AFMT_SMAF },
     { "asf",  get_asf_metadata,  AFMT_WMA },
@@ -295,7 +300,10 @@ static bool read_file(const char *name, const struct parser *p, int flags,
     id3.read_all_genres = flags & METADATA_ALL_GENRES;
     id3.tracknum = -1;
 
+    if (p->v2buf_only)
+        ASAN_POISON_MEMORY_REGION(id3.id3v1buf, sizeof(id3.id3v1buf));
     const bool ok = p->parse(fd, &id3);
+    ASAN_UNPOISON_MEMORY_REGION(id3.id3v1buf, sizeof(id3.id3v1buf));
     d->len = 0;
     d->text[0] = 0;
     if (ok)

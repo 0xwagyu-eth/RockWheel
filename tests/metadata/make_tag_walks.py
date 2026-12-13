@@ -21,7 +21,10 @@ and with chapters; MP4 atoms nested as deep as the reader goes and one more,
 and 200,000 deep; for each other reader whose walk a chunk's size
 could take back, a file that does it, and its twin that doesn't; and
 Wave64 chunks of sizes that don't step on, and a RealMedia stream header
-the walk steps over from its start.
+the walk steps over from its start; and for the readers that keep their
+strings in id3v2buf, strings as long as it: an NSFE author longer than
+what is left of it, an NESM header whose text fields have no nil, and AY
+files short and long, the long one's comment running past what is read.
 
     make_tag_walks.py <codecs' fixtures> <out dir>
 
@@ -185,12 +188,47 @@ def nsfe_chunk(kind, body, size=None):
     return struct.pack('<I', len(body) if size is None else size) + kind + body
 
 
-def nsfe(extra=b''):
+def nsfe(extra=b'', auth=b'Game\0Composer\0Maker\0'):
     info = struct.pack('<HHHBBBB', 0x8000, 0x8000, 0x8003, 0, 0, 3, 0)
     return (b'NSFE' + nsfe_chunk(b'INFO', info)
             + nsfe_chunk(b'DATA', bytes(16))
-            + nsfe_chunk(b'auth', b'Game\0Composer\0Maker\0') + extra
+            + nsfe_chunk(b'auth', auth) + extra
             + nsfe_chunk(b'NEND', b''))
+
+
+# metadata.h's ID3V2_BUF_SIZE on the iPods: the room for the strings of NSF,
+# NSFE and AY
+ID3V2_BUF_SIZE = 1800
+
+
+def nesm(title, artist, copyright, fill=0):
+    """NESM: its header, the text fields of 32 bytes each, the bytes after
+    them fill, then a bank of code"""
+    def field(s):
+        return s.ljust(32, b'\0')[:32]
+    return (b'NESM\x1a' + bytes([1, 3, 1]) + struct.pack('<HHH', 0x8000,
+            0x8000, 0x8003) + field(title) + field(artist) + field(copyright)
+            + bytes([fill]) * 18 + bytes(0x1000))
+
+
+def ay(size, comment=b'Comment\0', comment_at=None):
+    """AY of one track, size bytes: its header, the track's name and data,
+    the author, then the comment, at comment_at if given"""
+    def ptr(field_at, at):
+        return struct.pack('>h', at - field_at)
+    data = bytearray(size)
+    tracks, info, name, author = 20, 24, 40, 48
+    at = comment_at if comment_at is not None else 60
+    data[0:20] = (b'ZXAYEMUL' + bytes([3, 0, 0, 0]) + ptr(12, author)
+                  + ptr(14, at) + bytes([0, 0]) + ptr(18, tracks))
+    data[tracks:tracks + 4] = ptr(tracks, name) + ptr(tracks + 2, info)
+    # its data: two words, then its length of 3000 frames (a minute)
+    data[info:info + 6] = struct.pack('>HHH', 0, 0, 3000)
+    data[name:name + 5] = b'Song\0'
+    data[author:author + 7] = b'Author\0'
+    data[at:at + len(comment)] = comment
+    assert len(data) == size
+    return bytes(data)
 
 
 # RealMedia: .RMF, PROP, an MDPR of a cook stream, CONT, DATA of ten
@@ -341,6 +379,20 @@ def make(fixtures, out):
     case('plain.nsfe', nsfe(), 'nsf', 'reads')
     case('back.nsfe', nsfe(nsfe_chunk(b'junk', b'', 0xfffffff8)), 'nsf',
          'refused')
+    # an author past what is left of id3v2buf: kept to its end, and the
+    # strings after it not read
+    case('long-author.nsfe',
+         nsfe(auth=b'Game\0' + b'C' * ID3V2_BUF_SIZE + b'\0Maker\0'), 'nsf',
+         'reads')
+    case('plain.nsf', nesm(b'Game', b'Composer', b'Maker'), 'nsf', 'reads')
+    # each text field 32 bytes with no nil, and the header's bytes after
+    # them none either: each kept as its first 31
+    case('full-fields.nsf', nesm(b'T' * 32, b'A' * 32, b'C' * 32, 0xff),
+         'nsf', 'reads')
+    case('plain.ay', ay(100), 'ay', 'reads')
+    # longer than id3v2buf, its comment running on past what is read
+    case('long.ay', ay(ID3V2_BUF_SIZE + 200, b'x' * 210,
+                       ID3V2_BUF_SIZE - 10), 'ay', 'reads')
     case('plain.rm', rm(), 'rm', 'reads')
     case('back.rm', rm(rm_object(b'JUNK', b'', 0)), 'rm', 'reads')
     case('empty-mdpr.rm', rm(EMPTY_MDPR), 'rm', 'as plain.rm')
