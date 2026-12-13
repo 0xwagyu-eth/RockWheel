@@ -1121,13 +1121,25 @@ static bool steps_by_initials(struct gui_synclist *lists, bool quick_step)
            && row_initial_drawn(lists, lists->selected_item);
 }
 
+/* A letter step as the click's callback found it within get_action(), for
+   the action gui_synclist_do_button() takes next: of a list's row and way,
+   with the list's rows as they were then */
+struct initial_found {
+    const struct gui_synclist *lists;
+    int row, dir, items, to;
+};
+static struct initial_found click_found;
+
 static void gui_list_select_by_initials(struct gui_synclist *lists, int dir,
-                                        int steps)
+                                        int steps,
+                                        const struct initial_found *found)
 {
     int row = lists->selected_item;
     while (steps-- > 0)
     {
-        const int to = initial_step(lists, row, dir);
+        const bool known = found->lists == lists && found->row == row
+                           && found->dir == dir && found->items == lists->nb_items;
+        const int to = known ? found->to : initial_step(lists, row, dir);
         if (to == row)
             break;
         row = to;
@@ -1157,7 +1169,13 @@ bool gui_synclist_keyclick_callback(int action, void* data)
                   : action == ACTION_STD_PREV || action == ACTION_STD_PREVREPEAT ? -1 : 0;
     if (dir && steps_by_initials(lists, quick_scroll_step(lists,
                                      wheel_data_speed(get_action_data()))))
-        return initial_step(lists, lists->selected_item, dir) != lists->selected_item;
+    {
+        const int row = lists->selected_item;
+        click_found = (struct initial_found){
+            lists, row, dir, lists->nb_items, initial_step(lists, row, dir)
+        };
+        return click_found.to != row;
+    }
 #endif
 
     /* Block the beep if we're at the end of the list and we're not wrapping;
@@ -1260,6 +1278,9 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
     int action = *actionptr;
     static bool pgleft_allow_cancel = false;
     bool quick_step = false;
+    /* this action's, if any: none after it */
+    const struct initial_found found = click_found;
+    click_found.lists = NULL;
 
 #ifdef HAVE_WHEEL_ACCELERATION
     /* the rows by the list's length (wheel_policy.c): a short one, as a menu,
@@ -1441,7 +1462,7 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             /*Fallthrough*/
         case ACTION_STD_PREV:
             if (by_initials)
-                gui_list_select_by_initials(lists, -1, wheel_steps);
+                gui_list_select_by_initials(lists, -1, wheel_steps, &found);
             else
                 gui_list_select_at_offset(lists, -next_item_modifier, allow_wrap);
             hint_wait(lists, was);
@@ -1458,7 +1479,7 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             /*Fallthrough*/
         case ACTION_STD_NEXT:
             if (by_initials)
-                gui_list_select_by_initials(lists, 1, wheel_steps);
+                gui_list_select_by_initials(lists, 1, wheel_steps, &found);
             else
                 gui_list_select_at_offset(lists, next_item_modifier, allow_wrap);
             hint_wait(lists, was);
