@@ -1036,9 +1036,13 @@ static void fill_on_selection(int x, int y, int w, int rows, int filled)
     {
         const unsigned ground = px(c, y - 1);
         const int track = MAX(colour_dist(px(x + w / 2, mid), ground), 1);
+        /* a distance * 100 / track by a multiply, ceil(2^32 / track): exact,
+           as both are 765 at most, their product under 2^32 / 100 */
+        const uint64_t per_track = 0xffffffffu / (unsigned)track + 1ull;
         for (int r = y; r < y + rows; r++)
         {
-            const int pct = MIN(colour_dist(px(c, r), ground) * 100 / track, 100);
+            const uint64_t n = (uint64_t)(colour_dist(px(c, r), ground) * 100);
+            const int pct = MIN((int)((n * per_track) >> 32), 100);
             *FBADDR(c, r) = FB_SCALARPACK_LCD(mix(ground, ink, pct));
         }
     }
@@ -1335,6 +1339,14 @@ static int cover(int px, int py, int w, int h, int r8)
     if ((8 * px >= r8 && 8 * (px + 1) <= w8 - r8)
         || (8 * py >= r8 && 8 * (py + 1) <= h8 - r8))
         return 16;
+    /* a radius of whole pixels: the corners', by the same points of the
+       pixel, mirrored into the top left one, which no other overlaps */
+    if (r8 > 0 && !(r8 & 7))
+    {
+        const int r = r8 / 8;
+        return line_corner_cover(r, px < r ? px : w - 1 - px,
+                                 py < r ? py : h - 1 - py);
+    }
     int n = 0;
     for (int k = 0; k < 16; k++)
     {
