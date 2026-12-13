@@ -677,6 +677,15 @@ static int tree_get_mark(int selected_item, void *data)
 #endif
 
 #ifdef HAVE_TAGCACHE
+/* the folder whose rows catalog_row() looked up last, and its hash
+   (itunesdb_path_hash_in(dir, "")), which each row's name is hashed on from;
+   On-The-Go's file's */
+static struct {
+    bool known;
+    char dir[MAX_PATH];
+    uint64_t hash, otg;
+} catalog_hashes;
+
 /* What a row of Playlists with covers has, from the table in memory, by its
    path: an entry's, or On-The-Go's. False without it; *folder for a folder
    of the catalogue, which may have none */
@@ -684,15 +693,23 @@ static bool catalog_row(int selected_item, struct lp_row_shown *row,
                         bool *folder)
 {
     *folder = false;
+    if (!catalog_hashes.known || strcmp(catalog_hashes.dir, tc.currdir))
+    {
+        catalog_hashes.known = true;
+        strmemccpy(catalog_hashes.dir, tc.currdir, sizeof(catalog_hashes.dir));
+        catalog_hashes.hash = itunesdb_path_hash_in(tc.currdir, "");
+        catalog_hashes.otg = itunesdb_path_hash(OTG_FILE);
+    }
     if (catalog_otg_row(selected_item))
-        return lp_rows_find(itunesdb_path_hash(OTG_FILE), row);
+        return lp_rows_find(catalog_hashes.otg, row);
     if (catalog_lead_row(selected_item) || tree_is_group(selected_item, NULL))
         return false;
     const struct entry *entry = get_valid_entry(__func__, &tc,
                                                 index_of(selected_item));
     *folder = entry->attr & ATTR_DIRECTORY;
     /* its path's hash without its path, on the stack the list draws on */
-    return lp_rows_find(itunesdb_path_hash_in(tc.currdir, entry->name), row);
+    return lp_rows_find(itunesdb_path_hash_name(catalog_hashes.hash,
+                                                entry->name), row);
 }
 
 /* its second line: a playlist's songs and length, a folder's playlists,
