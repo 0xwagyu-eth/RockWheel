@@ -201,9 +201,11 @@ int main(void)
           && !strchr(xml, '@'), "this iPod's GUID and serial number in it");
     vpd_summary(xml, len, summary, sizeof(summary));
     printf("%s", summary);
+    /* the covers' formats in the order a real classic gives them
+       (ipod_sysinfo_6g.h, f4ae397ab9) */
     check(strstr(summary, "whole (") && strstr(summary, "FamilyID: 11\n")
           && strstr(summary, "DBVersion: 3\n")
-          && strstr(summary, "AlbumArt formats: 1061 1055 1068 1060\n")
+          && strstr(summary, "AlbumArt formats: 1055 1068 1060 1061\n")
           && strstr(summary, "FireWireGUID: present\n")
           && !strstr(summary, "1234ABCD"), "the summary, the GUID not shown");
 

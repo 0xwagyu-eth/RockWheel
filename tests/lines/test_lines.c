@@ -214,6 +214,10 @@ static uint64_t fnv(const void *data, size_t n, uint64_t h)
 static struct { uint64_t hash; char path[MAX_PATH]; } hashed[HASHED_MAX];
 static int hashed_next;
 
+#ifdef LINES_TREE
+static void known_put(uint64_t hash, const char *path);
+#endif
+
 uint64_t itunesdb_path_hash(const char *path)
 {
     uint64_t h = 0xcbf29ce484222325ull;
@@ -226,6 +230,9 @@ uint64_t itunesdb_path_hash(const char *path)
     hashed[hashed_next].hash = h;
     snprintf(hashed[hashed_next].path, MAX_PATH, "%s", path);
     hashed_next = (hashed_next + 1) % HASHED_MAX;
+#ifdef LINES_TREE
+    known_put(h, path);
+#endif
     return h;
 }
 
@@ -238,6 +245,70 @@ long tagcache_find_entry(const char *path)
     t_str("", path);
     return idx;
 }
+
+#ifdef LINES_TREE
+/* The tree's readers look a line's song up by its path's hash (28119efe93),
+   with tagcache.c's tagcache_entry_of_hash(). There tagcache_find_entry()
+   of a path is tagcache_entry_of_hash() of its itunesdb_path_hash(), so the
+   two give the same song. Here each path itunesdb_path_hash() is given is
+   kept by its hash, and the song of a hash is tagcache_find_entry()'s above
+   of that path: the database is the stand-in's, and the trace is BASE's,
+   whose readers looked the path up. That lookup hashes the path once more
+   into hashed[]; itunesdb_moved_to() is only asked of a hash just made, so
+   it finds the same. A hash no path was hashed to, or two paths of one
+   hash, end the test: neither is among its cases. */
+struct known_path { uint64_t hash; char *path; };
+static struct known_path *known;
+static size_t known_room, known_count;
+
+static size_t known_slot(uint64_t hash)
+{
+    size_t i = (size_t)(hash ^ (hash >> 29)) & (known_room - 1);
+    while (known[i].path && known[i].hash != hash)
+        i = (i + 1) & (known_room - 1);
+    return i;
+}
+
+static void known_put(uint64_t hash, const char *path)
+{
+    if (2 * (known_count + 1) > known_room)
+    {
+        struct known_path *const old = known;
+        const size_t old_room = known_room;
+        known_room = known_room ? 2 * known_room : 4096;
+        known = calloc(known_room, sizeof(*known));
+        for (size_t i = 0; i < old_room; i++)
+            if (old[i].path)
+                known[known_slot(old[i].hash)] = old[i];
+        free(old);
+    }
+    const size_t i = known_slot(hash);
+    if (!known[i].path)
+    {
+        known[i].hash = hash;
+        known[i].path = strdup(path);
+        known_count++;
+    }
+    else if (strcmp(known[i].path, path))
+    {
+        fprintf(stderr, "test_lines: \"%s\" and \"%s\" of one hash\n",
+                known[i].path, path);
+        abort();
+    }
+}
+
+long tagcache_entry_of_hash(uint64_t hash)
+{
+    const size_t i = known_room ? known_slot(hash) : 0;
+    if (!known_room || !known[i].path)
+    {
+        fprintf(stderr, "test_lines: the song of hash %016llx looked up, "
+                "which no path was hashed to\n", (unsigned long long)hash);
+        abort();
+    }
+    return tagcache_find_entry(known[i].path);
+}
+#endif
 
 /* a sync moved "twice" to "moved", and "moved" to "now" */
 bool itunesdb_moved_to(uint64_t hash, char *buf, size_t size)
@@ -378,6 +449,49 @@ bool smart_prepare(const char *file)
 #endif
     (void)file;
     return false;
+}
+
+/* smart_playlists.c's: whether a file is one of the iPod's own smart
+   playlists of this version, by its head as open_utf8() reads it, a BOM
+   passed over: "#EXTM3U", its end ("\r\n" or "\n"), then SMART_OWN_HEAD and
+   its conditions. With out, "#EXTM3U\n" is put there first, then those.
+   The tree asks it of each index it writes (lp_index_write(), 1418ca2917),
+   for the keys of such a one's songs, as both builds do of a playlist they
+   write from its index (lp_write_file()). None of the cases' playlists
+   begins so: false for any other file, as there, out given its first line
+   alone. Its head is read by the host's functions rather than through the
+   reads the test cuts short and fails, so that a run's reads are those of
+   the readers, as BASE's made them; the firmware's is false too when they
+   fail. A file that begins so ends the test, which has no model of the
+   rest of such a head, nor of its copy. */
+ssize_t host_get(const char *path, void *data, size_t n);
+
+bool smart_own_copy_head(const char *file, struct fw *out)
+{
+    if (out && !fw_put(out, "#EXTM3U\n", 8))
+        return false;
+    static const char bom[] = "\xef\xbb\xbf";
+    char head[64];
+    const ssize_t n = host_get(file, head, sizeof(head));
+    /* open_utf8()'s three bytes, read again from the start unless a BOM */
+    if (n < 3)
+        return false;
+    const char *p = head + (memcmp(head, bom, 3) ? 0 : 3);
+    const char *const end = head + n;
+    static const char extm3u[] = "#EXTM3U";
+    if (end - p < (ssize_t)strlen(extm3u) || memcmp(p, extm3u, strlen(extm3u)))
+        return false;
+    p += strlen(extm3u);
+    if (p < end && *p == '\r')
+        p++;
+    if (p == end || *p++ != '\n')
+        return false;
+    if (end - p < (ssize_t)strlen(SMART_OWN_HEAD)
+        || memcmp(p, SMART_OWN_HEAD, strlen(SMART_OWN_HEAD)))
+        return false;
+    fprintf(stderr, "test_lines: %s is one of the iPod's own smart "
+            "playlists, which the test doesn't have\n", file);
+    abort();
 }
 
 /* The catalogue's folder, the settings' default. The playlists' rows (the
