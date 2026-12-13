@@ -758,7 +758,7 @@ static void check_failed(void)
    by hand with a change to the parsers meant to read such files: neither
    list made before stands then, and the next scans read each of their
    files once again. */
-#define UNREADABLE_PARSERS 1
+#define UNREADABLE_PARSERS 2
 
 #if defined(TAGCACHE_FINGERPRINT) \
     && ((CONFIG_PLATFORM & PLATFORM_NATIVE) || defined(SIMULATOR))
