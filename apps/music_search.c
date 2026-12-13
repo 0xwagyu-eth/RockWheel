@@ -1139,7 +1139,7 @@ static bool search_names(bool stoppable, bool *stopped)
             p = chunk - rest;
             end = chunk + got;
         }
-        if (end - p < 7)
+        if (end - p < 7 || end - p < 7 + p[5])
             break;
         const int g = p[0], name_len = p[5];
         const unsigned char *const name = p + 6;
