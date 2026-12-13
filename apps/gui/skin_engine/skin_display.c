@@ -1710,6 +1710,24 @@ static void draw_speed_view_mark(struct gui_wps *gwps, const struct progressbar 
 }
 #endif
 
+#if defined(HAVE_ALBUMART) && LCD_DEPTH >= 16
+/* whether the fill's pixels are the track's, of two pictures of a size: read
+   once both are loaded, as they stay so while the skin is */
+static bool bar_fill_same(struct progressbar *pb, const struct gui_img *img,
+                          const struct gui_img *track)
+{
+    if (pb->fill_same != FILL_SAME_UNKNOWN)
+        return pb->fill_same == FILL_SAME_YES;
+    const bool same = !memcmp(core_get_data(img->buflib_handle),
+                              core_get_data(track->buflib_handle),
+                              img->bm.width * img->bm.height * sizeof(fb_data));
+    if (img->loaded && track->loaded
+        && img->buflib_handle > 0 && track->buflib_handle > 0)
+        pb->fill_same = same ? FILL_SAME_YES : FILL_SAME_NO;
+    return same;
+}
+#endif
+
 void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
                       int line, struct progressbar *pb)
 {
@@ -2003,9 +2021,7 @@ void draw_progressbar(struct gui_wps *gwps, struct skin_viewport* skin_viewport,
             && img->bm.width == track->bm.width && img->bm.height == track->bm.height
             && img->bm.format != FORMAT_MONO && track->bm.format != FORMAT_MONO
             && img->bm.alpha_offset == 0 && track->bm.alpha_offset == 0
-            && !memcmp(core_get_data(img->buflib_handle),
-                       core_get_data(track->buflib_handle),
-                       img->bm.width * img->bm.height * sizeof(fb_data));
+            && bar_fill_same(pb, img, track);
         fill_is_track = fill_same && cover_palette_filled();
         cover_fill = cover_bar && !fill_same;
 #endif

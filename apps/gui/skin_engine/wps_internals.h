@@ -142,6 +142,8 @@ struct speed_knob {
     OFFSETTYPE(struct gui_img*) faster;
 };
 
+enum bar_fill_same { FILL_SAME_UNKNOWN, FILL_SAME_YES, FILL_SAME_NO };
+
 struct progressbar {
     enum skin_token_type type;
     bool  follow_lang_direction;
@@ -177,6 +179,10 @@ struct progressbar {
      * there), so that the fill meets the line rather than the slider's
      * left edge */
     bool fill_under;
+    /* whether the fill's picture is the track's own, of a size and kind
+       draw_progressbar() compares (enum bar_fill_same): the pictures don't
+       change while the skin is loaded */
+    signed char fill_same;
 
     OFFSETTYPE(struct gui_img *) backdrop;
     const struct settings_list *setting;

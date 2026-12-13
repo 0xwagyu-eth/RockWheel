@@ -1139,6 +1139,7 @@ static int parse_progressbar_tag(struct skin_element* element,
     pb->slider = PTRTOSKINOFFSET(skin_buffer, NULL);
     pb->slider_centre = false;
     pb->fill_under = false;
+    pb->fill_same = FILL_SAME_UNKNOWN;
     pb->backdrop = PTRTOSKINOFFSET(skin_buffer, NULL);
     pb->mark = PTRTOSKINOFFSET(skin_buffer, NULL);
     pb->setting = NULL;
