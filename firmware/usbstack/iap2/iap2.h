@@ -176,6 +176,9 @@ int iap2_lib_slots(void);
 bool iap2_lib_track(int n, struct iap2_track *t);
 /* Changes whenever the tracks or their keys do; 0 without a table. */
 uint32_t iap2_lib_revision(void);
+/* Changes whenever the table stops being ready: what was sent of it before
+ * is of another table, even if the new one has the same revision. */
+uint32_t iap2_lib_table_gen(void);
 /* Plays the tracks named by n keys, big-endian, from the start'th, as a job.
  * False when none is known, or the last is still to be started. */
 bool iap2_lib_play_keys(const uint8_t *keys, size_t n, uint32_t start);

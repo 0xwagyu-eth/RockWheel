@@ -177,10 +177,14 @@ int iap2_lib_playlists(const struct iap2_list **all)
         *all = lists;
     return 2;
 }
+/* 0 past the list's count, as library.c's */
 uint64_t iap2_lib_list_key(const struct iap2_list *l, uint32_t i)
 {
-    return track_key((l - lists) * 10 + i);
+    return i < l->count ? track_key((l - lists) * 10 + i) : 0;
 }
+/* one more at each of the table's rebuilds */
+static uint32_t lib_gen = 1;
+uint32_t iap2_lib_table_gen(void) { return lib_gen; }
 
 static uint32_t path_hash_of(const char *p)
 {
@@ -1796,6 +1800,109 @@ static void covers(uint16_t max, bool hs)
     now_hash = 77;
 }
 
+/* A playlist's keys on their way when Updating Library makes the table
+ * again, its lists shorter: the transfer ends with its cancel, not a piece
+ * of keys of no song or a count other than the one set up, and the whole
+ * library goes again */
+static void lists_rebuilt(void)
+{
+    uint8_t params[256];
+    size_t pn, n;
+
+    connect_car(5, 3, 1000, 0);
+    car_acks = false;
+    lists[0].count = 300;   /* more than a packet holds */
+    pn = library_props(params, "4242.77");
+    int mark = got_n;
+    car_quiet(0x4C03, params, pn);
+    car_catch_up(10);
+    int setup = -1;
+    for (int i = mark; i < got_n && setup < 0; i++)
+        if (got[i].session == file_session && got[i].len >= 12
+            && got[i].payload[1] == 0x04 && got[i].payload[11] == 4)
+            setup = i;
+    CHECK(setup >= 0);
+    if (setup < 0)
+        return;
+    const uint8_t id = got[setup].payload[0];
+    CHECK_EQ(got[setup].payload[8] << 8 | got[setup].payload[9], 300 * 8);
+
+    /* the car says go with room for one piece, which waits in the link */
+    fill_link(2);
+    mark = got_n;
+    car_file_quiet(id, 0x01);
+    tick_for(1);
+    CHECK_EQ(iap2_room(), 1);
+
+    /* the rebuild, with the list now of 5 songs; then the car reads on */
+    lib_gen++;
+    lists[0].count = 5;
+    car_catch_up(10);
+    const int piece = find_file(mark, id, 0x80);
+    const int cancel = find_file(mark, id, 0x02);
+    CHECK(piece >= 0);
+    CHECK(cancel > piece);
+    /* the pieces after the first, up to its cancel, and their keys of no
+     * song */
+    int rest = 0, zero_keys = 0;
+    for (int i = piece; i >= 0 && i < (cancel >= 0 ? cancel : got_n); i++)
+        if (got[i].session == file_session && got[i].len >= 2
+            && got[i].payload[0] == id && !(got[i].payload[1] & 0x3F))
+        {
+            rest += i != piece;
+            for (size_t k = 2; k + 8 <= got[i].len; k += 8)
+            {
+                uint64_t key = 0;
+                for (int b = 0; b < 8; b++)
+                    key = key << 8 | got[i].payload[k + b];
+                zero_keys += !key;
+            }
+        }
+    CHECK_EQ(rest, 0);
+    CHECK_EQ(zero_keys, 0);
+    /* the library again, from its reset */
+    bool reset = false;
+    for (int i = mark; (i = find_message(i, 0x4C04, NULL, NULL)) >= 0; i++)
+        reset |= param_of(got[i].payload + 6, got[i].len - 6, 6, &n) != NULL;
+    CHECK(reset);
+    lists[0].count = 3;
+}
+
+/* The tracks on their way when the table is made again: sent again from
+ * their reset, as the car would otherwise hold some of each table */
+static void tracks_rebuilt(void)
+{
+    uint8_t params[256];
+    size_t pn, n;
+
+    connect_car(5, 3, 1000, 0);
+    car_acks = false;
+    pn = library_props(params, NULL);
+    int mark = got_n;
+    car_quiet(0x4C03, params, pn);
+    car_catch_up(2);
+    int resets = 0;
+    for (int i = mark; (i = find_message(i, 0x4C04, NULL, NULL)) >= 0; i++)
+        resets += param_of(got[i].payload + 6, got[i].len - 6, 6, &n) != NULL;
+    CHECK_EQ(resets, 1);
+
+    lib_gen++;
+    mark = got_n;
+    car_catch_up(60);
+    resets = 0;
+    int done = -1;
+    for (int i = mark; (i = find_message(i, 0x4C04, NULL, NULL)) >= 0; i++)
+    {
+        const uint8_t *p = param_of(got[i].payload + 6, got[i].len - 6, 6, &n);
+        resets += p != NULL;
+        p = param_of(got[i].payload + 6, got[i].len - 6, 7, &n);
+        if (p && *p == 100 && done < 0)
+            done = resets;
+    }
+    CHECK_EQ(resets, 1);
+    CHECK_EQ(done, 1);
+}
+
 int main(int argc, char **argv)
 {
     verbose = argc > 1 && !strcmp(argv[1], "-v");
@@ -1836,6 +1943,12 @@ int main(int argc, char **argv)
     check_case = "full link, file transfers";
     current_tick = 40000;
     full_link_files();
+    check_case = "playlists, the table made again";
+    current_tick = 46000;
+    lists_rebuilt();
+    check_case = "tracks, the table made again";
+    current_tick = 47000;
+    tracks_rebuilt();
 
     /* covers: the file's JPEG as it is, or one made, at each change of
      * track, to a car that takes 4096-byte packets and to one of 1024 */

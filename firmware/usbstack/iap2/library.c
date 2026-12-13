@@ -133,6 +133,7 @@ static bool refused;
 
 /* the table as made */
 static volatile bool ready;
+static uint32_t table_gen;      /* one more each time it stops being ready */
 static int entries;             /* keys[] in use: the database's entries */
 static int live;                /* of them, songs: order[] in use */
 static uint32_t revision;
@@ -166,6 +167,7 @@ static void free_table(void)
 {
     take_lock();
     ready = false;
+    table_gen++;
     if (table_handle > 0)
         core_free(table_handle);
     table_handle = 0;
@@ -615,6 +617,7 @@ static void not_ready(void)
 {
     take_lock();
     ready = false;
+    table_gen++;
     give_lock();
 }
 
@@ -1107,6 +1110,11 @@ int iap2_lib_slots(void)
 uint32_t iap2_lib_revision(void)
 {
     return ready && live ? revision : 0;
+}
+
+uint32_t iap2_lib_table_gen(void)
+{
+    return table_gen;
 }
 
 static uint64_t name_id(int kind, const char *name, const char *also)

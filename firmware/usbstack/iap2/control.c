@@ -359,6 +359,7 @@ static struct
     int n, rec, xfer;       /* playlists; the next record, the next tracks */
     uint32_t mask;          /* the item properties the car asked for */
     uint32_t tracks;        /* sent */
+    uint32_t table;         /* iap2_lib_table_gen() of what is sent */
     char rev[24];           /* the revision once all is sent */
 } lib;
 enum { LS_IDLE, LS_RECORDS, LS_TRACKS };
@@ -689,6 +690,7 @@ static void library_flag(unsigned id, uint8_t value)
 }
 
 static void lists_start(void);
+static void lists_stop(void);
 
 /* without the table, the playing track: always revision 1, as the track
  * goes again at every connection */
@@ -719,6 +721,11 @@ static void library_kept(void)
 /* updates while there is room, each as many tracks as a packet holds */
 static void library_pump(void)
 {
+    if (lib.active && lib.table != iap2_lib_table_gen())
+    {
+        lib.active = false;
+        lib.waiting = true;
+    }
     while (lib.active && free_slots() > 2 && msg_start(LIBRARY_UPDATE))
     {
         int items = 0;
@@ -809,6 +816,7 @@ static void library_start(uint32_t revision, uint32_t mask,
 
     lib.waiting = false;
     lib.mask = mask;
+    lib.table = iap2_lib_table_gen();
     snprintf(lib.rev, sizeof(lib.rev), "%s.%lu", tracks,
              (unsigned long)current_tick);
     if (car_revision && !strncmp(car_revision, tracks, n) &&
@@ -912,6 +920,15 @@ static void list_pump(void)
 {
     const struct iap2_list *all;
 
+    /* the playlists of a table made again since their round began: the
+     * transfer under way ended, the whole library sent again as the tick
+     * sends it once the table is back */
+    if (lib.lists != LS_IDLE && lib.table != iap2_lib_table_gen())
+    {
+        lists_stop();
+        lib.waiting = true;
+        return;
+    }
     while (lib.lists == LS_RECORDS && lib.rec < lib.n)
     {
         if (iap2_lib_playlists(&all) < 0 || !send_records(all))
@@ -951,6 +968,13 @@ static void list_pump(void)
                 b[2 + i * 8 + k] = key >> (56 - k * 8);
         }
         const bool first = !lx.sent, last = lx.sent + n >= l->count;
+        /* a key read while the table was being made again is 0 */
+        if (lib.table != iap2_lib_table_gen())
+        {
+            lists_stop();
+            lib.waiting = true;
+            break;
+        }
         b[0] = lx.id;
         b[1] = first ? (last ? 0xC0 : 0x80) : (last ? 0x40 : 0x00);
         if (!iap2_file_send(2 + n * 8))
