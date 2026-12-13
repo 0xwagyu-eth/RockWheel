@@ -577,6 +577,8 @@ static void hidden_load(bool again)
     hidden.read = true;
     hidden.count = 0;
     uint32_t head[2];
+    /* what a cut left of its last writing put right first */
+    fw_recover(HIDDEN_FILE);
     const int fd = open(HIDDEN_FILE, O_RDONLY);
     if (fd < 0)
         return;
@@ -591,21 +593,23 @@ static void hidden_load(bool again)
 }
 
 /* the list as it is now in its file, none at all as none; false if it
-   couldn't be written */
+   couldn't be written, the file before then as it was. The owner's choices,
+   which nothing makes again: FW_KEEP */
 static bool hidden_write(void)
 {
     if (hidden.count == 0)
+    {
+        /* nothing a failed writing left beside it to take the name after */
+        fw_recover(HIDDEN_FILE);
         return remove(HIDDEN_FILE) == 0 || !file_exists(HIDDEN_FILE);
+    }
     const uint32_t head[2] = { HIDDEN_MAGIC, hidden.count };
-    const ssize_t bytes = hidden.count * sizeof(hidden.mix[0]);
-    const int fd = open(HIDDEN_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    const bool ok = fd >= 0 && write(fd, head, sizeof(head)) == sizeof(head)
-                    && write(fd, hidden.mix, bytes) == bytes;
-    if (fd >= 0)
-        close(fd);
-    if (!ok)
-        remove(HIDDEN_FILE);
-    return ok;
+    struct fw w;
+    const bool ok = fw_open(&w, HIDDEN_FILE, FW_KEEP, NULL, 0)
+                    && fw_put(&w, head, sizeof(head))
+                    && fw_put(&w, hidden.mix,
+                              hidden.count * sizeof(hidden.mix[0]));
+    return fw_close(&w, ok);
 }
 
 static bool hidden_is(int kind, unsigned value, const char *name)
