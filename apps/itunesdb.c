@@ -6468,18 +6468,17 @@ static void set_slide_sources(struct art_slide *slide,
 }
 
 /* the albums put after the old slides, by where the frame of their first
-   track's cover lies: its format, its ithmb file and its place there */
-static struct art_image *place_images;
-static int place_count;
-static const uint32_t *place_order;
+   track's cover lies: its format, its ithmb file and its place there. Each
+   is its first track's place in order, with its image's index in images
+   above it, which assign_slides() found it by */
+static const struct art_image *place_images;
 
 static int cmp_frame_place(const void *a, const void *b)
 {
-    const uint64_t ga = *(const uint64_t *)a, gb = *(const uint64_t *)b;
-    const struct art_image *x = find_image(place_images, place_count,
-                                           db.tracks[place_order[ga]].art);
-    const struct art_image *y = find_image(place_images, place_count,
-                                           db.tracks[place_order[gb]].art);
+    const uint64_t ea = *(const uint64_t *)a, eb = *(const uint64_t *)b;
+    const uint32_t ga = (uint32_t)ea, gb = (uint32_t)eb;
+    const struct art_image *x = &place_images[ea >> 32];
+    const struct art_image *y = &place_images[eb >> 32];
     if (x->format != y->format)
         return (x->format > y->format) - (x->format < y->format);
     if (x->file != y->file)
@@ -6528,15 +6527,13 @@ static void assign_slides(struct art_image *images, int art_count,
         if (pass == 2)
         {
             place_images = images;
-            place_count = art_count;
-            place_order = order;
             qsort_yielding(keys + old_count, after, sizeof(*keys),
                            cmp_frame_place);
         }
         for (int g = 0, a = 0; pass < 2 ? g < n : a < (int)after; )
         {
             if (pass == 2)
-                g = (int)keys[old_count + a];
+                g = (int)(uint32_t)keys[old_count + a];
             const struct track *t = &db.tracks[order[g]];
             int end = g + 1;
             while (end < n && db.tracks[order[end]].album == t->album)
@@ -6590,7 +6587,8 @@ static void assign_slides(struct art_image *images, int art_count,
                 if (free_at < old_count)
                     slot = free_at++;
                 else
-                    keys[old_count + after++] = g;
+                    keys[old_count + after++] =
+                        (uint64_t)(image - images) << 32 | (uint32_t)g;
             }
             else if (pass == 2)
                 slot = old_count + a++;
@@ -10447,6 +10445,45 @@ bool itunesdb_covers_begin(int albums, int songs, bool images_changed)
     return true;
 }
 
+/* Of n entries of size bytes kept by their keys, each one's alone, the first
+   old sorted: the rest sorted and merged into those once they are
+   TAIL_MERGED and the room past the n takes as many, as a sort of them all
+   leaves them. The count now sorted. Between the sorts a making does
+   (covers_save()), the entries put since are looked up one by one. */
+#define TAIL_MERGED 128
+static int tail_merge(void *entries, int old, int n, int room, size_t size,
+                      int (*cmp)(const void *, const void *))
+{
+    const int m = n - old;
+    if (m < TAIL_MERGED || room - n < m)
+        return old;
+    char *a = entries;
+    char *t = a + (size_t)n * size;
+    qsort(a + (size_t)old * size, m, size, cmp);
+    memcpy(t, a + (size_t)old * size, (size_t)m * size);
+    int i = old - 1, j = m - 1;
+    for (int w = n - 1; j >= 0; w--)
+    {
+        const bool from_old = i >= 0
+            && cmp(a + (size_t)i * size, t + (size_t)j * size) > 0;
+        memcpy(a + (size_t)w * size,
+               from_old ? a + (size_t)i-- * size : t + (size_t)j-- * size,
+               size);
+    }
+    return n;
+}
+
+static int cmp_cover(const void *a, const void *b);
+
+/* before an album's entry is put: none of them held meanwhile */
+static void work_merge(void)
+{
+    core_pin(work_handle);
+    work_old = tail_merge(work_entries(), work_old, work_count, work_room,
+                          sizeof(struct cover_work), cmp_cover);
+    core_unpin(work_handle);
+}
+
 /* the entry of the album being made, -1 for none: the old ones in order */
 static int work_find(uint64_t key)
 {
@@ -10765,6 +10802,7 @@ static int cover_put(uint64_t key, uint32_t stamp, const struct bitmap *bm)
     {
         if (work_count >= work_room)
             return 0;
+        work_merge();
         i = work_count++;
         memset(&work_entries()[i], 0, sizeof(struct cover_work));
         work_entries()[i].e.key = key;
@@ -10944,6 +10982,11 @@ static bool song_record_put(const struct itunesdb_song_cover *song,
     {
         if (songs_count >= songs_room)
             return false;
+        core_pin(songs_handle);
+        songs_old = tail_merge(song_records(), songs_old, songs_count,
+                               songs_room, sizeof(struct song_record),
+                               cmp_song_record);
+        core_unpin(songs_handle);
         i = songs_count++;
         songs_sorted = false;
     }
@@ -11694,6 +11737,7 @@ static int cover_of_song(uint64_t key, uint32_t stamp, uint64_t song)
     {
         if (work_count >= work_room)
             return 0;
+        work_merge();
         i = work_count++;
         memset(&work_entries()[i], 0, sizeof(struct cover_work));
         work_entries()[i].e.key = key;
