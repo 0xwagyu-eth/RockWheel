@@ -413,6 +413,9 @@ struct collage_walk {
     uint32_t *seen;     /* songs walked */
     bool on;
     int looks;
+    long taken[LP_COLLAGE][2];         /* the albums of the collage's songs
+                                          (song_album()), of taken_known */
+    int taken_known;
     long passed[LP_COLLAGE_PASSED][2]; /* without a cover */
     int passed_count, passed_at;
 };
@@ -450,6 +453,7 @@ static void collage_walk_begin(struct collage_walk *w, int32_t *collage,
     w->seen = seen;
     w->on = true;
     w->looks = w->passed_count = w->passed_at = 0;
+    w->taken_known = 0;
     if (!fresh)
         return;
     *seen = 0;
@@ -480,11 +484,12 @@ static bool collage_step(struct collage_walk *w, uint32_t idx)
     song_album(idx, &album, &artist);
     if (album < 0)
         return true;
+    for (; w->taken_known < taken; w->taken_known++)
+        song_album(w->collage[w->taken_known], &w->taken[w->taken_known][0],
+                   &w->taken[w->taken_known][1]);
     for (int k = 0; k < taken; k++)
     {
-        long a, b;
-        song_album(w->collage[k], &a, &b);
-        if (a == album && b == artist)
+        if (w->taken[k][0] == album && w->taken[k][1] == artist)
             return true;
     }
     for (int k = 0; k < w->passed_count; k++)
@@ -508,7 +513,12 @@ static bool collage_step(struct collage_walk *w, uint32_t idx)
         return false;
     }
     if (cover > 0)
+    {
         w->collage[taken] = idx;
+        w->taken[taken][0] = album;
+        w->taken[taken][1] = artist;
+        w->taken_known = taken + 1;
+    }
     else
     {
         w->passed[w->passed_at][0] = album;
