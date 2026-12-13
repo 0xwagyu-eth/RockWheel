@@ -131,6 +131,18 @@ _Static_assert(offsetof(struct buflib_alloc_data, buffer) % 4 == 0,
                "a font's buffer is 4-byte aligned");
 static int buflib_allocations[MAXFONTS];
 static int ui_font = FONT_LASTUSERFONT;
+/* font_serial()'s */
+static unsigned int fonts_serial;
+
+static void fonts_changed(void)
+{
+    fonts_serial++;
+}
+
+unsigned int font_serial(void)
+{
+    return fonts_serial;
+}
 
 static int cache_fd;
 static struct font* cache_pf;
@@ -1189,6 +1201,7 @@ int font_load_ex( const char *path, size_t buf_size, int glyphs )
                 buflib_allocations[old_id] = buflib_allocations[font_id];
                 buflib_allocations[font_id] = -1;
                 font_id = old_id;
+                fonts_changed();
             }
             pd = core_get_data(buflib_allocations[font_id]);
             pd->refcount = old_refcount;
@@ -1344,6 +1357,7 @@ int font_load_ex( const char *path, size_t buf_size, int glyphs )
         }
     }
     buflib_allocations[font_id] = handle;
+    fonts_changed();
     //printf("%s -> [%d] -> %d\n", path, font_id, *handle);
     core_put_data_pinned(pdata);
     logf("%s id: [%d], %s", __func__, font_id, path);
@@ -1375,6 +1389,7 @@ void font_unload(int font_id)
         }
         core_free(handle);
         buflib_allocations[font_id] = -1;
+        fonts_changed();
         if (font_id == fallback_id)
             fallback_id = -1;
         if (font_id == yielding_id)
@@ -1420,6 +1435,7 @@ static void font_disable(int font_id)
         close(pf->fd);
         pf->fd = -1;
         pf->disabled = true;
+        fonts_changed();
     }
 }
 
@@ -1474,6 +1490,7 @@ static void font_enable(int font_id)
         {
             pf->fd = fd;
             pf->disabled = false;
+            fonts_changed();
         }
         else
             font_note_reopen_failed(pdata->path);
@@ -1533,6 +1550,7 @@ void set_ui_font(int font)
         ui_font = font;
     else /* default (same as supplying FONT_UI) */
         ui_font = FONT_LASTUSERFONT;
+    fonts_changed();
 }
 
 
@@ -1671,6 +1689,7 @@ static unsigned int cache_misses;
 void font_set_cache_only(bool on)
 {
     cache_only = on;
+    fonts_changed();
 }
 
 unsigned int font_cache_misses(void)

@@ -200,6 +200,11 @@ void font_set_text_form(int form);
    form, not measured past a 0 the decoder makes of other bytes */
 int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
                    int tail, int fontnum);
+/* A number that changes whenever a font is loaded, unloaded, closed for USB
+   or opened again, the UI font set or font_set_cache_only() called: while
+   it stays, a font id's glyphs are drawn as they were, so what is found of
+   one can be kept */
+unsigned int font_serial(void);
 #endif
 
 

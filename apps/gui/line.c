@@ -1773,7 +1773,7 @@ int line_lead_width(struct screen *display, int font, int digits, int *digit)
    false for a font without grey levels, whose bits are laid out otherwise,
    or a glyph without ink. A grey-level glyph is its rows one after another,
    a pixel a nibble, 0 drawn and 15 not (lcd-16bit-common.c) */
-static bool glyph_ink(int font, ucschar_t ch, int *top, int *bottom)
+static bool glyph_ink_scan(int font, ucschar_t ch, int *top, int *bottom)
 {
     struct font *pf = font_get(font);
     if (!pf->depth)
@@ -1796,6 +1796,48 @@ static bool glyph_ink(int font, ucschar_t ch, int *top, int *bottom)
         }
     }
     return *top >= 0;
+}
+
+/* glyph_ink_scan()'s answers for the few glyphs asked, kept while the fonts
+   are as they were (font_serial()), the oldest made over first: a list's
+   every line asks for its font's E, Now Playing's its H and 0 */
+#define GLYPH_INK_KEPT 8
+static struct glyph_ink_kept {
+    unsigned int serial;
+    int font;
+    ucschar_t ch;
+    bool ink;
+    int top, bottom;
+} glyph_ink_kept[GLYPH_INK_KEPT];
+static int glyph_ink_count, glyph_ink_next;
+
+static bool glyph_ink(int font, ucschar_t ch, int *top, int *bottom)
+{
+    /* as it is before the scan, which may read the font's file, and yield */
+    const unsigned int serial = font_serial();
+    for (int i = 0; i < glyph_ink_count; i++)
+    {
+        const struct glyph_ink_kept *k = &glyph_ink_kept[i];
+        if (k->serial == serial && k->font == font && k->ch == ch)
+        {
+            if (!k->ink)
+                return false;
+            *top = k->top;
+            *bottom = k->bottom;
+            return true;
+        }
+    }
+    struct glyph_ink_kept k = { serial, font, ch, false, -1, -1 };
+    k.ink = glyph_ink_scan(font, ch, &k.top, &k.bottom);
+    glyph_ink_kept[glyph_ink_next] = k;
+    glyph_ink_next = (glyph_ink_next + 1) % GLYPH_INK_KEPT;
+    glyph_ink_count = MAX(glyph_ink_count, glyph_ink_next == 0 ? GLYPH_INK_KEPT
+                                                               : glyph_ink_next);
+    if (!k.ink)
+        return false;
+    *top = k.top;
+    *bottom = k.bottom;
+    return true;
 }
 
 int line_ink_left(int font, const char *text)
@@ -2593,15 +2635,9 @@ static void draw_initial_key(struct screen *display, const struct bitmap *key,
    rather than that of the glyphs' line, with room for accents */
 static int initial_ink_middle(int font, struct font *pf)
 {
-    static int ink_font = -1, ink_middle;
-    if (ink_font != font)
-    {
-        int top, bottom;
-        ink_middle = glyph_ink(font, 'H', &top, &bottom) ?
-                     (top + bottom + 1) / 2 : (int)pf->height / 2;
-        ink_font = font;
-    }
-    return ink_middle;
+    int top, bottom;
+    return glyph_ink(font, 'H', &top, &bottom) ? (top + bottom + 1) / 2
+                                                : (int)pf->height / 2;
 }
 
 static void draw_initial_glyphs(struct screen *display, struct font *pf, int font,
