@@ -941,7 +941,7 @@ static void selection_gradient(struct screen *display, int x, int y,
 /* How much of a pixel of a corner rounded to radius r is inside the
    rounding, in sixteenths, by 4x4 points of it: column and edge from the
    corner's outer side and outer edge, 0 to r - 1 */
-static int corner_cover(int r, int column, int edge)
+static int corner_points(int r, int column, int edge)
 {
     int cover = 0;
     for (int k = 0; k < 16; k++)
@@ -951,6 +951,35 @@ static int corner_cover(int r, int column, int edge)
         cover += dx * dx + dy * dy <= 64 * r * r;
     }
     return cover;
+}
+
+/* corner_points() of each radius up to CORNER_TABLE_R, made the first time
+   it's asked for: the same across the corner's diagonal, each pair once */
+#define CORNER_TABLE_R 16
+static uint8_t corner_table[CORNER_TABLE_R * (CORNER_TABLE_R + 1)
+                            * (CORNER_TABLE_R + 2) / 6];
+static uint32_t corner_made; /* bit r - 1 */
+
+static int corner_cover(int r, int column, int edge)
+{
+    if (r < 1 || r > CORNER_TABLE_R || (unsigned)column >= (unsigned)r
+        || (unsigned)edge >= (unsigned)r)
+        return corner_points(r, column, edge);
+    uint8_t *table = &corner_table[(r - 1) * r * (r + 1) / 6];
+    if (!(corner_made & (1u << (r - 1))))
+    {
+        for (int a = 0; a < r; a++)
+            for (int b = 0; b <= a; b++)
+                table[a * (a + 1) / 2 + b] = corner_points(r, a, b);
+        corner_made |= 1u << (r - 1);
+    }
+    const int a = MAX(column, edge), b = MIN(column, edge);
+    return table[a * (a + 1) / 2 + b];
+}
+
+int line_corner_cover(int r, int column, int edge)
+{
+    return corner_cover(r, column, edge);
 }
 
 /* The selection as a rounded rectangle in colour, on the ground: the rows

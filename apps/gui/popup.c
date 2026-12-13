@@ -49,6 +49,7 @@
 #include "rbunicode.h"
 #include "string-extra.h"
 #include "gui/ui_theme.h"
+#include "gui/line.h"
 #include "settings.h"
 #include "popup.h"
 
@@ -150,21 +151,6 @@ static unsigned native_to_rgb8(unsigned c)
     return RGB8(RGB_UNPACK_RED(c), RGB_UNPACK_GREEN(c), RGB_UNPACK_BLUE(c));
 }
 
-/* how much of a pixel of a corner rounded to radius r is inside the
-   rounding, in sixteenths, by 4 x 4 points of it: col and row from the
-   corner's outer sides, 0 to r - 1 (line.c's corner_cover()) */
-static int corner_cover(int r, int col, int row)
-{
-    int cover = 0;
-    for (int k = 0; k < 16; k++)
-    {
-        const int dx = 8 * r - (8 * col + 2 * (k & 3) + 1);
-        const int dy = 8 * r - (8 * row + 2 * (k >> 2) + 1);
-        cover += dx * dx + dy * dy <= 64 * r * r;
-    }
-    return cover;
-}
-
 /* how much of the pixel at col, row of a rectangle w x h rounded to r is
    inside it, in sixteenths */
 static int shape_cover(int col, int row, int w, int h, int r)
@@ -175,7 +161,7 @@ static int shape_cover(int col, int row, int w, int h, int r)
     const int cy = row < r ? row : h - 1 - row;
     if (cx >= r || cy >= r)
         return 16;
-    return corner_cover(r, cx, cy);
+    return line_corner_cover(r, cx, cy);
 }
 
 /* ----------------------------------------------------------------- parts */

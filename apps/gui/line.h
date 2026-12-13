@@ -308,6 +308,10 @@ void line_fill_rounded(struct screen *display, int x, int y, int w, int h,
    with what is under them, so not to be drawn twice over itself */
 void line_fill_rounded_over(struct screen *display, int x, int y, int w, int h,
                             int r, unsigned colour);
+/* how much of a pixel of a corner rounded to radius r is inside the
+   rounding, in sixteenths: column and edge from the corner's outer side and
+   edge, 0 to r - 1 */
+int line_corner_cover(int r, int column, int edge);
 /* The column of a text's first glyph in that font where its ink starts: for
    two texts in two fonts to start at the same pixel */
 int line_ink_left(int font, const char *text);
