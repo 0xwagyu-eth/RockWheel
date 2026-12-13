@@ -128,6 +128,7 @@ static unsigned char *read_aligned(unsigned char *p)
 }
 
 #define KEPT        256   /* covers kept, 512 KB of 32 px, 648 KB of 36: what some 40 screens showed */
+#define KEPT_LISTS  256   /* kept_place()'s lists, by a slot's low bits: a power of two */
 #define STRETCH     16    /* covers the making writes at once */
 /* Covers a read takes at most, those in a row in the file, 8 KB on the iPod
    photo and 12 KB on the Video (SLOT_SIZE): each read its own turn of the
@@ -149,11 +150,26 @@ static unsigned char *read_aligned(unsigned char *p)
    Video: a screen's in Albums by year */
 #define DRAW_SOON_US 6000
 #define READ_NOW_COVERS 8
+/* A playlist's collage (album_header.c's collage_cells()), of the covers
+   kept, into one of the UI's stages, which only it reads into, before a
+   frame (list_covers_draw_soon()): a row's for each of the frame's rows,
+   drawn before the next's is made, and kept for the next frames while its
+   covers and that stage are the same */
+#define COLLAGES ((int)(READ_NOW_COVERS * SLOT_SIZE / COVER_BYTES))
 /* the pieces of the file on the disk mapped at most, 2 KB: one if it's in a
    row, and those of a disk whose free room is all in pieces; and how many
    places it's in pieces the map's check reads the covers either side of */
 #define MAP_RUNS    128
 #define CHECK_BREAKS 2
+
+/* a collage made into stage_now, by its covers' places and slots */
+struct collage_made {
+    int16_t place[ALBUM_HEADER_COLLAGE];
+    uint16_t slot[ALBUM_HEADER_COLLAGE];
+    int k;                      /* their count, 0 for none made */
+    unsigned forgets, stage_uses;
+    uint32_t shown;
+};
 
 /* Taken as the setting is turned on, and only then: where it is doesn't
    move, so that the lists draw from it and the reader writes into it as it
@@ -175,7 +191,15 @@ struct covers {
     struct file_map map;        /* its runs 0 for none: read by the file's name */
     struct file_map_run runs[MAP_RUNS];
 #endif
+    /* the places by their slot's low bits (KEPT_LISTS), a list each
+       through next, -1 its end: those with a slot of 0 or more */
+    int16_t first[KEPT_LISTS], next[KEPT];
+    /* every place in a ring in the order it was last shown, from oldest */
+    uint8_t newer[KEPT], older[KEPT];
+    int oldest;
+    struct collage_made made[COLLAGES];
 };
+_Static_assert(KEPT <= 256, "newer and older keep a place in a byte");
 static struct covers *covers;   /* NULL with the setting off, or no room */
 static int covers_handle;
 /* no room when it was turned on: not asked for again as the settings are
@@ -209,6 +233,9 @@ static long remap_asked;
 #endif
 /* how many times they were forgotten, as a read in the middle is of before */
 static unsigned forgets;
+/* and how many times stage_now was read or mapped into, over the
+   collages made there */
+static unsigned stage_uses;
 static uint32_t frame;
 
 /* the slots the last frame lacked, and those of the rows next to it, asked
@@ -367,6 +394,7 @@ static void map_current_now(void)
             map_checked = 0;
         return;
     }
+    stage_uses++;
     struct file_map_run *runs =
         (struct file_map_run *)read_aligned(covers->stage_now);
     const int n = file_map(fd, index_data, (off_t)index_slots * SLOT_SIZE,
@@ -394,12 +422,19 @@ static bool disk_on(void)
 }
 #endif /* HAVE_FILE_MAP */
 
+/* below it, no place is empty (place_to_fill()) */
+static int fill_from;
+
 static void forget(void)
 {
     forgets++;
     to_read_count = to_read_next = 0;
     if (covers)
+    {
         memset(covers->slot, 0xff, sizeof(covers->slot));
+        memset(covers->first, 0xff, sizeof(covers->first));
+    }
+    fill_from = 0;
 }
 
 /* The rows' tables as the settings have them, with the covers' memory taken:
@@ -523,6 +558,16 @@ static void take(void)
 #ifdef HAVE_FILE_MAP
         memset(&covers->map, 0, sizeof(covers->map));
 #endif
+        memset(covers->slot, 0xff, sizeof(covers->slot));
+        memset(covers->first, 0xff, sizeof(covers->first));
+        fill_from = 0;
+        for (int i = 0; i < KEPT; i++)
+        {
+            covers->newer[i] = (i + 1) % KEPT;
+            covers->older[i] = (i + KEPT - 1) % KEPT;
+        }
+        covers->oldest = 0;
+        memset(covers->made, 0, sizeof(covers->made));
         list_covers_load();
     }
     else
@@ -631,14 +676,58 @@ static int slot_of(int no)
     return slot_reason(no, NULL);
 }
 
+/* the place of a slot of 0 or more, which is in one place at most */
 static int kept_place(int slot)
 {
-    for (int i = 0; i < KEPT; i++)
+    for (int i = covers->first[slot & (KEPT_LISTS - 1)]; i >= 0; i = covers->next[i])
     {
         if (covers->slot[i] == slot)
             return i;
     }
     return -1;
+}
+
+/* drawn or read in this frame: the newest in the ring */
+static void touch(int place)
+{
+    covers->shown[place] = frame;
+    if (place == covers->oldest)
+    {
+        covers->oldest = covers->newer[place];
+        return;
+    }
+    covers->newer[covers->older[place]] = covers->newer[place];
+    covers->older[covers->newer[place]] = covers->older[place];
+    const int oldest = covers->oldest, newest = covers->older[oldest];
+    covers->newer[newest] = place;
+    covers->older[place] = newest;
+    covers->newer[place] = oldest;
+    covers->older[oldest] = place;
+}
+
+/* a place given a slot's cover, read in this frame */
+static void fill(int place, int slot)
+{
+    const int was = covers->slot[place];
+    if (was >= 0)
+    {
+        int16_t *link = &covers->first[was & (KEPT_LISTS - 1)];
+        while (*link >= 0 && *link != place)
+            link = &covers->next[*link];
+        if (*link == place)
+            *link = covers->next[place];
+    }
+    covers->slot[place] = slot;
+    /* past 32767 kept as one below 0, an empty place's */
+    if (covers->slot[place] >= 0)
+    {
+        int16_t *first = &covers->first[slot & (KEPT_LISTS - 1)];
+        covers->next[place] = *first;
+        *first = place;
+    }
+    else
+        fill_from = MIN(fill_from, place);
+    touch(place);
 }
 
 /* a slot into a list of them, once */
@@ -663,7 +752,7 @@ int list_covers_get(int no, const fb_data **pixels)
     const int place = kept_place(slot);
     if (place >= 0)
     {
-        covers->shown[place] = frame;
+        touch(place);
         *pixels = covers->pixels[place];
         return LIST_COVER_PIXELS;
     }
@@ -671,17 +760,30 @@ int list_covers_get(int no, const fb_data **pixels)
     return LIST_COVER_NOTE;
 }
 
-/* A playlist's collage (album_header.c's collage_cells()), of the covers
-   kept, into one of the UI's stages, which only it reads into, before a
-   frame (list_covers_draw_soon()): a row's for each of the frame's rows,
-   drawn before the next's is made. Quarters each cover shrunk by averaging,
-   halves its middle columns */
-#define COLLAGES ((int)(READ_NOW_COVERS * SLOT_SIZE / COVER_BYTES))
-static int collage_next;
 /* the rows' covers asked for before a frame (list_covers_draw_soon()): a
    collage then only says which it lacks, made as the frame draws it */
 static bool rows_counted;
 
+/* bounds[i] = i * SIDE / n for i from 0 to n, by steps */
+static void collage_bounds(uint8_t *bounds, int n)
+{
+    const int q = SIDE / n, rem = SIDE % n;
+    int at = 0, carry = 0;
+    for (int i = 0; i < n; i++)
+    {
+        bounds[i] = at;
+        at += q;
+        carry += rem;
+        if (carry >= n)
+        {
+            carry -= n;
+            at++;
+        }
+    }
+    bounds[n] = at;
+}
+
+/* Quarters each cover shrunk by averaging, halves its middle columns */
 static void collage_quarter(const fb_data *src, fb_data *out, int ox, int oy,
                             int w, int h)
 {
@@ -692,12 +794,15 @@ static void collage_quarter(const fb_data *src, fb_data *out, int ox, int oy,
         for (int n = 1; n < (int)ARRAYLEN(recip); n++)
             recip[n] = (65536 + n / 2) / n;
     }
+    uint8_t xs[SIDE + 1], ys[SIDE + 1];
+    collage_bounds(xs, w);
+    collage_bounds(ys, h);
     for (int y = 0; y < h; y++)
     {
-        const int y0 = y * SIDE / h, y1 = MAX((y + 1) * SIDE / h, y0 + 1);
+        const int y0 = ys[y], y1 = MAX(ys[y + 1], y0 + 1);
         for (int x = 0; x < w; x++)
         {
-            const int x0 = x * SIDE / w, x1 = MAX((x + 1) * SIDE / w, x0 + 1);
+            const int x0 = xs[x], x1 = MAX(xs[x + 1], x0 + 1);
             uint32_t r = 0, g = 0, b = 0;
             for (int sy = y0; sy < y1; sy++)
             {
@@ -726,11 +831,28 @@ static void collage_half(const fb_data *src, fb_data *out, int ox, int w)
         memcpy(&out[y * SIDE + ox], &src[y * SIDE + from], w * sizeof(*out));
 }
 
+/* the collage made before of these covers, -1 for none */
+static int collage_made(const int *places, const int *slots, int k)
+{
+    for (int i = 0; i < COLLAGES; i++)
+    {
+        const struct collage_made *m = &covers->made[i];
+        if (m->k != k || m->forgets != forgets || m->stage_uses != stage_uses)
+            continue;
+        int c = 0;
+        while (c < k && m->place[c] == places[c] && m->slot[c] == slots[c])
+            c++;
+        if (c == k)
+            return i;
+    }
+    return -1;
+}
+
 int list_covers_collage(const int *albums, int n, const fb_data **pixels)
 {
     if (!covers)
         return LIST_COVER_NOTE;
-    int places[ALBUM_HEADER_COLLAGE], k = 0;
+    int places[ALBUM_HEADER_COLLAGE], slots[ALBUM_HEADER_COLLAGE], k = 0;
     bool missing = false;
     for (int i = 0; i < n && k < ALBUM_HEADER_COLLAGE; i++)
     {
@@ -745,7 +867,8 @@ int list_covers_collage(const int *albums, int n, const fb_data **pixels)
             missing = true;
         }
         else
-            covers->shown[place] = frame;
+            touch(place);
+        slots[k] = slot;
         places[k++] = place;
     }
     /* the note until every cover of it has come */
@@ -756,8 +879,22 @@ int list_covers_collage(const int *albums, int n, const fb_data **pixels)
         *pixels = covers->pixels[places[0]];
         return LIST_COVER_PIXELS;
     }
-    fb_data *out = (fb_data *)read_aligned(covers->stage_now)
-                   + (collage_next++ % COLLAGES) * SIDE * SIDE;
+    fb_data *const stage = (fb_data *)read_aligned(covers->stage_now);
+    int made = collage_made(places, slots, k);
+    if (made >= 0)
+    {
+        covers->made[made].shown = frame;
+        *pixels = stage + made * SIDE * SIDE;
+        return LIST_COVER_PIXELS;
+    }
+    /* into the one drawn longest ago */
+    made = 0;
+    for (int i = 1; i < COLLAGES; i++)
+    {
+        if ((int32_t)(covers->made[i].shown - covers->made[made].shown) < 0)
+            made = i;
+    }
+    fb_data *out = stage + made * SIDE * SIDE;
     const int h = SIDE / 2, r = SIDE - h;
     if (k == 2)
     {
@@ -777,6 +914,16 @@ int list_covers_collage(const int *albums, int n, const fb_data **pixels)
         collage_quarter(covers->pixels[places[2]], out, 0, h, h, r);
         collage_quarter(covers->pixels[places[3]], out, h, h, r, r);
     }
+    struct collage_made *m = &covers->made[made];
+    for (int i = 0; i < k; i++)
+    {
+        m->place[i] = places[i];
+        m->slot[i] = slots[i];
+    }
+    m->k = k;
+    m->forgets = forgets;
+    m->stage_uses = stage_uses;
+    m->shown = frame;
     *pixels = out;
     return LIST_COVER_PIXELS;
 }
@@ -976,16 +1123,25 @@ void list_covers_cancel(void)
    longest ago; never one of the frame now, which shows it. -1 for none */
 static int place_to_fill(void)
 {
-    int oldest = -1;
-    for (int i = 0; i < KEPT; i++)
+    for (int i = fill_from; i < KEPT; i++)
     {
         if (covers->slot[i] < 0)
+        {
+            fill_from = i;
             return i;
-        if (covers->shown[i] != frame
-            && (oldest < 0 || (int32_t)(covers->shown[i] - covers->shown[oldest]) < 0))
-            oldest = i;
+        }
     }
-    return oldest;
+    fill_from = KEPT;
+    /* the first of those last shown in the ring's oldest frame */
+    const int oldest = covers->oldest;
+    const uint32_t then = covers->shown[oldest];
+    if (then == frame)
+        return -1;
+    int place = oldest;
+    for (int i = covers->newer[oldest]; i != oldest && covers->shown[i] == then;
+         i = covers->newer[i])
+        place = MIN(place, i);
+    return place;
 }
 
 /* by the file's name, from open to close */
@@ -1075,6 +1231,7 @@ void list_covers_draw_soon(struct gui_synclist *list)
        1.7 ms on the iPod, while a thread yielded to kept the CPU for
        milliseconds, and the last rows went without */
     qsort(now, count, sizeof(*now), cmp_slot);
+    stage_uses++;
     unsigned char *stage = read_aligned(covers->stage_now);
     const unsigned long start_us = usec_now();
 #if READS_SPIN
@@ -1100,8 +1257,7 @@ void list_covers_draw_soon(struct gui_synclist *list)
                 break;
             memcpy(covers->pixels[place], stage + (now[i] - first) * SLOT_SIZE,
                    COVER_BYTES);
-            covers->slot[place] = now[i];
-            covers->shown[place] = frame;
+            fill(place, now[i]);
         }
     }
 #if READS_SPIN
@@ -1211,8 +1367,7 @@ void list_covers_read(void)
         if (place < 0)
             break;
         memcpy(covers->pixels[place], stage + (slot - first) * SLOT_SIZE, COVER_BYTES);
-        covers->slot[place] = slot;
-        covers->shown[place] = frame;
+        fill(place, slot);
         came = true;
     }
     /* the UI's turn before the next read, as Cover Flow's loader's */
