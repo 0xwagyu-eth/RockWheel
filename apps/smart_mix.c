@@ -1112,15 +1112,36 @@ static uint32_t genres_crc(void)
               : 0;
 }
 
+/* the songs counted, as of the entries' generation */
+static uint32_t live_now(void)
+{
+    static struct {
+        unsigned long generation;
+        uint32_t live;
+    } kept;
+    const unsigned long generation = tagcache_entries_generation();
+    if (generation && kept.generation == generation)
+        return kept.live;
+    uint32_t live = 0;
+    tagcache_for_each_track(count_live, &live);
+    if (generation)
+    {
+        kept.generation = generation;
+        kept.live = live;
+    }
+    return live;
+}
+
 /* the library as it is now, as the table goes by it: a pass over the
-   entries in memory, a few milliseconds, and the genre table's head */
+   entries in memory, a few milliseconds, made again only as they change,
+   and the genre table's head */
 static void key_now(struct table_key *k)
 {
     memset(k, 0, sizeof(*k));
     k->firmware = crc_32(rbversion, strlen(rbversion), 0xffffffff);
     k->commitid = tagcache_get_commitid();
     k->entries = tagcache_entry_count();
-    tagcache_for_each_track(count_live, &k->live);
+    k->live = live_now();
     k->albums = album_years_count();
     k->years = album_years_hash();
     k->genres = genres_crc();

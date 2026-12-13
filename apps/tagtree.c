@@ -3339,9 +3339,47 @@ static void songs_hash_track(int idx_id, const int32_t *seek, void *data)
 }
 #endif
 
+#ifdef HAVE_TC_RAMCACHE
+/* what songs_inputs() reads, as it is now: the entries' generation and
+   the table of years */
+struct songs_inputs_of {
+    unsigned long entries;
+    unsigned years;
+    bool ready;
+    int albums;
+};
+
+static void songs_inputs_now(struct songs_inputs_of *of)
+{
+    of->entries = tagcache_entries_generation();
+    of->years = album_years_generation();
+    of->ready = album_years_ready();
+    of->albums = album_years_count();
+}
+
+static bool songs_inputs_same(const struct songs_inputs_of *a,
+                              const struct songs_inputs_of *b)
+{
+    return a->entries && a->entries == b->entries && a->years == b->years
+           && a->ready == b->ready && a->albums == b->albums;
+}
+#endif
+
 static bool songs_inputs(struct songs_inputs *in)
 {
 #ifdef HAVE_TC_RAMCACHE
+    /* as last worked out, if nothing it reads changed since */
+    static struct {
+        struct songs_inputs_of of;
+        struct songs_inputs in;
+    } kept;
+    struct songs_inputs_of now;
+    songs_inputs_now(&now);
+    if (songs_inputs_same(&now, &kept.of))
+    {
+        *in = kept.in;
+        return true;
+    }
     struct songs_hashing h = { HASH_START, -1, -1 };
     if (!tagcache_for_each_track_yielding(songs_hash_track, &h))
         return false;
@@ -3358,6 +3396,14 @@ static bool songs_inputs(struct songs_inputs *in)
         hash = words_hash(of, sizeof(of), hash);
     }
     in->albums = hash;
+    /* not kept if anything changed as the pass let the others run */
+    struct songs_inputs_of after;
+    songs_inputs_now(&after);
+    if (songs_inputs_same(&now, &after))
+    {
+        kept.of = now;
+        kept.in = *in;
+    }
     return true;
 #else
     (void)in;

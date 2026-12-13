@@ -98,11 +98,24 @@ static void count_live(int idx_id, const int32_t *tag_seek, void *data)
         (*(uint32_t *)data)++;
 }
 
-/* the songs of music not deleted, from memory: a few milliseconds at 13000 */
+/* the songs of music not deleted, from memory: a few milliseconds at 13000.
+   Counted again only as the entries change */
 static uint32_t live_songs(void)
 {
+    static struct {
+        unsigned long generation;
+        uint32_t n;
+    } kept;
+    const unsigned long generation = tagcache_entries_generation();
+    if (generation && kept.generation == generation)
+        return kept.n;
     uint32_t n = 0;
     tagcache_for_each_track(count_live, &n);
+    if (generation)
+    {
+        kept.generation = generation;
+        kept.n = n;
+    }
     return n;
 }
 

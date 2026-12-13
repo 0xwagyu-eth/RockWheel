@@ -1834,6 +1834,18 @@ static long find_path_hash(int handle, long count, uint64_t hash,
 static long states_generation;
 #endif /* !__PCTOOL__ */
 
+#ifdef HAVE_TC_RAMCACHE
+/* tagcache_entries_generation(): raised after the last change of each, as
+   a pass that read before it began again sees */
+static unsigned long entries_generation = 1;
+
+static void entries_changed(void)
+{
+    if (++entries_generation == 0)
+        entries_generation = 1;
+}
+#endif
+
 #if defined(HAVE_TC_RAMCACHE) && !defined(__PCTOOL__)
 /* the files of the database in memory, filled as it is loaded */
 static int ram_names_handle;
@@ -2244,10 +2256,14 @@ static void ram_kinds_refresh(void)
         if (path)
             ram_kinds()[i] = ram_kind_of(i, path, itunesdb_path_hash(path));
         if ((i & 1023) == 1023)
+        {
+            entries_changed();
             yield();
+        }
     }
     if (base)
         core_put_data_pinned((void *)base);
+    entries_changed();
     music_names_make();
     states_generation++;
     song_count = -1;
@@ -2700,6 +2716,13 @@ static bool write_index(int masterfd, int idxid, struct index_entry *idx)
     if (tc_stat.ramcache)
     {
         struct index_entry *idx_ram = &tcramcache.hdr->indices[idxid];
+        /* of what tagcache_entries_generation() covers, the numbers it's
+           written with now and the deletion; a play's counts aren't */
+        const bool changed = idx_ram->tag_seek[tag_discnumber]
+                             != idx->tag_seek[tag_discnumber]
+            || idx_ram->tag_seek[tag_tracknumber]
+               != idx->tag_seek[tag_tracknumber]
+            || ((idx_ram->flag ^ idx->flag) & FLAG_DELETED);
 
         for (int tag = 0; tag < TAG_COUNT; tag++)
         {
@@ -2712,6 +2735,8 @@ static bool write_index(int masterfd, int idxid, struct index_entry *idx)
         /* Don't touch the dircache flag or attributes. */
         idx_ram->flag = (idx->flag & 0x0000ffff)
             | (idx_ram->flag & (0xffff0000 | FLAG_DIRCACHE));
+        if (changed)
+            entries_changed();
     }
 #endif /* HAVE_TC_RAMCACHE */
 
@@ -4043,8 +4068,21 @@ int tagcache_album_keys(int first, struct album_key *keys, int n)
 bool tagcache_album_keys_inputs(uint32_t *inputs)
 {
 #if defined(HAVE_TC_RAMCACHE) && !defined(__PCTOOL__)
+    /* as of the entries' generation they were worked out at */
+    static struct {
+        unsigned long generation;
+        bool known;
+        uint32_t inputs;
+    } kept;
     if (!tagcache_finds_entries())
         return false;
+    const unsigned long generation = tagcache_entries_generation();
+    if (generation && kept.generation == generation)
+    {
+        if (kept.known)
+            *inputs = kept.inputs;
+        return kept.known;
+    }
     /* a path of two entries is found as either */
     const struct path_name *names = core_get_data_pinned(ram_names_handle);
     bool distinct = true;
@@ -4052,7 +4090,11 @@ bool tagcache_album_keys_inputs(uint32_t *inputs)
         distinct = names[i].hash != names[i - 1].hash;
     core_put_data_pinned((void *)names);
     if (!distinct)
+    {
+        kept.generation = generation;
+        kept.known = false;
         return false;
+    }
     /* the pass in pieces, the other threads let run between them, with
        commits held off: it goes over every entry, as long as the passes of
        tagcache_for_each_track_yielding() */
@@ -4087,6 +4129,13 @@ bool tagcache_album_keys_inputs(uint32_t *inputs)
     if (!tc_stat.ramcache)
         return false;
     *inputs = hash;
+    /* not kept if anything changed as the pass let the others run */
+    if (generation && generation == tagcache_entries_generation())
+    {
+        kept.generation = generation;
+        kept.known = true;
+        kept.inputs = hash;
+    }
     return true;
 #else
     (void)inputs;
@@ -6004,6 +6053,8 @@ static bool index_flag_set(int idx_id, int flag, bool on)
     {
         struct index_entry *ram = &tcramcache.hdr->indices[idx_id];
         ram->flag = on ? ram->flag | flag : ram->flag & ~flag;
+        if (flag & FLAG_DELETED)
+            entries_changed();
     }
 #endif
     return ok;
@@ -10619,7 +10670,10 @@ static bool delete_entry_with(long idx_id, int masterfd, long count, int *fds,
 #ifdef HAVE_TC_RAMCACHE
     /* At first mark the entry removed from ram cache. */
     if (tc_stat.ramcache)
+    {
         tcramcache.hdr->indices[idx_id].flag |= FLAG_DELETED;
+        entries_changed();
+    }
 #endif
 
     lseek(masterfd, sizeof(struct master_header)
@@ -10761,6 +10815,7 @@ static bool delete_entry_with(long idx_id, int masterfd, long count, int *fds,
             struct tagfile_entry *tagentry =
                     (struct tagfile_entry *)&tcramcache.hdr->tags[tag][oldseek];
             str_setlen(tagentry->tag_data, 0);
+            entries_changed();
         }
 #endif /* HAVE_TC_RAMCACHE */
 
@@ -10878,6 +10933,7 @@ static void sweep_unused_tags_ram(long count, int *fds)
                 lseek(fds[tag], pos + sizeof(struct tagfile_entry), SEEK_SET);
                 write(fds[tag], "", 1);
                 str_setlen(tfe->tag_data, 0);
+                entries_changed();
             }
             pos += sizeof(struct tagfile_entry) + tfe->tag_length;
         }
@@ -10988,8 +11044,11 @@ static const char *sweep_unused_tags_in(int masterfd, long count, int *fds,
                     SWEEP_FAILED("write failed in tag", tag);
 #ifdef HAVE_TC_RAMCACHE
                 if (tc_stat.ramcache && tag != tag_filename)
+                {
                     str_setlen(((struct tagfile_entry *)
                                 &tcramcache.hdr->tags[tag][pos])->tag_data, 0);
+                    entries_changed();
+                }
 #endif
             }
             pos += sizeof(tfe) + tfe.tag_length;
@@ -11269,6 +11328,7 @@ static bool tagcache_dumpload(void)
 
     /* Load the tagcache master header (should match the actual DB file header). */
     memcpy(&current_tcmh, &shdr.mh, sizeof current_tcmh);
+    entries_changed();
 
     return true;
 }
@@ -11871,7 +11931,10 @@ bool tagcache_delete_track(int idx_id, char *path, size_t size)
            Delete of it, or the check after USB, removes its entry */
 #ifdef HAVE_TC_RAMCACHE
         if (tc_stat.ramcache && tcramcache.hdr)
+        {
             tcramcache.hdr->indices[idx_id].flag |= FLAG_DELETED;
+            entries_changed();
+        }
 #endif
         mutex_unlock(&command_queue_mutex);
         if (!written)
@@ -13361,6 +13424,7 @@ static void load_ramcache(void)
         free_ram_names();
 #endif
     tc_stat.ramcache = loaded;
+    entries_changed();
     music_names_make();
     song_count = -1; /* counted again, by the kinds now in memory or without */
     if (timed)
@@ -16191,6 +16255,12 @@ int tagcache_get_commitid(void)
 }
 
 #ifdef HAVE_TC_RAMCACHE
+unsigned long tagcache_entries_generation(void)
+{
+    return tc_stat.ready && tc_stat.ramcache && tc_stat.commit_step <= 0
+           ? entries_generation : 0;
+}
+
 bool tagcache_for_each_track(void (*f)(int idx_id, const int32_t *tag_seek,
                                        void *data),
                              void *data)
@@ -16278,10 +16348,18 @@ bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size)
 
 uint64_t tagcache_tag_file_hash(int tag)
 {
+    /* each tag's, as of the entries' generation, which a change of the
+       strings in memory raises too */
+    static struct {
+        unsigned long generation;
+        uint64_t hash;
+    } kept[TAG_COUNT];
     if (!tc_stat.ramcache || tag < 0 || tag >= TAG_COUNT
         || TAGCACHE_IS_NUMERIC(tag) || tag == tag_filename
         || !tcramcache.hdr->tags[tag])
         return 0;
+    if (kept[tag].generation == entries_generation)
+        return kept[tag].hash;
     const struct tagcache_header *tch =
         (const struct tagcache_header *)tcramcache.hdr->tags[tag];
     if (tch->datasize < 0)
@@ -16293,6 +16371,8 @@ uint64_t tagcache_tag_file_hash(int tag)
     uint64_t h = 0xcbf29ce484222325ull ^ words;
     for (size_t i = 0; i < words; i++)
         h = (h ^ w[i]) * 0x100000001b3ull;
+    kept[tag].generation = entries_generation;
+    kept[tag].hash = h;
     return h;
 }
 #endif

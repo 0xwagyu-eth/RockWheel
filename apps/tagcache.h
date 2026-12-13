@@ -733,6 +733,13 @@ int tagcache_get_max_commit_step(void);
 /* the number of commits so far, which a change of the files makes one more */
 int tagcache_get_commitid(void);
 #ifdef HAVE_TC_RAMCACHE
+/* The entries in memory as a pass over them reads them: which there are,
+   whether each is deleted, its kind, its tags' seeks, its disc and track,
+   and the strings of the tags' files. Raised as any of those changes, and
+   not by a play's counts or other numbers, so that what a pass made of
+   them is kept for the number it began and ended with. 0, for nothing kept,
+   while the database isn't ready in memory or is being committed. */
+unsigned long tagcache_entries_generation(void);
 /* f with the index and the tags of every track of the database in memory,
    in its order: seeks as searches give them, the values of numeric tags;
    false when the database isn't in memory. f mustn't yield. */
