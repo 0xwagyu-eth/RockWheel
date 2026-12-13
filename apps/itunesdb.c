@@ -6270,9 +6270,16 @@ static bool read_image(off_t pos, off_t end, struct art_image *image)
            stock firmware, where it was left out for its size */
         if (frames[i].size != frames[i].width * frames[i].height * 2)
         {
-            uint32_t side = MAX(frames[i].width, frames[i].height);
-            while (side * side * 2 < frames[i].size && side < 1024)
-                side++;
+            /* the least side to 1024 whose square holds the frame */
+            uint32_t side = MAX(frames[i].width, frames[i].height), top = 1024;
+            while (side < top)
+            {
+                const uint32_t mid = side + (top - side) / 2;
+                if (mid * mid * 2 < frames[i].size)
+                    side = mid + 1;
+                else
+                    top = mid;
+            }
             if (side * side * 2 == frames[i].size)
                 frames[i].width = frames[i].height = side;
         }
@@ -11942,14 +11949,28 @@ static int pictures_put(struct songs_out *o, uint32_t top, uint32_t *sum)
     struct song_picture *run = (struct song_picture *)slide_slot;
     int count = 0;
     songs_out_flush(o);
-    for (uint32_t first = 1; first <= top; first += PICTURES_STRETCH)
+    /* the first 32 stretches with a picture, noted by the first one's pass:
+       no pass for another without one */
+    uint32_t stretches = 1;
+    for (uint32_t first = 1, part = 0; first <= top;
+         first += PICTURES_STRETCH, part++)
     {
+        if (part < 32 && !(stretches & (1u << part)))
+            continue;
         memset(run, 0, PICTURES_STRETCH * sizeof(*run));
         for (size_t i = 0; i < pictures_room; i++)
         {
             const uint32_t slot = t[i].slot & ~PICTURE_MARK;
-            if (t[i].size && (t[i].slot & PICTURE_MARK) && slot >= first
-                && slot - first < PICTURES_STRETCH && !run[slot - first].slot)
+            if (!t[i].size || !(t[i].slot & PICTURE_MARK) || slot < first)
+                continue;
+            if (slot - first >= PICTURES_STRETCH)
+            {
+                const uint32_t at = (slot - 1) / PICTURES_STRETCH;
+                if (part == 0 && at < 32)
+                    stretches |= 1u << at;
+                continue;
+            }
+            if (!run[slot - first].slot)
                 run[slot - first] = (struct song_picture){
                     slot, t[i].large, t[i].width, t[i].height, t[i].colour,
                     t[i].crc };
