@@ -3348,6 +3348,34 @@ static int back_past_queue(const struct playlist_info *playlist, int index)
 #define DC_SCAN_MAX 500 /* tracks */
 
 #ifdef NAMES_FROM_ENTRIES
+/* The track at i, of its file at seek, named by its entry at the same place
+   in entries[] as seek is in places[0..count), if it has one */
+static void name_entry_of(struct dircache_fileref *dcfrefs, int i,
+                          uint32_t seek, const uint32_t *places,
+                          const int32_t *entries, int count, int commitid,
+                          bool bare_ok)
+{
+    int lo = 0, hi = count - 1;
+    while (lo <= hi)
+    {
+        const int mid = lo + (hi - lo) / 2;
+        if (places[mid] < seek)
+            lo = mid + 1;
+        else if (places[mid] > seek)
+            hi = mid - 1;
+        else
+        {
+            const int32_t entry = entries[mid];
+            const bool bare = bare_ok && entry >= 0
+                              && (entry & PLAYLIST_ENTRY_BARE);
+            const int32_t e = bare ? entry & ~PLAYLIST_ENTRY_BARE : entry;
+            if (e >= 0 && e <= ENTRY_REF_MAX)
+                entry_ref_set(&dcfrefs[i], e, commitid, bare);
+            break;
+        }
+    }
+}
+
 /* Each of the playlist's tracks of its file at one of places[0..count),
    which ascend, named by its entry at the same place in entries[], if it
    has one (entry_ref_set()), with PLAYLIST_ENTRY_BARE if bare_ok and its
@@ -3372,26 +3400,82 @@ static bool name_entries_from(struct playlist_info *playlist,
         const uint32_t seek = index & PLAYLIST_SEEK_MASK;
         if ((index & PLAYLIST_INSERT_TYPE_MASK) || seek < first || seek > last)
             continue;
-        int lo = 0, hi = count - 1;
-        while (lo <= hi)
-        {
-            const int mid = lo + (hi - lo) / 2;
-            if (places[mid] < seek)
-                lo = mid + 1;
-            else if (places[mid] > seek)
-                hi = mid - 1;
-            else
-            {
-                const int32_t entry = entries[mid];
-                const bool bare = bare_ok && entry >= 0
-                                  && (entry & PLAYLIST_ENTRY_BARE);
-                const int32_t e = bare ? entry & ~PLAYLIST_ENTRY_BARE : entry;
-                if (e >= 0 && e <= ENTRY_REF_MAX)
-                    entry_ref_set(&dcfrefs[i], e, commitid, bare);
-                break;
-            }
-        }
+        name_entry_of(dcfrefs, i, seek, places, entries, count, commitid,
+                      bare_ok);
     }
+    return true;
+}
+
+/* Whether the tracks of the playlist's file are in its order, as it was
+   loaded and not shuffled: then each part of a list's index, its places
+   ascending past the part before's, names the tracks from where the part
+   before's ended (name_part_on()). Not if a command comes, which the
+   naming gives way to. */
+static bool file_order_kept(const struct playlist_info *playlist)
+{
+    uint32_t before = 0;
+    for (int i = 0; i < playlist->amount; i++)
+    {
+        if ((i & 255) == 255)
+        {
+            yield();
+            if (!queue_empty(&playlist_queue))
+                return false;
+        }
+        const unsigned long index = playlist->indices[i];
+        const uint32_t seek = index & PLAYLIST_SEEK_MASK;
+        if (index & PLAYLIST_INSERT_TYPE_MASK)
+            continue;
+        if (seek < before)
+            return false;
+        before = seek;
+    }
+    return true;
+}
+
+/* name_entries_from() in the background for a part whose places ascend
+   past the last one before, *at the first track not before the part: the
+   tracks from there on whose seeks are within it, *at past them after */
+static bool name_part_on(struct playlist_info *playlist,
+                         struct dircache_fileref *dcfrefs,
+                         const uint32_t *places, const int32_t *entries,
+                         int count, int commitid, int *at, int *walked)
+{
+    const uint32_t last = places[count - 1];
+    int i = *at;
+    for (; i < playlist->amount; i++)
+    {
+        if ((++*walked & 255) == 255)
+        {
+            yield();
+            if (!queue_empty(&playlist_queue))
+                return false;
+        }
+        const unsigned long index = playlist->indices[i];
+        const uint32_t seek = index & PLAYLIST_SEEK_MASK;
+        if (index & PLAYLIST_INSERT_TYPE_MASK)
+            continue;
+        if (seek > last)
+            break;
+        if (seek >= places[0])
+            name_entry_of(dcfrefs, i, seek, places, entries, count, commitid,
+                          false);
+    }
+    *at = i;
+    return true;
+}
+
+/* places[0..count) ascend, from past the part before's last, after */
+static bool places_ascend(const uint32_t *places, int count, bool *any,
+                          uint32_t *last)
+{
+    for (int k = 0; k < count; k++)
+    {
+        if ((*any || k > 0) && places[k] <= (k > 0 ? places[k - 1] : *last))
+            return false;
+    }
+    *any = true;
+    *last = places[count - 1];
     return true;
 }
 
@@ -3424,6 +3508,13 @@ static bool name_list_entries(struct playlist_info *playlist)
                      * sizeof(*dcfrefs) / (2 * sizeof(uint32_t));
     int32_t *entries = (int32_t *)(part + room);
     bool done = true;
+    /* in the file's order, a pass over the tracks for all the parts rather
+       than one for each: while each part's places ascend past the last */
+    bool in_order = room >= NAMES_PART_MIN && count > room
+                    && file_order_kept(playlist);
+    bool any = false;
+    uint32_t last = 0;
+    int track = 0, walked = 0;
     for (int first = 0; places >= 0 && room >= NAMES_PART_MIN
                         && first < count; first += room)
     {
@@ -3443,8 +3534,11 @@ static bool name_list_entries(struct playlist_info *playlist)
         /* not of another database since, which no longer is that index's */
         if (tagcache_get_commitid() != commitid)
             break;
-        if (!name_entries_from(playlist, dcfrefs, part, entries, n, commitid,
-                               false, true))
+        in_order = in_order && places_ascend(part, n, &any, &last);
+        if (!(in_order ? name_part_on(playlist, dcfrefs, part, entries, n,
+                                      commitid, &track, &walked)
+                       : name_entries_from(playlist, dcfrefs, part, entries,
+                                           n, commitid, false, true)))
         {
             done = false;
             break;
