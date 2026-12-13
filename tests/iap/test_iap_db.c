@@ -122,7 +122,6 @@ void _iap_release_ctx(void) {}
 void iap_worker_wake(void) {}
 void iap_worker_identified(void) {}
 bool iap_worker_autoplay_due(void) { return false; }
-bool iap_worker_take_detach_pause(void) { return false; }
 unsigned int iap_worker_session(void) { return 1; }
 bool iap_session_live(unsigned int gen) { return gen == 1; }
 

@@ -2895,18 +2895,14 @@ void iap_platform_tick(struct IAPContext* iap_ctx) {
      * Once per connection: at a bus reset's new session, such as at engine
      * start, only if the reset's end of the session paused the music, not
      * if the driver did. */
-    if(iap_ctx->enabled_notifications_4 != 0) {
-        const bool first   = !plt->autoplay_done;
-        plt->autoplay_done = true;
-        if(first || iap_worker_take_detach_pause()) {
-            const int st = audio_status();
-            if(!(st & AUDIO_STATUS_PLAY)) {
-                acclog_note("iap: resumed as the accessory's session began");
-                resume_request(plt, NULL);
-            } else if(st & AUDIO_STATUS_PAUSE) {
-                acclog_note("iap: unpaused as the accessory's session began");
-                button_queue_try_post(BUTTON_MULTIMEDIA_PLAYPAUSE, 0);
-            }
+    if(iap_ctx->enabled_notifications_4 != 0 && iap_worker_autoplay_due()) {
+        const int st = audio_status();
+        if(!(st & AUDIO_STATUS_PLAY)) {
+            acclog_note("iap: resumed as the accessory's session began");
+            resume_request(plt, NULL);
+        } else if(st & AUDIO_STATUS_PAUSE) {
+            acclog_note("iap: unpaused as the accessory's session began");
+            button_queue_try_post(BUTTON_MULTIMEDIA_PLAYPAUSE, 0);
         }
     }
 }

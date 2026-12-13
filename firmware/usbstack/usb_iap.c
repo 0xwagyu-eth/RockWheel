@@ -374,18 +374,16 @@ bool iap_session_live(unsigned int gen) {
 }
 
 /* the music due to resume as an accessory's session begins: at the
- * connection's first, or after a bus reset's end of a session paused it, as
- * iap_platform_tick() has it for iAP1; told once */
+ * connection's first, or after a bus reset's end of a session paused it;
+ * told once, for iAP1 (iap_platform_tick()) and iAP2 alike. The pause is
+ * taken at the first too, which resumes anyway, so that the next tick
+ * doesn't act on it again. */
 bool iap_worker_autoplay_due(void) {
     const bool first       = !platform.autoplay_done;
     platform.autoplay_done = true;
-    return iap_worker_take_detach_pause() || first;
-}
-
-bool iap_worker_take_detach_pause(void) {
-    const bool was   = paused_by_detach;
-    paused_by_detach = false;
-    return was;
+    const bool paused      = paused_by_detach;
+    paused_by_detach       = false;
+    return paused || first;
 }
 
 enum iap_usb_state iap_usb_state(void) {
