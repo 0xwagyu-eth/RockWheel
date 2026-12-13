@@ -1503,12 +1503,16 @@ static void shrink_slide(const fb_data *slide, int w, int h, fb_data *out)
     const int big = MAX(w, h);
     const int ow = MAX(1, (SIDE * w + big / 2) / big);
     const int oh = MAX(1, (SIDE * h + big / 2) / big);
+    /* each row's first line of the slide, and the end's: oh <= SIDE */
+    int row_y[SIDE + 1];
+    for (int oy = 0; oy <= oh; oy++)
+        row_y[oy] = oy * h / oh;
     for (int ox = 0; ox < ow; ox++)
     {
         const int x0 = ox * w / ow, x1 = MAX((ox + 1) * w / ow, x0 + 1);
         for (int oy = 0; oy < oh; oy++)
         {
-            const int y0 = oy * h / oh, y1 = MAX((oy + 1) * h / oh, y0 + 1);
+            const int y0 = row_y[oy], y1 = MAX(row_y[oy + 1], y0 + 1);
             uint32_t r = 0, g = 0, b = 0;
             for (int x = x0; x < x1; x++)
             {
@@ -1768,6 +1772,18 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
     unsigned char *run = room >= need + run_room
                          ? read_aligned(out + STRETCH * SLOT_SIZE) : NULL;
     int run_first = 0, run_count = 0;
+    /* with slides made again, each album's cover's slide as its song is
+       looked up below, -1 for none, at the room's end if it has it: which
+       are of those slides is then known without their songs looked up again */
+    int32_t *slides = NULL;
+    if (remade_count > 0)
+    {
+        const unsigned char *used = (run ? run : out) + STRETCH * SLOT_SIZE;
+        int32_t *at = (int32_t *)ALIGN_DOWN((uintptr_t)(buf + room)
+                                            - count * sizeof(int32_t), 4);
+        if ((const unsigned char *)at >= used)
+            slides = at;
+    }
     bool ok = old_count == 0
               || read(old_fd, old, old_count * sizeof(*old))
                  == (ssize_t)(old_count * sizeof(*old));
@@ -1802,6 +1818,8 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
         const bool found = (compilations < 0 || compilations == no)
                            && song >= 0 && album_header_find_art(song, &art) > 0;
         cover_song[no] = song;
+        if (slides)
+            slides[no] = found ? art.slide : -1;
         entries[no] = (struct file_entry){
             .key = album_key(no), .source = found ? art_source(&art) : 0,
             .slot = NO_SLOT, .reason = found ? 0 : art.reason,
@@ -1841,6 +1859,8 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
                 || album_header_find_art(lacking_song[i], &art) <= 0)
                 continue;
             cover_song[no] = lacking_song[i];
+            if (slides)
+                slides[no] = art.slide;
             entries[no].source = art_source(&art);
             entries[no].reason = 0;
             further++;
@@ -1859,6 +1879,8 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
         if (compilations >= 0 && compilations != no)
         {
             cover_song[no] = cover_song[compilations];
+            if (slides)
+                slides[no] = slides[compilations];
             entries[no].source = entries[compilations].source;
             entries[no].reason = entries[compilations].reason;
         }
@@ -1923,8 +1945,10 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
         struct itunesdb_art art;
         /* of a slide made again as noise: made again of it */
         const bool fresh = remade_count > 0
-            && album_header_find_art(cover_song[no], &art) > 0
-            && remade_has(remade, remade_count, art.slide);
+            && (slides ? slides[no] >= 0
+                         && remade_has(remade, remade_count, slides[no])
+                       : album_header_find_art(cover_song[no], &art) > 0
+                         && remade_has(remade, remade_count, art.slide));
         const int was = fresh ? -1
                               : old_cover(by_key, usable_old, entries[no].key,
                                           entries[no].source);
