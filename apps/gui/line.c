@@ -29,6 +29,7 @@
 #include "scroll_engine.h"
 #include "system.h"
 #include "line.h"
+#include "stepped_div.h"
 #include "gcc_extensions.h"
 #include "icon.h"
 #include "screens.h"
@@ -846,14 +847,22 @@ static void gradient_dithered(struct screen *display, int x, int y, int width,
     const int w = MIN(width + 1, LCD_WIDTH - sx);
     if (height <= 0 || src_height <= 0 || w <= 0 || sx < 0)
         return;
+    /* each channel's (from * src_height + (to - from) * k + src_height / 2)
+       / src_height at row k, rounded down: the same as C has it once
+       clamped at 0 */
+    struct stepped_div at[3];
+    for (int j = 0; j < 3; j++)
+        stepped_div_start(&at[j], from[j] * src_height + (to[j] - from[j]) * skip
+                                  + src_height / 2,
+                          to[j] - from[j], src_height);
     for (int i = 0; i < height; i++)
     {
-        const int k = skip + i, sy = vp->y + y + i;
+        const int sy = vp->y + y + i;
         int c[3];
         for (int j = 0; j < 3; j++)
         {
-            const int n = from[j] * src_height + (to[j] - from[j]) * k;
-            c[j] = MIN(MAX((n + src_height / 2) / src_height, 0), 4080);
+            c[j] = MIN(MAX((int)at[j].q, 0), 4080);
+            stepped_div_next(&at[j]);
         }
         fb_data four[4];
         for (int q = 0; q < 4; q++)
