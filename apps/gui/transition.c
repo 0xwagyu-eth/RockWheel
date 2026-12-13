@@ -727,21 +727,37 @@ static void view_run(void)
     lcd_set_viewport_ex(vp, 0);
 }
 
-/* the row of the list's screen without the band to show u rows under the
-   list's top, as many of its first rows spread (a pixel row higher at their
-   top) as s, of band_spread there: those as they are there, the others at
-   the pitch, without that pixel row */
-static int band_list_row(int u, int s)
+/* The rows of the list's screen without the band to show 0, 1, 2... rows
+   under the list's top, one after another, as many of its first rows spread
+   (a pixel row higher at their top) as s, of band_spread there: those as
+   they are there, the others at the pitch, without that pixel row. Past the
+   spread ones, row k of the pitch and o rows into it, each taken on by one */
+struct band_rows {
+    int u, high;    /* the next row under the list's top; the spread's rows */
+    int k, o;
+};
+
+static void band_rows_start(struct band_rows *b, int s)
 {
-    if (!band_spread)
+    b->u = 0;
+    b->high = s * (band_pitch + 1);
+    b->k = s;
+    b->o = 0;
+}
+
+static int band_rows_next(struct band_rows *b)
+{
+    const int u = b->u++;
+    if (!band_spread || u < b->high)
         return u;
-    const int high = s * (band_pitch + 1);
-    if (u < high)
-        return u;
-    const int k = s + (u - high) / band_pitch;
-    const int o = (u - high) % band_pitch;
-    return k < band_spread ? k * (band_pitch + 1) + 1 + o
-                           : k * band_pitch + band_spread + o;
+    const int r = b->k < band_spread ? b->k * (band_pitch + 1) + 1 + b->o
+                                     : b->k * band_pitch + band_spread + b->o;
+    if (++b->o == band_pitch)
+    {
+        b->o = 0;
+        b->k++;
+    }
+    return r;
 }
 
 /* The band's slide: each frame's rows from the band's top down, as far up as
@@ -787,13 +803,16 @@ static void band_run(void)
         /* the band's rows above the top, and the list's rows spread */
         const int above = band_up ? gone : band_h - gone;
         const int spread = band_spread * above / band_h;
+        /* the list's from its top on, as y goes past the band's foot */
+        struct band_rows list_rows;
+        band_rows_start(&list_rows, spread);
         for (int y = 0; y < rows; y++)
         {
             const int v = y + above;
             const fb_data *src = t >= SLIDE_TICKS || y >= moving ?
                                  new_pic + y * LCD_WIDTH
                                  : v < band_h ? with + v * LCD_WIDTH
-                                 : without + band_list_row(v - band_h, spread)
+                                 : without + band_rows_next(&list_rows)
                                              * LCD_WIDTH;
             memcpy(row(top + y), src, LCD_WIDTH * sizeof(fb_data));
         }
