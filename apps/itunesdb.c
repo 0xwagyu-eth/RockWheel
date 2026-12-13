@@ -2088,6 +2088,22 @@ static int count_lines(int fd)
     return MIN(lines + (last != '\n'), 1 << 16);
 }
 
+/* the old ones by their files' hashes, and as listed among the same: the
+   offsets of their names go in the list's order */
+static int cmp_old_by_hash(const void *a, const void *b)
+{
+    const struct old_playlist *x = a, *y = b;
+    if (x->file_hash != y->file_hash)
+        return x->file_hash < y->file_hash ? -1 : 1;
+    return (x->file > y->file) - (x->file < y->file);
+}
+
+static int cmp_old_by_place(const void *a, const void *b)
+{
+    const struct old_playlist *x = a, *y = b;
+    return (x->file > y->file) - (x->file < y->file);
+}
+
 /* The playlists file of the last import, if there is one to go by, and room
    for those of iTunesDB written this time */
 static enum old_list load_old_playlists(int playlists)
@@ -2193,6 +2209,7 @@ static enum old_list load_old_playlists(int playlists)
         pls.count++;
     }
     close(fd);
+    qsort(pls.lists, pls.count, sizeof(*pls.lists), cmp_old_by_hash);
     return LIST_READ;
 }
 
@@ -2209,13 +2226,35 @@ static void list_line(struct fw *list, const char *fmt, ...)
         pls.list_failed = true;
 }
 
+/* the first of a key or past it, in records sorted by that key: a uint64_t
+   at offset in each of size bytes */
+static int first_u64_at(const void *records, size_t size, size_t offset,
+                        int count, uint64_t key)
+{
+    int lo = 0, hi = count;
+    while (lo < hi)
+    {
+        const int mid = lo + (hi - lo) / 2;
+        const char *r = (const char *)records + mid * size + offset;
+        if (*(const uint64_t *)r < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+/* the first listed of this file, as the old ones are by hash until they go
+   (remove_old_playlists()) */
 static struct old_playlist *find_old_playlist(const char *file)
 {
-    uint64_t h = itunesdb_path_hash(file);
-    for (int i = 0; i < pls.count; i++)
+    const uint64_t h = itunesdb_path_hash(file);
+    for (int i = first_u64_at(pls.lists, sizeof(*pls.lists),
+                              offsetof(struct old_playlist, file_hash),
+                              pls.count, h);
+         i < pls.count && pls.lists[i].file_hash == h; i++)
     {
-        if (pls.lists[i].file_hash == h
-            && !strcasecmp(pls.names + pls.lists[i].file, file))
+        if (!strcasecmp(pls.names + pls.lists[i].file, file))
             return &pls.lists[i];
     }
     return NULL;
@@ -2223,12 +2262,20 @@ static struct old_playlist *find_old_playlist(const char *file)
 
 static bool written_playlist(uint64_t file_hash)
 {
-    for (int i = 0; i < pls.written_count; i++)
-    {
-        if (pls.written[i] == file_hash)
-            return true;
-    }
-    return false;
+    const int i = first_u64_at(pls.written, sizeof(*pls.written), 0,
+                               pls.written_count, file_hash);
+    return i < pls.written_count && pls.written[i] == file_hash;
+}
+
+/* kept in order, for written_playlist() */
+static void note_written(uint64_t file_hash)
+{
+    const int i = first_u64_at(pls.written, sizeof(*pls.written), 0,
+                               pls.written_count, file_hash);
+    memmove(pls.written + i + 1, pls.written + i,
+            (pls.written_count - i) * sizeof(*pls.written));
+    pls.written[i] = file_hash;
+    pls.written_count++;
 }
 
 /* The second line of each file written, by which the import knows its own
@@ -2445,6 +2492,8 @@ static void keep_old_playlist(const struct old_playlist *o, struct fw *list)
 static void remove_old_playlists(const char *dir, bool listed, const char *made,
                                  size_t made_len, struct fw *list)
 {
+    /* in the old list's order again, as they're listed when kept */
+    qsort(pls.lists, pls.count, sizeof(*pls.lists), cmp_old_by_place);
     for (int i = 0; i < pls.count; i++)
     {
         const struct old_playlist *o = &pls.lists[i];
@@ -2709,6 +2758,44 @@ static uint64_t parse_id(const char *s, const char **end)
     return id;
 }
 
+/* the folders by id, and in the file's order among the same: the offsets of
+   their names go in it */
+static int cmp_folder(const void *a, const void *b)
+{
+    const struct folder *x = a, *y = b;
+    if (x->id != y->id)
+        return x->id < y->id ? -1 : 1;
+    return (x->name > y->name) - (x->name < y->name);
+}
+
+/* a playlist's line, and where it was in the file */
+struct placed_at {
+    struct placed placed;
+    uint32_t at;
+};
+
+static int cmp_placed_at(const void *a, const void *b)
+{
+    const struct placed_at *x = a, *y = b;
+    if (x->placed.id != y->placed.id)
+        return x->placed.id < y->placed.id ? -1 : 1;
+    return (x->at > y->at) - (x->at < y->at);
+}
+
+/* The folders and the playlists' lines by id, the first of one in the file
+   first: the playlists' through the room for the folders made, not used yet
+   and of MADE_PER_FOLDER bytes a line */
+static void sort_folders(void)
+{
+    qsort(fld.folders, fld.folder_count, sizeof(*fld.folders), cmp_folder);
+    struct placed_at *t = (struct placed_at *)fld.made;
+    for (int i = 0; i < fld.placed_count; i++)
+        t[i] = (struct placed_at){ fld.placed[i], i };
+    qsort(t, fld.placed_count, sizeof(*t), cmp_placed_at);
+    for (int i = 0; i < fld.placed_count; i++)
+        fld.placed[i] = t[i].placed;
+}
+
 /* false if there was no memory for them */
 static bool load_folders(void)
 {
@@ -2764,6 +2851,7 @@ static bool load_folders(void)
         }
     }
     close(fd);
+    sort_folders();
     return true;
 }
 
@@ -2781,14 +2869,13 @@ static void forget_folders(void)
     fld.made_count = 0;
 }
 
+/* the first of this id in the file, none for 0 */
 static struct folder *find_folder(uint64_t id)
 {
-    for (int i = 0; id && i < fld.folder_count; i++)
-    {
-        if (fld.folders[i].id == id)
-            return &fld.folders[i];
-    }
-    return NULL;
+    const int i = first_u64_at(fld.folders, sizeof(*fld.folders),
+                               offsetof(struct folder, id), fld.folder_count, id);
+    return id && i < fld.folder_count && fld.folders[i].id == id
+           ? &fld.folders[i] : NULL;
 }
 
 /* a folder an import made, by the list of the last one */
@@ -2909,15 +2996,13 @@ static bool folder_dir(char *buf, size_t size, const char *dir, uint64_t id)
     return true;
 }
 
-/* the folder a playlist is in, 0 for none */
+/* the folder a playlist is in by its first line, 0 for none */
 static uint64_t playlist_parent(uint64_t id)
 {
-    for (int i = 0; i < fld.placed_count; i++)
-    {
-        if (fld.placed[i].id == id)
-            return fld.placed[i].parent;
-    }
-    return 0;
+    const int i = first_u64_at(fld.placed, sizeof(*fld.placed),
+                               offsetof(struct placed, id), fld.placed_count, id);
+    return i < fld.placed_count && fld.placed[i].id == id
+           ? fld.placed[i].parent : 0;
 }
 
 static uint32_t be32(const unsigned char *p)
@@ -3121,7 +3206,7 @@ static void write_playlist(off_t pos, off_t end, const char *dir,
     /* its time as the file's: when it was last changed in the library */
     if (time && (!same || o->time != time))
         modtime(file, time);
-    pls.written[pls.written_count++] = itunesdb_path_hash(file);
+    note_written(itunesdb_path_hash(file));
     /* a live smart one, to be kept up to date as the iPod's ratings change */
     if (live && (ruled || !smart.check_rules))
         smart_import_note(file, time, &smart);
