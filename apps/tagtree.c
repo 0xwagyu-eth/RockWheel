@@ -491,10 +491,22 @@ enum variables {
     menu_smart_mixes,
 };
 
-/* Capacity 10 000 entries (for example 10k different artists) */
+/* A filtered list's names each once (list_once_begin()): bits of a tag's
+   file of up to UNIQBITS_SPAN bytes, a bit for each 8, or the room of the
+   passes over its songs for a larger one's or a number's values */
 #define UNIQBUF_SIZE (64*1024)
+#define UNIQBITS_SPAN ((int32_t)UNIQBUF_SIZE * 64)
 #define TAGTREE_SORT_MAX 5000
-static uint32_t uniqbuf[UNIQBUF_SIZE / sizeof(uint32_t)];
+static union {
+    uint8_t bits[UNIQBUF_SIZE];
+    struct {
+        struct tagcache_search tcs; /* a window's */
+        char buf[TAGCACHE_BUFSZ];   /* its names' */
+        /* the songs' marks, then the names' bits */
+        uint8_t room[UNIQBUF_SIZE - sizeof(struct tagcache_search)
+                     - TAGCACHE_BUFSZ];
+    } passes;
+} uniqbuf;
 
 #define MAX_TAGS 5
 #define MAX_MENU_ID_SIZE 32
@@ -4103,7 +4115,8 @@ static void books_finish(struct tree_context *c, struct shows_counting *s,
         begun = s->end[-1 - k].started_idx >= 0;
     if (!begun || !tagcache_search(&tcs, tag_album))
         return;
-    tagcache_search_set_uniqbuf(&tcs, uniqbuf, UNIQBUF_SIZE);
+    /* the names aren't kept: bits past their span only give some again */
+    tagcache_search_set_uniqbits(&tcs, uniqbuf.bits, UNIQBUF_SIZE, 0);
     add_list_clauses(&tcs, 0);
     s->last = 0;
     tagcache_search_set_match(&tcs, books_before_match, s);
@@ -4192,6 +4205,86 @@ static void add_level_filters(struct tagcache_search *tcs, int level)
         /* an album of a name several album artists have: of its own */
         add_artist_filter(tcs, csi->result_artist[i]);
     }
+}
+
+/* A list's names each once, as its search walks its songs: by bits of the
+   tag's file in uniqbuf, or for a file past UNIQBITS_SPAN or a number's
+   values by the marks of each name's first song, from first to end, which
+   passes over the songs make (tagcache_search_pass()) */
+struct list_once {
+    bool passes;
+    bool failed;   /* the marks not made: the list ends */
+    int tag;
+    int level;
+    long marks;    /* the marks' bytes, of the room */
+    int32_t first;
+    int32_t end;
+};
+
+/* The marks of the songs from first on, of the list at level: false if a
+   window's search can't be made. With the list's own search open, no
+   commit comes between the walks. */
+static bool list_once_mark(struct list_once *o, int32_t first)
+{
+    const long bits = sizeof(uniqbuf.passes.room) - o->marks;
+    struct tagcache_search *const tcs = &uniqbuf.passes.tcs;
+    struct tagcache_pass p = {
+        .first = first, .then = INT32_MAX, .more = true,
+        .next = TAGCACHE_IS_NUMERIC(o->tag) ? INT32_MIN : 0
+    };
+    memset(uniqbuf.passes.room, 0, o->marks);
+    o->first = first;
+    o->end = first + o->marks * 8;
+    while (p.more)
+    {
+        if (!tagcache_search(tcs, o->tag))
+            return false;
+        add_level_filters(tcs, o->level);
+        add_list_clauses(tcs, o->level);
+        tagcache_search_pass(tcs, uniqbuf.passes.room + o->marks, bits, p.next,
+                             uniqbuf.passes.room, o->marks, NULL,
+                             uniqbuf.passes.buf, sizeof(uniqbuf.passes.buf),
+                             &p);
+        tagcache_search_finish(tcs);
+    }
+    return true;
+}
+
+/* Of the list tcs searches at level, its filters and clauses added: its
+   names each once. False if the marks can't be made. */
+static bool list_once_begin(struct list_once *o, struct tagcache_search *tcs,
+                            int tag, int level)
+{
+    const int32_t span = tagcache_search_span(tcs);
+    *o = (struct list_once){ .tag = tag, .level = level };
+    if (span == 0)
+        return true;
+    if (span > 0 && span <= UNIQBITS_SPAN)
+    {
+        tagcache_search_set_uniqbits(tcs, uniqbuf.bits, UNIQBUF_SIZE, 0);
+        return true;
+    }
+    /* for the library's songs, all at once if they fit in half */
+    const long half = ALIGN_DOWN(sizeof(uniqbuf.passes.room) / 2, 4);
+    o->passes = true;
+    o->marks = MAX(MIN(ALIGN_UP(tagcache_entry_count() / 8 + 1, 4), half), 4);
+    return list_once_mark(o, 0);
+}
+
+/* Whether the song tcs is at is its name's first in the list, the marks
+   made again from it once past them */
+static bool list_once_first(struct list_once *o,
+                            const struct tagcache_search *tcs)
+{
+    const int32_t song = tagcache_search_song(tcs);
+    if (song >= o->end && !list_once_mark(o, song))
+    {
+        o->failed = true;
+        return false;
+    }
+    const int32_t k = song - o->first;
+    return k >= 0 && k < o->end - o->first
+           && (uniqbuf.passes.room[k >> 3] >> (k & 7)) & 1;
 }
 
 /* Music > Recently Added, as Albums' rows, from the table without a search;
@@ -4342,9 +4435,6 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     if (!tagcache_search(&tcs, tag))
         return -1;
 
-    /* Prevent duplicate entries in the search list. */
-    tagcache_search_set_uniqbuf(&tcs, uniqbuf, UNIQBUF_SIZE);
-
     /* Music > Albums, all of them in memory with their years: in its Sort
        By's order, and by their years if so */
     bool albums = offset == 0 && level == 0 && tag == tag_album
@@ -4407,6 +4497,13 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     music_by_names = names_music;
     add_list_clauses(&tcs, level);
     music_by_names = false;
+    struct list_once once;
+    if (!list_once_begin(&once, &tcs, tag, level))
+    {
+        tagcache_search_finish(&tcs);
+        core_unpin(tagtree_handle);
+        return -1;
+    }
 
     current_offset = offset;
     current_entry_count = 0;
@@ -4473,6 +4570,12 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
 
     while (tagcache_get_next(&tcs, tcs_buf, tcs_bufsz))
     {
+        if (once.passes && !list_once_first(&once, &tcs))
+        {
+            if (once.failed)
+                break;
+            continue;
+        }
         if ((composers && !strcmp(tcs.result, UNTAGGED))
             || (songs_music && tagcache_track_kind(tcs.idx_id) != 0)
             || (names_music && !tagcache_name_has_music(tag, tcs.result_seek,
@@ -5050,6 +5153,13 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     {
         if (!tagtree_search_progress(total_count))
         {
+            counted = false;
+            break;
+        }
+        if (once.passes && !list_once_first(&once, &tcs))
+        {
+            if (!once.failed)
+                continue;
             counted = false;
             break;
         }
