@@ -684,13 +684,9 @@ void list_draw_hint(struct screen *display, struct viewport *band,
             static const char ellipsis[] = "\xe2\x80\xa6";
             int ew;
             font_getstringsize(ellipsis, &ew, NULL, band->font);
-            while (n > 0 && font_getstringnsize(line, n, &w, NULL, band->font)
-                            + ew > width)
-            {
-                do
-                    n--;
-                while (n > 0 && (line[n] & 0xc0) == 0x80);
-            }
+            if (n > 0)
+                n = font_fitstring((const unsigned char *)line, n, width - ew, 0,
+                                   band->font);
             memcpy(line + n, ellipsis, sizeof(ellipsis));
         }
         /* at the right end in a language written so: the viewport's, a copy

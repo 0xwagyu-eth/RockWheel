@@ -295,12 +295,9 @@ static void fit_text(char *buf, size_t size, const char *text, size_t len,
         return;
     }
     const int ellipsis_w = font_getstringsize(ellipsis, NULL, NULL, font);
-    while (n > 0 && font_getstringnsize(text, n, NULL, NULL, font) + ellipsis_w > width)
-    {
-        do
-            n--;
-        while (n > 0 && (text[n] & 0xc0) == 0x80);
-    }
+    if (n > 0)
+        n = font_fitstring((const unsigned char *)text, n, width - ellipsis_w, 0,
+                           font);
     while (n > 0 && text[n - 1] == ' ')
         n--;
     memcpy(buf, text, n);
