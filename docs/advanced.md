@@ -71,6 +71,8 @@ The script works on the iPod Video and the iPod Photo:
 
 On an iPod Photo with Rockbox's bootloader v4.0, RockWheel's bootloader takes its place. Any other bootloader stays, and only the firmware files are updated. macOS asks for your password, because reading the iPod's model and installing the bootloader need direct disk access. The script's iPod Photo support on a Mac hasn't run on a real iPod Photo yet; the app's has.
 
+Before it writes or removes the bootloader, the script saves the iPod's whole firmware partition, Apple's software and any bootloader in it, to a file on your computer. The file goes in the folder where the app keeps its own backups: `~/Library/Application Support/io.github.ssarkisy.rockwheel-installer/bootloader-backups` on a Mac, and `~/.local/share/io.github.ssarkisy.rockwheel-installer/bootloader-backups` on Linux, or the same folder under `$XDG_DATA_HOME` if it's set. The script prints the file's name and the command that puts it back, with the release's ipodpatcher: `sudo ./ipodpatcher /dev/disk4 --write-partition` and the file. The app doesn't list these files. If you start the script with sudo, the file still goes in your own folder and stays yours. If the backup fails, the script stops before it changes anything. To keep the backup elsewhere, add `--backup` and a folder. Just before each write, the script also checks that the disk is still the iPod it found at the start. A name such as `disk4` or `sdb` goes to the next disk that's connected once the iPod is unplugged.
+
 The script also asks whether to add eight extra games to Extras. Press Return to skip them. Your choice is saved for future updates. To add the games later, run the same command with `--games` at the end. To add only some of them, end it with `--games=` and their names instead, such as `--games=sudoku,2048`.
 
 Apple's latest software is checked only before a bootloader is written. Updating the files of an iPod that already starts RockWheel doesn't need it.
@@ -94,8 +96,10 @@ The script does what it does on a Mac, with Linux's own tools:
 1. It finds the iPod among the USB disks and reads its model. It downloads the files for that model and checks them against `SHA256SUMS-linux`. They include `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64`, for your processor.
 2. It checks Apple's software on the iPod: 1.3 on the Video, 1.2.1 on the photo. Apple's software can't be updated from Linux. If it's older, the script stops and asks you to update it. Use Update, not Restore, in Finder on a Mac or iTunes on Windows.
 3. Before it changes anything, it refuses an iPod that's Mac-formatted or whose music partition isn't FAT32. Convert a Mac-formatted iPod with the RockWheel app on a Mac, or restore it in iTunes on Windows.
-4. It checks the free space and installs the bootloader if needed. Before writing, it unmounts the iPod's music partition through udisks2. Afterwards, it waits for the partition to come back and mounts it again.
+4. It checks the free space and installs the bootloader if needed, after it backs up the firmware partition as on a Mac. Before writing, it unmounts the iPod's music partition, through udisks2 or with `umount`. Afterwards, it waits for the partition to come back and mounts it again.
 5. It copies the firmware and ejects the iPod. With udisks2, the script unmounts the iPod and powers it off, and the iPod shows that it's safe to unplug. Without udisks2, the script uses `umount` and `eject`, or asks you to eject the iPod in your file manager.
+
+If the music partition isn't mounted, the script mounts it for you through udisks2. Without udisks2, or where udisks2 refuses, it mounts the partition for you with `mount`, in a folder of its own, and says where. It unmounts that folder and removes it when it ends, also when it stops early. If the partition is mounted where you can't write to it, as a mount made by root is, the script unmounts it, mounts it again for you and says so. On an iPod classic, the script handles its music volume the same way.
 
 The script uses `sudo` and asks for your password, because reading the iPod's model and writing the bootloader need direct disk access. You can also run it as root. That works even where sudo isn't installed, as on Arch's base system. On a Steam Deck, the `deck` account has no password until you set one. Switch to Desktop Mode, open Konsole and type `passwd`. Then run the script.
 
@@ -157,6 +161,7 @@ You can also download a script and run it locally: [`install.sh`](../install.sh)
 | Add or remove the extra games | `--games`, `--no-games` | `-Games`, `-NoGames` |
 | Add only some of the extra games | `--games=sudoku,2048` | `-GameList sudoku,2048` |
 | Take the files from a folder instead of downloading them | `--from DIR` | `-From DIR` |
+| Keep the firmware partition's backup in another folder (iPod Video and Photo) | `--backup DIR` | |
 | Choose an iPod when more than one is connected | | `-Drive E:` |
 | Remove the bootloader | `--uninstall` | `-Uninstall` |
 | Install an iPod classic's bootloader again | `--bootloader` | `-Bootloader` |
@@ -165,7 +170,7 @@ Playlist folders are imported from Music on a Mac or iTunes on Windows. On the M
 
 The names for `--games=` and `-GameList` are the games' file names in `.rockbox/rocks/games` without `.rock`: `2048`, `bubbles`, `clix`, `reversi`, `rockblox`, `sokoban`, `spacerocks` and `sudoku`. Put commas between them and no spaces. The script takes the other extra games off the iPod and keeps their high scores and saves. It writes the names in `.rockbox/extra-games`, and later updates from a script or the app keep the same games. The question the script asks covers all eight games or none.
 
-With `--from DIR` on Linux, the folder needs `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` beside the zips. For an iPod classic, the folder needs `bootloader-ipod6g-install.dfu` and `rwclassic` on a Mac, `rwclassic-linux-x86_64` or `rwclassic-linux-aarch64` on Linux, or `rwclassic.exe` on Windows. To remove the bootloader, it also needs `bootloader-ipod6g-uninstall.dfu`.
+With `--from DIR` on a Mac or Linux, if the folder has the release's checksum files (`SHA256SUMS`, `SHA256SUMS-linux` or `SHA256SUMS-games`), the script checks each file it uses that they list, and stops before it changes anything if one doesn't match. A file they don't list is used as it is. On Linux, the folder needs `ipodpatcher-linux-x86_64` or `ipodpatcher-linux-aarch64` beside the zips. For an iPod classic, the folder needs `bootloader-ipod6g-install.dfu` and `rwclassic` on a Mac, `rwclassic-linux-x86_64` or `rwclassic-linux-aarch64` on Linux, or `rwclassic.exe` on Windows. To remove the bootloader, it also needs `bootloader-ipod6g-uninstall.dfu`.
 
 ## Manual installation
 
@@ -227,7 +232,7 @@ In the app, choose **Remove RockWheel…** under the main button. It removes the
 - **Mac or Linux, any iPod:** run the install command with `--uninstall` at the end.
 - **Windows, any iPod:** run the second form under [script options](#script-options), with `-Uninstall`.
 
-On an iPod classic, the bootloader is in the iPod's own memory, so the script removes it through the iPod's update mode, with the same steps as the install.
+On an iPod Video or Photo, the script on a Mac or Linux backs up the firmware partition first, as it does before an install (see [Install from Terminal on a Mac](#install-from-terminal-on-a-mac)). On an iPod classic, the bootloader is in the iPod's own memory, so the script removes it through the iPod's update mode, with the same steps as the install.
 
 This removes the bootloader, so the iPod starts its stock firmware every time. Your library is kept. You can then delete the remaining `.rockbox` folder in Finder, File Explorer or your file manager.
 
