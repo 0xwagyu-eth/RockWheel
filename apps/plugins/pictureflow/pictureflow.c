@@ -2024,6 +2024,13 @@ static struct {
     struct artist_data *artists;/* by seek */
     unsigned char *seen;        /* the album's first track came */
     int extra, room;            /* albums added behind album_index */
+    /* where there's room for them, NULL else: the albums added, by album
+       and artist; and <untagged>'s entries once all are seen, those
+       without their artist's name (artist_idx < 0) first, then the others
+       by artist */
+    int *extra_by, *untagged_by;
+    int untagged_none, untagged_count;
+    bool untagged_ready;
 } by_seek;
 
 static int compare_album_seeks(const void *a, const void *b)
@@ -2056,6 +2063,40 @@ static int artist_name_of(long seek)
     return -1;
 }
 
+/* the album added for this album and artist, -1 for none; with extra_by,
+   *at its place there, as one added goes */
+static int extra_of(long album, long artist, int *at)
+{
+    const struct album_data *extra = pf_idx.album_index + pf_idx.album_ct;
+    if (!by_seek.extra_by)
+    {
+        for (int i = 0; i < by_seek.extra; i++)
+        {
+            if (extra[i].seek == album && extra[i].artist_seek == artist)
+                return i;
+        }
+        return -1;
+    }
+    int lo = 0, hi = by_seek.extra;
+    while (lo < hi)
+    {
+        const int mid = (lo + hi) / 2;
+        const struct album_data *e = &extra[by_seek.extra_by[mid]];
+        if (e->seek < album || (e->seek == album && e->artist_seek < artist))
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    *at = lo;
+    if (lo < by_seek.extra)
+    {
+        const int i = by_seek.extra_by[lo];
+        if (extra[i].seek == album && extra[i].artist_seek == artist)
+            return i;
+    }
+    return -1;
+}
+
 /* A track of an album with the name of another artist's. The database lists
    each name once, "Greatest Hits" for all who made one, so this album is added
    behind the others: first_of_name is the place in order of an album with the
@@ -2064,14 +2105,13 @@ static void album_of_other_artist(int idx_id, long album, long artist, int year,
                                   int first_of_name)
 {
     struct album_data *extra = pf_idx.album_index + pf_idx.album_ct;
-    for (int i = 0; i < by_seek.extra; i++)
+    int at = 0;
+    const int i = extra_of(album, artist, &at);
+    if (i >= 0)
     {
-        if (extra[i].seek == album && extra[i].artist_seek == artist)
-        {
-            if (year > extra[i].year)
-                extra[i].year = year;
-            return;
-        }
+        if (year > extra[i].year)
+            extra[i].year = year;
+        return;
     }
     int idx = artist_name_of(artist);
     if (by_seek.extra == by_seek.room || idx < 0
@@ -2081,12 +2121,89 @@ static void album_of_other_artist(int idx_id, long album, long artist, int year,
         &pf_idx.album_index[by_seek.order[first_of_name]];
     if (same->seek != album)
         return;
+    if (by_seek.extra_by)
+    {
+        rb->memmove(&by_seek.extra_by[at + 1], &by_seek.extra_by[at],
+                    (by_seek.extra - at) * sizeof(int));
+        by_seek.extra_by[at] = by_seek.extra;
+    }
     struct album_data *a = &extra[by_seek.extra++];
     *a = *same;
     a->artist_idx = idx;
     a->artist_seek = artist;
     a->year = year;
     a->first_track = idx_id;
+}
+
+static int compare_untagged(const void *a, const void *b)
+{
+    const int i = *(const int *)a, j = *(const int *)b;
+    const struct album_data *x = &pf_idx.album_index[i];
+    const struct album_data *y = &pf_idx.album_index[j];
+    const int named_x = x->artist_idx >= 0, named_y = y->artist_idx >= 0;
+    if (named_x != named_y)
+        return named_x - named_y;
+    if (x->artist_seek != y->artist_seek)
+        return (x->artist_seek > y->artist_seek)
+               - (x->artist_seek < y->artist_seek);
+    return (i > j) - (i < j);
+}
+
+/* <untagged>'s n entries from order's place lo, all seen now, into
+   untagged_by: no entry's artist changes once it is seen. Sorted without a
+   yield (not pf_sort()), as tagcache_for_each_track()'s f mustn't yield */
+static void untagged_index(int lo, int n)
+{
+    int *by = by_seek.untagged_by;
+    rb->memcpy(by, &by_seek.order[lo], n * sizeof(int));
+    rb->qsort(by, n, sizeof(int), compare_untagged);
+    int none = 0;
+    while (none < n && pf_idx.album_index[by[none]].artist_idx < 0)
+        none++;
+    by_seek.untagged_none = none;
+    by_seek.untagged_count = n;
+    by_seek.untagged_ready = true;
+}
+
+/* A track of <untagged> once its entries are indexed, as album_of_track()'s
+   loop over them all: those without their artist's name take its year, its
+   artist's its year and itself as their first. Whether one is its artist's */
+static bool untagged_track(int idx_id, long artist, int year)
+{
+    const int *by = by_seek.untagged_by;
+    bool found = false;
+    for (int k = 0; k < by_seek.untagged_none; k++)
+    {
+        struct album_data *a = &pf_idx.album_index[by[k]];
+        if (year > a->year)
+            a->year = year;
+        if (a->artist_seek == artist)
+        {
+            if (a->first_track < 0)
+                a->first_track = idx_id;
+            found = true;
+        }
+    }
+    int lo = by_seek.untagged_none, hi = by_seek.untagged_count;
+    while (lo < hi)
+    {
+        const int mid = (lo + hi) / 2;
+        if (pf_idx.album_index[by[mid]].artist_seek < artist)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    for (; lo < by_seek.untagged_count
+           && pf_idx.album_index[by[lo]].artist_seek == artist; lo++)
+    {
+        struct album_data *a = &pf_idx.album_index[by[lo]];
+        if (year > a->year)
+            a->year = year;
+        if (a->first_track < 0)
+            a->first_track = idx_id;
+        found = true;
+    }
+    return found;
 }
 
 /* Albums of music alone, as Music's lists, when the tracks' kinds are in
@@ -2097,26 +2214,15 @@ static bool music_only(void)
     return ITUNESDB_ALBUM_INDEX_MUSIC_ONLY(rb->tagcache_kind_if_known);
 }
 
-static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
+/* The track for each entry of its album from order's place lo, more than
+   one only for <untagged>, as the searches would give them: whether one is
+   its artist's, and in *end the place past them */
+static bool album_entries_track(int idx_id, long album, long artist, int year,
+                                int lo, int *end)
 {
-    (void)data;
-    if (rb->tagcache_kind_if_known(idx_id) > 0)
-        return;
-    long album = tag_seek[tag_album], artist = tag_seek[tag_albumartist];
-    int year = tag_seek[tag_year];
-
-    /* the albums of this seek, more than one only for <untagged> */
-    int lo = 0, hi = pf_idx.album_ct;
-    while (lo < hi)
-    {
-        int mid = (lo + hi) / 2;
-        if (pf_idx.album_index[by_seek.order[mid]].seek < album)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
     bool found = false;
-    for (int k = lo; k < pf_idx.album_ct; k++)
+    int k = lo;
+    for (; k < pf_idx.album_ct; k++)
     {
         int j = by_seek.order[k];
         struct album_data *a = &pf_idx.album_index[j];
@@ -2139,6 +2245,40 @@ static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
             a->first_track = idx_id;
         if (a->artist_seek == artist)
             found = true;
+    }
+    *end = k;
+    return found;
+}
+
+static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
+{
+    (void)data;
+    if (rb->tagcache_kind_if_known(idx_id) > 0)
+        return;
+    long album = tag_seek[tag_album], artist = tag_seek[tag_albumartist];
+    int year = tag_seek[tag_year];
+
+    /* the albums of this seek */
+    int lo = 0, hi = pf_idx.album_ct;
+    while (lo < hi)
+    {
+        int mid = (lo + hi) / 2;
+        if (pf_idx.album_index[by_seek.order[mid]].seek < album)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    const bool untagged = album == pf_idx.album_untagged_seek;
+    bool found;
+    if (untagged && by_seek.untagged_ready)
+        found = untagged_track(idx_id, artist, year);
+    else
+    {
+        int end;
+        found = album_entries_track(idx_id, album, artist, year, lo, &end);
+        /* all of <untagged>'s seen now */
+        if (untagged && by_seek.untagged_by)
+            untagged_index(lo, end - lo);
     }
     if (!found)
         album_of_other_artist(idx_id, album, artist, year, lo);
@@ -2170,6 +2310,14 @@ static bool assign_albums_from_ram(void *buf, size_t buf_size,
     by_seek.artists = buf;
     by_seek.order = (int *)(by_seek.artists + pf_idx.artist_ct);
     by_seek.seen = (unsigned char *)(by_seek.order + pf_idx.album_ct);
+    /* and past them the indexes, if the rest has room */
+    int *indexes = (int *)ALIGN_UP((uintptr_t)(by_seek.seen + pf_idx.album_ct),
+                                   sizeof(int));
+    const bool indexed = (char *)(indexes + by_seek.room + pf_idx.album_ct)
+                         <= (char *)buf + buf_size;
+    by_seek.extra_by = indexed ? indexes : NULL;
+    by_seek.untagged_by = indexed ? indexes + by_seek.room : NULL;
+    by_seek.untagged_ready = false;
 
     rb->memcpy(by_seek.artists, pf_idx.artist_index,
                pf_idx.artist_ct * sizeof(struct artist_data));
