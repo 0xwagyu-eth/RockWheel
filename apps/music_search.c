@@ -52,6 +52,7 @@
 #include "album_years.h"
 #include "list_covers.h"
 #include "radio.h"
+#include "health_log.h"
 
 /* The screen: the query, the row of letters under it and what matches under
    that, in groups as Music has them. The wheel goes along the letters and
@@ -126,10 +127,10 @@ static int first_script(unsigned first)
    and digits too, that begin a word of a name: what may be typed first. With
    the commit of the database they're of. */
 #define LETTERS_FILE    ROCKBOX_DIR "/search_letters.bin"
-/* 8 with the names of music alone (group_listed()), 9 made without the
+/* 10 with the names of music alone (group_listed()), 11 made without the
    tracks' kinds in memory: a file of the other is made again, as Music's
-   lists are then the other too */
-#define LETTERS_VERSION (tagcache_kinds_known() ? 8 : 9)
+   lists are then the other too, and so is one of an older version */
+#define LETTERS_VERSION (tagcache_kinds_known() ? 10 : 11)
 #define LETTERS_LOW     0x0370
 #define LETTERS_MID     0x1100
 #define LETTERS_HIGH    0x3040
@@ -686,8 +687,10 @@ static struct {
     int files;
     int group;
     /* the artists with a song of music: a bit for each place a name starts
-       at in the songs' and the albums' artists' files, NULL for all */
+       at in the songs' and the albums' artists' files, NULL for all; none
+       past its bytes */
     uint8_t *music[2];
+    size_t music_bytes[2];
     struct tagcache_search tcs[2];
     bool searching[2];  /* begun, to be finished */
     bool have[2];       /* its name read, not given yet */
@@ -777,6 +780,9 @@ static bool album_artist(const char *name)
    first, then a bit for each that a song of music has. A name's entry is
    over 8 bytes, so a bit an 8 bytes tells them apart. */
 static int32_t artists_last[2];
+/* the bytes of their bits, by the first pass (artists_bits_measure()): 0
+   without */
+static size_t artists_bits[2];
 
 static void artist_places(int idx_id, const int32_t *tag_seek, void *data)
 {
@@ -794,6 +800,25 @@ static void artist_places(int idx_id, const int32_t *tag_seek, void *data)
 }
 #endif
 
+/* The room the artists' bits take (group_begin()), by a first pass over the
+   tracks, before the caller sets the room aside: 0 without */
+static size_t artists_bits_measure(void)
+{
+#ifdef HAVE_TC_RAMCACHE
+    artists_last[0] = artists_last[1] = -1;
+    artists_bits[0] = artists_bits[1] = 0;
+    /* the passes let the other threads run */
+    if (!tagcache_kinds_known() || group_tag[GROUP_ARTISTS] >= TAG_COUNT
+        || !tagcache_for_each_track_yielding(artist_places, NULL))
+        return 0;
+    artists_bits[0] = (artists_last[0] >> 6) + 2;
+    artists_bits[1] = (artists_last[1] >> 6) + 2;
+    return artists_bits[0] + artists_bits[1];
+#else
+    return 0;
+#endif
+}
+
 /* Songs of music; artists with a song of music, as Music's Artists lists
    them, an author of shows or books alone having no row to go to; every
    album's name, a show's and a book's too, which open their own screens */
@@ -803,10 +828,12 @@ static bool group_listed(int i)
         return tagcache_track_kind(names_in.tcs[0].idx_id) == 0;
     const int32_t seek = names_in.tcs[i].result_seek;
     return names_in.group != GROUP_ARTISTS || !names_in.music[i] || seek < 0
-           || (names_in.music[i][seek >> 6] & (1 << ((seek >> 3) & 7)));
+           || ((size_t)(seek >> 6) < names_in.music_bytes[i]
+               && (names_in.music[i][seek >> 6] & (1 << ((seek >> 3) & 7))));
 }
 
-/* the artists' with room for the albums' (albums_read()) */
+/* The artists' with room for the albums' (albums_read()) and, at its end,
+   for the bits artists_bits_measure() measured just before */
 static void group_begin(int g, void *room, size_t size)
 {
     names_in.files = g == GROUP_ARTISTS ? 2 : 1;
@@ -816,28 +843,23 @@ static void group_begin(int g, void *room, size_t size)
     names_in.albums = NULL;
     names_in.album_count = 0;
 #ifdef HAVE_TC_RAMCACHE
-    artists_last[0] = artists_last[1] = -1;
-    /* the passes let the other threads run: with the albums' artists they
-       took 95 ms on an iPod of 13,000 songs */
-    if (g == GROUP_ARTISTS && room && tagcache_kinds_known()
-        && group_tag[g] < TAG_COUNT
-        && tagcache_for_each_track_yielding(artist_places, NULL))
+    const size_t bits = artists_bits[0] + artists_bits[1];
+    if (g == GROUP_ARTISTS && room && bits && bits < size)
     {
-        /* the bits at the room's end, the albums' artists before them */
-        const size_t bytes[2] = { (artists_last[0] >> 6) + 2,
-                                  (artists_last[1] >> 6) + 2 };
-        if (bytes[0] + bytes[1] < size / 2)
-        {
-            size -= bytes[0] + bytes[1];
-            names_in.music[0] = (uint8_t *)room + size;
-            names_in.music[1] = names_in.music[0] + bytes[0];
-            memset(names_in.music[0], 0, bytes[0] + bytes[1]);
-            tagcache_for_each_track_yielding(artist_places, names_in.music);
-        }
+        size -= bits;
+        names_in.music[0] = (uint8_t *)room + size;
+        names_in.music[1] = names_in.music[0] + artists_bits[0];
+        names_in.music_bytes[0] = artists_bits[0];
+        names_in.music_bytes[1] = artists_bits[1];
+        memset(names_in.music[0], 0, bits);
+        /* a pass cut short leaves artists of music unmarked: all listed */
+        if (!tagcache_for_each_track_yielding(artist_places, names_in.music))
+            names_in.music[0] = names_in.music[1] = NULL;
     }
 #endif
-    if (g == GROUP_ARTISTS)
-        albums_read(room, size);
+    if (g == GROUP_ARTISTS && room && !albums_read(room, size))
+        health_note("search: the albums' artists not read, %lu bytes",
+                    (unsigned long)size);
     for (int i = 0; i < names_in.files; i++)
     {
         names_in.searching[i] = tagcache_search(&names_in.tcs[i],
@@ -1194,6 +1216,8 @@ static bool search_all(bool stoppable)
             names_let_go();
             albums = plugin_get_buffer(&room);
         }
+        if (albums)
+            artists_bits_measure();
         for (int g = 0; g < GROUPS && !stopped; g++)
         {
             const char *name;
@@ -1656,8 +1680,9 @@ void music_search_letters_make(void (*progress)(int done, int total))
     size_t room = 0;
     put_buf = plugin_get_buffer(&room);
     put_size = room;
-    /* the albums' artists at its end */
-    const size_t albums = sizeof(uint32_t) * (tag_names(tag_albumartist) + 2);
+    /* the albums' artists at its end, and the artists' bits after them */
+    const size_t albums = sizeof(uint32_t) * (tag_names(tag_albumartist) + 2)
+                          + artists_bits_measure();
     void *albums_room = NULL;
     if (put_buf && room >= albums + sizeof(names_buf))
     {
