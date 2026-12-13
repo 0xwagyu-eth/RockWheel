@@ -20,7 +20,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
 #include <limits.h>
 #include <time.h>
 #include "string-extra.h"
@@ -412,9 +411,13 @@ static void put_conditions(unsigned need)
                  at ? ";" : "", sm.decade, sm.decade + 9);
 }
 
-static int hex_digit(int c)
+/* a hex digit's value, -1 for another character */
+static int hex_digit(char c)
 {
-    return isdigit(c) ? c - '0' : tolower(c) - 'a' + 10;
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    c |= 0x20;
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
 /* G, F and D, and the level, from a record's conditions; and a kind of
@@ -442,9 +445,11 @@ static unsigned read_conditions(const char *line)
         char *o = value;
         for (const char *p = value; *p; o++)
         {
-            if (p[0] == '%' && isxdigit(p[1]) && isxdigit(p[2]))
+            const int hi = p[0] == '%' ? hex_digit(p[1]) : -1;
+            const int lo = hi >= 0 ? hex_digit(p[2]) : -1;
+            if (lo >= 0)
             {
-                *o = hex_digit(p[1]) * 16 + hex_digit(p[2]);
+                *o = hi << 4 | lo;
                 p += 3;
             }
             else
