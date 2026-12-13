@@ -3018,6 +3018,35 @@ static int spread_pairs(const uint64_t *keys, int amount, int i, int j)
     return pairs;
 }
 
+/* The even places of the other songs among amount, others of them: the
+   x-th's is (x * amount + amount / 2) / others, stepped from x = 0 with
+   x * amount + amount / 2 == at * others + rem, rem < others */
+struct spread_even {
+    uint32_t at, rem;
+    uint32_t step, step_rem; /* amount / others, amount % others */
+    uint32_t others;
+};
+
+static void spread_even_begin(struct spread_even *e, uint32_t amount,
+                              uint32_t others)
+{
+    const uint32_t r = amount / 2;
+    *e = (struct spread_even){
+        r / others, r % others, amount / others, amount % others, others
+    };
+}
+
+static void spread_even_step(struct spread_even *e)
+{
+    e->at += e->step;
+    e->rem += e->step_rem;
+    if (e->rem >= e->others)
+    {
+        e->rem -= e->others;
+        e->at++;
+    }
+}
+
 /* The songs, as shuffled with their keys, in the order of the pass; a mix's
    round from first, or as mix_order() chooses it, which returns its first
    place, -1 if it didn't */
@@ -3051,7 +3080,10 @@ static int spread_artists(unsigned long *indices, int amount, bool mix,
         end = spread_group_end(keys, i, amount);
         const int n = end - i;
         const uint32_t start = mix32((uint32_t)(keys[i] >> 32) ^ salt);
-        const uint64_t step = (1ull << 32) / n, off = step / 4;
+        /* 2^32 / n in 32 bits, as the places wrap: 0 for a lone song,
+           whose k is 0, its span then a quarter of the circle */
+        const uint32_t step = 0xffffffffu / n + !(n & (n - 1));
+        const uint32_t off = n > 1 ? step / 4 : 1u << 30;
         for (int k = 0; k < n; k++)
         {
             const uint32_t p = SPREAD_PLACE(keys[i + k]);
@@ -3069,20 +3101,25 @@ static int spread_artists(unsigned long *indices, int amount, bool mix,
            there can be. A start from the seed could leave an end without
            them, a pair more, at times more than the plain shuffle had */
         const uint32_t others = amount - most;
-        const uint32_t r = (uint32_t)amount / 2;
-        uint32_t other = 0, next = 0, slot = 0;
+        struct spread_even other, next;
+        spread_even_begin(&other, amount, others);
+        next = other;
+        uint32_t nexts = 0, slot = 0;
         for (int i = 0; i < amount; i++)
         {
             uint32_t at;
             if (SPREAD_GROUP(keys[i]) != (uint32_t)big)
-                at = ((uint64_t)other++ * amount + r) / others;
+            {
+                at = other.at;
+                spread_even_step(&other);
+            }
             else
             {
                 /* the next place no other song has */
-                while (next < others
-                       && ((uint64_t)next * amount + r) / others == slot)
+                while (nexts < others && next.at == slot)
                 {
-                    next++;
+                    spread_even_step(&next);
+                    nexts++;
                     slot++;
                 }
                 at = slot++;
@@ -5083,19 +5120,27 @@ static struct
     unsigned long last[MIX_APART]; /* the old round's last songs, its last first */
 } mix_round;
 
-/* the songs at the round's places r and r + 1 are one artist's */
+/* the round's place r in keys, its first there: first + r < 2 * amount */
+static int mix_place(int amount, int first, int r)
+{
+    const int at = first + r;
+    return at < amount ? at : at - amount;
+}
+
+/* the songs at the round's places r and r + 1 are one artist's; first at
+   most amount */
 static bool mix_beside(const uint64_t *keys, int amount, int first, int r)
 {
     return r >= 0 && r + 1 < amount
-           && SPREAD_GROUP(keys[(first + r) % amount])
-              == SPREAD_GROUP(keys[(first + r + 1) % amount]);
+           && SPREAD_GROUP(keys[mix_place(amount, first, r)])
+              == SPREAD_GROUP(keys[mix_place(amount, first, r + 1)]);
 }
 
-/* the songs at the round's places m and q traded */
+/* the songs at the round's places m and q, below amount, traded */
 static void mix_trade(uint64_t *keys, int amount, int first, int m, int q)
 {
-    uint64_t *a = &keys[(first + m) % amount];
-    uint64_t *b = &keys[(first + q) % amount];
+    uint64_t *a = &keys[mix_place(amount, first, m)];
+    uint64_t *b = &keys[mix_place(amount, first, q)];
     const uint64_t e = *a;
     *a = *b;
     *b = e;
@@ -5151,7 +5196,7 @@ static int mix_order(const unsigned long *indices, int amount, int first,
         {
             if (indices[SPREAD_PLACE(keys[i])] == mix_song)
             {
-                first = mix_after_song ? (i + 1) % amount : i;
+                first = mix_after_song ? mix_place(amount, i, 1) : i;
                 break;
             }
         }
@@ -5193,13 +5238,16 @@ static int mix_order(const unsigned long *indices, int amount, int first,
         mix_round.chosen = true;
     }
 
+    /* the first index may be the list's end (resume_first_index()), as
+       mix_place() takes it; one past it wraps */
+    const int from = first > amount && amount > 0 ? first % amount : first;
     int tries = amount * MIX_APART;
     for (int r = 0; r + 1 < amount; r++)
     {
-        if (mix_beside(keys, amount, first, r)
-            && !mix_trade_near(keys, amount, first, apart, r + 1, &tries)
+        if (mix_beside(keys, amount, from, r)
+            && !mix_trade_near(keys, amount, from, apart, r + 1, &tries)
             && r > 0)
-            mix_trade_near(keys, amount, first, apart, r, &tries);
+            mix_trade_near(keys, amount, from, apart, r, &tries);
     }
     return first;
 }
@@ -5233,7 +5281,8 @@ static void mix_next_round(struct playlist_info *playlist)
         best = 0;
         for (int s = 1; s < amount && best_met > 0; s++)
         {
-            met += mix_last(last, apart, indices[(s + apart - 1) % amount])
+            met += mix_last(last, apart,
+                            indices[mix_place(amount, s, apart - 1)])
                    - mix_last(last, apart, indices[s - 1]);
             if (met < best_met)
             {
