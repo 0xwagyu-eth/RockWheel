@@ -12,5 +12,20 @@ loop-no-time.vgm: plays 6144 frames 617e376c7b8855b1
 loop-no-time.vgz: plays 6144 frames 617e376c7b8855b1
 raac-zero-packet.rm: error
 ac3-zero-packet.rm: error
+raac-short-packets.rm: plays 134144 frames 850a35a5ed777d8f
+raac-no-end.rm: plays 134144 frames 850a35a5ed777d8f
+raac-subs-past.rm: plays 134144 frames 850a35a5ed777d8f
+raac-plain.rm: plays 135168 frames cc5db3fc37bfd159
+raac-long-packets.rm: plays 135168 frames cc5db3fc37bfd159
+ac3-plain.rm: plays 6144 frames 8d68e41928fc55d9
+ac3-long-packet.rm: plays 6144 frames 8d68e41928fc55d9
+ac3-short-packet.rm: plays 6144 frames 8d68e41928fc55d9
+ac3-seek.rm: plays 4608 frames c1adceaad592c69e
+cook-plain.rm: plays 47104 frames 5964866a12e1ccf6
+cook-cut.rm: plays 47104 frames 5964866a12e1ccf6
+cook-v1-unit.rm: error
+cook-long-frame.rm: error
+atrac3-long-units.rm: plays 184320 frames 79420d21a0f853a7
+atrac3-long-frame.rm: error
 plain.nsfe: plays 45056 frames 25b3bdbb0b645439
 long-playlist.nsfe: plays 45056 frames 25b3bdbb0b645439

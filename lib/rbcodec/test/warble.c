@@ -538,6 +538,9 @@ static size_t ci_read_filebuf(void *ptr, size_t size)
  * file, whichever is smaller. Packet audio has an additional maximum of 32
  * KiB. The returned buffer remains valid until the next time read_filebuf,
  * request_buffer, advance_buffer, or seek_buffer is called.
+ *
+ * As on the iPod (codec_thread.c's codec_request_buffer_callback()), at the
+ * end of the file it is NULL with a size of 0.
  */
 static void *ci_request_buffer(size_t *realsize, size_t reqsize)
 {
@@ -550,6 +553,10 @@ static void *ci_request_buffer(size_t *realsize, size_t reqsize)
     input_buffer_size = *realsize;
     input_buffer_used = 0;
     lseek(input_fd, -*realsize, SEEK_CUR);
+    if (!*realsize) {
+        free(input_buffer);
+        input_buffer = NULL;
+    }
     return input_buffer;
 }
 
