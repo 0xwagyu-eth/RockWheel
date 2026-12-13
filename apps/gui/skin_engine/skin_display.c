@@ -135,11 +135,62 @@ const fb_data *skin_status_backdrop(void)
    put all of it on the screen again. Nor the cover beside the menus as it
    pans: its steps put it on the screen themselves. False in *known if the
    skin draws into its backdrop instead. */
+/* row[from, to): two pixels a word, a row starting on a word as the frame
+   buffer does. A multiply carries only upward, so each word's step folds the
+   upper half down: a change of a word's upper pixel alone reaches all of h. */
 static uint32_t hash_span(uint32_t h, const fb_data *row, int from, int to)
 {
-    for (int x = from; x < to; x++)
-        h = (h ^ FB_UNPACK_SCALAR_LCD(row[x])) * 16777619u;
+    if (from >= to)
+        return h;
+    if (from & 1)
+        h = (h ^ FB_UNPACK_SCALAR_LCD(row[from++])) * 16777619u;
+    const uint32_t *word = (const uint32_t *)(row + from);
+    for (; from + 1 < to; from += 2)
+    {
+        h = (h ^ *word++) * 16777619u;
+        h ^= h >> 16;
+    }
+    if (from < to)
+        h = (h ^ FB_UNPACK_SCALAR_LCD(row[from])) * 16777619u;
     return h;
+}
+
+/* a viewport of the status bar's that skin_pixels() takes */
+static bool bar_vp_hashed(const struct skin_viewport *svp)
+{
+    return svp && !svp->is_infovp && svp->label != VP_DEFAULT_LABEL
+           && !(svp->hidden_flags & (VP_NEVER_VISIBLE | VP_DRAW_HIDDEN));
+}
+
+/* the screen's part of a viewport */
+struct screen_box { int x0, y0, x1, y1; };
+static struct screen_box vp_on_screen(const struct viewport *vp)
+{
+    return (struct screen_box){
+        MAX(vp->x, 0), MAX(vp->y, 0),
+        MIN(vp->x + vp->width, LCD_WIDTH), MIN(vp->y + vp->height, LCD_HEIGHT)
+    };
+}
+
+/* whether a viewport before this one, taken too, has all of it: its pixels
+   are in the hash then, as are the list's and the cover's parts it leaves
+   out */
+static bool bar_vp_covered(char *buffer, struct skin_element *viewport,
+                           struct skin_element *upto,
+                           const struct screen_box *box)
+{
+    for (; viewport != upto;
+         viewport = SKINOFFSETTOPTR(buffer, viewport->next))
+    {
+        const struct skin_viewport *svp = SKINOFFSETTOPTR(buffer, viewport->data);
+        if (!bar_vp_hashed(svp))
+            continue;
+        const struct screen_box b = vp_on_screen(&svp->vp);
+        if (b.x0 <= box->x0 && b.y0 <= box->y0
+            && b.x1 >= box->x1 && b.y1 >= box->y1)
+            return true;
+    }
+    return false;
 }
 
 static uint32_t skin_pixels(struct gui_wps *gwps, enum skinnable_screens skin,
@@ -195,13 +246,11 @@ static uint32_t skin_pixels(struct gui_wps *gwps, enum skinnable_screens skin,
         }
         return h;
     }
+    struct skin_element *const first = viewport;
     for (int n = 0; viewport; viewport = SKINOFFSETTOPTR(buffer, viewport->next), n++)
     {
         const struct skin_viewport *svp = SKINOFFSETTOPTR(buffer, viewport->data);
-        if (!svp || svp->is_infovp
-            || (skin == CUSTOM_STATUSBAR && svp->label == VP_DEFAULT_LABEL))
-            continue;
-        if (svp->hidden_flags & (VP_NEVER_VISIBLE | VP_DRAW_HIDDEN))
+        if (!bar_vp_hashed(svp))
             continue;
         if (svp->output_to_backdrop_buffer)
         {
@@ -209,9 +258,10 @@ static uint32_t skin_pixels(struct gui_wps *gwps, enum skinnable_screens skin,
             return 0;
         }
         h = (h ^ (uint32_t)n) * 16777619u; /* that it shows */
-        const int x0 = MAX(svp->vp.x, 0), y0 = MAX(svp->vp.y, 0);
-        const int x1 = MIN(svp->vp.x + svp->vp.width, LCD_WIDTH);
-        const int y1 = MIN(svp->vp.y + svp->vp.height, LCD_HEIGHT);
+        const struct screen_box box = vp_on_screen(&svp->vp);
+        if (bar_vp_covered(buffer, first, viewport, &box))
+            continue;
+        const int x0 = box.x0, y0 = box.y0, x1 = box.x1, y1 = box.y1;
         for (int y = y0; y < y1; y++)
         {
             /* the row but for the list's part and the cover's, a before b */
