@@ -1512,10 +1512,10 @@ static const char* db_add_next(void* data) {
  * from the one chosen, as many as DB_LIST_MAX_ALL */
 static bool play_db_list(const struct IAPDBSelection* sel, uint32_t start_idx) {
     struct db_add d = {.n = -1, .i = 0, .skip = 0, .max = DB_LIST_MAX, .sel = sel};
-    int           start;
+    uint32_t      start;
     bool          ok = false;
     if(sel->album_seek >= 0 && album_songs(sel, &d.n) == DB_OK) {
-        start = (int)start_idx;
+        start = start_idx;
     } else {
         d.n                 = -1;
         const bool filtered = has_active_tag_filters(sel);
@@ -1525,7 +1525,7 @@ static bool play_db_list(const struct IAPDBSelection* sel, uint32_t start_idx) {
         }
         d.skip = filtered ? 0 : start_idx;
         d.max  = filtered ? DB_LIST_MAX : DB_LIST_MAX_ALL;
-        start  = filtered ? (int)start_idx : 0;
+        start  = filtered ? start_idx : 0;
     }
     ok = queue_new(db_add_next, db_add_rewind, cursor_close, &d, start);
     return ok;
@@ -1572,10 +1572,10 @@ static const char* pl_add_next(void* data) {
 #ifdef HAVE_TAGCACHE
 /* the queue's place of the open index's song start, as the songs deleted
  * since that come before it aren't queued */
-static int ahead_place(int start) {
-    int place = start;
-    for(int i = 0; i < start && (uint32_t)i < plcur.ah.count; i++) {
-        if(!lp_ahead_path(&plcur.ah, (uint32_t)i, resolved_buf, sizeof(resolved_buf))) {
+static uint32_t ahead_place(uint32_t start) {
+    uint32_t place = start;
+    for(uint32_t i = 0; i < start && i < plcur.ah.count; i++) {
+        if(!lp_ahead_path(&plcur.ah, i, resolved_buf, sizeof(resolved_buf))) {
             place -= 1;
         }
     }
@@ -1588,7 +1588,7 @@ static int ahead_place(int start) {
  * shows a splash on a long one and takes memory from playback. From its
  * index, in the order its file will have, if that is ahead of it
  * (plcur_open()). */
-static bool play_playlist_file(struct Platform* plt, uint32_t pl_idx, int start) {
+static bool play_playlist_file(struct Platform* plt, uint32_t pl_idx, uint32_t start) {
     static struct pl_add d;
     plcur_close();
     if(!catalog_path(pl_idx, path_buf, sizeof(path_buf), d.dir, sizeof(d.dir)) || !plcur_open(pl_idx, path_buf)) {
@@ -1608,7 +1608,7 @@ static bool play_playlist_file(struct Platform* plt, uint32_t pl_idx, int start)
 
 static bool play_selection(struct Platform* plt, const struct IAPDBSelection* sel, uint32_t track_index) {
     if(sel->has_playlist && catalog_count() > 0) {
-        return play_playlist_file(plt, sel->playlist_idx, track_index == 0xFFFFFFFFu ? 0 : (int)track_index);
+        return play_playlist_file(plt, sel->playlist_idx, track_index == 0xFFFFFFFFu ? 0 : track_index);
     }
 #ifdef HAVE_TAGCACHE
     if(tagcache_is_usable() && (has_active_tag_filters(sel) || track_index != 0xFFFFFFFFu || sel->has_track || playlist_amount() == 0)) {
@@ -1639,7 +1639,7 @@ static bool play_selection(struct Platform* plt, const struct IAPDBSelection* se
 
 static bool set_track(uint32_t index) {
     const int amount = playlist_amount();
-    if(amount <= 0 || index >= (uint32_t)amount || !job_live()) {
+    if(!iap_index_in_queue(index, amount) || !job_live()) {
         return false;
     }
     if(audio_status() == 0) {
@@ -2095,7 +2095,7 @@ static IAPBool append_tag(struct IAPSpan* span, const char* tag) {
 IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t index, struct IAPPlatformTrackInfo* info) {
     struct Platform* plt    = iap_ctx->platform;
     const int        amount = playlist_amount();
-    check_act(amount > 0 && index < (uint32_t)amount, return iap_false);
+    check_act(iap_index_in_queue(index, amount), return iap_false);
 
     get_trackinfo(index, &shared_id3);
 
@@ -2104,7 +2104,8 @@ IAPBool iap_platform_get_indexed_track_info(struct IAPContext* iap_ctx, uint32_t
     }
     if(info->caps != NULL) {
         *info->caps = shared_id3.year > 0 ? IAPIPodStateTrackCapBits_HasReleaseDate : 0;
-        if(audio_status() != 0 && (int)index == playlist_get_display_index() - 1 && plt->aa_slot >= 0 && playback_current_aa_hid(plt->aa_slot) >= 0) {
+        if(audio_status() != 0 && iap_index_is(index, playlist_get_display_index() - 1) && plt->aa_slot >= 0 &&
+           playback_current_aa_hid(plt->aa_slot) >= 0) {
             *info->caps |= IAPIPodStateTrackCapBits_HasAlbumArts;
         }
     }
@@ -2135,7 +2136,7 @@ IAPBool iap_platform_set_playing_track(struct IAPContext* iap_ctx, uint32_t inde
     struct Platform* plt    = iap_ctx->platform;
     const int        amount = playlist_amount();
     iap_trace_logf("set_playing_track: idx=%lu amount=%d", (unsigned long)index, amount);
-    if(amount <= 0 || index >= (uint32_t)amount) {
+    if(!iap_index_in_queue(index, amount)) {
         return iap_false;
     }
     const struct job j = {.kind = JOB_SET_TRACK, .track = index};
@@ -2146,7 +2147,7 @@ IAPBool iap_platform_set_playing_track(struct IAPContext* iap_ctx, uint32_t inde
 IAPBool iap_platform_open_artwork(struct IAPContext* iap_ctx, uint32_t index, struct IAPPlatformArtwork* artwork) {
     struct Platform* plt = iap_ctx->platform;
     /* only aa for currently playing track is available */
-    check_act((int)index == playlist_get_display_index() - 1, return iap_false);
+    check_act(iap_index_is(index, playlist_get_display_index() - 1), return iap_false);
     const int hid = playback_current_aa_hid(plt->aa_slot);
     check_act(hid >= 0, return iap_false, "%d %d", plt->aa_slot, hid);
     struct bitmap* bmp;
@@ -2468,6 +2469,10 @@ IAPBool iap_platform_db_select(struct IAPContext* iap_ctx, uint8_t type, uint32_
             }
             return iap_true;
         }
+        int32_t target;
+        if(!iap_record_target(index, &target)) {
+            return iap_false;
+        }
         if(type < 16 && !(plt->db_browsed_mask & (1u << type))) {
             if(type == IAPDatabaseType_Artist) {
                 sel->genre_seek = -1;
@@ -2484,14 +2489,14 @@ IAPBool iap_platform_db_select(struct IAPContext* iap_ctx, uint8_t type, uint32_
             }
         }
         int32_t seek = -1;
-        int     r    = db_category(plt, type, (int32_t)index, NULL, NULL, 0, &seek, false);
+        int     r    = db_category(plt, type, target, NULL, NULL, 0, &seek, false);
         if(r == DB_NONE && has_active_tag_filters(sel)) {
             sel->artist_seek   = -1;
             sel->album_seek    = -1;
             sel->genre_seek    = -1;
             sel->composer_seek = -1;
             sel->kind          = -1;
-            r                  = db_category(plt, type, (int32_t)index, NULL, NULL, 0, &seek, false);
+            r                  = db_category(plt, type, target, NULL, NULL, 0, &seek, false);
         }
         if(r != DB_OK) {
             return iap_false;
@@ -2579,6 +2584,10 @@ IAPBool iap_platform_db_get_record(struct IAPContext* iap_ctx, uint8_t type, uin
         return iap_false;
     }
     buf[0] = '\0';
+    int32_t target;
+    if(!iap_record_target(index, &target)) {
+        return iap_false;
+    }
     if(type < 16) {
         plt->db_browsed_mask |= (uint16_t)(1u << type);
         plt->db_listed_mask |= (uint16_t)(1u << type);
@@ -2603,22 +2612,22 @@ IAPBool iap_platform_db_get_record(struct IAPContext* iap_ctx, uint8_t type, uin
     case IAPDatabaseType_Audiobook:
     case IAPDatabaseType_Podcast:
 #ifdef HAVE_TAGCACHE
-        return db_category(plt, type, (int32_t)index, NULL, buf, buf_size, NULL, true) == DB_OK ? iap_true : iap_false;
+        return db_category(plt, type, target, NULL, buf, buf_size, NULL, true) == DB_OK ? iap_true : iap_false;
 #else
         return iap_false;
 #endif
     case IAPDatabaseType_Track: {
         if(plt->sel.has_playlist && catalog_count() > 0) {
-            return playlist_songs(plt->sel.playlist_idx, (int32_t)index, NULL, buf, buf_size, true) ? iap_true : iap_false;
+            return playlist_songs(plt->sel.playlist_idx, target, NULL, buf, buf_size, true) ? iap_true : iap_false;
         }
 #ifdef HAVE_TAGCACHE
         if(tagcache_is_usable() || has_active_tag_filters(&plt->sel)) {
-            return db_songs(&plt->sel, (int32_t)index, NULL, buf, buf_size, true) == DB_OK ? iap_true : iap_false;
+            return db_songs(&plt->sel, target, NULL, buf, buf_size, true) == DB_OK ? iap_true : iap_false;
         }
 #endif
         /* without the database, the queue's */
         const int amount = playlist_amount();
-        if(amount > 0 && index < (uint32_t)amount) {
+        if(iap_index_in_queue(index, amount)) {
             get_trackinfo(index, &shared_id3);
             if(shared_id3.title != NULL && shared_id3.title[0] != '\0') {
                 strlcpy(buf, shared_id3.title, buf_size);

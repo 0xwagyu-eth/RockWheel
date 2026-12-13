@@ -1479,6 +1479,160 @@ static void case_play_index(void)
     q.amount = 0;
 }
 
+/* SelectDBRecord of a genre's artist, the artists counted first as a car
+   counts them: one of them, else one of every artist's, else refused; one
+   past INT32_MAX refused with the genre's selection kept */
+static void select_artist_edges(void)
+{
+    reset();
+    const long all = count_of(IAPDatabaseType_Artist);
+    const long genres = count_of(IAPDatabaseType_Genre);
+    CHECK_EQ(retrieve(IAPDatabaseType_Genre, 0, 10, names_a), genres);
+    const int g = names_index(genres, "Genre 07");
+    CHECK(g >= 0);
+    CHECK_EQ(select_record(IAPDatabaseType_Genre, g), 0);
+    const long artists = count_of(IAPDatabaseType_Artist);
+    CHECK(artists > 1);
+    edges_of(artists);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const uint32_t v = edges[i];
+        const int status = select_record(IAPDatabaseType_Artist, v);
+        if (v < (uint32_t)artists || v == 0xffffffffu)
+        {
+            /* chosen, or "none": the genre's artists again after it */
+            CHECK_EQ(status, 0);
+            if (v != 0xffffffffu)
+                CHECK_EQ(select_record(IAPDatabaseType_Artist, 0xffffffffu), 0);
+            CHECK_EQ(count_of(IAPDatabaseType_Artist), artists);
+            continue;
+        }
+        CHECK_EQ(status == 0, v < (uint32_t)all);
+        if (v > 0x7fffffffu)
+        {
+            CHECK_EQ(count_of(IAPDatabaseType_Artist), artists);
+            continue;
+        }
+        /* past the genre's: one of every artist's, as for a car whose list
+           wasn't the selection's, or none with the selection let go */
+        CHECK_EQ(select_record(IAPDatabaseType_Genre, g), 0);
+        CHECK_EQ(count_of(IAPDatabaseType_Artist), artists);
+    }
+}
+
+/* Retrieve's start and count at their edges, start + count past 32 bits
+   among them: the list's records, else refused */
+static void retrieve_edges(uint8_t type)
+{
+    const long n = count_of(type);
+    CHECK(n > 3);
+    edges_of(n);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const long got = retrieve_page(type, edges[i], 1, names_b);
+        if (edges[i] < (uint32_t)n)
+            CHECK_EQ(got, 1);
+        else
+            CHECK(got < 0);
+    }
+    static const uint32_t counts[] = { 0x7fffffffu, 0x80000000u, 0xfffffffeu, 0xffffffffu };
+    for (size_t i = 0; i < ARRAYLEN(counts); i++)
+    {
+        CHECK_EQ(retrieve_page(type, (uint32_t)n - 3, counts[i], names_b), 3);
+        CHECK(retrieve_page(type, (uint32_t)n, counts[i], names_b) < 0);
+        CHECK(retrieve_page(type, 0xffffffffu, counts[i], names_b) < 0);
+    }
+    CHECK(retrieve_page(type, 0, 0, names_b) < 0);
+}
+
+/* the playing queue's song by its index: SetCurrentPlayingTrack, its title,
+   its record without the database */
+static void queue_edges(void)
+{
+    q.amount = 10;
+    q.first = 3;
+    q.status = 0;
+    edges_of(10);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const uint32_t v = edges[i];
+        const bool in = v < 10;
+        const uint8_t p[4] = { v >> 24, v >> 16, v >> 8, v };
+        const int starts = q.starts;
+        send(IAPLingoID_ExtendedInterface, IAPExtendedInterfaceCommandID_SetCurrentPlayingTrack,
+             p, sizeof(p));
+        const int status = ack_of(next_reply());
+        drain();
+        CHECK_EQ(status == 0, in);
+        CHECK_EQ(q.starts, starts + (in ? 1 : 0));
+        if (in)
+            CHECK_EQ(q.start, (long)(v + 3) % 10);
+        send(IAPLingoID_ExtendedInterface, IAPExtendedInterfaceCommandID_GetIndexedPlayingTrackTitle,
+             p, sizeof(p));
+        const struct reply *r = next_reply();
+        CHECK_EQ(r && r->command == IAPExtendedInterfaceCommandID_ReturnIndexedPlayingTrackTitle, in);
+        if (!in)
+            CHECK(ack_of(r) > 0);
+        drain();
+    }
+    lib_usable = false;
+    reset();
+    retrieve_edges(IAPDatabaseType_Track);
+    lib_usable = true;
+    q.amount = 0;
+    q.first = 0;
+}
+
+/* SelectDBRecord of one of Music's songs, its list read: played from it */
+static void select_song_edges(void)
+{
+    reset();
+    const long songs = count_of(IAPDatabaseType_Track);
+    CHECK_EQ(retrieve(IAPDatabaseType_Track, 0, 0xffffffffu, names_a), songs);
+    edges_of(songs);
+    for (size_t i = 0; i < ARRAYLEN(edges); i++)
+    {
+        const uint32_t v = edges[i];
+        const int starts = q.starts;
+        const int status = select_record(IAPDatabaseType_Track, v);
+        if (v == 0xffffffffu)
+        {
+            CHECK_EQ(status, 0);
+            CHECK_EQ(q.starts, starts);
+            continue;
+        }
+        if (v >= (uint32_t)songs)
+        {
+            CHECK(status > 0);
+            CHECK_EQ(q.starts, starts);
+            continue;
+        }
+        CHECK_EQ(status, 0);
+        CHECK_EQ(q.starts, starts + 1);
+        CHECK_EQ(q.start, 0);
+        CHECK_EQ(strcmp(queued_title(0), names_a[v]), 0);
+    }
+}
+
+/* every other number a car sends for a record or a song, at its edges */
+static void case_record_index(void)
+{
+    check_case = lib_spread ? "a record's index, read in passes" : "a record's index";
+    q.model = true;
+    current_tick += 7 * HZ;
+    select_artist_edges();
+    reset();
+    retrieve_edges(IAPDatabaseType_Artist);
+    retrieve_edges(IAPDatabaseType_Playlist);
+    if (!lib_spread)
+    {
+        queue_edges();
+        select_song_edges();
+    }
+    q.model = false;
+    q.amount = 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = NULL;
@@ -1573,6 +1727,15 @@ int main(int argc, char **argv)
     open_session();
     case_play_index();
     close_session();
+    for (size_t sp = 0; sp < ARRAYLEN(spreads); sp++)
+    {
+        lib_spread = spreads[sp];
+        lib_make(12345, 60);
+        open_session();
+        case_record_index();
+        close_session();
+    }
+    lib_spread = 0;
     dump = kept_dump;
     costs = kept_costs;
     if (dump)

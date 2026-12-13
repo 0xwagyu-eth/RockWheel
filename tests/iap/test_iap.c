@@ -1875,6 +1875,23 @@ static void test_queue_index(void) {
     check_case = NULL;
 }
 
+/* a record's number as platform.c's lists take it, where one below zero
+ * counts the list; and the playing song's place, -1 for none */
+static void test_record_index(void) {
+    check_case = "a record's index";
+    for(size_t i = 0; i < ARRAYLEN(edge_indices); i++) {
+        const uint32_t v      = edge_indices[i];
+        int32_t        target = -7;
+        CHECK_EQ(iap_record_target(v, &target), v <= 0x7FFFFFFFu);
+        CHECK_EQ(target, v <= 0x7FFFFFFFu ? (int32_t)v : -7);
+        CHECK_EQ(iap_index_is(v, 9), v == 9);
+        CHECK_EQ(iap_index_is(v, 0), v == 0);
+        CHECK(!iap_index_is(v, -1));
+        CHECK(!iap_index_is(v, -2));
+    }
+    check_case = NULL;
+}
+
 int main(void) {
     check_time_limit(30);
     test_identify_lingoes_auth_modes();
@@ -1889,5 +1906,6 @@ int main(void) {
     test_artwork_transfer_ends();
     test_audio_attributes_ack();
     test_queue_index();
+    test_record_index();
     return check_done("iap");
 }
