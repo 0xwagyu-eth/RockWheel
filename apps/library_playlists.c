@@ -4430,16 +4430,29 @@ static void remove_from_queue(const char *path)
 {
     const int amount = playlist_amount();
     const int playing = playlist_get_current()->index;
+    const int first = playlist_get_first_index(NULL);
+    const uint64_t hash = itunesdb_path_hash(path); /* as lp_same_file() */
+    /* the lines whose names neither the database's memory nor the dircache
+       has, read ahead a window at a time into the pool's free room, rather
+       than each by itself */
+    char *const room = lp.pool + lp.pool_used;
+    const size_t size = lp.pool_size - lp.pool_used;
+    const int window = playlist_read_ahead_fit(size);
     int found = -1;
     struct playlist_track_info info;
     for (int k = 1; k < amount && found < 0; k++)
     {
         const int i = (playing + k) % amount;
+        if (window > 0 && (k - 1) % window == 0)
+            playlist_read_ahead((i - first + amount) % amount,
+                                MIN(window, amount - k), room, size);
         if (playlist_get_track_info(NULL, i, &info) >= 0
             && !(info.attr & PLAYLIST_ATTR_QUEUED)
-            && lp_same_file(info.filename, path))
+            && itunesdb_path_hash(info.filename) == hash)
             found = i;
     }
+    if (window > 0)
+        playlist_read_ahead_end();
     if (found >= 0)
     {
         playlist_delete(NULL, found);

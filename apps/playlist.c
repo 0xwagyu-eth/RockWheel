@@ -1658,6 +1658,15 @@ size_t playlist_read_ahead(int first, int count, char *buf, size_t size)
     return bytes;
 }
 
+int playlist_read_ahead_fit(size_t size)
+{
+    /* as playlist_read_ahead() lays its room out, with what aligning it
+       may take */
+    const size_t song = sizeof(uint32_t) + sizeof(uint16_t) + AHEAD_LINE;
+    const size_t fixed = sizeof(uint32_t) + 32 + AHEAD_READ;
+    return size > fixed ? (int)MIN((size - fixed) / song, (size_t)0x7fff) : 0;
+}
+
 void playlist_read_ahead_end(void)
 {
     playlist_write_lock(&current_playlist);

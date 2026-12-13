@@ -481,6 +481,9 @@ void playlist_get_names_found(struct playlist_names_found *found);
    playlist_read_ahead_end(), which is to come before buf is anyone
    else's. */
 size_t playlist_read_ahead(int first, int count, char *buf, size_t size);
+/* the most songs whose lines size bytes hold so, with room for the largest
+   reads */
+int playlist_read_ahead_fit(size_t size);
 void playlist_read_ahead_end(void);
 int playlist_save(struct playlist_info* playlist, char *filename);
 int playlist_directory_tracksearch(const char* dirname, bool recurse,
