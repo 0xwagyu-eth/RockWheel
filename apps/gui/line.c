@@ -2094,13 +2094,8 @@ const char *line_fit(const char *text, int font, int width, char *buf,
     int n = MIN((int)strlen(text), (int)size - (int)sizeof(ellipsis));
     while (n > 0 && (text[n] & 0xc0) == 0x80)
         n--;
-    while (n > 0 && font_getstringnsize(text, n, NULL, NULL, font)
-                    + ellipsis_w > width)
-    {
-        do
-            n--;
-        while (n > 0 && (text[n] & 0xc0) == 0x80);
-    }
+    if (n > 0)
+        n = font_fitstring(text, n, width - ellipsis_w, 0, font);
     while (n > 0 && text[n - 1] == ' ')
         n--;
     if (n <= 0)

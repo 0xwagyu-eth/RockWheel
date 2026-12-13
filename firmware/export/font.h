@@ -192,6 +192,14 @@ int font_text_form(const unsigned char *text, size_t maxbytes);
    short with "…" or wrapped lyrics, in the calling thread; -1 for each
    string's own again */
 void font_set_text_form(int form);
+/* The longest start of str, at most maxbytes, ending before a byte that
+   starts a character, whose width (font_getstringnsize()) is within
+   maxwidth, as taking a letter at a time off its end finds it: in one
+   pass. 0 if none. With tail, the width of a mark measured after it in the
+   same string, as "…" is: one that ends a word's joining and has no other
+   form, not measured past a 0 the decoder makes of other bytes */
+int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
+                   int tail, int fontnum);
 #endif
 
 

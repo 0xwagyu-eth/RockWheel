@@ -2134,6 +2134,104 @@ int font_getstringsize(const unsigned char *str, int *w, int *h, int fontnumber)
     return font_getstringnsize(str, -1, w, h, fontnumber);
 }
 
+#ifndef BOOTLOADER
+/* A glyph's width as font_measurestring() takes it, in form, and into *jp in
+   Japan's too if dual: a start of the text with kana is measured in that */
+static int fit_glyph(struct font *pf, ucschar_t c, int form, bool dual,
+                     int *jp, unsigned *locked)
+{
+    *jp = 0;
+    if (IS_DIACRITIC(c) || font_char_invisible(c))
+        return 0;
+    c = font_drawn_char(c);
+    ucschar_t g;
+    struct font *gf = font_for_char(pf, c, form, &g);
+    if (gf != pf && !*locked)
+        *locked = font_lock_all();
+    const int w = font_get_width(gf, g);
+    *jp = w;
+    if (dual && c >= 0x3000)
+    {
+        gf = font_for_char(pf, c, FONT_HAN_JP, &g);
+        if (gf != pf && !*locked)
+            *locked = font_lock_all();
+        *jp = font_get_width(gf, g);
+    }
+    return w;
+}
+
+int font_fitstring(const unsigned char *str, size_t maxbytes, int maxwidth,
+                   int tail, int fontnum)
+{
+    struct font *pf = font_get(fontnum);
+    font_lock(fontnum, true);
+    const int forced = forced_form();
+    const int form = forced >= 0 ? forced : han_form;
+    const bool dual = forced < 0 && han_form != FONT_HAN_JP;
+    unsigned locked = 0;
+    struct arabic_join join = ARABIC_JOIN_INIT;
+    /* the glyphs given so far, in form and in Japan's; and the letter that
+       waits, in its last form */
+    int sum = 0, sum_jp = 0, last = 0, last_jp = 0;
+    bool kana = false;
+    /* past a 0 the decoder made of other bytes, where the measure ends but
+       the form is still of every character before the start's end */
+    bool ended = false;
+    int fits = 0;
+    const unsigned char *p = str;
+    while ((size_t)(p - str) < maxbytes)
+    {
+        const size_t at = p - str;
+        ucschar_t ch;
+        p = utf8decode(p, &ch);
+        if (ch == 0 && !str[at])
+            break;
+        kana |= is_kana(ch);
+        ended |= ch == 0;
+        if (!ended)
+        {
+            ucschar_t shown[2];
+            int n = 0;
+            if (!join.prev && ch < 0x621)
+                shown[n++] = ch;
+            else
+                n = arabic_join_next(&join, ch, shown);
+            for (int k = 0; k < n; k++)
+            {
+                int jp;
+                sum += fit_glyph(pf, shown[k], form, dual, &jp, &locked);
+                sum_jp += jp;
+            }
+            last = last_jp = 0;
+            if (join.prev)
+            {
+                struct arabic_join end = join;
+                ucschar_t out[2];
+                arabic_join_next(&end, 0, out);
+                last = fit_glyph(pf, out[0], form, dual, &last_jp, &locked);
+            }
+        }
+        /* each start that ends after this character, up to the next, is as
+           wide as the text ended here */
+        const bool in_jp = dual && kana;
+        if ((in_jp ? sum_jp + last_jp : sum + last) + (ended ? 0 : tail) <= maxwidth)
+        {
+            size_t end = MIN((size_t)(p - str), maxbytes);
+            while (end > at && (str[end] & 0xc0) == 0x80)
+                end--;
+            if (end > at)
+                fits = end;
+        }
+        /* a longer start has these glyphs and more */
+        if (!ended && (in_jp ? sum_jp : dual ? MIN(sum, sum_jp) : sum) > maxwidth)
+            break;
+    }
+    font_unlock_all(locked);
+    font_lock(fontnum, false);
+    return fits;
+}
+#endif /* BOOTLOADER */
+
 /* -----------------------------------------------------------------
  * vim: et sw=4 ts=8 sts=4 tw=78
  */

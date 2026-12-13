@@ -1286,19 +1286,18 @@ void skin_fit_with_ellipsis(char *buf, size_t len, size_t size, int font, int wi
     if (size <= sizeof(ellipsis))
         return;
     len = MIN(len, size - sizeof(ellipsis));
-    while (len > 0)
-    {
-        do
-            len--;
-        while (len > 0 && ((unsigned char)buf[len] & 0xc0) == 0x80);
-        while (len > 0 && buf[len - 1] == ' ')
-            len--;
-        strcpy(buf + len, ellipsis);
-        int w;
-        font_getstringsize(buf, &w, NULL, font);
-        if (w <= width)
-            break;
-    }
+    if (len == 0)
+        return;
+    /* the last letter off at least */
+    do
+        len--;
+    while (len > 0 && ((unsigned char)buf[len] & 0xc0) == 0x80);
+    if (len > 0)
+        len = font_fitstring(buf, len, width,
+                             font_getstringsize(ellipsis, NULL, NULL, font), font);
+    while (len > 0 && buf[len - 1] == ' ')
+        len--;
+    strcpy(buf + len, ellipsis);
 }
 
 /* The title on two lines (%nw, %nW): the lines as last worked out, kept for
