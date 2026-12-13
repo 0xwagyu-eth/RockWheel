@@ -1002,8 +1002,8 @@ MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
 #endif
 
 #ifdef HAVE_TAGCACHE
-/* Use Sort Fields, under Half Stars: the lists by the songs' Sort fields,
-   or by the names alone; a change sorts the library again at once */
+/* Use Sort Fields, under Half-Star Ratings: the lists by the songs' Sort
+   fields, or by the names alone; a change sorts the library again at once */
 MENUITEM_SETTING(sort_fields_item, &global_settings.use_sort_fields, NULL);
 #endif
 

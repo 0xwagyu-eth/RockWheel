@@ -2518,7 +2518,7 @@ static void keep_album_art(int index, int handle)
 #define ART_SPILL   12  /* how far past the space a cover can go */
 
 #if LCD_DEPTH == 16
-/* Classic's, Modern's and Neo's; a theme's own in ui_theme.cover_angle */
+/* for a theme whose ui_theme.cover_angle is NULL: Modern and Neo */
 static const struct ui_cover_angle classic_angle = {
     .near = ANGLE_NEAR, .far = ANGLE_FAR, .width = ANGLE_WIDTH,
     .left = ANGLE_LEFT, .drop = ANGLE_DROP, .slope = 0,

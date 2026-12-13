@@ -1305,7 +1305,7 @@ struct plugin_api {
     const char *(*plural_str)(long n, int one, int few, int many);
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER) \
     && defined(UI_CLASSIC_7G)
-    /* Classic (7G)'s dark bar over Photos' grid, as stock 2.0.5's
+    /* Classic's dark bar over Photos' grid, as stock 2.0.5's
        (classic5g_power.h), drawn again for a change of
        classic5g_title_bar_state() */
     void (*classic7g_photos_bar)(const char *title, int font);

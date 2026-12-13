@@ -172,8 +172,6 @@ static const struct tag_info legal_tags[] =
     /* "3 Songs", what a stock iPod shows for the library when nothing plays */
     TAG(SKIN_TOKEN_DB_SONG_COUNT,         "ns", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_PHOTOS_CAPTION,        "nP", "", SKIN_REFRESH_DYNAMIC),
-    /* What a stock iPod shows beside Settings in the main menu: "116 GB Free",
-       the bar of what's used, and whether that item is selected */
     /* the format and bitrate of the track, at the top left of the viewport */
     TAG(SKIN_TOKEN_FORMAT_BITRATE,        "fB", "", SKIN_REFRESH_STATIC),
     TAG(SKIN_TOKEN_DEVICE_NAME,           "nn", "", SKIN_REFRESH_DYNAMIC),
@@ -197,6 +195,8 @@ static const struct tag_info legal_tags[] =
        its foot, where the viewport cuts off what leaves the line's rows
        (skin_render.c), at most 64 px */
     TAG(SKIN_TOKEN_LINE_TEXT_DY,          "ny", "I", 0),
+    /* beside Settings in the main menu, as on a stock iPod: "116 GB Free"
+       and the bar of what's used */
     TAG(SKIN_TOKEN_DISK_FREE,             "nf", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_DISK_USED,             "nu", BAR_PARAMS, SKIN_REFRESH_DYNAMIC),
     /* the disk's size as text; its use as a ring in the middle of its

@@ -11097,10 +11097,6 @@ static bool delete_entry(long idx_id)
     return delete_entry_buf(idx_id, build_idx_buf, build_idx_bufsz);
 }
 
-/**
- * Returns true if there is an event waiting in the queue
- * that requires the current operation to be aborted.
- */
 /* the pass at boot that finds each file in the dircache for its reference:
    13000 of them took 84 s on the iPod, in the background */
 static bool refs_pass;
@@ -11147,6 +11143,10 @@ bool tagcache_usb_stopped_work(void)
 #endif
 }
 
+/**
+ * Returns true if there is an event waiting in the queue
+ * that requires the current operation to be aborted.
+ */
 static bool check_event_queue(void)
 {
 #ifndef __PCTOOL__

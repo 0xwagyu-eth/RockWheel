@@ -384,12 +384,12 @@ void wheel_read(struct wheel_state *s, const struct wheel_config *config,
     delta = (int)whole_steps(delta, step) * step;
     s->delta = delta;
 
-    /* add the current delta */
     if (in->queue_clears != s->seen_clears)
     {
         s->seen_clears = in->queue_clears;
         s->carry = 0;
     }
+    /* add the current delta */
     s->carry = MIN(s->carry + delta, WHEEL_CARRY_MAX(config));
 
     v = v ? (1000000 * delta) / v : 0;  /* clicks/sec = 1000000 * clicks/usec */

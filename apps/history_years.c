@@ -20,11 +20,11 @@
 /* The years of Listening History's report and All Time, from the plays and
    the estimates, as history_cache.h has them. The rules, each in one place:
    - a play: a record of the plays file, and a CUT one with the next record
-     of its key if that is CONTINUED (merge_records()); its seconds count
+     of its key if that is CONTINUED (year_records()); its seconds count
      whether it was counted or skipped, its play only if counted;
    - its time: its start, if in the year; else the dated record before it,
      else the one after, else none: it then counts in the totals and tops
-     but in no bar (date_records());
+     but in no bar (year_records());
    - Last.fm's plays the history doesn't have (history_build.c): counted,
      at their time, among the year's records after those of the same time;
      seconds = length x Last.fm's ratio (year_records());

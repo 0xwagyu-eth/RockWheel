@@ -2002,9 +2002,6 @@ static void playlist_dir(char *buf, size_t size)
    short, and the pass is tried again. */
 #define PLAYLISTS_FAILED ROCKBOX_DIR "/itunesdb_playlists_failed.dat"
 
-/* As many playlists and folders as there are: iTunesDB says how many
-   playlists, and the files are given room for their lines. Of 256 playlists
-   and 128 folders at most, a library of hundreds lost the rest (2026-11-04). */
 /* Folders in folders this deep at most, as the browser goes no further: one
    that iTunes has deeper, or in itself, isn't made, and its playlists go
    into the top folder */

@@ -389,9 +389,8 @@ reload:
    a disk on whose own partition table nothing mounted. Apple's disk mode shows
    a computer the disk after Apple's firmware partition (type 0x3f) as a disk
    of its own, the window. Apple's table on the disk itself has its data
-   partition 63 sectors into it, where classic_fat32.py puts FAT32 too, and
-   the loop in disk_mount() finds that. Formatted in the window by Disk Utility
-   or Windows, the disk has instead
+   partition 63 sectors into it, and the loop in disk_mount() finds that.
+   Formatted in the window by Disk Utility or Windows, the disk has instead
    - a table at the window's start with one FAT32 partition, counted from
      there;
    - or FAT32 at the window's start;

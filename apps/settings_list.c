@@ -1562,7 +1562,7 @@ static void sort_fields_changed(bool on)
 }
 #endif
 
-/* Classic (7G)'s Scrollbar row: Off is every theme's (list_scrollbar), a
+/* Classic's Scrollbar row: Off is every theme's (list_scrollbar), a
    kind of bar keeps the bar on */
 static void scrollbar_row_changed(int row)
 {
@@ -2197,8 +2197,8 @@ const struct settings_list settings[] = {
        ones as on a stock iPod */
     OFFON_SETTING(0, half_stars, LANG_HALF_STARS, false, "half stars", NULL),
 #ifdef HAVE_TAGCACHE
-    /* Settings' Music section, after Half Stars: the lists by the songs'
-       Sort fields, as on a stock iPod, or by the names alone; a change
+    /* Settings' Music section, after Half-Star Ratings: the lists by the
+       songs' Sort fields, as on a stock iPod, or by the names alone; a change
        sorts the library again at once, as its row changes in place. In a
        list of On and Off, as a shortcut opens, only the value chosen with
        Select, as large lyrics: not a sort at each turn of the wheel */
@@ -3397,8 +3397,8 @@ const struct settings_list settings[] = {
                 0, NEW_PLAYLIST_HINTS, 1, NULL, NULL, NULL),
     OFFON_SETTING(0, list_scrollbar, LANG_LIST_SCROLLBAR, true,
                   "list scrollbar", NULL),
-    /* Classic (7G)'s Scrollbar: the kind of its bar, which has no row of its
-       own; and that row, of it and List Scrollbar, which isn't saved
+    /* Classic's Scrollbar: the kind of its bar, which has no row of its
+       own; and that row, of it and list_scrollbar, which isn't saved
        (display_menu.c scrollbar_row_item) */
     CHOICE_SETTING(0, scrollbar_look, LANG_LIST_SCROLLBAR, SCROLLBAR_LOOK_7G,
                    "scrollbar look", "7g,5g", NULL, 2,

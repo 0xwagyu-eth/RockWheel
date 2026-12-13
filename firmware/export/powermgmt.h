@@ -205,8 +205,7 @@ void set_sleep_poweroff(int hours);
    held (REPEAT_START) and the step that wakes it (POWER_THREAD_STEP_TICKS) fit
    in. A menu's Sleep or Turn Off then doesn't act on the Select that woke it. */
 bool powermgmt_waking(void);
-/* The switches the battery measurement decides with (sleep_measure.c, not
-   committed); the build itself keeps their defaults. */
+/* whether the iPod is in the sleep now */
 bool powermgmt_asleep(void);
 /* the sleep by idle and the power-off after it on or off, and 24 MHz while
    asleep (SLEEP_LOWER_CLOCK_DEFAULT) */

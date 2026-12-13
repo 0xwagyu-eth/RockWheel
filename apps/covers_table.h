@@ -45,7 +45,7 @@ uint32_t covers_file_check(uint32_t file_size, uint32_t pic_pos,
                            uint32_t pic_size);
 
 /* A song's entry word: the slot of its picture (1 on, 0 for none), why it has
-   none when it has a picture (enum covers_reason), and flags */
+   none when it has a picture (enum itunesdb_cover_reason), and flags */
 #define COVERS_SLOT_BITS    20
 #define COVERS_SLOT_MASK    ((1u << COVERS_SLOT_BITS) - 1)
 #define COVERS_REASON_SHIFT COVERS_SLOT_BITS

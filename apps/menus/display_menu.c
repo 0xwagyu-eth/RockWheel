@@ -246,7 +246,7 @@ static int angled_cover_callback(int action,
 }
 MENUITEM_SETTING_SHARED(angled_cover_item, &global_settings.angled_cover,
                         angled_cover_callback);
-/* Classic (7G)'s, under the same name in its place */
+/* Classic's, under the same name in its place */
 static int angled_cover_7g_callback(int action,
                                     const struct menu_item_ex *this_item,
                                     struct gui_synclist *this_list)
@@ -325,7 +325,7 @@ MENUITEM_SETTING(playlist_covers_item, &global_settings.playlist_covers,
 MENUITEM_SETTING(cover_caution_item, &global_settings.cover_caution, NULL);
 #endif
 #endif
-/* Scrollbar: On or Off, or in a theme whose thumb fades, Classic (7G)'s,
+/* Scrollbar: On or Off, or in a theme whose thumb fades, Classic's,
    a row of three in its place: the kind of its bar, or Off. That row's
    value is made of the two settings as the list is built, and its change
    sets them (settings_list.c scrollbar_row_changed()) */

@@ -222,7 +222,7 @@ int tagtree_lead_digits(struct tree_context *c);
 const char *tagtree_entry_lead(struct tree_context *c, int row, char *buf,
                                size_t size);
 /* The rows of albums in two lines, each album's name over its year and its
-   album artist, as Albums has them with Artists in Albums, and with their
+   album artist, as Albums has them with Artist under Album, and with their
    covers, with Covers in Lists (list_covers.h) in any list of albums: the
    list made last has them. A row's second line written to buf, or NULL for a
    row of one line, as All Songs' outside Classic; and its album by its
@@ -266,7 +266,7 @@ const char *tagtree_song_subline(int32_t idx, char *buf, size_t size);
    more: once for a row, its caller keeping it */
 bool tagtree_artist_covers(void);
 int tagtree_artist_cover(const char *name);
-/* Artists in Albums switched, by its setting or as settings are applied:
+/* Artist under Album switched, by its setting or as settings are applied:
    Albums' rows are others, and the places in it at their first */
 void tagtree_album_rows_changed(bool on);
 void tagtree_album_rows_check(void);
@@ -307,7 +307,7 @@ int tagtree_group_albums(struct tree_context *c, int group, int *albums, int max
    cover, name, album artist, year and songs (album_header.c): the songs of
    one album, all of them, in the order of its discs and tracks, and music.
    False for another list: a part of one, the songs without an album, those
-   of two albums of a name in one row, as without Artists in Albums, a
+   of two albums of a name in one row, as without Artist under Album, a
    book's, or any without the database in memory, which the rest is read
    from. */
 struct tagtree_album {

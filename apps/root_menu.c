@@ -3537,7 +3537,7 @@ static bool library_update_screen(const char *words)
         if (!held_event && artist_rows_stale())
             artist_rows_make(library_rows_artists_progress,
                              library_playlists_go_on);
-        /* and the slideshow's index of the albums' pictures, Classic (7G)'s
+        /* and the slideshow's index of the albums' pictures, Classic's
            and the iPod photo's themes', whatever the theme, for one with it
            to show them at once when chosen */
         if (!held_event && menu_slideshow_stale())

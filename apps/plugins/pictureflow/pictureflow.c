@@ -1008,7 +1008,7 @@ static void tracks_unlock(void)
    and microseconds for the work at Select and the frames */
 static struct {
     long opened_at;         /* 0 when not counting: Updating Library's run */
-    long boosted;           /* Cover Flow's own 80 MHz */
+    long boosted;           /* the time of Cover Flow's own boost */
     long boosted_at;
     int opened, ready;      /* albums opened, and of them made ahead */
     unsigned long made_most, made_all; /* the making at Select, when not */
@@ -1027,7 +1027,7 @@ static struct {
     unsigned long smooth_most; /* the longest of those drawn */
 } cf_marks;
 
-/* Cover Flow's hold of the 80 MHz, one at most: up while the covers move, the
+/* Cover Flow's hold of the boost, one at most: up while the covers move, the
    slides load or a card is made, down at rest. The boost is counted, so each
    up has its one down, as it quits too (cleanup()). */
 static bool pf_boosted;
@@ -6497,8 +6497,8 @@ static bool make_card(void)
 #endif /* ITUNESDB_HAVE_ART && HAVE_LCD_COLOR */
 
 /* The session's lines for the health log, in memory until USB or the sleep:
-   how long Cover Flow held 80 MHz, how albums opened, and when the screen went
-   dark and the iPod to sleep in it */
+   how long Cover Flow held its boost, how albums opened, and when the screen
+   went dark and the iPod to sleep in it */
 static void cf_marks_note(void)
 {
     if (!cf_marks.opened_at)
@@ -8733,10 +8733,10 @@ static int pictureflow_main(void)
         anim_clock_tick(animating);
         if (animating)
             used_at = *rb->current_tick;
-        /* 80 MHz while they move, a slide loads, just after a use (a step of
-           the tracks), or while a line moves on the screen: each of its steps
-           draws the covers again, about a step's time at 30 MHz. Not at rest,
-           where the iPod can then sleep at its lower clock. */
+        /* boosted while they move, a slide loads, just after a use (a step
+           of the tracks), or while a line moves on the screen: each of its
+           steps draws the covers again, about a step's time unboosted. Not at
+           rest, where the iPod can then sleep at its lower clock. */
         const bool loading = slides_pending() && !buf_ctx_locked;
         pf_boost(animating || loading
                  || TIME_BEFORE(*rb->current_tick, last_use() + HZ / 2)
@@ -9892,9 +9892,9 @@ static int picture_kind(const char *file, off_t pos, off_t *end)
 
 /** Each song's own picture, made on Updating Library in Finder's sizes for
     every song Finder has none of: the picture in the song first, then its
-    folder's image. Each picture is decoded once, at 240 px, the 200 px frame
-    and the slide made of it, however many songs have it: those after the
-    first are known by their bytes' sums. **/
+    folder's image. Each picture is decoded once, at ITUNESDB_LARGE_SIDE, the
+    200 px frame and the slide made of it, however many songs have it: those
+    after the first are known by their bytes' sums. **/
 
 /* a song to make, by its number in the database */
 struct song_job {
@@ -10138,8 +10138,8 @@ static int tried_picture_kind(const struct itunesdb_song_cover *song,
    the computer's cover of it, found by its size and quick key and taken with
    its sums as they say, unread, if the file's time is trusted; else its sums,
    the computer's cover of those exact sums if the time isn't, and, with
-   decode, a decode at 240 px if no song had it before. 1 made, or known; -1
-   no room left; 0 not made. */
+   decode, a decode at ITUNESDB_LARGE_SIDE if no song had it before. 1 made,
+   or known; -1 no room left; 0 not made. */
 static int song_picture(struct itunesdb_song_cover *song, const char *file,
                         off_t pos, uint32_t size, uint32_t source,
                         uint32_t file_mtime, const struct mp3_albumart *aa,

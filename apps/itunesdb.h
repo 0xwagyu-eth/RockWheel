@@ -346,7 +346,7 @@ bool itunesdb_import_kept_art(void);
 #define ITUNESDB_ALBUM_LIST "--album-list"
 /* and for opening it again at the album playing, from Now Playing's Menu, as
    it was left for Now Playing: its tracks, at the one playing, if it was left
-   from them; the music as it is, not paused by Cover Flow Pauses Music, as
+   from them; the music as it is, not paused by Pause in Cover Flow, as
    going back changes nothing of it */
 #define ITUNESDB_COVER_FLOW_BACK "--back"
 /* and for opening it as with none, from a list beside the pane in a theme
@@ -429,9 +429,9 @@ struct itunesdb_large_art {
 };
 bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art);
 /* That frame of the cover at art, whichever's it is, Finder's or one made on
-   Updating Library (240 px a side at most, its shape as art's frame's):
-   find() reads its record from the disk, has() tells without the disk if
-   there may be one */
+   Updating Library (ITUNESDB_LARGE_SIDE a side at most, its shape as art's
+   frame's): find() reads its record from the disk, has() tells without the
+   disk if there may be one */
 bool itunesdb_find_large_of(const char *path, const struct itunesdb_art *art,
                             struct itunesdb_large_art *large);
 bool itunesdb_has_large_of(const char *path, const struct itunesdb_art *art);
@@ -454,7 +454,7 @@ int itunesdb_load_large_art_rows(const struct itunesdb_large_art *art,
                                  int y, int rows, void *pixels);
 
 /* The covers of songs Finder made none for, made on Updating Library in
-   Finder's forms: the 200 px frame, its slide and the 240 px picture of each
+   Finder's forms: the 200 px frame, its slide and the large picture of each
    song's own picture, found by the song's path, one for each picture however
    many songs have it; and one an album, for Cover Flow, the lists and the
    album's header, found by the album. An album's key: its name and album
@@ -483,11 +483,11 @@ bool itunesdb_covers_stale(void);
    Finder's folder changed since the last making. Then the songs: for each
    song Finder has no cover of, song_known(); for one to be made, its
    picture's sums to song_picture(), and, if that isn't known, song_making()
-   before its decode and song_put() with the picture, up to 240 by 240, or
-   none and why. Then the albums: for one with a song of Finder's,
-   cover_known() and cover_put() with Finder's frame, up to 200 by 200; for
-   the others, cover_of_song() of the song whose cover it takes. Then
-   end(). */
+   before its decode and song_put() with the picture, ITUNESDB_LARGE_SIDE a
+   side at most, or none and why. Then the albums: for one with a song of
+   Finder's, cover_known() and cover_put() with Finder's frame, up to 200 by
+   200; for the others, cover_of_song() of the song whose cover it takes.
+   Then end(). */
 bool itunesdb_covers_begin(int albums, int songs, bool images_changed);
 /* Finder's artwork is set aside for the next sync (Rebuild Synced Covers),
    which writes every cover again: until then a song of Finder's folder has
@@ -542,10 +542,11 @@ void itunesdb_song_keep(uint64_t path);
 int itunesdb_song_picture(const struct itunesdb_song_cover *song);
 /* said just before the song's picture is decoded */
 void itunesdb_song_making(const struct itunesdb_song_cover *song);
-/* the song's picture decoded into bm, up to 240 by 240; or NULL with why
-   there is none (enum itunesdb_cover_reason, 0 for no picture). 1 made, 0
-   not; -1 with nothing put, for no room left on the disk, no place left or
-   a write failed, which ends the making: the rest at the next one. */
+/* the song's picture decoded into bm, ITUNESDB_LARGE_SIDE a side at most;
+   or NULL with why there is none (enum itunesdb_cover_reason, 0 for no
+   picture). 1 made, 0 not; -1 with nothing put, for no room left on the
+   disk, no place left or a write failed, which ends the making: the rest at
+   the next one. */
 int itunesdb_song_put(const struct itunesdb_song_cover *song,
                       const struct bitmap *bm, int reason);
 /* An album without a song of Finder's takes the cover of its first song

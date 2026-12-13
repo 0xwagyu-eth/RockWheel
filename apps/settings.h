@@ -1167,13 +1167,13 @@ struct user_settings
     int all_songs_sort;
     /* Music > Albums: each album's year and album artist under its name, and
        the albums of a name of several album artists apart (Settings >
-       Appearance > Artists in Albums). After the rest, as albums_sort */
+       Appearance > Artist under Album). After the rest, as albums_sort */
     bool album_artists;
     /* the albums' covers beside them in Music's lists of albums (Covers in
        Lists) */
     bool list_covers;
     /* Settings > Appearance: a long list's scrollbar, where the theme's
-       scrollbar puts it (Scrollbar; in Classic (7G) its row's Off, see
+       scrollbar puts it (Scrollbar; in Classic its row's Off, see
        scrollbar_look); and the wheel by Quick Scroll's letters as one shows
        (Jump by Letter) */
     bool list_scrollbar;
@@ -1404,10 +1404,10 @@ struct user_settings
        EQ's bands rest while Cover Flow is open (effects_follow_cover_flow(),
        misc.h); On at first */
     bool coverflow_effects_rest;
-    /* Settings > Use Sort Fields, after Half Stars: On at first, the lists
-       sort a name by its Sort field, as Finder's iTunesDB or the file's
-       tags have one, as on a stock iPod; Off, by the name itself. A change
-       has the library sorted again (tagcache.c's order_stale()) */
+    /* Settings > Use Sort Fields, after Half-Star Ratings: On at first, the
+       lists sort a name by its Sort field, as Finder's iTunesDB or the
+       file's tags have one, as on a stock iPod; Off, by the name itself. A
+       change has the library sorted again (tagcache.c's order_stale()) */
     bool use_sort_fields;
 };
 

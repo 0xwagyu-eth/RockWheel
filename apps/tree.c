@@ -1395,7 +1395,7 @@ static int update_dir(void)
     gui_synclist_set_lead_callback(list, lead_digits ? tree_get_lead : NULL,
                                    lead_digits);
     /* albums in two lines (above), each one's year and album artist under
-       its name, and their covers, as Artists in Albums and Covers in Lists
+       its name, and their covers, as Artist under Album and Covers in Lists
        have them. A list without covers has none read for the one before, as
        an album's header's waits for them */
     if (id3db && tagtree_rows_covers(&tc))

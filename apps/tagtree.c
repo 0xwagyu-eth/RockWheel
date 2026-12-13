@@ -301,11 +301,11 @@ static int kept_artists;
 /* the rows of the list made are albums with their years */
 static bool entries_years;
 /* each in two lines, its name over its year and its album artist, with its
-   cover (struct tagentry's album): as Artists in Albums and Covers in Lists
+   cover (struct tagentry's album): as Artist under Album and Covers in Lists
    have them */
 static bool entries_two_lines;
 /* and the albums of a name of several album artists are each a row of its
-   own, as Artists in Albums has them in Albums */
+   own, as Artist under Album has them in Albums */
 static bool entries_split;
 /* the rows go by Quick Scroll's letters (sortkey_initial()), as they're in
    that order: of each row's place in the file of the list's tag, a song's of its
@@ -3618,7 +3618,7 @@ static bool artists_covered(int tag)
 /* An album of the table of years is a compilation, a song of music of it
    marked so, and each of its songs is, as the lists find them
    (tag_virt_compilation): a name's compilations are one row of Albums with
-   Artists in Albums, of all their album artists, as a compilation without
+   Artist under Album, of all their album artists, as a compilation without
    an album artist has each song's artist as one */
 static bool album_is_compilation(int no)
 {
@@ -4105,7 +4105,7 @@ static void add_artist_filter(struct tagcache_search *tcs, int32_t artist)
 }
 
 /* Of a name's albums, the j-th from no, whether it has a row of its own in
-   Albums with Artists in Albums: with music, and a compilation's only as
+   Albums with Artist under Album: with music, and a compilation's only as
    the first of the name's, whose row is all of theirs; in Compilations,
    only that one. Else the other rows of the name have them */
 static bool album_row_own(int no, int j, bool music, bool compilations)
@@ -4342,7 +4342,7 @@ static bool list_once_first(struct list_once *o,
 }
 
 /* Music > Recently Added, as Albums' rows, from the table without a search;
-   a name's albums one row without Artists in Albums; in one line the year
+   a name's albums one row without Artist under Album; in one line the year
    before the name */
 static int make_recent(struct tree_context *c)
 {
@@ -4896,9 +4896,9 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     const bool shows_sorted = shows_sort && entries_shows > 0;
     if (shows_sorted)
         entries_sort = LIST_SORT_SHOWS;
-    /* Albums in two lines, as Artists in Albums or Covers in Lists has them:
+    /* Albums in two lines, as Artist under Album or Covers in Lists has them:
        each row's album, the first of its name, and the name's year; with
-       Artists in Albums, each album of a name several album artists have a
+       Artist under Album, each album of a name several album artists have a
        row of its own, at its own year, in their order, as Cover Flow has
        them apart, but for the name's compilations, one row (album_row_own()).
        Compilations' rows are those, of their names. Made from the last row
@@ -5576,15 +5576,6 @@ int tagtree_load(struct tree_context* c)
     return count;
 }
 
-/* Enters menu or table for selected item in the database.
- *
- * Call this with the is_visible parameter set to false to
- * prevent selected_item_history from being updated or applied, in
- * case the menus aren't displayed to the user.
- * Before calling tagtree_enter again with the parameter set to
- * true, make sure that you are back at the previous dirlevel, by
- * calling tagtree_exit as needed, with is_visible set to false.
- */
 /* the level that was opened at the track playing, where Menu leaves the lists */
 static int go_to_level = -1;
 
@@ -6529,6 +6520,15 @@ uint32_t tagtree_nav_type(int slot)
     return nav_slots[slot].type;
 }
 
+/* Enters menu or table for selected item in the database.
+ *
+ * Call this with the is_visible parameter set to false to
+ * prevent selected_item_history from being updated or applied, in
+ * case the menus aren't displayed to the user.
+ * Before calling tagtree_enter again with the parameter set to
+ * true, make sure that you are back at the previous dirlevel, by
+ * calling tagtree_exit as needed, with is_visible set to false.
+ */
 int tagtree_enter(struct tree_context* c, bool is_visible)
 {
     logf( "%s", __func__);
@@ -6812,9 +6812,6 @@ void tagtree_to_top(struct tree_context* c)
     root_rows_changed = false;
 }
 
-/* A section turned on or off in Music Menu: the rows of Music's own menu, as
-   gone back to, were of the sections it showed before. Music opens at its
-   first row then. */
 /* the rows of Albums in the other order: a place in it, at its first row (-1,
    as tagtree_load() finds it); or one in Recently Added */
 static void albums_place_reset(struct tagtree_place *place, bool recent)
@@ -7100,6 +7097,9 @@ void tagtree_sort_by_chosen(struct tree_context *c, int value)
     settings_save();
 }
 
+/* A section turned on or off in Music Menu: the rows of Music's own menu, as
+   gone back to, were of the sections it showed before. Music opens at its
+   first row then. */
 void tagtree_music_menu_changed(bool shown)
 {
     (void)shown;
@@ -10640,7 +10640,7 @@ static const char *artist_subline(const struct tagentry *entry, char *buf,
     return buf;
 }
 
-/* Albums has the album artist as Artists in Albums has it, the albums of a
+/* Albums has the album artist as Artist under Album has it, the albums of a
    name of several apart; an artist's albums only one other than the
    artist's, as a compilation's, which the songs found there are on too */
 const char *tagtree_entry_subline(struct tree_context *c, int row, char *buf,
@@ -10782,7 +10782,7 @@ const char *tagtree_song_subline(int32_t idx, char *buf, size_t size)
     return song_tag_name(idx, tag_virt_canonicalartist, buf, size);
 }
 
-/* Albums' rows, as Artists in Albums has them apart or not: when it's
+/* Albums' rows, as Artist under Album has them apart or not: when it's
    another than as the last check found it, by its setting or by settings
    applied, as from a .cfg, places in Albums are of other rows */
 void tagtree_album_rows_check(void)

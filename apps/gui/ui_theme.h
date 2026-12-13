@@ -659,7 +659,7 @@ struct ui_theme {
     /* Angled Cover is a setting of its own, angled_cover_7g, on at first as
        a stock iPod classic turns the cover: its row in the other's place */
     bool own_angled_cover;
-    /* how its cover is turned; NULL for Classic's */
+    /* how its cover is turned; NULL for skin_display.c's default */
     const struct ui_cover_angle *cover_angle;
     /* its Music pane shows the albums' pictures one after another
        (menu_slideshow.h), the memory of two taken with the theme */

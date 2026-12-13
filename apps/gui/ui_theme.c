@@ -316,7 +316,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
        2026-12-11): a stock iPod classic's look with firmware 2.0.5 in
        Classic's fonts (the owner, 2026-12-04): the title bar of 20 rows,
        the list from y 20 in Classic's Bold rows of 24, a row's second line
-       in Medium 12 in stock's grey, the selection between its two lines,
+       in Medium 15 in stock's grey, the selection between its two lines,
        hairlines under rows of two lines, stock's thin thumb that fades for
        the scrollbar, or Classic's bar (Scrollbar's kinds, scrollbar_look).
        The main menu's pane as stock's (themes/Classic-7G), the list's shadow
@@ -1207,8 +1207,7 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
     },
     /* Neo: the colours its mockup's specification gives as the screen has
-       them; rows of 30 px with a flat selection. Its geometry is still
-       Classic's where the table has no metric for it */
+       them; rows of 30 px with a flat selection */
     [UI_THEME_NEO] = {
         /* Its surfaces' colours here are not shown: each is the name of a
            surface, which the user's tone colours (tone_surfaces). Texts,
@@ -1547,12 +1546,11 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             RGB(0xa5, 0x9e, 0x94),
         },
     },
-    /* Dieter: its approved mockups (rounds 3 to 5) as the screen has them:
-       warm greys lit from the top, on the backdrop the skins share
+    /* Dieter: warm greys lit from the top, on the backdrop the skins share
        (themes/tools/make_dieter_theme.py, whose LOOKS these colours are);
-       a selected row a flat band with a lit top row and a shaded foot, a
-       dot in the user's signal colour in the left margin; small grey text
-       and covers square; nothing else in colour */
+       a selected row a flat band with a lit top row and a shaded foot, its
+       name in the user's signal colour (UI_COLOUR_SIGNAL); small grey text
+       and covers square */
     [UI_THEME_DIETER] = {
         .look = {
             {
@@ -1589,9 +1587,6 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
                     /* the ground's: the band is the backdrop's ground */
                     [UI_COLOUR_HINT_BAND]       = RGB(0xf7, 0xf3, 0xef),
                     [UI_COLOUR_SCROLLBAR_THUMB] = RGB(0x6b, 0x69, 0x63),
-                    /* Quick Scroll's letter cut into its light key: the
-                       floor, the shade of its top and left walls, the lit
-                       lip of its lower right */
                     /* Quick Scroll's letter engraved in its flat key: its
                        floor a little darker than the face (E2DFDA), its top
                        and left walls' shade, its lower right's lit lip */

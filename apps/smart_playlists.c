@@ -2306,9 +2306,8 @@ static void mix_making_begin(bool shown)
     making.outer = true;
     making.hi = 100;
     mix_making_start = current_tick;
-    /* boosted to its end, as a playlist's working out is (run()): the
-       iPod's CPU runs at 30 MHz unboosted, at 80 boosted. Each begin's boost
-       ends in its smart_making_end() */
+    /* boosted to its end, as a playlist's working out is (run()); each
+       begin's boost ends in its smart_making_end() */
     cpu_boost(true);
 }
 

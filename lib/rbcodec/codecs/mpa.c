@@ -117,7 +117,8 @@ static struct {
 } job IBSS_ATTR;
 
 static mad_fixed_t decoded_pcm[DECODE_QUEUE][2][1152] MEM_ALIGN_ATTR;
-/* the queue's frame goes to pcmbuf_insert() as it is, but the thread's */
+/* a frame from the decode thread is copied here for the DSP; one decoded
+   inline goes to pcmbuf_insert() as it is */
 #ifndef DECODE_THREAD
 #elif CONFIG_CPU == PP5020
 /* The PP5020 has 48 KB of IRAM for a codec, not the PP5022's 80: the frame

@@ -197,8 +197,8 @@ struct audio_resume_info
 static struct mutex id3_mutex SHAREDBSS_ATTR; /* (A,O)*/
 
 /** For album art support **/
-/* one more than the skinnable screens for the second album art size a
-   WPS can declare */
+/* a slot for each skinnable screen, one for the second album art size a
+   WPS can declare and, with USB_ENABLE_IAP, one for iAP's (usb_iap.c) */
 #if defined(USB_ENABLE_IAP)
 #define MAX_MULTIPLE_AA (SKINNABLE_SCREENS_COUNT + 2)
 #else
@@ -5262,9 +5262,8 @@ void audio_pre_ff_rewind_wait(void)
 void audio_ff_rewind(long time)
 {
     /* A seek still waiting is superseded by this one, so at most one waits.
-       Scrubbing while the audio thread is busy for a while (it decoded the
-       large cover of a track loaded ahead for seconds) otherwise posts more
-       than the queue holds, and the iPod's queue has no overflow check: an
+       Scrubbing while the audio thread is busy otherwise posts more than the
+       queue holds, and the iPod's queue has no overflow check: an
        overrun overwrites waiting events. A superseded seek to 0 doesn't log the
        track's play, as a rewind taken up does; accepted, the window being a
        Previous or a jump to 0 followed by another seek within a busy spell. */
@@ -5313,7 +5312,6 @@ static bool track_list_cover_current(struct track_info *infop)
     return shown && id3 && shown->path[0] && !strcmp(shown->path, id3->path);
 }
 
-/* Return which album art handle is current for the user in the given slot */
 /* Whether any cover of the user's current track is in the buffer */
 bool playback_current_has_art(void)
 {
@@ -5328,6 +5326,7 @@ bool playback_current_has_art(void)
     return false;
 }
 
+/* Return which album art handle is current for the user in the given slot */
 int playback_current_aa_hid(int slot)
 {
     struct track_info user_cur;

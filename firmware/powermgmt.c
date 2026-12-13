@@ -582,7 +582,7 @@ static long level_full_used;  /* mA x ticks used since the unplug */
 
 /* The rate limit's capacity, this many mAh at least while the measurement
    is LEVEL_STEP_MIN_ABOVE % or more: most never set Battery Capacity, whose
-   defaults (400 or 600, the photo's 700) understate the 2000 to 3000 mAh
+   defaults (400 to 850 mAh) understate the 2000 to 3000 mAh
    batteries fitted now, which would shrink the interval; a stock battery in
    ordinary playback falls slower than 1 % per LEVEL_STEP_MIN_MAH x 36 /
    CURRENT_MAX_DRAW s anyway (120 s on the Video, 108 on the photo). Under it

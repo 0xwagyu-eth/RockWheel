@@ -197,7 +197,7 @@ static struct {
    for (the owner's decision, 2026-12-06): an album the lists have no cover
    of leaves its place to the next. Without the lists' covers, as when they
    can't be made, those the iTunes database has art for, as the screen's
-   own (describe()), for Classic (7G)'s page, which draws that art. A kind
+   own (describe()), for Classic's page, which draws that art. A kind
    of plays' row has no bit: its songs change with each play, and are
    chosen as it starts. The file: the head, its rows, then the bytes of the
    entries. */
@@ -1603,7 +1603,7 @@ void smart_mixes_make(void (*progress)(int done, int total), bool (*go_on)(void)
     }
     /* which albums have a cover in the lists' covers; if their file isn't
        of the table of years as it is, or can't be made, by the iTunes
-       database's art, as the screen's own rows, for Classic (7G)'s page.
+       database's art, as the screen's own rows, for Classic's page.
        When they're made again, so is this (list_covers_make()) */
     const bool listed = list_covers_which(covers, albums);
     /* the rows, in make_autos()' order and by its rules */
@@ -2676,7 +2676,7 @@ bool smart_mix_random(void)
 
 /** The pages, as an iPod classic's Genius Mixes: a mix a page, the wheel
     turning them, Select or Play starting the one shown, Select held its
-    menu. Classic (7G)'s drawn as the 7G's own screen; the other themes'
+    menu. Classic's drawn as the 7G's own screen; the other themes'
     under their title bar, Classic (5G)'s with the mix's name in it
     (smart-mix-s4b, the owner's decisions, 2026-12-06) **/
 
@@ -2777,7 +2777,7 @@ static bool own_editable(int row)
 static int mix_edit(void)
 {
     strmemccpy(edit_path, mix_source(menu_row), sizeof(edit_path));
-    /* the editor's lists with the theme's bar, as Classic (7G)'s page has
+    /* the editor's lists with the theme's bar, as Classic's page has
        none of its own */
     FOR_NB_SCREENS(i)
         viewportmanager_theme_enable(i, true, NULL);
@@ -3761,7 +3761,7 @@ static int font_of(enum ui_font role)
     return font >= 0 ? font : screens[SCREEN_MAIN].getuifont();
 }
 
-/* Classic (7G)'s page, as the 7G's Genius Mixes */
+/* Classic's page, as the 7G's Genius Mixes */
 #if defined(UI_CLASSIC_7G) && defined(USB_IPOD_IDENTITY) \
     && defined(UI_CLASSIC_5G_POWER) && LCD_WIDTH == 320 && LCD_HEIGHT == 240
 #define SM_PAGE_7G
@@ -3991,7 +3991,7 @@ static void page_draw(int page, struct viewport *ui)
     display->set_viewport(ui);
 }
 
-/* the page whole: Classic (7G)'s screen, or the theme's drawn again, unshown,
+/* the page whole: Classic's screen, or the theme's drawn again, unshown,
    with the page over it, the two on the display at once */
 static void page_show(int page, struct viewport *vp, bool own)
 {
@@ -4012,7 +4012,7 @@ static void page_show(int page, struct viewport *vp, bool own)
     lcd_update();
 }
 
-/* the battery's and the play icon's state on Classic (7G)'s own screen,
+/* the battery's and the play icon's state on Classic's own screen,
    which draws its bar itself: -1 for a theme's, which draws its own */
 static int bar_state(bool own)
 {

@@ -310,7 +310,7 @@ static int group_count[GROUPS];
 static bool group_full[GROUPS]; /* more than it holds matched */
 /* the results are of a query with words, of the database as it was then,
    of the artists Group by Album Artist had found, and of the albums of a
-   name apart or not, as Artists in Albums had them */
+   name apart or not, as Artist under Album had them */
 static bool have_results;
 static int results_commit;
 static bool results_grouping, results_album_artists;
@@ -1003,7 +1003,7 @@ static bool albums_known;
 
 /* An album of the name of the one found before it, which the names' file has
    next to it: of another album artist, a row of its own only as Albums has
-   them apart (Artists in Albums), and with the numbers that tell them apart;
+   them apart (Artist under Album), and with the numbers that tell them apart;
    but for a name's compilations, one album there, its row the first of
    theirs (album_years_compilation_first()) */
 static bool same_album_name(const char *name, int32_t idx_id)
@@ -1040,7 +1040,7 @@ static int album_of(const struct result *r)
 }
 
 /* its album artist, after its name in Search's list as Albums has it, with
-   MENU_LIGHT_SEP between: the name alone without Artists in Albums, or if
+   MENU_LIGHT_SEP between: the name alone without Artist under Album, or if
    it isn't known */
 static const char *album_row_name(const struct result *r, char *buf, size_t size)
 {
@@ -2911,7 +2911,7 @@ static bool group_row_has_children(int row, void *data)
 }
 
 /* See All of albums as Albums has them: each in two lines, its year, and its
-   album artist with Artists in Albums, under its name, and with its cover */
+   album artist with Artist under Album, under its name, and with its cover */
 static const char *album_row_subline(int row, void *data, char *buf, size_t size)
 {
     (void)data;

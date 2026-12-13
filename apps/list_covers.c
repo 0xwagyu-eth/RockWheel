@@ -653,10 +653,9 @@ void list_covers_forget(void)
     smart_mixes_mosaics_forget();
 }
 
-/* an album's slot in the file, -1 for none or none known, as with the file
-   of another table */
-/* the album's slot in the file, -1 for none; with none, why its picture
-   isn't shown into *reason, if asked */
+/* the album's slot in the file, -1 for none or none known, as with the file
+   of another table; with none, why its picture isn't shown into *reason, if
+   asked */
 static int slot_reason(int no, int *reason)
 {
     if (!covers || no < 0 || no >= index_count || !index_ready())

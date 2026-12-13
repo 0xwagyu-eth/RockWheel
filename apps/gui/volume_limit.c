@@ -69,11 +69,10 @@
    Select puts the volume back as it was, under the new limit; any other way
    out, the volume and the limit as they were.
    The triangle's limit over the bar as Settings' row will show it once set,
-   "62%" or Off, whatever Volume Number is: there is no room for it under the
-   triangle in Classic and Modern. Classic (5G) shows none, as 1.3.
-   Classic (7G) has stock 2.0.5's screen (draw_7g()), the triangle its pin,
-   no number; its words say that Select sets the limit, where stock's say
-   that Play locks it. */
+   "62%" or Off, whatever Volume Number is. Classic (5G) shows none, as 1.3.
+   With VOLUME_LIMIT_7G, Classic has stock 2.0.5's screen (draw_7g()), the
+   triangle its pin, no number; its words say that Select sets the limit,
+   where stock's say that Play locks it. */
 
 #ifdef UI_220X176
 #define TEXT_MARGIN   10
