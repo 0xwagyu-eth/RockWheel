@@ -8367,6 +8367,14 @@ static bool write_master(struct master_header *mh)
 }
 
 #if !defined(PLUGIN)
+/* the replaced entries after the file's magic, through the temporary file's
+   buffer: between the scan's file checked whole and the indices built, which
+   start their reads of it again */
+static void replaced_read_start(struct bufread *r, int fd)
+{
+    br_start(r, fd, sizeof(int32_t), tmpr_buf, sizeof(tmpr_buf));
+}
+
 /* The entries the scan's file replaces (TAGCACHE_FILE_REPLACED), deleted as
    the commit of a database there before begins: each if it's still the one
    the scan saw (a commit cut short and done again finds it deleted). Then
@@ -8420,7 +8428,9 @@ static bool commit_replaced(void)
         fds[tag] = -1;
     long listed = 0, deleted = 0;
     struct replaced_entry e;
-    while (fd >= 0 && read(fd, &e, sizeof(e)) == sizeof(e))
+    struct bufread r;
+    replaced_read_start(&r, fd);
+    while (fd >= 0 && br_read(&r, &e, sizeof(e)) == sizeof(e))
     {
         struct index_entry idx;
         listed++;
@@ -8479,7 +8489,9 @@ static void commit_replaced_mark(long count)
     if (read(fd, &magic, sizeof(magic)) == sizeof(magic)
         && magic == TAGCACHE_MAGIC)
     {
-        while (read(fd, &e, sizeof(e)) == sizeof(e))
+        struct bufread r;
+        replaced_read_start(&r, fd);
+        while (br_read(&r, &e, sizeof(e)) == sizeof(e))
         {
             if (e.idx_id >= 0 && e.idx_id < count
                 && (commit_idx[e.idx_id].flag & FLAG_DELETED))
