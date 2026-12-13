@@ -1185,7 +1185,7 @@ static bool rules_by_plays(const struct smart_rules *r)
         if (sort == SORT_PLAYS || sort == SORT_PLAYED || sort == SORT_RANDOM)
             return true;
     }
-    for (int i = 0; r->check_rules && i < r->count; i++)
+    for (int i = 0; r->check_rules && i < r->count && i < SMART_RULES_MAX; i++)
     {
         if (r->rule[i].field == F_PLAYCOUNT || r->rule[i].field == F_LASTPLAYED)
             return true;
@@ -1204,12 +1204,14 @@ static bool still_known(int i)
            && (!checked[i].dated || checked[i].day == day_now());
 }
 
-/* the place of each in the rules file, from the second on */
+/* the place of each in the rules file, from the second on; a record of
+   more rules than smart_import_note() writes is of a damaged file */
 static bool next_record(int fd, off_t *pos, struct smart_record *rec,
                         char *file, size_t size)
 {
     if (lseek(fd, *pos, SEEK_SET) != *pos
         || read(fd, rec, sizeof(*rec)) != sizeof(*rec)
+        || rec->rules.count > SMART_RULES_MAX
         || rec->path_len >= size
         || read(fd, file, rec->path_len) != (ssize_t)rec->path_len)
         return false;
