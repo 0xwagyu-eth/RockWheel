@@ -1107,12 +1107,13 @@ static void backlight_timeout_handler(void)
 #endif /* HAVE_LCD_SLEEP */
 #ifdef LCD_SLEEPS_ASLEEP
     /* the iPod's sleep begun in the dark, the LCD kept awake by Keep Picture
-       (its time not over yet, or Always): to sleep too, within a second. A
+       (its time not over yet, or Always), or the Video's BCM given up and
+       still powered (lcd_powered()): to sleep too, within a second. A
        light going out in the sleep puts it to sleep at once
        (backlight_lcd_sleep_countdown()), the classic's here, once its fade
        is over; locked for a power-off, this isn't reached, and the LCD it
        woke stays awake */
-    if (powermgmt_asleep() && lcd_active() && backlight_out())
+    if (powermgmt_asleep() && lcd_powered() && backlight_out())
     {
         lcd_sleep_timer = 0;
         lcd_sleep();

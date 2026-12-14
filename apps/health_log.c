@@ -1393,7 +1393,7 @@ void health_note_restart(void)
                     at ? restart_name(uis, RESTART_UI_STEPS, r.ui) : "",
                     r.ui_ds / 10, r.ui_ds % 10);
     health_note("restart: USB thread: %s, %s, %u.%u s, %s; looks with the"
-                " cable out: %u; flags 0x%03x%s%s%s%s%s%s%s%s%s%s%s%s%s",
+                " cable out: %u; flags 0x%03x%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
                 restart_name(phases, RESTART_USB_PHASES, r.usb_phase),
                 restart_name(steps, RESTART_USB_STEPS, r.usb_step),
                 r.usb_ds / 10, r.usb_ds % 10,
@@ -1411,7 +1411,8 @@ void health_note_restart(void)
                 r.flags & RESTART_F_TICK_ON ? " tick-on" : "",
                 r.flags & RESTART_F_THREADS_ON ? " threads-on" : "",
                 r.flags & RESTART_F_BCM_WAKE ? " bcm-wake" : "",
-                r.flags & RESTART_F_USB_GAVE_UP ? " usb-gave-up" : "");
+                r.flags & RESTART_F_USB_GAVE_UP ? " usb-gave-up" : "",
+                r.flags & RESTART_F_BCM_GAVE_UP ? " bcm-gave-up" : "");
 }
 #else
 void health_note_restart(void)

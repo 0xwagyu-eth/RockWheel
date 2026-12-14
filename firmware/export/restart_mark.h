@@ -140,6 +140,9 @@ enum restart_usb_step
 #define RESTART_F_USB_GAVE_UP  0x1000 /* a wait for the USB controller or its
                                          PHY given up at its bound, the
                                          controller left off the bus */
+#define RESTART_F_BCM_GAVE_UP  0x2000 /* the Video's display processor not
+                                         answering at its port: given up
+                                         until its next wake */
 #define RESTART_F_ALL          0x3fff
 
 /* ROLO's jump word (restart_mark_jump_word()): the microsecond timer's

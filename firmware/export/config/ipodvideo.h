@@ -149,6 +149,8 @@
    instead of at 30 MHz on it (lcd-video.c); a DMA transfer the disk driver
    doesn't boost holds it at 30 MHz at least until it ends (ata-pp5020.c) */
 #define HAVE_LCD_SLEEP_LOW_CLOCK
+/* The BCM can be given up still powered (lcd-video.c): lcd_powered() */
+#define HAVE_LCD_GIVE_UP
 #endif
 #endif
 

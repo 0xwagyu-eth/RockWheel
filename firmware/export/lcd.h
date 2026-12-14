@@ -640,6 +640,14 @@ enum {
 extern bool lcd_active(void);
 #endif
 
+#ifdef HAVE_LCD_GIVE_UP
+/* lcd_active(), or the LCD's controller given up and still powered:
+   something for lcd_sleep() to switch off */
+extern bool lcd_powered(void);
+#else
+#define lcd_powered() lcd_active()
+#endif
+
 #if defined(LCD_SLEEP_ASLEEP_ONLY) && !defined(SIMULATOR)
 /* The iPod photo's panel off, and no sequence switching it under way, which
    lcd_active() doesn't tell (lcd-color_nano.c) */

@@ -38,6 +38,8 @@
 #include "hang.h"
 #include "turbo.h"
 #include "restart_mark.h"
+#include "bounded_wait.h"
+#include "lcd-bcm.h"
 #ifdef HAVE_LCD_SLEEP
 #include "hwcompat.h"
 #endif
@@ -66,6 +68,13 @@
 #define BCM_UPDATE_TIMEOUT (HZ/20)
 /* An LCD update command done while the LCD is off needs >~ 200ms */
 #define BCM_LCDINIT_TIMEOUT (HZ/2)
+/* Far above a working BCM's waits, as BCM_PORT_WAIT_US at its port
+   (lcd-bcm.h): a bootstrap step, as long as a first update may take; the
+   wake's first frame, which the tick kicks again after
+   BCM_LCDINIT_TIMEOUT. A wait at its bound gives the BCM up
+   (bcm_gave_up()). */
+#define BCM_BOOT_WAIT_US  500000
+#define BCM_WAKE_TIMEOUT  HZ
 
 /* Addresses within BCM */
 #define BCMA_SRAM_BASE   0
@@ -115,6 +124,7 @@ struct
     long show_at;         /* the tick an update sent early is shown at */
     enum lcd_status state;
     bool blocked;
+    bool bcm_lost;        /* given up since its last power-up: nothing sent */
 #if NUM_CORES > 1
     struct corelock cl;   /* inter-core sync */
 #endif
@@ -185,32 +195,6 @@ static bool flash_get_section(const unsigned int imageid,
 }
 #endif /* HAVE_LCD_SLEEP */
 
-static inline void bcm_write_addr(unsigned address)
-{
-    BCM_WR_ADDR32 = address;       /* write destination address */
-
-    while (!(BCM_CONTROL & 0x2));  /* wait for it to be write ready */
-}
-
-static inline void bcm_write32(unsigned address, unsigned value)
-{
-
-    bcm_write_addr(address);       /* set destination address */
-
-    BCM_DATA32 = value;            /* write value */
-}
-
-static inline unsigned bcm_read32(unsigned address)
-{
-    while (!(BCM_RD_ADDR & 1));
-
-    BCM_RD_ADDR32 = address;       /* write source address */
-
-    while (!(BCM_CONTROL & 0x10)); /* wait for it to be read ready */
-
-    return BCM_DATA32;             /* read value */
-}
-
 #ifdef HAVE_LCD_SLEEP
 static void continue_lcd_awake(void)
 {
@@ -218,6 +202,62 @@ static void continue_lcd_awake(void)
     semaphore_release(&(lcd_state.initwakeup));
 }
 #endif
+
+/* The BCM not answering at its port: taken for off, nothing more sent to
+   it, until lcd_awake() boots it again from power-off; a wake waiting for
+   its first update goes on. From the tick or a thread, on either core;
+   marked on the CPU only, as the record is kept (restart_mark.h). */
+static void bcm_gave_up(void)
+{
+    lcd_state.bcm_lost = true;
+#ifdef HAVE_LCD_SLEEP
+    lcd_state.display_on = false;
+    lcd_state.state = LCD_IDLE;
+    if (lcd_state.waking)
+        continue_lcd_awake();
+#endif
+    if (CURRENT_CORE == CPU)
+        restart_mark_flag(RESTART_F_BCM_GAVE_UP, true);
+}
+
+/* false, the BCM given up, if it didn't take the address */
+static inline bool bcm_write_addr(unsigned address)
+{
+    if (lcd_state.bcm_lost)
+        return false;
+
+    BCM_WR_ADDR32 = address;       /* write destination address */
+
+    /* wait for it to be write ready */
+    if (BOUNDED_WAIT(BCM_CONTROL & 0x2, BCM_PORT_WAIT_US))
+        return true;
+    bcm_gave_up();
+    return false;
+}
+
+static inline void bcm_write32(unsigned address, unsigned value)
+{
+    if (bcm_write_addr(address))   /* set destination address */
+        BCM_DATA32 = value;        /* write value */
+}
+
+/* 0xFFFF, read as busy, the BCM given up, if it didn't answer */
+static inline unsigned bcm_read32(unsigned address)
+{
+    if (lcd_state.bcm_lost)
+        return 0xFFFF;
+
+    if (BOUNDED_WAIT(BCM_RD_ADDR & 1, BCM_PORT_WAIT_US))
+    {
+        BCM_RD_ADDR32 = address;   /* write source address */
+
+        /* wait for it to be read ready */
+        if (BOUNDED_WAIT(BCM_CONTROL & 0x10, BCM_PORT_WAIT_US))
+            return BCM_DATA32;     /* read value */
+    }
+    bcm_gave_up();
+    return 0xFFFF;
+}
 
 #ifndef BOOTLOADER
 static void lcd_tick(void)
@@ -227,12 +267,17 @@ static void lcd_tick(void)
     corelock_lock(&lcd_state.cl);
 #endif
 
-    if (!lcd_state.blocked && lcd_state.state >= LCD_NEED_UPDATE)
+    if (!lcd_state.blocked && !lcd_state.bcm_lost
+        && lcd_state.state >= LCD_NEED_UPDATE)
     {
         unsigned data = bcm_read32(BCMA_COMMAND);
         bool bcm_is_busy = (data == BCMCMD_LCD_UPDATE || data == 0xFFFF);
 
-        if (((lcd_state.state == LCD_NEED_UPDATE) && !bcm_is_busy
+        if (lcd_state.bcm_lost)
+        {
+            /* given up just now: nothing kicked */
+        }
+        else if (((lcd_state.state == LCD_NEED_UPDATE) && !bcm_is_busy
              && !TIME_BEFORE(current_tick, lcd_state.show_at))
             /* Update requested, due and BCM is no longer busy. */
          || (TIME_AFTER(current_tick, lcd_state.update_timeout) && bcm_is_busy))
@@ -363,12 +408,25 @@ static void lcd_unblock_and_update_at(long show_at)
     if (no_tick)
     {
         const unsigned long start = USEC_TIMER;
-        while (bcm_is_busy
+        while (bcm_is_busy && !lcd_state.bcm_lost
                && USEC_TIMER - start < BCM_UPDATE_TIMEOUT * (1000000 / HZ))
         {
             data = bcm_read32(BCMA_COMMAND);
             bcm_is_busy = (data == BCMCMD_LCD_UPDATE || data == 0xFFFF);
         }
+    }
+    if (lcd_state.bcm_lost)
+    {
+        /* given up, in this frame's push or just now: no update kicked */
+        lcd_state.blocked = false;
+#if NUM_CORES > 1
+        corelock_unlock(&lcd_state.cl);
+#endif
+        restore_irq(oldlevel);
+#ifdef HAVE_CPUFREQ_TURBO
+        cpu_turbo_hold(lcd_turbo_hold(), false);
+#endif
+        return;
     }
     /* one posted before, due sooner, isn't put off */
     if (lcd_state.state == LCD_NEED_UPDATE
@@ -424,7 +482,8 @@ static void lcd_unblock_and_update(void)
     if (lcd_state.state != LCD_INITIAL)
     {
         data = bcm_read32(BCMA_COMMAND);
-        while (data == BCMCMD_LCD_UPDATE || data == 0xFFFF)
+        while ((data == BCMCMD_LCD_UPDATE || data == 0xFFFF)
+               && !lcd_state.bcm_lost)
         {
             yield();
             data = bcm_read32(BCMA_COMMAND);
@@ -563,14 +622,15 @@ static void write_rect(const fb_data *addr, int x, int y, int width, int height)
 
     if (width == LCD_WIDTH)
     {
-        bcm_write_addr(bcmaddr);
-        write_pixels(addr, width * height, tint);
+        if (bcm_write_addr(bcmaddr))
+            write_pixels(addr, width * height, tint);
     }
     else
     {
         do
         {
-            bcm_write_addr(bcmaddr);
+            if (!bcm_write_addr(bcmaddr))
+                return;
             bcmaddr += (LCD_WIDTH*2);
             write_pixels(addr, width, tint);
             addr += LCD_WIDTH;
@@ -642,8 +702,8 @@ void lcd_update_from(const fb_data *frame)
     /* Prevent the tick from triggering BCM updates while we're writing. */
     if (!lcd_block_tick())
         return;
-    bcm_write_addr(BCMA_CMDPARAM);
-    write_pixels(frame, LCD_WIDTH * LCD_HEIGHT, lcd_tint);
+    if (bcm_write_addr(BCMA_CMDPARAM))
+        write_pixels(frame, LCD_WIDTH * LCD_HEIGHT, lcd_tint);
     lcd_unblock_and_update();
 }
 #endif
@@ -654,12 +714,6 @@ void lcd_update(void)
 {
     lcd_update_rect(0, 0, LCD_WIDTH, LCD_HEIGHT);
 }
-
-/* Line write helper function for lcd_yuv_blit. Writes two lines of yuv420. */
-extern void lcd_write_yuv420_lines(unsigned char const * const src[3],
-                                   unsigned bcmaddr,
-                                   int width,
-                                   int stride);
 
 /* Performance function to blit a YUV bitmap directly to the LCD */
 void lcd_blit_yuv(unsigned char * const src[3],
@@ -692,7 +746,11 @@ void lcd_blit_yuv(unsigned char * const src[3],
 
     do
     {
-        lcd_write_yuv420_lines(yuv_src, bcmaddr, width, stride);
+        if (!lcd_write_yuv420_lines(yuv_src, bcmaddr, width, stride))
+        {
+            bcm_gave_up();
+            break;
+        }
         bcmaddr += (LCD_WIDTH*4);  /* Skip up two lines */
         yuv_src[0] += stride << 1;
         yuv_src[1] += stride >> 1; /* Skip down one chroma line */
@@ -704,29 +762,11 @@ void lcd_blit_yuv(unsigned char * const src[3],
 }
 
 #ifdef HAVE_LCD_SLEEP
-/* Executes a BCM command immediately and waits for it to complete.
-   Other BCM commands (eg. LCD updates or lcd_tick) must not interfere.
- */
-static void bcm_command(unsigned cmd)
-{
-    unsigned status;
-
-    bcm_write32(BCMA_COMMAND,  cmd);
-
-    BCM_CONTROL = 0x31;
-
-    while (1)
-    {
-        status = bcm_read32(BCMA_COMMAND);
-        if (status != cmd && status != 0xFFFF)
-            break;
-        yield();
-    }
-}
-
-/* bcm_command() for the panel's model and BCMCMD_LCD_ON, which a vmcs that
-   didn't know them might never answer: given up after 200 ms, and with
-   interrupts off (polled) waited for by the clock alone */
+/* Executes a BCM command immediately and waits for it to complete, 200 ms
+   at most: a vmcs that didn't know the panel's model or BCMCMD_LCD_ON might
+   never answer them. With interrupts off (polled) waited for by the clock
+   alone. Other BCM commands (eg. LCD updates or lcd_tick) must not
+   interfere. */
 static void bcm_command_bounded(unsigned cmd, bool polled)
 {
     bcm_write32(BCMA_COMMAND, cmd);
@@ -734,7 +774,7 @@ static void bcm_command_bounded(unsigned cmd, bool polled)
     BCM_CONTROL = 0x31;
 
     const unsigned long start = USEC_TIMER;
-    while (1)
+    while (!lcd_state.bcm_lost)
     {
         const unsigned status = bcm_read32(BCMA_COMMAND);
         if ((status != cmd && status != 0xFFFF)
@@ -757,10 +797,10 @@ static void bcm_powerdown(void)
        below what clearing the LCD would achieve.
        Executing an LCD update command wakes it.
      */
-    bcm_command(BCMCMD_LCD_SLEEP);
+    bcm_command_bounded(BCMCMD_LCD_SLEEP, false);
 
     /* Not sure if this does anything */
-    bcm_command(BCM_CMD(0xC));
+    bcm_command_bounded(BCM_CMD(0xC), false);
 
     /* Further cuts power use, probably by powering down BCM.
        After this point, BCM needs to be bootstrapped
@@ -775,13 +815,15 @@ const unsigned char bcm_bootstrapdata[] =
 };
 
 /* polled: with interrupts off, for the HANG screen (lcd_awake_crash()), the
-   waits by the clock instead of sleep() and yield() */
-static void bcm_init(bool polled)
+   waits by the clock instead of sleep() and yield(). False, the BCM given
+   up, if a step's wait didn't end. */
+static bool bcm_init(bool polled)
 {
     int i;
 
     /* Power up BCM */
     GPO32_VAL |= 0x4000;
+    lcd_state.bcm_lost = false;
     if (polled)
         udelay(50000);
     else
@@ -800,8 +842,9 @@ static void bcm_init(bool polled)
 
     /* Bootstrap stage 2 */
 
-    while (BCM_ALT_CONTROL & 0x80);
-    while (!(BCM_ALT_CONTROL & 0x40));
+    if (!BOUNDED_WAIT(!(BCM_ALT_CONTROL & 0x80), BCM_BOOT_WAIT_US)
+        || !BOUNDED_WAIT(BCM_ALT_CONTROL & 0x40, BCM_BOOT_WAIT_US))
+        goto lost;
 
     for (i = 0; i < 8; i++)
     {
@@ -813,36 +856,50 @@ static void bcm_init(bool polled)
         BCM_ALT_CONTROL = bcm_bootstrapdata[i];
     }
 
-    while ((BCM_RD_ADDR & 1) == 0 || (BCM_ALT_RD_ADDR & 1) == 0);
+    if (!BOUNDED_WAIT((BCM_RD_ADDR & 1) && (BCM_ALT_RD_ADDR & 1),
+                      BCM_BOOT_WAIT_US))
+        goto lost;
 
     (void)BCM_WR_ADDR;
     (void)BCM_ALT_WR_ADDR;
 
     /* Bootstrap stage 3: upload firmware */
 
-    while (BCM_ALT_CONTROL & 0x80);
-    while (!(BCM_ALT_CONTROL & 0x40));
+    if (!BOUNDED_WAIT(!(BCM_ALT_CONTROL & 0x80), BCM_BOOT_WAIT_US)
+        || !BOUNDED_WAIT(BCM_ALT_CONTROL & 0x40, BCM_BOOT_WAIT_US))
+        goto lost;
 
     /* Upload firmware to BCM SRAM */
-    bcm_write_addr(BCMA_SRAM_BASE);
+    if (!bcm_write_addr(BCMA_SRAM_BASE))
+        return false;
     lcd_write_data(flash_vmcs_offset, flash_vmcs_length);
 
     bcm_write32(BCMA_COMMAND,  0);
     bcm_write32(0x10000C00, 0xC0000000);
 
-    while (!(bcm_read32(0x10000C00) & 1));
+    /* 0xFFFF as given up ends it too */
+    if (!BOUNDED_WAIT(bcm_read32(0x10000C00) & 1, BCM_BOOT_WAIT_US))
+        goto lost;
 
     bcm_write32(0x10000C00, 0);
     bcm_write32(0x10000400, 0xA5A50002);
 
+    /* the vmcs's start: with interrupts off the screen tries all the same,
+       the record already kept */
     const unsigned long start = USEC_TIMER;
     while (bcm_read32(BCMA_COMMAND) == 0)
     {
+        if (USEC_TIMER - start > 1000000)
+        {
+            if (polled)
+                break;
+            goto lost;
+        }
         if (!polled)
             yield();
-        else if (USEC_TIMER - start > 1000000)
-            break; /* the screen tried, the record already kept */
     }
+    if (lcd_state.bcm_lost)
+        return false;
 
     /* The panel's model, as Apple's bootloader sends it after its upload:
        before the first update, which powers the panel on with the model's
@@ -860,6 +917,11 @@ static void bcm_init(bool polled)
     }
 
     /* sleep(HZ/2) apparently unneeded */
+    return !lcd_state.bcm_lost;
+
+lost:
+    bcm_gave_up();
+    return false;
 }
 
 void lcd_awake(void)
@@ -867,6 +929,14 @@ void lcd_awake(void)
     if (!lcd_state.display_on && flash_vmcs_length != 0)
     {
         restart_mark_flag(RESTART_F_BCM_WAKE, true);
+        /* given up while on, or as it booted: off first, as from off it
+           boots the same way each time */
+        if (GPO32_VAL & 0x4000)
+        {
+            tick_remove_task(&lcd_tick);
+            GPO32_VAL &= ~0x4000;
+            sleep(HZ/20);
+        }
         /* Ensure BCM has been off for >= 50 ms */
         long sleepwait = lcd_state.update_timeout + HZ/20 - current_tick;
         if (sleepwait > 0 && sleepwait < HZ/20)
@@ -885,26 +955,45 @@ void lcd_awake(void)
         /* the vmcs's upload and the first update at 80 MHz at most */
         cpu_turbo_hold(TURBO_HOLD_BCM_INIT, true);
 #endif
-        bcm_init(false);
+        const bool booted = bcm_init(false);
+        if (booted)
+        {
+            /* Start the first LCD update, which also initializes the LCD */
+            lcd_state.state = LCD_INITIAL;
+            lcd_state.display_on = true;
+            lcd_update();
+            lcd_state.update_timeout = current_tick + BCM_LCDINIT_TIMEOUT;
 
-        /* Start the first LCD update, which also initializes the LCD */
-        lcd_state.state = LCD_INITIAL;
-        lcd_state.display_on = true;
-        lcd_update();
-        lcd_state.update_timeout = current_tick + BCM_LCDINIT_TIMEOUT;
-
-        /* Wait for end of first LCD update, so LCD isn't white
-           when the backlight turns on.
-         */
-        lcd_state.waking = true;
-        tick_add_task(&lcd_tick);
-        semaphore_wait(&(lcd_state.initwakeup), TIMEOUT_BLOCK);
+            /* Wait for end of first LCD update, so LCD isn't white
+               when the backlight turns on: BCM_WAKE_TIMEOUT at most, the
+               wake then let go of as the tick would, and its signal, if it
+               came just after, taken back for the next wake's wait.
+             */
+            lcd_state.waking = true;
+            tick_add_task(&lcd_tick);
+            if (semaphore_wait(&(lcd_state.initwakeup), BCM_WAKE_TIMEOUT)
+                == OBJ_WAIT_TIMEDOUT)
+            {
+                const int oldlevel = disable_irq_save();
+                lcd_state.waking = false;
+                restore_irq(oldlevel);
+                semaphore_wait(&(lcd_state.initwakeup), TIMEOUT_NOBLOCK);
+            }
+        }
+        else
+        {
+            /* not booted: off, the light over a blank panel, tried again at
+               the next wake */
+            GPO32_VAL &= ~0x4000;
+            lcd_state.update_timeout = current_tick;
+        }
 #ifdef HAVE_CPUFREQ_TURBO
         cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
 #endif
         restart_mark_flag(RESTART_F_BCM_WAKE, false);
 
-        send_event(LCD_EVENT_ACTIVATION, NULL);
+        if (booted && lcd_state.display_on)
+            send_event(LCD_EVENT_ACTIVATION, NULL);
     }
 }
 
@@ -926,7 +1015,7 @@ void lcd_awake_crash(void)
 
     GPO32_VAL &= ~0x4000;
     udelay(50000);
-    bcm_init(true);
+    bcm_init(true); /* tried all the same */
 
     lcd_state.state = LCD_INITIAL;
     lcd_state.waking = false;
@@ -945,7 +1034,18 @@ void lcd_awake_crash(void)
 
 void lcd_sleep(void)
 {
-    if (lcd_state.display_on && flash_vmcs_length != 0)
+    if (flash_vmcs_length == 0)
+        return;
+
+    if (!lcd_state.display_on)
+    {
+        if (!lcd_state.bcm_lost || !(GPO32_VAL & 0x4000))
+            return;
+        /* given up while on: off as it is, nothing sent */
+        tick_remove_task(&lcd_tick);
+        GPO32_VAL &= ~0x4000;
+    }
+    else
     {
         /* a write of pixels going on, from the other core, is over first, and
            none starts after this */
@@ -953,8 +1053,11 @@ void lcd_sleep(void)
         lcd_state.display_on = false;
         lcd_give_bcm();
 
-        /* Wait for BCM to finish work */
-        while (lcd_state.state != LCD_INITIAL && lcd_state.state != LCD_IDLE)
+        /* Wait for BCM to finish work, as long as the tick takes to give a
+           first update up at most */
+        const long until = current_tick + BCM_LCDINIT_TIMEOUT + HZ/10;
+        while (lcd_state.state != LCD_INITIAL && lcd_state.state != LCD_IDLE
+               && TIME_BEFORE(current_tick, until))
             yield();
 
         tick_remove_task(&lcd_tick);
@@ -965,28 +1068,34 @@ void lcd_sleep(void)
 #ifdef HAVE_CPUFREQ_TURBO
         cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
 #endif
+    }
 
 #ifdef HAVE_LCD_SLEEP_LOW_CLOCK
-        /* With nothing to draw, unboosted time runs at 24 MHz with the PLL
-           off (from PodBox, 1f959ac3e). Nothing heard depends on the PLL:
-           the codec is the I2S master, on the 24 MHz crystal's clock
-           (wmcodec-pp.c), and the UART and timers run from the crystal too.
-           A boost relocks the PLL first. A DMA transfer begun meanwhile is
-           boosted, and one going on now keeps at least 30 MHz until it ends
-           (ata-pp5020.c). The iPod's sleep and the radio ask for the same
-           clock with flags of their own: neither ends this one. */
-        lcd_clock_low = true;
-        cpu_lcd_sleep_mode(true);
+    /* With nothing to draw, unboosted time runs at 24 MHz with the PLL
+       off (from PodBox, 1f959ac3e). Nothing heard depends on the PLL:
+       the codec is the I2S master, on the 24 MHz crystal's clock
+       (wmcodec-pp.c), and the UART and timers run from the crystal too.
+       A boost relocks the PLL first. A DMA transfer begun meanwhile is
+       boosted, and one going on now keeps at least 30 MHz until it ends
+       (ata-pp5020.c). The iPod's sleep and the radio ask for the same
+       clock with flags of their own: neither ends this one. */
+    lcd_clock_low = true;
+    cpu_lcd_sleep_mode(true);
 #endif
 
-        /* Remember time to ensure BCM stays off for >= 50 ms */
-        lcd_state.update_timeout = current_tick;
-    }
+    /* Remember time to ensure BCM stays off for >= 50 ms */
+    lcd_state.update_timeout = current_tick;
 }
 
 bool lcd_active(void)
 {
     return lcd_state.display_on;
+}
+
+bool lcd_powered(void)
+{
+    return lcd_state.display_on
+           || (lcd_state.bcm_lost && (GPO32_VAL & 0x4000));
 }
 
 #ifdef HAVE_LCD_SHUTDOWN
