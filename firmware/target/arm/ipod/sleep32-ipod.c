@@ -99,9 +99,10 @@ int sleep32_iram(struct sleep32_io *io);
                            uart-pp.c has it (SER0's), which Apple's firmware
                            arms asleep: with SER0's clock gated there, a
                            remote's packet wakes it by this pin */
-/* the screen in use: the panel on. lcd_type 0's is off asleep (lcd_sleep());
-   the other types' stay on, and so keep this state out */
-#define SCREEN_ON() lcd_active()
+/* the screen in use: the panel on, or a sequence of a type 1 or 3 panel
+   switching it, which waits on the tick (lcd-color_nano.c). Every type's is
+   off asleep (lcd_sleep()) */
+#define SCREEN_ON() (!lcd_switched_off())
 /* GPIO0's (ports A-D) is on for USB's and FireWire's detects
    (usb-fw-pp502x.c), and irq_handler() serves only theirs there: the pins
    here are all GPIO0's, which this leaves on */

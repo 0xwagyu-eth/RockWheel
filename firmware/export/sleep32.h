@@ -64,7 +64,7 @@ enum sleep32_why
     SLEEP32_WHY_SCREEN,    /* the LCD's controller (the Video's BCM) or
                               the LCD powered: asleep, it goes off as the
                               light's fade ends (backlight.c); the photo's
-                              panel on */
+                              panel on, or switching */
     SLEEP32_WHY_SOUND,     /* PCM, or the codec out of standby */
     SLEEP32_WHY_HOLD,      /* a change of Hold the tick hasn't taken yet */
     SLEEP32_WHY_TIMER,     /* the user timer (pfn_timer) in use: nothing

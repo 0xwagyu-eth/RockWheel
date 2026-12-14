@@ -70,12 +70,12 @@
 #define HAVE_LCD_SHUTDOWN
 
 #ifndef BOOTLOADER
-/* The panel of lcd_type 0 powered off while the iPod sleeps (HAVE_IDLE_SLEEP),
-   and on again as it wakes, with the framebuffer's picture before the light
-   (lcd-color_nano.c; backlight.c, powermgmt.c). Awake and dark it stays on,
-   readable in daylight: the backlight's timeout doesn't turn it off, as it
-   does the Video's BCM (LCD_SLEEP_TIMEOUT never). Types 1 to 3 stay on,
-   dark */
+/* The panel powered off while the iPod sleeps (HAVE_IDLE_SLEEP), and on again
+   as it wakes, with the framebuffer's picture before the light, every
+   lcd_type as Apple's firmware 1.2.1 switches it (lcd-color_nano.c;
+   backlight.c, powermgmt.c). Awake and dark it stays on, readable in
+   daylight: the backlight's timeout doesn't turn it off, as it does the
+   Video's BCM (LCD_SLEEP_TIMEOUT never) */
 #define HAVE_LCD_SLEEP
 #define LCD_SLEEP_TIMEOUT (-1)
 #define LCD_SLEEP_ASLEEP_ONLY
@@ -135,8 +135,8 @@
 /* Asleep with all done, the PP5020 stops on its 32 kHz clock with SDRAM in
    self-refresh, as Apple's firmware sleeps, until a use, Hold, the
    headphones, USB, FireWire, a charger, a remote or the PMU's alarm wakes
-   it, as on the iPod Video; only with the panel off asleep, lcd_type 0's
-   (sleep32.h, powermgmt.c) */
+   it, as on the iPod Video; only with the panel off asleep, switched off
+   all the way (lcd_switched_off(); sleep32.h, powermgmt.c) */
 #define HAVE_SLEEP_32KHZ
 #endif
 #endif

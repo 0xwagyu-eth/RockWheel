@@ -1005,8 +1005,8 @@ static inline int battery_boot_line(char *line, size_t size)
    as read at once as it first went there and as it last woke, as the
    filter's voltage, at either end of the sleep, took no reading there; and
    after a wake by the wheel, how its press was found and the query's time,
-   which is busy while the screen comes on. A day's, woken by five sources,
-   about 650; a longer one is cut */
+   which is busy while the screen comes on; on the photo, its panel's type.
+   A day's, woken by five sources, about 665; a longer one is cut */
 #define SLEEP_LINE_MAX (600 + SLEEP_LOG_HOURS * 5)
 #if CONFIG_CPU == S5L8702
 /* the inline remote's line wakes it as the jack does and refuses it as an
@@ -1061,6 +1061,14 @@ static struct sleep_log sleep_logs[SLEEP_LOG_KEPT + 1];
 static int sleep32_text(char *line, int len, size_t size,
                         const struct sleep_log *l)
 {
+#ifdef HAVE_LCD_PANEL_INFO
+    /* the photo's panel type, whose sequences switch it off and on again
+       (lcd-color_nano.c): which of them a sleep's report is about */
+    struct lcd_panel_info p;
+    lcd_get_panel_info(&p);
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; panel type %d", p.type);
+#endif
     if (len < (int)size && !l->deep_n)
         return len + snprintf(line + len, size - len, "; not at 32 kHz%s%s",
                               l->deep_why ? ": " : "",

@@ -221,7 +221,7 @@ static void hold_clicks_start(unsigned int posted)
 /* The second pulse, once its tick has come, whatever event woke the thread.
    Not played if Hold was switched again since the first, even back as it
    was: what is left of a pattern never plays after a later switch */
-static void hold_clicks_step(void)
+static FORCE_INLINE void hold_clicks_step(void)
 {
     if (hold_clicks_pending < 0 || TIME_BEFORE(current_tick, hold_clicks_due))
         return;
@@ -1523,6 +1523,24 @@ void buttonlight_set_brightness(int val)
      queue_post(&backlight_queue, BUTTON_LIGHT_BRIGHTNESS_CHANGED, val);
 }
 #endif /* HAVE_BUTTONLIGHT_BRIGHTNESS */
+
+#if defined(HAVE_HOLD_CLICKS) && defined(LCD_SLEEP_ASLEEP_ONLY)
+/* On the thread only, before the photo's panel switching holds it up longer
+   than a pattern's gap (lcd-color_nano.c): a pending second pulse played at
+   its tick, at most 12 ticks on. Played after, Hold on's short gap would be
+   felt as Hold off's long one */
+void backlight_hold_clicks_finish(void)
+{
+    while (hold_clicks_pending >= 0)
+    {
+        const long left = hold_clicks_due - current_tick;
+        if (left <= 0)
+            break;
+        sleep(left);
+    }
+    hold_clicks_step();
+}
+#endif
 
 #else /* !defined(HAVE_BACKLIGHT) || !defined(BACKLIGHT_FULL_INIT)
     -- no backlight, empty dummy functions */

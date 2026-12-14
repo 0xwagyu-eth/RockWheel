@@ -393,6 +393,12 @@ int rolo_load(const char* filename)
 #endif
 #endif /* CONFIG_CPU == IMX31L */
 
+#if defined(LCD_SLEEP_ASLEEP_ONLY) && !defined(SIMULATOR)
+    /* the photo's panel on, which the started firmware's init powers on
+       only for some panel types */
+    lcd_awake_rolo();
+#endif
+
     rolo_restart(filebuf, ramstart, length);
 
     /* never reached */

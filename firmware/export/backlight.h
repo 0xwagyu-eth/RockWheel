@@ -78,6 +78,10 @@ void backlight_hold_changed(bool hold_button);
 /* Hold Clicks' pattern under way, but for a pulse sounding (piezo_busy()) */
 bool backlight_hold_clicks_busy(void);
 #endif
+#if defined(HAVE_HOLD_CLICKS) && defined(LCD_SLEEP_ASLEEP_ONLY)
+/* from the backlight thread only (lcd-color_nano.c) */
+void backlight_hold_clicks_finish(void);
+#endif
 void backlight_set_on_button_hold(int index);
 
 #if defined(HAVE_LCD_SLEEP) && defined(HAVE_LCD_SLEEP_SETTING)
