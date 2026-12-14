@@ -1014,8 +1014,7 @@ MENUITEM_SETTING(wheel_sensitivity_item, &global_settings.wheel_sensitivity, NUL
 
 /* Sleep: the sleep timer, then how the dark screen wakes and how long it
    keeps its picture, whether it goes back to Now Playing, and last when a
-   sleep ends in power-off, whose Auto goes by Battery Capacity, the next
-   folder's row */
+   sleep ends in power-off */
 MAKE_MENU(settings_sleep, ID2P(LANG_SETTINGS_SLEEP), NULL, Icon_NOICON,
           &sleep_timer_item,
 #ifdef HAVE_BACKLIGHT
@@ -1031,8 +1030,8 @@ MAKE_MENU(settings_sleep, ID2P(LANG_SETTINGS_SLEEP), NULL, Icon_NOICON,
           );
 
 /* Battery: the level in per cent beside the status line's battery, and the
-   capacity the sleep's Auto power-off and the level shown go by
-   (HAVE_BATTERY_CAPACITY_ROW, exported_menus.h) */
+   capacity the level shown goes by (HAVE_BATTERY_CAPACITY_ROW,
+   exported_menus.h) */
 #if (CONFIG_BATTERY_MEASURE != 0) || defined(HAVE_BATTERY_CAPACITY_ROW)
 MAKE_MENU(settings_battery, ID2P(LANG_BATTERY_MENU), NULL, Icon_NOICON,
 #if (CONFIG_BATTERY_MEASURE != 0)

@@ -360,14 +360,17 @@ bool copy_filename_setting(char *buf, size_t buflen, const char *input,
 /* A value a setting no longer has, as a .cfg names it, read as the value
    that took its place: Classic (7G), whose look Classic took
    (gui/ui_theme.h UI_CLASSIC_7G); its Colour is a setting of its own
-   (classic colour). Only for a setting that keeps the value itself, not a
-   table's index */
+   (classic colour). Turn Off After Sleep's Auto, as its default, 24h.
+   Only for a setting that keeps the value itself, not a table's index */
 static const struct {
     const char *cfg_name;
     const char *was;
     int value;
 } cfg_was[] = {
     { "ui theme", "classic 7g", UI_THEME_CLASSIC },
+#ifdef HAVE_IDLE_SLEEP
+    { "power off after sleep", "auto", SLEEP_POWEROFF_DEFAULT },
+#endif
 };
 
 static bool cfg_was_value(const struct settings_list *setting, int *out,
@@ -1203,10 +1206,11 @@ static void reset_hidden_settings(void)
 #ifdef HAVE_IDLE_SLEEP
 void sleep_poweroff_apply(int choice)
 {
-    /* the hours of sleep, in the setting's order: Auto, ..., Never */
-    static const signed char hours[] = { 0, 2, 6, 12, 24, 48, -1 };
+    /* the hours of sleep, in the setting's order: 2h, ..., Never; 24 for
+       a value it doesn't have */
+    static const signed char hours[] = { 2, 6, 12, 24, 48, -1 };
     if ((unsigned)choice >= ARRAYLEN(hours))
-        choice = 0;
+        choice = SLEEP_POWEROFF_DEFAULT;
     set_sleep_poweroff(hours[choice]);
 }
 #endif

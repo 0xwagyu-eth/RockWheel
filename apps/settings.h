@@ -420,6 +420,8 @@ void settings_backlight_plugged(int timeout, bool always_on);
 #ifdef HAVE_IDLE_SLEEP
 /* Turn Off After Sleep's choice to the power management */
 void sleep_poweroff_apply(int choice);
+/* its default, 24h, the 4th of its values (settings_list.c) */
+#define SLEEP_POWEROFF_DEFAULT 3
 #endif
 #ifdef HAVE_COMPOSITE_VIDEO_OUT
 void settings_apply_videoout(int mode);
@@ -1232,11 +1234,12 @@ struct user_settings
        (scrobbler.h); on at first */
     bool scrobbler;
 #ifdef HAVE_IDLE_SLEEP
-    /* Settings > Sleep > Turn Off After Sleep: Auto, 2, 6, 12 or 24 hours,
-       2 days or Never (sleep_poweroff_apply()). On the iPod photo and the
-       classic too since they sleep, in the middle there: PLUGIN_API_REVISION
-       was raised for each, on every iPod, and sizeof(struct user_settings)
-       is in PLUGIN_API_VERSION */
+    /* Settings > Sleep > Turn Off After Sleep: 2, 6, 12 or 24 hours (the
+       default), 2 days or Never (sleep_poweroff_apply()). On the iPod photo
+       and the classic too since they sleep, in the middle there:
+       PLUGIN_API_REVISION was raised for each, on every iPod, and
+       sizeof(struct user_settings) is in PLUGIN_API_VERSION; raised again
+       as Auto, the first value, went */
     int sleep_poweroff;
 #endif
     /* Settings > Appearance > Why No Cover: a song whose picture

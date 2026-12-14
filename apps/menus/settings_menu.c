@@ -257,8 +257,8 @@ static int filemenu_callback(int action,
 MENUITEM_SETTING_SHARED(battery_capacity, &global_settings.battery_capacity, NULL);
 #endif
 #ifdef HAVE_IDLE_SLEEP
-/* here beside Battery Capacity, whose Auto it goes by; and in Settings >
-   Sleep, last, above Battery's folder */
+/* here beside Battery Capacity; and in Settings > Sleep, last, above
+   Battery's folder */
 MENUITEM_SETTING_SHARED(sleep_poweroff_item, &global_settings.sleep_poweroff,
                         NULL);
 #endif

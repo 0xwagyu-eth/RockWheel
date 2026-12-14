@@ -246,8 +246,8 @@ static const struct {
 #endif
 #ifdef HAVE_IDLE_SLEEP
 #if BATTERY_CAPACITY_INC > 0
-    /* of the sleep's Auto: none on the iPod 4G, whose row goes by the level
-       shown alone, and whose screen has no band for hints (list.c) */
+    /* the level shown goes by it: none on the iPod 4G, whose screen has no
+       band for hints (list.c) */
     { &global_settings.battery_capacity, LANG_HINT_BATTERY_CAPACITY },
 #endif
     { &global_settings.sleep_poweroff, LANG_HINT_SLEEP_POWEROFF },

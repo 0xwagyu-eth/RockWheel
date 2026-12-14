@@ -2000,12 +2000,13 @@ const struct settings_list settings[] = {
 #endif /* IPOD_VIDEO || IPOD_6G */
 #endif
 #ifdef HAVE_IDLE_SLEEP
-    /* the hours of sleep on battery before it turns off, Auto by Battery
-       Capacity (powermgmt.c); in Settings > Sleep */
-    CHOICE_SETTING(0, sleep_poweroff, LANG_SLEEP_POWEROFF, 0,
-                   "power off after sleep", "auto,2h,6h,12h,24h,2d,never",
-                   sleep_poweroff_apply, 7,
-                   ID2P(LANG_AUTO), ID2P(LANG_SLEEP_POWEROFF_2H),
+    /* the hours of sleep on battery before it turns off, 24 at first
+       (powermgmt.c); in Settings > Sleep. A .cfg's "auto", gone, is read as
+       24h (settings.c, cfg_was[]) */
+    CHOICE_SETTING(0, sleep_poweroff, LANG_SLEEP_POWEROFF,
+                   SLEEP_POWEROFF_DEFAULT,
+                   "power off after sleep", "2h,6h,12h,24h,2d,never",
+                   sleep_poweroff_apply, 6, ID2P(LANG_SLEEP_POWEROFF_2H),
                    ID2P(LANG_SLEEP_POWEROFF_6H), ID2P(LANG_SLEEP_POWEROFF_12H),
                    ID2P(LANG_SLEEP_POWEROFF_24H), ID2P(LANG_SLEEP_POWEROFF_2D),
                    ID2P(LANG_NEVER)),

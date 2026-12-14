@@ -125,19 +125,6 @@ static long last_event_tick = 0;
    after Turn Off After Sleep's hours of it, or after 10 minutes of it on a
    low battery (idle_sleep_step()). */
 
-/* Turn Off After Sleep at Auto: the sleep on battery may take this many
-   percent of the battery's capacity (Battery Capacity), at the sleep's
-   current, the target's SLEEP_CURRENT_UA; but no less than 2 hours, nor
-   more than 12. Thus on an iPod Video (11.8 mA) 2.5 hours on a stock 600 mAh
-   battery, 2 on a 400 mAh one, 12 on 3000 mAh; on an iPod photo (19.3 mA,
-   provisional) 2 hours on 700 mAh, 3.1 on 1200 mAh; on an iPod classic
-   (15 mA, from a night's log) 2 hours on 550 mAh, 2.8 on 850 mAh. */
-#ifndef SLEEP_CURRENT_UA
-#error "HAVE_IDLE_SLEEP needs the target's SLEEP_CURRENT_UA"
-#endif
-#define SLEEP_AUTO_PERCENT     5
-#define SLEEP_AUTO_MIN_HOURS   2
-#define SLEEP_AUTO_MAX_HOURS   12
 #define SLEEP_HOUR_TICKS       (60 * 60 * HZ)
 /* a battery below this many percent... */
 #define SLEEP_LOW_PERCENT    20
@@ -168,8 +155,9 @@ static long sleep_retry_tick;
 static bool sleep_clock_low;
 static bool sleep_lower_clock = SLEEP_LOWER_CLOCK_DEFAULT;
 static bool sleep_auto = true; /* by idle, and the power-off after */
-/* Turn Off After Sleep: hours, 0 for Auto, -1 for Never */
-static int sleep_poweroff_hours;
+/* Turn Off After Sleep: hours, -1 for Never; its default, 24, until the
+   settings are applied (settings_list.c) */
+static int sleep_poweroff_hours = 24;
 /* from the button tick: a held Play asks for the sleep, and held on, for the
    power-off from it */
 static volatile bool sleep_requested;
@@ -734,11 +722,13 @@ static int voltage_to_battery_level(int millivolts)
    (LEVEL_DONE_TICKS), it shows 100 % and then falls by the use
    battery_current() estimates (the time left's figure), or on the iPod
    Video by the use ISTAT measures, battery_levels.cfg's tables or not;
-   asleep by SLEEP_CURRENT_UA's. Not by the voltage, whose relaxation and
-   the table's top would take 5 % off in minutes; never under the
-   measurement. For LEVEL_FULL_TICKS, or until the measurement stays more
-   than LEVEL_FULL_DRAIN % below the estimate for level_step_ticks(), a
-   real fast use, or is under LEVEL_HONEST %; then on as above. */
+   asleep not at all: no use is counted for a sleep, whose time counts in
+   LEVEL_FULL_TICKS all the same, at 32 kHz too (level_time_passed()). Not
+   by the voltage, whose relaxation and the table's top would take 5 % off
+   in minutes; never under the measurement. For LEVEL_FULL_TICKS, or until
+   the measurement stays more than LEVEL_FULL_DRAIN % below the estimate for
+   level_step_ticks(), a real fast use, or is under LEVEL_HONEST %; then on
+   as above. */
 #define LEVEL_FULL_TICKS (60 * 60 * HZ)
 #define LEVEL_FULL_DRAIN 10 /* % */
 /* The charge finished: on the power input, not charging all along this
@@ -911,7 +901,7 @@ static bool level_full_step(int measured, int *estimate)
     const long awake = MAX(battery_current(), 0); /* mA */
 #endif
 #ifdef HAVE_IDLE_SLEEP
-    const long current = sleeping ? (SLEEP_CURRENT_UA + 500) / 1000 : awake;
+    const long current = sleeping ? 0 : awake; /* none asleep (above) */
 #else
     const long current = awake;
 #endif
@@ -1001,16 +991,15 @@ static int level_charging(int measured)
 }
 
 #ifdef HAVE_SLEEP_32KHZ
-/* Time the tick didn't count (the sleep at 32 kHz): the full hold's hour and
-   its estimate's use go on by it, as asleep, up to the hold's end. The
-   rest goes by measurements, which none were meanwhile. */
+/* Time the tick didn't count (the sleep at 32 kHz): the full hold's hour
+   goes on by it, up to the hold's end; its estimate counts no use for it,
+   as for any sleep. The rest goes by measurements, which none were
+   meanwhile. */
 static void level_time_passed(long ticks)
 {
     if (!level_full)
         return;
-    ticks = MIN(ticks, LEVEL_FULL_TICKS);
-    level_full_since -= ticks;
-    level_full_last -= ticks;
+    level_full_since -= MIN(ticks, LEVEL_FULL_TICKS);
 }
 #endif
 
@@ -2297,8 +2286,8 @@ void powermgmt_sleep_log_written(void)
 #define SLEEP32_PAUSE_TICKS   (2 * HZ)
 #define SLEEP32_LOW_PERCENT   (SLEEP_LOW_PERCENT + 10)
 /* the battery measured each hour: from SLEEP32_LOW_PERCENT, an hour that
-   takes it under SLEEP_LOW_PERCENT would draw several times the sleep's
-   current at 24 MHz (SLEEP_CURRENT_UA) */
+   takes it under SLEEP_LOW_PERCENT would take a tenth of the battery,
+   several times what an hour asleep takes in the sleep logs */
 #define SLEEP32_CHECK_SECONDS (60 * 60)
 #define SLEEP32_SOON_SECONDS  60
 #define SLEEP32_QUICK_SECONDS 2
@@ -2579,14 +2568,7 @@ static long sleep_poweroff_ticks(void)
 {
     if (sleep_poweroff_hours < 0)
         return -1;
-    if (sleep_poweroff_hours > 0)
-        return sleep_poweroff_hours * SLEEP_HOUR_TICKS;
-    /* mAh * percent / 100 / mA, in thousandths of an hour */
-    long mh = (long)battery_capacity * SLEEP_AUTO_PERCENT * 10000L
-              / SLEEP_CURRENT_UA;
-    mh = MAX(mh, SLEEP_AUTO_MIN_HOURS * 1000L);
-    mh = MIN(mh, SLEEP_AUTO_MAX_HOURS * 1000L);
-    return mh * (SLEEP_HOUR_TICKS / 1000);
+    return sleep_poweroff_hours * SLEEP_HOUR_TICKS;
 }
 
 void powermgmt_set_sleep_options(bool auto_sleep, bool lower_clock)

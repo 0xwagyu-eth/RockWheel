@@ -23314,7 +23314,7 @@
 </phrase>
 <phrase>
   id: LANG_SLEEP_POWEROFF
-  desc: the last row of Settings > Sleep: how long the iPod sleeps on battery before it turns itself off. Its values: Auto (by the battery's capacity), the LANG_SLEEP_POWEROFF_ durations, Never. Its value is shown beside it on the row
+  desc: the last row of Settings > Sleep: how long the iPod sleeps on battery before it turns itself off. Its values: the LANG_SLEEP_POWEROFF_ durations, Never. Its value is shown beside it on the row
   user: core
   <source>
     *: "Turn Off After Sleep"
@@ -23398,15 +23398,15 @@
 </phrase>
 <phrase>
   id: LANG_HINT_SLEEP_POWEROFF
-  desc: the hint in the band under Settings > Sleep while Turn Off After Sleep is selected, in three lines at most: what the user gets from it. Auto is LANG_AUTO's word; it goes by the battery's capacity, from 2 to 12 hours. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
+  desc: the hint in the band under Settings > Sleep while Turn Off After Sleep is selected, in three lines at most: what the user gets from it. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
   user: core
   <source>
-    *: "Your iPod turns off after this long asleep on battery. Auto goes by the battery's capacity: 2 to 12 hours."
-    ipodcolor: "Your iPod turns off after this long asleep on battery. Auto goes by the battery's capacity: 2 to 12 hours."
+    *: "Your iPod turns off after this long asleep on battery."
+    ipodcolor: "Your iPod turns off after this long asleep on battery."
   </source>
   <dest>
-    *: "배터리로 이만큼 잠자기 상태이면 iPod이 꺼집니다. '자동'은 배터리 용량에 맞춰 2시간에서 12시간 사이입니다."
-    ipodcolor: "배터리로 이만큼 잠자기 상태이면 iPod이 꺼집니다. '자동'은 배터리 용량에 맞춰 2시간에서 12시간 사이입니다."
+    *: "배터리로 이만큼 잠자기 상태이면 iPod이 꺼집니다."
+    ipodcolor: "배터리로 이만큼 잠자기 상태이면 iPod이 꺼집니다."
   </dest>
   <voice>
     *: ""
@@ -23414,15 +23414,15 @@
 </phrase>
 <phrase>
   id: LANG_HINT_BATTERY_CAPACITY
-  desc: the hint in the band under Settings > Battery while Battery Capacity is selected, in three lines at most: what the user gets from it. Auto is LANG_AUTO's word, a value of Turn Off After Sleep in Settings > Sleep
+  desc: the hint in the band under Settings > Battery while Battery Capacity is selected, in three lines at most: what the user gets from it, the battery level shown going by the capacity set
   user: core
   <source>
-    *: "If your iPod has a new battery, set its capacity here: Auto goes by it to choose when to turn off."
-    ipodcolor: "If your iPod has a new battery, set its capacity here: Auto goes by it to choose when to turn off."
+    *: "If your iPod has a new battery, set its capacity here: the battery level shown goes by it."
+    ipodcolor: "If your iPod has a new battery, set its capacity here: the battery level shown goes by it."
   </source>
   <dest>
-    *: "iPod 배터리를 교체했다면 용량을 설정하십시오. '자동'은 이에 따라 끄는 시간을 정합니다."
-    ipodcolor: "iPod 배터리를 교체했다면 용량을 설정하십시오. '자동'은 이에 따라 끄는 시간을 정합니다."
+    *: "iPod 배터리를 교체했다면 용량을 설정하십시오. 표시되는 배터리 잔량이 이에 따라 계산됩니다."
+    ipodcolor: "iPod 배터리를 교체했다면 용량을 설정하십시오. 표시되는 배터리 잔량이 이에 따라 계산됩니다."
   </dest>
   <voice>
     *: ""
@@ -23662,7 +23662,7 @@
 </phrase>
 <phrase>
   id: LANG_SLEEP_POWEROFF_SHORT
-  desc: on the iPod photo, Turn Off After Sleep's name in Settings > Sleep, whose values (Auto, the LANG_SLEEP_POWEROFF_ durations, Never) have to fit beside it in its narrower rows: LANG_SLEEP_POWEROFF where that leaves them room, else the language's own shorter word for it, such as "Auto Off"; not a cut word
+  desc: on the iPod photo, Turn Off After Sleep's name in Settings > Sleep, whose values (the LANG_SLEEP_POWEROFF_ durations, Never) have to fit beside it in its narrower rows: LANG_SLEEP_POWEROFF where that leaves them room, else the language's own shorter word for it, such as "Auto Off"; not a cut word
   user: core
   <source>
     *: none

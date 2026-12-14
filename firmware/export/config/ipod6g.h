@@ -173,14 +173,6 @@
    clocks system-s5l8702.c sets up, and the CS42L55 stays on: there's no
    standby for it (HAVE_DAC_STANDBY); but at 32 kHz, below */
 #define HAVE_IDLE_SLEEP
-/* The sleep's current for Turn Off After Sleep's Auto, in microamps: the
-   sleep at 54 MHz's. A night's sleep log on a classic, its third-party
-   battery labelled 3000 mAh, fell 0.60 % an hour: 12 to 18 mA if the
-   battery truly holds 2000 to 3000 mAh. That is above the iPod Video's
-   11.8 mA, whose codec sleeps and clock drops, and under the 18 mA of
-   CURRENT_NORMAL's playback. Auto is then its shortest, 2 hours, on the
-   550 mAh battery, and 2.8 on the 850 mAh one */
-#define SLEEP_CURRENT_UA 15000
 #ifndef SIMULATOR
 /* Asleep with all done, the S5L8702 stops on the PMU's 32 kHz clock with
    SDRAM in self-refresh, as Apple's light sleep, until a press, Hold, the
@@ -190,8 +182,8 @@
 #endif
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, its time at 32 kHz and what woke it there, kept
-   in memory until USB or a power-off writes it: the measurement
-   SLEEP_CURRENT_UA was checked by (powermgmt.c, health_log.c) */
+   in memory until USB or a power-off writes it: what a sleep takes, as
+   measured (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #endif
 
@@ -235,14 +227,14 @@
 #define CURRENT_MAX_DRAW  500
 /* The battery's current as the level shown models it, the classic measuring
    none, in mA: asleep, awake dark (playing), lit, and added at 216 MHz.
-   About 0.85 of the currents estimated: SLEEP_CURRENT_UA's 15, 20 dark
-   (CURRENT_NORMAL's 18), 45 lit (the light's 23 besides) and the boost's
-   45. With Battery Capacity set to the battery's, a part of the load's sag
-   is left in rather than a level read high; left at the default under a
-   large replacement, the resistance taken from it is 1.5 to 2 times the
-   battery's, and the level reads up to about 5 to 7 % high in use
-   (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL, as the
-   estimates are */
+   About 0.85 of the currents estimated: 15 asleep, from a night's sleep
+   log (12 to 18), 20 dark (CURRENT_NORMAL's 18), 45 lit (the light's 23
+   besides) and the boost's 45. With Battery Capacity set to the battery's,
+   a part of the load's sag is left in rather than a level read high; left
+   at the default under a large replacement, the resistance taken from it
+   is 1.5 to 2 times the battery's, and the level reads up to about 5 to 7 %
+   high in use (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL,
+   as the estimates are */
 #define LEVEL_COMP_SLEEP_MA 13
 #define LEVEL_COMP_DARK_MA  17
 #define LEVEL_COMP_LIT_MA   38

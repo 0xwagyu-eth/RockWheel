@@ -241,8 +241,8 @@ void sys_sleep(void);
    button tick. Not on a power input, where it stays asleep */
 void sys_sleep_poweroff(void);
 /* Turn Off After Sleep: the hours of sleep on battery before the power-off;
-   0 for Auto, from the battery's capacity; -1 for Never. Below 20 % it powers
-   off after 10 minutes of sleep whatever this is. */
+   -1 for Never. Below 20 % it powers off after 10 minutes of sleep whatever
+   this is. */
 void set_sleep_poweroff(int hours);
 /* Whether a press ending now may have begun in the sleep and woken the iPod:
    asleep still, or awake again for less than a second, which a press that isn't
@@ -263,9 +263,9 @@ void powermgmt_sleep_flushed(long flush);
 #endif
 #endif
 #ifdef HAVE_SLEEP_LOG
-/* A sleep's battery, for health.log's lines while the target's
-   SLEEP_CURRENT_UA waits for a measurement: at its start, each hour of it on
-   battery, at its end. Numbers only, kept by the power thread. */
+/* A sleep's battery, for health.log's lines, what a sleep takes as
+   measured: at its start, each hour of it on battery, at its end. Numbers
+   only, kept by the power thread. */
 #define SLEEP_LOG_HOURS 24
 #define SLEEP_LOG_KEPT  2   /* ended sleeps not yet written */
 enum

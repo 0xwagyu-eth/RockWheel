@@ -997,7 +997,7 @@ static inline int battery_boot_line(char *line, size_t size)
 #ifdef HAVE_SLEEP_LOG
 /* The sleeps' lines (powermgmt.c): the battery as each began, at each hour of
    one on battery all along, and as it ended or as the flush finds it going
-   on, for the target's SLEEP_CURRENT_UA. Written as any flush's lines are:
+   on: what a sleep takes, as measured. Written as any flush's lines are:
    at USB, at a power-off and as the next sleep begins. */
 #ifdef HAVE_SLEEP_32KHZ
 /* With the sleep at 32 kHz, its time there besides, which the seconds after

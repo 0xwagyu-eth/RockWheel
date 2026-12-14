@@ -23298,7 +23298,7 @@
 </phrase>
 <phrase>
   id: LANG_SLEEP_POWEROFF
-  desc: the last row of Settings > Sleep: how long the iPod sleeps on battery before it turns itself off. Its values: Auto (by the battery's capacity), the LANG_SLEEP_POWEROFF_ durations, Never. Its value is shown beside it on the row
+  desc: the last row of Settings > Sleep: how long the iPod sleeps on battery before it turns itself off. Its values: the LANG_SLEEP_POWEROFF_ durations, Never. Its value is shown beside it on the row
   user: core
   <source>
     *: "Turn Off After Sleep"
@@ -23382,15 +23382,15 @@
 </phrase>
 <phrase>
   id: LANG_HINT_SLEEP_POWEROFF
-  desc: the hint in the band under Settings > Sleep while Turn Off After Sleep is selected, in three lines at most: what the user gets from it. Auto is LANG_AUTO's word; it goes by the battery's capacity, from 2 to 12 hours. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
+  desc: the hint in the band under Settings > Sleep while Turn Off After Sleep is selected, in three lines at most: what the user gets from it. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
   user: core
   <source>
-    *: "Your iPod turns off after this long asleep on battery. Auto goes by the battery's capacity: 2 to 12 hours."
-    ipodcolor: "Your iPod turns off after this long asleep on battery. Auto goes by the battery's capacity: 2 to 12 hours."
+    *: "Your iPod turns off after this long asleep on battery."
+    ipodcolor: "Your iPod turns off after this long asleep on battery."
   </source>
   <dest>
-    *: "После толико спавања на батерији iPod се искључује. „Ауто“ прати капацитет батерије: од 2 до 12 сати."
-    ipodcolor: "После толико спавања на батерији iPod се гаси. „Ауто“ прати капацитет: од 2 до 12 сати."
+    *: "После толико спавања на батерији iPod се искључује."
+    ipodcolor: "После толико спавања на батерији iPod се гаси."
   </dest>
   <voice>
     *: ""
@@ -23398,15 +23398,15 @@
 </phrase>
 <phrase>
   id: LANG_HINT_BATTERY_CAPACITY
-  desc: the hint in the band under Settings > Battery while Battery Capacity is selected, in three lines at most: what the user gets from it. Auto is LANG_AUTO's word, a value of Turn Off After Sleep in Settings > Sleep
+  desc: the hint in the band under Settings > Battery while Battery Capacity is selected, in three lines at most: what the user gets from it, the battery level shown going by the capacity set
   user: core
   <source>
-    *: "If your iPod has a new battery, set its capacity here: Auto goes by it to choose when to turn off."
-    ipodcolor: "If your iPod has a new battery, set its capacity here: Auto goes by it to choose when to turn off."
+    *: "If your iPod has a new battery, set its capacity here: the battery level shown goes by it."
+    ipodcolor: "If your iPod has a new battery, set its capacity here: the battery level shown goes by it."
   </source>
   <dest>
-    *: "Ако iPod има нову батерију, унесите њен капацитет: према њему „Ауто“ бира време искључења."
-    ipodcolor: "Ако iPod има нову батерију, унесите њен капацитет: по њему „Ауто“ бира кад се гаси."
+    *: "Ако iPod има нову батерију, унесите њен капацитет: према њему се приказује ниво батерије."
+    ipodcolor: "Ако iPod има нову батерију, унесите њен капацитет: по њему се приказује ниво батерије."
   </dest>
   <voice>
     *: ""
@@ -23646,7 +23646,7 @@
 </phrase>
 <phrase>
   id: LANG_SLEEP_POWEROFF_SHORT
-  desc: on the iPod photo, Turn Off After Sleep's name in Settings > Sleep, whose values (Auto, the LANG_SLEEP_POWEROFF_ durations, Never) have to fit beside it in its narrower rows: LANG_SLEEP_POWEROFF where that leaves them room, else the language's own shorter word for it, such as "Auto Off"; not a cut word
+  desc: on the iPod photo, Turn Off After Sleep's name in Settings > Sleep, whose values (the LANG_SLEEP_POWEROFF_ durations, Never) have to fit beside it in its narrower rows: LANG_SLEEP_POWEROFF where that leaves them room, else the language's own shorter word for it, such as "Auto Off"; not a cut word
   user: core
   <source>
     *: none
