@@ -98,6 +98,9 @@
 #include "brightness_strip.h"
 #include "title_time.h"
 #include "after_album.h"
+#ifdef HAVE_CPU_OVERCLOCK
+#include "overclock.h"
+#endif
 
 #define UNUSED {.RESERVED=NULL}
 #define INT(a) {.int_ = a}
@@ -3678,6 +3681,15 @@ const struct settings_list settings[] = {
        system_status, which plugins see */
     {F_RESUMESETTING|F_T_INT, &battery_level_kept, -1, INT(-1),
      "battery shown", UNUSED},
+#endif
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Settings > Overclock, the next-to-last row: Off at first. On only
+       with Select in place, through its warning and its check
+       (overclock_changed()), which leave it Off unless the check passes;
+       never On from a .cfg the user loads (settings_load_config()) */
+    OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
+                  overclock, LANG_OVERCLOCK, false, "overclock",
+                  overclock_changed),
 #endif
 };
 

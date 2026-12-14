@@ -347,6 +347,10 @@ void scale_suspend_core(bool suspend)
     }
 }
 
+#ifdef HAVE_CPUFREQ_TURBO
+#include "turbo-pp502x.c" /* Settings > Overclock's 100 MHz */
+#endif
+
 #ifdef HAVE_ADJUSTABLE_CPU_FREQ
 #if NUM_CORES > 1
 void set_cpu_frequency__lock(void)
@@ -371,6 +375,12 @@ static void pp_set_cpu_frequency(long frequency)
        cpu_idle_mode() and panicf() call it, unlike the boot's first call and
        the debug screen's */
     cpu_time_clock(frequency);
+#endif
+#ifdef HAVE_CPUFREQ_TURBO
+    /* to Overclock's 100 MHz, and from it to 80 or 30, by its bounded
+       switch (turbo-pp502x.c) */
+    if (turbo_frequency(frequency))
+        return;
 #endif
     switch (frequency)
     {

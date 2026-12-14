@@ -346,6 +346,13 @@ bool settings_loading_config(void);
 uint32_t settings_crc(void);
 void status_save(bool force);
 int settings_save(void);
+#ifdef HAVE_CPU_OVERCLOCK
+/* settings_save()'s, now, in the caller's thread, not at the disk's idle:
+   the changed settings to config.cfg.new, whole. true if written, or if
+   nothing changed; false if it couldn't be. For overclock_boot(), which
+   clears its fault's mark only once Off is on the disk */
+bool settings_save_now(void);
+#endif
 
 /* defines for the options paramater */
 enum {
@@ -1409,6 +1416,13 @@ struct user_settings
        file's tags have one, as on a stock iPod; Off, by the name itself. A
        change has the library sorted again (tagcache.c's order_stale()) */
     bool use_sort_fields;
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Settings > Overclock, the next-to-last row: the boost at 100 MHz
+       while the screen is lit (overclock.h); Off at first. On only through
+       its warning and its check, never from a .cfg (settings_load_config());
+       a fault at the raised clock turns it Off at the next boot */
+    bool overclock;
+#endif
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

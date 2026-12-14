@@ -38,6 +38,13 @@
 #define CPUFREQ_DEFAULT 24000000
 #define CPUFREQ_NORMAL  30000000
 #define CPUFREQ_MAX     80000000
+#if defined(HAVE_CPU_OVERCLOCK) && (CONFIG_CPU == PP5022) \
+    && !defined(BOOTLOADER)
+/* Settings > Overclock's boost (turbo.h): above CPUFREQ_MAX, which keeps
+   its meaning, the boost's clock without Overclock or while a hold is up */
+#define HAVE_CPUFREQ_TURBO
+#define CPUFREQ_TURBO  100000000
+#endif
 #endif
 
 #define inl(a) (*(volatile unsigned long *) (a))

@@ -281,6 +281,13 @@
 /* Define this if you have adjustable CPU frequency */
 #define HAVE_ADJUSTABLE_CPU_FREQ
 
+#ifndef BOOTLOADER
+/* Settings > Overclock (apps/overclock.c): the boost at 100 MHz in place of
+   80 while the screen is lit, on a PP5022 or PP5021 of speed grade 0 or 1
+   that passed its check; CPUFREQ_TURBO (pp/system-target.h) */
+#define HAVE_CPU_OVERCLOCK
+#endif
+
 /* Define this if you can read an absolute wheel position */
 #define HAVE_WHEEL_POSITION
 

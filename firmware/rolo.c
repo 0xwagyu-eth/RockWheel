@@ -36,6 +36,7 @@
 #include "storage.h"
 #include "rolo.h"
 #include "hang.h"
+#include "turbo.h"
 #include "font.h"
 
 #include "loader_strerror.h"
@@ -328,6 +329,10 @@ int rolo_load(const char* filename)
     else
         length = err;
 
+#ifdef HAVE_CPUFREQ_TURBO
+    /* the firmware loaded starts at 80 MHz at most, as from a boot */
+    cpu_turbo_hold(TURBO_HOLD_OFF, true);
+#endif
 #if defined(CPU_PP) && NUM_CORES > 1
     rolo_puts(0, 2, "Waiting for coprocessor...");
     rolo_update();

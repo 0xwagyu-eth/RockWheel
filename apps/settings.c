@@ -132,6 +132,9 @@ static long lasttime = 0;
 #if defined(DX50) || defined(DX90)
 #include "governor-ibasso.h"
 #endif
+#ifdef HAVE_CPU_OVERCLOCK
+#include "overclock.h"
+#endif
 
 #ifdef LOGF_ENABLE
 static char *debug_get_flags(uint32_t flags);
@@ -519,6 +522,9 @@ bool settings_load_config(const char* file, bool apply)
 
     const bool old_dark = global_settings.dark_theme;
     const int old_theme = global_settings.ui_theme;
+#ifdef HAVE_CPU_OVERCLOCK
+    const bool old_overclock = global_settings.overclock;
+#endif
     if (apply)
         night_mode_settings_loading();
 
@@ -558,6 +564,14 @@ bool settings_load_config(const char* file, bool apply)
         open_plugin_import(file);
 #else
         (void) import_open_plugins;
+#endif
+
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Overclock On only through its warning and its check: a .cfg the user
+       loads may turn it Off, never On. The boot's config.cfg has it as the
+       check that passed left it (apply false) */
+    if (apply && !old_overclock)
+        global_settings.overclock = false;
 #endif
 
     if (apply)
@@ -927,6 +941,18 @@ void status_save(bool force)
         register_storage_idle_func(flush_global_status_callback);
 }
 
+#ifdef HAVE_CPU_OVERCLOCK
+bool settings_save_now(void)
+{
+    if (!settings_crc_changed())
+        return true;
+    if (settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
+        return true;
+    user_settings_crc = 0; /* tried again by the next save */
+    return false;
+}
+#endif
+
 int settings_save(void)
 {
     logf("%s", __func__);
@@ -1156,6 +1182,10 @@ void settings_apply(bool read_disk)
     global_settings.ui_theme = UI_THEME_CLASSIC;
 #endif
     reset_hidden_settings();
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Off: the clock held at 80 MHz at once; On is only ever the check's */
+    overclock_apply();
+#endif
     CHART(">set_codepage");
     set_codepage(global_settings.default_codepage);
     CHART("<set_codepage");

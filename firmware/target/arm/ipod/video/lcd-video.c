@@ -36,6 +36,7 @@
 #include "backlight-target.h"
 #endif
 #include "hang.h"
+#include "turbo.h"
 #ifdef HAVE_LCD_SLEEP
 #include "hwcompat.h"
 #endif
@@ -265,8 +266,21 @@ static void lcd_tick(void)
    Cover Flow's COP write a frame as the CPU wrote one, or switched the BCM
    off: one's pixels went over the other's address, the BCM's own memory, and
    the BCM was left wedged, the screen frozen or dark for good. */
+#ifdef HAVE_CPUFREQ_TURBO
+/* Overclock: the frame's write at 80 MHz at most, each core's its own hold,
+   from before the BCM is taken to its update kicked (turbo.h); nothing with
+   interrupts off, as the crash screens draw, at 24 MHz */
+static inline unsigned int lcd_turbo_hold(void)
+{
+    return CURRENT_CORE == CPU ? TURBO_HOLD_BCM_CPU : TURBO_HOLD_BCM_COP;
+}
+#endif
+
 static void lcd_take_bcm(void)
 {
+#ifdef HAVE_CPUFREQ_TURBO
+    cpu_turbo_hold(lcd_turbo_hold(), true);
+#endif
     /* With interrupts off, as panicf and the crash screens draw, there is no
        thread to yield to: the other core is waited for 50 ms at most, then the
        BCM taken all the same, as before the lock, for the crash to be seen */
@@ -304,6 +318,11 @@ static void lcd_give_bcm(void)
     corelock_unlock(&lcd_state.cl);
 #endif
     restore_irq(oldlevel);
+#ifdef HAVE_CPUFREQ_TURBO
+    /* not raised again for a part of a frame (lcd_send_rect()): the next
+       part's switch down would follow at once; the frame's end raises it */
+    cpu_turbo_hold_release_later(lcd_turbo_hold());
+#endif
 }
 
 /* Taken for a write of pixels, until lcd_unblock_and_update(); false, and not
@@ -381,6 +400,9 @@ static void lcd_unblock_and_update_at(long show_at)
     corelock_unlock(&lcd_state.cl);
 #endif
     restore_irq(oldlevel);
+#ifdef HAVE_CPUFREQ_TURBO
+    cpu_turbo_hold(lcd_turbo_hold(), false);
+#endif
 }
 
 static void lcd_unblock_and_update(void)
@@ -857,6 +879,10 @@ void lcd_awake(void)
             cpu_lcd_sleep_mode(false);
         }
 #endif
+#ifdef HAVE_CPUFREQ_TURBO
+        /* the vmcs's upload and the first update at 80 MHz at most */
+        cpu_turbo_hold(TURBO_HOLD_BCM_INIT, true);
+#endif
         bcm_init(false);
 
         /* Start the first LCD update, which also initializes the LCD */
@@ -871,6 +897,9 @@ void lcd_awake(void)
         lcd_state.waking = true;
         tick_add_task(&lcd_tick);
         semaphore_wait(&(lcd_state.initwakeup), TIMEOUT_BLOCK);
+#ifdef HAVE_CPUFREQ_TURBO
+        cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
+#endif
 
         send_event(LCD_EVENT_ACTIVATION, NULL);
     }
@@ -883,8 +912,10 @@ void lcd_awake(void)
    way each time, then kept off 50 ms as lcd_awake() keeps it. The first
    update, which also starts the panel, is waited for as lcd_awake() waits
    for it, so that the light shows no white. The LCD's low clock is left
-   asked for: the HANG screen has set 24 MHz already (panic.c), and only a
-   restart ends it. */
+   asked for: the HANG screen has set 24 MHz already (panic.c), or, after a
+   hang that Overclock marked at 80 MHz or less, left the clock as it was
+   (turbo_fault()); bcm_init(true) waits by the microsecond timer at either,
+   and only a restart ends it. */
 void lcd_awake_crash(void)
 {
     if (lcd_state.display_on || flash_vmcs_length == 0)
@@ -924,7 +955,13 @@ void lcd_sleep(void)
             yield();
 
         tick_remove_task(&lcd_tick);
+#ifdef HAVE_CPUFREQ_TURBO
+        cpu_turbo_hold(TURBO_HOLD_BCM_INIT, true);
+#endif
         bcm_powerdown();
+#ifdef HAVE_CPUFREQ_TURBO
+        cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
+#endif
 
 #ifdef HAVE_LCD_SLEEP_LOW_CLOCK
         /* With nothing to draw, unboosted time runs at 24 MHz with the PLL

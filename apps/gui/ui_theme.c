@@ -2617,6 +2617,21 @@ unsigned ui_theme_signal_swatch(int colour, int quarter)
     return signal_of(colour, ui_theme_dark());
 }
 
+#ifdef HAVE_CPU_OVERCLOCK
+unsigned ui_theme_warning(bool dark)
+{
+    return signal_of(UI_SIGNAL_RED, dark);
+}
+
+/* 3.2 to 3.4 to 1 on the Video's pane behind the hint's lines, where the
+   dark ground's red is 2.0 to 2.2 to 1; more under Night Shift, which takes
+   more from the slate than from it */
+unsigned ui_theme_warning_pane(void)
+{
+    return RGB(0xff, 0x80, 0x70);
+}
+#endif
+
 void ui_theme_signal_changed(void)
 {
     if (global_settings.ui_theme != UI_THEME_DIETER)

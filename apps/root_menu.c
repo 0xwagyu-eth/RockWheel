@@ -105,6 +105,9 @@
 #endif
 #include "usb_screen.h"
 #include "hang.h"
+#ifdef HAVE_CPU_OVERCLOCK
+#include "overclock.h"
+#endif
 
 struct root_items {
     int (*function)(void* param);
@@ -4014,6 +4017,10 @@ void root_menu(void)
     /* with no settings yet, the language is asked for first, as on a stock iPod */
     if (settings_first_start())
         language_screen();
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Overclock turned Off after a fault, said once, before the first screen */
+    overclock_boot_tell();
+#endif
     next_screen = root_menu_setup_screens();
     /* Now Playing first: the list read now, before it draws, as the boot
        read it before it owed the load, rather than by Now Playing with its

@@ -41,6 +41,7 @@
 #include "storage.h"
 #include "lcd.h"
 #include "screendump.h"
+#include "turbo.h"
 #ifdef HAVE_IDLE_SLEEP
 #include "powermgmt.h"
 #endif
@@ -714,6 +715,11 @@ static bool backlight_lit_now(void)
 
 static inline void do_backlight_off(void)
 {
+#ifdef HAVE_CPUFREQ_TURBO
+    /* Overclock only while the screen is lit: dark playback, the sleep and
+       Hold in the dark as without it */
+    cpu_turbo_hold(TURBO_HOLD_DARK, true);
+#endif
     backlight_off_count++;
     backlight_off_tick = current_tick;
     backlight_timer = 0;
@@ -774,6 +780,10 @@ static void backlight_update_state(void)
         backlight_setup_fade_up();
 #else
         backlight_hw_on();
+#endif
+#ifdef HAVE_CPUFREQ_TURBO
+        /* lit, the LCD awake (lcd_awake() in _backlight_hw_enable()) */
+        cpu_turbo_hold(TURBO_HOLD_DARK, false);
 #endif
     }
 }

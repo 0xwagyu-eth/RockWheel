@@ -259,6 +259,10 @@ static const struct {
 #ifdef HAVE_LISTENING_HISTORY
     { &global_settings.listening_history, LANG_HINT_LISTENING_HISTORY },
 #endif
+#ifdef HAVE_CPU_OVERCLOCK
+    /* in red, as its name (menu_draw_value_line(), list.c) */
+    { &global_settings.overclock, LANG_HINT_OVERCLOCK },
+#endif
 };
 
 #if defined(HAVE_TAGCACHE) && defined(HAVE_SYNCED_MENU_COVERS)
@@ -951,6 +955,24 @@ static int music_row_indent(const struct list_putlineinfo_t *info)
 }
 #endif
 
+#ifdef HAVE_CPU_OVERCLOCK
+/* the row of Settings > Overclock, the experimental setting */
+static bool row_is_overclock(const struct list_putlineinfo_t *info)
+{
+    const struct gui_synclist *list = info->list;
+    if (info->is_title || info->line < 0
+        || list->callback_get_item_name != get_menu_item_name)
+        return false;
+    const struct menu_item_ex *menu = (const struct menu_item_ex *)list->data;
+    if ((menu->flags & MENU_TYPE_MASK) != MT_MENU)
+        return false;
+    const struct menu_item_ex *item =
+        menu->submenus[get_menu_selection(info->line, menu)];
+    return (item->flags & MENU_TYPE_MASK) == MT_SETTING
+           && item->variable == &global_settings.overclock;
+}
+#endif
+
 /* a value beside its name drawn as a setting's or grey: as the list and
    the row are (row_is_setting()), or as its caller says */
 enum value_as { VALUE_AS_ROW, VALUE_AS_PLAIN, VALUE_AS_SETTING };
@@ -1350,7 +1372,24 @@ static void draw_value_line(struct list_putlineinfo_t *info,
 
 void menu_draw_value_line(struct list_putlineinfo_t *info)
 {
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Overclock's name in red, the warning's (ui_theme_warning()), its value
+       as any setting's; selected, in the selection's colours, as any row.
+       The list's line_desc is the list's for its other rows: a copy */
+    struct line_desc *const linedes = info->linedes;
+    struct line_desc warning;
+    if (!info->is_selected && row_is_overclock(info))
+    {
+        warning = *linedes;
+        warning.style |= STYLE_COLORED;
+        warning.text_color = ui_theme_warning(ui_theme_dark());
+        info->linedes = &warning;
+    }
     draw_value_line(info, VALUE_AS_ROW);
+    info->linedes = linedes;
+#else
+    draw_value_line(info, VALUE_AS_ROW);
+#endif
 }
 
 void menu_draw_value_line_as(struct list_putlineinfo_t *info, bool setting)

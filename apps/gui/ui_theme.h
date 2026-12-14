@@ -785,6 +785,15 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 /* the setting changed: the screen is to be drawn again whole, the skins
    choosing their pictures by it */
 void ui_theme_signal_changed(void);
+#ifdef HAVE_CPU_OVERCLOCK
+/* Settings > Overclock's red, its name's and its hint's, on its warning too:
+   Dieter's signal red, in every theme, for the look's ground, dark or light
+   (ui_theme_dark()) */
+unsigned ui_theme_warning(bool dark);
+/* and its hint's on Classic's slate pane of hints, the same in both looks:
+   a light coral, as the dark ground's red reads there at about 2 to 1 */
+unsigned ui_theme_warning_pane(void);
+#endif
 /* A colour of such a picture in Classic's colour (in Classic as its own
    blues take it), or as it is if it isn't of the blue family; with
    status, in the status line, a pale tint too, which is the status line's

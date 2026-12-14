@@ -64,6 +64,9 @@
 #include "file.h"
 #include "about_screen.h"
 #include "gui/control_center.h"
+#ifdef HAVE_CPU_OVERCLOCK
+#include "overclock.h"
+#endif
 
 static const struct browse_folder_info config = {ROCKBOX_DIR, SHOW_CFG};
 static int show_info(void);
@@ -1007,6 +1010,24 @@ MAKE_MENU(settings_connections, ID2P(LANG_SETTINGS_CONNECTIONS), NULL,
 MENUITEM_SETTING(sort_fields_item, &global_settings.use_sort_fields, NULL);
 #endif
 
+#ifdef HAVE_CPU_OVERCLOCK
+/* Overclock, the next-to-last row, out of the way: only for a chip of a
+   grade that may (overclock_offered()); its name and hint in red (the hint
+   in a light coral on Classic's slate pane), On only through its warning
+   and its check (overclock.c) */
+static int overclock_callback(int action, const struct menu_item_ex *this_item,
+                              struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !overclock_offered())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(overclock_item, &global_settings.overclock,
+                 overclock_callback);
+#endif
+
 /* Night Shift under them, the screen warmer all the time: right above Night
    Mode, whose menu has a Night Shift of its own for the night */
 #ifdef HAVE_LCD_TINT
@@ -1081,6 +1102,9 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         &rebuild_covers_item,
 #endif
         &reset_settings_item,
+#ifdef HAVE_CPU_OVERCLOCK
+        &overclock_item,
+#endif
         &turn_off_item,
         );
 /*    MAIN MENU                    */

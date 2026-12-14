@@ -68,6 +68,9 @@
 #endif
 #include "drive_info.h"
 #include "crash_log.h"
+#ifdef HAVE_CPU_OVERCLOCK
+#include "overclock.h"
+#endif
 #include "menus/eq_menu.h"
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
@@ -510,6 +513,10 @@ static void init(void)
     synced_covers_boot();
 #endif
     crash_log_boot();
+#ifdef HAVE_CPU_OVERCLOCK
+    /* a fault's mark, and On the boot's check, before the memory is taken */
+    overclock_boot();
+#endif
     night_mode_boot();
     eq_phones_boot();
     settings_apply(true);
@@ -800,6 +807,13 @@ static void init(void)
 #endif
     drive_info_init();
     crash_log_boot();
+#ifdef HAVE_CPU_OVERCLOCK
+    /* A fault's mark, read at 80 MHz, the setting Off if it was On; On, the
+       boot's check, in memory free before the dircache's, the database's
+       and the music's take theirs, the clock raised from then on only if it
+       passes (overclock.c) */
+    overclock_boot();
+#endif
     night_mode_boot();
 
 /* Not on the iPods (IPOD_4G_PAD): Hold at power-on is their bootloader's way

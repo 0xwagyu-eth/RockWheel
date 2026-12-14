@@ -661,6 +661,14 @@ void list_draw_hint(struct screen *display, struct viewport *band,
        lines ended in the column before it) */
     const int width = band->width - HINT_X
                       - MAX(HINT_X, bar_room > 0 ? bar_room + HINT_BAR_GAP : 0);
+#ifdef HAVE_CPU_OVERCLOCK
+    /* Settings > Overclock's in red, as its name is (menu.c); on the slate
+       pane, the same in both looks, in a light coral that reads on it */
+    if (text == (const char *)str(LANG_HINT_OVERCLOCK))
+        display->set_foreground(pane ? ui_theme_warning_pane()
+                                     : ui_theme_warning(ui_theme_dark()));
+    else
+#endif
     display->set_foreground(ui_colour(UI_COLOUR_HINT_TEXT));
     display->set_drawmode(DRMODE_FG);
     const char *p = text;

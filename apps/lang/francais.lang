@@ -28790,3 +28790,139 @@
     ipod4g: "Capacité de la batterie"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_OVERCLOCK
+  desc: the next-to-last row of Settings, between Reset Settings and Turn Off, on the iPod Video only, its name in red: an experimental setting that runs the processor faster than it is rated for while the screen is on, the language's usual word for overclocking. Values Off and On, shown beside it on the row
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Overclock"
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Surcadençage"
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_OVERCLOCK
+  desc: the hint in red in the band under Settings while Overclock (LANG_OVERCLOCK) is selected, in three lines at most: it is experimental; while the screen is on, the processor runs faster than it is rated for; the iPod may freeze or restart; it uses more battery. No speed figure
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Experimental: the processor runs faster than rated while the screen is on. The iPod may freeze or restart. Uses more battery."
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Expérimental : processeur plus rapide que prévu tant que l'écran est allumé. Peut se figer ou redémarrer. Consomme plus."
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_OVERCLOCK_WARNING
+  desc: the page in red as Overclock (LANG_OVERCLOCK) is switched On, under its title, before its check: what may happen. Files on it: on the iPod; a fault: a freeze, a restart or an error a check finds, after which Overclock switches itself Off. LANG_OVERCLOCK_WARNING_KEYS follows it
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Overclock is experimental. The iPod may freeze or restart, and in rare cases files on it can be damaged. It uses more battery while the screen is on, and turns itself off after a fault."
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Le surcadençage est expérimental. L'iPod peut se figer ou redémarrer et, dans de rares cas, ses fichiers peuvent être endommagés. Il consomme plus de batterie tant que l'écran est allumé, et se désactive tout seul après une erreur."
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_OVERCLOCK_WARNING_KEYS
+  desc: under Overclock's warning (LANG_OVERCLOCK_WARNING): what the buttons do. Select and Menu are the iPod's buttons, named as elsewhere; the check takes about 30 seconds
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Select stops the music and checks the processor for about 30 seconds. Menu cancels."
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Select arrête la musique et teste le processeur pendant environ 30 secondes. Menu annule."
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_OVERCLOCK_CHECKING
+  desc: the words of the screen of Overclock's check, as Sorting Library (LANG_SORTING_LIBRARY) on Updating Library's screen, while the processor is checked for about 30 seconds after Overclock was switched On; one line of 24 px bold text, at most about 300 px wide, or two
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Checking Processor"
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Test du processeur"
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_OVERCLOCK_PASSED
+  desc: under the bar of Overclock's check (LANG_OVERCLOCK_CHECKING) as it ends without an error, for a second and a half, Overclock then On; one line of the small text under the bar
+  user: core
+  <source>
+    *: none
+    ipodvideo: "No fault found"
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Aucune erreur détectée"
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_OVERCLOCK_FAILED
+  desc: the words of Overclock's check screen once it found an error, in place of LANG_OVERCLOCK_CHECKING, before the iPod restarts; alone on a page after the restart if the iPod froze in the check instead. Overclock stays Off; one or two lines of 24 px bold text
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Fault found. Overclock stays off."
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Erreur détectée. Le surcadençage reste désactivé."
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_OVERCLOCK_TURNED_OFF
+  desc: alone on a page under the title Overclock, once, at the boot after a fault (a freeze, a restart, an error) while Overclock was On: it was switched Off. Any button but the wheel goes on
+  user: core
+  <source>
+    *: none
+    ipodvideo: "Overclock was turned off after a fault."
+  </source>
+  <dest>
+    *: none
+    ipodvideo: "Le surcadençage a été désactivé après une erreur."
+  </dest>
+  <voice>
+    *: none
+    ipodvideo: ""
+  </voice>
+</phrase>

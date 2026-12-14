@@ -33,6 +33,7 @@
 #include "panic.h"
 #include "lcd.h"
 #include "usb.h"
+#include "turbo.h"
 #include "button.h"
 #include "string.h"
 #ifdef HAVE_USBSTACK
@@ -701,6 +702,11 @@ static void NORETURN_ATTR usb_thread(void)
             if(usb_state != USB_EXTRACTED)
                 break;
 
+#ifdef HAVE_CPUFREQ_TURBO
+            /* Overclock: at 80 MHz at most while a cable is in, from before
+               the stack starts until it's out */
+            cpu_turbo_hold(TURBO_HOLD_USB, true);
+#endif
 #ifdef HAVE_IDLE_SLEEP
             /* a cable in, a computer's or a charger's, also as it wakes a
                sleep: the first press after it acts (button.c) */
@@ -818,6 +824,9 @@ static void NORETURN_ATTR usb_thread(void)
             send_event(SYS_EVENT_USB_EXTRACTED, NULL);
 #endif
             usb_set_host_present(false);
+#ifdef HAVE_CPUFREQ_TURBO
+            cpu_turbo_hold(TURBO_HOLD_USB, false);
+#endif
             break;
             /* USB_EXTRACTED: */
 
