@@ -175,15 +175,7 @@ static int battery_capacity = BATTERY_CAPACITY_DEFAULT;
 /* Power history: power_history[0] is the newest sample */
 unsigned short power_history[POWER_HISTORY_LEN] = {0};
 
-#if (CONFIG_CPU == JZ4732) || (CONFIG_CPU == JZ4760B) || \
-    (CONFIG_CPU == X1000) || (CONFIG_CPU == X1600) || \
-    (CONFIG_PLATFORM & PLATFORM_HOSTED) || defined(HAVE_SLEEP_32KHZ)
-/* with the sleep at 32 kHz too: its frame reads the RTC and the PMU's ADC
-   and sets its alarm deeper down (sleep32-video.c) */
 static long power_stack[DEFAULT_STACK_SIZE/sizeof(long)];
-#else
-static long power_stack[DEFAULT_STACK_SIZE/2/sizeof(long)];
-#endif
 static const char power_thread_name[] = "power";
 
 /* Time estimation requires 64 bit math so don't use it in the bootloader.

@@ -106,7 +106,7 @@ void mikey_reset(void)
 static volatile int mikey_btn = BUTTON_NONE;
 static volatile bool mic_active = false;
 static bool mikey_detected = false;
-static long mikey_stack[DEFAULT_STACK_SIZE/2/sizeof(long)];
+static long mikey_stack[DEFAULT_STACK_SIZE/sizeof(long)];
 
 bool mikey_present(void)
 {

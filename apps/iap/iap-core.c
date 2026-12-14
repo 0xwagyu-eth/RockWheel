@@ -126,7 +126,7 @@ static int iap_acc_repeat = -1;
 /* Set when a session ends with saved modes to restore */
 static bool iap_restore_pending = false;
 
-static long thread_stack[(DEFAULT_STACK_SIZE*8)/sizeof(long)];
+static long thread_stack[(DEFAULT_STACK_SIZE*9)/sizeof(long)];
 static struct event_queue iap_queue;
 /* At most one tick and one packet event in iap_queue at a time: while a
  * handler keeps the thread busy, the 100 ms ticks and the UART's packets
