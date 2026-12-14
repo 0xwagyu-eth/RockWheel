@@ -210,6 +210,9 @@ volatile uint32_t *restart_mark_jump_word(void);
 /* the power thread's turn: threads still take turns on the CPU */
 void restart_mark_alive(void);
 
+/* The boot's first, before system_init(), which restarts the microsecond
+   timer: the timer's count kept for restart_mark_boot() */
+void restart_mark_boot_start(void);
 /* The boot's, right after core_allocator_init(): the last boot's record
    taken and kept for restart_mark_taken(), and in RAM only what this boot
    then marks, if it came by that boot's jump */
@@ -244,6 +247,7 @@ static inline volatile uint32_t *restart_mark_jump_word(void)
     return NULL;
 }
 static inline void restart_mark_alive(void) {}
+static inline void restart_mark_boot_start(void) {}
 static inline void restart_mark_boot(void) {}
 static inline void restart_mark_boot_step(enum restart_ui step)
 {

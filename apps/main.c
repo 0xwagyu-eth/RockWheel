@@ -570,6 +570,8 @@ static void init(void)
     int rc;
     bool mounted = false;
 
+    /* first: system_init() restarts the timer it reads */
+    restart_mark_boot_start();
     system_init();
     core_allocator_init();
     /* first: a stall anywhere after it is this boot's to mark */

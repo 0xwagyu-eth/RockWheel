@@ -49,11 +49,12 @@
    left 0 by a reset in the copy then passes only with at least three of
    the tag's four ones flipped: under 1 time in 10^7, as a reset flips a
    few bits in each 4096. One set fails only with at least two of the
-   eight flipped, by a reset after the jump. The jump to this boot's
-   restart_mark_boot() (crt0, system_init(), the allocator's init) takes
-   well under RESTART_JUMP_US. After a reset instead, the timer counts from
-   that reset, or on through the stall, the bootloader's load after it:
-   that close to the word's time 1 time in about 1400 (2^32 us) */
+   eight flipped, by a reset after the jump. The word's time is compared
+   with the timer's at restart_mark_boot_start(), before system_init(),
+   which restarts the timer: between the jump and it only crt0 runs, well
+   under RESTART_JUMP_US. After a reset instead, the timer counts from that
+   reset through the bootloader's load: that close to the word's time 1
+   time in about 1400 (2^32 us) */
 #define RESTART_JUMP_US     3000000u
 
 struct restart_mark
@@ -98,6 +99,7 @@ static long base;
 static uint32_t steps, times;
 static bool taken_found;
 static struct restart_record taken;
+static uint32_t boot_usec;   /* USEC_TIMER at restart_mark_boot_start() */
 static long last_step;       /* current_tick at the last step, look or set */
 static struct timeout beat;
 #define LATE_FLAGS ((RESTART_F_TICK_ON | RESTART_F_THREADS_ON) << 12)
@@ -381,6 +383,11 @@ static bool cop_reset_tagged(uint32_t w)
     return jump_tagged(w ^ (RESTART_JUMP_TAG ^ RESTART_JUMP_TAG_COP));
 }
 
+void restart_mark_boot_start(void)
+{
+    boot_usec = USEC_TIMER;
+}
+
 void restart_mark_boot(void)
 {
     size_t size;
@@ -399,7 +406,7 @@ void restart_mark_boot(void)
     const uint32_t jumped = *jump_word;
     unsigned int jump = RESTART_JUMP_NONE;
     if (S_UI(s) == RESTART_UI_ROLO_JUMP && jump_tagged(jumped))
-        jump = (uint32_t)(USEC_TIMER - (jumped & ~0xffu)) < RESTART_JUMP_US
+        jump = (uint32_t)(boot_usec - (jumped & ~0xffu)) < RESTART_JUMP_US
                ? RESTART_JUMP_THIS : RESTART_JUMP_LOST;
     else if (S_UI(s) == RESTART_UI_ROLO_JUMP && cop_reset_tagged(jumped))
         jump = RESTART_JUMP_COP_RESET;
