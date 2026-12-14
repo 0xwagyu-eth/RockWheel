@@ -655,20 +655,7 @@ void ICODE_ATTR system_reboot(void)
     CPU_INT_DIS = -1;
     COP_INT_DIS = -1;
 
-    /* Reboot */
-#if defined(SANSA_E200) || defined(SANSA_C200) || defined(PHILIPS_SA9200)
-    CACHE_CTL &= ~CACHE_CTL_VECT_REMAP;
-
-    /* Magic used by the c200 OF: 0x23066000
-       Magic used by the c200 BL: 0x23066b7b
-       In both cases, the OF executes these 2 commands from iram. */
-    STRAP_OPT_A = 0x23066b7b;
-    DEV_RS = DEV_SYSTEM;
-#else
-    DEV_RS |= DEV_SYSTEM;
-#endif
-    /* wait until reboot kicks in */
-    while (1);
+    pp_system_reset();
 }
 
 void system_exception_quiet(void)

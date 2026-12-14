@@ -345,6 +345,14 @@ static bool jump_tagged(uint32_t w)
     return !(off & (off - 1));
 }
 
+/* the word ROLO's reset in place of the jump leaves, as jump_tagged() takes
+   the jump's: a zero word passes as rarely, and the tags, each other's
+   complement, are 8 bits apart */
+static bool cop_reset_tagged(uint32_t w)
+{
+    return jump_tagged(w ^ (RESTART_JUMP_TAG ^ RESTART_JUMP_TAG_COP));
+}
+
 void restart_mark_boot(void)
 {
     size_t size;
@@ -365,6 +373,8 @@ void restart_mark_boot(void)
     if (S_UI(s) == RESTART_UI_ROLO_JUMP && jump_tagged(jumped))
         jump = (uint32_t)(USEC_TIMER - (jumped & ~0xffu)) < RESTART_JUMP_US
                ? RESTART_JUMP_THIS : RESTART_JUMP_LOST;
+    else if (S_UI(s) == RESTART_UI_ROLO_JUMP && cop_reset_tagged(jumped))
+        jump = RESTART_JUMP_COP_RESET;
     taken_found = true;
     taken = (struct restart_record){ S_UI(s), jump, S_PHASE(s), S_STEP(s),
                                      S_FLAGS(s), S_LOOKS(s), S_CLOCK(s),

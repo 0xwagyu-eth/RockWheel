@@ -69,6 +69,9 @@ enum restart_ui
                                 allocator's start... */
     RESTART_UI_LCD,          /* ...past its panel's init (lcd_init())... */
     RESTART_UI_LOGO,         /* ...past its first frame, the boot logo */
+    RESTART_UI_ROLO_COP_RESET, /* ROLO's COP not answering, or no thread for
+                                it: nothing copied, the disk's cache flushed,
+                                then a reset in place of the jump */
     RESTART_UI_STEPS
 };
 
@@ -137,10 +140,15 @@ enum restart_usb_step
 
 /* ROLO's jump word (restart_mark_jump_word()): the microsecond timer's
    bits 8-31, and in 0-7 a tag that the few bits a reset flips do not make
-   of a word left 0 (restart_mark_boot()) */
+   of a word left 0 (restart_mark_boot()): the jump's, or that of the reset
+   made in its place when the COP's second answer didn't come. The two tags
+   are each other's complement */
 #define RESTART_JUMP_TAG        0xa5u
+#define RESTART_JUMP_TAG_COP    0x5au
 #define RESTART_JUMP_WORD(usec) \
     (((uint32_t)(usec) & ~0xffu) | RESTART_JUMP_TAG)
+#define RESTART_JUMP_WORD_COP(usec) \
+    (((uint32_t)(usec) & ~0xffu) | RESTART_JUMP_TAG_COP)
 
 /* Of a record left in RESTART_UI_ROLO_JUMP */
 enum restart_jump
@@ -151,6 +159,8 @@ enum restart_jump
     RESTART_JUMP_LOST,       /* made, but too long before this boot: a reset
                                 came before the firmware it started marked
                                 anything */
+    RESTART_JUMP_COP_RESET,  /* not made: the copy done, the COP's second
+                                answer didn't come, a reset in its place */
 };
 
 /* The last boot's record, as restart_mark_boot() found it */

@@ -1327,6 +1327,7 @@ void health_note_restart(void)
         [RESTART_UI_STARTED]     = "before its panel's init returned",
         [RESTART_UI_LCD]         = "before its logo",
         [RESTART_UI_LOGO]        = "past its logo",
+        [RESTART_UI_ROLO_COP_RESET] = "ROLO's reset",
     };
     static const char *const phases[RESTART_USB_PHASES] =
     {
@@ -1359,14 +1360,23 @@ void health_note_restart(void)
               : r.jump == RESTART_JUMP_LOST ? "ROLO jumped, then a reset"
                                               " before the new firmware's"
                                               " first mark"
+              : r.jump == RESTART_JUMP_COP_RESET ? "ROLO's reset in place of"
+                                                   " its jump, the COP's"
+                                                   " second answer not come"
               : "a reset in ROLO's copy or the COP's second answer";
+    else if (r.ui == RESTART_UI_ROLO_COP_RESET)
+        how = r.flags & RESTART_F_COP_NO_THREAD
+              ? "ROLO's reset before its copy, no thread free for the COP"
+              : "ROLO's reset before its copy, the COP's first answer not"
+                " come";
     else if (r.ui >= RESTART_UI_STARTED && r.ui <= RESTART_UI_LOGO)
         how = "a reset in the firmware ROLO started, ";
     else if (r.ui == RESTART_UI_SESSION)
         how = "a reset in a USB session";
     else
         how = "a reset in the restart, at ";
-    const bool at = r.ui != RESTART_UI_ROLO_JUMP && r.ui != RESTART_UI_SESSION;
+    const bool at = r.ui != RESTART_UI_ROLO_JUMP && r.ui != RESTART_UI_SESSION
+                    && r.ui != RESTART_UI_ROLO_COP_RESET;
     /* a session's time counts from its eject, none before one */
     if (r.ui == RESTART_UI_SESSION && !r.ui_ds)
         health_note("restart: %s, no eject before it", how);

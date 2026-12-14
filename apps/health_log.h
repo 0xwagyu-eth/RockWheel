@@ -139,7 +139,8 @@ void health_usb_ended(void);
 /* At boot, after restart_mark_boot(): two lines, "restart: ", if a reset
    ended the last boot in a USB session's record (restart_mark.h): in the
    session, after its end, on the way into a new firmware or in that
-   firmware's start; or of this boot, if it came by that restart's ROLO.
+   firmware's start, or ROLO's own when the COP didn't answer; or of this
+   boot, if it came by that restart's ROLO.
    Its times "after the eject" count from the session's end if no eject came
    first; none without HAVE_RESTART_MARK */
 void health_note_restart(void);

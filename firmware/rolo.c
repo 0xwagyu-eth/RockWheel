@@ -84,19 +84,16 @@ volatile unsigned char IDATA_ATTR cpu_message = 0;
 volatile unsigned char IDATA_ATTR cpu_reply = 0;
 extern int cop_idlestackbegin[];
 
+/* Each of the COP's two answers is waited for this long at most, then the
+   iPod reset instead: the bootloader starts the firmware file on the disk,
+   for an update the one ROLO was loading (another file, as the file
+   browser loads, is not) */
+#define ROLO_COP_US 2000000ul
+
+/* The COP's thread, on the COP: out of SDRAM until the jump */
 void rolo_restart_cop(void) ICODE_ATTR;
 void rolo_restart_cop(void)
 {
-    if (CURRENT_CORE == CPU)
-    {
-        /* There should be free thread slots aplenty */
-        if (!create_thread(rolo_restart_cop, cop_idlestackbegin,
-                           IDLE_STACK_SIZE, 0, "rolo COP"
-                           IF_PRIO(, PRIORITY_REALTIME) IF_COP(, COP)))
-            restart_mark_flag(RESTART_F_COP_NO_THREAD, true);
-        return;
-    }
-
     COP_INT_DIS = -1;
 
     /* Invalidate cache */
@@ -119,6 +116,38 @@ void rolo_restart_cop(void)
         "bx    %0   \n"
         : : "r"(DRAM_START)
     );
+}
+
+/* The COP's thread made and its first answer waited for: false if no slot
+   was free for it, or it didn't answer in ROLO_COP_US */
+static bool rolo_cop_ready(void)
+{
+    if (!create_thread(rolo_restart_cop, cop_idlestackbegin,
+                       IDLE_STACK_SIZE, 0, "rolo COP"
+                       IF_PRIO(, PRIORITY_REALTIME) IF_COP(, COP)))
+    {
+        restart_mark_flag(RESTART_F_COP_NO_THREAD, true);
+        return false;
+    }
+    const unsigned long start = USEC_TIMER;
+    while (cpu_reply != 1)
+    {
+        if (USEC_TIMER - start >= ROLO_COP_US)
+            return cpu_reply == 1;
+    }
+    return true;
+}
+
+/* No COP to hand over to, nothing copied yet: the disk's cache flushed, as
+   for the jump, for the writes before ROLO (rolo_load_saving()), then a
+   reset */
+static void rolo_cop_reset(void)
+{
+    restart_mark_ui(RESTART_UI_ROLO_COP_RESET);
+#ifdef HAVE_STORAGE_FLUSH
+    storage_flush();
+#endif
+    system_reboot();
 }
 #endif /* NUM_CORES > 1 */
 #endif /* CPU_PP */
@@ -216,8 +245,18 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
     /* Tell the COP it's safe to continue rebooting */
     cpu_message = 1;
 
-    /* Wait for the COP to tell us it is rebooting */
-    while(cpu_reply != 2);
+    /* Wait for the COP to tell us it is rebooting, ROLO_COP_US at most: then
+       a reset, by registers alone, the word telling the next boot why */
+    const unsigned long start = USEC_TIMER;
+    while (cpu_reply != 2)
+    {
+        if (USEC_TIMER - start >= ROLO_COP_US)
+        {
+            if (jump_word)
+                *jump_word = RESTART_JUMP_WORD_COP(USEC_TIMER);
+            pp_system_reset();
+        }
+    }
 #endif
     if (jump_word)
         *jump_word = RESTART_JUMP_WORD(USEC_TIMER);
@@ -347,9 +386,8 @@ int rolo_load(const char* filename)
 #if defined(CPU_PP) && NUM_CORES > 1
     rolo_puts(0, 2, "Waiting for coprocessor...");
     rolo_update();
-    rolo_restart_cop();
-    /* Wait for COP to be in safe code */
-    while(cpu_reply != 1);
+    if (!rolo_cop_ready())
+        rolo_cop_reset();
     rolo_clear();
     rolo_puts(0, 0, "ROLO");
     rolo_puts(0, 1, "Loading...");
