@@ -68,6 +68,9 @@
 #endif
 #include "drive_info.h"
 #include "crash_log.h"
+#if defined(IPOD_6G) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#include "bootloader_info.h"
+#endif
 #ifdef HAVE_CPU_OVERCLOCK
 #include "overclock.h"
 #endif
@@ -804,6 +807,10 @@ static void init(void)
     itunesdb_files_boot();
     /* before USB can read the description */
     synced_covers_boot();
+#endif
+#if defined(IPOD_6G) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+    /* before USB, for the installers that wait for it after a DFU */
+    bootloader_info_boot();
 #endif
     drive_info_init();
     crash_log_boot();
