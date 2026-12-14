@@ -1139,17 +1139,17 @@ static void hint_wait(long ticks)
     }
 }
 
-/* A hint over the list update_dir() has just drawn into the framebuffer,
-   which get_action() would put on the display: the list goes on it first,
-   its theme with it, as get_action() does, as the hint's box goes alone over
-   what the display shows (splashf()). Playlists, which opens without a slide
-   whose end shows the list (transition_cancel()), had its hint over Music's
-   menu, and Select+Play's showed over the rows in their old order. Within a
-   slide's hold this update is held, and the hint's cancel of the slide shows
-   the list */
+/* A hint over the list update_dir() has just drawn into the framebuffer:
+   the hint's box goes alone over what the display shows (splashf()), so
+   the list goes on the display first, its theme with it, and a slide it
+   came with runs, as get_action() does both. Without this a hint came over
+   Music's menu, or over the rows in their old order after Select+Play,
+   and its cancel of the slide (transition_cancel()) showed the list at
+   once, without the slide */
 static void hint_show(const char *text)
 {
     send_event(GUI_EVENT_ACTIONUPDATE, NULL);
+    transition_run();
     splash_wide(text);
 }
 
@@ -2218,14 +2218,19 @@ static int dirbrowse(void)
 #endif
                 else if (customaction == ONPLAY_CUSTOMACTION_PLAYLISTS)
                 {
-                    /* the playlist catalogue is a screen of its own */
+                    /* the playlist catalogue is a screen of its own, which
+                       slides in as Music's other rows do */
                     if (button == ACTION_STD_OK)
+                    {
+                        transition_begin(TRANSITION_FORWARD);
                         return exit_to_new_screen(GO_TO_PLAYLISTS_SCREEN);
+                    }
                     button = ACTION_NONE;
                 }
                 else if (customaction == ONPLAY_CUSTOMACTION_SMART_MIXES)
                 {
-                    /* and Smart Mixes */
+                    /* and Smart Mixes, whose slide in smart_mix_screen()
+                       begins once its mixes are there */
                     if (button == ACTION_STD_OK)
                         return exit_to_new_screen(GO_TO_SMART_MIXES);
                     button = ACTION_NONE;
