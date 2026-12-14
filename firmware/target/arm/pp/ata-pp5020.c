@@ -174,7 +174,10 @@ static ICODE_ATTR int ata_wait_intrq(void)
     do
     {
         if (IDE0_CFG & IDE_CFG_INTRQ)
+        {
+            ata_wait_done();
             return 1;
+        }
         ata_keep_active();
         ata_wait_yield(begun);
     } while (TIME_BEFORE(current_tick, timeout));
@@ -278,30 +281,12 @@ bool ata_dma_finish(void) {
     /* It may be okay to put this at the end of setup */
     IDE_DMA_CONTROL |= 1;
 
-    /* On flash a read is over in about the time it takes at 12 MB/s: waited for
-       here first, up to 4 ms, as a thread yielded to can keep the CPU for long,
-       the UI for a frame of its own. Cover Flow's frames are 70 ms with music, and
-       its covers came slower than it passed them. A write to flash takes longer,
-       and a disk seeks: they yield at once, as before. So does a thread that goes
-       before the UI, as the buffering of the music: it has the CPU back as soon as
-       the UI lets it go anyway, and its reads, waited for here, held up the lists
-       a few milliseconds at a time for as long as it filled the buffer. One behind
-       the UI, as the database's loading itself into memory, waits: yielding, it got
-       the CPU back only when the UI next let it go, a read at a time. But only
-       until it has had the CPU for DMA_WAIT_RUN_USEC since it got it: then it
-       yields, as its long reads, a sort's, a load's, held the UI up for 200 ms,
-       each of them until it was made to yield by hand. A thread that asks for
-       it yields at once, too: a list's covers' reader, whose reads come while
-       the wheel may turn again, and wait for the UI rather than it for them. */
-#define DMA_WAIT_RUN_USEC 8000
-    if (dma_bytes && ata_disk_isssd()
-        && thread_self() != ata_dma_yielding_thread
-#ifdef HAVE_PRIORITY_SCHEDULING
-        && thread_get_priority(thread_self()) >= PRIORITY_USER_INTERFACE
-        && (thread_get_priority(thread_self()) == PRIORITY_USER_INTERFACE
-            || thread_running_usec() < DMA_WAIT_RUN_USEC)
-#endif
-        )
+    /* On flash a read is over in about the time it takes at 12 MB/s, sooner
+       than a thread yielded to may give the CPU back: waited for here, up to
+       4 ms, by a thread that may keep the CPU (ata_wait_may_keep()), as the
+       UI for its frames. A write to flash takes longer, and a disk seeks:
+       they yield at once. */
+    if (dma_bytes && ata_disk_isssd() && ata_wait_may_keep())
     {
         const unsigned long start = USEC_TIMER;
         const unsigned long most = MIN(dma_bytes / 12 + 500, 4000);

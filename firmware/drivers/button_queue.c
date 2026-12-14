@@ -328,9 +328,35 @@ void button_clear_pressed(void)
     }
 }
 
+#ifndef BOOTLOADER
+/* The UI's thread, the one of the CPU's that last waited for a button: the
+   main thread from boot on, or a plugin's own until the main thread waits
+   again. The one record of it: hang.c's D2 reads it, from the tick too. */
+static unsigned int ui_thread;
+
+unsigned int button_ui_thread(void)
+{
+    return ui_thread;
+}
+
+static inline void ui_thread_is_self(void)
+{
+#if NUM_CORES > 1
+    if (CURRENT_CORE != CPU)
+        return;
+#endif
+    ui_thread = thread_self();
+}
+#else
+static inline void ui_thread_is_self(void)
+{
+}
+#endif /* !BOOTLOADER */
+
 long button_get_w_tmo(int ticks)
 {
     struct queue_event ev;
+    ui_thread_is_self();
     /* the UI's wait, polls too, is what the hang catcher's D2 times the UI's
        absences from: of the thread that waited last, the main thread or a
        plugin's own (hang.c) */
@@ -359,4 +385,5 @@ intptr_t button_get_data(void)
 void INIT_ATTR button_queue_init(void)
 {
     queue_init(&button_queue, true);
+    ui_thread_is_self();
 }

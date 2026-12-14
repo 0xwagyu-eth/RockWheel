@@ -76,7 +76,8 @@ void hang_start(void);
 /* root_menu()'s loop: D2 on too, for the thread that called hang_start() */
 void hang_run(void);
 void hang_hold(unsigned int hold, bool on);
-/* button_get_w_tmo(), before (true) and after its wait */
+/* button_get_w_tmo(), before (true) and after its wait, its thread already
+   button_ui_thread() */
 void hang_ui_wait(bool waiting);
 /* A long step of the UI that reads no button meanwhile, going on: as a wait
    for one, for D2. In the loop of each that may take longer than D2's limit

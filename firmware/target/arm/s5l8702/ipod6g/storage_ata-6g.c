@@ -110,7 +110,10 @@ static int ata_wait_for_not_bsy(long timeout)
     {
         uint8_t csd = ata_read_cbr(&ATA_PIO_CSD);
         if (!(csd & BIT(7)))
+        {
+            ata_wait_done();
             return 0;
+        }
         if (TIMEOUT_EXPIRED(startusec, timeout))
         {
             counters.bsy_timeouts++;
@@ -478,7 +481,10 @@ static int ceata_wait_idle(void)
         uint32_t status;
         PASS_RC(mmc_fastio_read(0xf, &status), 1, 0);
         if (!(status & 0x88))
+        {
+            ata_wait_done();
             return 0;
+        }
         if (TIMEOUT_EXPIRED(startusec, CEATA_DAT_NONBUSY_TIMEOUT))
             RET_ERR(1);
         sleep(HZ / 20);

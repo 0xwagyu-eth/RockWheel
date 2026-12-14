@@ -262,7 +262,8 @@ static long last_input;
 
 /* the reader's transfers give the CPU up at once (ata_dma_yield_always());
    the UI's before a frame keep it as they wait (ata_spin_waits()). Both are
-   firmware/drivers/ata.c's, which the iPod classic's own driver hasn't */
+   for the waits of firmware/drivers/ata.c and the PortalPlayer's DMA
+   (ata_wait.c), which the iPod classic's own driver hasn't */
 #if !defined(SIMULATOR) && defined(HAVE_ATA_DMA) \
     && (CONFIG_STORAGE & STORAGE_ATA) && !defined(IPOD_6G)
 #define READ_YIELDS 1

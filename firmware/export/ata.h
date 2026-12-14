@@ -239,10 +239,20 @@ int ata_flush(void);
    yielding, the UI got it back only milliseconds later; with false, they
    give it up again as every thread's do */
 void ata_spin_waits(bool on);
-/* the target's waits: when one began, and the CPU given up as it goes on,
-   unless the thread spins (ata_spin_waits()) */
+/* The drivers' waits (ata_wait.c): when one began, and the CPU given up as
+   it goes on, unless the thread spins (ata_spin_waits()). Every wait calls
+   ata_wait_done() when it ends ready, which gives the CPU up if the thread
+   has kept it on flash longer than its hold since it got it (ata_wait.c's
+   ATA_HOLD_USEC, the UI's ATA_UI_HOLD_USEC); a bootloader's keeps nothing. */
 unsigned long ata_wait_begin(void);
 void ata_wait_yield(unsigned long begun);
+#ifdef BOOTLOADER
+static inline void ata_wait_done(void)
+{
+}
+#else
+void ata_wait_done(void);
+#endif
 
 /* the drive spins up now, or began to or was reset at tick or since: the
    hang catcher's grace for a UI that waits on it (HAVE_HANG_CATCHER, hang.c) */
@@ -255,7 +265,9 @@ int ata_get_dma_mode(void);
    is started, at any priority, as a list's covers' reads behind the wheel;
    with false, they wait as every other thread's again */
 void ata_dma_yield_always(bool on);
-extern unsigned int ata_dma_yielding_thread; /* 0 for none */
+/* whether the calling thread may keep the CPU through a DMA wait: none that
+   asked to give it up, goes before the UI or has kept it for long */
+bool ata_wait_may_keep(void);
 #endif /* HAVE_ATA_DMA */
 
 #ifdef HAVE_ATA_SMART

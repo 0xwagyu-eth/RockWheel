@@ -470,6 +470,7 @@ drivers/ata.c
 #endif
 #if (CONFIG_STORAGE & STORAGE_ATA)
 drivers/ata_flash.c
+drivers/ata_wait.c
 #endif
 #if (CONFIG_STORAGE & STORAGE_SD)
 drivers/sd.c

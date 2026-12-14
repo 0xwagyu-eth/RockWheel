@@ -104,6 +104,11 @@ void button_clear_pressed(void);
 long button_get(bool block);
 long button_get_w_tmo(int ticks);
 intptr_t button_get_data(void);
+#ifndef BOOTLOADER
+/* the UI's thread, the CPU's that last waited for a button (button_queue.c):
+   the hang catcher's D2 and the disk's holds (ata_wait.c) follow it */
+unsigned int button_ui_thread(void);
+#endif
 /* The boot's boost, held from init() on, given back as the UI next waits for
    a button (its first screen drawn), or by button_unboost_now() if it's still
    held then; none without an adjustable clock */

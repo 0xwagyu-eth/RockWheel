@@ -43,6 +43,8 @@
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
 #   make -C tests check-ata      what a drive's IDENTIFY says of flash,
 #                                against BASE's rules (ata/ref)
+#   make -C tests check-atawait  how long the ATA drivers' waits let a
+#                                thread keep the CPU, against BASE's
 #   make -C tests check-mount    disk.c's mount of disk images against
 #                                BASE's, on the classic, Video and photo;
 #                                fat.c's of a volume by its FSInfo
@@ -75,10 +77,11 @@
 # allocation on its own. include/autoconf.h is configure's output, kept: made
 # again when configure's template of it changes.
 #
-# The references check-disk, check-ata, check-mount and check-lines take out
-# of git at their BASE come from the tree's own repository. In a copy of a
-# checkout's files, without .git, TESTS_GIT names a checkout to read them
-# from, which nothing writes to: make -C tests check TESTS_GIT=<checkout>
+# The references check-disk, check-ata, check-atawait, check-mount and
+# check-lines take out of git at their BASE come from the tree's own
+# repository. In a copy of a checkout's files, without .git, TESTS_GIT names
+# a checkout to read them from, which nothing writes to:
+# make -C tests check TESTS_GIT=<checkout>
 #
 # Needs Xcode's Command Line Tools; check-codecs also SDL2's headers and
 # sdl2-config (Homebrew's sdl2), which configure asks for and warble.c
@@ -132,7 +135,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise \
-	check-codecs \
+	check-codecs check-atawait \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
 	check-usblog check-usbfallback check-compilations check-genres \
@@ -149,7 +152,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
-	check-codecs \
+	check-codecs check-atawait \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
@@ -433,6 +436,40 @@ $(BUILD)/ata/test_ata_flash: $(TESTS)/ata/test_ata_flash.c \
 check-ata: $(BUILD)/ata/test_ata_flash
 	@$(PYTHON) -I -B $(TESTS)/ata/make_ref.py --check > /dev/null
 	@$(BUILD)/ata/test_ata_flash
+
+# the ATA drivers' waits for the drive, BASE's (atawait/make_src.py takes
+# them out of git) and the tree's (firmware/drivers/ata_wait.c, the waits of
+# ata.c, ata-pp5020.c and storage_ata-6g.c), with what they call played by
+# the test (atawait/include): how long each kind of thread's run of
+# transfers keeps the CPU without a switch, on flash and on a disk
+# (the classic's BIT(31) shifts into an int's sign, as its driver does)
+ATAWAIT_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror $(SANITIZE) \
+	-fno-sanitize=shift-base -I$(TESTS)/atawait/include \
+	-I$(ROOT)/firmware/target/arm/s5l8702/ipod6g -I$(ROOT)/firmware/drivers
+.SECONDARY: $(BUILD)/atawait/src_ref.c $(BUILD)/atawait/src_new.c
+
+$(BUILD)/atawait/src_%.c: $(TESTS)/atawait/make_src.py \
+		$(ROOT)/firmware/drivers/ata.c \
+		$(ROOT)/firmware/target/arm/pp/ata-pp5020.c \
+		$(ROOT)/firmware/target/arm/s5l8702/ipod6g/storage_ata-6g.c
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< $* $@
+
+$(BUILD)/atawait/test_atawait_%: $(TESTS)/atawait/test_atawait.c \
+		$(BUILD)/atawait/src_%.c $(wildcard $(TESTS)/atawait/include/*.h) \
+		$(ROOT)/firmware/drivers/ata_wait.c
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(ATAWAIT_CFLAGS) -DATAWAIT_LABEL=\"$*\" \
+		-DATAWAIT_SRC=\"$(BUILD)/atawait/src_$*.c\" $< -o $@
+
+check-atawait: $(BUILD)/atawait/test_atawait_ref \
+		$(BUILD)/atawait/test_atawait_new
+	@$(BUILD)/atawait/test_atawait_ref > $(BUILD)/atawait/ref.txt; s=$$?; \
+		tail -n 2 $(BUILD)/atawait/ref.txt; exit $$s
+	@$(BUILD)/atawait/test_atawait_new $(BUILD)/atawait/ref.txt \
+		> $(BUILD)/atawait/new.txt; s=$$?; \
+		grep -e FAIL -e "^new the" -e "^atawait" $(BUILD)/atawait/new.txt; \
+		exit $$s
 
 # disk.c's disk_mount_all() against BASE's (mount/make_ref.py takes it out of
 # git into the build) over disk images, in the classic's, the Video's and
