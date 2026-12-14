@@ -167,6 +167,25 @@ static inline bool after(uint32_t a, uint32_t b)
     return (int32_t)(b - a) < 0;
 }
 
+#ifdef BOOTLOADER
+/* In the bootloader, C's own / and %: the same values in less code, which
+   it needs more than the interrupt's time, as it has to fit the classic's
+   NOR (bootloader.make) and links the library's division anyway */
+static inline int place_in_turn(int x, int clicks)
+{
+    return x % clicks;
+}
+
+static inline unsigned int whole_steps(unsigned int places, int step)
+{
+    return places / (unsigned int)step;
+}
+
+static inline int32_t per_clicks(int32_t x, int clicks)
+{
+    return x / clicks;
+}
+#else
 /* The interrupt's arithmetic without a library division: the iPods' ARM
    cores have no divide instruction. x % clicks as C has it, for an x a turn
    or two from 0 at most, as every sum of places here is */
@@ -200,6 +219,7 @@ static inline int32_t per_clicks(int32_t x, int clicks)
 {
     return clicks == 96 ? x / 96 : x / clicks;
 }
+#endif /* BOOTLOADER */
 
 void wheel_lift(struct wheel_state *s, uint32_t tick)
 {
