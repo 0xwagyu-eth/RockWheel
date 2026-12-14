@@ -107,6 +107,9 @@ static uint32_t user_settings_crc;
 /* the settings' CRC whose write failed, as on a full disk: not worth a
    sleeping disk's spin-up again until they change */
 static uint32_t failed_crc;
+/* global_status.volume as .resume.cfg has it, had it at the boot, or as
+   its write failed (as failed_crc) */
+static int status_volume;
 static long next_status_update_tick;
 static long lasttime = 0;
 #endif
@@ -267,6 +270,7 @@ void settings_load(void)
 
     /* set initial CRC value - settings_save checks, if changed writes to disk */
     settings_crc_changed();
+    status_volume = global_status.volume;
 }
 
 #endif // !__PCTOOL__
@@ -877,7 +881,9 @@ static void flush_global_status_callback(void)
         DEBUGF("Writing system_status to disk\n");
         logf("Writing system_status to disk");
 
+        const int volume = global_status.volume;
         settings_save_new(RESUMEFILE_NEW, SETTINGS_SAVE_RESUMEINFO);
+        status_volume = volume;
     }
 }
 
@@ -959,12 +965,14 @@ bool settings_save_now(void)
 #endif
 
 /* flush_config_block_callback() has a change to write, worth a sleeping
-   disk's spin-up: a setting or Control Center's rows; a save with none, as a
-   pause's for the place, or with only changes whose write failed, waits for
-   the disk's idle. On the storage thread
+   disk's spin-up: a setting, Control Center's rows or the volume; a save
+   with none, as a pause's for the place, or with only changes whose write
+   failed, waits for the disk's idle. On the storage thread
    (register_storage_idle_func_soon()) */
 static bool settings_unsaved(void)
 {
+    if (global_status.volume != status_volume)
+        return true;
 #ifdef HAVE_CONTROL_CENTER
     if (control_center_unsaved())
         return true;

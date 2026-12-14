@@ -1574,7 +1574,9 @@ void setvol(void)
     sound_set_volume(global_status.volume);
     iap_on_volume(global_status.volume);
     global_status.last_volume_change = current_tick;
-    status_save(false);
+    /* written soon after the wheel stops, as a setting is: the place's own
+       writes (status_save()) come 5 minutes apart */
+    settings_save();
 }
 
 #ifdef HAVE_PERCEPTUAL_VOLUME
