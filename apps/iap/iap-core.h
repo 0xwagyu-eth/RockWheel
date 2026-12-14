@@ -283,8 +283,9 @@ void iap_seek_stop(void);
  * long loops; true if one was */
 bool iap_answer_usb(void);
 /* Between a long reply's records, or in a long wait: the accessory has
- * left the dock, or a USB connect has been answered, since the packet
- * being handled came, and the handler stops */
+ * left the dock (where HAVE_IAP_ACCESSORY_POLL polls its detect), or a USB
+ * connect has been answered, since the packet being handled came, and the
+ * handler stops */
 bool iap_reply_must_stop(void);
 int iap_seek_dir(void);
 

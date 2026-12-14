@@ -332,11 +332,9 @@
 #define IPOD_ACCESSORY_PROTOCOL
 #define HAVE_IAP_MULTIPORT
 #define HAVE_SERIAL
-#if !defined(SIMULATOR) && !defined(BOOTLOADER)
-/* The dock's accessory detect, read through the PCF's I2C, is polled from
-   the iAP thread to end a session when the accessory goes (iap-core.c) */
-#define HAVE_IAP_ACCESSORY_POLL
-#endif
+/* No HAVE_IAP_ACCESSORY_POLL: the PCF's input 4 (ADC_ACCESSORY) is not the
+   dock's accessory detect here. Apple's photo firmware 1.2.1 never reads it,
+   and reads an accessory's ID on input 7 (0x1477d4) */
 
 /* DMA is used only for reading on PP502x because although reads are ~8x faster
  * writes appear to be ~25% slower.
