@@ -48,6 +48,9 @@
 #   make -C tests check-mount    disk.c's mount of disk images against
 #                                BASE's, on the classic, Video and photo;
 #                                fat.c's of a volume by its FSInfo
+#   make -C tests check-fatsearch
+#                                fat.c's search for a free cluster on a
+#                                large FAT, against BASE's
 #   make -C tests check-lines    the playlists' readers of their lines
 #                                against BASE's (lines/ref)
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -77,10 +80,10 @@
 # allocation on its own. include/autoconf.h is configure's output, kept: made
 # again when configure's template of it changes.
 #
-# The references check-disk, check-ata, check-atawait, check-mount and
-# check-lines take out of git at their BASE come from the tree's own
-# repository. In a copy of a checkout's files, without .git, TESTS_GIT names
-# a checkout to read them from, which nothing writes to:
+# The references check-disk, check-ata, check-atawait, check-mount,
+# check-fatsearch and check-lines take out of git at their BASE come from the
+# tree's own repository. In a copy of a checkout's files, without .git,
+# TESTS_GIT names a checkout to read them from, which nothing writes to:
 # make -C tests check TESTS_GIT=<checkout>
 #
 # Needs Xcode's Command Line Tools; check-codecs also SDL2's headers and
@@ -135,7 +138,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise \
-	check-codecs check-atawait \
+	check-codecs check-atawait check-fatsearch \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
 	check-usblog check-usbfallback check-compilations check-genres \
@@ -152,7 +155,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
-	check-codecs check-atawait \
+	check-codecs check-atawait check-fatsearch \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
@@ -573,6 +576,45 @@ check-mount: $(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c)) \
 		cat $(BUILD)/mount/fsinfo-ref.txt; exit $$s
 	@$(BUILD)/mount/test_fsinfo_new $(BUILD)/mount/fsinfo.img \
 		$(BUILD)/mount/fsinfo-ref.txt
+
+# fat.c's search for a free cluster against BASE's (fatsearch/make_ref.py)
+# over FAT32 images of a 256 GB card's geometry (fatsearch/test_fatsearch.c):
+# the FAT's sectors the first write reads and the most between fat.c's
+# yields, which fatsearch/include/thread.h has the test count; the file
+# system around it as check-mount builds it
+FATSEARCH_FAT := -I$(TESTS)/fatsearch/include $(FSINFO_FW)
+.SECONDARY: $(OBJ)/fatsearch/fat-ref.o $(OBJ)/fatsearch/fat-new.o
+
+$(BUILD)/fatsearch/fat_ref.c: $(TESTS)/fatsearch/make_ref.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< $@
+
+$(OBJ)/fatsearch/fat-new.o: $(ROOT)/firmware/common/fat.c \
+		$(FSTEST)/stub/fstest_config.h $(TESTS)/fatsearch/include/thread.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FATSEARCH_FAT) -c $< -o $@
+
+$(OBJ)/fatsearch/fat-ref.o: $(BUILD)/fatsearch/fat_ref.c \
+		$(FSTEST)/stub/fstest_config.h $(TESTS)/fatsearch/include/thread.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(FATSEARCH_FAT) -c $< -o $@
+
+$(BUILD)/fatsearch/test_fatsearch_%: $(TESTS)/fatsearch/test_fatsearch.c \
+		$(OBJ)/fatsearch/fat-%.o $(FSINFO_OBJ)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/fatsearch/include $(FSINFO_CFLAGS) $(SANITIZE) \
+		-Wall -Wextra -Werror -I$(FSTEST) -DFATSEARCH_LABEL=\"$*\" $< \
+		$(OBJ)/fatsearch/fat-$*.o $(FSINFO_OBJ) -o $@
+
+check-fatsearch: $(BUILD)/fatsearch/test_fatsearch_ref \
+		$(BUILD)/fatsearch/test_fatsearch_new
+	@$(BUILD)/fatsearch/test_fatsearch_ref $(BUILD)/fatsearch/search.img \
+		> $(BUILD)/fatsearch/ref.txt; s=$$?; \
+		cat $(BUILD)/fatsearch/ref.txt; exit $$s
+	@$(BUILD)/fatsearch/test_fatsearch_new $(BUILD)/fatsearch/search.img \
+		$(BUILD)/fatsearch/ref.txt
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by

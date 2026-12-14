@@ -31,6 +31,7 @@
 #include "file_internal.h" /* for struct filestr_cache */
 #include "file_map.h"
 #include "storage.h"
+#include "thread.h"
 #include "timefuncs.h"
 #include "rbunicode.h"
 #include "debug.h"
@@ -200,15 +201,12 @@ struct fsinfo
 
 #define get_next_cluster(bpb, cluster) \
     BPB_CALL(get_next_cluster, (bpb), (cluster))
-#define find_free_cluster(bpb, startcluster) \
-    BPB_CALL(find_free_cluster, (bpb), (startcluster))
 #define update_fat_entry(bpb, entry, value) \
     BPB_CALL(update_fat_entry, (bpb), (entry), (value))
 #define fat_recalc_free_internal(bpb) \
     BPB_CALL(fat_recalc_free_internal, (bpb))
 #else  /* !HAVE_FAT16SUPPORT */
 #define get_next_cluster            get_next_cluster32
-#define find_free_cluster           find_free_cluster32
 #define update_fat_entry            update_fat_entry32
 #define fat_recalc_free_internal    fat_recalc_free_internal32
 #endif /* HAVE_FAT16SUPPORT */
@@ -276,7 +274,6 @@ static struct bpb
 #ifdef HAVE_FAT16SUPPORT
     /* some functions are different for different FAT types */
     long BPB_FN_DECL(get_next_cluster, long);
-    long BPB_FN_DECL(find_free_cluster, long);
     int  BPB_FN_DECL(update_fat_entry, unsigned long, unsigned long);
     void BPB_FN_DECL(fat_recalc_free_internal);
 #endif /* HAVE_FAT16SUPPORT */
@@ -1175,12 +1172,27 @@ void fat_disk_written(IF_MD(int drive,) sector_t start, int count)
     }
 }
 
+/* For the search for a free cluster, the FAT's sectors from nr on, to its
+   part's end, that the part's count says have none free, 0 for none known:
+   on the cache's lock, as the parts' moves are made */
+static unsigned long parts_full_from(const struct bpb *fat_bpb,
+                                     unsigned long nr)
+{
+    if (parts.bpb != fat_bpb || nr >= parts.end)
+        return 0;
+    const unsigned long p = nr >> parts.shift;
+    if (part_stale(p) || parts.free[p])
+        return 0;
+    return MIN((p + 1) << parts.shift, parts.end) - nr;
+}
+
 #define recount_moved(_bpb, sector, by) parts_moved((_bpb), (sector), (by))
 #define recount_end(_bpb) \
     ({ if (recount.bpb == (_bpb)) recount.bpb = NULL; })
 #define recount_unmounting(_bpb)        parts_unmounting(_bpb)
 #define recount_mounted(_bpb)           parts_mounted(_bpb)
 #else
+#define parts_full_from(_bpb, nr)       ((void)(_bpb), (void)(nr), 0ul)
 #define recount_moved(_bpb, sector, by) ((void)0)
 #define recount_end(_bpb)               ((void)0)
 #define recount_unmounting(_bpb)        ((void)0)
@@ -1230,43 +1242,18 @@ static long get_next_cluster16(struct bpb *fat_bpb, long startcluster)
     return next;
 }
 
-static long find_free_cluster16(struct bpb *fat_bpb, long startcluster)
+/* the first free entry of a FAT16 sector, as sector_free32() */
+static unsigned long sector_free16(const struct bpb *fat_bpb,
+                                   const uint16_t *sec, unsigned long first,
+                                   unsigned long offset, unsigned long per)
 {
-    unsigned long entry = startcluster;
-    unsigned long sector = entry / CLUSTERS_PER_FAT16_SECTOR;
-    unsigned long offset = entry % CLUSTERS_PER_FAT16_SECTOR;
-
-    for (unsigned long i = 0; i < fat_bpb->fatsize; i++)
+    for (unsigned long n = 0, k = offset; n < per;
+         n++, k = k + 1 == per ? 0 : k + 1)
     {
-        unsigned long nr = (i + sector) % fat_bpb->fatsize;
-        uint16_t *sec = cache_sector(fat_bpb, nr + fat_bpb->fatrgnstart);
-        if (!sec)
-            return -1;
-
-        for (unsigned long j = 0; j < CLUSTERS_PER_FAT16_SECTOR; j++)
-        {
-            unsigned long k = (j + offset) % CLUSTERS_PER_FAT16_SECTOR;
-
-            if (letoh16(sec[k]) == 0x0000)
-            {
-                unsigned long c = nr * CLUSTERS_PER_FAT16_SECTOR + k;
-                 /* Ignore the reserved clusters 0 & 1, and also
-                    cluster numbers out of bounds */
-                if (c < 2 || c > fat_bpb->dataclusters + 1)
-                    continue;
-
-                DEBUGF("%s(%lx) == %lx\n", __func__, startcluster, c);
-
-                fat_bpb->fsinfo.nextfree = c;
-                return c;
-            }
-        }
-
-        offset = 0;
+        if (!sec[k] && first + k >= 2 && first + k <= fat_bpb->dataclusters + 1)
+            return first + k;
     }
-
-    DEBUGF("%s(%lx) == 0\n", __func__, startcluster);
-    return 0; /* 0 is an illegal cluster number */
+    return 0;
 }
 
 static int update_fat_entry16(struct bpb *fat_bpb, unsigned long entry,
@@ -1425,42 +1412,141 @@ static long get_next_cluster32(struct bpb *fat_bpb, long startcluster)
     return next;
 }
 
-static long find_free_cluster32(struct bpb *fat_bpb, long startcluster)
+/* The first free entry of a FAT32 sector, its entry first's cluster, of
+   per entries: from offset on, then from its first up to offset. The
+   cluster, one of the volume's, or 0 for none. Stepped, not divided: the
+   iPods' ARM cores have no divide instruction, and per isn't a constant
+   where the sector size varies. */
+static unsigned long sector_free32(const struct bpb *fat_bpb,
+                                   const uint32_t *sec, unsigned long first,
+                                   unsigned long offset, unsigned long per)
 {
-    unsigned long entry = startcluster;
-    unsigned long sector = entry / CLUSTERS_PER_FAT_SECTOR;
-    unsigned long offset = entry % CLUSTERS_PER_FAT_SECTOR;
-
-    for (unsigned long i = 0; i < fat_bpb->fatsize; i++)
+    for (unsigned long n = 0, k = offset; n < per;
+         n++, k = k + 1 == per ? 0 : k + 1)
     {
-        unsigned long nr = (i + sector) % fat_bpb->fatsize;
-        uint32_t *sec = cache_sector(fat_bpb, nr + fat_bpb->fatrgnstart);
-        if (!sec)
-            return -1;
+        if (!(letoh32(sec[k]) & 0x0fffffff) && first + k >= 2
+            && first + k <= fat_bpb->dataclusters + 1)
+            return first + k;
+    }
+    return 0;
+}
 
-        for (unsigned long j = 0; j < CLUSTERS_PER_FAT_SECTOR; j++)
+/* The search for a free cluster: the FAT's sectors from start's on, around
+   to it again, past those a counted part says are taken (parts_full_from()).
+   After FAT_SEARCH_RUN sectors read in a row with none free, one in
+   FAT_SEARCH_RUN is read; from one with a free entry the search goes back
+   over those passed, so that from a run of taken clusters into free ones it
+   finds the cluster a read of every sector would. If it finds none and
+   passed some, it reads every sector from start again: the volume is called
+   full only as before. Every FAT_SEARCH_YIELD sectors it gives the CPU up,
+   whatever its thread's hold and the cache's hits: a long search holds the
+   cache's lock and the file system's, which a thread may yield under, and
+   lets the others run at a bound of its own. A bootloader only reads files:
+   its search, never run, is the plain read of every sector. */
+#define FAT_SEARCH_RUN    64
+#define FAT_SEARCH_YIELD  32
+#ifdef BOOTLOADER
+#define FAT_SEARCH_PLAIN  1
+#else
+#define FAT_SEARCH_PLAIN  0
+#endif
+
+static long find_free_cluster(struct bpb *fat_bpb, unsigned long start)
+{
+#ifdef HAVE_FAT16SUPPORT
+    const bool fat16 = fat_bpb->is_fat16;
+    const unsigned long per = fat16 ? CLUSTERS_PER_FAT16_SECTOR
+                                    : CLUSTERS_PER_FAT_SECTOR;
+#else
+    const unsigned long per = CLUSTERS_PER_FAT_SECTOR;
+#endif
+    /* up to the last cluster's, not the FAT's spare ones after it, as the
+       parts count; the plain search reads them all, as before */
+    const unsigned long sectors = FAT_SEARCH_PLAIN ? fat_bpb->fatsize :
+        MIN(fat_bpb->fatsize, (fat_bpb->dataclusters + 1) / per + 1);
+    /* no hint (0xffffffff), or one that isn't a cluster of the volume, as
+       FAT32's specification says to check: from the first, cluster 2 */
+    if (start < 2 || start > fat_bpb->dataclusters + 1)
+        start = 2;
+    unsigned long first = start / per, first_offset = start % per;
+    if (first >= sectors) /* a FAT shorter than the volume's clusters */
+    {
+        first = 0;
+        first_offset = 2;
+    }
+    unsigned int until_yield = FAT_SEARCH_YIELD;
+
+    for (int pass = 0; pass < 2; pass++)
+    {
+        unsigned long nr = first;
+        unsigned long offset = first_offset;
+        unsigned long run = 0;      /* sectors read in a row, none free */
+        unsigned long passed = 0;   /* since the last read */
+        bool every = true;          /* sector read */
+
+        for (unsigned long left = sectors; left; )
         {
-            unsigned long k = (j + offset) % CLUSTERS_PER_FAT_SECTOR;
-
-            if (!(letoh32(sec[k]) & 0x0fffffff))
+            unsigned long step = pass ? 0 : parts_full_from(fat_bpb, nr);
+            if (step)
             {
-                unsigned long c = nr * CLUSTERS_PER_FAT_SECTOR + k;
-                 /* Ignore the reserved clusters 0 & 1, and also
-                    cluster numbers out of bounds */
-                if (c < 2 || c > fat_bpb->dataclusters + 1)
-                    continue;
-
-                DEBUGF("%s(%lx) == %lx\n", __func__, startcluster, c);
-
-                fat_bpb->fsinfo.nextfree = c;
-                return c;
+                step = MIN(step, left);
+                passed = 0;
+                every = false;
             }
+            else if (!FAT_SEARCH_PLAIN && !pass && run >= FAT_SEARCH_RUN
+                     && passed < FAT_SEARCH_RUN - 1)
+            {
+                step = 1;
+                passed++;
+                every = false;
+            }
+            else
+            {
+                const void *sec = cache_sector(fat_bpb,
+                                               nr + fat_bpb->fatrgnstart);
+                if (!sec)
+                    return -1;
+#ifdef HAVE_FAT16SUPPORT
+                const unsigned long c = fat16 ?
+                    sector_free16(fat_bpb, sec, nr * per, offset, per) :
+                    sector_free32(fat_bpb, sec, nr * per, offset, per);
+#else
+                const unsigned long c =
+                    sector_free32(fat_bpb, sec, nr * per, offset, per);
+#endif
+                if (!FAT_SEARCH_PLAIN && !--until_yield)
+                {
+                    until_yield = FAT_SEARCH_YIELD;
+                    yield();
+                }
+                if (c && !passed)
+                {
+                    fat_bpb->fsinfo.nextfree = c;
+                    return c;
+                }
+                if (c)
+                {
+                    /* back to the first passed, to read them in order */
+                    nr = nr >= passed ? nr - passed : nr + sectors - passed;
+                    left += passed;
+                    run = passed = 0;
+                    continue;
+                }
+                step = 1;
+                run++;
+                passed = 0;
+            }
+            offset = 0;
+            nr += step;
+            if (nr >= sectors)
+                nr -= sectors;
+            left -= step;
         }
 
-        offset = 0;
+        if (every)
+            break;
     }
 
-    DEBUGF("%s(%lx) == 0\n", __func__, startcluster);
     return 0; /* 0 is an illegal cluster number */
 }
 
@@ -1752,14 +1838,12 @@ static int fat_mount_internal(struct bpb *fat_bpb)
     if (fat_bpb->is_fat16)
     {
         BPB_FN_SET16(fat_bpb, get_next_cluster);
-        BPB_FN_SET16(fat_bpb, find_free_cluster);
         BPB_FN_SET16(fat_bpb, update_fat_entry);
         BPB_FN_SET16(fat_bpb, fat_recalc_free_internal);
     }
     else
     {
         BPB_FN_SET32(fat_bpb, get_next_cluster);
-        BPB_FN_SET32(fat_bpb, find_free_cluster);
         BPB_FN_SET32(fat_bpb, update_fat_entry);
         BPB_FN_SET32(fat_bpb, fat_recalc_free_internal);
     }
@@ -1823,8 +1907,8 @@ static long find_write_cluster(struct bpb *fat_bpb, long oldcluster)
     if (fat_bpb->full)
         return 0;
 
-    long findstart = oldcluster > 0 ?
-        oldcluster + 1 : (long)fat_bpb->fsinfo.nextfree;
+    const unsigned long findstart = oldcluster > 0 ?
+        (unsigned long)oldcluster + 1 : fat_bpb->fsinfo.nextfree;
 
     long cluster = find_free_cluster(fat_bpb, findstart);
 
