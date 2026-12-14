@@ -37,48 +37,82 @@
 #include "piezo.h"
 #include "sleep32.h"
 
-/* The frame around sleep32-as-video.S: what must be so before it, the wakes
-   armed, the PMU's alarm set and put off again, the timers stopped and
-   started again, the RTC's seconds. */
+/* The frame around sleep32-as-pp502x.S, on the iPod Video and the iPod
+   photo: what must be so before it, the wakes armed, the PMU's alarm set and
+   put off again, the timers stopped and started again, the RTC's seconds.
+   The two differ only in the pins below; the wheel, Hold, the headphones and
+   the PMU are on the same pins of both, as Apple's firmwares arm them
+   asleep. */
 
 struct sleep32_io
 {
     unsigned long cpsr; /* the caller's, kept outside SDRAM */
 };
 
-/* the offset sleep32-as-video.S uses */
+/* the offset sleep32-as-pp502x.S uses */
 _Static_assert(offsetof(struct sleep32_io, cpsr) == 0, "IO_CPSR");
 
 /* in IRAM: the routine writes it with SDRAM in self-refresh */
 static struct sleep32_io io IBSS_ATTR;
 
-/* sleep32-as-video.S: 0 slept, 1 not at 24 MHz without the PLL, 2 SDRAM
+/* sleep32-as-pp502x.S: 0 slept, 1 not at 24 MHz without the PLL, 2 SDRAM
    didn't acknowledge self-refresh */
 int sleep32_iram(struct sleep32_io *io);
 
 #define HOLD_PIN   0x20 /* GPIOA, high with Hold off (button_hold()) */
 #define PMU_PIN    0x40 /* GPIOA, the PCF50605's INT, low while an event
                            unmasked in INT1M-INT3M waits in INT1-INT3, which
-                           their read clears; GPIOF 0x04 is the same line */
+                           their read clears; on the Video GPIOF 0x04 is the
+                           same line */
 #define JACK_PIN   0x80 /* GPIOA, high with headphones in */
 #define WHEEL_PINS 0x60 /* GPIOB, the wheel's controller's two lines to its
                            receiver, in their function (not GPIO): high
                            between its packets, low with Hold on, the
                            controller off */
-#define DOCK_PIN   0x08 /* GPIOL, low with a charger on the dock connector
+#if defined(IPOD_VIDEO)
+#define DOCK_PORT  GPIOL
+#define DOCK_PIN   0x08 /* low with a charger on the dock connector
                            (power_input_status()) */
-#define USB_PIN    0x10 /* GPIOL, USB's detect: armed by its driver
+#define USB_PORT   GPIOL
+#define USB_PIN    0x10 /* USB's detect: armed by its driver
                            (usb-fw-pp502x.c), and served by it */
 #define BCM_POWER  0x4000 /* GPO32: the LCD's controller powered
                              (lcd-video.c) */
-/* the wheel's receiver (button-clickwheel.c) */
-#define OPTO_CTL  (*(volatile unsigned long *)0x7000c100)
-#define OPTO_STAT (*(volatile unsigned long *)0x7000c104)
-#define OPTO_RX_READY 0x04000000
+/* the screen in use: its controller powered */
+#define SCREEN_ON() (lcd_active() || (GPO32_VAL & BCM_POWER))
 /* the GPIO groups' interrupts this turns on and off again: GPIO2's (ports
    I-L) is on for USB's detect (usb-fw-pp502x.c), and irq_handler() serves
    no GPIO0 or GPIO1 interrupt on this target, so theirs are off */
 #define HI_INT_OURS (GPIO_HI_INT_MASK(GPIOA) | GPIO_HI_INT_MASK(GPIOE))
+#elif defined(IPOD_COLOR)
+#define DOCK_PORT  GPIOC
+#define DOCK_PIN   0x04 /* low with FireWire's power, a charger's on the dock
+                           connector (power_input_status()) */
+#define FW_PORT    GPIOC
+#define FW_PIN     0x02 /* FireWire's detect: armed by its driver
+                           (usb-fw-pp502x.c), and served by it */
+#define USB_PORT   GPIOD
+#define USB_PIN    0x08 /* USB's detect: armed by its driver, and served by
+                           it */
+#define REMOTE_PORT GPIOC
+#define REMOTE_PIN 0x08 /* the remote connector's serial line, as
+                           uart-pp.c has it (SER0's), which Apple's firmware
+                           arms asleep: with SER0's clock gated there, a
+                           remote's packet wakes it by this pin */
+/* the screen in use: the panel on. lcd_type 0's is off asleep (lcd_sleep());
+   the other types' stay on, and so keep this state out */
+#define SCREEN_ON() lcd_active()
+/* GPIO0's (ports A-D) is on for USB's and FireWire's detects
+   (usb-fw-pp502x.c), and irq_handler() serves only theirs there: the pins
+   here are all GPIO0's, which this leaves on */
+#define HI_INT_OURS 0
+#else
+#error the pins of this iPod
+#endif
+/* the wheel's receiver (button-clickwheel.c) */
+#define OPTO_CTL  (*(volatile unsigned long *)0x7000c100)
+#define OPTO_STAT (*(volatile unsigned long *)0x7000c104)
+#define OPTO_RX_READY 0x04000000
 
 /* an accessory on the dock connector, as the iAP's detect has it */
 #define ACCESSORY_ADC_MAX 10
@@ -103,7 +137,7 @@ static int sleep32_why(bool hold)
         return SLEEP32_WHY_POWER;
     if (ide_powered())
         return SLEEP32_WHY_DISK;
-    if (lcd_active() || (GPO32_VAL & BCM_POWER))
+    if (SCREEN_ON())
         return SLEEP32_WHY_SCREEN;
     if (pcm_is_playing() || pcm_is_recording() || !dac_in_standby())
         return SLEEP32_WHY_SOUND;
@@ -229,8 +263,8 @@ int sleep32_sleep(struct sleep32 *s)
     s->why = sleep32_why(hold);
     if (s->why != SLEEP32_WHY_NONE)
         return s->status;
-    /* asleep, its SER0 clock gated, a remote's or a dock's Play wouldn't
-       wake it */
+    /* asleep, the serial ports' clocks gated, a remote's or a dock's Play
+       on the dock connector wouldn't wake it */
     if (adc_scan(ADC_ACCESSORY) < ACCESSORY_ADC_MAX)
     {
         s->why = SLEEP32_WHY_ACCESSORY;
@@ -287,30 +321,43 @@ int sleep32_sleep(struct sleep32 *s)
     /* Each pin armed at the level a change gives, or the PMU's line at its
        low: a change between the reading and the wait wakes it at once. The
        wheel's lines only with its controller on (Hold off), at their low as
-       a packet begins, as Apple's firmware arms its line B6 */
+       a packet begins, as Apple's firmware arms its line B6. The remote
+       connector's line, where there is one, at the level a change gives:
+       high idle with a remote in */
     const unsigned long gpioa_mask = HOLD_PIN | JACK_PIN | PMU_PIN;
     const unsigned long gpioa_was =
         gpio_arm(GPIOA, gpioa_mask, ~GPIOA_INPUT_VAL & (HOLD_PIN | JACK_PIN));
     const bool wheel = (DEV_EN & DEV_OPTO) != 0;
     const unsigned long wheel_was =
         wheel ? gpio_arm(GPIOB, WHEEL_PINS, ~GPIOB_INPUT_VAL & WHEEL_PINS) : 0;
-    const unsigned long dock_was = gpio_arm(GPIOL, DOCK_PIN, 0);
+    const unsigned long dock_was = gpio_arm(DOCK_PORT, DOCK_PIN, 0);
+#ifdef REMOTE_PIN
+    const unsigned long remote_was =
+        gpio_arm(REMOTE_PORT, REMOTE_PIN,
+                 ~GPIO_INPUT_VAL(REMOTE_PORT) & REMOTE_PIN);
+#endif
     const unsigned long hi_added =
         (GPIO_HI_INT_MASK(GPIOA) | GPIO_HI_INT_MASK(GPIOB)
-         | GPIO_HI_INT_MASK(GPIOL)) & HI_INT_OURS;
-    CPU_HI_INT_EN = hi_added;
+         | GPIO_HI_INT_MASK(DOCK_PORT)) & HI_INT_OURS;
+    if (hi_added)
+        CPU_HI_INT_EN = hi_added;
 
     memset(&io, 0, sizeof(io));
     const int rc = sleep32_iram(&io);
 
     /* what woke it, as it was set: USB's detect is its driver's, served
-       once interrupts are on */
-    const unsigned long usb = GPIOL_INT_STAT & GPIOL_INT_EN & USB_PIN;
+       once interrupts are on, as FireWire's is */
+    const unsigned long usb =
+        GPIO_INT_STAT(USB_PORT) & GPIO_INT_EN(USB_PORT) & USB_PIN;
+#ifdef FW_PIN
+    const unsigned long fw =
+        GPIO_INT_STAT(FW_PORT) & GPIO_INT_EN(FW_PORT) & FW_PIN;
+#endif
     /* the wheel's receiver reset, as Apple's firmware resets it after its
-       wake (its 0x27ea44) and ipod_4g_button_read() after a bad packet:
-       without its clock asleep it may hold part of one. Not with a packet
-       waiting, which its interrupt reads; never with its clock off (Hold),
-       when Rockbox never reads it */
+       wake (the 5.5G's 0x27ea44) and ipod_4g_button_read() after a bad
+       packet: without its clock asleep it may hold part of one. Not with a
+       packet waiting, which its interrupt reads; never with its clock off
+       (Hold), when Rockbox never reads it */
     if ((DEV_EN & DEV_OPTO) && !(OPTO_STAT & OPTO_RX_READY))
     {
         OPTO_CTL &= ~0x60000000;
@@ -321,7 +368,11 @@ int sleep32_sleep(struct sleep32 *s)
     const unsigned long gpioa_int = gpio_disarm(GPIOA, gpioa_mask, gpioa_was);
     const unsigned long wheel_int =
         wheel ? gpio_disarm(GPIOB, WHEEL_PINS, wheel_was) : 0;
-    const unsigned long dock_int = gpio_disarm(GPIOL, DOCK_PIN, dock_was);
+    const unsigned long dock_int = gpio_disarm(DOCK_PORT, DOCK_PIN, dock_was);
+#ifdef REMOTE_PIN
+    const unsigned long remote_int =
+        gpio_disarm(REMOTE_PORT, REMOTE_PIN, remote_was);
+#endif
     if (hi_added)
         CPU_HI_INT_DIS = hi_added;
     /* the wheel's lines go low as Hold switching on turns its controller
@@ -362,6 +413,15 @@ int sleep32_sleep(struct sleep32 *s)
             s->woke |= SLEEP32_BY_USB;
         if (dock_int)
             s->woke |= SLEEP32_BY_DOCK;
+#ifdef FW_PIN
+        if (fw)
+            s->woke |= SLEEP32_BY_DOCK;
+#endif
+#ifdef REMOTE_PIN
+        /* its packets, from the next, are the remote's use */
+        if (remote_int)
+            s->woke |= SLEEP32_BY_OTHER;
+#endif
         if (gpioa_int & PMU_PIN)
         {
             /* the events unmasked: the masked ones are set in INT1-INT3 too,

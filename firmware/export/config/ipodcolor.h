@@ -123,7 +123,8 @@
 #define SLEEP_CURRENT_UA 19300
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, kept in memory until USB, a power-off or the next
-   sleep's start writes it: the measurement SLEEP_CURRENT_UA was checked by
+   sleep's start writes it: the measurement SLEEP_CURRENT_UA was checked by;
+   with HAVE_SLEEP_32KHZ its time at 32 kHz and what woke it there too
    (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #ifndef SIMULATOR
@@ -131,6 +132,12 @@
    core, while the iPod sleeps and no PCM plays, as the iPod Video's codec
    (wm8975.c, dac_standby.h) */
 #define HAVE_DAC_STANDBY
+/* Asleep with all done, the PP5020 stops on its 32 kHz clock with SDRAM in
+   self-refresh, as Apple's firmware sleeps, until a use, Hold, the
+   headphones, USB, FireWire, a charger, a remote or the PMU's alarm wakes
+   it, as on the iPod Video; only with the panel off asleep, lcd_type 0's
+   (sleep32.h, powermgmt.c) */
+#define HAVE_SLEEP_32KHZ
 #endif
 #endif
 

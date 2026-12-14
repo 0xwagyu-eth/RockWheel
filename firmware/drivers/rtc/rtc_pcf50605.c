@@ -67,7 +67,7 @@ void rtc_init(void)
 void rtc_init(void)
 {
 #ifdef HAVE_SLEEP_32KHZ
-    /* and the sleep's own, set for a date (sleep32-video.c), left on by a
+    /* and the sleep's own, set for a date (sleep32-ipod.c), left on by a
        reset or a crash while it slept: off whatever is there */
     pcf50605_write(0x17, 0x99);
 #else

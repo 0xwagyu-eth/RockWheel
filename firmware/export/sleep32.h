@@ -25,18 +25,19 @@
 #include <time.h>
 
 /* The sleep at 32 kHz, as Apple's firmware sleeps, until an interrupt: the
-   PP5022's (sleep32-video.c) stops the CPU on the 32 kHz clock with the
-   24 MHz oscillator off, the COP parked, SDRAM in self-refresh and most
-   device clocks gated; the S5L8702's (sleep32-6g.c) the same on the PMU's
-   32 kHz clock, its PLLs and 12 MHz crystal off, its codec powered down.
-   The tick and the microsecond timer stop meanwhile: current_tick doesn't
-   count that time, the RTC's seconds tell it. What wakes it: Hold either
-   way, the headphones in or out, USB, a charger on the dock connector, the
-   wheel with Hold off (the PP: its controller's lines, a touch or a press;
-   the S5L8702: a press, by the PMU's line), and the PMU's interrupt line:
-   its alarm, armed for each sleep only and put off again at each wake, or
-   another of its events that Apple's firmware left unmasked (the
-   S5L8702's: those Rockbox serves). */
+   PP502x's on the iPod Video and the iPod photo (sleep32-ipod.c) stops the
+   CPU on the 32 kHz clock with the 24 MHz oscillator off, the COP parked,
+   SDRAM in self-refresh and most device clocks gated; the S5L8702's
+   (sleep32-6g.c) the same on the PMU's 32 kHz clock, its PLLs and 12 MHz
+   crystal off, its codec powered down. The tick and the microsecond timer
+   stop meanwhile: current_tick doesn't count that time, the RTC's seconds
+   tell it. What wakes it: Hold either way, the headphones in or out, USB, a
+   charger on the dock connector, on the photo FireWire and a remote on its
+   remote connector too, the wheel with Hold off (the PP: its controller's
+   lines, a touch or a press; the S5L8702: a press, by the PMU's line), and
+   the PMU's interrupt line: its alarm, armed for each sleep only and put
+   off again at each wake, or another of its events that Apple's firmware
+   left unmasked (the S5L8702's: those Rockbox serves). */
 
 enum sleep32_status
 {
@@ -62,7 +63,8 @@ enum sleep32_why
     SLEEP32_WHY_DISK,      /* the disk powered */
     SLEEP32_WHY_SCREEN,    /* the LCD's controller (the Video's BCM) or
                               the LCD powered: asleep, it goes off as the
-                              light's fade ends (backlight.c) */
+                              light's fade ends (backlight.c); the photo's
+                              panel on */
     SLEEP32_WHY_SOUND,     /* PCM, or the codec out of standby */
     SLEEP32_WHY_HOLD,      /* a change of Hold the tick hasn't taken yet */
     SLEEP32_WHY_TIMER,     /* the user timer (pfn_timer) in use: nothing
@@ -95,11 +97,13 @@ enum sleep32_why
 #define SLEEP32_BY_JACK  0x04 /* the headphones (the S5L8702: or the inline
                                  remote's line) */
 #define SLEEP32_BY_USB   0x08
-#define SLEEP32_BY_DOCK  0x10 /* a charger on the dock connector */
+#define SLEEP32_BY_DOCK  0x10 /* a charger on the dock connector, or on the
+                                 photo FireWire */
 #define SLEEP32_BY_ALARM 0x20 /* the PMU's alarm */
 #define SLEEP32_BY_PMU   0x40 /* another of the PMU's events (the S5L8702:
                                  an accessory's) */
-#define SLEEP32_BY_OTHER 0x80 /* none of those seen */
+#define SLEEP32_BY_OTHER 0x80 /* none of those seen, or on the photo its
+                                 remote connector's line */
 #define SLEEP32_BY_COUNT 8
 
 /* A wake by the wheel: how the press that woke it was found

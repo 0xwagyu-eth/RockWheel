@@ -37,7 +37,7 @@
 #include "cs42l55.h"
 #include "sleep32.h"
 
-/* The frame around sleep32-as-6g.S, as sleep32-video.c is the PP5022's:
+/* The frame around sleep32-as-6g.S, as sleep32-ipod.c is the PP502x's:
    what must be so before it, the codec put down and up again, the wakes
    armed, the PMU's alarm set and put off again, the PMU's events read and
    served, the wheel's receiver set up again, the RTC's seconds. */

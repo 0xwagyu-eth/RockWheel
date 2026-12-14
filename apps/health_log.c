@@ -1020,7 +1020,13 @@ static inline int battery_boot_line(char *line, size_t size)
 /* by SLEEP32_BY_'s bits, and by enum sleep32_why */
 static const char *const sleep32_wakes[] =
     { "the wheel", "Hold", SLEEP32_JACK_TEXT, "USB", "the dock",
-      "the alarm", "the PMU", "nothing seen" };
+      "the alarm", "the PMU",
+#ifdef IPOD_COLOR
+      "the remote or nothing seen"
+#else
+      "nothing seen"
+#endif
+    };
 static const char *const sleep32_whys[] =
     { "", "the clock", "a power input", "the disk", "the LCD's controller on",
       "sound", "Hold changing", "a timer", "the clicker",

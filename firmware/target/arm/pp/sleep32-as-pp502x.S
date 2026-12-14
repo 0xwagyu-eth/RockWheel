@@ -16,12 +16,15 @@
  *
  ****************************************************************************/
 
-/* The PP5022's sleep at 32 kHz, after Apple's own (the iPod Video 5.5G's
- * firmware 1.3, its IRAM routine at 0x4000045c): the data cache written
- * back, the COP parked, SDRAM in self-refresh, the device clocks gated to
- * Apple's set, the CPU on the 32 kHz clock with the 24 MHz oscillator off
- * (Apple's PLL_CONTROL) until an interrupt, then all of it back in the
- * reverse order. From 24 MHz with the PLL off only (the sleep's clock).
+/* The PP502x's sleep at 32 kHz, after Apple's own: the iPod Video 5.5G's
+ * firmware 1.3, its IRAM routine at 0x4000045c, on the PP5022, and the iPod
+ * photo's firmware 1.2.1, its IRAM routine at 0x400004c8, on the PP5020.
+ * The two are the same, register for register, but for the wait after
+ * self-refresh ends (SR_EXIT_WAIT). The data cache written back, the COP
+ * parked, SDRAM in self-refresh, the device clocks gated to Apple's set,
+ * the CPU on the 32 kHz clock with the 24 MHz oscillator off (Apple's
+ * PLL_CONTROL) until an interrupt, then all of it back in the reverse
+ * order. From 24 MHz with the PLL off only (the sleep's clock).
  *
  * Between the self-refresh's request and its end nothing here touches SDRAM:
  * the code and its literals are in IRAM, the stack isn't used, and
@@ -32,7 +35,7 @@
  * SDRAM unusable, and the iPod restarts, as system_reboot() does.
  *
  * int sleep32_iram(struct sleep32_io *io): 0 slept and woke, 1 not at 24 MHz
- * without the PLL, 2 self-refresh not acknowledged. sleep32-video.c has the
+ * without the PLL, 2 self-refresh not acknowledged. sleep32-ipod.c has the
  * struct; the offsets below are checked there. */
 
 #include "config.h"
@@ -42,8 +45,15 @@
 #define IO_CPSR          0   /* the caller's, kept */
 
 #define SR_POLLS        0x10000 /* tens of ms at 24 MHz */
-#define DEV_EN_ASLEEP   0xc0010108 /* Apple's DEV_EN asleep (OSOS 1.3): the
-                                      clocks kept, of those on */
+#define DEV_EN_ASLEEP   0xc0010108 /* Apple's DEV_EN asleep (both firmwares):
+                                      the clocks kept, of those on */
+/* CPU_CTL's wait once SDRAM has left self-refresh, before anything reads it:
+   11 ms in the 5.5G's routine, 244 cycles at 24 MHz (10 us) in the photo's */
+#if CONFIG_CPU == PP5020
+#define SR_EXIT_WAIT    0x480000f3
+#else
+#define SR_EXIT_WAIT    0x4100000a
+#endif
 
     .section .icode, "ax", %progbits
     .align  2
@@ -176,7 +186,7 @@ sleep32_iram:
     bne     1b
     b       .Lsr_stuck
 2:
-    ldr     r12, =0x4100000a        @ 11 ms
+    ldr     r12, =SR_EXIT_WAIT      @ 11 ms, or the photo's 10 us
     str     r12, [r2]
     nop
     str     r7, [r1, #0x20]         @ CLOCK_SOURCE again, as Apple's
@@ -205,7 +215,7 @@ sleep32_iram:
     bne     1b
     b       .Lsr_stuck
 2:
-    ldr     r12, =0x4100000a        @ 11 ms, as after a self-refresh
+    ldr     r12, =0x4100000a        @ 11 ms, the 5.5G's after a self-refresh
     str     r12, [r2]
     nop
     str     r10, [r2, #4]           @ the COP as it was

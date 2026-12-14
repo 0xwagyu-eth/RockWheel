@@ -1483,11 +1483,12 @@ target/arm/ipod/video/lcd-video.c
 #ifndef BOOTLOADER
 target/arm/ipod/video/battery-video.c
 #endif /* BOOTLOADER */
-#ifdef HAVE_SLEEP_32KHZ
-target/arm/ipod/video/sleep32-as-video.S
-target/arm/ipod/video/sleep32-video.c
-#endif
 #endif /* IPOD_VIDEO */
+
+#if defined(HAVE_SLEEP_32KHZ) && (defined(IPOD_VIDEO) || defined(IPOD_COLOR))
+target/arm/pp/sleep32-as-pp502x.S
+target/arm/ipod/sleep32-ipod.c
+#endif
 
 #ifdef IPOD_3G
 target/arm/ipod/3g/backlight-3g.c
