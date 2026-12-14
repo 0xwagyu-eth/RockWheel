@@ -821,9 +821,22 @@ def stops_at(n, table):
     return np.stack([np.interp(t, ts, cs[:, i]) for i in range(3)], -1)
 
 
-def big_battery(img, sign, shade=SHADOW['colour']):
+# the body empty, as the charging screen shows past the level (our own): the green's gloss in a cool grey
+# glass, its rows' luma spread from 0x38 to 0xe8
+BIG_EMPTY_RANGE = (0x38, 0xe8)
+BIG_EMPTY_TINT = (0.96, 0.98, 1.04)
+
+
+def big_empty_rows(h):
+    luma = stops(h, BIG_GREEN) @ np.array([0.30, 0.59, 0.11])
+    lo, hi = BIG_EMPTY_RANGE
+    g = lo + (hi - lo) * (luma - luma.min()) / (luma.max() - luma.min())
+    return np.clip(np.stack([g * t for t in BIG_EMPTY_TINT], -1), 0, 255)
+
+
+def big_battery(img, sign, shade=SHADOW['colour'], empty=False):
     """the battery on img (240 x 320 x 3), with sign 'bolt', 'plug' or None; its shadow of shade (the dark
-    look's, black)"""
+    look's, black); empty, its body grey (big_empty_rows())"""
     x0, y0, w, h = BIG
     tx, ty, tw, th = TERM_BOX
     # the shadow: the silhouette, moved and blurred
@@ -839,7 +852,7 @@ def big_battery(img, sign, shade=SHADOW['colour']):
     over(img, 0, 0, shade, sh * SHADOW['opacity'])
     # the body
     body = mask(w, h, lambda d, k: d.rounded_rectangle([0, 0, w * k - 1, h * k - 1], radius=6 * k, fill=255))
-    col = stops(h, BIG_GREEN)[:, None, :].repeat(w, 1)
+    col = (big_empty_rows(h) if empty else stops(h, BIG_GREEN))[:, None, :].repeat(w, 1)
     for i, f in enumerate(BIG_EDGE):
         col[:, i] *= f; col[:, w - 1 - i] *= f
     over(img, x0, y0, col, body)

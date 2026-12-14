@@ -58,10 +58,13 @@ void classic5g_bar_pct(int level, int font);
 void classic5g_car_frame(const char *name, int name_font);
 
 /* The charging screen: the title bar with title alone, the big battery
-   with the bolt while charging or the plug once charged, words under it or
-   NULL */
-void classic5g_charge_draw(const char *title, int title_font, bool charging,
+   green to the level (0..100) with the bolt while charging, or whole with
+   the plug once charged, words under it or NULL */
+void classic5g_charge_draw(const char *title, int title_font, bool charging, int level,
                            const char *words, int words_font);
+/* that battery charging again at another level, in the look it was drawn
+   in; the display's rectangle updated */
+void classic5g_charge_battery(int level);
 
 /* The title bar alone over rows 0-23, as the theme's skin draws it: the
    play or pause glyph, title in its middle, fitted, and the battery; in

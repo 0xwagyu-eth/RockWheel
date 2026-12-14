@@ -73,6 +73,7 @@
 #include "health_log.h"
 #ifdef HAVE_USB_ASK
 #include "charge_glyphs.h"
+#include "backlight.h"
 #include "root_menu.h"
 #include "list.h"
 #include "menu.h"
@@ -2122,6 +2123,7 @@ static void ipod_usb_draw(struct screen *screen, struct viewport *parent)
 {
     struct viewport *last_vp = screen->set_viewport(parent);
     sign_library = false; /* no arrows of Updating Library's turned over it */
+    sign_shown.text = sign_shown.body = NULL;
 
     ipod_usb_parent = parent;
     ipod_usb_ejected = ipod_usb_ejected_now();
@@ -2543,13 +2545,20 @@ void gui_usb_screen_theme_draw(void)
    big battery in the middle, a bolt while charging or a plug once charged,
    and no words but Charge Only's line. Shown after an eject the cable still
    in, in Charge Only, and after Ask Every Time's question answered Charge
-   Only, or not at all. Classic's in the iPod classic's form, its green to
-   the battery's level (classic_power.c); Classic (5G)'s a stock 5G's own,
-   its glossy green whole (classic5g_power.c); the other themes' as a stock
-   5G's (mockup sheet 3 v2, "3S"), green whole and flat in their own
-   colours, in their USB screen's frame. Any button, or the cable out, goes
-   to the main menu. */
+   Only, or not at all. Classic's in the iPod classic's form
+   (classic_power.c); Classic (5G)'s a stock 5G's own, glossy
+   (classic5g_power.c); the other themes' as a stock 5G's (mockup sheet 3
+   v2, "3S"), flat in their own colours, in their USB screen's frame.
+   Charging, the charge fills the battery to the level, in the steps below;
+   charged, whole. Any button, or the cable out, goes to the main menu. */
 #define CHARGE_TERMINAL_Y ((CHARGE_BODY_H - CHARGE_TERMINAL_H + 3) / 2)
+/* The steps: from the level, 10 % more each CHARGE_STEP up to full, full
+   held a step, then from the level read again: the battery's rectangle
+   alone, drawn while the panel is awake and the backlight not timed out */
+#define CHARGE_STEP (HZ / 2)
+/* a change of charging_state() shown once held this long: the charger's
+   pin may toggle as a charge ends */
+#define CHARGE_STATE_HOLD (10 * HZ)
 
 static unsigned int charge_shown;  /* usb_charge_host()'s number shown last */
 static bool charge_up;             /* the question or its screen up */
@@ -2557,61 +2566,131 @@ static int charge_words;           /* the line under the battery, -1 none */
 static bool charge_charging;       /* as drawn: a bolt, or a plug */
 static bool charge_low;            /* Classic's, Classic (5G)'s: below the
                                       disk's safe level */
-static int charge_fill;            /* Classic's: its green's end */
+static int charge_base, charge_step; /* the level the steps start from, and
+                                        the step shown */
+static long charge_next;           /* the next step's tick */
+static bool charge_changing;       /* charging_state() not as drawn... */
+static long charge_changed_tick;   /* ...since */
+/* the battery as drawn, which its steps draw again: the flat one's body's
+   top left and colours, Neo's signs' box's top left, paint and ground */
+static int charge_x, charge_y;
+static unsigned charge_ground, charge_paint, charge_empty, charge_terminal;
 
 static void charge_draw(struct viewport *parent);
 static void charge_screen_release(void);
 
-/* A row of the body: its ends from their mask, the middle at the row's one
-   alpha */
+/* A row of the body's columns from..to: its ends from their mask, the
+   middle at the row's one alpha */
 static void charge_capped_row(const unsigned char *caps, const unsigned char *mid,
-                              int row, int x0, int y0)
+                              int row, int x0, int y0, int from, int to)
 {
     static unsigned char middle[(CHARGE_BODY_W - 2 * CHARGE_CAP_W + 1) / 2];
-    const int w = CHARGE_BODY_W - 2 * CHARGE_CAP_W;
-    lcd_alpha_bitmap_part(caps, 0, row, 2 * CHARGE_CAP_W, x0, y0 + row,
-                          CHARGE_CAP_W, 1);
-    lcd_alpha_bitmap_part(caps, CHARGE_CAP_W, row, 2 * CHARGE_CAP_W,
-                          x0 + CHARGE_CAP_W + w, y0 + row, CHARGE_CAP_W, 1);
-    if (mid[row] == 15)
+    const int right = CHARGE_BODY_W - CHARGE_CAP_W;
+    int a = MAX(from, 0), b = MIN(to, CHARGE_CAP_W);
+    if (a < b)
+        lcd_alpha_bitmap_part(caps, a, row, 2 * CHARGE_CAP_W, x0 + a, y0 + row, b - a, 1);
+    a = MAX(from, right);
+    b = MIN(to, CHARGE_BODY_W);
+    if (a < b)
+        lcd_alpha_bitmap_part(caps, CHARGE_CAP_W + a - right, row, 2 * CHARGE_CAP_W,
+                              x0 + a, y0 + row, b - a, 1);
+    a = MAX(from, CHARGE_CAP_W);
+    b = MIN(to, right);
+    if (mid[row] == 15 || a >= b)
         return;
     memset(middle, mid[row] | mid[row] << 4, sizeof(middle));
-    lcd_alpha_bitmap_part(middle, 0, 0, w, x0 + CHARGE_CAP_W, y0 + row, w, 1);
+    lcd_alpha_bitmap_part(middle, 0, 0, right - CHARGE_CAP_W, x0 + a, y0 + row, b - a, 1);
 }
 
-/* The battery, the body's top left at x0, y0, flat: body and terminal in a
-   colour each. The sign black. */
-static void charge_battery(struct screen *screen, int x0, int y0,
-                           unsigned body, unsigned terminal)
+/* the flat battery's columns from..to of the bolt, its top left at x, y */
+static void charge_bolt_part(int x, int y, int from, int to)
 {
-    const int tx = x0 + CHARGE_BODY_W - 2, ty = y0 + CHARGE_TERMINAL_Y;
-    screen->set_drawmode(DRMODE_FG);
-    screen->set_foreground(terminal);
+    from = MAX(from, 0);
+    to = MIN(to, CHARGE_BOLT_W);
+    if (from < to)
+        lcd_alpha_bitmap_part(charge_bolt_alpha, from, 0, CHARGE_BOLT_W, x + from, y,
+                              to - from, CHARGE_BOLT_H);
+}
+
+/* The flat battery at charge_x, charge_y, on its rectangle's ground:
+   charging, the charge to the level, the bolt black over it and in its
+   colour past it; charged, whole with the plug */
+static void charge_flat_battery(int level)
+{
+    const int x0 = charge_x, y0 = charge_y;
+    const int end = charge_charging ? (MIN(level, 100) * CHARGE_BODY_W + 50) / 100
+                                    : CHARGE_BODY_W;
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(charge_ground);
+    lcd_fillrect(x0, y0, CHARGE_BODY_W - 2 + CHARGE_TERMINAL_W, CHARGE_BODY_H);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_set_foreground(charge_terminal);
     lcd_alpha_bitmap_part(charge_terminal_alpha, 0, 0, CHARGE_TERMINAL_W,
-                          tx, ty, CHARGE_TERMINAL_W, CHARGE_TERMINAL_H);
-    screen->set_foreground(body);
+                          x0 + CHARGE_BODY_W - 2, y0 + CHARGE_TERMINAL_Y,
+                          CHARGE_TERMINAL_W, CHARGE_TERMINAL_H);
     for (int row = 0; row < CHARGE_BODY_H; row++)
-        charge_capped_row(charge_body_caps_alpha, charge_body_mid, row, x0, y0);
-    screen->set_foreground(LCD_BLACK);
+    {
+        lcd_set_foreground(charge_paint);
+        charge_capped_row(charge_body_caps_alpha, charge_body_mid, row, x0, y0, 0, end);
+        lcd_set_foreground(charge_empty);
+        charge_capped_row(charge_body_caps_alpha, charge_body_mid, row, x0, y0, end,
+                          CHARGE_BODY_W);
+    }
     if (charge_charging)
-        lcd_alpha_bitmap_part(charge_bolt_alpha, 0, 0, CHARGE_BOLT_W,
-                              x0 + (CHARGE_BODY_W - CHARGE_BOLT_W) / 2,
-                              y0 + (CHARGE_BODY_H - CHARGE_BOLT_H) / 2,
-                              CHARGE_BOLT_W, CHARGE_BOLT_H);
+    {
+        const int bx = (CHARGE_BODY_W - CHARGE_BOLT_W) / 2;
+        const int by = y0 + (CHARGE_BODY_H - CHARGE_BOLT_H) / 2;
+        lcd_set_foreground(LCD_BLACK);
+        charge_bolt_part(x0 + bx, by, 0, end - bx);
+        lcd_set_foreground(charge_paint);
+        charge_bolt_part(x0 + bx, by, end - bx, CHARGE_BOLT_W);
+    }
     else
+    {
+        lcd_set_foreground(LCD_BLACK);
         lcd_alpha_bitmap_part(charge_plug_alpha, 0, 0, CHARGE_PLUG_W,
                               x0 + (CHARGE_BODY_W - CHARGE_PLUG_W) / 2,
                               y0 + (CHARGE_BODY_H - CHARGE_PLUG_H) / 2,
                               CHARGE_PLUG_W, CHARGE_PLUG_H);
-    screen->set_drawmode(DRMODE_SOLID);
+    }
+    lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* the battery with its middle at cx, cy, as the theme's sign has it */
-static void charge_battery_at(struct screen *screen, int cx, int cy,
-                              unsigned body, unsigned terminal)
+/* the flat battery with its middle at cx, cy, as the theme's sign has it */
+static void charge_battery_at(int cx, int cy, int level, unsigned ground, unsigned charge,
+                              unsigned empty, unsigned terminal)
 {
-    charge_battery(screen, cx - CHARGE_BODY_W / 2, cy - CHARGE_BODY_H / 2,
-                   body, terminal);
+    charge_x = cx - CHARGE_BODY_W / 2;
+    charge_y = cy - CHARGE_BODY_H / 2;
+    charge_ground = ground;
+    charge_paint = charge;
+    charge_empty = empty;
+    charge_terminal = terminal;
+    charge_flat_battery(level);
+}
+
+/* Neo's battery charging at charge_x, charge_y, its box's ground first:
+   Charging's sign, empty with its bolt; the charge to the level, its left
+   half from the whole charge's left end and the rest from its right end;
+   the bolt's hole in it in the track's paint */
+static void charge_neo_battery(int level)
+{
+    struct glass_box box, charge;
+    glass_box_of(GLASS_CHARGING, &box);
+    glass_box_of(GLASS_CHARGING_CHARGE, &charge);
+    const int fill = (MIN(level, 100) * charge.ink_w + 50) / 100;
+    const int left = charge.ink_x + fill / 2;
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(charge_ground);
+    lcd_fillrect(charge_x, charge_y, box.w, box.h);
+    glass_draw_columns(GLASS_CHARGING, 0, box.w, charge_x, charge_y, charge_paint);
+    if (fill <= 0)
+        return;
+    glass_draw_columns(GLASS_CHARGING_CHARGE, 0, left, charge_x, charge_y, charge_paint);
+    glass_draw_columns(GLASS_CHARGING_CHARGE, charge.ink_x + charge.ink_w - (fill - fill / 2),
+                       box.w, charge_x + left, charge_y, charge_paint);
+    glass_draw_columns(GLASS_CHARGING_HOLE, 0, charge.ink_x + fill, charge_x, charge_y,
+                       glass_track(charge_ground, charge_paint));
 }
 
 static const char *charge_title(void)
@@ -2637,23 +2716,27 @@ static int charge_level(void)
     return MAX(0, battery_level());
 }
 
+/* the level the battery is drawn at: the step's */
+static int charge_level_shown(void)
+{
+    return MIN(100, charge_base + 10 * charge_step);
+}
+
 /* Classic's: on a battery below the disk's safe level the red sliver and
    the warning triangle, under "Charging" */
 static void charge_draw_classic(struct screen *screen)
 {
     (void)screen;
     charge_low = !battery_level_safe();
-    charge_fill = classic_charge_fill(charge_level());
     classic_charge_draw(str(charge_charging || charge_low ? LANG_CHARGE_SCREEN_CHARGING
                                                           : LANG_CHARGE_SCREEN_CHARGED),
-                        classic_bar_font(), charge_charging, charge_level(), charge_low,
+                        classic_bar_font(), charge_charging, charge_level_shown(), charge_low,
                         charge_words < 0 ? NULL : str(charge_words), IPOD_USB_WORDS_FONT);
 }
 
 #ifdef UI_CLASSIC_5G_POWER
-/* Classic (5G)'s: the big battery whole, as a stock 5G's has it at every
-   level; on a battery below the disk's safe level "Charging" and its bolt
-   too, as it is all a stock 5G shows there */
+/* Classic (5G)'s: on a battery below the disk's safe level "Charging" and
+   its bolt too, as it is all a stock 5G shows there */
 static void charge_draw_5g(struct screen *screen)
 {
     (void)screen;
@@ -2661,7 +2744,7 @@ static void charge_draw_5g(struct screen *screen)
     const bool charging = charge_charging || charge_low;
     classic5g_charge_draw(str(charging ? LANG_CHARGE_SCREEN_CHARGING
                                        : LANG_CHARGE_SCREEN_CHARGED),
-                          FONT_UI, charging,
+                          FONT_UI, charging, charge_level_shown(),
                           charge_words < 0 ? NULL : str(charge_words),
                           IPOD_USB_WORDS_FONT);
 }
@@ -2670,16 +2753,15 @@ static inline void charge_draw_5g(struct screen *screen) { (void)screen; }
 #endif
 
 /* Neo's: the state where the status line has the name, and under the
-   hairline the large battery, Charging's or Charged's, as a stock iPod's
-   whole at every level: in the middle of the rows there, or with the words
-   under it one block in their middle, the words as far under it as the USB
-   screen's are under its sign's place */
+   hairline the large battery, Charging's or Charged's: in the middle of the
+   rows there, or with the words under it one block in their middle, the
+   words as far under it as the USB screen's are under its sign's place */
 static void charge_draw_neo(struct screen *screen)
 {
     const enum glass_sign sign = charge_charging ? GLASS_CHARGING : GLASS_CHARGED;
     const int top = NEO_USB_STATUS + 1;
-    int w, h;
-    glass_ink_size(sign, &w, &h);
+    struct glass_box box;
+    glass_box_of(sign, &box);
     screen->set_drawmode(DRMODE_SOLID);
     screen->set_foreground(ui_colour(UI_COLOUR_GROUND));
     screen->fillrect(0, 0, LCD_WIDTH, LCD_HEIGHT);
@@ -2689,16 +2771,23 @@ static void charge_draw_neo(struct screen *screen)
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(neo_usb_font);
     screen->putsxy(NEO_USB_MARGIN, NEO_USB_NAME_Y, charge_title());
-    if (charge_words < 0)
+    const int words_h = charge_words < 0 ? 0 : font_get(IPOD_USB_WORDS_FONT)->height;
+    const int gap = charge_words < 0 ? 0
+        : NEO_USB_TEXT_Y - words_h / 2 - (NEO_USB_SIGN_Y + NEO_USB_USB_H);
+    const int x = (LCD_WIDTH - box.ink_w) / 2;
+    const int y = top + (LCD_HEIGHT - top - (box.ink_h + gap + words_h)) / 2;
+    if (charge_charging)
     {
-        glass_draw_in(sign, 0, top, LCD_WIDTH, LCD_HEIGHT - top);
-        return;
+        charge_x = x - box.ink_x;
+        charge_y = y - box.ink_y;
+        charge_paint = ui_theme_sign_paint();
+        charge_ground = ui_colour(UI_COLOUR_GROUND);
+        charge_neo_battery(charge_level_shown());
     }
-    const int words_h = font_get(IPOD_USB_WORDS_FONT)->height;
-    const int gap = NEO_USB_TEXT_Y - words_h / 2 - (NEO_USB_SIGN_Y + NEO_USB_USB_H);
-    const int y = top + (LCD_HEIGHT - top - (h + gap + words_h)) / 2;
-    glass_draw(sign, (LCD_WIDTH - w) / 2, y);
-    charge_draw_words(screen, y + h + gap + words_h / 2, ui_colour(UI_COLOUR_TEXT));
+    else
+        glass_draw(sign, x, y);
+    if (charge_words >= 0)
+        charge_draw_words(screen, y + box.ink_h + gap + words_h / 2, ui_colour(UI_COLOUR_TEXT));
 }
 
 static void charge_draw_modern(struct screen *screen)
@@ -2726,8 +2815,10 @@ static void charge_draw_modern(struct screen *screen)
     const int ground = LCD_HEIGHT - (MODERN_USB_STATUS + 1);
     const int sign_y = MODERN_USB_STATUS + 1 - MODERN_USB_USB_Y
         + (ground - (MODERN_USB_USB_H + MODERN_USB_TEXT_GAP + ascent)) / 2;
-    charge_battery_at(screen, LCD_WIDTH / 2, sign_y + MODERN_USB_USB_Y + MODERN_USB_USB_H / 2,
-                      look->colour[UI_COLOUR_SWITCH_ON], look->colour[UI_COLOUR_QUIET]);
+    charge_battery_at(LCD_WIDTH / 2, sign_y + MODERN_USB_USB_Y + MODERN_USB_USB_H / 2,
+                      charge_level_shown(), look->colour[UI_COLOUR_GROUND],
+                      look->colour[UI_COLOUR_SWITCH_ON], look->colour[UI_COLOUR_RING_TRACK],
+                      look->colour[UI_COLOUR_QUIET]);
     if (charge_words >= 0)
     {
         const char *const words = str(charge_words);
@@ -2760,32 +2851,106 @@ static void charge_draw_dieter(struct screen *screen)
     screen->getstringsize(charge_title(), &width, &height);
     screen->putsxy((LCD_WIDTH - width) / 2, (DIETER_STATUS - height) / 2, charge_title());
     /* its signal colour in a warm grey terminal, as its knobs are */
-    charge_battery_at(screen, LCD_WIDTH / 2, LCD_HEIGHT * 44 / 100,
-                      ui_colour(UI_COLOUR_SIGNAL), ui_colour(UI_COLOUR_VALUE));
+    charge_battery_at(LCD_WIDTH / 2, LCD_HEIGHT * 44 / 100, charge_level_shown(),
+                      ui_colour(UI_COLOUR_GROUND), ui_colour(UI_COLOUR_SIGNAL),
+                      ui_colour(UI_COLOUR_RING_TRACK), ui_colour(UI_COLOUR_VALUE));
     screen->setfont(IPOD_USB_WORDS_FONT);
     int words_h;
     screen->getstringsize("H", NULL, &words_h);
     charge_draw_words(screen, LCD_HEIGHT * 72 / 100 + words_h / 2, ui_colour(UI_COLOUR_TEXT));
 }
 
+/* whether the battery steps: Classic's low and any theme's charged stand */
+static bool charge_steps(void)
+{
+    if (theme_usb_look())
+        return charge_charging;
+    if (classic5g_power())
+        return charge_charging || charge_low;
+    return charge_charging && !charge_low;
+}
+
+/* ticks to the loop's next look: the step's, or half a second */
+static int charge_wait(void)
+{
+    return charge_steps() ? MAX(1, MIN(CHARGE_STEP, (int)(charge_next - current_tick)))
+                          : HZ / 2;
+}
+
+/* charging_state() other than drawn for CHARGE_STATE_HOLD */
+static bool charge_state_held(void)
+{
+    if (charging_state() == charge_charging)
+    {
+        charge_changing = false;
+        return false;
+    }
+    if (!charge_changing)
+    {
+        charge_changing = true;
+        charge_changed_tick = current_tick;
+    }
+    return TIME_AFTER(current_tick, charge_changed_tick + CHARGE_STATE_HOLD);
+}
+
+static bool charge_display_lit(void)
+{
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!lcd_active())
+        return false;
+#endif
+    return is_backlight_on(false);
+}
+
 /* The screen again where its look has changed: any theme's whole on a
-   change of charging; Classic's whole too on a change of the disk's safe
-   level, or its battery alone where only its green has changed */
+   change of charging held, Classic's whole too on a change of the disk's
+   safe level; else the battery's next step, its new level read at each
+   start */
 static void charge_update(struct viewport *parent)
 {
-    if (charging_state() != charge_charging
+    if (charge_state_held()
         || (!theme_usb_look() && !battery_level_safe() != charge_low))
     {
         charge_draw(parent);
         return;
     }
-    if (theme_usb_look() || classic5g_power() || !charge_charging || charge_low
-        || classic_charge_fill(charge_level()) == charge_fill)
+    if (!charge_steps() || TIME_BEFORE(current_tick, charge_next))
+        return;
+    charge_next = current_tick + CHARGE_STEP;
+    if (!charge_display_lit())
+        return;
+    const int was = charge_level_shown();
+    if (charge_base + 10 * (charge_step - 1) >= 100)
+    {
+        charge_step = 0;
+        charge_base = charge_level();
+    }
+    else
+        charge_step++;
+    const int level = charge_level_shown();
+    if (level == was)
         return;
     struct screen *screen = &screens[SCREEN_MAIN];
     struct viewport *last_vp = screen->set_viewport(parent);
-    charge_fill = classic_charge_fill(charge_level());
-    classic_charge_redraw(charge_level());
+    if (global_settings.ui_theme == UI_THEME_NEO)
+    {
+        struct glass_box box;
+        glass_box_of(GLASS_CHARGING, &box);
+        charge_neo_battery(level);
+        screen->update_rect(charge_x, charge_y, box.w, box.h);
+    }
+    else if (theme_usb_look())
+    {
+        charge_flat_battery(level);
+        screen->update_rect(charge_x, charge_y, CHARGE_BODY_W - 2 + CHARGE_TERMINAL_W,
+                            CHARGE_BODY_H);
+    }
+#ifdef UI_CLASSIC_5G_POWER
+    else if (classic5g_power())
+        classic5g_charge_battery(level);
+#endif
+    else
+        classic_charge_redraw(level);
     screen->set_viewport(last_vp);
 }
 
@@ -2794,7 +2959,12 @@ static void charge_draw(struct viewport *parent)
     struct screen *screen = &screens[SCREEN_MAIN];
     struct viewport *last_vp = screen->set_viewport(parent);
     sign_library = false; /* as over the USB screens */
+    sign_shown.text = sign_shown.body = NULL;
     charge_charging = charging_state();
+    charge_changing = false;
+    charge_base = charge_level();
+    charge_step = 0;
+    charge_next = current_tick + CHARGE_STEP;
     if (global_settings.ui_theme == UI_THEME_NEO)
         charge_draw_neo(screen);
     else if (global_settings.ui_theme == UI_THEME_MODERN)
@@ -2935,7 +3105,7 @@ static void charge_screen_loop(void)
     long button;
     while (usb_inserted())
     {
-        button = button_get_w_tmo(HZ / 2);
+        button = button_get_w_tmo(charge_wait());
         if (button == SYS_USB_CONNECTED)
         {
             default_event_handler(button);

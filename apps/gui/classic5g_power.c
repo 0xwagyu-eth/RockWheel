@@ -19,7 +19,8 @@
 /* Classic (5G)'s USB and charging screens as a stock 5G's: on the white
    ground under 1.3's title bar, the red prohibition sign over "Do not
    disconnect.", the check mark in the words' ink over "OK to disconnect.",
-   or the big green battery with its bolt or its plug; with Dark Theme on
+   or the big battery, green to its level with its bolt while charging and
+   whole with its plug once charged; with Dark Theme on
    the dark look's ground under its dark bar. And that title
    bar alone, as the theme's skin has it, for Cover Flow
    (classic5g_title_bar()); in Classic (7G), that theme's bar
@@ -287,16 +288,52 @@ void classic5g_bar_pct(int level, int font)
     text_at(s, font, PCT_RIGHT - width, PCT_Y);
 }
 
-void classic5g_charge_draw(const char *s, int title_font, bool charging,
+static void draw_runs_in(const unsigned short *w, int x0, int x1);
+
+/* the look of the charging screen drawn last, which its battery's steps keep:
+   Night Mode may turn Dark Theme over meanwhile */
+static const struct classic5g_look *charge_look = &classic5g_looks[0];
+
+/* the big battery charging: green to the level, the rest empty, the bolt over
+   both */
+static void big_battery(int level)
+{
+    const int end = CLASSIC5G_BIG_X0
+        + (MIN(MAX(level, 0), 100) * (CLASSIC5G_BIG_X1 - CLASSIC5G_BIG_X0) + 50) / 100;
+    draw_runs_in(look->battery, 0, end);
+    draw_runs_in(look->battery_empty, end, LCD_WIDTH);
+    draw_runs_in(look->bolt, 0, end);
+    draw_runs_in(look->bolt_empty, end, LCD_WIDTH);
+}
+
+void classic5g_charge_draw(const char *s, int title_font, bool charging, int level,
                            const char *line, int words_font)
 {
     look_now();
+    charge_look = look;
     bar();
     title(s, title_font);
     ground();
-    draw_runs(look->battery);
-    draw_runs(charging ? look->bolt : look->plug);
+    if (charging)
+        big_battery(level);
+    else
+    {
+        draw_runs(look->battery);
+        draw_runs(look->plug);
+    }
     words(line, words_font);
+}
+
+void classic5g_charge_battery(int level)
+{
+    look = charge_look;
+    /* the ground first: the runs leave out what matches it */
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(colour(look->ground));
+    lcd_fillrect(CLASSIC5G_BIG_BOX_X, CLASSIC5G_BIG_BOX_Y, CLASSIC5G_BIG_BOX_W, CLASSIC5G_BIG_BOX_H);
+    big_battery(level);
+    lcd_update_rect(CLASSIC5G_BIG_BOX_X, CLASSIC5G_BIG_BOX_Y, CLASSIC5G_BIG_BOX_W,
+                    CLASSIC5G_BIG_BOX_H);
 }
 
 /* What the skin's bar shows (Classic-5G.sbs): with the charger in, the
@@ -363,12 +400,10 @@ static void draw_runs_in(const unsigned short *w, int x0, int x1)
         const int n = w[2] & ~CLASSIC5G_RUN_REPEAT;
         const bool repeat = w[2] & CLASSIC5G_RUN_REPEAT;
         fb_data *p = FBADDR(0, w[1]);
-        for (int i = 0; i < n; i++)
+        for (int x = MAX(x0, w[0]); x < MIN(x1, w[0] + n); x++)
         {
-            const int x = w[0] + i;
-            const unsigned short c = w[3 + (repeat ? 0 : i)];
-            if (x >= x0 && x < x1)
-                p[x] = FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
+            const unsigned short c = w[3 + (repeat ? 0 : x - w[0])];
+            p[x] = FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
         }
         w += repeat ? 4 : 3 + n;
     }

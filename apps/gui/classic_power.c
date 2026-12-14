@@ -365,11 +365,6 @@ static int fill_end(int level, bool low)
     return end;
 }
 
-int classic_charge_fill(int level)
-{
-    return fill_end(level, false);
-}
-
 /* coverage, of 64, of pixel lx, ly of a w x h box, its corners rounded by
    the table's radius r; its left ones square where left is false */
 static int rounded(int lx, int ly, int w, int h, int r, const unsigned char *corner, bool left)

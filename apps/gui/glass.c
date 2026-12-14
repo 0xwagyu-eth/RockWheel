@@ -61,12 +61,6 @@ bool glass_has(enum glass_sign sign)
     return neo_glass[sign].alpha != NULL;
 }
 
-void glass_ink_size(enum glass_sign sign, int *w, int *h)
-{
-    *w = neo_glass[sign].ink[2];
-    *h = neo_glass[sign].ink[3];
-}
-
 void glass_draw(enum glass_sign sign, int x, int y)
 {
     const struct glass_sign_data *const s = &neo_glass[sign];
@@ -77,6 +71,46 @@ void glass_draw_in(enum glass_sign sign, int x, int y, int w, int h)
 {
     const struct glass_sign_data *const s = &neo_glass[sign];
     glass_draw(sign, x + (w - s->ink[2]) / 2, y + (h - s->ink[3]) / 2);
+}
+
+void glass_box_of(enum glass_sign sign, struct glass_box *box)
+{
+    const struct glass_sign_data *const s = &neo_glass[sign];
+    *box = (struct glass_box){ s->w, s->h, s->ink[0], s->ink[1], s->ink[2], s->ink[3] };
+}
+
+void glass_draw_columns(enum glass_sign sign, int from, int to, int x, int y, unsigned paint)
+{
+    const struct glass_sign_data *const s = &neo_glass[sign];
+    const int x0 = x - from;
+    from = MAX(from, 0);
+    to = MIN(to, s->w);
+    if (!s->alpha || from >= to)
+        return;
+    const unsigned fg = lcd_get_foreground();
+    lcd_set_foreground(paint);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_alpha_bitmap_part(s->alpha, from, 0, s->w, x0 + from, y, to - from, s->h);
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(fg);
+}
+
+unsigned glass_track(unsigned ground, unsigned paint)
+{
+    /* as lcd-16bit-common.c's blend_two_colors() mixes a mask's whole
+       track pixel (alpha 10): 11 sixteenths of the ground */
+#if LCD_PIXELFORMAT == RGB565SWAPPED
+    ground = swap16(ground);
+    paint = swap16(paint);
+#endif
+    const unsigned g = (ground | ground << 16) & 0x07e0f81f;
+    const unsigned p = (paint | paint << 16) & 0x07e0f81f;
+    unsigned c = ((g * 11 + p * 5) >> 4) & 0x07e0f81f;
+    c = (c | c >> 16) & 0xffff;
+#if LCD_PIXELFORMAT == RGB565SWAPPED
+    c = swap16(c);
+#endif
+    return c;
 }
 
 void glass_draw_connector(bool arrow, int x, int y, int w, int h)

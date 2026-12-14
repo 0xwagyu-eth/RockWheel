@@ -34,9 +34,6 @@
    triangle instead. words in words_font under it, or NULL */
 void classic_charge_draw(const char *title, int title_font, bool charging, int level,
                          bool low, const char *words, int words_font);
-/* the first column past the green a level draws: a change of it is what
-   classic_charge_redraw() is for */
-int classic_charge_fill(int level);
 /* the battery again at another level, while charging and not low, and its
    reflection, the ground under them first; the display's rectangle updated */
 void classic_charge_redraw(int level);

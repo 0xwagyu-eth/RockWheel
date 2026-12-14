@@ -1,5 +1,5 @@
 /* Made by themes/tools/make_theme_glyphs.py from the mockups' export of Neo's
-   glyphs (manifest.json sha256 e1434eb4dd18b84364a70fab99a913af352737b7885756d90d4b5b8ffad40316):
+   glyphs (manifest.json sha256 62d6e9855a20d72eceeeb2ba817bf7c8cbbf2b35b58f5f6e8a293dff7de72656):
    made anew when that changes, not edited. Alpha as an anti-aliased font's
    glyphs have it; frames one under another. */
 /* the signs' place, each large sign in its middle */

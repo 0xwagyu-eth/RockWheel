@@ -793,15 +793,10 @@ def car(size=84):
     return flat(hi, shape & ~inlays, inlays)
 
 
-CHARGING_LEVEL = 0.35       # Charging's charge, as the accepted sheet has it
-
-
-def battery(w, h, level, charging, f=WEIGHT):
-    """the battery at w x h: its shell, the body and the terminal, in the
-    track's paint; the charge in the paint, to the level, the shell's band
-    round it f of the set of 2026-12-05's 7 px (of 76), its corners as far
-    inside the shell's as they were; charging, the lying bolt in the paint
-    in the empty part"""
+def battery_shell(w, h, f=WEIGHT):
+    """the battery at w x h: its points, s px a unit of 76 rows, its shell (the
+    body and the terminal) and its charge's box inside it, x0, y0, x1, y1,
+    the band round it f of the set of 2026-12-05's 7 px (of 76)"""
     s = h / 76.0
     hi = Hi(w, h)
     X, Y = hi.X, hi.Y
@@ -809,15 +804,31 @@ def battery(w, h, level, charging, f=WEIGHT):
     shell = (sd_box(X, Y, 0, 0, bw, h, 15 * s) < 0) \
         | (sd_box(X, Y, bw - 4 * s, h / 2 - 14 * s, w, h / 2 + 14 * s, 5 * s) < 0)
     band = 7 * s * f
-    i0, i1 = band, bw - band
+    return hi, s, shell, (band, band, bw - band, h - band)
+
+
+def battery(w, h, level, f=WEIGHT):
+    """the battery charged or at a level: its shell in the track's paint;
+    the charge in the paint, to the level, its corners as far inside the
+    shell's as they were"""
+    hi, s, shell, (i0, y0, i1, y1) = battery_shell(w, h, f)
     cx1 = i0 + (i1 - i0) * level
-    paint = sd_box(X, Y, i0, band, cx1, h - band, 16 * s - band) < 0
-    if charging:
-        ex0, ex1 = cx1 + 6 * s, i1 - 6 * s
-        cxm, bwid, bhgt = (ex0 + ex1) / 2, min(62 * s, ex1 - ex0), 33 * s
-        pts = [(cxm - bwid / 2 + px * bwid, h / 2 - bhgt / 2 + py * bhgt) for px, py in BOLT]
-        paint |= sd_poly(X, Y, pts) - 1.6 * s < 0
-    return flat(hi, paint, shell)
+    return flat(hi, sd_box(hi.X, hi.Y, i0, y0, cx1, y1, 16 * s - y0) < 0, shell)
+
+
+def charging_parts(w, h, f=WEIGHT):
+    """Charging's parts, in one box, which the firmware puts together at the
+    level (apps/gui/usb_screen.c): the battery empty with the lying bolt in
+    the middle of its inside, in the paint; the charge whole; and the hole
+    the bolt cuts out of the charge, GAP round it, which the firmware draws
+    in the track's paint"""
+    hi, s, shell, (i0, y0, i1, y1) = battery_shell(w, h, f)
+    X, Y = hi.X, hi.Y
+    cxm, bwid, bhgt = (i0 + i1) / 2, 62 * s, 33 * s
+    bolt = sd_poly(X, Y, [(cxm - bwid / 2 + px * bwid, h / 2 - bhgt / 2 + py * bhgt)
+                          for px, py in BOLT]) - 1.6 * s
+    return (flat(hi, bolt < 0, shell), flat(hi, sd_box(X, Y, i0, y0, i1, y1, 16 * s - y0) < 0),
+            flat(hi, bolt - GAP < 0))
 
 
 # ---------------------------------------------------------------- writing
@@ -949,8 +960,15 @@ def main():
     put_glass("Car", car(), "the car's screen")
     put_glass("Question", question(), "a cover that can't be shown", screen="320x240")
     for screen, (w, h) in (("320x240", (162, 76)), ("220x176", (111, 52))):
-        put_glass("Charging " + screen, battery(w, h, CHARGING_LEVEL, True), "Charging", screen=screen)
-        put_glass("Charged " + screen, battery(w, h, 1.0, False), "Charged", screen=screen)
+        charged = battery(w, h, 1.0)
+        box = crop_box(charged[0])
+        empty, charge, hole = charging_parts(w, h)
+        assert crop_box(empty[0]) == box
+        put_glass("Charging " + screen, empty, "Charging", screen=screen, box=box)
+        put_glass("Charging Charge " + screen, charge, "Charging: the charge", screen=screen, box=box)
+        put_glass("Charging Hole " + screen, hole, "Charging: the bolt's hole in the charge",
+                  screen=screen, box=box)
+        put_glass("Charged " + screen, charged, "Charged", screen=screen)
     # the connector: its top once, the cable and the arrow under it, which
     # alone differ
     cable, arrow = connector(False), connector(True)

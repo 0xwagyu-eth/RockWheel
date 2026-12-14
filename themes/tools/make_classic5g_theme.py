@@ -1293,6 +1293,9 @@ def power_pictures(dark=False):
     bolt, plug = white.copy(), white.copy()
     A.big_battery(bolt, 'bolt', **shade)
     A.big_battery(plug, 'plug', **shade)
+    empty, empty_bolt = white.copy(), white.copy()
+    A.big_battery(empty, None, empty=True, **shade)
+    A.big_battery(empty_bolt, 'bolt', empty=True, **shade)
     bar = white.copy()
     bar[:BAR] = dark_bar_ground(W) if dark else light_bar_ground(W)
     out = [('sign', 'the prohibition sign and its shadow, on the ground', runs(sign, white)),
@@ -1324,7 +1327,23 @@ def power_pictures(dark=False):
         out.append(('bar_bolt_' + name, 'the title bar\'s battery\'s bolt charging, %s' % under,
                     runs(on_bar(A.battery(level, 'filling'), BATT_XY, ('filling', level)),
                          on_bar(A.battery(level), BATT_XY, 'level'))))
+    # the charging screen's at a level: the green's columns of battery and bolt, the rest of these
+    out.append(('battery_empty', 'the big battery empty, its terminal and its shadow, on the ground',
+                runs(empty, white)))
+    out.append(('bolt_empty', 'the bolt, over the battery empty', runs(empty_bolt, empty)))
     return out
+
+
+def runs_box(words):
+    """x0, y0, x1, y1 round the pixels of runs()' words"""
+    xs, ys, i = [], [], 0
+    while words[i] != 0xffff:
+        x, y, n = words[i:i + 3]
+        k = n & ~0x8000
+        xs += [x, x + k]
+        ys.append(y)
+        i += 4 if n & 0x8000 else 3 + k
+    return min(xs), min(ys), max(xs), max(ys) + 1
 
 
 def battery_tones():
@@ -1353,6 +1372,18 @@ def power_h():
              '#define CLASSIC5G_RUN_END 0xffff']
     lines += battery_tones()
     looks = (power_pictures(), power_pictures(True))
+    boxes = [runs_box(words) for pictures in looks for name, _, words in pictures
+             if name in ('battery', 'battery_empty', 'bolt', 'bolt_empty', 'plug')]
+    box = [f(b[i] for b in boxes) for i, f in enumerate((min, min, max, max))]
+    x0, _, w, _ = A.BIG
+    lines += ['/* the charging screen\'s big battery: its body\'s columns, which its level fills',
+              '   from the left, and the box all its pictures are drawn in */',
+              '#define CLASSIC5G_BIG_X0 %d' % x0,
+              '#define CLASSIC5G_BIG_X1 %d' % (x0 + w),
+              '#define CLASSIC5G_BIG_BOX_X %d' % box[0],
+              '#define CLASSIC5G_BIG_BOX_Y %d' % box[1],
+              '#define CLASSIC5G_BIG_BOX_W %d' % (box[2] - box[0]),
+              '#define CLASSIC5G_BIG_BOX_H %d' % (box[3] - box[1])]
     for suffix, pictures in zip(('', '_dark'), looks):
         if suffix:
             lines.append('/* the dark look\'s, Dark Theme\'s, on its ground and its bar */')
@@ -1386,6 +1417,7 @@ def power_h():
               '    const unsigned short *sign, *check, *battery, *bolt, *plug;',
               '    const unsigned short *bar_charging, *bar_charged, *bar_battery, *bar_play, *bar_pause;',
               '    const unsigned short *bar_bolt_charge, *bar_bolt_empty;',
+              '    const unsigned short *battery_empty, *bolt_empty;',
               '    const unsigned long (*tones)[2];',
               '    const unsigned long *mask;',
               '};',
@@ -1396,7 +1428,8 @@ def power_h():
         names = ['classic5g_%s%s' % (name, suffix) for name, _, _ in looks[0]]
         lines += ['    { %s, %s, %s, %s, %s,' % tuple(hexc(c) for c in (top, foot, line, ground, ink)),
                   '      %s,' % ', '.join(names[:5]),
-                  '      %s,' % ', '.join(names[5:]),
+                  '      %s,' % ', '.join(names[5:12]),
+                  '      %s,' % ', '.join(names[12:]),
                   '      %s },' % mixed]
     lines.append('};')
     text = '\n'.join(lines) + '\n'

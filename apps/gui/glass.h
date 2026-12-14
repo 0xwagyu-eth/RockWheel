@@ -34,8 +34,12 @@ enum glass_sign {
     GLASS_DRIVE,        /* Not Enough Space */
     GLASS_CAR,          /* the car's screen */
     GLASS_QUESTION,     /* a cover that can't be shown: the 320 x 240 screen's */
-    GLASS_CHARGING,
+    GLASS_CHARGING,     /* empty, the bolt in the middle */
     GLASS_CHARGED,
+    /* in Charging's box, which the charging screen puts together at the
+       level (usb_screen.c): the charge whole, and the bolt's hole in it */
+    GLASS_CHARGING_CHARGE,
+    GLASS_CHARGING_HOLE,
     /* the USB connector: its top, and under it its cable or an arrow
        (glass_draw_connector()) */
     GLASS_USB_TOP,
@@ -47,12 +51,19 @@ enum glass_sign {
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP) && LCD_DEPTH == 16
 /* whether the build has the sign: some are made for one screen's size */
 bool glass_has(enum glass_sign sign);
-/* the size of the sign's ink */
-void glass_ink_size(enum glass_sign sign, int *w, int *h);
 /* the sign, its ink's top left at x, y */
 void glass_draw(enum glass_sign sign, int x, int y);
 /* the sign, its ink in the middle of the box */
 void glass_draw_in(enum glass_sign sign, int x, int y, int w, int h);
+/* a sign's stored box, which glass_draw() places by its ink's */
+struct glass_box { int w, h, ink_x, ink_y, ink_w, ink_h; };
+void glass_box_of(enum glass_sign sign, struct glass_box *box);
+/* columns from..to of the sign's stored box, column from at x and the box's
+   top at y, in the paint given */
+void glass_draw_columns(enum glass_sign sign, int from, int to, int x, int y, unsigned paint);
+/* the paint at the track's share over the ground, as a sign's parts behind
+   are drawn */
+unsigned glass_track(unsigned ground, unsigned paint);
 /* the USB connector in the middle of the box, with its cable or its arrow */
 void glass_draw_connector(bool arrow, int x, int y, int w, int h);
 /* rows src_y on of a skin's picture of a large sign (%xG), its top left at
