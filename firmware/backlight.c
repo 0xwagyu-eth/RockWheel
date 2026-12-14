@@ -370,6 +370,21 @@ static inline bool backlight_out(void)
 
 static int lcd_sleep_timer SHAREDBSS_ATTR;
 
+/* True, the LCD's sleep put off, while the host has the disk: asked again
+   at each timeout, so Keep Picture holds again within a second of the
+   session's end */
+static bool lcd_sleep_put_off(void)
+{
+#ifdef LCD_AWAKE_IN_USB_SESSION
+    if (usb_exclusive_storage())
+    {
+        lcd_sleep_timer = 1;
+        return true;
+    }
+#endif
+    return false;
+}
+
 static void backlight_lcd_sleep_countdown(bool start)
 {
     if (!start)
@@ -1005,7 +1020,8 @@ void backlight_thread(void)
                 if (!backlight_out())
                     break;
 #endif
-                lcd_sleep();
+                if (!lcd_sleep_put_off())
+                    lcd_sleep();
                 break;
 #endif
 #ifdef LCD_SLEEP_ASLEEP_ONLY
@@ -1099,7 +1115,7 @@ static void backlight_timeout_handler(void)
               light timer holds this one back */
            && backlight_out()
 #endif
-          )
+           && !lcd_sleep_put_off())
         {
             lcd_sleep();
         }
@@ -1116,7 +1132,8 @@ static void backlight_timeout_handler(void)
     if (powermgmt_asleep() && lcd_powered() && backlight_out())
     {
         lcd_sleep_timer = 0;
-        lcd_sleep();
+        if (!lcd_sleep_put_off())
+            lcd_sleep();
     }
 #endif
 #ifdef HAVE_REMOTE_LCD

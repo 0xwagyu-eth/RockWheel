@@ -151,6 +151,10 @@
 #define HAVE_LCD_SLEEP_LOW_CLOCK
 /* The BCM can be given up still powered (lcd-video.c): lcd_powered() */
 #define HAVE_LCD_GIVE_UP
+/* While the host has the disk the BCM isn't powered down as the light goes
+   out (backlight.c): its start at the next press, the vmcs's upload, would
+   come in the middle of the host's transfers */
+#define LCD_AWAKE_IN_USB_SESSION
 #endif
 #endif
 
