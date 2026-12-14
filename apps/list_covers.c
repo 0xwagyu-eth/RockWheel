@@ -156,10 +156,12 @@ static unsigned char *read_aligned(unsigned char *p)
    drawn before the next's is made, and kept for the next frames while its
    covers and that stage are the same */
 #define COLLAGES ((int)(READ_NOW_COVERS * SLOT_SIZE / COVER_BYTES))
-/* the pieces of the file on the disk mapped at most, 2 KB: one if it's in a
-   row, and those of a disk whose free room is all in pieces; and how many
-   places it's in pieces the map's check reads the covers either side of */
-#define MAP_RUNS    128
+/* the pieces of the file on the disk mapped at most: as many as the stage
+   holds, where they're kept as the map is made again (map_covers()): 768 on
+   the Video, some 8000 covers in clusters of 32 KB each in a piece of its
+   own, fewer in smaller ones; and how many places it's in pieces the map's
+   check reads the covers either side of */
+#define MAP_RUNS    ((int)(READ_COVERS * SLOT_SIZE / sizeof(struct file_map_run)))
 #define CHECK_BREAKS 2
 
 /* a collage made into stage_now, by its covers' places and slots */
@@ -200,6 +202,10 @@ struct covers {
     struct collage_made made[COLLAGES];
 };
 _Static_assert(KEPT <= 256, "newer and older keep a place in a byte");
+#ifdef HAVE_FILE_MAP
+_Static_assert(READ_NOW_COVERS >= READ_COVERS,
+               "map_current_now() maps into stage_now, as many runs as stage");
+#endif
 static struct covers *covers;   /* NULL with the setting off, or no room */
 static int covers_handle;
 /* no room when it was turned on: not asked for again as the settings are
@@ -312,10 +318,12 @@ static int check_map(int fd)
     for (int i = 1; i < map->runs && i <= CHECK_BREAKS; i++)
     {
         /* the cover the piece begins in, which may go on from the one before,
-           and the cover before it */
+           and the cover before it: none before the first, whose cluster can
+           end inside it */
         const int slot = ((off_t)covers->runs[i].at * map->sector_size
                           - index_data) / SLOT_SIZE;
-        slots[n++] = slot - 1;
+        if (slot > 0)
+            slots[n++] = slot - 1;
         slots[n++] = slot;
     }
     slots[n++] = index_slots - 1;
@@ -346,11 +354,21 @@ static void map_covers(int fd, bool again)
     const int runs = file_map(fd, index_data, (off_t)index_slots * SLOT_SIZE,
                               &covers->map, covers->runs, MAP_RUNS);
     if (runs <= 0)
+    {
+        if (!again)
+            health_note("covers of the rows: their file not mapped (%d), so"
+                        " read only as the wheel rests", runs);
         return;
+    }
     if ((runs != checked_before
          || memcmp(before, covers->runs, runs * sizeof(*before)))
         && check_map(fd) < 0)
+    {
         covers->map.runs = 0;
+        if (!again)
+            health_note("covers of the rows: their file's map failed its"
+                        " check, so read only as the wheel rests");
+    }
     else
         map_checked = runs;
 }
