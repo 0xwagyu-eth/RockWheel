@@ -2340,6 +2340,25 @@ static bool ipod_xml_is_ours(void)
     return !strncasecmp(v, guid, 16) && v[16] == '<';
 }
 
+#if defined(IPOD_COLOR) || defined(IPOD_6G)
+/* Whether the description read from the file ends: with white space left
+   out, its last bytes are </plist>, as the installers test it */
+static bool ipod_xml_is_whole(void)
+{
+    static const char end[] = "</plist>";
+    int i = sizeof(end) - 1;
+    int n = ipod_xml_size;
+    while(i > 0 && n > 0) {
+        const char c = ipod_xml[--n];
+        if(c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            continue;
+        if(c != end[--i])
+            return false;
+    }
+    return i == 0;
+}
+#endif
+
 #ifdef IPOD_COLOR
 /* The list after key in ipod_xml, from past its
    <array> (*from) to its </array> (returned), with no list inside it; NULL
@@ -2456,12 +2475,18 @@ bool usb_storage_load_ipod_xml(void)
            && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
             return false;
 #else
-        ssize_t n = read(fd, ipod_xml, sizeof(ipod_xml) - 1);
+        /* whole or not at all, as the iPod Video's */
+        const off_t size = ffilesize(fd);
+        ssize_t n = 0;
+        if(size > 0 && size < (off_t)sizeof(ipod_xml))
+            n = read(fd, ipod_xml, size);
         close(fd);
-        ipod_xml_size = n > 0 ? n : 0;
+        ipod_xml_size = n == size ? n : 0;
         ipod_xml[ipod_xml_size] = '\0';
-        /* another iPod's file: this one's own description instead */
-        if(!ipod_xml_is_ours() && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
+        /* another iPod's file, one cut short or one too long: this one's own
+           description instead, the file left as it is */
+        if((!ipod_xml_is_ours() || !ipod_xml_is_whole())
+           && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
             return false;
 #endif
 #ifdef IPOD_COLOR
