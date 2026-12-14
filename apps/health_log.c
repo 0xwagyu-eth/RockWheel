@@ -33,6 +33,7 @@
 #include "sleep32.h"
 #include "button.h"
 #include "health_log.h"
+#include "restart_mark.h"
 
 #if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "ata.h"
@@ -1291,6 +1292,113 @@ void health_usb_ended(void)
     usb_session_line();
 #endif
 }
+
+#ifdef HAVE_RESTART_MARK
+static const char *restart_name(const char *const *names, unsigned int count,
+                                unsigned int i)
+{
+    return i < count && names[i] ? names[i] : "?";
+}
+
+/* Two lines, as one would pass NOTE_MAX: where the UI's path stopped, and
+   the USB thread's with what else was seen */
+void health_note_restart(void)
+{
+    struct restart_record r;
+    if (!restart_mark_taken(&r))
+        return;
+    static const char *const uis[RESTART_UI_STEPS] =
+    {
+        [RESTART_UI_NONE]        = "none",
+        [RESTART_UI_SESSION]     = "the session",
+        [RESTART_UI_EJECTED]     = "the eject's hand-back asked",
+        [RESTART_UI_ENDED]       = "the session's end",
+        [RESTART_UI_UNPLUG_WAIT] = "the unplug wait",
+        [RESTART_UI_SCREEN_LEFT] = "USB's screen left",
+        [RESTART_UI_BOOTFILE]    = "the firmware's folder read",
+        [RESTART_UI_AUDIO_STOP]  = "the audio's stop",
+        [RESTART_UI_SAVE]        = "the writes before ROLO",
+        [RESTART_UI_WAKE]        = "the panel's wake",
+        [RESTART_UI_ROLO_READ]   = "ROLO's read",
+        [RESTART_UI_ROLO_COP]    = "ROLO's wait for the COP",
+        [RESTART_UI_ROLO_FLUSH]  = "ROLO's flush",
+        [RESTART_UI_ROLO_JUMP]   = "ROLO's copy and jump",
+        [RESTART_UI_ROLO_FAILED] = "ROLO's error",
+        [RESTART_UI_STARTED]     = "before its panel's init returned",
+        [RESTART_UI_LCD]         = "before its logo",
+        [RESTART_UI_LOGO]        = "past its logo",
+    };
+    static const char *const phases[RESTART_USB_PHASES] =
+    {
+        [RESTART_USB_NONE]      = "nothing",
+        [RESTART_USB_HAND_BACK] = "the hand-back",
+        [RESTART_USB_UNPLUG]    = "the unplug",
+        [RESTART_USB_BUS_RESET] = "a bus reset",
+    };
+    static const char *const clocks[] =
+    {
+        "24 MHz, PLL off", "30 MHz", "80 MHz", "overclocked",
+    };
+    static const char *const steps[RESTART_USB_STEPS] =
+    {
+        [0]                       = "-",
+        [RESTART_STEP_BEGUN]      = "read, nothing after it",
+        [RESTART_STEP_CORE_EXIT]  = "in the core's exit",
+        [RESTART_STEP_DRIVERS]    = "in the drivers' disconnect",
+        [RESTART_STEP_RELEASE]    = "in the disk's release",
+        [RESTART_STEP_DRV_EXIT]   = "in the driver's exit",
+        [RESTART_STEP_CONTROLLER] = "in the controller's reset",
+        [RESTART_STEP_OFF]        = "off",
+        [RESTART_STEP_OFF_BUS]    = "off the bus",
+        [RESTART_STEP_ON]         = "in the controller's start",
+        [RESTART_STEP_DONE]       = "done",
+    };
+    const char *how;
+    if (r.ui == RESTART_UI_ROLO_JUMP)
+        how = r.jump == RESTART_JUMP_THIS ? "this boot came by ROLO's jump"
+              : r.jump == RESTART_JUMP_LOST ? "ROLO jumped, then a reset"
+                                              " before the new firmware's"
+                                              " first mark"
+              : "a reset in ROLO's copy or the COP's second answer";
+    else if (r.ui >= RESTART_UI_STARTED && r.ui <= RESTART_UI_LOGO)
+        how = "a reset in the firmware ROLO started, ";
+    else if (r.ui == RESTART_UI_SESSION)
+        how = "a reset in a USB session";
+    else
+        how = "a reset in the restart, at ";
+    const bool at = r.ui != RESTART_UI_ROLO_JUMP && r.ui != RESTART_UI_SESSION;
+    /* a session's time counts from its eject, none before one */
+    if (r.ui == RESTART_UI_SESSION && !r.ui_ds)
+        health_note("restart: %s, no eject before it", how);
+    else
+        health_note("restart: %s%s, %u.%u s after the eject", how,
+                    at ? restart_name(uis, RESTART_UI_STEPS, r.ui) : "",
+                    r.ui_ds / 10, r.ui_ds % 10);
+    health_note("restart: USB thread: %s, %s, %u.%u s, %s; looks with the"
+                " cable out: %u; flags 0x%03x%s%s%s%s%s%s%s%s%s%s%s%s",
+                restart_name(phases, RESTART_USB_PHASES, r.usb_phase),
+                restart_name(steps, RESTART_USB_STEPS, r.usb_step),
+                r.usb_ds / 10, r.usb_ds % 10,
+                restart_name(clocks, ARRAYLEN(clocks), r.clock), r.looks,
+                r.flags,
+                r.flags & RESTART_F_LOOK_PIN_OUT ? " pin-out" : "",
+                r.flags & RESTART_F_LOOK_INSERTED ? " inserted" : "",
+                r.flags & RESTART_F_EDGE_OUT ? " edge-out" : "",
+                r.flags & RESTART_F_EDGE_IN ? " edge-in" : "",
+                r.flags & RESTART_F_EVENT_OUT ? " unplug-posted" : "",
+                r.flags & RESTART_F_FLUSH_WAIT ? " in-flush" : "",
+                r.flags & RESTART_F_PANEL_ASLEEP ? " panel-asleep" : "",
+                r.flags & RESTART_F_COP_NO_THREAD ? " cop-no-thread" : "",
+                r.flags & RESTART_F_BEAT ? " beat" : "",
+                r.flags & RESTART_F_TICK_ON ? " tick-on" : "",
+                r.flags & RESTART_F_THREADS_ON ? " threads-on" : "",
+                r.flags & RESTART_F_BCM_WAKE ? " bcm-wake" : "");
+}
+#else
+void health_note_restart(void)
+{
+}
+#endif /* HAVE_RESTART_MARK */
 
 void health_flush(void)
 {

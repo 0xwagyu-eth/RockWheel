@@ -66,6 +66,7 @@
 #include "usb-rk27xx.h"
 #endif
 #include "usb_drv.h"
+#include "restart_mark.h"
 
 /* TODO: Move target-specific stuff somewhere else (serial number reading) */
 
@@ -568,10 +569,13 @@ void usb_core_exit(void)
     /* the cable gone: the next host is not known to be a car */
     usb_iap2_host_new();
 #endif
+    restart_mark_usb_step(RESTART_STEP_DRIVERS);
     usb_core_do_set_config(0);
     /* Leaving USB: give the disk back even with a bus reset pending,
      * which made the SET_CONFIG(0) above keep it for the host. */
+    restart_mark_usb_step(RESTART_STEP_RELEASE);
     usb_release_exclusive_storage();
+    restart_mark_usb_step(RESTART_STEP_DRV_EXIT);
     if(initialized) {
         usb_drv_exit();
         initialized = false;
@@ -1540,8 +1544,10 @@ void usb_core_handle_notify(long id, intptr_t data)
         case USB_NOTIFY_BUS_RESET:
             iap_trace_logf("usb reset cfg=%d spd=%d", usb_config,
                            usb_drv_port_speed());
+            restart_mark_usb_phase(RESTART_USB_BUS_RESET);
             usb_core_do_set_config(0);
             do_bus_reset();
+            restart_mark_usb_step(RESTART_STEP_DONE);
 #ifdef HAVE_USB_CHARGING_ENABLE
             usb_charging_maxcurrent_change(usb_charging_maxcurrent());
 #endif

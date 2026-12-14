@@ -37,6 +37,7 @@
 #include "rolo.h"
 #include "hang.h"
 #include "turbo.h"
+#include "restart_mark.h"
 #include "font.h"
 
 #include "loader_strerror.h"
@@ -89,9 +90,10 @@ void rolo_restart_cop(void)
     if (CURRENT_CORE == CPU)
     {
         /* There should be free thread slots aplenty */
-        create_thread(rolo_restart_cop, cop_idlestackbegin, IDLE_STACK_SIZE,
-                      0, "rolo COP" IF_PRIO(, PRIORITY_REALTIME)
-                      IF_COP(, COP));
+        if (!create_thread(rolo_restart_cop, cop_idlestackbegin,
+                           IDLE_STACK_SIZE, 0, "rolo COP"
+                           IF_PRIO(, PRIORITY_REALTIME) IF_COP(, COP)))
+            restart_mark_flag(RESTART_F_COP_NO_THREAD, true);
         return;
     }
 
@@ -126,6 +128,7 @@ static bool rolo_quiet;
 
 static void rolo_error(const char *text)
 {
+    restart_mark_ui(RESTART_UI_ROLO_FAILED);
     hang_hold(HANG_HOLD_ROLO, false); /* the UI reads buttons again */
     rolo_handle = core_free(rolo_handle);
     /* Quiet, the caller's fonts may have their files closed (USB's screen
@@ -174,6 +177,10 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
 {
     long i;
     unsigned char* localdest = dest;
+#ifdef CPU_PP
+    /* asked before the copy writes over the code that knows it */
+    volatile uint32_t *const jump_word = restart_mark_jump_word();
+#endif
 
     /* This is the equivalent of a call to memcpy() but this must be done from
        iram to avoid overwriting itself and we don't want to depend on memcpy()
@@ -212,6 +219,8 @@ void rolo_restart(const unsigned char* source, unsigned char* dest,
     /* Wait for the COP to tell us it is rebooting */
     while(cpu_reply != 2);
 #endif
+    if (jump_word)
+        *jump_word = RESTART_JUMP_WORD(USEC_TIMER);
 
     asm volatile(
         "bx    %0   \n"
@@ -266,6 +275,7 @@ int rolo_load(const char* filename)
     /* the file is read by the UI, which reads no button meanwhile, and the
        wait for the COP spins: no hang catcher, unless it fails */
     hang_hold(HANG_HOLD_ROLO, true);
+    restart_mark_ui(RESTART_UI_ROLO_READ);
     rolo_clear();
     rolo_puts(0, 0, "ROLO");
     rolo_puts(0, 1, "Loading...");
@@ -329,6 +339,7 @@ int rolo_load(const char* filename)
     else
         length = err;
 
+    restart_mark_ui(RESTART_UI_ROLO_COP);
 #ifdef HAVE_CPUFREQ_TURBO
     /* the firmware loaded starts at 80 MHz at most, as from a boot */
     cpu_turbo_hold(TURBO_HOLD_OFF, true);
@@ -345,6 +356,7 @@ int rolo_load(const char* filename)
     rolo_update();
 #endif
 
+    restart_mark_ui(RESTART_UI_ROLO_FLUSH);
 #ifdef HAVE_STORAGE_FLUSH
     rolo_puts(0, 1, "Flushing storage buffers...");
     rolo_update();
@@ -399,6 +411,9 @@ int rolo_load(const char* filename)
     lcd_awake_rolo();
 #endif
 
+    /* the last mark but rolo_restart()'s word: the copy writes over this
+       code */
+    restart_mark_ui(RESTART_UI_ROLO_JUMP);
     rolo_restart(filebuf, ramstart, length);
 
     /* never reached */

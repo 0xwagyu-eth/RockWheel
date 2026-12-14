@@ -68,6 +68,8 @@
 #endif
 #include "drive_info.h"
 #include "crash_log.h"
+#include "restart_mark.h"
+#include "health_log.h"
 #if defined(IPOD_6G) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "bootloader_info.h"
 #endif
@@ -289,6 +291,7 @@ int main(void)
     /* no calls INIT_ATTR functions after this point anymore!
      * see definition of INIT_ATTR in config.h */
     CHART(">root_menu");
+    restart_mark_boot_done();
     root_menu();
 }
 
@@ -569,6 +572,8 @@ static void init(void)
 
     system_init();
     core_allocator_init();
+    /* first: a stall anywhere after it is this boot's to mark */
+    restart_mark_boot();
     kernel_init();
 
 #if defined(HAVE_BOOTDATA) && !defined(BOOTLOADER)
@@ -603,6 +608,7 @@ static void init(void)
 
     unicode_init();
     lcd_init();
+    restart_mark_boot_step(RESTART_UI_LCD);
 #ifdef HAVE_REMOTE_LCD
     lcd_remote_init();
 #endif
@@ -614,6 +620,7 @@ static void init(void)
 
     CHART(">show_logo");
     show_logo_boot();
+    restart_mark_boot_step(RESTART_UI_LOGO);
     CHART("<show_logo");
     lang_init(core_language_builtin, language_strings,
               LANG_LAST_INDEX_IN_ARRAY);
@@ -814,6 +821,7 @@ static void init(void)
 #endif
     drive_info_init();
     crash_log_boot();
+    health_note_restart();
 #ifdef HAVE_CPU_OVERCLOCK
     /* A fault's mark, read at 80 MHz, the setting Off if it was On; On, the
        boot's check, in memory free before the dircache's, the database's

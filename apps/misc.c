@@ -120,6 +120,7 @@
 
 #include "rolo.h"
 #include "hang.h"
+#include "restart_mark.h"
 
 #ifndef PLUGIN
 #include "core_alloc.h" /*core_load_bmp()*/
@@ -1121,6 +1122,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             check_bootfile(true);
 #endif
 #endif
+            restart_mark_end();
             if (screen_up)
             {
                 /* not started, its file failing to load or not found
@@ -1461,7 +1463,10 @@ static void rolo_screen_wake(void)
     /* added only here and removed before ROLO, so never twice, the one
        case add_event() turns down (a full table panics) */
     if (asleep)
+    {
+        restart_mark_flag(RESTART_F_PANEL_ASLEEP, true);
         add_event(LCD_EVENT_ACTIVATION, rolo_lcd_activated);
+    }
     /* not one that a press asked to pass over (action.c) */
     backlight_on_ignore(false, 0);
     backlight_on();
@@ -1478,6 +1483,7 @@ static void rolo_screen_wake(void)
 
 void rolo_load_saving(const char *file, bool quiet)
 {
+    restart_mark_ui(RESTART_UI_SAVE);
 #ifdef HAVE_BATTERY_LEVEL_HOLD
     battery_level_keep();
     storage_hold_soon(true);
@@ -1489,6 +1495,7 @@ void rolo_load_saving(const char *file, bool quiet)
     {
         /* woken after the writes, so that the light's 2 s cover the load
            alone */
+        restart_mark_ui(RESTART_UI_WAKE);
         rolo_screen_wake();
         rolo_load_quiet(file);
     }
@@ -1537,6 +1544,8 @@ static time_t bootfile_mtime_now(void)
 
 void check_bootfile(bool do_rolo)
 {
+    if (do_rolo)
+        restart_mark_ui(RESTART_UI_BOOTFILE);
     const time_t mtime = bootfile_mtime_now();
     if(!mtime)
         return;
@@ -1548,6 +1557,7 @@ void check_bootfile(bool do_rolo)
            file that can't be started says so here and this goes on.
            USB's screen, if still up, stays until the new firmware's logo,
            with nothing drawn over it on the way */
+        restart_mark_ui(RESTART_UI_AUDIO_STOP);
         audio_hard_stop();
         rolo_load_saving(BOOTDIR "/" BOOTFILE, gui_usb_screen_up());
     }

@@ -36,6 +36,7 @@
 #include "lcd.h"
 #include "rtc.h"
 #include "hang.h"
+#include "restart_mark.h"
 #if CONFIG_TUNER
 #include "fmradio.h"
 #endif
@@ -1704,6 +1705,7 @@ static void power_thread(void)
 
             /* Do common power tasks */
             power_thread_step();
+            restart_mark_alive();
         }
 
         /* Perform target tasks */

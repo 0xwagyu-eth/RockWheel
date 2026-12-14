@@ -34,6 +34,7 @@
 #include "lcd.h"
 #include "usb.h"
 #include "turbo.h"
+#include "restart_mark.h"
 #include "button.h"
 #include "string.h"
 #ifdef HAVE_USBSTACK
@@ -588,6 +589,8 @@ void usb_car_changed(void)
    change reaches a plain drive whose host is quiet. */
 static void usb_reconnect(int why)
 {
+    if(why == RECONNECT_HAND_BACK)
+        restart_mark_usb_phase(RESTART_USB_HAND_BACK);
     /* the cable out meanwhile, or the state not what was asked for by now */
     if(usb_state != USB_INSERTED && usb_state != USB_POWERED)
         return;
@@ -633,6 +636,7 @@ static void usb_reconnect(int why)
                                       USB_NOTIFY_CLASS_DRIVER)));
     /* off the bus long enough for any host and hub to see the iPod gone,
        before it shows itself again */
+    restart_mark_usb_step(RESTART_STEP_OFF_BUS);
     sleep(HZ/2);
 
     if(why != RECONNECT_CAR && why != RECONNECT_FALLBACK)
@@ -643,6 +647,7 @@ static void usb_reconnect(int why)
     }
     usb_state = USB_POWERED;
     usb_stack_enable(true);
+    restart_mark_usb_step(RESTART_STEP_DONE);
 }
 #endif /* HAVE_USB_ASK && HAVE_USBSTACK */
 
@@ -806,6 +811,7 @@ static void NORETURN_ATTR usb_thread(void)
         case USB_EXTRACTED:
             if(usb_state == USB_EXTRACTED)
                 break;
+            restart_mark_usb_phase(RESTART_USB_UNPLUG);
 
             /* noted if the plain drive's, whose IDs go with the cable */
             usb_fallback_ended(USB_FALLBACK_UNPLUGGED);
@@ -817,6 +823,7 @@ static void NORETURN_ATTR usb_thread(void)
 #endif
 
             usb_state = USB_EXTRACTED;
+            restart_mark_usb_step(RESTART_STEP_DONE);
 #if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
             usb_charge_connection(CHARGE_FOR_NONE);
 #endif
@@ -936,6 +943,8 @@ void usb_status_event(int current_status)
 #else
         queue_remove_from_head(&usb_queue, current_status);
         queue_post(&usb_queue, current_status, 0);
+        if(current_status == USB_EXTRACTED)
+            restart_mark_flag(RESTART_F_EVENT_OUT, true);
 #endif
         restore_irq(oldstatus);
     }

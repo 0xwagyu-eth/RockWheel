@@ -37,6 +37,7 @@
 #endif
 #include "hang.h"
 #include "turbo.h"
+#include "restart_mark.h"
 #ifdef HAVE_LCD_SLEEP
 #include "hwcompat.h"
 #endif
@@ -865,6 +866,7 @@ void lcd_awake(void)
 {
     if (!lcd_state.display_on && flash_vmcs_length != 0)
     {
+        restart_mark_flag(RESTART_F_BCM_WAKE, true);
         /* Ensure BCM has been off for >= 50 ms */
         long sleepwait = lcd_state.update_timeout + HZ/20 - current_tick;
         if (sleepwait > 0 && sleepwait < HZ/20)
@@ -900,6 +902,7 @@ void lcd_awake(void)
 #ifdef HAVE_CPUFREQ_TURBO
         cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
 #endif
+        restart_mark_flag(RESTART_F_BCM_WAKE, false);
 
         send_event(LCD_EVENT_ACTIVATION, NULL);
     }

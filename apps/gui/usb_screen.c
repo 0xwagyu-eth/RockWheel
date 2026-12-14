@@ -71,6 +71,7 @@
 #include "ata_mmc.h"
 #endif
 #include "health_log.h"
+#include "restart_mark.h"
 #ifdef HAVE_USB_ASK
 #include "charge_glyphs.h"
 #include "backlight.h"
@@ -256,6 +257,8 @@ static bool ipod_usb_ejected_now(void)
     {
         ipod_usb_handback = current_tick | 1;
         ipod_usb_handed_back = true;
+        restart_mark_base();
+        restart_mark_ui(RESTART_UI_EJECTED);
         usb_hand_back();
     }
     return TIME_AFTER(current_tick, ipod_usb_handback + 3 * HZ);
@@ -295,17 +298,22 @@ static bool ipod_usb_stays(long button)
             ipod_usb_unplug_wait = false;
             ipod_usb_handback = 0;
             ipod_usb_handed_back = false;
+            restart_mark_ui(RESTART_UI_SESSION);
             usb_acknowledge(SYS_USB_CONNECTED_ACK, button_get_data());
             return true;
         }
+        restart_mark_look();
         return usb_inserted();
     }
     if (button != SYS_USB_DISCONNECTED)
         return true;
     /* the session's end */
+    restart_mark_base();
+    restart_mark_ui(RESTART_UI_ENDED);
     if (!ipod_usb_handed_back || !usb_inserted() || !ipod_usb_new_firmware())
         return false;
     ipod_usb_unplug_wait = true;
+    restart_mark_ui(RESTART_UI_UNPLUG_WAIT);
     return true;
 }
 #else
@@ -2363,6 +2371,9 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     ipod_usb_handed_back = false;
     ipod_usb_unplug_wait = false;
 #endif
+    /* not at the boot's, which no restart follows */
+    if (!early_usb)
+        restart_mark_begin();
 
 #ifdef USB_ENABLE_HID
     usb_keypad_mode = global_settings.usb_keypad_mode;
@@ -2397,6 +2408,7 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     usb_acknowledge(SYS_USB_CONNECTED_ACK, seqnum);
     usb_screens_draw(usb_screen_vps_ar);
     handle_usb_events(title);
+    restart_mark_ui(RESTART_UI_SCREEN_LEFT);
 #ifdef HAVE_USB_ASK
     ipod_usb_session = false;
     ipod_usb_unplug_wait = false;

@@ -53,6 +53,7 @@ panic.c
 #if !defined(BOOTLOADER)
 common/panic_record.c
 hang.c
+restart_mark.c
 #endif
 #ifdef HAVE_CPU_OVERCLOCK
 turbo_mark.c

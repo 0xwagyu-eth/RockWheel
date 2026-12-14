@@ -28,6 +28,7 @@
 #include "kernel.h"
 #include "panic.h"
 #include "usb_drv.h"
+#include "restart_mark.h"
 
 /*#define LOGF_ENABLE*/
 #include "logf.h"
@@ -724,8 +725,10 @@ void usb_drv_reset_endpoint(int endpoint, bool send)
 {
     int pipe = EP_NUM(endpoint) * 2 + (send ? 1 : 0);
     unsigned int mask = pipe2mask[pipe];
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, true);
     REG_ENDPTFLUSH = mask;
     while (REG_ENDPTFLUSH & mask);
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, false);
 }
 
 void usb_drv_set_test_mode(int mode)
@@ -821,8 +824,10 @@ static bool batch_resend_lost(unsigned int sts) {
     const unsigned int mask = pipe2mask[pipe];
     struct queue_head* const qh = &qh_array[pipe];
 
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, true);
     REG_ENDPTFLUSH = mask;
     while(REG_ENDPTFLUSH & mask);
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, false);
 
     /* buffer pointers are untouched by the controller; only rearm the token */
     td->size_ioc_sts = (sts & DTD_PACKET_SIZE) | DTD_MULTO_1 |
@@ -915,8 +920,10 @@ int usb_drv_batch_stop(void) {
     const int pipe = ep_to_pipe_index(batch_ep);
     const unsigned int mask = pipe2mask[pipe];
 
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, true);
     REG_ENDPTFLUSH = mask;
     while (REG_ENDPTFLUSH & mask);
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, false);
 
     return 0;
 }
@@ -1111,8 +1118,10 @@ pt_error:
 void usb_drv_cancel_all_transfers(void)
 {
     int i;
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, true);
     REG_ENDPTFLUSH = ~0;
     while (REG_ENDPTFLUSH);
+    restart_mark_flag(RESTART_F_FLUSH_WAIT, false);
 
     memset(td_array, 0, sizeof td_array);
     for(i=0;i<USB_NUM_ENDPOINTS*2;i++) {
