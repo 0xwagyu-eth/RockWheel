@@ -453,6 +453,61 @@ void health_tally(const char *name)
     }
 }
 
+/* The steps' times (health_step_time()) since the last flush */
+static struct
+{
+    const char *name;
+    unsigned long count, least, most, total;
+} step_times[HEALTH_STEP_KINDS];
+
+unsigned long health_usec(void)
+{
+#ifdef USEC_TIMER
+    return USEC_TIMER;
+#else
+    return (unsigned long)current_tick * (1000000 / HZ);
+#endif
+}
+
+void health_step_time(const char *name, unsigned long since)
+{
+    const unsigned long us = health_usec() - since;
+    for (int i = 0; i < HEALTH_STEP_KINDS; i++)
+    {
+        if (!step_times[i].name)
+            step_times[i].name = name;
+        if (step_times[i].name != name)
+            continue;
+        /* the total in 32 bits: no more once it would wrap */
+        if (step_times[i].total + us < step_times[i].total)
+            return;
+        if (!step_times[i].count || us < step_times[i].least)
+            step_times[i].least = us;
+        step_times[i].most = MAX(step_times[i].most, us);
+        step_times[i].total += us;
+        step_times[i].count++;
+        return;
+    }
+}
+
+/* their lines in the notes, and counted from none again */
+static void step_times_note(void)
+{
+    for (int i = 0; i < HEALTH_STEP_KINDS && step_times[i].name; i++)
+    {
+        const unsigned long n = step_times[i].count;
+        if (!n)
+            continue;
+        const unsigned long least = step_times[i].least / 100,
+                            most = step_times[i].most / 100,
+                            average = step_times[i].total / n / 100;
+        health_note("%s: %lu, %lu.%lu to %lu.%lu ms, %lu.%lu ms on average",
+                    step_times[i].name, n, least / 10, least % 10,
+                    most / 10, most % 10, average / 10, average % 10);
+        step_times[i].count = step_times[i].most = step_times[i].total = 0;
+    }
+}
+
 static int tally_line(char *line, size_t size)
 {
     bool grown = false;
@@ -1243,6 +1298,7 @@ void health_flush(void)
     if (!free_noted) /* the first flush since boot, if no USB came before */
         health_note_free();
 #endif
+    step_times_note();
     /* the drive's line, the bus's, the FAT's, the kernel's and the clocks' go
        to the file itself, after the lines kept: they need no room among them */
     char drive[NOTE_MAX], usb[NOTE_MAX], kernel[NOTE_MAX];

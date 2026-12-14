@@ -56,6 +56,7 @@
 #include "appevents.h"
 #include "night_mode.h"
 #include "menus/exported_menus.h"
+#include "health_log.h"
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
 #include "brightness_strip.h"
 #include "brightness_glyphs.h"
@@ -1238,23 +1239,45 @@ static int row_top(int top, int foot, int h, int row)
     return n == 3 ? top + row * h : top + gap + row * (h + gap);
 }
 
-static void theme_page1(const struct geom *g, int sel)
+/* a control's rectangle on page 1, from the left as place() takes it */
+struct cc_rect {
+    int x, y, w, h;
+};
+
+/* a control of the themes' page 1 over what is there: its row or its tile,
+   and the rule in it, which the selection leaves out; where it is */
+static void theme_control(const struct geom *g, int control, int sel,
+                          struct cc_rect *r)
 {
     const int h = (g->dots_top - g->top) / 3;
-    fill(0, g->top, LCD_WIDTH, g->height, ui_colour(UI_COLOUR_GROUND));
-    for (int r = 0; r < BAR_ROWS; r++)
+    r->h = h;
+    if (control < BAR_ROWS)
     {
-        const int y = row_top(g->top, g->dots_top, h, r);
-        theme_bar_row(r, y, h, sel == r);
-        if (sel != r && sel != r + 1)
-            fill(0, y + h - 1, LCD_WIDTH, 1, rule_colour());
+        r->x = 0;
+        r->y = row_top(g->top, g->dots_top, h, control);
+        r->w = LCD_WIDTH;
+        theme_bar_row(control, r->y, h, sel == control);
+        if (sel != control && sel != control + 1)
+            fill(0, r->y + h - 1, LCD_WIDTH, 1, rule_colour());
+        return;
     }
-    const int y = row_top(g->top, g->dots_top, h, BAR_ROWS);
-    theme_tile(C_SHUFFLE, 0, y, LCD_WIDTH / 2, h, sel == C_SHUFFLE);
-    theme_tile(C_REPEAT, LCD_WIDTH / 2, y, LCD_WIDTH - LCD_WIDTH / 2, h,
-               sel == C_REPEAT);
-    if (sel != C_SHUFFLE && sel != C_REPEAT)
-        fill(LCD_WIDTH / 2, y + 6, 1, h - 12, rule_colour());
+    r->y = row_top(g->top, g->dots_top, h, BAR_ROWS);
+    r->x = control == C_SHUFFLE ? 0 : LCD_WIDTH / 2;
+    r->w = control == C_SHUFFLE ? LCD_WIDTH / 2 : LCD_WIDTH - LCD_WIDTH / 2;
+    theme_tile(control, r->x, r->y, r->w, h, sel == control);
+    /* the rule between the tiles, in Repeat's first column */
+    if (control == C_REPEAT && sel != C_SHUFFLE && sel != C_REPEAT)
+        fill(LCD_WIDTH / 2, r->y + 6, 1, h - 12, rule_colour());
+}
+
+static void theme_page1(const struct geom *g, int sel)
+{
+    fill(0, g->top, LCD_WIDTH, g->height, ui_colour(UI_COLOUR_GROUND));
+    for (int c = 0; c < C_COUNT; c++)
+    {
+        struct cc_rect r;
+        theme_control(g, c, sel, &r);
+    }
     theme_dots(g->dots_top, g->dots_h, 0);
 }
 
@@ -1865,79 +1888,108 @@ static void click(int button)
 }
 
 static int page1_sel;
-#ifdef CC_7G
-/* what Classic (7G)'s page 1 shows: its selected control, -1 before it's
-   drawn whole, and its values */
+/* what page 1 shows: its selected control, -1 before it's drawn whole, and
+   its values */
 static int page1_drawn_sel = -1;
 static struct shown page1_drawn;
-#endif
 
 /* page 1 drawn whole, and shown */
 static void page1_draw(const struct geom *g)
 {
-#ifdef CC_7G
-    page1_drawn_sel = -1;
-#endif
+    /* the values before they're drawn: one changed meanwhile, by another
+       thread, is drawn again next */
+    shown_now(&page1_drawn);
     if (look_7g())
     {
 #ifdef CC_7G
-        /* the values before they're drawn: one changed meanwhile, by another
-           thread, is drawn again next */
-        shown_now(&page1_drawn);
         page1_7g(page1_sel);
-        page1_drawn_sel = page1_sel;
 #endif
     }
     else
         theme_page1(g, page1_sel);
+    page1_drawn_sel = page1_sel;
     lcd_set_viewport(NULL);
     lcd_update();
 }
 
+/* a control's new value under the same selection, over its old one (in
+   Classic (7G) over its box's face), and only its box, row or tile put on
+   the screen, as Now Playing's volume is (skin_update_volume()): a step of
+   the wheel costs what it changes */
+static void page1_value(const struct geom *g, int control)
+{
+    struct cc_rect r;
+#ifdef CC_7G
+    if (look_7g())
+    {
+        struct box_7g b;
+        box_of_7g(control, &b);
+        control_7g(control, control == page1_sel, CONTROL_VALUE);
+        r = (struct cc_rect){ b.x, b.y, b.w, b.h };
+    }
+    else
+#endif
+        theme_control(g, control, page1_sel, &r);
+    lcd_set_viewport(NULL);
+    lcd_update_rect(place(r.x, r.w), r.y, r.w, r.h);
+}
+
 /* page 1 again for a step, a new selection or a change of a value under
-   it, and shown, all of the screen: in Classic (7G) only what changed is
-   drawn, the two boxes of a new selection, the values that changed, the
-   title bar whole where its play, pause or battery changed; in the other
-   themes all of it */
+   it: under the same selection only the controls whose values changed
+   (page1_value()). A new selection: in Classic (7G) its two boxes, the
+   values that changed and the title bar whole where its play, pause or
+   battery changed, and all of the screen shown; in the other themes all
+   of it, its rules too */
 static void page1_redraw(const struct geom *g)
 {
-#ifdef CC_7G
-    if (look_7g() && page1_drawn_sel >= 0)
+    const bool own = look_7g();
+    if (page1_drawn_sel < 0 || (!own && page1_drawn_sel != page1_sel))
     {
-        struct shown now;
-        shown_now(&now);
+        page1_draw(g);
+        return;
+    }
+    struct shown now;
+    shown_now(&now);
+    const bool changed[C_COUNT] = {
+        [C_VOLUME] = now.volume != page1_drawn.volume
+                     || now.percent != page1_drawn.percent
+                     || now.limit != page1_drawn.limit,
+#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+        [C_BRIGHTNESS] = now.brightness != page1_drawn.brightness,
+#endif
+        [C_SHUFFLE] = now.shuffle != page1_drawn.shuffle,
+        [C_REPEAT] = now.repeat != page1_drawn.repeat,
+    };
+    const int from = page1_drawn_sel;
+    const bool bar = now.bar != page1_drawn.bar;
+    page1_drawn_sel = page1_sel;
+    page1_drawn = now;
+#ifdef CC_7G
+    if (own && (from != page1_sel || bar))
+    {
         lcd_set_viewport(NULL);
-        const int from = page1_drawn_sel;
         if (from != page1_sel)
         {
             control_7g(from, false, CONTROL_ANEW);
             control_7g(page1_sel, true, CONTROL_ANEW);
         }
-        const bool changed[C_COUNT] = {
-            [C_VOLUME] = now.volume != page1_drawn.volume
-                         || now.percent != page1_drawn.percent
-                         || now.limit != page1_drawn.limit,
-#ifdef HAVE_BACKLIGHT_BRIGHTNESS
-            [C_BRIGHTNESS] = now.brightness != page1_drawn.brightness,
-#endif
-            [C_SHUFFLE] = now.shuffle != page1_drawn.shuffle,
-            [C_REPEAT] = now.repeat != page1_drawn.repeat,
-        };
         for (int c = 0; c < C_COUNT; c++)
-            if (changed[c] && c != from && c != page1_sel)
-                control_7g(c, false, CONTROL_VALUE);
-            else if (changed[c] && c == page1_sel && from == page1_sel)
-                control_7g(c, true, CONTROL_VALUE);
-        if (now.bar != page1_drawn.bar)
+            if (changed[c] && (from == page1_sel
+                               || (c != from && c != page1_sel)))
+                control_7g(c, c == page1_sel, CONTROL_VALUE);
+        if (bar)
             bar_7g();
-        page1_drawn_sel = page1_sel;
-        page1_drawn = now;
         lcd_set_viewport(NULL);
         lcd_update();
         return;
     }
+#else
+    (void)from;
+    (void)bar;
 #endif
-    page1_draw(g);
+    for (int c = 0; c < C_COUNT; c++)
+        if (changed[c])
+            page1_value(g, c);
 }
 
 static void page1_theme_drawn(unsigned short id, void *data, void *g)
@@ -2030,7 +2082,10 @@ static int page1_run(int *held, const fb_data *under, fb_data *frame)
             {
                 click(button);
                 shown_now(&was);
+                const unsigned long since = health_usec();
                 page1_redraw(&g);
+                health_step_time(own ? "Control Center's steps drawn, Classic (7G)"
+                                     : "Control Center's steps drawn", since);
             }
             continue;
         }

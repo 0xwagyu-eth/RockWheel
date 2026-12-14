@@ -78,6 +78,7 @@
 #include "skin_display.h"
 #include "menu_cover.h"
 #include "skin_ratio.h"
+#include "health_log.h"
 #include "fixedpoint.h"
 
 static bool dirty[NB_SCREENS];
@@ -375,7 +376,7 @@ void skin_update(enum skinnable_screens skin, enum screen_type screen,
    the wheel turns it. All of Now Playing drawn for each step, and all of the
    screen put on it, the bar went by fits and starts. Not shown, as on the
    first step after a while, all that changes is drawn, which shows it. */
-void skin_update_volume(enum skinnable_screens skin, enum screen_type screen)
+static void volume_update(enum skinnable_screens skin, enum screen_type screen)
 {
     struct gui_wps *gwps = skin_get_gwps(skin, screen);
     int x, y, width, height;
@@ -400,6 +401,14 @@ void skin_update_volume(enum skinnable_screens skin, enum screen_type screen)
         }
     }
     skin_update(skin, screen, SKIN_REFRESH_NON_STATIC);
+}
+
+void skin_update_volume(enum skinnable_screens skin, enum screen_type screen)
+{
+    const unsigned long since = health_usec();
+    volume_update(skin, screen);
+    if (skin == WPS && screen == SCREEN_MAIN)
+        health_step_time("Now Playing's volume steps drawn", since);
 }
 
 /* what an update of the lamps alone changed, on the screen: the boxes of

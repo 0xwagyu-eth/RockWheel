@@ -89,6 +89,18 @@ bool health_note_song(const char *path, const char *fmt, ...)
 #define HEALTH_TALLIES 6
 void health_tally(const char *name);
 
+/* A clock in microseconds for health_step_time(): its differences are right
+   across its wrap */
+unsigned long health_usec(void);
+/* One more step of a kind, from since (health_usec()) to now, by its kind's
+   name, a string that lasts (a literal): each kind's count and least,
+   average and most time since the last flush go in the notes as the flush
+   begins, as "<name>: <count>, <least> to <most> ms, <average> ms on
+   average". From threads of the CPU only; HEALTH_STEP_KINDS kinds at most,
+   any more dropped. Allocates nothing and touches no file. */
+#define HEALTH_STEP_KINDS 4
+void health_step_time(const char *name, unsigned long since);
+
 /* The FAT's sectors read from the disk one at a time since boot, and their
    time in microseconds, 0 where the target can't tell: a step's are those
    after it less those before (fat.c). Both 0 without fat.c, as in the
