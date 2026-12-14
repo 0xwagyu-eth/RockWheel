@@ -737,12 +737,12 @@ static void scan_write_failed(void)
 }
 
 /* Files and folders a pass over the disk went on without, for an error a
-   later pass could see through: a folder or a song not opened, a song's
-   read that failed, an entry not read, a gone file's entry not removed, a
-   file the dircache couldn't say is there. Counted from each library
-   check's start: its fingerprint isn't saved after one, and the next boot
-   or USB session checks again. A song read whole whose tags make no sense
-   isn't one (read_song_tags()). */
+   later pass could see through: a folder or a song not opened, a folder's
+   listing cut short by a read error, a song's read that failed, an entry
+   not read, a gone file's entry not removed, a file the dircache couldn't
+   say is there. Counted from each library check's start: its fingerprint
+   isn't saved after one, and the next boot or USB session checks again. A
+   song read whole whose tags make no sense isn't one (read_song_tags()). */
 static unsigned int check_failures;
 
 static void check_failed(void)
@@ -12849,9 +12849,16 @@ static bool check_dir(const char *dirname, int add_files)
     /* Recursively scan the dir. */
     while (!scan_failed && !check_event_queue())
     {
+        errno = 0;
         struct dirent *entry = readdir(dir);
         if (entry == NULL)
         {
+            /* a read error ends the listing as its end does, but sets
+               EIO (rbfs_readdir()): the entries after it unread. Not
+               any errno: the simulator's host readdir() leaves ENOENT
+               at the end */
+            if (errno == EIO)
+                check_failed();
             success = true;
             break;
         }
