@@ -186,8 +186,9 @@ struct ata_counters
 const struct ata_counters *ata_get_counters(void);
 
 #if defined(HAVE_ATA_POWER_OFF) && !defined(BOOTLOADER) && !defined(SIMULATOR)
-/* Flash that doesn't say so, known by how soon it reads after power-on (ata.c).
-   The time is the fastest seen, in ms, 0 before one; set, it is kept if faster. */
+/* Flash that doesn't say so, known by how soon it reads after power-on (ata.c),
+   its words not saying a disk. The time is the fastest kept, in ms, 0 before
+   one; set, it is kept if faster and one a power-on can give (ata_flash.h). */
 bool ata_flash_by_power_on(void);
 int ata_power_on_ms(void);
 void ata_set_power_on_ms(int ms);

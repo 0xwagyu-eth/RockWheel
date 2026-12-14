@@ -199,17 +199,13 @@ static inline bool ata_power_off_timed_out(void)
    the sector in under a second. Only a read after the power was off is timed: a
    disk can take a write into its cache before it spins, and from standby it can
    have what is read in its cache; with its power gone it has nothing there. The
-   fastest seen is kept: the CPU going to other threads in between only makes it
-   longer, never a disk quick. */
-#define FLASH_POWER_ON_MS 1000
-static unsigned short power_on_ms; /* the fastest seen, 0 before one */
+   fastest that a power-on can give is kept: the CPU going to other threads in
+   between only makes it longer. The rules are in ata_flash.h. */
+static unsigned short power_on_ms; /* the fastest kept, 0 before one */
 
 bool ata_flash_by_power_on(void)
 {
-    /* one that says how fast it turns is a disk, however quick */
-    if (identify_info[217] >= 0x0401 && identify_info[217] <= 0xfffe)
-        return false;
-    return power_on_ms && power_on_ms < FLASH_POWER_ON_MS;
+    return ata_power_on_says_flash(identify_info, power_on_ms);
 }
 
 int ata_power_on_ms(void)
@@ -219,8 +215,7 @@ int ata_power_on_ms(void)
 
 void ata_set_power_on_ms(int ms)
 {
-    if (ms > 0 && (!power_on_ms || ms < power_on_ms))
-        power_on_ms = MIN(ms, 0xffff);
+    power_on_ms = ata_power_on_fastest(power_on_ms, ms);
 }
 #endif
 
@@ -1595,6 +1590,10 @@ int ata_event(long id, intptr_t data)
                 keep_ata_active();
             }
             else {
+                /* ata_power_on() turned the power on before anything that
+                   failed: taken again, the drive is off as its state says */
+                if (state == ATA_OFF)
+                    ide_power_enable(false);
                 ata_state = state;
             }
         }
@@ -1615,7 +1614,11 @@ int ata_event(long id, intptr_t data)
             ata_lock();
             if (ata_state < ATA_ON) {
                 ata_led(true);
-                if (!(rc = ata_perform_wakeup(ata_state))) {
+                /* a wake from off that failed has the power on
+                   (ata_power_on()): the drive is on, for the computer, and
+                   put to sleep and off after USB as any */
+                if (!(rc = ata_perform_wakeup(ata_state))
+                    || ata_state == ATA_OFF) {
                     ata_state = ATA_ON;
                 }
                 ata_led(false);

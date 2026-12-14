@@ -18,7 +18,8 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* What a drive's IDENTIFY words say of flash: the rules are in ata_flash.h */
+/* What a drive's IDENTIFY words say of flash, and its time after power-on:
+   the rules are in ata_flash.h */
 #include "ata_flash.h"
 
 /* the model's ith letter: 20 words from 27, two letters each, high first */
@@ -81,20 +82,38 @@ static int ata_id_model_readable(const unsigned short *id)
     return letters > 0;
 }
 
+/* a disk's model: MK, HS, HTC or HTS and a digit, at a word's start */
+static int ata_id_disk_model(const unsigned short *id)
+{
+    return ata_id_model_word(id, "MK") || ata_id_model_word(id, "HS")
+        || ata_id_model_word(id, "HTC") || ata_id_model_word(id, "HTS");
+}
+
+/* a disk's model or a disk maker's name */
 static int ata_id_hard_disk_model(const unsigned short *id)
 {
     return ata_id_model_has(id, "TOSHIBA") || ata_id_model_has(id, "SAMSUNG")
-        || ata_id_model_has(id, "HITACHI") || ata_id_model_word(id, "MK")
-        || ata_id_model_word(id, "HS") || ata_id_model_word(id, "HTC")
-        || ata_id_model_word(id, "HTS");
+        || ata_id_model_has(id, "HITACHI") || ata_id_disk_model(id);
+}
+
+/* 217, the nominal rotation rate, a speed */
+static int ata_id_speed(const unsigned short *id)
+{
+    return id[217] >= 0x0401 && id[217] <= 0xfffe;
+}
+
+/* 160 bit 15, CF+ power level 1, which microdrives set */
+static int ata_id_cf_power_level_1(const unsigned short *id)
+{
+    return id[160] & (1 << 15);
 }
 
 int ata_identify_says_flash(const unsigned short *id,
                             int unknown_model_is_flash)
 {
     const unsigned short rate = id[217];
-    const int speed = rate >= 0x0401 && rate <= 0xfffe;
-    const int cf_power_level_1 = id[160] & (1 << 15);
+    const int speed = ata_id_speed(id);
+    const int cf_power_level_1 = ata_id_cf_power_level_1(id);
 
     return rate == 0x0001 || rate == 0x0100      /* "solid state" */
         || (id[168] & 0x0f) >= 0x06              /* flash form factors */
@@ -107,4 +126,22 @@ int ata_identify_says_flash(const unsigned short *id,
         || ata_id_model_has(id, "iFlash")
         || (unknown_model_is_flash && !speed && !cf_power_level_1
             && ata_id_model_readable(id) && !ata_id_hard_disk_model(id));
+}
+
+int ata_identify_says_disk(const unsigned short *id)
+{
+    return ata_id_speed(id) || ata_id_cf_power_level_1(id)
+        || ata_id_disk_model(id);
+}
+
+int ata_power_on_says_flash(const unsigned short *id, unsigned int ms)
+{
+    return ms && ms < ATA_FLASH_POWER_ON_MS && !ata_identify_says_disk(id);
+}
+
+unsigned int ata_power_on_fastest(unsigned int fastest, int ms)
+{
+    if (ms < ATA_POWER_ON_LEAST_MS || (fastest && (unsigned int)ms >= fastest))
+        return fastest;
+    return ms < 0xffff ? (unsigned int)ms : 0xffff;
 }
