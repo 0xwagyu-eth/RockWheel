@@ -11180,6 +11180,14 @@ static bool refs_pass;
    (tagcache_check_sync()): an import cut short is taken in again only by
    the check after a session (misc.c's usb_after_work()) */
 static volatile bool usb_stopped_work;
+/* Q_IMPORT_CHANGELOG, Q_UPDATE or Q_REBUILD posted and not taken yet, which
+   set nothing that waits for them: USB's wait for the disconnection drops
+   one posted before that, and nothing did its work after. The statistics
+   of Rockbox's changelog, which a database made anew takes in at its first
+   commit, waited for the next database made anew; the menus' update and
+   rebuild for being asked for again. Posted again after that session
+   (tagcache_thread()). */
+static volatile bool changelog_posted, update_posted, rebuild_posted;
 #endif
 
 #ifdef TAGCACHE_FINGERPRINT
@@ -13468,7 +13476,12 @@ commit:
     {
         /* Import runtime statistics if we just initialized the db. */
         if (current_tcmh.serial == 0)
+        {
+#ifndef __PCTOOL__
+            changelog_posted = true;
+#endif
             queue_post(&tagcache_queue, Q_IMPORT_CHANGELOG, 0);
+        }
     }
 #endif
 
@@ -15066,6 +15079,25 @@ void tagcache_covers_changed(bool changed)
    come between. One posted after the disconnection, before this thread ran
    again, is still queued after the wait, and runs next. */
 static volatile bool check_owed;
+/* The boot's import (Q_IMPORT_ITUNES): after a sync, for a new version's
+   pass, a restore set aside, or a database made again as it couldn't be
+   read (tagcache_init()). Posted after its reading of iTunesDB and not taken
+   yet: a USB connection come during that reading, which reads no events,
+   stands before it in the queue, and the session's wait for the
+   disconnection dropped it. Its phase stayed, and no import nor check ran
+   until the next boot, a sync's neither, nor Cover Flow's slides. */
+static volatile bool boot_import_posted;
+/* An import owed to the check after USB, which imports as after a sync
+   (tagcache_check_sync()): the boot's, its post dropped as above, or one
+   whose scan USB cut short, of any kind. One of a sync, a restore or a
+   database made again was tried again after USB anyway, iTunesDB still
+   differing from its stamp, which those leave; but a new pass over the
+   same iTunesDB (itunesdb_pass_due()), as the first boot after an update
+   makes, waited for the next boot, which an iPod that sleeps may not come
+   to for weeks. Once for each import USB stopped: let go as Q_SYNCED is
+   taken, and set again only by a cut of that one, so not an import at
+   every connection. */
+static volatile bool import_redo;
 
 bool tagcache_check_sync(void)
 {
@@ -15073,8 +15105,9 @@ bool tagcache_check_sync(void)
         return false;
     /* what USB stopped before this check is this check's to take in */
     usb_stopped_work = false;
-    /* a build restoring statistics goes on, also without iTunesDB */
-    if (itunesdb_changed()
+    /* a build restoring statistics goes on, also without iTunesDB; and an
+       import USB dropped or cut short, also without a library to check */
+    if (itunesdb_changed() || import_redo
         || (restore_pending && !(audio_status() & AUDIO_STATUS_PLAY)))
     {
         no_space = false;
@@ -15550,6 +15583,7 @@ static void tagcache_thread(void)
         import_tracks = itunesdb_import_tracks(true, &import_done,
                                                &import_total);
         cpu_boost(false);
+        boot_import_posted = true;
         queue_post(&tagcache_queue, Q_IMPORT_ITUNES, 0);
     }
     else if (!itunesdb_load_tracks())
@@ -15734,6 +15768,16 @@ static void tagcache_thread(void)
             usb_since_check = false;
         if (ev.id == Q_SYNCED || ev.id == Q_CHECK_OUTSIDE)
             check_owed = false;
+        if (ev.id == Q_IMPORT_ITUNES)
+            boot_import_posted = false;
+        if (ev.id == Q_SYNCED)
+            import_redo = false;
+        if (ev.id == Q_IMPORT_CHANGELOG)
+            changelog_posted = false;
+        if (ev.id == Q_UPDATE)
+            update_posted = false;
+        if (ev.id == Q_REBUILD)
+            rebuild_posted = false;
         update_left_out = false;
 #ifdef HAVE_SYNCED_MENU_COVERS
         memset(&synced_failed, 0, sizeof(synced_failed));
@@ -15775,13 +15819,15 @@ static void tagcache_thread(void)
             case Q_IMPORT_ITUNES:
             {
                 /* Finder has synced: the new files first, then what
-                   iTunesDB says about them. Cut short, as by USB, all of
-                   it is tried again: iTunesDB still differs from its stamp,
-                   so after USB or at the next boot; the pass made again
-                   over the same iTunesDB (itunesdb_pass_due()), at the next
-                   boot alone. None of the files to look at when the sync
-                   changed no song, as one of playlists, plays or ratings
-                   alone: the counts only. */
+                   iTunesDB says about them. Cut short, all of it is tried
+                   again. By USB: by the check after that session, for a
+                   sync, a restore or a database made again, whose iTunesDB
+                   still differs from its stamp, and for the pass made again
+                   over the same iTunesDB (itunesdb_pass_due()) by
+                   import_redo, below. Otherwise, as by switching off: at
+                   the next boot. None of the files to look at when the
+                   sync changed no song, as one of playlists, plays or
+                   ratings alone: the counts only. */
                 cpu_boost(true);
 #ifdef TAGCACHE_FINGERPRINT
                 usb_stopped_pass = false; /* for fp_import_end() */
@@ -15812,6 +15858,17 @@ static void tagcache_thread(void)
 #ifdef TAGCACHE_FINGERPRINT
                     fp_pending_valid = false; /* the sums are no check's */
 #endif
+                    /* its scan stopped for USB, whose event waits behind
+                       this: the check after that session imports again.
+                       Not for a commit put off or the disk full, which
+                       wait for the next import */
+                    if (scan_cut_short && usb_stopped_work)
+                    {
+                        import_redo = true;
+                        health_note("library update: the import, its scan"
+                                    " cut short by USB, owed to the check"
+                                    " after it");
+                    }
                     set_import_phase(TAGCACHE_IMPORT_NONE);
                     cpu_boost(false);
                     break;
@@ -16103,6 +16160,18 @@ static void tagcache_thread(void)
                     health_note("library check: its post dropped by USB,"
                                 " owed to the menu");
                 }
+                /* and the boot's import, as the same check's sync */
+                if (boot_import_posted
+                    && !queue_peek_ex(&tagcache_queue, NULL, 0,
+                                      QPEEK_FILTER1(Q_IMPORT_ITUNES)))
+                {
+                    boot_import_posted = false;
+                    import_redo = true;
+                    set_import_phase(TAGCACHE_IMPORT_NONE);
+                    library_update_after_usb();
+                    health_note("library update: the boot's import, its post"
+                                " dropped by USB, owed to the menu");
+                }
 #ifdef TAGCACHE_SORT_FIELDS
                 /* and the sort for the menu language or Use Sort Fields,
                    its post dropped too: its phase let go, the check after
@@ -16117,6 +16186,30 @@ static void tagcache_thread(void)
                     library_update_after_usb();
                 }
 #endif
+                /* and the posts that set nothing to wait on, whose work
+                   nothing else does (changelog_posted): posted again, as
+                   they were. One still queued runs next, as above */
+                static const struct {
+                    volatile bool *posted;
+                    long id;
+                    const char *what;
+                } reposts[] = {
+                    { &changelog_posted, Q_IMPORT_CHANGELOG,
+                      "the changelog's statistics" },
+                    { &update_posted, Q_UPDATE, "the update" },
+                    { &rebuild_posted, Q_REBUILD, "the rebuild" },
+                };
+                for (size_t i = 0; i < ARRAYLEN(reposts); i++)
+                {
+                    if (*reposts[i].posted
+                        && !queue_peek_ex(&tagcache_queue, NULL, 0,
+                                          QPEEK_FILTER1(reposts[i].id)))
+                    {
+                        queue_post(&tagcache_queue, reposts[i].id, 0);
+                        health_note("library update: %s, its post dropped"
+                                    " by USB, posted again", reposts[i].what);
+                    }
+                }
                 break ;
         }
     }
@@ -16201,12 +16294,14 @@ bool tagcache_update(void)
     if (!tc_stat.ready)
         return false;
 
+    update_posted = true;
     queue_post(&tagcache_queue, Q_UPDATE, 0);
     return false;
 }
 
 bool tagcache_rebuild(void)
 {
+    rebuild_posted = true;
     queue_post(&tagcache_queue, Q_REBUILD, 0);
     return false;
 }
