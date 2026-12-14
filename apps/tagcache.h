@@ -361,6 +361,10 @@ bool tagcache_restoring(void);
 /* main() has taken the boot's memory: a commit may have the rest */
 void tagcache_boot_done(void);
 bool tagcache_check_sync(void);
+/* after a USB session, before that check: Cover Flow's slides a making left
+   to finish, as USB stopping one leaves, begun under their own phase; true
+   if so, and the check is then to follow on the same screen */
+bool tagcache_slides_after_usb(void);
 /* USB stopped the database's work, as an import, since tagcache_check_sync()
    last began: what a connection over before the UI read it owes the library
    (misc.c), as a session's check takes it in again */

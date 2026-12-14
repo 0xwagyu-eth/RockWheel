@@ -744,6 +744,10 @@ void itunesdb_slides_done(void);
    known yet, or the slides made before haven't been checked for noise yet
    (cover_noise.h) */
 bool itunesdb_slides_todo(void);
+/* only the first of those: a making an import or a cut short one left to
+   finish, as USB stopping the first after an update leaves, or one due for
+   colours of an older version; not given up after failed reads or writes */
+bool itunesdb_slides_owed(void);
 
 /* The slides the making made again as they were noise, as their numbers
    (struct itunesdb_art's slide), one uint32_t each: the lists' covers of

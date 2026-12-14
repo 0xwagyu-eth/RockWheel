@@ -8141,7 +8141,8 @@ static struct index slides_index = { 0, 0, sizeof(uint64_t) }; /* the keys */
    each, 1 for one of noise, whose record has its hash; 0 for none */
 static int colours_handle;
 /* those records were of version 2, some taken for not made: a making cut
-   short goes on at the next boot, as after an import (SLIDES_TODO) */
+   short goes on after USB or at the next boot, as after an import
+   (SLIDES_TODO) */
 static bool colours_older;
 /* a slide recorded as made didn't load: all are checked at the next making */
 static bool slides_suspect;
@@ -9960,20 +9961,21 @@ static int slides_tries(void)
 
 static bool noise_pass_due(struct noise_pass *p);
 
-bool itunesdb_slides_todo(void)
+/* Whether SLIDES_TODO says a making is left to finish, as an import or a
+   making cut short left it, or as made here for colours of an older
+   version; h and colours: the index's header and the colours', as read */
+static bool slides_left(struct art_header *h, struct index_header *colours)
 {
-    struct art_header h = { 0 };
-    struct index_header colours = { 0 };
     int fd = open(ART_FILE, O_RDONLY);
     if (fd >= 0)
     {
-        read(fd, &h, sizeof(h));
+        read(fd, h, sizeof(*h));
         close(fd);
     }
     fd = open(COLOURS_FILE, O_RDONLY);
     if (fd >= 0)
     {
-        read(fd, &colours, sizeof(colours));
+        read(fd, colours, sizeof(*colours));
         close(fd);
     }
     /* given up at SLIDES_TRIES makings in a row: none at a boot until an
@@ -9984,17 +9986,32 @@ bool itunesdb_slides_todo(void)
        empty SLIDES_TODO where it finds the older files, or keep a version
        beside the count. Emptied, not removed: a making cut short by USB, the
        power or a reboot writes colours of the new version, which no longer
-       bring it, and the file brings the rest at the next boot, as for
-       version 2's (itunesdb_make_slides()). Only with Finder's slides to
-       make: an older colours file left beside an index of none, or none at
-       all, which nothing takes away, would bring an Updating Library at each
-       boot that makes nothing. ART_VERSION's brings an import, which empties
-       it. */
-    if (h.magic == ART_MAGIC && h.nslides > 0
-        && colours.magic == COLOURS_MAGIC && colours.version < COLOURS_VERSION)
+       bring it, and the file brings the rest after that USB session
+       (itunesdb_slides_owed()) or at the next boot, as for version 2's
+       (itunesdb_make_slides()). Only with Finder's slides to make: an older
+       colours file left beside an index of none, or none at all, which
+       nothing takes away, would bring an Updating Library at each boot that
+       makes nothing. ART_VERSION's brings an import, which empties it. */
+    if (h->magic == ART_MAGIC && h->nslides > 0
+        && colours->magic == COLOURS_MAGIC
+        && colours->version < COLOURS_VERSION)
         /* version 4's: the slides of a smaller size */
         close(open(SLIDES_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
-    if (file_exists(SLIDES_TODO))
+    return file_exists(SLIDES_TODO);
+}
+
+bool itunesdb_slides_owed(void)
+{
+    struct art_header h = { 0 };
+    struct index_header colours = { 0 };
+    return slides_left(&h, &colours) && slides_tries() < SLIDES_TRIES;
+}
+
+bool itunesdb_slides_todo(void)
+{
+    struct art_header h = { 0 };
+    struct index_header colours = { 0 };
+    if (slides_left(&h, &colours))
         return slides_tries() < SLIDES_TRIES;
     if (file_exists(SLIDES_CHECK))
         return true;
@@ -10007,7 +10024,7 @@ bool itunesdb_slides_todo(void)
     /* slides of an older kind, by the mark of the first made of them, as one
        of another size isn't taken and Cover Flow then makes each of a cover;
        the making makes those slots again, or blanks them (none there) */
-    fd = h.nslides > 0 ? open(SLIDES_FILE, O_RDONLY) : -1;
+    const int fd = h.nslides > 0 ? open(SLIDES_FILE, O_RDONLY) : -1;
     if (fd >= 0)
     {
         bool older = false;
@@ -10276,8 +10293,8 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
     bool remaking = false;
     /* of records of version 2, of which some are made again: the colours of
        this version that a making cut short writes don't say so, and the rest
-       is made at the next boot, as after an import (for an older colours
-       file, itunesdb_slides_todo() has left an empty one already) */
+       is made after USB or at the next boot, as after an import (for an
+       older colours file, slides_left() has left an empty one already) */
     if (colours_older && !file_exists(SLIDES_TODO))
         close(open(SLIDES_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
     bool stopped = false, nospace = false;
@@ -10473,7 +10490,8 @@ void itunesdb_make_slides(volatile int *done, volatile int *total,
         {
             complete = false;
             /* the disk full: stopped and not counted, as Updating Library
-               says so; made at the next boot, with SLIDES_TODO kept */
+               says so; made after USB or at the next boot, with
+               SLIDES_TODO kept */
             if (errno == ENOSPC)
             {
                 library_write_failed();

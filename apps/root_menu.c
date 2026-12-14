@@ -2932,6 +2932,12 @@ static void library_use_count(void)
     library_answer_held();
 }
 
+#ifdef ITUNESDB_HAVE_ART
+/* Cover Flow's slides begun after a USB session (library_check_after_usb()):
+   the library's check after them, on their screen (library_update_screen()) */
+static bool check_after_slides;
+#endif
+
 bool library_check_after_usb(void)
 {
     /* the dircache first, behind the screen USB returned to: the check's
@@ -2943,6 +2949,16 @@ bool library_check_after_usb(void)
     /* that session's own work checks it */
     if (library_answer_held())
         return true;
+#ifdef ITUNESDB_HAVE_ART
+    /* Cover Flow's slides a making left to finish, as USB stopping the boot's
+       leaves: made first, as at a boot, and the check after them as the
+       boot's own (library_boot_check()), on the same screen */
+    if (tagcache_slides_after_usb())
+    {
+        check_after_slides = true;
+        return show_library_update();
+    }
+#endif
     if (tagcache_check_sync())
         return show_library_update();
     library_use_count();
@@ -3280,6 +3296,15 @@ static bool library_update_screen(const char *words)
     library_busy++;
     const bool at_boot = update_at_boot;
     update_at_boot = false;
+    /* or the check after the slides made after USB, begun as the boot's */
+    bool check_after = false;
+#ifdef ITUNESDB_HAVE_ART
+    if (check_after_slides)
+    {
+        check_after_slides = false;
+        boot_check_owed = check_after = true;
+    }
+#endif
     /* for this screen, not one shown within it, as after USB */
     const char *outer = sort_words;
     sort_words = words;
@@ -3309,10 +3334,12 @@ static bool library_update_screen(const char *words)
     bool library_kept = true; /* only the check, or Finder's playlists */
     while ((phase = tagcache_get_import(&done, &total))
            != TAGCACHE_IMPORT_NONE
-           /* the boot's check, once its own work has let its phase go; not
-              after USB, which leaves the loop */
-           || (at_boot && (phase = library_boot_check(&done, &total))
-                          != TAGCACHE_IMPORT_NONE))
+           /* the boot's check, once its own work has let its phase go, or
+              the check after the slides made after USB; not after a USB
+              session come meanwhile, which leaves the loop */
+           || ((at_boot || check_after)
+               && (phase = library_boot_check(&done, &total))
+                  != TAGCACHE_IMPORT_NONE))
     {
         if (phase != TAGCACHE_IMPORT_CHECKING
             && phase != TAGCACHE_IMPORT_PLAYLISTS)

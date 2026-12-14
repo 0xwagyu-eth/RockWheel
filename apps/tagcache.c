@@ -435,6 +435,7 @@ enum tagcache_queue {
     Q_LOAD_RAM,
     Q_RESORT,
     Q_HISTORY_BUILD, /* Listening History's report (history_request()) */
+    Q_MAKE_SLIDES,   /* Cover Flow's slides after USB */
 
     /* Internal tagcache command queue. */
     CMD_UPDATE_MASTER_HEADER,
@@ -11239,16 +11240,18 @@ static bool check_event_queue(void)
         { Q_STOP_SCAN, Q_STOP_SCAN },
         { SYS_POWEROFF, SYS_POWEROFF },
         { SYS_REBOOT, SYS_REBOOT },
-        /* the last three, in the refs pass only: it gives way to an import,
-           a check or a sort, which a screen waits for. Files lists find by
-           their paths in memory, so references left out cost little. */
+        /* the last four, in the refs pass only: it gives way to an import,
+           a check, a sort or Cover Flow's slides after USB, which a screen
+           waits for. Files lists find by their paths in memory, so
+           references left out cost little. */
         { Q_SYNCED, Q_SYNCED },
         { Q_CHECK_OUTSIDE, Q_CHECK_OUTSIDE },
         { Q_RESORT, Q_RESORT },
+        { Q_MAKE_SLIDES, Q_MAKE_SLIDES },
     };
     /* the count in the flags is of the filters after the first */
     return queue_peek_ex(&tagcache_queue, NULL,
-                         ARRAYLEN(stops) - (refs_pass ? 1 : 4), stops)
+                         ARRAYLEN(stops) - (refs_pass ? 1 : 5), stops)
            || usb_waits_in_queue();
 #else
     return false;
@@ -15072,11 +15075,12 @@ void tagcache_covers_changed(bool changed)
    then follows. Without a sync, the songs outside Finder's folder are looked
    for, as copied there by hand: FLAC, which Finder doesn't take. Called once
    the computer has let go of the disk. */
-/* Q_SYNCED or Q_CHECK_OUTSIDE posted by tagcache_check_sync() and not taken
-   yet: USB's wait for the disconnection drops one posted before that, and
-   the phase it set would stay, no check nor import of a sync running again
-   until a reboot. The fingerprint's walk before the post yields, so USB can
-   come between. One posted after the disconnection, before this thread ran
+/* Q_SYNCED or Q_CHECK_OUTSIDE posted by tagcache_check_sync(), or
+   Q_MAKE_SLIDES by tagcache_slides_after_usb(), and not taken yet: USB's
+   wait for the disconnection drops one posted before that, and the phase it
+   set would stay, no check nor import of a sync running again until a
+   reboot. The fingerprint's walk before the post yields, so USB can come
+   between. One posted after the disconnection, before this thread ran
    again, is still queued after the wait, and runs next. */
 static volatile bool check_owed;
 /* The boot's import (Q_IMPORT_ITUNES): after a sync, for a new version's
@@ -15152,6 +15156,31 @@ bool tagcache_check_sync(void)
     import_kind = TAGCACHE_IMPORT_CHECK;
     queue_post(&tagcache_queue, Q_CHECK_OUTSIDE, 0);
     return true;
+}
+
+/* Cover Flow's slides a making left to finish (itunesdb_slides_owed()), made
+   after a USB session on Updating Library's screen, before the library's
+   check, as a boot makes them before its own: the USB connection that comes
+   as an iPod restarts on the cable after an update stopped the first boot's
+   making at once, and the rest waited for the next boot, which on an iPod
+   that sleeps can be weeks away, Cover Flow making each cover's slide of
+   its frame meanwhile. Not with a sync to take in, whose import makes them
+   (Q_IMPORT_ITUNES), nor under music, as no import is. True if begun. */
+bool tagcache_slides_after_usb(void)
+{
+#ifdef ITUNESDB_HAVE_ART
+    if (!tc_stat.initialized || import_phase != TAGCACHE_IMPORT_NONE
+        || itunesdb_changed() || import_redo || restore_pending
+        || (audio_status() & AUDIO_STATUS_PLAY) || !itunesdb_slides_owed())
+        return false;
+    import_done = import_total = 0;
+    check_owed = true;
+    set_import_phase(TAGCACHE_IMPORT_SLIDES);
+    queue_post(&tagcache_queue, Q_MAKE_SLIDES, 0);
+    return true;
+#else
+    return false;
+#endif
 }
 
 
@@ -15766,7 +15795,8 @@ static void tagcache_thread(void)
                               && !outside_noted);
         if (ev.id == Q_CHECK_OUTSIDE)
             usb_since_check = false;
-        if (ev.id == Q_SYNCED || ev.id == Q_CHECK_OUTSIDE)
+        if (ev.id == Q_SYNCED || ev.id == Q_CHECK_OUTSIDE
+            || ev.id == Q_MAKE_SLIDES)
             check_owed = false;
         if (ev.id == Q_IMPORT_ITUNES)
             boot_import_posted = false;
@@ -15963,6 +15993,17 @@ static void tagcache_thread(void)
                     covers_pass();
                 break ;
 
+#ifdef ITUNESDB_HAVE_ART
+            case Q_MAKE_SLIDES:
+                /* under the phase tagcache_slides_after_usb() set: a stop
+                   leaves the rest for after that USB session, or the next
+                   boot */
+                itunesdb_make_slides(&import_done, &import_total,
+                                     check_event_queue);
+                set_import_phase(TAGCACHE_IMPORT_NONE);
+                break ;
+#endif
+
             case Q_CHECK_OUTSIDE:
                 check_outside();
                 set_import_phase(TAGCACHE_IMPORT_NONE);
@@ -16138,27 +16179,36 @@ static void tagcache_thread(void)
                     if (itunesdb_changed())
                         library_update_after_usb();
                 }
-                /* and a check or an import of a sync, its post dropped too:
-                   its phase let go, and the check after USB, owed to the
-                   main menu should this session's own work have found the
-                   phase still set, runs it. A post still queued was made
-                   after the disconnection, by the check after USB
-                   (usb_after_work()) come before this thread ran again: not
-                   dropped, it runs next, under its screen. Let go, that
-                   screen left at once and the check ran behind the menu. */
+                /* and a check or an import of a sync, or the slides before
+                   a check, its post dropped too: its phase let go, and the
+                   check after USB, owed to the main menu should this
+                   session's own work have found the phase still set, runs
+                   it. A post still queued was made after the disconnection,
+                   by the check after USB (usb_after_work()) come before this
+                   thread ran again: not dropped, it runs next, under its
+                   screen. Let go, that screen left at once and the check ran
+                   behind the menu. */
                 static const long check_posts[][2] = {
                     { Q_SYNCED, Q_SYNCED },
                     { Q_CHECK_OUTSIDE, Q_CHECK_OUTSIDE },
+                    { Q_MAKE_SLIDES, Q_MAKE_SLIDES },
                 };
                 if (check_owed
                     && !queue_peek_ex(&tagcache_queue, NULL,
                                       ARRAYLEN(check_posts) - 1, check_posts))
                 {
+                    /* named by the phase set with the post */
+                    const int was = import_phase;
                     check_owed = false;
                     set_import_phase(TAGCACHE_IMPORT_NONE);
                     library_update_after_usb();
-                    health_note("library check: its post dropped by USB,"
-                                " owed to the menu");
+                    health_note("%s: its post dropped by USB, owed to the"
+                                " menu",
+                                was == TAGCACHE_IMPORT_SLIDES
+                                ? "library update: Cover Flow's slides"
+                                : was == TAGCACHE_IMPORT_READING
+                                ? "library update: the import"
+                                : "library check");
                 }
                 /* and the boot's import, as the same check's sync */
                 if (boot_import_posted
