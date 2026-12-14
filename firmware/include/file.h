@@ -88,7 +88,18 @@ int file_watched_ranges(struct file_range *ranges);
 /* for the file layers: whether fildes is the one watched, and a read of it
    at the offset at that returned rc, < 0 for one that failed */
 bool file_watching(int fildes);
+#ifdef BOOTLOADER
+/* a bootloader has no library to check, so nothing is watched there:
+   file_watch.c is left out of it (SOURCES) */
+static inline void file_watch_read(int fildes, uint64_t at, ssize_t rc)
+{
+    (void)fildes;
+    (void)at;
+    (void)rc;
+}
+#else
 void file_watch_read(int fildes, uint64_t at, ssize_t rc);
+#endif
 
 #ifndef FILEFUNCTIONS_DEFINED
 #ifndef open
