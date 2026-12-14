@@ -609,6 +609,11 @@ void wheel_send_events(bool send)
     send_events = send;
 }
 
+bool wheel_sends_events(void)
+{
+    return send_events;
+}
+
 long button_wheel_untouched_ticks(void)
 {
     /* the sensor is off, and no reading would say it's let go */

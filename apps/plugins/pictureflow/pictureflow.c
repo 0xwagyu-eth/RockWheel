@@ -9066,6 +9066,14 @@ static int pictureflow_main(void)
         if (button != ACTION_NONE && button != PF_NEXT && button != PF_PREV
             && button != PF_NEXT_REPEAT && button != PF_PREV_REPEAT)
             wheel_events_on(true);
+        /* the Control Center closed, among others (ACTION_REDRAW comes from
+           Night Mode's change of theme too): by its keys, or by what it
+           closes on, a system event or a music key, the classic's earphone
+           remote's or a car's (BUTTON_MULTIMEDIA). The turns made in it,
+           which the timer counted too, aren't the covers' */
+        if (button == ACTION_REDRAW || IS_SYSEVENT(button)
+            || (button & BUTTON_MULTIMEDIA))
+            wheel_clicks_taken();
 #endif
 
         switch (button) {

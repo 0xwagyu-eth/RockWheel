@@ -135,6 +135,9 @@ bool lineout_inserted(void);
 #ifdef HAVE_WHEEL_POSITION
 int wheel_status(void);
 void wheel_send_events(bool send);
+/* the turns posted as events: false while a screen reads the wheel's place
+   itself (wheel_status()), as Cover Flow over its covers */
+bool wheel_sends_events(void);
 /* how long the wheel has been without a finger, 0 while it has one; with Hold
    on, as if for ever */
 long button_wheel_untouched_ticks(void);

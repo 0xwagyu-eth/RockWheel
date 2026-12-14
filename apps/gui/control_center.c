@@ -2703,6 +2703,12 @@ int control_center_run(int held, int context)
     if (!keep)
         return ACTION_NONE;
     showing = true;
+#ifdef HAVE_WHEEL_POSITION
+    /* its lists and page 1 go by the wheel's events, which the screen under
+       it may have off, reading the wheel itself (Cover Flow's covers) */
+    const bool wheel_events = wheel_sends_events();
+    wheel_send_events(true);
+#endif
     viewport_set_fullscreen(&cv, SCREEN_MAIN);
     /* place() mirrors in a language written from the right: the viewport
        doesn't again */
@@ -2913,6 +2919,11 @@ int control_center_run(int held, int context)
         usb_session_handled_inside();
         ret = SYS_USB_CONNECTED;
     }
+#ifdef HAVE_WHEEL_POSITION
+    /* the events as the screen under it had them, before the turns that
+       came as it closed are dropped below */
+    wheel_send_events(wheel_events);
+#endif
     /* the buttons still down let go before anything else is read: their
        repeats and releases go nowhere */
     while (!system_event(ret) && (buttons_down() || !button_queue_empty()))

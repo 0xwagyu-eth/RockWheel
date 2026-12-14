@@ -26,6 +26,7 @@
 #define button_read_device           real_button_read_device
 #define wheel_status                 real_wheel_status
 #define wheel_send_events            real_wheel_send_events
+#define wheel_sends_events           real_wheel_sends_events
 #define button_wheel_untouched_ticks real_button_wheel_untouched_ticks
 #define button_wheel_holds_light     real_button_wheel_holds_light
 #define button_wheel_state           real_button_wheel_state
