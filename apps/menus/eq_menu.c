@@ -1338,7 +1338,8 @@ void eq_update_preset(bool read_files)
     if (preset == EQ_FILE)
     {
         /* as it is in the file now, at boot and after USB, and otherwise as it
-           was chosen; one gone, or no longer a preset, gives Off */
+           was chosen; one gone gives Off. One there but not read, or no
+           longer a preset, keeps the EQ at the bands it had, config.cfg's */
         int precut;
         if (!read_files)
             return;
@@ -1351,6 +1352,12 @@ void eq_update_preset(bool read_files)
             if (entry >= 0)
                 eq_files_path(entry, global_settings.eq_preset_file,
                               sizeof(global_settings.eq_preset_file));
+            return;
+        }
+        if (!eq_files_gone(global_settings.eq_preset_file))
+        {
+            health_note("eq: preset %s there but not read: its bands kept",
+                        global_settings.eq_preset_file);
             return;
         }
         global_settings.eq_enabled = false;

@@ -967,6 +967,14 @@ bool eq_files_exists(const char *rel)
            && file_exists(path);
 }
 
+bool eq_files_gone(const char *rel)
+{
+    if (strlen(rel) <= 4
+        || (size_t)snprintf(path, sizeof(path), EQS_DIR "/%s", rel) >= sizeof(path))
+        return true;
+    return !file_exists(path) && (errno == ENOENT || errno == ENOTDIR);
+}
+
 bool eq_files_load(const char *rel, struct eq_band_setting *bands, int *precut)
 {
     const size_t len = strlen(rel);
