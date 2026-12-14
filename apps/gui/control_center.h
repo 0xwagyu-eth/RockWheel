@@ -102,6 +102,8 @@ void control_center_draw_band(const struct viewport *band);
 void control_center_reset(void);
 /* the list written, if it changed, with the settings (settings_save()) */
 void control_center_flush(void);
+/* changed since it was last written, and not a change whose write failed */
+bool control_center_unsaved(void);
 #endif
 
 #endif /* _CONTROL_CENTER_H_ */

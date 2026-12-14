@@ -104,6 +104,9 @@
 struct user_settings global_settings;
 struct system_status global_status;
 static uint32_t user_settings_crc;
+/* the settings' CRC whose write failed, as on a full disk: not worth a
+   sleeping disk's spin-up again until they change */
+static uint32_t failed_crc;
 static long next_status_update_tick;
 static long lasttime = 0;
 #endif
@@ -887,6 +890,7 @@ static void flush_config_block_callback(void)
 
         if (!settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
         {
+            failed_crc = user_settings_crc;
             user_settings_crc = 0;
             DEBUGF("Error failed to write settings to disk\n");
             logf("Error failed to write settings to disk");
@@ -948,10 +952,26 @@ bool settings_save_now(void)
         return true;
     if (settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
         return true;
+    failed_crc = user_settings_crc;
     user_settings_crc = 0; /* tried again by the next save */
     return false;
 }
 #endif
+
+/* flush_config_block_callback() has a change to write, worth a sleeping
+   disk's spin-up: a setting or Control Center's rows; a save with none, as a
+   pause's for the place, or with only changes whose write failed, waits for
+   the disk's idle. On the storage thread
+   (register_storage_idle_func_soon()) */
+static bool settings_unsaved(void)
+{
+#ifdef HAVE_CONTROL_CENTER
+    if (control_center_unsaved())
+        return true;
+#endif
+    const uint32_t crc = settings_crc();
+    return crc != user_settings_crc && crc != failed_crc;
+}
 
 int settings_save(void)
 {
@@ -959,7 +979,8 @@ int settings_save(void)
     /* remove any oustanding status_cb we will call it in the config_block_cb */
     unregister_storage_idle_func(flush_global_status_callback, false);
     /* soon, as a reset loses what isn't written */
-    register_storage_idle_func_soon(flush_config_block_callback);
+    register_storage_idle_func_soon(flush_config_block_callback,
+                                    settings_unsaved);
     return 0;
 }
 

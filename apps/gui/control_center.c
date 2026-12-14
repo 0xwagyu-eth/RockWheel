@@ -137,6 +137,9 @@ static const struct menu_item_ex *rows[CC_ROWS + 1];
 static int row_count;
 /* changed since the file was written: written with the settings */
 static bool rows_dirty;
+/* the change's write failed, as on a full disk: tried again with the
+   settings, but not worth a sleeping disk's spin-up until they change */
+static bool rows_failed;
 
 /* a row of Settings that is a folder: its rows, NULL for another */
 static const struct menu_item_ex *folder_rows(const struct menu_item_ex *item)
@@ -449,6 +452,7 @@ void control_center_reset(void)
         keys[n++] = default_keys[i];
     resolve(keys, n);
     rows_dirty = true;
+    rows_failed = false;
 }
 
 /* The text whole before the first write: nothing else runs on this core
@@ -476,12 +480,21 @@ void control_center_flush(void)
     const bool ok = fw_open(&w, CC_FILE, FW_KEEP, NULL, 0)
                     && fw_put(&w, text, len);
     if (!fw_close(&w, ok))
+    {
+        rows_failed = !rows_dirty;
         rows_dirty = true;
+    }
+}
+
+bool control_center_unsaved(void)
+{
+    return rows_dirty && !rows_failed;
 }
 
 static void rows_changed(void)
 {
     rows_dirty = true;
+    rows_failed = false;
     settings_save();
 }
 

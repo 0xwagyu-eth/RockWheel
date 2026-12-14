@@ -62,11 +62,15 @@ extern bool call_storage_idle_notifys(bool force);
 #if defined(USING_STORAGE_CALLBACK) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 /* As register_storage_idle_func(), and run in a second or two rather than at
    the disk's idle where it's flash or spinning already, as for a setting
-   changed: a sleeping disk isn't woken for it. One function; each call puts
-   it off again. */
-extern void register_storage_idle_func_soon(void (*function)(void));
+   changed. A disk asleep is spun up for it some 10 s later if wanted(),
+   called on the storage thread then, says the write is still worth it; else
+   it waits for the idle. One function; each call puts it off again, but for
+   that wait. */
+extern void register_storage_idle_func_soon(void (*function)(void),
+                                            bool (*wanted)(void));
 #else
-#define register_storage_idle_func_soon(f) register_storage_idle_func(f)
+#define register_storage_idle_func_soon(f, w) \
+    ((void)(w), register_storage_idle_func(f))
 #endif
 
 #endif /* __ATACALLBACK_H__ */

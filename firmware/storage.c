@@ -24,6 +24,7 @@
 #include "disk.h"
 #include "pathfuncs.h"
 #include "fat.h"
+#include "powermgmt.h"
 
 #ifdef HAVE_SDMMC_HOST
 # include "sdmmc_host.h"
@@ -162,30 +163,54 @@ static FORCE_INLINE int storage_event_send(unsigned int route, long id,
 #endif /* ndef CONFIG_STORAGE_MULTI */
 
 #ifdef USING_STORAGE_CALLBACK
-static void (*soon_func)(void); /* registered, through soon_run(), not run */
-static long soon_tick;
-static bool soon_timed; /* storage_run_soon() still to run it */
+/* SOON_TICKS from the last call, where nothing has to spin up; where the disk
+   was asleep then, SOON_ASLEEP_TICKS more, which the session's later changes
+   join, before the write spins it up */
+#define SOON_TICKS        (HZ * 3 / 2)
+#define SOON_ASLEEP_TICKS (HZ * 10)
+
+enum soon_mode
+{
+    SOON_OFF,    /* untimed: the idle's, if registered */
+    SOON_TIMED,  /* at tick, SOON_TICKS after the last call */
+    SOON_ASLEEP, /* at tick, SOON_ASLEEP_TICKS more for a disk asleep */
+};
+
+static struct
+{
+    void (*func)(void);   /* registered, through soon_run(), not run */
+    bool (*wanted)(void); /* its write worth a spin-up now */
+    long tick;
+    enum soon_mode mode;
+} soon;
 
 /* The soon function as the idle's: whichever runs it first, the disk's idle,
-   a call of every idle function (as the sleep's flush does) or the time, the
-   other doesn't run it again */
+   a call of every idle function (as the flushes do) or the time, the other
+   doesn't run it again */
 static void soon_run(void)
 {
-    void (*function)(void) = soon_func;
-    soon_func = NULL;
-    soon_timed = false;
+    void (*function)(void) = soon.func;
+    soon.func = NULL;
+    soon.mode = SOON_OFF;
     if (function)
         function();
 }
 
-void register_storage_idle_func_soon(void (*function)(void))
+void register_storage_idle_func_soon(void (*function)(void),
+                                     bool (*wanted)(void))
 {
     /* another one before it ran: at the idle, as before */
-    if (soon_func && soon_func != function)
-        register_storage_idle_func(soon_func);
-    soon_func = function;
-    soon_tick = current_tick + HZ * 3 / 2;
-    soon_timed = true;
+    if (soon.func && soon.func != function)
+        register_storage_idle_func(soon.func);
+    soon.func = function;
+    soon.wanted = wanted;
+    /* one waiting for a disk asleep isn't put off again: a session's first
+       change is written as soon as one alone */
+    if (soon.mode != SOON_ASLEEP)
+    {
+        soon.tick = current_tick + SOON_TICKS;
+        soon.mode = SOON_TIMED;
+    }
     register_storage_idle_func(soon_run);
 }
 
@@ -201,14 +226,34 @@ static bool storage_is_flash(void)
 
 /* Taken off the idle's list before it runs, so that a call meanwhile isn't
    lost, and without holding off the others' as call_storage_idle_notifys()
-   does for 30 s. A disk asleep keeps it for the idle. */
+   does for 30 s. A disk asleep is given SOON_ASLEEP_TICKS more, taken as soon
+   as it is up for something else, then spun up by the write: only for a
+   write still wanted, and not on a battery too low for the power-off's
+   writes. Else, and in USB mode, the idle runs it, as before. */
 static void storage_run_soon(bool usb_mode)
 {
-    if (!soon_timed || TIME_BEFORE(current_tick, soon_tick))
+    if (soon.mode == SOON_OFF)
         return;
-    soon_timed = false;
-    if (!usb_mode && (storage_disk_is_active() || storage_is_flash()))
-        unregister_storage_idle_func(soon_run, true);
+    const bool ready = storage_disk_is_active() || storage_is_flash();
+    if (TIME_BEFORE(current_tick, soon.tick)
+        && !(soon.mode == SOON_ASLEEP && ready))
+        return;
+    const enum soon_mode mode = soon.mode;
+    soon.mode = SOON_OFF;
+    if (usb_mode)
+        return;
+    if (!ready)
+    {
+        if (!soon.wanted || !soon.wanted() || !battery_level_safe())
+            return;
+        if (mode == SOON_TIMED)
+        {
+            soon.mode = SOON_ASLEEP;
+            soon.tick = current_tick + SOON_ASLEEP_TICKS;
+            return;
+        }
+    }
+    unregister_storage_idle_func(soon_run, true);
 }
 #endif
 
