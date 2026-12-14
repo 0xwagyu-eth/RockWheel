@@ -159,8 +159,7 @@ static bool menu_shows_values(const struct menu_item_ex *menu)
 #ifdef HAVE_LISTENING_HISTORY
            || menu == &settings_history
 #endif
-#if (CONFIG_BATTERY_MEASURE != 0) \
-    || (defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0)
+#if (CONFIG_BATTERY_MEASURE != 0) || defined(HAVE_BATTERY_CAPACITY_ROW)
            || menu == &settings_battery
 #endif
 #if defined(HAVE_USB_ASK) || defined(HAVE_CAR_SETTING)
@@ -247,6 +246,8 @@ static const struct {
 #endif
 #ifdef HAVE_IDLE_SLEEP
 #if BATTERY_CAPACITY_INC > 0
+    /* of the sleep's Auto: none on the iPod 4G, whose row goes by the level
+       shown alone, and whose screen has no band for hints (list.c) */
     { &global_settings.battery_capacity, LANG_HINT_BATTERY_CAPACITY },
 #endif
     { &global_settings.sleep_poweroff, LANG_HINT_SLEEP_POWEROFF },
@@ -470,8 +471,10 @@ static int find_menu_selection(int selected)
 /* A setting's name on its row. On the iPod photo the two settings of the
    sleep have a shorter one where a language's leaves their values no room
    beside it in the narrower rows of Settings > Sleep and Settings > Battery
-   (LANG_*_SHORT, ipodcolor only), and in the hidden Battery menu too; their
-   screens keep the whole name as their title, as speech does */
+   (LANG_*_SHORT, ipodcolor only), and in the hidden Battery menu too; on the
+   iPod 4G, whose rows are narrower still, Battery Capacity has one
+   (LANG_BATTERY_CAPACITY_4G, ipod4g only). Their screens keep the whole name
+   as their title, as speech does */
 static int setting_row_name(const struct settings_list *setting)
 {
 #if defined(IPOD_COLOR) && defined(HAVE_IDLE_SLEEP)
@@ -479,6 +482,9 @@ static int setting_row_name(const struct settings_list *setting)
         return LANG_BATTERY_CAPACITY_SHORT;
     if (setting->lang_id == LANG_SLEEP_POWEROFF)
         return LANG_SLEEP_POWEROFF_SHORT;
+#elif defined(IPOD_4G) && defined(HAVE_BATTERY_CAPACITY_ROW)
+    if (setting->lang_id == LANG_BATTERY_CAPACITY)
+        return LANG_BATTERY_CAPACITY_4G;
 #endif
     return setting->lang_id;
 }

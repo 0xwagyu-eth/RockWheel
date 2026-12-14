@@ -118,12 +118,7 @@
 #include "dsp_misc.h"
 #include "events.h"
 
-#ifdef BOOTFILE
-#if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) \
-        || defined(HAVE_HOTSWAP_STORAGE_AS_MAIN)
 #include "rolo.h"
-#endif
-#endif
 #include "hang.h"
 
 #ifndef PLUGIN
@@ -1412,41 +1407,7 @@ long default_event_handler(long event)
     return default_event_handler_ex(event, NULL, NULL);
 }
 
-#ifdef BOOTFILE
-#if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) || defined(HAVE_HOTSWAP_STORAGE_AS_MAIN)
-/*
-    memorize/compare details about the BOOTFILE
-    we don't use dircache because it may not be up to date after
-    USB disconnect (scanning in the background)
-*/
-/* the write time memorized, 0 before the first look */
-static time_t bootfile_mtime;
-
-/* the BOOTFILE's write time on the disk now: 0 if it can't be read */
-static time_t bootfile_mtime_now(void)
-{
-    time_t mtime = 0;
-    DIR* dir = NULL;
-    struct dirent* entry = NULL;
-
-    /* 1. open BOOTDIR and find the BOOTFILE dir entry */
-    dir = opendir(BOOTDIR);
-
-    if(!dir) return 0; /* do we want an error splash? */
-
-    /* loop all files in BOOTDIR */
-    while(0 != (entry = readdir(dir)))
-    {
-        if(!strcasecmp(entry->d_name, BOOTFILE))
-        {
-            mtime = dir_get_info(dir, entry).mtime;
-            break;
-        }
-    }
-    closedir(dir);
-    return mtime;
-}
-
+#ifdef HAVE_ROLO
 #if defined(HAVE_USB_ASK) && defined(HAVE_BACKLIGHT) \
     && (defined(HAVE_LCD_SLEEP) || defined(HAVE_LCD_ENABLE))
 /* rolo_screen_wake()'s: a wake of the panel over, its first frame sent */
@@ -1497,6 +1458,63 @@ static void rolo_screen_wake(void)
 #define rolo_screen_wake() do {} while (0)
 #endif
 
+void rolo_load_saving(const char *file, bool quiet)
+{
+#ifdef HAVE_BATTERY_LEVEL_HOLD
+    battery_level_keep();
+    status_save(true);
+    call_storage_idle_notifys(true);
+#endif
+    if (quiet)
+    {
+        /* woken after the writes, so that the light's 2 s cover the load
+           alone */
+        rolo_screen_wake();
+        rolo_load_quiet(file);
+    }
+    else
+        rolo_load(file);
+#ifdef HAVE_BATTERY_LEVEL_HOLD
+    battery_level_kept = -1;
+#endif
+}
+#endif
+
+#ifdef BOOTFILE
+#if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) || defined(HAVE_HOTSWAP_STORAGE_AS_MAIN)
+/*
+    memorize/compare details about the BOOTFILE
+    we don't use dircache because it may not be up to date after
+    USB disconnect (scanning in the background)
+*/
+/* the write time memorized, 0 before the first look */
+static time_t bootfile_mtime;
+
+/* the BOOTFILE's write time on the disk now: 0 if it can't be read */
+static time_t bootfile_mtime_now(void)
+{
+    time_t mtime = 0;
+    DIR* dir = NULL;
+    struct dirent* entry = NULL;
+
+    /* 1. open BOOTDIR and find the BOOTFILE dir entry */
+    dir = opendir(BOOTDIR);
+
+    if(!dir) return 0; /* do we want an error splash? */
+
+    /* loop all files in BOOTDIR */
+    while(0 != (entry = readdir(dir)))
+    {
+        if(!strcasecmp(entry->d_name, BOOTFILE))
+        {
+            mtime = dir_get_info(dir, entry).mtime;
+            break;
+        }
+    }
+    closedir(dir);
+    return mtime;
+}
+
 void check_bootfile(bool do_rolo)
 {
     const time_t mtime = bootfile_mtime_now();
@@ -1511,13 +1529,7 @@ void check_bootfile(bool do_rolo)
            USB's screen, if still up, stays until the new firmware's logo,
            with nothing drawn over it on the way */
         audio_hard_stop();
-        if (gui_usb_screen_up())
-        {
-            rolo_screen_wake();
-            rolo_load_quiet(BOOTDIR "/" BOOTFILE);
-        }
-        else
-            rolo_load(BOOTDIR "/" BOOTFILE);
+        rolo_load_saving(BOOTDIR "/" BOOTFILE, gui_usb_screen_up());
     }
     bootfile_mtime = mtime;
 }

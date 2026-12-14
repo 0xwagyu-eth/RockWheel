@@ -25228,3 +25228,20 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_BATTERY_CAPACITY_4G
+  desc: on the iPod 4G, Battery Capacity's name in Settings > Battery, whose values, up to "5000 mAh", have to fit beside it in its narrow rows, in about 76 px of its 12 px font, some 13 letters: LANG_BATTERY_CAPACITY where that leaves them room, else the language's own shorter word for it, such as "Capacity", as LANG_BATTERY_CAPACITY_SHORT is on the iPod photo; not a cut word
+  user: core
+  <source>
+    *: none
+    ipod4g: "Capacity"
+  </source>
+  <dest>
+    *: none
+    ipod4g: "Kapacitet"
+  </dest>
+  <voice>
+    *: none
+    ipod4g: "Kapacitet baterije"
+  </voice>
+</phrase>

@@ -24,6 +24,15 @@
 /* not needed for plugins */
 #ifndef PLUGIN 
 #include "scrobbler.h"   /* HAVE_SCROBBLER */
+#include "powermgmt.h"   /* HAVE_BATTERY_LEVEL_HOLD */
+
+/* Battery Capacity in Settings > Battery, where the iPod goes by it: the
+   sleep's Auto power-off, or the level shown, which moves and holds full
+   by it (powermgmt.c), as on the iPod 4G, which has no sleep */
+#if BATTERY_CAPACITY_INC > 0 \
+    && (defined(HAVE_IDLE_SLEEP) || defined(HAVE_BATTERY_LEVEL_HOLD))
+#define HAVE_BATTERY_CAPACITY_ROW
+#endif
 
 extern const struct menu_item_ex 
         display_menu,               /* display_menu.c   */

@@ -858,7 +858,7 @@ int ft_enter(struct tree_context* c)
             case FILE_ATTR_MOD:
                 splash(0, ID2P(LANG_WAIT));
                 audio_hard_stop();
-                rolo_load(buf);
+                rolo_load_saving(buf, false);
                 break;
 #endif
             case FILE_ATTR_CUE:

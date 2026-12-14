@@ -160,15 +160,59 @@ void reset_battery_filter(int millivolts);
 #endif
 
 #ifdef HAVE_BATTERY_LEVEL_HOLD
-/* .resume.cfg's "battery shown": the level shown on battery when a power-off
-   or a restart was asked for, which the shutdown's status save writes; -1
-   for none, as at every other save */
+/* .resume.cfg's "battery shown": the level shown when a power-off or a
+   restart was asked for, which the shutdown's status save writes, or before
+   a ROLO its caller's (battery_level_keep()); plus BATTERY_LEVEL_KEPT_INPUT
+   after a power-off on a power input (HAVE_POWEROFF_WHILE_CHARGING), which
+   the charge while off may have passed; -1 for none, as at every other
+   save */
 extern int battery_level_kept;
-/* At boot, .resume.cfg read: the level the shutdown kept is shown again at
-   once, unless the last session ended in a crash (crashed); once the filter
-   has settled, the measurement's instead if it is more than 20 % off.
-   battery_level_kept is -1 after. */
+#define BATTERY_LEVEL_KEPT_INPUT 1000
+/* At boot, .resume.cfg read: the level kept is shown again at once, unless
+   the last session ended in a crash (crashed); once the filter has settled,
+   the measurement's instead if it is more than 20 % off. One kept at a
+   power-off on a power input counts only for a boot on one with the charger
+   charging (charging_state()). battery_level_kept is -1 after. */
 void battery_level_restore(bool crashed);
+/* The level shown, kept for the next boot (battery_level_kept): by the
+   shutdown, which on a power input marks it at a classic's power-off, keeps
+   it plain at a classic's restart and drops it on the other models
+   (sys_poweroff(), sys_reboot()); by a ROLO's caller, as the boot follows at
+   once, on a power input too, which writes it with the status and sets
+   battery_level_kept to -1 again if the restart fails. */
+void battery_level_keep(void);
+/* For health.log: what battery_level_restore() did with the level kept */
+enum battery_boot_use
+{
+    BATTERY_BOOT_UNREAD,       /* not run yet */
+    BATTERY_BOOT_NONE,         /* none kept */
+    BATTERY_BOOT_SHOWN,        /* shown at once */
+    BATTERY_BOOT_CRASHED,      /* not: the last session ended in a crash */
+    BATTERY_BOOT_LATE,         /* not: the hold had begun */
+    BATTERY_BOOT_ON_BATTERY,   /* not: kept on an input, the boot on battery */
+    BATTERY_BOOT_NOT_CHARGING, /* not: kept on an input, the charger not
+                                  charging */
+};
+/* ...as it ran, the level (-1 for none), whether kept at a power-off on a
+   power input, and the inputs (power_input_status()'s bits, as the power
+   thread last read them) and charging_state() then */
+struct battery_boot
+{
+    long tick;
+    int level;
+    bool input;
+    enum battery_boot_use use;
+    unsigned int inputs;
+    bool charging;
+};
+const struct battery_boot *battery_level_boot(void);
+/* For health.log: the level the one shown follows on battery, of the
+   filter compensated for the load (powermgmt.c's level_table); the target's
+   tables' of the plain filter, as before; the compensation between the two
+   filters, mV, and the resistance it takes, mOhm. False if
+   battery_levels.cfg's tables are in use, which are read as before, not
+   compensated */
+bool battery_level_comp(int *level, int *stock, int *comp_mv, int *r_mohm);
 #endif
 
 /* read unfiltered battery info */

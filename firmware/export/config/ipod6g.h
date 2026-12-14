@@ -226,6 +226,20 @@
    faster fall than it needs. The level shown on battery falls no faster than
    this would take a percent (powermgmt.c). */
 #define CURRENT_MAX_DRAW  500
+/* The battery's current as the level shown models it, the classic measuring
+   none, in mA: asleep, awake dark (playing), lit, and added at 216 MHz.
+   About 0.85 of the currents estimated: SLEEP_CURRENT_UA's 15, 20 dark
+   (CURRENT_NORMAL's 18), 45 lit (the light's 23 besides) and the boost's
+   45. With Battery Capacity set to the battery's, a part of the load's sag
+   is left in rather than a level read high; left at the default under a
+   large replacement, the resistance taken from it is 1.5 to 2 times the
+   battery's, and the level reads up to about 5 to 7 % high in use
+   (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL, as the
+   estimates are */
+#define LEVEL_COMP_SLEEP_MA 13
+#define LEVEL_COMP_DARK_MA  17
+#define LEVEL_COMP_LIT_MA   38
+#define LEVEL_COMP_BOOST_MA 38
 
 /* define this if the unit can be powered or charged via USB */
 #define HAVE_USB_POWER

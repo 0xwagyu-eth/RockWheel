@@ -872,33 +872,98 @@ static inline void cpu_line_written(void)
 }
 #endif /* HAVE_CPU_TIME */
 
+#if CONFIG_CHARGING
+/* the charge in the battery lines' words; inputs: power_input_status()'s */
+static const char *charge_words(unsigned int inputs, bool charging)
+{
+    if (!(inputs & POWER_INPUT_CHARGER))
+        return "on battery";
+    const bool usb = inputs & POWER_INPUT_USB_CHARGER;
+    if (charging)
+        return usb ? "charging, on USB" : "charging, on the charger";
+    return usb ? "not charging, on USB" : "not charging, on the charger";
+}
+#endif
+
 /* The battery as the flush finds it, on the line of each flush that writes:
    the voltage as filtered and the reading last taken into it, the percentage
-   shown, and the charge. Never a flush of its own: as the iPod falls asleep
-   that would wake the disk for it alone. */
+   shown, and the charge; then the level the one shown follows on battery,
+   of the filter compensated for the load, beside the target's tables' of
+   the plain one, and the compensation and resistance (powermgmt.c). Never a
+   flush of its own: as the iPod falls asleep that would wake the disk for
+   it alone. */
 static int battery_line(char *line, size_t size)
 {
     const int mv = battery_voltage();
     if (mv < 0)
         return 0;
-    const char *charge = "on battery";
 #if CONFIG_CHARGING
-    const unsigned int inputs = power_input_status();
-    const bool usb = inputs & POWER_INPUT_USB_CHARGER;
-    if (inputs & POWER_INPUT_CHARGER)
-    {
-        if (charging_state())
-            charge = usb ? "charging, on USB" : "charging, on the charger";
-        else
-            charge = usb ? "not charging, on USB"
-                         : "not charging, on the charger";
-    }
+    const char *charge = charge_words(power_input_status(), charging_state());
+#else
+    const char *charge = "on battery";
 #endif
-    const int n = snprintf(line, size, "%ld battery: %d mV, %d mV at the last"
-                           " reading; %d%%; %s\n", current_tick / HZ, mv,
-                           battery_voltage_read(), battery_level(), charge);
+    int n = snprintf(line, size, "%ld battery: %d mV, %d mV at the last"
+                     " reading; %d%%; %s\n", current_tick / HZ, mv,
+                     battery_voltage_read(), battery_level(), charge);
+    n = MIN(n, (int)size - 1);
+#ifdef HAVE_BATTERY_LEVEL_HOLD
+    int level, stock, comp_mv, r_mohm;
+    const bool comp = battery_level_comp(&level, &stock, &comp_mv, &r_mohm);
+    if (comp)
+        n += snprintf(line + n, size - n, "%ld battery level: %d%% (stock"
+                      " %d%%), compensation %d mV, R %d mOhm\n",
+                      current_tick / HZ, level, stock, comp_mv, r_mohm);
+    else
+        n += snprintf(line + n, size - n, "%ld battery level: %d%% by"
+                      " battery_levels.cfg, not compensated\n",
+                      current_tick / HZ, stock);
+    n = MIN(n, (int)size - 1);
+#endif
+    return n;
+}
+
+#ifdef HAVE_BATTERY_LEVEL_HOLD
+/* The level kept for the boot, on the first flush's lines once
+   battery_level_restore() has run: the level, whether a power-off on a
+   power input kept it, shown or why not, and the charge it was decided by.
+   Its length, 0 for none. */
+static bool battery_boot_noted;
+
+static int battery_boot_line(char *line, size_t size)
+{
+    const struct battery_boot *boot = battery_level_boot();
+    if (battery_boot_noted || boot->use == BATTERY_BOOT_UNREAD)
+        return 0;
+    static const char *const uses[] =
+    {
+        [BATTERY_BOOT_SHOWN]        = "shown",
+        [BATTERY_BOOT_CRASHED]      = "not shown after a crash",
+        [BATTERY_BOOT_LATE]         = "not shown, the hold begun",
+        [BATTERY_BOOT_ON_BATTERY]   = "not shown on battery",
+        [BATTERY_BOOT_NOT_CHARGING] = "not shown, the charger not charging",
+    };
+    const char *const charge = charge_words(boot->inputs, boot->charging);
+    int n;
+    if (boot->level < 0)
+        n = snprintf(line, size, "%ld battery at boot: none kept; %s\n",
+                     boot->tick / HZ, charge);
+    else
+        n = snprintf(line, size, "%ld battery at boot: %d%% kept%s, %s; %s\n",
+                     boot->tick / HZ, boot->level,
+                     boot->input ? " at a power-off on a power input" : "",
+                     uses[boot->use], charge);
     return MIN(n, (int)size - 1);
 }
+#else
+static bool battery_boot_noted;
+
+static inline int battery_boot_line(char *line, size_t size)
+{
+    (void)line;
+    (void)size;
+    return 0;
+}
+#endif
 
 #ifdef HAVE_SLEEP_LOG
 /* The sleeps' lines (powermgmt.c): the battery as each began, at each hour of
@@ -1136,7 +1201,8 @@ void health_flush(void)
        dircache's and the tallies': static, as the stack has little to spare
        here */
     static char memory[NOTE_MAX], files[NOTE_MAX], fonts[NOTE_MAX],
-                dc[NOTE_MAX], tally[NOTE_MAX], battery[96];
+                dc[NOTE_MAX], tally[NOTE_MAX], battery[192],
+                battery_boot[NOTE_MAX];
     const int memory_len = memory_line(memory, sizeof(memory));
 #ifdef HAVE_LCD_PANEL_INFO
     static char panel[64];
@@ -1172,6 +1238,8 @@ void health_flush(void)
         && !tally_len && !unnamed && !sleeps_len)
         return;
     const int battery_len = battery_line(battery, sizeof(battery));
+    const int battery_boot_len = battery_boot_line(battery_boot,
+                                                   sizeof(battery_boot));
 
     int fd = open(HEALTH_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0 && ffilesize(fd) >= HEALTH_FILE_MAX)
@@ -1215,6 +1283,8 @@ void health_flush(void)
     ok = ok && (!memory_len || write(fd, memory, memory_len) == memory_len)
             && (!panel_len || write(fd, panel, panel_len) == panel_len)
             && (!battery_len || write(fd, battery, battery_len) == battery_len)
+            && (!battery_boot_len
+                || write(fd, battery_boot, battery_boot_len) == battery_boot_len)
             && (!sleeps_len || write(fd, sleeps, sleeps_len) == sleeps_len)
             && (!drive_len || write(fd, drive, drive_len) == drive_len)
             && (!usb_len || write(fd, usb, usb_len) == usb_len)
@@ -1245,6 +1315,8 @@ void health_flush(void)
         kernel_noted = kernel_seen;
     if (memory_len)
         memory_noted = true;
+    if (battery_boot_len)
+        battery_boot_noted = true;
 #ifdef HAVE_LCD_PANEL_INFO
     if (panel_len)
         panel_noted = true;

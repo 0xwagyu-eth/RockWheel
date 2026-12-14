@@ -962,14 +962,14 @@ MAKE_MENU(settings_sleep, ID2P(LANG_SETTINGS_SLEEP), NULL, Icon_NOICON,
           );
 
 /* Battery: the level in per cent beside the status line's battery, and the
-   capacity the sleep's Auto power-off goes by */
-#if (CONFIG_BATTERY_MEASURE != 0) \
-    || (defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0)
+   capacity the sleep's Auto power-off and the level shown go by
+   (HAVE_BATTERY_CAPACITY_ROW, exported_menus.h) */
+#if (CONFIG_BATTERY_MEASURE != 0) || defined(HAVE_BATTERY_CAPACITY_ROW)
 MAKE_MENU(settings_battery, ID2P(LANG_BATTERY_MENU), NULL, Icon_NOICON,
 #if (CONFIG_BATTERY_MEASURE != 0)
           &battery_percentage_item,
 #endif
-#if defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0
+#ifdef HAVE_BATTERY_CAPACITY_ROW
           &battery_capacity,
 #endif
           );
@@ -1062,8 +1062,7 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         &wps_menu_row,
         &settings_group_system,
         &settings_sleep,
-#if (CONFIG_BATTERY_MEASURE != 0) \
-    || (defined(HAVE_IDLE_SLEEP) && BATTERY_CAPACITY_INC > 0)
+#if (CONFIG_BATTERY_MEASURE != 0) || defined(HAVE_BATTERY_CAPACITY_ROW)
         &settings_battery,
 #endif
         &ipod_keyclick_menu,

@@ -205,6 +205,20 @@
    CURRENT_NORMAL's 69, the light and 80 MHz. The level shown on battery
    falls no faster than this would take a percent (powermgmt.c). */
 #define CURRENT_MAX_DRAW  500
+/* The battery's current as the level shown models it, the photo measuring
+   none, in mA: asleep, awake dark (playing), lit, and added at 80 MHz. About
+   0.85 of the currents estimated: SLEEP_CURRENT_UA's 19.3, 45 dark
+   (CURRENT_NORMAL's 69 less the disk's refills), 85 lit and the boost's
+   35. With Battery Capacity set to the battery's, a part of the load's sag
+   is left in rather than a level read high; left at the default under a
+   large replacement, the resistance taken from it is 1.5 to 2 times the
+   battery's, and the level reads up to about 5 to 7 % high in use
+   (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL, as the
+   estimates are */
+#define LEVEL_COMP_SLEEP_MA 16
+#define LEVEL_COMP_DARK_MA  38
+#define LEVEL_COMP_LIT_MA   72
+#define LEVEL_COMP_BOOST_MA 30
 
 /* No Apple remote tuner (CONFIG_TUNER), so no Radio: Apple never offered
    the Radio Remote's radio on the iPod photo. Nor would it be heard

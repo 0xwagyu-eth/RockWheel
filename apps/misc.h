@@ -212,6 +212,14 @@ void library_no_room(void);
 bool library_take_no_room(void);
 int string_option(const char *option, const char *const oplist[], bool ignore_case);
 
+/* Starts file by ROLO, which skips the shutdown; quiet: USB's screen kept
+   for the new firmware (rolo_load_quiet()), its panel woken first. With
+   HAVE_BATTERY_LEVEL_HOLD the battery level shown, kept for the boot it
+   begins, is written with the status before that. Returns if the file can't
+   be started; the next status save keeps no level. The caller has stopped
+   the audio (audio_hard_stop()). */
+void rolo_load_saving(const char *file, bool quiet);
+
 #ifdef BOOTFILE
 #if !defined(USB_NONE) && !defined(USB_HANDLED_BY_OF) \
         || defined(HAVE_HOTSWAP_STORAGE_AS_MAIN)
