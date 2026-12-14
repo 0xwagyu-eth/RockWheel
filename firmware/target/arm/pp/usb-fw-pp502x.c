@@ -31,6 +31,7 @@
 #include "usb_core.h"
 #include "usb_drv.h"
 #include "restart_mark.h"
+#include "bounded_wait.h"
 
 #if defined(IPOD_4G) || defined(IPOD_COLOR) \
  || defined(IPOD_MINI) || defined(IPOD_MINI2G)
@@ -115,7 +116,10 @@ static void usb_reset_controller(void)
 
     DEV_INIT2 |= INIT_USB;
 
-    while ((inl(0x70000028) & 0x80) == 0);
+    /* the PHY's ready bit, as in usb_drv_reset(): given up after 500 ms, the
+       block still reset and switched off below */
+    if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000))
+        usb_drv_wait_given_up();
     outl(inl(0x70000028) | 0x2, 0x70000028);
     udelay(100000);
     XMB_RAM_CFG |= 0x47A;

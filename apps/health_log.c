@@ -302,7 +302,7 @@ static int usb_line(char *line, size_t size)
 #if CONFIG_USBOTG == USBOTG_ARC
     usb_seen = c->resets + c->error_ints + c->halted + c->buffer_errors
                + c->xact_errors + c->prime_failed + untold + bot_resets
-               + with_request;
+               + with_request + c->waits_given_up;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; error"
@@ -328,6 +328,14 @@ static int usb_line(char *line, size_t size)
     if (untold && len < (int)size)
         len += snprintf(line + len, size - len, "; connections ended with"
                         " a disk write failure untold %u", untold);
+#if CONFIG_USBOTG == USBOTG_ARC
+    /* the controller's waits given up and the block reset's PHY wait (at
+       boot and unplug); at the controller's, it was left off the bus until
+       the next connection */
+    if (c->waits_given_up && len < (int)size)
+        len += snprintf(line + len, size - len, "; controller waits given"
+                        " up %u", c->waits_given_up);
+#endif
     if (len < (int)size)
         len += snprintf(line + len, size - len, "\n");
     if (len >= (int)size) /* cut: it still ends its line */
@@ -1385,7 +1393,7 @@ void health_note_restart(void)
                     at ? restart_name(uis, RESTART_UI_STEPS, r.ui) : "",
                     r.ui_ds / 10, r.ui_ds % 10);
     health_note("restart: USB thread: %s, %s, %u.%u s, %s; looks with the"
-                " cable out: %u; flags 0x%03x%s%s%s%s%s%s%s%s%s%s%s%s",
+                " cable out: %u; flags 0x%03x%s%s%s%s%s%s%s%s%s%s%s%s%s",
                 restart_name(phases, RESTART_USB_PHASES, r.usb_phase),
                 restart_name(steps, RESTART_USB_STEPS, r.usb_step),
                 r.usb_ds / 10, r.usb_ds % 10,
@@ -1402,7 +1410,8 @@ void health_note_restart(void)
                 r.flags & RESTART_F_BEAT ? " beat" : "",
                 r.flags & RESTART_F_TICK_ON ? " tick-on" : "",
                 r.flags & RESTART_F_THREADS_ON ? " threads-on" : "",
-                r.flags & RESTART_F_BCM_WAKE ? " bcm-wake" : "");
+                r.flags & RESTART_F_BCM_WAKE ? " bcm-wake" : "",
+                r.flags & RESTART_F_USB_GAVE_UP ? " usb-gave-up" : "");
 }
 #else
 void health_note_restart(void)

@@ -136,7 +136,11 @@ enum restart_usb_step
 #define RESTART_F_BCM_WAKE      0x800 /* the Video's display processor woken:
                                          its power, its code's upload, its
                                          first frame (lcd_awake()) */
-#define RESTART_F_ALL           0xfff
+/* Since the record began: */
+#define RESTART_F_USB_GAVE_UP  0x1000 /* a wait for the USB controller or its
+                                         PHY given up at its bound, the
+                                         controller left off the bus */
+#define RESTART_F_ALL          0x3fff
 
 /* ROLO's jump word (restart_mark_jump_word()): the microsecond timer's
    bits 8-31, and in 0-7 a tag that the few bits a reset flips do not make
@@ -172,7 +176,7 @@ struct restart_record
     unsigned int usb_step;  /* enum restart_usb_step */
     unsigned int flags;     /* RESTART_F_* */
     unsigned int looks;     /* the unplug wait's looks with the pin out,
-                               63 at most */
+                               15 at most */
     unsigned int clock;     /* the CPU's at the USB thread's step: 0 24 MHz
                                with the PLL off, 1 30 MHz, 2 80 MHz, 3 more */
     unsigned int ui_ds;     /* the UI's step, or its last look, and the USB */

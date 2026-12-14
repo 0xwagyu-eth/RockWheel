@@ -33,7 +33,10 @@
 #include "panic.h"
 #include "panic_record.h"
 
-#define RESTART_MARK_MAGIC  0x53525752u /* "RWRS" */
+#define RESTART_MARK_MAGIC  0x32525752u /* "RWR2" */
+/* RC2's record, read as this one: its looks in bits 24-29, no flag above
+   RESTART_F_BCM_WAKE */
+#define RESTART_MARK_MAGIC_RC2 0x53525752u /* "RWRS" */
 #define RESTART_MARK_COPIES 3
 /* the database's scan mark before it: SCAN_MARK_COPIES of struct scan_mark
    (tagcache.c); Overclock's TURBO_MARK_BYTES after it, at the reserve's end */
@@ -57,7 +60,8 @@ struct restart_mark
 {
     uint32_t magic;
     uint32_t steps;  /* ui 0-5, usb phase 6-7, usb step 8-11, flags 12-23,
-                        looks 24-29, clock 30-31 */
+                        looks 24-27, flags 0x1000 and up 28-29, clock
+                        30-31 */
     uint32_t times;  /* ui_ds 0-15, usb_ds 16-31 */
     uint32_t sum;    /* mark_sum() */
 };
@@ -72,9 +76,17 @@ _Static_assert(RESTART_UI_STEPS <= 64 && RESTART_USB_PHASES <= 4
 #define S_UI(s)     ((s) & 0x3f)
 #define S_PHASE(s)  (((s) >> 6) & 0x3)
 #define S_STEP(s)   (((s) >> 8) & 0xf)
-#define S_FLAGS(s)  (((s) >> 12) & RESTART_F_ALL)
-#define S_LOOKS(s)  (((s) >> 24) & 0x3f)
+#define S_FLAGS(s)  ((((s) >> 12) & 0xfff) | ((((s) >> 28) & 0x3) << 12))
+#define S_LOOKS(s)  (((s) >> 24) & 0xf)
 #define S_CLOCK(s)  ((s) >> 30)
+#define LOOKS_MAX   15
+_Static_assert(RESTART_F_ALL >> 12 <= 0x3, "the flags' bits");
+
+/* RESTART_F_* in the steps word */
+static inline uint32_t flag_bits(unsigned int flag)
+{
+    return ((flag & 0xfff) << 12) | (((flag >> 12) & 0x3) << 28);
+}
 
 static struct restart_mark *mark_area; /* uncached; NULL without the room */
 static volatile uint32_t *jump_word;   /* ...and the jump's, after it */
@@ -125,6 +137,20 @@ static inline uint32_t vote(uint32_t a, uint32_t b, uint32_t c)
     return (a & b) | (a & c) | (b & c);
 }
 
+static bool magic_known(uint32_t magic)
+{
+    return magic == RESTART_MARK_MAGIC || magic == RESTART_MARK_MAGIC_RC2;
+}
+
+/* RC2's steps in this layout: its looks cut to LOOKS_MAX */
+static uint32_t steps_as_now(uint32_t magic, uint32_t s)
+{
+    if (magic != RESTART_MARK_MAGIC_RC2)
+        return s;
+    const uint32_t looks = (s >> 24) & 0x3f;
+    return (s & 0xc0ffffffu) | ((looks > LOOKS_MAX ? LOOKS_MAX : looks) << 24);
+}
+
 /* the copies' vote whole by its sum, as a reset flips a few bits of that
    RAM; else the first copy whole */
 static bool mark_find(uint32_t *s, uint32_t *t)
@@ -135,15 +161,18 @@ static bool mark_find(uint32_t *s, uint32_t *t)
     const uint32_t magic = vote(m[0].magic, m[1].magic, m[2].magic);
     *s = vote(m[0].steps, m[1].steps, m[2].steps);
     *t = vote(m[0].times, m[1].times, m[2].times);
-    if (magic == RESTART_MARK_MAGIC
+    if (magic_known(magic)
         && vote(m[0].sum, m[1].sum, m[2].sum) == mark_sum(magic, *s, *t))
+    {
+        *s = steps_as_now(magic, *s);
         return true;
+    }
     for (int i = 0; i < RESTART_MARK_COPIES; i++)
     {
-        if (m[i].magic == RESTART_MARK_MAGIC
+        if (magic_known(m[i].magic)
             && m[i].sum == mark_sum(m[i].magic, m[i].steps, m[i].times))
         {
-            *s = m[i].steps;
+            *s = steps_as_now(m[i].magic, m[i].steps);
             *t = m[i].times;
             return true;
         }
@@ -285,7 +314,7 @@ void restart_mark_flag(unsigned int flag, bool on)
     const int oldlevel = disable_irq_save();
     if (active)
     {
-        const uint32_t f = (flag & RESTART_F_ALL) << 12;
+        const uint32_t f = flag_bits(flag & RESTART_F_ALL);
         const uint32_t was = steps;
         steps = on ? steps | f : steps & ~f;
         /* one set is an event, as a step is: in a long session the tick's
@@ -305,16 +334,15 @@ void restart_mark_look(void)
     const int oldlevel = disable_irq_save();
     if (active)
     {
-        uint32_t f = S_FLAGS(steps)
-                     & ~(RESTART_F_LOOK_PIN_OUT | RESTART_F_LOOK_INSERTED);
-        if (out)
-            f |= RESTART_F_LOOK_PIN_OUT;
-        if (inserted)
-            f |= RESTART_F_LOOK_INSERTED;
         uint32_t looks = S_LOOKS(steps);
-        if (out && looks < 63)
+        if (out && looks < LOOKS_MAX)
             looks++;
-        steps = (steps & 0xc0000fffu) | (f << 12) | (looks << 24);
+        steps = (steps & ~(flag_bits(RESTART_F_LOOK_PIN_OUT
+                                     | RESTART_F_LOOK_INSERTED)
+                           | 0xfu << 24))
+                | (out ? flag_bits(RESTART_F_LOOK_PIN_OUT) : 0)
+                | (inserted ? flag_bits(RESTART_F_LOOK_INSERTED) : 0)
+                | looks << 24;
         times = (times & 0xffff0000u) | now_ds();
         stepped();
         mark_write();
