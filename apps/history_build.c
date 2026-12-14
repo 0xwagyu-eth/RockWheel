@@ -1719,11 +1719,11 @@ static bool genres_make(uint32_t *table_crc)
     return true;
 }
 
-/* Last.fm's scrobbles: lastfm.dat (history_cache.h), written by the app at
-   a sync, read as untrusted. Its scrobbles are read a block at a time
-   through a small buffer, never whole; with the file's crc wrong, only the
-   blocks whose own crc is right are read, and only the tracks whose names
-   are all in such blocks. A scrobble counts in its year if
+/* Last.fm's scrobbles: lastfm.dat (history_cache.h), which nothing writes,
+   read only if it is there, as untrusted. Its scrobbles are read a block at
+   a time through a small buffer, never whole; with the file's crc wrong,
+   only the blocks whose own crc is right are read, and only the tracks
+   whose names are all in such blocks. A scrobble counts in its year if
    - its track names a song: one of the library's of the same artist and
      title, keyed as lf_fold() has them (the album, then the iPod, telling
      several apart), else a song of Last.fm's own (HISTORY_SONG_LASTFM,

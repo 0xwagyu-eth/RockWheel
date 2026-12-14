@@ -41,11 +41,11 @@
    written, with a note in health.log, and makes no report or snapshot
    (the screen: LANG_HISTORY_NOT_NOW); or, for a plays file, logs nothing
    for its year and leaves it out of the report, with no snapshot.
-   lastfm.dat is written by the app: a later format takes a new name too,
-   the app writing this one while iPods with this firmware may read it
-   (one of a higher version: Last.fm left out). cut.dat, without a version
-   (listening_history.c), is of a later format if longer, or if its last
-   u32 is set: left alone the same way.
+   Nothing writes lastfm.dat: the RockWheel app imports no Last.fm
+   history, and the file is read only if it is there. A later format of it
+   would take a new name too (one of a higher version: Last.fm left out).
+   cut.dat, without a version (listening_history.c), is of a later format
+   if longer, or if its last u32 is set: left alone the same way.
    - songs.dat "RWSG", head 32: count songs, crc; u32 bytes of
      songs-names.dat's pool used, u32 changes (raised as a song's tags
      change), u32 aliases, u32 created (the time songs.dat was begun).
@@ -81,10 +81,9 @@
      bytes, by time: u32 local start, u32 track; the tracks, 16 bytes: u32
      artist, title, album (0 none), u32 0, into the pool; the pool, where
      a name is written again rather than pointed to more than 16 KB back
-     (so the tracks' names, read in order, read each block once). Written
-     whole by the RockWheel app at a sync from the account's history
-     (rw-lastfm's import.rs, where the format is fixed); read as untrusted:
-     a block whose crc is wrong is left out, with what names it.
+     (so the tracks' names, read in order, read each block once). Nothing
+     writes it (above); read, if it is there, as untrusted: a block whose
+     crc is wrong is left out, with what names it.
 
    Caches, made again whenever their stamp (state.dat) says their sources
    changed, and if missing or damaged:
