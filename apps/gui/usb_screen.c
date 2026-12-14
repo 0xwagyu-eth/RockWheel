@@ -324,6 +324,65 @@ static void ipod_usb_draw_centred(struct screen *screen, const char *text,
     screen->putsxy((LCD_WIDTH - width) / 2, middle - height / 2, text);
 }
 
+/* Settings > Battery > Battery Percentage on the status lines drawn here
+   (the USB screen's, the car's, Updating Library's, Not Enough Space's), as
+   each theme's skins show it (%bl, themes/tools/make_*_theme.py): the
+   level and "%" right-aligned a gap before the battery, in their level's
+   font and colour; nothing while the level isn't known. The name's room is
+   then as for "100%", as the skins' titles' are, so that it stays as it is
+   while the level changes. The digits and "%" are read into the font's
+   cache with the name, before the computer has the disk. The level drawn
+   last, -1 none, for the USB screen's redraw as it changes */
+#define USB_PCT_ALL "0123456789%"
+static int usb_pct_drawn = -1;
+
+static int usb_pct_level(void)
+{
+    return global_settings.battery_percentage ? MIN(battery_level(), 100) : -1;
+}
+
+/* the left of its room, "100%" in font right-aligned gap before x: x
+   itself with the setting off */
+static int usb_pct_left(int font, int x, int gap)
+{
+    if (!global_settings.battery_percentage)
+        return x;
+    int width;
+    font_getstringsize("100%", &width, NULL, font);
+    return x - gap - width;
+}
+
+static void usb_pct_cache(int font)
+{
+    if (global_settings.battery_percentage)
+        ipod_usb_cache_letters(USB_PCT_ALL, font);
+}
+
+/* the level now, its last column right - 1, its cell's top at y, in ink,
+   over what is there; at that place in every language (the whole screen's
+   viewport is aligned right in Arabic and Hebrew, which would mirror x), as
+   the skins' %aR keeps it against the battery */
+static void usb_pct_draw(struct screen *screen, int font, int right, int y,
+                         unsigned ink)
+{
+    const int level = usb_pct_level();
+    usb_pct_drawn = level;
+    if (level < 0)
+        return;
+    char text[12];
+    snprintf(text, sizeof(text), "%d%%", level);
+    struct viewport *vp = *screen->current_viewport;
+    const unsigned int flags = vp->flags;
+    vp->flags &= ~VP_FLAG_ALIGNMENT_MASK;
+    int width;
+    font_getstringsize(text, &width, NULL, font);
+    screen->setfont(font);
+    screen->set_drawmode(DRMODE_FG);
+    screen->set_foreground(ink);
+    screen->putsxy(right - width, y, text);
+    vp->flags = flags;
+}
+
 #ifdef UI_220X176
 /* The words under the sign in the theme's font, or in its smaller one where
    either is wider than the screen leaves them (Japanese's "Do not
@@ -387,6 +446,7 @@ static void modern_usb_sign(struct screen *screen, int x, int y)
 #define NEO_USB_NAME_Y  1
 #define NEO_USB_FOOT    13  /* the row under the battery's feet */
 #define NEO_USB_GAP     6   /* between the name and the battery */
+#define NEO_USB_PCT_GAP 2   /* Battery Percentage's level to the battery */
 #define NEO_USB_SIGN_Y  39
 #define NEO_USB_TEXT_Y  145 /* the middle of it */
 #define NEO_USB_FONT    FONT_DIR "/14-Inter-SemiBold.fnt"
@@ -396,6 +456,7 @@ static void modern_usb_sign(struct screen *screen, int x, int y)
 #define NEO_USB_NAME_Y  6
 #define NEO_USB_FOOT    19  /* the row under the battery's feet */
 #define NEO_USB_GAP     6   /* between the name and the battery */
+#define NEO_USB_PCT_GAP 3   /* Battery Percentage's level to the battery */
 #define NEO_USB_SIGN_Y  56
 #define NEO_USB_TEXT_Y  162 /* the middle of it */
 #define NEO_USB_FONT    FONT_DIR "/15-Inter-SemiBold.fnt"
@@ -419,7 +480,8 @@ static void neo_sign_draw(enum glass_sign sign, int y)
 }
 
 /* the name in the status line's font, whole letters of it and an ellipsis if
-   it is wider than the room left of the battery: fitted now, for the cache */
+   it is wider than the room left of the battery, or of Battery Percentage's
+   level, which is in that font too: fitted now, for the cache */
 static void neo_usb_prepare(void)
 {
     neo_usb_font = font_find(NEO_USB_FONT);
@@ -427,7 +489,8 @@ static void neo_usb_prepare(void)
         neo_usb_font = font_find(ui_font_file(UI_FONT_HINT));
     if (neo_usb_font < 0)
         neo_usb_font = FONT_UI;
-    const int room = NEO_USB_BATTERY_X - NEO_USB_GAP - NEO_USB_MARGIN;
+    const int room = usb_pct_left(neo_usb_font, NEO_USB_BATTERY_X, NEO_USB_PCT_GAP)
+                     - NEO_USB_GAP - NEO_USB_MARGIN;
     int width;
     strmemccpy(neo_usb_name, ipod_usb_name, sizeof(neo_usb_name));
     font_getstringsize(neo_usb_name, &width, NULL, neo_usb_font);
@@ -435,6 +498,14 @@ static void neo_usb_prepare(void)
         skin_fit_with_ellipsis(neo_usb_name, strlen(neo_usb_name), sizeof(neo_usb_name),
                                neo_usb_font, room);
     ipod_usb_cache_letters(neo_usb_name, neo_usb_font);
+    usb_pct_cache(neo_usb_font);
+}
+
+/* the level left of the battery, in the clock's grey as the skins' */
+static void neo_usb_pct(struct screen *screen)
+{
+    usb_pct_draw(screen, neo_usb_font, NEO_USB_BATTERY_X - NEO_USB_PCT_GAP, NEO_USB_NAME_Y,
+                 neo_usb_grey());
 }
 
 static void neo_usb_draw(struct screen *screen)
@@ -455,7 +526,9 @@ static void neo_usb_draw(struct screen *screen)
                           NEO_USB_BATTERY_X, NEO_USB_FOOT - NEO_USB_BATTERY_H,
                           NEO_USB_BATTERY_W, NEO_USB_BATTERY_H);
     glass_draw_connector(ipod_usb_ejected, 0, NEO_USB_SIGN_Y, LCD_WIDTH, NEO_USB_USB_H);
+    neo_usb_pct(screen);
 
+    screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(neo_usb_font);
     screen->putsxy(NEO_USB_MARGIN, NEO_USB_NAME_Y, neo_usb_name);
@@ -481,12 +554,14 @@ static void neo_usb_draw(struct screen *screen)
 #define MODERN_USB_END     6   /* the battery's right end from the screen's */
 #define MODERN_USB_NAME_Y  1
 #define MODERN_USB_BATTERY_Y 3
+#define MODERN_USB_PCT_GAP 2   /* Battery Percentage's level to the battery */
 #else
 #define MODERN_USB_STATUS  29  /* the bar's rows; the hairline is the next */
 #define MODERN_USB_MARGIN  8   /* the name's left, as the skin's clock */
 #define MODERN_USB_END     8   /* the battery's right end from the screen's */
 #define MODERN_USB_NAME_Y  8
 #define MODERN_USB_BATTERY_Y 10
+#define MODERN_USB_PCT_GAP 3
 #endif
 #define MODERN_USB_GAP     6   /* between the name and the battery */
 #define MODERN_USB_TEXT_GAP 16 /* from the sign's foot to the words' cell */
@@ -495,13 +570,16 @@ static void neo_usb_draw(struct screen *screen)
 static char modern_usb_name[64];
 static int modern_usb_font, modern_usb_name_x;
 
-/* fitted and measured now, for the cache, as Neo's */
+/* fitted and measured now, for the cache, as Neo's; Battery Percentage's
+   level in the name's font too, the clock's */
 static void modern_usb_prepare(void)
 {
     modern_usb_font = font_find(FONT_DIR "/14-Inter-SemiBold.fnt");
     if (modern_usb_font < 0)
         modern_usb_font = FONT_UI;
-    const int room = MODERN_USB_BATTERY_X - MODERN_USB_GAP - MODERN_USB_MARGIN;
+    const int right = usb_pct_left(modern_usb_font, MODERN_USB_BATTERY_X, MODERN_USB_PCT_GAP)
+                      - MODERN_USB_GAP;
+    const int room = right - MODERN_USB_MARGIN;
     int width;
     strmemccpy(modern_usb_name, ipod_usb_name, sizeof(modern_usb_name));
     font_getstringsize(modern_usb_name, &width, NULL, modern_usb_font);
@@ -511,15 +589,16 @@ static void modern_usb_prepare(void)
                                sizeof(modern_usb_name), modern_usb_font, room);
         font_getstringsize(modern_usb_name, &width, NULL, modern_usb_font);
     }
-    /* in the middle if that is clear of the battery */
+    /* in the middle if that is clear of the battery and the level */
     modern_usb_name_x = (LCD_WIDTH - width) / 2;
-    if (modern_usb_name_x + width > MODERN_USB_BATTERY_X - MODERN_USB_GAP)
+    if (modern_usb_name_x + width > right)
         modern_usb_name_x = MODERN_USB_MARGIN;
     ipod_usb_cache_letters(modern_usb_name, modern_usb_font);
+    usb_pct_cache(modern_usb_font);
 }
 
-/* the ground, the bar over its hairline with the name, and the battery's
-   frame: the USB screen's and the car's */
+/* the ground, the bar over its hairline with the name, the battery's frame
+   and Battery Percentage's level: the USB screen's and the car's */
 static void modern_usb_chrome(struct screen *screen, bool dark,
                               const struct ui_theme_look *look)
 {
@@ -539,6 +618,9 @@ static void modern_usb_chrome(struct screen *screen, bool dark,
                           MODERN_USB_BATTERY_FRAME_W, MODERN_USB_BATTERY_X,
                           MODERN_USB_BATTERY_Y, MODERN_USB_BATTERY_FRAME_W,
                           MODERN_USB_BATTERY_FRAME_H);
+    /* the level left of it in the name's ink, as the skins' */
+    usb_pct_draw(screen, modern_usb_font, MODERN_USB_BATTERY_X - MODERN_USB_PCT_GAP,
+                 MODERN_USB_NAME_Y, look->colour[UI_COLOUR_TEXT]);
     screen->set_foreground(look->colour[UI_COLOUR_TEXT]);
     screen->setfont(modern_usb_font);
     screen->putsxy(modern_usb_name_x, MODERN_USB_NAME_Y, modern_usb_name);
@@ -584,15 +666,24 @@ static void modern_usb_draw(struct screen *screen)
    places are its skins' (themes/tools/make_dieter_theme.py) */
 #include "dieter_glyphs.h"
 #define DIETER_USB_GAP 6 /* between the name and the battery */
+#ifdef UI_220X176
+#define DIETER_USB_PCT_GAP 2 /* Battery Percentage's level to the battery */
+#else
+#define DIETER_USB_PCT_GAP 3
+#endif
 #define DIETER_USB_BATTERY_X (LCD_WIDTH - DIETER_MARGIN - DIETER_USB_BATTERY_W)
 
 static char dieter_usb_name[64];
 static int dieter_usb_name_x;
 
+/* the name in the status line's font, which the skins load, as Battery
+   Percentage's level is */
 static void dieter_usb_prepare(void)
 {
-    const int room = DIETER_USB_BATTERY_X - DIETER_USB_GAP - DIETER_MARGIN;
     const int font = font_find(ui_font_file(UI_FONT_GROUP));
+    const int right = usb_pct_left(font >= 0 ? font : FONT_UI, DIETER_USB_BATTERY_X,
+                                   DIETER_USB_PCT_GAP) - DIETER_USB_GAP;
+    const int room = right - DIETER_MARGIN;
     int width;
     strmemccpy(dieter_usb_name, ipod_usb_name, sizeof(dieter_usb_name));
     font_getstringsize(dieter_usb_name, &width, NULL, font >= 0 ? font : FONT_UI);
@@ -603,9 +694,10 @@ static void dieter_usb_prepare(void)
         font_getstringsize(dieter_usb_name, &width, NULL, font >= 0 ? font : FONT_UI);
     }
     dieter_usb_name_x = (LCD_WIDTH - width) / 2;
-    if (dieter_usb_name_x + width > DIETER_USB_BATTERY_X - DIETER_USB_GAP)
+    if (dieter_usb_name_x + width > right)
         dieter_usb_name_x = DIETER_MARGIN;
     ipod_usb_cache_letters(dieter_usb_name, font >= 0 ? font : FONT_UI);
+    usb_pct_cache(font >= 0 ? font : FONT_UI);
 }
 
 /* the strip, the skins' STRIP as the screen has it, flat */
@@ -614,8 +706,9 @@ static unsigned dieter_usb_strip(bool dark)
     return dark ? LCD_RGBPACK(0x21, 0x20, 0x21) : LCD_RGBPACK(0xef, 0xeb, 0xe7);
 }
 
-/* the ground, the strip and its hairline with the name: the USB screen's
-   and the car's */
+/* the ground, the strip and its hairline with the name and Battery
+   Percentage's level, in the name's ink as the skins' clock: the USB
+   screen's and the car's */
 static void dieter_usb_chrome(struct screen *screen, bool dark)
 {
     screen->set_drawmode(DRMODE_SOLID);
@@ -634,6 +727,8 @@ static void dieter_usb_chrome(struct screen *screen, bool dark)
     int name_h;
     screen->getstringsize(dieter_usb_name, NULL, &name_h);
     screen->putsxy(dieter_usb_name_x, (DIETER_STATUS - name_h) / 2, dieter_usb_name);
+    usb_pct_draw(screen, font >= 0 ? font : FONT_UI, DIETER_USB_BATTERY_X - DIETER_USB_PCT_GAP,
+                 (DIETER_STATUS - name_h) / 2, ui_colour(UI_COLOUR_TEXT));
 }
 
 static void dieter_usb_draw(struct screen *screen)
@@ -698,6 +793,27 @@ static int classic_sub_font(void)
     return font >= 0 ? font : IPOD_USB_WORDS_FONT;
 }
 
+/* Battery Percentage's, its skins' level's: the bar's on the Video, a
+   smaller one on the photo; -1 with the setting off */
+static int classic_pct_font(void)
+{
+    if (!global_settings.battery_percentage)
+        return -1;
+#ifdef UI_220X176
+    const int font = font_find(FONT_DIR "/12-Inter-SemiBold.fnt");
+    if (font >= 0)
+        return font;
+#endif
+    return classic_bar_font();
+}
+
+/* the level now beside the bar's battery of the screen drawn next */
+static void classic_usb_pct_now(void)
+{
+    classic_usb_pct(usb_pct_level(), classic_pct_font());
+    usb_pct_drawn = usb_pct_level();
+}
+
 /* the battery's level for the bar's battery */
 static int classic_usb_level(void)
 {
@@ -705,15 +821,18 @@ static int classic_usb_level(void)
 }
 
 /* Classic's name: whole letters of it and an ellipsis where it is wider than
-   the room left of the battery, as Neo's and Modern's, fitted now for the
-   cache; in the middle where that is clear of the battery */
+   the room left of the battery, or of Battery Percentage's level, as Neo's
+   and Modern's, fitted now for the cache; in the middle where that is clear
+   of them */
 static char classic_usb_name[64];
 static int classic_usb_name_x, classic_usb_fill;
 
 static void classic_usb_prepare(void)
 {
     const int font = classic_bar_font();
-    const int right = classic_usb_icon_left() - CLASSIC_USB_MARGIN;
+    const int pct_font = classic_pct_font();
+    const int right = (pct_font >= 0 ? classic_usb_pct_left(pct_font) : classic_usb_icon_left())
+                      - CLASSIC_USB_MARGIN;
     int width;
     strmemccpy(classic_usb_name, ipod_usb_name, sizeof(classic_usb_name));
     font_getstringsize(classic_usb_name, &width, NULL, font);
@@ -727,25 +846,43 @@ static void classic_usb_prepare(void)
     if (classic_usb_name_x + width > right)
         classic_usb_name_x = CLASSIC_USB_MARGIN;
     ipod_usb_cache_letters(classic_usb_name, font);
+    if (pct_font >= 0)
+        usb_pct_cache(pct_font);
 }
 
 #ifdef UI_CLASSIC_5G_POWER
 /* Classic (5G)'s: the name in the title bar's font, the UI's as its skin
    has it, whole letters of it and an ellipsis where it is wider than the
-   room the bar's icons leave it, fitted now for the cache; the words in
-   the same font */
+   room the bar's icons leave it, or with Battery Percentage the room its
+   skins' title has beside the level, fitted now for the cache; the words
+   in the same font. The level in its skins' font */
 static char classic5g_usb_name[64];
+
+static int classic5g_pct_font(void)
+{
+    const int font = font_find(FONT_DIR "/19-RockWheel-Sans-Bold.fnt");
+    return font >= 0 ? font : FONT_UI;
+}
 
 static void classic5g_usb_prepare(void)
 {
+    const int room = global_settings.battery_percentage ? CLASSIC5G_TITLE_ROOM_PCT
+                                                        : CLASSIC5G_TITLE_ROOM;
     int width;
     strmemccpy(classic5g_usb_name, ipod_usb_name, sizeof(classic5g_usb_name));
     font_getstringsize(classic5g_usb_name, &width, NULL, FONT_UI);
-    if (width > CLASSIC5G_TITLE_ROOM)
+    if (width > room)
         skin_fit_with_ellipsis(classic5g_usb_name, strlen(classic5g_usb_name),
-                               sizeof(classic5g_usb_name), FONT_UI,
-                               CLASSIC5G_TITLE_ROOM);
+                               sizeof(classic5g_usb_name), FONT_UI, room);
     ipod_usb_cache_letters(classic5g_usb_name, FONT_UI);
+    usb_pct_cache(classic5g_pct_font());
+}
+
+/* the level now over the title bar drawn */
+static void classic5g_usb_pct(void)
+{
+    usb_pct_drawn = usb_pct_level();
+    classic5g_bar_pct(usb_pct_drawn, classic5g_pct_font());
 }
 
 /* the sign and "Do not disconnect."; once ejected the check mark and "OK to
@@ -758,6 +895,7 @@ static void classic5g_usb_draw_screen(void)
                        str(ipod_usb_ejected ? LANG_USB_OK_TO_DISCONNECT
                                             : LANG_USB_DO_NOT_DISCONNECT),
                        IPOD_USB_WORDS_FONT);
+    classic5g_usb_pct();
 }
 #else
 static inline void classic5g_usb_prepare(void) {}
@@ -813,6 +951,7 @@ static void ipod_usb_prepare(void)
 static void classic_usb_draw_screen(void)
 {
     classic_usb_fill = classic_usb_icon_fill(classic_usb_level());
+    classic_usb_pct_now();
     sync_shown = sync_arrows_now();
     classic_usb_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
                      classic_usb_level(), ipod_usb_ejected, sync_shown,
@@ -1414,6 +1553,7 @@ static void neo_car_chrome(struct screen *screen)
     car_battery_fill(neo_usb_battery_alpha, NEO_USB_BATTERY_W, NEO_USB_BATTERY_H,
                      NEO_USB_BATTERY_H, 0, NEO_USB_BATTERY_X, battery_y, classic_usb_level(),
                      ui_colour(UI_COLOUR_GROUND), neo_usb_grey());
+    neo_usb_pct(screen);
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(neo_usb_font);
@@ -1493,12 +1633,14 @@ static void sign_screen_show(const char *text, int percent, const char *count,
         classic5g_car_frame(classic5g_usb_name, FONT_UI);
         classic5g_car_draw(classic_usb_level(), arrows, words.line[0], line1,
                            words.font, car_percent, count, count_font);
+        classic5g_usb_pct();
         sync_shown = arrows;
     }
 #endif
     else
     {
         classic_usb_prepare();
+        classic_usb_pct_now();
         classic_car_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
                          classic_usb_level(),
                          sign_ejected ? CLASSIC_SIGN_EJECTED
@@ -1877,11 +2019,13 @@ void no_space_screen_show(const char *title, const char *text)
         classic5g_car_frame(classic5g_usb_name, FONT_UI);
         classic5g_full_draw(classic_usb_level(), words.line[0], line1, words.font,
                             t.lines, t.count, t.font);
+        classic5g_usb_pct();
     }
 #endif
     else
     {
         classic_usb_prepare();
+        classic_usb_pct_now();
         classic_full_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
                           classic_usb_level(), words.line[0], line1, words.font,
                           t.lines, t.count, t.font);
@@ -1927,10 +2071,13 @@ static void ipod_usb_update(void)
     struct viewport *last_vp = screen->set_viewport(ipod_usb_parent);
     if (!theme_usb_look() && !classic5g_power())
     {
-        /* the bar's battery alone, as its level shows another column */
-        if (classic_usb_icon_fill(classic_usb_level()) != classic_usb_fill)
+        /* the bar's battery alone, as its level shows another column, or
+           Battery Percentage another level */
+        if (classic_usb_icon_fill(classic_usb_level()) != classic_usb_fill
+            || usb_pct_level() != usb_pct_drawn)
         {
             classic_usb_fill = classic_usb_icon_fill(classic_usb_level());
+            classic_usb_pct_now();
             classic_usb_icon_redraw(classic_usb_level());
         }
         /* and the disc's middle, as the arrows turn, come or go */
@@ -1941,9 +2088,11 @@ static void ipod_usb_update(void)
             classic_usb_disc_redraw(arrows);
         }
     }
-    else if (charging_state() != ipod_usb_charging)
+    else if (charging_state() != ipod_usb_charging || usb_pct_level() != usb_pct_drawn)
     {
-        /* all of it, a few fills, without the backlight coming on */
+        /* all of it, a few fills, without the backlight coming on, as the
+           battery charges or stops or Battery Percentage shows another
+           level */
         if (classic5g_power())
         {
             classic5g_usb_draw_screen();

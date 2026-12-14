@@ -40,6 +40,7 @@
 #include "classic5g_power.h"
 
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
+#include <stdio.h>
 #include "system.h"
 #include "lcd.h"
 #include "font.h"
@@ -260,6 +261,24 @@ void classic5g_car_frame(const char *name, int name_font)
     bar();
     title(name, name_font);
     ground();
+}
+
+/* Battery Percentage's level as the skins have it (make_classic5g_theme.py
+   bar_lines()): right-aligned in their viewport of the level, which ends
+   on column 286 and puts the "%" ink 3 px before the battery, its cell
+   from row 1, in the look's ink */
+#define PCT_RIGHT 287
+#define PCT_Y     1
+
+void classic5g_bar_pct(int level, int font)
+{
+    if (level < 0)
+        return;
+    char s[12];
+    int width;
+    snprintf(s, sizeof(s), "%d%%", MIN(level, 100));
+    font_getstringsize(s, &width, NULL, font);
+    text_at(s, font, PCT_RIGHT - width, PCT_Y);
 }
 
 void classic5g_charge_draw(const char *s, int title_font, bool charging,

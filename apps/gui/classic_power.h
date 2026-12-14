@@ -52,9 +52,10 @@ bool classic7g_power(void);
 #define CLASSIC_SYNC_STEPS 20
 
 /* The USB screens: the bar with the name at name_x and a light battery at
-   the level, the orange disc with the dock connector, or its arrow once
-   ejected, or the sync arrows at step arrows (0 or more), the bold line
-   head and the line sub under it, or none */
+   the level, classic_usb_pct()'s level beside it, the orange disc with the
+   dock connector, or its arrow once ejected, or the sync arrows at step
+   arrows (0 or more), the bold line head and the line sub under it, or
+   none */
 void classic_usb_draw(const char *name, int name_font, int name_x, int level, bool ejected,
                       int arrows, const char *head, int head_font, const char *sub,
                       int sub_font);
@@ -68,8 +69,17 @@ void classic_usb_disc_redraw(int arrows);
 int classic_usb_icon_left(void);
 /* how much of the bar's battery a level fills, in columns */
 int classic_usb_icon_fill(int level);
-/* that battery again; the display's rectangle updated */
+/* that battery again, with Battery Percentage's level beside it as
+   classic_usb_pct() set it; the display's rectangle updated */
 void classic_usb_icon_redraw(int level);
+/* Settings > Battery > Battery Percentage on the bars of the screens drawn
+   next here (the USB screens', the car's, Updating Library's, Not Enough
+   Space's) and on classic_usb_icon_redraw()'s: the level (-1 not known,
+   none shown) in font left of the bar's battery, as Classic's skins show
+   it; font -1 for none at all, the setting off. classic_usb_pct_left(): the
+   left column of the room the level takes in font, "100%" */
+void classic_usb_pct(int level, int font);
+int classic_usb_pct_left(int font);
 
 /* what the disc of classic_car_draw()'s screens shows */
 enum classic_sign

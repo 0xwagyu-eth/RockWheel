@@ -56,6 +56,7 @@
 #include "classic_power.h"
 #include "classic_charge_art.h"
 #include "fixedpoint.h"
+#include <stdio.h>
 
 extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
@@ -851,6 +852,41 @@ bool classic7g_power(void)
 #endif
 }
 
+/* Battery Percentage's level left of the bar's battery, as Classic's
+   skins have it beside theirs (make_classic7g_theme.py bar_lines()): its
+   last column PCT_GAP before the battery's first, its digits' ink in the
+   middle of the battery's rows, in the title's ink; 14-Inter-Bold's digits
+   on its rows 3-10, 12-Inter-SemiBold's, the photo's, on 2-8. As
+   classic_usb_pct() set it: the text, "" none, its font and its room's
+   left, the battery's without the setting */
+#define PCT_GAP 3
+#ifdef UI_220X176
+#define PCT_Y (CC_ICON_Y + (CC_ICON_H - 7) / 2 - 2)
+#else
+#define PCT_Y (CC_ICON_Y + (CC_ICON_H - 8) / 2 - 3)
+#endif
+static char pct_text[12];
+static int pct_font = FONT_UI, pct_left = CC_ICON_X;
+
+int classic_usb_pct_left(int font)
+{
+    int width;
+    font_getstringsize("100%", &width, NULL, font);
+    return CC_ICON_X - PCT_GAP - width;
+}
+
+void classic_usb_pct(int level, int font)
+{
+    pct_text[0] = '\0';
+    pct_left = CC_ICON_X;
+    if (font < 0)
+        return;
+    pct_font = font;
+    pct_left = classic_usb_pct_left(font);
+    if (level >= 0)
+        snprintf(pct_text, sizeof(pct_text), "%d%%", MIN(level, 100));
+}
+
 /* the bar's light battery: its outline, its terminal, the level */
 int classic_usb_icon_left(void)
 {
@@ -862,6 +898,7 @@ int classic_usb_icon_fill(int level)
     return MAX(1, ((CC_ICON_W - 4) * clamp(level, 0, 100) + 50) / 100);
 }
 
+/* and the percentage left of it, if any */
 static void icon(int level)
 {
     const struct col line = rgb(CC_ICON_LINE);
@@ -873,6 +910,12 @@ static void icon(int level)
          CC_ICON_TH, line);
     fill(CC_ICON_X + 2, CC_ICON_Y + 2, classic_usb_icon_fill(level), CC_ICON_H - 4,
          rgb(CC_ICON_FILL));
+    if (pct_text[0])
+    {
+        int width;
+        font_getstringsize(pct_text, &width, NULL, pct_font);
+        text(pct_text, pct_font, CC_ICON_X - PCT_GAP - width, PCT_Y, CC_TITLE_INK);
+    }
 }
 
 /* ------------------------------------------------------------- screens */
@@ -941,9 +984,9 @@ void classic_usb_disc_redraw(int arrows)
 
 void classic_usb_icon_redraw(int level)
 {
-    bar(CC_ICON_X, CC_ICON_W + CC_ICON_TW);
+    bar(pct_left, CC_ICON_X + CC_ICON_W + CC_ICON_TW - pct_left);
     icon(level);
-    lcd_update_rect(CC_ICON_X, 0, CC_ICON_W + CC_ICON_TW, CC_BAR_H);
+    lcd_update_rect(pct_left, 0, CC_ICON_X + CC_ICON_W + CC_ICON_TW - pct_left, CC_BAR_H);
 }
 
 /* -------------------------------------------------------------- the car */

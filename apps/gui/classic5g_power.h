@@ -39,6 +39,13 @@ bool classic5g_power(void);
 #define CLASSIC5G_TITLE_ROOM 232
 void classic5g_usb_draw(const char *name, int name_font, bool charging,
                         bool ejected, const char *words, int words_font);
+/* With Battery Percentage (Settings > Battery): the title's room as the
+   skins' is with the level at 100 % (make_classic5g_theme.py title_vp()),
+   and the level (-1 not known: none) in font left of the bar's battery,
+   as the skins show it, over the title bar drawn last (the USB screen's,
+   or classic5g_car_frame()'s and its battery) */
+#define CLASSIC5G_TITLE_ROOM_PCT 156
+void classic5g_bar_pct(int level, int font);
 
 /* The car's screen's frame (usb_screen.c's car_screen_show()): the USB
    screen's title bar with name in its middle, fitted by the caller to
