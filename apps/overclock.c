@@ -304,9 +304,13 @@ static bool oc_sim_fails(int check)
 }
 #endif /* OC_NATIVE */
 
+/* 0: offered to no chip, so the row is hidden, a saved On is turned Off at
+   the boot (overclock_boot()) and nothing raises the clock */
+#define OC_OFFERED 0
+
 bool overclock_offered(void)
 {
-    return oc_chip() && turbo_mark_available();
+    return OC_OFFERED && oc_chip() && turbo_mark_available();
 }
 
 /** The COP's side **/

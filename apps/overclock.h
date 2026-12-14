@@ -25,8 +25,9 @@
 #include <stdbool.h>
 
 #ifdef HAVE_CPU_OVERCLOCK
-/* the row shows: a PP5022 or PP5021 of speed grade 0 or 1, with the fault
-   mark's place kept by a reset (turbo_mark_available()) */
+/* the row shows: while it's offered at all (OC_OFFERED), a PP5022 or PP5021
+   of speed grade 0 or 1, with the fault mark's place kept by a reset
+   (turbo_mark_available()) */
 bool overclock_offered(void);
 /* the setting's callback, changed in place or by an apply shortcut: On is
    the warning's Select and the check passed, the setting Off until then;
