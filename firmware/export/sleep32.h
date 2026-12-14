@@ -24,47 +24,59 @@
 #include <stdbool.h>
 #include <time.h>
 
-/* The PP5022's sleep at 32 kHz, as Apple's firmware sleeps
-   (sleep32-video.c): the CPU stopped on the 32 kHz clock with the 24 MHz
-   oscillator off, the COP parked, SDRAM in self-refresh and most device
-   clocks gated, until an interrupt. The tick and the microsecond timer stop
-   meanwhile: current_tick doesn't count that time, the RTC's seconds tell
-   it. What wakes it: Hold either way, the headphones in or out, USB, a
-   charger on the dock connector, the wheel with Hold off (its controller's
-   lines), and the PMU's interrupt line: its alarm, armed for each sleep
-   only and put off again at each wake, or another of its events that
-   Apple's firmware left unmasked. */
+/* The sleep at 32 kHz, as Apple's firmware sleeps, until an interrupt: the
+   PP5022's (sleep32-video.c) stops the CPU on the 32 kHz clock with the
+   24 MHz oscillator off, the COP parked, SDRAM in self-refresh and most
+   device clocks gated; the S5L8702's (sleep32-6g.c) the same on the PMU's
+   32 kHz clock, its PLLs and 12 MHz crystal off, its codec powered down.
+   The tick and the microsecond timer stop meanwhile: current_tick doesn't
+   count that time, the RTC's seconds tell it. What wakes it: Hold either
+   way, the headphones in or out, USB, a charger on the dock connector, the
+   wheel with Hold off (the PP: its controller's lines, a touch or a press;
+   the S5L8702: a press, by the PMU's line), and the PMU's interrupt line:
+   its alarm, armed for each sleep only and put off again at each wake, or
+   another of its events that Apple's firmware left unmasked (the
+   S5L8702's: those Rockbox serves). */
 
 enum sleep32_status
 {
     SLEEP32_WOKE,       /* slept, and woke */
     SLEEP32_NOT_NOW,    /* not entered: a condition unmet (why), nothing
                            changed */
-    SLEEP32_NOT_24MHZ,  /* not entered: the clock wasn't 24 MHz, PLL off */
-    SLEEP32_NO_REFRESH, /* not entered: SDRAM didn't take self-refresh */
+    SLEEP32_NOT_24MHZ,  /* not entered: the clock wasn't the unboosted one
+                           it sleeps from (the PP's 24 MHz, PLL off; the
+                           S5L8702's 54 MHz on PLL2) */
+    SLEEP32_NO_REFRESH, /* not entered: SDRAM didn't take self-refresh (the
+                           PP), or the 32 kHz clock wasn't taken (the
+                           S5L8702, which then, or after a wake whose way
+                           out ran out of a wait, tries no more until a
+                           restart) */
 };
 
 /* Why it wasn't entered: sleep32_sleep()'s, then powermgmt.c's own */
 enum sleep32_why
 {
     SLEEP32_WHY_NONE = 0,
-    SLEEP32_WHY_CLOCK,     /* not unboosted at 24 MHz */
+    SLEEP32_WHY_CLOCK,     /* not unboosted at the clock it sleeps from */
     SLEEP32_WHY_POWER,     /* a power input */
     SLEEP32_WHY_DISK,      /* the disk powered */
-    SLEEP32_WHY_SCREEN,    /* the LCD's controller powered: asleep, it
-                              goes off as the light's fade ends
-                              (backlight.c) */
+    SLEEP32_WHY_SCREEN,    /* the LCD's controller (the Video's BCM) or
+                              the LCD powered: asleep, it goes off as the
+                              light's fade ends (backlight.c) */
     SLEEP32_WHY_SOUND,     /* PCM, or the codec out of standby */
     SLEEP32_WHY_HOLD,      /* a change of Hold the tick hasn't taken yet */
-    SLEEP32_WHY_TIMER,     /* TIMER2 in use: nothing would wake it on time */
+    SLEEP32_WHY_TIMER,     /* the user timer (pfn_timer) in use: nothing
+                              would wake it on time */
     SLEEP32_WHY_CLICKER,   /* the clicker sounding, or Hold Clicks' pattern
                               under way (backlight.c): its PWM's clock is
                               gated and the tick its second pulse waits on
                               stops */
-    SLEEP32_WHY_ACCESSORY, /* an accessory on the dock connector */
+    SLEEP32_WHY_ACCESSORY, /* an accessory on the dock connector, or the
+                              inline remote's line low (the classic) */
     SLEEP32_WHY_PMU,       /* the PMU's registers unread, unwritten, or not
                               as Apple's firmware leaves them; or its clock
-                              at a date it doesn't count to (unset) */
+                              at a date it doesn't count to (unset); or an
+                              event of its waiting (the S5L8702) */
     SLEEP32_WHY_CHANGED,   /* struct sleep32's still() said no */
     SLEEP32_WHY_FLUSH,     /* powermgmt.c's: the sleep's flush not done */
     SLEEP32_WHY_BATTERY,   /* ...under its level */
@@ -77,13 +89,16 @@ enum sleep32_why
 
 /* What it found set as it woke, struct sleep32's woke: each bit's place
    is its index in powermgmt.h's sleep log */
-#define SLEEP32_BY_WHEEL 0x01 /* the wheel's controller, a touch or press */
+#define SLEEP32_BY_WHEEL 0x01 /* the wheel's controller, a touch or press
+                                 (the S5L8702: a press) */
 #define SLEEP32_BY_HOLD  0x02
-#define SLEEP32_BY_JACK  0x04 /* the headphones */
+#define SLEEP32_BY_JACK  0x04 /* the headphones (the S5L8702: or the inline
+                                 remote's line) */
 #define SLEEP32_BY_USB   0x08
 #define SLEEP32_BY_DOCK  0x10 /* a charger on the dock connector */
 #define SLEEP32_BY_ALARM 0x20 /* the PMU's alarm */
-#define SLEEP32_BY_PMU   0x40 /* another of the PMU's events */
+#define SLEEP32_BY_PMU   0x40 /* another of the PMU's events (the S5L8702:
+                                 an accessory's) */
 #define SLEEP32_BY_OTHER 0x80 /* none of those seen */
 #define SLEEP32_BY_COUNT 8
 
@@ -142,11 +157,11 @@ struct sleep32
 };
 
 /* From the power thread, asleep with nothing left to do: the disk, PCM, the
-   LCD's controller (BCM) and the codec off, on battery, no TIMER2 user,
-   unboosted at 24 MHz. Returns s->status; with SLEEP32_WOKE, the use that
-   woke it is served as it comes, but the wheel's packet that woke it is
-   lost: its receiver had no clock, and the controller doesn't send it
-   again. */
+   LCD's controller (BCM) or the LCD and the codec off (the S5L8702's is put
+   down here), on battery, no timer user, unboosted. Returns s->status; with
+   SLEEP32_WOKE, the use that woke it is served as it comes, but the
+   wheel's packet that woke it is lost: its receiver had no clock, and the
+   controller doesn't send it again. */
 int sleep32_sleep(struct sleep32 *s);
 
 /* button-clickwheel.c's, from sleep32_sleep() with interrupts off, after a
@@ -164,11 +179,24 @@ int sleep32_sleep(struct sleep32 *s);
    query's last wait reaches the wheel's interrupt, which takes its buttons
    as a packet's. With the finger whose press came before the sleep still on
    the ring, no lift seen, the lost packet was that finger's: no next packet
-   stands in, and the wake is no use unless a button is held. How, in p */
+   stands in, and the wake is no use unless a button is held. How, in p.
+   The S5L8702's sets its receiver up again, which sends the query, and its
+   answer comes to the wheel's interrupt once interrupts are on: p is
+   written there until SLEEP32_WHEEL_ANSWER_USEC after the call, and the
+   caller waits that long for it, as an answer later than that is taken as
+   a packet's buttons */
 void button_wheel_woke(struct sleep32_press *p);
 /* ...and what the next packet was since the last wake by the wheel: enum
    sleep32_next */
 int button_wheel_next(void);
+#if CONFIG_CPU == S5L8702
+#define SLEEP32_WHEEL_ANSWER_USEC 20000
+/* After any stay with Hold off but a wake by the wheel, from
+   sleep32_sleep() with interrupts off: the receiver, which had no clock
+   and may hold part of a packet, set up again as Hold's release sets it
+   up */
+void button_wheel_restart(void);
+#endif
 #endif /* HAVE_SLEEP_32KHZ */
 
 #endif /* _SLEEP32_H_ */

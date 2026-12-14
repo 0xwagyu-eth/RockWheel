@@ -171,20 +171,27 @@
    off after the hours Turn Off After Sleep sets, or sooner on a low battery
    (powermgmt.c). Asleep it keeps the unboosted 54 MHz, the lowest of the
    clocks system-s5l8702.c sets up, and the CS42L55 stays on: there's no
-   standby for it (HAVE_DAC_STANDBY) */
+   standby for it (HAVE_DAC_STANDBY); but at 32 kHz, below */
 #define HAVE_IDLE_SLEEP
-/* The sleep's current for Turn Off After Sleep's Auto, in microamps. A
-   night's sleep log on a classic, its third-party battery labelled
-   3000 mAh, fell 0.60 % an hour: 12 to 18 mA if the battery truly holds
-   2000 to 3000 mAh. That is above the iPod Video's 11.8 mA, whose codec
-   sleeps and clock drops, and under the 18 mA of CURRENT_NORMAL's playback.
-   Auto is then its shortest, 2 hours, on the 550 mAh battery, and 2.8 on
-   the 850 mAh one */
+/* The sleep's current for Turn Off After Sleep's Auto, in microamps: the
+   sleep at 54 MHz's. A night's sleep log on a classic, its third-party
+   battery labelled 3000 mAh, fell 0.60 % an hour: 12 to 18 mA if the
+   battery truly holds 2000 to 3000 mAh. That is above the iPod Video's
+   11.8 mA, whose codec sleeps and clock drops, and under the 18 mA of
+   CURRENT_NORMAL's playback. Auto is then its shortest, 2 hours, on the
+   550 mAh battery, and 2.8 on the 850 mAh one */
 #define SLEEP_CURRENT_UA 15000
+#ifndef SIMULATOR
+/* Asleep with all done, the S5L8702 stops on the PMU's 32 kHz clock with
+   SDRAM in self-refresh, as Apple's light sleep, until a press, Hold, the
+   headphones, the inline remote, USB, a charger, an accessory or the PMU's
+   alarm wakes it (sleep32.h) */
+#define HAVE_SLEEP_32KHZ
+#endif
 /* each sleep's battery in health.log, at its start, each hour of it on
-   battery and at its end, kept in memory until USB or a power-off writes it:
-   the measurement SLEEP_CURRENT_UA was checked by (powermgmt.c,
-   health_log.c) */
+   battery and at its end, its time at 32 kHz and what woke it there, kept
+   in memory until USB or a power-off writes it: the measurement
+   SLEEP_CURRENT_UA was checked by (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #endif
 

@@ -1738,6 +1738,10 @@ target/arm/s5l8702/ipod6g/audio-6g.c
 target/arm/s5l8702/ipod6g/cscodec-6g.c
 target/arm/s5l8702/ipod6g/mikey-6g.c
 #endif /* BOOTLOADER */
+#ifdef HAVE_SLEEP_32KHZ
+target/arm/s5l8702/ipod6g/sleep32-as-6g.S
+target/arm/s5l8702/ipod6g/sleep32-6g.c
+#endif
 #endif /* IPOD_6G */
 
 #if CONFIG_CPU == RK27XX

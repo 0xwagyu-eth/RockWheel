@@ -244,7 +244,7 @@ static void hold_clicks_step(void)
 }
 
 #ifdef HAVE_SLEEP_32KHZ
-/* For the sleep at 32 kHz (sleep32-video.c), which stops the tick the
+/* For the sleep at 32 kHz (sleep32.h), which stops the tick the
    second pulse waits on: a switch posted that the thread hasn't read yet,
    or a second pulse still to play. A pulse sounding is piezo_busy()'s. On
    the CPU, as the thread. An event unread a second on is taken as one the

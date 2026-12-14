@@ -2287,7 +2287,7 @@ void powermgmt_sleep_log_written(void)
    the RTC's seconds there, and what the sleep at 24 MHz decides by them,
    the power-off, is decided as it wakes. Not under SLEEP32_LOW_PERCENT, on
    the scale of the low battery's power-off (level_measured()), which leaves
-   that power-off to the sleep at 24 MHz, nor with
+   that power-off to the sleep at 24 MHz (the classic's 54 MHz), nor with
    a power-off due within SLEEP32_SOON_SECONDS, nor in a held Play's hold.
    Given up for the rest of the sleep, at 24 MHz, after a failure, or after
    SLEEP32_QUICK_MAX wakes in a row within SLEEP32_QUICK_SECONDS that

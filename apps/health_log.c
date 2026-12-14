@@ -1008,15 +1008,25 @@ static inline int battery_boot_line(char *line, size_t size)
    which is busy while the screen comes on. A day's, woken by five sources,
    about 650; a longer one is cut */
 #define SLEEP_LINE_MAX (600 + SLEEP_LOG_HOURS * 5)
+#if CONFIG_CPU == S5L8702
+/* the inline remote's line wakes it as the jack does and refuses it as an
+   accessory does (sleep32-6g.c) */
+#define SLEEP32_JACK_TEXT      "the headphones or the remote"
+#define SLEEP32_ACCESSORY_TEXT "an accessory or the remote's line low"
+#else
+#define SLEEP32_JACK_TEXT      "the headphones"
+#define SLEEP32_ACCESSORY_TEXT "an accessory"
+#endif
 /* by SLEEP32_BY_'s bits, and by enum sleep32_why */
 static const char *const sleep32_wakes[] =
-    { "the wheel", "Hold", "the headphones", "USB", "the dock",
+    { "the wheel", "Hold", SLEEP32_JACK_TEXT, "USB", "the dock",
       "the alarm", "the PMU", "nothing seen" };
 static const char *const sleep32_whys[] =
     { "", "the clock", "a power input", "the disk", "the LCD's controller on",
-      "sound", "Hold changing", "a timer", "the clicker", "an accessory",
-      "the PMU", "a use just then", "the flush not done", "the battery low",
-      "a power-off due", "a held Play", "a failure", "quick wakes" };
+      "sound", "Hold changing", "a timer", "the clicker",
+      SLEEP32_ACCESSORY_TEXT, "the PMU", "a use just then",
+      "the flush not done", "the battery low", "a power-off due",
+      "a held Play", "a failure", "quick wakes" };
 _Static_assert(ARRAYLEN(sleep32_wakes) == SLEEP32_BY_COUNT, "wakes");
 _Static_assert(ARRAYLEN(sleep32_whys) == SLEEP32_WHY_COUNT, "whys");
 /* the wheel's wake's press, by enum sleep32_query and enum sleep32_next */

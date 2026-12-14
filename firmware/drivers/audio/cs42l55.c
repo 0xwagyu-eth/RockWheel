@@ -262,6 +262,45 @@ void audiohw_close(void)
     cscodec_power(false);
 }
 
+#ifdef HAVE_SLEEP_32KHZ
+/* The sleep at 32 kHz stops MCLK (its 12 MHz oscillator, PLL2): powered and
+ * clocked otherwise, the CODEC keeps its headphone amplifiers and their
+ * charge pump on (PWRCTL2_PDN_HPA_NEVER). So, as audiohw_close() powers it
+ * down, the master muted (its soft ramp, as set_clkctl2() waits it out) and
+ * the outputs muted, then PDN_CODEC while MCLK still runs, the registers
+ * kept; on the way out PDN_CODEC cleared with MCLK running again, a moment
+ * for the outputs to come up muted, and the outputs and the master as they
+ * were. A volume set meanwhile waits for the bus, which the caller holds,
+ * and comes after. */
+static unsigned char sleep_regs[6];
+static const unsigned char sleep_reg_addr[6] =
+    { PWRCTL1, PLAYCTL, HPACTL, HPBCTL, LINEACTL, LINEBCTL };
+static const unsigned char sleep_reg_mute[6] =
+    { PWRCTL1_PDN_CODEC, PLAYCTL_MSTAMUTE | PLAYCTL_MSTBMUTE, HPACTL_HPAMUTE,
+      HPBCTL_HPBMUTE, LINEACTL_LINEAMUTE, LINEBCTL_LINEBMUTE };
+
+void audiohw_sleep(bool asleep)
+{
+    if (asleep)
+    {
+        for (int i = 0; i < 6; i++)
+            sleep_regs[i] = cscodec_read(sleep_reg_addr[i]);
+        for (int i = 1; i < 6; i++)
+            cscodec_write(sleep_reg_addr[i], sleep_regs[i] | sleep_reg_mute[i]);
+        udelay(20000);              /* soft ramp down */
+        cscodec_write(PWRCTL1, sleep_regs[0] | PWRCTL1_PDN_CODEC);
+        udelay(5000);               /* its power-down, on MCLK */
+    }
+    else
+    {
+        cscodec_write(PWRCTL1, sleep_regs[0]);
+        udelay(20000);              /* up, the outputs still muted */
+        for (int i = 5; i > 0; i--)
+            cscodec_write(sleep_reg_addr[i], sleep_regs[i]);
+    }
+}
+#endif /* HAVE_SLEEP_32KHZ */
+
 #ifdef IPOD_6G
 /* The CODEC is the I2S clock master: changing its rate while its outputs
  * play clicks, at the first playback after a boot with the rate fixed at

@@ -175,6 +175,7 @@ enum { WAKE_NEXT_NONE, WAKE_NEXT_LIFT_ENDS, WAKE_NEXT_ANY_ENDS };
 static volatile unsigned char wake_next;
 static volatile unsigned char wake_how = SLEEP32_NEXT_NONE;
 
+#ifdef CPU_PP
 /* The wheel's controller asked which buttons are held, as Apple's firmware
    asks after its sleep at 32 kHz (its 0x283ea0, 0x283fa0) and the
    bootloader at its start (opto_keypad_read()): 0x8000023a sent, the line
@@ -314,6 +315,31 @@ void button_wheel_woke(struct sleep32_press *p)
             wake_next = WAKE_NEXT_ANY_ENDS;
     }
 }
+#else /* !CPU_PP */
+/* The S5L8702's query after a wake by the wheel (button_wheel_woke()),
+   sent as the receiver is set up again, its answer by the interrupt: where
+   its outcome goes until the answer or a packet comes, within
+   SLEEP32_WHEEL_ANSWER_USEC of when it was sent, which the sleep waits out
+   (sleep32.h). An answer later than that is taken as a packet's buttons, as
+   the PP's after its last wait */
+static struct sleep32_press *wake_press;
+static unsigned long wake_query_usec;
+
+/* the query's outcome still wanted: not after its time, when, as after
+   the PP's last try, the press may have been lost, and a touch ends the
+   rule for the next packet too */
+static struct sleep32_press *wake_press_now(void)
+{
+    if (wake_press
+        && USEC_TIMER - wake_query_usec >= SLEEP32_WHEEL_ANSWER_USEC)
+    {
+        if (wake_next == WAKE_NEXT_LIFT_ENDS)
+            wake_next = WAKE_NEXT_ANY_ENDS;
+        wake_press = NULL;
+    }
+    return wake_press;
+}
+#endif /* CPU_PP */
 
 int button_wheel_next(void)
 {
@@ -348,6 +374,15 @@ static inline int ipod_4g_button_read(void)
             if (status & 0x00001000)
                 btn |= BUTTON_MENU;
 #ifdef HAVE_SLEEP_32KHZ
+#ifndef CPU_PP
+            if (wake_press_now())
+            {
+                /* before the query's answer: the next packet, and the
+                   answer, if it comes, a packet's buttons */
+                wake_press->query = SLEEP32_QUERY_PACKET;
+                wake_press = NULL;
+            }
+#endif
             if (wake_next != WAKE_NEXT_NONE)
             {
                 /* the first after the wake, the query having read no
@@ -502,7 +537,7 @@ static inline int ipod_4g_button_read(void)
             outl(inl(0x7000c104) | 0x04000000, 0x7000c104);
             outl(inl(0x7000c100) | 0x60000000, 0x7000c100);
         }
-#ifdef HAVE_SLEEP_32KHZ
+#if defined(HAVE_SLEEP_32KHZ) && defined(CPU_PP)
         else if ((status & 0x8000ffff) == OPTO_QUERY)
             /* a late answer to the query after the sleep at 32 kHz
                (button_wheel_woke()): the buttons held when it was made,
@@ -523,6 +558,26 @@ static inline int ipod_4g_button_read(void)
                 btn |= BUTTON_PLAY;
             if (status & 0x00100000)
                 btn |= BUTTON_MENU;
+#ifdef HAVE_SLEEP_32KHZ
+            if (wake_press_now())
+            {
+                /* the answer to the query after a wake by the wheel
+                   (button_wheel_woke()), in its time: a button held is
+                   the wake's press, which only wakes it, its release the
+                   next packet; nothing held, the next packet stands in */
+                wake_press->usec = USEC_TIMER - wake_query_usec;
+                wake_press->held = btn;
+                if (btn)
+                {
+                    wake_press->query = SLEEP32_QUERY_HELD;
+                    wake_next = WAKE_NEXT_NONE;
+                    wake_how = SLEEP32_NEXT_NONE;
+                }
+                else
+                    wake_press->query = SLEEP32_QUERY_NOTHING;
+                wake_press = NULL;
+            }
+#endif
             semaphore_release(&button_init_wakeup);
         }
 #endif
@@ -700,6 +755,35 @@ static void s5l_clickwheel_init(void)
 #endif
 }
 
+#ifdef HAVE_SLEEP_32KHZ
+void button_wheel_restart(void)
+{
+    wake_press = NULL; /* an earlier wake's query long over */
+    s5l_clickwheel_init();
+}
+
+void button_wheel_woke(struct sleep32_press *p)
+{
+    /* no answer till it comes; one try, its time the answer's */
+    p->query = SLEEP32_QUERY_SILENT;
+    p->held = 0;
+    p->tries = 1;
+    p->usec = 0;
+    /* a finger whose press came before the sleep still on the ring, no
+       lift seen: the press that woke it may be that press's release, which
+       wakes nothing at 54 MHz, as the PP's (above) */
+    const bool kept = wheel.touched && touch_play;
+    wake_how = kept ? SLEEP32_NEXT_KEPT : SLEEP32_NEXT_PENDING;
+    wake_next = kept ? WAKE_NEXT_NONE : WAKE_NEXT_LIFT_ENDS;
+    wake_press = p;
+    wake_query_usec = USEC_TIMER;
+    /* the receiver, which had no clock, set up again as Hold's release
+       sets it up, which sends the query, as Apple's firmware asks after
+       its sleep */
+    s5l_clickwheel_init();
+}
+#endif
+
 void button_init_device(void)
 {
     semaphore_init(&button_init_wakeup, 1, 0);
@@ -773,6 +857,9 @@ int button_read_device(void)
                 wheel_lift(&wheel, current_tick);
 #ifdef HAVE_SLEEP_32KHZ
             wake_next = WAKE_NEXT_NONE; /* no packet comes now */
+#ifndef CPU_PP
+            wake_press = NULL;          /* nor the query's answer */
+#endif
 #endif
 #ifdef CPU_PP
             /* lock -> disable wheel sensor */
