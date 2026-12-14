@@ -13,6 +13,9 @@
 #   make -C tests check-keys     the sort and album keys
 #   make -C tests check-itunesdb iTunesDB and ArtworkDB, whole and damaged
 #   make -C tests check-covers   the prepared covers' sums and tables
+#   make -C tests check-rebuild  Rebuild Synced Covers from the choice to
+#                                the last sync, cuts and full disks among
+#                                them
 #   make -C tests check-noise    a cover or bytes that aren't one
 #                                (cover_noise.c)
 #   make -C tests check-codecs   the codecs through warble
@@ -127,13 +130,15 @@ FIRMWARE_OBJ := $(addprefix $(OBJ)/,$(FIRMWARE_SRC:.c=.o))
 LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	$(OBJ)/apps/file_write.o
 
-.PHONY: all check check-keys check-itunesdb check-covers check-noise \
+.PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
+	check-noise \
 	check-codecs \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
 	check-usblog check-usbfallback check-compilations check-genres \
 	check-genres-tags check-comments check-tag-walks check-codec-walks clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
+	$(BUILD)/test_rebuild \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
 	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio \
@@ -142,7 +147,8 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
 	$(BUILD)/test_tag_walks
 
-check: check-keys check-itunesdb check-covers check-noise check-wheel \
+check: check-keys check-itunesdb check-covers check-rebuild check-noise \
+	check-wheel \
 	check-codecs \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
@@ -184,6 +190,11 @@ $(OBJ)/itunesdb/%.o: $(TESTS)/itunesdb/%.c
 	@echo CC $(subst $(ROOT)/,,$<)
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
 
+$(OBJ)/rebuild/%.o: $(TESTS)/rebuild/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
+
 # The keys: sortkey.c, album_years.c's album_date_order() and itunesdb.c's
 # itunesdb_album_key()
 $(BUILD)/test_keys: $(OBJ)/keys/test_keys.o $(OBJ)/apps/album_years.o \
@@ -199,6 +210,15 @@ check-keys: $(BUILD)/test_keys
 # iTunesDB and ArtworkDB: test_itunesdb.c builds itunesdb.c itself, to reach
 # its parser's static functions
 $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
+		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
+		$(FIRMWARE_OBJ) $(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+# Rebuild Synced Covers: test_rebuild.c builds itunesdb.c itself, as
+# test_itunesdb.c does, with synced_covers.c as it is
+$(BUILD)/test_rebuild: $(OBJ)/rebuild/test_rebuild.o \
+		$(OBJ)/apps/synced_covers.o $(OBJ)/firmware/common/ipod_description.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
 		$(FIRMWARE_OBJ) $(LIB_OBJ)
 	@echo LD $(notdir $@)
@@ -286,6 +306,13 @@ check-itunesdb: $(BUILD)/test_itunesdb
 	@rm -rf $(ITUNESDB_CASES)
 	@$(PYTHON) -I -B $(TESTS)/itunesdb/make_itunesdb.py $(ITUNESDB_CASES)
 	@$(BUILD)/test_itunesdb $(ITUNESDB_CASES)
+
+# made again for each run, as the itunesdb cases are
+REBUILD_CASES := $(BUILD)/rebuild-cases
+check-rebuild: $(BUILD)/test_rebuild
+	@rm -rf $(REBUILD_CASES)
+	@$(PYTHON) -I -B $(TESTS)/rebuild/make_rebuild.py $(REBUILD_CASES)
+	@$(BUILD)/test_rebuild $(REBUILD_CASES)
 
 # The click wheel: wheel_policy.c as the simulator builds it; and the driver,
 # 1be9ae95b6's (wheel/ref, verbatim) and today's, each built against

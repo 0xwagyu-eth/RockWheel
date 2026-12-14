@@ -29,6 +29,9 @@ struct stubs {
     int no_room;        /* library_no_room() */
     int health_notes;
     int smart_notes;    /* smart playlists noted */
+    /* a new file whose path has this in it isn't made, as on a full disk
+       (simfs.c); NULL for none */
+    const char *full_for;
 };
 extern struct stubs stubs;
 /* tagcache_is_in_ram()'s answer */
