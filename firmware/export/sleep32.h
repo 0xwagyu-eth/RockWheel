@@ -73,8 +73,9 @@ enum sleep32_why
                               under way (backlight.c): its PWM's clock is
                               gated and the tick its second pulse waits on
                               stops */
-    SLEEP32_WHY_ACCESSORY, /* an accessory on the dock connector, or the
-                              inline remote's line low (the classic) */
+    SLEEP32_WHY_ACCESSORY, /* an accessory on the Video's or the classic's
+                              dock connector, or the inline remote's line
+                              low (the classic) */
     SLEEP32_WHY_PMU,       /* the PMU's registers unread, unwritten, or not
                               as Apple's firmware leaves them; or its clock
                               at a date it doesn't count to (unset); or an
@@ -98,7 +99,8 @@ enum sleep32_why
                                  remote's line) */
 #define SLEEP32_BY_USB   0x08
 #define SLEEP32_BY_DOCK  0x10 /* a charger on the dock connector, or on the
-                                 photo FireWire */
+                                 photo FireWire or an accessory's serial
+                                 line there */
 #define SLEEP32_BY_ALARM 0x20 /* the PMU's alarm */
 #define SLEEP32_BY_PMU   0x40 /* another of the PMU's events (the S5L8702:
                                  an accessory's) */

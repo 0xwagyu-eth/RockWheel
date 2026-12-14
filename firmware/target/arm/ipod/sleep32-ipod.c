@@ -78,6 +78,10 @@ int sleep32_iram(struct sleep32_io *io);
                            (usb-fw-pp502x.c), and served by it */
 #define BCM_POWER  0x4000 /* GPO32: the LCD's controller powered
                              (lcd-video.c) */
+/* an accessory on the dock connector, as the iAP's detect has it, on the
+   input Apple's 5.5G reads its ID from (0x266034): asleep, SER0's clock
+   gated, its packet wouldn't wake it */
+#define ACCESSORY_ADC_MAX 10
 /* the screen in use: its controller powered */
 #define SCREEN_ON() (lcd_active() || (GPO32_VAL & BCM_POWER))
 /* the GPIO groups' interrupts this turns on and off again: GPIO2's (ports
@@ -99,6 +103,11 @@ int sleep32_iram(struct sleep32_io *io);
                            uart-pp.c has it (SER0's), which Apple's firmware
                            arms asleep: with SER0's clock gated there, a
                            remote's packet wakes it by this pin */
+#define DOCK_RX_PORT GPIOD
+#define DOCK_RX_PIN 0x02 /* the dock connector's serial line in, SER1's
+                            (uart-pp.c), armed asleep for the same reason by
+                            Apple's firmware, which never refuses its sleep
+                            for an accessory (1.2.1, 0xf567c, 0x19ebb0) */
 /* the screen in use: the panel on, or a sequence of a type 1 or 3 panel
    switching it, which waits on the tick (lcd-color_nano.c). Every type's is
    off asleep (lcd_sleep()) */
@@ -114,9 +123,6 @@ int sleep32_iram(struct sleep32_io *io);
 #define OPTO_CTL  (*(volatile unsigned long *)0x7000c100)
 #define OPTO_STAT (*(volatile unsigned long *)0x7000c104)
 #define OPTO_RX_READY 0x04000000
-
-/* an accessory on the dock connector, as the iAP's detect has it */
-#define ACCESSORY_ADC_MAX 10
 
 /* the PCF50605's alarm (rtc_pcf50605.c): INT1's bit, the second's beside
    it, which must stay masked; the weekday's register at this value isn't
@@ -264,13 +270,13 @@ int sleep32_sleep(struct sleep32 *s)
     s->why = sleep32_why(hold);
     if (s->why != SLEEP32_WHY_NONE)
         return s->status;
-    /* asleep, the serial ports' clocks gated, a remote's or a dock's Play
-       on the dock connector wouldn't wake it */
+#ifdef ACCESSORY_ADC_MAX
     if (adc_scan(ADC_ACCESSORY) < ACCESSORY_ADC_MAX)
     {
         s->why = SLEEP32_WHY_ACCESSORY;
         return s->status;
     }
+#endif
 
     /* No transfer on the PMU's and the codec's bus while its clock is gated,
        and none by another thread from the alarm's setting to its end: a
@@ -322,9 +328,9 @@ int sleep32_sleep(struct sleep32 *s)
     /* Each pin armed at the level a change gives, or the PMU's line at its
        low: a change between the reading and the wait wakes it at once. The
        wheel's lines only with its controller on (Hold off), at their low as
-       a packet begins, as Apple's firmware arms its line B6. The remote
-       connector's line, where there is one, at the level a change gives:
-       high idle with a remote in */
+       a packet begins, as Apple's firmware arms its line B6. The serial
+       lines in, where they are armed, at the level a change gives: high
+       idle with an accessory in */
     const unsigned long gpioa_mask = HOLD_PIN | JACK_PIN | PMU_PIN;
     const unsigned long gpioa_was =
         gpio_arm(GPIOA, gpioa_mask, ~GPIOA_INPUT_VAL & (HOLD_PIN | JACK_PIN));
@@ -336,6 +342,11 @@ int sleep32_sleep(struct sleep32 *s)
     const unsigned long remote_was =
         gpio_arm(REMOTE_PORT, REMOTE_PIN,
                  ~GPIO_INPUT_VAL(REMOTE_PORT) & REMOTE_PIN);
+#endif
+#ifdef DOCK_RX_PIN
+    const unsigned long dock_rx_was =
+        gpio_arm(DOCK_RX_PORT, DOCK_RX_PIN,
+                 ~GPIO_INPUT_VAL(DOCK_RX_PORT) & DOCK_RX_PIN);
 #endif
     const unsigned long hi_added =
         (GPIO_HI_INT_MASK(GPIOA) | GPIO_HI_INT_MASK(GPIOB)
@@ -373,6 +384,10 @@ int sleep32_sleep(struct sleep32 *s)
 #ifdef REMOTE_PIN
     const unsigned long remote_int =
         gpio_disarm(REMOTE_PORT, REMOTE_PIN, remote_was);
+#endif
+#ifdef DOCK_RX_PIN
+    const unsigned long dock_rx_int =
+        gpio_disarm(DOCK_RX_PORT, DOCK_RX_PIN, dock_rx_was);
 #endif
     if (hi_added)
         CPU_HI_INT_DIS = hi_added;
@@ -422,6 +437,10 @@ int sleep32_sleep(struct sleep32 *s)
         /* its packets, from the next, are the remote's use */
         if (remote_int)
             s->woke |= SLEEP32_BY_OTHER;
+#endif
+#ifdef DOCK_RX_PIN
+        if (dock_rx_int)
+            s->woke |= SLEEP32_BY_DOCK;
 #endif
         if (gpioa_int & PMU_PIN)
         {
