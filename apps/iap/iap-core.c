@@ -119,6 +119,10 @@ static unsigned char pb_seek_stopped = 0;
  * or -1, see iap_set_shuffle() and iap_set_repeat() */
 static int iap_saved_shuffle = -1;
 static int iap_saved_repeat = -1;
+/* The modes the accessory set last with Restore on Exit: a mode other than
+ * these was chosen on the iPod since, and stays */
+static int iap_acc_shuffle = -1;
+static int iap_acc_repeat = -1;
 /* Set when a session ends with saved modes to restore */
 static bool iap_restore_pending = false;
 
@@ -1423,7 +1427,8 @@ static void apply_repeat(int mode)
 }
 
 /* Put back the shuffle and repeat modes an accessory changed with the
- * Restore on Exit byte set, once it is gone */
+ * Restore on Exit byte set, once it is gone: each only if it is still the
+ * accessory's */
 static void iap_restore_modes(void)
 {
     if (!iap_restore_pending)
@@ -1432,9 +1437,10 @@ static void iap_restore_modes(void)
     iap_restore_pending = false;
     if (iap_saved_shuffle < 0 && iap_saved_repeat < 0)
         return;
-    if (iap_saved_shuffle >= 0)
+    if (iap_saved_shuffle >= 0
+        && global_settings.playlist_shuffle == iap_acc_shuffle)
         apply_shuffle(iap_saved_shuffle);
-    if (iap_saved_repeat >= 0)
+    if (iap_saved_repeat >= 0 && global_settings.repeat_mode == iap_acc_repeat)
         apply_repeat(iap_saved_repeat);
     iap_saved_shuffle = -1;
     iap_saved_repeat = -1;
@@ -1457,9 +1463,10 @@ void iap_prepare_shutdown(bool save_playlist)
      * while stopped (apply_shuffle()) */
     (void)save_playlist;
     iap_modes_final = true;
-    if (iap_saved_shuffle >= 0)
+    if (iap_saved_shuffle >= 0
+        && global_settings.playlist_shuffle == iap_acc_shuffle)
         global_settings.playlist_shuffle = iap_saved_shuffle;
-    if (iap_saved_repeat >= 0)
+    if (iap_saved_repeat >= 0 && global_settings.repeat_mode == iap_acc_repeat)
         global_settings.repeat_mode = iap_saved_repeat;
     iap_saved_shuffle = -1;
     iap_saved_repeat = -1;
@@ -1478,8 +1485,14 @@ void iap_set_shuffle(int mode, bool restore)
 
     if (restore)
     {
-        if (iap_saved_shuffle < 0)
+        /* the user's: one chosen on the iPod since the last such change
+           is the one to put back */
+        if (iap_saved_shuffle < 0
+            || global_settings.playlist_shuffle != iap_acc_shuffle)
             iap_saved_shuffle = global_settings.playlist_shuffle;
+        /* before the apply, which may yield to a power-off's
+           iap_prepare_shutdown() */
+        iap_acc_shuffle = mode;
         apply_shuffle(mode);
     }
     else
@@ -1504,8 +1517,9 @@ void iap_set_repeat(int mode, bool restore)
 
     if (restore)
     {
-        if (iap_saved_repeat < 0)
+        if (iap_saved_repeat < 0 || global_settings.repeat_mode != iap_acc_repeat)
             iap_saved_repeat = global_settings.repeat_mode;
+        iap_acc_repeat = mode;
         apply_repeat(mode);
     }
     else

@@ -1156,6 +1156,65 @@ static void case_commit_between(void)
     check_expected(list(IAPDatabaseType_Artist));
 }
 
+/* Shuffle and Repeat set with Restore on Exit, each run a session: what the
+   accessory sets (acc1, acc2) and what the user chooses on the iPod between
+   them (user), in that order, -1 for none, then the mode the session's end
+   leaves. A mode chosen on the iPod stays, and is the one put back after
+   the accessory's next change. */
+static void case_restore_on_exit(void)
+{
+    enum { NONE = -1 };
+    static const struct {
+        int acc1, user, acc2, shuffle_end;
+    } shuffles[] = {
+        { IAPIPodStateShuffleSettingState_Tracks, NONE, NONE, SHUFFLE_OFF },
+        { IAPIPodStateShuffleSettingState_Tracks, SHUFFLE_ALBUMS, NONE,
+          SHUFFLE_ALBUMS },
+        { IAPIPodStateShuffleSettingState_Tracks, SHUFFLE_ALBUMS,
+          IAPIPodStateShuffleSettingState_Off, SHUFFLE_ALBUMS },
+        { IAPIPodStateShuffleSettingState_Tracks, NONE,
+          IAPIPodStateShuffleSettingState_Albums, SHUFFLE_OFF },
+    };
+    static const struct {
+        int acc1, user, acc2, repeat_end;
+    } repeats[] = {
+        { IAPIPodStateRepeatSettingState_All, NONE, NONE, REPEAT_OFF },
+        { IAPIPodStateRepeatSettingState_All, REPEAT_ONE, NONE, REPEAT_ONE },
+        { IAPIPodStateRepeatSettingState_All, REPEAT_ONE,
+          IAPIPodStateRepeatSettingState_Off, REPEAT_ONE },
+        { IAPIPodStateRepeatSettingState_All, NONE,
+          IAPIPodStateRepeatSettingState_One, REPEAT_OFF },
+    };
+    for (size_t i = 0; i < ARRAYLEN(shuffles); i++)
+    {
+        check_case = "restore on exit, shuffle";
+        global_settings.playlist_shuffle = SHUFFLE_OFF;
+        open_session();
+        CHECK(iap_platform_set_shuffle_setting(&ctx, shuffles[i].acc1, iap_true));
+        if (shuffles[i].user != NONE)
+            global_settings.playlist_shuffle = shuffles[i].user;
+        if (shuffles[i].acc2 != NONE)
+            CHECK(iap_platform_set_shuffle_setting(&ctx, shuffles[i].acc2,
+                                                   iap_true));
+        close_session();
+        CHECK_EQ(global_settings.playlist_shuffle, shuffles[i].shuffle_end);
+    }
+    for (size_t i = 0; i < ARRAYLEN(repeats); i++)
+    {
+        check_case = "restore on exit, repeat";
+        global_settings.repeat_mode = REPEAT_OFF;
+        open_session();
+        CHECK(iap_platform_set_repeat_setting(&ctx, repeats[i].acc1, iap_true));
+        if (repeats[i].user != NONE)
+            global_settings.repeat_mode = repeats[i].user;
+        if (repeats[i].acc2 != NONE)
+            CHECK(iap_platform_set_repeat_setting(&ctx, repeats[i].acc2,
+                                                  iap_true));
+        close_session();
+        CHECK_EQ(global_settings.repeat_mode, repeats[i].repeat_end);
+    }
+}
+
 /* The database loaded into memory with the lists kept: no commit and no
    states change, but the names' marks and the kinds it has there. Each
    count after the load is the list's in memory, and its last record is
@@ -1736,6 +1795,7 @@ int main(int argc, char **argv)
         close_session();
     }
     lib_spread = 0;
+    case_restore_on_exit();
     dump = kept_dump;
     costs = kept_costs;
     if (dump)

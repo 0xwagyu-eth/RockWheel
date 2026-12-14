@@ -1964,7 +1964,9 @@ IAPBool iap_platform_set_shuffle_setting(struct IAPContext* iap_ctx, uint8_t sta
         if(!restore_on_exit) {
             plt->saved_shuffle = -1; /* a lasting change replaces the user's */
         } else {
-            if(plt->saved_shuffle < 0) {
+            /* the user's: one chosen on the iPod since the last such
+             * change is the one to put back */
+            if(plt->saved_shuffle < 0 || global_settings.playlist_shuffle != plt->acc_shuffle) {
                 plt->saved_shuffle = global_settings.playlist_shuffle;
             }
             plt->acc_shuffle = mode;
@@ -2021,7 +2023,7 @@ IAPBool iap_platform_set_repeat_setting(struct IAPContext* iap_ctx, uint8_t stat
     if(!restore_on_exit) {
         plt->saved_repeat_mode = -1; /* a lasting change replaces the user's */
     } else {
-        if(plt->saved_repeat_mode < 0) {
+        if(plt->saved_repeat_mode < 0 || global_settings.repeat_mode != plt->acc_repeat_mode) {
             plt->saved_repeat_mode = global_settings.repeat_mode;
         }
         plt->acc_repeat_mode = table[status];
