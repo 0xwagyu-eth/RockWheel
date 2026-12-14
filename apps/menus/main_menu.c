@@ -42,6 +42,7 @@
 #include "recording.h"
 #endif
 #include "yesno.h"
+#include "popup.h"
 #include "keyboard.h"
 #include "screens.h"
 #include "plugin.h"
@@ -184,11 +185,12 @@ MENUITEM_FUNCTION(turn_off_item, MENU_EXITAFTERTHISMENU, ID2P(LANG_TURN_OFF),
                   turn_off, NULL, Icon_NOICON);
 
 #if defined(HAVE_TAGCACHE) && defined(HAVE_SYNCED_MENU_COVERS)
-/* Rebuild Synced Covers: the computer's artwork is set aside, and the next
-   sync makes every cover again, with the frames the main menu's cover is
-   read from. Pressed again before that sync, it offers the old ones back;
-   after a sync that left some out, which wait for the next one, it offers
-   to make those here instead. */
+/* Rebuild Synced Covers: the computer's artwork is set aside, its covers
+   shown until new ones replace them, and the next sync makes every cover
+   again, with the frames the main menu's cover is read from. Pressed again
+   before that sync, it offers the old ones back; after a sync that left
+   some out, which wait for the next one, it offers to make those here
+   instead. */
 #define COVERS_LINES    10
 #define COVERS_LINE     128
 /* what a song's covers take in all of Finder's sizes, and its part of
@@ -202,15 +204,28 @@ MENUITEM_FUNCTION(turn_off_item, MENU_EXITAFTERTHISMENU, ID2P(LANG_TURN_OFF),
 #endif
 #define COVERS_MARGIN   (32 * 1024) /* KB left free past them */
 
+/* The question's phrases, each whole for the popup, which wraps each in
+   its own width; for its screen, which doesn't wrap, in lines of the
+   screen's width */
+#define COVERS_PHRASES  4
+
 struct covers_text
 {
+    const char *phrases[COVERS_PHRASES];
+    int nphrases;
     char text[COVERS_LINES][COVERS_LINE];
     const char *lines[COVERS_LINES];
     int count;
 };
 
-/* the text in the lines of the question's screen, by words */
-static void covers_text_add(struct covers_text *t, const unsigned char *text)
+static void covers_text_add(struct covers_text *t, const char *phrase)
+{
+    if (t->nphrases < COVERS_PHRASES)
+        t->phrases[t->nphrases++] = phrase;
+}
+
+/* the phrase in lines of the question's screen, by words */
+static void covers_text_wrap(struct covers_text *t, const unsigned char *text)
 {
     struct viewport vp;
     viewport_set_defaults(&vp, SCREEN_MAIN);
@@ -225,6 +240,17 @@ static void covers_text_add(struct covers_text *t, const unsigned char *text)
         while (*text == ' ')
             text++;
     }
+}
+
+static struct text_message covers_text_message(struct covers_text *t)
+{
+#ifdef HAVE_POPUPS
+    if (popup_yesno_fits(t->phrases, t->nphrases))
+        return (struct text_message){ t->phrases, t->nphrases };
+#endif
+    for (int i = 0; i < t->nphrases; i++)
+        covers_text_wrap(t, (const unsigned char *)t->phrases[i]);
+    return (struct text_message){ t->lines, t->count };
 }
 
 /* In units of 1000, as the main menu's "49 GB Free", with a tenth under
@@ -259,16 +285,18 @@ static void covers_size(char *buf, size_t len, sector_t kib, bool up)
 static NO_INLINE bool covers_ask(int waiting, bool put_back, bool playing)
 {
     struct covers_text t;
-    t.count = 0;
+    t.nphrases = t.count = 0;
+    /* the phrases made here, kept until the question is asked */
+    char text[3 * COVERS_LINE];
     if (waiting > 0)
     {
-        char number[24], text[3 * COVERS_LINE];
+        char number[24];
         format_count_grouped(number, sizeof(number), waiting);
         snprintf(text, sizeof(text),
                  plural_str(waiting, LANG_COVERS_WAITING_ONE,
                             LANG_COVERS_WAITING_FEW, LANG_COVERS_WAITING_MANY),
                  number);
-        covers_text_add(&t, (const unsigned char *)text);
+        covers_text_add(&t, text);
         /* "it" for one cover alone: 21 has the singular noun in the
            one-few-many languages, but not the pronoun */
         covers_text_add(&t, str(waiting == 1 ? LANG_COVERS_WAITING_MAKE_ONE
@@ -285,29 +313,45 @@ static NO_INLINE bool covers_ask(int waiting, bool put_back, bool playing)
         volume_size(IF_MV(0,) &size, &free);
         const sector_t needed = (sector_t)itunesdb_art_count() * COVERS_KB
                                 + COVERS_MARGIN;
-        char needed_text[24], free_text[24], space[COVERS_LINE];
+        char needed_text[24], free_text[24];
         covers_size(needed_text, sizeof(needed_text), needed, true);
         covers_size(free_text, sizeof(free_text), free, false);
-        snprintf(space, sizeof(space), str(LANG_REBUILD_COVERS_SPACE),
+        snprintf(text, sizeof(text), str(LANG_REBUILD_COVERS_SPACE),
                  needed_text, free_text);
         if (free < needed)
         {
-            splashf(HZ * 5, "%s\n%s", str(LANG_NOT_ENOUGH_SPACE), space);
+            splashf(HZ * 5, "%s\n%s", str(LANG_NOT_ENOUGH_SPACE), text);
             return false;
         }
         covers_text_add(&t, str(LANG_REBUILD_COVERS_ABOUT));
-        covers_text_add(&t, space);
+        covers_text_add(&t, text);
     }
     if (playing)
         covers_text_add(&t, str(LANG_REBUILD_COVERS_MUSIC_STOPS));
-    const struct text_message message = { t.lines, t.count };
+    const struct text_message message = covers_text_message(&t);
     return gui_syncyesno_run_w_title(str(LANG_REBUILD_COVERS), &message,
                                      NULL, NULL) == YESNO_YES;
 }
 
+/* The covers still shown from the old artwork set aside made here, at once,
+   on Updating Library's screen, as the covers of copied songs are: Menu
+   leaves the rest to the next one. False if another import holds it. */
+static bool covers_make_here(void)
+{
+    if (!tagcache_covers_can_change())
+    {
+        splash(HZ * 3, ID2P(LANG_TAGCACHE_BUSY));
+        return false;
+    }
+    itunesdb_covers_wait_end();
+    show_library_update();
+    /* the cover of the song to resume, if it's made now */
+    menu_cover_resume_look();
+    return true;
+}
+
 /* The covers a sync after Rebuild Synced Covers left out, which the next
-   should bring, made here instead, at once, on Updating Library's screen, as
-   the covers of copied songs are: Menu leaves the rest to the next one */
+   should bring, made here instead */
 static void covers_make_waiting(int waiting, bool playing)
 {
     if (!covers_ask(waiting, false, playing))
@@ -315,20 +359,13 @@ static void covers_make_waiting(int waiting, bool playing)
     /* the making takes memory */
     if (playing)
         audio_stop();
-    if (!tagcache_covers_can_change())
-    {
-        splash(HZ * 3, ID2P(LANG_TAGCACHE_BUSY));
-        return;
-    }
-    itunesdb_covers_wait_end();
-    show_library_update();
-    /* the cover of the song to resume, if it's made now */
-    menu_cover_resume_look();
+    covers_make_here();
 }
 
 static int rebuild_covers(void)
 {
     const bool playing = audio_status() != 0;
+    /* none of the new artwork yet: the old one can go back in its place */
     const bool put_back = synced_covers_waiting();
     /* an import still under way behind the menus, as one USB cut short:
        the covers' index couldn't be made for the change */
@@ -337,8 +374,34 @@ static int rebuild_covers(void)
         splash(HZ * 3, ID2P(LANG_TAGCACHE_BUSY));
         return 0;
     }
-    /* the covers a sync since left out, still to come */
-    const int waiting = put_back ? 0 : itunesdb_covers_waiting();
+    /* or a database without the last sync's files, its import still to
+       come, as after USB in Settings, or one that left some out: until then
+       the covers made here, and maybe the index, are of the files before
+       it, and the old artwork's covers wait for it
+       (itunesdb_covers_begin()) */
+    if (!put_back && synced_covers_aside() && itunesdb_covers_old_wait())
+    {
+        splash(HZ * 3, ID2P(LANG_TAGCACHE_BUSY));
+        return 0;
+    }
+    /* the covers a sync since left out, still to come, or still shown from
+       the old artwork set aside and not made here yet */
+    int waiting = put_back ? 0 : itunesdb_covers_waiting();
+    /* every one made here: the old artwork goes before the rebuild, at once
+       if the index shows nothing of it, else after a making that looks at
+       each song's file, which may have changed since its cover was made */
+    bool make_first = false;
+    if (!put_back && !waiting && synced_covers_aside())
+    {
+        waiting = itunesdb_covers_old();
+        /* it stays, and no rebuild can set another aside */
+        if (waiting < 0)
+        {
+            splash(HZ * 3, ID2P(LANG_REBUILD_COVERS_CANNOT));
+            return 0;
+        }
+        make_first = !waiting && !itunesdb_covers_old_unused();
+    }
     if (waiting > 0)
     {
         covers_make_waiting(waiting, playing);
@@ -368,6 +431,9 @@ static int rebuild_covers(void)
         if (!put_back)
             synced_covers_describe();
     }
+    /* cut short, or a cover it couldn't make: the old artwork stays */
+    if (make_first && (!covers_make_here() || synced_covers_aside()))
+        return 0;
     /* the import is taken before the folder is renamed: none other starts
        between, and the index is never left for artwork that moved */
     bool moved = false;

@@ -1254,6 +1254,11 @@ struct plugin_api {
     /* a song of Finder's whose cover waits for a sync, as Rebuild Synced
        Covers left it (itunesdb.h) */
     bool (*itunesdb_song_waiting)(uint64_t path);
+    /* and one shown with an old cover set aside, made here once the wait is
+       over: of its own picture, else of that frame (itunesdb.h) */
+    bool (*itunesdb_old_cover)(uint64_t path, uint32_t mtime);
+    int (*itunesdb_old_cover_take)(struct itunesdb_song_cover *song,
+                                   void *buf, size_t size);
 #endif
     /* a name's compilations, one album in Music's lists, and Cover Flow's
        slide of them (album_years.h) */

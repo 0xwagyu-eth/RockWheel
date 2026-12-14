@@ -34,7 +34,7 @@
 #define COVERS_DB           COVERS_DIR "/ArtworkDB"
 /* The old artwork until a sync has made the new. Without its ArtworkDB,
    which goes first, it is no one's artwork and is only removed. */
-#define ASIDE_DIR           "/iPod_Control/Artwork.set-aside"
+#define ASIDE_DIR           SYNCED_COVERS_ASIDE_DIR
 #define ASIDE_DB            ASIDE_DIR "/ArtworkDB"
 #define ASIDE_FILES         64 /* more ithmb files than Finder makes */
 
@@ -204,14 +204,30 @@ static void aside_remove(void)
 }
 
 #ifdef HAVE_SYNCED_MENU_COVERS
-bool synced_covers_waiting(void)
+bool synced_covers_aside(void)
 {
     return file_exists(ASIDE_DB);
+}
+
+bool synced_covers_waiting(void)
+{
+    return file_exists(ASIDE_DB) && itunesdb_art_none();
 }
 
 bool synced_covers_present(void)
 {
     return file_exists(COVERS_DB);
+}
+
+/* The new Artwork folder's ArtworkDB that lists no cover (itunesdb.c): to
+   every sync app, whatever iTunesDB links, the iPod has none, and each
+   writes every cover again; Finder does with none there too. */
+static bool covers_dir_empty_db(void)
+{
+    const bool written = itunesdb_art_empty_write();
+    if (!written)
+        health_note("rebuild covers: the empty ArtworkDB not written");
+    return written;
 }
 
 bool synced_covers_set_aside(void)
@@ -225,26 +241,54 @@ bool synced_covers_set_aside(void)
         if (dir_exists(ASIDE_DIR))
             return false;
     }
+    /* what each song shows now, found by the import that follows */
+    itunesdb_old_covers_begin();
+    /* the index is of the folder about to move: cut before the import, the
+       next boot's makes it of the folder set aside */
+    itunesdb_art_due();
     if (rename(COVERS_DIR, ASIDE_DIR) != 0)
         return false;
-    /* An empty Artwork folder in its place, for the computer to write the
-       covers into: Finder makes one, but iTunes for Windows may write none
-       where there's no folder. Empty, it's the computer's that has nothing
-       yet to every reader, which goes by ArtworkDB in it (the import,
-       synced_covers_present()) or by the folder set aside, and the put back
-       removes it. One not made changes nothing else. */
+    /* An Artwork folder in its place, for the computer to write the covers
+       into: Finder makes one, but iTunes for Windows may write none where
+       there's no folder. One not made is made at the next boot. */
     if (mkdir(COVERS_DIR) != 0)
         health_note("rebuild covers: the empty Artwork folder not made");
+    else
+        covers_dir_empty_db();
     /* and the songs whose covers the syncs after it don't write yet are
        waited for, not decoded here (itunesdb_song_waiting()) */
     itunesdb_covers_wait_begin();
     return true;
 }
 
+/* The Artwork folder holds no file but those of no artwork: the ArtworkDB
+   the set-aside wrote, or one that lists no image as it does, what a cut
+   left of its writing, and a Mac's leavings in a folder it was shown, "._"
+   files and .DS_Store. Anything else in it is the computer's new artwork. */
+static bool covers_dir_none(void)
+{
+    DIR *dir = opendir(COVERS_DIR);
+    if (!dir)
+        return true;
+    bool none = true;
+    struct dirent *entry;
+    while (none && (entry = readdir(dir)))
+    {
+        const char *name = (const char *)entry->d_name;
+        struct dirinfo info = dir_get_info(dir, entry);
+        if (!strcmp(name, ".") || !strcmp(name, ".."))
+            continue;
+        none = !(info.attribute & ATTR_DIRECTORY)
+               && (!strcmp(name, "ArtworkDB") || !strcmp(name, "ArtworkDB.tmp")
+                   || !strncmp(name, "._", 2) || !strcmp(name, ".DS_Store"));
+    }
+    closedir(dir);
+    return none;
+}
+
 /* What a Mac leaves in a folder it was shown, "._" files and .DS_Store, in
-   the empty Artwork folder the set-aside made: removed by name, so that
-   the folder can go; anything else in it is the computer's new artwork,
-   and stays. As many as ASIDE_FILES. */
+   the Artwork folder the set-aside made: removed by name, so that the
+   folder can go. As many as ASIDE_FILES. */
 static void covers_dir_tidy(void)
 {
     for (int i = 0; i < ASIDE_FILES; i++)
@@ -278,28 +322,35 @@ bool synced_covers_put_back(void)
 {
     if (!file_exists(ASIDE_DB))
         return false;
-    /* a folder the computer made with nothing in it yet, or the empty one
-       the set-aside made, maybe with a Mac's leavings; one with files is the
-       new artwork, and stays */
+    /* a folder the computer made with nothing in it yet, or the one the
+       set-aside made, with its ArtworkDB and maybe a Mac's leavings; one
+       with other files is the new artwork, and stays. A cut between these
+       leaves the folder set aside with none of the new: the next boot
+       writes its ArtworkDB again (synced_covers_boot()). */
     if (dir_exists(COVERS_DIR))
+    {
+        if (!covers_dir_none())
+            return false;
         covers_dir_tidy();
-    if (dir_exists(COVERS_DIR) && rmdir(COVERS_DIR) != 0)
-        return false;
+        if (!itunesdb_art_none_remove() || rmdir(COVERS_DIR) != 0)
+            return false;
+    }
     /* cut before the import: the next boot makes the covers' index */
     itunesdb_art_due();
     if (rename(ASIDE_DIR, COVERS_DIR) != 0)
         return false;
+    itunesdb_art_back();
     /* nothing waits for a sync now */
     itunesdb_covers_wait_end();
     return true;
 }
-#endif /* HAVE_SYNCED_MENU_COVERS */
 
-void synced_covers_imported(bool covers)
+void synced_covers_aside_unused(void)
 {
-    if (dir_exists(ASIDE_DIR) && (covers || !file_exists(ASIDE_DB)))
+    if (dir_exists(ASIDE_DIR))
         aside_remove();
 }
+#endif /* HAVE_SYNCED_MENU_COVERS */
 
 void synced_covers_boot(void)
 {
@@ -311,6 +362,22 @@ void synced_covers_boot(void)
 #endif
     if (dir_exists(ASIDE_DIR) && !file_exists(ASIDE_DB))
         aside_remove();
+#ifdef HAVE_SYNCED_MENU_COVERS
+    /* The old artwork set aside with no ArtworkDB in its place: as a cut
+       left the set-aside or the put back, or an older firmware's set-aside,
+       which wrote none. Written now, before USB gives the disk; and, with
+       no index made since, one made of the folder set aside by this boot's
+       import, which shows the old covers until the computer's new ones
+       replace them. None written, as on a full disk, no import is asked
+       for: one at every boot couldn't write its index either. */
+    if (file_exists(ASIDE_DB) && !file_exists(COVERS_DB))
+    {
+        if (!dir_exists(COVERS_DIR) && mkdir(COVERS_DIR) != 0)
+            health_note("rebuild covers: the empty Artwork folder not made");
+        else if (covers_dir_empty_db() && !itunesdb_art_indexed())
+            itunesdb_art_due();
+    }
+#endif
 }
 
 #else /* !ITUNESDB_HAVE_ART */

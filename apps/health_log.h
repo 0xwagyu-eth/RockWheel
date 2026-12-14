@@ -25,9 +25,11 @@
    misbehaves to send: no song's name or path goes in a line, but for its
    owner to find that of a song whose tags the library couldn't read, or one
    deleted on the iPod whose entry in the database couldn't be written
-   (tagcache.c), or one that didn't play (health_note_song()); no album's
-   name, but those whose covers were found to be noise (itunesdb.c); nor
-   anything that tells the very iPod. */
+   (tagcache.c), or one that didn't play (health_note_song()), or where an
+   import's scan couldn't read Finder's folder, whose names are the sync
+   app's (itunesdb.c, "import: songs of Finder's "); no album's name, but
+   those whose covers were found to be noise (itunesdb.c); nor anything
+   that tells the very iPod. */
 
 /* The RockWheel app reads health.log and health.old.log: its report of the
    damaged files, and Send Logs' hiding of names, go by these lines, by how

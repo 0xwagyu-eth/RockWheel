@@ -437,9 +437,27 @@ bool itunesdb_find_large_of(const char *path, const struct itunesdb_art *art,
 bool itunesdb_has_large_of(const char *path, const struct itunesdb_art *art);
 /* the songs with a cover of the computer's, by the index in memory */
 uint32_t itunesdb_art_count(void);
-/* the artwork was put back in place: its index is made at the next boot's
-   import, unless one is before */
+/* the artwork was put back in place, or is about to move: its index is
+   made at the next boot's import, unless one is before, which keeps its
+   slides where they are of the same covers */
 void itunesdb_art_due(void);
+/* the artwork set aside is back in place: the index's slides made of it
+   are of the frames there, and are kept for them */
+void itunesdb_art_back(void);
+/* Rebuild Synced Covers is about to set the artwork aside: the import after
+   it records the old cover each song shows, by the links iTunesDB has now,
+   which a sync may change. Kept as it is for the same artwork put back. */
+void itunesdb_old_covers_begin(void);
+/* an index of the covers of this version is on the disk */
+bool itunesdb_art_indexed(void);
+/* Rebuild Synced Covers' ArtworkDB (synced_covers.h): art_empty_write()
+   writes one that lists no image, in Apple's shape, in the Artwork folder;
+   art_none() says that one there lists none, or that there is none, false
+   for one not read whole or of another shape; art_none_remove() removes one
+   that lists none, and what a cut left of its writing: false if one stays */
+bool itunesdb_art_empty_write(void);
+bool itunesdb_art_none(void);
+bool itunesdb_art_none_remove(void);
 /* false if the cover index on the disk has no file of them made for it, as
    one an older firmware wrote: the import makes it, once */
 bool itunesdb_large_art_ready(void);
@@ -490,9 +508,9 @@ bool itunesdb_covers_stale(void);
    Then end(). */
 bool itunesdb_covers_begin(int albums, int songs, bool images_changed);
 /* Finder's artwork is set aside for the next sync (Rebuild Synced Covers),
-   which writes every cover again: until then a song of Finder's folder has
-   none made of its own picture, and its record of one made before is kept
-   as it is (song_keep()) */
+   which writes every cover again, and none of the new is in place yet:
+   until then a song of Finder's folder has none made of its own picture,
+   and its record of one made before is kept as it is (song_keep()) */
 bool itunesdb_covers_aside(void);
 /* After it, until a sync after which none waits, the songs of Finder's whose
    iTunesDB links an image ArtworkDB hasn't wait for the sync that writes it:
@@ -500,11 +518,11 @@ bool itunesdb_covers_aside(void);
    but one the computer's covers have (the inbox, below), and to keep its
    record (song_keep()). A sync that brings none of those that waited, once
    ArtworkDB has had images, ends the wait, and they're made here then.
-   covers_waiting() is how many wait: 0 with none, while the artwork is set
-   aside, and before an import listed them (Rebuild's own lists them, while
-   it's set aside). wait_begin() as the artwork is set aside; wait_end() to
-   make them here at the next Updating Library, or as the old artwork is put
-   back. */
+   covers_waiting() is how many wait: 0 with none, and before a sync wrote
+   any of the new artwork. wait_begin() as the artwork is set aside;
+   wait_end() to make them here at the next Updating Library, with the old
+   covers still shown from the folder set aside, or as the old artwork is
+   put back. */
 bool itunesdb_song_waiting(uint64_t path);
 int itunesdb_covers_waiting(void);
 void itunesdb_covers_wait_begin(void);
@@ -549,6 +567,39 @@ void itunesdb_song_making(const struct itunesdb_song_cover *song);
    the next one. */
 int itunesdb_song_put(const struct itunesdb_song_cover *song,
                       const struct bitmap *bm, int reason);
+/* After the wait (covers_waiting()), each song whose cover the index shows
+   from the folder set aside is made here: old_cover() true for one to
+   make, of its own picture or else, with old_cover_take(), of that old
+   frame read into buf (size bytes), as song_put() puts one; none while
+   covers_old_wait(). covers_old() is how many the index shows so that
+   aren't made here yet, by their slots; -1 if it can't say there are none:
+   no index, or one that couldn't look for every song in the folder. The
+   folder goes after a whole making that made them all, in any boot
+   (itunesdb.c, aside_load()), or with covers_old_unused() if the index has
+   no entry of it: false, it stays, and a making, which looks at each song's
+   file, is to come first. */
+bool itunesdb_old_cover(uint64_t path, uint32_t mtime);
+int itunesdb_old_cover_take(struct itunesdb_song_cover *song, void *buf,
+                            size_t size);
+int itunesdb_covers_old(void);
+bool itunesdb_covers_old_unused(void);
+/* The database may lack the last sync's files (covers_old_wait()): that
+   sync's import is still to come (itunesdb_changed()), or it left songs of
+   Finder's as they were, its commit dropped for want of memory or its scan
+   unable to read them. Each import says which with covers_old_lag(), before
+   its stamp: dropped, and failed, the sum of the paths' hashes its scan
+   failed at there, 0 for none, failed_at the first of them; false when the
+   mark couldn't be written, the import then not done. The same failures met
+   again by the next import's scan, with its commit whole, are taken as left
+   out, as no import gets through them. A wait ended has the old covers'
+   making come after the import. */
+bool itunesdb_covers_old_lag(bool dropped, uint64_t failed,
+                             const char *failed_at);
+bool itunesdb_covers_old_wait(void);
+/* The file of this path hash surely not listed in iTunesDB, as the import
+   just before read all of it: false for one it lists, or where it can't
+   tell. Read from the disk, for a scan's failures (tagcache.c). */
+bool itunesdb_not_listed(uint64_t hash);
 /* An album without a song of Finder's takes the cover of its first song
    whose picture is shown, which song_usable() tells after the songs are
    made; with none, its first song's, which is none or why its picture

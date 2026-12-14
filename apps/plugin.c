@@ -1016,6 +1016,8 @@ static const struct plugin_api rockbox_api = {
 #endif
 #ifdef ITUNESDB_HAVE_ART
     itunesdb_song_waiting,
+    itunesdb_old_cover,
+    itunesdb_old_cover_take,
 #endif
     album_years_number,
     album_years_compilation_first,

@@ -9906,6 +9906,8 @@ struct song_job {
 #ifdef ITUNESDB_FINDER_LARGE
     bool finder;    /* Finder has its cover: only the pane's picture made */
 #endif
+    bool old;       /* shown with an old cover set aside, made of its own
+                       picture or else of that (itunesdb_old_cover()) */
 };
 
 struct song_jobs {
@@ -9928,11 +9930,13 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
         || !rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path)))
         return;
     const uint32_t mtime = seek[tag_mtime];
-    if (rb->itunesdb_find_art(path, &art))
+    const uint64_t hash = rb->itunesdb_path_hash(path);
+    bool old = false;
+    if (rb->itunesdb_find_art(path, &art)
+        && !(old = rb->itunesdb_old_cover(hash, mtime)))
     {
         /* the pane's picture of Finder's cover, if not known as it is */
-        if (rb->itunesdb_finder_large_known(rb->itunesdb_path_hash(path),
-                                            mtime, &art) != 1)
+        if (rb->itunesdb_finder_large_known(hash, mtime, &art) != 1)
         {
             struct song_job *job = &c->jobs[c->count++];
             job->track = idx_id;
@@ -9940,18 +9944,37 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
             job->images = false;
             job->inbox = false;
             job->finder = true;
+            job->old = false;
         }
         return;
     }
 #else
     if (c->count >= c->room
-        || !rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path))
-        || rb->itunesdb_find_art(path, &art))
+        || !rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path)))
         return;
     const uint32_t mtime = seek[tag_mtime];
-#endif
     const uint64_t hash = rb->itunesdb_path_hash(path);
+    bool old = false;
+    if (rb->itunesdb_find_art(path, &art)
+        && !(old = rb->itunesdb_old_cover(hash, mtime)))
+        return;
+#endif
+    /* One shown with an old cover set aside, made here as the wait for the
+       computer's is over, even if known: its record has no cover of ours */
     const int known = rb->itunesdb_song_known(hash, mtime, ~0u);
+    if (old)
+    {
+        struct song_job *job = &c->jobs[c->count++];
+        job->track = idx_id;
+        job->mtime = mtime;
+        job->images = false;
+        job->inbox = false;
+#ifdef ITUNESDB_FINDER_LARGE
+        job->finder = false;
+#endif
+        job->old = true;
+        return;
+    }
     if (known == 1)
         return;
     /* None of a synced song's own picture while Finder's artwork waits for
@@ -9983,6 +10006,7 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
 #ifdef ITUNESDB_FINDER_LARGE
     job->finder = false;
 #endif
+    job->old = false;
 }
 
 /* the stamp of the folder's image the song would have now, by its tags in the
@@ -10268,6 +10292,18 @@ static void song_db_tags(int32_t track, const char *path, struct mp3entry *tags)
     tags->albumartist = got[2];
 }
 
+/* As song_picture() said of a song's picture: for one shown with an old
+   cover set aside, that cover, unless one of ours came of the picture */
+static int song_made(const struct song_job *job,
+                     struct itunesdb_song_cover *song, int made, void *buf,
+                     size_t buf_size)
+{
+    if (!job->old || made < 0)
+        return made;
+    const int took = rb->itunesdb_old_cover_take(song, buf, buf_size);
+    return took ? took : made;
+}
+
 /* The song's cover made, of its own picture or its folder's, or known why it
    has none: -1 for no room left on the disk, which ends the making. One whose
    picture wasn't shown is only looked for in the computer's covers, and kept
@@ -10330,7 +10366,7 @@ static int make_song(const struct song_job *job, void *buf, size_t buf_size)
         made = song_picture(&song, path, aa.pos, aa.size, 0, job->mtime, &aa,
                             decode && type == AA_TYPE_JPG, buf, buf_size);
         if (made)
-            return made;
+            return song_made(job, &song, made, buf, buf_size);
         if (type == AA_TYPE_JPG)
             reason = tried_picture_kind(&song, path, aa.pos);
         else
@@ -10354,7 +10390,7 @@ static int make_song(const struct song_job *job, void *buf, size_t buf_size)
                                        buf_size)
                         : 0;
         if (made)
-            return made;
+            return song_made(job, &song, made, buf, buf_size);
         if (!reason)
             reason = tried_picture_kind(&song, image, 0);
     }
@@ -10371,11 +10407,18 @@ static int make_song(const struct song_job *job, void *buf, size_t buf_size)
                                            buf_size)
                             : 0;
             if (made)
-                return made;
+                return song_made(job, &song, made, buf, buf_size);
         }
         reason = ITUNESDB_COVER_PNG;
         song.source = stamp;
         song.pic_pos = song.pic_size = song.crc = song.adler = 0;
+    }
+    /* none of its own shown: the old cover it was shown with */
+    if (job->old)
+    {
+        made = rb->itunesdb_old_cover_take(&song, buf, buf_size);
+        if (made)
+            return made;
     }
     /* as it was, its entry kept: seen as it was asked */
     if (inbox_only)

@@ -496,7 +496,8 @@ static int run_case(const char *dir, const char *name)
         memset(&art_hdr, 0, sizeof(art_hdr));
         memset(&large_hdr, 0, sizeof(large_hdr));
         ithmb_count = 0;
-        const int handle = read_images(&images, &nimages);
+        int extra = 0;
+        const int handle = read_images(&images, &nimages, &extra, false);
         for (int i = 1; handle > 0 && i < nimages; i++)
             CHECK(images[i].id != images[i - 1].id);
         if (handle > 0)

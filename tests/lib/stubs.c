@@ -432,17 +432,27 @@ void smart_import_end(bool complete)
     (void)complete;
 }
 
-/* the covers and the screens that show them */
-
-void synced_covers_imported(bool covers)
-{
-    (void)covers;
-}
+/* the covers and the screens that show them: synced_covers.c's, with no
+   artwork set aside, for a test that doesn't link it */
 
 #ifdef HAVE_SYNCED_MENU_COVERS
-bool synced_covers_waiting(void)
+__attribute__((weak)) bool synced_covers_aside(void)
 {
     return false;
+}
+
+__attribute__((weak)) bool synced_covers_waiting(void)
+{
+    return false;
+}
+
+__attribute__((weak)) bool synced_covers_put_back(void)
+{
+    return false;
+}
+
+__attribute__((weak)) void synced_covers_aside_unused(void)
+{
 }
 #endif
 

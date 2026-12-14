@@ -100,6 +100,7 @@
 #include "lang.h"
 #include "eeprom_settings.h"
 #include "itunesdb.h"
+#include "synced_covers.h"
 #ifndef __PCTOOL__
 #include "album_copyright.h"
 #endif
@@ -1090,10 +1091,8 @@ static void damaged_end(bool whole)
 
 /* The part of `path` a line names it by, *cut "..." where its start is left
    out: all of a short one; else its last UNREADABLE_PATH_SHOWN bytes, from
-   a '/' among them or, with none, from a character's first byte. NULL where
-   this check's lines have taken their room (UNREADABLE_NAMES_BYTES), and
-   the line isn't written. */
-static const char *unreadable_name(const char *path, const char **cut)
+   a '/' among them or, with none, from a character's first byte */
+static const char *path_shown(const char *path, const char **cut)
 {
     const size_t len = strlen(path);
     const char *shown = path;
@@ -1109,6 +1108,14 @@ static const char *unreadable_name(const char *path, const char **cut)
                 shown++;
         *cut = "...";
     }
+    return shown;
+}
+
+/* path_shown()'s; NULL where this check's lines have taken their room
+   (UNREADABLE_NAMES_BYTES), and the line isn't written */
+static const char *unreadable_name(const char *path, const char **cut)
+{
+    const char *shown = path_shown(path, cut);
     const size_t line = UNREADABLE_LINE_WORDS + strlen(*cut) + strlen(shown);
     if (unreadable_names_bytes + line > UNREADABLE_NAMES_BYTES)
         return NULL;
@@ -1164,6 +1171,59 @@ static bool unreadable_add(int fd, const char *path, int ranges,
     return true;
 }
 
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* The reads of this event's scan that failed where songs of the last sync
+   may be behind them, kept as the database had them, of their files before
+   it (itunesdb_covers_old_lag()): in Finder's folder, but for the file of
+   a song iTunesDB doesn't list; and a root's listing cut short before
+   Finder's folder was met in it. The sum of their paths' hashes, which the
+   same failures at another scan give again, and the first one's path as
+   path_shown() has it. Reset at each queue event. */
+static struct {
+    unsigned int count;
+    uint64_t sum;
+    char first[UNREADABLE_PATH_SHOWN + sizeof("...")];
+} synced_failed;
+
+/* Finder's folder, or a path in it */
+static bool finder_path(const char *path)
+{
+#ifdef HAVE_MULTIVOLUME
+    path_strip_volume(path, &path, false);
+#endif
+    return !strncasecmp(path, "/iPod_Control", 13)
+           && IS_COMP_TERMINATOR(path[13]);
+}
+
+static void synced_failed_add(const char *path)
+{
+    synced_failed.sum += itunesdb_path_hash(path);
+    if (synced_failed.count++ == 0)
+    {
+        const char *cut;
+        const char *shown = path_shown(path, &cut);
+        snprintf(synced_failed.first, sizeof(synced_failed.first), "%s%s",
+                 cut, shown);
+    }
+}
+
+/* a failed read of a folder, of a song's entry, or of a song's file */
+static void synced_failed_at(const char *path, bool file)
+{
+    if (finder_path(path)
+        && !(file && itunesdb_not_listed(itunesdb_path_hash(path))))
+        synced_failed_add(path);
+}
+
+/* the import's: 0 for none */
+static uint64_t synced_failed_sum(void)
+{
+    if (!synced_failed.count)
+        return 0;
+    return synced_failed.sum ? synced_failed.sum : 1;
+}
+#endif /* HAVE_SYNCED_MENU_COVERS */
+
 /* A song's tags read through its own descriptor, its reads watched: false
    for none, with a failure (check_failed()) where the file couldn't be
    opened or a read of it failed, as a later check could get through; else
@@ -1176,6 +1236,9 @@ static bool read_song_tags(struct mp3entry *id3, const char *path, int afmt,
     if (fd < 0)
     {
         check_failed();
+#ifdef HAVE_SYNCED_MENU_COVERS
+        synced_failed_at(path, true);
+#endif
         return false;
     }
     file_watch_reads(fd);
@@ -1191,7 +1254,12 @@ static bool read_song_tags(struct mp3entry *id3, const char *path, int afmt,
     if (got)
         return true;
     if (failed)
+    {
         check_failed();
+#ifdef HAVE_SYNCED_MENU_COVERS
+        synced_failed_at(path, true);
+#endif
+    }
     return false;
 }
 #endif
@@ -6281,6 +6349,9 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
                 logf("failed to retrieve index entry");
                 DB_LOG("error", "failed to retrieve index entry");
                 check_failed();
+#ifdef HAVE_SYNCED_MENU_COVERS
+                synced_failed_at(path, false);
+#endif
                 return ;
             }
             known_mtime = idx.tag_seek[tag_mtime];
@@ -6328,6 +6399,9 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
             logf("failed to retrieve index entry");
             DB_LOG("error", "failed to retrieve index entry");
             check_failed();
+#ifdef HAVE_SYNCED_MENU_COVERS
+            synced_failed_at(path, false);
+#endif
             return ;
         }
 #else
@@ -12828,10 +12902,19 @@ static bool check_dir(const char *dirname, int add_files)
     {
         logf("tagcache: opendir(%s) failed", dirname);
         check_failed();
+#ifdef HAVE_SYNCED_MENU_COVERS
+        synced_failed_at(dirname, false);
+#endif
         return false;
     }
-    if (scan_trail.depth == 0)
+    const bool root = scan_trail.depth == 0;
+    if (root)
         walk_start(&scan_trail, dir);
+#ifdef HAVE_SYNCED_MENU_COVERS
+    /* Finder's folder, in a root's listing: a read error after it hides
+       none of its songs */
+    bool finder_met = false;
+#endif
 
     /* check for a database.ignore and database.unignore; Finder's folders
        have none, and after a sync over USB, without the dircache yet,
@@ -12858,7 +12941,15 @@ static bool check_dir(const char *dirname, int add_files)
                any errno: the simulator's host readdir() leaves ENOENT
                at the end */
             if (errno == EIO)
+            {
                 check_failed();
+#ifdef HAVE_SYNCED_MENU_COVERS
+                /* a root's, maybe with Finder's folder among the entries
+                   after it */
+                if (root ? !finder_met : finder_path(dirname))
+                    synced_failed_add(dirname);
+#endif
+            }
             success = true;
             break;
         }
@@ -12887,6 +12978,10 @@ static bool check_dir(const char *dirname, int add_files)
                 check_dir(curpath, add_files);
                 walk_leave(&scan_trail);
             }
+#ifdef HAVE_SYNCED_MENU_COVERS
+            if (root && finder_dir(curpath))
+                finder_met = true;
+#endif
         }
         else if (!add_files)
         {
@@ -15640,6 +15735,9 @@ static void tagcache_thread(void)
         if (ev.id == Q_SYNCED || ev.id == Q_CHECK_OUTSIDE)
             check_owed = false;
         update_left_out = false;
+#ifdef HAVE_SYNCED_MENU_COVERS
+        memset(&synced_failed, 0, sizeof(synced_failed));
+#endif
 
         switch (ev.id)
         {
@@ -15731,8 +15829,17 @@ static void tagcache_thread(void)
                 import_done = import_total = 0;
                 set_import_phase(TAGCACHE_IMPORT_COUNTS);
                 bool imported = false;
+                const bool waiting = db_file_exists(TAGCACHE_FILE_TEMP);
                 /* the import is tried again on the next boot otherwise */
-                if (!db_file_exists(TAGCACHE_FILE_TEMP))
+                if (!waiting
+#ifdef HAVE_SYNCED_MENU_COVERS
+                    /* marked before the stamp: a cut between leaves the
+                       import to do again */
+                    && itunesdb_covers_old_lag(update_left_out,
+                                               synced_failed_sum(),
+                                               synced_failed.first)
+#endif
+                    )
                 {
                     imported = true;
                     itunesdb_import();
@@ -15757,7 +15864,7 @@ static void tagcache_thread(void)
                     smart_forget();
                     counts_note(!unchanged);
                 }
-                else
+                else if (waiting)
                     health_note("import not completed: scan file waiting %s",
                                 tc_stat.commit_delayed ?
                                 "for its commit, put off for memory or cancelled"

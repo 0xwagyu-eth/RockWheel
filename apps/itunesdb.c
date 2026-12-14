@@ -147,44 +147,6 @@ static bool memory_short;
 /* and such a track whose image ArtworkDB hasn't: none, which find_image()
    finds, but one Finder is yet to write (waiting_note()) */
 #define ART_MISSING 0xfffffffeu
-static struct {
-    int handle;
-    int capacity;
-    uint64_t *dbid;     /* of each track, by its index */
-    uint32_t *order;    /* the tracks with only that, by it */
-    int count;
-} art_songs;
-
-static void forget_art_songs(void)
-{
-    if (art_songs.handle > 0)
-    {
-        core_unpin(art_songs.handle);
-        core_free(art_songs.handle);
-    }
-    memset(&art_songs, 0, sizeof(art_songs));
-}
-
-static void note_art_song(int track, uint64_t dbid)
-{
-    /* -1 once there was no room, which isn't asked for again each track */
-    if (art_songs.handle < 0)
-        return;
-    if (art_songs.handle == 0)
-    {
-        art_songs.handle = db_alloc(art_songs.capacity
-                                    * (sizeof(uint64_t) + sizeof(uint32_t)));
-        if (art_songs.handle <= 0)
-        {
-            art_songs.handle = -1;
-            return;
-        }
-        core_pin(art_songs.handle);
-        art_songs.dbid = core_get_data(art_songs.handle);
-        art_songs.order = (uint32_t *)(art_songs.dbid + art_songs.capacity);
-    }
-    art_songs.dbid[track] = dbid;
-}
 
 /* Records start anywhere in a sector. Read from where the sector starts
    into an aligned buffer, the storage driver takes it all in one go;
@@ -1762,16 +1724,11 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
     if (header_len >= 356 && le32(p + 352))
         track->art = le32(p + 352);
     else if (p[0x7c] | p[0x7d] << 8)
-    {
         /* a cover, but no image id: the image in ArtworkDB names the track
            by its dbid instead. So before iTunes 7's longer record, as
            iOpenPod writes them for an iPod whose database is that old, and
            in iTunes' long records for the iPod Photo, the id left 0 */
-        note_art_song(track - db.tracks,
-                      le32(p + 0x70) | (uint64_t)le32(p + 0x74) << 32);
-        if (art_songs.handle > 0)
-            track->art = ART_BY_SONG;
-    }
+        track->art = ART_BY_SONG;
 
     /* the album, by its name and the album's artist, or the track's where
        none is given, for the covers of Cover Flow: as UTF-16, unread */
@@ -1893,8 +1850,6 @@ static bool read_tracks(off_t list, off_t end)
     int count = MIN(listed, db.count);
     db.count = 0;
     db.paths_lost = false;
-    forget_art_songs();
-    art_songs.capacity = count;
     for (int i = 0; i < count; i++)
     {
         p = db_record(pos, "mhit", 12);
@@ -4140,7 +4095,6 @@ static void db_unload(void)
         core_free(cache_handle);
     }
     cache_handle = table_handle = 0;
-    forget_art_songs();
     memset(&db, 0, sizeof(db));
     db.fd = -1;
     cpu_boost(false);
@@ -5689,6 +5643,13 @@ bool itunesdb_resumes(const char *path)
 #define ART_VERSION     ART_VERSION_ALL
 #endif
 #define ART_FORMATS     4
+/* An entry's ithmb file is numbered from 1 to ART_FILE_MAX; ART_ASIDE marks
+   one of the artwork Rebuild Synced Covers set aside (synced_covers.h), read
+   from that folder only while it shows (art_aside_shown) */
+#define ART_FILE_MAX    0x7f
+#define ART_ASIDE       0x80
+/* in the version of an index made due where it is (itunesdb_art_due()) */
+#define ART_DUE         0x80000000u
 /* Finder's larger frame of each of ART_FILE's entries, in their order, for
    the menus' cover: a format the iPod's own covers don't have, which Finder
    writes once the iPod's description lists it (the Video's 1024: 320x240,
@@ -6117,9 +6078,37 @@ static int art_format_of(uint32_t format, uint32_t width, uint32_t height)
 
 /* The sizes of the ithmb files, each looked up once: in a sync Finder lists
    the frames of the covers before it writes them, and a frame past the end
-   of its file left playback to decode the track's own JPEG, for seconds */
-static struct { uint32_t format, file; off_t size; } ithmb_sizes[16];
+   of its file left playback to decode the track's own JPEG, for seconds.
+   Room for the files of both sets, the new one and the one set aside. */
+static struct { uint32_t format, file; off_t size; } ithmb_sizes[32];
 static int ithmb_count;
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* the index's frames set aside are shown: the folder is there */
+static bool art_aside_shown;
+/* the index loaded was placed by an import that looked for every song left
+   out in all of the folder: the songs it shows from there are all there
+   are. Known as the index loads, in any boot (aside_load()). */
+static bool art_aside_whole;
+/* the sum (art_sum()) of such an index, as this boot's import placed it; 0
+   for none. The old covers' record keeps it for the boots after. */
+static uint32_t aside_whole_sum;
+#endif
+
+/* the path of the ithmb file of a format and number, in the folder that
+   the number's mark says; false if it doesn't fit */
+static bool ithmb_path(char *path, size_t size, uint32_t format,
+                       uint32_t file)
+{
+#ifdef HAVE_SYNCED_MENU_COVERS
+    const char *dir = file & ART_ASIDE ? SYNCED_COVERS_ASIDE_DIR : ARTWORK_DIR;
+#else
+    const char *dir = ARTWORK_DIR;
+#endif
+    return (size_t)snprintf(path, size, "%s/F%lu_%lu.ithmb", dir,
+                            (unsigned long)format,
+                            (unsigned long)(file & ART_FILE_MAX)) < size;
+}
 
 static off_t ithmb_size(uint32_t format, uint32_t file)
 {
@@ -6129,9 +6118,8 @@ static off_t ithmb_size(uint32_t format, uint32_t file)
             return ithmb_sizes[i].size;
     }
     char path[64];
-    snprintf(path, sizeof(path), ARTWORK_DIR "/F%lu_%lu.ithmb",
-             (unsigned long)format, (unsigned long)file);
-    int fd = open(path, O_RDONLY);
+    int fd = ithmb_path(path, sizeof(path), format, file)
+             ? open(path, O_RDONLY) : -1;
     off_t size = fd >= 0 ? ffilesize(fd) : 0;
     if (fd >= 0)
         close(fd);
@@ -6158,8 +6146,9 @@ static bool frame_in_file(uint32_t format, uint32_t file, uint32_t offset,
 }
 
 /* the largest frame in the mhii at pos, which ends at end, that its file
-   has */
-static bool read_image(off_t pos, off_t end, struct art_image *image)
+   has; its files' numbers with mark (ART_ASIDE or 0) */
+static bool read_image(off_t pos, off_t end, struct art_image *image,
+                       uint32_t mark)
 {
     struct { uint32_t format, offset, size, width, height, file;
              uint32_t vpad, hpad; } frames[8];
@@ -6197,8 +6186,9 @@ static bool read_image(off_t pos, off_t end, struct art_image *image)
             /* ":F1029_1.ithmb" or "F1029_1.ithmb" */
             read_artwork_name(name_at, mhni_end, name, sizeof(name));
             const char *n = strrchr(name, '_');
-            frames[nframes].file = n ? atoi(n + 1) : 0;
-            if (frames[nframes].file > 0)
+            const int file = n ? atoi(n + 1) : 0;
+            frames[nframes].file = file | mark;
+            if (file > 0 && file <= ART_FILE_MAX)
                 nframes++;
         }
         child = next;
@@ -6342,119 +6332,848 @@ static struct art_image *find_image(struct art_image *images, int count,
     return NULL;
 }
 
-static int cmp_art_song(const void *a, const void *b)
+/* the tracks by dbid */
+static int cmp_track_dbid(const void *a, const void *b)
 {
-    uint64_t x = art_songs.dbid[*(const uint32_t *)a];
-    uint64_t y = art_songs.dbid[*(const uint32_t *)b];
+    const uint64_t x = db.tracks[*(const uint32_t *)a].dbid;
+    const uint64_t y = db.tracks[*(const uint32_t *)b].dbid;
     return (x > y) - (x < y);
 }
 
-/* the tracks whose images name them by dbid, sorted by it; how many */
-static int art_songs_begin(void)
+/* of the n tracks in order, sorted by dbid, the first with that one or a
+   greater */
+static int first_of_song(const uint32_t *order, int n, uint64_t song)
 {
-    art_songs.count = 0;
-    if (art_songs.handle <= 0)
-        return 0;
-    for (int i = 0; i < db.count; i++)
-    {
-        if (db.tracks[i].art == ART_BY_SONG)
-            art_songs.order[art_songs.count++] = i;
-    }
-    qsort(art_songs.order, art_songs.count, sizeof(uint32_t), cmp_art_song);
-    return art_songs.count;
-}
-
-/* an image of the track with that dbid */
-static void art_song_found(uint64_t song, uint32_t image)
-{
-    int lo = 0, hi = art_songs.count;
+    int lo = 0, hi = n;
     while (lo < hi)
     {
-        int mid = (lo + hi) / 2;
-        if (art_songs.dbid[art_songs.order[mid]] < song)
+        const int mid = (lo + hi) / 2;
+        if (db.tracks[order[mid]].dbid < song)
             lo = mid + 1;
         else
             hi = mid;
     }
-    for (; lo < art_songs.count && art_songs.dbid[art_songs.order[lo]] == song; lo++)
-        db.tracks[art_songs.order[lo]].art = image;
+    return lo;
 }
 
-/* those whose image wasn't found have none, still to come */
-static void art_songs_end(void)
+/* A track whose cover is the image that names its dbid: one with only that
+   (ART_BY_SONG); and, where Rebuild Synced Covers can put the old artwork
+   back, any that has an image naming it, before the one its link gives. A
+   sync over the empty ArtworkDB may have cleared the links or given them
+   to images that never came, while the old images still name their songs.
+   The Video's and the Photo's ArtworkDB, as Finder and iOpenPod write it,
+   has an image of each song, naming it; the classic's are shared by an
+   album's songs, each naming one of them, and go by the link. */
+static bool art_by_song(const struct track *t)
 {
-    for (int i = 0; i < art_songs.count; i++)
+#ifdef HAVE_SYNCED_MENU_COVERS
+    return t->dbid || t->art == ART_BY_SONG;
+#else
+    return t->art == ART_BY_SONG;
+#endif
+}
+
+/* those tracks as read_images() reads ArtworkDB: by dbid, each with the
+   image found that names it, 0 for none */
+struct art_songs {
+    int handle;     /* 0 with none of them, or no memory for them */
+    uint32_t *order;
+    uint32_t *image;
+    int count;
+};
+
+static void art_songs_begin(struct art_songs *s)
+{
+    memset(s, 0, sizeof(*s));
+    int n = 0;
+    for (int i = 0; i < db.count; i++)
+        n += art_by_song(&db.tracks[i]);
+    if (!n || (s->handle = db_alloc(n * 2 * sizeof(uint32_t))) <= 0)
     {
-        struct track *t = &db.tracks[art_songs.order[i]];
-        if (t->art == ART_BY_SONG)
+        s->handle = 0;
+        return;
+    }
+    core_pin(s->handle);
+    s->order = core_get_data(s->handle);
+    s->image = s->order + n;
+    for (int i = 0; i < db.count; i++)
+    {
+        if (art_by_song(&db.tracks[i]))
+            s->order[s->count++] = i;
+    }
+    memset(s->image, 0, n * sizeof(uint32_t));
+    qsort_yielding(s->order, n, sizeof(uint32_t), cmp_track_dbid);
+}
+
+/* an image naming the song: each track of it takes the last such, unless
+   it has the one its link gives */
+static void art_song_found(struct art_songs *s, uint64_t song, uint32_t id)
+{
+    for (int k = first_of_song(s->order, s->count, song);
+         k < s->count && db.tracks[s->order[k]].dbid == song; k++)
+    {
+        const uint32_t link = db.tracks[s->order[k]].art;
+        if (!s->image[k] || s->image[k] != link)
+            s->image[k] = id;
+    }
+}
+
+static void art_songs_free(struct art_songs *s)
+{
+    if (s->handle <= 0)
+        return;
+    core_unpin(s->handle);
+    core_free(s->handle);
+    s->handle = 0;
+}
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* Rebuild Synced Covers' record of the old covers: the image of the old
+   ArtworkDB each song showed when it was set aside, by dbid, as the import
+   found it with the links iTunesDB had then. A sync may clear or rewrite
+   the links, and the old images are numbered anew behind a new set's, so
+   while the old set is set aside or back in place since, a song's old
+   cover is its recorded image, else an image naming it; never one that its
+   link alone gives. Rebuild leaves the header alone, which the first
+   import under the same iTunesDB fills in; one under another iTunesDB, or
+   an older firmware's set-aside, lists no song. Of the old ArtworkDB that
+   has its size and time. It also says, for the boots that don't import,
+   which index an import placed after looking for every song left out in
+   all of that folder. */
+#define COVERS_OLD      ROCKBOX_DIR "/covers_old.dat"
+#define OLD_MAGIC       0x4f434252 /* "RBCO" */
+#define OLD_VERSION     2   /* 2: whole */
+struct old_header {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t made;      /* 1 once an import listed the songs */
+    uint32_t count;     /* the songs after it, by dbid */
+    uint32_t art_size;  /* the old ArtworkDB, as file_stamp_in() has it */
+    uint32_t art_mtime;
+    uint32_t db_size;   /* iTunesDB as it was set aside, as db_stamp() */
+    uint32_t db_mtime;
+    uint32_t whole;     /* aside_whole_sum, as the index was placed */
+};
+struct old_cover {
+    uint64_t song;      /* its dbid */
+    uint32_t image;     /* the old ArtworkDB's id */
+    uint32_t unused;
+};
+#define OLD_BLOCK       16 /* read or written at a time */
+
+static bool old_header_read(int fd, struct old_header *h)
+{
+    return read(fd, h, sizeof(*h)) == sizeof(*h) && h->magic == OLD_MAGIC
+           && h->version == OLD_VERSION && h->count <= COUNT_MAX
+           && (!h->made || ffilesize(fd) == (off_t)(sizeof(*h)
+                                + h->count * sizeof(struct old_cover)));
+}
+
+/* the record read through in the songs' dbid order */
+struct old_reader {
+    int fd;
+    uint32_t left;
+    int at, got;
+    struct old_cover block[OLD_BLOCK];
+};
+
+static void old_reader_open(struct old_reader *r)
+{
+    struct old_header h;
+    r->left = 0;
+    r->at = r->got = 0;
+    r->fd = open(COVERS_OLD, O_RDONLY);
+    if (r->fd >= 0 && old_header_read(r->fd, &h) && h.made)
+        r->left = h.count;
+}
+
+/* the image recorded of the song, 0 for none; asked of the songs in their
+   dbid order */
+static uint32_t old_reader_find(struct old_reader *r, uint64_t song)
+{
+    for (;;)
+    {
+        if (r->at == r->got)
+        {
+            const int n = MIN(r->left, (uint32_t)OLD_BLOCK);
+            const ssize_t size = n * sizeof(*r->block);
+            if (!n || read(r->fd, r->block, size) != size)
+            {
+                r->left = 0;
+                return 0;
+            }
+            r->left -= n;
+            r->got = n;
+            r->at = 0;
+        }
+        const struct old_cover *c = &r->block[r->at];
+        if (c->song >= song)
+            return c->song == song ? c->image : 0;
+        r->at++;
+    }
+}
+
+static void old_reader_close(struct old_reader *r)
+{
+    if (r->fd >= 0)
+        close(r->fd);
+}
+#endif /* HAVE_SYNCED_MENU_COVERS */
+
+/* each its image; one with only its dbid and none found has one still to
+   come, and none at all with no memory to look for it. by_record, as the
+   old set is back in place (COVERS_OLD): a track's recorded image, else
+   the one naming it, never one its link alone gives. */
+static void art_songs_end(struct art_songs *s, bool by_record)
+{
+    for (int i = 0; (by_record || s->handle <= 0) && i < db.count; i++)
+    {
+        struct track *t = &db.tracks[i];
+        if (by_record ? s->handle <= 0 || !art_by_song(t)
+                      : t->art == ART_BY_SONG)
+            t->art = 0;
+    }
+    if (s->handle <= 0)
+    {
+        if (by_record)
+            health_note("covers: no memory to find the old covers by their"
+                        " record: none shown until an import has it");
+        return;
+    }
+#ifdef HAVE_SYNCED_MENU_COVERS
+    struct old_reader r = { .fd = -1 };
+    if (by_record)
+        old_reader_open(&r);
+#endif
+    for (int k = 0; k < s->count; k++)
+    {
+        struct track *t = &db.tracks[s->order[k]];
+        uint32_t recorded = 0;
+#ifdef HAVE_SYNCED_MENU_COVERS
+        if (by_record)
+            recorded = old_reader_find(&r, t->dbid);
+#endif
+        if (recorded)
+            t->art = recorded;
+        else if (s->image[k])
+            t->art = s->image[k];
+        else if (by_record)
+            t->art = 0;
+        else if (t->art == ART_BY_SONG)
             t->art = ART_MISSING;
     }
-    forget_art_songs();
+#ifdef HAVE_SYNCED_MENU_COVERS
+    old_reader_close(&r);
+#endif
+    art_songs_free(s);
 }
 
-/* ArtworkDB's images, sorted by id; returns the handle of their memory */
-static int read_images(struct art_image **images, int *count)
+/* The image list of the ArtworkDB at path, read through the database's
+   cache: its first mhii, with where its mhsd ends and how many it lists; -1
+   without one */
+static off_t image_list_open(const char *path, off_t *end, int *listed)
 {
-    int handle;
     const unsigned char *p;
-
     close(db.fd);
-    db.fd = open(ARTWORKDB_FILE, O_RDONLY);
+    db.fd = open(path, O_RDONLY);
     db.cache_pos = db.cache_len = 0;
     if (db.fd < 0 || !(p = db_record(0, "mhfd", 24)))
         return -1;
-    const off_t end = record_end(0, p, MH_FILE_END);
-    off_t pos = next_record(0, le32(p + 4), end);
-    int sections = le32(p + 20);
+    const off_t file_end = record_end(0, p, MH_FILE_END);
+    off_t pos = next_record(0, le32(p + 4), file_end);
+    const int sections = le32(p + 20);
     for (int i = 0; i < sections; i++)
     {
         p = db_record(pos, "mhsd", 14);
-        const off_t next = p ? record_end(pos, p, end) : -1;
+        const off_t next = p ? record_end(pos, p, file_end) : -1;
         if (next < 0)
             break;
         const off_t list = next_record(pos, le32(p + 4), next);
         if ((p[12] | p[13] << 8) == 1 && (p = db_record(list, "mhli", 12)))
         {
-            off_t item = next_record(list, le32(p + 4), next);
-            int n = le32(p + 8);
-            if ((uint32_t)n > COUNT_MAX)
+            if (le32(p + 8) > COUNT_MAX)
                 return -1;
-            handle = db_alloc(n * sizeof(struct art_image) + 1);
-            if (handle <= 0)
-                return -1;
-            core_pin(handle);
-            *images = core_get_data(handle);
-            /* the tracks with only their dbid, by it */
-            int songs = art_songs_begin();
-            for (int k = 0; k < n; k++)
-            {
-                p = db_record(item, "mhii", 28);
-                const off_t item_end = p ? record_end(item, p, next)
-                                         : -1;
-                if (item_end < 0)
-                    break;
-                uint64_t song = le32(p + 20) | (uint64_t)le32(p + 24) << 32;
-                if (read_image(item, item_end, &(*images)[*count]))
-                {
-                    if (songs > 0 && song)
-                        art_song_found(song, (*images)[*count].id);
-                    (*count)++;
-                }
-                item = item_end;
-                if ((k & 255) == 0)
-                {
-                    reading(1, k, n);
-                    yield();
-                }
-            }
-            art_songs_end();
-            qsort(*images, *count, sizeof(struct art_image), cmp_image);
-            return handle;
+            *end = next;
+            *listed = le32(p + 8);
+            return next_record(list, le32(p + 4), next);
         }
         pos = next;
     }
     return -1;
 }
+
+/* ArtworkDB's images, sorted by id, with room for *extra more behind them,
+   or none, *extra 0, without the memory for them; the tracks' art by
+   art_songs_end(). Returns the handle of their memory. */
+static int read_images(struct art_image **images, int *count, int *extra,
+                       bool by_record)
+{
+    off_t end;
+    int n;
+    off_t item = image_list_open(ARTWORKDB_FILE, &end, &n);
+    if (item < 0)
+        return -1;
+    int handle = db_alloc((n + *extra) * sizeof(struct art_image) + 1);
+    if (handle <= 0 && *extra)
+    {
+        *extra = 0;
+        handle = db_alloc(n * sizeof(struct art_image) + 1);
+    }
+    if (handle <= 0)
+        return -1;
+    core_pin(handle);
+    *images = core_get_data(handle);
+    struct art_songs songs;
+    art_songs_begin(&songs);
+    for (int k = 0; k < n; k++)
+    {
+        const unsigned char *p = db_record(item, "mhii", 28);
+        const off_t item_end = p ? record_end(item, p, end) : -1;
+        if (item_end < 0)
+            break;
+        uint64_t song = le32(p + 20) | (uint64_t)le32(p + 24) << 32;
+        if (read_image(item, item_end, &(*images)[*count], 0))
+        {
+            if (songs.count && song)
+                art_song_found(&songs, song, (*images)[*count].id);
+            (*count)++;
+        }
+        item = item_end;
+        if ((k & 255) == 0)
+        {
+            reading(1, k, n);
+            yield();
+        }
+    }
+    art_songs_end(&songs, by_record);
+    qsort(*images, *count, sizeof(struct art_image), cmp_image);
+    return handle;
+}
+
+/* how an import finds the songs' old covers (COVERS_OLD) */
+enum old_record {
+    OLD_NO_RECORD,      /* by the images naming them, of a set aside */
+    OLD_RECORD_ASIDE,   /* by the record, of the folder set aside */
+    OLD_RECORD_IN_PLACE /* by the record, of ArtworkDB, put back */
+};
+
+/* What an import's index takes of the artwork Rebuild Synced Covers set
+   aside (synced_covers.h): none where there is none */
+struct aside_plan {
+    bool aside;     /* it is there */
+    bool back;      /* this import put it back (art_nothing_came()) */
+    bool none_new;  /* ArtworkDB lists no image */
+    enum old_record record;
+    int extra;      /* the most of its images the index has room for */
+    int refused;    /* the room read_images() had no memory for, 0 */
+    int images;     /* of them, those behind the new ones */
+    bool whole;     /* every track left out looked for in all of it */
+};
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+#define ASIDE_ARTWORKDB SYNCED_COVERS_ASIDE_DIR "/ArtworkDB"
+
+/* The images ArtworkDB at path lists, by its headers alone, through a file
+   of its own: -1 without the file, -2 for one not of Apple's shape or cut
+   short, as one a sync is writing */
+static int artworkdb_listed(const char *path)
+{
+    unsigned char h[24];
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    const off_t size = ffilesize(fd);
+    int listed = -2;
+    uint32_t total = 0, sections = 0;
+    off_t pos = 0;
+    if (read(fd, h, sizeof(h)) == sizeof(h) && !memcmp(h, "mhfd", 4)
+        && le32(h + 4) >= sizeof(h) && le32(h + 8) <= (uint64_t)size)
+    {
+        total = le32(h + 8);
+        pos = le32(h + 4);
+        sections = MIN(le32(h + 20), 8u);
+    }
+    for (uint32_t i = 0; i < sections && listed == -2; i++)
+    {
+        /* each mhsd within the file's records, its list's header in it */
+        if ((uint32_t)pos > total || lseek(fd, pos, SEEK_SET) != pos
+            || read(fd, h, 16) != 16 || memcmp(h, "mhsd", 4) || le32(h + 4) < 14
+            || le32(h + 8) < le32(h + 4) + 12
+            || le32(h + 8) > total - (uint32_t)pos)
+            break;
+        const uint32_t next = pos + le32(h + 8);
+        if ((h[12] | h[13] << 8) == 1)
+        {
+            const off_t list = pos + le32(h + 4);
+            if (lseek(fd, list, SEEK_SET) != list || read(fd, h, 12) != 12
+                || memcmp(h, "mhli", 4))
+                break;
+            listed = MIN(le32(h + 8), (uint32_t)COUNT_MAX);
+        }
+        pos = next;
+    }
+    close(fd);
+    return listed;
+}
+
+bool itunesdb_art_none(void)
+{
+    const int listed = artworkdb_listed(ARTWORKDB_FILE);
+    return listed == -1 || listed == 0;
+}
+
+/* a word as ArtworkDB has them, little-endian */
+static void art_put32(unsigned char *p, uint32_t v)
+{
+    v = htole32(v);
+    memcpy(p, &v, sizeof(v));
+}
+
+/* An ArtworkDB that lists nothing, of the sizes Finder's records have:
+   mhfd of 132 bytes, then an mhsd of 96 for each of the images (1), the
+   photo albums (2) and the frames' files (3), each with its list's header
+   of 92 and nothing in it, where Finder lists its files. iOpenPod writes
+   this shape with no image. +0x0c is 0, which the iPod's own import
+   requires; +0x10 and +0x30 as the computer wrote them, and its next
+   image's number at +0x1c, so that none of the old ones is given again.
+   The words Finder has at +0x20 to +0x2f and +0x3c to +0x43, its
+   library's by their look, are 0, as in a new one. */
+#define EMPTY_ROOT      132
+#define EMPTY_SET       96
+#define EMPTY_LIST      92
+#define EMPTY_SIZE      (EMPTY_ROOT + 3 * (EMPTY_SET + EMPTY_LIST))
+
+bool itunesdb_art_empty_write(void)
+{
+    uint32_t root = 6, flag = 1, next_id = 100;
+    unsigned char db_bytes[EMPTY_SIZE];
+    const int fd = open(ASIDE_ARTWORKDB, O_RDONLY);
+    if (fd >= 0)
+    {
+        if (read(fd, db_bytes, 0x34) == 0x34 && !memcmp(db_bytes, "mhfd", 4)
+            && le32(db_bytes + 4) >= 0x34 && !le32(db_bytes + 0x0c))
+        {
+            root = le32(db_bytes + 0x10);
+            flag = le32(db_bytes + 0x30);
+            next_id = MAX(le32(db_bytes + 0x1c), next_id);
+        }
+        close(fd);
+    }
+    memset(db_bytes, 0, sizeof(db_bytes));
+    memcpy(db_bytes, "mhfd", 4);
+    art_put32(db_bytes + 4, EMPTY_ROOT);
+    art_put32(db_bytes + 8, EMPTY_SIZE);
+    art_put32(db_bytes + 0x10, root);
+    art_put32(db_bytes + 0x14, 3);
+    art_put32(db_bytes + 0x1c, next_id);
+    art_put32(db_bytes + 0x30, flag);
+    static const char lists[3][5] = { "mhli", "mhla", "mhlf" };
+    for (int i = 0; i < 3; i++)
+    {
+        unsigned char *set = db_bytes + EMPTY_ROOT
+                             + i * (EMPTY_SET + EMPTY_LIST);
+        memcpy(set, "mhsd", 4);
+        art_put32(set + 4, EMPTY_SET);
+        art_put32(set + 8, EMPTY_SET + EMPTY_LIST);
+        set[12] = i + 1;
+        memcpy(set + EMPTY_SET, lists[i], 4);
+        art_put32(set + EMPTY_SET + 4, EMPTY_LIST);
+    }
+    struct fw w;
+    const bool ok = fw_open(&w, ARTWORKDB_FILE, FW_CACHE, NULL, 0)
+                    && fw_put(&w, db_bytes, sizeof(db_bytes));
+    return fw_close(&w, ok);
+}
+
+bool itunesdb_art_none_remove(void)
+{
+    /* what a cut left of its writing (fw_open()) */
+    remove(ARTWORKDB_FILE ".tmp");
+    if (!itunesdb_art_none())
+        return false;
+    return !file_exists(ARTWORKDB_FILE) || remove(ARTWORKDB_FILE) == 0;
+}
+
+static int cmp_image_id(const void *a, const void *b)
+{
+    const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return (x > y) - (x < y);
+}
+
+/* the id is one of the m sorted */
+static bool id_among(const uint32_t *ids, int m, uint32_t id)
+{
+    int lo = 0, hi = m - 1;
+    while (lo <= hi)
+    {
+        const int mid = (lo + hi) / 2;
+        if (ids[mid] == id)
+            return true;
+        if (ids[mid] < id)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return false;
+}
+
+static bool old_record_put(int fd, const struct old_cover *block, int n)
+{
+    const ssize_t size = n * sizeof(*block);
+    return !n || write(fd, block, size) == size;
+}
+
+/* The record of the old ArtworkDB set aside, of h's, made with iTunesDB's
+   links as they were then: each song's image as the import found it, one
+   naming it (art_song_found()), else the one its link gives, of those
+   read_image() takes. Through the import's memory, the index's formats
+   left as they were. False if it isn't written. */
+static bool old_record_make(const struct old_header *made_of)
+{
+    struct art_songs s;
+    art_songs_begin(&s);
+    off_t end;
+    int listed = 0;
+    off_t item = s.handle > 0 ? image_list_open(ASIDE_ARTWORKDB, &end, &listed)
+                              : -1;
+    const int ids_handle = item >= 0 ? db_alloc(listed * sizeof(uint32_t) + 1)
+                                     : 0;
+    if (ids_handle <= 0)
+    {
+        art_songs_free(&s);
+        return false;
+    }
+    core_pin(ids_handle);
+    uint32_t *ids = core_get_data(ids_handle);
+    const struct art_header hdr = art_hdr;
+    const struct large_header large = large_hdr;
+    const int sizes = ithmb_count;
+    int m = 0;
+    for (int k = 0; k < listed; k++)
+    {
+        const unsigned char *p = db_record(item, "mhii", 28);
+        const off_t item_end = p ? record_end(item, p, end) : -1;
+        if (item_end < 0)
+            break;
+        const uint64_t song = le32(p + 20) | (uint64_t)le32(p + 24) << 32;
+        struct art_image image;
+        if (read_image(item, item_end, &image, ART_ASIDE))
+        {
+            ids[m++] = image.id;
+            if (song)
+                art_song_found(&s, song, image.id);
+        }
+        item = item_end;
+        if ((k & 255) == 0)
+        {
+            reading(1, k, listed);
+            yield();
+        }
+    }
+    art_hdr = hdr;
+    large_hdr = large;
+    ithmb_count = sizes;
+    qsort_yielding(ids, m, sizeof(*ids), cmp_image_id);
+    /* counted, then written: a song once, its first track's */
+    struct old_header h = *made_of;
+    h.made = 1;
+    h.count = 0;
+    struct old_cover block[OLD_BLOCK];
+    int fd = -1, n = 0;
+    bool ok = true;
+    for (int pass = 0; pass < 2 && ok; pass++)
+    {
+        uint64_t last = 0;
+        for (int k = 0; ok && k < s.count; k++)
+        {
+            const struct track *t = &db.tracks[s.order[k]];
+            uint32_t id = s.image[k];
+            if (!id && t->art && t->art < ART_MISSING
+                && id_among(ids, m, t->art))
+                id = t->art;
+            if (!id || !t->path || !t->dbid || t->dbid == last)
+                continue;
+            last = t->dbid;
+            if (!pass)
+            {
+                h.count++;
+                continue;
+            }
+            block[n++] = (struct old_cover){ t->dbid, id, 0 };
+            if (n == OLD_BLOCK)
+            {
+                ok = old_record_put(fd, block, n);
+                n = 0;
+            }
+        }
+        if (!pass)
+        {
+            fd = whole_file_open(COVERS_OLD);
+            ok = fd >= 0 && write(fd, &h, sizeof(h)) == sizeof(h);
+        }
+    }
+    ok = ok && old_record_put(fd, block, n);
+    core_unpin(ids_handle);
+    core_free(ids_handle);
+    art_songs_free(&s);
+    if (fd < 0 || !whole_file_close(fd, COVERS_OLD, ok))
+        return false;
+    health_note("covers: the old covers of %lu songs recorded",
+                (unsigned long)h.count);
+    return true;
+}
+
+static bool old_stamp_is(const struct old_header *h, const char *folder)
+{
+    uint32_t size, mtime;
+    return file_stamp_in(folder, "ArtworkDB", &size, &mtime)
+           && size == h->art_size && mtime == h->art_mtime;
+}
+
+/* The old covers' record as an import begins its index, aside true with
+   the old artwork set aside: made, the songs found, while iTunesDB is the
+   one it was set aside with; of no song for a set without it. Gone with
+   neither that set aside nor back in place. */
+static enum old_record old_record_check(bool aside)
+{
+    struct old_header h;
+    const int fd = open(COVERS_OLD, O_RDONLY);
+    const bool ok = fd >= 0 && old_header_read(fd, &h);
+    if (fd >= 0)
+        close(fd);
+    if (!aside)
+    {
+        if (ok && h.made && old_stamp_is(&h, ARTWORK_DIR))
+            return OLD_RECORD_IN_PLACE;
+        if (fd >= 0)
+            remove(COVERS_OLD);
+        return OLD_NO_RECORD;
+    }
+    if (ok && old_stamp_is(&h, SYNCED_COVERS_ASIDE_DIR))
+    {
+        if (h.made)
+            return OLD_RECORD_ASIDE;
+        /* the links as they were: the next import tries again */
+        if (h.db_size == db_size && h.db_mtime == db_mtime)
+        {
+            if (old_record_make(&h))
+                return OLD_RECORD_ASIDE;
+            health_note("covers: the old covers' record not made, for want"
+                        " of memory or room; the next import tries again");
+            return OLD_NO_RECORD;
+        }
+    }
+    struct old_header none = { OLD_MAGIC, OLD_VERSION, 1, 0, 0, 0, 0, 0, 0 };
+    if (file_stamp_in(SYNCED_COVERS_ASIDE_DIR, "ArtworkDB", &none.art_size,
+                      &none.art_mtime)
+        && whole_file_write(COVERS_OLD, &none, sizeof(none)))
+        return OLD_RECORD_ASIDE;
+    remove(COVERS_OLD);
+    return OLD_NO_RECORD;
+}
+
+void itunesdb_old_covers_begin(void)
+{
+    struct old_header h;
+    const int fd = open(COVERS_OLD, O_RDONLY);
+    const bool ok = fd >= 0 && old_header_read(fd, &h);
+    if (fd >= 0)
+        close(fd);
+    /* this artwork's, as a put back left it: what the songs showed since */
+    if (ok && h.made && old_stamp_is(&h, ARTWORK_DIR))
+        return;
+    h = (struct old_header){ OLD_MAGIC, OLD_VERSION, 0, 0, 0, 0, 0, 0, 0 };
+    if (!file_stamp_in(ARTWORK_DIR, "ArtworkDB", &h.art_size, &h.art_mtime)
+        || !db_stamp(&h.db_size, &h.db_mtime)
+        || !whole_file_write(COVERS_OLD, &h, sizeof(h)))
+        remove(COVERS_OLD);
+}
+
+/* The record's header, made or still to make, of the folder set aside */
+static bool old_header_aside(int fd, struct old_header *h)
+{
+    return old_header_read(fd, h)
+           && old_stamp_is(h, SYNCED_COVERS_ASIDE_DIR);
+}
+
+/* aside_whole_sum into the record of the folder set aside, in its place, as
+   itunesdb_art_due() marks the index: one word of the first sector */
+static void old_record_whole_put(uint32_t sum)
+{
+    struct old_header h;
+    const off_t at = offsetof(struct old_header, whole);
+    const int fd = open(COVERS_OLD, O_RDWR);
+    if (fd < 0)
+        return;
+    if (old_header_aside(fd, &h) && h.whole != sum
+        && (lseek(fd, at, SEEK_SET) != at
+            || write(fd, &sum, sizeof(sum)) != sizeof(sum)))
+        library_write_failed();
+    close(fd);
+}
+
+/* the record's aside_whole_sum of the folder set aside, 0 without */
+static uint32_t old_record_whole(void)
+{
+    struct old_header h;
+    const int fd = open(COVERS_OLD, O_RDONLY);
+    const bool ok = fd >= 0 && old_header_aside(fd, &h);
+    if (fd >= 0)
+        close(fd);
+    return ok ? h.whole : 0;
+}
+
+/* A song whose cover the new artwork hasn't, by its link or its dbid
+   (art_by_song()), whose old one is looked for by its dbid: also one with
+   no link, as a sync app that took the links ArtworkDB lacked for none
+   leaves a song it has no picture of */
+static bool art_left_out(const struct track *t, struct art_image *images,
+                         int count)
+{
+    return t->path && t->dbid
+           && (!t->art || !find_image(images, count, t->art));
+}
+
+/* of the n images by id in by_id (id << 32 | its track's place), the first
+   with that id or a greater */
+static int first_of_image(const uint64_t *by_id, int n, uint32_t id)
+{
+    int lo = 0, hi = n;
+    while (lo < hi)
+    {
+        const int mid = (lo + hi) / 2;
+        if ((by_id[mid] >> 32) < id)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+/* in link[]: the track has its image, recorded or the one its link gives
+   that names it, and takes no other naming it */
+#define LINK_DONE ART_MISSING
+
+/* The images set aside of the tracks the new artwork has no cover of: of
+   each, the one the old covers' record has of it, else one naming its
+   dbid, the one its link gives if that names it (as art_song_found()),
+   else none. Behind the new ones in images, at most room in all, numbered
+   on from the last, their files marked ART_ASIDE, the tracks' art their
+   numbers. Those numbers are no image's of the old set, so no link may
+   give one: a link to an image the new artwork hasn't is none. Whole if
+   each one a track needs had room, also with room for none. Through
+   memory of the import's. */
+static void aside_images_add(struct art_image *images, int *count, int room,
+                             struct aside_plan *use)
+{
+    use->images = 0;
+    use->whole = false;
+    const int new_count = *count;
+    int want = 0;
+    for (int i = 0; i < db.count; i++)
+        want += art_left_out(&db.tracks[i], images, new_count);
+    const int handle = want ? db_alloc(want * (2 * sizeof(uint32_t)
+                                               + sizeof(uint64_t))) : 0;
+    uint64_t *by_id = NULL;
+    uint32_t *order = NULL, *link = NULL;
+    int n = 0, recorded = 0;
+    if (handle > 0)
+    {
+        core_pin(handle);
+        by_id = core_get_data(handle);
+        order = (uint32_t *)(by_id + want);
+        link = order + want;
+        for (int i = 0; i < db.count; i++)
+        {
+            if (art_left_out(&db.tracks[i], images, new_count))
+                order[n++] = i;
+        }
+        qsort_yielding(order, n, sizeof(*order), cmp_track_dbid);
+        for (int k = 0; k < n; k++)
+        {
+            const uint32_t art = db.tracks[order[k]].art;
+            link[k] = art == ART_MISSING ? 0 : art;
+        }
+    }
+    for (int i = 0; i < db.count; i++)
+    {
+        struct track *t = &db.tracks[i];
+        if (t->art && !find_image(images, new_count, t->art))
+            t->art = ART_MISSING;
+    }
+    if (handle <= 0)
+    {
+        use->whole = !want;
+        return;
+    }
+    if (use->record == OLD_RECORD_ASIDE)
+    {
+        struct old_reader r;
+        old_reader_open(&r);
+        for (int k = 0; k < n; k++)
+        {
+            const uint32_t id = old_reader_find(&r, db.tracks[order[k]].dbid);
+            if (id)
+            {
+                by_id[recorded++] = (uint64_t)id << 32 | k;
+                link[k] = LINK_DONE;
+            }
+        }
+        old_reader_close(&r);
+        qsort_yielding(by_id, recorded, sizeof(*by_id), cmp_u64);
+    }
+    off_t end;
+    int listed = 0, k = 0;
+    off_t item = image_list_open(ASIDE_ARTWORKDB, &end, &listed);
+    uint32_t id = new_count ? images[new_count - 1].id + 1 : 1;
+    for (; item >= 0 && k < listed; k++)
+    {
+        const unsigned char *p = db_record(item, "mhii", 28);
+        const off_t item_end = p ? record_end(item, p, end) : -1;
+        if (item_end < 0)
+            break;
+        const uint32_t old_id = le32(p + 16);
+        const uint64_t song = le32(p + 20) | (uint64_t)le32(p + 24) << 32;
+        const int lo = first_of_song(order, n, song);
+        int hi = lo;
+        bool named = false;
+        for (; hi < n && db.tracks[order[hi]].dbid == song; hi++)
+            named |= link[hi] != LINK_DONE;
+        const int at = first_of_image(by_id, recorded, old_id);
+        const bool kept = at < recorded && (by_id[at] >> 32) == old_id;
+        /* one a track needs past the room: the index hasn't them all */
+        if ((named || kept) && *count >= room)
+            break;
+        if ((named || kept) && id < ART_MISSING
+            && read_image(item, item_end, &images[*count], ART_ASIDE))
+        {
+            images[*count].id = id;
+            for (int j = lo; j < hi; j++)
+            {
+                if (link[j] == LINK_DONE)
+                    continue;
+                db.tracks[order[j]].art = id;
+                if (link[j] == old_id)
+                    link[j] = LINK_DONE;
+            }
+            for (int j = at; j < recorded && (by_id[j] >> 32) == old_id; j++)
+                db.tracks[order[(uint32_t)by_id[j]]].art = id;
+            (*count)++;
+            id++;
+            use->images++;
+        }
+        item = item_end;
+        if ((k & 255) == 0)
+        {
+            reading(1, k, listed);
+            yield();
+        }
+    }
+    use->whole = item >= 0 && k == listed;
+    core_unpin(handle);
+    core_free(handle);
+}
+#endif /* HAVE_SYNCED_MENU_COVERS */
 
 /* the index in formats[] of a format of the ithmb files */
 static uint8_t art_format_index(uint32_t format)
@@ -6577,6 +7296,55 @@ static int cmp_frame_place(const void *a, const void *b)
     return (ga > gb) - (ga < gb);
 }
 
+/* An album's slide has two keys, its own and this bit's other: one made of
+   the artwork Rebuild Synced Covers set aside is kept for the old frames
+   it was made of, never for the computer's new ones, which take its place
+   with the key it hasn't, and are made again */
+#define SLIDE_REBUILT   ((uint64_t)1 << 31)
+
+/* the place in by_key of the first old slide of that key, or of the first
+   after it */
+static uint32_t old_slide_at(const uint64_t *old, const uint32_t *by_key,
+                             uint32_t old_count, uint64_t key)
+{
+    uint32_t lo = 0, hi = old_count;
+    while (lo < hi)
+    {
+        const uint32_t mid = (lo + hi) / 2;
+        if (old[by_key[mid]] < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+/* An album's old slide, of either key, not taken: its place, -1 for none.
+   *key the key it is to have there: the old one's; or, for the computer's
+   new frames where that one was made of the artwork set aside (old_aside,
+   NULL for none known), the other, which has it made again in its place. */
+static int old_slide_of(const uint64_t *old, const uint8_t *old_aside,
+                        const uint32_t *by_key, const uint8_t *taken,
+                        uint32_t old_count, bool new_frames, uint64_t *key)
+{
+    const uint64_t keys[2] = { *key, *key ^ SLIDE_REBUILT };
+    for (int v = 0; v < 2; v++)
+    {
+        for (uint32_t at = old_slide_at(old, by_key, old_count, keys[v]);
+             at < old_count && old[by_key[at]] == keys[v]; at++)
+        {
+            const uint32_t slot = by_key[at];
+            if (taken[slot])
+                continue;
+            *key = keys[v];
+            if (new_frames && old_aside && old_aside[slot])
+                *key ^= SLIDE_REBUILT;
+            return slot;
+        }
+    }
+    return -1;
+}
+
 /* The slides of Cover Flow, one for each album with a cover: in slide_of
    each track's from 1 (0 for none), in keys and sources what they are, by
    place in the slides file, of which there are *count. A slide the last
@@ -6589,12 +7357,13 @@ static int cmp_frame_place(const void *a, const void *b)
    albums' order every frame was in another file and far from the last one,
    and the seeks walked the FAT again (fat.c's seek marks). order holds the
    n tracks with covers sorted by album, with room behind them for
-   old_count places and as many bytes. */
+   old_count places and as many bytes. old_aside, NULL for none, says of
+   each old one whether it was made of the artwork set aside. */
 static void assign_slides(struct art_image *images, int art_count,
-                          const uint64_t *old, uint32_t old_count,
-                          uint16_t *slide_of, uint32_t *order, int n,
-                          uint64_t *keys, struct art_slide *sources,
-                          uint32_t *count)
+                          const uint64_t *old, const uint8_t *old_aside,
+                          uint32_t old_count, uint16_t *slide_of,
+                          uint32_t *order, int n, uint64_t *keys,
+                          struct art_slide *sources, uint32_t *count)
 {
     /* the old ones by key, as yet not taken */
     uint32_t *by_key = order + n;
@@ -6645,27 +7414,11 @@ static void assign_slides(struct art_image *images, int art_count,
                            | (uint32_t)(image->source * 31
                                         + f->width * f->height);
             int slot = -1;
+            /* the album's place before, its slide kept or made again of
+               the computer's frames, not those set aside */
             if (pass == 0)
-            {
-                /* the first of that key not taken */
-                int lo = 0, hi = old_count;
-                while (lo < hi)
-                {
-                    int mid = (lo + hi) / 2;
-                    if (old[by_key[mid]] < key)
-                        lo = mid + 1;
-                    else
-                        hi = mid;
-                }
-                for (; lo < (int)old_count && old[by_key[lo]] == key; lo++)
-                {
-                    if (!taken[by_key[lo]])
-                    {
-                        slot = by_key[lo];
-                        break;
-                    }
-                }
-            }
+                slot = old_slide_of(old, old_aside, by_key, taken, old_count,
+                                    !(image->file & ART_ASIDE), &key);
             else if (pass == 1 && !slide_of[order[g]])
             {
                 /* where an album gone was, or after the rest: by its first
@@ -6704,8 +7457,76 @@ static void assign_slides(struct art_image *images, int art_count,
     *count = used;
 }
 
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* of each of the count slides whose sources follow at fd, whether it was
+   made of the artwork set aside, by its first frame's file: none if they
+   can't be read */
+static void read_old_aside(int fd, uint32_t count, uint8_t *aside)
+{
+    struct art_slide block[8];
+    for (uint32_t i = 0; i < count; )
+    {
+        const uint32_t n = MIN(count - i, ARRAYLEN(block));
+        if (read(fd, block, n * sizeof(*block))
+            != (ssize_t)(n * sizeof(*block)))
+        {
+            memset(aside, 0, count);
+            return;
+        }
+        for (uint32_t k = 0; k < n; k++, i++)
+            aside[i] = (block[k].source[0].large.file & ART_ASIDE) != 0;
+    }
+}
+
+void itunesdb_art_back(void)
+{
+    struct art_header h;
+    const int fd = open(ART_FILE, O_RDWR);
+    if (fd < 0)
+        return;
+    if (read(fd, &h, sizeof(h)) == sizeof(h) && h.magic == ART_MAGIC
+        && (h.version & ~ART_DUE) == ART_VERSION
+        && h.nslides <= COUNT_MAX && h.count <= COUNT_MAX)
+    {
+        off_t pos = sizeof(h) + (off_t)h.count * sizeof(struct art_entry)
+                    + (off_t)h.nslides * sizeof(uint64_t);
+        struct art_slide block[8];
+        for (uint32_t i = 0; i < h.nslides; )
+        {
+            const uint32_t n = MIN(h.nslides - i, ARRAYLEN(block));
+            const ssize_t size = n * sizeof(*block);
+            if (lseek(fd, pos, SEEK_SET) != pos
+                || read(fd, block, size) != size)
+                break;
+            bool marked = false;
+            for (uint32_t k = 0; k < n; k++)
+            {
+                for (int s = 0; s < SLIDE_SOURCES; s++)
+                {
+                    struct art_frame *f[2] = { &block[k].source[s].large,
+                                               &block[k].source[s].small };
+                    for (int j = 0; j < 2; j++)
+                    {
+                        marked |= (f[j]->file & ART_ASIDE) != 0;
+                        f[j]->file &= ~ART_ASIDE;
+                    }
+                }
+            }
+            if (marked && (lseek(fd, pos, SEEK_SET) != pos
+                           || write(fd, block, size) != size))
+                break;
+            pos += size;
+            i += n;
+        }
+    }
+    close(fd);
+}
+#endif
+
 /* the keys of the slides of the index in ART_FILE, which an import is to
-   keep, in memory; 0 without */
+   keep, in memory; on the Video and the photo, behind them a byte of each
+   that says it was made of the artwork set aside (read_old_aside()); 0
+   without */
 static int read_old_slides(uint32_t *count)
 {
     struct art_header h;
@@ -6713,17 +7534,27 @@ static int read_old_slides(uint32_t *count)
     *count = 0;
     int fd = open(ART_FILE, O_RDONLY);
     if (fd >= 0 && read(fd, &h, sizeof(h)) == sizeof(h)
-        && h.magic == ART_MAGIC && h.version == ART_VERSION && h.nslides > 0
-        && h.nslides <= COUNT_MAX && h.count <= COUNT_MAX)
+        && h.magic == ART_MAGIC
+        && (h.version == ART_VERSION || h.version == (ART_VERSION | ART_DUE))
+        && h.nslides > 0 && h.nslides <= COUNT_MAX && h.count <= COUNT_MAX)
     {
         off_t pos = sizeof(h) + (off_t)h.count * sizeof(struct art_entry);
         ssize_t size = h.nslides * sizeof(uint64_t);
+#ifdef HAVE_SYNCED_MENU_COVERS
+        handle = db_alloc(size + h.nslides);
+#else
         handle = db_alloc(size);
+#endif
         if (handle > 0)
         {
             core_pin(handle);
+            uint64_t *keys = core_get_data(handle);
             bool ok = lseek(fd, pos, SEEK_SET) == pos
-                      && read(fd, core_get_data(handle), size) == size;
+                      && read(fd, keys, size) == size;
+#ifdef HAVE_SYNCED_MENU_COVERS
+            if (ok)
+                read_old_aside(fd, h.nslides, (uint8_t *)(keys + h.nslides));
+#endif
             core_unpin(handle);
             if (ok)
                 *count = h.nslides;
@@ -6788,21 +7619,26 @@ static bool art_waiting(const struct track *t, struct art_image *images,
 /* The import's list of the songs waiting, while the wait holds: with none
    left, it's over. A sync after which none of those listed before has its
    image ends it too, as it would hold for good with a computer that doesn't
-   write them: their own pictures are made on the iPod then, the covers'
-   making said cut short for it. Not one after a list made with no image in
-   ArtworkDB (h.images 0), as Rebuild's own import and a sync that wrote
-   none leave it: the old artwork is still set aside then, and its question
-   offers it back. images and count as read_images() gave them, none if it
-   failed. Through no memory of its own: the tracks by their hashes, the
-   list in the same order. */
-static void waiting_note(struct art_image *images, int count)
+   write them: the rest are made on the iPod then, the covers' making said
+   cut short for it. Not one after a list made with no image in ArtworkDB
+   (h.images 0), as Rebuild's own import leaves it: a sync that brings none
+   after it has the old artwork put back (art_nothing_came()). images and
+   count as read_images() gave them, none if it failed; aside, the old
+   artwork is set aside, with none_new no image in ArtworkDB, when the wait
+   holds without its file, as a cut before it was written leaves it. A list
+   with no image and no artwork set aside, as a cut left it after the old
+   artwork was put back, goes. Through no memory of its own: the tracks by
+   their hashes, the list in the same order. */
+static void waiting_note(struct art_image *images, int count, bool aside,
+                         bool none_new)
 {
-    struct waiting_header h;
-    bool listed;
+    struct waiting_header h = { WAITING_MAGIC, WAITING_VERSION, 0, 0, 0, 0 };
+    bool listed = false;
     int fd = open(COVERS_WAITING, O_RDONLY);
-    if (fd < 0)
+    if (fd < 0 && !(aside && none_new))
         return;
-    if (!waiting_header_read(fd, &h, &listed))
+    if (fd >= 0 && (!waiting_header_read(fd, &h, &listed)
+                    || (listed && !h.images && !aside)))
     {
         close(fd);
         remove(COVERS_WAITING);
@@ -6850,10 +7686,11 @@ static void waiting_note(struct art_image *images, int count)
             at++;
         }
     }
-    close(fd);
+    if (fd >= 0)
+        close(fd);
     if (synced && !brought)
     {
-        health_note("covers: none of the %lu waiting for Finder's came"
+        health_note("covers: none of the %lu waiting for the computer's came"
                     " with the sync; they are made on the iPod",
                     (unsigned long)h.count);
         remove(COVERS_WAITING);
@@ -6863,7 +7700,7 @@ static void waiting_note(struct art_image *images, int count)
     if (!waiting)
     {
         if (listed)
-            health_note("covers: Finder's have all come");
+            health_note("covers: the computer's have all come");
         remove(COVERS_WAITING);
         return;
     }
@@ -6893,9 +7730,96 @@ static void waiting_note(struct art_image *images, int count)
     if (fd < 0 || !whole_file_close(fd, COVERS_WAITING, ok))
         remove(COVERS_WAITING);
     else
-        health_note("covers: %lu songs waiting for Finder's",
+        health_note("covers: %lu songs waiting for the computer's",
                     (unsigned long)waiting);
 }
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* A sync after Rebuild Synced Covers that brought no cover: one since the
+   import that listed the songs waiting with no image in ArtworkDB
+   (h.images 0), after which ArtworkDB still lists none. The old artwork is
+   put back in its place then, the computer's own as it left it. By what
+   the folder holds, not by the file's size or time: a sync that wrote a
+   cover lists it in ArtworkDB's images and writes its frames beside it,
+   and the put back takes only a folder with nothing in it but an ArtworkDB
+   that lists none and a Mac's leavings. True if it was put back. */
+static bool art_nothing_came(void)
+{
+    struct waiting_header h;
+    bool listed = false;
+    const int fd = open(COVERS_WAITING, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool read_ok = waiting_header_read(fd, &h, &listed);
+    close(fd);
+    if (!read_ok || !listed || h.images
+        || (h.db_size == db_size && h.db_mtime == db_mtime)
+        || !synced_covers_waiting())
+        return false;
+    const bool back = synced_covers_put_back();
+    if (back)
+        health_note("covers: none came with the sync after Rebuild Synced"
+                    " Covers; the old ones are back in place");
+    else
+        health_note("covers: none came with the sync after Rebuild Synced"
+                    " Covers, but the folder has other files; the old ones"
+                    " stay set aside");
+    return back;
+}
+#endif
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* The artwork set aside, as an import begins its index: put back after a
+   sync that brought nothing, else room for its images of the songs, which
+   the new artwork may not have */
+static void aside_plan_begin(struct aside_plan *p)
+{
+    p->back = art_nothing_came();
+    p->aside = file_exists(ASIDE_ARTWORKDB);
+    p->record = old_record_check(p->aside);
+    p->none_new = itunesdb_art_none();
+    const int listed = p->aside ? artworkdb_listed(ASIDE_ARTWORKDB) : -1;
+    int named = 0;
+    for (int i = 0; listed > 0 && i < db.count; i++)
+        named += db.tracks[i].path && db.tracks[i].dbid;
+    p->extra = listed > 0 ? MIN(listed, named) : 0;
+    p->images = 0;
+    /* nothing in it to show, or no song to show it for */
+    p->whole = listed == 0 || (listed > 0 && !named);
+}
+
+/* Its images behind the new ones, in the memory read_images() took, or in
+   memory of their own without any new: the handle of them */
+static int aside_plan_images(struct aside_plan *p, int handle,
+                             struct art_image **images, int *count)
+{
+    /* none of them shown: the index whole if no song left out needs one */
+    if (p->refused && handle > 0)
+    {
+        health_note("covers: no memory for %d of the old ones set aside"
+                    " beside the computer's %d: none of them shown",
+                    p->refused, *count);
+        aside_images_add(*images, count, *count, p);
+        return handle;
+    }
+    if (p->extra <= 0)
+        return handle;
+    if (handle <= 0)
+    {
+        *count = 0;
+        handle = db_alloc(p->extra * sizeof(struct art_image) + 1);
+        if (handle <= 0)
+            return handle;
+        core_pin(handle);
+        *images = core_get_data(handle);
+    }
+    aside_images_add(*images, count, *count + p->extra, p);
+    if (p->images)
+        health_note("covers: %d of the old ones set aside shown, for songs"
+                    " the computer has written none of", p->images);
+    return handle;
+}
+#endif
 
 /* The import left the covers' index as it was and made no slide: nothing
    made from them is made again. The old index by its header and a hash of the
@@ -6976,10 +7900,25 @@ static bool write_art_index(int old_handle, uint32_t old_count,
        computer's cover, and Updating Library decodes the pictures in the
        songs' files */
     const char *why = "not written";
-    int handle = read_images(&images, &art_count);
-    /* the songs whose covers Finder is yet to write, whatever comes
+    struct aside_plan plan = { 0 };
+#ifdef HAVE_SYNCED_MENU_COVERS
+    aside_plan_begin(&plan);
+#endif
+#ifdef HAVE_SYNCED_MENU_COVERS
+    const bool by_record = plan.record == OLD_RECORD_IN_PLACE;
+#else
+    const bool by_record = false;
+#endif
+    const int room = plan.extra;
+    int handle = read_images(&images, &art_count, &plan.extra, by_record);
+    plan.refused = plan.extra ? 0 : room;
+    /* the songs whose covers the computer is yet to write, whatever comes
        of the index */
-    waiting_note(handle > 0 ? images : NULL, handle > 0 ? art_count : 0);
+    waiting_note(handle > 0 ? images : NULL, handle > 0 ? art_count : 0,
+                 plan.aside, plan.none_new);
+#ifdef HAVE_SYNCED_MENU_COVERS
+    handle = aside_plan_images(&plan, handle, &images, &art_count);
+#endif
     if (handle <= 0 || art_hdr.nformats == 0)
     {
         why = !file_exists(ARTWORKDB_FILE) ? "no ArtworkDB"
@@ -7030,8 +7969,19 @@ static bool write_art_index(int old_handle, uint32_t old_count,
     struct art_slide *sources = (struct art_slide *)(keys + max_slides);
     if (old_handle > 0)
         core_pin(old_handle);
-    assign_slides(images, art_count,
-                  old_handle > 0 ? core_get_data(old_handle) : NULL, old_count,
+    const uint64_t *old_slides = old_handle > 0 ? core_get_data(old_handle)
+                                                : NULL;
+#ifdef HAVE_SYNCED_MENU_COVERS
+    /* which were made of the artwork set aside, also once it is gone, as
+       after the making made its covers; put back now, it is the frames
+       they were made of (or before, itunesdb_art_back()) */
+    const uint8_t *old_aside = old_slides && !plan.back
+                               ? (const uint8_t *)(old_slides + old_count)
+                               : NULL;
+#else
+    const uint8_t *old_aside = NULL;
+#endif
+    assign_slides(images, art_count, old_slides, old_aside, old_count,
                   slide_of, order, n, keys, sources, &art_hdr.nslides);
     if (old_handle > 0)
         core_unpin(old_handle);
@@ -7128,6 +8078,12 @@ static bool write_art_index(int old_handle, uint32_t old_count,
          (unsigned long)art_hdr.nslides);
 
 done:
+#ifdef HAVE_SYNCED_MENU_COVERS
+    /* for the load that follows, and in the record for the boots after */
+    aside_whole_sum = placed && plan.whole ? index_sum : 0;
+    if (placed && plan.aside)
+        old_record_whole_put(aside_whole_sum);
+#endif
     if (!placed)
         health_note("covers: no index of the computer's covers: %s", why);
     if (slides > 0)
@@ -7148,12 +8104,29 @@ done:
     return placed;
 }
 
-/* The artwork is back in place without its index: an index of no version,
-   which the next boot's import makes anew, should the one now be cut */
+/* The artwork is back in place, or about to move, without its index: an
+   index not of this version, which the next boot's import makes anew,
+   should the one now be cut. One of this version is only marked ART_DUE in
+   place, its slides kept for that import (read_old_slides()); else one of
+   no version, or none if it can't be written: the index isn't to stay. */
 void itunesdb_art_due(void)
 {
+    struct art_header h;
+    const uint32_t due = ART_VERSION | ART_DUE;
+    const off_t at = offsetof(struct art_header, version);
+    const int fd = open(ART_FILE, O_RDWR);
+    const bool marked = fd >= 0 && read(fd, &h, sizeof(h)) == sizeof(h)
+                        && h.magic == ART_MAGIC
+                        && (h.version == due
+                            || (h.version == ART_VERSION
+                                && lseek(fd, at, SEEK_SET) == at
+                                && write(fd, &due, sizeof(due))
+                                   == sizeof(due)));
+    if (fd >= 0)
+        close(fd);
+    if (marked)
+        return;
     const uint32_t stub[2] = { ART_MAGIC, 0 };
-    /* none if it can't be written: the index isn't to stay */
     if (!whole_file_write(ART_FILE, stub, sizeof(stub)))
         remove(ART_FILE);
 }
@@ -7470,10 +8443,11 @@ static bool art_place(uint8_t format, uint8_t file, uint32_t offset,
 #endif
         )
         return false;
-    if ((size_t)snprintf(art->path, sizeof(art->path),
-                         ARTWORK_DIR "/F%lu_%lu.ithmb",
-                         (unsigned long)f->format,
-                         (unsigned long)file) >= sizeof(art->path))
+#ifdef HAVE_SYNCED_MENU_COVERS
+    if ((file & ART_ASIDE) && !art_aside_shown)
+        return false;
+#endif
+    if (!ithmb_path(art->path, sizeof(art->path), f->format, file))
         return false;
     art->offset = offset;
     art->width = f->width;
@@ -7501,6 +8475,18 @@ bool itunesdb_find_art(const char *path, struct itunesdb_art *art)
         art->colour = slide_colour(entry.slide - 1);
     return true;
 }
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* the song's cover in the index is of the folder set aside, which shows */
+static bool art_aside_of(uint64_t path)
+{
+    struct art_entry entry;
+    return art_aside_shown && art_index.handle > 0
+           && find_in_index(&art_index, path, &entry)
+           && (entry.file & ART_ASIDE);
+}
+
+#endif
 
 static void lock_art(void);
 
@@ -7538,10 +8524,27 @@ static bool large_made(struct large_header *h)
 }
 
 /* An index of this version whose ArtworkDB is gone, as set aside and the
-   import after it cut: itunesdb_load_tracks() has the boot import for it */
+   import after it cut: itunesdb_load_tracks() has the boot import for it.
+   Not with the old artwork set aside, which the index is made of then. */
 bool itunesdb_art_orphaned(void)
 {
-    return art_sum() && !file_exists(ARTWORKDB_FILE);
+    return art_sum() && !file_exists(ARTWORKDB_FILE)
+#ifdef HAVE_SYNCED_MENU_COVERS
+           && !synced_covers_aside()
+#endif
+           ;
+}
+
+bool itunesdb_art_indexed(void)
+{
+    struct art_header h;
+    const int fd = open(ART_FILE, O_RDONLY);
+    const bool indexed = fd >= 0 && read(fd, &h, 2 * sizeof(uint32_t))
+                                    == 2 * sizeof(uint32_t)
+                         && h.magic == ART_MAGIC && h.version == ART_VERSION;
+    if (fd >= 0)
+        close(fd);
+    return indexed;
 }
 
 bool itunesdb_large_art_ready(void)
@@ -7573,12 +8576,12 @@ bool itunesdb_has_large_art(void)
     return large_ok && large_hdr.frames > 0;
 }
 
-bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art)
+/* itunesdb_find_large_art()'s, of the song with the path's hash */
+static bool large_art_of(uint64_t hash, struct itunesdb_large_art *art)
 {
     if (!large_ok || !large_hdr.frames || art_index.handle <= 0)
         return false;
     /* the entry's place in the index, as find_in_index() looks */
-    const uint64_t hash = itunesdb_path_hash(path);
     core_pin(art_index.handle);
     const struct art_entry *entries = core_get_data(art_index.handle);
     int lo = 0, hi = (int)art_index.count - 1, at = -1;
@@ -7608,10 +8611,11 @@ bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art)
     if (!read_it || !e.file || e.width < 2 || e.height < 2
         || !LARGE_TAKEN(e.width, e.height)
         || e.x + e.width > large_hdr.pitch
-        || (size_t)snprintf(art->path, sizeof(art->path),
-                            ARTWORK_DIR "/F%lu_%lu.ithmb",
-                            (unsigned long)large_hdr.format,
-                            (unsigned long)e.file) >= sizeof(art->path))
+#ifdef HAVE_SYNCED_MENU_COVERS
+        || ((e.file & ART_ASIDE) && !art_aside_shown)
+#endif
+        || !ithmb_path(art->path, sizeof(art->path), large_hdr.format,
+                       e.file))
         return false;
     art->offset = e.offset;
     art->pitch = large_hdr.pitch;
@@ -7630,6 +8634,11 @@ bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art)
     }
 #endif
     return art->width == art->height || !art->turned;
+}
+
+bool itunesdb_find_large_art(const char *path, struct itunesdb_large_art *art)
+{
+    return large_art_of(itunesdb_path_hash(path), art);
 }
 
 /* a square picture a quarter turn clockwise, in place: Finder's 1013 frames
@@ -10294,6 +11303,24 @@ static void covers_said_cut(void)
     close(fd);
 }
 
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* The old covers shown from the folder set aside, made on the iPod once the
+   wait for the computer's is over (waiting_note()): in a making with the
+   folder there, no list waiting, the computer's artwork in place and the
+   database with its last sync's files, each song shown from it is made of
+   its own picture or else of that old frame (itunesdb_old_cover()). After a
+   whole making that made them all, the folder goes, once their records are
+   written. */
+static struct {
+    bool making;    /* this making makes them */
+    bool held;      /* or would, but for a database without the last sync's
+                       files (itunesdb_covers_old_wait()): each one's record
+                       of ours kept as it is, for the making after */
+    int songs;      /* songs shown from it, as the making looked at them */
+    int made;       /* of those, the ones with a cover of ours */
+} old_covers;
+#endif
+
 /* the wait's list in a making, for itunesdb_song_waiting() */
 static int waiting_handle;
 static uint32_t waiting_count;
@@ -10362,14 +11389,13 @@ int itunesdb_covers_waiting(void)
 {
     struct waiting_header h;
     bool listed = false;
-    if (itunesdb_covers_aside())
-        return 0;
     const int fd = open(COVERS_WAITING, O_RDONLY);
     if (fd < 0)
         return 0;
     waiting_header_read(fd, &h, &listed);
     close(fd);
-    return listed ? (int)h.count : 0;
+    /* not of a list with no new image, as before any sync */
+    return listed && h.images ? (int)h.count : 0;
 }
 
 void itunesdb_covers_wait_begin(void)
@@ -10382,7 +11408,12 @@ void itunesdb_covers_wait_begin(void)
 
 void itunesdb_covers_wait_end(void)
 {
-    if (remove(COVERS_WAITING) == 0)
+    /* and the old covers still shown from the folder set aside are made */
+    if (remove(COVERS_WAITING) == 0
+#ifdef HAVE_SYNCED_MENU_COVERS
+        || art_aside_shown
+#endif
+        )
         covers_said_cut();
 }
 
@@ -10420,6 +11451,18 @@ bool itunesdb_covers_begin(int albums, int songs, bool images_changed)
     if (!songs_work_load(songs, &songs_top))
         return false;
     songs_images_changed = images_changed;
+#ifdef HAVE_SYNCED_MENU_COVERS
+    /* The old set may go only when the database the making judges by holds
+       the files of the last sync, as a song's file is judged by the
+       database's time; an import's stamp alone doesn't prove that
+       (itunesdb_covers_old_wait()). A sync comes only after a making, as USB
+       waits for Updating Library's end. */
+    const bool old_due = art_aside_shown && !file_exists(COVERS_WAITING)
+                         && !synced_covers_waiting();
+    old_covers.held = old_due && itunesdb_covers_old_wait();
+    old_covers.making = old_due && !old_covers.held;
+    old_covers.songs = old_covers.made = 0;
+#endif
     /* and one for an album given up */
     work_room = work_old + MAX(albums, 0) + 1;
     const struct cover_entry *old = work_old ? core_get_data(covers_index.handle)
@@ -11093,6 +12136,10 @@ static bool song_record_put(const struct itunesdb_song_cover *song,
     r->word = word | (uint32_t)SONG_SEEN << COVERS_FLAGS_SHIFT;
     songs_changed = true;
     covers_dirty = true;
+#ifdef HAVE_SYNCED_MENU_COVERS
+    if (old_covers.making && COVERS_SLOT_OF(word) && art_aside_of(song->path))
+        old_covers.made++;
+#endif
     return true;
 }
 
@@ -11320,6 +12367,327 @@ int itunesdb_song_put(const struct itunesdb_song_cover *song,
     covers_progress(put > 0 && bm);
     return put;
 }
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+bool itunesdb_old_cover(uint64_t path, uint32_t mtime)
+{
+    if (!(old_covers.making || old_covers.held) || songs_handle <= 0
+        || !art_aside_of(path))
+        return false;
+    if (old_covers.held)
+    {
+        itunesdb_song_keep(path);
+        return false;
+    }
+    old_covers.songs++;
+    /* one of ours already, as a making cut short made it: kept */
+    const int i = song_find(path);
+    struct song_record *r = i >= 0 ? &song_records()[i] : NULL;
+    if (r && r->mtime && r->mtime == mtime && COVERS_SLOT_OF(r->word)
+        && !(COVERS_FLAGS_OF(r->word) & SONG_STALE))
+    {
+        r->word |= (uint32_t)SONG_SEEN << COVERS_FLAGS_SHIFT;
+        old_covers.made++;
+        return false;
+    }
+    return true;
+}
+
+int itunesdb_old_cover_take(struct itunesdb_song_cover *song, void *buf,
+                            size_t size)
+{
+    struct art_entry entry;
+    if (!old_covers.making || songs_handle <= 0 || art_index.handle <= 0
+        || !find_in_index(&art_index, song->path, &entry)
+        || !(entry.file & ART_ASIDE))
+        return 0;
+    /* one of ours made of its own picture just now */
+    const int i = song_find(song->path);
+    if (i >= 0 && COVERS_SLOT_OF(song_records()[i].word)
+        && song_records()[i].mtime == song->mtime)
+        return 1;
+    struct bitmap bm = { .data = buf };
+    /* the larger frame, the pane's, if it has one; else the index's */
+    struct itunesdb_large_art large;
+    struct itunesdb_art art;
+    int got = -1;
+    if (large_art_of(song->path, &large)
+        && (size_t)large.width * large.height * sizeof(fb_data) <= size
+#ifdef ITUNESDB_LARGE_REDUCED
+        && !large.reduced
+#endif
+        )
+    {
+        got = itunesdb_load_large_art(&large, buf);
+        bm.width = large.width;
+        bm.height = large.height;
+    }
+    if (got <= 0 && art_place(entry.format, entry.file, entry.offset, &art)
+        && (size_t)art.width * art.height * sizeof(fb_data) <= size)
+    {
+        got = itunesdb_load_art_rows(&art, 0, art.height, buf);
+        bm.width = art.width;
+        bm.height = art.height;
+    }
+    if (got <= 0)
+        return 0;
+    /* known as a picture by its pixels' sums, as songs' by their bytes' */
+    song->pic_pos = 0;
+    song->pic_size = got;
+    song->source = 0;
+    song->crc = covers_crc32(COVERS_CRC32_INIT, buf, got);
+    song->adler = covers_adler32(COVERS_ADLER32_INIT, buf, got);
+    const int put = song_put(song, &bm, ITUNESDB_COVER_SHOWN, NULL);
+    covers_progress(put > 0);
+    return put;
+}
+
+/* The index's entries of the folder set aside; unmade: of those, the ones
+   whose song has no cover of ours, as songs_index has it */
+static int aside_entries(bool unmade)
+{
+    if (art_index.handle <= 0)
+        return 0;
+    const bool songs = unmade && songs_index.handle > 0;
+    core_pin(art_index.handle);
+    if (songs)
+        core_pin(songs_index.handle);
+    const struct art_entry *e = core_get_data(art_index.handle);
+    int n = 0;
+    for (uint32_t i = 0; i < art_index.count; i++)
+    {
+        if (!(e[i].file & ART_ASIDE))
+            continue;
+        const struct covers_song_ram *made = songs
+            ? covers_song_find(core_get_data(songs_index.handle),
+                               songs_index.count, e[i].hash)
+            : NULL;
+        n += !unmade || !made || !COVERS_SLOT_OF(made->word)
+             || (COVERS_FLAGS_OF(made->word) & SONG_STALE);
+    }
+    if (songs)
+        core_unpin(songs_index.handle);
+    core_unpin(art_index.handle);
+    return n;
+}
+
+int itunesdb_covers_old(void)
+{
+    /* a folder whose frames this boot's index doesn't show yet */
+    if (!art_aside_shown)
+        return synced_covers_aside() ? -1 : 0;
+    if (art_index.handle <= 0)
+        return -1;
+    const int n = aside_entries(true);
+    return n || art_aside_whole ? n : -1;
+}
+
+/* Nothing needs the folder set aside: the index, one that looked for every
+   song in all of it, has no entry of it, and the computer's covers are in
+   place. A song made here by its slot may still need it: its file may have
+   changed since, which only a making looks at (itunesdb_old_cover()). */
+static bool aside_unneeded(void)
+{
+    return art_aside_whole && art_index.handle > 0 && !aside_entries(false)
+           && !itunesdb_art_none();
+}
+
+/* As the index loads, in any boot: whether it is one an import placed
+   after looking for every song left out in all of the folder set aside,
+   this boot's or, by its sum, one before (old_record_whole()). The folder
+   goes if nothing needs it. */
+static void aside_load(void)
+{
+    art_aside_shown = synced_covers_aside();
+    const uint32_t sum = art_aside_shown && art_index.handle > 0 ? art_sum()
+                                                                 : 0;
+    art_aside_whole = sum && (sum == aside_whole_sum
+                              || sum == old_record_whole());
+    if (aside_unneeded())
+    {
+        synced_covers_aside_unused();
+        art_aside_shown = synced_covers_aside();
+    }
+}
+
+/* The folder set aside goes, and the covers kept of its frames with it: the
+   songs' covers made here show in their place */
+static void aside_gone(void)
+{
+    synced_covers_aside_unused();
+    art_aside_shown = synced_covers_aside();
+    skin_forget_db_art();
+#ifdef HAVE_TAGCACHE
+    album_header_forget_cover();
+    list_covers_forget();
+#endif
+}
+
+/* Present after an import that left songs of Finder's as the database had
+   them, their entries, and so their times, of the files before that sync,
+   or gone: one whose commit was dropped, or whose scan failed in Finder's
+   folder; it holds the old covers until an import whose scan and commit
+   take them. Or after one whose scan met the same failures as the import
+   before, by their sum, and no other, its commit whole: the songs behind
+   them are taken as left out, as no import gets through them, and it holds
+   nothing, also at the imports after that meet the same, a re-import after
+   a cut too. One that can't be read holds, its sum none's. */
+#define COVERS_OLD_LAG  ROCKBOX_DIR "/covers_old_lag.dat"
+
+struct lag_mark {
+    uint64_t failed;    /* the sum of the paths' hashes, 0 for none */
+    uint32_t holds;     /* 0 for the failures taken as left out */
+    uint32_t unused;
+};
+
+/* 1 with it in *m, 0 for one that can't be read, -1 for none */
+static int lag_mark_read(struct lag_mark *m)
+{
+    const int fd = open(COVERS_OLD_LAG, O_RDONLY);
+    if (fd < 0)
+        return errno == ENOENT ? -1 : 0;
+    const bool got = read(fd, m, sizeof(*m)) == sizeof(*m);
+    close(fd);
+    return got;
+}
+
+static bool lag_mark_holds(int had, const struct lag_mark *m)
+{
+    return had == 0 || (had > 0 && m->holds);
+}
+
+bool itunesdb_covers_old_lag(bool dropped, uint64_t failed,
+                             const char *failed_at)
+{
+    struct lag_mark m = { 0, 0, 0 };
+    const int had = lag_mark_read(&m);
+    const bool held = lag_mark_holds(had, &m);
+    const bool again = had > 0 && failed && m.failed == failed;
+    const struct lag_mark now = { failed, dropped || (failed && !again), 0 };
+    if (now.holds)
+    {
+        if (failed)
+            health_note("import: songs of Finder's left as the library had"
+                        " them%s, a read failed at %s", dropped ?
+                        ", the commit dropped for memory" : "", failed_at);
+        else
+            health_note("import: songs of Finder's left as the library had"
+                        " them, the commit dropped for memory");
+    }
+    /* The old covers' making held till now comes after this import, also
+       without the database's change that brings one; said before the mark
+       changes, so that a cut between leaves both. Again at each import
+       after, while the old set is aside: the one that ended the wait may
+       have been cut before its stamp, and a making held for that made the
+       covers' file current. */
+    else if (held || (had > 0 && synced_covers_aside()))
+    {
+        covers_said_cut();
+        if (held && failed)
+            health_note("import: songs of Finder's taken as left out, behind"
+                        " reads that failed as at the import before, the"
+                        " first at %s", failed_at);
+    }
+    if (!now.holds && !failed)
+    {
+        if (had >= 0)
+            remove(COVERS_OLD_LAG);
+        return true;
+    }
+    if ((had > 0 && m.failed == now.failed && m.holds == now.holds)
+        || whole_file_write(COVERS_OLD_LAG, &now, sizeof(now)))
+        return true;
+    health_note("import not completed: the mark of songs left out not"
+                " written");
+    return false;
+}
+
+bool itunesdb_covers_old_wait(void)
+{
+    struct lag_mark m = { 0, 0, 0 };
+    if (itunesdb_changed())
+        return true;
+    const int had = lag_mark_read(&m);
+    return lag_mark_holds(had, &m);
+}
+
+/* by the import's digests (write_tags_pending()), of all of the iTunesDB
+   there is now */
+bool itunesdb_not_listed(uint64_t hash)
+{
+    struct tags_header hdr;
+    uint32_t size, mtime;
+    const int fd = open(TAGS_PENDING, O_RDONLY);
+    if (fd < 0)
+        return false;
+    bool none = read(fd, &hdr, sizeof(hdr)) == sizeof(hdr)
+        && hdr.magic == TAGS_MAGIC && hdr.version == TAGS_VERSION
+        && hdr.count <= COUNT_MAX && db_stamp(&size, &mtime)
+        && hdr.db_size == size && hdr.db_mtime == mtime;
+    int lo = 0, hi = none ? (int)hdr.count - 1 : -1;
+    while (lo <= hi)
+    {
+        struct tags_entry e;
+        const int mid = (lo + hi) / 2;
+        const off_t at = sizeof(hdr) + (off_t)mid * sizeof(e);
+        if (lseek(fd, at, SEEK_SET) != at
+            || read(fd, &e, sizeof(e)) != sizeof(e) || e.hash == hash)
+        {
+            none = false;
+            break;
+        }
+        if (e.hash < hash)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    close(fd);
+    return none;
+}
+
+bool itunesdb_covers_old_unused(void)
+{
+    if (!art_aside_shown || !aside_unneeded())
+        return false;
+    aside_gone();
+    return true;
+}
+
+/* After a whole making that made every old cover still shown, each song's
+   file looked at, their records written: the folder set aside goes. */
+static void old_covers_end(int how, bool songs_saved)
+{
+    const bool done = old_covers.making && how == COVERS_WHOLE && songs_saved
+                      && old_covers.made >= old_covers.songs
+                      && art_aside_whole && art_index.handle > 0;
+    if (old_covers.making)
+        health_note("covers: %d of %d old ones set aside made on the iPod%s",
+                    old_covers.made, old_covers.songs,
+                    done ? "; the old set removed" : "");
+    else if (old_covers.held)
+        health_note("covers: the old ones set aside kept as they are until"
+                    " the library has the last sync's songs");
+    old_covers.making = old_covers.held = false;
+    if (done)
+        aside_gone();
+}
+#else /* !HAVE_SYNCED_MENU_COVERS */
+bool itunesdb_old_cover(uint64_t path, uint32_t mtime)
+{
+    (void)path;
+    (void)mtime;
+    return false;
+}
+
+int itunesdb_old_cover_take(struct itunesdb_song_cover *song, void *buf,
+                            size_t size)
+{
+    (void)song;
+    (void)buf;
+    (void)size;
+    return 0;
+}
+#endif /* HAVE_SYNCED_MENU_COVERS */
 
 /** The covers a computer prepared (covers_table.h): taken by the making
     rather than decoded, each part only at the size it's made here, and the
@@ -12180,7 +13548,7 @@ void itunesdb_covers_end(int how)
     /* the songs: those not seen are gone after a whole making, and the rest
        is kept; written for a change, a making cut short or covers.dat
        written */
-    bool songs_written = false;
+    bool songs_written = false, songs_saved = false;
     if (songs_handle > 0)
     {
         songs_sort();
@@ -12196,11 +13564,13 @@ void itunesdb_covers_end(int how)
             else
                 songs_changed = true;
         }
-        if (songs_changed || written || !whole || !songs_whole())
+        songs_saved = !(songs_changed || written || !whole || !songs_whole());
+        if (!songs_saved)
         {
             core_pin(pictures_handle);
             songs_written = write_songs(r, kept, sum, whole);
             core_unpin(pictures_handle);
+            songs_saved = songs_written;
         }
         core_unpin(songs_handle);
     }
@@ -12224,6 +13594,9 @@ void itunesdb_covers_end(int how)
         list_covers_forget();
 #endif
     }
+#ifdef HAVE_SYNCED_MENU_COVERS
+    old_covers_end(how, songs_saved);
+#endif
 }
 
 /* the large picture's place of the song's picture in our slot, 0 for none */
@@ -12354,10 +13727,19 @@ static bool finder_sum_known;
 
 static struct index finder_index = { 0, 0, sizeof(struct finder_ram) };
 
-/* Finder's frame: its file, place and size */
+/* Finder's frame: its file, place and size. One shown from the artwork set
+   aside by its path in Artwork, where it was: the same file, moved. */
 static uint32_t finder_art_stamp(const struct itunesdb_art *art)
 {
-    uint32_t h = index_hash(art->path, strlen(art->path), 2166136261u);
+    const char *path = art->path;
+    char moved[sizeof(art->path)];
+    const size_t aside_len = sizeof(SYNCED_COVERS_ASIDE_DIR) - 1;
+    if (!strncmp(path, SYNCED_COVERS_ASIDE_DIR "/", aside_len + 1))
+    {
+        snprintf(moved, sizeof(moved), ARTWORK_DIR "%s", path + aside_len);
+        path = moved;
+    }
+    uint32_t h = index_hash(path, strlen(path), 2166136261u);
     const uint32_t v[3] = { art->offset, (uint32_t)art->width,
                             (uint32_t)art->height };
     h = index_hash(v, sizeof(v), h);
@@ -12612,7 +13994,8 @@ static uint8_t *finder_own(void)
    turned, as load() turns it in place */
 static bool finder_entry_shown(const struct large_entry *e)
 {
-    return e->file && e->width >= 2 && e->height >= 2
+    return e->file && (!(e->file & ART_ASIDE) || art_aside_shown)
+           && e->width >= 2 && e->height >= 2
            && LARGE_TAKEN(e->width, e->height)
            && e->x + e->width <= large_hdr.pitch
            && (e->width == e->height || !large_format_turned(large_hdr.format));
@@ -13665,10 +15048,14 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
     kept_commitid = tagcache_get_commitid();
     bool art_placed = false;
     forget_art();
-    /* with artwork there, an index of no version until the new one is in
-       place: cut short, the next boot's import makes it
+    /* with artwork there, or set aside, an index of no version until the
+       new one is in place: cut short, the next boot's import makes it
        (itunesdb_load_tracks()), also when nothing else is left to make */
-    if (file_exists(ARTWORKDB_FILE))
+    if (file_exists(ARTWORKDB_FILE)
+#ifdef HAVE_SYNCED_MENU_COVERS
+        || synced_covers_aside()
+#endif
+        )
         itunesdb_art_due();
     else
         remove(ART_FILE);
@@ -13864,14 +15251,13 @@ bool itunesdb_load_tracks(void)
                ART_MAGIC, ART_VERSION);
     load_slides_index();
     load_colours();
+#ifdef HAVE_SYNCED_MENU_COVERS
+    aside_load();
+#endif
     /* an index of artwork that is gone, as set aside and the import after
        it cut: the import now, which has none then */
     if (itunesdb_art_orphaned())
         return false;
-    /* the artwork set aside for the computer to make anew goes once covers
-       of the new are in the index; here, as a cut after the import's index
-       has no import at the next boot */
-    synced_covers_imported(art_index.handle > 0 && index_hdr.count > 0);
     /* the larger frames go with this index or not at all; an index without
        their file, as one an older firmware made: the import once more */
     if (art_index.handle > 0 && !load_large())
