@@ -267,12 +267,12 @@
 %Vl(rating,40,136,140,27,-)
 %?Sr<%?rr<%xd(ta)|%xd(tb)|%xd(tc)|%xd(td)|%xd(te)|%xd(tf)|%xd(tg)|%xd(th)|%xd(ti)|%xd(tj)|%xd(tk)>|%?rr<%xd(Ta)|%xd(Tb)|%xd(Tc)|%xd(Td)|%xd(Te)|%xd(Tf)|%xd(Tg)|%xd(Th)|%xd(Ti)|%xd(Tj)|%xd(Tk)>>
 # lyrics view: the WPS code draws the lyrics into this viewport
-%Vl(lyrics,6,20,208,156,5)%Vf(000000)
+%Vl(lyrics,5,20,209,156,5)%Vf(000000)
 # the lyrics view's header, which the WPS code draws over the lyrics' first lines and scrolls with
 # them: its rows, the cover, the album, the artist and the stars; and the thumb beside them, which
 # fades once the wheel moves them. Never shown here
-%Vl(lyricshead,6,20,208,51,-)
-%Vl(lyricscover,6,24,40,40,-)
+%Vl(lyricshead,5,20,209,51,-)
+%Vl(lyricscover,5,24,40,40,-)
 %Vl(lyricsalbum,52,22,160,14,7)%Vf(000000)
 %Vl(lyricsartist,52,36,160,14,3)%Vf(000000)
 %Vl(lyricsstars,52,51,66,13,-)

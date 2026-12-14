@@ -1759,16 +1759,17 @@ def photo_sbs(places):
 
 
 # the lyrics view's header on the photo, as the Video's (LYRICS_HEAD): three of the lyrics' lines of 17, the
-# cover 40 px, the album and the artist in Bold 14 beside it over the small stars, the thumb at the lyrics' end
+# cover 40 px, the album and the artist in Bold 14 beside it over the small stars, the thumb at the lyrics' end;
+# its rows and its cover from the lyrics' first column (photo_wps())
 P_LYRICS_HEAD = ('# the lyrics view\'s header, which the WPS code draws over the lyrics\' first lines and scrolls with\n'
                  '# them: its rows, the cover, the album, the artist and the stars; and the thumb beside them, which\n'
                  '# fades once the wheel moves them. Never shown here\n'
-                 '%Vl(lyricshead,6,20,208,51,-)\n'
-                 '%Vl(lyricscover,6,24,40,40,-)\n'
-                 '%Vl(lyricsalbum,52,22,160,14,7)%Vf(000000)\n'
-                 '%Vl(lyricsartist,52,36,160,14,3)%Vf(000000)\n'
-                 '%Vl(lyricsstars,52,51,66,13,-)\n'
-                 '%Vl(lyricsbar,213,20,7,156,-)\n')
+                 '%%Vl(lyricshead,%d,20,%d,51,-)\n'
+                 '%%Vl(lyricscover,%d,24,40,40,-)\n'
+                 '%%Vl(lyricsalbum,52,22,160,14,7)%%Vf(000000)\n'
+                 '%%Vl(lyricsartist,52,36,160,14,3)%%Vf(000000)\n'
+                 '%%Vl(lyricsstars,52,51,66,13,-)\n'
+                 '%%Vl(lyricsbar,213,20,7,156,-)\n')
 
 
 def photo_wps():
@@ -1902,8 +1903,13 @@ def photo_wps():
                         '%xl(F,Art Mask.bmp,0,0)\n%xl(G,Art Mask.bmp,180,0)\n%Vl(bigart,0,19,220,157,-)\n'
                         '# 140x140, the size Finder makes the iPod photo\'s covers in, so nothing is scaled\n'
                         '%Cl(40,9,140,140,c,c)\n%Cd%xd(F)%xd(G)\n', '')
+    # the lyrics, which clear their viewport, from the cover's first column to Classic's last, x 213, as the
+    # Video's from left of its cover: from Classic's x 6, a line of that column stayed beside them, the edge of
+    # the backdrop's note for no cover and, under it, of the cover's reflection as the view before left it
+    lx = nx
     s = replace_once(s, '%Vl(lyrics,6,22,208,152,5)%Vf(000000)\n',
-                     '%%Vl(lyrics,6,%d,208,%d,5)%%Vf(000000)\n' % (BAR + 4, H - BAR - 4) + P_LYRICS_HEAD)
+                     '%%Vl(lyrics,%d,%d,%d,%d,5)%%Vf(000000)\n' % (lx, BAR + 4, 214 - lx, H - BAR - 4)
+                     + P_LYRICS_HEAD % (lx, 214 - lx, lx))
     s = replace_once(s, '%Vl(speed,33,143,154,23,-)\n%kb(7,0,140,23,PB.bmp,mark,normal)',
                      '%%Vl(speed,%d,%d,%d,%d,-)\n%%kb(7,0,%d,%d,Bar Fill.bmp,backdrop,track,mark,normal)'
                      % (x0 - 7, y, bw + 14, rows, bw, rows))
