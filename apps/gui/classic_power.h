@@ -52,10 +52,11 @@ bool classic7g_power(void);
 #define CLASSIC_SYNC_STEPS 20
 
 /* The USB screens: the bar with the name at name_x and a light battery at
-   the level, classic_usb_pct()'s level beside it, the orange disc with the
-   dock connector, or its arrow once ejected, or the sync arrows at step
-   arrows (0 or more), the bold line head and the line sub under it, or
-   none */
+   the level, on the charger charging at its step with the bolt or charged
+   as the menus' bar (ipod_battery_frame()), classic_usb_pct()'s level
+   beside it, the orange disc with the dock connector, or its arrow once
+   ejected, or the sync arrows at step arrows (0 or more), the bold line
+   head and the line sub under it, or none */
 void classic_usb_draw(const char *name, int name_font, int name_x, int level, bool ejected,
                       int arrows, const char *head, int head_font, const char *sub,
                       int sub_font);
@@ -67,8 +68,9 @@ void classic_usb_draw(const char *name, int name_font, int name_x, int level, bo
 void classic_usb_disc_redraw(int arrows);
 /* the bar's battery's left column */
 int classic_usb_icon_left(void);
-/* how much of the bar's battery a level fills, in columns */
-int classic_usb_icon_fill(int level);
+/* what the bar's battery shows for a level now, a value that changes as
+   its picture does: the charger's frame or the columns the level fills */
+int classic_usb_icon_look(int level);
 /* that battery again, with Battery Percentage's level beside it as
    classic_usb_pct() set it; the display's rectangle updated */
 void classic_usb_icon_redraw(int level);
@@ -106,7 +108,8 @@ void classic_car_draw(const char *name, int name_font, int name_x, int level,
 void classic_car_bar(int percent);
 /* Classic (5G)'s, on the Video (UI_CLASSIC_5G_POWER), over its USB
    screen's title bar and ground (classic5g_power.h's classic5g_car_frame()):
-   the battery in that bar at the level, the disc with the car (arrows -1)
+   the battery in that bar at the level, or on the charger as the menus'
+   bar has it, the disc with the car (arrows -1)
    or Updating Library's sync arrows at step arrows, the words in font in
    black, the theme's bar (volume_limit.h's theme_bar_draw()) at percent and
    the count under it as Classic's */

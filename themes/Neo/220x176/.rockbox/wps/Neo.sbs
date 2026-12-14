@@ -4,7 +4,7 @@
 %Fl(2,14-Inter-Medium.fnt)
 %Fl(3,14-Inter-SemiBold.fnt)
 %Fl(4,38-Inter-Time.fnt)
-%xl(B,Battery.bmp,0,0,24)
+%xl(B,Battery.bmp,0,0,43)
 %xl(P,Playing Status.bmp,0,0,4)
 %xl(H,Hold.bmp,0,0)
 %xl(N,Night.bmp,0,0)
@@ -50,7 +50,7 @@
 %Vl(longn1,4,1,167,14,3)%Vf(292421)
 %al%nx%Lt
 %Vl(bat,192,2,24,11,-)
-%?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
 %Vl(playn0,174,2,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
 %Vl(moon,176,2,11,11,-)
@@ -58,7 +58,7 @@
 %Vl(playn1,158,2,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
 %Vl(pbat,192,2,24,11,-)
-%?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
 %Vl(ppct,158,1,32,14,3)%Vf(524D4A)
 %aR%?bl<|%bl%%>
 %Vl(pglyphs,124,2,29,11,-)
@@ -83,7 +83,7 @@
 %Vl(hclock,4,1,48,14,3)%Vf(524D4A)
 %al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(hbat,82,2,24,11,-)
-%?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
 %Vl(hplayn0,64,2,13,11,-)
 %?mh<%xd(H)|%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pc)|%xd(Pd)|||%xd(Pa)|%xd(Pb)>>
 %Vl(hnamen0p,4,1,55,14,3)%Vf(292421)
@@ -101,7 +101,7 @@
 %Vl(phclock,4,1,31,14,3)%Vf(524D4A)
 %al%?if(%Li, =, 33)<%?St(time in title)<%?cf<%cH:%cM|%cl:%cM>|iPod>|%?cf<%cH:%cM|%cl:%cM>>
 %Vl(phbat,82,2,24,11,-)
-%?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<%xd(Bd)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bw)|%xd(Bx)|%xd(Bx)|%xd(Bx)>>
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
 %Vl(phpct,48,1,32,14,3)%Vf(524D4A)
 %aR%?bl<|%bl%%>
 %Vl(phhold,64,2,13,11,-)

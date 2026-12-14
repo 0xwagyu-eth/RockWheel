@@ -391,23 +391,50 @@ def screen_backdrop(dim=1.0):
     return out
 
 
-def screen_battery(columns):
+# charging's bolt on the inside's 18 x 7, the status bar's (classic7g_art.py battery()) at its 22 x 10
+BOLT = [(12.7, 0.6), (8.4, 6.1), (11.2, 6.1), (9.5, 10.6), (14.8, 4.5), (12.0, 4.5), (13.9, 0.6)]
+
+
+def screen_bolt():
+    """charging's bolt's cover of screen_battery()'s inside, 18 x 7 from its column and row 2, 0..1"""
+    k = 8
+    im = Image.new('L', (18 * k, 7 * k), 0)
+    ImageDraw.Draw(im).polygon([(x * 18 / 22 * k, y * 7 / 10 * k) for x, y in BOLT], fill=255)
+    return np.asarray(im.resize((18, 7), Image.BOX), float) / 255
+
+
+def screen_charging(columns):
+    """the ink's alpha of screen_battery()'s inside charging at columns (of 18), 7 x 18 uint8: the bolt cut
+    out of the charge and, past it, the bolt, so that it reads whole at any level"""
+    bolt = screen_bolt()
+    charge = (np.arange(18) < columns)[None, :]
+    return np.round(np.where(charge, 1 - bolt, bolt) * 255).astype(np.uint8)
+
+
+def screen_battery(columns, charging=False):
     """the battery with its inside to columns (of 18): (11, 24, 4) uint8, as classic5g_power.c
-    classic7g_settings_bar() draws it"""
+    classic7g_bar_glyphs() draws it on Settings' bar. charging: its inside screen_charging()'s"""
     ink = tuple(S.INK) + (255,)
     a = np.zeros((11, 24, 4), np.uint8)
     a[0, :22] = a[10, :22] = ink
     a[:, 0] = a[:, 21] = ink
     a[3, 22:] = a[7, 22:] = ink
     a[4:7, 23] = ink
-    a[2:9, 2:2 + columns] = ink
+    if not charging:
+        a[2:9, 2:2 + columns] = ink
+        return a
+    a[2:9, 2:20, :3] = S.INK
+    a[2:9, 2:20, 3] = screen_charging(columns)
+    a[a[..., 3] == 0] = 0
     return a
 
 
 def screen_batteries():
-    """the skin's 24 frames: charging (two, as it blinks) and charged, full as Settings' bar has them; the levels
-    0 to 20, as the bar's 20 steps"""
-    return [screen_battery(18)] * 3 + [screen_battery(i * 18 // 20) for i in range(21)]
+    """the skin's 43 frames, as the status bar's (make_classic7g_theme.py BATTERY_FRAMES): charged, full as
+    Settings' bar has it; the levels 0 to 20, as the bar's 20 steps; charging at the levels, with the bolt
+    (screen_battery()), the last full with it till the charge is done"""
+    return [screen_battery(18)] + [screen_battery(i * 18 // 20) for i in range(21)] + \
+        [screen_battery(i * 18 // 20, True) for i in range(21)]
 
 
 def screen_status():

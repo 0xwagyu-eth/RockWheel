@@ -270,13 +270,16 @@ def dark_backdrop():
     write_bmp16(os.path.join(ROOT, 'backdrops', 'Classic5G_bd_dark.bmp'), rows)
 
 
-# frames of the battery strip: its levels 0 to 20, then charging and charged
-BATTERY_FRAMES = [A.battery(level) for level in range(21)] + \
-    [A.battery(20, 'charging'), A.battery(20, 'charged')]
-# each frame's kind for the dark look (make_dark_theme.py battery_pixel()): charging's body silver,
-# charged's green with the bolt
-BATTERY_KINDS = ['level'] * 21 + ['silver', 'bolt']
-LETTERS = 'abcdefghijklmnopqrstuvwxyz'
+# frames of the battery strip: its levels 0 to 20, charged (full with the plug), then charging at the
+# levels: green to the level whatever it is, the bolt over it, the last full with the bolt till the
+# charge is done
+BATTERY_FRAMES = [A.battery(level) for level in range(21)] + [A.battery(20, 'charged')] + \
+    [A.battery(level, 'filling') for level in range(21)]
+# each frame's kind for the dark look (make_dark_theme.py battery_pixel()): charged's green with the
+# plug; charging at a level its charge's columns so, the bolt past them as on a silver body, light, and
+# the rest as the level's (dark_battery())
+BATTERY_KINDS = ['level'] * 21 + ['bolt'] + [('filling', level) for level in range(21)]
+LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 
 def battery_part(x, y):
@@ -287,11 +290,15 @@ def battery_part(x, y):
 
 def dark_battery(a, kind):
     """a battery of classic5g_art.py battery() in the dark look, a dark body: its colours by
-    battery_pixel() at their places, its alpha kept, what is transparent staying so"""
+    battery_pixel() at their places, its alpha kept, what is transparent staying so. kind ('filling',
+    level): the charge's columns as 'bolt', the bolt past them as 'silver', the rest as 'level'"""
     out = a.copy()
+    bolt = A.small_bolt()[0] if not isinstance(kind, str) else None
     for y in range(a.shape[0]):
         for x in range(a.shape[1]):
-            out[y, x, :3] = MD.battery_pixel(tuple(int(v) for v in a[y, x, :3]), battery_part(x, y), kind)
+            k = kind if bolt is None else 'bolt' if x - 1 < (21 if kind[1] >= 20 else kind[1]) else \
+                'silver' if bolt[y, x] > 0 else 'level'
+            out[y, x, :3] = MD.battery_pixel(tuple(int(v) for v in a[y, x, :3]), battery_part(x, y), k)
     out[a[..., 3] == 0] = 0
     return out
 
@@ -402,12 +409,15 @@ def title_vp(right):
 
 # --- the status line ---------------------------------------------------------------
 def battery_choice(label):
+    """charged once the charge is done; else the level of twenty, on the charger charging at it, the
+    last full with the bolt (BATTERY_FRAMES' order); unknown, as at 0"""
     levels = [min(20, 22 * l // 100) for l in range(0, 101)]
+    assert levels[-1] == 20 and len(BATTERY_FRAMES) == 43
     # %bl's 24 options: unknown, then (22 * level / 100) + 2, as skin_tokens.c
-    opts = [LETTERS[0]] + [LETTERS[min(20, k)] for k in range(23)]
-    assert levels[-1] == 20
-    lv = '|'.join('%%xd(%s%s)' % (label, o) for o in opts)
-    return '%%?bp<%%?bc<%%xd(%s%s)|%%xd(%s%s)>|%%?bl<%s>>' % (label, LETTERS[21], label, LETTERS[22], lv)
+    on_battery = [LETTERS[0]] + [LETTERS[min(20, k)] for k in range(23)]
+    charging = [LETTERS[22]] + [LETTERS[22 + min(k, 20)] for k in range(23)]
+    lv, ch = ('|'.join('%%xd(%s%s)' % (label, o) for o in opts) for opts in (on_battery, charging))
+    return '%%?bp<%%?bc<%%?bl<%s>|%%xd(%s%s)>|%%?bl<%s>>' % (ch, label, LETTERS[21], lv)
 
 
 def by_level(runs, fmt):
@@ -1266,7 +1276,9 @@ def runs(img, base):
 def power_pictures(dark=False):
     """(name, comment, words): on the white ground the sign, the check mark and
     the battery, and the bolt and the plug over the battery; the title bar's battery
-    charging and charged over the bar. In the dark look on its ground and
+    charging and charged over the bar, and the bolt of charging at a level over
+    its charge and over its empty part, which drawn each in its columns over the
+    level make the skins' frame (BATTERY_FRAMES). In the dark look on its ground and
     bar, the shadows black, the bar's battery as the skins' (dark_battery()),
     its play and pause glyphs by header_pixel()"""
     import numpy as np
@@ -1288,7 +1300,7 @@ def power_pictures(dark=False):
            ('battery', 'the big battery, its terminal and its shadow, on the ground', runs(battery, white)),
            ('bolt', 'the bolt, over the battery', runs(bolt, battery)),
            ('plug', 'the plug, over the battery', runs(plug, battery))]
-    def over_bar(icon, xy, kind=None):
+    def on_bar(icon, xy, kind=None):
         """kind: a battery's for dark_battery(), None for a glyph"""
         img = bar.copy()
         x, y = xy
@@ -1297,7 +1309,10 @@ def power_pictures(dark=False):
         m = icon[..., 3:] / 255.0
         h, w = icon.shape[:2]
         img[y:y + h, x:x + w] = (img[y:y + h, x:x + w] * (1 - m) + icon[..., :3] * m).astype(np.uint8)
-        return runs(img, bar)
+        return img
+
+    def over_bar(icon, xy, kind=None):
+        return runs(on_bar(icon, xy, kind), bar)
     for state, kind in (('charging', 'silver'), ('charged', 'bolt')):
         out.append(('bar_' + state, 'the title bar\'s battery %s, over the bar' % state,
                     over_bar(A.battery(state=state), BATT_XY, kind)))
@@ -1305,6 +1320,10 @@ def power_pictures(dark=False):
                 'CLASSIC5G_BATTERY_*\'s', over_bar(A.battery(0), BATT_XY, 'level')))
     out.append(('bar_play', 'the title bar\'s play glyph, over the bar', over_bar(A.play(), PLAY_XY)))
     out.append(('bar_pause', 'the title bar\'s pause glyph, over the bar', over_bar(A.pause(), PLAY_XY)))
+    for name, level, under in (('charge', 20, 'over its whole charge'), ('empty', 0, 'over it empty')):
+        out.append(('bar_bolt_' + name, 'the title bar\'s battery\'s bolt charging, %s' % under,
+                    runs(on_bar(A.battery(level, 'filling'), BATT_XY, ('filling', level)),
+                         on_bar(A.battery(level), BATT_XY, 'level'))))
     return out
 
 
@@ -1366,6 +1385,7 @@ def power_h():
               '    unsigned long top, foot, line, ground, ink;',
               '    const unsigned short *sign, *check, *battery, *bolt, *plug;',
               '    const unsigned short *bar_charging, *bar_charged, *bar_battery, *bar_play, *bar_pause;',
+              '    const unsigned short *bar_bolt_charge, *bar_bolt_empty;',
               '    const unsigned long (*tones)[2];',
               '    const unsigned long *mask;',
               '};',

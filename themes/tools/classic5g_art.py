@@ -149,12 +149,14 @@ EMPTY_T = tones('525563', '5a616b', '636973', '6b717b', '73798c', '7b8694', '848
 SILVER_T = tones('d6dbef', 'efefff', 'f7f7f7', 'f7fbff', 'deebff', 'c6cbde', 'a5aebd', '8c96a5', '949ead', 'b5bace')
 UNDER = hx('f7f7f7')
 BATT_XY = (288, 5)
-# the small bolt (charging, charged), fitted to stock's coverage (x 295-304, rows 4-16: a wide upper half slanting
+# the small bolt (charging), fitted to stock's coverage (x 295-304, rows 4-16: a wide upper half slanting
 # left, a step out to the right, a tail down to the lower left); its tone a plane, lighter at the upper left and
 # darker to the lower right (green level 24.3 - 4.52 u - 7.15 v about (299.5, 10.5)), over a neutral dark ramp
 SMALL_BOLT = [(298.18, 4.27), (302.56, 5.36), (300.83, 9.07), (304.47, 9.0), (296.44, 16.88), (298.1, 12.08),
               (294.72, 11.99)]
 SMALL_BOLT_PLANE = (24.3, -4.52, -7.15, 299.5, 10.5)
+# the plug of charged over it (small_plug()): Charged's (plug()) at this of its size, 15 x 9, inside the charge
+SMALL_PLUG = 0.26
 BOLT_RAMP = tones('081008', '101410', '181c18', '212421', '292c29', '313431', '393c39', '424142', '525552')
 
 
@@ -164,9 +166,31 @@ def bolt_tone(g):
     return np.stack([np.interp(g, gs, cs[:, i]) for i in range(3)], -1)
 
 
+def small_bolt():
+    """the bolt over battery()'s icon: its cover (13 x 25, 0..1) and its colours (13 x 25 x 3)"""
+    bx, by = BATT_XY
+    pts = [(x - bx, y - by) for x, y in SMALL_BOLT]
+    m = poly_mask(25, 13, pts, k=8)
+    A, B, C, ux, vy = SMALL_BOLT_PLANE
+    X, Y = np.meshgrid(np.arange(25) + bx, np.arange(13) + by)
+    return m, bolt_tone(A + B * (X - ux) + C * (Y - vy))
+
+
+def small_plug():
+    """the plug over battery()'s icon charged, as Charged's screen has it over its big battery (plug()), at
+    SMALL_PLUG times its size in the middle of the icon's inside, in the small bolt's tones: its cover (13 x
+    25, 0..1) and its colours (13 x 25 x 3)"""
+    bx, by = BATT_XY
+    m = plug_cover(bx, by, 25, 13, SMALL_PLUG, (bx + 11.5, by + 6))
+    A, B, C, ux, vy = SMALL_BOLT_PLANE
+    X, Y = np.meshgrid(np.arange(25) + bx, np.arange(13) + by)
+    return m, bolt_tone(A + B * (X - ux) + C * (Y - vy))
+
+
 def battery(level=20, state=None):
     """an RGBA icon (13 x 25) for x 288, y 5: level of 20; state None, 'charging' (silver body, the bolt),
-    'charged' (full green, the bolt)"""
+    'charged' (full green, the plug: the charge done; the bolt means charging), 'filling' (charging at the
+    level: green to it whatever it is, the bolt over it)"""
     a = rgba(13, 25)
     for x in range(23):
         put(a, 0, x, FRAME_TOP[x]); put(a, 11, x, FRAME_BOT[x])
@@ -189,13 +213,8 @@ def battery(level=20, state=None):
             else:
                 c = EMPTY_T[i]
             put(a, 1 + i, 1 + x, c)
-    if state in ('charging', 'charged'):
-        bx, by = BATT_XY
-        pts = [(x - bx, y - by) for x, y in SMALL_BOLT]
-        m = poly_mask(25, 13, pts, k=8)
-        A, B, C, ux, vy = SMALL_BOLT_PLANE
-        X, Y = np.meshgrid(np.arange(25) + bx, np.arange(13) + by)
-        col = bolt_tone(A + B * (X - ux) + C * (Y - vy))
+    if state in ('charging', 'charged', 'filling'):
+        m, col = small_plug() if state == 'charged' else small_bolt()
         a[..., :3] = a[..., :3] * (1 - m[..., None]) + col * m[..., None]
         a[..., 3] = np.maximum(a[..., 3], m)
     return to_u8(a)
@@ -853,9 +872,15 @@ PLUG_DARK = [(107, 0.45), (110, 0.36), (114, 0.33), (118, 0.31), (122, 0.255), (
              (134, 0.12), (140, 0.10)]
 
 
-def plug(img):
-    bx0, by0, bw, bh = 128, 104, 66, 40
-    k = 8
+# the plug's middle in those terms, which plug_cover() scales it about
+PLUG_MID = (161.5, 123.75)
+
+
+def plug_cover(bx0, by0, bw, bh, scale=1.0, mid=PLUG_MID, k=8):
+    """the plug's cover (bh x bw, 0..1) of the box at bx0, by0: as Charged's at scale 1, else scale times
+    its size about mid, PLUG_MID's place"""
+    mx, my = mid
+    px, py = PLUG_MID
 
     def fillet(d, X, Y, cx, cy, dx, dy, r):
         """fill the concave corner at (cx, cy) between two edges, towards (dx, dy), with an arc of radius r"""
@@ -865,22 +890,28 @@ def plug(img):
         d.ellipse([X(ox - r), Y(oy - r), X(ox + r), Y(oy + r)], fill=0)
 
     def shape(d, k):
-        X = lambda x: (x - bx0) * k
-        Y = lambda y: (y - by0) * k
+        X = lambda x: ((x - px) * scale + mx - bx0) * k
+        Y = lambda y: ((y - py) * scale + my - by0) * k
+        R = lambda r: int(r * scale * k)
         d.ellipse([X(145), Y(106.75), X(179), Y(140.75)], fill=255)
         d.rectangle([X(175), 0, bw * k, bh * k], fill=0)             # the disc ends where the flat side is
-        d.rounded_rectangle([X(162), Y(106.75), X(175), Y(140.75)], radius=int(1.5 * k), fill=255)
-        d.rounded_rectangle([X(132.5), Y(120), X(150), Y(128)], radius=int(1.2 * k), fill=255)
-        d.rounded_rectangle([X(170), Y(115), X(190.5), Y(120)], radius=int(2.5 * k), fill=255)
-        d.rounded_rectangle([X(170), Y(130), X(190.5), Y(135)], radius=int(2.5 * k), fill=255)
+        d.rounded_rectangle([X(162), Y(106.75), X(175), Y(140.75)], radius=R(1.5), fill=255)
+        d.rounded_rectangle([X(132.5), Y(120), X(150), Y(128)], radius=R(1.2), fill=255)
+        d.rounded_rectangle([X(170), Y(115), X(190.5), Y(120)], radius=R(2.5), fill=255)
+        d.rounded_rectangle([X(170), Y(130), X(190.5), Y(135)], radius=R(2.5), fill=255)
         fillet(d, X, Y, 145.4, 120, -1, -1, 1.5)                    # the cord into the body
         fillet(d, X, Y, 145.5, 128, -1, 1, 1.5)
-        for py in (115, 130):                                         # the prongs out of the body
-            fillet(d, X, Y, 175, py, 1, -1, 1.0)
-            fillet(d, X, Y, 175, py + 5, 1, 1, 1.0)
+        for py_ in (115, 130):                                        # the prongs out of the body
+            fillet(d, X, Y, 175, py_, 1, -1, 1.0)
+            fillet(d, X, Y, 175, py_ + 5, 1, 1, 1.0)
     m = Image.new('L', (bw * k, bh * k), 0)
     shape(ImageDraw.Draw(m), k)
-    a = np.asarray(m, float).reshape(bh, k, bw, k).mean(axis=(1, 3)) / 255
+    return np.asarray(m, float).reshape(bh, k, bw, k).mean(axis=(1, 3)) / 255
+
+
+def plug(img):
+    bx0, by0, bw, bh = 128, 104, 66, 40
+    a = plug_cover(bx0, by0, bw, bh)
     rows = np.arange(bh) + by0 + 0.5
     f = np.interp(rows, [r for r, _ in PLUG_DARK], [v for _, v in PLUG_DARK])[:, None, None]
     under = img[by0:by0 + bh, bx0:bx0 + bw].astype(float)

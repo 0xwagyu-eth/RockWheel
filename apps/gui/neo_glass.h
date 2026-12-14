@@ -1,5 +1,5 @@
 /* Made by themes/tools/make_theme_glyphs.py from neo_icons.py's export
-   (manifest.json sha256 b80efa50ecb737d28d051ad728b2b5dc97a94e02a76e82f3001ab9841d3c4070):
+   (manifest.json sha256 e1434eb4dd18b84364a70fab99a913af352737b7885756d90d4b5b8ffad40316):
    made anew when that changes, not edited. Included by glass.c alone:
    each sign's mask in the format of an anti-aliased font's glyphs (4
    bits from 0 opaque to 15 clear, low nibble first, rows run on), its

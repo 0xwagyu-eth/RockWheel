@@ -166,9 +166,19 @@ static void handle_usb_events(struct viewport *title)
 /* The screen of a stock iPod in this mode. It's all drawn here and not by the
    theme, which has the screen split in two, and can't read its files by then. */
 static const char *ipod_usb_name = "iPod";
-static bool ipod_usb_charging;
+static int ipod_usb_battery;
 static bool ipod_usb_ejected;
 static struct viewport *ipod_usb_parent;
+
+/* the frame the USB screens' batteries show (usb_screen.h), the one drawn
+   in ipod_usb_battery */
+int ipod_battery_frame(void)
+{
+    if (!charging_state())
+        return 0;
+    const int level = battery_level();
+    return 1 + (level < 0 ? 0 : MIN(22 * MIN(level, 100) / 100, 20));
+}
 
 /* There's no ejecting in the simulator, which has no USB storage: the screen
    after it shows if RBSIM_USB_EJECTED is set, and the computer moves data
@@ -511,7 +521,7 @@ static void neo_usb_pct(struct screen *screen)
 static void neo_usb_draw(struct screen *screen)
 {
     /* the surfaces in the theme's tone, as on every screen */
-    ipod_usb_charging = charging_state();
+    ipod_usb_battery = ipod_battery_frame();
     screen->set_drawmode(DRMODE_SOLID);
     screen->set_foreground(ui_colour(UI_COLOUR_GROUND));
     screen->fillrect(0, 0, LCD_WIDTH, LCD_HEIGHT);
@@ -522,7 +532,7 @@ static void neo_usb_draw(struct screen *screen)
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(neo_usb_grey());
     lcd_alpha_bitmap_part(neo_usb_battery_alpha, 0,
-                          ipod_usb_charging ? 0 : NEO_USB_BATTERY_H, NEO_USB_BATTERY_W,
+                          ipod_usb_battery * NEO_USB_BATTERY_H, NEO_USB_BATTERY_W,
                           NEO_USB_BATTERY_X, NEO_USB_FOOT - NEO_USB_BATTERY_H,
                           NEO_USB_BATTERY_W, NEO_USB_BATTERY_H);
     glass_draw_connector(ipod_usb_ejected, 0, NEO_USB_SIGN_Y, LCD_WIDTH, NEO_USB_USB_H);
@@ -630,7 +640,7 @@ static void modern_usb_draw(struct screen *screen)
 {
     const bool dark = global_settings.dark_theme;
     const struct ui_theme_look *const look = ui_theme_look(dark);
-    ipod_usb_charging = charging_state();
+    ipod_usb_battery = ipod_battery_frame();
     modern_usb_chrome(screen, dark, look);
 
     /* the sign's three masks are of one canvas, each kept as its ink's box */
@@ -643,7 +653,7 @@ static void modern_usb_draw(struct screen *screen)
     /* the battery's charge in the green of a switch that is on */
     screen->set_foreground(look->colour[UI_COLOUR_SWITCH_ON]);
     lcd_alpha_bitmap_part(modern_usb_battery_charge_alpha, 0,
-                          ipod_usb_charging ? 0 : MODERN_USB_BATTERY_CHARGE_H,
+                          ipod_usb_battery * MODERN_USB_BATTERY_CHARGE_H,
                           MODERN_USB_BATTERY_CHARGE_W, MODERN_USB_BATTERY_X,
                           MODERN_USB_BATTERY_Y, MODERN_USB_BATTERY_CHARGE_W,
                           MODERN_USB_BATTERY_CHARGE_H);
@@ -734,10 +744,10 @@ static void dieter_usb_chrome(struct screen *screen, bool dark)
 static void dieter_usb_draw(struct screen *screen)
 {
     const bool dark = global_settings.dark_theme;
-    ipod_usb_charging = charging_state();
+    ipod_usb_battery = ipod_battery_frame();
     dieter_usb_chrome(screen, dark);
     lcd_alpha_bitmap_part(dieter_usb_battery_alpha, 0,
-                          ipod_usb_charging ? 0 : DIETER_GLYPH_H, DIETER_USB_BATTERY_W,
+                          ipod_usb_battery * DIETER_GLYPH_H, DIETER_USB_BATTERY_W,
                           DIETER_USB_BATTERY_X, DIETER_STATUS / 2 - DIETER_GLYPH_MID,
                           DIETER_USB_BATTERY_W, DIETER_GLYPH_H);
     /* the sign a little over the middle, the words under it */
@@ -889,8 +899,8 @@ static void classic5g_usb_pct(void)
    disconnect." */
 static void classic5g_usb_draw_screen(void)
 {
-    ipod_usb_charging = charging_state();
-    classic5g_usb_draw(classic5g_usb_name, FONT_UI, ipod_usb_charging,
+    ipod_usb_battery = ipod_battery_frame();
+    classic5g_usb_draw(classic5g_usb_name, FONT_UI, ipod_usb_battery,
                        ipod_usb_ejected,
                        str(ipod_usb_ejected ? LANG_USB_OK_TO_DISCONNECT
                                             : LANG_USB_DO_NOT_DISCONNECT),
@@ -950,7 +960,7 @@ static void ipod_usb_prepare(void)
    Disconnect" */
 static void classic_usb_draw_screen(void)
 {
-    classic_usb_fill = classic_usb_icon_fill(classic_usb_level());
+    classic_usb_fill = classic_usb_icon_look(classic_usb_level());
     classic_usb_pct_now();
     sync_shown = sync_arrows_now();
     classic_usb_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
@@ -965,9 +975,11 @@ static void classic_usb_draw_screen(void)
 /* The car's screen while iPhone Mode's table is made (root_menu.c's
    library_work_shown()), as each theme's USB screen is drawn: its status
    line and ground, the car in the sign's place, "Preparing Car Connection"
-   and a bar under it. The battery shows its level as Classic's USB screen
-   does, and no sign of charging: drawn once, the screen would keep such a
-   sign wrong if the cable went in or out under it. Classic's is
+   and a bar under it. The battery shows its level or, on the charger, as
+   the menus' bar has it, charging or charged, with Battery Percentage's
+   level beside it; the screen is drawn whole again as that changes under
+   it (sign_shown), the cable in or out, the charge done or the level
+   another. Classic's is
    classic_power.c's; Classic (5G)'s, where it has a USB screen of its own
    (classic5g_power()), takes that screen's title bar and ground
    (classic5g_power.c), the rest classic_power.c's, and elsewhere is
@@ -1022,6 +1034,26 @@ static int car_percent, car_bar_y;
    arrows (library_screen_turn()); or it is Classic (7G)'s after an eject
    (usb_charge_after_session_open()), its disc with the connector's arrow */
 static bool sign_library, sign_ejected;
+/* the car's, Updating Library's or Not Enough Space's screen as last
+   shown: its words, Not Enough Space's text (NULL for the others), step
+   and battery (sign_battery_now()), for it to be drawn whole again as its
+   battery shows otherwise, by car_screen_bar() and library_screen_turn()
+   as the work comes round and by no_space_screen_battery() as Not Enough
+   Space waits for a press; each only while it is the one shown last */
+struct sign_shown
+{
+    const char *text, *body;
+    int k, n, battery;
+};
+static struct sign_shown sign_shown;
+
+/* what the battery of those screens shows now: its picture, the level's
+   off the charger, on it its frame, and Battery Percentage's level */
+static int sign_battery_now(void)
+{
+    const int shown = charger_inserted() ? 101 + ipod_battery_frame() : classic_usb_level();
+    return shown * 128 + usb_pct_level() + 1;
+}
 
 /* Updating Library's count: its font, -1 on the car's screen, which has
    none; its line's top, the box its words took as last drawn, which is
@@ -1396,15 +1428,28 @@ static void modern_car_bar(void)
                 (CAR_CAPSULE_W * car_percent + 50) / 100, look->colour[UI_COLOUR_ACCENT]);
 }
 
-/* the USB screen's chrome, its battery filled to the level: the car's
-   screen's, Updating Library's and Not Enough Space's */
+/* the USB screen's chrome, its battery filled to the level, or on the
+   charger the USB screen's, charging or charged, as the menus' bar has it:
+   the car's screen's, Updating Library's and Not Enough Space's */
 static void modern_car_chrome(struct screen *screen, bool dark,
                               const struct ui_theme_look *look)
 {
     modern_usb_prepare();
     modern_usb_chrome(screen, dark, look);
+    if (charger_inserted())
+    {
+        screen->set_drawmode(DRMODE_FG);
+        screen->set_foreground(look->colour[UI_COLOUR_SWITCH_ON]);
+        lcd_alpha_bitmap_part(modern_usb_battery_charge_alpha, 0,
+                              ipod_battery_frame() * MODERN_USB_BATTERY_CHARGE_H,
+                              MODERN_USB_BATTERY_CHARGE_W, MODERN_USB_BATTERY_X,
+                              MODERN_USB_BATTERY_Y, MODERN_USB_BATTERY_CHARGE_W,
+                              MODERN_USB_BATTERY_CHARGE_H);
+        screen->set_drawmode(DRMODE_SOLID);
+        return;
+    }
     car_battery_fill(modern_usb_battery_charge_alpha, MODERN_USB_BATTERY_CHARGE_W,
-                     MODERN_USB_BATTERY_CHARGE_H, MODERN_USB_BATTERY_CHARGE_H, -1,
+                     MODERN_USB_BATTERY_CHARGE_H, 0, -1,
                      MODERN_USB_BATTERY_X, MODERN_USB_BATTERY_Y, classic_usb_level(), -1,
                      look->colour[UI_COLOUR_TEXT]);
 }
@@ -1472,18 +1517,23 @@ static void dieter_car_bar(void)
     }
 }
 
-/* the USB screen's chrome, its battery filled to the level: the car's
-   screen's, Updating Library's and Not Enough Space's */
+/* the USB screen's chrome, its battery filled to the level, or on the
+   charger the USB screen's, charging or charged, as the menus' bar has it:
+   the car's screen's, Updating Library's and Not Enough Space's */
 static void dieter_car_chrome(struct screen *screen, bool dark)
 {
     dieter_usb_prepare();
     dieter_usb_chrome(screen, dark);
     const int battery_y = DIETER_STATUS / 2 - DIETER_GLYPH_MID;
-    lcd_alpha_bitmap_part(dieter_usb_battery_alpha, 0, DIETER_GLYPH_H, DIETER_USB_BATTERY_W,
-                          DIETER_USB_BATTERY_X, battery_y, DIETER_USB_BATTERY_W, DIETER_GLYPH_H);
-    car_battery_fill(dieter_usb_battery_alpha, DIETER_USB_BATTERY_W, DIETER_GLYPH_H,
-                     DIETER_GLYPH_H, 0, DIETER_USB_BATTERY_X, battery_y, classic_usb_level(),
-                     dieter_usb_strip(dark), ui_colour(UI_COLOUR_TEXT));
+    const bool charger = charger_inserted();
+    lcd_alpha_bitmap_part(dieter_usb_battery_alpha, 0,
+                          charger ? ipod_battery_frame() * DIETER_GLYPH_H : 0,
+                          DIETER_USB_BATTERY_W, DIETER_USB_BATTERY_X, battery_y,
+                          DIETER_USB_BATTERY_W, DIETER_GLYPH_H);
+    if (!charger)
+        car_battery_fill(dieter_usb_battery_alpha, DIETER_USB_BATTERY_W, DIETER_GLYPH_H, 0,
+                         DIETER_GLYPH_H, DIETER_USB_BATTERY_X, battery_y, classic_usb_level(),
+                         dieter_usb_strip(dark), ui_colour(UI_COLOUR_TEXT));
 }
 
 static void dieter_car_draw(struct screen *screen, const struct car_words *words)
@@ -1535,8 +1585,9 @@ static void neo_car_bar(void)
 }
 
 /* the USB screen's ground and status line with the name, its battery
-   filled to the level: the car's screen's, Updating Library's and Not
-   Enough Space's */
+   filled to the level, or on the charger the USB screen's, charging or
+   charged, as the menus' bar has it: the car's screen's, Updating
+   Library's and Not Enough Space's */
 static void neo_car_chrome(struct screen *screen)
 {
     neo_usb_prepare();
@@ -1546,13 +1597,17 @@ static void neo_car_chrome(struct screen *screen)
     screen->set_foreground(ui_colour(UI_COLOUR_SEARCH_RULE));
     screen->hline(0, LCD_WIDTH - 1, NEO_USB_STATUS);
     const int battery_y = NEO_USB_FOOT - NEO_USB_BATTERY_H;
+    const bool charger = charger_inserted();
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(neo_usb_grey());
-    lcd_alpha_bitmap_part(neo_usb_battery_alpha, 0, NEO_USB_BATTERY_H, NEO_USB_BATTERY_W,
-                          NEO_USB_BATTERY_X, battery_y, NEO_USB_BATTERY_W, NEO_USB_BATTERY_H);
-    car_battery_fill(neo_usb_battery_alpha, NEO_USB_BATTERY_W, NEO_USB_BATTERY_H,
-                     NEO_USB_BATTERY_H, 0, NEO_USB_BATTERY_X, battery_y, classic_usb_level(),
-                     ui_colour(UI_COLOUR_GROUND), neo_usb_grey());
+    lcd_alpha_bitmap_part(neo_usb_battery_alpha, 0,
+                          charger ? ipod_battery_frame() * NEO_USB_BATTERY_H : 0,
+                          NEO_USB_BATTERY_W, NEO_USB_BATTERY_X, battery_y, NEO_USB_BATTERY_W,
+                          NEO_USB_BATTERY_H);
+    if (!charger)
+        car_battery_fill(neo_usb_battery_alpha, NEO_USB_BATTERY_W, NEO_USB_BATTERY_H, 0,
+                         NEO_USB_BATTERY_H, NEO_USB_BATTERY_X, battery_y, classic_usb_level(),
+                         ui_colour(UI_COLOUR_GROUND), neo_usb_grey());
     neo_usb_pct(screen);
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
@@ -1592,6 +1647,9 @@ static void sign_screen_show(const char *text, int percent, const char *count,
 {
     const int theme = global_settings.ui_theme;
     struct screen *screen = &screens[SCREEN_MAIN];
+    /* before the draw, which reads them again: one changed meanwhile draws it
+       again the next time round */
+    sign_shown = (struct sign_shown){ text, NULL, k, n, sign_battery_now() };
     /* the whole screen's, not aligned right in Arabic or Hebrew: its places
        are the same in every language */
     lcd_set_viewport(NULL);
@@ -1704,6 +1762,17 @@ static const char *library_words;
 static int library_k, library_n;
 static char library_count[64]; /* root_menu.c's shown_count's */
 
+/* the car's or Updating Library's screen whole again, its bar where it is,
+   if its battery shows otherwise now: true if so */
+static bool sign_screen_again(void)
+{
+    if (!sign_shown.text || sign_shown.body || sign_battery_now() == sign_shown.battery)
+        return false;
+    sign_screen_show(sign_shown.text, car_percent, sign_library ? library_count : NULL,
+                     sign_shown.k, sign_shown.n);
+    return true;
+}
+
 void library_screen_show(const char *words, const char *count, int percent,
                          int k, int n)
 {
@@ -1743,16 +1812,20 @@ void library_screen_bar(int percent)
 void library_screen_turn(void)
 {
     const int theme = global_settings.ui_theme;
-    if (!sign_library || theme == UI_THEME_MODERN || theme == UI_THEME_DIETER
-        || theme == UI_THEME_NEO)
+    if (!sign_library)
         return;
-    const int arrows = sync_arrows_turn();
-    if (arrows == sync_shown)
-        return;
-    sync_shown = arrows;
     /* the caller's viewport kept: a poll comes from the middle of its work */
     struct viewport *const last_vp = lcd_set_viewport(NULL);
-    classic_usb_disc_redraw(arrows);
+    if (!sign_screen_again() && theme != UI_THEME_MODERN && theme != UI_THEME_DIETER
+        && theme != UI_THEME_NEO)
+    {
+        const int arrows = sync_arrows_turn();
+        if (arrows != sync_shown)
+        {
+            sync_shown = arrows;
+            classic_usb_disc_redraw(arrows);
+        }
+    }
     lcd_set_viewport(last_vp);
 }
 
@@ -1783,9 +1856,11 @@ void library_screen_count(const char *count)
 void car_screen_bar(int percent)
 {
     percent = MIN(MAX(percent, 0), 100);
-    if (percent == car_percent)
-        return;
+    const int was = car_percent;
     car_percent = percent;
+    /* the whole screen with it, if its battery shows otherwise */
+    if (sign_screen_again() || percent == was)
+        return;
     lcd_set_viewport(NULL);
     const int theme = global_settings.ui_theme;
     if (theme == UI_THEME_MODERN || theme == UI_THEME_NEO)
@@ -1819,8 +1894,9 @@ void car_screen_bar(int percent)
    in the words' place and the text under it in the subline font, Classic's
    in its USB screen's line under the bold one. The text's lines, at most
    NO_SPACE_LINES, are as even as their number lets them be; the block is
-   raised where they would reach the screen's foot. Drawn once while a press
-   is waited for: the battery shows its level, as on the car's screen */
+   raised where they would reach the screen's foot. Drawn while a press is
+   waited for, and again as its battery shows otherwise, as the car's
+   screen (no_space_screen_battery()) */
 #define NO_SPACE_LINES 4
 #ifdef UI_220X176
 #define NO_SPACE_ROOM (LCD_WIDTH - 2 * 10)
@@ -1987,6 +2063,7 @@ void no_space_screen_show(const char *title, const char *text)
     const int theme = global_settings.ui_theme;
     struct screen *screen = &screens[SCREEN_MAIN];
     sign_library = false;
+    sign_shown = (struct sign_shown){ title, text, 0, 0, sign_battery_now() };
     /* the whole screen's, as the car's */
     lcd_set_viewport(NULL);
 #if LCD_DEPTH > 1
@@ -2035,6 +2112,12 @@ void no_space_screen_show(const char *title, const char *text)
     screen->update();
 }
 
+void no_space_screen_battery(void)
+{
+    if (sign_shown.body && sign_battery_now() != sign_shown.battery)
+        no_space_screen_show(sign_shown.text, sign_shown.body);
+}
+
 static void ipod_usb_draw(struct screen *screen, struct viewport *parent)
 {
     struct viewport *last_vp = screen->set_viewport(parent);
@@ -2071,12 +2154,12 @@ static void ipod_usb_update(void)
     struct viewport *last_vp = screen->set_viewport(ipod_usb_parent);
     if (!theme_usb_look() && !classic5g_power())
     {
-        /* the bar's battery alone, as its level shows another column, or
-           Battery Percentage another level */
-        if (classic_usb_icon_fill(classic_usb_level()) != classic_usb_fill
+        /* the bar's battery alone, as its level shows another column or
+           the charger another frame, or Battery Percentage another level */
+        if (classic_usb_icon_look(classic_usb_level()) != classic_usb_fill
             || usb_pct_level() != usb_pct_drawn)
         {
-            classic_usb_fill = classic_usb_icon_fill(classic_usb_level());
+            classic_usb_fill = classic_usb_icon_look(classic_usb_level());
             classic_usb_pct_now();
             classic_usb_icon_redraw(classic_usb_level());
         }
@@ -2088,11 +2171,11 @@ static void ipod_usb_update(void)
             classic_usb_disc_redraw(arrows);
         }
     }
-    else if (charging_state() != ipod_usb_charging || usb_pct_level() != usb_pct_drawn)
+    else if (ipod_battery_frame() != ipod_usb_battery || usb_pct_level() != usb_pct_drawn)
     {
         /* all of it, a few fills, without the backlight coming on, as the
-           battery charges or stops or Battery Percentage shows another
-           level */
+           battery charges to another of its frames or stops or Battery
+           Percentage shows another level */
         if (classic5g_power())
         {
             classic5g_usb_draw_screen();
@@ -2823,9 +2906,11 @@ static void usb_screen_draw_next(void)
     if (classic7g_power())
     {
         const bool library = sign_library, ejected = sign_ejected;
+        const struct sign_shown shown = sign_shown;
         eject_sign_draw(0);
         sign_library = library;
         sign_ejected = ejected;
+        sign_shown = shown;
     }
     else
     {

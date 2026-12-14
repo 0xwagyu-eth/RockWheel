@@ -281,12 +281,13 @@ BOLT = [(0.0, 0.35), (0.346, 0.35), (0.453, 0.0), (1.0, 0.50), (1.0, 0.65), (0.6
         (0.0, 0.50)]
 
 
-def battery_mark(h=STATUS_H, level=1.0, charging=False, cut=False):
+def battery_mark(h=STATUS_H, level=1.0, charging=False):
     """the battery outlined, 1 px clear inside, the charge to the level, the
-    terminal 1.5 px by 0.4 of the height. charging: the bolt in it, and no
-    charge; cut: the whole charge with the bolt cut out of it, 1 px clear
-    round it (the second frame of charging, and charged, as the firmware
-    shows them in turn)"""
+    terminal 1.5 px by 0.4 of the height; at 1, charged too, whole without
+    the bolt, which means charging. charging: the charge to the level with
+    the bolt cut out of it, 1 px clear round it, and the rest of the bolt,
+    past the charge, in the ink: at level 0 the bolt alone, at 1 the whole
+    charge with the bolt cut out of it"""
     w = 24
     bw = w - 2
     g = Grid(w, h)
@@ -300,10 +301,12 @@ def battery_mark(h=STATUS_H, level=1.0, charging=False, cut=False):
     x0, y0 = (bw - bwid) / 2, (h - bhgt) / 2
     bolt = sd_poly(X, Y, [(x0 + px * bwid, y0 + py * bhgt) for px, py in BOLT])
     if charging:
-        d = np.minimum(d, bolt - 0.2)
-    elif cut:
-        charge = sd_box(X, Y, 2, 2, bw - 2, h - 2, max(0.6, r - 1.9))
-        d = np.minimum(d, np.maximum(charge, -(bolt - 0.2 - 1.0)))
+        if level > 0:
+            charge = sd_box(X, Y, 2, 2, 2 + (bw - 4) * level, h - 2, max(0.6, r - 1.9))
+            d = np.minimum(d, np.maximum(charge, -(bolt - 0.2 - 1.0)))
+            d = np.minimum(d, np.maximum(bolt - 0.2, -charge))
+        else:
+            d = np.minimum(d, bolt - 0.2)
     elif level > 0:
         d = np.minimum(d, sd_box(X, Y, 2, 2, 2 + (bw - 4) * level, h - 2, max(0.6, r - 1.9)))
     return mask(g, d)
@@ -901,10 +904,13 @@ def main():
         "status line, left of the battery")
     put("Hold", placed(lock(), cell, STATUS_H, cell - lock().shape[1]), 1, (), "status line, for play")
     put("Night", moon(), 1, (), "status line, left of play")
-    full = battery_mark(cut=True)
-    put("Battery", np.vstack([battery_mark(charging=True), full, full]
-                             + [battery_mark(level=n / 20) for n in range(21)]), 24,
-        old["Battery"]["frame_names"], "status line, right")
+    # charged (whole, no bolt), the level of twenty, and charging at the
+    # level, its last full with the bolt till the charge is done
+    put("Battery", np.vstack([battery_mark()]
+                             + [battery_mark(level=n / 20) for n in range(21)]
+                             + [battery_mark(level=n / 20, charging=True) for n in range(21)]),
+        43, ["charged"] + ["level %d/20" % n for n in range(21)]
+        + ["charging %d/20" % n for n in range(21)], "status line, right")
     # Now Playing's modes
     put("Repeat", np.vstack([repeat(), repeat_one(), repeat_shuffle(), a_b()]), 4,
         old["Repeat"]["frame_names"], "Now Playing, under the status line's right end")

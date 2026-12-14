@@ -60,11 +60,12 @@ LIST = ("Chevron", "Speaker", "Catalogue Marks", "Smart Gear", "Playlist Marks",
 # its width in Dieter, as Neo's was; and "Smart Gear" (smart_gear() below)
 NEO_CATALOGUE_W = 12
 # what the screen shown over USB draws (apps/gui/neo_usb_glyphs.h): of the
-# status line's battery the frames charging and charged. Its signs are the
+# status line's battery the frames charged and charging at its levels of
+# twenty (neo_icons.py's order). Its signs are the
 # large ones (neo_glass.h), each in the middle of the place of Neo's first ones, whose
 # size alone is written (USB_PLACE): "USB" and "USB Check" are no longer
 # drawn
-USB = (("Battery", (0, 2)),)
+USB = (("Battery", (0,) + tuple(range(22, 43))),)
 USB_PLACE = "USB"
 # what the skins show: name -> the role of its colour, GLASS for a large
 # sign's picture (%xG). The status line's marks are the clock's grey (owner,

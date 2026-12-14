@@ -28,7 +28,7 @@
    and Classic (5G) too, and Classic's has that bar.
 
    All of it is drawn here into the frame buffer from classic_charge_art.h
-   (themes/tools/make_classic_charge.py) but the bolt and the plug, its only
+   (themes/tools/make_classic_charge.py) but the bolts and the plug, its only
    masks: nothing is allocated, as these screens show while music plays,
    and the art reads nothing from the disk. Their text may read a glyph
    missing from a font's cache, but for the USB session, whose callers read
@@ -54,6 +54,8 @@
 #include "usb_screen.h"
 #include "volume_limit.h"
 #include "classic_power.h"
+#include "classic5g_power.h"
+#include "power.h"
 #include "classic_charge_art.h"
 #include "fixedpoint.h"
 #include <stdio.h>
@@ -887,15 +889,45 @@ void classic_usb_pct(int level, int font)
         snprintf(pct_text, sizeof(pct_text), "%d%%", MIN(level, 100));
 }
 
-/* the bar's light battery: its outline, its terminal, the level */
+/* the bar's light battery: its outline, its terminal, the level; on the
+   charger as the menus' bar has it (ipod_battery_frame()): charging, its
+   inside to the level's step of twenty with the bolt cut out of it and,
+   past it, the bolt, as Classic (7G)'s Settings bar's battery, the last
+   step full with the bolt till the charge is done; charged, full */
+#define ICON_IN_W   (CC_ICON_W - 4)
+#define ICON_IN_H   (CC_ICON_H - 4)
+#define ICON_STEPS  20
+
 int classic_usb_icon_left(void)
 {
     return CC_ICON_X;
 }
 
-int classic_usb_icon_fill(int level)
+/* the columns the level fills off the charger */
+static int icon_fill(int level)
 {
-    return MAX(1, ((CC_ICON_W - 4) * clamp(level, 0, 100) + 50) / 100);
+    return MAX(1, (ICON_IN_W * clamp(level, 0, 100) + 50) / 100);
+}
+
+int classic_usb_icon_look(int level)
+{
+    return charger_inserted() ? ICON_IN_W + 1 + ipod_battery_frame() : icon_fill(level);
+}
+
+static void icon_charging(int step)
+{
+    const int cols = MIN(step, ICON_STEPS) * ICON_IN_W / ICON_STEPS;
+    const struct col ink = rgb(CC_ICON_FILL);
+    for (int y = 0; y < ICON_IN_H; y++)
+    {
+        for (int x = 0; x < ICON_IN_W; x++)
+        {
+            const int i = y * ICON_IN_W + x;
+            const unsigned char *m = x < cols ? cc_icon_charge_alpha : cc_icon_bolt_alpha;
+            const int a = 15 - ((m[i >> 1] >> ((i & 1) << 2)) & 15);
+            blend(CC_ICON_X + 2 + x, CC_ICON_Y + 2 + y, ink, a * 4096 / 15);
+        }
+    }
 }
 
 /* and the percentage left of it, if any */
@@ -908,8 +940,12 @@ static void icon(int level)
     fill(CC_ICON_X + CC_ICON_W - 1, CC_ICON_Y, 1, CC_ICON_H, line);
     fill(CC_ICON_X + CC_ICON_W, CC_ICON_Y + (CC_ICON_H - CC_ICON_TH) / 2, CC_ICON_TW,
          CC_ICON_TH, line);
-    fill(CC_ICON_X + 2, CC_ICON_Y + 2, classic_usb_icon_fill(level), CC_ICON_H - 4,
-         rgb(CC_ICON_FILL));
+    const int frame = charger_inserted() ? ipod_battery_frame() : -1;
+    if (frame > 0)
+        icon_charging(frame - 1);
+    else
+        fill(CC_ICON_X + 2, CC_ICON_Y + 2, frame == 0 ? ICON_IN_W : icon_fill(level), ICON_IN_H,
+             rgb(CC_ICON_FILL));
     if (pct_text[0])
     {
         int width;
@@ -995,7 +1031,8 @@ void classic_usb_icon_redraw(int level)
    screen with the car on the disc and a bar under the words; Classic
    (5G)'s on its USB screen's title bar and ground, in its look's
    (classic5g_power.c's classic5g_car_frame()), the battery at its level in
-   that bar, the same disc and car, the theme's bar (theme_bar_draw()). The
+   that bar, or on the charger as the menus' bar has it (c5g_battery()),
+   the same disc and car, the theme's bar (theme_bar_draw()). The
    car's masks and Classic (5G)'s numbers are themes/tools/make_car_signs.py's
    (they still hold its old bar's, unused now).
    Updating Library's screens (usb_screen.c's library_screen_show()) are
@@ -1268,9 +1305,15 @@ static void put_rgb(int x, int y, unsigned long v)
 }
 
 /* its battery at the level, 0..100, as its skin's frame for it, in the
-   look's greys */
+   look's greys; on the charger, charging or charged, the skins' frame of
+   that, classic5g_power.c's */
 static void c5g_battery(int level)
 {
+    if (charger_inserted())
+    {
+        classic5g_bar_battery_charging(ipod_battery_frame());
+        return;
+    }
     const struct c5g_look *const l = c5g_look;
     const int X = C5G_BATT_X, Y = C5G_BATT_Y;
     const int frame = level < 0 ? 0 : MIN(20, 22 * MIN(level, 100) / 100);

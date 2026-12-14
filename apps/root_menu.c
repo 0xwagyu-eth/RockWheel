@@ -3060,7 +3060,15 @@ static void library_no_space_show(void)
     }
     while (true)
     {
+#ifdef USB_IPOD_IDENTITY
+        /* its battery drawn again as it shows otherwise: the charger in or
+           out (SYS_CHARGER_*), and each second, as the charge starts or ends
+           a moment after and the level moves */
+        const long button = button_get_w_tmo(HZ);
+        no_space_screen_battery();
+#else
         const long button = button_get(true);
+#endif
         if (library_holds(button))
         {
             held_event = button;

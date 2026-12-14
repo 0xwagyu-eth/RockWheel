@@ -33,12 +33,15 @@
 bool classic5g_power(void);
 
 /* The USB screen: the title bar with name in its middle, fitted by the
-   caller to CLASSIC5G_TITLE_ROOM, and the battery charging or charged; the
-   sign while the computer has the disk, the check mark once ejected; words
-   under it */
+   caller to CLASSIC5G_TITLE_ROOM, and the battery on the charger as the
+   skins' frame battery (usb_screen.h's ipod_battery_frame()), charged or
+   charging at its level; the sign while the computer has the disk, the
+   check mark once ejected; words under it */
 #define CLASSIC5G_TITLE_ROOM 232
-void classic5g_usb_draw(const char *name, int name_font, bool charging,
+void classic5g_usb_draw(const char *name, int name_font, int battery,
                         bool ejected, const char *words, int words_font);
+/* that battery over the title bar drawn last (classic5g_car_frame()'s) */
+void classic5g_bar_battery_charging(int battery);
 /* With Battery Percentage (Settings > Battery): the title's room as the
    skins' is with the level at 100 % (make_classic5g_theme.py title_vp()),
    and the level (-1 not known: none) in font left of the bar's battery,
@@ -50,8 +53,8 @@ void classic5g_bar_pct(int level, int font);
 /* The car's screen's frame (usb_screen.c's car_screen_show()): the USB
    screen's title bar with name in its middle, fitted by the caller to
    CLASSIC5G_TITLE_ROOM, and its ground; no battery in the bar, which
-   the car's screen draws at its level (classic_power.c's
-   classic5g_car_draw()) */
+   the car's screen draws (classic_power.c's classic5g_car_draw()): at its
+   level, or on the charger as the menus' bar has it */
 void classic5g_car_frame(const char *name, int name_font);
 
 /* The charging screen: the title bar with title alone, the big battery

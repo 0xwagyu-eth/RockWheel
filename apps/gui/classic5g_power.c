@@ -51,11 +51,15 @@
 #include "status.h"
 #include "string-extra.h"
 #include "skin_engine/skin_display.h"
+#include "usb_screen.h"
 #include "classic5g_power_art.h"
 #ifdef UI_CLASSIC_7G
 #include "language.h"
 #include "classic7g_bar_art.h"
 #include "classic7g_settings_art.h"
+extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
+                                  int src_y, int stride, int x, int y,
+                                  int width, int height);
 #endif
 
 /* 1.3's title bar: rows 0-22 its gradient (bar()), row 23 its line; the
@@ -230,6 +234,8 @@ static void fit(char *fitted, size_t size, const char *s, int font, int room)
         skin_fit_with_ellipsis(fitted, strlen(fitted), size, font, room);
 }
 
+static void bar_charging(int frame);
+
 /* in the title bar, the capitals' foot on TITLE_CAPS_FOOT */
 static void title(const char *s, int font)
 {
@@ -243,12 +249,12 @@ static void words(const char *s, int font)
         text_centred(s, font, WORDS_CAPS_FOOT + 1 - font_get(font)->ascent);
 }
 
-void classic5g_usb_draw(const char *name, int name_font, bool charging,
+void classic5g_usb_draw(const char *name, int name_font, int battery,
                         bool ejected, const char *s, int words_font)
 {
     look_now();
     bar();
-    draw_runs(charging ? look->bar_charging : look->bar_charged);
+    bar_charging(battery);
     title(name, name_font);
     ground();
     draw_runs(ejected ? look->check : look->sign);
@@ -294,9 +300,9 @@ void classic5g_charge_draw(const char *s, int title_font, bool charging,
 }
 
 /* What the skin's bar shows (Classic-5G.sbs): with the charger in, the
-   battery charging or charged; else the level of its 23 frames' 21 (%bl:
-   the first for an unknown level, the last two of 100 % alike), in columns
-   of the battery; and play or pause, nothing when stopped (%mp) */
+   battery charged or charging at its level; else the level of its frames'
+   21 (%bl: the first for an unknown level, the last two of 100 % alike), in
+   columns of the battery; and play or pause, nothing when stopped (%mp) */
 #define BAR_PLAYING     1
 #define BAR_PAUSED      2
 #define BAR_CHARGING    (1 << 2)
@@ -317,7 +323,9 @@ int classic5g_title_bar_state(void)
         state = BAR_PLAYING;
 #if CONFIG_CHARGING
     if (charger_input_state == CHARGER)
-        return state | (charging_state() ? BAR_CHARGING : BAR_CHARGED);
+        return state | (charging_state()
+                        ? BAR_CHARGING | (ipod_battery_frame() << BAR_LEVEL_SHIFT)
+                        : BAR_CHARGED);
 #endif
     const int level = battery_level();
     if (level > 0)
@@ -327,12 +335,12 @@ int classic5g_title_bar_state(void)
 }
 
 /* the battery's level in its columns: all of them full, in the ends'
-   green at the ends; red at 2 and less */
-static void bar_battery(int level)
+   green at the ends; red at 2 and less but charging */
+static void bar_battery(int level, bool charging)
 {
     const int cols = level >= BAR_LEVELS ? BAR_LEVELS + 1 : level;
-    const unsigned short *tone = level <= 2 ? CLASSIC5G_BATTERY_RED
-                                            : CLASSIC5G_BATTERY_GREEN;
+    const unsigned short *tone = level <= 2 && !charging ? CLASSIC5G_BATTERY_RED
+                                                         : CLASSIC5G_BATTERY_GREEN;
     for (int row = 0; row < 10; row++)
     {
         fb_data *p = FBADDR(CLASSIC5G_BATTERY_X, CLASSIC5G_BATTERY_Y + row);
@@ -345,6 +353,51 @@ static void bar_battery(int level)
             p[x] = FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
         }
     }
+}
+
+/* runs' pixels in the columns from x0 up to x1 alone */
+static void draw_runs_in(const unsigned short *w, int x0, int x1)
+{
+    while (w[0] != CLASSIC5G_RUN_END)
+    {
+        const int n = w[2] & ~CLASSIC5G_RUN_REPEAT;
+        const bool repeat = w[2] & CLASSIC5G_RUN_REPEAT;
+        fb_data *p = FBADDR(0, w[1]);
+        for (int i = 0; i < n; i++)
+        {
+            const int x = w[0] + i;
+            const unsigned short c = w[3 + (repeat ? 0 : i)];
+            if (x >= x0 && x < x1)
+                p[x] = FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
+        }
+        w += repeat ? 4 : 3 + n;
+    }
+}
+
+/* the bar's battery on the charger, the skins' frame (usb_screen.h's
+   ipod_battery_frame()) over the bar: 0 charged, full with the plug; 1 + n
+   charging at level n of twenty, green to it (all its columns at 20), the
+   bolt over it, on the charge as on a full one and past it as on the empty
+   battery */
+static void bar_charging(int frame)
+{
+    if (frame <= 0)
+    {
+        draw_runs(look->bar_charged);
+        return;
+    }
+    const int level = MIN(frame - 1, BAR_LEVELS);
+    const int cols = level >= BAR_LEVELS ? BAR_LEVELS + 1 : level;
+    draw_runs(look->bar_battery);
+    bar_battery(level, true);
+    draw_runs_in(look->bar_bolt_charge, 0, CLASSIC5G_BATTERY_X + cols);
+    draw_runs_in(look->bar_bolt_empty, CLASSIC5G_BATTERY_X + cols, LCD_WIDTH);
+}
+
+void classic5g_bar_battery_charging(int frame)
+{
+    look_now();
+    bar_charging(frame);
 }
 
 #ifdef UI_CLASSIC_7G
@@ -371,23 +424,30 @@ static void title_bar_7g(const char *s, int font, int state)
         for (int x = 0; x < LCD_WIDTH; x++)
             p[x] = four[x & 3];
     }
-    if (state & BAR_CHARGING)
-        draw_runs(look->charging);
-    else if (state & BAR_CHARGED)
+    /* charging, the frame of ipod_battery_frame(): the level's step 1
+       under it, the bolt over its columns; 0, charged, as charged */
+    const bool charging = state & BAR_CHARGING;
+    if (state & BAR_CHARGED || (charging && !(state >> BAR_LEVEL_SHIFT)))
         draw_runs(look->charged);
     else
     {
-        const int level = state >> BAR_LEVEL_SHIFT;
+        const int level = (state >> BAR_LEVEL_SHIFT) - (charging ? 1 : 0);
         const int fill = classic7g_battery_fill[level];
-        const unsigned short *tone = level <= 2 ? look->red : look->green;
+        const unsigned short *tone = level <= 2 && !charging ? look->red : look->green;
         draw_runs(look->battery);
         for (int row = 0; row < 10; row++)
         {
             fb_data *p = FBADDR(CLASSIC7G_BATTERY_X, CLASSIC7G_BATTERY_Y + row);
             for (int x = 0; x < CLASSIC7G_BATTERY_COLS; x++)
-                p[x] = rgb565(x < fill ? tone[row]
-                              : x == fill ? look->end[row]
+            {
+                const int kind = x < fill ? 0 : x == fill ? 1 : 2;
+                const int b = x - CLASSIC7G_BOLT_X;
+                p[x] = rgb565(charging && b >= 0 && b < CLASSIC7G_BOLT_COLS
+                              ? look->bolt[kind][row][b]
+                              : kind == 0 ? tone[row]
+                              : kind == 1 ? look->end[row]
                               : look->empty[row]);
+            }
         }
     }
     if (state & BAR_PLAYING)
@@ -428,7 +488,9 @@ static void title_bar_7g(const char *s, int font, int state)
 /* The dark bar of Classic (7G)'s screens of Settings as stock 2.0.5's: its
    rows; the play glyph or pause from x 272 and the battery from x 290 in
    the title's grey over rows 5-15, the battery's inside to its level as
-   the skin's 20 steps, full on the charger; the title in the middle, its
+   the skin's 20 steps, full charged; charging, to the level with the bolt
+   cut out of it and, past it, the bolt, as the radio's screen's battery
+   (classic7g_bar_art.h); the title in the middle, its
    capitals' foot on row 14, fitted between the glyphs */
 #define SETTINGS_GLYPH_X   272
 #define SETTINGS_BATTERY_X 290
@@ -518,8 +580,23 @@ void classic7g_bar_glyphs(void)
     lcd_hline(bx + 22, bx + 23, top + 3);
     lcd_vline(bx + 23, top + 4, top + rows - 5);
     lcd_hline(bx + 22, bx + 23, top + rows - 4);
-    const int level = state & (BAR_CHARGING | BAR_CHARGED) ? BAR_LEVELS
-                      : state >> BAR_LEVEL_SHIFT;
+    const int frame = state >> BAR_LEVEL_SHIFT;
+    if (state & BAR_CHARGING && frame > 0)
+    {
+        /* the level's step 1 under the frame (ipod_battery_frame()) */
+        const int cols = (frame - 1) * CLASSIC7G_SETTINGS_BOLT_W / BAR_LEVELS;
+        const int w = CLASSIC7G_SETTINGS_BOLT_W, h = CLASSIC7G_SETTINGS_BOLT_H;
+        lcd_set_drawmode(DRMODE_FG);
+        if (cols > 0)
+            lcd_alpha_bitmap_part(classic7g_settings_charge_alpha, 0, 0, w, bx + 2, top + 2,
+                                  cols, h);
+        if (cols < w)
+            lcd_alpha_bitmap_part(classic7g_settings_bolt_alpha, cols, 0, w, bx + 2 + cols,
+                                  top + 2, w - cols, h);
+        lcd_set_drawmode(DRMODE_SOLID);
+        return;
+    }
+    const int level = state & (BAR_CHARGING | BAR_CHARGED) ? BAR_LEVELS : frame;
     if (level > 0)
         lcd_fillrect(bx + 2, top + 2, level * 18 / BAR_LEVELS, rows - 4);
 }
@@ -669,13 +746,13 @@ void classic5g_title_bar(const char *s, int font)
     look = &classic5g_looks[bar_dark ? 1 : 0];
     bar();
     if (state & BAR_CHARGING)
-        draw_runs(look->bar_charging);
+        bar_charging(state >> BAR_LEVEL_SHIFT);
     else if (state & BAR_CHARGED)
         draw_runs(look->bar_charged);
     else
     {
         draw_runs(look->bar_battery);
-        bar_battery(state >> BAR_LEVEL_SHIFT);
+        bar_battery(state >> BAR_LEVEL_SHIFT, false);
     }
     if (state & BAR_PLAYING)
         draw_runs(look->bar_play);

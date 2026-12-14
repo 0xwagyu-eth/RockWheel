@@ -262,11 +262,12 @@ def place_tile(img, folder):
     img[ny:ny + n, nx:nx + n] = levels * (255.0 / np.array([31, 63, 31]))
 
 
-# the battery's frames: charging (twice, as Classic's), charged, then its levels 0 to 20
-BATTERY_FRAMES = [A.battery(22, charging=True)] * 2 + [A.battery(22)] + \
-    [A.battery(round(22 * i / 20), red=i <= 2) for i in range(21)]
-# each frame's kind for the dark look (make_dark_theme.py battery_pixel()): charging's green with the bolt
-BATTERY_KINDS = ['bolt'] * 2 + ['level'] * 22
+# the battery's frames: charged, its levels 0 to 20, then charging at the levels: green to the level
+# whatever it is, the bolt over it, the last full with the bolt till the charge is done
+BATTERY_FILLS = [round(22 * i / 20) for i in range(21)]
+# each frame's kind for the dark look (make_dark_theme.py battery_pixel()); charging at a level is made by
+# charging_frame()
+BATTERY_KINDS = ['level'] * 22 + [('charging', f) for f in BATTERY_FILLS]
 
 
 def battery_part(x, y):
@@ -275,9 +276,51 @@ def battery_part(x, y):
     return 'inside' if 1 <= x <= 22 and 1 <= y <= 10 else 'line' if y == 12 else 'rim'
 
 
+def charging_inside(dark):
+    """charging's bolt over battery()'s inside (10 x 22) by what each column has under it, every column
+    alike: 'charge', 'end' (the column ending it) and 'empty'. The light look's as battery(charging=True)
+    draws it; the dark look's on the charge so too, elsewhere its level's dark inside (dark_battery())
+    under a light bolt (battery_pixel()'s for a silver body's) in a dark halo, as the light look's is dark
+    in a light one. A frame charging at a level is these by its columns (charging_frame()), here and in
+    Cover Flow's bar"""
+    full, empty = A.battery(22), A.battery(0)
+    unders = {'charge': full[1:11, 1:23, :3], 'end': np.repeat(empty[1:11, 1:2, :3], 22, 1),
+              'empty': np.repeat(empty[1:11, 2:3, :3], 22, 1)}
+    if not dark:
+        return {kind: A.bolt_over(under) for kind, under in unders.items()}
+    halo, bolt = A.bolt_masks()
+    ink = np.array(MD.battery_pixel(A.BOLT_INK, 'inside', 'silver'), float)
+    out = {'charge': A.bolt_over(unders['charge'])}
+    for kind in ('end', 'empty'):
+        under = np.array([[MD.battery_pixel(tuple(int(v) for v in p), 'inside', 'level') for p in row]
+                          for row in unders[kind]], float)
+        p = under * (1 - halo[..., None] * A.HALO)
+        out[kind] = np.clip(p * (1 - bolt[..., None]) + ink * bolt[..., None], 0, 255).round().astype(np.uint8)
+    return out
+
+
+def charging_frame(fill, dark):
+    """the battery charging at fill, green to it, in the look: the level's battery with the inside's columns
+    charging_inside()'s by what is under each"""
+    out = dark_battery(A.battery(fill), 'level') if dark else A.battery(fill)
+    inside = charging_inside(dark)
+    for x in range(22):
+        kind = 'charge' if x < fill else 'end' if x == fill else 'empty'
+        out[1:11, 1 + x, :3] = inside[kind][:, x]
+    return out
+
+
+BATTERY_FRAMES = [A.battery(22)] + [A.battery(f, red=i <= 2) for i, f in enumerate(BATTERY_FILLS)] + \
+    [charging_frame(f, False) for f in BATTERY_FILLS]
+assert all((charging_frame(f, False) == A.battery(f, charging=True)).all() for f in BATTERY_FILLS)
+
+
 def dark_battery(a, kind):
     """a battery of classic7g_art.py battery() in the dark look, a dark body: its colours by battery_pixel()
-    at their places, its alpha kept, what is transparent staying so"""
+    at their places, its alpha kept, what is transparent staying so; kind ('charging', fill), charging at
+    fill, by charging_frame()"""
+    if not isinstance(kind, str):
+        return charging_frame(kind[1], True)
     out = a.copy()
     for y in range(a.shape[0]):
         for x in range(a.shape[1]):
@@ -521,8 +564,18 @@ def bmp_size(name):
 
 
 # --- the title bar -------------------------------------------------------------------
-BATTERY = '%?bp<%?bc<%t(1.0)%xd(Ba);%t(1.0)%xd(Bb)|%xd(Bc)>|%?bl<' + \
-    '|'.join(['%xd(Bd)'] + ['%%xd(B%s)' % chr(ord('d') + i) for i in range(21)] + ['%xd(Bx)'] * 2) + '>>'
+def battery_choice():
+    """charged once the charge is done; else its level of twenty, on the charger charging at it, the last
+    full with the bolt (BATTERY_FRAMES' order); unknown, as at 0"""
+    f = ['%%xd(B%s)' % (chr(ord('a') + i) if i < 26 else chr(ord('A') + i - 26)) for i in range(43)]
+    assert len(f) == len(BATTERY_FRAMES)
+    charged, levels, charging = f[0], f[1:22], f[22:]
+    return '%%?bp<%%?bc<%%?bl<%s>|%s>|%%?bl<%s>>' % (
+        '|'.join([charging[0]] + charging + [charging[-1]] * 2), charged,
+        '|'.join([levels[0]] + levels + [levels[-1]] * 2))
+
+
+BATTERY = battery_choice()
 PLAYING = '%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>'
 LEVEL_W = 34                # Battery Percentage's room, "100%" and a little
 HOLD_GAP = (6, 4)           # Hold's lock so far left of the play glyph's box, as stock's, or of Night Mode's moon
@@ -607,7 +660,7 @@ def bar_lines(x1, s, title, fonts=(2, 3)):
 
 # a picture's label is a letter or 3 characters or more: %xd(ab) is b's frame of a. The play glyph in
 # Classic's Colour (%xA), as Classic's
-BAR_PICTURES = ['%xl(B,Status Battery.bmp,0,0,24)', '%xK(B)',
+BAR_PICTURES = ['%%xl(B,Status Battery.bmp,0,0,%d)' % len(BATTERY_FRAMES), '%xK(B)',
                 '%xl(P,Status Playing.bmp,0,0,2)', '%xA(P)',
                 '%xl(h,Status Hold.bmp,0,0)',
                 '%xl(N,Status Night.bmp,0,0)',
@@ -807,7 +860,7 @@ def fms():
              '%%Fl(3,%s.fnt)' % LEVEL_FONT,
              '%%Fl(4,%s.fnt)' % RADIO_DIGITS_FONT,
              '%Fl(5,35-Inter-Unit.fnt)',
-             '%xl(B,Radio Battery.bmp,0,0,24)',
+             '%%xl(B,Radio Battery.bmp,0,0,%d)' % len(RADIO.screen_batteries()),
              '%xl(S,Radio Status.bmp,0,0,2)',
              '%%xl(h,Radio Hold.bmp,%d,%d)' % ((sw - lock_w) // 2, (sh - lock_h) // 2),
              '%xl(N,Status Night.bmp,0,0)',
@@ -1105,7 +1158,9 @@ def bar_h():
     """Cover Flow's title bar as the skin's across the screen with neither Battery Percentage nor Night Mode
     (bar_lines()), for classic5g_power.c, in the light look and the dark one: its rows' dither, which repeats
     every 4 px; the battery and the play and pause glyphs as runs over it (make_classic5g_theme.py runs()), each
-    as the skin shows it; the battery's inside by its level, as BATTERY_FRAMES has it; the title's ink"""
+    as the skin shows it; the battery's inside by its level, as BATTERY_FRAMES has it, and charging, the
+    columns of charging_inside() that the bolt covers; the title's ink. And Settings' bar's battery charging
+    (classic7g_radio.py screen_charging())"""
     L = bar_layout(W)
     bx, by = L['bat'], 3
     hex16 = lambda vals: ' '.join('0x%04x,' % int(v) for v in vals)
@@ -1139,13 +1194,18 @@ def bar_h():
                  for name, img, col in (('green', full_green, 0), ('red', full_red, 0), ('end', empty, 0),
                                         ('empty', empty, 1))}
         ink = C5.rgb565([[C5.to565(MD.INK if dark else (0, 0, 0))]])[0][0]
-        return {'rows': C5.rgb565(ground[:, :4]), 'tones': tones, 'ink': ink,
-                'words': [('charging', 'the battery charging', over_bar(bat(22, charging=True), bx, by)),
-                          ('charged', 'the battery charged', over_bar(bat(22), bx, by)),
+        inside = charging_inside(dark)
+        bolts = [[[C5.rgb565([[C5.to565(inside[kind][y, x])]])[0][0] for x in range(*BOLT_COLS)]
+                  for y in range(10)] for kind in ('charge', 'end', 'empty')]
+        return {'rows': C5.rgb565(ground[:, :4]), 'tones': tones, 'ink': ink, 'bolts': bolts,
+                'words': [('charged', 'the battery charged', over_bar(bat(22), bx, by)),
                           ('battery', 'the battery, its inside drawn over it by its level', over_bar(empty, bx, by)),
                           ('play', 'the play glyph', glyph(A.draw_play)),
                           ('pause', 'the pause glyph', glyph(A.draw_pause))]}
 
+    halo, bolt = A.bolt_masks()
+    cols = np.nonzero((halo > 0).any(0) | (bolt > 0).any(0))[0]
+    BOLT_COLS = (int(cols[0]), int(cols[-1]) + 1)
     looks = [look(False), look(True)]
     lines = ['/* Made by themes/tools/make_classic7g_theme.py; not edited here. */',
              '/* Classic (7G)\'s title bar for Cover Flow, as its skin\'s across the screen (Classic-7G.sbs, and',
@@ -1158,7 +1218,10 @@ def bar_h():
              '   pause glyphs as runs over the bar, as classic5g_power_art.h\'s. The battery\'s inside: 22 columns',
              '   from x %d, rows %d-%d; of a level of 20, those filled, then a column ending the charge (none'
              % (bx + 1, by + 1, by + 10),
-             '   when full), then the empty part; the charge red at a level of 2 and less */',
+             '   when full), then the empty part; the charge red at a level of 2 and less but charging. Charging,',
+             '   the inside\'s columns from CLASSIC7G_BOLT_X, CLASSIC7G_BOLT_COLS of them, that the bolt covers, a',
+             '   row each: those of the charge, the one ending it and the empty part\'s, as the frames have them',
+             '   (charging_inside()) */',
              '#define CLASSIC7G_BAR_ROWS %d' % BAR,
              '#define CLASSIC7G_TITLE_FONT "%s.fnt"' % TITLE_FONT,
              '#define CLASSIC7G_TITLE_X 6',
@@ -1167,15 +1230,19 @@ def bar_h():
              '#define CLASSIC7G_BATTERY_X %d' % (bx + 1),
              '#define CLASSIC7G_BATTERY_Y %d' % (by + 1),
              '#define CLASSIC7G_BATTERY_COLS 22',
+             '#define CLASSIC7G_BOLT_X %d' % BOLT_COLS[0],
+             '#define CLASSIC7G_BOLT_COLS %d' % (BOLT_COLS[1] - BOLT_COLS[0]),
              'static const unsigned char classic7g_battery_fill[21] = {',
              '    ' + ' '.join('%d,' % round(22 * i / 20) for i in range(21)),
              '};',
              'struct classic7g_bar',
              '{',
              '    const unsigned short (*rows)[4];',
-             '    const unsigned short *charging, *charged, *battery, *play, *pause;',
+             '    const unsigned short *charged, *battery, *play, *pause;',
              '    /* the battery\'s inside, a colour a row */',
              '    const unsigned short *green, *red, *end, *empty;',
+             '    /* charging: the bolt\'s columns over the charge, the end and the empty part */',
+             '    const unsigned short (*bolt)[10][CLASSIC7G_BOLT_COLS];',
              '    unsigned short ink;',
              '};']
     for suffix, lk in (('', looks[0]), ('_dark', looks[1])):
@@ -1192,16 +1259,39 @@ def bar_h():
             for i in range(0, len(w), 10):
                 lines.append('    ' + hex16(w[i:i + 10]))
             lines.append('};')
+        lines.append('static const unsigned short classic7g_bar_bolt%s[3][10][CLASSIC7G_BOLT_COLS] = {' % suffix)
+        for kind in lk['bolts']:
+            lines.append('    {')
+            lines += ['        { %s },' % hex16(row).rstrip(',') for row in kind]
+            lines.append('    },')
+        lines.append('};')
     lines.append('/* by Dark Theme */')
     lines.append('static const struct classic7g_bar classic7g_bar_looks[2] = {')
     for suffix, lk in (('', looks[0]), ('_dark', looks[1])):
         names = ['classic7g_bar_rows' + suffix] + ['classic7g_bar_%s%s' % (n, suffix) for n in
-                                                    ('charging', 'charged', 'battery', 'play', 'pause')] + \
+                                                    ('charged', 'battery', 'play', 'pause')] + \
             ['classic7g_battery_%s%s' % (n, suffix) for n in ('green', 'red', 'end', 'empty')]
-        names.append('0x%04x' % int(lk['ink']))
+        names += ['classic7g_bar_bolt' + suffix, '0x%04x' % int(lk['ink'])]
         lines += ['    %s %s,' % ('{' if i == 0 else ' ', ', '.join(names[i:i + 3])) for i in range(0, len(names), 3)]
         lines[-1] = lines[-1][:-1] + ' },'
     lines.append('};')
+    # Settings' bar's battery charging: the charge's mask with the bolt cut out, and the bolt's
+    w, h = 18, 7
+    lines += ['/* Settings\' dark bar\'s battery charging (classic5g_power.c classic7g_bar_glyphs()), as the radio\'s',
+              '   screen\'s (classic7g_radio.py screen_charging()): its inside\'s %d x %d from column and row 2 of'
+              % (w, h),
+              '   its frame, masks in the ink as an anti-aliased font\'s glyphs (4 bits, 0 opaque, rows run',
+              '   on): the charge with the bolt cut out of it, drawn to the level\'s columns, and the bolt, drawn',
+              '   past them */',
+              '#define CLASSIC7G_SETTINGS_BOLT_W %d' % w,
+              '#define CLASSIC7G_SETTINGS_BOLT_H %d' % h]
+    for name, alpha in (('charge', RADIO.screen_charging(w)), ('bolt', RADIO.screen_charging(0))):
+        nib = [(255 - int(a)) >> 4 for row in alpha for a in row]
+        nib += [15] * (len(nib) & 1)
+        data = [nib[i] | nib[i + 1] << 4 for i in range(0, len(nib), 2)]
+        lines.append('static const unsigned char classic7g_settings_%s_alpha[] = {' % name)
+        lines += ['    ' + ' '.join('0x%02x,' % v for v in data[i:i + 12]) for i in range(0, len(data), 12)]
+        lines.append('};')
     write_if_changed(BAR_H, '\n'.join(lines) + '\n')
 
 

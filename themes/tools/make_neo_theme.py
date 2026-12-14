@@ -190,15 +190,22 @@ CLOCK = "%al%?cf<%cH:%cM|%cl:%cM>"
 
 
 def frames(label, count):
-    return ["%%xd(%s%s)" % (label, chr(ord("a") + i)) for i in range(count)]
+    """a picture's frames, a to z then A to Z (%xd)"""
+    assert count <= 52, (label, count)
+    return ["%%xd(%s%s)" % (label, chr(ord("a") + i) if i < 26 else chr(ord("A") + i - 26))
+            for i in range(count)]
 
 
 def battery():
-    """charging in turn, charged, or its level of twenty"""
+    """charged once the charge is done; else its level of twenty, on the
+    charger charging at it, the last full with the bolt (neo_icons.py's
+    order); unknown, as at 0"""
     f = frames("B", SIZES["Battery"][2])
-    levels = f[3:]
-    return "%%?bp<%%?bc<%%t(1.0)%s;%%t(1.0)%s|%s>|%%?bl<%s>>" % (
-        f[0], f[1], f[2], "|".join([levels[0]] + levels + [levels[-1]] * 2))
+    assert len(f) == 43, len(f)
+    charged, levels, charging = f[0], f[1:22], f[22:]
+    return "%%?bp<%%?bc<%%?bl<%s>|%s>|%%?bl<%s>>" % (
+        "|".join([charging[0]] + charging + [charging[-1]] * 2), charged,
+        "|".join([levels[0]] + levels + [levels[-1]] * 2))
 
 
 def title_vps(label, night, rooms, text):

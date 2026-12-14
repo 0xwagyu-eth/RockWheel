@@ -127,6 +127,20 @@ def palette(look):
 
 
 # --- a raster ----------------------------------------------------------------------
+def in_poly(pts):
+    """whether a point is inside the polygon pts"""
+    def inside(x, y):
+        j, ins = len(pts) - 1, False
+        for i in range(len(pts)):
+            xi, yi = pts[i]
+            xj, yj = pts[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                ins = not ins
+            j = i
+        return ins
+    return inside
+
+
 class Canvas:
     """colours as floats with coverage, each pixel's alpha too, so that a
     picture can be opaque on a ground or alpha over the screen"""
@@ -190,17 +204,8 @@ class Canvas:
         self.shape(inside, (x0 - 1, y0 - 1, x1, y1), c)
 
     def poly(self, pts, c):
-        def inside(x, y):
-            j, ins = len(pts) - 1, False
-            for i in range(len(pts)):
-                xi, yi = pts[i]
-                xj, yj = pts[j]
-                if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
-                    ins = not ins
-                j = i
-            return ins
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        self.shape(inside, (min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1), c)
+        self.shape(in_poly(pts), (min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1), c)
 
     def stroke(self, pts, w, c):
         segs = list(zip(pts, pts[1:]))
@@ -1150,14 +1155,17 @@ GLYPH_H, GLYPH_MID = 10, 5
 
 
 def battery_frames(p):
-    """charging (two frames in turn), charged, then its level of twenty: an
-    outline with round corners, a fill to its level, a nub of a column; the
-    inside is the strip's"""
+    """charged, its level of twenty, then charging at the level, the last
+    full with the bolt: an outline with round corners, a fill to its level, a
+    nub of a column; the inside is the strip's. Charging: the bolt cut out of
+    the fill and the rest of it, past the fill, in the ink, so that it reads
+    whole at any level (charged has none); at level 0 in the empty case"""
     w, h = L["BATT"]
     body = w - 2
-    levels = [None, None, None] + list(range(21))
-    cv = Canvas(body + 1, GLYPH_H * len(levels))
-    for i, level in enumerate(levels):
+    frames = ([("charged", 20)] + [("level", n) for n in range(21)]
+              + [("charging", n) for n in range(21)])
+    cv = Canvas(body + 1, GLYPH_H * len(frames))
+    for i, (kind, level) in enumerate(frames):
         y0 = i * GLYPH_H + GLYPH_MID - h / 2
         cv.rrect(0, y0, body, y0 + h, 2, p["INK"])
         inner = Canvas(body, GLYPH_H)
@@ -1167,16 +1175,18 @@ def battery_frames(p):
                 if inner.a[yy][xx] > 0:
                     cv.a[i * GLYPH_H + yy][xx] *= 1 - inner.a[yy][xx]
         cv.rect(body, i * GLYPH_H + GLYPH_MID - 2, body + 1, i * GLYPH_H + GLYPH_MID + 2, p["INK"])
-        if i == 0:              # charging: a bolt in the empty case
-            cx, top, foot = body / 2, y0 + 1.5, y0 + h - 1.5
-            mid = i * GLYPH_H + GLYPH_MID
-            cv.poly([(cx + 1.5, top), (cx - 2.5, mid + 0.5), (cx - 0.2, mid + 0.5),
-                     (cx - 1.5, foot), (cx + 2.5, mid - 0.5), (cx + 0.2, mid - 0.5)], p["INK"])
-        elif i in (1, 2):       # charging's second frame, and charged: full
-            cv.rect(2, int(y0 + 2), body - 2, int(y0 + h - 2), p["INK"])
-        else:
-            cv.rect(2, int(y0 + 2), 2 + round((body - 4) * level / 20), int(y0 + h - 2), p["INK"])
-    return cv, len(levels)
+        x1, f0, f1 = 2 + round((body - 4) * level / 20), int(y0 + 2), int(y0 + h - 2)
+        if kind != "charging":
+            cv.rect(2, f0, x1, f1, p["INK"])
+            continue
+        cx, top, foot = body / 2, y0 + 1.5, y0 + h - 1.5
+        mid = i * GLYPH_H + GLYPH_MID
+        bolt = in_poly([(cx + 1.5, top), (cx - 2.5, mid + 0.5), (cx - 0.2, mid + 0.5),
+                        (cx - 1.5, foot), (cx + 2.5, mid - 0.5), (cx + 0.2, mid - 0.5)])
+        box = (0, i * GLYPH_H, body, (i + 1) * GLYPH_H - 1)
+        cv.shape(lambda x, y: 2 <= x < x1 and f0 <= y < f1 and not bolt(x, y), box, p["INK"])
+        cv.shape(lambda x, y: x >= x1 and bolt(x, y), box, p["INK"])
+    return cv, len(frames)
 
 
 def play_frames(p):
@@ -1490,10 +1500,12 @@ def header():
         items.append(("header_tile", tile_mask(L["HEADER_COVER"])))
         items.append(("search_ring", tw_ring_mask(L["TW_R"])))
         items.append(("usb", usb_mask()))
-        # the USB screen's battery: charging, and charged (the skins' frames)
+        # the USB screen's battery, the skins' frames charged and charging at
+        # the level of twenty
         batt, _ = battery_frames({"INK": (0, 0, 0)})
-        two = Canvas(batt.w, 2 * GLYPH_H)
-        for f, src in enumerate((0, 2)):
+        kept = (0,) + tuple(range(22, 43))
+        two = Canvas(batt.w, len(kept) * GLYPH_H)
+        for f, src in enumerate(kept):
             for yy in range(GLYPH_H):
                 two.px[f * GLYPH_H + yy] = [list(c) for c in batt.px[src * GLYPH_H + yy]]
                 two.a[f * GLYPH_H + yy] = list(batt.a[src * GLYPH_H + yy])
@@ -1637,7 +1649,10 @@ TITLE = "%al%nx%Lt"
 
 
 def frames(label, count):
-    return ["%%xd(%s%s)" % (label, chr(ord("a") + i)) for i in range(count)]
+    """a picture's frames, a to z then A to Z (%xd)"""
+    assert count <= 52, (label, count)
+    return ["%%xd(%s%s)" % (label, chr(ord("a") + i) if i < 26 else chr(ord("A") + i - 26))
+            for i in range(count)]
 
 
 def fill(text, **parts):
@@ -1779,10 +1794,15 @@ def status(width, prefix="", pct=False, narrow=False, level=None):
 
 
 def battery_tag():
+    """charged once the charge is done; else its level of twenty, on the
+    charger charging at it, the last full with the bolt (battery_frames()'
+    order); unknown, as at 0"""
     f = frames("B", SIZES["Battery"][2])
-    levels = f[3:]
-    return "%%?bp<%%?bc<%%t(1.0)%s;%%t(1.0)%s|%s>|%%?bl<%s>>" % (
-        f[0], f[1], f[2], "|".join([levels[0]] + levels + [levels[-1]] * 2))
+    assert len(f) == 43, len(f)
+    charged, levels, charging = f[0], f[1:22], f[22:]
+    return "%%?bp<%%?bc<%%?bl<%s>|%s>|%%?bl<%s>>" % (
+        "|".join([charging[0]] + charging + [charging[-1]] * 2), charged,
+        "|".join([levels[0]] + levels + [levels[-1]] * 2))
 
 
 def title_vps(label, rooms, text_y, cell, text, narrow=False):

@@ -71,8 +71,36 @@ EMPTY = [mix((82, 88, 92), (166, 168, 167), i / 9) for i in range(10)]
 EMPTY = [(r, g, min(255, b + int(5 * np.sin(np.pi * i / 9)))) for i, (r, g, b) in enumerate(EMPTY)]
 
 
+# charging's bolt's ink, and its halo's opacity at its whole cover, white over the battery
+BOLT_INK = (38, 56, 38)
+HALO = 0.45
+
+
+def bolt_masks():
+    """charging's bolt on battery()'s inside of 22 x 10: its halo's cover and its own, 0..1"""
+    k = 8
+    im = Image.new('L', (22 * k, 10 * k), 0)
+    pts = [(12.7, 0.6), (8.4, 6.1), (11.2, 6.1), (9.5, 10.6), (14.8, 4.5), (12.0, 4.5), (13.9, 0.6)]
+    ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in pts], fill=255)
+    halo = im.filter(ImageFilter.MaxFilter(2 * k - 1)).resize((22, 10), Image.LANCZOS)
+    bolt = im.resize((22, 10), Image.LANCZOS)
+    return np.asarray(halo, float) / 255, np.asarray(bolt, float) / 255
+
+
+def bolt_over(inside):
+    """charging's bolt and its halo over battery()'s inside, (10, 22, 3) uint8, each pixel by its own"""
+    halo, bolt = bolt_masks()
+    h = halo[..., None] * HALO
+    b = bolt[..., None]
+    body = inside.astype(float)
+    body = body * (1 - h) + np.array(WHITE) * h
+    body = body * (1 - b) + np.array(BOLT_INK) * b
+    return np.clip(body, 0, 255).astype(np.uint8)
+
+
 def battery(fill, red=False, charging=False):
-    """fill: the charged columns of the 22 inside; (13, 26, 4) uint8"""
+    """fill: the charged columns of the 22 inside; charging: the bolt over it, at any fill, with its halo
+    over the charge; (13, 26, 4) uint8"""
     a = np.zeros((13, 26, 4), np.uint8)
 
     def put(x, y, c, al=255):
@@ -99,7 +127,7 @@ def battery(fill, red=False, charging=False):
     put(24, 8, (246, 246, 247))
     put(25, 8, (246, 246, 247))
     rows = RED if red else GREEN
-    n = 22 if charging else max(0, min(22, fill))
+    n = max(0, min(22, fill))
     for y in range(10):
         for x in range(22):
             if x < n:
@@ -110,18 +138,7 @@ def battery(fill, red=False, charging=False):
                 c = EMPTY[y]
             put(1 + x, 1 + y, c)
     if charging:
-        k = 8
-        im = Image.new('L', (22 * k, 10 * k), 0)
-        pts = [(12.7, 0.6), (8.4, 6.1), (11.2, 6.1), (9.5, 10.6), (14.8, 4.5), (12.0, 4.5), (13.9, 0.6)]
-        ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in pts], fill=255)
-        halo = im.filter(ImageFilter.MaxFilter(2 * k - 1)).resize((22, 10), Image.LANCZOS)
-        bolt = im.resize((22, 10), Image.LANCZOS)
-        h = np.asarray(halo, float)[..., None] / 255 * 0.45
-        b = np.asarray(bolt, float)[..., None] / 255
-        body = a[1:11, 1:23, :3].astype(float)
-        body = body * (1 - h) + np.array(WHITE) * h
-        body = body * (1 - b) + np.array((38, 56, 38)) * b
-        a[1:11, 1:23, :3] = np.clip(body, 0, 255).astype(np.uint8)
+        a[1:11, 1:23, :3] = bolt_over(a[1:11, 1:23, :3])
     return a
 
 
