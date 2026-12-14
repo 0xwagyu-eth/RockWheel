@@ -432,7 +432,18 @@ static int run(const struct scase *k, const char *ref_lines)
             mount();
         }
     }
+#ifdef FATSEARCH_MARK
+    struct fat_search_mark seen = *fat_get_search_mark();
+    fat_search_mark_written(&seen);
+#endif
     struct result r = first_write(k);
+#ifdef FATSEARCH_MARK
+    /* health.log's: the search's own reads of the FAT, not FSInfo's at the
+       close or the file's chain's as an append seeks its end */
+    const struct fat_search_mark *m = fat_get_search_mark();
+    const long marked = (long)m->reads;
+    const bool marked_found = m->found;
+#endif
     unmount();
     if (r.cluster)
         r.cluster = fsinfo_next();
@@ -462,6 +473,11 @@ static int run(const struct scase *k, const char *ref_lines)
               r.reads, k->new_max);
         CHECK(r.most <= YIELD_SECTORS, "%ld sectors between yields",
               r.most);
+#ifdef FATSEARCH_MARK
+        CHECK(marked <= r.reads && marked >= r.reads - 3
+              && marked_found == !!r.cluster, "marked %ld reads%s", marked,
+              marked_found ? ", found" : ", none found");
+#endif
     }
 
     if (!is_ref() && ref_lines && k->same)

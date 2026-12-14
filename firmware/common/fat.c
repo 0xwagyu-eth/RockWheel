@@ -1893,6 +1893,46 @@ static union raw_dirent * cache_direntry(struct bpb *fat_bpb,
     return ent;
 }
 
+#ifndef BOOTLOADER
+/* Written on the cache's lock, which the search holds throughout and under
+   which fat_sector_reads counts. The log reads and resets it without the
+   lock, on the CPU as the searches are: its copy is made without a yield,
+   and the reset clears only a mark still equal to it */
+static struct fat_search_mark search_mark;
+
+const struct fat_search_mark *fat_get_search_mark(void)
+{
+    return &search_mark;
+}
+
+void fat_search_mark_written(const struct fat_search_mark *m)
+{
+    if (search_mark.reads == m->reads && search_mark.us == m->us)
+        memset(&search_mark, 0, sizeof(search_mark));
+}
+
+/* find_free_cluster(), with the mark of the longest by its reads */
+static long find_free_cluster_marked(struct bpb *fat_bpb, unsigned long start)
+{
+    const unsigned long reads = fat_sector_reads;
+#ifdef USEC_TIMER
+    const unsigned long begun = USEC_TIMER;
+#endif
+    const long cluster = find_free_cluster(fat_bpb, start);
+    if (fat_sector_reads - reads > search_mark.reads)
+    {
+        search_mark.reads = fat_sector_reads - reads;
+#ifdef USEC_TIMER
+        search_mark.us = USEC_TIMER - begun;
+#endif
+        search_mark.found = cluster > 0;
+    }
+    return cluster;
+}
+#else
+#define find_free_cluster_marked find_free_cluster
+#endif /* !BOOTLOADER */
+
 /* finds a free cluster after oldcluster (0: from nextfree) without taking
    it */
 static long find_write_cluster(struct bpb *fat_bpb, long oldcluster)
@@ -1910,7 +1950,7 @@ static long find_write_cluster(struct bpb *fat_bpb, long oldcluster)
     const unsigned long findstart = oldcluster > 0 ?
         (unsigned long)oldcluster + 1 : fat_bpb->fsinfo.nextfree;
 
-    long cluster = find_free_cluster(fat_bpb, findstart);
+    long cluster = find_free_cluster_marked(fat_bpb, findstart);
 
     if (cluster <= 0)
     {

@@ -81,6 +81,7 @@
 #define HEALTH_OLD_FILE ROCKBOX_DIR "/health.old.log"
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
 #define NOTE_MAX        256
+#define FAT_LINE_MAX    304 /* fat_line()'s two parts, each number its widest */
 
 static char notes[4096];
 static int notes_len;
@@ -693,27 +694,55 @@ void health_note_free(void)
 }
 
 /* The chains whose freeing stopped short (fat.h), on a line as the drive's,
-   when there are more of either kind than at the last line written */
+   when there are more of either kind than at the last line written; and the
+   longest search for a free cluster since then, if it was long */
 static struct fat_free_stops stops_noted, stops_seen;
+static struct fat_search_mark search_seen;
+
+/* 64 of the FAT's sectors, 8192 clusters taken in a row at the least,
+   where a search that starts by free space reads one or two */
+#define SEARCH_LONG_READS 64
 
 static int fat_line(char *line, size_t size)
 {
-    /* a copy made without a yield: fat.c changes it under other threads */
+    /* copies made without a yield: fat.c changes them under other threads */
     stops_seen = *fat_get_free_stops();
-    if (stops_seen.range == stops_noted.range
-        && stops_seen.limit == stops_noted.limit)
+    search_seen = *fat_get_search_mark();
+    const bool stops = stops_seen.range != stops_noted.range
+                       || stops_seen.limit != stops_noted.limit;
+    const bool search = search_seen.reads >= SEARCH_LONG_READS;
+    if (!stops && !search)
         return 0;
-    return snprintf(line, size, "%ld fat: freeing stopped %u times at a"
-                    " number outside the volume, %u at the file's limit; the"
-                    " last, %s, at cluster %ld after %lu freed\n",
-                    current_tick / HZ, stops_seen.range, stops_seen.limit,
-                    stops_seen.last == FAT_STOP_RANGE ? "outside" : "limit",
-                    stops_seen.cluster, stops_seen.freed);
+
+    int len = snprintf(line, size, "%ld fat: ", current_tick / HZ);
+    if (stops && len < (int)size)
+        len += snprintf(line + len, size - len, "freeing stopped %u times at"
+                        " a number outside the volume, %u at the file's"
+                        " limit; the last, %s, at cluster %ld after %lu"
+                        " freed", stops_seen.range, stops_seen.limit,
+                        stops_seen.last == FAT_STOP_RANGE ? "outside"
+                                                          : "limit",
+                        stops_seen.cluster, stops_seen.freed);
+    if (search && len < (int)size)
+        len += snprintf(line + len, size - len, "%sthe longest search for a"
+                        " free cluster since the last line read %lu of the"
+                        " FAT's sectors in %lu ms%s", stops ? "; " : "",
+                        search_seen.reads, search_seen.us / 1000,
+                        search_seen.found ? "" : " and found none");
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "\n");
+    if (len >= (int)size) /* cut: it still ends its line */
+    {
+        len = size - 1;
+        line[len - 1] = '\n';
+    }
+    return len;
 }
 
 static inline void fat_line_written(void)
 {
     stops_noted = stops_seen;
+    fat_search_mark_written(&search_seen);
 }
 #else
 void health_note_free(void)
@@ -1192,17 +1221,17 @@ void health_flush(void)
 #endif
     /* the drive's line, the bus's, the FAT's, the kernel's and the clocks' go
        to the file itself, after the lines kept: they need no room among them */
-    char drive[NOTE_MAX], usb[NOTE_MAX], fat[NOTE_MAX], kernel[NOTE_MAX];
+    char drive[NOTE_MAX], usb[NOTE_MAX], kernel[NOTE_MAX];
+    /* and the FAT's, the memory's, the panel's, the descriptors', the fonts',
+       the dircache's and the tallies': static, as the stack has little to
+       spare here */
+    static char fat[FAT_LINE_MAX], memory[NOTE_MAX], files[NOTE_MAX],
+                fonts[NOTE_MAX], dc[NOTE_MAX], tally[NOTE_MAX], battery[192],
+                battery_boot[NOTE_MAX];
     const int drive_len = ata_line(drive, sizeof(drive));
     const int usb_len = usb_line(usb, sizeof(usb));
     const int fat_len = fat_line(fat, sizeof(fat));
     const int kernel_len = kernel_line(kernel, sizeof(kernel));
-    /* and the memory's, the panel's, the descriptors', the fonts', the
-       dircache's and the tallies': static, as the stack has little to spare
-       here */
-    static char memory[NOTE_MAX], files[NOTE_MAX], fonts[NOTE_MAX],
-                dc[NOTE_MAX], tally[NOTE_MAX], battery[192],
-                battery_boot[NOTE_MAX];
     const int memory_len = memory_line(memory, sizeof(memory));
 #ifdef HAVE_LCD_PANEL_INFO
     static char panel[64];

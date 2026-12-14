@@ -580,8 +580,9 @@ check-mount: $(foreach c,$(MOUNT_CONFIGS),$(BUILD)/mount/test_mount_$(c)) \
 # fat.c's search for a free cluster against BASE's (fatsearch/make_ref.py)
 # over FAT32 images of a 256 GB card's geometry (fatsearch/test_fatsearch.c):
 # the FAT's sectors the first write reads and the most between fat.c's
-# yields, which fatsearch/include/thread.h has the test count; the file
-# system around it as check-mount builds it
+# yields, which fatsearch/include/thread.h has the test count, and the
+# tree's mark of the search for health.log; the file system around it as
+# check-mount builds it
 FATSEARCH_FAT := -I$(TESTS)/fatsearch/include $(FSINFO_FW)
 .SECONDARY: $(OBJ)/fatsearch/fat-ref.o $(OBJ)/fatsearch/fat-new.o
 
@@ -605,7 +606,8 @@ $(BUILD)/fatsearch/test_fatsearch_%: $(TESTS)/fatsearch/test_fatsearch.c \
 		$(OBJ)/fatsearch/fat-%.o $(FSINFO_OBJ)
 	@echo CC $(notdir $@)
 	@$(HOST_CC) -I$(TESTS)/fatsearch/include $(FSINFO_CFLAGS) $(SANITIZE) \
-		-Wall -Wextra -Werror -I$(FSTEST) -DFATSEARCH_LABEL=\"$*\" $< \
+		-Wall -Wextra -Werror -I$(FSTEST) -DFATSEARCH_LABEL=\"$*\" \
+		$(if $(filter new,$*),-DFATSEARCH_MARK) $< \
 		$(OBJ)/fatsearch/fat-$*.o $(FSINFO_OBJ) -o $@
 
 check-fatsearch: $(BUILD)/fatsearch/test_fatsearch_ref \

@@ -272,6 +272,21 @@ void fat_empty_fat_direntry(struct fat_direntry *entry);
 void fat_init(void);
 #ifndef BOOTLOADER
 void fat_read_counts(unsigned long *reads, unsigned long *us);
+
+/* The longest search for a free cluster by the FAT's sectors it read from
+   the disk, for a log: since the log wrote it or since boot */
+struct fat_search_mark
+{
+    unsigned long reads;
+    unsigned long us;         /* its time, a wake of the drive and the CPU
+                                 given to other threads included; 0 where
+                                 the target can't tell */
+    bool found;               /* a free cluster; none: the volume is full,
+                                 or a read failed */
+};
+const struct fat_search_mark *fat_get_search_mark(void);
+/* the log wrote m: forgotten unless a longer search came since */
+void fat_search_mark_written(const struct fat_search_mark *m);
 #endif
 
 #endif /* FAT_H */
