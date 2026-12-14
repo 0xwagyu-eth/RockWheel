@@ -110,6 +110,8 @@ static uint32_t failed_crc;
 /* global_status.volume as .resume.cfg has it, had it at the boot, or as
    its write failed (as failed_crc) */
 static int status_volume;
+/* a settings_save() since flush_config_block_callback() last ran */
+static bool config_pending;
 static long next_status_update_tick;
 static long lasttime = 0;
 #endif
@@ -849,17 +851,17 @@ static bool settings_write_config(const char* filename, int options)
 
 /* One at a time: a second save, as the flush at a switch off or USB while
    the storage thread's is under way, would write the same .new over it. It
-   waits a second for that one, as itunesdb_flush_flags() does, else is
-   skipped: the settings are tried again (user_settings_crc), the resume
-   at its next save. Set and tested without a yield between, the threads
-   on one core. */
+   waits for that one however long its write takes, a spin-up or a card's
+   free-cluster scan: skipped, a flush with nothing written after it left
+   .resume.cfg older than its own changes. The writer needs nothing the
+   waiter holds: the callers are threads' top levels, and the drivers don't
+   wait on the storage thread. Set and tested without a yield between, the
+   threads on one core. */
 static bool settings_save_new(const char *new, int options)
 {
     static bool saving;
-    for (int wait = 0; saving && wait < HZ; wait++)
+    while (saving)
         sleep(1);
-    if (saving)
-        return false;
     saving = true;
     /* a leftover .new under 64 KB would be overwritten in place, its old
        tail kept until closed */
@@ -889,6 +891,7 @@ static void flush_global_status_callback(void)
 
 static void flush_config_block_callback(void)
 {
+    config_pending = false;
     if (settings_crc_changed())
     {
         DEBUGF("Writing changed user_settings to disk\n");
@@ -951,7 +954,15 @@ void status_save(bool force)
         register_storage_idle_func(flush_global_status_callback);
 }
 
-#ifdef HAVE_CPU_OVERCLOCK
+void status_save_at_flush(void)
+{
+    /* flush_config_block_callback(), pending, writes it then itself */
+    if (config_pending)
+        return;
+    next_status_update_tick = current_tick - 1;
+    register_storage_idle_func(flush_global_status_callback);
+}
+
 bool settings_save_now(void)
 {
     if (!settings_crc_changed())
@@ -962,7 +973,16 @@ bool settings_save_now(void)
     user_settings_crc = 0; /* tried again by the next save */
     return false;
 }
+
+void settings_flush_first(void)
+{
+    if (!config_pending)
+        return;
+    settings_save_now();
+#ifdef HAVE_CONTROL_CENTER
+    control_center_flush();
 #endif
+}
 
 /* flush_config_block_callback() has a change to write, worth a sleeping
    disk's spin-up: a setting, Control Center's rows or the volume; a save
@@ -986,6 +1006,7 @@ int settings_save(void)
     logf("%s", __func__);
     /* remove any oustanding status_cb we will call it in the config_block_cb */
     unregister_storage_idle_func(flush_global_status_callback, false);
+    config_pending = true;
     /* soon, as a reset loses what isn't written */
     register_storage_idle_func_soon(flush_config_block_callback,
                                     settings_unsaved);

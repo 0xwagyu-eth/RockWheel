@@ -395,6 +395,12 @@ bool settings_parseline(char* line, char** name, char** value)
 
 static void system_flush(void)
 {
+    /* the settings' soon write left to the idle call below, after what
+       changes the place */
+    storage_hold_soon(true);
+    /* what the user set first: the writes after it may outlast the
+       power-off's 20 s or the battery */
+    settings_flush_first();
     scrobbler_flush();
     history_flush();
     playlist_shutdown();
@@ -406,7 +412,9 @@ static void system_flush(void)
 #endif
     health_flush();
     acclog_flush();
+    status_save_at_flush();
     call_storage_idle_notifys(true); /*doesnt work on usb and shutdown from ata thread */
+    storage_hold_soon(false);
 }
 
 static void system_restore(void)
@@ -628,6 +636,10 @@ static bool clean_shutdown(enum shutdown_type sd_type,
         talk_disable(true);
 
     root_menu_power_off();
+    /* the place audio_stop() keeps below written by system_flush(), last:
+       the storage thread's write of it before would close status_save()'s
+       5 minutes on the older one */
+    storage_hold_soon(true);
     status_save(true);
 
 #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
@@ -654,6 +666,7 @@ static bool clean_shutdown(enum shutdown_type sd_type,
 #ifdef HAVE_TAGCACHE
             if (!tagcache_prepare_shutdown())
             {
+                storage_hold_soon(false);
                 cancel_shutdown();
                 splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
                 FOR_NB_SCREENS(i)
@@ -754,11 +767,13 @@ static bool clean_shutdown(enum shutdown_type sd_type,
             voice_wait();
         }
 
+        storage_hold_soon(false);
         shutdown_hw(sd_type);
     }
 #if CONFIG_CHARGING && !defined(HAVE_POWEROFF_WHILE_CHARGING)
     else
     {
+        storage_hold_soon(false);
         /* on a charger nothing was shut down: the shutdown sys_poweroff()
            or sys_reboot() armed is called off, or power_thread_step() would
            cut the power 20 s later with only status_save() done, in USB
@@ -1191,13 +1206,13 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
         case SYS_SLEEP_FLUSH:
         {
             /* asleep (powermgmt.c): what a power-off writes, written now, so
-               that a reset in the sleep loses none of it. The place paused at,
-               which only a track's end or a stop note otherwise; the play log;
-               Last.fm's lines and Listening History's records, as
-               system_flush() does first (nothing when none wait); the
-               drive's and the health log's lines; and the disk's idle work:
-               the database's counts, the settings, the place. Not
-               on a battery too low to write safely, as the power-off doesn't. */
+               that a reset in the sleep loses none of it. The settings first,
+               as system_flush() writes them; the place paused at, which only
+               a track's end or a stop note otherwise; the play log; Last.fm's
+               lines and Listening History's records (nothing when none wait);
+               the drive's and the health log's lines; and the disk's idle
+               work: the database's counts, the place. Not on a battery too
+               low to write safely, as the power-off doesn't. */
 #ifdef HAVE_SLEEP_32KHZ
             /* its number, told back once written: the sleep at 32 kHz waits
                for it (powermgmt.c) */
@@ -1205,6 +1220,8 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
 #endif
             if (!battery_level_safe())
                 return 0;
+            storage_hold_soon(true);
+            settings_flush_first();
             if (audio_status() == (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
             {
                 struct mp3entry *id3 = audio_current_track();
@@ -1225,6 +1242,7 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             health_flush();
 #endif
             call_storage_idle_notifys(true);
+            storage_hold_soon(false);
 #ifdef HAVE_SLEEP_32KHZ
             powermgmt_sleep_flushed(flush);
 #endif
@@ -1462,8 +1480,10 @@ void rolo_load_saving(const char *file, bool quiet)
 {
 #ifdef HAVE_BATTERY_LEVEL_HOLD
     battery_level_keep();
+    storage_hold_soon(true);
     status_save(true);
     call_storage_idle_notifys(true);
+    storage_hold_soon(false);
 #endif
     if (quiet)
     {

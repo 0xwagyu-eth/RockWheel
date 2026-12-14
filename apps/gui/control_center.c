@@ -460,13 +460,19 @@ void control_center_reset(void)
    file, which it replaces once whole (FW_KEEP): the rows are chosen, not
    made again, and a file cut short would be read as fewer of them, an empty
    one as none. On the storage thread (flush_config_block_callback()), as
-   the marks' save (itunesdb_save_flags()): w static, off its stack */
+   the marks' save (itunesdb_save_flags()): w static, off its stack; or on
+   the UI's at a flush (settings_flush_first()), which waits for the other's
+   write to end */
 void control_center_flush(void)
 {
     static char text[CC_ROWS * CC_KEY + 16];
     static struct fw w;
+    static bool writing;
+    while (writing)
+        sleep(1);
     if (!rows_dirty)
         return;
+    writing = true;
     rows_dirty = false;
     size_t len = 0;
     for (int i = 0; i < row_count && len < sizeof(text); i++)
@@ -484,6 +490,7 @@ void control_center_flush(void)
         rows_failed = !rows_dirty;
         rows_dirty = true;
     }
+    writing = false;
 }
 
 bool control_center_unsaved(void)

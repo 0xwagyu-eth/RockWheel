@@ -345,14 +345,22 @@ bool settings_loading_config(void);
    any change of one */
 uint32_t settings_crc(void);
 void status_save(bool force);
+/* .resume.cfg written by the flush's call of the idle functions that
+   follows, the 5 minutes since the last write aside: a flush's place, after
+   a soon write closed them */
+void status_save_at_flush(void);
 int settings_save(void);
-#ifdef HAVE_CPU_OVERCLOCK
 /* settings_save()'s, now, in the caller's thread, not at the disk's idle:
    the changed settings to config.cfg.new, whole. true if written, or if
    nothing changed; false if it couldn't be. For overclock_boot(), which
-   clears its fault's mark only once Off is on the disk */
+   clears its fault's mark only once Off is on the disk, and for
+   settings_flush_first() */
 bool settings_save_now(void);
-#endif
+/* what a settings_save() left to write, the changed settings and Control
+   Center's rows, written now, before the other writes of a power-off, USB
+   or a sleep, which may be cut short (misc.c). The place and the volume
+   follow those, which change the place, with the idle's writes */
+void settings_flush_first(void);
 
 /* defines for the options paramater */
 enum {

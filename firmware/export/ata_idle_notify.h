@@ -68,9 +68,18 @@ extern bool call_storage_idle_notifys(bool force);
    that wait. */
 extern void register_storage_idle_func_soon(void (*function)(void),
                                             bool (*wanted)(void));
+/* Held through a flush's writes: the storage thread runs neither the soon
+   function nor the idle's meanwhile, which would write the settings before
+   the flush's changes. A flush holds from its start to its own
+   call_storage_idle_notifys(true), a power-off from its status_save(true)
+   to shutdown_hw(); counted, as system_flush() holds within a power-off's.
+   On a critical battery a power-off skips system_flush() and its forced
+   call, so what was put off may run during shutdown_hw(). */
+extern void storage_hold_soon(bool hold);
 #else
 #define register_storage_idle_func_soon(f, w) \
     ((void)(w), register_storage_idle_func(f))
+#define storage_hold_soon(hold) ((void)(hold))
 #endif
 
 #endif /* __ATACALLBACK_H__ */

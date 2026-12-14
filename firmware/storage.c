@@ -182,13 +182,21 @@ static struct
     bool (*wanted)(void); /* its write worth a spin-up now */
     long tick;
     enum soon_mode mode;
+    int holds;            /* storage_hold_soon()'s, for a flush's own call */
 } soon;
 
 /* The soon function as the idle's: whichever runs it first, the disk's idle,
    a call of every idle function (as the flushes do) or the time, the other
-   doesn't run it again */
+   doesn't run it again. Held, the storage thread leaves it on the list for
+   the flush's call: in its idle call, the oneshot asked for again stays
+   (events.c) */
 static void soon_run(void)
 {
+    if (soon.holds && thread_self() == storage_thread_id)
+    {
+        register_storage_idle_func(soon_run);
+        return;
+    }
     void (*function)(void) = soon.func;
     soon.func = NULL;
     soon.mode = SOON_OFF;
@@ -214,6 +222,19 @@ void register_storage_idle_func_soon(void (*function)(void),
     register_storage_idle_func(soon_run);
 }
 
+void storage_hold_soon(bool hold)
+{
+    if (hold)
+        soon.holds++;
+    else if (soon.holds > 0)
+        soon.holds--;
+}
+
+static bool soon_held(void)
+{
+    return soon.holds > 0;
+}
+
 /* nothing to spin up: flash, as an iFlash is */
 static bool storage_is_flash(void)
 {
@@ -229,10 +250,11 @@ static bool storage_is_flash(void)
    does for 30 s. A disk asleep is given SOON_ASLEEP_TICKS more, taken as soon
    as it is up for something else, then spun up by the write: only for a
    write still wanted, and not on a battery too low for the power-off's
-   writes. Else, and in USB mode, the idle runs it, as before. */
+   writes. Else, and in USB mode, the idle runs it, as before; held, the
+   flush does */
 static void storage_run_soon(bool usb_mode)
 {
-    if (soon.mode == SOON_OFF)
+    if (soon.mode == SOON_OFF || soon_held())
         return;
     const bool ready = storage_disk_is_active() || storage_is_flash();
     if (TIME_BEFORE(current_tick, soon.tick)
@@ -255,6 +277,8 @@ static void storage_run_soon(bool usb_mode)
     }
     unregister_storage_idle_func(soon_run, true);
 }
+#else
+#define soon_held() false
 #endif
 
 static void NORETURN_ATTR storage_thread(void)
@@ -279,7 +303,8 @@ static void NORETURN_ATTR storage_thread(void)
             storage_event_send(bdcast, Q_STORAGE_TICK, (intptr_t)&trig);
             trig = bdcast & ~trig;
             if (trig) {
-                if (!usb_mode) {
+                /* held, the flush calls them itself, after its changes */
+                if (!usb_mode && !soon_held()) {
                     call_storage_idle_notifys(false);
                 }
                 storage_event_send(trig, Q_STORAGE_SLEEPNOW, 0);
