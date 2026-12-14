@@ -1387,6 +1387,15 @@ void plugin_load_to_wps_unshown(void);
    Flow's from a list beside the pane, with the stock motion
    (cover_flow_screen()) */
 void plugin_load_slide_off(void);
+/* the next plugin_load() keeps the slide begun to it (transition_begin()),
+   which the plugin's first read of a key runs (get_action()) once its first
+   screen is drawn, as a menu's do, with no "Loading..." over the screen
+   left, which stays as it is meanwhile; and if it ends with PLUGIN_OK, which
+   it returns only when Menu leaves its first screen, that frame slides back
+   off as a menu's Back does (PLUGIN_GOTO_ROOT for the main menu at once).
+   Not kept when a resident plugin is asked to end first. Photos' from the
+   main menu */
+void plugin_load_slide_in(void);
 /* no "Loading..." over the screen for the loads while quiet is true, as
    under Updating Library's screen, which says what is being done; the
    value it had returned */

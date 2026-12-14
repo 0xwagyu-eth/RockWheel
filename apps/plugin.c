@@ -1087,6 +1087,13 @@ void plugin_load_slide_off(void)
     slide_off_screen = true;
 }
 
+static bool slide_in_screen;
+
+void plugin_load_slide_in(void)
+{
+    slide_in_screen = true;
+}
+
 static bool quiet_loads;
 
 bool plugin_load_quiet(bool quiet)
@@ -1133,18 +1140,24 @@ int plugin_load(const char* plugin, const void* parameter)
     to_wps_unshown = false;
     const bool slide_off = slide_off_screen;
     slide_off_screen = false;
+    /* not over a resident plugin's question as it is asked to end (a
+       battery bench's): it shows at once */
+    const bool slide_in = slide_in_screen && !current_plugin_handle;
+    slide_in_screen = false;
     if (!plugin)
         return PLUGIN_ERROR;
 
     /* a plugin has the playlist and the settings by their addresses: the
        list read for Resume Playback isn't taken for what a load would give */
     playlist_resume_forget();
-    /* its screen without a slide to it; with the screen kept, not the one
-       drawn behind it while the slide waited, as the status line of the
-       screen under Now Playing as it was left */
+    /* its screen without a slide to it, unless the caller keeps it
+       (plugin_load_slide_in()); with the screen kept, not the one drawn
+       behind it while the slide waited, as the status line of the screen
+       under Now Playing as it was left. A splash, as one saying the plugin
+       can't be opened, cancels a slide kept and shows the screen as it is */
     if (keep)
         transition_drop();
-    else
+    else if (!slide_in)
         transition_cancel();
     menu_cover_end();
 #ifdef HAVE_TAGCACHE
@@ -1209,8 +1222,10 @@ int plugin_load(const char* plugin, const void* parameter)
     /* "Loading..." while the disk spins up; none over a screen the plugin
        slides off (plugin_load_slide_off()), as a stock iPod classic shows
        none as Cover Flow opens: that screen stays as it is meanwhile; nor
-       over Updating Library's (plugin_load_quiet()) */
-    const bool waited = !slide_off && !quiet_loads && !storage_disk_is_active();
+       over one it slides in over (plugin_load_slide_in()), nor over
+       Updating Library's (plugin_load_quiet()) */
+    const bool waited = !slide_off && !slide_in && !quiet_loads
+                        && !storage_disk_is_active();
     if (waited)
         splash(0, ID2P(LANG_WAIT));
 #endif
@@ -1351,10 +1366,12 @@ int plugin_load(const char* plugin, const void* parameter)
     /* Photos' own menu's slideshow ended as the plugin ends it, however it
        left: nothing of its memory read past here (photos_panel.h) */
     photos_panel_slides(-1, NULL, 0, 0);
-    /* left by Menu, its last frame back off to the list it slid off, before
-       anything here draws the theme again */
+    /* left by Menu, its last frame back off to the list it slid off, or
+       slid in over, before anything here draws the theme again */
     if (slide_off)
         transition_close(rc == PLUGIN_OK);
+    else if (slide_in && rc == PLUGIN_OK)
+        transition_begin(TRANSITION_BACK);
     reader_release();
 #ifdef HAVE_DISK_STORAGE
     splash_keep_size(false); /* dropped if the plugin drew no splash */

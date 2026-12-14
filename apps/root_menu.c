@@ -1234,6 +1234,10 @@ static int playlist_songs(void)
 
 /* Photos, where its plugin is made for the screen (root_menu.h) */
 #ifdef HAVE_PHOTOS_MENU
+/* how long the slide to its menu waits for the plugin's first screen, the
+   disk's spin-up with it; later, the menu comes without the slide */
+#define PHOTOS_SLIDE_WAIT (3 * HZ)
+
 static int photos(void *param)
 {
     (void)param;
@@ -1262,6 +1266,17 @@ static int photos(void *param)
        beside it, not the song's cover, which the theme shows by a screen
        that has no panel; ended by plugin_load() as the plugin returns */
     menu_set_selected_panel(MENU_PANEL_PHOTOS);
+    /* from the main menu, with photos to show, its menu slides in and back
+       as the main menu's other rows' do (the slide begun by its Select,
+       menu.c); the plugin's load and the disk's spin-up waited for under
+       the main menu as it is. With none, "No Photos" goes over the main
+       menu as it is, with no slide either way */
+    if (last_screen == GO_TO_ROOT)
+    {
+        transition_wait(PHOTOS_SLIDE_WAIT);
+        if (photos_panel_count() > 0)
+            plugin_load_slide_in();
+    }
     const int status = plugin_load(PLUGIN_APPS_DIR "/photos.rock", NULL);
     menu_set_selected_panel(MENU_PANEL_NONE);
 #ifdef UI_MAIN_MENU_PANE

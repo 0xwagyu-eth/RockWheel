@@ -1665,13 +1665,17 @@ static enum plugin_status photos_menu(void)
                 if (to_now_playing)
                     return PLUGIN_GOTO_WPS;
                 if (to_main_menu)
-                    return PLUGIN_OK;
+                    return PLUGIN_GOTO_ROOT;
                 rb->gui_synclist_set_title(&list, TEXT(LANG_PHOTOS),
                                            Icon_NOICON);
                 show_list(&list);
                 break;
             }
+            /* held, the main menu at once, as from every screen; pressed,
+               back to the screen it came from, with a slide from the main
+               menu's Photos (plugin_load_slide_in()) */
             case ACTION_STD_MENU:
+                return PLUGIN_GOTO_ROOT;
             case ACTION_STD_CANCEL:
                 return PLUGIN_OK;
             default:
