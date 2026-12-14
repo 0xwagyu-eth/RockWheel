@@ -124,7 +124,6 @@ extern volatile int turbo_check;
                                      lock the check holds its own boost
                                      until the restart (oc_end()), so none
                                      of them comes */
-#define TURBO_HOLD_TEMP     0x200 /* TEMP: the paired periods' normal half */
 
 #define TURBO_ATA_DELAY (HZ / 5)
 
