@@ -1139,6 +1139,20 @@ static void hint_wait(long ticks)
     }
 }
 
+/* A hint over the list update_dir() has just drawn into the framebuffer,
+   which get_action() would put on the display: the list goes on it first,
+   its theme with it, as get_action() does, as the hint's box goes alone over
+   what the display shows (splashf()). Playlists, which opens without a slide
+   whose end shows the list (transition_cancel()), had its hint over Music's
+   menu, and Select+Play's showed over the rows in their old order. Within a
+   slide's hold this update is held, and the hint's cancel of the slide shows
+   the list */
+static void hint_show(const char *text)
+{
+    send_event(GUI_EVENT_ACTIONUPDATE, NULL);
+    splash_wide(text);
+}
+
 /* The hint of where Sort By is, "Sort By is in the hold-Select menu", over a
    list with an order to choose as it's entered, not as it's gone back to
    nor loaded again: SORT_BY_HINTS times at most, none once a menu has shown
@@ -1146,7 +1160,7 @@ static void hint_wait(long ticks)
    rows to that menu, "New Playlist and Sort By are in the hold-Select
    menu", counted on its own so that it shows to those who saw the other
    too: NEW_PLAYLIST_HINTS times at most, none once a menu has shown New
-   Playlist. Wide, in lines to be read (splash_wide()), till a key, 6 s at
+   Playlist. Wide, in lines to be read (hint_show()), till a key, 6 s at
    most (hint_wait()) */
 static void sort_hint(struct gui_synclist *list, bool id3db)
 {
@@ -1176,7 +1190,7 @@ static void sort_hint(struct gui_synclist *list, bool id3db)
 #endif
     (*hints)++;
     settings_save();
-    splash_wide(id3db ? ID2P(LANG_SORT_BY_HINT) : ID2P(LANG_NEW_PLAYLIST_HINT));
+    hint_show(id3db ? ID2P(LANG_SORT_BY_HINT) : ID2P(LANG_NEW_PLAYLIST_HINT));
     hint_wait(6 * HZ);
     gui_synclist_draw(list);
 }
@@ -1905,7 +1919,7 @@ static bool sort_hotkey(void)
     reload_dir = false;
     char text[64];
     snprintf(text, sizeof(text), "%s: %s", str(LANG_SORT_BY), tree_sort_value());
-    splash_wide(text);
+    hint_show(text);
     hint_wait(HZ);
     gui_synclist_draw(&tree_lists);
     return true;
