@@ -1545,6 +1545,9 @@ function Invoke-Classic {
         if (-not $ours) { $dfu = 'yes' }
     }
     if ($Bootloader) { $dfu = 'yes' }
+    # before the question, so that nobody answers it and is then refused a name
+    Get-ModelFiles
+    Test-GameList
     if ($dfu -eq 'ask') {
         Say ''
         if ($s['content'] -eq 'rockbox') {
@@ -1572,8 +1575,6 @@ function Invoke-Classic {
         }
     }
 
-    Get-ModelFiles
-    Test-GameList
     # Apple's description, and its version before a bootloader goes in; an
     # update asks for no permission just for it where it is already whole
     $plan = $null

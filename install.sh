@@ -1867,6 +1867,9 @@ classic_main() {
         *)  die "This iPod's disk isn't laid out the way Apple or RockWheel lays it out, so RockWheel leaves it alone. Restore it in $RESTORE_IN: that erases it. Then run this again. Nothing was changed." ;;
     esac
     [ "$REINSTALL" = 1 ] && dfu=1
+    # before the question, so that nobody answers it and is then refused a name
+    fetch_model
+    check_game_list
     if [ "$dfu" = ask ]; then
         say ""
         if [ "$FIND_content" = rockbox ]; then
@@ -1893,8 +1896,6 @@ classic_main() {
         fi
     fi
 
-    fetch_model
-    check_game_list
     # Apple's description, and its version before a bootloader goes in; an
     # update asks for no password just for it where it is already whole
     if [ "$FIND_view" = window ]; then
