@@ -660,6 +660,26 @@ extern void lcd_awake_rolo(void);
 extern void lcd_shutdown(void);
 #endif
 
+#ifdef HAVE_LCD_TE_SYNC
+/* The classic's updates timed by its panel's TE line since boot, for
+   health.log (lcd-s5l8702.c); times in us */
+struct lcd_te_counters
+{
+    unsigned long synced;    /* started their delay after the line's rise */
+    unsigned long missed;    /* no rise came for: started without one */
+    unsigned long held;      /* unboosts that waited for a synced one */
+    unsigned long ready_max; /* the longest from the copy to the start */
+    unsigned long late_max;  /* the latest start past its delay */
+    unsigned long push_max;  /* the longest synced DMA */
+    unsigned long held_max;  /* an unboost's longest wait */
+    unsigned long early_max; /* the earliest start before its delay */
+};
+extern void lcd_get_te_counters(struct lcd_te_counters *counters);
+/* ROLO's, interrupts off, before the jump: no update left waiting for the
+   line's interrupts, which the firmware it starts may not handle */
+extern void lcd_te_rolo(void);
+#endif
+
 #ifdef HAVE_LCD_PANEL_INFO
 /* The iPod Color/Photo's panel as lcd_init_device() found it, for
    health.log (lcd-color_nano.c). The simulator's stands for the test

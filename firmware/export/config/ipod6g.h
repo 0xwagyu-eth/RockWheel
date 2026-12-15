@@ -100,6 +100,10 @@
    first (lcd_update_wait()), for a scrolling line's step not to go out in
    them */
 #define HAVE_LCD_UPDATE_WAIT
+/* Boosted, an update's DMA starts behind the panel's scan, timed from the
+   rise of its TE line, as Apple's firmware times its frames: no scan shows
+   two frames (lcd-s5l8702.c) */
+#define HAVE_LCD_TE_SYNC
 #endif
 #endif
 

@@ -78,6 +78,11 @@
 #include "lcd.h"
 #endif
 
+#ifdef HAVE_LCD_TE_SYNC
+/* lcd_get_te_counters(), in lcd-s5l8702.c */
+#include "lcd.h"
+#endif
+
 #define HEALTH_FILE     ROCKBOX_DIR "/health.log"
 #define HEALTH_OLD_FILE ROCKBOX_DIR "/health.old.log"
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
@@ -684,6 +689,37 @@ static int panel_line(char *line, size_t size)
                            " revision 0x%lx\n",
                            current_tick / HZ, p.type, p.hw_revision);
     return MIN(n, (int)size - 1);
+}
+#endif
+
+#ifdef HAVE_LCD_TE_SYNC
+/* The classic's updates timed by its panel's TE line since boot
+   (lcd_get_te_counters()), when there are more since the last line: whether
+   the line's rise came and the starts kept their time. Its length, 0 for
+   none. */
+static unsigned long te_noted, te_seen;
+
+static int te_line(char *line, size_t size)
+{
+    struct lcd_te_counters c;
+    lcd_get_te_counters(&c);
+    te_seen = c.synced + c.missed + c.held;
+    if (te_seen == te_noted)
+        return 0;
+    int len = snprintf(line, size, "%ld lcd: TE sync since boot: %lu"
+                       " updates synced, %lu started with no rise; the"
+                       " longest %lu us from the copy to the start, %lu us"
+                       " of a synced DMA; a start %lu us late, %lu us early"
+                       " at most; %lu unboosts waited, the longest %lu us\n",
+                       current_tick / HZ, c.synced, c.missed, c.ready_max,
+                       c.push_max, c.late_max, c.early_max, c.held,
+                       c.held_max);
+    if (len >= (int)size) /* cut: it still ends its line */
+    {
+        len = size - 1;
+        line[len - 1] = '\n';
+    }
+    return len;
 }
 #endif
 
@@ -1448,6 +1484,13 @@ void health_flush(void)
     const char *panel = NULL;
     const int panel_len = 0;
 #endif
+#ifdef HAVE_LCD_TE_SYNC
+    static char te[NOTE_MAX];
+    const int te_len = te_line(te, sizeof(te));
+#else
+    const char *te = NULL;
+    const int te_len = 0;
+#endif
     const int files_len = files_line(files, sizeof(files));
     const int fonts_len = fonts_line(fonts, sizeof(fonts));
     const int dc_len = dircache_line(dc, sizeof(dc));
@@ -1471,8 +1514,8 @@ void health_flush(void)
     const int named = songs_named, named_bytes = songs_named_bytes;
     const unsigned int unnamed = songs_unnamed;
     if (!len && !drive_len && !usb_len && !fat_len && !kernel_len && !cpu_len
-        && !memory_len && !panel_len && !files_len && !fonts_len && !dc_len
-        && !tally_len && !unnamed && !sleeps_len)
+        && !memory_len && !panel_len && !te_len && !files_len && !fonts_len
+        && !dc_len && !tally_len && !unnamed && !sleeps_len)
         return;
     const int battery_len = battery_line(battery, sizeof(battery));
     const int battery_boot_len = battery_boot_line(battery_boot,
@@ -1519,6 +1562,7 @@ void health_flush(void)
     }
     ok = ok && (!memory_len || write(fd, memory, memory_len) == memory_len)
             && (!panel_len || write(fd, panel, panel_len) == panel_len)
+            && (!te_len || write(fd, te, te_len) == te_len)
             && (!battery_len || write(fd, battery, battery_len) == battery_len)
             && (!battery_boot_len
                 || write(fd, battery_boot, battery_boot_len) == battery_boot_len)
@@ -1557,6 +1601,10 @@ void health_flush(void)
 #ifdef HAVE_LCD_PANEL_INFO
     if (panel_len)
         panel_noted = true;
+#endif
+#ifdef HAVE_LCD_TE_SYNC
+    if (te_len)
+        te_noted = te_seen;
 #endif
     if (files_len)
         files_line_written();

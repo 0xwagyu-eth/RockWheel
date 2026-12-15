@@ -448,6 +448,9 @@ int rolo_load(const char* filename)
        only for some panel types */
     lcd_awake_rolo();
 #endif
+#ifdef HAVE_LCD_TE_SYNC
+    lcd_te_rolo();
+#endif
 
     /* the last mark but rolo_restart()'s word: the copy writes over this
        code */
