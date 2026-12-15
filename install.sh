@@ -511,6 +511,18 @@ rockwheel_sign() {  # <mount>
     fi
 }
 
+# What a stop says the run changed: on a classic in Apple's disk mode,
+# put_description writes the iPod's own description before the question and
+# the room check that can still stop the run
+DESCRIPTION_PUT=0
+unchanged() {  # <the sentence for nothing changed>
+    if [ "$DESCRIPTION_PUT" = 1 ]; then
+        say "Only the iPod's own description (iPod_Control/Device/SysInfoExtended) was written; nothing else was changed."
+    else
+        say "$1"
+    fi
+}
+
 # Another firmware's .rockbox is renamed, so that its settings and database
 # don't meet RockWheel's, never on a guess: only once the person says yes.
 # ASIDE is 1 then, and OLD the name it gets; in a dry run, 1 once it says it
@@ -545,15 +557,17 @@ decide_aside() {  # <mount>
     REPLY=""
     if ! read -r REPLY <&3 && [ -z "$REPLY" ]; then
         say ""
+        [ "$DESCRIPTION_PUT" = 1 ] \
+            && die "Renaming the .rockbox folder needs a yes, and no answer came. $(unchanged "") Run the installer in a terminal to answer."
         die "Nothing was changed: renaming the .rockbox folder needs a yes, and no answer came. Run the installer in a terminal to answer."
     fi
     case "$REPLY" in
         [yY]|[yY][eE][sS]) ASIDE=1 ;;
-        *) die "Stopped. Nothing was changed." ;;
+        *) die "Stopped. $(unchanged "Nothing was changed.")" ;;
     esac
 }
 
-# Stops before anything is changed if the archive's files don't fit: cut
+# Stops before the archive's files go on if they don't fit: cut
 # short, a copy leaves the new firmware with some of the old one's fonts and
 # languages. What the archive replaces on the iPod gives its room back, so an
 # update needs far less than a first install; a plain Rockbox folder that is
@@ -571,8 +585,8 @@ check_room() {
     need=$((need - have + 40960))
     if [ "$free" -lt "$need" ]; then
         case $OS in
-            mac)   die "The iPod needs $(( (need - free) / 1024 + 1 )) MB more free space for this update. Free some up (remove a few albums in Finder) and run the installer again. Nothing has been changed on the iPod." ;;
-            linux) die "The iPod needs $(( (need - free) / 1024 + 1 )) MB more free space for this update. Free some up (remove a few albums from it) and run the installer again. Nothing has been changed on the iPod." ;;
+            mac)   die "The iPod needs $(( (need - free) / 1024 + 1 )) MB more free space for this update. Free some up (remove a few albums in Finder) and run the installer again. $(unchanged "Nothing has been changed on the iPod.")" ;;
+            linux) die "The iPod needs $(( (need - free) / 1024 + 1 )) MB more free space for this update. Free some up (remove a few albums from it) and run the installer again. $(unchanged "Nothing has been changed on the iPod.")" ;;
         esac
     fi
 }
@@ -593,9 +607,10 @@ music_mount() {  # [mount]
 }
 
 # Before the bootloader goes on and before an old folder is moved aside, so
-# that a refusal leaves the iPod as it was; the question about another
-# firmware's .rockbox too (decide_aside). A dry run mounts nothing: it says
-# what it would ask if the partition is mounted.
+# that a refusal leaves the iPod as it was, but for a classic's description
+# (unchanged); the question about another firmware's .rockbox too
+# (decide_aside). A dry run mounts nothing: it says what it would ask if the
+# partition is mounted.
 ensure_room() {
     local mount=""
     if [ "$DRY_RUN" = 1 ]; then
@@ -1472,6 +1487,7 @@ put_description() {
     mkdir -p "$dir" && cp "$new" "$dir/SysInfoExtended.tmp" \
         && mv -f "$dir/SysInfoExtended.tmp" "$dir/SysInfoExtended" \
         || { rm -f "$dir/SysInfoExtended.tmp"; die "Couldn't write to the iPod."; }
+    DESCRIPTION_PUT=1
     rm -f "$dir/._SysInfoExtended" "$dir/._SysInfoExtended.tmp"
 }
 

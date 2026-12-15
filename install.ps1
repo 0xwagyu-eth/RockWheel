@@ -109,6 +109,8 @@ $script:Resume = ''
 # the classic's disk found, and then ejected, in this run: rwclassic dfu --seen
 $script:ClassicSeen = $false
 $script:ClassicLeft = $false
+# the iPod's own description written in this run (Put-Description, Get-Unchanged)
+$script:DescriptionPut = $false
 
 function Say([string]$Text) { Write-Host $Text }
 function Step([string]$Text) { Write-Host ''; Write-Host "==> $Text" }
@@ -473,7 +475,17 @@ function Expand-Into([string]$Zip, [string]$Root, [string[]]$Only = $null) {
     }
 }
 
-# Stops before anything is changed if the archive's files don't fit: cut
+# What a stop says the run changed: on a classic in Apple's disk mode,
+# Put-Description writes the iPod's own description before the question and
+# the room check that can still stop the run
+function Get-Unchanged([string]$Nothing) {
+    if ($script:DescriptionPut) {
+        return "Only the iPod's own description (iPod_Control\Device\SysInfoExtended) was written; nothing else was changed."
+    }
+    return $Nothing
+}
+
+# Stops before the archive's files go on if they don't fit: cut
 # short, a copy leaves the new firmware with some of the old one's fonts and
 # languages. What the archive replaces on the iPod gives its room back, so an
 # update needs far less than a first install; a plain Rockbox folder that is
@@ -496,7 +508,7 @@ function Test-Room([string]$Zip, [string]$Root, [bool]$Moving) {
     $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))).AvailableFreeSpace
     if ($free -lt $need) {
         $more = [long][Math]::Ceiling(($need - $free) / 1MB)
-        Die "The iPod needs $more MB more free space for this update. Free some up (remove a few albums in iTunes) and run the installer again. Nothing has been changed on the iPod."
+        Die "The iPod needs $more MB more free space for this update. Free some up (remove a few albums in iTunes) and run the installer again. $(Get-Unchanged 'Nothing has been changed on the iPod.')"
     }
 }
 
@@ -578,15 +590,19 @@ function Confirm-Aside([string]$Root) {
     $r = $null
     try { $r = Read-Host 'Rename it and install RockWheel? [y/N]' } catch { $r = $null }
     if ($null -eq $r) {
+        if ($script:DescriptionPut) {
+            Die "Renaming the .rockbox folder needs a yes, and no answer came. $(Get-Unchanged '') Run the installer in a PowerShell window to answer."
+        }
         Die 'Nothing was changed: renaming the .rockbox folder needs a yes, and no answer came. Run the installer in a PowerShell window to answer.'
     }
-    if ($r.Trim() -notmatch '^(y|yes)$') { Die 'Stopped. Nothing was changed.' }
+    if ($r.Trim() -notmatch '^(y|yes)$') { Die "Stopped. $(Get-Unchanged 'Nothing was changed.')" }
     $script:Aside = $true
 }
 
 # Before the bootloader goes on and before an old folder is moved aside, so
-# that a refusal leaves the iPod as it was; the question about another
-# firmware's .rockbox too (Confirm-Aside), which a dry run says it would ask
+# that a refusal leaves the iPod as it was, but for a classic's description
+# (Get-Unchanged); the question about another firmware's .rockbox too
+# (Confirm-Aside), which a dry run says it would ask
 function Confirm-Room([string]$Root) {
     Confirm-Aside $Root
     if ($DryRun) { return }
@@ -1153,6 +1169,7 @@ function Put-Description([string]$Root) {
         Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
         Die "Couldn't write to the iPod."
     }
+    $script:DescriptionPut = $true
 }
 
 # Apple's layout, with an empty FAT32 where Apple's software and RockWheel's
