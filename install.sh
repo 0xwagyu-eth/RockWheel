@@ -1663,8 +1663,9 @@ dfu_failed() {  # <outcome> <install|uninstall>
     return 1
 }
 
-# rwclassic watches for the iPod in update mode, sends the image the moment it
-# appears and watches it restart (C3); its lines say how far it is. As root on
+# rwclassic watches for the iPod in update mode, sends the image once the iPod
+# has been there 1.5 s (an image sent the moment it appears doesn't run) and
+# watches it restart (C3); its lines say how far it is. As root on
 # Linux, whose USB devices only root may open. Up to 3 tries in a run. It takes
 # an iPod in update mode only after the classic's disk was seen and left in
 # this run (C7): here, found and then ejected, which --seen tells it.
