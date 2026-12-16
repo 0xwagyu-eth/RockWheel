@@ -3498,6 +3498,40 @@ void itunesdb_tags_forget(const char *path)
     }
 }
 
+/* by the import's digests (write_tags_pending()), of all of the iTunesDB
+   there is now */
+bool itunesdb_not_listed(uint64_t hash)
+{
+    struct tags_header hdr;
+    uint32_t size, mtime;
+    const int fd = open(TAGS_PENDING, O_RDONLY);
+    if (fd < 0)
+        return false;
+    bool none = read(fd, &hdr, sizeof(hdr)) == sizeof(hdr)
+        && hdr.magic == TAGS_MAGIC && hdr.version == TAGS_VERSION
+        && hdr.count <= COUNT_MAX && db_stamp(&size, &mtime)
+        && hdr.db_size == size && hdr.db_mtime == mtime;
+    int lo = 0, hi = none ? (int)hdr.count - 1 : -1;
+    while (lo <= hi)
+    {
+        struct tags_entry e;
+        const int mid = (lo + hi) / 2;
+        const off_t at = sizeof(hdr) + (off_t)mid * sizeof(e);
+        if (lseek(fd, at, SEEK_SET) != at
+            || read(fd, &e, sizeof(e)) != sizeof(e) || e.hash == hash)
+        {
+            none = false;
+            break;
+        }
+        if (e.hash < hash)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    close(fd);
+    return none;
+}
+
 void itunesdb_tags_hold(void)
 {
     remove(TAGS_PENDING);
@@ -4431,6 +4465,21 @@ static void note_imported(void)
     };
     /* none rather than one cut short, nor the one before */
     if (!whole_file_write(IMPORTED_FILE, &now, sizeof(now)))
+        remove(IMPORTED_FILE);
+}
+
+void itunesdb_imported_recommitted(int32_t from, int32_t to)
+{
+    struct imported was;
+    const int fd = open(IMPORTED_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    const bool ok = read(fd, &was, sizeof(was)) == sizeof(was);
+    close(fd);
+    if (!ok || was.commitid != from)
+        return;
+    was.commitid = to;
+    if (!whole_file_write(IMPORTED_FILE, &was, sizeof(was)))
         remove(IMPORTED_FILE);
 }
 
@@ -13428,40 +13477,6 @@ bool itunesdb_covers_old_wait(void)
         return true;
     const int had = lag_mark_read(&m);
     return lag_mark_holds(had, &m);
-}
-
-/* by the import's digests (write_tags_pending()), of all of the iTunesDB
-   there is now */
-bool itunesdb_not_listed(uint64_t hash)
-{
-    struct tags_header hdr;
-    uint32_t size, mtime;
-    const int fd = open(TAGS_PENDING, O_RDONLY);
-    if (fd < 0)
-        return false;
-    bool none = read(fd, &hdr, sizeof(hdr)) == sizeof(hdr)
-        && hdr.magic == TAGS_MAGIC && hdr.version == TAGS_VERSION
-        && hdr.count <= COUNT_MAX && db_stamp(&size, &mtime)
-        && hdr.db_size == size && hdr.db_mtime == mtime;
-    int lo = 0, hi = none ? (int)hdr.count - 1 : -1;
-    while (lo <= hi)
-    {
-        struct tags_entry e;
-        const int mid = (lo + hi) / 2;
-        const off_t at = sizeof(hdr) + (off_t)mid * sizeof(e);
-        if (lseek(fd, at, SEEK_SET) != at
-            || read(fd, &e, sizeof(e)) != sizeof(e) || e.hash == hash)
-        {
-            none = false;
-            break;
-        }
-        if (e.hash < hash)
-            lo = mid + 1;
-        else
-            hi = mid - 1;
-    }
-    close(fd);
-    return none;
 }
 
 bool itunesdb_covers_old_unused(void)

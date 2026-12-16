@@ -451,6 +451,15 @@ bool tagcache_history_request(void);
    cut short before it could say what it had changed */
 void tagcache_raise_commitid(void);
 void tagcache_update_numeric(int idx_id, int tag, long data);
+/* The same for the track of an id3, by its tagcache_idx as it is when the
+   change is queued: a commit during the wait for the queue may number the
+   entries anew. False if it has no entry. */
+bool tagcache_update_track(struct mp3entry *id3, int tag, long data);
+/* Raised as a commit numbers the entries anew, leaving the deleted ones
+   out: an entry's index taken before names another song. The playback's
+   id3s take their new numbers at the same moment, so a tagcache_idx read
+   from one with no yield since is of the numbering now. */
+long tagcache_numbering(void);
 /* the changes to ratings, or to play counts and last plays, since boot: as
    many as there were, for what goes by them to know it's out of date */
 long tagcache_runtime_generation(bool ratings);
@@ -749,6 +758,9 @@ bool tagcache_rebuild(void);
 int tagcache_get_max_commit_step(void);
 /* the number of commits so far, which a change of the files makes one more */
 int tagcache_get_commitid(void);
+/* the commit id of the database as the boot found it, before any commit of
+   the boot: 0 for none */
+int tagcache_boot_commitid(void);
 #ifdef HAVE_TC_RAMCACHE
 /* The entries in memory as a pass over them reads them: which there are,
    whether each is deleted, its kind, its tags' seeks, its disc and track,

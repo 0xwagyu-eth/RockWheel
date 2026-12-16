@@ -3380,9 +3380,16 @@ static bool library_update_screen(const char *words)
     /* the database Cover Flow's albums and the songs were made for: a check
        cut short by USB after it had changed the database left them, and the
        one after found nothing more */
-    static int prepared_commitid = -1;
-    if (prepared_commitid < 0)
-        prepared_commitid = commitid; /* as the boot has them */
+    static bool prepared_known;
+    static int prepared_commitid;
+    if (!prepared_known)
+    {
+        /* as the boot found them, before the database's thread began: what
+           it commits at its start, as a scan put off for memory, is a
+           change */
+        prepared_commitid = tagcache_boot_commitid();
+        prepared_known = true;
+    }
     const long quiet_until = current_tick + HZ / 2;
     bool library_kept = true; /* only the check, or Finder's playlists */
     while ((phase = tagcache_get_import(&done, &total))

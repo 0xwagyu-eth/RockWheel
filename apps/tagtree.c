@@ -1819,37 +1819,38 @@ static int compare_with_albums(const void *p1, const void *p2)
 /* the entry of the book's part playing now, -1 for none: from its track
    change to its finish, which a rewind to its start isn't */
 static int book_playing = -1;
+static long book_numbering; /* tagcache_numbering() book_playing is of */
 
 static void note_book_playing(const struct mp3entry *id3)
 {
     /* by its path where it has no entry yet: the first track's change comes
        before its load, which gives it one */
-    const long playing = id3->tagcache_idx > 0 ? id3->tagcache_idx - 1
-                         : tagcache_find_entry(id3->path);
+    const long playing = !id3 ? -1 : id3->tagcache_idx > 0
+                         ? id3->tagcache_idx - 1 : tagcache_find_entry(id3->path);
     book_playing = tagcache_track_kind(playing) == 2 ? playing : -1;
+    book_numbering = tagcache_numbering();
 }
 
-static void tagtree_buffer_event(unsigned short id, void *ev_data)
+/* book_playing, of the part playing again after a commit numbered the
+   entries anew */
+static int book_now(void)
 {
-    (void)id;
+    if (book_playing >= 0 && book_numbering != tagcache_numbering())
+        note_book_playing(audio_current_track());
+    return book_playing;
+}
+
+/* the buffer event's search, of the entries as numbered then: false if the
+   file has no entry */
+static bool buffer_event_once(struct mp3entry *id3, long numbering,
+                              bool runtimedb, bool autoresume)
+{
     struct tagcache_search tcs;
-    struct mp3entry *id3 = ((struct track_event *)ev_data)->id3;
-
-    bool runtimedb = global_settings.runtimedb;
-    bool autoresume = itunesdb_resumes(id3->path);
-
-    /* Its number in the database, which the speaker in the lists and the
-       rating go by, all the same; the data only if it's gathered */
-
-    logf("be:%s", id3->path);
-
-    while (! tagcache_is_fully_initialized())
-        yield();
 
     if (!tagcache_find_index(&tcs, id3->path))
     {
         logf("tc stat: not found: %s", id3->path);
-        return;
+        return false;
     }
 
     if (runtimedb)
@@ -1867,13 +1868,16 @@ static void tagtree_buffer_event(unsigned short id, void *ev_data)
     /* A book has one place: as a part is loaded to play, the others lose
        theirs, but for the one playing now, whose stored place is the book's
        until it stops. A part loaded behind the playing one lost its own at
-       that one's load, and starts at 0:00. */
-    if (tagcache_track_kind(tcs.idx_id) == 2)
+       that one's load, and starts at 0:00. The memory's entries by the
+       search's numbering, just before each use. */
+    if (numbering == tagcache_numbering() && tagcache_track_kind(tcs.idx_id) == 2)
     {
         /* resumed before the database was in memory, its start noted none */
         if (book_playing < 0)
             note_book_playing(audio_current_track());
-        tagcache_book_one_place(tcs.idx_id, book_playing);
+        const int playing = book_now();
+        if (numbering == tagcache_numbering())
+            tagcache_book_one_place(tcs.idx_id, playing);
     }
 
     if (autoresume)
@@ -1898,9 +1902,38 @@ static void tagtree_buffer_event(unsigned short id, void *ev_data)
     }
 
     /* Store our tagcache index pointer. */
-    id3->tagcache_idx = tcs.idx_id+1;
+    if (numbering == tagcache_numbering())
+        id3->tagcache_idx = tcs.idx_id+1;
 
     tagcache_search_finish(&tcs);
+    return true;
+}
+
+static void tagtree_buffer_event(unsigned short id, void *ev_data)
+{
+    (void)id;
+    struct mp3entry *id3 = ((struct track_event *)ev_data)->id3;
+
+    bool runtimedb = global_settings.runtimedb;
+    bool autoresume = itunesdb_resumes(id3->path);
+
+    /* Its number in the database, which the speaker in the lists and the
+       rating go by, all the same; the data only if it's gathered */
+
+    logf("be:%s", id3->path);
+
+    while (! tagcache_is_fully_initialized())
+        yield();
+
+    /* again if a commit numbered the entries anew during the search's reads,
+       which its files were opened before */
+    long numbering;
+    do
+    {
+        numbering = tagcache_numbering();
+        if (!buffer_event_once(id3, numbering, runtimedb, autoresume))
+            return;
+    } while (numbering != tagcache_numbering());
 }
 
 /* Its numbers again as it plays: a song come back to while it was still in
@@ -1913,12 +1946,14 @@ static void tagtree_track_change_event(unsigned short id, void *ev_data)
     struct tagcache_numbers n;
     note_book_playing(id3);
     /* A part that starts with no place has a nominal one, the book's: one
-       reached by playing out, or chosen, had none until it stopped */
+       reached by playing out, or chosen, had none until it stopped. Its
+       number taken again after each step that may wait */
     if (book_playing >= 0 && itunesdb_resumes(id3->path)
-        && tagcache_track_place(book_playing) <= 0)
+        && book_now() >= 0 && tagcache_track_place(book_playing) <= 0)
     {
         tagcache_update_numeric(book_playing, tag_lastelapsed, 1);
-        tagcache_book_one_place(book_playing, -1);
+        if (book_now() >= 0)
+            tagcache_book_one_place(book_playing, -1);
     }
     if (!id3->tagcache_idx || !global_settings.runtimedb
         || !tagcache_get_numbers(id3->tagcache_idx - 1, &n))
@@ -1939,14 +1974,15 @@ static void tagtree_track_finish_event(unsigned short id, void *ev_data)
     struct track_event *te = (struct track_event *)ev_data;
     struct mp3entry *id3 = te->id3;
 
-    long tagcache_idx = id3->tagcache_idx;
-    if (!tagcache_idx)
+    /* Its number read again where it's used after a step that may wait: a
+       commit meanwhile may number the entries anew, the id3's with them */
+    if (id3->tagcache_idx <= 0)
     {
         logf("No tagcache index pointer found");
         return;
     }
-    tagcache_idx--;
-    const bool part = tagcache_idx == book_playing;
+    const int book = book_now();
+    const bool part = id3->tagcache_idx > 0 && id3->tagcache_idx - 1 == book;
     if (part && !(te->flags & TEF_REWIND))
         book_playing = -1;
 
@@ -1963,8 +1999,8 @@ static void tagtree_track_finish_event(unsigned short id, void *ev_data)
         if (!auto_skip && id3->length > 0
             && left <= MIN(EPISODE_END_MS, id3->length / 2))
             auto_skip = true;
-        if (auto_skip)
-            tagcache_set_unplayed(tagcache_idx, id3->path, false);
+        if (auto_skip && id3->tagcache_idx > 0)
+            tagcache_set_unplayed(id3->tagcache_idx - 1, id3->path, false);
     }
 
     /* A play is a minute of a track, or all of a shorter one: neither
@@ -2024,7 +2060,8 @@ static void tagtree_track_finish_event(unsigned short id, void *ev_data)
         /* on from the database's, as the track's may be of when it was
            buffered, played again from the buffer */
         struct tagcache_numbers n;
-        const bool fresh = tagcache_get_numbers(tagcache_idx, &n);
+        const bool fresh = id3->tagcache_idx > 0
+                           && tagcache_get_numbers(id3->tagcache_idx - 1, &n);
         playcount = (fresh ? n.playcount : id3->playcount) + 1;
 
         /* Ignore the last 15s (crossfade etc.) */
@@ -2037,22 +2074,22 @@ static void tagtree_track_finish_event(unsigned short id, void *ev_data)
              MIN(id3->length, id3->elapsed + 15 * 1000));
 
         /* Queue the updates to the tagcache system. */
-        tagcache_update_numeric(tagcache_idx, tag_playcount, playcount);
+        tagcache_update_track(id3, tag_playcount, playcount);
         /* the record of the play just ended says so */
         history_counted(id3);
-        tagcache_update_numeric(tagcache_idx, tag_playtime, playtime);
-        tagcache_update_numeric(tagcache_idx, tag_lastplayed, lastplayed);
+        tagcache_update_track(id3, tag_playtime, playtime);
+        tagcache_update_track(id3, tag_lastplayed, lastplayed);
     }
 
     if (autoresume)
     {
         unsigned long elapsed = auto_skip ? 0 : id3->elapsed;
         unsigned long offset = auto_skip ? 0 : id3->offset;
-        tagcache_update_numeric(tagcache_idx, tag_lastelapsed, elapsed);
-        tagcache_update_numeric(tagcache_idx, tag_lastoffset, offset);
+        tagcache_update_track(id3, tag_lastelapsed, elapsed);
+        tagcache_update_track(id3, tag_lastoffset, offset);
         /* a part stopped at a place: the book's one place now */
-        if (part && elapsed > 0)
-            tagcache_book_one_place(tagcache_idx, -1);
+        if (part && elapsed > 0 && id3->tagcache_idx > 0)
+            tagcache_book_one_place(id3->tagcache_idx - 1, -1);
 
         logf("tagtree_track_finish_event: Save resume for %s: %lX %lX",
              str_or_empty(id3->title), elapsed, offset);

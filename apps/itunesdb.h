@@ -85,6 +85,10 @@ struct itunesdb_import_parts {
 };
 void itunesdb_import_parts(struct itunesdb_import_parts *parts);
 void itunesdb_forget_state(void);
+/* The database committed anew with deleted entries left out and none added,
+   from commit id from to to: an import that went through all of it before
+   still has, and the next one with nothing new needn't go through it again */
+void itunesdb_imported_recommitted(int32_t from, int32_t to);
 /* At boot, before anything reads them: the files of ours that can't be made
    again (file_write.h, FW_KEEP) as a cut left them, put right: the import's
    counts and plays, the marks, notes, ids and moved list, On-The-Go, and the
@@ -267,6 +271,10 @@ bool itunesdb_has_record(uint64_t hash);
    file's tags as the file changed, and iTunesDB has no record of it: its
    tags then compared with iTunesDB's at a later import */
 void itunesdb_tags_forget(const char *path);
+/* The file of this path hash surely not listed in iTunesDB, as the import
+   just before read all of it: false for one it lists, or where it can't
+   tell. Read from the disk, for the scan (tagcache.c). */
+bool itunesdb_not_listed(uint64_t hash);
 /* This import's digests not to go in: a commit couldn't delete the strings
    of the songs it added again, which a name of another case would take, and
    the tracks the last import's digests tell changed are compared again */
@@ -635,10 +643,6 @@ bool itunesdb_covers_old_unused(void);
 bool itunesdb_covers_old_lag(bool dropped, uint64_t failed,
                              const char *failed_at);
 bool itunesdb_covers_old_wait(void);
-/* The file of this path hash surely not listed in iTunesDB, as the import
-   just before read all of it: false for one it lists, or where it can't
-   tell. Read from the disk, for a scan's failures (tagcache.c). */
-bool itunesdb_not_listed(uint64_t hash);
 /* An album without a song of Finder's takes the cover of its first song
    whose picture is shown; with none, its first song's, which is none or why
    its picture isn't shown. song_cover_code() is a song's of the window, as

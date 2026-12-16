@@ -123,6 +123,7 @@
 #include "file_write.h"
 #include "list_covers.h"
 #include "artist_rows.h"
+#include "playback.h"
 #endif
 #endif
 #define USR_CANCEL false
@@ -296,6 +297,12 @@ static int32_t initials_commit = -1;
 #define TAGCACHE_FILE_OLD_MASTER "database_old_idx.tcd"
 #define TAGCACHE_FILE_OLD_NAMES  "database_old_4.tcd" /* tag_filename's */
 #define TAGCACHE_FILE_OLD_MARK   "database_old.tcd"
+
+/* The firmware's commit leaves the deleted entries out and numbers the rest
+   anew; the commit's plugin and the PC's tool keep them */
+#define TAGCACHE_COMPACT
+/* the deleted entries of the database of a commit id, for the boot */
+#define TAGCACHE_FILE_DEAD        "database_dead.tcd"
 #endif /* !PLUGIN && !__PCTOOL__ */
 
 /* Flags */
@@ -1321,6 +1328,26 @@ static const char *sweep_unused_tags_in(int masterfd, long count, int *fds,
                                         int32_t *room, long room_count);
 /* the entries that aren't deleted, -1 until they have been counted */
 static int song_count = -1;
+/* tagcache_numbering(): raised under the queue's lock, with nothing between
+   that yields, as the playback's id3s and the queue take the new numbers */
+static long entries_numbering;
+#ifndef __PCTOOL__
+static int boot_commitid; /* tagcache_boot_commitid() */
+#endif
+#ifdef TAGCACHE_COMPACT
+/* the deleted entries in the master file, -1 until counted */
+static long dead_entries = -1;
+/* TAGCACHE_FILE_DEAD */
+struct dead_mark {
+    int32_t magic;
+    int32_t commitid; /* the master's it counts */
+    int32_t entries;
+    int32_t dead;
+    int32_t refused;  /* kept by its commit (compact_refused) */
+};
+static struct dead_mark dead_written; /* as last read or written */
+static void compact_and_reload(void);
+#endif
 
 static inline void str_setlen(char *buf, size_t len)
 {
@@ -1695,6 +1722,11 @@ static void remove_files(void)
     }
     /* and the pass owed over its strings */
     remove_db_file(TAGCACHE_FILE_SWEEP);
+#ifdef TAGCACHE_COMPACT
+    remove_db_file(TAGCACHE_FILE_DEAD);
+    dead_entries = 0;
+    memset(&dead_written, 0, sizeof(dead_written));
+#endif
 }
 
 static bool check_all_headers(void)
@@ -1755,6 +1787,19 @@ static bool update_master_header(void)
 
 #if !defined(PLUGIN)
 #ifndef __PCTOOL__
+/* The power thread's broadcasts, for which this thread has no case, let go.
+   A scan, check or commit reads no event for minutes, and a full queue
+   drops its oldest event, which may be a command or USB's. Safe from any
+   thread: only those three ids go, never USB's, SYS_POWEROFF's or
+   SYS_REBOOT's (the power class's 0 and 4), nor a command. */
+static void drop_power_news(void)
+{
+    while (queue_peek_ex(&tagcache_queue, NULL, QPEEK_REMOVE_EVENTS,
+                         QPEEK_FILTER2(SYS_CHARGER_CONNECTED,
+                                       SYS_BATTERY_UPDATE)))
+        ;
+}
+
 static bool do_timed_yield(void)
 {
     /* Sorting can lock up for quite a while, so yield occasionally: each tick,
@@ -1762,6 +1807,7 @@ static bool do_timed_yield(void)
     static long wakeup_tick = 0;
     if (TIME_AFTER(current_tick, wakeup_tick))
     {
+        drop_power_news();
         yield();
         wakeup_tick = current_tick; /* the next one */
         return true;
@@ -2716,15 +2762,24 @@ bool tagcache_find_index(struct tagcache_search *tcs, const char *filename)
     /* NOTE: on ret==true you need to call tagcache_search_finish(tcs) yourself */
     int idx_id;
 
-    if (!tc_stat.ready)
-        return false;
+    while (1)
+    {
+        if (!tc_stat.ready)
+            return false;
 
-    idx_id = find_index(filename);
-    if (idx_id < 0)
-        return false;
+        const long numbering = entries_numbering;
+        idx_id = find_index(filename);
+        if (idx_id < 0)
+            return false;
 
-    if (!tagcache_search(tcs, tag_filename))
-        return false;
+        if (!tagcache_search(tcs, tag_filename))
+            return false;
+        /* the search waits for a commit, which may have numbered the
+           entries anew since the file's was found */
+        if (numbering == entries_numbering)
+            break;
+        tagcache_search_finish(tcs);
+    }
 
     tcs->entry_count = 0;
     tcs->idx_id = idx_id;
@@ -4016,10 +4071,10 @@ void tagcache_search_finish(struct tagcache_search *tcs)
    first reads, before that unload, has the old database meanwhile, the
    new one after it's let go: what's made then is of a commit id that's past
    by its end; one taken after the unload finds no database in memory.
-   Deletions, the counts and a reload of the cache (an update that found
-   nothing) go on meanwhile. As tagcache_search() takes it: waited for while
-   a commit reads (read_lock), which its steps are all within, and false,
-   nothing held, without a database. */
+   Deletions and the counts go on meanwhile; a reload of the cache
+   (load_ramcache()) waits for the holds too. As tagcache_search() takes it:
+   waited for while a commit reads (read_lock), which its steps are all
+   within, and false, nothing held, without a database. */
 bool tagcache_hold(void)
 {
     while (read_lock)
@@ -4730,6 +4785,8 @@ static long build_names_count;
 static bool build_names_timed; /* the names have the times of their entries */
 /* the database in memory has every name, which the scan looks up first */
 static bool build_names_in_ram;
+/* the filename file, read whole, has no name left */
+static bool build_names_none;
 static int build_masterfd = -1;
 #endif /* !__PCTOOL__ */
 
@@ -5245,6 +5302,10 @@ static void load_build_names(int fd, long entry_count)
     lseek(fd, sizeof(struct tagcache_header), SEEK_SET);
     if (!ok || have != 0 || count == 0)
     {
+        /* every name blanked, as after the check removed a renamed folder's
+           songs: none to find, where reading the file through for each
+           new one did */
+        build_names_none = ok && have == 0;
         core_unpin(handle);
         core_free(handle);
         return;
@@ -5280,6 +5341,7 @@ static void free_build_names(void)
 {
     build_names_timed = false;
     build_names_in_ram = false;
+    build_names_none = false;
     if (build_names_handle > 0)
         core_free(build_names_handle);
     build_names_handle = 0;
@@ -5295,8 +5357,8 @@ static long find_known_file(const char *path, uint64_t hash, uint32_t *mtime,
                             bool *timed)
 {
     *timed = false;
-    if (build_names_in_ram)
-        return -1; /* not in memory, so new */
+    if (build_names_in_ram || build_names_none)
+        return -1; /* not in memory, or no name to find: new */
     if (build_names_handle <= 0)
         return filenametag_fd >= 0 ? find_entry_disk(path, false) : -1;
     *timed = build_names_timed;
@@ -6336,9 +6398,12 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
     const uint64_t hash = itunesdb_path_hash(path);
 #endif
 
-    /* Check if the file is already cached. */
-#if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
-    idx_id = find_entry_ram_hash(path, &hash);
+    /* Check if the file is already cached: by its name's hash in memory,
+       else by the scan's table (find_known_file()). Not by the dircache's
+       way, which reads through every entry for a file the database hasn't. */
+#if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE) && !defined(__PCTOOL__)
+    if (build_names_in_ram)
+        idx_id = find_entry_ram_hash(path, &hash);
 #endif
 
     /* Be sure the entry doesn't exist. */
@@ -6470,6 +6535,15 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
     struct tagcache_runtime itdb_rt = { 0 };
     ret = itunesdb_get_metadata(hash, &id3, &itdb_rt, &date, &added);
     finder = ret;
+    /* In Finder's folder but not in iTunesDB, which the import just read
+       whole: left there from an older sync, as a stock iPod leaves it
+       unlisted. Added, the import's counts removed it again (update_entry()),
+       and the next sync's scan added it anew, an entry more each time. */
+    if (!ret && !outside && itunesdb_not_listed(hash))
+    {
+        DB_LOG("info", "not in iTunesDB");
+        return;
+    }
     if (!ret)
     {
 #ifdef TAGCACHE_READ_WATCH
@@ -7118,6 +7192,101 @@ static enum e_read_errors tagr_read_entry_and_tag(struct tagfile_entry *tfe,
     return (tag_length > 0 && *buf) ? e_SUCCESS : e_SUCCESS_LEN_ZERO;
 }
 
+#ifdef TAGCACHE_COMPACT
+/* The commit's map from the old entries' numbers to the new ones, in the
+   buffer below the master file (compact_carve()): a bit for each old entry
+   left out, and for each word of bits the entries left out before it. None
+   (bits NULL) where the commit keeps every entry. */
+struct compact_map
+{
+    uint32_t *bits, *before;
+    long old;     /* the old entries */
+    long dropped; /* those left out */
+    /* from before the master's swap to the remap of the queue, which isn't
+       written meanwhile: its numbers may be the old master's, and the
+       master the new one. With command_queue_mutex. */
+    bool queue_held;
+};
+static struct compact_map compact;
+/* the commit id of the master a commit kept the deleted entries in, its
+   names' file not as compact_names() requires: no commit for them alone
+   (compact_if_due(), compact_boot_due()) until another commit, -1 for
+   none; kept in the dead mark for the boot */
+static int32_t compact_refused = -1;
+
+/* dead_entries kept for the boot, with the master's commit id and entries
+   it is of: written as it differs from the last */
+static void dead_mark_write(int32_t commitid, int32_t entries)
+{
+    const struct dead_mark now = { TAGCACHE_MAGIC, commitid, entries,
+                                   dead_entries, compact_refused == commitid };
+    if (dead_entries < 0 || !memcmp(&now, &dead_written, sizeof(now)))
+        return;
+    char path[MAX_PATH];
+    snprintf(path, sizeof(path), "%s/" TAGCACHE_FILE_DEAD, tc_stat.db_path);
+    /* the boot counts them from the master without it */
+    struct fw w;
+    fw_open(&w, path, FW_OPTIONAL, NULL, 0);
+    fw_put(&w, &now, sizeof(now));
+    if (fw_close(&w, true))
+        dead_written = now;
+}
+
+static size_t compact_room(long count)
+{
+    return 2 * ((count + 31) / 32) * sizeof(uint32_t) + 8;
+}
+
+/* the map's room, below the end of the buffer as it is now */
+static void compact_carve(long count, bool drop)
+{
+    const long words = (count + 31) / 32;
+    uint32_t *room = (uint32_t *)ALIGN_DOWN(tempbuf + tempbuf_size
+        - 2 * words * sizeof(uint32_t), 4);
+    tempbuf_size = ((char *)room - tempbuf) & ~0x03;
+    compact.bits = drop && words > 0 ? room : NULL;
+    compact.before = room + words;
+    compact.old = count;
+    compact.dropped = 0;
+}
+
+/* the deleted entries of commit_idx into the map, once it's loaded */
+static void compact_plan(void)
+{
+    if (!compact.bits)
+        return;
+    long dropped = 0;
+    for (long w = 0; w * 32 < compact.old; w++)
+    {
+        uint32_t bits = 0;
+        for (long i = w * 32; i < MIN(compact.old, w * 32 + 32); i++)
+        {
+            if (commit_idx[i].flag & FLAG_DELETED)
+                bits |= 1u << (i & 31);
+        }
+        compact.before[w] = dropped;
+        compact.bits[w] = bits;
+        dropped += __builtin_popcount(bits);
+    }
+    compact.dropped = dropped;
+}
+
+/* an old entry's new number, -1 for one left out; commit_idx's places after
+   the old entries are the new ones' */
+static long compact_index(long idx)
+{
+    if (!compact.dropped || idx < 0)
+        return idx;
+    if (idx >= compact.old)
+        return idx - compact.dropped;
+    const uint32_t word = compact.bits[idx >> 5], bit = 1u << (idx & 31);
+    if (word & bit)
+        return -1;
+    return idx - compact.before[idx >> 5]
+           - __builtin_popcount(word & (bit - 1));
+}
+#endif /* TAGCACHE_COMPACT */
+
 /* the clock's time, in the scale of the times of plays, or 0 if it's before
    this firmware was built, as after the battery ran flat */
 static long clock_time(void)
@@ -7360,6 +7529,148 @@ static void resurrect_batch(struct temp_file_entry *entrybuf, int count,
     }
 }
 
+#ifdef TAGCACHE_COMPACT
+/* The names of the entries kept, from the old file into a new one in their
+   new order, each entry's seek moved with its name: those left out stay
+   behind. The new file's descriptor, after its last name, or -1. */
+static int compact_names(int oldfd, const struct tagcache_header *old)
+{
+    const int fd = open_pathfmt(build_idx_buf, build_idx_bufsz,
+                                O_WRONLY | O_CREAT | O_TRUNC,
+                                "%s/" TAGCACHE_FILE_INDEX_NEW,
+                                tc_stat.db_path, tag_filename);
+    if (fd < 0)
+        return -1;
+    struct tagcache_header tch = { TAGCACHE_MAGIC, 0, 0 };
+    bool ok = write_tagcache_header(fd, &tch) == sizeof(tch);
+    off_t pos = sizeof(tch);
+    long kept = 0;
+    tagfile_wbuf_used = 0;
+    tagr_start(oldfd);
+    for (long i = 0; ok && i < old->entry_count && !USR_CANCEL; i++)
+    {
+        struct tagfile_entry e;
+        const off_t loc = tagr.at;
+        const enum e_read_errors rc =
+            tagr_read_entry_and_tag(&e, build_idx_buf, build_idx_bufsz);
+        if (rc == e_SUCCESS_LEN_ZERO)
+            continue;
+        if (rc != e_SUCCESS)
+        {
+            ok = false;
+            break;
+        }
+        if (e.idx_id < 0 || e.idx_id >= compact.old)
+            continue;
+        struct index_entry *idx = &commit_idx[e.idx_id];
+        if ((idx->flag & FLAG_DELETED) || idx->tag_seek[tag_filename] != loc)
+            continue;
+        struct tagfile_entry fe = { e.tag_length, compact_index(e.idx_id) };
+        swap_tagfile_entry(&fe);
+        ok = tagfile_wbuf_put(fd, &fe, sizeof(fe))
+             && tagfile_wbuf_put(fd, build_idx_buf, e.tag_length);
+        idx->tag_seek[tag_filename] = pos;
+        pos += sizeof(fe) + e.tag_length;
+        kept++;
+        do_timed_yield();
+    }
+    ok = tagfile_wbuf_flush(fd) && ok;
+    /* every entry kept has its name, as the load from the disk requires */
+    if (!ok || kept != compact.old - compact.dropped)
+    {
+        health_note("library commit: the names of %ld entries of %ld kept"
+                    " copied%s", kept, compact.old - compact.dropped,
+                    ok ? "" : ", a read or write failed");
+        close(fd);
+        return -1;
+    }
+    tempbufidx = kept;
+    return fd;
+}
+
+/* Whether compact_names() finds the name of every entry kept: read alone,
+   before any tag's file is built with the new numbers */
+static bool compact_names_whole(void)
+{
+    struct tagcache_header tch;
+    const int fd = open_tag_fd(&tch, tag_filename, false);
+    if (fd < 0)
+        return true; /* none to copy: build_index() makes the file anew */
+    bool ok = true;
+    long kept = 0;
+    tagr_start(fd);
+    for (long i = 0; ok && i < tch.entry_count && !USR_CANCEL; i++)
+    {
+        struct tagfile_entry e;
+        const off_t loc = tagr.at;
+        const enum e_read_errors rc =
+            tagr_read_entry_and_tag(&e, build_idx_buf, build_idx_bufsz);
+        if (rc == e_SUCCESS_LEN_ZERO)
+            continue;
+        ok = rc == e_SUCCESS;
+        if (!ok || e.idx_id < 0 || e.idx_id >= compact.old)
+            continue;
+        const struct index_entry *idx = &commit_idx[e.idx_id];
+        if (!(idx->flag & FLAG_DELETED) && idx->tag_seek[tag_filename] == loc)
+            kept++;
+        do_timed_yield();
+    }
+    close(fd);
+    return USR_CANCEL || (ok && kept == compact.old - compact.dropped);
+}
+
+/* The entries kept moved down in commit_idx in their order, the added ones
+   after them */
+static void compact_entries(long added)
+{
+    if (!compact.dropped)
+        return;
+    long kept = 0;
+    for (long i = 0; i < compact.old; i++)
+    {
+        if (!(commit_idx[i].flag & FLAG_DELETED))
+            commit_idx[kept++] = commit_idx[i];
+    }
+    memmove(&commit_idx[kept], &commit_idx[compact.old],
+            added * sizeof(struct index_entry));
+    commit_mh.tch.entry_count = kept;
+}
+
+/* Before the swap: the queue is held, for a write of it from another
+   thread, as at USB, would put the old numbers into the new master */
+static void compact_hold_queue(void)
+{
+    mutex_lock(&command_queue_mutex);
+    compact.queue_held = compact.dropped > 0;
+    mutex_unlock(&command_queue_mutex);
+}
+
+/* After the swap, the numbers queued go to the entries' new places, if the
+   new master is the one in place (moved); one of an entry left out goes
+   nowhere (get_index()). The playback's tracks take theirs at the same
+   time, nothing yielding between: no other thread sees a track numbered
+   otherwise than the queue. */
+static void compact_after_swap(bool moved)
+{
+    mutex_lock(&command_queue_mutex);
+    if (moved && compact.dropped)
+    {
+        for (int i = command_queue_ridx; i != command_queue_widx; )
+        {
+            struct tagcache_command_entry *ce = &command_queue[i];
+            if (ce->command == CMD_UPDATE_NUMERIC)
+                ce->idx_id = compact_index(ce->idx_id);
+            if (++i >= TAGCACHE_COMMAND_QUEUE_LENGTH)
+                i = 0;
+        }
+        audio_entries_renumber(compact_index);
+        entries_numbering++;
+    }
+    compact.queue_held = false;
+    mutex_unlock(&command_queue_mutex);
+}
+#endif /* TAGCACHE_COMPACT */
+
 static bool build_numeric_indices(struct tagcache_header *h, int tmpfd)
 {
     const long old_count = commit_mh.tch.entry_count;
@@ -7514,6 +7825,26 @@ static bool build_numeric_indices(struct tagcache_header *h, int tmpfd)
     return true;
 }
 
+/* the old titles build_index() takes in, once the commit knows the entries
+   it leaves out (count_old_titles()); -1 before */
+static long commit_titles = -1;
+
+/* The old strings build_index() takes in of a tag whose file has the header
+   tch (NULL for none), at most, kept the old entries it keeps: a unique
+   tag's every name; a title of each entry kept, or of each counted; none of
+   an unsorted tag, whose file it writes on. */
+static long build_old_strings(int tag, const struct tagcache_header *tch,
+                              long kept)
+{
+    if (!tch || !TAGCACHE_IS_SORTED(tag))
+        return 0;
+    if (TAGCACHE_IS_UNIQUE(tag))
+        return tch->entry_count;
+    if (commit_titles >= 0)
+        return commit_titles;
+    return MIN((long)tch->entry_count, kept);
+}
+
 /**
  * Return values:
  *     > 0   success
@@ -7528,15 +7859,24 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     int fd = -1;
     bool error = false;
     long old_n = 0; /* entries from the old tag file, sorted */
+    /* the number of the first new entry, after the old ones kept */
+#ifdef TAGCACHE_COMPACT
+    const long new_base = old_count - compact.dropped;
+#else
+    const long new_base = old_count;
+#endif
 
     logf("Building index: %d", index_type);
-
-    /* Check the number of entries we need to allocate ram for. */
-    commit_entry_count = h->entry_count + 1 + old_count;
 
     /* Open the index file, which contains the tag names. A sorted one is
        only read: it is written anew. */
     fd = open_tag_fd(&tch, index_type, !TAGCACHE_IS_SORTED(index_type));
+
+    /* the strings it takes in, the new and those of the old it keeps, as
+       commit_tempbuf_need() counted them */
+    commit_entry_count = h->entry_count + 1
+        + build_old_strings(index_type, fd >= 0 ? &tch : NULL, new_base);
+
     if (fd >= 0)
     {
         logf("tch.datasize=%" PRId32, tch.datasize);
@@ -7641,6 +7981,16 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
                         return -2;
                 }
 
+#ifdef TAGCACHE_COMPACT
+                /* the entry's new number: a name of its own goes with an
+                   entry left out */
+                if (entry.idx_id >= 0 && entry.idx_id < old_count)
+                {
+                    entry.idx_id = compact_index(entry.idx_id);
+                    if (entry.idx_id < 0 && !TAGCACHE_IS_UNIQUE(index_type))
+                        continue;
+                }
+#endif
                 /**
                  * Save the tag and tag id in the memory buffer. Tag id
                  * is saved so we can later reindex the master lookup
@@ -7659,6 +8009,17 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
             logf("done");
             old_n = tempbufidx;
         }
+#ifdef TAGCACHE_COMPACT
+        else if (compact.dropped)
+        {
+            /* the names of the entries kept, into a file of its own */
+            const int newfd = compact_names(fd, &tch);
+            close(fd);
+            fd = newfd;
+            if (fd < 0)
+                return -2;
+        }
+#endif
         else
             tempbufidx = tch.entry_count;
     }
@@ -7769,7 +8130,7 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
                     error = !tempbuf_insert(build_idx_buf, i, -1, true);
                 else
                     error = !tempbuf_insert(build_idx_buf, i,
-                                            old_count + i, false);
+                                            new_base + i, false);
 
                 if (error)
                 {
@@ -7870,7 +8231,7 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
             /* Write to index file. */
             e->tag_seek[index_type] = fd_pos;
             fe.tag_length = entry.tag_length[index_type];
-            fe.idx_id = old_count + i;
+            fe.idx_id = new_base + i;
             struct tagfile_entry swapped = fe;
             swap_tagfile_entry(&swapped);
             if (!tagfile_wbuf_put(fd, &swapped, sizeof(swapped))
@@ -7925,15 +8286,15 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     return 1;
 }
 
-/* the free memory a commit takes rather than the dircache's */
-#define COMMIT_TEMPBUF_MIN (4*1024*1024)
+/* the bytes of each tag's strings in the scan's file (temp_file_whole()) */
+static long temp_tag_bytes[TAG_COUNT];
 
 /* What build_index() takes of the buffer for a tag, at most. A build that
  * found too little half way had rewritten the tags before it, and the commit
  * done again then put the new entries of those in twice. h is the temporary
- * file's header, count the entries in the database. */
+ * file's header, kept the old entries the commit keeps. */
 static size_t commit_tempbuf_need(int tag, const struct tagcache_header *h,
-                                  long count)
+                                  long kept)
 {
     struct tagcache_header tch;
     long datasize = 0;
@@ -7943,7 +8304,8 @@ static size_t commit_tempbuf_need(int tag, const struct tagcache_header *h,
         datasize = tch.datasize;
         close(fd);
     }
-    size_t entries = h->entry_count + 1 + count;
+    size_t entries = h->entry_count + 1
+                     + build_old_strings(tag, fd >= 0 ? &tch : NULL, kept);
     size_t depth = 1 + entries + datasize / TAGFILE_ENTRY_CHUNK_LENGTH;
     size_t heads = 1;
     while (heads < entries)
@@ -7954,7 +8316,7 @@ static size_t commit_tempbuf_need(int tag, const struct tagcache_header *h,
     /* the strings, old and new, with a crc, an id list and alignment for
        each, and their Sort fields, or what build_index() asks for anyway */
     size_t strings = TAGCACHE_IS_SORTED(tag) ?
-        datasize + h->datasize + entries * (4 + 12 + 4) : 0;
+        datasize + temp_tag_bytes[tag] + entries * (4 + 12 + 4) : 0;
 #ifdef TAGCACHE_SORT_FIELDS
     if (strings)
         strings += sort_values_size;
@@ -8004,36 +8366,56 @@ static int cmp_sort_pair(const void *p1, const void *p2)
     return a->from < b->from ? -1 : a->from > b->from;
 }
 
+static const struct {
+    const char *path;
+    bool in_db;
+    uint8_t from;
+} sort_files[] = {
+    { TAGCACHE_SORT_FINDER, false, SORT_FROM_FINDER },
+    { TAGCACHE_FILE_SORT_SCAN, true, SORT_FROM_SCAN },
+    { TAGCACHE_FILE_SORT, true, SORT_FROM_FILES },
+};
+
+/* what load_sort_pairs() takes, with its values (sort_values_size), at
+   most, by the files' headers */
+static size_t sort_pairs_need(void)
+{
+    size_t bytes = 0, count = 0;
+    for (size_t k = 0; k < ARRAYLEN(sort_files); k++)
+    {
+        struct tagcache_sort_header h;
+        const int fd = open_sort_file(sort_files[k].path, sort_files[k].in_db,
+                                      &h);
+        if (fd < 0)
+            continue;
+        bytes += MAX(ffilesize(fd) - (off_t)sizeof(h), 0);
+        count += h.count;
+        close(fd);
+    }
+    return count * sizeof(struct sort_pair) + 2 * ALIGN_UP(bytes, 4) + 1024;
+}
+
 /* The pairs of the three files of Sort fields into the end of the commit's
    buffer, below the master file: false if they don't fit. Small: 24 pairs in
    a library of 13,000 songs, 1 KB, and some 12,000 in one with a reading of
    every name, 0.8 MB. */
 static bool load_sort_pairs(void)
 {
-    static const struct {
-        const char *path;
-        bool in_db;
-        uint8_t from;
-    } files[] = {
-        { TAGCACHE_SORT_FINDER, false, SORT_FROM_FINDER },
-        { TAGCACHE_FILE_SORT_SCAN, true, SORT_FROM_SCAN },
-        { TAGCACHE_FILE_SORT, true, SORT_FROM_FILES },
-    };
-    int fds[ARRAYLEN(files)];
-    long sizes[ARRAYLEN(files)];
+    int fds[ARRAYLEN(sort_files)];
+    long sizes[ARRAYLEN(sort_files)];
     /* each file's pairs, as its header counts them: a scan's checkpoint
        (scan_checkpoint()) leaves more after them, which aren't counted */
-    uint32_t counts[ARRAYLEN(files)];
+    uint32_t counts[ARRAYLEN(sort_files)];
     size_t bytes = 0, count = 0;
     sort_pairs = NULL;
     sort_pair_count = 0;
     sort_values_size = 0;
     sort_finder_crc = 0;
     sort_files_kept = false;
-    for (size_t k = 0; k < ARRAYLEN(files); k++)
+    for (size_t k = 0; k < ARRAYLEN(sort_files); k++)
     {
         struct tagcache_sort_header h;
-        fds[k] = open_sort_file(files[k].path, files[k].in_db, &h);
+        fds[k] = open_sort_file(sort_files[k].path, sort_files[k].in_db, &h);
         sizes[k] = 0;
         counts[k] = 0;
         if (fds[k] < 0)
@@ -8042,7 +8424,7 @@ static bool load_sort_pairs(void)
         bytes += MAX(sizes[k], 0);
         counts[k] = h.count;
         count += h.count;
-        if (files[k].from == SORT_FROM_FINDER)
+        if (sort_files[k].from == SORT_FROM_FINDER)
             sort_finder_crc = h.crc;
         else
             sort_files_kept = true;
@@ -8055,7 +8437,7 @@ static bool load_sort_pairs(void)
         tempbuf_size = (room - tempbuf) & ~0x03;
         sort_pairs = (struct sort_pair *)room;
         char *data = (char *)(sort_pairs + count);
-        for (size_t k = 0; k < ARRAYLEN(files); k++)
+        for (size_t k = 0; k < ARRAYLEN(sort_files); k++)
         {
             if (fds[k] < 0 || sizes[k] <= 0
                 || read(fds[k], data, sizes[k]) != sizes[k])
@@ -8076,7 +8458,8 @@ static bool load_sort_pairs(void)
                 if (tag < TAG_COUNT && TAGCACHE_IS_SORTED(tag))
                 {
                     sort_pairs[sort_pair_count++] = (struct sort_pair){
-                        name_crc(name), name, value, tag, files[k].from, false
+                        name_crc(name), name, value, tag, sort_files[k].from,
+                        false
                     };
                     sort_values_size += value_size;
                 }
@@ -8086,7 +8469,7 @@ static bool load_sort_pairs(void)
         }
         qsort(sort_pairs, sort_pair_count, sizeof(*sort_pairs), cmp_sort_pair);
     }
-    for (size_t k = 0; k < ARRAYLEN(files); k++)
+    for (size_t k = 0; k < ARRAYLEN(sort_files); k++)
     {
         if (fds[k] >= 0)
             close(fds[k]);
@@ -8320,17 +8703,22 @@ static bool write_journal(const struct commit_journal *j)
 }
 
 /* puts the new files in place of the old ones, and lets the temporary file
-   go */
-static bool commit_swap(void)
+   go; moved, if not NULL: the new master is in place, even where a later
+   step failed */
+static bool commit_swap(bool *moved)
 {
     char from[32], to[32];
 
-    if (rename_db_file(TAGCACHE_FILE_MASTER_NEW, TAGCACHE_FILE_MASTER) < 0
-        && errno != ENOENT)
+    const bool master = rename_db_file(TAGCACHE_FILE_MASTER_NEW,
+                                       TAGCACHE_FILE_MASTER) >= 0;
+    if (moved)
+        *moved = master;
+    if (!master && errno != ENOENT)
         return false;
     for (int tag = 0; tag < TAG_COUNT; tag++)
     {
-        if (!TAGCACHE_IS_SORTED(tag))
+        /* the names' file is new where entries were left out */
+        if (!TAGCACHE_IS_SORTED(tag) && tag != tag_filename)
             continue;
         snprintf(from, sizeof(from), TAGCACHE_FILE_INDEX_NEW, tag);
         snprintf(to, sizeof(to), TAGCACHE_FILE_INDEX, tag);
@@ -8359,7 +8747,7 @@ static void commit_undo(const struct commit_journal *j)
     remove_db_file(TAGCACHE_FILE_MASTER_NEW);
     for (int tag = 0; tag < TAG_COUNT; tag++)
     {
-        if (!TAGCACHE_IS_SORTED(tag))
+        if (!TAGCACHE_IS_SORTED(tag) && tag != tag_filename)
             continue;
         snprintf(name, sizeof(name), TAGCACHE_FILE_INDEX_NEW, tag);
         remove_db_file(name);
@@ -8409,9 +8797,13 @@ static void commit_recover(void)
     logf("commit cut short, %s", whole && j.state == JOURNAL_SWAPPING ?
          "finishing it" : "undoing it");
     if (whole && j.state == JOURNAL_SWAPPING)
-        commit_swap();
+        commit_swap(NULL);
     else
         commit_undo(whole ? &j : NULL);
+#ifdef TAGCACHE_COMPACT
+    /* counted by the boot of the master before, maybe not this one */
+    dead_entries = -1;
+#endif
 }
 
 /* the master file into commit_idx, which has room for capacity entries,
@@ -8609,11 +9001,9 @@ static void commit_replaced_mark(long count)
    the rest of a boot whose start commit was put off so (boot_commit_short).
    A file of new songs otherwise waits for the next boot's start, which has
    more memory, as one of the check outside Finder's folder or of a library
-   without iTunesDB: without a library Music says to reboot. One put off in
-   the database's own memory, borrowed, keeps its file too: inside
-   update_and_reload() it's tried again at once with a buffer of its own;
-   from Q_UPDATE, Q_REBUILD or autoupdate it waits for the next import,
-   check or boot. */
+   without iTunesDB: without a library Music says to reboot. The commit has
+   taken the database's memory and the dircache's before it is put off, but
+   for music playing (commit()). */
 static bool commit_no_memory;
 /* and the scan's files dropped for it at the commit's end
    (commit_put_off_for_memory()) */
@@ -8648,24 +9038,19 @@ bool tagcache_take_no_memory_note(void)
     return was;
 }
 
-/* what didn't fit, the entries there were and those new, the memory taken,
-   and whether that was the database's own, borrowed (commit()) */
+/* what didn't fit, the entries there were and those new, the memory taken
+   (commit()) */
 static void commit_put_off_for_memory(const char *what, long count,
-                                      long new_entries, size_t room,
-                                      bool borrowed)
+                                      long new_entries, size_t room)
 {
     tc_stat.commit_delayed = true;
 #if !defined(PLUGIN) && !defined(__PCTOOL__)
     const bool reboot_helps = tc_stat.initialized && !boot_commit_short
         && !itunesdb_changed() && !itunesdb_pass_due() && !tagcache_restoring();
-    /* the start commit has a buffer of its own (the boot's) */
-    if (!tc_stat.initialized && !borrowed)
+    /* the start commit has the boot's memory */
+    if (!tc_stat.initialized)
         boot_commit_short = true;
-    /* In the database's memory, borrowed as a scan's commit finds no other
-       without the dircache's, as in the simulator: the file stays for
-       update_and_reload()'s try with a buffer of its own, which may be
-       larger */
-    commit_no_memory = !reboot_helps && !borrowed;
+    commit_no_memory = !reboot_helps;
     /* The files go, as for want of room on the disk. Tried again as they
        are, they'd fail the same way, the scan skipped for them, and no
        import would go through: removals, counts and Play Counts would wait
@@ -8701,10 +9086,9 @@ static void commit_put_off_for_memory(const char *what, long count,
     health_note("library commit put off for memory: %s, %ld entries and %ld"
                 " new in %lu KB%s", what, count, new_entries,
                 (unsigned long)(room / 1024), commit_memory_drop ?
-                "; its files dropped" : borrowed ? "; kept, its buffer borrowed" :
-                "; kept for the next boot's start");
+                "; its files dropped" : "; kept for the next boot's start");
 #else
-    (void)what; (void)count; (void)new_entries; (void)room; (void)borrowed;
+    (void)what; (void)count; (void)new_entries; (void)room;
 #endif
 }
 
@@ -8720,6 +9104,7 @@ static void commit_put_off_for_memory(const char *what, long count,
 static bool temp_file_whole(int tmpfd, const struct tagcache_header *h,
                             off_t size)
 {
+    memset(temp_tag_bytes, 0, sizeof(temp_tag_bytes));
     tmpr_start(tmpfd, sizeof(struct tagcache_header));
     for (long i = 0; i < h->entry_count; i++)
     {
@@ -8736,6 +9121,7 @@ static bool temp_file_whole(int tmpfd, const struct tagcache_header *h,
                 || e.tag_offset[tag] < 0
                 || e.tag_offset[tag] > e.data_length - length)
                 return false;
+            temp_tag_bytes[tag] += length;
         }
         tmpr.at += e.data_length;
         do_timed_yield();
@@ -8744,6 +9130,8 @@ static bool temp_file_whole(int tmpfd, const struct tagcache_header *h,
 }
 
 #if defined(HAVE_TC_RAMCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+static bool allocate_tagcache(void);
+
 /* the database's memory let go, as it is unloaded */
 static void free_ramcache(void)
 {
@@ -8758,6 +9146,83 @@ static void free_ramcache(void)
     ram_kinds_count = 0;
     music_names_room = 0;
     core_free(handle);
+}
+#endif
+
+/* The old titles build_index() takes in, as it reads them: all but the
+   blanked and those of the entries left out (compact_index()); every one of
+   a file it can't read whole, whose build then fails anyway. old_count is
+   the master's entries, commit_idx loaded. */
+static long count_old_titles(long old_count)
+{
+    struct tagcache_header tch;
+    const int fd = open_tag_fd(&tch, tag_title, false);
+    if (fd < 0)
+        return 0;
+    long n = 0;
+    tagr_start(fd);
+    for (long i = 0; i < tch.entry_count; i++)
+    {
+        struct tagfile_entry entry;
+        const enum e_read_errors rc =
+            tagr_read_entry_and_tag(&entry, build_idx_buf, build_idx_bufsz);
+        if (rc == e_SUCCESS_LEN_ZERO)
+            continue;
+        if (rc != e_SUCCESS)
+        {
+            n = tch.entry_count;
+            break;
+        }
+#ifdef TAGCACHE_COMPACT
+        if (entry.idx_id >= 0 && entry.idx_id < old_count
+            && compact_index(entry.idx_id) < 0)
+            continue;
+#else
+        (void)old_count;
+#endif
+        n++;
+        do_timed_yield();
+    }
+    close(fd);
+    return n;
+}
+
+#ifdef TAGCACHE_COMPACT
+static long dead_now(struct master_header *mh);
+
+/* the entries the scan's list of those it replaces names
+   (TAGCACHE_FILE_REPLACED), deleted or not */
+static long replaced_listed(void)
+{
+    const int fd = open_db_fd(TAGCACHE_FILE_REPLACED, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    int32_t magic;
+    const off_t size = ffilesize(fd);
+    const bool ok = read(fd, &magic, sizeof(magic)) == sizeof(magic)
+                    && magic == TAGCACHE_MAGIC && size > (off_t)sizeof(magic);
+    close(fd);
+    return ok ? (long)((size - sizeof(magic)) / sizeof(struct replaced_entry))
+              : 0;
+}
+#endif /* TAGCACHE_COMPACT */
+
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+/* All that a commit takes of the buffer at most: the master file with the
+   new entries, the map of their new numbers, the Sort fields, and the
+   largest of the tags' builds, which go one at a time. h is the scan's
+   file's header, count the entries there are, kept those it keeps. */
+static size_t commit_memory_need(const struct tagcache_header *h, long count,
+                                 long kept)
+{
+    size_t tags = 0;
+    for (int tag = 0; tag < TAG_COUNT; tag++)
+    {
+        if (!TAGCACHE_IS_NUMERIC(tag))
+            tags = MAX(tags, commit_tempbuf_need(tag, h, kept));
+    }
+    return (count + h->entry_count) * sizeof(struct index_entry)
+           + compact_room(count) + sort_pairs_need() + tags + 2048;
 }
 #endif
 
@@ -8777,6 +9242,9 @@ static bool commit(void)
 #endif
     struct commit_journal journal;
     bool journal_written = false;
+#if defined(HAVE_TC_RAMCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+    bool reload = false; /* the database loaded again after the commit */
+#endif
     logf("committing tagcache");
 
     while (write_lock)
@@ -8900,23 +9368,79 @@ static bool commit(void)
     commit_no_memory = false;
     commit_memory_drop = false;
 
+    /* the entries there are, before anything is taken for them */
+    memset(&journal, 0, sizeof(journal));
+    long count = 0;
+    {
+        struct master_header mh;
+        int fd = open_master_fd(&mh, false);
+        if (fd >= 0)
+        {
+            count = mh.tch.entry_count;
+            close(fd);
+        }
+        else
+            journal.fresh = true;
+    }
+#ifdef TAGCACHE_COMPACT
+    /* Under Updating Library, or before the menu: no list holds an entry's
+       number then, which the commit changes */
+    const bool drop = !journal.fresh && count > 0
+        && (import_phase != TAGCACHE_IMPORT_NONE || !tc_stat.initialized);
+#endif
+    /* the old entries it keeps, as far as it knows before it deletes any:
+       those deleted and those the scan replaces left out. A list of entries
+       deleted already, by a cut commit done again, counts them twice: the
+       tags are checked again with the count of the entries left out. */
+    long kept = count;
+#ifdef TAGCACHE_COMPACT
+    if (drop)
+    {
+        struct master_header dead_mh;
+        kept -= MIN(count, MAX(dead_now(&dead_mh), 0L) + replaced_listed());
+    }
+#endif
+
     /* Try to steal every buffer we can :) Before read_lock: taking the audio
        buffer's stops the music, whose track's end counts its play, which waits
        for read_lock to be let go, and the two waited on each other for good */
-#if defined(HAVE_DIRCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
-    /* Free memory first: taking the dircache's means building it again
-       afterwards, a walk over the whole disk. While music plays the audio
-       buffer has the memory, and too little is left. */
-    bool tempbuf_taken = false;
-    if (tempbuf_size == 0)
-    {
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+    /* Free memory first, then the database's in memory, loaded again after
+       every commit anyway, then the dircache's, whose build after is a walk
+       over the whole disk: each only while the commit lacks what it takes,
+       and not while music plays, whose audio buffer has the memory: the
+       dircache then only if there is none, as before. */
+    const size_t need = commit_memory_need(&tch, count, kept);
+    const bool tempbuf_taken = tempbuf_size == 0;
+    const bool playing = audio_status() & AUDIO_STATUS_PLAY;
+    if (tempbuf_taken)
         allocate_tempbuf();
-        if (tempbuf_size >= COMMIT_TEMPBUF_MIN)
-            tempbuf_taken = true;
-        else
-            free_tempbuf();
+#ifdef HAVE_TC_RAMCACHE
+    const bool had_ramcache = tc_stat.ramcache_allocated > 0;
+    bool ramcache_freed = false;
+    if (tempbuf_size < need && tcramcache.handle > 0 && !playing)
+    {
+        free_tempbuf();
+        free_ramcache();
+        ramcache_freed = true;
+        allocate_tempbuf();
     }
 #endif
+#ifdef HAVE_DIRCACHE
+    if (tempbuf_size < need && (!playing || tempbuf_size == 0))
+    {
+        free_tempbuf();
+        dircache_free_buffer();
+        dircache_buffer_stolen = true;
+        allocate_tempbuf();
+    }
+#endif
+    if (tempbuf_size < need)
+        health_note("library commit: %lu KB of %lu KB to be had, %ld entries"
+                    " and %ld new", (unsigned long)(tempbuf_size / 1024),
+                    (unsigned long)(need / 1024), count,
+                    (long)tch.entry_count);
+#else /* PLUGIN || __PCTOOL__ */
 #ifdef HAVE_DIRCACHE
     if (tempbuf_size == 0)
     {
@@ -8947,6 +9471,7 @@ static bool commit(void)
         tempbuf_size &= ~0x03;
     }
 #endif /*defined(PLUGIN)*/
+#endif /* PLUGIN || __PCTOOL__ */
 
     /* Beyond here, jump to commit_error to undo locks and restore dircache */
     read_lock++;
@@ -8964,11 +9489,10 @@ static bool commit(void)
     }
 #endif
 
-    /* And finally fail if there are no buffers available. Not for want of
-       memory: a scan's commit finds none to borrow without the dircache's,
-       as in the simulator, its file kept. Inside update_and_reload() it's
-       tried again at once with a buffer of its own; from Q_UPDATE, Q_REBUILD
-       or autoupdate it waits for the next import, check or boot. */
+    /* And finally fail if there are no buffers available, its file kept:
+       inside update_and_reload() it's tried again at once; from Q_UPDATE,
+       Q_REBUILD or autoupdate it waits for the next import, check or
+       boot. */
     if (tempbuf_size == 0)
     {
         logf("delaying commit until next boot");
@@ -8976,54 +9500,43 @@ static bool commit(void)
         close(tmpfd);
         goto commit_error;
     }
-#ifdef HAVE_TC_RAMCACHE
-    const bool borrowed = ramcache_buffer_stolen;
-#else
-    const bool borrowed = false;
-#endif
-
     logf("commit %" PRId32 " entries...", tch.entry_count);
 
-    memset(&journal, 0, sizeof(journal));
     journal.magic = TAGCACHE_MAGIC;
     journal.state = JOURNAL_BUILDING;
 
     /* Every tag must fit before the first is rewritten, next to the master
        file in memory */
-    long count = 0;
     {
-        struct master_header mh;
-        int fd = open_master_fd(&mh, false);
-        if (fd >= 0)
-        {
-            count = mh.tch.entry_count;
-            close(fd);
-        }
-        else
-            journal.fresh = true;
-
         size_t master_size = (count + tch.entry_count)
                              * sizeof(struct index_entry);
+#ifdef TAGCACHE_COMPACT
+        master_size += compact_room(count);
+#endif
         if (master_size + 1024 > tempbuf_size)
         {
             logf("buffer too small for the master file, delaying commit");
             commit_put_off_for_memory("the master", count, tch.entry_count,
-                                      tempbuf_size, borrowed);
+                                      tempbuf_size);
             close(tmpfd);
             goto commit_error;
         }
         commit_full_size = tempbuf_size;
-        commit_idx = STORAGE_ALIGN_DOWN(
-            (struct index_entry *)(tempbuf + tempbuf_size - master_size));
+        commit_idx = STORAGE_ALIGN_DOWN((struct index_entry *)(tempbuf
+            + tempbuf_size - (count + tch.entry_count)
+                             * sizeof(struct index_entry)));
         tempbuf_size = ((char *)commit_idx - tempbuf) & ~0x03;
+#ifdef TAGCACHE_COMPACT
+        /* and the map of the entries' new numbers below it */
+        compact_carve(count, drop);
+#endif
 #ifdef TAGCACHE_SORT_FIELDS
         /* and the Sort fields below it, for every tag */
         if (!load_sort_pairs())
         {
             logf("buffer too small for the Sort fields, delaying commit");
             commit_put_off_for_memory("the Sort fields", count,
-                                      tch.entry_count, commit_full_size,
-                                      borrowed);
+                                      tch.entry_count, commit_full_size);
             close(tmpfd);
             goto commit_error;
         }
@@ -9032,12 +9545,11 @@ static bool commit(void)
         for (i = 0; i < TAG_COUNT; i++)
         {
             if (TAGCACHE_IS_NUMERIC(i)
-                || commit_tempbuf_need(i, &tch, count) <= (size_t)tempbuf_size)
+                || commit_tempbuf_need(i, &tch, kept) <= (size_t)tempbuf_size)
                 continue;
             logf("buffer too small for tag %d, delaying commit", i);
             commit_put_off_for_memory(tagcache_tag_to_str(i), count,
-                                      tch.entry_count, commit_full_size,
-                                      borrowed);
+                                      tch.entry_count, commit_full_size);
             close(tmpfd);
             goto commit_error;
         }
@@ -9090,6 +9602,36 @@ static bool commit(void)
 #if !defined(PLUGIN)
     commit_replaced_mark(count);
 #endif
+#ifdef TAGCACHE_COMPACT
+    compact_plan();
+    /* the commit goes through with them kept rather than fail at the names
+       after the other tags were built */
+    const bool names_refused = compact.dropped && !compact_names_whole();
+    if (names_refused)
+    {
+        health_note("library commit: %ld deleted entries kept, their names'"
+                    " file not as the entries have it", compact.dropped);
+        compact.bits = NULL;
+        compact.dropped = 0;
+    }
+    const long kept_now = count - compact.dropped;
+#else
+    const long kept_now = count;
+#endif
+    /* Every tag checked again with the titles it takes in counted, before
+       the first is rewritten: the check above took the entries listed as
+       replaced for deleted, as some may not be */
+    commit_titles = count_old_titles(count);
+    for (i = 0; i < TAG_COUNT; i++)
+    {
+        if (TAGCACHE_IS_NUMERIC(i)
+            || commit_tempbuf_need(i, &tch, kept_now) <= (size_t)tempbuf_size)
+            continue;
+        commit_put_off_for_memory(tagcache_tag_to_str(i), count,
+                                  tch.entry_count, commit_full_size);
+        close(tmpfd);
+        goto commit_error;
+    }
 
     /* Now create the index files. */
     tc_stat.commit_step = 0;
@@ -9140,6 +9682,10 @@ static bool commit(void)
     }
 
     close(tmpfd);
+#ifdef TAGCACHE_COMPACT
+    if (!USR_CANCEL)
+        compact_entries(tch.entry_count);
+#endif
 
     /* the steps stay counted until the files are swapped: the progress
        bar after a sync showed the master write and swap as 45% */
@@ -9169,8 +9715,26 @@ static bool commit(void)
         if (!write_journal(&journal))
             goto commit_error;
         journal_written = false;
-        if (!commit_swap())
+#ifdef TAGCACHE_COMPACT
+        compact_hold_queue();
+#endif
+        bool moved;
+        const bool swapped = commit_swap(&moved);
+#ifdef TAGCACHE_COMPACT
+        compact_after_swap(moved);
+#endif
+        if (!swapped)
             goto commit_error;
+#ifdef TAGCACHE_COMPACT
+        if (compact.dropped)
+            health_note("library commit: %ld deleted entries of %ld left out,"
+                        " %ld new", compact.dropped, compact.old,
+                        (long)tch.entry_count);
+        if (compact.bits)
+            dead_entries = 0;
+        compact_refused = names_refused ? tcmh.commitid : -1;
+        dead_mark_write(tcmh.commitid, tcmh.tch.entry_count);
+#endif
 #ifdef TAGCACHE_SORT_FIELDS
         initials_commit = tcmh.commitid;
         /* the lists by the files as they're sorted now */
@@ -9191,9 +9755,14 @@ static bool commit(void)
             tcrc_buffer_unlock();
         }
 
+#if defined(PLUGIN) || defined(__PCTOOL__)
         /* Reload tagcache only if we committed new entries */
         if (tc_stat.ramcache_allocated > 0 && tch.entry_count > 0)
             tagcache_start_scan();
+#else
+        /* or after its memory is back, below */
+        reload = had_ramcache && (tch.entry_count > 0 || compact.dropped);
+#endif
 #endif /* HAVE_TC_RAMCACHE */
 
 #if !defined(PLUGIN)
@@ -9240,7 +9809,12 @@ commit_error:
     run_command_queue(false);
 #endif
 
-#if defined(HAVE_DIRCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+#ifdef TAGCACHE_COMPACT
+    /* in the buffer */
+    compact = (struct compact_map){ 0 };
+#endif
+    commit_titles = -1;
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
     if (tempbuf_taken)
         free_tempbuf();
 #endif
@@ -9252,6 +9826,18 @@ commit_error:
         dircache_resume();
     }
 #endif /* HAVE_DIRCACHE */
+#if defined(HAVE_TC_RAMCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+    /* its memory again, at the database's new size: after the buffer, the
+       caller's too, which it only frees after the commit */
+    if (ramcache_freed)
+    {
+        free_tempbuf();
+        if (global_settings.tagcache_ram)
+            allocate_tagcache();
+    }
+    if (reload && tc_stat.ramcache_allocated > 0)
+        tagcache_start_scan();
+#endif
 
     /* as a commit refused for room: not tried again at each boot without
        the message; and one without a database put off for memory */
@@ -9326,6 +9912,11 @@ static void command_queue_write(bool keep)
     /* not to be had, as after a rebuild took the files: what's queued waits
        for the next try, and the queue stays free for playback to add to, which
        otherwise waited on it from then on */
+#ifdef TAGCACHE_COMPACT
+    /* kept queued: written after compact_after_swap() */
+    if (compact.queue_held)
+        return;
+#endif
     if ( (masterfd = open_master_fd(&myhdr, true)) < 0)
         return;
 
@@ -9401,13 +9992,21 @@ static void run_command_queue(bool force)
         register_storage_idle_func(command_queue_sync_callback);
 }
 
-static void queue_command(int cmd, long idx_id, int tag, long data)
+/* With numbering, an entry's: false, nothing queued, once the entries are
+   numbered anew, as while it waited for room */
+static bool queue_command(int cmd, long idx_id, int tag, long data,
+                          const long *numbering)
 {
     while (1)
     {
         int next;
 
         mutex_lock(&command_queue_mutex);
+        if (numbering && *numbering != entries_numbering)
+        {
+            mutex_unlock(&command_queue_mutex);
+            return false;
+        }
         next = command_queue_widx + 1;
         if (next >= TAGCACHE_COMMAND_QUEUE_LENGTH)
             next = 0;
@@ -9427,7 +10026,7 @@ static void queue_command(int cmd, long idx_id, int tag, long data)
             tc_stat.queue_length++;
 
             mutex_unlock(&command_queue_mutex);
-            break;
+            return true;
         }
 
         /* Queue is full, try again later... */
@@ -9447,14 +10046,15 @@ long tagcache_increase_serial(void)
         sleep(1);
 
     old = current_tcmh.serial++;
-    queue_command(CMD_UPDATE_MASTER_HEADER, 0, 0, 0);
+    queue_command(CMD_UPDATE_MASTER_HEADER, 0, 0, 0, NULL);
 
     return old;
 }
 
 static long rating_generation, plays_generation;
 
-void tagcache_update_numeric(int idx_id, int tag, long data)
+/* for the entry as the entries were numbered then (entries_numbering) */
+static bool update_numeric_in(int idx_id, int tag, long data, long numbering)
 {
     if (tag == tag_rating)
         rating_generation++;
@@ -9462,7 +10062,30 @@ void tagcache_update_numeric(int idx_id, int tag, long data)
         plays_generation++;
     if (tag == tag_playcount || tag == tag_lastelapsed)
         states_generation++;
-    queue_command(CMD_UPDATE_NUMERIC, idx_id, tag, data);
+    return queue_command(CMD_UPDATE_NUMERIC, idx_id, tag, data, &numbering);
+}
+
+void tagcache_update_numeric(int idx_id, int tag, long data)
+{
+    update_numeric_in(idx_id, tag, data, entries_numbering);
+}
+
+bool tagcache_update_track(struct mp3entry *id3, int tag, long data)
+{
+    /* its number read again after a wait that let the entries be numbered
+       anew: the playback's id3s were then (audio_entries_renumber()) */
+    while (id3->tagcache_idx > 0)
+    {
+        if (update_numeric_in(id3->tagcache_idx - 1, tag, data,
+                              entries_numbering))
+            return true;
+    }
+    return false;
+}
+
+long tagcache_numbering(void)
+{
+    return entries_numbering;
 }
 
 long tagcache_runtime_generation(bool ratings)
@@ -10150,9 +10773,14 @@ void tagcache_book_one_place(int idx_id, int playing)
         || idx_id >= current_tcmh.tch.entry_count)
         return;
     const int32_t album = tcramcache.hdr->indices[idx_id].tag_seek[tag_album];
+    const long numbering = entries_numbering;
     for (int i = 0; i < current_tcmh.tch.entry_count; i++)
     {
-        /* the memory's place again at each: a queued change may wait */
+        /* the memory's place again at each: a queued change may wait, and
+           a commit meanwhile unload it, or number the entries anew */
+        if (!tc_stat.ramcache || !tcramcache.hdr
+            || numbering != entries_numbering)
+            break;
         const struct index_entry *idx = &tcramcache.hdr->indices[i];
         if (i == idx_id || i == playing || idx->tag_seek[tag_album] != album
             || (idx->flag & FLAG_DELETED) || ram_kind(i) != 2)
@@ -10160,9 +10788,9 @@ void tagcache_book_one_place(int idx_id, int playing)
         const bool place = queued_or(tag_lastelapsed, i, idx) > 0;
         const bool offset = queued_or(tag_lastoffset, i, idx) > 0;
         if (place)
-            tagcache_update_numeric(i, tag_lastelapsed, 0);
+            update_numeric_in(i, tag_lastelapsed, 0, numbering);
         if (offset)
-            tagcache_update_numeric(i, tag_lastoffset, 0);
+            update_numeric_in(i, tag_lastoffset, 0, numbering);
     }
 #else
     (void)idx_id; (void)playing;
@@ -10223,14 +10851,24 @@ int tagcache_match_entry(const int32_t *tag_seek)
 bool tagcache_set_unplayed(int idx_id, const char *path, bool unplayed)
 {
 #ifdef HAVE_TC_RAMCACHE
-    uint8_t *kind = ram_kinds_byte(idx_id);
-    if (!kind || !(*kind & RAM_KIND_MARKED) || !itunesdb_set_unplayed(path, unplayed))
+    const uint8_t *marked = ram_kinds_byte(idx_id);
+    const long numbering = entries_numbering;
+    if (!marked || !(*marked & RAM_KIND_MARKED)
+        || !itunesdb_set_unplayed(path, unplayed))
         return false;
+    /* after the write, which yields: the memory may have moved, or been
+       loaded again with the entries numbered anew; without it, its next
+       load has the mark from iTunesDB */
+    if (numbering != entries_numbering)
+        idx_id = tagcache_find_entry(path);
+    uint8_t *kind = ram_kinds_byte(idx_id);
+    states_generation++;
+    if (!kind)
+        return true;
     if (unplayed)
         *kind |= RAM_KIND_UNPLAYED;
     else
         *kind &= ~RAM_KIND_UNPLAYED;
-    states_generation++;
     return true;
 #else
     (void)idx_id; (void)path; (void)unplayed;
@@ -11220,6 +11858,10 @@ static bool delete_entry_with(long idx_id, int masterfd, long count, int *fds,
     }
 
     song_count = -1;
+#ifdef TAGCACHE_COMPACT
+    if (dead_entries >= 0)
+        dead_entries++;
+#endif
 
     return true;
 }
@@ -11540,6 +12182,7 @@ static bool check_event_queue(void)
         { Q_RESORT, Q_RESORT },
         { Q_MAKE_SLIDES, Q_MAKE_SLIDES },
     };
+    drop_power_news();
     /* the count in the flags is of the filters after the first */
     return queue_peek_ex(&tagcache_queue, NULL,
                          ARRAYLEN(stops) - (refs_pass ? 1 : 5), stops)
@@ -11782,7 +12425,8 @@ static bool load_tagcache(void)
     ssize_t bytesleft;
     int fd;
 
-    /* a commit borrowed the whole of it; each entry's is set as it loads */
+    /* none from before, as of a buffer just allocated; each entry's is set
+       as it loads */
     memset(ram_kinds(), 0, ram_kinds_count);
 
 #ifdef HAVE_DIRCACHE
@@ -12409,6 +13053,118 @@ static int check_synced_file(long idx_id, const char *path)
 }
 #endif
 
+#if defined(HAVE_DIRCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+/* The check's look at a file the dircache has no room for: from the disk,
+   it read the file's folder from its start, so the songs of a large folder
+   took the square of its size, the gone ones each all of it. The folder's
+   names are read once instead, as FAT compares them (strcasecmp()), into
+   room taken at the check's start with the music stopped; NULL names
+   without it. */
+#define CHECK_FOLDER_NAMES 65536 /* a FAT folder's entries at most */
+struct check_folder
+{
+    int handle;
+    uint32_t *names; /* crc_32() of each, sorted */
+    long count;      /* -1 for none read, -2 for one that couldn't be */
+    char path[MAX_PATH];
+};
+static struct check_folder check_folder = { .count = -1 };
+
+static void check_folder_take(void)
+{
+    struct dircache_info info;
+    dircache_get_info(&info);
+    if (!info.full_count || (audio_status() & AUDIO_STATUS_PLAY))
+        return;
+    const int handle = core_alloc(CHECK_FOLDER_NAMES * sizeof(uint32_t));
+    if (handle <= 0)
+        return;
+    core_pin(handle);
+    check_folder = (struct check_folder){ .handle = handle,
+                                          .names = core_get_data(handle),
+                                          .count = -1 };
+}
+
+static void check_folder_free(void)
+{
+    if (check_folder.handle > 0)
+        core_free(check_folder.handle);
+    check_folder = (struct check_folder){ .count = -1 };
+}
+
+static uint32_t check_name_crc(const char *name)
+{
+    char folded[MAX_PATH];
+    size_t n = 0;
+    for (; name[n] && n < sizeof(folded); n++)
+        folded[n] = tolower((unsigned char)name[n]);
+    return crc_32(folded, n, 0xffffffff);
+}
+
+static int cmp_name_crc(const void *a, const void *b)
+{
+    const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void check_folder_read(const char *dir, size_t len)
+{
+    check_folder.count = -2;
+    if (len >= sizeof(check_folder.path))
+        return;
+    memcpy(check_folder.path, dir, len);
+    check_folder.path[len] = '\0';
+    DIR *d = opendir(len ? check_folder.path : "/");
+    if (!d)
+    {
+        /* gone, and every file in it */
+        if (errno == ENOENT && path_volume_mounted(dir))
+            check_folder.count = 0;
+        return;
+    }
+    long count = 0;
+    struct dirent *e;
+    errno = 0;
+    while ((e = readdir(d)) && count < CHECK_FOLDER_NAMES)
+    {
+        check_folder.names[count++] = check_name_crc(e->d_name);
+        do_timed_yield();
+    }
+    const bool whole = !e && errno == 0;
+    closedir(d);
+    if (!whole)
+        return;
+    qsort_yielding(check_folder.names, count, sizeof(uint32_t), cmp_name_crc);
+    check_folder.count = count;
+}
+
+/* 1 if path's file is among its folder's names, 0 if not, -1 if they
+   couldn't be read */
+static int check_folder_has(const char *path)
+{
+    const char *slash = strrchr(path, PATH_SEPCH);
+    if (!check_folder.names || !slash)
+        return -1;
+    const size_t len = slash - path;
+    if (check_folder.count == -1 || strncmp(path, check_folder.path, len)
+        || check_folder.path[len] != '\0')
+        check_folder_read(path, len);
+    if (check_folder.count < 0)
+        return -1;
+    const uint32_t crc = check_name_crc(slash + 1);
+    long lo = 0, hi = check_folder.count;
+    while (lo < hi)
+    {
+        const long mid = lo + (hi - lo) / 2;
+        if (check_folder.names[mid] < crc)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < check_folder.count && check_folder.names[lo] == crc;
+}
+#endif
+
 /* An entry's file, looked for: 0 for one of Finder's, which the import goes
    by or check_synced_file() keeps, 1 for one that's there, 2 for one gone,
    whose entry is removed */
@@ -12444,6 +13200,11 @@ static int check_file_ref(long idx_id, const char *path, bool auto_update)
     else /* If auto updating, check storage too */
     {
         searchflag = DCS_STORAGE_PATH;
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+        /* the dircache first, then the folder's names (check_folder) */
+        if (check_folder.names)
+            searchflag = DCS_CACHED_PATH;
+#endif
     }
 
     /* from where the last was found: from the start of the path, 13000 songs
@@ -12452,6 +13213,20 @@ static int check_file_ref(long idx_id, const char *path, bool auto_update)
        says if it's gone. */
     int rc_cache = dircache_search_next(searchflag | DCS_UPDATE_FILEREF,
                                         &tcrc_dcfrefs[idx_id], path, &check_hint);
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+    /* 0: its folder not in the cache whole */
+    if (rc_cache == 0 && auto_update && searchflag == DCS_CACHED_PATH)
+    {
+        const int has = check_folder_has(path);
+        if (has > 0)
+            return 1;
+        if (has == 0)
+            goto gone;
+        rc_cache = dircache_search_next(DCS_STORAGE_PATH | DCS_UPDATE_FILEREF,
+                                        &tcrc_dcfrefs[idx_id], path,
+                                        &check_hint);
+    }
+#endif
 
     if (rc_cache > 0)           /* in cache and we have fileref */
         idx->flag |= FLAG_DIRCACHE;
@@ -12468,6 +13243,9 @@ static int check_file_ref(long idx_id, const char *path, bool auto_update)
     if (file_exists(path))
         return 1;
 #endif /* HAVE_DIRCACHE */
+#if defined(HAVE_DIRCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+gone:
+#endif
     logf("Entry no longer valid.");
     logf("-> %s", path);
     if (!remove_gone(idx_id))
@@ -12578,6 +13356,10 @@ static bool check_deleted_file_refs(bool auto_update)
     refs_stale = false;
 #ifdef HAVE_DIRCACHE
     dircache_hint_init(&check_hint);
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+    if (auto_update)
+        check_folder_take();
+#endif
 #endif
 #ifndef __PCTOOL__
     /* the check's first pass: its bar planned, the dircache built */
@@ -12604,6 +13386,9 @@ static bool check_deleted_file_refs(bool auto_update)
 #ifdef HAVE_DIRCACHE
         /* the cache locked above, which kept it from moving from then on */
         tcrc_buffer_unlock();
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+        check_folder_free();
+#endif
 #endif
         refs_pass = false;
         return false;
@@ -12660,6 +13445,9 @@ wend_finished:
 #ifdef HAVE_DIRCACHE
     if (tcramcache.handle > 0)
         tcrc_buffer_unlock();
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+    check_folder_free();
+#endif
 #endif
     if (fd >= 0)
         close(fd);
@@ -12840,6 +13628,10 @@ static void check_synced_files(void)
     scan_outside = outside;
     import_part = part;
     synced_times.ticks = current_tick - start;
+#ifdef TAGCACHE_COMPACT
+    /* the entries of the songs it removed left out */
+    compact_and_reload();
+#endif
 }
 #endif
 
@@ -13884,6 +14676,11 @@ static void load_ramcache(void)
         return ;
 
     cpu_boost(true);
+    /* not under a search or a hold, as commit() waits for them: a search of
+       the cache in memory reads it without looking again, and the load
+       writes it over. No yield between the wait and the switch below. */
+    while (write_lock)
+        sleep(1);
     /* not searched while it loads again, as after an update that found
        nothing new, which left it as it was: its names were gone meanwhile */
     tc_stat.ramcache = false;
@@ -13949,6 +14746,18 @@ static void load_ramcache(void)
         free_ram_names();
 #endif
     tc_stat.ramcache = loaded;
+#ifdef TAGCACHE_COMPACT
+    if (loaded)
+    {
+        long dead = 0;
+        for (long i = 0; i < current_tcmh.tch.entry_count; i++)
+        {
+            if (tcramcache.hdr->indices[i].flag & FLAG_DELETED)
+                dead++;
+        }
+        dead_entries = dead;
+    }
+#endif
     entries_changed();
     music_names_make();
     song_count = -1; /* counted again, by the kinds now in memory or without */
@@ -14069,17 +14878,11 @@ static bool order_stale(void)
            || (fields && mark.finder != finder_sort_crc());
 }
 
-/* The database sorted again if it's stale, by a commit of no new entries but
-   of every tag file, under the import's screen: once at the first boot after
-   an update, after a sync that changed Sort fields, once the menu language
-   has other alphabets first, and once Use Sort Fields is changed. Its new
-   commit id has the caches made from it made again, as after a sync. True
-   once sorted. */
-static bool resort_if_stale(void)
+/* A commit of every tag file and no new entries, under the import's screen:
+   an empty file of new entries, unless one waits with some. False if it
+   couldn't be begun. */
+static bool commit_anew(void)
 {
-    if (!order_stale())
-        return false;
-    /* an empty file of new entries, unless one waits with some */
     const bool made = !db_file_exists(TAGCACHE_FILE_TEMP);
     if (made)
     {
@@ -14094,7 +14897,6 @@ static bool resort_if_stale(void)
             return false;
         }
     }
-    logf("sorting the database again");
     const int phase = import_phase;
     set_import_phase(TAGCACHE_IMPORT_SAVING);
     commit_resorting = true;
@@ -14104,12 +14906,132 @@ static bool resort_if_stale(void)
     commit_resorting = false;
     /* A commit that didn't go through, as for want of memory, leaves the
        file: waiting, it would have every scan skipped, and the boot ask
-       whether to commit it. The mark stays stale, for the next try. */
+       whether to commit it. What it was for is tried again next time. */
     if (made)
         remove_db_file(TAGCACHE_FILE_TEMP);
     set_import_phase(phase);
-    return !order_stale();
+    return true;
 }
+
+/* The database sorted again if it's stale, by a commit of no new entries but
+   of every tag file, under the import's screen: once at the first boot after
+   an update, after a sync that changed Sort fields, once the menu language
+   has other alphabets first, and once Use Sort Fields is changed. Its new
+   commit id has the caches made from it made again, as after a sync. True
+   once sorted. */
+static bool resort_if_stale(void)
+{
+    if (!order_stale())
+        return false;
+    logf("sorting the database again");
+    return commit_anew() && !order_stale();
+}
+
+#ifdef TAGCACHE_COMPACT
+/* the master's deleted entries, read from the disk, and its header */
+static long count_dead_disk(struct master_header *mh)
+{
+    const int fd = open_master_fd(mh, false);
+    if (fd < 0)
+        return -1;
+    struct index_entry *idx = (struct index_entry *)tagr_buf;
+    const long per_read = sizeof(tagr_buf) / sizeof(*idx);
+    long dead = 0;
+    for (long i = 0; i < mh->tch.entry_count && dead >= 0; i += per_read)
+    {
+        const long n = MIN(per_read, mh->tch.entry_count - i);
+        if (read_index_entries(fd, idx, n) != (ssize_t)(n * sizeof(*idx)))
+            dead = -1;
+        for (long k = 0; k < n && dead >= 0; k++)
+        {
+            if (idx[k].flag & FLAG_DELETED)
+                dead++;
+        }
+        yield();
+    }
+    close(fd);
+    return dead;
+}
+
+/* The deleted entries of the master as it is now, from memory if counted
+   since the boot, else from the count the mark keeps for its commit id, else
+   from the disk; and the mark written again if it differs. -1 for none. */
+static long dead_now(struct master_header *mh)
+{
+    const int fd = open_master_fd(mh, false);
+    if (fd < 0)
+        return -1;
+    close(fd);
+    if (dead_entries < 0)
+    {
+        struct dead_mark m;
+        const int mfd = open_db_fd(TAGCACHE_FILE_DEAD, O_RDONLY);
+        if (mfd >= 0)
+        {
+            if (read(mfd, &m, sizeof(m)) == sizeof(m)
+                && m.magic == TAGCACHE_MAGIC && m.commitid == mh->commitid
+                && m.entries == mh->tch.entry_count)
+            {
+                dead_entries = m.dead;
+                dead_written = m;
+                if (m.refused)
+                    compact_refused = m.commitid;
+            }
+            close(mfd);
+        }
+    }
+    if (dead_entries < 0)
+        dead_entries = count_dead_disk(mh);
+    dead_mark_write(mh->commitid, mh->tch.entry_count);
+    return dead_entries;
+}
+
+/* at the boot, before the thread's start, which leaves them out */
+static bool compact_boot_due(void)
+{
+    struct master_header mh;
+    return dead_now(&mh) > 0 && mh.commitid != compact_refused;
+}
+
+/* The deleted entries left out by a commit of no new entries, under
+   Updating Library's Saving step; not with a scan's file waiting, whose
+   commit leaves them out. True once committed so, the database to be loaded
+   again. *begun, if not NULL: a commit begun, which unloads the database
+   from memory, whatever came of it. */
+static bool compact_if_due(bool *begun)
+{
+    struct master_header mh;
+    const long dead = dead_now(&mh);
+    if (begun)
+        *begun = false;
+    if (dead <= 0 || db_file_exists(TAGCACHE_FILE_TEMP)
+        || mh.commitid == compact_refused)
+        return false;
+    logf("leaving out %ld deleted entries", dead);
+    const int32_t from = tagcache_get_commitid();
+    const bool made = commit_anew();
+    if (begun)
+        *begun = made;
+    if (made && tagcache_get_commitid() != from)
+        itunesdb_imported_recommitted(from, tagcache_get_commitid());
+    return made && dead_entries == 0;
+}
+
+/* compact_if_due(), and the database in memory again under Loading Library,
+   as after the boot's sort: after any commit begun, also one that kept the
+   entries (compact_names_whole()) or failed */
+static void compact_and_reload(void)
+{
+    bool begun;
+    compact_if_due(&begun);
+    if (!begun)
+        return;
+    const int phase = import_phase;
+    set_import_phase(TAGCACHE_IMPORT_LOADING);
+    reload_after_commit();
+    set_import_phase(phase);
+}
+#endif /* TAGCACHE_COMPACT */
 
 /* the entries of the scan's file waiting for a commit, -1 for none: 0 for
    an empty one, or one cut short before its header was written */
@@ -14926,10 +15848,11 @@ static bool update_and_reload(void)
     bool scanned = !scan_cut_short;
     if (scanned && db_file_exists(TAGCACHE_FILE_TEMP))
     {
-        /* The commit found no buffer to borrow and waits for the next
-           boot; take one just for it, as at boot. Under the commit's phase
-           (SAVING), as the build leaves it, whose bar counts its steps: not
-           under the load's, whose bar waited at its start through it */
+        /* The commit kept its file for want of memory, with no buffer or
+           too small a one: tried once more with one taken first, as at
+           boot. Under the commit's phase (SAVING), as the build leaves it,
+           whose bar counts its steps: not under the load's, whose bar
+           waited at its start through it */
         if (import_phase == TAGCACHE_IMPORT_SCANNING)
             set_import_phase(TAGCACHE_IMPORT_SAVING);
         allocate_tempbuf();
@@ -14952,8 +15875,15 @@ static bool update_and_reload(void)
         scanned = false;
     }
     /* a sync can change the Sort fields alone, which no commit has taken */
+#ifdef TAGCACHE_COMPACT
+    /* and the deleted entries left out before the counts are read, which
+       the sort's commit does too */
+    if (scanned && !resort_if_stale())
+        compact_if_due(NULL);
+#else
     if (scanned)
         resort_if_stale();
+#endif
 #ifdef HAVE_TC_RAMCACHE
     reload_after_commit();
     /* without enough memory for it, the database still works from disk */
@@ -16183,7 +17113,14 @@ static void tagcache_thread(void)
 #ifdef HAVE_TC_RAMCACHE
     bool refs_due = false; /* the check of the files after the load, below */
 #endif
-    if (!sync_found && !scan_waits && resort_if_stale())
+    bool committed = !sync_found && !scan_waits && resort_if_stale();
+#ifdef TAGCACHE_COMPACT
+    /* the deleted entries left out, as the sort's commit does too; loaded
+       again after its commit, also one that kept them or failed */
+    if (!sync_found && !scan_waits && !committed)
+        compact_if_due(&committed);
+#endif
+    if (committed)
     {
 #ifdef HAVE_TC_RAMCACHE
         /* In memory before the screen goes, as after a sync: the boot's menu
@@ -16827,6 +17764,11 @@ void tagcache_shutdown(void)
     /* Flush the command queue. */
     run_command_queue(true);
     itunesdb_flush_flags();
+#ifdef TAGCACHE_COMPACT
+    /* the entries deleted since the last commit, for the next boot's
+       (compact_boot_due()) */
+    dead_mark_write(current_tcmh.commitid, current_tcmh.tch.entry_count);
+#endif
 
 #if defined(HAVE_EEPROM_SETTINGS) && defined(HAVE_TC_RAMCACHE)
     if (tc_stat.ramcache)
@@ -16919,6 +17861,15 @@ void tagcache_init(void)
 #ifndef __PCTOOL__
     strmemccpy(tc_stat.db_path, global_settings.tagcache_db_path,
                sizeof(tc_stat.db_path));
+    {
+        struct master_header master;
+        const int fd = open_master_fd(&master, false);
+        if (fd >= 0)
+        {
+            boot_commitid = master.commitid;
+            close(fd);
+        }
+    }
     /* known before the thread starts, for the progress screen */
     /* or as after one, for the pass that sets every song's dates */
     sync_found = itunesdb_changed() || itunesdb_pass_due();
@@ -16981,6 +17932,12 @@ void tagcache_init(void)
        waiting, which the boot asks about first and whose commit sorts it */
     else if (temp_entries() <= 0 && order_stale())
         set_import_phase(TAGCACHE_IMPORT_SAVING);
+#ifdef TAGCACHE_COMPACT
+    /* and one with deleted entries to leave out, as an older firmware kept
+       them, which the thread's start does */
+    else if (temp_entries() <= 0 && compact_boot_due())
+        set_import_phase(TAGCACHE_IMPORT_SAVING);
+#endif
     /* Finder's playlists made again, of a list an older firmware wrote; but
        for a scan's file waiting, as above */
     else if (temp_entries() <= 0 && itunesdb_playlists_due())
@@ -17069,6 +18026,13 @@ int tagcache_get_commitid(void)
 {
     return current_tcmh.commitid;
 }
+
+#ifndef __PCTOOL__
+int tagcache_boot_commitid(void)
+{
+    return boot_commitid;
+}
+#endif
 
 #ifdef HAVE_TC_RAMCACHE
 unsigned long tagcache_entries_generation(void)

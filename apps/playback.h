@@ -157,6 +157,13 @@ void audio_reload_end(void);
    after it: a resume asked for meanwhile is what it goes on as */
 bool audio_reload_held(void);
 void audio_stop_for_other_music(void);
+#ifdef HAVE_TAGCACHE
+/* The database's entries numbered anew by a commit (tagcache.c): each id3
+   the playback holds, its tracks' in the buffer too, takes its track's new
+   number, renumber() of its old one, -1 for an entry left out. Nothing
+   yields: no thread sees them half done. */
+void audio_entries_renumber(long (*renumber)(long idx_id));
+#endif
 void allocate_playback_log(void);
 void add_playbacklog(struct mp3entry *id3);
 

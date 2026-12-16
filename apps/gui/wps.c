@@ -1434,8 +1434,7 @@ static void display_mode_turn(int direction)
         if (next != rating)
         {
             mode_moved = true;
-            tagcache_update_numeric(id3->tagcache_idx - 1, tag_rating,
-                                    id3->rating);
+            tagcache_update_track(id3, tag_rating, id3->rating);
         }
     }
 #endif

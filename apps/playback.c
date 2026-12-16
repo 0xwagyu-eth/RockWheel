@@ -525,20 +525,23 @@ struct mp3entry* get_temp_mp3entry(struct mp3entry *free)
 {
     /* free should be NULL on first call pass back the returned mp3entry to unlock */
     enum audio_id3_types id3_num = UNBUFFERED_ID3;
-    /* playback hasn't started return NEXTTRACK_ID3 (statically allocated) */
-    if (!audio_scratch_memory)
-        id3_num = NEXTTRACK_ID3;
 
     if (free)
     {
         /* scratch_mem_init() has to aquire the lock
          * to change id3_num via audio_scratch_memory.. */
+        if (!audio_scratch_memory)
+            id3_num = NEXTTRACK_ID3;
         if (free == id3_get(id3_num))
             id3_mutex_unlock();
 
         return NULL;
     }
     id3_mutex_lock();
+    /* playback hasn't started return NEXTTRACK_ID3 (statically allocated);
+       chosen under the lock, which a change of audio_scratch_memory takes */
+    if (!audio_scratch_memory)
+        id3_num = NEXTTRACK_ID3;
 
     struct mp3entry *temp_id3 = id3_get(id3_num);
     wipe_mp3entry(temp_id3);
@@ -943,7 +946,6 @@ static void track_list_keep_through(int last_hid)
     }
 }
 
-
 /** --- Audio buffer -- **/
 
 /* What size is needed for the scratch buffer? */
@@ -958,11 +960,14 @@ static size_t scratch_mem_size(void)
 }
 
 /* Initialize the memory area where data is stored that is only used when
-   playing audio and anything depending upon it */
+   playing audio and anything depending upon it. Under the id3 lock, as
+   audiobuf_free(): get_temp_mp3entry()'s holder releases by the pointer it
+   was handed. */
 static void scratch_mem_init(void *mem)
 {
+    id3_mutex_lock();
     audio_scratch_memory = (struct audio_scratch_memory *)mem;
-    id3_write_locked(UNBUFFERED_ID3, NULL);
+    id3_write(UNBUFFERED_ID3, NULL);
     id3_write(CODEC_ID3, NULL);
     ci.id3 = id3_get(CODEC_ID3);
     audio_scratch_memory->curr_cue = NULL;
@@ -975,6 +980,7 @@ static void scratch_mem_init(void *mem)
             SKIPBYTES((struct cuesheet *)audio_scratch_memory,
                       sizeof (struct audio_scratch_memory) + CHAPTERS_SIZE);
     }
+    id3_mutex_unlock();
 }
 
 static int audiobuf_handle;
@@ -1014,6 +1020,18 @@ size_t audio_buffer_available(void)
     if (audiobuf_handle > 0) /* if allocated return what we can give */
         size = filebuflen - AUDIO_BUFFER_RESERVE - 128;
     return MAX(core_size, size);
+}
+
+/* The block let go, and the scratch memory in it with it, which
+   get_temp_mp3entry() then doesn't hand out. Under the id3 lock: the one
+   holding the temp entry it handed out from there is done with it first. */
+static void audiobuf_free(void)
+{
+    id3_mutex_lock();
+    audio_scratch_memory = NULL;
+    buffer_state = AUDIOBUF_STATE_TRASHED;
+    audiobuf_handle = core_free(audiobuf_handle);
+    id3_mutex_unlock();
 }
 
 /* Set up the audio buffer for playback
@@ -1154,8 +1172,7 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
     if (give_up)
     {
         audiobuf_shrinking = false;
-        buffer_state = AUDIOBUF_STATE_TRASHED;
-        audiobuf_handle = core_free(audiobuf_handle);
+        audiobuf_free();
         return BUFLIB_CB_OK;
     }
     /* set final buffer size before calling audio_reset_buffer_noalloc()
@@ -1189,6 +1206,38 @@ static struct buflib_callbacks ops = {
     .shrink_callback = shrink_callback,
 };
 
+#ifdef HAVE_TAGCACHE
+static void id3_renumber(struct mp3entry *id3, long (*renumber)(long idx_id))
+{
+    if (id3 && id3->tagcache_idx > 0)
+        id3->tagcache_idx = renumber(id3->tagcache_idx - 1) + 1;
+}
+
+void audio_entries_renumber(long (*renumber)(long idx_id))
+{
+    for (int i = 0; i < ID3_TYPE_NUM_STATIC; i++)
+        id3_renumber(&static_id3_entries[i], renumber);
+    /* The rest lie in the audio buffer, only while it's laid out: a
+       compacting commit has mostly made the buffer give up its block, which
+       other allocations may have taken since. Not the codec's id3, which it
+       may be reading on the other core: copied from its track's, and its
+       number never read. */
+    if (buffer_state != AUDIOBUF_STATE_INITIALIZED || audiobuf_handle <= 0)
+        return;
+    id3_renumber(id3_get(UNBUFFERED_ID3), renumber);
+    /* the handles' data is all there: their reads don't wait */
+    for (int hid = track_list.first_hid; hid > 0; )
+    {
+        struct track_buf_info *tbip = track_buf_info_get(hid);
+        if (!tbip)
+            break;
+        id3_renumber(bufgetid3(tbip->info.id3_hid), renumber);
+        hid = tbip->link[1];
+    }
+}
+#endif /* HAVE_TAGCACHE */
+
+
 /* The audio buffer made again, as large as it can be. False while a database
    commit holds the memory, nothing changed; and false from stopped (the
    start's, audio_start_playback()) if too little is left for the PCM buffer,
@@ -1201,10 +1250,7 @@ static bool audio_reset_buffer(void)
         return false;
 #endif
     if (audiobuf_handle > 0)
-    {
-        core_free(audiobuf_handle);
-        audiobuf_handle = 0;
-    }
+        audiobuf_free();
     if (core_allocatable() < pcmbuf_size_reqd())
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
     audiobuf_handle = core_alloc_maximum(&filebuflen, &ops);
@@ -1216,7 +1262,7 @@ static bool audio_reset_buffer(void)
                             + AUDIO_BUFFER_RESERVE))
     {
         if (audiobuf_handle > 0)
-            audiobuf_handle = core_free(audiobuf_handle);
+            audiobuf_free();
         buffer_state = AUDIOBUF_STATE_TRASHED;
         return false;
     }
@@ -5153,8 +5199,7 @@ void audio_hard_stop(void)
     pcm_play_stop();
     /* the next play lays out a new buffer instead of running on the freed
        one: a ROLO that fails returns to the player */
-    buffer_state = AUDIOBUF_STATE_TRASHED;
-    audiobuf_handle = core_free(audiobuf_handle);
+    audiobuf_free();
 }
 
 /* Resume playback if paused */

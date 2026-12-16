@@ -135,6 +135,7 @@ static bool refused;
 static volatile bool ready;
 static uint32_t table_gen;      /* one more each time it stops being ready */
 static int entries;             /* keys[] in use: the database's entries */
+static long table_numbering;    /* tagcache_numbering() they're numbered by */
 static int live;                /* of them, songs: order[] in use */
 static uint32_t revision;
 static uint32_t dbids_n;        /* of them, keyed by dbid */
@@ -161,6 +162,14 @@ static void take_lock(void)
 static void give_lock(void)
 {
     mutex_unlock(&lock);
+}
+
+/* Its entries' numbers are the database's: after a commit that numbered
+   the entries anew, none is taken from it until it is made again. With the
+   lock held. */
+static bool table_usable(void)
+{
+    return ready && table_numbering == tagcache_numbering();
 }
 
 static void free_table(void)
@@ -644,6 +653,7 @@ static bool table_build(bool (*go_on)(void))
 {
     not_ready();
     build_failures = 0;
+    const long numbering = tagcache_numbering();
     entries = MIN(tagcache_entry_count(), capacity);
     live = 0;
     memset(keys, 0, (size_t)entries * sizeof(uint64_t));
@@ -674,6 +684,7 @@ static bool table_build(bool (*go_on)(void))
     build_step(10, 10);
 
     take_lock();
+    table_numbering = numbering;
     ready = true;
     give_lock();
     logf("iap2 table: %d songs, %lu by dbid, %d playlists",
@@ -822,6 +833,7 @@ static enum iap2_copy_result table_load(uint64_t stamp)
     struct iap2_table t;
     not_ready();
     table_view(&t);
+    const long numbering = tagcache_numbering();
     const enum iap2_copy_result rc =
         iap2_copy_load(TABLE_FILE, &t, stamp, tagcache_entry_count(), capacity);
     if (rc != IAP2_COPY_LOADED)
@@ -837,6 +849,7 @@ static enum iap2_copy_result table_load(uint64_t stamp)
     dbids_n = t.dbids;
     revision = t.revision;
     take_lock();
+    table_numbering = numbering;
     ready = true;
     give_lock();
     return rc;
@@ -1140,7 +1153,7 @@ bool iap2_lib_track(int n, struct iap2_track *t)
     };
     memset(t, 0, sizeof(*t));
     take_lock();
-    if (!ready || n < 0 || n >= live)
+    if (!table_usable() || n < 0 || n >= live)
     {
         give_lock();
         return false;
@@ -1187,7 +1200,8 @@ uint64_t iap2_lib_list_key(const struct iap2_list *l, uint32_t i)
 {
     uint64_t key = 0;
     take_lock();
-    if (ready && l >= blk->lists && l < blk->lists + lists_n && i < l->count)
+    if (table_usable() && l >= blk->lists && l < blk->lists + lists_n
+        && i < l->count)
     {
         const uint32_t idx = blk->pool[blk->list_first[l - blk->lists] + i];
         key = idx < (uint32_t)entries ? keys[idx] : 0;
@@ -1196,12 +1210,14 @@ uint64_t iap2_lib_list_key(const struct iap2_list *l, uint32_t i)
     return key;
 }
 
-/* the key of the playing track: its entry's, else its path's */
+/* the key of the playing track: its entry's, else its path's, as after a
+   commit that numbered the entries anew until the table is made again */
 static uint64_t key_of(const struct mp3entry *id3)
 {
     uint64_t key = 0;
     take_lock();
-    if (ready && id3->tagcache_idx > 0 && id3->tagcache_idx <= entries)
+    if (table_usable() && id3->tagcache_idx > 0
+        && id3->tagcache_idx <= entries)
         key = keys[id3->tagcache_idx - 1];
     give_lock();
     return key ? key : key_of_path(id3->path);
@@ -1223,6 +1239,7 @@ enum { JOB_PLAY = 1, JOB_SHUFFLE = 2, JOB_REPEAT = 4 };
 static unsigned jobs;
 static unsigned int job_gen;        /* the session that asked */
 static int job_count, job_first;
+static long job_numbering;          /* tagcache_numbering() of the job's */
 
 void iap2_jobs_reset(void)
 {
@@ -1243,7 +1260,8 @@ bool iap2_lib_play_keys(const uint8_t *keys, size_t n, uint32_t start)
         return false;
     int count = 0, first = 0;
     take_lock();
-    for (size_t i = 0; ready && i < n && count < JOB_MAX; i++)
+    const bool usable = table_usable();
+    for (size_t i = 0; usable && i < n && count < JOB_MAX; i++)
     {
         uint64_t key = 0;
         for (int b = 0; b < 8; b++)
@@ -1255,6 +1273,7 @@ bool iap2_lib_play_keys(const uint8_t *keys, size_t n, uint32_t start)
             first = count;
         blk->job[count++] = order[at];
     }
+    job_numbering = table_numbering;
     give_lock();
     if (!count)
         return false;
@@ -1281,6 +1300,14 @@ static void play_job(unsigned int gen)
     if (tagcache_search_would_wait() || !tagcache_search(tcs, tag_filename))
     {
         iap2_log("iap2 play refused: the database is busy");
+        return;
+    }
+    /* the songs' numbers as they were when asked: a commit since may have
+       numbered them anew, none while the search is open */
+    if (job_numbering != tagcache_numbering())
+    {
+        tagcache_search_finish(tcs);
+        iap2_log("iap2 play refused: the library changed");
         return;
     }
     int songs = 0, start = 0;
