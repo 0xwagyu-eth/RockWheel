@@ -75,6 +75,12 @@ unsigned sleep(unsigned ticks)
     return 0;
 }
 
+/* the one thread there is */
+unsigned int thread_self(void)
+{
+    return 1;
+}
+
 void mutex_init(struct mutex *m)
 {
     (void)m;

@@ -55,8 +55,9 @@ bool itunesdb_synced_path(const char *path);
 
 /* Brings the ratings and play counts in line with what
    itunesdb_import_tracks() read after the sync. Runs on the tagcache thread
-   once the database has been updated from the files */
-void itunesdb_import(void);
+   once the database has been updated from the files. room(), if not NULL,
+   as for itunesdb_import_tracks(). */
+void itunesdb_import(bool (*room)(void));
 /* What the last itunesdb_import() did, and its parts' ticks, for Updating
    Play Counts' line in health.log (tagcache.c); -1 for a part not made */
 enum {
@@ -203,8 +204,16 @@ uint64_t itunesdb_path_hash_name(uint64_t dir_hash, const char *name);
    files. At boot after a sync (synced), it also writes Finder's playlists
    as .m3u8 files and keeps the tracks' counts for itunesdb_import(), so
    that iTunesDB is read only once. Returns the number of tracks read; done
-   and total, which may be NULL, say how far it is meanwhile. */
-int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total);
+   and total, which may be NULL, say how far it is meanwhile.
+   room(), if not NULL, is called on that thread when the import finds no
+   memory for what it reads, to give some back, never while it holds a
+   search of the database; false once it has none to give. */
+int itunesdb_import_tracks(bool synced, bool (*room)(void),
+                           volatile int *done, volatile int *total);
+/* Whether the last import was a sync's that found no memory for the index
+   of Finder's covers though given all there was: the index left due, for an
+   import without the sync's tables for its scan to make */
+bool itunesdb_covers_short(void);
 /* Of the last itunesdb_import_tracks(): NULL when it read a sync's iTunesDB
    whole, and it lists by path the songs the last import that went through
    had, each with the tags it had as far as the tracks' digests see them
@@ -231,7 +240,9 @@ bool itunesdb_load_tracks(void);
    though the iPod may have written it since, as a live smart one; those that
    move, as into a folder of their own, are written. */
 bool itunesdb_playlists_due(void);
-void itunesdb_import_playlists(volatile int *done, volatile int *total);
+/* room() as for itunesdb_import_tracks(), asked at its last try */
+void itunesdb_import_playlists(bool (*room)(void), volatile int *done,
+                               volatile int *total);
 
 /* What iTunesDB says of a file Finder added since the last import, or of one
    whose tags changed there (itunesdb_has_record()), by its path's hash

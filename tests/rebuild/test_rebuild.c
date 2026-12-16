@@ -303,7 +303,7 @@ static uint64_t failed_sum(const char *path)
 static void import_lag(bool dropped, const char *failed)
 {
     volatile int done = 0, total = 0;
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     if (itunesdb_covers_old_lag(dropped, failed_sum(failed),
                                 failed ? failed : ""))
         sync_imported();
@@ -320,7 +320,7 @@ static void import(bool synced)
     if (synced)
         import_sync(false);
     else
-        itunesdb_import_tracks(false, &done, &total);
+        itunesdb_import_tracks(false, NULL, &done, &total);
 }
 
 /* a boot's: the covers' folders (synced_covers_boot()), then the tracks
@@ -1927,7 +1927,7 @@ static void cut_in_mark(void)
     volatile int done = 0, total = 0;
     all_made_cut();
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     put_file(COVERS_OLD_LAG ".tmp", "\1", 1);
     CHECK(!file_exists(COVERS_OLD_LAG));
     CHECK(itunesdb_changed());
@@ -1953,7 +1953,7 @@ static void cut_after_mark(void)
     volatile int done = 0, total = 0;
     all_made_cut();
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     CHECK(itunesdb_covers_old_lag(true, 0, ""));
     CHECK(itunesdb_changed());
     check_held();
@@ -1982,7 +1982,7 @@ static void cut_in_clear(void)
     check_held();
     CHECK(!itunesdb_covers_stale());
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     itunesdb_covers_wait_end();
     CHECK(itunesdb_covers_stale());
     CHECK(file_exists(COVERS_OLD_LAG));
@@ -2160,7 +2160,7 @@ static void cut_in_rewrite(void)
     sync_waits();
     import_lag(false, F00);
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     put_file(COVERS_OLD_LAG ".tmp", "\1", 1);
     CHECK(file_exists(COVERS_OLD_LAG));
     CHECK(itunesdb_changed());
@@ -2186,7 +2186,7 @@ static void cut_after_failure_mark(void)
     volatile int done = 0, total = 0;
     all_made_cut();
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     CHECK(itunesdb_covers_old_lag(false, failed_sum(F00), F00));
     CHECK(itunesdb_changed());
     check_held();
@@ -2212,7 +2212,7 @@ static void cut_in_wait_end(void)
     check_held();
     CHECK(!itunesdb_covers_stale());
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     itunesdb_covers_wait_end();
     CHECK(itunesdb_covers_stale());
     CHECK(itunesdb_covers_old_wait());
@@ -2231,7 +2231,7 @@ static void cut_after_wait_end(void)
     import_lag(false, F00);
     check_held();
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     CHECK(itunesdb_covers_old_lag(false, failed_sum(F00), F00));
     CHECK(itunesdb_changed());
     check_held();
@@ -2297,7 +2297,7 @@ static void not_listed(void)
     volatile int done = 0, total = 0;
     const uint64_t orphan = itunesdb_path_hash(F00 "/ZZZZ.mp3");
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     for (int i = 0; i < 3; i++)
         CHECK(!itunesdb_not_listed(itunesdb_path_hash(songs[i])));
     CHECK(itunesdb_not_listed(orphan));
@@ -2306,7 +2306,7 @@ static void not_listed(void)
     CHECK(itunesdb_not_listed(orphan));
     sync_waits();
     CHECK(!itunesdb_not_listed(orphan));
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     CHECK(itunesdb_not_listed(orphan));
     itunesdb_tags_hold();
     CHECK(!itunesdb_not_listed(orphan));
@@ -2320,11 +2320,11 @@ static void not_listed_unread(void)
     volatile int done = 0, total = 0;
     const uint64_t orphan = itunesdb_path_hash(F00 "/ZZZZ.mp3");
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     CHECK(itunesdb_not_listed(orphan));
     tracks_over_listed();
     sync_waits();
-    itunesdb_import_tracks(true, &done, &total);
+    itunesdb_import_tracks(true, NULL, &done, &total);
     CHECK(!itunesdb_not_listed(orphan));
 }
 

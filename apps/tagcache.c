@@ -546,6 +546,11 @@ static struct tcramcache
     int handle;                       /* buffer handle */
 } tcramcache;
 
+/* raised as the cache is let go or loaded: a reader on another thread
+   compares it after a yield, as tc_stat.ramcache alone misses a free and a
+   reload meanwhile, whose index may have fewer entries than its bounds */
+static unsigned int ramcache_generation;
+
 static inline void tcrc_buffer_lock(void)
 {
     core_pin(tcramcache.handle);
@@ -2421,6 +2426,7 @@ static long find_entry_ram_hash(const char *filename, const uint64_t *hash)
     if (!tc_stat.ramcache
         || global_settings.tagcache_ram != TAGCACHE_RAM_ON)
         return -1;
+    const unsigned int generation = ramcache_generation;
 
 #ifndef __PCTOOL__
     if (ram_names_handle > 0)
@@ -2444,11 +2450,18 @@ static long find_entry_ram_hash(const char *filename, const uint64_t *hash)
 
     /* Search references */
     int end_pos = current_tcmh.tch.entry_count;
+    /* from a call before a reload whose database has fewer entries */
+    if (last_pos > end_pos)
+        last_pos = 0;
     while (1)
     {
         for (int i = last_pos; i < end_pos; i++)
         {
             do_timed_yield();
+            /* not held by a search: let go meanwhile, as an import's
+               want of memory or a commit takes it, and maybe loaded again */
+            if (!tc_stat.ramcache || ramcache_generation != generation)
+                return -1;
 
             if (!(tcramcache.hdr->indices[i].flag & FLAG_DIRCACHE))
                 continue;
@@ -4145,6 +4158,7 @@ bool tagcache_album_keys_inputs(uint32_t *inputs)
     } kept;
     if (!tagcache_finds_entries())
         return false;
+    const unsigned int loaded = ramcache_generation;
     const unsigned long generation = tagcache_entries_generation();
     if (generation && kept.generation == generation)
     {
@@ -4176,7 +4190,7 @@ bool tagcache_album_keys_inputs(uint32_t *inputs)
         {
             yield();
             /* let go meanwhile by a reload or a rebuild: none to hash */
-            if (!tc_stat.ramcache)
+            if (!tc_stat.ramcache || ramcache_generation != loaded)
                 break;
         }
         const struct index_entry *idx = &tcramcache.hdr->indices[i];
@@ -4195,7 +4209,7 @@ bool tagcache_album_keys_inputs(uint32_t *inputs)
     tcrc_buffer_unlock();
     if (held)
         tagcache_release();
-    if (!tc_stat.ramcache)
+    if (!tc_stat.ramcache || ramcache_generation != loaded)
         return false;
     *inputs = hash;
     /* not kept if anything changed as the pass let the others run */
@@ -8718,6 +8732,24 @@ static bool temp_file_whole(int tmpfd, const struct tagcache_header *h,
     }
     return true;
 }
+
+#if defined(HAVE_TC_RAMCACHE) && !defined(PLUGIN) && !defined(__PCTOOL__)
+/* the database's memory let go, as it is unloaded */
+static void free_ramcache(void)
+{
+    tc_stat.ramcache = false;
+    ramcache_generation++;
+    if (tcramcache.handle <= 0)
+        return;
+    const int handle = tcramcache.handle;
+    tcramcache.hdr = NULL;
+    tcramcache.handle = 0;
+    tc_stat.ramcache_allocated = 0;
+    ram_kinds_count = 0;
+    music_names_room = 0;
+    core_free(handle);
+}
+#endif
 
 static bool commit(void)
 {
@@ -13515,6 +13547,7 @@ static void load_ramcache(void)
     /* not searched while it loads again, as after an update that found
        nothing new, which left it as it was: its names were gone meanwhile */
     tc_stat.ramcache = false;
+    ramcache_generation++;
     /* the kinds made anew, without the albums' marks */
     compilation_albums = false;
 
@@ -13593,6 +13626,7 @@ static void reallocate_ramcache(void)
     if (!global_settings.tagcache_ram)
         return;
     tc_stat.ramcache = false;
+    ramcache_generation++;
     if (tcramcache.handle > 0)
     {
         int handle = tcramcache.handle;
@@ -15011,15 +15045,134 @@ int tagcache_import_kind(void)
    before the rename. */
 static volatile bool covers_pass_owed, covers_claimed;
 
-/* as a boot does for what an older firmware didn't note; on the thread */
-static void covers_pass(void)
+/* The database's memory an import takes when it finds none
+   (ram_room_give()): its names and paths, then the rest of it */
+enum ram_room { RAM_ROOM_NONE, RAM_ROOM_NAMES, RAM_ROOM_CACHE };
+#ifdef HAVE_TC_RAMCACHE
+/* of one step of the boot, a sync or a pass, until ram_room_note() */
+static struct
 {
-    cpu_boost(true);
-    set_import_phase(TAGCACHE_IMPORT_READING);
-    itunesdb_import_tracks(false, &import_done, &import_total);
+    enum ram_room asked; /* the last part asked for */
+    enum ram_room freed; /* the last part freed: none if nothing was there */
+} ram_room_state;
+
+/* An import (itunesdb_import_tracks(), itunesdb_import(),
+   itunesdb_import_playlists()) found no memory: the database's given as a
+   commit takes it, once no search holds it (commit()), its names first,
+   then the rest. False with nothing left to give. On this thread, never
+   within a search of its own, which the wait would never see end. */
+static bool ram_room_give(void)
+{
+    if (ram_room_state.asked == RAM_ROOM_NONE)
+    {
+        ram_room_state.asked = RAM_ROOM_NAMES;
+        while (write_lock)
+            sleep(1);
+        tc_stat.ramcache = false;
+        if (ram_names_handle > 0 || ram_paths_handle > 0)
+        {
+            free_ram_names();
+            ram_room_state.freed = RAM_ROOM_NAMES;
+            return true;
+        }
+    }
+    if (ram_room_state.asked == RAM_ROOM_NAMES)
+    {
+        ram_room_state.asked = RAM_ROOM_CACHE;
+        if (tcramcache.handle > 0)
+        {
+            free_ramcache(); /* the names were given above */
+            ram_room_state.freed = RAM_ROOM_CACHE;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* What the step was given, noted, and forgotten for the next: true if
+   anything was freed */
+static bool ram_room_note(const char *step)
+{
+    const enum ram_room freed = ram_room_state.freed;
+    if (freed != RAM_ROOM_NONE)
+        health_note("%s: short of memory, the database's %s given, loaded"
+                    " again after it", step,
+                    freed == RAM_ROOM_CACHE ? "memory" : "names and paths");
+    ram_room_state.asked = ram_room_state.freed = RAM_ROOM_NONE;
+    return freed != RAM_ROOM_NONE;
+}
+
+/* After an import given the database's memory: loaded again with load;
+   else its room taken back if gone, by whatever let it go (a commit frees
+   it too), for the boot's load or the idle thread's
+   (tagcache_ram_pending()), which need it */
+static void ram_room_back(const char *step, bool load)
+{
+    if (!ram_room_note(step))
+        return;
+    if (load)
+    {
+        const int phase = import_phase;
+        set_import_phase(TAGCACHE_IMPORT_LOADING);
+        reload_after_commit();
+        set_import_phase(phase);
+    }
+    else if (tcramcache.handle <= 0)
+        reallocate_ramcache();
+}
+#else
+static bool ram_room_give(void)
+{
+    return false;
+}
+
+static bool ram_room_note(const char *step)
+{
+    (void)step;
+    return false;
+}
+
+static void ram_room_back(const char *step, bool load)
+{
+    (void)step;
+    (void)load;
+}
+#endif
+
+/* A sync's import, the boot's too, with the database's memory if it finds
+   none, loaded again after the scan (reload_after_commit()), which lets go
+   of the import's tables */
+static int sync_import(void)
+{
+    const int tracks = itunesdb_import_tracks(true, ram_room_give,
+                                              &import_done, &import_total);
+    ram_room_note("import");
 #ifdef HAVE_TC_RAMCACHE
     ram_kinds_refresh();
 #endif
+    return tracks;
+}
+
+/* Finder's covers imported again without a sync, with the database's
+   memory if short: loaded again at once, or with load false only its room
+   taken back, the load left to the idle thread (tagcache_ram_pending()), as
+   before USB has the disk */
+static void covers_import(bool load)
+{
+    set_import_phase(TAGCACHE_IMPORT_READING);
+    itunesdb_import_tracks(false, ram_room_give, &import_done, &import_total);
+    ram_room_back("covers", load);
+#ifdef HAVE_TC_RAMCACHE
+    ram_kinds_refresh();
+#endif
+}
+
+/* as a boot does for what an older firmware didn't note, then the slides;
+   on the thread. load as for covers_import(). */
+static void covers_pass(bool load)
+{
+    cpu_boost(true);
+    covers_import(load);
 #ifdef ITUNESDB_HAVE_ART
     if (itunesdb_slides_todo())
     {
@@ -15609,8 +15762,7 @@ static void tagcache_thread(void)
         history_sync_phase(false);
 #endif
         cpu_boost(true);
-        import_tracks = itunesdb_import_tracks(true, &import_done,
-                                               &import_total);
+        import_tracks = sync_import();
         cpu_boost(false);
         boot_import_posted = true;
         queue_post(&tagcache_queue, Q_IMPORT_ITUNES, 0);
@@ -15625,7 +15777,10 @@ static void tagcache_thread(void)
 #ifdef HAVE_DIRCACHE
         dircache_wait();
 #endif
-        itunesdb_import_tracks(false, &import_done, &import_total);
+        itunesdb_import_tracks(false, ram_room_give, &import_done,
+                               &import_total);
+        /* for the boot's load: this import keeps none of its tables */
+        ram_room_back("import", false);
 #ifndef ITUNESDB_HAVE_ART
         set_import_phase(TAGCACHE_IMPORT_NONE);
 #endif
@@ -15644,7 +15799,10 @@ static void tagcache_thread(void)
         const int phase = import_phase;
         import_done = import_total = 0;
         set_import_phase(TAGCACHE_IMPORT_PLAYLISTS);
-        itunesdb_import_playlists(&import_done, &import_total);
+        itunesdb_import_playlists(ram_room_give, &import_done,
+                                  &import_total);
+        /* for its load below */
+        ram_room_back("playlists", false);
         set_import_phase(phase);
         playlists_made = true;
     }
@@ -15839,11 +15997,7 @@ static void tagcache_thread(void)
                 history_sync_phase(false);
 #endif
                 cpu_boost(true);
-                import_tracks = itunesdb_import_tracks(true, &import_done,
-                                                       &import_total);
-#ifdef HAVE_TC_RAMCACHE
-                ram_kinds_refresh();
-#endif
+                import_tracks = sync_import();
                 cpu_boost(false);
                 /* fallthrough */
             case Q_IMPORT_ITUNES:
@@ -15929,7 +16083,10 @@ static void tagcache_thread(void)
                     )
                 {
                     imported = true;
-                    itunesdb_import();
+                    itunesdb_import(ram_room_give);
+                    /* in memory again for the steps after, as the
+                       fingerprint's check wants it */
+                    ram_room_back("counts", true);
                     /* and those of Finder's songs iTunesDB still lists */
                     if (!unchanged)
                         check_synced_files();
@@ -15957,6 +16114,17 @@ static void tagcache_thread(void)
                                 "for its commit, put off for memory or cancelled"
                                 : "though its commit was not put off");
 #ifdef ITUNESDB_HAVE_ART
+                /* The index of Finder's covers the import found no memory
+                   for, given all there was: made in this Updating Library,
+                   now that the scan has let go of the import's tables.
+                   Before the fingerprint, which sums the files it writes */
+                if (itunesdb_covers_short())
+                {
+                    if (!check_event_queue())
+                        covers_import(true);
+                    else /* after that USB session, as one cut short */
+                        import_redo = true;
+                }
                 /* the slides of the new covers, ready for Cover Flow */
                 import_done = import_total = 0;
                 set_import_phase(TAGCACHE_IMPORT_COVERS);
@@ -15990,7 +16158,7 @@ static void tagcache_thread(void)
             case Q_COVERS_CHANGED:
                 /* unless USB, come first, has had it made */
                 if (covers_pass_owed)
-                    covers_pass();
+                    covers_pass(true);
                 break ;
 
 #ifdef ITUNESDB_HAVE_ART
@@ -16129,7 +16297,7 @@ static void tagcache_thread(void)
                      && !covers_pass_owed; wait++)
                     sleep(1);
                 if (covers_pass_owed)
-                    covers_pass();
+                    covers_pass(false);
                 /* the stop notes the play before the status drops; 3 s was
                    short of a disk spinning up for the track the audio thread
                    was opening. Still bounded, for a stop that waited on this
@@ -16175,7 +16343,7 @@ static void tagcache_thread(void)
                    in as the menu shows next. */
                 if (covers_pass_owed)
                 {
-                    covers_pass();
+                    covers_pass(true);
                     if (itunesdb_changed())
                         library_update_after_usb();
                 }
@@ -16562,6 +16730,7 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
 {
     if (!tc_stat.ramcache || !tagcache_hold())
         return false;
+    const unsigned int loaded = ramcache_generation;
     bool whole = true;
     tcrc_buffer_lock();
     for (int i = 0; i < current_tcmh.tch.entry_count; i++)
@@ -16572,7 +16741,7 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
             yield();
             /* let go meanwhile, as by a reload of the cache or a rebuild,
                which the hold doesn't keep off: the pass isn't whole */
-            if (!tc_stat.ramcache)
+            if (!tc_stat.ramcache || ramcache_generation != loaded)
             {
                 whole = false;
                 break;

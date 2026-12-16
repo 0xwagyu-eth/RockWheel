@@ -77,9 +77,52 @@
    the Mac's 64: itunesdb.c's own arithmetic on them wraps here as it does
    there, and a length that leads back to an earlier record does so here too.
    The headers above are read with the Mac's. */
+/* itunesdb.c's core_alloc(): refused at from bytes and up while refused is
+   set, as with the memory short, until the room an import asks for
+   (itunesdb_import_tracks(), itunesdb_import(), itunesdb_import_playlists())
+   is given, if gives; or with images set, only the covers' images
+   (read_images()) are refused, with lists set only the room for the old
+   list of playlists (load_old_playlists()) */
+static struct {
+    bool refused;
+    size_t from;
+    bool images;
+    bool lists;
+    bool gives;
+    int asked;      /* the times the import asked */
+} short_mem;
+static int short_core_alloc(size_t size);
+#define core_alloc(size) short_core_alloc(size)
 #define off_t int32_t
 #include "itunesdb.c"
 #undef off_t
+#undef core_alloc
+
+/* the room load_old_playlists() asks for, by the capacities it sets first */
+static size_t old_lists_room(void)
+{
+    const int fd = open(PLAYLISTS_FILE, O_RDONLY);
+    const long bytes = fd >= 0 ? (long)ffilesize(fd) : 0;
+    if (fd >= 0)
+        close(fd);
+    return pls.written_capacity * sizeof(uint64_t)
+           + pls.capacity * (sizeof(struct old_playlist) + sizeof(uint32_t))
+           + bytes + 1;
+}
+
+static int short_core_alloc(size_t size)
+{
+    /* a count of images, and the byte that makes the size never 0 */
+    const bool images = size > 1
+                        && (size - 1) % sizeof(struct art_image) == 0
+                        && (size - 1) / sizeof(struct art_image) <= 16;
+    const bool lists = short_mem.lists && pls.handle <= 0
+                       && pls.written_capacity > 0 && size == old_lists_room();
+    if (short_mem.refused && size >= short_mem.from
+        && (!short_mem.images || images) && (!short_mem.lists || lists))
+        return -1;
+    return core_alloc(size);
+}
 
 /* the Mac's folders from here on, for the cases' list */
 #undef dirent
@@ -423,11 +466,177 @@ static void check_whole_flags(void)
     CHECK(itunesdb_set_unplayed(episode, !unplayed));
 
     volatile int done = 0, total = 0;
-    itunesdb_import_tracks(false, &done, &total);
+    itunesdb_import_tracks(false, NULL, &done, &total);
     CHECK(itunesdb_flags_ready());
     CHECK(itunesdb_track_flags(single) & ITUNESDB_COMPILATION);
     CHECK(itunesdb_track_flags(episode) & ITUNESDB_PODCAST);
     CHECK(!(itunesdb_track_flags(episode) & ITUNESDB_UNPLAYED) == unplayed);
+}
+
+static bool give_room(void)
+{
+    short_mem.asked++;
+    if (!short_mem.gives)
+        return false;
+    short_mem.refused = false;
+    return true;
+}
+
+/* the files a sync's import writes, as they are */
+static const char *const import_files[] = {
+    FLAGS_FILE, GAINS_FILE, NOTES_FILE, TAGCACHE_SORT_FINDER, PLAYLISTS_FILE,
+    PENDING_FILE, "/Playlists/Road Trip.m3u8", "/Playlists/Loved.m3u8"
+};
+#define IMPORT_FILE_MAX 65536
+
+static long file_bytes(const char *path, unsigned char *buf)
+{
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    const long n = read(fd, buf, IMPORT_FILE_MAX);
+    close(fd);
+    return n;
+}
+
+static uint32_t art_file_version(void)
+{
+    struct art_header h = { 0 };
+    const int fd = open(ART_FILE, O_RDONLY);
+    if (fd >= 0)
+    {
+        if (read(fd, &h, sizeof(h)) != sizeof(h) || h.magic != ART_MAGIC)
+            h.version = 0;
+        close(fd);
+    }
+    return h.version;
+}
+
+/* After the import of a sync: the same imported again with no memory for
+   iTunesDB's songs, none given, leaves its files as they were and the index
+   of the covers due, not gone; with the memory given at the first ask, goes
+   through */
+static void check_memory(void)
+{
+    static unsigned char before[ARRAYLEN(import_files)][IMPORT_FILE_MAX];
+    static unsigned char after[IMPORT_FILE_MAX];
+    long sizes[ARRAYLEN(import_files)];
+    for (size_t i = 0; i < ARRAYLEN(import_files); i++)
+    {
+        sizes[i] = file_bytes(import_files[i], before[i]);
+        CHECK(sizes[i] > 0);
+    }
+    CHECK_EQ(art_file_version(), ART_VERSION);
+    volatile int done = 0, total = 0;
+    short_mem.refused = true;
+    short_mem.from = 64;
+    short_mem.gives = false;
+    short_mem.asked = 0;
+    CHECK_EQ(itunesdb_import_tracks(true, give_room, &done, &total), 0);
+    short_mem.refused = false;
+    CHECK(short_mem.asked > 0);
+    CHECK(!itunesdb_covers_short());
+    for (size_t i = 0; i < ARRAYLEN(import_files); i++)
+    {
+        const long n = file_bytes(import_files[i], after);
+        CHECK(n == sizes[i] && !memcmp(after, before[i], n));
+        if (n != sizes[i] || memcmp(after, before[i], n))
+            fprintf(stderr, "    %s changed\n", import_files[i]);
+    }
+    CHECK_EQ(art_file_version(), ART_VERSION | ART_DUE);
+
+    short_mem.refused = true;
+    short_mem.gives = true;
+    short_mem.asked = 0;
+    CHECK_EQ(itunesdb_import_tracks(true, give_room, &done, &total), 4);
+    short_mem.refused = false;
+    CHECK_EQ(short_mem.asked, 1);
+    CHECK(!itunesdb_covers_short());
+    CHECK_EQ(art_file_version(), ART_VERSION);
+    CHECK_EQ(itunesdb_art_count(), 3);
+    for (size_t i = 0; i < ARRAYLEN(import_files); i++)
+        CHECK(file_bytes(import_files[i], after) > 0);
+
+    /* no memory for the covers' images alone: the songs imported, and the
+       index left due for the next import, by a sync's given memory that had
+       none to give; gone after an import without a sync's tables, given
+       memory or not, or a sync's given none, which would only try again
+       at every boot */
+    short_mem.refused = true;
+    short_mem.images = true;
+    short_mem.gives = false;
+    short_mem.asked = 0;
+    CHECK_EQ(itunesdb_import_tracks(true, give_room, &done, &total), 4);
+    CHECK(short_mem.asked > 0);
+    CHECK(itunesdb_covers_short());
+    CHECK_EQ(art_file_version(), ART_VERSION | ART_DUE);
+    short_mem.asked = 0;
+    CHECK_EQ(itunesdb_import_tracks(false, give_room, &done, &total),
+             4);
+    CHECK(short_mem.asked > 0);
+    CHECK(!itunesdb_covers_short());
+    CHECK_EQ(art_file_version(), 0);
+    short_mem.refused = false;
+    CHECK_EQ(itunesdb_import_tracks(true, NULL, &done, &total), 4);
+    CHECK_EQ(art_file_version(), ART_VERSION);
+    short_mem.refused = true;
+    CHECK_EQ(itunesdb_import_tracks(true, NULL, &done, &total), 4);
+    CHECK(!itunesdb_covers_short());
+    CHECK_EQ(art_file_version(), 0);
+    short_mem.refused = false;
+    short_mem.images = false;
+    CHECK_EQ(itunesdb_import_tracks(true, NULL, &done, &total), 4);
+    CHECK_EQ(art_file_version(), ART_VERSION);
+
+    /* the counts of that import, with no memory for its pending file: none
+       given, not imported and the file kept for the next; given, through */
+    struct itunesdb_import_parts parts;
+    CHECK(file_exists(PENDING_FILE));
+    short_mem.refused = true;
+    short_mem.gives = false;
+    short_mem.asked = 0;
+    itunesdb_import(give_room);
+    short_mem.refused = false;
+    itunesdb_import_parts(&parts);
+    CHECK(short_mem.asked > 0);
+    CHECK_EQ(parts.kind, ITUNESDB_IMPORT_NONE);
+    CHECK(file_exists(PENDING_FILE));
+    short_mem.refused = true;
+    short_mem.gives = true;
+    short_mem.asked = 0;
+    itunesdb_import(give_room);
+    short_mem.refused = false;
+    itunesdb_import_parts(&parts);
+    CHECK_EQ(short_mem.asked, 1);
+    CHECK(parts.kind != ITUNESDB_IMPORT_NONE);
+
+    /* the boot's pass of the playlists: the memory asked for at its last
+       try only, the tries before it waiting out the menus' moment */
+    short_mem.refused = true;
+    short_mem.gives = false;
+    short_mem.asked = 0;
+    itunesdb_import_playlists(give_room, &done, &total);
+    CHECK_EQ(short_mem.asked, 1);
+    remove("/Playlists/Road Trip.m3u8");
+    short_mem.refused = true;
+    short_mem.gives = true;
+    short_mem.asked = 0;
+    itunesdb_import_playlists(give_room, &done, &total);
+    short_mem.refused = false;
+    CHECK_EQ(short_mem.asked, 1);
+    CHECK(file_bytes("/Playlists/Road Trip.m3u8", after) > 0);
+    /* and with no room for the old list alone (write_playlists()): tried
+       again the same way, given memory at its last try */
+    remove("/Playlists/Road Trip.m3u8");
+    short_mem.refused = true;
+    short_mem.lists = true;
+    short_mem.gives = true;
+    short_mem.asked = 0;
+    itunesdb_import_playlists(give_room, &done, &total);
+    short_mem.refused = false;
+    short_mem.lists = false;
+    CHECK_EQ(short_mem.asked, 1);
+    CHECK(file_bytes("/Playlists/Road Trip.m3u8", after) > 0);
 }
 
 static int run_case(const char *dir, const char *name)
@@ -529,7 +738,7 @@ static int run_case(const char *dir, const char *name)
     /* then the whole import of a sync, which reads it all again */
     volatile int done = 0, total = 0;
     stub_ram_loaded = want.ram > 0;
-    const int count = itunesdb_import_tracks(true, &done, &total);
+    const int count = itunesdb_import_tracks(true, NULL, &done, &total);
     for (int i = 0; i < want.nrecord; i++)
     {
         const uint64_t hash = itunesdb_path_hash(want.record[i]);
@@ -586,6 +795,8 @@ static int run_case(const char *dir, const char *name)
     /* after the records, which the import it makes forgets */
     if (!strcmp(name, "whole"))
         check_whole_flags();
+    if (!strcmp(name, "memory"))
+        check_memory();
 
     /* and the name, as the main menu shows it: last, as a loop there would
        leave the rest unread */

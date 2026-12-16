@@ -80,8 +80,9 @@
 
 /* core_alloc(), and once more after the dircache is built if that fails:
    building it at boot takes all the free memory for a while, and an import
-   then could read nothing of iTunesDB */
-static int db_alloc(size_t size)
+   then could read nothing of iTunesDB. For a room that has a smaller one to
+   fall back on. */
+static int db_alloc_spare(size_t size)
 {
     int handle = core_alloc(size);
 #ifdef HAVE_DIRCACHE
@@ -94,9 +95,35 @@ static int db_alloc(size_t size)
     return handle;
 }
 
+/* An import given memory (itunesdb_import_tracks(), itunesdb_import(),
+   itunesdb_import_playlists()), from its start to where its tables are let
+   go: what gives it memory when there is none, the database's own, and the
+   thread it runs on, the only one it gives to. Not within a search of the
+   database: room() waits for the searches to end, as a commit does. */
+static bool (*import_room)(void);
+static unsigned int import_thread;
+/* the times db_alloc() found none on the import's thread, for a step of
+   the import to tell it failed for that */
+static unsigned int memory_failures;
+
+/* db_alloc_spare(), then on the importing thread with the memory the import
+   is given, as much as it takes */
+static int db_alloc(size_t size)
+{
+    int handle = db_alloc_spare(size);
+    const bool importing = thread_self() == import_thread;
+    while (handle <= 0 && import_room && importing && import_room())
+        handle = core_alloc(size);
+    if (handle <= 0 && importing)
+        memory_failures++;
+    return handle;
+}
+
 /* No memory for iTunesDB's songs (db_load()), as when the boot takes it all
-   for a moment (the menus' parse in tagtree_init()): the boot's pass of the
-   playlists tries again in a moment (itunesdb_import_playlists()) */
+   for a moment (the menus' parse in tagtree_init()), or in the boot's pass
+   of the playlists for the old list or the folders (write_playlists()):
+   that pass tries again in a moment (itunesdb_import_playlists()). An
+   import without the songs leaves what it would write as it was. */
 static bool memory_short;
 
 
@@ -160,7 +187,10 @@ static bool memory_short;
 /* reads of files read through: 1 KB reads of the state and ids files took
    400 disk commands a sync */
 #define READ_BLOCK      16384
-#define POOL_PER_TRACK  64 /* bytes of path; Finder's take about 35 */
+/* bytes of path a track takes without a sample of them (pool_estimate()),
+   and the tracks the sample reads: Finder's paths all take 34 or 35 */
+#define POOL_PER_TRACK  64
+#define POOL_SAMPLE     64
 #define WRITE_BUF_SIZE  32768
 /* more than any file of ours or Finder's should count: a damaged count would
    wrap around when multiplied by the size of an entry, on this 32-bit CPU */
@@ -221,12 +251,15 @@ static struct {
     int cache_len;
     struct track *tracks;
     int count;
+    int capacity;      /* of tracks[], the count iTunesDB gives */
     int shows;
     uint32_t *by_id;   /* indexes of tracks[], by id */
     uint32_t *by_hash; /* and by path hash */
+    /* the paths, then room for a playlist's tracks (items_room()) */
     char *pool;
     size_t pool_size, pool_used;
     bool paths_lost;   /* a track's path cut short, or with no room left */
+    bool pool_short;   /* no memory for the pool to grow (pool_grow()) */
     bool complete;     /* every track listed was read, with its path */
 } db;
 static uint32_t db_size, db_mtime; /* of the iTunesDB read */
@@ -846,7 +879,7 @@ static int load_known_hashes(int *handle)
         return 0;
     /* with a block behind the hashes to read into, given back after */
     size_t block = READ_BLOCK;
-    *handle = db_alloc(hdr.count * sizeof(uint64_t) + block);
+    *handle = db_alloc_spare(hdr.count * sizeof(uint64_t) + block);
     if (*handle <= 0)
     {
         block = 0;
@@ -1159,7 +1192,7 @@ static void metadata_room(int tracks)
     size_t pool = count * META_PER_TRACK;
     while (1)
     {
-        meta.handle = db_alloc(meta_table_size(count) + pool);
+        meta.handle = db_alloc_spare(meta_table_size(count) + pool);
         if (meta.handle > 0 || pool < 64*1024)
             break;
         pool /= 2;
@@ -1658,6 +1691,51 @@ int itunesdb_read_notes(const char *path, char *buf, size_t size)
 /* an import reads iTunesDB: the tracks' copyrights to their file */
 static bool copyrights_writing;
 
+/* iTunesDB's cache, and the tracks' tables and paths, pinned while loaded */
+static int cache_handle, table_handle, pool_handle;
+
+/* the room the pool keeps behind the paths for a playlist's tracks
+   (items_room()): one as long as iTunesDB's list */
+static size_t items_bytes(void)
+{
+    return ((size_t)db.capacity + 1) * sizeof(uint32_t);
+}
+
+/* The paths' pool, too small for a path of len bytes: in a larger one, with
+   room for the tracks still to come at the most a path has taken on average
+   or this one does, an eighth more, and items_bytes() behind them. False
+   with no memory for it, the old one kept. */
+static bool pool_grow(size_t len)
+{
+    const size_t before = MAX(db.count - 1, 1);
+    const size_t per = MAX((db.pool_used + before - 1) / before, len);
+    const size_t left = MAX(db.capacity - db.count, 0) + 1;
+    const size_t size = db.pool_used + left * per + left * per / 8
+                        + items_bytes();
+    const int handle = db_alloc(size);
+    if (handle <= 0)
+    {
+        db.pool_short = true;
+        return false;
+    }
+    core_pin(handle);
+    char *pool = core_get_data(handle);
+    memcpy(pool, db.pool, db.pool_used);
+    core_unpin(pool_handle);
+    core_free(pool_handle);
+    pool_handle = handle;
+    db.pool = pool;
+    db.pool_size = size;
+    return true;
+}
+
+/* the playlists written: the room after the paths given back */
+static void pool_trim(void)
+{
+    if (pool_handle > 0 && core_shrink(pool_handle, db.pool, db.pool_used))
+        db.pool_size = db.pool_used;
+}
+
 static off_t read_track(off_t pos, off_t end, struct track *track)
 {
     char path[MAX_PATH];
@@ -1783,6 +1861,8 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
             bool whole = false;
             const size_t len = mhod_text(child, path, sizeof(path), &whole)
                                && whole ? strlen(path) + 1 : 0;
+            if (len > 0 && db.pool_used + len > db.pool_size)
+                pool_grow(len);
             if (len > 0 && db.pool_used + len <= db.pool_size)
             {
                 /* ":iPod_Control:Music:F07:CWZV.m4a" */
@@ -1861,6 +1941,9 @@ static bool read_tracks(off_t list, off_t end)
            shares its field, isn't asked for again */
         track->notes_end = notes_put(read_track(pos, next, track));
         pos = next;
+        /* not read for nothing: db_load() fails for the memory */
+        if (db.pool_short)
+            break;
         if ((i & 255) == 0)
         {
             reading(0, i, count);
@@ -3181,14 +3264,19 @@ static bool write_playlists(off_t list, off_t end, bool alone)
     const unsigned char *p = list >= 0 ? db_record(list, "mhlp", 12) : NULL;
     bool readable = p != NULL;
     const enum old_list old = load_old_playlists(p ? (int)le32(p + 8) : 0);
+    /* the boot's pass tried again, given memory at its last try */
     if (old == LIST_NO_ROOM)
+    {
+        memory_short |= alone;
         return readable;
+    }
     const bool listed = old == LIST_READ;
     /* the pass with no memory for the folders would put their playlists in
        the top one: they're left as they are instead, for the next boot, as
        with no room for the old list. A sync's import goes on, as before. */
     if (!load_folders() && alone)
     {
+        memory_short = true;
         forget_old_playlists();
         forget_folders();
         return readable;
@@ -4075,7 +4163,6 @@ static bool write_state(void)
 
 /* iTunesDB and its tracks, for the import and for the covers */
 
-static int cache_handle, table_handle;
 /* the list of playlists (section 2) in iTunesDB, and its section's end */
 static off_t playlists_list, playlists_end;
 
@@ -4084,17 +4171,16 @@ static void db_unload(void)
 {
     if (db.fd >= 0)
         close(db.fd);
-    if (table_handle > 0)
+    const int handles[] = { pool_handle, table_handle, cache_handle };
+    for (size_t i = 0; i < ARRAYLEN(handles); i++)
     {
-        core_unpin(table_handle);
-        core_free(table_handle);
+        if (handles[i] > 0)
+        {
+            core_unpin(handles[i]);
+            core_free(handles[i]);
+        }
     }
-    if (cache_handle > 0)
-    {
-        core_unpin(cache_handle);
-        core_free(cache_handle);
-    }
-    cache_handle = table_handle = 0;
+    cache_handle = table_handle = pool_handle = 0;
     memset(&db, 0, sizeof(db));
     db.fd = -1;
     cpu_boost(false);
@@ -4136,6 +4222,45 @@ static int count_shows(off_t list, off_t end)
         pos = next;
     }
     return shows;
+}
+
+/* The bytes of path the count tracks of the list at list take, from the
+   longest of the first POOL_SAMPLE that have one, a sixteenth more for
+   longer ones after them; POOL_PER_TRACK each where none has. With the
+   offset 0, which is no path's. */
+static size_t pool_estimate(off_t list, off_t end, int count)
+{
+    char path[MAX_PATH];
+    const unsigned char *p = db_record(list, "mhlt", 12);
+    off_t pos = p ? next_record(list, le32(p + 4), end) : -1;
+    size_t most = 0;
+    for (int i = 0; pos >= 0 && i < MIN(count, POOL_SAMPLE); i++)
+    {
+        p = db_record(pos, "mhit", 16);
+        const off_t next = p ? record_end(pos, p, end) : -1;
+        if (next < 0)
+            break;
+        const int mhods = le32(p + 12);
+        off_t child = next_record(pos, le32(p + 4), next);
+        for (int k = 0; child >= 0 && k < mhods; k++)
+        {
+            p = db_record(child, "mhod", 16);
+            const off_t after = p ? record_end(child, p, next) : -1;
+            if (after < 0)
+                break;
+            bool whole = false;
+            if (le32(p + 12) == 2)
+            {
+                if (mhod_text(child, path, sizeof(path), &whole) && whole)
+                    most = MAX(most, strlen(path) + 1);
+                break;
+            }
+            child = after;
+        }
+        pos = next;
+    }
+    const size_t per = most ? most : POOL_PER_TRACK;
+    return (size_t)count * per + (size_t)count * per / 16 + 1;
 }
 
 static bool db_load(void)
@@ -4205,28 +4330,43 @@ static bool db_load(void)
     if (tracks_list < 0 || !(p = db_record(tracks_list, "mhlt", 12)))
         return false;
 
-    db.count = le32(p + 8);
+    db.count = db.capacity = le32(p + 8);
     if ((uint32_t)db.count > COUNT_MAX)
         return false;
-    size_t table_size =
+    const size_t table_size =
         db.count * (sizeof(struct track) + 2 * sizeof(uint32_t));
-    db.pool_size = db.count * POOL_PER_TRACK;
-    table_handle = db_alloc(MAX(table_size + db.pool_size, sizeof(uint32_t)));
+    table_handle = db_alloc(MAX(table_size, sizeof(uint32_t)));
     if (table_handle <= 0)
     {
         memory_short = true;
         return false;
     }
     core_pin(table_handle);
-    metadata_room(db.count);
     db.tracks = core_get_data(table_handle);
     db.by_id = (uint32_t *)(db.tracks + db.count);
     db.by_hash = db.by_id + db.count;
-    db.pool = (char *)(db.by_hash + db.count);
+    /* the paths' pool by those of the first tracks, larger for longer ones
+       after them (pool_grow()) */
+    db.pool_size = pool_estimate(tracks_list, tracks_end, db.count)
+                   + items_bytes();
+    pool_handle = db_alloc(db.pool_size);
+    if (pool_handle <= 0)
+    {
+        memory_short = true;
+        return false;
+    }
+    core_pin(pool_handle);
+    db.pool = core_get_data(pool_handle);
     db.pool_used = 1; /* offset 0 means no path */
+    metadata_room(db.count);
 
     if (!read_tracks(tracks_list, tracks_end))
         return false;
+    if (db.pool_short)
+    {
+        memory_short = true;
+        return false;
+    }
     db.shows = count_shows(podcast_lists, podcasts_end);
     for (int i = 0; i < db.count; i++)
         db.by_id[i] = db.by_hash[i] = i;
@@ -4436,13 +4576,16 @@ static void import_counts(void)
     unload_pending();
 }
 
-void itunesdb_import(void)
+void itunesdb_import(bool (*room)(void))
 {
     const long start = current_tick;
     memset(&import_parts, 0, sizeof(import_parts));
     import_parts.offers_ticks = import_parts.pass_ticks = -1;
     import_parts.state_ticks = -1;
+    import_room = room;
+    import_thread = thread_self();
     import_counts();
+    import_room = NULL;
     import_parts.ticks = current_tick - start;
 }
 
@@ -6613,7 +6756,9 @@ static int read_images(struct art_image **images, int *count, int *extra,
     off_t item = image_list_open(ARTWORKDB_FILE, &end, &n);
     if (item < 0)
         return -1;
-    int handle = db_alloc((n + *extra) * sizeof(struct art_image) + 1);
+    int handle = *extra ? db_alloc_spare((n + *extra) * sizeof(struct art_image)
+                                         + 1)
+                        : db_alloc(n * sizeof(struct art_image) + 1);
     if (handle <= 0 && *extra)
     {
         *extra = 0;
@@ -7885,10 +8030,12 @@ bool itunesdb_import_kept_art(void)
     return art_kept && tagcache_get_commitid() == kept_commitid;
 }
 
-/* true once the new index is in place */
+/* true once the new index is in place; else *short_of_memory says whether
+   that was for want of memory */
 static bool write_art_index(int old_handle, uint32_t old_count,
-                            const struct art_sum *old)
+                            const struct art_sum *old, bool *short_of_memory)
 {
+    const unsigned int failures = memory_failures;
     bool placed = false;
     struct art_image *images = NULL;
     int art_count = 0;
@@ -8078,6 +8225,7 @@ static bool write_art_index(int old_handle, uint32_t old_count,
          (unsigned long)art_hdr.nslides);
 
 done:
+    *short_of_memory = !placed && memory_failures != failures;
 #ifdef HAVE_SYNCED_MENU_COVERS
     /* for the load that follows, and in the record for the boots after */
     aside_whole_sum = placed && plan.whole ? index_sum : 0;
@@ -14874,7 +15022,7 @@ static void note_moved_songs(void)
         return;
     /* with a block behind them for the last sync's, if there's room */
     size_t block = READ_BLOCK;
-    int handle = db_alloc(n * sizeof(struct id_track) + block);
+    int handle = db_alloc_spare(n * sizeof(struct id_track) + block);
     if (handle <= 0)
     {
         block = 0;
@@ -15033,7 +15181,11 @@ void itunesdb_files_boot(void)
     lp_files_boot();
 }
 
-int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
+/* itunesdb_covers_short() */
+static bool covers_short;
+
+int itunesdb_import_tracks(bool synced, bool (*room)(void),
+                           volatile int *done, volatile int *total)
 {
     /* a sync may have changed the name */
     device_name_read = false;
@@ -15041,6 +15193,9 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
     int count = 0;
     read_done = done;
     read_total = total;
+    import_room = room;
+    import_thread = thread_self();
+    memory_short = false;
     if (synced)
     {
         otg_cleanup();
@@ -15054,7 +15209,6 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
        in, as Rebuild Synced Covers' then, takes them as that sync's would:
        its import after keeps them, and would see no bookmark moved */
     flags_import_begin(itunesdb_changed());
-    remove(GAINS_FILE);
 #ifdef ITUNESDB_HAVE_ART
     /* the old covers point into ithmb files Finder has rewritten; their
        slides are kept where they are the same */
@@ -15086,6 +15240,16 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
     if (copyrights_writing)
         album_copyright_finder_begin(stamp_size, stamp_mtime);
     bool loaded = db_load();
+    /* What it would write is left as it was, for the next import: the
+       iTunesDB stays new to the state (itunesdb_changed()) */
+    const bool read_short = !loaded && memory_short;
+    /* its songs not counted yet when the read's cache found none */
+    if (read_short && db.capacity > 0)
+        health_note("import: iTunesDB not read, no memory for its %d songs;"
+                    " its files left for the next import", db.capacity);
+    else if (read_short)
+        health_note("import: iTunesDB not read, no memory to read it; its"
+                    " files left for the next import");
     copyrights_writing = false;
     sort_fields_end(loaded);
     notes_end(loaded);
@@ -15117,6 +15281,7 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
     if (!synced)
         sync_songs_summed = false;
     metadata_end();
+    bool art_short = false;
     if (loaded)
     {
         count = db.count;
@@ -15125,6 +15290,7 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
         if (synced)
         {
             write_playlists(playlists_list, playlists_end, false);
+            pool_trim();
             write_pending();
             /* only from all of iTunesDB: a song missing would seem gone */
             if (db.complete)
@@ -15133,19 +15299,29 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
 #ifdef ITUNESDB_HAVE_ART
         /* last, as it reads ArtworkDB through the same cache */
         art_placed = write_art_index(old_slides_handle, old_slides_count,
-                                     &old_art);
+                                     &old_art, &art_short);
 #endif
     }
+    /* none of an iTunesDB that is gone or can't be read */
+    else if (!read_short)
+        remove(GAINS_FILE);
+    /* Short of memory, the index of the covers there stays due, its slides
+       kept, for the next import to make (itunesdb_load_tracks()). So it does
+       with no memory for the index itself after a sync's import given all
+       there was, for one without the sync's tables for its scan; not after
+       any other, which would only try again at every boot. */
 #ifdef ITUNESDB_HAVE_ART
+    const bool art_due = read_short || (art_short && synced && room);
     if (old_slides_handle > 0)
         core_free(old_slides_handle);
+    /* no index of this artwork: none due either */
+    if (!art_placed && !art_due)
+    {
 #ifdef HAVE_TAGCACHE
-    if (!art_placed)
         list_covers_forget();
 #endif
-    /* no index of this artwork: none due either */
-    if (!art_placed)
         remove(ART_FILE);
+    }
 #endif
     /* no iTunesDB: no flags, as before. One that couldn't be read leaves
        the old ones, with the marks made on the iPod, for the next try */
@@ -15159,9 +15335,16 @@ int itunesdb_import_tracks(bool synced, volatile int *done, volatile int *total)
     }
     flags_import_end();
     db_unload();
+    import_room = NULL;
+    covers_short = art_short && synced && room;
     itunesdb_load_tracks();
     read_done = read_total = NULL;
     return count;
+}
+
+bool itunesdb_covers_short(void)
+{
+    return covers_short;
 }
 
 struct playlists_failed {
@@ -15209,7 +15392,8 @@ bool itunesdb_playlists_due(void)
    tagtree_init() reads them */
 #define PLAYLISTS_TRIES 5
 
-void itunesdb_import_playlists(volatile int *done, volatile int *total)
+void itunesdb_import_playlists(bool (*room)(void), volatile int *done,
+                               volatile int *total)
 {
     read_done = done;
     read_total = total;
@@ -15220,9 +15404,13 @@ void itunesdb_import_playlists(volatile int *done, volatile int *total)
     for (int tries = 1; ; tries++)
     {
         memory_short = false;
+        /* the database's memory once that moment is past */
+        import_room = tries == PLAYLISTS_TRIES ? room : NULL;
+        import_thread = thread_self();
         readable = db_load() && write_playlists(playlists_list, playlists_end,
                                                 true);
         db_unload();
+        import_room = NULL;
         if (!memory_short || tries == PLAYLISTS_TRIES)
             break;
         sleep(HZ / 4);
