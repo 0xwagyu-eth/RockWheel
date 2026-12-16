@@ -160,8 +160,9 @@ const struct covers_song_ram *covers_song_find(const struct covers_song_ram *e,
 
 size_t covers_pictures_room(size_t pictures)
 {
+    /* a fifth left free: a picture looked for meets few others */
     size_t room = 16;
-    while (room < 2 * pictures)
+    while (room - room / 5 < pictures)
         room *= 2;
     return room;
 }

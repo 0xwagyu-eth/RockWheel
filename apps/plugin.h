@@ -197,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 173
+#define PLUGIN_API_REVISION 176
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1112,6 +1112,11 @@ struct plugin_api {
     bool (*tagcache_for_each_track)(void (*f)(int idx_id,
                                               const int32_t *tag_seek,
                                               void *data), void *data);
+    bool (*tagcache_for_each_track_on_disk)(void (*f)(int idx_id,
+                                                      const int32_t *tag_seek,
+                                                      void *data),
+                                            void *data);
+    bool (*tagcache_ram_pending)(void);
 #endif
     /* with as many glyphs as the theme's, which then is shared as it is */
     int (*font_load_ex)(const char *path, size_t buffer_size, int glyphs);
@@ -1133,7 +1138,14 @@ struct plugin_api {
     bool (*itunesdb_find_album_art)(const char *album, const char *artist,
                                     const char *path, struct itunesdb_art *art);
     bool (*itunesdb_covers_stale)(void);
-    bool (*itunesdb_covers_begin)(int albums, int songs, bool images_changed);
+    int (*itunesdb_covers_begin)(int albums, int songs, bool images_changed,
+                                 const uint32_t *by_hash, void *lend,
+                                 size_t lend_size);
+    int (*itunesdb_covers_songs_next)(uint64_t *lo, uint64_t *hi);
+    void (*itunesdb_covers_songs_decided)(void);
+    int (*itunesdb_covers_round_room)(void);
+    bool (*itunesdb_covers_round)(uint64_t from, uint64_t to, int albums);
+    void (*itunesdb_covers_later)(void);
     int (*itunesdb_cover_known)(uint64_t key, uint32_t stamp);
     int (*itunesdb_cover_put)(uint64_t key, uint32_t stamp,
                               const struct bitmap *bm);
@@ -1150,8 +1162,8 @@ struct plugin_api {
     void (*itunesdb_song_making)(const struct itunesdb_song_cover *song);
     int (*itunesdb_song_put)(const struct itunesdb_song_cover *song,
                              const struct bitmap *bm, int reason);
-    int (*itunesdb_cover_of_song)(uint64_t key, uint32_t stamp, uint64_t song);
-    bool (*itunesdb_song_usable)(uint64_t song);
+    uint16_t (*itunesdb_song_cover_code)(uint64_t song);
+    int (*itunesdb_cover_of_code)(uint64_t key, uint32_t stamp, uint16_t code);
     uint32_t (*covers_crc32)(uint32_t crc, const void *data, size_t size);
     uint32_t (*covers_adler32)(uint32_t adler, const void *data, size_t size);
     uint32_t (*covers_file_check)(uint32_t file_size, uint32_t pic_pos,

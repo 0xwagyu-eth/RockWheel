@@ -927,6 +927,8 @@ static const struct plugin_api rockbox_api = {
 #endif
 #ifdef HAVE_TC_RAMCACHE
     tagcache_for_each_track,
+    tagcache_for_each_track_on_disk,
+    tagcache_ram_pending,
 #endif
     font_load_ex,
 #ifdef ITUNESDB_HAVE_ART
@@ -944,6 +946,11 @@ static const struct plugin_api rockbox_api = {
     itunesdb_find_album_art,
     itunesdb_covers_stale,
     itunesdb_covers_begin,
+    itunesdb_covers_songs_next,
+    itunesdb_covers_songs_decided,
+    itunesdb_covers_round_room,
+    itunesdb_covers_round,
+    itunesdb_covers_later,
     itunesdb_cover_known,
     itunesdb_cover_put,
     itunesdb_covers_end,
@@ -957,8 +964,8 @@ static const struct plugin_api rockbox_api = {
     itunesdb_song_picture,
     itunesdb_song_making,
     itunesdb_song_put,
-    itunesdb_cover_of_song,
-    itunesdb_song_usable,
+    itunesdb_song_cover_code,
+    itunesdb_cover_of_code,
     covers_crc32,
     covers_adler32,
     covers_file_check,

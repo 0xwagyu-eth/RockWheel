@@ -72,8 +72,8 @@ const struct covers_song_ram *covers_song_find(const struct covers_song_ram *e,
                                                size_t n, uint64_t path);
 
 /* The pictures a making has: each by its bytes' sums and size, the places
-   it has, in an open table of room places, room a power of two at least
-   twice the pictures it is to hold. A size of 0 is an empty place. */
+   it has, in an open table of room places, room a power of two with a fifth
+   of it left free. A size of 0 is an empty place. */
 struct covers_picture {
     uint32_t crc, adler, size;
     uint16_t slot;          /* of its frame and slide, from 1 */
@@ -88,6 +88,30 @@ size_t covers_pictures_room(size_t pictures);
 struct covers_picture *covers_picture_place(struct covers_picture *table,
                                             size_t room, uint32_t crc,
                                             uint32_t adler, uint32_t size);
+
+/* A round of the albums' making (pictureflow.c) whose albums and covers.dat's
+   entries in its stretch, [from, *to) by key (*to 0 for no end), don't fit,
+   made smaller: of its count albums, sorted by key, those below key, the key
+   at count / 2, kept, *to lowered to key. Of one album, none if it is above
+   from, the round [from, key) then; else that album alone, [key, key + 1),
+   in which covers.dat has one entry at most. Either way *to rises above
+   from, so the next round begins further on. The count kept, -1 for a round
+   that can't be smaller. */
+static inline int covers_round_halve(int count, uint64_t from, uint64_t *to,
+                                     uint64_t key)
+{
+    if (count > 1 || (count == 1 && key > from))
+    {
+        *to = key;
+        return count / 2;
+    }
+    if (count == 1 && *to != key + 1)
+    {
+        *to = key + 1;
+        return 1;
+    }
+    return -1;
+}
 
 /* The size a frame fw by fh takes in a box *w by *h, keeping its shape, as
    itunesdb.c's art_fit() and menu_cover.c's cover_fit() have it */

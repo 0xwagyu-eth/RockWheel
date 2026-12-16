@@ -756,6 +756,15 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
                                                 const int32_t *tag_seek,
                                                 void *data),
                                       void *data);
+/* f the same way from the index on the disk, whether the database is in
+   memory or not, with commits held off: the same seeks as the walks above
+   give, the database in memory keeping the index's (load_tagcache() checks
+   them). f may yield and read the database. False when it isn't ready or a
+   read fails. */
+bool tagcache_for_each_track_on_disk(void (*f)(int idx_id,
+                                               const int32_t *tag_seek,
+                                               void *data),
+                                     void *data);
 /* The text of a tag's name by its seek, as a search or the seeks above give
    it, of the database in memory as it is now: false without it, for
    UNTAGGED, which is no name, or for a seek outside the tag's strings, as

@@ -16817,6 +16817,38 @@ uint64_t tagcache_tag_file_hash(int tag)
 }
 #endif
 
+#ifdef HAVE_TC_RAMCACHE
+bool tagcache_for_each_track_on_disk(void (*f)(int idx_id,
+                                               const int32_t *tag_seek,
+                                               void *data),
+                                     void *data)
+{
+    if (!tagcache_hold())
+        return false;
+    struct master_header hdr;
+    const int fd = open_master_fd(&hdr, false);
+    const int count = fd >= 0 ? hdr.tch.entry_count : 0;
+    bool ok = fd >= 0;
+    /* on the caller's stack, a few at a time: the main thread's has room */
+    struct index_entry block[8];
+    for (int i = 0; ok && i < count; )
+    {
+        const int n = MIN((int)ARRAYLEN(block), count - i);
+        ok = read_index_entries(fd, block, n)
+             == (ssize_t)(n * sizeof(block[0]));
+        for (int k = 0; ok && k < n; k++, i++)
+        {
+            if (!(block[k].flag & FLAG_DELETED))
+                f(i, block[k].tag_seek, data);
+        }
+    }
+    if (fd >= 0)
+        close(fd);
+    tagcache_release();
+    return ok;
+}
+#endif
+
 int tagcache_get_max_commit_step(void)
 {
     return (int)(SORTED_TAGS_COUNT)+1;

@@ -390,6 +390,9 @@ struct pf_config_t
      bool back_to_tracks;
 };
 
+/* the most artists or albums: their counts are saved in 16 bits */
+#define INDEX_COUNT_MAX 0xffff
+
 struct pf_index_t {
     uint32_t            header; /*INDEX_HDR*/
     int32_t             commitid; /* of the database the index was made of */
@@ -1811,11 +1814,14 @@ static int get_tcs_search_res(int type, struct tagcache_search *tcs,
             break;
         }
 
-        l = tcs->result_len;
+        /* a result read from the disk counts its tag's padding */
+        l = rb->strlen(tcs->result) + 1;
 
-        if ( data_size + l > *bufsz )
+        const int count = type == ePFS_ARTIST ? pf_idx.artist_ct
+                                              : pf_idx.album_ct;
+        if ( data_size + l > *bufsz || count == INDEX_COUNT_MAX )
         {
-            /* not enough memory */
+            /* not enough memory, or as many as a count holds */
             ret = ERROR_BUFFER_FULL;
             break;
         }
@@ -1876,9 +1882,10 @@ static int create_album_untagged(struct tagcache_search *tcs,
                 pf_idx.album_index[-(pf_idx.album_ct - 1)].artist_seek)
                 continue;
 
-            if (sizeof(struct album_data) > *bufsz)
+            if (sizeof(struct album_data) > *bufsz
+                || pf_idx.album_ct == INDEX_COUNT_MAX)
             {
-                /* not enough memory */
+                /* not enough memory, or as many as the count holds */
                 ret = ERROR_BUFFER_FULL;
                 break;
             }
@@ -1936,11 +1943,28 @@ static int create_album_untagged(struct tagcache_search *tcs,
     return ret;
 }
 
+/* An index's n entries of size bytes, each written below the one before from
+   end down, put in order at to, below them: the two can overlap, as with a
+   list of more than half the buffer, whose entries copied one at a time took
+   the place of those not copied yet */
+static void entries_down(void *to, void *end, int n, size_t size)
+{
+    char t[MAX(sizeof(struct album_data), sizeof(struct artist_data))];
+    char *lo = (char *)end - (size_t)n * size, *hi = (char *)end - size;
+    for (; lo < hi; lo += size, hi -= size)
+    {
+        rb->memcpy(t, lo, size);
+        rb->memcpy(lo, hi, size);
+        rb->memcpy(hi, t, size);
+    }
+    rb->memmove(to, (char *)end - (size_t)n * size, (size_t)n * size);
+}
+
 /* Create an index of all artists from the database */
 static int build_artist_index(struct tagcache_search *tcs,
                                  void **buf, size_t *bufsz)
 {
-    int i, res = SUCCESS;
+    int res = SUCCESS;
     struct artist_data* tmp_artist;
 
     /* artist index starts at end of buf it will be rearranged when finalized */
@@ -1959,8 +1983,8 @@ static int build_artist_index(struct tagcache_search *tcs,
     /* finalize the artist index */
     ALIGN_BUFFER(*buf, *bufsz, alignof(struct artist_data));
     tmp_artist = (struct artist_data*)*buf;
-    for (i = pf_idx.artist_ct - 1; i >= 0; i--)
-        tmp_artist[i] = pf_idx.artist_index[-i];
+    entries_down(tmp_artist, pf_idx.artist_index + 1, pf_idx.artist_ct,
+                 sizeof(struct artist_data));
 
     pf_idx.artist_index = tmp_artist;
     /* move buf ptr to end of artist_index */
@@ -2284,26 +2308,26 @@ static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
         album_of_other_artist(idx_id, album, artist, year, lo);
 }
 
-/* false when the database isn't in memory or there is no room.
-   *music_alone: whether the list is of music alone, for its stamp. With no
-   room it is as music_only() says now, though the list is made by searches:
-   made again it would be the same, so it isn't made again at every load. */
-static bool assign_albums_from_ram(void *buf, size_t buf_size,
-                                   bool *music_alone)
+enum assigned { ASSIGNED, NOT_IN_RAM, NO_ROOM };
+
+/* *music_alone: whether the list is of music alone, for its stamp. Without
+   room the list isn't made: the searches instead take each album a walk of
+   every track, hours for the tens of thousands of albums that leave no room.
+   One walk of the tracks, of the database in memory or else on the disk. */
+static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
+                                            bool *music_alone)
 {
     /* far more than albums share a name, 17 names of 1668 on one iPod */
     by_seek.extra = 0;
-    by_seek.room = pf_idx.album_ct / 8 + 64;
+    by_seek.room = MIN(pf_idx.album_ct / 8 + 64,
+                       INDEX_COUNT_MAX - pf_idx.album_ct);
     size_t room = by_seek.room * sizeof(struct album_data);
     size_t need = room + pf_idx.album_ct * (sizeof(int) + 1)
                 + pf_idx.artist_ct * sizeof(struct artist_data)
                 + 2 * sizeof(long);
     *music_alone = false;
     if (need > buf_size)
-    {
-        *music_alone = music_only();
-        return false;
-    }
+        return NO_ROOM;
     buf = (char *)buf + room;
     buf_size -= room;
     ALIGN_BUFFER(buf, buf_size, sizeof(long));
@@ -2330,8 +2354,11 @@ static bool assign_albums_from_ram(void *buf, size_t buf_size,
     }
     pf_sort(by_seek.order, pf_idx.album_ct, sizeof(int), compare_album_seeks);
     pf_yield();
-    if (!rb->tagcache_for_each_track(album_of_track, NULL))
-        return false;
+    /* the seeks of either are those of the searches */
+    if (!(rb->tagcache_is_in_ram()
+          ? rb->tagcache_for_each_track(album_of_track, NULL)
+          : rb->tagcache_for_each_track_on_disk(album_of_track, NULL)))
+        return NOT_IN_RAM;
     pf_yield();
     *music_alone = music_only();
     if (*music_alone)
@@ -2350,7 +2377,7 @@ static bool assign_albums_from_ram(void *buf, size_t buf_size,
         pf_idx.album_ct = kept;
     }
     pf_idx.album_ct += by_seek.extra;
-    return true;
+    return ASSIGNED;
 }
 #endif /* HAVE_TC_RAMCACHE */
 
@@ -2469,8 +2496,8 @@ static int make_album_index(void)
     /* finalize the album index */
     ALIGN_BUFFER(buf, buf_size, alignof(struct album_data));
     tmp_album = (struct album_data*)buf;
-    for (i = pf_idx.album_ct - 1; i >= 0; i--)
-        tmp_album[i] = pf_idx.album_index[-i];
+    entries_down(tmp_album, pf_idx.album_index + 1, pf_idx.album_ct,
+                 sizeof(struct album_data));
 
     pf_idx.album_index = tmp_album;
     /* move buf ptr to end of album_index */
@@ -2478,7 +2505,11 @@ static int make_album_index(void)
 
     /* Assign indices */
 #ifdef HAVE_TC_RAMCACHE
-    if (assign_albums_from_ram(buf, buf_size, &music_alone))
+    const enum assigned assigned =
+        assign_albums_from_ram(buf, buf_size, &music_alone);
+    if (assigned == NO_ROOM)
+        return ERROR_BUFFER_FULL;
+    if (assigned == ASSIGNED)
     {
         /* with the albums it added */
         buf = pf_idx.album_index + pf_idx.album_ct;
@@ -9378,27 +9409,28 @@ static int pictureflow_main(void)
 #ifdef HAVE_TC_RAMCACHE /* the albums are found in the database in memory */
 #define COVER_FRAME 200 /* the largest, as Finder's */
 
+/* An album of songs outside Finder's folder. Its cover is Finder's, if it has
+   a song of Finder's with one; else its first song's in the database's order
+   whose picture is shown, the same each time, rather than another's which
+   would have it made again; else its first song's, which is none or why its
+   picture isn't shown. */
 struct cover_job {
     uint64_t key;       /* the album's */
-    uint64_t song;      /* the song's path's itunesdb_path_hash() */
-    int32_t track;      /* a song of it outside Finder's folder */
-    int32_t finder;     /* one of Finder's with a cover, -1 for none: in an
-                           album's first job */
-    uint32_t stamp;     /* of the song outside, its path and time */
-    int32_t album;      /* where its album's and album artist's names are */
+    int32_t track;      /* that song's number in the database */
+    int32_t finder;     /* one of Finder's with a cover, -1 for none */
+    uint32_t stamp;     /* of that song, its path and time, or of Finder's
+                           cover */
+    int32_t album;      /* where its first song's album and album artist's
+                           names are */
     int32_t artist;
+    bool shown;         /* song is one whose picture is shown */
 };
 
-/* by album, and in it by song: its songs in the same order each time, the
-   first with a picture shown giving the album its cover (prepare_covers()),
-   rather than whichever qsort left first, and the album made again for
-   another */
+/* by key, which an album has once */
 static int cmp_cover_job(const void *a, const void *b)
 {
     const struct cover_job *x = a, *y = b;
-    if (x->key != y->key)
-        return (x->key > y->key) - (x->key < y->key);
-    return (x->track > y->track) - (x->track < y->track);
+    return (x->key > y->key) - (x->key < y->key);
 }
 
 static uint32_t text_stamp(const char *s, uint32_t h)
@@ -9406,6 +9438,67 @@ static uint32_t text_stamp(const char *s, uint32_t h)
     while (*s)
         h = (h ^ (unsigned char)*s++) * 16777619u;
     return h;
+}
+
+/* the database's commit a making began with */
+static int walk_commitid;
+
+/* The making's tables go by the tracks' numbers, which a commit may give
+   out again: after one the making is cut short, to be made again at the
+   next Updating Library */
+static bool walk_renumbered(void)
+{
+    return rb->tagcache_get_commitid() != walk_commitid;
+}
+
+/* A walk of the database's tracks for a making: of the database in memory,
+   else from the disk, whose seeks are the same. False for one that failed
+   or of another commit than the making began with. */
+static bool tracks_walk(void (*f)(int idx_id, const int32_t *seek,
+                                  void *data), void *data)
+{
+    if (walk_renumbered())
+        return false;
+    const bool ok = rb->tagcache_is_in_ram()
+                    ? rb->tagcache_for_each_track(f, data)
+                    : rb->tagcache_for_each_track_on_disk(f, data);
+    return ok && !walk_renumbered();
+}
+
+/* the album and artist names a walk read last, by their seeks: read once
+   for the songs of an album, which come in a run */
+static struct {
+    int32_t album, artist;
+    char album_name[TAGCACHE_BUFSZ], artist_name[TAGCACHE_BUFSZ];
+} names_read;
+
+static void names_forget(void)
+{
+    names_read.album = names_read.artist = -1;
+}
+
+/* the album key of a walk's song, with tcs searching */
+static uint64_t walk_album_key(int idx_id, const int32_t *seek,
+                               const char *path)
+{
+    if (seek[tag_album] != names_read.album)
+    {
+        if (!rb->tagcache_retrieve(&tcs, idx_id, tag_album,
+                                   names_read.album_name,
+                                   sizeof(names_read.album_name)))
+            names_read.album_name[0] = '\0';
+        names_read.album = seek[tag_album];
+    }
+    if (seek[tag_albumartist] != names_read.artist)
+    {
+        if (!rb->tagcache_retrieve(&tcs, idx_id, tag_albumartist,
+                                   names_read.artist_name,
+                                   sizeof(names_read.artist_name)))
+            names_read.artist_name[0] = '\0';
+        names_read.artist = seek[tag_albumartist];
+    }
+    return rb->itunesdb_album_key(names_read.album_name,
+                                  names_read.artist_name, path);
 }
 
 /* the album key of the song, with tcs searching */
@@ -9420,33 +9513,119 @@ static uint64_t song_album_key(int idx_id, const char *path)
     return rb->itunesdb_album_key(album, artist, path);
 }
 
+/* The albums of a round: those whose keys are from from on, below to (0 for
+   no end), as many as there is room for. A library of more takes rounds one
+   after another, each from the last one's to, which a round's albums filling
+   the room lowers. */
 struct cover_jobs {
     struct cover_job *jobs;
     int count, room;
-    /* the jobs by where their names are, for Finder's songs of their albums */
-    int32_t *by_names;
+    uint64_t from, to;
+    /* the jobs by their keys as they're taken: each place 0 or a job's
+       number + 1, twice the room of them; then, taken, the jobs by where
+       their names are, for Finder's songs of their albums */
+    int32_t *places;
     int seen;
+    int tracks;         /* the last song's number in the database + 1 */
+    /* the songs by their paths' buckets (itunesdb_covers_begin()), counted
+       by the first round, NULL for the others */
+    uint32_t *by_hash;
+    /* each song's itunesdb_song_cover_code(), by its number, once made:
+       numbers of them */
+    const uint16_t *codes;
+    int numbers;
 };
+#define COVER_JOB_BYTES (sizeof(struct cover_job) + 2 * sizeof(int32_t))
+/* the least room of the jobs, which a round of albums or a part of the songs
+   has at a time */
+#define COVERS_JOBS_MIN 0x10000
 
-/* each song outside Finder's folder, a job of its album's */
+/* the place of the album's job among c->places, or of none */
+static int32_t *job_place(const struct cover_jobs *c, uint64_t key)
+{
+    const uint32_t n = 2 * c->room;
+    uint32_t i = ((uint64_t)(uint32_t)key * n) >> 32;
+    while (c->places[i] && c->jobs[c->places[i] - 1].key != key)
+        i = i + 1 < n ? i + 1 : 0;
+    return &c->places[i];
+}
+
+/* the room full, or the round too large for the core's: the albums of the
+   higher half of the keys left to the next round (covers_round_halve());
+   false for a round that can't be smaller */
+static bool jobs_halve(struct cover_jobs *c)
+{
+    rb->qsort(c->jobs, c->count, sizeof(*c->jobs), cmp_cover_job);
+    const int kept = covers_round_halve(c->count, c->from, &c->to,
+                                        c->count ? c->jobs[c->count / 2].key
+                                                 : 0);
+    if (kept < 0)
+        return false;
+    c->count = kept;
+    rb->memset(c->places, 0, 2 * c->room * sizeof(int32_t));
+    for (int i = 0; i < c->count; i++)
+        *job_place(c, c->jobs[i].key) = i + 1;
+    return true;
+}
+
+/* each song outside Finder's folder of an album of the round: the album's
+   first, in the database's order, taken for it */
 static void collect_song(int idx_id, const int32_t *seek, void *data)
 {
     struct cover_jobs *c = data;
     static char path[MAX_PATH];
+    c->tracks = idx_id + 1;
     if (!(++c->seen & 255))
         rb->yield();
-    if (c->count >= c->room
-        || !rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path))
-        || rb->itunesdb_synced_path(path))
+    if (!rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path)))
         return;
-    struct cover_job *job = &c->jobs[c->count++];
-    job->key = song_album_key(idx_id, path);
-    job->song = rb->itunesdb_path_hash(path);
+    if (c->by_hash)
+        c->by_hash[rb->itunesdb_path_hash(path)
+                   >> (64 - ITUNESDB_COVERS_BUCKET_BITS)]++;
+    if (rb->itunesdb_synced_path(path))
+        return;
+    const uint64_t key = walk_album_key(idx_id, seek, path);
+    if (key < c->from || (c->to && key >= c->to))
+        return;
+    int32_t *place = job_place(c, key);
+    if (*place)
+        return;
+    if (c->count >= c->room)
+    {
+        if (!jobs_halve(c) || key >= c->to)
+            return;
+        place = job_place(c, key);
+    }
+    struct cover_job *job = &c->jobs[c->count];
+    *place = ++c->count;
+    job->key = key;
     job->track = idx_id;
     job->finder = -1;
     job->stamp = text_stamp(path, 2166136261u) ^ (uint32_t)seek[tag_mtime];
     job->album = seek[tag_album];
     job->artist = seek[tag_albumartist];
+    job->shown = false;
+}
+
+/* The round's albums from the database, from the key from on, by key: how
+   many, -1 for a walk that failed. c->to says where the next round starts,
+   0 for none. */
+static int collect_albums(struct cover_jobs *c, uint64_t from)
+{
+    c->count = 0;
+    c->from = from;
+    c->to = 0;
+    c->seen = 0;
+    rb->memset(c->places, 0, 2 * c->room * sizeof(int32_t));
+    if (tcs.valid || !rb->tagcache_search(&tcs, tag_filename))
+        return -1;
+    names_forget();
+    const bool ok = tracks_walk(collect_song, c);
+    rb->tagcache_search_finish(&tcs);
+    if (!ok)
+        return -1;
+    rb->qsort(c->jobs, c->count, sizeof(*c->jobs), cmp_cover_job);
+    return c->count;
 }
 
 static int cmp_names(const struct cover_job *x, int32_t album, int32_t artist)
@@ -9478,7 +9657,7 @@ static void find_finder_song(int idx_id, const int32_t *seek, void *data)
     while (lo <= hi)
     {
         const int mid = (lo + hi) / 2;
-        struct cover_job *job = &c->jobs[c->by_names[mid]];
+        struct cover_job *job = &c->jobs[c->places[mid]];
         const int cmp = cmp_names(job, seek[tag_album], seek[tag_albumartist]);
         if (cmp == 0)
         {
@@ -9488,7 +9667,7 @@ static void find_finder_song(int idx_id, const int32_t *seek, void *data)
                                          sizeof(path))
                 && rb->itunesdb_synced_path(path)
                 /* the same album, as one without a name is its folder */
-                && song_album_key(idx_id, path) == job->key
+                && walk_album_key(idx_id, seek, path) == job->key
                 && rb->itunesdb_find_art(path, &art))
             {
                 job->finder = idx_id;
@@ -9504,54 +9683,64 @@ static void find_finder_song(int idx_id, const int32_t *seek, void *data)
     }
 }
 
-/* The songs outside Finder's folder by album, from the database in memory,
-   and how many albums they are: with none, that's all there is to do. Album
-   i's songs are jobs from (*starts)[i] up to (*starts)[i + 1], in the room
-   after them. -1 without the database in memory; *all false when there
-   wasn't room for every song; *tracks the database's songs. */
-static int collect_cover_jobs(struct cover_job *jobs, int room, bool *all,
-                              int *tracks, int32_t **starts)
+/* the round's job of the album, by key, or NULL */
+static struct cover_job *job_of(const struct cover_jobs *c, uint64_t key)
 {
-    /* each song, and for its album, if it's one's first, where it starts and
-       its place by name */
-    const int most = room * sizeof(*jobs)
-                     / (sizeof(*jobs) + 2 * sizeof(int32_t)) - 1;
-    struct cover_jobs c = { jobs, 0, most, NULL, 0 };
-    if (most <= 0 || tcs.valid || !rb->tagcache_search(&tcs, tag_filename))
-        return -1;
-    if (!rb->tagcache_for_each_track(collect_song, &c))
+    int lo = 0, hi = c->count - 1;
+    while (lo <= hi)
     {
-        rb->tagcache_search_finish(&tcs);
-        return -1;
+        const int mid = (lo + hi) / 2;
+        if (c->jobs[mid].key == key)
+            return &c->jobs[mid];
+        if (c->jobs[mid].key < key)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
     }
-    *all = c.count < most;
-    *tracks = c.seen;
-    int albums = 0;
-    int32_t *start = (int32_t *)&jobs[c.count];
-    if (c.count > 0)
-    {
-        rb->qsort(jobs, c.count, sizeof(*jobs), cmp_cover_job);
-        for (int i = 0; i < c.count; i++)
-        {
-            if (i == 0 || jobs[i - 1].key != jobs[i].key)
-                start[albums++] = i;
-        }
-    }
-    start[albums] = c.count;
-    *starts = start;
-    if (albums > 0)
-    {
-        /* each album's first job by its names */
-        c.by_names = start + albums + 1;
-        for (int i = 0; i < albums; i++)
-            c.by_names[i] = start[i];
-        c.count = albums;
-        sort_jobs = &c;
-        rb->qsort(c.by_names, albums, sizeof(int32_t), cmp_by_names);
-        rb->tagcache_for_each_track(find_finder_song, &c);
-    }
+    return NULL;
+}
+
+/* each song outside Finder's folder, after the songs are made: the first of
+   its album's whose picture is shown, of an album without Finder's cover */
+static void find_shown_song(int idx_id, const int32_t *seek, void *data)
+{
+    struct cover_jobs *c = data;
+    static char path[MAX_PATH];
+    if (!(++c->seen & 255))
+        rb->yield();
+    if (!rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path))
+        || rb->itunesdb_synced_path(path))
+        return;
+    struct cover_job *job = job_of(c, walk_album_key(idx_id, seek, path));
+    /* a picture shown: its slot */
+    const uint16_t code = idx_id < c->numbers ? c->codes[idx_id] : 0;
+    if (!job || job->finder >= 0 || job->shown || !code
+        || (code & ITUNESDB_COVER_CODE_REASON))
+        return;
+    job->track = idx_id;
+    job->stamp = text_stamp(path, 2166136261u) ^ (uint32_t)seek[tag_mtime];
+    job->shown = true;
+}
+
+/* the round's albums' songs to take their covers of: false for walks that
+   failed */
+static bool find_cover_songs(struct cover_jobs *c)
+{
+    if (c->count <= 0)
+        return true;
+    if (tcs.valid || !rb->tagcache_search(&tcs, tag_filename))
+        return false;
+    /* each album by its names, in the room of the places, done with */
+    for (int i = 0; i < c->count; i++)
+        c->places[i] = i;
+    sort_jobs = c;
+    rb->qsort(c->places, c->count, sizeof(int32_t), cmp_by_names);
+    c->seen = 0;
+    names_forget();
+    const bool ok = tracks_walk(find_finder_song, c)
+                    && tracks_walk(find_shown_song, c);
     rb->tagcache_search_finish(&tcs);
-    return albums;
+    return ok;
 }
 
 /* the path of a song of the database */
@@ -9904,65 +10093,75 @@ static int picture_kind(const char *file, off_t pos, off_t *end)
     200 px frame and the slide made of it, however many songs have it: those
     after the first are known by their bytes' sums. **/
 
+/* what's to be made of a song (collect_song_job()), 0 for nothing */
+enum {
+    SONG_MAKE   = 0x01,
+    SONG_IMAGES = 0x02, /* known, but its folder's image may give it another */
+    SONG_INBOX  = 0x04, /* known, its picture not shown: only looked for in
+                           the computer's covers */
+    SONG_FINDER = 0x08, /* Finder has its cover: only the pane's picture made
+                           (ITUNESDB_FINDER_LARGE) */
+    SONG_OLD    = 0x10, /* shown with an old cover set aside, made of its own
+                           picture or else of that (itunesdb_old_cover()) */
+};
+
 /* a song to make, by its number in the database */
 struct song_job {
     int32_t track;
     uint32_t mtime;
-    bool images;    /* known, but its folder's image may give it another */
-    bool inbox;     /* known, its picture not shown: only looked for in the
-                       computer's covers */
-#ifdef ITUNESDB_FINDER_LARGE
-    bool finder;    /* Finder has its cover: only the pane's picture made */
-#endif
-    bool old;       /* shown with an old cover set aside, made of its own
-                       picture or else of that (itunesdb_old_cover()) */
+    uint8_t what;
 };
 
+/* The songs to make: what of each of the database's songs, by its number,
+   each looked at once, before any is made, as the core asks; then made a
+   part at a time, as many as there is room for, from the song from on, next
+   the first left to the next part, -1 for none */
 struct song_jobs {
-    struct song_job *jobs;
-    int count, room;
+    uint8_t *what;
+    uint16_t *codes;    /* itunesdb_song_cover_code() of each */
+    /* each one's path's hash bucket, BUCKET_UNKNOWN until the first window
+       reads its path: the windows after skip the others' unread */
+    uint16_t *buckets;
+    int tracks;         /* the numbers what and codes have room for */
+    int count;          /* of them to make */
     int seen;
-    bool aside;     /* Finder's artwork set aside (itunesdb_covers_aside()) */
+    int window_songs;   /* of the window */
+    bool aside;         /* Finder's artwork set aside (itunesdb_covers_aside()) */
+    /* the window's stretch of paths' hashes, hi 0 for none above, and of
+       their buckets, from b_lo below b_hi */
+    uint64_t lo, hi;
+    int b_lo, b_hi;
+    struct song_job *jobs;
+    int part, room;
+    int from, next;
 };
 
-/* each song Finder has no cover of, a job if it isn't known as it is */
-static void collect_song_job(int idx_id, const int32_t *seek, void *data)
+#define BUCKET_UNKNOWN 0xffff
+
+static void song_job_add(struct song_jobs *c, int idx_id, int what)
 {
-    struct song_jobs *c = data;
-    static char path[MAX_PATH];
+    c->what[idx_id] = SONG_MAKE | what;
+    c->count++;
+}
+
+/* the song's what, of one Finder has no cover of: to make if it isn't known
+   as it is */
+static void collect_song_decide(struct song_jobs *c, int idx_id,
+                                const char *path, uint64_t hash,
+                                uint32_t mtime)
+{
     struct itunesdb_art art;
-    if (!(++c->seen & 255))
-        rb->yield();
-#ifdef ITUNESDB_FINDER_LARGE
-    if (c->count >= c->room
-        || !rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path)))
-        return;
-    const uint32_t mtime = seek[tag_mtime];
-    const uint64_t hash = rb->itunesdb_path_hash(path);
     bool old = false;
+#ifdef ITUNESDB_FINDER_LARGE
     if (rb->itunesdb_find_art(path, &art)
         && !(old = rb->itunesdb_old_cover(hash, mtime)))
     {
         /* the pane's picture of Finder's cover, if not known as it is */
         if (rb->itunesdb_finder_large_known(hash, mtime, &art) != 1)
-        {
-            struct song_job *job = &c->jobs[c->count++];
-            job->track = idx_id;
-            job->mtime = mtime;
-            job->images = false;
-            job->inbox = false;
-            job->finder = true;
-            job->old = false;
-        }
+            song_job_add(c, idx_id, SONG_FINDER);
         return;
     }
 #else
-    if (c->count >= c->room
-        || !rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path)))
-        return;
-    const uint32_t mtime = seek[tag_mtime];
-    const uint64_t hash = rb->itunesdb_path_hash(path);
-    bool old = false;
     if (rb->itunesdb_find_art(path, &art)
         && !(old = rb->itunesdb_old_cover(hash, mtime)))
         return;
@@ -9972,15 +10171,7 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
     const int known = rb->itunesdb_song_known(hash, mtime, ~0u);
     if (old)
     {
-        struct song_job *job = &c->jobs[c->count++];
-        job->track = idx_id;
-        job->mtime = mtime;
-        job->images = false;
-        job->inbox = false;
-#ifdef ITUNESDB_FINDER_LARGE
-        job->finder = false;
-#endif
-        job->old = true;
+        song_job_add(c, idx_id, SONG_OLD);
         return;
     }
     if (known == 1)
@@ -10006,15 +10197,54 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
             return;
         inbox = true;
     }
-    struct song_job *job = &c->jobs[c->count++];
+    song_job_add(c, idx_id, (known == 2 ? SONG_IMAGES : 0)
+                            | (inbox ? SONG_INBOX : 0));
+}
+
+/* each song of the window, decided; its code now if it isn't to be made */
+static void collect_song_job(int idx_id, const int32_t *seek, void *data)
+{
+    struct song_jobs *c = data;
+    static char path[MAX_PATH];
+    if (!(++c->seen & 255))
+        rb->yield();
+    /* none of a song added since the room was planned: at the next making */
+    if (idx_id >= c->tracks)
+        return;
+    /* another window's */
+    const int bucket = c->buckets[idx_id];
+    if (bucket != BUCKET_UNKNOWN && (bucket < c->b_lo || bucket >= c->b_hi))
+        return;
+    if (!rb->tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path)))
+        return;
+    const uint32_t mtime = seek[tag_mtime];
+    const uint64_t hash = rb->itunesdb_path_hash(path);
+    c->buckets[idx_id] = hash >> (64 - ITUNESDB_COVERS_BUCKET_BITS);
+    if (hash < c->lo || (c->hi && hash >= c->hi))
+        return;
+    c->window_songs++;
+    collect_song_decide(c, idx_id, path, hash, mtime);
+    if (!c->what[idx_id])
+        c->codes[idx_id] = rb->itunesdb_song_cover_code(hash);
+}
+
+/* the songs to make of the part from c->from on, as many as there is room
+   for */
+static void part_song_job(int idx_id, const int32_t *seek, void *data)
+{
+    struct song_jobs *c = data;
+    if (idx_id < c->from || idx_id >= c->tracks || !c->what[idx_id]
+        || c->next >= 0)
+        return;
+    if (c->part >= c->room)
+    {
+        c->next = idx_id;
+        return;
+    }
+    struct song_job *job = &c->jobs[c->part++];
     job->track = idx_id;
-    job->mtime = mtime;
-    job->images = known == 2;
-    job->inbox = inbox;
-#ifdef ITUNESDB_FINDER_LARGE
-    job->finder = false;
-#endif
-    job->old = false;
+    job->mtime = seek[tag_mtime];
+    job->what = c->what[idx_id];
 }
 
 /* the stamp of the folder's image the song would have now, by its tags in the
@@ -10108,6 +10338,7 @@ static struct {
     int songs, scanned, pictures, sums, known, taken;
     long decode_ticks, sum_ticks, decode_most, take_ticks;
     int noted;
+    int windows, parts, rounds; /* of the songs, made, and of the albums */
 #ifdef ITUNESDB_FINDER_LARGE
     /* the pane's pictures of Finder's songs */
     int finder_songs, finder_pictures;
@@ -10306,7 +10537,7 @@ static int song_made(const struct song_job *job,
                      struct itunesdb_song_cover *song, int made, void *buf,
                      size_t buf_size)
 {
-    if (!job->old || made < 0)
+    if (!(job->what & SONG_OLD) || made < 0)
         return made;
     const int took = rb->itunesdb_old_cover_take(song, buf, buf_size);
     return took ? took : made;
@@ -10315,21 +10546,23 @@ static int song_made(const struct song_job *job,
 /* The song's cover made, of its own picture or its folder's, or known why it
    has none: -1 for no room left on the disk, which ends the making. One whose
    picture wasn't shown is only looked for in the computer's covers, and kept
-   as it was if they haven't it. */
-static int make_song(const struct song_job *job, void *buf, size_t buf_size)
+   as it was if they haven't it. *path_hash its path's, 0 for none read. */
+static int make_song(const struct song_job *job, void *buf, size_t buf_size,
+                     uint64_t *path_hash)
 {
     static char path[MAX_PATH], image[MAX_PATH];
     static struct mp3entry db_tags;
+    *path_hash = 0;
     if (!song_path(job->track, path, sizeof(path)))
         return 0;
     struct itunesdb_song_cover song;
     rb->memset(&song, 0, sizeof(song));
-    song.path = rb->itunesdb_path_hash(path);
+    song.path = *path_hash = rb->itunesdb_path_hash(path);
     song.mtime = job->mtime;
     /* known but for its folder, whose image it would have is the one it has;
        or one whose picture wasn't shown, for the computer's covers only */
-    bool inbox_only = job->inbox;
-    if (job->images)
+    bool inbox_only = job->what & SONG_INBOX;
+    if (job->what & SONG_IMAGES)
     {
         const int known = rb->itunesdb_song_known(song.path, job->mtime,
                                                   folder_source(job->track,
@@ -10422,7 +10655,7 @@ static int make_song(const struct song_job *job, void *buf, size_t buf_size)
         song.pic_pos = song.pic_size = song.crc = song.adler = 0;
     }
     /* none of its own shown: the old cover it was shown with */
-    if (job->old)
+    if (job->what & SONG_OLD)
     {
         made = rb->itunesdb_old_cover_take(&song, buf, buf_size);
         if (made)
@@ -10437,20 +10670,23 @@ static int make_song(const struct song_job *job, void *buf, size_t buf_size)
 #ifdef ITUNESDB_FINDER_LARGE
 /* The pane's picture of a song Finder has the cover of: its own picture,
    decoded at the pane's size if no song had it before, and kept if it is
-   Finder's cover. -1 for no room left on the disk, which ends the making. */
+   Finder's cover. -1 for no room left on the disk, which ends the making.
+   *path_hash its path's, 0 for none read. */
 static int make_finder_song(const struct song_job *job, void *buf,
-                            size_t buf_size)
+                            size_t buf_size, uint64_t *path_hash)
 {
     static char path[MAX_PATH];
     struct itunesdb_art art;
-    if (!song_path(job->track, path, sizeof(path))
-        || !rb->itunesdb_find_art(path, &art)
-        || !rb->get_metadata(&id3, -1, path))
+    *path_hash = 0;
+    if (!song_path(job->track, path, sizeof(path)))
+        return 0;
+    *path_hash = rb->itunesdb_path_hash(path);
+    if (!rb->itunesdb_find_art(path, &art) || !rb->get_metadata(&id3, -1, path))
         return 0;
     covers_time.finder_songs++;
     struct itunesdb_finder_song song;
     rb->memset(&song, 0, sizeof(song));
-    song.path = rb->itunesdb_path_hash(path);
+    song.path = *path_hash;
     song.mtime = job->mtime;
     const bool own = id3.has_embedded_albumart
         && (id3.albumart.type & AA_CLEAR_FLAGS_MASK) == AA_TYPE_JPG;
@@ -10516,8 +10752,7 @@ static int make_finder_cover(const struct cover_job *job, void *buf,
    with them */
 static void covers_later(void)
 {
-    if (rb->itunesdb_covers_begin(0, 0, false))
-        rb->itunesdb_covers_end(COVERS_CUT);
+    rb->itunesdb_covers_later();
 }
 
 /* How many of the albums have a cover in a format that isn't shown, and what
@@ -10571,130 +10806,242 @@ static bool covers_stop(bool *held)
     return false;
 }
 
+/* a making's counts, for its progress, and the decoder's room */
+struct covers_making {
+    int songs, albums;  /* to make, and of every round */
+    int songs_done;     /* of the windows before too */
+    int albums_done;    /* of the rounds before */
+    void *decode;
+    size_t decode_size;
+    bool held;          /* USB or switching off, answered after it */
+};
+
+/* the window's songs, a part at a time: false when cut short */
+static bool make_songs(struct song_jobs *s, struct covers_making *m)
+{
+    if (!s->count)
+        return true;
+    for (s->from = 0; s->from >= 0; s->from = s->next)
+    {
+        s->part = 0;
+        s->next = -1;
+        /* a part of one song at least, else the next began where it did */
+        if (!tracks_walk(part_song_job, s) || (!s->part && s->next >= 0))
+            return false;
+        covers_time.parts++;
+        for (int i = 0; i < s->part; i++, m->songs_done++)
+        {
+            if (covers_stop(&m->held) || walk_renumbered())
+                return false;
+            rb->library_update_covers_count(m->songs_done, m->songs, true);
+            rb->library_update_covers_progress(m->songs_done,
+                                               m->songs + m->albums);
+            rb->reset_poweroff_timer();
+            const struct song_job *job = &s->jobs[i];
+            /* of the song's path, as made, 0 for none read */
+            uint64_t path_hash;
+#ifdef ITUNESDB_FINDER_LARGE
+            if (job->what & SONG_FINDER
+                ? make_finder_song(job, m->decode, m->decode_size,
+                                   &path_hash) < 0
+                : make_song(job, m->decode, m->decode_size, &path_hash) < 0)
+#else
+            if (make_song(job, m->decode, m->decode_size, &path_hash) < 0)
+#endif
+                /* the disk nearly full: the rest at a boot with room */
+                return false;
+            s->codes[job->track] =
+                path_hash ? rb->itunesdb_song_cover_code(path_hash) : 0;
+            rb->yield();
+        }
+    }
+    return true;
+}
+
+/* The songs a window of the core's at a time, as many as its memory holds:
+   each song of it decided, then those to make made. The count to make, of
+   the windows to come as of those before, for the progress. False when cut
+   short. */
+static bool make_song_windows(struct song_jobs *s, struct covers_making *m,
+                              int tracks)
+{
+    int decided = 0, to_make = 0;
+    uint64_t lo, hi;
+    int got;
+    while ((got = rb->itunesdb_covers_songs_next(&lo, &hi)) > 0)
+    {
+        s->lo = lo;
+        s->hi = hi;
+        s->b_lo = lo >> (64 - ITUNESDB_COVERS_BUCKET_BITS);
+        s->b_hi = hi ? (int)(hi >> (64 - ITUNESDB_COVERS_BUCKET_BITS))
+                     : ITUNESDB_COVERS_BUCKETS;
+        s->count = s->window_songs = 0;
+        rb->memset(s->what, 0, s->tracks);
+        bool whole = !tcs.valid && rb->tagcache_search(&tcs, tag_filename);
+        if (whole)
+        {
+            whole = tracks_walk(collect_song_job, s);
+            rb->tagcache_search_finish(&tcs);
+        }
+        if (!whole)
+            return false;
+        rb->itunesdb_covers_songs_decided();
+        covers_time.windows++;
+        decided += s->window_songs;
+        to_make += s->count;
+        m->songs = to_make;
+        if (decided > 0 && tracks > decided)
+            m->songs += (int)((int64_t)(tracks - decided) * to_make / decided);
+        if (!make_songs(s, m))
+            return false;
+    }
+    m->songs = to_make;
+    return got == 0;
+}
+
+/* the round's albums, of Finder's cover or of their songs': false when cut
+   short */
+static bool make_albums(const struct cover_jobs *c, struct covers_making *m)
+{
+    const int total = m->songs + m->albums;
+    covers_time.rounds++;
+    for (int i = 0; i < c->count; i++)
+    {
+        if (covers_stop(&m->held) || walk_renumbered())
+            return false;
+        const struct cover_job *job = &c->jobs[i];
+        if (job->finder < 0)
+        {
+            const uint16_t code = job->track < c->numbers
+                                  ? c->codes[job->track] : 0;
+            if (rb->itunesdb_cover_of_code(job->key, job->stamp, code) == 2)
+                covers_unshown++;
+            continue;
+        }
+        if (rb->itunesdb_cover_known(job->key, job->stamp))
+            continue;
+        const int done = m->albums_done + i;
+        rb->library_update_covers_count(done, m->albums, false);
+        rb->library_update_covers_progress(m->songs + done, total);
+        rb->reset_poweroff_timer();
+        if (make_finder_cover(job, m->decode, m->decode_size) < 0)
+            return false;
+        rb->yield();
+    }
+    return true;
+}
+
 /* Each song's and each album's made once, and again when what it's made of
-   changes. Menu leaves the rest to the next Updating Library. USB and
-   switching off stop it too, and are answered once Updating Library is over,
-   as for its fonts: answered here, the steps after it went on with what was
-   before USB. */
+   changes, whatever their number: the core is given every album, and every
+   song of a window is looked at before the first of it is made. Menu leaves
+   the rest to the next Updating Library. USB and switching off stop it too, and are answered
+   once Updating Library is over, as for its fonts: answered here, the steps
+   after it went on with what was before USB. */
 static void prepare_covers(void)
 {
-    /* the jobs, and room for a picture and the decoder after them */
+    /* the songs' codes, what of each and their buckets, then the room lent
+       to the core, then the jobs, at least COVERS_JOBS_MIN of them, and the
+       decoder's */
     const size_t decode_size = 0x40000;
     ALIGN_BUFFER(pf_idx.buf, pf_idx.buf_sz, sizeof(uint64_t));
-    if (pf_idx.buf_sz < decode_size + 64 * sizeof(struct cover_job))
+    if (pf_idx.buf_sz < decode_size + COVERS_JOBS_MIN)
     {
-        /* none for this database rather than Updating Library at each boot */
-        rb->itunesdb_covers_skip();
+        covers_later();
         return;
     }
-    struct cover_job *jobs = pf_idx.buf;
-    const int room = (pf_idx.buf_sz - decode_size) / sizeof(*jobs);
-    void *decode = jobs + room;
-    bool all = true;
-    int tracks = 0;
-    int32_t *starts = NULL;
-    const int albums = collect_cover_jobs(jobs, room, &all, &tracks, &starts);
-    const bool images_changed = rb->itunesdb_covers_images_changed();
-
-    /* none known without the database in memory, rather than all gone */
-    if (albums < 0 || !rb->itunesdb_covers_begin(albums, tracks, images_changed))
+    char *const buf = pf_idx.buf;
+    char *const decode = buf + pf_idx.buf_sz - decode_size;
+    struct covers_making m = { .decode = decode, .decode_size = decode_size };
+    /* the songs by their paths' buckets, in the decoder's room until
+       begin() */
+    uint32_t *const by_hash = (uint32_t *)decode;
+    rb->memset(by_hash, 0, ITUNESDB_COVERS_BUCKETS * sizeof(uint32_t));
+    struct cover_jobs c = { .jobs = (struct cover_job *)buf,
+                            .room = (decode - buf) / COVER_JOB_BYTES,
+                            .by_hash = by_hash };
+    walk_commitid = rb->tagcache_get_commitid();
+    c.places = (int32_t *)(c.jobs + c.room);
+    /* every round's albums counted, for the core's room for them */
+    m.albums = collect_albums(&c, 0);
+    c.by_hash = NULL;
+    const int tracks = c.seen, numbers = c.tracks;
+    while (m.albums >= 0 && c.to)
     {
-        rb->itunesdb_covers_skip();
+        const int n = collect_albums(&c, c.to);
+        m.albums = n < 0 ? -1 : m.albums + n;
+    }
+    const size_t codes_size = ALIGN_UP(numbers * sizeof(uint16_t),
+                                       sizeof(uint64_t));
+    char *const buckets = buf + codes_size + ALIGN_UP(numbers, sizeof(uint64_t));
+    char *const lend = buckets + codes_size;
+    /* none of a database not ready, nor of more songs than the buffer has a
+       code, a byte and a bucket of each for: said cut short, for the next
+       Updating Library */
+    if (m.albums < 0 || lend + COVERS_JOBS_MIN > decode)
+    {
+        rb->health_note("covers: not made, %s: at the next Updating Library",
+                        m.albums < 0 ? "the database not read"
+                                     : "too many songs for Cover Flow's room");
+        covers_later();
         return;
     }
+    const size_t lend_size = decode - COVERS_JOBS_MIN - lend;
+    const int got = rb->itunesdb_covers_begin(m.albums, tracks,
+                                              rb->itunesdb_covers_images_changed(),
+                                              by_hash, lend, lend_size);
+    /* without the memory for the least of it, as begin() noted: said cut
+       short, for the next Updating Library */
+    if (got < 0)
+    {
+        covers_later();
+        return;
+    }
+    char *const jobs = got ? lend + lend_size : lend;
     rb->memset(&covers_time, 0, sizeof(covers_time));
     covers_time.started = *rb->current_tick;
-    bool whole = true, held = false;
     covers_unshown = 0;
     folder_looks_forget();
     refused_count = refused_next = 0;
 
-    /* the songs: those to make, in the room after the albums' starts, which
-       their names' order there is done with */
-    struct song_job *song_room = (struct song_job *)(starts + albums + 1);
-    struct song_jobs songs = { song_room, 0,
-                               ((char *)decode - (char *)song_room)
-                               / sizeof(struct song_job), 0,
-                               rb->itunesdb_covers_aside() };
-    if (!tcs.valid && rb->tagcache_search(&tcs, tag_filename))
-    {
-        if (!rb->tagcache_for_each_track(collect_song_job, &songs))
-            whole = false;
-        rb->tagcache_search_finish(&tcs);
-    }
-    else
-        whole = false;
-    /* with songs left out for room, those are made the next time */
-    if (songs.count >= songs.room)
-        all = false;
-    const int total = songs.count + albums;
-    for (int i = 0; whole && i < songs.count; i++)
-    {
-        if (covers_stop(&held))
-        {
-            whole = false;
-            break;
-        }
-        rb->library_update_covers_count(i, songs.count, true);
-        rb->library_update_covers_progress(i, total);
-        rb->reset_poweroff_timer();
-#ifdef ITUNESDB_FINDER_LARGE
-        if (songs.jobs[i].finder
-            ? make_finder_song(&songs.jobs[i], decode, decode_size) < 0
-            : make_song(&songs.jobs[i], decode, decode_size) < 0)
-#else
-        if (make_song(&songs.jobs[i], decode, decode_size) < 0)
-#endif
-        {
-            /* the disk nearly full: the rest at a boot with room */
-            whole = false;
-            break;
-        }
-        rb->yield();
-    }
+    struct song_jobs s = { .what = (uint8_t *)buf + codes_size,
+                           .codes = (uint16_t *)buf,
+                           .buckets = (uint16_t *)buckets, .tracks = numbers,
+                           .aside = rb->itunesdb_covers_aside(),
+                           .jobs = (struct song_job *)jobs };
+    s.room = (decode - jobs) / sizeof(struct song_job);
+    rb->memset(s.codes, 0, codes_size);
+    rb->memset(s.buckets, 0xff, codes_size);
+    bool whole = make_song_windows(&s, &m, tracks);
 
-    /* then the albums, of Finder's cover or of their songs': the first
-       song's whose picture is shown, else the first song's, which is none or
-       why its picture isn't shown */
-    for (int i = 0; whole && i < albums; i++)
+    /* then the albums, a round at a time, each collected again, as many as
+       the core has room for, a round halved while it hasn't */
+    c.jobs = (struct cover_job *)jobs;
+    c.room = MAX(MIN((int)((decode - jobs) / COVER_JOB_BYTES),
+                     rb->itunesdb_covers_round_room()), 1);
+    c.places = (int32_t *)(c.jobs + c.room);
+    c.codes = s.codes;
+    c.numbers = numbers;
+    for (uint64_t from = 0; whole; from = c.to)
     {
-        if (covers_stop(&held))
+        if (covers_stop(&m.held) || collect_albums(&c, from) < 0)
         {
             whole = false;
             break;
         }
-        const struct cover_job *first = &jobs[starts[i]];
-        if (first->finder < 0)
-        {
-            const struct cover_job *job = first;
-            for (int k = starts[i]; k < starts[i + 1]; k++)
-            {
-                if (rb->itunesdb_song_usable(jobs[k].song))
-                {
-                    job = &jobs[k];
-                    break;
-                }
-            }
-            if (rb->itunesdb_cover_of_song(job->key, job->stamp, job->song) == 2)
-                covers_unshown++;
-            continue;
-        }
-        if (rb->itunesdb_cover_known(first->key, first->stamp))
-            continue;
-        rb->library_update_covers_count(i, albums, false);
-        rb->library_update_covers_progress(songs.count + i, total);
-        rb->reset_poweroff_timer();
-        if (make_finder_cover(first, decode, decode_size) < 0)
+        while (whole && !rb->itunesdb_covers_round(c.from, c.to, c.count))
+            whole = jobs_halve(&c);
+        if (!whole || !find_cover_songs(&c))
         {
             whole = false;
             break;
         }
-        rb->yield();
+        whole = make_albums(&c, &m);
+        m.albums_done += c.count;
+        if (!c.to)
+            break;
     }
-    /* with songs left out for room, the albums not seen are kept */
     rb->library_update_covers_count(0, 0, false);
-    rb->itunesdb_covers_end(!whole ? COVERS_CUT
-                            : all ? COVERS_WHOLE : COVERS_PARTLY);
+    rb->itunesdb_covers_end(whole ? COVERS_WHOLE : COVERS_CUT);
     if (covers_time.songs || covers_time.scanned || covers_time.pictures
         || covers_time.taken)
         rb->health_note("covers: %d songs read, %d as the scan read them, "
@@ -10710,6 +11057,12 @@ static void prepare_covers(void)
                         covers_time.decode_most * 1000 / HZ,
                         (*rb->current_tick - covers_time.started) * 1000 / HZ,
                         whole ? "" : ", cut short");
+    if (covers_time.windows > 1 || covers_time.parts > 1
+        || covers_time.rounds > 1)
+        rb->health_note("covers: %d songs to make in %d windows, parts %d of "
+                        "%d at most; %d albums, rounds %d of %d at most",
+                        m.songs, covers_time.windows, covers_time.parts,
+                        s.room, m.albums, covers_time.rounds, c.room);
 #ifdef ITUNESDB_FINDER_LARGE
     if (covers_time.finder_songs)
         rb->health_note("covers: the pane's pictures of %d of Finder's songs, "
@@ -10719,7 +11072,7 @@ static void prepare_covers(void)
 #endif
     /* also after Menu, as those counted are taken for told; not before USB
        or switching off, which are waited for */
-    if (!held && covers_unshown > 0)
+    if (!m.held && covers_unshown > 0)
         show_unshown();
 }
 #endif /* HAVE_TC_RAMCACHE */
@@ -10775,9 +11128,10 @@ static enum plugin_status prepare_album_list(void)
     /* The list from the database in memory is one pass over its tracks. After
        an import that only made slides it's loaded a moment later, and without
        it the list took two searches of every track for each album. A load
-       that fails says the database isn't ready: no waiting for it then. */
+       that fails says the database isn't ready, and one kept on the disk for
+       want of memory has none to come: no waiting for those. */
     const long ramcache_until = *rb->current_tick + 15 * HZ;
-    while (rb->global_settings->tagcache_ram && !stat->ramcache && stat->ready
+    while (rb->tagcache_ram_pending()
            && TIME_BEFORE(*rb->current_tick, ramcache_until))
         rb->sleep(HZ / 10);
 #endif
@@ -10786,25 +11140,30 @@ static enum plugin_status prepare_album_list(void)
     config_set_defaults(&pf_cfg);
     pf_config_read();
 
-    pf_idx.buf = rb->plugin_get_buffer(&buf_size);
+    void *const whole_buf = rb->plugin_get_buffer(&buf_size);
+    pf_idx.buf = whole_buf;
     pf_idx.buf_sz = buf_size;
     if (!rb->dir_exists(CACHE_PREFIX) && rb->mkdir(CACHE_PREFIX) < 0)
         return PLUGIN_OK;
 
     preparing = true;
     bool listed = true;
+    int made = SUCCESS;
     if (pf_cfg.cache_version != CACHE_VERSION || load_album_index() < 0)
     {
-        const int made = create_album_index();
+        made = create_album_index();
         listed = made == 0;
-        /* none for a library without albums or without room for the list,
-           rather than tried at every boot; left by Menu, USB or switching
-           off, at the next, rather than at the next sync */
-        if (!listed && made != ERROR_USER_ABORT)
-            rb->itunesdb_covers_skip();
 #ifdef HAVE_TC_RAMCACHE
-        else if (!listed)
+        /* left by Menu, USB or switching off: at the next boot, rather than
+           at the next sync. Without the list the covers are made still, for
+           the lists and Now Playing. */
+        if (made == ERROR_USER_ABORT)
             covers_later();
+#else
+        if (!listed && made != ERROR_USER_ABORT)
+            /* none for a library without albums, rather than tried at
+               every boot */
+            rb->itunesdb_covers_skip();
 #endif
         if (listed && save_album_index() < 0)
         {
@@ -10822,14 +11181,20 @@ static enum plugin_status prepare_album_list(void)
             config_save(CACHE_VERSION, pf_cfg.update_albumart);
         }
     }
-    /* the old slides, and the covers in what of the buffer is left after the
-       list: not when Menu, USB or switching off has left the list, or when
-       there was no room for it */
+    /* the old slides: not when Menu, USB or switching off has left the
+       list, or when there was no room for it */
     if (listed)
         remove_old_slides();
 #ifdef HAVE_TC_RAMCACHE
-    if (listed)
+    /* in the whole buffer, the list saved or not made: the covers' albums
+       are the database's, not the list's, and a library of none has its
+       making whole */
+    if (made != ERROR_USER_ABORT)
+    {
+        pf_idx.buf = whole_buf;
+        pf_idx.buf_sz = buf_size;
         prepare_covers();
+    }
 #endif
     return PLUGIN_OK;
 }

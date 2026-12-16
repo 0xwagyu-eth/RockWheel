@@ -59,11 +59,29 @@
 static int rebuild_core_alloc(size_t size);
 static int rebuild_core_free(int handle);
 static bool rebuild_core_shrink(int handle, void *start, size_t size);
+
+/* itunesdb.c's sorts of more than least elements of size bytes, counted
+   while size isn't 0: the songs' whole sorts a making does */
+static struct {
+    size_t size, least;
+    int sorts;
+} sort_count;
+
+static void counted_qsort(void *base, size_t n, size_t size,
+                          int (*cmp)(const void *, const void *))
+{
+    if (sort_count.size && size == sort_count.size && n > sort_count.least)
+        sort_count.sorts++;
+    qsort(base, n, size, cmp);
+}
+
 #define off_t int32_t
 #define core_alloc rebuild_core_alloc
 #define core_free rebuild_core_free
 #define core_shrink rebuild_core_shrink
+#define qsort counted_qsort
 #include "itunesdb.c"
+#undef qsort
 #undef core_shrink
 #undef core_free
 #undef core_alloc
@@ -109,8 +127,14 @@ static bool rebuild_core_shrink(int handle, void *start, size_t size)
     return done;
 }
 
+/* the core's allocations of this many bytes or more refused, as for a
+   making's block that doesn't fit, while not 0 */
+static size_t refused_from;
+
 static int rebuild_core_alloc(size_t size)
 {
+    if (refused_from && size >= refused_from)
+        return -1;
     if (short_of_memory.on && size % sizeof(struct art_image) == 1
         && size / sizeof(struct art_image) > (size_t)short_of_memory.listed)
     {
@@ -594,6 +618,144 @@ static void all_at_once_boot(void)
     check_shown("all, after a boot", new_fills, none_aside);
 }
 
+/* a making begun as Cover Flow's plugin begins one, its songs' first window
+   open: with no song of the database counted, every song is in it */
+static bool making_begin(void)
+{
+    static const uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    uint64_t lo, hi;
+    return itunesdb_covers_begin(4, 8, false, by_hash, NULL, 0) >= 0
+           && itunesdb_covers_songs_next(&lo, &hi) == 1 && !lo && !hi;
+}
+
+/* every window of songs looked at, as the plugin does before the rounds */
+static void windows_decided(void)
+{
+    uint64_t lo, hi;
+    while (itunesdb_covers_songs_next(&lo, &hi) > 0)
+        itunesdb_covers_songs_decided();
+}
+
+static uint64_t gap_key(int i)
+{
+    return (uint64_t)(i + 1) << 40;
+}
+
+/* covers.dat's albums, said whole; -1 for none or one cut short */
+static int covers_whole_count(void)
+{
+    struct covers_header h;
+    FILE *f = fopen(host(COVERS_FILE), "rb");
+    const bool ok = f && fread(&h, sizeof(h), 1, f) == 1
+                    && h.magic == COVERS_MAGIC && h.commitid == 0;
+    if (f)
+        fclose(f);
+    return ok ? (int)h.count : -1;
+}
+
+/* More of covers.dat's albums between two of the database's than a round
+   holds, as after most copied albums moved to Finder or were deleted: the
+   rounds, made smaller as pictureflow.c's prepare_covers() makes them
+   (covers_round_halve()), go on past them, and the file keeps the two */
+static void rounds_gap(void)
+{
+    enum { FILE_N = 700, ROUND = 256 };
+    static const uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    boot();
+    CHECK(itunesdb_covers_begin(FILE_N, 0, false, by_hash, NULL, 0) >= 0);
+    windows_decided();
+    CHECK(itunesdb_covers_round(0, 0, FILE_N));
+    for (int i = 0; i < FILE_N; i++)
+        CHECK_EQ(itunesdb_cover_put(gap_key(i), 1, NULL), 1);
+    itunesdb_covers_end(COVERS_WHOLE);
+    CHECK_EQ(covers_whole_count(), FILE_N);
+
+    /* the core refusing the block, which takes Cover Flow's room then, of
+       rounds of ROUND */
+    static char lend[1 << 18];
+    const size_t lend_size = making_layout(covers_pictures_room(64), 64, ROUND);
+    CHECK(lend_size <= sizeof(lend));
+    refused_from = 64 * 1024;
+    CHECK(itunesdb_covers_begin(2, 0, false, by_hash, lend, lend_size) >= 0);
+    refused_from = 0;
+    CHECK(mk.lent != NULL);
+    CHECK_EQ(work_room, ROUND);
+    windows_decided();
+    const uint64_t db[2] = { gap_key(0), gap_key(FILE_N - 1) };
+    int rounds = 0;
+    for (uint64_t from = 0;;)
+    {
+        uint64_t jobs[2], to = 0;
+        int count = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            if (db[i] >= from)
+                jobs[count++] = db[i];
+        }
+        while (count >= 0 && !itunesdb_covers_round(from, to, count))
+            count = covers_round_halve(count, from, &to,
+                                       count ? jobs[count / 2] : 0);
+        CHECK(count >= 0);
+        if (count < 0)
+            break;
+        for (int k = 0; k < count; k++)
+            CHECK_EQ(itunesdb_cover_known(jobs[k], 1), -1);
+        if (!to || ++rounds > 16)
+            break;
+        CHECK(to > from);
+        from = to;
+    }
+    CHECK(rounds <= 16);
+    itunesdb_covers_end(COVERS_WHOLE);
+    CHECK_EQ(covers_whole_count(), 2);
+}
+
+/* A first making of many songs, each one's code asked as the plugin asks it
+   after the song is made: the window sorted whole once as its room runs
+   short and once as it's written, not for each song, and each found with
+   TAIL_MERGED at most looked at one by one */
+static void songs_sorted_once(void)
+{
+    enum { N = 3000 };
+    static const uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    static uint64_t paths[N];
+    boot();
+    CHECK(itunesdb_covers_begin(1, N, false, by_hash, NULL, 0) >= 0);
+    uint64_t lo, hi;
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+    itunesdb_covers_songs_decided();
+    sort_count.size = sizeof(struct song_record);
+    sort_count.least = TAIL_MERGED;
+    sort_count.sorts = 0;
+    int tail = 0;
+    uint64_t x = 0x9e3779b97f4a7c15ull;
+    for (int i = 0; i < N; i++)
+    {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        paths[i] = x;
+        const struct itunesdb_song_cover song = {
+            .path = paths[i], .size = 5000, .mtime = 1000 };
+        CHECK_EQ(itunesdb_song_put(&song, NULL, ITUNESDB_COVER_UNREADABLE), 1);
+        itunesdb_song_cover_code(paths[i]);
+        tail = MAX(tail, songs_count - songs_old);
+    }
+    const int sorts = sort_count.sorts;
+    for (int i = 0; i < N; i++)
+        CHECK(song_find(paths[i]) >= 0);
+    CHECK(tail <= TAIL_MERGED);
+    CHECK(sorts <= 1);
+    itunesdb_covers_end(COVERS_WHOLE);
+    printf("songs' sorts: %d songs made in a window of %d, %d whole sorts "
+           "while making, %d at its end; %d at most looked at one by one\n",
+           N, songs_room, sorts, sort_count.sorts - sorts, tail);
+    fflush(stdout); /* the phase ends in _exit() */
+    CHECK(sort_count.sorts - sorts <= 1);
+    sort_count.size = 0;
+}
+
 /* the songs' making in Updating Library, as Cover Flow's plugin makes
    those shown from the old set (pictureflow.c, collect_song_job()): none
    has a picture of its own here. At most most made; the song fail's frame
@@ -602,7 +764,7 @@ static int make_old_failing(int how, int most, int fail)
 {
     static fb_data buf[240 * 240];
     int made = 0;
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     for (int i = 0; i < 3; i++)
     {
         struct itunesdb_art art;
@@ -1543,13 +1705,13 @@ static void stale_menu(void)
     static fb_data buf[240 * 240];
     all_made_cut();
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     CHECK(itunesdb_old_cover(h0, 2000));
     itunesdb_covers_end(COVERS_CUT);
     CHECK_EQ(menu_old(), 0);
     CHECK(is_dir(ASIDE));
     /* that making, song 0's file as it is now */
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     itunesdb_song_known(h0, 2000, 0);
     struct itunesdb_song_cover song = {
         .path = h0, .size = 6000, .mtime = 2000,
@@ -1573,7 +1735,7 @@ static void stale_menu_collected(void)
 {
     all_made_cut();
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     CHECK(itunesdb_old_cover(h0, 2000));
     itunesdb_song_known(h0, 2000, ~0u);
     itunesdb_covers_end(COVERS_CUT);
@@ -1714,7 +1876,7 @@ static void review_window(void)
        file of the sync's time, with no picture */
     import(true);
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     itunesdb_song_known(h0, 2000, 0);
     struct itunesdb_song_cover song = {
         .path = h0, .size = 6000, .mtime = 2000,
@@ -1738,7 +1900,7 @@ static void make_changed_song0(void)
 {
     static fb_data buf[240 * 240];
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     CHECK_EQ(itunesdb_song_known(h0, 2000, 0), 0);
     CHECK(itunesdb_old_cover(h0, 2000));
     struct itunesdb_song_cover song = {
@@ -1837,7 +1999,7 @@ static void review_dropped_commit(void)
     sync_waits();
     import(true);
     const uint64_t h0 = itunesdb_path_hash(songs[0]);
-    CHECK(itunesdb_covers_begin(4, 8, false));
+    CHECK(making_begin());
     itunesdb_song_known(h0, 2000, 0);
     struct itunesdb_song_cover song = {
         .path = h0, .size = 6000, .mtime = 2000,
@@ -2487,6 +2649,9 @@ static const struct phase phases[] = {
     { "F7: the files iTunesDB doesn't list", not_listed, true },
     { "F7: the files iTunesDB doesn't list, by an iTunesDB not read whole",
       not_listed_unread, true },
+    { "rounds past covers.dat's albums no longer in the database",
+      rounds_gap, true },
+    { "a first making's songs, sorted once", songs_sorted_once, true },
 };
 
 /* a phase in a process of its own: its checks' count and failures to the

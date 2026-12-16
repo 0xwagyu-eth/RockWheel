@@ -3433,11 +3433,10 @@ static bool library_update_screen(const char *words)
     /* the covers of songs Finder made none for, copied or synced without its
        image, not made yet, or cut short by Menu or USB (or said to be, as the
        songs that waited for Finder's are made here): by Cover Flow's plugin,
-       without which nothing's made, from the database in memory, without
-       which it finds no album */
+       without which nothing's made, from the database in memory or on the
+       disk */
     const struct tagcache_stat *tc = tagcache_get_stat();
-    const bool covers_stale = phase == TAGCACHE_IMPORT_NONE
-                              && tc->ready && tc->ramcache
+    const bool covers_stale = phase == TAGCACHE_IMPORT_NONE && tc->ready
                               && file_exists(PLUGIN_DEMOS_DIR "/pictureflow.rock")
                               && (itunesdb_covers_stale()
                                   || itunesdb_covers_images_changed()

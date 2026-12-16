@@ -209,6 +209,10 @@ int audio_status(void)
     return 0;
 }
 
+void audio_hard_stop(void)
+{
+}
+
 /* the database: empty, not restoring */
 
 int tagcache_get_commitid(void)
