@@ -912,6 +912,9 @@ static void random_playlist(struct text *t, size_t block)
 
 #define PLAYLIST_DIR "/Playlists"
 static char file[MAX_PATH];
+/* the builds' max in both halves: BASE's LP_MAX, which the tree's exceeds,
+   far above these playlists; it seeds their short reads too */
+#define LINES_MAX 32000
 static struct lp_song songs[LP_MAX];
 
 static int cmp_u64(const void *a, const void *b)
@@ -1188,16 +1191,29 @@ static void run_clean(const struct text *t, size_t size, int mode)
     t_files();
 }
 
-static char pool[32768];
+/* 4-aligned, as lp_load() leaves the tree's spare room */
+static char pool[32768] __attribute__((aligned(4)));
+
+/* the viewer's free room, room bytes at pool + used: BASE's pool past its
+   titles, the tree's spare room past its songs */
+static void set_room(size_t used, size_t room)
+{
+#ifdef LINES_TREE
+    lp.spare = pool + used;
+    lp.spare_size = room;
+#else
+    lp.pool = pool;
+    lp.pool_used = used;
+    lp.pool_size = used + room;
+#endif
+}
 
 static void run_copy(const struct text *t, size_t room, bool second, int mode)
 {
     run_stream(mode);
     host_fresh();
     host_put(file, t->data, t->size);
-    lp.pool = pool;
-    lp.pool_used = 100;
-    lp.pool_size = lp.pool_used + room;
+    set_room(100, room);
     playing_name = second ? LP_PLAYING : NULL;
     run_head(" copy room %zu second %d mode %d", room, second, mode);
     snap_take(&before);
@@ -1233,9 +1249,7 @@ static void run_remove(const struct text *t, int which, size_t room, bool otg,
     lp.count = 0;
     lp.state = st;
     lp.otg = otg;
-    lp.pool = pool;
-    lp.pool_used = 64;
-    lp.pool_size = lp.pool_used + room;
+    set_room(64, room);
     run_head(" remove song %d of %d room %zu otg %d mode %d", song, n, room,
              otg, mode);
     snap_take(&before);
@@ -1292,7 +1306,7 @@ static void run_all(const struct text *t, const char *name, bool all)
                                         777, 4096 };
         for (size_t s = 0; s < ARRAYLEN(sizes); s++)
         {
-            run_build(t, sizes[s], LP_MAX, mode);
+            run_build(t, sizes[s], LINES_MAX, mode);
             run_clean(t, sizes[s], mode);
             run_copy(t, 2 * sizes[s] + s % 2, s % 2, mode);
             run_append(t, 2 * sizes[s] + s % 2, s % 3, mode);

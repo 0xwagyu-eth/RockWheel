@@ -30,6 +30,7 @@
 #include "font.h"
 #include "root_menu.h"
 #include "health_log.h"
+#include "core_alloc.h"
 #include "gui/skin_engine/skin_engine.h"
 #include "gui/skin_engine/menu_cover.h"
 #include "photos_panel.h"
@@ -3303,6 +3304,43 @@ static int library_boot_check(int *done, int *total)
     return phase;
 }
 
+/* no music playing or paused, nor stopped to go on (audio_reload_held()) */
+static bool rooms_music_none(void)
+{
+    return audio_status() == 0 && !audio_reload_held();
+}
+
+/* The library's rooms planned for it, once its database changed
+   (tagcache_rooms_plan()): never with music (rooms_music_none()), nor with
+   a browser open, which leave them owed. The music's buffer, stopped, given
+   back first, which the plan counts, so that no allocation below waits for
+   the audio thread; the lists go first, their rows kept by nothing. True
+   when it made them */
+static bool library_rooms_plan(void)
+{
+    if (!rooms_music_none() || !tagcache_rooms_due())
+        return false;
+    if (audio_buffer_held() > 0)
+        audio_hard_stop();
+    /* music begun as the stop and the resizes yielded, as by an accessory */
+    if (!rooms_music_none())
+        return false;
+    struct library_rooms plan;
+    tagcache_rooms_plan(playlist_room_bytes() + tree_room_bytes(), &plan);
+    if (!tree_room_resize(plan.list_rows, plan.list_names)
+        || !rooms_music_none())
+        return false;
+    playlist_room_resize(plan.playlist);
+    tagcache_rooms_made(playlist_room_bytes(), tree_room_bytes());
+    const struct tree_cache *lists = &tree_get_context()->cache;
+    health_note("library: rooms of %d songs in the playlist, %d rows and"
+                " %d KB of names in the lists; %lu KB free",
+                playlist_get_current()->max_playlist_size, lists->max_entries,
+                lists->name_buffer_size / 1024,
+                (unsigned long)(core_available() / 1024));
+    return true;
+}
+
 static bool library_update_screen(const char *words)
 {
     /* Raised here and lowered at the very end: no return before that, or
@@ -3615,6 +3653,10 @@ static bool library_update_screen(const char *words)
     if (phase == TAGCACHE_IMPORT_NONE && !held_event && album_years_ready())
         smart_mixes_load();
 #endif
+    /* the rooms for the library as it's now in memory, its tables made:
+       before Songs, whose order file goes by the lists' room */
+    if (phase == TAGCACHE_IMPORT_NONE && !held_event)
+        library_rooms_plan();
     /* Songs' playlist in the order chosen, if no import nor a song played
        wrote it, and its orders' file: after the albums' years they go by */
     const bool songs_stale = phase == TAGCACHE_IMPORT_NONE && !held_event
@@ -3650,6 +3692,15 @@ static bool library_update_screen(const char *words)
        (smart_prepare()), not here. */
     if (phase == TAGCACHE_IMPORT_NONE && !held_event)
     {
+        /* one owed since an Updating Library that skipped it, with work to
+           do: on this screen out of the boot, the boot's under its logo */
+        if (!shown && !at_boot && lp_index_owed() && lp_index_stale())
+        {
+            FOR_NB_SCREENS(i)
+                viewportmanager_theme_enable(i, false, NULL);
+            shown_text = NULL;
+            shown = true;
+        }
         /* the last stage, Updating Playlists, by its parts
            (FINISH_PLAYLISTS) */
         finish_bar = shown;
@@ -4113,6 +4164,16 @@ void root_menu(void)
             tagtree_albums_reordered();
             list_covers_load();
         }
+        /* the library's playlists' pass, if Updating Library left it owed,
+           with no music: an iPod may not update its library again for
+           weeks */
+        if (lp_index_owed() && rooms_music_none())
+            show_library_update();
+        /* and the rooms, if owed: as the music stops, between screens. Songs'
+           orders go by the lists' room, made again now with the music
+           stopped: an iPod may not update its library again for weeks */
+        if (library_rooms_plan() && tagtree_songs_stale())
+            show_library_update();
 #endif
 #ifdef HAVE_USB_ASK
         /* a computer's charge-only screen come during the boot or Updating

@@ -8370,6 +8370,7 @@ static bool art_sum_read;
 #ifdef ITUNESDB_FINDER_LARGE
 static struct index finder_index;
 static void finder_load(void);
+static size_t finder_bytes(void);
 static bool finder_whole(void);
 static void finder_said_whole(void);
 static size_t finder_layout(size_t at, int songs_n);
@@ -10866,6 +10867,40 @@ static int songs_part_load(int fd, off_t pos, size_t size, uint32_t *sum)
     if (!ok)
         core_free(handle);
     return ok ? handle : 0;
+}
+
+bool itunesdb_covers_counts(uint32_t *songs, uint32_t *shown,
+                            uint32_t *pictures)
+{
+    struct songs_header h;
+    const int fd = open(COVERS_SONGS, O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool ok = songs_header_read(fd, &h) && h.whole && h.count > 0
+                    && h.shown <= h.count;
+    close(fd);
+    if (ok)
+    {
+        *songs = h.count;
+        *shown = h.shown;
+        *pictures = h.pictures;
+    }
+    return ok;
+}
+
+static size_t index_bytes(const struct index *index)
+{
+    return index->handle > 0 ? index->count * index->entry_size : 0;
+}
+
+size_t itunesdb_covers_bytes(void)
+{
+    size_t bytes = index_bytes(&covers_index) + index_bytes(&songs_index)
+                   + index_bytes(&pictures_index);
+#ifdef ITUNESDB_FINDER_LARGE
+    bytes += finder_bytes();
+#endif
+    return bytes;
 }
 
 static void songs_load(void)
@@ -14935,6 +14970,12 @@ static void finder_load(void)
     }
     finder_index.handle = handle;
     finder_index.count = shown;
+}
+
+static size_t finder_bytes(void)
+{
+    return finder_index.handle > 0
+           ? finder_index.count * sizeof(struct finder_ram) : 0;
 }
 
 /* the pane's picture of Finder's song at path, whose cover is art: the

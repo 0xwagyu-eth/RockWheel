@@ -284,6 +284,12 @@ int playlist_shuffle_mix(int random_seed, int start_index);
    the screen's thread, whatever it holds: the references are found again. */
 void *playlist_room_lend(size_t *size);
 void playlist_room_return(void *room);
+/* The current playlist's room: its bytes; and made for slots tracks, as the
+   library's rooms are planned again with no music (tagcache_rooms_plan()),
+   its tracks kept. False if it's lent or holds more, or for want of memory,
+   the room then as it was */
+size_t playlist_room_bytes(void);
+bool playlist_room_resize(int slots);
 /* The order a mix of a file's count songs gets, as a shuffle by songs of a
    playlist of them gives it from seed, its artists spread, which the order's
    line then replays. order: the songs' places in the file, in its order, put

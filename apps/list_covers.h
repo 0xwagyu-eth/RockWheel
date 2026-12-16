@@ -19,6 +19,7 @@
 #define _LIST_COVERS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "lcd.h"
 
@@ -112,6 +113,8 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
    0 of 0 otherwise */
 void list_covers_making(int *done, int *total);
 void list_covers_load(void);
+/* the memory of the file's index of albums as it is now, 0 without it */
+size_t list_covers_index_bytes(void);
 /* which albums have a cover in the file, a bit each by their numbers, bit
    no & 7 of byte no / 8 of bits (count / 8 + 1 bytes): false, none set, if
    the file isn't of the table of years as it is */

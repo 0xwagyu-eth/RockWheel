@@ -100,6 +100,7 @@
 #include "lang.h"
 #include "eeprom_settings.h"
 #include "itunesdb.h"
+#include "album_years.h"
 #include "synced_covers.h"
 #ifndef __PCTOOL__
 #include "album_copyright.h"
@@ -120,6 +121,8 @@
 #include "crash_log.h"
 #include "version.h"
 #include "file_write.h"
+#include "list_covers.h"
+#include "artist_rows.h"
 #endif
 #endif
 #define USR_CANCEL false
@@ -436,6 +439,8 @@ enum tagcache_queue {
     Q_RESORT,
     Q_HISTORY_BUILD, /* Listening History's report (history_request()) */
     Q_MAKE_SLIDES,   /* Cover Flow's slides after USB */
+    Q_FILE_REFS,     /* the files' references after a check skipped or a
+                        pass stopped */
 
     /* Internal tagcache command queue. */
     CMD_UPDATE_MASTER_HEADER,
@@ -1955,30 +1960,33 @@ static void free_ram_names(void)
     ram_paths_size = ram_paths_used = 0;
 }
 
-/* Room for the names and paths of count files, kept for the loads after, as
-   an update's, while it's as big. Taken while music played, it made the music
-   stop and start again as its buffer gave the room up: then there's none, and
-   the dircache finds the files instead. */
-static void ram_names_alloc(long count, size_t paths_size)
+/* Room for the names and paths of count files, or the names alone without
+   paths, kept for the loads after, as an update's, while it's as big. Taken
+   while music played, it made the music stop and start again as its buffer
+   gave the room up: then there's none, and the dircache finds the files
+   instead. */
+static void ram_names_alloc(long count, size_t paths_size, bool paths)
 {
     kind_genre_seek = -1; /* of the database before */
-    if (ram_names_handle > 0 && ram_paths_handle > 0
-        && ram_names_capacity >= count && ram_paths_count >= count
-        && ram_paths_size >= paths_size)
+    if (ram_names_handle > 0 && ram_names_capacity >= count
+        && (paths ? ram_paths_handle > 0 && ram_paths_count >= count
+                    && ram_paths_size >= paths_size
+                  : ram_paths_handle <= 0))
     {
         ram_names_count = 0;
         ram_names_overflow = false;
         ram_paths_used = 0;
-        ram_paths_whole = true;
-        memset(core_get_data(ram_paths_handle), 0,
-               ram_paths_count * sizeof(uint32_t));
+        ram_paths_whole = paths;
+        if (paths)
+            memset(core_get_data(ram_paths_handle), 0,
+                   ram_paths_count * sizeof(uint32_t));
         return;
     }
     free_ram_names();
     if (count <= 0)
         return;
     const size_t need = count * sizeof(struct path_name)
-                        + count * sizeof(uint32_t) + paths_size;
+                        + (paths ? count * sizeof(uint32_t) + paths_size : 0);
     if ((audio_status() & AUDIO_STATUS_PLAY) && core_allocatable() < need)
         return;
 
@@ -1986,6 +1994,8 @@ static void ram_names_alloc(long count, size_t paths_size)
     ram_names_handle = core_alloc(count * sizeof(struct path_name));
     if (ram_names_handle <= 0)
         ram_names_handle = ram_names_capacity = 0;
+    if (!paths)
+        return;
 
     /* the paths take at most what the filename file has */
     ram_paths_count = count;
@@ -9466,75 +9476,88 @@ int tagcache_entry_count(void)
     return current_tcmh.tch.entry_count;
 }
 
-/* The playlist's and the lists' room for the library, set once at boot from
-   the database, with no music playing, by playlist_init() and
-   tree_mem_init(): a library larger than their settings has all its songs
-   in Shuffle Songs and in a playlist of Songs, and Songs whole, with its
-   Sort By, years and covers, rather than in windows of the setting's size.
-   The settings stay the least: a library within them costs nothing more,
-   and memory isn't taken later, while music may play.
+/* The library's memory plan. What is free for the library's rooms and the
+   music, with the music stopped, is given out in this order, each the
+   library's only if what is left keeps LIBRARY_MUSIC_FLOOR:
+     1. the playlist, a slot for each song (16 B on the iPod: its index and
+        its dircache reference, which is also Shuffle Albums' and a mix's
+        room), else its setting's;
+     2. the database in memory, as it's allocated and loaded
+        (ramcache_room()): its entries and tags, then its files' names and
+        their paths, with 1. and the lists at their setting's left, and what
+        the tables made from it keep (later_tables()); else the paths give
+        way, from the dircache then, and the names after them, and only then
+        does the database stay on the disk;
+     3. the lists, a row for each song and Songs' names (songs_names_room()),
+        else their setting's.
+   A room goes below its setting only where even that would take the floor.
+   The rooms are the settings' at boot (playlist_init(), tree_mem_init());
+   the library's are planned once its database is in memory, near the end of
+   Updating Library, before Songs is made, and again whenever the database
+   changed since, never with music playing (root_menu.c), the playlist's
+   tracks kept. The songs are the entries not removed, rounded up to 1000:
+   the same library and memory plan the same rooms, which Songs' order file
+   goes by. A room kept to the setting or under it is noted in health.log.
 
-   The songs are the master header's entries, read already by the boot:
-   those removed, the podcasts and the books are among them, so it's never
-   short. Rounded up with 1000 more, for songs a sync adds before the next
-   boot; at most LIBRARY_ROWS_MAX. The lists' names' room is as large as
-   Songs needs: the title file's data, which its rows' names are copied from
-   (no longer than that, its entries' headers aside), 12 B a row for its
-   sort, and room for the albums' places and bars; at least the setting's
-   40 B a row.
-
-   Each room is either the setting's or the whole library's, nothing
-   between: a part of the lists would still be windows. It's the library's
-   if that takes at most an eighth of what is free, and leaves
-   LIBRARY_AUDIO_FLOOR, once the database has all its memory (the paths'
-   and names' room load_ramcache() takes after the boot) and this room's
-   setting and the rooms set before it are counted. What is free, and that
-   later memory, are as the database's thread found them at boot, before the
-   menu's thread goes on and the database's thread loads more (as the paths'
-   room, at a boot that makes Finder's playlists again): the same library
-   and memory give the same rooms at every boot, which Songs' order file and
-   the lists' playlists go by (two values each, changing only with the
-   database or the memory). Where a room keeps the setting's, health.log
-   says so. A library grown past what the boot set, or past the most, has
-   its play cut, which is said once.
-
-   What the library's takes from the audio buffer, on the iPod (the
-   simulator's entries are larger, of 64-bit pointers):
-     the playlist: 16 B a song (its index, 4, and its dircache reference,
-                   12, which is also Shuffle Albums' room) over the setting,
-                   32000 by default;
-     the lists:    an entry of 20 B a row over the setting, 20000 by
-                   default, and the names' room over the setting's 800 KB:
-                   45 B a row in all with titles of 17 B, 85 with 60 B ones
-                   (the simulator's 33174 songs: 1.58 MB, 2.97 MB).
-     songs  rows   playlist  lists (17 B titles)
-     13000  14000  0         0
-     33174  35000  +48 KB    +1.1 MB (60 B titles: +2.5 MB)
-     65000  65000  +528 KB   +3.1 MB
-   With 32 MB the lists keep the setting's room at 65000 songs, and at 33174
-   of 60 B titles; the playlist too at 65000 once the dircache has its 3 MB.
-   The simulator's buffers of 32 MB, less a device's dircache, left the
-   music 10 MB at 33174 songs with the library's rooms, and 2.7 MB at 65000
-   with the settings', as before them. */
+   What the library's rooms take, on the iPod (the simulator's entries are
+   larger, of 64-bit pointers), at 65 B a song in Songs with 20 B titles:
+     songs   playlist  lists
+     13000   512 KB    1.2 MB (the settings')
+     45000   736 KB    3.1 MB
+     150000  2.4 MB    9.9 MB */
 #if defined(HAVE_TC_RAMCACHE) \
     && (defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)) \
     && !defined(__PCTOOL__) && !defined(PLUGIN)
-#define LIBRARY_ROWS_MAX    65000
+#define LIBRARY_ROOMS
+/* the playlist writer's places, 8 B a song, fit the 2 MB plugin buffer */
+#define LIBRARY_ROWS_MAX    200000
 #define LISTS_EXTRA_ROWS    64  /* past the songs: the rows at the top of Songs */
-#define LIBRARY_SHARE       8   /* of what is free, the most a room takes */
-#define LIBRARY_AUDIO_FLOOR (8 * 1024 * 1024) /* left for the music and the
-                                                 boot's skins, fonts, years */
+#define ROOMS_LEAST         1000
+/* the music's least: the PCM buffer and its scratch, 1.4 MB, and 1.6 MB of
+   the file ahead, 15 s of CD lossless */
+#define LIBRARY_MUSIC_FLOOR (3 * 1024 * 1024)
+/* What the tables made after the database's load keep allocated past
+   Updating Library, of each song, album, picture and artist's name: the
+   covers' songs (itunesdb.c songs_index) and on the Photo Finder's songs of
+   a pane's picture (finder_index); the covers' albums (covers_index), the
+   albums' years (album_years.c, 2 B more to 32,767 albums) and the lists'
+   covers (list_covers.c); the covers' pictures (pictures_index), 26,000 at
+   most; the artists' rows (artist_rows.c) of the artists' and the album
+   artists' names. With the years' 6 KB and a margin, which the lists'
+   library room may take before the paths' (ramcache_room()): the plan
+   keeps the floor. */
+#define LATER_SONG          16
+#ifdef ITUNESDB_FINDER_LARGE
+#define LATER_FINDER_SONG   32
+#else
+#define LATER_FINDER_SONG   0
+#endif
+#define LATER_ALBUM         (32 + 16 + 2)
+#define LATER_ALBUM_SMALL   2
+#define LATER_SMALL_ALBUMS  32767
+#define LATER_PICTURE       16
+#define LATER_PICTURES_MAX  26000
+#define LATER_ARTIST        20
+#define LATER_MARGIN        (256 * 1024)
+#define LATER_FIXED         (6 * 1024 + LATER_MARGIN)
+/* a slot's and a row's bytes before playlist_init() and tree_mem_init()
+   give them */
+#define ROOMS_SLOT_GUESS    16
+#define ROOMS_ROW_GUESS     (2 * sizeof(void *) + 3 * sizeof(int))
 
-/* free as the database's thread had its memory at boot, the database's
-   memory still to come then, and what the rooms set since have taken */
-static size_t boot_free, boot_later;
-static size_t rooms_taken;
+/* the rooms as made, and the library and settings they were planned for */
+static struct {
+    size_t slot_bytes, row_bytes;
+    size_t playlist, lists;
+    int32_t commitid;   /* -1 until planned for a library */
+    int set_p, set_l;
+    bool ramcache;
+} rooms = { .commitid = -1 };
 
-static int library_rows(void)
+static int library_rows(long songs)
 {
-    const int entries = tagcache_entry_count();
-    return entries > 0 ? MIN(ALIGN_UP(entries + 1000, 1000), LIBRARY_ROWS_MAX)
-                       : 0;
+    return songs > 0 ? MIN(ALIGN_UP(songs + 1000, 1000), LIBRARY_ROWS_MAX)
+                     : 0;
 }
 
 /* a tag file's header, zero without it; the database's state as it was,
@@ -9553,81 +9576,226 @@ static void tag_header(int tag, struct tagcache_header *tch)
         memset(tch, 0, sizeof(*tch));
 }
 
-/* the database's memory still to come at boot: its paths' and names' room,
-   as ram_names_alloc() takes it with ram_paths_needed()'s size. With the
-   free memory, before the thread loads it: a boot that makes Finder's
-   playlists again loads it before the rooms are set */
-static size_t library_later(void)
+/* the albums the database's songs make, by name and album artist: at most
+   twice the album file's names, and no more than the songs */
+static long library_albums(long songs)
+{
+    struct tagcache_header albums;
+    tag_header(tag_album, &albums);
+    return MIN((long)MAX(albums.entry_count, 0) * 2, MAX(songs, 0));
+}
+
+/* n of a table made for then songs, for as many more as there are now */
+static size_t later_scaled(uint32_t n, size_t songs, uint32_t then)
+{
+    return (size_t)((uint64_t)n * MAX(songs, (size_t)then) / then);
+}
+
+/* The albums, the songs with a cover or a reason and their pictures as their
+   tables' files last counted them; before those files are made (a first
+   boot, an older firmware's), the bounds, until the load after an Updating
+   Library that made them */
+static size_t later_tables(long entries)
+{
+    struct tagcache_header artists, album_artists;
+    tag_header(tag_artist, &artists);
+    tag_header(tag_albumartist, &album_artists);
+    const size_t songs = MAX(entries, 0);
+    size_t albums = library_albums(entries);
+    int32_t then = 0;
+    const int kept = album_years_saved_count(&then);
+    if (kept >= 0)
+        albums = MIN(albums, later_scaled(kept, songs, then));
+    size_t shown = songs;
+    size_t pictures = MIN(songs, LATER_PICTURES_MAX);
+#ifdef ITUNESDB_HAVE_ART
+    uint32_t made, made_shown, made_pictures;
+    if (itunesdb_covers_counts(&made, &made_shown, &made_pictures))
+    {
+        shown = MIN(shown, later_scaled(made_shown, songs, made));
+        pictures = MIN(pictures, later_scaled(made_pictures, songs, made));
+    }
+#endif
+    const size_t names = (size_t)MAX(artists.entry_count, 0)
+                         + MAX(album_artists.entry_count, 0);
+    return songs * LATER_FINDER_SONG + shown * LATER_SONG
+           + albums * (LATER_ALBUM + (albums <= LATER_SMALL_ALBUMS
+                                      ? LATER_ALBUM_SMALL : 0))
+           + pictures * LATER_PICTURE + names * LATER_ARTIST + LATER_FIXED;
+}
+
+/* What those tables hold now, made from the database before: each one made
+   again lets its room go first */
+static size_t later_held(void)
+{
+    size_t bytes = album_years_bytes() + list_covers_index_bytes()
+                   + artist_rows_bytes();
+#ifdef ITUNESDB_HAVE_ART
+    bytes += itunesdb_covers_bytes();
+#endif
+    return bytes;
+}
+
+/* the database's files' names' room for its entries, as ram_names_alloc()
+   takes it, and that with their paths, of ram_paths_needed()'s size */
+static size_t ram_table_room(long entries)
+{
+    return (size_t)MAX(entries, 0) * sizeof(struct path_name);
+}
+
+static size_t ram_names_room(long entries)
 {
     struct tagcache_header paths;
     tag_header(tag_filename, &paths);
-    return (size_t)current_tcmh.tch.entry_count
-           * (sizeof(struct path_name) + sizeof(uint32_t))
+    return ram_table_room(entries) + (size_t)MAX(entries, 0) * sizeof(uint32_t)
            + (size_t)MAX(paths.datasize, 0);
 }
 
-/* The library's room for a room of base bytes as set, extra more: the share
-   at most, and the floor left, of what is free past the database's later
-   memory and the rooms set; it's counted with them */
-static bool library_room_fits(const char *what, size_t base, size_t extra)
+/* The songs, the entries removed aside, and the bytes their titles take as
+   Songs' names: from the database in memory, a title of none 64 for its
+   file's name; else the songs counted on the disk, or every entry, and the
+   title file's data for as many */
+static void library_live(long *songs, size_t *titles)
 {
-    const size_t used = boot_later + rooms_taken + base;
-    const size_t avail = boot_free > used ? boot_free - used : 0;
-    const bool fits = extra <= avail / LIBRARY_SHARE
-                      && avail - extra >= LIBRARY_AUDIO_FLOOR;
-    rooms_taken += base + (fits ? extra : 0);
-    if (!fits)
-        health_note("library: %s kept to the setting, for want of %lu KB of"
-                    " %lu KB free", what, (unsigned long)(extra / 1024),
-                    (unsigned long)(avail / 1024));
-    return fits;
+    const long entries = current_tcmh.tch.entry_count;
+    struct tagcache_header h;
+    tag_header(tag_title, &h);
+    const long counted = tagcache_get_song_count();
+    *songs = counted >= 0 && counted <= entries ? counted : entries;
+    /* the strings without their entries' heads, as the sum below has them */
+    const long data = (long)h.datasize - (long)h.entry_count
+                                         * (long)sizeof(struct tagfile_entry);
+    *titles = entries > 0
+        ? (size_t)((uint64_t)MAX(data, 0) * *songs / entries) : 0;
+    if (!tc_stat.ramcache || !tcramcache.hdr->tags[tag_title])
+        return;
+    long n = 0;
+    size_t bytes = 0;
+    tcrc_buffer_lock();
+    /* in memory the strings follow their file's header, which seeks count */
+    const char *strings = tcramcache.hdr->tags[tag_title];
+    const int32_t head = sizeof(struct tagcache_header);
+    const int32_t end = head + ((const struct tagcache_header *)strings)->datasize
+                        - (int32_t)sizeof(struct tagfile_entry);
+    for (long i = 0; i < entries; i++)
+    {
+        const struct index_entry *idx = &tcramcache.hdr->indices[i];
+        if (idx->flag & FLAG_DELETED)
+            continue;
+        n++;
+        const int32_t seek = idx->tag_seek[tag_title];
+        if (seek < head || seek > end)
+            continue;
+        const struct tagfile_entry *ep =
+            (const struct tagfile_entry *)&strings[seek];
+        bytes += ep->tag_length > 0 && strcmp(ep->tag_data, UNTAGGED)
+                 ? (size_t)MIN(ep->tag_length, end - seek) : 64;
+    }
+    tcrc_buffer_unlock();
+    *songs = n;
+    *titles = bytes;
 }
 
 /* Songs' names' room for rows: its titles, its sort (songs_sort_room():
    8 B a song of keys, the albums' 2 B each, then the rows' numbers twice,
-   4 B a song, or the albums' places by date, 8 B each, whichever is more),
+   8 B a song, or the albums' places by date, 8 B each, whichever is more),
    and the bars over its albums, 16 B each (song_groups()), once they're
    made; the albums at most twice the album file's names, those of other
    album artists aside, and 64 KB to spare */
-static size_t songs_names_room(int rows)
+static size_t songs_names_room(int rows, size_t titles)
 {
-    struct tagcache_header titles, albums;
-    tag_header(tag_title, &titles);
-    tag_header(tag_album, &albums);
-    const size_t n_albums = MIN((size_t)MAX(albums.entry_count, 0) * 2,
-                                (size_t)rows);
-    return (size_t)MAX(titles.datasize, 0) + 8 * (size_t)rows
-           + 2 * n_albums + MAX(4 * (size_t)rows, 8 * n_albums)
+    const size_t n_albums = library_albums(rows);
+    return titles + 8 * (size_t)rows
+           + 2 * n_albums + MAX(8 * (size_t)rows, 8 * n_albums)
            + 16 * n_albums + 64 * 1024;
 }
-#endif
 
-/* tagcache_thread(), as its memory is set at boot */
-static inline void library_boot_free(void)
+static size_t lists_row_bytes(void)
 {
-#ifdef LIBRARY_ROWS_MAX
-    boot_free = core_available();
-    boot_later = library_later();
-#endif
+    return rooms.row_bytes ? rooms.row_bytes : ROOMS_ROW_GUESS;
 }
 
+static size_t lists_setting_bytes(int setting)
+{
+    return (size_t)setting * (lists_row_bytes() + AVERAGE_FILENAME_LENGTH);
+}
+
+/* The lists' room for the library (3. above): its rows and Songs' names;
+   false for a library within the setting's rows, which the lists keep */
+static bool lists_library(long songs, size_t titles, int *rows, size_t *names)
+{
+    const int set_l = global_settings.max_files_in_dir;
+    const int library = library_rows(songs);
+    *rows = library + LISTS_EXTRA_ROWS;
+    if (library <= 0 || *rows <= set_l)
+        return false;
+    *names = MAX(songs_names_room(*rows, titles),
+                 (size_t)set_l * AVERAGE_FILENAME_LENGTH);
+    return true;
+}
+
+/* what that room takes past the setting's */
+static size_t lists_library_more(void)
+{
+    long songs = 0;
+    size_t titles = 0;
+    if (tc_stat.ready)
+        library_live(&songs, &titles);
+    int rows;
+    size_t names;
+    if (!lists_library(songs, titles, &rows, &names))
+        return 0;
+    const size_t bytes = (size_t)rows * lists_row_bytes() + names;
+    const size_t set = lists_setting_bytes(global_settings.max_files_in_dir);
+    return bytes > set ? bytes - set : 0;
+}
+
+/* What the database's memory must leave of what is free: the playlist's
+   growth to a slot for each of its entries, the lists' to their setting's,
+   what the tables made from it will take past what they hold now and the
+   music's floor */
+static size_t ramcache_leaves(long entries)
+{
+    const int set_p = global_settings.max_files_in_playlist;
+    const size_t slot = rooms.slot_bytes ? rooms.slot_bytes : ROOMS_SLOT_GUESS;
+    const size_t playlist = (size_t)MAX(library_rows(entries), set_p) * slot;
+    const size_t lists = lists_setting_bytes(global_settings.max_files_in_dir);
+    const size_t later = later_tables(entries), held = later_held();
+    return LIBRARY_MUSIC_FLOOR + (later > held ? later - held : 0)
+           + (playlist > rooms.playlist ? playlist - rooms.playlist : 0)
+           + (lists > rooms.lists ? lists - rooms.lists : 0);
+}
+
+/* What is free for the database's memory, with the music's buffer, the
+   paths' and names' room held and the lists' past their setting's given
+   back for it: the plan makes the lists again after the load, the floor
+   kept. Never with music playing (-1) */
+static long ramcache_free(void)
+{
+    if (audio_status() & AUDIO_STATUS_PLAY)
+        return -1;
+    size_t avail = core_available() + audio_buffer_held();
+    if (ram_names_handle > 0)
+        avail += ram_names_capacity * sizeof(struct path_name);
+    if (ram_paths_handle > 0)
+        avail += ram_paths_count * sizeof(uint32_t) + ram_paths_size;
+    const size_t lists = lists_setting_bytes(global_settings.max_files_in_dir);
+    if (rooms.lists > lists)
+        avail += rooms.lists - lists;
+    return (long)MIN(avail, (size_t)LONG_MAX);
+}
+#endif /* LIBRARY_ROOMS */
+
+/* At boot, the settings' rooms, of entry_bytes a slot or a row */
 int tagcache_playlist_room(int setting, size_t entry_bytes)
 {
-#ifdef LIBRARY_ROWS_MAX
-    const int rows = library_rows();
-    const size_t base = (size_t)setting * entry_bytes;
-    if (rows <= setting)
-    {
-        rooms_taken += base;
-        return setting;
-    }
-    return library_room_fits("the playlist", base,
-                             (size_t)(rows - setting) * entry_bytes)
-           ? rows : setting;
+#ifdef LIBRARY_ROOMS
+    rooms.slot_bytes = entry_bytes;
+    rooms.playlist = (size_t)setting * entry_bytes;
 #else
     (void)entry_bytes;
-    return setting;
 #endif
+    return setting;
 }
 
 void tagcache_lists_room(int setting, size_t entry_bytes, int *rows,
@@ -9635,26 +9803,111 @@ void tagcache_lists_room(int setting, size_t entry_bytes, int *rows,
 {
     *rows = setting;
     *names_size = setting * AVERAGE_FILENAME_LENGTH;
-#ifdef LIBRARY_ROWS_MAX
-    const size_t base = (size_t)setting * entry_bytes + *names_size;
-    const int library = library_rows();
-    if (library <= 0 || library + LISTS_EXTRA_ROWS <= setting)
-    {
-        rooms_taken += base;
-        return;
-    }
-    const int r = library + LISTS_EXTRA_ROWS;
-    const size_t room = songs_names_room(r); /* its headers read once */
-    const size_t names = MAX(room, (size_t)*names_size);
-    if (library_room_fits("the lists", base,
-                          (size_t)(r - setting) * entry_bytes
-                          + names - *names_size))
-    {
-        *rows = r;
-        *names_size = names;
-    }
+#ifdef LIBRARY_ROOMS
+    rooms.row_bytes = entry_bytes;
+    rooms.lists = lists_setting_bytes(setting);
 #else
     (void)entry_bytes;
+#endif
+}
+
+void tagcache_rooms_plan(size_t held, struct library_rooms *plan)
+{
+    const int set_p = global_settings.max_files_in_playlist;
+    const int set_l = global_settings.max_files_in_dir;
+    plan->playlist = set_p;
+    plan->list_rows = set_l;
+    plan->list_names = set_l * AVERAGE_FILENAME_LENGTH;
+#ifdef LIBRARY_ROOMS
+    const size_t slot = rooms.slot_bytes, row = rooms.row_bytes;
+    const size_t avail = core_available() + held;
+    const size_t floor = LIBRARY_MUSIC_FLOOR;
+    long songs = 0;
+    size_t titles = 0;
+    if (tc_stat.ready)
+        library_live(&songs, &titles);
+    const int library = library_rows(songs);
+    const size_t lists_set = lists_setting_bytes(set_l);
+
+    /* 1. the playlist, the lists at their setting's beside it */
+    const size_t p_avail = avail > lists_set + floor
+                           ? avail - lists_set - floor : 0;
+    if (library > set_p && (size_t)library * slot <= p_avail)
+        plan->playlist = library;
+    else
+    {
+        if (library > set_p)
+            health_note("library: the playlist kept to the setting, for want"
+                        " of %lu KB of %lu KB free",
+                        (unsigned long)((library * slot - MIN(library * slot,
+                                                              p_avail)) / 1024),
+                        (unsigned long)(avail / 1024));
+        if ((size_t)set_p * slot > p_avail)
+        {
+            plan->playlist = MAX((int)(p_avail / slot), ROOMS_LEAST);
+            health_note("library: the playlist kept to %d of the setting's %d,"
+                        " the music's floor kept", plan->playlist, set_p);
+        }
+    }
+    const size_t taken = (size_t)plan->playlist * slot;
+
+    /* 3. the lists, the database's memory taken already */
+    int r;
+    size_t names;
+    if (lists_library(songs, titles, &r, &names))
+    {
+        const size_t need = taken + (size_t)r * row + names + floor;
+        if (avail >= need)
+        {
+            plan->list_rows = r;
+            plan->list_names = names;
+        }
+        else
+            health_note("library: the lists kept to the setting, for want of"
+                        " %lu KB of %lu KB free",
+                        (unsigned long)((need - avail) / 1024),
+                        (unsigned long)(avail / 1024));
+    }
+    if (plan->list_rows == set_l && avail < taken + lists_set + floor)
+    {
+        const size_t room = avail > taken + floor ? avail - taken - floor : 0;
+        plan->list_rows = MAX((int)(room / (row + AVERAGE_FILENAME_LENGTH)),
+                              ROOMS_LEAST);
+        plan->list_names = plan->list_rows * AVERAGE_FILENAME_LENGTH;
+        health_note("library: the lists kept to %d rows of the setting's %d,"
+                    " the music's floor kept", plan->list_rows, set_l);
+    }
+#else
+    (void)held;
+#endif
+}
+
+void tagcache_rooms_made(size_t playlist, size_t lists)
+{
+#ifdef LIBRARY_ROOMS
+    rooms.playlist = playlist;
+    rooms.lists = lists;
+    rooms.commitid = tc_stat.ready ? current_tcmh.commitid : -1;
+    rooms.set_p = global_settings.max_files_in_playlist;
+    rooms.set_l = global_settings.max_files_in_dir;
+    rooms.ramcache = tc_stat.ramcache;
+#else
+    (void)playlist;
+    (void)lists;
+#endif
+}
+
+bool tagcache_rooms_due(void)
+{
+#ifdef LIBRARY_ROOMS
+    return tc_stat.ready && tc_stat.commit_step <= 0
+           && import_phase == TAGCACHE_IMPORT_NONE
+           && (rooms.commitid != current_tcmh.commitid
+               || rooms.set_p != global_settings.max_files_in_playlist
+               || rooms.set_l != global_settings.max_files_in_dir
+               || rooms.ramcache != tc_stat.ramcache);
+#else
+    return false;
 #endif
 }
 
@@ -11207,6 +11460,12 @@ static bool delete_entry(long idx_id)
 /* the pass at boot that finds each file in the dircache for its reference:
    13000 of them took 84 s on the iPod, in the background */
 static bool refs_pass;
+/* The dircache made again by a USB session since the files' references were
+   taken, which a check finding nothing changed (fp_check_skip()) leaves as
+   they are, or the pass stopped for an event: taken again then in the
+   background, for the paths not in memory, which a search would otherwise
+   read from the disk */
+static volatile bool refs_stale;
 
 #ifndef __PCTOOL__
 /* The thread's work stopped for USB since the library's last check began
@@ -11376,6 +11635,22 @@ static bool allocate_tagcache(void)
     /* and the entries' kinds, at its end, the names' bits before them */
     const long names_room = tcmh.tch.datasize / 64 + 2 * ARRAYLEN(music_tags);
     alloc_size += tcmh.tch.entry_count + names_room;
+
+#ifdef LIBRARY_ROOMS
+    /* what it must leave (the plan above tagcache_playlist_room()): else the
+       database stays on the disk. Its files' names and paths come at the
+       load, as there's room for them (ramcache_room()) */
+    const long avail = ramcache_free();
+    const size_t need = alloc_size + ramcache_leaves(tcmh.tch.entry_count);
+    if (avail >= 0 && (size_t)avail < need)
+    {
+        health_note("library: the database kept on the disk, for want of"
+                    " %lu KB of %lu KB free",
+                    (unsigned long)((need - avail) / 1024),
+                    (unsigned long)(avail / 1024));
+        return false;
+    }
+#endif
 
     int handle = core_alloc_ex(alloc_size, &ops);
     if (handle <= 0)
@@ -12298,7 +12573,9 @@ static bool check_deleted_file_refs(bool auto_update)
 
     processed_dir_count = 0;
     int deleted = 0;
+    bool cut = false;
     refs_pass = !auto_update;
+    refs_stale = false;
 #ifdef HAVE_DIRCACHE
     dircache_hint_init(&check_hint);
 #endif
@@ -12349,7 +12626,10 @@ static bool check_deleted_file_refs(bool auto_update)
         {
             case e_ENTRY_SIZEMISMATCH:
                 logf("size mismatch entry EOF?"); /* likely EOF */
-                ret = false;
+                /* whole at the file's end, nothing of an entry read there:
+                   the fingerprint goes by it (check_incomplete()) */
+                ret = tagr.at == (off_t)sizeof(struct tagcache_header)
+                                 + hdr.datasize;
                 goto wend_finished;
             case e_TAG_TOOLONG:
                 logf("too long tag");
@@ -12372,6 +12652,8 @@ static bool check_deleted_file_refs(bool auto_update)
             outside_unwalked++;
 #endif
     }
+    /* stopped for an event: the rest taken after it (Q_FILE_REFS) */
+    cut = true;
 
 wend_finished:
 
@@ -12382,6 +12664,13 @@ wend_finished:
     if (fd >= 0)
         close(fd);
     refs_pass = false;
+    if (cut)
+    {
+        refs_stale = true;
+#ifndef __PCTOOL__
+        queue_post(&tagcache_queue, Q_FILE_REFS, 0);
+#endif
+    }
     /* after the unlock: the sweep locks the strings in memory itself */
     remove_gone_done();
     logf("done");
@@ -13538,6 +13827,57 @@ void tagcache_build(void)
 #endif /* __PCTOOL__ */
 
 #ifdef HAVE_TC_RAMCACHE
+enum {
+    RAMCACHE_ROOM_ALL,
+    RAMCACHE_ROOM_NO_PATHS,     /* the files' names, their paths from the dircache */
+    RAMCACHE_ROOM_NO_NAMES,
+    RAMCACHE_ROOM_NONE
+};
+
+#ifdef LIBRARY_ROOMS
+/* At a load with no music, whether what is free (ramcache_free()) leaves
+   what ramcache_leaves() keeps with the names and paths taken again, with
+   the names alone, with neither, or not even with the database's own
+   memory. The lists' library room comes before the paths, where it's
+   beside the names, the tables' margin open to it: else the lists keep
+   their setting's, the paths before them */
+static int ramcache_room(void)
+{
+    const long avail = ramcache_free();
+    if (avail < 0) /* as before: the names only from what is free */
+        return RAMCACHE_ROOM_ALL;
+    const long entries = current_tcmh.tch.entry_count;
+    const size_t leaves = ramcache_leaves(entries);
+    const size_t names = ram_names_room(entries);
+    const size_t table = ram_table_room(entries);
+    const size_t lists = lists_library_more();
+    const bool no_paths = (size_t)avail >= leaves + table;
+    const size_t beside = no_paths && (size_t)avail + LATER_MARGIN
+                                      >= leaves + table + lists ? lists : 0;
+    if ((size_t)avail >= leaves + names + beside)
+        return RAMCACHE_ROOM_ALL;
+    const int room = no_paths ? RAMCACHE_ROOM_NO_PATHS
+                   : (size_t)avail >= leaves ? RAMCACHE_ROOM_NO_NAMES
+                   : RAMCACHE_ROOM_NONE;
+    static const char *const what[] = {
+        [RAMCACHE_ROOM_NO_PATHS] = "the database's paths left out of memory",
+        [RAMCACHE_ROOM_NO_NAMES] = "the database's paths and names left out"
+                                   " of memory",
+        [RAMCACHE_ROOM_NONE]     = "the database kept on the disk",
+    };
+    const size_t wanted = room == RAMCACHE_ROOM_NO_PATHS
+                          ? leaves + names + beside
+                        : room == RAMCACHE_ROOM_NO_NAMES ? leaves + table
+                        : leaves;
+    health_note("library: %s%s, for want of %lu KB of %lu KB free", what[room],
+                room == RAMCACHE_ROOM_NO_PATHS && beside
+                ? " for the lists' library room" : "",
+                (unsigned long)((wanted - avail) / 1024),
+                (unsigned long)(avail / 1024));
+    return room;
+}
+#endif /* LIBRARY_ROOMS */
+
 static void load_ramcache(void)
 {
     if (!tcramcache.hdr)
@@ -13551,9 +13891,31 @@ static void load_ramcache(void)
     /* the kinds made anew, without the albums' marks */
     compilation_albums = false;
 
+#ifdef LIBRARY_ROOMS
+    const int room = ramcache_room();
+    if (room == RAMCACHE_ROOM_NONE)
+    {
+        /* its memory given back, the database searched on the disk as with
+           the setting off, not switched off as after a failed load */
+        free_ram_names();
+        free_ramcache();
+        song_count = -1; /* counted on the disk */
+        entries_changed();
+        cpu_boost(false);
+        return;
+    }
+#else
+    const int room = RAMCACHE_ROOM_ALL;
+#endif
 #ifndef __PCTOOL__
     /* taken before the load, which keeps the cache from moving */
-    ram_names_alloc(current_tcmh.tch.entry_count, ram_paths_needed());
+    if (room == RAMCACHE_ROOM_ALL || room == RAMCACHE_ROOM_NO_PATHS)
+        ram_names_alloc(current_tcmh.tch.entry_count, ram_paths_needed(),
+                        room == RAMCACHE_ROOM_ALL);
+    else
+        free_ram_names();
+#else
+    (void)room;
 #endif
 
     /* At first we should load the cache (if exists). It's searched once its
@@ -14168,8 +14530,10 @@ static const char *fp_doubt(bool importing)
     }
     else if (!tc_stat.ready || !tc_stat.ramcache || tagcache_ram_pending())
         return "the database not in memory";
-    else if (!ram_paths_all())
-        return "the songs' paths not all in memory";
+    /* the files' names as the check finds them, their paths from the
+       dircache, their references taken again after it (Q_FILE_REFS) */
+    else if (!ram_paths_all() && (ram_names_handle <= 0 || ram_names_overflow))
+        return "the songs' names not all in memory";
     else if (itunesdb_pass_due())
         return "Finder's import due again";
 #ifdef HAVE_DIRCACHE
@@ -14612,7 +14976,8 @@ static const char *fp_work_left(void)
         return "a commit put off";
     if (restore_pending)
         return "a restore of the statistics pending";
-    if (!tc_stat.ready || !tc_stat.ramcache || !ram_paths_all())
+    if (!tc_stat.ready || !tc_stat.ramcache
+        || (!ram_paths_all() && (ram_names_handle <= 0 || ram_names_overflow)))
         return "the database not in memory";
     if (order_stale())
         return "the order to sort again";
@@ -15299,6 +15664,8 @@ bool tagcache_check_sync(void)
     {
         outside_images = fp_saved.images;
         outside_images_valid = true;
+        if (refs_stale && !ram_paths_all())
+            queue_post(&tagcache_queue, Q_FILE_REFS, 0);
         return true;
     }
 #endif
@@ -15736,7 +16103,6 @@ static void tagcache_thread(void)
 #endif /* HAVE_TC_RAMCACHE */
 
     cpu_boost(false);
-    library_boot_free();
     tc_stat.initialized = true;
 
     /* the boot's own work, which Updating Library shows: as tagcache_init()
@@ -16177,6 +16543,14 @@ static void tagcache_thread(void)
                 set_import_phase(TAGCACHE_IMPORT_NONE);
                 break ;
 
+#ifdef HAVE_TC_RAMCACHE
+            case Q_FILE_REFS:
+                if (refs_stale && tc_stat.ramcache
+                    && global_settings.tagcache_ram == TAGCACHE_RAM_ON)
+                    check_file_refs(false);
+                break ;
+#endif
+
 #if defined(HAVE_LISTENING_HISTORY) && !defined(__PCTOOL__)
             case Q_HISTORY_BUILD:
                 history_report();
@@ -16319,6 +16693,9 @@ static void tagcache_thread(void)
                 history_build_dropped();
 #endif
                 cpu_boost(false);
+#ifdef HAVE_TC_RAMCACHE
+                refs_stale = true;
+#endif
                 usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
                 usb_wait_for_disconnect(&tagcache_queue);
 #ifdef HAVE_LISTENING_HISTORY

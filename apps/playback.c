@@ -992,6 +992,7 @@ static unsigned long audiobuf_refused_elapsed, audiobuf_refused_offset;
 #define AUDIO_BUFFER_RESERVE (256*1024)
 static size_t filebuflen;
 static size_t filebuflen_most; /* since boot, for health.log */
+static size_t audiobuf_bytes;  /* the allocation's, as made or shrunk */
 
 
 size_t audio_buffer_size(void)
@@ -999,6 +1000,11 @@ size_t audio_buffer_size(void)
     if (audiobuf_handle > 0)
         return filebuflen - AUDIO_BUFFER_RESERVE;
     return 0;
+}
+
+size_t audio_buffer_held(void)
+{
+    return audiobuf_handle > 0 ? audiobuf_bytes : 0;
 }
 
 size_t audio_buffer_available(void)
@@ -1155,6 +1161,7 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
     /* set final buffer size before calling audio_reset_buffer_noalloc()
      * (now it's the total size, the call will subtract voice etc) */
     filebuflen = size;
+    audiobuf_bytes = size;
     switch (hints & BUFLIB_SHRINK_POS_MASK)
     {
         case BUFLIB_SHRINK_POS_BACK:
@@ -1201,6 +1208,7 @@ static bool audio_reset_buffer(void)
     if (core_allocatable() < pcmbuf_size_reqd())
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
     audiobuf_handle = core_alloc_maximum(&filebuflen, &ops);
+    audiobuf_bytes = filebuflen;
 
     if (play_status == PLAY_STOPPED
         && (audiobuf_handle <= 0

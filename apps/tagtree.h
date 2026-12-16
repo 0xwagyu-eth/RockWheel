@@ -381,6 +381,8 @@ const char *tagtree_entry_length(struct tree_context *c, int row, char *buf,
 const char *tagtree_get_title_above(struct tree_context *c);
 /* the albums' years made again */
 void tagtree_albums_reordered(void);
+/* the lists' room made again (tree_room_resize()): nothing of a list kept */
+void tagtree_lists_room_changed(void);
 /* Artists and Genres as Group by Album Artist has them, if they aren't: they
    list the other artists, and the lists left in them, at the place given, go
    back up to those. With the lists on the screen under the Control Center

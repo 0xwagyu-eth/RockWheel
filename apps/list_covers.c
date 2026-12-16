@@ -566,6 +566,11 @@ void list_covers_load(void)
     tables_load();
 }
 
+size_t list_covers_index_bytes(void)
+{
+    return index_handle > 0 ? (size_t)index_count * sizeof(uint16_t) : 0;
+}
+
 /* the memory of the covers, without music, which it would stop */
 static void take(void)
 {
@@ -2080,6 +2085,7 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
     (void)progress; (void)go_on;
 }
 void list_covers_load(void) {}
+size_t list_covers_index_bytes(void) { return 0; }
 bool list_covers_which(uint8_t *bits, int count)
 {
     memset(bits, 0, count / 8 + 1);

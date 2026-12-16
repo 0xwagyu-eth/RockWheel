@@ -20,6 +20,7 @@
 #define _ALBUM_YEARS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* The date of each album of the library: an album is its name and its album
@@ -112,6 +113,12 @@ uint32_t album_years_compilations_hash(void);
    of this table, 0 when it isn't ready */
 int album_years_count(void);
 uint32_t album_years_hash(void);
+/* the albums of the table last saved, and in *entries those of the database
+   it was made of, which may have changed since: before the table is loaded,
+   as the database's memory is planned. -1 without the file */
+int album_years_saved_count(int32_t *entries);
+/* the table's memory as it is now, 0 without it */
+size_t album_years_bytes(void);
 
 /* Albums by Artist's order, as Cover Flow's: by album artist, as the tag's
    file is sorted, those without a name last; each one's albums by their

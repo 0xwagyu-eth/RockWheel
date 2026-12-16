@@ -127,6 +127,11 @@ struct entry* tree_get_entries(struct tree_context *t);
 struct entry* tree_get_entry_at(struct tree_context *t, int index);
 
 void tree_mem_init(void) INIT_ATTR;
+/* The lists' room: its bytes; and made for rows and names_size, as the
+   library's rooms are planned again (tagcache_rooms_plan()), no list kept,
+   or as much as there is memory for. False in a browser, nothing changed */
+size_t tree_room_bytes(void);
+bool tree_room_resize(int rows, int names_size);
 void tree_init(void) INIT_ATTR;
 char* get_current_file(char* buffer, size_t buffer_len);
 void set_dirfilter(int l_dirfilter);

@@ -2954,7 +2954,9 @@ static int move_callback(int handle, void* current, void* new)
 #define FIX_PTR(x) \
     { if ((void*)x >= current && (void*)x < (current+cache->name_buffer_size)) x+= diff; }
 
-    if (handle == cache->name_buffer_handle)
+    /* the entries only once made (cache_alloc()): a handle freed is given
+       out again */
+    if (handle == cache->name_buffer_handle && cache->entries_handle > 0)
     {   /* update entry structs, *even if they are struct tagentry */
         struct entry *this = core_get_data(cache->entries_handle);
         struct entry *last = this + cache->max_entries;
@@ -2970,26 +2972,89 @@ static struct buflib_callbacks ops = {
     .shrink_callback = NULL,
 };
 
+/* the fewest rows the lists are made with, the memory short */
+#define TREE_ROWS_LEAST 256
+
+/* The lists' room for rows and names' bytes, or smaller, as much of each
+   as there is memory for */
+static void cache_alloc(int rows, int names_size)
+{
+    struct tree_cache* cache = &tc.cache;
+    for (;;)
+    {
+        /* no entries for move_callback() while the names' room may move */
+        cache->entries_handle = 0;
+        cache->max_entries = 0;
+        cache->name_buffer_size = names_size;
+        cache->name_buffer_handle = core_alloc_ex(names_size, &ops);
+        const int entries = cache->name_buffer_handle > 0
+            ? core_alloc_ex(rows * sizeof(struct entry), &ops) : -1;
+        if (entries > 0)
+        {
+            cache->entries_handle = entries;
+            cache->max_entries = rows;
+            return;
+        }
+        if (cache->name_buffer_handle > 0)
+            core_free(cache->name_buffer_handle);
+        cache->name_buffer_handle = 0;
+        if (rows <= TREE_ROWS_LEAST)
+            panicf("lists: no memory");
+        names_size = (int)((long long)names_size * MAX(rows / 2, TREE_ROWS_LEAST)
+                           / rows);
+        rows = MAX(rows / 2, TREE_ROWS_LEAST);
+    }
+}
+
 void tree_mem_init(void)
 {
     /* initialize tree context struct */
-    struct tree_cache* cache = &tc.cache;
     memset(&tc, 0, sizeof(tc));
     tc.dirfilter = &global_settings.dirfilter;
     tc.sort_dir = global_settings.sort_dir;
 
+    int rows, names_size;
 #ifdef HAVE_TAGCACHE
-    /* the library's songs, if more: Songs whole */
+    /* the setting's; the library's once it's in memory (tree_room_resize()) */
     tagcache_lists_room(global_settings.max_files_in_dir, sizeof(struct entry),
-                        &cache->max_entries, &cache->name_buffer_size);
+                        &rows, &names_size);
 #else
-    cache->name_buffer_size = AVERAGE_FILENAME_LENGTH *
-        global_settings.max_files_in_dir;
-    cache->max_entries = global_settings.max_files_in_dir;
+    names_size = AVERAGE_FILENAME_LENGTH * global_settings.max_files_in_dir;
+    rows = global_settings.max_files_in_dir;
 #endif
-    cache->name_buffer_handle = core_alloc_ex(cache->name_buffer_size, &ops);
-    cache->entries_handle =
-            core_alloc_ex(cache->max_entries*(sizeof(struct entry)), &ops);
+    cache_alloc(rows, names_size);
+}
+
+size_t tree_room_bytes(void)
+{
+    return tc.cache.max_entries * sizeof(struct entry)
+           + tc.cache.name_buffer_size;
+}
+
+bool tree_room_resize(int rows, int names_size)
+{
+    struct tree_cache* cache = &tc.cache;
+    if (rows == cache->max_entries && names_size == cache->name_buffer_size)
+        return true;
+    /* not in a browser, which reads them, nor under one, whose context
+       (backups[]) has these handles */
+    if (backup_count >= 0)
+        return false;
+    const int entries = cache->entries_handle;
+    const int names = cache->name_buffer_handle;
+    cache->entries_handle = cache->name_buffer_handle = 0;
+    cache->max_entries = 0;
+    core_free(entries);
+    core_free(names);
+    cache_alloc(rows, names_size);
+    /* nothing of the lists kept: each is read again as it opens */
+    tc.filesindir = tc.dirlength = tc.dirsindir = 0;
+    lastdir[0] = '\0';
+    reload_dir = true;
+#ifdef HAVE_TAGCACHE
+    tagtree_lists_room_changed();
+#endif
+    return true;
 }
 
 bool bookmark_play(char *resume_file, int index, unsigned long elapsed,

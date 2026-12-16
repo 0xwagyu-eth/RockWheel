@@ -19,6 +19,7 @@
 #define _ARTIST_ROWS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Music > Artists' rows with a cover, as Settings > Appearance > Artist
@@ -73,5 +74,7 @@ void artist_rows_forget(void);
 bool artist_rows_load(void);
 void artist_rows_free(void);
 bool artist_rows_loaded(void);
+/* that memory as it is now, 0 without it */
+size_t artist_rows_bytes(void);
 
 #endif /* _ARTIST_ROWS_H_ */

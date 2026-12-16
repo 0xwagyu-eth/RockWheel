@@ -2578,6 +2578,20 @@ static int albums_room(const struct playlist_info *playlist)
 #endif
 }
 
+/* the fewest slots a room is made with, the memory short */
+#define PLAYLIST_LEAST 256
+
+/* the room's handle while it's lent (playlist_room_lend()) */
+static int room_lent;
+
+/* the references' room for slots, 0 if its memory isn't there: the tracks
+   are then found by their paths, and nothing shuffles by albums */
+static int refs_alloc(int slots)
+{
+    const int handle = core_alloc(slots * ALBUMS_ROOM_ENTRY);
+    return handle > 0 ? handle : 0;
+}
+
 /* a part of a playlist's file, the control file or a list's index, read once
    for the tracks whose lines or words are in it: sorted, they come in their
    file's order */
@@ -2640,7 +2654,7 @@ struct prepared_keys
     int count, next;                /* its songs; the first the place may be of */
     off_t places;                   /* where they are in it, the entries after */
     struct lines_window place, entry;
-    const struct album_key *keys;
+    const struct album_key *keys;   /* NULL: made of the entries in memory */
     int entries;
 };
 #define PREPARED_WINDOW 4096
@@ -2690,15 +2704,27 @@ static void prepared_keys_open(struct prepared_keys *k, const char *file,
     if (k->fd < 0)
         return;
     k->entries = tagtree_album_keys_read(at, left - floor, &keys);
-    if (k->entries <= 0)
+    if (k->entries > 0)
     {
-        close(k->fd);
-        k->fd = -1;
+        k->keys = keys;
+        *size = left - ((char *)(keys + k->entries) - at);
+        *buf = (char *)(keys + k->entries);
         return;
     }
-    k->keys = keys;
-    *size = left - ((char *)(keys + k->entries) - at);
-    *buf = (char *)(keys + k->entries);
+    /* the file not there, or larger than the room left beside a large
+       playlist's keys: each entry's key made of it in memory, where that is
+       its file's */
+    uint32_t inputs;
+    k->entries = tagcache_album_keys_inputs(&inputs) ? tagcache_entry_count()
+                                                     : 0;
+    if (k->entries > 0)
+    {
+        *buf = at;
+        *size = left;
+        return;
+    }
+    close(k->fd);
+    k->fd = -1;
 }
 
 /* the database's entry of the track at seek in the playlist's file, as the
@@ -2737,10 +2763,17 @@ static bool prepared_key(struct prepared_keys *k, uint32_t seek,
                          uint32_t *album, unsigned int *order)
 {
     const int32_t id = prepared_entry(k, seek);
-    if (id < 0 || id >= k->entries || !k->keys[id].known)
+    struct album_key key;
+    if (id < 0 || id >= k->entries)
         return false;
-    *album = k->keys[id].album;
-    *order = k->keys[id].order;
+    if (k->keys)
+        key = k->keys[id];
+    else if (tagcache_album_keys(id, &key, 1) != 1)
+        return false;
+    if (!key.known)
+        return false;
+    *album = key.album;
+    *order = key.order;
     return true;
 }
 
@@ -2780,6 +2813,50 @@ static int compare_album_keys(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
+/* A key of a playlist of more tracks than 16 bits number: its rank, order
+   and place in 16-bit words, the most significant first, so that they
+   compare as the 64-bit keys do and the place has 32 bits */
+#define WIDE_KEY_WORDS 5
+#define WIDE_KEY_SIZE  (WIDE_KEY_WORDS * sizeof(uint16_t))
+_Static_assert(ALBUMS_ROOM_ENTRY > WIDE_KEY_SIZE,
+               "past 65,535 tracks the spare 2 B a slot hold the paths and window");
+
+static void wide_key_put(void *keys, int p, uint32_t rank, unsigned int order)
+{
+    uint16_t *w = (uint16_t *)((char *)keys + (size_t)p * WIDE_KEY_SIZE);
+    w[0] = rank >> 16;
+    w[1] = rank;
+    w[2] = order;
+    w[3] = (uint32_t)p >> 16;
+    w[4] = p;
+}
+
+static int compare_wide_keys(const void *a, const void *b)
+{
+    const uint16_t *x = a, *y = b;
+    for (int i = 0; i < WIDE_KEY_WORDS; i++)
+    {
+        if (x[i] != y[i])
+            return x[i] < y[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+/* the rank and place of the key at i, either kind */
+static int album_key_at(const void *keys, bool wide, int i, uint32_t *rank)
+{
+    if (!wide)
+    {
+        const uint64_t k = ((const uint64_t *)keys)[i];
+        *rank = k >> 32;
+        return k & 0xffff;
+    }
+    const uint16_t *w = (const uint16_t *)((const char *)keys
+                                           + (size_t)i * WIDE_KEY_SIZE);
+    *rank = (uint32_t)w[0] << 16 | w[1];
+    return (int)((uint32_t)w[3] << 16 | w[4]);
+}
+
 /*
  * The playlist by albums: each album's tracks together, by disc and track,
  * the albums in the order the seed and their names give. A track without an
@@ -2794,11 +2871,13 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
     const int handle = albums_room(playlist);
     const size_t paths = 3 * (MAX_PATH + 1);
     const size_t room = playlist->max_playlist_size * ALBUMS_ROOM_ENTRY;
-    const size_t keys_size = amount * sizeof(uint64_t) + paths;
-    /* a track's place is 16 bits of its key; the window, two sectors once
-       it is aligned */
-    if (handle <= 0 || amount > 0xffff
-        || room < keys_size + 2 * 512 + 32)
+    /* a track's place is 16 bits of a 64-bit key, else 32 of a wide one,
+       which fits the room of a full playlist too */
+    const bool wide = amount > 0xffff;
+    const size_t keys_size = amount * (wide ? WIDE_KEY_SIZE : sizeof(uint64_t))
+                             + paths;
+    /* the window, two sectors once it is aligned */
+    if (handle <= 0 || room < keys_size + 2 * 512 + 32)
         return randomise_playlist_unlocked(playlist, seed, start_current, write,
                                            true);
     if (amount <= 0)
@@ -2815,7 +2894,7 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
     if (playlist == &current_playlist)
         core_pin(indices_handle);
     uint64_t *keys = core_get_data_pinned(handle);
-    char *path = (char *)(keys + amount);
+    char *path = (char *)keys + keys_size - paths;
     char *line = path + MAX_PATH + 1, *temp = line + MAX_PATH + 1;
     struct lines_window w = {
         .buf = (char *)keys + keys_size, .size = room - keys_size, .fd = -1,
@@ -2853,7 +2932,10 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
             for (const char *c = path; end && c < end; c++)
                 album = (album ^ (unsigned char)*c) * 16777619u;
         }
-        keys[p] = (uint64_t)mix32(album ^ salt) << 32 | order << 16 | p;
+        if (wide)
+            wide_key_put(keys, p, mix32(album ^ salt), order);
+        else
+            keys[p] = (uint64_t)mix32(album ^ salt) << 32 | order << 16 | p;
         if ((p & 63) == 63)
         {
             yield();
@@ -2866,15 +2948,23 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
     if (prepared.fd >= 0)
         close(prepared.fd);
 
-    qsort(keys, amount, sizeof(*keys), compare_album_keys);
+    if (wide)
+        qsort(keys, amount, WIDE_KEY_SIZE, compare_wide_keys);
+    else
+        qsort(keys, amount, sizeof(*keys), compare_album_keys);
+    /* each track in the keys' own room, at no later byte than its key, read
+       before */
+    unsigned long *sorted = (unsigned long *)keys;
     int first = 0;
-    uint32_t rank = keys[0] >> 32;
+    uint32_t rank;
+    album_key_at(keys, wide, 0, &rank);
     for (int i = 0; i < amount; i++)
     {
-        const int p = keys[i] & 0xffff;
-        if ((uint32_t)(keys[i] >> 32) != rank)
+        uint32_t this_rank;
+        const int p = album_key_at(keys, wide, i, &this_rank);
+        if (this_rank != rank)
         {
-            rank = keys[i] >> 32;
+            rank = this_rank;
             first = i;
         }
         if (start_current && p == current_at)
@@ -2882,10 +2972,9 @@ static int randomise_albums_unlocked(struct playlist_info* playlist,
             playlist->index = i;
             playlist->first_index = first;
         }
-        keys[i] = playlist->indices[p];
+        sorted[i] = playlist->indices[p];
     }
-    for (int i = 0; i < amount; i++)
-        playlist->indices[i] = keys[i];
+    memcpy(playlist->indices, sorted, amount * sizeof(*sorted));
     core_put_data_pinned(keys);
     if (playlist == &current_playlist)
         core_unpin(indices_handle);
@@ -3807,23 +3896,31 @@ void playlist_init(void)
     current_playlist.control_fd = -1;
     on_disk_playlist.control_fd = -1;
 #ifdef HAVE_TAGCACHE
-    /* the library's songs, if more: sized here, before music can play */
-    playlist->max_playlist_size =
-        tagcache_playlist_room(global_settings.max_files_in_playlist,
-                               sizeof(*playlist->indices) + ALBUMS_ROOM_ENTRY);
+    /* the setting's; the library's once it's in memory
+       (playlist_room_resize()) */
+    int slots = tagcache_playlist_room(global_settings.max_files_in_playlist,
+                                       sizeof(*playlist->indices)
+                                       + ALBUMS_ROOM_ENTRY);
 #else
-    playlist->max_playlist_size = global_settings.max_files_in_playlist;
+    int slots = global_settings.max_files_in_playlist;
 #endif
 
-    handle = core_alloc_ex(playlist->max_playlist_size * sizeof(*playlist->indices), &ops);
+    /* smaller where the memory isn't there */
+    while ((handle = core_alloc_ex(slots * sizeof(*playlist->indices),
+                                   &ops)) <= 0)
+    {
+        if (slots <= PLAYLIST_LEAST)
+            panicf("playlist: no memory");
+        slots = MAX(slots / 2, PLAYLIST_LEAST);
+    }
+    playlist->max_playlist_size = slots;
     indices_handle = handle;
     playlist->indices = core_get_data(handle);
 
     empty_playlist_unlocked(playlist, true);
 
 #ifdef HAVE_DIRCACHE
-    playlist->dcfrefs_handle = core_alloc(
-        playlist->max_playlist_size * sizeof(struct dircache_fileref));
+    playlist->dcfrefs_handle = refs_alloc(slots);
     dc_init_filerefs(playlist, 0, playlist->max_playlist_size);
 
     unsigned int playlist_thread_id =
@@ -3837,8 +3934,70 @@ void playlist_init(void)
 
     dc_thread_start(&current_playlist, false);
 #else
-    albums_room_handle = core_alloc(playlist->max_playlist_size * ALBUMS_ROOM_ENTRY);
+    albums_room_handle = refs_alloc(slots);
 #endif /* HAVE_DIRCACHE */
+}
+
+size_t playlist_room_bytes(void)
+{
+    const size_t slots = current_playlist.max_playlist_size;
+    return slots * sizeof(*current_playlist.indices)
+           + (albums_room(&current_playlist) > 0 ? slots * ALBUMS_ROOM_ENTRY
+                                                 : 0);
+}
+
+bool playlist_room_resize(int slots)
+{
+    struct playlist_info *playlist = &current_playlist;
+    if (slots == playlist->max_playlist_size && albums_room(playlist) > 0)
+        return true;
+    if (room_lent || slots < playlist->amount || slots < PLAYLIST_LEAST)
+        return false;
+#ifdef HAVE_DIRCACHE
+    /* the scan, which reads the references, stopped first */
+    queue_send(&playlist_queue, PLAYLIST_DC_SCAN_STOP, 0);
+#endif
+    /* Taken outside the lock, as playlist_create() does: an allocation can
+       stop the music, which takes the lock. The references go first, made
+       again from the paths after; the indices are copied, as the tracks
+       stay. */
+    playlist_write_lock(playlist);
+    const int refs = albums_room(playlist);
+#ifdef HAVE_DIRCACHE
+    playlist->dcfrefs_handle = 0;
+#else
+    albums_room_handle = 0;
+#endif
+    playlist_write_unlock(playlist);
+    if (refs > 0)
+        core_free(refs);
+    int handle = core_alloc_ex(slots * sizeof(*playlist->indices), &ops);
+    playlist_write_lock(playlist);
+    /* tracks added as the lock was let go, as by an accessory */
+    if (handle > 0 && playlist->amount > slots)
+        handle = core_free(handle);
+    if (handle > 0)
+    {
+        memcpy(core_get_data(handle), playlist->indices,
+               playlist->amount * sizeof(*playlist->indices));
+        const int old = indices_handle;
+        indices_handle = handle;
+        playlist->indices = core_get_data(handle);
+        playlist->max_playlist_size = slots;
+        core_free(old);
+    }
+    playlist_write_unlock(playlist);
+    const int new_refs = refs_alloc(playlist->max_playlist_size);
+    playlist_write_lock(playlist);
+#ifdef HAVE_DIRCACHE
+    playlist->dcfrefs_handle = new_refs;
+#else
+    albums_room_handle = new_refs;
+#endif
+    dc_init_filerefs(playlist, 0, playlist->max_playlist_size);
+    playlist_write_unlock(playlist);
+    dc_thread_start(playlist, true);
+    return handle > 0;
 }
 
 /*
@@ -7187,9 +7346,6 @@ void playlist_start_paused(int start_index, unsigned long elapsed,
    its lock, which the audio thread takes at each track change. The lock is
    held only to lend the room, to make the playlist the mix and to take the
    room back. */
-
-/* the room's handle while it's lent */
-static int room_lent;
 
 void *playlist_room_lend(size_t *size)
 {

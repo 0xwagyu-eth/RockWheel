@@ -290,7 +290,9 @@ static bool kept_letters_back(void)
 }
 
 /* What matches, in the order of the database's files, which is the lists'
-   own: at most so many in each group, their names in the pool */
+   own: all of it counted, and of each group a window of so many at most,
+   their names in the group's part of the pool, read again from the names'
+   file, or the database's files, as a row past it shows (result_at()) */
 enum { GROUP_ARTISTS, GROUP_ALBUMS, GROUP_SONGS, GROUPS };
 static const int group_tag[GROUPS] = {
     tag_virt_canonicalartist, tag_album, tag_title
@@ -306,8 +308,21 @@ static struct result {
     uint32_t name;  /* in the pool */
     int32_t idx_id; /* the track of a song, an album's number */
 } results[ARTISTS_MAX + ALBUMS_MAX + SONGS_MAX];
-static int group_count[GROUPS];
-static bool group_full[GROUPS]; /* more than it holds matched */
+static int group_total[GROUPS]; /* all that matched */
+static int group_from[GROUPS];  /* the match the window begins at */
+static int group_count[GROUPS]; /* in the window */
+/* where every step'th match of a group is in the names' file, so that a
+   window is read again from the nearest before it; the step doubles as they
+   fill. None of results found without the file, or narrowed among those
+   found (search_within()): read again from the start then */
+#define MARKS 128
+static struct mark {
+    int32_t at;         /* the entry's place in the file */
+    int32_t e;          /* its number */
+    bool compilation;   /* album_run's after it */
+} marks[GROUPS][MARKS];
+static int mark_count[GROUPS], mark_step[GROUPS];
+static bool results_of_names; /* found through the names' file */
 /* the results are of a query with words, of the database as it was then,
    of the artists Group by Album Artist had found, and of the albums of a
    name apart or not, as Artist under Album had them */
@@ -322,9 +337,11 @@ static bool results_current(void)
            && results_album_artists == global_settings.album_artists;
 }
 
-#define POOL_SIZE 24576
+/* each group's part of it as many bytes a result as each other's */
+#define POOL_PER_RESULT 32
+#define POOL_SIZE ((ARTISTS_MAX + ALBUMS_MAX + SONGS_MAX) * POOL_PER_RESULT)
 static char pool[POOL_SIZE];
-static size_t pool_used;
+static size_t pool_used[GROUPS];
 
 /* the query's words, folded as names are */
 #define QUERY_WORDS 16
@@ -621,17 +638,27 @@ static bool bytes_match(const unsigned char *f, int n, uint8_t *next)
                        f, n, next);
 }
 
+/* into the group's window, after those in it: false if it's full */
 static bool add_result(int group, const char *name, int idx_id)
 {
-    size_t len = strlen(name) + 1;
-    if (group_count[group] >= group_max[group] || pool_used + len > POOL_SIZE)
+    const size_t len = strlen(name) + 1;
+    const size_t part = group_first[group] * POOL_PER_RESULT;
+    if (group_count[group] >= group_max[group]
+        || pool_used[group] + len > (size_t)group_max[group] * POOL_PER_RESULT)
         return false;
     struct result *r = &results[group_first[group] + group_count[group]++];
-    memcpy(pool + pool_used, name, len);
-    r->name = pool_used;
+    memcpy(pool + part + pool_used[group], name, len);
+    r->name = part + pool_used[group];
     r->idx_id = idx_id;
-    pool_used += len;
+    pool_used[group] += len;
     return true;
+}
+
+static void window_empty(int group, int from)
+{
+    group_from[group] = from;
+    group_count[group] = 0;
+    pool_used[group] = 0;
 }
 
 /* Where a name of the group of artists is found: as Artists lists the songs'
@@ -1001,28 +1028,36 @@ static void names_hold(void)
    is, which it was written with: as the search found them */
 static bool albums_known;
 
+/* the album found last, of the run of those of its name, and whether one of
+   them is a name's compilations' row, which all of that name's share */
+static struct {
+    bool found;
+    bool compilation;
+    char name[NAME_BYTES + 1];
+} album_run;
+
 /* An album of the name of the one found before it, which the names' file has
    next to it: of another album artist, a row of its own only as Albums has
    them apart (Artist under Album), and with the numbers that tell them apart;
    but for a name's compilations, one album there, its row the first of
-   theirs (album_years_compilation_first()) */
+   theirs (album_years_compilation_first()). One that isn't is found: the
+   run goes on with it */
 static bool same_album_name(const char *name, int32_t idx_id)
 {
-    const int n = group_count[GROUP_ALBUMS];
-    const struct result *found = &results[group_first[GROUP_ALBUMS]];
-    if (n <= 0 || strcmp(pool + found[n - 1].name, name))
-        return false;
-    if (!global_settings.album_artists || !albums_known)
-        return true;
-    const int compilations = idx_id >= 0 && idx_id < album_years_count()
-                             ? album_years_compilation_first(idx_id) : -1;
-    for (int i = n - 1; compilations >= 0 && i >= 0
-                        && !strcmp(pool + found[i].name, name); i--)
+    const bool apart = global_settings.album_artists && albums_known;
+    const bool compilation = apart && idx_id >= 0
+                             && idx_id < album_years_count()
+                             && album_years_compilation_first(idx_id) >= 0;
+    if (album_run.found && !strcmp(album_run.name, name))
     {
-        if (found[i].idx_id >= 0
-            && album_years_compilation_first(found[i].idx_id) == compilations)
+        if (!apart || (compilation && album_run.compilation))
             return true;
+        album_run.compilation |= compilation;
+        return false;
     }
+    album_run.found = true;
+    album_run.compilation = compilation;
+    strmemccpy(album_run.name, name, sizeof(album_run.name));
     return false;
 }
 
@@ -1082,75 +1117,185 @@ static int open_names(struct names_header *h)
     return fd;
 }
 
+/* The names' file read through an entry at a time, from its copy in memory
+   or from the disk in pieces, from its start or a place in it */
+struct names_reader {
+    int fd;                         /* -1 for the copy in memory */
+    const unsigned char *p, *end;
+    off_t chunk_at;                 /* the file's place of the piece read */
+    bool more;                      /* past the piece */
+    int e, count;                   /* the next entry's number, and all */
+};
+
+/* at its first entry: false if there's none of this database */
+static bool reader_open(struct names_reader *r, struct names_header *h)
+{
+    unsigned char *const chunk = names_buf + NAMES_CARRY;
+    r->fd = -1;
+    r->e = 0;
+    if (names_held())
+    {
+        /* all of it in memory, as read when Search opened */
+        memcpy(h, names_ram, sizeof(*h));
+        r->p = names_ram + sizeof(*h);
+        r->end = names_ram + names_ram_len;
+        r->more = false;
+    }
+    else
+    {
+        const int fd = open(NAMES_FILE, O_RDONLY);
+        if (fd < 0)
+            return false;
+        const ssize_t got = read(fd, chunk, NAMES_CHUNK);
+        if (got >= (ssize_t)sizeof(*h))
+            memcpy(h, chunk, sizeof(*h));
+        if (got < (ssize_t)sizeof(*h) || h->version != LETTERS_VERSION
+            || h->commit != tagcache_get_commitid() || h->count < 0)
+        {
+            close(fd);
+            return false;
+        }
+        r->fd = fd;
+        r->chunk_at = 0;
+        r->p = chunk + sizeof(*h);
+        r->end = chunk + got;
+        r->more = got == NAMES_CHUNK;
+    }
+    r->count = h->count;
+    names_commit = h->commit;
+    return true;
+}
+
+static void reader_close(struct names_reader *r)
+{
+    if (r->fd >= 0)
+        close(r->fd);
+    r->fd = -1;
+}
+
+/* at the entry at, the e'th: false if it can't be read */
+static bool reader_seek(struct names_reader *r, int32_t at, int e)
+{
+    unsigned char *const chunk = names_buf + NAMES_CARRY;
+    r->e = e;
+    if (r->fd < 0)
+    {
+        if (at < (int32_t)sizeof(struct names_header)
+            || (size_t)at >= names_ram_len)
+            return false;
+        r->p = names_ram + at;
+        return true;
+    }
+    /* from the sector it's in, as the pieces are read */
+    const off_t from = at & ~(off_t)511;
+    if (lseek(r->fd, from, SEEK_SET) != from)
+        return false;
+    const ssize_t got = read(r->fd, chunk, NAMES_CHUNK);
+    if (got <= at - from)
+        return false;
+    r->chunk_at = from;
+    r->p = chunk + (at - from);
+    r->end = chunk + got;
+    r->more = got == NAMES_CHUNK;
+    return true;
+}
+
+/* the next entry, its place in *at: NULL past the last or at one not as
+   written */
+static const unsigned char *reader_next(struct names_reader *r, int32_t *at)
+{
+    unsigned char *const chunk = names_buf + NAMES_CARRY;
+    if (r->e >= r->count)
+        return NULL;
+    if (r->end - r->p < ENTRY_MAX && r->more)
+    {
+        const int rest = r->end - r->p;
+        r->chunk_at += r->end - chunk;
+        memmove(chunk - rest, r->p, rest);
+        ssize_t got = read(r->fd, chunk, NAMES_CHUNK);
+        if (got < 0)
+            got = 0;
+        r->more = got == NAMES_CHUNK;
+        r->p = chunk - rest;
+        r->end = chunk + got;
+    }
+    const unsigned char *const entry = r->p;
+    if (r->end - entry < 7 || r->end - entry < 7 + entry[5])
+        return NULL;
+    const int name_len = entry[5], folded_len = entry[6 + name_len];
+    if (entry[0] >= GROUPS || r->end - entry < 7 + name_len + folded_len)
+        return NULL; /* not as written */
+    *at = r->fd < 0 ? entry - names_ram
+                    : (int32_t)(r->chunk_at + (entry - chunk));
+    r->p += 7 + name_len + folded_len;
+    r->e++;
+    return entry;
+}
+
+/* an entry's name into shown, its track or album into *idx_id */
+static void entry_name(const unsigned char *entry, char *shown, int32_t *idx_id)
+{
+    memcpy(idx_id, entry + 1, sizeof(*idx_id));
+    memcpy(shown, entry + 6, entry[5]);
+    shown[entry[5]] = '\0';
+}
+
+/* the entry's group if it matches the query, as it's in the list; -1 if not.
+   With next, the letters that may follow too */
+static int entry_matches(const unsigned char *entry, uint8_t *next,
+                         char *shown, int32_t *idx_id)
+{
+    const int g = entry[0], name_len = entry[5];
+    entry_name(entry, shown, idx_id);
+    if ((g == GROUP_ARTISTS && !artist_shown(*idx_id))
+        || !bytes_match(entry + 7 + name_len, entry[6 + name_len], next))
+        return -1;
+    if (g == GROUP_ALBUMS && same_album_name(shown, *idx_id))
+        return -1;
+    return g;
+}
+
+/* the n'th match of group g found at at, the e'th entry: marked, if it's at
+   a step */
+static void mark_put(int g, int n, int32_t at, int e)
+{
+    if (n % mark_step[g])
+        return;
+    if (mark_count[g] == MARKS)
+    {
+        for (int i = 0; i < MARKS / 2; i++)
+            marks[g][i] = marks[g][2 * i];
+        mark_count[g] = MARKS / 2;
+        mark_step[g] *= 2;
+        if (n % mark_step[g])
+            return;
+    }
+    marks[g][mark_count[g]++] = (struct mark){
+        at, e, g == GROUP_ALBUMS && album_run.compilation
+    };
+}
+
 /* Through the names' file, every name of it, as the letters that may follow
    are of all that match: false if there's none of this database. A press
    stops it, if it may be stopped, as *stopped says. */
 static bool search_names(bool stoppable, bool *stopped)
 {
     struct names_header h;
-    const unsigned char *p, *end;
-    ssize_t got;
-    bool more;
-    int fd = -1;
-    unsigned char *const chunk = names_buf + NAMES_CARRY;
-    if (names_held())
-    {
-        /* all of it in memory, as read when Search opened */
-        memcpy(&h, names_ram, sizeof(h));
-        p = names_ram + sizeof(h);
-        end = names_ram + names_ram_len;
-        more = false;
-    }
-    else
-    {
-        fd = open(NAMES_FILE, O_RDONLY);
-        if (fd < 0)
-            return false;
-        got = read(fd, chunk, NAMES_CHUNK);
-        if (got < (ssize_t)sizeof(h))
-        {
-            close(fd);
-            return false;
-        }
-        memcpy(&h, chunk, sizeof(h));
-        if (h.version != LETTERS_VERSION || h.commit != tagcache_get_commitid()
-            || h.count < 0)
-        {
-            close(fd);
-            return false;
-        }
-        p = chunk + sizeof(h);
-        end = chunk + got;
-        more = got == NAMES_CHUNK;
-    }
-    names_commit = h.commit;
+    struct names_reader r;
+    if (!reader_open(&r, &h))
+        return false;
     albums_known = names_albums_known(&h);
-    int e;
-    for (e = 0; e < h.count; e++)
+    album_run.found = false;
+    for (int g = 0; g < GROUPS; g++)
     {
-        if (end - p < ENTRY_MAX && more)
-        {
-            const int rest = end - p;
-            memmove(chunk - rest, p, rest);
-            got = read(fd, chunk, NAMES_CHUNK);
-            if (got < 0)
-                got = 0;
-            more = got == NAMES_CHUNK;
-            p = chunk - rest;
-            end = chunk + got;
-        }
-        if (end - p < 7 || end - p < 7 + p[5])
-            break;
-        const int g = p[0], name_len = p[5];
-        const unsigned char *const name = p + 6;
-        const int folded_len = name[name_len];
-        const unsigned char *const folded = name + name_len + 1;
-        if (g >= GROUPS || end - p < 7 + name_len + folded_len)
-            break; /* not as written */
-        const unsigned char *const entry = p;
-        p += 7 + name_len + folded_len;
-
-        if ((e & 255) == 255)
+        mark_count[g] = 0;
+        mark_step[g] = 1;
+    }
+    const unsigned char *entry;
+    int32_t at;
+    while ((entry = reader_next(&r, &at)))
+    {
+        if ((r.e & 255) == 0)
         {
             yield();
             if (stoppable && !button_queue_empty())
@@ -1159,22 +1304,156 @@ static bool search_names(bool stoppable, bool *stopped)
                 break;
             }
         }
-        int32_t idx_id;
-        memcpy(&idx_id, entry + 1, sizeof(idx_id));
-        if ((g == GROUP_ARTISTS && !artist_shown(idx_id))
-            || !bytes_match(folded, folded_len, next_letters) || group_full[g])
-            continue;
         char shown[NAME_BYTES + 1];
-        memcpy(shown, name, name_len);
-        shown[name_len] = '\0';
-        if (g == GROUP_ALBUMS && same_album_name(shown, idx_id))
+        int32_t idx_id;
+        const int g = entry_matches(entry, next_letters, shown, &idx_id);
+        if (g < 0)
             continue;
-        if (!add_result(g, shown, idx_id))
-            group_full[g] = true;
+        mark_put(g, group_total[g]++, at, r.e - 1);
+        add_result(g, shown, idx_id);
     }
-    if (fd >= 0)
-        close(fd);
+    reader_close(&r);
+    results_of_names = true;
     return true;
+}
+
+/* Each of g's matches from the from'th on to fn, which says whether to go
+   on, through the names' file: from the nearest mark before it, its run of
+   albums of a name as it was there. False if it can't be read */
+typedef bool match_fn(int n, const char *name, int32_t idx_id, void *data);
+
+static bool names_walk(int g, int from, match_fn *fn, void *data)
+{
+    struct names_header h;
+    struct names_reader r;
+    if (!reader_open(&r, &h))
+        return false;
+    /* the albums told apart as they were */
+    bool ok = h.commit == results_commit
+              && names_albums_known(&h) == albums_known, more = true;
+    char shown[NAME_BYTES + 1];
+    int32_t idx_id, at;
+    const unsigned char *entry = NULL;
+    int n = 0;
+    album_run.found = false;
+    const int k = mark_count[g] > 0 ? MIN(from / mark_step[g], mark_count[g] - 1)
+                                    : -1;
+    if (ok && k >= 0)
+    {
+        /* a match, its run of albums begun as the mark has it */
+        const struct mark *m = &marks[g][k];
+        ok = reader_seek(&r, m->at, m->e) && (entry = reader_next(&r, &at))
+             && entry[0] == g;
+        if (ok)
+        {
+            entry_name(entry, shown, &idx_id);
+            n = k * mark_step[g];
+            if (g == GROUP_ALBUMS)
+            {
+                album_run.found = true;
+                album_run.compilation = m->compilation;
+                strmemccpy(album_run.name, shown, sizeof(album_run.name));
+            }
+            more = n < from || fn(n, shown, idx_id, data);
+            n++;
+        }
+    }
+    /* the groups one after another in it */
+    while (ok && more && n < group_total[g] && (entry = reader_next(&r, &at))
+           && entry[0] <= g)
+    {
+        if ((r.e & 255) == 0)
+            yield();
+        if (entry[0] < g || entry_matches(entry, NULL, shown, &idx_id) != g)
+            continue;
+        more = n < from || fn(n, shown, idx_id, data);
+        n++;
+    }
+    reader_close(&r);
+    return ok;
+}
+
+/* as that, through the database's files, without the names' file: from the
+   group's start */
+static bool tags_walk(int g, int from, match_fn *fn, void *data)
+{
+    size_t room = 0;
+    void *albums = NULL;
+    if (g == GROUP_ARTISTS && !plugin_is_running())
+    {
+        names_let_go();
+        albums = plugin_get_buffer(&room);
+    }
+    if (albums)
+        artists_bits_measure();
+    const char *name;
+    int32_t idx_id;
+    int n = 0;
+    group_begin(g, albums, room);
+    while (n < group_total[g] && (name = group_next(&idx_id)))
+    {
+        if (!strcmp(name, UNTAGGED)
+            || (g == GROUP_ARTISTS && !artist_shown(idx_id))
+            || !matches(name, NULL))
+            continue;
+        if (g == GROUP_ALBUMS)
+            idx_id = -1;
+        if (n >= from && !fn(n, name, idx_id, data))
+            break;
+        n++;
+    }
+    group_finish();
+    return true;
+}
+
+static bool group_walk(int g, int from, match_fn *fn, void *data)
+{
+    return results_of_names ? names_walk(g, from, fn, data)
+                            : tags_walk(g, from, fn, data);
+}
+
+/* into the window being read, while it has room */
+static bool window_add(int n, const char *name, int32_t idx_id, void *data)
+{
+    (void)n;
+    return add_result((intptr_t)data, name, idx_id);
+}
+
+/* The i'th of a group's results: read again with those around it, more of
+   them after it, if it isn't in the window; from it, if the names before it
+   fill the window's pool. NULL if it can't be, as of a database or settings
+   other than the results are of */
+static const struct result *result_at(int g, int i)
+{
+    if (g < 0 || i < 0 || i >= group_total[g])
+        return NULL;
+    if (i < group_from[g] || i >= group_from[g] + group_count[g])
+    {
+        if (!results_current())
+            return NULL;
+        int from = MAX(i - group_max[g] / 4, 0);
+        for (;;)
+        {
+            window_empty(g, from);
+            if (!group_walk(g, from, window_add, (void *)(intptr_t)g))
+            {
+                window_empty(g, 0);
+                return NULL;
+            }
+            if (i < from + group_count[g])
+                break;
+            if (from == i)
+                return NULL;
+            from = i;
+        }
+    }
+    return &results[group_first[g] + i - group_from[g]];
+}
+
+/* its name, or "" */
+static const char *result_name(const struct result *r)
+{
+    return r ? pool + r->name : "";
 }
 
 /* through the database: its files of artists, albums and titles, as the names'
@@ -1182,12 +1461,13 @@ static bool search_names(bool stoppable, bool *stopped)
    false says so: what it found by then is kept, as not all */
 static bool search_all(bool stoppable)
 {
-    pool_used = 0;
     for (int g = 0; g < GROUPS; g++)
     {
-        group_count[g] = 0;
-        group_full[g] = false;
+        window_empty(g, 0);
+        group_total[g] = 0;
+        mark_count[g] = 0;
     }
+    results_of_names = false;
     have_results = query_words > 0;
     results_commit = tagcache_get_commitid();
     results_grouping = global_settings.artists_by_album_artist;
@@ -1201,11 +1481,10 @@ static bool search_all(bool stoppable)
         next_known = word_starts_known;
         return true;
     }
-    bool stopped = false, all_found;
+    bool stopped = false;
     cpu_boost(true);
-    if (search_names(stoppable, &stopped))
-        all_found = !stopped; /* every name looked at, past full groups too */
-    else
+    /* every name looked at, past full windows too */
+    if (!search_names(stoppable, &stopped))
     {
         /* the albums' artists in the plugins' buffer, which the names' file
            isn't in */
@@ -1242,25 +1521,16 @@ static bool search_all(bool stoppable)
                 /* an album by its name alone, without the names' file */
                 if (g == GROUP_ALBUMS)
                     idx_id = -1;
-                if (!add_result(g, name, idx_id))
-                {
-                    group_full[g] = true;
-                    break;
-                }
+                group_total[g]++;
+                add_result(g, name, idx_id);
             }
             group_finish();
         }
-        /* The letters that may follow are of all the names that match, and
-           so known only when they all are found: going on past a full group
-           for them, folding each name, made each search four times as long */
-        all_found = !stopped;
-        for (int g = 0; g < GROUPS; g++)
-            all_found = all_found && !group_full[g];
     }
     cpu_boost(false);
     if (stopped)
         have_results = false;
-    next_known = all_found;
+    next_known = !stopped;
     if (next_known)
         keep_letters();
     return !stopped;
@@ -1279,7 +1549,9 @@ static void search_within(void)
             if (matches(pool + r[i].name, next_letters))
                 r[kept++] = r[i];
         }
-        group_count[g] = kept;
+        group_count[g] = group_total[g] = kept;
+        /* those of this query read again from the start */
+        mark_count[g] = 0;
     }
     next_known = true;
     keep_letters();
@@ -1293,7 +1565,8 @@ static bool narrows(const char *before)
                     && !strncmp(query, before, strlen(before))
                     && results_current();
     for (int g = 0; g < GROUPS; g++)
-        narrower = narrower && !group_full[g];
+        narrower = narrower && group_from[g] == 0
+                   && group_count[g] == group_total[g];
     return narrower;
 }
 
@@ -1314,14 +1587,14 @@ static bool search(const char *before, bool stoppable)
 
 static bool previewed(int g)
 {
-    return g != GROUP_SONGS && group_count[g] > PREVIEW;
+    return g != GROUP_SONGS && group_total[g] > PREVIEW;
 }
 
 static int group_rows(int g)
 {
-    if (group_count[g] == 0)
+    if (group_total[g] == 0)
         return 0;
-    return 1 + (previewed(g) ? PREVIEW + 1 : group_count[g]);
+    return 1 + (previewed(g) ? PREVIEW + 1 : group_total[g]);
 }
 
 static int row_count(void)
@@ -1365,15 +1638,14 @@ static const char *row_name(int row, void *data, char *buf, size_t size)
         return str(group_lang[g]);
     if (see_all(g, index))
     {
-        /* how many, unless more were found than are kept */
-        if (group_full[g])
-            return str(LANG_SEARCH_SEE_ALL);
-        snprintf(buf, size, "%s\t%d", str(LANG_SEARCH_SEE_ALL), group_count[g]);
+        snprintf(buf, size, "%s\t%d", str(LANG_SEARCH_SEE_ALL), group_total[g]);
         return buf;
     }
-    if (g == GROUP_ALBUMS)
-        return album_row_name(&results[group_first[g] + index], buf, size);
-    return pool + results[group_first[g] + index].name;
+    const struct result *r = result_at(g, index);
+    if (r && g == GROUP_ALBUMS)
+        return album_row_name(r, buf, size);
+    strmemccpy(buf, result_name(r), size);
+    return buf;
 }
 
 static bool row_is_group(int row, void *data)
@@ -1389,8 +1661,9 @@ static bool row_is_explicit(int row, void *data)
     (void)data;
     int index;
     const int g = row_group(row, &index);
-    return g == GROUP_SONGS && index >= 0 && !see_all(g, index)
-           && tagcache_track_explicit(results[group_first[g] + index].idx_id);
+    const struct result *r = g == GROUP_SONGS && index >= 0
+                             && !see_all(g, index) ? result_at(g, index) : NULL;
+    return r && tagcache_track_explicit(r->idx_id);
 }
 
 static bool row_has_children(int row, void *data)
@@ -2764,25 +3037,42 @@ static void letters_back(void)
 
 /* the songs found, from that one on, if the list of all songs made at the
    import isn't there */
+struct found_play {
+    struct tagcache_search *tcs;
+    int index, start, count;
+};
+
+/* a song found into the playlist, while it has room */
+static bool found_add(int n, const char *name, int32_t idx_id, void *data)
+{
+    (void)name;
+    struct found_play *f = data;
+    char path[MAX_PATH];
+    if (n == f->index)
+        f->start = f->count;
+    if (tagcache_retrieve(f->tcs, idx_id, tag_filename, path, sizeof(path))
+        && playlist_insert_track(NULL, path, PLAYLIST_INSERT_LAST,
+                                 false, false) >= 0)
+        f->count++;
+    return playlist_amount() < playlist_get_current()->max_playlist_size;
+}
+
+/* The songs found played, from the one at index; of more than the playlist
+   holds, as many around it */
 static bool play_found(struct tagcache_search *tcs, int index)
 {
-    char path[MAX_PATH];
-    const struct result *songs = &results[group_first[GROUP_SONGS]];
-    int start = 0, count = 0;
+    struct found_play f = { tcs, index, 0, 0 };
     if (audio_status() & AUDIO_STATUS_PLAY)
         audio_stop();
     if (playlist_create(NULL, NULL) < 0)
         return false;
-    for (int i = 0; i < group_count[GROUP_SONGS]; i++)
-    {
-        if (i == index)
-            start = count;
-        if (tagcache_retrieve(tcs, songs[i].idx_id, tag_filename, path, sizeof(path))
-            && playlist_insert_track(NULL, path, PLAYLIST_INSERT_LAST,
-                                     false, false) >= 0)
-            count++;
-    }
-    if (count == 0)
+    const int room = playlist_get_current()->max_playlist_size;
+    const int total = group_total[GROUP_SONGS];
+    const int from = total > room ? MIN(MAX(index - room / 2, 0), total - room)
+                                  : 0;
+    group_walk(GROUP_SONGS, from, found_add, &f);
+    int start = f.start;
+    if (f.count == 0)
         return false;
     playlist_sync(NULL);
     if (global_settings.playlist_shuffle)
@@ -2800,7 +3090,10 @@ static bool play_song(int index)
 {
     char path[MAX_PATH];
     struct tagcache_search tcs;
-    const int idx_id = results[group_first[GROUP_SONGS] + index].idx_id;
+    const struct result *r = result_at(GROUP_SONGS, index);
+    if (!r)
+        return false;
+    const int idx_id = r->idx_id;
     if (!tagcache_search(&tcs, tag_filename))
         return false;
     bool ok = tagcache_retrieve(&tcs, idx_id, tag_filename, path, sizeof(path))
@@ -2829,7 +3122,12 @@ static int open_result(int g, int index)
         transition_cancel();
         return 0;
     }
-    const struct result *r = &results[group_first[g] + index];
+    const struct result *r = result_at(g, index);
+    if (!r)
+    {
+        transition_cancel();
+        return 0;
+    }
     /* an album by its album artist too, as Albums has the albums of a name
        apart */
     const int no = g == GROUP_ALBUMS && global_settings.album_artists ?
@@ -2859,7 +3157,9 @@ static int play_result(int g, int index)
 {
     if (g == GROUP_SONGS)
         return open_result(g, index);
-    const struct result *r = &results[group_first[g] + index];
+    const struct result *r = result_at(g, index);
+    if (!r)
+        return 0;
     const int no = g == GROUP_ALBUMS && global_settings.album_artists ?
                    album_of(r) : -1;
     transition_begin(TRANSITION_FORWARD);
@@ -2876,8 +3176,8 @@ static int song_menu(int index)
 {
     char path[MAX_PATH];
     struct tagcache_search tcs;
-    const struct result *r = &results[group_first[GROUP_SONGS] + index];
-    if (!tagcache_search(&tcs, tag_filename))
+    const struct result *r = result_at(GROUP_SONGS, index);
+    if (!r || !tagcache_search(&tcs, tag_filename))
         return 0;
     const bool found = tagcache_retrieve(&tcs, r->idx_id, tag_filename,
                                          path, sizeof(path));
@@ -2899,9 +3199,8 @@ static int song_menu(int index)
 
 static const char *group_row_name(int row, void *data, char *buf, size_t size)
 {
-    (void)buf;
-    (void)size;
-    return pool + results[group_first[(intptr_t)data] + row].name;
+    strmemccpy(buf, result_name(result_at((intptr_t)data, row)), size);
+    return buf;
 }
 
 static bool group_row_has_children(int row, void *data)
@@ -2915,7 +3214,8 @@ static bool group_row_has_children(int row, void *data)
 static const char *album_row_subline(int row, void *data, char *buf, size_t size)
 {
     (void)data;
-    const int no = album_of(&results[group_first[GROUP_ALBUMS] + row]);
+    const struct result *r = result_at(GROUP_ALBUMS, row);
+    const int no = r ? album_of(r) : -1;
     if (no < 0)
         return NULL;
     const bool apart = global_settings.album_artists;
@@ -2927,8 +3227,8 @@ static const char *album_row_subline(int row, void *data, char *buf, size_t size
 static int album_row_cover(int row, void *data, const fb_data **pixels)
 {
     (void)data;
-    return list_covers_get(album_of(&results[group_first[GROUP_ALBUMS] + row]),
-                           pixels);
+    const struct result *r = result_at(GROUP_ALBUMS, row);
+    return list_covers_get(r ? album_of(r) : -1, pixels);
 }
 
 static void album_rows_before_draw(struct gui_synclist *list)
@@ -2942,7 +3242,7 @@ static void album_rows_before_draw(struct gui_synclist *list)
    files, which a Sort field would have put elsewhere */
 static const char *group_row_initial(int row, void *data, char *buf, size_t size)
 {
-    const char *name = pool + results[group_first[(intptr_t)data] + row].name;
+    const char *name = result_name(result_at((intptr_t)data, row));
     const ucschar_t letter = sortkey_initial(sortkey_start(name, true));
     if (size < 5)
         return NULL;
@@ -2974,7 +3274,7 @@ static int show_group(int g)
         list_covers_opened();
     }
     gui_synclist_set_initial_callback(&list, group_row_initial);
-    gui_synclist_set_nb_items(&list, group_count[g]);
+    gui_synclist_set_nb_items(&list, group_total[g]);
     gui_synclist_select_item(&list, 0);
     bool redraw = true;
     while (ret == 0)
@@ -3169,7 +3469,8 @@ int music_search_screen(void *param)
                 && !(get_action_statuscode(NULL) & ACTION_REMOTE)
                 && result_plays(play_group, play_index)
                 && !(play_group == GROUP_SONGS
-                     && results[group_first[GROUP_SONGS] + play_index].idx_id + 1
+                     && result_at(GROUP_SONGS, play_index)
+                     && result_at(GROUP_SONGS, play_index)->idx_id + 1
                         == gui_synclist_song_playing());
             if (play)
                 action = ACTION_STD_OK;

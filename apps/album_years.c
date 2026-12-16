@@ -697,6 +697,30 @@ static bool load(void)
     return true;
 }
 
+int album_years_saved_count(int32_t *entries)
+{
+    const int fd = open(YEARS_FILE, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    struct years_head h;
+    const bool ok = read(fd, &h, sizeof(h)) == sizeof(h)
+                    && h.magic == YEARS_MAGIC && h.version == YEARS_VERSION
+                    && h.key.entries > 0
+                    && h.count <= (uint32_t)h.key.entries;
+    close(fd);
+    if (!ok)
+        return -1;
+    *entries = h.key.entries;
+    return h.count;
+}
+
+size_t album_years_bytes(void)
+{
+    return handle > 0 ? count * sizeof(struct album)
+                        + ROW_PLACES * sizeof(struct row)
+                        + (by_artist ? count * sizeof(uint16_t) : 0) : 0;
+}
+
 bool album_years_load(void)
 {
     cpu_boost(true);
@@ -1097,6 +1121,15 @@ int album_years_compilation_first(int no) { (void)no; return -1; }
 bool album_years_compilation_shared(int no) { (void)no; return false; }
 uint32_t album_years_compilations_hash(void) { return 0; }
 int album_years_count(void) { return 0; }
+int album_years_saved_count(int32_t *entries)
+{
+    (void)entries;
+    return -1;
+}
+size_t album_years_bytes(void)
+{
+    return 0;
+}
 uint32_t album_years_hash(void) { return 0; }
 int album_years_artist_place(int no) { (void)no; return -1; }
 int album_years_recent_count(void) { return 0; }

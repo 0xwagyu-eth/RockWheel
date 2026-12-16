@@ -175,6 +175,12 @@ void artist_rows_free(void)
     count[0] = count[1] = 0;
 }
 
+size_t artist_rows_bytes(void)
+{
+    return handle > 0
+           ? (size_t)(count[0] + count[1]) * sizeof(struct file_entry) : 0;
+}
+
 bool artist_rows_load(void)
 {
     artist_rows_free();
@@ -528,5 +534,6 @@ void artist_rows_forget(void) {}
 bool artist_rows_load(void) { return false; }
 void artist_rows_free(void) {}
 bool artist_rows_loaded(void) { return false; }
+size_t artist_rows_bytes(void) { return 0; }
 
 #endif

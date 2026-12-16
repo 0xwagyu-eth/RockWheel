@@ -455,12 +455,25 @@ void tagcache_update_numeric(int idx_id, int tag, long data);
    many as there were, for what goes by them to know it's out of date */
 long tagcache_runtime_generation(bool ratings);
 int tagcache_entry_count(void);
-/* At boot, after tagcache_init(): the playlist's entries, and the lists'
-   rows and names' room, for the library, each at least its setting's, of
-   entry_bytes each (the plan and its costs at tagcache_playlist_room()) */
+/* At boot, after tagcache_init(): the playlist's slots, and the lists' rows
+   and names' room, their settings', of entry_bytes a slot or a row (the
+   library's memory plan at tagcache_rooms_plan()) */
 int tagcache_playlist_room(int setting, size_t entry_bytes);
 void tagcache_lists_room(int setting, size_t entry_bytes, int *rows,
                          int *names_size);
+struct library_rooms {
+    int playlist;   /* slots */
+    int list_rows;
+    int list_names; /* bytes */
+};
+/* The rooms for the library as it is, with no music playing nor its buffer
+   held: held, the bytes the rooms take now, which they give back */
+void tagcache_rooms_plan(size_t held, struct library_rooms *plan);
+/* the bytes the rooms hold, as made after a plan, which is then done */
+void tagcache_rooms_made(size_t playlist, size_t lists);
+/* the database, its place in memory or the rooms' settings changed since
+   the rooms were planned, and no import runs */
+bool tagcache_rooms_due(void);
 bool tagcache_finds_entries(void);
 long tagcache_find_entry(const char *filename);
 /* tagcache_find_entry() of a path by its itunesdb_path_hash() alone, the

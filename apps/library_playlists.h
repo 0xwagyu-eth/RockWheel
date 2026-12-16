@@ -26,8 +26,8 @@
 
 /* The playlists of the library, those the import writes, as Songs is: an
    index of each one's songs, by their entries in the database, made at
-   Updating Library, their titles from memory as the list opens, no line of
-   the file read as it scrolls. In iTunesDB's order, as the program that
+   Updating Library, their titles from the database as their rows show, no
+   line of the file read as it scrolls. In iTunesDB's order, as the program that
    synced them wrote it, whatever column the Mac shows them by: that column
    only places the songs a live smart one gains on the iPod (lp_merge()).
    The file, which plays, is in the same order. */
@@ -36,8 +36,10 @@
 #define LP_INDEX_DIR ROCKBOX_DIR "/playlist_index"
 
 #define LP_NO_LINE 0xffffffffu
-/* songs in one, as many as the Songs of a full iPod */
-#define LP_MAX     32000
+/* songs in one, as many as the supported library's: the index of one fits
+   the 2 MB plugin buffer, 8 B a song, with the room the pass, the screen
+   and a smart one's writing keep beside it */
+#define LP_MAX     150000
 
 struct lp_song {
     uint32_t idx;   /* its entry in the database */
@@ -183,6 +185,12 @@ int lp_insert_playlist(const char *file, int position, bool queue,
    as go_on says; progress, if not NULL, by the playlists gone through of
    those its folders have */
 void lp_index_all(void (*progress)(int done, int total), bool (*go_on)(void));
+/* that pass owed, the database in memory: none ended for the database as it
+   is since the boot, as when USB held during Updating Library skipped it or
+   the database came into memory after it; and whether it has work, the
+   catalogue's folder walked for its mark */
+bool lp_index_owed(void);
+bool lp_index_stale(void);
 /* At boot, before anything reads or moves them: the playlists in the
    catalogue's folder as a cut left them (fw_recover()), only if a reading of
    its folders finds something left */

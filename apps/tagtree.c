@@ -5035,16 +5035,21 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
 
     /* Podcasts by Newest Episode, from the shows' sums, in memory */
     const bool shows_newest = shows_sorted && shows_by_newest();
-    /* A long list stays in the database's order, as sorted already: 13000 names
-       took seconds, and this is the order it always had in chunks */
-    if ((sort || shows_newest) && !by_date
-        && current_entry_count <= TAGTREE_SORT_MAX)
+    /* by place, as the database has them; a format's names by what they
+       show, as they did, files' by their names; songs without their places
+       by Music's rules */
+    sort_by_place = !formatted && !is_basename && TAGCACHE_IS_SORTED(tag)
+                    && (tag != tag_title || song_places_known());
+    /* Rows compared by their places, numbers, sort at any length, as a
+       genre's thousands of artists, which the search finds in the order of
+       their songs; by their names, which took seconds for 13000, only up to
+       TAGTREE_SORT_MAX, a longer list left in the order they were found */
+    const bool by_names = !sort_by_place
+        || c->currtable == TABLE_ALLSUBENTRIES_SORTED_BY_ALBUMS;
+    const bool sorted = (sort || shows_newest) && !by_date
+        && (!by_names || current_entry_count <= TAGTREE_SORT_MAX);
+    if (sorted)
     {
-        /* by place, as the database has them; a format's names by what they
-           show, as they did, files' by their names; songs without their
-           places by Music's rules */
-        sort_by_place = !formatted && !is_basename && TAGCACHE_IS_SORTED(tag)
-                        && (tag != tag_title || song_places_known());
         sort_places_inverse = sort_inverse;
         sort_places_tag = tag;
         if (!formatted && !is_basename && TAGCACHE_IS_SORTED(tag))
@@ -5085,7 +5090,7 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     if (!formatted && !is_basename && !sort_inverse && !entries_of_stats
         && !with_album && !by_date && TAGCACHE_IS_SORTED(tag))
     {
-        if (sort && current_entry_count <= TAGTREE_SORT_MAX)
+        if (sort && sorted)
             entries_initials = sort_by_place ? INITIALS_BY_PLACE : INITIALS_BY_NAME;
         else if (level == 0 && !csi->clause_count[0])
             entries_initials = tag != tag_title || song_places_known() ?
@@ -6854,6 +6859,14 @@ void tagtree_albums_reordered(void)
     }
 }
 
+void tagtree_lists_room_changed(void)
+{
+    kept_hash = 0;
+    /* a row asked for reads its part again (tagtree_get_entry()) */
+    current_offset = 0;
+    current_entry_count = 0;
+}
+
 /* Group by Album Artist switched: a row chosen in the artists of Artists or
    Genres, which the lists below it were made of, isn't one of the new ones. A
    place there or below goes back to that list, at its first row, and the rows
@@ -7179,6 +7192,22 @@ static bool* fill_random_playlist_indexes(bool *bool_array, size_t arr_sz,
     return bool_array;
 }
 
+/* the track at keep among those taken, in the place of one of the others */
+static void selection_keep(bool *taken, int count, int keep)
+{
+    if (keep < 0 || keep >= count || taken[keep])
+        return;
+    for (int i = rand() % count, n = 0; n < count; n++, i = (i + 1) % count)
+    {
+        if (taken[i])
+        {
+            taken[i] = false;
+            taken[keep] = true;
+            return;
+        }
+    }
+}
+
 /* Writes a playlist file a large block at a time, through the plugin
    buffer; one write() a song takes long on the iPod. A new file is written
    whole (file_write.c), each write() as before: a playlist of the user's,
@@ -7337,9 +7366,9 @@ static bool playlist_writer_close(struct playlist_writer *w)
     return ok;
 }
 
-/* A play of more songs than the playlist holds, which the boot set by the
-   library then (tagcache_playlist_room()): said once a start, as a library
-   grown since has it at each play until the next. playing_all: the songs
+/* A play of more songs than the playlist holds, which Updating Library set
+   by the library and memory (tagcache_rooms_plan()): said once a start, as
+   one short of memory has it at each play. playing_all: the songs
    insert_all_playlist() inserts are a play of them all, not an insertion */
 static bool playing_all;
 static void say_songs_cut(int taken, int songs)
@@ -7351,9 +7380,12 @@ static void say_songs_cut(int taken, int songs)
     splashf(HZ * 2, str(LANG_PLAYING_SONGS_OF), taken, songs);
 }
 
+/* keep: NULL, or the songs' row whose song is among those taken when they
+   are more than the playlist holds, given back as its place in the songs
+   inserted, -1 if it isn't there */
 static bool insert_all_playlist(struct tree_context *c,
                                 const char* playlist, bool new_playlist,
-                                int position, bool queue)
+                                int position, bool queue, int *keep)
 {
     struct tagcache_search tcs;
     int n;
@@ -7364,6 +7396,10 @@ static bool insert_all_playlist(struct tree_context *c,
     char buf[MAX_PATH];
     struct playlist_insert_context context;
     struct playlist_writer writer = { .fd = -1 };
+    const int keep_row = keep ? *keep : -1;
+    int inserted = 0;
+    if (keep)
+        *keep = -1;
 
     cpu_boost(true);
 
@@ -7424,6 +7460,8 @@ static bool insert_all_playlist(struct tree_context *c,
             bool *buffer = (bool *) plugin_get_buffer(&bufsize);
             rand_bool_array = fill_random_playlist_indexes(buffer, bufsize,
                                                            n, slots_remaining);
+            if (rand_bool_array)
+                selection_keep(rand_bool_array, n, keep_row);
 
             /* a play of them all says how many: an insertion as before */
             if (playing_all)
@@ -7471,22 +7509,27 @@ static bool insert_all_playlist(struct tree_context *c,
                         if (!rand_bool_array[i])
                             continue;
                     }
-                    else
+                    else if (i != keep_row)
                     {
-                        /* Generate random value between 0 and remaining_tracks - 1 */
-                        int selrange = RAND_MAX / remaining_tracks; /* Improve distribution */
+                        /* the song kept ahead has its slot: the others are
+                           drawn for the rest */
+                        const int ahead = keep_row > i;
+                        const int tracks = remaining_tracks - ahead;
+                        const int slots = slots_remaining - ahead;
+                        /* Generate random value between 0 and tracks - 1 */
+                        int selrange = RAND_MAX / tracks; /* Improve distribution */
                         int random;
 
                         for (int r = 0; r < 0x0FFF; r++) /* limit loops */
                         {
                             random = rand() / selrange;
-                            if (random < remaining_tracks)
+                            if (random < tracks)
                                 break;
                             else
                                 random = 0;
                         }
-                        /* Skip the track if random >= slots_remaining */
-                        if (random >= slots_remaining)
+                        /* Skip the track if random >= slots */
+                        if (random >= slots)
                             continue;
                     }
                 }
@@ -7522,6 +7565,9 @@ static bool insert_all_playlist(struct tree_context *c,
                 exit_loop_now = true;
                 break;
             }
+            if (i == keep_row && keep)
+                *keep = inserted;
+            inserted++;
         }
         else if (!playlist_writer_add(&writer, buf))
         {
@@ -7639,10 +7685,11 @@ static int cmp_gather_key(const void *p1, const void *p2)
    and only the songs found till then. The lists' buffers are held still by
    the caller, as long as it reads the keys. Through the caller's search and
    buffer of TAGCACHE_BUFSZ, finished before it returns: one set on the stack
-   for this and what the caller searches after it. */
+   for this and what the caller searches after it. names_free: the caller
+   writes no names, and the keys may be in the names' room. */
 static int gather_songs(struct tree_context *c, int extra, int32_t row_seek,
                         int32_t row_artist, bool *left, struct gather_key **keys,
-                        struct tagcache_search *tcs, char *buf)
+                        struct tagcache_search *tcs, char *buf, bool names_free)
 {
     if (!tagcache_search(tcs, tag_title))
         return -1;
@@ -7683,6 +7730,16 @@ static int gather_songs(struct tree_context *c, int extra, int32_t row_seek,
         .group_tag = next == tag_artist || next == tag_albumartist
                      || next == tag_virt_canonicalartist ? next : -1,
     };
+    /* or in the names' room, apart from the rows: as many as there are
+       rows, a genre's more than half of them */
+    const int names_keys = MIN(c->cache.name_buffer_size
+                               / (int)sizeof(struct gather_key),
+                               c->cache.max_entries);
+    if (names_free && names_keys > g.room)
+    {
+        g.keys = core_get_data(c->cache.name_buffer_handle);
+        g.room = names_keys;
+    }
     album_years_rows_begin();
     tagcache_search_set_match(tcs, gather_match, &g);
     int n = 0;
@@ -7742,7 +7799,7 @@ static int NO_INLINE gather_row_songs(int extra, const struct tagentry *row,
     struct tagcache_search tcs;
     char buf[TAGCACHE_BUFSZ];
     return gather_songs(tc, extra, row->extraseek, row_artist(row), NULL, keys,
-                        &tcs, buf);
+                        &tcs, buf, true);
 }
 
 /* Those songs the list, until reset_tc_to_prev(): the list the row opens if
@@ -7951,7 +8008,7 @@ static int make_all_songs(struct tree_context *c, int extra, bool init)
     char buf[TAGCACHE_BUFSZ];
     const int n = gather_songs(c, extra, csi->result_seek[extra],
                                csi->result_artist[extra], init ? &left : NULL,
-                               &keys, &tcs, buf);
+                               &keys, &tcs, buf, false);
     if (n < 0 || !tagcache_search(&tcs, tag_title))
     {
         tree_unlock_cache(c);
@@ -8122,7 +8179,8 @@ static bool tagtree_insert_selection(int position, bool queue,
     {
         if (tc->filesindir <= 0)
             splash(HZ, ID2P(LANG_END_PLAYLIST));
-        else if (!insert_all_playlist(tc, playlist, new_playlist, position, queue))
+        else if (!insert_all_playlist(tc, playlist, new_playlist, position, queue,
+                                      NULL))
             splash(HZ*2, ID2P(LANG_FAILED));
     }
 
@@ -8719,7 +8777,8 @@ static int tagtree_load_list(struct tree_context *c, int *start_index)
     int slot = tagtree_free_slot(tagtree_list_is_all_songs()
                                  ? TAGTREE_SLOT_SONGS : 0, file, sizeof(file));
     const char *name = tagtree_playlist_names[slot];
-    if (!insert_all_playlist(c, file, true, PLAYLIST_INSERT_LAST, false))
+    if (!insert_all_playlist(c, file, true, PLAYLIST_INSERT_LAST, false,
+                             NULL))
         return -2;
 
     tagtree_save_list_index(c, slot, id);
@@ -9290,7 +9349,8 @@ void tagtree_prepare_songs(void)
             char file[MAX_PATH];
             int slot = tagtree_free_slot(TAGTREE_SLOT_SONGS, file, sizeof(file));
             c->filesindir = c->dirlength = count;
-            if (insert_all_playlist(c, file, true, PLAYLIST_INSERT_LAST, false))
+            if (insert_all_playlist(c, file, true, PLAYLIST_INSERT_LAST, false,
+                                    NULL))
                 tagtree_save_list_index(c, slot, id);
         }
         /* and Songs opens with it at once */
@@ -9398,22 +9458,23 @@ static int tagtree_play_folder(struct tree_context* c)
     }
     else
     {
+        /* the song chosen among those taken, if not all are, and its place */
+        int keep = start_index;
         playing_all = true;
         const bool inserted = insert_all_playlist(c, NULL, false,
-                                                  PLAYLIST_INSERT_LAST, false);
+                                                  PLAYLIST_INSERT_LAST, false,
+                                                  &keep);
         playing_all = false;
         if (!inserted)
             return -2;
-    }
-
-    bool has_playlist_been_randomized = n > playlist_get_current()->max_playlist_size;
-    if (has_playlist_been_randomized)
-    {
-        /* We need to recalculate the start index based on a percentage to put the user
-        around its desired start position and avoid out of bounds */
-
-        int percentage_start_index = 100 * start_index / n;
-        start_index = percentage_start_index * playlist_get_current()->amount / 100;
+        if (keep >= 0)
+            start_index = keep;
+        else if (n > playlist_get_current()->max_playlist_size)
+        {
+            /* not read: near it in the songs taken */
+            int percentage_start_index = 100 * start_index / n;
+            start_index = percentage_start_index * playlist_get_current()->amount / 100;
+        }
     }
 
     /* an album's own list of its songs is an album played as one, which

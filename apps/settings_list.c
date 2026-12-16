@@ -1953,8 +1953,8 @@ const struct settings_list settings[] = {
 #endif
                   "max files in playlist", UNIT_INT, 1000,
 #if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)
-                  /* by hand as far as a library raises it at boot, where
-                     the setting is the least (tagcache_playlist_room()) */
+                  /* by hand; a library's room goes past it, the setting
+                     its least while memory allows (tagcache_rooms_plan()) */
                   65000,
 #else
                   32000,

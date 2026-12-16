@@ -693,6 +693,14 @@ void itunesdb_scan_forget(void);
 /* the images outside Finder's folder changed since the covers were made, by
    the check after USB: they're to be looked at again */
 bool itunesdb_covers_images_changed(void);
+/* the songs, those of them with a cover or a reason, which the songs'
+   table in memory has, and their distinct pictures, as the last whole
+   making left them (/.rockbox/covers_songs.dat); false without */
+bool itunesdb_covers_counts(uint32_t *songs, uint32_t *shown,
+                            uint32_t *pictures);
+/* the memory of the covers' tables of albums, songs and pictures, and of the
+   Photo's pane's songs, as they are now */
+size_t itunesdb_covers_bytes(void);
 /* room for a cover more, the next import's kept; else the message (misc.h) */
 bool itunesdb_covers_room(void);
 /* 1 made, 0 not, as with no place left: none, made again by a making that
