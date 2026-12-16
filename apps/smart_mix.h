@@ -79,15 +79,12 @@ void smart_mix_resume(void);
    (auto_listed()), which the screen counts again as it makes them. The
    own ones' pages among them, if they're of the library and of the file of
    the iPod's own as they are, each chosen by its conditions in the same
-   room, which holds the songs they meet (smart_choose_masks()): on an iPod
-   Video about 950 to 1,250 at the default Max Playlist Size of 10000, the
-   fewer the larger the library, up to 9,000 songs; for a larger library the
-   room grows with it (tagcache_playlist_room()), to about 2,850 for 14,000
-   songs; about 9,900 at 32000. One that meets more is passed over as one
-   that makes no mix. One that makes no mix, as a kind of plays' may have no
-   songs by the plays as they are now, is passed over for another of the
-   rest, as many times as there are rows at most. False if there was none to
-   start, or none could be made */
+   room (smart_choose_masks()), which takes two bits a database entry. One
+   that chooses more songs than a playlist has (LP_MAX) is passed over as
+   one that makes no mix. One that makes no mix, as a kind of plays' may
+   have no songs by the plays as they are now, is passed over for another of
+   the rest, as many times as there are rows at most. False if there was
+   none to start, or none could be made */
 bool smart_mix_random(void);
 
 /* Updating Library's (root_menu.c): the table isn't of the library as it

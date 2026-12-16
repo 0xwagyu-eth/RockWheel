@@ -25,6 +25,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
+#include "file.h"
 #include "genres.h"
 #include "history_cache.h"
 
@@ -69,6 +71,7 @@ static inline void hb_put64(uint8_t *p, uint64_t v)
    grows at the bottom */
 void *hb_take(size_t size);
 size_t hb_mark(void);
+size_t hb_free(void);            /* what a take could have */
 void hb_release(size_t mark);
 void *hb_take_top(size_t size);
 size_t hb_top_mark(void);
@@ -84,6 +87,39 @@ bool hb_write_file(const char *name, const void *data, size_t size);
 /* a cache's common head, its crc of the rest */
 void hb_head(uint8_t *data, size_t size, uint32_t magic, uint16_t version,
              uint16_t head, uint32_t count);
+/* The same written a part at a time through buf (NULL: each part a
+   write()), and part of it again (its head): hb_file_close() puts it in
+   place if keep and every write went well, else nothing is left */
+struct hb_file
+{
+    char tmp[MAX_PATH];
+    const char *name;
+    uint8_t *buf;
+    size_t cap, len;
+    int fd;
+    bool ok, source;
+};
+bool hb_file_open(struct hb_file *f, const char *name, bool source,
+                  void *buf, size_t cap);
+bool hb_file_put(struct hb_file *f, const void *p, size_t n);
+bool hb_file_put_at(struct hb_file *f, off_t at, const void *p, size_t n);
+bool hb_file_close(struct hb_file *f, bool keep);
+/* a file's size and the crc of all of it, read through buf */
+bool hb_file_crc(const char *name, uint32_t *size, uint32_t *crc, void *buf,
+                 size_t bufsize);
+/* a source of a later format than this firmware's, left alone */
+bool hb_later_file(const char *name, uint32_t magic, unsigned head);
+
+/* 64-bit FNV-1a, for names told apart within a build */
+#define HB_FNV64_START 0xcbf29ce484222325ull
+#define HB_FNV64_PRIME 0x100000001b3ull
+static inline uint64_t hb_fnv64(uint64_t h, const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    while (n--)
+        h = (h ^ *b++) * HB_FNV64_PRIME;
+    return h;
+}
 
 /* A song, as songs.dat has it, and its names */
 struct hb_songs
@@ -173,6 +209,130 @@ struct hb_input
     /* for health.log: the caches written and why */
     char rebuilt[200];
 };
+
+/* ratios.dat (history_build.c ratios_make(), history_disk.c) */
+#define RATIO_GLOBAL_START   60948u   /* 0.93 x 65536, before enough plays */
+#define RATIO_PLAYS_MIN      200      /* logged plays to learn from */
+#define RATIO_K_ARTIST       7200000u /* ms: 2 hours */
+#define RATIO_K_SONG         1800000u /* ms: 30 minutes */
+#define RATIO_K_LASTFM       7200000u /* ms: 2 hours */
+#define RATIO_HEAD           48
+
+/* genre-table.dat into g, and genres.dat of the sorted genre strings
+   raw[] (history_build.c) */
+bool hb_genre_table(struct hb_genres *g, uint32_t *table_crc);
+const uint8_t *hb_genres_file(const struct hb_genres *g, const uint32_t *raw,
+                              uint32_t strings,
+                              const char *(*name)(uint32_t i, void *data),
+                              void *data, uint32_t songs_crc,
+                              uint32_t table_crc);
+
+/* history_disk.c: the songs' files made as build_once() makes them
+   without Last.fm, through scratch files (history_sort.h), for a library
+   or plays past the build's memory. Its memory: HD_BUFS buffers, and
+   tables of the artists and genre strings. */
+#include "history_sort.h"
+#define HD_BUFS 13
+
+/* a song, as the years take it, by its number */
+struct hd_song
+{
+    uint64_t id;
+    uint32_t s, len;
+    uint32_t k_artist, k_title, k_album, k_aa; /* hb_key()s of its names */
+    uint32_t genre;              /* its genre string's offset */
+    uint32_t off[6];             /* its names', HB_S_TITLE's on */
+    uint16_t flags, year;
+    uint16_t gfirst, ratio;      /* its first shown genre; ratio x 32768 */
+    uint8_t gn, gflags, named;   /* its shown genres, HISTORY_GENRE_*, HD_* */
+    uint8_t pad;
+};
+#define HD_NAMED_ARTIST 1
+#define HD_NAMED_TITLE  2
+#define HD_NAMED_ALBUM  4
+
+struct hd
+{
+    /* given */
+    bool (*stop)(void);
+    void *bufs;                  /* the pass's (TAGCACHE_HISTORY_BUFS) */
+    int32_t entries;             /* the database's, as begin() found */
+    uint32_t now;
+    size_t buf_size;             /* each buffer's, at most (a test's cap) */
+    /* songs.dat's songs and names kept, as songs_load()'s songs_keep */
+    uint32_t songs_keep, names_keep;
+    /* why it failed: "disk full", "stopped", "database busy", ...; and in
+       which step */
+    const char *why, *step;
+    /* the sources as read */
+    uint32_t plays_size[HB_YEARS_MAX], plays_crc[HB_YEARS_MAX];
+    bool plays_have[HB_YEARS_MAX], plays_later;
+    int first_year, last_year;
+    uint32_t plays_bytes;
+    uint32_t ids_size, ids_crc;
+    uint32_t mac_size, mac_crc, mac_rows;
+    uint32_t first_size, first_crc, first_rows;
+    bool first_ok;
+    /* songs.dat as it was and is */
+    uint32_t counter, counter_add, created, old_crc;
+    uint32_t file_songs, old_songs, old_aliases, pool_used, names_on_disk;
+    uint32_t songs, songs_crc, n_aliases;
+    bool changed;
+    uint32_t n_entries;          /* the pass's */
+    uint8_t *want;               /* a bit an entry: the second pass's */
+    /* genres.dat, ratios.dat */
+    uint32_t table_crc, ratios_stamp;
+    struct hb_genres genres;
+    const uint8_t *gdata;
+    uint32_t n_gstr, n_members;
+    uint32_t *art_keys, n_art_keys;
+    uint16_t *art_ratio;
+    /* the steps' streams; those the years read after: res (each key, its
+       song, by key), byid (each id's song, by id), sr (struct hd_song by
+       number) */
+    struct xs_seq keys, ids, firsts, macs, gcrc, aliases0, ss, byid0, bh0,
+                  byhash0, p1, pb, dec, p2, ns, cand, upd, fao, tr, evo2,
+                  byhash, res, fin, al, byid, sr;
+    struct xs_blob names;
+    /* the buffers, for the years after */
+    uint8_t *buf[HD_BUFS];
+    size_t bsize;
+};
+
+/* the streams' records the years read: res (each key of the plays, its
+   counted plays and song, by key) and byid (each id, its first song in
+   val, by id) */
+struct hd_key { uint64_t key; uint32_t counted, song; };
+struct hd_id { uint64_t key, val; uint32_t i, aux; };
+
+/* a song's name to read: at off of the pool, of song s's field f */
+struct hd_name { uint32_t off, s, f, flags; };
+int hd_cmp_name(const void *a, const void *b);
+/* each name asked for, sorted by hd_cmp_name(), read from the pool in its
+   order (through buffer HD_BUF_WIN), to fn: "" past the pool */
+bool hd_pool_walk(struct xs_sort *req,
+                  void (*fn)(const struct hd_name *r, const char *str,
+                             size_t len, void *data),
+                  void *data);
+/* a plays file's records (through HD_BUF_WIN), a source's rows */
+bool hd_plays_each(int y, void (*fn)(const uint8_t *r, void *data),
+                   void *data);
+bool hd_rows_each(const char *name, size_t head, uint32_t magic, size_t row,
+                  void (*fn)(const uint8_t *r, uint32_t i, void *data),
+                  void *data);
+#define HD_BUF_WIN 12
+
+/* the songs' files of build_once() up to ratios.dat, and sr: false with
+   h->why if it couldn't */
+bool hd_build(struct hd *h, int year);
+/* the streams hd_build() left, closed and their files removed */
+void hd_end(struct hd *h);
+/* history_years.c: hb_years() for what hd_build() made, through scratch
+   files: in takes what state.dat is made of, as hb_years() fills it */
+bool hd_years(struct hd *h, struct hb_input *in);
+/* a genre string's shown genres (genres.dat as hd_build() made it) */
+void hd_song_genre(const struct hd *h, uint32_t off, uint16_t *first,
+                   uint8_t *n, uint8_t *flags);
 
 /* history_years.c: every year and All Time made, those whose stamp
    changed written. False if stopped or short of memory or room. */

@@ -406,9 +406,11 @@ struct tagentry {
         /* an album's, in a list with years: its year, and in a list of two
            lines its number in the table of years (album_years.h), whose
            cover and album artist the row shows; -1 for none. A show's has
-           its sums' number in the year's place (struct show_sums) */
+           its sums' number in the year's place (struct show_sums). In 32
+           bits, as the union's other members (ROW_YEAR_MAX, ROW_NO_MAX) */
         struct {
-            int16_t year, no;
+            signed int year : 14;
+            signed int no : 18;
         } album;
         /* and then, in a list of one line, or a song's number, as the text
            before the row's name, which the list doesn't make again at each
@@ -419,6 +421,9 @@ struct tagentry {
 };
 /* the year of a row that isn't an album, the songs without one: last */
 #define YEAR_LAST (-1)
+/* the most a row's year and album number hold */
+#define ROW_YEAR_MAX ((1 << 13) - 1)
+#define ROW_NO_MAX   ((1 << 17) - 1)
 
 /* A bar over a list's songs, from the one it's over: "Disc 2" over an album's
    second disc, "2009 · The Fame" or "2019 · Singles" in All Songs. Not one of
@@ -2879,7 +2884,7 @@ static bool is_albums(const struct search_instruction *si)
    more of them leaves the lists of albums in one line */
 static bool album_numbers_fit(void)
 {
-    return album_years_count() <= INT16_MAX;
+    return album_years_count() <= ROW_NO_MAX;
 }
 
 /* a row's songs are those of a name's compilations, of every album artist
@@ -3018,9 +3023,10 @@ struct album_place {
     int32_t key, no;
 };
 #define SONG_ALBUM_NONE 0xffffu
-/* the rows are 16 bits, 0xffff none (SONGS_ROW_NONE); the marks of rows
-   moved or seen are bits past the places (songs_marks()) */
-#define SONGS_SORT_MAX  0xfffe
+/* the rows are 32 bits, SONGS_ROW_NONE none, at most this many, which a
+   file's count is checked against; the marks of rows moved or seen are
+   bits past the places (songs_marks()) */
+#define SONGS_SORT_MAX  0x00ffffff
 
 static int cmp_album_place(const void *p1, const void *p2)
 {
@@ -3049,7 +3055,7 @@ static void songs_orders_put(struct tree_context *c, struct song_key *keys);
 /* The sort's room for n songs, in the names' room past used, nothing
    allocated, so also while music plays: the keys, the albums' keys, then the
    rows' numbers twice, or before them the albums' places by date. NULL
-   without it, or for more songs than the rows' 16 bits number, or none:
+   without it, or for none, or albums more than their keys' 16 bits number:
    Songs then has no Sort By, in any order */
 static struct song_key *songs_sort_room(struct tree_context *c, int n, long used)
 {
@@ -3057,10 +3063,10 @@ static struct song_key *songs_sort_room(struct tree_context *c, int n, long used
     struct song_key *keys = (struct song_key *)ALIGN_UP((uintptr_t)(names + used),
                                                          sizeof(uint32_t));
     const int albums = album_years_count();
-    if (n <= 0 || n > SONGS_SORT_MAX)
+    if (n <= 0 || n > SONGS_SORT_MAX || albums >= (int)SONG_ALBUM_NONE)
         return NULL;
     const size_t need = n * sizeof(*keys) + ALIGN_UP(albums, 2) * sizeof(uint16_t)
-                        + MAX(2 * n * sizeof(uint16_t),
+                        + MAX(2 * n * sizeof(uint32_t),
                               albums * sizeof(struct album_place));
     return (char *)keys + need <= names + c->cache.name_buffer_size ? keys : NULL;
 }
@@ -3069,11 +3075,12 @@ static struct song_key *songs_sort_room(struct tree_context *c, int n, long used
    and what it keeps, its album's number, for its cover, or by year its
    album's year. As the sort gives them and the orders' file has them */
 struct song_place {
-    uint16_t from;
-    int16_t value;
+    uint32_t from;
+    int32_t value;
 };
-_Static_assert(sizeof(struct song_place) < sizeof(struct song_key),
-               "the places in the keys' room, and a bit a row after them");
+_Static_assert(sizeof(struct song_place) <= sizeof(struct song_key),
+               "the places in the keys' room, the rows' bits after them in "
+               "the rows' numbers' (songs_sort_room())");
 
 /* the row x goes before the row y in an order: by key, or by row where the
    keys are equal, as a stable sort of the rows by name keeps them */
@@ -3085,8 +3092,8 @@ static bool songs_row_before(const struct song_key *keys, int x, int y)
 
 /* The rows a[] in the order of their keys, stable, by merges, with b of as
    many for room: the one of the two they end in */
-static uint16_t *songs_rows_sort(const struct song_key *keys, int n,
-                                 uint16_t *a, uint16_t *b)
+static uint32_t *songs_rows_sort(const struct song_key *keys, int n,
+                                 uint32_t *a, uint32_t *b)
 {
     for (int width = 1; width < n; width *= 2)
     {
@@ -3101,7 +3108,7 @@ static uint16_t *songs_rows_sort(const struct song_key *keys, int n,
             while (y < hi)
                 b[k++] = a[y++];
         }
-        uint16_t *t = a;
+        uint32_t *t = a;
         a = b;
         b = t;
         /* for the codec: nothing but this room is used across it */
@@ -3112,18 +3119,18 @@ static uint16_t *songs_rows_sort(const struct song_key *keys, int n,
 
 /* An order made before, the sort's hint at Updating Library
    (songs_orders_put()): its rows, the entries of the list by name it's of,
-   each entry's row in this list (0xffff for none), and room for n rows and
-   n bits */
+   each entry's row in this list (SONGS_ROW_NONE for none), and room for n
+   rows and n bits */
 struct songs_hint {
     const struct song_place *old;
     const int32_t *ids;
     int n_old;
-    const uint16_t *row_of;
+    const uint32_t *row_of;
     int entries;
-    uint16_t *c;
+    uint32_t *c;
     uint8_t *seen;
 };
-#define SONGS_ROW_NONE 0xffffu
+#define SONGS_ROW_NONE 0xffffffffu
 
 /* The n rows of an order from its hint: the old list's in their order, as
    this list's rows, then the rows that weren't among them sorted and merged
@@ -3131,23 +3138,23 @@ struct songs_hint {
    the next (songs_row_before()). The rows sorted are in that one order, so
    it's the sort's own. NULL if not proved, or if half the rows or more
    weren't in the old list: the caller sorts them. */
-static const uint16_t *songs_order_from_hint(const struct song_key *keys, int n,
+static const uint32_t *songs_order_from_hint(const struct song_key *keys, int n,
                                              const struct songs_hint *t,
-                                             uint16_t *a, uint16_t *b)
+                                             uint32_t *a, uint32_t *b)
 {
-    uint16_t *const c = t->c;
+    uint32_t *const c = t->c;
     const size_t bits = (n + 7) / 8;
     int m = 0;
     memset(t->seen, 0, bits);
     for (int k = 0; k < t->n_old; k++)
     {
-        const int from = t->old[k].from;
-        if (from >= t->n_old)
+        const uint32_t from = t->old[k].from;
+        if (from >= (uint32_t)t->n_old)
             return NULL;
         const int32_t id = t->ids[from];
-        const int row = id >= 0 && id < t->entries ? t->row_of[id]
-                                                    : (int)SONGS_ROW_NONE;
-        if (row >= n || (t->seen[row >> 3] & (1 << (row & 7))))
+        const uint32_t row = id >= 0 && id < t->entries ? t->row_of[id]
+                                                         : SONGS_ROW_NONE;
+        if (row >= (uint32_t)n || (t->seen[row >> 3] & (1 << (row & 7))))
             continue;
         t->seen[row >> 3] |= 1 << (row & 7);
         a[m++] = row;
@@ -3162,9 +3169,9 @@ static const uint16_t *songs_order_from_hint(const struct song_key *keys, int n,
         if (!(t->seen[row >> 3] & (1 << (row & 7))))
             b[added++] = row;
     }
-    const uint16_t *more = songs_rows_sort(keys, added, b, c);
+    const uint32_t *more = songs_rows_sort(keys, added, b, c);
     /* the two merged into c, or into b if the new ones are in c */
-    uint16_t *out = more == c ? b : c;
+    uint32_t *out = more == c ? b : c;
     int x = 0, y = 0, k = 0;
     while (x < m && y < added)
         out[k++] = songs_row_before(keys, more[y], a[x]) ? more[y++] : a[x++];
@@ -3177,8 +3184,8 @@ static const uint16_t *songs_order_from_hint(const struct song_key *keys, int n,
     memset(t->seen, 0, bits);
     for (k = 0; k < n; k++)
     {
-        const int row = out[k];
-        if (row >= n || (t->seen[row >> 3] & (1 << (row & 7)))
+        const uint32_t row = out[k];
+        if (row >= (uint32_t)n || (t->seen[row >> 3] & (1 << (row & 7)))
             || (k > 0 && !songs_row_before(keys, out[k - 1], row)))
             return NULL;
         t->seen[row >> 3] |= 1 << (row & 7);
@@ -3198,8 +3205,8 @@ static struct song_place *songs_order_sort(struct tree_context *c, int order,
     const int n = current_entry_count - c->special_entry_count;
     const int albums = album_years_count();
     uint16_t *album_key = (uint16_t *)(keys + n);
-    uint16_t *a = album_key + ALIGN_UP(albums, 2);
-    uint16_t *b = a + n;
+    uint32_t *a = (uint32_t *)(album_key + ALIGN_UP(albums, 2));
+    uint32_t *b = a + n;
     struct album_place *places = (struct album_place *)a;
 
     if (order == SONGS_BY_ALBUM)
@@ -3254,7 +3261,7 @@ static struct song_place *songs_order_sort(struct tree_context *c, int order,
             e[i].album = (typeof(e[i].album)){ .year = 0, .no = album ? no : -1 };
     }
 
-    const uint16_t *sorted = hint ? songs_order_from_hint(keys, n, hint, a, b)
+    const uint32_t *sorted = hint ? songs_order_from_hint(keys, n, hint, a, b)
                                   : NULL;
     if (!sorted)
     {
@@ -3272,9 +3279,10 @@ static struct song_place *songs_order_sort(struct tree_context *c, int order,
     return rows;
 }
 
-/* A bit for each of the n rows, cleared, in the keys' room past the n
-   places that are there (songs_order_sort(), songs_order_read()): the keys
-   are twice their size */
+/* A bit for each of the n rows, cleared, past the n places, which take the
+   keys' n * 8 bytes (songs_order_sort(), songs_order_read()): in the room
+   songs_sort_room() gives the albums' keys and the rows' numbers after them,
+   2 n * 4 bytes at least, which are done with once the places are made */
 static uint8_t *songs_marks(struct song_place *rows, int n)
 {
     uint8_t *marks = (uint8_t *)(rows + n);
@@ -3300,11 +3308,11 @@ static void songs_order_apply(struct tagentry *e, int n, struct song_place *rows
     uint8_t *moved = songs_marks(rows, n);
     for (int i = 0; i < n; i++)
     {
-        if (row_marked(moved, i) || rows[i].from == i)
+        if (row_marked(moved, i) || rows[i].from == (uint32_t)i)
             continue;
         const struct tagentry first = e[i];
         int to = i;
-        while (rows[to].from != i)
+        while (rows[to].from != (uint32_t)i)
         {
             const int from = rows[to].from;
             e[to] = e[from];
@@ -3332,7 +3340,7 @@ static void songs_order_apply(struct tagentry *e, int n, struct song_place *rows
 /* raised with the keys, their order or the file's layout, and with what is
    made of the albums' dates: album_date_order(), album_date_year()
    (album_years.c) and date_key() */
-#define SONGS_ORDERS_VERSION 2 /* 2: of music alone */
+#define SONGS_ORDERS_VERSION 3 /* 2: of music alone; 3: rows of 32 bits */
 #define SONGS_ORDERS         3 /* by artist, album and year, in SONGS_BY_'s order */
 struct songs_orders_header {
     uint32_t magic, version;
@@ -3494,8 +3502,8 @@ static bool songs_places_whole(struct song_place *rows, int n)
     bool whole = true;
     for (int k = 0; k < n && whole; k++)
     {
-        const int from = rows[k].from;
-        whole = from < n && !row_marked(seen, from);
+        const uint32_t from = rows[k].from;
+        whole = from < (uint32_t)n && !row_marked(seen, from);
         if (whole)
             row_mark(seen, from);
     }
@@ -4890,7 +4898,7 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
         entries_years = false;
     /* Shows in two lines if all were counted and the sums still fit: sums'
        number in album.year, cover's album in album.no */
-    if (shows && !c->dirfull && !counting.full && counting.count <= INT16_MAX
+    if (shows && !c->dirfull && !counting.full && counting.count <= ROW_YEAR_MAX
         && current_entry_count > c->special_entry_count
         && namebufused + (long)(counting.count * sizeof(struct show_sums))
            <= c->cache.name_buffer_size)
@@ -5037,9 +5045,10 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
     }
     /* by album artist, in the order Updating Library made with the table, so
        as fast and without names either: in one line, each row's album the
-       first of its name, as by year */
+       first of its name, as by year. A table without that order leaves them
+       by name. */
     else if (albums && albums_setting() == ALBUMS_BY_ARTIST && !c->dirfull
-             && album_numbers_fit())
+             && album_numbers_fit() && album_years_artist_places())
     {
         struct tagentry *entries = get_entries(c);
         const int n = current_entry_count - c->special_entry_count;
@@ -9206,9 +9215,8 @@ static bool songs_hint_load(struct songs_hint hint[SONGS_ORDERS],
     struct song_place *old = (struct song_place *)buf;
     int32_t *listed = (int32_t *)(old + SONGS_ORDERS * m);
     int32_t *ids = listed + m;
-    uint16_t *row_of = (uint16_t *)(ids + m);
-    uint16_t *more = (uint16_t *)ALIGN_UP((uintptr_t)(row_of + entries),
-                                          sizeof(uint32_t));
+    uint32_t *row_of = (uint32_t *)(ids + m);
+    uint32_t *more = row_of + entries;
     uint8_t *seen = (uint8_t *)(more + n);
     const ssize_t places = SONGS_ORDERS * m * sizeof(*old);
     ok = ok && seen + (n + 7) / 8 <= buf + room
@@ -9243,8 +9251,8 @@ static bool songs_hint_load(struct songs_hint hint[SONGS_ORDERS],
             memset(ids, 0xff, m * sizeof(*ids));
             for (int k = 0; k < m; k++)
             {
-                const int from = old[order * m + k].from;
-                if (from < m)
+                const uint32_t from = old[order * m + k].from;
+                if (from < (uint32_t)m)
                     ids[from] = listed[k];
             }
         }

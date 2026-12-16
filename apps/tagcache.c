@@ -11554,6 +11554,23 @@ long tagcache_history_entries(int32_t *commitid, size_t *strings)
     return h.tch.entry_count;
 }
 
+long tagcache_history_live(long entries)
+{
+#ifdef HAVE_TC_RAMCACHE
+    if (tc_stat.ramcache && tcramcache.hdr
+        && current_tcmh.tch.entry_count == entries)
+    {
+        long live = 0;
+        tcrc_buffer_lock();
+        for (long i = 0; i < entries; i++)
+            live += !(tcramcache.hdr->indices[i].flag & FLAG_DELETED);
+        tcrc_buffer_unlock();
+        return live;
+    }
+#endif
+    return entries;
+}
+
 bool tagcache_history_request(void)
 {
     if (!tc_stat.initialized)

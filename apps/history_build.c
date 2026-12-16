@@ -84,6 +84,11 @@ size_t hb_mark(void)
     return arena_used;
 }
 
+size_t hb_free(void)
+{
+    return arena_top - arena_used;
+}
+
 void hb_release(size_t mark)
 {
     arena_used = mark;
@@ -221,32 +226,86 @@ void hb_head(uint8_t *data, size_t size, uint32_t magic, uint16_t version,
 /* A file written whole: under "<name>.new", then put in the old one's
    place. A source's .new that couldn't take the place is left, for
    recover() to put there at the next build. */
-static bool write_parts(const char *name, const void *const *parts,
-                        const size_t *sizes, int n, bool source)
+bool hb_file_open(struct hb_file *f, const char *name, bool source,
+                  void *buf, size_t cap)
 {
-    char tmp[MAX_PATH];
-    snprintf(tmp, sizeof(tmp), "%s.new", name);
-    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd < 0)
-        return false;
-    bool ok = true;
-    for (int i = 0; i < n && ok; i++)
-        ok = !sizes[i] || write(fd, parts[i], sizes[i]) == (ssize_t)sizes[i];
-    if (close(fd) < 0)
-        ok = false;
-    if (!ok)
+    f->name = name;
+    f->source = source;
+    f->buf = buf;
+    f->cap = buf ? cap : 0;
+    f->len = 0;
+    snprintf(f->tmp, sizeof(f->tmp), "%s.new", name);
+    f->fd = open(f->tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    f->ok = f->fd >= 0;
+    return f->ok;
+}
+
+static void file_flush(struct hb_file *f)
+{
+    if (f->ok && f->len && write(f->fd, f->buf, f->len) != (ssize_t)f->len)
+        f->ok = false;
+    f->len = 0;
+}
+
+bool hb_file_put(struct hb_file *f, const void *p, size_t n)
+{
+    if (!f->ok || !n)
+        return f->ok;
+    if (f->len + n > f->cap)
+        file_flush(f);
+    if (n > f->cap)
     {
-        remove(tmp);
+        if (f->ok && write(f->fd, p, n) != (ssize_t)n)
+            f->ok = false;
+        return f->ok;
+    }
+    memcpy(f->buf + f->len, p, n);
+    f->len += n;
+    return f->ok;
+}
+
+bool hb_file_put_at(struct hb_file *f, off_t at, const void *p, size_t n)
+{
+    file_flush(f);
+    if (f->ok && (lseek(f->fd, at, SEEK_SET) != at
+                  || write(f->fd, p, n) != (ssize_t)n
+                  || lseek(f->fd, 0, SEEK_END) < 0))
+        f->ok = false;
+    return f->ok;
+}
+
+bool hb_file_close(struct hb_file *f, bool keep)
+{
+    if (f->fd < 0)
+        return false;
+    file_flush(f);
+    if (close(f->fd) < 0)
+        f->ok = false;
+    f->fd = -1;
+    if (!f->ok || !keep)
+    {
+        remove(f->tmp);
         return false;
     }
-    remove(name);
-    if (rename(tmp, name) < 0)
+    remove(f->name);
+    if (rename(f->tmp, f->name) < 0)
     {
-        if (!source)
-            remove(tmp);
+        if (!f->source)
+            remove(f->tmp);
         return false;
     }
     return true;
+}
+
+static bool write_parts(const char *name, const void *const *parts,
+                        const size_t *sizes, int n, bool source)
+{
+    struct hb_file f;
+    if (!hb_file_open(&f, name, source, NULL, 0))
+        return false;
+    for (int i = 0; i < n; i++)
+        hb_file_put(&f, parts[i], sizes[i]);
+    return hb_file_close(&f, true);
 }
 
 bool hb_write_file(const char *name, const void *data, size_t size)
@@ -255,7 +314,7 @@ bool hb_write_file(const char *name, const void *data, size_t size)
 }
 
 /* A file's size and the crc of all of it, read through buf */
-static bool file_crc(const char *name, uint32_t *size, uint32_t *crc,
+bool hb_file_crc(const char *name, uint32_t *size, uint32_t *crc,
                      void *buf, size_t bufsize)
 {
     *size = 0;
@@ -287,7 +346,7 @@ static bool later_head(const uint8_t *h, uint32_t magic, unsigned head)
                || (hb_le16(h + 4) == 1 && hb_le16(h + 6) > head));
 }
 
-static bool later_file(const char *name, uint32_t magic, unsigned head)
+bool hb_later_file(const char *name, uint32_t magic, unsigned head)
 {
     uint8_t h[8];
     const int fd = open(name, O_RDONLY);
@@ -475,7 +534,7 @@ static struct
     uint64_t *key;
     uint32_t *key_counted, *key_song;
     uint32_t n_keys;
-    /* the plays files, whole; HB_YEARS_MAX each, by plays_load(). One of
+    /* the plays files, whole; HB_YEARS_MAX each, by plays_load(true). One of
        a later format isn't loaded (NULL): only its size and crc. */
     uint8_t **plays;
     uint32_t *plays_size, *plays_crc;
@@ -492,8 +551,10 @@ static struct
     /* songs firstseen.dat doesn't have yet */
     struct cand { uint64_t id, hash; uint32_t count, added, last; } *cand;
     uint32_t n_cand, cap_cand;
+    uint32_t cand_wanted;        /* the pass's, with room for them or not */
     /* the database's */
     long entries;
+    uint32_t live;                /* of them not deleted, a pass's songs */
     int32_t commitid;
     size_t db_strings;            /* the bytes of its strings' files */
     bool phase_a;
@@ -519,8 +580,8 @@ static uint32_t str_hash(const char *s)
 
 static bool strtab_init(uint32_t more)
 {
-    /* the pool's strings, six new ones a song and its genres read */
-    uint32_t want = more * 7 + 64;
+    /* the pool's strings and those to come */
+    uint32_t want = more + 64;
     for (uint32_t off = 1; off < hb.songs.pool_used; want++)
         off += strlen(hb.songs.pool + off) + 1;
     uint32_t size = 1024;
@@ -624,9 +685,12 @@ static bool lf_left_out;
 static uint32_t songs_keep = UINT32_MAX, names_keep = UINT32_MAX;
 
 /* songs.dat and songs-names.dat into memory, room for more songs and
-   names; false if short of memory. A songs.dat that isn't whole is
-   begun again (health.log says so), as nothing else can be made of it. */
-static bool songs_load(uint32_t more_songs, uint32_t more_names)
+   names, and for strings beyond the seven a song new (its six names and
+   its genres read) that known songs' new names may bring; false if short
+   of memory. A songs.dat that isn't whole is begun again (health.log says
+   so), as nothing else can be made of it. */
+static bool songs_load(uint32_t more_songs, uint32_t more_names,
+                       uint32_t more_strings)
 {
     uint8_t head[32];
     uint32_t count = 0, aliases = 0, names_used = 1;
@@ -794,7 +858,7 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names)
     }
     for (uint32_t i = 0; i < hb.n_aliases; i++)
         map_put(&hb.by_hash, hb.aliases[i].hash, hb.aliases[i].index, false);
-    return strtab_init(hb.cap - count);
+    return strtab_init((hb.cap - count) * 7 + more_strings);
 }
 
 /* songs-names.dat's new names, then songs.dat: the songs never name a
@@ -902,6 +966,7 @@ static bool songs_save(void)
 
 /* The plays files, whole, with their sizes and crcs; every key's counted
    plays */
+#define PLAYS_READ (1024 * HB_RECORD)
 static bool records_each(bool (*fn)(const uint8_t *r))
 {
     for (int y = 0; y < HB_YEARS_MAX; y++)
@@ -930,6 +995,8 @@ static bool key_number(const uint8_t *r)
 static bool key_count(const uint8_t *r)
 {
     const uint32_t k = map_get(&hb.key_map, hb_le64(r));
+    if (k >= hb.n_keys)
+        return false;
     hb.key[k] = hb_le64(r);
     if (r[14] & HISTORY_COUNTED)
         hb.key_counted[k]++;
@@ -940,7 +1007,41 @@ static bool key_count(const uint8_t *r)
    format: once a boot each */
 static bool later_plays_told, later_source_told;
 
-static bool plays_load(void)
+/* the first records of each plays file read through buf, n[y] of year y's
+   (none: 0), as records_each() has them: the files of a phase, which needs
+   their keys alone. The count of a file is fixed by the first sweep, as a
+   record appended meanwhile would be a key not numbered. */
+static bool records_read(const uint32_t *n, bool (*fn)(const uint8_t *r),
+                         uint8_t *buf, size_t cap)
+{
+    for (int y = 0; y < HB_YEARS_MAX; y++)
+    {
+        if (!n[y])
+            continue;
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), HISTORY_DIR "/plays-%04d.dat", 2000 + y);
+        const int fd = open(path, O_RDONLY);
+        if (fd < 0)
+            return false;
+        bool ok = lseek(fd, HB_PLAYS_HEAD, SEEK_SET) == HB_PLAYS_HEAD;
+        for (uint32_t done = 0; ok && done < n[y];)
+        {
+            const uint32_t want = MIN(n[y] - done, cap / HB_RECORD);
+            ok = read(fd, buf, want * HB_RECORD) == (ssize_t)(want * HB_RECORD);
+            for (uint32_t i = 0; ok && i < want; i++)
+                ok = fn(buf + i * HB_RECORD);
+            done += want;
+        }
+        close(fd);
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
+/* keep: the files whole, with their crcs, for a build; else read through,
+   their sizes alone, for a phase */
+static bool plays_load(bool keep)
 {
     hb.first_year = hb.last_year = 0;
     hb.plays_bytes = 0;
@@ -968,18 +1069,25 @@ static bool plays_load(void)
             have[y - 2000] = true;
     }
     closedir(dir);
+    uint32_t *records = keep ? NULL
+                        : hb_take(HB_YEARS_MAX * sizeof(uint32_t));
+    uint8_t *rbuf = keep ? NULL : hb_take(PLAYS_READ);
+    if (!keep && (!records || !rbuf))
+        return false;
+    if (records)
+        memset(records, 0, HB_YEARS_MAX * sizeof(uint32_t));
     for (int y = 0; y < HB_YEARS_MAX; y++)
     {
         if (!have[y])
             continue;
         char path[MAX_PATH];
         snprintf(path, sizeof(path), HISTORY_DIR "/plays-%04d.dat", 2000 + y);
-        if (later_file(path, HISTORY_MAGIC('R','W','H','P'), HB_PLAYS_HEAD))
+        if (hb_later_file(path, HISTORY_MAGIC('R','W','H','P'), HB_PLAYS_HEAD))
         {
             /* left out of the report: only its size and crc, for the
                state */
             uint8_t cbuf[256];
-            if (!file_crc(path, &hb.plays_size[y], &hb.plays_crc[y], cbuf,
+            if (!hb_file_crc(path, &hb.plays_size[y], &hb.plays_crc[y], cbuf,
                           sizeof(cbuf)))
                 continue;
             hb.plays_later = true;
@@ -989,6 +1097,23 @@ static bool plays_load(void)
                 health_note("history: %s of a later format: left out, no "
                             "snapshot made", path);
             }
+        }
+        else if (!keep)
+        {
+            uint8_t head[HB_PLAYS_HEAD];
+            const int fd = open(path, O_RDONLY);
+            if (fd < 0)
+                continue;
+            const off_t size = ffilesize(fd);
+            if (size >= HB_PLAYS_HEAD && read(fd, head, HB_PLAYS_HEAD)
+                                         == HB_PLAYS_HEAD
+                && hb_le32(head) == HISTORY_MAGIC('R','W','H','P'))
+                records[y] = (size - HB_PLAYS_HEAD) / HB_RECORD;
+            close(fd);
+            if (size < 0)
+                continue;
+            hb.plays_size[y] = size;
+            hb.plays_bytes += size;
         }
         else
         {
@@ -1009,10 +1134,21 @@ static bool plays_load(void)
             hb.first_year = 2000 + y;
         hb.last_year = 2000 + y;
     }
-    /* the keys numbered, then their arrays as many */
-    hb.n_keys = 0;
-    if (!map_init(&hb.key_map, 4096) || !records_each(key_number))
-        return false;
+    /* the keys counted, numbered again in a map of their number, which
+       the grown one's arrays left behind no longer take; then their
+       arrays as many */
+    for (int round = 0; round < 2; round++)
+    {
+        const size_t mark = hb_mark();
+        const uint32_t want = round ? hb.n_keys : 4096;
+        hb.n_keys = 0;
+        if (!map_init(&hb.key_map, want)
+            || !(keep ? records_each(key_number)
+                      : records_read(records, key_number, rbuf, PLAYS_READ)))
+            return false;
+        if (!round)
+            hb_release(mark);
+    }
     hb.key = hb_take((hb.n_keys + 1) * sizeof(uint64_t));
     hb.key_counted = hb_take((hb.n_keys + 1) * sizeof(uint32_t));
     hb.key_song = hb_take((hb.n_keys + 1) * sizeof(uint32_t));
@@ -1020,7 +1156,8 @@ static bool plays_load(void)
         return false;
     memset(hb.key_counted, 0, (hb.n_keys + 1) * sizeof(uint32_t));
     memset(hb.key_song, 0xff, (hb.n_keys + 1) * sizeof(uint32_t));
-    return records_each(key_count);
+    return keep ? records_each(key_count)
+                : records_read(records, key_count, rbuf, PLAYS_READ);
 }
 
 static uint32_t resolve(uint64_t key)
@@ -1043,33 +1180,278 @@ static void keys_resolve(void)
             hb.key_song[k] = map_get(&hb.by_hash, hb.key[k]);
 }
 
+/* songs.dat read through, for keys_by_songs() */
+#define SONGS_READ   (128 * HISTORY_SONG_SIZE)
+#define PATHS_WINDOW 32768
+
+static int cmp_u64(const void *a, const void *b)
+{
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+/* by_hash's put of a hash for song s (entry e, NULL for an alias): the
+   song of a key with none yet, and its Finder id */
+static void key_song_first(uint64_t hash, uint32_t s, const uint8_t *e,
+                           uint64_t *finder_id)
+{
+    const uint32_t k = map_get(&hb.key_map, hash);
+    if (k >= hb.n_keys || hb.key_song[k] != HB_NO_SONG)
+        return;
+    hb.key_song[k] = s;
+    if (finder_id && e)
+        finder_id[k] = hb_le16(e + HB_S_FLAGS) & HISTORY_SONG_FINDER
+                       ? hb_le64(e + HB_S_ID) : 0;
+}
+
+/* each song's path's hash (0 none) as songs_load() makes it, the paths
+   read in the order of their offsets in songs-names.dat */
+static bool path_hashes(int fd, uint32_t count, uint32_t names_used,
+                        uint64_t *ph, uint8_t *chunk)
+{
+    uint64_t *at = hb_take((size_t)count * sizeof(uint64_t) + 8);
+    char *w = hb_take(PATHS_WINDOW + 1);
+    if (!at || !w || lseek(fd, 32, SEEK_SET) != 32)
+        return false;
+    uint32_t n = 0;
+    for (uint32_t s = 0; s < count;)
+    {
+        const uint32_t want = MIN(count - s, SONGS_READ / HISTORY_SONG_SIZE);
+        if (read(fd, chunk, want * HISTORY_SONG_SIZE)
+            != (ssize_t)(want * HISTORY_SONG_SIZE))
+            return false;
+        for (uint32_t i = 0; i < want; i++, s++)
+        {
+            const uint8_t *e = chunk + i * HISTORY_SONG_SIZE;
+            ph[s] = 0;
+            if ((hb_le16(e + HB_S_FLAGS) & HISTORY_SONG_ON_IPOD)
+                && hb_le32(e + HB_S_PATH))
+                at[n++] = (uint64_t)hb_le32(e + HB_S_PATH) << 32 | s;
+        }
+    }
+    qsort(at, n, sizeof(*at), cmp_u64);
+    const int nfd = n ? open(HISTORY_NAMES_FILE, O_RDONLY) : -1;
+    if (n && nfd < 0)
+        return false;
+    uint32_t w_at = 0, w_len = 0;
+    bool ok = true;
+    for (uint32_t i = 0; ok && i < n; i++)
+    {
+        const uint32_t off = at[i] >> 32;
+        const char *str = "";
+        if (off < names_used)
+        {
+            if (off < w_at || off >= w_at + w_len
+                || !memchr(w + (off - w_at), 0, w_at + w_len - off))
+            {
+                const uint32_t want = MIN(PATHS_WINDOW, names_used - off);
+                ok = lseek(nfd, 16 + (off_t)off, SEEK_SET) == 16 + (off_t)off
+                     && read(nfd, w, want) == (ssize_t)want;
+                w_at = off;
+                w_len = ok ? want : 0;
+                w[w_len] = 0;
+            }
+            str = w + (off - w_at);
+        }
+        ph[(uint32_t)at[i]] = itunesdb_path_hash(str);
+    }
+    if (nfd >= 0)
+        close(nfd);
+    return ok;
+}
+
+/* songs.dat and songs-names.dat whole, as songs_load() checks them */
+static bool songs_files_whole(int fd, uint8_t *head, uint32_t *count,
+                              uint32_t *aliases, uint32_t *names_used)
+{
+    const off_t size = ffilesize(fd);
+    if (read(fd, head, 32) != 32
+        || hb_le32(head) != HISTORY_MAGIC('R','W','S','G')
+        || hb_le16(head + 4) != 1 || hb_le16(head + 6) != 32)
+        return false;
+    *count = hb_le32(head + 8);
+    *aliases = hb_le32(head + 24);
+    *names_used = hb_le32(head + 16);
+    if (!*count || (uint64_t)size != 32 + (uint64_t)*count
+                                          * (HISTORY_SONG_SIZE + 4)
+                                     + (uint64_t)*aliases * 16)
+        return false;
+    uint8_t nh[16], first = 1, last = 1;
+    const int nfd = open(HISTORY_NAMES_FILE, O_RDONLY);
+    const off_t end = 16 + (off_t)*names_used - 1;
+    const bool named = nfd >= 0 && *names_used >= 1
+                       && ffilesize(nfd) > end && read(nfd, nh, 16) == 16
+                       && hb_le32(nh) == HISTORY_MAGIC('R','W','S','N')
+                       && read(nfd, &first, 1) == 1
+                       && lseek(nfd, end, SEEK_SET) == end
+                       && read(nfd, &last, 1) == 1 && !first && !last;
+    if (nfd >= 0)
+        close(nfd);
+    return named;
+}
+
+/* the aliases' songs' Finder ids: res of (song << 32 | key), songs.dat
+   read once more in the songs' order */
+static bool alias_ids(int fd, uint32_t count, uint64_t *res, uint32_t n,
+                      uint64_t *finder_id, uint8_t *chunk)
+{
+    qsort(res, n, sizeof(*res), cmp_u64);
+    uint32_t c_at = 0, c_n = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const uint32_t s = res[i] >> 32, k = (uint32_t)res[i];
+        finder_id[k] = 0;
+        if (s >= count)
+            continue;
+        if (s < c_at || s >= c_at + c_n)
+        {
+            c_at = s;
+            c_n = MIN(count - s, SONGS_READ / HISTORY_SONG_SIZE);
+            const off_t at = 32 + (off_t)s * HISTORY_SONG_SIZE;
+            if (lseek(fd, at, SEEK_SET) != at
+                || read(fd, chunk, c_n * HISTORY_SONG_SIZE)
+                   != (ssize_t)(c_n * HISTORY_SONG_SIZE))
+                return false;
+        }
+        const uint8_t *e = chunk + (s - c_at) * HISTORY_SONG_SIZE;
+        if (hb_le16(e + HB_S_FLAGS) & HISTORY_SONG_FINDER)
+            finder_id[k] = hb_le64(e + HB_S_ID);
+    }
+    return true;
+}
+
+/* each key's song as songs_load() and keys_resolve() find it, with
+   songs.dat and songs-names.dat read through rather than loaded: by_hash's
+   puts in their order (song_index_add() song by song, then the aliases),
+   the first for a key's hash its song. With finder_id, that song's Finder
+   id (0 none) by key; songs, the songs it has. Either file not whole: no
+   songs, as songs_load() begins them again. False if short of memory or a
+   read failed. */
+static bool keys_by_songs(uint64_t *finder_id, uint32_t *songs)
+{
+    uint8_t head[32];
+    uint32_t count = 0, aliases = 0, names_used = 0;
+    *songs = 0;
+    const int fd = open(HISTORY_SONGS_FILE, O_RDONLY);
+    if (fd < 0)
+        return true;
+    if (!songs_files_whole(fd, head, &count, &aliases, &names_used))
+    {
+        close(fd);
+        return true;
+    }
+    const size_t mark = hb_mark();
+    const uint32_t cap_res = MIN(aliases, hb.n_keys);
+    uint8_t *chunk = hb_take(SONGS_READ);
+    uint64_t *ph = hb_take((size_t)count * sizeof(uint64_t));
+    uint64_t *res = hb_take((size_t)cap_res * sizeof(uint64_t) + 8);
+    bool ok = chunk && ph && res
+              && path_hashes(fd, count, names_used, ph, chunk)
+              && lseek(fd, 32, SEEK_SET) == 32;
+    /* the puts, and the crc of every byte after the head's first half */
+    uint32_t crc = crc_32(head + 16, 16, 0xffffffff), n_res = 0;
+    for (uint32_t s = 0; ok && s < count;)
+    {
+        const uint32_t want = MIN(count - s, SONGS_READ / HISTORY_SONG_SIZE);
+        ok = read(fd, chunk, want * HISTORY_SONG_SIZE)
+             == (ssize_t)(want * HISTORY_SONG_SIZE);
+        crc = crc_32(chunk, want * HISTORY_SONG_SIZE, crc);
+        for (uint32_t i = 0; ok && i < want; i++, s++)
+        {
+            const uint8_t *e = chunk + i * HISTORY_SONG_SIZE;
+            if (!(hb_le16(e + HB_S_FLAGS)
+                  & (HISTORY_SONG_FINDER | HISTORY_SONG_LASTFM)))
+                key_song_first(hb_le64(e + HB_S_ID), s, e, finder_id);
+            if (ph[s])
+                key_song_first(ph[s], s, e, finder_id);
+        }
+    }
+    for (uint32_t i = 0; ok && i < aliases;)
+    {
+        const uint32_t want = MIN(aliases - i, SONGS_READ / 16);
+        ok = read(fd, chunk, want * 16) == (ssize_t)(want * 16);
+        crc = crc_32(chunk, want * 16, crc);
+        for (uint32_t j = 0; ok && j < want; j++, i++)
+        {
+            const uint64_t hash = hb_le64(chunk + j * 16);
+            const uint32_t s = hb_le32(chunk + j * 16 + 8);
+            const uint32_t k = map_get(&hb.key_map, hash);
+            if (k >= hb.n_keys || hb.key_song[k] != HB_NO_SONG)
+                continue;
+            key_song_first(hash, s, NULL, NULL);
+            if (finder_id && n_res < cap_res)
+                res[n_res++] = (uint64_t)s << 32 | k;
+        }
+    }
+    for (uint32_t i = 0; ok && i < count;)
+    {
+        const uint32_t want = MIN(count - i, SONGS_READ / 4);
+        ok = read(fd, chunk, want * 4) == (ssize_t)(want * 4);
+        crc = crc_32(chunk, want * 4, crc);
+        i += want;
+    }
+    const bool whole = ok && crc == hb_le32(head + 12);
+    if (whole && n_res)
+        ok = alias_ids(fd, count, res, n_res, finder_id, chunk);
+    close(fd);
+    hb_release(mark);
+    if (!ok || !whole)
+    {
+        memset(hb.key_song, 0xff, (hb.n_keys + 1) * sizeof(uint32_t));
+        if (finder_id)
+            memset(finder_id, 0, (hb.n_keys + 1) * sizeof(uint64_t));
+    }
+    else
+        *songs = count;
+    return ok;
+}
+
 /* itunesdb_ids.dat: Finder's dbid of a path's hash */
 static uint64_t *ids_dbids;
+
+/* the file read through IDS_READ bytes (a multiple of its rows' 16) */
+#define IDS_READ 4096
 
 static bool ids_load(void)
 {
     hb.ids_size = hb.ids_crc = 0;
     ids_dbids = NULL;
-    uint8_t *data;
-    const ssize_t size = load_file(ITUNESDB_IDS_FILE, &data, 0);
-    if (size < 0)
-        return !hb_short && map_init(&hb.ids, 16);
-    hb.ids_size = size;
-    hb.ids_crc = crc_32(data, size, 0xffffffff);
-    uint32_t n = size >= 8 && hb_le32(data) == ITUNESDB_IDS_MAGIC
-                 ? hb_le32(data + 4) : 0;
+    const int fd = open(ITUNESDB_IDS_FILE, O_RDONLY);
+    if (fd < 0)
+        return map_init(&hb.ids, 16);
+    const off_t size = ffilesize(fd);
+    uint8_t head[8];
+    const size_t top = hb_top_mark();
+    uint8_t *chunk = hb_take_top(IDS_READ);
+    bool ok = size >= 0 && chunk;
+    const size_t got = ok && size >= 8 && read(fd, head, 8) == 8 ? 8 : 0;
+    uint32_t n = got && hb_le32(head) == ITUNESDB_IDS_MAGIC
+                 ? hb_le32(head + 4) : 0;
     if ((uint64_t)n * 16 + 8 > (uint64_t)size)
-        n = (size - 8) / 16;
-    ids_dbids = hb_take((size_t)n * sizeof(uint64_t) + 8);
-    if (!ids_dbids || !map_init(&hb.ids, n + 16))
-        return false;
-    for (uint32_t i = 0; i < n; i++)
+        n = size >= 8 ? (size - 8) / 16 : 0;
+    ids_dbids = ok ? hb_take((size_t)n * sizeof(uint64_t) + 8) : NULL;
+    ok = ok && ids_dbids && map_init(&hb.ids, n + 16);
+    /* the crc of all of it, its rows up to n */
+    uint32_t crc = crc_32(head, got, 0xffffffff), i = 0;
+    for (ssize_t r = 1; ok && r > 0;)
     {
-        ids_dbids[i] = hb_le64(data + 8 + i * 16);
-        if (!map_put(&hb.ids, hb_le64(data + 16 + i * 16), i, false))
-            return false;
+        r = read(fd, chunk, IDS_READ);
+        ok = r >= 0;
+        if (r > 0)
+            crc = crc_32(chunk, r, crc);
+        for (ssize_t at = 0; ok && at + 16 <= r && i < n; at += 16, i++)
+        {
+            ids_dbids[i] = hb_le64(chunk + at);
+            ok = map_put(&hb.ids, hb_le64(chunk + at + 8), i, false);
+        }
     }
-    return true;
+    close(fd);
+    hb_top_release(top);
+    if (!ok)
+        return false;
+    hb.ids_size = size;
+    hb.ids_crc = crc;
+    return i == n;
 }
 
 /* a dbid of the ids file by a path's hash, 0 for none */
@@ -1132,6 +1514,20 @@ static struct
     bool probe;                  /* wanted only for its names */
 } cur;
 
+/* a song firstseen.dat hasn't: its row, if there is room for it */
+static void cand_add(const struct tagcache_history_entry *e)
+{
+    hb.cand_wanted++;
+    if (hb.n_cand >= hb.cap_cand)
+        return;
+    struct cand *c = &hb.cand[hb.n_cand++];
+    c->id = cur.id;
+    c->hash = e->hash;
+    c->count = e->playcount;
+    c->added = e->dateadded;
+    c->last = e->lastplayed;
+}
+
 static bool want(struct tagcache_history_entry *e, void *data)
 {
     (void)data;
@@ -1161,16 +1557,8 @@ static bool want(struct tagcache_history_entry *e, void *data)
         hb.seen[cur.song] = 1;
         if (key_open)
             hb.key_song[k] = cur.song;
-        if (map_get(&hb.first_ids, cur.id) == HB_NO_SONG
-            && hb.n_cand < hb.cap_cand)
-        {
-            struct cand *c = &hb.cand[hb.n_cand++];
-            c->id = cur.id;
-            c->hash = e->hash;
-            c->count = e->playcount;
-            c->added = e->dateadded;
-            c->last = e->lastplayed;
-        }
+        if (map_get(&hb.first_ids, cur.id) == HB_NO_SONG)
+            cand_add(e);
         return true;
     }
     bool need = key_open || map_get(&hb.mac_ids, cur.id) != HB_NO_SONG;
@@ -1181,15 +1569,7 @@ static bool want(struct tagcache_history_entry *e, void *data)
     {
         const uint32_t counted = k != HB_NO_SONG ? hb.key_counted[k] : 0;
         need |= e->playcount > (long)counted;
-        if (hb.n_cand < hb.cap_cand)
-        {
-            struct cand *c = &hb.cand[hb.n_cand++];
-            c->id = cur.id;
-            c->hash = e->hash;
-            c->count = e->playcount;
-            c->added = e->dateadded;
-            c->last = e->lastplayed;
-        }
+        cand_add(e);
     }
     /* its names, for a Last.fm track of the same */
     cur.probe = !need && lf_probing;
@@ -1308,6 +1688,71 @@ static bool db_pass(void)
     return tagcache_history_pass(want, take, NULL, hb.bufs, hb.stop);
 }
 
+/* What a build takes beyond songs.dat, counted by a pass (need_count())
+   for one short of memory with a database entry's share of it: the songs
+   new, the bytes of the names take() and tags_read() may add, the strings
+   known songs' new names bring, and firstseen.dat's candidates. Not
+   counted: that share. */
+struct hb_need
+{
+    uint32_t songs, names, strings, cand;
+    bool counted;
+};
+
+/* a genre read from the tags, of every genre (tags_read()) */
+#define HB_GENRES_READ 64
+
+static void name_need(struct hb_need *n, const char *s)
+{
+    if (!s || !*s)
+        return;
+    n->names += strlen(s) + 1;
+    n->strings++;
+}
+
+/* what take() would add, the same entries wanted (want()) */
+static void take_count(struct tagcache_history_entry *e, void *data)
+{
+    struct hb_need *n = data;
+    if (cur.song == HB_NO_SONG)
+    {
+        if (cur.probe && !lf_probe_hit(e->artist, e->title))
+            return;
+        /* its seven strings are a new song's share (songs_load()) */
+        const uint32_t strings = n->strings;
+        n->songs++;
+        name_need(n, e->title);
+        name_need(n, e->artist);
+        name_need(n, e->album);
+        name_need(n, e->albumartist);
+        name_need(n, e->genre);
+        name_need(n, e->path);
+        if (!cur.finder && map_get(&hb.key_map, e->hash) != HB_NO_SONG)
+            n->names += HB_GENRES_READ;
+        n->strings = strings;
+        return;
+    }
+    const uint32_t s = cur.song;
+    const uint8_t *w = hb_song(&hb.songs, s);
+    const uint16_t flags = hb_le16(w + HB_S_FLAGS);
+    if (!(flags & HISTORY_SONG_ON_IPOD) || hb.path_hash[s] != e->hash)
+        name_need(n, e->path);
+    static const int fields[] = { HB_S_TITLE, HB_S_ARTIST, HB_S_ALBUM,
+                                  HB_S_ALBUM_ARTIST, HB_S_GENRE };
+    const char *values[] = { e->title, e->artist, e->album, e->albumartist,
+                             e->genre };
+    for (unsigned i = 0; i < ARRAYLEN(fields); i++)
+        if (strcmp(hb_name(&hb.songs, hb_le32(w + fields[i])),
+                   values[i] ? values[i] : ""))
+            name_need(n, values[i]);
+    if (!(flags & HISTORY_SONG_FINDER) && (flags & HISTORY_SONG_ALL_GENRES)
+        && hb.genre_crc[s] != crc_32(e->genre, strlen(e->genre), 0xffffffff))
+    {
+        n->names += HB_GENRES_READ;
+        n->strings++;
+    }
+}
+
 /* Every genre of a played song's tags, as the database keeps the first */
 static void tags_read(volatile int *done)
 {
@@ -1388,41 +1833,49 @@ static uint32_t counted_of_song(uint32_t s, const uint32_t *by_song)
     return s == HB_NO_SONG ? 0 : by_song[s];
 }
 
-static bool firstseen_add(void)
+static void first_row(uint8_t *r, const struct cand *c, const uint32_t *by_song)
+{
+    const uint32_t s = song_of_id(c->id);
+    uint32_t counted;
+    if (s != HB_NO_SONG)
+        counted = counted_of_song(s, by_song);
+    else
+    {
+        const uint32_t k = map_get(&hb.key_map, c->hash);
+        counted = k != HB_NO_SONG ? hb.key_counted[k] : 0;
+    }
+    const uint32_t plays = c->count > counted ? c->count - counted : 0;
+    hb_put64(r, c->id);
+    hb_put32(r + 8, hb.now);
+    hb_put32(r + 12, plays);
+    /* the database's are unix times, of the local clock */
+    hb_put32(r + 16, c->added > 946684800 ? c->added - 946684800 : 0);
+    hb_put32(r + 20, c->last >= 0x40000000 && c->last > 946684800
+                     ? c->last - 946684800 : 0);
+}
+
+/* the rows written a piece at a time */
+#define FIRST_PIECE 512
+
+/* With the candidates on the top of the memory (a counted build's), they
+   are given back to top before the file is read again for the years */
+static bool firstseen_add(bool cand_on_top, size_t top)
 {
     if (!hb.n_cand)
+    {
+        if (cand_on_top)
+            hb_top_release(top);
         return true;
+    }
     const size_t mark = hb_mark();
     uint32_t *by_song = hb_take((hb.songs.count + 1) * sizeof(uint32_t));
-    uint8_t *rows = hb_take((size_t)hb.n_cand * 24);
+    uint8_t *rows = hb_take(FIRST_PIECE * 24);
     if (!by_song || !rows)
         return false;
     memset(by_song, 0, (hb.songs.count + 1) * sizeof(uint32_t));
     for (uint32_t k = 0; k < hb.n_keys; k++)
         if (hb.key_song[k] != HB_NO_SONG)
             by_song[hb.key_song[k]] += hb.key_counted[k];
-    for (uint32_t i = 0; i < hb.n_cand; i++)
-    {
-        const struct cand *c = &hb.cand[i];
-        const uint32_t s = song_of_id(c->id);
-        uint32_t counted;
-        if (s != HB_NO_SONG)
-            counted = counted_of_song(s, by_song);
-        else
-        {
-            const uint32_t k = map_get(&hb.key_map, c->hash);
-            counted = k != HB_NO_SONG ? hb.key_counted[k] : 0;
-        }
-        const uint32_t plays = c->count > counted ? c->count - counted : 0;
-        uint8_t *r = rows + i * 24;
-        hb_put64(r, c->id);
-        hb_put32(r + 8, hb.now);
-        hb_put32(r + 12, plays);
-        /* the database's are unix times, of the local clock */
-        hb_put32(r + 16, c->added > 946684800 ? c->added - 946684800 : 0);
-        hb_put32(r + 20, c->last >= 0x40000000 && c->last > 946684800
-                         ? c->last - 946684800 : 0);
-    }
     /* appended after the last whole row; a file whose head isn't whole has
        no rows that can be read, and is begun again */
     int fd = hb.first ? open(HISTORY_FIRST_FILE, O_RDWR) : -1;
@@ -1446,12 +1899,25 @@ static bool firstseen_add(void)
         hb.first_rows = 0;
     }
     const off_t at = 16 + (off_t)hb.first_rows * 24;
-    bool ok = ftruncate(fd, at) == 0 && lseek(fd, at, SEEK_SET) == at
-              && write(fd, rows, hb.n_cand * 24) == (ssize_t)(hb.n_cand * 24);
+    bool ok = ftruncate(fd, at) == 0 && lseek(fd, at, SEEK_SET) == at;
+    for (uint32_t i = 0; ok && i < hb.n_cand;)
+    {
+        const uint32_t n = MIN(hb.n_cand - i, FIRST_PIECE);
+        for (uint32_t j = 0; j < n; j++)
+            first_row(rows + j * 24, &hb.cand[i + j], by_song);
+        ok = write(fd, rows, n * 24) == (ssize_t)(n * 24);
+        i += n;
+    }
     if (!ok)
         ftruncate(fd, at);
     close(fd);
     hb_release(mark);
+    if (cand_on_top)
+    {
+        hb.cand = NULL;
+        hb.n_cand = hb.cap_cand = 0;
+        hb_top_release(top);
+    }
     if (!ok)
         return false;
     /* read again, for the years */
@@ -1465,6 +1931,21 @@ static int cmp_pair(const void *a, const void *b)
 {
     const uint64_t x = hb_le64(a), y = hb_le64(b);
     return x < y ? -1 : x > y;
+}
+
+/* songs-index.dat's rows: of a key, a song's own path before aliases (by
+   their order, at +12 meanwhile), then by index, as the disk's build has
+   them too */
+static int cmp_index_row(const void *a, const void *b)
+{
+    const int c = cmp_pair(a, b);
+    if (c)
+        return c;
+    const uint8_t *x = a, *y = b;
+    if (hb_le32(x + 12) != hb_le32(y + 12))
+        return hb_le32(x + 12) < hb_le32(y + 12) ? -1 : 1;
+    return hb_le32(x + 8) < hb_le32(y + 8) ? -1
+           : hb_le32(x + 8) > hb_le32(y + 8);
 }
 
 static bool index_write(void)
@@ -1494,7 +1975,7 @@ static bool index_write(void)
         hb_put64(p, hb_le64(hb_song(&hb.songs, s) + HB_S_ID));
         hb_put32(p + 8, s);
     }
-    qsort(d + 32, hb.songs.count, 16, cmp_pair);
+    qsort(d + 32, hb.songs.count, 16, cmp_index_row);
     uint8_t *h = p;
     for (uint32_t s = 0; s < hb.songs.count; s++)
     {
@@ -1508,13 +1989,16 @@ static bool index_write(void)
     {
         hb_put64(p, hb.aliases[i].hash);
         hb_put32(p + 8, hb.aliases[i].index);
+        hb_put32(p + 12, i + 1);
     }
-    qsort(h, hashes, 16, cmp_pair);
+    qsort(h, hashes, 16, cmp_index_row);
     uint32_t u = 0;
     for (uint32_t i = 0; i < hashes; i++)
         if (!u || hb_le64(h + (u - 1) * 16) != hb_le64(h + i * 16))
             memmove(h + u++ * 16, h + i * 16, 16);
     hashes = u;
+    for (uint32_t i = 0; i < hashes; i++)
+        hb_put32(h + i * 16 + 12, 0);
     total = 32 + ((size_t)hb.songs.count + hashes) * 16;
     hb_put32(d + 16, hashes);
     hb_put32(d + 20, hb.songs.crc);
@@ -1538,21 +2022,146 @@ static int cmp_u32(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-static bool genres_make(uint32_t *table_crc)
+/* genre-table.dat into g: false only if short of memory for it */
+bool hb_genre_table(struct hb_genres *g, uint32_t *table_crc)
 {
-    memset(&genres, 0, sizeof(genres));
+    memset(g, 0, sizeof(*g));
     *table_crc = 0;
     uint8_t *tdata;
     const ssize_t tsize = load_file(HISTORY_GENRE_TABLE, &tdata, 0);
-    if (tsize > 0 && genre_table_load(&genres.table, tdata, tsize)
-        && genres.table.crc == crc_32(tdata + GENRE_TABLE_HEAD,
-                                       tsize - GENRE_TABLE_HEAD, 0xffffffff))
+    if (tsize > 0 && genre_table_load(&g->table, tdata, tsize)
+        && g->table.crc == crc_32(tdata + GENRE_TABLE_HEAD,
+                                   tsize - GENRE_TABLE_HEAD, 0xffffffff))
     {
-        genres.table.id3_name = genre_id3_name;
-        genres.have_table = true;
-        *table_crc = genres.table.crc;
+        g->table.id3_name = genre_id3_name;
+        g->have_table = true;
+        *table_crc = g->table.crc;
     }
     else if (hb_short)
+        return false;
+    return true;
+}
+
+/* genres.dat for the genre strings at the sorted pool offsets raw[] (each
+   once), name(i) the i-th's: the old one if made of the same songs.dat
+   and table, else made and written. Its data, or NULL if short of memory
+   or room. */
+const uint8_t *hb_genres_file(const struct hb_genres *g, const uint32_t *raw,
+                              uint32_t strings,
+                              const char *(*name)(uint32_t i, void *data),
+                              void *data, uint32_t songs_crc,
+                              uint32_t table_crc)
+{
+    const size_t mark = hb_mark();
+    uint8_t *old;
+    ssize_t osize = load_file(HISTORY_GENRES_FILE, &old, 0);
+    const bool keep = cache_valid(old, osize, HISTORY_MAGIC('R','W','G','E'),
+                                  1, 32)
+                      && hb_le32(old + 24) == songs_crc
+                      && hb_le32(old + 28) == table_crc
+                      && hb_le32(old + 8) == strings;
+    if (keep)
+        return old;
+    hb_release(mark);
+    /* values: (shown, how) each once, in the strings' order */
+    struct genre_work *w = hb_take(sizeof(struct genre_work));
+    char *out = hb_take(1024);
+    uint16_t *members = hb_take((size_t)strings * GENRE_MAX_VALUES
+                                * sizeof(uint16_t) + 2);
+    uint32_t *values = hb_take((size_t)strings * GENRE_MAX_VALUES
+                               * sizeof(uint32_t) + 4);
+    uint8_t *rows = hb_take((size_t)strings * 12 + 4);
+    if (!w || !out || !members || !values || !rows)
+        return NULL;
+    uint32_t n_members = 0, n_values = 0;
+    for (uint32_t i = 0; i < strings; i++)
+    {
+        const char *gs = name(i, data);
+        uint8_t flags = 0, count = 0;
+        bool not_music = false, music = false;
+        const uint32_t first = n_members;
+        /* members are u16s: a string past them has none */
+        if (g->have_table && *gs
+            && n_members + GENRE_MAX_VALUES <= 0xffff)
+        {
+            const int k = genre_split(&g->table, w, gs, strlen(gs), out,
+                                      1024, NULL);
+            const char *v = out;
+            uint16_t shown_seen[GENRE_MAX_VALUES];
+            int n_seen = 0;
+            for (int j = 0; j < k; j++, v += strlen(v) + 1)
+            {
+                const struct genre_found f =
+                    genre_lookup(&g->table, w, v, strlen(v));
+                if (f.family == GENRE_NOT_MUSIC)
+                {
+                    not_music = true;
+                    continue;
+                }
+                if (f.shown == GENRE_NO_SHOWN)
+                    continue;
+                music = true;
+                bool dup = false;
+                for (int q = 0; q < n_seen; q++)
+                    dup |= shown_seen[q] == f.shown;
+                if (dup)
+                    continue;
+                shown_seen[n_seen++] = f.shown;
+                const uint32_t value = f.shown | (uint32_t)f.how << 16;
+                uint32_t vi = 0;
+                while (vi < n_values && values[vi] != value)
+                    vi++;
+                if (vi == n_values)
+                    values[n_values++] = value;
+                members[n_members++] = vi;
+                count++;
+            }
+        }
+        if (not_music && !music)
+            flags |= HISTORY_GENRE_NOT_MUSIC;
+        else if (!count)
+            flags |= HISTORY_GENRE_NONE;
+        uint8_t *r = rows + i * 12;
+        hb_put32(r, raw[i]);
+        hb_put16(r + 4, count ? first : 0);
+        r[6] = count;
+        r[7] = flags;
+        hb_put32(r + 8, 0);
+    }
+    const size_t total = 32 + (size_t)strings * 12 + n_values * 4
+                         + n_members * 2;
+    uint8_t *d = hb_take(total);
+    if (!d)
+        return NULL;
+    memset(d, 0, 32);
+    memcpy(d + 32, rows, (size_t)strings * 12);
+    uint8_t *p = d + 32 + (size_t)strings * 12;
+    for (uint32_t i = 0; i < n_values; i++, p += 4)
+    {
+        hb_put16(p, values[i] & 0xffff);
+        p[2] = values[i] >> 16;
+        p[3] = 0;
+    }
+    for (uint32_t i = 0; i < n_members; i++, p += 2)
+        hb_put16(p, members[i]);
+    hb_put32(d + 16, n_values);
+    hb_put32(d + 20, n_members);
+    hb_put32(d + 24, songs_crc);
+    hb_put32(d + 28, table_crc);
+    hb_head(d, total, HISTORY_MAGIC('R','W','G','E'), 1, 32, strings);
+    if (!hb_write_file(HISTORY_GENRES_FILE, d, total))
+        return NULL;
+    return d;
+}
+
+static const char *pool_genre(uint32_t i, void *data)
+{
+    return hb_name(&hb.songs, ((const uint32_t *)data)[i]);
+}
+
+static bool genres_make(uint32_t *table_crc)
+{
+    if (!hb_genre_table(&genres, table_crc))
         return false;
     /* the strings, sorted, each once */
     const uint32_t n = hb.songs.count;
@@ -1571,109 +2180,10 @@ static bool genres_make(uint32_t *table_crc)
         if (!u || raw[u - 1] != raw[i])
             raw[u++] = raw[i];
     strings = u;
-
-    /* made again only when songs.dat or the table changed */
-    const size_t mark = hb_mark();
-    uint8_t *old;
-    ssize_t osize = load_file(HISTORY_GENRES_FILE, &old, 0);
-    const bool keep = cache_valid(old, osize, HISTORY_MAGIC('R','W','G','E'),
-                                  1, 32)
-                      && hb_le32(old + 24) == hb.songs.crc
-                      && hb_le32(old + 28) == *table_crc
-                      && hb_le32(old + 8) == strings;
-    uint8_t *d = keep ? old : NULL;
-    size_t total = keep ? (size_t)osize : 0;
-    if (!keep)
-    {
-        hb_release(mark);
-        /* values: (shown, how) each once, in the strings' order */
-        struct genre_work *w = hb_take(sizeof(struct genre_work));
-        char *out = hb_take(1024);
-        uint16_t *members = hb_take((size_t)strings * GENRE_MAX_VALUES
-                                    * sizeof(uint16_t) + 2);
-        uint32_t *values = hb_take((size_t)strings * GENRE_MAX_VALUES
-                                   * sizeof(uint32_t) + 4);
-        uint8_t *rows = hb_take((size_t)strings * 12 + 4);
-        if (!w || !out || !members || !values || !rows)
-            return false;
-        uint32_t n_members = 0, n_values = 0;
-        for (uint32_t i = 0; i < strings; i++)
-        {
-            const char *g = hb_name(&hb.songs, raw[i]);
-            uint8_t flags = 0, count = 0;
-            bool not_music = false, music = false;
-            const uint32_t first = n_members;
-            /* members are u16s: a string past them has none */
-            if (genres.have_table && *g
-                && n_members + GENRE_MAX_VALUES <= 0xffff)
-            {
-                const int k = genre_split(&genres.table, w, g, strlen(g), out,
-                                          1024, NULL);
-                const char *v = out;
-                uint16_t shown_seen[GENRE_MAX_VALUES];
-                int n_seen = 0;
-                for (int j = 0; j < k; j++, v += strlen(v) + 1)
-                {
-                    const struct genre_found f =
-                        genre_lookup(&genres.table, w, v, strlen(v));
-                    if (f.family == GENRE_NOT_MUSIC)
-                    {
-                        not_music = true;
-                        continue;
-                    }
-                    if (f.shown == GENRE_NO_SHOWN)
-                        continue;
-                    music = true;
-                    bool dup = false;
-                    for (int q = 0; q < n_seen; q++)
-                        dup |= shown_seen[q] == f.shown;
-                    if (dup)
-                        continue;
-                    shown_seen[n_seen++] = f.shown;
-                    const uint32_t value = f.shown | (uint32_t)f.how << 16;
-                    uint32_t vi = 0;
-                    while (vi < n_values && values[vi] != value)
-                        vi++;
-                    if (vi == n_values)
-                        values[n_values++] = value;
-                    members[n_members++] = vi;
-                    count++;
-                }
-            }
-            if (not_music && !music)
-                flags |= HISTORY_GENRE_NOT_MUSIC;
-            else if (!count)
-                flags |= HISTORY_GENRE_NONE;
-            uint8_t *r = rows + i * 12;
-            hb_put32(r, raw[i]);
-            hb_put16(r + 4, count ? first : 0);
-            r[6] = count;
-            r[7] = flags;
-            hb_put32(r + 8, 0);
-        }
-        total = 32 + (size_t)strings * 12 + n_values * 4 + n_members * 2;
-        d = hb_take(total);
-        if (!d)
-            return false;
-        memset(d, 0, 32);
-        memcpy(d + 32, rows, (size_t)strings * 12);
-        uint8_t *p = d + 32 + (size_t)strings * 12;
-        for (uint32_t i = 0; i < n_values; i++, p += 4)
-        {
-            hb_put16(p, values[i] & 0xffff);
-            p[2] = values[i] >> 16;
-            p[3] = 0;
-        }
-        for (uint32_t i = 0; i < n_members; i++, p += 2)
-            hb_put16(p, members[i]);
-        hb_put32(d + 16, n_values);
-        hb_put32(d + 20, n_members);
-        hb_put32(d + 24, hb.songs.crc);
-        hb_put32(d + 28, *table_crc);
-        hb_head(d, total, HISTORY_MAGIC('R','W','G','E'), 1, 32, strings);
-        if (!hb_write_file(HISTORY_GENRES_FILE, d, total))
-            return false;
-    }
+    const uint8_t *d = hb_genres_file(&genres, raw, strings, pool_genre, raw,
+                                      hb.songs.crc, *table_crc);
+    if (!d)
+        return false;
     /* each song's members, by its string */
     const uint8_t *rows = d + 32;
     const uint32_t n_values = hb_le32(d + 16), n_members = hb_le32(d + 20);
@@ -1741,8 +2251,6 @@ static bool genres_make(uint32_t *table_crc)
 #define LF_PBLOCK    4096        /* bytes of the pool a block */
 #define LF_NEAR      600         /* this iPod's own: a logged play this near */
 #define LF_END       (36525u * 86400u) /* 2100-01-01: past HB_YEARS_MAX */
-#define FNV64_START  0xcbf29ce484222325ull
-#define FNV64_PRIME  0x100000001b3ull
 /* The memory plan (bytes, measured in the sim with room to spare).
    songs.dat is loaded with room for a song more for each of the database's
    entries, which Last.fm's own share; or, if more, for as many of
@@ -1842,12 +2350,12 @@ static uint64_t lf_fold(uint64_t h, const char *s, size_t len)
             c += 'a' - 'A';
         if (c == '&')
         {
-            k = (k ^ 'a') * FNV64_PRIME;
-            k = (k ^ 'n') * FNV64_PRIME;
-            k = (k ^ 'd') * FNV64_PRIME;
+            k = (k ^ 'a') * HB_FNV64_PRIME;
+            k = (k ^ 'n') * HB_FNV64_PRIME;
+            k = (k ^ 'd') * HB_FNV64_PRIME;
         }
         else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 0x80)
-            k = (k ^ c) * FNV64_PRIME;
+            k = (k ^ c) * HB_FNV64_PRIME;
         else
             continue;
         kept = true;
@@ -1859,7 +2367,7 @@ static uint64_t lf_fold(uint64_t h, const char *s, size_t len)
         unsigned char c = s[i];
         if (c >= 'A' && c <= 'Z')
             c += 'a' - 'A';
-        h = (h ^ c) * FNV64_PRIME;
+        h = (h ^ c) * HB_FNV64_PRIME;
     }
     return h;
 }
@@ -1897,9 +2405,9 @@ static size_t lf_base_len(const char *s, bool title)
    5.6), and their key without what versions add */
 static uint64_t lf_id(const char *artist, const char *title, bool base)
 {
-    uint64_t h = lf_fold(FNV64_START, artist,
+    uint64_t h = lf_fold(HB_FNV64_START, artist,
                          base ? lf_base_len(artist, false) : strlen(artist));
-    h = (h ^ 0) * FNV64_PRIME;
+    h = (h ^ 0) * HB_FNV64_PRIME;
     h = lf_fold(h, title, base ? lf_base_len(title, true) : strlen(title));
     return h ? h : 1;
 }
@@ -1908,7 +2416,7 @@ static uint32_t lf_album_key(const char *album)
 {
     if (!*album)
         return 0;
-    const uint64_t h = lf_fold(FNV64_START, album, strlen(album));
+    const uint64_t h = lf_fold(HB_FNV64_START, album, strlen(album));
     return (uint32_t)(h ^ (h >> 32)) | 1;
 }
 
@@ -2399,7 +2907,7 @@ static bool lf_keys_load(void)
         lf.k_id[k] = lf_id(a, t, false);
         lf.k_base[k] = lf_id(a, t, true);
         lf.k_album[k] = lf_album_key(al);
-        lf.k_artist[k] = (uint32_t)lf_fold(FNV64_START, a, strlen(a));
+        lf.k_artist[k] = (uint32_t)lf_fold(HB_FNV64_START, a, strlen(a));
         lf.k_names[k] = MIN(strlen(a) + strlen(t) + strlen(al) + 3, 65535u);
         if ((i & 255) == 255)
             yield();
@@ -3123,12 +3631,6 @@ static bool lf_each(int year, void (*fn)(uint32_t t, uint32_t song,
 /* ratios.dat: of the time heard to the length, for the estimates: learned
    from the plays logged, again when those grew by a tenth or the year
    turned (report.md 4.3) */
-#define RATIO_GLOBAL_START   60948u   /* 0.93 x 65536, before enough plays */
-#define RATIO_PLAYS_MIN      200      /* logged plays to learn from */
-#define RATIO_K_ARTIST       7200000u /* ms: 2 hours */
-#define RATIO_K_SONG         1800000u /* ms: 30 minutes */
-#define RATIO_K_LASTFM       7200000u /* ms: 2 hours */
-#define RATIO_HEAD           48
 
 static uint16_t *ratio;
 
@@ -3346,7 +3848,7 @@ static bool ratios_make(int year, uint32_t *stamp)
 static uint32_t colours_crc(uint8_t *buf, size_t bufsize)
 {
     uint32_t size, crc;
-    if (!file_crc(ROCKBOX_DIR "/itunesdb_colours.dat", &size, &crc, buf,
+    if (!hb_file_crc(ROCKBOX_DIR "/itunesdb_colours.dat", &size, &crc, buf,
                   bufsize))
         return 0;
     return crc ^ size;
@@ -3411,7 +3913,7 @@ static bool sources_known(void)
         { HISTORY_FIRST_FILE,    HISTORY_MAGIC('R','W','F','S'), 16 },
     };
     for (size_t i = 0; i < ARRAYLEN(src); i++)
-        if (later_file(src[i].name, src[i].magic, src[i].head))
+        if (hb_later_file(src[i].name, src[i].magic, src[i].head))
         {
             if (!later_source_told)
             {
@@ -3424,6 +3926,17 @@ static bool sources_known(void)
     return true;
 }
 
+#ifdef SIMULATOR
+/* tests: RBSIM_HISTORY_DISK=1 makes the report on the disk at once, =2 its
+   songs' files alone; RBSIM_HISTORY_SORT_KB caps its buffers;
+   RBSIM_HISTORY_NOW sets the clock, for two builds' files to compare */
+static long sim_knob(const char *name)
+{
+    const char *v = getenv(name);
+    return v ? atol(v) : 0;
+}
+#endif
+
 /* What every phase does first: the clock, the folder, .new files */
 static bool begin(void *buf, size_t size, bool (*stop)(void), bool phase_a)
 {
@@ -3434,14 +3947,44 @@ static bool begin(void *buf, size_t size, bool (*stop)(void), bool phase_a)
     hb.stop = stop;
     hb.phase_a = phase_a;
     hb.now = history_now(&hb.now_year);
+#ifdef SIMULATOR
+    if (sim_knob("RBSIM_HISTORY_NOW") > 0)
+    {
+        hb.now = sim_knob("RBSIM_HISTORY_NOW");
+        hb.now_year = hb_year_of(hb.now);
+    }
+#endif
     lf_probing = false;
     /* the plays waiting in memory, to the files first */
     history_flush();
     mkdir(HISTORY_DIR);
     recover();
+    xs_clean();
     hb.bufs = hb_take(TAGCACHE_HISTORY_BUFS);
     hb.entries = tagcache_history_entries(&hb.commitid, &hb.db_strings);
+    hb.live = MAX(tagcache_history_live(hb.entries), 0);
     return hb.bufs != NULL;
+}
+
+/* the bytes of the strings' files as many songs as a pass gives have, the
+   deleted entries' left out: their strings stay in the files */
+static uint32_t live_strings(void)
+{
+    if (hb.entries <= 0 || hb.live >= (uint32_t)hb.entries)
+        return hb.db_strings;
+    return (uint64_t)hb.db_strings * hb.live / hb.entries;
+}
+
+/* the names of as many songs new, at twice the library's own share of the
+   strings each, for the longer: a pass whose songs need more is short of
+   memory and saves none, so that a played song the same sync deletes is
+   left without its names */
+static uint32_t names_for(uint32_t songs)
+{
+    const uint64_t all = live_strings();
+    if (!hb.live || songs >= hb.live)
+        return all;
+    return MIN(all, all * 2 * songs / hb.live + 1024);
 }
 
 static void note_short(const char *what)
@@ -3456,24 +3999,48 @@ void history_phase_a(void *buf, size_t size, bool (*stop)(void))
     const long start = current_tick;
     if (!begin(buf, size, stop, true) || !sources_known())
         return;
-    bool ok = plays_load() && ids_load();
-    const uint32_t entries = hb.entries > 0 ? hb.entries : 0;
-    ok = ok && songs_load(MIN(hb.n_keys, entries), hb.db_strings);
+    uint32_t known = 0;
+    bool ok = plays_load(false) && ids_load() && keys_by_songs(NULL, &known);
     if (!ok)
     {
         note_short("phase A");
         return;
     }
-    keys_resolve();
-    uint32_t open = 0;
+    const uint32_t entries = hb.live;
+    /* the keys no song has, and of them Finder's, the pass's only (want()):
+       songs.dat is loaded for those alone, with room for a song each and
+       every live string, as the songs the sync deletes are read now or
+       never; else names_for() theirs */
+    uint32_t open = 0, finder = 0;
     for (uint32_t k = 0; k < hb.n_keys; k++)
-        open += hb.key_song[k] == HB_NO_SONG;
-    if (open && entries)
+        if (hb.key_song[k] == HB_NO_SONG)
+        {
+            open++;
+            finder += ids_dbid(hb.key[k]) != 0;
+        }
+    if (finder && entries)
     {
+        const uint32_t songs = MIN(finder, entries);
+        const size_t mark = hb_mark();
+        memset(hb.key_song, 0xff, (hb.n_keys + 1) * sizeof(uint32_t));
+        ok = songs_load(songs, live_strings(), 0);
+        if (!ok)
+        {
+            hb_release(mark);
+            hb_short = false;
+            ok = songs_load(songs, names_for(songs), 0);
+        }
+        if (!ok)
+        {
+            note_short("phase A");
+            return;
+        }
+        keys_resolve();
         if (db_pass() && !hb_short)
             ok = songs_save();
         else
             ok = false;
+        known = hb.songs.count;
     }
     health_note("history: phase A %ld.%ld s, %lu of %lu KB, plays %lu B, "
                 "%lu keys open, %lu songs%s",
@@ -3481,7 +4048,7 @@ void history_phase_a(void *buf, size_t size, bool (*stop)(void))
                 (unsigned long)(arena_peak / 1024),
                 (unsigned long)(arena_size / 1024),
                 (unsigned long)hb.plays_bytes, (unsigned long)open,
-                (unsigned long)hb.songs.count,
+                (unsigned long)known,
                 ok ? "" : hb_short ? ", short of memory" : ", not saved");
 }
 
@@ -3515,9 +4082,151 @@ static void snap_take(struct tagcache_history_entry *e, void *data)
     (void)data;
 }
 
-static int cmp_row16(const void *a, const void *b)
+/* the snapshot's files read and written through SNAP_IO bytes: half for
+   reading, half for macplays.dat's rows */
+#define SNAP_IO (8 * 1024)
+
+/* counts.dat whole, as cache_valid() of it loaded would find it: its head
+   and rows, the file left at its first row */
+static bool counts_whole(int fd, uint8_t *head, uint32_t *n, uint8_t *io)
 {
-    return cmp_pair(a, b);
+    const off_t size = ffilesize(fd);
+    if (size < 32 || read(fd, head, 32) != 32
+        || hb_le32(head) != HISTORY_MAGIC('R','W','C','N')
+        || hb_le16(head + 4) != 1 || hb_le16(head + 6) != 32
+        || size != 32 + (off_t)hb_le32(head + 8) * 16)
+        return false;
+    uint32_t crc = crc_32(head + 16, 16, 0xffffffff);
+    ssize_t got;
+    while ((got = read(fd, io, SNAP_IO / 2)) > 0)
+        crc = crc_32(io, got, crc);
+    *n = hb_le32(head + 8);
+    return !got && crc == hb_le32(head + 12)
+           && lseek(fd, 32, SEEK_SET) == 32;
+}
+
+/* macplays.dat's rows of this snapshot, written after the kept ones as
+   they come */
+struct mac_rows
+{
+    int fd;                      /* macplays.dat, -1 not open */
+    uint32_t keep;               /* its rows kept */
+    uint32_t n_rows, mac_plays;
+    uint32_t then, serial;
+    uint8_t *buf;                /* SNAP_IO / 2 */
+    size_t len;
+    bool begun;                  /* before the first row's write */
+};
+
+/* the rows so far after the kept ones, the file made or cut to them
+   first */
+static bool mac_rows_flush(struct mac_rows *m)
+{
+    if (m->begun)
+    {
+        m->begun = false;
+        if (m->fd < 0)
+        {
+            m->fd = open(HISTORY_MACPLAYS_FILE, O_RDWR | O_CREAT | O_TRUNC,
+                         0666);
+            uint8_t head[16];
+            memset(head, 0, 16);
+            hb_put32(head, HISTORY_MAGIC('R','W','M','P'));
+            hb_put16(head + 4, 1);
+            hb_put16(head + 6, 16);
+            m->keep = 0;
+            if (m->fd >= 0 && write(m->fd, head, 16) != 16)
+            {
+                close(m->fd);
+                remove(HISTORY_MACPLAYS_FILE);
+                m->fd = -1;
+            }
+        }
+        const off_t at = 16 + (off_t)m->keep * 24;
+        if (m->fd < 0 || ftruncate(m->fd, at) != 0
+            || lseek(m->fd, at, SEEK_SET) != at)
+            return false;
+    }
+    const bool ok = write(m->fd, m->buf, m->len) == (ssize_t)m->len;
+    m->len = 0;
+    return ok;
+}
+
+/* each row of the last counts (fd at the first) whose song the Mac played
+   since: Finder's count risen more than the iPod's counted plays */
+static bool mac_rows_make(struct mac_rows *m, int fd, uint32_t old_n,
+                          const uint32_t *ipod, uint8_t *io)
+{
+    for (uint32_t i = 0; i < old_n;)
+    {
+        const uint32_t want = MIN(old_n - i, SNAP_IO / 2 / 16);
+        if (read(fd, io, want * 16) != (ssize_t)(want * 16))
+            return false;
+        for (uint32_t w = 0; w < want; w++, i++)
+        {
+            const uint8_t *r = io + w * 16;
+            const uint32_t j = map_get(&snap.dbid, hb_le64(r));
+            if (j == HB_NO_SONG)
+                continue;
+            const int64_t rise = (int64_t)snap.count[j] - hb_le32(r + 8);
+            const int64_t mine = (int64_t)ipod[j] - hb_le32(r + 12);
+            const int64_t mac = rise - mine;
+            if (mac <= 0)
+                continue;
+            if (m->len + 24 > SNAP_IO / 2 && !mac_rows_flush(m))
+                return false;
+            uint8_t *o = m->buf + m->len;
+            hb_put64(o, hb_le64(r));
+            hb_put32(o + 8, m->then);
+            hb_put32(o + 12, hb.now);
+            hb_put16(o + 16, MIN(mac, 65535));
+            hb_put16(o + 18, 0);
+            hb_put32(o + 20, m->serial);
+            m->len += 24;
+            m->n_rows++;
+            m->mac_plays += MIN(mac, 65535);
+        }
+    }
+    return true;
+}
+
+static int cmp_snap_id(const void *a, const void *b)
+{
+    const uint64_t x = snap.ids[*(const uint32_t *)a];
+    const uint64_t y = snap.ids[*(const uint32_t *)b];
+    return x < y ? -1 : x > y;
+}
+
+/* counts.dat of the snapshot's rows in order, written through io */
+static bool counts_write(const uint32_t *order, const uint32_t *ipod,
+                         uint32_t serial, uint8_t *io)
+{
+    struct hb_file f;
+    uint8_t head[32];
+    memset(head, 0, 32);
+    hb_put32(head + 16, hb.now);
+    hb_put32(head + 20, serial);
+    uint32_t crc = crc_32(head + 16, 16, 0xffffffff);
+    if (!hb_file_open(&f, HISTORY_COUNTS_FILE, true, io, SNAP_IO))
+        return false;
+    hb_file_put(&f, head, 32);
+    for (uint32_t i = 0; i < snap.n; i++)
+    {
+        uint8_t r[16];
+        const uint32_t j = order[i];
+        hb_put64(r, snap.ids[j]);
+        hb_put32(r + 8, snap.count[j]);
+        hb_put32(r + 12, ipod[j]);
+        crc = crc_32(r, 16, crc);
+        hb_file_put(&f, r, 16);
+    }
+    hb_put32(head, HISTORY_MAGIC('R','W','C','N'));
+    hb_put16(head + 4, 1);
+    hb_put16(head + 6, 32);
+    hb_put32(head + 8, snap.n);
+    hb_put32(head + 12, crc);
+    hb_file_put_at(&f, 0, head, 32);
+    return hb_file_close(&f, true);
 }
 
 void history_snapshot(void *buf, size_t size, bool (*stop)(void))
@@ -3529,13 +4238,20 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     const long begun = current_tick;
     /* the iPod's plays in a plays file of a later format would be taken
        for the Mac's */
-    bool ok = plays_load();
+    bool ok = plays_load(false);
     if (hb.plays_later)
         return;
-    ok = ok && ids_load() && songs_load(0, 0);
-    const uint32_t entries = hb.entries > 0 ? hb.entries : 0;
+    /* the Finder id of each key's song, songs.dat read through */
+    uint32_t known;
+    uint64_t *finder_id = ok && ids_load()
+                          ? hb_take((hb.n_keys + 1) * sizeof(uint64_t)) : NULL;
+    if (finder_id)
+        memset(finder_id, 0, (hb.n_keys + 1) * sizeof(uint64_t));
+    ok = finder_id && keys_by_songs(finder_id, &known);
+    const uint32_t entries = hb.live;
     memset(&snap, 0, sizeof(snap));
-    snap.cap = entries + 16;
+    /* a row a song of Finder's (snap_want()) */
+    snap.cap = MIN(entries, hb.ids.used) + 16;
     snap.count = hb_take(snap.cap * sizeof(uint32_t));
     snap.ids = hb_take(snap.cap * sizeof(uint64_t));
     ok = ok && snap.count && snap.ids && map_init(&snap.dbid, snap.cap);
@@ -3544,7 +4260,6 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
         note_short("snapshot");
         return;
     }
-    keys_resolve();
     const long loaded = current_tick;
     if (!entries || !tagcache_history_pass(snap_want, snap_take, NULL, hb.bufs,
                                            stop))
@@ -3561,24 +4276,27 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     for (uint32_t k = 0; k < hb.n_keys; k++)
     {
         uint64_t dbid = ids_dbid(hb.key[k]);
-        if (!dbid && hb.key_song[k] != HB_NO_SONG)
-        {
-            const uint8_t *e = hb_song(&hb.songs, hb.key_song[k]);
-            if (hb_le16(e + HB_S_FLAGS) & HISTORY_SONG_FINDER)
-                dbid = hb_le64(e + HB_S_ID);
-        }
+        if (!dbid)
+            dbid = finder_id[k];
         const uint32_t i = map_get(&snap.dbid, dbid);
         if (i != HB_NO_SONG)
             ipod[i] += hb.key_counted[k];
     }
-    /* the last snapshot's counts */
-    uint8_t *old;
-    const ssize_t osize = load_file(HISTORY_COUNTS_FILE, &old, 0);
-    const bool have_old = cache_valid(old, osize,
-                                      HISTORY_MAGIC('R','W','C','N'), 1, 32)
-                          && osize == 32 + (ssize_t)hb_le32(old + 8) * 16;
-    const uint32_t old_n = have_old ? hb_le32(old + 8) : 0;
-    const uint32_t then = have_old ? hb_le32(old + 16) : 0;
+    /* the last snapshot's counts, read through */
+    uint8_t oh[32];
+    uint32_t old_n = 0;
+    uint8_t *io = hb_take(SNAP_IO);
+    uint32_t *order = hb_take((snap.n + 1) * sizeof(uint32_t));
+    if (!io || !order)
+    {
+        note_short("snapshot");
+        return;
+    }
+    const int ofd = open(HISTORY_COUNTS_FILE, O_RDONLY);
+    const bool have_old = ofd >= 0 && counts_whole(ofd, oh, &old_n, io);
+    if (!have_old)
+        old_n = 0;
+    const uint32_t then = have_old ? hb_le32(oh + 16) : 0;
     /* macplays.dat's whole rows; one whose head isn't whole is begun again
        if there are rows to write */
     int fd = open(HISTORY_MACPLAYS_FILE, O_RDWR);
@@ -3605,7 +4323,7 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
        are of a snapshot cut short before its counts were written: they are
        made again from the same counts. Without counts.dat, no rows are
        made, and the number follows every row's. */
-    const uint32_t serial = have_old ? hb_le32(old + 20) + 1 : last_serial + 1;
+    const uint32_t serial = have_old ? hb_le32(oh + 20) + 1 : last_serial + 1;
     uint32_t keep = have;
     if (have_old)
     {
@@ -3614,113 +4332,82 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
                && read(fd, r, 24) == 24 && hb_le32(r + 20) == serial)
             keep--;
     }
-    uint8_t *rows = hb_take((size_t)(old_n + 1) * 24);
-    uint8_t *d = hb_take(32 + (size_t)snap.n * 16);
-    if (!rows || !d)
+    struct mac_rows m = { fd, keep, 0, 0, then, serial, io + SNAP_IO / 2, 0,
+                          true };
+    if (have_old)
+        ok = mac_rows_make(&m, ofd, old_n, ipod, io);
+    if (ofd >= 0)
+        close(ofd);
+    if (m.fd >= 0 && keep < have && !m.n_rows)
+        ftruncate(m.fd, 16 + (off_t)keep * 24);
+    if (m.n_rows && ok)
+        ok = mac_rows_flush(&m);
+    if (m.fd >= 0)
     {
-        if (fd >= 0)
-            close(fd);
-        note_short("snapshot");
+        if (!ok)
+            ftruncate(m.fd, 16 + (off_t)keep * 24);
+        close(m.fd);
+    }
+    if (!ok)
+    {
+        /* the counts as they were: the next snapshot finds the rise */
+        health_note("history: snapshot not written");
         return;
     }
-    uint32_t n_rows = 0, mac_plays = 0;
-    for (uint32_t i = 0; i < old_n; i++)
-    {
-        const uint8_t *r = old + 32 + i * 16;
-        const uint32_t j = map_get(&snap.dbid, hb_le64(r));
-        if (j == HB_NO_SONG)
-            continue;
-        const int64_t rise = (int64_t)snap.count[j] - hb_le32(r + 8);
-        const int64_t mine = (int64_t)ipod[j] - hb_le32(r + 12);
-        const int64_t mac = rise - mine;
-        if (mac <= 0)
-            continue;
-        uint8_t *m = rows + n_rows++ * 24;
-        hb_put64(m, hb_le64(r));
-        hb_put32(m + 8, then);
-        hb_put32(m + 12, hb.now);
-        hb_put16(m + 16, MIN(mac, 65535));
-        hb_put16(m + 18, 0);
-        hb_put32(m + 20, serial);
-        mac_plays += MIN(mac, 65535);
-    }
-    if (fd >= 0 && keep < have && !n_rows)
-        ftruncate(fd, 16 + (off_t)keep * 24);
-    if (n_rows)
-    {
-        have = keep;
-        if (fd < 0)
-        {
-            fd = open(HISTORY_MACPLAYS_FILE, O_RDWR | O_CREAT | O_TRUNC, 0666);
-            uint8_t head[16];
-            memset(head, 0, 16);
-            hb_put32(head, HISTORY_MAGIC('R','W','M','P'));
-            hb_put16(head + 4, 1);
-            hb_put16(head + 6, 16);
-            if (fd >= 0 && write(fd, head, 16) != 16)
-            {
-                close(fd);
-                remove(HISTORY_MACPLAYS_FILE);
-                fd = -1;
-            }
-        }
-        const off_t at = 16 + (off_t)have * 24;
-        ok = fd >= 0 && ftruncate(fd, at) == 0 && lseek(fd, at, SEEK_SET) == at
-             && write(fd, rows, n_rows * 24) == (ssize_t)(n_rows * 24);
-        if (fd >= 0)
-        {
-            if (!ok)
-                ftruncate(fd, at);
-            close(fd);
-            fd = -1;
-        }
-        if (!ok)
-        {
-            /* the counts as they were: the next snapshot finds the rise */
-            health_note("history: snapshot not written");
-            return;
-        }
-    }
-    if (fd >= 0)
-        close(fd);
-    /* the counts now, for the next */
-    memset(d, 0, 32);
-    for (uint32_t i = 0; i < snap.n; i++)
-    {
-        uint8_t *r = d + 32 + i * 16;
-        hb_put64(r, snap.ids[i]);
-        hb_put32(r + 8, snap.count[i]);
-        hb_put32(r + 12, ipod[i]);
-    }
+    /* the counts now, for the next, by dbid */
     const long compared = current_tick;
-    qsort(d + 32, snap.n, 16, cmp_row16);
+    for (uint32_t i = 0; i < snap.n; i++)
+        order[i] = i;
+    qsort(order, snap.n, sizeof(*order), cmp_snap_id);
     const long sorted = current_tick;
-    hb_put32(d + 16, hb.now);
-    hb_put32(d + 20, serial);
-    hb_head(d, 32 + (size_t)snap.n * 16, HISTORY_MAGIC('R','W','C','N'), 1,
-            32, snap.n);
-    ok = write_parts(HISTORY_COUNTS_FILE, (const void *[]){ d },
-                     (const size_t[]){ 32 + (size_t)snap.n * 16 }, 1, true);
+    ok = counts_write(order, ipod, serial, io);
     const long end = current_tick;
-    health_note("history: snapshot %ld.%ld s (begun %ld, loaded %ld, pass "
-                "%ld, compared %ld, sorted %ld, written %ld ms), %lu songs, "
-                "%lu Mac plays in %lu rows%s", (end - start) / HZ,
-                (end - start) % HZ * 10 / HZ, (begun - start) * 1000 / HZ,
+    health_note("history: snapshot %ld.%ld s, %lu of %lu KB (begun %ld, "
+                "loaded %ld, pass %ld, compared %ld, sorted %ld, written %ld "
+                "ms), %lu songs, %lu Mac plays in %lu rows%s",
+                (end - start) / HZ, (end - start) % HZ * 10 / HZ,
+                (unsigned long)(arena_peak / 1024),
+                (unsigned long)(arena_size / 1024), (begun - start) * 1000 / HZ,
                 (loaded - begun) * 1000 / HZ, (passed - loaded) * 1000 / HZ,
                 (compared - passed) * 1000 / HZ,
                 (sorted - compared) * 1000 / HZ, (end - sorted) * 1000 / HZ,
-                (unsigned long)snap.n, (unsigned long)mac_plays,
-                (unsigned long)n_rows, ok ? "" : ", counts not written");
+                (unsigned long)snap.n, (unsigned long)m.mac_plays,
+                (unsigned long)m.n_rows, ok ? "" : ", counts not written");
 }
 
 /* Phase B */
 static volatile int build_state = HISTORY_BUILD_IDLE;
 static volatile bool cancel_asked;
 
+/* A build's need counted (struct hb_need), songs.dat and the sources
+   loaded as build_once() loads them, with no room for more: false if even
+   that is short of memory, or the pass couldn't be made or was stopped */
+static bool need_count(void *buf, size_t size, bool (*stop)(void),
+                       struct hb_need *n)
+{
+    memset(n, 0, sizeof(*n));
+    if (!begin(buf, size, stop, false) || !sources_known()
+        || !plays_load(true) || !ids_load() || !sources_load())
+        return false;
+    lf_open();
+    if (!songs_load(0, 0, 0))
+        return false;
+    keys_resolve();
+    lf_before_pass();
+    cur.song = HB_NO_SONG;
+    if (hb.live && (!tagcache_history_pass(want, take_count, n, hb.bufs, stop)
+                    || hb_short))
+        return false;
+    n->cand = hb.cand_wanted;
+    n->counted = true;
+    return true;
+}
+
 /* One build: its result, and why if it failed (NULL: it couldn't begin) */
 static int build_once(void *buf, size_t size, bool (*stop)(void),
                       volatile int *done, volatile int *total,
-                      struct hb_input *in, const char **why_out)
+                      struct hb_input *in, const char **why_out,
+                      const struct hb_need *need)
 {
     *done = 0;
     *total = 8;
@@ -3737,21 +4424,32 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
     }
     int result = HISTORY_BUILD_FAILED;
     const char *why = why_short;
-    const uint32_t entries = hb.entries > 0 ? hb.entries : 0;
+    const uint32_t entries = hb.live;
     uint32_t ratios_stamp = 0, table_crc = 0;
-    if (!plays_load() || !ids_load() || !sources_load())
+    if (!plays_load(true) || !ids_load() || !sources_load())
         goto out;
     lf_open();
     (*done)++;
     /* a song a database entry at most, its names at most the database's;
-       and room for Last.fm's own */
-    uint32_t lf_names;
-    const uint32_t lf_more = lf_slots(entries, &lf_names);
-    if (!songs_load(entries + lf_more,
-                    hb.db_strings + MIN(hb.n_keys, entries) * 32 + lf_names))
+       and room for Last.fm's own. Or what a pass counted (history_build()),
+       with no room for Last.fm's own. */
+    uint32_t more = need->songs, names = need->names;
+    uint32_t cand = need->cand;
+    if (!need->counted)
+    {
+        uint32_t lf_names;
+        const uint32_t lf_more = lf_slots(entries, &lf_names);
+        more = entries + lf_more;
+        names = live_strings() + MIN(hb.n_keys, entries) * 32 + lf_names;
+        cand = entries;
+    }
+    if (!songs_load(more, names, need->strings))
         goto out;
-    hb.cap_cand = entries + 16;
-    hb.cand = hb_take(hb.cap_cand * sizeof(*hb.cand));
+    hb.cap_cand = cand + 16;
+    /* a counted build's on the top, given back before the years */
+    const size_t cand_top = hb_top_mark();
+    hb.cand = need->counted ? hb_take_top(hb.cap_cand * sizeof(*hb.cand))
+                            : hb_take(hb.cap_cand * sizeof(*hb.cand));
     if (!hb.cand)
         goto out;
     keys_resolve();
@@ -3789,7 +4487,7 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
     if (!songs_save())
         goto out;
     keys_resolve();
-    if (!firstseen_add())
+    if (!firstseen_add(need->counted, cand_top))
         goto out;
     hb.n_cand = 0;
     (*done)++;
@@ -3867,18 +4565,134 @@ out:
     return result;
 }
 
-void history_build(void *buf, size_t size, bool (*stop)(void),
-                   volatile int *done, volatile int *total)
+/* The report made on the disk (history_disk.c), as build_once() would make
+   it without Last.fm, for what it is short of memory for */
+static int disk_build(void *buf, size_t size, bool (*stop)(void),
+                      volatile int *done, volatile int *total,
+                      struct hb_input *in, const char **why_out)
+{
+    *done = 0;
+    *total = 8;
+    memset(in, 0, sizeof(*in));
+    if (!begin(buf, size, stop, false))
+    {
+        *why_out = NULL;
+        return HISTORY_BUILD_FAILED;
+    }
+    if (!sources_known())
+    {
+        *why_out = "a source of a later format";
+        return HISTORY_BUILD_FAILED;
+    }
+    lf_open();
+    int result = HISTORY_BUILD_FAILED;
+    const char *why = why_short;
+    struct hd *h = hb_take(sizeof(*h));
+    if (!h)
+        goto out;
+    memset(h, 0, sizeof(*h));
+    h->stop = stop;
+    h->bufs = hb.bufs;
+    h->entries = hb.live;
+    h->now = hb.now;
+    h->songs_keep = songs_keep;
+    h->names_keep = names_keep;
+#ifdef SIMULATOR
+    h->buf_size = (size_t)sim_knob("RBSIM_HISTORY_SORT_KB") * 1024;
+#endif
+    (*done)++;
+    const bool made = hd_build(h, hb.now ? hb.now_year : 0);
+    hb.plays_bytes = h->plays_bytes;
+    hb.songs.count = h->songs;
+    if (!made)
+    {
+        result = stopped() || xs_stopped() ? HISTORY_BUILD_CANCELLED
+                                           : HISTORY_BUILD_FAILED;
+        why = hb_short ? why_short : h->why ? h->why : "disk full";
+        if (h->step)
+            health_note("history: the report's songs not made at %s",
+                        h->step);
+        goto out;
+    }
+    *done = 4;
+#ifdef SIMULATOR
+    if (sim_knob("RBSIM_HISTORY_DISK") == 2)
+    {
+        why = "songs alone (test)";
+        goto out;
+    }
+#endif
+    hb.songs.crc = h->songs_crc;
+    hb.songs.pool_used = h->pool_used;
+    hb.songs.created = h->created;
+    hb.mac_size = h->mac_size;
+    hb.mac_crc = h->mac_crc;
+    hb.first_size = h->first_size;
+    hb.first_crc = h->first_crc;
+    hb.ids_size = h->ids_size;
+    hb.ids_crc = h->ids_crc;
+    in->current = hb.now ? hb.now_year : h->last_year;
+    in->table_crc = h->table_crc;
+    in->created = h->created;
+    in->plays_size = h->plays_size;
+    in->plays_crc = h->plays_crc;
+    in->first_year = h->first_year;
+    in->last_year = h->last_year;
+    {
+        uint8_t *cbuf = hb_take(4096);
+        in->colours_crc = cbuf ? colours_crc(cbuf, 4096) : 0;
+    }
+    in->stop = stop;
+    in->done = done;
+    in->total = total;
+    uint8_t *state;
+    const ssize_t ssize = load_file(HISTORY_STATE_FILE, &state, 0);
+    if (cache_valid(state, ssize, HISTORY_MAGIC('R','W','S','T'), 1,
+                    HISTORY_STATE_HEAD))
+    {
+        in->state = state;
+        in->state_size = ssize;
+    }
+    hb_short = false;
+    if (!hd_years(h, in))
+    {
+        result = stopped() || xs_stopped() ? HISTORY_BUILD_CANCELLED
+                                           : HISTORY_BUILD_FAILED;
+        why = hb_short ? why_short : h->why ? h->why : "disk full";
+        goto out;
+    }
+    why = "disk full";
+    if (state_write(in, h->ratios_stamp))
+        result = HISTORY_BUILD_DONE;
+out:
+    if (h)
+        hd_end(h);
+    *why_out = why;
+    return result;
+}
+
+static void build(void *buf, size_t size, bool (*stop)(void),
+                  volatile int *done, volatile int *total)
 {
     const long start = current_tick;
     struct hb_input in;
+    struct hb_need need;
     const char *why;
+    memset(&need, 0, sizeof(need));
     lf_left_out = false;
     songs_keep = names_keep = UINT32_MAX;
-    int result = build_once(buf, size, stop, done, total, &in, &why);
+    int result = HISTORY_BUILD_FAILED;
+    bool disk_now = false;
+    why = why_short;
+#ifdef SIMULATOR
+    disk_now = sim_knob("RBSIM_HISTORY_DISK") != 0;
+#endif
+    if (!disk_now)
+        result = build_once(buf, size, stop, done, total, &in, &why, &need);
     /* Last.fm never costs the history: short of memory with it, made
        again without it, and without the songs of its own this one made */
-    if (result == HISTORY_BUILD_FAILED && why == why_short && lf.took_part)
+    if (!disk_now && result == HISTORY_BUILD_FAILED && why == why_short
+        && lf.took_part)
     {
         health_note("history: Last.fm left out, %s", why_short);
         lf_left_out = true;
@@ -3887,10 +4701,35 @@ void history_build(void *buf, size_t size, bool (*stop)(void),
             songs_keep = lf.songs_before;
             names_keep = lf.names_before;
         }
-        result = build_once(buf, size, stop, done, total, &in, &why);
-        lf_left_out = false;
-        songs_keep = names_keep = UINT32_MAX;
+        result = build_once(buf, size, stop, done, total, &in, &why, &need);
     }
+    /* Short of memory with a database entry's share of it, as a large
+       library is: made again in what a pass counts the build takes, which
+       grows with the songs played rather than the library */
+    if (!disk_now && result == HISTORY_BUILD_FAILED && why == why_short)
+    {
+        if (need_count(buf, size, stop, &need))
+        {
+            health_note("history: report sized by its songs, %lu new, %lu KB "
+                        "of names, %lu songs first seen",
+                        (unsigned long)need.songs,
+                        (unsigned long)(need.names / 1024),
+                        (unsigned long)need.cand);
+            result = build_once(buf, size, stop, done, total, &in, &why,
+                                &need);
+        }
+        else if (stop && stop())
+            result = HISTORY_BUILD_CANCELLED;
+    }
+    /* still short: made on the disk, without Last.fm */
+    if (result == HISTORY_BUILD_FAILED && why == why_short)
+    {
+        health_note("history: report made on the disk, %s", why_short);
+        lf_left_out = true;
+        result = disk_build(buf, size, stop, done, total, &in, &why);
+    }
+    lf_left_out = false;
+    songs_keep = names_keep = UINT32_MAX;
     if (!why)
     {
         if (global_settings.listening_history)
@@ -3915,12 +4754,33 @@ void history_build(void *buf, size_t size, bool (*stop)(void),
     build_state = result;
 }
 
+/* the thread inside history_build(), for history_clear() */
+static volatile bool in_build;
+
+void history_build(void *buf, size_t size, bool (*stop)(void),
+                   volatile int *done, volatile int *total)
+{
+    in_build = true;
+    /* one stopped before it began, as by Clear Listening History while it
+       waited in the queue, writes nothing */
+    if (stop && stop())
+        build_state = HISTORY_BUILD_CANCELLED;
+    else
+        build(buf, size, stop, done, total);
+    in_build = false;
+}
+
+bool history_build_busy(void)
+{
+    return in_build;
+}
+
 /* The check, the request and the cancel, for the screen */
 static bool stale_file(const char *name, uint32_t size, uint32_t crc,
                        uint8_t *buf, size_t bufsize)
 {
     uint32_t s, c;
-    if (!file_crc(name, &s, &c, buf, bufsize))
+    if (!hb_file_crc(name, &s, &c, buf, bufsize))
         return size != 0;
     return s != size || c != crc;
 }
@@ -4026,7 +4886,7 @@ bool history_report_stale(void)
         {
             snprintf(path, sizeof(path), HISTORY_DIR "/plays-%04d.dat",
                      2000 + y);
-            stale = !later_file(path, HISTORY_MAGIC('R','W','H','P'),
+            stale = !hb_later_file(path, HISTORY_MAGIC('R','W','H','P'),
                                 HB_PLAYS_HEAD);
         }
     if (stale)

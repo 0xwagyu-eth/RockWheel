@@ -227,9 +227,6 @@ struct sp_entry {
     uint8_t kind;           /* iTunes' bits */
 };
 
-#define FLAG_MATCH 1
-#define FLAG_KEPT  2
-
 /* The iPod's own smart playlists. Their conditions follow SMART_OWN_HEAD on
    the second line of their files and go on over each line after it that
    begins with SMART_OWN_MORE, joined byte for byte: "key=value;key=value",
@@ -346,20 +343,39 @@ struct sp_fixed {
 /* today, as days of the clock's local seconds, which tag_dateadded's are */
 #define DAY_NO_CLOCK (-1)
 
+/* Each pass reads the songs' numbers from the database in memory, entry by
+   entry, none of them kept: a bit an entry of those chosen, and one of those
+   put out; a playlist's songs, for one worked out into its index; and the
+   rest as words, a choice's part of its order at a time (choose()),
+   lp_merge()'s and a file's write */
 static struct {
-    struct sp_entry *entries;   /* as the database has them, by idx */
-    uint32_t *chosen;           /* a limit's, in its order */
-    uint8_t *flags;
-    struct lp_song *songs;      /* a playlist's, as it had them and has them */
+    uint32_t *kept;             /* sp.total bits: chosen */
+    uint32_t *done;             /* sp.total bits: put out */
+    struct lp_song *songs;      /* a playlist's, as it had them and has them;
+                                   NULL for a choice only counted or put
+                                   elsewhere */
+    uint32_t *room;
+    int room_words;
     char *in;                   /* its file read, if it has no index yet */
     size_t in_size;
     struct sp_fixed *fixed;
-    int count, max;
+    int count;                  /* the songs the last pass read */
+    int max;                    /* of songs, LP_MAX at most */
     int total;                  /* the database's entries, as it began */
-    bool overflow;
     int64_t now;                /* Mac time, 0 if the clock isn't set */
     int32_t today;              /* or DAY_NO_CLOCK */
+    int chosen_commitid;        /* the database's, as choose() last held it */
 } sp;
+
+/* the bytes of n entries' bits, whole double words: what follows them
+   aligned for any */
+#define SP_BITS(n) (((size_t)(n) + 63) / 64 * 8)
+/* the room's least: a part of an order of 2048 songs, a file's write */
+#define SP_ROOM_LEAST (16 * 1024)
+/* the most a count takes for its order's parts: 65536 songs a pass */
+#define SP_COUNT_ROOM (512 * 1024)
+/* the genres' counts' pairs at least (smart_library_counts()) */
+#define SP_LEAST      64
 
 static int32_t day_now(void)
 {
@@ -386,38 +402,37 @@ static void entry_fill(struct sp_entry *e, int idx_id,
     e->kind = n->kind >= 0 && n->kind < 3 ? kinds[n->kind] : 0x01;
 }
 
-static void read_entry(int idx_id, const char *filename,
-                       const struct tagcache_numbers *n, void *data)
+/* entry idx's numbers as they are now: false for one deleted, or past those
+   the pass began with */
+static bool entry_at(uint32_t idx, struct sp_entry *e)
 {
-    (void)filename;
-    (void)data;
-    if (sp.count >= sp.max)
-    {
-        sp.overflow = true;
-        return;
-    }
-    entry_fill(&sp.entries[sp.count++], idx_id, n);
-    /* the first part of Making Playlist's bar */
-    if ((sp.count & 255) == 0 && sp.total > 0)
-        making_at(30 * sp.count / sp.total);
+    struct tagcache_numbers n;
+    if (idx >= (uint32_t)sp.total || !tagcache_get_numbers(idx, &n))
+        return false;
+    entry_fill(e, idx, &n);
+    return true;
 }
 
-/* the song of this entry of the database, or -1 */
-static int entry_of(uint32_t idx)
+static bool bit_is(const uint32_t *bits, uint32_t idx)
 {
-    int lo = 0, hi = sp.count - 1;
-    while (lo <= hi)
+    return idx < (uint32_t)sp.total && (bits[idx / 32] >> (idx % 32) & 1);
+}
+
+static void bit_set(uint32_t *bits, uint32_t idx)
+{
+    if (idx < (uint32_t)sp.total)
+        bits[idx / 32] |= 1u << (idx % 32);
+}
+
+/* a pass's step at entry idx: now and then the other threads let run, as
+   the music plays meanwhile, and the first pass's part of the bar */
+static void pass_step(int idx, bool first)
+{
+    if ((idx & 255) == 255)
     {
-        const int mid = (lo + hi) / 2;
-        const uint32_t at = sp.entries[mid].idx;
-        if (at == idx)
-            return mid;
-        if (at < idx)
-            lo = mid + 1;
-        else
-            hi = mid - 1;
+        making_at(first ? 50 * idx / MAX(sp.total, 1) : 50);
+        yield();
     }
-    return -1;
 }
 
 static bool rule_met(const struct smart_rule *r, const struct sp_entry *e)
@@ -871,7 +886,7 @@ static bool years_met(const struct own_rules *o, long year)
 
 static bool own_met(struct own_rules *o, const struct sp_entry *e)
 {
-    if (e->kind != 0x01) /* music, as read_entry() gives it */
+    if (e->kind != 0x01) /* music, as entry_fill() gives it */
         return false;
     /* 0 for none only: half a star, 10, is one */
     const int stars = e->rating ? MAX(1, e->rating / 20) : 0;
@@ -903,32 +918,39 @@ static bool own_met(struct own_rules *o, const struct sp_entry *e)
 /* the order of a limit: most first, or least with its top bit */
 static uint32_t limit_sort;
 
-static int64_t sort_key(const struct sp_entry *e)
+/* a song's place in the limit's order, those alike as the database has
+   them, the same each time: the lower first */
+static uint32_t limit_ord(const struct sp_entry *e)
 {
+    const bool least = limit_sort & SORT_REVERSE;
+    uint32_t v;
     switch (limit_sort & ~SORT_REVERSE)
     {
-        case SORT_PLAYS:  return e->plays;
-        case SORT_PLAYED: return e->last;
-        case SORT_RATING: return e->rating;
-        /* from memory, which a pass has (run()) */
-        case SORT_ADDED:  return tagcache_get_numeric_ram(e->idx, tag_dateadded);
+        case SORT_PLAYS:  v = e->plays; break;
+        case SORT_PLAYED: v = e->last; break;
+        case SORT_RATING: v = e->rating; break;
+        case SORT_ADDED:
+        {
+            /* from memory, which a pass has (run()); a song without a date
+               after those with one, either way */
+            const long x = tagcache_get_numeric_ram(e->idx, tag_dateadded);
+            if (x > 0)
+            {
+                v = x > 0x7fffffffL ? 0x7fffffffu : (uint32_t)x;
+                return least ? v : 0x7fffffffu - v;
+            }
+            v = x < -0x7fffffffL ? 0x7fffffffu : (uint32_t)-x;
+            return least ? 0xffffffffu - v : 0x80000000u + v;
+        }
         default:          return 0;
     }
+    return least ? v : ~v;
 }
 
-static int cmp_limit(const void *a, const void *b)
+static int cmp_u64(const void *a, const void *b)
 {
-    const uint32_t i = *(const uint32_t *)a, j = *(const uint32_t *)b;
-    const int64_t x = sort_key(&sp.entries[i]);
-    const int64_t y = sort_key(&sp.entries[j]);
-    /* a song without a date added after those with one, either way */
-    if ((limit_sort & ~SORT_REVERSE) == SORT_ADDED && (x <= 0) != (y <= 0))
-        return x <= 0 ? 1 : -1;
-    const int c = (x > y) - (x < y);
-    if (c)
-        return (limit_sort & SORT_REVERSE) ? c : -c;
-    /* those alike as the database has them, the same each time */
-    return (i > j) - (i < j);
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
 }
 
 /* how much of the limit a song takes, and all of it */
@@ -947,138 +969,372 @@ static int64_t limit_whole(const struct smart_rules *r)
     }
 }
 
+/* entry idx as it is now, one the choice can take: of r's rules, or of
+   own's conditions for one of the iPod's own */
+static bool met_at(const struct smart_rules *r, struct own_rules *own,
+                   uint32_t idx, struct sp_entry *e)
+{
+    if (!entry_at(idx, e))
+        return false;
+    return own ? own_met(own, e) : rules_met(r, e);
+}
+
+/* Where a choice's songs go, as many as at so far: into a playlist's songs,
+   or a caller's entries; with neither only counted, chosen in sp.kept */
+struct sp_out {
+    struct lp_song *songs;
+    uint32_t *idx;
+    int at;
+};
+
+static void out_put(struct sp_out *out, uint32_t idx)
+{
+    if (out->songs)
+    {
+        out->songs[out->at].idx = idx;
+        out->songs[out->at].line = LP_NO_LINE;
+    }
+    else if (out->idx)
+        out->idx[out->at] = idx;
+    out->at++;
+}
+
+static uint64_t fnv_bytes(uint64_t h, const void *data, size_t bytes);
+#define FNV_START 0xcbf29ce484222325ull
+
+/* a random limit's order: by entry and the choice's seed, the same through
+   all its passes */
+static uint64_t random_seed;
+
+/* a song's place in the choice's order, the lower first, those alike by
+   entry (the low word) */
+static uint64_t order_key(const struct sp_entry *e, bool random)
+{
+    const uint32_t idx = e->idx;
+    /* the high word, the seed hashed after the entry: FNV-1a's low word
+       keeps neighbouring entries near each other */
+    const uint32_t v = random
+        ? (uint32_t)(fnv_bytes(fnv_bytes(FNV_START, &idx, sizeof(idx)),
+                               &random_seed, sizeof(random_seed)) >> 32)
+        : limit_ord(e);
+    return (uint64_t)v << 32 | idx;
+}
+
+/* A random limit's songs it had, in their order, while the limit takes
+   them: so that it doesn't change each time */
+static void had_take(const struct smart_rules *r, struct own_rules *own,
+                     int n, int most, int *fit, int64_t *used)
+{
+    const int64_t whole = limit_whole(r);
+    for (int i = 0; i < n && *fit < most; i++)
+    {
+        const uint32_t idx = sp.songs[i].idx;
+        struct sp_entry e;
+        if (bit_is(sp.kept, idx) || !met_at(r, own, idx, &e))
+            continue;
+        const int64_t part = limit_part(r, &e);
+        if (*used + part > whole)
+        {
+            if (r->limit_type == LIMIT_SONGS)
+                break;
+            continue; /* a shorter one may fit still */
+        }
+        *used += part;
+        bit_set(sp.kept, idx);
+        (*fit)++;
+    }
+}
+
+/* Of the met songs not chosen yet, those the limit still takes in the
+   order, chosen in sp.kept, *fit counted up to most. The room holds a part
+   of the order a pass: a double word each, its place and entry, the latest
+   let go when it's full, to be taken in another pass after those before
+   them */
+static void sorted_take(const struct smart_rules *r, struct own_rules *own,
+                        bool random, int most, int *fit, int64_t *used)
+{
+    uint64_t *pairs = (uint64_t *)sp.room;
+    const int cap = sp.room_words / 2;
+    const int64_t whole = limit_whole(r);
+    uint64_t after = 0;
+    bool started = false, done = *fit >= most;
+    while (!done)
+    {
+        int k = 0;
+        bool cut = false;
+        uint64_t below = UINT64_MAX;
+        for (int idx = 0; idx < sp.total; idx++)
+        {
+            pass_step(idx, !started);
+            struct sp_entry e;
+            if (!entry_at(idx, &e))
+                continue;
+            if (!started)
+                sp.count++;
+            if (bit_is(sp.kept, idx)
+                || !(own ? own_met(own, &e) : rules_met(r, &e)))
+                continue;
+            const uint64_t key = order_key(&e, random);
+            if ((started && key <= after) || key >= below)
+                continue;
+            if (k == cap)
+            {
+                qsort_yielding(pairs, k, sizeof(*pairs), cmp_u64);
+                k = cap / 2;
+                below = pairs[k];
+                cut = true;
+                if (key >= below)
+                    continue;
+            }
+            pairs[k++] = key;
+        }
+        qsort_yielding(pairs, k, sizeof(*pairs), cmp_u64);
+        for (int i = 0; i < k && !done; i++)
+        {
+            /* once, though its place moved between passes */
+            const uint32_t idx = (uint32_t)pairs[i];
+            struct sp_entry e;
+            if (bit_is(sp.kept, idx) || !entry_at(idx, &e))
+                continue;
+            const int64_t part = limit_part(r, &e);
+            if (*used + part > whole)
+            {
+                done = r->limit_type == LIMIT_SONGS;
+                continue; /* a shorter one may fit still */
+            }
+            *used += part;
+            bit_set(sp.kept, idx);
+            done = ++*fit >= most;
+        }
+        if (!cut || k == 0)
+            done = true;
+        else
+        {
+            after = pairs[k - 1];
+            started = true;
+        }
+    }
+}
+
+/* The chosen not put out yet into out, in the order, a part of it a pass
+   as sorted_take() reads it; any whose place moved meanwhile after them,
+   by entry */
+static void ordered_put(bool random, struct sp_out *out)
+{
+    uint64_t *pairs = (uint64_t *)sp.room;
+    const int cap = sp.room_words / 2;
+    uint64_t after = 0;
+    bool started = false, more = true;
+    while (more)
+    {
+        int k = 0;
+        bool cut = false;
+        uint64_t below = UINT64_MAX;
+        for (int idx = 0; idx < sp.total; idx++)
+        {
+            pass_step(idx, false);
+            struct sp_entry e;
+            if (!bit_is(sp.kept, idx) || bit_is(sp.done, idx)
+                || !entry_at(idx, &e))
+                continue;
+            const uint64_t key = order_key(&e, random);
+            if ((started && key <= after) || key >= below)
+                continue;
+            if (k == cap)
+            {
+                qsort_yielding(pairs, k, sizeof(*pairs), cmp_u64);
+                k = cap / 2;
+                below = pairs[k];
+                cut = true;
+                if (key >= below)
+                    continue;
+            }
+            pairs[k++] = key;
+        }
+        qsort_yielding(pairs, k, sizeof(*pairs), cmp_u64);
+        for (int i = 0; i < k; i++)
+        {
+            const uint32_t idx = (uint32_t)pairs[i];
+            if (bit_is(sp.done, idx))
+                continue;
+            bit_set(sp.done, idx);
+            out_put(out, idx);
+        }
+        more = cut && k > 0;
+        if (more)
+        {
+            after = pairs[k - 1];
+            started = true;
+        }
+    }
+    for (int idx = 0; idx < sp.total; idx++)
+    {
+        if (bit_is(sp.kept, idx) && !bit_is(sp.done, idx))
+        {
+            bit_set(sp.done, idx);
+            out_put(out, idx);
+        }
+    }
+}
+
+/* Without a limit: the songs it had still met, in their order, as many as
+   most, then new ones by entry, the first, or with sample as many chosen
+   alike from all of them (by selection, a pass counting them first) */
+static int choose_all(const struct smart_rules *r, struct own_rules *own,
+                      int n, int most, bool sample, struct sp_out *out,
+                      int *kept, int *all)
+{
+    int k = 0;
+    for (int i = 0; i < MIN(n, most); i++)
+    {
+        const uint32_t idx = sp.songs[i].idx;
+        struct sp_entry e;
+        if (bit_is(sp.kept, idx) || !met_at(r, own, idx, &e))
+            continue;
+        bit_set(sp.kept, idx);
+        if (out->songs)
+            out->songs[k] = sp.songs[i];
+        else if (out->idx)
+            out->idx[k] = idx;
+        k++;
+    }
+    out->at = k;
+    *kept = k;
+    int seen = 0;
+    if (sample)
+    {
+        for (int idx = 0; idx < sp.total; idx++)
+        {
+            pass_step(idx, true);
+            struct sp_entry e;
+            if (!bit_is(sp.kept, idx) && met_at(r, own, idx, &e))
+                seen++;
+        }
+    }
+    const int want = most - k;
+    int taken = 0, visited = 0;
+    for (int idx = 0; idx < sp.total; idx++)
+    {
+        pass_step(idx, !sample);
+        struct sp_entry e;
+        if (!entry_at(idx, &e))
+            continue;
+        sp.count++;
+        if (bit_is(sp.kept, idx)
+            || !(own ? own_met(own, &e) : rules_met(r, &e)))
+            continue;
+        bool take = taken < want;
+        if (sample)
+        {
+            const int left = seen - visited++;
+            take = take && (left <= want - taken
+                            || rand() % left < want - taken);
+        }
+        else if (!take && !all)
+            break;
+        else
+            seen++;
+        if (!take)
+            continue;
+        bit_set(sp.kept, idx);
+        out_put(out, idx);
+        taken++;
+    }
+    if (all)
+        *all = k + MAX(seen, taken);
+    return out->at;
+}
+
 /* The songs a playlist has, by the database as it is, from the n it had in
    sp.songs: those still in it where they were, as many as *kept, then the
    new ones, with no line in its file, which lp_merge() places by sort, the
    column the Mac shows it by. A limit's are chosen in its order, a random
    one's from those it had first; if they're others than it had and
    lp_merge() doesn't take the column, all go in the limit's order, none
-   kept. How many. By own's conditions for one of the iPod's own, its limit
-   in r. */
-static int choose(const struct smart_rules *r, struct own_rules *own, int n,
-                  uint32_t sort, int *kept)
+   kept. Into out, sp.songs for those it had: how many, most at most
+   (sp.max at most), each chosen in sp.kept. By own's conditions for one of
+   the iPod's own, its limit in r. Without a limit, more new ones met than
+   it takes: the first, or with sample as many chosen alike from all, in
+   their order. *all, if given, how many it has before most's cut. */
+static int choose_held(const struct smart_rules *r, struct own_rules *own,
+                       int n, uint32_t sort, int most, bool sample,
+                       struct sp_out *out, int *kept, int *all)
 {
-    const int most = MIN(sp.max, LP_MAX);
-    for (int i = 0; i < sp.count; i++)
-    {
-        if (own)
-        {
-            sp.flags[i] = own_met(own, &sp.entries[i]) ? FLAG_MATCH : 0;
-            /* from memory, a few reads a song: the music let play */
-            if ((i & 255) == 255)
-            {
-                making_at(30 + 20 * i / sp.count);
-                yield();
-            }
-        }
-        else
-            sp.flags[i] = rules_met(r, &sp.entries[i]) ? FLAG_MATCH : 0;
-    }
+    most = MAX(0, MIN(most, sp.max));
+    n = sp.songs ? MIN(n, sp.max) : 0;
+    memset(sp.kept, 0, SP_BITS(sp.total));
+    memset(sp.done, 0, SP_BITS(sp.total));
+    sp.count = 0;
+    out->at = 0;
     if (!r->check_limits)
-    {
-        int out = 0;
-        for (int i = 0; i < n; i++)
-        {
-            const int e = entry_of(sp.songs[i].idx);
-            if (e >= 0 && sp.flags[e] == FLAG_MATCH)
-            {
-                sp.flags[e] |= FLAG_KEPT;
-                sp.songs[out++] = sp.songs[i];
-            }
-        }
-        *kept = out;
-        for (int e = 0; e < sp.count && out < most; e++)
-        {
-            if (sp.flags[e] == FLAG_MATCH)
-            {
-                sp.songs[out].idx = sp.entries[e].idx;
-                sp.songs[out].line = LP_NO_LINE;
-                out++;
-            }
-        }
-        return out;
-    }
+        return choose_all(r, own, n, most, sample, out, kept, all);
 
     limit_sort = r->limit_sort;
     const bool random = (r->limit_sort & ~SORT_REVERSE) == SORT_RANDOM;
-    int chosen = 0, had = 0;
     if (random)
-    {
-        /* those it has first, so that it doesn't change each time */
-        for (int i = 0; i < n; i++)
-        {
-            const int e = entry_of(sp.songs[i].idx);
-            if (e >= 0 && sp.flags[e] == FLAG_MATCH)
-            {
-                sp.flags[e] |= FLAG_KEPT;
-                sp.chosen[chosen++] = e;
-            }
-        }
-        had = chosen;
-    }
-    for (int e = 0; e < sp.count; e++)
-    {
-        if (sp.flags[e] == FLAG_MATCH)
-            sp.chosen[chosen++] = e;
-    }
-    if (random)
-    {
-        for (int i = chosen - 1; i > had; i--)
-        {
-            const int j = had + rand() % (i - had + 1);
-            const uint32_t t = sp.chosen[i];
-            sp.chosen[i] = sp.chosen[j];
-            sp.chosen[j] = t;
-        }
-    }
-    else
-        qsort(sp.chosen, chosen, sizeof(uint32_t), cmp_limit);
-    const int64_t whole = limit_whole(r);
-    int64_t used = 0;
+        random_seed = (uint64_t)rand() << 32 ^ (uint64_t)rand() << 16
+                      ^ (uint64_t)current_tick;
     int fit = 0;
-    for (int i = 0; i < chosen && fit < most; i++)
-    {
-        const int64_t part = limit_part(r, &sp.entries[sp.chosen[i]]);
-        if (used + part > whole)
-        {
-            if (r->limit_type == LIMIT_SONGS)
-                break;
-            continue; /* a shorter one may fit still */
-        }
-        used += part;
-        sp.chosen[fit++] = sp.chosen[i];
-    }
-    /* those it had among them as they were, their lines with them */
-    for (int i = 0; i < sp.count; i++)
-        sp.flags[i] &= ~FLAG_KEPT;
-    for (int i = 0; i < fit; i++)
-        sp.flags[sp.chosen[i]] |= FLAG_KEPT;
-    int out = 0;
+    int64_t used = 0;
+    if (random)
+        had_take(r, own, n, most, &fit, &used);
+    sorted_take(r, own, random, most, &fit, &used);
+    if (all)
+        *all = fit;
+    /* those it had among them as they were, their lines with them, once */
+    int k = 0;
     for (int i = 0; i < n; i++)
     {
-        const int e = entry_of(sp.songs[i].idx);
-        if (e >= 0 && (sp.flags[e] & FLAG_KEPT))
+        const uint32_t idx = sp.songs[i].idx;
+        if (bit_is(sp.kept, idx) && !bit_is(sp.done, idx))
         {
-            sp.flags[e] &= ~FLAG_KEPT; /* once */
-            sp.songs[out++] = sp.songs[i];
+            bit_set(sp.done, idx);
+            sp.songs[k++] = sp.songs[i];
         }
     }
-    *kept = out;
-    if (out == fit && out == n)
+    *kept = k;
+    out->at = k;
+    if (k == fit && k == n)
         return fit; /* the same songs */
-    const bool by_column = lp_column_orders(sort);
-    if (!by_column)
-        out = *kept = 0;
-    for (int i = 0; i < fit; i++)
+    if (!out->songs && !out->idx)
     {
-        if (!by_column || (sp.flags[sp.chosen[i]] & FLAG_KEPT))
+        out->at = fit;
+        return fit;
+    }
+    if (!lp_column_orders(sort))
+    {
+        /* all in the limit's order: a random one's had first, as they
+           were taken */
+        *kept = 0;
+        if (random)
         {
-            sp.songs[out].idx = sp.entries[sp.chosen[i]].idx;
-            sp.songs[out].line = LP_NO_LINE;
-            out++;
+            for (int i = 0; i < k; i++)
+                sp.songs[i].line = LP_NO_LINE;
+        }
+        else
+        {
+            memset(sp.done, 0, SP_BITS(sp.total));
+            out->at = 0;
         }
     }
-    return out;
+    ordered_put(random, out);
+    return out->at;
+}
+
+/* choose_held(), its passes all of one numbering of the songs and of their
+   counts and dates, with commits held off: -1, none chosen, while one is
+   under way, as a search of the database would fail then */
+static int choose(const struct smart_rules *r, struct own_rules *own, int n,
+                  uint32_t sort, int most, bool sample, struct sp_out *out,
+                  int *kept, int *all)
+{
+    if (!tagcache_hold())
+        return -1;
+    sp.chosen_commitid = tagcache_get_commitid();
+    const int got = choose_held(r, own, n, sort, most, sample, out, kept,
+                                all);
+    tagcache_release();
+    return got;
 }
 
 /* a hash of the songs in their order, for whether they changed */
@@ -1103,7 +1359,6 @@ static uint64_t fnv_bytes(uint64_t h, const void *data, size_t bytes)
     return h;
 }
 
-#define FNV_START 0xcbf29ce484222325ull
 
 /* When each was last worked out, as of this boot: the database's commit and
    the changes to ratings and to plays then, by its place in the rules file,
@@ -1955,6 +2210,16 @@ struct pass {
     const char *playing;
 };
 
+/* lp_merge() of the songs after the first kept, through the room, free
+   after the choice: those added a part at a time if it holds fewer, each
+   part placed among all before it, as one merge places them */
+static void merge(int kept, int n, uint32_t sort)
+{
+    const int part = MAX(sp.room_words, 1);
+    for (int k = kept; k < n; k += part)
+        lp_merge(sp.songs, k, MIN(n, k + part), sort, sp.room);
+}
+
 /* The i-th, by its rules, or by own's conditions and their limit in rules
    for one of the iPod's own: worked out into its index, and its file as the
    pass says. Not live, one gone or of rules not worked out here: nothing to
@@ -1985,29 +2250,38 @@ static void run_one(const struct pass *p, int i, const char *file,
             state.sort = ITUNESDB_SORT_ARTIST;
         const uint64_t before = songs_hash(n);
         int kept;
-        n = choose(rules, own, n, state.sort, &kept);
-        /* through the limit's list, free after the choice */
-        lp_merge(sp.songs, kept, n, state.sort, sp.chosen);
+        struct sp_out out = { .songs = sp.songs };
+        n = choose(rules, own, n, state.sort, LP_MAX, false, &out, &kept,
+                   NULL);
+        if (n < 0)
+            return;
+        merge(kept, n, state.sort);
         /* an own one's index of no column, as lp_index_all() made it, written
            again with its column too */
         if (fresh || songs_hash(n) != before || (p->files && state.pending)
             || (own && index != index_hash(n, &state)) || raw)
         {
-            /* through the limit's list, free until the next one's
-               choice, or the block if that's larger */
-            const size_t chosen = sp.max * sizeof(*sp.chosen);
+            /* through the room, free until the next one's choice, or the
+               block if that's larger */
+            const size_t chosen = sp.room_words * sizeof(*sp.room);
             const bool write = (raw || (p->files
                                         && !lp_in_file_order(sp.songs, n,
                                                              &state)))
                                && !lp_same_file(file, p->playing);
             making_part(50, write ? 90 : 100);
             if (write && lp_write_file(file, sp.songs, n, &state,
-                                       chosen > sp.in_size ? (void *)sp.chosen
+                                       chosen > sp.in_size ? (void *)sp.room
                                                            : (void *)sp.in,
                                        MAX(chosen, sp.in_size)))
                 raw = false;
             making_part(write ? 90 : 50, 100);
             right = lp_index_write(file, sp.songs, n, &state);
+            /* a commit since the choice numbers the songs otherwise */
+            if (tagcache_get_commitid() != sp.chosen_commitid)
+            {
+                lp_index_forget(file);
+                right = false;
+            }
         }
     }
     /* after the index's write, which smart_index_written() is told of */
@@ -2053,29 +2327,37 @@ static void own_run(const struct pass *p, int i, const char *file,
             dated, raw);
 }
 
-/* The buffer laid out for a pass: what the own ones have, the songs, a
-   limit's, a byte each, a playlist's, and a block to read its file; false
-   if it's too small */
-static bool sp_room(char *buf, size_t size)
+/* The buffer laid out for a pass: what the own ones have, a block to read a
+   file, the entries' two bits, with songs a playlist's songs, and the room,
+   SP_ROOM_LEAST at least; false if it's too small */
+static bool sp_room(char *buf, size_t size, bool songs)
 {
-    const size_t per = sizeof(struct sp_entry) + sizeof(uint32_t) + 1
-                       + sizeof(struct lp_song);
     memset(&sp, 0, sizeof(sp));
+    const int total = MAX(tagcache_entry_count(), 0);
     char *at = (char *)ALIGN_UP((uintptr_t)buf, 8);
-    if (size < (size_t)(at - buf) + SP_FIXED + SP_BLOCK + 64 * per + 16)
+    const size_t fixed = (at - buf) + SP_FIXED + SP_BLOCK + 2 * SP_BITS(total);
+    if (size < fixed + SP_ROOM_LEAST)
         return false;
-    size -= at - buf;
+    const size_t rest = size - fixed;
     sp.fixed = (struct sp_fixed *)at;
     sp.fixed->line[0] = '\0';
     sp.fixed->table_tried = false;
-    sp.max = (size - SP_FIXED - SP_BLOCK - 16) / per;
-    sp.entries = (struct sp_entry *)(at + SP_FIXED);
-    sp.songs = (struct lp_song *)(sp.entries + sp.max);
-    sp.chosen = (uint32_t *)(sp.songs + sp.max);
-    sp.flags = (uint8_t *)(sp.chosen + sp.max);
-    sp.in = (char *)(sp.flags + sp.max);
+    sp.in = at + SP_FIXED;
     sp.in_size = SP_BLOCK;
-    sp.total = tagcache_entry_count();
+    sp.kept = (uint32_t *)(sp.in + SP_BLOCK);
+    sp.done = (uint32_t *)((char *)sp.kept + SP_BITS(total));
+    char *after = (char *)sp.done + SP_BITS(total);
+    sp.max = LP_MAX;
+    if (songs)
+    {
+        sp.max = MIN((size_t)LP_MAX,
+                     (rest - SP_ROOM_LEAST) / sizeof(struct lp_song));
+        sp.songs = (struct lp_song *)after;
+        after += sp.max * sizeof(struct lp_song);
+    }
+    sp.room = (uint32_t *)after;
+    sp.room_words = (buf + size - after) / sizeof(*sp.room);
+    sp.total = total;
     return true;
 }
 
@@ -2170,7 +2452,7 @@ static void run_rules(char *buf, size_t size, const char *file, int slot,
                       off_t pos, bool own, bool files)
 {
     counted.ready = false;
-    if (!sp_room(buf, size))
+    if (!sp_room(buf, size, true))
         return;
     /* the library as the pass reads it: changed meanwhile, the stamps
        taken before say so */
@@ -2179,9 +2461,9 @@ static void run_rules(char *buf, size_t size, const char *file, int slot,
         .plays = tagcache_runtime_generation(false),
         .commitid = tagcache_get_commitid(), .epoch = smart_epoch,
     };
-    making_part(0, 30);
-    if (!tagcache_read_entries(read_entry, NULL, false) || sp.overflow
-        || sp.count == 0)
+    /* the pass over the songs, in choose() */
+    making_part(0, 50);
+    if (sp.total == 0)
         return;
     sp_clock();
     char playing[MAX_PATH];
@@ -2438,23 +2720,15 @@ bool smart_own_write(const char *file, const char *line)
     return true;
 }
 
-/* the ticks entries_ready()'s last call took to read, 0 if it didn't */
-static long read_took;
-
-long smart_read_ticks(void)
-{
-    return read_took;
-}
-
-/* The songs' numbers in buf, read once and kept while it's the same buffer
-   and the library is as then: false if they can't be. Within a mix's
-   making, its bar goes on as they're read */
+/* buf laid out for the passes, kept while it's the same buffer and the
+   library is as then, the genre table read into it with it: false if it
+   can't be. Within a mix's making, its bar goes on as the passes go */
 static bool entries_ready(char *buf, size_t size)
 {
-    read_took = 0;
     if (running || !tagcache_finds_entries())
         return false;
-    /* the stamps before the read: a change meanwhile reads again */
+    if (!making.outer)
+        making_begin(false);
     const unsigned int gen = plugin_buffer_gen();
     const int commitid = tagcache_get_commitid();
     const long ratings = tagcache_runtime_generation(true);
@@ -2462,17 +2736,11 @@ static bool entries_ready(char *buf, size_t size)
     const unsigned epoch = smart_epoch;
     if (!counted_there() || counted.buf != buf || counted.size != size
         || counted.commitid != commitid || counted.ratings != ratings
-        || counted.plays != plays || counted.epoch != epoch)
+        || counted.plays != plays || counted.epoch != epoch
+        || sp.total != tagcache_entry_count())
     {
         counted.ready = false;
-        if (!sp_room(buf, size))
-            return false;
-        if (!making.outer)
-            making_begin(false);
-        const long at = current_tick;
-        const bool got = tagcache_read_entries(read_entry, NULL, false);
-        read_took = current_tick - at;
-        if (!got || sp.overflow)
+        if (!sp_room(buf, size, false))
             return false;
         counted.buf = buf;
         counted.size = size;
@@ -2486,36 +2754,45 @@ static bool entries_ready(char *buf, size_t size)
     return true;
 }
 
-/* the songs of line's conditions, chosen from them: how many, -1 if it
-   can't tell */
-static int count_choose(const char *line, char *buf, size_t size)
+/* line's conditions parsed and resolved into sp, in buf: false if it can't
+   choose by them */
+static bool line_ready(const char *line)
 {
-    if (!entries_ready(buf, size))
-        return -1;
     sp_clock();
     strmemccpy(sp.fixed->line, line, sizeof(sp.fixed->line));
     struct own_rules *own = &sp.fixed->own;
-    if (!own_parse(sp.fixed->line, own) || !own_resolve(sp.fixed, own)
-        || ((own->added || own->idle) && sp.today == DAY_NO_CLOCK))
+    return own_parse(sp.fixed->line, own) && own_resolve(sp.fixed, own)
+           && !((own->added || own->idle) && sp.today == DAY_NO_CLOCK);
+}
+
+/* the songs of line's conditions, chosen from them as choose() does, as
+   many as most, into songs if given: how many, -1 if it can't tell */
+static int count_choose(const char *line, char *buf, size_t size, int most,
+                        bool sample, uint32_t *songs, int *all)
+{
+    if (!entries_ready(buf, size) || !line_ready(line))
         return -1;
+    struct own_rules *own = &sp.fixed->own;
     int kept;
-    return choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);
+    struct sp_out out = { .idx = songs };
+    return choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, most, sample,
+                  &out, &kept, all);
 }
 
 bool smart_count_songs(const char *line, char *buf, size_t size,
                        int *songs, unsigned long *seconds)
 {
-    const int n = count_choose(line, buf, size);
+    const int n = count_choose(line, buf, size, LP_MAX, false, NULL, NULL);
     if (n < 0)
         return false;
     /* each song to the second, as the playlist's own sum adds it
        (library_playlists.c song_seconds()), so that the two agree */
     unsigned long sum = 0;
-    for (int i = 0; i < n; i++)
+    for (int idx = 0; idx < sp.total; idx++)
     {
-        const int e = entry_of(sp.songs[i].idx);
-        if (e >= 0 && sp.entries[e].length > 0)
-            sum += (sp.entries[e].length + 500) / 1000;
+        struct sp_entry e;
+        if (bit_is(sp.kept, idx) && entry_at(idx, &e) && e.length > 0)
+            sum += (e.length + 500) / 1000;
     }
     *songs = n;
     *seconds = sum;
@@ -2524,40 +2801,27 @@ bool smart_count_songs(const char *line, char *buf, size_t size,
 
 size_t smart_count_room(void)
 {
-    const size_t per = sizeof(struct sp_entry) + sizeof(uint32_t) + 1
-                       + sizeof(struct lp_song);
-    return 8 + SP_FIXED + SP_BLOCK + 16
-           + per * ((size_t)MAX(tagcache_entry_count(), 0) + 64);
+    /* a part of a limit's order as large as the songs of music, but for
+       the few added meanwhile, up to SP_COUNT_ROOM: a pass for them all */
+    const int entries = MAX(tagcache_entry_count(), 0);
+    int music = tagcache_get_song_count();
+    if (music < 0 || music > entries)
+        music = entries;
+    const size_t songs = MIN(LP_MAX, music + 64);
+    const size_t room = MIN(MAX(songs * sizeof(uint64_t),
+                                (size_t)SP_ROOM_LEAST),
+                            (size_t)SP_COUNT_ROOM);
+    return 8 + SP_FIXED + SP_BLOCK + 2 * SP_BITS(entries) + room;
 }
 
 int smart_choose_songs(const char *line, char *buf, size_t size,
-                       uint32_t *songs, int max)
+                       uint32_t *songs, int max, int *all)
 {
-    const int n = count_choose(line, buf, size);
-    for (int i = 0; i < n && i < max; i++)
-        songs[i] = sp.songs[i].idx;
+    int every = 0;
+    const int n = count_choose(line, buf, size, max, true, songs, &every);
+    if (all)
+        *all = n < 0 ? n : every;
     return n;
-}
-
-/* smart_choose_masks()'s pass: only the songs that meet own's conditions
-   kept, each as read_entry() has it */
-static struct own_rules *met_own;
-
-static void read_met(int idx_id, const char *filename,
-                     const struct tagcache_numbers *n, void *data)
-{
-    (void)filename;
-    (void)data;
-    struct sp_entry e;
-    entry_fill(&e, idx_id, n);
-    if ((idx_id & 255) == 0 && sp.total > 0)
-        making_at(30 * idx_id / sp.total);
-    if (sp.overflow || !own_met(met_own, &e))
-        return;
-    if (sp.count >= sp.max)
-        sp.overflow = true;
-    else
-        sp.entries[sp.count++] = e;
 }
 
 int smart_choose_masks(const char *line, char *buf, size_t size,
@@ -2565,25 +2829,22 @@ int smart_choose_masks(const char *line, char *buf, size_t size,
 {
     /* sp laid out in another buffer than the counts': none of them kept */
     counted.ready = false;
-    if (running || !tagcache_finds_entries() || !sp_room(buf, size))
+    if (running || !tagcache_finds_entries() || !sp_room(buf, size, false)
+        || !line_ready(line))
         return -1;
-    sp_clock();
-    strmemccpy(sp.fixed->line, line, sizeof(sp.fixed->line));
     struct own_rules *own = &sp.fixed->own;
-    if (!own_parse(sp.fixed->line, own) || !own_resolve(sp.fixed, own)
-        || ((own->added || own->idle) && sp.today == DAY_NO_CLOCK))
+    int kept, all;
+    struct sp_out out = { 0 };
+    const int n = choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, LP_MAX,
+                         false, &out, &kept, &all);
+    /* more met than a playlist has: none */
+    if (n < 0 || all > n)
         return -1;
-    met_own = own;
-    if (!tagcache_read_entries(read_met, NULL, false) || sp.overflow)
-        return -1;
-    /* their limit, as count_choose()'s: all of them meet the rest again */
-    int kept;
-    const int n = choose(&own->limit, own, 0, ITUNESDB_SORT_ARTIST, &kept);
     memset(masks, 0, entries);
-    for (int i = 0; i < n; i++)
+    for (int idx = 0; idx < MIN(sp.total, entries); idx++)
     {
-        if (sp.songs[i].idx < (uint32_t)entries)
-            masks[sp.songs[i].idx] = 1;
+        if (bit_is(sp.kept, idx))
+            masks[idx] = 1;
     }
     return n;
 }
@@ -2602,6 +2863,54 @@ static int cmp_genre_key(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
+/* Of the n songs of music in pairs, each its entry and its genre string's
+   place: the songs of each family and each shown genre added up, a song
+   once in each, as family= and genre= choose them, each string split and
+   looked up once, its songs counted in all it gives */
+static void genre_counts(struct sp_fixed *f, struct lp_song *pairs, int n,
+                         int *families, uint32_t *shown, int percent)
+{
+    qsort_yielding(pairs, n, sizeof(*pairs), cmp_genre_key);
+    for (int i = 0, end; i < n; i = end)
+    {
+        end = i + 1;
+        while (end < n && pairs[end].line == pairs[i].line)
+            end++;
+        if ((int32_t)pairs[i].line < 0
+            || !tagcache_get_string(pairs[i].idx, tag_genre, f->tag,
+                                    sizeof(f->tag)))
+            continue;
+        const int values = genre_split(&f->table, &f->work, f->tag,
+                                       strlen(f->tag), f->values,
+                                       sizeof(f->values), NULL);
+        uint32_t fams = 0;
+        unsigned seen[GENRE_MAX_VALUES];
+        int seen_count = 0;
+        const char *v = f->values;
+        for (int k = 0; k < values; k++, v += strlen(v) + 1)
+        {
+            const struct genre_found g = genre_lookup(&f->table, &f->work,
+                                                      v, strlen(v));
+            if (g.family < GENRE_FAMILIES)
+                fams |= 1u << g.family;
+            if (g.shown >= f->table.shown_count)
+                continue;
+            int s = 0;
+            while (s < seen_count && seen[s] != g.shown)
+                s++;
+            if (s == seen_count && seen_count < GENRE_MAX_VALUES)
+                seen[seen_count++] = g.shown;
+        }
+        for (int fam = 0; fam < GENRE_FAMILIES; fam++)
+            if (fams & 1u << fam)
+                families[fam] += end - i;
+        for (int s = 0; s < seen_count; s++)
+            shown[seen[s]] += end - i;
+        if (((i ^ end) & ~255) != 0)
+            making_at(percent);
+    }
+}
+
 bool smart_library_counts(char *buf, size_t size, int least,
                           void (*each)(int by, unsigned value,
                                        const char *name, int songs,
@@ -2610,69 +2919,49 @@ bool smart_library_counts(char *buf, size_t size, int least,
 {
     if (!entries_ready(buf, size))
         return false;
-    /* the decades', as years= has them */
+    /* the decades', as years= has them; and the genres', the songs' pairs
+       counted each time the room is full, the counts the same as in one */
     int decades[32] = { 0 };
-    int music = 0;
-    for (int i = 0; i < sp.count; i++)
+    int families[GENRE_FAMILIES] = { 0 };
+    struct sp_fixed *f = sp.fixed;
+    const int skip = table_load(f) ? (int)ALIGN_UP(f->table.shown_count, 2)
+                                   : -1;
+    uint32_t *shown = sp.room;
+    struct lp_song *pairs = (struct lp_song *)(sp.room + MAX(skip, 0));
+    const int cap = (sp.room_words - MAX(skip, 0)) / 2;
+    const bool genres = skip >= 0 && cap >= SP_LEAST;
+    if (genres)
+        memset(shown, 0, f->table.shown_count * sizeof(*shown));
+    int music = 0, k = 0;
+    for (int idx = 0; idx < sp.total; idx++)
     {
-        const struct sp_entry *e = &sp.entries[i];
-        if (e->kind != 0x01)
+        if ((idx & 255) == 255)
+        {
+            making_at(70 * idx / sp.total);
+            yield();
+        }
+        struct sp_entry e;
+        if (!entry_at(idx, &e) || e.kind != 0x01)
             continue;
-        /* each song's genre string by its place, after the music's */
-        sp.songs[music].idx = e->idx;
-        sp.songs[music++].line = tagcache_sort_key(e->idx, tag_genre);
-        const long year = tagcache_get_numeric_ram(e->idx, tag_year);
+        music++;
+        const long year = tagcache_get_numeric_ram(idx, tag_year);
         if (year >= SMART_DECADE_FIRST && year < SMART_DECADE_FIRST + 320)
             decades[(year - SMART_DECADE_FIRST) / 10]++;
-    }
-    struct sp_fixed *f = sp.fixed;
-    if (music > 0 && table_load(f) && sp.max >= (int)f->table.shown_count)
-    {
-        /* the songs of each family and each shown genre, a song once in
-           each, as family= and genre= choose them: each string split and
-           looked up once, its songs counted in all it gives */
-        qsort(sp.songs, music, sizeof(*sp.songs), cmp_genre_key);
-        int families[GENRE_FAMILIES] = { 0 };
-        uint32_t *shown = sp.chosen;
-        memset(shown, 0, f->table.shown_count * sizeof(*shown));
-        for (int i = 0, end; i < music; i = end)
+        if (!genres)
+            continue;
+        /* each song's genre string by its place */
+        pairs[k].idx = idx;
+        pairs[k++].line = tagcache_sort_key(idx, tag_genre);
+        if (k == cap)
         {
-            end = i + 1;
-            while (end < music && sp.songs[end].line == sp.songs[i].line)
-                end++;
-            if ((int32_t)sp.songs[i].line < 0
-                || !tagcache_get_string(sp.songs[i].idx, tag_genre, f->tag,
-                                        sizeof(f->tag)))
-                continue;
-            const int n = genre_split(&f->table, &f->work, f->tag,
-                                      strlen(f->tag), f->values,
-                                      sizeof(f->values), NULL);
-            uint32_t fams = 0;
-            unsigned seen[GENRE_MAX_VALUES];
-            int seen_count = 0;
-            const char *v = f->values;
-            for (int k = 0; k < n; k++, v += strlen(v) + 1)
-            {
-                const struct genre_found g = genre_lookup(&f->table, &f->work,
-                                                          v, strlen(v));
-                if (g.family < GENRE_FAMILIES)
-                    fams |= 1u << g.family;
-                if (g.shown >= f->table.shown_count)
-                    continue;
-                int s = 0;
-                while (s < seen_count && seen[s] != g.shown)
-                    s++;
-                if (s == seen_count && seen_count < GENRE_MAX_VALUES)
-                    seen[seen_count++] = g.shown;
-            }
-            for (int fam = 0; fam < GENRE_FAMILIES; fam++)
-                if (fams & 1u << fam)
-                    families[fam] += end - i;
-            for (int s = 0; s < seen_count; s++)
-                shown[seen[s]] += end - i;
-            if (((i ^ end) & ~255) != 0)
-                making_at(30 + 40 * end / music);
+            genre_counts(f, pairs, k, families, shown, 70 * idx / sp.total);
+            k = 0;
         }
+    }
+    if (genres && k > 0)
+        genre_counts(f, pairs, k, families, shown, 70);
+    if (music > 0 && genres)
+    {
         const struct genre_table *t = &f->table;
         for (int fam = 0; fam < GENRE_FAMILIES; fam++)
         {
@@ -2812,18 +3101,24 @@ bool smart_rows_masks(char *buf, size_t size, const char *const *lines,
     for (int i = 0; i < ROW_SEEN; i++)
         seen[i].met = -1;
     memset(masks, 0, entries);
-    /* in the entries' order, each row's first so many, as choose() takes
-       them */
-    const int most = MIN(sp.max, LP_MAX);
-    for (int i = 0; i < sp.count; i++)
+    /* every song each row has, which a mix's are chosen from alike */
+    const int end = MIN(sp.total, entries);
+    for (int idx = 0; idx < end; idx++)
     {
-        const struct sp_entry *e = &sp.entries[i];
-        if (e->kind != 0x01 || e->idx < 0 || e->idx >= entries)
+        /* from memory, as choose()'s: the steps, and the other threads let
+           run */
+        if ((idx & 255) == 255)
+        {
+            making_at(100 * idx / end);
+            yield();
+        }
+        struct sp_entry e;
+        if (!entry_at(idx, &e) || e.kind != 0x01)
             continue;
         unsigned met = rows_in;
         if (by_years)
         {
-            const long year = tagcache_get_numeric_ram(e->idx, tag_year);
+            const long year = tagcache_get_numeric_ram(idx, tag_year);
             for (int r = 0; r < rows; r++)
             {
                 if ((by_years & 1u << r) && !years_met(&rule[r].own, year))
@@ -2832,24 +3127,13 @@ bool smart_rows_masks(char *buf, size_t size, const char *const *lines,
         }
         /* each string's of all the rows by genres, whatever its years */
         if (met & by_genre)
-            met &= ~by_genre | rows_genre_met(f, rule, by_genre, e->idx, seen);
+            met &= ~by_genre | rows_genre_met(f, rule, by_genre, idx, seen);
         for (int r = 0; r < rows; r++)
         {
-            if (!(met & 1u << r))
-                continue;
-            if (counts[r] < most)
+            if (met & 1u << r)
                 counts[r]++;
-            else
-                met &= ~(1u << r);
         }
-        masks[e->idx] = met;
-        /* from memory, as choose()'s: the steps, and the other threads let
-           run */
-        if ((i & 255) == 255)
-        {
-            making_at(100 * i / sp.count);
-            yield();
-        }
+        masks[idx] = met;
     }
     return true;
 }
@@ -2859,11 +3143,12 @@ void smart_years(uint32_t years[SMART_YEARS / 32])
     memset(years, 0, SMART_YEARS / 32 * sizeof(*years));
     if (!counted_there())
         return;
-    for (int i = 0; i < sp.count; i++)
+    for (int idx = 0; idx < sp.total; idx++)
     {
-        if (sp.entries[i].kind != 0x01)
+        struct sp_entry e;
+        if (!entry_at(idx, &e) || e.kind != 0x01)
             continue;
-        const long year = tagcache_get_numeric_ram(sp.entries[i].idx, tag_year);
+        const long year = tagcache_get_numeric_ram(idx, tag_year);
         if (year >= SMART_DECADE_FIRST
             && year < SMART_DECADE_FIRST + SMART_YEARS)
         {

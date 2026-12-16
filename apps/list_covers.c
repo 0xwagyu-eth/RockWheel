@@ -1745,7 +1745,7 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
                 && old_h.version != COVERS_VERSION_1)
             || old_h.side != SIDE || old_h.count >= NO_SLOT))
         old_h.count = 0;
-    const int old_count = old_fd >= 0 ? (int)old_h.count : 0;
+    int old_count = old_fd >= 0 ? (int)old_h.count : 0;
     /* the slides made again as they were noise, whose albums' covers are
        made again of them, not kept */
     const int remade_fd = open(ITUNESDB_REMADE_FILE, O_RDONLY);
@@ -1756,11 +1756,19 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
        stretch of covers */
     const size_t slide_room = ITUNESDB_SLIDE_ROOM
         + ITUNESDB_SLIDE_SIZE * ITUNESDB_SLIDE_SIZE * sizeof(fb_data);
-    const size_t need = count * (sizeof(struct file_entry) + sizeof(uint16_t))
-        + old_count * (sizeof(struct file_entry) + sizeof(uint16_t))
+    const size_t old_need = sizeof(struct file_entry) + sizeof(uint16_t);
+    size_t need = count * (sizeof(struct file_entry) + sizeof(uint16_t))
+        + old_count * old_need
         + remade_count * sizeof(uint32_t) + 4
         + count * (2 * sizeof(int32_t) + sizeof(int))
         + slide_room + STRETCH * SLOT_SIZE + READ_ALIGN + 16;
+    /* without room for the old file's entries too, its covers aren't kept
+       but made again of their slides */
+    if (buf && room < need && old_count > 0)
+    {
+        need -= old_count * old_need;
+        old_count = 0;
+    }
     if (!buf || room < need)
     {
         if (old_fd >= 0)

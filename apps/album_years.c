@@ -26,6 +26,8 @@
 #include "crc32.h"
 #include "version.h"
 #include "file_write.h"
+#include "plugin.h"
+#include "audio.h"
 #include "tagcache.h"
 #include "album_years.h"
 #include "root_menu.h"
@@ -444,6 +446,21 @@ static uint32_t compilation_dates(struct album *albums, int n)
     return hash;
 }
 
+/* the counting's room for places: each place's album and latest date
+   added, then the rows' room, where the newest are picked */
+static size_t counting_size(unsigned places)
+{
+    return places * (sizeof(struct album) + sizeof(int32_t))
+           + ROW_PLACES * sizeof(struct row);
+}
+
+/* make()'s callers start it only while no music plays, but its passes yield:
+   core memory is taken only if none has begun meanwhile */
+static bool music_plays(void)
+{
+    return audio_status() & AUDIO_STATUS_PLAY;
+}
+
 static bool make(void)
 {
     if (handle > 0)
@@ -460,23 +477,37 @@ static bool make(void)
     struct years_key key;
     key_begin(&key);
     const uint32_t compilations = key.compilations;
+    /* Counted in the plugin buffer, free at Updating Library and in the
+       menu, where this runs, and copied out into core memory of the
+       table's own size: the counting's places are 20 bytes each, of which
+       the albums use a half to three quarters. Past its room, or with a
+       plugin running, in core memory, shrunk to the table */
+    size_t room = 0;
+    unsigned char *buf = plugin_is_running() ? NULL : plugin_get_buffer(&room);
+    unsigned char *base = buf ? (unsigned char *)ALIGN_UP((uintptr_t)buf, 8)
+                              : NULL;
+    room = base ? room - MIN(room, (size_t)(base - buf)) : 0;
     /* about one album for each eight songs: room for twice that many to
-       begin with, four times the places */
+       begin with, four times the places, or what the buffer holds */
     unsigned places = 64;
     while (places < (unsigned)tagcache_entry_count() / 2)
         places *= 2;
+    while (base && places > 64 && counting_size(places) > room)
+        places /= 2;
     for (;;)
     {
-        /* with each place's date added while they're counted, and the
-           newest picked in the rows' room, not yet used */
-        handle = core_alloc(places * (sizeof(struct album) + sizeof(int32_t))
-                            + ROW_PLACES * sizeof(struct row));
-        if (handle <= 0)
+        const bool in_buffer = counting_size(places) <= room;
+        struct album *table = (struct album *)base;
+        if (!in_buffer)
         {
-            handle = 0;
-            return false;
+            handle = music_plays() ? 0 : core_alloc(counting_size(places));
+            if (handle <= 0)
+            {
+                handle = 0;
+                return false;
+            }
+            table = core_get_data_pinned(handle);
         }
-        struct album *table = core_get_data_pinned(handle);
         for (unsigned i = 0; i < places; i++)
             table[i].album = -1;
         struct counting c = { table, (int32_t *)(table + places), places - 1,
@@ -517,13 +548,30 @@ static bool make(void)
                 place_by_artist(table, n);
                 make_yield();
             }
-            core_put_data_pinned(table);
-            if (n > 0)
-                core_shrink(handle, core_get_data(handle), n * sizeof(*table)
-                                    + ROW_PLACES * sizeof(struct row)
-                                    + (by_artist ? n * sizeof(uint16_t) : 0));
-            else
-                handle = core_free(handle);
+            const size_t made = n * sizeof(*table)
+                                + ROW_PLACES * sizeof(struct row)
+                                + (by_artist ? n * sizeof(uint16_t) : 0);
+            if (in_buffer && n > 0)
+            {
+                handle = music_plays() ? 0 : core_alloc(made);
+                if (handle <= 0)
+                {
+                    handle = 0;
+                    count = 0;
+                    recent_count = 0;
+                    by_artist = false;
+                    return false;
+                }
+                memcpy(core_get_data(handle), table, made);
+            }
+            else if (!in_buffer)
+            {
+                core_put_data_pinned(table);
+                if (n > 0)
+                    core_shrink(handle, core_get_data(handle), made);
+                else
+                    handle = core_free(handle);
+            }
             rows_used = ROWS_MOST; /* none begun */
             made_commitid = tagcache_get_commitid();
             made_compilations = compilations;
@@ -533,8 +581,11 @@ static bool make(void)
             mark_compilations();
             return true;
         }
-        core_put_data_pinned(table);
-        handle = core_free(handle);
+        if (!in_buffer)
+        {
+            core_put_data_pinned(table);
+            handle = core_free(handle);
+        }
         if (!ok)
             return false;
         places *= 2;
@@ -965,6 +1016,11 @@ int album_years_artist_place(int no)
     return places_of(core_get_data(handle))[no];
 }
 
+bool album_years_artist_places(void)
+{
+    return album_years_ready() && by_artist;
+}
+
 int album_years_recent_count(void)
 {
     return album_years_ready() ? recent_count : 0;
@@ -1132,6 +1188,7 @@ size_t album_years_bytes(void)
 }
 uint32_t album_years_hash(void) { return 0; }
 int album_years_artist_place(int no) { (void)no; return -1; }
+bool album_years_artist_places(void) { return false; }
 int album_years_recent_count(void) { return 0; }
 int album_years_recent(int i) { (void)i; return -1; }
 

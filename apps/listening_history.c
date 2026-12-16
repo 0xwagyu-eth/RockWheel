@@ -668,12 +668,10 @@ void history_start(void)
 void history_clear(void)
 {
     init_mutexes();
-    /* a report being made writes to the folder: stopped first */
+    /* a report being made writes to the folder: stopped first, and waited
+       for until it has; one still asked for ends unmade as it begins */
     history_build_cancel();
-    int done, total;
-    const long until = current_tick + 30 * HZ;
-    while (history_build_state(&done, &total) == HISTORY_BUILD_RUNNING
-           && TIME_BEFORE(current_tick, until))
+    while (history_build_busy())
         sleep(HZ / 10);
     mutex_lock(&flush_mtx);
     mutex_lock(&log_mtx);

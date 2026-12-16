@@ -137,7 +137,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	$(OBJ)/apps/file_write.o
 
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
-	check-noise \
+	check-noise check-history-sort \
 	check-codecs check-atawait check-fatsearch \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-orders check-bar check-iap check-iap2 \
@@ -159,6 +159,7 @@ check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
+	check-history-sort \
 	check-comments check-tag-walks check-codec-walks
 
 $(OBJ)/%.o: $(ROOT)/%.c
@@ -869,6 +870,22 @@ $(BUILD)/test_genres: $(OBJ)/genres/test_genres.o $(OBJ)/apps/genres.o \
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
+# Listening History's records sorted on the disk: apps/history_sort.c, in
+# memory and through its scratch files, against qsort(); a full disk and
+# the files a cut leaves
+$(OBJ)/historysort/%.o: $(TESTS)/historysort/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -Wextra -MMD -c $< -o $@
+
+$(BUILD)/test_history_sort: $(OBJ)/historysort/test_history_sort.o \
+		$(OBJ)/apps/history_sort.o $(FIRMWARE_OBJ) $(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-history-sort: $(BUILD)/test_history_sort
+	@$(BUILD)/test_history_sort
+
 UNICODE_NOW = $(shell $(PYTHON) -I -B -c \
 	'import unicodedata; print(unicodedata.unidata_version)')
 check-genres: $(BUILD)/test_genres $(GENRES_DIR)/genre-table.dat
@@ -1060,3 +1077,5 @@ clean:
 	rm -rf $(BUILD)
 
 -include $(shell find $(OBJ) -name '*.d' 2>/dev/null)
+
+$(OBJ)/apps/album_years.o: CFLAGS += -I$(TESTS)/lines

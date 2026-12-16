@@ -173,27 +173,32 @@ int smart_own_shown(char *buf, size_t size,
    Smart Mixes' pages of them may be of it still */
 unsigned smart_own_generation(void);
 /* The editor's: how many songs the conditions of line choose now, and their
-   length in seconds. Through buf, of size: the database's numbers read into
-   it are kept for the next call while the plugin buffer isn't handed out
-   again (plugin_buffer_gen()) and the library is as then, else read anew.
-   False if it can't tell, as without the database in memory, or for a date
-   added without the clock set. */
+   length in seconds. Through buf, of size, each song's numbers read from the
+   database in memory as it goes; the genre table read into it is kept for
+   the next call while the plugin buffer isn't handed out again
+   (plugin_buffer_gen()) and the library is as then, else read anew. False
+   if it can't tell, as without the database in memory, or for a date added
+   without the clock set. */
 bool smart_count_songs(const char *line, char *buf, size_t size,
                        int *songs, unsigned long *seconds);
-/* the bytes smart_count_songs() needs of buf for the library as it is */
+/* the bytes smart_count_songs() needs of buf for the library as it is: two
+   bits an entry, about 77 KB, and 8 bytes a song of music for a limit's
+   order, 512 KB at most; with less, an order takes more passes */
 size_t smart_count_room(void);
 /* The same choice's songs, by their entries in the database, into songs, as
-   many as max, songs not in buf: how many, -1 if it can't tell */
+   many as max, songs not in buf: how many, -1 if it can't tell; the songs
+   it has in *all, if given. Of more than it writes, without a limit, those
+   written chosen at random from them all, each as likely, in the entries'
+   order: a mix's, shuffled as it plays. LP_MAX at most. */
 int smart_choose_songs(const char *line, char *buf, size_t size,
-                       uint32_t *songs, int max);
-/* The same choice through a room that holds the songs it meets, not the
-   library's: After an Album's Random Mix of a playlist's page in Smart Mixes
-   (smart_mix.c), in the room the current playlist lends (song_mix.c), as
-   the plugin buffer may be Cover Flow's. 29 bytes a song met and about 77 KB
-   besides, line not in buf. Each song chosen sets masks[idx] to 1, of
-   entries, the rest 0. How many, -1 if it can't tell, as when the songs met
-   are more than the room holds. What smart_count_songs() kept is
-   forgotten. */
+                       uint32_t *songs, int max, int *all);
+/* The same choice through another room: After an Album's Random Mix of a
+   playlist's page in Smart Mixes (smart_mix.c), in the room the current
+   playlist lends (song_mix.c), as the plugin buffer may be Cover Flow's.
+   Two bits an entry, about 77 KB and 16 KB besides, line not in buf. Each
+   song chosen sets masks[idx] to 1, of entries, the rest 0. How many, -1 if
+   it can't tell, as when it has more songs than LP_MAX. What
+   smart_count_songs() kept is forgotten. */
 int smart_choose_masks(const char *line, char *buf, size_t size,
                        uint8_t *masks, int entries);
 /* Smart Mixes' automatic ones (smart_mix.c), through buf as above: the
@@ -212,20 +217,15 @@ bool smart_library_counts(char *buf, size_t size, int least,
    through the same buf, from what it read: each song of music by the rows
    whose lines of conditions it meets, rows of genre= , family= and years=
    alone, as smart_choose_songs() would choose them, bit r of masks[idx] for
-   lines[r], every one of the entries' bytes set; and the songs of each in
-   counts[r], each row's first LP_MAX by the database's order alone, as a
-   choice takes them, -1 for one it can't choose by. Its scratch in room, of
-   smart_rows_room() bytes. False if it can't tell */
+   lines[r], every one of the entries' bytes set, all of each row's songs;
+   and their count in counts[r], -1 for one it can't choose by. Its scratch
+   in room, of smart_rows_room() bytes. False if it can't tell */
 #define SMART_ROWS_MAX 8
 #define SMART_ROW_LINE 160
 size_t smart_rows_room(void);
 bool smart_rows_masks(char *buf, size_t size, const char *const *lines,
                       int rows, void *room, size_t room_size, uint8_t *masks,
                       int entries, int *counts);
-/* the ticks the last call of smart_library_counts(), smart_count_songs() or
-   smart_choose_songs() took to read the database's numbers, 0 if it read
-   none, as it had them: for a making's line in health.log */
-long smart_read_ticks(void);
 
 /* Making Mix, for a mix's making (smart_mix.c), the screen of Making
    Playlist with its words, by the same rule: begun, each part's share of

@@ -445,6 +445,9 @@ bool tagcache_history_pass(bool (*want)(struct tagcache_history_entry *e,
    if strings isn't NULL, the bytes of the files of the strings a pass
    gives, most that the pass may bring that is new */
 long tagcache_history_entries(int32_t *commitid, size_t *strings);
+/* of those entries, the ones not deleted, which a pass gives: from memory,
+   or entries itself without the database there or of another count */
+long tagcache_history_live(long entries);
 /* Listening History's report made on the database's thread */
 bool tagcache_history_request(void);
 /* As a commit for what's made from the database: for a pass above that was

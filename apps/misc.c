@@ -1599,6 +1599,78 @@ void qsort_yielding(void *base, size_t count, size_t size,
     yielding_compare = NULL;
 }
 
+static uint32_t run_key(const struct key_runs *r, int i)
+{
+    uint32_t key;
+    memcpy(&key, (const char *)r->items + (size_t)i * r->size, sizeof(key));
+    return key;
+}
+
+void key_runs_begin(struct key_runs *r, uint32_t from)
+{
+    r->n = 0;
+    r->from = from;
+    r->below = UINT32_MAX;
+    r->cut = r->stuck = false;
+}
+
+void key_runs_sort(struct key_runs *r)
+{
+    qsort_yielding(r->items, r->n, r->size, r->cmp);
+}
+
+/* the room full: the keys from about its middle let go, a key's items kept
+   whole; those of a first key past the middle kept with it */
+static bool runs_cut(struct key_runs *r)
+{
+    key_runs_sort(r);
+    const int mid = r->n / 2;
+    const uint32_t k = run_key(r, mid);
+    int keep = mid;
+    while (keep > 0 && run_key(r, keep - 1) == k)
+        keep--;
+    if (keep == 0)
+    {
+        keep = mid;
+        while (keep < r->n && run_key(r, keep) == k)
+            keep++;
+        if (keep == r->n)
+            return false;
+    }
+    r->below = run_key(r, keep);
+    r->n = keep;
+    r->cut = true;
+    return true;
+}
+
+bool key_runs_add(struct key_runs *r, const void *item)
+{
+    uint32_t key;
+    memcpy(&key, item, sizeof(key));
+    if (r->stuck || key < r->from || key >= r->below)
+        return !r->stuck;
+    if (r->n >= r->most && !runs_cut(r))
+    {
+        /* the room all of one key's items: the item's key or that one let
+           go, the lower kept; more than most of one key, stuck */
+        const uint32_t k = run_key(r, 0);
+        if (key == k)
+        {
+            r->stuck = true;
+            return false;
+        }
+        r->below = MAX(key, k);
+        r->cut = true;
+        if (key > k)
+            return true;
+        r->n = 0;
+    }
+    if (key >= r->below)
+        return true;
+    memcpy((char *)r->items + (size_t)r->n++ * r->size, item, r->size);
+    return true;
+}
+
 void setvol(void)
 {
     sound_set_volume(global_status.volume);

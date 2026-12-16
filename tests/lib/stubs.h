@@ -32,6 +32,15 @@ struct stubs {
     /* a new file whose path has this in it isn't made, as on a full disk
        (simfs.c); NULL for none */
     const char *full_for;
+    /* plugin_get_buffer()'s room, 0 for none */
+    size_t plugin_buffer;
+    /* audio_status()'s answer, and its answer once a pass of the songs has
+       gone through them (music begun meanwhile) */
+    int audio_status, audio_status_after_pass;
+    /* the database's songs for tagcache_for_each_track*(): TAG_COUNT seeks
+       each, every seek's string named; none if NULL */
+    const int32_t *tracks;
+    int n_tracks;
 };
 extern struct stubs stubs;
 /* tagcache_is_in_ram()'s answer */

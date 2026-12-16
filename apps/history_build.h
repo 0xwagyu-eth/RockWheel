@@ -98,6 +98,9 @@ int history_build_state(int *done, int *total);
 /* Menu on the screen: the build stops at its next step, every file whole;
    the next request goes on from what was finished */
 void history_build_cancel(void);
+/* the database's thread inside history_build(), which may write into the
+   folder until it returns */
+bool history_build_busy(void);
 
 /* tagcache.c's: the state as its thread starts and ends a build, and the
    cancel it checks */

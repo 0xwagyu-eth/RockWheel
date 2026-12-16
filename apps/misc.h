@@ -248,6 +248,29 @@ void setvol(void);
    time: another thread's meanwhile sorts without letting go. */
 void qsort_yielding(void *base, size_t count, size_t size,
                     int (*compare)(const void *, const void *));
+
+/* Items sorted by a key, more than a room holds, taken in windows of whole
+   keys, one pass over them each: a pass adds every item (key_runs_add()),
+   those of its window kept; when the room is full the window's upper keys
+   are let go, for the next pass. After a pass the room holds every item of
+   keys from..below-1, sorted (key_runs_sort()); with cut, the next pass
+   begins at below. An item's key is the uint32_t at its start, and cmp
+   orders by it first. One key of more items than most: stuck. An add may
+   sort the room with qsort_yielding(), so not from a pass that mustn't
+   yield (tagcache_for_each_track()'s). */
+struct key_runs {
+    void *items;
+    size_t size;
+    int most, n;
+    uint32_t from, below;
+    bool cut, stuck;
+    int (*cmp)(const void *, const void *);
+};
+void key_runs_begin(struct key_runs *r, uint32_t from);
+/* false once stuck; the item copied in if it's of the window */
+bool key_runs_add(struct key_runs *r, const void *item);
+void key_runs_sort(struct key_runs *r);
+
 void set_normalized_volume(int vol);
 int get_normalized_volume(void);
 #ifdef HAVE_PERCEPTUAL_VOLUME

@@ -125,6 +125,9 @@ size_t album_years_bytes(void);
    dates, the oldest first and those without one last; then by name. Made
    with the table. An album's place in it by its number, -1 if none. */
 int album_years_artist_place(int no);
+/* whether the table has that order: not past 32,767 albums, its places'
+   16 bits */
+bool album_years_artist_places(void);
 
 /* The 50 albums added last, by the latest tag_dateadded of their songs that
    aren't a podcast's or a book's, the newest first; those of one second by

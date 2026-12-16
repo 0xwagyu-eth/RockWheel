@@ -93,6 +93,8 @@ listening_history.c
 #endif
 history_build.c
 history_years.c
+history_sort.c
+history_disk.c
 history_cache.c
 history_screen.c
 #endif

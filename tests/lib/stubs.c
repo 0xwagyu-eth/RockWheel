@@ -203,10 +203,9 @@ void health_tally(const char *name)
     stubs.health_notes++;
 }
 
-/* no music playing */
 int audio_status(void)
 {
-    return 0;
+    return stubs.audio_status;
 }
 
 void audio_hard_stop(void)
@@ -295,12 +294,12 @@ void tagcache_counts_unsent(bool going)
 
 int tagcache_entry_count(void)
 {
-    return 0;
+    return stubs.tracks ? stubs.n_tracks : 0;
 }
 
 bool tagcache_finds_entries(void)
 {
-    return false;
+    return stubs.tracks != NULL;
 }
 
 int tagcache_track_kind(int idx_id)
@@ -385,9 +384,12 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
                                                 void *data),
                                       void *data)
 {
-    (void)f;
-    (void)data;
-    return false;
+    if (!stubs.tracks)
+        return false;
+    for (int i = 0; i < stubs.n_tracks; i++)
+        f(i, stubs.tracks + (size_t)i * TAG_COUNT, data);
+    stubs.audio_status = stubs.audio_status_after_pass;
+    return true;
 }
 
 /* no database here: nothing to hold */
@@ -403,10 +405,12 @@ void tagcache_release(void)
 bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size)
 {
     (void)tag;
-    (void)seek;
     if (size)
         buf[0] = '\0';
-    return false;
+    if (!stubs.tracks || seek < 0)
+        return false;
+    snprintf(buf, size, "%ld", (long)seek);
+    return true;
 }
 
 /* no tag files in memory */
@@ -547,4 +551,23 @@ uint32_t cover_palette_colour(const fb_data *pixels, int width, int height)
     (void)width;
     (void)height;
     return 0;
+}
+
+void *plugin_get_buffer(size_t *size)
+{
+    static void *buf;
+    static size_t had;
+    if (stubs.plugin_buffer != had)
+    {
+        free(buf);
+        buf = stubs.plugin_buffer ? malloc(stubs.plugin_buffer) : NULL;
+        had = buf ? stubs.plugin_buffer : 0;
+    }
+    *size = had;
+    return buf;
+}
+
+bool plugin_is_running(void)
+{
+    return false;
 }
