@@ -97,16 +97,20 @@ int32_t album_years_first_track(int no);
 /* the album is a compilation: a song of music of it is marked part of one
    (tagcache_song_compilation()), and Music lists all its songs so */
 bool album_years_compilation(int no);
-/* A name's compilations, of every album artist, are one album in Music's
-   lists, Search and Cover Flow, as a compilation without an album artist has
-   each song's artist as one: its number is that of the first of them, -1 if
-   no isn't a compilation. Each of them has the latest date of them all.
-   Shared: of several album artists, whom the album is named "Various
-   Artists" for (LANG_VARIOUS_ARTISTS); else it has the one they agree on */
+/* and merged: none of those songs has its album artist given
+   (tagcache_song_albumartist()). One with it is the album of its name and
+   that album artist; a name's merged ones are one album in Music's lists,
+   Search and Cover Flow, as such a compilation has each song's artist as
+   one: its number is that of the first of them, -1 if no isn't a merged
+   compilation. Each of them has the latest date of them all. Shared: of
+   several album artists, whom the album is named "Various Artists" for
+   (LANG_VARIOUS_ARTISTS); else it has the one they agree on */
+bool album_years_compilation_merged(int no);
 int album_years_compilation_first(int no);
 bool album_years_compilation_shared(int no);
-/* a hash of which albums are compilations, 0 for none or when the table
-   isn't ready: what's kept of the compilations' covers goes by it */
+/* a hash of which albums are compilations and which merged, 0 for none or
+   when the table isn't ready: what's kept of the compilations' covers goes
+   by it */
 uint32_t album_years_compilations_hash(void);
 /* how many albums the table has, 0 when it isn't ready; and a hash of their
    seeks in their order, by which what's kept by their numbers is known to be

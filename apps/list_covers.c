@@ -99,8 +99,9 @@ struct file_header {
     uint32_t slots;     /* of covers */
     uint32_t side;
     uint32_t rule;      /* album_years_compilations_hash(), which a name's
-                           compilations' cover goes by, ^ COVERS_RULE: 0 in
-                           an older firmware's, of covers by another rule */
+                           merged compilations' cover goes by, ^ COVERS_RULE:
+                           0 in an older firmware's, of covers by another
+                           rule */
 };
 /* the covers are of an album's cover's song (album_header_cover_song()) */
 #define COVERS_RULE 0x52554c45 /* "RULE" */
@@ -1837,8 +1838,8 @@ void list_covers_make(void (*progress)(int done, int total), bool (*go_on)(void)
     /* Each album's cover is its cover's song's (album_header_cover_song()):
        its first song's, else, for those whose first has none, looked for
        among their songs in one pass over the database, in the room the
-       slide and the covers take later. A name's compilations, one album,
-       have the first's */
+       slide and the covers take later. A name's merged compilations, one
+       album, have the first's */
     int lacks = 0;
     for (int no = 0; no < count && !stopped; no++)
     {

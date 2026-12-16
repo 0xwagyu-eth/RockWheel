@@ -449,7 +449,8 @@ struct cover_songs_of {
 };
 
 /* the album of the table of years whose cover a song's is to be, as
-   album_header_cover_song() has it: of a name's compilations, their first */
+   album_header_cover_song() has it: of a name's merged compilations, their
+   first */
 static int cover_album_of(const int32_t *tag_seek)
 {
     const int no = album_years_number(tag_seek[tag_album],
@@ -623,7 +624,7 @@ static int32_t cover_table_song(int no)
 
 int32_t album_header_cover_song(int no)
 {
-    /* a name's compilations, one album: by the first of them */
+    /* a name's merged compilations, one album: by the first of them */
     const int compilations = album_years_compilation_first(no);
     if (compilations >= 0)
         no = compilations;
@@ -982,7 +983,8 @@ static void find_cover(const struct tagtree_album *album)
 {
     const int commit = tagcache_get_commitid();
     if (cover.known && !cover.is_collage && cover.album == album->album
-        && cover.albumartist == album->albumartist && cover.commit == commit)
+        && cover.albumartist == album->albumartist && cover.no == album->no
+        && cover.commit == commit)
         return;
     cover.known = true;
     cover.is_collage = false;
@@ -1201,11 +1203,13 @@ static bool album_texts(struct tree_context *c, const struct tagtree_album *albu
     font_set_text_form(header.name_form);
     header.lines = wrap_name(text, name_font(font), width);
 
-    /* "Various Artists" for a name's compilations of several album artists,
-       one album, as iTunes has it, its songs of several; an artist's page, of
-       one album artist's songs, names it, as before (the owner's decision,
+    /* "Various Artists" for a name's merged compilations of several album
+       artists, one album, as iTunes has it, its songs of several, and for a
+       row of compilations of several (various); an artist's page, of one
+       album artist's songs, names it, as before (the owner's decision,
        2026-12-02); none for a show whose episodes' authors differ */
-    if (album->albumartist < 0 && album_years_compilation_shared(album->no))
+    if (album->various || (album->albumartist < 0
+                           && album_years_compilation_shared(album->no)))
         strlcpy(text, str(LANG_VARIOUS_ARTISTS), sizeof(text));
     else if (album->albumartist < 0
              || !tagtree_album_text(c, tag_albumartist, text, sizeof(text)))

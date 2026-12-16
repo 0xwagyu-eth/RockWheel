@@ -51,12 +51,21 @@ struct album {
     int32_t album, albumartist;
     int32_t date;       /* date_of()'s value, 0 for none */
     int32_t first;      /* the song's number in the database, FIRST_SONG's
-                           bits, and FIRST_COMPILATION */
+                           bits, FIRST_COMPILATION and FIRST_ALBUMARTIST */
 };
 /* a song of music of the album is marked part of a compilation
-   (tagcache_song_compilation()): the album is one, all its songs */
+   (tagcache_song_compilation()): the album is one, all its songs; and one
+   of those has its album artist given (tagcache_song_albumartist()): the
+   album is of its name and album artist, else merged, one of its name's */
 #define FIRST_SONG        0x00ffffff
 #define FIRST_COMPILATION 0x40000000
+#define FIRST_ALBUMARTIST 0x20000000
+#define FIRST_MARKS       (FIRST_COMPILATION | FIRST_ALBUMARTIST)
+
+static bool merged(const struct album *a)
+{
+    return (a->first & FIRST_MARKS) == FIRST_COMPILATION;
+}
 
 static int handle;          /* the albums, sorted by name and album artist,
                                after them the rows' dates, then each album's
@@ -120,10 +129,10 @@ static uint64_t key_add(uint64_t h, uint32_t w)
 #define KEY_START 0xcbf29ce484222325ull
 
 /* All of a song that make() reads: its number, its album's and album
-   artist's seeks, its date and year, when it was added, and whether it's
-   music and marked part of a compilation */
+   artist's seeks, its date and year, when it was added, and its marks
+   (song_marks()) */
 static uint64_t key_song(uint64_t h, int idx_id, const int32_t *tag_seek,
-                         bool music, bool compilation)
+                         unsigned marks)
 {
     h = key_add(h, idx_id);
     h = key_add(h, tag_seek[tag_album]);
@@ -131,7 +140,7 @@ static uint64_t key_song(uint64_t h, int idx_id, const int32_t *tag_seek,
     h = key_add(h, tag_seek[tag_date]);
     h = key_add(h, tag_seek[tag_year]);
     h = key_add(h, tag_seek[tag_dateadded]);
-    return key_add(h, (music ? 1 : 0) | (compilation ? 2 : 0));
+    return key_add(h, marks);
 }
 
 static void key_begin(struct years_key *k)
@@ -221,6 +230,29 @@ static bool is_music(int idx_id)
     return tagcache_track_kind(idx_id) == 0;
 }
 
+/* a song's marks, as the table goes by them: SONG_MUSIC, and of music
+   SONG_COMPILATION, and of that SONG_ALBUMARTIST */
+#define SONG_MUSIC       1
+#define SONG_COMPILATION 2
+#define SONG_ALBUMARTIST 4
+
+static unsigned song_marks(int idx_id)
+{
+    if (!is_music(idx_id))
+        return 0;
+    if (!tagcache_song_compilation(idx_id))
+        return SONG_MUSIC;
+    return SONG_MUSIC | SONG_COMPILATION
+           | (tagcache_song_albumartist(idx_id) ? SONG_ALBUMARTIST : 0);
+}
+
+/* and the album's marks it gives */
+static int32_t first_marks(unsigned marks)
+{
+    return ((marks & SONG_COMPILATION) ? FIRST_COMPILATION : 0)
+           | ((marks & SONG_ALBUMARTIST) ? FIRST_ALBUMARTIST : 0);
+}
+
 /* a song: its album's date, as date_after() has it so far, and when it was
    added, if after the album's songs so far. With the database's memory held
    still, as it goes through its songs: nothing waits here */
@@ -229,9 +261,9 @@ static void count_song(int idx_id, const int32_t *tag_seek, void *data)
     struct counting *c = data;
     if (c->full)
         return;
-    const bool music = is_music(idx_id);
-    const bool compilation = music && tagcache_song_compilation(idx_id);
-    c->key = key_song(c->key, idx_id, tag_seek, music, compilation);
+    const unsigned marks = song_marks(idx_id);
+    const bool music = marks & SONG_MUSIC;
+    c->key = key_song(c->key, idx_id, tag_seek, marks);
     const int32_t album = tag_seek[tag_album];
     const int32_t albumartist = tag_seek[tag_albumartist];
     const int32_t date = date_of(tag_seek[tag_date] ? tag_seek[tag_date]
@@ -246,8 +278,7 @@ static void count_song(int idx_id, const int32_t *tag_seek, void *data)
                 a->date = date;
             if (tag_seek[tag_dateadded] > c->added[i] && music)
                 c->added[i] = tag_seek[tag_dateadded];
-            if (compilation)
-                a->first |= FIRST_COMPILATION;
+            a->first |= first_marks(marks);
             return;
         }
         i = (i + 1) & c->mask;
@@ -259,8 +290,7 @@ static void count_song(int idx_id, const int32_t *tag_seek, void *data)
         return;
     }
     c->table[i] = (struct album){ album, albumartist, date,
-                                  idx_id | (compilation ? FIRST_COMPILATION
-                                                        : 0) };
+                                  idx_id | first_marks(marks) };
     c->added[i] = tag_seek[tag_dateadded] > 0 && music
                   ? tag_seek[tag_dateadded] : 0;
     c->used++;
@@ -378,7 +408,7 @@ static void mark_song(int idx_id, const int32_t *tag_seek, void *data)
     const struct album *albums = data;
     const int i = album_in(albums, tag_seek[tag_album], tag_seek[tag_albumartist]);
     if (i >= 0 && (albums[i].first & FIRST_COMPILATION))
-        tagcache_compilation_album_song(idx_id);
+        tagcache_compilation_album_song(idx_id, merged(&albums[i]));
 }
 
 /* As the table is made, between its parts: Updating Library's screen
@@ -414,10 +444,11 @@ static void mark_compilations(void)
     tagcache_compilation_albums_done();
 }
 
-/* A name's compilations are one album in Music's lists, Search and Cover
-   Flow (album_years_compilation_first()): each takes the latest date of
-   them, so that the album has one year wherever it is shown or sorted. And
-   the hash of which albums are compilations, 0 for none */
+/* A name's merged compilations are one album in Music's lists, Search and
+   Cover Flow (album_years_compilation_first()): each takes the latest date
+   of them, so that the album has one year wherever it is shown or sorted.
+   And the hash of which albums are compilations and which merged, 0 for
+   none */
 static uint32_t compilation_dates(struct album *albums, int n)
 {
     uint32_t hash = 0;
@@ -431,14 +462,17 @@ static uint32_t compilation_dates(struct album *albums, int n)
         {
             if (!(albums[k].first & FIRST_COMPILATION))
                 continue;
+            hash = ((hash ? hash : 2166136261u)
+                    ^ ((uint32_t)k * 2 + merged(&albums[k]))) * 16777619u;
+            if (!merged(&albums[k]))
+                continue;
             many++;
-            hash = ((hash ? hash : 2166136261u) ^ (uint32_t)k) * 16777619u;
             if (date_after(albums[k].date, date))
                 date = albums[k].date;
         }
         for (int k = i; many > 1 && k < end; k++)
         {
-            if (albums[k].first & FIRST_COMPILATION)
+            if (merged(&albums[k]))
                 albums[k].date = date;
         }
         i = end;
@@ -613,7 +647,7 @@ bool album_years_make(void)
 /* Raised with any change of what the file holds or means, of the key, the
    table or how make() orders and dates the albums: the key's firmware is
    crc_32() of rbversion, which two builds of one revision on one day share */
-#define YEARS_VERSION 1
+#define YEARS_VERSION 2
 
 /* The file: this, then the albums (count of struct album), then their
    places by artist (count of uint16_t) if by_artist, then a 64-bit sum of
@@ -644,9 +678,8 @@ static uint64_t sum_add(uint64_t h, const void *data, size_t bytes)
 /* a song, as count_song() keys it */
 static void key_count(int idx_id, const int32_t *tag_seek, void *data)
 {
-    const bool music = is_music(idx_id);
-    *(uint64_t *)data = key_song(*(uint64_t *)data, idx_id, tag_seek, music,
-                                 music && tagcache_song_compilation(idx_id));
+    *(uint64_t *)data = key_song(*(uint64_t *)data, idx_id, tag_seek,
+                                 song_marks(idx_id));
 }
 
 /* the table as the file has it, if it's of the library as it is: else
@@ -711,7 +744,7 @@ static bool load(void)
         uint32_t hash = 2166136261u;
         for (uint32_t i = 0; ok && i < h.count; i++)
         {
-            ok = !(albums[i].first & ~(FIRST_SONG | FIRST_COMPILATION))
+            ok = !(albums[i].first & ~(FIRST_SONG | FIRST_MARKS))
                  && (albums[i].first & FIRST_SONG) < (uint32_t)now.entries
                  && (i == 0 || cmp_album(&albums[i - 1], &albums[i]) < 0)
                  && (!places_bytes || places[i] < h.count);
@@ -961,14 +994,20 @@ bool album_years_compilation(int no)
     return a && (a->first & FIRST_COMPILATION);
 }
 
+bool album_years_compilation_merged(int no)
+{
+    const struct album *a = album_no(no);
+    return a && merged(a);
+}
+
 int album_years_compilation_first(int no)
 {
     const struct album *a = album_no(no);
-    if (!a || !(a->first & FIRST_COMPILATION))
+    if (!a || !merged(a))
         return -1;
     const struct album *albums = core_get_data(handle);
     int i = first_of(albums, a->album);
-    while (!(albums[i].first & FIRST_COMPILATION))
+    while (!merged(&albums[i]))
         i++;
     return i;
 }
@@ -982,7 +1021,7 @@ bool album_years_compilation_shared(int no)
     for (int i = first + 1; i < count && albums[i].album == albums[first].album;
          i++)
     {
-        if (albums[i].first & FIRST_COMPILATION)
+        if (merged(&albums[i]))
             return true;
     }
     return false;
@@ -1173,6 +1212,7 @@ int32_t album_years_name_date_of(int no) { (void)no; return 0; }
 int album_years_name_year_of(int no) { (void)no; return 0; }
 int32_t album_years_first_track(int no) { (void)no; return -1; }
 bool album_years_compilation(int no) { (void)no; return false; }
+bool album_years_compilation_merged(int no) { (void)no; return false; }
 int album_years_compilation_first(int no) { (void)no; return -1; }
 bool album_years_compilation_shared(int no) { (void)no; return false; }
 uint32_t album_years_compilations_hash(void) { return 0; }

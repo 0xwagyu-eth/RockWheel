@@ -83,8 +83,9 @@
    and its header not made marked so; 6: relative lines from the root too,
    a Mac's "._" lines not counted; 7: the keys of its file's lines, its
    file's time; 8: more songs than 32,000, an older one cut there without
-   saying so. An older one is made again */
-#define LP_VERSION 8
+   saying so; 9: a compilation with an album artist its own album in its
+   collage. An older one is made again */
+#define LP_VERSION 9
 
 struct lp_head {
     uint32_t magic, version;
@@ -422,17 +423,17 @@ struct collage_walk {
 };
 
 /* A song's album as a collage tells them apart: its name's seek and its
-   album artist's; but a compilation's songs, whatever their album artists,
-   one album of its name, as Albums' row of a name's compilations has them.
-   The database has a song's artist for an album artist it lacks, so each
-   artist's songs of a compilation without the tag would be another album,
-   its cover in several cells */
+   album artist's; but a merged compilation's songs, whatever their album
+   artists, one album of its name, as Albums' row of a name's merged
+   compilations has them. The database has a song's artist for an album
+   artist it lacks, so each artist's songs of a compilation without the tag
+   would be another album, its cover in several cells */
 #define COMPILATION_ARTIST (-2)
 static void song_album(uint32_t idx, long *album, long *artist)
 {
     *album = tagcache_sort_key(idx, tag_album);
-    *artist = tagcache_track_compilation(idx) ? COMPILATION_ARTIST
-                                              : tagcache_sort_key(idx, tag_albumartist);
+    *artist = tagcache_track_merged(idx)
+              ? COMPILATION_ARTIST : tagcache_sort_key(idx, tag_albumartist);
 }
 
 /* the collage not made, and made at the next Updating Library: the note

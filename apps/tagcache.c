@@ -227,6 +227,9 @@
 #define TAGCACHE_FILE_COMPILATIONS "database_compilations.tcd"
 /* The same for their explicit marks and copyrights (advisories_due) */
 #define TAGCACHE_FILE_ADVISORIES "database_advisory.tcd"
+/* and for the album artist given of those marked part of a compilation
+   (albumartists.due) */
+#define TAGCACHE_FILE_ALBUMARTISTS "database_albumartists.tcd"
 
 /* The Sort fields and the order's mark are the firmware's: the commit's
    plugin and the PC's database tool sort by the names alone, and leave the
@@ -323,6 +326,14 @@ static int32_t initials_commit = -1;
    flags as FLAG_COMPILATION is. The badge after a song's title goes by it
    (tagcache_track_explicit()) */
 #define FLAG_EXPLICIT    0x0080
+/* The file's tags give an album artist, before add_tagcache() takes the
+   artist for one they don't: a compilation's album of its name and that
+   album artist rather than one of its name (album_years.c). Outside
+   Finder's folder, whose songs have iTunesDB's mark (ITUNESDB_ALBUMARTIST);
+   kept in the flags as FLAG_COMPILATION is. In a database made before it,
+   the one read for it (albumartists) sets it on FLAG_COMPILATION's songs
+   alone: of another song it says nothing */
+#define FLAG_ALBUMARTIST 0x0100
 
 /* an entry of TAGCACHE_FILE_REPLACED, after its magic: the entry the scan
    added again, as it was then */
@@ -711,6 +722,15 @@ static int compilations_found;
    leaves them for the next scan */
 static bool advisories_due;
 static bool advisories_lost;
+/* and for the album artist given of those marked part of a compilation,
+   once (TAGCACHE_FILE_ALBUMARTISTS), as for the explicit marks: lost, a mark
+   not written leaves the read for the next scan; found, the marks set, for
+   which music's names are made again */
+static struct {
+    bool due;
+    bool lost;
+    int found;
+} albumartists;
 static bool db_file_exists(const char* filename);
 #endif
 
@@ -2073,6 +2093,11 @@ static size_t ram_paths_needed(void)
 /* and a podcast's or a book's mark, not played, as the flags have it
    (ITUNESDB_UNPLAYED): changed here as it changes there */
 #define RAM_KIND_UNPLAYED 0x40
+/* The same bit of a track without such a mark (not RAM_KIND_MARKED), as
+   only music is asked: of a song part of a compilation, its album artist
+   given, iTunesDB's mark for a song in Finder's folder, the file's tags' for
+   another (FLAG_ALBUMARTIST) */
+#define RAM_KIND_ALBUMARTIST 0x40
 /* the kind is iTunesDB's: only such a track has a mark there */
 #define RAM_KIND_MARKED 0x20
 /* part of a compilation: iTunesDB's mark for a song in Finder's folder, the
@@ -2081,7 +2106,10 @@ static size_t ram_paths_needed(void)
 /* and of an album that is one, of its name and album artist, as a song of
    music of it is marked: what Music lists by (compilation_albums) */
 #define RAM_KIND_ALBUM_COMPILATION 0x08
-#define RAM_KIND_MASK 0x07
+/* and of one none of whose songs has its album artist given: a name's such
+   albums are one (tag_virt_compilation 2) */
+#define RAM_KIND_ALBUM_MERGED 0x04
+#define RAM_KIND_MASK 0x03
 
 /* The kinds, a byte an entry, at the end of the database's own memory
    (allocate_tagcache()): there whenever the database is. In the room of its
@@ -2114,7 +2142,7 @@ static long music_names_room;                     /* bytes, 0 for none */
 static int32_t music_names_at[ARRAYLEN(music_tags)]; /* -1 not marked */
 static int32_t music_names_bytes[ARRAYLEN(music_tags)];
 /* the songs of music that are part of a compilation, -1 until counted, and
-   a hash of which they are */
+   a hash of which they are and which of them have their album artist given */
 static long compilation_songs = -1;
 static uint32_t compilations_hash;
 /* The songs' albums' marks (RAM_KIND_ALBUM_COMPILATION) are of the kinds as
@@ -2124,8 +2152,9 @@ static uint32_t compilations_hash;
 static bool compilation_albums;
 static uint32_t compilation_albums_hash;
 
-/* a song is part of a compilation, as Music has it: its album's mark */
-static bool ram_compilation(long idx_id);
+/* a song is part of a compilation, as Music has it, by its album's mark:
+   tag_virt_compilation's value */
+static int ram_compilation(long idx_id);
 static uint8_t *ram_kinds_byte(long idx_id);
 
 static uint8_t *music_names(void)
@@ -2155,11 +2184,13 @@ static void music_names_make(void)
         for (size_t t = 0; t < ARRAYLEN(music_tags); t++)
             last[t] = MAX(last[t], idx->tag_seek[music_tags[t]]);
         /* of music: a podcast or a book isn't one, as Compilations has it */
-        if ((ram_kinds()[i] & (RAM_KIND_COMPILATION | RAM_KIND_MASK))
+        const uint8_t kind = ram_kinds()[i];
+        if ((kind & (RAM_KIND_COMPILATION | RAM_KIND_MASK))
             == RAM_KIND_COMPILATION)
         {
             compilations++;
-            hash = (hash ^ (uint32_t)i) * 16777619u;
+            hash = (hash ^ ((uint32_t)i * 2
+                            + !!(kind & RAM_KIND_ALBUMARTIST))) * 16777619u;
         }
     }
     compilation_songs = compilations;
@@ -2249,7 +2280,7 @@ static void compilation_albums_forget(void)
 {
     compilation_albums = false;
     for (long i = 0; tcramcache.hdr && i < ram_kinds_count; i++)
-        ram_kinds()[i] &= ~RAM_KIND_ALBUM_COMPILATION;
+        ram_kinds()[i] &= ~(RAM_KIND_ALBUM_COMPILATION | RAM_KIND_ALBUM_MERGED);
 }
 
 void tagcache_compilation_albums_begin(void)
@@ -2259,14 +2290,14 @@ void tagcache_compilation_albums_begin(void)
     compilation_albums_hash = 2166136261u;
 }
 
-void tagcache_compilation_album_song(int idx_id)
+void tagcache_compilation_album_song(int idx_id, bool merged)
 {
     uint8_t *kind = ram_kinds_byte(idx_id);
     if (!kind)
         return;
-    *kind |= RAM_KIND_ALBUM_COMPILATION;
-    compilation_albums_hash = (compilation_albums_hash ^ (uint32_t)idx_id)
-                              * 16777619u;
+    *kind |= RAM_KIND_ALBUM_COMPILATION | (merged ? RAM_KIND_ALBUM_MERGED : 0);
+    compilation_albums_hash = (compilation_albums_hash
+                               ^ ((uint32_t)idx_id * 2 + merged)) * 16777619u;
 }
 
 bool tagcache_compilation_albums_ready(void)
@@ -2314,20 +2345,25 @@ static int unsynced_kind(long idx_id, const char *path, bool outside)
 }
 
 /* an entry's kinds byte, by its path and the flags of its hash; a song in
-   Finder's folder is part of a compilation as iTunes has it now, though the
-   file's tags may say otherwise, another as its tags were scanned */
+   Finder's folder is part of a compilation, and has its album artist given,
+   as iTunes has it now, though the file's tags may say otherwise, another
+   as its tags were scanned */
 static uint8_t ram_kind_of(long idx_id, const char *path, uint64_t hash)
 {
     const unsigned flags = itunesdb_hash_flags(hash);
     const bool outside = !itunesdb_synced_path(path);
     const int synced = (flags & ITUNESDB_AUDIOBOOK) ? 2
                        : (flags & ITUNESDB_PODCAST) ? 1 : 0;
-    const bool compilation = outside
-        ? (tcramcache.hdr->indices[idx_id].flag & FLAG_COMPILATION) != 0
-        : (flags & ITUNESDB_COMPILATION) != 0;
+    const int32_t flag = tcramcache.hdr->indices[idx_id].flag;
+    const bool compilation = outside ? (flag & FLAG_COMPILATION) != 0
+                                     : (flags & ITUNESDB_COMPILATION) != 0;
+    const bool albumartist = compilation
+        && (outside ? (flag & FLAG_ALBUMARTIST) != 0
+                    : (flags & ITUNESDB_ALBUMARTIST) != 0);
     return (synced ? synced | RAM_KIND_MARKED
-                   : unsynced_kind(idx_id, path, outside))
-           | ((flags & ITUNESDB_UNPLAYED) ? RAM_KIND_UNPLAYED : 0)
+                       | ((flags & ITUNESDB_UNPLAYED) ? RAM_KIND_UNPLAYED : 0)
+                   : unsynced_kind(idx_id, path, outside)
+                       | (albumartist ? RAM_KIND_ALBUMARTIST : 0))
            | (outside ? RAM_KIND_OUTSIDE : 0)
            | (compilation ? RAM_KIND_COMPILATION : 0);
 }
@@ -2450,13 +2486,19 @@ static int ram_kind(long idx_id)
     return ram_kinds()[idx_id] & RAM_KIND_MASK;
 }
 
-static bool ram_compilation(long idx_id)
+static int ram_compilation(long idx_id)
 {
-    return tc_stat.ramcache && tcramcache.hdr && idx_id >= 0
-           && idx_id < ram_kinds_count
-           && (ram_kinds()[idx_id] & (compilation_albums
-                                      ? RAM_KIND_ALBUM_COMPILATION
-                                      : RAM_KIND_COMPILATION));
+    if (!tc_stat.ramcache || !tcramcache.hdr || idx_id < 0
+        || idx_id >= ram_kinds_count)
+        return 0;
+    const uint8_t kind = ram_kinds()[idx_id];
+    /* until the albums' marks are set, by the song's own */
+    if (compilation_albums)
+        return !(kind & RAM_KIND_ALBUM_COMPILATION) ? 0
+               : (kind & RAM_KIND_ALBUM_MERGED) ? 2 : 1;
+    return !(kind & RAM_KIND_COMPILATION) ? 0
+           : (kind & (RAM_KIND_MARKED | RAM_KIND_ALBUMARTIST))
+             == RAM_KIND_ALBUMARTIST ? 1 : 2;
 }
 
 /* the entry's kinds byte in memory, to read or change; NULL without it */
@@ -6247,7 +6289,9 @@ static void check_bar_read(void)
    fingerprint's walk met outside Finder's folder (fp_outside_songs()), or
    else those the database has there; and the reads by the songs met that
    the database doesn't have, or by all of them where each is read once for
-   its marks (compilations_due, advisories_due). Past the plan, read too:
+   its marks (compilations_due, advisories_due), and by those part of a
+   compilation read for their album artists (albumartists.due), as the
+   database in memory counts them. Past the plan, read too:
    songs changed in place; songs moved or renamed outside Finder's folder,
    their old entries counted as known here, before the first pass drops them;
    and an import's songs without the fingerprint's count. For those reads
@@ -6257,7 +6301,7 @@ static void check_bar_read(void)
 static void check_bar_plan(void)
 {
     const int entries = current_tcmh.tch.entry_count;
-    int known = -1, finder = 0;
+    int known = -1, finder = 0, compilations = 0;
 #ifdef HAVE_TC_RAMCACHE
     if (tc_stat.ramcache && tcramcache.hdr && ram_kinds_count > 0)
     {
@@ -6269,7 +6313,10 @@ static void check_bar_plan(void)
             if (tcramcache.hdr->indices[i].flag & FLAG_DELETED)
                 continue;
             if (kinds[i] & RAM_KIND_OUTSIDE)
+            {
                 known++;
+                compilations += !!(kinds[i] & RAM_KIND_COMPILATION);
+            }
             else
                 finder++;
         }
@@ -6287,7 +6334,9 @@ static void check_bar_plan(void)
         songs = MAX(known, 0);
     const int reads = !db_file_exists(TAGCACHE_FILE_COMPILATIONS)
                       || !db_file_exists(TAGCACHE_FILE_ADVISORIES) ? songs
-                      : counted && known >= 0 ? MAX(songs - known, 0) : 0;
+                      : (counted && known >= 0 ? MAX(songs - known, 0) : 0)
+                        + (!db_file_exists(TAGCACHE_FILE_ALBUMARTISTS)
+                           ? compilations : 0);
     check_walk_at = entries;
     check_synced_at = entries + songs + reads * CHECK_READ_UNITS;
     check_pass_at = check_synced_at + finder;
@@ -6298,14 +6347,24 @@ static void check_bar_plan(void)
 
 /* The compilation mark, the explicit mark and the copyright of a song outside
    Finder's folder the database had before they were read, from its tags,
-   once (compilations_due, advisories_due): the marks in its entry where it
-   is, on the disk and in memory, if it has them, and the copyright noted
+   once (compilations_due, advisories_due); and, of one marked part of a
+   compilation, whether its album artist is given (albumartists.due), which
+   alone reads those songs only: the marks in its entry where it is, on the
+   disk and in memory, if it has them, and the copyright noted
    (album_copyright_scan_song()). id3 is the scan's room for the tags */
 static void compilation_read(int idx_id, const char *path, int afmt,
                              struct mp3entry *id3, off_t size,
-                             unsigned long mtime)
+                             unsigned long mtime, int masterfd)
 {
-    if ((!compilations_due && !advisories_due) || itunesdb_synced_path(path))
+    if ((!compilations_due && !advisories_due && !albumartists.due)
+        || itunesdb_synced_path(path))
+        return;
+    struct index_entry idx;
+    const bool marked = albumartists.due
+                        && get_index(masterfd, idx_id, &idx, true)
+                        && (idx.flag & FLAG_COMPILATION)
+                        && !(idx.flag & FLAG_ALBUMARTIST);
+    if (!compilations_due && !advisories_due && !marked)
         return;
     /* the check's bar steps by the songs whose tags it reads */
     check_bar_read();
@@ -6326,29 +6385,48 @@ static void compilation_read(int idx_id, const char *path, int afmt,
             advisories_lost = true;
         album_copyright_scan_song(hash, mtime, id3->copyright);
     }
-    if (!compilations_due || !id3->compilation)
-        return;
-    struct master_header mh;
-    struct index_entry idx;
-    const int fd = open_master_fd(&mh, true);
-    if (fd < 0)
-        return;
-    if (get_index(fd, idx_id, &idx, false) && !(idx.flag & FLAG_COMPILATION))
+    bool compilation = marked;
+    if (compilations_due && id3->compilation)
     {
-        idx.flag |= FLAG_COMPILATION;
-        if (write_index(fd, idx_id, &idx))
+        struct master_header mh;
+        const int fd = open_master_fd(&mh, true);
+        if (fd >= 0 && get_index(fd, idx_id, &idx, false)
+            && !(idx.flag & FLAG_COMPILATION))
         {
+            idx.flag |= FLAG_COMPILATION;
+            if (write_index(fd, idx_id, &idx))
+            {
 #ifdef HAVE_TC_RAMCACHE
-            uint8_t *kind = ram_kinds_byte(idx_id);
-            if (kind)
-                *kind |= RAM_KIND_COMPILATION;
-            /* by the songs' marks until the table of albums is made again */
-            compilation_albums = false;
+                uint8_t *kind = ram_kinds_byte(idx_id);
+                if (kind)
+                    *kind |= RAM_KIND_COMPILATION;
+                /* by the songs' marks until the table of albums is made
+                   again */
+                compilation_albums = false;
 #endif
-            compilations_found++;
+                compilations_found++;
+                compilation = true;
+            }
         }
+        if (fd >= 0)
+            close(fd);
     }
-    close(fd);
+    if (!albumartists.due || !compilation || !id3->albumartist
+        || !id3->albumartist[0])
+        return;
+    if (!index_flag_set(idx_id, FLAG_ALBUMARTIST, true))
+    {
+        albumartists.lost = true;
+        return;
+    }
+#ifdef HAVE_TC_RAMCACHE
+    /* never marked by iTunesDB, outside Finder's folder */
+    uint8_t *kind = ram_kinds_byte(idx_id);
+    if (kind && !(*kind & RAM_KIND_MARKED))
+        *kind |= RAM_KIND_ALBUMARTIST;
+    compilation_albums = false;
+#endif
+    albumartists.found++;
 }
 #endif
 
@@ -6467,7 +6545,8 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
                     && !index_flag_set(idx_id, FLAG_EXPLICIT,
                                        id3.advisory == ID3_ADVISORY_EXPLICIT))
                     itunesdb_tags_forget(path);
-                compilation_read(idx_id, path, afmt, &id3, size, mtime);
+                compilation_read(idx_id, path, afmt, &id3, size, mtime,
+                                 masterfd);
 #endif
                 return ;
             }
@@ -6645,6 +6724,8 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
        iPod: Cover Flow tells albums apart by name and album artist */
     const bool albumartist_is_artist = has_artist
         && (id3.albumartist == NULL || !strlen(id3.albumartist));
+    if (id3.albumartist && id3.albumartist[0])
+        entry.flag |= FLAG_ALBUMARTIST;
     if (albumartist_is_artist)
         id3.albumartist = id3.artist;
 
@@ -10694,11 +10775,34 @@ bool tagcache_track_compilation(int idx_id)
 #endif
 }
 
+bool tagcache_track_merged(int idx_id)
+{
+#ifdef HAVE_TC_RAMCACHE
+    return tc_stat.ready && ram_compilation(idx_id) == 2;
+#else
+    (void)idx_id;
+    return false;
+#endif
+}
+
 bool tagcache_song_compilation(int idx_id)
 {
 #ifdef HAVE_TC_RAMCACHE
     const uint8_t *kind = tc_stat.ready ? ram_kinds_byte(idx_id) : NULL;
     return kind && (*kind & RAM_KIND_COMPILATION);
+#else
+    (void)idx_id;
+    return false;
+#endif
+}
+
+bool tagcache_song_albumartist(int idx_id)
+{
+#ifdef HAVE_TC_RAMCACHE
+    const uint8_t *kind = tc_stat.ready ? ram_kinds_byte(idx_id) : NULL;
+    return kind && (*kind & (RAM_KIND_COMPILATION | RAM_KIND_MARKED
+                             | RAM_KIND_ALBUMARTIST))
+                   == (RAM_KIND_COMPILATION | RAM_KIND_ALBUMARTIST);
 #else
     (void)idx_id;
     return false;
@@ -14340,6 +14444,11 @@ void do_tagcache_build(const char *path[])
     advisories_due = filenametag_fd >= 0
                      && !db_file_exists(TAGCACHE_FILE_ADVISORIES);
     advisories_lost = false;
+    /* and the compilations' songs for their album artists */
+    albumartists = (typeof(albumartists)){
+        .due = filenametag_fd >= 0
+               && !db_file_exists(TAGCACHE_FILE_ALBUMARTISTS),
+    };
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
     /* as after a sync over USB: a table of the filename file took a second
        to make for 6800 songs, for nothing */
@@ -14513,8 +14622,17 @@ void do_tagcache_build(const char *path[])
             close(fd);
     }
     advisories_due = false;
+    if (ret && !albumartists.lost
+        && !db_file_exists(TAGCACHE_FILE_ALBUMARTISTS))
+    {
+        const int fd = open_db_fd(TAGCACHE_FILE_ALBUMARTISTS,
+                                  O_WRONLY | O_CREAT | O_TRUNC);
+        if (fd >= 0)
+            close(fd);
+    }
+    albumartists.due = false;
 #ifdef HAVE_TC_RAMCACHE
-    if (compilations_found > 0)
+    if (compilations_found > 0 || albumartists.found > 0)
     {
         music_names_make();
         states_generation++;
@@ -16090,7 +16208,8 @@ static bool import_unchanged(void)
         why = "a scan's file waits for its commit";
     if (!why && db_file_exists(names)
         && (!db_file_exists(TAGCACHE_FILE_COMPILATIONS)
-            || !db_file_exists(TAGCACHE_FILE_ADVISORIES)))
+            || !db_file_exists(TAGCACHE_FILE_ADVISORIES)
+            || !db_file_exists(TAGCACHE_FILE_ALBUMARTISTS)))
         why = "songs to read once for their marks";
     if (why)
     {

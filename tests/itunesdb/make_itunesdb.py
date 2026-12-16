@@ -216,7 +216,7 @@ TRACKS = [
                                               released=MAC_EPOCH + 0, art_id=201)),
     (102, 'Something', 'Test Band', 'Test Album',
      ':iPod_Control:Music:F01:AAAB.m4a', dict(rating=100, plays=12, year=1969,
-                                              art_id=201)),
+                                              art_id=201, compilation=1)),
     (103, 'Stars \U0001F31F and Ж', 'Other Artist', 'Single',
      ':iPod_Control:Music:F02:AAAC.m4a', dict(year=2024, art_id=202,
                                               compilation=1)),

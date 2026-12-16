@@ -206,13 +206,14 @@
 #define SLIDES_NEW     ROCKBOX_DIR "/slideshow.new"
 #define SLIDES_TODO    ROCKBOX_DIR "/slideshow.todo"
 #define SLIDES_MAGIC   0x53535752 /* "RWSS" */
-#define SLIDES_VERSION 1
+#define SLIDES_VERSION 2
 
 struct slides_header {
     uint32_t magic, version;
     int32_t commitid;   /* of the database it was made of */
     uint32_t albums;    /* album_years_count() then */
     uint32_t table;     /* album_years_hash() then */
+    uint32_t compilations; /* album_years_compilations_hash() then */
     uint32_t count;     /* of entries, int32_t songs */
 };
 
@@ -2060,6 +2061,7 @@ bool menu_slideshow_stale(void)
     if (made && album_years_ready())
         made = h.albums == (uint32_t)album_years_count()
                && h.table == album_years_hash()
+               && h.compilations == album_years_compilations_hash()
                && album_header_cover_table_current();
     /* current, so not made again, whose end would have it asked again: a
        none set meanwhile, as by reads that all failed, is asked again here */
@@ -2083,6 +2085,7 @@ void menu_slideshow_make(void (*progress)(int done, int total),
         .magic = SLIDES_MAGIC, .version = SLIDES_VERSION,
         .commitid = tagcache_get_commitid(),
         .albums = count, .table = album_years_hash(),
+        .compilations = album_years_compilations_hash(),
     };
     bool ok = write(fd, &h, sizeof(h)) == sizeof(h);
     /* the other threads let run every 16 albums; a search a song, the
@@ -2099,7 +2102,8 @@ void menu_slideshow_make(void (*progress)(int done, int total),
             stopped = !go_on();
             yield();
         }
-        /* a name's compilations are one album, with the first's cover */
+        /* a name's merged compilations are one album, with the first's
+           cover */
         const int compilations = album_years_compilation_first(no);
         if (compilations >= 0 && compilations != no)
             continue;

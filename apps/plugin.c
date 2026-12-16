@@ -1064,6 +1064,9 @@ static const struct plugin_api rockbox_api = {
     get_action_busy,
     effects_follow_cover_flow,
     font_fitcopy,
+#ifdef HAVE_TAGCACHE
+    tagcache_track_merged,
+#endif
 };
 
 static int plugin_buffer_handle;

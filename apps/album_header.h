@@ -92,7 +92,7 @@ int album_header_find_art(int32_t song, struct itunesdb_art *art);
 int album_header_song_cover(int32_t song);
 /* The song whose cover is the album's, of the table of years
    (album_years.h), as its header, its row and Cover Flow show it: of a
-   name's compilations, one album, the first of them's. The album's first
+   name's merged compilations, one album, the first of them's. The album's first
    song in the database, which the rows and Cover Flow always went by, unless
    Updating Library found that it has no cover and another of its first 8
    songs in its own order, by disc and track, has one: that one then, from

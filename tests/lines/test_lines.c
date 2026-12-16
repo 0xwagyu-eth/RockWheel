@@ -420,6 +420,12 @@ bool tagcache_track_compilation(int idx_id)
     return false;
 }
 
+bool tagcache_track_merged(int idx_id)
+{
+    (void)idx_id;
+    return false;
+}
+
 bool tagcache_track_explicit(int idx_id)
 {
     (void)idx_id;

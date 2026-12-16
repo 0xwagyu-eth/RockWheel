@@ -197,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * too: a plugin takes its words by their numbers, and one built with another
  * list showed other phrases, or read past the end of it. So is the database's
  * count of tags: a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 176
+#define PLUGIN_API_REVISION 177
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1272,8 +1272,8 @@ struct plugin_api {
     int (*itunesdb_old_cover_take)(struct itunesdb_song_cover *song,
                                    void *buf, size_t size);
 #endif
-    /* a name's compilations, one album in Music's lists, and Cover Flow's
-       slide of them (album_years.h) */
+    /* a name's merged compilations, one album in Music's lists, and Cover
+       Flow's slide of them (album_years.h) */
     int (*album_years_number)(int32_t album, int32_t albumartist);
     int (*album_years_compilation_first)(int no);
     bool (*album_years_compilation_shared)(int no);
@@ -1339,6 +1339,11 @@ struct plugin_api {
     /* the start of a text that fits, as its copies measure (font.h) */
     int (*font_fitcopy)(const unsigned char *str, size_t maxbytes, int maxwidth,
                         bool first_overflow, int fontnum);
+#ifdef HAVE_TAGCACHE
+    /* a song of a name's merged compilations, Cover Flow's slide of them
+       (tagcache.h) */
+    bool (*tagcache_track_merged)(int idx_id);
+#endif
 };
 
 /* plugin header */

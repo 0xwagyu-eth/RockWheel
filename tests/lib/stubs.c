@@ -315,6 +315,12 @@ bool tagcache_song_compilation(int idx_id)
     return false;
 }
 
+bool tagcache_song_albumartist(int idx_id)
+{
+    (void)idx_id;
+    return false;
+}
+
 uint32_t tagcache_compilation_songs_hash(void)
 {
     return 0;
@@ -329,9 +335,10 @@ void tagcache_compilation_albums_begin(void)
 {
 }
 
-void tagcache_compilation_album_song(int idx_id)
+void tagcache_compilation_album_song(int idx_id, bool merged)
 {
     (void)idx_id;
+    (void)merged;
 }
 
 void tagcache_compilation_albums_done(void)

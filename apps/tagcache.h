@@ -46,7 +46,10 @@ enum tag_type { tag_artist = 0, tag_album, tag_genre, tag_title,
     tag_virt_playtime_min, tag_virt_playtime_sec,
     tag_virt_entryage, tag_virt_autoscore,
     tag_virt_kind, /* 1 for a podcast, 2 for an audiobook, from iTunesDB */
-    tag_virt_compilation, /* 1 for a song of an album that is a compilation */
+    /* a song's album is a compilation: 1 the album of its name and album
+       artist, 2 one of a name's compilations without an album artist,
+       which are one album */
+    tag_virt_compilation,
     TAG_COUNT_ALL};
 
 /* How many entries to fetch to the seek table at once while searching. */
@@ -579,15 +582,17 @@ bool tagcache_names_marked(int tag, bool solo);
 bool tagcache_name_has_music(int tag, int32_t seek, bool solo);
 /* The songs of music marked part of a compilation, each its own mark, as
    the kinds in memory have them: 0 without them; and a hash of which they
-   are, which the table of albums is made again by, 0 for none */
+   are and which have their album artist given, which the table of albums is
+   made again by, 0 for none */
 long tagcache_compilation_songs(void);
 uint32_t tagcache_compilation_songs_hash(void);
 /* A song's mark, and an album, its name and album artist, a compilation if
-   a song of music of it has one: so Music lists them, once the table of
+   a song of music of it has one, and merged, one of its name's, if none of
+   those has its album artist given: so Music lists them, once the table of
    albums has marked the albums' songs (begin, a song each, done; gone as
    the kinds are made again), and until then by the songs' own marks */
 void tagcache_compilation_albums_begin(void);
-void tagcache_compilation_album_song(int idx_id);
+void tagcache_compilation_album_song(int idx_id, bool merged);
 void tagcache_compilation_albums_done(void);
 /* the albums' marks are set for the kinds as they are, or there's none to
    set: else the table of albums is to be made again, which sets them */
@@ -598,8 +603,14 @@ uint32_t tagcache_compilations_hash(void);
 /* an entry is part of a compilation, as tag_virt_compilation has it, as
    Music lists it: its album's mark; false without the kinds in memory */
 bool tagcache_track_compilation(int idx_id);
+/* and of a merged one, one album with the others of its name without an
+   album artist (tag_virt_compilation 2) */
+bool tagcache_track_merged(int idx_id);
 /* and its own mark, as iTunesDB or its tags have it */
 bool tagcache_song_compilation(int idx_id);
+/* and of a song of music so marked, its album artist given there, as
+   iTunesDB or its tags have it, rather than its artist's taken */
+bool tagcache_song_albumartist(int idx_id);
 /* An entry is explicit, as iTunes marks a song (FLAG_EXPLICIT): iTunesDB's
    mark for one of Finder's songs, its tags' for another. From memory only;
    false without the database there. And the track playing or buffered: by

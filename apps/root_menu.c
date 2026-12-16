@@ -3130,6 +3130,8 @@ static void library_no_space_show(void)
     }
 }
 
+enum album_list { ALBUM_LIST_STALE, ALBUM_LIST_OLD, ALBUM_LIST_CURRENT };
+
 #ifdef ITUNESDB_HAVE_ART
 /* After Rebuild Synced Covers, the covers the syncs since have left out, which
    the next should bring: said at the end of each Updating Library, as the
@@ -3171,40 +3173,44 @@ static void library_waiting_show(void)
     }
 }
 
-/* whether Cover Flow's album list is of the database: its magic, commit,
-   entries and albums' file size, as pictureflow.c's load_album_index() checks
-   them. Not Cover Flow's own cache version (pictureflow.cfg): after its
-   Rebuild Cache, or with no pictureflow.cfg, a list current here is made
-   again at Cover Flow's start or the next Preparing Albums, whichever comes
-   first. */
-static bool album_list_current(void)
+/* Cover Flow's album list on the disk, by its header: current, of the
+   database, as pictureflow.c's load_album_index() checks it, by its magic,
+   commit, entries and albums' file size; old, of another magic, an older
+   firmware's, made again at this boot's Updating Library though the
+   database's commit is the same (pictureflow.c removes one it can't make
+   again); else stale, or none. Not by Cover Flow's own cache version
+   (pictureflow.cfg): after its Rebuild Cache, or with no pictureflow.cfg, a
+   list current here is made again at Cover Flow's start or the next
+   Preparing Albums, whichever comes first. */
+static enum album_list album_list_state(void)
 {
     struct tagcache_stat *stat = tagcache_get_stat();
     int32_t head[4];
     int fd = open(ITUNESDB_ALBUM_INDEX, O_RDONLY);
-    bool current = fd >= 0 && read(fd, head, sizeof(head)) == sizeof(head)
-        && !memcmp(head, ITUNESDB_ALBUM_INDEX_MAGIC, 4)
-        && head[1] == tagcache_get_commitid()
-        /* the complement for a list of music alone, the usual one, as the
-           plugin would make it now */
-        && head[2] == ITUNESDB_ALBUM_INDEX_ENTRIES(stat->total_entries,
-               ITUNESDB_ALBUM_INDEX_MUSIC_ONLY(tagcache_kind_if_known));
+    const ssize_t got = fd >= 0 ? read(fd, head, sizeof(head)) : -1;
     if (fd >= 0)
         close(fd);
-    if (current)
-    {
-        char file[MAX_PATH];
-        snprintf(file, sizeof(file), "%s/database_%d.tcd", stat->db_path,
-                 tag_album);
-        fd = open(file, O_RDONLY);
-        current = fd >= 0 && ffilesize(fd) == head[3];
-        if (fd >= 0)
-            close(fd);
-    }
-    return current;
+    if (got < 4)
+        return ALBUM_LIST_STALE;
+    if (memcmp(head, ITUNESDB_ALBUM_INDEX_MAGIC, 4))
+        return ALBUM_LIST_OLD;
+    if (got != (ssize_t)sizeof(head) || head[1] != tagcache_get_commitid()
+        /* the complement for a list of music alone, the usual one, as the
+           plugin would make it now */
+        || head[2] != ITUNESDB_ALBUM_INDEX_ENTRIES(stat->total_entries,
+               ITUNESDB_ALBUM_INDEX_MUSIC_ONLY(tagcache_kind_if_known)))
+        return ALBUM_LIST_STALE;
+    char file[MAX_PATH];
+    snprintf(file, sizeof(file), "%s/database_%d.tcd", stat->db_path,
+             tag_album);
+    fd = open(file, O_RDONLY);
+    const bool current = fd >= 0 && ffilesize(fd) == head[3];
+    if (fd >= 0)
+        close(fd);
+    return current ? ALBUM_LIST_CURRENT : ALBUM_LIST_STALE;
 }
 #else
-#define album_list_current() true
+#define album_list_state() ALBUM_LIST_CURRENT
 #endif
 
 /* The steps after the database's phases, timed for health.log: one line
@@ -3460,7 +3466,8 @@ static bool library_update_screen(const char *words)
        database */
     const bool imported = phase == TAGCACHE_IMPORT_NONE && !no_space
         && ((shown && !library_kept
-             && !(itunesdb_import_kept_art() && album_list_current()
+             && !(itunesdb_import_kept_art()
+                  && album_list_state() == ALBUM_LIST_CURRENT
                   && tagtree_songs_prepared()))
             || tagcache_get_commitid() != prepared_commitid);
 #if defined(HAVE_PHOTOS_MENU) && defined(HAVE_PHOTOS_PANEL)
@@ -3486,6 +3493,12 @@ static bool library_update_screen(const char *words)
                               && (itunesdb_covers_stale()
                                   || itunesdb_covers_images_changed()
                                   || itunesdb_covers_inbox());
+    /* and its album list of an older firmware, which the database's commit,
+       the same, doesn't say is stale */
+    const bool list_old = phase == TAGCACHE_IMPORT_NONE && tc->ready
+                          && file_exists(PLUGIN_DEMOS_DIR "/pictureflow.rock")
+                          && album_list_state() == ALBUM_LIST_OLD
+                          && itunesdb_covers_room();
     /* and the covers of the lists' rows, made of Cover Flow's slides, and the
        artists' rows and Smart Mixes' table, of those covers */
     const bool row_covers_stale = phase == TAGCACHE_IMPORT_NONE
@@ -3494,6 +3507,7 @@ static bool library_update_screen(const char *words)
                                       || smart_mixes_stale());
 #else
     const bool covers_stale = false;
+    const bool list_old = false;
     const bool row_covers_stale = false;
 #endif
     /* the stages to come, for a count first drawn after the import: the
@@ -3502,7 +3516,7 @@ static bool library_update_screen(const char *words)
        Mixes of them, by Cover Flow's plugin too, whose covers' end lets them
        go (itunesdb_covers_end()) */
     const bool years_due = !album_years_ready();
-    const bool plugin_due = imported || covers_stale;
+    const bool plugin_due = imported || covers_stale || list_old;
     stage.after = STAGE_BIT(STAGE_FINISH)
         | (plugin_due
            ? STAGE_BIT(STAGE_ALBUMS) | STAGE_BIT(STAGE_SONG_COVERS) : 0)
@@ -3513,8 +3527,8 @@ static bool library_update_screen(const char *words)
            || (phase == TAGCACHE_IMPORT_NONE && tagtree_songs_stale())
            ? STAGE_BIT(STAGE_SONGS) : 0)
         | (letters_stale || years_due ? STAGE_BIT(STAGE_LETTERS) : 0);
-    if ((imported || covers_stale || row_covers_stale || photos_changed
-         || letters_stale) && !shown)
+    if ((plugin_due || row_covers_stale || photos_changed || letters_stale)
+        && !shown)
     {
         FOR_NB_SCREENS(i)
             viewportmanager_theme_enable(i, false, NULL);
@@ -3524,7 +3538,7 @@ static bool library_update_screen(const char *words)
 #ifdef ITUNESDB_HAVE_ART
     /* the album list of the new database, which Cover Flow itself makes:
        it isn't left for when Cover Flow opens; and the covers after it */
-    if ((imported || covers_stale) && phase == TAGCACHE_IMPORT_NONE
+    if (plugin_due && phase == TAGCACHE_IMPORT_NONE
         && !no_space && file_exists(PLUGIN_DEMOS_DIR "/pictureflow.rock"))
     {
         if (itunesdb_covers_room())
@@ -3537,7 +3551,7 @@ static bool library_update_screen(const char *words)
                nothing changed, Updating Library with no count rather than
                the screen before it, still on the LCD while the plugin
                starts: no stage taken, the plan left to that call */
-            if (!album_list_current())
+            if (album_list_state() != ALBUM_LIST_CURRENT)
                 stage_show(STAGE_ALBUMS, 0);
             else if (stage.now < 0)
                 library_update_show(str(LANG_UPDATING_LIBRARY), 0);

@@ -202,6 +202,10 @@ uint64_t itunesdb_path_hash_name(uint64_t dir_hash, const char *name);
 #define ITUNESDB_MAC_UNPLAYED    0x10
 #define ITUNESDB_UNPLAYED        0x20
 #define ITUNESDB_PLACE_FROM_MAC  0x40
+/* Of a compilation's track, in the flags' file alone: its album artist
+   given (mhod 22), so that its album is of that album artist rather than
+   one of its name (album_years.c) */
+#define ITUNESDB_ALBUMARTIST     0x100
 
 /* Notes what playback needs from iTunesDB: the tracks with flags and where
    each cover is. Until then no track has flags and the covers come from the
@@ -345,8 +349,10 @@ bool itunesdb_import_kept_art(void);
    list made by searches lacks, so that each cover was a search of every track:
    one made at boot before the database was in memory had none; W: one entry
    for each album of each artist, a list of the pass before made again once,
-   at the next update's album list or Cover Flow. */
-#define ITUNESDB_ALBUM_INDEX_MAGIC "PFIW"
+   at the next update's album list or Cover Flow; X: the same made by
+   searches, where a list of W had each name's first album artist alone, and
+   never an album left out for want of room. */
+#define ITUNESDB_ALBUM_INDEX_MAGIC "PFIX"
 /* A list is stamped as music alone when it is made with the tracks' kinds
    known (the database in memory: MUSIC_ONLY, kind_if_known being
    tagcache_kind_if_known(), the plugin's through its API), and its stamp has

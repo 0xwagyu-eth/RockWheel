@@ -219,6 +219,11 @@ struct state_entry {
     uint8_t played;  /* a podcast's or a book's mark on the Mac: 1 played, 2 not */
 };
 
+/* ITUNESDB_ALBUMARTIST, in a track's st.flags while it is imported: the
+   value of a mark its flags never have there, which only spoken_marks()
+   gives the flags' file; neither file has it */
+#define TRACK_ALBUMARTIST ITUNESDB_PLACE_FROM_MAC
+
 struct track {
     uint32_t id;     /* what playlists refer to */
     uint32_t path;   /* offset in the path pool, 0 for none */
@@ -1882,6 +1887,8 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
     if (album)
         track->album = (album * 31 + (album_artist ? album_artist : artist))
                        | 1;
+    if (album_artist && (track->st.flags & ITUNESDB_COMPILATION))
+        track->st.flags |= TRACK_ALBUMARTIST;
     if (track->st.hash)
     {
         if (meta.digesting)
@@ -3395,7 +3402,11 @@ static void write_pending(void)
         return;
     fw_put(&out, &hdr, sizeof(hdr));
     for (int i = 0; i < db.count; i++)
-        fw_put(&out, &db.tracks[i].st, sizeof(struct state_entry));
+    {
+        struct state_entry st = db.tracks[i].st;
+        st.flags &= ~TRACK_ALBUMARTIST;
+        fw_put(&out, &st, sizeof(st));
+    }
     for (int i = 0; i < db.shows; i++)
         fw_put(&out, &show, sizeof(show));
     for (int i = 0; i < db.count; i++)
@@ -5197,15 +5208,17 @@ static bool find_in_index(struct index *index, uint64_t hash, void *entry)
 /* The tracks with flags. Version 3 has the marks of podcasts and audiobooks
    in the flags (ITUNESDB_MAC_UNPLAYED and after) and a book's bookmark;
    version 4 the compilations too (ITUNESDB_COMPILATION), each a track with
-   flags. Their headers and entries are laid out as version 2's, which a
-   firmware of another takes for none of its own and reads iTunesDB again;
-   version 3's marks are this one's. Written whole by an import and, as a
+   flags; version 5 their album artists given (ITUNESDB_ALBUMARTIST). Their
+   headers and entries are laid out as version 2's, which a firmware of
+   another takes for none of its own and reads iTunesDB again; the marks of
+   versions 3 and 4 are this one's. Written whole by an import and, as a
    mark changes, by itunesdb_save_flags(), each to a file of its own beside
    it that then takes its name: a cut leaves the old file or the new, never
    a part of one. */
 #define FLAGS_FILE      ROCKBOX_DIR "/itunesdb_flags.dat"
 #define FLAGS_MAGIC     0x46494252 /* "RBIF" */
-#define FLAGS_VERSION   4
+#define FLAGS_VERSION   5
+#define FLAGS_VERSION_4 4
 #define FLAGS_VERSION_3 3
 #define FLAGS_VERSION_2 2
 #define FLAGS_SPOKEN    (ITUNESDB_PODCAST | ITUNESDB_AUDIOBOOK)
@@ -5253,6 +5266,12 @@ static void flags_import_begin(bool new_itunesdb)
         struct flags_header hdr = { 0 };
         load_index(&flags_index, FLAGS_FILE, &hdr, sizeof(hdr),
                    FLAGS_MAGIC, FLAGS_VERSION);
+        if (flags_index.handle <= 0)
+        {
+            load_index(&flags_index, FLAGS_FILE, &hdr, sizeof(hdr),
+                       FLAGS_MAGIC, FLAGS_VERSION_4);
+            flags_old_version = FLAGS_VERSION_4;
+        }
         if (flags_index.handle <= 0)
         {
             load_index(&flags_index, FLAGS_FILE, &hdr, sizeof(hdr),
@@ -5319,7 +5338,11 @@ static void write_flags(void)
         const struct track *t = &db.tracks[db.by_hash[i]];
         if (!t->path || !t->st.flags)
             continue;
-        struct flags_entry entry = { t->st.hash, t->st.flags, t->bookmark };
+        struct flags_entry entry = {
+            t->st.hash, t->st.flags & ~TRACK_ALBUMARTIST, t->bookmark
+        };
+        if (t->st.flags & TRACK_ALBUMARTIST)
+            entry.flags |= ITUNESDB_ALBUMARTIST;
         if (t->st.flags & FLAGS_SPOKEN)
             entry.flags |= spoken_marks(t);
         fw_put(&out, &entry, sizeof(entry));
@@ -16662,14 +16685,16 @@ bool itunesdb_load_tracks(void)
 #endif
     load_index(&flags_index, FLAGS_FILE, &hdr, sizeof(hdr),
                FLAGS_MAGIC, FLAGS_VERSION);
-    /* version 3's, without the compilations: its flags and marks meanwhile,
-       until the import it has at once writes this version's. Not saved:
-       the mark of one changed is taken by the import from memory */
+    /* version 4's, without the compilations' album artists, or 3's, without
+       the compilations: its flags and marks meanwhile, until the import it
+       has at once writes this version's. Not saved: the mark of one changed
+       is taken by the import from memory */
     bool flags_old = false;
-    if (flags_index.handle <= 0)
+    for (int v = FLAGS_VERSION_4;
+         flags_index.handle <= 0 && v >= FLAGS_VERSION_3; v--)
     {
         load_index(&flags_index, FLAGS_FILE, &hdr, sizeof(hdr),
-                   FLAGS_MAGIC, FLAGS_VERSION_3);
+                   FLAGS_MAGIC, v);
         flags_old = flags_index.handle > 0;
     }
     if (flags_index.handle > 0)

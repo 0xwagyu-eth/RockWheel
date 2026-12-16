@@ -1029,7 +1029,8 @@ static void names_hold(void)
 static bool albums_known;
 
 /* the album found last, of the run of those of its name, and whether one of
-   them is a name's compilations' row, which all of that name's share */
+   them is a name's merged compilations' row, which all of that name's merged
+   ones share */
 static struct {
     bool found;
     bool compilation;
@@ -1039,8 +1040,8 @@ static struct {
 /* An album of the name of the one found before it, which the names' file has
    next to it: of another album artist, a row of its own only as Albums has
    them apart (Artist under Album), and with the numbers that tell them apart;
-   but for a name's compilations, one album there, its row the first of
-   theirs (album_years_compilation_first()). One that isn't is found: the
+   but for a name's merged compilations, one album there, its row the first
+   of theirs (album_years_compilation_first()). One that isn't is found: the
    run goes on with it */
 static bool same_album_name(const char *name, int32_t idx_id)
 {
@@ -1087,8 +1088,8 @@ static const char *album_row_name(const struct result *r, char *buf, size_t size
     memcpy(buf, name, len);
     buf[len] = MENU_LIGHT_SEP;
 #ifdef HAVE_TC_RAMCACHE
-    /* "Various Artists" for a name's compilations of several, one album,
-       as Albums has it */
+    /* "Various Artists" for a name's merged compilations of several, one
+       album, as Albums has it */
     if (album_years_compilation_shared(no))
     {
         strlcpy(buf + len + 1, str(LANG_VARIOUS_ARTISTS), size - len - 1);

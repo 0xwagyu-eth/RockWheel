@@ -1663,8 +1663,9 @@ static void take_album_dates(void)
 }
 
 /* The album of the table of years (album_years.h) a slide is of, if it's of a
-   name's compilations, which Music's lists, Search and Cover Flow have as one
-   album: the first of them's number; -1 for another, or without the table */
+   name's merged compilations, which Music's lists, Search and Cover Flow have
+   as one album: the first of them's number; -1 for another, or without the
+   table */
 static int slide_compilation(int slide_index)
 {
     if (slide_index < 0 || slide_index >= pf_idx.album_ct)
@@ -1688,15 +1689,15 @@ static int compare_merge(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-/* A name's compilations, of every album artist, are one album in Music's
-   lists: one slide here too, the entry of the album their row there stands
-   for, the first of them (album_years_compilation_first()), at its artist's
-   place and their date (take_album_dates()); or the first of theirs here if
-   that one has none. The others' entries go. Of the table of years as it is,
-   at each start, as the dates are: the list saved keeps each album of each
-   artist apart, as an import changes the marks without a commit. With room
-   for two numbers an entry in scratch, borrowed; without it, or without the
-   table, the albums stay apart */
+/* A name's merged compilations, of every album artist, are one album in
+   Music's lists: one slide here too, the entry of the album their row there
+   stands for, the first of them (album_years_compilation_first()), at its
+   artist's place and their date (take_album_dates()); or the first of theirs
+   here if that one has none. The others' entries go. Of the table of years
+   as it is, at each start, as the dates are: the list saved keeps each album
+   of each artist apart, as an import changes the marks without a commit.
+   With room for two numbers an entry in scratch, borrowed; without it, or
+   without the table, the albums stay apart */
 static void merge_compilations(void *scratch, size_t size)
 {
     const int n = pf_idx.album_ct;
@@ -2048,6 +2049,7 @@ static struct {
     struct artist_data *artists;/* by seek */
     unsigned char *seen;        /* the album's first track came */
     int extra, room;            /* albums added behind album_index */
+    bool overflow;              /* one more than the room came */
     /* where there's room for them, NULL else: the albums added, by album
        and artist; and <untagged>'s entries once all are seen, those
        without their artist's name (artist_idx < 0) first, then the others
@@ -2138,13 +2140,17 @@ static void album_of_other_artist(int idx_id, long album, long artist, int year,
         return;
     }
     int idx = artist_name_of(artist);
-    if (by_seek.extra == by_seek.room || idx < 0
-        || first_of_name >= pf_idx.album_ct)
+    if (idx < 0 || first_of_name >= pf_idx.album_ct)
         return;
     const struct album_data *same =
         &pf_idx.album_index[by_seek.order[first_of_name]];
     if (same->seek != album)
         return;
+    if (by_seek.extra == by_seek.room)
+    {
+        by_seek.overflow = true;
+        return;
+    }
     if (by_seek.extra_by)
     {
         rb->memmove(&by_seek.extra_by[at + 1], &by_seek.extra_by[at],
@@ -2317,17 +2323,26 @@ enum assigned { ASSIGNED, NOT_IN_RAM, NO_ROOM };
 static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
                                             bool *music_alone)
 {
-    /* far more than albums share a name, 17 names of 1668 on one iPod */
     by_seek.extra = 0;
-    by_seek.room = MIN(pf_idx.album_ct / 8 + 64,
-                       INDEX_COUNT_MAX - pf_idx.album_ct);
-    size_t room = by_seek.room * sizeof(struct album_data);
-    size_t need = room + pf_idx.album_ct * (sizeof(int) + 1)
-                + pf_idx.artist_ct * sizeof(struct artist_data)
-                + 2 * sizeof(long);
+    by_seek.overflow = false;
+    const size_t fixed = pf_idx.album_ct * (sizeof(int) + 1)
+                         + pf_idx.artist_ct * sizeof(struct artist_data)
+                         + 2 * sizeof(long);
     *music_alone = false;
-    if (need > buf_size)
+    if (fixed > buf_size)
         return NO_ROOM;
+    /* The albums of a name's other album artists, behind the index: in all
+       the buffer the rest leaves, with an index of them and <untagged>'s
+       where that has room for both; a list of more is not made */
+    const size_t spare = buf_size - fixed;
+    const size_t index_bytes = (pf_idx.album_ct + 1) * sizeof(int);
+    by_seek.room = MIN(spare > index_bytes
+                       ? (spare - index_bytes) / (sizeof(struct album_data)
+                                                  + sizeof(int))
+                       : spare / sizeof(struct album_data),
+                       (size_t)(INDEX_COUNT_MAX - MIN(pf_idx.album_ct,
+                                                      INDEX_COUNT_MAX)));
+    const size_t room = by_seek.room * sizeof(struct album_data);
     buf = (char *)buf + room;
     buf_size -= room;
     ALIGN_BUFFER(buf, buf_size, sizeof(long));
@@ -2359,6 +2374,8 @@ static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
           ? rb->tagcache_for_each_track(album_of_track, NULL)
           : rb->tagcache_for_each_track_on_disk(album_of_track, NULL)))
         return NOT_IN_RAM;
+    if (by_seek.overflow)
+        return NO_ROOM;
     pf_yield();
     *music_alone = music_only();
     if (*music_alone)
@@ -2381,62 +2398,93 @@ static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
 }
 #endif /* HAVE_TC_RAMCACHE */
 
-/* the albums' artists and years by a search of each album */
+/* the entry of the artist of this seek in the artists' index, -1 for none:
+   looked for from the one found last, as an album's tracks are mostly by
+   one */
+static int artist_entry_of(long seek, int *last)
+{
+    for (int k = 0; k < pf_idx.artist_ct; k++)
+    {
+        const int i = (*last + k) % pf_idx.artist_ct;
+        if (pf_idx.artist_index[i].seek == seek)
+        {
+            *last = i;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The albums' artists and years by a search of each album: an album has the
+   artist of its first track, as the walk gives it (assign_albums_from_ram()),
+   and each other album artist of its name an album behind the others, in
+   buf, which starts where the index ends; a list of more than buf holds
+   isn't made */
 static int assign_albums_by_search(void *buf, size_t buf_size)
 {
     static char tcs_buf[TAGCACHE_BUFSZ];
     const long tcs_bufsz = sizeof(tcs_buf);
-    int i, j, last, final, retry;
+    const int albums = pf_idx.album_ct;
+    struct album_data *extra = buf;
+    const int room = MIN(buf_size / sizeof(*extra),
+                         (size_t)(INDEX_COUNT_MAX
+                                  - MIN(albums, INDEX_COUNT_MAX)));
+    int added = 0, last = 0;
 
     /* Assign indices */
     draw_splashscreen(buf, buf_size);
-    draw_progressbar(0, pf_idx.album_ct, STR_STEP_ASSIGNING_ALBUMS);
-    for (j = 0; j < pf_idx.album_ct; j++)
+    draw_progressbar(0, albums, STR_STEP_ASSIGNING_ALBUMS);
+    for (int j = 0; j < albums; j++)
     {
         /* Prevent idle poweroff */
         rb->reset_poweroff_timer();
 
-        if (progress_cancel(j, pf_idx.album_ct, STR_STEP_ASSIGNING_ALBUMS))
+        if (progress_cancel(j, albums, STR_STEP_ASSIGNING_ALBUMS))
             return ERROR_USER_ABORT;
 
-        if (pf_idx.album_index[j].artist_seek >= 0) { continue; }
+        struct album_data *a = &pf_idx.album_index[j];
+        if (a->artist_seek >= 0)
+            continue;
 
         rb->tagcache_search(&tcs, tag_albumartist);
-        rb->tagcache_search_add_filter(&tcs, tag_album, pf_idx.album_index[j].seek);
-
-        last = 0;
-        final = pf_idx.artist_ct;
-        retry = 0;
-        if (rb->tagcache_get_next(&tcs, tcs_buf, tcs_bufsz))
+        rb->tagcache_search_add_filter(&tcs, tag_album, a->seek);
+        /* a track each, an artist's again and again */
+        const int first_extra = added;
+        bool full = false;
+        while (!full && rb->tagcache_get_next(&tcs, tcs_buf, tcs_bufsz))
         {
-
-retry_artist_lookup:
-            retry++;
-            for (i = last; i < final; i++)
+            const long seek = tcs.result_seek;
+            const int i = artist_entry_of(seek, &last);
+            if (i < 0 || a->artist_seek == seek)
+                continue;
+            if (a->artist_seek < 0)
             {
-                if (tcs.result_seek == pf_idx.artist_index[i].seek)
-                {
-                    int idx = pf_idx.artist_index[i].name_idx;
-                    pf_idx.album_index[j].artist_idx = idx;
-                    pf_idx.album_index[j].artist_seek = tcs.result_seek;
-                    last = i; /* last match, start here next loop */
-                    final = pf_idx.artist_ct;
-                    retry = 0;
-                    break;
-                }
+                a->artist_idx = pf_idx.artist_index[i].name_idx;
+                a->artist_seek = seek;
+                continue;
             }
-            if (retry > 0 && retry < 2)
-            {
-                /* no match start back at beginning */
-                final = last;
-                last = 0;
-                goto retry_artist_lookup;
-            }
+            int k = first_extra;
+            while (k < added && extra[k].artist_seek != seek)
+                k++;
+            if (k < added)
+                continue;
+            full = added == room;
+            if (full)
+                break;
+            extra[added] = *a;
+            extra[added].artist_idx = pf_idx.artist_index[i].name_idx;
+            extra[added].artist_seek = seek;
+            extra[added].first_track = -1;
+            added++;
         }
         rb->tagcache_search_finish(&tcs);
+        if (full)
+            return ERROR_BUFFER_FULL;
     }
+    pf_idx.album_ct += added;
 
-    draw_splashscreen(buf, buf_size);
+    draw_splashscreen((unsigned char *)(extra + added),
+                      buf_size - added * sizeof(*extra));
 
     return assign_album_year();
 }
@@ -2518,9 +2566,13 @@ static int make_album_index(void)
     else
 #endif
     {
+        const int before = pf_idx.album_ct;
         res = assign_albums_by_search(buf, buf_size);
         if (res < SUCCESS)
             return res;
+        /* with the albums it added */
+        buf = pf_idx.album_index + pf_idx.album_ct;
+        buf_size -= (pf_idx.album_ct - before) * sizeof(struct album_data);
     }
     /* of music alone or not, as assigned */
     made_stamp.entries = ITUNESDB_ALBUM_INDEX_ENTRIES(made_stamp.entries,
@@ -2805,7 +2857,7 @@ static char* get_album_artist(const int slide_index)
 }
 
 /* the album artist shown for a slide: "Various Artists" for a name's
-   compilations of several, one album, as iTunes names it */
+   merged compilations of several, one album, as iTunes names it */
 static const char *get_album_artist_shown(const int slide_index)
 {
     if (rb->album_years_compilation_shared(slide_compilation(slide_index)))
@@ -2885,12 +2937,13 @@ static int id3_get_index(struct mp3entry *id3)
                 !rb->strcasecmp(pf_idx.artist_names + artist_idx, current_artist))
                 return i;
         }
-        /* a compilation's song: the slide of its name's compilations,
-           which has another of their album artists. By its entry, or by
-           its file for tags filled without one (retrieve_id3()) */
+        /* a merged compilation's song: the slide of its name's merged
+           compilations, which has another of their album artists. By its
+           entry, or by its file for tags filled without one
+           (retrieve_id3()) */
         const long idx_id = id3->tagcache_idx > 0 ? id3->tagcache_idx - 1
                             : rb->tagcache_find_entry(id3->path);
-        if (idx_id >= 0 && rb->tagcache_track_compilation(idx_id))
+        if (idx_id >= 0 && rb->tagcache_track_merged(idx_id))
         {
             for (i = 0; i < pf_idx.album_ct; i++)
             {
@@ -3027,8 +3080,8 @@ static void create_track_index(const int slide_index)
     rb->tagcache_search_add_filter(&tcs, tag_album,
                                    pf_idx.album_index[slide_index].seek);
 
-    /* a name's compilations' songs, of music, of every album artist, as
-       their row in Albums has them (tag_virt_compilation) */
+    /* a name's merged compilations' songs, of music, of every album artist,
+       as their row in Albums has them (tag_virt_compilation 2) */
     const bool compilations = slide_compilation(slide_index) >= 0;
     if (pf_idx.album_index[slide_index].artist_idx >= 0 && !compilations)
         rb->tagcache_search_add_filter(&tcs, tag_albumartist,
@@ -3039,7 +3092,7 @@ static void create_track_index(const int slide_index)
 
     while (rb->tagcache_get_next(&tcs, tcs_buf, tcs_bufsz))
     {
-        if (compilations && (!rb->tagcache_track_compilation(tcs.idx_id)
+        if (compilations && (!rb->tagcache_track_merged(tcs.idx_id)
                              || rb->tagcache_kind_if_known(tcs.idx_id) > 0))
             continue;
         int disc_num = rb->tagcache_get_numeric(&tcs, tag_discnumber);
@@ -8075,8 +8128,8 @@ static bool init(void)
         }
     }
 
-    /* a name's compilations one slide, in the room after the list, not as
-       saved */
+    /* a name's merged compilations one slide, in the room after the list,
+       not as saved */
     if (ret == 0)
         merge_compilations(pf_idx.buf, pf_idx.buf_sz);
 
@@ -11153,6 +11206,12 @@ static enum plugin_status prepare_album_list(void)
     {
         made = create_album_index();
         listed = made == 0;
+        /* the list on the disk, of an older firmware or stale, gone when
+           none can be made, but for Menu or USB: Updating Library asks for
+           one of an older firmware while it's there (root_menu.c's
+           album_list_state()) */
+        if (!listed && made != ERROR_USER_ABORT)
+            rb->remove(ALBUM_INDEX);
 #ifdef HAVE_TC_RAMCACHE
         /* left by Menu, USB or switching off: at the next boot, rather than
            at the next sync. Without the list the covers are made still, for

@@ -458,6 +458,9 @@ static bool artists_covered(int tag);
 static bool podcasts_shows(const struct search_instruction *si, int table,
                            int level);
 static bool album_is_compilation(int no);
+static bool album_is_merged(int no);
+static bool music_only(const struct search_instruction *si);
+static bool album_has_music(int no);
 static int32_t playing_entry(unsigned long *elapsed);
 
 #define SEARCHSTR_SIZE 256
@@ -2887,13 +2890,13 @@ static bool album_numbers_fit(void)
     return album_years_count() <= ROW_NO_MAX;
 }
 
-/* a row's songs are those of a name's compilations, of every album artist
-   (album_is_compilation()), in the place of an album artist's seek */
+/* a row's songs are those of a name's merged compilations, of every album
+   artist (album_is_merged()), in the place of an album artist's seek */
 #define ARTIST_COMPILATIONS (-2)
 
 /* The album artist a row of the list made last is of, as the songs it opens
    are: of an album in Albums whose name several album artists have, each a
-   row of its own, or ARTIST_COMPILATIONS for the row of the name's
+   row of its own, or ARTIST_COMPILATIONS for the row of the name's merged
    compilations; -1 for another row, whose songs are of its name alone, as
    they always were */
 static int32_t row_artist(const struct tagentry *row)
@@ -2905,8 +2908,8 @@ static int32_t row_artist(const struct tagentry *row)
     album_years_find(row->extraseek, &n);
     if (n <= 1)
         return -1;
-    return album_is_compilation(row->album.no) ? ARTIST_COMPILATIONS
-                                               : album_years_artist(row->album.no);
+    return album_is_merged(row->album.no) ? ARTIST_COMPILATIONS
+                                          : album_years_artist(row->album.no);
 }
 
 /* the order of the albums' dates (album_date_order()), those without one
@@ -3612,7 +3615,9 @@ static bool shows_by_newest(void)
 }
 
 /* Music > Compilations, in Albums' form in tagnavi.config: of the songs part
-   of a compilation alone (compilation_clause), each name one row */
+   of a compilation alone (compilation_clause), as Albums has their rows: by
+   name and album artist with Artist under Album, a name's merged ones one
+   row (album_row_own()); else each name one row */
 static bool is_compilations(const struct search_instruction *si)
 {
     return section_is(si, LANG_COMPILATIONS);
@@ -3662,12 +3667,20 @@ static bool artists_covered(int tag)
 
 /* An album of the table of years is a compilation, a song of music of it
    marked so, and each of its songs is, as the lists find them
-   (tag_virt_compilation): a name's compilations are one row of Albums with
-   Artist under Album, of all their album artists, as a compilation without
-   an album artist has each song's artist as one */
+   (tag_virt_compilation 1 or 2): Compilations lists it, Artists not */
 static bool album_is_compilation(int no)
 {
     return album_years_compilation(no);
+}
+
+/* and merged, none of those songs with its album artist given
+   (tag_virt_compilation 2): a name's merged compilations are one row of
+   Albums with Artist under Album, of all their album artists, as such a
+   compilation has each song's artist as one. One with an album artist has
+   a row of its own, as any album */
+static bool album_is_merged(int no)
+{
+    return album_years_compilation_merged(no);
 }
 
 /* A show's episodes in Podcasts, by date when the list is whole;
@@ -4000,18 +4013,35 @@ static int number_songs(struct tree_context *c, struct tagcache_search *tcs,
     return digits;
 }
 
-/* the latest year of a name's compilations' (album_is_compilation()), 0 for
-   none */
-static int compilations_year(int32_t album)
+/* the latest year of a name's compilations' (album_is_compilation()), or of
+   its merged ones' (album_is_merged()), 0 for none */
+static int compilations_year(int32_t album, bool merged)
 {
     int n = 0, year = 0;
     const int no = album_years_find(album, &n);
     for (int j = 0; no >= 0 && j < n; j++)
     {
-        if (album_is_compilation(no + j))
+        if (merged ? album_is_merged(no + j) : album_is_compilation(no + j))
             year = MAX(year, album_years_year(no + j));
     }
     return year;
+}
+
+/* the first of a name's merged compilations, or of its compilations as a
+   row of Compilations by name has it for its cover (make_list_entries()),
+   -1 for none */
+static int first_compilation(int32_t album, bool merged, bool music)
+{
+    int n = 0;
+    const int no = album_years_find(album, &n);
+    for (int j = 0; no >= 0 && j < n; j++)
+    {
+        if (merged ? album_is_merged(no + j)
+                   : album_is_compilation(no + j)
+                     && (!music || album_has_music(no + j)))
+            return no + j;
+    }
+    return -1;
 }
 
 /* The list as an album's screen, if it's one album's songs (tagtree_album()):
@@ -4020,9 +4050,14 @@ static int compilations_year(int32_t album)
    tagnavi's fmt_title, though two may share a number. Of the rows past those
    at the top, from the database's memory, as the list is loaded.
    A show's episodes too: year and longest 0, albumartist -1 if authors
-   differ; and a name's compilations, whose album artists may differ too, as
-   a compilation without one has each song's artist: the row of them in
-   Albums (ARTIST_COMPILATIONS), and every row of Compilations */
+   differ. And a name's compilations whose album artists may differ, as a
+   compilation without one has each song's artist: the row of its merged
+   ones in Albums and Compilations (ARTIST_COMPILATIONS), and a row of
+   Compilations by its name alone, without Artist under Album, which has
+   the compilations of every album artist. Such a row of several album
+   artists is various: the merged ones' row has the cover of the first of
+   them, a row by name that of the name's first compilation, as the row's
+   own cover in the list */
 static void album_view_make(struct tree_context *c)
 {
     album_view.songs = 0;
@@ -4030,9 +4065,10 @@ static void album_view_make(struct tree_context *c)
     const int first = c->special_entry_count;
     const bool book = entries_parts.parts > 0;
     const bool show = entries_episodes || book;
-    const bool shared = csi && level > 0 && level <= MAX_TAGS
-                        && (csi->result_artist[level - 1] == ARTIST_COMPILATIONS
-                            || is_compilations(csi));
+    const bool merged = csi && level > 0 && level <= MAX_TAGS
+                        && csi->result_artist[level - 1] == ARTIST_COMPILATIONS;
+    const bool shared = merged || (csi && level > 0 && level <= MAX_TAGS
+                                   && is_compilations(csi));
     struct tagcache_numbers numbers;
     if (c->currtable != TABLE_NAVIBROWSE || !csi || c->dirfull
         || current_offset != 0 || current_entry_count != c->filesindir
@@ -4073,14 +4109,18 @@ static void album_view_make(struct tree_context *c)
         longest = MAX(longest, song_length);
         length += song_length;
     }
-    /* the album's number, whose cover and name it has: of a name's
-       compilations, their first's */
-    const int no = show ? -1
+    /* the album's number, whose cover and name it has: of a name's merged
+       compilations, their first's (album_header_cover_song()); of a row of
+       a name's compilations, the first compilation's */
+    const bool various = shared && !show && albumartist < 0;
+    const int first_no = various
+        ? first_compilation(album, merged, music_only(csi)) : -1;
+    const int no = show ? -1 : first_no >= 0 ? first_no
         : album_years_number(album, tagcache_sort_key(idx, tag_albumartist));
     album_view = (struct tagtree_album){
         .songs = current_entry_count - first,
         .year = show ? 0 : albumartist >= 0 ? album_year(album, albumartist)
-                                            : compilations_year(album),
+                                            : compilations_year(album, merged),
         /* a book's rows have values too, its parts' starts */
         .longest = book ? MAX(entries_parts.length, 1) : longest,
         .length = show ? 0 : length,
@@ -4088,6 +4128,7 @@ static void album_view_make(struct tree_context *c)
         .album = album,
         .albumartist = albumartist,
         .no = no,
+        .various = various,
     };
 }
 
@@ -4108,14 +4149,19 @@ static bool music_only(const struct search_instruction *si)
 static struct tagcache_search_clause music_clause = {
     .tag = tag_virt_kind, .type = clause_is, .numeric = true, .numeric_data = 0,
 };
-/* the songs part of a compilation, and those that aren't */
+/* the songs part of a compilation, and those that aren't; and those of a
+   merged one */
 static struct tagcache_search_clause compilation_clause = {
-    .tag = tag_virt_compilation, .type = clause_is, .numeric = true,
+    .tag = tag_virt_compilation, .type = clause_gteq, .numeric = true,
     .numeric_data = 1,
 };
 static struct tagcache_search_clause solo_clause = {
     .tag = tag_virt_compilation, .type = clause_is, .numeric = true,
     .numeric_data = 0,
+};
+static struct tagcache_search_clause merged_clause = {
+    .tag = tag_virt_compilation, .type = clause_is, .numeric = true,
+    .numeric_data = 2,
 };
 
 /* A list of names that the names' own marks filter (make_entries()): then
@@ -4140,28 +4186,31 @@ static bool album_has_music(int no)
 }
 
 /* the album artist of a row chosen as a filter, row_artist()'s: or its
-   compilations', the songs part of one */
+   merged compilations', the songs of one */
 static void add_artist_filter(struct tagcache_search *tcs, int32_t artist)
 {
     if (artist == ARTIST_COMPILATIONS)
-        tagcache_search_add_clause(tcs, &compilation_clause);
+        tagcache_search_add_clause(tcs, &merged_clause);
     else if (artist >= 0)
         tagcache_search_add_filter(tcs, tag_albumartist, artist);
 }
 
 /* Of a name's albums, the j-th from no, whether it has a row of its own in
-   Albums with Artist under Album: with music, and a compilation's only as
-   the first of the name's, whose row is all of theirs; in Compilations,
-   only that one. Else the other rows of the name have them */
+   Albums with Artist under Album: with music, and a merged compilation's
+   only as the first of the name's, whose row is all of theirs; in
+   Compilations, only the compilations'. Else the other rows of the name have
+   them */
 static bool album_row_own(int no, int j, bool music, bool compilations)
 {
     if (music && !album_has_music(no + j))
         return false;
     if (!album_is_compilation(no + j))
         return !compilations;
+    if (!album_is_merged(no + j))
+        return true;
     for (int i = 0; i < j; i++)
     {
-        if (album_is_compilation(no + i) && (!music || album_has_music(no + i)))
+        if (album_is_merged(no + i) && (!music || album_has_music(no + i)))
             return false;
     }
     return true;
@@ -4406,11 +4455,11 @@ static int make_recent(struct tree_context *c)
         const int no = album_years_recent(i);
         const int32_t seek = album_years_album(no);
         /* a name's albums in one row: had already, by a newer one; apart,
-           its compilations' (album_row_own()) */
-        const bool shared = split && album_is_compilation(no);
+           its merged compilations' (album_row_own()) */
+        const bool shared = split && album_is_merged(no);
         int k = split && !shared ? n : 0;
         while (k < n && (entries[k].extraseek != seek
-                         || (shared && !album_is_compilation(entries[k].album.no))))
+                         || (shared && !album_is_merged(entries[k].album.no))))
             k++;
         char *name = names + used;
         const long room = c->cache.name_buffer_size - used;
@@ -4945,8 +4994,9 @@ static int NO_INLINE make_list_entries(struct tree_context *c, int offset,
        each row's album, the first of its name, and the name's year; with
        Artist under Album, each album of a name several album artists have a
        row of its own, at its own year, in their order, as Cover Flow has
-       them apart, but for the name's compilations, one row (album_row_own()).
-       Compilations' rows are those, of their names. Made from the last row
+       them apart, but for the name's merged compilations, one row
+       (album_row_own()). Compilations' rows are those of compilations, of
+       their names. Made from the last row
        back, with room for the years' sort after them, which would split none
        if there wasn't */
     if (albums && !c->dirfull && album_numbers_fit()
@@ -5958,9 +6008,9 @@ static int tagtree_find_row(struct tree_context *c, const char *name)
 }
 
 /* The row of the album of this name and album artist's seek, as Albums has
-   the albums of a name apart, or the row of its compilations if it's one of
-   them (album_row_own()); or else the first row of the name, as a list of
-   one row for all of them has it, or -1 */
+   the albums of a name apart, or the row of its merged compilations if it's
+   one of them (album_row_own()); or else the first row of the name, as a
+   list of one row for all of them has it, or -1 */
 static int find_album_row(struct tree_context *c, const char *name,
                           int32_t artist)
 {
@@ -5973,9 +6023,9 @@ static int find_album_row(struct tree_context *c, const char *name,
         if (row->album.no < 0 || strcmp(row->name, name))
             continue;
         if (album_years_artist(row->album.no) == artist
-            || (album_is_compilation(row->album.no)
-                && album_is_compilation(album_years_number(row->extraseek,
-                                                           artist))))
+            || (album_is_merged(row->album.no)
+                && album_is_merged(album_years_number(row->extraseek,
+                                                      artist))))
             return i;
     }
     return tagtree_find_row(c, name);
@@ -10677,8 +10727,8 @@ const char *tagtree_album_subline(int no, int year, bool artist,
     if (no >= 0 && artist && len + gap < size)
     {
         char *name = buf + len + gap;
-        /* a name's compilations of several album artists, one album, as
-           iTunes names it, where the album is shown whole; an artist's page,
+        /* a name's merged compilations of several album artists, one album,
+           as iTunes names it, where the album is shown whole; an artist's page,
            with except, has the album artist, as before (the owner's
            decision, 2026-12-02) */
         const bool various = !except && album_years_compilation_shared(no);

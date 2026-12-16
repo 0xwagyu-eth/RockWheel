@@ -239,7 +239,8 @@ const char *tagtree_entry_subline(struct tree_context *c, int row, char *buf,
 /* "2011 · Juniper Coast": an album's year, if it's given one, and with artist
    its album artist, as the album's number has it, unless that's except, as
    an artist's albums have it for theirs; without except, "Various Artists"
-   for a name's compilations of several (album_years_compilation_shared()).
+   for a name's merged compilations of several
+   (album_years_compilation_shared()).
    NULL for neither */
 const char *tagtree_album_subline(int no, int year, bool artist,
                                   const char *except, char *buf, size_t size);
@@ -321,6 +322,9 @@ struct tagtree_album {
     int no;                     /* its number in the table of years
                                    (album_years.h), whose cover and name it
                                    has; -1 for a show's, a book's, or none */
+    bool various;               /* of compilations of several album
+                                   artists in one row (albumartist -1):
+                                   named Various Artists */
 };
 bool tagtree_album(struct tree_context *c, struct tagtree_album *album);
 /* It is a show's, in Podcasts, its songs the show's episodes, the newest
