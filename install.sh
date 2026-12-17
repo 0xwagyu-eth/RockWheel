@@ -1335,12 +1335,19 @@ fetch_patcher_linux() {
     PATCHER="$FILES/$name"
 }
 
-# unzip's four uses here (-p ZIP NAME, -l ZIP, -Z1 ZIP, -oq ZIP -d DIR) by
-# bsdtar or Python, for a system without unzip (Arch's base)
+# unzip's four forms here (-p ZIP NAME, -l ZIP, -Z1 ZIP, -oq ZIP [NAME...]
+# -d DIR) by bsdtar or Python, for a system without unzip (Arch's base). With
+# names, the archive's own as -Z1 lists them, only those are extracted.
 unzip_linux() {
-    local mode=$1 zip=$2 arg=${3:-}
-    [ "$mode" = -oq ] && arg=${4:-}
+    local mode=$1 zip=$2 arg=${3:-} n
+    local -a names=() files=()
     case "$mode" in -p|-l|-Z1|-oq) ;; *) die "unzip $*: not expected here" ;; esac
+    if [ "$mode" = -oq ]; then
+        shift 2
+        while [ $# -gt 0 ] && [ "$1" != -d ]; do names+=("$1"); shift; done
+        [ $# = 2 ] || die "unzip -oq $zip: not expected here"
+        arg=$2
+    fi
     if command -v bsdtar >/dev/null 2>&1; then
         case "$mode" in
             -p)  bsdtar -xOf "$zip" "$arg" ;;
@@ -1349,13 +1356,21 @@ unzip_linux() {
             # as root, bsdtar would give each file its owner, which a FAT
             # volume mounted for the desktop's user refuses (and its mode,
             # which FAT ignores)
-            -oq) bsdtar -xf "$zip" -C "$arg" --no-same-owner --no-same-permissions ;;
+            -oq)
+                # bsdtar takes a directory's name for all of its files, so a
+                # directory named is only made
+                for n in ${names[@]+"${names[@]}"}; do
+                    case "$n" in */) mkdir -p "$arg/$n" || return ;; *) files+=("$n") ;; esac
+                done
+                [ ${#names[@]} -gt 0 ] && [ ${#files[@]} = 0 ] && return
+                bsdtar -xf "$zip" -C "$arg" --no-same-owner --no-same-permissions ${files[@]+"${files[@]}"} ;;
         esac
         return
     fi
-    python3 -I - "$mode" "$zip" "$arg" <<'PY'
+    python3 -I - "$mode" "$zip" "$arg" ${names[@]+"${names[@]}"} <<'PY'
 import os, sys, time, zipfile
 mode, path, arg = sys.argv[1:4]
+names = set(sys.argv[4:])
 with zipfile.ZipFile(path) as z:
     if mode == "-p":
         sys.stdout.buffer.write(z.read(arg))
@@ -1366,7 +1381,11 @@ with zipfile.ZipFile(path) as z:
         for n in z.namelist():
             print(n)
     else:
-        for i in z.infolist():
+        infos = [i for i in z.infolist() if not names or i.filename in names]
+        # a name the archive hasn't fails, as unzip's does
+        if names - {i.filename for i in infos}:
+            sys.exit(11)
+        for i in infos:
             out = z.extract(i, arg)
             if not i.is_dir():
                 t = time.mktime(i.date_time + (0, 0, -1))
