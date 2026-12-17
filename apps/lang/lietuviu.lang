@@ -21816,7 +21816,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min."
+    *: "%s min."
   </dest>
   <voice>
     *: ""
@@ -21830,7 +21830,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min."
+    *: "%s min."
   </dest>
   <voice>
     *: ""
@@ -22124,7 +22124,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d%% palyginti su %d m."
+    *: "+%d%% palyginti su %d m."
   </dest>
   <voice>
     *: ""
@@ -22138,7 +22138,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d%% palyginti su %d m."
+    *: "−%d%% palyginti su %d m."
   </dest>
   <voice>
     *: ""
@@ -22726,7 +22726,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Prieš tai paskutinį kartą %d m."
+    *: "Prieš tai paskutinį kartą %d m."
   </dest>
   <voice>
     *: ""

@@ -26940,7 +26940,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% vs %d"
+    *: "+%d %% vs %d"
   </dest>
   <voice>
     *: ""
@@ -26954,7 +26954,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% vs %d"
+    *: "−%d %% vs %d"
   </dest>
   <voice>
     *: ""
@@ -27500,7 +27500,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s au total : %d %%"
+    *: "%s au total : %d %%"
   </dest>
   <voice>
     *: ""
@@ -27528,7 +27528,7 @@
     *: "Busiest day: %s"
   </source>
   <dest>
-    *: "Jour le plus actif : %s"
+    *: "Jour le plus actif : %s"
   </dest>
   <voice>
     *: ""
@@ -27542,7 +27542,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Auparavant, écouté pour la dernière fois en %d"
+    *: "Avant cela, dernière écoute en %d"
   </dest>
   <voice>
     *: ""

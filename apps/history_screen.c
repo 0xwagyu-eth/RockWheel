@@ -3124,6 +3124,30 @@ static void story_text(const uint8_t *e, struct story_text *t)
         unit_of(t->unit, sizeof(t->unit), MIN_UNIT(n));
 }
 
+/* text from x, y in font: on rows as wide as width, broken between words
+   (list_line_end()), those that end by foot; the last of them cut with "…"
+   where more is left. The y under them */
+static int put_rows(const char *text, int font, int x, int y, int width,
+                    int foot, unsigned colour)
+{
+    const int h = font_get(font)->height;
+    char row[MAX_PATH], buf[MAX_PATH];
+    /* the rows in the form of the whole, as a text cut short is */
+    font_set_text_form(font_text_form((const unsigned char *)text, -1));
+    for (const char *p = text; *p && y + h <= foot; y += h)
+    {
+        const char *end = p + strlen(p);
+        if (y + 2 * h <= foot && text_w(font, p) > width)
+            end = list_line_end(p, font, width);
+        strlcpy(row, p, MIN((size_t)(end - p) + 1, sizeof(row)));
+        put(font, x, y, fitted(row, font, width, buf, sizeof(buf)), colour);
+        for (p = end; *p == ' '; p++)
+            ;
+    }
+    font_set_text_form(-1);
+    return y;
+}
+
 static void draw_dots(int story, const struct story_look *k)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -3239,13 +3263,20 @@ static void draw_story(int story)
         put(uf, x, y, fitted(t.unit, uf, room, buf, sizeof(buf)), k.ink);
         y += font_get(uf)->height + STORY_TOP * 2 / 3 - 1;
     }
+    /* the lines a dot's size above the dots, a row kept for each line
+       after */
+    const int foot = vp.height - DOTS_UP - DOT, h = font_get(sub)->height;
+    int after = 0;
+    for (int i = 0; i < 3; i++)
+        after += t.line[i][0] != 0;
     for (int i = 0; i < 3; i++)
     {
         if (!t.line[i][0])
             continue;
-        put(sub, x, y, fitted(t.line[i], sub, room, buf, sizeof(buf)),
-            i == 0 && e[0] == HISTORY_HL_YEAR && pg->year ? k.mark : k.soft);
-        y += font_get(sub)->height;
+        after--;
+        const unsigned c = i == 0 && e[0] == HISTORY_HL_YEAR && pg->year
+                           ? k.mark : k.soft;
+        y = put_rows(t.line[i], sub, x, y, room, foot - after * h, c);
     }
     draw_dots(story, &k);
     display->set_background(ui_colour(UI_COLOUR_GROUND));

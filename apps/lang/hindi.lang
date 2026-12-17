@@ -15716,7 +15716,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "इससे पहले आख़िरी बार %d में सुना"
+    *: "पिछली बार %d में सुना"
   </dest>
   <voice>
     *: ""

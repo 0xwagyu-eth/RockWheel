@@ -26643,7 +26643,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Πριν από αυτό, τελευταία φορά το %d"
+    *: "Πριν, τελευταία φορά το %d"
   </dest>
   <voice>
     *: ""

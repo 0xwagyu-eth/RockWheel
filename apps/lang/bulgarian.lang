@@ -27807,7 +27807,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Преди това – последно през %d г."
+    *: "Последно преди това: %d г."
   </dest>
   <voice>
     *: ""

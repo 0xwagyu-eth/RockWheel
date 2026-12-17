@@ -27805,7 +27805,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Prima, ascoltato l'ultima volta nel %d"
+    *: "Prima, ultimo ascolto nel %d"
   </dest>
   <voice>
     *: ""

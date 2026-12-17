@@ -24133,7 +24133,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Aurretik, azken aldiz %d(e)an entzuna"
+    *: "Aurretik, azken aldiz %d(e)an"
   </dest>
   <voice>
     *: ""

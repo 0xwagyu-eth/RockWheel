@@ -23649,7 +23649,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% respecte a %d"
+    *: "+%d %% respecte a %d"
   </dest>
   <voice>
     *: ""
@@ -23663,7 +23663,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% respecte a %d"
+    *: "−%d %% respecte a %d"
   </dest>
   <voice>
     *: ""
@@ -24209,7 +24209,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s en total: %d %%"
+    *: "%s en total: %d %%"
   </dest>
   <voice>
     *: ""
@@ -24251,7 +24251,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Abans, escoltat per última vegada el %d"
+    *: "Abans, última escolta el %d"
   </dest>
   <voice>
     *: ""

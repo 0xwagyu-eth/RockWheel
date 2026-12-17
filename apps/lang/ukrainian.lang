@@ -27534,7 +27534,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "До цього слухали в %d році"
+    *: "До цього слухали в %d році"
   </dest>
   <voice>
     *: ""

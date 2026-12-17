@@ -27222,7 +27222,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% ggü. %d"
+    *: "+%d %% ggü. %d"
   </dest>
   <voice>
     *: ""
@@ -27236,7 +27236,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% ggü. %d"
+    *: "−%d %% ggü. %d"
   </dest>
   <voice>
     *: ""
@@ -27782,7 +27782,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s insgesamt: %d %%"
+    *: "%s insgesamt: %d %%"
   </dest>
   <voice>
     *: ""

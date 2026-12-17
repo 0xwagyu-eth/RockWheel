@@ -23169,7 +23169,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min"
+    *: "%s min"
   </dest>
   <voice>
     *: ""
@@ -23183,7 +23183,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min"
+    *: "%s min"
   </dest>
   <voice>
     *: ""

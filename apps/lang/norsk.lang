@@ -26045,7 +26045,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% fra %d"
+    *: "+%d %% fra %d"
   </dest>
   <voice>
     *: ""
@@ -26059,7 +26059,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% fra %d"
+    *: "−%d %% fra %d"
   </dest>
   <voice>
     *: ""
@@ -26605,7 +26605,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s totalt: %d %%"
+    *: "%s totalt: %d %%"
   </dest>
   <voice>
     *: ""

@@ -23533,7 +23533,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% vs. %d"
+    *: "+%d %% vs. %d"
   </dest>
   <voice>
     *: ""
@@ -23547,7 +23547,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% vs. %d"
+    *: "−%d %% vs. %d"
   </dest>
   <voice>
     *: ""
@@ -24093,7 +24093,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s yhteensä: %d %%"
+    *: "%s yhteensä: %d %%"
   </dest>
   <voice>
     *: ""
@@ -24135,7 +24135,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Ennen tätä kuunneltu viimeksi %d"
+    *: "Aiemmin kuunneltu viimeksi %d"
   </dest>
   <voice>
     *: ""

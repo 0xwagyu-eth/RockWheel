@@ -27806,7 +27806,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Bundan önce en son %d yılında dinlendi"
+    *: "Daha önce en son %d yılında"
   </dest>
   <voice>
     *: ""

@@ -23559,7 +23559,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% ift. %d"
+    *: "+%d %% ift. %d"
   </dest>
   <voice>
     *: ""
@@ -23573,7 +23573,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% ift. %d"
+    *: "−%d %% ift. %d"
   </dest>
   <voice>
     *: ""
@@ -24119,7 +24119,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s i alt: %d %%"
+    *: "%s i alt: %d %%"
   </dest>
   <voice>
     *: ""

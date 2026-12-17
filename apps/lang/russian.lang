@@ -27719,7 +27719,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "До этого слушали в %d году"
+    *: "До этого слушали в %d году"
   </dest>
   <voice>
     *: ""

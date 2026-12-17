@@ -26826,7 +26826,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min"
+    *: "%s min"
   </dest>
   <voice>
     *: ""
@@ -26840,7 +26840,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min"
+    *: "%s min"
   </dest>
   <voice>
     *: ""
@@ -27736,7 +27736,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Pirms tam pēdējoreiz %d. gadā"
+    *: "Iepriekš pēdējoreiz %d. gadā"
   </dest>
   <voice>
     *: ""

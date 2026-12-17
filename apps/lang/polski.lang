@@ -26902,7 +26902,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min"
+    *: "%s min"
   </dest>
   <voice>
     *: ""
@@ -26916,7 +26916,7 @@
     *: "%s minutes"
   </source>
   <dest>
-    *: "%s min"
+    *: "%s min"
   </dest>
   <voice>
     *: ""
@@ -27812,7 +27812,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Wcześniej ostatnio w %d r."
+    *: "Wcześniej ostatnio w %d r."
   </dest>
   <voice>
     *: ""

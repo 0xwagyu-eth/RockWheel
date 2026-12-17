@@ -27143,7 +27143,7 @@
     *: "+%d%% on %d"
   </source>
   <dest>
-    *: "+%d %% frente a %d"
+    *: "+%d %% frente a %d"
   </dest>
   <voice>
     *: ""
@@ -27157,7 +27157,7 @@
     *: "−%d%% on %d"
   </source>
   <dest>
-    *: "−%d %% frente a %d"
+    *: "−%d %% frente a %d"
   </dest>
   <voice>
     *: ""
@@ -27703,7 +27703,7 @@
     *: "%s in all: %d%%"
   </source>
   <dest>
-    *: "%s en total: %d %%"
+    *: "%s en total: %d %%"
   </dest>
   <voice>
     *: ""
@@ -27745,7 +27745,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Antes, escuchado por última vez en %d"
+    *: "Antes, última escucha en %d"
   </dest>
   <voice>
     *: ""
