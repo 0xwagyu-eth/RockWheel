@@ -1163,6 +1163,27 @@ static void usb_core_do_clear_feature(int recip, int recip_nr, int feature)
     }
 }
 
+#if defined(USB_ENABLE_IAP) && defined(IPOD_6G)
+/* Apple's firmware 2.0.1 on the classic answers the IN form of 0x40 with
+   these bytes, by wValue, and iTunes for Windows waits without limit for
+   that data stage. usb_core_control_response() cannot answer an IN request
+   with no bytes, so anything else is stalled. */
+static void request_handler_device_avail_current_in(const struct usb_ctrlrequest* req, uint8_t* reqdata)
+{
+    static const uint8_t answers[][2] = {
+        { 0x02, 0x00 }, /* wValue 0 */
+        { 0x82, 0x64 }, /* wValue 1 */
+    };
+    if(req->wValue >= ARRAYLEN(answers) || req->wLength == 0) {
+        usb_core_control_response(USB_CONTROL_STALL, NULL, 0);
+        return;
+    }
+    size_t size = MIN(req->wLength, sizeof(answers[0]));
+    memcpy(reqdata, answers[req->wValue], size);
+    usb_core_control_response(USB_CONTROL_ACK, reqdata, size);
+}
+#endif
+
 static void request_handler_device(struct usb_ctrlrequest* req, uint8_t* reqdata, size_t reqdata_size)
 {
     switch(req->bRequest) {
@@ -1199,6 +1220,12 @@ static void request_handler_device(struct usb_ctrlrequest* req, uint8_t* reqdata
             break;
         #ifdef USB_ENABLE_IAP
         case USB_REQ_APPLE_SET_AVAIL_CURRENT:
+#ifdef IPOD_6G
+            if(req->bRequestType & USB_DIR_IN) {
+                request_handler_device_avail_current_in(req, reqdata);
+                break;
+            }
+#endif
             usb_core_control_response(USB_CONTROL_ACK, NULL, 0);
             break;
         #endif
