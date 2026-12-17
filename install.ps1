@@ -77,7 +77,7 @@ $Models = @{
 $Classic = [pscustomobject]@{
     Name = 'iPod classic'; Target = 'ipod6g'
     Firmware = 'rockbox-ipod6g.zip'; Bootloader = 'bootloader-ipod6g-install.dfu'; Games = 'rockbox-games-ipod6g.zip'
-    BootloaderSha256 = '4608f18862babc3ceb21d7b490bda6f66cc8a6fae6d7bf29461d7f76e490a852'
+    BootloaderSha256 = '3846fa79500b7bf97c494988cb7c1e5b5f1d1968b126c3d8bed69f8f18211bb2'
     Uninstaller = 'bootloader-ipod6g-uninstall.dfu'
     UninstallerSha256 = '203e836412b71d3a16b3b57a5bf7ef034a0f5dcae1ca193685b8bfee33868a3a'
 }

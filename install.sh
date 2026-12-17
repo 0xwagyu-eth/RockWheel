@@ -47,7 +47,7 @@ PHOTO_REPLACED=5c47d85d9d0346fcbb17ac2847ca5d97c1ef0cea055b6d1fd9778135be8aba6f
 # mode (DFU), as mks5lboot's images of the release's bootloader-ipod6g.ipod; the
 # uninstall image holds no bootloader. By their SHA-256, as the app has them.
 CLASSIC_FILES="rockbox-ipod6g.zip bootloader-ipod6g-install.dfu rockbox-games-ipod6g.zip"
-CLASSIC_INSTALL_SHA256=4608f18862babc3ceb21d7b490bda6f66cc8a6fae6d7bf29461d7f76e490a852
+CLASSIC_INSTALL_SHA256=3846fa79500b7bf97c494988cb7c1e5b5f1d1968b126c3d8bed69f8f18211bb2
 CLASSIC_UNINSTALL=bootloader-ipod6g-uninstall.dfu
 CLASSIC_UNINSTALL_SHA256=203e836412b71d3a16b3b57a5bf7ef034a0f5dcae1ca193685b8bfee33868a3a
 
