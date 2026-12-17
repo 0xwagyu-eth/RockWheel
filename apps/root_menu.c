@@ -3952,6 +3952,19 @@ static bool database_ram_wait(void)
 
 static bool library_update_pending = false;
 
+/* The work after USB left pending (library_update_after_usb()), due now: not
+   under music, started meanwhile, whose import would stop it. The one test
+   by which the root loop both takes it and repeats its steps for it: with
+   two, music could keep the steps turning for good */
+static bool library_update_due(void)
+{
+#ifdef HAVE_TAGCACHE
+    return library_update_pending && !(audio_status() & AUDIO_STATUS_PLAY);
+#else
+    return false; /* nothing takes it */
+#endif
+}
+
 #ifdef HAVE_TAGCACHE
 /* The menu language chosen has other alphabets first than the library was
    sorted with: sorted again for it at once, the music stopped for it, on
@@ -4161,47 +4174,60 @@ void root_menu(void)
         /* the work after a USB session, should a screen have dropped its
            event (SYS_USB_AFTER) */
         usb_after_session_work();
+        /* The steps before the next screen, again while a USB session that
+           ended under a screen of theirs left its work pending, as one read
+           under Cover Flow's album step (library_update_waits()): that work
+           runs before the next screen, as when the menu read the session's
+           end. Each repeat begins by taking the flag; only another USB
+           connection sets it again */
+        do
+        {
 #ifdef HAVE_TAGCACHE
-        /* the import begins as it shows, not behind whatever was open */
-        /* not under music, started meanwhile: an import's memory stops it,
-           and the check waits for it */
-        if (library_update_pending && !(audio_status() & AUDIO_STATUS_PLAY))
-        {
-            library_update_pending = false;
-            /* not again after a USB session answered during the count, whose
-               own pass checked the library or left it pending again */
-            if (!library_free_recount())
-                library_check_after_usb();
+            /* the import begins as it shows, not behind whatever was open */
+            /* not under music, started meanwhile: an import's memory stops
+               it, and the check waits for it */
+            if (library_update_due())
+            {
+                library_update_pending = false;
+                /* not again after a USB session answered during the count,
+                   whose own pass checked the library or left it pending
+                   again */
+                if (!library_free_recount())
+                    library_check_after_usb();
 #ifdef ITUNESDB_HAVE_ART
-            menu_cover_resume_look();
+                menu_cover_resume_look();
 #endif
-        }
-        /* the albums' years, if USB during Updating Library left them
-           unmade, or the database changed since: as the menu shows, in a
-           moment, not while music plays */
-        if (!album_years_ready() && tagcache_finds_entries()
-            && !(audio_status() & AUDIO_STATUS_PLAY) && album_years_make())
-        {
-            tagtree_albums_reordered();
-            list_covers_load();
-        }
-        /* the library's playlists' pass, if Updating Library left it owed,
-           with no music: an iPod may not update its library again for
-           weeks */
-        if (lp_index_owed() && rooms_music_none())
-            show_library_update();
-        /* and the rooms, if owed: as the music stops, between screens. Songs'
-           orders go by the lists' room, made again now with the music
-           stopped: an iPod may not update its library again for weeks */
-        if (library_rooms_plan() && tagtree_songs_stale())
-            show_library_update();
+            }
+            /* the albums' years, if USB during Updating Library left them
+               unmade, or the database changed since: as the menu shows, in
+               a moment, not while music plays */
+            if (!album_years_ready() && tagcache_finds_entries()
+                && !(audio_status() & AUDIO_STATUS_PLAY) && album_years_make())
+            {
+                tagtree_albums_reordered();
+                list_covers_load();
+            }
+            /* the library's playlists' pass, if Updating Library left it
+               owed, with no music: an iPod may not update its library again
+               for weeks */
+            if (lp_index_owed() && rooms_music_none())
+                show_library_update();
+            /* and the rooms, if owed: as the music stops, between screens.
+               Songs' orders go by the lists' room, made again now with the
+               music stopped: an iPod may not update its library again for
+               weeks */
+            if (library_rooms_plan() && tagtree_songs_stale())
+                show_library_update();
 #endif
 #ifdef HAVE_USB_ASK
-        /* a computer's charge-only screen come during the boot or Updating
-           Library, as the menu shows: its button goes to the menu */
-        if (usb_charge_screen() == SYS_USB_CONNECTED)
-            next_screen = GO_TO_ROOT;
+            /* a computer's charge-only screen come during the boot or
+               Updating Library, as the menu shows: its button goes to the
+               menu */
+            if (usb_charge_screen() == SYS_USB_CONNECTED)
+                next_screen = GO_TO_ROOT;
 #endif
+        }
+        while (library_update_due());
         switch (next_screen)
         {
             case MENU_ATTACHED_USB:
