@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# Makes what iClassic Square shows beside the main menu when Settings is selected,
-# as 24-bit BMPs: a second backdrop with the theme's left half, and on the right
-# the logo and the empty bar of how much of the disk is used, and that bar's fill.
+# Makes what themes/iClassic-Square's skins show beside the main menu when
+# Settings is selected, as 24-bit BMPs: a second backdrop with the theme's left
+# half, and on the right the logo and the empty bar of how much of the disk is
+# used, and that bar's fill.
 #
 #   themes/tools/make_about_panel.py PICTURE THEME_BACKDROP OUTDIR
 #

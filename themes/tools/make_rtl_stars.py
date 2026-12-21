@@ -14,7 +14,7 @@
 #
 # The header and each row's padding are kept as they are; only the pixels of
 # a row change places. With --check it writes nothing: it names each mirror
-# that isn't its picture's as made now, and fails if one isn't.
+# that differs from what it would write, and fails if one does.
 
 import os
 import struct

@@ -57,8 +57,8 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
 
-/* a bar's body: a taller bar has its reflection under it, as iClassic
-   Square's PB.bmp (rows 14-22) */
+/* a bar's body: a taller bar has its reflection under it, as Classic's
+   Bar Fill.bmp (rows 15-24, classic7g_art.py) */
 #define BODY_ROWS  14
 
 /* a toward b by pct; the parts signed, as b's may be the smaller */

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# Draws iClassic Square's Now Playing modes for the iPod photo's 220x176
-# screen, 16x17 a frame: Shuffle Icon.bmp, Repeat Icon.bmp's four frames and
-# Status Shuffle Albums.bmp. They are the Video's 19x20 ones at 85 %, drawn
-# anew, as resampling blurs them: dark strokes 2 px wide with a light shade
-# one and two rows under them, straight edges on whole pixels, curves and
-# slants smoothed. Each is drawn 16 times as large and averaged down, its
-# colours mixed in linear light. Plain Python, no imaging libraries.
+# Draws themes/iClassic-Square's Now Playing modes for the iPod photo's
+# 220x176 screen, 16x17 a frame: Shuffle Icon.bmp, Repeat Icon.bmp's four
+# frames and Status Shuffle Albums.bmp. They are the Video's 19x20 ones at
+# 85 %, drawn anew, as resampling blurs them: dark strokes 2 px wide with a
+# light shade one and two rows under them, straight edges on whole pixels,
+# curves and slants smoothed. Each is drawn 16 times as large and averaged
+# down, its colours mixed in linear light. Plain Python, no imaging libraries.
 #
 # make_classic_220x176.py writes the light theme's with this, and
 # make_dark_theme.py the dark one's in DARK_COLOURS: its mix of a light

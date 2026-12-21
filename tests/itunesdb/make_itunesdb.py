@@ -83,8 +83,6 @@ def put32(buf, off, v):
     buf[off:off + 4] = le32(v)
 
 
-# iTunesDB
-
 def mhod_string(kind, text):
     s = text.encode('utf-16-le')
     return (b'mhod' + le32(24) + le32(40 + len(s)) + le32(kind) + le32(0) * 2
@@ -510,8 +508,6 @@ def first(data, tag, n=0):
     return found[n] if n < len(found) else None
 
 
-# the cases
-
 class Case:
     def __init__(self, root, name):
         self.dir = os.path.join(root, name)
@@ -623,9 +619,9 @@ def broken(kind, value):
 
 def damaged_itunesdb(db):
     """iTunesDB damaged, with what reading it gives: where that is plainly
-    right, and, marked "as 8cc113a9d3 does", where it is what that parser
-    gives and another could give otherwise, so that a change to it is seen
-    and decided on. 'survive' alone where neither."""
+    right, and, marked "pinned", where it is what this parser gives and another
+    could give otherwise, so that a change to it is seen and decided on.
+    'survive' alone where neither."""
     recs = records(db)
     mhits = [o for o, t in recs if t == 'mhit']
     mhsd1 = [o for o, t in recs if t == 'mhsd'][0]
@@ -669,7 +665,7 @@ def damaged_itunesdb(db):
             expect = list(whole)
         elif tag == 'mhbd' and kind == 'count':
             # the sections read until the next record isn't one; a negative
-            # count reads none (as 8cc113a9d3 does)
+            # count reads none (pinned)
             expect = none if value == 'neg' else list(whole)
         elif tag == 'mhlt' and kind == 'hlen':
             expect = none
@@ -690,14 +686,14 @@ def damaged_itunesdb(db):
             expect = (['tracks %d' % k, 'complete 0', 'paths %d' % k] if k
                       else list(none)) + ['absent %d' % i for i in ids[k:]]
         elif tag == 'mhit' and kind == 'hlen':
-            # a header of 3, shorter than any mhit's (0x9c): read as no track
-            # (P2 of review-1), its mhods not found, but counted among the
-            # tracks, and the read complete (as 8cc113a9d3 does)
+            # a header of 3, shorter than any mhit's (0x9c): read as no track,
+            # its mhods not found, but counted among the tracks, and the read
+            # complete (pinned)
             k = mhits.index(off)
             expect = ['tracks 4', 'complete 1', 'paths 3', 'absent %d' % ids[k]]
         elif tag == 'mhit' and kind == 'count':
             # mhods read until the next record isn't one; a negative count
-            # reads none, so no path (as 8cc113a9d3 does)
+            # reads none, so no path (pinned)
             expect = (['tracks 4', 'complete 1', 'paths 3'] if value == 'neg'
                       else list(whole))
         elif tag == 'mhod' and broken(kind, value) and mhits[0] < off < mhits[1]:
@@ -781,8 +777,7 @@ def damaged_artworkdb(art):
         elif kind in ('count', 'loop', 'strlen', 'hlen', 'total') \
                 and not (kind == 'count' and value == 'neg'):
             # the frames' own records, the album list, the file's total:
-            # each image keeps a frame, as one damaged is passed over (as
-            # 8cc113a9d3 does)
+            # each image keeps a frame, as one damaged is passed over (pinned)
             expect = covers([True, True])
         yield name, bad, expect
 
@@ -811,10 +806,9 @@ def looped(data, first, second, count_at, count=0x7fffffff):
 def combos(db, art, whole):
     """A loop of records in each walk, with the count that bounds the walk
     too big to end it: on the iPod's 32-bit offsets a length can lead back,
-    and went round for minutes there (review-1 of itdbfix, N4). The walk ends
-    where the next record isn't further on; what is before it is read as
-    without the loop. As (name, iTunesDB, ArtworkDB, expect); whole is the
-    expect of db and art."""
+    and the walk would go round. The walk ends where the next record isn't
+    further on; what is before it is read as without the loop. As (name,
+    iTunesDB, ArtworkDB, expect); whole is the expect of db and art."""
     def within(data, tag, start):
         end = start + u32(data, start + 8)
         return [o for o, t in records(data) if t == tag and start < o < end]
@@ -925,8 +919,7 @@ def notes(tid, text):
 
 
 def pins(db, art):
-    """Cases each of a bound the others leave free (review-1 of itdbwalks,
-    N2), as combos() has them"""
+    """Cases each of a bound the others leave free, as combos() has them"""
     recs = records(db)
     mhits = [o for o, t in recs if t == 'mhit']
     tracks_only = ['tracks 4', 'complete 1', 'paths 4']
@@ -959,10 +952,10 @@ def pins(db, art):
     yield ('artworkdb-names-past-record', db, bytes(b),
            ['tracks 4', 'paths 4', 'covers 2'])
     # a record a byte past its parent, inside the parent's parent, at each
-    # level whose children are bounded by it (review-2 of itdbwalks, N2): the
-    # last item of Road Trip, the name of the hidden playlist, which the
-    # iPod's name is, and the header item of the podcasts' show, its playlist
-    # first in its section so that the section goes on after it
+    # level whose children are bounded by it: the last item of Road Trip, the
+    # name of the hidden playlist, which the iPod's name is, and the header
+    # item of the podcasts' show, its playlist first in its section so that
+    # the section goes on after it
     def within(start, data=db):
         end = start + u32(data, start + 8)
         return end, [o for o, t in records(data) if start < o < end]
@@ -1053,7 +1046,7 @@ def main():
          ['tracks 4', 'paths 4'])
     # names cut by their room right after the first half of a surrogate
     # pair, the room of three bytes a unit filled by ideographs: a playlist's
-    # (130 bytes, 43 units) and the iPod's (128, 42) (d710c4850f)
+    # (130 bytes, 43 units) and the iPod's (128, 42)
     case('names-cut-in-pair',
          itunesdb(name='\u6f22' * 41 + '\U0001F31F',
                   list_name='\u6f22' * 42 + '\U0001F31F' + 'end'), art,

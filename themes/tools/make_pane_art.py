@@ -1,40 +1,41 @@
 #!/usr/bin/env python3
-"""The main menu's pane in Classic (7G)'s form in Classic, Modern, Neo and
-Dieter on the 320x240 screen: the pictures of its Extras, Shuffle Songs and
+"""The main menu's pane in Classic's form in themes/iClassic-Square, Modern, Neo
+and Dieter on the 320x240 screen: the pictures of its Extras, Shuffle Songs and
 Now Playing rows, made here, never edited by hand.
 
     python3 themes/tools/make_pane_art.py [--natural-earth <folder>]
 
 Run it after make_modern_theme.py's and make_dieter_theme.py's pictures are
 made (it reads Modern's Note Pane.bmp and Dieter's Cover Right.bmp and Cover
-Foot.bmp), and before make_dark_theme.py, which copies Classic's into its
-dark look. The skins that show them are made by make_modern_theme.py,
+Foot.bmp), and before make_dark_theme.py, which copies themes/iClassic-Square's
+into its dark look. The skins that show them are made by make_modern_theme.py,
 make_neo_theme.py and make_dieter_theme.py, which take their places from
-here; Classic's iClassic-Square.sbs is edited by hand to the same places.
+here; themes/iClassic-Square's iClassic-Square.sbs is edited by hand to the
+same places.
 
-- Extras: in Classic and Dieter a clock face in the viewport labelled
-  paneclock, whose hands the firmware draws over it in Classic (7G)'s
+- Extras: in themes/iClassic-Square and Dieter a clock face in the viewport
+  labelled paneclock, whose hands the firmware draws over it in Classic's
   geometry (skin_engine/pane_clock.c, the pivot 80.5, 78.5 px from the
-  viewport's corner). Classic's is Classic (7G)'s map and metal clock
-  (classic7g_extras.py) on Classic's own pane ground, plain under the list's
-  shadow, which the firmware lays over it (menu_cover.c
+  viewport's corner). themes/iClassic-Square's is Classic's map and metal
+  clock (classic7g_extras.py) on that folder's own pane ground, plain under
+  the list's shadow, which the firmware lays over it (menu_cover.c
   pane_shadow_filter()); the same in the dark look. Dieter's a face of its
   own in the light look, a dark one in the dark look, where the firmware
   draws light hands. Modern and Neo have no picture there: the time in
   digits, the skin's text in the viewport labelled panetime, which the
   firmware draws again as the minute turns, at time_vps()'s places.
   Natural Earth's 1:110m land and lakes (public domain,
-  naturalearthdata.com) draw Classic's map: give the folder with
-  ne_110m_land.geojson and ne_110m_lakes.geojson by --natural-earth; without
-  it Classic's Extras picture already made is kept.
-- Shuffle Songs: Classic (7G)'s shuffle sign (classic7g_shuffle.py) in each
-  theme's look: Classic's over its ground, hiding the backdrop's note;
-  Modern's in its note's colours; Neo's flat in its large signs' paint
-  (%xG), thinner; Dieter's thinner still, in ink.
-- Now Playing: the shadow round the small cover, Classic's over its ground
-  (as Classic (7G)'s), Modern's and Neo's soft, with alpha, in the light look
-  only; Dieter's cover lies in its recess with the lips of Now Playing's
-  (its Cover Right.bmp and Cover Foot.bmp) at the cover's size.
+  naturalearthdata.com) draw themes/iClassic-Square's map: give the folder
+  with ne_110m_land.geojson and ne_110m_lakes.geojson by --natural-earth;
+  without it the Extras picture already made there is kept.
+- Shuffle Songs: Classic's shuffle sign (classic7g_shuffle.py) in each
+  theme's look: themes/iClassic-Square's over its ground, hiding the
+  backdrop's note; Modern's in its note's colours; Neo's flat in its large
+  signs' paint (%xG), thinner; Dieter's thinner still, in ink.
+- Now Playing: the shadow round the small cover, themes/iClassic-Square's
+  over its ground (as Classic's), Modern's and Neo's soft, with alpha, in the
+  light look only; Dieter's cover lies in its recess with the lips of Now
+  Playing's (its Cover Right.bmp and Cover Foot.bmp) at the cover's size.
 
 Needs Pillow and numpy, imported where pictures are drawn: the skins'
 generators import this file for the places alone.
@@ -50,16 +51,15 @@ sys.path.insert(0, HERE)
 THEMES = os.path.join(HERE, '..')
 FONTS = os.path.join(THEMES, 'fonts', '.rockbox', 'fonts')
 
-# --- the places, which the skins take too ------------------------------------------------
 PANE = 160                  # the pane's first column
 # the middle of the pane's captions (columns 168-311 in Modern, 160-319 in Neo, 162-317 in Dieter), in half
 # pixels: each picture's ink is centred on it, within half a pixel where its width is odd; the shuffle
 # sign's look (sign_middle())
 MIDDLE2 = 2 * 239 + 1
-# Extras in Classic and Dieter: the clock's viewport, Classic (7G)'s size, its pivot the pixel PIVOT in
-# it (pane_clock.c: 80.5, 78.5 px from its corner, in sixteenths in classic7g_clock.h), on the screen's
-# row PIVOT_ROW: Classic's as Classic (7G)'s, Dieter's on its dial's. Modern's and Neo's row, their
-# Settings ring's middle, is their shuffle sign's alone
+# Extras in themes/iClassic-Square and Dieter: the clock's viewport, Classic's size, its pivot the pixel
+# PIVOT in it (pane_clock.c: 80.5, 78.5 px from its corner, in sixteenths in classic7g_clock.h), on the
+# screen's row PIVOT_ROW: themes/iClassic-Square's as Classic's, Dieter's on its dial's. Modern's and
+# Neo's row, their Settings ring's middle, is their shuffle sign's alone
 CLOCK_W, CLOCK_H = 160, 154
 PIVOT = (80, 78)
 PIVOT_ROW = {'classic': 118, 'modern': 101, 'neo': 98, 'dieter': 110}
@@ -71,13 +71,13 @@ FACE_AT = (PIVOT[0] - FACE // 2, PIVOT[1] - FACE // 2)
 # TIME_MIDDLE, TIME_GAP rows from the digits' foot to the date's capitals (time_vps())
 TIME_FONT = '53-Inter-Letters'
 TIME_MIDDLE, TIME_GAP = 120, 12
-# Classic's map and clock, Classic (7G)'s picture's box (x0, y0, x1, y1)
+# themes/iClassic-Square's map and clock, Classic's picture's box (x0, y0, x1, y1)
 CLASSIC_EXTRAS = (160, 40, 320, 194)
 # Shuffle Songs: the sign's box, classic7g_shuffle.py's; Modern's, Neo's and Dieter's from SIGN_X, its
 # look's middle (classic7g_shuffle.py optical_middle(): its arrowheads' tips weigh less than its flat left
 # ends) on the captions' (sign_middle() checks it as the pictures are made; Dieter's thinner sign's too, at
-# the same place), its middle on the row PIVOT_ROW; Classic's on a ground that hides the backdrop's
-# note, at Classic (7G)'s place (SH.BOX)
+# the same place), its middle on the row PIVOT_ROW; themes/iClassic-Square's on a ground that hides the
+# backdrop's note, at Classic's place (SH.BOX)
 SIGN_W, SIGN_H = 96, 70
 SIGN_X = {'modern': 199, 'neo': 199, 'dieter': 199}
 CLASSIC_SHUFFLE = (192, 51, 296, 154)
@@ -94,9 +94,9 @@ LIP_RIGHT, LIP_FOOT = 'Pane Cover Right.bmp', 'Pane Cover Foot.bmp'
 
 
 def clock_vp(theme):
-    """the paneclock viewport in Classic and Dieter, (x, y, w, h): Classic's Classic (7G)'s picture's;
-    Dieter's to its face's foot, so it holds the face and the hands alone and stays off the date's
-    viewport under it: the firmware clears and draws it again as the minute turns (skin_render.c)"""
+    """the paneclock viewport, (x, y, w, h): themes/iClassic-Square's is Classic's picture's; Dieter's to
+    its face's foot, so it holds the face and the hands alone and stays off the date's viewport under it:
+    the firmware clears and draws it again as the minute turns (skin_render.c)"""
     h = CLOCK_H if theme == 'classic' else FACE_AT[1] + FACE
     return PANE, PIVOT_ROW[theme] - PIVOT[1], CLOCK_W, h
 
@@ -162,7 +162,6 @@ def folder(theme, dark):
     return os.path.join(THEMES, name, '.rockbox', 'wps', look)
 
 
-# --- writing ------------------------------------------------------------------------------
 def expand(v, bits):
     return (v << (8 - bits)) | (v >> (2 * bits - 8))
 
@@ -234,7 +233,6 @@ def read_bmp32(path):
     return px[::-1] if h > 0 else px
 
 
-# --- drawing ------------------------------------------------------------------------------
 K = 8                       # samples a pixel, each way
 FONT = {}
 
@@ -312,8 +310,7 @@ def seg_cov(X, Y, ang, r0, r1, w):
 
 
 def numerals_cov(fname, r, n=FACE):
-    """the 12 numerals' coverage (0..1), each one's ink centred on its place at radius r, as Classic
-    (7G)'s"""
+    """the 12 numerals' coverage (0..1), each one's ink centred on its place at radius r, as Classic's"""
     import numpy as np
     img = np.zeros((n, n, 3))
     for k in range(1, 13):
@@ -367,17 +364,17 @@ def braun_ticks(hour_col, minute_col):
 
 
 def sign_params(thin=False):
-    """Classic (7G)'s shuffle sign's model, or Dieter's thinner one"""
+    """Classic's shuffle sign's model, or Dieter's thinner one"""
     import classic7g_shuffle as SH
     p = SH.params()
     if thin:
-        # Dieter's weight: its marks are hairlines and 2 px ticks; 7G's 13.4 px bands read heavy in ink
+        # Dieter's weight: its marks are hairlines and 2 px ticks; Classic's 13.4 px bands read heavy in ink
         p.update(t=8.5, gap=3.0, h=11.0, len=11.0)
     return p
 
 
 def shuffle_cov(thin=False):
-    """Classic (7G)'s shuffle sign's coverage over its box"""
+    """Classic's shuffle sign's coverage over its box"""
     import classic7g_shuffle as SH
     cov, _ = SH.render(sign_params(thin), K, SH.BOX)
     return cov
@@ -404,10 +401,10 @@ def ink_sign(cov, col):
 
 
 def neo_shuffle():
-    """Classic (7G)'s shuffle sign flat in the large signs' paint (%xG): its bands and heads at
-    neo_icons.py's WEIGHT of their width, the weave's gap and the heads' corners as they were; its
+    """Classic's shuffle sign flat in the large signs' paint (%xG): its bands and heads at
+    neo_icons.py's WEIGHT of their width, the weave's gap and the heads' corners Classic's; its
     paths scaled about the middle of its ink to fill that box again as far as one of its sides
-    allows, so that the sign stays as large"""
+    allows, so that the sign keeps its size"""
     import classic7g_shuffle as SH
     import neo_icons as NI
     p = SH.params()
@@ -434,7 +431,7 @@ def neo_shuffle():
 
 
 def shadow(theme, alpha, ground=None):
-    """Classic (7G)'s cover shadow, 2 px down, blurred by 3, round the cover; over ground ((240, 320, 3)
+    """Classic's cover shadow, 2 px down, blurred by 3, round the cover; over ground ((240, 320, 3)
     floats) opaque, else its alpha. [((x, y, w, h), name, array)]"""
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter
@@ -450,12 +447,11 @@ def shadow(theme, alpha, ground=None):
             for box, name in shadow_parts(theme)]
 
 
-# --- by theme ---------------------------------------------------------------------------------------
 def classic_ground():
-    """Classic's pane without its note or About's logo and disk's trough: by row, its plain column (x 318)
-    from the pane's left. Plain under the list's shadow too: the firmware darkens there every pixel that
-    isn't the backdrop's own, so a picture with the backdrop's shadow in it would have it twice. (240,
-    320, 3) floats, the whole screen"""
+    """themes/iClassic-Square's pane without its note or About's logo and disk's trough: by row, its plain
+    column (x 318) from the pane's left. Plain under the list's shadow too: the firmware darkens there every
+    pixel that isn't the backdrop's own, so a picture with the backdrop's shadow in it would have it twice.
+    (240, 320, 3) floats, the whole screen"""
     a = read_rgb(os.path.join(THEMES, 'iClassic-Square', '.rockbox', 'backdrops', 'iClassic_bd.bmp'))
     g = a.copy()
     g[:, PANE:] = a[:, 318:319]
@@ -531,7 +527,7 @@ def main():
     assert (SH.BOX[2] - SH.BOX[0], SH.BOX[3] - SH.BOX[1]) == (SIGN_W, SIGN_H)
     for theme in ('modern', 'neo', 'dieter'):
         sign_middle(theme)
-    # Classic's and Classic (7G)'s sign, at SH.BOX, the same
+    # themes/iClassic-Square's sign and Classic's, at SH.BOX, the same
     assert abs(2 * SH.optical_middle(SH.params()) - MIDDLE2) <= 1
     # the covers' first and last columns, Dieter's lip at the right with them
     for theme, (cx, _, n) in COVER.items():

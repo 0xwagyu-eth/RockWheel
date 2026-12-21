@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Neo's icons drawn from their geometry (the owner's set of 2026-12-05):
+"""Neo's icons drawn from their geometry:
 
     themes/tools/neo_icons.py <export> <new export>
 
@@ -12,16 +12,16 @@ distance (negative inside) sampled 8 x 8 times a pixel:
   Now Playing's modes (15 x 13), the volume's and the speed's ends (13
   rows), the lists' marks, Search's keys and a podcast's skips, whose
   seconds are 12-Inter-SemiBold's own (make_scrub_hints.py reads them);
-  the stars are the export's, as they were (the owner, 2026-12-05);
-- the large signs (kind "glass", for the look they were first drawn in),
+  the stars are the export's;
+- the large signs (kind "glass"),
   flat in the two paints of the storage ring (apps/gui/skin_engine/
   skin_display.c draw_disk_ring()): its arc's, which the firmware draws
   them in (apps/gui/glass.c), and its track's, that paint at 5/16 over the
   ground. Each is one 4-bit mask: a part in the paint whole, a part in the
   track's at 5/16 (flat()); the parts behind or inside (a platter, a lamp,
   a battery's shell) in the track's, the rest in the paint. Their bands
-  and strokes 70 % of the set of 2026-12-05's (the owner, 2026-12-06),
-  heads and dots in proportion, each sign as large as it was. Written as
+  and strokes WEIGHT (70 %) of the base widths given, heads and dots in
+  proportion, each sign keeping its size. Written as
   masks (black, the coverage times 17 in alpha), with the box of the
   sign's ink.
 
@@ -45,8 +45,6 @@ import make_scrub_hints  # noqa: E402
 SS = 8                      # points a pixel, each way
 THEME = "neo"
 
-
-# ---------------------------------------------------------------- distances
 
 def sd_circle(X, Y, cx, cy, r):
     return np.hypot(X - cx, Y - cy) - r
@@ -177,8 +175,6 @@ def ink_box_units(fns, box, n=900):
     return x0 + xs.min() * sx, y0 + ys.min() * sy, x0 + xs.max() * sx, y0 + ys.max() * sy
 
 
-# ---------------------------------------------------------------- masks
-
 class Grid:
     """pixel (i, j) covers [i, i+1) x [j, j+1), y down"""
 
@@ -218,8 +214,6 @@ def placed(k, w, h, x=None, y=None):
     out[y:y + kh, x:x + kw] = k
     return out
 
-
-# ---------------------------------------------------------------- the status line, 11 rows
 
 STATUS_H = 11
 
@@ -276,7 +270,7 @@ def moon(h=STATUS_H):
                               -sd_circle(g.X, g.Y, 0.79 * h, 0.23 * h, 0.43 * h)))
 
 
-# his lying bolt, its corners in its box
+# the lying bolt, its corners in its box
 BOLT = [(0.0, 0.35), (0.346, 0.35), (0.453, 0.0), (1.0, 0.50), (1.0, 0.65), (0.617, 0.65), (0.514, 1.0),
         (0.0, 0.50)]
 
@@ -311,8 +305,6 @@ def battery_mark(h=STATUS_H, level=1.0, charging=False):
         d = np.minimum(d, sd_box(X, Y, 2, 2, 2 + (bw - 4) * level, h - 2, max(0.6, r - 1.9)))
     return mask(g, d)
 
-
-# ---------------------------------------------------------------- Now Playing's modes, 15 x 13
 
 W_M, H_M, SW = 15, 13, 1.4
 
@@ -363,7 +355,7 @@ def repeat_one():
 
 
 def repeat_shuffle():
-    """repeat with a dash between its runs, as shuffle's repeat has been"""
+    """repeat with a dash between its runs"""
     g = Grid(W_M, H_M)
     X, Y = g.X, g.Y
     return mask(g, np.minimum(repeat_d(X, Y), sd_box(X, Y, 5.0, 5.8, 10.0, 7.2, 0.5)))
@@ -391,8 +383,6 @@ def a_b():
     return mask(g, np.minimum(np.minimum(a, dash), b))
 
 
-# ---------------------------------------------------------------- speakers and speed, 13 rows
-
 def speaker_body(X, Y, h=13):
     cy = h / 2
     box = sd_box(X, Y, 0, cy - 2.6, 3.0, cy + 2.6, 0.6)
@@ -416,7 +406,7 @@ def speaker_waves(h=13, w=15):
 
 
 def snail(s=13):
-    """his snail: the shell a disc with a spiral band cut in, on the foot;
+    """the snail: the shell a disc with a spiral band cut in, on the foot;
     the neck rising at the right to the head, two stalks to round knobs"""
     g = Grid(s, s)
     X, Y = g.X / s, g.Y / s
@@ -436,7 +426,7 @@ def snail(s=13):
 
 
 def hare(s=13):
-    """his hare: two speed lines, a round body with its tail, the head with
+    """the hare: two speed lines, a round body with its tail, the head with
     the long ear laid back, the fore paw, the hind leg to a foot"""
     g = Grid(s, s)
     X, Y = g.X / s, g.Y / s
@@ -455,8 +445,6 @@ def hare(s=13):
     d = np.minimum(np.minimum(d, ear), np.minimum(head, fore))
     return mask(g, np.minimum(d, np.minimum(thigh, foot)) * s)
 
-
-# ---------------------------------------------------------------- the lists' marks
 
 ROT = math.radians(-20)
 SLOPE = 2.58 / 10.59        # the beam's rise over its length
@@ -523,7 +511,7 @@ def folder(w=13, h=12):
 
 
 def gear(teeth=12, s=12):
-    """his gear: round-tipped teeth on a ring, the hole open, three spokes
+    """the gear: round-tipped teeth on a ring, the hole open, three spokes
     meeting a little right of the middle"""
     g = Grid(s, s)
     X, Y = g.X, g.Y
@@ -560,16 +548,14 @@ def space_key():
     return mask(g, np.minimum(d, sd_box(X, Y, 0.5, 9.6, 15.5, 11.0, 0.5)))
 
 
-# ---------------------------------------------------------------- a podcast's skips
-
 SKIP = 19       # px, the ring's width: the two digits (12 x 7) want an inner radius near 8
 
 
 def skip(text, forward, size=SKIP):
-    """Previous or Next in a podcast's or a book's scrubber, the owner's B
-    (2026-12-05): a ring open at the top, its head there standing out over
-    it and pointing the way it turns (15 back counter-clockwise, 30 on
-    clockwise), the seconds in the middle as the font has them. Levels 0..15"""
+    """Previous or Next in a podcast's or a book's scrubber: a ring open at the
+    top, its head there standing out over it and pointing the way it turns (15
+    back counter-clockwise, 30 on clockwise), the seconds in the middle as the
+    font has them. Levels 0..15"""
     w, hl, ln = 1.5, 2.4, 3.4           # the ring's width, the head's half height, its length
     c, R = size / 2, (size - w) / 2
     top = math.ceil(hl - w / 2)         # the rows the head stands over the ring
@@ -588,11 +574,9 @@ def skip(text, forward, size=SKIP):
     return k
 
 
-# ---------------------------------------------------------------- the large signs, flat
-
 TRACK = 5       # sixteenths: the ring's track, its paint over the ground (draw_disk_ring())
 GAP = 1.5       # px, the ground between a part and one in the same paint that it lies on
-WEIGHT = 0.70   # the bands and strokes, of the set of 2026-12-05's (the owner, 2026-12-06)
+WEIGHT = 0.70   # the bands and strokes, of the base widths
 
 
 class Hi:
@@ -629,8 +613,8 @@ def flat(hi, paint, track=None):
     return stored(c + (1 - c) * t * TRACK / 16), stored(hi.down(shape.astype(float)))
 
 
-SYNC_BAND = 9.0     # px at 84: the owner's 13 at WEIGHT, the 9 he chose (2026-12-06)
-SYNC_TAIL = 177.0   # degrees: an arc's tail, half as far from the other's head as at 159 (the owner)
+SYNC_BAND = 9.0     # px at 84
+SYNC_TAIL = 177.0   # degrees: an arc's tail, half as far from the other's head as at 159
 
 
 def sync_units(W, tail=SYNC_TAIL):
@@ -658,7 +642,7 @@ def sync(size=84, band=SYNC_BAND):
 
 
 def question_units(w):
-    """his "?" with the stroke w, in a tile of 302"""
+    """the "?" with the stroke w, in a tile of 302"""
     r = 0.6 * w
     hook = lambda X, Y: sd_arc(X, Y, 151.0, 88.0, 41.0, w, -40.0, 180.0)  # noqa: E731
     ex, ey = 151.0 + 41.0 * math.cos(math.radians(40)), 88.0 + 41.0 * math.sin(math.radians(40))
@@ -669,8 +653,8 @@ def question_units(w):
 
 
 def question(size=84, lighter=0.25):
-    """his "?", its stroke a quarter lighter than the first flat one's 50
-    units at 84, at WEIGHT; the dot in proportion, the whole fitted to size"""
+    """the "?", its stroke a base of 50 units at 84 less the share `lighter`, at
+    WEIGHT; the dot in proportion, the whole fitted to size"""
     box = (0, 0, 302, 330)
 
     def scale(w):
@@ -709,10 +693,10 @@ def drive(f=WEIGHT):
     """a hard disk from above, 64 x 84: the case with four screws, the
     platter and its spindle, the arm from its pivot at the lower right. The
     case's frame beside the platter (5.5 px), the spindle's ring round its
-    hole (3.6) and the arm (its tip 3.8 wide, its pivot's radius 6) f of the
-    set of 2026-12-05's, the platter grown into the frame. The platter and
-    the screws in the track's paint; the case, the spindle and the arm in
-    the paint, the arm cut by a gap from the paint it lies on"""
+    hole (3.6) and the arm (its tip 3.8 wide, its pivot's radius 6) are these
+    base widths times f, the platter grown into the frame. The platter and the
+    screws in the track's paint; the case, the spindle and the arm in the
+    paint, the arm cut by a gap from the paint it lies on"""
     W, H = 64, 84
     hi = Hi(W, H)
     X, Y = hi.X, hi.Y
@@ -734,10 +718,9 @@ def drive(f=WEIGHT):
 def connector(arrow, f=WEIGHT):
     """the 30-pin connector, 80 x 77: the tip with its latches, the head
     with its slot and a line in that, the collar; under it the cable (Do
-    not disconnect) or an arrow (OK to disconnect), f of the set of
-    2026-12-05's 14 px wide, the arrow's point in proportion to its tip at
-    the foot. The tip and the slot in the track's paint, the rest in the
-    paint"""
+    not disconnect) or an arrow (OK to disconnect), its strokes f of a base of
+    14 px wide, the arrow's point in proportion to its tip at the foot. The tip
+    and the slot in the track's paint, the rest in the paint"""
     W, H = 80, 77
     hi = Hi(W, H)
     X, Y = hi.X, hi.Y
@@ -796,7 +779,7 @@ def car(size=84):
 def battery_shell(w, h, f=WEIGHT):
     """the battery at w x h: its points, s px a unit of 76 rows, its shell (the
     body and the terminal) and its charge's box inside it, x0, y0, x1, y1,
-    the band round it f of the set of 2026-12-05's 7 px (of 76)"""
+    the band round it f of a base of 7 px (of 76)"""
     s = h / 76.0
     hi = Hi(w, h)
     X, Y = hi.X, hi.Y
@@ -830,8 +813,6 @@ def charging_parts(w, h, f=WEIGHT):
     return (flat(hi, bolt < 0, shell), flat(hi, sd_box(X, Y, i0, y0, i1, y1, 16 * s - y0) < 0),
             flat(hi, bolt - GAP < 0))
 
-
-# ---------------------------------------------------------------- writing
 
 def png(path, rgba):
     """an 8-bit RGBA PNG, unfiltered, the same bytes every time"""
@@ -986,8 +967,8 @@ def main():
     glyphs[-1]["ink"] = ink_of(np.maximum(cable[1], arrow[1])[y0:y1, x0:x1], 0, 0)
     put_glass("USB Cable", cable, "USB: do not disconnect", box=(x0, cut, x1, y1))
     put_glass("USB Arrow", arrow, "USB: OK to disconnect", box=(x0, cut, x1, y1))
-    # the rest as they were, the stars among them, but the coloured note's
-    # mask, now Note Small
+    # the rest kept from the export, the stars among them, but the coloured
+    # note's mask, which is Note Small here
     made = {g["name"] for g in glyphs} | {"Note Small Mask"}
     for g in manifest["themes"][THEME]:
         if g["name"] not in made:

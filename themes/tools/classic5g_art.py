@@ -134,8 +134,8 @@ def over(img, x, y, col, a):
     img[y:y + h, x:x + w] = np.round(reg * (1 - a[..., None]) + c * a[..., None]).astype(np.uint8)
 
 
-# ---- the title bar's battery: its body 23 x 12 at x 288-310, y 5-16, the terminal 2 x 6 at x 311-312, y 8-13,
-# a light line under it on row 17; inside, 21 columns x 289-309, rows 6-15 ---------------------------------------
+# the title bar's battery: its body 23 x 12 at x 288-310, y 5-16, the terminal 2 x 6 at x 311-312, y 8-13,
+# a light line under it on row 17; inside, 21 columns x 289-309, rows 6-15
 FRAME_TOP = tones('737d94', '526173') + tones('314152') * 19 + tones('425163', '737d94')
 FRAME_BOT = tones('9ca2b5', '8c9aad') + tones('848ea5') * 19 + tones('8c96ad', '9ca2b5')
 FRAME_L = tones('4a5973', '4a556b', '4a5573', '525d73', '5a657b', '636d84', '636d84', '6b798c', '737d94', '73829c')
@@ -220,14 +220,14 @@ def battery(level=20, state=None):
     return to_u8(a)
 
 
-# ---- pause and play, from stock's measured shading. Both lie in rows 5-17 from x 8.
+# pause and play, from stock's measured shading. Both lie in rows 5-17 from x 8.
 # Pause: two bars 5 x 13 at x 8-12 and 16-20, vertical gradients measured per row for the edge columns, the
 # inner columns and the centre column (stock's foot: a darker centre on row 15, a lighter one on row 16); the edges
 # are a deeper, more saturated blue, the right edge lighter in the middle rows. Play: a triangle (8, 4.7),
 # (21.2, 11.5), (8, 18.3), fitted to stock's edge pixels: its left column and the last whole pixel of each row
 # (the rim) take per-row tones, the anti-aliased pixels beyond the rim the rim's tone at their coverage, and the
 # inside a surface lightest left of the middle (x ~9-11, rows 10-12), darker toward the top, the foot and the
-# point; every tone from one blue ramp measured by green ---------------------------------------------------------
+# point; every tone from one blue ramp measured by green
 PAUSE_XY = (8, 5)
 PLAY_XY = (8, 5)
 PAUSE_EDGE_L = tones('00308c', '0041ad', '0059ce', '0069de', '1886de', '189eef', '218eef', '219eef', '1886de',
@@ -291,13 +291,13 @@ def play():
     return to_u8(a)
 
 
-# ---- the Hold lock, from stock's measured geometry and shading: 10 x 14 at x 27-36, rows
+# the Hold lock, from stock's measured geometry and shading: 10 x 14 at x 27-36, rows
 # 4-17. The shackle the band between two rounded arches open at the foot (outer x 28.2-35.8 from y 3.9, corners
 # r 3.6; inner x 30.0-34.0 from y 5.4, corners r 1.5; fitted to stock's coverage), down to the body at y 9: 1 px
 # dark legs with their outer pixels anti-aliased and a 4 px opening. The body rows 9-16: a darker top row, a light
 # line on row 10, then a surface lighter at the upper left and darker to the lower right, lighter again in the
 # inner right column and the last inner row; its edge columns darker, its foot row darkest; a light line under it
-# on row 17. Tones come from one measured grey ramp (by green), dithered to RGB565 as the title bar is ----------
+# on row 17. Tones come from one measured grey ramp (by green), dithered to RGB565 as the title bar is
 LOCK_XY = (27, 4)
 GREY_RAMP = tones('182021', '292c31', '313839', '393c42', '39414a', '424952', '4a4d52', '525963', '5a616b',
                   '63656b', '8c8e94', '8c96a5', '9ca2a5', 'adb2b5')
@@ -369,11 +369,11 @@ def lock():
     return to_u8(out)
 
 
-# ---- Now Playing's bar fill: stock repeats a tile 16 px wide from the fill's left end; per
+# Now Playing's bar fill: stock repeats a tile 16 px wide from the fill's left end; per
 # row a wave along x, light at the tile's column 0, dark at column 8. Settings > Brightness's bar is the same
 # tile. Measured per row on 1.3's Brightness at its most (rows 123-137, from x 47): the mean tone (FILL_ROWS)
 # and the swing of a 16 px cosine of red and green (R, G; blue stays 255) whose RGB565 is nearest stock's,
-# each row's mean within half a step of it. The tile: the mean tones plus that cosine --------------------
+# each row's mean within half a step of it. The tile: the mean tones plus that cosine
 FILL_PERIOD = 16
 FILL_SWING = [(0.0, 7.5), (0.2, 7.2), (4.7, 0.4), (7.5, 0.2), (8.1, 3.9), (9.5, 4.5), (13.1, 6.7), (13.1, 8.4),
               (16.1, 8.4), (13.2, 7.5), (9.5, 7.5), (8.8, 7.5), (9.5, 8.4), (9.5, 6.1), (9.9, 8.1)]
@@ -391,15 +391,15 @@ def fill_tile(fill_rows):
     return np.clip(out, 0, 255)
 
 
-# ---- the rating star (stock's five stars are one bitmap), drawn at (x, y) in its 33 x 31 cell.
+# the rating star (stock's five stars are one bitmap), drawn at (x, y) in its 33 x 31 cell.
 # Its shape fitted to stock's coverage: a five-point star about (16.5, 17.4) of the cell, outer radius 16.5, inner
 # 0.40 of it (a little thicker than a regular star's 0.38), stretched 4 % across and 2.5 % down, its top point
-# 1.2 px higher. Its body a vertical gradient through
-# ten blues measured from it, lightest in the top arm (rows 4-7), mid blue at the side arms' top edge, deep
-# blue at the feet, smooth; then quantised to the 15 colours of stock's interior by serpentine Floyd-Steinberg
-# error diffusion, which gives stock's fine irregular grain (an ordered matrix gave a visible grid). The rim, its
+# 1.2 px higher. Its body a vertical gradient through ten blues measured from it, lightest in the top arm (rows
+# 4-7), mid blue at the side arms' top edge, deep blue at the feet, smooth; then quantised to the 15 colours of
+# stock's interior by serpentine Floyd-Steinberg error diffusion, which gives stock's fine irregular grain (an
+# ordered matrix gives a visible grid). The rim, its
 # last whole pixels, 4.5 palette steps darker, diffused with the body; the anti-aliased edge the rim's smooth
-# tone at its coverage. No highlight stripe ---------------------------------------------------------------------
+# tone at its coverage. No highlight stripe
 STAR_CENTRE, STAR_R, STAR_RATIO = (16.48, 17.37), 16.48, 0.404
 STAR_SX, STAR_SY, STAR_APEX, STAR_AA = 1.04, 1.025, 1.16, 1.0
 STAR_PAL = tones('0830c6', '1020ad', '1841ce', '1859de', '2169de', '2179de', '298eef', '399eef', '39a6ef',
@@ -549,7 +549,7 @@ def rating_cells(w=33, h=31, ground=(255, 255, 255), pixel=lambda p: p):
     return [dot, half, full, half_rtl]
 
 
-# Now Playing's rating line with Rating Always (round 2's accepted F; stock 1.3 has none): five small stars, the
+# Now Playing's rating line with Rating Always (stock 1.3 has none): five small stars, the
 # rating view's blue at the size of a capital, its rim and its body two stars one in the other, the body darker
 # toward its foot; a grey dot where unset
 SMALL_RIM, SMALL_TOP, SMALL_FOOT = (16, 60, 190), (110, 180, 255), (30, 110, 230)
@@ -579,15 +579,15 @@ def small_star_cells(s=13):
     return [to_u8(c) for c in (dot, half, full, half_rtl)]
 
 
-# Now Playing's shuffle and repeat signs, as 1.3's: Classic's glyphs (iClassic-Square, the same shapes, its
-# reflection under them) in stock's near-black
+# Now Playing's shuffle and repeat signs, as 1.3's: themes/iClassic-Square's Shuffle Icon.bmp and Repeat Icon.bmp
+# (the same shapes, their reflection under them) in stock's near-black
 SIGN_INK = hx('080c08')
 
 
-# ---- the scrubber's knob, as 1.3's: a blue diamond in a 15 x 15 box on the bar's track, crisp, its pixels those
+# the scrubber's knob, as 1.3's: a blue diamond in a 15 x 15 box on the bar's track, crisp, its pixels those
 # within 7 of its middle (|dx| + |dy|): a dark rim at either end of each row, the inside a light top, a dark band
 # across the middle row and a lighter foot. KNOB_ROWS: each row's rim and the mean of its inside, measured on
-# stock's screen (whose inside mixes two tones along some rows) --
+# stock's screen (whose inside mixes two tones along some rows)
 KNOB = 15
 KNOB_ROWS = [(hx(a), hx(b)) for a, b in (
     ('005194', '005194'), ('00519c', '4a96de'), ('2141ad', '7eb9ef'), ('2141ad', '7aaeef'), ('2141ad', '72aeef'),
@@ -607,10 +607,10 @@ def knob():
     return out
 
 
-# ---- Settings > Brightness's suns, as 1.3's beside its bar: a disc in a dark outline and a brown ring round a
+# Settings > Brightness's suns, as 1.3's beside its bar: a disc in a dark outline and a brown ring round a
 # yellow lit from above and darker toward the ring, eight rays of the outline's grey from r1 to r2 of its middle,
 # and under the rays (and the large one's disc) a light grey shadow two rows lower. Every place on stock's screen
-# (its middle between pixels), each tone measured there; drawn by its shapes, supersampled, on the white ground --
+# (its middle between pixels), each tone measured there; drawn by its shapes, supersampled, on the white ground
 SUN_OUTLINE = hx('101010')
 SUN_RAY = hx('313031')
 SUN_BROWN = hx('634500')
@@ -670,7 +670,7 @@ def sun(img, cx, cy, r, rays, half, diag_half, disc_shadow, k=8, greys=(SUN_OUTL
     img[y0:y1, x0:x1] = np.clip(np.round(col.mean(axis=(2, 3))), 0, 255).astype(np.uint8)
 
 
-# ---- a list row's chevron, in stock's 7 x 11 box: two strokes 2.3 px wide meeting at the right, supersampled ----
+# a list row's chevron, in stock's 7 x 11 box: two strokes 2.3 px wide meeting at the right, supersampled
 CHEVRON_W, CHEVRON_H = 7, 11
 
 
@@ -685,10 +685,10 @@ def chevron(k=12):
     return np.asarray(im.resize((w, h), Image.BOX), dtype=float) / 255
 
 
-# ---- the USB screen's prohibition sign, as a stock 5G's: a ring of outer radius 44 and 13.5 wide, the bar 13 px
+# the USB screen's prohibition sign, as a stock 5G's: a ring of outer radius 44 and 13.5 wide, the bar 13 px
 # across from the upper left to the lower right, ending in the ring; red lightest at the top, falling off faster
 # toward the foot (so the bar runs light to dark along it); a dark edge at its rim and a soft shadow round it; no
-# gloss ------------------------------------------------------------------------------------------------------------
+# gloss
 SIGN_RED = [(0.0, hx('fd1b43')), (0.25, hx('f01532')), (0.50, hx('e50f28')), (0.75, hx('cc0314')),
             (0.92, hx('ac050d')), (1.0, hx('9e040a'))]
 
@@ -728,11 +728,11 @@ def no_sign(img, cx=160.5, cy=106.5, r=44.0, ring=13.5, bar=13.0, ground=(255, 2
     over(img, x0, y0, col, red)
 
 
-# ---- the USB screen's check mark once ejected, as a stock 5G's: in the sign's place, a brush stroke in the words'
+# the USB screen's check mark once ejected, as a stock 5G's: in the sign's place, a brush stroke in the words'
 # ink, with no shadow. A short thick arm from a round end at the upper left down to the foot, and a long one from
 # the foot up to the right, bowed, thinner toward its round tip; the short arm a line, the long one a quadratic
 # curve, each of its own widths along it. Fitted to stock's coverage, the tip's width held at 5 so that it ends
-# as round as the short arm (owner, 2026-12-07) ------------------------------------------------------------------
+# as round as the short arm
 CHECK = dict(start=(138.3, 111.4), foot=(148.3, 128.1), bend=(168.7, 100.5), tip=(192.9, 82.3),
              widths=(8.2, 8.3, 8.2, 6.8, 5.0))
 CHECK_BOX = (124, 72, 80, 68)                   # where it is drawn: x, y, columns, rows
@@ -780,10 +780,10 @@ def check_mark(img, ink=(0, 0, 0)):
     over(img, CHECK_BOX[0], CHECK_BOX[1], ink, check_mask(**CHECK))
 
 
-# ---- the charging screens' big battery, as a stock 5G's: the body 105 x 51 at (110, 98), corners r 6; a deeper
+# the charging screens' big battery, as a stock 5G's: the body 105 x 51 at (110, 98), corners r 6; a deeper
 # green, its rim darker, a light band under the top edge, a reflected light near the foot; the terminal a small
 # rounded silver cap x 215-221, rows 115-131; a soft shadow under it. The bolt dark grey, light on its top face;
-# the plug dark, its cord to the left, two prongs to the right --------------------------------------------------
+# the plug dark, its cord to the left, two prongs to the right
 BIG = (110, 98, 105, 51)
 BIG_GREEN = [(0.00, hx('3b7d25')), (0.03, hx('63ad3c')), (0.06, hx('8cda62')), (0.08, hx('9add73')),
              (0.10, hx('cdffa9')), (0.14, hx('d6f9b9')), (0.18, hx('d6fbae')), (0.21, hx('c6ff95')),

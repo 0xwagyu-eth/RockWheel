@@ -322,13 +322,13 @@ check-rebuild: $(BUILD)/test_rebuild
 	@$(BUILD)/test_rebuild $(REBUILD_CASES)
 
 # The click wheel: wheel_policy.c as the simulator builds it; and the driver,
-# 1be9ae95b6's (wheel/ref, verbatim) and today's, each built against
+# 1be9ae95b6's (wheel/ref, verbatim) and the tree's, each built against
 # wheel/stub's headers, its register at 0x7000c140 a stub's variable. The
 # base's lines of button.c, list.c and wps.c are wheel/ref/apps.c, made by
-# wheel/make_ref.py. Today's driver is built twice: new-driver, in step with
-# the base's, with the base's stage time of 0.3 s; and real-driver, as it is,
-# its names apart (wheel/real_names.h). Each copy gets an accessor of its
-# wheel_config.
+# wheel/make_ref.py. The tree's driver is built twice: new-driver, in step
+# with the base's, with the base's stage time of 0.3 s; and real-driver, as
+# it is, its names apart (wheel/real_names.h). Each copy gets an accessor of
+# its wheel_config.
 WHEEL     := $(TESTS)/wheel
 WHEEL_OBJ := $(OBJ)/wheel
 WHEEL_DRV_CFLAGS := -std=gnu11 -g -O1 $(SANITIZE) -I$(WHEEL)/stub \
@@ -423,7 +423,7 @@ check-disk: $(foreach c,$(DISK_CONFIGS),$(BUILD)/disk/test_disk_$(c))
 
 # firmware/drivers/ata_flash.c's rules against ata.h's ata_identify_isssd()
 # at BASE (ata/ref, made by ata/make_ref.py from git), as the Video and photo
-# build them and as the classic does, over the owner's drives' IDENTIFY
+# build them and as the classic does, over real drives' IDENTIFY
 # (ata/samples, the drive.txt RockWheel writes), made-up drives and random
 # words
 ATA_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror $(SANITIZE) \
@@ -631,8 +631,8 @@ check-fatsearch: $(BUILD)/fatsearch/test_fatsearch_ref \
 # simfs.c's open, read and write go through the test's, which cut reads
 # short and fail them. lines/unused.c stands in for the firmware the two
 # files call from what the test doesn't run. Both halves link the tree's
-# line_reader.o, today the same as 73831a8bd9's, so a later change to
-# line_reader.c would not show in the comparison of the two.
+# line_reader.o, so a change to line_reader.c since 73831a8bd9 doesn't show
+# in the comparison of the two.
 LINES_DEF_ref := -DLP_SOURCE=\"$(TESTS)/lines/ref/library_playlists.c\" \
 	-DOTG_SOURCE=\"$(TESTS)/lines/ref/on_the_go.c\" -DLINES_NAME=\"ref\"
 LINES_DEF_new := -DLP_SOURCE=\"$(ROOT)/apps/library_playlists.c\" \
@@ -844,10 +844,10 @@ check-tag-walks: $(BUILD)/test_tag_walks
 	exit $$status
 
 # Listening History's genres: apps/genres.c with the table
-# tools/genretable makes of tools/genres/genre-table.txt, against the cases
-# the research's reference gave (genres/cases.txt); and apps/genres_fold.h
-# made again by tools/genres/make_fold.py, when this Python has the
-# Unicode it was made from
+# tools/genretable makes of tools/genres/genre-table.txt, against
+# genres/cases.txt; and apps/genres_fold.h made again by
+# tools/genres/make_fold.py, when this Python has the Unicode it was made
+# from
 GENRES_DIR := $(BUILD)/genres
 $(GENRES_DIR)/genretable: $(ROOT)/tools/genretable.c $(ROOT)/apps/genres.c \
 		$(ROOT)/apps/genres.h $(ROOT)/apps/genres_fold.h

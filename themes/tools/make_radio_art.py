@@ -4,16 +4,17 @@
 #
 #   themes/tools/make_radio_art.py
 #
-# Run it after make_dark_theme.py (Classic's dark status line is read from
-# that one's Now Playing backdrop). Everything is drawn here, as the stock
-# iPod 5G's radio looked on photos of it, measured and redrawn: no picture of
-# Apple's is used. The places and colours are radio_layout.py's, which the
-# skins take too.
+# Run it after make_dark_theme.py (themes/iClassic-Square's dark status line is
+# read from that one's Now Playing backdrop). Everything is drawn here, as the
+# stock iPod 5G's radio looked on photos of it, measured and redrawn: no
+# picture of Apple's is used. The places and colours are radio_layout.py's,
+# which the skins take too.
 #
-# - Classic: "Radio Backdrop.bmp", its status line from Now Playing's
-#   backdrop over brushed metal, as the 5G's Stopwatch had, with a faux LCD
-#   and the strip under it; "Status Radio.bmp", the status line's sign of the
-#   radio playing, in Classic's blue, its edges smooth on the bar's rows.
+# - themes/iClassic-Square: "Radio Backdrop.bmp", its status line from Now
+#   Playing's backdrop over brushed metal, as the 5G's Stopwatch had, with a
+#   faux LCD and the strip under it; "Status Radio.bmp", the status line's
+#   sign of the radio playing, in the blue of radio_layout.py's CLASSIC glyph,
+#   its edges smooth on the bar's rows.
 # - Modern, Neo and Dieter: "Radio.bmp", their status line's ground and
 #   their own ground under it (Dieter's from its Wide.bmp), with the two
 #   cards on it.
@@ -173,7 +174,7 @@ def volume(folder, rows, s, strip, fill, track, speaker):
 
 
 def radio_glyph(bar_rows, y_off, top, end, size):
-    """"((o))": a dot and two arcs either side, Classic's blue down it, its
+    """"((o))": a dot and two arcs either side, blue from top to end down it, its
     edges on the status line's rows; magenta (clear) around"""
     w, h = size
     cx, cy = w / 2, h / 2

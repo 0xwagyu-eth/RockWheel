@@ -678,7 +678,7 @@ static struct slide_data center_slide;
 #define PF_STOCK
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 #define PF_STOCK_BAR /* the skin's title bar, drawn by the core */
-/* Classic (5G) and Classic (7G) also have the core's art of the bar. */
+/* Classic (5G) and Classic also have the core's art of the bar. */
 #define PF_STOCK_BAR_ART
 #elif defined(USB_IPOD_IDENTITY) && defined(UI_220X176)
 /* On the iPod photo every theme has its skin's bar. */
@@ -7890,8 +7890,8 @@ static bool init(void)
     panel_places();
     pf_light = !rb->global_settings->dark_theme;
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* Classic (5G) and Classic (7G) are light or dark by Dark Theme; Classic
-       (5G) on the iPod photo too */
+    /* Classic (5G) and Classic are light or dark by Dark Theme; Classic (5G)
+       on the iPod photo too */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
 #ifdef UI_CLASSIC_7G
         || rb->global_settings->ui_theme == UI_THEME_CLASSIC
@@ -8904,7 +8904,7 @@ static int pictureflow_main(void)
                     stock_bar_shown = rb->classic5g_title_bar_state();
                     rb->classic5g_title_bar(rb->str(LANG_COVER_FLOW), FONT_UI);
                     /* its rows are the status line's, Now Playing's
-                       (Classic (7G)'s 20) */
+                       (Classic's 20) */
                     bar_rows = rb->ui_metric(UI_METRIC_STATUS_ROWS);
 #else
                     /* none without the skin's: a skin without a title, or

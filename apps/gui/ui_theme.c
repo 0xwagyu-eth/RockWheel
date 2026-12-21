@@ -135,8 +135,8 @@ static const struct ui_scrollbar_steps classic5g_scrollbar_dark = {
         .scrollbar_steps = &classic5g_scrollbar,                           \
     }
 
-/* Classic (5G)'s dark look takes Classic Dark's colours; its skins are made
-   from the light ones by themes/tools/make_classic5g_theme.py */
+/* Classic (5G)'s dark look takes make_dark_theme.py's colours; its skins are
+   made from the light ones by themes/tools/make_classic5g_theme.py */
 #define CLASSIC5G_LOOK_DARK \
     {                                                                      \
         .skin = CLASSIC5G_SKIN "-Dark",                                    \
@@ -238,10 +238,10 @@ static const struct ui_cover_angle classic7g_angle = {
         .initial_opacity = 11,                                             \
     }
 
-/* Classic's dark look takes Classic Dark's colours; its skins are made from
-   the light ones by themes/tools/make_classic7g_theme.py. Its selection is
-   stock's at 80 %, its value's blue lighter, as Classic Dark's, the rules
-   between rows of two lines its group bar's grey, and the fading thumb
+/* Classic's dark look takes make_dark_theme.py's colours; its skins are made
+   from the light ones by themes/tools/make_classic7g_theme.py. Its selection
+   is stock's at 80 %, its value's blue lighter, as make_dark_theme.py's, the
+   rules between rows of two lines its group bar's grey, and the fading thumb
    lightens the dark list as much as the light one's darkens the white one */
 #define CLASSIC7G_LOOK_DARK \
     {                                                                      \
@@ -591,9 +591,8 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
 #endif /* UI_CLASSIC_7G */
 #ifdef UI_THEME_HAS_CLASSIC_5G
     /* Classic (5G): a stock 5G's lists with firmware 1.3, in RockWheel Sans.
-       Its colours and selection are iClassic Square's but the hints' blue,
-       its scrollbar a stock 5G's (classic5g_scrollbar); its dark look is
-       CLASSIC5G_LOOK_DARK */
+       Its selection is UI_CLASSIC_SELECTOR_START/END, its scrollbar a stock
+       5G's (classic5g_scrollbar) */
     [UI_THEME_CLASSIC_5G] = {
         .look = {
             CLASSIC5G_LOOK,
@@ -2594,10 +2593,10 @@ static uint32_t caret_light_of(unsigned colour)
 
 /* The caret's tone runs from the selection's darker end to the light look's
    lighter end, then toward white, and is the first that reads on the field
-   as #5A9AEF reads on Classic Dark's field #2C2E33 (4.7 to 1). A straight
-   mix of one hue with another of it or with white keeps the hue. Colours
-   are the screen's 16 bits; the tone is made again only when the ends or
-   the field change */
+   as #5A9AEF reads on Classic's dark search field #2C2E33 (4.7 to 1). A
+   straight mix of one hue with another of it or with white keeps the hue.
+   Colours are the screen's 16 bits; the tone is made again only when the
+   ends or the field change */
 unsigned ui_theme_dark_caret(unsigned field)
 {
 #ifdef HAVE_LCD_COLOR

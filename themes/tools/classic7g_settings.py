@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # Settings' screens that stock 2.0.5 draws on a ground of their own (Brightness, Volume Limit, About), measured on
 # its screens: the dark title bar, rows 0-21, black going darker down, its title in the middle in a light grey,
@@ -71,8 +71,9 @@ VOLUME_PIN_Y = 135
 VOLUME_TEXT = (209, 18)
 # About's cards: the band across them behind the used and free space and the logo, rows ABOUT_BAND[0] to
 # ABOUT_BAND[1] - 1, the ground darkened by ABOUT_SHADE / 256 a channel; the logo (make_classic7g_theme.py
-# about_logo(), a picture of the theme's) ABOUT_LOGO_SCALE of the size of Classic's About Backdrop's, its ink's
-# middle at ABOUT_LOGO_INK, its picture's top left at ABOUT_LOGO_MIDDLE less half its size, as the firmware puts it
+# about_logo(), a picture of the theme's) ABOUT_LOGO_SCALE of the size of the logo of themes/iClassic-Square's
+# About Backdrop.bmp, its ink's middle at ABOUT_LOGO_INK, its picture's top left at ABOUT_LOGO_MIDDLE less half its
+# size, as the firmware puts it
 ABOUT_BAND = (61, 100)
 ABOUT_SHADE = (18, 27, 28)
 ABOUT_LOGO_SCALE = 0.87

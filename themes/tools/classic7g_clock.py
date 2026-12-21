@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # The idle clock's signs (wps.c draws them, with the time in 71-Nimbus-Clock, a minute after the light goes out
 # while music plays on battery): the play sign and the battery, in two colours as stock 2.0.5 draws its clock, its

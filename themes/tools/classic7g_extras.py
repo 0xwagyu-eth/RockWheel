@@ -1,4 +1,4 @@
-# Part of Classic (7G)'s generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
+# Part of Classic's generator (make_classic7g_theme.py): designed by Sergei Sarkisian;
 # GPL v2 or later, as the rest of themes/tools. Not edited by hand: its pictures are made by it.
 # The Extras pane in stock 2.0.5's look: a pale world map, an analog clock in a metal ring with its shadow, and
 # the date under it, measured on stock's screen. The map: Natural Earth land (public domain) in Miller's

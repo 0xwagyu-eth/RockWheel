@@ -638,7 +638,8 @@ bool ui_theme_accent_shown(void);
 unsigned ui_theme_settings_value(void);
 /* Search's caret on its field (music_search.c draw_field()) in a dark look of
    the Classic family or Neo, where the selection's darker end hardly shows:
-   a lighter tone of the selection, as legible as #5A9AEF on Classic Dark's */
+   a lighter tone of the selection, as legible as #5A9AEF on Classic's dark
+   search field */
 unsigned ui_theme_dark_caret(unsigned field);
 /* Dieter's signal colour now, for the shown look (ui_theme_dark()): what
    UI_COLOUR_SIGNAL is */

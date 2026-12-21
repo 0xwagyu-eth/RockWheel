@@ -233,7 +233,7 @@ def ay(size, comment=b'Comment\0', comment_at=None):
 
 # RealMedia: .RMF, PROP, an MDPR of a cook stream, CONT, DATA of ten
 # packets; an object of no size before DATA, whose seek past its header
-# went back to it, and which ends the walk; and a second MDPR, of no
+# would go back to it, and which ends the walk; and a second MDPR, of no
 # type-specific data, which the reader reads past and steps over from
 # its start
 
@@ -294,7 +294,7 @@ def smaf(extra=b''):
 
 # Wave64 and RIFF: fmt and a tenth of a second of data; and after it a
 # zeroed tail, as some writers leave, whose chunk of size 0 Wave64 counts
-# with its header (24) and took back onto itself; a chunk of size 8, under
+# with its header (24) and would take back onto itself; a chunk of size 8, under
 # its header; one of 2^63, past the file
 
 W64_GUID = bytes.fromhex('f3acd3118cd100c04f8edb8a')

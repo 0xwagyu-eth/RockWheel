@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# Makes the scrubber's hints of iClassic Square, shown for a podcast or an audiobook, whose
-# Previous and Next there go 15 seconds back and 30 on:
+# Makes the scrubber's hints of themes/iClassic-Square, which the Classic family takes,
+# shown for a podcast or an audiobook, whose Previous and Next there go 15 seconds back
+# and 30 on:
 #
 #     themes/tools/make_scrub_hints.py
 #

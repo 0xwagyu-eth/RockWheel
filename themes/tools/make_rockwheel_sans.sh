@@ -75,21 +75,19 @@ for w in Bold Regular; do
     "$python" "$here/rws_straight_l.py" "$pts/PT_Sans-Web-$w.ttf" "$build/RockWheelSans-$w.ttf"
 done
 
-# The rows' letters (Bold 18) nearer a stock 5G's list font, as the owner
-# chose them on its Music and main menu words (2026-12-03): each one's advance
+# The rows' letters (Bold 18) nearer a stock 5G's list font: each one's advance
 # unhinted with half a pixel more, rounded to whole pixels (-k 0.5), where the
-# hinted one (-A) set letters against each other; every stroke a quarter of a
+# hinted one (-A) sets letters against each other; every stroke a quarter of a
 # pixel narrower (-n 0.25), PT Sans Bold's weight being over stock's; a glyph
 # whose image starts left of the pen with blank columns there drawn from the
 # pen (-b: y, v, w, not a pixel right of where PT Sans puts them); and a Latin
 # or Cyrillic letter whose rounding added 0.625 px or more (C, e, P, е, Г...)
 # in its cell's middle (-m), but t and its accented forms (-M), with which
-# Artists read best. The smaller fonts are drawn as PT Sans draws them
-# (-A), which the owner preferred to these options for them.
+# Artists read best. The smaller fonts are drawn as PT Sans draws them (-A).
 spacing="-k 0.5 -n 0.25 -b -m 0.625"
 # r, ŕ, ŗ and ř at their full weight, 3/16 px right, which puts their stems on
-# stock's columns: narrowed as the rest, r's ink was 0.55 of n's, against 0.61
-# so, and read lighter than the letters beside it
+# stock's columns: narrowed as the rest, r's ink would be 0.55 of n's, against
+# 0.61 so, and would read lighter than the letters beside it
 letters_own="-M 0x74,0x163,0x165,0x167,0x21B
              -N 0x72,0x155,0x157,0x159 -R 0x72,0x155,0x157,0x159:0.1875"
 
@@ -101,8 +99,8 @@ letters_own="-M 0x74,0x163,0x165,0x167,0x21B
 # stand among PT Sans's, with the capitals as near as that allows: hinted,
 # its capitals are a pixel lower; spaced as the PT Sans beside it, without
 # the rows' own letters. The stars are Inter's of the size whose stars are
-# two pixels under these capitals, as the theme's mockups drew them, then
-# as far left as the capitals' first ink (fit_stars.py).
+# two pixels under these capitals, then as far left as the capitals' first
+# ink (fit_stars.py).
 font() {
     name=$1 weight=$2 size=$3 x=$4 stars=$5
     if [ "$6" = rows ]; then
@@ -125,17 +123,15 @@ font 21-RockWheel-Sans-Bold    Bold    15 74 17-Inter-Bold      # the album head
 font 19-RockWheel-Sans-Bold    Bold    14 72 14-Inter-Bold      # second lines
 font 24-RockWheel-Sans-Regular Regular 18 74 18-Inter-SemiBold  # songs' numbers and times
 
-# The hints in Inter Regular at em 14, which the owner chose for them over
-# RockWheel Sans Regular 15 and Inter at em 15 (2026-12-03): its capitals
-# 11 px and its x-height 8 as RockWheel Sans's, and no hint longer than the
-# band's three lines that fits in RockWheel Sans, where em 15 had 15 (in 13
-# languages). Converted as Modern's rows
-# (make_fonts.sh): -X 72 makes -p the em in pixels, the letters spaced as
+# The hints in Inter Regular at em 14: its capitals 11 px and its x-height 8 as
+# RockWheel Sans's, and no hint longer than the band's three lines that fits in
+# RockWheel Sans, where em 15 has 15 (in 13 languages). Converted as Modern's
+# rows (make_fonts.sh): -X 72 makes -p the em in pixels, the letters spaced as
 # Inter spaces them (-A), the digits its own a third of a pixel apart more
-# (-K 0.33); two rows more above (-Ta-2) and one below (-r 1) give it the
-# hints' line as it was, 21 px with the baseline 16 down, so they keep their
-# place and pitch. Its stars its own, as far left as its capitals' first
-# ink (fit_stars.py).
+# (-K 0.33); two rows more above (-Ta-2) and one below (-r 1) give it a line
+# of 21 px with the baseline 16 down, the place and pitch of the hints'
+# lines. Its stars its own, as far left as its capitals' first ink
+# (fit_stars.py).
 "$build/convttf" -s 32 -l 9839 -w -A -X 72 -K 0.33 -p 14 -r 1 -Ta-2 \
     -o "$out/21-Inter-Regular.fnt" "$inter/Inter-Regular.ttf" > /dev/null
 "$python" "$here/fit_stars.py" "$out/21-Inter-Regular.fnt"

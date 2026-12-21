@@ -1,39 +1,42 @@
 #!/usr/bin/env python3
-"""The main menu's pane in Classic (7G)'s form in Classic, Modern, Neo and
-Dieter on the iPod photo's 220x176 screen, as make_pane_art.py makes it on the
-320x240 one: the pictures of its Extras, Shuffle Songs and Now Playing rows,
-made here, never edited by hand, and their places, which the skins take too.
+"""The main menu's pane in Classic's form in themes/iClassic-Square, Modern, Neo
+and Dieter on the iPod photo's 220x176 screen, as make_pane_art.py makes it on
+the 320x240 one: the pictures of its Extras, Shuffle Songs and Now Playing
+rows, made here, never edited by hand, and their places, which the skins take
+too.
 
     python3 themes/tools/make_pane_art_220x176.py
 
 Run it after this screen's own pictures are made, which it reads:
 make_classic_220x176.py's backdrops, make_modern_theme.py's Note Pane.bmp and
 make_dieter_theme.py's Cover Foot.bmp; and before make_dark_theme.py, which
-copies Classic's into its dark look, and make_pane_shadow.py. The skins that
-show them are made by make_modern_theme.py, make_neo_theme.py and
-make_dieter_theme.py, which take their places from here; Classic's
-220x176/.rockbox/wps/iClassic-Square.sbs is edited by hand to the same places
-(python3 make_pane_art_220x176.py --places prints them).
+copies themes/iClassic-Square's into its dark look, and make_pane_shadow.py.
+The skins that show them are made by make_modern_theme.py, make_neo_theme.py
+and make_dieter_theme.py, which take their places from here;
+themes/iClassic-Square's 220x176/.rockbox/wps/iClassic-Square.sbs is edited
+by hand to the same places (python3 make_pane_art_220x176.py --places prints
+them).
 
 The pane is 110 px from column 110, as high as the screen: the Video's 160 by
-240 at SCALE, 11/15, as Classic's About pane is (make_classic_220x176.py).
-- Extras: in Classic and Dieter a clock's face in the viewport labelled
-  paneclock, whose hands the firmware draws over it at SCALE
+240 at SCALE, 11/15, as themes/iClassic-Square/220x176's About pane is
+(make_classic_220x176.py).
+- Extras: in themes/iClassic-Square and Dieter a clock's face in the viewport
+  labelled paneclock, whose hands the firmware draws over it at SCALE
   (skin_engine/pane_clock.c: the pivot at the middle of the viewport's pixel
-  PIVOT). Classic's is the Video's Extras.bmp, its map and its metal clock,
-  at SCALE with its pivot there, the face under the numerals made again from
-  its model (classic7g_extras.py clock()) and the numerals drawn at this size
-  in NUMERALS; Dieter's flat face drawn at this size. Modern and Neo: the time
-  in TIME_FONT, the Video's digits at SCALE (make_fonts.sh), the date under
-  it.
-- Shuffle Songs: Classic (7G)'s sign (classic7g_shuffle.py). Classic's and
-  Dieter's at SCALE, as their notes and grilles are, Classic's on a bed of
-  its ground that hides the backdrop's note; Modern's and Neo's the Video's
-  own, as their notes are the Video's.
+  PIVOT). themes/iClassic-Square's is the Video's Extras.bmp, its map and its
+  metal clock, at SCALE with its pivot there, the face under the numerals
+  made again from its model (classic7g_extras.py clock()) and the numerals
+  drawn at this size in NUMERALS; Dieter's flat face drawn at this size.
+  Modern and Neo: the time in TIME_FONT, the Video's digits at SCALE
+  (make_fonts.sh), the date under it.
+- Shuffle Songs: Classic's sign (classic7g_shuffle.py). Dieter's and
+  themes/iClassic-Square's at SCALE, as their notes and grilles are, the
+  latter on a bed of its ground that hides the backdrop's note; Modern's and
+  Neo's the Video's own, as their notes are the Video's.
 - Now Playing: the skin's cover, CARD px across the pane's top, and the
-  song's name, artist and album under it on Classic's three rows
-  (card_rows()) in each theme's fonts; Dieter's with Now Playing's lip at its
-  foot (Pane Cover Foot.bmp).
+  song's name, artist and album under it on themes/iClassic-Square/220x176's
+  three rows (card_rows()) in each theme's fonts; Dieter's with Now Playing's
+  lip at its foot (Pane Cover Foot.bmp).
 
 Needs Pillow and numpy, imported where pictures are drawn: the skins'
 generators import this file for the places alone.
@@ -52,7 +55,6 @@ THEMES = art.THEMES
 # this screen's own fonts, which only its zip takes (tools/buildzip.pl)
 PHOTO_FONTS = os.path.join(THEMES, 'fonts', '220x176', '.rockbox', 'fonts')
 
-# --- the places, which the skins take too ------------------------------------------------
 W, H = 220, 176
 PANE = 110                  # the pane's first column
 PANE_W = W - PANE
@@ -68,7 +70,7 @@ FACE_AT = (PIVOT[0] - FACE // 2, PIVOT[1] - FACE // 2)
 # the numerals of either face at this size: 12-Inter-SemiBold's 7 px digits, the Video's 8 px of Medium a
 # pixel smaller and as legible, its tabular 1 without its foot (numeral()), as Inter's own 1 and stock's;
 # their circles' radii, the Video's at SCALE drawn in a little, as these digits are larger than the
-# Video's at SCALE, so that they stay clear of Classic's ring and of Dieter's ticks
+# Video's at SCALE, so that they stay clear of Classic's ring (classic7g_extras.py) and of Dieter's ticks
 NUMERALS = '12-Inter-SemiBold'
 CLASSIC_NUM_R = 23.5
 DIETER_NUM_R = 22.0
@@ -76,8 +78,8 @@ DIETER_NUM_R = 22.0
 # widest time 86 px; TIME_GAP rows from the digits' foot to the date's capitals, the Video's 12 at SCALE
 TIME_FONT = '38-Inter-Time'
 TIME_GAP = 9
-# Classic: the Video's pane at SCALE, its clock's pivot (240.5, 118.5) on the middle of the screen's pixel
-# CLASSIC_PIVOT, from the pane's middle half a pixel right as on the Video
+# Classic and themes/iClassic-Square: the Video's pane at SCALE, its clock's pivot (240.5, 118.5) on the middle
+# of the screen's pixel CLASSIC_PIVOT, from the pane's middle half a pixel right as on the Video
 CLASSIC_PIVOT = (165, 86)
 # the Video's Extras.bmp's box (make_pane_art.py), its date's viewport and its Shuffle Songs' count's,
 # their font's (24-Inter-Bold, the Video's list font, whose place here 17-Inter-Bold has)
@@ -86,8 +88,8 @@ VIDEO_DATE_Y, VIDEO_COUNT_Y = 202, 187
 CLASSIC_TEXT_X, CLASSIC_TEXT_W = 113, 104
 # Now Playing: the cover's place and size, the pane's whole width at its top
 CARD = (PANE, 0, PANE_W)
-# Classic's three rows under it (the iPod photo's card, owner 2026-11-21): each line's viewport's top and
-# its font, the other themes' lines on the same baselines in their fonts
+# themes/iClassic-Square/220x176's three rows under it: each line's viewport's
+# top and its font, the other themes' lines on the same baselines in their fonts
 CARD_ROWS = ((112, '17-Inter-Bold'), (133, '14-Inter-SemiBold'), (149, '14-Inter-SemiBold'))
 # Dieter's lip under the cover, but its first two columns, the pane's wall's shadow (make_dieter_theme.py)
 DIETER_LIP = (PANE + 2, CARD[1] + CARD[2], PANE_W - 2, 1)
@@ -99,7 +101,8 @@ LIP_FOOT = art.LIP_FOOT
 
 
 def classic_xy(x, y):
-    """a point of the Video's screen in Classic's pane here, in pixels' corners' coordinates"""
+    """a point of the Video's screen in Classic's and themes/iClassic-Square's pane here, in pixels' corners'
+    coordinates"""
     return (CLASSIC_PIVOT[0] + 0.5 + (x - 240.5) * SCALE,
             CLASSIC_PIVOT[1] + 0.5 + (y - 118.5) * SCALE)
 
@@ -140,10 +143,10 @@ def caps_rows(name):
 
 
 def clock_vp(theme, row=None):
-    """the paneclock viewport, (x, y, w, h), its pivot's pixel PIVOT: Classic's the Video's picture's box
-    at SCALE; Dieter's, its pivot on the screen's row row (its dial's), to its face's foot, so that it
-    holds the face and the hands alone and stays off the date's viewport under it: the firmware clears and
-    draws it again as the minute turns (skin_render.c)"""
+    """the paneclock viewport, (x, y, w, h), its pivot's pixel PIVOT: Classic's and themes/iClassic-Square's
+    the Video's picture's box at SCALE; Dieter's, its pivot on the screen's row row (its dial's), to its
+    face's foot, so that it holds the face and the hands alone and stays off the date's viewport under it:
+    the firmware clears and draws it again as the minute turns (skin_render.c)"""
     if theme == 'classic':
         y0 = int(round(classic_xy(0, VIDEO_EXTRAS[1])[1]))
         y1 = int(round(classic_xy(0, VIDEO_EXTRAS[3])[1]))
@@ -153,8 +156,8 @@ def clock_vp(theme, row=None):
 
 
 def classic_text_vp(video_y):
-    """Classic's line in its list font whose capitals stand where the Video's at video_y (24-Inter-Bold)
-    have theirs, at SCALE: (x, y, w, h)"""
+    """a line of themes/iClassic-Square/220x176's in its list font whose capitals stand where the Video's at
+    video_y (24-Inter-Bold) have theirs, at SCALE: (x, y, w, h)"""
     top = classic_xy(0, video_y + art.font('24-Inter-Bold').rows('H')[0])[1]
     return (CLASSIC_TEXT_X, int(round(top)) - font('17-Inter-Bold').rows('H')[0], CLASSIC_TEXT_W, 20)
 
@@ -205,7 +208,8 @@ def sign_size(theme):
 def sign_vp(theme, row=None):
     """the shuffle sign's viewport, (x, y, w, h): its look's middle (classic7g_shuffle.py
     optical_middle()) on the pane's (MIDDLE2), its middle on the screen's row row (Modern's and Neo's
-    Settings ring's, Dieter's dial's); Classic's the Video's at SCALE, on its bed (classic_bed())"""
+    Settings ring's, Dieter's dial's); themes/iClassic-Square's the Video's at SCALE, on its bed
+    (classic_bed())"""
     import classic7g_shuffle as SH
     if theme == 'classic':
         x0, y0 = classic_xy(SH.BOX[0], SH.BOX[1])
@@ -219,8 +223,8 @@ def sign_vp(theme, row=None):
 
 
 def card_rows(fonts):
-    """the card's three lines, Classic's (CARD_ROWS) in the theme's fonts (fonts[i] a font's name, without
-    .fnt), each on Classic's line's baseline: [(x, y, w, h)]"""
+    """the card's three lines on CARD_ROWS (themes/iClassic-Square/220x176's) in the theme's fonts (fonts[i] a
+    font's name, without .fnt), each on its row's line's baseline: [(x, y, w, h)]"""
     out = []
     for (y, classic), name in zip(CARD_ROWS, fonts):
         out.append((CLASSIC_TEXT_X, y + font_head(classic)[1] - font_head(name)[1], CLASSIC_TEXT_W,
@@ -233,7 +237,6 @@ def folder(theme, dark):
     return os.path.join(THEMES, name, '220x176', '.rockbox', 'wps', name + ('-Dark' if dark else ''))
 
 
-# --- drawing ------------------------------------------------------------------------------
 def area_weights(n_out, n_in, start, step):
     """(n_out, n_in): each output pixel the average of the input's it covers, the output's first pixel
     from start of the input's, each step of them"""
@@ -265,9 +268,9 @@ def write_patch(path, rgb, x0, y0):
 
 
 def classic_extras(out):
-    """Classic's map and clock at SCALE over the About Backdrop's ground: the Video's picture, less the
-    Video's ground, the numerals left out (the face's model under them), area-averaged to this screen and
-    laid on this one's ground; the numerals drawn again"""
+    """themes/iClassic-Square/220x176's map and clock at SCALE over its About Backdrop's ground: the Video's
+    picture, less the Video's ground, the numerals left out (the face's model under them), area-averaged to
+    this screen and laid on this one's ground; the numerals drawn again"""
     import numpy as np
     import classic7g_extras as EX
     vx0, vy0, vx1, vy1 = VIDEO_EXTRAS
@@ -470,7 +473,7 @@ def dieter(dark):
 
 
 def places():
-    """Classic's places, for its skin, edited by hand"""
+    """themes/iClassic-Square/220x176's places, for its skin, edited by hand"""
     print('paneclock', clock_vp('classic'))
     print('date', classic_date_vp())
     print('shuficon', sign_vp('classic'), 'bed', classic_bed(folder('classic', False))[:4])

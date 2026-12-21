@@ -20,8 +20,7 @@ TC's or JP's where SC hasn't one; those Noto Sans JP or TC draws otherwise in
 any size, by a pixel, are placed from U+10000, JP's and then TC's, each in the
 order of its codes, and the C header, which firmware/font.c includes, says
 which those are. By pixels rather than by outlines: of the same outlines, the
-weights of the variable fonts give others to some, kana among them, as a
-Japanese title had them before.
+weights of the variable fonts give others to some, kana among them.
 What the Inter font has of the alphabets other than Latin, Greek and Cyrillic
 gives way to their own fonts, as the firmware had them, and a code no font has
 is of no width, which the firmware draws from Unifont.

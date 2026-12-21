@@ -33,7 +33,6 @@ import os
 import struct
 import sys
 
-# ID3v2
 
 def syncsafe(n):
     return bytes([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f])
@@ -159,8 +158,6 @@ def tagged_m4a(data, cpil, extra=()):
     assert len(out) == len(data)
     return bytes(out)
 
-
-# Vorbis comments: FLAC's block, and Ogg's packet
 
 def comments(vendor, items):
     out = struct.pack('<I', len(vendor)) + vendor + struct.pack('<I', len(items))
@@ -299,8 +296,7 @@ def tagged_ogg(data, value, extra=()):
     return b''.join(out)
 
 
-# APEv2, at the end
-
+# APEv2, at the end of the file
 def ape_tag(items):
     body = b''
     for key, value in items:

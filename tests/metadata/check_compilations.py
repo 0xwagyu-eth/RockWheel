@@ -20,7 +20,7 @@
 through warble, which prints it: each file of make_compilations.py's, its
 mark as expected.txt has it, and its title still read where it has one;
 then the pairs of pairs.txt, a file with the mark and without, whose other
-tags and picture must read alike, as before the mark was read.
+tags and picture must read alike: reading the mark changes nothing else.
 
     check_compilations.py <warble> <dir>
 

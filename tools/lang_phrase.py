@@ -27,9 +27,8 @@ language's short form and voice as <file>.short and <file>.voice; # comments.
 
 --fit VALUES (ids such as LANG_ON,LANG_OFF, or literal values): the setting's
 name (--name, or the batch's one phrase that isn't a value, or those with short
-forms) measured beside each value in each language, as
-~/ipod-data/archive/work/settings-1.3/value_fit.py does (24-Inter-Bold of
-themes/fonts, a row's room --room, 275 px in Settings).
+forms) measured beside each value in each language, in 24-Inter-Bold of
+themes/fonts, against a row's room (--room, 275 px in Settings).
 Where a value would hide, the short form is written; with no short form that
 fits, nothing is written. Without BATCH, it only reports.
 
@@ -52,9 +51,9 @@ SKIP = 'walon'
 # Hindi and Thai aren't offered in the language list: older fork phrases may
 # be missing there (English is shown), as tools/check_langs.py allows
 NOT_OFFERED = ('hindi', 'thai')
-# every row of Settings had 286 px for its name and value in 1.3's English
-# run (value_fit.py's VALSLACK log: slack + name + value, 55 rows); 275 in a
-# list longer than the screen, beside the scrollbar's 11
+# every row of Settings has 286 px for its name and value, measured over its
+# 55 rows in 1.3's English (slack + name + value); 275 in a list longer than
+# the screen, beside the scrollbar's 11
 SETTINGS_ROOM = 275
 FMT = re.compile(r'%[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z|j|t)?[diouxXcspfeEgG%]')
 SECTION = re.compile(r'^<(/?)(source|dest|voice)>$')
@@ -152,8 +151,6 @@ def block(pid, desc, user, source, dest, voice):
             '  <dest>', '    *: ' + dest, '  </dest>',
             '  <voice>', '    *: ' + voice, '  </voice>', '</phrase>']
 
-
-# the batch
 
 FIELDS = ('id', 'desc', 'user', 'english', 'voice', 'after')
 
@@ -389,10 +386,8 @@ def change(f, p, en):
     return what
 
 
-# the fit beside a setting's value
-
 class Measure:
-    """value_fit.py's measure: 24-Inter-Bold, through tools/check_hints.py"""
+    """a Settings row's measure: 24-Inter-Bold, through tools/check_hints.py"""
 
     def __init__(self):
         spec = importlib.util.spec_from_file_location(
@@ -462,8 +457,6 @@ def fit(files, en, names, values, room, shorts, errors, report_only):
         print('  %d languages take the short form%s' % (len(used), (': ' + ', '.join(used)) if used else ''))
     return hidden
 
-
-# --check
 
 def git(*args):
     r = subprocess.run(['git', '-C', ROOT] + list(args), capture_output=True, text=True)

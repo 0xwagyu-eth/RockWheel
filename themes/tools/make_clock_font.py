@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make Classic (7G)'s idle clock's font, the digits and the colon of the
+"""Make Classic's idle clock's font, the digits and the colon of the
 time that shows in Now Playing a minute after the light goes out:
 
     themes/tools/make_clock_font.py <n019044l.pfb>
@@ -17,7 +17,7 @@ is centred, so only these widths matter.
 Writes <height>-Nimbus-Clock.fnt into themes/fonts/.rockbox/fonts, through
 tools/convttf.c, as make_radio_fonts.sh does: needs a C compiler, FreeType
 (on macOS: brew install freetype) and fontTools (pip install fonttools;
-PYTHON names a python3 with it). Classic (7G)'s skin loads it with Now
+PYTHON names a python3 with it). Classic's skin loads it with Now
 Playing's other fonts, as the theme loads.
 """
 import hashlib

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # The trace of check-lines' runs with a failed read or write, as the tree's
-# readers make it since a failed read stops them (fix-read): held by
-# fault-baseline.txt, a sha256 for each playlist's part of the trace.
+# readers make it (a failed read stops them): held by fault-baseline.txt, a
+# sha256 for each playlist's part of the trace.
 #
 #   python3 -I tests/lines/baseline.py --check <trace> <baseline>
 #   python3 -I tests/lines/baseline.py --write <trace> <baseline>
 #
 # --write is for a change of what a failure does that is meant: it takes the
-# trace as it is now for the new baseline.
+# trace given as the new baseline.
 
 import hashlib, sys
 

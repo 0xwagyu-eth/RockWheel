@@ -6,9 +6,9 @@ would, without trusting the file system that wrote it.
     python3 -I fatimg.py check <img>
     python3 -I fatimg.py damage <img> <kind> <file> <other file>
 
-The geometry is the owner's iPod's: 512-byte sectors, 32 KB clusters. The
-free clusters are filled with STALE, so a directory cluster read before it
-was ever written shows as such rather than as an empty folder.
+The geometry is that of a real iPod's disk: 512-byte sectors, 32 KB
+clusters. The free clusters are filled with STALE, so a directory cluster
+read before it was ever written shows as such rather than as an empty folder.
 
 Findings, by kind:
   free      an entry or a chain reaches a cluster the FAT calls free: the next

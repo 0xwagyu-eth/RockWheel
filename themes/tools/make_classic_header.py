@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""iClassic Square's status line as a stock 5G's on the iPod Video: 24 px, its
-gradient over rows 0 to 22 and its dark line on row 23; the lists from row 24
-as before, so the 5 px of white between them is gone, and Now Playing's and
-the radio's the same.
+"""themes/iClassic-Square's status line as a stock 5G's on the iPod Video:
+24 px, its gradient over rows 0 to 22 and its dark line on row 23, right over
+the lists at row 24 with no white between them; Now Playing's and the radio's
+the same.
 
     python3 themes/tools/make_classic_header.py
 
@@ -36,7 +36,7 @@ shapes (PLAY_SHAPES) in the colours of the gloss inside them, so that their
 edges are smooth as the moon's (make_night_icon.py, which puts it on the bars
 the same way). The dark look's inks are make_dark_theme.py's header_pixel(),
 the battery's its battery_pixel() by the pixel's place, a dark body, on the
-dark look's bar: an edge carried the light bar's colour before, which showed
+dark look's bar, so that no edge carries the light bar's colour, which would show
 as a light fringe round the play glyph on the dark bar.
 """
 import os

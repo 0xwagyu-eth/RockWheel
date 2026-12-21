@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Makes the parts of iClassic Square's Now Playing that place the track's
-# details, between the lines that name this script in
+# Makes the parts of themes/iClassic-Square's Now Playing that place the
+# track's details, between the lines that name this script in
 # themes/iClassic-Square/.rockbox/wps/iClassic-Square.wps; the rest of that
 # skin is edited by hand. Then make_dark_theme.py makes the dark one, and
 # make_rtl_stars.py the stars' mirrors for right to left:
@@ -98,8 +98,8 @@ PHOTO = dict(
     WPS=os.path.join(HERE, "..", "iClassic-Square", "220x176", ".rockbox", "wps",
                      "iClassic-Square.wps"),
     COVER_Y=31, COVER=96,
-    # at the lists' edge of 4 px, the cover too (the screen is small, the
-    # margins took the text's room)
+    # at the lists' edge of 4 px, the cover too (the screen is too small for
+    # the margins)
     COL=106, COL_W=110,
     LINES=dict(VIDEO["LINES"], **{
         "title": (1, 17) + VIDEO["LINES"]["title"][2:],
@@ -213,7 +213,7 @@ def viewports():
                 continue
             font, _, colour, text = LINES[what]
             # an episode's and a book's place, in the smaller font, its figures
-            # a column left, as in 1.4; a song's at the album's column
+            # a column left; a song's at the album's column
             x, w = (COL - 1, COL_W + 1) if what == "count" else (COL, COL_W)
             out += ["%%Vl(%s,%d,%d,%d,%d,%d)%s" % (label, x, y, w, rows, font,
                                                    "%%Vf(%s)" % colour if colour else ""),

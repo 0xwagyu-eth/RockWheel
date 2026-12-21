@@ -88,9 +88,9 @@
 #endif
 #define CLASSIC_LEFT_GAP  8   /* from the left speaker to the bar */
 #define CLASSIC_RIGHT_GAP 4   /* from the bar to the right speaker */
-/* a bar's body: a taller one has its reflection under it, as iClassic
-   Square's PB.bmp (rows 14-22), which the triangle stands on and the theme's
-   bar leaves out (theme_bar_rows()) */
+/* a bar's body: a taller one has its reflection under it, as Classic's
+   Bar Fill.bmp (rows 15-24, classic7g_art.py), which the triangle stands on
+   and the theme's bar leaves out (theme_bar_rows()) */
 #define BODY_ROWS     14
 #define MAX_LINES     6
 

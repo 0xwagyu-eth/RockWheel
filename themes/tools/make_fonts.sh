@@ -6,11 +6,11 @@
 #
 # Needs a C compiler and FreeType (on macOS: brew install freetype) to build
 # Rockbox's tools/convttf, and fontTools (pip install fonttools; PYTHON names
-# a python3 with it) for Classic's digits and the font of Quick Scroll. The
-# fonts are anti-aliased and named after their line height, like the fonts
-# they replace. Run make_script_fonts.sh after it, which gives all but the 12,
-# 29 and 53 px ones, the radio's and Large Lyrics' the other alphabets, and
-# font_coverage.py to see what each file has. Large Lyrics' two,
+# a python3 with it) for the Classic family's digits and the font of Quick
+# Scroll. The fonts are anti-aliased and named after their line height, like
+# the fonts they replace. Run make_script_fonts.sh after it, which gives all
+# but the 12, 29 and 53 px ones, the radio's and Large Lyrics' the other
+# alphabets, and font_coverage.py to see what each file has. Large Lyrics' two,
 # 37-Inter-Bold-Lyrics.fnt and the photo's 28 px one, keep Inter's own
 # letters alone: a song with a letter of another alphabet keeps the theme's
 # lyrics.
@@ -34,12 +34,13 @@ cc -std=c99 -O2 "$root/tools/convttf.c" $ft -lm -o "$build/convttf"
 
 mkdir -p "$out"
 
-# Classic's digits all as wide, as on a stock iPod, so that numbered lists
-# line up and times don't jitter: Inter's tabular figures, which its feature
-# tnum gives (tabular_digits.py), each where Inter draws it in their common
-# width (-w). Its own digits are proportional: made as wide as the widest of
-# them (-W), each centred in that cell by its image, the narrower ones had
-# more room around them than the rest, and 13928 read as "139 28".
+# The Classic family's digits all as wide, as on a stock iPod, so that
+# numbered lists line up and times don't jitter: Inter's tabular figures,
+# which its feature tnum gives (tabular_digits.py), each where Inter draws it
+# in their common width (-w). Its own digits are proportional: made as wide
+# as the widest of them (-W), each centred in that cell by its image, the
+# narrower ones have more room around them than the rest, and 13928 reads as
+# "139 28".
 tabular="$build/tabular"
 mkdir -p "$tabular"
 for file in Inter-Bold.ttf Inter-SemiBold.ttf Inter-Medium.ttf; do
@@ -50,8 +51,8 @@ done
 # Latin with its extensions, Greek, Cyrillic, punctuation and symbols up to
 # U+266F, which takes in the stars of Finder's rating playlists and notes;
 # the digits as wide as the TTF of $src makes them (-w). The letters spaced as
-# Inter spaces them (-A): as wide as their images only, as before 1.3, those
-# with straight sides touched, the i and P of iPod run into one. The stars
+# Inter spaces them (-A); without it each is only as wide as its image, those
+# with straight sides touch and the i and P of iPod run into one. The stars
 # then as far left as the letters' first ink (fit_stars.py).
 font() {
     name=$1 file=$2 size=$3
@@ -69,18 +70,19 @@ font 24-Inter-Bold.fnt     Inter-Bold.ttf     18 -r 3 -Ta-2
 font 18-Inter-SemiBold.fnt Inter-SemiBold.ttf 17    # the hint band under settings
 font 17-Inter-SemiBold.fnt Inter-SemiBold.ttf 15    # lists' years and track numbers
 font 17-Inter-Medium.fnt   Inter-Medium.ttf   15    # lists' durations
-font 18-Inter-Bold.fnt     Inter-Bold.ttf     17    # iClassic lyrics
-font 17-Inter-Bold.fnt     Inter-Bold.ttf     15    # iClassic track info, album header
+font 18-Inter-Bold.fnt     Inter-Bold.ttf     17    # Classic's lyrics, Classic (5G)'s radio clock
+font 17-Inter-Bold.fnt     Inter-Bold.ttf     15    # Classic's titles, track info, album header
 font 14-Inter-SemiBold.fnt Inter-SemiBold.ttf 13    # small text, lyrics
-font 14-Inter-Bold.fnt     Inter-Bold.ttf     13    # iClassic screen titles
-font 12-Inter-SemiBold.fnt Inter-SemiBold.ttf 11    # iClassic bitrate
+font 14-Inter-Bold.fnt     Inter-Bold.ttf     13    # Classic's titles on the iPod photo
+font 12-Inter-SemiBold.fnt Inter-SemiBold.ttf 11    # Classic's bitrate, Classic (5G)'s radio dial
 
-# Neo's and Modern's, by the em of their mockups: -X 72 makes -p the em in
+# Neo's and Modern's, by their em: -X 72 makes -p the em in
 # pixels (convttf's own 60 makes it 5/6 of -p, as above).
 # Named after the line height convttf gives them, as the rest.
-# Their digits are Inter's own, each as wide as it is: all as wide, a 1
-# stood apart in its cell and 13188 read as "1 31 88". Times and counts are
-# set from a side, so they stay in place; a file Classic names too is above.
+# Their digits are Inter's own, each as wide as it is: made all as wide, a 1
+# would stand apart in its cell and 13188 read as "1 31 88". Times and counts are
+# set from a side, so they stay in place; a file the Classic family names
+# too is above.
 # The small ones a third of a pixel apart more on average (-k 0.33): each
 # letter its advance unhinted plus that, rounded. The hinted one, in whole
 # pixels, takes Inter's small side bearings away in places at 11-13 px,
@@ -88,8 +90,8 @@ font 12-Inter-SemiBold.fnt Inter-SemiBold.ttf 11    # iClassic bitrate
 src=$ttf
 small="-k 0.33"
 # The rows' digits only spaced so (-K 0.33), their letters as they are. Hinted,
-# a 1, a 2 and a 5 had no blank column on their right, which most other digits
-# have, and the gaps between digits came out uneven: 2017 read as "20 17".
+# a 1, a 2 and a 5 have no blank column on their right, which most other digits
+# have, and the gaps between digits come out uneven: 2017 reads as "20 17".
 font 19-Inter-SemiBold.fnt Inter-SemiBold.ttf 15 -X 72 -K 0.33  # rows
 # 13 px, not the 17-Inter-Medium above, which is 12.5
 font 17-Inter-Medium-13.fnt Inter-Medium.ttf  13 -X 72 $small  # hints, Neo's texts
@@ -102,7 +104,7 @@ unset small
 # capitals 32 px tall: Inter Bold cut to what it shows first, the capitals of
 # Latin, Greek and Cyrillic, the digits of years and "#", as convttf would make
 # every glyph of the range in that size; the point, for the radio's
-# frequency beside Classic's main menu; the comma and the no-break space
+# frequency beside the main menu; the comma and the no-break space
 # that group a count's digits, with the point, as Listening History's minutes
 # are (history_screen.c); and the colon of the time beside Modern's and Neo's
 # main menu (Extras), Inter's raised one between digits (--case-colon). The

@@ -114,7 +114,7 @@
 
 #if defined(UI_CLASSIC_7G) && defined(UI_CLASSIC_5G_POWER) \
     && defined(USB_IPOD_IDENTITY)
-/* Classic (7G)'s grid as stock 2.0.5's, in either look, with its own title
+/* Classic's grid as stock 2.0.5's, in either look, with its own title
    bar (classic7g_photos_bar()) */
 #define STOCK_GRID
 #include "gui/classic5g_power.h"
@@ -178,7 +178,7 @@ static struct viewport grid_area;
 static int info_y, info_h;
 static int info_font = FONT_UI;
 #endif
-/* the grid's colours, the theme's; or stock's in Classic (7G), whose bar
+/* the grid's colours, the theme's; or stock's in Classic, whose bar
    the grid draws itself; and whether the theme's bar may be over it */
 static struct {
     unsigned ground, text, frame, empty;
@@ -803,7 +803,7 @@ static void draw_info(const struct album *album, int selected)
         date_w = 0;
     const bool rtl = rb->lang_is_rtl();
     /* the texts' cells in the middle of the row, their band alone drawn
-       again: over Classic (7G)'s the bar's shadow is the row's top */
+       again: over Classic's the bar's shadow is the row's top */
     const int y = (vp.height - h) / 2;
     struct viewport *last = rb->lcd_set_viewport(&vp);
     rb->lcd_set_drawmode(DRMODE_SOLID);
@@ -823,7 +823,7 @@ static void draw_info(const struct album *album, int selected)
 #endif
 
 #ifdef STOCK_GRID
-/* Classic (7G)'s bar with the album's name and its shadow, as stock's */
+/* Classic's bar with the album's name and its shadow, as stock's */
 static void draw_stock_bar(const struct album *album)
 {
     rb->lcd_set_viewport(NULL);
@@ -1139,7 +1139,7 @@ static int view_photos(const struct album *album, int index, bool slideshow)
     return result;
 }
 
-/* the grid's colours by the theme, in its look; Classic (7G)'s stock 2.0.5's
+/* the grid's colours by the theme, in its look; Classic's stock 2.0.5's
    in either. Modern and Neo show it without their bar on every iPod alike:
    on the Video's screen theirs leave it too little room */
 static void grid_look(void)
@@ -1167,7 +1167,7 @@ static void grid_look(void)
 /* The grid's place: under the theme's bar, the album's name its title, at the
    screen's whole width as a list of songs takes it. A theme whose lists leave
    no room, or that shows it without its bar (grid_look()), gives it the
-   screen, the cells in its middle; Classic (7G) gives it the screen for
+   screen, the cells in its middle; Classic gives it the screen for
    stock's bar, which the grid draws. */
 static bool place_grid(const struct album *album, bool *was_wide)
 {

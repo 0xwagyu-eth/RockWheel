@@ -895,20 +895,18 @@ sub buildzip {
     # for the iPod photo's 220x176 each theme's skins of that screen
     # (themes/<theme>/220x176/.rockbox, its own fonts' themes/fonts/220x176
     # too), and only the fonts those and apps/gui/ui_theme.c take there, of
-    # the themes' fonts. Not iClassic Square's, which Classic had before it
-    # took Classic (7G)'s look: themes/iClassic-Square stays, as the source
-    # the other themes' tools read (themes/README.md). Of it only its About
-    # Backdrop, .rockbox/wps/iClassic-Square/About Backdrop.bmp, RockWheel's
-    # marker before rockbox-info.txt said "Distribution: RockWheel"
-    # (tools/mkinfo.pl): the RockWheel app 1.1.0 and the install.sh and
-    # install.ps1 of 2.2.1 and before tell RockWheel from another Rockbox by
-    # that file alone, the later ones by either. Without it those offer a
-    # first install, and the next one moves .rockbox aside as
-    # .rockbox-old-<date>, settings and database with it. It is packaged as
-    # 2.2.1 packaged it, dithered as the backdrop its skins named, so an
-    # update writes the same bytes; no theme names iClassic Square's skins
-    # (apps/gui/ui_theme.c). tools/check_rockwheel_zip.pl fails make zip on
-    # a zip without it
+    # the themes' fonts. Not themes/iClassic-Square: it is the source the
+    # other themes' tools read (themes/README.md). Of it only its
+    # About Backdrop, .rockbox/wps/iClassic-Square/About Backdrop.bmp, the
+    # marker by which the RockWheel app 1.1.0 and the install.sh and
+    # install.ps1 of 2.2.1 and before tell RockWheel from another Rockbox; the
+    # later ones also take "Distribution: RockWheel" in rockbox-info.txt
+    # (tools/mkinfo.pl). Without it those offer a first install, and the next
+    # one moves .rockbox aside as .rockbox-old-<date>, settings and database
+    # with it. It is dithered as a backdrop, as 2.2.1 packaged it, so an
+    # update writes the same bytes; no theme names themes/iClassic-Square's
+    # skins (apps/gui/ui_theme.c). tools/check_rockwheel_zip.pl fails make zip
+    # on a zip without it
     my @themedirs;
     my %fonts_taken;
     my $installed = sub { grep { !m{/themes/iClassic-Square/} } @_ };

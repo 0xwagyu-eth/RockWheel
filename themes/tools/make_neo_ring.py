@@ -8,9 +8,9 @@
 # A quarter of the ring, the others being its mirror images: for each pixel how
 # much of it the ring covers, in sixteenths, and where it is on the quarter's
 # turn from 12 to 3 o'clock, in 64ths. On the Video the ring is 80 px, its
-# middle 36 px from its centre and 6 px thick, as the mockup's; in the iPod
-# photo's pane of 110 px it is 64 px, its middle 29 px from its centre and
-# 5 px thick, as much of the pane as the Video's is of its 160.
+# middle 36 px from its centre and 6 px thick; in the iPod photo's pane of
+# 110 px it is 64 px, its middle 29 px from its centre and 5 px thick, as
+# much of the pane as the Video's is of its 160.
 
 import math
 import os

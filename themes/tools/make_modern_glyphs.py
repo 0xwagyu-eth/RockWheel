@@ -53,7 +53,7 @@ SKIN = {"Battery": None, "Playing Status": "ACCENT", "Hold": "ACCENT",
         "Repeat": "ACCENTTEXT", "Shuffle": "ACCENTTEXT", "Knob": "ACCENT",
         "Volume Left": "SMALL", "Note Playing": None, "Note Large": None}
 # Shuffle's first frame ('songs') instead of the export's, whose one diagonal
-# came out as two stubs: two curves crossing, one under the other with a gap,
+# comes out as two stubs: two curves crossing, one under the other with a gap,
 # drawn 16 times as large and box-filtered down; the strokes in and out and the
 # heads crisp, as Repeat's. Alpha, rows of 17. The second frame is the export's.
 SHUFFLE_SONGS = (
@@ -86,7 +86,7 @@ BARS = {"Bar": (296, 11, 9), "Thick Bar": (296, 9, 9)}
 # Playing's margin to margin of 7 px, the lists' edge, as the Video's of 12
 # (make_modern_theme.py)
 BAR_WIDTHS = {"": 296, "220x176": 206}
-# the main menu's pane's that the iPod photo's screen has none of: none now,
+# the main menu's pane's that the iPod photo's screen has none of: none, as
 # its pane has the Video's pictures at their own sizes
 PANE = ()
 # the knob at rest, a dot as thick as the bar at the fill's end: a slider of
@@ -105,7 +105,7 @@ LOOKS = {  # as apps/gui/ui_theme.c and make_modern_theme.py have them
 
 def history_mark():
     """Listening History's Music mark, after Audiobooks': the export has none,
-    so it is drawn here, provisional until the owner draws one (2026-12-06).
+    so it is drawn here.
     History's usual sign in the set's 1 px strokes on 14 by 14: a clock face
     as Recently Added's, open at the lower left, its left end an arrow
     pointing down (time turned back), its hands up and down to the right"""
