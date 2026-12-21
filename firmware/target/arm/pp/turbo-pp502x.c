@@ -21,8 +21,8 @@
  * CPUFREQ_MAX's does, but its lock is bounded (TURBO_LOCK_*). A lock that
  * doesn't come leaves the clock at 80 MHz, or at 24 without the PLL if 80
  * doesn't lock either, and system.c then panics, the fault marked
- * (turbo_pll_fault()). 100 MHz ran Debug > Turbo stress 30 minutes without
- * an error on a Video; 116 MHz was the first to fail. */
+ * (turbo_pll_fault()). 100 MHz ran a stress test of both cores 30 minutes
+ * without an error on a Video; 116 MHz was the first to fail. */
 
 #include "turbo.h"
 #include "panic.h"
@@ -204,10 +204,9 @@ bool turbo_fault(unsigned int fault)
     if (!raised)
         return true; /* at 80 MHz or less: the clock and the PLL as they are */
 
-    /* As Debug > Turbo stress's drop (stage A): the clock at 24 MHz without
-       the PLL, as set_cpu_frequency()'s default branch, with no lock to
-       wait for. The other core stays asleep: it isn't woken at the end
-       either. */
+    /* The clock to 24 MHz without the PLL, as set_cpu_frequency()'s
+       default branch, with no lock to wait for. The other core stays
+       asleep: it isn't woken at the end either. */
     cpu_frequency = CPUFREQ_DEFAULT;
     PLL_CONTROL  |=  0x08000000;
     scale_suspend_core(true);    /* the other core asleep, this paused */

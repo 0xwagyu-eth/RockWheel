@@ -116,11 +116,12 @@ static const struct oc_kind oc_at_boot =
 
 #define OC_BEFORE(a, b) ((long)((a) - (b)) < 0)
 
-/* The check is Debug > Turbo stress's stage A at its one clock, 100 MHz,
-   which ran 30 minutes clean on an iPod Video. A first slice, the COP idle,
-   times a loop in IRAM at 80 and 100 MHz and takes the IRAM image's CRC at
-   both (CHECK); then slices take the CRC of 256 KB of the firmware's code,
-   the COP still idle (CODE); then the load runs on both cores (LOAD). */
+/* The check is the load of the stress test by which 100 MHz was chosen; at
+   that one clock it ran 30 minutes clean on an iPod Video. A first slice,
+   the COP idle, times a loop in IRAM at 80 and 100 MHz and takes the IRAM
+   image's CRC at both (CHECK); then slices take the CRC of 256 KB of the
+   firmware's code, the COP still idle (CODE); then the load runs on both
+   cores (LOAD). */
 enum { OC_PH_CHECK, OC_PH_CODE, OC_PH_LOAD };
 
 static struct
