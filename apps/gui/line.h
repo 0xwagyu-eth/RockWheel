@@ -231,9 +231,9 @@ int line_mark_column(struct screen *display, int mark);
    The column's width, and in *digit the widest digit's: measured once for a
    list, in the font it's drawn in. Its top, shift pixels below the name's:
    its digits in the middle of the name's capitals, which are taller, rather
-   than on their baseline, where they looked low (line_lead_shift(), on the
+   than on their baseline, where they look low (line_lead_shift(), on the
    baseline with a font without grey levels). Drawn at x of a line put at y,
-   after it, in a column of these. */
+   after it, in a column of these */
 int line_lead_width(struct screen *display, int font, int digits, int *digit);
 int line_lead_shift(int name_font, int font);
 /* The column of a line's value (line_desc.value) as wide as text would be in
@@ -262,8 +262,8 @@ struct line_bar {
 };
 void line_set_bar(const struct line_bar *bar);
 /* The first column, of the screen, of a list's scrollbar beside its rows at
-   their right end, as Classic's: the rows put after it keep an explicit
-   badge as clear of it as of a scrollbar line's thumb. -1 for none */
+   their right end: the rows put after it keep an explicit badge as clear of
+   it as of a scrollbar line's thumb. -1 for none */
 void line_set_bar_edge(int x);
 /* the bar's rows from y, of the screen, in the viewport set */
 void line_draw_bar(struct screen *display, const struct line_bar *bar,
@@ -277,14 +277,14 @@ const char *line_fit(const char *text, int font, int width, char *buf,
                      size_t size);
 /* The second line of a row of two, as an album's year and artist under its
    name: in font, in value_colour (a value's grey, LIST_VALUE_COLOUR, or a
-   setting's, menu_value_colour()), as the selection's text on
-   it, from x of the part put at y, its cell top_dy pixels below the part's top
-   (above it for a negative one, in the name's part, whose scrolling draws
-   those rows again), and cut short with "…" before the speaker and the
-   chevron. Its start up to a SUBLINE_ACCENT_END, which isn't drawn, is in
-   the speaker's blue instead, as a show's new episodes: who makes a line of
-   a tag's text takes the mark out of it. The part's background is drawn
-   already, by a put_line() of no text */
+   setting's, menu_value_colour()), as the selection's text on it, from x of
+   the part put at y, its cell top_dy pixels below the part's top (above it
+   for a negative one, in the name's part, whose scrolling draws those rows
+   again), and cut short with "…" before the speaker and the chevron. Its
+   start up to a SUBLINE_ACCENT_END, which isn't drawn, is in the speaker's
+   blue instead, as a show's new episodes: who makes a line of a tag's text
+   takes the mark out of it. The part's background is drawn already, by a
+   put_line() of no text */
 #define SUBLINE_ACCENT_END '\x1f'
 void line_draw_subline(struct screen *display, int font, int x, int y,
                        int top_dy, const struct line_desc *line,
@@ -327,7 +327,7 @@ void line_round_corners(struct screen *display, int x, int y, int w, int h, int 
 void line_round_top_corners(struct screen *display, int x, int y, int w, int r);
 /* the theme's speaker of the song playing, its top left at x, y, in the
    foreground over what is there: for a screen of its own (smart_mix.c's
-   Classic (7G) page) */
+   Classic page) */
 void line_draw_speaker_at(int x, int y);
 /* The speaker after a text (line_desc.speaker): the room it takes after the
    text in vp's font on the main screen, its gap before it too, 0 where none

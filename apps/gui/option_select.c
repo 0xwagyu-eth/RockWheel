@@ -126,8 +126,8 @@ const char *option_get_valuestring(const struct settings_list *setting,
     }
     else if (HASFLAG(setting, F_CHOICE_SETTING))
     {
-        /* one of its values: a choice made shorter left a bookmark's or an old
-           setting's beyond them, read past the end of its names */
+        /* one of its values: a choice made shorter may leave a bookmark's or
+           an old setting's beyond them, which would read past its names */
         if ((int)temp_var < 0 || (int)temp_var >= setting->choice_setting->count)
             temp_var = 0;
         if (HASFLAG(setting, F_CHOICETALKS))
@@ -537,8 +537,9 @@ static const unsigned char swatch_fill[(SWATCH - 2 * SWATCH_RING) * (SWATCH - 2 
     0xff, 0xef, 0x38, 0x00, 0x83, 0xfe, 0xff,
 };
 
-/* the colours of the list shown: Neo's (ui_theme_colour_swatch()),
-   Classic's (ui_theme_accent_swatch()) or Dieter's (ui_theme_signal_swatch()) */
+/* the colours of the list shown: Neo's (ui_theme_colour_swatch()), the
+   Classic family's (ui_theme_accent_swatch()) or Dieter's
+   (ui_theme_signal_swatch()) */
 static unsigned (*colour_swatch)(int colour, int quarter);
 
 static void colour_row_draw(struct list_putlineinfo_t *info)
@@ -721,8 +722,8 @@ bool option_screen(const struct settings_list *setting,
             }
             done = true;
         }
-        /* held, it's a Select too, rather than a reset to the default that looked
-           like one */
+        /* held, it's a Select too, rather than a reset to the default that
+           would look like one */
         else if (action == ACTION_STD_OK || action == ACTION_STD_CONTEXT)
         {
             /* setting accepted, store now if it used a temp var */

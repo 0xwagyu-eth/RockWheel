@@ -427,9 +427,9 @@ static void put_text(struct screen *display,
 
     display->set_drawmode(drmode);
 
-    /* The text short of a speaker or a chevron at the right end, on their strip
-       of background: as wide as the line, a title that ended under them didn't
-       scroll and lost its end, and one that did never showed it */
+    /* The text short of a speaker or a chevron at the right end, on their
+       strip of background: as wide as the line, a title ending under them
+       would not scroll and lose its end, or scroll and never show it */
     struct viewport *vp = *display->current_viewport;
     const int vp_x = vp->x, vp_width = vp->width;
     /* and short of what the list draws at the row's end (end_width): right
@@ -443,17 +443,12 @@ static void put_text(struct screen *display,
     const int left_cut = rtl ? end : 0;
     vp->x += left_cut;
     vp->width -= left_cut;
-    /* The explicit badge after the text, a gap after its ink, clear of the
-       list's scrollbar (a line drawn over the rows' end or a box beside
-       them, BADGE_BAR_CLEAR) and, in a list's row, of the screen's edge. A
-       text that doesn't fit with it has the room left of it: cut short, it
-       ends in "…" and the badge comes after that. A line that scrolls, as
-       the selected row cut short, has the badge where its first draw put
-       it and scrolls short of it: the scroller's draws take that place
-       (badge_at) and work nothing out again, as they can't fit a text on
-       their stack and their copy of the line (line_desc_scroll) has a
-       height where a skin's line has none. The speaker after a title
-       (line_desc.speaker) goes as the badge does */
+    /* The explicit badge (line_desc.badge) after the text. A line that
+       scrolls, as the selected row cut short, has the badge where its first
+       draw put it: the scroller's draws take that place (badge_at) and work
+       nothing out again, as they can't fit a text on their stack and their
+       copy of the line (line_desc_scroll) has a height where a skin's line has
+       none. The speaker after a title (line_desc.speaker) goes as the badge */
     const struct badge *badge = NULL;
     int badge_x = 0, badge_y = 0;
     bool badge_cuts = false;
@@ -515,10 +510,10 @@ static void put_text(struct screen *display,
         else
             badge = NULL;
     }
-    /* A line that fits with its badge but for the spaces at its end, which
-       MP4, Vorbis and APE tags keep, goes without them: they alone would
-       have it scroll. Its copy in a frame of its own (put_unspaced()), on
-       the UI's draws only, as put_fitted()'s */
+    /* A line that fits with its badge but for the spaces at its end
+       (badge_text_ink()) goes without them: they alone would have it scroll.
+       Its copy in a frame of its own (put_unspaced()), on the UI's draws
+       only, as put_fitted()'s */
     if (badge && !badge_cuts && !prevent_scroll)
     {
         const size_t len = strlen(text);
@@ -597,7 +592,7 @@ static void put_text(struct screen *display,
     /* A row's name too long for its place ends in "…" in a theme with a
        place at every row's right end (UI_METRIC_ROW_RIGHT), and before what
        a list draws at a row's end (end_width) or the explicit badge in any:
-       cut bare before a chevron or the badge it read as a fault. Not the
+       cut bare before a chevron or the badge it reads as a fault. Not the
        scroller's draws of the row that scrolls (prevent_scroll), which show
        the text's parts as they are, on a thread with a small stack */
     else if (!prevent_scroll && line->height > 0 && text_skip_pixels == 0
@@ -794,7 +789,7 @@ static unsigned mix_color(unsigned c1, unsigned c2, int pct)
    bevel[0] percent of the way to white, its last two bevel[1] and bevel[2]
    to black, by the look's values. A bar right under the status line has no
    lit top row: the line's hairline is its edge, and a lit row between them
-   read as a gap */
+   reads as a gap */
 static void draw_bevel(struct screen *display, int x, int y, int width,
                        int height, struct line_desc *line,
                        const signed char *bevel)
@@ -883,11 +878,11 @@ static void gradient_dithered(struct screen *display, int x, int y, int width,
 /* A gradient selection bar's rows from y, height of them, those of an item
    src_height high from its row skip, as lcd_gradient_fillrect_part() has
    them, dithered in a theme that has it (gradient_dithered()). With
-   list_selector_bevel: the look's bevel, or, for a look without one
-   (Classic's), a stock iPod's top line: its top row a line of the
-   gradient's dark end, the gradient from its start on the row under it to
-   its end on the last, and no edge at the foot; or a stock iPod classic's
-   two lines (UI_METRIC_SELECTION_LINES): the top row in
+   list_selector_bevel: the look's bevel; for a look without one, a stock
+   iPod's top line (Classic (5G)'s): its top row a line of the gradient's
+   dark end, the gradient from its start on the row under it to its end on
+   the last, and no edge at the foot; or a stock iPod classic's two lines
+   (UI_METRIC_SELECTION_LINES, Classic's): the top row in
    UI_COLOUR_SELECTOR_TOP_LINE, the last in UI_COLOUR_SELECTOR_FOOT_LINE,
    the gradient on the rows between. Without it (Modern's, Neo's) the plain
    gradient */
@@ -1237,8 +1232,7 @@ static int line_middle(struct screen *display, int y,
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
 /* drawn like anti-aliased glyphs, in Rockbox' alpha format (4 bits from 0
    opaque to 15 transparent, low nibble first, rows run on without
-   padding): Classic's chevron, a stock iPod classic's (Classic (7G)'s, whose
-   look Classic took, ui_theme.h UI_CLASSIC_7G) */
+   padding): Classic's chevron, a stock iPod classic's */
 #include "classic7g_glyphs.h"
 #ifdef UI_THEME_HAS_CLASSIC_5G
 /* Classic (5G)'s chevron, a stock 5G's */
@@ -1314,9 +1308,7 @@ static const unsigned char half_dot_alpha[] = {
 extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
-/* The marks by theme: Classic's above, Neo's and Modern's from their mockups'
-   export, Dieter's drawn by its script (dieter_glyphs.h, above), Playlists'
-   Neo's */
+/* The marks by theme: Classic's above, the others' from their headers */
 #include "neo_glyphs.h"
 #include "modern_glyphs.h"
 struct glyph {
@@ -1361,7 +1353,7 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
         [GLYPH_DOT]        = { modern_episode_dots_alpha, MODERN_EPISODE_DOTS_W, MODERN_EPISODE_DOTS_H, 0 },
         [GLYPH_HALF_DOT]   = { modern_episode_dots_alpha, MODERN_EPISODE_DOTS_W, MODERN_EPISODE_DOTS_H, 1 },
     },
-    /* the owner's larger marks (2026-12-05), filling the marks' column */
+    /* larger marks, filling the marks' column */
     [UI_THEME_NEO] = {
         [GLYPH_CHEVRON]    = { neo_chevron_alpha, NEO_CHEVRON_W, NEO_CHEVRON_H, 0 },
         [GLYPH_SPEAKER]    = { neo_speaker_alpha, NEO_SPEAKER_W, NEO_SPEAKER_H, 0 },
@@ -1372,7 +1364,7 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
         [GLYPH_DOT]        = { neo_episode_dots_alpha, NEO_EPISODE_DOTS_W, NEO_EPISODE_DOTS_H, 0 },
         [GLYPH_HALF_DOT]   = { neo_episode_dots_alpha, NEO_EPISODE_DOTS_W, NEO_EPISODE_DOTS_H, 1 },
     },
-    /* Neo's first playlist marks and gear, which are Dieter's alone now */
+    /* the playlist marks and gear of neo_glyphs.h that Neo doesn't use */
     [UI_THEME_DIETER] = {
         [GLYPH_CHEVRON]    = { dieter_chevron_alpha, DIETER_CHEVRON_W, DIETER_CHEVRON_H, 0 },
         [GLYPH_SPEAKER]    = { dieter_speaker_alpha, DIETER_SPEAKER_W, DIETER_SPEAKER_H, 0 },
@@ -1617,9 +1609,9 @@ static void draw_value(struct screen *display, int y, struct line_desc *line)
     const int height = line->height == -1 ? display->getcharheight() : line->height;
     struct viewport *vp = *display->current_viewport;
     const int name_font = vp->font;
-    /* in line with the name, in a row of two parts too */
-    /* but not with the theme's shift of a name in a row of one line, unless
-       the theme has its values on the name's line */
+    /* in line with the name, in a row of two parts too, but not with the
+       theme's shift of a name in a row of one line, unless the theme has its
+       values on the name's line */
     y += height/2 - display->getcharheight()/2 + line->text_dy + line->value_shift
          - (line->row_height <= 0 && !ui_metric(UI_METRIC_VALUES_WITH_NAME)
             ? ui_metric(UI_METRIC_ROW_TEXT_DY) : 0);
@@ -1974,14 +1966,12 @@ int line_badge_room(struct screen *display, const struct viewport *vp)
     return badge ? badge->gap + badge->w : 0;
 }
 
-/* The speaker after a title in that font, as Classic (5G)'s Smart Mixes
-   page has it after the name of the mix playing (smart-mix-s4b's mockups):
-   8 clear columns after the text's ink, 6 in the iPod photo's smaller
-   title, the theme's glyph's ink starting at its first column; the row of
-   the font's cell its top goes on: its rows' middle on the capitals', half
-   a row under theirs where the two can't be the same, as the lower case is
-   lower. NULL for none: another screen's text, or a font without grey
-   levels */
+/* The speaker after a title in that font (line_desc.speaker): 8 clear columns
+   after the text's ink, 6 in the iPod photo's smaller title, the theme's
+   glyph's ink starting at its first column; the row of the font's cell its
+   top goes on: its rows' middle on the capitals', half a row under theirs
+   where the two can't be the same, as the lower case is lower. NULL for none:
+   another screen's text, or a font without grey levels */
 #ifdef UI_220X176
 #define SPEAKER_AFTER_GAP 6
 #else
@@ -2135,10 +2125,9 @@ void line_draw_lead(struct screen *display, int font, int shift, int x, int y,
     const int height = line->height == -1 ? display->getcharheight() : line->height;
     struct viewport *vp = *display->current_viewport;
     const int name_font = vp->font;
-    /* by the name it's before; in the name's part of a row of two lines, as
-       a song's number in Classic's All Songs, the name's text moved in it
-       too (text_dy), which a row of one line leaves out, unless the theme
-       has its values on the name's line */
+    /* by the name it's before; in the name's part of a row of two lines the
+       name's text moved in it too (text_dy), which a row of one line leaves
+       out, unless the theme has its values on the name's line */
     y += height/2 - display->getcharheight()/2 + shift
          + (line->row_height > 0 || ui_metric(UI_METRIC_VALUES_WITH_NAME)
             ? line->text_dy : 0);

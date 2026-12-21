@@ -16,37 +16,13 @@
  *
  ****************************************************************************/
 
-/* About as a stock 5G has it (the 2.2.0 mockups' sheet 4, 4A): three cards
-   under a band with a title, three dots at the foot telling which. Select
-   goes to the next, from the last to the first; the wheel does nothing, as
-   Apple's guides say only "press the Center button to cycle through the
-   screens"; Menu leaves.
-   1. The iPod's name; its capacity bar, the used space by kind (Audio,
-      Photos, Other) and the free, with a legend of their sizes; Songs and
-      Photos.
-   2. Music: Songs, Albums, Artists, Photos, Battery, On Battery, Last Sync.
-   3. iPod: Version, Rockbox, Serial, Model, Capacity, Format.
-   Everything is read as the screen opens, as the list before it did, but
-   Battery and On Battery, read at each draw of the second card, which
-   follows them while it shows; the sizes by kind were counted at Updating
-   Library (disk_use.c), not now. Nothing is allocated, so it opens while
-   music plays.
-   Or, in Classic (5G) (UI_METRIC_ABOUT_LIST), a list as a stock 5G's:
-   the name in the middle of the first row, then a figure a row, stock's
-   first (Songs, Photos, Capacity, Free, Version, Serial, Model, Format),
-   then the others; no capacity bar and no cards, the wheel scrolling the
-   rows a row a step, Select doing nothing and Next and Previous the
-   music's, as in a list. Its battery rows follow the battery as the second
-   card's.
-   Or, in Classic (7G), stock 2.0.5's cards (draw_7g()), in the whole
-   screen without the skin, in stock's one look with Dark Theme too: its
-   dark title bar with the iPod's name, its ground, and on every card the
-   band with the used space, the theme's logo and the free; 1. the capacity
-   bar and the legend of its kinds, names alone; 2. Songs, Albums, Artists
-   beside Photos, Battery, On Battery, Last Sync across under them;
-   3. Serial, Model, Version, then Rockbox, Capacity, Format. The same facts
-   as the cards above but for the kinds' sizes, which stock's legend has
-   not. */
+/* About as a stock 5G has it: three cards under a band with a title, dots at
+   the foot telling which; in Classic (5G) a list as a stock 5G's
+   (UI_METRIC_ABOUT_LIST); in Classic on the 320x240 screens stock 2.0.5's
+   cards (draw_7g()), in the whole screen without the skin. Everything is
+   read as the screen opens but Battery and On Battery, read at each draw of
+   the second card or the list; the sizes by kind come from Updating Library
+   (disk_use.c). Nothing is allocated, so it opens while music plays */
 
 #include "config.h"
 #include <stdio.h>
@@ -88,18 +64,17 @@
     && defined(UI_CLASSIC_5G_POWER)
 #include "classic5g_power.h"
 #include "skin_engine/skin_engine.h"
-/* Classic (7G)'s cards as stock 2.0.5's (draw_7g()) */
+/* Classic's cards as stock 2.0.5's (draw_7g()) */
 #define ABOUT_7G
 #endif
 
 /* The Rockbox this is built on, from git describe of its upstream */
 #define ABOUT_ROCKBOX   "4.0+ f3ffe789ef"
 
-/* the mockup's places on the Video; the iPod photo's in its proportions,
-   the legend in one column of four, as two of its 104 px were too narrow
-   for "38.2 GB", its lines 16 px apart: the height of Unifont, which draws
-   the alphabets the theme's Inter lacks, as Hindi's, whose lines touched
-   at 14 */
+/* the places on the Video; the iPod photo's in its proportions, the legend in
+   one column of four, as two of its 104 px are too narrow for "38.2 GB", its
+   lines 16 px apart: the height of Unifont, which draws the alphabets the
+   theme's Inter lacks */
 #ifdef UI_220X176
 #define BAND_H          24
 #define BAR_X           10
@@ -157,8 +132,6 @@ static struct {
     char serial[20], model[20];
 } about;
 
-/** colours **/
-
 static unsigned rgb(int r, int g, int b)
 {
     return LCD_RGBPACK(r, g, b);
@@ -209,9 +182,9 @@ static bool dark(void)
 }
 
 /* The theme's colour for what is chosen, as the EQ's editor takes it: its
-   selection's, the darker end of Classic's gradient (the user's Classic
-   Colour, or its blue), the tone's in Neo, Modern's red; Dieter's signal
-   colour, which its selected row's name has */
+   selection's, the darker end of Classic's gradient (the user's Colour, or
+   its blue), the tone's in Neo, Modern's red; Dieter's signal colour, which
+   its selected row's name has */
 static unsigned accent(void)
 {
     return ui_metric(UI_METRIC_SELECTION_SIGNAL) ? ui_colour(UI_COLOUR_SIGNAL)
@@ -229,9 +202,9 @@ struct kind {
 enum { KIND_AUDIO, KIND_PHOTOS, KIND_OTHER, KIND_FREE, KINDS };
 
 /* Audio in the accent, Photos in the battery's green, Other amber, Free the
-   progress bar's grey, the mockup's (the owner's 4A). A green or amber as
-   near as HUE_NEAR to the accent, as a green Classic Colour or Dieter's
-   orange signal, gives way: Photos to Classic's blue, Other to a grey */
+   progress bar's grey. A green or amber as near as HUE_NEAR to the accent,
+   as a green Colour or Dieter's orange signal, gives way: Photos to
+   Classic's blue, Other to a grey */
 static void kind_colours(struct kind *k)
 {
     const unsigned accent_now = accent();
@@ -272,8 +245,6 @@ static unsigned rim_colour(void)
 {
     return dark() ? rgb(0x5a, 0x5e, 0x66) : rgb(0x8a, 0x93, 0x9c);
 }
-
-/** pixels, in the screen's coordinates **/
 
 static unsigned get_px(int x, int y)
 {
@@ -386,8 +357,6 @@ static unsigned dot_fill(int px, int py, const void *data)
     return dot_colour;
 }
 
-/** text **/
-
 static int font_of(enum ui_font role)
 {
     const int font = font_find(ui_font_file(role));
@@ -441,8 +410,6 @@ static void capacity_text(char *buf, size_t size, uint64_t bytes)
     else
         snprintf(buf, size, str(LANG_ABOUT_MB), (int)(bytes / 1000000));
 }
-
-/** the cards **/
 
 struct row {
     const char *name;
@@ -613,7 +580,7 @@ static int draw_capacity(int y)
         const int cx = BAR_X + (i % columns) * column_w;
         const int ty = legend_y + (i / columns) * LEGEND_PITCH;
         const int right = cx + column_w - COLUMN_GAP; /* the sizes' end */
-        /* the swatch's foot a row under the baseline, as the mockup's */
+        /* the swatch's foot a row under the baseline */
         draw_shape(place(cx, SWATCH), ty + pf->ascent + 2 - SWATCH, SWATCH,
                    SWATCH, 8 * SWATCH_R, swatch_fill, &k[i], classic(), false);
         char value[24], fitted[MAX_PATH];
@@ -733,8 +700,6 @@ static void draw(int card)
 }
 
 #ifdef ABOUT_7G
-/** Classic (7G)'s cards **/
-
 /* stock 2.0.5's places (settings/about-1..3 of its screens): the used and
    free space's capitals' foot, each in the middle of the band beside the
    logo, as wide as A7_SPACE_ROOM at most */
@@ -1092,8 +1057,6 @@ static int draw_7g(int card, bool bar_only)
 }
 #endif
 
-/** the list **/
-
 /* the list's rows, the name's first with no value */
 static int list_rows(struct row *rows)
 {
@@ -1292,7 +1255,7 @@ bool about_screen(void)
         menu_set_wide(true);
     sb_set_persistent_title(str(LANG_ABOUT), Icon_NOICON, SCREEN_MAIN);
 #ifdef ABOUT_7G
-    /* Classic (7G)'s draws its own title bar in the whole screen */
+    /* Classic's draws its own title bar in the whole screen */
     const bool own = about_7g();
     int bar_shown = 0;
 #else

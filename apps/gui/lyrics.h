@@ -77,11 +77,9 @@ bool lyrics_scroll(int delta);
    time they are held from following the song neither */
 bool lyrics_can_scroll(int delta);
 
-/* Large Lyrics, the large view of synced lyrics: lit word by word as they
-   are sung, the line sung now at the top in a font far larger than the
-   lists', at a long pause three dots in its place that count down to the
-   next line, as Apple Music's. Plain lyrics, and those with letters of an
-   alphabet the font lacks or more letters than its cache holds, stay as
+/* Large Lyrics, the large view of synced lyrics: the line sung now at the top
+   in a font far larger than the lists'. Plain lyrics, and those with letters
+   of an alphabet the font lacks or more letters than its cache holds, stay as
    they are. */
 
 /* the ticks from elapsed ms to the large view's next step: the next word's
@@ -96,19 +94,16 @@ int lyrics_next_step(unsigned long elapsed);
    other view */
 void lyrics_sweep_draw(struct screen *display, struct viewport *vp);
 
-/* Its font, loaded for good while the setting is on, which it is at first,
-   and only with playback stopped, so that the audio buffer giving way to it
-   stops nothing: by skins_reload() with the music stopped, after the lists'
-   fonts, at boot, as a theme is loaded and after Reset Settings, which
-   calls no setting's callback; and by the setting's callback at once, in a
-   reload of its own as music plays or is paused (audio_reload_begin()):
-   the music stops, and goes on from its place, paused if it was. Turned on
-   from a thread other than the skins', or while recording, it waits for
-   playback.c's audio_play() or audio_play_paused() to find playback
-   stopped on the skins' thread, before the start is sent
-   (lyrics_large_start()). Refused, or its file missing, the setting goes
-   off again. Switched off, it goes at once, and so it does when
-   skins_reload() finds the setting off. */
+/* Its font, loaded for good while the setting is on, only with playback
+   stopped, so that the audio buffer giving way to it stops nothing: by
+   lyrics_large_apply() in skins_reload(), after the lists' fonts, and by
+   lyrics_large_changed(), the setting's callback, in a reload of its own
+   (audio_reload_begin()). Turned on from a thread other than the skins', or
+   while recording, it waits for playback.c's audio_play() or
+   audio_play_paused() to find playback stopped on the skins' thread, and is
+   loaded before the start is sent (lyrics_large_start()). Refused, or its
+   file missing, the setting goes off again; switched off, the font goes at
+   once. */
 void lyrics_large_apply(void);
 void lyrics_large_changed(bool on);
 void lyrics_large_start(void);

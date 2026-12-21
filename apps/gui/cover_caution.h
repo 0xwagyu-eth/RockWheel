@@ -22,14 +22,11 @@
 
 #include <stdbool.h>
 
-/* Why No Cover: a song whose picture is in a format the iPod can't
-   show (itunesdb.h's reasons, known as Updating Library prepared it) says
-   why in the cover's place, rather than the note of a song without one.
-   Now Playing: the problem and what to do, in its tile; its full view, if
-   shown as such a song comes and the skin keeps it (Classic's goes back to
-   the tile): a "?" over them; the menus' pane: the "?" where the note is and
-   the two lines under it; list rows and an album's header: the "?" in the
-   note's place. With the built-in themes' own skins, which these are drawn
+/* Why No Cover: a song whose picture is in a format the iPod can't show
+   (itunesdb.h's reasons, known as Updating Library prepared it) says why in
+   the cover's place, rather than the note of a song without one: in Now
+   Playing's tile and full view, the menus' pane, list rows and an album's
+   header. Only with the built-in themes' own skins, which these are drawn
    for; other skins show the note. */
 
 struct screen;

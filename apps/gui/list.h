@@ -422,15 +422,15 @@ extern void list_pin_groups(const struct gui_synclist *list);
    the name of the section of its top row in that row's place, as
    list_pin_groups() does: over a section's last row too, the next
    section's name under it. section_of gives the row of the name of a row's
-   section at once, -1 for none. In Classic the names are on the status
-   line's ground. NULL for none */
+   section at once, -1 for none. In the Classic family the names are on the
+   status line's ground. NULL for none */
 typedef int list_section_of(int row, void *data);
 extern void list_pin_sections(const struct gui_synclist *list,
                               list_section_of *section_of);
 /* the list initialised again, as on the stack, has none (gui_synclist_init()) */
 extern void list_unpin_sections(const struct gui_synclist *list);
-/* the ground of a group's or a section's name in Classic, the status line's
-   (8a): height rows from y, width columns from the current viewport's left */
+/* the ground of a group's or a section's name, the status line's: height
+   rows from y, width columns from the current viewport's left */
 extern void list_group_ground(struct screen *display, int y, int width,
                               int height);
 /* the row whose name is drawn in the place of the list's top row, start, of
@@ -497,17 +497,17 @@ extern int gui_synclist_get_nb_items(struct gui_synclist * lists);
 extern int  gui_synclist_get_sel_pos(struct gui_synclist * lists);
 
 extern void gui_synclist_draw(struct gui_synclist * lists);
-/* As the list is about to be drawn, as the main menu has its panel drawn for
-   the selection first: the two go on the screen together then */
 /* what the list says in its middle while it has no rows, a phrase or a
    text; NULL for nothing. Of one list at a time: Music's, or the Control
-   Center's page 2. */
+   Center's page 2 */
 extern void gui_synclist_set_empty_text(struct gui_synclist *lists,
                                         const unsigned char *text);
 /* the list whose get_action() is waiting not drawn again as the theme is
    drawn whole, until it waits again: under a screen of another's over it,
    the Control Center's */
 extern void gui_synclist_skin_redraw_off(void);
+/* As the list is about to be drawn, as the main menu has its panel drawn for
+   the selection first: the two go on the screen together then */
 extern void gui_synclist_set_before_draw(struct gui_synclist *lists,
                                          void (*fn)(struct gui_synclist *lists));
 extern void gui_synclist_scroll_stop(struct gui_synclist *lists);

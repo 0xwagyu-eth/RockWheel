@@ -62,12 +62,10 @@ const fb_data *skin_status_backdrop(void);
 int skin_volume_share(void);
 /* Now Playing's volume bar (%pv) drawn as its skin has it from x, y of the
    screen, width wide, its first rows rows, filled fill columns: its fill
-   picture, then its track, its own picture or Now Playing's backdrop where
-   the bar stands. Of another width than its picture, the picture's ends at
-   its ends: narrower, each half of it is that end of the picture; wider, the
-   picture's middle column fills the room between. False, nothing drawn, if
-   Now Playing has no bar (Dieter's volume is a knob): the brightness slider
-   (brightness_strip.c), Volume Limit's screen (volume_limit.c) */
+   picture over its track, its own picture or Now Playing's backdrop where
+   the bar stands. Of another width, each half is that end of the picture,
+   its middle column filling the room between where wider. False, nothing
+   drawn, if Now Playing has no bar (Dieter's volume is a knob) */
 bool skin_volume_bar_draw(int x, int y, int width, int rows, int fill);
 /* the rows of that bar, its picture's height; 0 for none */
 int skin_volume_bar_rows(int width);
@@ -122,23 +120,23 @@ fb_data *skin_backdrop_own_buffer(int backdrop_id);
 int skin_art_handle(const struct wps_data *data, int index, int handle);
 bool skin_art_found(const struct wps_data *data, int handle);
 bool skin_art_available(int handle);
-/* Now Playing's lyrics' header, a theme's (Classic (7G)'s, as a stock
-   classic's), its pieces at the places of the skin's viewports labelled
-   "lyricshead" (its height), "lyricscover" (the cover, flat, scaled into
-   it), "lyricsalbum" and "lyricsartist" (their names in their fonts and
-   colours) and "lyricsstars" (the picture "R" at the song's rating), as
-   they stand with the text's top in view: its height, 0 for none; and the
-   pieces drawn dy lower, within clip, the lyrics' viewport, which is the
-   display's again after */
+/* Now Playing's lyrics' header, a theme's (Classic's, as a stock classic's),
+   its pieces at the places of the skin's viewports labelled "lyricshead"
+   (its height), "lyricscover" (the cover, flat, scaled into it),
+   "lyricsalbum" and "lyricsartist" (their names in their fonts and colours)
+   and "lyricsstars" (the picture "R" at the song's rating), as they stand
+   with the text's top in view: its height, 0 for none; and the pieces drawn
+   dy lower, within clip, the lyrics' viewport, which is the display's again
+   after */
 int skin_lyrics_head(void);
 void skin_lyrics_head_draw(struct screen *display, struct viewport *clip, int dy);
-/* Now Playing's idle clock, a theme's (Classic (7G)'s, as a stock
-   classic's): whether its skin has one, the viewport labelled "idleclock";
-   and all of the main screen drawn as it, not updated: the ground in the
-   viewport's background colour, time in its font and colour, centred in it
-   on its top, and the skin's pictures "idleplay" and "idlebattery" at their
-   places, "idlecharge" to the battery's level (0-100, below 0 none) and
-   "idleroom" past it */
+/* Now Playing's idle clock, a theme's (Classic's, as a stock classic's):
+   whether its skin has one, the viewport labelled "idleclock"; and all of
+   the main screen drawn as it, not updated: the ground in the viewport's
+   background colour, time in its font and colour, centred in it on its top,
+   and the skin's pictures "idleplay" and "idlebattery" at their places,
+   "idlecharge" to the battery's level (0-100, below 0 none) and "idleroom"
+   past it */
 bool skin_idle_clock(void);
 void skin_idle_clock_draw(struct screen *display, const char *time, int level);
 bool skin_art_colours_update(const struct wps_data *data);

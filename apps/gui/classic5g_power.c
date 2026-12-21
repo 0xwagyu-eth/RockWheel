@@ -16,26 +16,15 @@
  *
  ****************************************************************************/
 
-/* Classic (5G)'s USB and charging screens as a stock 5G's: on the white
-   ground under 1.3's title bar, the red prohibition sign over "Do not
-   disconnect.", the check mark in the words' ink over "OK to disconnect.",
-   or the big battery, green to its level with its bolt while charging and
-   whole with its plug once charged; with Dark Theme on
-   the dark look's ground under its dark bar. And that title
-   bar alone, as the theme's skin has it, for Cover Flow
-   (classic5g_title_bar()); in Classic (7G), that theme's bar
-   (classic7g_bar_art.h, themes/tools/make_classic7g_theme.py), and the
-   dark bar, the ground and Brightness's box of its screens of Settings
-   that stock 2.0.5 draws on a ground of their own (classic7g_settings_art.h),
-   and that bar in the darker gradient of stock's over Photos' grid.
-
-   The bar's gradient is dithered here as the theme's backdrop has it; the
-   pictures are classic5g_power_art.h's runs of pixels
-   (themes/tools/make_classic5g_theme.py), written into the frame buffer
-   as they are, each look's its own. Nothing is allocated, as these screens
-   show while music plays, and nothing is read from the disk, which the
-   computer may have: the callers read the words' glyphs into their fonts'
-   caches before. */
+/* Classic (5G)'s USB and charging screens as a stock 5G's, and its title bar
+   alone for Cover Flow (classic5g_title_bar()); Classic's bar
+   (classic7g_bar_art.h), and the dark bar, ground and Brightness's box of
+   the screens of Settings stock 2.0.5 draws on a ground of their own
+   (classic7g_settings_art.h). The pictures are runs of pixels written into
+   the frame buffer as they are. Nothing is allocated, as these screens show
+   while music plays, and nothing is read from the disk, which the computer
+   may have: the callers read the words' glyphs into their fonts' caches
+   first */
 
 #include "config.h"
 #include "classic5g_power.h"
@@ -441,12 +430,12 @@ static fb_data rgb565(unsigned short c)
     return FB_RGBPACK_LCD(c >> 11, (c >> 5) & 63, c & 31);
 }
 
-/* Classic (7G)'s, as its skin has it across the screen, in the look the
-   plugin started with (Classic-7G-Dark.sbs's when dark): its rows, the
-   battery, play or pause and the title from the left of its room, or from
-   the right in Arabic and Hebrew, in the skin's font, which it has loaded
-   (or the one given). The viewport's font as it was after: Cover Flow
-   writes its names in it */
+/* Classic's, as its skin has it across the screen, in the look the plugin
+   started with (Classic-7G-Dark.sbs's when dark): its rows, the battery,
+   play or pause and the title from the left of its room, or from the right
+   in Arabic and Hebrew, in the skin's font, which it has loaded (or the one
+   given). The viewport's font as it was after: Cover Flow writes its names
+   in it */
 static void title_bar_7g(const char *s, int font, int state)
 {
     const struct classic7g_bar *look = &classic7g_bar_looks[bar_dark ? 1 : 0];
@@ -520,13 +509,13 @@ static void title_bar_7g(const char *s, int font, int state)
 #error "classic5g_power.h's About logo's middle is not the art's"
 #endif
 
-/* The dark bar of Classic (7G)'s screens of Settings as stock 2.0.5's: its
-   rows; the play glyph or pause from x 272 and the battery from x 290 in
-   the title's grey over rows 5-15, the battery's inside to its level as
-   the skin's 20 steps, full charged; charging, to the level with the bolt
-   cut out of it and, past it, the bolt, as the radio's screen's battery
-   (classic7g_bar_art.h); the title in the middle, its
-   capitals' foot on row 14, fitted between the glyphs */
+/* The dark bar of Classic's screens of Settings as stock 2.0.5's: its rows;
+   the play glyph or pause from x 272 and the battery from x 290 in the
+   title's grey over rows 5-15, the battery's inside to its level as the
+   skin's 20 steps, full charged; charging, to the level with the bolt cut
+   out of it and, past it, the bolt, as the radio's screen's battery
+   (classic7g_bar_art.h); the title in the middle, its capitals' foot on row
+   14, fitted between the glyphs */
 #define SETTINGS_GLYPH_X   272
 #define SETTINGS_BATTERY_X 290
 #define SETTINGS_ICON_Y    5

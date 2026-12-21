@@ -66,7 +66,7 @@
 #include "classic5g_power.h"
 #include "control_center_glyphs.h"
 #include "classic7g_glyphs.h"
-/* Classic (7G)'s page 1 of its own (cc7g_*) */
+/* Classic's page 1 of its own (cc7g_*) */
 #define CC_7G
 #endif
 
@@ -77,16 +77,15 @@ extern const struct menu_item_ex main_menu_;
 
 #define CC_FILE ROCKBOX_DIR "/control_center.txt"
 
-/** page 2's rows: Settings' own items and folders, by their config names **/
-
-/* as many as two screens of rows; a key of the file at most so long */
+/* page 2's rows: Settings' own items and folders, by their config names; as
+   many as two screens of rows, a key of the file at most CC_KEY long */
 #define CC_ROWS 16
 #define CC_KEY 48
 
-/* the rows of Settings that aren't a setting of their own, a folder or a
+/* Settings' rows that are neither a setting of their own, a folder nor a
    screen with a value beside its name: by the config name of the setting
-   they show (Night Mode's, Backlight's timer), or a name of their own where
-   that is none (the sleep timer's, which counts down) */
+   they show (Night Mode's, Backlight's timer), or a name of their own (the
+   sleep timer's, which counts down) */
 static const struct {
     const struct menu_item_ex *item;
     const char *key;
@@ -101,9 +100,7 @@ static const struct {
     { &radio_region_item, "fm_region" },
 #endif
     /* Menus' rows, which open their lists from a function (settings_menu.c
-       open_rows()), whose rows don't come one by one: what the main menu
-       and the others show. Named with a colon, as a folder's key is
-       (folder_key()) */
+       open_rows()): named with a colon, as a folder's key is (folder_key()) */
 #ifdef HAVE_TAGCACHE
     { &main_menu_row, "menu: main" },
     { &music_menu_row, "menu: music" },
@@ -111,10 +108,9 @@ static const struct {
     { &wps_menu_row, "menu: now playing" },
 };
 
-/* Settings' rows that don't come here: those whose change reloads fonts or
-   skins and so stops the music a moment, a gap over Now Playing: the theme,
-   and Large Lyrics, which loads its font (gui/lyrics.c); and the
-   brightness, page 1's */
+/* Settings' rows that can't come here: the theme and Large Lyrics, whose
+   change reloads fonts or skins and so pauses the music a moment; and the
+   brightness, which page 1 has */
 static bool key_kept_out(const char *key)
 {
     return !strcmp(key, "ui theme") || !strcmp(key, "large lyrics")
@@ -124,7 +120,7 @@ static bool key_kept_out(const char *key)
         ;
 }
 
-/* the six rows that left Now Playing's menu, as it opens first */
+/* page 2's rows before the file is first written */
 static const char *const default_keys[] = {
     "volume limit", "eq enabled", "replaygain type",
 #if defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
@@ -142,13 +138,13 @@ static bool rows_dirty;
    settings, but not worth a sleeping disk's spin-up until they change */
 static bool rows_failed;
 
-/* a row of Settings that is a folder: its rows, NULL for another */
+/* a Settings row that is a folder: its rows, NULL for another */
 static const struct menu_item_ex *folder_rows(const struct menu_item_ex *item)
 {
     return (item->flags & MENU_TYPE_MASK) == MT_MENU ? item : NULL;
 }
 
-/* as deep as Settings' folders are looked in, Settings' own rows the first */
+/* as deep as Settings' folders are looked into, Settings' own rows the first */
 #define CC_DEPTH 5
 
 /* a row's setting, one with a config name */
@@ -161,7 +157,7 @@ static const struct settings_list *row_setting(const struct menu_item_ex *item)
     return s && s->cfg_name ? s : NULL;
 }
 
-/* the key of a row that is a setting or named_rows[]' one; NULL for others */
+/* the key of a row that is a setting or one of named_rows[]; NULL for others */
 static const char *setting_key(const struct menu_item_ex *item)
 {
     for (unsigned i = 0; i < ARRAYLEN(named_rows); i++)
@@ -174,7 +170,7 @@ static const char *setting_key(const struct menu_item_ex *item)
 }
 
 /* the first row in menu, its folders' too, of a setting kept out of page 2
-   (key_kept_out()): a folder that has one doesn't come there either */
+   (key_kept_out()): a folder that has one can't come either */
 static const struct menu_item_ex *kept_out_in(const struct menu_item_ex *menu,
                                               int depth)
 {
@@ -196,7 +192,7 @@ static const struct menu_item_ex *kept_out_in(const struct menu_item_ex *menu,
     return NULL;
 }
 
-/* the first row of a setting in menu, its folders' first, how far down
+/* the first row of a setting in menu, its folders' first, and how far down
    (1: in menu itself) */
 static const struct menu_item_ex *first_setting(const struct menu_item_ex *menu,
                                                 int depth, int *down)
@@ -221,8 +217,8 @@ static const struct menu_item_ex *first_setting(const struct menu_item_ex *menu,
     return NULL;
 }
 
-/* Settings' first row of a setting, by its variable or else its config
-   name, and the rows down to it, path[0] in Settings itself: at, its own */
+/* Settings' first row of a setting, by its variable or else its config name,
+   and the rows down to it, path[0] in Settings itself, at its own */
 static bool setting_path(const struct menu_item_ex *menu, const void *variable,
                          const char *cfg, const struct menu_item_ex **path,
                          int depth, int *at)
@@ -251,16 +247,14 @@ static bool setting_path(const struct menu_item_ex *menu, const void *variable,
     return false;
 }
 
-/* A folder's key: "folder: crossfade", the folder Crossfade's row is in,
-   wherever in it; "folder 2: crossfade", the one that one is in. Written
-   by the folder's first setting, read by the one named: a setting put
-   before it in a later build leaves the row as it was. A setting moved to
-   another folder takes the row with it, to that one; one gone, or now in
-   Settings itself, leaves it out, as a name the file has that the firmware
-   doesn't. By a config name, as a setting's row: the same in every
-   language and build. No config name has a colon (a line of config.cfg is
-   "name: value"), so none is a folder's; a firmware without folders
-   leaves the line out (control_center_init()) */
+/* A folder's key: "folder: crossfade" is the folder Crossfade's row is in,
+   at any depth; "folder 2: crossfade" the one that one is in. Written by the
+   folder's first setting, read by the one named, so a setting put before it
+   in a later build leaves the row as it was. A setting moved to another
+   folder takes the row with it; one gone, or now in Settings itself, drops
+   it. No config name has a colon (config.cfg lines are "name: value"), so
+   none is a folder's; a firmware without folders drops the line
+   (control_center_init()) */
 #define FOLDER_KEY "folder"
 
 static const struct menu_item_ex *folder_of_key(const char *key)
@@ -298,7 +292,7 @@ static const char *folder_key(const struct menu_item_ex *folder, char *buf,
                               : snprintf(buf, size, FOLDER_KEY " %d: %s", down, cfg);
     if (len < 0 || (size_t)len >= size)
         return NULL;
-    /* read back as this folder: not where that setting comes earlier in
+    /* read back as this folder, not where that setting comes earlier in
        another */
     const struct menu_item_ex *path[CC_DEPTH];
     int at;
@@ -308,8 +302,8 @@ static const char *folder_key(const struct menu_item_ex *folder, char *buf,
     return buf;
 }
 
-/* a row's key: its setting's config name, named_rows[]'s, or a folder's
-   (in buf); NULL for one that can't come here */
+/* a row's key: its setting's config name, named_rows[]'s, or a folder's (in
+   buf); NULL for one that can't come here */
 static const char *row_key(const struct menu_item_ex *item, char *buf, size_t size)
 {
     const char *key = setting_key(item);
@@ -321,9 +315,9 @@ static const char *row_key(const struct menu_item_ex *item, char *buf, size_t si
     return folder_key(item, buf, size);
 }
 
-/* Settings' rows from menu down, its folders' and theirs, for each of keys
-   still not found: its item where its key is one. named_rows[]' first, as
-   a folder's key is the setting in it too (Backlight's timer) */
+/* Finds in Settings' rows from menu down, folders included, the item of each
+   key still not found. named_rows[] first, as a folder's key is the setting
+   in it too (Backlight's timer) */
 static void find_rows(const struct menu_item_ex *menu, const char *const *keys,
                       int n, const struct menu_item_ex **found, int depth)
 {
@@ -375,10 +369,9 @@ static void resolve(const char *const *keys, int n)
     }
 }
 
-/* the item of Settings the row's key names, as the file is read: the same
-   row, for a row that can come here. A setting's, the first of its rows,
-   found by its variable: a walk of Settings without a search of the
-   settings' list at each row, once for each row the picker shows */
+/* Whether a row can come here: the same row read back from its key. A
+   setting's is found by its variable, so the picker walks Settings without a
+   search of the settings' list for each row */
 static bool row_addable(const struct menu_item_ex *item)
 {
     char buf[CC_KEY];
@@ -405,12 +398,11 @@ static int row_index(const struct menu_item_ex *item)
     return -1;
 }
 
-/* The file: a config name a line, in page 2's order. None: the defaults, the
-   file not written until the rows change. One that can be read: of its
-   first sixteen lines with a name, the names that this firmware has, in
-   their order, the others and a name twice left out; empty, or none of its
-   names known, page 2 empty, as after every row was removed. What a cut in
-   its writing left beside it put right first (fw_recover()) */
+/* The file: a config name a line, in page 2's order. Without it the defaults
+   apply and nothing is written until the rows change. Of its first sixteen
+   named lines, the names this firmware has are taken in order, unknown and
+   repeated ones dropped; with none known page 2 is empty. A cut write left
+   beside it is put right first (fw_recover()) */
 void control_center_init(void)
 {
     static char buf[CC_ROWS * CC_KEY + 64];
@@ -456,14 +448,13 @@ void control_center_reset(void)
     rows_failed = false;
 }
 
-/* The text whole before the first write: nothing else runs on this core
-   until the write yields, the rows' changes included. Written beside the
-   file, which it replaces once whole (FW_KEEP): the rows are chosen, not
-   made again, and a file cut short would be read as fewer of them, an empty
-   one as none. On the storage thread (flush_config_block_callback()), as
-   the marks' save (itunesdb_save_flags()): w static, off its stack; or on
-   the UI's at a flush (settings_flush_first()), which waits for the other's
-   write to end */
+/* The text is made whole before the first write: nothing else runs on this
+   core until the write yields, the rows' changes included. It is written
+   beside the file and replaces it only once whole (FW_KEEP): a file cut short
+   would read as fewer rows, an empty one as none. Runs on the storage thread
+   (flush_config_block_callback()), as itunesdb_save_flags() does, so w is
+   static, off its stack; or on the UI's at a flush (settings_flush_first()),
+   which waits for the other's write to end */
 void control_center_flush(void)
 {
     static char text[CC_ROWS * CC_KEY + 16];
@@ -506,8 +497,6 @@ static void rows_changed(void)
     settings_save();
 }
 
-/** drawing: the pieces of either look **/
-
 static bool showing;
 static struct viewport cv; /* the whole screen, its font as each text needs */
 
@@ -531,8 +520,7 @@ static int font_h(int font)
     return font_get(font)->height;
 }
 
-/* x of something w wide from the left, mirrored in a language written from
-   the right */
+/* x of something w wide from the left, mirrored in a right-to-left language */
 static int place(int x, int w)
 {
     return lang_is_rtl() ? LCD_WIDTH - x - w : x;
@@ -565,7 +553,7 @@ static void fill(int x, int y, int w, int h, unsigned colour)
     lcd_fillrect(place(x, w), y, w, h);
 }
 
-/* the values, in the words Now Playing and Settings have */
+/* the values, in the words Now Playing and Settings use */
 static const char *volume_text(char *buf, size_t size)
 {
     const int percent = volume_percent();
@@ -598,24 +586,20 @@ static int bright_fill(int width)
 }
 #endif
 
-/* Page 1's Shuffle and Repeat. Their callbacks reorder the list playing,
-   its control file written, or load its next songs again, each time they
-   run: so a tile shows the value the wheel turns it to at once, and the
-   setting takes it later with its callback, once, where it then differs
-   from the one in force (mode_set()); a turn there and back changes
-   nothing. Repeat as page 2 opens (modes_page2()), else as the Control
-   Center closes (modes_apply()); Shuffle as it closes. While page 1 shows
-   the music goes on in the modes it had, a song that ends followed as they
-   had it. Set alone, Repeat let the list step by the new mode while the
-   songs loaded after the one playing came by the old one: one was skipped
-   or the wrong one repeated. Nothing steps by Shuffle. Page 2's rows show
-   and set the tiles' values */
+/* Page 1's Shuffle and Repeat. Their callbacks reorder the playing list or
+   reload its next songs each time they run, so a tile shows the wheel's
+   value at once and the setting takes it later, once, where it differs from
+   the one in force (mode_set()); a turn there and back changes nothing.
+   Repeat applies as page 2 opens (modes_page2()), else as the Control Center
+   closes (modes_apply()); Shuffle as it closes. Applied alone, Repeat would
+   step the list by the new mode while the songs loaded after the playing one
+   follow the old. Page 2's rows show and set the tiles' values */
 static int *const modes[] = {
     &global_settings.playlist_shuffle, &global_settings.repeat_mode,
 };
 #define MODES ((int)ARRAYLEN(modes))
 enum { M_SHUFFLE, M_REPEAT };
-/* the tiles' values, and those in force, which the settings have but while
+/* the tiles' values and those in force, which the settings hold except while
    page 2 shows; and whether one was set since it opened */
 static int mode_tile[MODES], mode_in_force[MODES];
 static bool modes_set;
@@ -627,7 +611,7 @@ static void modes_open(void)
         mode_tile[i] = mode_in_force[i] = *modes[i];
 }
 
-/* one to its tile's value with its callback, where that isn't in force */
+/* sets one to its tile's value with its callback, where that isn't in force */
 static void mode_set(int i)
 {
     if (mode_tile[i] == mode_in_force[i])
@@ -639,8 +623,7 @@ static void mode_set(int i)
     modes_set = true;
 }
 
-/* one set meanwhile by another, as a car's Shuffle, with what it does: in
-   force, and shown */
+/* takes one set meanwhile by another (a car's Shuffle) as in force and shown */
 static void modes_follow(void)
 {
     for (int i = 0; i < MODES; i++)
@@ -648,14 +631,12 @@ static void modes_follow(void)
             mode_tile[i] = mode_in_force[i] = *modes[i];
 }
 
-/* Page 2 shows the tiles' values in its rows, its folders' too. Repeat's is
-   set first, its callback only asking for the songs after the one playing
-   to be loaded again: a song that ends there, or a row's reorder there,
-   follows it. Shuffle's stays to be done as it closes, a reorder that page
-   2 would wait on. A row's Select sets one with its own callback: in force
-   then, where taken. Not after a USB connection's screen there, which
-   leaves a list of values as it was turned, without the callback: still to
-   be done. Page 1 again, the settings as they are in force */
+/* Page 2 shows the tiles' values in its rows. Repeat's is set first, its
+   callback only asking for the songs after the playing one to be reloaded;
+   Shuffle's waits for the close, a reorder page 2 would wait on. A row's
+   Select sets one with its own callback, in force then where taken; not after
+   a USB screen there, which leaves a list of values turned without the
+   callback. Back on page 1 the settings are as they are in force */
 static void modes_page2(bool shows, bool taken)
 {
     if (shows)
@@ -678,7 +659,7 @@ static void modes_page2(bool shows, bool taken)
     }
 }
 
-/* as it closes: the settings as the tiles have them, and saved */
+/* as it closes: the settings as the tiles have them, saved */
 static void modes_apply(void)
 {
     modes_follow();
@@ -708,8 +689,6 @@ static const char *repeat_text(void)
         default:         return str(LANG_OFF);
     }
 }
-
-/** page 1's controls **/
 
 enum {
     C_VOLUME,
@@ -742,9 +721,9 @@ static bool step(int control, int steps)
     {
         case C_VOLUME:
         {
-            /* by the bar's step too: steps next to each other can have one
-               dB (volume_of_step()), and each is drawn and clicked, as in
-               Now Playing, up to the limit's */
+            /* by the bar's step too: neighbouring steps can share a dB
+               (volume_of_step()), and each is drawn and clicked as in Now
+               Playing, up to the limit's */
             const int old = global_status.volume, old_percent = volume_percent();
             adjust_volume(steps);
             return global_status.volume != old || volume_percent() != old_percent;
@@ -778,8 +757,8 @@ static bool step(int control, int steps)
     return false;
 }
 
-/* what page 1 shows, to draw it again when anything of it changed under it,
-   as the volume by a remote or Night Mode's hour */
+/* what page 1 shows, so that it is drawn again when anything of it changes
+   under it, as the volume by a remote or Night Mode's hour */
 struct shown {
     int volume, percent, limit, brightness, shuffle, repeat, bar;
 };
@@ -804,9 +783,7 @@ static void shown_now(struct shown *s)
 #endif
 }
 
-/** page dots **/
-
-/* the dots, 6 px, 12.5 apart, as Smart Mixes' (smart_mix.c) */
+/* the dots: 6 px, 12.5 apart, as Smart Mixes' (smart_mix.c) */
 #define PAGE_DOT 6
 static const unsigned char page_dot[PAGE_DOT][PAGE_DOT] = {
     {   6, 146, 241, 241, 146,   6 },
@@ -817,9 +794,8 @@ static const unsigned char page_dot[PAGE_DOT][PAGE_DOT] = {
     {   6, 146, 241, 241, 146,   6 },
 };
 
-/* the theme's two dots in the middle of rows top to top + h, over its
-   ground, the page's darker; a language written from the right has page 1
-   at the right */
+/* the theme's two dots centred in rows top to top + h over its ground, the
+   page's darker; page 1 at the right in a right-to-left language */
 static void theme_dots(int top, int h, int page)
 {
     const unsigned gr = ui_colour(UI_COLOUR_GROUND);
@@ -843,8 +819,6 @@ static void theme_dots(int top, int h, int page)
             }
     }
 }
-
-/** the themes' page 1: their list's look **/
 
 /* the screen under the status line, a list's row, the dots' row */
 struct geom {
@@ -870,8 +844,8 @@ static void geom_get(struct geom *g, const struct viewport *vp)
     g->dots_h = g->top + g->height - g->dots_top;
 }
 
-/* Settings' own selection where the theme has one (Modern's pale row, its
-   name in the accent): the Control Center's are settings */
+/* Settings' own selection where the theme has one (Modern's pale row with its
+   name in the accent): the Control Center's rows are settings */
 static bool sel_settings(void)
 {
     return ui_metric(UI_METRIC_SETTINGS_SELECTION);
@@ -926,15 +900,15 @@ static int value_font(void)
     return f < 0 ? FONT_UI : f;
 }
 
-/* a list's hairline under a row, where the theme has them, else a faint one */
+/* a list's hairline under a row where the theme has them, else a faint one */
 static unsigned rule_colour(void)
 {
     return ui_metric(UI_METRIC_ROW_RULE) ? ui_colour(UI_COLOUR_ROW_RULE)
            : mix(ui_colour(UI_COLOUR_GROUND), ui_colour(UI_COLOUR_TEXT), 14);
 }
 
-/* a sign drawn in one colour by its alpha, from the top row's colour to the
-   foot's */
+/* a sign drawn in one colour by its alpha, graded from the top row's colour
+   to the foot's */
 static void alpha_sign(const unsigned char *alpha, int w, int h, int x, int y,
                        unsigned top, unsigned foot)
 {
@@ -950,9 +924,9 @@ static void alpha_sign(const unsigned char *alpha, int w, int h, int x, int y,
 }
 
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
-/* a sun as the brightness slider's (brightness_strip.c): Classic's in its
-   speakers' greys, another theme's in its grey, the selection's text's on
-   the selection */
+/* a sun as the brightness slider's (brightness_strip.c): the Classic
+   family's in its speakers' greys, another theme's in its grey, on the
+   selection in its text colour */
 static void theme_sun(const unsigned char *alpha, int size, int x, int y, bool on_sel)
 {
     unsigned top, foot;
@@ -984,10 +958,10 @@ static const struct bitmap *speaker(int i)
     return skin_volume_image(i ? "V" : "v", &x, &y);
 }
 
-/* a speaker at x, y: as Now Playing has it, or on the selection in the
-   selection's text, by its alpha where it has one, else by how far each
-   pixel is from its ground's, its corner's (white in a light look, black in
-   a dark one), the ground and the transparent colour left out */
+/* A speaker at x, y as Now Playing has it, or on the selection in the
+   selection's text colour: by its alpha where it has one, else by how far
+   each pixel is from its corner's ground (white light, black dark), the
+   ground and the transparent colour left out */
 static void theme_speaker(const struct bitmap *bm, int x, int y, bool on_sel)
 {
     x = place(x, bm->width);
@@ -1013,7 +987,7 @@ static void theme_speaker(const struct bitmap *bm, int x, int y, bool on_sel)
     const fb_data *src = (const fb_data *)bm->data;
     const unsigned corner = FB_UNPACK_SCALAR_LCD(src[0]);
     const int ground = corner == (unsigned)TRANSPARENT_COLOR ? 255 : lum_of(corner);
-    /* a skin's picture, of any size: clipped as bmp_part() clips it */
+    /* a skin's picture of any size, clipped as bmp_part() clips it */
     for (int r = MAX(-y, 0); r < MIN(bm->height, LCD_HEIGHT - y); r++)
         for (int c = MAX(-x, 0); c < MIN(bm->width, LCD_WIDTH - x); c++)
         {
@@ -1040,10 +1014,9 @@ static unsigned px(int x, int y)
     return FB_UNPACK_SCALAR_LCD(*FBADDR(x, y));
 }
 
-/* the bar's fill just drawn from x on a selected row, where it is of the
-   selection's colour (Neo's red on its red): the track drawn whole, and its
-   first filled columns in the selection's text, each pixel as much as the
-   track's is apart from the ground there */
+/* On a selected row whose colour the bar's fill shares (Neo's red on red):
+   the track drawn whole and its filled columns in the selection's text, each
+   pixel as far from the ground as the track's is there */
 static void fill_on_selection(int x, int y, int w, int rows, int filled)
 {
     if (filled <= 0 || y < 1)
@@ -1057,8 +1030,8 @@ static void fill_on_selection(int x, int y, int w, int rows, int filled)
     {
         const unsigned ground = px(c, y - 1);
         const int track = MAX(colour_dist(px(x + w / 2, mid), ground), 1);
-        /* a distance * 100 / track by a multiply, ceil(2^32 / track): exact,
-           as both are 765 at most, their product under 2^32 / 100 */
+        /* distance * 100 / track by a multiply with ceil(2^32 / track): exact,
+           as both are at most 765 and their product under 2^32 / 100 */
         const uint64_t per_track = 0xffffffffu / (unsigned)track + 1ull;
         for (int r = y; r < y + rows; r++)
         {
@@ -1069,8 +1042,8 @@ static void fill_on_selection(int x, int y, int w, int rows, int filled)
     }
 }
 
-/* the pixels from x, y, w by h, the other way round: the theme's bar, which
-   fills from the left, filled from the right as the rest is mirrored */
+/* Mirrors the pixels of x, y, w by h: the theme's bar fills from the left,
+   and is filled from the right as the rest is mirrored */
 static void mirror_rect(int x, int y, int w, int h)
 {
     for (int r = y; r < y + h; r++)
@@ -1082,8 +1055,8 @@ static void mirror_rect(int x, int y, int w, int h)
         }
 }
 
-/* a bar's row: its name and value on top, the bar under them between its
-   two signs, the theme's bar (theme_bar_draw()) */
+/* a bar's row: its name and value on top, the theme's bar under them
+   between its two signs (theme_bar_draw()) */
 static void theme_bar_row(int control, int y, int h, bool selected)
 {
     const int w = LCD_WIDTH;
@@ -1167,11 +1140,10 @@ static bool tile_fits(int font, const int *ids, int n, int room)
     return true;
 }
 
-/* the tiles' font for their names, or for their values: the theme's, or
-   where one of them doesn't fit a tile in it, any value they can show (the
-   iPod photo's tiles, in a long language), the largest of the theme's
-   smaller ones that they all fit, its rows' second lines' or its hints', or
-   else the smallest. Both tiles alike, and as the values change */
+/* The tiles' font for their names, or their values: the theme's, or where one
+   of any value they can show doesn't fit a tile (the iPod photo in a long
+   language), the largest of the theme's smaller fonts that fits them all,
+   else the smallest. Both tiles alike, whatever the values */
 static int tile_font(int font, const int *ids, int n, int room)
 {
     if (tile_fits(font, ids, n, room))
@@ -1194,9 +1166,8 @@ static int tile_font(int font, const int *ids, int n, int room)
     return best >= 0 ? best : smallest;
 }
 
-/* a tile's name, in font, in room: where Shuffle doesn't fit, the
-   language's shorter word for it (German's Zufall for Zufallswiedergabe)
-   rather than one cut short */
+/* a tile's name in font and room: where Shuffle doesn't fit, the language's
+   shorter word (German's Zufall for Zufallswiedergabe) rather than a cut */
 static const char *tile_name(int control, int font, int room)
 {
     if (control != C_SHUFFLE)
@@ -1206,8 +1177,8 @@ static const char *tile_name(int control, int font, int room)
     return w > room && text_w(shorter, font) < w ? shorter : name;
 }
 
-/* a tile: its name over its value, each in the middle, cut short with "…"
-   if it doesn't fit even so */
+/* a tile: its name over its value, each centred, cut short with "…" if it
+   still doesn't fit */
 static void theme_tile(int control, int x, int y, int w, int h, bool selected)
 {
     if (selected)
@@ -1230,8 +1201,8 @@ static void theme_tile(int control, int x, int y, int w, int h, bool selected)
                 value_colour(selected));
 }
 
-/* the rows' tops, each h high, evenly in the room from top to foot: three,
-   or two without the brightness */
+/* the rows' tops, each h high, evenly in the room from top to foot: three, or
+   two without the brightness */
 static int row_top(int top, int foot, int h, int row)
 {
     const int n = BAR_ROWS + 1;
@@ -1244,8 +1215,8 @@ struct cc_rect {
     int x, y, w, h;
 };
 
-/* a control of the themes' page 1 over what is there: its row or its tile,
-   and the rule in it, which the selection leaves out; where it is */
+/* Draws a control of the themes' page 1 over what is there: its row or tile,
+   and the rule in it, which the selection leaves out */
 static void theme_control(const struct geom *g, int control, int sel,
                           struct cc_rect *r)
 {
@@ -1282,20 +1253,11 @@ static void theme_page1(const struct geom *g, int sel)
 }
 
 #ifdef CC_7G
-/** Classic (7G)'s page 1, as stock 2.0.5's screens of Settings on a ground
-    of their own, Brightness's and Volume Limit's: each control in
-    Brightness's dark box, glossy above and black below, at its size
-    (control_center_glyphs.h, from the theme's models). The volume and the
-    brightness alike, their name and value in white over the gloss, each
-    Brightness's track between the box's signs, Volume Limit's speakers or
-    Brightness's moon and sun. Shuffle and Repeat each in a box of its own,
-    as GlossySlate's tiles: Now Playing's sign over the name, white while
-    it's on, Repeat One's with its 1, the value under them smaller, the
-    selected tile's chevrons at its ends. The selected box in the theme's
-    selection, its lists' blue. Page 2 is the theme's list. Page 1 is drawn
-    whole as it opens; a step then draws only what it changes, over the
-    box's face, and a new selection only its two boxes, the ground under
-    their edges first **/
+/* Classic's page 1 follows stock 2.0.5's Brightness and Volume Limit screens
+   (control_center_glyphs.h, from the theme's models); page 2 is the theme's
+   list. Page 1 is drawn whole as it opens; then a step draws only what it
+   changes over the box's face, and a new selection only its two boxes, the
+   ground under their edges first */
 
 #define CC7G_TOP        CLASSIC7G_SETTINGS_TOP
 /* page 1's boxes: from CC7G_X, CC7G_W wide, CC7G_H high, CC7G_GAP apart,
@@ -1305,13 +1267,12 @@ static void theme_page1(const struct geom *g, int sel)
 #define CC7G_H          58
 #define CC7G_GAP        4
 #define CC7G_FOOT       208
-/* in a box: the name from CC7G_NAME_X, the value ending as far from its
-   right, their capitals' foot CC7G_NAME_FOOT down, in the gloss; the
-   track's middle row CC7G_TRACK_MID down, in the black. In a tile: the
-   sign's middle row CC7G_TILE_SIGN down, in the gloss; the name's
-   capitals' foot CC7G_TILE_NAME down and the value's CC7G_TILE_VALUE, in
-   the black; both CC7G_TILE_ROOM in from its ends at least, clear of the
-   chevrons, which are CC7G_TILE_CHEVRON in */
+/* In a box the name starts at CC7G_NAME_X and the value ends as far from the
+   right, their capitals' foot CC7G_NAME_FOOT down; the track's middle row is
+   CC7G_TRACK_MID down. In a tile the sign's middle row is CC7G_TILE_SIGN
+   down, the name's and value's capitals' feet CC7G_TILE_NAME and
+   CC7G_TILE_VALUE, both CC7G_TILE_ROOM in from its ends, clear of the
+   chevrons at CC7G_TILE_CHEVRON */
 #define CC7G_NAME_X     12
 #define CC7G_NAME_FOOT  18
 #define CC7G_TRACK_MID  37
@@ -1320,8 +1281,8 @@ static void theme_page1(const struct geom *g, int sel)
 #define CC7G_TILE_VALUE   50
 #define CC7G_TILE_ROOM    22
 #define CC7G_TILE_CHEVRON 8
-/* a box's columns at either end that its outline's rounding and its rim
-   make of the ground; inside them its face fills each row */
+/* a box's columns at either end that its rounded outline and rim take from
+   the ground; inside them its face fills each row */
 #define CC7G_EDGE       CC_BOX_RADIUS
 /* About's dots */
 #define CC7G_DOT        6
@@ -1370,9 +1331,9 @@ static unsigned blend(unsigned under, unsigned over, int a)
     return mix(under, over, a * 100 / 16);
 }
 
-/* How much of the pixel at px, py, from a rectangle's top left, is inside
-   it: w by h, its corners rounded to r8 eighths of a pixel; in sixteenths,
-   by 4x4 points of the pixel (About's) */
+/* How much of the pixel at px, py, from a rectangle's top left, is inside it:
+   w by h, its corners rounded to r8 eighths of a pixel; in 16ths, by 4x4
+   points of the pixel (About's) */
 static int cover(int px, int py, int w, int h, int r8)
 {
     if (px < 0 || py < 0 || px >= w || py >= h)
@@ -1382,8 +1343,8 @@ static int cover(int px, int py, int w, int h, int r8)
     if ((8 * px >= r8 && 8 * (px + 1) <= w8 - r8)
         || (8 * py >= r8 && 8 * (py + 1) <= h8 - r8))
         return 16;
-    /* a radius of whole pixels: the corners', by the same points of the
-       pixel, mirrored into the top left one, which no other overlaps */
+    /* a radius of whole pixels: the corners' by the same points, mirrored into
+       the top left one, which no other overlaps */
     if (r8 > 0 && !(r8 & 7))
     {
         const int r = r8 / 8;
@@ -1402,15 +1363,15 @@ static int cover(int px, int py, int w, int h, int r8)
     return n;
 }
 
-/* a box, its place as in a language written from the left */
+/* a box, placed as in a left-to-right language */
 struct box_7g {
     int x, y, w, h;
 };
 
-/* a box's face's colour on its row of its h, and its rim's: Brightness's
-   box's, or the theme's selection's, its top line on the top rim's row,
-   its foot line on the foot rim's and its gradient between, the rim as
-   much whiter as Brightness's */
+/* A box's face colour on its row of its h, and its rim's: Brightness's box,
+   or the theme's selection with its top line on the top rim's row, its foot
+   line on the foot rim's and its gradient between, the rim as much whiter as
+   Brightness's */
 static void box_colours(int row, int h, bool sel, unsigned *face, unsigned *rim)
 {
     unsigned f, r;
@@ -1473,10 +1434,9 @@ static void shadow_7g(const struct box_7g *b, int x0, int y0, int x1, int y1)
     }
 }
 
-/* one of a box's pixels, px, py from its top left, over the ground g
-   there: its outline the ground darkened, the rim and the face inside it,
-   each as much as its rounded rectangle covers of the pixel
-   (classic7g_settings.py box_picture()) */
+/* One of a box's pixels, px, py from its top left, over the ground g there:
+   its outline the ground darkened, the rim and the face inside it, each as
+   much as its rounded rectangle covers (classic7g_settings.py box_picture()) */
 static unsigned box_px(int px, int py, int w, int h, unsigned g,
                        unsigned face, unsigned rim)
 {
@@ -1489,8 +1449,8 @@ static unsigned box_px(int px, int py, int w, int h, unsigned g,
             : py == h - 1 ? CC_BOX_OUTLINE_FOOT : CC_BOX_OUTLINE_SIDE;
     if ((px == 0 || px == w - 1) && py >= 4 && py < 8)
         a = a * cc_box_side_fade[py - 4] / 256;
-    /* in 1/4096: the ground where the outline isn't, the outline's ground
-       darkened, the face, the rim */
+    /* in 1/4096: the ground where the outline isn't, the outline's darkened
+       ground, the face, the rim */
     const int kg = 256 * (16 - o) + (256 - a) * (o - i);
     const int kf = 256 * c, kr = 256 * (i - c);
 #define CH(u) (((int)u(g) * kg + (int)u(face) * kf + (int)u(rim) * kr + 2048) / 4096)
@@ -1498,9 +1458,8 @@ static unsigned box_px(int px, int py, int w, int h, unsigned g,
 #undef CH
 }
 
-/* A box at its place over the ground, selected or not; ground() first
-   under its edges where it's drawn over itself (a new selection), the
-   ground there of those that are drawn over the ground already */
+/* A box at its place over the ground, selected or not. Drawn over itself (a
+   new selection), ground() goes first under its edges */
 static void box_draw_7g(const struct box_7g *b, bool sel,
                         void (*ground)(int x0, int y0, int x1, int y1))
 {
@@ -1530,8 +1489,8 @@ static void box_draw_7g(const struct box_7g *b, bool sel,
     }
 }
 
-/* the box's face again over its rows from y0 to y1 - 1, between its edges:
-   under the parts of it that change */
+/* the box's face again over its rows y0 to y1 - 1, between its edges, under
+   the parts of it that change */
 static void face_7g(const struct box_7g *b, bool sel, int y0, int y1)
 {
     const int x = place(b->x, b->w) + CC7G_EDGE, w = b->w - 2 * CC7G_EDGE;
@@ -1546,9 +1505,9 @@ static void face_7g(const struct box_7g *b, bool sel, int y0, int y1)
     }
 }
 
-/* Brightness's track, w wide, from x of the screen and row y, over the
-   box's face: filled to filled from its start, its left or its right in a
-   language written from the right, its ends rounded (bright_box()) */
+/* Brightness's track, w wide, from screen x and row y over the box's face,
+   filled to filled from its start (left, or right in a right-to-left
+   language), its ends rounded (bright_box()) */
 static void track_7g(const struct box_7g *b, bool sel, int x, int y, int w, int filled)
 {
     const bool rtl = lang_is_rtl();
@@ -1584,7 +1543,7 @@ static void text_7g_fit(int x, int foot, const char *s, int room, unsigned colou
         text_7g(x, foot, t, font_7g(), colour);
 }
 
-/* a value's colour, light on the dark box, white on the selection's */
+/* a value's colour: light on the dark box, white on the selection */
 static unsigned value_7g(bool sel)
 {
     return sel ? LCD_WHITE : rgb(0xdd, 0xe6, 0xf0);
@@ -1622,7 +1581,7 @@ static int box_top_7g(int row)
     return CC7G_TOP + 4 + (room - used) / 2 + row * (CC7G_H + CC7G_GAP);
 }
 
-/* a control's box on page 1: a bar's across the screen, the tiles' side by
+/* a control's box on page 1: a bar's across the screen, the tiles side by
    side under them */
 static void box_of_7g(int control, struct box_7g *b)
 {
@@ -1640,8 +1599,8 @@ static void box_of_7g(int control, struct box_7g *b)
     b->x = control == C_SHUFFLE ? CC7G_X : CC7G_X + CC7G_W - half;
 }
 
-/* page 1's ground, its boxes' shadows on it: columns x0 to x1 - 1 of rows
-   y0 to y1 - 1 */
+/* page 1's ground with its boxes' shadows: columns x0 to x1 - 1 of rows y0
+   to y1 - 1 */
 static void ground_7g(int x0, int y0, int x1, int y1)
 {
     classic7g_settings_ground(x0, y0, x1, y1, CLASSIC7G_GROUND_PLAIN);
@@ -1710,8 +1669,8 @@ static int line_top_7g(const struct box_7g *b)
     return b->y + CC7G_NAME_FOOT + 1 - (int)font_get(font_7g())->ascent;
 }
 
-/* the track as far from the box's ends as Brightness's, the signs beside
-   it as its moon and sun are, on its middle row as theirs */
+/* the track as far from the box's ends as Brightness's, the signs beside it
+   as its moon and sun are, on its middle row */
 static void bar_track_7g(const struct box_7g *b, const struct bar_7g *k, bool sel)
 {
     const int x = b->x + CC_TRACK_LEFT, w = b->w - CC_TRACK_LEFT - CC_TRACK_RIGHT;
@@ -1736,8 +1695,8 @@ static int font_small_7g(void)
     return font >= 0 ? font : font_7g();
 }
 
-/* Classic (7G)'s lists' chevron, pointing out from the end of a box it's
-   at, the right's or the left's, in colour */
+/* Classic's lists' chevron pointing out from the end of a box it is at, the
+   right's or the left's, in colour */
 static void chevron_7g(int x, int y, bool left, unsigned colour)
 {
     const int w = CLASSIC7G_CHEVRON_W, h = CLASSIC7G_CHEVRON_H;
@@ -1756,8 +1715,8 @@ static void chevron_7g(int x, int y, bool left, unsigned colour)
         }
 }
 
-/* text in the middle of a box, its capitals' foot at foot, cut short with
-   "…" if it doesn't fit in room */
+/* text centred in a box, its capitals' foot at foot, cut short with "…" if
+   it doesn't fit in room */
 static void centred_7g(const struct box_7g *b, int foot, const char *s, int font,
                        int room, unsigned colour)
 {
@@ -1767,12 +1726,10 @@ static void centred_7g(const struct box_7g *b, int foot, const char *s, int font
         text_7g(b->x + (b->w - text_w(t, font)) / 2, foot, t, font, colour);
 }
 
-/* A tile as GlossySlate's (the owner's choice A, 2026-12-09), each part in
-   its middle: Now Playing's sign at its top, white while it's on and grey
-   while it's off, Repeat One's with its 1; the name under it, and the value
-   under that, smaller; the selected tile's chevrons at its ends, its value
-   the wheel's. A name too long its shorter word (tile_name()), or else cut
-   short with "…", as a stock iPod's are */
+/* A tile, each part centred: Now Playing's sign at its top, white while on
+   and grey while off (Repeat One's with its 1), the name under it and the
+   value under that, smaller; the selected tile's chevrons at its ends. A
+   name too long takes its shorter word (tile_name()), else is cut with "…" */
 static void tile_7g(const struct box_7g *b, int control, bool sel)
 {
     const bool shuffle = control == C_SHUFFLE;
@@ -1807,9 +1764,9 @@ static void tile_7g(const struct box_7g *b, int control, bool sel)
     }
 }
 
-/* how much of a control page 1 draws: its box and all in it, over the
-   ground, or over itself (a new selection), or only what its value
-   changes, over its box's face */
+/* how much of a control page 1 draws: its box and all in it over the ground,
+   or over itself (a new selection), or only what its value changes, over
+   its box's face */
 enum { CONTROL_WHOLE, CONTROL_ANEW, CONTROL_VALUE };
 
 static void control_7g(int control, bool sel, int how)
@@ -1860,8 +1817,6 @@ static bool look_7g(void)
 #endif
 }
 
-/** page 1's loop **/
-
 enum {
     CC_CLOSE = -1,  /* Menu */
     CC_PAGE1 = -2,
@@ -1888,16 +1843,16 @@ static void click(int button)
 }
 
 static int page1_sel;
-/* what page 1 shows: its selected control, -1 before it's drawn whole, and
+/* what page 1 shows: its selected control, -1 before it is drawn whole, and
    its values */
 static int page1_drawn_sel = -1;
 static struct shown page1_drawn;
 
-/* page 1 drawn whole, and shown */
+/* draws page 1 whole and shows it */
 static void page1_draw(const struct geom *g)
 {
-    /* the values before they're drawn: one changed meanwhile, by another
-       thread, is drawn again next */
+    /* the values before they're drawn: one changed meanwhile by another
+       thread is drawn again next */
     shown_now(&page1_drawn);
     if (look_7g())
     {
@@ -1912,10 +1867,9 @@ static void page1_draw(const struct geom *g)
     lcd_update();
 }
 
-/* a control's new value under the same selection, over its old one (in
-   Classic (7G) over its box's face), and only its box, row or tile put on
-   the screen, as Now Playing's volume is (skin_update_volume()): a step of
-   the wheel costs what it changes */
+/* Draws a control's new value under the same selection over its old one (in
+   Classic over its box's face) and puts only its box, row or tile on the
+   screen, as Now Playing's volume is (skin_update_volume()) */
 static void page1_value(const struct geom *g, int control)
 {
     struct cc_rect r;
@@ -1934,12 +1888,11 @@ static void page1_value(const struct geom *g, int control)
     lcd_update_rect(place(r.x, r.w), r.y, r.w, r.h);
 }
 
-/* page 1 again for a step, a new selection or a change of a value under
-   it: under the same selection only the controls whose values changed
-   (page1_value()). A new selection: in Classic (7G) its two boxes, the
-   values that changed and the title bar whole where its play, pause or
-   battery changed, and all of the screen shown; in the other themes all
-   of it, its rules too */
+/* Page 1 again for a step, a new selection or a value changed under it.
+   Under the same selection only the controls whose values changed
+   (page1_value()). A new selection: in Classic its two boxes, the changed
+   values and the whole title bar where play, pause or battery changed, all
+   of the screen shown; in the other themes all of it */
 static void page1_redraw(const struct geom *g)
 {
     const bool own = look_7g();
@@ -1999,18 +1952,17 @@ static void page1_theme_drawn(unsigned short id, void *data, void *g)
     page1_draw(g);
 }
 
-/* held, the buttons down as it came, their repeats and releases taken
-   too; frame, as it opens: its first frame, drawn with the display held,
-   taken there to come down over the screen under it, in under. An event,
-   or what's next */
+/* held: the buttons down as it came, whose repeats and releases are taken
+   too. frame: as it opens, its first frame, drawn with the display held,
+   comes down over under. Returns an event, or what's next */
 static int page1_run(int *held, const fb_data *under, fb_data *frame)
 {
     struct viewport vp;
     struct geom g;
     const bool own = look_7g();
-    /* the first frame boosted, as the slide after it; braced, as
-       cpu_boost() is nothing where the CPU's speed is fixed (the
-       simulator's), and the if's body would be empty */
+    /* the first frame boosted, as the slide after it; braced, as cpu_boost()
+       is nothing where the CPU's speed is fixed (the simulator's), and the
+       if's body would be empty */
     if (frame)
     {
         cpu_boost(true);
@@ -2023,13 +1975,13 @@ static int page1_run(int *held, const fb_data *under, fb_data *frame)
     shown_now(&was);
     page1_draw(&g);
     /* the page again over the theme drawn whole, which clears the screen
-       under its status line, as a list is (list.c) */
+       under its status line, as for a list (list.c) */
     if (!own)
         add_event_ex(GUI_EVENT_NEED_UI_UPDATE, false, page1_theme_drawn, &g);
     if (frame)
     {
-        /* the theme's part of it too, then all of it down over the
-           screen under it */
+        /* the theme's part of it too, then all of it down over the screen
+           under it */
         if (!own)
             send_event(GUI_EVENT_ACTIONUPDATE, NULL);
         cpu_boost(false);
@@ -2111,7 +2063,7 @@ static int page1_run(int *held, const fb_data *under, fb_data *frame)
             pressed |= keys;
             continue;
         }
-        /* a release: of a press of its own; one held as it came lets go */
+        /* a release of a press of its own; one held as it came lets go */
         if (*held & keys)
         {
             *held &= ~keys;
@@ -2147,13 +2099,11 @@ static int page1_run(int *held, const fb_data *under, fb_data *frame)
     return ret;
 }
 
-/** page 2 **/
-
 static int p2_exit;
 static int p2_event;
 static int p2_row;          /* the row whose menu held Select asked for */
 static int p2_moving = -1;  /* the row being moved, its index in rows[] */
-static int p2_moved_from;   /* where it was, in */
+static int p2_moved_from;   /* where it was, in rows[] */
 static const struct menu_item_ex *p2_was[CC_ROWS + 1]; /* the order before it */
 static struct geom p2_geom;
 /* page 2's do_menu() list, its folders' too, while it's open */
@@ -2166,7 +2116,7 @@ static struct menu_item_ex p2_menu = {
     MT_MENU | MENU_HAS_DESC, { .submenus = rows }, { .callback_and_desc = &p2_desc }
 };
 
-/* Add Setting…, the last row, after the sixteen at most: the picker */
+/* Add Setting…, the last row after up to sixteen: the picker */
 static int p2_add_open(void);
 static const struct menu_callback_with_desc p2_add_desc = {
     NULL, ID2P(LANG_CONTROL_CENTER_ADD), Icon_NOICON
@@ -2206,8 +2156,8 @@ void control_center_draw_band(const struct viewport *band)
     lcd_set_viewport(last);
 }
 
-/* the visible rows' positions in rows[]: those whose callback doesn't hide
-   them, as init_menu_lists() asks (Cover Colours in a theme without it) */
+/* the shown rows' positions in rows[]: those whose callback doesn't hide them,
+   as init_menu_lists() asks (Cover Colours in a theme without it) */
 static bool row_shown(const struct menu_item_ex *item)
 {
     menu_callback_type cb = (item->flags & (MENU_HAS_DESC | MENU_DYNAMIC_DESC))
@@ -2216,8 +2166,8 @@ static bool row_shown(const struct menu_item_ex *item)
     return !cb || cb(ACTION_REQUEST_MENUITEM, item, NULL) != ACTION_EXIT_MENUITEM;
 }
 
-/* the shown row after (dir 1) or before (-1) the one at index in rows[],
-   -1 for none */
+/* the shown row after (dir 1) or before (-1) the one at index in rows[], -1
+   for none */
 static int shown_next(int index, int dir)
 {
     for (int i = index + dir; i >= 0 && i < row_count; i += dir)
@@ -2251,7 +2201,7 @@ static int p2_callback(int action, const struct menu_item_ex *this_item,
                 to = shown_next(m, -1);
                 break;
             /* not ACTION_REDRAW: do_menu() would then do the button too,
-               the selection a row on, or the row opened */
+               moving the selection or opening the row */
             case ACTION_STD_OK:
                 p2_moving = -1;
                 rows_changed();
@@ -2313,7 +2263,7 @@ events:
             p2_exit = CC_ROW_MENU;
             p2_row = sel;
             return ACTION_STD_CANCEL;
-        /* Play held, which goes to Now Playing from a menu: not from here */
+        /* Play held goes to Now Playing from a menu, not from here */
         case ACTION_TREE_STOP:
         case ACTION_TREE_WPS:
             return ACTION_NONE;
@@ -2325,7 +2275,7 @@ events:
     return action;
 }
 
-/* a row's name, as Settings shows it, for its menu's title */
+/* a row's name as Settings shows it, for its menu's title */
 static const char *row_name(const struct menu_item_ex *item, char *buf, size_t size)
 {
     const int type = item->flags & MENU_TYPE_MASK;
@@ -2373,9 +2323,9 @@ static int strings_menu(const struct menu_item_ex *row, const char **strings, in
     return do_menu(&m, NULL, NULL, false);
 }
 
-/* page 2's list, the theme's as its Settings' lists are, in Classic (7G)
-   too: under its title, the dots in the band under its rows where a list
-   has its hints */
+/* page 2's list, the theme's as its Settings' lists are, in Classic too:
+   under its title, the dots in the band under its rows where a list has its
+   hints */
 static int page2_run(int *selected)
 {
     /* the keys that came here let go first: the list acts on releases */
@@ -2394,7 +2344,7 @@ static int page2_run(int *selected)
     p2_exit = 0;
     p2_event = 0;
     const int r = do_menu(&p2_menu, selected, NULL, false);
-    /* the list gone: another made where it was isn't it */
+    /* the list is gone: another made where it was isn't it */
     p2_list = NULL;
     if (r == MENU_ATTACHED_USB)
         return SYS_USB_CONNECTED;
@@ -2405,7 +2355,7 @@ static int page2_run(int *selected)
     return p2_exit ? p2_exit : CC_CLOSE;
 }
 
-/* held Select's on a row of page 2: Remove, Move, Cancel, as Up Next's */
+/* held Select's menu on a row of page 2: Remove, Move, Cancel, as Up Next's */
 static int row_menu(int index)
 {
     static const char *strings[3];
@@ -2430,17 +2380,11 @@ static int row_menu(int index)
     return 0;
 }
 
-/** Add Setting…'s picker **/
-
-/* Settings' own rows as Settings has them, those that can come to page 2
-   and the folders that have one, a folder opening into its own: Select on
-   a row puts it on page 2 or takes it off, a check at its end while it's
-   there. A folder that can come has This Folder first, for itself; one
-   that can't, as Appearance with the theme in it, only its rows. The rows
-   are in the levels' arrays below, static: the Control Center opens while
-   the music plays, and nothing is allocated for it. Every level's row of
-   a kind is one item, the level's; which row Select was on its callback
-   keeps */
+/* Add Setting…'s picker: Settings' own rows that can come to page 2 and the
+   folders that have one. The rows live in the static levels' arrays below:
+   the Control Center opens while music plays, and nothing is allocated for
+   it. Every level's row of a kind is one item, the level's; its callback
+   keeps which row Select was on */
 
 /* Settings, Appearance, Theme in it: as deep as one goes with a row for it */
 #define PICK_LEVELS 4
@@ -2464,7 +2408,7 @@ static int pick_at, pick_row;
 /* page 2's rows changed in it */
 static bool picked;
 
-/* Add Setting… without its dots, and a space before them, for the
+/* Add Setting… without its dots, and the space before them, for the
    picker's title */
 static char *pick_title(char *buf, size_t size)
 {
@@ -2567,7 +2511,7 @@ static void pick_fill(int k, const struct menu_item_ex *folder)
     level->name.list_speak_item = NULL;
     level->name.list_get_name_data = level;
     level->name.icon_id = Icon_NOICON;
-    /* a row that changes here, opening nothing: no chevron (menu.c) */
+    /* a row that changes here and opens nothing has no chevron (menu.c) */
     level->toggle.flags = MT_FUNCTION_CALL | MENU_DYNAMIC_DESC | MENU_EXITAFTERTHISMENU;
     level->toggle.function = &pick_toggle_func;
     level->toggle.menu_get_name_and_icon = &level->name;
@@ -2606,13 +2550,13 @@ static void pick_fill(int k, const struct menu_item_ex *folder)
     level->menu.menu_get_name_and_icon = &level->name;
 }
 
-/* Menu held in the list: out of all its levels, and page 2, as from a
-   folder of page 2 */
+/* Menu held in the list: out of all its levels and page 2, as from a folder
+   of page 2 */
 static bool pick_root;
 
-/* level k open, of folder, without a slide, as page 2's folders open inside
+/* Opens level k of folder without a slide, as page 2's folders open inside
    the Control Center (transition_begin()); Now Playing or a USB connection
-   asked for in it, out of them all, and Menu held as open_rows() has it */
+   asked for in it leaves them all, Menu held as open_rows() has it */
 static int pick_run(int k, const struct menu_item_ex *folder)
 {
     pick_fill(k, folder);
@@ -2633,8 +2577,8 @@ static int pick_open(void)
     return pick_run(pick_at + 1, level->from[pick_row]);
 }
 
-/* the row on page 2, at its end, or off it; full, as Settings' held Select
-   says it is */
+/* puts the row on page 2 at its end, or takes it off; full, as Settings'
+   held Select says it is */
 static int pick_toggle(void)
 {
     const struct pick_level *level = &pick[pick_at];
@@ -2660,9 +2604,9 @@ static int pick_toggle(void)
     return 0;
 }
 
-/* Add Setting…: back on page 2 on it, where the rows added are just over
-   it; page 2 made again for that (CC_AGAIN), whose rows changed. Menu held
-   in it closes the Control Center, the rows as they were left */
+/* Add Setting…: back on page 2 on it, where the added rows are just over it;
+   page 2 made again for that (CC_AGAIN). Menu held in it closes the Control
+   Center, the rows as they were left */
 static int p2_add_open(void)
 {
     picked = false;
@@ -2678,15 +2622,13 @@ static int p2_add_open(void)
     return MENU_SELECTED_EXIT;
 }
 
-/** Settings' held Select **/
-
 bool control_center_settings_context(const struct menu_item_ex *item)
 {
     if (!item || showing)
         return false;
     if (!row_addable(item))
     {
-        /* a setting kept out (key_kept_out()): that it can't come, at once */
+        /* a setting kept out (key_kept_out()): said at once */
         const struct settings_list *s = row_setting(item);
         if (s && key_kept_out(s->cfg_name))
         {
@@ -2705,7 +2647,7 @@ bool control_center_settings_context(const struct menu_item_ex *item)
         return true;
     }
     const int at = row_index(item);
-    /* page 2 full: said, as Smart Mixes says it is */
+    /* page 2 full: said, as Smart Mixes says it */
     if (at < 0 && row_count >= CC_ROWS)
     {
         splashf(HZ * 2, "%s", str(LANG_CONTROL_CENTER_FULL));
@@ -2731,10 +2673,8 @@ bool control_center_settings_context(const struct menu_item_ex *item)
     return true;
 }
 
-/** the whole **/
-
-/* a setting changed on page 2 over a browser's list: loaded again as it
-   closes (tree.c); over the main menu, its rows made again (menu.c) */
+/* a setting changed on page 2 over a browser's list: reloaded as it closes
+   (tree.c); over the main menu, its rows made again (menu.c) */
 static bool list_stale, main_menu_stale;
 
 bool control_center_settings_changed(void)
@@ -2759,17 +2699,16 @@ int control_center_run(int held, int context)
         return ACTION_NONE;
     showing = true;
 #ifdef HAVE_WHEEL_POSITION
-    /* its lists and page 1 go by the wheel's events, which the screen under
-       it may have off, reading the wheel itself (Cover Flow's covers) */
+    /* its lists and page 1 go by the wheel's events, which the screen under it
+       may have off, reading the wheel itself (Cover Flow's covers) */
     const bool wheel_events = wheel_sends_events();
     wheel_send_events(true);
 #endif
     viewport_set_fullscreen(&cv, SCREEN_MAIN);
-    /* place() mirrors in a language written from the right: the viewport
-       doesn't again */
+    /* place() mirrors in a right-to-left language: the viewport doesn't again */
     cv.flags &= ~VP_FLAG_ALIGNMENT_MASK;
-    /* a list's rule for its clicks, set for the list's own wheel, isn't
-       the Control Center's */
+    /* a list's click rule, set for the list's own wheel, isn't the Control
+       Center's */
     keyclick_set_callback(NULL, NULL);
     if (held)
         click(held);
@@ -2777,13 +2716,12 @@ int control_center_run(int held, int context)
     menu_cover_wait();
     struct viewport *last_vp = lcd_set_viewport(NULL);
     memcpy(keep, FBADDR(0, 0), LCD_WIDTH * LCD_HEIGHT * sizeof(fb_data));
-    /* the display as it is while the first frame is drawn, which then
-       comes down over it from the top (page1_run()), where there's the
-       memory for it */
+    /* the display as it is while the first frame is drawn, which then comes
+       down over it from the top (page1_run()), where there is the memory */
     bool opening = spare != NULL;
     if (opening)
         transition_shade_hold();
-    /* the whole screen's viewport as the screen under it left it, which the
+    /* The whole screen's viewport as the screen under it left it, which the
        drawing here changes (classic7g_settings_bar()'s font): a plugin draws
        on in it, as Cover Flow its caption */
     const int vp_font = lcd_getfont(), vp_mode = lcd_get_drawmode();
@@ -2801,8 +2739,8 @@ int control_center_run(int held, int context)
     const int icon = sb_get_icon(SCREEN_MAIN) - 2;
     if (title_persistent)
         strlcpy(title, title_now, sizeof(title));
-    /* a theme changed in it as on the screen under it, where that can: else
-       once that screen, or another that can, shows. Its colours change at
+    /* A theme changed in it applies as on the screen under it where that can,
+       else once that screen or another that can shows. Its colours change at
        once anywhere (night_mode_colours_changed()) */
     const bool theme_waits = plugin_is_running()
                              || !night_mode_theme_can_change(context);
@@ -2810,7 +2748,7 @@ int control_center_run(int held, int context)
     sb_skin_keep_info_vp();
     /* the screen under it on its own: its scrolling lines and the pane's
        cover stopped, as for a plugin's screen; its list, which the theme
-       drawn whole would draw again, title and all, left alone */
+       drawn whole would draw again, left alone */
     viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
     gui_synclist_skin_redraw_off();
     const bool was_wide = menu_wide();
@@ -2873,15 +2811,15 @@ int control_center_run(int held, int context)
     }
     p2_moving = -1;
 
-    /* the theme or its colours changed meanwhile: the screen under it drawn
-       anew in them where it draws itself again (night_mode_theme_can_change()),
-       else given back as it was, and the theme's part of it drawn again */
+    /* The theme or its colours changed meanwhile: the screen under it draws
+       anew in them where it redraws itself (night_mode_theme_can_change()),
+       else it is given back as it was and the theme's part drawn again */
     const bool changed = night_mode_theme_serial() != theme;
     const bool as_it_was = !changed || theme_waits;
-    /* closed by its own keys, not for an event or for Now Playing: the
-       frame shown goes back up off the screen under it, taken into the
-       second, or into the first where that screen draws itself again; the
-       display held while that screen is given back */
+    /* Closed by its own keys, not for an event or Now Playing: the shown frame
+       goes back up off the screen under it, taken into the second buffer, or
+       into the first where that screen redraws itself; the display held while
+       that screen is given back */
     const bool slide = spare && ret == ACTION_REDRAW
                        && usb_session_count() == sessions;
     if (slide)
@@ -2895,14 +2833,13 @@ int control_center_run(int held, int context)
     if (!was_wide)
         menu_set_wide_later(false);
     /* the lists' viewport beside the pane, Music's or the main menu's, which
-       the theme drawn in the whole width meanwhile chose otherwise: else the
-       list under it, drawn next, took the whole width, and the pane drawn
-       over its end then, without its title */
+       the theme drawn in the whole width meanwhile chose otherwise; else the
+       list under it would take the whole width and the pane cover its end */
     if (as_it_was)
         sb_skin_restore_info_vp();
     viewportmanager_theme_undo(SCREEN_MAIN, false);
-    /* the screen under it as it was, or else drawn in the new theme by its
-       own redraw */
+    /* the screen under it as it was, or drawn in the new theme by its own
+       redraw */
     lcd_set_viewport(NULL);
     if (as_it_was)
     {
@@ -2911,19 +2848,17 @@ int control_center_run(int held, int context)
     }
     if (changed && viewportmanager_theme_enabled(SCREEN_MAIN))
     {
-        /* given back in colours changed meanwhile: round its lists in them
+        /* Given back in colours changed meanwhile: round its lists in them
            (toggle_theme()), as a change of them elsewhere does
            (ui_theme_set_colour()), and its list drawn again whole */
         if (as_it_was)
             viewportmanager_theme_changed(THEME_STATUSBAR);
-        /* the lists' viewport as the theme chooses it now, before the screen
-           under it draws itself in it, and the theme's own parts that the
-           screen doesn't draw again (the rule under the bar over a list in
-           the whole width): the theme drawn so at once (as photos.rock
-           does), twice. The first drawing's change of the viewport turns the
-           theme off and on inside it (sb_skin_get_info_vp()), which stops the
-           pane's slideshow it has just placed; the second places it again,
-           for good */
+        /* The lists' viewport as the theme chooses it now, before the screen
+           under it draws itself in it, with the theme's own parts that screen
+           doesn't redraw: the theme is drawn so at once (as photos.rock does),
+           twice. The first drawing's viewport change turns the theme off and
+           on inside it (sb_skin_get_info_vp()), which stops the pane's
+           slideshow it just placed; the second places it again */
         menu_set_wide(was_wide);
         menu_set_wide(was_wide);
     }
@@ -2967,16 +2902,16 @@ int control_center_run(int held, int context)
                                  || activity == ACTIVITY_PLAYLISTBROWSER);
     main_menu_stale |= p2_changed && activity == ACTIVITY_MAINMENU;
 
-    /* a USB connection's screen on page 2 (a row's own, or its list's): the
-       screen under it leaves as after one of its own */
+    /* a USB screen on page 2 (a row's own, or its list's): the screen under it
+       leaves as after one of its own */
     if (usb_session_count() != sessions)
     {
         usb_session_handled_inside();
         ret = SYS_USB_CONNECTED;
     }
 #ifdef HAVE_WHEEL_POSITION
-    /* the events as the screen under it had them, before the turns that
-       came as it closed are dropped below */
+    /* the events as the screen under it had them, before the turns that came
+       as it closed are dropped below */
     wheel_send_events(wheel_events);
 #endif
     /* the buttons still down let go before anything else is read: their
@@ -2988,12 +2923,10 @@ int control_center_run(int held, int context)
         if (system_event(button))
             ret = button;
     }
-    /* page 1's Shuffle and Repeat done to the list playing, on every way
-       out: after the screen under it is given back, its slide shown, so
-       that a reorder's writing doesn't hold the frames up (where that
-       screen draws itself again in a new theme, before its slide); and
-       after the buttons that closed it are let go, so that a button pressed
-       while a reorder writes comes to that screen, not to the loop above */
+    /* Page 1's Shuffle and Repeat are applied on every way out, after the
+       screen under it is given back and its slide shown, so that a reorder's
+       writing doesn't hold the frames up; and after the closing buttons are
+       let go, so that a button pressed during the write goes to that screen */
     modes_apply();
     return ret;
 }

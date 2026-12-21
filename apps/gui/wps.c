@@ -144,8 +144,8 @@ void wps_do_action(enum wps_do_action_type action, bool updatewps)
     {
         struct wps_state *state = get_wps_state();
         /* from the audio's own: a pause made outside Now Playing (headphones
-           out, an accessory, Cover Flow) left the flag behind, and the next
-           press paused what was paused */
+           out, an accessory, Cover Flow) leaves the flag behind, and the next
+           press would pause what is paused */
         state->paused = (audio_status() & AUDIO_STATUS_PAUSE) != 0;
         if (state->paused)
             action = WPS_PLAY;
@@ -341,9 +341,9 @@ static bool ffwd_rew(int button, bool seek_from_end)
                                 SKIN_REFRESH_PLAYER_PROGRESS |
                                 SKIN_REFRESH_DYNAMIC);
                 }
-                /* the lyrics stay, at the place seeked to: the theme's
-                   view of a seek drew over them, and nothing drew them
-                   again; so does Album Notes' text */
+                /* the lyrics stay, at the place seeked to, and so does Album
+                   Notes' text: the theme's view of a seek draws over them,
+                   and nothing else draws them again */
                 if (wps_text_page(gstate->display_mode))
                     draw_lyrics();
 
@@ -624,13 +624,14 @@ static struct viewport *lyrics_viewport(void)
 /* when the wheel last moved the lyrics, for a thumb that fades from then;
    and when that thumb's next step is due, 0 for none to come. Only the
    fading thumb (lyrics_bar_fades()) has steps: 0 in any other theme or
-   look, where nothing would clear it and Now Playing woke at every tick */
+   look, where nothing would clear it and Now Playing would wake at every
+   tick */
 static long lyrics_moved;
 static long lyrics_thumb_due;
 
 /* the skin's viewport "lyricsbar" for the scrollbar beside the lyrics, NULL
    for none; fades: its thumb a stock classic's that fades
-   (UI_METRIC_SCROLLBAR_FADE, Classic (7G)'s with its own Scrollbar) */
+   (UI_METRIC_SCROLLBAR_FADE, Classic's with its own Scrollbar) */
 static struct skin_viewport *lyrics_bar_vp(bool *fades)
 {
     struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
@@ -653,8 +654,8 @@ static bool lyrics_bar_fades(void)
 /* the theme's scrollbar beside them, as a list's, in the skin's viewport
    "lyricsbar" if it has one, when they don't all fit: Classic (5G)'s bar;
    or a stock classic's thumb, as a list's that fades (UI_METRIC_SCROLLBAR_
-   FADE, Classic (7G)'s), on the viewport cleared, once the wheel moves
-   them. Clean, as lyrics_draw() leaves its own */
+   FADE, Classic's), on the viewport cleared, once the wheel moves them.
+   Clean, as lyrics_draw() leaves its own */
 static void draw_lyrics_bar(void)
 {
     bool fades;
@@ -694,7 +695,7 @@ static void draw_lyrics_bar(void)
     display->set_viewport_ex(last_vp, VP_FLAG_VP_SET_CLEAN);
 }
 
-/* the theme's header over them, as the skin places it (Classic (7G)'s) */
+/* the theme's header over them, as the skin places it (Classic's) */
 static void draw_lyrics_head(struct screen *display, int y)
 {
 #ifdef HAVE_ALBUMART
@@ -861,9 +862,9 @@ static void pitch_view_open(void)
 #endif /* HAVE_PITCHCONTROL */
 
 /* Whatever drew the skin afresh: the WPS's full updates, and those the skin
-   made itself, as when the cover's colours changed at a pause's update. Drawn
-   after the full updates the WPS saw alone, the lyrics were gone after the
-   others, the backdrop's empty bar in their place until the wheel turned. */
+   made itself, as when the cover's colours change at a pause's update.
+   Drawn after the WPS's own alone, the lyrics would be gone after the
+   others, the backdrop's empty bar in their place until the wheel turns */
 void wps_view_redraw(void)
 {
     if (wps_text_page(get_wps_state()->display_mode))
@@ -937,7 +938,7 @@ static void scrub_apply(void)
         return;
     scrub_pending = false;
     /* a scrub of the track before goes nowhere: back from near its end, it
-       took the new one below 0 and skipped it */
+       would take the new one below 0 and skip it */
     if (state->id3 && state->ff_rewind_count && !mode_track_changed)
     {
         long pos = MAX((long)state->id3->elapsed + state->ff_rewind_count, 0);
@@ -1066,13 +1067,12 @@ static void lyrics_wake(void)
         lyrics_sweep_draw(&screens[SCREEN_MAIN], lyrics_viewport());
 }
 
-/* Classic (7G)'s idle clock (skin_idle_clock()), as a stock classic's with
-   2.0.5: a minute after the light goes out while music plays on battery, it
-   takes all of the screen, sliding in as a Menu step back does; with the
-   light on again, the music not playing or on the adapter, Now Playing comes
-   back over it. Only where the display still has its picture then (Keep
-   Picture at Always or 5 min): the clock never wakes the display nor keeps it
-   awake, and while it shows Now Playing's own updates of the screen wait,
+/* Classic's idle clock (skin_idle_clock()), as a stock classic's with 2.0.5:
+   a minute after the light goes out while music plays on battery it takes
+   the whole screen, until the light is on again, the music stops or the
+   adapter is in. Only where the display still has its picture then (Keep
+   Picture at Always or 5 min): the clock never wakes the display nor keeps
+   it awake, and while it shows Now Playing's own updates of the screen wait,
    only a new minute or battery level drawn */
 #define IDLE_CLOCK_AFTER (60 * HZ)
 static int clock_minute, clock_level;  /* as drawn */
@@ -1364,7 +1364,7 @@ static void display_mode_turn(int direction)
     else if (state->display_mode == WPS_MODE_SCRUB)
     {
         /* a hundredth of the track a wheel step, a few turns for all of it;
-           no acceleration, which made a spot hard to aim at. Five seconds
+           no acceleration, which makes a spot hard to aim at. Five seconds
            in a podcast or an audiobook, where a hundredth is half a minute */
         long step = track_kind(id3) ? SPEECH_WHEEL_MS
                                     : MAX(id3->length / 100, 1000);
@@ -1420,9 +1420,8 @@ static void display_mode_turn(int direction)
     {
         /* on the 0..10 database scale, from what it has there, as its own
            may be of when it was buffered: by half stars with Half-Star
-           Ratings on;
-           else by whole ones, a half (from the Mac) going to the star above
-           or below it */
+           Ratings on; else by whole ones, a half (from the Mac) going to the
+           star above or below it */
         const int rating = tagcache_track_rating(id3);
         int next = global_settings.half_stars ? rating + direction
                    : direction > 0 ? (rating / 2 + 1) * 2
@@ -1722,8 +1721,8 @@ long gui_wps_show(void)
     bool exit = false;
     bool bookmark = false;
     bool update = false;
-    /* Now Playing's own updates come every HZ/5 as before; between them it
-       is woken for the steps of Dieter's flickering half lamp, drawn alone */
+    /* Now Playing's own updates come every HZ/5; between them it is woken
+       for the steps of Dieter's flickering half lamp, drawn alone */
     long update_due = current_tick;
     bool lamp_wake = false;
     bool lyrics_woke = false;
@@ -1873,8 +1872,8 @@ long gui_wps_show(void)
                            FILE_ATTR_AUDIO, CONTEXT_WPS, hotkey, ONPLAY_NO_CUSTOMACTION);
                     /* a screen asked for there, which the root loop opens
                        over Now Playing as it is left. None of these hotkeys
-                       asks for one now: Cover Flow's goes the menu's way
-                       below (ACTION_WPS_CONTEXT) */
+                       asks for one: Cover Flow's goes the menu's way below
+                       (ACTION_WPS_CONTEXT) */
                     if (root_menu_leave_asked())
                     {
                         gwps_leave_wps(true);
@@ -1953,8 +1952,8 @@ long gui_wps_show(void)
                     /* The music's buffer not filled ahead for a second, or
                        until Now Playing is entered again, as the screen
                        under it opens again: just after a start, that
-                       screen's small reads waited behind the buffer's chunks
-                       on the iPod, as Cover Flow's did (root_menu.c). Held
+                       screen's small reads would wait behind the buffer's
+                       chunks on the iPod, as Cover Flow's (root_menu.c). Held
                        only while the audio ahead lasts the rest of the hold
                        and a second more (buf_hold_fill()) */
                     buf_hold_fill(HZ);
@@ -2007,9 +2006,9 @@ long gui_wps_show(void)
                    its bus, and the decoder takes the processor meanwhile */
                 {
                     /* the wheel's fine steps, six at most, three of its whole
-                       ones: after the UI stood still, a turn's steps came at
-                       once, 24 dB louder in one. A button's, as the remote's,
-                       two of the hundred, as before them */
+                       ones: after the UI stands still a turn's steps come at
+                       once, and would be 24 dB louder in one. A button's, as
+                       the remote's, two of the hundred */
                     int steps = 2;
 #ifdef HAVE_WHEEL_ACCELERATION
                     if (wheel_data_is_wheel(get_action_data()))
@@ -2031,7 +2030,7 @@ long gui_wps_show(void)
                 break;
             /* fast forward, or the next part of a cue sheet if this is straight
                after ACTION_WPS_SKIPNEXT; not the next folder, as the music isn't
-               in folders of its own here, and it began the track again */
+               in folders of its own here, and that would begin the track again */
             case ACTION_WPS_SEEKFWD:
                 if (current_tick -last_right < HZ
                     && state->id3->cuesheet && playlist_check(1))

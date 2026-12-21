@@ -613,9 +613,9 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                 *intval = id3->score + 1;
             itoa_buf(buf, buf_size, id3->score);
             return buf;
-        /* From the database's memory. The kind by the track's file until
-           it has its entry there, once it's buffered: or a book's part had a
-           song's lines after each track change. No date before that. */
+        /* From the database's memory. Until the track has its entry there,
+           once it's buffered, the kind by its file: or a book's part would
+           have a song's lines after each track change. No date before that. */
         case SKIN_TOKEN_TRACK_KIND:
         {
             const int kind = tagcache_id3_kind(id3);

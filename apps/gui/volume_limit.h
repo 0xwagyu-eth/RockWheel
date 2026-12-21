@@ -24,9 +24,9 @@
 
 /* Volume Limit's layout (volume_limit.c), which Settings > Brightness takes
    too (brightness_strip.c): the bold text over a row at the foot, the row
-   Now Playing's volume bar as Now Playing has it, Classic's wider, Dieter's
-   a plain one, with Now Playing's speakers ("v" and "V") where its skin has
-   them, Classic's at the bar's ends */
+   Now Playing's volume bar as Now Playing has it, the Classic family's
+   wider, Dieter's a plain one, with Now Playing's speakers ("v" and "V")
+   where its skin has them, the Classic family's at the bar's ends */
 struct volume_limit_row {
     int x, y, width, rows;  /* the bar */
     bool plain;             /* a bar of the theme's colours: no Now Playing one */
@@ -61,10 +61,10 @@ void volume_limit_text(const struct viewport *vp, const char *text,
 int theme_bar_rows(int width);
 /* it from x, y of the screen, width wide, in rows rows, its first fill
    columns filled: Now Playing's volume bar in the theme's colours, a
-   hairline round Classic's (and Classic (5G)'s and 7G's) in the row and
-   column outside it, so that its light track holds on a light ground; or
-   Volume Limit's plain bar (volume_limit_bar()). The viewport, colour and
-   draw mode set before stay set */
+   hairline round the Classic family's in the row and column outside it, so
+   that its light track holds on a light ground; or Volume Limit's plain bar
+   (volume_limit_bar()). The viewport, colour and draw mode set before stay
+   set */
 void theme_bar_draw(int x, int y, int width, int rows, int fill);
 
 #endif /* _VOLUME_LIMIT_H_ */

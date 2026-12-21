@@ -97,7 +97,7 @@ int list_hint_band(struct gui_synclist *list, enum screen_type screen)
 #ifndef HAVE_LCD_COLOR
     /* none on a greyscale screen, the iPod 4G's: the band would take half of
        its 128 rows, and has no font of its own there to fill it with
-       (UI_FONT_HINT); its lists the screen's height, as before */
+       (UI_FONT_HINT); its lists the screen's height */
     (void)list;
     (void)screen;
     return 0;
@@ -120,15 +120,13 @@ int list_hint_band(struct gui_synclist *list, enum screen_type screen)
 }
 
 /* The band of hints comes and goes only once the wheel has rested this long
-   after its last step (the owner tunes it on the iPod), the whole list drawn
-   again: shown and taken off at each step, it came and went as the wheel
-   passed rows with and without one. While it shows, each step has the new
-   row's hint in it at once, and a row without one leaves it there without
-   text until the wheel rests: its ground stays as the wheel goes over rows
-   with hints and without. While it doesn't, it stays off until the wheel
-   rests on a row with a hint. Here, not in struct gui_synclist, which
-   plugins see: the list whose band waits, when it's due, and the list whose
-   band shows */
+   after its last step, the whole list drawn again: shown and taken off at
+   each step, it would come and go as the wheel passes rows with and without
+   one. While it shows, each step has the new row's hint in it at once, and a
+   row without one leaves it there without text until the wheel rests; while
+   it doesn't, it stays off until the wheel rests on a row with a hint. Here,
+   not in struct gui_synclist, which plugins see: the list whose band waits,
+   when it's due, and the list whose band shows */
 #define HINT_DELAY (HZ * 15 / 100) /* 150 ms */
 static const struct gui_synclist *hint_waiting;
 static long hint_due;
@@ -355,8 +353,6 @@ int gui_list_get_item_offset(struct gui_synclist * gui_list,
     return item_offset;
 }
 
-/* what its owner has it do as it's about to be drawn, as a menu its panel for
-   the selection: the two then go on the screen together */
 void gui_synclist_set_before_draw(struct gui_synclist *lists,
                                   void (*fn)(struct gui_synclist *lists))
 {
@@ -659,7 +655,7 @@ static int gui_list_start_past(struct gui_synclist *list, enum screen_type scree
    away: the cursor stops on that row and the rest of the step scrolls them
    into view, a row for each row of it, as the lyrics' header scrolls. False
    if none would come, and the step is the list's own: it bounces or wraps
-   there as before */
+   there as at any end */
 static bool gui_list_scroll_in(struct gui_synclist *list, int offset)
 {
     const int dir = offset < 0 ? -1 : 1;
@@ -1285,8 +1281,8 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
 #ifdef HAVE_WHEEL_ACCELERATION
     /* the rows by the list's length (wheel_policy.c): a short one, as a menu,
        a row a step; a long one as far as the wheel went, and further. Its
-       lines are counted for the wheel's data only, as before: counting them
-       sets the status bar's title (sb_set_title_text) */
+       lines are counted for the wheel's data only: counting them sets the
+       status bar's title (sb_set_title_text) */
     const unsigned int wheel_data = get_action_data();
     const struct wheel_rows wheel = wheel_list_rows(wheel_data, lists->nb_items,
         wheel_data_is_wheel(wheel_data) ? list_get_nb_lines(lists, SCREEN_MAIN)
@@ -1435,7 +1431,7 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
         case ACTION_LIST_PLAYPAUSE:
             /* a remote's Play with the radio on, which audio_status() doesn't
                show: the radio paused or played on in place, not another
-               screen opened; the iPod's own Play as before */
+               screen opened; the iPod's own Play as below */
             if ((get_action_statuscode(NULL) & ACTION_REMOTE)
                 && radio_play_pause())
             {

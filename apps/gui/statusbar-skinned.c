@@ -214,8 +214,8 @@ struct viewport *sb_skin_get_info_vp(enum screen_type screen)
 /* Where the title bar's icons begin, in a bar as wide as width over the top
    rows: the leftmost of the viewports shown as last drawn that are in those
    rows only, from the bar's middle on. The title's words are left of it, the
-   theme's to say: by the pixels, a long name came too near the play icon to
-   tell apart. -1 for none */
+   theme's to say: by the pixels, a long name would come too near the play
+   icon to tell apart. -1 for none */
 int sb_skin_bar_icons(enum screen_type screen, int top, int width)
 {
     if (!sbs_loaded[screen])

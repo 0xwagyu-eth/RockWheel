@@ -39,9 +39,8 @@ struct viewport *sb_skin_peek_info_vp(enum screen_type screen);
    before a screen over it has it drawn otherwise (the Control Center's, in
    the whole width over the pane), and given back as that closes, the theme
    not loaded anew meanwhile: the screen under it is drawn next in its own,
-   as before, and the theme's next drawing, choosing that one, doesn't
-   switch the theme off and on, which takes the title off
-   (sb_skin_get_info_vp()) */
+   and the theme's next drawing, choosing that one, doesn't switch the theme
+   off and on, which takes the title off (sb_skin_get_info_vp()) */
 void sb_skin_keep_info_vp(void);
 void sb_skin_restore_info_vp(void);
 int sb_skin_bar_icons(enum screen_type screen, int top, int width);

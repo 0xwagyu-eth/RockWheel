@@ -41,9 +41,10 @@ void draw_speed_view_knob(struct gui_wps *gwps, const struct speed_knob *sk);
 /* %nL: the right speaker's picture, or the lock's at a volume limit */
 struct volume_lock;
 void draw_volume_lock(struct gui_wps *gwps, const struct volume_lock *vl);
-/* A theme's glass over a cover drawn in the screen's rect (UI_METRIC_COVER_
-   GLASS): the window's top wall's shade on it, and with GLASS_WINDOW its left
-   wall's and a rim round it, then a soft glare from the top left */
+/* A theme's glass over a cover drawn in the screen's rect
+   (UI_METRIC_COVER_GLASS): the window's top wall's shade on it, and with
+   GLASS_WINDOW its left wall's and a rim round it, then a soft glare from
+   the top left */
 #define GLASS_WINDOW 0x1
 void cover_glass(int x, int y, int w, int h, unsigned flags);
 /* the same on the screen's rows above y_end only: a frame drawn that far */

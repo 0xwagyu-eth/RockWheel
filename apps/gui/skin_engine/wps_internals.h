@@ -118,8 +118,7 @@ struct gui_img {
     bool glass;             /* a large sign: its alpha alone is drawn, in the
                                signs' paint, in a note's place (%xG,
                                apps/gui/glass.h) */
-    bool accent;            /* in the theme's accent, as Classic's colour has
-                               it (%xA) */
+    bool accent;            /* in the theme's accent (ui_theme_accent(), %xA) */
 };
 
 struct image_display {
@@ -320,21 +319,21 @@ struct playlistviewer {
 #define WPS_ALBUMART_ALIGN_TOP      1    /* y align:   top */
 #define WPS_ALBUMART_ALIGN_BOTTOM   4    /* y align:   bottom */
 
-/* a %Cr cover's reflection as Classic has it: its rows, and its strength of
-   256 at its top, down to none */
+/* a %Cr cover's reflection by default: its rows, and its strength of 256 at
+   its top, down to none */
 #define SKIN_REFLECTION_ROWS  22
 #define SKIN_REFLECTION_ALPHA 128
 /* the rows of one that fades as a stock iPod classic's, to the screen's
    foot under the cover (%Cr's third number) */
 #define SKIN_REFLECTION_ROWS_MAX 80
 
-/* Such a reflection runs on under the skin's other viewports, the times
-   and the bar: below the cover it is drawn into the backdrop shown too,
-   the skin's or the one in the cover's colours made of it, where that has
-   its ground, so that whatever is cleared there shows it (skin_display.c).
-   The rows and columns of the screen it is in,
-   which pixels of them had the ground's colour as the backdrop was loaded,
-   a bit each, and that colour on each row */
+/* Such a reflection runs on under the skin's other viewports, the times and
+   the bar: below the cover it is drawn into the backdrop shown too, the
+   skin's or the one in the cover's colours made of it, where that has its
+   ground, so that whatever is cleared there shows it (skin_display.c). The
+   rows and columns of the screen it is in, which pixels of them had the
+   ground's colour as the backdrop was loaded, a bit each, and that colour on
+   each row */
 struct skin_reflection_strip {
     int16_t x, y, width, height;
     /* the viewport the cover was drawn in, which hides it as it hides */

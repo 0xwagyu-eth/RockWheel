@@ -82,17 +82,15 @@ static struct {
 
 #if defined(HAVE_MENU_COVER) && defined(HAVE_JPEG) && defined(HAVE_TAGCACHE)
 #define MENU_COVER_SHARP
-/* Sharp: the picture at the panel's own size, Finder's large frame of it (the
-   Video's 1024) or the one Updating Library made, read by
-   the album cover reader's thread, takes the place of the 200 px frame scaled
-   up, moving or still. From flash as its track starts, to be there when the
-   menus show; from a disk that spins only as the cover shows. Nothing is
-   decoded: a song without one shows the frame scaled. In a block taken
-   without music and then held (sharp_memory()). The UI's thread, the
-   scroll's, the audio's and the reader's are on one core: none of their
-   changes here has a yield in the middle. The iPod photo's themes take none
-   (UI_METRIC_PANE_PLAIN_COVER): their card's 110 px is no frame's size, and
-   their pane's larger pictures are the slideshow's (menu_slideshow.c). */
+/* Sharp: a picture at the panel's own size (Finder's large frame, the Video's
+   1024, or the one Updating Library made), read by the album cover reader's
+   thread, replaces the 200 px frame scaled up, moving or still. It is read
+   from flash as its track starts, from a disk only while that spins and the
+   cover shows; a song without one shows the frame scaled. Nothing is decoded.
+   Its block is taken without music and then held (sharp_memory()). The UI's,
+   the scroll's, the audio's and the reader's threads share one core: no change
+   here has a yield in the middle. The iPod photo's themes take none
+   (UI_METRIC_PANE_PLAIN_COVER): their card's 110 px is no frame's size */
 #define SHARP_BYTES sizeof(menu_art.pixels)
 /* a cover by Finder's, as menu_art's */
 struct cover_key
@@ -135,9 +133,8 @@ static struct
     volatile bool came;     /* shown, not on the screen yet */
     /* With Moving Cover on, two more copies of the cover it holds, in a
        block of their own: a quarter and three quarters of a pixel on, the
-       frames it moves by. A whole pixel's frame is crisp and a half's the
-       mean of two, and one after the other trembled; these are as soft as
-       each other. */
+       frames it moves by. They are equally soft, where a whole pixel's frame
+       (crisp) and a half's (the mean of two) one after the other tremble */
     int phase_handle;
     fb_data *phase[2];
     bool phase_refused;
@@ -316,13 +313,12 @@ static inline const fb_data *moving_pixels(int h) { (void)h; return NULL; }
 static inline bool sharp_whole(void) { return false; }
 #endif /* MENU_COVER_SHARP */
 
-/* Without music the menus show the cover of the song Resume Playback would
-   go on with, still, until another plays. Looked for as the menus are first
-   drawn after a boot, USB, a stop or another resume point: the one the
-   menus or the block have if it's that song's, else read from a disk that
-   spins. What a look came to stands for the resume point it was for, so a
-   draw compares a few numbers; one that only a stopped disk left without
-   is made again once the disk spins. */
+/* Without music the menus show the cover of the song Resume Playback would go
+   on with. It is looked for as the menus are first drawn after a boot, USB, a
+   stop or another resume point: menu_art's or the block's if that song's,
+   else read from a disk that spins. The answer stands for its resume point,
+   so a draw compares a few numbers; one that only a stopped disk left without
+   is made again once the disk spins */
 static struct {
     bool looked;        /* has is the answer for index and crc */
     bool has;           /* menu_art's, or the block's, is its cover */
@@ -526,7 +522,7 @@ bool menu_cover_ready(const struct wps_data *data)
        side as long as the box's will do), as a disk that spins is often off
        by the time the menus open, and turning it on takes 0.6 s. The largest
        buffered, the nearest to Finder's: Now Playing's 200 in most themes,
-       Classic (7G)'s 136 */
+       Classic's 136 */
     const struct bitmap *buffered = playing ? playback_current_largest_art()
                                             : NULL;
     const int room = sizeof(bm) + sizeof(menu_art.pixels);
@@ -675,16 +671,15 @@ static int pan_at(long t, long *until)
     return leg_moved(t - PAN_REST, until);
 }
 
-/* From the theme's switch-off on the main screen, for a screen of the whole
+/* From the theme's switch-off on the main screen for a screen of the whole
    display (USB's, Updating Library's, the charging and eject screens, a
-   plugin's), until the theme given back is on the screen with the screen
-   it is beside (menu_cover_theme_shown()): no frame of the pane's sent,
-   Moving Cover's, the sharp cover's or the slideshow's (cop_settle()'s
-   re-send of a late step's rows aside). The theme drawn whole meanwhile,
-   as an activity pushed or popped or the theme given back draws it before
-   the list beside it is drawn, places the pane and draws it into the
-   framebuffer over that screen: a frame sent then put the cover on the
-   display over it */
+   plugin's) until the theme given back is on the screen
+   (menu_cover_theme_shown()), no frame of the pane's is sent: Moving
+   Cover's, the sharp cover's or the slideshow's (but for cop_settle()'s
+   re-send of a late step's rows). The theme can be drawn whole meanwhile, as
+   an activity is pushed or popped, placing the pane and drawing it into the
+   framebuffer under that screen: a frame sent then would put the cover over
+   it */
 static bool pane_held;
 
 /* the cover on the screen is one that moves: the playing song's, or with
@@ -727,8 +722,7 @@ static bool pan_live(void)
 }
 
 /* and a step may be drawn: the UI waits with nothing in its queue. Between
-   the wheel's steps too: stopped through them it stood for as long as the
-   wheel turned */
+   the wheel's steps too, or it would stand for as long as the wheel turns */
 static bool pan_can_go(void)
 {
     return pan_live() && action_waiting() && button_queue_empty();
@@ -736,15 +730,14 @@ static bool pan_can_go(void)
 
 #if NUM_CORES > 1 && defined(HAVE_LCD_SEND_RECT)
 #define PAN_ON_COP
-/* The COP sends each step to the display in one go, a few rows at a time;
-   the CPU's own updates and its codec's decoder, seconds of PCM ahead, wait
-   those few ms. Let in between the parts, a frame of the decoder each time,
-   it made the steps reach the display unevenly, up to HZ/8 late. The CPU
-   composes the step. Of cached memory, the COP reads only the panel's rows of
-   the framebuffer, which the CPU commits first, and writes only its own
-   stack. It takes the BCM past the
-   CPU's holds of the display: the CPU waits for it, HZ/20 at most, before it
-   draws there itself (cop_wait()). */
+/* The COP sends each step to the display in one go, a few rows at a time: a
+   decoder's frame let in between the parts would make the steps uneven, up to
+   HZ/8 late. The CPU's own updates and its codec's decoder, seconds of PCM
+   ahead, wait those few ms. The CPU composes the step. Of cached memory, the
+   COP reads only the panel's rows of the framebuffer, which the CPU commits
+   first, and writes only its own stack. It takes the BCM past the CPU's holds
+   of the display: the CPU waits for it, HZ/20 at most, before it draws there
+   itself (cop_wait()) */
 #define COP_ROWS 60
 /* Its thread lives only while the cover shows, and is made only with a slot
    to spare: a codec's decoder on the COP, made as a track starts, finds one.
@@ -996,30 +989,20 @@ int menu_cover_pane_shadow_keep(unsigned short *keep, int n)
     return cols;
 }
 
-/* It is drawn last, over all the pane shows, as the screen goes to the
-   display (lcd_update_filter): darkened in the framebuffer, whatever drew
-   there, each channel by the screen's ordered pattern (bmp.c DITHERXY), as
-   Classic's backdrop is dithered to the screen (buildzip.pl, bmp.c);
-   Classic (7G)'s comes dithered by its own 4x4 pattern (classic5g_art.py),
-   of the same mean. A floor instead put a dark channel's few levels in
-   flat bands, each a level darker than the shadow, the last ending sharply
-   at the band's end. The pictures under the pane have it already, which
-   the slides move with the screens: a pixel of the backdrop's colour is
-   left as it is, and so, by chance, one of a picture's, lighter then than
-   those round it; but not in the slideshow's pictures, each darkened whole
-   in its own rectangle (menu_slideshow_pictures()), the ground round it,
-   the backdrop's, left as it is; in a cross-fade, where one picture's
-   pixel is mixed with the ground the other has there, only the picture's
-   share of it darkened. The band's pixels as last darkened or left, so
-   that each is darkened once however often it goes to the display: one
-   that is so still is left; 0 there, black, which darkening
-   leaves as it is, for a pixel drawn anew (pane_shadow_anew()), as all of
-   a frame of Moving Cover or of the slideshow and of a scrolling line's
-   step are. A pixel drawn again by anything else whose new colour is by
-   chance the very one it was darkened to is taken as still so, and left
-   without the shadow until it changes; rarely, as a pixel at an edge of a
-   line's text the theme draws anew. Static, of the pane's whole height:
-   9600 bytes on the Video, 7040 on the iPod photo. */
+/* Drawn last, over all the pane shows, as the screen goes to the display
+   (lcd_update_filter): the framebuffer darkened in place, whatever drew there,
+   each channel by the screen's ordered pattern (bmp.h DITHERXY), of the same
+   mean as the 4x4 one Classic's backdrop comes dithered with (classic5g_art.py
+   dither565()). The pictures under the pane have the shadow already, so a
+   pixel of the backdrop's colour is left as it is; but not in the slideshow's
+   pictures, each darkened whole in its rectangle (menu_slideshow_pictures()),
+   and in a cross-fade only the pictures' share of a pixel is darkened.
+   shadow_shown keeps the band's pixels as last darkened or left, so that each
+   is darkened once however often it is sent; 0 (black, which darkening
+   leaves) marks a pixel drawn anew (pane_shadow_anew()). A pixel redrawn by
+   chance in the very colour it was darkened to stays without the shadow until
+   it changes. Static, of the pane's whole height: 9600 bytes on the Video,
+   7040 on the iPod photo */
 #define SHADOW_COLS ARRAYLEN(pane_shadow)
 static fb_data shadow_shown[LCD_HEIGHT][SHADOW_COLS];
 
@@ -1354,11 +1337,11 @@ void menu_cover_theme_off(void)
 {
     pane_held = true;
     menu_cover_stop();
-    /* A step the COP still sends after menu_cover_stop()'s HZ/20 went to
-       the display after the screen drawn next, over it: waited for to its
-       end, HZ at most, as before a plugin, the rows it sent then drawn over
-       whole by that screen. Mostly the thread has ended within that HZ/20
-       already, and this returns at once. */
+    /* A step the COP still sends after menu_cover_stop()'s HZ/20 would reach
+       the display after the screen drawn next, over it: it is waited for to
+       its end, HZ at most, as before a plugin, and that screen draws over the
+       rows it sent. Mostly the thread has ended within that HZ/20, and this
+       returns at once */
     cop_end(true);
 }
 

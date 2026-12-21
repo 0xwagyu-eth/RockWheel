@@ -68,7 +68,7 @@ void classic5g_charge_battery(int level);
 
 /* The title bar alone over rows 0-23, as the theme's skin draws it: the
    play or pause glyph, title in its middle, fitted, and the battery; in
-   Classic (7G) that theme's over rows 0-19, the title from the left in the
+   Classic that theme's over rows 0-19, the title from the left in the
    skin's font. For Cover Flow (pictureflow), which draws it over its
    frame; it calls classic5g_title_bar_state() for a change to draw it
    again for, its value only compared. */
@@ -79,12 +79,12 @@ int classic5g_title_bar_state(void);
 void classic5g_title_bar_start(void);
 
 #ifdef UI_CLASSIC_7G
-/* Classic (7G)'s screens of Settings that stock 2.0.5 draws on a ground of
-   their own (Brightness, Volume Limit, About), in either look: the dark
-   title bar over rows 0 to CLASSIC7G_SETTINGS_TOP - 1 with title in its
-   middle, fitted, play or pause and the battery, drawn again for a change
-   of classic5g_title_bar_state(); the ground under it, columns x0 to x1 - 1
-   of rows y0 to y1 - 1, plain, with the shadow of Brightness's box or with
+/* Classic's screens of Settings that stock 2.0.5 draws on a ground of their
+   own (Brightness, Volume Limit, About), in either look: the dark title bar
+   over rows 0 to CLASSIC7G_SETTINGS_TOP - 1 with title in its middle,
+   fitted, play or pause and the battery, drawn again for a change of
+   classic5g_title_bar_state(); the ground under it, columns x0 to x1 - 1 of
+   rows y0 to y1 - 1, plain, with the shadow of Brightness's box or with
    About's band (rows CLASSIC7G_ABOUT_BAND_TOP to _FOOT - 1); and
    Brightness's box, from row CLASSIC7G_BRIGHT_TOP, its track filled to
    value of most, text (its percentage) under it in font. Volume Limit's
@@ -106,7 +106,7 @@ void classic7g_settings_bar(const char *title, int font);
    over the same rows (photos.c) */
 void classic7g_photos_bar(const char *title, int font);
 /* that bar's play or pause glyph and battery alone, in its grey: for a
-   screen of its own ground (smart_mix.c's Classic (7G) page) */
+   screen of its own ground (smart_mix.c's Classic page) */
 void classic7g_bar_glyphs(void);
 void classic7g_settings_ground(int x0, int y0, int x1, int y1, int kind);
 void classic7g_bright_draw(int value, int most, const char *text, int font);

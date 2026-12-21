@@ -21,33 +21,12 @@
 #include <stdbool.h>
 #include "config.h"
 
-/* The Control Center: Select and Menu pressed together, on any screen that
-   doesn't take the two itself (action.c), as on a stock iPod's none: two
-   pages over the screen, the page dots under them, Previous and Next
-   between them.
-   - Page 1: Volume and Brightness, each with its bar, Shuffle and Repeat
-     side by side under them. The wheel sets the one selected, Select goes
-     to the next, Menu closes; Play plays or pauses. Shuffle is done to the
-     music playing as it closes, Repeat as page 2 opens or as it closes.
-     Without a brightness the target has Volume and the tiles alone, as far
-     apart.
-   - Page 2: the rows of Settings added to it, its settings and folders, in
-     their order, as Settings has them: one with two values switches in
-     place, one with more opens its list, a folder opens. Held Select on one
-     gives Remove, Move and Cancel, Move as Up Next's. Its last row, Add
-     Setting…, opens Settings' rows by Settings' folders, a check at the end
-     of those on page 2, Select putting one there or taking it off; held
-     Select in Settings adds or removes one too.
-   Classic (7G) draws page 1 on its About's ground, without the skin, and
-   page 2 as its Settings' lists; the other themes both in their own
-   lists' look.
-
-   It runs inside get_action() of the screen under it, on its thread, until
-   it closes; that screen's pixels are kept in the slides' memory
-   (transition_lend()), as are the menus' (menu_state_save()), and put back
-   as they were. No slide begins meanwhile, and a change of the theme waits
-   for a screen it can change on (night_mode_hold_theme()), unless the one
-   under it is one. */
+/* The Control Center (Select and Menu together, action.c). It runs inside
+   get_action() of the screen under it, on its thread, until it closes; that
+   screen's pixels are kept in the slides' memory (transition_lend()), as are
+   the menus' (menu_state_save()), and put back as they were. No slide
+   begins meanwhile, and a change of the theme waits for a screen it can
+   change on (night_mode_hold_theme()), unless the one under it is one. */
 
 #if (CONFIG_KEYPAD == IPOD_4G_PAD) && (LCD_DEPTH >= 16) && !defined(BOOTLOADER)
 #define HAVE_CONTROL_CENTER
@@ -65,7 +44,7 @@ void control_center_init(void);
    buttons down as it opens, whose repeats and releases it takes too. What
    get_action() is to give comes back, every button up:
    - a system event that came while it showed, closing it, given to the
-     screen under it as it came (a USB connection's screen ran on page 2:
+     screen under it as it came (a USB connection's screen runs on page 2:
      usb_session_handled_inside());
    - ACTION_TREE_WPS, where Now Playing was asked for there;
    - else ACTION_REDRAW, the screen drawn again whole (its scrolling lines,

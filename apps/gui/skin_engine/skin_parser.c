@@ -2450,9 +2450,8 @@ static bool load_skin_bitmaps(struct wps_data *wps_data, char *bmpdir)
                         imglist = SKINOFFSETTOPTR(skin_buffer, imglist->next);
                     }
                 }
-                /* An earlier build's collage of the photos, which the
-                   firmware no longer makes and deletes (photos_panel.c):
-                   missing, it fails no skin and draws nothing. Kept for
+                /* The photos' collage of earlier builds, which photos_panel.c
+                   deletes: missing, it fails no skin and draws nothing, for
                    users' own copies of older skins; no shipped theme names
                    it. */
                 else if (strcmp(path, "/.rockbox/photos_panel.bmp"))

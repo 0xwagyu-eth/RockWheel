@@ -122,10 +122,9 @@
 
 #ifdef HAVE_MENU_SLIDESHOW
 
-/* the pane's size, 160 by 240 (the iPod photo's 110 by 176), and a
-   picture's at most: the classic's 1060 frame unreduced, 320, as stored at
-   four thirds of what the menus' pane takes (itunesdb.h); else the screen's
-   height, 240 (the photo's 176) */
+/* The pane is 160 by 240 (the iPod photo's 110 by 176). A picture is at most
+   the classic's 1060 frame unreduced, 320, stored at four thirds of what the
+   menus' pane takes (itunesdb.h); else the screen's height */
 #define PANE_W      (LCD_WIDTH / 2)
 #define PANE_H      LCD_HEIGHT
 #ifdef ITUNESDB_LARGE_REDUCED
@@ -133,10 +132,9 @@
 #else
 #define SIDE        LCD_HEIGHT
 #endif
-/* a picture's slot: as large as an album's or a photo's frame, the
-   screen's (the Video's 320 by 240 over its albums' 240 by 240, the iPod
-   photo's 220 by 176 over 176 by 176; the classic's 320 px albums the
-   larger); and the iPod photo's stage for its turned frames */
+/* A picture's slot is as large as an album's or a photo's frame, the
+   screen's, or the classic's 320 px album frame where larger; on the iPod
+   photo also the stage for its turned frames */
 #ifdef HAVE_PHOTOS_SLIDES
 #define SLOT_PIXELS MAX(SIDE * SIDE, PHOTOS_SLIDE_W * PHOTOS_SLIDE_H)
 #ifdef PHOTOS_SLIDE_TURNED
@@ -154,53 +152,41 @@
 #define FADE_FRAMES 10      /* the cross-fade's, 0.70 s */
 #define MARGIN2     10      /* half pixels in from the side it starts at */
 #define POLL        (HZ / 10) /* the longest sleep, and the clock's most at a look */
-/* drawn and sent this ahead of being shown, by the display's tick: a
-   cross-fade's frame is two pictures' mixed */
+/* drawn and sent this many ticks ahead of being shown: a cross-fade's frame
+   mixes two pictures */
 #define LATENCY     3
 #define PART_ROWS   24      /* the rows a frame is mixed by, between keys */
-/* with nothing playing it moves this long after the last key, as Moving
-   Cover's song to resume, or after it was last drawn whole (came_tick): else
-   for as long as the screen is lit */
+/* With nothing playing it moves this long after the last key, as Moving
+   Cover's song to resume, or after it was last drawn whole (came_tick); else
+   as long as the screen is lit */
 #define REST        (60 * HZ)
-#define AGAIN       (2 * HZ) /* a read given up or failed: not asked before */
-/* As the row changes straight between Music and Photos, the pane drawn in
-   the render before: the other's picture stands this long at most for
-   this one's to be read. That is a single read of a frame, a photo's
-   150 KiB (the iPod photo's 77 KiB) or the classic's album picture of
-   200 KiB, estimated to fit from flash or from a disk that spins (not
-   measured: the device sheet's step 2); one slower is not waited for
-   longer with a picture of the wrong row. Through another row nothing
-   stands. The spinner on Photos' black after SPIN_DELAY of it while a
-   photo is being read (blank_tick()), so a quick read shows none, a
-   petal's step every SPIN_TICKS, twelve petals a turn, about a turn a
-   second; the row left's picture kept, to go back to at once, until the
-   one shown has gone KEEP_FRAMES, half a leg, and the next is read in its
-   place. PHOTO_FAILS photos' reads in a row that fail and there are none
-   to show, the theme's icon and count in place of the black, until the
-   list is made again or found current: a frames' file broken or missing,
-   not one photo's, as each read is of another */
+#define AGAIN       (2 * HZ) /* a read given up or failed: not asked again before */
+/* As the row changes straight between Music and Photos, the other's picture
+   stands at most HOLD for this one's to be read: about one frame's read (a
+   photo's 150 KiB, the iPod photo's 77, the classic's album 200), estimated,
+   not measured. While a photo is read, Photos' black shows the spinner after
+   SPIN_DELAY, a petal's step every SPIN_TICKS. The row left's picture is kept
+   for going back until the shown one has gone KEEP_FRAMES. After PHOTO_FAILS
+   failed photo reads in a row the theme's icon and count replace the black
+   until the list is made again: the frames' file is broken or missing */
 #define HOLD        (3 * HZ / 10)
 #define SPIN_DELAY  (HZ / 2)
 #define SPIN_TICKS  8
 #define KEEP_FRAMES (LEG_FRAMES / 2)
 #define PHOTO_FAILS 3
-/* The row left's picture kept, shown again as it would go the way of the
-   last motion seen (switch_to_wanted()): with as much of its leg gone as
-   a cross-fade's frames at least, 0.7 s and 5 px, it goes back as far as it
-   came; with less, a going back that would read as the other's way, it
-   stands out its leg where the leg began, as it is shown in the other's
-   place at once. Only one with whole legs: one with less room than a leg
-   has no way drawn at its leg's end, only its way back, and goes back */
+/* The row left's picture, shown again as it would go the way of the last
+   motion seen (switch_to_wanted()): with at least a cross-fade's frames of
+   its leg gone it goes back as far as it came; with less, it stands out its
+   leg where the leg began. Only one with whole legs: one with less room than
+   a leg has only its way back, and goes back */
 #define BACK_FRAMES FADE_FRAMES
 
-/** The index: slideshow.idx, made at Updating Library **/
-
-/* Its header, then each album's with a picture to show, in the order of
-   the table of years, by its cover's song (album_header_cover_song()):
-   made from memory, no picture looked at, as the rows' covers' first pass
-   is; the picture's place found as it's read. An entry is read as a
-   picture is: nothing of it kept in memory. Made whole beside it, put in
-   its place; again as the database, its albums or their covers change
+/* slideshow.idx, made at Updating Library: a header, then each album with a
+   picture to show, in the order of the table of years by its cover's song
+   (album_header_cover_song()). It is made from memory, no picture looked at;
+   the picture's place is found as it is read. An entry is read as its
+   picture is, nothing kept in memory. Written whole beside it and renamed
+   into place; made again as the database, its albums or covers change
    (slideshow.todo) */
 #define SLIDES_FILE    ROCKBOX_DIR "/slideshow.idx"
 #define SLIDES_NEW     ROCKBOX_DIR "/slideshow.new"
@@ -214,16 +200,14 @@ struct slides_header {
     uint32_t albums;    /* album_years_count() then */
     uint32_t table;     /* album_years_hash() then */
     uint32_t compilations; /* album_years_compilations_hash() then */
-    uint32_t count;     /* of entries, int32_t songs */
+    uint32_t count;     /* entries, int32_t songs each */
 };
 
 #define ENTRIES_AT ((off_t)sizeof(struct slides_header))
 
-/** State **/
-
-/* the two pictures' block, taken with the theme, only without music; and
+/* The two pictures' block, taken with the theme and only without music; also
    the reader's search for a song's file and its name, too large for its
-   thread's stack; on the iPod photo the stage its photos are turned through */
+   thread's stack, and on the iPod photo the stage photos are turned through */
 static struct {
     int handle;
     fb_data *pixels[2];
@@ -235,15 +219,15 @@ static struct {
 #define MEM_BYTES (2 * SLOT_PIXELS * (int)sizeof(fb_data) + STAGE_BYTES \
                    + sizeof(struct tagcache_search) + 4 + MAX_PATH)
 
-/* Where the pictures come from: the albums' (slideshow.idx) for Music's
-   pane, the photos' (photos_panel.h) for the Photos row's, and an album's
-   beside Photos' own menu, from the plugin's list (MENU) */
+/* where the pictures come from: the albums' (slideshow.idx) for Music's
+   pane, the photos' (photos_panel.h) for the Photos row, and an album's
+   beside Photos' own menu from the plugin's list (MENU) */
 enum { ALBUMS, PHOTOS, MENU, SOURCES };
 
-/* Photos' own menu's row, as the plugin last said (menu_slideshow_photos()):
-   its library rows have PHOTOS, the main menu's, an album's MENU. The UI's
-   thread sets it, and the reader takes an entry of list with no yield after
-   it has looked at the key */
+/* Photos' own menu's row as the plugin last set it (menu_slideshow_photos()):
+   its library rows use PHOTOS, the main menu's, an album's MENU. The UI
+   thread sets it; the reader takes an entry of list with no yield after it
+   has looked at the key */
 static struct {
     bool on;                /* the plugin's menu is open, with the pane */
     int key;                /* 0 the library's, else the album's */
@@ -251,46 +235,44 @@ static struct {
     int count;              /* list's frames */
 } own;
 
-/* a picture held, and where the pane shows it; each pair across, then down */
+/* a picture held and where the pane shows it; each pair across, then down */
 #define ACROSS 0
 #define DOWN   1
 static struct picture {
     bool has;
     bool drawn;             /* on the pane since it was read: where it
-                               stands kept (switch_to_wanted()) */
+                               stands is kept (switch_to_wanted()) */
     unsigned char source;   /* ALBUMS, PHOTOS or MENU */
     int key;                /* MENU's: the album's (own.key) */
     int index;              /* and the frame's in its list */
     unsigned made;          /* PHOTOS' and MENU's: the photos' list's making
                                it was read in (photos_slides_made()) */
     short width, height;
-    short left, right;      /* its picture's columns, right's the first
-                               past it: a photo's between its bars, else
-                               0 and width */
+    short left, right;      /* its picture's columns, right the first past
+                               it: a photo's between its bars, else 0 and
+                               width */
     short room2[2];         /* half pixels it can move by: twice its size
-                               less the pane's; <= 0 not larger, still in
-                               the middle */
+                               less the pane's; <= 0 not larger, centred */
     short lo2[2], hi2[2];   /* where its legs keep pos2: 0 to room2, or 0
-                               not larger; a photo's within its picture,
-                               or its middle with less room there than a
-                               leg */
+                               if not larger; a photo's within its picture,
+                               or centred with less room there than a leg */
     short pos2[2];          /* the pane's left and top in it, in half
                                pixels */
     signed char dir[2];     /* its leg's way: -1, 0 or 1 */
-    short steps;            /* those it moves of its leg's LEG_FRAMES */
+    short steps;            /* how many of its leg's LEG_FRAMES it moves */
     short moved;            /* frames of its leg gone */
 } pic[2];
 static int cur;             /* the one shown; the other is the next, or the
                                other row's kept (KEEP_FRAMES) */
 static int fade;            /* 0, or the cross-fade's frame shown, of
                                FADE_FRAMES */
-static int want;            /* the row's: ALBUMS, or PHOTOS with Photos
-                               selected in the main menu */
-static long hold_until;     /* the other row's picture shown till then */
-static long switched_frame; /* frames as the shown one came for the row */
+static int want;            /* ALBUMS, or PHOTOS with Photos selected in
+                               the main menu */
+static long hold_until;     /* the other row's picture shows until then */
+static long switched_frame; /* frames when the shown one came for the row */
 static bool blank;          /* the pane drawn black last, not a picture */
 static long blank_since;
-static long spin_wait;      /* the black's last tick with no photo to be read */
+static long spin_wait;      /* the black's last tick with no photo to read */
 static bool woke;           /* the skin asked to draw again, not drawn yet */
 static bool drawn_before;   /* placed as the skin's render began (stop) */
 
@@ -301,10 +283,9 @@ static struct {
     const struct viewport *vp;
     int x0, y0, x1, y1;
     int top;                /* the pane's row 0 on the screen */
-    /* the screen's rectangles of the pictures of the frame last drawn
-       (compose()), each its own and with its share of the mix: in a
-       cross-fade the place's ground round the one may be in the other's
-       rows or columns, mixed with it */
+    /* the screen rectangles of the last frame's pictures (compose()), each
+       with its share of the mix: in a cross-fade one's ground may lie in the
+       other's rows or columns, mixed with it */
     struct menu_slideshow_rect picture[2];
     short pictures;
 } place;
@@ -316,12 +297,10 @@ static bool going;
 static bool redraw;         /* a frame given up for a key, or the pane to be
                                drawn otherwise: drawn at the next look */
 static long due_tick;       /* the tick the next frame is due */
-/* The tick it was last drawn whole: the pane drawn where it wasn't
-   placed (menu_slideshow_draw()), as the theme draws it whole, or a picture
-   come onto Photos' black. Its REST is counted from then too, as from a key:
-   after USB's screen and Updating Library the main menu comes back with no
-   key, a minute or more after the last, and so does a first picture read as
-   the database can be */
+/* The tick it was last drawn whole: drawn where it wasn't placed
+   (menu_slideshow_draw()), as the theme draws it whole, or a picture come
+   onto Photos' black. REST counts from it too, as from a key: after USB and
+   Updating Library the main menu returns with no recent key */
 static long came_tick;
 
 /* the reader's: one picture asked at a time, numbered, as a cancel leaves
@@ -333,34 +312,32 @@ static struct {
     int source;
     int key, index;         /* MENU's album, and the frame of its list */
     long back_off;
-    long asked;             /* the tick %?LP was last asked, as the pane shows
-                               Music or Photos */
-    bool asked_once;        /* asked since the boot: nothing read before, as
-                               in the first second, which a tick of 0 would
-                               have taken for an ask */
+    long asked;             /* the tick %?LP was last asked, as the pane
+                               shows Music or Photos */
+    bool asked_once;        /* asked since the boot: a tick of 0 alone
+                               would read as an ask in the first second */
 } job;
 
-/* The order: a stride through the entries, a random start and a step
+/* The order: a stride through the entries from a random start, the step
    prime to their count, so that each comes once before any comes again;
-   then another, and anew of a list other than id. The reader's alone */
+   then another, and anew for a list other than id. The reader's alone */
 struct order {
     int32_t id;
     uint32_t count, at, stride, left, last;
 };
 
-/* each source's: */
 static struct source {
-    bool none;              /* the index has no picture to read, or none of
-                               its pictures could be: not asked again until
-                               it's made again, the source's id (the
-                               database's commit id, the photos' list's) is
-                               another than none_id, or Updating Library
-                               finds it current (none_clear()) */
+    bool none;              /* the index has no picture to read, or none
+                               could be read: not asked again until it is
+                               made again, the source's id (the database's
+                               commit id, the photos' list's) differs from
+                               none_id, or Updating Library finds it
+                               current (none_clear()) */
     int32_t none_id;
-    int failed;             /* reads in a row that failed */
+    int failed;             /* failed reads in a row */
     bool emptied;           /* PHOTOS': the list had none to read
-                               (PHOTOS_SLIDE_NONE), so none of the photos
-                               held are of it: let go at the next look */
+                               (PHOTOS_SLIDE_NONE), so the photos held are
+                               not of it: let go at the next look */
     struct order order;
 } src[SOURCES];
 
@@ -395,7 +372,7 @@ static uint32_t order_next(struct order *o, int32_t id, uint32_t n)
         o->count = n;
         o->left = n;
         o->at = random_next() % n;
-        /* far from 1 and from n - 1, which go through the list's own order */
+        /* far from 1 and from n - 1, which follow the list's own order */
         o->stride = 1;
         if (n > 2)
         {
@@ -415,8 +392,8 @@ static uint32_t order_next(struct order *o, int32_t id, uint32_t n)
     return i;
 }
 
-/* a photo read of a list made before the photos' list of now, as before a
-   sync: it may be gone from the iPod, and isn't shown */
+/* a photo read from a list older than the photos' list now, as before a
+   sync: it may be gone from the iPod, so it isn't shown */
 static bool photo_stale(const struct picture *p)
 {
 #ifdef HAVE_PHOTOS_SLIDES
@@ -427,39 +404,35 @@ static bool photo_stale(const struct picture *p)
 #endif
 }
 
-/* a picture of the source s, MENU's of the album of now, a photo of the
-   photos' list of now */
+/* a picture of source s: for MENU of the current album, for a photo of the
+   current photos' list */
 static bool of_source(const struct picture *p, int s)
 {
     return p->source == s && (s != MENU || p->key == own.key)
            && !photo_stale(p);
 }
 
-/** The legs **/
-
 /* The eight ways a leg goes, of the pane over the picture, across and down
-   (1 rightwards or downwards: the picture moves left or up on the screen).
-   A picture with room only across (the Video's) has the first two alone to
-   draw from, so that one's first leg goes the other side of the way left
-   out (leg_begin()) */
+   (1 right or down: the picture moves left or up on the screen). A picture
+   with room only across (the Video's) has only the first two, so one's first
+   leg goes the other way from the one left out (leg_begin()) */
 #define WAYS 8
 static const signed char ways[WAYS][2] = {
     { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
     { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 },
 };
 
-/* where a whole leg starts, on a way with room2 for one: MARGIN2 in from the
-   side it moves from, or as near that as the room has it */
+/* where a whole leg starts on a way with room2 for one: MARGIN2 in from the
+   side it moves from, or as near as the room allows */
 static int leg_margin(int room2)
 {
     return MIN(MARGIN2, (room2 - LEG_FRAMES) / 2);
 }
 
-/* whether the picture has room for a whole leg the way w, within the room
-   its legs keep to (lo2 to hi2): from the sides it moves from (from_side),
-   else from where it stands, ending no nearer an edge than a leg starts.
-   From the sides each way's room alone counts, so a way that fits has the
-   one back fit too */
+/* Whether the picture has room for a whole leg the way w within lo2 to hi2:
+   from the sides it moves from (from_side), else from where it stands, ending
+   no nearer an edge than a leg starts. From the sides each way's room alone
+   counts, so a way that fits has the one back fit too */
 static bool leg_fits(const struct picture *p, const signed char *w,
                      bool from_side)
 {
@@ -480,7 +453,7 @@ static bool leg_fits(const struct picture *p, const signed char *w,
     return true;
 }
 
-/* one of the ways that fit, at random, but the one not wanted (NULL for
+/* one of the ways that fit, at random, but not the one not wanted (NULL for
    none); -1 if none fits */
 static int leg_draw(const struct picture *p, bool from_side,
                     const signed char *except)
@@ -494,11 +467,10 @@ static int leg_draw(const struct picture *p, bool from_side,
     return n ? fit[random_next() % n] : -1;
 }
 
-/* The room its legs keep to: all the frame has over the pane each way, but
-   a photo's within its picture across, the black bars beside it never
-   moving under the pane (picture_row() ends at its last column as at the
-   frame's); one with less room than a leg in it still, in the picture's
-   middle, with its bars at its sides if it is narrower than the pane */
+/* The room its legs keep to: all the frame has over the pane each way, but a
+   photo's within its picture across, the black bars never under the pane
+   (picture_row() ends at its last column as at the frame's). One with less
+   room than a leg stands centred, its bars at its sides if narrower */
 static void leg_room(struct picture *p)
 {
     p->room2[ACROSS] = 2 * (p->width - PANE_W);
@@ -522,16 +494,12 @@ static void leg_room(struct picture *p)
             = MAX(0, MIN(p->hi2[ACROSS], p->left + p->right - PANE_W));
 }
 
-/* Where a picture just read starts, and its first leg's way, of those it has
-   room for a whole leg, but the way left out (except, NULL for none:
-   way_after()), which leaves the one back of that at least: MARGIN2 in from
-   the sides it moves from, in the middle of a way it doesn't move. With
-   room for none: across all the room it has the way it has more, from a
-   side at random, the other one of except's where that goes that way too;
-   with none, as narrower than the pane both ways, or a photo with less
-   room in its picture than a leg, it stands in the middle. A photo's
-   (centred) in the middle of its picture each way it moves, half the leg
-   either side. The reader's */
+/* Where a picture just read starts and its first leg's way, among those with
+   room for a whole leg but not except (way_after(), NULL for none): MARGIN2
+   in from the sides it moves from, centred along a way it doesn't move. With
+   room for none it crosses all its room the way it has more; with none at
+   all it stands centred. A photo (centred) moves half a leg either side of
+   its picture's middle. The reader's */
 static void leg_begin(struct picture *p, bool centred,
                       const signed char *except)
 {
@@ -574,16 +542,14 @@ static void leg_begin(struct picture *p, bool centred,
     p->pos2[a] = p->dir[a] > 0 ? p->lo2[a] : p->hi2[a];
 }
 
-/* The last motion seen on the pane, so that two in a row never go alike:
-   its way, and the slot of the picture that made it, -1 once its slot is
-   read into again (its way kept). Noted as the picture shown steps
-   (frame_advance(), whose clock runs only as the pane is seen), so that one
-   standing still, or one let go before it moved, as at a row's change,
-   passes on the way seen before it */
+/* The last motion seen on the pane, so that two in a row never go alike: its
+   way, and the slot of the picture that made it, -1 once that slot is read
+   into again (its way kept). Noted as the shown picture steps
+   (frame_advance(), whose clock runs only while the pane is seen) */
 static signed char moving_way[2];
 static signed char moving_of = -1;
 
-/* the picture shown a step on, seen */
+/* notes the shown picture's step as seen */
 static void seen_moving(void)
 {
     const struct picture *p = &pic[cur];
@@ -594,13 +560,11 @@ static void seen_moving(void)
     moving_of = cur;
 }
 
-/* The way the first leg of a picture read into slot leaves out (NULL for
-   none), following the one shown: that one's as it has steps of its leg to
-   go, which it shows before the next fades in (frame_advance()), or as it
-   is held at a row's change until switch_to_wanted() looks again; else,
-   standing still or at rest at its room's end, the last seen moving. The
-   slot's picture before, let go, is no longer the one whose motion was seen
-   last. The reader's, as it stores the picture, with no yield in between */
+/* The way to leave out of the first leg of a picture read into slot (NULL
+   for none): the shown one's while it has steps of its leg to go or is held
+   at a row's change; else the last seen moving. The slot's previous picture
+   no longer counts as the last seen. The reader's, as it stores the picture,
+   with no yield in between */
 static const signed char *way_after(int slot)
 {
     if (moving_of == slot)
@@ -614,14 +578,12 @@ static const signed char *way_after(int slot)
 }
 
 /* A leg's end with no next picture to fade to: another leg from where it
-   stands, a way that fits drawn at random, but back the way it came only if
-   none other fits; a picture with room for less than a leg goes back across
-   it. One that stood out its leg at the leg's start (BACK_FRAMES) leaves
-   out the way of the last one seen moving instead, but goes that way if
-   none other fits, so as never to stand for good: from there the way it
-   had before it stood fits. The scroll thread's, or the UI's:
-   random_next() is the reader's too, all of them on one core and none with
-   a yield in it */
+   stands, at random among the ways that fit, back the way it came only if
+   none other fits; with room for less than a leg it goes back across it. One
+   that stood out its leg (BACK_FRAMES) leaves out the last seen way, unless
+   only that fits, so that it never stands for good. Runs on the scroll
+   thread or the UI's; random_next() is also the reader's, all on one core
+   with no yield in them */
 static void leg_turn(struct picture *p)
 {
     p->moved = 0;
@@ -638,7 +600,8 @@ static void leg_turn(struct picture *p)
         p->dir[a] = k >= 0 ? ways[k][a] : back[a];
 }
 
-/** Reading the pictures, on the album cover reader's thread **/
+/* read_at() to menu_slideshow_read() run on the album cover reader's
+   thread; source_id(), none_now() and none_clear() on the others' too */
 
 static bool read_at(int fd, off_t at, void *buf, size_t size)
 {
@@ -650,10 +613,10 @@ static bool head_ok(const struct slides_header *h)
     return h->magic == SLIDES_MAGIC && h->version == SLIDES_VERSION;
 }
 
-/* the album's picture: Finder's larger frame, the classic's as it is stored
-   (320 px), the Video's and the iPod photo's as high as the screen (240 and
-   176 px), or the one made of the song's own picture at that size; else the
-   frame the menus show alone; false for none */
+/* The album's picture: Finder's larger frame (the classic's as stored, 320
+   px; the Video's and iPod photo's as high as the screen), or one made of the
+   song's own picture at that size; else the menus' frame alone; false for
+   none */
 static bool picture_load(int32_t song, fb_data *pixels, int *width,
                          int *height)
 {
@@ -671,8 +634,8 @@ static bool picture_load(int32_t song, fb_data *pixels, int *width,
     struct itunesdb_large_art large;
     const bool found = itunesdb_find_large_of(path, &art, &large);
 #ifdef ITUNESDB_LARGE_REDUCED
-    /* loaded unreduced, its stored size four thirds of the one find() gives,
-       and its stored rows told noise as the Video's frames are */
+    /* loaded unreduced: its stored size is four thirds of what find() gives,
+       and its stored rows are checked for noise as the Video's frames are */
     if (found && large.reduced)
     {
         large.reduced = false;
@@ -696,11 +659,10 @@ static bool picture_load(int32_t song, fb_data *pixels, int *width,
     return itunesdb_load_art_rows(&art, 0, art.height, pixels) > 0;
 }
 
-/* the next picture of the order into the slot's pixels; false if it
-   couldn't be, none if the index has none, or is of another database, as
-   before Updating Library after USB; later if the database isn't there to
-   tell: until its header is read, as in a boot's first seconds, its
-   commit id reads 0, and every index would be another's */
+/* Reads the order's next picture into the slot's pixels; false if it can't.
+   *none if the index has none or is of another database (as before Updating
+   Library after USB); *later if the database cannot tell yet: until its
+   header is read its commit id reads 0, and every index would be another's */
 static bool picture_read(int slot, struct picture *p, bool *none,
                          bool *later)
 {
@@ -733,7 +695,7 @@ static bool picture_read(int slot, struct picture *p, bool *none,
         return false;
     p->width = width;
     p->height = height;
-    /* Finder's bars left out as it's loaded */
+    /* Finder's bars are left out as it's loaded */
     p->left = 0;
     p->right = width;
     return true;
@@ -747,23 +709,21 @@ static uint32_t photo_pick(uint32_t count, unsigned id)
     return order_next(&src[PHOTOS].order, (int32_t)id, count);
 }
 
-/* between a frame's parts: the other threads let run, and on unless a
-   cancel or the row's change has the read given up */
+/* between a frame's parts: lets the other threads run, and goes on unless a
+   cancel or the row's change gives the read up */
 static bool photo_go_on(void)
 {
     yield();
     return photo_wanted == job.wanted;
 }
 
-/* A photo's frame just read into pixels, its picture fitted between black
-   bars as Finder stores it: the picture's columns, those dark from top to
-   bottom either side left out, which Finder writes 0; a photo's own black
-   edges with them, so that it moves less. Dark: red and blue at most 1/31
-   of their most, green 3/63. None lit at all: the whole frame. Row by row,
-   each only as far in as the bars found so far: after the first row, about
-   its bars' pixels a row, none of a frame without bars, every pixel of one
-   all black (76,800 on the Video, the most). False if go_on() says no
-   between its parts */
+/* Finds the picture's columns in a photo's frame just read, between the black
+   bars Finder stores (written 0), so that a photo with dark edges moves less.
+   Dark: red and blue at most 1/31 of full, green 3/63; a frame not lit at all
+   is all picture. Row by row, each only as far in as the bars found so far,
+   so a frame without bars costs about a row, one all black every pixel
+   (76,800 on the Video, the most). False if go_on() says no between its
+   parts */
 #define DARK_BITS 0xf79eu   /* RGB565's bits but red's and blue's lowest
                                and green's lowest two */
 #define BARS_ROWS 48        /* the rows looked at between go_on()'s */
@@ -809,9 +769,9 @@ static bool photo_read(int slot, struct picture *p, bool *none,
 }
 
 #ifdef HAVE_PHOTOS_MENU_SLIDES
-/* the album's frame asked, from the plugin's list: its entry taken before
+/* The album's frame asked, from the plugin's list: its entry is taken before
    anything is read, if the album is still the one asked for (no yield in
-   between), else none read */
+   between), else nothing is read */
 static bool own_read(int slot, struct picture *p, bool *none,
                      unsigned wanted, int key, int index)
 {
@@ -827,7 +787,7 @@ static bool own_read(int slot, struct picture *p, bool *none,
 #endif
 #endif
 
-/* a source's list's identity, which its none and its order are of */
+/* a source's list's identity, which its none and its order belong to */
 static int32_t source_id(int s)
 {
 #ifdef HAVE_PHOTOS_SLIDES
@@ -845,7 +805,7 @@ bool menu_slideshow_to_read(void)
     return job.to_read;
 }
 
-/* none, as the source's id has it now */
+/* sets none for the source's id now */
 static void none_set(int s)
 {
     src[s].none_id = source_id(s);
@@ -861,8 +821,8 @@ static void none_clear(int s)
     src[s].failed = 0;
 }
 
-/* none as another list had it, as before a commit, USB or Updating
-   Library: asked again */
+/* none as set for another list, as before a commit, USB or Updating Library:
+   asked again */
 static bool none_now(int s)
 {
     if (src[s].none && source_id(s) != src[s].none_id)
@@ -876,13 +836,12 @@ void menu_slideshow_read(void)
     const int slot = job.slot, s = job.source;
     const int key = job.key, index = job.index;
     job.to_read = false;
-    /* not into one let go, nor one that has its picture */
+    /* not into a slot let go, nor one that has its picture */
     if (!mem.pixels[slot] || pic[slot].has)
         return;
 #ifdef HAVE_PHOTOS_SLIDES
-    /* before the list is read: a photo read as it's made anew goes as one
-       of the list before (photos_follow()), never one of the list before
-       as of the new one */
+    /* taken before the list is read: a photo read as the list is made anew
+       counts as the old list's (photos_follow()), never the reverse */
     const unsigned made = photos_slides_made();
 #else
     const unsigned made = 0;
@@ -933,21 +892,17 @@ void menu_slideshow_read(void)
         health_tally(s != ALBUMS ? "slideshow photos not read"
                                  : "slideshow pictures not read");
         job.back_off = current_tick + AGAIN;
-        /* every album's tried and none read, or PHOTO_FAILS photos in a
-           row: not again until it's made again, or the database or
-           Updating Library has it asked again; an album's of Photos' own
-           menu until another album's row */
+        /* Every album tried and none read, or PHOTO_FAILS photos in a row: not
+           again until it is made again, or the database or Updating Library
+           asks again; an album of Photos' own menu until another album's row */
         if (++src[s].failed >= (s != ALBUMS ? PHOTO_FAILS
                                 : (int)MAX(src[s].order.count, 4u) + 1))
             none_set(s);
         return;
     }
     src[s].failed = 0;
-    /* Its first leg not the way of the picture shown, which it follows, or
-       as that one stands still or is at rest the last one's seen moving
-       (way_after()): the way that one has as they cross-fade, as none of
-       its legs ends now but into the fade (frame_advance()), or as it is
-       held at a row's change. Between here and the picture held no yield */
+    /* its first leg avoids the shown picture's way, or the last seen moving
+       (way_after()); no yield between here and the picture held */
     leg_begin(&p, s != ALBUMS, way_after(slot));
     p.has = true;
     p.source = s;
@@ -965,12 +920,12 @@ void menu_slideshow_read_cancel(void)
     job.wanted++;
 }
 
-/* whether a picture of the source may be read now, as look() asks for it:
-   not before the database's header is, for the albums', which the index's
-   commit id is compared with (picture_read()); not by tagcache_get_stat(),
-   whose dircache info waits for the file system's lock, which a read
-   spinning the disk up holds. Not while a plugin runs but beside Photos'
-   own menu, nor for an album there without frames */
+/* Whether a picture of the source may be read now, as look() asks. For the
+   albums, not before the database's header is read (picture_read() compares
+   the index's commit id), and not by tagcache_get_stat(), whose dircache
+   info waits for the file system's lock that a spinning-up read holds. Not
+   while a plugin runs but beside Photos' own menu, nor for an album there
+   without frames */
 static bool coming(int s)
 {
     if (!mem.handle || (plugin_is_running() && !own.on)
@@ -983,28 +938,25 @@ static bool coming(int s)
     return !none_now(s);
 }
 
-/* the other row's picture still shown, its own on the way */
+/* the other row's picture still shows, its own on the way */
 static bool holding(void)
 {
     return TIME_BEFORE(current_tick, hold_until)
            && !TIME_BEFORE(current_tick, job.back_off) && coming(want);
 }
 
-/* what the pane shows: the picture of the slot shown, or none, Photos'
-   black; the other row's held too, but not a photo of the photos' list
-   before */
+/* What the pane shows: the shown slot's picture, or Photos' black; the other
+   row's held one too, but not a photo of the old photos' list */
 static bool shows_picture(void)
 {
     return mem.handle && pic[cur].has && !photo_stale(&pic[cur])
            && (of_source(&pic[cur], want) || holding());
 }
 
-/* What %?LP answers (menu_slideshow.h): the slideshow's pane, with a
-   picture, or Photos' black while one is to come; else the theme's own,
-   Music's without the slideshow, Photos' with its icon and count, none to
-   come (no memory, or none in the list or none of them read, or an album
-   of Photos' own menu without frames); Photos' own too beside a plugin
-   other than Photos' menu. As last answered */
+/* What %?LP answers (menu_slideshow.h), as last answered: the slideshow's
+   pane with a picture, or Photos' black while one is to come; else the
+   theme's own (no memory, nothing in the list or nothing read, an album
+   without frames, or a plugin other than Photos' menu) */
 static int last_answer;
 
 static int answer(void)
@@ -1020,16 +972,12 @@ static int answer(void)
     return shows_picture() ? MENU_SLIDESHOW_SHOWN : MENU_SLIDESHOW_OWN;
 }
 
-/* The row's picture read, the other row's shown: shown in its place, at
-   once, the other kept where it stands (KEEP_FRAMES). Its way not the last
-   seen moving (moving_way), another picture's: the other's, which a leg of
-   it may have turned to since the read (leg_turn()), or the one's before
-   it, as it stood or was let go before it moved. One not drawn yet has its
-   first leg drawn again. One kept since it was shown goes back where it
-   stands, as far as it came, or with less of its leg gone than BACK_FRAMES
-   stands out its leg where the leg began; as the last motion seen is its
-   own, the other not having moved, it goes on in it. The UI's or the
-   scroll thread's, neither yielding in it */
+/* The row's picture read while the other row's shows: it is shown at once,
+   the other kept where it stands (KEEP_FRAMES). Its way avoids the last seen
+   motion, another picture's. One not drawn yet has its first leg drawn
+   again; one kept since it was shown goes back as far as it came, or with
+   less of its leg gone than BACK_FRAMES stands out its leg where it began.
+   Runs on the UI thread or the scroll thread, neither yielding in it */
 static bool switch_to_wanted(void)
 {
     if (fade || !pic[cur ^ 1].has || !of_source(&pic[cur ^ 1], want)
@@ -1063,9 +1011,9 @@ static bool switch_to_wanted(void)
     return true;
 }
 
-/* As %?LP is asked of the other row: its reads given up, not backed off, a
-   cross-fade ended where it went, and what the pane shows held till its
-   picture comes, if the pane was drawn in the render before */
+/* As %?LP is asked of the other row: its reads are given up, not backed off,
+   a cross-fade is ended where it went, and what the pane shows is held till
+   its picture comes, if the render before drew the pane */
 static void want_set(int s)
 {
     want = s;
@@ -1082,22 +1030,20 @@ static void want_set(int s)
         fade = 0;
         pic[cur].moved = 0;
     }
-    /* only the picture the render before showed: none from a row the
-       way went through, whose pane isn't this one */
+    /* only the picture the render before showed, not one from a row passed
+       through, whose pane isn't this one */
     hold_until = drawn_before ? current_tick + HOLD : current_tick;
     blank = false;
     switch_to_wanted();
 }
 
 #ifdef HAVE_PHOTOS_SLIDES
-/* As Updating Library makes the photos' list anew (photos_slides_made()),
-   as after a sync, or a read finds it has none (emptied): the photos held
-   that aren't of it let go, a cross-fade between them ended, the other
-   shown if it is of it; for a new list its order, none and failed reads
-   begun again, so that the count of the list before, a single photo's,
-   doesn't keep the next from being asked (look()). The scroll thread's,
-   with no read asked or running: one read of the list before goes at the
-   look after it */
+/* As Updating Library makes the photos' list anew (photos_slides_made()) or
+   a read finds it empty (emptied): the photos held that aren't of it are let
+   go and a cross-fade between them ended. A new list restarts its order,
+   none and failed reads, so the old list's count does not block the next ask
+   (look()). The scroll thread's, with no read asked or running: a read of
+   the old list goes at the look after it */
 static unsigned photos_made;
 
 static void photos_follow(void)
@@ -1132,11 +1078,11 @@ static void photos_follow(void)
 }
 #endif
 
-/* On the scroll thread: the reader asked for the picture shown if there's
-   none, else for the next, as the pane shows Music or Photos or did a
-   moment ago; the row's own read first as the other's picture shows, into
-   the other slot, with what's there; the other row's kept there till the
-   one shown has gone KEEP_FRAMES */
+/* On the scroll thread: asks the reader for the shown picture if there is
+   none, else for the next, while the pane shows Music or Photos or did a
+   moment ago. The row's own read goes into the other slot first while the
+   other row's picture shows, which is kept till the shown one has gone
+   KEEP_FRAMES */
 static void look(void)
 {
     const int s = want;
@@ -1150,8 +1096,8 @@ static void look(void)
     if (!place.placed
         && (!job.asked_once || !TIME_BEFORE(current_tick, job.asked + HZ)))
         return;
-    /* with a single picture no next: a new leg at each end (leg_turn()); the
-       photos' count that of the list of now, 0 till one of it is read
+    /* a single picture has no next, only a new leg at each end (leg_turn());
+       the photos' count is the current list's, 0 till one is read
        (photos_follow()) */
     const uint32_t count = s == MENU ? (uint32_t)own.count
                                      : src[s].order.count;
@@ -1175,8 +1121,8 @@ static void look(void)
     pic[slot].has = false;
     job.slot = slot;
     job.source = s;
-    /* an album's next after the one shown, as the wheel came back to it
-       too; its first after another row's */
+    /* an album's next after the one shown, as the wheel came back to it too;
+       its first after another row's */
     job.key = s == MENU ? own.key : 0;
     job.index = s == MENU && pic[cur].has && of_source(&pic[cur], MENU)
                 ? (pic[cur].index + 1) % own.count : 0;
@@ -1187,8 +1133,6 @@ static void look(void)
         job.back_off = current_tick + AGAIN;
     }
 }
-
-/** The frames **/
 
 #if LCD_PIXELFORMAT == RGB565 && defined(ROCKBOX_LITTLE_ENDIAN)
 /* the three colours at once, apart in a word with room over each for a sum
@@ -1257,19 +1201,17 @@ static inline fb_data mixed(fb_data a, fb_data b, unsigned k)
 }
 #endif
 
-/* The pane's row r of a picture where it shows it, n pixels into dst: each
-   way the picture is larger than the pane, a quarter of a pixel on from the
-   half pixel the pane's left or top is at (3 parts of the pixel there and
-   1 of the next, or, at the half between two pixels, 1 of the first and 3
-   of the second); the other way in its middle; the ground's pixels where
-   the picture isn't */
+/* The pane's row r of a picture, n pixels into dst. Each way the picture is
+   larger than the pane, a quarter pixel on from the pane's half-pixel left or
+   top (3 parts of that pixel and 1 of the next, or at the half 1 and 3); the
+   other way centred; the ground's pixels where the picture isn't */
 static void picture_row(fb_data *dst, const struct picture *p,
                         const fb_data *pixels, int r, int n,
                         const fb_data *ground)
 {
     const int w = p->width;
     /* the row of 3 parts, and of 1 where it's taller than the pane: the
-       picture's last row, where the pane ends at it, its own */
+       picture's last row, where the pane ends at it, is its own */
     const fb_data *row, *other = NULL;
     if (p->room2[DOWN] > 0)
     {
@@ -1294,7 +1236,7 @@ static void picture_row(fb_data *dst, const struct picture *p,
     }
     if (p->room2[ACROSS] <= 0)
     {
-        /* in the middle, still, the ground either side */
+        /* centred, still, the ground either side */
         const int left = (PANE_W - w) / 2;
         for (int i = 0; i < n; i++)
         {
@@ -1306,9 +1248,9 @@ static void picture_row(fb_data *dst, const struct picture *p,
     }
     const int at = p->pos2[ACROSS] / 2;
     const fb_data *src = row + at;
-    /* the picture's last column, where the pane ends at it, its own: the
-       frame's, or a photo's before its bar, which a portrait exactly the
-       pane's width ends at (leg_room()) */
+    /* the picture's last column, where the pane ends at it, is its own: the
+       frame's, or a photo's before its bar, where a portrait the pane's width
+       ends (leg_room()) */
     const int whole = at + n >= p->right ? n - 1 : n;
     if (other)
     {
@@ -1342,9 +1284,8 @@ static void picture_row(fb_data *dst, const struct picture *p,
 }
 
 /* p's part of the place's rectangle as picture_row() draws it, n columns
-   from the place's left: between the bands of the pane's ground, and all n
-   columns but for a picture narrower than the pane, in its middle; its
-   share of 32 in the frame's mix */
+   from the place's left: between the bands of the pane's ground, all n but
+   for a picture narrower than the pane, centred; its share of 32 in the mix */
 static void picture_rect(const struct picture *p, int n, int share,
                          struct menu_slideshow_rect *rect)
 {
@@ -1360,12 +1301,10 @@ static void picture_rect(const struct picture *p, int n, int share,
     rect->y1 = MIN(top + p->height, place.y1);
 }
 
-/** Photos' black, and its spinner **/
-
-/* A square of SPIN px in the pane's middle, its PETALS bars round it each
-   from SPIN_IN to SPIN_OUT from the middle, in eighths of a pixel, with
-   round ends SPIN_HALF wide each side: grey on the black, the brightest
-   stepping round clockwise, those behind it ever darker */
+/* The spinner: a square of SPIN px in the pane's middle with PETALS bars
+   round it, each from SPIN_IN to SPIN_OUT from the middle in 8ths of a pixel,
+   ends rounded SPIN_HALF wide; grey on the black, the brightest stepping
+   clockwise, those behind it ever darker */
 #if LCD_HEIGHT >= 240
 #define SPIN      22
 #define SPIN_IN   44
@@ -1379,10 +1318,10 @@ static void picture_rect(const struct picture *p, int n, int share,
 #endif
 #define PETALS    12
 
-/* each pixel of the square: its petal (the high four bits) and how much of
-   the pixel it covers, of 15, by 4 by 4 points of it (spin_make()); the
-   square as the black was drawn, under it; whether it's drawn, its
-   brightest petal and the tick of its next step */
+/* Each pixel of the square: its petal (the high four bits) and how much of
+   it the petal covers, of 15, by 4 by 4 points (spin_make()); the square as
+   the black was drawn under it; whether it is drawn, its brightest petal and
+   the tick of its next step */
 static unsigned char spin_mask[SPIN * SPIN];
 static fb_data spin_ground[SPIN * SPIN];
 static struct {
@@ -1391,8 +1330,8 @@ static struct {
     long due;
 } spin;
 
-/* the petals' ways from the middle, clockwise from the top, in 16384ths:
-   the sine; the cosine three on */
+/* the petals' directions from the middle, clockwise from the top, in
+   16384ths: the sine; the cosine is three on */
 static const short spin_sin[PETALS] = {
     0, 8192, 14189, 16384, 14189, 8192, 0, -8192, -14189, -16384, -14189, -8192
 };
@@ -1407,11 +1346,11 @@ static void spin_make(void)
             for (int j = 0; j < 4; j++)
                 for (int i = 0; i < 4; i++)
                 {
-                    /* the point from the middle, in eighths */
+                    /* the point from the middle, in 8ths */
                     const int px = 8 * x + 2 * i + 1 - 4 * SPIN;
                     const int py = 8 * y + 2 * j + 1 - 4 * SPIN;
-                    /* the petal whose way it's nearest, and how far along
-                       and across that way it is */
+                    /* the petal whose direction it is nearest, and how far
+                       along and across it the point is */
                     int k = 0, along = -0x7fffffff;
                     for (int w = 0; w < PETALS; w++)
                     {
@@ -1448,8 +1387,8 @@ static bool spin_square(int *x, int *y)
            && *y >= place.y0 && *y + SPIN <= place.y1;
 }
 
-/* the square into the framebuffer at x, y: its black, the spinner over it
-   if it's on, each petal's grey 255 at the brightest, 64 the darkest */
+/* Draws the square into the framebuffer at x, y: its black, the spinner over
+   it if on, each petal's grey 255 at the brightest, 64 the darkest */
 static void spin_draw(int x, int y)
 {
     extern struct frame_buffer_t lcd_framebuffer_default;
@@ -1480,9 +1419,9 @@ static void spin_draw(int x, int y)
     }
 }
 
-/* Photos' pane black where it's placed, as a frame's bars, the pane's
-   wall's shadow and its glass over it as over a picture; the spinner's
-   square kept as that, and the spinner over it if it's on */
+/* Photos' pane black where it is placed, as a frame's bars, with the pane's
+   wall shadow and glass over it as over a picture; the spinner's square kept
+   as that, the spinner over it if on */
 static void compose_blank(void)
 {
     extern struct frame_buffer_t lcd_framebuffer_default;
@@ -1509,12 +1448,11 @@ static void compose_blank(void)
         spin_draw(x, y);
 }
 
-/* The frame of now into the framebuffer where it's placed, PART_ROWS at a
-   time; with keys, given up as one comes: false then, the rows drawn as the
-   whole frame has them, the pane's wall's shadow, its glass and the list's
-   shadow over them, which a slide may take as they are (transition_begin(),
-   Cover Flow's start) before the frame is drawn whole. Photos' black with
-   no picture to show */
+/* Draws the current frame into the framebuffer where it is placed, PART_ROWS
+   at a time; with keys, gives up as one comes, returning false, the rows
+   drawn as the whole frame has them with the pane's wall shadow, its glass
+   and the list's shadow, which a slide may take as they are
+   (transition_begin(), Cover Flow's start). Photos' black with no picture */
 static bool compose(bool keys)
 {
     if (!shows_picture())
@@ -1537,10 +1475,9 @@ static bool compose(bool keys)
     const fb_data *backdrop = lcd_get_backdrop();
     const struct picture *a = &pic[cur], *b = &pic[cur ^ 1];
     const unsigned k = (32 * fade + FADE_FRAMES / 2) / FADE_FRAMES;
-    /* the pictures it has, as below, each in its own rectangle with its
-       share of the mix, b's k: for the list's shadow, which darkens their
-       part of each pixel, the backdrop's colour too, and none of the
-       ground's, round them or mixed with the other (menu_cover.c) */
+    /* the pictures it has, each in its own rectangle with its share of the
+       mix, b's k: for the list's shadow, which darkens their part of each
+       pixel, the backdrop's colour too, none of the ground's (menu_cover.c) */
     int pictures = 0;
     if (!(fade && k >= 32))
         picture_rect(a, n, fade ? 32 - k : 32, &place.picture[pictures++]);
@@ -1573,19 +1510,19 @@ static bool compose(bool keys)
                 dst[i] = mixed(dst[i], next_row[i], k);
         }
     }
-    /* the pane's wall's shadow and its glass over the frame, where the
-       theme's pane is a recess behind glass (Dieter's), as over the song's
-       cover there (menu_cover_shade(), cover_glass()); none in the others */
+    /* the pane's wall shadow and its glass over the frame where the theme's
+       pane is a recess behind glass (Dieter's), as over the song's cover
+       there (menu_cover_shade(), cover_glass()) */
     menu_cover_shade(place.x0, place.y0, place.y1);
     cover_glass(place.x0, place.y0, place.x1 - place.x0, place.y1 - place.y0, 0);
     return true;
 }
 
-/* A frame of the clock: the picture shown a step on; at its leg's end the
-   cross-fade to the next, or, without it yet, another leg (leg_turn()); the
-   cross-fade a frame on, the old picture moving on as far as the room its
-   legs keep to goes, and at its end the next shown, the old one's slot to
-   be read into. Each step the last motion seen (seen_moving()) */
+/* A frame of the clock: the shown picture a step on; at its leg's end the
+   cross-fade to the next, or without one another leg (leg_turn()). The fade
+   goes a frame on, the old picture moving within its room, and at its end
+   the next shows and the old one's slot is to be read into. Each step notes
+   the motion seen (seen_moving()) */
 static void frame_advance(void)
 {
     struct picture *p = &pic[cur];
@@ -1627,8 +1564,8 @@ static void frame_advance(void)
         leg_turn(p);
 }
 
-/* the pane on the screen as placed, lit, nothing over it or sliding, and
-   its frames not held for a screen of the whole display */
+/* the pane is on the screen as placed, lit, nothing over it or sliding, and
+   its frames not held for a whole-display screen */
 static bool visible(void)
 {
     return place.placed && mem.handle && menu_cover_pane_sends()
@@ -1642,7 +1579,7 @@ static bool visible(void)
         ;
 }
 
-/* and its picture moving: with nothing playing, for REST after the last key
+/* and its picture moves: with nothing playing, for REST after the last key
    or after it was last drawn whole, whichever is later */
 static bool live(void)
 {
@@ -1653,8 +1590,8 @@ static bool live(void)
             || !TIME_AFTER(current_tick, from + REST));
 }
 
-/* the skin to draw the pane again at once, as for an event
-   (do_sbs_update_callback()), and so %?LP asked anew: once till it is */
+/* has the skin draw the pane again at once, as for an event
+   (do_sbs_update_callback()), so %?LP is asked anew; once till it is */
 static void wake(void)
 {
     if (woke)
@@ -1664,17 +1601,16 @@ static void wake(void)
     button_queue_post(BUTTON_NONE, 0);
 }
 
-/* As the row changes, or its picture comes or can't: the skin woken to
-   choose again where %?LP would answer otherwise now, as the pane shows
-   it or did a moment ago (Music's picture come, or the other row's held
-   no more; Photos' none to come, or to come again); else the slideshow's
-   pane drawn anew where it shows other than it should, the picture come
-   onto Photos' black, or the black after the other row's */
+/* As the row changes or its picture comes or can't: wakes the skin to choose
+   again where %?LP would now answer otherwise, while the pane shows it or did
+   a moment ago; else draws the slideshow's pane anew where it shows other
+   than it should (a picture onto Photos' black, or the black after the other
+   row's) */
 static void settle(void)
 {
     switch_to_wanted();
-    /* beside Photos' own menu as long as it's placed: its theme isn't drawn
-       again by its rows, as the main menu's is between Music and Photos */
+    /* beside Photos' own menu as long as it's placed: its rows don't redraw
+       its theme, as the main menu's do between Music and Photos */
     if (((own.on && place.placed)
          || (job.asked_once && TIME_BEFORE(current_tick, job.asked + HZ)))
         && answer() != last_answer)
@@ -1684,13 +1620,11 @@ static void settle(void)
 }
 
 /* The black's spinner, with no picture to show: on once the black has shown
-   SPIN_DELAY lit with a photo's read asked or running, counted from the
-   last time there was none (spin_wait): a disk that wakes after a long
-   black has its read's time to show the photo before the spinner does, and
-   the wait after a read that failed (AGAIN) shows none; a step every
-   SPIN_TICKS; off as none is read, the black drawn over it. Only its
-   square drawn and sent, as a frame is, the UI first; the ticks until the
-   next look */
+   SPIN_DELAY lit with a photo's read asked or running, counted from the last
+   time there was none (spin_wait), so a disk waking after a long black has
+   time to show the photo first; none in the wait after a failed read
+   (AGAIN). A step every SPIN_TICKS, off as nothing is read. Only its square
+   is drawn and sent, the UI first. Returns the ticks until the next look */
 static long blank_tick(long now)
 {
     int x, y;
@@ -1728,7 +1662,7 @@ static long blank_tick(long now)
     return on ? MIN(spin.due - now, POLL) : POLL;
 }
 
-/* The frames due by its clock gone by, and the frame of now drawn and sent,
+/* Runs the frames due by its clock and draws and sends the current one,
    unless a key comes first: false if it isn't sent */
 static bool step(long now)
 {
@@ -1750,8 +1684,8 @@ static bool step(long now)
         return false;
     }
     redraw = false;
-    /* shown LATENCY after it was due, not as the thread woke or the frame
-       was ready: the steps go evenly */
+    /* shown LATENCY after it was due, not as the thread woke or the frame was
+       ready, so that the steps go evenly */
     const bool on_time = !TIME_AFTER(due_tick, now)
                          && !TIME_AFTER(now, due_tick + LATENCY);
     menu_cover_send_pane(place.x0, place.y0, place.x1, place.y1,
@@ -1774,12 +1708,12 @@ long menu_slideshow_tick(void)
         menu_cover_boost(false);
         if (!visible())
         {
-            /* the spinner's wait counted only while it could be seen */
+            /* the spinner's wait counts only while it could be seen */
             spin_wait = now;
             return POLL;
         }
-        /* a still frame: the picture come onto the black, or the black,
-           at rest; else the spinner's steps */
+        /* a still frame: the picture onto the black, or the black at rest;
+           else the spinner's steps */
         if (redraw)
         {
             if (!action_waiting() || !button_queue_empty())
@@ -1788,9 +1722,8 @@ long menu_slideshow_tick(void)
         }
         return blank ? blank_tick(now) : POLL;
     }
-    /* boosted while it moves, as Moving Cover is for its steps: a frame
-       every 70 ms, of two pictures mixed in a cross-fade, beside the
-       decoder (its cost is for the device's RAM marks to tell) */
+    /* boosted while it moves, as Moving Cover is: a frame every 70 ms, two
+       pictures mixed in a cross-fade, beside the decoder */
     menu_cover_boost(true);
     const long until = FRAME_TICKS - clock_ticks % FRAME_TICKS;
     /* the UI first: between the wheel's steps, with nothing in its queue */
@@ -1802,9 +1735,9 @@ long menu_slideshow_tick(void)
     return MIN(until, POLL);
 }
 
-/* A list's frame drawn, the UI busy with the wheel: the frame due with it,
-   as Moving Cover's step (menu_cover_frame_step()), rather than standing
-   through the turns and then jumping */
+/* A list's frame drawn while the UI is busy with the wheel: the due frame
+   goes with it, as Moving Cover's step (menu_cover_frame_step()), rather
+   than standing through the turns and then jumping */
 void menu_slideshow_frame_step(void)
 {
     if (!going || action_waiting() || !live())
@@ -1813,8 +1746,6 @@ void menu_slideshow_frame_step(void)
     if (step(now))
         due_tick = now + FRAME_TICKS - clock_ticks % FRAME_TICKS;
 }
-
-/** The skin's part **/
 
 int menu_slideshow_shows(void)
 {
@@ -1838,14 +1769,12 @@ int menu_slideshow_shows(void)
 }
 
 #ifdef HAVE_PHOTOS_MENU_SLIDES
-/* The UI's thread, the plugin's, which sets the list before: the reader
-   takes an entry of it with no yield after it has looked at the key
-   (own_read()), so one changed here is never read. The other row's picture
-   held as the main menu's rows hold it (want_set()), if the pane is on the
-   screen now: no render comes between. At the end the plugin's list let go
-   and a read of an album's given up and waited for; its pictures go on as
-   the library's, which they are of, as the main menu's Photos row shows
-   them next. */
+/* Runs on the UI thread, the plugin's, which sets the list before: the reader
+   takes an entry with no yield after looking at the key (own_read()), so one
+   changed here is never read. The other row's picture is held as the main
+   menu's rows hold it (want_set()) if the pane is on the screen. At the end
+   the plugin's list is let go and a read of an album's given up and waited
+   for; its pictures stay as the library's */
 bool menu_slideshow_photos(int key, const struct photos_slide *list,
                            int count, bool caption)
 {
@@ -1884,8 +1813,7 @@ bool menu_slideshow_photos(int key, const struct photos_slide *list,
     own.count = own.list ? MAX(count, 0) : 0;
     if (changed)
     {
-        /* each album counts its own failed reads: the one before's
-           aren't its */
+        /* each album counts its own failed reads */
         if (s == MENU)
             src[MENU].failed = 0;
         drawn_before = place.placed;
@@ -1912,20 +1840,19 @@ void menu_slideshow_draw(struct screen *display, const struct viewport *vp,
     place.top = vp->y;
     if (place.x1 <= place.x0 || place.y1 <= place.y0)
         return;
-    /* the frame of now, at once, with the rest of the screen */
+    /* the current frame, at once, with the rest of the screen */
     struct viewport *last = display->set_viewport(NULL);
     compose(false);
     display->set_viewport(last);
     menu_cover_pane_anew(place.x0, place.y0, place.x1, place.y1);
-    /* drawn whole (came_tick): each time the theme is drawn whole, which
-       unplaces it first (skin_update()'s menu_cover_stop()), as the main
-       menu comes back after a screen of the whole display, or its viewport
-       shown anew as Music's first picture replaces the theme's own pane */
+    /* drawn whole (came_tick) each time the theme is drawn whole, which first
+       unplaces it (skin_update()'s menu_cover_stop()), or as Music's first
+       picture replaces the theme's own pane */
     if (!place.placed)
         came_tick = current_tick;
     place.placed = true;
-    /* the black sent by the scroll thread too: an update of the skin that
-       shows it newly may leave the pane out (skin_pixels()) */
+    /* the scroll thread sends the black too: a skin update that newly shows
+       it may leave the pane out (skin_pixels()) */
     redraw = !picture;
 }
 
@@ -1960,17 +1887,15 @@ int menu_slideshow_pictures(struct menu_slideshow_rect rect[2])
     return place.pictures;
 }
 
-/** Memory **/
-
 bool menu_slideshow_held(void)
 {
     return mem.handle > 0;
 }
 
-/* As the theme and Album Art have it, and on the iPod photo Cover Beside
-   Menu, without which its main menu has no pane: let go with any off; taken
-   with all on, only without music, which would stop for it. Without it the
-   Photos row's pane is the theme's own, its icon and count, as Music's */
+/* By the theme and Album Art, and on the iPod photo Cover Beside Menu: let go
+   with any off, taken with all on and only without music, which would stop
+   for it. Without it the Photos row's pane is the theme's own icon and
+   count, as Music's */
 void menu_slideshow_memory(void)
 {
     const bool wanted = ui_theme_slideshow()
@@ -2035,8 +1960,6 @@ void menu_slideshow_memory(void)
     }
 }
 
-/** Making the index, at Updating Library **/
-
 void menu_slideshow_forget(void)
 {
     close(open(SLIDES_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
@@ -2056,15 +1979,15 @@ bool menu_slideshow_stale(void)
                 && h.commitid == tagcache_get_commitid();
     if (fd >= 0)
         close(fd);
-    /* and of the table of years as made now, whose albums' numbers move
-       without the database changing, as list_covers_stale() has it */
+    /* and of the table of years as made now, whose album numbers move without
+       the database changing (list_covers_stale()) */
     if (made && album_years_ready())
         made = h.albums == (uint32_t)album_years_count()
                && h.table == album_years_hash()
                && h.compilations == album_years_compilations_hash()
                && album_header_cover_table_current();
-    /* current, so not made again, whose end would have it asked again: a
-       none set meanwhile, as by reads that all failed, is asked again here */
+    /* current, so not made again (which would ask again): a none set
+       meanwhile, as by reads that all failed, is asked again here */
     if (made && src[ALBUMS].none)
         none_clear(ALBUMS);
     return !made;
@@ -2088,8 +2011,8 @@ void menu_slideshow_make(void (*progress)(int done, int total),
         .compilations = album_years_compilations_hash(),
     };
     bool ok = write(fd, &h, sizeof(h)) == sizeof(h);
-    /* the other threads let run every 16 albums; a search a song, the
-       whole of it of one database or not kept */
+    /* the other threads run every 16 albums; a search is per song, all of it
+       of one database or not kept */
     int32_t songs[WRITE_ENTRIES];
     int n = 0;
     bool stopped = false;
@@ -2102,8 +2025,7 @@ void menu_slideshow_make(void (*progress)(int done, int total),
             stopped = !go_on();
             yield();
         }
-        /* a name's merged compilations are one album, with the first's
-           cover */
+        /* a name's merged compilations are one album, with the first's cover */
         const int compilations = album_years_compilation_first(no);
         if (compilations >= 0 && compilations != no)
             continue;
@@ -2138,12 +2060,11 @@ void menu_slideshow_make(void (*progress)(int done, int total),
         return;
     }
     remove(SLIDES_TODO);
-    /* read from the new one's pictures from here, its order new. The
-       reader ended as this began (album_header_reader_wait()); a read asked
-       since, at a yield, was of the one before, or of none between the
-       remove and the rename: given up, so that its end, which may come
-       after this, sets neither none nor a failure (menu_slideshow_read()),
-       and asked again */
+    /* Pictures come from the new index from here, its order new. The reader
+       ended as this began (album_header_reader_wait()); a read asked since,
+       at a yield, was of the old index or of none: it is given up, so that its
+       end, which may come later, sets neither none nor a failure
+       (menu_slideshow_read()), and asked again */
     menu_slideshow_read_cancel();
     src[ALBUMS].none = false;
     src[ALBUMS].failed = 0;
