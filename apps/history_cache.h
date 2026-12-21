@@ -26,10 +26,9 @@
 #include <sys/types.h>
 #include "listening_history.h"
 
-/* The files of HISTORY_DIR beside the plays (plan: ipod-data research/
-   year-stats/report.md, section 5). Little-endian; times are local seconds
-   since 2000-01-01 (0: unknown); a string is a byte offset into its pool,
-   whose first byte is a 0, so 0 is "". Every file but the plays starts
+/* The files of HISTORY_DIR beside the plays. Little-endian; times are local
+   seconds since 2000-01-01 (0: unknown); a string is a byte offset into its
+   pool, whose first byte is a 0, so 0 is "". Every file but the plays starts
    with: u32 magic, u16 version, u16 head size, u32 count, u32 crc_32()
    from 0xffffffff of every byte after the head (0 in the append-only
    ones).
@@ -101,9 +100,9 @@
      scrobbles it was learned from, u32 0, u32 0. Songs, 8 bytes: u32
      index, u16 ratio x 32768, u16 0; artists, 8 bytes, sorted: u32 artist
      key, u16 ratio x 32768, u16 0. The ratio is of the time heard to the
-     songs' length, for the plays the history didn't log (report.md 4.3);
-     Last.fm's, of its scrobbles, which count at half a song or 4 minutes:
-     learned from the logged plays it has too.
+     songs' length, for the plays the history didn't log; Last.fm's, of its
+     scrobbles, which count at half a song or 4 minutes: learned from the
+     logged plays it has too.
    - state.dat "RWST", head HISTORY_STATE_HEAD: count years, crc; then the
      u32s at HISTORY_ST_*; then HISTORY_STATE_ROW bytes a year (u16 year,
      u16 flags, then u32s at HISTORY_SR_*). Written last by a build.
@@ -149,7 +148,7 @@
 #define HISTORY_GENRE_NOT_MUSIC 0x01
 #define HISTORY_GENRE_NONE      0x02 /* takes the artist's top genre */
 
-/* state.dat */
+/* Offsets in state.dat. */
 #define HISTORY_STATE_HEAD    112
 #define HISTORY_ST_BUILT      16  /* the time the report was made */
 #define HISTORY_ST_CURRENT    20  /* the current year it was made for */
@@ -189,7 +188,7 @@
 #define HISTORY_SR_TERMS      28  /* 5 of the stamp's terms, for health.log */
 #define HISTORY_SR_FLAG_DATA  0x0001 /* the year has a cache */
 
-/* year-YYYY.dat, alltime.dat */
+/* year-YYYY.dat's and alltime.dat's head. */
 #define HISTORY_YEAR_VERSION  1
 #define HISTORY_YEAR_HEAD     80
 #define HISTORY_YH_STAMP      16
@@ -286,13 +285,13 @@
 #define HISTORY_ART_HEAD      64
 #define HISTORY_ART_SMALL     36
 
-/* Readers, for the screens: none of these takes memory or yields but in
-   its reads. */
+/* Readers, for the screens. None takes memory or yields except in its
+   reads. */
 
-/* the time the report was made (local seconds since 2000), 0 for never */
+/* The time the report was made (local seconds since 2000), 0 for never. */
 uint32_t history_report_built(void);
-/* the years with a cache, oldest first, as the last build made them: how
-   many, at most max in years */
+/* The years with a cache, oldest first, as the last build made them: how
+   many, at most max, into years. */
 int history_report_years(uint16_t *years, int max);
 
 /* A cache (year, 0 for All Time) as the report has it: read through once,
@@ -300,17 +299,17 @@ int history_report_years(uint16_t *years, int max);
    buffer on the stack. False, and the file removed so the next request
    makes it again, if it is damaged or of another build. */
 bool history_cache_check(int year);
-/* its head's bytes, HISTORY_YEAR_HEAD of them: false if none */
+/* A cache's head, HISTORY_YEAR_HEAD bytes: false if none. */
 bool history_cache_head(int year, uint8_t *head);
-/* a string of the head's pool, into buf */
+/* A string of the head's pool, into buf. */
 bool history_cache_head_string(int year, uint32_t offset, char *buf,
                                size_t size);
-/* a section into buf, its entries then its strings: the size, with its
-   entries' count in *entries, or -1 if there is none or it doesn't fit */
+/* A section into buf, its entries then its strings: its size, with its
+   entries' count in *entries, or -1 if there is none or it doesn't fit. */
 ssize_t history_cache_section(int year, int type, int key, void *buf,
                               size_t size, uint32_t *entries);
-/* a song of songs.dat: its id, length, year and flags, and its title,
-   artist, album and path into the four buffers of size bytes */
+/* A song of songs.dat: its id, length, year and flags, and its title,
+   artist, album and path into the four buffers of size bytes. */
 struct history_song
 {
     uint64_t id;
@@ -320,8 +319,8 @@ struct history_song
 bool history_song_get(uint32_t index, struct history_song *song,
                       char *title, char *artist, char *album, char *path,
                       size_t size);
-/* the art of a year (0 for All Time): its pictures into big (side*side
-   pixels) and small, and the Highlights pages' colours; false if none */
+/* The art of a year (0 for All Time): its pictures into big (side * side
+   pixels) and small, and the Highlights pages' colours; false if none. */
 bool history_art_get(int year, uint16_t *big, uint16_t *small,
                      uint32_t *colours);
 

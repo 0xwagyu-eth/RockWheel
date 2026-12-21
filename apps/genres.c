@@ -18,17 +18,17 @@
  *
  ****************************************************************************/
 
-/* The research's genres.py, its regular expressions written out: each step
-   names the expression it stands for. \s is Python's (str.isspace()), \w a
-   letter, digit or "_" (str.isalnum()), \d an ASCII digit. One change:
-   split() splits at NUL ; \ | before it reads ID3's numbers, which genres.py
-   read first, losing "(17)" of "(17); (18)". */
+/* genres.py's regular expressions written out in C: each step names the
+   expression it stands for. \s is Python's (str.isspace()), \w a letter,
+   digit or "_" (str.isalnum()), \d an ASCII digit. split() differs in one
+   rule: it splits at NUL ; \ | before it reads ID3's numbers, which genres.py
+   reads first, losing "(17)" of "(17); (18)". */
 
 #include <string.h>
 #include "genres.h"
 #include "genres_fold.h"
 
-#define MAX_DEPTH 16                  /* split()'s go() within itself */
+#define MAX_DEPTH 16                  /* how deep go() recurses */
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
 static uint32_t get16(const uint8_t *p)
@@ -42,9 +42,8 @@ static uint32_t get32(const uint8_t *p)
         | (uint32_t)p[3] << 24;
 }
 
-/* ---- characters ---- */
-
-/* The character at *i, past it; U+FFFD for a byte that starts none */
+/* Returns the character at *i and moves *i past it; U+FFFD for a byte that
+   starts none. */
 static uint32_t utf8_next(const char *str, size_t len, size_t *i)
 {
     const unsigned char *s = (const unsigned char *)str;
@@ -125,14 +124,14 @@ static bool is_word(uint32_t c)
         if (c >= wr->first && c - wr->first < wr->count)
             return wr->bits[(c - wr->first) >> 3] >> ((c - wr->first) & 7) & 1;
     }
-    /* past the table: letters, but for private use, the variation
-       selectors and forms of punctuation, the specials and the symbols */
+    /* Past the table all are letters but private use, the variation
+       selectors, forms of punctuation, the specials and the symbols. */
     return !((c >= 0xe000 && c < 0xf900) || (c >= 0xfe00 && c < 0xfe70)
              || (c >= 0xfff0 && c < 0x10000)
              || (c >= 0x1f000 && c < 0x1fb00) || c >= 0xe0000);
 }
 
-/* c as fold() leaves it: 0 to 4 characters in out */
+/* Puts c as fold() leaves it in out; returns how many, 0 to 4. */
 static int fold_char(uint32_t c, uint32_t *out)
 {
     static const char ligatures[7][4] = {
@@ -187,7 +186,7 @@ static int fold_char(uint32_t c, uint32_t *out)
     return 1;
 }
 
-/* s's characters into d; their count, or -1 if too many */
+/* Decodes s into d; returns the count, or -1 if too many. */
 static int decode(const char *s, size_t len, uint32_t *d)
 {
     int n = 0;
@@ -199,8 +198,6 @@ static int decode(const char *s, size_t len, uint32_t *d)
     }
     return n;
 }
-
-/* ---- words(): fold(), the spellings evened out, the words ---- */
 
 static bool put(uint32_t *d, int *o, uint32_t c)
 {
@@ -232,7 +229,7 @@ static int skip_nonword(const uint32_t *s, int n, int i)
     return i;
 }
 
-/* \s*&\s*|\s*\+\s*|\s+'?n'?\s+|'n' at i: its end, or i */
+/* Matches \s*&\s*|\s*\+\s*|\s+'?n'?\s+|'n' at i: returns its end, or i. */
 static int match_and(const uint32_t *s, int n, int i)
 {
     int j = skip_spaces(s, n, i);
@@ -278,7 +275,7 @@ static bool at(const uint32_t *s, int n, int i, const char *lit)
     return true;
 }
 
-/* \bhip\W*hop\b at i: its end, or i */
+/* Matches \bhip\W*hop\b at i: returns its end, or i. */
 static int match_hiphop(const uint32_t *s, int n, int i)
 {
     if (!at(s, n, i, "hip") || !starts_word(s, i))
@@ -289,7 +286,7 @@ static int match_hiphop(const uint32_t *s, int n, int i)
     return i;
 }
 
-/* \br\W*(?:and|n)\W*b\b at i: its end, or i */
+/* Matches \br\W*(?:and|n)\W*b\b at i: returns its end, or i. */
 static int match_rnb(const uint32_t *s, int n, int i)
 {
     if (!at(s, n, i, "r") || !starts_word(s, i))
@@ -310,7 +307,8 @@ static int match_rnb(const uint32_t *s, int n, int i)
     return i;
 }
 
-/* re.sub(): each match of s at i, left to right, as with */
+/* re.sub(): writes s to d with each match, left to right, replaced by
+   with; returns d's length, or -1 if too long. */
 static int substitute(const uint32_t *s, int n, uint32_t *d,
                       int (*match)(const uint32_t *, int, int),
                       const char *with)
@@ -331,8 +329,8 @@ static int substitute(const uint32_t *s, int n, uint32_t *d,
     return o;
 }
 
-/* words() of the n characters in w->b: the words in w->text with a space
-   between them; their count, or -1 if too long */
+/* words() of the n characters in w->b: writes the words to w->text with a
+   space between them; returns their count, or -1 if too long. */
 static int words_of_b(struct genre_work *w, int n)
 {
     uint32_t *a = w->a, *b = w->b;
@@ -400,8 +398,9 @@ static bool word_in(const struct genre_work *w, int i, const char *const *list)
     return false;
 }
 
-/* key(): the words [*first, *last) of words()'s, a last "music" dropped but
-   for "World Music", and a first "Musique" */
+/* key(): sets [*first, *last) to the words of words()'s that make the key:
+   a last word for "music" goes, but for "World", "Kids" and "Country"
+   Music, and so does a first "Musique", "Musica" or "Musik". */
 static void key_words(const struct genre_work *w, int *first, int *last)
 {
     static const char *const music[] = {
@@ -445,9 +444,7 @@ uint32_t genre_hash(const char *s, size_t len)
     return h;
 }
 
-/* ---- the table ---- */
-
-/* The name of that key, or NULL */
+/* Finds the table's name with key hash h and length len, or NULL. */
 static const uint8_t *find_name(const struct genre_table *t, uint32_t h,
                                 size_t len)
 {
@@ -489,7 +486,7 @@ static bool has_whole(const struct genre_table *t, uint32_t h)
     return false;
 }
 
-/* says_nothing() of words()'s in w */
+/* says_nothing(): whether the words in w say nothing of the music. */
 static bool says_nothing_words(const struct genre_table *t,
                                const struct genre_work *w)
 {
@@ -520,7 +517,7 @@ static bool says_nothing_words(const struct genre_table *t,
         && k[len - 1] == 's';
 }
 
-/* family_by_words() of words()'s in w: a family, or -1 */
+/* family_by_words(): the family of the words in w, or -1. */
 static int family_by_words(const struct genre_table *t,
                            const struct genre_work *w)
 {
@@ -531,7 +528,7 @@ static int family_by_words(const struct genre_table *t,
         size_t xlen = w->word_len[i];
         for (int pass = 0; pass < 2; pass++)
         {
-            /* the words, then the stems if none has matched yet */
+            /* Whole words first, then stems if no word has matched. */
             if (pass == 1 && family >= 0)
                 break;
             const uint8_t *p = t->words;
@@ -553,7 +550,8 @@ static int family_by_words(const struct genre_table *t,
     return family;
 }
 
-/* the shown genre of words()'s in w by its longest ending, or none */
+/* Returns the shown genre of the longest ending of the words in w that is a
+   name, or GENRE_NO_SHOWN. */
 static uint32_t shown_by_ending(const struct genre_table *t,
                                 const struct genre_work *w)
 {
@@ -588,7 +586,7 @@ static bool has_family(const struct genre_table *t, struct genre_work *w,
         || family_by_words(t, w) >= 0;
 }
 
-/* " zzslash " -> "/" in s, in place, as str.replace() */
+/* str.replace() in place: each from in s becomes to. */
 static void replace_all(char *s, const char *from, const char *to)
 {
     size_t flen = strlen(from), tlen = strlen(to);
@@ -607,7 +605,7 @@ static void replace_all(char *s, const char *from, const char *to)
     *d = '\0';
 }
 
-/* whole_key() in w->text: its length, or -1 */
+/* whole_key(): writes s's whole key to w->text; returns its length, or -1. */
 static int whole_key(struct genre_work *w, const char *s, size_t len)
 {
     int n = decode(s, len, w->a);
@@ -660,8 +658,6 @@ static bool known(const struct genre_table *t, struct genre_work *w,
     return says_nothing(t, w, s, len);
 }
 
-/* ---- split() ---- */
-
 struct split
 {
     const struct genre_table *t;
@@ -671,10 +667,11 @@ struct split
     int count;
     uint32_t id3;
     uint32_t hash[GENRE_MAX_VALUES];
-    int len[GENRE_MAX_VALUES];        /* the key's; -1: too long, the value's */
+    /* The key's length; -1 if too long for words(), hash then the value's. */
+    int len[GENRE_MAX_VALUES];
 };
 
-/* s without its spaces at either end, as str.strip() */
+/* str.strip(): moves s and len past the spaces at either end. */
 static void strip(const char **s, size_t *len)
 {
     size_t i = 0, start = *len, end = 0;
@@ -697,9 +694,9 @@ static void strip(const char **s, size_t *len)
     }
 }
 
-/* add(): the spaces made one, the ends stripped of ' "\'\t', each key once.
-   A 0 is taken for a space: genres.py keeps it in a whole known name, but
-   a 0 ends a value here, and the key is the same. */
+/* add(): appends s, its spaces made one and its ends stripped of ' "\'\t',
+   unless its key is there already. A 0 counts as a space: genres.py keeps
+   it in a whole known name, but here it ends a value; the key is the same. */
 static void add(struct split *sp, const char *s, size_t len, bool id3)
 {
     if (sp->count == GENRE_MAX_VALUES || sp->used >= sp->size)
@@ -738,7 +735,7 @@ static void add(struct split *sp, const char *s, size_t len, bool id3)
     memmove(d, d + start, o - start);
     o -= start;
     d[o] = '\0';
-    /* the key, as the earlier values' */
+    /* Its key, made as the earlier values' were, to compare with them. */
     size_t klen;
     int kl;
     uint32_t h;
@@ -781,8 +778,9 @@ static const char *id3_name(const struct genre_table *t, unsigned int n)
 
 static void go(struct split *sp, const char *s, size_t len, int depth);
 
-/* id3_number(): "(17)", "17", "(17)Rock", "(13)(17)"; "(RX)" and "(CR)"
-   name nothing. False if s is none. */
+/* id3_number(): "(17)", "17" and "(13)(17)" add their ID3 names, "(17)Rock"
+   adds what follows the numbers; "(RX)" and "(CR)" name nothing. Returns
+   false if s is none of these. */
 static bool id3_number(struct split *sp, const char *s, size_t len, int depth)
 {
     const struct genre_table *t = sp->t;
@@ -847,8 +845,8 @@ static bool id3_number(struct split *sp, const char *s, size_t len, int depth)
     return true;
 }
 
-/* " / " or ", " from i, \s+[/]\s*|\s*[/]\s+|,\s+|\s+,\s*: its start and
-   end, or false */
+/* Finds the next " / " or ", " from i, \s+[/]\s*|\s*[/]\s+|,\s+|\s+,\s*:
+   sets its start and end, or returns false. */
 static bool spaced_mark(const char *s, size_t len, size_t i,
                         size_t *start, size_t *end)
 {
@@ -1102,8 +1100,6 @@ bool genre_table_load(struct genre_table *t, const void *data, size_t size)
     t->crc = get32(d + 12);
     return true;
 }
-
-/* ---- for the tools and tests ---- */
 
 static int copy_text(const char *text, int n, char *out, size_t size)
 {

@@ -39,10 +39,11 @@
 
 #define FINDER_FILE  ROCKBOX_DIR "/itunesdb_copyright.dat"
 #define FILES_FILE   ROCKBOX_DIR "/copyright_files.dat"
-/* the scan's notes of the songs whose tags it read, until merged */
+/* The scan's notes of the songs whose tags it read, kept until merged. */
 #define SCAN_FILE    ROCKBOX_DIR "/copyright_scan.dat"
-/* the notes kept from scans before at most, their merges put off again and
-   again, as with the disk full: past it they're dropped, as notes lost */
+/* Bytes of notes kept from earlier scans at most, their merges put off
+   again and again, as with the disk full; past it they are dropped as notes
+   lost. */
 #define SCAN_KEEP_MAX (4L * 1024 * 1024)
 #define COPYRIGHT_MAGIC   0x52434252 /* "RBCR" */
 #define COPYRIGHT_VERSION 1
@@ -50,7 +51,7 @@
 struct copyright_header {
     uint32_t magic;
     uint32_t version;
-    uint32_t db_size;   /* Finder's: of the iTunesDB they are from; 0 */
+    uint32_t db_size;   /* Finder's: its iTunesDB's; others' 0 */
     uint32_t db_mtime;
     uint32_t count;     /* of entries */
     uint32_t entries;   /* where they start, after the texts */
@@ -62,7 +63,7 @@ struct copyright_entry {
     uint32_t text;      /* the place of its text in the file */
 };
 
-/* a song the scan read, in its notes: then len bytes of text, no end */
+/* A note of a song the scan read, followed by len bytes of text, no end. */
 struct scan_note {
     uint64_t hash;
     uint32_t mtime;
@@ -78,8 +79,6 @@ static uint64_t text_hash(const char *text)
     return h;
 }
 
-/** Finder's, written by an import **/
-
 #define RECENT 8
 static struct {
     struct fw w;
@@ -87,7 +86,7 @@ static struct {
     uint32_t at;        /* where the next text goes */
     uint32_t count;
     struct copyright_header hdr;
-    /* the last few texts, which an album's songs repeat */
+    /* The last few texts, which an album's songs repeat. */
     uint64_t recent_hash[RECENT];
     uint32_t recent_at[RECENT];
     int next;
@@ -136,7 +135,7 @@ void album_copyright_finder_song(uint64_t hash, uint32_t text)
         return;
     if (!fin.hdr.entries)
     {
-        /* the entries aligned for their hashes, after the texts */
+        /* The entries are aligned for their hashes, after the texts. */
         static const char pad[8];
         const uint32_t room = ALIGN_UP(fin.at, 8) - fin.at;
         if (room && !fw_put(&fin.w, pad, room))
@@ -169,8 +168,6 @@ void album_copyright_finder_end(bool ok)
     memset(&fin, 0, sizeof(fin));
 }
 
-/** The others', noted by the scan and merged at its end **/
-
 static int scan_fd = -1;
 static char scan_buf[1024];
 static size_t scan_used;
@@ -194,7 +191,7 @@ static void scan_put(const void *data, size_t len)
 
 void album_copyright_scan_song(uint64_t hash, uint32_t mtime, const char *text)
 {
-    /* one lost, all are: the merge takes none of them */
+    /* With one note lost, all are: the merge takes none of them. */
     if (scan_failed)
         return;
     if (scan_fd < 0)
@@ -226,7 +223,8 @@ void album_copyright_scan_close(void)
     scan_fd = -1;
 }
 
-/* a note's place in the scan's file, by its hash and its order there */
+/* A note's place in the scan's file, sorted by its hash and its order
+   there. */
 struct scan_ref {
     uint64_t hash;
     uint32_t pos;       /* of its note */
@@ -241,7 +239,8 @@ static int cmp_scan_ref(const void *a, const void *b)
     return (x->seq > y->seq) - (x->seq < y->seq);
 }
 
-/* n bytes of a file at pos, a text that ends there or at its zero, into buf */
+/* Reads into buf the text at pos, which ends at its zero or after n
+   bytes. */
 static bool read_text(int fd, uint32_t pos, size_t n, char *buf, size_t size)
 {
     n = MIN(n, size - 1);
@@ -266,7 +265,7 @@ static bool read_header(int fd, struct copyright_header *hdr)
               * (off_t)sizeof(struct copyright_entry) <= size;
 }
 
-/* the merge's state, the UI let run between its reads */
+/* The merge's state; the merge lets the UI run between its reads. */
 static struct {
     struct fw w;
     uint32_t at;
@@ -276,7 +275,8 @@ static struct {
 static char mg_buf[2048];
 static char mg_text[ALBUM_COPYRIGHT_MAX];
 
-/* a text to the new file, the same as the last one at its place */
+/* Writes a text to the new file; one the same as the last shares its
+   place. */
 static uint32_t merge_text(const char *text)
 {
     static uint64_t last_hash;
@@ -298,7 +298,7 @@ int album_copyright_scan_merge(void)
     album_copyright_scan_close();
     if (scan_failed)
     {
-        /* a note lost, whose song no scan reads again until it changes */
+        /* A note is lost, whose song no scan reads again until it changes. */
         remove(SCAN_FILE);
         scan_failed = false;
         return -1;
@@ -306,14 +306,15 @@ int album_copyright_scan_merge(void)
     const int sfd = open(SCAN_FILE, O_RDONLY);
     if (sfd < 0)
         return 1;
-    /* nothing taken while music plays: the next scan's end merges them */
+    /* No memory is taken while music plays: the next scan's end merges
+       them. */
     if (audio_status() & AUDIO_STATUS_PLAY)
     {
         close(sfd);
         return 0;
     }
     const off_t ssize = ffilesize(sfd);
-    /* the notes counted, then their places */
+    /* Counts the notes, then their places. */
     uint32_t notes = 0;
     off_t pos = 0;
     struct scan_note n;
@@ -338,8 +339,8 @@ int album_copyright_scan_merge(void)
     }
     const size_t bytes = notes * sizeof(struct scan_ref)
                          + (notes + olds) * sizeof(struct copyright_entry);
-    /* and music begun as they were counted: no yield from here to the
-       allocation */
+    /* Music may have begun while they were counted: nothing yields from
+       here to the allocation. */
     if (audio_status() & AUDIO_STATUS_PLAY)
     {
         if (ofd >= 0)
@@ -373,8 +374,8 @@ int album_copyright_scan_merge(void)
     if (ok)
         qsort_yielding(refs, notes, sizeof(*refs), cmp_scan_ref);
 
-    /* the songs of both in the order of their hashes, each its last note's
-       if the scan read it, else the old file's entry */
+    /* The songs of both in the order of their hashes: each takes its last
+       note if the scan read it, else the old file's entry. */
     struct copyright_header hdr = { COPYRIGHT_MAGIC, COPYRIGHT_VERSION, 0, 0,
                                     0, 0 };
     mg.outs = 0;
@@ -398,7 +399,7 @@ int album_copyright_scan_merge(void)
         const bool take_note = i < notes && (k >= olds || refs[i].hash <= e.hash);
         if (take_note)
         {
-            /* the last of this song's notes */
+            /* Takes the last of this song's notes. */
             while (i + 1 < notes && refs[i + 1].hash == refs[i].hash)
                 i++;
             if (k < olds && e.hash == refs[i].hash)
@@ -455,14 +456,12 @@ int album_copyright_scan_merge(void)
     if (ofd >= 0)
         close(ofd);
     close(sfd);
-    /* merged; or not, as with the disk full or no memory, and kept for the
-       next scan's end (SCAN_KEEP_MAX) */
+    /* Not merged, as with the disk full or no memory, the notes stay for
+       the next scan's end (SCAN_KEEP_MAX). */
     if (ok)
         remove(SCAN_FILE);
     return ok ? 1 : 0;
 }
-
-/** Looked up as an album opens **/
 
 bool album_copyright_find(uint64_t hash, bool finder, uint32_t mtime,
                           char *buf, size_t size)

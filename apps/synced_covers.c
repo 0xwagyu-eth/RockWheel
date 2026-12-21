@@ -41,14 +41,14 @@
 #ifdef SYNCED_COVERS_DESCRIPTION
 #define DESCRIPTION_DIR     "/iPod_Control/Device"
 #define DESCRIPTION_FILE    DESCRIPTION_DIR "/SysInfoExtended"
-/* as it was before the format was added; never read again */
+/* The description as it was before the format was added; never read again. */
 #define DESCRIPTION_KEPT    DESCRIPTION_FILE ".original"
-/* what USB gives of the file (usb_storage.c) */
+/* What USB gives of the file (usb_storage.c). */
 #define DESCRIPTION_MAX     IPOD_DESCRIPTION_MAX
 
 /* The file as it was is kept beside it, once; the new one takes its place
-   once whole, the old one kept until then (FW_KEEP): nothing makes either
-   again, the device's own description. A write() each, as it was. */
+   once whole, the old one kept until then (FW_KEEP). Nothing makes either
+   again: it is the device's own description. Each is one write(). */
 static bool description_write(const char *text, size_t len, const char *entry,
                               size_t entry_len, const char *at)
 {
@@ -80,7 +80,7 @@ static bool description_whole(const char *new)
     off_t end = ffilesize(fd);
     bool whole = end >= 16 && end <= DESCRIPTION_MAX
                  && read(fd, block, 5) == 5 && !strncmp(block, "<?xml", 5);
-    /* back past the space at its end, a block at a time */
+    /* Back past the space at its end, a block at a time. */
     bool space = whole;
     while (space && end > 8)
     {
@@ -140,9 +140,7 @@ enum synced_covers_description synced_covers_describe(void)
     return is;
 }
 #elif defined(HAVE_SYNCED_MENU_COVERS)
-/* the iPod photo's, as USB gives it, lists the format, unless a disk file
-   hasn't the shape for it (usb_storage.c), when the made pictures cover the
-   pane: nothing is read or written */
+/* Always ready (synced_covers.h); nothing is read or written. */
 enum synced_covers_description synced_covers_describe(void)
 {
     return DESCRIPTION_READY;
@@ -234,17 +232,17 @@ bool synced_covers_set_aside(void)
 {
     if (file_exists(ASIDE_DB))
         return false;
-    /* what a cut left of one removed */
+    /* What a cut left of one being removed. */
     if (dir_exists(ASIDE_DIR))
     {
         aside_remove();
         if (dir_exists(ASIDE_DIR))
             return false;
     }
-    /* what each song shows now, found by the import that follows */
+    /* What each song shows now, found by the import that follows. */
     itunesdb_old_covers_begin();
-    /* the index is of the folder about to move: cut before the import, the
-       next boot's makes it of the folder set aside */
+    /* The index is of the folder about to move: cut before the import, the
+       next boot's makes it of the folder set aside. */
     itunesdb_art_due();
     if (rename(COVERS_DIR, ASIDE_DIR) != 0)
         return false;
@@ -255,8 +253,8 @@ bool synced_covers_set_aside(void)
         health_note("rebuild covers: the empty Artwork folder not made");
     else
         covers_dir_empty_db();
-    /* and the songs whose covers the syncs after it don't write yet are
-       waited for, not decoded here (itunesdb_song_waiting()) */
+    /* The songs whose covers the syncs after it don't write yet are waited
+       for, not decoded here (itunesdb_song_waiting()). */
     itunesdb_covers_wait_begin();
     return true;
 }
@@ -322,10 +320,10 @@ bool synced_covers_put_back(void)
 {
     if (!file_exists(ASIDE_DB))
         return false;
-    /* a folder the computer made with nothing in it yet, or the one the
-       set-aside made, with its ArtworkDB and maybe a Mac's leavings; one
-       with other files is the new artwork, and stays. A cut between these
-       leaves the folder set aside with none of the new: the next boot
+    /* A folder the computer made with nothing in it yet, or the one the
+       set-aside made, with its ArtworkDB and maybe a Mac's leavings, goes;
+       one with other files is the new artwork, and stays. A cut between
+       these leaves the folder set aside with none of the new: the next boot
        writes its ArtworkDB again (synced_covers_boot()). */
     if (dir_exists(COVERS_DIR))
     {
@@ -335,12 +333,12 @@ bool synced_covers_put_back(void)
         if (!itunesdb_art_none_remove() || rmdir(COVERS_DIR) != 0)
             return false;
     }
-    /* cut before the import: the next boot makes the covers' index */
+    /* Cut before the import, the next boot makes the covers' index. */
     itunesdb_art_due();
     if (rename(ASIDE_DIR, COVERS_DIR) != 0)
         return false;
     itunesdb_art_back();
-    /* nothing waits for a sync now */
+    /* Nothing waits for a sync now. */
     itunesdb_covers_wait_end();
     return true;
 }
@@ -355,7 +353,7 @@ void synced_covers_aside_unused(void)
 void synced_covers_boot(void)
 {
 #ifdef SYNCED_COVERS_DESCRIPTION
-    /* as a cut left them (fw_recover()), before USB reads the description */
+    /* As a cut left them (fw_recover()), before USB reads the description. */
     static const char *const kept[] = { DESCRIPTION_FILE, DESCRIPTION_KEPT };
     fw_recover_files(DESCRIPTION_DIR, kept, ARRAYLEN(kept), description_whole);
     synced_covers_describe();
@@ -363,13 +361,11 @@ void synced_covers_boot(void)
     if (dir_exists(ASIDE_DIR) && !file_exists(ASIDE_DB))
         aside_remove();
 #ifdef HAVE_SYNCED_MENU_COVERS
-    /* The old artwork set aside with no ArtworkDB in its place: as a cut
-       left the set-aside or the put back, or an older firmware's set-aside,
-       which wrote none. Written now, before USB gives the disk; and, with
-       no index made since, one made of the folder set aside by this boot's
-       import, which shows the old covers until the computer's new ones
-       replace them. None written, as on a full disk, no import is asked
-       for: one at every boot couldn't write its index either. */
+    /* Set aside with no ArtworkDB in its place, as a cut or an older
+       firmware's set-aside left it: one is written before USB gives the
+       disk, and this boot's import indexes the folder set aside unless an
+       index was made since (itunesdb_art_indexed()). With none written, as
+       on a full disk, no import: its index would fail too. */
     if (file_exists(ASIDE_DB) && !file_exists(COVERS_DB))
     {
         if (!dir_exists(COVERS_DIR) && mkdir(COVERS_DIR) != 0)

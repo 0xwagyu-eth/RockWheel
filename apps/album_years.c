@@ -46,17 +46,18 @@ int32_t album_date_order(int32_t date)
 
 /* An album: the seeks of its name and album artist in their tags' files,
    which are the same in memory and on disk, its date, and one of its songs,
-   whose cover is the album's */
+   whose cover is the album's. */
 struct album {
     int32_t album, albumartist;
     int32_t date;       /* date_of()'s value, 0 for none */
     int32_t first;      /* the song's number in the database, FIRST_SONG's
                            bits, FIRST_COMPILATION and FIRST_ALBUMARTIST */
 };
-/* a song of music of the album is marked part of a compilation
-   (tagcache_song_compilation()): the album is one, all its songs; and one
-   of those has its album artist given (tagcache_song_albumartist()): the
-   album is of its name and album artist, else merged, one of its name's */
+/* FIRST_COMPILATION: a song of music of the album is marked part of a
+   compilation (tagcache_song_compilation()), so the album is one, all its
+   songs. FIRST_ALBUMARTIST: one of those has its album artist given
+   (tagcache_song_albumartist()), so the album is of its name and album
+   artist; else it is merged, one of its name's. */
 #define FIRST_SONG        0x00ffffff
 #define FIRST_COMPILATION 0x40000000
 #define FIRST_ALBUMARTIST 0x20000000
@@ -72,20 +73,20 @@ static int handle;          /* the albums, sorted by name and album artist,
                                place by artist */
 static int count;
 
-/* A list's rows: their albums' names and dates, by the names' seeks, in as
+/* A list's rows: their albums' names and dates by the names' seeks, in as
    many places as a list of an artist's albums has rows, and more; and the
-   first album of the name found among the songs, of its album artist */
+   first album of the name found among the songs, of its album artist. */
 struct row {
     int32_t album, date, no;
 };
 #define ROW_PLACES 512
 #define ROWS_MOST  (ROW_PLACES / 4 * 3)
 static int rows_used;
-/* the places by artist made, which a table of more albums than they count
-   hasn't */
+/* The places by artist are made; a table of more albums than they count
+   has none. */
 static bool by_artist;
 /* The albums added last, by their numbers, the newest first: picked while
-   they're counted, as an album's latest tag_dateadded isn't kept after */
+   they're counted, as an album's latest tag_dateadded isn't kept after. */
 #define RECENT_MOST 50
 struct recent {
     int32_t added, albumartist, order, album;
@@ -93,13 +94,13 @@ struct recent {
 static int32_t recent_no[RECENT_MOST];
 static int recent_count;
 static int made_commitid = -1;
-/* of the songs' compilation marks it went by */
+/* The songs' compilation marks the table was made by (their hash). */
 static uint32_t made_compilations;
-/* of the albums it has as compilations, by their numbers: 0 for none */
+/* A hash of the albums it has as compilations, by their numbers; 0 for none. */
 static uint32_t compilations_hash;
 static unsigned generation;
-/* of the albums' seeks as numbered, for what's kept by their numbers to
-   know it's of this table */
+/* A hash of the albums' seeks as numbered, so that what is kept by their
+   numbers is known to be of this table. */
 static uint32_t table_hash;
 
 /* What the table is made of, kept with it on disk (YEARS_FILE): read back
@@ -113,9 +114,9 @@ struct years_key {
     int32_t entries;        /* tagcache_entry_count() */
     uint32_t compilations;  /* tagcache_compilation_songs_hash() */
     uint64_t songs;         /* key_song() of each song counted, in order */
-    /* the albums' and album artists' files (tagcache_tag_file_hash()): the
-       names at the seeks, which recent_pick() and place_by_artist() ask
-       about and the lists show */
+    /* The albums' and album artists' files (tagcache_tag_file_hash()): the
+       names at the seeks, which recent_pick() and place_by_artist() ask about
+       and the lists show. */
     uint64_t albums, artists;
 };
 static struct years_key made_key;   /* of the table made, if made_keyed */
@@ -128,9 +129,9 @@ static uint64_t key_add(uint64_t h, uint32_t w)
 
 #define KEY_START 0xcbf29ce484222325ull
 
-/* All of a song that make() reads: its number, its album's and album
+/* Hashes all of a song that make() reads: its number, its album's and album
    artist's seeks, its date and year, when it was added, and its marks
-   (song_marks()) */
+   (song_marks()). */
 static uint64_t key_song(uint64_t h, int idx_id, const int32_t *tag_seek,
                          unsigned marks)
 {
@@ -153,21 +154,21 @@ static void key_begin(struct years_key *k)
     k->songs = KEY_START;
 }
 
-/* once the songs are counted, with no yield since */
+/* Ends the key once the songs are counted, with no yield since. */
 static void key_end(struct years_key *k)
 {
     k->albums = tagcache_tag_file_hash(tag_album);
     k->artists = tagcache_tag_file_hash(tag_albumartist);
 }
 
-/* those with no year, or with a year that can't be one, as 0 */
+/* A year, 0 for none or for one that can't be a year. */
 static int year_of(int32_t year)
 {
     return year >= 1000 && year <= 2999 ? year : 0;
 }
 
 /* A date as the table has it: of a year it counts, its month and its day
-   only if they can be, else the year alone; 0 for none */
+   only if they can be, else the year alone; 0 for none. */
 static int32_t date_of(int32_t value)
 {
     const int year = year_of(album_date_year(value));
@@ -179,18 +180,18 @@ static int32_t date_of(int32_t value)
     return year * 10000 + month * 100 + day;
 }
 
-/* how much of a date there is: 2 with its day, 1 with its month alone, 0 for
-   a year alone */
+/* How much of a date there is: 2 with its day, 1 with its month alone, 0
+   for a year alone. */
 static int date_detail(int32_t date)
 {
     return date < ALBUM_DATE_MIN ? 0 : date % 100 ? 2 : 1;
 }
 
-/* An album's date from one of its songs' after another's, those it had so
-   far, as a name's and a row's from their albums': its year the latest of
-   theirs, as Music has it, and of those of that year the latest date with a
-   day, or else with a month, so that a song added without its day, as a
-   bonus track, leaves the album its day */
+/* Whether one of an album's songs' date is after those it had so far, as a
+   name's and a row's from their albums': its year the latest of theirs, as
+   Music has it, and of that year the latest date with a day, or else with
+   a month, so that a song added without its day, as a bonus track, leaves
+   the album its day. */
 static bool date_after(int32_t date, int32_t had)
 {
     const int year = album_date_year(date), year_had = album_date_year(had);
@@ -206,8 +207,8 @@ bool album_years_date_after(int32_t date, int32_t had)
     return date_after(date, had);
 }
 
-/* While they're counted: a table of them by their seeks, of a power of two
-   of places, an album in each place used */
+/* While the albums are counted: a table of them by their seeks, of a power
+   of two of places, an album in each place used. */
 struct counting {
     struct album *table;
     int32_t *added;     /* of each place's album, the latest; 0 for none */
@@ -223,15 +224,15 @@ static unsigned place_of(int32_t album, int32_t albumartist, unsigned mask)
     return (h ^ (h >> 15)) & mask;
 }
 
-/* not a podcast's episode nor a book's part, by the kind Podcasts and
-   Audiobooks list by; music without the kinds in memory */
+/* Not a podcast's episode nor a book's part, by the kind Podcasts and
+   Audiobooks list by; music without the kinds in memory. */
 static bool is_music(int idx_id)
 {
     return tagcache_track_kind(idx_id) == 0;
 }
 
-/* a song's marks, as the table goes by them: SONG_MUSIC, and of music
-   SONG_COMPILATION, and of that SONG_ALBUMARTIST */
+/* A song's marks, as the table goes by them: SONG_MUSIC, of music
+   SONG_COMPILATION, and of that SONG_ALBUMARTIST. */
 #define SONG_MUSIC       1
 #define SONG_COMPILATION 2
 #define SONG_ALBUMARTIST 4
@@ -246,16 +247,16 @@ static unsigned song_marks(int idx_id)
            | (tagcache_song_albumartist(idx_id) ? SONG_ALBUMARTIST : 0);
 }
 
-/* and the album's marks it gives */
+/* The album's marks a song's give. */
 static int32_t first_marks(unsigned marks)
 {
     return ((marks & SONG_COMPILATION) ? FIRST_COMPILATION : 0)
            | ((marks & SONG_ALBUMARTIST) ? FIRST_ALBUMARTIST : 0);
 }
 
-/* a song: its album's date, as date_after() has it so far, and when it was
-   added, if after the album's songs so far. With the database's memory held
-   still, as it goes through its songs: nothing waits here */
+/* Counts a song: its album's date, as date_after() has it so far, and when
+   it was added, if after the album's songs so far. The database's memory is
+   held still as it goes through its songs: nothing waits here. */
 static void count_song(int idx_id, const int32_t *tag_seek, void *data)
 {
     struct counting *c = data;
@@ -283,7 +284,7 @@ static void count_song(int idx_id, const int32_t *tag_seek, void *data)
         }
         i = (i + 1) & c->mask;
     }
-    /* three quarters full: counted again in a larger one */
+    /* Three quarters full: counted again in a larger one. */
     if (c->used >= c->most)
     {
         c->full = true;
@@ -296,8 +297,8 @@ static void count_song(int idx_id, const int32_t *tag_seek, void *data)
     c->used++;
 }
 
-/* newest first; of one second by the album artists' places, then the albums'
-   dates, the oldest first and those without one last, then the names' places */
+/* Newest first; within one second by the album artists' places, then the
+   albums' dates, the oldest first and those without one last, then names. */
 static bool recent_before(const struct recent *a, const struct recent *b)
 {
     if (a->added != b->added)
@@ -309,8 +310,8 @@ static bool recent_before(const struct recent *a, const struct recent *b)
     return a->album < b->album;
 }
 
-/* the albums counted into list, the RECENT_MOST newest in their order: those
-   with a date added and a name; how many */
+/* Picks the RECENT_MOST newest of the albums counted into list, in their
+   order: those with a date added and a name. Returns how many. */
 static int recent_pick(const struct counting *c, struct recent *list)
 {
     int n = 0;
@@ -352,7 +353,7 @@ static int cmp_album(const void *a, const void *b)
 }
 
 /* Albums by Artist's order while it's made: each album's artist's seek, or
-   past all of them for one without a name, then its date and number */
+   past all of them for one without a name, then its date and number. */
 static const struct album *order_albums;
 static const int32_t *order_artists;
 
@@ -361,7 +362,7 @@ static int cmp_by_artist(const void *a, const void *b)
     const int x = *(const uint16_t *)a, y = *(const uint16_t *)b;
     if (order_artists[x] != order_artists[y])
         return order_artists[x] < order_artists[y] ? -1 : 1;
-    /* those without a date after the artist's others */
+    /* Those without a date go after the artist's others. */
     const uint32_t dx = album_date_order(order_albums[x].date) - 1;
     const uint32_t dy = album_date_order(order_albums[y].date) - 1;
     if (dx != dy)
@@ -380,7 +381,7 @@ static uint16_t *places_of(const struct album *albums)
 }
 
 /* Each album's place by artist, after the rows' room, the sort's room after
-   them: the order of their numbers, then the artists' seeks */
+   them: the order of their numbers, then the artists' seeks. */
 static void place_by_artist(struct album *albums, int n)
 {
     uint16_t *places = places_of(albums);
@@ -402,7 +403,7 @@ static void place_by_artist(struct album *albums, int n)
         places[order[k]] = k;
 }
 
-/* each song of an album marked, for Music to list it by its album's mark */
+/* Marks each song of a compilation album, for Music to list it so. */
 static void mark_song(int idx_id, const int32_t *tag_seek, void *data)
 {
     const struct album *albums = data;
@@ -411,13 +412,12 @@ static void mark_song(int idx_id, const int32_t *tag_seek, void *data)
         tagcache_compilation_album_song(idx_id, merged(&albums[i]));
 }
 
-/* As the table is made, between its parts: Updating Library's screen
-   turned, if it is up (library_update_poll(), which draws nothing
-   otherwise), and the other threads let run: the step took 0.3 to 0.4 s on
-   an iPod of 13,000 songs, without a yield. They run only with commits
-   held off (tagcache_hold(), album_years_make()), which would change the
-   places the table is of; the table isn't ready meanwhile (made_commitid),
-   and only this thread writes it. */
+/* Between the table's parts, Updating Library's screen is turned if it is up
+   (library_update_poll(), which draws nothing otherwise) and the other
+   threads run: unyielding, the step held the CPU 0.3 to 0.4 s with 13,000
+   songs. They run only with commits held off (tagcache_hold()), which would
+   move the places the table is of; the table isn't ready meanwhile
+   (made_commitid), and only this thread writes it. */
 static bool years_held;
 
 static void make_yield(void)
@@ -427,8 +427,8 @@ static void make_yield(void)
         yield();
 }
 
-/* The albums' marks of the songs (tagcache_compilation_albums_begin()), of
-   the table just made: a pass over the songs if an album is a compilation */
+/* Marks the songs of the compilation albums of the table just made
+   (tagcache_compilation_albums_begin()): a pass, if any album is one. */
 static void mark_compilations(void)
 {
     tagcache_compilation_albums_begin();
@@ -436,7 +436,7 @@ static void mark_compilations(void)
     bool any = false;
     for (int i = 0; i < count && !any; i++)
         any = albums[i].first & FIRST_COMPILATION;
-    /* the marks aren't ready until done: nothing goes by them meanwhile */
+    /* The marks aren't ready until done: nothing goes by them meanwhile. */
     if (any)
         tagcache_for_each_track_yielding(mark_song, (void *)albums);
     if (albums)
@@ -447,8 +447,8 @@ static void mark_compilations(void)
 /* A name's merged compilations are one album in Music's lists, Search and
    Cover Flow (album_years_compilation_first()): each takes the latest date
    of them, so that the album has one year wherever it is shown or sorted.
-   And the hash of which albums are compilations and which merged, 0 for
-   none */
+   Returns the hash of which albums are compilations and which merged, 0 for
+   none. */
 static uint32_t compilation_dates(struct album *albums, int n)
 {
     uint32_t hash = 0;
@@ -480,16 +480,16 @@ static uint32_t compilation_dates(struct album *albums, int n)
     return hash;
 }
 
-/* the counting's room for places: each place's album and latest date
-   added, then the rows' room, where the newest are picked */
+/* The counting's room for places: each place's album and latest date
+   added, then the rows' room, where the newest are picked. */
 static size_t counting_size(unsigned places)
 {
     return places * (sizeof(struct album) + sizeof(int32_t))
            + ROW_PLACES * sizeof(struct row);
 }
 
-/* make()'s callers start it only while no music plays, but its passes yield:
-   core memory is taken only if none has begun meanwhile */
+/* make()'s callers start it only while no music plays, but its passes
+   yield: core memory is taken only if none has begun meanwhile. */
 static bool music_plays(void)
 {
     return audio_status() & AUDIO_STATUS_PLAY;
@@ -506,23 +506,23 @@ static bool make(void)
     made_keyed = false;
     if (!tagcache_finds_entries())
         return false;
-    /* the songs' compilation marks the table goes by, as they are before the
-       pass reads them: changed meanwhile, the table isn't ready */
+    /* The songs' compilation marks as they are before the pass reads them:
+       if they change meanwhile, the table isn't ready. */
     struct years_key key;
     key_begin(&key);
     const uint32_t compilations = key.compilations;
     /* Counted in the plugin buffer, free at Updating Library and in the
-       menu, where this runs, and copied out into core memory of the
-       table's own size: the counting's places are 20 bytes each, of which
-       the albums use a half to three quarters. Past its room, or with a
-       plugin running, in core memory, shrunk to the table */
+       menu, where this runs, then copied into core memory of the table's
+       size: the counting's places are 20 bytes each, of which the albums
+       use a half to three quarters. Past its room, or with a plugin
+       running, in core memory, shrunk to the table. */
     size_t room = 0;
     unsigned char *buf = plugin_is_running() ? NULL : plugin_get_buffer(&room);
     unsigned char *base = buf ? (unsigned char *)ALIGN_UP((uintptr_t)buf, 8)
                               : NULL;
     room = base ? room - MIN(room, (size_t)(base - buf)) : 0;
-    /* about one album for each eight songs: room for twice that many to
-       begin with, four times the places, or what the buffer holds */
+    /* About one album for each eight songs: room for twice that many to
+       begin with, four times the places, or what the buffer holds. */
     unsigned places = 64;
     while (places < (unsigned)tagcache_entry_count() / 2)
         places *= 2;
@@ -554,7 +554,7 @@ static bool make(void)
             struct recent *newest = (struct recent *)(c.added + places);
             const int picked = recent_pick(&c, newest);
             make_yield();
-            /* together at the start, sorted, and the room after them let go */
+            /* Together at the start, sorted, the room after them let go. */
             int n = 0;
             for (unsigned i = 0; i < places; i++)
             {
@@ -573,9 +573,9 @@ static bool make(void)
                 recent_no[i] = album_in(table, newest[i].album,
                                         newest[i].albumartist);
             recent_count = picked;
-            /* by artist, in the room the counting had, now that the newest
+            /* By artist, in the room the counting had, now that the newest
                are picked: 20 bytes a place, of which the albums, three
-               quarters at most, take 16 bytes each and this 8 */
+               quarters at most, take 16 bytes each and this 8. */
             by_artist = n > 0 && n <= INT16_MAX; /* as the lists number them */
             if (by_artist)
             {
@@ -626,8 +626,8 @@ static bool make(void)
     }
 }
 
-/* at full speed: 142 ms for 1688 albums of 13180 songs on an iPod at boot
-   without it, before Recently Added's part of the pass */
+/* Boosted: unboosted at boot, the pass took 142 ms for 1688 albums of
+   13,180 songs on an iPod, before Recently Added's part. */
 bool album_years_make(void)
 {
     cpu_boost(true);
@@ -640,13 +640,11 @@ bool album_years_make(void)
     return made;
 }
 
-/** Kept on disk: made at Updating Library, read at the next boot **/
-
 #define YEARS_FILE    ROCKBOX_DIR "/album_years.dat"
 #define YEARS_MAGIC   0x52594c41 /* "ALYR" */
-/* Raised with any change of what the file holds or means, of the key, the
+/* Raise with any change of what the file holds or means, of the key, the
    table or how make() orders and dates the albums: the key's firmware is
-   crc_32() of rbversion, which two builds of one revision on one day share */
+   crc_32() of rbversion, which two builds of one revision on one day share. */
 #define YEARS_VERSION 2
 
 /* The file: this, then the albums (count of struct album), then their
@@ -675,15 +673,15 @@ static uint64_t sum_add(uint64_t h, const void *data, size_t bytes)
     return h;
 }
 
-/* a song, as count_song() keys it */
+/* Keys a song as count_song() does. */
 static void key_count(int idx_id, const int32_t *tag_seek, void *data)
 {
     *(uint64_t *)data = key_song(*(uint64_t *)data, idx_id, tag_seek,
                                  song_marks(idx_id));
 }
 
-/* the table as the file has it, if it's of the library as it is: else
-   nothing, and it's made. With commits held off, as make() is. */
+/* Loads the table from the file if it is of the library as it is; else
+   nothing, and it is made. With commits held off, as make() is. */
 static bool load(void)
 {
     if (handle > 0)
@@ -701,8 +699,8 @@ static bool load(void)
     struct years_key now;
     key_begin(&now);
     struct years_head h;
-    /* what's cheap to tell first: no pass over the songs for a file of
-       another firmware or of a database committed since */
+    /* What's cheap to tell first: no pass over the songs for a file of
+       another firmware or of a database committed since. */
     bool ok = read(fd, &h, sizeof(h)) == sizeof(h)
               && h.magic == YEARS_MAGIC && h.version == YEARS_VERSION
               && h.key.firmware == now.firmware
@@ -714,7 +712,7 @@ static bool load(void)
               && h.recent_count <= RECENT_MOST;
     for (uint32_t i = 0; ok && i < h.recent_count; i++)
         ok = h.recent_no[i] >= -1 && h.recent_no[i] < (int32_t)h.count;
-    /* then the songs, as make() would count them, and the names */
+    /* Then the songs, as make() would count them, and the names. */
     ok = ok && tagcache_for_each_track_yielding(key_count, &now.songs);
     key_end(&now);
     ok = ok && now.songs == h.key.songs && now.albums == h.key.albums
@@ -724,7 +722,7 @@ static bool load(void)
     const size_t places_bytes = h.by_artist ? h.count * sizeof(uint16_t) : 0;
     if (ok && h.count > 0)
     {
-        /* as make() leaves it: the albums, the rows' room, the places */
+        /* As make() leaves it: the albums, the rows' room, the places. */
         handle = core_alloc(albums_bytes + ROW_PLACES * sizeof(struct row)
                             + places_bytes);
         ok = handle > 0;
@@ -739,8 +737,8 @@ static bool load(void)
         ok = read(fd, albums, albums_bytes) == (ssize_t)albums_bytes
              && read(fd, places, places_bytes) == (ssize_t)places_bytes;
         sum = sum_add(sum_add(sum, albums, albums_bytes), places, places_bytes);
-        /* and whole: the albums in their order, numbers in range, their
-           hash as kept, which what's kept by their numbers goes by */
+        /* And whole: the albums in their order, numbers in range, their
+           hash as kept, which what's kept by their numbers goes by. */
         uint32_t hash = 2166136261u;
         for (uint32_t i = 0; ok && i < h.count; i++)
         {
@@ -776,7 +774,7 @@ static bool load(void)
     made_key = now;
     made_keyed = true;
     generation++;
-    /* the albums' marks of the songs, which aren't kept */
+    /* The songs' album marks, which aren't kept. */
     mark_compilations();
     return true;
 }
@@ -834,13 +832,13 @@ bool album_years_save(void)
     h.table_hash = table_hash;
     memcpy(h.recent_no, recent_no, sizeof(h.recent_no));
     struct fw w;
-    /* a full disk only leaves it to be made again at the next boot */
+    /* A full disk only leaves it to be made again at the next boot. */
     bool ok = fw_open(&w, YEARS_FILE, FW_OPTIONAL, NULL, 0)
               && fw_put(&w, &h, sizeof(h));
     uint64_t sum = sum_add(KEY_START, &h, sizeof(h));
     if (ok && count > 0)
     {
-        /* held still as the disk is written from it */
+        /* Held still as the disk is written from it. */
         const struct album *albums = core_get_data_pinned(handle);
         const size_t albums_bytes = count * sizeof(struct album);
         const size_t places_bytes = by_artist ? count * sizeof(uint16_t) : 0;
@@ -862,7 +860,7 @@ bool album_years_ready(void)
            && tagcache_finds_entries();
 }
 
-/* the first of the albums of this name, or -1 */
+/* The first of the albums of this name, or -1. */
 static int first_of(const struct album *albums, int32_t album)
 {
     int lo = 0, hi = count;
@@ -877,7 +875,7 @@ static int first_of(const struct album *albums, int32_t album)
     return lo < count && albums[lo].album == album ? lo : -1;
 }
 
-/* the album of this name and album artist, or -1 */
+/* The album of this name and album artist, or -1. */
 static int album_in(const struct album *albums, int32_t album,
                     int32_t albumartist)
 {
@@ -892,7 +890,7 @@ static int album_in(const struct album *albums, int32_t album,
     return -1;
 }
 
-/* the date of the albums of a name (date_after()), from the first of them */
+/* The date of the albums of a name (date_after()), from the first of them. */
 static int32_t name_date(const struct album *albums, int first)
 {
     int32_t date = 0;
@@ -941,7 +939,7 @@ int album_years_number(int32_t album, int32_t albumartist)
     return album_in(core_get_data(handle), album, albumartist);
 }
 
-/* an album by its number, NULL if there's none of it in the table as it is */
+/* An album by its number, NULL if the table as it is has none of it. */
 static const struct album *album_no(int no)
 {
     if (no < 0 || no >= count || !album_years_ready())
@@ -1083,8 +1081,8 @@ void album_years_rows_begin(void)
     rows_used = 0;
 }
 
-/* with the database's memory held still, as the search goes through its
-   songs: nothing waits here */
+/* The database's memory is held still as the search goes through its
+   songs: nothing waits here. */
 void album_years_match(const int32_t *tag_seek, void *data)
 {
     (void)data;
@@ -1107,7 +1105,7 @@ void album_years_match(const int32_t *tag_seek, void *data)
         rows[i].date = date;
 }
 
-/* the row of this name the search was told of, or NULL */
+/* The row of this name the search was told of, or NULL. */
 static const struct row *row_of(const struct album *albums, int32_t album)
 {
     if (rows_used >= ROWS_MOST)

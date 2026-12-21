@@ -21,9 +21,9 @@
    without Last.fm): the same files from the same sources, through sorted
    records (history_sort.c) in a few buffers, for a library and plays of
    any size. Each step is one of build_once()'s, its maps' lookups turned
-   into joins of streams sorted by their key, the database's pass's order
-   kept wherever it decides anything: a new song's number, a new name's
-   place in the pool, which song a path's hash names first. */
+   into joins of streams sorted by key. The database pass's order is kept
+   wherever it decides anything: a new song's number, a new name's place in
+   the pool, which song a path's hash names first. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,13 +47,13 @@
 #define NO      HB_NO_SONG
 #define HD_BUF_MIN  (32 * 1024)
 #define HD_BUF_MAX  (1024 * 1024)
-/* the buffers' parts: 0-4 a step's own, 8-11 what the pass's zip fills
-   meanwhile, the blob's two for as long as the build, the pool's window */
+/* The buffers: 0-4 are a step's own, 8-11 what the pass's zip fills
+   meanwhile; the blob's two (5, 6) last the whole build; the pool's window. */
 #define BUF_BLOB    5
 #define BUF_BLOB_R  6
 #define BUF_WIN     HD_BUF_WIN
 
-/* the build's, for the steps below */
+/* The build's, for the steps below. */
 static struct hd *d;
 static uint8_t *buf[HD_BUFS];
 static size_t bsize;
@@ -63,8 +63,8 @@ static bool stopped(void)
     return d->stop && d->stop();
 }
 
-/* a step's failure, as health.log names it: xs_failed() is the disk's
-   unless the build was stopped */
+/* Names a step's failure for health.log: xs_failed() is the disk's unless
+   the build was stopped. */
 static bool fail(void)
 {
     if (!d->why)
@@ -75,8 +75,8 @@ static bool fail(void)
     return false;
 }
 
-/* a stream's records sorted in buffer i, given back sorted into q (buffer
-   j), parked */
+/* Gives a stream's records, sorted in buffer i, back sorted into q (buffer
+   j), parked. */
 static bool sorted_to(struct xs_sort *s, struct xs_seq *q, int j)
 {
     if (!xs_sort_end(s))
@@ -113,8 +113,8 @@ static int cmp_k(const void *pa, const void *pb)
     return CMP(a->key, b->key);
 }
 
-/* a plays file's records through fn, read a piece at a time; its size and
-   crc */
+/* Passes a plays file's records to fn, read a piece at a time; notes its
+   size and crc. */
 static bool plays_each(int y, void (*fn)(const uint8_t *r, void *data),
                        void *data)
 {
@@ -155,8 +155,8 @@ static void key_put(const uint8_t *r, void *data)
     xs_sort_put(data, &k);
 }
 
-/* the years' files, as plays_load() finds them, and every key once with
-   its counted plays, by key */
+/* Finds the years' files, as plays_load() does, and every key once with
+   its counted plays, by key. */
 static bool keys_make(void)
 {
     d->first_year = d->last_year = 0;
@@ -231,9 +231,9 @@ static int cmp_id(const void *pa, const void *pb)
     return CMP(a->i, b->i);
 }
 
-/* a source's rows of row bytes after head, each to fn, as rows_load() and
-   ids_load() take them; its size and crc. True if it has a head of its
-   magic. */
+/* Passes a source's rows of row bytes after head to fn, as rows_load() and
+   ids_load() take them, and notes its size and crc. True if it has a head
+   of its magic. */
 static bool rows_each(const char *name, size_t head_size, uint32_t magic,
                       size_t row, void (*fn)(const uint8_t *r, uint32_t i,
                                              void *data),
@@ -295,7 +295,7 @@ static void mac_row_put(const uint8_t *r, uint32_t i, void *data)
     xs_sort_put(data, &x);
 }
 
-/* the first row of each key into q, by key */
+/* Puts the first row of each key into q, by key. */
 static bool firsts_to(struct xs_sort *s, struct xs_seq *q, int j)
 {
     if (!xs_sort_end(s))
@@ -339,9 +339,9 @@ static bool sources_make(void)
 
 /** songs.dat and songs-names.dat as they are **/
 
-/* a name read (struct hd_name): its hash, length and path's hash */
+/* A name read (struct hd_name): its hash, length and path's hash. */
 struct nv_rec { uint64_t h, path_hash; uint32_t s; uint16_t f, len; };
-/* a song of songs.dat with its names' hashes and lengths */
+/* A song of songs.dat with its names' hashes and lengths. */
 struct ss_rec
 {
     uint64_t id, path_hash;
@@ -375,8 +375,8 @@ static uint64_t name_hash(const char *s, size_t len)
     return hb_fnv64(HB_FNV64_START, s, len);
 }
 
-/* Each name asked for in the sorted requests, read from the pool in its
-   order through the last buffer: as hb_name() has it, "" past the pool.
+/* Reads each name asked for in the sorted requests from the pool, in its
+   order, through the last buffer, as hb_name() has it: "" past the pool.
    A read takes NAMES_READ bytes at most, far more than a name, so that
    names asked for far apart cost little. */
 #define NAMES_READ 32768
@@ -389,7 +389,7 @@ bool hd_pool_walk(struct xs_sort *req,
     char *w = (char *)buf[BUF_WIN];
     const size_t wcap = bsize - 1;
     uint32_t w_at = 0, w_len = 0;
-    /* a pool without its file can't be read, as one refused a descriptor */
+    /* A pool without its file can't be read, as one refused a descriptor. */
     bool ok = fd >= 0 || d->pool_used <= 1;
     const struct hd_name *r;
     while ((r = xs_sort_get(req)))
@@ -436,8 +436,8 @@ static void old_name(const struct hd_name *r, const char *str, size_t len,
     xs_sort_put(data, &v);
 }
 
-/* songs.dat's head and every byte after it checked, as songs_load() does,
-   and songs-names.dat's; false if it can't be read at all */
+/* Checks songs.dat's head and every byte after it, as songs_load() does,
+   and songs-names.dat's; false if it can't be read at all. */
 static void songs_check(void)
 {
     uint8_t head[32];
@@ -479,8 +479,8 @@ static void songs_check(void)
         if (!have)
             count = aliases = 0;
     }
-    /* Last.fm's own songs of a try short of memory left out
-       (history_build.c songs_keep), and the names only they had */
+    /* Last.fm's own songs of a try short of memory are left out
+       (history_build.c songs_keep), and the names only they had. */
     d->file_songs = count;
     const bool cut_short = count > d->songs_keep;
     if (cut_short)
@@ -534,12 +534,12 @@ static void songs_check(void)
         d->created = d->now ? d->now : 1;
 }
 
-/* the by_hash puts and an alias's question, in the order the in-memory
-   build makes them (INIT_*: songs_load()'s; then the pass's, by entry) */
+/* The by_hash puts and an alias's questions, in the order the in-memory
+   build makes them (INIT_*: songs_load()'s; then the pass's, by entry). */
 struct bh_rec { uint64_t hash, time; uint32_t s, kind; };
 #define BH_PUT    0
-#define BH_ALIAS  1      /* alias_add(): s's path leaving hash */
-#define BH_PLAIN  2      /* of a song not Finder's whose id is hash */
+#define BH_ALIAS  1      /* alias_add(): s's path leaves hash */
+#define BH_PLAIN  2      /* a song not Finder's whose id is hash */
 #define BH_PASS   (1ull << 40)
 
 static int cmp_bh(const void *pa, const void *pb)
@@ -558,9 +558,9 @@ static int cmp_ss_id(const void *pa, const void *pb)
     return CMP(a->val, b->val);
 }
 
-/* Every song of songs.dat with its names' hashes (SS), the first song of
-   each id (by_id), every put songs_load() makes to by_hash (kept for the
-   pass's), and the first of each hash (by_hash as the pass begins) */
+/* Reads every song of songs.dat with its names' hashes (SS), the first song
+   of each id (by_id), every put songs_load() makes to by_hash (kept for the
+   pass's), and the first of each hash (by_hash as the pass begins). */
 static bool songs_read(void)
 {
     struct xs_sort req, nv, ids, bh;
@@ -583,7 +583,7 @@ static bool songs_read(void)
             struct hd_name r = { hb_le32(e + HB_S_TITLE + f * 4), s, f, flags };
             xs_sort_put(&req, &r);
         }
-        /* songs_load()'s song_index_add(): its id, then its path */
+        /* As songs_load()'s song_index_add(): its id, then its path. */
         if (!(flags & (HISTORY_SONG_FINDER | HISTORY_SONG_LASTFM)))
         {
             struct bh_rec b = { hb_le64(e + HB_S_ID), (uint64_t)s * 2, s,
@@ -591,7 +591,7 @@ static bool songs_read(void)
             xs_sort_put(&bh, &b);
         }
     }
-    /* the aliases of the songs kept, then each song's genre crc */
+    /* The aliases of the songs kept, then each song's genre crc. */
     const off_t at = 32 + (off_t)d->file_songs * HISTORY_SONG_SIZE;
     ok = ok && (fd < 0 || lseek(fd, at, SEEK_SET) == at);
     uint32_t kept = 0;
@@ -619,14 +619,14 @@ static bool songs_read(void)
     if (!ok || !xs_sort_end(&req) || !xs_seq_park(&d->gcrc)
         || !xs_seq_park(&d->aliases0))
         return fail();
-    /* the names, from the pool in its order */
+    /* The names, from the pool in its order. */
     sort_open(&nv, sizeof(struct nv_rec), cmp_nv, 1);
     if (!hd_pool_walk(&req, old_name, &nv))
         return fail();
     xs_sort_close(&req);
     if (!xs_sort_end(&nv))
         return fail();
-    /* SS, the songs by their number, with their names' */
+    /* SS: the songs by their number, with their names'. */
     xs_seq_open(&d->ss, sizeof(struct ss_rec), buf[0], bsize);
     sort_open(&ids, sizeof(struct hd_id), cmp_ss_id, 5);
     if (!read_from(&d->gcrc, 3))
@@ -674,7 +674,7 @@ static bool songs_read(void)
     xs_seq_close(&d->gcrc);
     if (!ok || !xs_seq_park(&d->ss) || !firsts_to(&ids, &d->byid0, 3))
         return fail();
-    /* by_hash's puts kept for the pass's, and the first of each */
+    /* by_hash's puts are kept for the pass's, and the first of each. */
     if (!sorted_to(&bh, &d->bh0, 4))
         return false;
     if (!read_from(&d->bh0, 4))
@@ -695,8 +695,8 @@ static bool songs_read(void)
     return (xs_seq_park(&d->bh0) && xs_seq_park(&d->byhash0)) || fail();
 }
 
-/* the keys with the song by_hash names as the pass begins (keys_resolve()
-   before it) */
+/* The keys with the song by_hash names as the pass begins (keys_resolve()
+   before it). */
 static bool keys_first(void)
 {
     if (!read_from(&d->keys, 0) || !read_from(&d->byhash0, 1))
@@ -720,7 +720,7 @@ static bool keys_first(void)
 
 /** The database's passes **/
 
-/* an entry as the pass gives it, by its place j in the pass */
+/* An entry as the pass gives it, by its place j in the pass. */
 struct p1_rec
 {
     uint64_t hash;
@@ -748,7 +748,7 @@ static void pass_take_none(struct tagcache_history_entry *e, void *data)
     (void)data;
 }
 
-/* an entry with its id and key: by (id, j) */
+/* An entry with its id and key, by (id, j). */
 struct pb_rec
 {
     uint64_t id, hash;
@@ -775,7 +775,7 @@ static int cmp_pb(const void *pa, const void *pb)
     return CMP(a->j, b->j);
 }
 
-/* what the pass does with an entry (want()): by j */
+/* What the pass does with an entry (want()), by j. */
 struct d_rec
 {
     uint64_t id;
@@ -786,7 +786,7 @@ struct d_rec
 #define ROLE_CREATE    2         /* a new song: s once numbered */
 #define ROLE_KNOWN_NEW 3         /* of the new song entry s made */
 #define D_CAND    0x01           /* firstseen's row (cand_add()) */
-#define D_KEYSET  0x02           /* its key names its song from now on */
+#define D_KEYSET  0x02           /* its key names its song from here on */
 #define D_FINDER  0x04
 #define D_KEY     0x08
 
@@ -796,8 +796,8 @@ static int cmp_d(const void *pa, const void *pb)
     return CMP(a->j, b->j);
 }
 
-/* the first pass: every entry, without its tags; then each entry's id
-   (ids_dbid()) and key, by id */
+/* The first pass: every entry, without its tags; then each entry's id
+   (ids_dbid()) and key, by id. */
 static bool pass_first(void)
 {
     xs_seq_open(&d->p1, sizeof(struct p1_rec), buf[0], bsize);
@@ -847,8 +847,8 @@ static bool pass_first(void)
     return sorted_to(&by_id, &d->pb, 4);
 }
 
-/* want() for each entry, by id: a known song's, or one the pass makes
-   new (the first of its id it needs: later ones of the id are of it) */
+/* Runs want() for each entry, by id: a known song's, or one the pass makes
+   new (the first of its id it needs; later ones of the id are of it). */
 static bool decide(void)
 {
     if (!read_from(&d->pb, 0) || !read_from(&d->byid0, 1)
@@ -915,8 +915,8 @@ static bool decide(void)
     xs_seq_close(&d->pb);
     if (!xs_sort_end(&by_j))
         return fail();
-    /* the new songs numbered as the pass makes them; those of a new one's
-       id after it, of it */
+    /* The new songs are numbered as the pass makes them; the later entries
+       of a new one's id are of it. */
     struct xs_seq out, made;
     struct xs_sort late;
     xs_seq_open(&out, sizeof(struct d_rec), buf[0], bsize);
@@ -954,7 +954,7 @@ static bool decide(void)
         xs_seq_close(&made);
         return true;
     }
-    /* the few of a new song's id: their songs' numbers, by j */
+    /* The few of a new song's id: their songs' numbers, by j. */
     struct xs_sort fix;
     if (!xs_sort_end(&late) || !read_from(&made, 1))
         return fail();
@@ -993,8 +993,8 @@ static bool decide(void)
     return xs_seq_park(&d->dec) || fail();
 }
 
-/* the second pass: the tags of the entries wanted, their names into the
-   blob in the fields' order, each 0-terminated */
+/* The second pass: the tags of the entries wanted, their names into the
+   blob in the fields' order, each 0-terminated. */
 struct p2_rec
 {
     uint64_t nh[6];
@@ -1048,7 +1048,7 @@ static bool pass_second(void)
             d->why = stopped() ? "stopped" : "database busy";
         return false;
     }
-    /* the same entries as the first pass's, or the database changed */
+    /* The same entries as the first pass's, or the database changed. */
     if (pass_j != d->n_entries)
     {
         d->why = "database busy";
@@ -1059,12 +1059,12 @@ static bool pass_second(void)
 
 /** take(): the songs made and changed **/
 
-/* a name being made: its event, the pass's j and the field's turn in its
-   take() (fo), which orders the pool's new strings */
+/* A name being made: its event, the pass's j and the field's turn in its
+   take() (fo), which orders the pool's new strings. */
 #define EV_FLAG   (1ull << 63)
 #define EV_KEY(j, fo) (EV_FLAG | (uint64_t)(j) << 3 | (fo))
 
-/* a song as take() leaves it: names by pool offset or event */
+/* A song as take() leaves it: names by pool offset or event. */
 struct st_rec
 {
     uint64_t id, path_hash;
@@ -1077,7 +1077,7 @@ struct st_rec
     uint8_t seen, read_tags, changed, pad;
 };
 
-/* a known song's entry: by (s, j) */
+/* A known song's entry, by (s, j). */
 struct ke_rec
 {
     uint64_t hash, nh[6], at;
@@ -1086,7 +1086,7 @@ struct ke_rec
     uint16_t nlen[6];
 };
 
-/* a string interned: the event, its hash and length, where it is */
+/* A string interned: the event, its hash and length, where it is. */
 struct ev_rec { uint64_t h, key, at; uint32_t len, pad; };
 
 static int cmp_ev_key(const void *pa, const void *pb)
@@ -1105,11 +1105,11 @@ static int cmp_ev_hash(const void *pa, const void *pb)
     return CMP(a->key, b->key);
 }
 
-/* a key's song set by the pass: want()'s (open keys), or take()'s for a
-   new song, which wins */
+/* A key's song set by the pass: want()'s (open keys), or take()'s for a
+   new song, which wins. */
 struct ks_rec { uint64_t key; uint32_t s, take; };
 
-/* firstseen's candidate (cand_add()), by j */
+/* firstseen's candidate (cand_add()), by j. */
 struct cand_rec { uint64_t id, hash; uint32_t j, count, added, last; };
 
 static int cmp_ke(const void *pa, const void *pb)
@@ -1128,7 +1128,7 @@ static int cmp_ks(const void *pa, const void *pb)
 
 static struct xs_sort ev, bh_pass, ks;
 
-/* names[f] of the blob's entry at at: the offsets of its strings */
+/* names[f] of the blob's entry at at: the offsets of its strings. */
 static uint64_t field_at(uint64_t at, const uint16_t *nlen, int f)
 {
     for (int k = 0; k < f; k++)
@@ -1137,7 +1137,7 @@ static uint64_t field_at(uint64_t at, const uint16_t *nlen, int f)
 }
 
 /* intern() of field f's value (hash h, length len, in the blob at at) as
-   event (j, fo): "" is 0 and no event */
+   event (j, fo); "" is 0 and no event. */
 static void name_set(struct st_rec *st, int f, uint64_t h, uint32_t len,
                      uint64_t at, uint32_t j, int fo)
 {
@@ -1162,7 +1162,7 @@ static void bh_event(uint64_t hash, uint32_t j, int sub, uint32_t s,
     xs_sort_put(&bh_pass, &b);
 }
 
-/* take() of a known song's entry */
+/* take() of a known song's entry. */
 static void take_known(struct st_rec *st, const struct ke_rec *e)
 {
     bool moved = false, retagged = false;
@@ -1251,9 +1251,9 @@ static void st_from_ss(struct st_rec *st, const struct ss_rec *x)
     st->s = x->s;
 }
 
-/* The pass's entries in its order: new songs made (NS, by number), known
-   songs' entries for take_known() (by song), the interning events, the
-   by_hash events, the keys set and firstseen's candidates */
+/* Zips the pass's entries in its order into new songs made (NS, by
+   number), known songs' entries for take_known() (by song), the interning
+   events, the by_hash events, the keys set and firstseen's candidates. */
 static bool zip_pass(void)
 {
     if (!read_from(&d->dec, 0) || !read_from(&d->p1, 1)
@@ -1343,7 +1343,7 @@ static bool zip_pass(void)
     if (xs_failed() || !xs_seq_park(&d->ns) || !xs_seq_park(&d->cand)
         || !xs_sort_end(&ke))
         return fail();
-    /* the known songs' entries, song by song, onto SS's or NS's state */
+    /* The known songs' entries, song by song, onto SS's or NS's state. */
     if (!read_from(&d->ss, 0) || !read_from(&d->ns, 1))
         return false;
     xs_seq_open(&d->upd, sizeof(struct st_rec), buf[2], bsize);
@@ -1380,7 +1380,7 @@ static bool zip_pass(void)
 
 /** intern(): the pool's new strings **/
 
-/* a string of the pool: its hash and length, its offset */
+/* A string of the pool: its hash and length, its offset. */
 struct op_rec { uint64_t h; uint32_t len, off; };
 
 static int cmp_op(const void *pa, const void *pb)
@@ -1393,7 +1393,7 @@ static int cmp_op(const void *pa, const void *pb)
     return CMP(a->off, b->off);
 }
 
-/* an event's offset, or the event whose string it is (kind 1) */
+/* An event's offset, or the event whose string it is (kind 1). */
 struct eva_rec { uint64_t key, val; uint32_t kind, pad; };
 
 static int cmp_eva_val(const void *pa, const void *pb)
@@ -1410,8 +1410,8 @@ static int cmp_eva_key(const void *pa, const void *pb)
     return CMP(a->key, b->key);
 }
 
-/* every string of the pool, by its first place (strtab_init()), into the
-   sort at op */
+/* Puts every string of the pool, by its first place (strtab_init()), into
+   the sort at op. */
 static bool pool_strings(struct xs_sort *op)
 {
     if (d->pool_used <= 1)
@@ -1430,7 +1430,7 @@ static bool pool_strings(struct xs_sort *op)
     bool ok = true;
     while (ok && !xs_failed() && at + used < d->pool_used)
     {
-        /* the rest kept at the start, the window filled after it */
+        /* The rest is kept at the start, the window filled after it. */
         memmove(w, w + used, have - used);
         at += used;
         have -= used;
@@ -1461,9 +1461,9 @@ static bool pool_strings(struct xs_sort *op)
     return (ok && !xs_failed()) || fail();
 }
 
-/* The new names appended to songs-names.dat as songs_save() appends them,
+/* New names are appended to songs-names.dat as songs_save() appends them,
    once the old ones are made sure of; false, the file cut back, if they
-   couldn't be */
+   couldn't be. */
 static int names_fd = -1;
 
 static bool names_begin(void)
@@ -1523,9 +1523,9 @@ static bool names_end(bool ok)
     return ok;
 }
 
-/* the events of one round, sorted by string, into their offsets (by
-   event), new strings appended in the events' order through get(); the
-   pool's strings as they are in op, sorted, the new ones put there too */
+/* Turns the events of one round, sorted by string, into their offsets (by
+   event), new strings appended in the events' order through get(); op holds
+   the pool's strings, sorted, and the new ones are put there too. */
 static bool intern_round(struct xs_sort *evs, struct xs_seq *op_first,
                          struct xs_sort *op_new, struct xs_seq *evo,
                          bool (*get)(const struct ev_rec *e, char *s))
@@ -1567,7 +1567,7 @@ static bool intern_round(struct xs_sort *evs, struct xs_seq *op_first,
     xs_sort_close(evs);
     if (!xs_sort_end(&fresh) || !xs_seq_park(&olds))
         return fail();
-    /* the new strings in the events' order: their offsets, appended */
+    /* The new strings in the events' order: their offsets, appended. */
     struct xs_seq noff;
     xs_seq_open(&noff, sizeof(struct eva_rec), buf[0], bsize);
     char str[TAG_MAXLEN + MAX_PATH + 2];
@@ -1596,7 +1596,7 @@ static bool intern_round(struct xs_sort *evs, struct xs_seq *op_first,
     }
     if (!xs_seq_park(&noff) || !xs_sort_end(&refs) || !read_from(&noff, 0))
         return fail();
-    /* each event of a new string: that string's offset */
+    /* Each event of a new string: that string's offset. */
     struct xs_sort all;
     sort_open(&all, sizeof(struct eva_rec), cmp_eva_key, 1);
     const struct eva_rec *n = xs_seq_get(&noff), *r;
@@ -1636,7 +1636,7 @@ static bool genre_string(const struct ev_rec *e, char *str)
     return true;
 }
 
-/* the first of each string of op into first, the rest given back */
+/* Puts the first of each string of op into first, the rest given back. */
 static bool op_firsts(struct xs_sort *op, struct xs_seq *first, int j)
 {
     if (!xs_sort_end(op))
@@ -1659,7 +1659,7 @@ static bool op_firsts(struct xs_sort *op, struct xs_seq *first, int j)
     return xs_seq_park(first) || fail();
 }
 
-/* field assignments of the songs' events, to their offsets: by (s, f) */
+/* Field assignments of the songs' events, to their offsets, by (s, f). */
 struct fa_rec { uint64_t key; uint32_t s, f, off, pad; };
 
 static int cmp_fa_sf(const void *pa, const void *pb)
@@ -1698,8 +1698,8 @@ static bool fa_resolve(struct xs_sort *fa, struct xs_seq *evo,
     return sorted_to(&by_sf, out, 3);
 }
 
-/* tags_read(): every genre of the tags of a song played outside Finder,
-   in the songs' order; the genres interned after the pass's names */
+/* tags_read(): every genre of the tags of a song played outside Finder, in
+   the songs' order; the genres are interned after the pass's names. */
 struct tr_rec { uint64_t key; uint32_t s, ok; };
 
 static bool path_of(const struct st_rec *st, char *path, size_t size)
@@ -1779,8 +1779,8 @@ static bool tags_read(struct xs_sort *evs, struct xs_seq *tr)
     return (!xs_failed() && xs_seq_park(tr)) || fail();
 }
 
-/* The names of the pass and then tags_read()'s: their offsets by (s, f),
-   and by song the genres read */
+/* Makes the names of the pass and then tags_read()'s: their offsets by
+   (s, f), and by song the genres read. */
 static bool names_make(void)
 {
     struct xs_sort op, op_new, fa;
@@ -1791,7 +1791,7 @@ static bool names_make(void)
     sort_open(&op_new, sizeof(struct op_rec), cmp_op, 7);
     if (!intern_round(&ev, &op_first, &op_new, &evo, blob_string))
         return names_end(false);
-    /* each song's fields of the pass's events */
+    /* Each song's fields of the pass's events. */
     sort_open(&fa, sizeof(struct fa_rec), cmp_fa_key, 0);
     if (!read_from(&d->upd, 2))
         return names_end(false);
@@ -1805,7 +1805,7 @@ static bool names_make(void)
             }
     if (!fa_resolve(&fa, &evo, &d->fao))
         return names_end(false);
-    /* the genres read, interned against the pool as it is now */
+    /* The genres read, interned against the pool as it is now. */
     struct xs_sort evs;
     struct xs_seq tr;
     xs_blob_reader(&d->names, NULL, 0);
@@ -1842,15 +1842,15 @@ static bool names_make(void)
 
 /** by_hash, the aliases and the keys as the pass leaves them **/
 
-/* an alias: by (hash, order), the first of a hash kept (songs_save()) */
+/* An alias, by (hash, order); the first of a hash is kept (songs_save()). */
 #define AL_GONE (1ull << 62)
 
 /* by_hash's puts and alias_add()'s questions in their order, hash by hash:
-   the aliases the pass adds, and the first song of each hash after it */
+   the aliases the pass adds, and the first song of each hash after it. */
 static bool by_hash_make(struct xs_sort *aliases)
 {
-    /* the zip's buffer, as d->ns is parked: the aliases sorted until
-       aliases_final() */
+    /* The zip's buffer, as d->ns is parked: the aliases stay sorted there
+       until aliases_final(). */
     sort_open(aliases, sizeof(struct bh_rec), cmp_bh, 10);
     if (!xs_sort_end(&bh_pass) || !read_from(&d->bh0, 0))
         return fail();
@@ -1902,8 +1902,8 @@ static bool by_hash_make(struct xs_sort *aliases)
     return xs_seq_park(&d->byhash) || fail();
 }
 
-/* each key's song: take()'s for a new song, else as by_hash named it as
-   the pass began, else want()'s, else by_hash's now (keys_resolve()) */
+/* Each key's song: take()'s for a new song, else as by_hash named it as the
+   pass began, else want()'s, else by_hash's after it (keys_resolve()). */
 static bool keys_final(void)
 {
     if (!xs_sort_end(&ks) || !read_from(&d->keys, 0)
@@ -1938,8 +1938,8 @@ static bool keys_final(void)
 
 /** songs.dat written **/
 
-/* a song as written: songs.dat's entry, and what the index, the genres
-   and the years take of it */
+/* A song as written: songs.dat's entry, and what the index, the genres and
+   the years take of it. */
 struct fin_rec
 {
     uint8_t e[HISTORY_SONG_SIZE];
@@ -1948,8 +1948,8 @@ struct fin_rec
 };
 
 /* Every song in its order, SS's or take()'s with its names' offsets and
-   tags_read()'s genres, songs_gone() for those the pass didn't see; the
-   gone ones' aliases */
+   tags_read()'s genres, songs_gone() for those the pass didn't see; and the
+   gone ones' aliases. */
 static bool songs_final(struct xs_sort *aliases)
 {
     if (!read_from(&d->ss, 0) || !read_from(&d->upd, 1)
@@ -2025,7 +2025,7 @@ static bool songs_final(struct xs_sort *aliases)
                 hb_put32(w + HB_S_TITLE + k * 4, o->off[k]);
             f.path_hash = o->path_hash;
             f.gcrc = o->gcrc;
-            /* songs_gone() */
+            /* As songs_gone(). */
             if (o->flags & HISTORY_SONG_ON_IPOD)
             {
                 if (o->path_hash)
@@ -2052,7 +2052,7 @@ static bool songs_final(struct xs_sort *aliases)
     return (!xs_failed() && xs_seq_park(&d->fin)) || fail();
 }
 
-/* the aliases sorted, a hash once (the first kept), into d->al */
+/* Sorts the aliases, a hash once (the first kept), into d->al. */
 static bool aliases_final(struct xs_sort *aliases)
 {
     if (!read_from(&d->aliases0, 0))
@@ -2060,7 +2060,7 @@ static bool aliases_final(struct xs_sort *aliases)
     const struct bh_rec *a;
     while ((a = xs_seq_get(&d->aliases0)))
     {
-        /* the file's own first, in its order */
+        /* The file's own first, in its order. */
         struct bh_rec w = { a->hash, a->time - (uint64_t)d->old_songs * 2,
                             a->s, 0 };
         xs_sort_put(aliases, &w);
@@ -2085,8 +2085,8 @@ static bool aliases_final(struct xs_sort *aliases)
     return xs_seq_park(&d->al) || fail();
 }
 
-/* songs-names.dat's new names made whole, then songs.dat, as songs_save()
-   writes them: not at all if nothing changed */
+/* Writes songs-names.dat's new names whole, then songs.dat, as songs_save()
+   writes them; nothing if nothing changed. */
 static bool songs_write(void)
 {
     if (!d->changed && d->pool_used == d->names_on_disk
@@ -2144,7 +2144,7 @@ static bool songs_write(void)
     }
     hb_put32(head + 12, crc);
     hb_file_put_at(&out, 0, head, 32);
-    /* closed whatever came, kept only whole */
+    /* Closed whatever came, kept only whole. */
     const bool whole = gcrcs && !xs_failed();
     if (!hb_file_close(&out, whole))
     {
@@ -2159,8 +2159,8 @@ static bool songs_write(void)
 
 /** firstseen.dat and songs-index.dat **/
 
-/* each song's first id (by_id after the pass): songs.dat's, then the new
-   ones', by id */
+/* Each song's first id (by_id after the pass): songs.dat's, then the new
+   ones', by id. */
 static bool by_id_final(void)
 {
     struct xs_sort ids;
@@ -2176,7 +2176,7 @@ static bool by_id_final(void)
     return firsts_to(&ids, &d->byid, 2);
 }
 
-/* a candidate on its way to its row */
+/* A candidate on its way to its row. */
 struct cw_rec
 {
     uint64_t id, hash;
@@ -2221,13 +2221,13 @@ static int cmp_k_song(const void *pa, const void *pb)
     return CMP(a->key, b->key);
 }
 
-/* firstseen_add(): a row for each candidate, in the pass's order, the
-   plays its database counted before the history logged them */
+/* firstseen_add(): a row for each candidate, in the pass's order, of the
+   plays its database counted before the history logged them. */
 static bool firstseen_make(void)
 {
     if (!d->cand.count)
         return true;
-    /* each candidate's song, by its id */
+    /* Each candidate's song, by its id. */
     struct xs_sort by_id, by_s, by_hash, by_j, ksong;
     sort_open(&by_id, sizeof(struct cw_rec), cmp_cw_id, 0);
     if (!read_from(&d->cand, 1))
@@ -2255,7 +2255,7 @@ static bool firstseen_make(void)
         xs_sort_put(x.s != NO ? &by_s : &by_hash, &x);
     }
     xs_sort_close(&by_id);
-    /* by_song[]: the counted plays of the keys each song has */
+    /* by_song[]: the counted plays of the keys each song has. */
     sort_open(&ksong, sizeof(struct hd_key), cmp_k_song, 0);
     if (!read_from(&d->res, 1))
         return false;
@@ -2267,7 +2267,7 @@ static bool firstseen_make(void)
         return fail();
     sort_open(&by_j, sizeof(struct cw_rec), cmp_cw_j, 4);
     k = xs_sort_get(&ksong);
-    /* the same song's keys for each of its candidates: summed once */
+    /* The same song's keys for each of its candidates are summed once. */
     uint32_t at_song = NO, at_sum = 0;
     while ((w = xs_sort_get(&by_s)))
     {
@@ -2289,7 +2289,7 @@ static bool firstseen_make(void)
     }
     xs_sort_close(&ksong);
     xs_sort_close(&by_s);
-    /* those without a song: their key's own */
+    /* Those without a song: their key's own. */
     if (!xs_sort_end(&by_hash) || !read_from(&d->res, 1))
         return fail();
     k = xs_seq_get(&d->res);
@@ -2304,7 +2304,7 @@ static bool firstseen_make(void)
     xs_sort_close(&by_hash);
     if (!xs_sort_end(&by_j))
         return fail();
-    /* appended after the last whole row, as firstseen_add() does */
+    /* Appended after the last whole row, as firstseen_add() does. */
     int fd = d->first_ok ? open(HISTORY_FIRST_FILE, O_RDWR) : -1;
     uint32_t rows = d->first_rows;
     if (fd < 0)
@@ -2357,13 +2357,13 @@ static bool firstseen_make(void)
         d->why = "disk full";
         return false;
     }
-    /* read again, for the years: its rows, size and crc */
+    /* Read again for the years: its rows, size and crc. */
     rows_each(HISTORY_FIRST_FILE, 16, HISTORY_MAGIC('R','W','F','S'), 24,
               NULL, NULL, &d->first_size, &d->first_crc, &d->first_rows);
     return true;
 }
 
-/* songs-index.dat, if songs.dat changed since it was made (index_write()) */
+/* songs-index.dat, made if songs.dat changed since (index_write()). */
 struct ix_rec { uint64_t key; uint32_t s, order; };
 
 static int cmp_ix(const void *pa, const void *pb)
@@ -2376,8 +2376,8 @@ static int cmp_ix(const void *pa, const void *pb)
     return CMP(a->s, b->s);
 }
 
-/* a cache's head and crc read through the window: false if it isn't
-   whole */
+/* Reads a cache's head and crc through the window: false if it isn't
+   whole. */
 static bool cache_file_ok(const char *name, uint32_t magic, uint16_t version,
                           uint16_t head_size, uint8_t *head)
 {
@@ -2427,7 +2427,7 @@ static bool index_make(void)
     }
     if (!xs_sort_end(&ids) || !xs_sort_end(&hashes))
         return fail();
-    /* the hashes once: counted before the file is written */
+    /* The hashes once, counted before the file is written. */
     struct xs_seq once;
     xs_seq_open(&once, sizeof(struct ix_rec), buf[2], bsize);
     const struct ix_rec *r;
@@ -2484,7 +2484,7 @@ static int cmp_u32(const void *pa, const void *pb)
     return CMP(a, b);
 }
 
-/* the genre strings' names, read in their order */
+/* The genre strings' names, read in their order. */
 static char **gname;
 
 static void genre_name_got(const struct hd_name *r, const char *str,
@@ -2505,8 +2505,8 @@ static const char *genre_name_of(uint32_t i, void *data)
     return gname[i] ? gname[i] : "";
 }
 
-/* genres_make(): the table, the songs' genre strings each once (as few
-   as the library has names of genres), genres.dat */
+/* genres_make(): the table, the songs' genre strings each once (as few as
+   the library has names of genres), genres.dat. */
 static bool genres_make(void)
 {
     if (!hb_genre_table(&d->genres, &d->table_crc))
@@ -2564,7 +2564,7 @@ static bool genres_make(void)
         return false;
     }
     d->n_gstr = n;
-    /* the members' shown genres, for the years */
+    /* The members' shown genres, for the years. */
     const uint32_t n_values = hb_le32(d->gdata + 16);
     const uint32_t n_members = hb_le32(d->gdata + 20);
     const uint8_t *vals = d->gdata + 32 + (size_t)n * 12;
@@ -2582,7 +2582,7 @@ static bool genres_make(void)
     return true;
 }
 
-/* a genre string's row of genres.dat: its members, their count, flags */
+/* A genre string's row of genres.dat: its members, their count, flags. */
 void hd_song_genre(const struct hd *h, uint32_t off, uint16_t *first,
                    uint8_t *n, uint8_t *flags)
 {
@@ -2613,8 +2613,8 @@ void hd_song_genre(const struct hd *h, uint32_t off, uint16_t *first,
     }
 }
 
-/* each song's keys of its names, by (s, f): artist, title, album, album
-   artist's (else the artist's), and whether each is named */
+/* Each song's keys of its names, by (s, f): artist, title, album, album
+   artist's (else the artist's), and whether each is named. */
 struct sk_rec { uint32_t s, f, key, named; };
 
 static int cmp_sk(const void *pa, const void *pb)
@@ -2632,7 +2632,7 @@ static void key_got(const struct hd_name *r, const char *str, size_t len,
     xs_sort_put(data, &k);
 }
 
-/* SR: what the years and ratios.dat take of each song, in its order */
+/* Makes SR: what the years and ratios.dat take of each song, in its order. */
 static bool sr_make(void)
 {
     struct xs_sort req, keys;
@@ -2690,7 +2690,7 @@ static bool sr_make(void)
     return (!xs_failed() && xs_seq_park(&d->sr)) || fail();
 }
 
-/* a counted play logged: its key and seconds heard, then its song */
+/* A counted play logged: its key and seconds heard, then its song. */
 struct lp_rec { uint64_t key; uint32_t s, heard; };
 
 static int cmp_lp_key(const void *pa, const void *pb)
@@ -2742,8 +2742,8 @@ static off_t file_size_of(const char *name)
     return size;
 }
 
-/* ratios.dat made again from the sums (hs: each song's heard, length,
-   number and artist) */
+/* Makes ratios.dat again from the sums (hs: each song's heard, length,
+   number and artist). */
 static bool ratios_write(int year, uint32_t logged, uint64_t H, uint64_t D,
                          const uint64_t *h_a, struct xs_seq *hs)
 {
@@ -2769,7 +2769,7 @@ static bool ratios_write(int year, uint32_t logged, uint64_t H, uint64_t D,
     hb_put32(head + 20, g);
     hb_put32(head + 24, logged);
     hb_put32(head + 28, year);
-    /* Last.fm's, as of none: the start */
+    /* Last.fm's, as with none of its plays: the start. */
     hb_put32(head + 32, MIN((uint64_t)RATIO_K_LASTFM * RATIO_GLOBAL_START
                             / RATIO_K_LASTFM, 0xffffffffull));
     hb_put32(head + 36, 0);
@@ -2821,8 +2821,8 @@ static bool ratios_write(int year, uint32_t logged, uint64_t H, uint64_t D,
     return true;
 }
 
-/* each song's ratio as ratios.dat has it: its own, else its artist's, else
-   the whole's; SR given them */
+/* Gives SR each song's ratio as ratios.dat has it: its own, else its
+   artist's, else the whole's. */
 static bool ratios_apply(struct xs_seq *hs)
 {
     xs_seq_close(hs);
@@ -2837,7 +2837,7 @@ static bool ratios_apply(struct xs_seq *hs)
     const uint32_t songs = hb_le32(head + 8), artists = hb_le32(head + 16);
     const uint16_t g15 = MIN(hb_le32(head + 20) / 2, 65535u);
     d->ratios_stamp = hb_le32(head + 12);
-    /* the artists', after the songs': few */
+    /* The artists', after the songs': few. */
     uint8_t *arows = hb_take((size_t)artists * 8 + 8);
     bool ok = arows
               && lseek(fd, RATIO_HEAD + (off_t)songs * 8, SEEK_SET)
@@ -2870,7 +2870,7 @@ static bool ratios_apply(struct xs_seq *hs)
         }
         w.ratio = lo < artists && hb_le32(arows + lo * 8) == x->k_artist
                   ? hb_le16(arows + lo * 8 + 4) : g15;
-        /* the songs' rows in order: of this song, its own */
+        /* The songs' rows in order: this song's own. */
         for (;;)
         {
             if (at == have && read_rows < songs)
@@ -2899,11 +2899,11 @@ static bool ratios_apply(struct xs_seq *hs)
     return (ok && xs_seq_park(&d->sr)) || fail();
 }
 
-/* ratios_make() without Last.fm: the logged plays' heard to length, of
-   each song, artist and the whole; each song's ratio into SR */
+/* ratios_make() without Last.fm: the logged plays' heard to length, of each
+   song, artist and the whole; each song's ratio into SR. */
 static bool ratios_make(int year)
 {
-    /* the plays, each its song */
+    /* The plays, each its song. */
     struct xs_sort by_key, by_s, akeys;
     sort_open(&by_key, sizeof(struct lp_rec), cmp_lp_key, 0);
     for (int y = 0; y < HB_YEARS_MAX; y++)
@@ -2925,7 +2925,7 @@ static bool ratios_make(int year)
         xs_sort_put(&by_s, &w);
     }
     xs_sort_close(&by_key);
-    /* the artists' keys, each once: as many as the library has artists */
+    /* The artists' keys, each once: as many as the library has artists. */
     sort_open(&akeys, sizeof(uint32_t), cmp_u32, 0);
     if (!read_from(&d->sr, 1))
         return false;
@@ -2967,7 +2967,7 @@ static bool ratios_make(int year)
     if (!h_a || !d->art_ratio || !xs_sort_end(&by_s) || !read_from(&d->sr, 1))
         return fail();
     memset(h_a, 0, (n_art + 1) * 16);
-    /* each song's sums, in its order, the artists' and the whole's */
+    /* Each song's sums, in its order, the artists' and the whole's. */
     struct xs_seq hs;
     xs_seq_open(&hs, 3 * sizeof(uint64_t), buf[3], bsize);
     uint64_t H = 0, D = 0;
@@ -3046,8 +3046,9 @@ static struct xs_seq *streams(int i)
     return i < (int)ARRAYLEN(all) ? all[i] : NULL;
 }
 
-/* the buffers: half the build's memory at most, the rest for the tables
-   of artists and genres; a test's cap makes the sorts merge */
+/* Takes the buffers: half the build's memory at most, the rest for the
+   tables of artists and genres. A test's cap (buf_size) makes the sorts
+   merge. */
 static bool bufs_take(void)
 {
     size_t each = hb_free() / 2 / HD_BUFS;
@@ -3063,8 +3064,8 @@ static bool bufs_take(void)
     return true;
 }
 
-/* a step that failed named, for health.log; none begun once the build is
-   stopped, as safe as a cut there */
+/* Names a step that failed, for health.log. None begins once the build is
+   stopped, which is as safe as a cut there. */
 #define STEP(x) \
     do { if (stopped() || !(x)) { d->step = #x; return fail(); } } while (0)
 
@@ -3111,7 +3112,7 @@ bool hd_build(struct hd *h, int year)
     STEP(genres_make());
     STEP(sr_make());
     STEP(ratios_make(year ? year : d->last_year));
-    /* what the years read */
+    /* What the years read. */
     for (int i = 0; (q = streams(i)); i++)
         if (q != &d->res && q != &d->byid && q != &d->sr)
             xs_seq_close(q);

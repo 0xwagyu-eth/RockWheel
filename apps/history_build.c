@@ -41,8 +41,8 @@
 
 #ifdef HAVE_LISTENING_HISTORY
 
-/* The build's memory, the database's own (allocate_tempbuf()): taken from
-   the bottom up, given back to a mark */
+/* The build's memory, the database's own (allocate_tempbuf()): taken from the
+   bottom up, given back to a mark. */
 static uint8_t *arena;
 static size_t arena_size, arena_used, arena_top, arena_peak;
 bool hb_short;
@@ -125,8 +125,8 @@ uint32_t hb_crc32(uint32_t crc, uint32_t v)
     return crc_32(b, 4, crc);
 }
 
-/* The database's commit id, which a deleted database begins again, and the
-   sizes of its strings' files */
+/* Sums the database's commit id, which a deleted database begins again, and
+   the sizes of its strings' files. */
 static uint32_t db_stamp(int32_t commitid, size_t strings)
 {
     return hb_crc32(hb_crc32(0xffffffff, commitid), strings);
@@ -155,7 +155,7 @@ uint32_t hb_key(const char *s)
     return h;
 }
 
-/* Dates: days from 2000-01-01, a Saturday */
+/* Dates are days from 2000-01-01, a Saturday. */
 static bool leap(int y)
 {
     return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
@@ -197,8 +197,8 @@ int hb_year_of(uint32_t t)
     return d.year;
 }
 
-/* A time's month from 2000 (years since 2000 x 12 + 0-11), and a month's
-   first second */
+/* A time's month from 2000 (years since 2000 x 12 + 0-11), and a month's first
+   second. */
 static int month_of(uint32_t t)
 {
     struct hb_date d;
@@ -223,9 +223,9 @@ void hb_head(uint8_t *data, size_t size, uint32_t magic, uint16_t version,
     hb_put32(data + 12, crc_32(data + 16, size - 16, 0xffffffff));
 }
 
-/* A file written whole: under "<name>.new", then put in the old one's
-   place. A source's .new that couldn't take the place is left, for
-   recover() to put there at the next build. */
+/* Opens a file written whole: under "<name>.new", then put in the old one's
+   place. A source's .new that couldn't take the place is left, for recover()
+   to put there at the next build. */
 bool hb_file_open(struct hb_file *f, const char *name, bool source,
                   void *buf, size_t cap)
 {
@@ -313,7 +313,7 @@ bool hb_write_file(const char *name, const void *data, size_t size)
     return write_parts(name, &data, &size, 1, false);
 }
 
-/* A file's size and the crc of all of it, read through buf */
+/* Reads a file's size and the crc of all of it through buf. */
 bool hb_file_crc(const char *name, uint32_t *size, uint32_t *crc,
                      void *buf, size_t bufsize)
 {
@@ -337,8 +337,8 @@ bool hb_file_crc(const char *name, uint32_t *size, uint32_t *crc,
     return true;
 }
 
-/* A source's first 8 bytes: its magic, and a later format than this
-   firmware's (history_cache.h), which it leaves alone */
+/* Whether a source's first 8 bytes give its magic and a later format than this
+   firmware's (history_cache.h), which it leaves alone. */
 static bool later_head(const uint8_t *h, uint32_t magic, unsigned head)
 {
     return hb_le32(h) == magic
@@ -357,7 +357,7 @@ bool hb_later_file(const char *name, uint32_t magic, unsigned head)
     return later;
 }
 
-/* A whole file into the build's memory: its size, or -1 */
+/* Loads a whole file into the build's memory: its size, or -1. */
 static ssize_t load_file(const char *name, uint8_t **data, size_t extra)
 {
     *data = NULL;
@@ -376,7 +376,7 @@ static ssize_t load_file(const char *name, uint8_t **data, size_t extra)
     return size;
 }
 
-/* A cache's head and crc, of size bytes loaded whole */
+/* Checks a cache's head and crc, of size bytes loaded whole. */
 static bool cache_valid(const uint8_t *data, ssize_t size, uint32_t magic,
                         uint16_t version, uint16_t head)
 {
@@ -385,9 +385,9 @@ static bool cache_valid(const uint8_t *data, ssize_t size, uint32_t magic,
            && hb_le32(data + 12) == crc_32(data + 16, size - 16, 0xffffffff);
 }
 
-/* What a build, or a phase, does with the files: a ".new" left by one cut
-   short put in its file's place if that is a source's and whole, else
-   removed */
+/* What a build, or a phase, does first with the files: a ".new" left by one cut
+   short goes in its file's place if that is a source's and whole, else it is
+   removed. */
 static void recover(void)
 {
     static const char *const sources[] = { "songs.dat", "counts.dat" };
@@ -435,7 +435,7 @@ static void recover(void)
     }
 }
 
-/* u64 keys (0 none) to u32 values, open addressing */
+/* u64 keys (0 none) to u32 values, open addressing. */
 struct map
 {
     uint64_t *keys;
@@ -478,8 +478,8 @@ static uint32_t map_get(const struct map *m, uint64_t key)
     }
 }
 
-/* put: false if short of memory. A key there already keeps its value
-   unless replace. */
+/* False if short of memory. A key there already keeps its value unless
+   replace. */
 static bool map_put(struct map *m, uint64_t key, uint32_t val, bool replace)
 {
     if (!key)
@@ -510,7 +510,7 @@ static bool map_put(struct map *m, uint64_t key, uint32_t val, bool replace)
     return true;
 }
 
-/* The build's state */
+/* The build's state. */
 static struct
 {
     struct hb_songs songs;
@@ -526,33 +526,33 @@ static struct
     struct { uint64_t hash; uint32_t index; } *aliases;
     uint32_t n_aliases, cap_aliases;
     struct map by_id, by_hash;
-    /* strings of the pool, by their hash */
+    /* Strings of the pool, by their hash. */
     uint32_t *strtab;
     uint32_t strtab_mask, strtab_used;
-    /* the keys the plays have: counted plays and song of each */
+    /* The keys the plays have: counted plays and song of each. */
     struct map key_map;
     uint64_t *key;
     uint32_t *key_counted, *key_song;
     uint32_t n_keys;
-    /* the plays files, whole; HB_YEARS_MAX each, by plays_load(true). One of
-       a later format isn't loaded (NULL): only its size and crc. */
+    /* The plays files, whole; HB_YEARS_MAX each, by plays_load(true). One of a
+       later format isn't loaded (NULL): only its size and crc. */
     uint8_t **plays;
     uint32_t *plays_size, *plays_crc;
     int first_year, last_year;
     uint32_t plays_bytes;
     bool plays_later;             /* one of a later format */
-    /* itunesdb_ids.dat, by hash */
+    /* itunesdb_ids.dat, by hash. */
     struct map ids;
     uint32_t ids_size, ids_crc;
-    /* macplays.dat, firstseen.dat */
+    /* macplays.dat, firstseen.dat. */
     uint8_t *mac, *first;
     uint32_t mac_rows, first_rows, mac_size, first_size, mac_crc, first_crc;
     struct map first_ids, mac_ids;
-    /* songs firstseen.dat doesn't have yet */
+    /* Songs firstseen.dat doesn't have yet. */
     struct cand { uint64_t id, hash; uint32_t count, added, last; } *cand;
     uint32_t n_cand, cap_cand;
     uint32_t cand_wanted;        /* the pass's, with room for them or not */
-    /* the database's */
+    /* The database's. */
     long entries;
     uint32_t live;                /* of them not deleted, a pass's songs */
     int32_t commitid;
@@ -569,7 +569,7 @@ static bool stopped(void)
     return hb.stop && hb.stop();
 }
 
-/* songs-names.dat's pool: each string once */
+/* songs-names.dat's pool holds each string once. */
 static uint32_t str_hash(const char *s)
 {
     uint32_t h = 2166136261u;
@@ -580,7 +580,7 @@ static uint32_t str_hash(const char *s)
 
 static bool strtab_init(uint32_t more)
 {
-    /* the pool's strings and those to come */
+    /* The pool's strings and those to come. */
     uint32_t want = more + 64;
     for (uint32_t off = 1; off < hb.songs.pool_used; want++)
         off += strlen(hb.songs.pool + off) + 1;
@@ -613,7 +613,7 @@ static bool strtab_init(uint32_t more)
     return true;
 }
 
-/* the offset of s in the pool, added if new; 0 for "" or no room */
+/* Returns the offset of s in the pool, added if new; 0 for "" or no room. */
 static uint32_t intern(const char *s)
 {
     if (!s || !*s)
@@ -657,8 +657,9 @@ static void song_index_add(uint32_t s)
         map_put(&hb.by_hash, hb.path_hash[s], s, false);
 }
 
-/* a path's hash that names song s from now on: one that names nothing yet,
-   or the path s is leaving, unless that is the id it is named by anyway */
+/* Adds a path's hash that names song s from now on: one that names nothing
+   yet, or the path s is leaving, unless that is the id it is named by
+   anyway. */
 static void alias_add(uint64_t hash, uint32_t s)
 {
     if (!hash || hb.n_aliases >= hb.cap_aliases)
@@ -677,18 +678,18 @@ static void alias_add(uint64_t hash, uint32_t s)
     hb.songs_changed = true;
 }
 
-/* A build made again without Last.fm, after one that ran short of memory
-   with it (history_build()): songs.dat's songs from songs_keep on, and the
-   names from names_keep on that only they name, are Last.fm's own that the
-   one short made: left out, in memory too */
+/* A build made again without Last.fm, after one that ran short of memory with
+   it (history_build()): songs.dat's songs from songs_keep on, and the names
+   from names_keep on that only they name, are Last.fm's own that the one short
+   made, and are left out, in memory too. */
 static bool lf_left_out;
 static uint32_t songs_keep = UINT32_MAX, names_keep = UINT32_MAX;
 
-/* songs.dat and songs-names.dat into memory, room for more songs and
-   names, and for strings beyond the seven a song new (its six names and
-   its genres read) that known songs' new names may bring; false if short
-   of memory. A songs.dat that isn't whole is begun again (health.log says
-   so), as nothing else can be made of it. */
+/* Loads songs.dat and songs-names.dat into memory, with room for more songs
+   and names, and for strings beyond the seven a song new (its six names and
+   its genres read) that known songs' new names may bring; false if short of
+   memory. A songs.dat that isn't whole is begun again (health.log says so),
+   as nothing else can be made of it. */
 static bool songs_load(uint32_t more_songs, uint32_t more_names,
                        uint32_t more_strings)
 {
@@ -735,8 +736,8 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names,
     }
     if (fd >= 0)
     {
-        /* the rest through the end of the memory, then into place; the
-           songs not kept read only for the crc */
+        /* The rest goes through the end of the memory, then into place; the
+           songs not kept are read only for the crc. */
         const size_t rest = (size_t)aliases * 16 + (size_t)count * 4;
         const size_t mark = hb_mark();
         uint8_t *tail = hb_take(rest + 1);
@@ -799,8 +800,8 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names,
     memset(hb.seen, 0, hb.cap);
     memset(hb.read_tags, 0, hb.cap);
 
-    /* the names: as far as songs.dat names them, less those after
-       names_keep if no song kept names one */
+    /* The names: as far as songs.dat names them, less those after names_keep
+       if no song kept names one. */
     bool names_cut = count && names_keep < names_used;
     for (uint32_t s = 0; names_cut && s < count; s++)
         for (int f = HB_S_TITLE; names_cut && f <= HB_S_PATH; f += 4)
@@ -826,7 +827,7 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names,
     }
     if (!named)
     {
-        /* songs that can't be named: begun again */
+        /* Songs that can't be named are begun again. */
         health_note("history: songs-names.dat damaged, songs begun again");
         hb.songs.count = count = 0;
         hb.n_aliases = 0;
@@ -844,7 +845,7 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names,
         hb.songs.created = hb.now ? hb.now : 1;
     hb.songs_changed = cut_short || names_cut;
 
-    /* the index by id and by path */
+    /* The index by id and by path. */
     if (!map_init(&hb.by_id, hb.cap) || !map_init(&hb.by_hash, hb.cap_aliases))
         return false;
     for (uint32_t s = 0; s < count; s++)
@@ -861,8 +862,8 @@ static bool songs_load(uint32_t more_songs, uint32_t more_names,
     return strtab_init((hb.cap - count) * 7 + more_strings);
 }
 
-/* songs-names.dat's new names, then songs.dat: the songs never name a
-   string the names file hasn't */
+/* songs-names.dat's new names are written first, then songs.dat: the songs
+   never name a string the names file hasn't. */
 static int cmp_alias(const void *a, const void *b)
 {
     const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
@@ -874,7 +875,7 @@ static bool songs_save(void)
     if (!hb.songs_changed && hb.songs.pool_used == hb.names_on_disk
         && file_exists(HISTORY_SONGS_FILE))
         return true;
-    /* the names, appended after the last that songs.dat names */
+    /* The names are appended after the last that songs.dat names. */
     int fd = open(HISTORY_NAMES_FILE, O_RDWR);
     if (fd >= 0 && ffilesize(fd) < 16 + (off_t)hb.names_on_disk)
     {
@@ -909,7 +910,7 @@ static bool songs_save(void)
         ok = false;
     if (!ok)
     {
-        /* the names cut back to what songs.dat names */
+        /* The names are cut back to what songs.dat names. */
         fd = open(HISTORY_NAMES_FILE, O_RDWR);
         if (fd >= 0)
         {
@@ -921,7 +922,7 @@ static bool songs_save(void)
     hb.names_on_disk = hb.songs.pool_used;
 
     qsort(hb.aliases, hb.n_aliases, sizeof(*hb.aliases), cmp_alias);
-    /* a path had twice, as by a song moved back: once */
+    /* A path had twice, as by a song moved back, goes once. */
     uint32_t u = 0;
     for (uint32_t i = 0; i < hb.n_aliases; i++)
         if (!u || hb.aliases[u - 1].hash != hb.aliases[i].hash)
@@ -965,7 +966,7 @@ static bool songs_save(void)
 }
 
 /* The plays files, whole, with their sizes and crcs; every key's counted
-   plays */
+   plays. */
 #define PLAYS_READ (1024 * HB_RECORD)
 static bool records_each(bool (*fn)(const uint8_t *r))
 {
@@ -983,7 +984,7 @@ static bool records_each(bool (*fn)(const uint8_t *r))
     return true;
 }
 
-/* each key once, numbered as first met */
+/* Numbers each key once, as first met. */
 static bool key_number(const uint8_t *r)
 {
     const uint64_t key = hb_le64(r);
@@ -1003,11 +1004,11 @@ static bool key_count(const uint8_t *r)
     return true;
 }
 
-/* health.log told of a plays file, and of another source, of a later
-   format: once a boot each */
+/* health.log was told of a plays file, and of another source, of a later
+   format: once a boot each. */
 static bool later_plays_told, later_source_told;
 
-/* the first records of each plays file read through buf, n[y] of year y's
+/* Reads the first records of each plays file through buf, n[y] of year y's
    (none: 0), as records_each() has them: the files of a phase, which needs
    their keys alone. The count of a file is fixed by the first sweep, as a
    record appended meanwhile would be a key not numbered. */
@@ -1039,8 +1040,8 @@ static bool records_read(const uint32_t *n, bool (*fn)(const uint8_t *r),
     return true;
 }
 
-/* keep: the files whole, with their crcs, for a build; else read through,
-   their sizes alone, for a phase */
+/* With keep, loads the files whole with their crcs, for a build; else reads
+   them through for their sizes alone, for a phase. */
 static bool plays_load(bool keep)
 {
     hb.first_year = hb.last_year = 0;
@@ -1084,8 +1085,8 @@ static bool plays_load(bool keep)
         snprintf(path, sizeof(path), HISTORY_DIR "/plays-%04d.dat", 2000 + y);
         if (hb_later_file(path, HISTORY_MAGIC('R','W','H','P'), HB_PLAYS_HEAD))
         {
-            /* left out of the report: only its size and crc, for the
-               state */
+            /* Left out of the report: only its size and crc, for the
+               state. */
             uint8_t cbuf[256];
             if (!hb_file_crc(path, &hb.plays_size[y], &hb.plays_crc[y], cbuf,
                           sizeof(cbuf)))
@@ -1134,9 +1135,9 @@ static bool plays_load(bool keep)
             hb.first_year = 2000 + y;
         hb.last_year = 2000 + y;
     }
-    /* the keys counted, numbered again in a map of their number, which
-       the grown one's arrays left behind no longer take; then their
-       arrays as many */
+    /* The keys counted are numbered again in a map of their number, which the
+       grown one's arrays left behind no longer take; then their arrays as
+       many. */
     for (int round = 0; round < 2; round++)
     {
         const size_t mark = hb_mark();
@@ -1180,7 +1181,7 @@ static void keys_resolve(void)
             hb.key_song[k] = map_get(&hb.by_hash, hb.key[k]);
 }
 
-/* songs.dat read through, for keys_by_songs() */
+/* songs.dat is read through, for keys_by_songs(). */
 #define SONGS_READ   (128 * HISTORY_SONG_SIZE)
 #define PATHS_WINDOW 32768
 
@@ -1190,8 +1191,8 @@ static int cmp_u64(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* by_hash's put of a hash for song s (entry e, NULL for an alias): the
-   song of a key with none yet, and its Finder id */
+/* by_hash's put of a hash for song s (entry e, NULL for an alias): the song of
+   a key with none yet, and its Finder id. */
 static void key_song_first(uint64_t hash, uint32_t s, const uint8_t *e,
                            uint64_t *finder_id)
 {
@@ -1204,8 +1205,8 @@ static void key_song_first(uint64_t hash, uint32_t s, const uint8_t *e,
                        ? hb_le64(e + HB_S_ID) : 0;
 }
 
-/* each song's path's hash (0 none) as songs_load() makes it, the paths
-   read in the order of their offsets in songs-names.dat */
+/* Each song's path's hash (0 none) as songs_load() makes it, the paths read in
+   the order of their offsets in songs-names.dat. */
 static bool path_hashes(int fd, uint32_t count, uint32_t names_used,
                         uint64_t *ph, uint8_t *chunk)
 {
@@ -1260,7 +1261,8 @@ static bool path_hashes(int fd, uint32_t count, uint32_t names_used,
     return ok;
 }
 
-/* songs.dat and songs-names.dat whole, as songs_load() checks them */
+/* Whether songs.dat and songs-names.dat are whole, as songs_load() checks
+   them. */
 static bool songs_files_whole(int fd, uint8_t *head, uint32_t *count,
                               uint32_t *aliases, uint32_t *names_used)
 {
@@ -1290,8 +1292,8 @@ static bool songs_files_whole(int fd, uint8_t *head, uint32_t *count,
     return named;
 }
 
-/* the aliases' songs' Finder ids: res of (song << 32 | key), songs.dat
-   read once more in the songs' order */
+/* The aliases' songs' Finder ids: res of (song << 32 | key), songs.dat read
+   once more in the songs' order. */
 static bool alias_ids(int fd, uint32_t count, uint64_t *res, uint32_t n,
                       uint64_t *finder_id, uint8_t *chunk)
 {
@@ -1320,13 +1322,13 @@ static bool alias_ids(int fd, uint32_t count, uint64_t *res, uint32_t n,
     return true;
 }
 
-/* each key's song as songs_load() and keys_resolve() find it, with
-   songs.dat and songs-names.dat read through rather than loaded: by_hash's
-   puts in their order (song_index_add() song by song, then the aliases),
-   the first for a key's hash its song. With finder_id, that song's Finder
-   id (0 none) by key; songs, the songs it has. Either file not whole: no
-   songs, as songs_load() begins them again. False if short of memory or a
-   read failed. */
+/* Each key's song as songs_load() and keys_resolve() find it, with songs.dat
+   and songs-names.dat read through rather than loaded: by_hash's puts in their
+   order (song_index_add() song by song, then the aliases), the first for a
+   key's hash its song. With finder_id, that song's Finder id (0 none) by key;
+   songs, the songs it has. With either file not whole there are no songs, as
+   songs_load() begins them again. False if short of memory or a read
+   failed. */
 static bool keys_by_songs(uint64_t *finder_id, uint32_t *songs)
 {
     uint8_t head[32];
@@ -1348,7 +1350,7 @@ static bool keys_by_songs(uint64_t *finder_id, uint32_t *songs)
     bool ok = chunk && ph && res
               && path_hashes(fd, count, names_used, ph, chunk)
               && lseek(fd, 32, SEEK_SET) == 32;
-    /* the puts, and the crc of every byte after the head's first half */
+    /* The puts, and the crc of every byte after the head's first half. */
     uint32_t crc = crc_32(head + 16, 16, 0xffffffff), n_res = 0;
     for (uint32_t s = 0; ok && s < count;)
     {
@@ -1406,10 +1408,10 @@ static bool keys_by_songs(uint64_t *finder_id, uint32_t *songs)
     return ok;
 }
 
-/* itunesdb_ids.dat: Finder's dbid of a path's hash */
+/* itunesdb_ids.dat: Finder's dbid of a path's hash. */
 static uint64_t *ids_dbids;
 
-/* the file read through IDS_READ bytes (a multiple of its rows' 16) */
+/* The file is read through IDS_READ bytes (a multiple of its rows' 16). */
 #define IDS_READ 4096
 
 static bool ids_load(void)
@@ -1431,7 +1433,7 @@ static bool ids_load(void)
         n = size >= 8 ? (size - 8) / 16 : 0;
     ids_dbids = ok ? hb_take((size_t)n * sizeof(uint64_t) + 8) : NULL;
     ok = ok && ids_dbids && map_init(&hb.ids, n + 16);
-    /* the crc of all of it, its rows up to n */
+    /* The crc of all of it, its rows up to n. */
     uint32_t crc = crc_32(head, got, 0xffffffff), i = 0;
     for (ssize_t r = 1; ok && r > 0;)
     {
@@ -1454,14 +1456,14 @@ static bool ids_load(void)
     return i == n;
 }
 
-/* a dbid of the ids file by a path's hash, 0 for none */
+/* Returns a dbid of the ids file by a path's hash, 0 for none. */
 static uint64_t ids_dbid(uint64_t hash)
 {
     const uint32_t i = map_get(&hb.ids, hash);
     return i == HB_NO_SONG || !ids_dbids ? 0 : ids_dbids[i];
 }
 
-/* macplays.dat, firstseen.dat: a short tail is left out */
+/* Loads macplays.dat or firstseen.dat; a short tail is left out. */
 static bool rows_load(const char *name, uint32_t magic, uint8_t **rows,
                       uint32_t *n, uint32_t *size, uint32_t *crc)
 {
@@ -1500,12 +1502,12 @@ static bool sources_load(void)
     return true;
 }
 
-/* Last.fm's tracks no song has yet, while the database's pass runs: an
-   entry of the same names is taken as a song (below) */
+/* Last.fm's tracks no song has yet, while the database's pass runs: an entry
+   of the same names is taken as a song (below). */
 static bool lf_probing;
 static bool lf_probe_hit(const char *artist, const char *title);
 
-/* The database's pass: each entry's id, and what is done with it */
+/* The database's pass: each entry's id, and what is done with it. */
 static struct
 {
     uint32_t song;               /* its song, HB_NO_SONG for a new one */
@@ -1514,7 +1516,7 @@ static struct
     bool probe;                  /* wanted only for its names */
 } cur;
 
-/* a song firstseen.dat hasn't: its row, if there is room for it */
+/* Adds a song firstseen.dat hasn't: its row, if there is room for it. */
 static void cand_add(const struct tagcache_history_entry *e)
 {
     hb.cand_wanted++;
@@ -1540,8 +1542,8 @@ static bool want(struct tagcache_history_entry *e, void *data)
     const bool key_open = k != HB_NO_SONG && hb.key_song[k] == HB_NO_SONG;
     if (hb.phase_a)
     {
-        /* only Finder's songs, whose names and ids a sync can take away;
-           the rest at the next build */
+        /* Only Finder's songs, whose names and ids a sync can take away; the
+           rest at the next build. */
         if (!key_open || !cur.finder)
             return false;
         if (cur.song != HB_NO_SONG)
@@ -1571,7 +1573,7 @@ static bool want(struct tagcache_history_entry *e, void *data)
         need |= e->playcount > (long)counted;
         cand_add(e);
     }
-    /* its names, for a Last.fm track of the same */
+    /* Its names, for a Last.fm track of the same. */
     cur.probe = !need && lf_probing;
     return need || cur.probe;
 }
@@ -1617,7 +1619,7 @@ static void take(struct tagcache_history_entry *e, void *data)
         hb.path_hash[s] = e->hash;
         hb.genre_crc[s] = cur.finder ? 0 : gcrc;
         hb.seen[s] = 1;
-        /* a song played outside Finder: every genre of its tags */
+        /* A song played outside Finder: every genre of its tags. */
         hb.read_tags[s] = !cur.finder && k != HB_NO_SONG;
         song_index_add(s);
         if (k != HB_NO_SONG)
@@ -1625,7 +1627,7 @@ static void take(struct tagcache_history_entry *e, void *data)
         hb.songs_changed = true;
         return;
     }
-    /* known: what changed of it */
+    /* Known: what changed of it. */
     const uint32_t s = cur.song;
     uint8_t *w = song_w(s);
     bool moved = false, retagged = false;
@@ -1668,7 +1670,7 @@ static void take(struct tagcache_history_entry *e, void *data)
         set_name(w, HB_S_GENRE, e->genre, &retagged);
     else if (hb.genre_crc[s] != gcrc)
     {
-        /* the file's tags changed: every genre read again if it was */
+        /* The file's tags changed: every genre is read again if it was. */
         if (flags & HISTORY_SONG_ALL_GENRES)
             hb.read_tags[s] = 1;
         else
@@ -1688,18 +1690,18 @@ static bool db_pass(void)
     return tagcache_history_pass(want, take, NULL, hb.bufs, hb.stop);
 }
 
-/* What a build takes beyond songs.dat, counted by a pass (need_count())
-   for one short of memory with a database entry's share of it: the songs
-   new, the bytes of the names take() and tags_read() may add, the strings
-   known songs' new names bring, and firstseen.dat's candidates. Not
-   counted: that share. */
+/* What a build takes beyond songs.dat, counted by a pass (need_count()) for
+   one short of memory with a database entry's share of it: the songs new, the
+   bytes of the names take() and tags_read() may add, the strings known songs'
+   new names bring, and firstseen.dat's candidates. That share isn't
+   counted. */
 struct hb_need
 {
     uint32_t songs, names, strings, cand;
     bool counted;
 };
 
-/* a genre read from the tags, of every genre (tags_read()) */
+/* A genre read from the tags, of every genre (tags_read()). */
 #define HB_GENRES_READ 64
 
 static void name_need(struct hb_need *n, const char *s)
@@ -1710,7 +1712,7 @@ static void name_need(struct hb_need *n, const char *s)
     n->strings++;
 }
 
-/* what take() would add, the same entries wanted (want()) */
+/* Counts what take() would add, the same entries wanted (want()). */
 static void take_count(struct tagcache_history_entry *e, void *data)
 {
     struct hb_need *n = data;
@@ -1718,7 +1720,7 @@ static void take_count(struct tagcache_history_entry *e, void *data)
     {
         if (cur.probe && !lf_probe_hit(e->artist, e->title))
             return;
-        /* its seven strings are a new song's share (songs_load()) */
+        /* Its seven strings are a new song's share (songs_load()). */
         const uint32_t strings = n->strings;
         n->songs++;
         name_need(n, e->title);
@@ -1753,7 +1755,8 @@ static void take_count(struct tagcache_history_entry *e, void *data)
     }
 }
 
-/* Every genre of a played song's tags, as the database keeps the first */
+/* Reads every genre of a played song's tags, as the database keeps the
+   first. */
 static void tags_read(volatile int *done)
 {
     struct mp3entry *id3 = hb_take(sizeof(struct mp3entry));
@@ -1780,8 +1783,8 @@ static void tags_read(volatile int *done)
         hb.read_tags[s] = 0;
         if (!ok)
             continue;
-        /* no room left for its names: the database's genre kept, as
-           Finder's would be */
+        /* No room left for its names: the database's genre is kept, as
+           Finder's would be. */
         const char *g = id3->genre_string ? id3->genre_string : "";
         if (hb.songs.pool_used + strlen(g) + 1 > hb.names_cap)
             continue;
@@ -1799,8 +1802,8 @@ static void tags_read(volatile int *done)
     }
 }
 
-/* The songs the pass didn't find left the iPod: their paths kept as
-   aliases, for their plays */
+/* The songs the pass didn't find left the iPod: their paths are kept as
+   aliases, for their plays. */
 static void songs_gone(void)
 {
     for (uint32_t s = 0; s < hb.songs.count; s++)
@@ -1811,7 +1814,7 @@ static void songs_gone(void)
             continue;
         if (hb.path_hash[s])
         {
-            /* in by_hash already, as its path's: an alias of its own now */
+            /* In by_hash already, as its path's: an alias of its own now. */
             if (hb.n_aliases < hb.cap_aliases)
             {
                 hb.aliases[hb.n_aliases].hash = hb.path_hash[s];
@@ -1826,8 +1829,8 @@ static void songs_gone(void)
     }
 }
 
-/* firstseen.dat: a row for each song the database has that it hasn't, with
-   the plays the database counted before the history logged them */
+/* firstseen.dat gets a row for each song the database has that it hasn't, with
+   the plays the database counted before the history logged them. */
 static uint32_t counted_of_song(uint32_t s, const uint32_t *by_song)
 {
     return s == HB_NO_SONG ? 0 : by_song[s];
@@ -1848,17 +1851,17 @@ static void first_row(uint8_t *r, const struct cand *c, const uint32_t *by_song)
     hb_put64(r, c->id);
     hb_put32(r + 8, hb.now);
     hb_put32(r + 12, plays);
-    /* the database's are unix times, of the local clock */
+    /* The database's are unix times, of the local clock. */
     hb_put32(r + 16, c->added > 946684800 ? c->added - 946684800 : 0);
     hb_put32(r + 20, c->last >= 0x40000000 && c->last > 946684800
                      ? c->last - 946684800 : 0);
 }
 
-/* the rows written a piece at a time */
+/* The rows are written a piece at a time. */
 #define FIRST_PIECE 512
 
-/* With the candidates on the top of the memory (a counted build's), they
-   are given back to top before the file is read again for the years */
+/* With the candidates on the top of the memory (a counted build's), they are
+   given back to top before the file is read again for the years. */
 static bool firstseen_add(bool cand_on_top, size_t top)
 {
     if (!hb.n_cand)
@@ -1876,8 +1879,8 @@ static bool firstseen_add(bool cand_on_top, size_t top)
     for (uint32_t k = 0; k < hb.n_keys; k++)
         if (hb.key_song[k] != HB_NO_SONG)
             by_song[hb.key_song[k]] += hb.key_counted[k];
-    /* appended after the last whole row; a file whose head isn't whole has
-       no rows that can be read, and is begun again */
+    /* Appended after the last whole row; a file whose head isn't whole has no
+       rows that can be read, and is begun again. */
     int fd = hb.first ? open(HISTORY_FIRST_FILE, O_RDWR) : -1;
     if (fd < 0)
     {
@@ -1920,22 +1923,22 @@ static bool firstseen_add(bool cand_on_top, size_t top)
     }
     if (!ok)
         return false;
-    /* read again, for the years */
+    /* Read again, for the years. */
     return rows_load(HISTORY_FIRST_FILE, HISTORY_MAGIC('R','W','F','S'),
                      &hb.first, &hb.first_rows, &hb.first_size,
                      &hb.first_crc);
 }
 
-/* songs-index.dat, if songs.dat changed since it was made */
+/* Makes songs-index.dat, if songs.dat changed since it was made. */
 static int cmp_pair(const void *a, const void *b)
 {
     const uint64_t x = hb_le64(a), y = hb_le64(b);
     return x < y ? -1 : x > y;
 }
 
-/* songs-index.dat's rows: of a key, a song's own path before aliases (by
-   their order, at +12 meanwhile), then by index, as the disk's build has
-   them too */
+/* songs-index.dat's rows: of a key, a song's own path before aliases (by their
+   order, at +12 meanwhile), then by index, as the disk's build has them
+   too. */
 static int cmp_index_row(const void *a, const void *b)
 {
     const int c = cmp_pair(a, b);
@@ -2008,7 +2011,7 @@ static bool index_write(void)
     return ok;
 }
 
-/* genres.dat: each genre string's shown genres, by genre-table.dat */
+/* genres.dat: each genre string's shown genres, by genre-table.dat. */
 static char *genre_id3_name(unsigned int n)
 {
     return (char *)id3_get_num_genre(n);
@@ -2022,7 +2025,7 @@ static int cmp_u32(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* genre-table.dat into g: false only if short of memory for it */
+/* Loads genre-table.dat into g: false only if short of memory for it. */
 bool hb_genre_table(struct hb_genres *g, uint32_t *table_crc)
 {
     memset(g, 0, sizeof(*g));
@@ -2043,8 +2046,8 @@ bool hb_genre_table(struct hb_genres *g, uint32_t *table_crc)
 }
 
 /* genres.dat for the genre strings at the sorted pool offsets raw[] (each
-   once), name(i) the i-th's: the old one if made of the same songs.dat
-   and table, else made and written. Its data, or NULL if short of memory
+   once), name(i) the i-th's: the old one if made of the same songs.dat and
+   table, else made and written. Returns its data, or NULL if short of memory
    or room. */
 const uint8_t *hb_genres_file(const struct hb_genres *g, const uint32_t *raw,
                               uint32_t strings,
@@ -2063,7 +2066,7 @@ const uint8_t *hb_genres_file(const struct hb_genres *g, const uint32_t *raw,
     if (keep)
         return old;
     hb_release(mark);
-    /* values: (shown, how) each once, in the strings' order */
+    /* Values: (shown, how) each once, in the strings' order. */
     struct genre_work *w = hb_take(sizeof(struct genre_work));
     char *out = hb_take(1024);
     uint16_t *members = hb_take((size_t)strings * GENRE_MAX_VALUES
@@ -2080,7 +2083,7 @@ const uint8_t *hb_genres_file(const struct hb_genres *g, const uint32_t *raw,
         uint8_t flags = 0, count = 0;
         bool not_music = false, music = false;
         const uint32_t first = n_members;
-        /* members are u16s: a string past them has none */
+        /* Members are u16s: a string past them has none. */
         if (g->have_table && *gs
             && n_members + GENRE_MAX_VALUES <= 0xffff)
         {
@@ -2163,7 +2166,7 @@ static bool genres_make(uint32_t *table_crc)
 {
     if (!hb_genre_table(&genres, table_crc))
         return false;
-    /* the strings, sorted, each once */
+    /* The strings, sorted, each once. */
     const uint32_t n = hb.songs.count;
     uint32_t *raw = hb_take((n + 1) * sizeof(uint32_t));
     genres.first = hb_take((n + 1) * sizeof(uint16_t));
@@ -2184,7 +2187,7 @@ static bool genres_make(uint32_t *table_crc)
                                       hb.songs.crc, *table_crc);
     if (!d)
         return false;
-    /* each song's members, by its string */
+    /* Each song's members, by its string. */
     const uint8_t *rows = d + 32;
     const uint32_t n_values = hb_le32(d + 16), n_members = hb_le32(d + 20);
     const uint8_t *vals = rows + (size_t)strings * 12;
@@ -2251,23 +2254,23 @@ static bool genres_make(uint32_t *table_crc)
 #define LF_PBLOCK    4096        /* bytes of the pool a block */
 #define LF_NEAR      600         /* this iPod's own: a logged play this near */
 #define LF_END       (36525u * 86400u) /* 2100-01-01: past HB_YEARS_MAX */
-/* The memory plan (bytes, measured in the sim with room to spare).
+/* The memory plan (bytes, measured in the simulator with room to spare).
    songs.dat is loaded with room for a song more for each of the database's
-   entries, which Last.fm's own share; or, if more, for as many of
-   lastfm.dat's tracks as the memory allows (lf_slots()): what is left once
-   each song and entry of the library has LF_LIB_COST, at LF_SLOT_COST a
-   song. After the database's pass, a song costs the rest of the build
-   LF_SONG_COST (the years' arrays above all), a new artist or album of
-   Last.fm's own songs LF_NX_COST and 4 a year since 2000 (the years'
-   tables of artists), a play of the largest year LF_PLAY_COST, and the
-   rest LF_REST_COST: beyond what is left, the oldest months of Last.fm
-   are left out (lf_needs()). What lastfm.dat itself takes while it is read
-   is limited to a quarter of the memory (lf_open()); while the songs are
-   matched, a track's keys take LF_KEY_COST (30, and 8 for its probe key
-   in the pass or its place sorted by id after it, when the songs' maps are
-   given back), its names are read again when needed, and the tracks whose
-   keys don't fit beside LF_PASS_ROOM and the songs' maps (LF_INDEX_COST a
-   song) are left out, the oldest months first (lf_keys_load()). Months, not years: a year too large for the memory
+   entries, which Last.fm's own share; or, if more, for as many of lastfm.dat's
+   tracks as the memory allows (lf_slots()): what is left once each song and
+   entry of the library has LF_LIB_COST, at LF_SLOT_COST a song. After the
+   database's pass, a song costs the rest of the build LF_SONG_COST (the
+   years' arrays above all), a new artist or album of Last.fm's own songs
+   LF_NX_COST and 4 a year since 2000 (the years' tables of artists), a play
+   of the largest year LF_PLAY_COST, and the rest LF_REST_COST: beyond what is
+   left, the oldest months of Last.fm are left out (lf_needs()). What
+   lastfm.dat itself takes while it is read is limited to a quarter of the
+   memory (lf_open()); while the songs are matched, a track's keys take
+   LF_KEY_COST (30, and 8 for its probe key in the pass or its place sorted by
+   id after it, when the songs' maps are given back), its names are read again
+   when needed, and the tracks whose keys don't fit beside LF_PASS_ROOM and
+   the songs' maps (LF_INDEX_COST a song) are left out, the oldest months
+   first (lf_keys_load()). Months, not years: a year too large for the memory
    still has its newest months. */
 #define LF_LIB_COST    480
 #define LF_SLOT_COST   640
@@ -2296,26 +2299,26 @@ static struct
     uint32_t t_end;              /* scrobbles from this time on left out */
     uint32_t cutoff;             /* and before this one (lf_needs()) */
     uint32_t *crcs;              /* each block's */
-    /* the scrobbles' blocks: read right, their first and last time */
+    /* The scrobbles' blocks: read right, their first and last time. */
     uint8_t *sb_ok;
     uint32_t *sb_first, *sb_last;
     uint8_t *buf;                /* a block of scrobbles */
     uint8_t *dup;                /* this iPod's own, a bit each */
     uint32_t *trk_song;          /* each track's song, HB_NO_SONG none */
-    /* while the songs are matched, at the top: each track's newest month
-       (month_of(); LF_NO_MONTH none, or left out), and the keys of the
-       tracks kept, in the tracks' order: the track, its id and the id
-       without what versions add, its album's key, its artist's (for the
-       estimate) and its names' bytes */
+    /* While the songs are matched, at the top: each track's newest month
+       (month_of(); LF_NO_MONTH none, or left out), and the keys of the tracks
+       kept, in the tracks' order: the track, its id and the id without what
+       versions add, its album's key, its artist's (for the estimate) and its
+       names' bytes. */
     uint16_t *trk_month;
     uint32_t n_keys;
     uint32_t *k_trk, *k_album, *k_artist;
     uint64_t *k_id, *k_base;
     uint16_t *k_names;
     int key_cut;                 /* the oldest month of the tracks kept */
-    /* what reads names again: each block of the tracks and of the pool,
-       0 not read yet, 1 right, 2 not; a block of tracks and LF_PCACHE of
-       the pool, kept read; three names of LF_NAME_MAX */
+    /* What reads names again: each block of the tracks and of the pool, 0 not
+       read yet, 1 right, 2 not; a block of tracks and LF_PCACHE of the pool,
+       kept read; three names of LF_NAME_MAX. */
     uint8_t *tb_state, *pb_state, *tblock, *pcache;
     uint32_t tb_at, pc_block[LF_PCACHE], pc_age[LF_PCACHE], pc_clock;
     char *names;
@@ -2335,10 +2338,10 @@ static struct
                                     when it first was */
 } lf;
 
-/* A name's key, into h (FNV-1a-64): ASCII letters in lower case, digits,
+/* Adds a name's key into h (FNV-1a-64): ASCII letters in lower case, digits,
    other bytes (UTF-8) as they are, "&" as "and", the rest (spaces,
-   punctuation) left out; every byte, letters in lower case, if that
-   leaves nothing */
+   punctuation) left out; every byte, letters in lower case, if that leaves
+   nothing. */
 static uint64_t lf_fold(uint64_t h, const char *s, size_t len)
 {
     uint64_t k = h;
@@ -2372,8 +2375,8 @@ static uint64_t lf_fold(uint64_t h, const char *s, size_t len)
     return h;
 }
 
-/* Where a word starts at s + i, letters in either case, followed by a
-   space, a full stop or the end */
+/* Whether a word starts at s + i, letters in either case, followed by a space,
+   a full stop or the end. */
 static bool lf_word(const char *s, size_t i, size_t len, const char *w)
 {
     size_t n = strlen(w);
@@ -2382,8 +2385,9 @@ static bool lf_word(const char *s, size_t i, size_t len, const char *w)
     return i + n == len || s[i + n] == ' ' || s[i + n] == '.';
 }
 
-/* A name without what versions add: from a bracket, " - ", or "feat.",
-   "ft." or "featuring" on (title), or from those words alone (artist) */
+/* The length of a name without what versions add: from a bracket, " - ", or
+   "feat.", "ft." or "featuring" on (title), or from those words alone
+   (artist). */
 static size_t lf_base_len(const char *s, bool title)
 {
     const size_t len = strlen(s);
@@ -2401,8 +2405,8 @@ static size_t lf_base_len(const char *s, bool title)
     return len;
 }
 
-/* The key of an artist and title: Last.fm's own song's id (report.md
-   5.6), and their key without what versions add */
+/* The key of an artist and title: Last.fm's own song's id, and their key
+   without what versions add. */
 static uint64_t lf_id(const char *artist, const char *title, bool base)
 {
     uint64_t h = lf_fold(HB_FNV64_START, artist,
@@ -2420,7 +2424,7 @@ static uint32_t lf_album_key(const char *album)
     return (uint32_t)(h ^ (h >> 32)) | 1;
 }
 
-/* a map at the top of the memory, for what is given back with it */
+/* A map at the top of the memory, for what is given back with it. */
 static bool map_init_top(struct map *m, uint32_t want)
 {
     uint32_t size = 64;
@@ -2442,8 +2446,8 @@ static bool lf_read(int fd, uint32_t at, void *buf, size_t size)
            && read(fd, buf, size) == (ssize_t)size;
 }
 
-/* A scrobble of a block that can be read: in the years, of a track there
-   is, not before the one before it in the block (prev) */
+/* Whether a scrobble of a block that can be read is kept: in the years, of a
+   track there is, not before the one before it in the block (prev). */
 static bool lf_kept(uint32_t t, uint32_t track, uint32_t *prev)
 {
     if (!t || t >= lf.t_end || track >= lf.tracks || t < *prev)
@@ -2452,7 +2456,7 @@ static bool lf_kept(uint32_t t, uint32_t track, uint32_t *prev)
     return true;
 }
 
-/* Block b's scrobbles into lf.buf: how many */
+/* Reads block b's scrobbles into lf.buf: how many. */
 static uint32_t lf_block(int fd, uint32_t b)
 {
     const uint32_t n = MIN(LF_SBLOCK, lf.count - b * LF_SBLOCK);
@@ -2461,9 +2465,9 @@ static uint32_t lf_block(int fd, uint32_t b)
 
 static const char why_short[] = "short of memory";
 
-/* Last.fm left out of this build. Short of memory, the build goes on
-   without it (the shortage handled), and the state keeps that, for the
-   next builds not to try again with the same file (lf_open()). */
+/* Leaves Last.fm out of this build. Short of memory, the build goes on without
+   it (the shortage handled), and the state keeps that, for the next builds
+   not to try again with the same file (lf_open()). */
 static void lf_off(const char *why)
 {
     lf.on = false;
@@ -2477,7 +2481,8 @@ static void lf_off(const char *why)
     health_note("history: Last.fm left out, %s", why);
 }
 
-/* state.dat's head, if the file is whole: its crc checked over the rows */
+/* Reads state.dat's head, if the file is whole: its crc checked over the
+   rows. */
 static bool state_head(uint8_t *head)
 {
     const int fd = open(HISTORY_STATE_FILE, O_RDONLY);
@@ -2493,7 +2498,7 @@ static bool state_head(uint8_t *head)
                          + (off_t)hb_le32(head + 8) * HISTORY_STATE_ROW;
     uint32_t crc = crc_32(head + 16, HISTORY_STATE_HEAD - 16, 0xffffffff);
     const uint32_t years = ok ? hb_le32(head + 8) : 0;
-    /* the rows, one at a time, into the crc */
+    /* The rows, one at a time, into the crc. */
     for (uint32_t i = 0; ok && i < years; i++)
     {
         uint8_t row[HISTORY_STATE_ROW];
@@ -2504,8 +2509,8 @@ static bool state_head(uint8_t *head)
     return ok && crc == hb_le32(head + 12);
 }
 
-/* The last build's state: this lastfm.dat left out short of memory, and
-   the database not a tenth smaller since (memory may fit then) */
+/* Whether the last build's state has this lastfm.dat left out short of memory,
+   and the database not a tenth smaller since (memory may fit then). */
 static bool lf_short_before(void)
 {
     uint8_t head[HISTORY_STATE_HEAD];
@@ -2520,9 +2525,9 @@ static bool lf_short_before(void)
     return true;
 }
 
-/* The file's head and blocks: what can be read of it, each block's times,
-   in memory kept for the build. Last.fm is left out, with a note, if the
-   file can't be read or takes too much of the memory. */
+/* Opens the file's head and blocks: what can be read of it, each block's
+   times, in memory kept for the build. Last.fm is left out, with a note, if
+   the file can't be read or takes too much of the memory. */
 static void lf_open(void)
 {
     memset(&lf, 0, sizeof(lf));
@@ -2538,10 +2543,10 @@ static void lf_open(void)
     lf.size = size > 0 ? size : 0;
     const bool got = size >= 16 && read(fd, head, LF_HEAD) >= 16;
     lf.crc = got ? hb_le32(head + 12) : 0;
-    /* left out short of memory, by this build's first try or by the last
-       build with this file: the state says so with its size and crc, and
-       it isn't tried again until it changes, or the database has lost a
-       tenth of its entries */
+    /* Left out short of memory, by this build's first try or by the last build
+       with this file: the state says so with its size and crc, and it isn't
+       tried again until it changes, or the database has lost a tenth of its
+       entries. */
     if (lf_left_out || lf_short_before())
     {
         close(fd);
@@ -2613,7 +2618,7 @@ static void lf_open(void)
     }
     memset(lf.dup, 0, lf.count / 8 + 1);
     memset(lf.trk_song, 0xff, lf.tracks * 4 + 4);
-    /* the whole's crc, and each block's */
+    /* The whole's crc, and each block's. */
     uint32_t crc = crc_32(head + 16, 16, 0xffffffff);
     for (uint32_t at = LF_HEAD; ok && at < lf.size;)
     {
@@ -2627,7 +2632,7 @@ static void lf_open(void)
     ok = ok && lf_read(fd, LF_HEAD, lf.crcs, blocks * 4);
     for (uint32_t i = 0; ok && i < blocks; i++)
         lf.crcs[i] = hb_le32((uint8_t *)&lf.crcs[i]);
-    /* the scrobbles' blocks: their times, and theirs in order */
+    /* The scrobbles' blocks: their times, and theirs in order. */
     uint32_t last = 0;
     for (uint32_t b = 0; ok && b < lf.n_sb; b++)
     {
@@ -2663,8 +2668,8 @@ static void lf_open(void)
 }
 
 /* The room songs.dat is loaded with for Last.fm's own songs beyond the
-   entries', and for their names: as many of the tracks as fit what is left
-   of the memory once the library has its part, less the entries' */
+   entries', and for their names: as many of the tracks as fit what is left of
+   the memory once the library has its part, less the entries'. */
 static uint32_t lf_slots(uint32_t entries, uint32_t *names)
 {
     *names = 0;
@@ -2690,7 +2695,7 @@ static uint32_t lf_slots(uint32_t entries, uint32_t *names)
     return n;
 }
 
-/* Block b of the pool, read and checked: NULL if it can't be read right */
+/* Reads and checks block b of the pool: NULL if it can't be read right. */
 static const uint8_t *lf_pool_block(int fd, uint32_t b)
 {
     if (b >= lf.n_pb || lf.pb_state[b] == 2)
@@ -2717,8 +2722,8 @@ static const uint8_t *lf_pool_block(int fd, uint32_t b)
     return ok ? p : NULL;
 }
 
-/* The pool's string at off into buf (LF_NAME_MAX): its length, or -1 if
-   it isn't whole in blocks that can be read, or is that long */
+/* Reads the pool's string at off into buf (LF_NAME_MAX): its length, or -1 if
+   it isn't whole in blocks that can be read, or is that long. */
 static int lf_name(int fd, uint32_t off, char *buf)
 {
     int len = 0;
@@ -2745,9 +2750,9 @@ static int lf_name(int fd, uint32_t off, char *buf)
     return -1;
 }
 
-/* Track i's names into lf.names (artist, title, album, LF_NAME_MAX
+/* Reads track i's names into lf.names (artist, title, album, LF_NAME_MAX
    apart): false if its block can't be read right, or its artist or title
-   can't be read or is empty; an album that can't be read as none */
+   can't be read or is empty; an album that can't be read is none. */
 static bool lf_names_of(int fd, uint32_t i)
 {
     const uint32_t b = i / LF_TBLOCK;
@@ -2777,10 +2782,10 @@ static bool lf_names_of(int fd, uint32_t i)
     return true;
 }
 
-/* Until the songs are matched, at the top: each track's newest month, and
-   the keys of the tracks of the newest months that fit (LF_KEY_COST a
-   track) beside the songs' maps and the pass, the names read a block at a
-   time. False if short of memory for that. */
+/* Until the songs are matched, at the top: each track's newest month, and the
+   keys of the tracks of the newest months that fit (LF_KEY_COST a track)
+   beside the songs' maps and the pass, the names read a block at a time.
+   False if short of memory for that. */
 static bool lf_keys_load(void)
 {
     const uint32_t nt = lf.tracks;
@@ -2809,7 +2814,7 @@ static bool lf_keys_load(void)
         lf_off("lastfm.dat unreadable");
         return true;
     }
-    /* each track's newest month, and the tracks of each */
+    /* Each track's newest month, and the tracks of each. */
     const size_t mark = hb_mark();
     uint32_t *per_month = hb_take(LF_MONTHS * 4);
     if (!per_month)
@@ -2847,7 +2852,7 @@ static bool lf_keys_load(void)
     for (uint32_t i = 0; i < nt; i++)
         if (lf.trk_month[i] != LF_NO_MONTH)
             per_month[lf.trk_month[i]]++;
-    /* the newest months whose tracks' keys fit */
+    /* The newest months whose tracks' keys fit. */
     const uint64_t index = ((uint64_t)hb.songs.count + hb.songs.count / 4)
                            * LF_INDEX_COST + LF_PASS_ROOM;
     const uint64_t avail = arena_top - arena_used;
@@ -2891,7 +2896,7 @@ static bool lf_keys_load(void)
         close(fd);
         return false;
     }
-    /* their keys, the names read once */
+    /* Their keys, the names read once. */
     for (uint32_t i = 0; i < nt; i++)
     {
         if (lf.trk_month[i] == LF_NO_MONTH || lf.trk_month[i] < cut
@@ -2916,8 +2921,8 @@ static bool lf_keys_load(void)
     return true;
 }
 
-/* The library's songs by their keys (not Last.fm's own), at the top: the
-   first of each key, and the next of the same */
+/* The library's songs by their keys (not Last.fm's own), at the top: the first
+   of each key, and the next of the same. */
 static struct map lf_exact, lf_base;
 static uint32_t *lf_next_exact, *lf_next_base, *lf_song_album;
 
@@ -2952,8 +2957,8 @@ static bool lf_songs_index(void)
     return true;
 }
 
-/* Of the songs of a key, the one of the track's album, then one on the
-   iPod, then the first */
+/* Picks, of the songs of a key, the one of the track's album, then one on the
+   iPod, then the first. */
 static uint32_t lf_pick(uint32_t s, const uint32_t *next, uint32_t album)
 {
     uint32_t best = HB_NO_SONG;
@@ -2972,7 +2977,7 @@ static uint32_t lf_pick(uint32_t s, const uint32_t *next, uint32_t album)
     return best;
 }
 
-/* Each track's song: the library's of its artist and title, else of the
+/* Finds each track's song: the library's of its artist and title, else of the
    same without what versions add, else Last.fm's own made before. False if
    short of memory. */
 static bool lf_match(void)
@@ -3001,11 +3006,11 @@ static bool lf_match(void)
     return true;
 }
 
-/* The keys of the tracks the library may have a song for, for the
-   database's pass: those without a song, and, if the database changed,
-   those of Last.fm's own songs. Their keys without what versions add,
-   sorted: an entry whose own is one of them is the same song, which the
-   matching after the pass finds by that key. */
+/* The keys of the tracks the library may have a song for, for the database's
+   pass: those without a song, and, if the database changed, those of Last.fm's
+   own songs. Their keys without what versions add, sorted: an entry whose own
+   is one of them is the same song, which the matching after the pass finds by
+   that key. */
 static uint64_t *lf_probe_keys;
 static uint32_t lf_n_probe;
 
@@ -3063,8 +3068,8 @@ static int cmp_key_id(const void *pa, const void *pb)
     return x < y ? -1 : x > y;
 }
 
-/* A new song's artist (bits 37-63) and album (11-36, 0 none) hashed, and
-   2047 less its month: by album, or by artist alone, the newest first */
+/* Orders by a new song's artist (bits 37-63) and album (11-36, 0 none) hashed,
+   and 2047 less its month: by album, or by artist alone, the newest first. */
 static int cmp_lf_album(const void *pa, const void *pb)
 {
     const uint64_t x = *(const uint64_t *)pa, y = *(const uint64_t *)pb;
@@ -3079,10 +3084,10 @@ static int cmp_lf_artist(const void *pa, const void *pb)
     return x < y ? -1 : x > y;
 }
 
-/* Each month's new songs of Last.fm's own and scrobbles, the newest
-   first; then the oldest month from which they fit the memory (lf.cutoff),
-   and those songs made: in the slots of Last.fm's own songs no track names
-   any more, then after the rest. A track without a song, and the
+/* Counts each month's new songs of Last.fm's own and scrobbles, the newest
+   first; then finds the oldest month from which they fit the memory
+   (lf.cutoff), and makes those songs: in the slots of Last.fm's own songs no
+   track names any more, then after the rest. A track without a song, and the
    scrobbles before the cutoff, count nowhere. */
 static bool lf_needs(void)
 {
@@ -3128,14 +3133,14 @@ static bool lf_needs(void)
             yield();
     }
     close(fd);
-    /* a song for each key, in the newest month of its tracks */
+    /* A song for each key, in the newest month of its tracks. */
     uint32_t n = 0;
     for (uint32_t k = 0; k < lf.n_keys; k++)
         if (lf.trk_song[lf.k_trk[k]] == HB_NO_SONG)
             by_id[n++] = k;
     qsort(by_id, n, sizeof(uint32_t), cmp_key_id);
-    /* and its artist and album, in the newest month of their songs: if
-       there is no room to count them, each song's own */
+    /* And its artist and album, in the newest month of their songs: if there is
+       no room to count them, each song's own. */
     uint64_t *nx = hb_take_top((size_t)n * 8 + 8);
     if (!nx)
         hb_short = false;
@@ -3176,9 +3181,9 @@ static bool lf_needs(void)
                 new_alb[2047 - (nx[i] & 0x7ff)]++;
     }
     hb_top_release(top_keys);
-    /* the oldest month from which the songs fit, not before the tracks
-       kept: the memory left once the tracks are given back, less what the
-       build takes after; the plays of a year from that month on */
+    /* The oldest month from which the songs fit, not before the tracks kept:
+       the memory left once the tracks are given back, less what the build
+       takes after; the plays of a year from that month on. */
     uint32_t biggest = 0;
     int newest = hb.now ? hb.now_year - 2000 : 0;
     for (int y = 0; y < HB_YEARS_MAX; y++)
@@ -3216,7 +3221,7 @@ static bool lf_needs(void)
                               + MAX(arts + new_art[m], albs + new_alb[m])
                                 * nx_cost
                               + year_max * LF_PLAY_COST + LF_REST_COST;
-        /* each string once: never more than lastfm.dat's pool */
+        /* Each string once: never more than lastfm.dat's pool. */
         if (need > room || songs + new_songs[m] > hb.cap
             || MIN(names + new_names[m], (uint64_t)lf.pool_size) > names_room)
             break;
@@ -3240,7 +3245,7 @@ static bool lf_needs(void)
     if (older)
         health_note("history: Last.fm before %d-%02d left out, short of memory",
                     2000 + cut / 12, cut % 12 + 1);
-    /* the slots free: Last.fm's own songs no track names */
+    /* The slots free: Last.fm's own songs no track names. */
     const uint32_t count = hb.songs.count;
     uint8_t *named = hb_take_top(count / 8 + 1);
     fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
@@ -3259,7 +3264,7 @@ static bool lf_needs(void)
     uint32_t slot = 0;
     lf.songs_before = count;
     lf.names_before = hb.songs.pool_used;
-    /* the songs of Last.fm's own, in the tracks' order */
+    /* The songs of Last.fm's own, in the tracks' order. */
     for (uint32_t k = 0; k < lf.n_keys; k++)
     {
         const uint32_t i = lf.k_trk[k];
@@ -3268,7 +3273,7 @@ static bool lf_needs(void)
         uint32_t s = song_of_id(lf.k_id[k]);
         if (s != HB_NO_SONG)
         {
-            /* one made for a track of the same key: the same song */
+            /* One made for a track of the same key is the same song. */
             if (hb_le16(hb_song(&hb.songs, s) + HB_S_FLAGS)
                 & HISTORY_SONG_LASTFM)
                 lf.trk_song[i] = s;
@@ -3292,7 +3297,7 @@ static bool lf_needs(void)
         }
         if (slot < count)
         {
-            /* its id no longer names it */
+            /* Its id no longer names it. */
             s = slot++;
             map_put(&hb.by_id, hb_le64(hb_song(&hb.songs, s) + HB_S_ID),
                     HB_NO_SONG, true);
@@ -3320,15 +3325,15 @@ static bool lf_needs(void)
     return true;
 }
 
-/* Last.fm's part before songs.dat is written: the tracks matched to the
-   songs there are, the database's pass told of those without one; after
-   it, matched again and Last.fm's own songs made. Last.fm is left out if
+/* Last.fm's part before songs.dat is written: the tracks are matched to the
+   songs there are, the database's pass told of those without one; after it,
+   they are matched again and Last.fm's own songs made. Last.fm is left out if
    short of memory for it. */
 static void lf_before_pass(void)
 {
     if (!lf.on)
         return;
-    /* the database since the last build's state */
+    /* The database since the last build's state. */
     uint8_t head[HISTORY_STATE_HEAD];
     int fd = open(HISTORY_STATE_FILE, O_RDONLY);
     lf.db_changed = fd < 0
@@ -3367,8 +3372,8 @@ static void lf_after_pass(void)
     }
 }
 
-/* The logged plays with a start, by time: this iPod's own scrobbles are
-   found among them */
+/* The logged plays with a start, by time: this iPod's own scrobbles are found
+   among them. */
 struct lf_play
 {
     uint32_t t, song;
@@ -3411,11 +3416,11 @@ static bool lf_music(uint32_t s)
            && !(genres.flags[s] & HISTORY_GENRE_NOT_MUSIC);
 }
 
-/* The scrobbles against the logged plays, the oldest first: the iPod's own
-   marked, with their plays' time heard and length for Last.fm's ratio;
-   the others counted in their years, and taken from the estimates of the
-   same song's plays in their span. Last.fm is left out if short of memory
-   for it. */
+/* Matches the scrobbles against the logged plays, the oldest first: the iPod's
+   own are marked, with their plays' time heard and length for Last.fm's ratio;
+   the others are counted in their years, and taken from the estimates of the
+   same song's plays in their span. Last.fm is left out if short of memory for
+   it. */
 static void lf_overlap(void)
 {
     memset(lf.year_plays, 0, sizeof(lf.year_plays));
@@ -3485,7 +3490,7 @@ static void lf_overlap(void)
                 || lf.trk_song[trk] == HB_NO_SONG)
                 continue;
             const uint32_t s = lf.trk_song[trk];
-            /* the nearest logged play of the same song not had yet */
+            /* The nearest logged play of the same song not had yet. */
             while (lo < lf_n_plays && lf_plays[lo].t + LF_NEAR < t)
                 lo++;
             uint32_t best = HB_NO_SONG, best_d = LF_NEAR + 1;
@@ -3519,8 +3524,8 @@ static void lf_overlap(void)
                 continue;
             }
             lf.year_plays[hb_year_of(t) - 2000]++;
-            /* the same play in an estimate: before the history knew the
-               song, in the days its plays are spread over */
+            /* The same play in an estimate: before the history knew the song,
+               in the days its plays are spread over. */
             const uint32_t f = first_of[s];
             if (f != HB_NO_SONG)
             {
@@ -3531,7 +3536,7 @@ static void lf_overlap(void)
                     && t / 86400 <= d1)
                     first_lf[f]++;
             }
-            /* or the Mac's, between two syncs */
+            /* Or the Mac's, between two syncs. */
             uint32_t m_lo = 0, m_hi = n_mac;
             while (m_lo < m_hi)
             {
@@ -3564,7 +3569,7 @@ static void lf_overlap(void)
         lf_off("lastfm.dat unreadable");
         return;
     }
-    /* the estimates, less what Last.fm has dated (rows in memory only) */
+    /* The estimates, less what Last.fm has dated (rows in memory only). */
     for (uint32_t i = 0; i < hb.first_rows; i++)
     {
         uint8_t *row = hb.first + i * 24;
@@ -3589,7 +3594,7 @@ static void lf_overlap(void)
                 (unsigned long)lf.made, from.year, from.month + 1);
 }
 
-/* For the years: each counted scrobble of a year, in order */
+/* For the years: each counted scrobble of a year, in order. */
 static bool lf_each(int year, void (*fn)(uint32_t t, uint32_t song,
                                          void *data), void *data)
 {
@@ -3628,13 +3633,12 @@ static bool lf_each(int year, void (*fn)(uint32_t t, uint32_t song,
     return true;
 }
 
-/* ratios.dat: of the time heard to the length, for the estimates: learned
-   from the plays logged, again when those grew by a tenth or the year
-   turned (report.md 4.3) */
+/* ratios.dat: of the time heard to the length, for the estimates: learned from
+   the plays logged, again when those grew by a tenth or the year turned. */
 
 static uint16_t *ratio;
 
-/* the artists, each once, by the key of their name */
+/* The artists, each once, by the key of their name. */
 static uint32_t *artist_keys;
 static uint32_t n_artist_keys;
 
@@ -3670,7 +3674,7 @@ static bool ratios_make(int year, uint32_t *stamp)
         if (!n_artist_keys || artist_keys[n_artist_keys - 1] != artist_keys[i])
             artist_keys[n_artist_keys++] = artist_keys[i];
 
-    /* the logged plays: counted, of a song of music of known length */
+    /* The logged plays: counted, of a song of music of known length. */
     uint32_t logged = 0;
     for (int y = 0; y < HB_YEARS_MAX; y++)
     {
@@ -3715,7 +3719,7 @@ static bool ratios_make(int year, uint32_t *stamp)
     if (due)
     {
         hb_release(mark);
-        /* heard and length of each song's and artist's counted plays */
+        /* Heard and length of each song's and artist's counted plays. */
         uint64_t *h_s = hb_take((n + 1) * 16);
         uint64_t *h_a = hb_take((n_artist_keys + 1) * 16);
         if (!h_s || !h_a)
@@ -3804,8 +3808,8 @@ static bool ratios_make(int year, uint32_t *stamp)
         hb_put32(d + 20, g);
         hb_put32(d + 24, logged);
         hb_put32(d + 28, year);
-        /* Last.fm's, from its scrobbles of the plays logged: towards the
-           start until there are hours of them */
+        /* Last.fm's, from its scrobbles of the plays logged: towards the start
+           until there are hours of them. */
         hb_put32(d + 32, MIN((lf.pair_heard * 65536
                               + (uint64_t)RATIO_K_LASTFM * RATIO_GLOBAL_START)
                              / (lf.pair_len + RATIO_K_LASTFM), 0xffffffffull));
@@ -3814,7 +3818,7 @@ static bool ratios_make(int year, uint32_t *stamp)
         if (!hb_write_file(HISTORY_RATIOS_FILE, d, total))
             return false;
     }
-    /* each song's: its own, else its artist's, else the whole's */
+    /* Each song's: its own, else its artist's, else the whole's. */
     const uint32_t songs = hb_le32(d + 8), artists = hb_le32(d + 16);
     const uint32_t g15 = MIN(hb_le32(d + 20) / 2, 65535u);
     lf.ratio = MIN(hb_le32(d + 32) / 2, 65535u);
@@ -3843,8 +3847,8 @@ static bool ratios_make(int year, uint32_t *stamp)
     return true;
 }
 
-/* the colours of Cover Flow's slides: when it changes, their pictures may
-   have */
+/* Sums the colours of Cover Flow's slides: when it changes, their pictures may
+   have. */
 static uint32_t colours_crc(uint8_t *buf, size_t bufsize)
 {
     uint32_t size, crc;
@@ -3854,7 +3858,7 @@ static uint32_t colours_crc(uint8_t *buf, size_t bufsize)
     return crc ^ size;
 }
 
-/* state.dat */
+/* Writes state.dat. */
 static bool state_write(struct hb_input *in, uint32_t ratios_stamp)
 {
     const int years = in->first_year ? in->last_year - in->first_year + 1 : 0;
@@ -3898,10 +3902,10 @@ static bool state_write(struct hb_input *in, uint32_t ratios_stamp)
     return hb_write_file(HISTORY_STATE_FILE, d, total);
 }
 
-/* songs.dat, songs-names.dat, counts.dat, macplays.dat and firstseen.dat,
-   after recover(): if one is of a later format, no phase is made, which
-   would write to it or to what goes with it (health.log told once a
-   boot); true if none */
+/* Whether songs.dat, songs-names.dat, counts.dat, macplays.dat and
+   firstseen.dat are known after recover(): if one is of a later format, no
+   phase is made, which would write to it or to what goes with it (health.log
+   told once a boot). */
 static bool sources_known(void)
 {
     static const struct { const char *name; uint32_t magic; uint8_t head; }
@@ -3937,7 +3941,7 @@ static long sim_knob(const char *name)
 }
 #endif
 
-/* What every phase does first: the clock, the folder, .new files */
+/* What every phase does first: the clock, the folder, .new files. */
 static bool begin(void *buf, size_t size, bool (*stop)(void), bool phase_a)
 {
     if (!global_settings.listening_history)
@@ -3955,7 +3959,7 @@ static bool begin(void *buf, size_t size, bool (*stop)(void), bool phase_a)
     }
 #endif
     lf_probing = false;
-    /* the plays waiting in memory, to the files first */
+    /* The plays waiting in memory go to the files first. */
     history_flush();
     mkdir(HISTORY_DIR);
     recover();
@@ -3966,8 +3970,8 @@ static bool begin(void *buf, size_t size, bool (*stop)(void), bool phase_a)
     return hb.bufs != NULL;
 }
 
-/* the bytes of the strings' files as many songs as a pass gives have, the
-   deleted entries' left out: their strings stay in the files */
+/* The bytes of the strings' files as many songs as a pass gives have, the
+   deleted entries' left out: their strings stay in the files. */
 static uint32_t live_strings(void)
 {
     if (hb.entries <= 0 || hb.live >= (uint32_t)hb.entries)
@@ -3975,10 +3979,10 @@ static uint32_t live_strings(void)
     return (uint64_t)hb.db_strings * hb.live / hb.entries;
 }
 
-/* the names of as many songs new, at twice the library's own share of the
+/* The names of as many songs new, at twice the library's own share of the
    strings each, for the longer: a pass whose songs need more is short of
-   memory and saves none, so that a played song the same sync deletes is
-   left without its names */
+   memory and saves none, so that a played song the same sync deletes is left
+   without its names. */
 static uint32_t names_for(uint32_t songs)
 {
     const uint64_t all = live_strings();
@@ -4007,10 +4011,10 @@ void history_phase_a(void *buf, size_t size, bool (*stop)(void))
         return;
     }
     const uint32_t entries = hb.live;
-    /* the keys no song has, and of them Finder's, the pass's only (want()):
-       songs.dat is loaded for those alone, with room for a song each and
-       every live string, as the songs the sync deletes are read now or
-       never; else names_for() theirs */
+    /* The keys no song has, and of them Finder's, the pass's only (want()):
+       songs.dat is loaded for those alone, with room for a song each and every
+       live string, as the songs the sync deletes are read now or never; else
+       names_for() theirs. */
     uint32_t open = 0, finder = 0;
     for (uint32_t k = 0; k < hb.n_keys; k++)
         if (hb.key_song[k] == HB_NO_SONG)
@@ -4052,8 +4056,8 @@ void history_phase_a(void *buf, size_t size, bool (*stop)(void))
                 ok ? "" : hb_short ? ", short of memory" : ", not saved");
 }
 
-/* The counts snapshot: the Mac's plays since the last sync, by Finder's
-   counts less the iPod's counted plays */
+/* The counts snapshot: the Mac's plays since the last sync, by Finder's counts
+   less the iPod's counted plays. */
 static struct
 {
     struct map dbid;             /* to its row */
@@ -4082,12 +4086,12 @@ static void snap_take(struct tagcache_history_entry *e, void *data)
     (void)data;
 }
 
-/* the snapshot's files read and written through SNAP_IO bytes: half for
-   reading, half for macplays.dat's rows */
+/* The snapshot's files are read and written through SNAP_IO bytes: half for
+   reading, half for macplays.dat's rows. */
 #define SNAP_IO (8 * 1024)
 
-/* counts.dat whole, as cache_valid() of it loaded would find it: its head
-   and rows, the file left at its first row */
+/* Whether counts.dat is whole, as cache_valid() of it loaded would find it:
+   its head and rows, the file left at its first row. */
 static bool counts_whole(int fd, uint8_t *head, uint32_t *n, uint8_t *io)
 {
     const off_t size = ffilesize(fd);
@@ -4105,8 +4109,8 @@ static bool counts_whole(int fd, uint8_t *head, uint32_t *n, uint8_t *io)
            && lseek(fd, 32, SEEK_SET) == 32;
 }
 
-/* macplays.dat's rows of this snapshot, written after the kept ones as
-   they come */
+/* macplays.dat's rows of this snapshot, written after the kept ones as they
+   come. */
 struct mac_rows
 {
     int fd;                      /* macplays.dat, -1 not open */
@@ -4118,8 +4122,8 @@ struct mac_rows
     bool begun;                  /* before the first row's write */
 };
 
-/* the rows so far after the kept ones, the file made or cut to them
-   first */
+/* Writes the rows so far after the kept ones, the file made or cut to them
+   first. */
 static bool mac_rows_flush(struct mac_rows *m)
 {
     if (m->begun)
@@ -4152,8 +4156,8 @@ static bool mac_rows_flush(struct mac_rows *m)
     return ok;
 }
 
-/* each row of the last counts (fd at the first) whose song the Mac played
-   since: Finder's count risen more than the iPod's counted plays */
+/* Makes each row of the last counts (fd at the first) whose song the Mac
+   played since: Finder's count risen more than the iPod's counted plays. */
 static bool mac_rows_make(struct mac_rows *m, int fd, uint32_t old_n,
                           const uint32_t *ipod, uint8_t *io)
 {
@@ -4197,7 +4201,7 @@ static int cmp_snap_id(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* counts.dat of the snapshot's rows in order, written through io */
+/* Writes counts.dat of the snapshot's rows in order, through io. */
 static bool counts_write(const uint32_t *order, const uint32_t *ipod,
                          uint32_t serial, uint8_t *io)
 {
@@ -4234,14 +4238,14 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     const long start = current_tick;
     if (!begin(buf, size, stop, false) || !sources_known())
         return;
-    /* its parts' ends, for its line */
+    /* Its parts' ends, for its line. */
     const long begun = current_tick;
-    /* the iPod's plays in a plays file of a later format would be taken
-       for the Mac's */
+    /* The iPod's plays in a plays file of a later format would be taken for
+       the Mac's. */
     bool ok = plays_load(false);
     if (hb.plays_later)
         return;
-    /* the Finder id of each key's song, songs.dat read through */
+    /* The Finder id of each key's song, songs.dat read through. */
     uint32_t known;
     uint64_t *finder_id = ok && ids_load()
                           ? hb_take((hb.n_keys + 1) * sizeof(uint64_t)) : NULL;
@@ -4250,7 +4254,7 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     ok = finder_id && keys_by_songs(finder_id, &known);
     const uint32_t entries = hb.live;
     memset(&snap, 0, sizeof(snap));
-    /* a row a song of Finder's (snap_want()) */
+    /* A row a song of Finder's (snap_want()). */
     snap.cap = MIN(entries, hb.ids.used) + 16;
     snap.count = hb_take(snap.cap * sizeof(uint32_t));
     snap.ids = hb_take(snap.cap * sizeof(uint64_t));
@@ -4265,7 +4269,7 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
                                            stop))
         return;
     const long passed = current_tick;
-    /* the iPod's counted plays of each, by its paths now and before */
+    /* The iPod's counted plays of each, by its paths now and before. */
     uint32_t *ipod = hb_take((snap.n + 1) * sizeof(uint32_t));
     if (!ipod)
     {
@@ -4282,7 +4286,7 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
         if (i != HB_NO_SONG)
             ipod[i] += hb.key_counted[k];
     }
-    /* the last snapshot's counts, read through */
+    /* The last snapshot's counts, read through. */
     uint8_t oh[32];
     uint32_t old_n = 0;
     uint8_t *io = hb_take(SNAP_IO);
@@ -4297,8 +4301,8 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     if (!have_old)
         old_n = 0;
     const uint32_t then = have_old ? hb_le32(oh + 16) : 0;
-    /* macplays.dat's whole rows; one whose head isn't whole is begun again
-       if there are rows to write */
+    /* macplays.dat's whole rows; one whose head isn't whole is begun again if
+       there are rows to write. */
     int fd = open(HISTORY_MACPLAYS_FILE, O_RDWR);
     uint32_t have = 0, last_serial = 0;
     if (fd >= 0)
@@ -4319,10 +4323,10 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
             fd = -1;
         }
     }
-    /* each snapshot's number, in its rows. Rows numbered after counts.dat
-       are of a snapshot cut short before its counts were written: they are
-       made again from the same counts. Without counts.dat, no rows are
-       made, and the number follows every row's. */
+    /* Each snapshot's number, in its rows. Rows numbered after counts.dat are
+       of a snapshot cut short before its counts were written: they are made
+       again from the same counts. Without counts.dat, no rows are made, and
+       the number follows every row's. */
     const uint32_t serial = have_old ? hb_le32(oh + 20) + 1 : last_serial + 1;
     uint32_t keep = have;
     if (have_old)
@@ -4350,11 +4354,11 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
     }
     if (!ok)
     {
-        /* the counts as they were: the next snapshot finds the rise */
+        /* The counts stay as they were: the next snapshot finds the rise. */
         health_note("history: snapshot not written");
         return;
     }
-    /* the counts now, for the next, by dbid */
+    /* The counts now, for the next, by dbid. */
     const long compared = current_tick;
     for (uint32_t i = 0; i < snap.n; i++)
         order[i] = i;
@@ -4379,9 +4383,9 @@ void history_snapshot(void *buf, size_t size, bool (*stop)(void))
 static volatile int build_state = HISTORY_BUILD_IDLE;
 static volatile bool cancel_asked;
 
-/* A build's need counted (struct hb_need), songs.dat and the sources
-   loaded as build_once() loads them, with no room for more: false if even
-   that is short of memory, or the pass couldn't be made or was stopped */
+/* Counts a build's need (struct hb_need), songs.dat and the sources loaded as
+   build_once() loads them, with no room for more: false if even that is short
+   of memory, or the pass couldn't be made or was stopped. */
 static bool need_count(void *buf, size_t size, bool (*stop)(void),
                        struct hb_need *n)
 {
@@ -4403,7 +4407,8 @@ static bool need_count(void *buf, size_t size, bool (*stop)(void),
     return true;
 }
 
-/* One build: its result, and why if it failed (NULL: it couldn't begin) */
+/* Makes one build: its result, and why if it failed (NULL: it couldn't
+   begin). */
 static int build_once(void *buf, size_t size, bool (*stop)(void),
                       volatile int *done, volatile int *total,
                       struct hb_input *in, const char **why_out,
@@ -4430,9 +4435,9 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
         goto out;
     lf_open();
     (*done)++;
-    /* a song a database entry at most, its names at most the database's;
-       and room for Last.fm's own. Or what a pass counted (history_build()),
-       with no room for Last.fm's own. */
+    /* A song a database entry at most, its names at most the database's; and
+       room for Last.fm's own. Or what a pass counted (history_build()), with
+       no room for Last.fm's own. */
     uint32_t more = need->songs, names = need->names;
     uint32_t cand = need->cand;
     if (!need->counted)
@@ -4446,7 +4451,7 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
     if (!songs_load(more, names, need->strings))
         goto out;
     hb.cap_cand = cand + 16;
-    /* a counted build's on the top, given back before the years */
+    /* A counted build's on the top, given back before the years. */
     const size_t cand_top = hb_top_mark();
     hb.cand = need->counted ? hb_take_top(hb.cap_cand * sizeof(*hb.cand))
                             : hb_take(hb.cap_cand * sizeof(*hb.cand));
@@ -4460,7 +4465,7 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
         result = HISTORY_BUILD_CANCELLED;
         goto out;
     }
-    /* the database as it is: no pass while a commit is under way */
+    /* The database as it is: no pass while a commit is under way. */
     if (entries)
     {
         if (!db_pass())
@@ -4511,7 +4516,7 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
         result = HISTORY_BUILD_CANCELLED;
         goto out;
     }
-    /* the years */
+    /* The years. */
     in->songs = &hb.songs;
     in->genres = &genres;
     in->ratio = ratio;
@@ -4536,8 +4541,8 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
     in->stop = stop;
     in->done = done;
     in->total = total;
-    /* the last state, for the caches it says are whole: without it, or
-       the memory for it, every one is made again */
+    /* The last state, for the caches it says are whole: without it, or the
+       memory for it, every one is made again. */
     uint8_t *state;
     const ssize_t ssize = load_file(HISTORY_STATE_FILE, &state, 0);
     if (cache_valid(state, ssize, HISTORY_MAGIC('R','W','S','T'), 1,
@@ -4546,7 +4551,7 @@ static int build_once(void *buf, size_t size, bool (*stop)(void),
         in->state = state;
         in->state_size = ssize;
     }
-    /* neither shortage above stops the build */
+    /* Neither shortage above stops the build. */
     hb_short = false;
     if (!hb_years(in))
     {
@@ -4565,8 +4570,8 @@ out:
     return result;
 }
 
-/* The report made on the disk (history_disk.c), as build_once() would make
-   it without Last.fm, for what it is short of memory for */
+/* Makes the report on the disk (history_disk.c), as build_once() would make it
+   without Last.fm, for what it is short of memory for. */
 static int disk_build(void *buf, size_t size, bool (*stop)(void),
                       volatile int *done, volatile int *total,
                       struct hb_input *in, const char **why_out)
@@ -4689,8 +4694,8 @@ static void build(void *buf, size_t size, bool (*stop)(void),
 #endif
     if (!disk_now)
         result = build_once(buf, size, stop, done, total, &in, &why, &need);
-    /* Last.fm never costs the history: short of memory with it, made
-       again without it, and without the songs of its own this one made */
+    /* Last.fm never costs the history: short of memory with it, the build is
+       made again without it, and without the songs of its own this one made. */
     if (!disk_now && result == HISTORY_BUILD_FAILED && why == why_short
         && lf.took_part)
     {
@@ -4703,9 +4708,9 @@ static void build(void *buf, size_t size, bool (*stop)(void),
         }
         result = build_once(buf, size, stop, done, total, &in, &why, &need);
     }
-    /* Short of memory with a database entry's share of it, as a large
-       library is: made again in what a pass counts the build takes, which
-       grows with the songs played rather than the library */
+    /* Short of memory with a database entry's share of it, as a large library
+       is: made again in what a pass counts the build takes, which grows with
+       the songs played rather than the library. */
     if (!disk_now && result == HISTORY_BUILD_FAILED && why == why_short)
     {
         if (need_count(buf, size, stop, &need))
@@ -4721,7 +4726,7 @@ static void build(void *buf, size_t size, bool (*stop)(void),
         else if (stop && stop())
             result = HISTORY_BUILD_CANCELLED;
     }
-    /* still short: made on the disk, without Last.fm */
+    /* Still short: made on the disk, without Last.fm. */
     if (result == HISTORY_BUILD_FAILED && why == why_short)
     {
         health_note("history: report made on the disk, %s", why_short);
@@ -4754,15 +4759,15 @@ static void build(void *buf, size_t size, bool (*stop)(void),
     build_state = result;
 }
 
-/* the thread inside history_build(), for history_clear() */
+/* The thread is inside history_build(), for history_clear(). */
 static volatile bool in_build;
 
 void history_build(void *buf, size_t size, bool (*stop)(void),
                    volatile int *done, volatile int *total)
 {
     in_build = true;
-    /* one stopped before it began, as by Clear Listening History while it
-       waited in the queue, writes nothing */
+    /* One stopped before it began, as by Clear Listening History while it
+       waited in the queue, writes nothing. */
     if (stop && stop())
         build_state = HISTORY_BUILD_CANCELLED;
     else
@@ -4775,7 +4780,7 @@ bool history_build_busy(void)
     return in_build;
 }
 
-/* The check, the request and the cancel, for the screen */
+/* The check, the request and the cancel, for the screen. */
 static bool stale_file(const char *name, uint32_t size, uint32_t crc,
                        uint8_t *buf, size_t bufsize)
 {
@@ -4807,12 +4812,12 @@ bool history_report_stale(void)
     bool stale = false;
     int fd;
 
-    /* the year it was made for */
+    /* The year it was made for. */
     int year;
     const uint32_t now = history_now(&year);
     if (now && (uint32_t)year != hb_le32(head + HISTORY_ST_CURRENT))
         return true;
-    /* each plays file, and each year's caches */
+    /* Each plays file, and each year's caches. */
     bool have[HB_YEARS_MAX];
     memset(have, 0, sizeof(have));
     DIR *dir = opendir(HISTORY_DIR);
@@ -4831,8 +4836,8 @@ bool history_report_stale(void)
         }
         closedir(dir);
     }
-    /* with the clock unset, the year it was made for is the last with
-       plays */
+    /* With the clock unset, the year it was made for is the last with
+       plays. */
     if (!now)
     {
         int last = 0;
@@ -4880,7 +4885,7 @@ bool history_report_stale(void)
         }
     }
     close(fd);
-    /* a plays file the report hasn't, unless of a later format */
+    /* A plays file the report hasn't, unless of a later format. */
     for (int y = 0; y < HB_YEARS_MAX && !stale; y++)
         if (have[y])
         {
@@ -4909,7 +4914,7 @@ bool history_report_stale(void)
         || size_differs(HISTORY_ALLTIME_FILE,
                         hb_le32(head + HISTORY_ST_ALLTIME_SIZE)))
         return true;
-    /* lastfm.dat: its size and its head's crc, of the rest */
+    /* lastfm.dat: its size and its head's crc, of the rest. */
     uint32_t lf_size = 0, lf_crc = 0;
     fd = open(HISTORY_LASTFM_FILE, O_RDONLY);
     if (fd >= 0)
@@ -4928,7 +4933,7 @@ bool history_report_stale(void)
         || colours_crc(buf, sizeof(buf)) != hb_le32(head + HISTORY_ST_COLOURS))
         return true;
 #endif
-    /* the genre table's head crc */
+    /* The genre table's head crc. */
     fd = open(HISTORY_GENRE_TABLE, O_RDONLY);
     uint32_t table = 0;
     if (fd >= 0)
@@ -4939,7 +4944,7 @@ bool history_report_stale(void)
     }
     if (table != hb_le32(head + HISTORY_ST_TABLE_CRC))
         return true;
-    /* the database: another commit, strings or count of songs */
+    /* The database: another commit, strings or count of songs. */
     int32_t commitid;
     size_t strings;
     const long entries = tagcache_history_entries(&commitid, &strings);
@@ -4958,16 +4963,16 @@ int history_request(bool *music_stopped)
         return HISTORY_REQUEST_FRESH;
     if (!sources_known())
         return HISTORY_REQUEST_FAILED;
-    /* Stopped as Stop does: audio_stop() comes back once the audio thread
-       has stopped it (audio_stop_playback()), its Fade on Stop over and its
-       place noted for Play. Paused counts as playing: the memory taken
-       stops it anyway. */
+    /* Stopped as Stop does: audio_stop() comes back once the audio thread has
+       stopped it (audio_stop_playback()), its Fade on Stop over and its place
+       noted for Play. Paused counts as playing: the memory taken stops it
+       anyway. */
     if ((audio_status() & AUDIO_STATUS_PLAY) || audio_reload_held())
     {
         audio_stop();
         *music_stopped = true;
     }
-    /* a start queued behind it, by the dock or a car: stopped again */
+    /* A start queued behind it, by the dock or a car, is stopped again. */
     const long until = current_tick + 2 * HZ;
     while (audio_status() || audio_reload_held())
     {
@@ -5015,8 +5020,8 @@ void history_build_began(void)
     build_state = HISTORY_BUILD_RUNNING;
 }
 
-/* a request the thread turned away before history_build(), which sets
-   its own */
+/* Notes a request the thread turned away before history_build(), which sets
+   its own. */
 void history_build_ended(int state)
 {
     build_state = state;

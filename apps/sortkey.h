@@ -23,17 +23,16 @@
 
 /* The order of names in Music, as Music on the Mac has it: a leading "The ",
    "A " or "An " and the marks before the first letter or digit don't count;
-   names in the menu language's own alphabet first, if it has one (those the
-   database was last sorted with, sortkey_get_first(): the language's from
-   the next sort after it changed), then Latin names, a letter with an accent
-   with its letter, then those of the other alphabets, then names starting
-   with a digit, and last those of marks alone. Case doesn't count in any
-   alphabet, "Ё" goes with "Е", and numbers go by their value. Names the same
-   by all that go by their bytes. */
+   names in the menu language's own alphabet first, if it has one
+   (sortkey_get_first()), then Latin names, a letter with an accent with its
+   letter, then those of the other alphabets, then names starting with a
+   digit, and last those of marks alone. Case doesn't count, "Ё" goes with
+   "Е", numbers go by their value, and names the same by all that go by
+   their bytes. */
 
 /* What the commit sorts by goes with the database, and so do the letters it
-   notes from it for Quick Scroll (sortkey_initial()): a change of these rules
-   sorts it again at the next boot */
+   notes from it for Quick Scroll (sortkey_initial()): raise this when these
+   rules change, and the database sorts again at the next boot. */
 #define SORTKEY_RULES_VERSION 3
 
 /* The alphabets of letters, in this order after the Latin one, as Unicode's
@@ -62,9 +61,9 @@ struct sortkey_language {
     unsigned first;         /* SORTKEY_FIRST()'s */
     const char *letters;    /* the ring's, or NULL for the alphabet's own */
 };
-/* the menu language's, NULL for one written in Latin letters */
+/* The menu language's, NULL for one written in Latin letters. */
 const struct sortkey_language *sortkey_language(const char *lang);
-/* and the alphabets it has first */
+/* And the alphabets it has first. */
 unsigned sortkey_language_first(const char *lang);
 
 /* Those the database's files were sorted with, which the lists go by so
@@ -94,15 +93,15 @@ int sortkey_group(const char *start);
    rules, if not by their bytes */
 int sortkey_compare_from(const char *a, const char *b);
 
-/* the same with other alphabets first than the database's, as a commit sorts
-   by the menu language's */
+/* sortkey_group() and sortkey_compare_from() with other alphabets first
+   than the database's, as a commit sorts by the menu language's. */
 int sortkey_group_with(const char *start, unsigned first);
 int sortkey_compare_from_with(const char *a, const char *b, unsigned first);
 
-/* Two names, wholly: 0 only for the same bytes */
+/* Two names, wholly: 0 only for the same bytes. */
 int sortkey_compare(const char *a, const char *b);
 
-/* A letter as lists show it: a capital, of the alphabets that have them */
+/* A letter as lists show it: a capital, of the alphabets that have them. */
 ucschar_t sortkey_capital(ucschar_t c);
 
 /* The letter a name is listed under, from its start (sortkey_start()), as

@@ -233,7 +233,7 @@ static void add_row(const fb_data *row, int sw, int dw, uint32_t *h)
     }
 }
 
-/* a row of dst, its pixels step apart */
+/* Writes a row of dst, its pixels step apart. */
 static void put_row(const uint32_t *acc, int dw, uint64_t recip, fb_data *out,
                     int step)
 {

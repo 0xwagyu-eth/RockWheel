@@ -27,29 +27,19 @@
 /* In-place sorts by a 64-bit key, for the import's tables of path hashes:
    an American flag sort by the key's bytes from the highest, runs of
    RADIX_SMALL or fewer by insertion. A byte that all of a run's keys have,
-   as the high bytes of an entry's number or a place, is passed over with a
-   count, without taking a level. Hashes spread evenly, so 14,000 of them
-   take two passes and short runs where qsort() calls its comparison about
-   195,000 times; numbers below n take a count for each byte above their
-   own and two passes. Only keys alike in every byte its three levels
-   looked at, as many equal ones, end in a long run sorted by insertion,
-   which costs as many steps as the run is out of order.
-
-   With no two keys equal the order is the only one, qsort()'s too. Equal
-   keys come in no particular order, and qsort()'s, which isn't stable,
-   can't be told from it: a caller whose results go by their order asks
-   NAME_distinct() after, and when it says no, sorts again by qsort() from
-   the order the table had, as before.
-
-   RADIX_SORT(NAME, TYPE, KEY, YIELD) makes NAME(TYPE *a, size_t n) and
-   NAME_distinct(const TYPE *a, size_t n), KEY(e) being an element's key,
-   an expression of the element e, and YIELD() what is done after each of
-   the first level's runs, as qsort_yielding() lets the UI run meanwhile.
-   The recursion goes RADIX_DEPTH levels deep at most, 2 KB of stack each;
-   deeper, as for many equal keys, a run is sorted by insertion. */
+   as the high bytes of an entry's number, is passed over without taking a
+   level. Only keys alike in every byte the RADIX_DEPTH levels looked at,
+   as many equal ones, end in a long run sorted by insertion, which costs as
+   many steps as the run is out of order. */
 #define RADIX_SMALL 24
 #define RADIX_DEPTH 3
 
+/* RADIX_SORT(NAME, TYPE, KEY, YIELD) makes NAME(TYPE *a, size_t n) and
+   NAME_distinct(const TYPE *a, size_t n); KEY(e) is element e's key, and
+   YIELD() runs after each of the first level's runs, as in qsort_yielding().
+   Each level takes 2 KB of stack. Equal keys end in no particular order: a
+   caller that depends on it asks NAME_distinct() and, on false, sorts the
+   table again by qsort() from its original order. */
 #define RADIX_SORT(NAME, TYPE, KEY, YIELD)                                  \
 static void __attribute__((unused)) NAME##_insert(TYPE *a, size_t n)        \
 {                                                                           \

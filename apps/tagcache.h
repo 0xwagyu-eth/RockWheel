@@ -46,9 +46,9 @@ enum tag_type { tag_artist = 0, tag_album, tag_genre, tag_title,
     tag_virt_playtime_min, tag_virt_playtime_sec,
     tag_virt_entryage, tag_virt_autoscore,
     tag_virt_kind, /* 1 for a podcast, 2 for an audiobook, from iTunesDB */
-    /* a song's album is a compilation: 1 the album of its name and album
-       artist, 2 one of a name's compilations without an album artist,
-       which are one album */
+    /* The song's album is a compilation: 1 the album of its name and album
+       artist, 2 one of a name's compilations without an album artist, which
+       are one album. */
     tag_virt_compilation,
     TAG_COUNT_ALL};
 
@@ -78,13 +78,13 @@ enum tag_type { tag_artist = 0, tag_album, tag_genre, tag_title,
     TAG_BIT(tag_virt_entryage) | TAG_BIT(tag_virt_autoscore) | \
     TAG_BIT(tag_virt_kind) | TAG_BIT(tag_virt_compilation))
 
-/* false for any number past the masks, as tagtree's menus over 100 */
+/* False for any number past the masks, as tagtree's menus over 100. */
 #define TAGCACHE_TAG_IN(mask, tag) \
     ((unsigned)(tag) < 64 && (((mask) >> (tag)) & 1))
 #define TAGCACHE_IS_NUMERIC(tag) TAGCACHE_TAG_IN(TAGCACHE_NUMERIC_TAGS, tag)
 
-/* Tags whose files the commit sorts (sortkey.h): an entry's seek in one is
-   its place in that order */
+/* Tags whose files the commit sorts (sortkey.h): an entry's seek in one is its
+   place in that order. */
 #define TAGCACHE_SORTED_TAGS (TAG_BIT(tag_artist) | TAG_BIT(tag_album) | \
     TAG_BIT(tag_genre) | TAG_BIT(tag_composer) | TAG_BIT(tag_comment) | \
     TAG_BIT(tag_albumartist) | TAG_BIT(tag_grouping) | TAG_BIT(tag_title) | \
@@ -165,9 +165,9 @@ struct tagcache_search {
     uint32_t *unique_list;
     int unique_list_capacity; /* < 0: the bits' bytes (set_uniqbits()) */
     int unique_list_count;    /* with bits, the window's first seek */
-    /* told of each song that matches, before its name is passed over as
-       found already: with the database's memory held still, so it doesn't
-       wait for anything */
+    /* Told of each song that matches, before its name is passed over as found
+       already, with the database's memory held still, so it doesn't wait for
+       anything. */
     void (*match)(const int32_t *tag_seek, void *data);
     void *match_data;
 
@@ -196,24 +196,24 @@ bool tagcache_find_index(struct tagcache_search *tcs, const char *filename);
 bool tagcache_check_clauses(struct tagcache_search *tcs,
                             struct tagcache_search_clause **clause, int count);
 bool tagcache_search(struct tagcache_search *tcs, int tag);
-/* for this search only, as tagcache_search() clears it */
+/* For this search only, as tagcache_search() clears it. */
 void tagcache_search_set_match(struct tagcache_search *tcs,
                                void (*match)(const int32_t *tag_seek, void *data),
                                void *data);
 void tagcache_search_set_uniqbuf(struct tagcache_search *tcs,
                                  void *buffer, long length);
-/* As set_uniqbuf(), for a unique tag: the names given kept in buffer as a
+/* As set_uniqbuf(), for a unique tag: the names given are kept in buffer as a
    bit for each 8 bytes of the tag's file, length bytes of them for the
    64 * length bytes from the seek from; for a numeric tag, a bit for each
    value from from. A name outside those is given each time, as its
    result_seek tells. */
 void tagcache_search_set_uniqbits(struct tagcache_search *tcs,
                                   void *buffer, long length, int32_t from);
-/* the database entry of the song the last name was given for, in a search
-   with a filter or a clause, or of a numeric tag; -1 in another */
+/* The database entry of the song the last name was given for, in a search
+   with a filter or a clause, or of a numeric tag; -1 in another. */
 int32_t tagcache_search_song(const struct tagcache_search *tcs);
-/* tagcache_search_pass()'s count of the songs that give a name first, in
-   the database's order */
+/* tagcache_search_pass()'s count of the songs that give a name first, in the
+   database's order. */
 struct tagcache_pass {
     int32_t first;   /* the entry the marks begin at */
     uint32_t before; /* those before it */
@@ -223,25 +223,25 @@ struct tagcache_pass {
     bool more;       /* a name past the window met */
     int32_t next;    /* the first of those, the next window's start */
 };
-/* A walk of a new search with a filter or a clause, or of a numeric tag,
-   over one window of its names: those from the seek (a numeric tag's value)
-   from on, for 64 * length bytes of the tag's file (8 * length values),
-   kept given once in bits. Each song that gives one of them first, but a
-   name equal to skip, is counted in p, and marked in marks a bit each from
-   the entry p->first for 8 * marks_length entries. Its windows' walks one
-   after another, each from the last's p->next while p->more, give each
-   name's first song once: as one walk with tagcache_search_set_uniqbits()
-   gives the names, without a limit on how far they are apart. buf and size
-   as tagcache_get_next()'s. */
+/* Walks a new search with a filter or a clause, or of a numeric tag, over one
+   window of its names: those from the seek (a numeric tag's value) from on,
+   for 64 * length bytes of the tag's file (8 * length values), each given
+   once by bits. Each song that gives one of them first, except a name equal
+   to skip, is counted in p and marked in marks, a bit each from the entry
+   p->first for 8 * marks_length entries. The windows' walks one after
+   another, each from the last's p->next while p->more, give each name's
+   first song once, as one walk with tagcache_search_set_uniqbits() gives the
+   names, without a limit on how far apart they are. buf and size are as
+   tagcache_get_next()'s. */
 void tagcache_search_pass(struct tagcache_search *tcs, void *bits,
                           long length, int32_t from, uint8_t *marks,
                           long marks_length, const char *skip,
                           char *buf, long size, struct tagcache_pass *p);
-/* Of a search with its filters and clauses added, the span of the bits that
-   give each name once: 0 if it gives each once itself, a unique tag without
-   a filter or clause, or a tag of songs; the file's size, which its seeks
-   are below, for a unique tag that walks the songs; -1 for a numeric tag's
-   values, or where the size can't be told */
+/* The span of the bits that give each name once, for a search with its
+   filters and clauses added: 0 if it gives each once itself (a unique tag
+   without a filter or clause, or a tag of songs); the file's size, which its
+   seeks are below, for a unique tag that walks the songs; -1 for a numeric
+   tag's values, or where the size can't be told. */
 int32_t tagcache_search_span(const struct tagcache_search *tcs);
 bool tagcache_search_add_filter(struct tagcache_search *tcs,
                                 int tag, int seek);
@@ -251,43 +251,43 @@ bool tagcache_get_next(struct tagcache_search *tcs, char *buf, long size);
 bool tagcache_retrieve(struct tagcache_search *tcs, int idxid, 
                        int tag, char *buf, long size);
 void tagcache_search_finish(struct tagcache_search *tcs);
-/* Commits held off, as by an open search, for a pass that yields: a
-   commit waits for the holds before it begins and before it takes the
-   database's memory (tagcache.c). Waits out a commit's main part; false,
-   nothing held, without a database. For one thread's pass of a second or
-   two at most, let go on every way out of it; nested as searches are. Not
-   across a wait for the database's thread, nor around a power-off, which
-   waits for the holds (tagcache_prepare_shutdown()). */
+/* Holds commits off, as an open search does, for a pass that yields: a commit
+   waits for the holds before it begins and before it takes the database's
+   memory. Waits out a commit's main part; false, nothing held, without a
+   database. For one thread's pass of a second or two at most, let go on every
+   way out of it; nests as searches do. Not across a wait for the database's
+   thread, nor around a power-off, which waits for the holds
+   (tagcache_prepare_shutdown()). */
 bool tagcache_hold(void);
 void tagcache_release(void);
-/* A search or a hold would wait now, a commit reading or writing the
-   database: for a thread that must answer at once, as an accessory's
-   requests over USB are, to answer that it is busy instead. Nothing is
-   waited for; a commit may still begin right after. */
+/* Whether a search or a hold would wait now, a commit reading or writing the
+   database: for a thread that must answer at once, as an accessory's requests
+   over USB are, to answer that it is busy instead. Nothing is waited for; a
+   commit may still begin right after. */
 bool tagcache_search_would_wait(void);
-/* A commit holds nearly all free memory: from just before it takes it until
-   it lets it go. Music can't start from stopped then, for want of its
-   buffer; a start is turned away meanwhile, with its own answer where it
-   has one */
+/* Whether a commit holds nearly all free memory: from just before it takes it
+   until it lets it go. Music can't start from stopped then, for want of its
+   buffer; a start is turned away meanwhile, with its own answer where it has
+   one. */
 bool tagcache_commit_holds_memory(void);
 long tagcache_get_numeric(const struct tagcache_search *tcs, int tag);
-/* for a file of iTunesDB's whose own tags are empty */
+/* For a file of iTunesDB's whose own tags are empty. */
 bool tagcache_fill_text(struct mp3entry *id3, const char *filename);
-/* the cover of a file's album, by the database's tags of it */
+/* The cover of a file's album, by the database's tags of it. */
 struct itunesdb_art;
 bool tagcache_find_album_art(const char *filename, struct itunesdb_art *art);
-/* a song's tag_date and year from a tag's text, or NULL: year in as its
-   parser took it, and out */
+/* Sets a song's tag_date and year from a tag's text, or NULL: year in as its
+   parser took it, and out. */
 void tagcache_song_date(long *year, long *date, const char *text);
-/* a tag_date as "yyyy-mm-dd", or "yyyy-mm" for a month alone */
+/* Writes a tag_date as "yyyy-mm-dd", or "yyyy-mm" for a month alone. */
 void tagcache_date_text(char *buf, size_t size, long date);
 long tagcache_increase_serial(void);
 bool tagcache_import_changelog(void);
-/* entries in the database, -1 until known */
+/* Entries in the database, -1 until known. */
 int tagcache_get_song_count(void);
 int tagcache_get_tag_count(int tag);
 /* Where the import after a sync is, for showing its progress: done of total
-   of each phase's bar */
+   of each phase's bar. */
 enum {
     TAGCACHE_IMPORT_NONE = 0, /* none, or done */
     TAGCACHE_IMPORT_READING,  /* iTunesDB */
@@ -311,14 +311,13 @@ enum {
                                  done of total steps */
 };
 int tagcache_get_import(int *done, int *total);
-/* The step of the import under way, for Updating Library's screen, each
-   step with a bar of its own from none: done of total of that bar. A phase
-   above may be several steps, as the counts' (Updating Play Counts, then
-   Finder's songs looked for, then the history's snapshot), and a step may
-   come in several phases, as Finder's songs looked for after the counts or
-   in the check. With whole_check, the check of the songs outside Finder's
-   folder that runs after an import, or after the boot's own work, is one
-   step and one bar, its commit, load and look at Finder's songs in it */
+/* The step of the import under way, for Updating Library's screen, each step
+   with a bar of its own from none: done of total of that bar. A phase above
+   may be several steps, as the counts' are (TAGCACHE_STEP_COUNTS, _SYNCED,
+   _HISTORY), and a step may come in several phases, as _SYNCED after the
+   counts or in the check. With whole_check, the check of the songs outside
+   Finder's folder after an import or the boot's own work is one step and one
+   bar, its commit, load and look at Finder's songs in it. */
 enum {
     TAGCACHE_STEP_NONE = 0,
     TAGCACHE_STEP_PLAYS,      /* Listening History's plays: no count */
@@ -341,9 +340,9 @@ enum {
 int tagcache_get_step(int *done, int *total, bool whole_check);
 /* What the import under way began as, for Updating Library's count of its
    steps: a sync's (also the rebuild of a database that couldn't be read),
-   Rebuild Synced Covers' pass, the check of the songs outside Finder's
-   folder after a boot or USB, or another (a sort, an older firmware's
-   notes). Kept until the phase goes back to none */
+   Rebuild Synced Covers' pass, the check of the songs outside Finder's folder
+   after a boot or USB, or another (a sort, an older firmware's notes). Kept
+   until the phase goes back to none. */
 enum {
     TAGCACHE_IMPORT_OTHER = 0,
     TAGCACHE_IMPORT_SYNC,
@@ -351,41 +350,48 @@ enum {
     TAGCACHE_IMPORT_CHECK,
 };
 int tagcache_import_kind(void);
-/* an import or a check after USB, or a commit, was left for want of room on
-   the disk since the last call */
+/* Whether an import or a check after USB, or a commit, was left for want of
+   room on the disk since the last call. */
 bool tagcache_take_no_space(void);
-/* KB the library's caches, as the covers, leave free: what the next import
-   of the library needs, so that they don't take its room */
+/* KB the library's caches, as the covers, leave free: what the next import of
+   the library needs, so that they don't take its room. */
 unsigned long tagcache_caches_floor_kb(void);
-/* during a restore: the old counts of Finder's songs are this iTunesDB's */
+/* During a restore, the old counts of Finder's songs are this iTunesDB's. */
 bool tagcache_restore_finder(void);
-/* a database of another format built again, until its import is done */
+/* A database of another format built again, until its import is done. */
 bool tagcache_restoring(void);
-/* main() has taken the boot's memory: a commit may have the rest */
+/* main() has taken the boot's memory: a commit may have the rest. */
 void tagcache_boot_done(void);
+/* What a boot does after a sync, and USB after its session, as Rockbox's own
+   USB mode doesn't reboot: an import if iTunesDB changed, else the check of
+   the songs outside Finder's folder, as copied there by hand. True when either
+   begins, which tagcache_get_import() then follows, or when the check is
+   skipped as nothing it reads changed, the caller then going on as after one
+   (show_library_update()). Called once the computer has let go of the disk. */
 bool tagcache_check_sync(void);
-/* after a USB session, before that check: Cover Flow's slides a making left
-   to finish, as USB stopping one leaves, begun under their own phase; true
-   if so, and the check is then to follow on the same screen */
+/* After a USB session, before that check: Cover Flow's slides a making left
+   to finish, as USB stopping one leaves, begun under their own phase. True if
+   so, and the check then follows on the same screen. */
 bool tagcache_slides_after_usb(void);
-/* USB stopped the database's work, as an import, since tagcache_check_sync()
-   last began: what a connection over before the UI read it owes the library
-   (misc.c), as a session's check takes it in again */
+/* Whether USB stopped the database's work, as an import, since
+   tagcache_check_sync() last began: what a connection over before the UI read
+   it owes the library (misc.c), as a session's check takes it in again. */
 bool tagcache_usb_stopped_work(void);
-/* the menu language's alphabets come first otherwise than the database's,
-   which can be sorted again now; and that sort begun, as
-   tagcache_check_sync() begins an import */
+/* Whether the menu language's alphabets come first otherwise than the
+   database's, and it can be sorted again now; else the next boot or Updating
+   Library sorts it. tagcache_resort_for_language() begins that sort, as
+   tagcache_check_sync() begins an import. */
 bool tagcache_language_resort_due(void);
 bool tagcache_resort_for_language(void);
-/* the same for Settings > Use Sort Fields, set otherwise than the database
-   was sorted with: the sort for either goes by both */
+/* The same for Settings > Use Sort Fields, set otherwise than the database was
+   sorted with: the sort for either goes by both. */
 bool tagcache_sort_fields_resort_due(void);
 bool tagcache_resort_for_sort_fields(void);
 bool tagcache_covers_can_change(void);
 bool tagcache_covers_changing(void);
 void tagcache_covers_changed(bool changed);
-/* the sum of the images outside Finder's folder, by the last check after USB
-   that went through: false without one */
+/* The sum of the images outside Finder's folder by the last check after USB
+   that went through: false without one. */
 bool tagcache_outside_images(uint32_t *sum);
 bool tagcache_create_changelog(struct tagcache_search *tcs);
 struct tagcache_runtime {
@@ -400,31 +406,36 @@ struct tagcache_runtime {
     long date;        /* tag_date, of release */
     long year;        /* and its year, tag_year */
 };
+/* Calls update() with the filename and runtime values of every entry in one
+   pass, for imports too big to look each file up: written back if it returns
+   more than 0 and they changed, the entry removed if less than 0. False if an
+   entry's counts couldn't be written or it couldn't be removed: the import is
+   then done again, rather than noted as done with the disk's old counts and
+   ratings, or with a song whose file is gone back after a reboot. */
 bool tagcache_update_runtime(int (*update)(const char *filename,
                                            struct tagcache_runtime *rt,
                                            void *data),
                              void *data);
-/* the last pass's entries above: given to update(), written back changed,
-   and removed; for health.log */
+/* The last pass's entries above: given to update(), written back changed, and
+   removed; for health.log. */
 void tagcache_update_runtime_counts(long *looked, long *set, long *removed);
-/* Reading only, as tagcache_update_runtime() whose update() returns 0:
+/* Reading only, as tagcache_update_runtime() whose update() returns 0: calls
    seen() with the path hash (itunesdb_path_hash()) and runtime values of
-   every entry, in the order of the hashes, from the table of names in
-   memory, no path read or hashed. False, nothing seen, unless the database
-   and all its paths are in memory and no two names have a hash: the caller
-   then makes the pass above. */
+   every entry, in the order of the hashes, from the table of names in memory,
+   with no path read or hashed. False, nothing seen, unless the database and
+   all its paths are in memory and no two names share a hash: the caller then
+   makes the pass above. */
 bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
                                            const struct tagcache_runtime *rt,
                                            void *data),
                               void *data);
-/* the import's pass for the plays and ratings offered to Finder and not yet
-   taken begins (going) or ends, before the counts' own pass: under Updating
-   Play Counts, its bar gives it a part of its own (itunesdb.c's
-   unsent_make()) */
+/* The import's pass for the plays and ratings offered to Finder and not yet
+   taken begins (going) or ends, before the counts' own pass: Updating Play
+   Counts' bar gives it a part of its own (itunesdb.c's unsent_make()). */
 void tagcache_counts_unsent(bool going);
 /* An entry of the database as Listening History's builder reads it, on the
    database's thread (history_build.c): the path, its hash and numbers for
-   every entry; its tags, "" for none, for those want() asks for */
+   every entry; its tags, "" for none, for those want() asks for. */
 struct tagcache_history_entry {
     uint64_t hash;              /* itunesdb_path_hash() of path */
     long length;                /* ms */
@@ -434,27 +445,27 @@ struct tagcache_history_entry {
     const char *path;
     const char *title, *artist, *album, *albumartist, *genre;
 };
-/* the buffer the strings are read into, the caller's */
+/* The buffer the strings are read into, the caller's. */
 #define TAGCACHE_HISTORY_BUFS (6 * TAGCACHE_BUFSZ)
-/* Every entry not deleted to want(), and to take() with its tags if want()
-   says so; on the database's thread only. False if the database couldn't
-   be read, or stop() said to stop: then not every entry was seen. */
+/* Gives every entry not deleted to want(), and to take() with its tags if
+   want() says so; on the database's thread only. False if the database
+   couldn't be read, or stop() said to stop: then not every entry was seen. */
 bool tagcache_history_pass(bool (*want)(struct tagcache_history_entry *e,
                                         void *data),
                            void (*take)(struct tagcache_history_entry *e,
                                         void *data),
                            void *data, char *bufs, bool (*stop)(void));
-/* the database's entries and commit id, from its file, on any thread; and
-   if strings isn't NULL, the bytes of the files of the strings a pass
-   gives, most that the pass may bring that is new */
+/* The database's entries and commit id, from its file, on any thread, as it
+   touches no state; and if strings isn't NULL, the bytes of the files of the
+   strings a pass gives, the most that the pass may bring that is new. */
 long tagcache_history_entries(int32_t *commitid, size_t *strings);
-/* of those entries, the ones not deleted, which a pass gives: from memory,
-   or entries itself without the database there or of another count */
+/* Of those entries, the ones not deleted, which a pass gives: from memory, or
+   entries itself without the database there or of another count. */
 long tagcache_history_live(long entries);
-/* Listening History's report made on the database's thread */
+/* Makes Listening History's report on the database's thread. */
 bool tagcache_history_request(void);
-/* As a commit for what's made from the database: for a pass above that was
-   cut short before it could say what it had changed */
+/* Counts as a commit for what's made from the database: for a pass above that
+   was cut short before it could say what it had changed. */
 void tagcache_raise_commitid(void);
 void tagcache_update_numeric(int idx_id, int tag, long data);
 /* The same for the track of an id3, by its tagcache_idx as it is when the
@@ -466,13 +477,13 @@ bool tagcache_update_track(struct mp3entry *id3, int tag, long data);
    id3s take their new numbers at the same moment, so a tagcache_idx read
    from one with no yield since is of the numbering now. */
 long tagcache_numbering(void);
-/* the changes to ratings, or to play counts and last plays, since boot: as
-   many as there were, for what goes by them to know it's out of date */
+/* The changes to ratings, or to play counts and last plays, since boot: as
+   many as there were, for what goes by them to know it's out of date. */
 long tagcache_runtime_generation(bool ratings);
 int tagcache_entry_count(void);
 /* At boot, after tagcache_init(): the playlist's slots, and the lists' rows
    and names' room, their settings', of entry_bytes a slot or a row (the
-   library's memory plan at tagcache_rooms_plan()) */
+   library's memory plan at tagcache_rooms_plan()). */
 int tagcache_playlist_room(int setting, size_t entry_bytes);
 void tagcache_lists_room(int setting, size_t entry_bytes, int *rows,
                          int *names_size);
@@ -481,18 +492,21 @@ struct library_rooms {
     int list_rows;
     int list_names; /* bytes */
 };
-/* The rooms for the library as it is, with no music playing nor its buffer
-   held: held, the bytes the rooms take now, which they give back */
+/* Plans the rooms for the library as it is, with no music playing nor its
+   buffer held: held is the bytes the rooms take now, which they give back. */
 void tagcache_rooms_plan(size_t held, struct library_rooms *plan);
-/* the bytes the rooms hold, as made after a plan, which is then done */
+/* The bytes the rooms hold, as made after a plan, which is then done. */
 void tagcache_rooms_made(size_t playlist, size_t lists);
-/* the database, its place in memory or the rooms' settings changed since
-   the rooms were planned, and no import runs */
+/* Whether the database, its place in memory or the rooms' settings changed
+   since the rooms were planned, and no import runs. */
 bool tagcache_rooms_due(void);
+/* Whether files are found in memory by their paths, all of them. */
 bool tagcache_finds_entries(void);
+/* Returns the entry of a file from memory by its path's hash, or -1, also
+   without the names in memory. */
 long tagcache_find_entry(const char *filename);
-/* tagcache_find_entry() of a path by its itunesdb_path_hash() alone, the
-   path not needed: an entry deleted none, as there */
+/* tagcache_find_entry() of a path by its itunesdb_path_hash() alone, the path
+   not needed: a deleted entry is none, as there. */
 long tagcache_entry_of_hash(uint64_t hash);
 /* A file's album, for an order of albums that an update of the database
    leaves as it was: a hash of the album's name and its album artist's, not
@@ -500,15 +514,15 @@ long tagcache_entry_of_hash(uint64_t hash);
    and then track, 16 bits. False for a file that isn't in the database in
    memory or has no album. */
 bool tagcache_album_key(const char *path, uint32_t *album, unsigned int *order);
-/* The same of an entry, for a file of them all made at Updating Library */
+/* The same of an entry, for a file of them all made at Updating Library. */
 struct album_key {
     uint32_t album;
     uint16_t order;
     uint16_t known;     /* 0: none, as false above */
 };
-/* those of n entries from first, as tagcache_album_key() answers for each
-   one's file: how many, fewer at the database's end, or -1 without the
-   files found in memory */
+/* Those of n entries from first, as tagcache_album_key() answers for each
+   one's file: returns how many, fewer at the database's end, or -1 without
+   the files found in memory. */
 int tagcache_album_keys(int first, struct album_key *keys, int n);
 /* All that those keys are made of, hashed: which entries are there, their
    albums' and album artists' places in the tags' files, discs and tracks.
@@ -521,7 +535,7 @@ bool tagcache_album_keys_inputs(uint32_t *inputs);
    From memory only. False for a file outside the database in memory, or a
    song without an artist. */
 bool tagcache_artist_key(const char *path, long idx_id, uint32_t *key);
-/* what smart playlists go by, of an entry */
+/* What smart playlists go by, of an entry. */
 struct tagcache_numbers {
     long length;      /* ms */
     long playcount;
@@ -530,11 +544,15 @@ struct tagcache_numbers {
     long lastplayed;  /* a serial number, or the time of the play */
     int kind;         /* 0 music, 1 podcast, 2 audiobook */
 };
-/* with each entry's file, or NULL for it without names, which is quicker */
+/* Each entry's file (NULL with !names, which is quicker) and what smart
+   playlists go by, read only: from memory when the database is there, with
+   the changes the queue holds. */
 bool tagcache_read_entries(void (*fn)(int idx_id, const char *filename,
                                       const struct tagcache_numbers *n,
                                       void *data),
                            void *data, bool names);
+/* An entry's numbers as they are now, the changes queued for it too: from
+   memory only, without waiting for any lock, as a skin asks each frame. */
 bool tagcache_get_numbers(int idx_id, struct tagcache_numbers *n);
 /* An entry's name of a string tag into buf, cut to size, as the lists show
    it: false for none, as for <Untagged>. And a numeric tag that isn't a
@@ -548,16 +566,16 @@ long tagcache_get_numeric_ram(int idx_id, int tag);
    the changes queued, from memory only: played without the database there */
 enum { EPISODE_PLAYED, EPISODE_NEW, EPISODE_STARTED };
 int tagcache_episode_state(int idx_id);
-/* the entry a search's match is of (tagcache_search_set_match()), -1 when
-   the search isn't through the database's memory */
+/* The entry a search's match is of (tagcache_search_set_match()), -1 when the
+   search isn't through the database's memory. */
 int tagcache_match_entry(const int32_t *tag_seek);
 /* The mark of a podcast or audiobook Finder synced, not played or played, in
    memory and in the flags (itunesdb_set_unplayed()): false for an entry
-   without one. path is the entry's file */
+   without one. path is the entry's file. */
 bool tagcache_set_unplayed(int idx_id, const char *path, bool unplayed);
-/* the changes to places, plays and marks since boot, and the songs deleted
+/* The changes to places, plays and marks since boot, and the songs deleted
    (tagcache_delete_track()), which the lists with the episodes' states go
-   by */
+   by. */
 long tagcache_states_generation(void);
 /* An entry's kind, 0 music, 1 podcast, 2 audiobook: iTunesDB's, or for a track
    it doesn't call one, a book by .m4b or the genre Audiobook(s), a podcast by
@@ -565,19 +583,18 @@ long tagcache_states_generation(void);
    Podcasts on its path. From memory: 0 without the database there, for no
    entry, and for a path it hasn't. */
 int tagcache_track_kind(int idx_id);
-/* whether the tracks' kinds are in memory: without them every kind reads 0.
+/* Whether the tracks' kinds are in memory: without them every kind reads 0.
    They are in the database's own memory: not while it loads, nor with Load
    to RAM off. */
 bool tagcache_kinds_known(void);
 /* Whether a name of a tag's file, by its place there, is of a song of music:
-   an artist, an album, a genre or a composer that Music lists. Marked for
-   every name as the database loads and as the kinds are made again, so a
-   list of names needs no pass over the tracks. tagcache_names_marked() says
-   whether a tag's names are; an unmarked one's all read true. With solo, of
-   a song of music that isn't part of a compilation, as Artists has them
-   while Music has Compilations: the album artists' and the songs' artists'
-   only, and those only if the room the database's memory has for marks
-   holds them too. */
+   an artist, an album, a genre or a composer that Music lists. Every name is
+   marked as the database loads and as the kinds are made again, so a list of
+   names needs no pass over the tracks. tagcache_names_marked() says whether a
+   tag's names are; an unmarked one's all read true. With solo, of a song of
+   music outside a compilation, as Artists lists them while Music has
+   Compilations: the album artists' and the songs' artists' only, and only if
+   the database's memory has room for those marks too. */
 bool tagcache_names_marked(int tag, bool solo);
 bool tagcache_name_has_music(int tag, int32_t seek, bool solo);
 /* The songs of music marked part of a compilation, each its own mark, as
@@ -594,22 +611,22 @@ uint32_t tagcache_compilation_songs_hash(void);
 void tagcache_compilation_albums_begin(void);
 void tagcache_compilation_album_song(int idx_id, bool merged);
 void tagcache_compilation_albums_done(void);
-/* the albums' marks are set for the kinds as they are, or there's none to
-   set: else the table of albums is to be made again, which sets them */
+/* Whether the albums' marks are set for the kinds as they are, or there's none
+   to set: else the table of albums is to be made again, which sets them. */
 bool tagcache_compilation_albums_ready(void);
-/* the hash of the marks Music goes by, which the lists of them are kept by,
-   0 for none */
+/* The hash of the marks Music goes by, which the lists of them are kept by, 0
+   for none. */
 uint32_t tagcache_compilations_hash(void);
-/* an entry is part of a compilation, as tag_virt_compilation has it, as
-   Music lists it: its album's mark; false without the kinds in memory */
+/* Whether an entry is part of a compilation, as tag_virt_compilation has it,
+   as Music lists it: its album's mark; false without the kinds in memory. */
 bool tagcache_track_compilation(int idx_id);
-/* and of a merged one, one album with the others of its name without an
-   album artist (tag_virt_compilation 2) */
+/* And of a merged one, one album with the others of its name without an album
+   artist (tag_virt_compilation 2). */
 bool tagcache_track_merged(int idx_id);
-/* and its own mark, as iTunesDB or its tags have it */
+/* And its own mark, as iTunesDB or its tags have it. */
 bool tagcache_song_compilation(int idx_id);
-/* and of a song of music so marked, its album artist given there, as
-   iTunesDB or its tags have it, rather than its artist's taken */
+/* And of a song of music so marked, its album artist given there, as iTunesDB
+   or its tags have it, rather than its artist's taken. */
 bool tagcache_song_albumartist(int idx_id);
 /* An entry is explicit, as iTunes marks a song (FLAG_EXPLICIT): iTunesDB's
    mark for one of Finder's songs, its tags' for another. From memory only;
@@ -617,14 +634,14 @@ bool tagcache_song_albumartist(int idx_id);
    its entry while it has one in memory, else by its file's tags */
 bool tagcache_track_explicit(int idx_id);
 bool tagcache_id3_explicit(const struct mp3entry *id3);
-/* a track's kind, or -1 when the kinds aren't in memory: for a plugin */
+/* A track's kind, or -1 when the kinds aren't in memory: for a plugin. */
 int tagcache_kind_if_known(int idx_id);
 int tagcache_path_kind(const char *path);
 /* Of the track playing: by its entry, or by its file while it has none, as
    after a track change until it is buffered */
 int tagcache_id3_kind(const struct mp3entry *id3);
-/* the kind is iTunesDB's: Finder's podcast or book, which has a mark there and
-   the Mac's bookmark; another is new until it has a play */
+/* Whether the kind is iTunesDB's: Finder's podcast or book, which has a mark
+   there and the Mac's bookmark; another is new until it has a play. */
 bool tagcache_track_marked(int idx_id);
 /* Where an entry was left, in ms, as it is now, a change queued for it too
    (tag_lastelapsed): 0 for none, and without the database in memory. As
@@ -649,11 +666,11 @@ bool tagcache_track_deletable(int idx_id);
    deleted, as one the FAT marks read-only. Not for a folder, nor anything in
    iPod_Control. Nothing allocated: also while music plays. UI thread. */
 bool tagcache_delete_track(int idx_id, char *path, size_t size);
-/* and its file is one the FAT marks read-only, as a Mac's Locked does; read
-   from its folder. UI thread */
+/* Whether its file is one the FAT marks read-only, as a Mac's Locked does;
+   read from its folder. UI thread. */
 bool tagcache_track_read_only(int idx_id);
-/* the entry is marked deleted in the database's memory, as by a Delete or a
-   check of the files: false without the database there */
+/* Whether the entry is marked deleted in the database's memory, as by a Delete
+   or a check of the files: false without the database there. */
 bool tagcache_entry_deleted(int idx_id);
 /* A track's rating and plays as the database has them now: one played again
    from the buffer, as by Previous, has those of when it was buffered, which
@@ -661,14 +678,19 @@ bool tagcache_entry_deleted(int idx_id);
    the database in memory. */
 long tagcache_track_rating(const struct mp3entry *id3);
 long tagcache_track_playcount(const struct mp3entry *id3);
-/* the tags of an entry in memory, as tagcache_sort_key() gives a number
-   or a sorted string's place (TAGCACHE_IS_NUMERIC(), TAGCACHE_IS_SORTED()):
-   NULL where it would give them otherwise */
+/* The tags of an entry in memory, as tagcache_sort_key() gives a number or a
+   sorted string's place (TAGCACHE_IS_NUMERIC(), TAGCACHE_IS_SORTED()), for a
+   comparison of many of them: NULL where it would give them otherwise, as
+   for a deleted entry or without the database in memory. */
 const int32_t *tagcache_sort_keys(int idx_id);
+/* What an entry sorts by for a tag, from memory: a number's value, or for a
+   string of a sorted file its place there, which follows the alphabet. 0
+   without the memory; -1 for a string of an entry deleted since, which names
+   nothing (tagcache_tag_string() refuses it) and sorts before every name. */
 long tagcache_sort_key(int idx_id, int tag);
-/* The letter Quick Scroll shows for a name of a tag, by its place in the
-   tag's file as tagcache_sort_key() has it, from what the commit sorted it
-   by (sortkey_initial()): 0 if it isn't known */
+/* The letter Quick Scroll shows for a name of a tag, by its place in the tag's
+   file as tagcache_sort_key() has it, from what the commit sorted it by
+   (sortkey_initial()): 0 if it isn't known. */
 ucschar_t tagcache_initial(int tag, long seek);
 
 /* Sort fields, the names that names sort by as Music has them: Sort Artist
@@ -689,9 +711,9 @@ struct tagcache_sort_header {
     uint32_t db_mtime;
 };
 /* Then each pair: the tag, the sizes of the name and of its Sort field with
-   their ends, two bytes each, little-endian, then the two strings */
+   their ends, two bytes each, little-endian, then the two strings. */
 #define TAGCACHE_SORT_PAIR_HEAD 5
-/* the pair's head into head: false for a pair too long to keep */
+/* Puts the pair's head into head: false for a pair too long to keep. */
 static inline bool tagcache_sort_pair_head(unsigned char *head, int tag,
                                            size_t name_size, size_t value_size)
 {
@@ -719,7 +741,13 @@ void tagcache_screensync_enable(bool state);
 
 #ifdef HAVE_TC_RAMCACHE
 bool tagcache_is_in_ram(void);
+/* The database is to be in memory shortly: its room was made at the start,
+   and the load waits only for its thread to be idle a second. False during an
+   import, which holds it back throughout; before the thread's start, true
+   whenever Load to RAM is on. */
 bool tagcache_ram_pending(void);
+/* Loads it now rather than once its thread has been idle a second, as the
+   boot logo waits for it; nothing once loaded or after its first look. */
 void tagcache_ram_load_now(void);
 /* The path of an entry's file into buf, from the database's memory alone,
    if the database is still of commitid (tagcache_get_commitid()) and the
@@ -759,21 +787,21 @@ void tagcache_init(void) INIT_ATTR;
 bool tagcache_is_initialized(void);
 bool tagcache_is_fully_initialized(void);
 bool tagcache_is_usable(void);
-/* the last commit was put off for want of memory, which a reboot doesn't
-   give */
+/* The last commit was put off for want of memory, which a reboot doesn't
+   give. */
 bool tagcache_commit_no_memory(void);
-/* once, after an update whose new songs were left out of the library for
-   want of memory, the rest of it imported */
+/* Once, after an update whose new songs were left out of the library for want
+   of memory, the rest of it was imported. */
 bool tagcache_take_no_memory_note(void);
 void tagcache_start_scan(void);
 void tagcache_stop_scan(void);
 bool tagcache_update(void);
 bool tagcache_rebuild(void);
 int tagcache_get_max_commit_step(void);
-/* the number of commits so far, which a change of the files makes one more */
+/* The number of commits so far, which a change of the files makes one more. */
 int tagcache_get_commitid(void);
-/* the commit id of the database as the boot found it, before any commit of
-   the boot: 0 for none */
+/* The commit id of the database as the boot found it, before any commit of the
+   boot: 0 for none. */
 int tagcache_boot_commitid(void);
 #ifdef HAVE_TC_RAMCACHE
 /* The entries in memory as a pass over them reads them: which there are,
@@ -783,19 +811,20 @@ int tagcache_boot_commitid(void);
    them is kept for the number it began and ended with. 0, for nothing kept,
    while the database isn't ready in memory or is being committed. */
 unsigned long tagcache_entries_generation(void);
-/* f with the index and the tags of every track of the database in memory,
-   in its order: seeks as searches give them, the values of numeric tags;
-   false when the database isn't in memory. f mustn't yield. */
+/* Calls f with the index and the tags of every track of the database in
+   memory, in its order: seeks as searches give them, the values of numeric
+   tags; false when the database isn't in memory. f mustn't yield. */
 bool tagcache_for_each_track(void (*f)(int idx_id, const int32_t *tag_seek,
                                        void *data),
                              void *data);
-/* the same, the other threads let run as it goes, with commits held off
-   (tagcache_hold()); f mustn't yield either */
+/* The same, letting other threads run every 2048 entries, with commits held
+   off (tagcache_hold()) and the memory held still. f mustn't yield either,
+   and no other thread may read what it writes until the pass is over. */
 bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
                                                 const int32_t *tag_seek,
                                                 void *data),
                                       void *data);
-/* f the same way from the index on the disk, whether the database is in
+/* Calls f the same way from the index on the disk, whether the database is in
    memory or not, with commits held off: the same seeks as the walks above
    give, the database in memory keeping the index's (load_tagcache() checks
    them). f may yield and read the database. False when it isn't ready or a
@@ -805,15 +834,15 @@ bool tagcache_for_each_track_on_disk(void (*f)(int idx_id,
                                                void *data),
                                      void *data);
 /* The text of a tag's name by its seek, as a search or the seeks above give
-   it, of the database in memory as it is now: false without it, for
-   UNTAGGED, which is no name, or for a seek outside the tag's strings, as
-   a damaged file's could be */
+   it, of the database in memory as it is now: false without it, for UNTAGGED,
+   which is no name, or for a seek outside the tag's strings, as a damaged
+   file's could be. */
 bool tagcache_tag_string(int tag, int32_t seek, char *buf, size_t size);
-/* A 64-bit hash of a tag's file as the database has it in memory, its
-   header and every entry: what's kept on disk by the seeks of its names
+/* A 64-bit hash of a tag's file as the database has it in memory, its header
+   and every entry: what's kept on disk by the seeks of its names
    (album_years.c) knows by it that they still name the same. 0 without the
-   database in memory, or for a tag of numbers or of the files' names.
-   Without a yield. */
+   database in memory, or for a tag of numbers or of the files' names. Without
+   a yield. */
 uint64_t tagcache_tag_file_hash(int tag);
 #endif
 #endif
