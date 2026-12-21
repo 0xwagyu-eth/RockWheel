@@ -44,9 +44,9 @@ struct decoded_frame {
 };
 
 static struct {
+    NeAACDecHandle decoder;
     /* the window of input: the frame, with where its chunk starts in the file
        if it starts one */
-    NeAACDecHandle decoder;
     unsigned char *buffer;
     size_t size;
     int count;

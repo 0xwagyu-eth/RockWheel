@@ -122,9 +122,7 @@ static mad_fixed_t decoded_pcm[DECODE_QUEUE][2][1152] MEM_ALIGN_ATTR;
 #ifndef DECODE_THREAD
 #elif CONFIG_CPU == PP5020
 /* The PP5020 has 48 KB of IRAM for a codec, not the PP5022's 80: the frame
-   the DSP works on goes to DRAM, as only the CPU reaches it. stream_buffer,
-   which only MP3 in ASF fills, could go instead, with the COP reading it
-   uncached: which costs less is to be measured */
+   the DSP works on goes to DRAM, as only the CPU reaches it */
 static mad_fixed_t dsp_pcm[2][1152] MEM_ALIGN_ATTR;
 #else
 static mad_fixed_t dsp_pcm[2][1152] IBSS_ATTR MEM_ALIGN_ATTR;
@@ -419,8 +417,8 @@ static void decode_thread(void)
                 job.head++;
                 ci->semaphore_release(&job.ready);
             }
-            /* a frame at a time, as Cover Flow draws half of each of its own
-               here */
+            /* a yield each frame: Cover Flow draws half of each of its own
+               frames on this core */
             ci->yield();
         }
 

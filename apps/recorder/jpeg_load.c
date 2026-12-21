@@ -1932,11 +1932,10 @@ static struct img_part *store_row_jpeg(void *jpeg_args)
     unsigned int b_width = width * JPEG_PIX_SZ;
     int height = BIT_N(mcu_vscale);
     int x;
-    /* The data ended a row or more ago, as a damaged or hostile file's does,
-       which may claim 32767 x 32767 pixels in a few bytes: the rest of the
-       picture is grey, as blocks of no coefficients decode, with nothing more
-       read or decoded, so that its time follows its data. A whole file is
-       read at most a few bytes past its end, in its last row. */
+    /* The data ended a row or more ago, as a damaged or hostile file's does:
+       the rest of the picture is grey, as blocks of no coefficients decode,
+       with nothing more read or decoded, so that its time follows its data. A
+       whole file is read at most a few bytes past its end, in its last row. */
     if (!p_jpeg->mcu_row && UNLIKELY(p_jpeg->past_end > JPEG_PAST_END_SLACK))
     {
         p_jpeg->out_ptr = (unsigned char *)p_jpeg->img_buf;
@@ -2294,13 +2293,11 @@ int clip_jpeg_fd(int fd, int flags,
     }
 
     /* Each block's coded data is at least a DC code and an AC one (its EOB
-       if nothing else), Huffman codes of a bit or more: 2 bits. A damaged or
-       hostile file whose data can't hold half of that for its blocks, as one
-       claiming 27848 x 8392 pixels in a kilobyte, is refused before any row
-       of it is made: its decode and scaling would walk every row it claims.
-       Half: a whole file cut short keeps showing what it holds (grey below)
-       while at least half of its data is there, even one coded in those 2
-       bits a block. */
+       if nothing else), Huffman codes of a bit or more: 2 bits. A file whose
+       data can't hold half of that for its blocks is refused before any row
+       of it is made, as its decode and scaling would walk every row it
+       claims; at half, a whole file cut short still shows what it holds
+       while at least half of its data is there. */
     if ((uint64_t)jpeg_data_left(p_jpeg) * 8 < jpeg_coded_blocks(p_jpeg))
     {
         JDEBUGF("data too short for %dx%d\n", p_jpeg->x_size, p_jpeg->y_size);

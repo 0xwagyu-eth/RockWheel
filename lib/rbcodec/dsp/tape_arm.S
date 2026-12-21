@@ -19,10 +19,8 @@
  ****************************************************************************/
 
 /* Tape's passes for ARM (tape.c), each the same to the bit as its C there:
- * the same sums of the same products, the same shifts and clamps. Cycles
- * are the ARM7TDMI's with every access a cache hit, as the iPod Video's
- * figures for J81's C have them (J81TM): that took 530 a stereo frame for a
- * tape. */
+ * the same sums of the same products, the same shifts and clamps. Cycles are
+ * the ARM7TDMI's with every access a cache hit. */
 
 #include "rbcodecconfig.h"
 
@@ -37,12 +35,11 @@
  *
  * The head bump's high-pass, as tape_biquad() makes it: b1 = -2*b0 and
  * b2 = b0 exactly. Its sum b0*x[i] + b1*x[i - 1] + b2*x[i - 2] is then
- * b0*(x[i] - 2*x[i - 1] + x[i - 2]), the same 64 bits on one multiply,
- * when the inner sum fits a word; when it doesn't, a sample takes the
- * five multiplies. The rest is
- * filter_process()'s for a shift of 4 (dsp_arm.S): the output the sum
- * shifted down by 28, the bits below it kept in frac and added on. 35
- * cycles a sample rather than 45.
+ * b0*(x[i] - 2*x[i - 1] + x[i - 2]), the same 64 bits on one multiply, when
+ * the inner sum fits a word; when it doesn't, a sample takes the five
+ * multiplies. The rest is filter_process()'s for a shift of 4 (dsp_arm.S):
+ * the output the sum shifted down by 28, the bits below it kept in frac and
+ * added on. 35 cycles a sample rather than 45.
  *
  * In the sample loop: r0 = buf[ch], r1 = samples left, r2-r4 = b0, a1, a2,
  * r5-r8 = the history's registers, r9 = frac, r10-r11 = the sum, r12 = the

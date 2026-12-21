@@ -103,7 +103,6 @@ const struct button_mapping pf_context_album_scroll[] =
     || (CONFIG_KEYPAD == FIIO_M3K_PAD)
     {PF_ALBUM_PREV,     BUTTON_LEFT,                BUTTON_NONE},
 #if defined(ITUNESDB_HAVE_ART) && CONFIG_KEYPAD != FIIO_M3K_PAD
-    /* held, to the first album or the last */
     {PF_ALBUM_FIRST,    BUTTON_LEFT|BUTTON_REPEAT,  BUTTON_NONE},
 #else
     {PF_ALBUM_PREV,     BUTTON_LEFT|BUTTON_REPEAT,  BUTTON_NONE},
@@ -170,16 +169,14 @@ const struct button_mapping pf_context_buttons[] =
     {PF_MENU,         BUTTON_MENU|BUTTON_REPEAT,  BUTTON_MENU},
     {PF_QUIT,         BUTTON_MENU|BUTTON_REL,     BUTTON_MENU},
 #ifdef ITUNESDB_HAVE_ART
-    /* holding Select opens the menu that Music's lists have so, Add to
-       On-The-Go first, for the album or, on its songs, the song. Select with
-       Menu, which restarts an iPod that hangs, and Select with Play sort the
-       albums otherwise, for good: they do nothing. */
     {PF_CONTEXT,      BUTTON_SELECT|BUTTON_REPEAT, BUTTON_SELECT},
+    /* Select with Menu, the iPod's reset, and Select with Play do nothing
+       here: without ITUNESDB_HAVE_ART they change the albums' sort for good. */
     {ACTION_NONE,     BUTTON_SELECT|BUTTON_MENU,  BUTTON_NONE},
     {ACTION_NONE,     BUTTON_SELECT|BUTTON_PLAY,  BUTTON_NONE},
 #ifdef BUTTON_RC_PLAY
-    /* a remote's Play only plays and pauses, as in the lists (tree.c); its
-       other buttons go on to the lists' map */
+    /* A remote's Play only plays and pauses, as in tree.c; its other buttons
+       fall through to the lists' map. */
     {PF_REMOTE_PLAY,  BUTTON_RC_PLAY|BUTTON_REL,  BUTTON_RC_PLAY},
 #endif
 #else
@@ -276,8 +273,8 @@ typedef fb_data pix_t;
 #define REFLECT_HEIGHT (LCD_HEIGHT - REFLECT_TOP)
 #define DISPLAY_HEIGHT REFLECT_TOP
 #ifdef ITUNESDB_HAVE_ART
-/* The middle cover as large as the slides the core makes, its top this far down:
-   a stock iPod's, with the room of the status bar it has given to it */
+/* The middle cover is the core's slide size; its top is a stock iPod's, below
+   the status bar. */
 #define DISPLAY_WIDTH ITUNESDB_SLIDE_SIZE
 #define COVER_FLOW_TOP (LCD_HEIGHT * 11 / 120)
 #define DISPLAY_OFFS (DISPLAY_WIDTH - LCD_HEIGHT / 2 + COVER_FLOW_TOP)
@@ -289,8 +286,8 @@ typedef fb_data pix_t;
 #define REFLECT_SC ((0x10000U * 3 + (REFLECT_HEIGHT * 5 - 1)) / \
     (REFLECT_HEIGHT * 5))
 #ifdef ITUNESDB_HAVE_ART
-/* further away, as a stock iPod's: the far edges of the covers aside are less
-   smaller than their near ones */
+/* Farther than upstream's, as on a stock iPod, so that the side covers' far
+   edges shrink less. */
 #define CAM_DIST (LCD_HEIGHT * 5 / 3)
 #else
 #define CAM_DIST MAX(MIN(LCD_HEIGHT,LCD_WIDTH),120)
@@ -298,8 +295,8 @@ typedef fb_data pix_t;
 #define CAM_DIST_R (CAM_DIST << PFREAL_SHIFT)
 #define DISPLAY_LEFT_R (PFREAL_HALF - LCD_WIDTH * PFREAL_HALF)
 #ifdef ITUNESDB_HAVE_ART
-/* The slides' size before they were made at the stock centre's (itunesdb.h):
-   an album's opening and its card are set out in it, to look as they did */
+/* An album's opening and its card are laid out at the slide size from before
+   the stock centre's (itunesdb.h), not at DISPLAY_WIDTH. */
 #define OPEN_WIDTH MIN(MAX(LCD_HEIGHT * 17 / 30, LCD_WIDTH * 2 / 5), \
                        LCD_HEIGHT * 2 / 3)
 #define MAXSLIDE_LEFT_R (PFREAL_HALF - OPEN_WIDTH * PFREAL_HALF)
@@ -318,16 +315,14 @@ typedef fb_data pix_t;
 #define EV_EXIT 9999
 #define EV_WAKEUP 1337
 
-/* named anew when its picture changes, as it's made again only if missing */
-/* 2: of the size of the larger covers; 3: of the slides at the stock
-   centre's size (itunesdb.h) */
+/* Rename it when its picture changes: it is made again only when missing. */
 #define EMPTY_SLIDE_NOTE CACHE_PREFIX "/emptynote3.pfraw"
-/* Dieter's: the grille in the pane's floor, by look */
+/* Dieter's empty slide: the grille in the pane's floor */
 #define EMPTY_SLIDE_GRILLE CACHE_PREFIX "/emptygrille2.pfraw"
 #define EMPTY_SLIDE_GRILLE_DARK CACHE_PREFIX "/emptygrille2d.pfraw"
 #define EMPTY_SLIDE ((char *)empty_slide_files()[0]) /* the pfraw calls take a char * */
-/* an album whose picture isn't shown: the note's slide with a "?" in its
-   place (Why No Cover) */
+/* The slide of an album whose picture's format isn't shown: the note with a
+   "?" in its place (Why No Cover). */
 #define UNSHOWN_SLIDE CACHE_PREFIX "/unshown2.pfraw"
 #define UNSHOWN_SLIDE_BMP PLUGIN_DEMOS_DIR "/pictureflow_unshownslide.bmp"
 #define EMPTY_SLIDE_BMP (empty_slide_files()[1])
@@ -343,15 +338,14 @@ typedef fb_data pix_t;
 #define ERROR_NO_ARTISTS    -3
 #define ERROR_USER_ABORT    -4
 
-/* current version for cover cache: 5, of Cover Flow's larger covers */
+/* current version for cover cache */
 #define CACHE_VERSION 5
 #define CONFIG_VERSION 1
 
 #ifdef ITUNESDB_HAVE_ART
-/* There's no menu for these here, and an old config file mustn't keep
-   another look: the card's zoom, and the covers loaded beside the middle one
-   (view_slides_loaded()). The spacing and the margin, of RockWheel's own
-   motion, are as pictureflow.cfg had them with it. */
+/* Fixed rather than read from pictureflow.cfg, so that an old config file
+   can't keep another look. The zoom is the card's; SLIDES are those loaded
+   beside the middle cover (view_slides_loaded()). */
 #define COVER_FLOW_SPACING 27
 #define COVER_FLOW_MARGIN  -18
 #define COVER_FLOW_ZOOM    100
@@ -385,8 +379,8 @@ struct pf_config_t
      bool show_fps;
 
      bool update_albumart;
-     /* left for Now Playing from an album's tracks, which Menu there opens
-        again (ITUNESDB_COVER_FLOW_BACK) */
+     /* Set on leaving for Now Playing from an album's tracks, which Menu there
+        opens again (ITUNESDB_COVER_FLOW_BACK). */
      bool back_to_tracks;
 };
 
@@ -396,9 +390,8 @@ struct pf_config_t
 struct pf_index_t {
     uint32_t            header; /*INDEX_HDR*/
     int32_t             commitid; /* of the database the index was made of */
-    /* and its tracks and the size of its albums' file: a new database
-       counts its commits from the start again, and its number can be one an
-       older library's index has */
+    /* entries and albums_size identify it too: a new database restarts its
+       commit count, so an older library's index can have the same commitid */
     int32_t             entries;
     int32_t             albums_size;
     uint16_t            artist_ct;
@@ -458,11 +451,10 @@ struct slide_data {
     PFreal cx;
     PFreal cy;
     PFreal distance;
-    /* a cover posed, as the stock motion's are, is depth away from the
-       plane of the screen, and distance further, as seen by a stock iPod's
-       eye if near_eye (STOCK_FOCAL away), else by RockWheel's (CAM_DIST);
-       one not posed, the card an album opens with, is placed by distance
-       and angle */
+    /* A posed cover (the stock motion's) lies depth behind the screen's plane
+       and distance further, seen from STOCK_FOCAL if near_eye, else from
+       CAM_DIST; one not posed, the opening card, is placed by distance and
+       angle. */
     bool posed;
     bool near_eye;
     PFreal depth;
@@ -539,7 +531,7 @@ struct pf_scroll_line_info {
 
 struct pf_scroll_line {
     int width;          /* width of the string */
-    int room;           /* of the place it's in */
+    int room;           /* width of its place */
     int offset;         /* x coordinate of the string */
     int step;           /* 0 if scroll is disabled. otherwise, pixels to move */
     long start_tick;    /* tick when to start scrolling */
@@ -627,9 +619,8 @@ static struct configdata config[] =
 
 #define CONFIG_NUM_ITEMS (sizeof(config) / sizeof(struct configdata))
 
-/* What the config file holds, as last read or written: written again as
-   Cover Flow quits only if something of it changed, where at every quit its
-   rewrite took 15 to 48 ms on the iPod */
+/* The config file's contents as last read or written: Cover Flow rewrites
+   the file at quit only when they changed. */
 static struct {
     bool known;
     struct pf_config_t cfg;
@@ -672,29 +663,25 @@ static uint8_t reflect_table[REFLECT_HEIGHT];
 static struct slide_data center_slide;
 
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-/* Every theme's Cover Flow, on the 320x240 screen and on the iPod photo's:
-   a stock iPod Classic's, as AstraPod read it
-   from Apple's code. A cover is a square STOCK_SIDE units wide, the eye
+/* Every theme's Cover Flow, on the 320x240 screen and the iPod photo's, has
+   a stock iPod Classic's motion and geometry, as AstraPod read them from
+   Apple's code. A cover is a square STOCK_SIDE units wide; the eye is
    STOCK_EYE units in front of the plane z = 0, and a point (x, y, z) shows
-   x * STOCK_FOCAL / (STOCK_EYE - z) px from the middle of the screen. The
-   middle cover rests at z 72.5 facing the eye, 128 px wide (88 on the iPod
-   photo, STOCK_FOCAL being half the screen's width); the others stand
-   beside it as walls edge on to it, the nearest at x 55, then 15 further
-   each, at z 40; all of them 9 units above the middle of the screen, their
-   reflections half as tall under them. A scroll starts every cover from
-   where it is to its new place at once, the whole way in 1 s eased out
-   (E(t) = 1 - (1 - t)^5, turning as it goes): another on the way starts
-   them all again from where they are then. Only those within STOCK_BAND
-   units of the middle are drawn; one coming into it starts from a wall 15
-   units beyond its neighbour's start. RockWheel's open and close an album,
-   as from the middle one at rest. */
+   x * STOCK_FOCAL / (STOCK_EYE - z) px from the screen's middle. The middle
+   cover rests at STOCK_MIDDLE_Z facing the eye; the others stand edge-on to
+   it at STOCK_WALL_Z, from STOCK_WALL_X out, STOCK_WALL_GAP apart. A scroll
+   eases every cover from where it is to its new place in STOCK_EASE_US with
+   E(t) = 1 - (1 - t)^5; a new scroll restarts them from where they are. Only
+   covers within STOCK_BAND units of the middle are drawn; one entering the
+   band starts from a wall STOCK_WALL_GAP beyond its neighbour's start. The
+   opening and closing of an album are RockWheel's. */
 #define PF_STOCK
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
 #define PF_STOCK_BAR /* the skin's title bar, drawn by the core */
-/* and Classic (5G)'s and Classic (7G)'s, the core's art of it */
+/* Classic (5G) and Classic (7G) also have the core's art of the bar. */
 #define PF_STOCK_BAR_ART
 #elif defined(USB_IPOD_IDENTITY) && defined(UI_220X176)
-/* the iPod photo's: every theme's skin's bar */
+/* On the iPod photo every theme has its skin's bar. */
 #define PF_STOCK_BAR
 #endif
 #define STOCK_EYE       160
@@ -709,26 +696,27 @@ static struct slide_data center_slide;
 #define STOCK_BAND      100
 #define STOCK_EASE_US   1000000
 #define STOCK_ONE       65536   /* the ease's whole way */
-/* clicks of the wheel a cover, those short of it kept either way */
+/* wheel clicks per cover; a remainder is kept for either direction */
 #define STOCK_WHEEL_DIV 4
-/* in the band at most: 14, as they are 15 units apart at least */
+/* the band holds 14 covers at most, as they are 15 units apart at least */
 #define STOCK_LIVE      16
 /* the walls on each side at rest */
 #define STOCK_REST_WALLS ((STOCK_BAND - STOCK_WALL_X - 1) / STOCK_WALL_GAP + 1)
-/* a slide, DISPLAY_WIDTH px, is a cover's STOCK_SIDE units: its middle
-   from the screen's and its depth for an eye this many px away */
+/* A slide's DISPLAY_WIDTH px are a cover's STOCK_SIDE units: STOCK_CX gives
+   its middle's offset, STOCK_DEPTH its depth for an eye this many px away. */
 #define STOCK_CX(x)     ((x) * DISPLAY_WIDTH / STOCK_SIDE)
 #define STOCK_DEPTH(eye, z) \
     ((eye) * (DISPLAY_WIDTH * (STOCK_EYE * PFREAL_ONE - (z)) / STOCK_SIDE \
               - STOCK_FOCAL * PFREAL_ONE) / STOCK_FOCAL)
-/* the horizon, the screen's middle, in its rows from its top */
+/* the horizon (the screen's middle) in a slide's rows from its top */
 #define STOCK_HORIZON(sh) ((sh) * (STOCK_HALF - STOCK_Y) * PFREAL_ONE / STOCK_SIDE)
-/* its reflection's rows, half its height: at a half at its top, to none */
+/* the reflection's rows: half the slide's height, from half strength to none */
 #define STOCK_REFLECT   MIN(DISPLAY_WIDTH / 2, REFLECT_HEIGHT)
-/* the cover's names, their caps' feet on a stock 2.0.5's rows */
+/* the baselines of the cover's two names, on a stock 2.0.5's rows */
 #define STOCK_CAPTION_FOOT  (LCD_HEIGHT * 203 / 240)
 #define STOCK_CAPTION_FOOT2 (LCD_HEIGHT * 221 / 240)
-/* the album's card and the bar over it as a stock 2.0.5's (panel_places()) */
+/* The album's card and its bar are laid out as a stock 2.0.5's
+   (panel_places()). */
 static bool stock_card;
 static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 #else
@@ -736,22 +724,19 @@ static uint8_t stock_reflect_table[REFLECT_HEIGHT];
 #error "Cover Flow is a stock iPod's: RGB565 covers on a colour screen"
 #endif
 #ifdef PF_STOCK_BAR
-/* In a theme without the bar's art, Classic (5G)'s and Classic (7G)'s
-   (classic5g_title_bar()), and in every theme on the iPod photo, which has
-   no art, the theme's own bar, as its skin draws it (sb_skin_title_bar()):
-   its rows, 0 for the art's or for none; and as last drawn, in Cover Flow's
-   own buffer (init()), with what it showed then */
+/* The skin's own title bar (sb_skin_title_bar()), drawn in themes without the
+   bar's art (classic5g_title_bar()) and in every theme on the iPod photo: its
+   rows, 0 for the art or for no bar, and its last drawing in Cover Flow's
+   buffer (init()) with the state it showed. */
 #define SKIN_BAR_MAX_ROWS 32
 static int skin_bar_rows;
 static pix_t *skin_bar;
 static int skin_bar_drawn = -1;
-/* the bar perhaps in colours changed meanwhile, as the Control Center
-   closes (ACTION_REDRAW): drawn again as it is next drawn in the screen's
-   framebuffer, the last drawn shown till then */
+/* The colours may have changed (ACTION_REDRAW, as the Control Center closes):
+   the bar is drawn again at its next drawing into the framebuffer. */
 static bool skin_bar_stale;
-/* what the title bar shows: the battery, the charger, the music; and in a
-   skin's bar the battery's percent too, Hold, Night Mode and the clock's
-   minute */
+/* The title bar's state: battery, charger and music, and in a skin's bar also
+   the battery's percent, Hold, Night Mode and the clock's minute. */
 static int stock_bar_state(void)
 {
 #ifdef PF_STOCK_BAR_ART
@@ -760,9 +745,8 @@ static int stock_bar_state(void)
         return state;
     state = (state & 0xf) | ((rb->battery_level() + 1) & 0x7f) << 4;
 #else
-    /* the iPod photo's, in classic5g_title_bar_state()'s bits: the music
-       playing or paused (it has no radio), the charger's charging or
-       charged */
+    /* the iPod photo's, in classic5g_title_bar_state()'s bits; it has no
+       radio */
     const int audio = rb->audio_status();
     int state = !(audio & AUDIO_STATUS_PLAY) ? 0
                 : (audio & AUDIO_STATUS_PAUSE) ? 2 : 1;
@@ -784,7 +768,7 @@ static int stock_bar_state(void)
 #endif
     return state;
 }
-/* and as it showed in the last frame */
+/* the state shown in the last frame */
 static int stock_bar_shown = -1;
 static bool stock_bar_changed(void)
 {
@@ -800,16 +784,15 @@ static int target;
 #ifdef HAVE_WHEEL_POSITION
 static bool wheel_timer_set;
 static bool wheel_events = true; /* the driver's, off over the covers */
-static bool wheel_waking; /* the touch that lit the dark screen goes on */
+static bool wheel_waking; /* the touch that woke the dark screen is still on */
 static void wheel_start(void);
 static void wheel_clicks_taken(void);
 #else
 static inline void wheel_start(void) {}
 static inline void wheel_clicks_taken(void) {}
 #endif
-/* The animations go by the time and not by the frames drawn, so that the covers
-   are as quick with music playing as without: in frames of 1/25 s, ANIM_ONE to
-   a frame */
+/* Animations advance by time, not by frames drawn, so that the covers move as
+   fast with music playing: in frames of 1/25 s, ANIM_ONE to a frame. */
 #define ANIM_FRAME_US       (1000000 / 25)
 #define ANIM_ONE            256
 #define ANIM_MOST           (3 * ANIM_ONE) /* after a stall, no more than that at once */
@@ -832,13 +815,11 @@ static struct pf_slide_cache pf_sldcache;
 unsigned long thread_stack[THREAD_STACK_SIZE / sizeof(long)];
 /* queue (as array) for scheduling load_surface */
 
-/* The slides covers share, the empty one (the note's) and the unshown one,
-   read on the slide thread with buf_ctx, between the covers' loads: before
-   the first cover, as the covers not loaded yet show the empty one, unless
-   the tracks open at once (frames_held()); then as a cover without one of
-   its own wants it, or once that's over. Read as Cover Flow started, the
-   two took 80 ms of its opening. -1 until read; the empty one 0 if it can't
-   be, drawn as nothing then. */
+/* The shared slides, the empty one (the note's) and the unshown one, are read
+   on the slide thread with buf_ctx, between covers' loads: before the first
+   cover, unless the tracks open at once (frames_held()), else when a cover
+   without its own needs one. -1 until read; the empty one is 0 if it can't
+   be read, and draws nothing then. */
 static int empty_slide_hid = -1;
 static int unshown_slide_hid = -1; /* -1 without it: the note's then */
 static bool empty_slide_tried, unshown_slide_tried;
@@ -861,7 +842,8 @@ void reset_track_list(void);
 
 static bool thread_is_running;
 static bool wants_to_quit;
-/* the slides the thread has loaded: still covers are drawn again only for one */
+/* counts the slides the thread has loaded: at rest, the covers are drawn
+   again only when it changes */
 static volatile unsigned slides_arrived;
 
 /*
@@ -870,20 +852,19 @@ static volatile unsigned slides_arrived;
     performing buffer-shifting operations.
 */
 static struct mutex buf_ctx_mutex;
-/* The main thread has buf_ctx from create_track_index() or Select until the
-   album's closing ends, so that no slide loads while it turns, or until the
-   tracks made ahead are done (prepare_ahead()); leaving must let it go or the
-   slide thread never ends. Only that says so here: unlocking hands the mutex
-   over at once to a thread of higher priority, so a flag of all holders was
-   cleared after the next holder had set it. The tracks' room, borrowed below
-   the slides', stays theirs without it (tracks_unlock()). */
+/* The main thread holds buf_ctx from create_track_index() or Select until the
+   album's closing ends, or until the tracks made ahead are done
+   (prepare_ahead()), so that no slide loads meanwhile. Leaving must release
+   it, or the slide thread never ends. This flag is the main thread's alone:
+   unlocking hands the mutex at once to a higher-priority thread, so a flag
+   shared by all holders got cleared after the next holder had set it. */
 static bool buf_ctx_locked;
 /* the slide thread has slides to load, from its wakeup until a load finds none */
 static volatile bool thread_loading;
 
 static int cover_animation_keyframe;
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-/* the panel's places, inside its edge, as panel_places() sets them */
+/* the panel's layout inside its edge, set by panel_places() */
 static struct {
     int x, y, w, h;
     int head, rule;     /* the album's and artist's rows, a rule's under them */
@@ -891,13 +872,11 @@ static struct {
     int pad;            /* the text's from its sides */
     int frame_dist, frame_offs; /* the card's CARD_FRAME_DIST and _OFFS */
 } panel;
-/* The panel with its edge as a picture that turns as a cover does, column after
-   column: the other side of the cover as it opens, which becomes the panel, as
-   on a stock iPod. Square, as it's turned where it's drawn. Turned to its edge,
-   the cover goes on turning as the card, which grows into the panel: at the
-   cover's pace, from where the cover was, as tall as its edge there. Its depth
-   to start with, and its rows below the horizon, for the other themes' card
-   (PANEL_*); a larger one's as far back as it is larger (panel_places()). */
+/* The card is the panel with its edge as a square picture, the cover's back:
+   edge-on, the turning cover becomes the card, which grows into the panel at
+   the cover's pace, as on a stock iPod. CARD_FRAME_DIST and _OFFS are the
+   card's starting depth and rows below the horizon for the PANEL_* themes; a
+   larger card starts as much farther back (panel_places()). */
 #define CARD_FRAME_COUNT    11
 #define CARD_FRAME_DIST     158
 #define CARD_FRAME_OFFS     52
@@ -907,7 +886,7 @@ static struct {
 #define CARD_SQUARE         (CARD_W == CARD_H)
 static struct dim *card;            /* NULL without room for it */
 static bool card_drawn;             /* of the album and tracks as they are now */
-static int card_album;              /* which */
+static int card_album;              /* the album it shows */
 static struct slide_data card_slide;
 #else
 #define CARD_FRAME_COUNT    0
@@ -915,19 +894,19 @@ static struct slide_data card_slide;
 static int card_frame; /* 0 while the cover shows, else how far the card has come */
 static int card_offs(void);
 static int extra_fade;
-/* Light behind the covers with the light theme, as on a stock iPod, which their
-   reflections and the far ones fade into; dark with the dark theme */
+/* The background is light with a light theme, as on a stock iPod, and dark
+   with a dark one; the reflections and the far covers fade into it. */
 static bool pf_light;
 static pix_t pf_back;
 #ifdef ITUNESDB_HAVE_ART
-/* Each album's slide as found once, so that a load is only a read: else the
-   slide's number in the art index */
+/* Each album's slide, found once so that a load is only a read: a SLIDE_*
+   value or the slide's number in the art index. */
 static int32_t *album_slides;
 #define SLIDE_UNKNOWN   0   /* not looked for yet */
 #define SLIDE_NONE      (-1) /* no cover */
 #define SLIDE_UNSHOWN   (-3) /* none, its picture in a format not shown */
-#define SLIDE_UNREAD    (-2) /* a cover without a slide that reads: made of the
-                                cover each time, found again for it */
+#define SLIDE_UNREAD    (-2) /* its slide doesn't read: made from the cover
+                                each time, and looked up again */
 #endif
 
 static struct pf_scroll_line_info scroll_line_info;
@@ -996,8 +975,9 @@ static void tracks_lock(void)
     }
 }
 
-/* buf_ctx back to the slide thread, the tracks kept: their room is below the
-   slides', which only borrowing and giving back move, with buf_ctx */
+/* Gives buf_ctx back to the slide thread but keeps the tracks: their room is
+   below the slides', which only borrowing and giving back move, under
+   buf_ctx. */
 static void tracks_unlock(void)
 {
     if (buf_ctx_locked)
@@ -1007,8 +987,8 @@ static void tracks_unlock(void)
     }
 }
 
-/* What the health log is told as Cover Flow quits (cf_marks_note()): ticks,
-   and microseconds for the work at Select and the frames */
+/* Marks for the health log, noted as Cover Flow quits (cf_marks_note()): times
+   in ticks, the work at Select and the frames in microseconds. */
 static struct {
     long opened_at;         /* 0 when not counting: Updating Library's run */
     long boosted;           /* the time of Cover Flow's own boost */
@@ -1030,9 +1010,9 @@ static struct {
     unsigned long smooth_most; /* the longest of those drawn */
 } cf_marks;
 
-/* Cover Flow's hold of the boost, one at most: up while the covers move, the
-   slides load or a card is made, down at rest. The boost is counted, so each
-   up has its one down, as it quits too (cleanup()). */
+/* Cover Flow holds one boost at most: up while the covers move, the slides
+   load or a card is made, down at rest. The boost is counted, so each up has
+   its one down, on quitting too (cleanup()). */
 static bool pf_boosted;
 static void pf_boost(bool on)
 {
@@ -1075,12 +1055,11 @@ static bool check_database(void)
     return true;
 }
 
-/* While Updating Library has the index of albums made, with commits held
-   off as by an open search (create_album_index()): the other threads let run
-   once a tick as it goes, which from its first search to its write held the
-   CPU throughout. The places it keeps stay those of one database; what it
-   makes is this thread's alone, none of the plugin's own threads running
-   yet. */
+/* Set while Updating Library makes the album index with commits held off, as
+   by an open search (create_album_index()): pf_yield() lets the other threads
+   run once a tick, or the build would hold the CPU from its first search to
+   its write. Its seeks stay those of one database, and no plugin thread runs
+   yet to share what it makes. */
 static bool pf_held;
 
 static void pf_yield(void)
@@ -1101,7 +1080,7 @@ static int pf_compare_yielding(const void *a, const void *b)
     return pf_compare(a, b);
 }
 
-/* rb->qsort(), the same comparisons in the same order, a yield between */
+/* rb->qsort(), yielding between comparisons while pf_held */
 static void pf_sort(void *base, size_t count, size_t size,
                     int (*compare)(const void *, const void *))
 {
@@ -1114,10 +1093,10 @@ static void pf_sort(void *base, size_t count, size_t size,
     rb->qsort(base, count, size, pf_compare_yielding);
 }
 
-/* A search open in the loop that looks (get_tcs_search_res(), the first of
-   create_album_untagged()): Quit? waits for its end, asked at the next look.
-   A power-off answered within the question waited for that search
-   (tagcache_prepare_shutdown()), until the power was cut 20 s later. */
+/* While a search is open (get_tcs_search_res(), create_album_untagged()'s
+   first loop), Quit? waits for its end and is asked at the next look: a
+   power-off answered inside the question would wait for that search
+   (tagcache_prepare_shutdown()) until the power is cut. */
 static bool pf_searching, quit_pending;
 
 static bool progress_cancel(int step, int count, char *msg)
@@ -1131,8 +1110,8 @@ static bool progress_cancel(int step, int count, char *msg)
     if (preparing && (action == SYS_USB_CONNECTED || action == SYS_POWEROFF
                       || action == SYS_REBOOT))
     {
-        /* answered once Updating Library is over, as during the covers:
-           dropped here, USB waited for a reconnect */
+        /* library_update_hold() answers it once Updating Library is over;
+           dropped here, USB would wait for a reconnect. */
         rb->library_update_hold(action);
         return true;
     }
@@ -1165,7 +1144,7 @@ static bool progress_cancel(int step, int count, char *msg)
         draw_progressbar(step, count, msg);
 #ifdef ITUNESDB_HAVE_ART
     else if (preparing)
-        rb->library_update_progress(0, 0); /* it still works */
+        rb->library_update_progress(0, 0); /* to show that it still works */
 #endif
 
     return false;
@@ -1466,7 +1445,7 @@ const struct custom_format format_transposed = {
 
 static const struct button_mapping* get_context_map(int context)
 {
-    /* a remote's buttons come with CONTEXT_REMOTE, the same maps for them */
+    /* a remote's buttons come with CONTEXT_REMOTE and use the same maps */
     context &= ~(CONTEXT_LOCKED | CONTEXT_REMOTE);
     return pf_contexts[context & ~CONTEXT_PLUGIN];
 }
@@ -1489,8 +1468,9 @@ static void init_scroll_lines(void)
         scroll_lines[i].step = 0;
 }
 
-/* str in a place room wide, in the font it's drawn in: in its middle if it fits,
-   and from its left if centred is false; if it doesn't, it scrolls */
+/* Sets str in a place room px wide, in the font it's drawn in: centred if it
+   fits and centred is true, else from the left; a str that doesn't fit
+   scrolls. */
 static void set_scroll_line_in(const char *str, enum pf_scroll_line_type type,
                                int room, bool centred)
 {
@@ -1511,8 +1491,8 @@ static void set_scroll_line(const char *str, enum pf_scroll_line_type type)
     set_scroll_line_in(str, type, LCD_WIDTH, true);
 }
 
-/* a line set before from its start again, after the delay, as if just set:
-   the chosen track's, set as the card was made ahead */
+/* Starts a line set earlier from its start again, after the delay, as if just
+   set: the chosen track's, set when the card was made ahead. */
 static void restart_scroll_line(enum pf_scroll_line_type type)
 {
     struct pf_scroll_line *s = &scroll_lines[type];
@@ -1529,7 +1509,7 @@ static int get_scroll_line_offset(enum pf_scroll_line_type type)
     return scroll_lines[type].offset;
 }
 
-/* which of them moved, a bit for each */
+/* returns a bit for each line that moved */
 static unsigned update_scroll_lines(void)
 {
     int i;
@@ -1574,7 +1554,8 @@ static void init_reflect_table(void)
             (768 * (REFLECT_HEIGHT - i) + (5 * REFLECT_HEIGHT / 2)) /
             (5 * REFLECT_HEIGHT);
 #ifdef PF_STOCK
-    /* a half at its top edge, none at its foot, at the middle of each row */
+    /* from half strength at the top edge to none at the foot, at each row's
+       middle */
     for (i = 0; i < STOCK_REFLECT; i++)
         stock_reflect_table[i] = (128 * (2 * (STOCK_REFLECT - i) - 1)
                                   + STOCK_REFLECT) / (2 * STOCK_REFLECT);
@@ -1594,9 +1575,9 @@ static int compare_albums (const void *a_v, const void *b_v)
     int year_b = ((struct album_data *)b_v)->year;
 
 #ifdef ITUNESDB_HAVE_ART
-    /* by album artist, each one's oldest first and those without a date
-       last, then by name, as Music's lists; or by date, the oldest first,
-       then by album artist and name. The songs without an album last. */
+    /* By album artist, each one's oldest first and the undated last, then by
+       name, as Music's lists; or by date, oldest first, then by album artist
+       and name. The songs without an album come last. */
     const bool by_year = pf_cfg.sort_albums_by == SORT_BY_YEAR;
     const bool untagged_a = album_a == pf_idx.album_untagged_idx;
     const bool untagged_b = album_b == pf_idx.album_untagged_idx;
@@ -1646,8 +1627,8 @@ static int compare_albums (const void *a_v, const void *b_v)
 #endif
 }
 
-/* the albums' dates from Music's table of albums, in place of the years
-   counted here; none for the songs without an album, as Music has them */
+/* Replaces the years counted here by the dates in Music's table of albums;
+   the songs without an album get none, as in Music. */
 static void take_album_dates(void)
 {
 #ifdef ITUNESDB_HAVE_ART
@@ -1662,10 +1643,9 @@ static void take_album_dates(void)
 #endif
 }
 
-/* The album of the table of years (album_years.h) a slide is of, if it's of a
-   name's merged compilations, which Music's lists, Search and Cover Flow have
-   as one album: the first of them's number; -1 for another, or without the
-   table */
+/* The table-of-years number (album_years.h) of the first of a slide's merged
+   compilations (see merge_compilations()); -1 for another album, or without
+   the table. */
 static int slide_compilation(int slide_index)
 {
     if (slide_index < 0 || slide_index >= pf_idx.album_ct)
@@ -1677,8 +1657,8 @@ static int slide_compilation(int slide_index)
                rb->album_years_number(a->seek, a->artist_seek));
 }
 
-/* merge_compilations()'s keys: an entry's compilations' first's number,
-   twice, and 1 more for an entry that isn't of that first one */
+/* merge_compilations()'s keys: twice the number of an entry's first
+   compilation, plus 1 when the entry isn't of that first one */
 static const int *merge_keys;
 
 static int compare_merge(const void *a, const void *b)
@@ -1690,14 +1670,11 @@ static int compare_merge(const void *a, const void *b)
 }
 
 /* A name's merged compilations, of every album artist, are one album in
-   Music's lists: one slide here too, the entry of the album their row there
-   stands for, the first of them (album_years_compilation_first()), at its
-   artist's place and their date (take_album_dates()); or the first of theirs
-   here if that one has none. The others' entries go. Of the table of years
-   as it is, at each start, as the dates are: the list saved keeps each album
-   of each artist apart, as an import changes the marks without a commit.
-   With room for two numbers an entry in scratch, borrowed; without it, or
-   without the table, the albums stay apart */
+   Music's lists, Search and Cover Flow: the entry of their first album
+   (album_years_compilation_first()), or else the first of theirs here, stays
+   at its artist's place with their date (take_album_dates()); the others go.
+   It runs at each start on the table of years as it is, as an import changes
+   the marks without a commit. Without the table or the scratch, none merge. */
 static void merge_compilations(void *scratch, size_t size)
 {
     const int n = pf_idx.album_ct;
@@ -1720,7 +1697,7 @@ static void merge_compilations(void *scratch, size_t size)
         return;
     merge_keys = keys;
     pf_sort(order, m, sizeof(int), compare_merge);
-    /* the first of each: kept; the others marked to go */
+    /* keep the first of each; mark the others to go */
     for (int k = 1, kept_first = keys[order[0]] / 2; k < m; k++)
     {
         const int first = keys[order[k]] / 2;
@@ -1734,13 +1711,12 @@ static void merge_compilations(void *scratch, size_t size)
         if (keys[i] != -2)
             pf_idx.album_index[kept++] = pf_idx.album_index[i];
     }
-    /* the room of those gone is left till the end, as of the repeats */
+    /* the room of those gone stays unused till the end, as the repeats' does */
     pf_idx.album_ct = kept;
 }
 
-/* by artist, then album: the entries of one album of one artist come side
-   by side, for create_album_index() to keep one; by the artist alone, the
-   sort could leave them apart */
+/* By artist, then album, so that one artist's entries of an album sit side
+   by side for create_album_index() to keep one; the artist alone can't. */
 static int compare_album_artists (const void *a_v, const void *b_v)
 {
     const struct album_data *a = a_v, *b = b_v;
@@ -1815,7 +1791,8 @@ static int get_tcs_search_res(int type, struct tagcache_search *tcs,
             break;
         }
 
-        /* a result read from the disk counts its tag's padding */
+        /* not result_len: a result read from the disk counts its tag's
+           padding */
         l = rb->strlen(tcs->result) + 1;
 
         const int count = type == ePFS_ARTIST ? pf_idx.artist_ct
@@ -1944,10 +1921,9 @@ static int create_album_untagged(struct tagcache_search *tcs,
     return ret;
 }
 
-/* An index's n entries of size bytes, each written below the one before from
-   end down, put in order at to, below them: the two can overlap, as with a
-   list of more than half the buffer, whose entries copied one at a time took
-   the place of those not copied yet */
+/* Puts in order at to the n entries of size bytes written downwards from end,
+   each below the one before. The two can overlap with a list of more than
+   half the buffer, so the entries are reversed in place, then moved. */
 static void entries_down(void *to, void *end, int n, size_t size)
 {
     char t[MAX(sizeof(struct album_data), sizeof(struct artist_data))];
@@ -2040,20 +2016,18 @@ static int assign_album_year(void)
 }
 
 #ifdef HAVE_TC_RAMCACHE
-/* The albums' artists and years from the database in memory, in one pass
-   over the tracks, the same as the searches for each album give: an album
-   has the artist of its first track, and the latest year of its tracks by
-   that artist. The searches took a minute for 1000 albums of 9000 tracks. */
+/* The albums' artists and years from the database in memory, in one pass over
+   the tracks, the same as a search per album gives: an album has the artist of
+   its first track and the latest year of its tracks by that artist. */
 static struct {
     int *order;                 /* album_index by seek */
     struct artist_data *artists;/* by seek */
     unsigned char *seen;        /* the album's first track came */
     int extra, room;            /* albums added behind album_index */
     bool overflow;              /* one more than the room came */
-    /* where there's room for them, NULL else: the albums added, by album
-       and artist; and <untagged>'s entries once all are seen, those
-       without their artist's name (artist_idx < 0) first, then the others
-       by artist */
+    /* NULL without room: the added albums by album and artist, and, once all
+       are seen, <untagged>'s entries, those without their artist's name
+       (artist_idx < 0) first, then by artist */
     int *extra_by, *untagged_by;
     int untagged_none, untagged_count;
     bool untagged_ready;
@@ -2089,8 +2063,8 @@ static int artist_name_of(long seek)
     return -1;
 }
 
-/* the album added for this album and artist, -1 for none; with extra_by,
-   *at its place there, as one added goes */
+/* The added album for this album and artist, or -1; with extra_by, *at is
+   where a new one goes there. */
 static int extra_of(long album, long artist, int *at)
 {
     const struct album_data *extra = pf_idx.album_index + pf_idx.album_ct;
@@ -2123,10 +2097,10 @@ static int extra_of(long album, long artist, int *at)
     return -1;
 }
 
-/* A track of an album with the name of another artist's. The database lists
-   each name once, "Greatest Hits" for all who made one, so this album is added
-   behind the others: first_of_name is the place in order of an album with the
-   name, past them if it has none. */
+/* A track of an album whose name another artist's album has: the database
+   lists each name once ("Greatest Hits" for all who made one), so this album
+   is added behind the others. first_of_name is the place in order of an album
+   with the name, or past them if there is none. */
 static void album_of_other_artist(int idx_id, long album, long artist, int year,
                                   int first_of_name)
 {
@@ -2179,9 +2153,9 @@ static int compare_untagged(const void *a, const void *b)
     return (i > j) - (i < j);
 }
 
-/* <untagged>'s n entries from order's place lo, all seen now, into
-   untagged_by: no entry's artist changes once it is seen. Sorted without a
-   yield (not pf_sort()), as tagcache_for_each_track()'s f mustn't yield */
+/* Sorts <untagged>'s n entries from order's place lo, all seen now, into
+   untagged_by; no entry's artist changes once seen. It doesn't yield (not
+   pf_sort()), as tagcache_for_each_track()'s f mustn't. */
 static void untagged_index(int lo, int n)
 {
     int *by = by_seek.untagged_by;
@@ -2195,9 +2169,10 @@ static void untagged_index(int lo, int n)
     by_seek.untagged_ready = true;
 }
 
-/* A track of <untagged> once its entries are indexed, as album_of_track()'s
-   loop over them all: those without their artist's name take its year, its
-   artist's its year and itself as their first. Whether one is its artist's */
+/* A track of <untagged> once its entries are indexed, taken as
+   album_of_track()'s loop over them all would: the entries without their
+   artist's name take its year, and its artist's entry its year and it as its
+   first track. Returns whether one is its artist's. */
 static bool untagged_track(int idx_id, long artist, int year)
 {
     const int *by = by_seek.untagged_by;
@@ -2236,17 +2211,17 @@ static bool untagged_track(int idx_id, long artist, int year)
     return found;
 }
 
-/* Albums of music alone, as Music's lists, when the tracks' kinds are in
-   memory: a show's or a book's album, which no song of music is of, is left
-   out of the index. The index's stamp says which it was made as. */
+/* Albums of music alone, as in Music's lists, when the tracks' kinds are in
+   memory: an album of shows or books, with no song of music, is left out.
+   The index's stamp says which way it was made. */
 static bool music_only(void)
 {
     return ITUNESDB_ALBUM_INDEX_MUSIC_ONLY(rb->tagcache_kind_if_known);
 }
 
-/* The track for each entry of its album from order's place lo, more than
-   one only for <untagged>, as the searches would give them: whether one is
-   its artist's, and in *end the place past them */
+/* Gives the track to each entry of its album from order's place lo, more
+   than one only for <untagged>, as the searches would. Returns whether one is
+   its artist's, with the place past them in *end. */
 static bool album_entries_track(int idx_id, long album, long artist, int year,
                                 int lo, int *end)
 {
@@ -2270,7 +2245,7 @@ static bool album_entries_track(int idx_id, long album, long artist, int year,
         }
         if ((a->artist_idx < 0 || a->artist_seek == artist) && year > a->year)
             a->year = year;
-        /* the track a search of the album and its artist finds first */
+        /* the track that a search of the album and its artist finds first */
         if (a->first_track < 0 && a->artist_seek == artist)
             a->first_track = idx_id;
         if (a->artist_seek == artist)
@@ -2288,7 +2263,6 @@ static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
     long album = tag_seek[tag_album], artist = tag_seek[tag_albumartist];
     int year = tag_seek[tag_year];
 
-    /* the albums of this seek */
     int lo = 0, hi = pf_idx.album_ct;
     while (lo < hi)
     {
@@ -2306,7 +2280,7 @@ static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
     {
         int end;
         found = album_entries_track(idx_id, album, artist, year, lo, &end);
-        /* all of <untagged>'s seen now */
+        /* all of <untagged>'s entries are seen now */
         if (untagged && by_seek.untagged_by)
             untagged_index(lo, end - lo);
     }
@@ -2316,10 +2290,10 @@ static void album_of_track(int idx_id, const int32_t *tag_seek, void *data)
 
 enum assigned { ASSIGNED, NOT_IN_RAM, NO_ROOM };
 
-/* *music_alone: whether the list is of music alone, for its stamp. Without
-   room the list isn't made: the searches instead take each album a walk of
-   every track, hours for the tens of thousands of albums that leave no room.
-   One walk of the tracks, of the database in memory or else on the disk. */
+/* One walk of the tracks, of the database in memory or else on the disk;
+   *music_alone says for the stamp whether the list is of music alone. Without
+   room the list isn't made: a search per album instead walks every track for
+   each, hours for the tens of thousands of albums that leave no room. */
 static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
                                             bool *music_alone)
 {
@@ -2331,9 +2305,8 @@ static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
     *music_alone = false;
     if (fixed > buf_size)
         return NO_ROOM;
-    /* The albums of a name's other album artists, behind the index: in all
-       the buffer the rest leaves, with an index of them and <untagged>'s
-       where that has room for both; a list of more is not made */
+    /* The rest of the buffer holds the albums added for a name's other album
+       artists, with their and <untagged>'s indexes if both fit; more fail. */
     const size_t spare = buf_size - fixed;
     const size_t index_bytes = (pf_idx.album_ct + 1) * sizeof(int);
     by_seek.room = MIN(spare > index_bytes
@@ -2369,7 +2342,7 @@ static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
     }
     pf_sort(by_seek.order, pf_idx.album_ct, sizeof(int), compare_album_seeks);
     pf_yield();
-    /* the seeks of either are those of the searches */
+    /* either walk gives the seeks that the searches give */
     if (!(rb->tagcache_is_in_ram()
           ? rb->tagcache_for_each_track(album_of_track, NULL)
           : rb->tagcache_for_each_track_on_disk(album_of_track, NULL)))
@@ -2380,8 +2353,8 @@ static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
     *music_alone = music_only();
     if (*music_alone)
     {
-        /* those no song of music was found for go; the albums added for
-           other artists come after them and move down */
+        /* albums without a song of music go; the added albums after them move
+           down */
         const struct album_data *extra = pf_idx.album_index + pf_idx.album_ct;
         int kept = 0;
         for (int j = 0; j < pf_idx.album_ct; j++)
@@ -2398,9 +2371,8 @@ static enum assigned assign_albums_from_ram(void *buf, size_t buf_size,
 }
 #endif /* HAVE_TC_RAMCACHE */
 
-/* the entry of the artist of this seek in the artists' index, -1 for none:
-   looked for from the one found last, as an album's tracks are mostly by
-   one */
+/* The artists' index entry for this seek, or -1. The search starts from the
+   last one found, as an album's tracks are mostly by one artist. */
 static int artist_entry_of(long seek, int *last)
 {
     for (int k = 0; k < pf_idx.artist_ct; k++)
@@ -2415,11 +2387,10 @@ static int artist_entry_of(long seek, int *last)
     return -1;
 }
 
-/* The albums' artists and years by a search of each album: an album has the
-   artist of its first track, as the walk gives it (assign_albums_from_ram()),
-   and each other album artist of its name an album behind the others, in
-   buf, which starts where the index ends; a list of more than buf holds
-   isn't made */
+/* The albums' artists and years by a search of each album, as the walk gives
+   them (assign_albums_from_ram()): an album has its first track's artist, and
+   each other album artist of its name gets an album behind the others, in buf
+   where the index ends; a list of more than buf holds fails. */
 static int assign_albums_by_search(void *buf, size_t buf_size)
 {
     static char tcs_buf[TAGCACHE_BUFSZ];
@@ -2448,7 +2419,7 @@ static int assign_albums_by_search(void *buf, size_t buf_size)
 
         rb->tagcache_search(&tcs, tag_albumartist);
         rb->tagcache_search_add_filter(&tcs, tag_album, a->seek);
-        /* a track each, an artist's again and again */
+        /* the search gives a result per track, an artist's again and again */
         const int first_extra = added;
         bool full = false;
         while (!full && rb->tagcache_get_next(&tcs, tcs_buf, tcs_bufsz))
@@ -2490,9 +2461,8 @@ static int assign_albums_by_search(void *buf, size_t buf_size)
 }
 
 static void index_stamp(struct pf_index_t *stamp, bool music_alone);
-/* the stamp save_album_index() writes: of the database as the list began, so
-   that one changed meanwhile has it made again, and of music alone or not as
-   its albums were assigned */
+/* The stamp save_album_index() writes: the database's as the list began, so
+   that a change meanwhile has it made again, and music alone or not. */
 static struct pf_index_t made_stamp;
 
 /**
@@ -2584,12 +2554,8 @@ static int make_album_index(void)
 
     draw_splashscreen(buf, buf_size);
     draw_progressbar(0, pf_idx.album_ct, STR_STEP_REMOVING_DUPLICATES);
-    /* One entry for each album of each artist. <Untagged>'s come from its
-       tracks' artists, one for each run of them the database's search gives
-       (create_album_untagged()), and the albums' own <Untagged> entry took
-       its first track's artist: the repeats go, and so does an entry whose
-       artist wasn't found (artist_idx -1), so that the saved index holds no
-       negative offset, which load_album_index() rejects as damage. */
+    /* One entry per album and artist: <Untagged>'s repeats go, and so does one
+       without its artist (-1), which load_album_index() takes as damage. */
     kept = 0;
     for (i = 0; i < pf_idx.album_ct; i++)
     {
@@ -2621,11 +2587,11 @@ static int make_album_index(void)
     return (pf_idx.album_ct > 0) ? 0 : ERROR_NO_ALBUMS;
 }
 
-/* made with commits held off, as an open search holds them, for its yields
-   (pf_yield()); let go on every way out of it. Only for Updating Library
-   (preparing), whose events wait for the step and whose Menu asks nothing
-   (progress_cancel()): a power-off answered in Cover Flow's own Quit? would
-   wait for the hold (tagcache_prepare_shutdown()). */
+/* Holds commits off with an open search, for pf_yield(), and lets them go on
+   every way out. Only for Updating Library (preparing), whose events wait for
+   the step and whose Menu asks nothing (progress_cancel()): a power-off
+   answered in Cover Flow's own Quit? would wait for the hold
+   (tagcache_prepare_shutdown()). */
 static int create_album_index(void)
 {
     static struct tagcache_search hold;
@@ -2642,9 +2608,8 @@ static int create_album_index(void)
     return res;
 }
 
-/* what the index is made of: the database as it is now, the entries below
-   zero for an index of music alone: one made with every album, or the other
-   way round, is made again */
+/* The index's stamp: the database as it is now, with entries below zero for
+   an index of music alone, so that one made the other way is made again. */
 static void index_stamp(struct pf_index_t *stamp, bool music_alone)
 {
     struct tagcache_stat *stat = rb->tagcache_get_stat();
@@ -2663,15 +2628,15 @@ static void index_stamp(struct pf_index_t *stamp, bool music_alone)
     }
 }
 
-/*Saves the album index into a binary file to be recovered the
- next time PictureFlow is launched*/
-
-/* whole or not at all: one cut short had a stamp of this database */
+/* A short write fails the file: one cut short would have this database's
+   stamp. */
 static bool write_all(int fd, const void *p, size_t n)
 {
     return rb->write(fd, p, n) == (ssize_t)n;
 }
 
+/*Saves the album index into a binary file to be recovered the
+ next time PictureFlow is launched*/
 static int save_album_index(void){
     int fd = rb->whole_file_open(ALBUM_INDEX);
 
@@ -2727,9 +2692,9 @@ static int load_album_index(void){
         {
             if (rb->read(fr, &data, sizeof(data)) == sizeof(data))
             {
-                /* the files of a database changed since hold the albums
-                   and artists elsewhere, as after every sync; the index of
-                   an older version is made again as well */
+                /* A database changed since, as after every sync, holds the
+                   albums and artists elsewhere: its index is made again, as
+                   is one of an older version. */
                 struct pf_index_t now;
                 index_stamp(&now, music_only());
                 if (rb->memcmp(&(data.header), INDEX_HDR, sizeof(data.header))
@@ -2807,10 +2772,8 @@ static int load_album_index(void){
     }
 
 failure:
-    /* None yet, cut short, damaged or too large for the buffer: nothing
-       said here. The caller makes it again with its own screen, Updating
-       Library's album list or Cover Flow's steps; Cover Flow says so if there's
-       no room for it either. */
+    /* None yet, cut short, damaged or too large for the buffer: the caller
+       makes it again behind its own screen, and says so if there's no room. */
     if (fr >= 0)
         rb->close(fr);
 
@@ -2856,8 +2819,8 @@ static char* get_album_artist(const int slide_index)
     return "?";
 }
 
-/* the album artist shown for a slide: "Various Artists" for a name's
-   merged compilations of several, one album, as iTunes names it */
+/* The album artist shown for a slide: "Various Artists" for merged
+   compilations of several, as iTunes names them. */
 static const char *get_album_artist_shown(const int slide_index)
 {
     if (rb->album_years_compilation_shared(slide_compilation(slide_index)))
@@ -2865,8 +2828,7 @@ static const char *get_album_artist_shown(const int slide_index)
     return get_album_artist(slide_index);
 }
 
-/* An album's year, of its date or as counted here; and its artist with it,
-   "LINKIN PARK · 2000" */
+/* An album's year, from its date or as counted here */
 static int album_shown_year(const int slide_index)
 {
     if (slide_index < 0 || slide_index >= pf_idx.album_ct)
@@ -2937,10 +2899,8 @@ static int id3_get_index(struct mp3entry *id3)
                 !rb->strcasecmp(pf_idx.artist_names + artist_idx, current_artist))
                 return i;
         }
-        /* a merged compilation's song: the slide of its name's merged
-           compilations, which has another of their album artists. By its
-           entry, or by its file for tags filled without one
-           (retrieve_id3()) */
+        /* a merged compilation's song: its compilations' slide, by its entry
+           or, for tags filled without one (retrieve_id3()), by its file */
         const long idx_id = id3->tagcache_idx > 0 ? id3->tagcache_idx - 1
                             : rb->tagcache_find_entry(id3->path);
         if (idx_id >= 0 && rb->tagcache_track_merged(idx_id))
@@ -2970,8 +2930,7 @@ static int compare_tracks (const void *a_v, const void *b_v)
 
 
 #define TRACKS_BORROW (16 * 1024)
-/* kept from one album to the next up to this: a bigger album's room is given
-   back once it's closed, else the slides it pushed out stay out */
+/* the most tracks' room kept from one album to the next (tracks_done()) */
 #define TRACKS_KEEP   (64 * 1024)
 #if CARD_FRAME_COUNT > 0
 /* the album not made ahead: without tracks to show, or too many to keep */
@@ -2983,9 +2942,9 @@ static bool track_buffer_avail(size_t needed)
     size_t out = 0;
     if (pf_tracks.borrowed == 0 && pf_tracks.used == 0)
     {
-        /* what most albums take, rather than all that's free: it's kept from
-           one album to the next, below the slides, as each borrowing or
-           giving back moves every slide */
+        /* What most albums take, not all that's free: the room is kept from
+           one album to the next, as each borrowing or giving back moves every
+           slide. */
         out = MAX(needed, TRACKS_BORROW);
         pf_tracks.names = rb->buflib_buffer_out(&buf_ctx, &out);
         pf_tracks.borrowed = out;
@@ -3037,7 +2996,7 @@ static int pf_tcs_retrieve_track_title(int string_index)
     if (!track_title)
         track_title = tcs.result;
 
-    /* the title alone, as on a stock iPod: the numbers only sort the list */
+    /* the title alone, as on a stock iPod; the numbers only sort the list */
     int max_len = rb->strlen(track_title) + 1;
     if (!track_buffer_avail(max_len))
         return 0;
@@ -3070,7 +3029,7 @@ static void create_track_index(const int slide_index)
     tracks_lock();
     if ( slide_index == pf_tracks.cur_idx )
         return;
-    /* another album's in what's borrowed: over it */
+    /* another album's tracks are in the borrowed room: overwrite them */
     pf_tracks.cur_idx = -1;
     pf_tracks.used = 0;
 
@@ -3080,8 +3039,8 @@ static void create_track_index(const int slide_index)
     rb->tagcache_search_add_filter(&tcs, tag_album,
                                    pf_idx.album_index[slide_index].seek);
 
-    /* a name's merged compilations' songs, of music, of every album artist,
-       as their row in Albums has them (tag_virt_compilation 2) */
+    /* merged compilations take every album artist's songs of music, as their
+       row in Albums does (tag_virt_compilation 2) */
     const bool compilations = slide_compilation(slide_index) >= 0;
     if (pf_idx.album_index[slide_index].artist_idx >= 0 && !compilations)
         rb->tagcache_search_add_filter(&tcs, tag_albumartist,
@@ -3167,9 +3126,9 @@ static inline void free_borrowed_tracks(void)
     tracks_unlock();
 }
 
-/* The tracks done with: kept for the album to open again at once, as giving
-   their room back moves every slide, unless they took more than TRACKS_KEEP;
-   then it's given back and the slides it pushed out are loaded again */
+/* Keeps the tracks for the album to open again at once, unless they took more
+   than TRACKS_KEEP: then their room is given back, and the slides it pushed
+   out load again. */
 static void tracks_done(void)
 {
     if (pf_tracks.borrowed > TRACKS_KEEP)
@@ -3259,10 +3218,9 @@ static int read_embedded_jpeg(const char *path, const struct mp3_albumart *aa,
 static pix_t turn_tile[TURN_W * DISPLAY_HEIGHT] CACHEALIGN_ATTR;
 
 /**
-  The rows of a cover into the columns PictureFlow keeps, TURN_W columns at
-  a time through a tile that stays in the cache: written straight down the
-  columns, every pixel was a write to a far address. h is at most
-  DISPLAY_HEIGHT.
+  Turns a cover's rows into the columns PictureFlow keeps, TURN_W columns at
+  a time through a tile that stays in the cache, rather than writing each
+  pixel to a far address. h is at most DISPLAY_HEIGHT.
  */
 static void turn_rows(const fb_data *src, pix_t *dst, int w, int h)
 {
@@ -3279,9 +3237,8 @@ static void turn_rows(const fb_data *src, pix_t *dst, int w, int h)
     }
 }
 
-/* the cover Finder made for the album's song at path, or else the one made
-   on Updating Library for the album, of songs copied outside Finder's
-   folder */
+/* The cover Finder made for the album's song at path, or else the one Updating
+   Library made for an album of songs copied outside Finder's folder. */
 static bool find_album_cover(const int slide_index, const char *path,
                              struct itunesdb_art *art)
 {
@@ -3305,7 +3262,7 @@ static bool find_ipod_cover(const int slide_index, struct itunesdb_art *art)
         return false;
     if (album->first_track >= 0)
     {
-        /* known from the album list: a search goes through every track */
+        /* known from the album list; a search would go through every track */
         if (rb->tagcache_retrieve(&tcs, album->first_track, tag_filename,
                                   tcs_buf, sizeof(tcs_buf)))
             found = find_album_cover(slide_index, tcs_buf, art);
@@ -3318,16 +3275,13 @@ static bool find_ipod_cover(const int slide_index, struct itunesdb_art *art)
         if (rb->tagcache_get_next(&tcs, tcs_buf, sizeof(tcs_buf)))
         {
             found = find_album_cover(slide_index, tcs.result, art);
-            /* a search of the filenames gives the track, which the next time
-               is all it takes */
+            /* the next time, the track found here takes no search */
             pf_idx.album_index[slide_index].first_track = tcs.idx_id;
         }
     }
     rb->tagcache_search_finish(&tcs);
-    /* else the album's cover as its header and row have it: of the first of
-       its songs that has one, the song first looked at too, here by the
-       cover of the album of its own name and album artist; a name's
-       compilations' of all of theirs (album_header_cover_song()) */
+    /* else the cover the album's header and row have: its first song's with
+       one, for compilations of all of theirs (album_header_cover_song()) */
     if (!found && album->name_idx != (int)pf_idx.album_untagged_idx)
     {
         const int reason = art->reason;
@@ -3396,10 +3350,8 @@ static bool get_albumart_for_index_from_db(const int slide_index, char *buf,
 
     ret = rb->tagcache_get_next(&tcs, tcs_buf, tcs_bufsz);
 #ifdef ITUNESDB_HAVE_ART
-    /* Only a cover made already: Finder's, or the one Updating Library
-       made. None is decoded as Cover Flow shows: an album's embedded
-       1000x1000 took the iPod seconds, and one without is made at the next
-       Updating Library. */
+    /* Only a cover made already, Finder's or Updating Library's: decoding an
+       embedded picture as Cover Flow shows would take seconds on the iPod. */
     aa->ipod_art.width = 0;
     ret = ret && find_album_cover(slide_index, tcs.result, &aa->ipod_art);
     if (ret)
@@ -3423,7 +3375,7 @@ static void draw_splashscreen(unsigned char * buf_tmp, size_t buf_tmp_size)
 #ifdef ITUNESDB_HAVE_ART
     if (preparing)
         return;
-    /* as Cover Flow starts: plain, no logo */
+    /* a plain screen, no logo */
     (void)buf_tmp;
     (void)buf_tmp_size;
     rb->lcd_set_background(pf_light ? LCD_WHITE : LCD_BLACK);
@@ -3482,11 +3434,11 @@ static void draw_progressbar(int step, int count, char *msg)
         rb->library_update_progress(step, count);
         return;
     }
-    /* the thin bar of the boot screen's "Updating Library", without words */
+    /* a thin bar like the boot screen's Updating Library, without words */
     (void)msg;
     const int bar_w = 140, bar_h = 6;
     const int bx = (LCD_WIDTH - bar_w) / 2, by = (LCD_HEIGHT - bar_h) / 2;
-    /* drawn when it grows: a screen for each of 1700 albums took 17 s */
+    /* drawn only when it grows: a full redraw per album is slow */
     static int shown_fill = -1;
     const int fill = count > 0 ? bar_w * MIN(step, count) / count : 0;
     if (step > 0 && fill == shown_fill)
@@ -3701,13 +3653,13 @@ static bool create_albumart_cache(void)
 
 static int read_pfraw(char* filename, int prio);
 
-/* The slide of an album whose picture isn't shown, made of its picture the
-   first time, as the note's; -1 without, the note's then */
+/* Loads unshown_slide_hid, made from its picture the first time, as the note's
+   is; -1 without it, and the note's is used. */
 static void load_unshown_slide(void)
 {
     unshown_slide_hid = -1;
 #ifdef ITUNESDB_HAVE_ART
-    /* read_pfraw() gives the note's slide for a file missing or damaged,
+    /* read_pfraw() would give the note's slide for a missing or damaged file,
        which this isn't */
     int hid = rb->file_exists(UNSHOWN_SLIDE) ? read_pfraw(UNSHOWN_SLIDE, 0)
                                              : -1;
@@ -3732,8 +3684,8 @@ static void load_unshown_slide(void)
 #endif
 }
 
-/* the empty slide's cache and its picture: the theme's, Dieter's the grille
-   of its windows without a cover, light or dark */
+/* The empty slide's cache file and its picture, by theme: Dieter's is a
+   grille, light or dark. */
 static const char *const *empty_slide_files(void)
 {
     static const char *const note[2] = {
@@ -3775,8 +3727,7 @@ static int create_empty_slide(bool force)
 
         if (!save_pfraw(EMPTY_SLIDE, &aa_cache.input_bmp))
             return false;
-        /* the question mark's, before the note, the note's of the smaller
-           covers, and those of the larger slides (136) */
+        /* the older empty and unshown slides */
         rb->remove(CACHE_PREFIX "/emptyslide.pfraw");
         rb->remove(CACHE_PREFIX "/emptynote.pfraw");
         rb->remove(CACHE_PREFIX "/emptynote2.pfraw");
@@ -3788,16 +3739,16 @@ static int create_empty_slide(bool force)
     return true;
 }
 
-/* empty_slide_hid read once, buf_ctx held; made again if it doesn't read, as
-   when power was cut as it was written: without it a slide with no cover was
-   loaded again and again. If that fails too, 0: the albums without a cover
-   are drawn as nothing, and the slides past them are still loaded */
+/* Reads empty_slide_hid once, with buf_ctx held, and makes it again if it
+   doesn't read (power cut as it was written). If that fails too it is 0: the
+   albums without a cover draw as nothing, and the slides past them still load
+   instead of this one again and again. */
 static void want_empty_slide(void)
 {
     if (empty_slide_tried)
         return;
     empty_slide_tried = true;
-    /* -1 as it's read, which is what a failure to read it gives then */
+    /* still -1, which read_pfraw() then returns for a failure */
     empty_slide_hid = read_pfraw(EMPTY_SLIDE, 0);
     if (empty_slide_hid < 0 && create_empty_slide(true))
         empty_slide_hid = read_pfraw(EMPTY_SLIDE, 0);
@@ -3806,7 +3757,7 @@ static void want_empty_slide(void)
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* and unshown_slide_hid */
+/* the same for unshown_slide_hid */
 static void want_unshown_slide(void)
 {
     if (unshown_slide_tried)
@@ -3816,7 +3767,7 @@ static void want_unshown_slide(void)
 }
 #endif
 
-/* both to be read again, into a slide buffer made anew */
+/* both are read again, into a new slide buffer */
 static void forget_shared_slides(void)
 {
     empty_slide_hid = unshown_slide_hid = -1;
@@ -3843,10 +3794,10 @@ static void thread(void)
             case SYS_USB_CONNECTED:
                 thread_loading = false;
                 /* The queue gets the broadcasts, so USB waits for this
-                   thread too: without the ack the computer never got the
-                   disk. It is the computer's until it is let go. */
+                   thread's ack; the disk is the computer's until
+                   SYS_USB_DISCONNECTED. */
 #ifdef ITUNESDB_HAVE_ART
-                /* no file of the disk's open as it goes */
+                /* no file of the disk stays open */
                 rb->itunesdb_slides_done();
 #endif
                 rb->usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
@@ -3862,8 +3813,8 @@ static void thread(void)
             thread_loading = true;
             while ( rb->queue_empty(&thread_q) ) {
                 buf_ctx_lock();
-                /* before a cover's load, where reading them could free one
-                   of its neighbours */
+                /* before a cover's load: reading them there could free one of
+                   its neighbours */
                 if (!frames_held() && !wants_to_quit)
                 {
                     want_empty_slide();
@@ -3879,7 +3830,7 @@ static void thread(void)
                 slides_arrived++;
                 rb->yield();
             }
-            /* or another wakeup, which sets it again at once */
+            /* a further wakeup sets it again at once */
             thread_loading = false;
         }
     }
@@ -3914,15 +3865,14 @@ static bool create_pf_thread(void)
                            sizeof(thread_stack),
                             0,
                            "Picture load thread"
-                               /* as the UI: it loads while the UI draws, each
-                                  wait for the disk a frame of the UI's, where
-                                  below it a load waited for a frame to block */
+                               /* as the UI's: below it, a load waited for
+                                  each frame to block */
                                IF_PRIO(, PRIORITY_USER_INTERFACE)
                                IF_COP(, CPU)
                                       )
         ) == 0) {
-        /* off the list again: left on it, a broadcast after the plugin has
-           gone would write into whatever then has its memory */
+        /* off the broadcast list: left on it, a broadcast after the plugin
+           has gone would write into memory it no longer owns */
         rb->queue_delete(&thread_q);
         return false;
     }
@@ -4151,7 +4101,7 @@ static int read_pfraw(char* filename, int prio)
         /* pf_cfg.cache_version = CACHE_UPDATE; -- don't invalidate on missing pfraw */
         return empty_slide_hid;
     }
-    /* a damaged one is as none */
+    /* a damaged file counts as none */
     if (rb->read(fh, &bmph, sizeof(struct pfraw_header))
             != sizeof(struct pfraw_header)
         || bmph.width <= 0 || bmph.height <= 0
@@ -4182,7 +4132,7 @@ static int read_pfraw(char* filename, int prio)
     bm->height = bmph.height;
     pix_t *data = (pix_t*)(sizeof(struct dim) + (char *)bm);
 
-    /* nor one cut short */
+    /* nor does a file cut short */
     const ssize_t want = sizeof( pix_t ) * bm->width * bm->height;
     const bool whole = rb->read( fh, data, want ) == want;
     rb->close( fh );
@@ -4194,21 +4144,21 @@ static int read_pfraw(char* filename, int prio)
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* no memory for the cover now, as opposed to there being none: an album taken
-   for one without would keep the empty slide until it left the cache */
+/* No memory for the cover now, unlike no cover: an album taken for one without
+   would keep the empty slide until it left the cache. */
 #define COVER_NO_ROOM (-2)
 #define COVER_UNSHOWN (-3) /* its picture isn't shown (itunesdb.h's reasons) */
 
 /**
-  The slide of the cover Finder made: the one made after the sync, read
-  as it is shown, or else made of the cover here. No file of it is kept by
-  PictureFlow, where writing one for each of a thousand albums took
-  minutes. The hid, -1 without such a cover, or COVER_NO_ROOM.
+  The slide of the cover Finder made: the one made after the sync, read as it
+  is shown, or else made from the cover here. PictureFlow keeps no file of it,
+  as writing one per album takes minutes. Returns the hid, -1 without such a
+  cover, or COVER_NO_ROOM.
  */
 static int read_ipod_cover(const int slide_index, const int prio)
 {
     struct itunesdb_art art;
-    /* the slide known from before, which is all a read needs */
+    /* the slide found before, which is all a read needs */
     int32_t *const known = album_slides ? &album_slides[slide_index] : NULL;
     if (known && *known == SLIDE_NONE)
         return -1;
@@ -4261,10 +4211,10 @@ static int read_ipod_cover(const int slide_index, const int prio)
             *known = SLIDE_UNREAD;
     }
 
-    /* the slide didn't read: the cover itself then, whose frame is to find */
+    /* the slide didn't read: find the cover itself and its frame */
     if (art.path[0] == '\0' && !find_ipod_cover(slide_index, &art))
         return -1;
-    /* its rows in aa_cache.buf, which the lock on buf_ctx keeps to us */
+    /* its rows go in aa_cache.buf, ours while buf_ctx is locked */
     struct bitmap bm = {
         .width = DISPLAY_WIDTH,
         .height = DISPLAY_HEIGHT,
@@ -4303,12 +4253,11 @@ static inline bool load_and_prepare_surface(const int slide_index,
     int hid = -1;
 #ifdef ITUNESDB_HAVE_ART
     /* the slides Updating Library made, of Finder's covers and of the songs
-       outside its folder: no file of the plugin's own any more, as older
-       versions kept of some albums, showing covers since changed */
+       outside its folder; no file of the plugin's own, which could go stale */
     hid = read_ipod_cover(slide_index, prio);
     if (hid == COVER_NO_ROOM)
         return false;
-    /* one whose picture isn't shown: the "?" slide, if it's to say so */
+    /* a picture that isn't shown: the "?" slide, with cover_caution */
     if (hid == COVER_UNSHOWN)
     {
         if (rb->global_settings->cover_caution)
@@ -4316,8 +4265,8 @@ static inline bool load_and_prepare_surface(const int slide_index,
         hid = rb->global_settings->cover_caution && unshown_slide_hid >= 0
               ? unshown_slide_hid : -1;
     }
-    /* none, the note's slide, as a missing .pfraw gave it: a slide not
-       loaded is taken for no room, and the slides past it weren't loaded */
+    /* none: the note's slide, as for a missing .pfraw; a slide not loaded is
+       taken for no room, and the slides past it would not load */
     if (hid < 0)
     {
         want_empty_slide();
@@ -4547,7 +4496,8 @@ static void reset_slides(void)
     center_slide.distance = 0;
     center_slide.slide_index = center_index;
 #ifdef PF_STOCK
-    /* opened and closed as RockWheel's, by its eye, from where it rests */
+    /* the opening and closing are RockWheel's, by its eye, from where the
+       cover rests */
     center_slide.posed = true;
     center_slide.depth = STOCK_DEPTH(CAM_DIST, STOCK_MIDDLE_Z);
 #endif
@@ -4614,16 +4564,12 @@ static inline pix_t fade_color(pix_t c, unsigned a)
  * optimized by saving the numerator and denominator of the fraction, which can
  * then be incremented by (z + zo) and sin(r) respectively.
  *
- * A slide fills a column of the screen from the horizon up and down, so the
- * slides are drawn from the front back, each only beyond the rows those in
- * front of it filled there: every pixel is written once, and what no slide
- * covers is cleared afterwards. The columns are drawn into a strip small
- * enough to stay in the cache, one after another in it, and the strip is
- * copied into the framebuffer a row at a time: drawn down the columns of the
- * framebuffer itself, every pixel was a write to a far address, which made
- * the slides most of the time of a frame. Where there is a second core, it
- * draws the right half of the screen meanwhile. Nothing is in IRAM, which
- * plugins share with the codecs: music stops for a plugin that uses it.
+ * Slides are drawn front to back, each only beyond the rows already filled in
+ * its columns, so every pixel is written once; what none covers is cleared
+ * after. Columns go into a strip small enough to stay in the cache, copied
+ * into the framebuffer a row at a time; with a second core, the COP draws the
+ * right half. Nothing is in IRAM, which plugins share with the codecs: music
+ * stops for a plugin that uses it.
  */
 
 /* a slide as it is drawn in this frame */
@@ -4680,19 +4626,19 @@ static struct strip strips[PF_CORES];
 
 #if defined(PF_COP_FROM) && defined(HAVE_LCD_UPDATE_FROM)
 /* While the covers move, the COP shows the last frame as the next is drawn, in
-   a frame of their own that takes turns with the screen's: showing one was a
-   quarter of each frame's time, the CPU's alone. Still, they're drawn in the
-   screen's and shown as before. */
+   a second frame that takes turns with the screen's: showing one takes a
+   quarter of a frame's time on the CPU alone. At rest, frames are drawn in the
+   screen's and shown by the CPU. */
 #define PF_SHOW_ON_COP
 static pix_t *frame_other;              /* the frame besides the screen's */
 static struct frame_buffer_t frame_other_fb;
 static struct viewport frame_other_vp;
 static const pix_t *shown_later;        /* drawn, and shown as the next is */
 static const pix_t *volatile cop_show SHAREDBSS_ATTR; /* the COP shows it first */
-/* The COP decodes the music too, and then hasn't the time to show the frames as
-   well: the CPU shows them, until the COP has time to spare again */
+/* When the COP also decodes the music and lacks the time to show the frames,
+   the CPU shows them until the COP has time to spare again. */
 static bool cpu_shows;
-static int cop_behind, cop_ahead; /* frames one after another it was so */
+static int cop_behind, cop_ahead; /* frames in a row it was so */
 static volatile unsigned long cop_done_at SHAREDBSS_ATTR; /* its part, by the timer */
 #define COP_SLOW_US         1000 /* the CPU waited this long: a strip less */
 #define COP_FAST_US         200  /* and this little: a strip more */
@@ -4700,8 +4646,8 @@ static volatile unsigned long cop_done_at SHAREDBSS_ATTR; /* its part, by the ti
 #define COP_SHOWS_FROM      (LCD_WIDTH * 2 / 3) /* with a third of them: ahead */
 #define COP_SWITCH_FRAMES   8
 
-/* the frame left to show, as a menu or a splash comes over the screen: what was
-   drawn under it isn't shown after it, and the screen's is drawn in again */
+/* Drops the frame left to show as a menu or a splash covers the screen, so
+   that it isn't shown after; drawing goes back to the screen's frame. */
 static void drop_frame(void)
 {
     cop_show = NULL;
@@ -4712,8 +4658,8 @@ static void drop_frame(void)
 static inline void drop_frame(void) {}
 #endif
 #ifdef PF_COP_FROM
-/* where the COP's part starts: showing a frame too, it takes fewer columns,
-   as many as it can do in the time the CPU does the rest */
+/* Where the COP's part starts. When it shows a frame too it takes fewer
+   columns, as many as it draws while the CPU does the rest. */
 static volatile int cop_from SHAREDBSS_ATTR;
 #endif
 
@@ -4721,18 +4667,17 @@ static volatile int cop_from SHAREDBSS_ATTR;
 #define STRIP_COLUMN(st, x0, x) (&buffer[BUFFER_HEIGHT * (x)])
 #define STRIP_STEP 1
 #else
-/* The strip a row after another, as the framebuffer has them: a row of it is
-   copied out in four words, where gathering a row of columns was a pixel at a
-   time. A column steps through it by its rows. */
+/* The strip is row-major like the framebuffer, so a row of it copies out in
+   four words; a column steps through it by rows. */
 #define STRIP_COLUMN(st, x0, x) (&(st)->pixels[(x) - (x0)])
 #define STRIP_STEP STRIP_W
 #endif
 
 static struct slide_cols slide_cols[2 * MAX_SLIDES_COUNT + 1];
 static int slide_cols_count;
-/* the turned slides' columns' xs, divided for once a frame as add_picture()
-   finds where each slide ends; a slide whose columns don't all fit keeps
-   none here, and all its columns are divided again as they're drawn */
+/* The turned slides' columns' xs, divided once a frame as add_picture() finds
+   where each slide ends; a slide whose columns don't all fit keeps none here,
+   and divides again as it is drawn. */
 #define COLUMN_XS (2 * LCD_WIDTH)
 static PFreal column_xs[COLUMN_XS];
 static int column_xs_used;
@@ -4797,10 +4742,9 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
     PFreal xp = fdiv(cam * (slide->cx + fmul(xs, cosr)),
         (cam_r + zo + fmul(xs,sinr)));
 #ifdef PF_STOCK
-    /* A posed cover turned away from the eye, as one going by fast is on
-       the side it comes from, shows its back: its right edge left of its
-       left one, the picture mirrored, as stock's back texture. Its columns
-       go from its right edge then. */
+    /* A posed cover turned past edge-on, as a fast one is on the side it comes
+       from, shows its back mirrored, as stock's; its columns go from its right
+       edge. */
     if (slide->posed)
     {
         const PFreal right = -s->slide_left;
@@ -4832,9 +4776,8 @@ static void add_picture(const struct slide_data *slide, const struct dim *bmp,
     s->flat = !zo && !slide->angle;
     s->xi = xi;
 
-    /* Where it ends on the screen, found a column at a time as the drawing
-       used to: past that the projection goes on to where it divides by
-       zero, and gives nonsense there */
+    /* Where it ends on the screen, found a column at a time: beyond it the
+       projection goes on to a division by zero and gives nonsense. */
     PFreal xsnum = s->xsnum, xsden = s->xsden;
     xs = s->xs;
     PFreal *at = s->flat ? NULL : &column_xs[column_xs_used];
@@ -4910,10 +4853,8 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
     pix_t *pixel = col + ((LCD_HEIGHT/2)-1 - *up) * STRIP_STEP;
     pix_t *from = pixel;
 
-    /* Faded into what's behind: black, or white as the colour turned over,
-       faded and turned back, where a pixel is a number to turn over. Each in
-       loops of its own, as these are most of a frame's time: the dark theme's
-       as they always were, without the turning */
+    /* Fades into black, or into white by inverting, fading and inverting
+       back; each in its own loops, as these are most of a frame's time. */
 #if LCD_DEPTH == 16 || defined(USEGSLIB)
     const bool light = pf_light;
 #define FADED_LIGHT(c, a) ((pix_t)~fade_color((pix_t)~(c), (a)))
@@ -4998,16 +4939,13 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
 }
 
 #ifdef PF_STOCK
-/* The covers at rest drawn smooth, as a stock iPod draws them once they stop:
-   each pixel of a wall the mean of the four of its picture around where it
-   falls, and the rows its top and bottom edges cross by how much of them it
-   covers, over the ground or its reflection. While they move, render_column()'s
-   nearest pixels and whole rows, as stock's. The middle cover faces the eye
-   at its own size, a pixel of its picture each, and is drawn by
-   render_column() at rest too. A smooth frame is given up between its
-   strips as a key or a cover's step of the wheel comes, unless it is the
-   last one (leave_frame()): theirs first, today's frames as the covers
-   move, and it is drawn again once they rest. */
+/* At rest the walls are drawn smooth, as a stock iPod draws them once they
+   stop: each pixel is the mean of the four picture pixels around where it
+   falls, and the rows the edges cross blend by how much they cover. Moving
+   covers, and the middle one at its own size, are drawn by render_column().
+   A smooth frame is given up between its strips as a key or a cover's step of
+   the wheel comes, unless it is the last one (leave_frame()), and is drawn
+   again once the covers rest. */
 static bool pf_smooth;
 static bool smooth_stoppable = true;
 #ifdef PF_COP_FROM
@@ -5017,10 +4955,10 @@ static bool smooth_given_up;
 #endif
 static bool smooth_interrupted(void);
 
-/* a pixel with room above each of its channels, and from a towards b by f
-   in 32nds, every channel at once (LCD_PIXELFORMAT RGB565, as
-   ITUNESDB_HAVE_ART has it), rounded: half of 32 added to each channel, as
-   cut off a blend of blends would darken the picture by a step */
+/* An RGB565 pixel (as ITUNESDB_HAVE_ART has it) spread with room above each
+   channel, and a blend from a towards b by f in 32nds, all channels at once.
+   The blend rounds, adding 16 to each channel: truncated, a blend of blends
+   would darken the picture by a step. */
 #define SMOOTH_SPREAD(c)   (((uint32_t)(c) | ((uint32_t)(c) << 16)) & 0x07e0f81fu)
 #define SMOOTH_UNSPREAD(w) ((pix_t)(((w) & 0xf81fu) | (((w) >> 16) & 0x07e0u)))
 #define SMOOTH_ROUND       0x02008010u
@@ -5029,8 +4967,8 @@ static inline uint32_t smooth_lerp(uint32_t a, uint32_t b, unsigned f)
     return ((a * (32 - f) + b * f + SMOOTH_ROUND) >> 5) & 0x07e0f81fu;
 }
 
-/* the picture at v, its rows from its top edge (a row PFREAL_ONE), between
-   its columns a and b, fx 32nds of the way to b: spread */
+/* The picture at v (rows from its top edge, PFREAL_ONE a row), between its
+   columns a and b, fx 32nds of the way to b, spread */
 static inline uint32_t smooth_at(const pix_t *a, const pix_t *b, unsigned fx,
                                  int sh, PFreal v)
 {
@@ -5062,10 +5000,6 @@ static inline pix_t smooth_faded(pix_t c, int a, bool light)
     return light ? (pix_t)~fade_color((pix_t)~c, a) : fade_color(c, a);
 }
 
-/**
-  One column of a wall at rest, smooth, beyond the rows filled there already:
-  as render_column() places its rows
- */
 /* (x << 5) / d of an edge's row, x from 0 to under d: a bit of it at a time,
    five steps without a division. d is under 2^31 / STOCK_FOCAL, so no step
    goes past 31 bits */
@@ -5085,6 +5019,10 @@ static inline unsigned edge_part(PFreal x, PFreal d)
     return q;
 }
 
+/**
+  One column of a wall at rest, smooth, beyond the rows filled there already,
+  its rows placed as render_column() places them
+ */
 static void render_column_smooth(const struct slide_cols *s, PFreal xs,
                                  pix_t *col, short *up, short *down)
 {
@@ -5115,12 +5053,9 @@ static void render_column_smooth(const struct slide_cols *s, PFreal xs,
     const pix_t *a = &s->src[c * sh];
     const pix_t *b = fx ? a + sh : a;
 
-    /* from the horizon up: its whole rows, then the one its top edge
-       crosses, over the ground (a cover behind is lower there at rest).
-       That edge half a row below the picture's top, where stock draws it
-       at rest: its moving frames' rows, these rows' while moving, reach
-       half a row higher than its edge at rest, and its picture at rest
-       still starts there, its first half row not shown */
+    /* From the horizon up: the whole rows, then the one the top edge crosses,
+       over the ground: a cover behind is lower there at rest. The edge is
+       half a row below the picture's top, as stock's at rest. */
     PFreal p = s->horizon - half - *up * dy;
     pix_t *pixel = col + ((LCD_HEIGHT/2) - 1 - *up) * STRIP_STEP;
     int rows = LCD_HEIGHT/2 - *up, n = 0;
@@ -5238,7 +5173,7 @@ static void strip_to_buffer(const struct strip *st, int x0, int w)
         const pix_t *src = &st->pixels[y * STRIP_W];
         pix_t *dst = &buffer[y * BUFFER_WIDTH + x0];
 #if LCD_DEPTH == 16
-        /* a whole row of it on a word of both, as in the middle of the screen:
+        /* a whole row, word-aligned in both, as in the middle of the screen:
            four words */
         if (w == STRIP_W && STRIP_W == 8 && !((uintptr_t)dst & 3)) {
             const uint32_t *s32 = (const uint32_t *)src;
@@ -5264,18 +5199,17 @@ static void strip_to_buffer(const struct strip *st, int x0, int w)
 struct stock_pose {
     PFreal x, z, yaw;
 };
-/* where the covers in the band started from at the last scroll, from the
-   album stock_first on: those outside it from the nearest one's, as walls
-   15 units apart */
+/* Where the band's covers started from at the last scroll, from album
+   stock_first on; those outside it start from the nearest one's, as walls
+   STOCK_WALL_GAP apart. */
 static struct stock_pose stock_start[STOCK_LIVE];
 static int stock_first, stock_count;
 static unsigned long stock_t0;  /* the last scroll's, anim_now() */
 static int stock_ease;          /* how far they are now, to STOCK_ONE */
-/* Opened with the slide (slide_in), as stock 2.0.5's frames show it: the
-   covers at rest from the first frame on the screen; the names
-   STOCK_TITLES_US after it, and the title bar from then on drops in from
-   above in STOCK_BAR_DROP_US, eased out. A scroll or a jump meanwhile
-   shows them at once */
+/* Entering with the slide (slide_in), as stock 2.0.5's frames show it: the
+   covers rest from the first frame; the names come STOCK_TITLES_US later, and
+   the title bar then drops in over STOCK_BAR_DROP_US, eased out. A scroll or
+   a jump meanwhile shows them at once. */
 #define STOCK_TITLES_US     70000
 #define STOCK_BAR_DROP_US   100000
 static bool stock_entering;
@@ -5362,12 +5296,12 @@ static void stock_rest(void)
     stock_entering = false;
 }
 
-/* The covers in the band now, those that came into it from beside their
-   neighbours; those that left it forgotten, or kept as they were if none is
-   in it. One that left it may come back at once beside its neighbour, as on
-   a stock iPod, which takes it out and puts it in again: so again, until
-   they are the same. A cover's x grows with its album, 15 units an album at
-   least: the first and the last in the band are found by halves. */
+/* Updates the covers in the band: those entering start beside their
+   neighbours; those leaving are forgotten, or kept as they were if none would
+   be left. One that left may come back at once beside its neighbour, as on a
+   stock iPod, so this repeats until nothing changes. A cover's x grows with
+   its album, STOCK_WALL_GAP an album at least, so the band's ends are found by
+   halving. */
 static void stock_band(void)
 {
     const PFreal band = STOCK_BAND * PFREAL_ONE;
@@ -5405,8 +5339,8 @@ static void stock_band(void)
     }
 }
 
-/* Steps albums on from center_index, at the ends no further: every cover
-   from where it is now towards its new place, all of them from now */
+/* Steps center_index on, no further than the ends; every cover heads from
+   where it is now to its new place. */
 static void stock_scroll(int steps)
 {
     const int to = fbound(0, center_index + steps, number_of_slides - 1);
@@ -5494,7 +5428,7 @@ static int stock_bar_above(int rows)
 }
 #endif
 
-/* the names not yet, as it opens */
+/* holds the names back while it enters */
 static bool stock_titles_held(void)
 {
     return stock_entering && stock_enter_us < STOCK_TITLES_US;
@@ -5556,9 +5490,9 @@ static int stock_in_front(const struct stock_seen *a, const struct stock_seen *b
     return da < db ? 1 : -1;
 }
 
-/* order, n covers' poses from the back to the front, put so as the eye
-   sees them: each next the first of those left that is in front of none
-   of the others left; of covers through each other, the first */
+/* Sorts order, n covers' poses from the back to the front, as the eye sees
+   them: each next is the first of those left that is in front of none of the
+   others left; of covers through each other, the first. */
 static void stock_depth_order(const struct stock_pose *pose, int *order, int n)
 {
     struct stock_seen seen[STOCK_LIVE];
@@ -5596,13 +5530,11 @@ static void stock_depth_order(const struct stock_pose *pose, int *order, int n)
     rb->memcpy(order, sorted, n * sizeof(int));
 }
 
-/* The covers in the band to be drawn, from the back to the front, as a
-   stock iPod's depth buffer shows them: first in the order AstraPod gives,
-   from the outermost in, the nearest last; then, where two show over each
-   other, the one nearer the eye there after the other. Covers turned as
-   they go by fast have one that went back nearer the middle than one
-   coming on: by the order alone it would show over it. The middle one's as
-   an album opens or closes isn't drawn here. */
+/* Readies the band's covers back to front as a stock iPod's depth buffer
+   shows them: in AstraPod's order, outermost in, then, where two overlap, the
+   nearer one after. Turned as they go by fast, a cover going back can be
+   nearer the middle than one coming on, and by the order alone would show
+   over it. The middle one opening or closing isn't drawn here. */
 static void stock_add_covers(void)
 {
     struct stock_pose pose[STOCK_LIVE];
@@ -5853,8 +5785,8 @@ static void render_strips(struct strip *st, int from, int to)
         strip_to_buffer(st, x0, x1 - x0);
 #endif
 #ifdef PF_COP_FROM
-        /* the MP3 codec's synthesis runs on the COP too: it comes in
-           between strips, so the music isn't held up for a half a frame */
+        /* the MP3 codec's synthesis runs on the COP too and comes in between
+           strips, so the music isn't held up for half a frame */
         if (st != &strips[0])
             rb->yield();
 #endif
@@ -5984,17 +5916,16 @@ static void render_slides_now(void)
                from too */
             for (volatile int i = 0; i < 16; i++);
 #ifdef PF_STOCK
-            /* a key come while the COP still draws a smooth frame gives up
-               its strips too, as at the CPU's: looked for every 64 times
-               round, far more often than a strip takes */
+            /* a key that comes while the COP draws a smooth frame gives up its
+               strips too; checked every 64 rounds, far more often than a
+               strip */
             if (pf_smooth && smooth_stoppable && !smooth_given_up
                 && !(++spins & 63) && smooth_interrupted())
                 smooth_given_up = true;
 #endif
             if (TIME_AFTER(*rb->current_tick, timeout)) {
-                /* Too late: not used again, but let finish, as it may be
-                   drawing or showing a frame still, the slides held where
-                   they are meanwhile */
+                /* Too late: the COP isn't used again but may finish, as it may
+                   still draw or show a frame; the slides stay put meanwhile. */
                 cop_draws = false;
                 buf_ctx_lock();
                 while (cop_busy)
@@ -6004,12 +5935,8 @@ static void render_slides_now(void)
             }
         }
 #ifdef PF_SHOW_ON_COP
-        /* Strips moved to whichever core waited, of the 40 a little more than
-           a millisecond's work each: as many as make up half the time it
-           waited, a strip at least, so that they're even again within a few
-           frames of the music's pausing or going on. A strip a frame took a
-           second and more. Waiting under 0.2 ms, the COP was through first, by
-           as long before the CPU as it was. */
+        /* Strips (about 1 ms each) move to the core that waited, as many as
+           half its wait and one at least, to even out within a few frames. */
         const unsigned long waited = PF_USEC_TIMER - wait_start;
         const long strip_us = MAX(cpu_us / MAX(from / STRIP_W, 1), 200ul);
 #ifdef PF_STOCK
@@ -6029,9 +5956,8 @@ static void render_slides_now(void)
             const int strips_less = MAX(ahead / (4 * strip_us), 1);
             cop_from = MAX(from - strips_less * STRIP_W, STRIP_W);
         }
-        /* Showing the frames, the COP behind with only a strip of its own,
-           COP_SWITCH_FRAMES on end: the CPU shows them. Then with a third of
-           them and more, as without music: the COP again. */
+        /* The CPU shows the frames after COP_SWITCH_FRAMES with the COP behind
+           on one strip, and the COP again after as many with COP_SHOWS_FROM. */
         if (!cpu_shows)
         {
             cop_behind = from >= LCD_WIDTH - STRIP_W && waited > COP_BEHIND_US
@@ -6089,13 +6015,9 @@ static void update_scroll_animation(void)
 
 
 #if defined(ITUNESDB_HAVE_ART) && defined(HAVE_LCD_COLOR)
-/* The tracks on the back of the cover, as a stock iPod shows them: a panel in
-   the middle with the album and its artist at its top, in the theme's colours of
-   a selection (or, by the theme, on the panel's ground over a hairline), its
-   tracks and their lengths under them, the covers aside behind */
+/* The tracks on the back of the cover, as on a stock iPod */
 #ifdef UI_220X176
-/* the iPod photo's: its fonts of 14 and 15 px in a head of 34 and rows of
-   18, six of them, and as wide as that is tall */
+/* the iPod photo's, for its 14 and 15 px fonts; square */
 #define PANEL_HEAD   34
 #define PANEL_ROW    18
 #define PANEL_ROWS   6
@@ -6132,7 +6054,7 @@ static bool stock_card_theme(void)
         return true;
 #endif
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* with 2.0.5's places in Classic (5G) too (the owner, 2026-12-03) */
+    /* 2.0.5's places in Classic (5G) too */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G)
         return true;
 #endif
@@ -6140,14 +6062,10 @@ static bool stock_card_theme(void)
 }
 #endif
 
-/* The panel's places: the other themes' (PANEL_*), or as a stock 2.0.5's
-   album card measures on the Video (stock_card, 04-album-tracks): its edge
-   256 wide in the middle, from row 27 under the title bar, which stays (7
-   rows under Classic (7G)'s bar of 20, 3 under Classic (5G)'s of 24),
-   as tall as it is wide, past the screen's foot; the album and the artist
-   in a head of 42 rows, a rule of 2 under it, the tracks in rows of 24
-   from row 72, seven of them to the foot; the text 12 from the sides. Set
-   once its motion is known, before the card's room is taken. */
+/* The panel's places: the other themes' (PANEL_*), or stock_card's, measured
+   from a stock 2.0.5's album card on the Video, under the title bar, which
+   stays, and past the screen's foot. Set once its motion is known, before the
+   card's room is taken. */
 static void panel_places(void)
 {
     panel.w = PANEL_W;
@@ -6174,11 +6092,9 @@ static void panel_places(void)
     }
 #endif
 #ifdef PF_STOCK_BAR
-    /* the other card under a skin's bar, which stays over it as stock's
-       over its card: as many rows of covers between them as there (7), on
-       the iPod photo 5, the Video's rows scaled to its height; stock's card
-       in its own place there, 3 rows under a bar of 16 as under Classic
-       (5G)'s of 24 */
+    /* Under a skin's bar, which stays as stock's does over its card, the
+       other card keeps stock's 7 rows of covers above it (5 on the iPod
+       photo); stock's card keeps its own place there. */
 #ifdef UI_220X176
     if (skin_bar_rows && !stock_card)
         panel.y = MIN(MAX(panel.y, skin_bar_rows + 6), LCD_HEIGHT - panel.h);
@@ -6187,7 +6103,7 @@ static void panel_places(void)
         panel.y = MIN(MAX(panel.y, skin_bar_rows + 8), LCD_HEIGHT - panel.h);
 #endif
 #endif
-    /* as tall as the cover's edge to start with, a larger card further */
+    /* a card starts as tall as the cover's edge, a larger one farther back */
     panel.frame_dist = (CAM_DIST + CARD_FRAME_DIST) * CARD_W / (PANEL_W + 2)
                        - CAM_DIST;
     panel.frame_offs = CARD_FRAME_OFFS * CARD_H / (PANEL_H + 2);
@@ -6195,13 +6111,11 @@ static void panel_places(void)
     panel_oy = panel.y;
 }
 
-/* The theme's, which are loaded already: asked for with as many glyphs as it
-   has them, so they are shared as they are and take no room of their own */
+/* The theme's fonts, loaded already: asked for with as many glyphs as it has,
+   they are shared and take no memory of their own. */
 static void load_panel_fonts(void)
 {
     const int glyphs = rb->global_settings->glyphs_to_cache;
-    /* an album header's two, which the theme has loaded: no memory is taken
-       for them here, under the music */
     int id = rb->font_load_ex(rb->ui_font_file(UI_FONT_HEADER_ARTIST), 0, glyphs);
     panel_font = id >= 0 ? id : FONT_UI;
     id = rb->font_load_ex(rb->ui_font_file(UI_FONT_HEADER_COUNTS), 0, glyphs);
@@ -6238,8 +6152,7 @@ static void panel_gradient(int x, int y, int w, int h)
                   rb->global_settings->lse_color);
 }
 
-/* a stock 2.0.5's head (stock_card): a grey blue going lighter down, its
-   last three rows darker */
+/* a stock 2.0.5's head (stock_card) */
 static void stock_head(int x, int y, int w, int h)
 {
     static const unsigned char foot[3][3] = {
@@ -6262,9 +6175,8 @@ static const char *fit_text(const char *str, int font, int width, char *buf,
     if (w <= width)
         return str;
     const int ew = rb->lcd_getstringsize(ellipsis, NULL, NULL);
-    /* the letters before the first start too wide with it, in one pass; a
-       start a letter at a time, each copied and measured, where the text has
-       an incomplete character */
+    /* the longest start that fits with the ellipsis, in one pass; a letter at
+       a time, each copied and measured, when the text has an incomplete one */
     const int found = size > sizeof(ellipsis) ?
         rb->font_fitcopy((const unsigned char *)str,
                          MIN(rb->strlen(str), size - sizeof(ellipsis)),
@@ -6322,11 +6234,10 @@ static bool glyph_rows(int font, ucschar_t ch, int *top, int *bottom)
     return *top >= 0;
 }
 
-/* The head as Classic (5G)'s: the album's line and the artist's in one
-   block in the middle of the head, STOCK_HEAD_GAP rows between the album's
-   descenders (a 'g''s) and the artist's capitals (an 'H''s), so that its
-   large fonts don't touch; the tops of their cells. False for a font that
-   can't tell, the album then at the head's top, the artist at its foot */
+/* The head as Classic (5G)'s: the album's and the artist's lines in one block
+   in its middle, STOCK_HEAD_GAP rows between the album's descenders ('g') and
+   the artist's capitals ('H'). Gives the tops of their cells; false for a font
+   that can't tell. */
 #define STOCK_HEAD_GAP 3
 static bool stock_head_rows(int py, int *album_y, int *artist_y)
 {
@@ -6353,11 +6264,10 @@ static void put_fitted(int x, int y, const char *str, int font, int width,
     rb->font_set_text_form(-1);
 }
 
-/* vp made current, as lcd_set_viewport(), quietly when it is taller than the
-   LCD: the simulator's check in set_viewport measures any viewport against
-   the LCD, not against its own buffer, and stock's card, 256 rows in its own
-   buffer (make_card()), is taller than the Video's 240. Set with at most the
-   LCD's rows, then its own */
+/* lcd_set_viewport() for a vp taller than the LCD: the simulator's check
+   measures any viewport against the LCD, not its own buffer, and stock's card
+   (make_card()) is taller than the screen. Sets at most the LCD's rows first,
+   then its own. */
 static struct viewport *set_viewport_tall(struct viewport *vp)
 {
     if (!vp)
@@ -6372,9 +6282,8 @@ static struct viewport *set_viewport_tall(struct viewport *vp)
 static void draw_track_panel(bool loading)
 {
     const bool light = pf_light;
-    /* a theme whose selected name is in its signal colour (Dieter's): the
-       chosen track's so too, the panel in the theme's own ground, ink and
-       hairline, the lengths in its grey */
+    /* a theme whose selection is in its signal colour (Dieter's) draws the
+       panel in its own ground, ink and hairline */
     const bool themed = rb->ui_metric(UI_METRIC_SELECTION_SIGNAL);
     const unsigned ink = themed ? rb->ui_colour(UI_COLOUR_TEXT)
                        : light ? LCD_BLACK : LCD_RGBPACK(242, 242, 246);
@@ -6393,10 +6302,8 @@ static void draw_track_panel(bool loading)
     rb->lcd_set_drawmode(DRMODE_SOLID);
     rb->lcd_set_foreground(edge);
     rb->lcd_drawrect(px - 1, py - 1, panel.w + 2, panel.h + 2);
-    /* by the theme the head isn't in the selection's colours, under which
-       the first track would not read as selected: the album in the panel's
-       ink on its paper, the artist in the theme's small grey, a hairline
-       under them */
+    /* A theme may keep the head out of the selection's colours, under which
+       the first track wouldn't read as selected. */
     const bool plain_head = rb->ui_metric(UI_METRIC_PANEL_HEAD_PLAIN);
     rb->lcd_set_foreground(paper);
     if (plain_head)
@@ -6417,7 +6324,6 @@ static void draw_track_panel(bool loading)
     rb->lcd_set_foreground(edge);
     rb->lcd_fillrect(px, py + panel.head, panel.w, panel.rule);
 
-    /* the album and its artist */
     rb->lcd_set_drawmode(DRMODE_FG);
     rb->lcd_set_foreground(plain_head ? ink : sel_ink);
     int album_idx = 0;
@@ -6580,9 +6486,9 @@ static bool make_card(void)
 }
 #endif /* ITUNESDB_HAVE_ART && HAVE_LCD_COLOR */
 
-/* The session's lines for the health log, in memory until USB or the sleep:
-   how long Cover Flow held its boost, how albums opened, and when the screen
-   went dark and the iPod to sleep in it */
+/* Notes the session's lines for the health log, kept in RAM until USB or the
+   sleep: the boost's time, how albums opened, and when the screen went dark
+   and the iPod slept in it. */
 static void cf_marks_note(void)
 {
     if (!cf_marks.opened_at)
@@ -6977,10 +6883,9 @@ static int main_menu(void)
 #define ROTATE_FRAME_ANGLE  24
 
 /* Opening and closing an album: the cover's right edge comes forward and
-   sweeps to the left (FLIP_SIDE -1; 1 turns it the other way, left edge
-   first). The key frames, 34 (23 without room for the card), play at 3.5
-   times the 25 frames a second of the rest: the 34 in about 0.39 seconds
-   (it was 1.25 times, about 1.1 seconds). */
+   sweeps to the left (FLIP_SIDE -1; 1 turns it left edge first). The key
+   frames, 34 (23 without room for the card), play at 3.5 times the 25 frames
+   a second of the rest: about 0.39 s for the 34. */
 #define FLIP_SIDE           (-1)
 #define COVER_ANIM_PART(p)  ((p) * 7 / 2)
 
@@ -7074,9 +6979,9 @@ static void update_cover_out_animation(void)
     set_cover_animation(ALL_KEYFRAMES - cover_animation_keyframe);
 }
 
-/* From the tracks back to the covers: the card of them as they are now, which
-   turns back into the cover. They're kept, as the album may open again on the
-   way, as it was, or once it's closed, from its first */
+/* From the tracks back to the covers: a card of them as they are turns back
+   into the cover. They're kept, as the album may open again on the way, as it
+   was, or after, from its first. */
 static void start_cover_out(void)
 {
     cover_animation_keyframe = 0;
@@ -7375,9 +7280,8 @@ static bool pf_current_playlist_insert(int position, bool queue, bool create_new
 }
 
 
-/* the song, or with Insert Whole Album its album, at the end of On-The-Go,
-   as Music's lists add them: rather than to a playlist picked or named with
-   the keyboard, as a stock iPod has it */
+/* Adds the song, or with Insert Whole Album its album, at the end of
+   On-The-Go, as Music's lists do. */
 static void pf_add_to_on_the_go(void)
 {
     /* its index and, if it plays, the queue with it, as Music's add them */
@@ -7437,14 +7341,12 @@ static bool track_list_ready(void)
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* Analog Effect and the EQ's bands at rest, as the settings have it
-   (effects_follow_cover_flow()), from the opening; while the music waits for
-   Cover Flow paused it (paused_music), once it plays here, as nothing plays
-   till then; an album started here starts at rest. As set again as Cover
-   Flow quits, and before a choice here starts music for Now Playing: it
-   starts as it plays there. And as set while the screen is dark, where no
-   cover is drawn (the main loop's lit), at rest again as it's lit: each way
-   in its glide and fade, which turn back from wherever they are */
+/* Analog Effect and the EQ's bands rest while Cover Flow shows, as the
+   settings ask (effects_follow_cover_flow()): from the opening, or, while the
+   music Cover Flow paused waits (paused_music), once it plays here. They are
+   set back as Cover Flow quits, before a choice here starts music for Now
+   Playing, and while the screen is dark (the main loop's lit); each change
+   glides and fades from wherever they are. */
 static bool effects_rest, effects_dark;
 
 static void follow_effects(void)
@@ -7520,8 +7422,8 @@ static void context_menu_cleanup(void)
 /* context_menu()'s answer for Go to Artist: Cover Flow quits, for the lists */
 #define PF_LEAVE_FOR_LISTS (-100)
 
-/* Select on the menu's last row, Cancel, as on a stock iPod: Menu, back to
-   Cover Flow as it was, as onplay_cancel_row() in Music's lists */
+/* Select on the menu's last row, Cancel, works as Menu: back to Cover Flow as
+   it was (onplay_cancel_row() in Music's lists). */
 static int context_menu_callback(int action, const struct menu_item_ex *this_item,
                                  struct gui_synclist *this_list)
 {
@@ -7535,10 +7437,8 @@ static int context_menu_callback(int action, const struct menu_item_ex *this_ite
 
 static int context_menu(void)
 {
-    /* as Music's lists have it: Play Next and Play Last first, whenever songs can
-       be queued, for the album or, on its songs, the song; On-The-Go, Add to
-       Playlist; on a song Start Mix; and Go to Artist, its album artist's
-       albums, Menu there back here (root_menu.c) */
+    /* the items as in Music's lists; Menu in Go to Artist's albums comes back
+       here (root_menu.c) */
     enum {
         PF_PLAY_NEXT = 0,
         PF_PLAY_LAST,
@@ -7549,16 +7449,14 @@ static int context_menu(void)
         PF_SORT_BY,
         PF_CANCEL
     };
-    /* and last Sort By, its value at the right end as in Albums: by album
-       artist or by year */
+    /* Sort By's value shows at the right end, as in Albums */
     static char sort_by[64];
     rb->snprintf(sort_by, sizeof(sort_by), "%s\t%s", rb->str(LANG_SORT_BY),
                  rb->str(pf_cfg.sort_albums_by == SORT_BY_YEAR ? LANG_SORT_YEAR
                                                                : LANG_SORT_ARTIST));
-    /* with Play Next and Play Last: whenever songs can be queued, with the
-       music stopped into the list to resume too. Go to Artist where it's
-       offered, but not for a compilation's song while Music has
-       Compilations, whose artist Artists leaves out */
+    /* Queueing works into a stopped list to resume, too. No Go to Artist for a
+       compilation's song with Compilations on: Artists leaves its artist
+       out. */
     const char *path = get_track_filename(insert_whole_album ? 0 : pf_tracks.sel);
     const bool playing = rb->playlist_queue_possible();
     const bool go_to = rb->root_menu_go_to_later(NULL)
@@ -7596,23 +7494,23 @@ static int context_menu(void)
     {
         sort_albums(pf_cfg.sort_albums_by == SORT_BY_YEAR ? SORT_BY_ARTIST_AND_NAME
                                                           : SORT_BY_YEAR, true);
-        /* kept at once, as USB or switching off saves nothing of it */
+        /* written at once: USB or switching off would save nothing of it */
         pf_config_write();
         return 0;
     }
     switch (chosen)
     {
         case PF_GO_TO_ARTIST:
-            /* by the song's album artist, or the album's first song's by
-               disc and track: a slide's songs have one but for a name's
-               compilations', offered only with Compilations off */
+            /* the song's album artist, or the album's first song's: a slide's
+               songs share one, but for merged compilations (Compilations
+               off) */
             if (!path)
                 return 0;
             rb->root_menu_go_to_later(path);
             return PF_LEAVE_FOR_LISTS;
         case PF_START_MIX:
-            /* the mix starts with the song, Now Playing shows it; Menu
-               there back to these tracks, as after Select on one */
+            /* the mix starts with the song in Now Playing, whose Menu comes
+               back to these tracks */
 #ifdef ITUNESDB_HAVE_ART
             rest_effects(false);
 #endif
@@ -7624,8 +7522,8 @@ static int context_menu(void)
             return pf_add_to_playlist();
         case PF_PLAY_NEXT:
         case PF_PLAY_LAST:
-            /* queued, as the lists' Play Next and Play Last: at the queue's
-               front or its end; nothing starts */
+            /* queued at the front or the end, as in the lists; nothing
+               starts */
             rb->splash(0, ID2P(LANG_WAIT));
             if (rb->playlist_queue_prepare())
             {
@@ -7647,30 +7545,26 @@ static int context_menu(void)
 
 
 #ifdef ITUNESDB_HAVE_ART
-/* Opened again from the history by Menu, as it was left from an album's
-   tracks (ITUNESDB_COVER_FLOW_BACK, back_to_tracks): those tracks shown at
-   once, as Select and Select again show them, at the track playing, once the
-   covers in view are loaded (view_slides_loaded()). No frame is shown before
-   them: the screen before, as Now Playing, stays meanwhile, as Cover Flow
-   loads */
+/* Opened again from the history by Menu after leaving from an album's tracks
+   (ITUNESDB_COVER_FLOW_BACK, back_to_tracks): the tracks show at once, at the
+   track playing, once the covers in view are loaded (view_slides_loaded()).
+   No frame shows before them; the screen before, as Now Playing, stays. */
 static bool open_tracks_at_start;
 
 /* the music paused as Cover Flow opened (coverflow_pause), to play on as it
    quits; not once Play played or paused it meanwhile */
 static bool paused_music;
 
-/* Opened from a list beside the pane in a theme whose Cover Flow opens
-   there with the doors (UI_METRIC_COVERFLOW_STOCK, ITUNESDB_COVER_FLOW_SLIDE):
-   it opens over that list and the pane with the core's doors (start_open()),
-   and leaves by Menu on a frame of its covers alone, which the core slides
-   back off (plugin_load_slide_off()) */
+/* Opened from a list beside the pane in a theme with the doors
+   (UI_METRIC_COVERFLOW_STOCK, ITUNESDB_COVER_FLOW_SLIDE): it opens over them
+   with the core's doors (start_open()), and Menu leaves on a frame of its
+   covers alone, which the core slides off (plugin_load_slide_off()). */
 static bool slide_in;
 
-/* Play on the covers, the iPod's and a remote's alike, and a remote's on an
-   album's tracks too: it only plays and pauses, as in a list where no row
-   plays. The radio, if it's on (as a remote's Play does it in the lists);
-   else the music, for good as Cover Flow quits. Stopped, true to go to Now
-   Playing, which plays it on from where it was, if it has a song */
+/* Play on the covers, and a remote's Play on the tracks too: it only plays
+   and pauses, as in a list where no row plays; the radio if it's on, else the
+   music, for good as Cover Flow quits. With the music stopped, returns true to
+   go to Now Playing, which resumes it if it has a song. */
 static bool play_pause(void)
 {
 #if CONFIG_TUNER
@@ -7689,12 +7583,11 @@ static bool play_pause(void)
     return false;
 }
 
-/* the track there as it was left, from the history (back_sel), unless the
-   album's own is playing: that one, found by the paths' hashes, as the
-   database's names have the volume on the iPod ("/<HDD0>/...") and the
-   song playing's may not, a Playlists line's */
 static int back_sel = -1;
 
+/* Selects the track left at (back_sel, from the history), or the album's song
+   playing, found by its path's hash: the database's names have the volume
+   ("/<HDD0>/...") and the playing song's, a Playlists line's, may not. */
 static void select_playing_track(void)
 {
     const struct mp3entry *id3 = rb->audio_current_track();
@@ -7731,7 +7624,7 @@ static void state_left(void)
     rb->root_menu_cover_flow_left(state);
 }
 
-/* and read: false for ITUNESDB_COVER_FLOW_BACK alone, or another */
+/* Reads that state: false for ITUNESDB_COVER_FLOW_BACK alone, or another */
 static bool state_read(const char *state, unsigned int *album,
                        unsigned int *artist, bool *tracks, int *sel)
 {
@@ -7769,9 +7662,7 @@ static bool select_album(unsigned int album, unsigned int artist)
 
 /*
  * Puts selected album's tracks into a newly created playlist and starts playing.
- * The playlist is the album alone, a single's too: past its last song the music
- * stops, or with Repeat All the album plays again, with Repeat One its song
- * (playlist_next()).
+ * The playlist is the album alone (playlist_mark_album()), a single's too.
  */
 static bool start_playback_(bool return_to_WPS)
 {
@@ -7799,12 +7690,8 @@ static bool start_playback_(bool return_to_WPS)
     int start_index = pf_tracks.sel;
     /* an album played as one: Except Albums plays it in order */
     bool shuffle = rb->playlist_shuffles(true);
-    /* the list made for this album last, kept only while it is still the
-       album in its order, as tagtree's playlist_place_of(): not shuffled
-       since, which Shuffle set with the music stopped doesn't undo, nor
-       added to, queued or edited by hand. Only where Cover Flow stays open
-       after a start (auto_wps 0): leaving for Now Playing, the plugin starts
-       again with none */
+    /* the list made for this album last is reused while it is still the album
+       in order (as tagtree's playlist_place_of()); auto_wps 0 alone keeps it */
     const struct playlist_info *current = rb->playlist_get_current();
     const bool kept = center_slide.slide_index == old_playlist
                       && current->shuffled == SHUFFLE_OFF
@@ -7822,8 +7709,6 @@ static bool start_playback_(bool return_to_WPS)
         if (shuffle)
             start_index = rb->playlist_shuffle(0, pf_tracks.sel);
     }
-    /* the playlist, made or kept, is the album alone: marked as one
-       (playlist_mark_album()) */
     rb->playlist_mark_album(true);
     rb->playlist_start(start_index, 0, 0);
     old_shuffle = shuffle;
@@ -7834,13 +7719,12 @@ static bool start_playback_(bool return_to_WPS)
     return true;
 }
 
-/* The music playing not decoded on while its playlist is made anew, as while
-   the covers move (pcmbuf_hold_for_ui()): it held each of the playlist's small
-   writes back by a frame of the codec's and its DSP's, 270 to 350 ms where 94
-   did with the music stopped. Only with more than 3 s decoded, and over as the
-   new music starts. And the new music's buffer not filled ahead until Now
-   Playing's first frame, which ends the hold (buf_hold_fill()), as Cover Flow's
-   opening: Now Playing's own reads waited behind its chunks */
+/* Holds the decoding while the playlist is made anew, as while the covers
+   move (pcmbuf_hold_for_ui(), only with more than 3 s decoded): each of the
+   playlist's small writes would wait a frame of the codec and its DSP. The new
+   music's buffer isn't filled ahead until Now Playing's first frame ends the
+   hold (buf_hold_fill()), or Now Playing's own reads would wait behind its
+   chunks. */
 static bool start_playback(bool return_to_WPS)
 {
 #ifdef ITUNESDB_HAVE_ART
@@ -7895,8 +7779,8 @@ static void draw_album_text(void)
 
     /* dark on the light behind the covers */
     mylcd_set_foreground(pf_light ? G_BRIGHT(0) : G_BRIGHT(255));
-    /* measured once an album, and the artist's then too, which set each frame
-       was measured each and never scrolled */
+    /* measured once per album, the artist's too: set every frame, they would
+       never scroll */
     const bool new_album = albumtxt_index != prev_albumtxt_index
                            || pf_cfg.show_year != prev_show_year;
     if (new_album) {
@@ -7922,8 +7806,8 @@ static void draw_album_text(void)
 
     albumtxt_x = get_scroll_line_offset(PF_SCROLL_ALBUM);
 
-    /* on the reflections, as a stock iPod's: the cell of the line under
-       would cut this one's foot too, 18 px apart */
+    /* on the reflections, as a stock iPod's; FG alone, as the cell of the line
+       under, 18 px apart, would cut this one's foot */
     rb->lcd_set_drawmode(DRMODE_FG);
 
     if ((pf_cfg.show_album_name == ALBUM_AND_ARTIST_TOP)
@@ -7947,7 +7831,7 @@ static void draw_album_text(void)
     rb->lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* The first frame on the screen: the music's buffer, not filled ahead while
+/* Set at the first frame on the screen, when the music's buffer, held while
    this opened (the core's cover_flow(), buf_hold_fill()), fills again */
 static bool fill_resumed;
 static void first_frame_shown(void)
@@ -8006,8 +7890,8 @@ static bool init(void)
     panel_places();
     pf_light = !rb->global_settings->dark_theme;
 #ifdef UI_THEME_HAS_CLASSIC_5G
-    /* Classic (5G)'s look and Classic (7G)'s, light or dark by the look
-       Dark Theme gives them: Classic (5G)'s on the iPod photo too */
+    /* Classic (5G) and Classic (7G) are light or dark by Dark Theme; Classic
+       (5G) on the iPod photo too */
     if (rb->global_settings->ui_theme == UI_THEME_CLASSIC_5G
 #ifdef UI_CLASSIC_7G
         || rb->global_settings->ui_theme == UI_THEME_CLASSIC
@@ -8040,8 +7924,8 @@ static bool init(void)
     if(pf_cfg.backlight_mode == 0)
         backlight_ignore_timeout(); /* restore in cleanup */
 #endif
-    /* else the screen goes dark and the iPod to sleep as anywhere, whatever
-       an old config says: no menu here sets it */
+    /* else the backlight and sleep timeouts apply as anywhere, whatever an old
+       config says: no menu here sets them */
 
 #if PF_PLAYBACK_CAPABLE
     buf = rb->plugin_get_buffer(&buf_size);
@@ -8128,8 +8012,8 @@ static bool init(void)
         }
     }
 
-    /* a name's merged compilations one slide, in the room after the list,
-       not as saved */
+    /* a name's merged compilations become one slide, in the room after the
+       list (merge_compilations()) */
     if (ret == 0)
         merge_compilations(pf_idx.buf, pf_idx.buf_sz);
 
@@ -8225,9 +8109,8 @@ static bool init(void)
     bool background_note = true;
 #endif
 #ifdef ITUNESDB_HAVE_ART
-    /* The covers are the slides made at Updating Library of those Finder made:
-       nothing is read of the music's files here, neither now nor while it
-       stands still. Of an album without one the note shows, as on an iPod. */
+    /* The covers are the slides Updating Library made of Finder's: nothing of
+       the music's files is read here. An album without one shows the note. */
     prepare = false;
 #endif
     if (prepare && !create_albumart_cache())
@@ -8335,9 +8218,8 @@ static bool prompt_reinit(void)
 static struct {
     int position; /* -1 with no finger on it */
     int lost;
-    /* every click it went, positive towards the next slide: the slides it
-       steps go by these (watch_wheel()), and not by its events, of which a
-       frame takes one, those coming meanwhile held as one by its driver */
+    /* every click it went, positive towards the next slide; steps go by these
+       (watch_wheel()), not by the events, which the driver merges per frame */
     volatile int clicks;
     volatile long moved_at; /* the tick it last went a click */
 } wheel = { .position = -1 };
@@ -8367,9 +8249,8 @@ static void wheel_read(void)
             delta += WHEEL_CLICKS;
         else if (delta > WHEEL_CLICKS / 2)
             delta -= WHEEL_CLICKS;
-        /* the place jumping, as a finger comes off and on: from where it is
-           now, as the wheel's driver does, and not a flick of 8 clicks more,
-           or one turned back at its end */
+        /* the place jumped as a finger came off and on: go on from where it
+           is now, as the driver does */
         if (delta > WHEEL_CLICKS_MAX || delta < -WHEEL_CLICKS_MAX)
             delta = 0;
     }
@@ -8426,10 +8307,9 @@ static void watch_wheel(bool lit)
     const int moved = clicks - wheel_clicks_seen;
     wheel_clicks_seen = clicks;
     const bool covers = pf_state == pf_idle || pf_state == pf_scrolling;
-    /* The touch that lights the dark screen only lights it, as its first
-       press would: its clicks aren't steps until the finger is off or still
-       a moment with the screen lit. The driver's events are off meanwhile,
-       in the tracks too, so it doesn't click */
+    /* The touch that lights the dark screen only lights it: its clicks aren't
+       steps until the finger lifts or rests, and the driver's events stay
+       off. */
     if (!lit)
         wheel_waking = true;
     if (wheel_timer_set)
@@ -8600,14 +8480,11 @@ static bool slide_cached(int slide_index)
     return false;
 }
 
-/* The covers in view loaded, or none left for the slide thread to load: an
-   album's tracks keep it from loading while they show (buf_ctx), so a cover
-   not loaded by the time they open comes only once the album has closed.
-   They are the album's own, which its closing turns back into, and those
-   beside it as the covers rest (render_all_slides()), which show beside its
-   tracks or as they close; the farthest of those shows only past a cover in
-   front of it that isn't square. The outermost on each side (num_slides)
-   comes only as the covers move. */
+/* The covers in view are loaded, or none is left to load: while an album's
+   tracks show, the slide thread can't load (buf_ctx), so a cover missing when
+   they open would come only once the album has closed. In view are the
+   album's own and those beside it at rest (render_all_slides()); the
+   outermost on each side (num_slides) shows only as the covers move. */
 static bool view_slides_loaded(void)
 {
     if (!slides_pending())
@@ -8644,15 +8521,14 @@ static bool line_moves(unsigned lines)
 }
 
 #if CARD_FRAME_COUNT > 0
-/* The covers still on an album this long, its tracks and card are made then,
-   so that Select opens it at once: longer than the stops of a turn of two
-   covers a second, and shorter than a look before a press */
+/* The rest after which an album's tracks and card are made ahead: longer than
+   the stops of a turn at two covers a second, shorter than a look before a
+   press */
 #define PREPARE_REST        (HZ * 2 / 5)
 
-/* The covers still on an album for PREPARE_REST and the slide thread through:
-   its tracks, then its card, a step a turn of the loop, on which Select opens
-   it at once. Not while anything moves, nor with slides to load, as making the
-   tracks takes buf_ctx for a while. */
+/* With the covers still for PREPARE_REST and the slide thread done, makes the
+   album's tracks, then its card, a step per loop, so that Select opens it at
+   once. Not while anything moves or slides load: the tracks hold buf_ctx. */
 static void prepare_ahead(void)
 {
     const int idx = center_slide.slide_index;
@@ -8672,8 +8548,7 @@ static void prepare_ahead(void)
         create_track_index(idx);
         if (pf_tracks.count == 0 || pf_tracks.borrowed > TRACKS_KEEP)
         {
-            /* made again at Select, as before, which then turns back or
-               gives the room back at the close: not kept at rest */
+            /* not kept at rest: Select makes them again */
             free_borrowed_tracks();
             rb->queue_post(&thread_q, EV_WAKEUP, 0);
             prepare_failed = idx;
@@ -8693,11 +8568,10 @@ static void prepare_ahead(void)
 #endif
 
 #ifdef ITUNESDB_HAVE_ART
-/* The album's tracks shown at once, at the track playing, as Select and Select
-   again show them, without the cover's turn, whose frames weren't shown: its
-   card isn't made, as only the closing turns it. False if they're from the
-   database on the disk, which shows its wait, or if it has none, whose room
-   is given back: then by Select's steps */
+/* Shows the album's tracks at once, at the track playing, without the cover's
+   turn; the card isn't made, as only the closing turns it. False if they come
+   from the database on the disk, which shows its wait, or if there are none:
+   Select's steps open them then. */
 static bool open_tracks_now(void)
 {
     const int idx = center_slide.slide_index;
@@ -8766,9 +8640,8 @@ static int pictureflow_main(void)
     int fps = 0;
     int fpstxt_y;
     bool instant_update;
-    /* Still covers are drawn again only when something on them changed: a
-       cover that came, a line that scrolls, a button, which may have been a
-       menu over them. Each of the others is a fifth of a second of the CPU's. */
+    /* Still covers are drawn again only for a change: a cover that came, a line
+       that scrolls, or a button, which may have opened a menu over them. */
     bool idle_shown = false;
     unsigned idle_slides = 0;
 
@@ -8817,10 +8690,8 @@ static int pictureflow_main(void)
         anim_clock_tick(animating);
         if (animating)
             used_at = *rb->current_tick;
-        /* boosted while they move, a slide loads, just after a use (a step
-           of the tracks), or while a line moves on the screen: each of its
-           steps draws the covers again, about a step's time unboosted. Not at
-           rest, where the iPod can then sleep at its lower clock. */
+        /* Boosted while the covers move, a slide loads, just after a use, or
+           while a line moves (each step redraws the covers); not at rest. */
         const bool loading = slides_pending() && !buf_ctx_locked;
         pf_boost(animating || loading
                  || TIME_BEFORE(*rb->current_tick, last_use() + HZ / 2)
@@ -8829,11 +8700,10 @@ static int pictureflow_main(void)
                                        : pf_state == pf_idle
                                        ? 1u << PF_SCROLL_ALBUM | 1u << PF_SCROLL_ARTIST
                                        : 0)));
-        /* The disk sleeps 5 s after it was last used and is off 2 s later: the
-           next cover read while scrolling would hold the animation until it
-           is back. It is kept on while they move or load, and while the screen
-           is lit, at most 30 s, the longest timeout short of always on; then
-           it's let go, as anywhere: else the iPod never slept in here. */
+        /* a read with the disk asleep would hold the animation: it spins
+           while they move or load, or while lit for 30 s at most, the longest
+           backlight timeout short of always on, so that the iPod can sleep in
+           here */
         if (animating || loading
             || (lit && TIME_BEFORE(*rb->current_tick, last_use() + 30 * HZ)))
             rb->storage_spin();
@@ -8895,8 +8765,8 @@ static int pictureflow_main(void)
                 instant_update = true;
                 break;
             case pf_show_tracks:
-                /* the covers behind it were drawn 16 times a second, which
-                   held the music back from getting ahead */
+                /* drawn again only for a change: redrawing the covers behind
+                   keeps the music from getting ahead */
                 if (!lit || (idle_shown && !(lines_moved & (1u << PF_SCROLL_TRACK))
                              && !pf_cfg.show_fps
                              && !((stock_card || skin_bar_rows)
@@ -9001,24 +8871,18 @@ static int pictureflow_main(void)
         {
             draw_album_text();
 #ifdef PF_STOCK_BAR
-            /* over the covers; over an album opening and its tracks too
-               with stock 2.0.5's card, whose edge stays below it at row
-               panel.y - 1, 27 (7 rows of covers between them in Classic
-               (7G), 3 in Classic (5G); on the iPod photo 19, 3 under
-               Classic (5G)'s bar of 16), and with a skin's bar, which the
-               other card is moved below (panel_places()); not over the
-               other card under the art's bar, whose edge is at row
-               PANEL_Y - 1 */
+            /* over the covers; over an opening album and its tracks only with
+               stock's card or a skin's bar, kept above the card
+               (panel_places()) */
             if ((stock_card || skin_bar_rows || stock_middle_posed())
                 && !stock_titles_held())
             {
                 int bar_rows;
                 if (skin_bar_rows)
                 {
-                    /* drawn again by the core for what it shows, in the
-                       screen's framebuffer, so only while this frame is
-                       drawn there, not while the COP shows it: the last
-                       drawn meanwhile, and none before the first */
+                    /* The core draws it in the screen's framebuffer, so only
+                       for a frame drawn there; the last drawing stays
+                       meanwhile. */
                     const int state = stock_bar_state();
                     if ((state != skin_bar_drawn || skin_bar_stale)
                         && buffer == LCD_BUF
@@ -9067,9 +8931,8 @@ static int pictureflow_main(void)
                 rb->lcd_set_viewport(frame_vp);
 #endif
 
-            /* the others' turn as the frame is drawn: the codec's on this core,
-               so that the COP is through with its part by the next one, and the
-               slide thread's, which loads the covers that come into view */
+            /* the codec on this core and the slide thread run now, so the COP
+               is through by the next frame and the covers coming in load */
             rb->yield();
             /* and the frame on the screen */
 #ifdef PF_SHOW_ON_COP
@@ -9104,10 +8967,9 @@ static int pictureflow_main(void)
             ,instant_update ? 0 : wheel_touched() || frames_held() ? 1 : HZ/16,
             get_context_map);
 #ifdef ITUNESDB_HAVE_ART
-        /* back from Now Playing to the tracks it was left from: shown at
-           once at the track playing once the covers in view are in, or else
-           by Select's steps from the cover, the second skipping the turn. A
-           press as they load goes first, and the covers show as they are */
+        /* back from Now Playing: the tracks it was left from open once the
+           covers in view are in (open_tracks_now()); a press first goes
+           first */
         if (open_tracks_at_start && button == ACTION_NONE)
         {
             if (pf_state == pf_idle && view_slides_loaded() && open_tracks_now())
@@ -9150,11 +9012,8 @@ static int pictureflow_main(void)
         if (button != ACTION_NONE && button != PF_NEXT && button != PF_PREV
             && button != PF_NEXT_REPEAT && button != PF_PREV_REPEAT)
             wheel_events_on(true);
-        /* the Control Center closed, among others (ACTION_REDRAW comes from
-           Night Mode's change of theme too): by its keys, or by what it
-           closes on, a system event or a music key, the classic's earphone
-           remote's or a car's (BUTTON_MULTIMEDIA). The turns made in it,
-           which the timer counted too, aren't the covers' */
+        /* the turns the timer counted under the Control Center (ACTION_REDRAW),
+           or before a system event or a music key, aren't the covers' */
         if (button == ACTION_REDRAW || IS_SYSEVENT(button)
             || (button & BUTTON_MULTIMEDIA))
             wheel_clicks_taken();
@@ -9164,9 +9023,8 @@ static int pictureflow_main(void)
 #ifdef ITUNESDB_HAVE_ART
         case ACTION_LIST_PLAYPAUSE:
 #if PF_PLAYBACK_CAPABLE
-            /* on an album's tracks, as in every list: the track selected
-               played, and the album on from it, as Select on it; Now Playing
-               comes as after Select (auto_wps, never 0 here) */
+            /* on an album's tracks Play plays the selected track and the album
+               on from it, as Select does */
             if (pf_state == pf_show_tracks && !show_tracks_while_browsing)
             {
                 drop_frame();
@@ -9181,9 +9039,8 @@ static int pictureflow_main(void)
                 return PLUGIN_GOTO_WPS;
             break;
         case ACTION_TREE_STOP:
-            /* held, to Now Playing if it has a song, as from the lists:
-               stopped, it shows it paused and starts nothing; the core's
-               now_playing_available() */
+            /* held: to Now Playing if it has a song (the core's
+               now_playing_available()); stopped music shows paused */
             if (rb->audio_status() || rb->global_status->resume_index != -1
                 || rb->file_exists(PLAYLIST_CONTROL_FILE))
                 return PLUGIN_GOTO_WPS;
@@ -9202,8 +9059,6 @@ static int pictureflow_main(void)
 #ifndef ITUNESDB_HAVE_ART
             return PLUGIN_OK;
 #endif
-            /* Menu, a level back as everywhere on an iPod: from an album's
-               tracks to the covers, and only from those out */
             /* fallthrough */
         case PF_BACK:
             if (show_tracks_while_browsing)
@@ -9315,21 +9170,19 @@ static int pictureflow_main(void)
         case PF_SORTING_PREV:
             sort_albums((pf_cfg.sort_albums_by + (SORT_VALUES_SIZE - 1)) % SORT_VALUES_SIZE, false);
             break;
-        /* Next and Previous go an album at a time, as on a stock iPod; with
-           the tracks shown, to the next album's */
+        /* with the tracks shown, on to the next album's */
         case PF_ALBUM_NEXT:
             if (pf_state == pf_idle || pf_state == pf_scrolling)
                 show_next_slide();
             else if ( pf_state == pf_show_tracks )
                 select_next_album();
             break;
-        /* held: on to the first album or the last, quickly */
         case PF_ALBUM_FIRST:
         case PF_ALBUM_LAST:
             if (pf_state == pf_idle || pf_state == pf_scrolling)
             {
                 const int to = button == PF_ALBUM_FIRST ? 0 : number_of_slides - 1;
-                /* the stock motion's way there: the rest pass as they go */
+                /* the stock motion's way there: the others pass on the way */
                 stock_scroll(to - center_index);
             }
             break;
@@ -9388,10 +9241,9 @@ static int pictureflow_main(void)
 #endif
                 {
 #if CARD_FRAME_COUNT > 0
-                    /* the album's tracks and its card before it moves, unless
-                       the covers' rest made them (prepare_ahead()): where the
-                       cover turns to its edge, finding them held it up there.
-                       No slide loads while it turns. */
+                    /* the tracks and card before it moves, unless
+                       prepare_ahead() made them: made at its edge, they held
+                       the turn up there */
                     pf_boost(true);
                     const int idx = center_slide.slide_index;
                     const unsigned long start = anim_now();
@@ -9434,8 +9286,6 @@ static int pictureflow_main(void)
             break;
 #ifdef PF_STOCK_BAR
         case ACTION_REDRAW:
-            /* the Control Center gone, which may have changed the theme's
-               colours: the skin's bar drawn again, in them */
             skin_bar_stale = skin_bar_rows > 0;
             break;
 #endif
@@ -9449,24 +9299,18 @@ static int pictureflow_main(void)
 /*************************** Plugin entry point ****************************/
 
 #ifdef ITUNESDB_HAVE_ART
-/**
-  At the end of an import, on its screen: only the album list, so that Cover
-  Flow opens at once. If it fails or Menu leaves it, Cover Flow makes it when
-  it opens, as for any list older than the database.
- */
-/** The covers of the albums of songs copied outside Finder's folder, made
-    here on Updating Library in Finder's forms (itunesdb.h): of Finder's cover
-    of a song of the album, or else a JPEG embedded in one outside the folder
-    or an image in its folder, as the album art setting prefers **/
+/** Covers for the albums of songs copied outside Finder's folder, made here on
+    Updating Library in Finder's forms (itunesdb.h): Finder's cover of a song
+    of the album, else a JPEG embedded in one outside the folder or an image
+    in its folder, as the album art setting prefers **/
 
 #ifdef HAVE_TC_RAMCACHE /* the albums are found in the database in memory */
 #define COVER_FRAME 200 /* the largest, as Finder's */
 
-/* An album of songs outside Finder's folder. Its cover is Finder's, if it has
-   a song of Finder's with one; else its first song's in the database's order
-   whose picture is shown, the same each time, rather than another's which
-   would have it made again; else its first song's, which is none or why its
-   picture isn't shown. */
+/* An album of songs outside Finder's folder. Its cover is Finder's if it has
+   a song of Finder's with one; else that of its first song, in the database's
+   order, whose picture is shown, the same one each time so that it isn't made
+   again; else its first song's, which is none or says why it isn't shown. */
 struct cover_job {
     uint64_t key;       /* the album's */
     int32_t track;      /* that song's number in the database */
@@ -9858,16 +9702,15 @@ static uint32_t image_stamp_time(const char *path, uint32_t *mtime)
     return stamp;
 }
 
-/** The looks for a folder's image made once for its songs. Within a making
-    nothing changes in the music's folders nor in .rockbox/albumart: USB and
-    switching off end it first (covers_stop()), and it writes only the
-    covers' own files. A look by path walks each folder on the way from its
-    first entry, and a song without a picture took 21 such looks. So the
-    core's search of a song's folder and its parent, for songs of the same
-    folder, album and artist, the PNGs beside them, and an image's size and
-    stamp are kept, the last of each: the songs come in the database's order,
-    as a rule a folder's together. A song's own name is still looked for, as
-    the search does last. Forgotten as a making starts. **/
+/** Lookups for a folder's image, made once for its songs. Within a making
+    nothing changes in the music's folders or in .rockbox/albumart: USB and
+    switching off end it first (covers_stop()), and it writes only the covers'
+    own files. A look by path walks each folder from its first entry, so the
+    last search of a folder and its parent, for songs of the same folder,
+    album and artist, the PNGs beside them, and an image's size and stamp are
+    kept, as a folder's songs come together in the database's order. A song's
+    own name is still looked for, as the search does last. Forgotten as a
+    making starts. **/
 
 static struct {
     bool kept, found;           /* found: by the folder's names */
@@ -10077,10 +9920,8 @@ static off_t image_size_kept(const char *path)
 }
 
 /** Covers the core's decoder can't read, a PNG or a progressive JPEG, aren't
-    made: they decode whole, and on the iPod one of 1000 by 1000 took 8 s, or
-    13 s for a PNG, against 1.5 s for a standard JPEG, and one of 600 by 600
-    still 3.5 s or 5 s. A library of a thousand albums would have taken an
-    hour. Their songs are known by why, and Updating Library says how many
+    made: they decode whole, several times slower than a standard JPEG on the
+    iPod. Their songs keep the reason, and Updating Library says how many
     albums have one, to be saved as a standard JPEG. **/
 static int covers_unshown;
 
@@ -10142,9 +9983,9 @@ static int picture_kind(const char *file, off_t pos, off_t *end)
 
 /** Each song's own picture, made on Updating Library in Finder's sizes for
     every song Finder has none of: the picture in the song first, then its
-    folder's image. Each picture is decoded once, at ITUNESDB_LARGE_SIDE, the
-    200 px frame and the slide made of it, however many songs have it: those
-    after the first are known by their bytes' sums. **/
+    folder's image. A picture is decoded once, at ITUNESDB_LARGE_SIDE, with the
+    COVER_FRAME frame and the slide made of it; the songs after the first with
+    it are known by their bytes' sums. **/
 
 /* what's to be made of a song (collect_song_job()), 0 for nothing */
 enum {
@@ -10229,19 +10070,15 @@ static void collect_song_decide(struct song_jobs *c, int idx_id,
     }
     if (known == 1)
         return;
-    /* None of a synced song's own picture while Finder's artwork waits for
-       the next sync, which writes its cover again, as the question said:
-       every one was decoded, minutes on the iPod, and their places stayed
-       taken in the files after the sync. Its record of one made before is
-       kept as it is, changed or not shown, for after it. */
+    /* No picture of its own for a synced song while Finder's artwork waits
+       for the next sync, which writes its cover again; its record is kept. */
     if (c->aside && rb->itunesdb_synced_path(path))
     {
         rb->itunesdb_song_keep(hash);
         return;
     }
-    /* Nor, after that sync, for one whose cover it left out, which a later
-       one should bring (itunesdb_song_waiting()): only the computer's covers
-       of its picture, if they have it; else its record is kept as it is */
+    /* nor for one whose cover that sync left out (itunesdb_song_waiting()):
+       only the computer's covers, else its record is kept as it is */
     bool inbox = known == 3;
     if (rb->itunesdb_song_waiting(hash))
     {
@@ -10401,11 +10238,10 @@ static struct {
 #define COVERS_NOTED 12 /* pictures with a line each, the first ones */
 
 /** A progressive JPEG the decoder refused isn't tried again within a making
-    for the next songs with the same bytes, its sums and size, as an album's
-    songs have: each attempt, and the mark in the songs' file before it, gave
-    the same refusal, by the frame's marker that picture_kind() finds in the
-    picture's bytes. A picture that fails otherwise is tried again, as a read
-    that failed can't be told from it. Forgotten as a making starts. **/
+    for the next songs with the same bytes (sums and size), as an album's songs
+    have: the refusal comes from the frame's marker (picture_kind()). A picture
+    that fails otherwise is tried again, as a failed read looks the same.
+    Forgotten as a making starts. **/
 #define REFUSED_KEPT 8
 static struct {
     uint32_t crc, adler, size;
@@ -10450,12 +10286,11 @@ static int tried_picture_kind(const struct itunesdb_song_cover *song,
     return kind;
 }
 
-/* A picture tried for the song, in a file of that time, as the disk has it:
-   the computer's cover of it, found by its size and quick key and taken with
-   its sums as they say, unread, if the file's time is trusted; else its sums,
-   the computer's cover of those exact sums if the time isn't, and, with
-   decode, a decode at ITUNESDB_LARGE_SIDE if no song had it before. 1 made,
-   or known; -1 no room left; 0 not made. */
+/* Tries a picture for the song, in a file of that time as the disk has it. If
+   the time is trusted, the computer's cover found by size and quick key is
+   taken unread; else the sums are read, for the computer's cover of exactly
+   them or, with decode, a decode at ITUNESDB_LARGE_SIDE if no song had it.
+   Returns 1 made or known, -1 no room left, 0 not made. */
 static int song_picture(struct itunesdb_song_cover *song, const char *file,
                         off_t pos, uint32_t size, uint32_t source,
                         uint32_t file_mtime, const struct mp3_albumart *aa,
@@ -10467,9 +10302,8 @@ static int song_picture(struct itunesdb_song_cover *song, const char *file,
     tried.refused = tried.failed = false;
     long t = *rb->current_tick;
     uint32_t quick;
-    /* asked with the time of the picture's file, the song's own or its
-       folder's image's: one later than the computer's, or of no known time,
-       is taken only by its sums, read here */
+    /* asked with the picture file's time: one later than the computer's, or
+       unknown, is taken only by its sums, read here */
     struct itunesdb_song_cover asked = *song;
     asked.mtime = file_mtime;
     const bool offered = rb->itunesdb_inbox_offered();
@@ -10808,9 +10642,9 @@ static void covers_later(void)
     rb->itunesdb_covers_later();
 }
 
-/* How many of the albums have a cover in a format that isn't shown, and what
-   to do: until a button is pressed, or some seconds. USB and switching off
-   are answered once Updating Library is over, as during the covers. */
+/* Says how many albums have a cover in a format that isn't shown, and what to
+   do, for 5 s or until a press; USB and switching off go to
+   library_update_hold(). */
 static void show_unshown(void)
 {
     rb->splashf(0, rb->str(LANG_COVERS_UNSHOWN), covers_unshown);
@@ -10838,8 +10672,8 @@ static void show_unshown(void)
     }
 }
 
-/* Menu, USB or switching off, between two covers: true to stop. USB and
-   switching off are answered once Updating Library is over. */
+/* Menu, USB or switching off between two covers: true to stop. USB and
+   switching off go to library_update_hold(). */
 static bool covers_stop(bool *held)
 {
     const long button = rb->button_get(false);
@@ -10911,10 +10745,9 @@ static bool make_songs(struct song_jobs *s, struct covers_making *m)
     return true;
 }
 
-/* The songs a window of the core's at a time, as many as its memory holds:
-   each song of it decided, then those to make made. The count to make, of
-   the windows to come as of those before, for the progress. False when cut
-   short. */
+/* Makes the songs a window of the core's at a time, as many as its memory
+   holds: each song of it is decided, then those to make are made. Counts what
+   is to make in all windows, for the progress. False when cut short. */
 static bool make_song_windows(struct song_jobs *s, struct covers_making *m,
                               int tracks)
 {
@@ -10984,12 +10817,11 @@ static bool make_albums(const struct cover_jobs *c, struct covers_making *m)
     return true;
 }
 
-/* Each song's and each album's made once, and again when what it's made of
-   changes, whatever their number: the core is given every album, and every
-   song of a window is looked at before the first of it is made. Menu leaves
-   the rest to the next Updating Library. USB and switching off stop it too, and are answered
-   once Updating Library is over, as for its fonts: answered here, the steps
-   after it went on with what was before USB. */
+/* Makes each song's and each album's cover once, and again when what it is
+   made of changes, whatever their number: the core is given every album, and
+   every song of a window is looked at before the first is made. Menu leaves
+   the rest to the next Updating Library; USB and switching off stop it too
+   (covers_stop()). */
 static void prepare_covers(void)
 {
     /* the songs' codes, what of each and their buckets, then the room lent
@@ -11027,9 +10859,8 @@ static void prepare_covers(void)
                                        sizeof(uint64_t));
     char *const buckets = buf + codes_size + ALIGN_UP(numbers, sizeof(uint64_t));
     char *const lend = buckets + codes_size;
-    /* none of a database not ready, nor of more songs than the buffer has a
-       code, a byte and a bucket of each for: said cut short, for the next
-       Updating Library */
+    /* none for a database not ready, or more songs than the buffer has a code,
+       a byte and a bucket for: cut short, for the next Updating Library */
     if (m.albums < 0 || lend + COVERS_JOBS_MIN > decode)
     {
         rb->health_note("covers: not made, %s: at the next Updating Library",
@@ -11130,9 +10961,9 @@ static void prepare_covers(void)
 }
 #endif /* HAVE_TC_RAMCACHE */
 
-/* The covers older versions kept as .pfraw files, one an album, which
-   nothing reads now: a second's worth of them let go of at a time, as
-   hundreds took long, the note's slide kept */
+/* Removes the .pfraw covers, one an album, that older versions kept and
+   nothing reads now: a second's worth at a time, as hundreds take long. The
+   note's slide stays. */
 static void remove_old_slides(void)
 {
     /* their names in the buffer the album list, saved, has done with */
@@ -11170,6 +11001,11 @@ static void remove_old_slides(void)
     }
 }
 
+/**
+  At the end of an import, on its screen: makes only the album list, so that
+  Cover Flow opens at once. If it fails or Menu leaves it, Cover Flow makes it
+  when it opens, as for any list older than the database.
+ */
 static enum plugin_status prepare_album_list(void)
 {
     struct tagcache_stat *stat = rb->tagcache_get_stat();
@@ -11178,11 +11014,9 @@ static enum plugin_status prepare_album_list(void)
     if (!(stat->initialized && stat->ready))
         return PLUGIN_OK;
 #ifdef HAVE_TC_RAMCACHE
-    /* The list from the database in memory is one pass over its tracks. After
-       an import that only made slides it's loaded a moment later, and without
-       it the list took two searches of every track for each album. A load
-       that fails says the database isn't ready, and one kept on the disk for
-       want of memory has none to come: no waiting for those. */
+    /* the list takes one pass over the database in memory, which may load a
+       moment after the import; not waited for when it failed or stays on
+       disk */
     const long ramcache_until = *rb->current_tick + 15 * HZ;
     while (rb->tagcache_ram_pending()
            && TIME_BEFORE(*rb->current_tick, ramcache_until))
@@ -11206,16 +11040,14 @@ static enum plugin_status prepare_album_list(void)
     {
         made = create_album_index();
         listed = made == 0;
-        /* the list on the disk, of an older firmware or stale, gone when
-           none can be made, but for Menu or USB: Updating Library asks for
-           one of an older firmware while it's there (root_menu.c's
-           album_list_state()) */
+        /* a stale list on the disk goes when none can be made, but for Menu or
+           USB: Updating Library asks again while one of an older firmware is
+           there */
         if (!listed && made != ERROR_USER_ABORT)
             rb->remove(ALBUM_INDEX);
 #ifdef HAVE_TC_RAMCACHE
-        /* left by Menu, USB or switching off: at the next boot, rather than
-           at the next sync. Without the list the covers are made still, for
-           the lists and Now Playing. */
+        /* left by Menu, USB or switching off: made at the next boot, not the
+           next sync; the covers are still made without the list */
         if (made == ERROR_USER_ABORT)
             covers_later();
 #else
@@ -11245,9 +11077,8 @@ static enum plugin_status prepare_album_list(void)
     if (listed)
         remove_old_slides();
 #ifdef HAVE_TC_RAMCACHE
-    /* in the whole buffer, the list saved or not made: the covers' albums
-       are the database's, not the list's, and a library of none has its
-       making whole */
+    /* in the whole buffer, the list saved or not made: the covers' albums are
+       the database's, not the list's */
     if (made != ERROR_USER_ABORT)
     {
         pf_idx.buf = whole_buf;
@@ -11260,26 +11091,16 @@ static enum plugin_status prepare_album_list(void)
 #endif /* ITUNESDB_HAVE_ART */
 
 #if defined(ITUNESDB_HAVE_ART) && !defined(USEGSLIB)
-/* Opened from a list beside the pane with the stock motion
-   (ITUNESDB_COVER_FLOW_SLIDE), over the screen left, which the core keeps,
-   as stock 2.0.5's frames show it: the list leaves to the left with its
-   shadow, the pane to the right, both faster as they go, and between them
-   the covers at rest, without their names and the title bar, which come
-   after (stock_enter()). The core's doors (transition_open()), in its own
-   two pictures of the screen, as the slides between the menus: the covers'
-   first frame drawn whole first, unshown. The covers in view are read
-   first, as the list and the pane still show (start_read()); one not read
-   by then is the empty slide, as stock's note. */
+/* Opened from a list beside the pane (ITUNESDB_COVER_FLOW_SLIDE): the core's
+   doors (transition_open()) part the list and the pane over the covers' first
+   frame, drawn whole first; the covers in view are read before, as the list
+   still shows (start_read()), and one not read by then is the empty slide. */
 #ifdef PF_STOCK
-/* As on a stock iPod classic, whose covers are there, art and all, in the
-   slide's first frame (the owner's, beside the emulator's frames, which
-   have the notes): those at rest around center_index read before it, from
-   the slide cache's buffers as ever, and so in the first frame of an open
-   without the slide too. The wait for them stops after START_READ_TICKS,
-   the rest coming after the first frame then: the disk is up, the plugin
-   just read from it, and seven covers take a fraction of that. The slide
-   then waits for the cover being read (buf_ctx_lock()), which can pass that
-   by one read. */
+/* The covers at rest around center_index are read before the first frame, as
+   a stock iPod classic has them in it, with the slide or without. The wait
+   stops after START_READ_TICKS, the rest coming after the first frame: the
+   disk is up, and seven covers take a fraction of that. The slide then waits
+   for the cover being read (buf_ctx_lock()), which can pass it by one read. */
 #define START_READ_TICKS (HZ / 2)
 static bool start_read_all(void)
 {
@@ -11378,9 +11199,8 @@ enum plugin_status plugin_start(const void *parameter)
     atexit(cleanup);
 
 #ifdef ITUNESDB_HAVE_ART
-    /* as its state has it, before the slide thread starts, which reads the
-       empty slide later then (frames_held()); without its state, by the
-       config, once it's read */
+    /* from its state, before the slide thread starts (frames_held()); without
+       one, from the config once it's read */
     open_tracks_at_start = back_state && back_tracks && rb->audio_status();
 #endif
     /* its albums are read only if it started: state_left() reads them */
@@ -11396,9 +11216,8 @@ enum plugin_status plugin_start(const void *parameter)
         grey_show(true);
 #endif
 #ifdef ITUNESDB_HAVE_ART
-        /* the codec takes the CPU from the animation, the covers going by
-           slower with music: it waits for them, unless the settings say to
-           keep it playing */
+        /* with coverflow_pause the music pauses here, as the codec would slow
+           the animation */
         if (rb->global_settings->coverflow_pause && !back
             && rb->audio_status() == AUDIO_STATUS_PLAY)
         {

@@ -683,11 +683,9 @@ static void jewels_drawboard(struct game_context* bj) {
 #if LCD_WIDTH > LCD_HEIGHT /* horizontal layout */
 
     /* The panel's text is in the UI font, the one with every language's
-     * letters, and placed by its height: the level's word and number at the
-     * top, the score at the bottom, the bar between them. A word wider than
-     * the panel is left out, the number staying; a font so tall the bar
-     * would keep less than a third of the screen gives way to the small
-     * built-in one. */
+     * letters, and placed by its height. A word wider than the panel is left
+     * out, the number staying; a font so tall the bar would keep less than a
+     * third of the screen gives way to the small built-in one. */
     int font = FONT_UI;
     int fh = rb->font_get(FONT_UI)->height;
     int bar_top, bar_bottom;
@@ -1707,7 +1705,7 @@ static int jewels_main(struct game_context* bj) {
 /* this is the plugin entry point */
 enum plugin_status plugin_start(const void* parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     (void)parameter;
 
     /* load high scores */

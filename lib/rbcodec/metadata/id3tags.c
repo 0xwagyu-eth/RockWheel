@@ -276,10 +276,9 @@ static int parseyearnum( struct mp3entry* entry, char* tag, int bufferpos )
     return bufferpos;
 }
 
-/* ID3v2.3's TDAT, ID3v2.2's TDA: the day and month of TYER's year, DDMM.
-   Kept with room for the date the two make, "YYYY-MM-DD" as ID3v2.4's TDRC
-   has it, which setid3v2title() writes there once all the frames are read;
-   let go if it isn't four digits, or there's no room */
+/* Room for ID3v2.3's TDAT (ID3v2.2's TDA), DDMM of TYER's year, to grow into
+   the date "YYYY-MM-DD" as ID3v2.4's TDRC has it (setid3v2title()); let go if
+   it isn't four digits, or there's no room */
 #define TDAT_ROOM 11
 static int parsetdat( struct mp3entry* entry, char* tag, int bufferpos )
 {
@@ -1383,12 +1382,11 @@ retry_with_limit:
         logf("id3v2 frame: %.4s", header);
 
         /* Synced lyrics, SYLT (SLT in ID3v2.2): only where the frame is,
-           read when shown (id3_read_synced_lyrics()), and nothing of the
-           buffer taken. The first whose content type is lyrics (1), else
-           the first; not one compressed or encrypted, which ID3v2.3 marks
-           with bits other than ID3v2.4's 0x000c above. Its first bytes read
-           for the content type: 12 of the file's are 6 at least once their
-           unsynchronisation is undone */
+           read when shown (id3_read_synced_lyrics()), taking none of the
+           buffer. The first of content type lyrics (1), else the first; not
+           one compressed or encrypted (ID3v2.3's bits, not ID3v2.4's 0x000c
+           above). 12 bytes of the file, at least 6 once unsynchronisation is
+           undone, are read for the content type */
         if (version == ID3_VER_2_2 ? !memcmp(header, "SLT", 3)
                                    : !memcmp(header, "SYLT", 4))
         {
@@ -1431,11 +1429,9 @@ retry_with_limit:
         }
 
         /* The mark of a compilation (compilation_text()): its few bytes read
-           apart from the buffer, which it takes no room of, and the frame
-           passed over as one that isn't looked at. So every frame after it
-           is read as before the mark was, with the buffer full too, and
-           the picture's place, which the covers made of it go by, stays
-           where it was */
+           apart from the buffer, taking no room, and the frame passed over
+           as one that isn't looked at, so that the frames after it, and the
+           picture's place the covers made of it go by, read as without it */
         if (version == ID3_VER_2_2 ? !memcmp(header, "TCP", 3)
                                    : !memcmp(header, "TCMP", 4))
         {
@@ -1488,11 +1484,10 @@ retry_with_limit:
             }
             /* a Sort field or the copyright, whose pointers are after
                read_sort_fields, only as the entry asks for them
-               (read_copyright for the copyright), and with room for it: met
-               with the buffer
-               full it's passed over, as without them, rather than starting
-               the tag again with each item cut short, which would read the
-               rest, the picture's frame too, otherwise than playback does */
+               (read_copyright for the copyright), and with room for it: with
+               the buffer full it's passed over, rather than starting the tag
+               again with each item cut short, which would read the rest, the
+               picture's frame too, otherwise than playback does */
             if (tr->offset > offsetof(struct mp3entry, read_sort_fields)
                 && (!(tr->offset == offsetof(struct mp3entry, copyright) ?
                       entry->read_copyright : entry->read_sort_fields)
@@ -1524,10 +1519,10 @@ retry_with_limit:
 
                 if (tr->ppFunc == &parselyrics)
                 {
-                    /* only the start, the lyrics are read from the file
-                       when shown, which unsynchronisation would break */
-                    /* with the buffer nearly full, less than the start
-                       is read, and the rest of it would be stale bytes */
+                    /* only the start: the lyrics are read from the file when
+                       shown, which unsynchronisation would break; with the
+                       buffer nearly full less than the start is read, and the
+                       rest of it would be stale bytes */
                     bool start_read =
                         framelen >= MIN(totframelen, LYRICS_HEADER_SIZE);
                     framelen = MIN(framelen, LYRICS_HEADER_SIZE);

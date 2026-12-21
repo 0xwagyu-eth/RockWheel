@@ -16,70 +16,52 @@
  *
  ****************************************************************************/
 
-/* A codec's run on the second core.
- *
- * The codec's codec_run() goes on a thread of the COP, unchanged, through a
- * view of the codec API of its own (ci_cop). The thread that started the run
- * hosts it on the CPU: what the codec asks of playback is done there, by the
- * host's own functions, as they would be for a run on the CPU.
- *
+/* A codec's run on the second core: codec_run() goes on a thread of the COP,
+ * unchanged, through its own view of the codec API (ci_cop). The thread that
+ * started the run hosts it on the CPU and does what the codec asks of
+ * playback with its own functions.
  * - PCM, and what goes with it in order (set_elapsed, set_offset, configure),
- *   goes into a ring the COP fills and the host empties, without either
- *   waiting for the other but for room.
- * - Input comes in windows: the host lends the COP a stretch of its buffer,
- *   which the COP copies into one of its own, so that the codec reads cached
- *   memory. request_buffer, advance_buffer, read_filebuf and seek_buffer are
- *   served from it; only a refill or a seek out of it asks the host. The
- *   emulators, which play a whole file in place, get a window that holds it.
- * - The few fields of id3 a codec sets itself (length, frequency, bitrate,
- *   tail_trim) are set on the COP's copy and go to the host's in the ring.
- * - get_command asks the host only when a message waits for the codec, and
- *   is then answered by the host's own get_command: the codec stops where it
- *   would on the CPU, and the host can't reach its buffer meanwhile.
+ *   goes through a ring the COP fills and the host empties; neither waits for
+ *   the other but for room.
+ * - Input comes in windows of the host's buffer, copied into the COP's own so
+ *   that the codec reads cached memory; only a refill or a seek out of the
+ *   window asks the host. An emulator's window holds the whole file.
+ * - The id3 fields a codec sets (length, frequency, bitrate, tail_trim) go
+ *   from the COP's copy to the host's in the ring.
+ * - get_command asks the host only when a message waits, and the host's own
+ *   get_command answers it: the codec stops where it would on the CPU.
  *
  * What each core touches:
- * - Uncached (SHAREDBSS): the control below and the codec's view of the API,
- *   each word written by one core; the ring, through its uncached alias.
+ * - Uncached (SHAREDBSS): the control below and ci_cop, each word written by
+ *   one core; the ring, through its uncached alias.
  * - The COP's, cached: the codec's code, statics and heap, the window, the id3
- *   copy and the stack. The CPU writes them only before the run (the codec's
- *   load, the setup here), then writes its cache back; the COP drops its own
- *   at the run's start and writes it back at its end, and the CPU then drops
- *   its own.
- * - The CPU's: the bounce buffer the DSP works in, in place, in the codec's
- *   IRAM where it leaves room, else cached.
+ *   copy and the stack. The CPU writes them only before the run and writes
+ *   its cache back; the COP drops its cache at the run's start and writes it
+ *   back at its end, and the CPU then drops its own.
+ * - The CPU's: the DSP's bounce buffer, in the codec's spare IRAM or else
+ *   cached.
+ * All of it is taken from the top of the codec's buffer or its spare IRAM,
+ * never from a heap; a run that can't have it stays on the CPU.
  *
- * Everything is taken at the start of a run from the top of the codec's own
- * buffer, or for the bounce buffer from its unused IRAM, never from a heap; a
- * run that can't have it stays on the CPU.
- *
- * In playback's runs (codec_cop_dsp_arm()) the audio DSP's processing goes
- * to the COP too while the UI is busy, which leaves the CPU to the UI: with
- * an EQ of seven bands the DSP took a third of the CPU's 80 MHz there. The
- * DSP is on one core at a time, and goes from one to the other only between
+ * In playback's runs (codec_cop_dsp_arm()) the audio DSP goes to the COP too
+ * while the UI is busy. It is on one core at a time and moves only between
  * whole pieces of samples, each processed as one insert:
- * - The COP asks for it between two of the codec's inserts as the host's
- *   policy wants it there (REQ_GRANT), which the host serves once it has
- *   done all the raw samples before them; it gives it (dsp_cop_grant()) if
- *   nothing waits for a pass of the DSP on the CPU (dsp_format_settled()),
- *   so that the stages' format handlers run there only.
- * - It comes back (dsp_cop_reclaim()) as the host's policy says, and before
- *   anything on the CPU changes it (DSP_HOME, rbcodecconfig.h): a codec's
- *   configure, a seek's flush, a setting. No grant completes while a thread
- *   other than the host takes it back (codec_cop_dsp_home()), whatever the
- *   threads' priorities. The COP holds dsp_busy only while a piece goes
- *   through the DSP, and waits for nothing of the CPU's meanwhile: it only
- *   yields to its own other threads.
- * - The core that gives it writes its cache back, the one that takes it
- *   drops its own. The DSP's state is in IRAM, uncached, but for what its
- *   setters write, which the COP only reads, and the EQ's crossfade (eq.c),
- *   in cache lines of its own, and Tape's state and delay line (tape.c),
- *   which its processing writes, in cache lines of their own too. The
- *   stages whose processing writes anything else (PBE, AFR, Surround, the
- *   compressor, timestretch at another speed) keep the DSP on the CPU while
- *   they run.
- * The COP writes what comes out into the ring, 16-bit stereo (REC_OUT), and
- * the host copies it into the PCM buffer as the CPU's DSP would have written
- * it there: the same samples as the CPU's DSP makes of the same pieces. */
+ * - The COP asks for it between two inserts (REQ_GRANT); the host grants it
+ *   (dsp_cop_grant()) once the raw samples before are done and no pass on the
+ *   CPU is due (dsp_format_settled()).
+ * - It comes back (dsp_cop_reclaim()) by the host's policy and before anything
+ *   on the CPU changes it (DSP_HOME; see codec_cop_dsp_home()). The COP holds
+ *   dsp_busy only while a piece goes through and yields only to its own
+ *   threads.
+ * - The core that gives it writes its cache back, the one that takes it drops
+ *   its own. The DSP's state is in uncached IRAM but for what its setters
+ *   write, which the COP only reads, and the EQ's crossfade (eq.c) and Tape's
+ *   state and delay line (tape.c), in cache lines of their own. Stages that
+ *   write anything else (PBE, AFR, Surround, the compressor, timestretch at
+ *   another speed) keep the DSP on the CPU while they run.
+ * The COP writes 16-bit stereo into the ring (REC_OUT), and the host copies it
+ * into the PCM buffer: the same samples the CPU's DSP makes of the same pieces.
+ */
 
 #include "config.h"
 #include "codec_cop.h"
@@ -729,34 +711,18 @@ static volatile int dsp_homing;
 
 /* the UI is busy for this long after an input */
 #define DSP_COP_BUSY      (2*HZ)
-/* PCM to be heard, in ticks: the least the COP gets the DSP with, and the
-   least it keeps it with, below which the DSP backs off (dsp_back_off()). The
-   first is a little over the second, and under 1.6 s, below which the codec
-   on the CPU has a priority above the UI's (boost_codec_thread()): a buffer
-   that a seek or a switch of Analog Effect's kind emptied gets there sooner
-   than to 2 s, where the two take turns and which it may not reach while a
-   list is scrolled with Analog Effect's DSP on the CPU. Given the DSP at 2 s
-   or more in J82T8 on the Video, the COP kept the PCM at 1.99 s or more with
-   ALAC and Cassette, Worn or Vinyl, and with ALAC or AAC and no effect; it
-   fell to 1.83 s with Reel, and to 1.77 s with MP3 and no effect, whose
-   decoding the estimate puts the furthest under its measure. The second
-   is the PCM alone, as the host sees it, but where the COP waits for room
-   in a ring whose output makes it that much (dsp_host_behind()) */
+/* PCM to be heard, in ticks: the COP gets the DSP at DSP_COP_PCM_GO or more
+   and backs off below DSP_COP_PCM_LOW (dsp_back_off()). GO stays under 1.6 s,
+   below which the codec on the CPU rises above the UI (boost_codec_thread()),
+   so that a buffer a seek emptied gets there soon. LOW is the PCM alone, as
+   the host sees it, but not while the COP waits for room in a ring whose
+   output makes it up to LOW (dsp_host_behind()). Tuned on the Video. */
 #define DSP_COP_PCM_GO    (HZ*5/4)
 #define DSP_COP_PCM_LOW   (1*HZ)
-/* After a back-off: the PCM the COP gets the DSP with again, and the least
-   time from the back-off to then. With ALAC in J83 on the Video, the least
-   PCM with the DSP on the COP was 0.99 to 1.11 s with Analog Effect Off,
-   Cassette or Vinyl, whose grants came at 1.25 s and up. Cassette's one
-   grant, at 1.25 to 1.5 s, ended in a back-off at 0.99 s with the COP idle
-   40 % of its 0.76 s there, and with the DSP back on the CPU the PCM was
-   under 1 s again at 62 of the policy's looks: falls that the COP's load
-   didn't make, and that a grant at 2 s rides out, as all of J82T8's did
-   with ALAC. Back on the CPU with the UI busy, the PCM was at 2 s or more
-   at 28 to 65 % of the looks. A stay on the COP that reached 2 s and still
-   fell under DSP_COP_PCM_LOW finds the COP short of time for that music
-   and DSP, as MP3 at 320 kbps with an EQ was in Now Playing: the DSP stays
-   on the CPU then */
+/* After a back-off: the PCM the COP gets the DSP again with, and the least
+   time from the back-off to then. A stay on the COP that reached 2 s and
+   still fell under DSP_COP_PCM_LOW finds the COP short of time for that music
+   and DSP, which then stays on the CPU. Tuned on the Video. */
 #define DSP_COP_PCM_AGAIN   (2*HZ)
 #define DSP_COP_AGAIN_AFTER (2*HZ)
 /* the back-offs in a run, its seeks between them, after which the DSP stays
@@ -770,8 +736,7 @@ static volatile int dsp_homing;
 #define DSP_PASS_POST     18
 /* the least of the DSP's stages, beyond a pass's own work, that takes MP3 to
    the COP, whose decoding's own thread there leaves the CPU less to do than
-   a run there: about an EQ's worth. Before J83, 60 of a whole DSP whose pass
-   was put at 19 */
+   a run there: about an EQ's worth */
 #define DSP_COP_MP3_LEAST 41
 /* the longest the DSP may take to come back from the COP: a piece through
    it, and the turns of the COP's other threads as it yields, take
@@ -837,15 +802,13 @@ static unsigned int decode_cost(const struct mp3entry *id3)
     return cost;
 }
 
-/* The audio DSP's, in 0.1 MHz, by the stages that run: before the
-   resampler at the rate in, the rest at the rate out. A pass's own work,
-   PGA, Crossfeed, the EQ's bands and Tape as J82T8 measured them on the
-   iPod Video's CPU, with an EQ of five peaks and two shelves: 1.1 times
-   each covers the COP's figure too (cop_load_fits()). The others as
-   before. Now (now true), the EQ's bands and Tape that have faded into their
-   rest while Cover Flow is open (dsp_effects_rest()) leave it; for a run's
-   core, which outlasts Cover Flow, and for what the DSP does (dsp_work()),
-   they count as set */
+/* The audio DSP's cost in 0.1 MHz, by the stages that run: before the
+   resampler at the rate in, the rest at the rate out. The pass, PGA,
+   Crossfeed, the EQ's bands and Tape as measured on the Video's CPU, with an
+   EQ of five peaks and two shelves, 1.1 times each covering the COP's figure
+   too (cop_load_fits()). With now, the EQ's bands and Tape resting under
+   Cover Flow (dsp_effects_rest()) don't count; for a run's core, which
+   outlasts Cover Flow, and for dsp_work(), they count as set. */
 static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
                              unsigned long out, bool now)
 {
@@ -878,10 +841,8 @@ static unsigned int dsp_cost(struct dsp_config *dsp, unsigned long in,
         post += 10;
     if (global_settings.dithering_enabled)
         post += 24;
-    /* Tape as J82T8 measured it on the iPod Video, its passes for ARM
-       (tape_arm.S): a tape kind's 126 to 138 on either core, the record's
-       142 on the CPU and 147 on the COP; 1.1 times 140 and 145 covers the
-       most of any call measured, 146 and 148 */
+    /* Tape's passes for ARM (tape_arm.S) as measured on the Video, with the
+       margin above; Vinyl's costs a little more than a tape kind's */
     if (dsp_proc_running(dsp, DSP_PROC_TAPE) && !(now && dsp_tape_rested()))
         post += dsp_tape_kind() == TAPE_VINYL ? 145 : 140;
     return (pre * in + post * out) / 44100;
@@ -939,7 +900,8 @@ static uint32_t dsp_work(void)
 
 /* Nothing keeps the DSP on the CPU: the stages whose processing writes what
    is neither in IRAM nor in cache lines of its own (PBE, AFR, Surround, the
-   compressor, timestretch at another speed); low latency (the EQ editor, the sound menus); USB audio's DSP */
+   compressor, timestretch at another speed), low latency (the EQ editor, the
+   sound menus) and USB audio's DSP */
 static bool dsp_may_go(struct dsp_config *dsp)
 {
     if (pcmbuf_low_latency())
@@ -980,9 +942,9 @@ static bool dsp_held_back(void)
            TIME_BEFORE(current_tick, dsp_backed_tick + DSP_COP_AGAIN_AFTER));
 }
 
-/* The DSP should be on the COP now: to go there, or to stay. Not as covers
-   roll (pcmbuf_ui_held()), when the CPU's DSP goes light as before. To go,
-   not while a back-off holds it here, and with more PCM after one */
+/* The DSP should be on the COP now, to go there or to stay. Not while the
+   covers move (pcmbuf_ui_held()), when the CPU's DSP goes light; to go, not
+   while a back-off holds it here, and with more PCM after one */
 static bool dsp_cop_due(bool go)
 {
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
@@ -1013,12 +975,10 @@ static void dsp_boost(bool on)
 }
 
 /* The COP asks for the DSP between two of the codec's inserts, all it sent
-   of the samples before them done here (host_serve()). Given if it's due
-   there, nothing waits for a pass here (dsp_format_settled()), it isn't
-   light, and no thread other than the host's is taking it back: refused for
-   one of the last three, the COP asks again on its next piece, and for
-   anything else it stops asking until the policy wants it there again. The
-   CPU's cache written back for the COP, which drops its own as it starts */
+   before them done here (host_serve()). Given if it's due there, no pass here
+   waits (dsp_format_settled()), it isn't light and no other thread is taking
+   it back. Refused for one of the last three, the COP asks again on its next
+   piece; else not until the policy wants it there again. */
 static bool dsp_cop_grant(void)
 {
     struct dsp_config *dsp = dsp_get_config(CODEC_IDX_AUDIO);
@@ -1040,10 +1000,9 @@ static bool dsp_cop_grant(void)
     }
 
     semaphore_wait(&dsp_busy, TIMEOUT_BLOCK);
-    /* Not while another thread takes it back: the wait above may have
-       ended at that thread's release, before it wrote what it takes it back
-       for (codec_cop_dsp_home()). Nor with a change noted since the look
-       above. Asked again on the COP's next piece */
+    /* Not while another thread takes it back: the wait may have ended at its
+       release, before it wrote what it took it back for (codec_cop_dsp_home());
+       nor with a change noted since the look above. */
     if (dsp_homing || !dsp_format_settled(dsp))
     {
         semaphore_release(&dsp_busy);
@@ -1089,27 +1048,22 @@ static unsigned int ring_out_ticks(void)
     return (unsigned long)frames * HZ / hz;
 }
 
-/* The PCM's fall is the host's, not the COP's: the COP waits for room in
-   the ring, whose output makes pcm DSP_COP_PCM_LOW or more. The host copies
-   that into the PCM buffer as it goes on from this look (host_take()),
-   save what it drops while a seek, pause or stop waits; the UI's thread had
-   only kept the host from running, drawing for longer than the ring plays
-   (Now Playing's two redraws at a Select, half a second on the Video). A
-   back-off would give that host the DSP's work as well, and the ring would
-   hold half as much music where the codec's samples are of 32 bits, as
-   MP3's, AAC's and ALAC's are */
+/* The PCM's fall is the host's, not the COP's: the COP waits for room in the
+   ring, whose output makes pcm DSP_COP_PCM_LOW or more, and the host copies
+   it into the PCM buffer as it runs again (host_take()); the UI only kept the
+   host from running. A back-off would give that host the DSP's work too, and
+   the ring would hold half as much music of 32-bit samples (MP3, AAC, ALAC). */
 static bool dsp_host_behind(unsigned int pcm)
 {
     return sh.room_wait && pcm + ring_out_ticks() >= DSP_COP_PCM_LOW;
 }
 
 /* PCM gone low with the DSP on the COP, and not for the host
-   (dsp_host_behind()): the COP isn't keeping up, and the DSP goes back to
-   the CPU (dsp_steer()), to go again after a while with
-   more PCM (dsp_cop_due()). For the rest of the run, or until what it does
-   changes, if this stay had reached DSP_COP_PCM_AGAIN, if a back-off came
-   before it since the run's start or its last seek, or if it is the run's
-   DSP_COP_BACKOFFS-th */
+   (dsp_host_behind()): the COP isn't keeping up, and the DSP goes back to the
+   CPU (dsp_steer()), to go again later with more PCM (dsp_cop_due()). For the
+   rest of the run, or until what it does changes, if this stay reached
+   DSP_COP_PCM_AGAIN, a back-off came before it since the run's start or its
+   last seek, or it is the run's DSP_COP_BACKOFFS-th. */
 static void dsp_back_off(void)
 {
     dsp_backoffs++;
@@ -1169,12 +1123,11 @@ void codec_cop_dsp_arm(codec_cop_out_fn out, const struct mp3entry *id3)
 
 /* A setter's take-back on a thread other than the host's (the UI's, a
    PRIORITY_SYSTEM thread's) is counted until its release of dsp_busy has
-   returned. That release may switch to the host waiting in a grant, which
-   is refused (dsp_cop_grant()), as is any other grant before the setter is
-   back from it; back, the setter writes before the host runs again. With
-   the DSP on the CPU there is nothing to take back, and nothing to count:
-   the setter writes before the host runs, and the change it noted holds a
-   grant off until a pass here (dsp_changing()) */
+   returned: that release may switch to the host waiting in a grant, which is
+   refused (dsp_cop_grant()), as is any other before the setter is back. Back,
+   the setter writes before its first yield, so before the host runs again.
+   With the DSP on the CPU the setter writes before the host runs, and its
+   noted change holds a grant off until a pass here (dsp_changing()). */
 void codec_cop_dsp_home(struct dsp_config *dsp)
 {
     if (LIKELY(dsh.state != DSP_ON_COP) || CURRENT_CORE != CPU ||
@@ -1299,16 +1252,12 @@ static void host_serve(unsigned char *bounce)
     {
     case REQ_REFILL:
     {
-        /* the buffer from pos, up to the window's room. It is asked for from
-           the window's start (c), the bytes the COP has already not copied
-           again, so that buffering's read position stays there while this
-           waits: the data behind it can be freed then, and the codec may yet
-           seek back into the window (FLAC's frame copy), which on the CPU it
-           does without yielding. Where the buffer's contiguous run from
-           there ends too soon after pos (its end), from pos itself, as
-           before, the read position then at pos. Never from before where
-           the read position is (host->curpos, after such a refill): what is
-           behind it may be gone, and a seek there would rebuffer */
+        /* Asked from the window's start (c), so that buffering's read
+           position stays there while this waits: the codec may yet seek back
+           into the window (FLAC's frame copy), which on the CPU needs no
+           yield. Where the buffer's run from there ends too soon after pos,
+           from pos itself; never from before host->curpos, whose data behind
+           may be gone. */
         const size_t pos = sh.arg[0];
         size_t from = sh.arg[2];
         if (host->curpos > (off_t)from && host->curpos <= (off_t)pos)
@@ -1697,11 +1646,11 @@ bool codec_cop_wanted(int afmt)
     case AFMT_HES:
     case AFMT_SGC:
         return true;
-    /* SPC decodes on the COP by a thread of its own, as MP3 does for a run
-       on the CPU. KSS's and VGM's emulators take so
-       much of the codec's buffer (435 and 343 of 512 KB) that what a run
-       there needs is never left. WMA Voice has no metadata parser, so it
-       never plays; VTX is built only with an FPU */
+    /* SPC decodes on the COP by a thread of its own, as MP3 does for a run on
+       the CPU. KSS's and VGM's emulators take so much of the codec's buffer
+       (435 and 343 of 512 KB) that a run there never has what it needs. WMA
+       Voice has no metadata parser, so it never plays; VTX is built only with
+       an FPU */
     default:
         return false;
     }
@@ -1729,12 +1678,9 @@ void codec_cop_count(int afmt, bool cop, const char *why)
     }
 }
 
-/* A run on the COP that the codec's own error ended after sound began or a
-   seek, as it ends on the CPU (run_codec_on_cop()): counted, and the song
-   named, as many as health_note_song() lets; past them said once a format
-   until the next counts line, so that a playlist of such files doesn't
-   fill the RAM log and lose the counts line itself. Without a path, one
-   that gave no sound, only counted: run_codec() names it */
+/* Names the song as many times as health_note_song() lets, then says it once
+   a format until the next counts line, so that a playlist of such files
+   can't fill the RAM log and lose the counts line itself. */
 void codec_cop_note_ended(int afmt, const char *path)
 {
     if ((unsigned)afmt >= AFMT_NUM_CODECS)

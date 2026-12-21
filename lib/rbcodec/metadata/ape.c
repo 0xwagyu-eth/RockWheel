@@ -192,7 +192,7 @@ bool read_ape_tags(int fd, struct mp3entry* id3)
                 else
                 {
                     /* the Comment whole, read when Album Notes shows it; in
-                       id3->comment too, as before */
+                       id3->comment too */
                     if (strcasecmp(name, "comment") == 0 && item.length > 0
                         && id3->embedded_comment.size == 0)
                     {

@@ -58,7 +58,8 @@ struct bitmap *playback_largest_art_at(int offset, const char *path);
 #endif
 uint32_t playback_current_cover_colour(void);
 /* Why the user's current track has no cover, its picture being in a format
-   that isn't shown (enum itunesdb_cover_reason); 0 for a cover, or none */
+   that isn't shown (enum itunesdb_cover_reason): of the track a skip is on its
+   way to if that isn't in the buffer. 0 for a cover, or none. */
 int playback_current_cover_reason(void);
 #ifdef AUDIO_FAST_SKIP_PREVIEW
 struct itunesdb_art;

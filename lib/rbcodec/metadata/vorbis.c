@@ -532,7 +532,7 @@ long read_vorbis_tags(int fd, struct mp3entry *id3,
 
         /* the first COMMENT or DESCRIPTION, the comment, whole, read when
            Album Notes shows it as the lyrics are: where its value starts,
-           at a page's end on the next one; in id3->comment too, as before */
+           at a page's end on the next one; in id3->comment too */
         off_t comment_pos = -1;
         if (len > 0 && id3->embedded_comment.size == 0
             && (!strcasecmp(name, "COMMENT")

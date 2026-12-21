@@ -32,6 +32,7 @@ enum tape_kind
     TAPE_NUM_KINDS
 };
 
+/* Sets Tape's kind: TAPE_OFF for none */
 void dsp_tape_enable(int kind);
 /* At rest, the music passing as it comes, its precut kept, or as set again:
    into it and out of it without a break (tape.c). Called outside the

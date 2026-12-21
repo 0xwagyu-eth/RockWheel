@@ -44,9 +44,8 @@
 #define GRID_H        64
 #define SCREEN_FORMAT 1024
 
-/* The grid as stock 2.0.5's: 5x3 cells of 62x63, each its thumbnail 1:1 from
-   the thumbnail's column 1 and row 0, as stock cuts it; an info row over
-   them, with the album's count and the selected photo's date */
+/* The grid as stock 2.0.5's: cells of 62x63, each its thumbnail 1:1 from the
+   thumbnail's column 1 and row 0, as stock cuts it, under an info row */
 #define CELL_W      62
 #define CELL_H      63
 #define CUT_X       1
@@ -87,9 +86,8 @@
 #define GRID_COLS   5
 #define GRID_ROWS   5
 #endif
-/* A cell shows CELL_W x CELL_H of its thumbnail from column CUT_X, row 0:
-   the whole thumbnail but on the classic. The cells 2 px apart, the
-   selected one framed in yellow inside it, 2 px wide, and no scrollbar */
+/* A cell shows CELL_W x CELL_H of its thumbnail from column CUT_X, row 0: the
+   whole thumbnail but on the classic */
 #ifndef CELL_W
 #define CELL_W      GRID_W
 #define CELL_H      GRID_H
@@ -116,9 +114,8 @@
 
 #if defined(UI_CLASSIC_7G) && defined(UI_CLASSIC_5G_POWER) \
     && defined(USB_IPOD_IDENTITY)
-/* Classic (7G)'s grid as stock 2.0.5's, in either look: its dark title bar
-   (classic7g_photos_bar()) with the shadow under it, its ground, the text's
-   grey and the frame of two yellow pixels and one darker inside them */
+/* Classic (7G)'s grid as stock 2.0.5's, in either look, with its own title
+   bar (classic7g_photos_bar()) */
 #define STOCK_GRID
 #include "gui/classic5g_power.h"
 #define STOCK_BAR_ROWS   CLASSIC7G_SETTINGS_TOP
@@ -205,8 +202,6 @@ static struct configdata config[] = {
 };
 
 #define ACTION_PHOTOS_PLAY ACTION_WPS_PLAY
-/* Previous and Next: a screen of the grid, as stock's; a photo where the
-   wheel goes one too, in the photos full screen */
 #define ACTION_PHOTOS_PAGE_PREV ACTION_WPS_SKIPPREV
 #define ACTION_PHOTOS_PAGE_NEXT ACTION_WPS_SKIPNEXT
 
@@ -224,9 +219,9 @@ static const struct button_mapping photos_keys[] = {
     LAST_ITEM_IN_LIST
 };
 
-/* Menu held: out to the main menu, from whichever screen */
+/* set by Menu held: out to the main menu, from whichever screen */
 static bool to_main_menu = false;
-/* Play in a list with nothing playing, or held: out to Now Playing */
+/* set by Play in a list with nothing playing, or held: out to Now Playing */
 static bool to_now_playing = false;
 
 static const struct button_mapping *get_keys(int context)
@@ -250,8 +245,6 @@ static void *alloc(size_t size)
     mem_left -= size;
     return p;
 }
-
-/* Photo Database parsing, through a small read cache */
 
 static int db_fd = -1;
 static unsigned char db_cache[4096];
@@ -636,8 +629,6 @@ static bool load_database(void)
     return photo_count > 0;
 }
 
-/* thumbnails and photos from the ithmb files */
-
 struct ithmb {
     int format;
     int number;
@@ -684,8 +675,6 @@ static void close_frames(void)
     ref_ithmb.fd = -1;
 #endif
 }
-
-/* the grid */
 
 static const char *album_name(const struct album *album)
 {
@@ -867,18 +856,15 @@ static void draw_grid(const struct album *album, int top, int selected)
     rb->lcd_update();
 }
 
-/* full screen and the slideshow */
-
 #ifdef SCREEN_TURNED
-/* How the full screen frames are kept. The iPod photo's description says
-   little-endian, 176x220 with a Rotation of 270; libgpod's tables, made from
-   what iTunes wrote, big-endian turned by 90; neither says which way round.
-   So a photo tells: its frame read each way is held against its 1015 (or
-   else its thumbnail), which both write upright and little-endian, and the
-   nearest is taken when it's clearly so. Until a photo has told, and for
-   good after WAY_TRIES that didn't, the description's as the panel takes
-   it: a quarter anticlockwise, the frame's row m the screen's column
-   LCD_WIDTH - 1 - m, from the top. */
+/* How the full screen frames are kept: the iPod photo's description says
+   little-endian 176x220 with a Rotation of 270, libgpod's tables (from what
+   iTunes wrote) big-endian turned by 90, and neither says which way round.
+   So a photo tells: its frame read each way is held against its 1015 (or its
+   thumbnail), which both write upright and little-endian, and the nearest is
+   taken when it's clearly so. Until then, and for good after WAY_TRIES that
+   didn't tell, the description's way as the panel takes it: a quarter
+   anticlockwise, the frame's row m the screen's column LCD_WIDTH - 1 - m. */
 enum {
     TURN_ANTICLOCKWISE, /* row m: column LCD_WIDTH - 1 - m, top down */
     TURN_CLOCKWISE,     /* row m: column m, bottom up */
@@ -1051,7 +1037,7 @@ static void show_photo(const struct photo *photo)
 }
 
 /* Shows the album from photo index; returns the photo it ended on, or -1 on
-   USB. Play starts and pauses the slideshow, Menu goes back. */
+   USB. */
 static int view_photos(const struct album *album, int index, bool slideshow)
 {
     int count = album->count;
@@ -1178,14 +1164,11 @@ static void grid_look(void)
 #endif
 }
 
-/* The grid's place. It has the theme's own bar over it, the album's name its
-   title, as the lists have: the screen's whole width for it, as a list of
-   songs takes it. A theme whose lists have no room for the grid, and one
-   without its bar there (grid_look()), gives it the screen, the cells (and
-   the info row over them) in its middle; Classic (7G) gives it the screen
-   for stock's bar, which the grid draws. Under a bar the cells are
-   CELLS_UNDER_BAR rows down, or on the classic at the screen's foot with
-   the info row between. */
+/* The grid's place: under the theme's bar, the album's name its title, at the
+   screen's whole width as a list of songs takes it. A theme whose lists leave
+   no room, or that shows it without its bar (grid_look()), gives it the
+   screen, the cells in its middle; Classic (7G) gives it the screen for
+   stock's bar, which the grid draws. */
 static bool place_grid(const struct album *album, bool *was_wide)
 {
 #ifdef GRID_INFO
@@ -1206,15 +1189,10 @@ static bool place_grid(const struct album *album, bool *was_wide)
         if (!themed && !*was_wide)
             rb->menu_set_wide(false);
     }
-    /* The grid's own turn of the theme, as every screen of the core's that
-       changes the width has. The theme's lists have another viewport at this
-       width, and the status bar's next look at it (sb_skin_get_info_vp())
-       turns the theme off and on to have it all drawn again, which clears
-       what's round the lists' area, the bar's ground too, before the theme
-       is drawn. Opened from the main menu the plugin runs at the bottom of
-       the theme's stack, where toggle_theme() takes that for the boot's
-       first drawing and doesn't have the theme drawn whole after it: the
-       bar's ground stayed the lists' white under its clock and title. */
+    /* The grid's own turn of the theme, as every core screen that changes the
+       width has: opened from the main menu the plugin is at the bottom of the
+       theme's stack, where toggle_theme() takes the status bar's redraw for
+       the boot's first and wouldn't draw the whole theme after it. */
     rb->viewportmanager_theme_enable(SCREEN_MAIN, themed, &grid_area);
     int top = grid_area.y;
 #ifdef STOCK_GRID
@@ -1244,14 +1222,9 @@ static bool place_grid(const struct album *album, bool *was_wide)
     return themed;
 }
 
-/* The grid of an album; false on USB. The wheel goes a photo, the screen
-   following it a row at a time. Next and Previous turn a screen, the
-   selection kept in its place on it, as stock 2.0.5 does in its emulator:
-   Next takes the selection a screen on, at most to the last photo, and the
-   screen no further than the last screen full of photos, then a row on for
-   a selection in the row after; Previous takes the selection a screen
-   back, at most to the first photo, and the screen no further back than
-   the first */
+/* The grid of an album; false on USB. Next and Previous turn a screen,
+   keeping the selection's place on it, within the first and the last full
+   screens, as stock 2.0.5 does. */
 static bool browse_album(const struct album *album)
 {
     if (album->count == 0)
@@ -1260,9 +1233,8 @@ static bool browse_album(const struct album *album)
         return true;
     }
 
-    /* the menu's line of the album, too long and scrolling, stopped: else
-       drawn on over the grid where the theme stays on at the menu's width
-       (the iPod photo's) and nothing else stops it */
+    /* stops the menu's scrolling line of the album, which would go on over the
+       grid where the theme stays on at the menu's width (the iPod photo's) */
     rb->lcd_scroll_stop();
     grid_look();
 #ifdef GRID_INFO
@@ -1393,16 +1365,12 @@ static bool browse_album(const struct album *album)
 
 #if defined(UI_MENU_PANE) && SCREEN_FORMAT == PHOTOS_SLIDE_FORMAT \
     && !defined(SCREEN_TURNED)
-/* Beside Photos' menu, the Video's and the classic's, the row's photos one
-   after another, as beside the main menu's Photos row, by the core's
-   slideshow (photos_panel_slides()): Slideshow Settings' and Photo
-   Library's the library's, from the core's list, in its random order; an
-   album's from this one, its full-screen frames in its order, made as the
-   row is selected and read by the core until the next row's. Of the
-   album's photos, those with a frame whole in its file, as the core's list
-   has them (photos_panel.h): a sync that wrote the database but not all
-   the frames leaves the rest out; the caption the album's count. With no
-   room for the list, an album's row has the theme's icon and its count. */
+/* Beside Photos' menu, on the Video and the classic, the selected row's photos
+   one after another, as beside the main menu's Photos row, by the core's
+   slideshow (photos_panel_slides()): the library's from the core's list for
+   Slideshow Settings and Photo Library, an album's from this one, of those
+   with a frame whole in its file (photos_panel.h). With no room for the list,
+   an album's row has the theme's icon and its count. */
 #define MENU_SLIDES
 static struct photos_slide *menu_slides; /* photo_count of them */
 
@@ -1458,8 +1426,6 @@ static void menu_slides_row(int row)
 }
 #endif
 
-/* the lists, which look like the rest of the menus */
-
 /* The list on the screen, NULL in the grid, a photo and a setting's screen.
    The theme drawn whole again, as at a change of track, draws over a part of
    it: beside the pane, the cover's strip over the rows' right end. The core's
@@ -1482,12 +1448,9 @@ static void show_list(struct gui_synclist *list)
     rb->gui_synclist_draw(list);
 }
 
-/* A key in a list, by the menus' own keys: Play pauses the music and goes on
-   with it, which the list does itself, and Left and Right go to the songs
-   before and after, as in every menu. Left to the caller with nothing
-   playing, and when Play is held: to Now Playing then, as the menus go, if
-   it has a song (the core's now_playing_available()); stopped, it shows it
-   paused and starts nothing. */
+/* A key in a list, by the menus' own keys: Play, Left and Right work the music
+   as in every menu. Play with nothing playing, or held, goes to the caller,
+   for Now Playing if it has a song (the core's now_playing_available()). */
 static int get_list_action(struct gui_synclist *list, bool *to_now_playing,
                            int timeout)
 {

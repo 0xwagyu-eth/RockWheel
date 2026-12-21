@@ -608,20 +608,16 @@ static int run_codec_on_cop(const char **why)
     /* An error once it has read the whole file is how some codecs end
        (Speex, Musepack); so is one in the stream's last second, before a tag
        or junk after it that the codec doesn't read (an APEv2 tag with a
-       picture), after sound. Either is the track's end here, as on the CPU:
-       the stream's end itself is the codec's to know, its last elapsed and
-       the length are the host's */
+       picture), after sound. Either is the track's end here, as on the CPU */
     const bool at_end = res.at_end ||
         (res.made_pcm && ci.id3->length &&
          ci.id3->elapsed + 1000 >= ci.id3->length);
 
     /* After sound began, the CPU takes a run over where it stopped only for
-       FLAC (by offset) and ALAC (by elapsed), FLAC's largest frames being
-       the known failure on the COP alone. Any other codec's error after
-       sound is taken as its own and ends the track there, as on the CPU:
-       most would fail again at the same place, and Shorten, ADX and the
-       emulators (GBS, MOD...) can't resume at all, so the CPU played them
-       again from the top */
+       FLAC (by offset), whose largest frames fail on the COP alone, and ALAC
+       (by elapsed). Any other codec's error after sound ends the track there,
+       as on the CPU: most would fail again at the same place, and Shorten,
+       ADX and the emulators can't resume, so would play again from the top */
     const bool resumes = codec_type == AFMT_FLAC ||
                          codec_type == AFMT_MP4_ALAC;
 
@@ -683,9 +679,7 @@ static void run_codec(void)
     {
         /* Sound Check's Albums by the shuffle as of this track, before its
            codec gives the DSP its gains: a change of the shuffle is heard
-           from the next song (settings_list.c), or from a seek that decodes
-           this one again (a seek made in its last seconds, once it is all
-           decoded) */
+           from the next song, or from a seek that decodes this one again */
         replaygain_update();
 
         /* This will be either the initial buffered offset or where it left off
@@ -723,12 +717,11 @@ static void run_codec(void)
             status = CODEC_ERROR_SILENT;
 
         /* a song the codec's own error ended, named in the health log while
-           it has room: one that gave no sound, and one that ended so on the
+           it has room: one that gave no sound, or one that ended so on the
            CPU after sound began (the COP's are, by run_codec_on_cop()), not
-           at its end, where some codecs end so; not a run a command stopped,
-           which a message waiting tells. MP3's decoder goes on past frames it
-           can't decode, and AAC's stops at damage in mid-file without an
-           error: neither is named */
+           at its end; not a run a command stopped, which a message waiting
+           tells. MP3's decoder goes on past damage, and AAC's stops at it
+           without an error: neither is named */
         if (queue_empty(&codec_queue))
         {
             const bool at_end = ci.curpos >= ci.filesize

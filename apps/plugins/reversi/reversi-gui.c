@@ -589,7 +589,7 @@ static void reversi_gui_move_cursor(int new_row, int new_col) {
 
 /* plugin entry point */
 enum plugin_status plugin_start(const void *parameter) {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     bool exit, draw_screen;
     int button;
 #ifdef HAVE_TOUCHSCREEN
@@ -657,8 +657,8 @@ enum plugin_status plugin_start(const void *parameter) {
         }
 
         if(cur_strategy->is_robot && !game_finished) {
-            /* half a second to see the player's move before the answer:
-               they came on the screen at once */
+            /* half a second to see the player's move before the answer,
+               which would otherwise come on the screen at once */
             const game_strategy_t *other =
                 (cur_player == WHITE) ? black_strategy : white_strategy;
             if (!other->is_robot)

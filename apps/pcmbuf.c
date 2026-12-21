@@ -77,12 +77,10 @@ static inline unsigned int data_level(int quarter_secs)
 /* Number of bytes played per second */
 #define BYTERATE            (mixer_get_frequency() * PCMBUF_SAMPLE_SIZE)
 
-/* Until this tick the UI animates, as Cover Flow's covers roll, and the decoder
-   waits while there are HOLD_DATA to play: it makes that up after. Decoding and
-   the EQ took a third of each of the frames, which came half as often. What it
-   decodes as they go, below that, and for LIGHT_AFTER more, it decodes lighter
-   (dsp_set_light): an animation step by step, a click at a time, keeps to one
-   way of decoding. */
+/* Until hold_until the UI animates (pcmbuf_hold_for_ui()), and the decoder
+   waits while HOLD_DATA is left to play, making that up after. What it decodes
+   below that, and for LIGHT_AFTER more, it decodes lighter (dsp_set_light), so
+   an animation stepped a click at a time keeps to one way of decoding. */
 static long hold_until, light_until;
 #define HOLD_DATA           data_level(12)
 #define LIGHT_AFTER         (HZ*3/4)
@@ -97,12 +95,12 @@ void pcmbuf_hold_for_ui(long ticks)
 /* Keep watermark high for large memory target - at least (2s) */
 #define PCMBUF_WATERMARK    (BYTERATE * 2)
 /* Plenty, as the codec lets the UI go first while there is: decoding takes most
-   of a slower CPU, and scrolling a list went from 25 frames a second to 10 */
+   of a slower CPU */
 #define MIN_BUFFER_SIZE     (BYTERATE * 8)
 /* 1 seconds of buffer is low data */
 #define LOW_DATA            data_level(4)
-/* Decoded before the sound starts, half a second: from there the decoder stays ahead
-   even with the interface busy, and a whole second only kept the music waiting */
+/* Decoded before the sound starts, half a second: from there the decoder stays
+   ahead even with the UI busy */
 #define START_DATA          data_level(2)
 #else
 #define PCMBUF_WATERMARK    (BYTERATE / 4)  /* 0.25 seconds */
@@ -436,18 +434,17 @@ static void boost_codec_thread(int pcm_fill_state)
     if (audio_pcmbuf_skip_pending())
         pcm_fill_state = 10;
 
-    /* Far over the UI only while under 0.8 s is buffered, where a dropout is near:
-       there each switch of threads went to it, and the UI waited for eleven of them,
-       140 ms, with each turn of the wheel as a track started, for over a second.
-       Then just over the UI, and then even with it. */
+    /* Far over the UI only while under 0.8 s is buffered, where a dropout is
+       near and each switch of threads goes to it; then just over the UI, and
+       then even with it. */
     static const int8_t prios[11] =
     {
         PRIORITY_PLAYBACK_MAX,      /* 0   - 0.8 s */
         PRIORITY_PLAYBACK-1,        /* 0.8 - 1.6 s */
         PRIORITY_PLAYBACK,          /* 1.6 - 2.4 s */
         PRIORITY_PLAYBACK,          /* 2.4 - 3.2 s */
-        /* over 3 s buffered: after the UI, which it catches up on as soon as
-           the UI has nothing to do */
+        /* over 3.2 s buffered: after the UI, which it catches up on as soon
+           as the UI has nothing to do */
         PRIORITY_PLAYBACK+2,        /* 3.2 - 4   s */
         PRIORITY_PLAYBACK+2,        /* 4   - 4.8 s */
         PRIORITY_PLAYBACK+2,        /* 4.8 - 5.6 s */
@@ -584,10 +581,9 @@ void * pcmbuf_request_buffer(int *count)
         if (realrem < pcmbuf_watermark)
             trigger_cpu_boost();
 
-        /* By what's buffered in time, the bands being of seconds: by parts of
-           the buffer, which a crossfade's made bigger, the codec was over the
-           UI for longer after each skip. Paused, as at a seek, after the UI:
-           over it, at its highest, the scrubbing waited for nothing. */
+        /* By time buffered, not by parts of the buffer, which a crossfade
+           makes bigger. Paused, as at a seek, after the UI, so scrubbing
+           doesn't wait for it. */
         if (status == CHANNEL_PAUSED)
             boost_codec_thread(10);
         else
@@ -598,38 +594,33 @@ void * pcmbuf_request_buffer(int *count)
     }
     else    /* !playing */
     {
-        /* paused, after its fade out or before it was heard at all (as when
-           Now Playing opens paused): no more than low latency keeps as it
-           plays, or what's heard as it plays on, the EQ editor's changes in
-           it, would come after seconds decoded before. Starting, or after a
-           seek while it plays, it may play and fills to START_DATA as ever */
+        /* paused, after its fade out or before it was heard at all: no more
+           than low latency keeps as it plays, or a change such as the EQ
+           editor's would be heard after seconds decoded before. Starting, or
+           after a seek while it plays, it fills to START_DATA */
         if (low_latency_mode && (fade_out_complete || !audio_pcmbuf_may_play())
             && remaining > data_level(1))
             return NULL;
 
         /* Paused, and its fade out over, which stops the channel: the UI goes
-           first while there's enough, as when it plays, and the buffer is filled
-           when it's still. It was filled at once, at the codec's highest
-           priority, and Cover Flow had half its frames for seconds after a
-           pause. */
+           first while there's enough, as when it plays, and the buffer is
+           filled when it's still */
         if (fade_out_complete && TIME_BEFORE(current_tick, hold_until)
             && remaining > hold_floor())
             return NULL;
 
         if (fade_out_complete)
         {
-            /* paused: the buffer filled as the UI has nothing to do, as it
-               would have after it for a list scrolled meanwhile, at half its
-               frames for seconds */
+            /* paused: filled while the UI has nothing to do */
             boost_codec_thread(10);
         }
         else
         {
             /* Boost CPU for pre-buffer */
             trigger_cpu_boost();
-            /* as it starts, with the UI, as it may have been left; run out as
-               it played, far over it, to have the sound back, but not while
-               it may not play, as at a seek: after the UI then */
+            /* starting: with the UI; run dry as it played: far over it, to
+               have the sound back; while it may not play, as at a seek: after
+               the UI */
             if (!audio_pcmbuf_may_play())
                 boost_codec_thread(10);
             else
@@ -823,15 +814,12 @@ void pcmbuf_monitor_track_change(bool monitor)
     pcm_play_unlock();
 }
 
-/* With the codec stopped on the next track, before the end of the one playing
-   has played (playback.c, a queue edit that changed the next track): all after
-   the marked end is dropped, and that end is no longer a track change. Without
-   a crossfade that is what it decoded of the next. With one begun, the mark is
-   at the crossfade's start: the playing track's own last seconds go too, the
-   next mixed into them, and what is left of it fades out to the cut instead
-   (crossfade_fade_out_tail()). False, nothing changed, if the end has
-   played or there is none marked: checked and dropped under one lock, so the
-   PCM can't pass it in between. */
+/* With the codec stopped on the next track before the playing one's end has
+   played (a queue edit changed the next track): all after the marked end is
+   dropped, and that end is no longer a track change. With a crossfade begun
+   the mark is at its start, and what's left of the playing track fades out to
+   the cut (crossfade_fade_out_tail()). False if the end has played or none is
+   marked: checked and dropped under one lock, so the PCM can't pass it. */
 bool pcmbuf_drop_next_track(void)
 {
     pcm_play_lock();
@@ -1167,8 +1155,8 @@ static void crossfade_cancel(void)
 
 /* The playing track decoded again from a seek (playback.c): its tail faded out
    to a cut (crossfade_fade_out_tail()) is no longer what's before the next
-   track change, which crossfades as any. A seek with the ff/rw pre-step
-   cancels it with the PCM's stop; one without, as iAP's or a plugin's, didn't. */
+   track change, which crossfades as any. A seek with the ff/rw pre-step cancels
+   it with the PCM's stop; one without, as iAP's or a plugin's, doesn't. */
 void pcmbuf_forget_tail_fade(void)
 {
     pcm_play_lock();
@@ -1470,13 +1458,12 @@ static void crossfade_start(void)
     logf("crossfade_start done!");
 }
 
-/* After a cut at a crossfade begun (pcmbuf_drop_next_track()): the playing
-   track's own fade-out went with it, so what's left of it fades out in place to
-   the cut, over the fade-out setting's length (a quarter of a second for none)
-   or all there is: never a cut at full level. A crossfade into the new next
-   then only mixes it in (crossfade_tail_faded), or, with too little left for
-   one, the new next fades in after the cut (crossfade_fade_in_appended()).
-   Unlocked as crossfade_start() fades, the codec stopped: only the PCM reads
+/* After a cut at a crossfade begun (pcmbuf_drop_next_track()): what's left of
+   the playing track fades out in place to the cut, over the fade-out setting's
+   length (a quarter of a second for none) or all there is. A crossfade into the
+   new next then only mixes it in (crossfade_tail_faded), or the new next fades
+   in after the cut (crossfade_fade_in_appended()). Unlocked as
+   crossfade_start() fades: the codec is stopped and only the PCM reads
    meanwhile. */
 static void crossfade_fade_out_tail(void)
 {

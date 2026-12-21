@@ -1026,7 +1026,7 @@ static int clix_handle_game(struct clix_game_state_t* state)
 /* this is the plugin entry point */
 enum plugin_status plugin_start(const void* parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     (void)parameter;
 
     rb->lcd_set_backdrop(NULL);

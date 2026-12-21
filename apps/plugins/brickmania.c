@@ -1776,10 +1776,9 @@ static int brickmania_game_loop(void)
             rb->lcd_putsxy(LCD_WIDTH/2-sw/2, 0, s);
 
             /* The top line is numbers only, in the built-in font, which has
-             * Latin letters only and is the one that fits above the bricks:
-             * the lives left beside a ball on the left, the score in the
-             * middle, the level on the right. The level's word shows in the
-             * field while the ball waits on the paddle. */
+             * Latin letters only and is the one that fits above the bricks.
+             * The level's word shows in the field while the ball waits on
+             * the paddle. */
             {
                 int fh = rb->font_get(FONT_SYSFIXED)->height;
                 rb->lcd_bitmap(brickmania_ball, 0,
@@ -2598,8 +2597,8 @@ static int brickmania_game_loop(void)
                 resume_file = false;
             }
 #ifdef HAVE_LCD_COLOR
-            /* in words of the iPod's language where the English picture
-             * was, in its yellow */
+            /* in words of the iPod's language rather than the English
+             * picture, in its yellow */
             const char *over = rb->str(LANG_GAME_OVER);
             int over_top = (LCD_HEIGHT - message_height(over))/2;
             rb->lcd_set_foreground(LCD_RGBPACK(255, 255, 0));
@@ -2629,7 +2628,7 @@ static int brickmania_game_loop(void)
 /* this is the plugin entry point */
 enum plugin_status plugin_start(const void* parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     (void)parameter;
     int last_difficulty;
 

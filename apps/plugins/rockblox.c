@@ -1768,7 +1768,7 @@ static int rockblox_loop (void)
 
 enum plugin_status plugin_start (const void *parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
 
     (void) parameter;
 

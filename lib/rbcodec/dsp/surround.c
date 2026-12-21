@@ -36,8 +36,6 @@
  * spread across the stereo gets an echo too close to be heard as one, which
  * makes it sound wider and further away.
  *
- * Rockbox's own was a multi-tap delay of everything, in five lines.
- *
  * The copy's low-pass, as a wall's reflection, takes the edge off the comb
  * the echo makes with the side. In one step with the copy's gain g:
  *     e[n] = p*e[n-1] + (1 - p)*g*S[n - delay],  p = fs/(fs + SURROUND_LP_W)
@@ -75,13 +73,12 @@ static const struct
     (SURROUND_DELAY_MAX_MS * DSP_OUT_MAX_HZ / 1000)
 
 /* The side's last samples, as many as the level's delay, in 16 bits: 1.9 KB
-   at the Video's 48 kHz, 1.7 KB at the photo's 44.1. Taken for good, whether
-   Surround is on or not, so that it comes on and goes off at once as music
-   plays: the owner's exception (2026-12-02) to RockWheel's rule of memory
-   taken as a feature is turned on, not reserved for everyone. 16 bits, 15
-   of fraction, as the iPod's output, whatever the codec's samples have: a
-   side over full scale, which only a boost before could make, is held at it
-   in the copy alone. */
+   at 48 kHz, 1.7 KB at 44.1. Reserved whether Surround is on or not, an
+   approved exception to the rule against always-on reservations, so that it
+   comes on and goes off at once as music plays. 16 bits, 15 of fraction, as
+   the iPod's output, whatever the codec's samples have: a side over full
+   scale, which only a boost before could make, is held at it in the copy
+   alone. */
 static int16_t surround_line[SURROUND_LINE_MAX];
 
 static struct surround_state
@@ -125,8 +122,6 @@ static void surround_update_filter(struct surround_state *state,
     }
 }
 
-/** DSP interface **/
-
 /* Set the level of surround: SURROUND_OFF for none */
 void dsp_surround_enable(int level)
 {
@@ -135,7 +130,7 @@ void dsp_surround_enable(int level)
         level = SURROUND_OFF;
 
     if (level == surround_level)
-        return; /* No change */
+        return;
 
     surround_level = level;
 
@@ -217,7 +212,7 @@ static intptr_t surround_new_format(struct dsp_proc_entry *this,
     if (now_active)
     {
         if (!was_active)
-            surround_flush(&surround_state); /* Going online */
+            surround_flush(&surround_state);
 
         return PROC_NEW_FORMAT_OK;
     }

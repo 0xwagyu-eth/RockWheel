@@ -208,12 +208,8 @@ void iap_handlepkt_mode7(const unsigned int len, const unsigned char *inbuffer)
             }
             /* SetTunerBand takes the band's ID, as libiap's spec has
              * them (spec/lingoes/rf-tuner/tuner-band.h): 0x00 AM, 0x01 FM
-             * Europe/US, 0x02 FM Japan, 0x03 FM wide. Before 2.2.0 this
-             * sent the caps' bits instead, 0x02 for Europe/US (Japan's
-             * ID), 0x08 wide, 0x04 Japan and 0x01 AM, after a comment
-             * that Apple's firmware sends the region then. The accessory
-             * log has the exchange, and GetTunerBand asks the remote
-             * which it took. */
+             * Europe/US, 0x02 FM Japan, 0x03 FM wide, not the caps' bits.
+             * GetTunerBand asks the remote which it took. */
             {
                 int band = -1;
                 unsigned char mode = 0x00;

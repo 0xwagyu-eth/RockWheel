@@ -56,11 +56,11 @@ static struct eq_state
     for (uint8_t *b = eq_data.bands; *b < EQ_NUM_BANDS; b++)
 
 /* While the UI animates, as Cover Flow's covers roll, what's decoded then goes
-   without the bands, the precut kept: the decoder keeps up on a fraction of the
-   CPU it took. Into that and out of it, a crossfade of EQ_FADE samples, 46 ms,
-   over as many passes of the DSP as it takes, each EQ_PIECE at most at a time.
-   The EQ editor's compare goes the same way, whatever the UI does, and so does
-   the rest while Cover Flow is open (dsp_effects_rest()). */
+   without the bands, the precut kept, so the decoder keeps up on a fraction of
+   the CPU. Into that and out of it, a crossfade of EQ_FADE samples, 46 ms, over
+   as many passes of the DSP as it takes, each EQ_PIECE at most at a time. The
+   EQ editor's compare goes the same way, whatever the UI does, and so does the
+   rest while Cover Flow is open (dsp_effects_rest()). */
 #define EQ_FADE_SHIFT 11
 #define EQ_FADE (1 << EQ_FADE_SHIFT)
 #define EQ_PIECE 192
@@ -81,8 +81,8 @@ static struct CACHEALIGN_ATTR
 
 /* The filters as if they had let the sound through as it is, rather than
    from nothing: only what they change comes in then, at their own pace. From
-   nothing, a narrow band in the bass took 50 ms to settle, as long as the
-   crossfade, and thumped. */
+   nothing, a narrow band in the bass takes as long as the crossfade to
+   settle, and thumps. */
 static void eq_warm(unsigned int channels)
 {
     FOR_EACH_ENB_BAND(b)

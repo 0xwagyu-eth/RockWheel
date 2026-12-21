@@ -713,10 +713,9 @@ enum codec_status codec_run(void)
             LOGF("FLAC: Frame %d, error %d\n",frame,res);
             /* With frame_bound cut (frames_fit), a good frame larger than it
                fails as a bad one does, and resyncing past each would play
-               the stream as gaps. Its error ends the run as before, on
-               either core; on the COP it is what has the CPU go on with the
-               track (codec_thread.c), where a larger heap or run of the
-               buffer may hold the frame. */
+               the stream as gaps. Its error ends the run on either core; on
+               the COP it has the CPU go on with the track (codec_thread.c),
+               where a larger heap or run of the buffer may hold the frame. */
             if (!frames_fit)
                 return CODEC_ERROR;
             /* skip the bad data to the next good frame, which the elapsed

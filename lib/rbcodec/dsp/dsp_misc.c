@@ -210,8 +210,6 @@ bool dsp_get_light(void)
     return light_now;
 }
 
-/** The effects left out (Effects in Car) **/
-
 /* The effects that shape the sound for the listener's own headphones, and
    their precuts: the EQ (its presets and AutoEq's are its bands), Crossfeed
    and Crossfeed Delay (one stage), Surround, Tape, PBE (its precut is its
@@ -235,8 +233,6 @@ bool dsp_effects_bypass(bool bypass)
     const bool gains = pga_bypass_gains(bypass ? EFFECT_GAINS : 0);
     return stages || gains;
 }
-
-/** The effects at rest (while Cover Flow is open, apps/misc.h) **/
 
 static bool rest_now;
 

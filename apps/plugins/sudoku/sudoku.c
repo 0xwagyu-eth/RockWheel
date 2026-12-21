@@ -451,9 +451,8 @@ static bool load_sudoku(struct sudoku_state_t* state, char* filename)
     }
 
     rb->strlcpy(state->filename,filename,MAX_PATH);
-    /* closed whatever it read: an empty file left it open, and the plugin's
-       end then said "leak-file-handles". A read's -1 got past the check in n,
-       which is unsigned, and the board was read from past buf */
+    /* closed whatever it read, an empty file too; read into a signed count,
+       as a read's -1 would pass the check in n, which is unsigned */
     ssize_t got = rb->read(fd,buf,500);
     rb->close(fd);
     if (got <= 0) {
@@ -512,7 +511,7 @@ static bool load_sudoku(struct sudoku_state_t* state, char* filename)
                 if((buf[i]>='a' && buf[i] <= 'z') && i < (n-1)
                     && (buf[i+1] >= 'a' && buf[i+1] <= 'z')) {
                     /* a row's notes, a pair of letters a cell: more pairs
-                       than the row's cells were written past it */
+                       than the row's cells would be written past it */
                     if (d < SIZE)
                         state->possiblevals[r][d]
                             = (((buf[i]-'a') * 26 + buf[i+1]-'a')<<1);
@@ -1054,7 +1053,7 @@ static void move_cursor(struct sudoku_state_t* state, int newx, int newy)
 /* plugin entry point */
 enum plugin_status plugin_start(const void* parameter)
 {
-    extras_lang_init(); /* its words: the language files' Extras section */
+    extras_lang_init();
     bool exit;
     int button;
 #if defined(SUDOKU_BUTTON_TOGGLE_PRE) || defined(SUDOKU_BUTTON_MENU_PRE)

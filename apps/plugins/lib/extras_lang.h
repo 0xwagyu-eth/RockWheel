@@ -21,9 +21,8 @@
 #ifndef EXTRAS_LANG_H
 #define EXTRAS_LANG_H
 
-/* The words of the plugins of Extras, the games, the clock and the calendar:
-   phrases of the language files' user extras, which the core
-   doesn't keep. A plugin of them calls this first, and then has them by
+/* The phrases of the language files' user extras, which the core doesn't
+   keep, for a plugin of Extras: it calls this first, and then has them by
    rb->str(), ID2P() and STR() as any other, until it quits. */
 void extras_lang_init(void);
 

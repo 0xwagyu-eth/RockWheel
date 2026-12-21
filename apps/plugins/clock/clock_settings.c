@@ -134,8 +134,7 @@ static enum settings_file_status clock_settings_save(
 }
 
 /* A settings file that won't load or save passes in silence: the clock goes on with
-   its defaults, as nothing on the screen could help. The English pictures that said
-   so ("Error loading settings!" over a "clock" logo) are gone with it. */
+   its defaults, as nothing on the screen could help */
 void load_settings(void)
 {
     if (rb->file_exists(settings_filename))
