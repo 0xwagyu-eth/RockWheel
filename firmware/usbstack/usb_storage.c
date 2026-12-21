@@ -2359,6 +2359,39 @@ static bool ipod_xml_is_whole(void)
 }
 #endif
 
+#ifdef IPOD_6G
+/* The description without OEMA. Apple's firmware 2.0.4 on a 7th-generation
+   classic describes itself with <key>OEMA</key><integer>1</integer>, which
+   2.0.1 on the 6.5th generation leaves out. Given it, Finder asks the iPod
+   to prove it runs Apple's firmware, which only Apple's firmware can answer
+   (AMPDevicesAgent: IsAuthenticatedIPodDevice fails, RegisterIPodDevice
+   fails with 1138), and stays at "Loading..." with the iPod. In memory only,
+   the file left as it is; with the white space after it, so that the next
+   key keeps its own. */
+static void ipod_xml_drop_oema(void)
+{
+    static const char key[] = "<key>OEMA</key>";
+    char *at = strstr(ipod_xml, key);
+    if(!at)
+        return;
+    char *p = at + sizeof(key) - 1;
+    while(*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+        p++;
+    if(strncmp(p, "<integer>", 9))
+        return;
+    p += 9;
+    char *end = strstr(p, "</integer>");
+    if(!end || memchr(p, '<', end - p))
+        return;
+    end += 10;
+    while(*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+        end++;
+    const int len = end - at;
+    memmove(at, end, ipod_xml_size - (end - ipod_xml) + 1);
+    ipod_xml_size -= len;
+}
+#endif
+
 #ifdef IPOD_COLOR
 /* The list after key in ipod_xml, from past its
    <array> (*from) to its </array> (returned), with no list inside it; NULL
@@ -2491,6 +2524,9 @@ bool usb_storage_load_ipod_xml(void)
 #endif
 #ifdef IPOD_COLOR
         ipod_xml_add_cover_format();
+#endif
+#ifdef IPOD_6G
+        ipod_xml_drop_oema();
 #endif
     }
 

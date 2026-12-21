@@ -64,17 +64,27 @@ ssize_t syscfg_read(struct SysCfg *syscfg)
     return 0;
 }
 
-/* no SysInfoExtended on the disk */
+/* SysInfoExtended on the disk: disk_xml, or none when NULL */
 #define O_RDONLY 0
+static const char *disk_xml;
 static int open(const char *path, int flags)
 {
     (void)path; (void)flags;
-    return -1;
+    return disk_xml ? 3 : -1;
+}
+static off_t ffilesize(int fd)
+{
+    (void)fd;
+    return disk_xml ? (off_t)strlen(disk_xml) : -1;
 }
 static ssize_t read(int fd, void *buf, size_t n)
 {
-    (void)fd; (void)buf; (void)n;
-    return -1;
+    (void)fd;
+    if (!disk_xml)
+        return -1;
+    n = MIN(n, strlen(disk_xml));
+    memcpy(buf, disk_xml, n);
+    return n;
 }
 static int close(int fd)
 {
@@ -215,6 +225,40 @@ int main(void)
     check(len < 0, "the plain drive: no description");
     printf("  (%s)\n", err);
     plain = false;
+
+    /* a 7th generation's own description on the disk, as Apple's firmware
+       2.0.4 gives it: given without OEMA, which keeps Finder from taking
+       the iPod; the keys around it as they were */
+    static const char gen7[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<plist version=\"1.0\">\n"
+        "<dict>\n"
+        "\t<key>FamilyID</key>\n"
+        "\t<integer>11</integer>\n"
+        "\t<key>FireWireGUID</key>\n"
+        "\t<string>000A27001234ABCD</string>\n"
+        "\t<key>OEMA</key>\n"
+        "\t<integer>1</integer>\n"
+        "\t<key>OEMID</key>\n"
+        "\t<integer>0</integer>\n"
+        "\t<key>VisibleBuildID</key>\n"
+        "\t<string>2.0.4</string>\n"
+        "</dict>\n"
+        "</plist>\n";
+    make_nor(9);
+    disk_xml = gen7;
+    check(usb_storage_load_ipod_xml()
+          && ipod_xml_size == (int)strlen(ipod_xml)
+          && ipod_xml_size == (int)strlen(gen7) - 39
+          && !strstr(ipod_xml, "OEMA")
+          && strstr(ipod_xml, "<string>000A27001234ABCD</string>\n"
+                              "\t<key>OEMID</key>\n\t<integer>0</integer>\n"
+                              "\t<key>VisibleBuildID</key>"),
+          "a 7th generation's description from the disk: without OEMA");
+    len = vpd_collect(rockwheel_inquiry, NULL, xml, err, sizeof(err));
+    check(len == ipod_xml_size && !memcmp(xml, ipod_xml, len)
+          && !strstr(xml, "OEMA"), "and so through the pages");
+    disk_xml = NULL;
 
     /* no GUID: no description to give */
     make_nor(9);
