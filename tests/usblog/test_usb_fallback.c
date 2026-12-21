@@ -16,19 +16,13 @@
  *
  ****************************************************************************/
 
-/* USB Drive's fallback to a plain drive: firmware/usbstack/usb_fallback.c,
- * with usb_acclog.c and acclog.c, as they are, the log written over
- * simfs.c. The USB stack's side is played here as usb.c and usb_core.c
- * call them: a host's first request, its requests and resets, a
- * configuration, the USB thread's wait and its check after each event, the
- * soft reconnects and the cable. USB Drive offers Standard's two
- * configurations, the plain drive the disk's alone. A host that takes
- * configuration 1 in time never sees the plain drive, and leaves no file;
- * one that takes 2, iAP's, is shown it at once, and one that takes none
- * USB_FALLBACK_AFTER after its first request, bus resets and repeated
- * reads or not, until the cable or Car, never in Standard or iPhone Mode;
- * and the log tells what happened. usb.c's guards (a refused reconnect)
- * are played as the calls they leave out. */
+/* USB Drive's fallback to a plain drive (usb_fallback.h's rules):
+ * firmware/usbstack/usb_fallback.c, with usb_acclog.c and acclog.c, as they
+ * are, the log written over simfs.c. The USB stack's side is played as usb.c
+ * and usb_core.c call them: a host's first request, its requests and resets,
+ * a configuration, the USB thread's wait and its check after each event, the
+ * soft reconnects and the cable. usb.c's guards (a refused reconnect) are
+ * played as the calls they leave out. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -71,22 +65,20 @@ bool valid_time(const struct tm *tm)
 
 const char rbversion[] = "test";
 
-static bool verbose; /* the logs written, printed */
-
-/* ---- usb.c and usb_core.c's side ----------------------------------------- */
+static bool verbose; /* print the logs written */
 
 static bool host_present;  /* usb.c's usb_host_present */
 static int fallbacks;      /* soft reconnects for the plain drive */
 static long fell_at;       /* the last one's tick */
 
-/* the stack off, as usb_core_exit() */
+/* Turns the stack off, as usb_core_exit() does. */
 static void stack_off(void)
 {
     usb_acclog_ended();
     host_present = false;
 }
 
-/* usb_reconnect(RECONNECT_FALLBACK): its notes, half a second off */
+/* usb_reconnect(RECONNECT_FALLBACK): its notes, and half a second off */
 static void reconnect_fallback(void)
 {
     usb_fallback_take();
@@ -103,8 +95,8 @@ static void event_done(void)
         reconnect_fallback();
 }
 
-/* The thread's wait for ticks with no event: woken as its clock runs out,
- * as queue_wait_w_tmo() returns SYS_TIMEOUT */
+/* The thread's wait for ticks with no event, woken as its clock runs out, as
+ * queue_wait_w_tmo() returns SYS_TIMEOUT. */
 static void idle(long ticks)
 {
     const long until = current_tick + ticks;
@@ -122,8 +114,8 @@ static void idle(long ticks)
     }
 }
 
-/* a request, its first in the connection setting the drivers
- * (usb_set_host_present()): usb_drive, Car's USB Drive */
+/* A request; the first in the connection sets the drivers
+ * (usb_set_host_present()). usb_drive is Car's USB Drive. */
 static void request(bool usb_drive, uint8_t type, uint8_t req, uint16_t value,
                     uint16_t index, uint16_t length, bool stall)
 {
@@ -159,9 +151,9 @@ static void addressed(bool usb_drive)
     event_done();
 }
 
-/* What Linux reads, as a stereo does: the device's first 64 bytes, a
- * reset, the address, the device, the configuration twice, the strings 0
- * to 3 */
+/* What Linux reads, as a stereo does: the device's first 64 bytes, a reset,
+ * the address, the device, the configuration twice, and the strings 0 to
+ * 3. */
 static void read_descriptors(bool usb_drive)
 {
     request(usb_drive, 0x80, 0x06, 0x0100, 0, 64, false);
@@ -197,9 +189,9 @@ static void reconnect(int how)
     current_tick += HZ / 2;
 }
 
-/* the disk handed over, and a session's SCSI commands as the plain drive
- * answers them: INQUIRY, a TEST UNIT READY failed, READ CAPACITY(10),
- * reads */
+/* The disk handed over, and a session's SCSI commands as the plain drive
+ * answers them: INQUIRY, a TEST UNIT READY failed, READ CAPACITY(10), and
+ * reads. */
 static void disk_read(int reads)
 {
     usb_fallback_disk();
@@ -211,8 +203,6 @@ static void disk_read(int reads)
         usb_fallback_scsi(0x28, true);
     current_tick += HZ;
 }
-
-/* ---- the log ------------------------------------------------------------- */
 
 #define LOG_FILE ROCKBOX_DIR "/accessory.log"
 static char log_path[MAX_PATH * 2];
@@ -266,10 +256,8 @@ static const char *at(long tick)
     return text[i];
 }
 
-/* ---- the cases ----------------------------------------------------------- */
-
-/* A Mac on USB Drive: it reads, sends 0x40 and configures at once; the
- * clock stops for good, no fallback however long it stays, no file */
+/* A Mac on USB Drive reads, sends 0x40 and configures at once: the clock
+ * stops for good, with no fallback however long it stays, and no file. */
 static void computer(void)
 {
     fallbacks = 0;
@@ -291,7 +279,7 @@ static void computer(void)
     CHECK(!log_exists());
 }
 
-/* A charger asks nothing: no clock at all */
+/* A charger asks nothing, and no clock runs at all. */
 static void charger(void)
 {
     fallbacks = 0;
@@ -304,7 +292,7 @@ static void charger(void)
 }
 
 /* Standard and iPhone Mode never fall back, configured or not: a car on
- * iAP's configuration plays the iPod there, marking the log as ever */
+ * iAP's configuration plays the iPod there, marking the log as ever. */
 static void standard(void)
 {
     fallbacks = 0;
@@ -331,8 +319,8 @@ static void standard(void)
 }
 
 /* What a host is told: two configurations in every Car value, Finder
- * checking them, but on the plain drive, the disk's alone; Car left USB
- * Drive, iAP's again before the plain drive's IDs are given up */
+ * checking them, but on the plain drive the disk's alone; with Car changed
+ * from USB Drive, iAP's again before the plain drive's IDs are given up. */
 static void offer(void)
 {
     fallbacks = 0;
@@ -353,10 +341,10 @@ static void offer(void)
     flushed();
 }
 
-/* A car that plays iPods, in USB Drive: it reads the descriptors and
- * chooses configuration 2, and is shown the plain drive at once, noted;
- * the plain drive's own session as after the clock's, once; the cable out
- * brings the iPod's IDs back, and a computer then configures 1 as ever */
+/* A car that plays iPods, in USB Drive, reads the descriptors and chooses
+ * configuration 2: it is shown the plain drive at once, noted, and the plain
+ * drive's own session goes as after the clock's, once. The cable out brings
+ * the iPod's IDs back, and a computer then configures 1 as ever. */
 static void car_config2(void)
 {
     fallbacks = 0;
@@ -408,7 +396,7 @@ static void car_changed_mid_connection(void)
     fallbacks = 0;
     read_descriptors(false);
     CHECK(!usb_fallback_usb_drive());
-    /* Car now USB Drive: this connection's record stays Standard's */
+    /* With Car now USB Drive, this connection's record stays Standard's. */
     usb_fallback_bus_reset();
     configure(false, 2);
     CHECK(!usb_fallback_usb_drive());
@@ -419,8 +407,8 @@ static void car_changed_mid_connection(void)
 
     read_descriptors(true);
     CHECK(usb_fallback_usb_drive());
-    /* Car now Standard: still USB Drive's connection, refused and
-       reconnected together */
+    /* With Car now Standard, it is still USB Drive's connection, refused and
+       reconnected together. */
     usb_fallback_bus_reset();
     configure(true, 2);
     CHECK_EQ(fallbacks, 1);
@@ -430,8 +418,8 @@ static void car_changed_mid_connection(void)
     flushed();
 }
 
-/* A host that takes configuration 1, then 2 a while later, as the Deck's
- * case 2: noted at configuration 2's time */
+/* A host that takes configuration 1, then 2 a while later, is noted at
+ * configuration 2's time. */
 static void config1_then_2(void)
 {
     fallbacks = 0;
@@ -450,9 +438,9 @@ static void config1_then_2(void)
     CHECK_EQ(count_of(t, line), 1);
 }
 
-/* Configuration 2 chosen, the reconnect refused for now (usb.c: the disk
- * not let go yet): owed until taken, the thread woken for it; and Car
- * changed on the plain drive it gives brings the iPod's IDs back */
+/* Configuration 2 chosen with the reconnect refused for now (usb.c: the disk
+ * not let go yet) is owed until taken, the thread woken for it; and Car
+ * changed on the plain drive it gives brings the iPod's IDs back. */
 static void car_config2_refused(void)
 {
     fallbacks = 0;
@@ -477,7 +465,7 @@ static void car_config2_refused(void)
     flushed();
 }
 
-/* The Sony: it reads the descriptors, asks for a BOS (refused) and goes
+/* A Sony stereo reads the descriptors, asks for a BOS (refused) and goes
  * quiet. A reset and the descriptors read again at 1 and 2 s don't move the
  * clock: the fallback comes 3 s after the first request. Then it takes the
  * plain drive, its disk, and reads; the cable out brings the iPod's IDs
@@ -540,7 +528,7 @@ static void stereo(void)
     CHECK_EQ(count_of(t, "usb plain drive: SCSI 12 answered, 1 failed (the"
                          " first 00), blocks of 2048 bytes\n"), 1);
 
-    /* the iPod's IDs again: a computer next is the iPod, and has a clock */
+    /* With the iPod's IDs back, a computer next is the iPod, with a clock. */
     read_descriptors(true);
     CHECK(usb_fallback_wait() > 0);
     configure(true, 1);
@@ -553,7 +541,7 @@ static void stereo(void)
 
 /* A host that keeps asking, a request every 100 ms, the thread never left
  * waiting for its clock, can't hold it off: the check after each event
- * takes the first past the deadline */
+ * takes the first past the deadline. */
 static void keeps_asking(void)
 {
     fallbacks = 0;
@@ -572,7 +560,7 @@ static void keeps_asking(void)
     flushed();
 }
 
-/* A configuration handled before the check, at the deadline: in time */
+/* A configuration handled before the check, at the deadline, is in time. */
 static void at_the_deadline(void)
 {
     fallbacks = 0;
@@ -588,9 +576,9 @@ static void at_the_deadline(void)
     CHECK(!log_exists());
 }
 
-/* The stereo quiet after the fallback too: the plain drive stays, no
+/* The stereo quiet after the fallback too: the plain drive stays, with no
  * second fallback, until the cable; and a cable pulled during the half
- * second off the bus */
+ * second off the bus. */
 static void quiet(void)
 {
     fallbacks = 0;
@@ -618,7 +606,7 @@ static void quiet(void)
 }
 
 /* Car changed while the iPod's IDs are read: the clock goes with the
- * connection, and Standard's next has none */
+ * connection, and Standard's next has none. */
 static void car_on_ipod_ids(void)
 {
     fallbacks = 0;
@@ -635,8 +623,8 @@ static void car_on_ipod_ids(void)
     CHECK(!log_exists());
 }
 
-/* Car changed on the plain drive, its host quiet: the iPod's IDs again,
- * in Car's new mode, noted */
+/* Car changed on the plain drive, its host quiet, brings the iPod's IDs back
+ * in Car's new mode, noted. */
 static void car_on_plain(void)
 {
     fallbacks = 0;
@@ -662,8 +650,8 @@ static void car_on_plain(void)
 }
 
 /* The plain drive's disk ejected and given back, a bus reset after its
- * configuration, Ask Every Time's Sync: the plain drive's IDs kept through
- * all, the clock never again, until the cable */
+ * configuration, and Ask Every Time's Sync: the plain drive's IDs are kept
+ * through all, and the clock never runs again until the cable. */
 static void kept(void)
 {
     fallbacks = 0;
@@ -699,7 +687,7 @@ static void kept(void)
     CHECK_EQ(count_of(t, "usb plain drive: Sync chosen; configuration 1 at "),
              1);
     CHECK_EQ(count_of(t, "usb plain drive: unplugged; 8 requests to "), 1);
-    /* the SCSI commands of the iPod's IDs are not the plain drive's */
+    /* The SCSI commands of the iPod's IDs are not the plain drive's. */
     read_descriptors(true);
     configure(true, 1);
     disk_read(3);
@@ -709,10 +697,10 @@ static void kept(void)
 }
 
 /* Car = Standard by settings loaded (a .cfg, Reset Settings: car_mode_apply()
- * posts no reconnect) on a plain drive in Ask Every Time, then Sync
- * answered: that reconnect keeps the plain drive, but the connection after
- * it offers iAP, and its first request, before any answer, gives the plain
- * drive's IDs up */
+ * posts no reconnect) on a plain drive in Ask Every Time, then Sync answered:
+ * that reconnect keeps the plain drive, but the connection after it offers
+ * iAP, and its first request, before any answer, gives the plain drive's IDs
+ * up. */
 static void car_by_settings(void)
 {
     fallbacks = 0;
@@ -743,8 +731,8 @@ static void car_by_settings(void)
 
 /* Car changed on the plain drive's row with its disk handed over: usb.c
  * refuses Car's reconnect (SET_CONFIG came first), so nothing reaches the
- * fallback; the eject's hand-back keeps the plain drive, and the next
- * connection, iAP's, gives it up at its first event, SET_ADDRESS here */
+ * fallback. The eject's hand-back keeps the plain drive, and the next
+ * connection, iAP's, gives it up at its first event, SET_ADDRESS here. */
 static void car_refused(void)
 {
     fallbacks = 0;
@@ -797,7 +785,7 @@ static void burst(int n)
     }
 }
 
-/* Large counts and late times: the notes whole, not cut at acclog's 96 */
+/* Large counts and late times: the notes whole, not cut at acclog's 96. */
 static void long_notes(void)
 {
     fallbacks = 0;

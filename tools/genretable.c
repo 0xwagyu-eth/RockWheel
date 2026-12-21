@@ -117,7 +117,7 @@ static struct name *name_of_key(const char *spelling)
     return e;
 }
 
-/* a spelling of shown genre s */
+/* Adds a spelling of shown genre s. */
 static void add_name(const char *spelling, size_t s)
 {
     struct name *e = name_of_key(spelling);

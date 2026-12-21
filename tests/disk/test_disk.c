@@ -18,7 +18,7 @@
  *
  * misc.c's disk_free_for_ui() and disk_is_flash() against the copies they
  * replace, taken from BASE verbatim (ref/disk_ref.c): photos_panel.c's and
- * tagtree.c's, and menu_cover.c's, which keeps its own for now. Built once
+ * tagtree.c's, and menu_cover.c's, which keeps its own. Built once
  * for each configuration the predicates tell apart (Makefile, check-disk):
  * the iPod's, the simulator's, a player without a hard disk, and one with a
  * disk that isn't ATA, which no target is (the Makefile checks that). Every

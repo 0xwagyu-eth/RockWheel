@@ -40,7 +40,7 @@
 #define CONFIG_RTC            1
 
 #ifndef MEMORYSIZE
-#define MEMORYSIZE 32 /* the owner's iPod; the Makefile may say less */
+#define MEMORYSIZE 32 /* an iPod of 32 MB; the Makefile may say another */
 #endif
 #define UNICODE32
 #define ucschar_t unsigned int

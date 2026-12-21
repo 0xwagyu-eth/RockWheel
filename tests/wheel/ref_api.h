@@ -17,13 +17,13 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* What the test calls of the base's code (ref/) and of today's drivers */
+/* What the test calls of BASE's code (ref/, make_ref.py) and the tree's */
 #ifndef WHEEL_REF_API_H
 #define WHEEL_REF_API_H
 
 #include <stdbool.h>
 
-/* ref/apps.c: list.c's, button.c's and wps.c's lines of 1be9ae95b6 */
+/* ref/apps.c: list.c's, button.c's and wps.c's lines at BASE */
 struct ref_rows {
     int rows, steps;
     bool quick;
@@ -40,7 +40,7 @@ int ref_button_wheel_steps(const unsigned int data);
 bool ref_button_wheel_staged(const unsigned int data);
 int ref_button_apply_acceleration(const unsigned int data);
 
-/* ref/button-clickwheel.c, 1be9ae95b6's driver (ref/names.h) */
+/* ref/button-clickwheel.c, BASE's driver (ref/names.h) */
 void ref_ipod_4g_button_int(void);
 int ref_button_read_device(void);
 int ref_wheel_status(void);
@@ -51,8 +51,8 @@ extern int ref_old_wheel_value, ref_new_wheel_value, ref_wheel_delta;
 extern unsigned int ref_accumulated_wheel_delta, ref_wheel_velocity;
 extern int ref_wheel_accel_stage;
 
-/* firmware/target/arm/ipod/button-clickwheel.c, today's: in step with the
-   base's, at its 0.3 s stage time */
+/* the tree's firmware/target/arm/ipod/button-clickwheel.c, built to step
+   with BASE's at its 0.3 s stage time */
 struct wheel_config;
 struct wheel_state;
 void ipod_4g_button_int(void);

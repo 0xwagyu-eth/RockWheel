@@ -1,19 +1,11 @@
 /* tests/atawait: how long a thread's run of disk transfers keeps the CPU
-   without a switch, through the ATA drivers' own waits: BASE's (ref, out of
-   git by make_src.py) or the tree's (new), the PortalPlayer's DMA and PIO
-   (ata.c, ata-pp5020.c: the 4G, the photo, the Video) and the classic's
-   (storage_ata-6g.c), for each kind of thread that reads, on flash, on a
-   drive ready at every first look and on a hard disk. The scheduler doesn't
-   preempt, and the hang catcher calls a thread hung after 10 s without a
-   switch (HANG_NO_YIELD_S): a thread should give the CPU up once it has kept
-   it 8 ms, the UI's thread 200 ms (ata_wait.c), give or take a transfer.
-
-   Each run goes once with no work between transfers and once with the
-   thread computing past its hold before each, as a sort between reads: the
-   bound is then that work's and the hold's. ref checks that BASE goes over
-   the bound where it was found to, and only there; new, that it never does,
-   and given ref's lines, that each run on a hard disk, of a thread past its
-   hold too, keeps and gives up the CPU exactly as ref's.
+   without a switch, through the ATA drivers' own waits, BASE's (ref, out of
+   git by make_src.py) or the tree's (new): the PortalPlayer's DMA and PIO
+   (ata.c, ata-pp5020.c) and the classic's (storage_ata-6g.c), for each kind of
+   thread that reads, on flash, a drive ready at every first look and a hard
+   disk. The scheduler doesn't preempt, and the hang catcher calls a thread
+   hung after HANG_NO_YIELD_S without a switch: a thread should give the CPU up
+   once it has kept it 8 ms, the UI's 200 ms (ata_wait.c), give or take a read.
 
    test_atawait [REF_LINES] */
 #include <stdio.h>
@@ -25,8 +17,6 @@
 #error ATAWAIT_LABEL: "ref" or "new"
 #endif
 
-/** The firmware, played **/
-
 static unsigned long now;          /* us */
 static unsigned long ready_at;     /* the drive is busy until then */
 static bool flash;                 /* what ata_disk_isssd() says */
@@ -34,7 +24,7 @@ static unsigned int current;       /* the running thread */
 static int priority[8];
 static unsigned long running_since, longest;
 static unsigned long switches;
-/* the time the CPU is away at a yield: the others' turn */
+/* the time the CPU is away at a yield, the others' turn */
 #define AWAY_US 100
 
 unsigned long IDE_DMA_CONTROL, IDE_DMA_LENGTH, IDE_DMA_ADDR;
@@ -87,7 +77,7 @@ void sleep(int ticks)
     switched((unsigned long)ticks * (1000000 / HZ));
 }
 
-/* the thread a semaphore blocks until the transfer's interrupt */
+/* The thread a semaphore blocks until the transfer's interrupt. */
 static void blocked(void)
 {
     switched(ready_at > now ? ready_at - now : AWAY_US);
@@ -152,8 +142,6 @@ int mmc_fastio_read(uint32_t addr, uint32_t *data)
 
 #include ATAWAIT_SRC
 
-/** The runs **/
-
 enum path { PP_DMA, PP_PIO, CLASSIC_PIO, CLASSIC_DMA, CLASSIC_CEATA, PATHS };
 static const char *const path_names[PATHS] = {
     "PP DMA", "PP PIO", "classic PIO", "classic DMA", "classic CE-ATA",
@@ -163,7 +151,7 @@ enum drive { FLASH, INSTANT, DISK, DRIVES };
 static const char *const drive_names[DRIVES] = {
     "flash", "ready at once", "hard disk",
 };
-/* a 512-byte read's time in the drive */
+/* a 512-byte read's time in the drive, in us */
 static const unsigned long latency[DRIVES] = { 250, 0, 6000 };
 
 struct kind
@@ -196,10 +184,10 @@ static unsigned long bound(const struct kind *k)
     return (k->id == button_ui_thread() ? UI_HOLD_US : HOLD_US) + SLACK_US;
 }
 
-/* where BASE was found to go over it: on flash, a DMA read's spin by a
-   thread of the UI's priority, then a wait that finds it over; the PIO
-   waits of a spinning thread; and every wait of a drive that is ready at
-   the first look but the classic's semaphores' */
+/* Where BASE goes over it: on flash, a DMA read's spin by a thread of the
+   UI's priority, then a wait that finds it over; the PIO waits of a spinning
+   thread; and every wait of a drive that is ready at the first look but the
+   classic's semaphores'. */
 static bool base_over(const struct kind *k, enum path p, enum drive d)
 {
     if (d == DISK)
@@ -219,8 +207,8 @@ static bool base_over(const struct kind *k, enum path p, enum drive d)
 
 static uint8_t dma_buf[512] __attribute__((aligned(16)));
 
-/* a read of 512 bytes, as the drivers' transfers go: the drive ready for
-   the command, then busy for the read */
+/* A read of 512 bytes as the drivers' transfers go: the drive ready for the
+   command, then busy for the read. */
 static void transfer(enum path p, enum drive d)
 {
     ready_at = 0;
@@ -263,7 +251,7 @@ static void transfer(enum path p, enum drive d)
 
 struct result { unsigned long longest, switches, took; };
 
-/* work: the thread's computing before each transfer, in us */
+/* work is the thread's computing before each transfer, in us. */
 static struct result run(const struct kind *k, enum path p, enum drive d,
                          long transfers, unsigned long work)
 {
@@ -280,13 +268,13 @@ static struct result run(const struct kind *k, enum path p, enum drive d,
         transfer(p, d);
     }
     switched(0);
-    switches--; /* the run's end, not one of its */
+    switches--; /* the run's end, not one of its switches */
     ata_spin_waits(false);
     ata_dma_yield_always(false);
     return (struct result){ longest, switches, now };
 }
 
-/* ref's line of the run, from its output, without its "ref " */
+/* Reads ref's line of the run from its output, without its "ref ". */
 static bool ref_line(const char *path, const char *name, char *out, size_t n)
 {
     FILE *f = fopen(path, "r");
@@ -312,9 +300,15 @@ static bool ref_line(const char *path, const char *name, char *out, size_t n)
 
 #define TRANSFERS 5000L
 #define WORK_TRANSFERS 200L
-/* the user's: the storage thread's search of a 256 GB card's FAT */
+/* a 256 GB card's case: the storage thread's search of its FAT */
 #define LONG_RUN  45000L
 
+/* Each run goes once with no work between transfers and once with the thread
+   computing past its hold before each, as a sort between reads, the bound
+   then being that work's and the hold's. ref checks that BASE goes over the
+   bound where base_over() says, and only there; new, that it never does, and,
+   given ref's lines, that each run on a hard disk, of a thread past its hold
+   too, keeps and gives up the CPU exactly as ref's. */
 int main(int argc, char **argv)
 {
     if (argc > 2)
@@ -334,7 +328,7 @@ int main(int argc, char **argv)
         const enum path p = pi;
         const enum drive d = di;
         const struct kind *k = &kinds[ki];
-        /* a DMA transfer takes its time: none is over at the first look */
+        /* A DMA transfer takes its time: none is over at the first look. */
         if (p == PP_DMA && d == INSTANT)
             continue;
         /* past the hold by a millisecond */
@@ -377,7 +371,7 @@ int main(int argc, char **argv)
         }
     }
 
-    /* the user's case */
+    /* the 256 GB card's search of its FAT */
     const struct result r = run(&kinds[2], PP_DMA, FLASH, LONG_RUN, 0);
     printf("%s the storage thread's %ld reads of the FAT on flash: longest"
            " %lu ms without a switch in %lu ms (the hang catcher's D1: 10000"

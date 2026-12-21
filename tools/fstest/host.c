@@ -47,8 +47,8 @@ void host_close(void)
     img_fd = -1;
 }
 
-/* every sector written from now on goes to the journal too, one record
-   each: its number and its bytes, so a run can be cut between any two */
+/* Every sector written after this call goes to the journal too, one record
+   each: its number and its bytes, so a run can be cut between any two. */
 void host_journal(const char *path)
 {
     journal = fopen(path, "wb");

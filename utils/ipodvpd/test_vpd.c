@@ -16,10 +16,10 @@
  *
  ****************************************************************************/
 
-/* ipodvpd's reading, against the iPod classic's description as RockWheel
+/* Tests ipodvpd's reading against the iPod classic's description as RockWheel
  * gives it: usb_storage.c's own code (extract_identity.py), built for the
  * classic over a made-up SysCfg, its pages read through vpd_collect(); and
- * against a device that answers wrongly. Built twice: with the tree's
+ * against a device that answers wrongly. It is built twice: with the tree's
  * provisional ipod_sysinfo_6g.h, which gives no identity, and with one that
  * tools/ipod_sysinfo_template.py --classic made from a dump, which does. */
 
@@ -152,7 +152,7 @@ static int rockwheel_inquiry(void *ctx, int page, unsigned char *buf)
     return MIN(n, VPD_ALLOC);
 }
 
-/* a device that answers wrongly, by how */
+/* the ways a device answers wrongly */
 enum { BAD_PAGE, BAD_LENGTH, BAD_FAIL, BAD_EMPTY_LIST, BAD_TOO_MANY,
        BAD_SHORT, BAD_SHORT_LIST };
 static int bad_inquiry(void *ctx, int page, unsigned char *buf)
@@ -201,8 +201,8 @@ int main(void)
           && !strchr(xml, '@'), "this iPod's GUID and serial number in it");
     vpd_summary(xml, len, summary, sizeof(summary));
     printf("%s", summary);
-    /* the covers' formats in the order a real classic gives them
-       (ipod_sysinfo_6g.h, f4ae397ab9) */
+    /* the covers' formats in the order a real classic gives them, as
+       ipod_sysinfo_6g.h has them */
     check(strstr(summary, "whole (") && strstr(summary, "FamilyID: 11\n")
           && strstr(summary, "DBVersion: 3\n")
           && strstr(summary, "AlbumArt formats: 1055 1068 1060 1061\n")

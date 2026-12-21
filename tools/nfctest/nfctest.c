@@ -43,9 +43,9 @@
 
 #include "../../firmware/common/nfc.c"
 
-/* ---- the old utf8_normalize() of firmware/common/unicode.c ---- */
 static utf8proc_int32_t normbuf[2048];
 
+/* the reference: the old utf8_normalize() of firmware/common/unicode.c */
 static void old_normalize(char *string)
 {
     utf8proc_ssize_t result, orig;
@@ -73,7 +73,8 @@ static void hex(const char *name, const char *s)
     fprintf(stderr, "\n");
 }
 
-/* s: fewer than 2048 code points, at most MAXLEN - 9 bytes */
+/* Compares the two on s: fewer than 2048 code points, at most MAXLEN - 9
+   bytes. */
 static void check(const char *s)
 {
     static char old[MAXLEN], new[MAXLEN];
@@ -114,7 +115,7 @@ static void check_cps(const int *cps, int n)
     check(s);
 }
 
-/* ---- what utf8proc's tables hold ---- */
+/* what utf8proc's tables hold */
 static int firsts[4096], nfirsts;   /* table starters and Hangul L, LV, LVT */
 static int seconds[1024], nseconds; /* comb_issecond and Hangul V, T */
 static int marks[2048], nmarks;     /* non-zero combining class */
@@ -138,7 +139,7 @@ static void collect(void)
         firsts[nfirsts++] = cp;     /* LV */
         firsts[nfirsts++] = cp + 1 + cp % 27; /* an LVT */
     }
-    /* one before and after the vowels and the finals too */
+    /* and one before and after the vowels and the finals */
     for (int cp = 0x1160; cp <= 0x11c3; cp++)
         seconds[nseconds++] = cp;
 }
@@ -172,7 +173,7 @@ static int random_cp(void)
     }
 }
 
-/* A first half, some marks, then a second half of its own, twice at times */
+/* A first half, some marks, then a second half of its own, twice at times. */
 static char *random_cluster(char *p, int *n)
 {
     int first = firsts[rnd(nfirsts)];
@@ -209,7 +210,6 @@ static int random_string(char *s)
     return p - s;
 }
 
-/* ---- the tests ---- */
 static void test_classes(void)
 {
     for (int cp = 0; cp < 0x110000; cp++) {
@@ -236,7 +236,7 @@ static void test_firsts(void)
                 check_cps((int[]){ firsts[i], cp }, 2);
 }
 
-/* A pair for each class a second half has, and Hangul's two steps */
+/* a pair for each class a second half has, and Hangul's two steps */
 static int probes[64][2], nprobes;
 
 static void collect_probes(void)
@@ -309,7 +309,7 @@ static void test_edge(void)
                 }
 
     /* Up to the longest tag (id3v2buf + id3v1buf), and the most code points
-       the old call took */
+       the old call took. */
     for (int bytes = 1790; bytes <= 2167; bytes++) {
         for (p = s; p - s + 3 <= bytes; p = put(put(p, 'e'), 0x301));
         *p = 0;
@@ -331,7 +331,7 @@ static void test_edge(void)
         *p = 0;
         check(s);
     }
-    /* Marks that stay between a starter and the mark that joins it */
+    /* Marks that stay between a starter and the mark that joins it. */
     for (int kept = 0; kept < 40; kept++)
         for (int i = 0; i < nprobes; i++) {
             p = put(s, probes[i][0]);

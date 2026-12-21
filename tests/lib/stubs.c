@@ -19,7 +19,7 @@
  ****************************************************************************/
 
 /* The firmware the tested sources call, as little of it as they need: the
-   kernel does nothing, the database is empty, the covers and the screens
+   kernel does nothing, the database is empty, and the covers and the screens
    are left alone. What the tests look at is counted in stubs. */
 
 #include <stdio.h>
@@ -58,9 +58,7 @@ struct stubs stubs;
 
 struct user_settings global_settings;
 
-/* the kernel */
-
-/* the tick, which itunesdb.c's covers steps read: it stays 0 */
+/* the tick, which itunesdb.c's covers steps read; it stays 0 */
 volatile long current_tick;
 
 void yield(void)
@@ -122,8 +120,7 @@ void panicf(const char *fmt, ...)
     abort();
 }
 
-/* the disk: plenty of room */
-
+/* The disk has plenty of room. */
 void volume_size(IF_MV(int volume,) sector_t *size, sector_t *free)
 {
     IF_MV((void)volume;)
@@ -133,7 +130,7 @@ void volume_size(IF_MV(int volume,) sector_t *size, sector_t *free)
         *free = 32 * 1024 * 1024;
 }
 
-/* apps/misc.c's, as it does them */
+/* apps/misc.c's helpers, doing what misc.c's do */
 
 void qsort_yielding(void *base, size_t count, size_t size,
                     int (*compare)(const void *, const void *))
@@ -141,8 +138,8 @@ void qsort_yielding(void *base, size_t count, size_t size,
     qsort(base, count, size, compare);
 }
 
-/* a byte at a time, so that, as misc.c's puts back what it read past, the
-   rest of a line longer than the buffer is left for the next call */
+/* A byte at a time, so that, as misc.c's puts back what it read past, the
+   rest of a line longer than the buffer is left for the next call. */
 int read_line(int fd, char *buffer, int buffer_size)
 {
     if (!buffer || buffer_size-- <= 0)
@@ -179,7 +176,7 @@ void library_no_room(void)
     stubs.no_room++;
 }
 
-/* no Updating Library's screen to turn */
+/* There is no Updating Library's screen to turn. */
 void library_update_poll(void)
 {
 }
@@ -212,7 +209,7 @@ void audio_hard_stop(void)
 {
 }
 
-/* the database: empty, not restoring */
+/* The database is empty and not restoring. */
 
 int tagcache_get_commitid(void)
 {
@@ -228,7 +225,7 @@ bool tagcache_restoring(void)
     return false;
 }
 
-/* the database in memory, as a case's "ram 1" says (itunesdb.c
+/* the database in memory, as a case's "ram 1" says (itunesdb.c's
    metadata_begin()) */
 bool stub_ram_loaded;
 
@@ -269,14 +266,14 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
     return true;
 }
 
-/* that pass looked at none */
+/* That pass looked at none. */
 void tagcache_update_runtime_counts(long *looked, long *set, long *removed)
 {
     *looked = *set = *removed = 0;
 }
 
-/* none seen, as from the names in memory when the database is there (a
-   case's "ram 1"); else false, for the pass above */
+/* None is seen, as from the names in memory when the database is there (a
+   case's "ram 1"); else false, for the pass above. */
 bool tagcache_runtime_by_hash(void (*seen)(uint64_t hash,
                                            const struct tagcache_runtime *rt,
                                            void *data),
@@ -308,7 +305,7 @@ int tagcache_track_kind(int idx_id)
     return 0;
 }
 
-/* no song marked part of a compilation, and so no album's marks to set */
+/* No song is marked part of a compilation, so no album's marks are set. */
 bool tagcache_song_compilation(int idx_id)
 {
     (void)idx_id;
@@ -345,7 +342,7 @@ void tagcache_compilation_albums_done(void)
 {
 }
 
-/* no database to search: itunesdb.c's slide_album() names none */
+/* There is no database to search: itunesdb.c's slide_album() names none. */
 bool tagcache_search(struct tagcache_search *tcs, int tag)
 {
     (void)tag;
@@ -399,7 +396,7 @@ bool tagcache_for_each_track_yielding(void (*f)(int idx_id,
     return true;
 }
 
-/* no database here: nothing to hold */
+/* With no database here, there is nothing to hold. */
 bool tagcache_hold(void)
 {
     return false;
@@ -427,7 +424,7 @@ uint64_t tagcache_tag_file_hash(int tag)
     return 0;
 }
 
-/* smart playlists: the rules noted, not worked out */
+/* Smart playlists: the rules are noted, not worked out. */
 
 void smart_import_begin(void)
 {
@@ -453,8 +450,8 @@ void smart_import_end(bool complete)
     (void)complete;
 }
 
-/* the covers and the screens that show them: synced_covers.c's, with no
-   artwork set aside, for a test that doesn't link it */
+/* The covers and the screens that show them: synced_covers.c's, with no
+   artwork set aside, for a test that doesn't link it. */
 
 #ifdef HAVE_SYNCED_MENU_COVERS
 __attribute__((weak)) bool synced_covers_aside(void)
@@ -519,7 +516,7 @@ bool lp_column_orders(uint32_t sort)
     }
 }
 
-/* the albums' copyright lines Finder's songs give: none kept */
+/* The albums' copyright lines Finder's songs give: none is kept. */
 
 void album_copyright_finder_begin(uint32_t db_size, uint32_t db_mtime)
 {

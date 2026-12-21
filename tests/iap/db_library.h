@@ -23,12 +23,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* The database the car's lists are read from, in place of tagcache.c: a
-   library made from a seed, its tags' names in sorted files of their own
-   whose places are the songs' seeks, as tagcache.c has them, searched as
-   tagcache.c searches them, in memory (ram) or from the disk. Its searches
-   keep their names given once with tagcache.c's own add_uniqbuf() and its
-   bits, taken out of the tree (make_uniq_src.py). */
+/* A stand-in for tagcache.c that the car's lists read: a library made from a
+   seed, each tag's names in a sorted file of its own whose seeks the songs
+   hold, as tagcache.c has them. It is searched as tagcache.c searches, in
+   memory or from the disk, and gives each name once with tagcache.c's own
+   add_uniqbuf(), which make_uniq_src.py takes from the tree. */
 
 struct lib_counts {
     long searches;   /* tagcache_search()es */
@@ -38,35 +37,35 @@ struct lib_counts {
 };
 extern struct lib_counts lib_counts;
 
-/* the library's switches, which the test turns */
+/* The library's switches, which the test sets. */
 extern bool lib_ram;     /* in memory: names' marks, kinds, a song's numbers */
-/* the kinds read 0 off memory, as tagcache.c's do (ram_kind()): for the
-   load's case, apart from the sections base and tree are compared by */
+/* Kinds read 0 from a search off the disk, as tagcache.c's do (ram_kind()).
+   Only the load's case sets it, outside the sections base and tree compare. */
 extern bool lib_kinds_ram_only;
 extern bool lib_usable;
 extern bool lib_busy;    /* a commit: tagcache_search_would_wait() */
 extern int  lib_commitid;
-/* the bytes each name of a tag's file takes at least, from the next
-   lib_make() */
+/* The least bytes each name of a tag's file takes, from the next lib_make(). */
 extern int  lib_spread;
-/* a commit, of the same songs, just before that many more tagcache_search()es
-   (0: none) */
+/* Raises the commit id, as a commit of the same songs would, at the start of
+   the Nth tagcache_search() from now (0: none). */
 extern int  lib_commit_in;
 
-/* Made again from the start. huge_artists: a genre with that many artists,
-   each of two songs of its own */
+/* Makes the library again from the start. huge_artists: a genre with that
+   many artists, each of two songs of its own. */
 void lib_make(unsigned seed, int huge_artists);
 int  lib_songs(void);
-/* a song's names, -1 if it has none */
+/* A song's name for a tag; NULL, and lib_number()'s -1, for an index outside
+   the library. */
 const char *lib_name(int idx, int tag);
 long lib_number(int idx, int tag);
 int  lib_kind(int idx);
 bool lib_deleted(int idx);
-/* gone, as the UI's Delete leaves it until a commit, which counts in
-   tagcache_states_generation() */
+/* Marks a song deleted, as the UI's Delete leaves it until a commit, and
+   counts the change in tagcache_states_generation(). */
 void lib_delete(int idx);
-/* a song's title changed by a commit: the database made again, the
-   commit's id raised */
+/* Changes a song's title as a commit does: the tag files are made again and
+   the commit's id raised. */
 void lib_retitle(int idx, const char *title);
 
 #endif

@@ -19,33 +19,13 @@
  ****************************************************************************/
 
 /* The six readers of a playlist's lines in library_playlists.c and
-   on_the_go.c, which read through line_reader.c: built twice, once with
-   BASE's files (ref/, made by make_ref.py, 73831a8bd9's) and once with the
-   tree's (LP_SOURCE and OTG_SOURCE), each in a program of its own, so that
-   what the tree changed in them since BASE shows. Both run the same cases
-   in a folder of their own and write what they did to a trace: what each
-   function returned, the state it left, every call it made of the firmware
-   below (the database, the queue, yields, reads), and every file in the
-   folder afterwards, byte for byte (one over 4 KB by its size and SHA-256).
-   The runs without a failure go to one trace, which the Makefile compares
-   between the two builds; those with a failed read or write go to another,
-   which since a failed read stops the readers (fix-read) is the tree's
-   own, held by fault-baseline.txt (check-lines).
-
-   BASE was 1be9ae95b6, each reader a loop of its own, for the proof of the
-   line reader (4c54eb9f2b). The stand-ins below that kept that one's traces
-   like the tree's stay, and the cases with them, as they were.
-
-   The cases: playlists written for the readers' corners (CRLF, no last
-   '\n', a BOM, notes, empty files and lines, a '\r' alone, a line as long as
-   the buffer or longer, a block that ends inside a CRLF, a '\0') and random
-   ones of all of those; each read by every function, with the buffers at
-   their least and larger, with reads cut short at random, and with the n-th
-   read or write failing. After a failed read of the playlist a function
-   reads, or a failed write of a playlist's .tmp, no playlist may be shorter
-   or gone, none may be rewritten, and the function must say it failed: the
-   runs where that doesn't hold are counted, and the tree's build fails on
-   any (LINES_STRICT). */
+   on_the_go.c, built with BASE's files (ref/, make_ref.py) and with the
+   tree's (LP_SOURCE, OTG_SOURCE), each a program of its own. Both run the
+   same cases in their own folder and trace each function's result, the state
+   it left, its calls into the firmware below and every file afterwards (one
+   over 4 KB by size and SHA-256). check-lines in the Makefile compares the
+   runs without a failure between the two; those with one are the tree's own,
+   held by fault-baseline.txt, as a failed read stops the tree's readers. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,11 +44,11 @@ struct stubs stubs;
 struct user_settings global_settings;
 volatile long current_tick;
 
-/* the runs without a failure, and those with one */
+/* the traces of the runs without a failure, and of those with one */
 static FILE *trace, *trace_clean, *trace_faults;
 #define T(...) fprintf(trace, __VA_ARGS__)
 
-/* the bytes, escaped, so that the trace is text */
+/* Traces the bytes, escaped, so that the trace is text. */
 static void t_bytes(const char *what, const void *data, size_t n)
 {
     const unsigned char *p = data;
@@ -91,9 +71,8 @@ static void t_str(const char *what, const char *s)
         T("%s NULL\n", what);
 }
 
-/* ---- the disk: simfs.c's, its reads and writes through these, which can
-   be cut short or fail ---- */
-
+/* The disk is simfs.c's; sim_read() and sim_write() below pass it the reads
+   and writes, and can cut a read short or fail either. */
 ssize_t simfs_sim_read(int fildes, void *buf, size_t nbyte);
 ssize_t simfs_sim_write(int fildes, const void *buf, size_t nbyte);
 
@@ -119,7 +98,7 @@ static struct {
     char write_failed[MAX_PATH];
 } faults;
 
-/* each file open by its descriptor, to know which one a failure was of */
+/* each open file by its descriptor, to know which one a failure was of */
 int simfs_sim_open(const char *name, int oflag, ...);
 static char fd_path[256][MAX_PATH];
 
@@ -144,9 +123,9 @@ static const char *path_of(int fd)
     return fd >= 0 && fd < (int)ARRAYLEN(fd_path) ? fd_path[fd] : "";
 }
 
-/* A playlist's index: struct lp_head, then its songs. 1be9ae95b6's head was
-   of 10 words (version 3); since the playlists' lengths and collages
-   (version 5) it has their seconds, collage_seen and collage after them */
+/* A playlist's index: struct lp_head, then its songs. Version 3's head was
+   10 words (LP_HEAD_BASE bytes); version 5 added the playlists' seconds,
+   collage_seen and collage after them. */
 #define LP_HEAD_BASE 40
 static bool is_index(const char *path)
 {
@@ -167,9 +146,9 @@ ssize_t sim_read(int fildes, void *buf, size_t nbyte)
     if (faults.short_reads && nbyte > 1)
     {
         const uint32_t r = next_rng(&read_rng);
-        /* an index's head cut as 1be9ae95b6's of LP_HEAD_BASE bytes was,
-           whatever this build's is: whole for the same draws, short as
-           often */
+        /* An index's head is cut as one of LP_HEAD_BASE bytes, whatever this
+           build's is, so that the cases stay the same: whole for the same
+           draws, short as often. */
         if (nbyte == sizeof(struct lp_head) && is_index(path_of(fildes))
             && lseek(fildes, 0, SEEK_CUR) == 0)
             nbyte = r % LP_HEAD_BASE == LP_HEAD_BASE - 1 ? nbyte
@@ -197,9 +176,9 @@ ssize_t sim_write(int fildes, const void *buf, size_t nbyte)
     return simfs_sim_write(fildes, buf, nbyte);
 }
 
-/* ---- the firmware below: a database of every song but those named
-   missing, moved, twice or gone; a sync that moved "twice" to "moved" and
-   "moved" to "now"; the queue ---- */
+/* The firmware below: a database of every song but those named missing,
+   moved, twice or gone; a sync that moved "twice" to "moved" and "moved" to
+   "now"; and the queue. */
 
 static uint64_t fnv(const void *data, size_t n, uint64_t h)
 {
@@ -247,16 +226,15 @@ long tagcache_find_entry(const char *path)
 }
 
 #ifdef LINES_TREE
-/* The tree's readers look a line's song up by its path's hash (28119efe93),
-   with tagcache.c's tagcache_entry_of_hash(). There tagcache_find_entry()
-   of a path is tagcache_entry_of_hash() of its itunesdb_path_hash(), so the
-   two give the same song. Here each path itunesdb_path_hash() is given is
-   kept by its hash, and the song of a hash is tagcache_find_entry()'s above
-   of that path: the database is the stand-in's, and the trace is BASE's,
-   whose readers looked the path up. That lookup hashes the path once more
-   into hashed[]; itunesdb_moved_to() is only asked of a hash just made, so
-   it finds the same. A hash no path was hashed to, or two paths of one
-   hash, end the test: neither is among its cases. */
+/* The tree's readers look a line's song up by its path's hash, with
+   tagcache.c's tagcache_entry_of_hash(). There tagcache_find_entry() of a path
+   is tagcache_entry_of_hash() of its itunesdb_path_hash(), so the two give the
+   same song. Here each path itunesdb_path_hash() is given is kept by its hash,
+   and the song of a hash is tagcache_find_entry()'s above of that path: the
+   database is the stand-in's, and BASE's readers look the path up. That
+   lookup hashes the path once more into hashed[]; itunesdb_moved_to() is only
+   asked of a hash just made, so it finds the same. A hash no path was hashed
+   to, or two paths of one hash, end the test: neither is among its cases. */
 struct known_path { uint64_t hash; char *path; };
 static struct known_path *known;
 static size_t known_room, known_count;
@@ -310,7 +288,7 @@ long tagcache_entry_of_hash(uint64_t hash)
 }
 #endif
 
-/* a sync moved "twice" to "moved", and "moved" to "now" */
+/* A sync moved "twice" to "moved", and "moved" to "now". */
 bool itunesdb_moved_to(uint64_t hash, char *buf, size_t size)
 {
     bool moved = false;
@@ -336,8 +314,8 @@ bool itunesdb_moved_to(uint64_t hash, char *buf, size_t size)
 
 #ifdef LINES_TREE
 /* The tree's run of those lookups for a cleaning, which reads the list into
-   its room (itunesdb.c): here each is the stand-in's above, as BASE's made
-   it, so that the traces are the same */
+   its room (itunesdb.c): here each is the stand-in's above, as BASE's makes
+   it, so that the traces are the same. */
 void itunesdb_moved_begin(struct itunesdb_moved_run *run, void *room,
                           size_t size)
 {
@@ -405,8 +383,8 @@ void tagcache_search_finish(struct tagcache_search *tcs)
     (void)tcs;
 }
 
-/* the songs' tags, which the index sums and makes its collage of, as
-   1be9ae95b6's didn't: none, so that neither is made */
+/* The songs' tags, which the index sums and makes its collage of: none, so
+   that neither is made. */
 long tagcache_sort_key(int idx_id, int tag)
 {
     (void)idx_id;
@@ -432,12 +410,12 @@ bool tagcache_track_explicit(int idx_id)
     return false;
 }
 
-/* Updating Library's screen, which BASE didn't turn: none here */
+/* Updating Library's screen, which the trace leaves out. */
 void library_update_poll(void)
 {
 }
 
-/* the iPod's own smart playlists: none of the cases' is one, nothing is
+/* The iPod's own smart playlists: none of the cases' is one, and nothing is
    worked out. The tree's smart_prepare() is also told whether to write the
    files (LINES_TREE, the tree's build), and lp_sync() asks it first. */
 void smart_index_written(const char *file)
@@ -457,21 +435,15 @@ bool smart_prepare(const char *file)
     return false;
 }
 
-/* smart_playlists.c's: whether a file is one of the iPod's own smart
-   playlists of this version, by its head as open_utf8() reads it, a BOM
-   passed over: "#EXTM3U", its end ("\r\n" or "\n"), then SMART_OWN_HEAD and
-   its conditions. With out, "#EXTM3U\n" is put there first, then those.
-   The tree asks it of each index it writes (lp_index_write(), 1418ca2917),
-   for the keys of such a one's songs, as both builds do of a playlist they
-   write from its index (lp_write_file()). None of the cases' playlists
-   begins so: false for any other file, as there, out given its first line
-   alone. Its head is read by the host's functions rather than through the
-   reads the test cuts short and fails, so that a run's reads are those of
-   the readers, as BASE's made them; the firmware's is false too when they
-   fail. A file that begins so ends the test, which has no model of the
-   rest of such a head, nor of its copy. */
 ssize_t host_get(const char *path, void *data, size_t n);
 
+/* smart_playlists.c's check of whether a file is one of the iPod's own smart
+   playlists of this version, by its head as open_utf8() reads it (a BOM
+   passed over): "#EXTM3U", "\r\n" or "\n", SMART_OWN_HEAD, its conditions;
+   out gets "#EXTM3U\n" first. No case's playlist is one: false, with out's
+   first line alone; one that is ends the test. host_get() reads the head, so
+   that a run's reads stay the readers' own, as in BASE's trace; the
+   firmware's gives false too when a read fails. */
 bool smart_own_copy_head(const char *file, struct fw *out)
 {
     if (out && !fw_put(out, "#EXTM3U\n", 8))
@@ -503,16 +475,15 @@ bool smart_own_copy_head(const char *file, struct fw *out)
 /* The catalogue's folder, the settings' default. The playlists' rows (the
    tree's catalog_rows.dat) then go as far as on an iPod with Playlist Covers
    off and no rows file yet: a playlist in it isn't in memory, and the file
-   that isn't there is removed. That reads and writes nothing, as
-   1be9ae95b6, which had none, did; the rows in memory (unused.c's) are
-   never reached */
+   that isn't there is removed. That reads and writes nothing; the rows in
+   memory (unused.c's) are never reached. */
 bool catalog_directory_name(char *dirbuf, size_t dirbuf_sz)
 {
     return (size_t)snprintf(dirbuf, dirbuf_sz, "/Playlists") < dirbuf_sz;
 }
 
-/* a line as a path: whole, or from the playlist's folder; with '\\'s as
-   '/'s; "BAD" can't be one */
+/* A line as a path: whole, or from the playlist's folder, with '\\'s as '/'s;
+   "BAD" can't be one. */
 ssize_t playlist_resolve_path(char *buffer, size_t buf_size,
                               const char *src_file, const char *dir)
 {
@@ -584,7 +555,7 @@ void yield(void)
     stubs.yields++;
 }
 
-/* file_write.c's lock: one thread here */
+/* file_write.c's lock; there is one thread here */
 void mutex_init(struct mutex *m)
 {
     (void)m;
@@ -637,7 +608,7 @@ int open_utf8(const char* pathname, int flags)
     return ret >= 0 ? fd : -1;
 }
 
-/* stubs.c's: a byte at a time */
+/* stubs.c's read_line(), a byte at a time */
 int read_line(int fd, char *buffer, int buffer_size)
 {
     if (!buffer || buffer_size-- <= 0)
@@ -661,15 +632,13 @@ int read_line(int fd, char *buffer, int buffer_size)
     return n >= 0 ? num_read : -1;
 }
 
-/* ---- the disk's files, by the host's functions (host.c) ---- */
-
 void host_root(const char *dir);
 void host_fresh(void);
 void host_put(const char *path, const void *data, size_t n);
 void host_each_file(void (*f)(const char *path, const void *data, size_t n));
 void host_remove_root(void);
 
-/* bytes; long ones by their size and SHA-256 */
+/* Traces bytes; long ones by their size and SHA-256. */
 static void t_blob(const char *what, const void *data, size_t n)
 {
     if (n <= 4096)
@@ -685,10 +654,10 @@ static void t_blob(const char *what, const void *data, size_t n)
     T("\n");
 }
 
-/* a file's bytes; an index by the fields of its head 1be9ae95b6's had too,
-   its version as this build's own or another, then its songs: not the
-   seconds, collage_seen and collage it lacked. One shorter than this
-   build's head as it is */
+/* Traces a file's bytes. An index goes by the fields of the version 3 head,
+   its version as this build's own or another, then its songs, leaving out
+   the seconds, collage_seen and collage; one shorter than this build's head
+   goes as it is. */
 static void t_file(const char *path, const void *data, size_t n)
 {
     struct lp_head head;
@@ -710,8 +679,6 @@ static void t_files(void)
 {
     host_each_file(t_file);
 }
-
-/* ---- the playlists ---- */
 
 struct text {
     char *data;
@@ -740,9 +707,9 @@ static void addn(struct text *t, char c, size_t n)
         add(t, &c, 1);
 }
 
-/* a song's line: one found, missing, moved, moved twice, gone; whole, from
-   the folder, under /Volumes, with '\\'s, in Latin-1 or UTF-8, or that
-   can't be a path */
+/* A song's line: one found, missing, moved, moved twice or gone; whole, from
+   the folder, under /Volumes, with '\\'s, in Latin-1 or UTF-8, or one that
+   can't be a path. */
 static void song_line(struct text *t, int kind, int n)
 {
     char line[256];
@@ -759,7 +726,7 @@ static void song_line(struct text *t, int kind, int n)
 
 static const char *const ends[] = { "\n", "\r\n", "\r\r\n" };
 
-/* the corners, each a playlist of its own; how many there are */
+/* The corners, each a playlist of its own, and how many there are. */
 #define CORNERS 24
 static void corner(int k, struct text *t, size_t block)
 {
@@ -874,7 +841,7 @@ static void corner(int k, struct text *t, size_t block)
     }
 }
 
-/* a random playlist of every kind of line */
+/* A random playlist of every kind of line. */
 static void random_playlist(struct text *t, size_t block)
 {
     if (rng() % 4 == 0)
@@ -914,12 +881,10 @@ static void random_playlist(struct text *t, size_t block)
     }
 }
 
-/* ---- the runs ---- */
-
 #define PLAYLIST_DIR "/Playlists"
 static char file[MAX_PATH];
-/* the builds' max in both halves: BASE's LP_MAX, which the tree's exceeds,
-   far above these playlists; it seeds their short reads too */
+/* The builds' max in both halves: BASE's LP_MAX, which the tree's exceeds,
+   far above these playlists. It seeds their short reads too. */
 #define LINES_MAX 32000
 static struct lp_song songs[LP_MAX];
 
@@ -988,7 +953,7 @@ static void t_songs(int n)
         T("  song %d idx %u line %u\n", i, songs[i].idx, songs[i].line);
 }
 
-/* the index of the playlist as it's put, as at Updating Library */
+/* Indexes the playlist as it's put, as at Updating Library. */
 static int setup_index(const char *path, struct lp_state *st)
 {
     static char buf[8192];
@@ -997,8 +962,6 @@ static int setup_index(const char *path, struct lp_state *st)
         lp_index_write(path, songs, n, st);
     return n;
 }
-
-/* ---- what a failure may not do (fix-read) ---- */
 
 #ifndef LINES_NAME
 #define LINES_NAME "?"
@@ -1010,7 +973,7 @@ static bool is_playlist(const char *path)
            || !strcmp(path, OTG_FILE);
 }
 
-/* the playlists in the folder, with their bytes, and whether an index is */
+/* the folder's playlists, with their bytes, and whether each has an index */
 #define SNAP_MAX 8
 struct snap_file {
     char path[MAX_PATH];
@@ -1050,7 +1013,7 @@ static void snap_take(struct snap *s)
 static char case_name[64], run_label[128];
 static long checked, violations;
 
-/* each run's trace: that of the runs with a failure, or the other */
+/* Selects each run's trace: that of the runs with a failure, or the other. */
 static void run_stream(int mode)
 {
     trace = mode >= 2 ? trace_faults : trace_clean;
@@ -1077,9 +1040,10 @@ static void violation(const char *what)
 }
 
 /* After a failed read of the playlist the function reads as lines (subject),
-   or a failed write of a playlist's .tmp: every playlist there still, none
+   or a failed write of a playlist's .tmp: every playlist is there still, none
    shorter, none changed but by what an append added, and the failure said;
-   lp_index_appended()'s index dropped */
+   lp_index_appended()'s index is dropped. A run where that doesn't hold is
+   counted, and the tree's build fails on any (LINES_STRICT). */
 static void check_failure(char kind, const char *subject, bool said_failed)
 {
     const size_t wl = strlen(faults.write_failed);
@@ -1137,13 +1101,13 @@ static void run_build(const struct text *t, size_t size, int max, int mode)
     t_songs(n);
 }
 
-/* Songs added to a playlist. For one that was empty, with no good index,
-   the reader begins its index there and then (so that its row counts the
-   songs at once), which 1be9ae95b6's didn't. In the runs without a failure
-   the call has the database not in memory, where none begins one; the index
-   set up before it still has it. With the database in memory, in the runs
-   with a failure and in a run of its own (begun), the trace is the one of
-   the runs with a failure, held by the baseline */
+/* Songs added to a playlist. For one that was empty, with no good index, the
+   reader begins its index there and then, so that its row counts the
+   songs at once. In the runs without a failure the call has the database not
+   in memory, where none begins one; the index set up before it still has it.
+   With the database in memory, in the runs with a failure and in a run of its
+   own (begun), the trace is the one of the runs with a failure, held by the
+   baseline. */
 static void run_appended(const struct text *t, size_t cut, bool indexed,
                          bool playing, int mode, bool begun)
 {
@@ -1182,8 +1146,8 @@ static void run_clean(const struct text *t, size_t size, int mode)
     run_head(" clean size %zu mode %d", size, mode);
     snap_take(&before);
     faults_start(mode, size * 13);
-    /* the tree's with no room for the moved list, which the stand-ins
-       above don't read, and no progress */
+    /* the tree's, with no room for the moved list, which the stand-ins above
+       don't read, and no progress */
 #ifdef LINES_TREE
     const bool changed = clean_playlist(file, buf, size, NULL, 0, NULL);
 #else
@@ -1200,8 +1164,8 @@ static void run_clean(const struct text *t, size_t size, int mode)
 /* 4-aligned, as lp_load() leaves the tree's spare room */
 static char pool[32768] __attribute__((aligned(4)));
 
-/* the viewer's free room, room bytes at pool + used: BASE's pool past its
-   titles, the tree's spare room past its songs */
+/* Sets the viewer's free room, room bytes at pool + used: BASE's pool past its
+   titles, the tree's spare room past its songs. */
 static void set_room(size_t used, size_t room)
 {
 #ifdef LINES_TREE
@@ -1224,7 +1188,7 @@ static void run_copy(const struct text *t, size_t room, bool second, int mode)
     run_head(" copy room %zu second %d mode %d", room, second, mode);
     snap_take(&before);
     faults_start(mode, room * 3 + second);
-    /* the tree's names no songs as it goes, without the names' block */
+    /* The tree's names no songs as it goes, without the names' block. */
 #ifdef LINES_TREE
     const char *copy = make_copy(file, NULL);
 #else
@@ -1291,7 +1255,10 @@ static void run_append(const struct text *t, size_t size, int target_kind,
     t_files();
 }
 
-/* every function on one playlist; all the faults if all, else a few */
+/* Runs every function on one playlist (a corner, or a random one of all of
+   those), with the buffers at their least and larger, reads cut short at
+   random, and the n-th read or write failing: all the faults if all, else a
+   few. */
 static void run_all(const struct text *t, const char *name, bool all)
 {
     snprintf(file, sizeof(file), PLAYLIST_DIR "/%s", name);
@@ -1329,7 +1296,7 @@ static void run_all(const struct text *t, const char *name, bool all)
     }
 }
 
-/* a reader that never ends a file is a failure, not a hang */
+/* A reader that never ends a file is a failure, not a hang. */
 static void too_long(int sig)
 {
     (void)sig;
@@ -1360,7 +1327,7 @@ int main(int argc, char **argv)
     static const size_t blocks[] = { 2 * MAX_PATH, 777, 4096 };
     for (int k = 0; k < CORNERS; k++)
     {
-        /* the corners of size are of each buffer's */
+        /* The corners of size are each buffer's. */
         const int sized = (k >= 11 && k <= 17) ? ARRAYLEN(blocks) : 1;
         for (int b = 0; b < sized; b++)
         {

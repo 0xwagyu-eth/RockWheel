@@ -110,14 +110,14 @@ int             dump_glyphs = 0;
 int             digits_equally_wide = 1; /* Try to make digits equally wide */
 int             digits_force_wide = 0; /* ... even if the font's are not */
 int             font_spacing = 0; /* letters as wide as the font advances them */
-/* -k: the advance unhinted, the outline's, plus this many pixels, each
-   letter rounded to whole ones: on average that much more room between
-   letters than the font's, where the hinted advance (-A) loses the small
-   side bearings of a small size in places */
+/* -k: the unhinted advance, the outline's, plus this many pixels, each letter
+   rounded to whole ones. That gives on average that much more room between
+   letters than the font's, where the hinted advance (-A) loses the small side
+   bearings of a small size in places. */
 int             linear_spacing = 0;
 float           linear_extra = 0.0f;
-/* -K: the same for the digits 0-9 only, the other letters as the rest of
-   the options make them */
+/* -K: the same for the digits 0-9 only; the other letters are as the rest of
+   the options make them. */
 int             digit_linear_spacing = 0;
 float           digit_linear_extra = 0.0f;
 int             trimming    = 0;
@@ -126,21 +126,21 @@ int             trim_da     = 0; /* trim descnet actual  */
 int             trim_ap     = 0; /* trim ascent  precent */
 int             trim_aa     = 0; /* trim ascent  actual  */
 int             ft_load_opts = FT_LOAD_RENDER | FT_LOAD_NO_BITMAP;
-/* -n N: each stroke N pixels narrower, in 26.6, before the glyph is drawn:
-   FreeType takes it off a stroke's right side, its left edge where it was */
+/* -n N: each stroke N pixels narrower, in 26.6, before the glyph is drawn;
+   FreeType takes it off a stroke's right side, its left edge where it was. */
 FT_Pos          narrowing   = 0;
-/* -b: with the font's spacing, the columns of a glyph's image left of the
-   pen dropped while they are blank (no pixel over 1/15), so that it is
-   drawn from the pen and not a pixel right of where the font puts it, as a
-   glyph never starts left of its cell */
+/* -b: with the font's spacing, the columns of a glyph's image left of the pen
+   are dropped while they are blank (no pixel over 1/15), so that it is drawn
+   from the pen and not a pixel right of where the font puts it, as a glyph
+   never starts left of its cell. */
 int             blank_left  = 0;
 /* -m N: with -k, a Latin or Cyrillic letter whose cell the rounding made N
-   pixels or more wider than its advance drawn in the cell's middle, that
-   room on both its sides rather than all after it; in 26.6, -1 for none */
+   pixels or more wider than its advance is drawn in the cell's middle, that
+   room on both its sides rather than all after it; in 26.6, -1 for none. */
 FT_Pos          centring    = -1;
-/* glyphs by code: -N not narrowed, -M not centred, -R moved right, after
-   the rest, by so many 26.6 pixels; matched by the glyph's index, so a
-   glyph shared by several codes is moved for each */
+/* Glyphs by code: -N not narrowed, -M not centred, -R moved right, after the
+   rest, by so many 26.6 pixels. They are matched by the glyph's index, so a
+   glyph shared by several codes is moved for each. */
 #define GLYPH_RULES 64
 struct glyph_rule {
     FT_Long code;
@@ -568,7 +568,7 @@ void print_raw_glyph( FT_Face face)
     printf("----End-----\n");
 }
 
-/* the advance unhinted plus extra pixels and the -c space, rounded */
+/* the unhinted advance plus extra pixels and the -c space, rounded */
 static int linear_width( FT_Face face, float extra, unsigned spacing )
 {
     /* linearHoriAdvance is 16.16, the rest 26.6 */
@@ -576,9 +576,9 @@ static int linear_width( FT_Face face, float extra, unsigned spacing )
             + (FT_Pos)(extra * (1<<6) + 0.5f) + spacing + 32) >> 6;
 }
 
-/* a letter -m may centre: A-Z, a-z, U+00C0-U+024F but the signs of
-   multiplication and division, and Cyrillic's U+0400-U+04FF but its
-   thousands sign and combining marks, U+0482-U+0489 */
+/* Whether -m may centre the letter: A-Z, a-z, U+00C0-U+024F but the signs of
+   multiplication and division, and Cyrillic's U+0400-U+04FF but its thousands
+   sign and combining marks, U+0482-U+0489. */
 static int centred_letter( FT_Long code )
 {
     return (code >= 'A' && code <= 'Z') || (code >= 'a' && code <= 'z')
@@ -586,8 +586,8 @@ static int centred_letter( FT_Long code )
         || (code >= 0x400 && code <= 0x4FF && (code < 0x482 || code > 0x489));
 }
 
-/* the glyph of code, at index, as FT_Load_Glyph() loads it, then narrowed
-   and moved as -n, -m, -N, -M and -R have it, and drawn */
+/* Loads the glyph of code, at index, as FT_Load_Glyph() does, then narrows
+   and moves it as -n, -m, -N, -M and -R have it, and draws it. */
 static FT_Error load_glyph( FT_Face face, FT_Long code, FT_Long index )
 {
     FT_GlyphSlot slot = face->glyph;
@@ -694,7 +694,7 @@ FT_Long check_digit_width( FT_Face face )
 
     if (digits_force_wide)
     {
-        /* the widest digit, narrower ones are centred in that width */
+        /* The widest digit; narrower ones are centred in that width. */
         int widest = 0;
         for (code='0'; code <= '9'; ++code)
         {
@@ -897,9 +897,9 @@ void convttf(char* path, char* destfile, FT_Long face_index)
     /* check if we need to use long offsets */
     use_long_offset = (export_font.header.nbits >= 0xFFDB );
 
-    /* allocate memory: zeroed, as a code whose glyph fails to load or has
-       no width is skipped below, its offset and width left as they are, which
-       were whatever the heap held, so that a font differed from run to run */
+    /* Allocate memory zeroed: a code whose glyph fails to load or has no width
+       is skipped below with its offset and width left as they are, which
+       would otherwise be whatever the heap held, and vary from run to run. */
     export_font.offset = NULL;
     export_font.offset_long = NULL;
     if (use_long_offset)
@@ -1241,7 +1241,7 @@ void convttc(char* path)
 
 
 
-/* -N, -M or -R's codes, "0x72,0x155" (and ":N" pixels for -R) */
+/* Parses -N, -M or -R's codes, "0x72,0x155" (and ":N" pixels for -R). */
 static void glyph_rules_add(const char *arg, int option)
 {
     const char *p = arg;

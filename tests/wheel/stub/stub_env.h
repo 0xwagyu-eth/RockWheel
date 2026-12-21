@@ -17,9 +17,9 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* The click wheel driver's world, for its host test: button-clickwheel.c, the
-   base's and today's, built against the headers of this folder. What it reads
-   is in stub_env, what it does is traced in order. */
+/* The click wheel driver's world for its host test: button-clickwheel.c,
+   make_ref.py's BASE copy and the tree's, built against this folder's
+   headers. What it reads is in stub_env; what it does is traced in order. */
 #ifndef STUB_ENV_H
 #define STUB_ENV_H
 

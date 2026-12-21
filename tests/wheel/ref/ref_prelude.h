@@ -17,8 +17,8 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* What ref/apps.c's lines of the base call, stubbed; the configuration is
-   the tests' own (include/autoconf.h), as wheel_policy.c's in the test */
+/* What ref/apps.c's BASE lines call, stubbed. The configuration is the tests'
+   own (include/autoconf.h), as wheel_policy.c has in the test. */
 #ifndef WHEEL_REF_PRELUDE_H
 #define WHEEL_REF_PRELUDE_H
 
@@ -26,11 +26,11 @@
 #include "system.h"
 #include "../ref_api.h"
 
-/* the base's button.h */
+/* BASE's button.h */
 #define WHEEL_DATA_STAGED (1u << 23)
 #define WHEEL_STAGE_ROWS 8
 
-/* the base's names, apart from today's */
+/* BASE's names, apart from the tree's */
 #define button_wheel_speed        ref_button_wheel_speed
 #define button_wheel_steps        ref_button_wheel_steps
 #define button_wheel_staged       ref_button_wheel_staged

@@ -17,20 +17,17 @@
  * KIND, either express or implied.
  *
  * firmware/drivers/ata_flash.c's ata_identify_says_flash(), included here
- * for its model helpers, against ata_identify_isssd() as it was at BASE (ref/ata_ref.c), as the iPod Video and photo build it (an
- * unknown model isn't an adapter: they time the power-on) and as the classic
- * does (it is). Drives: the owner's, from the drive.txt RockWheel writes
- * (samples/), a user's adapter's words, and made-up ones after the stock
- * disks, CF cards and a microdrive. Each has what it was and what it is to
- * be on each; then random words, where a change from BASE must be one of
- * the rules that changed.
- *
- * Then ata_identify_says_disk(), and the time after power-on as the Video
- * and photo take it (ata_power_on_fastest(), ata_power_on_says_flash())
- * against ata.c's rule at TIME_BASE (ref/ata_ref.c): drives and the times
- * set in turn, as a read from power off and drive.txt at boot set them,
- * then random words and times. The 1.8" disks' models and the flash and
- * look-alike ones include PR #45's cases (Nick Andrade).
+ * for its model helpers, against ata_identify_isssd() at BASE (ref/ata_ref.c),
+ * as the iPod Video and photo build it (an unknown model isn't an adapter:
+ * they time the power-on) and as the classic does (it is). Drives: an iPod
+ * Video's and photo's, from the drive.txt RockWheel writes (samples/), an
+ * mSATA adapter's words, and made-up ones after the stock disks, CF cards and
+ * a microdrive; then random words, where a change from BASE must be one of
+ * the rules that changed. Then ata_identify_says_disk(), and the time after
+ * power-on as the Video and photo take it (ata_power_on_fastest(),
+ * ata_power_on_says_flash()) against ata.c's rule at TIME_BASE. The 1.8"
+ * disks' models and the flash and look-alike ones include PR #45's cases
+ * (Nick Andrade).
  *
  ****************************************************************************/
 #include <stdbool.h>
@@ -91,7 +88,7 @@ static void model(unsigned short *id, const char *s)
         id[27 + i] = (unsigned char)m[2 * i] << 8 | (unsigned char)m[2 * i + 1];
 }
 
-/* s as the model's last letters */
+/* Puts s as the model's last letters. */
 static void model_at_end(unsigned short *id, const char *s)
 {
     char m[41];
@@ -108,7 +105,8 @@ static void a_disk(unsigned short *id, const char *name)
     model(id, name);
 }
 
-/* a CF card: the signature, CFA in a valid word 83, power level 0 */
+/* Makes a CF card's words: the signature, CFA in a valid word 83, power
+   level 0. */
 static void a_cf_card(unsigned short *id, const char *name)
 {
     memset(id, 0, WORDS * sizeof(*id));
@@ -156,7 +154,7 @@ static unsigned short pick(const unsigned short *v, int n)
     return v[rnd() % n];
 }
 
-/* words of the kinds the rules look at, a model among these */
+/* Makes words of the kinds the rules look at, with a model among these. */
 static void random_words(unsigned short *id)
 {
     static const unsigned short w0s[] = { 0, 0x0040, 0x045a, 0x848a, 0x844a,
@@ -203,15 +201,15 @@ static void expect_disk(const char *name, unsigned short *id, int disk,
            r ? "a disk" : "-", why);
 }
 
-/* what the words say of a disk: the speed, a microdrive by 160, the model */
+/* What the words say of a disk: the speed, a microdrive by 160, the model. */
 static int check_disk_words(void)
 {
     static unsigned short id[WORDS];
     printf("\n   drive                                        "
            "its words say\n");
 
-    /* the disks Apple fitted, and Hitachi's 1.8" ones: PR #45's cases
-       first; a_disk() gives the photo's Toshiba's words, 217 0 */
+    /* The disks Apple fitted, and Hitachi's 1.8" ones, PR #45's cases first;
+       a_disk() gives the photo's Toshiba's words, 217 0. */
     static const char *const disks[] = {
         "TOSHIBA MK8010GAH", "TOSHIBA MK3008GAL", "TOSHIBA MK6008GAH",
         "TOSHIBA MK2004GAL", "HTC426040G5CE00", "SAMSUNG HS081HA",
@@ -284,8 +282,8 @@ static int check_disk_words(void)
     return disk_failed;
 }
 
-/* the time after power-on, by TIME_BASE's rule and by ata_flash.c's, each
-   of times[] set in turn from none, as ata.c's ata_set_power_on_ms() */
+/* The time after power-on by TIME_BASE's rule and by ata_flash.c's, with each
+   of times[] set in turn from none, as by ata.c's ata_set_power_on_ms(). */
 struct timed { int base, now; unsigned base_ms, now_ms; };
 
 static struct timed time_rule(unsigned short *id, const int *times, int n)
@@ -333,7 +331,7 @@ static void expect_timed(const char *name, unsigned short *id,
         printf("     expected %d %d %u\n", base, now, now_ms);
 }
 
-/* drives and their times: after power off, and drive.txt's at boot */
+/* Drives and their times: after power off, and drive.txt's at boot. */
 static int check_power_on(void)
 {
     static unsigned short id[WORDS];
@@ -386,7 +384,7 @@ static int check_power_on(void)
     expect_timed("adapter: 70000, then 65535", id, TIMES(70000, 65535), 0,
                  0, 0xffff, "the same");
 
-    /* a make alone isn't a disk's model */
+    /* A make alone isn't a disk's model. */
     a_disk(id, "TOSHIBA THNCF8G");
     expect_timed("TOSHIBA THNCF8G (CF card's model)", id, TIMES(460), 1, 1,
                  460, "flash by its time, as before");
@@ -413,9 +411,9 @@ static int check_power_on(void)
     return timed_failed;
 }
 
-/* random words and times: the kept time is the fastest a power-on can give,
-   and a change from TIME_BASE is the words saying a disk or a time not
-   kept, never flash where it wasn't */
+/* Random words and times: the kept time is the fastest a power-on can give,
+   and a change from TIME_BASE is the words saying a disk or a time not kept,
+   never flash where it wasn't. */
 static long check_power_on_random(void)
 {
     static unsigned short id[WORDS];
@@ -482,7 +480,7 @@ int main(void)
     expect("owner's photo: TOSHIBA MK3006GAL (drive.txt)", id, 0, 0, 0,
            "a stock disk");
 
-    /* a user's adapter for an mSATA card, from the drive.txt it sent */
+    /* an mSATA card's adapter, from its drive.txt */
     memset(id, 0, sizeof(id));
     id[0] = 0x0040; id[83] = 0x7509; id[168] = 0x0007; id[169] = 0x0001;
     id[217] = 0x0001;
@@ -490,8 +488,8 @@ int main(void)
     expect("a user's JINZHE 256GB (its drive.txt's words)", id, 1, 1, 1,
            "217, 168, TRIM");
 
-    /* the owner's classic: an iFlash too; no drive.txt there (drive_info.c
-       is built only where the power-on is timed). Its words as the Video's */
+    /* A classic with an iFlash too, and no drive.txt there (drive_info.c is
+       built only where the power-on is timed): its words as the Video's. */
     load(id, "video-iflash.txt");
     expect("owner's classic: iFlash uDUAL, as the Video's", id, 1, 1, 1,
            "163, 83 (valid), model");
@@ -604,7 +602,7 @@ int main(void)
 
     printf("%d drives, %d failed\n", checks, failed);
 
-    /* random words: every change from BASE is one of the changed rules */
+    /* Random words: every change from BASE is one of the changed rules. */
     long random_failed = 0;
     const long rounds = 2000000;
     for (long n = 0; n < rounds; n++)
@@ -619,13 +617,13 @@ int main(void)
             || ((id[0] == 0x848a || id[0] == 0x844a) && !pl1 && !speed)
             || ata_id_model_has(id, "iFlash");
         int bad = 0;
-        /* the Video's and photo's: flash only by a new rule, a disk only
-           by word 83 not being valid */
+        /* The Video's and photo's: flash only by a new rule, a disk only by
+           word 83 not being valid. */
         if (r.video && !r.ref && !added)
             bad = 1;
         if (!r.video && r.ref && !(cfa_invalid && !pl1))
             bad = 2;
-        /* the classic's: the Video's, and the guess for an unknown model */
+        /* The classic's is the Video's, and the guess for an unknown model. */
         if (r.classic < r.video)
             bad = 3;
         if (r.classic != r.video

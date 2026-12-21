@@ -17,8 +17,8 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* Today's driver as it is, beside its copy in step with the base's (built
-   with the base's 0.3 s stage time): its names, apart */
+/* The tree's driver as it is, beside its copy built to step with BASE's at
+   its 0.3 s stage time: its names, kept apart */
 #define ipod_4g_button_int           real_ipod_4g_button_int
 #define button_init_device           real_button_init_device
 #define button_hold                  real_button_hold

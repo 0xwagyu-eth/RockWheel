@@ -85,9 +85,7 @@ static void fs_unmount(void)
     host_close();
 }
 
-/** Contents **/
-
-/* the bytes of a file of the test from offset at on */
+/* Fills buf with the bytes of a test file from offset at on. */
 static void bytes(char *buf, size_t size, unsigned seed, size_t at)
 {
     for (size_t i = at; i < at + size; i++)
@@ -112,7 +110,7 @@ static void put_file(const char *path, size_t size, unsigned seed,
         fail(path);
 }
 
-/* the whole file; -1 if missing */
+/* Reads the whole file; -1 if it is missing. */
 static long get_file(const char *path, char *buf, size_t max)
 {
     int fd = open(path, O_RDONLY);
@@ -123,7 +121,7 @@ static long get_file(const char *path, char *buf, size_t max)
     return n;
 }
 
-/* a file put_file() wrote */
+/* Whether the file is one put_file() wrote. */
 static bool same_file(const char *path, size_t size, unsigned seed)
 {
     static char got[65536], want[65536];
@@ -132,7 +130,7 @@ static bool same_file(const char *path, size_t size, unsigned seed)
     return n == (long)size && !memcmp(got, want, size);
 }
 
-/* a settings file: save number v, n lines */
+/* A settings file: save number v, with n lines. */
 struct cfg { int v; int lines; bool header; };
 
 static size_t cfg_text(const struct cfg *c, char *buf, size_t max)
@@ -147,7 +145,7 @@ static size_t cfg_text(const struct cfg *c, char *buf, size_t max)
     return n;
 }
 
-/* as settings_write_config() does: fdprintf() a line at a time */
+/* Writes as settings_write_config() does: fdprintf() a line at a time. */
 static bool cfg_write(const char *path, const struct cfg *c)
 {
     int fd = open(path, O_CREAT|O_TRUNC|O_WRONLY, 0666);
@@ -162,7 +160,7 @@ static bool cfg_write(const char *path, const struct cfg *c)
     return close(fd) == 0;
 }
 
-/* what settings_save_new() writes with: the save cfg_save() was given */
+/* the save settings_save_new() writes, as cfg_save() was given it */
 static const struct cfg *cfg_saving;
 
 static bool settings_write_config(const char *filename, int options)
@@ -171,7 +169,7 @@ static bool settings_write_config(const char *filename, int options)
     return cfg_write(filename, cfg_saving);
 }
 
-/* file_write.c's: none of the volume's files is the library's */
+/* file_write.c calls it; none of the volume's files is the library's. */
 void library_write_failed(void);
 void library_write_failed(void)
 {
@@ -179,7 +177,7 @@ void library_write_failed(void)
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif
-/* settings_save_new()'s wait for a save under way: one thread here */
+/* settings_save_new() waits for a save under way; there is one thread here. */
 #define sleep(ticks) ((void)(ticks))
 #ifndef ARRAYLEN
 #define ARRAYLEN(a) (sizeof(a) / sizeof(*(a)))
@@ -196,7 +194,7 @@ static void names(const char *file, char *tmp, char *new, char *old)
     snprintf(old, 64, "%s.old", file);
 }
 
-/* a save of 1.3 and earlier: a .new promoted at the next boot */
+/* A save of 1.3 and earlier: a .new promoted at the next boot. */
 static bool cfg_save13(const char *file, const struct cfg *c)
 {
     char tmp[64], new[64], old[64];
@@ -204,7 +202,7 @@ static bool cfg_save13(const char *file, const struct cfg *c)
     return cfg_write(new, c);
 }
 
-/* a save of the tree under test */
+/* A save of the tree under test. */
 static bool cfg_save(const char *file, const struct cfg *c)
 {
 #ifdef HAVE_SETTINGS_SAVE_NEW
@@ -217,13 +215,13 @@ static bool cfg_save(const char *file, const struct cfg *c)
 #endif
 }
 
-/* what settings_load() does first */
+/* What settings_load() does first. */
 static void cfg_boot(const char *file)
 {
     char tmp[64], new[64], old[64];
     names(file, tmp, new, old);
 #if defined(HAVE_SETTINGS_FILE_RECOVER) && !defined(HAVE_SETTINGS_FILE_REPLACE)
-    /* .new raised by file_write.c's fw_recover(), .old its own */
+    /* .new is raised by file_write.c's fw_recover(), .old by the settings */
     (void)old;
     settings_file_recover(file, new);
 #elif defined(HAVE_SETTINGS_FILE_RECOVER)
@@ -233,7 +231,7 @@ static void cfg_boot(const char *file)
 #endif
 }
 
-/* which of the saves, the list's of them ended by NULL, the file holds */
+/* Tells which of the saves (a list ended by NULL) the file holds. */
 static bool cfg_check(const char *file, const struct cfg *const *saves,
                       char *verdict, size_t max)
 {
@@ -254,17 +252,15 @@ static bool cfg_check(const char *file, const struct cfg *const *saves,
     return snprintf(verdict, max, "%s mixed (%ld bytes)", base, n), false;
 }
 
-/** Scenarios **/
-
-/* how many more files the layout puts in .rockbox, ahead of a scenario's
-   own: its entries fall in other places of the folder's sectors */
+/* How many more files the layout puts in .rockbox ahead of a scenario's own,
+   so that its entries fall in other places of the folder's sectors. */
 static int layout;
 
 static const char *const dirs[] = { "rocks", "codecs", "langs", "wps",
                                     "themes", "fonts", "playlists" };
 
-/* a .rockbox of a used iPod ahead of what a scenario writes, and a file
-   that brings the clusters it allocates up to the FAT's second sector */
+/* A .rockbox of a used iPod ahead of what a scenario writes, and a file that
+   brings the clusters it allocates up to the FAT's second sector. */
 static void setup_common(void)
 {
     char path[MAX_PATH];
@@ -291,7 +287,7 @@ static const struct cfg cfg_0 = { 0, 105, true },
                         res_a = { 1, 14, false },
                         res_b = { 2, 15, false };
 
-/* config.cfg a, its .old the save before, and .resume.cfg */
+/* config.cfg a, its .old the save before, and .resume.cfg. */
 static void settings_setup(void)
 {
     setup_common();
@@ -316,7 +312,7 @@ static bool settings_post(char *verdict, size_t max)
     return cfg_check(CONFIGFILE, saves, verdict, max);
 }
 
-/* a save waiting for the boot that promotes it */
+/* A save waiting for the boot that promotes it. */
 static void boot_setup(void)
 {
     settings_setup();
@@ -329,8 +325,8 @@ static void boot_action(void)
     cfg_boot(CONFIGFILE);
 }
 
-/* the second save before the next boot; the first goes for the second's
-   .new, so a cut may leave the one of the last boot */
+/* The second save before the next boot: the first goes for the second's .new,
+   so a cut may leave the one of the last boot. */
 static void again_action(void)
 {
     cfg_save(CONFIGFILE, &cfg_c);
@@ -344,7 +340,7 @@ static bool again_post(char *verdict, size_t max)
 }
 
 #ifdef HAVE_SETTINGS_FILE_RECOVER
-/* 1.3 cut short while saving, the next boot this tree's */
+/* 1.3 cut short while saving, and the next boot this tree's. */
 static void old_action(void)
 {
     cfg_save13(CONFIGFILE, &cfg_b);
@@ -363,8 +359,8 @@ static bool resume_post(char *verdict, size_t max)
     return cfg_check(RESUMEFILE, saves, verdict, max);
 }
 
-/* a new queue: control file renamed to .old, then a command at a time,
-   each made to stick with fsync() as sync_control_unlocked() does */
+/* A new queue: the control file renamed to .old, then a command at a time,
+   each made to stick with fsync() as sync_control_unlocked() does. */
 #define CONTROL_COMMANDS 170
 
 static size_t control_line(int i, char *buf, size_t max)
@@ -400,7 +396,7 @@ static void playlist_action(void)
     close(fd);
 }
 
-/* whatever the cut, the control file is its first commands */
+/* Whatever the cut, the control file holds its first commands. */
 static bool playlist_post(char *verdict, size_t max)
 {
     static char got[65536], want[65536];
@@ -417,7 +413,7 @@ static bool playlist_post(char *verdict, size_t max)
     return snprintf(verdict, max, "control bad (%ld bytes)", n), false;
 }
 
-/* Play Counts as itunesdb.c writes it: a .tmp renamed over the old one */
+/* Play Counts as itunesdb.c writes it: a .tmp renamed over the old one. */
 static void rename_setup(void)
 {
     setup_common();
@@ -453,11 +449,11 @@ static bool rename_post(char *verdict, size_t max)
 #define RN_SEED  20
 #define MOVE_DIR "/Playlists"
 
-/* set by a rename in one folder whose old short entry and new entries all
-   are in one sector, written at once: no cut leaves the file under none */
+/* Set by a rename in one folder whose old short entry and new entries are all
+   in one sector, written at once: no cut leaves the file under none. */
 static bool one_sector;
 
-/* the sectors of path's folder holding its first and its short entry */
+/* the sectors of path's folder that hold its first and its short entry */
 static bool entry_sectors(const char *path, unsigned long *first,
                           unsigned long *last)
 {
@@ -489,7 +485,7 @@ static int whole(const char *path, size_t size, unsigned seed)
     return same_file(path, size, seed) ? 1 : -1;
 }
 
-/* where the file is, from and to each whole or missing */
+/* Where the file is, with from and to each whole or missing. */
 static bool moved_post(const char *from, const char *to, char *verdict,
                        size_t max)
 {
@@ -516,7 +512,7 @@ static bool rename_new_post(char *verdict, size_t max)
     return moved_post(RN_FROM, RN_TO, verdict, max);
 }
 
-/* over an older one of the name: that one is there until the new one is */
+/* Over an older file of the name, which stays until the new one is there. */
 static void rename_over_setup(void)
 {
     setup_common();
@@ -533,7 +529,7 @@ static bool rename_over_post(char *verdict, size_t max)
            t > 0;
 }
 
-/* to another folder: the two names always in two sectors */
+/* To another folder: the two names are always in two sectors. */
 static void rename_move_setup(void)
 {
     rename_new_setup();
@@ -551,7 +547,7 @@ static bool rename_move_post(char *verdict, size_t max)
     return moved_post(RN_FROM, MOVE_DIR "/Road Trip.m3u8", verdict, max);
 }
 
-/* a folder with its file moved: its '..' changes too */
+/* A folder with its file moved: its '..' changes too. */
 #define RN_DIR ROCKBOX_DIR "/Road Trip"
 
 static void rename_dir_setup(void)
@@ -573,7 +569,7 @@ static bool rename_dir_post(char *verdict, size_t max)
                       MOVE_DIR "/Road Trip/Road Trip.m3u8", verdict, max);
 }
 
-/* a playlist saved into a folder of its own */
+/* A playlist saved into a folder of its own. */
 #define NEWDIR_FILE "/Playlists/Road Trip.m3u8"
 
 static void newdir_action(void)
@@ -591,7 +587,7 @@ static bool newdir_post(char *verdict, size_t max)
     return snprintf(verdict, max, "playlist bad (%ld bytes)", n), false;
 }
 
-/* a folder whose cluster is full takes another for the next entry */
+/* A folder whose cluster is full takes another for the next entry. */
 #define GROWDIR "/Music"
 
 static void dirgrow_setup(void)
@@ -600,7 +596,7 @@ static void dirgrow_setup(void)
     setup_common();
     if (mkdir(GROWDIR) < 0)
         fail("mkdir");
-    /* empty files of two entries each, with . and .. the cluster's 1024 */
+    /* empty files of two entries each: with . and .. the cluster's 1024 */
     for (int i = 0; i < 511; i++)
     {
         snprintf(path, sizeof path, GROWDIR "/Track %03d.m4a", i);
@@ -613,13 +609,13 @@ static void dirgrow_action(void)
     put_file(GROWDIR "/Track 511.m4a", 100, 511, 100);
 }
 
-/* a folder made there: two new clusters, one linked to the full one */
+/* A folder made there takes two new clusters, one linked to the full one. */
 static void mkdir_grow_action(void)
 {
     mkdir(GROWDIR "/Live");
 }
 
-/* a move into a full folder, which grows for the new name */
+/* A move into a full folder, which grows for the new name. */
 #define GROW_TO GROWDIR "/Road Trip.m3u8"
 
 static void rename_grow_setup(void)
@@ -638,7 +634,7 @@ static bool rename_grow_post(char *verdict, size_t max)
     return moved_post(RN_FROM, GROW_TO, verdict, max);
 }
 
-/* a rename in a full folder to a longer name: it grows, the same folder */
+/* A rename in a full folder to a longer name: the same folder grows. */
 #define GS_FROM GROWDIR "/Road Trip.tmp"
 #define GS_TO   GROWDIR "/Road Trip, the long version of the playlist.m3u8"
 
@@ -659,8 +655,8 @@ static bool rename_grow_same_post(char *verdict, size_t max)
     return moved_post(GS_FROM, GS_TO, verdict, max);
 }
 
-/* a rename of the case alone: the old 8.3 name is still there for the new
-   one's search */
+/* A rename of the case alone: the old 8.3 name is still there for the new
+   one's search. */
 #define RC_FROM ROCKBOX_DIR "/road trip.m3u8"
 #define RC_TO   ROCKBOX_DIR "/Road Trip.m3u8"
 
@@ -683,7 +679,7 @@ static bool rename_case_post(char *verdict, size_t max)
     return t > 0 || (!t && !one_sector);
 }
 
-/* O_TRUNC of a file of 64 KB and more: its clusters freed at the open */
+/* O_TRUNC of a file of 64 KB and more frees its clusters at the open. */
 #define BIGFILE ROCKBOX_DIR "/big.dat"
 #define SMALLFILE ROCKBOX_DIR "/small.dat"
 
@@ -705,7 +701,7 @@ static void trunc_action(void)
     close(fd);
 }
 
-/* a file closed empty: its first cluster freed with its entry's update */
+/* A file closed empty frees its first cluster with its entry's update. */
 static void zero_action(void)
 {
     int fd = open(SMALLFILE, O_TRUNC|O_WRONLY);
@@ -713,8 +709,8 @@ static void zero_action(void)
         close(fd);
 }
 
-/* written again shorter, by a cluster: under 64 KB the tail is freed at the
-   close, not at the open */
+/* Written again shorter by a cluster: under 64 KB the tail is freed at the
+   close, not at the open. */
 #define MIDFILE ROCKBOX_DIR "/mid.dat"
 
 static void trunc_less_setup(void)
@@ -728,7 +724,7 @@ static void trunc_less_action(void)
     put_file(MIDFILE, 10000, 15, 4096);
 }
 
-/* cut to a length that keeps two of its four clusters */
+/* Cut to a length that keeps two of its four clusters. */
 static void ftruncate_action(void)
 {
     int fd = open(BIGFILE, O_RDWR);
@@ -740,13 +736,13 @@ static void ftruncate_action(void)
 
 /* The scan's file written 8 KB at a time on a volume that fills up, as the
    database's scan writes it: the writes past its last cluster fail, and go
-   on once another file is removed */
+   on once another file is removed. */
 #define FULL_FILE  ROCKBOX_DIR "/database_tmp.tcd"
 #define FULL_SPARE "/spare.bin"
 #define FULL_CHUNK 8192
 #define FULL_SEED  23
 
-/* every cluster taken but the spare file's and two more */
+/* Takes every cluster but the spare file's and two more. */
 static void full_fill(void)
 {
     put_file(FULL_SPARE, 2 * CLUSTER, 21, 4096);
@@ -762,7 +758,7 @@ static void full_setup(void)
     full_fill();
 }
 
-/* a write at the file's end, of the bytes of that place */
+/* A write at the file's end, of the bytes of that place. */
 static bool full_write(int fd)
 {
     static char buf[FULL_CHUNK];
@@ -784,7 +780,7 @@ static void full_action(void)
     close(fd);
 }
 
-/* the file is the start of what was written; the spare is whole or gone */
+/* The file is the start of what was written; the spare is whole or gone. */
 static bool full_post(char *verdict, size_t max)
 {
     static char got[FULL_CHUNK], want[FULL_CHUNK];
@@ -807,8 +803,8 @@ static bool full_post(char *verdict, size_t max)
 
 /* Writes larger than a cluster on a volume that fills up: the write that
    fails has taken clusters by then, which the size doesn't count. The close
-   gives them back; before, a new file's were lost, and an older file kept
-   a chain longer than its size */
+   must give them back, else a new file's are lost and an older file keeps a
+   chain longer than its size. */
 #define BIG_CHUNK 100000
 
 static bool big_write(int fd, size_t size)
@@ -819,7 +815,7 @@ static bool big_write(int fd, size_t size)
     return write(fd, buf, size) == (ssize_t)size;
 }
 
-/* the file's first write is the one that fails */
+/* The file's first write is the one that fails. */
 static void full_first_action(void)
 {
     int fd = open(FULL_FILE, O_CREAT|O_TRUNC|O_WRONLY, 0666);
@@ -829,7 +825,7 @@ static void full_first_action(void)
     close(fd);
 }
 
-/* a file with 20000 bytes in it */
+/* A file with 20000 bytes in it. */
 static void full_big_action(void)
 {
     int fd = open(FULL_FILE, O_CREAT|O_TRUNC|O_WRONLY, 0666);
@@ -841,10 +837,10 @@ static void full_big_action(void)
 }
 
 #ifdef HAVE_FILE_WRITE
-/* A file of ours written whole (file_write.c) over the one before: FW_KEEP's
-   is that one or the new one after the next boot's fw_recover(), never none,
-   a part, or the name twice; FW_CACHE's may be none, which is made again. A
-   playlist made on the iPod is in a folder of its own. */
+/* A RockWheel file written whole (file_write.c) over the one before: after
+   the next boot's fw_recover(), FW_KEEP's is that one or the new one, never
+   none, a part, or the name twice; FW_CACHE's may be none, which is made
+   again. A playlist made on the iPod is in a folder of its own. */
 #define FW_FILE     ROCKBOX_DIR "/itunesdb_unsent.dat"
 #define FW_LIST     MOVE_DIR "/Road Trip.m3u8"
 #define FW_OLD_SIZE 30000
@@ -854,7 +850,7 @@ static void full_big_action(void)
 
 static const char *fw_path = FW_FILE;
 
-/* what fw_put() is given: 40 writes of a size that falls across sectors */
+/* What fw_put() is given: 40 writes of a size that falls across sectors. */
 static bool fw_write_file(enum fw_policy policy)
 {
     static char buf[32768], room[8192];
@@ -907,7 +903,7 @@ static void cache_action(void)
     fw_write_file(FW_CACHE);
 }
 
-/* the name's file: "old", "new", "none" or "bad"; leftovers counted */
+/* The name's file, "old", "new", "none" or "bad"; leftovers are counted. */
 static const char *fw_state(int *left)
 {
     char tmp[MAX_PATH], new[MAX_PATH], old[MAX_PATH];
@@ -926,8 +922,8 @@ static const char *fw_state(int *left)
            whole(fw_path, 1, 0) == 0 ? "none" : "bad";
 }
 
-/* the boot: fw_recover() of the file, as fw_recover_files() does for one
-   that left something (itunesdb_files_boot(), lp_files_boot()) */
+/* The boot: fw_recover() of the file, as fw_recover_files() does for one that
+   left something (itunesdb_files_boot(), lp_files_boot()). */
 static bool keep_post_of(bool none_ok, char *verdict, size_t max)
 {
     fw_recover(fw_path);
@@ -949,7 +945,7 @@ static bool keep_list_post(char *verdict, size_t max)
     return keep_post_of(false, verdict, max);
 }
 
-/* none before: none or the new one */
+/* With none before, the result is none or the new one. */
 static void keep_first_setup(void)
 {
     setup_common();
@@ -960,8 +956,8 @@ static bool keep_first_post(char *verdict, size_t max)
     return keep_post_of(true, verdict, max);
 }
 
-/* the boot after a cut that left the new one whole beside the old: the
-   boot's own raise of it cut */
+/* The boot after a cut that left the new one whole beside the old, with the
+   boot's own raise of it cut. */
 static void keep_boot_setup(void)
 {
     char tmp[MAX_PATH], new[MAX_PATH], old[MAX_PATH];
@@ -970,7 +966,7 @@ static void keep_boot_setup(void)
     put_file(new, FW_NEW_SIZE, FW_NEW_SEED, 4096);
 }
 
-/* a cut inside the rename of the old one to .old: the new one alone */
+/* A cut inside the rename of the old one to .old leaves the new one alone. */
 static void keep_lone_setup(void)
 {
     char tmp[MAX_PATH], new[MAX_PATH], old[MAX_PATH];
@@ -979,7 +975,7 @@ static void keep_lone_setup(void)
     put_file(new, FW_NEW_SIZE, FW_NEW_SEED, 4096);
 }
 
-/* a cut inside the rename of the new one to the name: the old one alone */
+/* A cut inside the rename of the new one to the name leaves the old alone. */
 static void keep_old_setup(void)
 {
     char tmp[MAX_PATH], new[MAX_PATH], old[MAX_PATH];
@@ -993,7 +989,7 @@ static void recover_action(void)
     fw_recover(fw_path);
 }
 
-/* a cache: the old one, the new one or none, never a part */
+/* A cache is the old one, the new one or none, never a part. */
 static bool cache_post(char *verdict, size_t max)
 {
     int left;
@@ -1006,15 +1002,14 @@ static bool cache_post(char *verdict, size_t max)
 /* A folder's end mark, an entry starting with 0x00, with live entries after
    it. A cut leaves it where a new run of entries at the folder's end crosses
    two sectors and the cache writes the later one first; another system's cut
-   may leave it too. By the FAT spec nothing follows the end mark: the
-   entries after it are free, and no reader shows them. Our code must grow
-   such a folder without a panic, show none of them, and find its own new
-   files. */
+   may leave it too. By the FAT spec nothing follows the end mark: the entries
+   after it are free, and no reader shows them. fat.c must grow such a folder
+   without a panic, show none of them, and find its own new files. */
 #define UNSENT ROCKBOX_DIR "/itunesdb_unsent.dat"
 
 static long first_cluster(const char *path);
 
-/* the cache written and emptied, so that the image can be edited below it */
+/* Writes and empties the cache, so that the image can be edited below it. */
 static void cache_drop(void)
 {
     dc_lock_cache();
@@ -1039,8 +1034,8 @@ static uint64_t entry_sector(long c, unsigned long i)
            + i % (CLUSTER / 32) / 16;
 }
 
-/* entries from..to of folder dir all zeros on the disk, as the clearing of
-   a new cluster leaves them */
+/* Zeroes entries from..to of folder dir on the disk, as the clearing of a new
+   cluster leaves them. */
 static void zero_entries(const char *dir, unsigned long from,
                          unsigned long to)
 {
@@ -1071,9 +1066,9 @@ static void entry_run(const char *path, unsigned long *first,
     close_stream_internal(&stream);
 }
 
-/* Every name the folder shows: one that may be there by allowed(), and, for
-   database_<n>.tcd and Track <n>.m4a, its file whole. The first that may not
-   goes to the verdict; how many of the numbered ones to count. */
+/* Checks every name the folder shows: allowed() says whether it may be there,
+   and database_<n>.tcd and Track <n>.m4a must be whole files. The first that
+   may not be there goes to the verdict; count gets every name shown. */
 static bool listing_ok(const char *dir,
                        bool (*allowed)(const char *, const char *),
                        int *count, char *verdict, size_t max)
@@ -1120,8 +1115,8 @@ static bool rockbox_name(const char *name, const char *path)
            !strcmp(name, "emptied");
 }
 
-/* what a file is: "whole", "none", or "part" if it may be cut short (its
-   write cut) and isn't whole; "bad" if it may not */
+/* What a file is: "whole", "none", or "part" if it may be cut short (its
+   write cut) and isn't whole; "bad" if it may not. */
 static const char *file_state(const char *path, size_t size, unsigned seed,
                               bool part, bool *ok)
 {
@@ -1131,8 +1126,8 @@ static const char *file_state(const char *path, size_t size, unsigned seed,
     return w > 0 ? "whole" : !w ? "none" : part ? "part" : "bad";
 }
 
-/* the next boot writes a file and renames it over the name, as settings and
-   the import do in .rockbox at each boot; it must succeed and be found */
+/* The next boot writes a file and renames it over the name, as the settings
+   and the import do in .rockbox at each boot; it must succeed and be found. */
 static bool boot_write(char *verdict, size_t max)
 {
     put_file(UNSENT ".tmp", 2000, 3, 4096);
@@ -1143,8 +1138,7 @@ static bool boot_write(char *verdict, size_t max)
     return ok;
 }
 
-/* the old one to .old, the new one to the name, .old removed: plain calls,
-   as fstest-plain-end-scenario.diff of health2 */
+/* The old one to .old, the new one to the name, .old removed: plain calls. */
 static void plain_setup(void)
 {
     setup_common();
@@ -1180,9 +1174,9 @@ static bool plain_post(char *verdict, size_t max)
     return ok;
 }
 
-/* a cut's: the run of a file at the folder's end, its entries in the
-   sectors before its short entry's zeros, or its first entry if all are in
-   one sector; 4 entries, which cross a sector in one layout */
+/* A cut's: the run of a file at the folder's end, its entries in the sectors
+   before its short entry's zeros, or its first entry if all are in one
+   sector; 4 entries, which cross a sector in one layout. */
 #define HIDDEN_CUT ROCKBOX_DIR "/hidden by a cut, a longer name.dat"
 
 static void stray_cut_setup(void)
@@ -1195,8 +1189,8 @@ static void stray_cut_setup(void)
                  last / 16 * 16 > first ? last / 16 * 16 - 1 : first);
 }
 
-/* another system's: a whole file's entries after the end mark, the zeros
-   before them two entries or, in odd layouts, three */
+/* Another system's: a whole file's entries after the end mark, with two
+   entries of zeros before them, or three in odd layouts. */
 #define HIDDEN_RUN ROCKBOX_DIR "/hidden whole file.dat"
 
 static void stray_run_setup(void)
@@ -1211,7 +1205,7 @@ static void stray_run_setup(void)
     zero_entries(ROCKBOX_DIR, first, last);
 }
 
-/* our code grows it: a file written and renamed to its name */
+/* fat.c grows the folder: a file written and renamed to its name. */
 static void stray_action(void)
 {
     put_file(UNSENT ".tmp", 46000, 32, 4096);
@@ -1235,7 +1229,7 @@ static bool stray_post(char *verdict, size_t max)
     return ok;
 }
 
-/* a folder made there */
+/* A folder made there. */
 static void stray_mkdir_action(void)
 {
     mkdir(ROCKBOX_DIR "/a new folder of ours");
@@ -1257,7 +1251,7 @@ static bool stray_mkdir_post(char *verdict, size_t max)
 }
 
 /* rmdir of a folder whose only file is behind its end mark: the folder is
-   empty to every reader, and goes; the file's cluster stays lost */
+   empty to every reader, and goes; the file's cluster stays lost. */
 #define EMPTIED ROCKBOX_DIR "/emptied"
 
 static void stray_rmdir_setup(void)
@@ -1292,12 +1286,12 @@ static bool stray_rmdir_post(char *verdict, size_t max)
     return ok;
 }
 
-/* Across clusters: /Music's first cluster full, two files in its second;
-   the last three of the first removed, and the first of those made the end
-   mark, so the second cluster's entries are after it. A name of seven
-   entries doesn't fit before the cluster's end: the folder's second cluster
-   is cleared and taken again. One of six fits, and ends at the second
-   cluster's first entry. */
+/* Across clusters: /Music's first cluster is full with two files in its
+   second; the last three of the first are removed, and the first of those made
+   the end mark, so the second cluster's entries are after it. A name of seven
+   entries doesn't fit before the cluster's end: the folder's second cluster is
+   cleared and taken again. One of six fits, and ends at the second cluster's
+   first entry. */
 #define GROW_SIX   GROWDIR "/Track 600, a song whose name takes six entries " \
                    "in all.m4a"
 #define GROW_SEVEN GROWDIR "/Track 601, a song whose name takes seven " \
@@ -1357,10 +1351,10 @@ static bool stray_grow_post(char *verdict, size_t max)
 }
 
 /* A rename in one folder whose old and new short entries share a sector
-   (fat.c's "apart" false), the new run starting in the sector before, in a
-   gap of freed entries: that sector is written once, with the old entries
-   freed and the new short one (afc96dd7bd). A cut leaves the file under the
-   old name, the new one or the new 8.3 name, never none. From review 1. */
+   (fat.c's "apart" false), the new run starting in the sector before, in a gap
+   of freed entries: that sector is written once, with the old entries freed
+   and the new short one. A cut leaves the file under the old name, the new one
+   or the new 8.3 name, never none. */
 #define RX_DIR  "/T"
 #define RX_FROM RX_DIR "/Road Trip.m3u8.tmp"
 #define RX_TO   RX_DIR "/Road Trip.m3u8"
@@ -1394,8 +1388,8 @@ static void rename_cross_action(void)
     rename(RX_FROM, RX_TO);
 }
 
-/* the file's bytes under exactly one name, 8.3 names counted; nothing else
-   but f0-f5 */
+/* The file's bytes are under exactly one name, 8.3 names counted, and nothing
+   else is there but f0-f5. */
 static bool rename_cross_post(char *verdict, size_t max)
 {
     char path[MAX_PATH], names[160] = "";
@@ -1430,13 +1424,12 @@ static bool rename_cross_post(char *verdict, size_t max)
     return found == 1 && !other;
 }
 
-/* A remove whose run crosses a sector (layouts 0-3) or a cluster (4-7),
-   with 1 to 4 of its 5 entries before the boundary. Its short entry's sector
-   goes to the disk first: a cut leaves the file under its name or gone,
-   never under its 8.3 name, and nothing else changes. The entries ahead of
-   it are another system's: 8.3 names in lower case as Windows writes them,
-   an entry each (so that the run can start anywhere); a file of ours
-   follows it. */
+/* A remove whose run crosses a sector (layouts 0-3) or a cluster (4-7), with
+   1 to 4 of its 5 entries before the boundary. Its short entry's sector goes
+   to the disk first: a cut leaves the file under its name or gone, never under
+   its 8.3 name, and nothing else changes. The entries ahead of it are another
+   system's, 8.3 names in lower case as Windows writes them, an entry each (so
+   that the run can start anywhere); a file of RockWheel's follows it. */
 #define RM_DIR   "/R"
 #define RM_FILE  RM_DIR "/Track 07, a song whose name takes five.m4a"
 #define RM_AFTER RM_DIR "/after.dat"
@@ -1492,8 +1485,8 @@ static void remove_cross_action(void)
     remove(RM_FILE);
 }
 
-/* the run's first entry as the post finds it: after.dat's, 5 entries on,
-   tells it (a crash's run has no layout) */
+/* The run's first entry as the post finds it, told by after.dat's 5 entries on
+   (a crash's run has no layout). */
 static unsigned long rm_seen;
 
 static bool remove_cross_name(const char *name, const char *path)
@@ -1517,7 +1510,7 @@ static bool remove_cross_post(char *verdict, size_t max)
     const bool there = file_exists(RM_FILE);
     if (!listing_ok(RM_DIR, remove_cross_name, &n, verdict, max))
         return false;
-    /* the others: the f entries and after.dat, and the file if there */
+    /* the others: the f entries and after.dat, and the file if it's there */
     const int others = (int)rm_seen - 2 + 1;
     bool ok = n == others + there && same_file(RM_AFTER, 100, 71);
     put_file(RM_BOOT, 100, 72, 100);
@@ -1529,16 +1522,16 @@ static bool remove_cross_post(char *verdict, size_t max)
     return ok;
 }
 
-/** The library scan's two files kept through a reset (apps/tagcache.c
-    scan_checkpoint()): a song's entry and names through an 8 KB buffer, its
-    Sort fields, for every third song, through a 1 KB one into a file made at
-    the first; every SCAN_EVERY songs the Sort file's data synced, its header
-    over the one at the start and synced again, then the same for the scan's
-    file; at the end the same, the close syncing the header. The next boot
-    takes a header only if its file holds all it counts, as commit() and
-    load_sort_pairs() do, then removes both files, as the commit does. The
-    rule: a header taken means all its data is there, and the Sort file's
-    covers every song the scan file's does. **/
+/* The library scan's two files kept through a reset (apps/tagcache.c
+   scan_checkpoint()): a song's entry and names through an 8 KB buffer, and
+   for every third song its Sort fields through a 1 KB one into a file made at
+   the first. Every SCAN_EVERY songs the Sort file's data is synced, its header
+   written over the one at the start and synced again, then the same for the
+   scan's file; the same at the end, the close syncing the header. The next
+   boot takes a header only if its file holds all it counts, as commit() and
+   load_sort_pairs() do, then removes both files, as the commit does. The
+   rule: a header taken means all its data is there, and the Sort file covers
+   every song the scan file does. */
 #define SCAN_TEMP    ROCKBOX_DIR "/database_tmp.tcd"
 #define SCAN_SORT    ROCKBOX_DIR "/database_sort_tmp.tcd"
 #define SCAN_SONGS   350
@@ -1549,7 +1542,7 @@ static bool remove_cross_post(char *verdict, size_t max)
 #define SCAN_SEED    41                 /* of the bytes after each header */
 #define SORT_SEED    42
 
-/* a song's names, and its Sort pair's size, if it has one */
+/* A song's names, and its Sort pair's size if it has one. */
 static long scan_names(int i)
 {
     return 140 + (i * 37) % 120;
@@ -1585,7 +1578,7 @@ static void scan_put(int fd, char *buf, size_t size, size_t *used,
     *at += n;
 }
 
-/* the data synced, then the header; at the end, the close syncs it */
+/* Syncs the data, then the header; at the end the close syncs it. */
 static void scan_header(int fd, const void *h, size_t size, bool end)
 {
     if (fsync(fd) < 0 || lseek(fd, 0, SEEK_SET) != 0
@@ -1649,7 +1642,7 @@ static void scan_action(void)
     sort_fd = scan_fd = -1;
 }
 
-/* whether the n bytes after a header are the stream's */
+/* Whether the n bytes after a header are the stream's. */
 static bool scan_same(int fd, long n, unsigned seed)
 {
     static char got[4096], want[4096];
@@ -1805,9 +1798,9 @@ static const struct scenario *find(const char *name)
 }
 
 /* The cache writes a volume's dirty sectors back in the order of the slots
-   they hold, and which slot a sector takes depends on all that came before:
-   the slots are dealt in another order for each seed, by taking every buffer
-   and giving them back shuffled. Seed 0 leaves them as a boot does. */
+   they hold, and which slot a sector takes depends on all that came before.
+   The slots are dealt in another order for each seed, by taking every buffer
+   and giving them back shuffled; seed 0 leaves them as a boot does. */
 static void deal_slots(unsigned seed)
 {
     static void *buf[1024];
@@ -1826,7 +1819,7 @@ static void deal_slots(unsigned seed)
         dc_release_buffer(buf[i]);
 }
 
-/* the next writer on the disk takes every free cluster */
+/* The next writer on the disk takes every free cluster. */
 static void fill_free(void)
 {
     static char buf[CLUSTER];
@@ -1840,9 +1833,9 @@ static void fill_free(void)
 }
 
 /* Two streams of a file on a full volume. The second's write takes the last
-   free cluster and fails; the first's sync gives the cluster back, and it
-   goes to another file. The second stream must not write by the place it was
-   left at, which is the other file's now. */
+   free cluster and fails; the first's sync gives the cluster back, and it goes
+   to another file. The second stream must not write by the place it was left
+   at, which is the other file's now. */
 #define TWO_OTHER ROCKBOX_DIR "/other.dat"
 
 static void two_test(void)
@@ -1866,7 +1859,7 @@ static void two_test(void)
         fail("fsync");
     put_file(TWO_OTHER, CLUSTER, 25, 4096);         /* which takes it */
     remove("/pad.bin");
-    /* the file grows to where the second stream was left, by the first */
+    /* The first stream grows the file to where the second was left. */
     long at = lseek(fd1, 0, SEEK_END);
     bytes(buf, 2 * CLUSTER - at, FULL_SEED, at);
     if (write(fd1, buf, 2 * CLUSTER - at) != 2 * CLUSTER - at)
@@ -1875,7 +1868,7 @@ static void two_test(void)
     bytes(buf, 4096, FULL_SEED, 2 * CLUSTER);
     long more = write(fd2, buf, 4096);
     int c1 = close(fd1), c2 = close(fd2);
-    /* the file: its bytes of each place, to its end */
+    /* The file must hold its bytes of each place, to its end. */
     long size = 0, n;
     bool same = true;
     int fd = open(FULL_FILE, O_RDONLY);
@@ -1895,7 +1888,7 @@ static void two_test(void)
            other ? "whole" : "NOT WHOLE");
 }
 
-/* what stays taken once everything is removed has leaked */
+/* What stays taken once everything is removed has leaked. */
 static void wipe(const char *dir)
 {
     char path[MAX_PATH];
@@ -1920,9 +1913,9 @@ static void wipe(const char *dir)
     closedir(d);
 }
 
-/** Damage: a FAT whose chains name clusters wrongly (fatimg.py damage). An
-    operation on the damaged file may lose space; it must not touch the
-    other file, nor write anywhere by a number that is no cluster's. **/
+/* Damage: a FAT whose chains name clusters wrongly (fatimg.py damage). An
+   operation on the damaged file may lose space; it must not touch the other
+   file, nor write anywhere by a number that is no cluster's. */
 #define DMG_FILE  ROCKBOX_DIR "/victim.dat"
 #define DMG_OTHER ROCKBOX_DIR "/bystander.dat"
 #define DMG_DIR   ROCKBOX_DIR "/emptydir"
@@ -2053,10 +2046,10 @@ static const char *errno_name(int e)
 }
 
 /* A file removed while open is freed by the limit of that moment: here the
-   chain was two clusters when the file was opened to be emptied, one after
-   the sync that cut it, and is then linked into the other file's, in the
-   FAT on the disk. The limit must be the one cluster. (fstest's fat.c checks
-   a chain's length at a writer's close, so the last close is a reader's.) */
+   chain was two clusters when the file was opened to be emptied, one after the
+   sync that cut it, and is then linked into the other file's in the FAT on the
+   disk. The limit must be the one cluster. (fstest's fat.c checks a chain's
+   length at a writer's close, so the last close is a reader's.) */
 #define MARK_FILE ROCKBOX_DIR "/mark.dat"
 
 static long first_cluster(const char *path)
@@ -2083,7 +2076,7 @@ static void mark_test(void)
     if (rd < 0 || close(fd) < 0)
         fail("open");
     long mine = first_cluster(MARK_FILE), other = first_cluster(DMG_OTHER);
-    /* the cache emptied, the links are changed below it, in both FATs */
+    /* With the cache emptied, the links are changed below it, in both FATs. */
     dc_lock_cache();
     dc_commit_all(IF_MV(0));
     dc_discard_all(IF_MV(0));
@@ -2119,8 +2112,8 @@ static void mark_test(void)
     printf("\n");
 }
 
-/* a create that needs another cluster for its folder's entry, and none is
-   free */
+/* A create that needs another cluster for its folder's entry, with none
+   free. */
 static void enospc_test(void)
 {
     fill_free();
@@ -2155,9 +2148,9 @@ static void errno_test(void)
     }
 }
 
-/* The FAT's sectors each write past a full volume's last cluster reads, the
-   disk cache emptied before it as a large disk's FAT doesn't fit in it: the
-   whole FAT once, again after a mount, then only the file's own sector of
+/* Each write past a full volume's last cluster reads the FAT's sectors, with
+   the disk cache emptied before it as a large disk's FAT doesn't fit in it:
+   the whole FAT once, again after a mount, then only the file's own sector of
    it. On a fresh image of more clusters. */
 static bool full_counted_write(int fd, uint64_t data, long *reads)
 {
@@ -2224,7 +2217,7 @@ static void full_test(const char *img)
     fs_unmount();
 }
 
-/* every folder's entries below dir as readdir() gives them */
+/* Prints every folder's entries below dir as readdir() gives them. */
 static void ls_tree(const char *dir, int depth)
 {
     char path[MAX_PATH];
@@ -2255,9 +2248,9 @@ static uint8_t short_checksum(const char *name)
     return sum;
 }
 
-/* Long entries complete but without their short one, then a free entry,
-   then a short-only entry whose 8.3 name gives the long entries' checksum
-   (1 in 256 by chance; here the same name): it must read as its 8.3 name */
+/* Long entries complete but without their short one, then a free entry, then
+   a short-only entry whose 8.3 name gives the long entries' checksum (1 in 256
+   by chance; here the same name): it must read as its 8.3 name. */
 static void l1_test(void)
 {
     static const char longname[] = "Long name.txt";  /* one long entry */
@@ -2338,7 +2331,7 @@ int main(int argc, char *argv[])
         fs_mount(argv[7]);
         bool ok = s->post(verdict, sizeof verdict);
         /* FSInfo's count may be off after a cut: fat.c built for tests
-           panics then where the firmware's finds the disk full */
+           panics then where the firmware's finds the disk full. */
         fat_recalc_free(IF_MV(0));
         fill_free();
         fs_unmount();
@@ -2361,7 +2354,7 @@ int main(int argc, char *argv[])
         fs_mount(argv[3]);
         fat_recalc_free(IF_MV(0));
         bool ok = damage_op(argv[2], verdict, sizeof verdict);
-        /* the next write commits what the operation left in the cache */
+        /* The next write commits what the operation left in the cache. */
         put_file(ROCKBOX_DIR "/next.dat", 100, 34, 100);
         printf("%s %s; the other file is %s", ok ? "ok:" : "failed:", verdict,
                same_long(DMG_OTHER, DMG_SIZE, 32) ? "whole" : "NOT WHOLE");

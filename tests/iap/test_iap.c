@@ -1622,8 +1622,10 @@ static void test_request_during_multi_report_response(void) {
     iap_deinit_ctx(&ctx);
 }
 
-/* upstream 98b37ff36f, c9bc89e350 and 8a675862ac as carried onto PR #27's
- * libiap, and the packet log hook */
+/* What libiap took from upstream Rockbox (README.rockbox): an accessory may
+ * identify again, unknown commands are NACKed with BadParameter before
+ * authentication, and only the identify options' authentication bits count.
+ * Also the packet log hook. */
 static void test_reidentify_auth_bits_and_log(void) {
     check_case = "reidentify_auth_bits_and_log";
     struct IAPContext    ctx;
@@ -1703,8 +1705,6 @@ static void test_reidentify_auth_bits_and_log(void) {
     iap_deinit_ctx(&ctx);
 }
 
-/* PodBox U1: a cover transfer ended any way but whole is let go of, so the
- * next cover request is answered */
 static void get_artwork(struct IAPContext* ctx, struct mock_platform* mp,
                         uint16_t trans_id) {
     struct IAPGetTrackArtworkDataPayload req = {
@@ -1725,6 +1725,8 @@ static void finish_packet(struct IAPContext* ctx, struct mock_platform* mp) {
     CHECK(!mp->tx_in_progress);
 }
 
+/* A cover transfer that ends any way but whole is let go of, so the next cover
+ * request is answered (after PodBox). */
 static void test_artwork_transfer_ends(void) {
     check_case = "artwork_transfer_ends";
     struct IAPContext    ctx;
@@ -1795,8 +1797,6 @@ static void test_artwork_transfer_ends(void) {
     iap_deinit_ctx(&ctx);
 }
 
-/* PodBox U3: TrackNewAudioAttributes waited for once sent, its ack told by
- * its transaction ID, and written off after a second */
 static void send_attrs_ack(struct IAPContext* ctx, struct mock_platform* mp,
                            uint16_t trans_id) {
     struct IAPAccAckPayload ack = {
@@ -1808,6 +1808,8 @@ static void send_attrs_ack(struct IAPContext* ctx, struct mock_platform* mp,
              sizeof(ack));
 }
 
+/* TrackNewAudioAttributes is waited for once sent, its ack told by its
+ * transaction ID, and written off after a second (after PodBox). */
 static void test_audio_attributes_ack(void) {
     check_case = "audio_attributes_ack";
     struct IAPContext    ctx;

@@ -21,8 +21,7 @@
 /* The keys the lists sort and group by: apps/sortkey.c's order of names, as
    Music on the Mac has it, album_date_order() of the albums by date, and
    itunesdb_album_key(), by which Cover Flow and the lists find an album's
-   cover. The cases are the rules' own comments and the commits that made
-   them (dd495f0f2d, 4f3e46815b). */
+   cover. The cases are the rules' own comments. */
 
 #include <stdlib.h>
 #include <string.h>
@@ -36,16 +35,16 @@
 #include "check.h"
 #include "stubs.h"
 
-/* the build's, which album_years.c's table is stamped with */
+/* the build's version, which album_years.c's table is stamped with */
 const char rbversion[] = "test";
 
-/* a name's place in a list of them, as tagtree.c's sortkey_compare_n() */
+/* the sign of a compare, all qsort takes of tagtree.c's sortkey_compare_n() */
 static int sign(int x)
 {
     return (x > 0) - (x < 0);
 }
 
-/* each name before the next, both ways round */
+/* Checks each name before the next, both ways round. */
 static void check_order(const char *what, const char *const *names, int n)
 {
     check_case = what;
@@ -86,7 +85,8 @@ static void check_order(const char *what, const char *const *names, int n)
         check_order(what, names_, sizeof(names_) / sizeof(names_[0])); \
     } while (0)
 
-/* the same by the rules, from their starts, if not by their bytes */
+/* Checks that two names are the same by the rules, from their starts, if not
+   by their bytes. */
 static void check_alike(const char *a, const char *b)
 {
     const char *sa = sortkey_start(a, true), *sb = sortkey_start(b, true);
@@ -97,7 +97,7 @@ static void check_alike(const char *a, const char *b)
         snprintf(buf, sizeof(buf), "\"%s\" alike \"%s\"", a, b);
         check_fail(__FILE__, __LINE__, buf);
     }
-    /* the whole compare still tells them apart, by their bytes */
+    /* The whole compare still tells them apart, by their bytes. */
     if (strcmp(a, b))
         CHECK(sign(sortkey_compare(a, b)) == sign(strcmp(a, b)));
 }
@@ -130,8 +130,8 @@ static void check_initial(const char *name, ucschar_t expect)
 
 static void test_articles(void)
 {
-    /* "The Killers under K": The, A and An aside, in any case, if a name
-       follows them */
+    /* "The Killers under K": The, A and An are put aside, in any case, if a
+       name follows them. */
     check_start("The Killers", true, "Killers");
     check_start("THE WHO", true, "WHO");
     check_start("A Perfect Circle", true, "Perfect Circle");
@@ -143,15 +143,15 @@ static void test_articles(void)
     check_start("Theory of a Deadman", true, "Theory of a Deadman");
     check_start("Anthrax", true, "Anthrax");
     check_start("Then", true, "Then");
-    /* a Sort field keeps its article */
+    /* A Sort field keeps its article. */
     check_start("The Killers", false, "The Killers");
-    /* and the marks before the first letter or digit don't count */
+    /* The marks before the first letter or digit don't count. */
     check_start("'Til Tuesday", true, "Til Tuesday");
     check_start("...And You Will Know Us", true, "And You Will Know Us");
     check_start("(Hed) P.E.", true, "Hed) P.E.");
     check_start("The 'Burbs", true, "Burbs");
     check_start("\xe2\x80\x9cQuoted\xe2\x80\x9d", true, "Quoted\xe2\x80\x9d");
-    /* a name of marks alone sorts from its start */
+    /* A name of marks alone sorts from its start. */
     check_start("!!!", true, "!!!");
     check_start("?", true, "?");
     check_start("", true, "");
@@ -164,7 +164,7 @@ static void test_case_and_marks(void)
 {
     check_alike("ABBA", "abba");
     check_alike("Beyonc\xc3\xa9", "BEYONCE");
-    /* the apostrophes are one */
+    /* The apostrophes are one. */
     check_alike("Don't Stop", "Don\xe2\x80\x99t Stop");
     /* the space first of the marks: "Miley Cyrus - …" before "& …" */
     ORDER("marks", "Miley Cyrus - Wrecking Ball", "Miley Cyrus & Friends",
@@ -179,7 +179,7 @@ static void test_numbers(void)
     ORDER("numbers", "Track 2", "Track 9", "Track 10", "Track 100");
     check_alike("Opus 007", "Opus 7");
     ORDER("number runs", "2 Unlimited", "10cc", "50 Cent", "311", "1999");
-    /* the digits of Arabic and Thai, and the full-width ones, are numbers */
+    /* The digits of Arabic and Thai, and the full-width ones, are numbers. */
     check_alike("Track \xd9\xa3", "Track 3");             /* ٣ */
     check_alike("Track \xe0\xb9\x93", "Track 3");         /* ๓ */
     check_alike("Track \xef\xbc\x93", "Track 3");         /* ３ */
@@ -187,7 +187,7 @@ static void test_numbers(void)
 
 static void test_accents(void)
 {
-    /* a letter with an accent goes with its letter */
+    /* A letter with an accent goes with its letter. */
     ORDER("accents", "Eagles", "\xc3\x89milie Simon", "Eminem", "Enya");
     check_alike("\xc3\x85ngstr\xc3\xb6m", "Angstrom");     /* Ångström */
     check_alike("Mot\xc3\xb6rhead", "Motorhead");
@@ -195,7 +195,7 @@ static void test_accents(void)
     check_alike("Bj\xc3\xb8rn", "Bjorn");                  /* ø */
     check_alike("Stra\xc3\x9f" "e", "Strase");             /* ß as s */
     check_alike("Pi\xc3\xb1" "a", "Pina");
-    /* an accent written apart is left out */
+    /* An accent written apart is left out. */
     check_alike("Beyonce\xcc\x81", "Beyonce");
     /* Vietnamese and pinyin */
     check_alike("Ph\xe1\xbb\x9f", "Pho");                  /* ở */
@@ -243,7 +243,7 @@ static void test_scripts(void)
     /* katakana as hiragana, the voicing marks aside */
     check_alike("\xe3\x82\xab", "\xe3\x81\x8b");            /* カ か */
 
-    /* the menu language's alphabet first (4f3e46815b) */
+    /* the menu language's alphabet first */
     sortkey_set_first(sortkey_language_first("russian"));
     ORDER("russian first", "\xd0\x90\xd1\x80\xd0\xb8\xd1\x8f", "Zebra",
           "\xce\x91\xce\xbb\xcf\x86\xce\xb1", "10cc", "!!!");
@@ -279,7 +279,7 @@ static void test_initials(void)
     check_initial("\xe3\x82\x93", 0x308f);                       /* ん: わ */
 }
 
-/* names cut inside a letter, as a long tag is: nothing past the end read */
+/* Names cut inside a letter, as a long tag is: nothing past the end is read. */
 static void test_cut(void)
 {
     static const char *const cut[] = {
@@ -287,8 +287,8 @@ static void test_cut(void)
     };
     for (size_t i = 0; i < sizeof(cut) / sizeof(cut[0]); i++)
     {
-        /* each one a heap copy of its own size, so that ASan sees a read
-           past it */
+        /* Each is a heap copy of its own size, so that ASan sees a read past
+           it. */
         char *a = strdup(cut[i]);
         const char *s = sortkey_start(a, true);
         (void)sortkey_group(s);
@@ -307,8 +307,8 @@ static void test_cut(void)
 
 static void test_album_date_order(void)
 {
-    /* by year, a year alone after its dates, a month alone after its days;
-       none, 0 */
+    /* By year, a year alone after its dates, a month alone after its days;
+       none is 0. */
     CHECK_EQ(album_date_order(0), 0);
     CHECK_EQ(album_date_order(-5), 0);
     const int32_t y = album_date_order(1999);
@@ -379,13 +379,13 @@ static void test_album_years_ways(void)
     CHECK(in_buffer.recent_count > 0);
     stubs.plugin_buffer = 0;
     CHECK(years_of(&in_core));
-    /* too small a buffer for the first counting: core memory */
+    /* With too small a buffer for the first counting, core memory is used. */
     stubs.plugin_buffer = 4096;
     CHECK(years_of(&small));
     CHECK(memcmp(&in_buffer, &in_core, sizeof(in_core)) == 0);
     CHECK(memcmp(&in_buffer, &small, sizeof(small)) == 0);
-    /* music begun while it counted in the buffer, or playing as core
-       memory would be taken: nothing taken, the make left due */
+    /* Music begun while it counted in the buffer, or playing as core memory
+       would be taken: nothing is taken, and the make is left due. */
     for (int b = 0; b < 2; b++)
     {
         stubs.plugin_buffer = b ? 1024 * 1024 : 0;
@@ -406,32 +406,32 @@ static void test_album_years_ways(void)
 
 static void test_album_key(void)
 {
-    /* Latin letters in either case as one */
+    /* Latin letters in either case are one. */
     const uint64_t k = itunesdb_album_key("Abbey Road", "The Beatles", NULL);
     CHECK(k == itunesdb_album_key("ABBEY ROAD", "the beatles", NULL));
-    /* the album's artist tells two of a name apart */
+    /* The album's artist tells two of a name apart. */
     CHECK(k != itunesdb_album_key("Abbey Road", "Other", NULL));
     CHECK(itunesdb_album_key("Greatest Hits", "Queen", NULL)
           != itunesdb_album_key("Greatest Hits", "ABBA", NULL));
-    /* the name and the artist aren't run together */
+    /* The name and the artist aren't run together. */
     CHECK(itunesdb_album_key("AB", "C", NULL)
           != itunesdb_album_key("A", "BC", NULL));
-    /* no artist, or Rockbox's <Untagged>, is none */
+    /* No artist, or Rockbox's <Untagged>, is none. */
     CHECK(itunesdb_album_key("Abbey Road", "", NULL)
           == itunesdb_album_key("Abbey Road", UNTAGGED, NULL));
     CHECK(itunesdb_album_key("Abbey Road", NULL, NULL)
           == itunesdb_album_key("Abbey Road", "", NULL));
-    /* an album without a name is its folder, whatever the file and the
-       artist, and whatever case the folder's path has */
+    /* An album without a name is its folder, whatever the file and the
+       artist, and whatever case the folder's path has. */
     const uint64_t f = itunesdb_album_key(NULL, "x",
                                           "/Music/Artist/Album/01.mp3");
     CHECK(f == itunesdb_album_key("", "y", "/Music/Artist/Album/02.flac"));
     CHECK(f == itunesdb_album_key(UNTAGGED, NULL, "/music/artist/album/03.m4a"));
     CHECK(f != itunesdb_album_key(NULL, NULL, "/Music/Artist/Other/01.mp3"));
-    /* nor named like one: "/" goes before the folder's */
+    /* nor one named like it: "/" goes before the folder's */
     CHECK(f != itunesdb_album_key("Music/Artist/Album", NULL, NULL));
 #ifdef HAVE_MULTIVOLUME
-    /* the volume of the iPod's disk isn't part of it */
+    /* The volume of the iPod's disk isn't part of it. */
     CHECK(f == itunesdb_album_key(NULL, NULL,
                                   "/<HDD0>/Music/Artist/Album/01.mp3"));
 #endif
@@ -442,7 +442,7 @@ static void test_album_key(void)
 
 int main(void)
 {
-    /* a loop in the keys ends the run, not hangs it */
+    /* A loop in the keys ends the run rather than hanging it. */
     check_time_limit(30);
     test_articles();
     test_case_and_marks();

@@ -18,10 +18,10 @@
  *
  ****************************************************************************/
 
-/* The covers Updating Library prepares, their parts without the disk
-   (apps/covers_table.c): the sums of a picture as a computer makes them, the
-   check of a file, the songs' table and the pictures' one, the fit of a frame
-   and the shrinking of a picture */
+/* The parts of the covers Updating Library prepares that need no disk
+   (apps/covers_table.c): a picture's sums as a computer makes them, a file's
+   check, the songs' table and the pictures' one, a frame's fit and a
+   picture's shrinking. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,7 +44,8 @@ static void test_sums(void)
     CHECK_EQ(covers_crc32(COVERS_CRC32_INIT, "", 0), 0);
     CHECK_EQ(covers_adler32(COVERS_ADLER32_INIT, "", 0), 1);
 
-    /* a part at a time as whole, past Adler's NMAX and its modulo */
+    /* A part at a time gives the same as whole, past Adler's NMAX and its
+       modulo. */
     static unsigned char data[200000];
     for (size_t i = 0; i < sizeof(data); i++)
         data[i] = 0xff - (rnd() & 7); /* high bytes: the sums grow fastest */
@@ -71,14 +72,14 @@ static void test_sums(void)
         s2 = (s2 + s1) % 65521;
     }
     CHECK_EQ(adler, s2 << 16 | s1);
-    /* a byte changed changes both */
+    /* A byte changed changes both. */
     data[777] ^= 1;
     CHECK(covers_crc32(COVERS_CRC32_INIT, data, sizeof(data)) != crc);
     CHECK(covers_adler32(COVERS_ADLER32_INIT, data, sizeof(data)) != adler);
 }
 
-/* The sums a byte at a time, as covers_table.c took them before it took
-   words: every sum on the iPod and in the computer's covers is of these */
+/* The sums a byte at a time, the reference for covers_table.c's sums by
+   words: every sum on the iPod and in the computer's covers must match. */
 static uint32_t byte_crc32(uint32_t crc, const unsigned char *p, size_t size)
 {
     static uint32_t table[256];
@@ -117,8 +118,8 @@ static uint32_t byte_adler32(uint32_t adler, const unsigned char *p,
     return b << 16 | a;
 }
 
-/* both the same as a byte at a time, at every place in a word, from any
-   value they go on from (a part's, or one no sum gives) */
+/* Checks both sums against a byte at a time, at every place in a word, from
+   any value they go on from (a part's, or one no sum gives). */
 static unsigned sums_checked;
 static void check_sums_as_bytes(const unsigned char *p, size_t size,
                                 uint32_t crc, uint32_t adler)
@@ -162,7 +163,7 @@ static void test_sums_as_bytes(void)
                                 rnd() ^ rnd() << 16);
     }
     /* the bytes that make the sums grow fastest, from the largest values a
-       sum has, and from larger ones, which wrap the same way */
+       sum has and from larger ones, which wrap the same way */
     memset(buf, 0xff, BIG + 16);
     for (size_t at = 0; at < 4; at++)
     {
@@ -194,7 +195,7 @@ static void test_file_check(void)
     CHECK(covers_file_check(4000001, 1234, 56789) != base);
     CHECK(covers_file_check(4000000, 1235, 56789) != base);
     CHECK(covers_file_check(4000000, 1234, 56788) != base);
-    /* the fields aren't interchangeable */
+    /* The fields aren't interchangeable. */
     CHECK(covers_file_check(1234, 4000000, 56789) != base);
     CHECK(covers_file_check(0, 0, 0) != 0);
 }
@@ -221,7 +222,7 @@ static void test_song_find(void)
         const struct covers_song_ram *f = covers_song_find(e, N, e[i].path);
         CHECK(f == &e[i]);
     }
-    /* none between, before or after them, nor in none */
+    /* none between, before or after them, nor in an empty table */
     CHECK(covers_song_find(e, N, e[0].path - 1) == NULL);
     CHECK(covers_song_find(e, N, e[N - 1].path + 1) == NULL);
     CHECK(covers_song_find(e, N, e[10].path + 1) == NULL);
@@ -237,18 +238,18 @@ static void test_song_find(void)
     CHECK_EQ(COVERS_REASON_OF(COVERS_WORD(26000, 0, 0)), 0);
 }
 
-/* The albums' rounds as pictureflow.c's prepare_covers() takes them, over a
-   covers.dat of file keys and a database of db keys, a round of room
-   entries of covers.dat and albums at most as itunesdb.c's round_load()
-   has it (one of none always fits), the albums collected room - 1 at a time
-   at most, as itunesdb_covers_round_room() says, or job_room if fewer. True
-   if every album went in one round, each round further on. */
 static int cmp_key(const void *a, const void *b)
 {
     const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
     return (x > y) - (x < y);
 }
 
+/* The albums' rounds as pictureflow.c's prepare_covers() takes them, over a
+   covers.dat of file keys and a database of db keys: a round holds room
+   entries of covers.dat and albums at most, as itunesdb.c's round_load() has
+   it (one of none always fits), and collects the albums room - 1 at a time at
+   most, as itunesdb_covers_round_room() says, or job_room if fewer. True if
+   every album went in one round, each round further on. */
 static bool rounds_take(const uint64_t *file, int file_n, const uint64_t *db,
                         int db_n, int room, int job_room, int *rounds)
 {
@@ -262,7 +263,7 @@ static bool rounds_take(const uint64_t *file, int file_n, const uint64_t *db,
     *rounds = 0;
     for (uint64_t from = 0;;)
     {
-        /* collected, the room halved when full, as collect_song() */
+        /* collected, the room halved when full, as in collect_song() */
         uint64_t to = 0;
         int count = 0;
         for (int i = 0; i < db_n; i++)
@@ -338,8 +339,8 @@ static void test_rounds(void)
     to = 0;
     CHECK_EQ(covers_round_halve(1, UINT64_MAX, &to, UINT64_MAX), -1);
 
-    /* more of covers.dat's entries between two albums than a round holds:
-       albums no longer collected, moved to Finder or deleted */
+    /* More of covers.dat's entries between two albums than a round holds:
+       albums moved to Finder or deleted, which no round collects. */
     enum { FILE_N = 700, ROOM = 256 };
     static uint64_t file[4000], db[600];
     for (int i = 0; i < FILE_N; i++)
@@ -398,7 +399,7 @@ static void test_pictures(void)
         crc[i] = rnd();
         adler[i] = rnd();
         size[i] = 1 + rnd() % 3000000;
-        /* some of one sum alike, which only the other tells apart */
+        /* some alike in one sum, which only the other tells apart */
         if (i % 10 == 9)
             crc[i] = crc[i - 1];
         if (i % 10 == 8 && i > 0)
@@ -414,20 +415,20 @@ static void test_pictures(void)
         p->size = size[i];
         p->slot = i + 1;
     }
-    /* each found again in its slot: a song with the same picture shares it */
+    /* Each is found again in its slot; a song of the same picture shares it. */
     for (int i = 0; i < N; i++)
     {
         struct covers_picture *p = covers_picture_place(t, room, crc[i],
                                                         adler[i], size[i]);
         CHECK(p && p->slot == (uint32_t)i + 1);
     }
-    /* the same sums of another size are another picture */
+    /* The same sums of another size are another picture. */
     struct covers_picture *q = covers_picture_place(t, room, crc[5], adler[5],
                                                     size[5] + 1);
     CHECK(q && q->size == 0);
     free(t);
 
-    /* full, it says so rather than looping */
+    /* Full, it says so rather than looping. */
     struct covers_picture small[16];
     memset(small, 0, sizeof(small));
     for (int i = 0; i < 16; i++)
@@ -459,7 +460,7 @@ static void test_fit(void)
     covers_fit(240, 199, &w, &h);
     CHECK_EQ(w, 200);
     CHECK_EQ(h, 166);
-    /* a frame of nothing leaves the box */
+    /* A frame of nothing leaves the box. */
     w = h = 200;
     covers_fit(0, 10, &w, &h);
     CHECK_EQ(w, 200);
@@ -476,7 +477,7 @@ static void test_area_scale(void)
     static fb_data src[480 * 480], dst[240 * 240];
     static uint32_t acc[6 * 240];
 
-    /* one colour stays itself at any size */
+    /* One colour stays itself at any size. */
     const fb_data c = rgb(17, 41, 9);
     for (int i = 0; i < 240 * 240; i++)
         src[i] = c;
@@ -490,7 +491,7 @@ static void test_area_scale(void)
     for (int i = 0; i < 200 * 166; i++)
         same &= dst[i] == c;
     CHECK(same);
-    /* white stays white: no rounding over the top */
+    /* White stays white, with no rounding over the top. */
     for (int i = 0; i < 240 * 240; i++)
         src[i] = 0xffff;
     covers_area_scale(src, 240, 240, dst, 137, 101, acc);
@@ -499,7 +500,7 @@ static void test_area_scale(void)
         same &= dst[i] == 0xffff;
     CHECK(same);
 
-    /* by two: each the mean of four */
+    /* By two, each is the mean of four. */
     for (int y = 0; y < 4; y++)
         for (int x = 0; x < 4; x++)
             src[y * 4 + x] = rgb((x + y) * 4, x * 8 + y, 31 - y * 4);
@@ -519,14 +520,14 @@ static void test_area_scale(void)
             CHECK_EQ(dst[y * 2 + x], want);
         }
 
-    /* at its own size, the same picture */
+    /* At its own size it is the same picture. */
     for (int i = 0; i < 64 * 48; i++)
         src[i] = (fb_data)rnd();
     covers_area_scale(src, 64, 48, dst, 64, 48, acc);
     CHECK(!memcmp(src, dst, 64 * 48 * sizeof(fb_data)));
 
-    /* 240 to 200, of halves black and white: the edge's column between, the
-       mean kept */
+    /* 240 to 200, of halves black and white: the edge's column between, and
+       the mean kept. */
     for (int y = 0; y < 240; y++)
         for (int x = 0; x < 240; x++)
             src[y * 240 + x] = x < 120 ? 0 : 0xffff;
@@ -540,7 +541,7 @@ static void test_area_scale(void)
         sum += dst[i] & 31;
     CHECK(sum == 31ul * 100 * 200);
 
-    /* sizes it refuses leave dst alone */
+    /* Sizes it refuses leave dst alone. */
     dst[0] = 0x1234;
     covers_area_scale(src, 100, 100, dst, 200, 50, acc);
     covers_area_scale(src, 0, 100, dst, 10, 10, acc);
@@ -559,7 +560,7 @@ static void test_slide_fit(void)
     covers_slide_fit(150, 200, 99, &w, &h);
     CHECK_EQ(w, 74);
     CHECK_EQ(h, 99);
-    /* a frame 1 px wide or high: a pixel still, not none */
+    /* A frame 1 px wide or high is still a pixel, not none. */
     covers_slide_fit(1, 200, 99, &w, &h);
     CHECK_EQ(w, 1);
     CHECK_EQ(h, 99);
@@ -568,12 +569,12 @@ static void test_slide_fit(void)
     CHECK_EQ(h, 1);
 }
 
-/** The computer's covers: a file made here as the installer makes one **/
-
 #define INBOX_SIDE 240
+/* The computer's covers: a file made here as the installer makes one. */
 static unsigned char inbox[1 << 22];
 
-/* a block of kind, w by h of colour c, for picture, at p: its length */
+/* Puts a block of kind, w by h of colour c, for picture, at p; returns its
+   length. */
 static uint32_t put_block(unsigned char *p, int kind, int w, int h,
                           fb_data c, uint32_t picture)
 {
@@ -592,7 +593,7 @@ static uint32_t put_block(unsigned char *p, int kind, int w, int h,
     return sizeof(b) + ((w * h * sizeof(fb_data) + 31) & ~31u);
 }
 
-/* n pictures, each a large picture and a frame: the file's size */
+/* Makes n pictures, each a large picture and a frame; returns the file size. */
 static uint32_t make_inbox(uint32_t n)
 {
     memset(inbox, 0, sizeof(inbox));
@@ -748,7 +749,7 @@ static void test_inbox_find(void)
     }
     CHECK(!covers_inbox_find(e, 0, e[0].size, e[0].quick));
     CHECK(!covers_inbox_find_sums(e, 0, e[0].size, e[0].crc, e[0].adler));
-    /* the quick key: a picture under twice the part is summed whole */
+    /* The quick key: a picture under twice the part is summed whole. */
     CHECK(covers_quick_whole(2 * COVERS_QUICK_PART - 1));
     CHECK(!covers_quick_whole(2 * COVERS_QUICK_PART));
 }
@@ -770,12 +771,12 @@ static void test_inbox_blocks(void)
     CHECK(parts.at[COVERS_BLOCK_LARGE] == 0);
     /* another picture's blocks */
     CHECK(!covers_inbox_blocks(run, e[1].length, e[0].crc, INBOX_SIDE, &parts));
-    /* cut short: the frame's pixels lost, the large picture kept */
+    /* Cut short, the frame's pixels are lost and the large picture kept. */
     CHECK(covers_inbox_blocks(run, e[1].length - 1, e[1].crc, INBOX_SIDE,
                               &parts));
     CHECK(parts.pixels[COVERS_BLOCK_FRAME] == NULL);
     CHECK(!covers_inbox_blocks(run, 40, e[1].crc, INBOX_SIDE, &parts));
-    /* a pixel of the frame changed: the frame passed over */
+    /* A pixel of the frame changed: the frame is passed over. */
     unsigned char *frame = inbox + e[1].offset
                            + parts.at[COVERS_BLOCK_LARGE] + 32
                            + ((24 * 18 * 2 + 31) & ~31) + 32;
@@ -783,7 +784,7 @@ static void test_inbox_blocks(void)
     CHECK(covers_inbox_blocks(run, e[1].length, e[1].crc, INBOX_SIDE, &parts));
     CHECK(parts.pixels[COVERS_BLOCK_FRAME] == NULL);
     frame[3] ^= 1;
-    /* a pixel of the large picture changed: none */
+    /* A pixel of the large picture changed: none. */
     inbox[e[1].offset + 40] ^= 1;
     CHECK(!covers_inbox_blocks(run, e[1].length, e[1].crc, INBOX_SIDE, &parts));
     inbox[e[1].offset + 40] ^= 1;

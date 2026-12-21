@@ -21,10 +21,10 @@
 /* iTunesDB and ArtworkDB read as after a sync: the tracks as db_load() has
    them, the whole import (itunesdb_import_tracks()) with its playlists, its
    index of covers and its records of the tracks' tags, then the iPod's name.
-   Each case of make_itunesdb.py's is an iPod's folder, read in a process of
+   Each of make_itunesdb.py's cases is an iPod's folder, read in a process of
    its own, so that each starts as at boot and a crash or a hang is that
-   case's. A case gives what its "expect" says, and every one, whole or
-   damaged, without a sanitizer error and within its time. */
+   case's. A case must give what its "expect" says, and every one, whole or
+   damaged, must pass without a sanitizer error and within its time. */
 
 #include <stdio.h>
 #include <stdarg.h>
@@ -73,16 +73,12 @@
 #include "check.h"
 #include "stubs.h"
 
-/* The iPod's file offsets have 32 bits (firmware/libc/include/sys/types.h),
-   the Mac's 64: itunesdb.c's own arithmetic on them wraps here as it does
-   there, and a length that leads back to an earlier record does so here too.
-   The headers above are read with the Mac's. */
-/* itunesdb.c's core_alloc(): refused at from bytes and up while refused is
+/* itunesdb.c's core_alloc() is refused at from bytes and up while refused is
    set, as with the memory short, until the room an import asks for
    (itunesdb_import_tracks(), itunesdb_import(), itunesdb_import_playlists())
-   is given, if gives; or with images set, only the covers' images
-   (read_images()) are refused, with lists set only the room for the old
-   list of playlists (load_old_playlists()) */
+   is given, if gives. With images set only the covers' images (read_images())
+   are refused, and with lists set only the room for the old list of playlists
+   (load_old_playlists()). */
 static struct {
     bool refused;
     size_t from;
@@ -93,6 +89,10 @@ static struct {
 } short_mem;
 static int short_core_alloc(size_t size);
 #define core_alloc(size) short_core_alloc(size)
+/* The iPod's file offsets have 32 bits (firmware/libc/include/sys/types.h),
+   so itunesdb.c's own arithmetic on them wraps as it does there, and a length
+   that leads back to an earlier record does so here too. The headers above
+   are read with the Mac's 64. */
 #define off_t int32_t
 #include "itunesdb.c"
 #undef off_t
@@ -112,7 +112,7 @@ static size_t old_lists_room(void)
 
 static int short_core_alloc(size_t size)
 {
-    /* a count of images, and the byte that makes the size never 0 */
+    /* a count of images, and the byte that keeps the size from being 0 */
     const bool images = size > 1
                         && (size - 1) % sizeof(struct art_image) == 0
                         && (size - 1) / sizeof(struct art_image) <= 16;
@@ -131,13 +131,13 @@ static int short_core_alloc(size_t size)
 #undef closedir
 #undef mkdir
 
-/* The most a case may take, of CPU time (check_time_limit()): a loop spends
-   it, and the load of other processes doesn't. Past it the case prints where
-   it was and ends; the parent kills one still there at twice the time, which
-   is then a timeout, or a check's failure if one was logged before. */
+/* The most CPU time a case may take (check_time_limit()): a loop spends it,
+   and the load of other processes doesn't. Past it the case prints where it
+   was and ends; the parent kills one still there at twice the time, which is
+   then a timeout, or a check's failure if one was logged before. */
 #define CASE_CPU_SECONDS 5
-#define TIMED_OUT        CHECK_TIMED_OUT /* its exit status then */
-/* cases read at once */
+#define TIMED_OUT        CHECK_TIMED_OUT /* a case's exit status then */
+/* the cases read at once */
 #define JOBS 8
 
 /* how a case failed, as "known" names it */
@@ -155,7 +155,7 @@ static const char *const outcome_names[] = {
 /* a "meta" line's fields: the path, title, artist, album, album artist,
    year, plays and rating */
 #define META_FIELDS 8
-/* the expectations of a case, -1 or "" for none */
+/* a case's expectations, -1 or "" for none */
 static struct {
     int tracks, loaded, complete, paths, covers, shows;
     int absent[4], nabsent;
@@ -284,8 +284,8 @@ static void read_expect(const char *dir)
     fclose(f);
 }
 
-/* the digest the import wrote for the track at path for the next one
-   (write_tags_pending()), against "digest"'s: -1 for none */
+/* Checks the digest the import wrote for the track at path for the next
+   import (write_tags_pending()) against "digest"'s, -1 for none. */
 static void check_digest(int n)
 {
     const uint64_t hash = itunesdb_path_hash(want.digest[n]);
@@ -310,7 +310,7 @@ static void check_digest(int n)
                 want.digest_known[n]);
 }
 
-/* the songs of a playlist written, in its order, against those expected */
+/* Checks a written playlist's songs, in its order, against those expected. */
 static void check_playlist(int n)
 {
     char path[MAX_PATH * 2], line[MAX_PATH];
@@ -332,7 +332,7 @@ static void check_playlist(int n)
     CHECK_EQ(songs, want.playlists[n].count);
 }
 
-/* no playlist written as this file */
+/* Checks that no playlist was written as this file. */
 static void check_unwritten(int n)
 {
     char path[MAX_PATH * 2];
@@ -342,8 +342,8 @@ static void check_unwritten(int n)
         fclose(f);
 }
 
-/* what the import's records give for the track at path, as a "meta" line's
-   fields; false for none */
+/* What the import's records give for the track at path, as a "meta" line's
+   fields; false for none. */
 static bool track_meta(const char *path, char fields[META_FIELDS][MAX_PATH])
 {
     static struct mp3entry id3;
@@ -394,7 +394,7 @@ static struct track *track_by_id(uint32_t id)
     return NULL;
 }
 
-/* the fields of make_itunesdb.py's tracks, as read_track() has them */
+/* Checks the fields of make_itunesdb.py's tracks, as read_track() has them. */
 static void check_whole_tracks(void)
 {
     struct track *a = track_by_id(101), *b = track_by_id(102);
@@ -412,10 +412,10 @@ static void check_whole_tracks(void)
     CHECK_EQ(a->dbid, 0x1000 + 101);
     CHECK_EQ(a->art, 201);
     CHECK_EQ(c->art, 202);
-    /* one album, by its name and the album's artist; another */
+    /* one album, by its name and the album's artist; and another */
     CHECK(a->album != 0 && a->album == b->album);
     CHECK(c->album != 0 && c->album != a->album);
-    /* a podcast: its place and its mark from the Mac */
+    /* a podcast, with its place kept and its mark from the Mac */
     CHECK(d->st.flags & ITUNESDB_PODCAST);
     CHECK(d->st.flags & ITUNESDB_REMEMBERS_PLACE);
     CHECK(d->st.flags & ITUNESDB_SKIP_SHUFFLE);
@@ -427,8 +427,8 @@ static void check_whole_tracks(void)
    of a compilation (mhit+30), the others not, and 102 with its album artist
    given (mhod 22), 103 without. Then the file as an older version left it,
    3 without the compilations, 4 without their album artists: its flags and
-   marks read meanwhile, the import due, and that import's file of this
-   version with the marks and the one the iPod gave the podcast meanwhile */
+   marks are read meanwhile, the import is due, and that import's file is of
+   this version, with the marks and the one the iPod gave the podcast. */
 static void check_whole_flags(void)
 {
     static const char single[] = "/iPod_Control/Music/F02/AAAC.m4a";
@@ -529,10 +529,10 @@ static uint32_t art_file_version(void)
     return h.version;
 }
 
-/* After the import of a sync: the same imported again with no memory for
-   iTunesDB's songs, none given, leaves its files as they were and the index
-   of the covers due, not gone; with the memory given at the first ask, goes
-   through */
+/* After a sync's import, the same imported again with no memory for
+   iTunesDB's songs, none given, leaves its files as they were and the index of
+   the covers due, not gone; with the memory given at the first ask, it goes
+   through. */
 static void check_memory(void)
 {
     static unsigned char before[ARRAYLEN(import_files)][IMPORT_FILE_MAX];
@@ -574,11 +574,11 @@ static void check_memory(void)
     for (size_t i = 0; i < ARRAYLEN(import_files); i++)
         CHECK(file_bytes(import_files[i], after) > 0);
 
-    /* no memory for the covers' images alone: the songs imported, and the
-       index left due for the next import, by a sync's given memory that had
-       none to give; gone after an import without a sync's tables, given
-       memory or not, or a sync's given none, which would only try again
-       at every boot */
+    /* With no memory for the covers' images alone, the songs are imported
+       and the index left due for the next import, by a sync's given memory
+       that had none to give. It goes after an import without a sync's tables,
+       given memory or not, or a sync's given none, which would only try again
+       at every boot. */
     short_mem.refused = true;
     short_mem.images = true;
     short_mem.gives = false;
@@ -605,8 +605,9 @@ static void check_memory(void)
     CHECK_EQ(itunesdb_import_tracks(true, NULL, &done, &total), 4);
     CHECK_EQ(art_file_version(), ART_VERSION);
 
-    /* the counts of that import, with no memory for its pending file: none
-       given, not imported and the file kept for the next; given, through */
+    /* The counts of that import, with no memory for its pending file: given
+       none, it isn't imported and the file is kept for the next; given, it
+       goes through. */
     struct itunesdb_import_parts parts;
     CHECK(file_exists(PENDING_FILE));
     short_mem.refused = true;
@@ -627,8 +628,8 @@ static void check_memory(void)
     CHECK_EQ(short_mem.asked, 1);
     CHECK(parts.kind != ITUNESDB_IMPORT_NONE);
 
-    /* the boot's pass of the playlists: the memory asked for at its last
-       try only, the tries before it waiting out the menus' moment */
+    /* The boot's pass of the playlists asks for the memory at its last try
+       only; the tries before it wait out the menus' moment. */
     short_mem.refused = true;
     short_mem.gives = false;
     short_mem.asked = 0;
@@ -642,8 +643,8 @@ static void check_memory(void)
     short_mem.refused = false;
     CHECK_EQ(short_mem.asked, 1);
     CHECK(file_bytes("/Playlists/Road Trip.m3u8", after) > 0);
-    /* and with no room for the old list alone (write_playlists()): tried
-       again the same way, given memory at its last try */
+    /* With no room for the old list alone (write_playlists()), it is tried
+       again the same way and given memory at its last try. */
     remove("/Playlists/Road Trip.m3u8");
     short_mem.refused = true;
     short_mem.lists = true;
@@ -684,7 +685,7 @@ static int run_case(const char *dir, const char *name)
     int paths = 0;
     for (int i = 0; loaded && i < db.count; i++)
     {
-        /* every path within the pool, ended */
+        /* every path within the pool, and ended */
         if (db.tracks[i].path)
         {
             paths++;
@@ -697,9 +698,9 @@ static int run_case(const char *dir, const char *name)
         CHECK_EQ(paths, want.paths);
     for (int i = 0; i < want.nabsent; i++)
         CHECK(!loaded || !track_by_id(want.absent[i]));
-    /* no track read twice: each id is once in the cases' files, and a record
-       read again, as by a loop, would give one twice. Their paths, for the
-       import's records after it. */
+    /* No track is read twice: each id is once in the cases' files, and a
+       record read again, as by a loop, would give one twice. Their paths are
+       kept for the import's records after it. */
     const int tracks_read = loaded ? db.count : 0;
     uint32_t *ids = calloc(tracks_read + 1, sizeof(*ids));
     char **read_paths = calloc(tracks_read + 1, sizeof(*read_paths));
@@ -732,8 +733,8 @@ static int run_case(const char *dir, const char *name)
             core_free(handle);
         }
     }
-    /* with TESTS_ACTUAL set, what was read, for writing expectations: in the
-       case's folder as "actual" */
+    /* With TESTS_ACTUAL set, what was read goes to the case's folder as
+       "actual", for writing expectations. */
     FILE *actual = NULL;
     if (getenv("TESTS_ACTUAL"))
     {
@@ -815,8 +816,8 @@ static int run_case(const char *dir, const char *name)
     if (!strcmp(name, "memory"))
         check_memory();
 
-    /* and the name, as the main menu shows it: last, as a loop there would
-       leave the rest unread */
+    /* The name, as the main menu shows it, goes last, as a loop there would
+       leave the rest unread. */
     if (actual)
     {
         fprintf(actual, "import %d\ncovers %lu\n", count,
@@ -835,9 +836,6 @@ static int run_case(const char *dir, const char *name)
     return check_failed ? 1 : 0;
 }
 
-/* ---- itunesdb_files_boot(): what a cut left of the kept files in
-   .rockbox, as the boot puts it right (fw_recover_files()) ---- */
-
 static char boot_dir[MAX_PATH * 2];
 
 static void boot_put(const char *path, const void *data, size_t n)
@@ -853,7 +851,7 @@ static void boot_put(const char *path, const void *data, size_t n)
     fclose(f);
 }
 
-/* the file's bytes as data, -1 if there's none, 0 if others */
+/* Whether the file's bytes are data: -1 if there's none, 0 if others. */
 static int boot_has(const char *path, const void *data, size_t n)
 {
     char host[MAX_PATH * 3], got[256];
@@ -883,8 +881,10 @@ static void boot_clear(void)
         }
 }
 
-/* Each kept file's ".new" is whole, fw_close()'s, and takes the name; only
-   the marks' had an older firmware's of its own, tested by its size */
+/* itunesdb_files_boot(): what a cut left of the kept files in .rockbox, as
+   the boot puts it right (fw_recover_files()). Each kept file's ".new" is
+   whole, as fw_close() leaves it, and takes the name; only the marks' had an
+   older firmware's own, told by its size. */
 static void files_boot_checks(const char *root)
 {
     snprintf(boot_dir, sizeof(boot_dir), "%s-boot", root);
@@ -905,8 +905,8 @@ static void files_boot_checks(const char *root)
     boot_put(STATE_FILE, "old state", 9);
     boot_put(STATE_FILE ".new", "new state", 9);
     boot_put(IDS_FILE ".new", "new ids", 7);
-    /* the marks: an older firmware's save cut short beside them */
-    /* the header, then its two entries, as the file has them */
+    /* The marks, with an older firmware's save cut short beside them: the
+       header, then its two entries, as the file has them. */
     const struct flags_header h = { FLAGS_MAGIC, FLAGS_VERSION, 2, 1, 2 };
     struct flags_entry e[2] = { { 11, 1, 0 }, { 22, 1, 0 } };
     unsigned char flags[sizeof(h) + sizeof(e)];
@@ -934,7 +934,7 @@ static void files_boot_checks(const char *root)
     for (size_t i = 0; i < ARRAYLEN(left); i++)
         CHECK_EQ(boot_has(left[i], "", 0), -1);
 
-    /* the marks' .new whole, alone: raised */
+    /* The marks' .new, whole and alone, is raised. */
     boot_clear();
     e[1].hash = 33;
     memcpy(flags + sizeof(h), e, sizeof(e));
@@ -959,7 +959,7 @@ static double now(void)
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
-/* a check the case failed, in its log */
+/* Whether a check the case failed is in its log. */
 static bool logged_failure(const char *dir)
 {
     char log[MAX_PATH * 2], line[1024];
@@ -975,7 +975,7 @@ static bool logged_failure(const char *dir)
 
 static enum outcome outcome_of(int st, bool killed, const char *dir)
 {
-    /* a check failed before a loop is that failure, not the loop's */
+    /* A check failed before a loop is that failure, not the loop's. */
     if (killed)
         return logged_failure(dir) ? CHECK_FAILED : TIMEOUT;
     if (WIFEXITED(st))
@@ -1116,7 +1116,7 @@ int main(int argc, char **argv)
                 known++;
                 continue;
             }
-            /* fixed, or failing another way: either is to be looked at */
+            /* Fixed, or failing another way: either is to be looked at. */
             printf("FAIL %s: %s, not the known %s\n", names[i],
                    outcome_names[r], outcome_names[want.known]);
             failed++;

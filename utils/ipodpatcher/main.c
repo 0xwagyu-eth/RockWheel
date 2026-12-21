@@ -414,8 +414,9 @@ int main(int argc, char* argv[])
         print_macpod_warning();
     }
 
-    /* no bootloader on a Mac-formatted iPod, nor one in place of its stock
-       firmware (-we); taking one off, to save an iPod that has it, stays */
+    /* No bootloader on a Mac-formatted iPod, nor one in place of its stock
+       firmware (-we); taking one off, to save an iPod that has it, is still
+       allowed. */
     if (ipod.macpod && (action==ADD_BOOTLOADER
 #ifdef WITH_BOOTOBJS
                         || action==INSTALL

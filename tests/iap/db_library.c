@@ -46,7 +46,7 @@ static long states;
 /* the tags the car's lists read */
 static const int string_tags[] = { tag_artist, tag_album, tag_genre, tag_title,
                                    tag_filename, tag_composer };
-/* those whose names memory marks with music, as music_tags in tagcache.c */
+/* those whose names memory marks with music, as tagcache.c's music_tags */
 static bool marked_tag(int tag)
 {
     return tag == tag_artist || tag == tag_album || tag == tag_genre
@@ -127,8 +127,8 @@ static int cmp_song_name(const void *a, const void *b)
     return c ? c : (x > y) - (x < y);
 }
 
-/* the tag files made from the songs, and the songs' seeks into them; the
-   music marks as memory has them, made at a load */
+/* Makes the tag files from the songs and the songs' seeks into them, with the
+   music marks memory has after a load. */
 static void build_files(void)
 {
     static int order[SONGS_MAX];
@@ -216,7 +216,7 @@ void lib_make(unsigned seed, int huge_artists)
         for (int part = 0; part < 3 + b; part++)
             add(str("Author %d", b), str("Book %d", b), "Audiobook", UNTAGGED,
                 str("Book %d part %d", b, part + 1), 1, part + 1, 2);
-    /* the database's order, the files' as they were found */
+    /* the database's order: the files' as they were found */
     for (int i = nsongs - 1; i > 0; i--)
     {
         const int j = rnd() % (i + 1);
@@ -268,7 +268,7 @@ void lib_retitle(int idx, const char *title)
     lib_commitid++;
 }
 
-/* the entry at a seek of the tag's file */
+/* Returns the entry at a seek of the tag's file, or NULL. */
 static const struct entry *entry_at(int tag, int32_t seek)
 {
     int lo = 0, hi = nfile[tag];
@@ -282,8 +282,6 @@ static const struct entry *entry_at(int tag, int32_t seek)
     }
     return lo < nfile[tag] && files[tag][lo].seek == seek ? &files[tag][lo] : NULL;
 }
-
-/** tagcache.c's searches, as it has them **/
 
 bool tagcache_is_usable(void)
 {
@@ -356,7 +354,7 @@ bool tagcache_search_add_clause(struct tagcache_search *tcs,
     return true;
 }
 
-/* the clauses the car's lists add: a kind */
+/* Checks the only clause the car's lists add: a kind. */
 static bool check_clauses(const struct tagcache_search *tcs, const struct song *s)
 {
     for (int i = 0; i < tcs->clause_count; i++)

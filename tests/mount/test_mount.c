@@ -1,25 +1,16 @@
-/* tests/mount: disk_mount_all() of BASE's disk.c (ref) and of the tree's
-   (new) over disk images, in one configuration (include/config.h): the
-   classic (MOUNT_CLASSIC), the Video (MOUNT_VIDEO) or the photo
-   (MOUNT_PHOTO), their firmware or with BOOTLOADER their bootloader.
-
-   An image holds the sectors its layout writes, zeros elsewhere: the
-   Video's and the photo's tables in 512- and 2048-byte units, a disk with
-   no table, GPT, a Mac's, the classic's as classic_fat32.py writes it
-   (FAT32 at the window's block 63, where Apple's own table points), the
-   classic's that only the window's search finds, and broken ones; then
-   random changes of their bytes. Where ref mounts a volume, new must do
-   exactly what it does, read for read; on the Video and the photo always.
-   On the classic, where ref mounts nothing, new mounts what the layout
-   expects or nothing. fat_mount() here is fat.c's acceptance of a boot
-   sector and its FSInfo, in the iPod's 32-bit arithmetic (fat.c's own is
-   test_fsinfo.c's). Then mounts again without a boot between, as after USB
-   (remounts()): new as from boot, or with no table left where sector 0
-   lost its signature.
+/* disk_mount_all() of BASE's disk.c (ref) and of the tree's (new) over disk
+   images, in one configuration (include/config.h): the classic, the Video or
+   the photo (MOUNT_CLASSIC, MOUNT_VIDEO, MOUNT_PHOTO), their firmware or with
+   BOOTLOADER their bootloader. An image holds its layout's sectors, zeros
+   elsewhere; then random changes of their bytes. Where ref mounts a volume,
+   new must do exactly what it does, read for read; on the Video and the photo
+   always. On the classic, where ref mounts nothing, new mounts what the
+   layout expects or nothing. Then mounts again without a boot between, as
+   after USB (remounts()).
 
    test_mount -v          every layout's results
-   test_mount --blocks F  the classic's blocks 0, 49215, 49278 and 50239
-                          of 4096 bytes (port-classic/backup), FSInfo added */
+   test_mount --blocks F  a classic's blocks 0, 49215, 49278 and 50239 of
+                          4096 bytes (an iFlash card), FSInfo added */
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -42,8 +33,6 @@
 #define TODAY_C 1   /* ref mounts it on the classic */
 #define TODAY_V 2   /* on the Video */
 #define TODAY_P 4   /* on the photo */
-
-/* ---- the disk ---------------------------------------------------------- */
 
 #define MAX_BLOCKS 96
 #define MAX_FAULTS 4
@@ -167,7 +156,7 @@ void ata_set_phys_sector_mult(unsigned int mult)
     phys_mult = mult;
 }
 
-/* each buffer its own allocation, so that ASan sees a use after release */
+/* Each buffer is its own allocation, so that ASan sees a use after release. */
 void *dc_get_buffer(void)
 {
     if (++dc_out > dc_max)
@@ -207,8 +196,6 @@ void volume_onunmount_internal(IF_MV_NONVOID(int volume))
     IF_MV((void)volume;)
 }
 
-/* ---- fat.c's fat_mount(), what it accepts ------------------------------ */
-
 static struct fatvol
 {
     bool mounted;
@@ -221,10 +208,11 @@ void fat_init(void)
     memset(fatv, 0, sizeof fatv);
 }
 
-/* fat_mount_internal() and bpb_is_sane(), with unsigned long 32 bits as on
-   the iPod; the free count's check is against the struct's earlier value,
-   0 at boot, so it passes. FSInfo with its first signature, or zeroed (both
-   signatures 0) among the reserved sectors after the boot sector. */
+/* fat.c's fat_mount_internal() and bpb_is_sane(), with unsigned long 32 bits
+   as on the iPod (fat.c's own is test_fsinfo.c's). The free count's check is
+   against the struct's earlier value, 0 at boot, so it passes. FSInfo has its
+   first signature, or is zeroed (both signatures 0), among the reserved
+   sectors after the boot sector. */
 int fat_mount(IF_MV(int volume,) unsigned long startsector)
 {
 #ifndef HAVE_MULTIVOLUME
@@ -329,10 +317,8 @@ bool fat_host_marks(IF_MV(int volume,) struct fat_host_marks *m)
     return false;
 }
 
-/* ---- the layouts ------------------------------------------------------- */
-
-/* the owner's classic: the window at 4096-byte block W of the disk, T
-   blocks long (port-classic/backup) */
+/* A classic's iFlash card: the window at 4096-byte block W of the disk, T
+   blocks long. */
 #define W 49215u
 #define T 30632385u
 #define CLASSIC_TOTAL ((uint64_t)(W + T) * 8)
@@ -341,8 +327,8 @@ bool fat_host_marks(IF_MV(int volume,) struct fat_host_marks *m)
 #define VIDEO_TOTAL 156301488u
 #define PHOTO_TOTAL 117210240u
 
-/* what new mounts on the classic where ref mounts nothing: none if size 0;
-   the unit is 4096 bytes and the slot Apple's first */
+/* What new mounts on the classic where ref mounts nothing, none if size 0;
+   the unit is 4096 bytes and the slot Apple's first. */
 static struct { uint64_t start, size; } want;
 
 static void clear(uint64_t total, unsigned int sector_size)
@@ -371,8 +357,8 @@ struct fat32
     uint32_t hidden, total, fat, root;
 };
 
-/* a FAT32 as newfs_msdos makes it: 32 KB clusters, FATs as long as the
-   clusters need */
+/* A FAT32 as newfs_msdos makes it: 32 KB clusters, FATs as long as the
+   clusters need. */
 static struct fat32 geometry(unsigned int bytes, unsigned int reserved,
                              uint32_t hidden, uint32_t total)
 {
@@ -442,8 +428,8 @@ static void classic(void)
     entry(0, 1, 0x00, 0x3f, 63, W - 63);
 }
 
-/* classic_fat32.py: the window's table, its entry 1 or 2, and FAT32 at
-   window block 63 */
+/* classic_fat32.py's layout: the window's table, its entry 1 or 2, and FAT32
+   at window block 63, where Apple's own table points. */
 static void window63(int slot, unsigned int bytes)
 {
     const unsigned int per = 4096 / bytes;
@@ -458,7 +444,7 @@ static void l_window63_e1(void) { window63(0, 4096); }
 static void l_window63_512(void) { window63(1, 512); }
 
 /* window-63 whose window table was rewritten for a FAT32 at 1024 that is
-   there too: Apple's table still finds 63 */
+   there too: Apple's table still finds 63. */
 static void l_window63_nested(void)
 {
     window63(1, 4096);
@@ -492,8 +478,8 @@ static void l_nest_2(void) { nested(0, 0, 0x0b, 2); }
 static void l_nest_1(void) { nested(0, 0, 0x0b, 1); }
 static void l_nest_boot_0c(void) { nested(3, 0x80, 0x0c, 256); }
 
-/* the owner's first conversion's nested volume, changed by fn; new mounts
-   nothing */
+/* A classic's first conversion's nested volume, changed by fn: new mounts
+   nothing. */
 static void broken(void (*fn)(uint8_t *bpb, struct fat32 *f))
 {
     struct fat32 f = nested(1, 0, 0x0b, 1024);
@@ -523,7 +509,7 @@ static void b_fatsz16(uint8_t *s, struct fat32 *f) { (void)f; s[22] = 0x01; }
 static void b_fsver(uint8_t *s, struct fat32 *f) { (void)f; s[42] = 0x01; }
 static void b_unsigned(uint8_t *s, struct fat32 *f) { (void)f; s[510] = 0; }
 /* FSInfo: its first signature wrong; zeroed but for the last; at the boot
-   sector; at the first FAT's first sector, zeros in the image */
+   sector; at the first FAT's first sector, zeros in the image. */
 static void b_fsinfo_bad(uint8_t *s, struct fat32 *f) { (void)s; put32(at(WIN(1024) + f->fsinfo * 8), 0x52526141); }
 static void b_fsinfo_trail(uint8_t *s, struct fat32 *f)
 {
@@ -556,7 +542,7 @@ static void l_b_fsinfo_trail(void) { broken(b_fsinfo_trail); }
 static void l_b_fsinfo_at0(void) { broken(b_fsinfo_at0); }
 static void l_b_fsinfo_at_fat(void) { broken(b_fsinfo_at_fat); }
 
-/* the volume with its FSInfo zeroed, as some tools leave it: mounted */
+/* The volume with its FSInfo zeroed, as some tools leave it, is mounted. */
 static void l_fsinfo_zeroed(void)
 {
     struct fat32 f = nested(1, 0, 0x0b, 1024);
@@ -572,8 +558,8 @@ static void l_b_small(void)
     put_fat32(WIN(1024), &f);
 }
 
-/* the window's table: two volumes, GPT's guard, NTFS, a volume at its own
-   table, a bad flag, a volume past the disk's end */
+/* The window's table: two volumes, GPT's guard, NTFS, a volume at its own
+   table, a bad flag, a volume past the disk's end. */
 static void l_inner_two(void)
 {
     const uint32_t half = (T - 1024) / 2;
@@ -623,7 +609,7 @@ static void l_inner_past(void)
 
 /* Apple's table: no firmware partition, an extra entry, two firmware
    partitions, NTFS, a bad flag, overlapping, past the end, GPT's guard, an
-   entry at 0 */
+   entry at 0. */
 static void l_outer_no3f(void)
 {
     nested(1, 0, 0x0b, 1024);
@@ -730,7 +716,7 @@ static void l_fail_fsinfo(void)
     want.size = 0;
 }
 
-/* a volume found in 2048-byte units too: which is meant can't be told */
+/* A volume found in 2048-byte units too: which is meant can't be told. */
 static void l_ambiguous(void)
 {
     nested(1, 0, 0x0b, 1024);
@@ -739,7 +725,7 @@ static void l_ambiguous(void)
     want.size = 0;
 }
 
-/* and one that isn't FAT32 there: the window's volume is meant */
+/* And one that isn't FAT32 there: the window's volume is meant. */
 static void l_ambiguous_small(void)
 {
     nested(1, 0, 0x0b, 1024);
@@ -747,8 +733,8 @@ static void l_ambiguous_small(void)
     put_fat32((uint64_t)W * 4, &f);
 }
 
-/* a drive of 4096-byte logical sectors: the search reads 512 bytes a sector
-   and leaves it alone */
+/* A drive of 4096-byte logical sectors: the search reads 512 bytes a sector
+   and leaves it alone. */
 static void l_log4096(void)
 {
     clear(CLASSIC_TOTAL, 4096);
@@ -818,8 +804,8 @@ static void l_disp_data_used(void) { displaced(256, D_DATA_USED); }
 static void l_disp_start_used(void) { displaced(256, D_START_USED); }
 static void l_disp_start_signed(void) { displaced(256, D_START_SIGNED); }
 
-/* FATs of the fewest sectors that hold an entry for each cluster and the
-   two before them, and of one sector fewer */
+/* FATs of the fewest sectors that hold an entry for each cluster and the two
+   before them, and of one sector fewer */
 static void fat_least(uint32_t short_by)
 {
     struct fat32 f = nested(1, 0, 0x0b, 1024);
@@ -837,8 +823,8 @@ static void fat_least(uint32_t short_by)
 static void l_fat_least(void) { fat_least(0); }
 static void l_fat_least_1(void) { fat_least(1); }
 
-/* sums and products past 2^32 sectors that, wrapped to 32 bits, would land
-   on a volume that is there: none is taken */
+/* Sums and products past 2^32 sectors that, wrapped to 32 bits, would land
+   on a volume that is there: none is taken. */
 #define WRAP (1ull << 32)
 
 /* the window's table: the volume 2^32 sectors past window block 1024 */
@@ -870,7 +856,7 @@ static void l_wrap_displaced(void)
     put_fat32(WIN(256), &f);
 }
 
-/* two FATs of 2^31 + 16 sectors: 32 sectors in 32 bits */
+/* two FATs of 2^31 + 16 sectors, 32 sectors in 32 bits */
 static void l_wrap_fat(void)
 {
     struct fat32 f = nested(1, 0, 0x0b, 1024);
@@ -881,7 +867,7 @@ static void l_wrap_fat(void)
 
 /* Apple's table: the firmware partition ending 2^32 blocks past the window,
    from before the data partition and after it; the data partition ending
-   past 2^32 blocks, and past 2^32 sectors in 4096-byte units */
+   past 2^32 blocks, and past 2^32 sectors in 4096-byte units. */
 static void l_wrap_fw(void)
 {
     nested(1, 0, 0x0b, 1024);
@@ -910,9 +896,9 @@ static void l_wrap_data_units(void)
     want.size = 0;
 }
 
-/* a disk past 2^32 sectors: the search sees its first 2^32 - 1. The data
+/* A disk past 2^32 sectors: the search sees its first 2^32 - 1. The data
    partition ends within them or at 2^32; the window's volume ends 8 sectors
-   before 2^32, or at it */
+   before 2^32, or at it. */
 #define BIG_TOTAL (WRAP + (1ull << 24))
 static void big(uint32_t data_end, uint32_t count)
 {
@@ -1154,8 +1140,6 @@ static const struct layout
 };
 #define NLAYOUTS ((int)(sizeof layouts / sizeof layouts[0]))
 
-/* ---- a run and its result --------------------------------------------- */
-
 struct result
 {
     int mounted, mult, phys_mult, onmounts, dc_out, dc_max;
@@ -1166,8 +1150,8 @@ struct result
     uint64_t trace;
 };
 
-/* disk_mount_all(), from disk.c's state at boot, or with reset false as the
-   mount before left it, as after USB */
+/* Runs disk_mount_all() from disk.c's state at boot, or with reset false as
+   the mount before left it, as after USB. */
 static void run_from(const struct mount_impl *m, struct result *r, bool reset)
 {
     memset(r, 0, sizeof *r);
@@ -1209,7 +1193,7 @@ static void run(const struct mount_impl *m, struct result *r)
     run_from(m, r, true);
 }
 
-/* the same but for the reads, or with them */
+/* Whether two results are the same but for the reads, or with them. */
 static bool same(const struct result *a, const struct result *b, bool reads_too)
 {
     if (a->mounted != b->mounted || a->mult != b->mult
@@ -1249,8 +1233,8 @@ static void describe(const struct result *r, char *out, size_t size)
 }
 
 #ifdef MOUNT_CLASSIC
-/* new's result where ref mounts nothing on the classic: the window's
-   volume as expected (start 0: nothing), the rest as ref's */
+/* Checks new's result where ref mounts nothing on the classic: the window's
+   volume as expected (start 0: nothing), the rest as ref's. */
 static const char *check_window(const struct result *ref,
                                 const struct result *new, uint64_t start,
                                 uint64_t size)
@@ -1283,7 +1267,7 @@ static const char *check_window(const struct result *ref,
 }
 #endif
 
-/* ref and new over the image; NULL when new is right */
+/* Compares ref and new over the image; NULL when new is right. */
 static const char *compare(const struct result *ref, const struct result *new,
                            uint64_t start, uint64_t size)
 {
@@ -1300,8 +1284,8 @@ static const char *compare(const struct result *ref, const struct result *new,
 }
 
 #ifdef MOUNT_CLASSIC
-/* new where ref mounts nothing on the classic, after random changes: one
-   volume, as the window's search takes it, or ref's state */
+/* Checks new where ref mounts nothing on the classic, after random changes:
+   one volume, as the window's search takes it, or ref's state. */
 static const char *check_random(const struct result *ref,
                                 const struct result *new)
 {
@@ -1330,8 +1314,6 @@ static const char *check_random(const struct result *ref,
     return NULL;
 }
 #endif
-
-/* ---- random changes --------------------------------------------------- */
 
 static uint64_t rng = 0x2545f4914f6cdd1dull;
 
@@ -1380,14 +1362,12 @@ static void mutate(void)
     }
 }
 
-/* ---- remounts --------------------------------------------------------- */
-
 /* disk_mount_all() again without a boot between, as after a USB session in
-   which the computer changed the disk: each step's image, sector 0's
-   signature cleared if lost, mounted by ref and by new as the step before
-   left them. Where sector 0 is signed, new must do what it does from boot,
-   read for read; where it isn't, new must leave no partition and the unit
-   1, where ref kept the step before's (counted, not a failure). */
+   which the computer changed the disk: each step's image, sector 0's signature
+   cleared if lost, is mounted by ref and by new as the step before left them.
+   Where sector 0 is signed, new must do what it does from boot, read for read;
+   where it isn't, new must leave no partition and the unit 1, where ref kept
+   the step before's (counted, not a failure). */
 struct step
 {
     const char *name;
@@ -1528,8 +1508,6 @@ static int all_remounts(bool verbose)
     return failed;
 }
 
-/* ---- the owner's blocks ----------------------------------------------- */
-
 static int owner_blocks(const char *path)
 {
     static const uint32_t numbers[4] = { 0, 49215, 49278, 50239 };
@@ -1584,8 +1562,6 @@ static int owner_blocks(const char *path)
     printf("%s\n", bad ? bad : "as expected: new mounts block 50239");
     return bad ? 1 : 0;
 }
-
-/* ---- main ------------------------------------------------------------- */
 
 int main(int argc, char **argv)
 {

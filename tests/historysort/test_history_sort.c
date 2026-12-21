@@ -48,7 +48,8 @@ static int cmp_rec(const void *a, const void *b)
     return x->seq < y->seq ? -1 : x->seq > y->seq;
 }
 
-/* scratch files left in the folder */
+/* Counts the folder's files whose names begin with "tmp-", as scratch files'
+   do. */
 static int scratch_left(void)
 {
     char p[512];
@@ -63,7 +64,7 @@ static int scratch_left(void)
     return n;
 }
 
-/* the host's descriptors open */
+/* Counts the host's open descriptors. */
 static int fds_open(void)
 {
     int n = 0;
@@ -79,9 +80,9 @@ static uint32_t next_rand(void)
     return rng >> 8;
 }
 
-/* n records of keys below range, sorted with cap bytes of buffer from
-   skew bytes past an aligned address, against qsort() of the same; a
-   buffer too small for a record fails the first */
+/* Sorts n records of keys below range with cap bytes of buffer from skew
+   bytes past an aligned address, against qsort() of the same; a buffer too
+   small for a record fails the first. */
 static void sort_case(const char *name, uint32_t n, uint32_t range,
                       size_t cap, size_t skew)
 {
@@ -132,7 +133,7 @@ static void sort_case(const char *name, uint32_t n, uint32_t range,
     free(in);
 }
 
-/* a build's stop, saying so from its nth asking on */
+/* A build's stop, saying so from its nth asking on. */
 static unsigned stop_asks, stop_at;
 static bool stop_after(void)
 {
@@ -188,7 +189,7 @@ int main(void)
     seq_case("seq spilled", 10000, 4096);
     seq_case("seq of a buffer exactly", 256, 4096);
 
-    /* 64 KB of records is 4096 of them, the sort's own beside them */
+    /* 64 KB of records is 4096 of them, the sort's own beside them. */
     const size_t k64 = 64 * 1024 + XS_SORT_META;
     sort_case("sort empty", 0, 100, k64, 0);
     sort_case("sort one", 1, 100, k64, 0);
@@ -199,14 +200,14 @@ int main(void)
     sort_case("sort two runs exactly", 8192, 1000, k64, 0);
     sort_case("sort many runs, one merge", 40000, 5000, k64, 0);
     sort_case("sort of a buffer not aligned", 40000, 5000, k64, 3);
-    /* runs past what one merge takes: merged through a second file */
+    /* Runs past what one merge takes are merged through a second file. */
     sort_case("sort merged twice", 300000, 1u << 30,
               2 * XS_READ_MIN + XS_SORT_META, 0);
     sort_case("sort past XS_RUNS_MAX runs", 200000, 50,
               16 * 1024 + XS_SORT_META, 0);
     sort_case("sort of a buffer too small", 10, 50, XS_SORT_META, 0);
 
-    /* a full disk: the spill fails, and says so */
+    /* A full disk: the spill fails, and says so. */
     check_case = "full disk";
     {
         stubs.full_for = "tmp-";
@@ -227,8 +228,8 @@ int main(void)
         CHECK(!xs_failed());
         CHECK_EQ(scratch_left(), 0);
     }
-    /* a stop as records are put: asked every XS_STOP_EVERY, it fails the
-       put it is asked at, and every call after */
+    /* A stop as records are put, asked every XS_STOP_EVERY, fails the put it
+       is asked at and every call after. */
     check_case = "stopped as records are put";
     {
         xs_begin(stop_after);
@@ -256,8 +257,8 @@ int main(void)
         CHECK(!xs_failed());
         CHECK_EQ(scratch_left(), 0);
     }
-    /* a stop in a merge of the runs, which the caller doesn't see record
-       by record: asked there too, the sort ends short and says so */
+    /* A stop in a merge of the runs, which the caller doesn't see record by
+       record, is asked there too: the sort ends short and says so. */
     check_case = "stopped in a merge";
     {
         const uint32_t n = 300000;
@@ -275,7 +276,7 @@ int main(void)
             ok = xs_sort_put(&s, &r);
         }
         CHECK(ok);
-        /* the merges' asks: the next one says stop */
+        /* The merges' asks: the next one says stop. */
         stop_at = stop_asks + 1;
         const unsigned put_asks = stop_asks;
         ok = xs_sort_end(&s);
@@ -317,8 +318,8 @@ int main(void)
         xs_clean();
         CHECK_EQ(scratch_left(), 0);
     }
-    /* more streams than descriptors: each spilled, written and read in
-       turns, through at most XS_FDS of them open at once */
+    /* More streams than descriptors: each is spilled, written and read in
+       turns, through at most XS_FDS of them open at once. */
     check_case = "more streams than descriptors";
     {
         enum { STREAMS = 3 * XS_FDS, EACH = 5000 };
@@ -363,7 +364,7 @@ int main(void)
         xs_clean();
         CHECK_EQ(scratch_left(), 0);
     }
-    /* a cut: files left behind are removed by the next build's clean */
+    /* A cut: files left behind are removed by the next build's clean. */
     check_case = "left by a cut";
     {
         uint8_t buf[4096];
@@ -378,8 +379,8 @@ int main(void)
         xs_clean();
         CHECK_EQ(scratch_left(), 0);
     }
-    /* a cut before this boot: files no stream of it opened, the last
-       number's too; another file of the folder kept */
+    /* A cut before this boot: files no stream of it opened, the last number's
+       too, are removed; another file of the folder is kept. */
     check_case = "left before the boot";
     {
         static const char *const names[] = { "tmp-00.dat", "tmp-07.dat",
@@ -396,7 +397,7 @@ int main(void)
         }
         CHECK_EQ(scratch_left(), 3);
         xs_clean();
-        /* tmp-64.dat isn't a scratch file's name */
+        /* tmp-64.dat isn't a scratch file's name. */
         CHECK_EQ(scratch_left(), 1);
         snprintf(p, sizeof(p), "%s/.rockbox/history/TMP-63.DAT", host_dir);
         CHECK(access(p, F_OK) != 0);

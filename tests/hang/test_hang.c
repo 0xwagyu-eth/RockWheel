@@ -17,12 +17,12 @@
  ****************************************************************************/
 
 /* firmware/hang.c, the hang catcher's detectors, tick by tick: its phases,
- * holds and their re-arming, the two looks in a row, the UI thread alone,
- * and the drive's grace. The scheduler, the drive, the record and
- * button_queue.c's record of the UI's thread are stubbed; the file is built
- * here as it is, with the catcher on. The UI
- * thread is the last of the CPU's to wait for a button (7 the main thread,
- * 9 a plugin's own); a long step marks itself alive. */
+ * holds and their re-arming, the two looks in a row, the UI thread alone, and
+ * the drive's grace. hang.c is built here as it is, with the catcher on; the
+ * scheduler, the drive, the record and button_queue.c's record of the UI's
+ * thread are stubbed. The UI thread is the last of the CPU's to wait for a
+ * button (7 the main thread, 9 a plugin's own); a long step marks itself
+ * alive. */
 
 #define HAVE_HANG_CATCHER
 #include <setjmp.h>
@@ -83,8 +83,8 @@ void panic_hang(unsigned int found, unsigned long ms, unsigned int ui)
     longjmp(fired_jmp, 1);
 }
 
-/* button_queue.c's record of the UI's thread, which button_get_w_tmo()
-   sets to the waiter before it calls hang_ui_wait(true) (button_wait()) */
+/* button_queue.c's record of the UI's thread, which button_get_w_tmo() sets
+   to the waiter before it calls hang_ui_wait(true) (button_wait()) */
 static unsigned int ui_now;
 
 unsigned int button_ui_thread(void)
@@ -102,7 +102,7 @@ static void button_wait(bool waiting)
     hang_ui_wait(waiting);
 }
 
-/* hang.c's state as at boot */
+/* Resets hang.c's state as at boot. */
 static void reset(void)
 {
     phase = PHASE_BOOT;
@@ -122,7 +122,7 @@ static void reset(void)
     fired_found = 0;
 }
 
-/* n ticks on: the tick at which it fired, or -1 */
+/* Runs n ticks on; returns the tick at which it fired, or -1. */
 static long run(long n)
 {
     for (long i = 0; i < n; i++)
@@ -135,7 +135,7 @@ static long run(long n)
     return -1;
 }
 
-/* the UI's thread waits for a button and comes back */
+/* The UI's thread waits for a button and comes back. */
 static void ui_waits(void)
 {
     button_wait(true);

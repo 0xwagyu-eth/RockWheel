@@ -1,15 +1,11 @@
-/* tests/fatsearch: fat.c's search for a free cluster, BASE's (ref, out of
-   git by make_ref.py) or the tree's (new), with the file system tools/fstest
-   builds around it, over FAT32 images of the geometry of a user's 256 GB
-   card: 15,633,056 clusters of 16 KB, a FAT of 122,134 sectors, about a
-   third of it taken, laid out as each case has it. A case mounts, counts
-   the free clusters again if it says so (as after a USB session), and
-   writes once: the FAT's sectors that write reads, the most of them read
-   between two of fat.c's yields, and the cluster it took. ref yields
-   nowhere in the search; on flash its reads didn't give the CPU up either
-   (test_atawait). new must yield every FAT_SEARCH_YIELD sectors at most and
-   read no more than the case allows; given ref's lines, it must take ref's
-   cluster where the case says the two take the same.
+/* fat.c's search for a free cluster, BASE's (ref, out of git by make_ref.py)
+   or the tree's (new), with the file system tools/fstest builds around it,
+   over FAT32 images of a 256 GB card's geometry: 15,633,056 clusters of
+   16 KB, a FAT of 122,134 sectors, about a third taken, laid out as each case
+   has it. A case mounts, counts the free clusters again if it says so (as
+   after a USB session) and writes once. ref yields nowhere in the search; new
+   must yield every FAT_SEARCH_YIELD sectors at most, read no more than the
+   case allows, and take ref's cluster where the case says, given ref's lines.
 
    test_fatsearch IMG [REF_LINES]   the images go to IMG, one at a time */
 #include <stdio.h>
@@ -50,8 +46,6 @@
 
 static const char *img_path;
 
-/** The cases **/
-
 struct span { unsigned long first, end; };
 
 struct scase
@@ -73,16 +67,16 @@ struct scase
 
 /* the first cluster after the root folder's */
 #define C3 3ul
-/* a third taken from there, the free space after it; or the FAT's last
-   third, from a sector's first entry */
+/* A third taken from there, the free space after it; or the FAT's last
+   third, from a sector's first entry. */
 #define HEAD  { { C3, C3 + THIRD }, { 0, 0 } }
 #define TAIL0 ((LAST + 1 - THIRD) / PER * PER)
 #define TAIL  { { TAIL0, LAST + 1 }, { 0, 0 } }
 
 static const struct scase cases[] = {
-    /* FSInfo's hint behind a third taken, as a host or the firmware may
-       leave it (what each leaves is assumed, not known): at a boot, no part
-       of the FAT counted */
+    /* FSInfo's hint behind a third taken, as a host or the firmware may leave
+       it (what each leaves is assumed, not known): at a boot, with no part of
+       the FAT counted */
     { "behind",          HEAD, 0, 0, C3,      false, 0, false, true,
       40000, 1000 },
     /* the same after the count of a USB session, its parts kept */
@@ -92,29 +86,29 @@ static const struct scase cases[] = {
        sectors' worth after the third and left the hint behind it */
     { "host-wrote",      HEAD, 0, 0, C3,      true,  C3 + THIRD + 1000 * PER,
       false, true, 40000, 400 },
-    /* no hint: BASE began at an arbitrary sector, new at cluster 2, as
+    /* no hint: ref begins at an arbitrary sector, new at cluster 2, as
        FAT32's specification says and the count would set it */
     { "no-hint-head",    HEAD, 0, 0, NO_HINT, false, 0, false, false,
       1, 1000 },
     { "no-hint-tail",    TAIL, 0, 0, NO_HINT, false, 0, false, false,
       30000, 1 },
-    /* a third taken to the FAT's end, the hint at its start: around */
+    /* a third taken to the FAT's end, the hint at its start: it goes round */
     { "wrap",            TAIL, 0, 0, TAIL0,   false, 0, false, true,
       40000, 1000 },
     /* a file's next cluster after a third taken */
     { "append",          { { C3 + 1, C3 + 1 + THIRD }, { 0, 0 } }, 0, 0, C3,
       false, 0, true, true, 40000, 1000 },
-    /* a free cluster in each 128 sectors of the third, one new passes
+    /* a free cluster in each 128 sectors of the third, which new passes
        over: it takes the first after the third */
     { "holes",           HEAD, 128, 100, C3,  false, 0, false, false,
       100, 1000 },
     /* one free cluster, halfway: new passes over it, then reads all */
     { "nearly-full",     { { C3, LAST / 2 + 37 }, { LAST / 2 + 38, LAST + 1 } },
       0, 0, C3, false, 0, false, true, 60000, 64000 },
-    /* none free: the whole FAT read, by new once more but a 64th */
+    /* none free: the whole FAT read, by new once more but for a 64th */
     { "full",            { { C3, LAST + 1 }, { 0, 0 } }, 0, 0, C3,
       false, 0, false, true, FATSZ - 1, FATSZ + FATSZ / 63 + 64 },
-    /* counted: new knows the parts are full and reads it once, as ref */
+    /* counted: new knows the parts are full and reads it once, as ref does */
     { "full-counted",    { { C3, LAST + 1 }, { 0, 0 } }, 0, 0, C3,
       true,  0, false, true, FATSZ - 1, FATSZ + 1 },
 };
@@ -144,8 +138,6 @@ static bool is_used(const struct scase *k, unsigned long c)
     }
     return false;
 }
-
-/** The image **/
 
 static void put16(uint8_t *p, unsigned int v)
 {
@@ -191,8 +183,8 @@ static void put_fsinfo(FILE *f, unsigned long free, unsigned long next)
     put_at(f, 1, s);
 }
 
-/* the FAT's sector nr as the case has it, in both copies if any is taken;
-   the clusters taken in it */
+/* Writes the FAT's sector nr as the case has it, in both copies if any of it
+   is taken; returns the clusters taken in it. */
 static unsigned long put_fat_sector(FILE *f, const struct scase *k,
                                     unsigned long nr)
 {
@@ -221,7 +213,7 @@ static unsigned long put_fat_sector(FILE *f, const struct scase *k,
     return taken;
 }
 
-/* the volume; its free clusters */
+/* Makes the volume; returns its free clusters. */
 static unsigned long make_image(const struct scase *k)
 {
     FILE *f = fopen(img_path, "wb");
@@ -270,15 +262,15 @@ static unsigned long make_image(const struct scase *k)
     put_at(f, TOTAL - 1, s);
     if (fclose(f))
         die(img_path);
-    /* all of it new, as if a host had written it: no count of the case
-       before stays (fat_disk_written()) */
+    /* All of it is new, as if a host had written it: no count of the case
+       before stays (fat_disk_written()). */
     fat_disk_written(0, (int)TOTAL);
     return free;
 }
 
-/* the host's write in a USB session: clusters from..end taken, and
-   FSInfo's counts, as the USB storage driver writes them while the volume
-   is unmounted (fat_disk_written(), from storage_write_sectors()) */
+/* The host's write in a USB session: clusters from..end taken, and FSInfo's
+   counts, as the USB storage driver writes them while the volume is unmounted
+   (fat_disk_written(), from storage_write_sectors()). */
 static void host_takes(const struct scase *k, unsigned long from,
                        unsigned long end, unsigned long free)
 {
@@ -317,8 +309,6 @@ static unsigned long fsinfo_next(void)
     fclose(f);
     return get32(s + 492);
 }
-
-/** The file system **/
 
 static void mount(void)
 {
@@ -375,7 +365,7 @@ static struct result first_write(const struct scase *k)
     host_count_reads(DATA_LBA);
     at_yield = most_between = 0;
     errno = 0;
-    /* the cluster is taken as the sector is written: at the close */
+    /* The cluster is taken as the sector is written, at the close. */
     bool ok = write(fd, text, sizeof text) == (ssize_t)sizeof text;
     ok = close(fd) == 0 && ok;
     const int e = errno;
@@ -389,7 +379,7 @@ static struct result first_write(const struct scase *k)
     return r;
 }
 
-/* ref's line of the case, from its output, without its "ref " */
+/* Reads ref's line of the case from its output, without its "ref ". */
 static bool ref_line(const char *path, const char *name, char *out, size_t n)
 {
     FILE *f = fopen(path, "r");
@@ -438,8 +428,8 @@ static int run(const struct scase *k, const char *ref_lines)
 #endif
     struct result r = first_write(k);
 #ifdef FATSEARCH_MARK
-    /* health.log's: the search's own reads of the FAT, not FSInfo's at the
-       close or the file's chain's as an append seeks its end */
+    /* health.log's count: the search's own reads of the FAT, not FSInfo's at
+       the close or the file's chain's as an append seeks its end */
     const struct fat_search_mark *m = fat_get_search_mark();
     const long marked = (long)m->reads;
     const bool marked_found = m->found;

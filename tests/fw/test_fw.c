@@ -18,35 +18,14 @@
  *
  ****************************************************************************/
 
-/* file_write.c on simfs.c's disk, with each of its file operations in turn
-   failing, or the power cut before it or inside it.
-
-   A disk as fat.c keeps it: a rename frees the old name before it writes
-   the new one, so a cut inside a rename leaves the file under neither; a
-   cut inside a write leaves part of it. A rename onto a name a file has
-   would leave that name twice after a cut there: the test counts every
-   one, cut or not, and there may be none.
-
-   Each case writes a file through fw_open()/fw_put()/fw_seek()/fw_close(),
-   whole_file_write() or whole_file_open()/whole_file_close(): with and
-   without a file before it, with leftovers of an earlier cut beside it,
-   with a buffer of each size and none, sizes from nothing to more than a
-   buffer, and the caller giving up. Run once without a failure, counting
-   its operations, then for each operation n:
-   - n fails, with EIO or a full disk (a write short, ENOSPC): fw_close() says
-     whether the new file has the name, and if it does, that's what's
-     there; if not, the file before is, or after fw_recover() the old or
-     the new; a full disk is library_write_failed()'s, but for an
-     FW_OPTIONAL file, whose failures are never told;
-   - the power goes before n, or inside it: after the boot's fw_recover(),
-     the name has the file before or the new one, whole, the new one only
-     once it was whole; an FW_KEEP file that was there is never lost, an
-     FW_CACHE or FW_OPTIONAL one may be, and is made again.
-   After the boot no leftover is beside an FW_KEEP file. What an earlier
-   cut left is put right at a boot before the write, as on the iPod; after
-   a failure, the next commit is made before any boot, over what that one
-   left, and must be whole with nothing beside it. TEST_FW_DEBUG=1 says what a
-   name held that was neither file. */
+/* file_write.c on simfs.c's disk, each of its file operations in turn failing
+   or the power cut before it or inside it. The disk behaves as fat.c's: a
+   rename frees the old name before writing the new one, so a cut inside it
+   leaves the file under neither; a cut inside a write leaves part of it.
+   Each case writes through fw_open()/fw_put()/fw_seek()/fw_close(),
+   whole_file_write() or whole_file_open()/whole_file_close(), with or without
+   a file and an earlier cut's leftovers, each buffer size, and the caller
+   giving up. TEST_FW_DEBUG=1 says what a name held that was neither file. */
 
 #include "config.h"
 #include <stdio.h>
@@ -109,7 +88,7 @@ static void fd_closed(int fd)
 }
 
 /* The operation's turn: true if it fails, with errno set; a cut before it
-   ends the run here */
+   ends the run here. */
 static bool op_fails(void)
 {
     disk.ops++;
@@ -206,7 +185,7 @@ int sim_rename(const char *old, const char *new)
     }
     if (cut_inside())
     {
-        /* fat.c frees the old name first: the file has neither */
+        /* fat.c frees the old name first, so the file has neither. */
         simfs_sim_remove(old);
         disk.cut = true;
         longjmp(power_cut, 1);
@@ -226,8 +205,6 @@ int sim_remove(const char *path)
     }
     return rc;
 }
-
-/* ---- the files ---- */
 
 #define DIR_PATH "/.rockbox"
 #define FILE_PATH DIR_PATH "/kept.dat"
@@ -258,7 +235,7 @@ static void host_put(const char *path, const void *data, size_t n)
     fclose(f);
 }
 
-/* the file's bytes, or -1 if there's none */
+/* Reads the file's bytes; -1 if there's none. */
 static long host_get(const char *path, unsigned char *buf, size_t size)
 {
     char p[MAX_PATH * 2];
@@ -283,7 +260,7 @@ static void host_remove(const char *path)
     unlink(simfs_path(path, p, sizeof(p)));
 }
 
-/* the folder's names, but the file's own and its leftovers */
+/* Counts the folder's names, but the file's own and its leftovers. */
 static int others_in_folder(void)
 {
     char p[MAX_PATH * 2];
@@ -304,8 +281,8 @@ static int leftovers(void)
            + host_exists(FILE_PATH ".old");
 }
 
-/* what's under the name: 0 none, 1 the file before, 2 the new one, -1
-   anything else */
+/* What's under the name: 0 none, 1 the file before, 2 the new one, -1
+   anything else. */
 static int under_name(size_t new_size)
 {
     static unsigned char buf[100000];
@@ -331,8 +308,6 @@ static int under_name(size_t new_size)
     return -1;
 }
 
-/* ---- a case ---- */
-
 enum how { FW_BUFFERED, FW_HEADER, WHOLE_WRITE, WHOLE_FD };
 static const char *const how_names[] = {
     "fw_put", "fw_put and fw_seek", "whole_file_write", "whole_file_open"
@@ -352,7 +327,7 @@ struct a_case {
 
 static char fw_buf[8192];
 
-/* the write itself; true if it said the new file has the name */
+/* The write itself; true if it said the new file has the name. */
 static bool write_file(const struct a_case *c)
 {
     switch (c->how)
@@ -473,7 +448,7 @@ static void set_up(const struct a_case *c)
     memset(&disk, 0, sizeof(disk));
 }
 
-/* the boot after a cut, or after a failure: as a reader finds it */
+/* The boot after a cut or a failure, as a reader finds it. */
 static void boot(void)
 {
     const enum fault was = disk.fault;
@@ -488,6 +463,21 @@ static void boot(void)
 static long cases, runs, cut_runs, fail_runs, raised_new_after_cut,
             kept_old_after_cut, lost_cache, next_commits;
 
+/* Runs case c with operation at hit by fault, or with none, counting its
+   operations into ops_out:
+   - it fails, with EIO or a full disk (a short write, ENOSPC): fw_close()
+     says whether the new file has the name, and if it does that's what's
+     there; if not, the file before is, or after fw_recover() the old or the
+     new. A full disk is library_write_failed()'s, but for an FW_OPTIONAL
+     file, whose failures are never told;
+   - the power goes before it or inside it: after the boot's fw_recover(),
+     the name has the file before or the new one, whole, the new one only
+     once it was whole. An FW_KEEP file that was there is never lost; an
+     FW_CACHE or FW_OPTIONAL one may be, and is made again.
+   After the boot no leftover is beside an FW_KEEP file. After a failure the
+   next commit, made before any boot over what this one left, must be whole
+   with nothing beside it. A rename onto a name a file has would leave it
+   twice after a cut there, so every one is counted, and there must be none. */
 static void run(const struct a_case *c, uint64_t seed, enum fault fault,
                 long at, long *ops_out)
 {
@@ -504,8 +494,8 @@ static void run(const struct a_case *c, uint64_t seed, enum fault fault,
     stubs.write_failed = 0;
     bool said = false;
     const bool kept = c->policy == FW_KEEP && c->how <= FW_HEADER;
-    /* what an earlier cut left is the boot's to put right, before the file
-       is written (file_write.h) */
+    /* What an earlier cut left is the boot's to put right, before the file is
+       written (file_write.h). */
     if (c->left)
         boot();
     if (!setjmp(power_cut))
@@ -518,7 +508,7 @@ static void run(const struct a_case *c, uint64_t seed, enum fault fault,
     const bool had = old_size != (size_t)-1;
     if (!kept)
         CHECK(!host_exists(FILE_PATH ".new") && !host_exists(FILE_PATH ".old"));
-    /* an FW_OPTIONAL file's failures never told, a full disk's neither */
+    /* An FW_OPTIONAL file's failures are never told, a full disk's neither. */
     if (c->policy == FW_OPTIONAL)
         CHECK_EQ(stubs.write_failed, 0);
     if (disk.cut)
@@ -537,8 +527,8 @@ static void run(const struct a_case *c, uint64_t seed, enum fault fault,
             if (!(c->how == WHOLE_FD && c->give_up))
                 CHECK_EQ(stubs.write_failed, 0);
         }
-        /* the next commit, before any boot, over what this one's failure
-           left: whole under the name, nothing beside it */
+        /* The next commit, before any boot, over what this one's failure
+           left: whole under the name, with nothing beside it. */
         else if (!said && kept && !c->give_up)
         {
             disk.fault = NONE;
@@ -558,7 +548,7 @@ static void run(const struct a_case *c, uint64_t seed, enum fault fault,
         CHECK_EQ(after, 2);
     if (c->give_up)
         CHECK(after != 2 || (new_size == 0 && had && old_size == 0));
-    /* the one before, or the new one: an FW_KEEP file is never lost */
+    /* The one before or the new one: an FW_KEEP file is never lost. */
     if (kept && had)
         CHECK(after != 0);
     if (disk.cut)
@@ -669,7 +659,7 @@ int main(int argc, char **argv)
                 continue;
             if (how == WHOLE_WRITE && give_up)
                 continue;
-            /* leftovers matter to FW_KEEP alone, and the sizes to fw_put() */
+            /* Leftovers matter to FW_KEEP alone, and the sizes to fw_put(). */
             if (left && (policy != FW_KEEP || how != FW_BUFFERED))
                 continue;
             if (left && (b % 2 || s % 3))
