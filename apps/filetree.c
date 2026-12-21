@@ -311,13 +311,11 @@ static int compare(const void* p1, const void* p2)
 /* The playlists' catalogue as Playlists' Sort By has it: Finder's smart
    playlists first, then the folders, then the other playlists, each group in
    its place either way; in each, by name from A to Z or exactly back. Names
-   starting with a mark first, by all of it, marks too, as Music's sidebar has
+   starting with a mark come first, by all of it, as Music's sidebar has
    "★ – dislike" to "★★★★★"; then those starting with a digit, as Finder has
-   them, and not last as in Music's lists: these are names people give, as
-   dates; then by the rules of Music's lists (sortkey.c), numbers by value,
-   The/A/An set aside, the alphabet the database was sorted with first
-   (sortkey_get_first()). A name without its extension, as shown, so that
-   "Mix" goes before "Mix 2" */
+   them rather than last as Music's lists do, as these are names people give,
+   as dates; then by Music's lists' rules (sortkey.c). A name is taken without
+   its extension, as shown, so that "Mix" goes before "Mix 2". */
 static int catalogue_group(const struct entry *e)
 {
     return (e->attr & ENTRY_SMART_PLAYLIST) ? 0 : (e->attr & ATTR_DIRECTORY) ? 1 : 2;

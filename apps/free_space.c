@@ -17,20 +17,13 @@
  ****************************************************************************/
 
 /* The volume's free space as the FAT has it. The file system takes FAT32's
-   count of free clusters from the FSInfo sector at the mount, and keeps it by
-   its own writes; a computer needn't keep that count right, it's a hint, and
-   after a sync About said 119 GB free of a card that had 60. So the FAT
-   itself is counted again after each USB session, and at the first boot of a
-   firmware, as one before it may have left FSInfo off; the count found is
-   written to FSInfo when the mount trusted it (fat.c's fat_recount_free(),
-   update_fsinfo32()). After a session only the
-   parts of the FAT the computer wrote are read again, and none if it wrote
-   none, once a count was made since the boot; the first after a boot reads
-   all of it (fat.c says when else). After USB it comes before
-   the library's check, so that what goes by the free space has it right from
-   then on: the room the import, Cover Flow's covers, the lists' covers and
-   Songs' files are checked for, whose lack is the Not Enough Space screen;
-   About; the theme's disk tags and its disk ring. */
+   free-cluster count from FSInfo at the mount, but a computer needn't keep it
+   right, so the FAT itself is counted again after each USB session (only the
+   parts the computer wrote, once a count was made since the boot) and at a
+   firmware's first boot, as an older one may have left FSInfo off. The count
+   goes to FSInfo when the mount trusted it (fat.c's fat_recount_free()).
+   After USB it comes before the library's check, so that Not Enough Space,
+   About and the theme's disk tags and ring go by the right count. */
 
 #include "config.h"
 #include <stdbool.h>

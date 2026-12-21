@@ -20,21 +20,18 @@
 
 #include <stdbool.h>
 
-/* The editor of the EQ's Custom, which the caller has made the EQ
-   (eq_set_custom()): its ten bands with their curve, and one band's settings.
-   Each change is heard at once and kept in the settings. sought: the caller
-   has just had the music decoded again (eq_take()), which the editor then
-   doesn't. GO_TO_ROOT for Menu held, MENU_ATTACHED_USB after USB, else 0 for
-   Menu, with the slide back begun */
+/* Edits Custom's bands, which the caller has made the EQ (eq_set_custom());
+   each change is heard at once and saved. sought: the caller has just had the
+   music decoded again (eq_take()), so the editor doesn't. Returns GO_TO_ROOT
+   for Menu held, MENU_ATTACHED_USB after USB, else 0 with the slide back
+   begun. */
 int eq_editor(bool sought);
 
-/* The EQ's makeup on the volume now, with the precut set in step with it, as
-   the EQ's settings are applied (eq_apply(), settings_apply()): what the
-   editor left waiting for the music queued then goes */
+/* Sets the EQ's makeup on the volume now, for a caller that sets the precut
+   with it, and drops the makeups the editor left waiting. */
 void eq_makeup_now(int tenth_db);
-/* Surround's, Crossfeed Delay's and Tape's makeup set directly
-   (dsp_makeup_apply()): the ones the editor left waiting are older and don't
-   go on the volume */
+/* The DSP effects' makeup was set directly (dsp_makeup_apply()): the makeups
+   the editor left waiting keep their EQ part and drop their older DSP part. */
 void eq_makeups_dsp_drop(void);
 
 #endif /* _EQ_EDITOR_H_ */

@@ -56,7 +56,7 @@ static void fw_unlock(void)
     mutex_unlock(&fw_mutex);
 }
 
-/* path with a suffix after it, false if that doesn't fit */
+/* Makes path with a suffix after it in buf; false if that doesn't fit. */
 static bool fw_name(char *buf, const char *path, const char *suffix)
 {
     const size_t len = strlen(path);
@@ -67,15 +67,15 @@ static bool fw_name(char *buf, const char *path, const char *suffix)
     return true;
 }
 
-/* path's three, under the lock */
+/* Makes path's three names, under the lock. */
 static bool fw_names(const char *path)
 {
     return fw_name(name_tmp, path, ".tmp") && fw_name(name_new, path, ".new")
            && fw_name(name_old, path, ".old");
 }
 
-/* No file has the name: renamed onto one, a file has it twice until the
-   one it replaces is gone, and a cut between leaves both (fat.c) */
+/* Removes any file of the name first: a file renamed onto one has it twice
+   until the one it replaces is gone, and a cut between leaves both (fat.c). */
 static bool name_free(const char *name)
 {
     return remove(name) == 0 || errno == ENOENT;
@@ -101,7 +101,8 @@ static inline __attribute__((always_inline)) bool keep_raise(const char *path)
     return true;
 }
 
-/* .tmp, written and closed: whole once it is .new */
+/* Renames .tmp, written and closed, to .new, which marks it whole, then
+   raises it. */
 static inline __attribute__((always_inline)) bool keep_place(const char *path)
 {
     if (!name_free(name_new) || rename(name_tmp, name_new) < 0)
@@ -115,7 +116,7 @@ static inline __attribute__((always_inline)) bool keep_place(const char *path)
     return false;
 }
 
-/* A write of a file failed: told, unless the file is FW_OPTIONAL */
+/* Tells a failed write of a file, unless the file is FW_OPTIONAL. */
 static void write_failed(bool quiet)
 {
     if (!quiet)
@@ -150,7 +151,7 @@ bool place(const char *path, bool keep, bool quiet, bool ok)
     return ok;
 }
 
-/* under the lock */
+/* Opens .tmp to write, under the lock. */
 static int open_tmp(const char *path, bool quiet)
 {
     if (!fw_name(name_tmp, path, ".tmp"))
@@ -383,7 +384,7 @@ void fw_recover_files(const char *dir, const char *const *files, int count,
     fw_unlock();
 }
 
-/* The FW_CACHE writer for a descriptor of the caller's (plugins have it) */
+/* The FW_CACHE writer for a descriptor of the caller's, which plugins have. */
 int whole_file_open(const char *path)
 {
     fw_lock();

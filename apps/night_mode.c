@@ -42,28 +42,28 @@
 #include "gui/lyrics.h"
 #include "gui/list.h"
 
-/* What the mode has changed, and so what it has the old value of */
+/* What the mode has changed, and so what it keeps the old value of */
 #define NIGHT_CHANGED_DARK   0x01
 #define NIGHT_CHANGED_WHEEL  0x02
 #define NIGHT_CHANGED_DIM    0x04
 #define NIGHT_CHANGED_LIMIT  0x08
 
-/* How often the clock is looked at */
 #define POLL_TIME (5 * HZ)
-/* Off for this long, what the mode was left at no longer says anything */
+/* Off this long, the iPod boots into the mode the schedule gives rather than
+   the one it was left in */
 #define LONG_OFF_MINUTES (12 * 60)
-/* And how closely that is kept */
+/* how far night_seen may lag behind the minute it is */
 #define SEEN_STEP_MINUTES 60
 
 static bool theme_changed;
-/* Loading the settings calls their callbacks as well: night_mode_boot() sorts it all
-   out afterwards */
+/* Loading the settings calls their callbacks too, which wait for
+   night_mode_boot() to sort it all out. */
 static bool settings_loaded;
-/* the theme's files loaded anew, or its colours changed, counted
+/* counts loads of the theme's files and changes of its colours
    (night_mode_theme_serial()) */
 static unsigned int theme_serial;
-/* a change of the theme held for a screen it can change on, whatever made
-   it (night_mode_hold_theme()) */
+/* holds any change of the theme for a screen it can change on
+   (night_mode_hold_theme()) */
 static bool theme_held;
 
 static void theme_set_names(bool dark)
@@ -71,25 +71,26 @@ static void theme_set_names(bool dark)
     ui_theme_to_settings(dark);
 }
 
-/* Music goes on: only the images change, and each has the size it had */
 void ui_theme_switch(void);
+/* Applies the theme with the music going on: only the images change, and
+   each keeps the size it had. */
 static void theme_apply(void)
 {
-    /* skins loaded since that aren't the theme's, as a file picked in the
-       browser: theirs may be other fonts and covers' sizes */
+    /* Skins loaded since that aren't the theme's, as a file picked in the
+       browser, may have other fonts and covers' sizes. */
     if (!ui_theme_in_settings())
     {
         ui_theme_switch();
         return;
     }
-    /* whatever the screen shows is drawn anew when it's done */
+    /* Whatever the screen shows is drawn anew when it's done. */
     splash(0, ID2P(LANG_THEME_APPLYING));
-    /* skins that need more memory than they had: the audio buffer gives way,
-       and the track starts again where it was, playing or paused */
     cover_palette_theme_changed();
     theme_set_names(global_settings.dark_theme);
     screens[SCREEN_MAIN].set_foreground(UI_SETTINGS_TEXT);
     screens[SCREEN_MAIN].set_background(UI_SETTINGS_GROUND);
+    /* For skins that need more memory than they had, the audio buffer gives
+       way, and the track starts again where it was, playing or paused. */
     skin_reload_while_playing();
     theme_changed = true;
     theme_serial++;
@@ -108,15 +109,15 @@ bool night_mode_theme_changed(void)
     return changed;
 }
 
-/* Puts what the mode asks for in the settings, and keeps what they were */
+/* Puts what the mode asks for in the settings, and keeps their old values. */
 static void night_settings_on(void)
 {
     struct user_settings *const s = &global_settings;
 
     s->night_changed = 0;
 #ifdef HAVE_LCD_COLOR
-    /* not on a greyscale screen, the iPod 4G's, whose looks don't change
-       with Dark Theme (UI_DARK_THEME): no theme applied anew for nothing */
+    /* Not on a greyscale screen, whose looks don't change with Dark Theme
+       (UI_DARK_THEME), so that no theme is applied anew for nothing. */
     if (s->night_dark && !s->dark_theme)
     {
         s->night_changed |= NIGHT_CHANGED_DARK;
@@ -147,14 +148,15 @@ static void night_settings_on(void)
         s->night_old_limit = s->volume_limit;
         s->night_old_limit_step = s->volume_limit_step;
         s->night_old_volume = global_status.volume;
-        /* the step kept is no longer its volume, if this one is lower: the
-           limit is at the night's step meanwhile (volume_limit_step()) */
+        /* With a lower night's volume, the step kept doesn't match the
+           limit, so volume_limit_step() gives the night's step meanwhile. */
         s->volume_limit = MIN(s->volume_limit, s->night_volume);
     }
 }
 
-/* Puts back what it has changed. The volume goes back too, if the mode brought it down,
-   but for at the end of the schedule while music plays: someone may be asleep to it. */
+/* Puts back what it has changed. The volume goes back up too if the mode
+   brought it down, except at the schedule's end while music plays: someone
+   may be asleep to it. */
 static void night_settings_off(bool by_schedule)
 {
     struct user_settings *const s = &global_settings;
@@ -185,13 +187,12 @@ static void night_settings_off(bool by_schedule)
 }
 
 #ifdef HAVE_LCD_TINT
-/* Night Shift's green and blue, /256, from 10 to 100 %, red as it is. The
-   percent runs evenly in mired from 6500 K at 0 % to 2500 K at 100 %: a
+/* Night Shift's green and blue gains, /256, from 10 to 100 %, red unchanged.
+   The percent runs evenly in mired from 6500 K at 0 % to 2500 K at 100 %: a
    blackbody's colour there (CIE 1964 10-degree observer, sRGB, gamma 2.2)
-   over 6500 K's. A blackbody's values looked red rather than orange on the
-   iPod Video's panel, so each is set again by the rule chosen there by eye
-   at about 3000 K: green to the power 0.73, blue to 1.07, of its share. One
-   table for every iPod */
+   over 6500 K's. Those looked red rather than orange on the iPod Video's
+   panel, so each share is raised to a power chosen there by eye at about
+   3000 K: 0.73 for green, 1.07 for blue. One table serves every iPod. */
 static const unsigned char night_shift_gains[NIGHT_SHIFT_MAX / NIGHT_SHIFT_STEP][2] =
 {
     { 247, 227 }, /*  10 %, 5600 K */
@@ -206,9 +207,10 @@ static const unsigned char night_shift_gains[NIGHT_SHIFT_MAX / NIGHT_SHIFT_STEP]
     { 185,  68 }, /* 100 %, 2500 K */
 };
 
-/* The screen at this strength in percent, at once if now: the framebuffer's
-   picture sent again, as the display took the last one at the old tint.
-   Otherwise from the next update on, which goes out whole (lcd_set_tint()) */
+/* Tints the screen at this strength in percent. With now, the framebuffer's
+   picture is sent again, as the display took the last one at the old tint;
+   otherwise the next update, which goes out whole, takes it
+   (lcd_set_tint()). */
 static void night_shift_set(int percent, bool now)
 {
     const unsigned int old = lcd_tint;
@@ -221,15 +223,14 @@ static void night_shift_set(int percent, bool now)
         lcd_update();
 }
 
-/* The strength in effect: Night Mode's own while the mode is on and it isn't
-   Off, Settings > Display's otherwise */
+/* Returns the strength in effect: Night Mode's own while the mode is on and
+   it isn't Off, Settings > Display's otherwise. */
 static int night_shift_in_effect(int night_percent, int display_percent)
 {
     return global_settings.night_mode && night_percent != NIGHT_SHIFT_OFF
            ? night_percent : display_percent;
 }
 
-/* as the settings say */
 static void night_shift_apply(bool now)
 {
     night_shift_set(night_shift_in_effect(global_settings.night_night_shift,
@@ -239,15 +240,15 @@ static void night_shift_apply(bool now)
 #define night_shift_apply(now) do { } while (0)
 #endif
 
-/* Whether the theme on the screen is the dark one, while a change of it the
-   schedule made waits for a screen it can change on (theme_can_change_here):
-   -1 for none waiting */
+/* Whether the theme on the screen is the dark one while a change of it waits
+   for a screen it can change on (theme_can_change_here()), -1 for none
+   waiting. */
 static int theme_shown_dark = -1;
 
 static void apply_theme(void)
 {
-    /* held: the theme on the screen the one before the change, unless one
-       already waits, which says so */
+    /* Held, the screen keeps the theme from before the change, unless one
+       already waits, which says so. */
     if (theme_held)
     {
         if (theme_shown_dark < 0)
@@ -268,14 +269,15 @@ unsigned int night_mode_theme_serial(void)
     return theme_serial;
 }
 
-/* What they now say, on the screen and in the sound: the theme at once only
-   if theme_now, the rest at once always */
+/* Applies what the settings now say, on the screen and in the sound: the
+   theme at once only if theme_now, the rest at once always. */
 static void night_apply_settings(bool old_dark, int old_volume, bool theme_now)
 {
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
     backlight_set_brightness(global_settings.brightness);
 #endif
-    /* only if the sound changes: it brings up the volume on Now Playing */
+    /* Only if the sound changes: setvol() brings up the volume on Now
+       Playing. */
     if (global_status.volume != old_volume
         || global_status.volume > global_settings.volume_limit)
         setvol();
@@ -288,15 +290,15 @@ static void night_apply_settings(bool old_dark, int old_volume, bool theme_now)
             theme_shown_dark = old_dark;
     }
 #else
-    /* no theme applied anew on a greyscale screen (dark_theme_changed()),
-       as the night ends with NIGHT_CHANGED_DARK too, which a colour iPod's
-       config.cfg may have; nothing held for night_mode_poll() either, and
-       no night shift to take theme_now */
+    /* No theme is applied anew on a greyscale screen (dark_theme_changed()),
+       though the night ends with NIGHT_CHANGED_DARK too, which a colour
+       iPod's config.cfg may have. Nothing is held for night_mode_poll(), and
+       there is no Night Shift to take theme_now. */
     (void)old_dark;
     (void)theme_now;
 #endif
-    /* everywhere, a plugin's screen too, from its next update on; at once
-       where the theme would change */
+    /* Everywhere, a plugin's screen too, from its next update on; at once
+       where the theme would change. */
     night_shift_apply(theme_now);
     settings_save();
 }
@@ -325,7 +327,7 @@ static bool in_schedule(const struct tm *tm)
     return now >= start || now < end;
 }
 
-/* The minute it is, from some time ago */
+/* Returns the minutes since the epoch (mktime()). */
 static int minutes_now(const struct tm *tm)
 {
     struct tm copy = *tm;
@@ -337,13 +339,15 @@ void night_mode_boot(void)
 {
     struct user_settings *const s = &global_settings;
 
-    /* one saved in dB of its own is the step of the volume bar nearest it */
+    /* A volume saved in dB of its own becomes the volume bar's step nearest
+       it. */
     s->night_volume = volume_step_nearest(s->night_volume);
     if (s->night_volume == 0)
         s->night_volume = volume_steps[1];
 
 #if CONFIG_RTC
-    /* over midnight or not, and whether it has gone by while it was off */
+    /* Over midnight or not, and if a change of the schedule went by while
+       the iPod was off. */
     struct tm *tm = get_time();
     if (s->night_schedule && valid_time(tm))
     {
@@ -356,26 +360,27 @@ void night_mode_boot(void)
         s->night_seen = now;
     }
 #endif
-    /* the settings are applied after this, so only they are changed */
+    /* The settings are applied after this, so only they are changed. */
     if (s->night_mode && !s->night_changed)
         night_settings_on();
     else if (!s->night_mode && s->night_changed)
         night_settings_off(true);
     ui_theme_set_colour(s->theme_colour, s->tinted_background);
     ui_theme_set_accent(s->classic_colour);
-    /* a reset or a loaded file may have changed the theme without
-       ui_theme_switch(): an album's cover was read at the old one's size */
+    /* A reset or a loaded file may have changed the theme without
+       ui_theme_switch(), and an album's cover was read at the old one's
+       size. */
     album_header_forget_cover();
     theme_set_names(s->dark_theme);
-    /* drawn whole after this, at boot or with the settings */
+    /* The screen is drawn whole after this, at boot or with the settings. */
     night_shift_apply(false);
     settings_loaded = true;
 }
 
-/* Only on the screens that draw again on ACTION_REDRAW, and at their top level: the
-   skins are read into the plugin buffer, which a plugin, the playlist viewer, a list
-   of bookmarks and a list being written all use, and the UI's stack is small. A change
-   of schedule can wait for them to be left. */
+/* Only screens that draw again on ACTION_REDRAW, at their top level: the
+   skins are read into the plugin buffer, which a plugin, the playlist viewer,
+   a list of bookmarks and a list being written all use, and the UI's stack is
+   small. A change of schedule can wait for them to be left. */
 static bool theme_can_change_here(int context)
 {
     const enum current_activity activity = get_current_activity();
@@ -394,9 +399,9 @@ static bool theme_can_change_here(int context)
     }
 }
 
-/* The schedule goes by on every screen: in a plugin, Cover Flow's say, all the
-   night went by without the volume limit or the dimming. Only the theme waits
-   for a screen it can change on. */
+/* The schedule goes by on every screen; otherwise a night spent in a plugin,
+   say Cover Flow, would go by without the volume limit or the dimming. Only
+   the theme waits for a screen it can change on. */
 bool night_mode_theme_can_change(int context)
 {
     return !theme_held && theme_can_change_here(context & ~ALLOW_SOFTLOCK);
@@ -404,12 +409,12 @@ bool night_mode_theme_can_change(int context)
 
 bool night_mode_poll(int context)
 {
-    /* a change held, the schedule's or one made over a screen that couldn't
-       take it (the Control Center's), on the first screen that can */
+    /* A change held, the schedule's or one made over a screen that couldn't
+       take it (the Control Center's), is made on the first screen that can. */
     const bool theme_here = night_mode_theme_can_change(context);
     if (theme_here && theme_shown_dark >= 0)
     {
-        /* changed and changed back meanwhile, it isn't read again */
+        /* Changed and changed back meanwhile, it isn't read again. */
         const bool changed = global_settings.dark_theme != theme_shown_dark;
         theme_shown_dark = -1;
         if (changed)
@@ -429,7 +434,8 @@ bool night_mode_poll(int context)
     if (!valid_time(tm))
         return false;
     const bool in = in_schedule(tm);
-    /* not at every minute: it's a setting, and would make every save write the file */
+    /* Not every minute: night_seen is a setting, and each change would make
+       the next save write the file. */
     const int now = minutes_now(tm);
     if (now - global_settings.night_seen >= SEEN_STEP_MINUTES
         || now < global_settings.night_seen)
@@ -467,22 +473,22 @@ void dark_theme_changed(bool dark)
 #endif
 }
 
-/* Another theme, or skins that aren't the table's: other fonts, skins and
-   sizes of covers, their memory taken with the music stopped, which then
-   goes on from where it was, playing or paused */
+/* For another theme, or skins that aren't the table's, with other fonts,
+   skins and covers' sizes: their memory is taken with the music stopped,
+   which then goes on from where it was, playing or paused. */
 void ui_theme_switch(void)
 {
     splash(0, ID2P(LANG_THEME_APPLYING));
     audio_reload_begin();
     cover_palette_theme_changed();
-    /* the old theme's go before the new one's come, for their places */
+    /* The old theme's fonts go before the new one's come, for their places. */
     list_unload_fonts();
-    /* an album's cover was read at the old theme's size */
+    /* An album's cover was read at the old theme's size. */
     album_header_forget_cover();
     theme_set_names(global_settings.dark_theme);
     screens[SCREEN_MAIN].set_foreground(UI_SETTINGS_TEXT);
     screens[SCREEN_MAIN].set_background(UI_SETTINGS_GROUND);
-    /* the list's font and the covers' buffers, then the skins and their fonts */
+    /* The list's font and the covers' buffers, then the skins and theirs. */
     settings_apply(true);
     settings_apply_skins();
     lyrics_forget();
@@ -498,8 +504,8 @@ void ui_theme_changed(int theme)
     if (settings_loaded)
         ui_theme_switch();
 #else
-    /* Classic only on a greyscale screen (settings_load_config()), chosen
-       from a Quick Screen or a shortcut too */
+    /* Classic only on a greyscale screen (settings_load_config()), even if
+       another is chosen from a Quick Screen or a shortcut. */
     global_settings.ui_theme = UI_THEME_CLASSIC;
 #endif
 }
@@ -508,7 +514,7 @@ void theme_colour_changed(int colour)
 {
     if (!settings_loaded)
         return;
-    /* Now Playing's text in a cover's colour was made for the old ground */
+    /* Now Playing's text in a cover's colour was made for the old ground. */
     cover_palette_theme_changed();
     ui_theme_set_colour(colour, global_settings.tinted_background);
 }
@@ -542,15 +548,17 @@ void night_mode_changed(bool on)
         night_set(on, false, true);
 }
 
-/* What it does has changed while it's on: from what there was before it, again. A change
-   made meanwhile to what it had already changed lasts until then, and no longer. */
+/* What the mode does has changed: while it's on, it is applied again from
+   the values before it, so a change made meanwhile to what it had changed
+   lasts only until then. */
 void night_settings_chosen(void)
 {
     if (global_settings.night_mode)
         night_set(true, false, true);
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
     else
-        backlight_set_brightness(global_settings.brightness); /* as it was tried out */
+        /* the brightness from before Night Mode's was tried out */
+        backlight_set_brightness(global_settings.brightness);
 #endif
 }
 
@@ -572,9 +580,9 @@ void night_brightness_changed(int value)
 }
 
 #ifdef HAVE_LCD_TINT
-/* Display's, from its list, as the cursor passes each value: seen at once
-   and put back by Menu, except while Night Mode's own strength is in effect,
-   which the screen keeps rather than flash */
+/* Settings > Display's Night Shift, as the cursor passes each value: seen at
+   once and put back by Menu, except while Night Mode's own strength is in
+   effect, which the screen keeps rather than flash. */
 void night_shift_changed(int value)
 {
     if (settings_loaded)
@@ -582,9 +590,9 @@ void night_shift_changed(int value)
                                               value), true);
 }
 
-/* Night Mode's, from its list as well: seen at once while the mode is on,
-   Off as Display's strength; while it's off, the screen stays as it is, as
-   with Dim Screen. Tried out with the mode off, it would flash on and off */
+/* Night Mode's Night Shift, from its list as well: seen at once while the
+   mode is on, Off as Display's strength. While the mode is off the screen
+   stays as it is, as with Dim Screen, rather than flash on and off. */
 void night_night_shift_changed(int value)
 {
     if (settings_loaded)
@@ -593,7 +601,8 @@ void night_night_shift_changed(int value)
 }
 #endif
 
-/* Turned on, or its times changed, it goes by the time it is now */
+/* Turned on, or with its times changed, the schedule goes by the time it is
+   now. */
 void night_schedule_changed(bool on)
 {
 #if CONFIG_RTC
@@ -642,7 +651,7 @@ int night_mode_choice(void)
 }
 
 /* Automatic goes by the time it is now. On and Off stop the schedule, which
-   would otherwise turn the mode the other way at its next hour */
+   would otherwise turn the mode the other way at its next hour. */
 void night_mode_choose(int choice)
 {
     if (choice == night_mode_choice())

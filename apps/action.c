@@ -336,15 +336,12 @@ static void action_handle_backlight(bool backlight, bool ignore_next)
 */
 static bool waiting;
 
-/* A new press that isn't a chord on the buttons held before: they went up
-   with no release reaching here, as a Play held into the sleep, whose
-   release button_tick() skips, after its hold had changed the screen (from
-   a menu or a browser it opens Now Playing, in a list it goes back). It is
-   the next press, that button again or another, not their rest, which the
-   context change below would eat with the release that never comes.
-   button_tick() posts a new press only as a button comes down, with all
-   that are down: while those stay down, it has them and one or more. That
-   chord, a repeat or a release is their rest, eaten as ever */
+/* True for a new press that isn't a chord on the buttons held before, which
+   went up with no release reaching here, as a Play held into the sleep, whose
+   release button_tick() skips. The context change below must not eat it as
+   the rest of the old press. button_tick() posts a press only as a button
+   comes down, with all that are down, so a chord on the held buttons, a
+   repeat or a release is still the old press. */
 static inline bool let_go_unseen(int last_button, int button)
 {
     const int held = last_button & ~(BUTTON_REL | BUTTON_REPEAT);
@@ -562,9 +559,8 @@ static inline void button_flip_horizontally(int context, int *button)
 #endif
 
 #ifndef SIMULATOR
-    /* not an iPod's: round, its clockwise goes down a list whatever the
-       language, as on a stock one; flipped, it went up in Arabic and Hebrew
-       and still raised the volume */
+    /* An iPod's wheel is not flipped: it is round, and clockwise goes down a
+       list in every language, as on a stock iPod. */
 #if defined(HAVE_SCROLLWHEEL) && !defined(IPOD_ARCH)
     newbutton &= ~(BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD);
     if (has_flag(*button, BUTTON_SCROLL_BACK))
@@ -1154,17 +1150,15 @@ static inline int do_backlight(action_last_t *last, action_cur_t *cur, int actio
 *                   TIMEOUT_BLOCK   to wait for a button press
 *                   Any number >0   to wait that many ticks for a press
 */
-/* only asked whether Menu is down, as while a list loads */
+/* Set while only asked whether Menu is down, as while a list loads. */
 static bool asking_abort;
 
-/* Return to Now Playing: the screen gone dark while music plays, at once or
-   once it has been dark 10 or 30 s, takes the menus and the lists there, once
-   each time it goes dark, so that what's done in the dark is the music's (Wake
-   Screen). Only the screens that go to Now Playing on ACTION_TREE_WPS; not a
-   plugin, a setting's values, nor a keyboard. */
-static bool dark_returned;      /* this time it went dark */
-static unsigned int dark_count; /* the time it went dark that was gone by */
+static bool dark_returned;      /* returned since it last went dark */
+static unsigned int dark_count; /* backlight_off_since()'s count last seen */
 
+/* Return to Now Playing (return_to_wps): true once each time the screen has
+   been dark for the setting's delay while music plays, in the menus and the
+   browsers, which go to Now Playing on ACTION_TREE_WPS. */
 static bool dark_return_due(int context)
 {
 #ifdef HAVE_BACKLIGHT
@@ -1172,8 +1166,8 @@ static bool dark_return_due(int context)
         [RETURN_WPS_AT_OFF] = 0, [RETURN_WPS_OFF_10] = 10 * HZ,
         [RETURN_WPS_OFF_30] = 30 * HZ,
     };
-    /* by the time it went off, as noted by the backlight itself: one lit and
-       gone dark again between two calls here is another */
+    /* Timed from when the backlight went off, by its own note; lit and dark
+       again between two calls here is another time. */
     unsigned int count;
     const long since = backlight_off_since(&count);
     if (is_backlight_on(false))
@@ -1190,9 +1184,9 @@ static bool dark_return_due(int context)
            != AUDIO_STATUS_PLAY
         || wake_screen_is_typing())
         return false;
-    /* only where ACTION_TREE_WPS goes to Now Playing: the menus in their
-       context, the browsers in theirs, not the plain lists of Settings (About,
-       the EQ's) nor the playlist viewer, where a song being moved was let go */
+    /* Only where ACTION_TREE_WPS goes to Now Playing: the menus and the
+       browsers, not Settings' plain lists (About, the EQ's) nor the playlist
+       viewer, where a song being moved would be let go. */
     context &= ~ALLOW_SOFTLOCK;
 #ifdef HAVE_CONTROL_CENTER
     /* nor in the Control Center, whose menus are over another screen */
@@ -1277,8 +1271,8 @@ static bool sim_splash_poll(void)
 }
 #endif
 
-/* a screen whose wheel is the volume's, as Volume Limit's
-   (action_volume_screen()) */
+/* Set for a screen whose wheel is the volume's, as Volume Limit's
+   (action_volume_screen()). */
 static bool volume_screen = false;
 
 void action_volume_screen(bool on)
@@ -1286,11 +1280,10 @@ void action_volume_screen(bool on)
     volume_screen = on;
 }
 
-/* A remote's volume buttons set the volume on any screen whose map has no
-   use for them: Now Playing's, the radio's and the quick screen's have. Two
-   of the hundred steps a press or a repeat, as in Now Playing. On a lit
-   screen whose wheel is the volume's, its own, as ACTION_SETTINGS_INC and
-   _DEC */
+/* A remote's volume buttons set the volume, two of its hundred steps a press
+   or a repeat as in Now Playing, on any screen whose map has no use for them.
+   On a lit screen whose wheel is the volume's, they are its own
+   ACTION_SETTINGS_INC and _DEC. */
 static inline void remote_volume(action_cur_t *cur)
 {
 #if defined(BUTTON_RC_VOL_UP) && defined(BUTTON_RC_VOL_DOWN)
@@ -1298,9 +1291,8 @@ static inline void remote_volume(action_cur_t *cur)
     if (cur->action != ACTION_UNKNOWN
         || (button != BUTTON_RC_VOL_UP && button != BUTTON_RC_VOL_DOWN))
         return;
-    /* the screen's while it's lit: dark, as a remote is used without
-       looking, the volume, as elsewhere (a limit heard then would close as
-       the screen is dark, the press lost) */
+    /* The screen's only while lit: a remote is used without looking, and a
+       limit's screen would close as the screen is dark, the press lost. */
     if (volume_screen && is_backlight_on(false))
     {
         const bool repeat = cur->button & BUTTON_REPEAT;
@@ -1317,11 +1309,10 @@ static inline void remote_volume(action_cur_t *cur)
 }
 
 #ifdef HAVE_CONTROL_CENTER
-/* Whether the core's map of a context, or one it goes on to, has a press of
-   this for an action (not for ACTION_NONE, which says it does nothing
-   there), whatever the button before. Not a plugin's map, which may give
-   another list on each call (pluginlib's): that is asked once a press, by
-   action_code_lookup() */
+/* Whether the core's map of a context, or one it goes on to, maps a press of
+   button to an action other than ACTION_NONE, whatever the button before.
+   Not for a plugin's map, which may give another list on each call
+   (pluginlib's): that is asked once a press, by action_code_lookup(). */
 static bool press_taken(int context, int button)
 {
     context &= ~ALLOW_SOFTLOCK;
@@ -1349,22 +1340,13 @@ static bool is_action(int action)
     return action != ACTION_UNKNOWN && action != ACTION_NONE;
 }
 
-/* Select and Menu pressed together: the Control Center, as the press of the
-   second, once it was looked up as ever. Not in a game, whose buttons are
-   all its own, nor where the screen takes the two together (pluginlib's
-   plugins quit with them), nor where Select's press or Menu's acts at once,
-   as the keyboard's, a yes/no's and the clock's: the first would have acted
-   before the second came. Its press's own lookup tells, the button before;
-   the core's maps, read at each chord, tell for both. Nor within a long
-   operation, as it looks for Menu between its steps: a list that loads
-   (action_userabort(), action_userabort_busy()), a copy's or Cover Flow's
-   progress (get_action_busy()), and the library's steps, the boot's, Updating
-   Library's and the free space's count (root_menu_playlist_ready()), whose
-   loops pass system events on. Its screen isn't there to come back to, and
-   page 2 would change settings under it. Nor while a slide is to come, nor
-   on the Brightness slider, nor in the Control Center itself. Elsewhere
-   Select and Menu act as they are let go, and the press of either alone
-   goes on as ever, at once */
+/* Select and Menu together open the Control Center, as the second's press,
+   when neither the chord nor either one's press maps to an action there: the
+   first would have acted before the second came (the keyboard, a yes/no, the
+   clock). Not in a game, nor within a long operation that looks for Menu
+   between its steps (asking_abort, root_menu_playlist_ready()), whose screen
+   isn't there to come back to and whose settings page 2 would change; nor
+   during a slide, on the Brightness slider or in the Control Center itself. */
 static bool control_center_chord(const action_last_t *last, const action_cur_t *cur)
 {
     if (cur->button != (BUTTON_SELECT | BUTTON_MENU) || is_action(cur->action)
@@ -1383,9 +1365,9 @@ static bool control_center_chord(const action_last_t *last, const action_cur_t *
         && !press_taken(cur->context, BUTTON_MENU);
 }
 
-/* The Control Center, from the chord (held, its buttons); gone, every
-   button up: as if none had been pressed. Its lists read their keys with
-   get_action() inside it: the chord's press not one still held for them */
+/* Runs the Control Center from the chord (held, its buttons) and leaves every
+   button up, as if none had been pressed. Its lists read their keys with
+   get_action() inside it, so the chord's press mustn't look held to them. */
 static int control_center(action_last_t *last, action_cur_t *cur, int held)
 {
     last->button = BUTTON_NONE | BUTTON_REL;
@@ -1405,13 +1387,13 @@ static int control_center(action_last_t *last, action_cur_t *cur, int held)
 
 static int get_action_worker(action_last_t *last, action_cur_t *cur)
 {
-    /* a USB session's screen that ran inside the Control Center: its
-       SYS_USB_CONNECTED read by the screen under it by now */
+    /* By now the screen under the Control Center has read the
+       SYS_USB_CONNECTED of a USB session that ran inside it. */
     usb_session_inside_done();
     send_event(GUI_EVENT_ACTIONUPDATE, NULL);
-    /* the screen is drawn, the theme's part too: from the last to it. Not when
-       a list that loads asks whether to stop, which may show a splash: the
-       screen isn't there yet */
+    /* The screen and the theme are drawn, so the slide from the last runs.
+       Not while a list that loads asks whether to stop: its screen isn't
+       there yet. */
     if (!asking_abort)
         transition_run();
 
@@ -1424,11 +1406,9 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
 
     wake_screen_context(cur->context);
 #ifdef HAVE_WHEEL_ACCELERATION
-    /* the wheel's steps half as far where they're the volume's, a step of its
-       hundred each: Now Playing's, the radio's on the station's text, and a
-       screen that asks for them with action_volume_screen(), as Volume
-       Limit's; elsewhere as ever, in the screens opened from Now Playing too,
-       as each takes its actions */
+    /* Wheel steps are half as far, one of the volume's hundred each, where
+       the wheel is the volume: Now Playing, the radio on its station's text,
+       and screens that ask with action_volume_screen(); never in a plugin. */
     const int fine_context = cur->context & ~ALLOW_SOFTLOCK;
     button_wheel_fine(((fine_context == CONTEXT_WPS && wps_wheel_is_volume())
 #if CONFIG_TUNER
@@ -1441,19 +1421,15 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
     if (dark_return_due(cur->context))
         return no_click(ACTION_TREE_WPS);
 
-    /* the work after USB, its event lost before a screen read it: posted
-       again, for this screen to read as it would have. Not within a long
-       operation's look for Menu (action_userabort(),
-       action_userabort_busy()), which would run the work in the middle of
-       it, as a playlist's songs being added */
+    /* The work after USB, its event lost before a screen read it, is posted
+       again (usb_after_poll()); not within a long operation's look for Menu,
+       which would run the work in the middle of it. */
     if (!asking_abort)
     {
         usb_after_poll();
         /* The list to resume, owed since the boot (playlist_preload_later()),
-           read as the main menu waits for its keys, once drawn: not within a
-           long operation's look for Menu, a plugin, a slide, nor the boot's
-           steps; nor with a key in the last quarter second, the next one
-           likely; given up as one comes */
+           is read as the drawn main menu waits for keys; not in a plugin, a
+           slide or the boot's steps, nor within a quarter second of a key. */
         if (get_current_activity() == ACTIVITY_MAINMENU
             && (cur->context & ~ALLOW_SOFTLOCK) == CONTEXT_MAINMENU
             && !plugin_is_running() && !transition_active()
@@ -1470,7 +1446,7 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
     }
 
     update_screen_has_lock(last, cur);
-    /* a key on any screen brings its name back in the title (Time in Title) */
+    /* A key on any screen brings its name back to the title (Time in Title). */
     title_time_key(cur->button);
 
     if (get_action_touchscreen(last, cur))
@@ -1628,23 +1604,17 @@ bool action_userabort_busy(void)
 {
     if (event_waits_for_operation(button_queue_next()))
     {
-        /* The operation stopped as by Menu, the events left queued for the
-           screen after it to answer at once:
-           - with a power-off or a reboot queued, behind the unread event
-             too: its forced cut comes 20 s on whatever is left undone
-             (sys_shutdown_common()), as Updating Library's search stops for
-             one (tagtree.c boot_screen_go_on());
-           - with the queue half full: the releases and the wake-ups still go
-             in behind the unread event, and a full queue would drop that
-             event first (queue_make_room()), a USB connection's leaving the
-             handover waiting for good. */
+        /* Stop as by Menu, leaving the events for the screen after it, when a
+           power-off or reboot is queued, as its forced cut comes 20 s on
+           whatever is undone (sys_shutdown_common()), or when the queue is
+           half full: a full queue drops the unread event first
+           (queue_make_room()), and a USB connection's would leave its
+           handover waiting for good. */
         if (button_queue_holds(SYS_POWEROFF) || button_queue_holds(SYS_REBOOT)
             || button_queue_count() >= QUEUE_LENGTH / 2)
             return true;
-        /* the look, for the hang catcher, as the read it stands for
-           (button_get_w_tmo()): the operation looks as it goes on, until the
-           screen after it reads the queue; one stuck stops looking, and is
-           caught as it was when it read */
+        /* The look counts as a read for the hang catcher (button_get_w_tmo());
+           an operation that sticks stops looking, so it is still caught. */
         hang_ui_alive();
         return false;
     }
@@ -1653,10 +1623,9 @@ bool action_userabort_busy(void)
     asking_abort = false;
     if (action == ACTION_STD_CANCEL)
         return true;
-    /* A waiting event read anyway: one posted between the look and this
-       read, into a queue the look found empty, or one behind a key that a
-       full queue dropped meanwhile. Put back, behind the rest, for the
-       screen after the operation */
+    /* A waiting event read anyway, posted after the look found the queue
+       empty or behind a key a full queue dropped, goes back behind the rest
+       for the screen after the operation. */
     if (event_waits_for_operation(action))
         button_queue_post(action, button_get_data());
     else
@@ -1802,8 +1771,8 @@ int get_action_statuscode(int *button)
         *button = action_last.button;
     }
 
-    /* any of the remote's buttons: on the iPod BUTTON_REMOTE is a mask of
-       several, which has_flag() would need all of */
+    /* Any of the remote's buttons: on the iPod BUTTON_REMOTE is a mask of
+       several, and has_flag() would need all of them. */
     if (action_last.button & BUTTON_REMOTE)
     {
         ret |= ACTION_REMOTE;

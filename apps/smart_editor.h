@@ -26,15 +26,16 @@
    Limit with its value at the right, Selected By under a limit, Show in
    Smart Mixes, switched in place, and Done; over them a bar with the songs
    they choose now and their length. Each other row opens a list of its
-   values: On and Off for any of several, "Any …"
-   first; a check mark for one. Through the plugin buffer while it's open. */
+   values: On and Off for any of several, "Any …" first; a check mark for
+   one. It works through the plugin buffer while it's open. */
 
 /* New Smart Playlist, from its row in Unsynced or a folder of it, dir: the
    editor, then a name with the letter ring, one made of the conditions to
    start from, and the file written with its songs. 1 if made, its path into
    made; 0 if given up; -1 for USB */
 int smart_editor_new(const char *dir, char *made, size_t size);
-/* Edit Conditions of one of them: 1 if written again, 0 if not, -1 for USB */
+/* Edit Conditions of one of them: 1 if written again, 0 if not, -1 for
+   USB. */
 int smart_editor_edit(const char *file);
 
 #endif /* _SMART_EDITOR_H_ */

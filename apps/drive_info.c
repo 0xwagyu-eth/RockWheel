@@ -16,16 +16,15 @@
  *
  ****************************************************************************/
 
-/* What the drive says of itself, in DRIVE_INFO_FILE. For an adapter for SD cards
- * that is flash without saying so, how soon it read after power-on
- * (firmware/drivers/ata.c): kept, it is flash from the boot on, rather than from
- * the first time its power was taken in each. And the words of its IDENTIFY,
- * without those that would tell the very drive, and where the volume and its
- * clusters begin: what someone whose iPod is slow can send. The file is written
- * at boot only for a drive it isn't of, and at USB, at power off and as the iPod
- * falls asleep only if the time is new, never while music plays. A drive is
- * told from another by its make, firmware and size, not by all its words:
- * IDENTIFY read again after a wake isn't as it was at boot. */
+/* What the drive says of itself, in DRIVE_INFO_FILE, for someone whose iPod
+ * is slow to send. For an SD card's adapter that is flash without saying so,
+ * how soon it read after power-on (firmware/drivers/ata.c): kept, it is flash
+ * from the boot on, not from the first time its power is taken in each. Also
+ * its IDENTIFY words but those that would tell the very drive, and where the
+ * volume and its clusters begin. Written at boot only for another drive, and
+ * at USB, power off and sleep only if the time is new, never while music
+ * plays. A drive is told by its make, firmware and size, as IDENTIFY read
+ * again after a wake isn't as it was at boot. */
 
 #include "config.h"
 #include <stdbool.h>
@@ -47,8 +46,8 @@
 static uint32_t written_key; /* of the drive the file is of, 0 for none */
 static int written_ms = -1;  /* the power-on time in it */
 
-/* firmware, model and size: another drive of the make and size has it too, and
-   is the same flash */
+/* A key of the firmware, model and size: another drive of the make and size
+   has it too, and is the same flash. */
 static uint32_t drive_key(const unsigned short *id)
 {
     uint32_t crc = crc_32(&id[23], 24 * sizeof(*id), 0xffffffff);

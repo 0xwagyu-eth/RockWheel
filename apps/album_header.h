@@ -25,107 +25,104 @@
 #include "gui/list.h"
 
 /* The header over an album's songs, as iOS's: its cover, its name in a line
-   or two, its album artist, its year and how many songs, in the first rows of
-   the list, which scroll away with it. For the list loaded last, if
-   tagtree_album() says it's an album's, shown in this list: the rows it
-   takes, 0 for none. Its texts from the database in memory, never the disk.
-   Its cover asked of a thread of its own, which reads it meanwhile, and
-   waited for a moment only if that costs no spin-up: from the playback's
-   buffer as the album plays, or with the disk on. The rows below it, the
-   songs' and their groups', tell its texts whether they have a scrollbar
-   beside them. */
+   or two, its album artist, its year and how many songs, in the list's first
+   rows, which scroll away with it. Shown if tagtree_album() says the list
+   loaded last is an album's; returns the rows it takes, 0 for none. Its texts
+   come from the database in memory, never the disk; its cover from a thread
+   of its own, waited for a moment only if that costs no spin-up. rows_after,
+   the songs' and their groups', tells its texts if a scrollbar is beside. */
 int album_header_open(struct tree_context *c, struct gui_synclist *list,
                       int rows_after);
-/* The same over a playlist's songs: its name and "24 songs · 1 h 32 min",
+/* The same over a playlist's songs: its name and "24 songs · 1 h 32 min"
    beside a collage of the covers of its first albums with one, in their
-   order (library_playlists.c chose them as its index was written, at
-   Updating Library or as its songs changed): of the albums of these songs,
-   -1 past them, the note for none; seconds 0 leaves the length out. Nothing
-   worked out as it opens: the counts are its index's, and the covers are
-   read as an album's. The rows it takes in this list, 0 for none, as with
-   no songs */
+   order, as library_playlists.c chose them for its index; collage has their
+   songs, -1 past them, the note for none. Seconds 0 leaves the length out.
+   Nothing is worked out as it opens. Returns the rows it takes in this list,
+   0 for none, as with no songs. */
 #define ALBUM_HEADER_COLLAGE 4
 int album_header_open_playlist(struct gui_synclist *list, const char *name,
                                int songs, unsigned long seconds,
                                const int32_t *collage, int rows_after);
-/* gui_synclist's block: the header with its top at y of the list's viewport */
+/* gui_synclist's block: draws the header with its top at y of the list's
+   viewport. */
 void album_header_draw(struct screen *display, int y, void *data);
 /* An album's copyright under its songs, as iOS's Music has it, from Updating
    Library's files (album_copyright.h), read by the cover's reader as the
-   album opens: the rows it takes at the list's end, as wrapped now for the
-   list, 0 for none or none yet (album_header_cover_came() says it came);
-   and gui_synclist's foot, with its top at y of the list's viewport */
+   album opens: returns the rows it takes at the list's end, as wrapped now,
+   0 for none or none yet (album_header_cover_came() says it came). */
 int album_header_foot_rows(struct gui_synclist *list);
+/* gui_synclist's foot: draws it with its top at y of the list's viewport. */
 void album_header_draw_foot(struct screen *display, int y, void *data);
-/* Its cover is still being read, the note in its place meanwhile; and it
-   came, read or found to be none, to be drawn again: true once */
+/* Whether the header's cover is still being read, the note in its place
+   meanwhile. */
 bool album_header_cover_reading(void);
+/* True once as the cover or the copyright came, read or found to be none,
+   to be drawn again. */
 bool album_header_cover_came(void);
-/* the covers made again, or Finder's after an import: the one kept may be
-   another's now */
+/* Forgets the cover kept, which may be another's after the covers are made
+   again, or Finder's after an import. */
 void album_header_forget_cover(void);
-/* the cover's read ended, if one is on, and its thread with it: as a plugin
+/* Ends the cover's read, if one is on, and its thread with it, as a plugin
    starts, which may want every thread slot there is; the covers of lists'
-   rows asked for (list_covers.h) left unread */
+   rows asked for (list_covers.h) are left unread. */
 void album_header_reader_wait(void);
 /* The same as a plugin starts (plugin.c), the thread then kept from a car's
-   cover until release, as the plugin has ended: not to take a slot it wants
-   (Cover Flow's two, with a voice file, are the last). Held, a car's cover
-   is made without the reader (usbstack/iap2/artwork.c). */
+   cover until release, as the plugin has ended, so as not to take a slot it
+   wants (Cover Flow's two, with a voice file, are the last). Held, a car's
+   cover is made without the reader (usbstack/iap2/artwork.c). */
 void album_header_reader_hold(void);
 void album_header_reader_release(void);
 bool album_header_reader_held(void);
-/* The reader's thread reads the covers of lists' rows too: started, if it
-   isn't on, false if it couldn't be. And where an album's cover is, by one
-   of its songs' number in the database, for a read on that thread: 1 found,
-   0 none, -1 not known, as with the database busy */
 struct itunesdb_art;
+/* Starts the reader's thread, which reads the covers of lists' rows too, if
+   it isn't on; false if it couldn't be. */
 bool album_header_reader_start(void);
-/* the same for the menus' cover, the thread that moves it left on: its
-   caller has seen a slot free for each */
+/* The same for the menus' cover, leaving on the thread that moves it: its
+   caller has seen a slot free for each. */
 bool album_header_reader_start_beside(void);
+/* On the reader's thread: where an album's cover is, by one of its songs'
+   number in the database; 1 found, 0 none, -1 not known, as with the
+   database busy. */
 int album_header_find_art(int32_t song, struct itunesdb_art *art);
-/* whether the header would show a cover for the album of this song, as
-   found above, by the covers' indexes in memory, no picture read: 1, 0 none,
-   -1 not known. On any thread, the lookup's buffers held by a lock; it may
-   wait as the lookup above does */
+/* Whether the header would show a cover for the album of this song, as
+   album_header_find_art() finds, by the covers' indexes in memory, no picture
+   read: 1, 0 none, -1 not known. On any thread, the lookup's buffers held by
+   a lock; it may wait as album_header_find_art() does. */
 int album_header_song_cover(int32_t song);
-/* The song whose cover is the album's, of the table of years
-   (album_years.h), as its header, its row and Cover Flow show it: of a
-   name's merged compilations, one album, the first of them's. The album's first
-   song in the database, which the rows and Cover Flow always went by, unless
-   Updating Library found that it has no cover and another of its first 8
-   songs in its own order, by disc and track, has one: that one then, from
-   the table it kept (below). -1 for none. From memory, nothing looked
-   through: on any thread */
+/* Returns the song whose cover is the album's, of the table of years
+   (album_years.h), as its header, its row and Cover Flow show it; for a
+   name's merged compilations, one album, the first of them's. It is the
+   album's first song in the database, unless Updating Library found that it
+   has no cover and another of its first 8 songs, by disc and track, has one:
+   then that one, from the table it kept (below). -1 for none. From memory,
+   nothing looked through: on any thread. */
 int32_t album_header_cover_song(int no);
-/* Those songs found at Updating Library, as the rows' covers are made
-   (list_covers_make()), for albums whose first song has no cover: the
-   albums' numbers in nos[], n of them, each the first of a name's
-   compilations if it's one of them, in the order of their numbers; their
-   songs into songs[], the first song for one without a cover. In a pass over
-   the database for as many albums as room, of size bytes, holds at 68 bytes
-   each, which lets the other threads run; go_on(done) between every 16
-   albums' lookups, false to stop, and then false here */
+/* Finds those songs at Updating Library, as the rows' covers are made
+   (list_covers_make()), for albums whose first song has no cover: nos[] has
+   n albums' numbers, each the first of a name's compilations if it's one, in
+   their order; songs[] gets their songs, the first for one without a cover.
+   Each pass over the database, which lets the other threads run, takes as
+   many albums as room's size bytes hold at 68 bytes each; go_on(done) is
+   asked between every 16 albums' lookups, false to stop, then false here. */
 bool album_header_cover_songs(const int *nos, int n, int32_t *songs,
                               void *room, size_t size,
                               bool (*go_on)(int done));
-/* The table of those whose song isn't the first's: written as they're found,
-   of the database of commitid; whether the file is of the database and the
-   table of years as they are now, for the rows' covers to be made again if
-   it isn't; and taken into memory with the rows' covers' index
-   (list_covers_load()), never while music plays */
+/* Writes the table of those whose song isn't the first's, once they're found,
+   for the database of commitid. */
 bool album_header_cover_table_write(const int *nos, const int32_t *songs,
                                     int n, int commitid);
+/* Whether the file is of the database and the table of years as they are
+   now; if not, the rows' covers are made again. */
 bool album_header_cover_table_current(void);
+/* Takes the table into memory with the rows' covers' index
+   (list_covers_load()), never while music plays. */
 void album_header_cover_table_load(void);
-/* For a song with no cover of its own nor one of its album by its names
-   (itunesdb_find_track_art()): its album's, that cover's, into art; false
-   for none. From memory, the song by its entry or its file; kept for the
-   song asked last, so that Now Playing's redraws don't look it up again.
-   Now Playing's, the car's and the menus' cover of the song playing go by
-   it */
 struct mp3entry;
+/* For a song with no cover of its own nor one of its album by its names
+   (itunesdb_find_track_art()): gets its album's cover into art, false for
+   none. From memory, the song by its entry or its file; kept for the song
+   asked last, so that Now Playing's redraws don't look it up again. Now
+   Playing's, the car's and the menus' cover of the song playing use it. */
 bool album_header_album_art(const struct mp3entry *id3, const char *path,
                             struct itunesdb_art *art);
 

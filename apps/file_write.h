@@ -76,18 +76,19 @@ struct fw {
    4 KB. False if it can't be opened, and fw_close() then fails. */
 bool fw_open(struct fw *w, const char *path, enum fw_policy policy,
              void *buf, size_t size);
-/* False once any write failed: the file isn't to take the name */
+/* Returns false once any write failed: the file isn't to take the name. */
 bool fw_put(struct fw *w, const void *data, size_t len);
-/* What buf holds, to the file */
+/* Writes what buf holds to the file. */
 bool fw_flush(struct fw *w);
-/* Writes go on from offset, as a header written again over its place */
+/* Writes go on from offset, as for a header written again over its place. */
 bool fw_seek(struct fw *w, off_t offset);
 /* Closes it and, with ok and every write gone well, puts it in place by
    its policy; else removes it, the file before kept. True if it's in place.
    Either way the file under the name is whole. */
 bool fw_close(struct fw *w, bool ok);
-/* fw_close() in two: closed, true if every write and the close went well;
-   then put in place, as once something else is noted first */
+/* fw_close() in two, for a caller that notes something else between:
+   fw_end() closes it, true if every write and the close went well, and
+   fw_place() then puts it in place. */
 bool fw_end(struct fw *w);
 bool fw_place(const char *path, enum fw_policy policy, bool ok);
 
@@ -95,8 +96,8 @@ bool fw_place(const char *path, enum fw_policy policy, bool ok);
    or written. A "<path>.tmp" is removed, never known whole; a "<path>.new"
    takes the name; without one, a "<path>.old" does if the name has none. */
 void fw_recover(const char *path);
-/* What a cut can leave of an FW_KEEP file in a folder: its name with
-   ".tmp", ".new" or ".old" after it, file the name without that */
+/* Whether name is what a cut can leave of an FW_KEEP file in a folder, its
+   name with ".tmp", ".new" or ".old" after it; file gets the name without. */
 bool fw_leftover(const char *name, char *file, size_t size);
 /* At boot, fw_recover() of each of files, at most 32, all in dir, that a
    cut left something of: one reading of the folder for all. whole_new, if
@@ -105,7 +106,7 @@ bool fw_leftover(const char *name, char *file, size_t size);
 void fw_recover_files(const char *dir, const char *const *files, int count,
                       bool (*whole_new)(const char *new));
 
-/* A full disk anywhere in the writes is library_write_failed()'s (misc.c),
-   which Updating Library tells; not an FW_OPTIONAL file's */
+/* A full disk anywhere in the writes, but an FW_OPTIONAL file's, goes to
+   library_write_failed() (misc.c), which Updating Library tells. */
 
 #endif /* _FILE_WRITE_H_ */

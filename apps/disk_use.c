@@ -16,45 +16,13 @@
  *
  ****************************************************************************/
 
-/* What About's capacity bar divides the used space by.
-   - Audio: the files the database's scan would take by their names, with
-     its exclusions: none of the Mac's own names (is_macos_name(): the "._"
-     files beside songs, .Trashes, .Spotlight-V100...) nor in /.rockbox,
-     though other names with a dot first are music as any; none in
-     Windows's Recycle Bin, in iPod_Control but Finder's Music, or in a
-     folder a database.ignore leaves out, as the scan looks for it: not in
-     Finder's folders below /iPod_Control/Music, which take what it and the
-     folders above it say; and none of the names Rockbox plays that are as
-     often a video or a disk image (.wmv, .asf, .rm, .rmvb, .iso). Videos
-     Rockbox doesn't play, as .m4v and .mov, aren't Audio either.
-     An .mp4 in Finder's folder is taken for a video, as Finder copies the
-     AAC music it makes as .m4a, .m4b or .m4p, and an .mp4 it copies as it
-     was is more often a film than a song; elsewhere it is music put there
-     for Rockbox to play. iTunesDB's media type would tell them apart for
-     certain, but only after the next sync's import had kept the videos'
-     paths for the walk to look each up in, which an import of today
-     doesn't: the rule may take an .mp4 of sound alone in Finder's folder
-     for Other.
-   - Photos: every file in /Photos, where Finder syncs the photos, their
-     database and thumbnails.
-   The rest of the used space is Other, and the free space is the file
-   system's own count (free_space.c). Sizes are the files' lengths, so their
-   clusters' slack is Other; a file of 2 GB or more reads as 0, as dir.c
-   gives it, and is Other too.
-
-   A computer adds and removes such files, so the walk that adds them up is
-   made after each USB session and kept in a file of its own, which USB
-   removes as it connects: a session the iPod didn't see end, as one in
-   Apple's disk mode by way of RockWheel, leaves no file, and the next boot
-   counts again. A change made without RockWheel, as a sync in Apple's disk
-   mode entered with the buttons, is seen at the next boot by iTunesDB's
-   and the Photo Database's sizes and times, kept with the count, and by
-   the boot's check of the library, which finds songs added or removed
-   (root_menu.c). A change that neither of those sees, as an audio file
-   replaced by another of the same name in a card reader, leaves the count
-   as it was until the next USB session: it is only what About shows. The
-   iPod itself removes only episodes (tagcache_delete_track()), whose sizes
-   are taken off. */
+/* What About's capacity bar divides the used space by. Audio is the files
+   the database's scan would take by their names, with its exclusions
+   (walk(), audio_name()); Photos is every file in /Photos, where Finder syncs
+   the photos, their database and thumbnails. The rest of the used space is
+   Other, and the free space is the file system's own count (free_space.c).
+   Sizes are the files' lengths, so their clusters' slack is Other; a file of
+   2 GB or more reads as 0, as dir.c gives it, and is Other too. */
 
 #include "config.h"
 #include <stdbool.h>
@@ -74,12 +42,20 @@
 #endif
 #include "disk_use.h"
 
+/* USE_FILE keeps the count. USB removes it as it connects, so a session the
+   iPod didn't see end, as one in Apple's disk mode by way of RockWheel,
+   leaves none and the next boot counts again. A change made without
+   RockWheel, as a sync in disk mode entered with the buttons, shows at boot
+   by the stamps kept with the count and by the library's check (root_menu.c);
+   one neither sees, as a song replaced in a card reader, lasts until the next
+   USB session. The iPod itself removes only episodes
+   (tagcache_delete_track()), whose sizes are taken off. */
 #define USE_FILE    ROCKBOX_DIR "/disk_use.dat"
 #define USE_MAGIC   0x32535544  /* "DUS2" */
 #define PHOTOS_DIR  "Photos"    /* at the volume's root */
 #define PHOTO_DB    "Photo Database"
-/* folders in folders from the root: deeper ones are Other, as are those
-   whose path is too long. With the root, one more is open at once */
+/* Folders in folders below the root: deeper ones are Other, as are those
+   whose path is too long. With the root's, one more is open at once. */
 #define MAX_DEPTH   8
 
 struct use_file
@@ -88,7 +64,7 @@ struct use_file
     uint32_t unused;
     uint64_t audio;
     uint64_t photos;
-    /* as they were at the count: another at boot, and it's made again */
+    /* as they were at the count: others at boot have it made again */
     uint32_t stamp[4];  /* iTunesDB's size and time, the Photo Database's */
 };
 
@@ -168,7 +144,7 @@ static void look(void)
         owed = true;
 }
 
-/* the count kept for a boot after this one, or none if it can't be */
+/* Keeps the count for a later boot, or none if it can't be written whole. */
 static void keep(void)
 {
     struct use_file f = { USE_MAGIC, 0, audio, photos, { 0, 0, 0, 0 } };
@@ -210,8 +186,8 @@ bool disk_use_due(void)
     return owed;
 }
 
-/* the other threads a moment, and the caller's say, every twentieth of a
-   second */
+/* Lets the other threads run a moment, and asks the caller's go_on, every
+   twentieth of a second. */
 static void now_and_then(void)
 {
     if (!TIME_AFTER(current_tick, next_look))
@@ -237,7 +213,12 @@ static bool windows_bin(const char *name)
     return !strcasecmp(name, "$RECYCLE.BIN") || !strcmp(name, "RECYCLED");
 }
 
-/* an audio file's name, in Finder's folder or not */
+/* Whether the name is an audio file's, in Finder's folder or not: one Rockbox
+   plays, but for those as often a video or a disk image. An .mp4 in Finder's
+   folder is taken for a video, as Finder copies its AAC music as .m4a, .m4b
+   or .m4p; elsewhere it is music put there for Rockbox to play. iTunesDB's
+   media type would tell for certain, but an import doesn't keep the videos'
+   paths, so an .mp4 of sound alone in Finder's folder counts as Other. */
 static bool audio_name(const char *name, bool finder)
 {
     static const char *const not_audio[] = { "wmv", "asf", "rm", "rmvb", "iso" };
@@ -252,7 +233,7 @@ static bool audio_name(const char *name, bool finder)
     return !finder || strcasecmp(ext, "mp4");
 }
 
-/* the place of a folder, by its name and that of the one it's in */
+/* Returns a folder's place, by its name and that of the one it's in. */
 static enum place place_of(enum place outer, int depth, const char *name)
 {
     if (depth == 0 && !strcasecmp(name, PHOTOS_DIR))
@@ -264,7 +245,7 @@ static enum place place_of(enum place outer, int depth, const char *name)
     return outer;
 }
 
-/* whether the folder at path has a file of that name */
+/* Whether the folder at path has a file of that name. */
 static bool has_file(size_t len, const char *name)
 {
     if (len + 1 + strlen(name) >= sizeof(path))
@@ -276,8 +257,10 @@ static bool has_file(size_t len, const char *name)
     return found;
 }
 
-/* the folder at path, depth folders down from the root, its files counted
-   as audio if counted is */
+/* Walks the folder at path, depth folders down from the root, its files
+   counted as audio if counted is. Names with a dot first other than the
+   Mac's own (passed_over()) are music as any; in iPod_Control only Finder's
+   Music has audio. */
 static void walk(int depth, enum place place, bool counted)
 {
     DIR *dir = opendir(path);
@@ -306,7 +289,7 @@ static void walk(int depth, enum place place, bool counted)
         const char *name = entry->d_name;
         const struct dirinfo info = dir_get_info(dir, entry);
         now_and_then();
-        /* as the database's scan, and another volume's mount point */
+        /* as the database's scan does, and another volume's mount point */
         if (passed_over(depth, name)
             || (info.attribute & (ATTR_VOLUME | ATTR_VOLUME_ID | ATTR_LINK)))
             continue;
@@ -363,7 +346,7 @@ bool disk_use_count(bool (*go_on)(void))
     walk(0, ANYWHERE, true);
     cpu_boost(false);
     if (stopped)
-        return false; /* owed still: from the start the next time */
+        return false; /* owed still, from the start the next time */
 
     owed = false;
     audio = walk_audio;
@@ -379,9 +362,9 @@ bool disk_use_count(bool (*go_on)(void))
     return true;
 }
 
-/* Whether the walk counts the file at path as audio, by its path: as the
-   walk goes, but for database.ignore, which leaves no episode in the
-   database to be deleted */
+/* Whether the walk counts the file at path as audio, by its path as the walk
+   goes, but for database.ignore, which leaves no episode in the database to
+   be deleted. */
 static bool counted_as_audio(const char *path)
 {
     const char *p = path;

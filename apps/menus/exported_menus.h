@@ -27,8 +27,8 @@
 #include "powermgmt.h"   /* HAVE_BATTERY_LEVEL_HOLD */
 
 /* Battery Capacity in Settings > Battery, where the iPod goes by it: the
-   level shown, which moves and holds full by it (powermgmt.c), on the
-   iPod 4G too, which has no sleep */
+   level shown moves and holds full by it (powermgmt.c), so the row is there
+   with HAVE_BATTERY_LEVEL_HOLD even without HAVE_IDLE_SLEEP. */
 #if BATTERY_CAPACITY_INC > 0 \
     && (defined(HAVE_IDLE_SLEEP) || defined(HAVE_BATTERY_LEVEL_HOLD))
 #define HAVE_BATTERY_CAPACITY_ROW

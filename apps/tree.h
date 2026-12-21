@@ -127,48 +127,51 @@ struct entry* tree_get_entries(struct tree_context *t);
 struct entry* tree_get_entry_at(struct tree_context *t, int index);
 
 void tree_mem_init(void) INIT_ATTR;
-/* The lists' room: its bytes; and made for rows and names_size, as the
-   library's rooms are planned again (tagcache_rooms_plan()), no list kept,
-   or as much as there is memory for. False in a browser, nothing changed */
+/* Returns the bytes of the lists' room. */
 size_t tree_room_bytes(void);
+/* Makes the room for rows and names_size, or as much as there is memory for,
+   as the library's rooms are planned again (tagcache_rooms_plan()), no list
+   kept. False in a browser, nothing changed. */
 bool tree_room_resize(int rows, int names_size);
 void tree_init(void) INIT_ATTR;
 char* get_current_file(char* buffer, size_t buffer_len);
 void set_dirfilter(int l_dirfilter);
 void set_current_file(const char *path);
-/* the cursor on this file or folder of the folder viewed, as the list is
-   loaded again after it was made or renamed */
+/* Puts the cursor on this file or folder of the folder viewed as the list is
+   loaded again after it was made or renamed. */
 void tree_select_after_reload(const char *path);
 /* Sort By in the menu a held Select opens on a row of a list with an order
    to choose, Music's or Playlists': the setting of the list's order while
-   that menu is open, NULL otherwise; its value's name; and one chosen, the
-   list loaded again in it with the row selected kept */
+   that menu is open, NULL otherwise. */
 int *tree_sort_setting(void);
+/* Returns the name of its value. */
 const char *tree_sort_value(void);
+/* Loads the list again in the order chosen, with the row selected kept. */
 void tree_sort_chosen(int value);
 /* Playlists' callback_show_item: at the catalogue's top the playlists and
-   folders synced from the computer, and in Unsynced those that aren't */
+   folders synced from the computer, and in Unsynced those that aren't. */
 bool tree_catalog_show_item(char *name, int attr, struct tree_context *c);
 /* New Playlist, New Folder and New Smart Playlist in the menu of a held
-   Select, at any place of Playlists: whether the list open is one; once
-   they've shown, the hint of where they are no more; and one chosen, made
-   where it goes, the list to be loaded again: 1 made, 0 not, also as USB
-   leaves the browser, -1 for the main menu, by Menu held in the browser or
-   USB as the name or the conditions are asked */
+   Select, at any place of Playlists. */
 enum { CATALOG_NEW_PLAYLIST, CATALOG_NEW_SMART, CATALOG_NEW_FOLDER };
+/* Whether the list open is a place of Playlists. */
 bool tree_catalog_makes(void);
+/* Once the rows have shown, the hint of where they are shows no more. */
 void tree_catalog_new_shown(void);
+/* Makes the one chosen where it goes, the list to be loaded again: 1 made,
+   0 not, also as USB leaves the browser; -1 for the main menu, by Menu held
+   in the browser or USB as the name or the conditions are asked. */
 int tree_catalog_new(int kind);
-/* the playlist the catalogue, as Playlists shows it, gave back last was
-   picked by Play, to be played at once rather than shown */
+/* Whether the playlist the catalogue, as Playlists shows it, gave back last
+   was picked by Play, to be played at once rather than shown. */
 bool tree_picked_to_play(void);
-/* Music's lists, as they open next, on the song playing if the list is the
-   one the music is from: back from Now Playing by Menu; false: not after all */
+/* Opens Music's lists next on the song playing if the list is the one the
+   music is from, as back from Now Playing by Menu; false undoes it. */
 void tree_select_playing(bool select);
 #ifdef HAVE_TAGCACHE
-/* Music's lists the screen under the Control Center, which they opened as
-   they asked for a key: their place is the tree's own then, and changes
-   to it wait until they have their key (tagtree_shown_cut()) */
+/* Whether Music's lists are the screen under the Control Center, which they
+   opened as they asked for a key: their place is the tree's own then, and
+   changes to it wait until they have their key (tagtree_shown_cut()). */
 bool tree_db_lists_shown(void);
 #endif
 int rockbox_browse(struct browse_context *browse);

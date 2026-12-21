@@ -41,22 +41,23 @@
 #include "smart_mix.h"
 #include "song_mix.h"
 
-/* a level's songs at least, after its artists' cap, as Smart Mixes'
-   automatic mixes have; an artist's songs, at most one in so many */
+/* A level's songs at least, after its artists' cap, as Smart Mixes'
+   automatic mixes have; an artist has at most one in SONG_MIX_ONE_IN. */
 #define SONG_MIX_LEAST  50
 #define SONG_MIX_ONE_IN 8
 #define VALUES_ROOM     1024
-/* the genre strings' answers kept, by their places in the genres' file: the
-   13k library has about a quarter as many strings */
+/* Genre strings' answers kept, by their places in the genres' file; a
+   13,000-song library has about a quarter as many strings. */
 #define SEEN_COUNT      1024
-/* the mix's file written a block at a time: a write() a song takes long on
-   the iPod */
+/* The mix's file is written a block at a time: a write() per song is slow on
+   the iPod. */
 #define BLOCK_ROOM      (16 * 1024)
-/* a last play's value from here on is its time, below it a serial */
+/* A last play's value from here on is a time, below it a serial. */
 #define LASTPLAYED_TIME 0x40000000L
 
-/* A song the pass found, 8 bytes in the room: its artist's key, then what
-   it is in, then its entry. Sorted, each artist's songs are together. */
+/* A song the pass found, 8 bytes in the room: its artist's key (32 bits), its
+   IN_* and NO_ARTIST bits (4) and its entry (28). Sorted, each artist's songs
+   are together. */
 #define CAND(artist, in, idx) \
     ((uint64_t)(artist) << 32 | (uint32_t)(in) << 28 | (uint32_t)(idx))
 #define CAND_ENTRY(c)  ((int32_t)((uint32_t)(c) & 0x0fffffffu))
@@ -75,8 +76,8 @@ struct seen {
     int8_t in;          /* -1: none yet */
 };
 
-/* The making, in the room lent: the songs found from its start, and the
-   genre table and its scratch at its end while the pass reads them */
+/* The making. In the room lent, the songs found go from its start, and the
+   genre table and its scratch at its end while the pass reads them. */
 static struct {
     uint64_t *cand;
     int count, max;
@@ -91,18 +92,19 @@ static struct {
     unsigned genre;             /* a shown genre, or GENRE_NO_SHOWN */
     int family;                 /* or -1 */
     int decade;                 /* its first year, or 0 */
-    const char *genre_name;     /* G's, as a genre string meets it whole */
+    const char *genre_name;     /* G's, which a whole genre string may match */
     char name_buf[MAX_PATH];
-    /* a kind of plays' mix's (smart_mix.c): its songs' plays within, and
-       their last play known and longer ago than idle days, as plays= and
-       idle= choose them; none but by a line */
+    /* A plays mix's (smart_mix.c): plays within plays_from..plays_to, and a
+       last play known and over idle days ago, as plays= and idle= choose
+       them; set only by a line. */
     bool plays;
     long plays_from, plays_to;
     long idle;
     long played_by;             /* the latest last play idle takes */
 } sm;
 
-/* the record's conditions of the mix made, as Smart Mixes' lines have them */
+/* The conditions of the mix made, for its record, as Smart Mixes' lines have
+   them. */
 static char conditions[MAX_PATH];
 
 bool song_mix_possible(const char *path)
@@ -114,17 +116,15 @@ bool song_mix_possible(const char *path)
            && !tagcache_entry_deleted(idx);
 }
 
-/** The songs **/
-
-/* a family's name, as Smart Mixes' rows have it, or NULL */
+/* A family's name as Smart Mixes' rows have it, or NULL. */
 static const char *family_name(int family)
 {
     const unsigned word = sm.t.family_word[family];
     return word == GENRE_NO_SHOWN ? NULL : genre_shown_name(&sm.t, word);
 }
 
-/* what a genre string is in, of G and F: by its whole name, else by each of
-   its genres, as genre= and family= choose songs */
+/* Which of G and F a genre string is in: by its whole name, else by each of
+   its genres, as genre= and family= choose songs. */
 static unsigned string_in(const char *s)
 {
     unsigned in = 0;
@@ -147,7 +147,8 @@ static unsigned string_in(const char *s)
     return in;
 }
 
-/* the same of an entry's, each string worked out once, by its place */
+/* The same for an entry's genre, each string worked out once, by its
+   place. */
 static unsigned genre_in(int idx)
 {
     const long key = tagcache_sort_key(idx, tag_genre);
@@ -170,7 +171,7 @@ static unsigned genre_in(int idx)
     return in;
 }
 
-/* a song in in, with its artist, as the pass finds it */
+/* A song of in, with its artist, as the pass finds it. */
 static uint64_t candidate_in(int idx, unsigned in)
 {
     uint32_t artist = 0;
@@ -197,7 +198,7 @@ static uint64_t candidate(int idx)
 }
 
 
-/* a song's plays as a kind of plays' line has them */
+/* Whether a song's plays meet a plays line's conditions. */
 static bool plays_met(const struct tagcache_numbers *n)
 {
     if (sm.plays && (n->playcount < sm.plays_from || n->playcount > sm.plays_to))
@@ -206,8 +207,8 @@ static bool plays_met(const struct tagcache_numbers *n)
                         && n->lastplayed <= sm.played_by);
 }
 
-/* the library's music, as smart playlists take it, but the seed, which is
-   first */
+/* Takes the library's music, as smart playlists do, but the seed, which is
+   first already. */
 static void pass_each(int idx, const char *filename,
                       const struct tagcache_numbers *n, void *data)
 {
@@ -222,8 +223,8 @@ static void pass_each(int idx, const char *filename,
         smart_making_at(idx * 100 / sm.total);
 }
 
-/* where the songs of the artist of the one at i end: one without an artist
-   is alone */
+/* Returns where the songs of the artist of the one at i end; a song without
+   an artist is alone. */
 static int group_end(int i)
 {
     const uint64_t c = sm.cand[i];
@@ -239,7 +240,7 @@ static bool in_level(uint64_t c, unsigned need)
     return (CAND_IN(c) & need) == need;
 }
 
-/* a level's songs with no artist's more than cap */
+/* Counts a level's songs, each artist's at most cap. */
 static int level_songs(unsigned need, int cap)
 {
     int songs = 0;
@@ -254,10 +255,10 @@ static int level_songs(unsigned need, int cap)
     return songs;
 }
 
-/* The most songs of an artist a level's mix has: the most for which none
-   has more than one in SONG_MIX_ONE_IN of them. Too few artists for that:
-   none, or with last that share of the level's songs, which a mix of one
-   artist's or two needs. */
+/* Returns the most songs of an artist in a level's mix: the most for which
+   none has more than one in SONG_MIX_ONE_IN of them. With too few artists for
+   that, 0, or with last that share of the level's songs, which a mix of one
+   or two artists needs. */
 static int level_cap(unsigned need, bool last)
 {
     int artists = 0, most = 0, all = 0;
@@ -274,9 +275,9 @@ static int level_cap(unsigned need, bool last)
     if (artists < SONG_MIX_ONE_IN)
         return last && all > 0
                ? (all + SONG_MIX_ONE_IN - 1) / SONG_MIX_ONE_IN : 0;
-    /* the songs a cap leaves grow ever slower with it: those of 1 are
-       enough, as there are artists enough, and the last that are, by
-       halves */
+    /* The songs a cap leaves grow ever slower with it, and cap 1 is enough
+       with artists enough, so the largest cap that is enough is found by
+       halves. */
     int lo = 1, hi = most;
     while (lo < hi)
     {
@@ -296,10 +297,9 @@ static void swap_cand(int a, int b)
     sm.cand[b] = c;
 }
 
-/* The level's songs, each artist's at most cap, drawn at random but for
-   seed, if it's one, which is always taken: their entries over the room's
-   start, 4 bytes each, which never pass the songs still to be read. How
-   many. */
+/* Draws the level's songs at random, each artist's at most cap, always taking
+   seed if it is one. Their entries go over the room's start, 4 bytes each,
+   never past the songs still to be read. Returns how many. */
 static int draw(unsigned need, int cap, int32_t seed)
 {
     char *out = (char *)sm.cand;
@@ -307,7 +307,7 @@ static int draw(unsigned need, int cap, int32_t seed)
     for (int i = 0, end; i < sm.count; i = end)
     {
         end = group_end(i);
-        /* the level's first, the seed first of them */
+        /* The level's songs first, the seed first of them. */
         int n = 0, from = 0;
         for (int j = i; j < end; j++)
         {
@@ -333,9 +333,9 @@ static int draw(unsigned need, int cap, int32_t seed)
     return count;
 }
 
-/* The seed's G, F and D: the first of its genres that Smart Mixes makes a
-   mix of, as it would list it, and that genre's family, or without one the
-   first of a family that has one (not Other); and its decade */
+/* Sets the seed's G, F and D: the first of its genres that Smart Mixes makes
+   a mix of, as it would list it, and that genre's family, or without one the
+   first family of its genres but Other; and its decade. */
 static void seed_conditions(int32_t seed)
 {
     sm.genre = GENRE_NO_SHOWN;
@@ -377,7 +377,7 @@ static void seed_conditions(int32_t seed)
     sm.family = family >= 0 && family_name(family) ? family : -1;
 }
 
-/* a condition's name, its , ; % escaped as Smart Mixes' lines have it */
+/* Appends key=name, its , ; and % escaped as Smart Mixes' lines have them. */
 static size_t put_name(char *line, size_t at, size_t size, const char *key,
                        const char *name)
 {
@@ -395,7 +395,7 @@ static size_t put_name(char *line, size_t at, size_t size, const char *key,
     return at;
 }
 
-/* the conditions of the level need, for the record */
+/* Writes the conditions of level need, for the record. */
 static void put_conditions(unsigned need)
 {
     size_t at = 0;
@@ -420,8 +420,9 @@ static int hex_digit(char c)
     return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
-/* G, F and D, and the level, from a record's conditions; and a kind of
-   plays' plays= and idle=, which choose the songs the pass takes */
+/* Reads G, F, D and the level from a record's conditions, and a plays mix's
+   plays= and idle=, which choose the songs the pass takes. Returns the
+   level. */
 static unsigned read_conditions(const char *line)
 {
     unsigned need = 0;
@@ -487,8 +488,8 @@ static unsigned read_conditions(const char *line)
         else if (!strcmp(part, "idle"))
         {
             sm.idle = atoi(value);
-            /* by the clock, as the last plays' times are local: none
-               without one */
+            /* By the clock, as last plays are local times: no song without
+               one. */
 #if CONFIG_RTC
             struct tm *tm = get_time();
             if (sm.idle > 0 && valid_time(tm))
@@ -499,16 +500,14 @@ static unsigned read_conditions(const char *line)
     return need;
 }
 
-/** Making **/
-
 static int cmp_u64(const void *a, const void *b)
 {
     const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
     return (x > y) - (x < y);
 }
 
-/* The room laid out for the pass: the table and its scratch at its end if
-   the library's songs leave room for them. False if it holds none. */
+/* Lays out the room for the pass, the table and its scratch at its end if the
+   library's songs leave room for them. False if it holds no song. */
 static bool room_layout(char *room, size_t size)
 {
     const size_t tail = GENRE_TABLE_ROOM + sizeof(struct genre_work)
@@ -547,7 +546,7 @@ struct made {
     int count;
     int first;              /* the round's first place */
     bool seeded;            /* the seed is one of them, the file's first */
-    unsigned int seed;      /* the order's */
+    unsigned int seed;      /* the order's random seed */
     bool spread;
 };
 
@@ -557,16 +556,15 @@ static void making_progress(int done, int total)
         smart_making_at(done * 100 / total);
 }
 
-/* The mix's file written of the n songs whose entries are at the room's
-   start, 4 bytes each, seed's first if it's one of them, and the order it
-   plays in made: its round begins at the seed, or with after right after
-   it, or anywhere without one. With must_seed none is made if the seed's
-   file can't be read */
+/* Writes the mix's file of the n songs whose entries are at the room's start,
+   4 bytes each, seed's first if it is one, and makes its play order: the round
+   begins at the seed, with after right after it, or anywhere without one.
+   With must_seed nothing is made if the seed's file can't be read. */
 static int write_mix(char *room, size_t size, int n, int32_t seed,
                      bool must_seed, bool after, struct made *m)
 {
-    /* the seed first in the file; as many as the playlist and the room
-       hold, drawn at random, the seed kept */
+    /* The seed goes first in the file; as many as the playlist and the room
+       hold are drawn at random, the seed kept. */
     int32_t *ids = (int32_t *)room;
     m->seeded = false;
     for (int i = 0; seed >= 0 && i < n; i++)
@@ -592,8 +590,8 @@ static int write_mix(char *room, size_t size, int n, int32_t seed,
     }
     n = MIN(n, limit);
 
-    /* its file: the room's start keeps the entries, then the keys' room for
-       them, then their places, then the block */
+    /* The room's start keeps the entries, then the keys' room for them, then
+       their places, then the block. */
     smart_making_span(60, 95);
     unsigned long *order = (unsigned long *)(room + sizeof(uint64_t) * n);
     smart_mix_song_writing();
@@ -605,12 +603,13 @@ static int write_mix(char *room, size_t size, int n, int32_t seed,
         return written < 0 ? NOT_WRITTEN : NO_SONGS;
     if (m->seeded && ids[0] != seed)
     {
-        /* its file couldn't be read: none to start a mix from */
+        /* The seed's file couldn't be read: no song to start the mix from. */
         if (must_seed)
             return NOT_WRITTEN;
         m->seeded = false;
     }
-    /* each place widened in place, from the last, where it's larger */
+    /* Each place is widened in place, from the last, where unsigned long is
+       larger. */
     for (int p = written - 1;
          sizeof(unsigned long) > sizeof(uint32_t) && p >= 0; p--)
     {
@@ -631,12 +630,12 @@ static int write_mix(char *room, size_t size, int n, int32_t seed,
     return m->first >= 0 ? MADE : NOT_WRITTEN;
 }
 
-/* A line's songs from Smart Mixes' table, as the pass would find them
-   (pass_each()), each of the line's level, read before anything else is
-   put in the room: its entries' bytes at its end, read by masks(), which
-   has the room before them meanwhile, those of the bit it gives, the
-   deleted since passed over; of no line, all of them, of no level. False,
-   the room to lay out again, if they can't be */
+/* Takes a line's songs from Smart Mixes' table, as the pass would find them
+   (pass_each()), all of the line's level, before anything else is in the room.
+   masks() reads the entries' bytes into the room's end, with the room before
+   them meanwhile; the songs of the bit it gives are taken, those deleted since
+   passed over; with no line, all it gives, of no level. False, the room to be
+   laid out again, if they can't be taken. */
 static bool table_pass(char *room, size_t size, const char *line,
                        int (*masks)(uint8_t *to, int entries, char *room,
                                     size_t size),
@@ -670,8 +669,8 @@ static bool table_pass(char *room, size_t size, const char *line,
     return true;
 }
 
-/* the room lent, from an 8-byte boundary, whole 8 bytes; NULL if too small
-   for anything */
+/* The room lent, from an 8-byte boundary, in whole 8 bytes; NULL if too
+   small for anything. */
 static char *room_aligned(char *room, size_t *size)
 {
     if (!room || *size < BLOCK_ROOM + 64)
@@ -680,13 +679,14 @@ static char *room_aligned(char *room, size_t *size)
     return (char *)ALIGN_UP((uintptr_t)room, 8);
 }
 
-/* The mix of seed's song, in the room, its file written: by the song's own
-   conditions; or by a record's line, the song kept if it's one of its, or
-   -1 for none, each artist's songs capped as a song's mix has them, or with
-   whole all of them, as Smart Mixes' own of the line; with masks, a line of
-   Smart Mixes' table's, and no seed, its songs from the table if they can
-   be (table_pass()); with masks and no line, those it gives alone, none if
-   it gives none */
+/* Makes a mix in the room and writes its file. With no line, by the seed's
+   levels: its genre and decade, its genre, its family and decade, its family,
+   its decade alone for a song of neither, then the library; the first with
+   SONG_MIX_LEAST songs of SONG_MIX_ONE_IN artists or more is taken. With a
+   record's line, by its level, seed (or -1) kept if it meets it, each artist
+   capped as in a song's mix, or with whole all its songs, as Smart Mixes' own.
+   With masks and no seed, a line's songs come from the table if they can
+   (table_pass()); with masks and no line, only those it gives. */
 static int make(char *room, size_t size, int32_t seed, const char *line,
                 bool after, bool whole,
                 int (*masks)(uint8_t *to, int entries, char *room,
@@ -699,7 +699,7 @@ static int make(char *room, size_t size, int32_t seed, const char *line,
     unsigned need = 0;
     if (!(masks && seed < 0 && table_pass(room, size, line, masks, &need)))
     {
-        /* never the whole library's for those masks() gives */
+        /* Never the whole library for the songs masks() gives. */
         if (!line && masks)
             return NO_SONGS;
         if (!room_layout(room, size))
@@ -709,8 +709,8 @@ static int make(char *room, size_t size, int32_t seed, const char *line,
         else
             seed_conditions(seed);
 
-        /* the seed first, in each level of its own, then the library's
-           music */
+        /* The seed first, in each of its own levels, then the library's
+           music. */
         smart_making_span(0, 60);
         sm.total = tagcache_entry_count();
         if (seed >= 0)
@@ -779,10 +779,10 @@ bool song_mix_start(const char *path, bool after)
         return false;
     }
     const int32_t seed = tagcache_find_entry(path);
-    /* the song playing goes on, from its place in the mix: found by its
-       entry, not its path, as a list or Cover Flow gives the database's
-       path, with the volume on the iPod ("/<HDD0>/"), and the song playing
-       has the path its playlist gave, a Playlists line's without it */
+    /* The song playing goes on from its place in the mix. It is found by its
+       entry, not its path: a list or Cover Flow gives the database's path,
+       with the volume on the iPod ("/<HDD0>/"), and the song playing has its
+       playlist's, which a Playlists line gives without it. */
     const struct mp3entry *id3 = audio_current_track();
     const bool playing = !after && (audio_status() & AUDIO_STATUS_PLAY)
                          && id3 && tagcache_find_entry(id3->path) == seed;
@@ -809,8 +809,8 @@ bool song_mix_start(const char *path, bool after)
         kept = first >= 0;
         if (first == PLAYLIST_SWAP_MOVED)
         {
-            /* a new start: music of another list, or the seed ended as the
-               mix was made, which then begins after it */
+            /* A new start: music of another list played, or the seed ended
+               while the mix was made, which then begins after it. */
             if (audio_status() & AUDIO_STATUS_PLAY)
                 audio_stop();
             first = playlist_swap_mix(m.file, m.order, m.count, m.seed,
@@ -818,7 +818,7 @@ bool song_mix_start(const char *path, bool after)
             if (playing && first >= 0 && m.count > 1)
                 first = (first + 1) % m.count;
         }
-        smart_making_at(100); /* the arrows' turn after the order and the swap */
+        smart_making_at(100); /* the bar's end, after the order and the swap */
     }
     if (room)
         playlist_room_return(room);
@@ -837,9 +837,9 @@ bool song_mix_start(const char *path, bool after)
     return first >= 0;
 }
 
-/* A mix made by a line of conditions (make()), music stopped, the current
-   playlist then, not started. Its first place, *kept whether that's seed's;
-   SONG_MIX_UNMADE if it wasn't made, the list then as it was */
+/* Makes a mix by a line of conditions (make()), with the music stopped, as the
+   current playlist, not started. Returns its first place, *kept whether that
+   is seed's; SONG_MIX_UNMADE if it wasn't made, the playlist then as it was. */
 static int remake(const char *line, int32_t seed, bool whole,
                   int (*masks)(uint8_t *to, int entries, char *room,
                                size_t size),
@@ -884,20 +884,18 @@ int song_mix_of(const char *line,
     return first;
 }
 
-/** The library's counts, for After an Album's draw **/
-
 #define DECADES 32
 
-/* each song of the library's music by its genre string's place in the
-   genres' file, then its entry; its decade counted */
+/* Puts each song of the library's music as its genre string's place in the
+   genres' file, then its entry, and counts its decade. */
 static void count_each(int idx, const char *filename,
                        const struct tagcache_numbers *n, void *data)
 {
     (void)filename;
     int *decades = data;
-    /* the hang catcher told the UI goes on, now and then, on the UI thread
-       only (hang_ui_alive()): this whole library's read comes before the
-       mix's making begins, which would step it */
+    /* Tells the hang catcher that the UI goes on (hang_ui_alive(), UI thread
+       only): this read of the whole library comes before the making, which
+       would step it. */
     if ((idx & 255) == 0)
         hang_ui_alive();
     if (n->kind == 1 || n->kind == 2 || idx > ENTRY_MAX)
@@ -908,7 +906,7 @@ static void count_each(int idx, const char *filename,
     if (sm.count < sm.max)
         sm.cand[sm.count] = (uint64_t)(uint32_t)tagcache_sort_key(idx, tag_genre)
                             << 32 | (uint32_t)idx;
-    /* past the room: counted, for the pass to give up */
+    /* Past the room too it is counted, so that the caller gives up. */
     sm.count++;
 }
 
@@ -926,10 +924,10 @@ bool song_mix_counts(int least,
     bool ok = room && room_layout(room, size)
               && tagcache_read_entries(count_each, decades, false)
               && sm.count <= sm.max;
-    /* the songs of each family and each shown genre, a song once in each,
-       as family= and genre= choose them, smart_library_counts()'s way: each
-       string split and looked up once, its songs counted in all it gives;
-       the shown genres' counts after the songs, if there's room */
+    /* Each family's and shown genre's songs, a song once in each, as family=
+       and genre= choose them, counted the way smart_library_counts() does:
+       each string is split and looked up once. The shown genres' counts go
+       after the songs, if there is room. */
     uint32_t *shown = ok ? (uint32_t *)(sm.cand + sm.count) : NULL;
     if (ok && sm.count > 0 && sm.table
         && (size_t)(sm.max - sm.count) * sizeof(*sm.cand)

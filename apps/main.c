@@ -205,7 +205,7 @@ int main(void)
     }
 #endif
     /* else the logo stays until the menu or the library update draws the
-       screen: clearing it showed the theme's backdrop for a moment */
+       screen: clearing it would show the theme's backdrop for a moment */
     list_init();
     tree_init();
 #if defined(HAVE_DEVICEDATA) && !defined(BOOTLOADER) /* SIMULATOR */
@@ -242,13 +242,11 @@ int main(void)
 #if !defined(BOOTLOADER) && !defined(APPLICATION)
     /* With this empty file at its root, Spotlight neither indexes the disk
        nor writes more of an index made before (seen on macOS 26 with FAT32),
-       which the iPod never reads: a sync has one writer less. Hidden, as the
-       Mac's own dot files are, for Windows; Files and the library pass over
-       it (is_macos_name()). Made only when nothing has the name, before USB
-       can take the disk: this thread hasn't answered it yet. Asked first, as
-       an open to write counts as a file changed even when it fails
-       (file_change_note()). A create that fails is tried again at the next
-       boot. */
+       which the iPod never reads. Hidden for Windows; Files and the library
+       pass over it (is_macos_name()). Made before USB can take the disk, as
+       this thread hasn't answered it yet, and only if nothing has the name,
+       as an open to write counts as a file changed even when it fails
+       (file_change_note()). */
     if (!file_exists("/.metadata_never_index"))
     {
         int fd = open("/.metadata_never_index",
@@ -487,7 +485,7 @@ static void init(void)
 #endif
     lang_init(core_language_builtin, language_strings,
               LANG_LAST_INDEX_IN_ARRAY);
-    lang_extras_reset(); /* the Extras plugins' phrases, empty until one loads them */
+    lang_extras_reset(); /* empty until an Extras plugin loads its phrases */
 #ifdef DEBUG
     debug_init();
 #endif
@@ -504,7 +502,7 @@ static void init(void)
     viewportmanager_init();
 #ifdef STOCK_BOOT_LOGO
     /* the boot logo stays until the menu shows, root_menu() turns this back:
-       loading the theme during the rest of the boot drew parts of it */
+       loading the theme during the rest of the boot would draw parts of it */
     FOR_NB_SCREENS(i)
         viewportmanager_theme_enable(i, false, NULL);
 #endif
@@ -626,7 +624,7 @@ static void init(void)
     CHART("<show_logo");
     lang_init(core_language_builtin, language_strings,
               LANG_LAST_INDEX_IN_ARRAY);
-    lang_extras_reset(); /* the Extras plugins' phrases, empty until one loads them */
+    lang_extras_reset(); /* empty until an Extras plugin loads its phrases */
 
 #ifdef DEBUG
     debug_init();
@@ -685,7 +683,7 @@ static void init(void)
     CHART("<viewportmanager_init");
 #ifdef STOCK_BOOT_LOGO
     /* the boot logo stays until the menu shows, root_menu() turns this back:
-       loading the theme during the rest of the boot drew parts of it */
+       loading the theme during the rest of the boot would draw parts of it */
     FOR_NB_SCREENS(i)
         viewportmanager_theme_enable(i, false, NULL);
 #endif
@@ -834,9 +832,9 @@ static void init(void)
     night_mode_boot();
 
 /* Not on the iPods (IPOD_4G_PAD): Hold at power-on is their bootloader's way
-   to Apple's firmware, and a Hold slid on after the bootloader had looked
-   cleared every setting here. Their "clear settings on hold" stays in the
-   settings, unused, so that user_settings keeps its layout */
+   to Apple's firmware, and a Hold slid on after the bootloader has looked
+   would clear every setting here. Their "clear settings on hold" stays in
+   the settings, unused, so that user_settings keeps its layout. */
 #if defined(BUTTON_REC) || \
     (CONFIG_KEYPAD == GIGABEAT_PAD) || \
     (CONFIG_KEYPAD == IRIVER_H10_PAD)

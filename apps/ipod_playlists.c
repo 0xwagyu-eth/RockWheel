@@ -42,11 +42,11 @@
 #include "ipod_playlists.h"
 #include "smart_playlists.h"
 
-/* The hashes of the paths in the import's list, sorted: whether a playlist or
-   folder is synced, without opening the file. 300 playlists, 2.4 KB. With
-   them, where the list may not have them all, those of the import's files
-   found by their mark, and of the folders with only such things in them.
-   And at the end of the same room, those of its smart ones, sorted too */
+/* Sorted hashes of the paths in the import's list, so that a playlist or
+   folder is known synced without opening the file: 8 bytes each, 2.4 KB for
+   300. Where the list may lack some, the import's files found by their mark
+   are added, and the folders with only such things in them. The smart ones'
+   hashes, sorted too, fill the room from its end (smart_at). */
 static int synced_handle;
 static int synced_count;
 static int smart_count, smart_at;
@@ -58,11 +58,10 @@ static int cmp_hash(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* The path of a line of the list, read as the import reads them
-   (load_old_playlists()): past its hash, size and time; past its hash and
-   size, as one kept from an older list has it; the line itself as 1.4.0
-   wrote them; or past "dir ". None for a smart one's mark, the version's
-   line or the stamp's. */
+/* Returns the path in a line of the list, read as load_old_playlists() reads
+   it: after "hash size time", after "hash size" in a line kept from an older
+   list, the whole line as 1.4.0 wrote it, or after "dir ". NULL for a smart
+   one's mark, the version line and the stamp line. */
 static const char *list_path(char *line)
 {
     if (line[0] == '/')
@@ -79,8 +78,8 @@ static const char *list_path(char *line)
     return at && at[1] == '/' ? at + 1 : NULL;
 }
 
-/* whether the list, read from its start, has all of the import's: one
-   written from the iTunesDB there now, which says so on its second line */
+/* Whether the list, read from its start, has all of the import's: it was
+   written from the iTunesDB there now, as its second line says. */
 static bool list_of_this_itunesdb(int fd)
 {
     char line[48];
@@ -96,15 +95,15 @@ static bool list_of_this_itunesdb(int fd)
            && strtoul(end, NULL, 10) == mtime;
 }
 
-/* where iTunesDB, the songs Finder copies and their covers are */
+/* The folder of iTunesDB, the songs Finder copies and their covers. */
 #define IPOD_CONTROL "/iPod_Control"
 
 static bool top_folder(char *root, size_t size);
 static bool listed(const char *path, int first, int n);
 static bool is_playlist_name(const char *name);
 
-/* the playlists and folders in a folder and in those in it, as far as
-   synced_marked() goes */
+/* Counts the playlists and folders in a folder and its subfolders, as deep
+   as synced_marked() goes. */
 static int entries_in(char *path, size_t len, int depth)
 {
     DIR *dir = opendir(len ? path : "/");
@@ -133,14 +132,12 @@ static int entries_in(char *path, size_t len, int depth)
     return n;
 }
 
-/* Whether a folder holds something, and nothing but playlists and folders
-   of the import's: by the list's first listed ones, or by the mark of a
-   file, or as a folder of such. Those the list hasn't are added after them,
-   as many as there's room for before room. The Mac's ._ files count for
-   nothing, as for the import (imports_only()); another file makes the folder
-   the user's, and so does the iPod's own, which the import never writes in:
-   with the disk's top as the catalogue, iTunesDB's folder and the songs'
-   aren't gone through. */
+/* Whether a folder holds something, and only the import's playlists and
+   folders: by the list's first list hashes, by a file's mark, or as a folder
+   of such. Marked ones the list lacks are added after them, up to room. The
+   Mac's ._ files count for nothing, as for the import (imports_only()). Any
+   other file makes the folder the user's, and so does IPOD_CONTROL, which the
+   import never writes in and which isn't gone through. */
 static bool synced_marked(char *path, size_t len, int depth, int list,
                           int room)
 {
@@ -165,7 +162,7 @@ static bool synced_marked(char *path, size_t len, int depth, int list,
             continue;
         }
         const bool in_list = listed(path, 0, list);
-        /* a folder gone through as listed too, for the files in it */
+        /* A listed folder is gone through too, for the files in it. */
         bool marked;
         if (is_dir)
             marked = depth < 8 && synced_marked(path, strlen(path), depth + 1,
@@ -191,8 +188,8 @@ void ip_synced_load(void)
     synced_count = smart_count = 0;
     synced_loaded = true;
     int fd = open(ITUNESDB_PLAYLISTS_LIST, O_RDONLY);
-    /* a line a playlist or folder: room for each, the last with a newline
-       or without, as read_line() reads it */
+    /* Room for each line, a playlist or folder each; the last may lack its
+       newline, as read_line() reads it. */
     char buf[512];
     int lines = 0;
     char last = '\n';
@@ -204,20 +201,19 @@ void ip_synced_load(void)
         last = buf[n - 1];
     }
     lines += last != '\n';
-    /* The list of another iTunesDB, as when an import couldn't write it all,
-       one before 2.1.0, or none, as when lost: the marks looked at too, with
-       room for each playlist and folder there */
+    /* With a list of another iTunesDB (an import couldn't write it all, or it
+       is from before 2.1.0) or none, the marks are read too, with room for
+       each playlist and folder there. */
     char root[MAX_PATH];
     const bool whole = fd >= 0 && lseek(fd, 0, SEEK_SET) == 0
                        && list_of_this_itunesdb(fd);
-    /* only with an iTunesDB: without one, no import's files are missing
-       from its list, and an iPod not synced from a computer has nothing to
-       look at */
+    /* Only with an iTunesDB: without one no import's files can be missing
+       from the list, and an iPod never synced has nothing to look at. */
     uint32_t size, mtime;
     const bool marks = !whole && itunesdb_stamp(&size, &mtime)
                        && top_folder(root, sizeof(root));
     if (marks && !root[1])
-        root[0] = '\0'; /* the disk's top, its paths from "/" */
+        root[0] = '\0'; /* the disk's top: its paths start at "/" */
     const size_t root_len = marks ? strlen(root) : 0;
     const int found = marks ? entries_in(root, root_len, 0) : 0;
     const int room = lines + found;
@@ -271,7 +267,7 @@ bool ip_synced_loaded(void)
     return synced_loaded;
 }
 
-/* the hash among n sorted ones from first, of the room's */
+/* Whether path's hash is among the room's n sorted ones from first. */
 static bool listed(const char *path, int first, int n)
 {
     if (n == 0)
@@ -302,7 +298,8 @@ bool ip_is_smart(const char *path)
     return listed(path, smart_at, smart_count);
 }
 
-/* a playlist's name or path, not that of the Mac's "._" file beside one */
+/* True for a playlist's name or path, not for the Mac's "._" file beside
+   one. */
 static bool is_playlist_name(const char *name)
 {
     const char *base = strrchr(name, '/');
@@ -318,8 +315,9 @@ bool ip_editable(const char *path)
            && strcasecmp(path, OTG_FILE) && !itunesdb_own_playlist(path);
 }
 
-/* Each playlist in a folder and those in it, as a path relative to it, to
-   each(); false if each() said to stop */
+/* Gives each() every file and folder in path and its subfolders, a folder
+   after what is in it, with root passed on for the relative part. False if
+   each() said to stop. */
 static bool walk(char *path, size_t len, int depth,
                  bool (*each)(const char *path, size_t root, bool dir, void *data),
                  size_t root, void *data)
@@ -353,7 +351,7 @@ static bool walk(char *path, size_t len, int depth,
 static bool synced_in(const char *path, size_t root, bool dir, void *data)
 {
     (void)root;
-    /* by the list, and by its mark, if the list is gone */
+    /* Synced by the list, or by its mark if the list is gone. */
     *(bool *)data = ip_is_synced(path)
                     || (!dir && is_playlist_name(path) && itunesdb_own_playlist(path));
     return !*(bool *)data;
@@ -370,7 +368,7 @@ bool ip_folder_editable(const char *path)
     return !synced;
 }
 
-/* the catalogue's top folder, without a separator at its end */
+/* The catalogue's top folder, without a separator at its end. */
 static bool top_folder(char *root, size_t size)
 {
     if (!catalog_directory_name(root, size))
@@ -381,8 +379,8 @@ static bool top_folder(char *root, size_t size)
     return true;
 }
 
-/* A name in the folder of path not taken by a playlist or folder: path's
-   own with " 2", " 3"... after it, before its extension if it's a file's */
+/* Makes path a name no playlist or folder takes in its folder: its own with
+   " 2", " 3"... after it, before a file's extension. False if none fits. */
 static bool spare_name(char *path, size_t size, bool dir)
 {
     char stem[MAX_PATH], ext[8] = "";
@@ -418,7 +416,7 @@ void ip_own_place(char *path, size_t size)
     char root[MAX_PATH], p[MAX_PATH];
     if (!top_folder(root, sizeof(root)))
         return;
-    /* from its folder up to the top, none of the computer's */
+    /* Own if no folder from its own up to the top is the computer's. */
     const uint64_t top = itunesdb_path_hash(root);
     strmemccpy(p, path, sizeof(p));
     bool own = false;
@@ -444,13 +442,13 @@ void ip_own_place(char *path, size_t size)
         snprintf(p, sizeof(p), "%s%s", root, base);
         strmemccpy(path, p, size);
     }
-    /* not over one the computer synced, which the next sync writes again */
+    /* Never over one the computer synced, which the next sync writes again. */
     if (file_exists(path) && (ip_is_synced(path) || itunesdb_own_playlist(path)))
         spare_name(path, size, false);
 }
 
-/* The folder a name is typed for, its name as it is if renamed, and whether
-   it's of a folder: taken by a playlist or folder of that name there */
+/* The folder a name is typed for, and the old name when renaming, for
+   name_taken(): a name is taken by a playlist or folder of it there. */
 static struct {
     char dir[MAX_PATH];
     char was[MAX_PATH];
@@ -473,17 +471,12 @@ static bool name_taken(const char *name)
 
 static void tidy_dir(char *path);
 
-/* The length of the longest path the browser gives a folder in, before the
-   separator and the name of one in it, whichever form dir has: the root's
-   real path first, "/<HDD0>/" on an iPod, then dir past its volume tidied,
-   its separator doubled after the catalogue's top and the one at its end
-   left out ("/Playlists/Sub"), as that root's '/' stands for the one
-   doubled: "/<HDD0>/Playlists//Sub/Name.m3u8" (ft_assemble_path()), which
-   the list must reach to open or play it. So each form of a folder counts
-   the same, as Rename's ("/<HDD0>/Playlists//Sub") and Move to Folder's,
-   which may come without the doubled one ("/<HDD0>/Playlists/Sub" after
-   going down and back up), as Create Here's. Without volumes the browser
-   puts the root's real path in front and doubles the separator alike */
+/* The length of the longest path the browser gives a folder, up to the
+   separator before a name in it: "/<HDD0>/Playlists//Sub/Name.m3u8"
+   (ft_assemble_path()), which the list must reach to open or play it. That
+   is the root's real path, whose '/' counts for the doubled one, then dir
+   past its volume, tidied, so each form a folder comes in (Rename's, Move to
+   Folder's, Create Here's) counts the same. */
 static size_t browser_dir_len(const char *dir)
 {
     char past[MAX_PATH];
@@ -492,15 +485,15 @@ static size_t browser_dir_len(const char *dir)
     return strlen(root_realpath()) + strlen(past);
 }
 
-/* the room a name has in dir, for a playlist's file with its extension, in
-   the longest path the browser gives one there (browser_dir_len()) */
+/* The room for a name in dir, with a playlist's extension, in the longest
+   path the browser gives there (browser_dir_len()). */
 static size_t name_room(const char *dir)
 {
     const size_t used = browser_dir_len(dir) + 1 + sizeof(".m3u8");
     return used < MAX_PATH ? MAX_PATH - used : 0;
 }
 
-/* a name typed for something in dir: 1, 0 if given up, -1 for USB */
+/* Asks a name for something in dir: 1, 0 if given up, -1 for USB. */
 static int ask_name(const char *title, const char *dir, const char *was,
                     char *name, size_t size)
 {
@@ -529,8 +522,7 @@ int ip_new_playlist(const char *dir, char *made, size_t size)
         remove(made);
         return 0;
     }
-    /* its index, of no songs yet, which songs added go on from, and its row
-       in Playlists */
+    /* An empty index, which songs added extend, and a row in Playlists. */
     lp_index_new(made);
     return 1;
 }
@@ -542,7 +534,7 @@ int ip_new_smart_name(const char *dir, const char *start, char *made,
     if (!strcmp(naming.dir, "/"))
         naming.dir[0] = '\0';
     naming.was[0] = '\0';
-    /* the name offered, cut to the room there before a character */
+    /* The name offered, cut to the room there at a character's start. */
     char name[MAX_PATH];
     const size_t room = MIN(name_room(dir), sizeof(name) - 1);
     size_t len = strlen(start);
@@ -574,7 +566,8 @@ int ip_new_folder(const char *dir, char *made, size_t size)
     return mkdir(made) == 0 ? 1 : 0;
 }
 
-/* A folder renamed or moved: the index of each playlist in it with it */
+/* A renamed or moved folder's old path, so each playlist's index in it moves
+   too (index_moved()). */
 struct moving {
     const char *from;
     size_t from_len;
@@ -594,7 +587,7 @@ static bool index_moved(const char *path, size_t root, bool dir, void *data)
     return true;
 }
 
-/* the move of a playlist or folder, done: what goes with it */
+/* After a playlist or folder moved: moves what goes with it. */
 static void moved(const char *from, const char *to, bool dir)
 {
     if (dir)
@@ -633,7 +626,7 @@ int ip_rename(const char *path, char *renamed, size_t size)
     const int ret = ask_name(str(LANG_RENAME), dir, was, name, sizeof(name));
     if (ret <= 0 || !strcmp(name, was))
         return ret < 0 ? ret : 0;
-    /* its extension as it was */
+    /* The extension stays as it was. */
     snprintf(renamed, size, "%s/%s%s", naming.dir, name, is_dir ? "" : ext_kept);
     if (rename(path, renamed) < 0)
         return 0;
@@ -648,15 +641,12 @@ int ip_move(const char *path, const char *to_dir, char *moved_to, size_t size)
         return 0;
     if ((size_t)snprintf(moved_to, size, "%s%s", to_dir, base) >= size)
         return 0;
-    /* nor past the longest path the browser gives it there, as a name made
-       there fits (name_room()), whatever form to_dir has: else the list
-       there couldn't open or play it */
+    /* Nor past the longest path the browser gives it there, as with
+       name_room(): the list there couldn't open or play it. */
     if (browser_dir_len(to_dir) + strlen(base) >= MAX_PATH)
         return 0;
-    /* where it is already: the browser gives its path with the volume on the
-       iPod ("/<HDD0>/Playlists//X"), the picker the folder at the catalogue's
-       top without either; below it both have the volume and only the
-       doubled '/' differs */
+    /* Already there, though the browser's path ("/<HDD0>/Playlists//X") and
+       the picker's may differ by the volume and the doubled '/'. */
     if (lp_same_file(moved_to, path))
         return 0;
     if (file_exists(moved_to) || dir_exists(moved_to))
@@ -679,8 +669,8 @@ static bool count_playlists(const char *path, size_t root, bool dir, void *data)
     return true;
 }
 
-/* each playlist, a Mac's ._ file and folder left empty: the others stay,
-   and with them their folder */
+/* Removes each playlist but the import's, each Mac ._ file and each folder
+   left empty; other files stay, and so do their folders. */
 static bool remove_each(const char *path, size_t root, bool dir, void *data)
 {
     (void)root; (void)data;
@@ -710,7 +700,7 @@ int ip_delete(const char *path, const char *title)
         strmemccpy(p, path, sizeof(p));
         walk(p, strlen(p), 0, count_playlists, 0, &count);
     }
-    /* as Clear Playlist asks, Cancel first */
+    /* Asked as Clear Playlist asks, with Cancel first. */
     char what[128];
     if (count > 0)
         snprintf(what, sizeof(what), str(LANG_DELETE_FOLDER_WITH), count);
@@ -734,14 +724,14 @@ int ip_delete(const char *path, const char *title)
     return 1;
 }
 
-/* An own playlist or folder found in a folder from Music, to the top: by
-   its name, or "Name 2" and so on if that's taken there. A playlist's
-   bookmark beside it goes with it, and a Mac's ._ file of it goes */
+/* Moves an own playlist or folder found in a synced folder to the top, by its
+   name or as "Name 2" and so on if that is taken there. A playlist's bookmark
+   goes with it, and its Mac ._ file is removed. */
 static bool gather_one(const char *path, const char *top, bool dir)
 {
     const char *base = strrchr(path, '/');
-    /* off the main thread's stack, under the indexes' moves: this isn't
-       entered again while it runs, nor elsewhere than at Updating Library */
+    /* Static, off the main thread's stack under the indexes' moves: this is
+       not entered again while it runs, and runs only at Updating Library. */
     static char to[MAX_PATH], a[MAX_PATH + 8], b[MAX_PATH + 8];
     if (!base || (size_t)snprintf(to, sizeof(to), "%s%s", top, base) >= sizeof(to))
         return false;
@@ -769,8 +759,8 @@ static bool gather_one(const char *path, const char *top, bool dir)
     return true;
 }
 
-/* the iPod's own folder or one in it, as "//iPod_Control" with the disk's
-   top as the catalogue too: nothing is moved out of it */
+/* True for IPOD_CONTROL or a folder in it, also as "//iPod_Control" with the
+   disk's top as the catalogue. Nothing is moved out of it. */
 static bool in_ipod_control(const char *path)
 {
     while (path[0] == '/' && path[1] == '/')
@@ -788,7 +778,7 @@ static bool own_playlist_in(const char *path, size_t root, bool dir, void *data)
     return !*(bool *)data;
 }
 
-/* one of the iPod's own playlists in a folder, or in one in it */
+/* Whether a folder or one in it holds one of the iPod's own playlists. */
 static bool holds_own_playlist(const char *path)
 {
     char p[MAX_PATH];
@@ -798,21 +788,19 @@ static bool holds_own_playlist(const char *path)
     return own;
 }
 
-/* The own ones in a folder from Music, or in an own folder in one that holds
-   some of the import's: each own folder with none of the import's in it and
-   one of the iPod's playlists at least moved whole, each own playlist on its
-   own, and those other folders gone through the same way. Not a folder that
-   holds a file of any other kind, in it or deeper (itunesdb_holds_foreign()):
-   it is neither moved nor gone into, so that the songs' folders of one an
-   older firmware took for the import's stay where they are, and the user's
-   playlists beside songs, whose entries may be by their place, stay with
-   them. Nor anything of the iPod's own folder. */
+/* Moves the own ones out of a synced folder: an own folder with none of the
+   import's in it and at least one own playlist goes whole, an own playlist on
+   its own, and other folders are gone through the same way. A folder with a
+   file of any other kind in it or deeper (itunesdb_holds_foreign()) is left
+   alone, so that song folders an older firmware took for the import's stay,
+   with the playlists beside them, whose entries may be relative. So is
+   IPOD_CONTROL. */
 static void gather_from(char *path, size_t len, int depth, const char *top)
 {
     if (in_ipod_control(path) || itunesdb_holds_foreign(path))
         return;
-    /* one at a time, the folder read again after each: none skipped as the
-       entries move; none tried twice, as one that didn't move stops it */
+    /* One move at a time with the folder read again after each, so that none
+       is skipped as entries move; one that didn't move ends the loop. */
     for (int moves = 0; moves < 1000; moves++)
     {
         DIR *dir = opendir(path);
@@ -859,7 +847,7 @@ static void gather_from(char *path, size_t len, int depth, const char *top)
             || (size_t)snprintf(path + len, MAX_PATH - len, "/%s", e->d_name)
                >= MAX_PATH - len)
             continue;
-        /* the import's own are gone through by their lines in its list */
+        /* The import's folders are gone through by their lines in its list. */
         if (!ip_is_synced(path))
             gather_from(path, strlen(path), depth + 1, top);
         path[len] = '\0';
@@ -870,7 +858,7 @@ static void gather_from(char *path, size_t len, int depth, const char *top)
 
 void ip_gather_own(void)
 {
-    /* off the main thread's stack, as gather_one()'s */
+    /* Static, off the main thread's stack, as in gather_one(). */
     static char top[MAX_PATH], line[MAX_PATH + 64];
     if (synced_count == 0 || !top_folder(top, sizeof(top)))
         return;
@@ -880,9 +868,9 @@ void ip_gather_own(void)
     const size_t top_len = strlen(top);
     while (read_line(fd, line, sizeof(line)) > 0)
     {
-        /* a folder the import made below the top, as Playlists' folder is
-           now: not the top itself, if it was set to one of them, whose own
-           would be moved into it again and again, nor one of another */
+        /* Only a folder the import made below the top: not the top itself,
+           if it was set to one of them, whose own would be moved into it
+           again and again, nor one outside the top. */
         if (strncmp(line, "dir /", 5))
             continue;
         const size_t len = strlen(line + 4);
@@ -890,7 +878,7 @@ void ip_gather_own(void)
             && (len <= top_len + 1 || strncasecmp(line + 4, top, top_len)
                 || line[4 + top_len] != '/')))
             continue;
-        /* the line's folder gone through in the line's own room */
+        /* The folder is gone through in the line's own buffer. */
         memmove(line, line + 4, len + 1);
         gather_from(line, len, 0, top);
     }
@@ -907,8 +895,8 @@ static long size_of(const char *file)
     return size;
 }
 
-/* not one of the import's, whatever the list of them says, nor a smart
-   one of the iPod's own, which chooses its songs itself */
+/* On-The-Go, or a playlist that is neither the import's, whatever its list
+   says, nor an own smart one, which chooses its songs itself. */
 static bool can_add_to(const char *target)
 {
     return !strcasecmp(target, OTG_FILE)
@@ -948,9 +936,9 @@ bool ip_add_selection(const char *target)
     return true;
 }
 
-/* the iPod's own playlists and folders, of the catalogue picked from: those
-   of Unsynced, none synced from the computer, which the next sync
-   writes again, nor a smart one, which chooses its songs itself */
+/* The picker shows the iPod's own playlists and folders of Unsynced: none
+   synced from the computer, which the next sync writes again, no .m3u file,
+   and no own smart playlist, which chooses its songs itself. */
 static bool own_only(char *name, int attr, struct tree_context *tc)
 {
     const char *ext = strrchr(name, '.');
@@ -962,16 +950,14 @@ static bool own_only(char *name, int attr, struct tree_context *tc)
            && ((attr & ATTR_DIRECTORY) || !smart_own_is(path));
 }
 
-/* and of them the folders alone, for something new made in one */
+/* Only own_only()'s folders, for something new made in one. */
 static bool own_folders(char *name, int attr, struct tree_context *tc)
 {
     return (attr & ATTR_DIRECTORY) && own_only(name, attr, tc);
 }
 
-/* The picker of a playlist, its New Playlist and New Folder before the rows
-   that show, titled Unsynced, which it shows, at the top; in a folder, by its
-   name (tree.c): 1 picked or made, 0 none, also as USB leaves it, -1 for Menu
-   held or USB on the screen of a name */
+/* With BROWSE_PICK_PLAYLIST tree.c adds New Playlist and New Folder and titles
+   a folder by its name. */
 int ip_pick_playlist(char *picked, size_t size)
 {
     char root[MAX_PATH];
@@ -993,9 +979,9 @@ int ip_pick_playlist(char *picked, size_t size)
     return (browse.flags & BROWSE_SELECTED) && picked[0] ? 1 : 0;
 }
 
-/* a folder's path as one, its volume kept, without a separator doubled, as
-   the browser gives one below a top with one at its end ("/Playlists//Sub"),
-   nor one at its end, but the disk's top's */
+/* Tidies a folder's path, keeping its volume: drops a doubled separator, as
+   the browser gives below a top ending in one ("/Playlists//Sub"), and one at
+   the end, except the disk's top's. */
 static void tidy_dir(char *path)
 {
     char *to = path;
@@ -1026,9 +1012,9 @@ int ip_pick_place(const char *at, char *dir, size_t size)
     char root[MAX_PATH], top[MAX_PATH], below[MAX_PATH];
     if (!catalog_directory_name(root, sizeof(root)))
         return 0;
-    /* at, below the top, given as the browser takes a folder to open in,
-       "Evenings/Sub/" (rockbox_browse()); the two compared without the
-       volume, which at has on an iPod from a folder entered */
+    /* at below the top is given as rockbox_browse() takes a folder to open
+       in, "Evenings/Sub/". The two are compared without the volume, which at
+       has on an iPod from a folder entered. */
     strmemccpy(top, root, sizeof(top));
     tidy_dir(top);
     strmemccpy(below, at, sizeof(below));

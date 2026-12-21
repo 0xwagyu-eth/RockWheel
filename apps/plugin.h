@@ -63,8 +63,8 @@
 
 void* plugin_get_buffer(size_t *buffer_size);
 unsigned int plugin_buffer_gen(void);
-/* the bytes plugin_get_buffer() would give now, 0 for none, without taking
-   the buffer from those who borrowed it */
+/* Returns the bytes plugin_get_buffer() would give now, 0 for none, without
+   taking the buffer from those who borrowed it. */
 size_t plugin_buffer_room(void);
 size_t plugin_reserve_buffer(size_t buffer_size);
 int plugin_open(const char *plugin, const char *parameter);
@@ -187,16 +187,14 @@ int plugin_open(const char *plugin, const char *parameter);
  * when this happens please take the opportunity to sort in
  * any new functions "waiting" at the end of the list.
  */
-/* RockWheel's own numbers, apart from Rockbox's, which are under 0x8000: a
- * plugin built for Rockbox, its number met one day, would have run on another
- * table of functions. With the sizes of what plugins see of the core in it,
- * so that one built when they were otherwise doesn't load: twice a structure
- * changed without the number. Raise PLUGIN_API_REVISION for a change that
- * leaves the sizes, as functions in another order, or an action's number.
- * The counts of the language's phrases, the core's and the Extras', are in it
- * too: a plugin takes its words by their numbers, and one built with another
- * list showed other phrases, or read past the end of it. So is the database's
- * count of tags: a tag added moves the numbers of the virtual ones after it. */
+/* RockWheel's own numbers, apart from Rockbox's, which are under 0x8000, so
+ * that a plugin built for Rockbox never runs on another table of functions.
+ * The sizes of what plugins see of the core are in it, so that a plugin built
+ * when they were otherwise doesn't load. Raise PLUGIN_API_REVISION for a
+ * change that leaves the sizes, as functions in another order, or an action's
+ * number. The counts of the core's and the Extras' phrases are in it too, as
+ * a plugin takes its words by their numbers, and so is the database's count
+ * of tags, as a tag added moves the numbers of the virtual ones after it. */
 #define PLUGIN_API_REVISION 177
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
@@ -206,7 +204,7 @@ int plugin_open(const char *plugin, const char *parameter);
     + (unsigned)LANG_LAST_INDEX_IN_ARRAY * 23u \
     + (unsigned)LANG_LAST_EXTRAS_INDEX * 29u + TAGCACHE_SEARCH_SIZE * 31u \
     + TAGCACHE_TAGS * 37u) & 0x7fff)))
-/* the search plugins make themselves, as Cover Flow does */
+/* The search that plugins make themselves, as Cover Flow does. */
 #ifdef HAVE_TAGCACHE
 #define TAGCACHE_SEARCH_SIZE sizeof(struct tagcache_search)
 #define TAGCACHE_TAGS ((unsigned)TAG_COUNT_ALL)
@@ -1096,7 +1094,7 @@ struct plugin_api {
        the API gets incompatible */
     void (*settings_apply)(bool read_disk);
 #ifdef ITUNESDB_HAVE_ART
-    /* the covers Finder made, for PictureFlow */
+    /* The covers Finder made, for Cover Flow (itunesdb.h). */
     bool (*itunesdb_find_art)(const char *path, struct itunesdb_art *art);
     int (*itunesdb_load_art)(const struct itunesdb_art *art, struct bitmap *bm,
                              int max_size);
@@ -1118,7 +1116,7 @@ struct plugin_api {
                                             void *data);
     bool (*tagcache_ram_pending)(void);
 #endif
-    /* with as many glyphs as the theme's, which then is shared as it is */
+    /* With as many glyphs as the theme's copy, that copy is shared as it is. */
     int (*font_load_ex)(const char *path, size_t buffer_size, int glyphs);
 #ifdef ITUNESDB_HAVE_ART
     void (*itunesdb_slides_done)(void);
@@ -1127,7 +1125,7 @@ struct plugin_api {
 #ifdef HAVE_LCD_UPDATE_FROM
     void (*lcd_update_from)(const fb_data *frame);
 #endif
-    /* our own files, whole or not at all (misc.h) */
+    /* RockWheel's own files, written whole or not at all (misc.h). */
     int (*whole_file_open)(const char *path);
     bool (*whole_file_close)(int fd, const char *path, bool ok);
     bool (*whole_file_write)(const char *path, const void *data, size_t size);
@@ -1155,7 +1153,7 @@ struct plugin_api {
     void (*itunesdb_covers_skip)(void);
     void (*library_update_hold)(long event);
     bool (*itunesdb_covers_images_changed)(void);
-    /* each song's own (itunesdb.h, covers_table.h) */
+    /* Each song's own cover (itunesdb.h, covers_table.h). */
     uint64_t (*itunesdb_path_hash)(const char *path);
     int (*itunesdb_song_known)(uint64_t path, uint32_t mtime, uint32_t source);
     int (*itunesdb_song_picture)(const struct itunesdb_song_cover *song);
@@ -1177,50 +1175,50 @@ struct plugin_api {
     bool (*itunesdb_scan_tags)(uint64_t path, uint32_t mtime,
                                struct itunesdb_scan_tags *tags);
 #endif
-    /* a song at the end of On-The-Go (on_the_go.h), as Cover Flow adds them */
+    /* Adds a song at the end of On-The-Go (on_the_go.h). */
     bool (*otg_add_file)(const char *path);
-    /* the phrases of the plugins of Extras into the plugin's buf, for
-       rb->str() and ID2P() to find until it quits (language.h) */
+    /* Loads the Extras plugins' phrases into the plugin's buf, for rb->str()
+       and ID2P() to find until it quits (language.h). */
     int (*lang_extras_load)(unsigned char *buf, size_t size);
 #ifdef HAVE_TAGCACHE
-    /* a playlist made on the iPod picked from the catalogue, or made, and a
-       song at its end (ipod_playlists.h), as Cover Flow's Add to Playlist */
+    /* Picks or makes a playlist of the iPod's own, and adds a song at its end
+       (ipod_playlists.h). */
     int (*ip_pick_playlist)(char *picked, size_t size);
     bool (*ip_add_file)(const char *target, const char *path);
-    /* Cover Flow's Go to Artist: the song's file, gone to as it quits with
-       PLUGIN_OK, if it's offered (root_menu.h) */
+    /* Go to Artist: the song is gone to as the plugin quits with PLUGIN_OK,
+       if it is offered (root_menu.h). */
     bool (*root_menu_go_to_later)(const char *path);
 #endif
-    /* a text cut short drawn in the form of the whole (font.h) */
+    /* For a text cut short, drawn in its whole's ideograph form (font.h). */
     int (*font_text_form)(const unsigned char *text, size_t maxbytes);
     void (*font_set_text_form)(int form);
     /* the albums' dates, as Music's lists order them (album_years.h) */
     bool (*album_years_ready)(void);
     int32_t (*album_date)(int32_t album, int32_t albumartist);
     int32_t (*album_date_order)(int32_t date);
-    /* a list the whole width, as the menu over Now Playing (menu.h) */
+    /* A list of the whole width, as the menu over Now Playing (menu.h). */
     bool (*menu_wide)(void);
     void (*menu_set_wide)(bool on);
 #ifdef HAVE_TAGCACHE
-    /* a track's kind: 0 a song, 1 a podcast's episode, 2 a book's part; -1
-       when the kinds aren't in memory (tagcache.h) */
+    /* A track's kind: 0 a song, 1 a podcast episode, 2 an audiobook's part,
+       -1 when the kinds aren't in memory (tagcache.h). */
     int (*tagcache_kind_if_known)(int idx_id);
 #endif
-    /* a font file of the theme by its role, which it keeps loaded (gui/ui_theme.h) */
+    /* The theme's font file for a role, kept loaded (gui/ui_theme.h). */
     const char *(*ui_font_file)(enum ui_font role);
-    /* the theme's colour for a role as it is now, and one of its measures or
-       switches (gui/ui_theme.h) */
+    /* The theme's current colour for a role, and its measures and switches
+       (gui/ui_theme.h). */
     unsigned (*ui_colour)(enum ui_colour role);
     int (*ui_metric)(enum ui_metric metric);
-    /* a date in the language's order and words, as Calendar's month (misc.h) */
+    /* A date in the language's order and words (misc.h). */
     size_t (*format_date_text)(char *buf, size_t size, enum date_form form,
                                int year, int month, int day);
-    /* a line of the health log, kept in memory until USB or the sleep
-       (health_log.h): from the CPU's threads */
+    /* Adds a line to the health log, kept in memory until USB or the sleep
+       (health_log.h). Only from the CPU's threads. */
     void (*health_note)(const char *fmt, ...) ATTRIBUTE_PRINTF(1, 2);
 #ifdef HAVE_CODEC_COP
-    /* the loaded codec's run on the second core, hosted by the caller with
-       api (codec_cop.h), as test_codec compares it with the run on the CPU */
+    /* Runs the loaded codec on the second core, hosted by the caller with api
+       (codec_cop.h), for test_codec to compare with the run on the CPU. */
     int (*codec_cop_run)(struct codec_api *api, int stereo_mode, int depth,
                          bool (*msg_waiting)(void),
                          struct codec_cop_result *res);
@@ -1235,8 +1233,8 @@ struct plugin_api {
                                      const struct itunesdb_art *art,
                                      struct bitmap *bm);
 #endif
-    /* Play Next and Play Last, queued: whether they can be now, the list to
-       queue into ready, and after (playlist.h) */
+    /* Play Next and Play Last: whether they can be now, the playlist made
+       ready to queue into, and the end of the queueing (playlist.h). */
     bool (*playlist_queue_possible)(void);
     bool (*playlist_queue_prepare)(void);
     void (*playlist_queue_done)(void);
@@ -1244,104 +1242,100 @@ struct plugin_api {
     /* Finder's artwork set aside for the next sync (itunesdb.h) */
     bool (*itunesdb_covers_aside)(void);
     void (*itunesdb_song_keep)(uint64_t path);
-    /* the update screen's count of songs or of albums (root_menu.h) */
+    /* Sets the update screen's count of songs or of albums (root_menu.h). */
     void (*library_update_covers_count)(int done, int total, bool songs);
 #endif
-    /* a plugin's long step that reads no button, going on: as a wait for one,
-       for the hang catcher (hang.h) */
+    /* Tells the hang catcher that a plugin's long step, which reads no
+       button, goes on, as a wait for one would (hang.h). */
     void (*hang_ui_alive)(void);
 #ifdef HAVE_TAGCACHE
-    /* Cover Flow's state as it quits, which the history opens it with again
-       (root_menu.h) */
+    /* Keeps Cover Flow's state as it quits, for the history to open it with
+       again (root_menu.h). */
     void (*root_menu_cover_flow_left)(const char *state);
 #endif
-    /* the music's buffer not filled ahead as a plugin opens (buffering.h) */
+    /* Holds off filling the music's buffer ahead as a plugin opens
+       (buffering.h). */
     void (*buf_hold_fill)(long ticks);
 #if CONFIG_TUNER
-    /* the radio on: paused or played on, false with it off (radio.h), as a
-       remote's Play does it in Cover Flow */
+    /* Pauses or resumes the radio if it is on; false with it off (radio.h). */
     bool (*radio_play_pause)(void);
 #endif
 #ifdef ITUNESDB_HAVE_ART
-    /* a song of Finder's whose cover waits for a sync, as Rebuild Synced
-       Covers left it (itunesdb.h) */
+    /* True for a song of Finder's whose cover waits for a sync, as Rebuild
+       Synced Covers left it (itunesdb.h). */
     bool (*itunesdb_song_waiting)(uint64_t path);
-    /* and one shown with an old cover set aside, made here once the wait is
-       over: of its own picture, else of that frame (itunesdb.h) */
+    /* A song shown with an old cover set aside, whose cover is made here once
+       the wait is over, from its own picture, else that frame (itunesdb.h). */
     bool (*itunesdb_old_cover)(uint64_t path, uint32_t mtime);
     int (*itunesdb_old_cover_take)(struct itunesdb_song_cover *song,
                                    void *buf, size_t size);
 #endif
-    /* a name's merged compilations, one album in Music's lists, and Cover
-       Flow's slide of them (album_years.h) */
+    /* A name's merged compilations, one album in Music's lists and one slide
+       in Cover Flow (album_years.h). */
     int (*album_years_number)(int32_t album, int32_t albumartist);
     int (*album_years_compilation_first)(int no);
     bool (*album_years_compilation_shared)(int no);
 #ifdef HAVE_TAGCACHE
     bool (*tagcache_track_compilation)(int idx_id);
-    /* Go to Artist not offered for a compilation's song (tagtree.h) */
+    /* True for a compilation's song, which has no Go to Artist (tagtree.h). */
     bool (*tagtree_path_in_compilations)(const char *path);
 #endif
 #ifdef ITUNESDB_HAVE_ART
-    /* an album's cover, the first of its songs with one (album_header.h) */
+    /* An album's cover: its first song with one (album_header.h). */
     int32_t (*album_header_cover_song)(int no);
     int (*album_header_find_art)(int32_t song, struct itunesdb_art *art);
 #endif
 #ifdef HAVE_TAGCACHE
-    /* a file's entry in the database, -1 for none (tagcache.h) */
+    /* A file's entry in the database, -1 for none (tagcache.h). */
     long (*tagcache_find_entry)(const char *filename);
 #endif
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER)
-    /* Classic (5G)'s title bar, as its skin's, and what it shows
-       (classic5g_power.h) */
+    /* Classic (5G)'s title bar as its skin draws it, and what it shows
+       (classic5g_power.h). */
     void (*classic5g_title_bar)(const char *title, int font);
     int (*classic5g_title_bar_state)(void);
 #endif
-    /* Cover Flow's album played as one, which Except Albums plays in order
-       (playlist.h) */
+    /* An album played as one, which Except Albums keeps in order
+       (playlist.h). */
     bool (*playlist_shuffles)(bool album);
     void (*playlist_mark_album)(bool album);
-    /* its first frame drawn, unshown, as it opens over the screen kept: the
-       doors, the screen's list off to the left and its pane to the right
-       (transition.h) */
+    /* Opens the plugin's first frame, drawn unshown, over the screen kept,
+       with the doors (transition.h). */
     bool (*transition_open)(void);
 #if defined(USB_IPOD_IDENTITY) \
     && (defined(UI_CLASSIC_5G_POWER) || defined(UI_220X176))
-    /* the theme's own title bar, as its skin draws it over a screen of the
+    /* The theme's own title bar as its skin draws it over a screen of the
        whole width (statusbar-skinned.h); on the iPod photo every theme's,
-       for the stock Cover Flow */
+       for the stock Cover Flow. */
     int (*sb_skin_title_bar)(const char *title, fb_data *out, int max_rows);
 #endif
 #ifdef HAVE_TAGCACHE
-    /* Cover Flow's Start Mix on a song (song_mix.h) */
+    /* Start Mix on a song (song_mix.h). */
     bool (*song_mix_possible)(const char *path);
     bool (*song_mix_start)(const char *path, bool after);
 #endif
-    /* the phrase of one, few or many for a count, in the forms the language
-       has (misc.h), as Photos' count over its grid */
+    /* The phrase of one, few or many for a count (misc.h). */
     const char *(*plural_str)(long n, int one, int few, int many);
 #if defined(USB_IPOD_IDENTITY) && defined(UI_CLASSIC_5G_POWER) \
     && defined(UI_CLASSIC_7G)
-    /* Classic's dark bar over Photos' grid, as stock 2.0.5's
-       (classic5g_power.h), drawn again for a change of
-       classic5g_title_bar_state() */
+    /* Classic's dark bar over Photos' grid, as stock 2.0.5 draws it
+       (classic5g_power.h), drawn again when classic5g_title_bar_state()
+       changes. */
     void (*classic7g_photos_bar)(const char *title, int font);
 #endif
-    /* the row's photos beside Photos' own menu, as the main menu's Photos
-       row has them (photos_panel.h) */
+    /* Gives the pane beside Photos' own menu the row's photos, as the main
+       menu's Photos row has them (photos_panel.h). */
     void (*photos_panel_slides)(int key, const struct photos_slide *list,
                                 int count, int photos);
-    /* get_action() between a long operation's steps (action.h) */
+    /* get_action() between the steps of a long operation (action.h). */
     int (*get_action_busy)(int context, int timeout);
-    /* Cover Flow open, Analog Effect and the EQ's bands at rest as the
-       settings have it (misc.h) */
+    /* Rests the effects while Cover Flow is open, by the setting (misc.h). */
     void (*effects_follow_cover_flow)(bool open);
-    /* the start of a text that fits, as its copies measure (font.h) */
+    /* The start of a text that fits, measured as 0-ended copies (font.h). */
     int (*font_fitcopy)(const unsigned char *str, size_t maxbytes, int maxwidth,
                         bool first_overflow, int fontnum);
 #ifdef HAVE_TAGCACHE
-    /* a song of a name's merged compilations, Cover Flow's slide of them
-       (tagcache.h) */
+    /* True for a song of a name's merged compilations (tagcache.h). */
     bool (*tagcache_track_merged)(int idx_id);
 #endif
 };
@@ -1383,39 +1377,36 @@ extern unsigned char plugin_end_addr[];
 #define str(x) language_strings[x]
 
 int plugin_load(const char* plugin, const void* parameter);
-/* while a plugin's code runs, its menus too */
+/* True while a plugin's code runs, its menus included. */
 bool plugin_is_running(void);
-/* and it is a game, one of the games' folder: its buttons all its own, Select
-   and Menu together too (the Control Center, action.c) */
+/* True while the plugin running is a game, from the games' folder: all its
+   buttons are its own, Select and Menu together too (the Control Center,
+   action.c). */
 bool plugin_is_game(void);
-/* the next plugin_load() leaves the screen as it is until the plugin draws its
-   own, as over Now Playing: for one opened at once after Now Playing, which is
-   still on the screen, the screen drawn since not shown (root_menu.c's
-   cover_flow_screen()) */
+/* The next plugin_load() leaves the screen as it is until the plugin draws its
+   own: for a plugin opened at once after Now Playing, which is still on the
+   screen while the screen drawn since is unshown (cover_flow_screen()). */
 void plugin_load_keep_screen(void);
-/* and if the plugin it loads goes on to Now Playing (PLUGIN_GOTO_WPS), which
-   draws the screen anew, the theme under it given back undrawn, the status
-   line too (viewportmanager_theme_undo_unshown()): Cover Flow's songs */
+/* If the plugin it loads goes on to Now Playing (PLUGIN_GOTO_WPS), which draws
+   the screen anew, the theme under it and the status line are given back
+   undrawn (viewportmanager_theme_undo_unshown()). */
 void plugin_load_to_wps_unshown(void);
-/* the next plugin_load() leaves the screen as it is, not cleared nor under
+/* The next plugin_load() leaves the screen as it is, neither cleared nor under
    "Loading...", and keeps it for the plugin to open over with the doors
-   (transition_keep(), transition_open()); and slides the plugin's last
-   frame back off if it ends with PLUGIN_OK (transition_close()): Cover
-   Flow's from a list beside the pane, with the stock motion
-   (cover_flow_screen()) */
+   (transition_keep(), transition_open()). If the plugin ends with PLUGIN_OK,
+   its last frame slides back off (transition_close()). */
 void plugin_load_slide_off(void);
-/* the next plugin_load() keeps the slide begun to it (transition_begin()),
-   which the plugin's first read of a key runs (get_action()) once its first
-   screen is drawn, as a menu's do, with no "Loading..." over the screen
-   left, which stays as it is meanwhile; and if it ends with PLUGIN_OK, which
-   it returns only when Menu leaves its first screen, that frame slides back
-   off as a menu's Back does (PLUGIN_GOTO_ROOT for the main menu at once).
-   Not kept when a resident plugin is asked to end first. Photos' from the
-   main menu */
+/* The next plugin_load() keeps the slide begun to it (transition_begin()),
+   with no "Loading..." over the screen left; the plugin's first get_action()
+   runs it once its first screen is drawn, as a menu's does. If the plugin
+   ends with PLUGIN_OK, which it returns only when Menu leaves its first
+   screen, that frame slides back off as a menu's Back does; PLUGIN_GOTO_ROOT
+   goes to the main menu at once. Not kept when a resident plugin is asked to
+   end first. */
 void plugin_load_slide_in(void);
-/* no "Loading..." over the screen for the loads while quiet is true, as
-   under Updating Library's screen, which says what is being done; the
-   value it had returned */
+/* While quiet is true, loads show no "Loading...", as under Updating
+   Library's screen, which says what is being done. Returns the value it
+   had. */
 bool plugin_load_quiet(bool quiet);
 
 /* defined by the plugin */

@@ -1073,7 +1073,7 @@ static int plugin_buffer_handle;
 static size_t plugin_buffer_size;
 
 static bool plugin_running;
-/* and is a game, of the games' folder (plugin_load()) */
+/* whether the plugin running is a game, of the games' folder (plugin_load()) */
 static bool plugin_game;
 
 static bool keep_screen;
@@ -1123,13 +1123,13 @@ bool plugin_is_game(void)
     return plugin_running && plugin_game;
 }
 
-/* As many times as the buffer was handed out or a plugin loaded into it: one
+/* Counts the times the buffer was handed out or a plugin loaded into it: one
    that keeps something in it between, as Search its names, knows by this
    whether it's still there, rather than by marks in it that a borrower
-   writing anywhere else would leave */
+   writing anywhere else would leave. */
 static unsigned int plugin_buffer_generation;
 
-/* the covers' reader given back to a car's cover, as plugin_load() leaves */
+/* Gives the covers' reader back to a car's cover as plugin_load() leaves. */
 #ifdef HAVE_TAGCACHE
 #define reader_release() album_header_reader_release()
 #else
@@ -1160,11 +1160,9 @@ int plugin_load(const char* plugin, const void* parameter)
     /* a plugin has the playlist and the settings by their addresses: the
        list read for Resume Playback isn't taken for what a load would give */
     playlist_resume_forget();
-    /* its screen without a slide to it, unless the caller keeps it
-       (plugin_load_slide_in()); with the screen kept, not the one drawn
-       behind it while the slide waited, as the status line of the screen
-       under Now Playing as it was left. A splash, as one saying the plugin
-       can't be opened, cancels a slide kept and shows the screen as it is */
+    /* No slide to its screen unless plugin_load_slide_in() asked for one;
+       with the screen kept, not what was drawn behind it while a slide
+       waited. A splash, as one saying the plugin can't open, cancels it. */
     if (keep)
         transition_drop();
     else if (!slide_in)
@@ -1229,11 +1227,9 @@ int plugin_load(const char* plugin, const void* parameter)
     }
 
 #ifdef HAVE_DISK_STORAGE
-    /* "Loading..." while the disk spins up; none over a screen the plugin
-       slides off (plugin_load_slide_off()), as a stock iPod classic shows
-       none as Cover Flow opens: that screen stays as it is meanwhile; nor
-       over one it slides in over (plugin_load_slide_in()), nor over
-       Updating Library's (plugin_load_quiet()) */
+    /* "Loading..." while the disk spins up, but not over a screen the plugin
+       slides off or in over, which stays as it is, as a stock iPod classic
+       shows none as Cover Flow opens; nor over Updating Library's. */
     const bool waited = !slide_off && !slide_in && !quiet_loads
                         && !storage_disk_is_active();
     if (waited)
@@ -1303,11 +1299,9 @@ int plugin_load(const char* plugin, const void* parameter)
        lengths of their texts, as "No Photos" where it is the shorter */
     splash_keep_size(waited && theme_enabled);
 #endif
-    /* the status line not drawn over the screen left, which shows until the
-       plugin draws: the theme's, without the lists, showed for as long as it
-       took to load. Nor over a screen the plugin slides off, as it was:
-       drawn for the plugin, Music's pane showed its note and count instead
-       of the picture it had */
+    /* The status line isn't drawn over the screen left, which shows until
+       the plugin draws, nor over one it slides off: the theme without the
+       lists, or Music's pane with its note, would show while it loads. */
     if (keep || slide_off || get_current_activity() == ACTIVITY_WPS)
         push_activity_without_refresh(ACTIVITY_PLUGIN);
     else
@@ -1334,11 +1328,9 @@ int plugin_load(const char* plugin, const void* parameter)
 
     plugin_check_open_close__enter();
 
-    /* a game: one of the games' folder, as Extras > Games opens them. Cover
-       Flow, Photos, the text viewers, Credits, the Pitch screen, Extras'
-       clock, calendar and stopwatch and the rest are not, and turn as the
-       firmware's lists do. Its path without the volume a browser's has
-       first ("/<HDD0>") */
+    /* A game is one of the games' folder, as Extras > Games opens them; the
+       other plugins turn as the firmware's lists do. The path is taken
+       without the volume a browser's has first ("/<HDD0>"). */
     const char *game_path = plugin;
 #ifdef HAVE_MULTIVOLUME
     path_strip_volume(plugin, &game_path, false);
@@ -1347,8 +1339,8 @@ int plugin_load(const char* plugin, const void* parameter)
                                sizeof(PLUGIN_GAMES_DIR "/") - 1);
     plugin_game = game;
 #ifdef HAVE_WHEEL_ACCELERATION
-    /* a game turns the wheel with a button held, as the steps went before
-       (wheel_policy.h) */
+    /* A game's wheel steps with a button held too, as games expect
+       (wheel_policy.h). */
     const bool press_quiet = button_wheel_is_press_quiet();
     if (game)
         button_wheel_press_quiet(false);

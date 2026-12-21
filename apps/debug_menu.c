@@ -2106,8 +2106,8 @@ static bool dbg_save_roms(void)
     if(fd >= 0)
     {
         /* through RAM: written straight from the flash, the disk's DMA
-           (used for writes to an SSD) couldn't read it, and every block
-           failed after its timeout */
+           (used for writes to an SSD) can't read it, and every block fails
+           after its timeout */
         static unsigned char buf[4096];
         for (size_t pos = 0; pos < FLASH_SIZE; pos += sizeof(buf))
         {

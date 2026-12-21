@@ -22,17 +22,17 @@
 
 /* Gets the configured playlist catalog dir */
 void catalog_get_directory(char* dirbuf, size_t dirbuf_sz);
-/* the same, without making it if it isn't there: false then */
+/* The same, without making it if it isn't there: false then. */
 bool catalog_directory_name(char *dirbuf, size_t dirbuf_sz);
-/* the catalogue opened again at this playlist, as after On-The-Go was saved
-   as it */
+/* Opens the catalogue again at this playlist, as after On-The-Go was saved
+   as it. */
 void catalog_select_playlist(const char *path);
-/* a playlist or folder moved: that playlist, or one in that folder, the
-   catalogue's last still */
+/* A playlist or folder moved: that playlist, or one in that folder, stays
+   the catalogue's last. */
 void catalog_playlist_moved(const char *from, const char *to);
 /* Whether the catalogue, viewed last, was left by Menu held in it or in a
    playlist's songs it opened: for the main menu, as from anywhere else, and
-   not for the Music menu it may have been opened from */
+   not for the Music menu it may have been opened from. */
 bool catalog_left_for_root(void);
 
 /* Set the playlist catalog dir */

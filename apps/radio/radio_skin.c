@@ -220,12 +220,12 @@ static const struct dial_look dial_rockwheel = {
 
 #if defined(UI_CLASSIC_7G) && LCD_DEPTH == 16 && LCD_HEIGHT >= 240
 #define RADIO_HAS_7G
-/* A stock iPod classic's (firmware 2.0.5), as the owner's photos show it on
+/* A stock iPod classic's (firmware 2.0.5), as photos of one show it on
    the band's 36 rows from row 204: a tick each MHz from 88 to 108 for
    Europe's band, x 19 to 301, crossing a dotted line on rows 217-218, the
    even ones 10 rows tall and numbered under it (their digits from row 226 in
    the 14 px font), the odd ones 4 rows; the needle from the frequency's
-   column, 2 px wide, the band's height */
+   column, 2 px wide, the band's height. */
 static const struct dial_look dial_7g = {
     .step = 1000000, .band_nearest = true, .end_in = { 19, 18 },
     .label_every = 2, .label_y = 19,
@@ -275,14 +275,15 @@ static struct skin_viewport *radio_vp(struct wps_data *data, const char *label)
     return skin_find_item(label, SKIN_FIND_VP, data);
 }
 
-/* the viewport's colour now: its foreground, or in standby its background */
+/* Returns the viewport's colour now: its foreground, or in standby its
+   background. */
 static unsigned radio_colour(const struct skin_viewport *svp, bool standby)
 {
     return standby ? svp->plain_bg : svp->vp.fg_pattern;
 }
 
-/* text at x of the viewport from its left whatever the language's direction:
-   the frequency and the dial read left to right */
+/* Puts text at x from the viewport's left whatever the language's direction:
+   the frequency and the dial read left to right. */
 static void put_ltr(struct screen *display, const struct viewport *vp,
                     int x, int y, const char *text)
 {
@@ -291,14 +292,14 @@ static void put_ltr(struct screen *display, const struct viewport *vp,
     display->putsxy(VP_IS_RTL(vp) ? vp->width - w - x : x, y, text);
 }
 
-/* a triangle pointing up, w wide (odd), its tip at (cx, top) */
+/* Draws a triangle pointing up, w wide (odd), its tip at (cx, top). */
 static void triangle_up(struct screen *display, int cx, int top, int w)
 {
     for (int i = 0; i < (w + 1) / 2; i++)
         display->hline(cx - i, cx + i, top + i);
 }
 
-/* in MHz, with the decimals the region's steps need */
+/* Formats freq in MHz, with the decimals the region's steps need. */
 static void format_mhz(char *buf, size_t size, int freq)
 {
     const int step = fm_region_data[global_settings.fm_region].freq_step;
@@ -310,7 +311,7 @@ static void format_mhz(char *buf, size_t size, int freq)
 }
 
 #ifdef RADIO_HAS_7G
-/* a pixel a of 256 of the way to the colour */
+/* Moves a pixel a of 256 of the way to the colour. */
 static void blend_px(fb_data *p, unsigned colour, int a)
 {
     const unsigned c = FB_UNPACK_SCALAR_LCD(*p);
@@ -323,10 +324,10 @@ static void blend_px(fb_data *p, unsigned colour, int a)
     *p = FB_SCALARPACK_LCD(LCD_RGBPACK(r, g, b));
 }
 
-/* how much of the ink, of 256, a pixel drawn over the ground is: its
+/* Returns how much of the ink, of 256, a pixel drawn over the ground is: its
    colour's way from the ground's taken along the ink's, so that the
    channels of RGB565's few steps between a pale ink and a pale ground all
-   count */
+   count. */
 static int ink_share(fb_data px, fb_data ground, unsigned ink)
 {
     if (px == ground)
@@ -345,10 +346,10 @@ static int ink_share(fb_data px, fb_data ground, unsigned ink)
     return MAX(0, MIN(256, share));
 }
 
-/* The digits and "MHz" mirrored under their foot (the row of a "1"'s last),
-   fading, over the ground. Their ink read back from the screen against the
-   backdrop under it, the font's edges too: in their colour. In the
-   viewport's rows, as deep as it reaches */
+/* Mirrors the digits and "MHz" under their foot (the row of a "1"'s last),
+   fading, over the ground, in the viewport's rows as deep as it reaches.
+   Their ink, the font's edges too, is read back from the screen against the
+   backdrop under it, and drawn in their colour. */
 static void draw_reflection(const struct viewport *vp, int foot, unsigned ink)
 {
     const fb_data *const backdrop = lcd_get_backdrop();
@@ -378,7 +379,7 @@ static void draw_reflection(const struct viewport *vp, int foot, unsigned ink)
     }
 }
 
-/* the needle's 2 columns from x, its height rows from y0 */
+/* Draws the needle's 2 columns from x, its height rows from y0. */
 static void draw_needle_7g(struct screen *display, int x, int y0, int height)
 {
     for (int y = 0; y < height; y++)
@@ -458,8 +459,8 @@ static void draw_frequency(struct screen *display, struct wps_data *data,
     display->set_drawmode(DRMODE_SOLID);
 }
 
-/* the band as the dial shows it: the look's steps round the region's, or
-   nearest its ends */
+/* Gets the band as the dial shows it: the look's steps round the region's,
+   or nearest its ends. */
 static void dial_band(const struct dial_look *look, int *lo, int *hi)
 {
     const struct fm_region_data *fmr = &fm_region_data[global_settings.fm_region];
@@ -573,8 +574,8 @@ static void draw_dial(struct screen *display, struct wps_data *data,
     display->set_drawmode(DRMODE_SOLID);
 }
 
-/* A line of the main menu's pane, centred in its hidden viewport's box, in
-   its font and colour, from the pane's viewport */
+/* Draws a line of the main menu's pane, centred in its hidden viewport's
+   box, in its font and colour, from the pane's viewport. */
 static void pane_line(struct screen *display, struct wps_data *data,
                       const struct viewport *pane, const char *label,
                       const char *text)
@@ -602,11 +603,11 @@ static void pane_line(struct screen *display, struct wps_data *data,
     vp->font = font;
 }
 
-/* Radio selected in the main menu: the frequency, the station and its text
-   over the pane, without the note the backdrop has there. The pane's rows in
-   the colour each has at the box's right end, past the note (a theme
-   without a backdrop: its background); the list's shadow comes over it
-   after, as over all that is drawn on the pane */
+/* With Radio selected in the main menu, draws the frequency, the station and
+   its text over the pane, without the note the backdrop has there. The pane's
+   rows take the colour each has at the box's right end, past the note (a
+   theme without a backdrop: its background); the list's shadow comes over
+   it after, as over all that is drawn on the pane. */
 static void draw_pane(struct screen *display, struct wps_data *data,
                       struct skin_viewport *svp)
 {

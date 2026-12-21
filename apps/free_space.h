@@ -26,10 +26,10 @@
    leave FSInfo's count, which the mount takes, off (free_space.c). */
 
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
-/* as USB connects, before the computer has the disk: the next boot counts,
-   unless a count after this session says it needn't */
+/* As USB connects, before the computer has the disk: the next boot counts,
+   unless a count after this session says it needn't. */
 void free_space_usb_connected(void);
-/* as the computer has let the disk go: a count is owed */
+/* As the computer has let the disk go: a count is owed. */
 void free_space_usb_ended(void);
 /* The count owed, if one is: from the main thread, into the plugins' buffer,
    so with no plugin running, and with the music stopped. go_on, if any, is
