@@ -122,7 +122,7 @@ enum
 
 /* Shuffle: the list's songs at random, or its albums, each in order; or
    Except Albums, a list's songs at random but an album played as one in its
-   order (playlist_shuffle_order()). In the order of config.cfg's values */
+   order (playlist_shuffle_order()). In config.cfg's order. */
 enum
 {
     SHUFFLE_OFF = 0,
@@ -131,9 +131,9 @@ enum
     SHUFFLE_EXCEPT_ALBUMS,
 };
 
-/* An accessory's shuffle button, a dock remote's or a car's: to the next mode
-   in Settings' order, Off, Songs, Albums and Off again. An accessory never
-   picks Except Albums; from it, the next is Off, as in Settings */
+/* Returns the next mode for an accessory's shuffle button, a dock remote's or
+   a car's, in Settings' order: Off, Songs, Albums and Off again. An accessory
+   never picks Except Albums; from it, the next is Off, as in Settings. */
 static inline int shuffle_advance_mode(int mode)
 {
     return mode == SHUFFLE_OFF ? SHUFFLE_SONGS
@@ -200,8 +200,8 @@ enum { SHOW_PATH_OFF = 0, SHOW_PATH_CURRENT, SHOW_PATH_FULL };
 /* scrollbar visibility/position */
 enum { SCROLLBAR_OFF = 0, SCROLLBAR_LEFT, SCROLLBAR_RIGHT };
 
-/* the Scrollbar row of a theme whose thumb fades (scrollbar_row): its two
-   kinds of bar (scrollbar_look), then Off (list_scrollbar) */
+/* The Scrollbar row of a theme whose thumb fades (scrollbar_row): its two
+   kinds of bar (scrollbar_look), then Off (list_scrollbar). */
 enum { SCROLLBAR_LOOK_7G = 0, SCROLLBAR_LOOK_5G, SCROLLBAR_LOOK_OFF };
 
 /* autoresume settings */
@@ -239,26 +239,26 @@ enum {  ALARM_START_WPS = 0,
    press only that if so set (bl_filter_first_keypress), Play working unseen;
    Select & Menu, those alone light it, the music's buttons and Now Playing's
    volume working unseen. A remote's music key acts and leaves it dark under
-   each (button.c). In the list's order; config.cfg has them by word */
+   each (button.c). In the list's order; config.cfg has them by word. */
 #define WAKE_STOCK       0
 #define WAKE_ANY         1
 #define WAKE_SELECT_MENU 2
 
 /* Return to Now Playing: never, as the screen goes dark, or once it has been
-   dark 10 or 30 s */
+   dark 10 or 30 s. */
 #define RETURN_WPS_NO     0
 #define RETURN_WPS_AT_OFF 1
 #define RETURN_WPS_OFF_10 2
 #define RETURN_WPS_OFF_30 3
 
 /* Cover Flow, Search, Playlists, Artists, Albums, Songs, Podcasts, Genres,
-   Composers, Audiobooks, Compilations: each one shown in Music or not
-   (tagtree.c). Compilations last, as it came last, though Music has it after
-   Albums: config.cfg names each, and the others keep their numbers */
+   Composers, Audiobooks, Compilations: each shown in Music or not
+   (tagtree.c). Compilations is last though Music shows it after Albums:
+   config.cfg names each, and the others keep their numbers. */
 #define MUSIC_SECTIONS 11
 #define MUSIC_SECTION_COMPILATIONS 10
-/* the rows of Settings > Main Menu: Music, its sections, Photos, Extras,
-   Shuffle Songs */
+/* The rows of Settings > Main Menu: Music, its sections, Photos, Extras,
+   Shuffle Songs. */
 enum {
     MAIN_MENU_MUSIC,
     MAIN_MENU_SECTION, /* the first of MUSIC_SECTIONS */
@@ -268,8 +268,8 @@ enum {
     MAIN_MENU_ROWS
 };
 
-/* the rows of Settings > Now Playing Menu: those of the menu held Select
-   opens over Now Playing, in its order (onplay.c) */
+/* The rows of Settings > Now Playing Menu: those of the menu held Select
+   opens over Now Playing, in its order (onplay.c). */
 enum {
     WPS_MENU_COVER_FLOW,
     WPS_MENU_GO_TO_ARTIST,
@@ -333,33 +333,34 @@ void reset_runtime(void);
 void update_runtime(void);
 void zero_runtime(void);
 void settings_load(void) INIT_ATTR;
-/* there were no settings to load: the iPod's first start, or after they were deleted */
+/* True if there were no settings to load: the iPod's first start, or after
+   they were deleted. */
 bool settings_first_start(void);
 bool settings_load_config(const char* file, bool apply);
-/* while that reads a file's lines, whose settings string_to_cfg() calls
-   the callbacks of one by one: a callback that would act on the whole
-   file, as Use Sort Fields' sort, leaves it to the load's caller then */
+/* True while that reads a file's lines, for whose settings string_to_cfg()
+   calls the callbacks one by one: a callback that would act on the whole
+   file, as Use Sort Fields' sort, leaves it to the load's caller then. */
 bool settings_loading_config(void);
 
-/* of the settings as they are in memory now, saved or not: unequal after
-   any change of one */
+/* Returns a crc of the settings as they are in RAM now, saved or not:
+   unequal after any change of one. */
 uint32_t settings_crc(void);
 void status_save(bool force);
-/* .resume.cfg written by the flush's call of the idle functions that
-   follows, the 5 minutes since the last write aside: a flush's place, after
-   a soon write closed them */
+/* Has .resume.cfg written by the flush's following call of the idle
+   functions, regardless of the 5 minutes since the last write: a flush's
+   place, after a soon write closed them. */
 void status_save_at_flush(void);
 int settings_save(void);
-/* settings_save()'s, now, in the caller's thread, not at the disk's idle:
-   the changed settings to config.cfg.new, whole. true if written, or if
-   nothing changed; false if it couldn't be. For overclock_boot(), which
+/* settings_save()'s work, now, in the caller's thread, not at the disk's
+   idle: the changed settings to config.cfg.new, whole. True if written or if
+   nothing changed; false if it could not be. For overclock_boot(), which
    clears its fault's mark only once Off is on the disk, and for
-   settings_flush_first() */
+   settings_flush_first(). */
 bool settings_save_now(void);
-/* what a settings_save() left to write, the changed settings and Control
-   Center's rows, written now, before the other writes of a power-off, USB
-   or a sleep, which may be cut short (misc.c). The place and the volume
-   follow those, which change the place, with the idle's writes */
+/* Writes now what a settings_save() left to write, the changed settings and
+   Control Center's rows, before the other writes of a power-off, USB or a
+   sleep, which may be cut short (misc.c). The place and the volume follow
+   them, as those change the place, with the idle's writes. */
 void settings_flush_first(void);
 
 /* defines for the options paramater */
@@ -389,38 +390,38 @@ void settings_apply_skins(void);
 
 void settings_apply(bool read_disk);
 void settings_apply_pm_range(void);
-/* Crossfeed's level and Crossfeed Delay to the DSP, Surround's level,
-   Tape's kind, and their precuts' makeup to the volume (settings_list.c) */
+/* Applies Crossfeed's level and Crossfeed Delay to the DSP, Surround's level,
+   Tape's kind, and their precuts' makeup to the volume (settings_list.c). */
 void crossfeed_apply(void);
 void surround_apply(void);
 void tape_apply(void);
-/* Surround's, Crossfeed Delay's and Tape's precuts as set: the analog makeup
-   they need, and that put on the volume at once */
+/* Returns the analog makeup Surround's, Crossfeed Delay's and Tape's precuts
+   need as set, and puts it on the volume at once. */
 int dsp_makeup_value(void);
 void dsp_makeup_apply(void);
-/* Crossfeed Delay's precut at the settings' level, in tenths of a dB, with an
-   EQ of these bands, precut and on or off before it: c their curve if one is at
-   hand, else NULL. Alone, the level's own; after the EQ's, only what that
-   leaves of the two's joint peak, rounded as the EQ's own (eq_curve_precut()),
-   so that the two don't stack where they peak apart, and of the level's own,
-   for the EQ running dry */
+/* Returns Crossfeed Delay's precut at the settings' level, in tenths of a dB,
+   with an EQ of these bands, precut and on or off before it: c their curve
+   if one is at hand, else NULL. Alone, the level's own; after the EQ's, only
+   what that leaves of the two's joint peak, rounded as the EQ's own
+   (eq_curve_precut()), so the two do not stack where they peak apart, and of
+   the level's own, for the EQ running dry. */
 struct eq_curve;
 int crossfeed_delay_precut(const struct eq_curve *c,
                            const struct eq_band_setting *bands,
                            int eq_precut, bool eq_on);
-/* the EQ's precut and the delay's to the DSP, the one that grows first, so
-   that no buffer goes between them with less than both need */
+/* Sets the EQ's precut and the delay's in the DSP, the one that grows first,
+   so no buffer passes between them with less than both need. */
 void dsp_precuts_set(int eq_precut, int delay_precut);
 #if defined(HAVE_BACKLIGHT) && CONFIG_CHARGING
-/* the timeout on external power from Backlight's and Always On When
-   Charging's values, which may be ones being chosen, to the backlight and
-   to backlight_timeout_plugged */
+/* Sets the timeout on external power from Backlight's and Always On When
+   Charging's values, which may be ones being chosen, in the backlight and in
+   backlight_timeout_plugged. */
 void settings_backlight_plugged(int timeout, bool always_on);
 #endif
 #ifdef HAVE_IDLE_SLEEP
-/* Turn Off After Sleep's choice to the power management */
+/* Applies Turn Off After Sleep's choice to the power management. */
 void sleep_poweroff_apply(int choice);
-/* its default, 24h, the 4th of its values (settings_list.c) */
+/* Its default, 24h, the 4th of its values (settings_list.c). */
 #define SLEEP_POWEROFF_DEFAULT 3
 #endif
 #ifdef HAVE_COMPOSITE_VIDEO_OUT
@@ -463,8 +464,8 @@ bool set_option(const char* string, const void* variable, enum optiontype type,
                 const struct opt_items* options, int numoptions, void (*function)(int));
 
 /* A confirmation under its title: Cancel, then the action (its string and
-   voice, as STR() gives them), Cancel selected. 1 for the action, 0 for
-   Cancel or Menu, -1 if USB took over */
+   voice, as STR() gives them), Cancel selected. Returns 1 for the action, 0
+   for Cancel or Menu, -1 if USB took over. */
 int confirm_option(const char *title, const unsigned char *action, int32_t voice_id);
 
 const char* setting_get_cfgvals(const struct settings_list *setting);
@@ -508,14 +509,15 @@ struct system_status
    150 or 125. Their settings' values, config.cfg's names and Now Playing's
    row of speeds all end here. */
 #define SPEECH_SPEED_TOP 200
-/* a podcast's speeds start at the normal one, an audiobook's a step under it */
+/* A podcast's speeds start at the normal one, an audiobook's a step under
+   it. */
 #define PODCAST_SPEEDS   ((SPEECH_SPEED_TOP - 100) / 25 + 1)
 #define AUDIOBOOK_SPEEDS (PODCAST_SPEEDS + 1)
 #endif
 
 /* Cover Flow is built, as apps/plugins/SUBDIRS has it (pictureflow): its
-   rows of Settings > Playback are there only where it is (coverflow_pause,
-   coverflow_effects_rest), not on the 4G's grey screen */
+   Settings > Playback rows exist only where it is (coverflow_pause,
+   coverflow_effects_rest), not on the 4G's grey screen. */
 #if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && defined(HAVE_LCD_COLOR) \
     && (LCD_DEPTH == 16) && (LCD_PIXELFORMAT == RGB565)
 #define HAVE_COVER_FLOW
@@ -554,8 +556,8 @@ struct user_settings
     /* Settings > Effects > Stereo Crossfeed: Off or a level, enum
        crossfeed_type (crossfeed.h) */
     int crossfeed;
-    /* unused: Rockbox's custom crossfeed, gone; kept where they are, so
-       that the fields after them keep their offsets */
+    /* unused: Rockbox's custom crossfeed; kept so the fields after them
+       keep their offsets */
     unsigned int crossfeed_direct_gain;
     unsigned int crossfeed_cross_gain;
     unsigned int crossfeed_hf_attenuation;
@@ -895,7 +897,7 @@ struct user_settings
     /* on external power: not a row of its own but backlight_timeout, or 0
        (always on) with backlight_always_on_charging, set as either changes
        and by settings_apply() (settings_backlight_plugged()); plugins'
-       helpers put it back */
+       helpers restore it */
     int backlight_timeout_plugged;
 #endif
 #ifndef HAS_BUTTON_HOLD
@@ -944,7 +946,7 @@ struct user_settings
     /* where it stands: not shown */
     bool night_was_in;          /* in its hours when last looked at */
     int night_seen;             /* then, in minutes */
-    int night_changed;          /* what it has changed, of which the old values: */
+    int night_changed;          /* what it changed; old values follow: */
     int night_old_keyclick;
     bool night_old_keyclick_hw;
     int night_old_brightness;
@@ -1063,15 +1065,16 @@ struct user_settings
     int context_wps;
     /* When resuming playback (after a stop), rewind this number of seconds */
     int resume_rewind;
-    bool coverflow_pause; /* Cover Flow pauses the music while it's open */
+    bool coverflow_pause; /* Cover Flow pauses the music while it is open */
 #ifdef HAVE_TAGCACHE
     /* Settings > Music Menu: the sections shown in Music, in its order
        (tagtree_section_lang) */
     bool music_menu_show[MUSIC_SECTIONS];
-    /* Settings > Main Menu: what is in the main menu, as on a stock iPod */
+    /* Settings > Main Menu: the main menu's rows, as on a stock iPod */
     bool main_menu_show[MAIN_MENU_ROWS];
 #endif
-    /* Settings > Now Playing Menu: what the menu held Select opens there has */
+    /* Settings > Now Playing Menu: the rows of the menu held Select opens
+       there */
     bool wps_menu_show[WPS_MENU_ROWS];
 #ifdef HAVE_PITCHCONTROL
     int audiobook_speed; /* 0 is 0.75x, 1 normal, then by 0.25x */
@@ -1126,8 +1129,8 @@ struct user_settings
     int volume_adjust_norm_steps;
 #endif
 
-    /* unused: Rockbox's Haas surround, replaced by surround_level's; kept
-       where they are, so that the fields after them keep their offsets */
+    /* unused: Rockbox's Haas surround, replaced by surround_level; kept so
+       the fields after them keep their offsets */
     int surround_enabled;
     int surround_balance;
     int surround_fx1;
@@ -1172,9 +1175,9 @@ struct user_settings
     unsigned char rwrs_file[MAX_FILENAME+1];  /* last remote-wrs */
 #endif
 #endif
-    /* Music > Albums, as Sort By in the menu of a held Select there sorts it:
-       0 by year, 1 by name, 2 by album artist. Last, to keep the layout
-       plugins see */
+    /* Music > Albums, as Sort By in the held-Select menu there sorts it: 0 by
+       year, 1 by name, 2 by album artist. Last, to keep the layout plugins
+       see */
     int albums_sort;
     /* Artists and a genre's artists by the albums' artists, as iOS's Group By
        Album Artist; off, by the songs' own. After the rest, as albums_sort */
@@ -1206,25 +1209,25 @@ struct user_settings
 #endif
     /* Settings > Music Menu: Recently Added */
     bool music_menu_recently_added;
-    /* Settings > Main Menu: Shuffle Albums, after Shuffle Songs; off at first */
+    /* Settings > Main Menu: Shuffle Albums; off at first */
     bool main_menu_shuffle_albums;
     /* Settings > Appearance > Theme: UI_THEME_* (gui/ui_theme.h) */
     int ui_theme;
-    /* Settings > Appearance > Theme > Colour, in a theme that has a tone:
-       one of enum ui_tone_colour (gui/ui_theme.h), Multicolor first */
+    /* Settings > Appearance > Theme > Colour, in a theme that has a tone: one
+       of enum ui_tone_colour (gui/ui_theme.h), Multicolor first */
     int theme_colour;
-    /* Settings > Appearance, Now Playing: a song's stars there, 0 always,
-       1 only once it has a rating, 2 never (Rating); and its format and
-       bitrate (Format and Bitrate). The skins read them, by their names in
-       the settings (%St) */
+    /* Settings > Appearance, Now Playing: a song's stars there, 0 always, 1
+       only once it has a rating, 2 never (Rating); and its format and bitrate
+       (Format and Bitrate). The skins read them by their names in the
+       settings (%St) */
     int np_rating;
     bool np_format;
     /* Playlists, its top and each of its folders, as its Sort By sorts them:
        0 by name from A to Z, 1 from Z to A */
     int playlists_sort;
-    /* Settings > Appearance > Theme > Tinted Background, in a theme that
-       has a tone: the colour tints the surfaces and small text too, not
-       only the selection and the marks */
+    /* Settings > Appearance > Theme > Tinted Background, in a theme that has
+       a tone: the colour tints the surfaces and small text too, not only the
+       selection and the marks */
     bool tinted_background;
     /* Settings > Appearance > Theme > Colour in Classic: one of enum
        ui_accent_colour (gui/ui_theme.h), Multicolor first, its own blue the
@@ -1235,15 +1238,12 @@ struct user_settings
     bool scrobbler;
 #ifdef HAVE_IDLE_SLEEP
     /* Settings > Sleep > Turn Off After Sleep: 2, 6, 12 or 24 hours (the
-       default), 2 days or Never (sleep_poweroff_apply()). On the iPod photo
-       and the classic too since they sleep, in the middle there:
-       PLUGIN_API_REVISION was raised for each, on every iPod, and
-       sizeof(struct user_settings) is in PLUGIN_API_VERSION; raised again
-       as Auto, the first value, went */
+       default), 2 days or Never (sleep_poweroff_apply()), on every iPod that
+       sleeps */
     int sleep_poweroff;
 #endif
-    /* Settings > Appearance > Why No Cover: a song whose picture
-       isn't shown says why in the cover's place (cover_caution.h) */
+    /* Settings > Appearance > Why No Cover: a song whose picture is not shown
+       says why in the cover's place (cover_caution.h) */
     bool cover_caution;
 #ifdef UI_MAIN_MENU_PANE
     /* Settings > Appearance > Theme > Cover Beside Menu: the iPod photo's
@@ -1255,11 +1255,11 @@ struct user_settings
        ui_signal_colour (gui/ui_theme.h), Orange the default. The skins read
        it by its name (%St) */
     int dieter_colour;
-    /* Settings > Battery > Battery Percentage: the level beside the
-       battery in the status lines (the skins' %St) */
+    /* Settings > Battery > Battery Percentage: the level beside the battery
+       in the status lines (the skins' %St) */
     bool battery_percentage;
-    /* Settings > Wheel Sensitivity: WHEEL_SENSITIVITY_LOW, MEDIUM
-       or HIGH (wheel_policy.h) */
+    /* Settings > Wheel Sensitivity: WHEEL_SENSITIVITY_LOW, MEDIUM or HIGH
+       (wheel_policy.h) */
     int wheel_sensitivity;
     /* The EQ's Custom, an EQ of its own (eq_menu.c): its bands, kept whatever
        preset is chosen, and their precut in tenths of a dB, worked out from
@@ -1271,8 +1271,8 @@ struct user_settings
        file's path from /.rockbox/eqs, as "AutoEq/HD 650 ParametricEQ.txt" */
     char eq_preset_file[EQ_PATH_MAX];
     /* An artist's, album artist's or composer's albums, as their Sort By
-       sorts them: 0 by year, 1 by name. One for all of them, apart from
-       Music > Albums' albums_sort */
+       sorts them: 0 by year, 1 by name. One for all of them, apart from Music
+       > Albums' albums_sort */
     int artist_albums_sort;
     /* Music > Podcasts, as its Sort By sorts the shows: 0 by name from A to
        Z, 1 the show with the newest episode first */
@@ -1283,13 +1283,14 @@ struct user_settings
     /* Settings > Appearance > Artist Covers and Playlist Covers, under Covers
        in Lists and only with it: Music > Artists' rows (a genre's artists'
        too) with a cover and "5 albums · 61 songs" under the name, and
-       Playlists' with each playlist's collage and its songs and length; on
-       at first. Off, those lists are of names alone, as before */
+       Playlists' with each playlist's collage and its songs and length; on at
+       first. Off, those lists show names alone */
     bool artist_covers;
     bool playlist_covers;
-    /* the hint "Sort By is in the hold-Select menu", shown as one of the lists
-       with an order to choose is entered (tree.c): how many times so far, up
-       to SORT_BY_HINTS, which the first menu with Sort By sets too */
+    /* the hint "Sort By is in the hold-Select menu", shown as one of the
+       lists with an order to choose is entered (tree.c): how many times so
+       far, up to SORT_BY_HINTS, which the first menu with Sort By also
+       sets */
     int sort_by_hints;
 #ifdef HAVE_CAR_SETTING
     /* Settings > Connections > Car: CAR_MODE_IAP (Standard), CAR_MODE_IAP2
@@ -1299,8 +1300,8 @@ struct user_settings
     int car_mode;
 #endif
 #ifdef HAVE_LCD_TINT
-    /* Night Mode's Night Shift: while the mode is on, the screen warmer,
-       less blue (lcd_set_tint()), by this strength in percent, 10 to 100 by
+    /* Night Mode's Night Shift: while the mode is on, the screen warmer, less
+       blue (lcd_set_tint()), by this strength in percent, 10 to 100 by
        NIGHT_SHIFT_STEP; NIGHT_SHIFT_OFF (0) at first, Settings > Display's
        night_shift then in effect (night_mode.h) */
     int night_night_shift;
@@ -1315,7 +1316,7 @@ struct user_settings
 #endif
     /* Volume Limit's step of the volume bar, as chosen: 1 to 99, or
        VOLUME_LIMIT_NONE (misc.h) for none. volume_limit is its volume, which
-       steps near the top share; a limit whose volume isn't its step's, as
+       steps near the top share; a limit whose volume is not its step's, as
        Night Mode's, is at the table's step nearest that volume
        (volume_limit_step()) */
     int volume_limit_step;
@@ -1326,26 +1327,26 @@ struct user_settings
 #ifdef HAVE_LCD_TINT
     /* Settings > Display > Night Shift: the screen warmer all the time, in
        night_night_shift's values; NIGHT_SHIFT_OFF at first. Night Mode's
-       night_night_shift is in effect instead while the mode is on and it
-       isn't Off (night_mode.c) */
+       night_night_shift takes effect instead while the mode is on and it is
+       not Off (night_mode.c) */
     int night_shift;
 #endif
-    /* Settings > Half-Star Ratings: Now Playing's rating view steps by
-       half stars; off at first, by whole ones. Either way a half from the
-       Mac is shown as it is (wps.c display_mode_turn()) */
+    /* Settings > Half-Star Ratings: Now Playing's rating view steps by half
+       stars; off at first, by whole ones. Either way a half from the Mac is
+       shown as it is (wps.c display_mode_turn()) */
     bool half_stars;
 #ifdef HAVE_PITCHCONTROL
-    /* Settings > Playback > Pitch in Now Playing: music's Pitch a view of
-       Now Playing's cycle by Select too, after the scrubber, as a podcast's
-       or an audiobook's speed is (wps.c); Off at first, its view then only
-       from Now Playing's menu */
+    /* Settings > Playback > Pitch in Now Playing: music's Pitch is also a view
+       in Now Playing's Select cycle, after the scrubber, as a podcast's or an
+       audiobook's speed is (wps.c); Off at first, its view then only from Now
+       Playing's menu */
     bool music_pitch_view;
 #endif
 #if defined(HAVE_BACKLIGHT) && CONFIG_CHARGING
-    /* Settings > Backlight > Always On When Charging: the screen lit
-       all the time on external power, a charger, a computer, a dock or a
-       car; Off at first, Backlight's timer then on power too, as a stock
-       iPod's single timer (backlight_timeout_plugged) */
+    /* Settings > Backlight > Always On When Charging: the screen lit all the
+       time on external power, a charger, a computer, a dock or a car; Off at
+       first, Backlight's timer then applying on power too, as a stock iPod's
+       single timer (backlight_timeout_plugged) */
     bool backlight_always_on_charging;
 #endif
     /* Settings > Effects > Surround: Off or a level, enum surround_level
@@ -1355,16 +1356,15 @@ struct user_settings
        at every Crossfeed level (crossfeed.c) */
     bool crossfeed_delay;
 #ifdef HAVE_TAGCACHE
-    /* Settings > Main Menu: Sleep and Turn Off, rows of the main menu after
-       Shuffle Songs, as a stock iPod's Sleep; Off at first */
+    /* Settings > Main Menu: Sleep and Turn Off, main menu rows after Shuffle
+       Songs, as a stock iPod's Sleep; Off at first */
     bool main_menu_sleep;
     bool main_menu_turn_off;
 #endif
 #ifdef HAVE_CAR_SETTING
-    /* Settings > Connections > Effects in Car: On, a car's USB audio gets
-       the EQ, Crossfeed, Crossfeed Delay, Surround and Analog Effect as the
-       headphones do;
-       Off at first, the car gets the music without them
+    /* Settings > Connections > Effects in Car: On, a car's USB audio gets the
+       EQ, Crossfeed, Crossfeed Delay, Surround and Analog Effect as the
+       headphones do; Off at first, the car gets the music without them
        (car_effects_follow()) */
     bool car_effects;
 #endif
@@ -1372,19 +1372,19 @@ struct user_settings
        after its name in the lists and Now Playing, in every theme; On at
        first. Off, no badge and no room kept for one (line.c) */
     bool explicit_badge;
-    /* Settings > Appearance > Time in Title: the title bar shows the time,
-       in the main menu, and in a theme that times it (title_time.c) on
-       every screen once its name has shown 2 s; Off at first, as stock */
+    /* Settings > Appearance > Time in Title: the title bar shows the time, in
+       the main menu, and in a theme that times it (title_time.c) on every
+       screen once its name has shown 2 s; Off at first, as stock */
     bool time_in_title;
     /* Settings > Appearance > Scrollbar in a theme whose thumb fades
-       (UI_METRIC_SCROLLBAR_FADE), Classic's: the kind of its bar, the
-       thumb that fades (7G, at first) or its table's that stays (5G); with
+       (UI_METRIC_SCROLLBAR_FADE), Classic's: the kind of its bar, the thumb
+       that fades (7G, at first) or its table's that stays (5G); with
        list_scrollbar off, none. Its row's value (scrollbar_row) is made of
        the two as Appearance lists it, and not saved */
     int scrollbar_look;
     int scrollbar_row;
-    /* Classic's Angled Cover (ui_theme.own_angled_cover), on at first
-       as a stock iPod classic turns the cover; angled_cover the others' */
+    /* Classic's Angled Cover (ui_theme.own_angled_cover), on at first as a
+       stock iPod classic turns the cover; angled_cover is the others' */
     bool angled_cover_7g;
     /* Settings > Listening History > Listening History: each play logged in
        /.rockbox/history (listening_history.h); HISTORY_DEFAULT at first */
@@ -1400,8 +1400,8 @@ struct user_settings
     int after_album;
     /* the hint "New Playlist and Sort By are in the hold-Select menu", shown
        as a place of Playlists is entered (tree.c): how many times so far, up
-       to NEW_PLAYLIST_HINTS, which the first menu with New Playlist sets
-       too */
+       to NEW_PLAYLIST_HINTS, which the first menu with New Playlist also
+       sets */
     int new_playlist_hints;
     /* Settings > Appearance > Large Lyrics: synced lyrics on Now Playing in
        the large view, lit word by word (apps/gui/lyrics.c), on at first */
@@ -1418,26 +1418,26 @@ struct user_settings
        Comments, or its folder's info.txt, after the lyrics in the Select
        cycle (wps.c, lyrics.c); Off at first */
     bool album_notes;
-    /* Settings > Playback, after Pause in Cover Flow: Analog Effect and the
+    /* Settings > Playback > Pause Effects in Cover Flow: Analog Effect and the
        EQ's bands rest while Cover Flow is open (effects_follow_cover_flow(),
        misc.h); On at first */
     bool coverflow_effects_rest;
-    /* Settings > Use Sort Fields, after Half-Star Ratings: On at first, the
-       lists sort a name by its Sort field, as Finder's iTunesDB or the
-       file's tags have one, as on a stock iPod; Off, by the name itself. A
-       change has the library sorted again (tagcache.c's order_stale()) */
+    /* Settings > Use Sort Fields: On at first, the lists sort a name by its
+       Sort field, as Finder's iTunesDB or the file's tags have one, as on a
+       stock iPod; Off, by the name itself. A change has the library sorted
+       again (tagcache.c's order_stale()) */
     bool use_sort_fields;
 #ifdef HAVE_CPU_OVERCLOCK
-    /* Settings > Overclock, the next-to-last row: the boost at 100 MHz
-       while the screen is lit (overclock.h); Off at first. On only through
-       its warning and its check, never from a .cfg (settings_load_config());
-       a fault at the raised clock turns it Off at the next boot */
+    /* Settings > Overclock: the boost at 100 MHz while the screen is lit
+       (overclock.h); Off at first. On only through its warning and its check,
+       never from a .cfg (settings_load_config()); a fault at the raised clock
+       turns it Off at the next boot */
     bool overclock;
 #endif
 };
 
-/* the times the hint of where Sort By is shows at most (sort_by_hints), and
-   that of New Playlist and Sort By in Playlists (new_playlist_hints) */
+/* The most times the hint of where Sort By is shows (sort_by_hints), and that
+   of New Playlist and Sort By in Playlists (new_playlist_hints). */
 #define SORT_BY_HINTS 3
 #define NEW_PLAYLIST_HINTS 3
 

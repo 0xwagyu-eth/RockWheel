@@ -37,7 +37,7 @@
 
 #if (CONFIG_STORAGE & STORAGE_ATA) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "ata.h"
-/* firmware/drivers/ata.c is built, or the classic's storage_ata-6g.c */
+/* firmware/drivers/ata.c is built, or the iPod classic's storage_ata-6g.c */
 #define HAVE_ATA_COUNTERS
 #endif
 
@@ -115,14 +115,13 @@ void health_note(const char *fmt, ...)
         notes_lost++;
 }
 
-/* The songs named since the last flush (health_note_song()), their lines'
-   bytes, of the notes' 4 KB, and their paths' hashes: the rest of what a
-   session notes keeps its room, and a song that fails again isn't named
-   again. Those past either limit, or whose line the notes have no room left
-   for, are counted, each time, since no hash of theirs is kept; the flush
-   says how many failed plays on a line of its own, which takes no room
-   among the notes. A path's last SONG_PATH_SHOWN bytes at most, so that
-   its file's name shows. */
+/* Songs named since the last flush (health_note_song()): their count, their
+   lines' bytes of the notes' 4 KB and their paths' hashes, so that the rest
+   of a session's notes keeps its room and a song failing again isn't named
+   again. Songs past either limit, or with no room left for their line, are
+   counted each time, as no hash of theirs is kept; the flush gives that
+   count on a line of its own, outside the notes. A path shows its last
+   SONG_PATH_SHOWN bytes at most, so that its file's name shows. */
 #define SONGS_NAMED_MAX   8
 #define SONGS_NAMED_BYTES 640
 #define SONG_PATH_SHOWN   96
@@ -141,8 +140,8 @@ static uint32_t song_hash(const char *path)
 
 bool health_note_song(const char *path, const char *fmt, ...)
 {
-    /* a song named already: true, as for one named now; 0, for no path,
-       is never compared */
+    /* True for a song named already, as for one named now; hash 0, for no
+       path, is never compared. */
     const uint32_t hash = path && path[0] ? song_hash(path) : 0;
     for (int i = 0; hash && i < songs_named; i++)
     {
@@ -166,7 +165,7 @@ bool health_note_song(const char *path, const char *fmt, ...)
     const size_t plen = strlen(shown);
     if (plen > SONG_PATH_SHOWN)
     {
-        /* from a '/' among its last bytes, or from a character's first */
+        /* From a '/' among its last bytes, or from a character's first byte. */
         shown += plen - SONG_PATH_SHOWN;
         const char *slash = strchr(shown, '/');
         if (slash)
@@ -195,7 +194,7 @@ bool health_note_song(const char *path, const char *fmt, ...)
 }
 
 #ifdef HAVE_ATA_COUNTERS
-/* " -5:2 -7:9" for the codes from -first on that were counted */
+/* Writes " -5:2 -7:9" for the codes from -first on that were counted. */
 static void by_code(char *buf, size_t size, const unsigned int *count,
                     int codes, int first, unsigned int *sum)
 {
@@ -492,7 +491,7 @@ void health_step_time(const char *name, unsigned long since)
             step_times[i].name = name;
         if (step_times[i].name != name)
             continue;
-        /* the total in 32 bits: no more once it would wrap */
+        /* The total is 32 bits: it stops growing once it would wrap. */
         if (step_times[i].total + us < step_times[i].total)
             return;
         if (!step_times[i].count || us < step_times[i].least)
@@ -504,7 +503,7 @@ void health_step_time(const char *name, unsigned long since)
     }
 }
 
-/* their lines in the notes, and counted from none again */
+/* Notes their lines and counts again from none. */
 static void step_times_note(void)
 {
     for (int i = 0; i < HEALTH_STEP_KINDS && step_times[i].name; i++)
@@ -693,7 +692,7 @@ static int panel_line(char *line, size_t size)
 #endif
 
 #ifdef HAVE_LCD_TE_SYNC
-/* The classic's updates timed by its panel's TE line since boot
+/* The iPod classic's updates timed by its panel's TE line since boot
    (lcd_get_te_counters()), when there are more since the last line: whether
    the line's rise came and the starts kept their time. Its length, 0 for
    none. */
@@ -920,7 +919,8 @@ static void cpu_take(void)
     }
 }
 
-/* ", name 12.3 s" at len, as far as the line has room; its new length */
+/* Appends ", name 12.3 s" at len as far as the line has room; returns its
+   new length. */
 static int cpu_held_text(int len, const char *sep, const char *name,
                          uint64_t usec)
 {
@@ -1002,7 +1002,7 @@ static inline void cpu_line_written(void)
 #endif /* HAVE_CPU_TIME */
 
 #if CONFIG_CHARGING
-/* the charge in the battery lines' words; inputs: power_input_status()'s */
+/* The charge in the battery lines' words; inputs are power_input_status()'s. */
 static const char *charge_words(unsigned int inputs, bool charging)
 {
     if (!(inputs & POWER_INPUT_CHARGER))
@@ -1157,13 +1157,14 @@ _Static_assert(ARRAYLEN(sleep32_nexts) == SLEEP32_NEXT_KEPT + 1, "nexts");
 static struct sleep_log sleep_logs[SLEEP_LOG_KEPT + 1];
 
 #ifdef HAVE_SLEEP_32KHZ
-/* the sleep's time at 32 kHz, at line + len of size: its length after */
+/* Writes the sleep's time at 32 kHz at line + len, of size; returns the
+   length after. */
 static int sleep32_text(char *line, int len, size_t size,
                         const struct sleep_log *l)
 {
 #ifdef HAVE_LCD_PANEL_INFO
-    /* the photo's panel type, whose sequences switch it off and on again
-       (lcd-color_nano.c): which of them a sleep's report is about */
+    /* The iPod Photo's panel type, whose sequences switch it off and on again
+       (lcd-color_nano.c): which of them a sleep's report is about. */
     struct lcd_panel_info p;
     lcd_get_panel_info(&p);
     if (len < (int)size)
@@ -1267,10 +1268,11 @@ static int sleep_line(char *line, size_t size, const struct sleep_log *l)
     return len;
 }
 
-/* health_sleep_flush()'s: the sleep going on, just begun, not given */
+/* Set by health_sleep_flush(): the sleep just begun is left out of the
+   lines. */
 static bool sleep_flush;
 
-/* all of them into text, its length; 0 for none */
+/* Writes all of them into text; returns its length, 0 for none. */
 static int sleep_lines(char *text, size_t size)
 {
     const int n = powermgmt_sleep_log(sleep_logs, ARRAYLEN(sleep_logs),
@@ -1285,7 +1287,7 @@ static int sleep_lines(char *text, size_t size)
 #ifdef HAVE_SLEEP_LOG
 void health_sleep_flush(void)
 {
-    /* read before the flush's first wait, its writes */
+    /* Read before the flush's first wait, its writes. */
     sleep_flush = true;
     health_flush();
     sleep_flush = false;
@@ -1298,8 +1300,8 @@ void health_sleep_flush(void)
    marked in use or with a disk error, or FAT[1] couldn't be read. A car that
    only reads never ejects, and a clean FAT[1] says it's not in use: neither
    is noted. The boot sector's byte is shown but marks nothing: macOS
-   doesn't clear it, and on the test iPod it reads 0x01 after a clean eject
-   too. Only read: that byte as the mount read it, FAT[1] through the cache
+   doesn't clear it, and it was seen to read 0x01 after a clean eject too.
+   Only read: that byte as the mount read it, FAT[1] through the cache
    (fat_host_marks()). */
 static void usb_session_line(void)
 {

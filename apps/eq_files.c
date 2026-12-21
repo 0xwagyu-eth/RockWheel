@@ -87,8 +87,6 @@ static int compare(const char *a, const char *b)
     return sortkey_compare(a, b);
 }
 
-/** the table **/
-
 int eq_files_folder_entry(int folder)
 {
     for (int i = 0; folder != EQ_TOP && i < count; i++)
@@ -172,7 +170,7 @@ static void remove_at(int i)
    the folder it's in as folder and its depth as id. */
 static int pending;
 
-/* into its place by name; -1 if the table is full */
+/* Inserts e in its place by name; -1 if the table is full. */
 static int insert(const struct eq_entry *e)
 {
     if (count >= EQ_FILES_MAX - pending)
@@ -192,7 +190,7 @@ static int insert(const struct eq_entry *e)
     return lo;
 }
 
-/* a preset of that name in the folder, else -1 */
+/* The index of a preset of that name in the folder, else -1. */
 static int sibling(int folder, const char *name, int except)
 {
     for (int i = 0; i < count; i++)
@@ -204,8 +202,8 @@ static int sibling(int folder, const char *name, int except)
     return -1;
 }
 
-/* folders without a preset in them, at any depth, go; a hidden one stays as
-   long as a preset's file is in it */
+/* Removes folders without a preset in them at any depth; a hidden one stays
+   as long as a preset's file is in it. */
 static void prune(void)
 {
     bool gone = true;
@@ -230,7 +228,7 @@ static void prune(void)
     }
 }
 
-/* a folder found, to be read after the one it's in */
+/* Notes a folder found, to be read after the one it's in. */
 static void note_folder(const char *name, int parent, int depth)
 {
     struct eq_entry *e = &entries[EQ_FILES_MAX - 1 - pending++];
@@ -241,7 +239,7 @@ static void note_folder(const char *name, int parent, int depth)
     e->kind = KIND_FOLDER;
 }
 
-/* the oldest noted */
+/* Takes the oldest noted. */
 static struct eq_entry next_folder(void)
 {
     const struct eq_entry e = entries[EQ_FILES_MAX - 1];
@@ -251,8 +249,8 @@ static struct eq_entry next_folder(void)
     return e;
 }
 
-/* room for n more in the table, the newest folders noted given up for it if
-   need be */
+/* Makes room for n more in the table, giving up the newest folders noted if
+   need be. */
 static bool make_room(int n)
 {
     while (count + n > EQ_FILES_MAX - pending && pending)
@@ -260,8 +258,8 @@ static bool make_room(int n)
     return count + n <= EQ_FILES_MAX - pending;
 }
 
-/* a file of the folder's that could be a preset, as it is listed: false for
-   one that couldn't */
+/* Lists a file of the folder's that could be a preset; false for one that
+   couldn't. */
 static bool file_entry(struct dirent *d, const struct dirinfo *info,
                        int folder, struct eq_entry *e)
 {
@@ -333,16 +331,16 @@ static bool is_fixed_beside_apo(int folder, const struct eq_entry *e)
 #define FOLDERS_READ_MAX (2 * EQ_FILES_MAX)
 static int folders_read;
 
-/* One folder into the table, name at rel (its path, "" or "A/B/"), with that
-   id, in the folder parent, in one reading of it: its .cfg and .txt files that
-   could be presets, which are read only when chosen, and its folders, noted to
-   be read after it while there's room, which its presets take back first (the
-   newest noted go first, make_room()). Below the top, a folder is listed with
-   all of its presets or none, with its own row only if it has presets or
-   folders noted: false when there's no room for them, the table full. Of
-   one name, one row: a .cfg over a ParametricEQ.txt over a plain .txt, in
-   whatever order they are read, the row keeping which of the others are
-   beside it; a model's FixedBandEQ beside its ParametricEQ: not listed */
+/* Reads one folder into the table in one reading: name at rel (its path, ""
+   or "A/B/"), with that id, in the folder parent. Its .cfg and .txt files
+   that could be presets are listed, read only when chosen; its folders are
+   noted to be read after it while there's room, which its presets take back
+   first (make_room()). Below the top, a folder is listed with all of its
+   presets or none, with its own row only if it has presets or folders
+   noted: false when the table is full. One row for one name: a .cfg over a
+   ParametricEQ.txt over a plain .txt, whatever order they are read in, the
+   row keeping which of the others are beside it; a model's FixedBandEQ
+   beside its ParametricEQ isn't listed. */
 static bool read_folder(int id, int parent, int depth, const char *name,
                         const char *rel)
 {
@@ -453,13 +451,12 @@ static bool read_folder(int id, int parent, int depth, const char *name,
     return true;
 }
 
-/* A folder whose one row is a preset: the preset listed in the folder's
-   parent instead, unless one of its name is there, and the folder not. Its
-   file still is in the folder: when they have one name (AutoEq's model
-   folders) the preset says so (F_OWN_DIR) and the folder goes from the
-   table, else the folder stays, hidden, for its path. read_folder() does it
-   for each folder as it's read; here, for a parent left with that one row
-   after, a pass for each level. */
+/* Lists a folder whose one row is a preset as that preset in the folder's
+   parent, unless one of its name is there. Its file stays in the folder:
+   when they have one name (AutoEq's model folders) the preset says so
+   (F_OWN_DIR) and the folder leaves the table, else the folder stays,
+   hidden, for its path. read_folder() does this as each folder is read;
+   this pass, a level at a time, does it for a parent left with one row. */
 static void promote(void)
 {
     static uint8_t rows[EQ_TOP], last[EQ_TOP];
@@ -589,7 +586,7 @@ void eq_files_sort(void)
     }
 }
 
-/* a row of the folder's, of the kind: listed */
+/* True for a row of the folder's of that kind: listed. */
 static bool is_row(const struct eq_entry *e, int folder, bool folders)
 {
     return e->folder == folder && (e->kind == KIND_FOLDER) == folders
@@ -676,9 +673,7 @@ void eq_files_shown_name(const char *rel, char *buf, size_t size)
     strmemccpy(buf, name, MIN(size, len + 1));
 }
 
-/** reading a preset **/
-
-/* a whole number with its sign, the spaces round it skipped */
+/* Takes a whole number with its sign, skipping the spaces round it. */
 static bool take_int(char **p, int *v)
 {
     char *s = skip_whitespace(*p);
@@ -699,7 +694,7 @@ static bool take_int(char **p, int *v)
     return true;
 }
 
-/* "cutoff, q, gain", with ", TYPE" after it if with_type */
+/* Takes "cutoff, q, gain", with ", TYPE" after it if with_type. */
 static bool take_band(char *value, struct eq_band_setting *b, bool with_type)
 {
     int cutoff, q, gain;
@@ -726,7 +721,8 @@ static bool take_band(char *value, struct eq_band_setting *b, bool with_type)
     return true;
 }
 
-/* the band a name ends with, "3" of "eq filter 3", from first to last; -1 */
+/* The band number a name ends with, 3 of "eq filter 3", from first to last;
+   else -1. */
 static int band_number(const char *s, int first, int last, const char **after)
 {
     if (!isdigit(*s))
@@ -811,7 +807,8 @@ static int take_line(char *name, char *value)
     return 0;
 }
 
-/* a number with a fraction, as "-6.25", scaled by scale and to the nearest */
+/* Takes a number with a fraction, as "-6.25", scaled by scale and rounded to
+   the nearest. */
 static bool take_fixed(char **p, int scale, int *v)
 {
     char *s = skip_whitespace(*p);
@@ -846,7 +843,7 @@ static bool take_fixed(char **p, int scale, int *v)
     return true;
 }
 
-/* the next word of p, as "Gain"; false if there's none */
+/* Takes the next word of p, as "Gain"; false if there's none. */
 static bool take_word(char **p, const char *word)
 {
     char *s = skip_whitespace(*p);
@@ -917,8 +914,8 @@ bool eq_files_band_ok(const struct eq_band_setting *b)
         && eq_curve_band_fits(b);
 }
 
-/* a file's bands into reading: false for one that is no preset or a wrong one,
-   which then sets nothing */
+/* Reads a file's bands into reading; false for one that is no preset or a
+   wrong one, which then sets nothing. */
 static bool read_file(const char *file, bool apo)
 {
     memcpy(reading, eq_defaults, sizeof(reading));
@@ -992,8 +989,6 @@ bool eq_files_load(const char *rel, struct eq_band_setting *bands, int *precut)
     return ok;
 }
 
-/** writing **/
-
 /* a preset's file in one of its forms */
 enum { FORM_CFG, FORM_TXT, FORM_APO, FORM_FIXED };
 
@@ -1002,7 +997,7 @@ static int form_of(const struct eq_entry *e)
     return e->kind == KIND_CFG ? FORM_CFG : (e->flags & F_APO) ? FORM_APO : FORM_TXT;
 }
 
-/* the file of the name in that form, in the folder dir ("…/A/B/") */
+/* The file of the name in that form in the folder dir ("…/A/B/"). */
 static bool form_path(char *buf, const char *dir, const char *name, int form)
 {
     return (size_t)snprintf(buf, MAX_PATH, "%s%s%s%s", dir, name,
@@ -1041,9 +1036,9 @@ static bool ends_with(const char *name, const char *end)
     return len > end_len && !strcasecmp(name + len - end_len, end);
 }
 
-/* whether the preset's files under the new name have paths the reading
+/* True if the preset's files under the new name have paths the reading
    takes (EQ_PATH_MAX): its folders, its own one of the new name, and the
-   longest of its files' names, a ParametricEQ's when it has one */
+   longest of its files' names, a ParametricEQ's when it has one. */
 static bool fits_path(const struct eq_entry *e, const char *name)
 {
     static char rel[MAX_PATH];
@@ -1124,8 +1119,9 @@ static int forms_of(const struct eq_entry *e, const char *dir, int *forms)
     return n;
 }
 
-/* A preset's files off the disk, those it hides first, as it is one row and
-   goes whole: false at the first that can't go, its row and file still there */
+/* Removes a preset's files from the disk, those it hides first, as it is one
+   row and goes whole: false at the first that can't go, its row and file
+   still there. */
 static bool remove_files(const struct eq_entry *e)
 {
     static char dir[MAX_PATH];
@@ -1225,7 +1221,8 @@ int INIT_ATTR eq_files_write_new(const char *folder, const char *name,
     return write_cfg(dir, name, bands, precut) ? EQ_NEW_WRITTEN : EQ_NEW_FAILED;
 }
 
-/* a file of the preset's, in the folder dir, to the new name: false if not */
+/* Renames a file of the preset's in the folder dir to the new name; false
+   if not. */
 static bool rename_form(const char *dir, const char *from, const char *to, int form)
 {
     static char target[MAX_PATH];
@@ -1233,7 +1230,8 @@ static bool rename_form(const char *dir, const char *from, const char *to, int f
            && rename(path, target) >= 0;
 }
 
-/* a folder renamed, or back: its full paths, their slashes left as they are */
+/* Renames a folder, or back, by its full paths, their slashes left as they
+   are. */
 static bool rename_dir(char *from, char *to)
 {
     from[strlen(from) - 1] = '\0';

@@ -128,19 +128,20 @@ static int get_menu_selection(int selected_item, const struct menu_item_ex *menu
     return selected_item;
 }
 
-/* The settings list shows what each setting is set to, and one with few values
+/* The settings list shows each setting's value, and one with few values
    changes right there when selected, as on a stock iPod; the rest open their
-   screen */
+   screen. */
 #define IN_PLACE_CHOICES 4
 #define HASFLAG(setting, flag) (((setting)->flags & (flag)) == (flag))
 
-/* Settings' folders (main_menu.c, display_menu.c) */
+/* Settings' folders (main_menu.c, display_menu.c). */
 extern const struct menu_item_ex main_menu_, settings_stereo, settings_playback,
                                  settings_history, settings_sleep,
                                  settings_battery, settings_connections,
                                  backlight_folder, theme_folder;
 
-/* Settings and what opens from it, and any list as wide: the menu over Now Playing */
+/* True for Settings and what opens from it, and any list as wide: the menu
+   over Now Playing. */
 static bool menu_shows_values(const struct menu_item_ex *menu)
 {
     return menu_wide() || menu == &main_menu_ || menu == &ipod_keyclick_menu
@@ -172,8 +173,9 @@ static bool menu_shows_values(const struct menu_item_ex *menu)
            ;
 }
 
-/* The hints under Settings' folders: of the settings not plain from their
-   names, by their variables. Only in the wide lists, where three lines fit. */
+/* The hints under Settings' folders, for the settings not plain from their
+   names, by their variables. Only in the wide lists, where three lines
+   fit. */
 static const struct {
     const void *variable;
     int lang;
@@ -193,7 +195,7 @@ static const struct {
 #endif
 #ifdef HAVE_TAGCACHE
     { &global_settings.after_album, LANG_HINT_AFTER_ALBUM },
-    /* in Settings' own list, under Half-Star Ratings */
+    /* in Settings' own list */
     { &global_settings.use_sort_fields, LANG_HINT_USE_SORT_FIELDS },
 #endif
 #ifdef HAVE_PITCHCONTROL
@@ -246,7 +248,7 @@ static const struct {
 #endif
 #ifdef HAVE_IDLE_SLEEP
 #if BATTERY_CAPACITY_INC > 0
-    /* the level shown goes by it: none on the iPod 4G, whose screen has no
+    /* the level shown depends on it: none on the iPod 4G, whose screen has no
        band for hints (list.c) */
     { &global_settings.battery_capacity, LANG_HINT_BATTERY_CAPACITY },
 #endif
@@ -273,7 +275,7 @@ extern const struct menu_item_ex night_mode_row;
 #endif
 
 #ifdef HAVE_CAR_SETTING
-/* Car's row: the hint of the value it has, as its list's (option_select.c) */
+/* Returns the hint of Car's value, as its list's (option_select.c). */
 const char *car_value_hint(int value)
 {
     static const int hints[CAR_MODES] = {
@@ -283,8 +285,8 @@ const char *car_value_hint(int value)
 }
 #endif
 
-/* Shuffle's values, the hint of each: its row's is its value's, which Select
-   changes in place, and its list's rows have theirs (option_select.c) */
+/* Returns the hint of a Shuffle value: its row's is its value's, which Select
+   changes in place, and its list's rows have theirs (option_select.c). */
 const char *shuffle_value_hint(int value)
 {
     static const int hints[] = {
@@ -297,7 +299,7 @@ const char *shuffle_value_hint(int value)
 }
 
 #ifdef HAVE_USB_ASK
-/* USB's list: the hint of each value (option_select.c) */
+/* Returns the hint of a USB value, for its list (option_select.c). */
 const char *usb_value_hint(int value)
 {
     static const int hints[] = {
@@ -317,7 +319,7 @@ static const char *item_hint(const struct menu_item_ex *item)
         return str(LANG_HINT_REBUILD_COVERS);
 #endif
 #if CONFIG_RTC
-    /* Night Mode's first row, with its hours while it's Automatic */
+    /* Night Mode's first row, with its hours while it is Automatic */
     if (item == &night_mode_row)
         return night_hours_hint();
 #endif
@@ -330,7 +332,7 @@ static const char *item_hint(const struct menu_item_ex *item)
     if (item->variable == &global_settings.playlist_shuffle)
         return shuffle_value_hint(global_settings.playlist_shuffle);
 #ifdef HAVE_USB_ASK
-    /* the row's own, which tells of the other values (mockup 7E) */
+    /* the row's own, which tells of the other values */
     if (item->variable == &global_settings.usb_mode)
         return str(LANG_HINT_USB);
 #endif
@@ -350,7 +352,8 @@ static const char *menu_hint(int selected, void *data)
     return item_hint(menu->submenus[get_menu_selection(selected, menu)]);
 }
 
-/* a menu with any: its band then, for all its rows, which don't move */
+/* True for a menu with any: its band then serves all its rows, which do not
+   move. */
 static bool menu_has_hints(const struct menu_item_ex *menu)
 {
     if ((menu->flags & MENU_TYPE_MASK) != MT_MENU)
@@ -368,9 +371,9 @@ static bool setting_changes_in_place(const struct settings_list *setting)
     return setting && (HASFLAG(setting, F_BOOL_SETTING)
                        || (HASFLAG(setting, F_CHOICE_SETTING)
                            && setting->choice_setting->count <= IN_PLACE_CHOICES
-                           /* but the theme, whose every change loads one,
-                              the music stopping for it: its list, to
-                              choose the one wanted at once */
+                           /* except the theme, whose every change loads one,
+                              stopping the music: its list, to choose the one
+                              wanted at once */
                            && setting->setting != &global_settings.ui_theme
 #ifdef HAVE_CAR_SETTING
                            /* nor Car, whose list has a hint for each value */
@@ -394,9 +397,9 @@ static const char *setting_value(const struct settings_list *setting,
                                   option_value_as_int(setting));
 }
 
-/* A setting that is one of On and Off, changed in place: whether it is on,
-   -1 for another kind, as a setting of two other words (Inverse, Normal). A
-   choice of those two words is one too, as Sound Check */
+/* Returns whether a setting that is one of On and Off, changed in place, is
+   on; -1 for another kind, as a setting of two other words (Inverse,
+   Normal). A choice of those two words is one too, as Sound Check. */
 static int setting_switch(const struct settings_list *setting)
 {
     if (HASFLAG(setting, F_BOOL_SETTING))
@@ -417,9 +420,9 @@ static int setting_switch(const struct settings_list *setting)
     return -1;
 }
 
-/* Submenus, screens and actions lead to more, settings don't unless they open a
-   screen; nor does Shuffle Songs, as on a stock iPod, nor the main menu's
-   Shuffle choice's Songs and Albums, which play as it does */
+/* Submenus, screens and actions lead to more, settings do not unless they
+   open a screen; nor does Shuffle Songs, as on a stock iPod, nor the main
+   menu's Shuffle choice's Songs and Albums, which play as it does. */
 static bool menu_has_children(int selected_item, void * data)
 {
     const struct menu_item_ex *menu = (const struct menu_item_ex *)data;
@@ -432,7 +435,8 @@ static bool menu_has_children(int selected_item, void * data)
         case MT_MENU:
             return true;
         case MT_FUNCTION_CALL:
-            /* what changes right here, in a menu that stays open, opens nothing */
+            /* what changes right here, in a menu that stays open, opens
+               nothing */
             return !(item->flags & MENU_EXITAFTERTHISMENU)
                 || (item->flags & MENU_FUNC_OPENS_SCREEN);
         case MT_RETURN_VALUE:
@@ -454,16 +458,16 @@ static bool menu_has_children(int selected_item, void * data)
     }
 }
 
-/* whether a row of the list built is a group's bar */
+/* True if a row of the built list is a group's bar. */
 static bool is_group_row(const struct menu_item_ex *menu, int row)
 {
     return (menu->submenus[current_subitems[row]]->flags & MENU_TYPE_MASK)
            == MT_GROUP;
 }
 
-/* the row of an item, or of the next one shown if it isn't, as Radio when
-   the remote goes: the selection stays where it was; with none after it, as
-   Now Playing gone from the main menu's foot, the first row */
+/* Returns the row of an item, or of the next one shown if it is not, as Radio
+   when the remote goes: the selection stays where it was; with none after
+   it, as Now Playing gone from the main menu's foot, the first row. */
 static int find_menu_selection(int selected)
 {
     int i;
@@ -472,13 +476,13 @@ static int find_menu_selection(int selected)
             return i;
     return 0;
 }
-/* A setting's name on its row. On the iPod photo the two settings of the
-   sleep have a shorter one where a language's leaves their values no room
-   beside it in the narrower rows of Settings > Sleep and Settings > Battery
+/* Returns a setting's name on its row. On the iPod photo the two sleep
+   settings have a shorter one where a language's leaves their values no room
+   in the narrower rows of Settings > Sleep and Settings > Battery
    (LANG_*_SHORT, ipodcolor only), and in the hidden Battery menu too; on the
    iPod 4G, whose rows are narrower still, Battery Capacity has one
    (LANG_BATTERY_CAPACITY_4G, ipod4g only). Their screens keep the whole name
-   as their title, as speech does */
+   as their title, as speech does. */
 static int setting_row_name(const struct settings_list *setting)
 {
 #if defined(IPOD_COLOR) && defined(HAVE_IDLE_SLEEP)
@@ -494,9 +498,9 @@ static int setting_row_name(const struct settings_list *setting)
 }
 
 #ifdef UI_MAIN_MENU_PANE
-/* The iPod photo's main menu beside its pane, its list narrower than the
-   Video's: its row there (GO_TO_...), -1 for another or with the menu across
-   the screen, Cover Beside Menu off */
+/* Returns the iPod photo's main menu row (GO_TO_...) beside its pane, whose
+   list is narrower than the Video's; -1 for another or with the menu across
+   the screen, Cover Beside Menu off. */
 static int pane_row(const struct menu_item_ex *menu,
                     const struct menu_item_ex *item)
 {
@@ -506,13 +510,14 @@ static int pane_row(const struct menu_item_ex *menu,
     return item->value;
 }
 
-/* Its names there that were cut beside the pane, of the rows that have one:
-   their short names, which a language has where its full one was cut, or
-   the full one again; where Shuffle Songs is cut, its short name is the word
-   alone that names the Shuffle row opening a choice (root_menu.c). Composers
-   keeps its full name where it doesn't fit, cut as any long row is: with "…"
-   in the themes that end long rows so (UI_METRIC_ROW_RIGHT), bare in Classic
-   and Dieter. Spoken in full, by the rows' own phrases (talk_menu_item()) */
+/* Returns the names there of the rows that have one, which would be cut
+   beside the pane: their short names, which a language has where its full
+   one is cut, or the full one again; where Shuffle Songs is cut, its short
+   name is the word alone that names the Shuffle row opening a choice
+   (root_menu.c). Composers keeps its full name where it does not fit, cut as
+   any long row is: with "…" in the themes that end long rows so
+   (UI_METRIC_ROW_RIGHT), bare in Classic and Dieter. Spoken in full, by the
+   rows' own phrases (talk_menu_item()). */
 static const char *pane_name(const struct menu_item_ex *menu,
                              const struct menu_item_ex *item)
 {
@@ -608,8 +613,8 @@ static const char* get_menu_item_name(int selected_item,
     return P2STR(menu->callback_and_desc->desc);
 }
 
-/* a list of strings some of which have a value, as Cover Flow's Sort By:
-   drawn as a setting's row */
+/* True for a list of strings some of which have a value, as Cover Flow's
+   Sort By: drawn as a setting's row. */
 static bool strings_have_values(const struct menu_item_ex *menu)
 {
     if ((menu->flags & MENU_TYPE_MASK) != MT_RETURN_ID)
@@ -644,11 +649,11 @@ static bool menu_is_group(int item, void *data)
            == MT_GROUP;
 }
 
-/* A line of "name\tvalue": the name as usual, then the value at the right end,
-   grey, or a setting's (row_is_setting()) in the theme's colour for them,
-   left of the chevron's room where menu_values_end() keeps one. The value
-   always whole: a name too long for the room before it ends in "…" there,
-   and scrolls in it while selected. The name of a group has a bar of its
+/* A line of "name\tvalue": the name as usual, then the value at the right
+   end, grey, or a setting's (row_is_setting()) in the theme's colour for
+   them, left of the chevron's room where menu_values_end() keeps one. The
+   value is always whole: a name too long for the room before it ends in "…"
+   there, and scrolls in it while selected. A group's name has a bar of its
    own. */
 #define VALUE_COLOUR LIST_VALUE_COLOUR
 #define GROUP_COLOUR LIST_GROUP_COLOUR
@@ -656,16 +661,16 @@ static bool menu_is_group(int item, void *data)
 #define VALUE_MARGIN ui_metric(UI_METRIC_VALUE_MARGIN)
 #define VALUE_MARGIN_CHEVRON ui_metric(UI_METRIC_VALUE_MARGIN_CHEVRON)
 #define VALUE_GAP ui_metric(UI_METRIC_VALUE_GAP)
-#define LIGHT_LEAST 40 /* the room a lighter text after a name needs at least */
-#define GROUP_FOOT_GAP 3 /* a group's band off the row under it, in two-line lists */
+#define LIGHT_LEAST 40 /* the least room a lighter text after a name needs */
+#define GROUP_FOOT_GAP 3 /* group band to next row, two-line lists */
 
-/* a check mark's height at most, for its mask (check_mask()) */
+/* The largest height of a check mark, for its mask (check_mask()). */
 #define CHECK_H_MAX 18
 
 /* Modern's switch, iOS 13's: a capsule of 27 by 16, its knob 12 px, 2 px
-   inside it */
+   inside it. */
 #ifdef UI_220X176
-/* in the iPod photo's rows of 22, a step smaller as they are */
+/* In the iPod photo's rows of 22, a step smaller as they are. */
 #define MODERN_SWITCH_W 22
 #define MODERN_SWITCH_H 13
 #else
@@ -674,25 +679,25 @@ static bool menu_is_group(int item, void *data)
 #endif
 #define MODERN_KNOB     (MODERN_SWITCH_H - 4)
 
-/* What a setting's row has at its end: its value, or its switch, Dieter's
-   key or Modern's capsule, drawn by line.c after the row's name and again
-   after each step of its scrolling (line_desc.draw_end) */
+/* What a setting's row has at its end: its value, or its switch, Dieter's key
+   or Modern's capsule, drawn by line.c after the row's name and again after
+   each step of its scrolling (line_desc.draw_end). */
 enum row_end_kind { END_TEXT, END_KEY, END_CAPSULE, END_CHECK };
 struct row_end {
     enum row_end_kind kind;
     int x, dy;     /* its left, a text's as left to left (putsxy() mirrors
                       it right to left); its top below the line's */
-    int w, h;      /* a check's */
+    int w, h;      /* a check's size */
     bool on, selected, inked;
-    int font; /* a text's */
+    int font; /* a text's font */
     unsigned colour;
     const char *text;
 };
-/* The selected row's, which the scroller draws as the name scrolls: one on
-   each screen. It takes one list of these rows on a screen at a time and
-   its one selected row: the others are kept still (menu_draw_value_line()),
-   and no screen has two such lists at once; a second list's selected row
-   would write over the first's record while the first's still scrolls */
+/* The selected row's end, which the scroller draws as the name scrolls: one
+   per screen. It assumes one list of these rows per screen at a time and its
+   one selected row: the others are kept still (menu_draw_value_line()), and
+   no screen has two such lists at once; a second list's selected row would
+   overwrite the first's record while the first's still scrolls. */
 static struct row_end selected_end[NB_SCREENS];
 static char selected_text[NB_SCREENS][MAX_PATH];
 
@@ -701,7 +706,7 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
 
-/* the distance from p to the segment a-b, all in 1/16 px */
+/* Returns the distance from p to the segment a-b, all in 1/16 px. */
 static int check_distance(int px, int py, int ax, int ay, int bx, int by)
 {
     const int vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;
@@ -731,9 +736,10 @@ static int check_distance(int px, int py, int ax, int ay, int bx, int by)
     return r;
 }
 
-/* A check mark of w by h, its strokes t/16 px thick, as the fonts' letters are
-   drawn: an alpha mask (lcd-16bit-common.c's: 4 bits a pixel, the first in a
-   byte's low half, 0 ink and 15 none), made again when another size is asked */
+/* A check mark of w by h, its strokes t/16 px thick, drawn as the fonts'
+   letters are: an alpha mask (lcd-16bit-common.c's: 4 bits a pixel, the first
+   in a byte's low half, 0 ink and 15 none), remade when another size is
+   asked. */
 #define CHECK_MAX_W (CHECK_H_MAX * 5 / 4)
 #define CHECK_MAX_H CHECK_H_MAX
 static const unsigned char *check_mask(int w, int h, int t)
@@ -789,8 +795,8 @@ static void draw_row_end(struct screen *display, int y,
                                                       : UI_COLOUR_SWITCH_OFF);
             if (end->selected)
                 display->set_background(line->line_color);
-            /* on a bar of one colour, a ring in the bar's text's colour
-               round it: the green stood on the accent without an edge */
+            /* on a bar of one colour, a ring in the bar's text colour around
+               it: without it the green stands edgeless on the accent */
             if (end->inked && ui_metric(UI_METRIC_SELECTION_INK))
             {
                 line_fill_rounded(display, end->x - 1, y - 1, MODERN_SWITCH_W + 2,
@@ -816,8 +822,8 @@ static void draw_row_end(struct screen *display, int y,
 #if defined(HAVE_LCD_COLOR) || LCD_DEPTH < 2
             display->set_foreground(end->inked ? line->text_color : end->colour);
 #else
-            /* on a greyscale screen's inverted bar, the iPod 4G's, as the
-               name is on it */
+            /* on a greyscale screen's inverted bar, the iPod 4G's, as the name
+               is on it */
             display->set_foreground(end->inked ? display->get_background()
                                                : end->colour);
 #endif
@@ -855,12 +861,12 @@ static void draw_row_end(struct screen *display, int y,
     display->set_foreground(old_fg);
 }
 
-/* Where a row's value ends: left of where a chevron can come in the list,
-   where only the selected row has one; where every row that leads on has
-   one (UI_METRIC_CHEVRON_ALL), or the theme lays the row's end out itself,
-   left of this row's own, and at the margin on a row without one, as stock
-   1.3's Shuffle Off. Right to left no row has a chevron: where every row
-   that leads on would have one, their values end with the others' */
+/* Returns where a row's value ends: left of where a chevron can come in the
+   list, where only the selected row has one; where every row that leads on
+   has one (UI_METRIC_CHEVRON_ALL), or the theme lays the row's end out
+   itself, left of this row's own, and at the margin on a row without one, as
+   stock 1.3's Shuffle Off. Right to left no row has a chevron: where every
+   row that leads on would have one, their values end with the others'. */
 static int menu_values_end(const struct list_putlineinfo_t *info)
 {
     const bool chevron = info->list->callback_has_children
@@ -870,10 +876,10 @@ static int menu_values_end(const struct list_putlineinfo_t *info)
     return info->vp->width - (chevron ? VALUE_MARGIN_CHEVRON : VALUE_MARGIN);
 }
 
-/* A Settings row's second line in a theme of rows of two lines
-   (UI_METRIC_SETTINGS_TWO_LINES, which no theme has now), of the main
-   screen: its value, On or Off too where the theme has no switch; none for
-   a switch's, which is at the row's end, nor for a row without one */
+/* Returns a Settings row's second line in a theme of rows of two lines
+   (UI_METRIC_SETTINGS_TWO_LINES, which no theme sets), on the main screen:
+   its value, On or Off too where the theme has no switch; none for a
+   switch's, which is at the row's end, nor for a row without one. */
 static const char *menu_value_line(int selected_item, void *data, char *buffer,
                                    size_t buffer_len)
 {
@@ -893,10 +899,10 @@ static const char *menu_value_line(int selected_item, void *data, char *buffer,
     return tab + 1;
 }
 
-/* Whether a list's rows are settings: a do_menu() list made in Settings, not
+/* True if a list's rows are settings: a do_menu() list made in Settings, not
    another list there, as About's numbers or a folder's; or the menu over Now
    Playing's or one of its own rows' menus, as the Equalizer's, while it is
-   open (menu_in_now_playing(): it is drawn only then) */
+   open (menu_in_now_playing(): it is drawn only then). */
 static bool menu_of_settings(const struct gui_synclist *list)
 {
 #ifdef HAVE_LCD_COLOR
@@ -914,10 +920,10 @@ unsigned menu_value_colour(const struct gui_synclist *list)
     return menu_of_settings(list) ? ui_theme_settings_value() : VALUE_COLOUR;
 }
 
-/* and whether a row's value is a setting's: also Sort By in the menu of a
-   held Select (onplay.c, tree.c), the list's order. Found by its label on
-   purpose: Cover Flow's own menu (pictureflow.c) has the row too, a string
-   of the plugin's with no menu item the firmware could know it by */
+/* And whether a row's value is a setting's: also Sort By in the held-Select
+   menu (onplay.c, tree.c), the list's order. Found by its label on purpose:
+   Cover Flow's own menu (pictureflow.c) has the row too, a string of the
+   plugin's with no menu item the firmware could know it by. */
 static bool row_is_setting(const struct gui_synclist *list, const char *text)
 {
     const char *sort_by = str(LANG_SORT_BY);
@@ -928,11 +934,11 @@ static bool row_is_setting(const struct gui_synclist *list, const char *text)
 
 #ifdef UI_THEME_HAS_CLASSIC_5G
 /* Classic (5G)'s Settings > Main Menu as a stock 5G's: the rows of Music's
-   own sections (main_menu_show[] from MAIN_MENU_SECTION) and the row of
-   Smart Mixes (main_menu_smart_mixes), among them, under Music's, their
-   names further in by three quarters of a row's height: stock's 18 px of
-   the 5G's 24, the photo's in proportion. None in another theme or list,
-   nor for the title, which the list draws with line -1 */
+   own sections (main_menu_show[] from MAIN_MENU_SECTION) and the row of Smart
+   Mixes (main_menu_smart_mixes), among them, under Music's, their names
+   further in by three quarters of a row's height: stock's 18 px of the 5G's
+   24, the photo's in proportion. None in another theme or list, nor for the
+   title, which the list draws with line -1. */
 static int music_row_indent(const struct list_putlineinfo_t *info)
 {
     const struct gui_synclist *list = info->list;
@@ -956,7 +962,7 @@ static int music_row_indent(const struct list_putlineinfo_t *info)
 #endif
 
 #ifdef HAVE_CPU_OVERCLOCK
-/* the row of Settings > Overclock, the experimental setting */
+/* True for the row of Settings > Overclock, the experimental setting. */
 static bool row_is_overclock(const struct list_putlineinfo_t *info)
 {
     const struct gui_synclist *list = info->list;
@@ -973,13 +979,13 @@ static bool row_is_overclock(const struct list_putlineinfo_t *info)
 }
 #endif
 
-/* a value beside its name drawn as a setting's or grey: as the list and
-   the row are (row_is_setting()), or as its caller says */
+/* A value beside its name drawn as a setting's or grey: as the list and the
+   row are (row_is_setting()), or as its caller says. */
 enum value_as { VALUE_AS_ROW, VALUE_AS_PLAIN, VALUE_AS_SETTING };
 
 #ifdef HAVE_LCD_COLOR
-/* how much more colourful than the grey a setting's colour is to be, of
-   255, to stand out from it beside grey values (set_value_colour()) */
+/* How much more colourful than the grey a setting's colour must be, of 255,
+   to stand out beside grey values (set_value_colour()). */
 #define SET_VALUE_CHROMA 32
 
 static int chroma(unsigned colour)
@@ -990,10 +996,10 @@ static int chroma(unsigned colour)
 }
 #endif
 
-/* A set value among grey ones (VALUE_AS_SETTING): the theme's colour for
-   a setting's, or the text's where that is less than SET_VALUE_CHROMA
-   more colourful than the grey (Classic's Graphite; Neo's Tinted
-   Background, which gives both the same tint) */
+/* Returns the colour of a set value among grey ones (VALUE_AS_SETTING): the
+   theme's colour for a setting's, or the text's where that is less than
+   SET_VALUE_CHROMA more colourful than the grey (Classic's Graphite; Neo's
+   Tinted Background, which gives both the same tint). */
 static unsigned set_value_colour(void)
 {
     const unsigned accent = ui_theme_settings_value();
@@ -1011,7 +1017,7 @@ static void draw_value_line(struct list_putlineinfo_t *info,
     const char *text = info->dsp_text;
     const char *tab = strchr(text, '\t');
     /* as long as the row's text can be: a name of 64 bytes and more, as Thai
-       has, was cut in the middle of a word */
+       has, would be cut in the middle of a word */
     char name[MAX_PATH];
 #ifdef UI_THEME_HAS_CLASSIC_5G
     info->item_indent += music_row_indent(info);
@@ -1024,9 +1030,9 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         const int group_style = ui_metric(UI_METRIC_GROUP_BAR);
         if (!group_style || group_style == 3)
         {
-            /* no bar: the name small and quiet, low in its row, over the
-               rows it names; or (3) a heading in the theme's accent, its
-               font's cell two rows over the row's end */
+            /* no bar: the name small and quiet, low in its row, over the rows
+               it names; or (3) a heading in the theme's accent, its font's
+               cell two rows over the row's end */
             const int name_font = info->vp->font;
             const int font = font_find(ui_font_file(UI_FONT_GROUP));
             linedes.style = STYLE_DEFAULT;
@@ -1037,15 +1043,15 @@ static void draw_value_line(struct list_putlineinfo_t *info,
             display->set_drawmode(DRMODE_FG);
             if (font >= 0)
                 info->vp->font = font;
-            /* a heading too long for the row is cut with an ellipsis, at
-               the values' margin; the small name is left to the row's end */
+            /* a heading too long for the row is cut with an ellipsis at the
+               values' margin; the small name is left to the row's end */
             char fitted[MAX_PATH];
             if (group_style)
                 text = line_fit(text, info->vp->font,
                                 info->vp->width - info->x - info->item_indent
                                 - VALUE_MARGIN, fitted, sizeof(fitted));
             /* the theme's hairline under the small name, on the row's last
-               row from the text's start to as far from the list's end */
+               pixel row from the text's start to as far from the list's end */
             const int hairline = group_style ? 0 : ui_metric(UI_METRIC_GROUP_HAIRLINE);
             if (text)
                 display->putsxy(info->x + info->item_indent,
@@ -1065,11 +1071,11 @@ static void draw_value_line(struct list_putlineinfo_t *info,
             display->set_foreground(old_fg);
             return;
         }
-        /* in a list of rows of two lines (the iPod photo's Settings), the
-           bar or the band as high as a row of one line near the row's foot,
-           over the rows it names, the list's ground round it: the row the
-           others' height, and GROUP_FOOT_GAP of ground under the band, off
-           the next row's selection, which touched it */
+        /* in a list of rows of two lines (the iPod photo's Settings), the bar
+           or the band as high as a row of one line near the row's foot, over
+           the rows it names, the list's ground around it: the row the others'
+           height, and GROUP_FOOT_GAP of ground under the band, clear of the
+           next row's selection, which would touch it otherwise */
         int bar_y = info->y;
         const int one_row = ui_metric(UI_METRIC_ROW_HEIGHT);
         if (info->list->callback_get_subline == menu_value_line
@@ -1090,9 +1096,9 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         if (group_style == 2 && display->screen_type == SCREEN_MAIN)
         {
             /* a band as high as the row, a hairline on its first and last
-               rows; the name in the theme's font and colour for it (a
-               grey read poorly at that size), in the band's middle, where
-               the rows' text starts */
+               rows; the name in the theme's font and colour for it (a grey
+               reads poorly at that size), in the band's middle, where the
+               rows' text starts */
             const int name_font = info->vp->font;
             const int font = font_find(ui_font_file(UI_FONT_GROUP));
             display->put_line(info->x, bar_y, &linedes, "");
@@ -1105,7 +1111,7 @@ static void draw_value_line(struct list_putlineinfo_t *info,
             display->set_drawmode(DRMODE_FG);
             if (font >= 0)
                 info->vp->font = font;
-            /* a name too long for the band is cut with an ellipsis, at the
+            /* a name too long for the band is cut with an ellipsis at the
                values' margin */
             char fitted[MAX_PATH];
             text = line_fit(text, info->vp->font,
@@ -1121,10 +1127,10 @@ static void draw_value_line(struct list_putlineinfo_t *info,
             display->set_foreground(old_fg);
             return;
         }
-        /* Classic's bar on the status line's ground (approved mockup 8a), as
-           All Songs' sections have it, the name in the list's text colour:
-           the loaded look's, as the ground is; Night Mode's dark look is set
-           before its skins are loaded on a screen that can change them */
+        /* Classic's bar on the status line's ground, as All Songs' sections
+           have it, the name in the list's text colour: the loaded look's, as
+           the ground is; Night Mode's dark look is set before its skins are
+           loaded on a screen that can change them */
         if (group_style == 1 && display->screen_type == SCREEN_MAIN)
         {
             /* in a row a pixel row higher at its top (UI_METRIC_ROW_SPREAD),
@@ -1136,8 +1142,8 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         }
 #elif LCD_DEPTH > 1
         /* A greyscale screen, the iPod 4G's, inverts a colour bar as the
-           selected row (line.c): the name in the grey nearest the theme's
-           on the list's ground, as the bar's grey is nearest that */
+           selected row (line.c): the name in the grey nearest the theme's on
+           the list's ground, as the bar's grey is nearest that */
         linedes.style = STYLE_DEFAULT;
         const unsigned old_fg = display->get_foreground();
         display->set_foreground(GROUP_COLOUR);
@@ -1153,8 +1159,8 @@ static void draw_value_line(struct list_putlineinfo_t *info,
 
     /* "name\x1flight": a lighter text right after the name, as an album's
        artist in Search, in the font of a row's second line, on the name's
-       baseline; cut short before the chevron, and none where it would be
-       only a letter or two */
+       baseline; cut short before the chevron, and none where it would be only
+       a letter or two */
     const char *light = strchr(text, MENU_LIGHT_SEP);
     if (light)
     {
@@ -1197,8 +1203,8 @@ static void draw_value_line(struct list_putlineinfo_t *info,
     }
 
     /* "name\t\x1c": the name, and a check mark at the row's end, where a
-       value would be, a cap's height, its foot on the name's baseline; in a
-       theme of rows of two lines as well, on the name's line */
+       value would be, a capital's height, its foot on the name's baseline; in
+       a theme of rows of two lines as well, on the name's line */
     if (tab && tab[1] == MENU_CHECK)
     {
         strlcpy(name, text, MIN((size_t)(tab - text) + 1, sizeof(name)));
@@ -1206,7 +1212,7 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         int name_width, height;
         display->getstringsize(name, &name_width, &height);
         struct row_end end = { .kind = END_CHECK };
-        /* a capital's height, about */
+        /* about a capital's height */
         end.h = MAX(7, MIN(CHECK_H_MAX, pf->ascent * 3 / 4));
         end.w = end.h * 5 / 4;
         const int right = menu_values_end(info);
@@ -1238,12 +1244,12 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         return;
     }
 
-    /* Settings' rows of two lines (menu_value_line()), in no theme now:
+    /* Settings' rows of two lines (menu_value_line()), which no theme uses:
        the name over the whole width to the values' margin, cut short with
-       "…" there or, selected, scrolling to it; the row's value on its
-       second line, which the list draws under this, its name's part. A row
-       without one, as one that leads on, the name alone in the middle of
-       the row */
+       "…" there or, selected, scrolling to it; the row's value on its second
+       line, which the list draws under this, its name's part. A row without
+       one, as one that leads on, has the name alone in the middle of the
+       row */
     const bool two_lines = info->list->callback_get_subline == menu_value_line;
     if (two_lines && (!tab || info->linedes->row_height > 0))
     {
@@ -1268,8 +1274,9 @@ static void draw_value_line(struct list_putlineinfo_t *info,
     display->getstringsize(name, &name_width, &height);
     const int name_x = info->x + info->item_indent;
     const char *value = tab + 1;
-    /* the selection's colours on what is beside the name, or not: on
-       Settings' selection that has its own (STYLE_NAME_ONLY), as on any row */
+    /* whether the selection's colours apply to what is beside the name: on
+       Settings' selection that has its own (STYLE_NAME_ONLY), as on any
+       row */
     const bool inked = info->is_selected
                        && !(info->linedes->style & STYLE_NAME_ONLY);
     const int right = menu_values_end(info);
@@ -1282,14 +1289,14 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         end.on = *value++ == MENU_SWITCH_ON;
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
         /* Dieter's: a key with its lamp, lit for On; its edge where the
-           values' text ends, not out at the row's margin: its
-           picture's last column is its edge's faint end, as the column past
-           a value's last letter's ink is; right to left its mirror, where
-           the values start there */
+           values' text ends, not out at the row's margin: its picture's last
+           column is its edge's faint end, as the column past a value's last
+           letter's ink is; right to left its mirror, where the values start
+           there */
         if (ui_metric(UI_METRIC_SWITCHES) == 2 && display->screen_type == SCREEN_MAIN)
         {
-            /* in a row of two lines tall, which has no values beside the
-               names, at the margin, in the middle of the row */
+            /* in a row two lines tall, which has no values beside the names,
+               at the margin, in the middle of the row */
             const int key_end = two_lines ? info->vp->width - VALUE_MARGIN
                                           : right + 1;
             end.kind = END_KEY;
@@ -1325,12 +1332,11 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         end.x = end_x;
         end.dy = (info->linedes->height - height) / 2
                  + font_get(name_font)->ascent - font_get(end.font)->ascent;
-        /* a setting's in the theme's colour for them (one set among grey
-           ones as set_value_colour() has it), and on a selected
-           bar of colour in its name's (Dieter's signal colour on its band);
-           another value grey, and on the selected row the theme's for values
-           there, as on a pointer's or an inverse bar's, which set no colour
-           for the name */
+        /* a setting's in the theme's colour for them (one set among grey ones
+           as set_value_colour() has it), and on a selected bar of colour in
+           its name's (Dieter's signal colour on its band); another value grey,
+           and on the selected row the theme's for values there, as on a
+           pointer's or an inverse bar's, which set no colour for the name */
         const bool setting = value_as == VALUE_AS_ROW
                              ? row_is_setting(info->list, text)
                              : value_as == VALUE_AS_SETTING;
@@ -1344,8 +1350,8 @@ static void draw_value_line(struct list_putlineinfo_t *info,
     end.text = value;
 
     /* the name before it, a gap between them: too long for that, cut short
-       with "…", or, selected, scrolling in that room (line.c); a column of
-       it at least */
+       with "…", or, selected, scrolling in that room (line.c); a column of it
+       at least */
     struct line_desc linedes = *info->linedes;
     if (name_x + name_width + VALUE_GAP > end_x)
         linedes.end_width = MIN(info->vp->width - end_x + VALUE_GAP,
@@ -1353,7 +1359,7 @@ static void draw_value_line(struct list_putlineinfo_t *info,
     linedes.draw_end = draw_row_end;
     if (info->is_selected && linedes.scroll)
     {
-        /* the scroller draws it again later: what it draws kept, as the
+        /* the scroller draws it again later: what it draws is kept, as the
            list's one selected row's (no other scrolls) */
         const int screen = display->screen_type;
         strlcpy(selected_text[screen], value, sizeof(selected_text[screen]));
@@ -1374,8 +1380,8 @@ void menu_draw_value_line(struct list_putlineinfo_t *info)
 {
 #ifdef HAVE_CPU_OVERCLOCK
     /* Overclock's name in red, the warning's (ui_theme_warning()), its value
-       as any setting's; selected, in the selection's colours, as any row.
-       The list's line_desc is the list's for its other rows: a copy */
+       as any setting's; selected, in the selection's colours, as any row. The
+       list's line_desc serves its other rows: a copy */
     struct line_desc *const linedes = info->linedes;
     struct line_desc warning;
     if (!info->is_selected && row_is_overclock(info))
@@ -1497,7 +1503,7 @@ static int init_menu_lists(const struct menu_item_ex *menu,
         }
     }
 
-    /* a group's bar with none of its rows shown after it, as when they're
+    /* a group's bar with none of its rows shown after it, as when they are
        hidden: gone too */
     if (type == MT_MENU)
     {
@@ -1523,13 +1529,14 @@ static int init_menu_lists(const struct menu_item_ex *menu,
     {
         lists->callback_draw_item = menu_draw_value_line;
         lists->callback_is_group = menu_is_group;
-        /* Settings' and its menus' (menu_in_settings(): the outermost
-           menu open is Settings, as Settings > Now Playing Menu's too), and
+        /* Settings' and its menus' (menu_in_settings(): the outermost menu
+           open is Settings, as for Settings > Now Playing Menu's too), and
            the menu over Now Playing's and its own rows' menus, as the
            Equalizer's (menu_in_now_playing()), whose rows are settings too;
-           not the menus of the screens its rows open over it, as a hotkey's,
-           Pitch's, nor the other lists as wide, as Extras, System, a song's
-           menu or a plugin's, which show values too (menu_shows_values()) */
+           not the menus of the screens its rows open over it, as a hotkey's
+           or Pitch's, nor the other lists as wide, as Extras, System, a
+           song's menu or a plugin's, which show values too
+           (menu_shows_values()) */
         if (ui_metric(UI_METRIC_SETTINGS_TWO_LINES)
             && (menu_in_settings() || menu_in_now_playing()))
             gui_synclist_set_subline_callback(lists, menu_value_line);
@@ -1657,8 +1664,8 @@ void do_setting_from_menu(const struct menu_item_ex *temp,
     do_setting_screen(setting, title, parent);
 }
 
-/* display a menu */
-/* Settings is selected in the main menu, for the theme to show the iPod beside it */
+/* Settings is selected in the main menu, so the theme shows the iPod beside
+   it. */
 static enum menu_panel selected_panel = MENU_PANEL_NONE;
 
 enum menu_panel menu_selected_panel(void)
@@ -1689,7 +1696,7 @@ bool menu_theme_wide(void)
 void menu_set_wide(bool on)
 {
     wide = on;
-    /* the theme chooses the size of what's drawn in it */
+    /* the theme chooses the size of what is drawn in it */
     FOR_NB_SCREENS(i)
     {
         skin_request_full_update(CUSTOM_STATUSBAR);
@@ -1709,8 +1716,8 @@ void menu_request_root(void)
     root_requested = true;
 }
 
-/* the menu the outermost do_menu() opened, NULL with none open: the lists
-   made meanwhile are in its tree */
+/* The menu the outermost do_menu() opened, NULL with none open: the lists
+   made meanwhile are in its tree. */
 static const struct menu_item_ex *tree_root;
 
 bool menu_in_settings(void)
@@ -1726,8 +1733,8 @@ bool menu_in_settings(void)
 /* The screens a row of the menu over Now Playing opens over it, as Chapters,
    Add to Playlist's catalogue or a hotkey's, whose menus are theirs, not
    its: how many are open (menu_now_playing_away()). Its own rows' lists, as
-   the Equalizer's, are its; Up Next, Cover Flow and the lists of Go to
-   Album open after it and Now Playing have closed */
+   the Equalizer's, are its; Up Next, Cover Flow and the lists of Go to Album
+   open after it and Now Playing have closed. */
 static int now_playing_away;
 
 void menu_now_playing_away(bool away)
@@ -1785,10 +1792,10 @@ bool menu_in_now_playing(void)
     return onplay_is_wps_menu(tree_root) && now_playing_away == 0;
 }
 
-/* The theme drawn again for it, over a part of the list, which is drawn next:
-   the two go on the screen together then. Shown at once, the album art's strip
-   over the list's right end took off that of the selection for the time the
-   list took to draw */
+/* Redraws the theme for it over a part of the list, which is drawn next, so
+   the two reach the screen together. Shown at once, the album art's strip
+   over the list's right end would hide the selection's end while the list
+   drew. */
 static void set_selected_panel(enum menu_panel panel)
 {
     if (panel == selected_panel)
@@ -1830,10 +1837,10 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
     }
 }
 
-/* Before a menu's list is drawn, its panel for the selection, so that the two
-   go on the screen together: drawn after it, as the list had been, the theme's
-   album art strip over the list's right end showed for a moment, and the list
-   was drawn twice */
+/* Draws a menu's panel for the selection before its list, so the two reach
+   the screen together: drawn after it, the theme's album art strip over the
+   list's right end would show for a moment, and the list would be drawn
+   twice. */
 static void panel_before_draw(struct gui_synclist *lists)
 {
     static bool drawing;
@@ -1846,6 +1853,7 @@ static void panel_before_draw(struct gui_synclist *lists)
     drawing = false;
 }
 
+/* display a menu */
 int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
             struct viewport parent[NB_SCREENS], bool hide_theme)
 {
@@ -1861,8 +1869,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
 
     bool in_stringlist, done = false;
     bool redraw_lists;
-    /* a menu that came in with a slide goes with one, and one opened by an
-       item's function, which came at once, goes at once too */
+    /* a menu that came in with a slide leaves with one, and one opened by an
+       item's function, which came at once, leaves at once */
     const bool slid_in = transition_pending();
     /* one opened from another's row is in that one's tree */
     const struct menu_item_ex *const outer_root = tree_root;
@@ -1939,7 +1947,7 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                                                    menu),
                                 false, vps, buf, sizeof buf);
                 redraw_lists = true;
-                /* the key read for the list before it, not for this one */
+                /* the key read for the previous list, not for this one */
                 if (!(action & SYS_EVENT))
                     action = ACTION_NONE;
             }
@@ -1948,7 +1956,7 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
 #ifdef HAVE_CONTROL_CENTER
         /* a setting changed on the Control Center's page 2 over the main
            menu, as a row of Main Menu: its rows at once, as for the Radio
-           Remote; what it gave back, never a key of the list, goes on */
+           Remote; what it returned, never a key of the list, goes on */
         if (menu == &root_menu_ && control_center_main_menu_changed())
         {
             init_menu_lists(menu, &lists,
@@ -2013,8 +2021,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
         }
         else if (action == ACTION_TREE_STOP)
         {
-            /* holding Play goes to Now Playing, if it has a song: stopped,
-               it shows it paused and starts nothing (wpsscrn()) */
+            /* holding Play goes to Now Playing if it has a song: stopped, it
+               shows it paused and starts nothing (wpsscrn()) */
             if (now_playing_available())
             {
                 ret = GO_TO_PREVIOUS_MUSIC;
@@ -2041,8 +2049,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                     type = -1;
 
 #ifdef HAVE_CONTROL_CENTER
-                /* in Settings, its rows' Add to Control Center or Remove;
-                   its list made again after that menu, whose rows its were */
+                /* in Settings, its rows' Add to Control Center or Remove; its
+                   list remade after that menu, whose rows they were */
                 if (type != -1 && tree_root == &main_menu_
                     && control_center_settings_context(temp))
                 {
@@ -2129,8 +2137,9 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
         }
         else if (action == ACTION_STD_MENU)
         {
-            /* Menu held; it's already there in the main menu itself. Also for a
-               menu around this one, if this was opened by a function of it. */
+            /* Menu held; it is already there in the main menu itself. Also
+               for a menu around this one, if this was opened by a function
+               of it. */
             if (menu != &root_menu_)
             {
                 ret = GO_TO_ROOT;
@@ -2263,8 +2272,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                             top[i] = lists.start_item[i];
                         init_menu_lists(menu, &lists, selected, false, vps,
                                         buf, sizeof buf);
-                        /* no further down than the last row's screen: a
-                           row gone left a line empty at the bottom */
+                        /* no further down than the last row's screen: a row
+                           gone would leave a line empty at the bottom */
                         FOR_NB_SCREENS(i)
                             lists.start_item[i] = MAX(MIN(top[i],
                                 lists.nb_items - list_get_nb_lines(&lists, i)), 0);
@@ -2277,10 +2286,10 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
 #endif
                     transition_begin(TRANSITION_FORWARD);
                     do_setting_from_menu(temp, vps);
-                    /* back with a slide, but not off the old theme's
-                       screen into another, nor off the car's (or Updating
-                       Library's) that iPhone Mode's table is made on when
-                       it's chosen: it comes up whole, as after a change in
+                    /* back with a slide, but not off the old theme's screen
+                       into another, nor off the car's (or Updating
+                       Library's) that iPhone Mode's table is made on when it
+                       is chosen: it comes up whole, as after a change in
                        place */
                     if (global_settings.ui_theme == theme
 #ifdef HAVE_TAGCACHE
@@ -2404,7 +2413,8 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
          tsm == old_global_mode))
         touchscreen_set_mode(tsm);
 #endif
-    /* the next screen draws it: drawn here it'd show for a moment before that */
+    /* the next screen draws it: drawn here it would show for a moment
+       before that */
     selected_panel = MENU_PANEL_NONE;
     tree_root = outer_root;
     return ret;

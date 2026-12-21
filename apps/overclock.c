@@ -15,35 +15,14 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
-/* Settings > Overclock, experimental, on the iPod Video: the boost at
- * 100 MHz in place of 80 while the screen is lit, the disk, USB and the
- * BCM's transfers at 80 still (the governor, firmware/system.c).
- *
- * On only through a red warning and a check of about 30 s that passed, the
- * music stopped for it; Off at once. While it's On, each boot checks again
- * for a second or so before anything else needs the memory. A fault at the
- * raised clock or in a check is marked where a reset keeps it (turbo.h):
- * nothing is written to the disk from that boot, and the next boot turns
- * the setting Off, saves that and says so once.
- *
- * The check is Debug > Turbo stress's of stage A at its one clock, 100 MHz,
- * as it ran 30 minutes clean on the owner's Video. The clock is raised only
- * within a slice, between two of the tick's interrupts, both cores' IRQ and
- * FIQ off: the CPU's for each slice, the COP's for a whole round of them
- * (its load) and the 80 MHz between them. A slice begins as a tick has been
- * taken; the CPU checks, interrupts off, that no USB is in, the I2C is idle
- * and the clock is at 80 MHz as set_cpu_frequency() leaves it, under the
- * frequency's lock, held to the end; turbo_switch() raises it, with its
- * bounded lock; the load runs; the same switch brings it back. A round of
- * about fifty slices runs under the drive's lock (ata_turbo_take()): no ATA
- * command under way, none begun. Between rounds, at 80 MHz, the screen is
- * drawn and every other thread runs. The load (turbo_load.c), on both
- * cores, in a buffer from buflib, the music stopped: March C- through the
- * cache, around it and over IRAM, a pseudo-random fill by either path, CRCs
- * of fills made at 80 MHz and of 256 KB of the firmware's code, memcpy() and
- * memmove(), words between the cores through IRAM; first a slice, the COP
- * idle, that times a loop in IRAM at 80 and at 100 MHz and takes the CRC of
- * the IRAM image at both, then the code's CRC.
+/* Settings > Overclock, experimental, on the iPod Video: the boost runs at
+ * 100 MHz instead of 80 while the screen is lit; the disk, USB and the
+ * BCM's transfers stay at 80 (the governor, firmware/system.c). On takes a
+ * red warning and a check of about 30 s with the music stopped; while On,
+ * each boot checks again for a second or so before anything else needs the
+ * memory. A fault at the raised clock or in a check is marked where a reset
+ * keeps it (turbo.h): nothing is written to the disk from that boot, and
+ * the next boot turns the setting Off, saves that and says so once.
  *
  * The simulator has no clock to raise: its check runs the CPU's load at
  * its own pace for the screens' look, RBSIM_OVERCLOCK=fail failing the
@@ -95,20 +74,18 @@
 #define OC_NATIVE 0 /* the simulator: the screens' look */
 #endif
 
-/** The two checks **/
-
 struct oc_kind
 {
     uint32_t load_us;      /* under load at 100 MHz, to pass */
-    uint32_t wall_most;    /* ticks: not as much load by then, not run */
+    uint32_t wall_most;    /* ticks: less load by then ends it as not run */
     uint32_t round_us;     /* the slices of a round, under the drive's lock */
     size_t buf_most, buf_least;
     int check;             /* TURBO_CHECK_* */
 };
 
-/* As it's switched On, about 30 s with the screen's draws between the
-   rounds, a second each; at the boot, a second or so, under the logo, in
-   rounds of a quarter of a second, the other threads between them */
+/* Switched On: about 30 s in rounds of a second, the screen drawn between
+   them. At the boot: a second or so under the logo, in rounds of a quarter
+   of a second, the other threads running between them. */
 static const struct oc_kind oc_on =
     { 22000000, 90 * HZ, 1000000, 16 * 1024 * 1024, 4 * 1024 * 1024,
       TURBO_CHECK_ON };
@@ -119,8 +96,8 @@ static const struct oc_kind oc_at_boot =
 #define OC_LOOP_N          20000 /* 1 ms at 80 MHz, 4 cycles a turn */
 #define OC_LOOP_PERMILLE   20    /* the loop's clock within 2 % */
 #define OC_COP_ACK_US      3000
-/* the slice's budget for the switch back and the COP's stop until each has
-   been seen once: generous, as a tick lost costs only a late tick */
+/* The slice's budget for the switch back and the COP's stop until each has
+   been seen once; generous, as a lost tick costs only a late tick. */
 #define OC_LEAVE_GUESS_US  1000
 #define OC_STOP_GUESS_US   1500
 #define OC_COP_ARM_US      200000
@@ -129,17 +106,21 @@ static const struct oc_kind oc_at_boot =
 #define OC_COP_STACK       8192
 #define OC_CODE_OFFSET     0x10000 /* past the vectors' page */
 #define OC_CODE_BYTES      (256 * 1024)
-/* i2c-pp.c's: a transfer under way */
+/* i2c-pp.c's status register: OC_I2C_BUSY while a transfer is under way */
 #define OC_I2C_STATUS      (*(volatile unsigned char *)(0x7000c01c))
 #define OC_I2C_BUSY        0x40
-/* the check's last screen before the restart, or with its pass */
+/* How long the check's last screen stays before the restart, or with its
+   pass */
 #define OC_FAILED_TICKS    (4 * HZ)
 #define OC_PASSED_TICKS    (HZ * 3 / 2)
 
 #define OC_BEFORE(a, b) ((long)((a) - (b)) < 0)
 
-/** A check's state **/
-
+/* The check is Debug > Turbo stress's stage A at its one clock, 100 MHz,
+   which ran 30 minutes clean on an iPod Video. A first slice, the COP idle,
+   times a loop in IRAM at 80 and 100 MHz and takes the IRAM image's CRC at
+   both (CHECK); then slices take the CRC of 256 KB of the firmware's code,
+   the COP still idle (CODE); then the load runs on both cores (LOAD). */
 enum { OC_PH_CHECK, OC_PH_CODE, OC_PH_LOAD };
 
 static struct
@@ -154,7 +135,7 @@ static struct
     bool leave_seen, stop_seen;
     bool cop_made, cop_alive;
     unsigned int cop_id;
-    bool disk_held;            /* the drive's lock kept, a fault's */
+    bool disk_held;            /* the drive's lock kept after a fault */
     bool pll_broken;           /* at 24 MHz for good: no unboost */
     uint32_t macro, go;
     uint32_t *table;
@@ -170,7 +151,7 @@ static struct
 } oc;
 
 static struct tl_load oc_cpu;    /* the CPU's alone */
-static struct tl_error oc_err;   /* the CPU's first */
+static struct tl_error oc_err;   /* the CPU's first error */
 
 /* Shared with the COP, in IRAM, uncached */
 enum { OC_COP_NONE, OC_COP_READY, OC_COP_DONE };
@@ -197,10 +178,10 @@ static uint32_t oc_iram_cop[128] IBSS_ATTR;
 static struct semaphore oc_cop_sem SHAREDBSS_ATTR;
 #endif
 
-/* the setting's On came from the boot's config.cfg or a check that passed
-   (overclock_apply()) */
+/* True when the setting's On came from the boot's config.cfg or a check
+   that passed; overclock_apply() turns any other On Off. */
 static bool oc_allowed;
-/* the boot's word to say (overclock_boot_tell()): a LANG_ id, or 0 */
+/* What overclock_boot_tell() says once: a LANG_ id, or 0. */
 static int oc_tell;
 
 void tl_cache_commit_discard(void)
@@ -209,8 +190,6 @@ void tl_cache_commit_discard(void)
     commit_discard_dcache();
 #endif
 }
-
-/** The hardware **/
 
 #if OC_NATIVE
 extern unsigned char _iramstart[], _iramend[], _loadaddress[], _textend[];
@@ -222,8 +201,8 @@ static inline unsigned long oc_usec(void)
     return USEC_TIMER;
 }
 
-/* n turns of a two-instruction loop in IRAM (SUBS, BNE: 4 cycles a turn on
-   the ARM7TDMI), timed */
+/* Times n turns of a two-instruction loop in IRAM (SUBS, BNE: 4 cycles a
+   turn on the ARM7TDMI). */
 static uint32_t oc_loop(uint32_t n) ICODE_ATTR __attribute__((noinline));
 static uint32_t oc_loop(uint32_t n)
 {
@@ -235,8 +214,8 @@ static uint32_t oc_loop(uint32_t n)
     return USEC_TIMER - t0;
 }
 
-/* the IRAM image: the core's code, constants and few variables, which
-   nothing changes while interrupts are off and the COP is idle */
+/* The IRAM image's CRC: the core's code, constants and few variables, which
+   nothing changes while interrupts are off and the COP is idle. */
 static uint32_t oc_iram_crc(void)
 {
     return tl_crc_end(tl_crc_words(oc.table, tl_crc_begin(),
@@ -254,8 +233,8 @@ static inline bool oc_i2c_busy(void)
     return (OC_I2C_STATUS & OC_I2C_BUSY) != 0;
 }
 
-/* PP_VER2's bytes "PP50", PP_VER1's "22" or "21" (as the debug screen
-   spells the chip, "PP5022C"), and the speed grade's strap: 0 or 1 */
+/* True for PP_VER2's bytes "PP50" with PP_VER1's "22" or "21" (the debug
+   screen spells the chip "PP5022C") and a speed-grade strap of 0 or 1. */
 static bool oc_chip(void)
 {
     const unsigned long v2 = PP_VER2, v1 = PP_VER1;
@@ -313,15 +292,13 @@ bool overclock_offered(void)
     return OC_OFFERED && oc_chip() && turbo_mark_available();
 }
 
-/** The COP's side **/
-
 #if OC_NATIVE
 static void oc_cop_thread(void)
 {
     struct oc_ctl *c = &oc_ctl;
-    /* none of the buffer's lines left in its cache from their last user */
+    /* No line of the buffer stays in this cache from its last user. */
     commit_discard_dcache();
-    /* its own table, made after that, as all it uses of the buffer */
+    /* Its own CRC table, made after that, as is all it uses of the buffer. */
     tl_crc_table_make(c->table);
 
     struct tl_load *l = c->cop_load;
@@ -336,7 +313,7 @@ static void oc_cop_thread(void)
                   TL_MARCH_IRAM);
     tl_pattern_init(&l->pattern, c->pattern, OC_UNCACHED(c->pattern),
                     c->pattern_words);
-    /* its fill and the CRC to check it against, at 80 MHz, the clock now */
+    /* Its fill and the CRC to check it against, at 80 MHz, the clock now. */
     tl_fill_random(c->crc, c->crc_words, 0x0c0ffee1u);
     const uint32_t ref = tl_crc_end(tl_crc_words(c->table, tl_crc_begin(),
                                                  c->crc, c->crc_words));
@@ -350,7 +327,7 @@ static void oc_cop_thread(void)
         semaphore_wait(&oc_cop_sem, TIMEOUT_BLOCK);
         if (c->quit)
             break;
-        /* a round: slices from go to stop, interrupts off throughout */
+        /* A round: slices from each go to its stop, interrupts off. */
         const uint32_t macro = c->macro;
         const int irq = disable_interrupt_save(IRQ_FIQ_STATUS);
         uint32_t last = c->go;
@@ -371,13 +348,11 @@ static void oc_cop_thread(void)
         restore_interrupt(irq);
         c->parked = macro;
     }
-    /* none of its lines of the buffer left for the next user */
+    /* No line of the buffer stays in its cache for the next user. */
     commit_discard_dcache();
     c->cop_state = OC_COP_DONE;
 }
 #endif /* OC_NATIVE: the COP */
-
-/** A slice **/
 
 enum
 {
@@ -394,13 +369,12 @@ enum
 };
 
 #if OC_NATIVE
-/* After a lock that didn't come, at 24 MHz: back to 80 MHz, once more; if
-   that doesn't lock either, the PLL off and 24 MHz as Rockbox sets it, for
-   good. Nothing then sets the PLL again until the restart, as each stock
-   switch on it waits for its lock without end: the fault's hold up at once,
-   with no clock applied, so that the governor never switches up again
-   (system.c's boosted_apply()), and the boost kept (oc_end()), as an
-   unboost would switch to 30 MHz */
+/* After a PLL lock that didn't come, at 24 MHz: back to 80 MHz once more;
+   if that doesn't lock either, the PLL off and 24 MHz for good. Nothing sets
+   the PLL again until the restart, as each stock switch waits for its lock
+   without end: the fault's hold goes up at once with no clock applied, so
+   that the governor never switches up (system.c's boosted_apply()), and the
+   boost is kept (oc_end()), as an unboost would switch to 30 MHz. */
 static bool oc_back_after_failure(void)
 {
     struct turbo_lock lk;
@@ -412,12 +386,18 @@ static bool oc_back_after_failure(void)
     return false;
 }
 
+/* A slice raises the clock only between two of the tick's interrupts, IRQ
+   and FIQ off: the CPU's for the slice, the COP's for its whole round. It
+   starts as a tick has been taken, then checks that no USB is in, the I2C
+   is idle and the clock is at 80 MHz as set_cpu_frequency() leaves it,
+   under the frequency's lock held to the end. turbo_switch(), with its
+   bounded lock, raises the clock and brings it back. */
 static int oc_slice(void)
 {
     const int phase = oc.phase;
 
-    /* the edge: a tick that the slice before held back has been taken as
-       interrupts came back on, before this; the next one is on time */
+    /* Waits for a tick's edge: the tick the last slice held back was taken as
+       interrupts came back on, so the next one is on time. */
     const long t0 = current_tick;
     const unsigned long w0 = oc_usec();
     while (current_tick == t0)
@@ -455,9 +435,8 @@ static int oc_slice(void)
         loop80 = oc_loop(OC_LOOP_N);
     }
 
-    /* from here to the clock's return, an exception's, a panic's or a
-       hang's screen drops it to 24 MHz first and marks the fault
-       (turbo_fault()) */
+    /* From here until the clock is back, an exception's, a panic's or a hang's
+       screen first drops it to 24 MHz and marks the fault (turbo_fault()). */
     turbo_slice = 1;
     raised = true;
     struct turbo_lock up;
@@ -589,8 +568,6 @@ static int oc_slice(void)
 }
 #endif /* OC_NATIVE */
 
-/** A round of slices, under the drive's lock **/
-
 #if OC_NATIVE
 static int oc_park_cop(int why)
 {
@@ -601,8 +578,8 @@ static int oc_park_cop(int why)
         if (oc_usec() - p0 > OC_COP_ARM_US)
         {
             oc.cop_alive = false;
-            /* an end without an error becomes the COP's: it may still run
-               the load, in the buffer */
+            /* An end without an error becomes the COP's: it may still be
+               running the load in the buffer. */
             return tl_end_taints(why) ? why : TL_END_COP;
         }
     }
@@ -610,13 +587,16 @@ static int oc_park_cop(int why)
 }
 #endif /* OC_NATIVE */
 
+/* A round of slices runs under the drive's lock (ata_turbo_take()): no ATA
+   command is under way and none begins. Between rounds, at 80 MHz, the
+   screen is drawn and every other thread runs. */
 static int oc_round(void)
 {
     int why = TL_END_NONE;
 
     if (!ata_turbo_take())
     {
-        oc.skip_disk++; /* a command is under way: the next round */
+        oc.skip_disk++; /* a command is under way: try next round */
         return TL_END_NONE;
     }
 #if OC_NATIVE
@@ -654,7 +634,7 @@ static int oc_round(void)
                 oc.phase = OC_PH_CODE;
             else if (oc.phase == OC_PH_CODE)
             {
-                /* the COP comes in at the next round */
+                /* The COP joins at the next round. */
                 oc.phase = OC_PH_LOAD;
                 phase_changed = true;
             }
@@ -678,9 +658,9 @@ static int oc_round(void)
     if (cop && oc.cop_alive)
         why = oc_park_cop(why);
 #endif
-    /* After a fault, the drive's lock stays taken until the restart, before
-       any other thread runs again: none of the RAM a slice may have spoilt
-       reaches the disk */
+    /* After a fault the drive's lock stays taken until the restart, before any
+       other thread runs again, so that no RAM a slice may have spoilt reaches
+       the disk. */
     if (tl_end_taints(why))
         oc.disk_held = true;
     else
@@ -691,20 +671,18 @@ static int oc_round(void)
     return why;
 }
 
-/** Start and end **/
-
 static unsigned char *oc_align(unsigned char *p)
 {
     return (unsigned char *)(((uintptr_t)p + 63) & ~(uintptr_t)63);
 }
 
-/* the buffer laid out: the COP's stack first */
+/* Lays out the buffer, the COP's stack first. */
 static void oc_setup(void)
 {
     unsigned char *p = oc_align(oc.buf);
     unsigned char *const end = oc.buf + oc.size;
 
-    /* none of its lines left in the CPU's cache from their last user */
+    /* No line of the buffer stays in the CPU's cache from its last user. */
     tl_cache_commit_discard();
 
     p += OC_COP_STACK;
@@ -793,13 +771,14 @@ static void oc_setup_fill(void)
                 oc.code_words, oc.code_crc, TL_CRC_CODE);
     tl_crc_init(&oc.code_check, oc.table, oc.code, OC_UNCACHED(oc.code),
                 oc.code_words, oc.code_crc, TL_CRC_CODE);
-    /* the fill in memory for the reads around the cache */
+    /* Writes the fill back to memory for the uncached reads. */
 #if OC_NATIVE
     commit_dcache();
 #endif
 }
 
-/* TL_END_NONE begun, the boost up and the check's hold on; or why not */
+/* Starts a check: TL_END_NONE once begun, the boost up and the check's hold
+   on; else why not. */
 static int oc_start(const struct oc_kind *kind)
 {
     memset(&oc, 0, sizeof(oc));
@@ -819,10 +798,10 @@ static int oc_start(const struct oc_kind *kind)
     oc.size = size;
     oc.start_tick = current_tick;
 
-    /* a fault from now on is the check's, its 80 MHz between the slices
-       too (turbo_fault()) */
+    /* A fault from now on is the check's, its 80 MHz between the slices too
+       (turbo_fault()). */
     turbo_check = kind->check;
-    /* the governor at 80 MHz meanwhile: the slices raise it themselves */
+    /* The governor stays at 80 MHz meanwhile; the slices raise the clock. */
     oc_hold(TURBO_HOLD_CHECK, true);
     cpu_boost(true); /* 80 MHz between the slices, and for the setup */
     oc_setup();
@@ -847,7 +826,7 @@ static int oc_start(const struct oc_kind *kind)
     const long t = current_tick;
     while (oc_ctl.cop_state != OC_COP_READY)
     {
-        /* it may still go on in the buffer: never given back */
+        /* The COP may still run in the buffer, so it is never given back. */
         if (TIME_AFTER(current_tick, t + OC_COP_READY_TICKS))
         {
             oc.cop_alive = false;
@@ -861,8 +840,8 @@ static int oc_start(const struct oc_kind *kind)
     return TL_END_NONE;
 }
 
-/* the check ended for why: the COP stopped, the memory given back, the
-   boost down; why as it ends */
+/* Ends the check for why: the COP stopped, the memory given back, the boost
+   down. Returns why as it ends. */
 static int oc_end(int why)
 {
 #if OC_NATIVE
@@ -880,12 +859,12 @@ static int oc_end(int why)
             oc.cop_alive = false;
     }
 #endif
-    /* the COP didn't stop when told: an error, not a stop */
+    /* A COP that didn't stop when told is an error, not a stop. */
     if (oc.cop_made && !oc.cop_alive && !tl_end_taints(why))
         why = TL_END_COP;
 
     tl_cache_commit_discard();
-    /* the COP may still use it otherwise */
+    /* Otherwise the COP may still use it. */
     if (!oc.cop_made || oc.cop_alive)
     {
         core_free(oc.handle);
@@ -895,7 +874,7 @@ static int oc_end(int why)
     {
         cpu_boost(false);
     }
-    /* a fault keeps them both up until the restart */
+    /* A fault keeps both up until the restart. */
     if (!tl_end_taints(why))
     {
         oc_hold(TURBO_HOLD_CHECK, false);
@@ -904,35 +883,35 @@ static int oc_end(int why)
     return why;
 }
 
-/* between rounds, at 80 MHz: what stops the check, no error found */
+/* Between rounds, at 80 MHz: what stops the check with no error found. */
 static int oc_conditions(void)
 {
     if (audio_status())
         return TL_END_MUSIC;
     if (oc_usb_in())
         return TL_END_USB;
-    /* the On check's 30 s: the boot's second runs before the power thread
-       may have measured the battery (percent_now 0 until then) */
+    /* Only for the On check's 30 s: the boot's second runs before the power
+       thread may have measured the battery (percent_now is 0 until then). */
     const int pct = battery_level();
     if (oc.kind->check == TURBO_CHECK_ON && pct >= 0 && pct < OC_BATTERY_STOP
         && !(power_input_status() & POWER_INPUT_MAIN_CHARGER))
         return TL_END_BATTERY;
-    /* rounds that couldn't run, the disk busy throughout: not run */
+    /* Rounds that couldn't run, the disk busy throughout: not run. */
     if (TIME_AFTER(current_tick, oc.start_tick + (long)oc.kind->wall_most))
         return TL_END_NO_START;
     return TL_END_NONE;
 }
 
-/* the share of the load done, 0..100 */
+/* The share of the load done, 0..100. */
 static int oc_percent(void)
 {
     return (int)MIN(oc.load_us / 1000 * 100 / (oc.kind->load_us / 1000), 100u);
 }
 
-/* A fault, marked for the next boot, which turns the setting Off: the
-   drive's lock kept, so that no other thread's write reaches the disk, the
-   clock held at 80 MHz, and a restart. words, if not NULL, as the check's
-   screen's for a while first: the mark then says so (TURBO_MARK_TOLD) */
+/* Marks a fault for the next boot, which turns the setting Off, and
+   restarts: the drive's lock kept so that no other thread's write reaches
+   the disk, the clock held at 80 MHz. words, if not NULL, show on the
+   check's screen for a while first, and the mark says so (TURBO_MARK_TOLD). */
 static void NORETURN_ATTR oc_fault_restart(int why, const char *words,
                                            int percent)
 {
@@ -951,14 +930,12 @@ static void NORETURN_ATTR oc_fault_restart(int why, const char *words,
         backlight_on();
         library_screen_show(words, "", percent, 0, 0);
         turbo_mark_set(fault, TURBO_MARK_TOLD);
-        /* nothing answered: a button, USB, a power-off */
+        /* Nothing is answered meanwhile: a button, USB or a power-off. */
         sleep(OC_FAILED_TICKS);
     }
     system_reboot();
     while (1);
 }
-
-/** The boot **/
 
 void overclock_boot(void)
 {
@@ -971,11 +948,10 @@ void overclock_boot(void)
     switch (word)
     {
     case TL_BOOT_TURNED_OFF:
-        /* Off on the disk now, in this thread, and the mark cleared only
-           then: a reset before finds it again and turns Overclock Off
-           again. A save that failed is tried again at the disk's idle,
-           and the mark kept for the next boot, or until a check passes for
-           On in this one (overclock_changed()) */
+        /* Off reaches the disk now, in this thread, before the mark is
+           cleared: a reset before that finds the mark again. A failed save is
+           retried at the disk's idle and the mark kept for the next boot, or
+           until a check for On passes in this one (overclock_changed()). */
         saved = settings_save_now();
         if (!saved)
             settings_save();
@@ -991,7 +967,7 @@ void overclock_boot(void)
         turbo_mark_clear();
     if (!global_settings.overclock)
         return;
-    /* a config.cfg of another iPod's, or the mark's place lost: Off */
+    /* A config.cfg of another iPod's, or the mark's place lost: Off. */
     if (!overclock_offered())
     {
         global_settings.overclock = false;
@@ -1000,7 +976,7 @@ void overclock_boot(void)
     }
     oc_allowed = true;
     int why = oc_start(&oc_at_boot);
-    /* TL_END_COP: begun, its COP not ready */
+    /* TL_END_COP means begun, its COP not ready. */
     const bool begun = why != TL_END_NO_START;
     if (why == TL_END_NONE)
     {
@@ -1023,15 +999,13 @@ void overclock_boot(void)
         oc_fault_restart(why, NULL, 0);
         break;
     default:
-        /* USB in, the disk busy, no memory: On, at 80 MHz this boot */
+        /* USB in, the disk busy or no memory: On, at 80 MHz this boot. */
         break;
     }
 }
 
-/** The screens **/
-
 #ifdef UI_220X176
-#define OC_EDGE 6   /* the texts from the screen's sides */
+#define OC_EDGE 6   /* margin of the texts from the screen's sides */
 #else
 #define OC_EDGE 10
 #endif
@@ -1039,8 +1013,8 @@ void overclock_boot(void)
 static struct viewport oc_vp;
 static bool oc_was_wide;
 
-/* a page under the status bar, its title Overclock's, the whole width the
-   theme's, as Volume Limit's */
+/* A page under the status bar, titled Overclock, the theme's whole width,
+   as Volume Limit's. */
 static void oc_page_begin(void)
 {
     oc_was_wide = menu_wide();
@@ -1048,7 +1022,7 @@ static void oc_page_begin(void)
         menu_set_wide(true);
     sb_set_persistent_title(str(LANG_OVERCLOCK), Icon_NOICON, SCREEN_MAIN);
     viewportmanager_theme_enable(SCREEN_MAIN, true, &oc_vp);
-    /* its lines placed here, from the text's side: right to left kept */
+    /* Lines are placed here from the text's side; right to left is kept. */
     oc_vp.flags &= ~VP_FLAG_ALIGN_CENTER;
 }
 
@@ -1059,7 +1033,7 @@ static void oc_page_end(void)
         menu_set_wide(false);
 }
 
-/* text's lines in font as wide as width at most, broken between words */
+/* Counts text's lines in font at most width wide, broken between words. */
 static int oc_lines(const char *text, int font, int width)
 {
     int n = 0;
@@ -1076,8 +1050,8 @@ static int oc_lines(const char *text, int font, int width)
     return n;
 }
 
-/* them drawn from y, from the text's side (the viewport right to left in
-   Arabic and Hebrew), or each in the middle; the y after them */
+/* Draws them from y, from the text's side (the viewport is right to left in
+   Arabic and Hebrew) or each centred; returns the y after them. */
 static int oc_put_lines(const char *text, int font, int y, unsigned colour,
                         bool middle)
 {
@@ -1096,7 +1070,7 @@ static int oc_put_lines(const char *text, int font, int y, unsigned colour,
         strlcpy(line, p, MIN((size_t)(end - p) + 1, sizeof(line)));
         int w = 0;
         font_getstringsize((const unsigned char *)line, &w, NULL, font);
-        /* from the right in a viewport right to left, as the lcd lays it */
+        /* From the right in a right-to-left viewport, as the lcd lays it. */
         display->putsxy(middle ? (width - w) / 2 + OC_EDGE : OC_EDGE, y,
                         (const unsigned char *)line);
         y += h;
@@ -1108,8 +1082,8 @@ static int oc_put_lines(const char *text, int font, int y, unsigned colour,
     return y;
 }
 
-/* The warning, in red, and the keys under it, as the page's middle: in the
-   list's font, or the hints' if that is too tall for the page */
+/* Draws the warning in red and the keys under it, centred on the page, in
+   the list's font or the hints' if that is too tall for the page. */
 static void oc_warning_draw(void)
 {
     struct screen *display = &screens[SCREEN_MAIN];
@@ -1141,7 +1115,7 @@ static void oc_warning_draw(void)
     display->set_viewport(NULL);
 }
 
-/* Select goes on: true; Menu, USB or another event: false */
+/* True for Select; false for Menu, USB or another event. */
 static bool oc_warning(void)
 {
     transition_begin(TRANSITION_FORWARD);
@@ -1181,8 +1155,8 @@ static bool oc_warning(void)
     return ret == 1;
 }
 
-/* The check as it's switched On, the music stopped, on Updating Library's
-   screen as Use Sort Fields' Sorting Library is: its end */
+/* Runs the On check, the music stopped, on Updating Library's screen as Use
+   Sort Fields' Sorting Library does; returns its end. */
 static int oc_check_screen(void)
 {
     const char *words = str(LANG_OVERCLOCK_CHECKING);
@@ -1207,7 +1181,7 @@ static int oc_check_screen(void)
         }
         else
         {
-            /* another event answered at once, as the screen goes on */
+            /* Another event is answered at once and the screen goes on. */
             if (IS_SYSEVENT(action))
                 default_event_handler(action);
             why = oc_conditions();
@@ -1230,7 +1204,7 @@ static int oc_check_screen(void)
         library_screen_count(str(LANG_OVERCLOCK_PASSED));
         sleep(OC_PASSED_TICKS);
     }
-    /* the presses made under it are its own, not for the list under it */
+    /* Presses made during the check are its own, not the list's under it. */
     button_clear_pressed();
     lcd_set_background(UI_SETTINGS_GROUND);
     lcd_set_foreground(UI_SETTINGS_TEXT);
@@ -1245,23 +1219,22 @@ static int oc_check_screen(void)
 
 void overclock_changed(bool on)
 {
-    /* a .cfg's line, read at the boot or loaded: its loader keeps it, or
-       turns it Off (settings_load_config()), and settings_apply() holds the
-       clock by it */
+    /* A .cfg's line is its loader's to keep or turn Off
+       (settings_load_config()); settings_apply() then holds the clock by it. */
     if (settings_loading_config())
         return;
     if (!on)
     {
-        /* at 80 MHz at once */
+        /* At 80 MHz at once. */
         oc_allowed = false;
         oc_hold(TURBO_HOLD_OFF, true);
         return;
     }
-    /* On already: an apply shortcut's string_to_cfg() calls this whatever
-       the value was */
+    /* On already: an apply shortcut's string_to_cfg() calls this whatever the
+       value was. */
     if (oc_allowed)
         return;
-    /* Off until the check has passed: never saved On before */
+    /* Off until the check has passed, so On is never saved before. */
     global_settings.overclock = false;
     if (!overclock_offered() || !oc_warning())
         return;
@@ -1272,10 +1245,9 @@ void overclock_changed(bool on)
     global_settings.overclock = true;
     oc_allowed = true;
     /* A mark this boot kept, as its save of Off failed (overclock_boot()),
-       is over now that On is chosen and checked again: left, a reset would
-       turn it Off again "after a fault". Kept until here, not cleared as
-       the check starts, so that a check left or failed leaves it for the
-       next boot as before. A fault from now on marks afresh */
+       ends now that On is chosen and checked again; left, a reset would turn it
+       Off "after a fault". It stays until here so that a check left or failed
+       leaves it for the next boot. */
     turbo_mark_clear();
     settings_save();
     oc_hold(TURBO_HOLD_OFF, false);
@@ -1316,7 +1288,7 @@ void overclock_boot_tell(void)
             display->set_viewport(NULL);
         }
         redraw = false;
-        /* until any button but the wheel's */
+        /* Until any button but the wheel. */
         const int action = get_action(CONTEXT_STD, HZ / 2);
         switch (action)
         {
@@ -1330,18 +1302,14 @@ void overclock_boot_tell(void)
             redraw = true;
             break;
         default:
-            /* The system's events answered and the page kept, drawn again
-               for whatever the answer drew: those of the boot, as the
-               headphones' or the charger's plug and the battery's level,
-               would otherwise end it before it was read. An answer of
-               SYS_USB_CONNECTED ends it, as it ends the screens that pass
-               their events on. A USB session gives it: its screen came
-               over the page, and the work after it runs under the screen
-               next. So do the charge-only screen (SYS_USB_CHARGE_HOST),
-               which came over the page too, and the work after an earlier
-               session (SYS_USB_AFTER) when the screen is to be drawn
-               again, as after the library's screen came over it: that
-               work has run under the page itself. */
+            /* System events are answered and the page kept, drawn again over
+               what the answer drew: the boot's events, as the headphones' or
+               charger's plug and the battery level, would otherwise end it
+               unread. An answer of SYS_USB_CONNECTED ends it, as on screens
+               that pass their events on: USB's and the charge-only screen
+               (SYS_USB_CHARGE_HOST) came over the page, and the work after an
+               earlier session (SYS_USB_AFTER) ran under it, when the page is
+               to be drawn again (usb_after_run()). */
             if (IS_SYSEVENT(action))
             {
                 if (default_event_handler(action) == SYS_USB_CONNECTED)

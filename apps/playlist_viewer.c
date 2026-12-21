@@ -1494,8 +1494,8 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
         if (track != viewer.current_playing_track ||
             playlist_amount_ex(viewer.playlist) != viewer.num_tracks)
         {
-            /* Playlist has changed (new track started?): with the queue,
-               which goes with the song playing, its rows read again */
+            /* The playlist changed, as when a song started: its rows are read
+               again with the queue, which goes with the song playing. */
             if (!update_playlist(!viewer.playlist))
                 goto exit;
             /*Needed because update_playlist gives wrong value when
@@ -1511,9 +1511,9 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
         else if (update_playing())
             gui_synclist_draw(&playlist_lists);
 
-        /* Timeout so we can determine if play status has changed: as
-           list_do_action(), and the covers the reader reads as the wheel
-           rests drawn as they come, as in tree.c */
+        /* The timeout finds a change of play status, as list_do_action()'s
+           does, and draws the covers the reader reads while the wheel rests as
+           they come, as tree.c does. */
         int timeout = list_do_action_timeout(&playlist_lists, HZ/2);
 #ifdef HAVE_TAGCACHE
         if (viewer.covers)
@@ -1586,9 +1586,9 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
             continue;
         if (viewer.on_the_go && button == ACTION_STD_CONTEXT)
         {
-            /* a held Select removes a song at once, as on a stock iPod, and
-               it's kept at once: kept as the screen closed, a song played
-               from it, or USB meanwhile, lost it */
+            /* A held Select removes a song at once, as on a stock iPod, and
+               the change is kept at once, so that a song played from it or USB
+               meanwhile can't lose it. */
             struct playlist_entry *current_track =
                 playlist_buffer_get_track(&viewer.buffer,
                                           pv_track_of_row(viewer.selected_track));
@@ -1671,10 +1671,9 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                 }
                 else if (!viewer.playlist)
                 {
-                    /* a song chosen plays, the queue going with it, and Now
-                       Playing shows it, as from Music's lists (the owner's
-                       decision, 2026-12-07); it comes later than the slide's
-                       usual wait, as from Music */
+                    /* A song chosen plays, the queue going with it, and Now
+                       Playing shows it, as from Music's lists; it comes later
+                       than the slide's usual wait, as from Music. */
                     transition_begin(TRANSITION_FORWARD);
                     transition_wait(HZ);
                     playlist_start(current_track->index, 0, 0);

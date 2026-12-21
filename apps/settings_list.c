@@ -355,9 +355,9 @@ static const int backlight_fade[] = {0,100,200,300,500,1000,2000,3000,5000,10000
 
 static const char graphic_numeric[] = "graphic,numeric";
 
-/* the Theme setting's values in config.cfg and on the screen, in the order
-   of enum's (ui_theme.h). Classic (7G)'s "classic 7g" reads Classic, which
-   took its look (settings.c cfg_was[]) */
+/* The Theme setting's values in config.cfg and on the screen, in enum order
+   (ui_theme.h). An old "classic 7g" reads as Classic (settings.c
+   cfg_was[]). */
 #if defined(UI_THEME_HAS_CLASSIC_5G)
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
@@ -373,8 +373,8 @@ static const char graphic_numeric[] = "graphic,numeric";
 #if (((LCD_WIDTH == 320) && (LCD_HEIGHT == 240)) \
      || ((LCD_WIDTH == 220) && (LCD_HEIGHT == 176))) && defined(HAVE_LCD_COLOR)
 /* The stock iPod look, Classic's: themes/Classic-7G, which buildzip.pl
-   installs for this screen size, on the iPod photo's that of
-   themes/Classic-7G/220x176 */
+   installs for this screen size; on the iPod photo,
+   themes/Classic-7G/220x176. */
 #define DEFAULT_THEME_CLASSIC
 #define DEFAULT_WPSNAME  UI_CLASSIC_SKIN
 #define DEFAULT_SBSNAME  UI_CLASSIC_SKIN
@@ -522,8 +522,8 @@ static const char graphic_numeric[] = "graphic,numeric";
 #ifdef SIMULATOR
 #define DEFAULT_BACKLIGHT_TIMEOUT 0
 #else
-/* the stock iPod's Backlight Timer, on battery and on power too unless
-   Always On When Charging is on (backlight_timeout_plugged) */
+/* The stock iPod's Backlight Timer, on power too unless Always On When
+   Charging is on (backlight_timeout_plugged). */
 #define DEFAULT_BACKLIGHT_TIMEOUT 10
 #endif
 #endif /* HAVE_BACKLIGHT */
@@ -551,8 +551,8 @@ static const char graphic_numeric[] = "graphic,numeric";
  * larger maximums.
  */
 #if MEMORYSIZE >= 16
-/* more than a whole library's songs: over a list's window, scrolling stops for
-   half a second as the database is searched again from the start */
+/* More than a whole library's songs: past a list's window, scrolling stops
+   for half a second while the database is searched again from the start. */
 # define MAX_FILES_IN_DIR_DEFAULT   20000
 # define MAX_FILES_IN_DIR_MAX       100000
 # define MAX_FILES_IN_DIR_STEP      1000
@@ -568,7 +568,7 @@ static const char graphic_numeric[] = "graphic,numeric";
 #endif
 
 #ifdef DEFAULT_THEME_CLASSIC
-/* right, 11 px, as a stock 5G's */
+/* Right, 11 px, as a stock 5G's. */
 # define SCROLLBAR_DEFAULT SCROLLBAR_RIGHT
 # define SCROLLBAR_WIDTH_DEFAULT 11
 #elif defined(HAVE_TOUCHSCREEN)
@@ -627,8 +627,8 @@ static int32_t getlang_time_unit_0_is_off(int value, int unit)
 }
 
 #if defined(HAVE_BACKLIGHT) || defined(HAVE_LCD_SLEEP_SETTING)
-/* the Backlight Timer and Keep Picture have their own (formatter_backlight(),
-   formatter_keep_picture()) */
+/* The Backlight Timer and Keep Picture have their own (formatter_backlight(),
+   formatter_keep_picture()). */
 #if defined(HAVE_REMOTE_LCD) || defined(HAVE_BUTTON_LIGHT)
 static const char* formatter_time_unit_0_is_always(char *buffer, size_t buffer_size,
                                     int val, const char *unit)
@@ -662,8 +662,8 @@ static const char* formatter_volume_step(char *buffer, size_t buffer_size,
 }
 
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
-/* a brightness level as a percent (brightness_percent()), written as Volume
-   Limit's; config.cfg keeps the level */
+/* Formats a brightness level as a percent (brightness_percent()), written as
+   Volume Limit's; config.cfg keeps the level. */
 static const char* formatter_brightness(char *buffer, size_t buffer_size,
                                         int val, const char *unit)
 {
@@ -680,7 +680,8 @@ static int32_t getlang_brightness(int value, int unit)
 #endif
 
 #ifdef HAVE_LCD_TINT
-/* Night Shift's strength: Off, or a percent written as Brightness's */
+/* Formats Night Shift's strength: Off, or a percent written as
+   Brightness's. */
 static const char* formatter_night_shift(char *buffer, size_t buffer_size,
                                          int val, const char *unit)
 {
@@ -701,9 +702,9 @@ static int32_t getlang_night_shift(int value, int unit)
 #endif
 
 #ifdef HAVE_BACKLIGHT
-/* The stock iPod's Backlight Timer: Off, a few seconds, and Always last. Only "off"
-   is a word in the config, so that an "on" saved by Rockbox, which was always on,
-   is found as 0 */
+/* The stock iPod's Backlight Timer: Off, a few seconds, and Always last.
+   Only "off" is a word in the config, so an "on" saved by Rockbox, which
+   meant always on, is read as 0. */
 static const int backlight_timeouts[] = { -1, 2, 5, 10, 15, 20, 30, 0 };
 
 static const char* formatter_backlight(char *buffer, size_t buffer_size,
@@ -718,7 +719,7 @@ static const char* formatter_backlight(char *buffer, size_t buffer_size,
     return buffer;
 }
 
-/* Backlight's row: on power too, unless Always On When Charging is on */
+/* Backlight's row: on power too, unless Always On When Charging is on. */
 static void backlight_timeout_changed(int value)
 {
     backlight_set_timeout(value);
@@ -746,21 +747,19 @@ static int32_t getlang_backlight(int value, int unit)
 #ifdef HAVE_LCD_SLEEP_SETTING
 /* Keep Picture: how long the panel keeps the picture after the light goes
    out. Off, it sleeps with the light; Always, as on a stock iPod, until the
-   iPod sleeps, whose sleep is dark whatever this says (backlight.c). The
-   values are lcd_set_sleep_after_backlight_off()'s seconds, 0 for at once and
-   -1 for no countdown, which Rockbox's list named Always and Never.
-   config.cfg has them in its key's sense, as Rockbox writes them: "on", the
-   LCD sleeps right after the light; "off", it doesn't. Another number, of
-   Rockbox's longer list or a hand-made .cfg, loads as the default
-   (settings.c) */
+   iPod sleeps, which is dark whatever this says (backlight.c). The values
+   are lcd_set_sleep_after_backlight_off()'s seconds, 0 for at once and -1 for
+   no countdown, which Rockbox's list named Always and Never. config.cfg has
+   them in its key's sense, as Rockbox writes them: "on", the LCD sleeps right
+   after the light; "off", it does not. Another number, from Rockbox's longer
+   list or a hand-made .cfg, loads as the default (settings.c). */
 static const int keep_picture_times[] = { 0, 10, 30, 60, 300, -1 };
 
-/* The default. 30 s on the iPod Video, whose BCM is powered off only while
-   its panel sleeps (lcd-video.c): through long dark listening it sleeps,
-   and a press within 30 s of the light going out finds the picture still
-   there, without the BCM's wake. Always elsewhere. The classic keeps
-   Always, as on a stock iPod: no saving from its panel's sleep has been
-   measured there */
+/* The default: 30 s on the iPod Video, whose BCM is powered off only while
+   its panel sleeps (lcd-video.c), so long dark listening sleeps it, while a
+   press within 30 s of the light going out finds the picture still there
+   without the BCM's wake. Always elsewhere; the classic's panel sleep shows
+   no measured saving, so it stays as on a stock iPod. */
 #ifdef IPOD_VIDEO
 #define KEEP_PICTURE_DEFAULT 30
 #else
@@ -863,8 +862,8 @@ static int32_t getlang_unit_0_is_off(int value, int unit)
         return TALK_ID(value,unit);
 }
 
-/* Surround's, Crossfeed Delay's and Tape's precuts, made up on the analog
-   volume */
+/* Returns Surround's, Crossfeed Delay's and Tape's precuts, made up on the
+   analog volume. */
 int dsp_makeup_value(void)
 {
     return dsp_surround_precut() + dsp_crossfeed_precut() + dsp_tape_precut();
@@ -872,13 +871,13 @@ int dsp_makeup_value(void)
 
 void dsp_makeup_apply(void)
 {
-    /* what the EQ editor's steps left waiting to be heard is older */
+    /* what the EQ editor's steps left waiting to be heard is stale */
     eq_makeups_dsp_drop();
     sound_set_dsp_makeup(dsp_makeup_value());
 }
 
-/* Crossfeed Delay's worst gain at the EQ curve's points, for the level it was
-   worked out for */
+/* Crossfeed Delay's worst gain at the EQ curve's points, for the level it
+   was worked out for. */
 static int16_t crossfeed_delay_gains[EQ_CURVE_POINTS];
 static int crossfeed_delay_gains_level = CROSSFEED_TYPE_NONE;
 
@@ -933,7 +932,7 @@ void dsp_precuts_set(int eq_precut, int delay_precut)
 
 void crossfeed_apply(void)
 {
-    /* the delay first, so that a crossfeed coming on starts with it */
+    /* the delay first, so a crossfeed coming on starts with it */
     dsp_set_crossfeed_delay(crossfeed_delay_level(),
                             crossfeed_delay_precut(NULL,
                                 global_settings.eq_band_settings,
@@ -955,16 +954,16 @@ void tape_apply(void)
     dsp_makeup_apply();
 }
 
-/* each level heard at once as it's chosen, the row changing in place, with
-   Crossfeed Delay's precut and its makeup, made while the music is paused */
+/* Each level is heard at once as chosen, the row changing in place, with
+   Crossfeed Delay's precut and its makeup, made while the music is paused. */
 static void crossfeed_changed(int value)
 {
     (void)value;
     dsp_change_heard_now(crossfeed_apply);
 }
 
-/* the same as it's switched. A .cfg's line calls it too, config.cfg's at
-   boot before the playback is set up: no track to ask for then */
+/* The same as it is switched. A .cfg's line calls it too, config.cfg's at
+   boot before playback is set up: no track to ask for then. */
 static void crossfeed_delay_changed(bool value)
 {
     (void)value;
@@ -974,15 +973,15 @@ static void crossfeed_delay_changed(bool value)
         crossfeed_apply();
 }
 
-/* with its precut's makeup on the volume, made while the music is paused:
-   neither is heard on the other's music */
+/* With its precut's makeup on the volume, made while the music is paused,
+   so neither is heard on the other's music. */
 static void surround_changed(int value)
 {
     (void)value;
     dsp_change_heard_now(surround_apply);
 }
 
-/* the same: each kind heard at once, from the place heard */
+/* The same: each kind heard at once, from the place heard. */
 static void tape_changed(int value)
 {
     (void)value;
@@ -990,9 +989,8 @@ static void tape_changed(int value)
 }
 
 #ifdef HAVE_CAR_SETTING
-/* in the car, heard at once, from the place heard; a .cfg's line calls it
-   too, config.cfg's at boot with the jack's sink, where it changes
-   nothing */
+/* In the car, heard at once, from the place heard; a .cfg's line calls it
+   too, config.cfg's at boot with the jack's sink, where it changes nothing. */
 static void car_effects_changed(bool value)
 {
     (void)value;
@@ -1040,11 +1038,11 @@ struct eq_band_setting eq_defaults[EQ_NUM_BANDS] = {
     { EQ_FILTER_HIGH_SHELF, 16000, 7, 0 },
 };
 
-/* only the hotkey: Select with Play opens Cover Flow at the album playing, as
-   the row of Now Playing's menu does; off without the database, which Cover
-   Flow is of, and without a hotkey, where the first item is a row of that
-   menu, which has Cover Flow already. The other items are off, as a stock
-   iPod has no such rows */
+/* Only the hotkey: Select with Play opens Cover Flow at the playing album, as
+   the row in Now Playing's menu does; off without the database, which Cover
+   Flow needs, and without a hotkey, where the first item is a row of that
+   menu, which already has Cover Flow. The other items are off, as a stock
+   iPod has no such rows. */
 static const int wps_context_menu_default =
 #if defined(HAVE_TAGCACHE) && defined(HAVE_HOTKEY)
     HK_CTX_SET(0, HOTKEY_COVER_FLOW); /* hotkey*/
@@ -1186,7 +1184,7 @@ static void playback_frequency_callback(int sample_rate_hz)
 #endif /* HAVE_PLAY_FREQ */
 
 #ifdef HAVE_ALBUMART
-/* Now Playing and the pane drawn again with it, or without */
+/* Redraws Now Playing and the pane with it or without. */
 static void cover_caution_changed(bool on)
 {
     (void)on;
@@ -1206,7 +1204,7 @@ static void albumart_callback(int mode)
 }
 #endif
 
-/* the music at once, as its value is chosen */
+/* Applies to the music at once, as its value is chosen. */
 static void sound_check_changed(int value)
 {
     (void)value;
@@ -1266,16 +1264,17 @@ static void shuffle_playlist_callback(int mode)
 {
     struct playlist_info *playlist = playlist_get_current();
     /* Sound Check's Albums takes the new shuffle as the next song not yet
-       begun starts (codec_thread.c), not in the middle of this one but for a
-       seek that decodes it again; a queued next song the codec has begun,
-       which the reorder keeps next (playback.c), plays in the old mode */
+       begun starts (codec_thread.c), not in the middle of this one except
+       for a seek that decodes it again; a queued next song the codec has
+       begun, which the reorder keeps next (playback.c), plays in the old
+       mode */
     if (playlist->started
         && (audio_status() & AUDIO_STATUS_PLAY) == AUDIO_STATUS_PLAY)
     {
-        /* a show's episodes and a book's parts stay in order; a list in
-           the mode's order already, as one just started by it, stays as it
-           is. A Smart Mix, shuffled whatever the mode, is shuffled again
-           by any change, Off's too (the owner's decision, 2026-12-06) */
+        /* a show's episodes and a book's parts stay in order; a list already
+           in the mode's order, as one just started by it, stays as it is. A
+           Smart Mix, shuffled whatever the mode, is shuffled again by any
+           change, Off's too */
         const int order = playlist_shuffle_order(mode);
         if ((order != playlist->shuffled || playlist_is_mix())
             && (order == SHUFFLE_OFF || !tagtree_queue_in_order()))
@@ -1452,30 +1451,32 @@ static void start_in_callback(int var)
         open_plugin_browse(ID2P(LANG_START_SCREEN));
 }
 
-/* The volume by the share of the volume bar it fills rather than in dB, Night Mode's
-   as Volume Limit's was before its steps of 1%: Off at the top, then 95% down to 5%
-   in steps of 5, each a whole dB of the bar's curve on the codec's scale. The bar's
-   own steps between these are the curve's (volume_of_step() in misc.c): a value off
-   the curve made a step up quieter. NIGHT_VOLUME_DEFAULT is the 60% one */
+/* The volume by the share of the volume bar it fills rather than in dB, for
+   Night Mode: Off at the top, then 95% down to 5% in steps of 5, each a whole
+   dB of the bar's curve on the codec's scale. The bar's own steps between
+   these are the curve's (volume_of_step() in misc.c): a value off the curve
+   would make a step up quieter. NIGHT_VOLUME_DEFAULT is the 60% one. */
 #ifdef HAVE_WM8975
-/* the WM8975's scale of -74 to 0 dB (iPod Photo/Color), the curve as the target's
-   fixed point has it */
+/* The WM8975's scale of -74 to 0 dB (iPod Photo/Color), the curve as the
+   target's fixed point has it. */
 const int volume_steps[VOLUME_STEPS] = {
     0, -1, -3, -4, -6, -7, -9, -10, -12, -14, -17, -19, -22, -25, -28, -32, -37, -42,
     -49, -59
 };
 #define NIGHT_VOLUME_DEFAULT -12
 #elif defined(HAVE_CS42L55)
-/* the CS42L55's scale of -60 to 0 dB (iPod classic), the curve as the target's
-   fixed point has it: a dB under the exact curve's nearest at 90% and 5% */
+/* The CS42L55's scale of -60 to 0 dB (iPod classic), the curve as the
+   target's fixed point has it: a dB under the exact curve's nearest at 90%
+   and 5%. */
 const int volume_steps[VOLUME_STEPS] = {
     0, -1, -3, -4, -5, -7, -8, -10, -12, -14, -16, -18, -20, -23, -26, -29, -33, -38,
     -43, -51
 };
 #define NIGHT_VOLUME_DEFAULT -12
 #else
-/* the WM8758's scale of -90 to 0 dB (iPod Video), the whole dB nearest the exact
-   curve: the fixed point's but at 10%, -53 against -54, and still rising there */
+/* The WM8758's scale of -90 to 0 dB (iPod Video), the whole dB nearest the
+   exact curve: the fixed point's except at 10%, -53 against -54, and still
+   rising there. */
 const int volume_steps[VOLUME_STEPS] = {
     0, -1, -3, -4, -6, -7, -9, -11, -13, -15, -17, -20, -23, -26, -30, -34, -39, -45,
     -53, -66
@@ -1483,9 +1484,9 @@ const int volume_steps[VOLUME_STEPS] = {
 #define NIGHT_VOLUME_DEFAULT -13
 #endif
 
-/* Volume limiter: "volume limit: -8,73", its volume in dB and its step of the
-   volume bar (volume_limit_step), as several steps near the top share one dB.
-   A firmware before them reads the dB */
+/* Volume limiter: "volume limit: -8,73", its volume in dB and its step of
+   the volume bar (volume_limit_step), as several steps near the top share
+   one dB. An older firmware reads the dB. */
 static void volume_limit_load_from_cfg(void* var, char*value)
 {
     const int volume = atoi(value);
@@ -1497,8 +1498,8 @@ static void volume_limit_load_from_cfg(void* var, char*value)
         global_settings.volume_limit_step = step;
         return;
     }
-    /* a dB alone, as written before, of its own or over the top: the table's
-       step nearest it, whose percentage is the step then */
+    /* a dB alone, as older firmware writes, of its own or over the top: the
+       table's step nearest it, whose percentage is then the step */
     *(int*)var = volume_step_nearest(volume);
     global_settings.volume_limit_step = VOLUME_LIMIT_NONE; /* none of its own */
     global_settings.volume_limit_step = volume_limit_step();
@@ -1533,8 +1534,8 @@ static void hp_lo_select_apply(int arg)
 #endif /* __PCTOOL__ */
 
 #if (CONFIG_BATTERY_MEASURE != 0)
-/* the status lines drawn again whole, as the skins choose their viewports by
-   it and those of the other choice would stay */
+/* Redraws the status lines whole, as the skins choose their viewports by it
+   and those of the other choice would stay. */
 static void battery_percentage_changed(bool on)
 {
     (void)on;
@@ -1543,7 +1544,7 @@ static void battery_percentage_changed(bool on)
 }
 #endif
 
-/* the title bars drawn again whole, with the name first */
+/* Redraws the title bars whole, with the name first. */
 static void time_in_title_changed(bool on)
 {
     (void)on;
@@ -1553,10 +1554,10 @@ static void time_in_title_changed(bool on)
 }
 
 #ifdef HAVE_TAGCACHE
-/* Use Sort Fields: the library sorted again for it at once, on Updating
-   Library's screen, or at the next boot or Updating Library. Not for a
-   .cfg's line: its loader's caller sorts once for the whole file, after
-   its language and theme, by both (filetree.c) */
+/* Use Sort Fields: the library is sorted again for it at once, on Updating
+   Library's screen, or at the next boot or Updating Library. Not for a .cfg's
+   line: its loader's caller sorts once for the whole file, after its
+   language and theme, by both (filetree.c). */
 static void sort_fields_changed(bool on)
 {
     (void)on;
@@ -1565,8 +1566,8 @@ static void sort_fields_changed(bool on)
 }
 #endif
 
-/* Classic's Scrollbar row: Off is every theme's (list_scrollbar), a
-   kind of bar keeps the bar on */
+/* Classic's Scrollbar row: Off is every theme's (list_scrollbar); a kind of
+   bar keeps the bar on. */
 static void scrollbar_row_changed(int row)
 {
     global_settings.list_scrollbar = row != SCROLLBAR_LOOK_OFF;
@@ -1575,7 +1576,7 @@ static void scrollbar_row_changed(int row)
 }
 
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
-/* Wheel Sensitivity, at once */
+/* Applies Wheel Sensitivity at once. */
 static void wheel_sensitivity_changed(int sensitivity)
 {
 #ifndef SIMULATOR
@@ -1744,9 +1745,9 @@ const struct settings_list settings[] = {
 #endif
 
     /* playback */
-    /* "on" is Songs, as a config.cfg of before Albums has it. A firmware of
-       before Except Albums doesn't know "except albums" and leaves Shuffle
-       Off */
+    /* "on" is Songs, as a config.cfg from before Albums has it. A firmware
+       from before Except Albums does not know "except albums" and leaves
+       Shuffle Off */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, playlist_shuffle,
                    LANG_SHUFFLE, SHUFFLE_OFF, "shuffle",
                    "off,on,albums,except albums",
@@ -1783,8 +1784,8 @@ const struct settings_list settings[] = {
                    albumart_callback, 3,
                    ID2P(LANG_OFF), ID2P(LANG_PREFER_EMBEDDED),
                    ID2P(LANG_PREFER_IMAGE_FILE)),
-    /* Settings > Appearance: a song whose picture isn't shown says why in
-       the cover's place (cover_caution.h) */
+    /* a song whose picture is not shown says why in the cover's place
+       (cover_caution.h) */
     OFFON_SETTING(0, cover_caution, LANG_MISSING_COVERS_CAUTION, true,
                   "missing covers caution", cover_caution_changed),
 #endif
@@ -1815,12 +1816,11 @@ const struct settings_list settings[] = {
 #endif
     /* Original by default ("stock" in config.cfg), as Apple's firmware: with
        the screen dark a press acts at once and lights it. Wheel & Buttons
-       ("any" in config.cfg, as before): the wheel and the buttons light it,
-       a first press only that (bl_filter_first_keypress, on by default),
-       Play working unseen (BACKLIGHT_FILTER_EXEMPT). Select & Menu: on Now
-       Playing the wheel's volume, Play and the track buttons work with the
-       screen dark and leave it dark. A remote's music key does under each
-       (button.c) */
+       ("any" in config.cfg): the wheel and the buttons light it, a first press
+       only that (bl_filter_first_keypress, on by default), Play working unseen
+       (BACKLIGHT_FILTER_EXEMPT). Select & Menu: on Now Playing the wheel's
+       volume, Play and the track buttons work with the screen dark and leave
+       it dark. A remote's music key works under each (button.c) */
     CHOICE_SETTING(0, wake_screen, LANG_WAKE_SCREEN, WAKE_STOCK,
                    "wake screen", "stock,any,select and menu", NULL, 3,
                    ID2P(LANG_WAKE_STOCK), ID2P(LANG_WAKE_ANY),
@@ -1921,7 +1921,7 @@ const struct settings_list settings[] = {
     OFFON_SETTING(F_THEMESETTING,show_icons, LANG_SHOW_ICONS ,DEFAULT_SHOW_ICONS,"show icons", NULL),
     /* system */
 #ifdef HAVE_IDLE_SLEEP
-    /* the minutes until the sleep, which powers off after hours of it
+    /* the minutes until sleep, which powers off after hours of it
        (powermgmt.c); 2 as on Apple's firmware */
     INT_SETTING(F_TIME_SETTING, poweroff, LANG_POWEROFF_IDLE, 2,
 #else
@@ -1953,8 +1953,8 @@ const struct settings_list settings[] = {
 #endif
                   "max files in playlist", UNIT_INT, 1000,
 #if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)
-                  /* by hand; a library's room goes past it, the setting
-                     its least while memory allows (tagcache_rooms_plan()) */
+                  /* by hand; a library's room goes past it, the setting its
+                     least while memory allows (tagcache_rooms_plan()) */
                   65000,
 #else
                   32000,
@@ -1966,9 +1966,10 @@ const struct settings_list settings[] = {
                 MAX_FILES_IN_DIR_STEP,
                 NULL, NULL, NULL),
 #ifdef HAVE_PERCEPTUAL_VOLUME
-    /* by even shares of the volume bar, as its percentages show it, rather than by a dB
-       a click, which took 24 clicks from 5% to nothing and 4% at the top: a hundred,
-       each a step of the wheel half as far (button_wheel_fine), in two turns */
+    /* by even shares of the volume bar, as its percentages show it, rather
+       than by a dB a click, which takes 24 clicks from 5% to nothing and 4%
+       at the top: a hundred, each a wheel step half as far
+       (button_wheel_fine), in two turns */
     CHOICE_SETTING(0, volume_adjust_mode, LANG_VOLUME_ADJUST_MODE,
                    VOLUME_ADJUST_PERCEPTUAL, "volume adjustment mode",
                    "direct,perceptual", NULL, 2,
@@ -2001,8 +2002,8 @@ const struct settings_list settings[] = {
 #endif
 #ifdef HAVE_IDLE_SLEEP
     /* the hours of sleep on battery before it turns off, 24 at first
-       (powermgmt.c); in Settings > Sleep. A .cfg's "auto", gone, is read as
-       24h (settings.c, cfg_was[]) */
+       (powermgmt.c). An old .cfg's "auto" reads as 24h (settings.c,
+       cfg_was[]) */
     CHOICE_SETTING(0, sleep_poweroff, LANG_SLEEP_POWEROFF,
                    SLEEP_POWEROFF_DEFAULT,
                    "power off after sleep", "2h,6h,12h,24h,2d,never",
@@ -2072,8 +2073,8 @@ const struct settings_list settings[] = {
 #endif
 
 #ifdef HAVE_BACKLIGHT
-    /* on: with the screen dark, the first press only lights it, as
-       otherwise the centre button acted on a screen not yet seen */
+    /* on: with the screen dark, the first press only lights it, as otherwise
+       the centre button would act on a screen not yet seen */
     OFFON_SETTING(0, bl_filter_first_keypress,
                   LANG_BACKLIGHT_FILTER_FIRST_KEYPRESS, true,
                   "backlight filters first keypress", NULL),
@@ -2121,8 +2122,8 @@ const struct settings_list settings[] = {
 #endif
 #ifdef HAVE_LCD_TINT
     /* Settings > Display's, all the time, from its list of Off and 10 to
-       100 %; Night Mode's own below is in effect over it while the mode is
-       on and it isn't Off. A value not in the list reads as Off */
+       100 %; Night Mode's own below takes effect over it while the mode is on
+       and it is not Off. A value not in the list reads as Off */
     TABLE_SETTING(F_BANFROMQS, night_shift, LANG_NIGHT_SHIFT, NIGHT_SHIFT_OFF,
                   "night shift", "off", UNIT_PERCENT, formatter_night_shift,
                   getlang_night_shift, night_shift_changed, 11,
@@ -2142,7 +2143,7 @@ const struct settings_list settings[] = {
                 night_brightness_changed),
 #endif
 #ifdef HAVE_LCD_TINT
-    /* from its list in Night Mode's menu, the row that alone shows it */
+    /* from its list in Night Mode's menu, the only row that shows it */
     TABLE_SETTING(F_BANFROMQS, night_night_shift, LANG_NIGHT_SHIFT, NIGHT_SHIFT_OFF,
                   "night night shift", "off", UNIT_PERCENT, formatter_night_shift,
                   getlang_night_shift, night_night_shift_changed, 11,
@@ -2184,28 +2185,29 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COVER_TEXT), ID2P(LANG_COVER_SCREEN),
                    ID2P(LANG_COVER_FILL)),
     /* the battery's charge keeps its green, or red when low, by default: it
-       says how full it is, and a user took the cover's for a fault */
+       says how full it is, and the cover's colour there can be taken for a
+       fault */
     CHOICE_SETTING(0, status_icons, LANG_STATUS_ICONS, STATUS_ICONS_BATTERY, "status icons",
                    "cover,battery,own", NULL, 3, ID2P(LANG_COVER_COLOURS),
                    ID2P(LANG_STATUS_ICONS_BATTERY), ID2P(LANG_STATUS_ICONS_OWN)),
     OFFON_SETTING(0, angled_cover, LANG_ANGLED_COVER, false, "angled cover", NULL),
     OFFON_SETTING(0, angled_cover_7g, LANG_ANGLED_COVER, true, "angled cover 7g", NULL),
 #endif
-    /* a song's stars and its format on Now Playing: the themes' skins ask
-       for these by name, so every build has them. Stars only once the song
-       is rated, as on a stock iPod */
+    /* a song's stars and its format on Now Playing: the themes' skins ask for
+       these by name, so every build has them. Stars only once the song is
+       rated, as on a stock iPod */
     CHOICE_SETTING(0, np_rating, LANG_NP_RATING, 1, "now playing rating",
                    "always,rated,never", NULL, 3, ID2P(LANG_ALWAYS),
                    ID2P(LANG_NP_RATING_RATED), ID2P(LANG_NEVER)),
-    /* the wheel in Now Playing's rating view: by half stars, or by whole
-       ones as on a stock iPod */
+    /* the wheel in Now Playing's rating view: by half stars, or by whole ones
+       as on a stock iPod */
     OFFON_SETTING(0, half_stars, LANG_HALF_STARS, false, "half stars", NULL),
 #ifdef HAVE_TAGCACHE
-    /* Settings' Music section, after Half-Star Ratings: the lists by the
-       songs' Sort fields, as on a stock iPod, or by the names alone; a change
-       sorts the library again at once, as its row changes in place. In a
-       list of On and Off, as a shortcut opens, only the value chosen with
-       Select, as large lyrics: not a sort at each turn of the wheel */
+    /* the lists by the songs' Sort fields, as on a stock iPod, or by the names
+       alone; a change sorts the library again at once, as its row changes in
+       place. In a list of On and Off, as a shortcut opens, only the value
+       chosen with Select, as for large lyrics: not a sort at each turn of the
+       wheel */
     OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                   use_sort_fields, LANG_USE_SORT_FIELDS, true,
                   "use sort fields", sort_fields_changed),
@@ -2215,10 +2217,10 @@ const struct settings_list settings[] = {
        the bar alone, as on a stock iPod */
     OFFON_SETTING(0, volume_number, LANG_VOLUME_NUMBER, false,
                   "now playing volume number", NULL),
-    /* and synced lyrics in the large view, on at first; its font loaded only
-       with the music stopped, as at boot, or stopped for it (lyrics.h). In a
-       list of On and Off, as a shortcut opens, only the value chosen with
-       Select, the music not stopping at each turn of the wheel */
+    /* and synced lyrics in the large view, on at first; its font is loaded
+       only with the music stopped, as at boot, or stopped for it (lyrics.h).
+       In a list of On and Off, as a shortcut opens, only the value chosen
+       with Select, so the music does not stop at each turn of the wheel */
     OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                   large_lyrics, LANG_LARGE_LYRICS, true, "large lyrics",
                   lyrics_large_changed),
@@ -2226,9 +2228,9 @@ const struct settings_list settings[] = {
        first: read only as Select opens it, or for a new song while it is
        open, into the lyrics' own buffer */
     OFFON_SETTING(0, album_notes, LANG_ALBUM_NOTES, false, "album notes", NULL),
-    /* backlight fading: none on the Video, the light on and off at once as
-       on a stock iPod. No row; settings_apply() puts a config's value back
-       to 0 (reset_hidden_settings()) */
+    /* backlight fading: none on the Video, the light on and off at once as on
+       a stock iPod. No row; settings_apply() resets a config's value to 0
+       (reset_hidden_settings()) */
 #if defined(HAVE_BACKLIGHT_FADING_INT_SETTING)
     TABLE_SETTING_LIST(F_TIME_SETTING | F_ALLOW_ARBITRARY_VALS, backlight_fade_in,
                   LANG_BACKLIGHT_FADE_IN, 0, "backlight fade in", "off",
@@ -2381,8 +2383,8 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0,browse_current,LANG_FOLLOW,false,"follow playlist",NULL),
     OFFON_SETTING(0,playlist_viewer_icons,LANG_SHOW_ICONS,true,
                   "playlist viewer icons",NULL),
-    /* songs by title, as Finder's file names are four random letters, and with
-       no numbers, as the iPod's lists have none */
+    /* songs by title, as Finder's file names are four random letters, and
+       with no numbers, as the iPod's lists have none */
     OFFON_SETTING(0,playlist_viewer_indices,LANG_SHOW_INDICES,false,
                   "playlist viewer indices",NULL),
     CHOICE_SETTING(0, playlist_viewer_track_display, LANG_TRACK_DISPLAY,
@@ -2591,9 +2593,9 @@ const struct settings_list settings[] = {
                  LANG_SET_BOOL_YES, LANG_SET_BOOL_NO, NULL),
 
 #ifdef HAVE_TAGCACHE
-    /* off: for every track it is more than the stock iPod does, which
-       remembers the place only in podcasts and audiobooks, and so does
-       this without it (itunesdb_resumes()) */
+    /* off: for every track it does more than the stock iPod, which remembers
+       the place only in podcasts and audiobooks, as this does without it
+       (itunesdb_resumes()) */
     BOOL_SETTING(0, autoresume_enable, LANG_AUTORESUME, false,
                  "autoresume enable", off_on,
                  LANG_SET_BOOL_YES, LANG_SET_BOOL_NO, NULL),
@@ -2617,11 +2619,11 @@ const struct settings_list settings[] = {
 #endif
 
     /* replay gain */
-    /* Sound Check: Off; On, as on a stock iPod, each song's gain, Finder's or
-       where it has none the file's ReplayGain track gain; Albums, the file's
+    /* Sound Check: Off; On, as on a stock iPod, each song's gain, Finder's or,
+       where it has none, the file's ReplayGain track gain; Albums, the file's
        album gain, an album keeping its own loudness, but the song's while
        songs are shuffled one by one (REPLAYGAIN_SHUFFLE). config.cfg's "on"
-       and "off" are On/Off's as before */
+       and "off", as older versions wrote them, are On and Off */
     TABLE_SETTING(F_SOUNDSETTING, replaygain_settings.type,
                   LANG_REPLAYGAIN_MODE, REPLAYGAIN_OFF, "replaygain type",
                   "off,on,albums", UNIT_INT, formatter_sound_check,
@@ -2639,8 +2641,9 @@ const struct settings_list settings[] = {
 
 #ifdef HAVE_CROSSFADE
     /* crossfade */
-    /* Off or On, which fades from one song into the next as one ends; the other
-       ways also fade songs skipped to, which only cut what was asked for short */
+    /* Off, or On, which fades from one song into the next as one ends; the
+       other ways also fade songs skipped to, which only cuts what was asked
+       for short */
     CHOICE_SETTING(F_SOUNDSETTING, crossfade, LANG_CROSSFADE_ENABLE, 0,
                    "crossfade", "off,auto track change",
                    audio_set_crossfade, 2, ID2P(LANG_OFF), ID2P(LANG_ON)),
@@ -2671,8 +2674,8 @@ const struct settings_list settings[] = {
 #endif
 
     /* crossfeed, by levels (enum crossfeed_type); Light is the old "meier",
-       which a config.cfg keeps. Rockbox's "custom", whose delay coloured
-       what's in the middle, is gone with its four settings. */
+       which a config.cfg keeps. Rockbox's "custom", whose delay coloured the
+       centre, and its four settings do not exist here */
     CHOICE_SETTING(F_SOUNDSETTING, crossfeed, LANG_CROSSFEED, 0,"crossfeed",
                    "off,meier,medium,strong", crossfeed_changed, 4,
                    ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
@@ -2753,17 +2756,18 @@ const struct settings_list settings[] = {
     OFFON_SETTING(F_SOUNDSETTING, dithering_enabled, LANG_DITHERING, true,
                   "dithering enabled", dsp_dither_enable),
     /* Surround, by levels (enum surround_level): the side-only Haas effect.
-       Rockbox's surround, a multi-tap delay of everything, is gone with its
-       six settings, which an old config.cfg's lines no longer set */
+       Rockbox's surround, a multi-tap delay of everything, and its six
+       settings do not exist here: an old config.cfg's lines for them set
+       nothing */
     CHOICE_SETTING(F_SOUNDSETTING, surround_level, LANG_SOUND_SURROUND, 0,
                    "surround", "off,light,medium,strong", surround_changed, 4,
                    ID2P(LANG_OFF), ID2P(LANG_EFFECT_LIGHT),
                    ID2P(LANG_EFFECT_MEDIUM), ID2P(LANG_EFFECT_STRONG)),
     /* Analog Effect, by kinds (enum tape_kind): the sound of a tape or a
-       record played back. Its config.cfg name is "tape", from when the
-       setting was Tape, and its values keep their names. Five values open
-       a list: the wheel moves the choice only, Select applies a new one,
-       once, as for Pitch, since each change stops and seeks the music */
+       record played back. Its config.cfg name stays "tape", as do its values'
+       names. Five values open a list: the wheel moves the choice only, Select
+       applies a new one, once, as for Pitch, since each change stops and
+       seeks the music */
     CHOICE_SETTING(F_SOUNDSETTING|F_TEMPVAR|F_CB_ON_SELECT_ONLY|
                    F_CB_ONLY_IF_CHANGED, tape_kind, LANG_ANALOG_EFFECT, 0,
                    "tape", "off,cassette,reel,worn,vinyl", tape_changed, 5,
@@ -2771,8 +2775,8 @@ const struct settings_list settings[] = {
                    ID2P(LANG_REEL_TAPE), ID2P(LANG_WORN_TAPE),
                    ID2P(LANG_VINYL)),
 #ifdef HAVE_CAR_SETTING
-    /* Effects in Car, last in Settings > Connections: whether a car's USB
-       audio gets the EQ and the effects (car_effects_follow()) */
+    /* Effects in Car: whether a car's USB audio gets the EQ and the effects
+       (car_effects_follow()) */
     OFFON_SETTING(F_SOUNDSETTING, car_effects, LANG_EFFECTS_IN_CAR, false,
                   "effects in car", car_effects_changed),
 #endif
@@ -2791,8 +2795,8 @@ const struct settings_list settings[] = {
                        "pbe precut", UNIT_DB, -45, 0,
                        1, db_format, NULL, dsp_pbe_precut),
 #ifdef HAVE_PITCHCONTROL
-    /* timestretch; on for the audiobook speed, it costs nothing while
-       music plays at the normal speed. Its buffers are taken at boot. */
+    /* timestretch; on for the audiobook speed, as it costs nothing while
+       music plays at normal speed. Its buffers are taken at boot. */
     OFFON_SETTING(F_SOUNDSETTING, timestretch_enabled, LANG_TIMESTRETCH, true,
                   "timestretch enabled", dsp_timestretch_enable),
 #endif
@@ -2888,11 +2892,10 @@ const struct settings_list settings[] = {
 
 #ifdef HAVE_BACKLIGHT
 #ifdef HAS_BUTTON_HOLD
-    /* Settings > Backlight > Dark on Hold: Off ("normal"), as on a stock
-       iPod, the light goes by its timer under Hold too; On ("off"), Hold
-       puts it out at once. config.cfg's words are as before; the third,
-       "on" (lit all the time under Hold), is still read, and
-       settings_apply() makes it Off */
+    /* Dark on Hold: Off ("normal"), as on a stock iPod, the light follows its
+       timer under Hold too; On ("off"), Hold puts it out at once. config.cfg
+       keeps Rockbox's words; the third, "on" (lit all the time under Hold),
+       is still read, and settings_apply() makes it Off */
     CHOICE_SETTING(0, backlight_on_button_hold, LANG_DARK_ON_HOLD, 0,
                    "backlight on button hold", "normal,off,on",
                    backlight_set_on_button_hold, 2,
@@ -2909,7 +2912,7 @@ const struct settings_list settings[] = {
     /* Keep Picture, 30 s by default on the Video and Always on the classic
        (KEEP_PICTURE_DEFAULT). config.cfg's words, one for each of
        keep_picture_times in its order; it holds only changed values, so a
-       Video left at Always, the earlier default, now reads 30 s */
+       Video left at the earlier default, Always, reads 30 s */
     TABLE_SETTING_LIST(F_TIME_SETTING,
                     lcd_sleep_after_backlight_off, LANG_KEEP_PICTURE,
                     KEEP_PICTURE_DEFAULT, "lcd sleep after backlight off",
@@ -3294,16 +3297,16 @@ const struct settings_list settings[] = {
     INT_SETTING(F_TIME_SETTING, resume_rewind, LANG_RESUME_REWIND, 0,
                 "resume rewind", UNIT_SEC, 0, 60, 5,
                 formatter_time_unit_0_is_off, getlang_time_unit_0_is_off, NULL),
-    /* on: the covers go by at their full speed, as the codec takes the
-       CPU from them while it plays */
+    /* on: the covers go by at their full speed, as the codec takes the CPU
+       from them while it plays */
     OFFON_SETTING(0, coverflow_pause, LANG_COVER_FLOW_PAUSE, true,
                   "cover flow pause", NULL),
     /* on: Analog Effect and the EQ's bands rest while Cover Flow is open,
-       which leaves their CPU to the covers (effects_follow_cover_flow()) */
+       leaving their CPU to the covers (effects_follow_cover_flow()) */
     OFFON_SETTING(0, coverflow_effects_rest, LANG_COVER_FLOW_EFFECTS_REST,
                   true, "cover flow effects rest", NULL),
 #ifdef HAVE_TAGCACHE
-    /* Settings > Music Menu, in the order of tagtree_section_lang */
+    /* Music Menu's sections, in the order of tagtree_section_lang */
     OFFON_SETTING(0, music_menu_show[0], LANG_COVER_FLOW, true,
                   "music menu cover flow", tagtree_music_menu_changed),
     OFFON_SETTING(0, music_menu_show[1], LANG_SEARCH, true,
@@ -3324,38 +3327,37 @@ const struct settings_list settings[] = {
                   "music menu composers", tagtree_music_menu_changed),
     OFFON_SETTING(0, music_menu_show[9], LANG_AUDIOBOOKS, true,
                   "music menu audiobooks", tagtree_music_menu_changed),
-    /* on at first, though a stock iPod classic has it off: Artists without
-       the compilations then (root_menu_compilations_changed()) */
+    /* on at first, though a stock iPod classic has it off: Artists then
+       without the compilations (root_menu_compilations_changed()) */
     OFFON_SETTING(0, music_menu_show[MUSIC_SECTION_COMPILATIONS],
                   LANG_COMPILATIONS, true, "music menu compilations",
                   root_menu_compilations_changed),
     /* off at first: a stock iPod has Recently Added only as Finder's
-       playlist; config.cfg holds only changed values, so one left at the old
-       On now reads Off */
+       playlist; config.cfg holds only changed values, so one left at the
+       earlier default, On, reads Off */
     OFFON_SETTING(0, music_menu_recently_added, LANG_RECENTLY_ADDED, false,
                   "music menu recently added", tagtree_music_menu_changed),
     OFFON_SETTING(0, music_menu_smart_mixes, LANG_SMART_MIXES, true,
                   "music menu smart mixes", tagtree_music_menu_changed),
-    /* by name, so the row's order is free; only on Select, as it stops the
+    /* by name, so the rows' order is free; only on Select, as it stops the
        music and loads the theme. Its list turns a copy, as every list is
        drawn in the theme the setting names */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, ui_theme, LANG_THEME,
                    UI_THEME_CLASSIC, "ui theme", UI_THEME_NAMES, ui_theme_changed,
                    UI_THEME_COUNT, UI_THEME_PHRASES),
 #if CONFIG_KEYPAD == IPOD_4G_PAD && !defined(IPOD_MINI)
-    /* Settings > Wheel Sensitivity: Low, a step 6 of the click wheel's 96
-       places, 16 a turn, and the first 4 places of a touch dropped; Medium,
-       4, 24 a turn, and the 4 dropped; High, 4 and none dropped, the wheel
-       as it was (wheel_policy.h's order). The default is Medium on the
-       classic and Low on every other click wheel
+    /* Low, a step of 6 of the click wheel's 96 places, 16 a turn, with the
+       first 4 places of a touch dropped; Medium, 4, 24 a turn, the 4 dropped;
+       High, 4 and none dropped, Rockbox's wheel (wheel_policy.h's order).
+       The default is Medium on the classic and Low on every other click wheel
        (WHEEL_SENSITIVITY_DEFAULT) */
     CHOICE_SETTING(0, wheel_sensitivity, LANG_WHEEL_SENSITIVITY,
                    WHEEL_SENSITIVITY_DEFAULT, "wheel sensitivity", "low,medium,high",
                    wheel_sensitivity_changed, 3, ID2P(LANG_WHEEL_SENSITIVITY_LOW),
                    ID2P(LANG_WHEEL_SENSITIVITY_MEDIUM), ID2P(LANG_WHEEL_SENSITIVITY_HIGH)),
 #endif
-    /* Music > Albums' Sort By, in the menu of a held Select in the list
-       (onplay.c), and nowhere in Settings */
+    /* Albums' Sort By, in the held-Select menu in the list (onplay.c), not in
+       Settings */
     CHOICE_SETTING(0, albums_sort, LANG_SORT_BY, 0, "albums sort",
                    "year,name,artist", NULL, 3, ID2P(LANG_SORT_YEAR),
                    ID2P(LANG_SORT_NAME), ID2P(LANG_SORT_ARTIST)),
@@ -3363,7 +3365,7 @@ const struct settings_list settings[] = {
     CHOICE_SETTING(0, all_songs_sort, LANG_SORT_BY, 0, "all songs sort",
                    "album,name", NULL, 2, ID2P(LANG_SORT_ALBUM),
                    ID2P(LANG_SORT_NAME)),
-    /* and Music > Songs' */
+    /* and Songs' */
     CHOICE_SETTING(0, songs_sort, LANG_SORT_BY, 0, "songs sort",
                    "name,artist,album,year", NULL, 4, ID2P(LANG_SORT_NAME),
                    ID2P(LANG_SORT_ARTIST), ID2P(LANG_SORT_ALBUM),
@@ -3376,24 +3378,23 @@ const struct settings_list settings[] = {
     CHOICE_SETTING(0, artist_albums_sort, LANG_SORT_BY, 0, "artist albums sort",
                    "year,name", NULL, 2, ID2P(LANG_SORT_YEAR),
                    ID2P(LANG_SORT_NAME)),
-    /* and Music > Podcasts' shows' */
+    /* and Podcasts' shows' */
     CHOICE_SETTING(0, podcasts_sort, LANG_SORT_BY, 0, "podcasts sort",
                    "a-z,newest", NULL, 2, ID2P(LANG_SORT_A_Z),
                    ID2P(LANG_SORT_NEWEST_EPISODE)),
-    /* Settings > Appearance: Albums' rows with each album's year and album
-       artist under its name, and the albums' covers beside them in their
-       lists */
+    /* Albums' rows with each album's year and album artist under its name,
+       and the albums' covers beside them in their lists */
     OFFON_SETTING(0, album_artists, LANG_ARTISTS_IN_ALBUMS, true,
                   "album artists", tagtree_album_rows_changed),
     OFFON_SETTING(0, list_covers, LANG_COVERS_IN_LISTS, true,
                   "list covers", list_covers_changed),
-    /* and with it the covers beside Artists' rows and Playlists', their
-       tables' memory taken or let go as they're switched */
+    /* and with it the covers beside Artists' and Playlists' rows, their
+       tables' memory taken or released as they are switched */
     OFFON_SETTING(0, artist_covers, LANG_ARTIST_COVERS, true,
                   "artist covers", list_covers_changed),
     OFFON_SETTING(0, playlist_covers, LANG_PLAYLIST_COVERS, true,
                   "playlist covers", list_covers_changed),
-    /* the hint of where Sort By is, how many times it showed: no row */
+    /* how many times the hint of where Sort By is showed: no row */
     INT_SETTING(0, sort_by_hints, -1, 0, "sort by hints", UNIT_INT, 0,
                 SORT_BY_HINTS, 1, NULL, NULL, NULL),
     /* and of New Playlist and Sort By in Playlists */
@@ -3401,8 +3402,8 @@ const struct settings_list settings[] = {
                 0, NEW_PLAYLIST_HINTS, 1, NULL, NULL, NULL),
     OFFON_SETTING(0, list_scrollbar, LANG_LIST_SCROLLBAR, true,
                   "list scrollbar", NULL),
-    /* Classic's Scrollbar: the kind of its bar, which has no row of its
-       own; and that row, of it and list_scrollbar, which isn't saved
+    /* Classic's Scrollbar: the kind of its bar, which has no row of its own;
+       and that row, of it and list_scrollbar, which is not saved
        (display_menu.c scrollbar_row_item) */
     CHOICE_SETTING(0, scrollbar_look, LANG_LIST_SCROLLBAR, SCROLLBAR_LOOK_7G,
                    "scrollbar look", "7g,5g", NULL, 2,
@@ -3412,18 +3413,17 @@ const struct settings_list settings[] = {
                    ID2P(LANG_SCROLLBAR_7G), ID2P(LANG_SCROLLBAR_5G),
                    ID2P(LANG_OFF)),
 #if (CONFIG_BATTERY_MEASURE != 0)
-    /* Settings > Battery, its first row: the battery's level
-       beside its glyph in every status line, as iOS's Battery Percentage;
-       off, as on a stock iPod. The skins read it (%St) */
+    /* the battery's level beside its glyph in every status line, as iOS's
+       Battery Percentage; off, as on a stock iPod. The skins read it (%St) */
     OFFON_SETTING(0, battery_percentage, LANG_BATTERY_PERCENTAGE, false,
                   "battery percentage", battery_percentage_changed),
 #endif
-    /* Settings > Appearance, after Dark Theme: the time in the title
-       bar, as a stock iPod's Time in Title (title_time.c); Off, as stock */
+    /* the time in the title bar, as a stock iPod's Time in Title
+       (title_time.c); Off, as stock */
     OFFON_SETTING(0, time_in_title, LANG_TIME_IN_TITLE, false,
                   "time in title", time_in_title_changed),
-    /* Settings > Appearance, after Time in Title: the E badge after
-       an explicit song's name, as Music marks one; On at first */
+    /* the E badge after an explicit song's name, as Music marks one; On at
+       first */
     OFFON_SETTING(0, explicit_badge, LANG_EXPLICIT_BADGE, true,
                   "explicit badge", NULL),
     OFFON_SETTING(0, jump_by_letter, LANG_JUMP_BY_LETTER, true,
@@ -3431,16 +3431,15 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, moving_cover, LANG_MOVING_COVER, false,
                   "moving cover", menu_cover_changed),
 #ifdef UI_MAIN_MENU_PANE
-    /* Settings > Appearance > Theme: the iPod photo's main menu with its
-       pane beside it, or the screen's width */
+    /* the iPod photo's main menu with its pane beside it, or the screen's
+       width */
     OFFON_SETTING(0, menu_pane, LANG_COVER_BESIDE_MENU, true,
                   "cover beside menu", menu_cover_pane_changed),
 #endif
-    /* Settings > Music Menu, after the sections: Artists and a genre's
-       artists by the albums' artists */
+    /* Artists and a genre's artists by the albums' artists */
     OFFON_SETTING(0, artists_by_album_artist, LANG_GROUP_BY_ALBUM_ARTIST, true,
                   "group by album artist", root_menu_artists_grouping_changed),
-    /* Settings > Main Menu: Music's sections are off, as on a stock iPod */
+    /* Main Menu: Music's sections are off, as on a stock iPod */
     OFFON_SETTING(0, main_menu_show[MAIN_MENU_MUSIC], LANG_MUSIC, true,
                   "main menu music", NULL),
     OFFON_SETTING(0, main_menu_show[MAIN_MENU_SECTION + 0], LANG_COVER_FLOW, false,
@@ -3482,7 +3481,7 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, main_menu_smart_mixes, LANG_SMART_MIXES, false,
                   "main menu smart mixes", NULL),
 #endif
-    /* Settings > Now Playing Menu: all of it, as it was */
+    /* Now Playing Menu: all rows on at first */
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_COVER_FLOW], LANG_COVER_FLOW, true,
                   "now playing menu cover flow", NULL),
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_GO_TO_ARTIST], LANG_GO_TO_ARTIST, true,
@@ -3494,8 +3493,9 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_ON_THE_GO], LANG_ADD_TO_ON_THE_GO, true,
                   "now playing menu on-the-go", NULL),
 #ifdef HAVE_PITCHCONTROL
-    /* How fast podcasts and audiobooks play, set with Select. config.cfg keeps the
-       stock iPod's slower, normal, faster; then the speeds' names up to the top. */
+    /* How fast podcasts and audiobooks play, set with Select. config.cfg
+       keeps the stock iPod's slower, normal, faster; then the speeds' names
+       up to the top. */
 #if SPEECH_SPEED_TOP >= 200
 #define SPEEDS_OVER_CFG ",1.5x,1.75x,2x"
 #elif SPEECH_SPEED_TOP >= 175
@@ -3518,15 +3518,14 @@ const struct settings_list settings[] = {
                    ID2P(LANG_SPEED_075), ID2P(LANG_AUDIOBOOK_NORMAL),
                    ID2P(LANG_SPEED_125), ID2P(LANG_SPEED_150),
                    ID2P(LANG_SPEED_175), ID2P(LANG_SPEED_200)),
-    /* Settings > Playback > Pitch: music's speed and pitch together, in per
-       cent, chosen in its list with Select (or in Now Playing's view of it,
-       wps.c) and heard at once */
+    /* Pitch: music's speed and pitch together, in per cent, chosen in its list
+       with Select (or in Now Playing's view of it, wps.c) and heard at once */
     INT_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, music_pitch,
                 LANG_MUSIC_PITCH, 100, "music pitch", UNIT_PERCENT,
                 MUSIC_PITCH_MIN, MUSIC_PITCH_MAX, 1, formatter_music_pitch,
                 getlang_music_pitch, music_pitch_changed),
-    /* Settings > Playback > Pitch in Now Playing: Pitch's view in Now
-       Playing's Select cycle, after the scrubber (wps.c) */
+    /* Pitch in Now Playing: Pitch's view in Now Playing's Select cycle, after
+       the scrubber (wps.c) */
     OFFON_SETTING(0, music_pitch_view, LANG_MUSIC_PITCH_VIEW, false,
                   "pitch in now playing", NULL),
 #endif
@@ -3552,10 +3551,10 @@ const struct settings_list settings[] = {
                    "Performance"),
 #endif
 #ifdef HAVE_USB_ASK
-    /* Settings > Connections > USB: Sync, the default, as a stock iPod;
-       Charge Only; or Ask Every Time, charge-only until the question at a
-       computer's connection is answered (usb_screen.c). Its list has a hint
-       for each value (option_select.c); applied as a value is chosen */
+    /* USB: Sync, the default, as a stock iPod; Charge Only; or Ask Every Time,
+       charge-only until the question at a computer's connection is answered
+       (usb_screen.c). Its list has a hint for each value (option_select.c);
+       applied as a value is chosen */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                    usb_mode, LANG_USB_ROW, USB_MODE_MASS_STORAGE, "usb mode",
                    "mass storage,charge,ask", usb_set_mode, 3,
@@ -3601,11 +3600,10 @@ const struct settings_list settings[] = {
 #if defined(HAVE_GENERAL_PURPOSE_LED)
     OFFON_SETTING(0, use_led_indicators, LANG_USE_LED_INDICATORS, false, "LED indicators", NULL),
 #endif
-    /* Settings > Appearance > Theme > Colour: the tone of a theme that has
-       one, in the order of enum ui_tone_colour; taken on Select, as it draws
-       the screen again. Read by name: Multicolor came first in 1.4.1, the
-       default for a config.cfg that names none, as 1.4.0's default Desert
-       wasn't written */
+    /* Colour: the tone of a theme that has one, in the order of enum
+       ui_tone_colour; taken on Select, as it redraws the screen. Read by name;
+       Multicolor, first since 1.4.1, is the default for a config.cfg that
+       names none, as 1.4.0 did not write its default Desert */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, theme_colour,
                    LANG_THEME_COLOUR, UI_TONE_DEFAULT, "theme colour",
                    "multicolor,red,yellow,green,teal,blue,purple,pink,orange,"
@@ -3618,13 +3616,13 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_DESERT), ID2P(LANG_COLOUR_OLIVE),
                    ID2P(LANG_COLOUR_GLACIER), ID2P(LANG_COLOUR_DEEP_BLUE),
                    ID2P(LANG_COLOUR_BURGUNDY)),
-    /* Settings > Appearance > Theme > Tinted Background: off, the surfaces are
-       neutral greys and the colour is the selection's and the marks' */
+    /* Tinted Background: off, the surfaces are neutral greys and the colour
+       is the selection's and the marks' */
     OFFON_SETTING(0, tinted_background, LANG_TINTED_BACKGROUND, false,
                   "tinted background", tinted_background_changed),
-    /* Settings > Appearance > Theme > Colour in Classic, in the order of enum
-       ui_accent_colour; taken on Select, as it draws the screen again. Read
-       by name; Blue, Classic's own, the default */
+    /* Colour in Classic, in the order of enum ui_accent_colour; taken on
+       Select, as it redraws the screen. Read by name; Blue, Classic's own, is
+       the default */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, classic_colour,
                    LANG_THEME_COLOUR, UI_ACCENT_DEFAULT, "classic colour",
                    "multicolor,blue,purple,pink,hot pink,red,orange,yellow,green,"
@@ -3635,41 +3633,39 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_HOT_PINK), ID2P(LANG_COLOUR_RED),
                    ID2P(LANG_COLOUR_ORANGE), ID2P(LANG_COLOUR_YELLOW),
                    ID2P(LANG_COLOUR_GREEN), ID2P(LANG_COLOUR_GRAPHITE)),
-    /* Settings > Appearance > Theme > Colour in Dieter: its signal colour,
-       in the order of enum ui_signal_colour; taken on Select, as it draws
-       the screen again. Read by name; Orange the default */
+    /* Colour in Dieter: its signal colour, in the order of enum
+       ui_signal_colour; taken on Select, as it redraws the screen. Read by
+       name; Orange is the default */
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, dieter_colour,
                    LANG_THEME_COLOUR, UI_SIGNAL_DEFAULT, "dieter colour",
                    "orange,red,yellow,green", dieter_colour_changed, UI_SIGNAL_COUNT,
                    ID2P(LANG_COLOUR_ORANGE), ID2P(LANG_COLOUR_RED),
                    ID2P(LANG_COLOUR_YELLOW), ID2P(LANG_COLOUR_GREEN)),
 #ifdef HAVE_SCROBBLER
-    /* Settings > Listening History > Last.fm: the plays in /.scrobbler.log,
-       for an uploader to send to Last.fm. On unless switched off, so that
-       the plays are there when the uploader is first used */
+    /* Last.fm: the plays in /.scrobbler.log, for an uploader to send to
+       Last.fm. On unless switched off, so the plays are there when the
+       uploader is first used */
     OFFON_SETTING(0, scrobbler, LANG_LASTFM, true, "last.fm",
                   scrobbler_setting),
 #endif
 #ifdef HAVE_LISTENING_HISTORY
-    /* Settings > Listening History > Listening History: each play logged
-       on the iPod (listening_history.h). The row's own phrase, a short form
-       in the languages whose full name doesn't fit beside On or Off on the
-       iPod photo */
+    /* Listening History: each play logged on the iPod
+       (listening_history.h). The row's own phrase, a short form in the
+       languages whose full name does not fit beside On or Off on the iPod
+       photo */
     OFFON_SETTING(0, listening_history, LANG_LISTENING_HISTORY_SWITCH,
                   HISTORY_DEFAULT, "listening history", history_apply),
-    /* Settings > Music Menu: Music's Listening History row, by the same
-       phrase */
+    /* Music Menu's Listening History row, by the same phrase */
     OFFON_SETTING(0, music_menu_history, LANG_LISTENING_HISTORY_SWITCH, true,
                   "music menu listening history", tagtree_music_menu_changed),
 #endif
 #ifdef HAVE_CAR_SETTING
-    /* Settings > Connections > Car, the row after USB: Standard, over iAP,
-       iPhone Mode, over iAP 2 for cars that take only an iPhone, its memory
-       taken when it is chosen and given back when another value is, or as
-       a car's session that holds it ends, or USB Drive, the iPod a USB
-       drive to a car (usb_iap2.h). Applied only when a value is chosen, not as the
-       cursor passes over it: iPhone Mode takes memory and builds a
-       table. */
+    /* Car: Standard, over iAP; iPhone Mode, over iAP 2 for cars that take
+       only an iPhone, its memory taken when it is chosen and given back when
+       another value is, or as a car's session that holds it ends; or USB
+       Drive, the iPod a USB drive to a car (usb_iap2.h). Applied only when a
+       value is chosen, not as the cursor passes over it: iPhone Mode takes
+       memory and builds a table. */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                    car_mode, LANG_CAR, CAR_MODE_IAP, "car",
                    "iap,iap2,usb drive", car_mode_setting, CAR_MODES,
@@ -3677,17 +3673,15 @@ const struct settings_list settings[] = {
                    ID2P(LANG_CAR_USB_DRIVE)),
 #endif
 #ifdef HAVE_BATTERY_LEVEL_HOLD
-    /* .resume.cfg's: the battery level shown at a power-off or a restart,
-       to show again at the boot (powermgmt.h); -1 at every other save. Not in
+    /* .resume.cfg's: the battery level shown at a power-off or a restart, to
+       show again at boot (powermgmt.h); -1 at every other save. Not in
        system_status, which plugins see */
     {F_RESUMESETTING|F_T_INT, &battery_level_kept, -1, INT(-1),
      "battery shown", UNUSED},
 #endif
 #ifdef HAVE_CPU_OVERCLOCK
-    /* Settings > Overclock, the next-to-last row: Off at first. On only
-       with Select in place, through its warning and its check
-       (overclock_changed()), which leave it Off unless the check passes;
-       never On from a .cfg the user loads (settings_load_config()) */
+    /* Overclock: Off at first; see overclock_changed() and
+       settings_load_config() */
     OFFON_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                   overclock, LANG_OVERCLOCK, false, "overclock",
                   overclock_changed),

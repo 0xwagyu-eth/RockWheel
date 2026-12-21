@@ -193,10 +193,10 @@ MENUITEM_FUNCTION(turn_off_item, MENU_EXITAFTERTHISMENU, ID2P(LANG_TURN_OFF),
    instead. */
 #define COVERS_LINES    10
 #define COVERS_LINE     128
-/* what a song's covers take in all of Finder's sizes, and its part of
+/* What a song's covers take in all of Finder's sizes, and its part of
    ArtworkDB: frames of 20,000, 80,000 and 153,600 bytes on the Video, of
-   6,272, 39,200 and 77,440 on the photo, their sum in thousands counted as
-   KB of 1024 */
+   6,272, 39,200 and 77,440 on the iPod Photo, their sum in thousands counted
+   as KB of 1024. */
 #ifdef IPOD_COLOR
 #define COVERS_KB       123
 #else
@@ -899,8 +899,8 @@ static int show_about(void)
 #ifdef HAVE_LCD_COLOR
     return about_screen() ? 1 : 0;
 #else
-    /* the cards are drawn in colour, pixel by pixel: a greyscale screen,
-       the iPod 4G's, has Rockbox's own Info, as before */
+    /* The cards are drawn in colour, pixel by pixel: a greyscale screen, the
+       iPod 4G's, has Rockbox's own Info. */
     return show_info();
 #endif
 }
@@ -1099,16 +1099,10 @@ MENUITEM_SETTING(overclock_item, &global_settings.overclock,
 MENUITEM_SETTING(night_shift_item, &global_settings.night_shift, NULL);
 #endif
 
-/* About, then sections: the music's, Shuffle and Repeat on its top, then
-   the stock rows Volume Limit, EQ and Sound Check; the screen's; the menus'
-   rows; and the system's: Sleep, Battery, the clicker and the wheel, Connections, the
-   clock, the language, Legal, Rebuild Synced Covers, Reset and Turn Off.
+/* Settings: About, then four sections, the music's, the screen's, the
+   menus' and the system's, each name a bar none selects (MENUITEM_GROUP).
    A stock row's extras open from it or sit in a folder beside it, as
-   Backlight's and Theme's.
-   A section's name is a bar none selects (MENUITEM_GROUP). 1.2's list had
-   grown to four screens with Rockbox's groups, and the iPod classic's order
-   kept the EQ, Sound Check and Volume Limit apart. Rockbox's full settings
-   menus are not shown. */
+   Backlight's and Theme's. Rockbox's full settings menus are not shown. */
 MENUITEM_GROUP(settings_group_music, ID2P(LANG_MUSIC));
 MENUITEM_GROUP(settings_group_display, ID2P(LANG_DISPLAY));
 MENUITEM_GROUP(settings_group_menus, ID2P(LANG_SETTINGS_MENUS));

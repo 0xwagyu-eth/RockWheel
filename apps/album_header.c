@@ -17,27 +17,13 @@
  ****************************************************************************/
 
 /* The header of an album's songs: its cover at the left, and beside it its
- * name, in a line or two (in a line in Classic (5G)), its album artist and
- * "2019 · 16 songs · 58 min", in the fonts of the theme's Now Playing. It
- * takes the list's first rows, three or four, which none can select, and
- * scrolls away with the songs, as iOS's does; the list's title names the album
- * once it's gone (tree.c). A playlist's songs have one too
- * (library_playlists.c): its name and "24 songs · 1 h 32 min" beside a collage
- * of the covers of its first four albums with one, chosen as its index is
- * written, in two or three rows, as the rows' height takes.
- *
- * The cover is only ever one made already: Finder's frame of the first song
- * (ArtworkDB), or for an album copied outside Finder the one Updating Library
- * made (covers_frames.dat), as Now Playing shows them. Read into a buffer of
- * its own here, 60 by 60, nothing is allocated for it, nor while music plays;
- * the album opened again shows it without a read. The album playing has it
- * from the playback's buffer, without the disk. It's found and read on a
- * thread of its own while the screen is used: a disk asleep takes 0.6 s to
- * spin up, which the wheel and Select don't wait for. The screen shows at
- * once with a note in the cover's place, and the cover comes as it's read;
- * from the buffer or a disk that's on, before the screen, the note not seen.
- * A collage is read the same way, each cover into its cell of that buffer,
- * shown once all are there. */
+ * name in a line or two, its album artist and "2019 · 16 songs · 58 min", in
+ * the theme's Now Playing fonts, in the list's first three or four rows,
+ * which cannot be selected and scroll away with the songs. A playlist's has
+ * its name and counts beside a collage of its first four albums' covers. The
+ * cover is only one already made (ArtworkDB, or covers_frames.dat), read into
+ * a static 60 by 60 buffer on a thread of its own, as a sleeping disk takes
+ * 0.6 s to spin up; the screen shows a note until it comes. */
 
 #include "config.h"
 #include <stdio.h>
@@ -69,29 +55,30 @@
 #include "usb_iap2.h"
 
 #define COVER_MAX    60
-/* the cover's side: the theme's, 60 without one of its own */
+/* The cover's side: the theme's, else 60. */
 #define COVER_SIZE   (ui_metric(UI_METRIC_HEADER_COVER_SIZE) > 0 \
                       ? MIN(ui_metric(UI_METRIC_HEADER_COVER_SIZE), COVER_MAX) \
                       : COVER_MAX)
 #define COVER_TOP    ui_metric(UI_METRIC_HEADER_COVER_TOP)
 #define COVER_GAP    ui_metric(UI_METRIC_HEADER_COVER_GAP) /* from the cover to the texts */
-#define TEXT_MARGIN  ui_metric(UI_METRIC_HEADER_TEXT_MARGIN) /* the texts' at the other end, as a setting's value's */
+/* The texts' margin at the other end, as a setting value's. */
+#define TEXT_MARGIN  ui_metric(UI_METRIC_HEADER_TEXT_MARGIN)
 #define NAME_TOP     ui_metric(UI_METRIC_HEADER_NAME_TOP)
 #define NAME_LINES   2
-/* a name's two lines closer than its font's cells, which have room above
-   the capitals; the artist's line just under it, and the year's */
+/* A name's two lines closer than its font's cells, which have room above the
+   capitals; the artist's line just under it, and the year's. */
 #define NAME_LEADING ui_metric(UI_METRIC_HEADER_NAME_LEADING)
 #define ARTIST_GAP   ui_metric(UI_METRIC_HEADER_ARTIST_GAP)
 #define COUNTS_GAP   ui_metric(UI_METRIC_HEADER_COUNTS_GAP)
-#define HEADER_FOOT  ui_metric(UI_METRIC_HEADER_FOOT) /* below the lowest of the cover and the texts */
+/* Below the lower of the cover and the texts. */
+#define HEADER_FOOT  ui_metric(UI_METRIC_HEADER_FOOT)
 #define TEXT_BYTES   192
 
 static struct {
-    int rows;  /* of the list, 0 without a header */
-    int slack; /* the rows' height over what the cover and the texts take */
-    bool playlist; /* a playlist's: its name in a line and its counts, by the
-                      cover's middle, no artist */
-    int lines; /* the name's */
+    int rows;  /* list rows, 0 without a header */
+    int slack; /* the rows' height over what the cover and texts take */
+    bool playlist; /* a playlist's: name and counts by the cover, no artist */
+    int lines; /* the name's lines */
     char name[NAME_LINES][TEXT_BYTES];
     char artist[TEXT_BYTES];
     char counts[TEXT_BYTES];
@@ -101,27 +88,27 @@ static struct {
 
 #ifdef ITUNESDB_HAVE_ART
 /* The cover, of the album these seeks name in the database of this commit,
-   or none there as width 0: the note in its place. Its reader fills the pixels
-   while width is 0, and only the UI draws them; the two threads are on one
-   core, and none of their changes here has a yield in the middle */
+   or none there as width 0: the note in its place. Its reader fills the
+   pixels while width is 0, and only the UI draws them; the two threads are on
+   one core, and none of their changes here yields in the middle. */
 static struct {
     fb_data pixels[COVER_MAX * COVER_MAX];
     volatile int width, height;
-    volatile int reason; /* none: why its picture isn't shown (itunesdb.h) */
+    volatile int reason; /* none: why its picture is not shown (itunesdb.h) */
     bool known;
     int32_t album, albumartist;
     int commit;
     /* the read asked for: of the album of this song, from the playback's
-       buffer if it's playing; numbered, as another album opened, or the
-       covers made again, leave one being read unshown. Of the album of this
-       number in the table of years, its cover's song looked for by the
-       reader (album_header_cover_song()); -1 for the song's own */
+       buffer if it is playing; numbered, as another album opened, or the
+       covers remade, leave one being read unshown. Of the album of this
+       number in the table of years, its cover's song found by the reader
+       (album_header_cover_song()); -1 for the song's own */
     int32_t song;
     int no;
     bool playing;
     /* or a playlist's collage, of the covers of these songs' albums, -1 past
-       them, side pixels a side; read into cells, each a part of the square
-       its pixels, packed one after another in pixels, and ok if its cover
+       them, side pixels a side; read into cells, each a part of the square,
+       their pixels packed one after another in pixels, and ok if its cover
        was read: those the reader found, how many, and their places */
     bool is_collage;
     int32_t collage[ALBUM_HEADER_COLLAGE];
@@ -137,11 +124,11 @@ static struct {
 
 /* The album's copyright, for the rows under its songs: looked for by the
    reader after the cover, in album_copyright.c's files, by the first of its
-   first songs that has one, which an album's songs share; nothing read on
+   first songs that has one, as an album's songs share it; nothing is read on
    the UI's thread. Of the album of these seeks in the database of this
-   commit, known as found or not, which opened again shows it without a
-   read; its text filled by the reader while it's the one wanted, as the
-   cover's pixels are */
+   commit, known as found or not, so reopening shows it without a read; its
+   text filled by the reader while it is the one wanted, as the cover's pixels
+   are. */
 #define COPYRIGHT_SONGS 8
 static struct {
     char text[ALBUM_COPYRIGHT_MAX];
@@ -156,21 +143,21 @@ static struct {
 } copyright;
 
 /* The reader's thread, only while it reads, and its stack, 4 KB: its calls go
-   2.75 KB deep at most on the Video, 2.7 KB on the iPod photo, by their
-   direct calls' frames in the firmware's code, in a collage's lookup that
-   reads a path from the disk: read_collage()'s frame of 416 B, its four
-   covers' places, kept off the album's cover's way (2.3 KB) and the menus'
-   cover's (2.2 KB, in its JPEG decode) */
+   at most 2.75 KB deep on the Video, 2.7 KB on the iPod photo, by their direct
+   calls' frames in the firmware's code, in a collage's lookup that reads a
+   path from the disk: read_collage()'s frame of 416 B, its four covers'
+   places, kept off the album's cover's path (2.3 KB) and the menus' cover's
+   (2.2 KB, in its JPEG decode). */
 static long reader_stack[(DEFAULT_STACK_SIZE + 0xc00) / sizeof(long)];
-/* how long the screen waits for a read that costs no spin-up, from the buffer
-   or a disk that's on: about 20-30 ms, which are then without the note */
+/* How long the screen waits for a read that costs no spin-up, from the buffer
+   or a disk that is on: about 20-30 ms, which are then without the note. */
 #define COVER_WAIT (HZ / 20)
 #endif
 
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-/* The note on the tile in the cover's place, the menus' panel's, in Rockbox'
-   alpha format (4 bits from 0 opaque to 15 transparent, low nibble first,
-   rows run on without padding): made by themes/tools/make_list_glyphs.py */
+/* The note on the tile in the cover's place, the menus' panel's, in Rockbox's
+   alpha format (4 bits from 0 opaque to 15 transparent, low nibble first, rows
+   run on without padding): made by themes/tools/make_list_glyphs.py. */
 #include "gui/neo_glyphs.h"
 #include "gui/modern_glyphs.h"
 #include "gui/dieter_glyphs.h"
@@ -226,15 +213,16 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int width, int height);
 #endif
 
-/* Now Playing's bold fonts, which its skin keeps loaded from boot, found by
-   their files. The list's with a theme without them */
+/* Returns Now Playing's bold fonts, which its skin keeps loaded from boot,
+   found by their files; the list's with a theme without them. */
 static int artist_font(int list_font)
 {
     const int font = font_find(ui_font_file(UI_FONT_HEADER_ARTIST));
     return font < 0 ? list_font : font;
 }
 
-/* the name's: the theme's for it, which its skin keeps loaded, or the list's */
+/* Returns the name's font: the theme's for it, which its skin keeps loaded,
+   or the list's. */
 static int name_font(int list_font)
 {
     const char *const file = ui_font_file(UI_FONT_HEADER_NAME);
@@ -248,9 +236,9 @@ static int counts_font(int list_font)
     return font < 0 ? list_font : font;
 }
 
-/* where the texts go, from the header's top, by their fonts: the name's line
+/* Where the texts go, from the header's top, by their fonts: the name's line
    or two, the album artist's, the year's; and the foot of the lowest of them
-   and the cover */
+   and the cover. */
 struct layout {
     int name[NAME_LINES];
     int artist, counts, foot;
@@ -261,7 +249,7 @@ static void lay_out(int lines, int name_font, int list_font, struct layout *l)
     const int name_h = font_get(name_font)->height;
     if (header.playlist)
     {
-        /* the name and the counts as one, by the cover's middle */
+        /* the name and the counts as one, centred on the cover */
         const int counts_h = font_get(counts_font(list_font))->height;
         const int top = COVER_TOP
                         + (COVER_SIZE - (name_h + COUNTS_GAP + counts_h)) / 2;
@@ -278,8 +266,8 @@ static void lay_out(int lines, int name_font, int list_font, struct layout *l)
                   l->counts + (int)font_get(counts_font(list_font))->height);
 }
 
-/* len bytes of text into buf, or as many as fit in width with "…" after
-   them: its letters whole, and not past buf's end */
+/* Copies len bytes of text into buf, or as many as fit in width with "…"
+   after them: its letters whole, and not past buf's end. */
 static void fit_text(char *buf, size_t size, const char *text, size_t len,
                      int font, int width)
 {
@@ -304,9 +292,9 @@ static void fit_text(char *buf, size_t size, const char *text, size_t len,
     memcpy(buf + n, ellipsis, sizeof(ellipsis));
 }
 
-/* The name in a line, or in two broken between words as a hint's lines are,
-   the second cut short if it's longer still: how many. In a line, cut short,
-   where the theme has it so */
+/* Lays the name out in a line, or in two broken between words as a hint's
+   lines are, the second cut short if longer still; returns how many. In a
+   line, cut short, where the theme has it so. */
 static int wrap_name(const char *name, int font, int width)
 {
     if (ui_metric(UI_METRIC_HEADER_ONE_LINE))
@@ -331,18 +319,18 @@ static int wrap_name(const char *name, int font, int width)
 }
 
 #ifdef ITUNESDB_HAVE_ART
-/* Where the cover of the album of this song is, as Now Playing finds a song's:
-   Finder's of the song, or the one made of its own picture, as of a synced
-   song Finder had no cover of, or else the album's of ours, by its name and
-   album artist as the database has them. The song's path may come from the
-   disk, where it's in neither the database's memory nor the dircache. 1
-   found, 0 none, -1 not known, as with the database busy or the path not
-   read. What it reads into is the reader's, which reads one cover at a
-   time: off its stack, 1.5 KB; held by a lock, as a playlist's index looks
-   for its albums' covers too, on the UI's thread or the database's
-   (library_playlists.c). It may wait: for the lock's other holder, for a
+/* Where the cover of the album of this song is, as Now Playing finds a
+   song's: Finder's of the song, or the one made of its own picture, as for a
+   synced song Finder had no cover for, or else the album's of ours, by its
+   name and album artist as the database has them. The song's path may come
+   from the disk, where it is in neither the database in RAM nor the dircache.
+   1 found, 0 none, -1 not known, as with the database busy or the path not
+   read. What it reads into is the reader's, which reads one cover at a time:
+   off its stack, 1.5 KB; held by a lock, as a playlist's index looks for its
+   albums' covers too, on the UI's thread or the database's
+   (library_playlists.c). It may wait for the lock's other holder, for a
    commit that holds the database (tagcache_search()), and for such a path's
-   read */
+   read. */
 static struct {
     struct tagcache_search tcs;
     char path[MAX_PATH], name[MAX_PATH], artist[MAX_PATH];
@@ -350,8 +338,8 @@ static struct {
     bool lock_ready;
 } finding;
 
-/* made at its first use, with no yield between the test and the making; a
-   thread that holds it may take it again */
+/* Made at first use, with no yield between the test and the making; a thread
+   that holds it may take it again. */
 static void finding_lock(void)
 {
     if (!finding.lock_ready)
@@ -362,8 +350,8 @@ static void finding_lock(void)
     mutex_lock(&finding.lock);
 }
 
-/* bumped as the covers or the table of their songs change, for what's kept
-   of them (album_header_album_art()) */
+/* Bumped as the covers or the table of their songs change, for what is kept
+   of them (album_header_album_art()). */
 static volatile unsigned covers_changed;
 
 int album_header_find_art(int32_t song, struct itunesdb_art *art)
@@ -399,9 +387,9 @@ int album_header_song_cover(int32_t song)
 }
 
 /* An album's songs looked through for its cover at Updating Library
-   (album_header_cover_songs()): so many at most, the first in its own order,
-   as its list has them, by disc and track, then as the database has them;
-   of music, as Music lists them */
+   (album_header_cover_songs()): at most so many, the first in its own order,
+   as its list has them, by disc and track, then as the database has them; of
+   music, as Music lists them. */
 #define COVER_SONGS 8
 struct cover_songs {
     int count;
@@ -430,8 +418,8 @@ static void cover_song_add(struct cover_songs *c, uint32_t key, int32_t song)
     c->song[k] = song;
 }
 
-/* the order of a song in its album, by disc and then track: those without
-   either first, as the list has them */
+/* Returns a song's order in its album, by disc and then track: those without
+   either first, as the list has them. */
 static uint32_t cover_song_key(const int32_t *tag_seek)
 {
     const uint32_t disc = MIN((uint32_t)MAX(tag_seek[tag_discnumber], 0), 255);
@@ -440,17 +428,17 @@ static uint32_t cover_song_key(const int32_t *tag_seek)
     return disc << 24 | track;
 }
 
-/* Many albums' songs looked through in one pass: each album's in its place
-   in list, by the order of their numbers */
+/* Many albums' songs looked through in one pass: each album's in its place in
+   list, by the order of their numbers. */
 struct cover_songs_of {
     const int *nos;
     int n;
     struct cover_songs *list;
 };
 
-/* the album of the table of years whose cover a song's is to be, as
-   album_header_cover_song() has it: of a name's merged compilations, their
-   first */
+/* Returns the album of the table of years whose cover a song's is to be, as
+   album_header_cover_song() has it: for a name's merged compilations, their
+   first. */
 static int cover_album_of(const int32_t *tag_seek)
 {
     const int no = album_years_number(tag_seek[tag_album],
@@ -459,7 +447,7 @@ static int cover_album_of(const int32_t *tag_seek)
     return compilations >= 0 ? compilations : no;
 }
 
-/* with the database's memory held still: nothing waits here */
+/* With the database in RAM held still: nothing waits here. */
 static void cover_songs_of(int idx_id, const int32_t *tag_seek, void *data)
 {
     struct cover_songs_of *c = data;
@@ -491,7 +479,7 @@ bool album_header_cover_songs(const int *nos, int n, int32_t *songs,
     const int most = size / sizeof(*list);
     for (int i = 0; i < n; i++)
         songs[i] = album_years_first_track(nos[i]);
-    /* as many albums a pass as there's room for, the other threads let run
+    /* as many albums a pass as there is room for, the other threads let run
        through it and between every 16 albums' lookups */
     for (int from = 0; from < n && most > 0; from += most)
     {
@@ -519,15 +507,14 @@ bool album_header_cover_songs(const int *nos, int n, int32_t *songs,
     return true;
 }
 
-/* The albums whose cover's song isn't their first song's, as Updating
-   Library found them (list_covers_make()): in COVER_TABLE_FILE, for the
-   database and the table of years as they were then; in memory as it's
-   loaded with the rows' covers (list_covers_load()), at Updating Library or
-   with the music stopped, and only read while browsing or playing, never
-   made. Their numbers, sorted, then their songs: 8 bytes an album, none for
-   a library whose albums' first songs have their covers, 24 KB at most for
-   3,000 albums of 23,000 songs. Without it, or of another table, an album's
-   cover is its first song's, as before the rule */
+/* The albums whose cover's song is not their first song, as Updating Library
+   found them (list_covers_make()): in COVER_TABLE_FILE, for the database and
+   the table of years as they were then; in RAM as it is loaded with the rows'
+   covers (list_covers_load()), at Updating Library or with the music stopped,
+   and only read while browsing or playing, never made. Their numbers, sorted,
+   then their songs: 8 bytes an album, none for a library whose albums' first
+   songs have their covers, 24 KB at most for 3,000 albums of 23,000 songs.
+   Without it, or of another table, an album's cover is its first song's. */
 #define COVER_TABLE_FILE    ROCKBOX_DIR "/album_cover_songs.dat"
 #define COVER_TABLE_MAGIC   0x52424353 /* "RBCS" */
 #define COVER_TABLE_VERSION 1
@@ -540,7 +527,7 @@ struct cover_table_header {
 static int cover_table_handle;
 static struct cover_table_header cover_table_head;
 
-/* the header is of the database and the table of years as they are */
+/* True if the header is of the current database and table of years. */
 static bool cover_table_of_now(const struct cover_table_header *h)
 {
     return h->magic == COVER_TABLE_MAGIC && h->version == COVER_TABLE_VERSION
@@ -602,8 +589,8 @@ void album_header_cover_table_load(void)
     close(fd);
 }
 
-/* the album's cover's song from the table, -1 if it's its first song's or
-   the table isn't of the albums as they are */
+/* Returns the album's cover's song from the table; -1 if it is its first
+   song's or the table is not of the current albums. */
 static int32_t cover_table_song(int no)
 {
     if (cover_table_handle <= 0 || !cover_table_of_now(&cover_table_head))
@@ -635,9 +622,9 @@ int32_t album_header_cover_song(int no)
     return song >= 0 ? song : first;
 }
 
-/* the song Now Playing asked for last and its album's cover, or none: not
-   looked up again as it's drawn anew, until the database, the table of
-   years or the covers change */
+/* The song Now Playing asked for last and its album's cover, or none: not
+   looked up again as it is redrawn, until the database, the table of years or
+   the covers change. */
 static struct {
     char path[MAX_PATH];
     bool found;
@@ -678,8 +665,8 @@ bool album_header_album_art(const struct mp3entry *id3, const char *path,
     return found;
 }
 
-/* the song of the database entry is of the album these seeks name: tagcache_idx,
-   0 for none */
+/* True if the database entry's song, tagcache_idx, is of the album these
+   seeks name; tagcache_idx 0 is none. */
 static bool of_album(long tagcache_idx, int32_t album, int32_t albumartist)
 {
     return tagcache_idx > 0
@@ -687,8 +674,8 @@ static bool of_album(long tagcache_idx, int32_t album, int32_t albumartist)
            && tagcache_sort_key(tagcache_idx - 1, tag_albumartist) == albumartist;
 }
 
-/* the song playing is of the album, its cover in the playback's buffer: on the
-   UI's thread, for audio_current_track() */
+/* True if the playing song is of the album, its cover in the playback's
+   buffer: on the UI's thread, for audio_current_track(). */
 static bool album_playing(const struct tagtree_album *album)
 {
     const struct mp3entry *id3 = audio_current_track();
@@ -696,9 +683,9 @@ static bool album_playing(const struct tagtree_album *album)
            && of_album(id3->tagcache_idx, album->album, album->albumartist);
 }
 
-/* A collage's cells for so many covers, in the square of side: 4 a quarter
-   each; 3 the first's middle half at the left and two quarters at the right;
-   2 the middle halves of both; 1 the cover whole */
+/* Lays out a collage's cells for so many covers in the square of side: 4 a
+   quarter each; 3 the first's middle half at the left and two quarters at
+   the right; 2 the middle halves of both; 1 the cover whole. */
 static void collage_cells(int n, int side)
 {
     const int h = side / 2, r = side - h;
@@ -722,10 +709,10 @@ static void collage_cells(int n, int side)
     }
 }
 
-/* The collage of the covers of these songs' albums: those found, each read
-   into its cell, the cells packed in the pixels, as long as it's still the
-   one wanted. Shown once all are read; one that couldn't be, as with a disk's
-   error, a tile, and the collage read again the next time */
+/* Reads the collage of the covers of these songs' albums: those found, each
+   into its cell, the cells packed in the pixels, while it is still the one
+   wanted. Shown once all are read; one that could not be, as with a disk
+   error, is a tile, and the collage is read again the next time. */
 static void NO_INLINE read_collage(unsigned wanted, const int32_t *songs,
                                    int side)
 {
@@ -769,18 +756,18 @@ static void NO_INLINE read_collage(unsigned wanted, const int32_t *songs,
     }
 }
 
-/* a plugin starting (album_header_reader_wait()): a car's cover on its way
-   keeps the thread no more */
+/* A plugin is starting (album_header_reader_wait()): a car's cover on its way
+   no longer keeps the thread. */
 static volatile bool reader_ending;
-/* the thread resting for a car's cover's next piece, woken as anything is
-   asked of it (reader_start()) or it is to end */
+/* The thread rests for a car's cover's next piece, woken as anything is asked
+   of it (reader_start()) or it is to end. */
 static struct semaphore reader_wake;
 static bool reader_wake_ready;
-/* a plugin runs (album_header_reader_hold()): a car's cover starts the
-   thread no more */
+/* A plugin runs (album_header_reader_hold()): a car's cover does not start
+   the thread. */
 static volatile bool car_held;
 #ifdef HAVE_USB_IAP2
-/* none while a plugin runs (car_held): the worker makes a car's cover then */
+/* None while a plugin runs (car_held): the worker makes a car's cover then. */
 #define car_cover_to_read() (iap2_cover_to_read() && !car_held)
 #define car_cover_read()    iap2_cover_read()
 #define car_cover_waits()   (iap2_cover_waits() && !reader_ending \
@@ -791,10 +778,10 @@ static volatile bool car_held;
 #define car_cover_waits()   false
 #endif
 
-/* Where a song's copyright is kept (album_copyright_find()): the hash of
-   its path, which the database gives under the lookup's lock, whether it's
-   Finder's, and the time its file had for the database's entry, from
-   memory; false without them */
+/* Finds where a song's copyright is kept (album_copyright_find()): the hash
+   of its path, which the database gives under the lookup's lock, whether it
+   is Finder's, and the time its file had for the database's entry, from RAM;
+   false without them. */
 static bool copyright_song(int32_t song, uint64_t *hash, bool *finder,
                            long *mtime)
 {
@@ -816,8 +803,8 @@ static bool copyright_song(int32_t song, uint64_t *hash, bool *finder,
     return ok && (*finder || *mtime >= 0);
 }
 
-/* the copyright asked for, by its songs, until one has it: shown if it's
-   still the one wanted */
+/* Reads the copyright asked for, by its songs, until one has it: shown if it
+   is still the one wanted. */
 static void read_copyright(void)
 {
     static char text[ALBUM_COPYRIGHT_MAX];
@@ -843,22 +830,22 @@ static void read_copyright(void)
     copyright.came = true;
 }
 
-/* The reader: each cover asked for, until none is, shown if it's still the
-   one wanted; then its thread ends. One it couldn't look for or read, as
-   with USB coming or a disk's error, is looked for again the next time the
+/* The reader: each cover asked for, until none is, shown if it is still the
+   one wanted; then its thread ends. One it could not look for or read, as
+   with USB coming or a disk error, is looked for again the next time the
    album opens; only an album without one is kept as such. The covers of a
    list's rows too, those a frame lacked and those next to them as the wheel
-   rests, and the map they're read by made again as asked (list_covers.c),
-   after the header's, which its screen waits for.
-   Behind the UI, which has the CPU at each of a read's yields before it, as
-   a wheel's step comes; the header's as the UI, which waits for it. Then an
+   rests, and the map they are read by remade as asked (list_covers.c), after
+   the header's, which its screen waits for.
+   It runs behind the UI, which gets the CPU at each of a read's yields, as a
+   wheel step comes; the header's as the UI, which waits for it. Then an
    iPhone Mode car's cover of the track just begun, a step at a time (its
    file's head, a piece of it, a band of a picture made), back here between
-   them, so that a header asked for meanwhile is read after one step at
-   most (firmware/usbstack/iap2/artwork.c); while a car's song's JPEG is on
-   its way, the thread is kept, resting between its pieces until woken,
-   rather than made again for each; none of a car's while a plugin runs.
-   Last, the menus' cover from its song's own picture (menu_cover.c) */
+   them, so a header asked for meanwhile is read after one step at most
+   (firmware/usbstack/iap2/artwork.c); while a car's song's JPEG is on its
+   way, the thread is kept, resting between its pieces until woken, rather
+   than made again for each; none of a car's while a plugin runs. Last, the
+   menus' cover from its song's own picture (menu_cover.c). */
 static void cover_reader(void)
 {
     while (cover.to_read || copyright.to_read || car_cover_to_read()
@@ -875,9 +862,9 @@ static void cover_reader(void)
             else if (menu_cover_to_read())
                 menu_cover_read();
             else
-                /* a car's cover on its way, its ring full until the car
-                   takes a piece: the thread kept for the next, woken as it
-                   is taken, or a header, a list's or the menus' cover is
+                /* a car's cover on its way, its ring full until the car takes
+                   a piece: the thread is kept for the next, woken as it is
+                   taken, or as a header, a list's or the menus' cover is
                    asked; a second at most, in case */
                 semaphore_wait(&reader_wake, HZ);
             continue;
@@ -913,9 +900,9 @@ static void cover_reader(void)
         if (found > 0)
         {
             /* As large as Finder's in the buffer, as the menus' panel takes
-               it, if it's still this album's: the path looked for above may
-               have waited for the disk, and the music gone on to another.
-               Taken with the track it's of, and scaled, without a yield, as
+               it, if it is still this album's: the path looked for above may
+               have waited for the disk, and the music moved on to another.
+               Taken with the track it is of, and scaled, without a yield, as
                the buffer moves */
             long playing_idx = 0;
             const struct bitmap *buffered =
@@ -977,8 +964,9 @@ bool album_header_reader_start_beside(void)
     return reader_start(false);
 }
 
-/* The album's cover, unless it's the one read last: asked of the reader, its
-   thread started if it isn't on. Waited for only when it costs no spin-up */
+/* Asks the reader for the album's cover, unless it is the one read last,
+   starting its thread if it is not on. Waited for only when it costs no
+   spin-up. */
 static void find_cover(const struct tagtree_album *album)
 {
     const int commit = tagcache_get_commitid();
@@ -1016,8 +1004,8 @@ static void find_cover(const struct tagtree_album *album)
     }
 }
 
-/* The album's copyright, unless it's the one looked for last: asked of the
-   reader, after the cover if that's asked too. Waited for as the cover is */
+/* Asks the reader for the album's copyright, unless it is the one looked for
+   last, after the cover if that is asked too. Waited for as the cover is. */
 static void find_copyright(struct tree_context *c,
                            const struct tagtree_album *album)
 {
@@ -1051,8 +1039,8 @@ static void find_copyright(struct tree_context *c,
     }
 }
 
-/* A playlist's collage, unless it's the one read last: asked of the reader,
-   as an album's cover is; the note for none, with nothing to read */
+/* Asks the reader for a playlist's collage, unless it is the one read last,
+   as for an album's cover; the note for none, with nothing to read. */
 static void find_collage(const int32_t *songs)
 {
     const int commit = tagcache_get_commitid();
@@ -1072,7 +1060,7 @@ static void find_collage(const int32_t *songs)
     cover.width = 0;
     cover.cells = 0;
     cover.reason = 0;
-    /* one being read before isn't shown */
+    /* one being read before is not shown */
     cover.wanted++;
     cover.came = false;
     cover.to_read = songs[0] >= 0;
@@ -1083,7 +1071,7 @@ static void find_collage(const int32_t *songs)
         cover.to_read = cover.known = false;
         return;
     }
-    /* four reads, each from a disk that's on: the note first if they take
+    /* four reads, each from a disk that is on: the note first if they take
        longer than an album's */
     if (storage_disk_is_active())
     {
@@ -1094,8 +1082,8 @@ static void find_collage(const int32_t *songs)
     }
 }
 #else
-/* no reader without the library's covers, as on the iPod 4G: a car is told
-   there is no cover (iap2's artwork.c) */
+/* No reader without the library's covers, as on the iPod 4G: a car is told
+   there is no cover (iap2's artwork.c). */
 bool album_header_reader_start_beside(void)
 {
     return false;
@@ -1147,8 +1135,8 @@ void album_header_cover_table_load(void)
 }
 #endif /* ITUNESDB_HAVE_ART */
 
-/* "16 songs · 58 min", after "2019 · " with a year; the minutes left out if
-   0, as for songs without their lengths */
+/* Writes "16 songs · 58 min", after "2019 · " with a year; the minutes left
+   out if 0, as for songs without their lengths. */
 static void counts_text(char *buf, size_t size, int year, int songs,
                         long minutes)
 {
@@ -1168,20 +1156,22 @@ static void counts_text(char *buf, size_t size, int year, int songs,
     }
 }
 
-/* the minutes of so many ms, 1 for less than half of one, 0 for none */
+/* Returns the minutes of so many ms, 1 for less than half of one, 0 for
+   none. */
 static long ms_minutes(unsigned long ms)
 {
     return ms ? MAX((long)((ms + 30000) / 60000), 1) : 0;
 }
 
-/* the texts' room beside the cover, in the list's whole width */
+/* Returns the texts' room beside the cover, in the list's whole width. */
 static int text_width(const struct gui_synclist *list)
 {
     return list->parent[SCREEN_MAIN]->width - global_settings.list_text_padding
            - COVER_SIZE - COVER_GAP - TEXT_MARGIN;
 }
 
-/* the rows the cover and the texts take in the list, with the slack below */
+/* Counts the rows the cover and the texts take in the list, with the slack
+   below. */
 static void count_rows(const struct gui_synclist *list, int font)
 {
     struct layout l;
@@ -1191,7 +1181,8 @@ static void count_rows(const struct gui_synclist *list, int font)
     header.slack = header.rows * row - (l.foot + HEADER_FOOT);
 }
 
-/* The album's texts, fitted to width, and its rows: false without its name */
+/* Makes the album's texts, fitted to width, and its rows; false without its
+   name. */
 static bool album_texts(struct tree_context *c, const struct tagtree_album *album,
                         const struct gui_synclist *list, int width)
 {
@@ -1206,8 +1197,8 @@ static bool album_texts(struct tree_context *c, const struct tagtree_album *albu
     /* "Various Artists" for a name's merged compilations of several album
        artists, one album, as iTunes has it, its songs of several, and for a
        row of compilations of several (various); an artist's page, of one
-       album artist's songs, names it, as before (the owner's decision,
-       2026-12-02); none for a show whose episodes' authors differ */
+       album artist's songs, names it; none for a show whose episodes'
+       authors differ */
     if (album->various || (album->albumartist < 0
                            && album_years_compilation_shared(album->no)))
         strlcpy(text, str(LANG_VARIOUS_ARTISTS), sizeof(text));
@@ -1223,8 +1214,8 @@ static bool album_texts(struct tree_context *c, const struct tagtree_album *albu
     fit_text(header.artist, TEXT_BYTES, text, strlen(text), artist_font(font), width);
     font_set_text_form(-1);
 
-    /* "2019 · 16 songs · 58 min", or without the year if it has none or
-       the line is wider than its room, as on the iPod photo's screen */
+    /* "2019 · 16 songs · 58 min", or without the year if it has none or the
+       line is wider than its room, as on the iPod photo's screen */
     if (!tagtree_album_counts(c, text, sizeof(text)))
     {
         const long minutes = ms_minutes(album->length);
@@ -1252,8 +1243,8 @@ int album_header_open(struct tree_context *c, struct gui_synclist *list,
         header.rows = 0;
         return 0;
     }
-    /* narrower beside the scrollbar, if the list has one with these rows:
-       the rows only grow, as a name takes two lines */
+    /* narrower beside the scrollbar, if the list has one with these rows: the
+       rows only grow, as a name takes two lines */
     const int narrower = list_scrollbar_room(list, header.rows + rows_after);
     if (narrower && (width - narrower <= 0
                      || !album_texts(c, &album, list, width - narrower)))
@@ -1273,7 +1264,7 @@ int album_header_open(struct tree_context *c, struct gui_synclist *list,
     return header.rows;
 }
 
-/* The playlist's texts, fitted to width, and its rows */
+/* Makes the playlist's texts, fitted to width, and its rows. */
 static void playlist_texts(const struct gui_synclist *list, const char *name,
                            int songs, unsigned long seconds, int width)
 {
@@ -1323,7 +1314,8 @@ int album_header_open_playlist(struct gui_synclist *list, const char *name,
     return header.rows;
 }
 
-/* the cover, or the note on a tile of a group's grey, as a slide without one */
+/* Draws the cover, or the note on a tile of a group's grey, as a slide
+   without one. */
 static void draw_cover(struct screen *display, int x, int y)
 {
     const int radius = ui_metric(UI_METRIC_HEADER_COVER_RADIUS);
@@ -1363,7 +1355,7 @@ static void draw_cover(struct screen *display, int x, int y)
             line_round_corners(display, x, y, COVER_SIZE, COVER_SIZE, radius);
         return;
     }
-    /* one whose picture isn't shown: the "?" in the note's place */
+    /* one whose picture is not shown: the "?" in the note's place */
     if (cover.reason && cover_caution_on())
     {
         cover_caution_tile(display, x, y, COVER_SIZE, COVER_SIZE, true);
@@ -1408,10 +1400,10 @@ void album_header_draw(struct screen *display, int y, void *data)
     const int list_font = vp->font;
     const unsigned fg = display->get_foreground();
     const int pad = global_settings.list_text_padding;
-    /* in the middle of its rows' height, where the theme has it so: its own
-       insets can then be small enough for two rows of two lines, and three
-       rows of one line keep it clear of their ends. A playlist's as an
-       album's, at the top in Classic */
+    /* centred in its rows' height, where the theme has it so: its own insets
+       can then be small enough for two rows of two lines, and three rows of
+       one line keep it clear of their ends. A playlist's as an album's, at
+       the top in Classic */
     if (ui_metric(UI_METRIC_HEADER_CENTRED))
         y += header.slack / 2;
     /* right to left, the cover at the right end and the texts left of it:
@@ -1444,11 +1436,11 @@ void album_header_draw(struct screen *display, int y, void *data)
 }
 
 /* The copyright under an album's songs: in the header's counts font and the
-   second lines' grey, from the rows' text inset, in 3 lines at most broken
-   between words as a hint's are, the last cut short with "…" if there's
-   more. In a row, in its middle, for a line; in as many rows as more take,
-   FOOT_TOP from their top and from their foot at least, lines FOOT_LEADING
-   apart. Wrapped as it's shown, by the UI */
+   second lines' grey, from the rows' text inset, in at most 3 lines broken
+   between words as a hint's are, the last cut short with "…" if there is
+   more. In a row, centred, for a line; in as many rows as more take, FOOT_TOP
+   at least from their top and foot, lines FOOT_LEADING apart. Wrapped as it
+   is shown, by the UI. */
 #define FOOT_LINES   3
 #define FOOT_TOP     6
 #define FOOT_LEADING 2
@@ -1577,8 +1569,8 @@ bool album_header_cover_came(void)
 void album_header_reader_wait(void)
 {
 #ifdef ITUNESDB_HAVE_ART
-    /* the rows' asked for not read: lists' covers wait for the wheel again;
-       a car's cover on its way starts the thread again as it needs */
+    /* the rows' covers asked for and not read: lists' covers wait for the
+       wheel again; a car's cover on its way restarts the thread as needed */
     list_covers_cancel();
     menu_cover_read_cancel();
     reader_ending = true;
@@ -1618,17 +1610,17 @@ bool album_header_reader_held(void)
 void album_header_forget_cover(void)
 {
 #ifdef ITUNESDB_HAVE_ART
-    /* an album's cover found before for Now Playing too: not by the
-       lookup's lock, which a lookup may hold as it waits for the database */
+    /* an album's cover found before for Now Playing too: not by the lookup's
+       lock, which a lookup may hold as it waits for the database */
     covers_changed++;
-    /* one being read too, which is of the covers before */
+    /* one being read too, which is of the earlier covers */
     cover.known = false;
     cover.width = 0;
     cover.cells = 0;
     cover.reason = 0;
     cover.wanted++;
     cover.to_read = false;
-    /* and the copyright, which Finder's import writes anew */
+    /* and the copyright, which Finder's import rewrites */
     copyright.known = false;
     copyright.found = false;
     copyright.wanted++;

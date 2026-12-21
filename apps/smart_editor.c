@@ -45,8 +45,9 @@
 #include "smart_playlists.h"
 #include "smart_editor.h"
 
-/* The conditions as the editor has them, the format's (smart_playlists.c):
-   names, years and the rest, from the line and back into it */
+/* The editor holds the conditions within the format's limits
+   (smart_playlists.c): it reads them from a file's line and makes the line
+   again from them. */
 #define VALUES SMART_OWN_VALUES_MAX
 #define LINE   SMART_OWN_LINE_MAX
 
@@ -70,15 +71,14 @@ static const int order_names[ORDERS] = {
     LANG_SMART_BY_LEAST_RECENTLY_PLAYED,
 };
 
-/* the plays a song has: from and to, PLAYS_ON for none above */
+/* plays_to of an open range, "a-": no upper bound */
 #define PLAYS_ON LONG_MAX
 
-/* years= as the editor has it: Decades' and Years', two rules of one
-   condition, a song met by either (the owner, 2026-12-09). A decade, as
-   "2010-2019", is Decades'; any other value Years', a range as its single
-   years but for the whole decades in it, which are Decades': "1985-2003"
-   is 1985 to 1989, the 1990s and 2000 to 2003, as the editor shows no
-   range (the owner) */
+/* years= holds the values of two rows, Decades and Years, and a song meets
+   the condition through either. A whole decade, as "2010-2019", is Decades';
+   any other value is Years' as its single years, but for the whole decades
+   in it: "1985-2003" is 1985 to 1989, the 1990s and 2000 to 2003, as the
+   editor shows no ranges. */
 #define YEAR_LAST    9999
 #define YEAR_WORDS   (YEAR_LAST / 32 + 1)
 #define DECADE_WORDS (YEAR_LAST / 10 / 32 + 1)
@@ -90,12 +90,12 @@ struct years_set {
 
 struct ed {
     struct names genre, family, artist;
-    /* years= as the file had it, or as a list made it anew; and its years
-       as the editor has them (years_expand()) */
+    /* years= as the file had it or as a list wrote it anew, and set, its years
+       as the rows show them (years_expand()) */
     int years;
     int16_t year_from[VALUES], year_to[VALUES];
     struct years_set set;
-    struct years_set scratch;   /* a list's, as it would make them */
+    struct years_set scratch;   /* the set an open list would write */
     long added;                 /* days, 0 for any */
     uint8_t stars;              /* bit n for n stars, bit 0 for none; 0 any */
     bool plays;
@@ -103,16 +103,17 @@ struct ed {
     long limit;                 /* songs, 0 for none */
     int order;
     bool mix;                   /* Show in Smart Mixes (SMART_OWN_SHOWN) */
-    /* the parts of keys it doesn't edit, as idle= written by hand or a
-       later version's, as the file had them: written back after its own */
+    /* Keys the editor doesn't edit, as idle= written by hand or a later
+       version's, kept as the file had them and written back after its own. */
     char kept[LINE];
-    /* the names' text, in one pool and then, as a list closes, the other */
+    /* The names' text; a closing list moves it to the other pool
+       (names_again()). */
     char pool[2][LINE];
     int pool_now;
     size_t pool_used;
-    char line[LINE];            /* made of them */
-    char was[LINE];             /* as the file had them */
-    /* the bar's: the songs chosen now and their length */
+    char line[LINE];            /* the line made of them */
+    char was[LINE];             /* the line as the file had it */
+    /* The count row's songs and length for the conditions now. */
     bool counted;
     int songs;
     unsigned long seconds;
@@ -121,13 +122,11 @@ struct ed {
 };
 
 static struct ed *ed;
-/* plugin_buffer_gen() as ed was taken: kept out of ed, which the buffer's
-   next user writes over */
+/* plugin_buffer_gen() when ed was taken; kept outside ed, which the
+   buffer's next user overwrites. */
 static unsigned int ed_gen;
-/* the file edited, NULL for a new one: not of the others Smart Mixes has */
+/* The file edited, NULL for a new one; marked_others() leaves it out. */
 static const char *ed_file;
-
-/** the line **/
 
 static const char *pool_add(const char *s, size_t len)
 {
@@ -145,7 +144,7 @@ static bool escaped(unsigned char c)
     return c == ',' || c == ';' || c == '%' || c < 0x20;
 }
 
-/* s into out, its ',', ';', '%' and control bytes as %XX */
+/* Copies s to out with ',', ';', '%' and control bytes as %XX. */
 static bool put_escaped(char **out, const char *end, const char *s)
 {
     for (; *s; s++)
@@ -196,9 +195,9 @@ static bool put_names(char **out, const char *end, const char *key,
     return ok && put_text(out, end, ";");
 }
 
-/* the line of the conditions, the genres, families and artists of g, f
-   and a, each list's values in order, ranges ascending: false if it's
-   longer than the format takes */
+/* Makes the line of the conditions with g, f and a as the genres, families
+   and artists, each list's values in order and ranges ascending. False if
+   it's longer than the format takes. */
 static bool line_make_of(char *line, size_t size, struct names *g,
                          struct names *f, struct names *a)
 {
@@ -211,7 +210,7 @@ static bool line_make_of(char *line, size_t size, struct names *g,
               && put_names(&out, end, "artist=", a);
     if (ok && ed->years)
     {
-        /* by their first year, as the list shows them */
+        /* Sorted by first year, as the list shows them. */
         for (int i = 1; i < ed->years; i++)
         {
             for (int j = i; j > 0 && ed->year_from[j - 1] > ed->year_from[j];
@@ -278,7 +277,7 @@ static bool line_make_of(char *line, size_t size, struct names *g,
     ok = ok && put_text(&out, end, ed->kept);
     if (ok && ed->mix)
         ok = put_text(&out, end, SMART_OWN_SHOWN ";");
-    /* without the last ';' */
+    /* Drops the last ';'. */
     if (ok && out > line)
         out[-1] = '\0';
     return ok;
@@ -297,7 +296,7 @@ static int hex(char c)
     return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
-/* digits alone, into v */
+/* Only digits, at most nine, into v. */
 static bool digits(const char *s, long *v)
 {
     long n = 0;
@@ -312,7 +311,7 @@ static bool digits(const char *s, long *v)
     return k > 0;
 }
 
-/* the keys it edits, Show in Smart Mixes' too */
+/* The keys the editor edits; mix= is Show in Smart Mixes. */
 static bool key_edited(const char *key)
 {
     static const char *const keys[] = {
@@ -327,9 +326,10 @@ static bool key_edited(const char *key)
     return false;
 }
 
-/* The conditions of a line, in place: what the engine takes of it (the
-   file is of this version, smart_own_read()); a value it wouldn't take
-   left out. A key it doesn't edit kept as it is, for the line it makes */
+/* Reads a line's conditions in place, keeping what the engine takes of it
+   (the file is of this version, smart_own_read()) and leaving out values it
+   wouldn't take. Keys it doesn't edit are kept as they are for the line it
+   makes. */
 static void line_read(char *line)
 {
     for (char *part = line, *next; part; part = next)
@@ -343,7 +343,7 @@ static void line_read(char *line)
         *list++ = '\0';
         if (!key_edited(part))
         {
-            /* within the line the file had, as this is of it */
+            /* Fits: the part comes from a line of the same size. */
             const size_t at = strlen(ed->kept);
             snprintf(ed->kept + at, sizeof(ed->kept) - at, "%s=%s;", part,
                      list);
@@ -359,7 +359,7 @@ static void line_read(char *line)
             more = strchr(v, ',');
             if (more)
                 *more++ = '\0';
-            /* its escapes undone */
+            /* Undoes the %XX escapes. */
             char *o = v;
             for (const char *in = v; *in; in++)
             {
@@ -387,7 +387,7 @@ static void line_read(char *line)
                     n->name[n->count++] = s;
                 continue;
             }
-            /* a number, "a-b", or "a-" for as many as there are */
+            /* A number, "a-b", or "a-" with no upper bound. */
             long a = 0, b = 0;
             char *dash = strchr(v, '-');
             if (dash)
@@ -428,9 +428,7 @@ static void line_read(char *line)
     }
 }
 
-/** values as the rows show them **/
-
-/* the years, Decades' and Years' (struct years_set) */
+/* Bit sets of years and decades (struct years_set). */
 static bool bit(const uint32_t *bits, int n)
 {
     return bits[n / 32] & 1u << (n % 32);
@@ -441,7 +439,7 @@ static void bit_set(uint32_t *bits, int n)
     bits[n / 32] |= 1u << (n % 32);
 }
 
-/* the first bit from n on, -1 for none */
+/* Returns the first set bit from n on, or -1. */
 static int bit_next(const uint32_t *bits, int words, int n)
 {
     for (int w = n / 32; w < words; w++, n = w * 32)
@@ -461,7 +459,7 @@ static int bits_count(const uint32_t *bits, int words)
     return n;
 }
 
-/* a value of years= , from and to, into the set */
+/* Adds a years= range to the set, its whole decades as decades. */
 static void years_add(struct years_set *s, int from, int to)
 {
     for (int y = from; y <= to; )
@@ -476,7 +474,7 @@ static void years_add(struct years_set *s, int from, int to)
     }
 }
 
-/* ed's set, of its years= */
+/* Makes ed->set from ed's years= values. */
 static void years_expand(void)
 {
     memset(&ed->set, 0, sizeof(ed->set));
@@ -484,16 +482,15 @@ static void years_expand(void)
         years_add(&ed->set, ed->year_from[i], ed->year_to[i]);
 }
 
-/* whether a year is of the set, by itself or by its decade */
+/* True if the set has the year by itself or by its decade. */
 static bool years_in(const struct years_set *s, int y)
 {
     return bit(s->year, y) || bit(s->decade, y / 10);
 }
 
-/* years= of a set, into from and to: each decade and year a value, as
-   many as the editor takes (VALUES); more only of an older file's ranges,
-   then each run of years one value, as its ranges were: false if even
-   those are more */
+/* Writes a set as years= values into from and to: one per decade and per
+   year when they fit VALUES; otherwise, which only an older file's ranges
+   give, one per run of years. False if even those are more than VALUES. */
 static bool years_write(const struct years_set *s, int16_t *from,
                         int16_t *to, int *count)
 {
@@ -533,7 +530,7 @@ static bool years_write(const struct years_set *s, int16_t *from,
     return true;
 }
 
-/* Decades' row's values, Years', or all of them */
+/* Which years a value shows: all, Decades' or Years'. */
 enum { OF_ALL, OF_DECADES, OF_YEARS };
 
 static int years_count(int of)
@@ -542,7 +539,7 @@ static int years_count(int of)
            + (of != OF_DECADES ? bits_count(ed->set.year, YEAR_WORDS) : 0);
 }
 
-/* a row's of Decades' or Years': a decade, or a year */
+/* A row's text in Decades or Years: a decade, or a single year. */
 static const char *decade_text(int from, int to, char *buf, size_t size)
 {
     if (from == to)
@@ -606,11 +603,11 @@ static const char *family_text(const char *family, char *buf, size_t size)
     return buf;
 }
 
-/* A value of several, joined: as many as fit in VALUE_CHARS characters
-   before "…", so that the row's name keeps its room, the value being always
-   drawn whole (menu_draw_value_line()); cut shorter as it's drawn where the
-   row has less room (ed_draw_row()). Bare, for a playlist's name: without
-   "…", and the first whole however long. */
+/* A value of several joins as many as fit in VALUE_CHARS characters before
+   "…", so that the row's name keeps its room, as menu_draw_value_line()
+   draws a value whole; ed_draw_row() cuts it shorter where the row has less
+   room. A bare value, for a playlist's name, has no "…" and its first item
+   whole however long. */
 #define VALUE_CHARS 20
 
 struct joined {
@@ -619,7 +616,7 @@ struct joined {
     int chars;
     bool cut;
     bool bare;
-    const char *label; /* the count's phrase the last one was in, a label */
+    const char *label; /* label phrase of the last count; the next omits it */
 };
 
 static void join(struct joined *j, const char *s)
@@ -640,7 +637,7 @@ static void join(struct joined *j, const char *s)
         strlcat(j->buf, ", ", j->size);
     if (chars > VALUE_CHARS && !j->bare)
     {
-        /* one alone too long, cut before a character */
+        /* A single value too long: cut at a character boundary. */
         const int bytes = utf8seek((const unsigned char *)s, VALUE_CHARS - 1);
         const size_t at = strlen(j->buf);
         snprintf(j->buf + at, j->size - at, "%.*s…", bytes, s);
@@ -652,7 +649,7 @@ static void join(struct joined *j, const char *s)
     j->chars += sep + chars;
 }
 
-/* whether a count's phrase is a label before it, "Gwiazdki: %d" */
+/* True if a count's phrase is a label before the number, "Gwiazdki: %d". */
 static bool count_label(const char *phrase)
 {
     const char *d = strstr(phrase, "%d");
@@ -661,8 +658,8 @@ static bool count_label(const char *phrase)
                                 && d[-2] == ':'));
 }
 
-/* A count in its phrase: one that is a label before it, "Gwiazdki: %d",
-   once for the counts after it in that phrase, "Gwiazdki: 2, 3" */
+/* Joins a count in its phrase. A label phrase, "Gwiazdki: %d", is written
+   once for the counts after it in that phrase: "Gwiazdki: 2, 3". */
 static void join_count(struct joined *j, const char *phrase, int n)
 {
     const bool label = count_label(phrase);
@@ -700,9 +697,9 @@ static const char *artist_value(char *buf, size_t size, bool bare)
     return buf;
 }
 
-/* Decades' or Years' value, or for a name all the years: with none, Any
-   while the other row has none either, else None, as Any would read as any
-   year (the owner, 2026-12-09) */
+/* Decades' or Years' value, or all the years for a name. With none it is
+   Any while the other row has none either, else None, as Any would read as
+   any year. */
 static const char *years_value(char *buf, size_t size, bool bare, int of)
 {
     if (!years_count(of))
@@ -717,11 +714,9 @@ static const char *years_value(char *buf, size_t size, bool bare, int of)
     struct joined j = { .buf = buf, .size = size, .bare = bare };
     buf[0] = '\0';
     char one[32];
-    /* by their first year, a decade before a year of its own; but all of
-       them, where a decade is a label, "Évtized: 1990", the years first,
-       as a year after the label would read as a decade: "2001, Évtized:
-       1990, 2000". For a name, the years after another as one,
-       "1985-1987, 1990s, 2001", so that what it has room for says more */
+    /* By first year, a decade before its own years. For a name, runs of years
+       join, "1985-1987", and with a label decade phrase, "Évtized: 1990", the
+       years come first, as a year after the label would read as a decade. */
     const bool label = of == OF_ALL && count_label(str(LANG_SMART_DECADE));
     int d = of != OF_YEARS ? bit_next(ed->set.decade, DECADE_WORDS, 0) : -1;
     int y = of != OF_DECADES ? bit_next(ed->set.year, YEAR_WORDS, 0) : -1;
@@ -767,8 +762,6 @@ static const char *rating_value(char *buf, size_t size, bool bare)
     return buf;
 }
 
-/** the count **/
-
 static void recount(void)
 {
     ed->counted = line_make(ed->line, sizeof(ed->line))
@@ -777,27 +770,26 @@ static void recount(void)
                                        &ed->seconds);
 }
 
-/* the plugin buffer taken from under it, as by Updating Library after USB:
-   given up */
+/* True once the plugin buffer was taken from under the editor, as by
+   Updating Library after USB: the editor then gives up. */
 static bool ed_lost(void)
 {
     return plugin_buffer_gen() != ed_gen;
 }
 
-/** the lists of values **/
-
 enum { ROW_ANY, ROW_FAMILY, ROW_BAR, ROW_VALUE };
 
 struct row {
     const char *name;
-    int32_t seek;               /* in the tag's file, Quick Scroll's; or -1 */
+    int32_t seek;               /* tag file offset for Quick Scroll, or -1 */
     int32_t from, to;           /* years, stars, days, plays, a limit, an
                                    order: the row's value */
     uint8_t kind;
     bool on;
 };
 
-/* in the editor's order of rows (E_GENRE...) */
+/* In the editor's order of rows from E_GENRE: pick_show() takes
+   row - E_GENRE. */
 enum {
     PICK_GENRE, PICK_ARTIST, PICK_DECADES, PICK_YEARS, PICK_ADDED,
     PICK_RATING, PICK_PLAYS, PICK_LIMIT, PICK_ORDER,
@@ -807,29 +799,30 @@ static struct {
     int kind;
     struct row *rows;
     int count, max;
-    char *names_end;            /* the pool, from the room's end down */
+    char *names_end;            /* names grow down from the room's end */
     char *names_low;
     int title;
-    bool any;                   /* the Any row chosen: set by every list's,
-                                   read by Decades' and Years' alone, whose
-                                   Any Year clears both (pick_kept()) */
+    /* Any chosen. Only Decades and Years read it: their Any Year also clears
+       the other list (pick_kept()). */
+    bool any;
 } pick;
 
-/* Decades' or Years' list, of years= */
+/* True for Decades' or Years' list, both of years=. */
 static bool pick_years(void)
 {
     return pick.kind == PICK_DECADES || pick.kind == PICK_YEARS;
 }
 
-/* On and Off for several values; else one, with a check mark */
+/* Lists of several values switch On and Off; others choose one, with a
+   check mark. */
 static bool pick_several(void)
 {
     return pick.kind == PICK_GENRE || pick.kind == PICK_ARTIST
            || pick_years() || pick.kind == PICK_RATING;
 }
 
-/* the values of years= the other of Decades' and Years' lists has, kept as
-   this one closes: none once Any Year was chosen in it, every year */
+/* How many years= values of the other of Decades and Years stay as this
+   list closes: none once Any Year was chosen in it. */
 static int pick_kept(void)
 {
     if (!pick_years() || pick.any)
@@ -837,8 +830,8 @@ static int pick_kept(void)
     return years_count(pick.kind == PICK_DECADES ? OF_YEARS : OF_DECADES);
 }
 
-/* the years Decades' or Years' list would give now, into ed's scratch:
-   its values On, and the other list's kept (pick_kept()) */
+/* The years Decades' or Years' list would give now, in ed's scratch: its
+   values On and the other list's kept ones (pick_kept()). */
 static struct years_set *pick_set(void)
 {
     struct years_set *s = &ed->scratch;
@@ -880,7 +873,7 @@ static struct row *row_add(int kind, const char *name, size_t len)
     return r;
 }
 
-/* the room: rows from its start, their names from its end */
+/* Rows grow from the room's start, their names down from its end. */
 static void pick_room(int kind, int title)
 {
     memset(&pick, 0, sizeof(pick));
@@ -894,7 +887,7 @@ static void pick_room(int kind, int title)
     pick.names_end = room + size;
 }
 
-/* rows and names as Music's lists have them (sortkey.h) */
+/* Rows sort as Music's lists do (sortkey.h). */
 static int cmp_rows(const void *a, const void *b)
 {
     const struct row *x = a, *y = b;
@@ -916,8 +909,8 @@ static bool name_chosen(const struct names *n, const char *s)
     return false;
 }
 
-/* names chosen that no row has, as of a genre the library no longer has:
-   rows of their own, to be turned off */
+/* Chosen names no row has, as a genre the library no longer has, get rows
+   of their own, so that they can be turned Off. */
 static void rows_of_chosen(const struct names *n, int kind, int first)
 {
     for (int i = 0; i < n->count; i++)
@@ -935,10 +928,10 @@ static void rows_of_chosen(const struct names *n, int kind, int first)
     }
 }
 
-/* Genre's: Any Genre; the table's families the library has, as "All
-   Rock"; then under a bar the shown genres it has, Indie and indie one, and
-   its genres the table has none of, by their names. Without the table, each
-   genre by its name alone. */
+/* Genre's rows: Any Genre; the table's families the library has, as "All
+   Rock"; then under a bar the shown genres it has, Indie and indie as one,
+   and its genres the table doesn't know, by their names. Without the table,
+   each genre by its name. */
 static void genre_rows(void)
 {
     const struct genre_table *t = NULL;
@@ -947,7 +940,7 @@ static void genre_rows(void)
     size_t values_size = 0;
     const bool table = smart_genre_table(&t, &w, &values, &values_size);
     row_add(ROW_ANY, NULL, 0);
-    /* the shown genres seen, a bit each, at the room's end */
+    /* A bit for each shown genre seen, at the room's end. */
     const size_t bits = table ? (t->shown_count + 7) / 8 : 0;
     pick.names_end -= bits;
     uint8_t *seen = (uint8_t *)pick.names_end;
@@ -992,8 +985,8 @@ static void genre_rows(void)
             row_add(ROW_VALUE, name, strlen(name));
     }
     qsort(pick.rows + 1, pick.count - 1, sizeof(struct row), cmp_rows);
-    /* the families, by their names, and the bar over the genres after
-       them: the genres moved down for them */
+    /* The families by their names and the bar over the genres after them;
+       the genres move down for them. */
     const char *family[GENRE_FAMILIES];
     int count = 0;
     for (int f = 0; table && f < GENRE_FAMILIES; f++)
@@ -1033,8 +1026,8 @@ static void genre_rows(void)
     }
 }
 
-/* Artist's: Any Artist, then every artist as Music lists them, by the tag's
-   file, which Quick Scroll goes by */
+/* Artist's rows: Any Artist, then every artist in the tag file's order,
+   which Music's lists and Quick Scroll use. */
 static void artist_rows(void)
 {
     row_add(ROW_ANY, NULL, 0);
@@ -1062,10 +1055,10 @@ static void artist_rows(void)
                           || name_chosen(&ed->artist, pick.rows[i].name);
 }
 
-/* Decades' and Years': Any Year, which clears both; then by their first
-   year the decades the library has, or its years, and those of the row
-   chosen, of ed's set, that it hasn't: rows for some thousand at most, as
-   an older file's widest ranges give, which the room holds */
+/* Decades' or Years' rows: Any Year, which clears both lists; then by first
+   year the decades or years the library has, and those chosen in ed's set
+   that it hasn't. An older file's widest ranges give some thousand rows at
+   most, which the room holds. */
 static void years_rows(void)
 {
     const bool decades = pick.kind == PICK_DECADES;
@@ -1108,8 +1101,8 @@ static void rating_rows(void)
     }
 }
 
-/* one of several, the row of the value now among them, added if it's none
-   of them, as one written by hand */
+/* Rows of a list of one; a value written by hand that is none of them gets
+   a row of its own. */
 static void one_rows(const long *values, int count, long now)
 {
     bool found = false;
@@ -1133,7 +1126,7 @@ static void one_rows(const long *values, int count, long now)
     }
 }
 
-/* the plays' rows: from and to of each */
+/* Plays' rows: the range of each. */
 static const long plays_from[] = { -1, 0, 0, 0, 1, 5, 10, 25 };
 static const long plays_to[] = { -1, 0, 4, 9, PLAYS_ON, PLAYS_ON, PLAYS_ON,
                                  PLAYS_ON };
@@ -1157,7 +1150,7 @@ static void plays_rows(void)
         struct row *r = row_add(ROW_VALUE, NULL, 0);
         if (r)
         {
-            r->from = -1; /* as it is */
+            r->from = -1; /* a value written by hand, kept (pick_one()) */
             r->on = true;
         }
     }
@@ -1199,8 +1192,8 @@ static const char *row_text(const struct row *r, char *buf, size_t size)
     }
 }
 
-/* Any's On: none of the list on; Any Year's, none of the other list's
-   either */
+/* Any shows On while none of the list is on; Any Year's, while none of the
+   other list's values is kept either. */
 static bool pick_any_on(void)
 {
     for (int i = 0; i < pick.count; i++)
@@ -1252,7 +1245,7 @@ static const char *pick_initial(int item, void *data, char *buf, size_t size)
     return buf;
 }
 
-/* the values of one key on, of a kind: how many */
+/* Counts the rows of a kind that are on. */
 static int pick_on(int kind)
 {
     int n = 0;
@@ -1264,8 +1257,8 @@ static int pick_on(int kind)
     return n;
 }
 
-/* the bytes the values of a kind on now take in the line, as "key=a,b;":
-   0 for none */
+/* The bytes the rows of a kind on take in the line, as "key=a,b;"; 0 for
+   none. */
 static size_t pick_bytes(int kind, const char *key)
 {
     size_t bytes = 0;
@@ -1287,13 +1280,14 @@ static size_t pick_bytes(int kind, const char *key)
     return bytes ? strlen(key) + bytes : 0;
 }
 
-/* Date Added, Plays, Limit and Selected By at their longest together, and
-   Show in Smart Mixes, set or not: kept free for them in the line */
+/* Room kept free in the line for Date Added, Plays, Limit and Selected By
+   at their longest together, and for Show in Smart Mixes. */
 #define LINE_ONE_VALUES 104
 
-/* whether the line of the conditions fits the format's, with the values of
-   the list open as they're on now: the rest made, into ed->line, which the
-   next count makes again, and the list's part measured */
+/* True if the line of the conditions, with the open list's values as they
+   are on now, fits the format's. The rest of the line is made into
+   ed->line, which the next count makes again, and the list's part is
+   measured. */
 static bool pick_fits(void)
 {
     struct names none = { .count = 0 };
@@ -1315,8 +1309,8 @@ static bool pick_fits(void)
             break;
         case PICK_DECADES:
         case PICK_YEARS:
-            /* years= as the list would write it (pick_take()), in the
-               rest, and then as it was */
+            /* The rest has years= as the list would write it (pick_take());
+               then it is restored. */
             memcpy(year_from, ed->year_from, sizeof(year_from));
             memcpy(year_to, ed->year_to, sizeof(year_to));
             if (!years_write(pick_set(), ed->year_from, ed->year_to,
@@ -1343,14 +1337,14 @@ static bool pick_fits(void)
     ed->years = years;
     ed->stars = stars;
     const size_t rest = strlen(ed->line);
-    /* each part with its ';', and the terminator */
+    /* Each part has its ';', and the line its terminator. */
     return made && (rest ? rest + 1 : 0) + part + LINE_ONE_VALUES < LINE;
 }
 
-/* A value of several: a chosen one's On drawn as a set value
-   (set_value_colour() in menu.c), Off grey; Any's On grey too, the
-   condition's default, as the editor's rows have them (ed_draw_row()).
-   A list of one has a check mark instead */
+/* In a list of several, a chosen value's On is drawn as a set value
+   (set_value_colour() in menu.c) and Off grey; Any's On is grey too, as the
+   condition's default, as on the editor's rows (ed_draw_row()). A list of
+   one has a check mark instead. */
 static void pick_draw_row(struct list_putlineinfo_t *info)
 {
     const int item = info->line;
@@ -1373,8 +1367,8 @@ static int pick_action(int action, struct gui_synclist *lists)
     struct row *r = &pick.rows[item];
     if (r->kind == ROW_ANY)
     {
-        /* every value Off; in Decades' or Years', Any Year, the other
-           list's values too, as it says (pick.any) */
+        /* Any turns every value Off; in Decades or Years, Any Year clears the
+           other list's values too (pick.any). */
         for (int i = 0; i < pick.count; i++)
             pick.rows[i].on = false;
         pick.any = true;
@@ -1382,9 +1376,9 @@ static int pick_action(int action, struct gui_synclist *lists)
     }
     if (!r->on)
     {
-        /* as many as the format takes, all the conditions in a line of its
-           size: else Done couldn't write them. Decades' and Years' share
-           years= , the other's values kept counted */
+        /* On only within VALUES and while all the conditions fit a line of the
+           format's size, else Done couldn't write them. Decades and Years share
+           years=, so the other list's values count too. */
         const int n = pick_on(r->kind);
         r->on = true;
         const bool fits = n + pick_kept() < VALUES && pick_fits();
@@ -1397,9 +1391,9 @@ static int pick_action(int action, struct gui_synclist *lists)
     }
     else if (pick_years())
     {
-        /* Off: more years than the editor takes are an older file's
-           ranges', written as runs of years (years_write()), which one
-           more gap could make more than the format takes */
+        /* Off: more years than the editor takes come from an older file's
+           ranges and are written as runs of years (years_write()); one more
+           gap can make more runs than the format takes. */
         r->on = false;
         const bool fits = pick_fits();
         r->on = true;
@@ -1413,8 +1407,8 @@ static int pick_action(int action, struct gui_synclist *lists)
     return ACTION_REDRAW;
 }
 
-/* A list's names on, into the other pool, then that pool the one names
-   are in: those of the lists not opened copied too */
+/* Copies the names on in the list closing into the other pool, with those
+   of the lists not opened, and makes that pool the current one. */
 static void names_again(int kind)
 {
     const int other = !ed->pool_now;
@@ -1457,7 +1451,7 @@ static void names_again(int kind)
     ed->pool_used = used;
 }
 
-/* the choice of a list into the conditions */
+/* Takes the choice of a list of several into the conditions. */
 static void pick_take(void)
 {
     switch (pick.kind)
@@ -1469,9 +1463,9 @@ static void pick_take(void)
         case PICK_DECADES:
         case PICK_YEARS:
         {
-            /* as it was if the years are, the line as the file had it,
-               ranges and all; else written anew (years_write()), which a
-               change the list let through fits */
+            /* Unchanged years keep the line as the file had it, ranges and
+               all; changed ones are written anew (years_write()), which fits,
+               as the list let the change through. */
             const struct years_set *now = pick_set();
             int16_t from[VALUES], to[VALUES];
             int n;
@@ -1496,7 +1490,7 @@ static void pick_take(void)
     }
 }
 
-/* one chosen of a list of one: true if it's another */
+/* Takes the row chosen in a list of one: true if it's another value. */
 static bool pick_one(int item)
 {
     const struct row *r = &pick.rows[item];
@@ -1528,7 +1522,8 @@ static const int row_titles[] = {
     LANG_SMART_LIMIT, LANG_SMART_SELECTED_BY,
 };
 
-/* The list of a condition's values: 1 if done, -1 for USB */
+/* Shows the list of a condition's values: 1 when it closes, 0 if the
+   buffer was lost, -1 for USB. */
 static int pick_show(int kind)
 {
     static const long added[] = { 0, 7, 30, 90, 365 };
@@ -1547,7 +1542,7 @@ static int pick_show(int kind)
         case PICK_LIMIT:  one_rows(limits, ARRAYLEN(limits), ed->limit); break;
         default:          one_rows(orders, ARRAYLEN(orders), ed->order); break;
     }
-    /* on the first value on, as Settings' lists open on theirs */
+    /* Opens on the first value On, as Settings' lists open on theirs. */
     int first = 0;
     for (int i = 0; i < pick.count; i++)
     {
@@ -1575,8 +1570,6 @@ static int pick_show(int kind)
     return 1;
 }
 
-/** the editor **/
-
 enum {
     E_COUNT, E_GENRE, E_ARTIST, E_DECADES, E_YEARS, E_ADDED, E_RATING,
     E_PLAYS, E_LIMIT, E_ORDER, E_MIX, E_DONE,
@@ -1584,7 +1577,7 @@ enum {
 
 static const char *ed_title;
 
-/* Selected By only under a limit */
+/* Selected By shows only with a limit. */
 static int ed_row(int item)
 {
     return !ed->limit && item >= E_ORDER ? item + 1 : item;
@@ -1630,7 +1623,7 @@ static const char *ed_name(int item, void *data, char *buf, size_t size)
         case E_LIMIT:  v = limit_text(ed->limit, value, sizeof(value)); break;
         case E_ORDER:  v = str(order_names[ed->order]); break;
         case E_MIX:
-            /* On and Off in place, as Settings > Music Menu's rows */
+            /* Switches in place, as Settings > Music Menu's rows do. */
             snprintf(buf, size, "%s\t%c%s", str(LANG_SMART_SHOW_IN_MIXES),
                      MENU_SWITCH(ed->mix), str(ed->mix ? LANG_ON : LANG_OFF));
             return buf;
@@ -1647,9 +1640,9 @@ static bool ed_is_group(int item, void *data)
     return item == E_COUNT;
 }
 
-/* value cut short to width in font with "…": one of several at the last
-   ", " after which it fits, or else, as one alone, within its letters; NULL
-   if not even a letter with it does */
+/* Cuts value to width in font with "…": a value of several after the last
+   ", " that fits, a single one within its letters. NULL if not even one
+   letter fits. */
 static const char *value_fit(const char *value, bool several, int font,
                              int width, char *buf, size_t size)
 {
@@ -1678,11 +1671,11 @@ static const char *value_fit(const char *value, bool several, int font,
     return fit ? buf : NULL;
 }
 
-/* whether a row's value is other than its condition's default: Any, Off,
-   Limit's None, Decades' or Years' None and Selected By's Random, which are
-   grey, the others drawn as a set value (set_value_colour() in menu.c; the
-   owner, 2026-12-09). The defaults are the ones the rows' value and text
-   functions show: a default changed there must change here too */
+/* True if a row's value is other than its condition's default: Any, Off,
+   Limit's None, Decades' or Years' None and Selected By's Random are drawn
+   grey, the others as a set value (set_value_colour() in menu.c). The
+   defaults are those the rows' value and text functions show: change both
+   together. */
 static bool ed_changed(int row)
 {
     switch (row)
@@ -1701,12 +1694,12 @@ static bool ed_changed(int row)
     }
 }
 
-/* A row's value, in the accent if it's changed (ed_changed()), cut short
+/* Draws a row's value, in the accent if changed (ed_changed()), cut short
    where the row's name would lose its room beside it, so that the name is
-   always whole: menu_draw_value_line() draws a value whole and cuts the
-   name, as Settings have it, and the photo's rows are too narrow for some
-   languages' longest values, as "Least Recently Played" or VALUE_CHARS of
-   several; each shows whole in its own list */
+   always whole. menu_draw_value_line() draws a value whole and cuts the
+   name, as Settings have it, and the iPod Photo's rows are too narrow for
+   some languages' longest values, as "Least Recently Played" or VALUE_CHARS
+   of several. Each value shows whole in its own list. */
 static void ed_draw_row(struct list_putlineinfo_t *info)
 {
     const int row = ed_row(info->line);
@@ -1728,8 +1721,8 @@ static void ed_draw_row(struct list_putlineinfo_t *info)
                        info->vp->font);
     font_getstringsize((const unsigned char *)tab + 1, &value_w, NULL,
                        value_font);
-    /* the room menu_draw_value_line() leaves a value on a row without a
-       chevron, as the editor's are */
+    /* The room menu_draw_value_line() leaves a value on a row without a
+       chevron, as the editor's rows are. */
     const int room = info->vp->width - ui_metric(UI_METRIC_VALUE_MARGIN)
                      - info->x - info->item_indent - name_w
                      - ui_metric(UI_METRIC_VALUE_GAP);
@@ -1750,8 +1743,9 @@ static void ed_draw_row(struct list_putlineinfo_t *info)
     menu_draw_value_line_as(&fitted, changed);
 }
 
-/* those marked Show in Smart Mixes but the one edited, as the file of
-   them has them, through the pick room, free on the editor's own list */
+/* Counts the files marked Show in Smart Mixes other than the one edited,
+   reading them through the pick room, which is free on the editor's own
+   list. */
 static void count_other(const char *path, const char *line, void *data)
 {
     (void)line;
@@ -1770,14 +1764,14 @@ static int ed_action(int action, struct gui_synclist *lists)
 {
     lists->callback_draw_item = ed_draw_row;
     lists->callback_is_group = ed_is_group;
-    /* nothing read through ed once the buffer was taken from under it, as
-       by Night Mode's switch of the theme over a folder's menu: the list
-       left, for ed_show() to give up */
+    /* Nothing reads ed once the buffer was taken from under it, as by Night
+       Mode's theme switch over a folder's menu; ed_show() gives up after the
+       list. */
     if (action != ACTION_STD_OK || ed_lost()
         || ed_row(gui_synclist_get_sel_pos(lists)) != E_MIX)
         return action;
-    /* switched in place; an On for one more than Smart Mixes has pages for
-       said, and left Off (the owner's decisions, 2026-12-08) */
+    /* Switches in place. On for one more than Smart Mixes has pages for says
+       so and stays Off. */
     if (!ed->mix && marked_others() >= SMART_OWN_SHOWN_MAX)
         splashf(HZ * 2, "%s", str(LANG_SMART_MIXES_FULL));
     else
@@ -1785,8 +1779,8 @@ static int ed_action(int action, struct gui_synclist *lists)
     return ACTION_REDRAW;
 }
 
-/* The editor on the conditions it has, the cursor on row: 1 for Done, 0
-   for Menu, -1 for USB */
+/* Shows the editor on its conditions, the cursor on row: 1 for Done, 0 for
+   Menu or a lost buffer, -1 for USB. */
 static int ed_show(int row)
 {
     int selection = ed->limit || row < E_ORDER ? row : row - 1;
@@ -1816,12 +1810,13 @@ static int ed_show(int row)
         if (ed_lost())
             return 0;
         transition_begin(TRANSITION_BACK);
-        /* Selected By gone with the limit, the cursor on Limit still */
+        /* Without a limit, Selected By goes; the cursor stays on Limit. */
         recount();
     }
 }
 
-/* the editor's room in the plugin buffer: false if there's too little */
+/* Takes the editor's room from the plugin buffer: ed, the count's room and
+   at least 64 KB for a list. False if the buffer is smaller. */
 static bool ed_take(void)
 {
     size_t size;
@@ -1844,9 +1839,9 @@ static bool ed_take(void)
     return true;
 }
 
-/* A name of the conditions, as the letter ring offers it: the genres, the
-   artists and the years, "Indie, Indie Pop · 2010s"; else the stars; else
-   Smart Playlist. No character a file's name can't have. */
+/* Makes a name of the conditions for the letter ring to offer: the genres,
+   artists and years, "Indie, Indie Pop · 2010s"; else the stars; else Smart
+   Playlist. It has no character a file name can't have. */
 static void name_make(char *name, size_t size)
 {
     name[0] = '\0';
@@ -1867,9 +1862,9 @@ static void name_make(char *name, size_t size)
             strlcat(name, " · ", size);
         strlcat(name, parts[i], size);
     }
-    /* what a file name can't hold is a space, never a second one:
-       "Évtized: 2000" names "Évtized 2000"; and no dot nor space first, as
-       of ".38 Special": a name from a dot is hidden, listed nowhere */
+    /* A character a file name can't hold becomes a space, never a second one:
+       "Évtized: 2000" names "Évtized 2000". No dot or space comes first, as of
+       ".38 Special": a name starting with a dot is hidden, listed nowhere. */
     char *w = name;
     for (const char *c = name; *c; c++)
     {
@@ -1881,7 +1876,7 @@ static void name_make(char *name, size_t size)
         *w++ = ch;
     }
     *w = '\0';
-    /* no dot nor space at its end */
+    /* No dot or space at its end either. */
     size_t len = strlen(name);
     while (len > 0 && (name[len - 1] == ' ' || name[len - 1] == '.'))
         name[--len] = '\0';
@@ -1919,8 +1914,8 @@ int smart_editor_new(const char *dir, char *made, size_t size)
             return 0;
         if (named > 0)
             break;
-        /* Menu on the letter ring: back to the conditions as they were,
-           on Done, as Menu goes back anywhere */
+        /* Menu on the letter ring goes back to the conditions as they were, on
+           Done, as Menu goes back anywhere. */
         transition_begin(TRANSITION_BACK);
         row = E_DONE;
     }
@@ -1941,14 +1936,14 @@ int smart_editor_edit(const char *file)
         splashf(HZ, "%s", str(LANG_FAILED));
         return 0;
     }
-    /* through the pick room, free yet */
+    /* Reads the file through the pick room, which is free yet. */
     if (!smart_own_read(file, ed->pick_buf, ed->pick_size))
         return 0;
     strmemccpy(ed->was, ed->pick_buf, sizeof(ed->was));
     strmemccpy(ed->line, ed->was, sizeof(ed->line));
     line_read(ed->line);
     years_expand();
-    /* its name, without .m3u8 */
+    /* The title is its name without .m3u8. */
     static char title[MAX_PATH];
     const char *base = strrchr(file, '/');
     strmemccpy(title, base ? base + 1 : file, sizeof(title));
@@ -1966,7 +1961,7 @@ int smart_editor_edit(const char *file)
         return r;
     }
     transition_begin(TRANSITION_BACK);
-    /* as it was: nothing written, its songs as they are */
+    /* Unchanged: nothing is written and its songs stay as they are. */
     if (!line_make(ed->line, sizeof(ed->line)) || !strcmp(ed->line, ed->was))
         return 0;
     if (!smart_own_write(file, ed->line))
