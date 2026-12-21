@@ -20,38 +20,14 @@
  *
  ****************************************************************************/
 
-/* The playing track's cover for an iAP2 car, as a JPEG, fetched at each
- * change of track (a next, a back, a jump):
- * - the song's own JPEG, as the file has it, when its tags say it is one of
- *   IAP2_COVER_FILE_MAX at most, not behind ID3 unsynchronisation nor in
- *   base 64, and its bytes run from SOI to EOI with a baseline frame (SOF0,
- *   or SOF1 of 8 bits) before the scan: a progressive JPEG is what a car's
- *   decoder may not take, an iPhone sending baseline ones. Its head is read
- *   and checked first, its size known from the tags; then it passes through
- *   a ring of a few pieces in the reserved block, read as the car takes it;
- * - else one made from ArtworkDB: Finder's large frame (240x240 on the
- *   Video, the photo's own), else its 200 px frame; else, for a song with
- *   nothing there, the largest picture the playback buffer holds of it. Made
- *   at the picture's own size, a baseline JPEG, a segment per table, as
- *   libjpeg writes them and a car's decoder is made against (PodBox's car
- *   needed it so); a car scales a cover as it scales a song's own of any
- *   size. The picture is read a band of rows at a time, and the JPEG made in
- *   the reserved block, where it stays while it is sent.
- * The reading and the making are the covers' reader thread's
- * (album_header.c), which may wait for the disk, never the worker's, whose
- * link must go on answering the car: the worker asks, and sends what has
- * come. While a plugin runs the reader is held from a car's cover, as the
- * plugin may want every thread slot: the playback buffer's picture is made
- * into a cover on the worker then, a few bands a tick and no disk, as 2.2.0
- * made every one, and a file's JPEG on its way is cancelled. The reader takes a step at a time (the head and the checks, a piece
- * of the file, a band of the picture) and goes back to its loop between
- * them, which serves an album's header first: a header opened meanwhile
- * gets its cover after one step at most. Nothing is allocated, and nothing
- * of the playback buffer is held.
- *
- * A baseline JPEG, small rather than fast: one 16x16 macroblock at a time,
- * four luminance blocks and one of each chrominance, through a fixed-point
- * DCT, quantisation and the standard Huffman tables. */
+/* The playing track's cover for an iAP2 car as a JPEG, fetched at each
+ * change of track: the song's own baseline JPEG as the file has it
+ * (refused_by_tags(), refused_by_bytes()), through a ring in the reserved
+ * block; else one made at the picture's own size (find_picture()). The
+ * covers' reader thread (album_header.c) reads and makes it a step at a
+ * time, never the worker, whose link must go on answering the car: the
+ * worker asks and sends what has come. Nothing is allocated, and nothing of
+ * the playback buffer is held. */
 
 #include <stdio.h>
 #include <string.h>
@@ -67,8 +43,6 @@
 #include "album_header.h"
 #include "usb_iap2.h"
 #include "iap2.h"
-
-/* ---- tables ------------------------------------------------------------- */
 
 /* zigzag position -> row-major position in a block */
 static const uint8_t zigzag[64] =
@@ -168,7 +142,11 @@ struct huff
 
 /* The making's state, at the head of the reserved block's coder's room: the
  * band of the picture's rows it codes, the tables and the coder, then the
- * JPEG */
+ * JPEG. Small rather than fast: a 16x16 macroblock at a time, four
+ * luminance blocks and one of each chrominance, through a fixed-point DCT,
+ * quantisation and the standard Huffman tables, a segment per table as
+ * libjpeg writes them and a car's decoder is made against (PodBox's car
+ * needed it so). */
 struct enc
 {
     int w, h;
@@ -201,8 +179,6 @@ static void huff_build(struct huff *h, const uint8_t *table)
     }
 }
 
-/* ---- bit writer --------------------------------------------------------- */
-
 static void put_byte(struct enc *e, int c)
 {
     if (e->p < e->end)
@@ -230,8 +206,6 @@ static void put_word(struct enc *e, int w)
     put_byte(e, w >> 8);
     put_byte(e, w & 0xff);
 }
-
-/* ---- DCT and block coder ------------------------------------------------ */
 
 /* blk holds samples less 128, row-major; out the coefficients, row-major,
  * scaled as the standard's DCT. Each pass folds the row in half first:
@@ -342,8 +316,6 @@ static void code_block(struct enc *e, const int16_t *blk, int t, int *dc_prev)
     if (run)
         put_bits(e, ac->code[0x00], ac->len[0x00]);       /* end of block */
 }
-
-/* ---- headers ------------------------------------------------------------ */
 
 static void put_huff_table(struct enc *e, int class_id, const uint8_t *table,
                            int nvals)
@@ -490,8 +462,6 @@ static void code_row(struct enc *e)
     e->y0 += 16;
 }
 
-/* ---- the cover, fetched ------------------------------------------------- */
-
 enum { SRC_NONE, SRC_FILE, SRC_LARGE, SRC_FRAME, SRC_BUFFER };
 static const char *const source_names[] = {
     [SRC_NONE] = "none", [SRC_FILE] = "the file's JPEG",
@@ -633,9 +603,10 @@ static bool peek(const uint8_t *head, size_t have, size_t at, uint8_t *b,
 }
 
 /* Why its bytes aren't sent: SOI first, EOI last, and a baseline frame
- * before the scan, SOF0 or SOF1 of 8 bits, no other frame, within
- * SEGMENTS_MOST segments (a real JPEG has fewer than 20 before its scan,
- * and each past the head is a read of its own). The head the ring has is
+ * (SOF0, or SOF1 of 8 bits) before the scan, no other frame, within
+ * SEGMENTS_MOST segments (a real JPEG has fewer than 20 before its scan, and
+ * each past the head is a read of its own). A car's decoder may not take a
+ * progressive JPEG; an iPhone sends baseline ones. The head the ring has is
  * looked at, the segments past it read from the file. */
 #define SEGMENTS_MOST 64
 static const char *refused_by_bytes(const uint8_t *head, size_t have,
@@ -722,7 +693,10 @@ static void answer(int src, size_t size, int step)
     iap2_port_wake();
 }
 
-/* the picture a cover is made from, if it can be */
+/* The picture a cover is made from: Finder's large frame (240x240 on the
+ * Video, the photo's own), else its 200 px frame, else the largest picture
+ * the playback buffer holds of the song. A car scales it as it scales a
+ * song's own cover of any size. */
 static bool find_picture(const struct mp3entry *id3, int *src)
 {
 #ifdef ITUNESDB_HAVE_ART
@@ -891,7 +865,9 @@ static void encode_band(struct iap2_cover_mem *mem)
     answer(making, e->p - e->start, R_DONE);
 }
 
-/* the reader's: a step of the latest ask */
+/* the reader's: a step of the latest ask, then back to its loop, which
+ * serves an album's header first, so a header opened meanwhile waits one
+ * step at most */
 static void cover_step(void)
 {
     struct iap2_cover_mem *mem = iap2_cover_mem();
@@ -942,15 +918,15 @@ bool iap2_cover_reading(void)
     return cv.reading;
 }
 
-/* ---- the worker's side -------------------------------------------------- */
-
-/* the bands made a tick on the worker, as 2.2.0 made its rows */
+/* the bands made a tick on the worker */
 #define WORKER_BANDS 3
 
-/* Held (a plugin runs), the reader out of its step: the playing track's
- * cover made on the worker from the playback buffer's picture, with no
- * disk. The reader neither runs nor starts meanwhile, so the state is the
- * worker's; a file the reader had open, read-only, is closed here. */
+/* Held while a plugin runs, which may want every thread slot, with the
+ * reader out of its step: the playing track's cover is made on the worker
+ * from the playback buffer's picture, a few bands a tick and no disk (a
+ * file's JPEG on its way is cut: iap2_art_piece()). The reader neither runs
+ * nor starts meanwhile, so the state is the worker's; a file the reader had
+ * open, read-only, is closed here. */
 static bool make_on_worker(const struct mp3entry *id3)
 {
     struct iap2_cover_mem *mem = iap2_cover_mem();

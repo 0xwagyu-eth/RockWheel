@@ -118,9 +118,8 @@
 #define HAVE_IDLE_SLEEP
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, kept in memory until USB, a power-off or the next
-   sleep's start writes it: what a sleep takes, as measured; with
-   HAVE_SLEEP_32KHZ its time at 32 kHz and what woke it there too
-   (powermgmt.c, health_log.c) */
+   sleep's start writes it; with HAVE_SLEEP_32KHZ its time at 32 kHz and what
+   woke it there too (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #ifndef SIMULATOR
 /* The WM8975's DACs and outputs off, and the master clock kept out of its
@@ -211,12 +210,8 @@
    none, in mA: asleep, awake dark (playing), lit, and added at 80 MHz. About
    0.85 of the currents estimated: 19.3 asleep (the iPod Video's at 24 MHz
    with its codec on), 45 dark (CURRENT_NORMAL's 69 less the disk's
-   refills), 85 lit and the boost's 35. With Battery Capacity set to the
-   battery's, a part of the load's sag is left in rather than a level read
-   high; left at the default under a large replacement, the resistance
-   taken from it is 1.5 to 2 times the battery's, and the level reads up to
-   about 5 to 7 % high in use (powermgmt.c, level_current(),
-   level_r_mohm()). PROVISIONAL, as the estimates are */
+   refills), 85 lit and the boost's 35 (powermgmt.c, level_current()).
+   PROVISIONAL, as the estimates are */
 #define LEVEL_COMP_SLEEP_MA 16
 #define LEVEL_COMP_DARK_MA  38
 #define LEVEL_COMP_LIT_MA   72

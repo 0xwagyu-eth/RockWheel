@@ -24,19 +24,12 @@
 
 /* What a host asks of the USB stack, in the accessory log (acclog.h), for a
  * car that takes the iPod and says nothing over iAP: the configuration it
- * sets, its vendor requests, the strings past the iPod's own four and every
- * request the iPod refuses, each with the answer, and a control write
- * refused for its length. A distinct request is noted as it first comes, at
- * most eight of them a connection; its repeats are counted, and noted as a
- * car's connection ends.
- *
- * Configuration 2 set, a vendor request but 0x40, and a control write too
- * long mark the log (acclog_mark()), so that it is written: a car's; and
- * such a connection marks it again for what it notes later, as does one
- * kept for USB Drive's fallback (usb_acclog_keep()). A computer's
- * ordinary connection marks nothing, so its notes go unwritten:
- * configuration 1, 0x40 (Macs and Linux's apple-mfi-fastcharge send it to
- * every iPod), the strings 0 to 3. */
+ * sets, its vendor requests, strings past the iPod's own four and every
+ * refused request, each with the answer. A distinct request is noted as it
+ * first comes, at most eight a connection; repeats are counted and noted at
+ * its end. Configuration 2, a vendor request but 0x40 (Macs and Linux's
+ * apple-mfi-fastcharge send it to every iPod) and a too long control write
+ * mark the log (acclog_mark()); a computer's connection marks nothing. */
 
 #if defined(USB_ENABLE_IAP) && !defined(BOOTLOADER)
 #define HAVE_USB_ACCLOG

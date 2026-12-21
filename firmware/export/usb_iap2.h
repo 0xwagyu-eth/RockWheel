@@ -23,33 +23,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Settings > Connections > Car, after USB (global_settings.car_mode): what
- * a car, a dock or a speaker finds on the iPod's USB port, and only that: a
- * computer, which takes configuration 1, the disk Finder syncs through,
- * sees the same iPod whatever Car is. iAP's configuration 2 is offered in
- * every value, in charge-only too, Finder's check of the iPod's
- * configurations going by it.
- * - Standard, the default: configuration 2 is iAP1's, as before;
- * - iPhone Mode: iAP1's configuration 2, also answering over iAP 2 a car
- *   that takes only an iPhone in an iPhone's place, as below; experimental;
- * - USB Drive: the same descriptors, but nothing of iAP answers. A host
- *   that chooses configuration 2 is a car that plays iPods, and one that
- *   turns down an iPod's IDs, choosing no configuration, a car that reads
- *   drives: either is shown the plain drive, at once or a few seconds
- *   later, until the cable is pulled or Car is changed (usb_fallback.h).
- * iAP2's code is firmware/usbstack/iap2/.
- *
- * Without iPhone Mode, every iAP2 hook below is false or does nothing. With
- * it, and its memory reserved (iap2_apply()):
- * - configuration 2, the iAP one, is named "iPod USB Interface", and the
- *   vendor request 0x53 is answered with four zero bytes, as an iPhone
- *   does; configuration 1, the disk Finder syncs through, is as with it
- *   off, handed over at once;
- * - the iAP2 probe on configuration 2's HID interface is answered, and
- *   every report after it is iAP2's, not libiap's, until the configuration
- *   is left;
- * - a host that has sent 0x53 or the probe is a car until the cable goes,
- *   and is never handed the disk. A computer sends neither. */
+/* Settings > Connections > Car (global_settings.car_mode): what a car, dock
+ * or speaker finds on the USB port. Configuration 1, Finder's disk, is the
+ * same in every value; iAP's configuration 2 is offered in all, charge-only
+ * too, as Finder checks the configurations. Without iPhone Mode every iAP2
+ * hook below is false or does nothing. With it and its memory (iap2_apply()),
+ * configuration 2 is "iPod USB Interface", vendor request 0x53 gets four zero
+ * bytes as from an iPhone, the HID probe and the reports after it are iAP2's
+ * (usbstack/iap2/), and a host that sent either never gets the disk: a
+ * computer sends neither. */
 
 #ifdef USB_ENABLE_IAP
 #define HAVE_USB_IAP2
@@ -63,23 +45,20 @@
 enum { CAR_MODE_IAP, CAR_MODE_IAP2, CAR_MODE_USB_DRIVE, CAR_MODES };
 
 #ifdef HAVE_USB_IAP2
-/* The largest JPEG of a song's own that an iPhone Mode car is sent as it
- * is (artwork.c), read a piece at a time as it is sent: covers of 480, 600
- * and 1000 pixels a side pass; a larger one, the car gets one made from
- * ArtworkDB. To be tuned from the first cars' logs, which note each cover's
- * bytes. */
+/* The largest JPEG of a song's own that an iPhone Mode car is sent as it is
+ * (artwork.c), a piece at a time: covers of 480, 600 and 1000 pixels a side
+ * pass; for a larger one the car gets one made from ArtworkDB. */
 #define IAP2_COVER_FILE_MAX (512 * 1024)
 
 struct usb_ctrlrequest;
 struct usb_string_descriptor;
 
-/* The setting at boot and as a .cfg is loaded (settings_apply()), and its
- * change on its row, the library's table made at once then. UI thread.
- * Configuration 2's offer follows at the next USB connection; but a change
- * on the row that changes it, with a host that has the iPod and not its
- * disk (a car or a dock on configuration 2, a computer on charge-only's),
- * makes the iPod leave the bus and come back, for the host to enumerate it
- * anew (usb_car_changed()). */
+/* The setting at boot, as a .cfg is loaded (settings_apply()) and on its
+ * row, the library's table made at once then; UI thread. Configuration 2's
+ * offer follows at the next connection, but a change on the row with a host
+ * that has the iPod and not its disk (a car or dock on configuration 2, a
+ * computer on charge-only's) makes the iPod leave the bus and come back
+ * (usb_car_changed()). */
 void car_mode_apply(int mode);
 void car_mode_setting(int mode);
 /* configuration 2, iAP's, offered (usb.c): in every Car value, but on the
@@ -107,16 +86,12 @@ void iap2_session_ended(void);
 void iap2_setting(bool on);
 /* the setting on and its memory had */
 bool usb_iap2_enabled(void);
-/* The table of the library's songs and playlists for the library as it
- * is, read from its copy or made again and the copy written: at Updating
- * Library, music stopped, while go_on says, the memory taken first if it
- * was refused before. UI thread. Due with the setting on; with it off and
- * the memory a car's session kept still held, given back; and at the boot
- * (at_boot) with a copy there (iPhone Mode used before), made again for a
- * library changed since in memory taken for the step alone. Made under
- * Updating Library's screen if it came (shown) or the boot's logo, else
- * under a screen of its own: true if that came, for the screen under it
- * to be drawn again. */
+/* The library's table of songs and playlists, read from its copy or made and
+ * the copy written, at Updating Library with music stopped, while go_on
+ * says; UI thread. Due with the setting on, or at the boot (at_boot) with a
+ * copy there, then in memory taken for the step alone; with the setting off,
+ * memory a car's session kept is given back. Drawn under Updating Library
+ * (shown), the boot's logo or a screen of its own: true for the last. */
 bool iap2_library_due(bool at_boot);
 bool iap2_library_update(bool (*go_on)(void), bool at_boot, bool shown);
 

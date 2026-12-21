@@ -18,27 +18,14 @@
 #ifndef _HANG_H_
 #define _HANG_H_
 
-/* The hang catcher (HAVE_HANG_CATCHER, firmware/hang.c), from the kernel's
- * tick on the CPU, every HANG_CHECK_TICKS:
- * - D1: a core whose thread has kept it HANG_NO_YIELD_S without going
- *   through switch_thread() (no yield, sleep or wait), its run queue not
- *   empty: a spin with interrupts on, on either core;
- * - D2: the UI thread away from its button queue HANG_UI_AWAY_S, from the
- *   end of one button_get_w_tmo() wait to the next call: blocked, or busy
- *   while it yields. The UI thread is the last of the CPU's to wait for a
- *   button. A plugin that works longer without reading one shows the HANG
- *   screen: the shipped ones read them, or in a bounded step would say they
- *   go on with rb->hang_ui_alive() (extras_menu.c).
- * Either, at two looks in a row, makes a crash record of kind
- * PANIC_KIND_HANG and shows the HANG screen, which waits for Menu+Select
- * (panic_hang(), panic.c); the next boot writes the record to crash.log.
- *
- * The limits come from a calibration of a day's use on the owner's Video and
- * photo (2026-11-21/22): the longest legitimate stretch was 1.46 s (D1,
- * Updating Library's letters on 13k songs) and absence 4.66 s (D2, a play of
- * the whole library); 3 times those are under the floors set beforehand,
- * which stand. D2 is off before root_menu()'s loop, where the wait for the
- * dircache alone took 28 s. */
+/* The hang catcher (HAVE_HANG_CATCHER, hang.c), from the tick on the CPU
+ * every HANG_CHECK_TICKS. D1: a core whose thread has run HANG_NO_YIELD_S
+ * without switch_thread() (no yield, sleep or wait), its run queue not empty.
+ * D2: the UI thread away from its button queue HANG_UI_AWAY_S, from the end
+ * of one button_get_w_tmo() wait to the next call; a plugin's long step says
+ * it goes on with rb->hang_ui_alive(). Either, at two looks in a row, makes a
+ * PANIC_KIND_HANG record and shows the HANG screen (panic_hang(), panic.c),
+ * which waits for Menu+Select; the next boot writes the record to crash.log. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,6 +33,8 @@
 #include "system.h"
 
 #define HANG_CHECK_TICKS     (HZ / 10)
+/* over 3 times the longest legitimate stretches in a day's use: D1 1.46 s
+   (Updating Library on 13k songs), D2 4.66 s (a play of the whole library) */
 #define HANG_NO_YIELD_S      10
 #define HANG_UI_AWAY_S       20
 /* D2's more when the drive spun up or was reset during the absence: about
@@ -141,20 +130,18 @@ static inline void hang_ui_alive(void) {}
 #endif /* HAVE_HANG_CATCHER */
 
 #ifdef HAVE_HANG_SCREEN
-/* The HANG screen's text, drawn beforehand in the UI font as the language
- * and the theme are set (apps/hang_text.c), since at the hang no font may
- * be read, and blitted at the hang (panic.c). Each line is a mono bitmap
- * (lcd_mono_bitmap()'s form: a byte 8 rows, its lowest bit the top) of its
- * own width and the font's height, one after another in bits. Without it,
- * as while it is being drawn, the screen is in English in the system font.
- * The memory is always kept (the owner's choice (A), 2026-11-20): nothing is
- * allocated for it, while music plays least of all. */
-/* Measured in the simulator in every language and each theme's UI font: at
-   most 4056 bytes and 7 lines on the Video's screen, 3570 and 8 on the
-   photo's (Hindi), whose 17-row lines take three bytes a column too */
+/* the most measured in the simulator, in every language and UI font: 4056
+   bytes and 7 lines on the Video, 3570 and 8 on the Photo (Hindi) */
 #define HANG_TEXT_BYTES 4608
 #define HANG_TEXT_LINES 10
 
+/* The HANG screen's text, drawn beforehand in the UI font as the language
+ * and the theme are set (apps/hang_text.c), since at the hang no font may be
+ * read, and blitted at the hang (panic.c). Each line is a mono bitmap
+ * (lcd_mono_bitmap()'s form: a byte 8 rows, its lowest bit the top) of its
+ * own width and the font's height, one after another in bits. Without it,
+ * as while it is drawn, the screen is in English in the system font. The
+ * memory is static, so nothing is allocated for it while music plays. */
 struct hang_text
 {
     volatile bool ready;

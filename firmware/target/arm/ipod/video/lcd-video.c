@@ -307,11 +307,6 @@ static void lcd_tick(void)
 #endif
 }
 
-/* The BCM, for a write of pixels, or to switch it off: the tick doesn't kick an
-   update meanwhile, and the other core waits. A flag set by either alone let
-   Cover Flow's COP write a frame as the CPU wrote one, or switched the BCM
-   off: one's pixels went over the other's address, the BCM's own memory, and
-   the BCM was left wedged, the screen frozen or dark for good. */
 #ifdef HAVE_CPUFREQ_TURBO
 /* Overclock: the frame's write at 80 MHz at most, each core's its own hold,
    from before the BCM is taken to its update kicked (turbo.h); nothing with
@@ -322,14 +317,18 @@ static inline unsigned int lcd_turbo_hold(void)
 }
 #endif
 
+/* The BCM, for a write of pixels, or to switch it off: the tick doesn't kick
+   an update meanwhile, and the other core waits. Both cores write frames
+   (Cover Flow's COP): two at once put one's pixels at the other's address in
+   the BCM's memory and wedge it, the screen frozen or dark until a restart */
 static void lcd_take_bcm(void)
 {
 #ifdef HAVE_CPUFREQ_TURBO
     cpu_turbo_hold(lcd_turbo_hold(), true);
 #endif
     /* With interrupts off, as panicf and the crash screens draw, there is no
-       thread to yield to: the other core is waited for 50 ms at most, then the
-       BCM taken all the same, as before the lock, for the crash to be seen */
+       thread to yield to: the other core is waited for 50 ms at most, then
+       the BCM taken all the same, for the crash to be seen */
     const bool may_yield = irq_enabled();
     const unsigned long start = USEC_TIMER;
     while (1)
@@ -392,11 +391,10 @@ static void lcd_unblock_and_update_at(long show_at)
 {
     unsigned data;
     bool bcm_is_busy;
-    /* With interrupts off, as panicf and the crash screens draw, no tick will
-       kick an update posted now: it would be lost, and the screen keep the
-       one before (the request at a panic's foot, after its trace). So the
-       BCM's update in progress is waited for, as long as the tick's timeout
-       at most, and this one kicked all the same. */
+    /* With interrupts off, as panicf and the crash screens draw, no tick kicks
+       an update posted now, and the screen would keep the one before: the
+       BCM's update in progress is waited for, the tick's timeout at most, and
+       this one kicked all the same. */
     const bool no_tick = !irq_enabled();
     int oldlevel = disable_irq_save();
 
@@ -599,7 +597,7 @@ extern void lcd_write_data_tint(const fb_data *addr, int pixelcount,
 
 /* the pixels to the BCM, warmed if tint, lcd_tint as read for the rectangle.
    Not lcd_write_data() itself: it uploads the BCM's firmware too. Inlined,
-   for no call of its own: a test and a branch more than before, untinted */
+   so an untinted frame pays only a test and a branch */
 static FORCE_INLINE void write_pixels(const fb_data *addr, int count,
                                       unsigned int tint)
 {
@@ -943,8 +941,7 @@ void lcd_awake(void)
             sleep(sleepwait);
 
 #ifdef HAVE_LCD_SLEEP_LOW_CLOCK
-        /* on the PLL again before the vmcs's upload, which goes as fast as
-           before, and the UI's first frames */
+        /* back on the PLL for the vmcs's upload and the UI's first frames */
         if (lcd_clock_low)
         {
             lcd_clock_low = false;
@@ -999,15 +996,11 @@ void lcd_awake(void)
 
 #ifdef HAVE_HANG_CATCHER
 /* lcd_awake() for the HANG screen (panic.c), interrupts off: polled, with no
-   tick task, semaphore or event. Powered off first, whatever a sleep or a
-   wake the hang cut short left the BCM in, as from off it boots the same
-   way each time, then kept off 50 ms as lcd_awake() keeps it. The first
-   update, which also starts the panel, is waited for as lcd_awake() waits
-   for it, so that the light shows no white. The LCD's low clock is left
-   asked for: the HANG screen has set 24 MHz already (panic.c), or, after a
-   hang that Overclock marked at 80 MHz or less, left the clock as it was
-   (turbo_fault()); bcm_init(true) waits by the microsecond timer at either,
-   and only a restart ends it. */
+   tick task, semaphore or event. Powered off first, as from off it boots the
+   same way each time, kept off 50 ms, and the first update waited for so the
+   light shows no white. The LCD's low clock stays asked for until a restart:
+   the HANG screen runs at 24 MHz, or as turbo_fault() left it at 80 MHz or
+   less, and bcm_init(true) waits by the microsecond timer at either. */
 void lcd_awake_crash(void)
 {
     if (lcd_state.display_on || flash_vmcs_length == 0)
@@ -1071,14 +1064,13 @@ void lcd_sleep(void)
     }
 
 #ifdef HAVE_LCD_SLEEP_LOW_CLOCK
-    /* With nothing to draw, unboosted time runs at 24 MHz with the PLL
-       off (from PodBox, 1f959ac3e). Nothing heard depends on the PLL:
-       the codec is the I2S master, on the 24 MHz crystal's clock
-       (wmcodec-pp.c), and the UART and timers run from the crystal too.
-       A boost relocks the PLL first. A DMA transfer begun meanwhile is
-       boosted, and one going on now keeps at least 30 MHz until it ends
-       (ata-pp5020.c). The iPod's sleep and the radio ask for the same
-       clock with flags of their own: neither ends this one. */
+    /* With nothing to draw, unboosted time runs at 24 MHz with the PLL off
+       (from PodBox, 1f959ac3e). Nothing heard depends on the PLL: the codec
+       is the I2S master on the 24 MHz crystal (wmcodec-pp.c), and the UART
+       and timers run from the crystal too. A boost relocks the PLL first; a
+       DMA transfer begun meanwhile is boosted, and one going on keeps at
+       least 30 MHz until it ends (ata-pp5020.c). The sleep's and the radio's
+       requests are flags of their own: neither ends this. */
     lcd_clock_low = true;
     cpu_lcd_sleep_mode(true);
 #endif

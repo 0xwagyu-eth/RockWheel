@@ -173,13 +173,8 @@
 #define CURRENT_MAX_DRAW  500
 /* The battery's current as the level shown models it, the 4G measuring
    none, in mA: awake dark (playing), lit, and added at 80 MHz. About 0.85 of
-   the currents estimated, 50, 70 and 30, from no measurement of the 4G's.
-   With Battery Capacity set to the battery's, a part of the load's sag is
-   left in rather than a level read high; left at the default under a large
-   replacement, the resistance taken from it is 1.5 to 2 times the
-   battery's, and the level reads up to about 5 to 7 % high in use
-   (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL, as the
-   estimates are */
+   the currents estimated, 50, 70 and 30, from no measurement of the 4G's
+   (powermgmt.c, level_current()). PROVISIONAL, as the estimates are */
 #define LEVEL_COMP_DARK_MA  42
 #define LEVEL_COMP_LIT_MA   60
 #define LEVEL_COMP_BOOST_MA 25

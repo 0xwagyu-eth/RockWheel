@@ -106,19 +106,15 @@ static bool dma_needs_boost;
 #if !defined(BOOTLOADER) && defined(HAVE_ADJUSTABLE_CPU_FREQ) && \
     (ATA_MAX_UDMA >= 2 || defined(IPOD_COLOR))
 /* UDMA 2 is stable from 30 MHz up (ata-target.h): a transfer runs boosted
-   while the unboosted clock is the lower one, the iPod's sleep at 24 MHz,
-   the Video's sleeping LCD's or the radio's idle clock, even if another's
-   boost has the CPU at 80 MHz as it starts: that boost may end before the
-   transfer does. The sleep lowers the clock only while the disk is idle
-   (powermgmt.c). The Video's LCD falls asleep whenever its time comes, from
-   the backlight thread, and a transfer that began unboosted at 30 MHz, or
-   under another's boost, may be going on: on the Video one not boosted
-   holds the clock at 30 MHz at least until it ends (DMA_HOLD_NORMAL), which
-   keeps the radio's idle clock from coming during one too. On the photo
-   the radio's still can, as it always could. The iPod photo's UDMA 1 is
-   said to be stable at 24 MHz, but nothing but the sleep runs it there:
-   boosted too, as a flash card read in the half second a wake takes to
-   raise the clock would run it */
+   while the unboosted clock is the lower one (the iPod's sleep at 24 MHz,
+   the Video's sleeping LCD's or the radio's idle clock), even under another's
+   boost, which may end before it does. The sleep lowers the clock only with
+   the disk idle (powermgmt.c); on the Video a transfer not boosted holds the
+   clock at 30 MHz at least until it ends (DMA_HOLD_NORMAL), against the
+   LCD's sleep and the radio's idle clock; on the photo the radio's can still
+   come. The photo's UDMA 1 is said to be stable at 24 MHz, but is boosted
+   too, as a flash read in the half second a wake takes to raise the clock
+   would run there */
 #define DMA_BOOST_BELOW_NORMAL
 #ifdef HAVE_LCD_SLEEP_LOW_CLOCK
 #define DMA_HOLD_NORMAL

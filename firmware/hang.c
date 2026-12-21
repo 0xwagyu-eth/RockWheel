@@ -80,13 +80,11 @@ void hang_hold(unsigned int hold, bool on)
 
 /* The UI is whichever thread of the CPU waits for buttons, the main thread or
    a plugin's own (puzzles, the SDL games, pdbox): button_ui_thread(), which
-   button_get_w_tmo() sets to the waiter before it calls this. D2 follows it
-   from its next wait: the main thread waits on that one then, as in
-   thread_wait(). ui_waiting is the last waiter's: two threads in waits at
-   once, the one that came back and stopped reading buttons while the other
-   stays in its wait would count as away. No thread of the shipped set waits
-   beside the UI's: every reader of the queue (the debug screens, the
-   speller, USB's screen, ROLO) runs on it. */
+   button_get_w_tmo() sets before it calls this. D2 follows it from its next
+   wait. ui_waiting is the last waiter's: with two threads in waits at once,
+   one that stopped reading buttons while the other waits would count as
+   away; no shipped thread waits beside the UI's (the debug screens, the
+   speller, USB's screen and ROLO all run on it). */
 void hang_ui_wait(bool waiting)
 {
 #if NUM_CORES > 1

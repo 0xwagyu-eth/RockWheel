@@ -417,13 +417,12 @@ static void displaylcd_dma(int pixels)
 }
 
 #ifdef HAVE_LCD_TE_SYNC
-/*** the DMA timed by the panel's TE line (LCD_TE_* in lcd-target.h) ***/
-
-/* An update readied for the line, its window set, its copy in lcd_dblbuf,
-   frame mode on and the cache written back, waits for INT_TIMERH() to start
-   its DMA: its delay after the line's next rise (te_rise()), or without
-   the line LCD_TE_RISE_US after it was readied. Set by a thread with
-   interrupts off, then left to those interrupts until it is TE_IDLE */
+/* The DMA timed by the panel's TE line (LCD_TE_* in lcd-target.h): an update
+   readied for the line, its window set, its copy in lcd_dblbuf, frame mode on
+   and the cache written back, waits for INT_TIMERH() to start its DMA: its
+   delay after the line's next rise (te_rise()), or without the line
+   LCD_TE_RISE_US after it was readied. Set by a thread with interrupts off,
+   then left to those interrupts until it is TE_IDLE */
 enum te_state
 {
     TE_IDLE,  /* none readied */

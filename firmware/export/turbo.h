@@ -29,21 +29,14 @@
 
 #ifdef HAVE_CPU_OVERCLOCK
 
-/** The fault mark **/
-
 /* What ended a boot with the clock raised, or within a check, kept where a
- * reset leaves the RAM as it was: the crash record's reserve, after the
- * database's scan mark (panic_record_spare()), its last TURBO_MARK_BYTES, in
- * three copies, each with its own sum, read by a vote of the three. The next
- * boot reads it, at 80 MHz, before anything raises the clock
- * (overclock_boot()): Overclock On turns Off and is saved, the mark cleared
- * only then, or, if that save failed, once On is chosen and checked again in
- * that boot (overclock_changed()), and says so once. Nothing is written to the
- * disk by the boot that set it: the screens of a crash, a panic or a hang stop
- * the other core for good as they mark it (turbo_fault()) and keep their own
- * core, its interrupts off, in their wait for a reset, so that no thread runs
- * on; the panic's and the hang's take the drive's power off too, the crash's
- * doesn't. A failed check holds the drive's lock until its restart. */
+ * reset leaves the RAM as it was: the last TURBO_MARK_BYTES of the crash
+ * record's reserve, after the database's scan mark (panic_record_spare()),
+ * in three copies with their own sums, read by a vote. The next boot reads it
+ * at 80 MHz before anything raises the clock (overclock_boot()). The boot that
+ * set it writes nothing more to the disk: the crash, panic and hang screens
+ * stop the other core for good as they mark it (turbo_fault()) and wait for a
+ * reset with interrupts off. */
 enum turbo_fault
 {
     TURBO_FAULT_NONE = 0,
@@ -94,14 +87,12 @@ extern volatile int turbo_check;
 
 #ifdef HAVE_CPUFREQ_TURBO
 
-/** The governor (firmware/system.c) **/
-
-/* The boost runs at CPUFREQ_TURBO in place of CPUFREQ_MAX while none of
- * these holds is up; the clock is at most CPUFREQ_MAX while any is, and
- * comes down at once as one goes up. Set and cleared from threads only,
- * never from an interrupt, nor with interrupts off (the crash screens' draws,
- * the check's slices), where each call does nothing; but for
- * cpu_turbo_hold_locked(), a slice's, which sets the clock not at all. */
+/* The governor (system.c): the boost runs at CPUFREQ_TURBO in place of
+ * CPUFREQ_MAX while none of these holds is up; the clock is at most
+ * CPUFREQ_MAX while any is, and comes down at once as one goes up. Set and
+ * cleared from threads only, never from an interrupt, nor with interrupts off
+ * (the crash screens' draws, the check's slices), where each call does
+ * nothing; but for cpu_turbo_hold_locked(), a slice's, which sets no clock. */
 #define TURBO_HOLD_OFF      0x001 /* Overclock Off, not checked, or not for
                                      this chip */
 #define TURBO_HOLD_DARK     0x002 /* the light off: dark, asleep, Hold dark */
@@ -112,18 +103,17 @@ extern volatile int turbo_check;
 #define TURBO_HOLD_BCM_COP  0x020 /* or by the COP (Moving Cover) */
 #define TURBO_HOLD_BCM_INIT 0x040 /* the BCM started or put to sleep */
 #define TURBO_HOLD_CHECK    0x080 /* a check runs its own slices */
-#define TURBO_HOLD_FAULT    0x100 /* a fault was marked: never again; and the
+#define TURBO_HOLD_FAULT    0x100 /* a fault was marked: never again. The
                                      governor (boosted_apply()) then only
-                                     switches down from 100 MHz, never up,
-                                     as after a lock that didn't come the
-                                     stock switch to 80 would wait for one
-                                     without end. The first boost and the
-                                     last unboost (cpu_boost()), and the
+                                     switches down from 100 MHz, as the
+                                     stock switch to 80 waits for a lock
+                                     that may not come. cpu_boost()'s first
+                                     boost and last unboost, and the
                                      unboosted clock's changes, still set
-                                     the clock themselves: after such a
-                                     lock the check holds its own boost
-                                     until the restart (oc_end()), so none
-                                     of them comes */
+                                     the clock themselves: after a lock
+                                     that didn't come, the check holds its
+                                     boost until the restart (oc_end()), so
+                                     none of them comes */
 
 #define TURBO_ATA_DELAY (HZ / 5)
 
@@ -144,17 +134,17 @@ void cpu_turbo_poll(void);
 /* the holds up now */
 unsigned int cpu_turbo_holds(void);
 
-/** The switch (firmware/target/arm/pp/turbo-pp502x.c) **/
-
-/* the PLL's word for 100 MHz, (24 MHz x 25 / 3) / 2, and DEV_TIMING1 by
-   Apple's 90 ns rule; CPUFREQ_MAX's, as set_cpu_frequency() sets them */
+/* The switch (turbo-pp502x.c): the PLL's word for 100 MHz,
+   (24 MHz x 25 / 3) / 2, and DEV_TIMING1 by Apple's 90 ns rule;
+   CPUFREQ_MAX's, as set_cpu_frequency() sets them */
 #define TURBO_PLL_100    0x8a121903u
 #define TURBO_TIMING_100 0x00000a0au
 #define TURBO_PLL_80     0x8a121403u
 #define TURBO_TIMING_80  0x00000808u
 #define TURBO_SOURCE_PLL 0x20007777u
-/* the lock bit read from the word's write, counted only from this on (the
-   bit may still be set from before, c6437185b7), and waited for at most */
+/* the lock bit read from the word's write, counted only from this on (some
+   PP5022C revisions clear it late: upstream c6437185b7), and waited for at
+   most */
 #define TURBO_LOCK_WAIT_US  250
 #define TURBO_LOCK_LIMIT_US 2000
 
@@ -178,14 +168,12 @@ bool turbo_switch(uint32_t word, uint32_t timing, struct turbo_lock *lk);
 extern volatile int turbo_slice;
 void turbo_slice_end(void);
 
-/* The exception's, the panic's and the hang's screens call this before
-   anything else, with interrupts off. Raised now, in a check's slice,
-   within TURBO_RECENT of either, or anywhere in a check (turbo_check): the
-   other core suspended for good with its interrupts off, the mark set, and
-   true: the caller then doesn't set the clock, which would wake that core.
-   Raised or in a slice, the clock to 24 MHz without the PLL too; otherwise
-   it stays as it is, at 80 MHz or less. False, nothing done, for any other
-   fault. */
+/* The exception's, the panic's and the hang's screens call this first, with
+   interrupts off. Raised now, in a check's slice, within TURBO_RECENT of
+   either, or anywhere in a check (turbo_check): the other core suspended for
+   good, the mark set, and true, so the caller doesn't set the clock, which
+   would wake that core; raised or in a slice, the clock to 24 MHz without
+   the PLL too. False, nothing done, for any other fault. */
 bool turbo_fault(unsigned int fault);
 
 /* set_cpu_frequency()'s, for system.c: the switch to or from 100 MHz didn't

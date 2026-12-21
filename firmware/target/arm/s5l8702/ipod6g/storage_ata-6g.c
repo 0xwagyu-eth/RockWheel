@@ -1417,12 +1417,11 @@ int ata_event(long id, intptr_t data)
     else if (id == Q_STORAGE_WAKE_AHEAD)
     {
         /* the screen has lit: flash, which only its power-up keeps waiting,
-           comes on now, while it's looked at, rather than with what is read
-           next. With data set (storage_wake_disk()) a hard disk spins up
-           too, this thread waiting for it; a drive already on has its idle
-           time counted from now. One that fails to come on is cut off
-           again, not left powered through a sleep with nothing to power it
-           down, and is powered up again by the next transfer, as before. */
+           comes on now rather than with what is read next. With data set
+           (storage_wake_disk()) a hard disk spins up too, this thread
+           waiting; a drive already on has its idle time counted from now.
+           One that fails to come on is cut off again, for the next transfer
+           to power up, not left powered through a sleep. */
         mutex_lock(&ata_mutex);
         if (!ata_powered && (data || ata_disk_isssd()))
         {

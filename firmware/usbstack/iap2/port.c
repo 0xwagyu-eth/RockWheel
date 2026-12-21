@@ -61,8 +61,6 @@ static volatile bool engaged;   /* and has answered the probe */
 static volatile unsigned long sink_rate; /* the iAP sink's, 0 not known */
 static struct timeout soon_tmo;
 
-/* ---- Car ---------------------------------------------------------------- */
-
 void car_mode_apply(int mode)
 {
     car_mode = (unsigned)mode < CAR_MODES ? mode : CAR_MODE_IAP;
@@ -112,8 +110,6 @@ bool usb_iap_answers(void)
 #endif
 }
 
-/* ---- the USB stack ------------------------------------------------------ */
-
 bool usb_iap2_host_is_car(void)
 {
     return car;
@@ -142,8 +138,6 @@ const struct usb_string_descriptor *usb_iap2_config_string(void)
 {
     return usb_iap2_enabled() ? &config_name : NULL;
 }
-
-/* ---- the iAP driver ----------------------------------------------------- */
 
 void usb_iap2_connect(void)
 {
@@ -203,8 +197,6 @@ void usb_iap2_sink_rate(unsigned long r)
     if (engaged)
         iap_worker_tick();
 }
-
-/* ---- the port ----------------------------------------------------------- */
 
 int iap2_port_send(const uint8_t *report, size_t len)
 {

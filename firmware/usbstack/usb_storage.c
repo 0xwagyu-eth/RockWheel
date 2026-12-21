@@ -100,10 +100,9 @@
     && !defined(USB_USE_RAMDISK)
 /* The blocks a computer writes go to the disk from a thread of their own,
  * and a write command is answered once its blocks are in, not once they are
- * on the disk: the disk then goes on writing while the next command comes
- * in, where it stood still before. Any other command waits for the writes
- * to be done, as does the end of the connection, and a write that failed
- * fails the next command. */
+ * on the disk, so the disk goes on writing while the next command comes in.
+ * Any other command, and the end of the connection, waits for the writes; a
+ * write that failed fails the next command. */
 #define WRITE_BEHIND
 #define WRITE_SLOTS 16
 /* sectors of one merged write: what an ATA command takes on a disk under
@@ -2225,9 +2224,9 @@ bool usb_storage_ipod_serial(char *serial)
 
 #ifdef IPOD_6G
 /* What Apple's firmware describes the classic by: a GUID and a serial
-   number in its SysCfg. Without, no description can be made, and the
-   computer gets the plain drive (usb_fallback.h); so too while the
-   template is a provisional one, not made from a classic's own */
+   number in its SysCfg. Without them no description can be made, and the
+   computer gets the plain drive (usb_fallback.h); so too while the template
+   is provisional (IPOD_SYSINFO_PROVISIONAL). */
 bool usb_storage_ipod_identity(void)
 {
 #ifdef IPOD_SYSINFO_PROVISIONAL
@@ -2260,16 +2259,15 @@ static bool ipod_guid_text(const unsigned char *cfg, char *guid)
     return true;
 }
 
-/* Without the file Apple's firmware gave, as on an iPod RockWheel was put on
-   from scratch: the description of a 5.5G with this iPod's own serial
-   number, FireWire GUID and RAM, which is all that differs between them.
-   On the iPod photo, of an iPod photo with its serial number and FireWire
-   GUID, and the updater family Apple's firmware gives its revision; on the
-   classic, of an iPod classic with its serial number and GUID. */
 /* the template within the pages, with room for the iPod's values, which
    are longer than their tokens (tools/ipod_sysinfo_template.py) */
 _Static_assert(sizeof(ipod_xml_template) + 64 <= sizeof(ipod_xml),
                "the description is too long for its pages");
+/* Without the file Apple's firmware gave, as on an iPod set up from scratch:
+   the description of a 5.5G, an iPod photo or an iPod classic with this
+   iPod's own serial number, FireWire GUID and, on the 5.5G, RAM, all that
+   differs between iPods of a model, and the photo's updater family by its
+   revision. */
 static bool make_ipod_xml(const unsigned char *cfg, int ram_mb)
 {
     const unsigned char *sn = syscfg_entry(cfg, "mNrS");

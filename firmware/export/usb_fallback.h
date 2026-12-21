@@ -23,37 +23,14 @@
 #include <stdint.h>
 #include "usb.h"
 
-/* Car's USB Drive (usb_iap2.h), for a car: the iPod connects as an iPod,
- * with Standard's two configurations, and a computer chooses the disk's,
- * configuration 1, at once, and sees an ordinary iPod. A host that chooses
- * configuration 2, iAP's, is a car that plays iPods, which no computer
- * chooses; one that has made its first request and chosen no
- * configuration USB_FALLBACK_AFTER later, as car stereos that refuse
- * Apple's IDs do, a car that reads drives. Either sees the iPod leave the
- * bus and come back half a second later as a plain USB drive (usb.c
- * usb_reconnect()), at once for configuration 2, whose iAP never answers
- * meanwhile (usb_iap_answers()):
- * - the IDs below, "RockWheel" and "USB Drive" for its names (usb_core.c);
- * - "Rockbox" and "RockWheel Drive" in SCSI INQUIRY, and no description in
- *   its vital product data (usb_storage.c);
- * - the serial number, the disk's configuration, its endpoints and the
- *   disk as before; no configuration 2 (usb_fallback_iap_offered()).
- * It stays so, through bus resets and the disk's soft reconnects (the
- * hand-back after an eject, Ask Every Time's Sync), until the cable is
- * pulled or Car is changed. Car's own reconnect gives the iPod its IDs
- * again at once; a change without one (settings loaded, or Car's reconnect
- * refused with the disk handed over) at the next connection's first
- * request, so that the plain drive never goes with iAP's configuration.
- * Standard and iPhone Mode never fall back; nor does a charger, which asks
- * nothing.
- *
- * The fallback and each connection of the plain drive mark the accessory
- * log (acclog.h), with notes of what the host asked before it went quiet
- * or that it chose configuration 2;
- * then of the plain drive's configuration, the disk's handover, its SCSI
- * commands and how the connection ended. A host that configures the iPod
- * in time leaves nothing. All on the USB thread but
- * usb_fallback_bus_reset(). */
+/* Car's USB Drive (usb_iap2.h): the iPod connects as an iPod, so a computer
+ * takes configuration 1 at once and sees an ordinary iPod. A host that
+ * chooses configuration 2, or none USB_FALLBACK_AFTER after its first
+ * request, is a car: the iPod leaves the bus and comes back half a second
+ * later (usb_reconnect()) as a plain drive with the IDs below, its own names
+ * (usb_core.c, usb_storage.c), the iPod's serial number and disk and no
+ * configuration 2, until the cable is pulled or Car changed. Each step marks
+ * the accessory log. On the USB thread but usb_fallback_bus_reset(). */
 
 #if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK) \
     && defined(USB_ENABLE_IAP) && defined(USB_DETECT_BY_REQUEST) \
@@ -74,16 +51,14 @@
 #define USB_PLAIN_WITHOUT_IDENTITY
 #endif
 
-/* The plain drive's IDs: a common USB 2.0 stick's, SanDisk's Cruzer
- * Blade, which car stereos that read sticks take and Linux has no quirk
- * for. One pair, to be swapped if a car needs another. */
+/* The plain drive's IDs: a common USB 2.0 stick's, SanDisk's Cruzer Blade,
+ * which car stereos that read sticks take and Linux has no quirk for */
 #define USB_PLAIN_VENDOR_ID  0x0781
 #define USB_PLAIN_PRODUCT_ID 0x5567
 #define USB_PLAIN_BCD_DEVICE 0x0100
 
-/* From a host's first request to its configuration: a Mac, Windows with
- * its driver and a car that plays iPods take a fraction of it. To be tuned
- * from the logs' fallback notes, which give the host's last request. */
+/* From a host's first request to its configuration: a Mac, Windows with its
+ * driver and a car that plays iPods take a fraction of it */
 #define USB_FALLBACK_AFTER (3 * HZ)
 
 /* how a connection ended, for usb_fallback_ended() */
@@ -153,7 +128,7 @@ void usb_fallback_ended(int how);
 #else
 static inline bool usb_fallback_plain(void) { return false; }
 /* no plain drive to give a car: USB Drive offers the disk's configuration
- * alone, as before the fallback */
+ * alone */
 static inline bool usb_fallback_iap_offered(bool usb_drive)
 {
     return !usb_drive;

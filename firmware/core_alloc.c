@@ -82,7 +82,7 @@ static struct panic_record *panic_record_place(unsigned char *rec)
 {
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
     /* directly below the codec buffer, which the bootloader and crt0 don't
-       write below (the survive test of 2026-11-15). On a 32 MB Video the
+       write below (as a reset's survival test found). On a 32 MB Video the
        64 MB build's codecbuf is the mirror of the RAM's: compare offsets. */
     extern unsigned char codecbuf[];
 #ifdef IPOD_VIDEO

@@ -765,10 +765,8 @@ static int alloc_name(size_t size)
 {
     int nameidx = 0;
 
-    /* A gap too short for a name was scanned for again by each name after it,
-       through all the names: a font rewritten while the cache was built left
-       one, and the 11000 names still to come took it 2.5 minutes, all of the
-       CPU. Not scanned for again until a name is freed. */
+    /* A gap too short for a name would be scanned for again by each name
+       after it, through all the names: not until a name is freed */
     if (dircache.namesfree >= size
         && (!dircache_runinfo.namesgap || size < dircache_runinfo.namesgap))
     {
@@ -2782,9 +2780,8 @@ int dircache_search(unsigned int flags, struct dircache_fileref *dcfrefp,
         {
             if (ffcache == 0)
             {
-                /* checked storage too: absent for sure. ERRNO keeps errno
-                   only as a constant: chosen at run time, it set it to 0
-                   for a path whose folder was gone */
+                /* checked storage too: absent for sure. Two calls, as
+                   FILE_ERROR keeps errno only for a constant ERRNO */
                 if (rc2 == 0)
                     FILE_ERROR(ENOENT, -5);
                 FILE_ERROR(ERRNO, rc2 * 10 - 5);
@@ -2864,8 +2861,7 @@ void dircache_hint_init(struct dircache_hint *hintp)
 }
 
 /* The entries the hint looks over for one, the next usually the first: one
-   gone isn't found so, and the whole of a large folder went over twice for it,
-   with the lock held and nothing else let run */
+   gone isn't found so, and a large folder isn't gone over with the lock held */
 #define DIRCACHE_HINT_STEPS 64
 
 /* The entry of a folder named as the component, from after the one given round
@@ -3015,14 +3011,11 @@ static int search_hinted(const char *path, struct dircache_hint *hintp,
     }
 }
 
-/* As dircache_search() with a path and a reference updated, for a run of paths
-   from the database, which are in their folders' order: each looked for from
-   where the one before it was found, in the deepest folder they share, and in
-   the folders below it from their first. From the start of the path, each of a
-   song's folders was gone over from its first entry, 170 a song with Finder's
-   folders, at 8 us each; with 1000 artists' folders side by side, 500 and 54 s
-   for 13000 songs. Not found so, it's dircache_search() that looks, and that
-   says if the file is gone. */
+/* As dircache_search() with a path and a reference updated, for a run of
+   paths from the database, which are in their folders' order: each looked for
+   from where the one before it was found, in the deepest folder they share,
+   and in the folders below it from their first. Not found so,
+   dircache_search() looks, and says if the file is gone. */
 int dircache_search_next(unsigned int flags, struct dircache_fileref *dcfrefp,
                          const char *path, struct dircache_hint *hintp)
 {

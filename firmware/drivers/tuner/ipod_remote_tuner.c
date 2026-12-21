@@ -248,8 +248,6 @@ static void rmt_tuner_mute(int value)
         rmt_tuner_sleep(0);
 }
 
-/* Ten times a second from the iAP thread: a pause's power off once it has
- * lasted, and a frequency once tuning rests */
 void rmt_tuner_periodic(void)
 {
     if (power_off_at && !seeking && TIME_AFTER(current_tick, power_off_at))
@@ -268,9 +266,8 @@ void rmt_tuner_periodic(void)
     }
 }
 
-/* The accessory went, or another identified: the next remote's tuner is
- * off until set up, and gets the band, mode and frequency radio.c last set
- * at its power on (rmt_tuner_sleep()). Any context. */
+/* the next remote's power on (rmt_tuner_sleep()) sends the band, mode and
+ * frequency radio.c last set */
 void rmt_tuner_detached(void)
 {
     tuner_on = false;
@@ -284,11 +281,9 @@ void rmt_tuner_detached(void)
     old_tuner_param = 0xFF;
 }
 
-/* After an attach's setup, which powers the tuner on where it can switch
- * its power (RetTunerCaps, iap-lingo7.c): off again unless the radio plays,
- * so that a remote used for its buttons doesn't keep it on. With the radio
- * playing, as when a remote identifies again in the middle of it, it is set
- * up again as at a power on. */
+/* The setup powers the tuner on where it can switch its power (RetTunerCaps,
+ * iap-lingo7.c): off again, so that a remote used for its buttons doesn't
+ * keep it on */
 void rmt_tuner_attached(bool power_ctrl, bool radio_playing)
 {
     if (radio_playing)
@@ -445,9 +440,9 @@ static int scan_frequency(int value)
     const struct fm_region_data * const fmr =
     &fm_region_data[global_settings.fm_region];
 
-    /* A search starts from the remote's frequency, and waits for its
-     * answers as it did: a frequency asked without waiting is sent, or its
-     * answer waited for, first */
+    /* A search starts from the remote's frequency and waits for its answers:
+     * a frequency asked without waiting is sent, or its answer waited for,
+     * first */
     if (pending_freq)
     {
         pending_freq = 0;

@@ -105,33 +105,26 @@ static inline bool wheel_packet_pressed(uint32_t packet)
     return (packet & WHEEL_PACKET_BUTTONS) != 0;
 }
 
-/* A button down, and this long after the first reading with none, to the
-   tick: the finger pressing, rolling and lifting off isn't a turn. Menu, Play
-   and ⏮/⏭ are pressed on the ring itself, and a thumb on Select often lies on
-   its inner edge; the few places it went were a step, and the list Menu went
-   back to opened on its row and moved by one. The wheel follows the finger
-   meanwhile, so the next step counts from where it is then, and nothing held
-   back comes out later. Not in a game (button_wheel_press_quiet()), which
-   turns the wheel with a button held; in every other plugin, Cover Flow,
-   Photos and the text viewers among them (plugin_load()). To be tuned on
-   the iPod; the host test takes it from here */
+/* While a button is down, and this long after the first reading without one,
+   to the tick, the wheel makes no steps: Menu, Play and ⏮/⏭ are on the ring,
+   and a thumb on Select often lies on its edge. The wheel follows the finger
+   meanwhile, so nothing held back comes out later. Not in a game
+   (button_wheel_press_quiet()), which turns the wheel with a button held */
 #define WHEEL_PRESS_QUIET_USEC 150000
 
 /* what differs by model */
 struct wheel_config {
     int clicks;              /* places in a turn: 96 */
-    int sensitivity;         /* places a step, at least: by Wheel
-                                Sensitivity, 4 or (Low) 6 on the Video and
-                                the Photo, 6 or 9 on a nano */
+    int sensitivity;         /* places a step: WHEEL_SENSITIVITY, or
+                                WHEEL_STEP_LOW at Wheel Sensitivity's Low */
     unsigned int accel_start;/* degrees a second, WHEEL_ACCEL_START */
     uint32_t stage_usec;     /* a stage's time: WHEEL_STAGE_USEC */
     bool dead_zone;          /* the dead zone at a touch's start */
 };
 
-/* The driver's. Written where it reads the wheel, in its interrupt, and by the
-   tick as Hold switches the sensor off (wheel_lift()), which doesn't come in
-   on the interrupt; the UI may read it (button_wheel_untouched_ticks(), the
-   debug screen) */
+/* The driver's state, written in its interrupt as it reads the wheel, and by
+   the tick as Hold switches the sensor off (wheel_lift()); the UI may read it
+   (button_wheel_untouched_ticks(), the debug screen) */
 struct wheel_state {
     bool touched;            /* a finger on the wheel */
     int position;            /* the last reading's place */
@@ -187,19 +180,17 @@ void wheel_lift(struct wheel_state *s, uint32_t tick);
 
 /* the click wheel driver's state, for the debug screen */
 const struct wheel_state *button_wheel_state(void);
-/* Settings > Wheel Sensitivity, its values in the setting's order:
-   Low, a step of 6 places and the dead zone; Medium, 4 and the dead zone;
-   High, 4 and none, the wheel as it was. Taken at the driver's next reading.
-   The games (their folder, plugin_load()) run at High, made for the wheel
-   as it was; every other plugin, as Cover Flow, Photos and the text
-   viewers, keeps the setting */
+/* Settings > Wheel Sensitivity, its values in the setting's order: Low,
+   WHEEL_STEP_LOW's step and the dead zone; Medium, WHEEL_SENSITIVITY's and
+   the dead zone; High, that and none, as upstream Rockbox. Taken at the
+   driver's next reading. Games (their folder, plugin_load()) run at High;
+   other plugins keep the setting */
 enum {
     WHEEL_SENSITIVITY_LOW, WHEEL_SENSITIVITY_MEDIUM, WHEEL_SENSITIVITY_HIGH
 };
-/* The setting's default: Medium on the classic, whose stock wheel the owner
-   found as quick as Medium, and whose stock decoder (6G) drops a touch's
-   first 4 places as Medium does; Low on every other click wheel, as the
-   5G's stock firmware feels */
+/* The setting's default: Medium on the classic, as quick as its stock wheel,
+   whose decoder (6G) drops a touch's first 4 places as Medium does; Low on
+   every other click wheel, as the 5G's stock firmware feels */
 #ifdef IPOD_6G
 #define WHEEL_SENSITIVITY_DEFAULT WHEEL_SENSITIVITY_MEDIUM
 #else

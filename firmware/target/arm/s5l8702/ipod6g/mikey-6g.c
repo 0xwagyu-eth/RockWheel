@@ -180,13 +180,11 @@ static void mikey_decode_vol(unsigned char evt, unsigned char dn,
 #define MIKEY_ARM_WINDOW_POLLS  50      /* 1s after (re)arming */
 
 /* Plug-in failsafe for the center button, the counterpart of the window
- * above: while the plug is pushed in and the detection engine arms, reg4
- * can read pressed and released again. The "armed" guard alone only
- * catches a reading that starts pressed; a released-pressed-released
- * flicker counted as one click, sent play/pause, and with nothing playing
- * Rockbox resumed the last playback right after the headphones were
- * plugged in. So no center press counts this long after (re)arming, and
- * one still held when the window closes has to be released first. */
+ * above: while the plug is pushed in and the detection engine arms, reg4 can
+ * read pressed and released again, which the "armed" guard alone (a reading
+ * that starts pressed) misses, and which would resume playback as the
+ * headphones go in. So no center press counts this long after (re)arming,
+ * and one still held when the window closes has to be released first. */
 #define MIKEY_CENTER_ARM_POLLS  50      /* 1s after (re)arming */
 
 /* Per-poll decode state, kept apart from the thread's power/mode

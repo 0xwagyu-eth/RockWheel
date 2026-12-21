@@ -16,18 +16,13 @@
  *
  ****************************************************************************/
 /* The end of a USB session and the restart into a new firmware after it,
- * step by step (HAVE_RESTART_MARK): the USB screen's steps on the UI thread,
- * the USB thread's hand-back and unplug, the detect's interrupt, and ROLO's,
- * kept where a reset leaves the RAM as it was, the crash record's reserve
- * (panic_record_spare()), between the database's scan mark and Overclock's
- * fault mark, in three copies, each with its CRC, and beside them the word
- * ROLO's last code sets just before its jump (restart_mark_jump_word()).
- * The next boot reads them before anything else writes there
- * (restart_mark_boot()), and two lines in its health.log say where the last
- * boot's restart stopped, or that this boot came by its jump. Plain code, no
- * lock, nothing on the disk: from threads and interrupts alike, on the CPU
- * only. Each call does nothing outside a session's record, but
- * restart_mark_begin() and the boot's own. */
+ * step by step (HAVE_RESTART_MARK), kept where a reset leaves the RAM
+ * (panic_record_spare(), between the database's scan mark and Overclock's
+ * fault mark) in three copies with their CRCs, beside the word ROLO's last
+ * code sets just before its jump. The next boot reads them first
+ * (restart_mark_boot()) for two health.log lines. Plain code, no lock, no
+ * disk: from threads and interrupts alike, on the CPU only; outside a
+ * session's record only restart_mark_begin() and the boot's calls act. */
 #ifndef _RESTART_MARK_H_
 #define _RESTART_MARK_H_
 

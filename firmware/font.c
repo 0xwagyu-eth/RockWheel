@@ -238,9 +238,9 @@ void font_set_yielding(int font_id)
                   && buflib_allocations[font_id] > 0 ? font_id : -1;
 }
 
-/* Alphabets the theme's Inter doesn't have. Going by the alphabet means that nothing
-   is read from a font's file to find out, and that spaces and marks of no width, which
-   the fallback draws as boxes, stay as they are. */
+/* Alphabets the theme's Inter lacks. Going by the alphabet reads nothing
+   from a font's file to find out, and leaves spaces and marks of no width,
+   which the fallback draws as boxes, as they are. */
 static inline bool char_wants_fallback(ucschar_t ch)
 {
     return (ch >= 0x0590 && ch < 0x1d00)    /* Hebrew, Arabic, Indic, Thai... */
@@ -260,9 +260,9 @@ static inline bool is_hangul(ucschar_t ch)
     return (ch >= 0xac00 && ch <= 0xd7a3) || (ch >= 0x3131 && ch <= 0x318e);
 }
 
-/* One's own fonts of Hangul, FONT_DIR "/<height>-Hangul.fnt" in the heights of the
-   theme's fonts, made by tools/convttf from another typeface: their syllables
-   rather than the theme's */
+/* One's own fonts of Hangul, FONT_DIR "/<height>-Hangul.fnt" in the heights
+   of the theme's fonts, made by tools/convttf from another typeface: their
+   syllables rather than the theme's */
 #define HANGUL_GLYPHS 192
 static const int hangul_heights[] = { 24, 17, 14 };
 static int hangul_ids[ARRAYLEN(hangul_heights)] = { -1, -1, -1 };
@@ -275,11 +275,10 @@ static bool is_fallback_file(const char *path)
     return !strcmp(path, FALLBACK_FONT) || (dash && !strcmp(dash, "-Hangul.fnt"));
 }
 
-/* Fonts that 1.4.0 shipped and nothing loads, removed by their shipped sizes
-   so that a file of one's own under the name stays: Modern's old ones, and
-   the menus' values' Regular that Modern and Neo replaced by SemiBold. A
-   theme sets the lists' font itself (ui_theme_to_settings()), so none is one
-   chosen */
+/* Fonts 1.4.0 shipped that nothing loads, removed only at their shipped sizes
+   so that one's own file of the name stays: Modern's old ones, and the
+   Regular that Modern and Neo replaced with SemiBold. None can be the user's
+   choice: a theme sets the lists' font itself (ui_theme_to_settings()). */
 static void font_remove_unused(void)
 {
     static const struct {
@@ -532,8 +531,7 @@ struct font* font_for_char(struct font* pf, ucschar_t ch, int form, ucschar_t *g
         if (!char_wants_fallback(ch))
         {
             /* punctuation and symbols from the font, but one past all it has
-               from Unifont, as the titles that Coldplay gives as "⦵" and "✨":
-               the font's blank default made an empty title */
+               from Unifont, so that a title of "✨" alone isn't blank */
             if (ch < pf->firstchar + pf->size || fallback_id < 0)
                 return pf;
             return font_get(fallback_id);
@@ -635,10 +633,9 @@ static inline unsigned char *buffer_from_handle(int handle)
 static void cache_create(struct font* pf);
 static NO_INLINE void glyph_cache_load(const char *font_path, struct font *pf);
 
-/* While a font's remembered glyphs load, as many as 250 of them from three places in its
-   file, each place comes in a stretch at a time: a seek and a read of each glyph's width,
-   place and bits took half a second at each boot. Only when the memory is there for the
-   taking. */
+/* While a font's remembered glyphs load, up to 250 from three places in its
+   file, each place is read a stretch at a time rather than with a seek and
+   reads per glyph. Only when the memory is there for the taking. */
 #define FONT_WINDOW 16384
 enum { WINDOW_WIDTHS, WINDOW_OFFSETS, WINDOW_BITS, WINDOWS };
 static struct {
@@ -1067,8 +1064,8 @@ static int font_load_records(int fd, struct font *pf, struct record_block *recor
 static bool fonts_held;
 static bool held[MAXFONTS];
 
-/* Skins going away and others coming with the same fonts: what is loaded stays, and
-   asking for it again doesn't even open the file */
+/* While held, as skins go away and others come with the same fonts, what is
+   loaded stays, and asking for it again doesn't even open the file. */
 void font_hold(bool hold)
 {
     for (int i = 0; i < MAXFONTS; i++)
@@ -1222,13 +1219,12 @@ int font_load_ex( const char *path, size_t buf_size, int glyphs )
 
     if ( fonts_held )
     {
-        /* skins coming with other fonts: one held for the
-           skins before that none has taken again makes way first, its memory
-           with it, rather than the new one taking more, which the audio
-           buffer gave, stopping the music; and rather than failing with
-           every slot taken. The one whose memory holds the new one with the
-           least to spare, else the largest: the first one held, smaller,
-           left the rest to the audio buffer all the same */
+        /* Skins coming with other fonts: a font held for the skins before
+           that none has taken again makes way first, with its memory,
+           rather than the new one taking more from the audio buffer, which
+           stops the music, or failing with every slot taken. It is the one
+           whose memory holds the new one with the least to spare, else the
+           largest. */
         const size_t need = bufsize + MAX(path_len + 1, 64);
         int best = -1;
         size_t best_size = 0;
@@ -1870,9 +1866,10 @@ static NO_INLINE void glyph_cache_load(const char *font_path, struct font *pf)
 {
 #define MAX_SORT 256
 #ifndef BOOTLOADER
-    /* The fallback's glyphs are of other alphabets, few and far apart in its 2 MB:
-       loaded ahead from what was seen before, each needed reads of its own, 0.3 s
-       at boot for glyphs that may not show at all. They load as they're drawn. */
+    /* The fallback's glyphs are of other alphabets, few and far apart in its
+       2 MB: loaded ahead from what was seen before, each would need reads of
+       its own at boot, for glyphs that may not show at all. They load as
+       they're drawn. */
     if (is_fallback_file(font_path))
         return;
 #endif
@@ -2031,10 +2028,10 @@ int font_measurestring(const unsigned char *str, size_t maxbytes, size_t maxwidt
 #ifndef BOOTLOADER
     unsigned fallbacks_locked = 0;
     int form = -1; /* the ideographs', found at the first */
-    /* Arabic's letters in the joined forms they're drawn in, which are much
-       narrower than the letters of the text: measured by those, its lines
-       right-aligned fell short of the right edge, and wrapped at two thirds
-       of their width. Each form at the bytes of its letter. */
+    /* Arabic letters are measured in the joined forms they're drawn in, which
+       are much narrower than the text's letters: measured by those, lines
+       right-aligned fell short of the edge and wrapped early. Each form is at
+       the bytes of its letter. */
     struct arabic_join join = ARABIC_JOIN_INIT;
     size_t waiting_at = 0;
 #endif

@@ -23,9 +23,9 @@
 #include "kernel.h"
 #include "panic.h"
 
-/* 2.2.0's integration measured 24 at once in the simulator, about 25 on the
-   iPod, and up to 31 by the code: the buffer-low event with five disk-idle
-   callbacks pending. A full table panics, so room to spare */
+/* about 25 registrations at once on the iPod, and up to 31 by the code (the
+   buffer-low event with five disk-idle callbacks pending); a full table
+   panics, so room to spare */
 #define MAX_SYS_EVENTS 40
 
 /* the runs of a oneshot in one send, the first and those asked for during
@@ -143,7 +143,7 @@ void remove_event_ex(unsigned short id,
    A forced send that passed it by leaves no request for an idle that may
    not come. Then it is freed, unless still asked for after ONESHOT_RUNS:
    then at the next send. The senders are threads of one core, which switch
-   only at a yield: no lock, as before. */
+   only at a yield: no lock. */
 void send_event(unsigned short id, void *data)
 {
     for (size_t i = 0; i < MAX_SYS_EVENTS; i++)

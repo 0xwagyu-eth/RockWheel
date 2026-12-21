@@ -47,20 +47,14 @@ static inline void piezo_hw_stop(void)
 }
 
 /* No thread of its own: a request is served in its caller's thread (the
- * keyclick's is the UI's, in get_action()) and a click is ended by the user
- * timer's interrupt. Requests from the COP are dropped, as the timer's
- * interrupt and this state are the CPU's.
- *
- * A click registers below the backlight fade (0) and plugins (1). One that
- * finds the timer taken is waited out by its caller, as the thread did; a fade
- * or plugin that takes the timer during a click, or a plugin unregistering a
- * timer it never had, finishes it in piezo_click_lost(). Only clicks under
- * 5 ms go on the timer: the caller's wait yields for longer ones, and
- * piezo_click_lost() doesn't. Hold Clicks' pulses (piezo_pulse()) are the
- * exception: each goes on the timer whatever its length, and is busy-waited
- * when the timer is taken, as a yield hands the CPU to a thread that can
- * keep it for a whole frame (a full redraw follows each switch of Hold with
- * the screen on), and the 12 ms pulse sounded until that thread let go. */
+ * keyclick's in get_action()), a click ended by the user timer's interrupt;
+ * the COP's requests are dropped, the timer and this state being the CPU's.
+ * A click registers below the backlight fade (0) and plugins (1): one that
+ * finds the timer taken is waited out, and one whose timer is taken or
+ * wrongly unregistered is finished in piezo_click_lost(). Only clicks under
+ * 5 ms go on the timer; longer waits yield. Hold Clicks' pulses always go on
+ * it, busy-waited when it's taken, as a yield could stretch a 12 ms pulse
+ * through a whole frame's redraw. */
 #define PIEZO_TIMER_PRIO    (-1)
 /* A timed tone this long or longer, in us, is waited out yielding */
 #define PIEZO_YIELD_USEC    5000

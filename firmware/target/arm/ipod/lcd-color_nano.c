@@ -616,8 +616,8 @@ static void lcd_write_line_tint(int count, unsigned long *src,
     } while (count > 0);
 }
 
-/* lcd_write_line(), warmed if tint: lcd_tint as read for the rectangle.
-   Inlined: a test and a branch more than before, untinted */
+/* lcd_write_line(), warmed if tint (lcd_tint as read for the rectangle).
+   Inlined, so that the untinted path costs only a test and a branch. */
 static FORCE_INLINE void write_line(int count, unsigned long *src,
                                     unsigned int tint)
 {
@@ -715,17 +715,15 @@ static void lcd_columns_region(int x, int y, int width, int height)
 }
 
 /* The panel's frame time. A write that crosses the screen as fast as the
-   refresh does can't meet it, wherever each starts, so each column gets
-   1/LCD_WIDTH of a frame. Faster or slower, the two would meet in about
-   |1 - write/frame| of whole-screen updates, fewer of narrower ones, and
-   that frame would show the picture cut along a column. On the iPod Photo
-   M9829 the refresh is 60 Hz: 16.667 ms per screen showed no tearing,
-   16.0 and 16.333 a rare cut, 15 and 17 more */
+   refresh does never meets it, so each column gets 1/LCD_WIDTH of a frame.
+   Faster or slower, the two meet in about |1 - write/frame| of whole-screen
+   updates, fewer of narrower ones, and that frame shows a cut along a
+   column. Tuned on the iPod Photo's M9829 at 60 Hz: 16.667 ms clean, 16.0
+   and 16.333 a rare cut, 15 and 17 more. */
 #define LCD_FRAME_US        16667
-/* Paced from this height: text lines, 12 px and up in the 220x176 themes,
-   and list rows, 22 and up, are. Thinner bars aren't: Updating Library's,
-   6 px, Modern's and Neo's, 9 and 11. From one of their steps to the next
-   only a bar's end changes, so a cut through it can't show */
+/* Paced from this height up: text lines are 12 px and up in the 220x176
+   themes, list rows 22 and up. Thinner updates are bars, 6 to 11 px, of which
+   only an end changes from one step to the next, so a cut can't show. */
 #define LCD_PACE_HEIGHT     12
 /* The LCD bus runs at the CPU's clock, a pixel in about 25 of its cycles:
    a screen takes 12 ms at 80 MHz, 31 at 30 */
@@ -1072,12 +1070,12 @@ void lcd_awake(void)
     send_event(LCD_EVENT_ACTIVATION, NULL);
 }
 
-/* As the light comes on (backlight-4g_color.c): the panel on, if it was off,
-   and the light kept back until the screens that stopped drawing while it
-   was off (lcd_active()) have drawn again, the status bar's clock first:
-   their first update and those right after it, LCD_REDRAW_TICKS at most.
-   Lit at once, the picture of the moment the panel went off showed, a night's
-   old clock. From the backlight thread, which sleeps meanwhile. */
+/* As the light comes on (backlight-4g_color.c): powers the panel on if it was
+   off and holds the light back until the screens that stopped drawing while
+   it was off (lcd_active()) have drawn again, the status bar's clock first,
+   for LCD_REDRAW_TICKS at most; lit at once, the panel would show the picture
+   from when it went off, a night-old clock. From the backlight thread, which
+   sleeps meanwhile. */
 #define LCD_REDRAW_TICKS (HZ / 5)
 
 void lcd_awake_redrawn(void)

@@ -286,9 +286,8 @@ int sleep32_sleep(struct sleep32 *s)
     s->mv_before = battery_mv_now();
     const bool rtc_before = rtc_seconds(&s->rtc_before);
     /* The PMU's line let go: INT1-INT3 read, which clears them; then its
-       alarm. The masks stay as Apple's firmware left them, the alarm
-       unmasked and the second's tick masked; other events it left unmasked
-       wake it as they wake Apple's sleep */
+       alarm. The masks stay as Apple's firmware left them (the alarm
+       unmasked, the second's masked): the rest wake it as they wake Apple's */
     unsigned char masks[3], ints[3];
     if (!rtc_before
         || pcf50605_read_multiple(PCF5060X_INT1M, masks, sizeof(masks)) != 0
@@ -391,13 +390,10 @@ int sleep32_sleep(struct sleep32 *s)
 #endif
     if (hi_added)
         CPU_HI_INT_DIS = hi_added;
-    /* the wheel's lines go low as Hold switching on turns its controller
-       off: theirs is the wheel's wake only with Hold still off, and its use
-       only with Hold off still at the power thread's next step, as Hold's
-       pin may change after them (powermgmt.c). The press its lost packet
-       gave asked for, or the next packet put in its place, before that
-       packet's interrupt; the lines' own interrupts are off again, and the
-       query is in SDRAM, out of its self-refresh now */
+    /* Hold switching on turns the wheel's controller off, its lines low: a
+       wake by the wheel only with Hold still off (powermgmt.c checks again).
+       The lost packet's press is asked for before its interrupt, now that the
+       lines' interrupts are off and SDRAM is out of self-refresh */
     const bool by_wheel = rc == 0 && wheel_int && !button_hold();
     if (by_wheel)
         button_wheel_woke(&s->press);

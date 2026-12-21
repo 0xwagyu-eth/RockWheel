@@ -16,38 +16,14 @@
  *
  ****************************************************************************/
 
-/* The S5L8702's sleep at 32 kHz, after Apple's own light sleep (the iPod
- * classic's firmware 2.0.5, its IRAM routines at 0x2200279c, 0x2200244c and
- * 0x22002dcc): the data cache written back and the caches off, SDRAM in
- * self-refresh, the device clocks gated to Apple's set, the PLLs off and
- * every clock on the PMU's 32 kHz one (OSC1), the 12 MHz crystal's taken
- * away from the alive block, the CPU waiting for an interrupt; then all of
- * it back in the reverse order.
- *
- * Two things differ from Apple's. The MMU is off from the cache's write-back
- * to the end, as it maps all this flat: a table walk would read SDRAM, the
- * table being there (TTB_BASE_ADDR). And the code runs at IRAM's own
- * address, 0x22000000 up, as Apple's does, not at 0 where this firmware
- * links it, which the SDRAM controller maps there (MIUCON's remap). On the
- * way out the PLLs are started in slow mode and given their outputs once
- * locked, as pll_onoff() starts them; Apple's gives them at once. MIUCON's
- * bits 24-27 and the controller's 0x14, which Apple's leaves as its sleep
- * set them, are put back as they were.
- *
- * Between the self-refresh's request and its end nothing here touches
- * SDRAM: the code and its literals are in IRAM, the stack isn't used, and
- * interrupts stay off throughout (their vectors and stacks are at IRAM's
- * alias at 0, which the SDRAM controller maps, their handlers in SDRAM).
- * IRAM keeps its clock (PWRCON0's SMx and SM1, as Apple's). Every wait is
- * bounded: the alive block's switch to the 32 kHz clock not seen gives up
- * the wait for an interrupt (2); the 12 MHz crystal's or a PLL's not seen on
- * the way out goes on, as Apple's would wait for ever, and says so (3).
- *
- * int sleep32_iram(struct sleep32_io *io): 0 slept and woke, 1 not entered
- * (PLL2 off or not FClk's source, the caller having checked the boost, or
- * IRAM not at 0x22000000 as at 0), 2 the 32 kHz clock not taken, nothing
- * waited for, 3 slept and woke with a wait on the way out run out.
- * sleep32-6g.c has the struct; the offsets below are checked there. */
+/* The S5L8702's sleep at 32 kHz, after Apple's own light sleep (the classic's
+ * firmware 2.0.5, its IRAM routines at 0x2200279c, 0x2200244c, 0x22002dcc):
+ * the data cache written back and the caches off, SDRAM in self-refresh, the
+ * device clocks gated to Apple's set, the PLLs off and every clock on the
+ * PMU's 32 kHz one (OSC1), the 12 MHz crystal taken from the alive block, the
+ * CPU waiting for an interrupt; then all of it back in the reverse order.
+ * int sleep32_iram(struct sleep32_io *io): its returns and the struct are
+ * sleep32-6g.c's, which checks the offsets below. */
 
 #include "config.h"
 
@@ -118,6 +94,18 @@
 #define PLL_POLLS     0x40000
 #define SETTLE_LOOPS  0x100
 
+/* Unlike Apple's, the MMU is off from the cache's write-back to the end, as
+ * it maps all this flat and a table walk would read SDRAM (TTB_BASE_ADDR);
+ * the PLLs restart in slow mode and get their outputs once locked, as
+ * pll_onoff(); and MIUCON's bits 24-27 and the controller's 0x14 are put
+ * back as they were. As Apple's, the code runs at IRAM's own address,
+ * 0x22000000 up, not at the alias 0 where it links (MIUCON's remap). From
+ * the self-refresh's request to its end nothing touches SDRAM: code and
+ * literals in IRAM, no stack, interrupts off (their vectors and stacks at
+ * the alias 0, their handlers in SDRAM). IRAM keeps its clock (PWRCON0's SMx
+ * and SM1, as Apple's). Every wait is bounded: OSC1 not seen gives up the
+ * wait for an interrupt (2); the crystal or a PLL not seen on the way out
+ * goes on, where Apple's waits for ever, and says so (3). */
     .section .icode, "ax", %progbits
     .align  2
     .global sleep32_iram

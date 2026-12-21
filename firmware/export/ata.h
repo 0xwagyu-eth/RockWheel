@@ -235,8 +235,8 @@ static inline int ata_disk_can_sleep(void)
 int ata_flush(void);
 
 /* With true, the calling thread's waits for the disk keep the CPU, 4 ms at
-   most each, as a list's reads of the covers its frame is about to draw:
-   yielding, the UI got it back only milliseconds later; with false, they
+   most each, as a list's reads of the covers its frame is about to draw,
+   which yielding would get back only milliseconds later; with false, they
    give it up again as every thread's do */
 void ata_spin_waits(bool on);
 /* The drivers' waits (ata_wait.c): when one began, and the CPU given up as

@@ -186,8 +186,7 @@
 #endif
 /* each sleep's battery in health.log, at its start, each hour of it on
    battery and at its end, its time at 32 kHz and what woke it there, kept
-   in memory until USB or a power-off writes it: what a sleep takes, as
-   measured (powermgmt.c, health_log.c) */
+   in memory until USB or a power-off writes it (powermgmt.c, health_log.c) */
 #define HAVE_SLEEP_LOG
 #endif
 
@@ -233,11 +232,7 @@
    none, in mA: asleep, awake dark (playing), lit, and added at 216 MHz.
    About 0.85 of the currents estimated: 15 asleep, from a night's sleep
    log (12 to 18), 20 dark (CURRENT_NORMAL's 18), 45 lit (the light's 23
-   besides) and the boost's 45. With Battery Capacity set to the battery's,
-   a part of the load's sag is left in rather than a level read high; left
-   at the default under a large replacement, the resistance taken from it
-   is 1.5 to 2 times the battery's, and the level reads up to about 5 to 7 %
-   high in use (powermgmt.c, level_current(), level_r_mohm()). PROVISIONAL,
+   besides) and the boost's 45 (powermgmt.c, level_current()). PROVISIONAL,
    as the estimates are */
 #define LEVEL_COMP_SLEEP_MA 13
 #define LEVEL_COMP_DARK_MA  17

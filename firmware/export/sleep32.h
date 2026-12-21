@@ -25,19 +25,13 @@
 #include <time.h>
 
 /* The sleep at 32 kHz, as Apple's firmware sleeps, until an interrupt: the
-   PP502x's on the iPod Video and the iPod photo (sleep32-ipod.c) stops the
-   CPU on the 32 kHz clock with the 24 MHz oscillator off, the COP parked,
-   SDRAM in self-refresh and most device clocks gated; the S5L8702's
-   (sleep32-6g.c) the same on the PMU's 32 kHz clock, its PLLs and 12 MHz
-   crystal off, its codec powered down. The tick and the microsecond timer
-   stop meanwhile: current_tick doesn't count that time, the RTC's seconds
-   tell it. What wakes it: Hold either way, the headphones in or out, USB, a
-   charger on the dock connector, on the photo FireWire and a remote on its
-   remote connector too, the wheel with Hold off (the PP: its controller's
-   lines, a touch or a press; the S5L8702: a press, by the PMU's line), and
-   the PMU's interrupt line: its alarm, armed for each sleep only and put
-   off again at each wake, or another of its events that Apple's firmware
-   left unmasked (the S5L8702's: those Rockbox serves). */
+   PP502x (sleep32-ipod.c) runs the CPU on the 32 kHz clock with the 24 MHz
+   oscillator off, the COP parked, SDRAM in self-refresh and most device
+   clocks gated; the S5L8702 (sleep32-6g.c) on the PMU's 32 kHz clock, its
+   PLLs, crystal and codec off. The tick and the microsecond timer stop:
+   current_tick doesn't count that time, the RTC's seconds tell it. Wakes:
+   Hold, the headphones, USB, a charger, the photo's FireWire and remote, the
+   wheel with Hold off, and the PMU's line (its alarm, armed per sleep). */
 
 enum sleep32_status
 {
@@ -171,26 +165,13 @@ struct sleep32
 int sleep32_sleep(struct sleep32 *s);
 
 /* button-clickwheel.c's, from sleep32_sleep() with interrupts off, after a
-   wake by the wheel, whose packet was lost: the controller asked which
-   buttons are held, as Apple's firmware asks after its sleep, and those
-   taken as pressed, so that the wake's press only wakes it and its release
-   ends that, as at 24 MHz. If nothing is held, or it doesn't answer, the
-   next packet stands in: its button is the wake's press; with none, a
-   lift's lights the screen and ends the rule, as the release of Select
-   pressed off the ring or a quick tap's lift, the press taken as lost; a
-   touch's does so only after no answer, as a finger on the ring with
-   nothing held is no press, else only as it lights the screen, as any
-   touch does. A packet that comes before an answer is that
-   next one, and nothing more is asked. An answer that comes after the
-   query's last wait reaches the wheel's interrupt, which takes its buttons
-   as a packet's. With the finger whose press came before the sleep still on
-   the ring, no lift seen, the lost packet was that finger's: no next packet
-   stands in, and the wake is no use unless a button is held. How, in p.
-   The S5L8702's sets its receiver up again, which sends the query, and its
-   answer comes to the wheel's interrupt once interrupts are on: p is
-   written there until SLEEP32_WHEEL_ANSWER_USEC after the call, and the
-   caller waits that long for it, as an answer later than that is taken as
-   a packet's buttons */
+   wake by the wheel, whose packet was lost: the buttons held, asked of the
+   controller as Apple's firmware asks, are taken as pressed, so the wake's
+   press only wakes it; with none or no answer the next packet stands in
+   (enum sleep32_next), and a later answer comes as a packet's. How, in p. On
+   the S5L8702 the answer comes to the wheel's interrupt once interrupts are
+   on: p is written until SLEEP32_WHEEL_ANSWER_USEC after the call, which the
+   caller waits out. */
 void button_wheel_woke(struct sleep32_press *p);
 /* ...and what the next packet was since the last wake by the wheel: enum
    sleep32_next */

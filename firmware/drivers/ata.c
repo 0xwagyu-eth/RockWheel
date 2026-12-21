@@ -155,14 +155,11 @@ static inline bool ata_sleep_timed_out(void)
 }
 
 #ifdef HAVE_ATA_POWER_OFF
-/* Flash, as an iFlash is, keeps its power while the screen is lit, as the disk is
-   wanted the most then. Asleep with it, it wakes with a reset, without the quarter
-   second for its voltage and all that comes after: in 35-50 ms on an iFlash, against
-   0.6-0.75 s from power off. A disk that spins goes off as it always has.
-   Flash keeps it too for as long as a computer has the disk: the screen is
-   dark for most of a sync, and each time the power came back a Mac's reads
-   failed for seconds after, on an iPod whose cable was at its limit. The
-   computer feeds the iPod then, so the battery isn't what pays for it. */
+/* Flash, as an iFlash is, keeps its power while the screen is lit, as the
+   disk is wanted most then: asleep with power, it wakes with a reset in
+   35-50 ms on an iFlash, against 0.6-0.75 s from power off. It keeps it too
+   while a computer, which feeds the iPod, has the disk: each power-up failed
+   a Mac's reads for seconds on an iPod whose cable was at its limit. */
 static inline bool ata_keeps_power(void)
 {
 #ifndef BOOTLOADER
@@ -193,14 +190,12 @@ static inline bool ata_power_off_timed_out(void)
 
 #if defined(HAVE_ATA_POWER_OFF) && !defined(BOOTLOADER)
 /* An adapter for SD cards can be flash without saying so in what it tells of
-   itself. Taken for a disk, it has its power taken 7 s after it was last read,
-   and a read after that waits 0.6-0.75 s for it to come on again. How soon it
-   reads after power-on tells: a disk spins up first, in 1.5 s or more, flash has
-   the sector in under a second. Only a read after the power was off is timed: a
-   disk can take a write into its cache before it spins, and from standby it can
-   have what is read in its cache; with its power gone it has nothing there. The
-   fastest that a power-on can give is kept: the CPU going to other threads in
-   between only makes it longer. The rules are in ata_flash.h. */
+   itself. Taken for a disk, its power goes 7 s after its last read, and the
+   next read waits 0.6-0.75 s for it. How soon it reads after power-on tells:
+   a disk spins up first, in 1.5 s or more; flash has the sector in under a
+   second. Only a read after the power was off is timed (a disk may take a
+   write into its cache, or read from it, before it spins), and the fastest
+   is kept, as other threads only make it longer. The rules: ata_flash.h. */
 static unsigned short power_on_ms; /* the fastest kept, 0 before one */
 
 bool ata_flash_by_power_on(void)
@@ -461,10 +456,9 @@ static ICODE_ATTR int wait_for_end_of_transfer(void)
            == STATUS_RDY;
 }
 
-/* ATA: a PIO cycle before the status is read after a block written. A flash
-   drive behind a bridge, one sector to a block, was looked at too soon at
-   80 MHz and reset for it. Linux waits 10 us here; 9-10 by the timer's
-   grain. */
+/* ATA: a PIO cycle before the status is read after a block written, or a
+   flash drive behind a bridge, one sector to a block, is looked at too soon
+   at 80 MHz and reset. Linux waits 10 us here; 9-10 by the timer's grain. */
 #define PIO_WRITE_SETTLE_USEC 10
 
 static inline void pio_write_settle(void)
@@ -909,8 +903,7 @@ void ata_sleepnow(void)
         logf("ata SLEEPNOW %ld", current_tick);
         ata_lock();
         if (ata_state == ATA_ON) {
-            /* a flush the drive refused (-3) doesn't keep it awake, as
-               before that was looked at */
+            /* a flush the drive refused (-3) doesn't keep it awake */
             int rc = ata_perform_flush_cache();
             if ((rc == 0 || rc == -3) && !ata_perform_sleep()) {
                 ata_state = ATA_SLEEPING;
@@ -1521,12 +1514,10 @@ int ata_event(long id, intptr_t data)
     }
 #ifdef HAVE_ATA_POWER_OFF
     else if (id == Q_STORAGE_WAKE_AHEAD) {
-        /* the screen has lit: flash comes on now, while it's looked at, rather
-           than with what is read next. With data set (storage_wake_disk()) a
-           hard disk spins up too, this thread waiting for it, the disk marked
-           spinning up as for a read's spin-up (ata_troubled_since()), which
-           flash isn't; a drive already on has its idle time counted from
-           now. */
+        /* the screen has lit: flash comes on now, rather than with what is
+           read next. With data set (storage_wake_disk()) a hard disk spins up
+           too, this thread waiting, marked spinning up (ata_troubled_since());
+           a drive already on has its idle time counted from now. */
         ata_lock();
         const bool flash = ata_disk_isssd();
         if ((ata_state == ATA_OFF || ata_state == ATA_SLEEPING)

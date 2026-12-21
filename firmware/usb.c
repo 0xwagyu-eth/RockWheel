@@ -511,7 +511,7 @@ static inline bool usb_charge_host_is_car(void)
 
 void usb_host_configured(int config)
 {
-    /* Sync, as before: it returns at once */
+    /* Sync: nothing to tell */
     if(!usb_power_only)
         return;
     /* a computer, or a car reading a drive: configuration 1; a car on iAP
@@ -568,25 +568,15 @@ void usb_car_changed(void)
 }
 #endif
 
-/* The disk offered after Ask Every Time's Sync, or given back to the player
-   after the host ejected it, the cable still in: the bus let go as an unplug
-   lets it go, the disk given back by that same path if the host had it
-   (usb_core_exit(): its drivers' disconnect, usb_release_exclusive_storage(),
-   SYS_USB_DISCONNECTED), and taken again a moment later in the new mode, so
-   that the host enumerates the iPod anew: the disk then, or charge-only with
-   no disk at all, which no command of the host's can reach.
-   Or Car changed with a host that has the iPod, which only a new
-   enumeration shows it: the same way, the mode, the charge-only screen's
-   reason and its host counted kept, as for the same host, so that it is
-   neither asked again nor shown that screen again. A car's session ends as
-   at an unplug (usb_iap.c's disconnect: the music paused as an iPod taken
-   off its dock, the sink given back), and the next is as at a plug-in.
-   Or USB Drive's host has chosen no configuration in time, or iAP's: the
-   same way, the mode kept as for Car's, the iPod back with the plain
-   drive's IDs (usb_fallback.h), which the disk's two reconnects keep,
-   unless Car has left USB Drive meanwhile, and Car's gives up. Not with
-   the disk handed over or about to be, nor without a host; but Car's
-   change reaches a plain drive whose host is quiet. */
+/* The bus let go as an unplug lets it go, the disk given back by that path
+   if the host had it (usb_core_exit()), and taken again a moment later, so
+   that the host enumerates the iPod anew. For Ask Every Time's Sync and the
+   hand-back after an eject: the disk then, or charge-only with no disk. For
+   Car's change with a host that has the iPod, and USB Drive's fallback to the
+   plain drive (usb_fallback.h): the mode, the charge-only screen's reason and
+   the host's count kept, so it isn't asked again; a car's session ends as at
+   an unplug. Not with the disk handed over or about to be, nor without a
+   host, but for Car's change on a plain drive whose host is quiet. */
 static void usb_reconnect(int why)
 {
     if(why == RECONNECT_HAND_BACK)

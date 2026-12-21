@@ -87,14 +87,13 @@ static void sink_set_freq(uint16_t freq) {
     _iap_release_ctx();
 }
 
-/* The rates the accessory takes, from its list (iap_platform_on_acc_samprs_received()).
- * A second list, after the accessory identified again, may come with this
- * sink already playing: then the rate played is kept, at its index in the
- * new list, and announced again, as the packets are sized by the index;
- * left at the old index, they were sized for another rate, set back to the
- * list's first. A rate the new list lacks gives way to the built-in sink
- * until the caller switches back, so that the mixer takes one of the new
- * list (after PodBox df287ce13f A-2.7). */
+/* The rates the accessory takes, from its list
+ * (iap_platform_on_acc_samprs_received()). A second list, after the
+ * accessory identified again, may come with this sink already playing: the
+ * rate played is kept, at its index in the new list, and announced again, as
+ * the packets are sized by the index. A rate the new list lacks gives way to
+ * the built-in sink until the caller switches back, so that the mixer takes
+ * one of the new list (after PodBox df287ce13f A-2.7). */
 void iap_audio_configure_samprs(uint8_t sampr_mask) {
     unsigned long list[ARRAYLEN(samprs)];
     size_t        count = 0;

@@ -246,10 +246,9 @@ extern bool lcd_update_held(int *x, int *y, int *width, int *height);
 /* What changes the main screen's framebuffer last, over everything drawn,
    before a rectangle of it goes to the display: the apps' (the list's shadow
    over the main menu's pane, menu_cover.c), NULL for none. Called through
-   lcd_update_filter_rect(), which lcd_update_rect() calls first, before its
-   hold, so that a screen drawn for a slide has it too; on the main core
-   only, not with interrupts off (a crash screen), nor while a thread owns
-   the updates (a slide, whose frames are of screens that had it) */
+   lcd_update_filter_rect() before lcd_update_rect()'s hold, so that a
+   slide's screen has it too; on the main core only, not with interrupts off,
+   nor while a thread owns the updates (a slide, of screens that had it). */
 extern void (*lcd_update_filter)(int x, int y, int width, int height,
                                   bool anew);
 extern void lcd_update_filter_rect(int x, int y, int width, int height);

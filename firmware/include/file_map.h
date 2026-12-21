@@ -23,18 +23,14 @@
 #include "config.h"
 
 /* Where a part of a file lies on its drive, found once from its clusters, so
-   that it's read again by its sectors without the file system: no path looked
-   up, no chain of clusters walked, for data read often in small pieces and
-   written seldom, as the covers of the lists' rows. Only reads: what is
-   written goes through the file as ever. A map is good while no cluster has
-   left any file of the volume since it was made and the volume stays
-   mounted: a cluster of the file's could then be another's, and USB has the
-   disk. Each read takes the file system's lock as a reader, which keeps the
-   volume mounted meanwhile, and looks at the volume's count of clusters
-   freed both before the transfer and after it: clusters are freed under
-   that lock too, as by ftruncate(), and one freed meanwhile fails the read.
-   A map no longer good is made again, from the file open. Only on the file
-   system of Rockbox' own, not in the simulator. */
+   that it's read again by its sectors without the file system, for data read
+   often in small pieces and written seldom, as the lists' covers. Reads only.
+   A map is good while no cluster has left any file of the volume since it
+   was made and the volume stays mounted. Each read holds the file system's
+   lock as a reader and compares the volume's count of freed clusters before
+   and after the transfer (clusters are freed under that lock): one freed
+   meanwhile fails the read, and the map is made again from the file open.
+   Rockbox's own file system only, not the simulator. */
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE) && !defined(BOOTLOADER)
 #define HAVE_FILE_MAP
 #include "mv.h"

@@ -89,11 +89,10 @@
 
 #ifdef USB_ENABLE_IAP
 #define NUM_CONFIGS 2
-/* Configuration 2, iAP's, offered only with its driver: in every Car
-   value, but not on USB Drive's plain drive, which a host is told has
-   configuration 1 alone (usb.c, usb_iap_offered()). With the driver, as
-   always before, both. Never a configuration of no interface, which
-   Windows can't take (PodBox d8baebfba4) */
+/* Configuration 2, iAP's, offered only with its driver: in every Car value,
+   but not on USB Drive's plain drive, which a host is told has configuration
+   1 alone (usb.c, usb_iap_offered()). Never a configuration of no interface,
+   which Windows can't take (PodBox d8baebfba4) */
 #define num_configs() (usb_cdrv_iap.enabled ? NUM_CONFIGS : 1)
 #else
 #define NUM_CONFIGS 1
@@ -1428,17 +1427,14 @@ void usb_core_bus_reset(void)
     usb_fallback_bus_reset();
     bus_reset_pending = true;
     /* A request held for the USB thread, queued or being handled, is still
-     * answered there after the reset. EP0_READY forced under it would make
-     * that answer panic, and a SETUP taken after the reset would share its
-     * buffer and its queued completion. So the reset goes to the thread
-     * behind it, as a configured device's always does: the answer finds
-     * bus_reset_pending and is dropped, nothing primed; SETUPs until then
-     * are passed over and the host asks again; and usb_core_do_set_config(0)
-     * there takes back a configuration the request chose, as after any
-     * reset. EP0 is HANDLING from the moment a request is queued for the
-     * thread (at its SETUP, or at the end of a control write's data stage)
-     * until its answer; a data stage still running holds nothing, and the
-     * driver's reset flushes it. */
+     * answered there after the reset; EP0_READY forced under it would make
+     * that answer panic, and a later SETUP would share its buffer. So the
+     * reset goes to the thread behind it: the answer finds bus_reset_pending
+     * and is dropped, SETUPs until then are passed over for the host to ask
+     * again, and usb_core_do_set_config(0) takes back the request's
+     * configuration. EP0 is HANDLING from a request's queueing (its SETUP, or
+     * a control write's data stage end) to its answer; the driver's reset
+     * flushes a data stage still running. */
     if(usb_config == 0 && ep0_state != EP0_HANDLING_TX_CONTROL
        && ep0_state != EP0_HANDLING_RX_CONTROL) {
         do_bus_reset();

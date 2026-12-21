@@ -258,26 +258,20 @@ static int stkov_chain(uintptr_t p, uintptr_t end, uintptr_t stop,
 static uint32_t stkov_chains[2][STKOV_CHAIN] CACHEALIGN_ATTR;
 
 /* The trace of a Stkov record, the deepest first.
-   - Above the sp switch_thread() saved are the thread's calls as it
-     switched out: the live chain. When that sp is below the stack's bottom,
-     the overflow is still under way, and this chain is the one that
-     overflowed.
-   - Below this panic's own frames is what an overflow that has since
-     returned left: the stale frames of the calls that went deepest, as far
-     as later calls left them whole. The panic's frames are thread_stkov's,
-     from panicf's sp up to the saved one, and panicf_f's below it, whose
-     only return address is the record's pc. thread_stkov() names the
-     thread without formatting, so that nothing else of the panic's is
-     there.
+   - Above the sp switch_thread() saved are the thread's calls as it switched
+     out: the live chain. With that sp below the stack's bottom, the overflow
+     is still under way, and this chain is the one that overflowed.
+   - Below this panic's own frames (thread_stkov's, from panicf's sp up to the
+     saved one, and panicf_f's, whose only return address is the record's pc)
+     lie the stale frames of an overflow that has since returned, as far as
+     later calls left them whole. thread_stkov() names the thread without
+     formatting, so that nothing else of the panic's is there.
    - Each chain is followed by its functions' prologues, as rb_backtrace's
-     unwind stops in some of them (ata_transfer_sectors), and where a frame
-     isn't known, by the next word that is a return address.
+     unwind stops in some (ata_transfer_sectors), else by the next word that
+     is a return address.
    - Ten return addresses are picked evenly from the stale chain, then the
-     live one, the deepest and the outermost among them: the deepest ten
-     alone would name only the leaf, not the nested screens that took it
-     there. When a keyboard opened in a playlist picker from a context menu
-     overflowed as the status bar's redraw read glyphs from a font file,
-     those ten were all ata, fat and font calls.
+     live one, the deepest and the outermost among them, so that the nested
+     screens that led to the leaf are named too.
    - Nothing below the stack's bottom is read but the live chain. */
 static void stkov_trace(unsigned int core, uintptr_t panic_sp, uint32_t pc,
                         uint32_t *out)
@@ -463,8 +457,8 @@ static unsigned int hang_found;
 static unsigned long hang_ms;
 static unsigned int hang_ui;
 
-/* The HANG screen as the owner approved its text (2026-11-20), in English
-   in the system font: while the translated text isn't drawn (hang_text) */
+/* The HANG screen's text in English in the system font, while the translated
+   text isn't drawn (hang_text) */
 static void hang_draw_english(void)
 {
     static const char * const lines[] = {
@@ -546,12 +540,12 @@ static uintptr_t hang_uncached(uintptr_t a)
 }
 
 /* A thread switched out: its context's lr is a return inside switch_thread()
-   (after its first call) and its r4-r11 switch_thread()'s own by then. The
-   push of switch_thread()'s prologue, the nearest before that lr, holds the
-   caller's: the return address into the function that blocked or slept, and
-   r4-r11 as they were there. Into *pc, regs (those the push holds, else 0)
-   and *caller_sp, the sp of that call; false if the frame isn't such a push
-   within the stack, or the word in its lr's slot no return address. */
+   (after its first call), and the context's r4-r11 are switch_thread()'s own
+   by then. The push of switch_thread()'s prologue, the nearest before that
+   lr, holds the caller's return address and r4-r11. Into *pc, regs (those
+   the push holds, else 0) and *caller_sp, the sp of that call; false if the
+   frame isn't such a push within the stack, or the word in its lr's slot no
+   return address. */
 static bool switched_frame(uint32_t lr, uintptr_t sp, uintptr_t begin,
                            uintptr_t end, uint32_t *pc, uint32_t *regs,
                            uintptr_t *caller_sp)
@@ -591,10 +585,9 @@ static bool switched_frame(uint32_t lr, uintptr_t sp, uintptr_t begin,
 static bool hang_lit; /* the HANG screen's light, as its wait leaves it */
 
 /* The HANG screen's wait for Menu+Select, which resets the iPod: its light
-   out after HANG_LIGHT_S without a button (owner, 2026-11-22), so that a
-   pocket's iPod doesn't spend its battery, whose end would lose the record;
-   any button lights it again. The click wheel is polled, as nothing else
-   runs now. */
+   goes out after HANG_LIGHT_S without a button, so that the battery, whose
+   end would lose the record, lasts; any button lights it again. The click
+   wheel is polled, as nothing else runs now. */
 static void NORETURN_ATTR hang_wait(void)
 {
     system_exception_quiet();
