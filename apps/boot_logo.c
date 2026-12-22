@@ -8,8 +8,10 @@
  * written. Aligned as they are, both bytes are in one sector: a write cut
  * short leaves the old logo or the new one, never a file that won't start.
  *
- * The glint is a beam of light that slides across the logo while Rockbox
- * loads. A small thread redraws only the logo's rectangle, straight into the
+ * A pineapple starts as the outline the iPod classic's bootloader shows. A
+ * beam of light slides across it and leaves the logo behind it: changed at
+ * once, the outline's bright lattice turning dark would show as a flash. The
+ * beam then goes on crossing the logo while Rockbox loads. A small thread redraws only the logo's rectangle, straight into the
  * framebuffer. Before each frame it checks that the rectangle still holds
  * exactly what it drew last: once anything else has drawn there (a splash,
  * the USB screen, a disk error) it leaves without drawing again. Threads only
@@ -30,6 +32,7 @@
 #include "bitmaps/bootlogo.h"
 #include "bitmaps/bootlogo_silver.h"
 #include "bitmaps/bootlogo_red.h"
+#include "bitmaps/bootlogo_outline.h"
 #ifdef SIMULATOR
 #include <stdlib.h>
 #endif
@@ -74,6 +77,14 @@ const struct bitmap *boot_logo_bitmap(void)
         case BOOT_LOGO_RED:   return &bm_bootlogo_red;
         default:              return &bm_bootlogo_silver;
     }
+}
+
+static bool glint_started;      /* the outline had its turn */
+
+const struct bitmap *boot_logo_first(void)
+{
+    const struct bitmap *bm = boot_logo_bitmap();
+    return glint_started || bm == &bm_bootlogo ? bm : &bm_bootlogo_outline;
 }
 
 /** The copy in rockbox.ipod **/
@@ -150,10 +161,12 @@ void boot_logo_changed(int logo)
 
 /** The glint **/
 
-/* Both pineapples are drawn in the same box */
+/* Both pineapples and their outline are drawn in the same box */
 #define LOGO_W BMPWIDTH_bootlogo_silver
 #define LOGO_H BMPHEIGHT_bootlogo_silver
-#if BMPWIDTH_bootlogo_red != LOGO_W || BMPHEIGHT_bootlogo_red != LOGO_H
+#if BMPWIDTH_bootlogo_red != LOGO_W || BMPHEIGHT_bootlogo_red != LOGO_H \
+    || BMPWIDTH_bootlogo_outline != LOGO_W \
+    || BMPHEIGHT_bootlogo_outline != LOGO_H
 #error "the boot logos with a glint must be the same size"
 #endif
 
@@ -161,12 +174,16 @@ void boot_logo_changed(int logo)
    pixel along. BEAM_W is its half width. */
 #define SUB      16
 #define SLANT    9
-#define BEAM_W   (9 * SUB)
+#define BEAM_W   (12 * SUB)
 #define P_FIRST  (-30 * SUB)
 #define P_LAST   (LOGO_W * SUB + LOGO_H * SLANT + 30 * SUB)
-#define NO_BEAM  0x7fffffff
+#define P_BEFORE (SLANT - BEAM_W)   /* not on the logo yet */
+#define P_AFTER  ((LOGO_W - 1) * SUB + LOGO_H * SLANT + BEAM_W)
+#define NO_BEAM  0x7fffffff         /* the whole logo, unlit */
 
-#define DELAY    (HZ * 2 / 5)   /* the plain logo first */
+#define LIGHT    128            /* what the beam's middle adds */
+#define FULL     184            /* a pixel this bright is all fruit */
+
 #define PERIOD   (HZ * 8 / 5)   /* one sweep and the gap after it */
 #define MAX_TIME (HZ * 30)      /* a long start's logo rests after this */
 #define FRAME    (HZ / 30)
@@ -177,31 +194,61 @@ static long glint_stack[DEFAULT_STACK_SIZE / sizeof(long)];
 static volatile bool glint_running, glint_over;
 static int glint_x, glint_y;
 static const fb_data *glint_logo;
+static bool glint_filling;      /* the first sweep: outline ahead of the beam */
 
-/* The logo's pixel (x, y) with the beam at p: brighter ones catch more light,
-   and the black around the fruit none */
+static inline fb_data outline_pixel(int x, int y)
+{
+    return ((const fb_data *)bm_bootlogo_outline.data)[y * LOGO_W + x];
+}
+
+/* 0 to 256 as h goes from 0 to 256, with no corner at either end */
+static inline int smooth(int h)
+{
+    return h * h * (768 - 2 * h) >> 16;
+}
+
+/* k 256ths of the way from a to b */
+static inline int mix(int a, int b, int k)
+{
+    return a + ((b - a) * k >> 8);
+}
+
+/* The logo's pixel (x, y) with the beam at p. In the first sweep the outline
+   turns into the logo across the beam's width. The logo's darker pixels are
+   its smooth edge, partly fruit and partly the black around it: they get that
+   part of the light, and that part of white at most, so its shape stays as it
+   is while the beam passes */
 static fb_data glint_pixel(int x, int y, int p)
 {
     fb_data px = glint_logo[y * LOGO_W + x];
     if (p == NO_BEAM)
         return px;
 
-    int d = x * SUB + (LOGO_H - y) * SLANT - p;
-    if (d < 0)
-        d = -d;
-    if (d >= BEAM_W)
+    /* how far the beam's middle is past the pixel */
+    const int past = p - (x * SUB + (LOGO_H - y) * SLANT);
+    if (past >= BEAM_W)
         return px;
+    if (past <= -BEAM_W)
+        return glint_filling ? outline_pixel(x, y) : px;
 
     int r = FB_UNPACK_RED(px), g = FB_UNPACK_GREEN(px), b = FB_UNPACK_BLUE(px);
-    if (r <= 6 && g <= 6 && b <= 6)
-        return px;
+    if (glint_filling)
+    {
+        const fb_data from = outline_pixel(x, y);
+        const int k = smooth((past + BEAM_W) * 128 / BEAM_W);
+        r = mix(FB_UNPACK_RED(from), r, k);
+        g = mix(FB_UNPACK_GREEN(from), g, k);
+        b = mix(FB_UNPACK_BLUE(from), b, k);
+    }
+    int most = MAX(r, MAX(g, b));
+    int fill = MIN(most * 256 / FULL, 256);
 
-    int h = BEAM_W - d;                         /* 0 .. 144 */
-    int weight = 90 + (r + g + b) * 166 / 765;  /* 0.35 .. 1.0 of 256 */
-    int add = h * h * weight / 31227;           /* up to 170 */
-    r = MIN(r + add, 255);
-    g = MIN(g + add, 255);
-    b = MIN(b + add, 255);
+    const int lit = BEAM_W - (past < 0 ? -past : past);
+    int add = (smooth(lit * 256 / BEAM_W) * LIGHT >> 8) * fill >> 8;
+    int top = MAX(255 * fill >> 8, most);
+    r = MIN(r + add, top);
+    g = MIN(g + add, top);
+    b = MIN(b + add, top);
     return FB_RGBPACK(r, g, b);
 }
 
@@ -236,21 +283,24 @@ static void glint_draw(int p)
 
 static int beam_at(long t)
 {
-    if (t < DELAY || t >= MAX_TIME)
+    /* a frame that comes late still ends the first sweep with the logo */
+    if (t >= (glint_filling ? PERIOD : MAX_TIME))
         return NO_BEAM;
-    long s = (t - DELAY) % PERIOD;
+    long s = t % PERIOD;
     int p = P_FIRST + (int)(s * (P_LAST - P_FIRST) / PERIOD);
     /* between sweeps the beam is off the logo: nothing to redraw */
-    if (p <= SLANT - BEAM_W
-        || p >= (LOGO_W - 1) * SUB + LOGO_H * SLANT + BEAM_W)
+    if (p >= P_AFTER)
         return NO_BEAM;
+    if (p <= P_BEFORE)
+        return glint_filling ? P_BEFORE : NO_BEAM;
     return p;
 }
 
 static void glint_thread(void)
 {
     const long start = current_tick;
-    int shown = NO_BEAM;
+    /* as boot_logo_first() was drawn */
+    int shown = glint_filling ? P_BEFORE : NO_BEAM;
 
     while (!glint_over)
     {
@@ -262,6 +312,8 @@ static void glint_thread(void)
                 break;
             glint_draw(p);
             shown = p;
+            if (p == NO_BEAM)
+                glint_filling = false;
         }
         if (t >= MAX_TIME)
             break;
@@ -279,10 +331,15 @@ void boot_logo_glint(int x, int y)
     glint_logo = (const fb_data *)bm->data;
     glint_x = x;
     glint_y = y;
+    glint_filling = !glint_started;
+    glint_started = true;
     glint_running = true;
     if (!create_thread(glint_thread, glint_stack, sizeof(glint_stack), 0,
                        "boot glint" IF_PRIO(, PRIORITY_SYSTEM) IF_COP(, CPU)))
+    {
         glint_running = false;
+        glint_draw(NO_BEAM);
+    }
 }
 
 void boot_logo_end(void)

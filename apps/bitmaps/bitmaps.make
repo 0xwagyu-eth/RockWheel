@@ -31,7 +31,8 @@ BMPHFILES = $(BMPINCDIR)/usblogo.h $(BMPINCDIR)/remote_usblogo.h \
 	$(BMPINCDIR)/rockboxlogo.h $(BMPINCDIR)/remote_rockboxlogo.h \
 	$(BMPINCDIR)/rockboxicon.h $(BMPINCDIR)/toolsicon.h \
 	$(BMPINCDIR)/bootlogo.h \
-	$(BMPINCDIR)/bootlogo_silver.h $(BMPINCDIR)/bootlogo_red.h
+	$(BMPINCDIR)/bootlogo_silver.h $(BMPINCDIR)/bootlogo_red.h \
+	$(BMPINCDIR)/bootlogo_outline.h
 
 $(BMPHFILES): $(BMPOBJ)
 

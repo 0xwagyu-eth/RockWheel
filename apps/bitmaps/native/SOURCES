@@ -41,10 +41,12 @@ rockboxlogo.640x198x16.bmp
 #ifdef STOCK_BOOT_LOGO
 bootlogo.64x80x16.bmp
 #endif
-/* and the pineapples of Settings > Appearance > Boot Logo */
+/* and the pineapples of Settings > Appearance > Boot Logo, with the outline
+   they start as, made by themes/tools/make_outline_logo.py */
 #ifdef BOOT_LOGO_CHOICE
 bootlogo_silver.74x104x16.bmp
 bootlogo_red.74x104x16.bmp
+bootlogo_outline.74x104x16.bmp
 #endif
 
 /* The Sony NWZ linux bootloader needs icons to display a menu */

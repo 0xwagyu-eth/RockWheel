@@ -309,7 +309,7 @@ int show_logo_boot( void )
     lcd_clear_display();
     lcd_set_background(LCD_DEFAULT_BG);
 #ifdef BOOT_LOGO_CHOICE
-    const struct bitmap *logo = boot_logo_bitmap();
+    const struct bitmap *logo = boot_logo_first();
     const int x = (LCD_WIDTH - logo->width) / 2;
     /* RockWheel's own just where its bootloader draws it */
     const int y = logo == &bm_bootlogo ? STOCK_BOOT_LOGO_Y
