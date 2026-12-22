@@ -29327,6 +29327,20 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_THEME_NOTHING
+  desc: a value of Theme under Settings > Appearance: the name of a look, that of the maker Nothing's phones, a proper name kept as it is (not "none")
+  user: core
+  <source>
+    *: "Nothing"
+  </source>
+  <dest>
+    *: "Nothing"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
   id: LANG_QUICKPLAY
   desc: in Zune's main menu, the page of covers to play at once: pinned, played last and added last
   user: core

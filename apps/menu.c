@@ -1714,7 +1714,7 @@ bool menu_set_home(bool on)
         return was;
     home = on;
 #ifdef UI_THEME_HAS_ZUNE
-    if (ui_theme_zune())
+    if (ui_theme_like_modern())
     {
         /* before the skin is drawn: a list made first would have the place
            of the one before it */

@@ -1539,7 +1539,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* the padding moves the text only, the selection stays full width;
            a list with covers has its own in a theme that names one, for its
            rows without a cover */
-        const int row_start = line_indent + indent + (covers && edge ? COVER_EDGE_X : 0);
+        const int row_start = line_indent + indent
+                              + (covers && (edge || ui_theme_nothing()) ? COVER_EDGE_X : 0);
         line_indent = row_start + (covers && ui_metric(UI_METRIC_ROW_COVER_INSET) ?
                                    ui_metric(UI_METRIC_ROW_COVER_INSET)
                                    : global_settings.list_text_padding);

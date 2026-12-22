@@ -28,6 +28,7 @@
 #include "skin_engine.h"
 #include "cover_palette.h"
 #include "menu.h"
+#include "gui/ui_theme.h"
 
 #if !defined(__PCTOOL__) && defined(HAVE_BACKDROP_IMAGE)
 
@@ -281,7 +282,9 @@ int skin_shown_backdrop(const struct wps_data *data)
         && cover_palette_status_flat(NULL, NULL))
         return -1;
 #endif
-    if (data->wide_backdrop_id >= 0 && menu_theme_wide())
+    /* Nothing's main menu has the first one, with its card */
+    if (data->wide_backdrop_id >= 0 && menu_theme_wide()
+        && !(ui_theme_nothing() && menu_home()))
         return data->wide_backdrop_id;
     /* Extras has Settings' backdrop, the iPod and its disk, which the
        clock's picture covers */

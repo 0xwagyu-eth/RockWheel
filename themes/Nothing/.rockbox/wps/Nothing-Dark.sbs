@@ -1,0 +1,83 @@
+# Nothing-Dark: the lists' heading, the main menu's clock and its card. Made by themes/tools/make_nothing_theme.py
+%wd
+# the main menu's ground has the card at its foot, the others' only the dots
+%X(m_backdrop.bmp)
+%XW(backdrop.bmp)
+%Fl(2,28-Dot57-Big.fnt)
+%Fl(3,36-Dot57.fnt)
+%Fl(4,24-Dot57-Bold.fnt)
+%Fl(5,24-Dot57.fnt)
+%Fl(6,14-Inter-Medium.fnt)
+%Fl(7,14-Inter-SemiBold.fnt)
+%xl(n,m_noart.bmp,0,0)
+%xl(K,m_track.bmp,0,0)
+%xl(P,m_play.bmp,0,0,2)
+%xl(E,m_eq.bmp,0,0,4)
+%xl(L,s_lock.bmp,0,0,2)
+%xl(Z,s_bolt.bmp,0,0,2)
+%xl(G,s_ring.bmp,0,0,13)
+%xl(H,s_ring_low.bmp,0,0,13)
+%xl(J,s_ring_chg.bmp,0,0,13)
+%xl(O,k_lock.bmp,0,0,2)
+%xl(Y,k_bolt.bmp,0,0,2)
+%xl(V,k_ring.bmp,0,0,13)
+%xl(W,k_ring_low.bmp,0,0,13)
+%xl(X,k_ring_chg.bmp,0,0,13)
+%Cl(0,0,32,32,c,c)
+# Cover Flow's bar alone | the main menu | every other list
+%?LB<%VI(wide)%Vd(bar)|%?LH<%VI(home)%Vd(k)%?mp<%Vd(z)|%Vd(m)>|%VI(wide)%Vd(t)%Vd(s)%?St(battery percentage)<%Vd(two)|%Vd(one)>>>
+%Vi(home,0,58,320,120,1)%Vf(FFFFFF)%Vb(000000)
+%Vi(wide,0,48,320,192,1)%Vf(FFFFFF)%Vb(000000)
+# a list's name, and at its right the time and the battery's ring, or its
+# level under the time with Battery Percentage
+%Vl(t,12,6,186,36,3)%Vf(FFFFFF)
+%s%al%Lt
+%Vl(s,201,18,10,14,-)
+%?mh<%xd(Lb)|%xd(La)>
+%Vl(s,276,18,10,14,-)
+%?bc<%xd(Zb)|%xd(Za)>
+%Vl(s,290,16,18,18,-)
+%?bc<%?bl<%xd(Ja)|%xd(Ja)|%xd(Jb)|%xd(Jc)|%xd(Jd)|%xd(Je)|%xd(Jf)|%xd(Jg)|%xd(Jh)|%xd(Ji)|%xd(Jj)|%xd(Jk)|%xd(Jl)|%xd(Jm)>|%?if(%bl,<,21)<%?bl<%xd(Ha)|%xd(Ha)|%xd(Hb)|%xd(Hc)|%xd(Hd)|%xd(He)|%xd(Hf)|%xd(Hg)|%xd(Hh)|%xd(Hi)|%xd(Hj)|%xd(Hk)|%xd(Hl)|%xd(Hm)>|%?bl<%xd(Ga)|%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)|%xd(Gl)|%xd(Gm)>>>
+%Vl(one,212,12,60,24,5)%Vf(ADAEAD)
+%ar%?cc<%?cf<%cH:%cM|%cl:%cM>|>
+%Vl(two,212,2,60,24,5)%Vf(ADAEAD)
+%ar%?cc<%?cf<%cH:%cM|%cl:%cM>|>
+%Vl(two,212,21,60,24,5)%Vf(ADAEAD)
+%ar%?bl<|%bl%%>
+# the same in the 24 rows over Cover Flow
+%Vl(bar,12,0,196,24,4)%Vf(FFFFFF)
+%s%al%Lt
+%Vl(bar,212,0,60,24,5)%Vf(ADAEAD)
+%ar%?cc<%?cf<%cH:%cM|%cl:%cM>|>
+%Vl(bar,276,6,10,14,-)
+%?bc<%xd(Zb)|%xd(Za)>
+%Vl(bar,290,4,18,18,-)
+%?bc<%?bl<%xd(Ja)|%xd(Ja)|%xd(Jb)|%xd(Jc)|%xd(Jd)|%xd(Je)|%xd(Jf)|%xd(Jg)|%xd(Jh)|%xd(Ji)|%xd(Jj)|%xd(Jk)|%xd(Jl)|%xd(Jm)>|%?if(%bl,<,21)<%?bl<%xd(Ha)|%xd(Ha)|%xd(Hb)|%xd(Hc)|%xd(Hd)|%xd(He)|%xd(Hf)|%xd(Hg)|%xd(Hh)|%xd(Hi)|%xd(Hj)|%xd(Hk)|%xd(Hl)|%xd(Hm)>|%?bl<%xd(Ga)|%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)|%xd(Gl)|%xd(Gm)>>>
+# the main menu: a large clock, the date and the battery
+%Vl(k,12,10,110,28,2)%Vf(FFFFFF)
+%?cc<%?cf<%cH:%cM|%cl:%cM>|>
+%Vl(k,124,2,184,24,5)%Vf(ADAEAD)
+%ar%?cc<%ca %cd %cb|>
+%Vl(k,204,31,10,14,-)
+%?mh<%xd(Ob)|%xd(Oa)>
+%Vl(k,218,31,10,14,-)
+%?bc<%xd(Yb)|%xd(Ya)>
+%Vl(k,232,25,52,24,5)%Vf(ADAEAD)
+%ar%?bl<|%bl%%>
+%Vl(k,290,29,18,18,-)
+%?bc<%?bl<%xd(Xa)|%xd(Xa)|%xd(Xb)|%xd(Xc)|%xd(Xd)|%xd(Xe)|%xd(Xf)|%xd(Xg)|%xd(Xh)|%xd(Xi)|%xd(Xj)|%xd(Xk)|%xd(Xl)|%xd(Xm)>|%?if(%bl,<,21)<%?bl<%xd(Wa)|%xd(Wa)|%xd(Wb)|%xd(Wc)|%xd(Wd)|%xd(We)|%xd(Wf)|%xd(Wg)|%xd(Wh)|%xd(Wi)|%xd(Wj)|%xd(Wk)|%xd(Wl)|%xd(Wm)>|%?bl<%xd(Va)|%xd(Va)|%xd(Vb)|%xd(Vc)|%xd(Vd)|%xd(Ve)|%xd(Vf)|%xd(Vg)|%xd(Vh)|%xd(Vi)|%xd(Vj)|%xd(Vk)|%xd(Vl)|%xd(Vm)>>>
+# the song playing on the card, its cover square
+%Vl(m,12,194,32,32,-)
+%?C<%Cd|%xd(n)>
+%Vl(m,52,186,190,24,4)%Vf(FFFFFF)
+%s%?it<%it|%fn>
+%Vl(m,52,208,190,24,5)%Vf(ADAEAD)
+%s%?ia<%ia|%?iA<%iA|>>
+%Vl(m,252,204,15,12,-)
+%t(0.2)%?mp<|%xd(Ea)|%xd(Ea)>;%t(0.2)%?mp<|%xd(Eb)|%xd(Ea)>;%t(0.2)%?mp<|%xd(Ec)|%xd(Ea)>;%t(0.2)%?mp<|%xd(Ed)|%xd(Ea)>
+%Vl(m,274,195,30,30,-)
+%?mp<%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)|%xd(Pb)>
+%Vl(m,52,233,190,2,-)
+%pb(0,0,190,2,m_fill.bmp,backdrop,K)
+%Vl(z,6,198,308,24,5)%Vf(ADAEAD)
+%acNOTHING PLAYING

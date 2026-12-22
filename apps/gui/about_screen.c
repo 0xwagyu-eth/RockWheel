@@ -513,8 +513,8 @@ static int draw_band(const char *title)
     const int y0 = vp.y;
     display->set_drawmode(DRMODE_SOLID);
 #ifdef UI_THEME_HAS_ZUNE
-    /* Zune's: a group's small name in the accent, as its lists have them */
-    if (ui_theme_zune())
+    /* Zune's and Nothing's: a group's small name in the accent, as its lists have them */
+    if (ui_theme_like_modern())
     {
         const int group = font_of(UI_FONT_GROUP);
         text(group, ui_metric(UI_METRIC_TEXT_INSET), y0, title,

@@ -1982,6 +1982,8 @@ const char *get_token_value(struct gui_wps *gwps,
             return menu_theme_wide() ? "w" : NULL;
         case SKIN_TOKEN_MENU_HOME:
             return menu_home() ? "h" : NULL;
+        case SKIN_TOKEN_TITLE_BAR_ALONE:
+            return sb_skin_title_bar_drawing() ? "b" : NULL;
         case SKIN_TOKEN_VOLUME_PERCENT:
         {
             /* nothing with Volume Number off: the bar alone, as on a stock

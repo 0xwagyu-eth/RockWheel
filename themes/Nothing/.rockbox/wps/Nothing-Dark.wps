@@ -1,0 +1,145 @@
+# Nothing-Dark: Now Playing. Made by themes/tools/make_nothing_theme.py
+%wd
+%X(backdrop.bmp)
+%Fl(2,28-Dot57-Big.fnt)
+%Fl(3,36-Dot57.fnt)
+%Fl(4,24-Dot57-Bold.fnt)
+%Fl(5,24-Dot57.fnt)
+%Fl(6,14-Inter-Medium.fnt)
+%Fl(7,14-Inter-SemiBold.fnt)
+%xl(D,blink.bmp,0,0,2)
+%xl(E,eq.bmp,0,0,4)
+%xl(N,noart.bmp,0,0)
+%xl(B,pb_bg.bmp,0,0)
+%xl(b,Scrub Track.bmp,0,0)
+%xl(S,shuffle.bmp,24,18,2)
+%xl(V,prev.bmp,86,20)
+%xl(P,play.bmp,138,6,2)
+%xl(X,next.bmp,210,20)
+%xl(R,repeat.bmp,272,18,3)
+%xl(O,speaker.bmp,18,14)
+%xl(U,vol_bg.bmp,0,0)
+%xl(K,Knob.bmp,0,0)
+%xl(k,Lock.bmp,0,0)
+# the views, cycled with the centre button:
+# normal | scrubber | album art | lyrics | rating | speed
+%?mw<%Vd(top)%?mh<%Vd(hold)|%Vd(dot)>%?kk<%Vd(song)%?pE(15)<%?It<%Vd(next)|%Vd(album)>|%Vd(album)>|%Vd(show)|%Vd(book)>%?C<%Vd(art)|%Vd(noart)>%Vd(times)%Vd(pb)%?kk<%?St(now playing format)<%?St(now playing rating)<%Vd(small2)%Vd(fmt2)|%?rr<%Vd(fmt1)|%Vd(small2)%Vd(fmt2)>>|%?St(now playing rating)<%Vd(small1)|%?rr<|%Vd(small1)>>>||>%?mv(2.0)<%Vd(volume)|%Vd(keys)>|%Vd(top)%?mh<%Vd(hold)|%Vd(dot)>%?kk<%Vd(song)%?pE(15)<%?It<%Vd(next)|%Vd(album)>|%Vd(album)>|%Vd(show)|%Vd(book)>%?C<%Vd(art)|%Vd(noart)>%Vd(times)%Vd(scrub)%?kk<%?St(now playing format)<%?St(now playing rating)<%Vd(small2)%Vd(fmt2)|%?rr<%Vd(fmt1)|%Vd(small2)%Vd(fmt2)>>|%?St(now playing rating)<%Vd(small1)|%?rr<|%Vd(small1)>>>||>%Vd(keys)|%?C<%Vd(bigart)|%Vd(bignote)>|%Vd(lyrics)%Vd(thin)%Vd(lowtimes)|%Vd(top)%?mh<%Vd(hold)|%Vd(dot)>%?kk<%Vd(song)%?pE(15)<%?It<%Vd(next)|%Vd(album)>|%Vd(album)>|%Vd(show)|%Vd(book)>%?C<%Vd(art)|%Vd(noart)>%Vd(times)%Vd(pb)%Vd(rating)|%Vd(top)%?mh<%Vd(hold)|%Vd(dot)>%?kk<%Vd(song)%?pE(15)<%?It<%Vd(next)|%Vd(album)>|%Vd(album)>|%Vd(show)|%Vd(book)>%?C<%Vd(art)|%Vd(noart)>%Vd(times)%Vd(pb)%?kk<%?St(now playing format)<%?St(now playing rating)<%Vd(small2)%Vd(fmt2)|%?rr<%Vd(fmt1)|%Vd(small2)%Vd(fmt2)>>|%?St(now playing rating)<%Vd(small1)|%?rr<|%Vd(small1)>>>||>%Vd(speed)>
+# a dot that blinks while it plays, or the lock with Hold on; the place in
+# the list; the pitch or a book's speed in the label's place
+%Vl(dot,12,14,8,8,-)
+%t(0.5)%?mp<%xd(Da)|%xd(Db)|%xd(Da)|%xd(Db)|%xd(Db)>;%t(0.5)%xd(Da)
+%Vl(hold,10,11,10,14,-)
+%xd(k)
+%Vl(top,24,6,170,24,5)%Vf(FFFFFF)
+%?kp<%kp|%?ks<%ks|NOW PLAYING>>
+%Vl(top,198,6,110,24,5)%Vf(ADAEAD)
+%ar%pp/%pe
+%Vl(top,134,34,148,28,2)%Vf(FFFFFF)
+%pc
+%Vl(top,284,36,20,24,-)
+%t(0.2)%?mp<|%xd(Ea)|%xd(Ea)>;%t(0.2)%?mp<|%xd(Eb)|%xd(Ea)>;%t(0.2)%?mp<|%xd(Ec)|%xd(Ea)>;%t(0.2)%?mp<|%xd(Ed)|%xd(Ea)>
+# the cover, square
+%Cl(0,0,108,108,c,c)
+%Vl(art,12,34,108,108,-)
+%Cd
+%Vl(noart,12,34,108,108,-)
+%xd(N)
+# the song beside it; a podcast's show and date; a book's author and chapter
+%Vl(song,134,66,174,24,4)%Vf(FFFFFF)
+%s%al%?it<%it|%fn>%iE
+%Vl(song,134,92,174,24,5)%Vf(ADAEAD)
+%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>>
+%Vl(album,134,116,174,24,5)%Vf(ADAEAD)
+%s%al%?id<%id|>
+%Vl(next,134,116,174,24,5)%Vf(D71921)
+%sNEXT > %It
+%Vl(show,134,66,174,24,4)%Vf(FFFFFF)
+%s%al%?it<%it|%fn>%iE
+%Vl(show,134,92,174,24,5)%Vf(ADAEAD)
+%s%al%?id<%id|%Sx(Unknown Album)>
+%Vl(show,134,116,174,24,5)%Vf(ADAEAD)
+%s%al%kd
+%Vl(book,134,66,174,24,4)%Vf(FFFFFF)
+%s%al%?it<%it|%fn>%iE
+%Vl(book,134,92,174,24,5)%Vf(ADAEAD)
+%s%al%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>
+%Vl(book,134,116,174,24,5)%Vf(ADAEAD)
+%s%al%?kc<%kc|%id>
+# the bar of dots, the scrubber's with a mark, and the times under it
+%Vl(pb,12,150,296,4,-)
+%pb(0,0,296,4,pb_fill.bmp,backdrop,B)
+%Vl(scrub,6,148,308,9,-)
+%pb(6,0,296,9,Scrub Fill.bmp,backdrop,b,slider,K,slidercentre)
+%Vl(times,12,156,96,24,5)%Vf(ADAEAD)
+%al-%pr
+%Vl(times,200,156,108,24,5)%Vf(ADAEAD)
+%ar%pt
+%xl(G,Ratings.bmp,0,0,11)
+%xl(g,Ratings RTL.bmp,0,0,11)
+%Vl(small1,122,163,76,12,-)
+%?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
+%Vl(small2,122,157,76,12,-)
+%?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
+%Vl(fmt1,110,162,100,14,6)%Vf(ADAEAD)
+%ac%fB
+%Vl(fmt2,110,170,100,14,6)%Vf(ADAEAD)
+%ac%fB
+# never shown, it only gives %fB the font of the bitrate
+%Vl(bitrate,0,0,1,1,6)
+# shuffle, the keys and repeat; the volume in their place as the wheel
+# turns, with its lock at a limit (%nL)
+%Vl(keys,0,184,320,56,-)
+%?ps<%xd(Sb)|%xd(Sa)>
+%xd(V)
+%?mp<%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)|%xd(Pb)>
+%xd(X)
+%?mm<%xd(Ra)|%xd(Rb)|%xd(Rc)|%xd(Rb)|%xd(Rb)>
+%Vl(volume,0,184,48,56,-)
+%xd(O)
+%Vl(volume,50,208,168,4,-)
+%pv(0,0,168,4,vol_fill.bmp,backdrop,U)
+%Vl(volume,222,203,10,14,-)
+%nL(-,k)
+%Vl(volume,234,198,76,24,5)%Vf(FFFFFF)
+%ar%nv(1)
+# rating: five large stars there, a half star's picture over the star after them
+%xl(T,Stars.bmp,0,0,6)
+%xl(t,Stars RTL.bmp,0,0,6)
+%xl(hsl0,Half Star.bmp,0,0)
+%xl(hsr0,Half Star RTL.bmp,119,0)
+%xl(hsl1,Half Star.bmp,30,0)
+%xl(hsr1,Half Star RTL.bmp,89,0)
+%xl(hsl2,Half Star.bmp,60,0)
+%xl(hsr2,Half Star RTL.bmp,59,0)
+%xl(hsl3,Half Star.bmp,90,0)
+%xl(hsr3,Half Star RTL.bmp,29,0)
+%xl(hsl4,Half Star.bmp,120,0)
+%xl(hsr4,Half Star RTL.bmp,-1,0)
+%Vl(rating,89,200,142,22,-)
+%?Sr<%?rr<%xd(ta)|%xd(ta)%xd(hsr0)|%xd(tb)|%xd(tb)%xd(hsr1)|%xd(tc)|%xd(tc)%xd(hsr2)|%xd(td)|%xd(td)%xd(hsr3)|%xd(te)|%xd(te)%xd(hsr4)|%xd(tf)>|%?rr<%xd(Ta)|%xd(Ta)%xd(hsl0)|%xd(Tb)|%xd(Tb)%xd(hsl1)|%xd(Tc)|%xd(Tc)%xd(hsl2)|%xd(Td)|%xd(Td)%xd(hsl3)|%xd(Te)|%xd(Te)%xd(hsl4)|%xd(Tf)>>
+# the large cover, and the note in its place
+%Vl(bigart,54,14,212,212,-)
+%Cl(0,0,212,212,c,c)
+%Cd
+%xl(L,Note Large.bmp,0,0)
+%Vl(bignote,54,14,212,212,-)
+%xd(L)
+# Pitch, or a podcast's or a book's speed: its value over its bar, a tortoise
+# for slower and a hare for faster at the ends
+%xl(slower,Pitch Slower.bmp,0,0)
+%xl(faster,Pitch Faster.bmp,0,0)
+%xl(normal,Pitch Normal.bmp,0,6)
+%Vl(speed,50,186,220,24,5)%Vf(FFFFFF)
+%ac%kv
+%Vl(speed,26,213,13,9,-)
+%xd(slower)
+%Vl(speed,50,215,220,11,-)
+%kb(0,0,220,4,pb_fill.bmp,backdrop,B,mark,normal)
+%Vl(speed,282,213,12,10,-)
+%xd(faster)
+# the lyrics in the lists' font over the bar and its times
+%Vl(lyrics,12,8,296,196,1)%Vf(FFFFFF)
+%Vl(thin,12,209,296,4,-)
+%pb(0,0,296,4,pb_fill.bmp,backdrop,B)
+%Vl(lowtimes,12,214,296,24,5)%Vf(ADAEAD)
+%al%pc%ar-%pr
