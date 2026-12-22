@@ -482,7 +482,11 @@ static bool usb_drv_reset(void)
     /* If a PHY type is specified, set it now */
     REG_PORTSC1 = (REG_PORTSC1 & ~PORTSCX_PHY_TYPE_SEL) | USB_PORTSCX_PHY_TYPE;
 #endif
+#ifdef USB_APPLE_POWER_ORDER
+    REG_USBMODE = USBMODE_CTRL_MODE_IDLE;
+#else
     sleep(HZ/20);
+#endif
     REG_USBCMD |= USBCMD_CTRL_RESET;
     if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
         return false;
@@ -522,6 +526,93 @@ static void td_set_buf_ptr(struct transfer_descriptor* td, const void* ptr){
     td->buff_ptr4 = ((unsigned int)ptr & 0xfffff000) + 0x4000;
 }
 
+#ifdef USB_ONE_TD_PER_PRIME
+/* A transfer in pieces: its dTDs, primed one at a time, and the next of them
+   to prime; count 0 without one. Changed with interrupts off, and stopped
+   before every flush that ends a transfer, else the interrupt could prime
+   the next piece of one that is over */
+static struct { uint8_t count, next; } pieces[USB_NUM_ENDPOINTS*2];
+
+/* before the prime: the dTDs unlinked, each with its IOC */
+static void pieces_begin(int pipe, int count)
+{
+    struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+
+    pieces[pipe].count = 0;
+    if (pipe / 2 == EP_CONTROL || count < 2)
+        return;
+    for (int i = 0; i < count - 1; i++) {
+        first[i].next_td_ptr = DTD_NEXT_TERMINATE;
+        first[i].size_ioc_sts |= DTD_IOC;
+    }
+    pieces[pipe].count = count;
+    pieces[pipe].next = 1;
+}
+
+/* pipe's pieces a chain again, as transfer_completed() walks it; false if
+   it had none */
+static bool pieces_stop(int pipe)
+{
+    struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    const int count = pieces[pipe].count;
+
+    for (int i = 0; i < count - 1; i++)
+        first[i].next_td_ptr = (unsigned int)&first[i + 1];
+    pieces[pipe].count = 0;
+    return count != 0;
+}
+
+static void pieces_stop_mask(unsigned int mask)
+{
+    const int oldlevel = disable_irq_save();
+    for (int pipe = 0; pipe < USB_NUM_ENDPOINTS*2; pipe++)
+        if (mask & pipe2mask[pipe])
+            pieces_stop(pipe);
+    restore_irq(oldlevel);
+}
+
+/* In the interrupt, a piece of pipe's complete: true while the transfer goes
+   on, its next piece primed. One that ended short or with an error ends it,
+   with nothing moved by those after it */
+static bool pieces_next(int pipe)
+{
+    struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    const int count = pieces[pipe].count;
+    const int next = pieces[pipe].next;
+
+    if (!count)
+        return false;
+    const unsigned int sts = first[next - 1].size_ioc_sts;
+    if (sts & DTD_STATUS_ACTIVE)
+        return true;
+    if (next < count && !(sts & (DTD_ERROR_MASK | DTD_PACKET_SIZE))) {
+        struct queue_head *qh = &qh_array[pipe];
+        pieces[pipe].next = next + 1;
+        qh->dtd.next_td_ptr = (unsigned int)&first[next];
+        qh->dtd.size_ioc_sts &= ~(QH_STATUS_HALT | QH_STATUS_ACTIVE);
+        /* not |=: that could prime another pipe again, as its prime ends */
+        REG_ENDPTPRIME = pipe2mask[pipe];
+        return true;
+    }
+    for (int i = next; i < count; i++)
+        first[i].size_ioc_sts &= ~DTD_STATUS_ACTIVE;
+    pieces_stop(pipe);
+    return false;
+}
+#endif /* USB_ONE_TD_PER_PRIME */
+
+#ifdef USB_NO_INT_THRESHOLD
+/* USBCMD's interrupt threshold (USBCMD_ITC_*). Interrupts off, as RUN is in
+   the same register: it isn't set again after a give-up in the interrupt */
+static void set_int_threshold(unsigned int itc)
+{
+    const int oldlevel = disable_irq_save();
+    if (!given_up)
+        REG_USBCMD = (REG_USBCMD & ~USBCMD_ITC) | itc;
+    restore_irq(oldlevel);
+}
+#endif
+
 /* One-time driver startup init */
 void usb_drv_startup(void)
 {
@@ -549,6 +640,22 @@ void usb_drv_startup(void)
        ((type) == USB_ENDPOINT_XFER_INT ? "INTR" : "INVL"))))
 #endif
 
+#ifdef USB_DISK_IN_FROM_TOP
+/* A direction left off has the type of the one in use beside it, or that
+   one's data toggle isn't defined (manual: 32.9.5.18, the caution) */
+static unsigned int unused_partner_type(unsigned int ctrl, int ep_dir,
+                                        int type)
+{
+    if (ep_dir == DIR_IN) {
+        if (!(ctrl & EPCTRL_RX_ENABLE))
+            ctrl = (ctrl & ~EPCTRL_RX_TYPE) | type << EPCTRL_RX_EP_TYPE_SHIFT;
+    }
+    else if (!(ctrl & EPCTRL_TX_ENABLE))
+        ctrl = (ctrl & ~EPCTRL_TX_TYPE) | type << EPCTRL_TX_EP_TYPE_SHIFT;
+    return ctrl;
+}
+#endif
+
 static void init_endpoint(int ep, int type, int mps) {
     const int ep_num = EP_NUM(ep);
     const int ep_dir = EP_DIR(ep);
@@ -566,6 +673,9 @@ static void init_endpoint(int ep, int type, int mps) {
         ctrl |= EPCTRL_RX_DATA_TOGGLE_RST | EPCTRL_RX_ENABLE | type << EPCTRL_RX_EP_TYPE_SHIFT;
         qh = &qh_array[ep_num * 2];
     }
+#ifdef USB_DISK_IN_FROM_TOP
+    ctrl = unused_partner_type(ctrl, ep_dir, type);
+#endif
     REG_ENDPTCTRL(ep_num) = ctrl;
 
     if(mps == -1) {
@@ -619,12 +729,18 @@ void usb_drv_init(void)
         USBINTR_INT_EN |
         USBINTR_ERR_INT_EN |
         USBINTR_PTC_DETECT_EN |
+#ifdef USB_NO_INT_THRESHOLD
+        USBINTR_DEVICE_SUSPEND |
+#endif
         USBINTR_RESET_EN;
 
     usb_drv_int_enable(true);
 
     /* go go go */
     REG_USBCMD |= USBCMD_RUN;
+#ifdef USB_NO_INT_THRESHOLD
+    set_int_threshold(USBCMD_ITC_NO_THRESHOLD);
+#endif
 
     logf("usb_drv_init() finished");
     logf("usb id %x", REG_ID);
@@ -633,6 +749,7 @@ void usb_drv_init(void)
 
     /* now a bus reset will occur. see bus_reset() */
 
+#ifndef USB_DISK_IN_FROM_TOP
     /* manual: 32.9.5.18 (Caution): Leaving an unconfigured endpoint control
      * will cause undefined behavior for the data pid tracking on the active
      * endpoint/direction. */
@@ -640,10 +757,16 @@ void usb_drv_init(void)
         init_endpoint(ep_num | USB_DIR_IN, USB_ENDPOINT_XFER_BULK, -1);
         init_endpoint(ep_num | USB_DIR_OUT, USB_ENDPOINT_XFER_BULK, -1);
     }
+#endif
 }
 
 void usb_drv_exit(void)
 {
+#ifdef USB_APPLE_POWER_ORDER
+    REG_USBINTR = 0;
+    /* as Apple's firmware has it: these PHY bits off before RUN */
+    outl(inl(0x70000028) & ~0x30a, 0x70000028);
+#endif
     usb_drv_stop();
 
     /* TODO : is one of these needed to save power ?
@@ -652,6 +775,16 @@ void usb_drv_exit(void)
     */
 
     usb_drv_int_enable(false);
+
+#ifdef USB_APPLE_POWER_ORDER
+    /* before usb_enable() takes its clocks away; one given up is reset
+       there, by its block */
+    if (!given_up) {
+        REG_USBCMD |= USBCMD_CTRL_RESET;
+        if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
+            controller_given_up();
+    }
+#endif
 }
 
 void usb_drv_int(void)
@@ -705,6 +838,11 @@ void usb_drv_int(void)
         REG_USBSTS = USBSTS_PORT_CHANGE;
     }
 
+#ifdef USB_NO_INT_THRESHOLD
+    if (status & USBSTS_SUSPEND)
+        REG_USBSTS = USBSTS_SUSPEND;
+#endif
+
     /* sof */
     if (status & USBSTS_SOF) {
         REG_USBSTS = USBSTS_SOF;
@@ -723,11 +861,144 @@ bool usb_drv_stalled(int endpoint,bool in)
     }
 
 }
+
+#ifdef USB_CLEAR_HALT_ENDS_TRANSFER
+static unsigned int td_length(const struct transfer_descriptor *td)
+{
+    return td->reserved & DTD_RESERVED_LENGTH_MASK;
+}
+
+static unsigned int td_left(const struct transfer_descriptor *td)
+{
+    return (td->size_ioc_sts & DTD_PACKET_SIZE) >> DTD_LENGTH_BIT_POS;
+}
+
+/* nothing of pipe's transfer moved yet: its first dTD in the overlay with
+   its whole length left */
+static bool td_untouched(int pipe)
+{
+    const struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    const struct queue_head *qh = &qh_array[pipe];
+
+    return (first->reserved & DTD_RESERVED_IN_USE) &&
+           (first->size_ioc_sts & DTD_STATUS_ACTIVE) &&
+           qh->curr_dtd_ptr == (unsigned int)first &&
+           (qh->dtd.size_ioc_sts & DTD_STATUS_ACTIVE) &&
+           td_left(&qh->dtd) == td_length(first);
+}
+
+/* after pipe's flush: its transfer primed again from its start, unless the
+   flush let it end */
+static void td_prime_again(int pipe)
+{
+    struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    struct queue_head *qh = &qh_array[pipe];
+
+    if (!(first->size_ioc_sts & DTD_STATUS_ACTIVE))
+        return;
+    qh->dtd.next_td_ptr = (unsigned int)first;
+    qh->dtd.size_ioc_sts &= ~(QH_STATUS_HALT | QH_STATUS_ACTIVE);
+    REG_ENDPTPRIME = pipe2mask[pipe];
+}
+
+/* the last dTD of pipe's chain retired */
+static bool td_chain_retired(int pipe)
+{
+    const struct transfer_descriptor *td = &td_array[pipe*NUM_TDS_PER_EP];
+
+    for (int i = 1; i < NUM_TDS_PER_EP &&
+                    td->next_td_ptr != DTD_NEXT_TERMINATE; i++)
+        td++;
+    return !(td->size_ioc_sts & DTD_STATUS_ACTIVE);
+}
+
+/* After pipe's flush, its transfer's dTDs a chain: ended as failed, with the
+   length that had moved. A dTD of it retired before the flush left a
+   completion bit, which would end it a second time */
+static void td_fail(int pipe)
+{
+    struct queue_head *qh = &qh_array[pipe];
+    struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    int length = 0;
+
+    for (int i = 0; i < NUM_TDS_PER_EP; i++) {
+        const struct transfer_descriptor *td = &first[i];
+        const bool under_way = (td->size_ioc_sts & DTD_STATUS_ACTIVE) &&
+                               qh->curr_dtd_ptr == (unsigned int)td;
+        length += td_length(td) - td_left(under_way ? &qh->dtd : td);
+        if (td->next_td_ptr == DTD_NEXT_TERMINATE)
+            break;
+    }
+    REG_ENDPTCOMPLETE = pipe2mask[pipe];
+    memset(first, 0, NUM_TDS_PER_EP * sizeof(*first));
+    qh->status = DTD_STATUS_HALTED;
+    if (qh->wait) {
+        qh->wait = 0;
+        semaphore_release(&transfer_completion_signal[pipe]);
+    }
+    complete_transfer(pipe / 2, pipe % 2 ? USB_DIR_IN : USB_DIR_OUT,
+                      qh->status, length);
+}
+
+/* CLEAR_FEATURE(ENDPOINT_HALT) as Apple's firmware answers it. The halt
+   cleared, the endpoint's transfer ended as failed, the toggle reset; the
+   transfers primed on the others and not begun are flushed and primed again.
+   Bulk endpoints alone: the HID and audio drivers send nothing again after
+   a failure. False for the others, left to the caller; an endpoint number
+   the controller hasn't, from the host, touches nothing. */
+static bool clear_halt(int ep_num, bool in)
+{
+    if (ep_num >= USB_NUM_ENDPOINTS)
+        return true;
+    const unsigned int type = (REG_ENDPTCTRL(ep_num) >>
+        (in ? EPCTRL_TX_EP_TYPE_SHIFT : EPCTRL_RX_EP_TYPE_SHIFT)) & 0x3;
+    if (ep_num == EP_CONTROL || type != USB_ENDPOINT_XFER_BULK)
+        return false;
+
+    const int pipe = ep_num * 2 + (in ? 1 : 0);
+    const unsigned int mask = pipe2mask[pipe];
+    const int oldlevel = disable_irq_save();
+
+    REG_ENDPTCTRL(ep_num) &= in ? ~EPCTRL_TX_EP_STALL : ~EPCTRL_RX_EP_STALL;
+
+    const unsigned int primed = REG_ENDPTSTATUS | REG_ENDPTPRIME;
+    bool under_way = primed & mask;
+#ifdef USB_ONE_TD_PER_PRIME
+    /* between two of its pieces too */
+    if (pieces_stop(pipe))
+        under_way = true;
+#endif
+    unsigned int others = 0;
+    for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
+        if (p != pipe && (primed & pipe2mask[p]) && td_untouched(p))
+            others |= pipe2mask[p];
+
+    if (flush_endpoints(mask | others)) {
+        REG_ENDPTCTRL(ep_num) |= in ? EPCTRL_TX_DATA_TOGGLE_RST
+                                    : EPCTRL_RX_DATA_TOGGLE_RST;
+        /* one done by now is the interrupt's to complete */
+        if (under_way && !((REG_ENDPTCOMPLETE & mask) &&
+                           td_chain_retired(pipe)))
+            td_fail(pipe);
+        for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
+            if (others & pipe2mask[p])
+                td_prime_again(p);
+    }
+    restore_irq(oldlevel);
+    return true;
+}
+#endif /* USB_CLEAR_HALT_ENDS_TRANSFER */
+
 void usb_drv_stall(int endpoint, bool stall, bool in)
 {
     int ep_num = EP_NUM(endpoint);
 
     logf("%sstall %d", stall ? "" : "un", ep_num);
+
+#ifdef USB_CLEAR_HALT_ENDS_TRANSFER
+    if (!stall && clear_halt(ep_num, in))
+        return;
+#endif
 
     if(in) {
         if (stall) {
@@ -799,6 +1070,9 @@ bool usb_drv_powered(void)
 void usb_drv_reset_endpoint(int endpoint, bool send)
 {
     int pipe = EP_NUM(endpoint) * 2 + (send ? 1 : 0);
+#ifdef USB_ONE_TD_PER_PRIME
+    pieces_stop_mask(pipe2mask[pipe]);
+#endif
     flush_endpoints(pipe2mask[pipe]);
 }
 
@@ -975,6 +1249,11 @@ int usb_drv_batch_start(void) {
     /* pull initial buffers */
     batch_fill_tds();
 
+#ifdef USB_NO_INT_THRESHOLD
+    /* a SOF comes every 125 us at high speed: its interrupt every 1 ms, a
+       packet's time */
+    set_int_threshold(USBCMD_ITC_8_MICRO_FRM);
+#endif
     /* monitor sof */
     if (!given_up)
         REG_USBINTR |= USBINTR_SOF_EN;
@@ -986,6 +1265,9 @@ int usb_drv_batch_stop(void) {
 
     /* disable sof interrupt */
     REG_USBINTR &= ~USBINTR_SOF_EN;
+#ifdef USB_NO_INT_THRESHOLD
+    set_int_threshold(USBCMD_ITC_NO_THRESHOLD);
+#endif
 
     /* break the chain */
     /* terminating qh->dtd.next_td_ptr is not reliable */
@@ -1108,12 +1390,20 @@ static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait)
         len-=tdlen;
     }
     while(len>0);
+#ifdef USB_ONE_TD_PER_PRIME
+    pieces_begin(pipe, cur_td - new_td);
+#endif
     //logf("starting ep %d %s",ep_num,send?"send":"receive");
 
     qh->dtd.next_td_ptr = (unsigned int)new_td;
     qh->dtd.size_ioc_sts &= ~(QH_STATUS_HALT | QH_STATUS_ACTIVE);
 
+#ifdef USB_ONE_TD_PER_PRIME
+    /* pieces_next() leaves its prime under way */
+    REG_ENDPTPRIME = mask;
+#else
     REG_ENDPTPRIME |= mask;
+#endif
 
     if(ep_num == EP_CONTROL && (REG_ENDPTSETUPSTAT & EPSETUP_STATUS_EP0)) {
         /* 32.14.3.2.2 */
@@ -1207,7 +1497,15 @@ static void release_waiters(void)
 
 void usb_drv_cancel_all_transfers(void)
 {
+#ifdef USB_ONE_TD_PER_PRIME
+    pieces_stop_mask(~0u);
+#endif
     flush_endpoints(~0u);
+#ifdef USB_ONE_TD_PER_PRIME
+    /* a piece that ended in the flush: with its dTDs cleared below, its
+       interrupt would take the transfer for one done, of no bytes */
+    REG_ENDPTCOMPLETE = REG_ENDPTCOMPLETE;
+#endif
 
     memset(td_array, 0, sizeof td_array);
     release_waiters();
@@ -1306,6 +1604,10 @@ static void transfer_completed(void)
             int pipe = ep * 2 + dir;
             if (mask & pipe2mask[pipe]) {
                 struct queue_head* qh = &qh_array[pipe];
+#ifdef USB_ONE_TD_PER_PRIME
+                if (pieces_next(pipe))
+                    continue;
+#endif
 
                 int length=0;
                 struct transfer_descriptor* td=&td_array[pipe*NUM_TDS_PER_EP];
@@ -1369,6 +1671,9 @@ static void bus_reset(void)
     logf("usb bus_reset");
 
     REG_USBINTR &= ~USBINTR_SOF_EN;
+#ifdef USB_NO_INT_THRESHOLD
+    set_int_threshold(USBCMD_ITC_NO_THRESHOLD);
+#endif
     batch_stopped = true;
 
     REG_DEVICEADDR = 0;

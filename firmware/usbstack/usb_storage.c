@@ -160,6 +160,7 @@
 #define SENSE_ILLEGAL_REQUEST       0x05
 #define SENSE_UNIT_ATTENTION        0x06
 #define SENSE_DATA_PROTECT          0x07
+#define SENSE_ABORTED_COMMAND       0x0b
 
 #define ASC_MEDIUM_NOT_PRESENT      0x3a
 #define ASC_INVALID_FIELD_IN_CBD    0x24
@@ -788,6 +789,51 @@ unsigned int usb_storage_ends_untold(void)
 #endif
 }
 
+#ifdef USB_CLEAR_HALT_ENDS_TRANSFER
+/* A transfer the host ended, with CLEAR_FEATURE(HALT) on its endpoint
+ * (failed, usb-drv-arc.c) or a Bulk-Only reset: true if this was all there
+ * is to do for it. A CSW goes again, as the host reads it next, and so does
+ * the receive of the next CBW. A data stage is answered with a failed CSW,
+ * its sense saying who ended it; one with a sense already is left to its
+ * state. */
+static bool ended_by_host(int dir, int status)
+{
+    if(status == 0) {
+        /* done just before a Bulk-Only reset, whose request came first: no
+         * CBW has come in to run */
+        return state == WAITING_FOR_COMMAND && dir == USB_DIR_IN;
+    }
+
+    switch(state) {
+        case WAITING_FOR_CSW_COMPLETION: /* the next CBW is in already */
+        case WAITING_FOR_CSW_COMPLETION_OR_COMMAND:
+        case WAITING_FOR_COMMAND:
+            if(dir == USB_DIR_IN && state != WAITING_FOR_COMMAND)
+                usb_drv_send_nonblocking(EP_IN, csw_buffer,
+                        sizeof(struct command_status_wrapper));
+            if(dir == USB_DIR_OUT && state != WAITING_FOR_CSW_COMPLETION)
+                usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+            return true;
+        case RECEIVING_BLOCKS:
+#ifdef WRITE_BEHIND
+            semaphore_release(&slots_free);
+#endif
+            /* fallthrough */
+        case SENDING_BLOCKS:
+        case SENDING_RESULT:
+#if CONFIG_RTC
+        case RECEIVING_TIME:
+#endif
+            memset(&cur_sense_data, 0, sizeof(cur_sense_data));
+            cur_sense_data.sense_key = SENSE_ABORTED_COMMAND;
+            send_csw(UMS_STATUS_FAIL);
+            return true;
+        default:
+            return false;
+    }
+}
+#endif /* USB_CLEAR_HALT_ENDS_TRANSFER */
+
 /* called by usb_core_transfer_complete() */
 static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
 {
@@ -801,6 +847,10 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
     logf("transfer result for ep %d/%d %X %d", ep,dir,status, length);
 
     account_data_transfer(dir, status, length);
+#ifdef USB_CLEAR_HALT_ENDS_TRANSFER
+    if(ended_by_host(dir, status))
+        return;
+#endif
 
     switch(state) {
         case WAITING_FOR_STORAGE:

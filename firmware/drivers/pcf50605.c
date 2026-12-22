@@ -121,7 +121,7 @@ void pcf50605_init(void)
 #if  defined (IPOD_VIDEO)
     /* LCD voltage supply. Defaults:
      * iPod Video = 0xf5 = 3.0V ON */
-    pcf50605_write(PCF5060X_D3REGC1, 0xf1); /* 2.6V ON */
+    pcf50605_write(PCF5060X_D3REGC1, 0xf5); /* 3.0V ON, Apple's */
 #elif defined (IPOD_NANO)
     /* D3REGC has effect on LCD and ATA, leave it unchanged due to possible ATA
      * failures. Defaults:

@@ -280,6 +280,43 @@
 /* write the blocks of one command while the next comes in */
 #define USB_WRITE_BEHIND
 
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The USB controller, its PHY and the memory bus set up as Apple's firmware
+   for the iPod Video (1.3) sets them. Each part stands alone: without its
+   define it is as on the other PP iPods. */
+
+/* XMB_RAM_CFG, the SDRAM's, as the boot left it: none of the bits the other
+   PP targets set for USB (usb-fw-pp502x.c) */
+#define USB_KEEP_XMB_RAM_CFG
+
+/* one dTD of a bulk transfer primed at a time, the next once it is done
+   (usb-drv-arc.c), and the disk read for a computer in parts of 12 KB */
+#define USB_ONE_TD_PER_PRIME
+#define USB_READ_BUFFER_SIZE (1024*12)
+
+/* the register at 0x7000002C as the boot left it (usb-fw-pp502x.c) */
+#define USB_KEEP_7000002C
+
+/* a computer's CLEAR_FEATURE(HALT) ends the disk's transfer primed on that
+   endpoint, failed (usb-drv-arc.c), and the disk answers it at once
+   (usb_storage.c) */
+#define USB_CLEAR_HALT_ENDS_TRANSFER
+
+/* the disk on 0x82 IN and 0x01 OUT, the endpoint directions not in use left
+   off (usb_core.c, usb-drv-arc.c) */
+#define USB_DISK_IN_FROM_TOP
+
+/* the controller's interrupts at once, not gathered for a millisecond, and
+   the bus's suspend among them (usb-drv-arc.c) */
+#define USB_NO_INT_THRESHOLD
+
+/* the controller and its PHY started and stopped for a connection in Apple's
+   order, by the chip's version: 100 ms from the PHY's start to the
+   controller's reset, and the controller reset again before its clocks go
+   off (usb-fw-pp502x.c, usb-drv-arc.c) */
+#define USB_APPLE_POWER_ORDER
+#endif
+
 /* start with a logo on black, the way the stock firmware starts, instead of
    the Rockbox logo and version; its top where the stock boot screen has one */
 #define STOCK_BOOT_LOGO

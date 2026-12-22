@@ -24,6 +24,7 @@
  ****************************************************************************/
 #include "config.h"
 #include "system.h"
+#include "kernel.h"
 #include "usb.h"
 #include "button.h"
 #include "ata.h"
@@ -102,8 +103,10 @@
 
 static void usb_reset_controller(void)
 {
+#ifndef USB_KEEP_7000002C
     /* enable usb module */
     outl(inl(0x7000002C) | 0x3000000, 0x7000002C);
+#endif
 
     DEV_EN |= DEV_USB0;
     DEV_EN |= DEV_USB1;
@@ -122,7 +125,9 @@ static void usb_reset_controller(void)
         usb_drv_wait_given_up();
     outl(inl(0x70000028) | 0x2, 0x70000028);
     udelay(100000);
+#ifndef USB_KEEP_XMB_RAM_CFG
     XMB_RAM_CFG |= 0x47A;
+#endif
 
     /* disable USB-devices until USB is detected via GPIO */
 #ifndef BOOTLOADER
@@ -134,6 +139,60 @@ static void usb_reset_controller(void)
     DEV_INIT2 &= ~INIT_USB;
 #endif
 }
+
+#ifdef USB_APPLE_POWER_ORDER
+/* the USB driver's waits given up before this connection */
+static unsigned int waits_given_up;
+
+/* PP_VER1 is "22C " on a PP5022 and starts with "21" on the 5G's PP5021,
+   whose PHY Apple's firmware doesn't pulse */
+static bool is_pp5022(void)
+{
+    return ((PP_VER1 >> 16) & 0xff) == '2';
+}
+
+static void phy_pulse(unsigned long bit)
+{
+    outl(inl(0x70000028) | bit, 0x70000028);
+    outl(inl(0x70000028) & ~bit, 0x70000028);
+}
+
+/* DEV_USB0 as well: Apple's firmware runs with it on, and doesn't start
+   without it (usb_reset_controller()) */
+static void usb_power_up(void)
+{
+    waits_given_up = usb_drv_get_counters()->waits_given_up;
+    DEV_INIT2 |= INIT_USB;
+    DEV_EN |= DEV_USB0 | DEV_USB1;
+    if (is_pp5022())
+        phy_pulse(0x800);
+    /* the PHY's ready bit, as in usb_drv_reset() */
+    if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000))
+        usb_drv_wait_given_up();
+    outl(inl(0x70000028) | 0x2, 0x70000028);
+    /* Apple's time for the PHY to settle, before usb_drv_reset() */
+    sleep(HZ/10);
+}
+
+static void usb_power_down(void)
+{
+    /* a controller that didn't do as told is reset whole */
+    if (usb_drv_get_counters()->waits_given_up != waits_given_up)
+    {
+        DEV_RS |= DEV_USB0 | DEV_USB1;
+        DEV_RS &= ~(DEV_USB0 | DEV_USB1);
+    }
+    /* off already but at the boot, which has no usb_drv_exit() */
+    outl(inl(0x70000028) & ~0x2, 0x70000028);
+    if (is_pp5022())
+    {
+        phy_pulse(0x10000);
+        udelay(10);
+    }
+    DEV_EN &= ~(DEV_USB0 | DEV_USB1);
+    DEV_INIT2 &= ~INIT_USB;
+}
+#endif /* USB_APPLE_POWER_ORDER */
 
 /* Enable raw status pin read only - not interrupt */
 void usb_pin_init(void)
@@ -182,9 +241,13 @@ void usb_enable(bool on)
     if (on) {
         restart_mark_usb_step(RESTART_STEP_ON);
         /* if USB is detected, re-enable the USB-devices, otherwise make sure it's disabled */
+#ifdef USB_APPLE_POWER_ORDER
+        usb_power_up();
+#else
         DEV_EN |= DEV_USB0;
         DEV_EN |= DEV_USB1;
         DEV_INIT2 |= INIT_USB;
+#endif
         usb_core_init();
     }
     else {
@@ -192,7 +255,11 @@ void usb_enable(bool on)
         usb_core_exit();
         restart_mark_usb_step(RESTART_STEP_CONTROLLER);
         /* Disable USB devices */
+#ifdef USB_APPLE_POWER_ORDER
+        usb_power_down();
+#else
         usb_reset_controller();
+#endif
         restart_mark_usb_step(RESTART_STEP_OFF);
     }
 }

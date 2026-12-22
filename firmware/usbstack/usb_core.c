@@ -766,6 +766,32 @@ static bool usb_drv_ep_allocate(struct usb_drv_ep_alloc_ctx* ctx, int ep, int ty
 }
 #endif
 
+/* Whether req's endpoint is taken from the last one down: the disk's IN with
+ * USB_DISK_IN_FROM_TOP, while no other driver of its configuration takes an
+ * endpoint. With the PP's type match (FORCE_IO_TYPE_MATCH) that one could be
+ * left with none. */
+static bool ep_from_top(const struct usb_class_driver* driver,
+                        const struct usb_class_driver_ep_allocation* req)
+{
+#ifdef USB_DISK_IN_FROM_TOP
+    if(driver != &usb_cdrv_storage || req->dir != DIR_IN) {
+        return false;
+    }
+    for(int i = 0; i < USB_NUM_DRIVERS; i++) {
+        const struct usb_class_driver* other = drivers[i];
+        if(other != driver && other->config == driver->config &&
+           other->enabled && !other->error && other->ep_allocs_size > 0) {
+            return false;
+        }
+    }
+    return true;
+#else
+    (void)driver;
+    (void)req;
+    return false;
+#endif
+}
+
 static void allocate_interfaces_and_endpoints(void)
 {
     if(usb_config != 0) {
@@ -794,7 +820,9 @@ retry:
             /* find matching ep */
             struct usb_class_driver_ep_allocation* req = &driver->ep_allocs[reqnum];
             req->ep = 0;
-            for(int epnum = 1; epnum < USB_NUM_ENDPOINTS; epnum += 1) {
+            const bool from_top = ep_from_top(driver, req);
+            for(int n = 1; n < USB_NUM_ENDPOINTS; n += 1) {
+                const int epnum = from_top ? USB_NUM_ENDPOINTS - n : n;
                 /* free check */
                 struct ep_alloc_state* alloc = &cstate->ep_alloc_states[epnum];
                 if(alloc->owner[req->dir] != NULL) {

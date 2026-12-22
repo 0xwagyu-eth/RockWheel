@@ -514,7 +514,8 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2000124;
         DEV_EN2        = 0x00000000;
-        CACHE_PRIORITY = 0x0000003f;
+        /* CACHE_PRIORITY's low bits as the boot left them, as under Apple's
+           firmware; init_cache() adds each core's */
         GPO32_VAL     &= 0x00004000;
         DEV_INIT1      = 0x00000000;
         DEV_INIT2      = 0x40000000;
