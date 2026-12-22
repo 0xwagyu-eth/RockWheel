@@ -62,6 +62,12 @@ void transition_begin_clock(bool in);
 void transition_begin_band(int y, int h, int foot, int pitch, int spread,
                            bool up);
 void transition_run(void);
+/* Zune's slides, whose rows move one after another and the heading over them
+   slower: where the rows of the screen being drawn are, told as it's drawn,
+   by their tops on the screen from the first down. A screen that tells none
+   moves as one under its heading. Nothing in the other themes */
+void transition_rows_begin(void);
+void transition_row(int y);
 /* begun, and not run yet: the screen being drawn is to slide in */
 bool transition_pending(void);
 /* begun, and not over yet */
@@ -127,6 +133,8 @@ static inline void transition_begin_band(int y, int h, int foot, int pitch,
                                          int spread, bool up)
 { (void)y; (void)h; (void)foot; (void)pitch; (void)spread; (void)up; }
 static inline void transition_run(void) {}
+static inline void transition_rows_begin(void) {}
+static inline void transition_row(int y) { (void)y; }
 static inline bool transition_pending(void) { return false; }
 static inline bool transition_active(void) { return false; }
 static inline void transition_cancel(void) {}

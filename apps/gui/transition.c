@@ -107,6 +107,28 @@ static bool shade;
 #define DOORS_LIST_MS   135
 #define DOORS_SHADOW    32  /* the shadow's columns, at most */
 
+/* The rows' tops of the screen being drawn (transition_row()), and of the one
+   kept in old_pic: Zune's slides (zune_run()) */
+#define BANDS_MOST 16
+struct bands
+{
+    int count;
+    short top[BANDS_MOST];
+};
+static struct bands drawn_bands, old_bands;
+
+void transition_rows_begin(void)
+{
+    drawn_bands.count = 0;
+}
+
+void transition_row(int y)
+{
+    struct bands *const b = &drawn_bands;
+    if (b->count < BANDS_MOST && (!b->count || y > b->top[b->count - 1]))
+        b->top[b->count++] = y;
+}
+
 /* a row of the main framebuffer */
 static fb_data *row(int y)
 {
@@ -374,6 +396,10 @@ void transition_begin(enum transition_dir dir)
     old_bar_read = top > 0 && bar_read(&old_bar, old_pic + rows * LCD_WIDTH, old_width);
     old_wps = get_current_activity() == ACTIVITY_WPS;
     lcd_set_viewport(vp);
+
+    /* the next screen tells its own, if it has any */
+    old_bands = drawn_bands;
+    transition_rows_begin();
 
     pending_dir = dir;
     pending = true;
@@ -869,6 +895,148 @@ static void shade_run(const fb_data *over, const fb_data *under, bool down)
     lcd_set_viewport(vp);
 }
 
+#ifdef UI_THEME_HAS_ZUNE
+/* Zune's slide: the rows leave and come one after another from the top, each
+   at a menu slide's pace and ease, and the heading over them, from the same
+   start, takes as long as all of them, so it trails. The status row is the
+   new screen's at once. Now Playing stays still, the other screen's rows
+   leaving it or coming over it, as in the other themes. A key pressed
+   meanwhile ends it at once: it is longer than the other slides */
+#define ZUNE_ROW_MS     200
+#define ZUNE_STEP_MS    14  /* between a row's start and the next one's */
+#define ZUNE_STEPS      8   /* the rows after that many start together */
+#define ZUNE_BAR_W      3   /* a list's scroll bar, at its right end */
+#define ZUNE_SLIDE_MS   (ZUNE_ROW_MS + ZUNE_STEPS * ZUNE_STEP_MS)
+
+/* how far of the width a thing that takes length has come, ms after it began */
+static int zune_off(int ms, int length)
+{
+    if (ms <= 0)
+        return 0;
+    if (ms >= length)
+        return LCD_WIDTH;
+    const unsigned left = (length - ms) * 1024 / length;
+    return LCD_WIDTH - (int)((left * left >> 10) * left * LCD_WIDTH >> 20);
+}
+
+/* how far each row of the screen has come, by the bands it has */
+static void zune_offs(const struct bands *bands, int ms, short *offs)
+{
+    const int heading = zune_off(ms, ZUNE_SLIDE_MS);
+    /* without bands all under the heading moves as the first would */
+    const int first = bands->count ? bands->top[0] : top;
+    int b = 0, off = zune_off(ms, ZUNE_ROW_MS);
+    for (int y = 0; y < LCD_HEIGHT; y++)
+    {
+        while (b + 1 < bands->count && y >= bands->top[b + 1])
+        {
+            b++;
+            off = zune_off(ms - MIN(b, ZUNE_STEPS) * ZUNE_STEP_MS, ZUNE_ROW_MS);
+        }
+        offs[y] = y < first ? heading : off;
+    }
+}
+
+/* A list's scroll bar would break up as its rows part: a screen of rows
+   moves without it, its columns kept, for the last frame to have them back */
+static fb_data zune_bar[LCD_HEIGHT][ZUNE_BAR_W];
+
+static void zune_bar_off(fb_data *pic, const struct bands *bands, bool keep,
+                         fb_data ground)
+{
+    for (int y = bands->count ? bands->top[0] : LCD_HEIGHT; y < LCD_HEIGHT; y++)
+    {
+        fb_data *const end = (fb_data *)pic_row(pic, y) + LCD_WIDTH - ZUNE_BAR_W;
+        for (int x = 0; x < ZUNE_BAR_W; x++)
+        {
+            if (keep)
+                zune_bar[y][x] = end[x];
+            end[x] = ground;
+        }
+    }
+}
+
+static void zune_bar_back(const struct bands *bands)
+{
+    for (int y = bands->count ? bands->top[0] : LCD_HEIGHT; y < LCD_HEIGHT; y++)
+        memcpy(row(y) + LCD_WIDTH - ZUNE_BAR_W, zune_bar[y], sizeof(zune_bar[y]));
+}
+
+static void zune_run(void)
+{
+    struct viewport *vp = lcd_set_viewport(NULL);
+    const bool new_wps = get_current_activity() == ACTIVITY_WPS;
+    const bool new_still = new_wps && !old_wps, old_still = old_wps && !new_wps;
+    const bool forward = pending_dir == TRANSITION_FORWARD;
+    const fb_data ground = FB_SCALARPACK(ui_colour(UI_COLOUR_GROUND));
+    memcpy(new_pic + rows * LCD_WIDTH, row(0), top * LCD_WIDTH * sizeof(fb_data));
+    memcpy(new_pic, row(top), rows * LCD_WIDTH * sizeof(fb_data));
+    if (!old_still)
+        zune_bar_off(old_pic, &old_bands, false, ground);
+    if (!new_still)
+        zune_bar_off(new_pic, &drawn_bands, true, ground);
+    /* a plugin's last frame, or a screen without the theme, moves whole */
+    const int status = top > 0 && !close_split
+                       ? MIN(top, ui_metric(UI_METRIC_STATUS_ROWS)) : 0;
+
+    lcd_own_updates(true);
+    /* as transition_run()'s first frame */
+    lcd_update_wait();
+    if (status > 0)
+        lcd_update_rect(0, 0, LCD_WIDTH, status);
+    cpu_boost(true);
+    const long start = current_tick;
+    long now = start;
+    int ms;
+    do
+    {
+        while (current_tick == now)
+            yield();
+        lcd_update_wait();
+        now = current_tick;
+        ms = MIN((now - start) * 1000 / HZ, ZUNE_SLIDE_MS);
+        if (!button_queue_empty())
+            ms = ZUNE_SLIDE_MS;
+        short old_off[LCD_HEIGHT], new_off[LCD_HEIGHT];
+        zune_offs(&old_bands, ms, old_off);
+        zune_offs(&drawn_bands, ms, new_off);
+        for (int y = status; y < LCD_HEIGHT; y++)
+        {
+            fb_data *const dst = row(y);
+            const fb_data *const o = pic_row(old_pic, y);
+            const fb_data *const n = pic_row(new_pic, y);
+            const int gone = old_off[y], come = new_off[y];
+            const int keep = LCD_WIDTH - gone;
+            /* what stays under what moves; else the ground, where the old
+               row has left and the new one isn't there yet */
+            if (new_still || old_still)
+                memcpy(dst, new_still ? n : o, LCD_WIDTH * sizeof(fb_data));
+            else if (gone > come)
+            {
+                fb_data *const gap = dst + (forward ? keep : come);
+                for (int x = 0; x < gone - come; x++)
+                    gap[x] = ground;
+            }
+            if (!old_still && keep > 0)
+                memcpy(dst + (forward ? 0 : gone), o + (forward ? gone : 0),
+                       keep * sizeof(fb_data));
+            if (!new_still && come > 0)
+                memcpy(dst + (forward ? LCD_WIDTH - come : 0),
+                       n + (forward ? 0 : LCD_WIDTH - come),
+                       come * sizeof(fb_data));
+        }
+        if (ms >= ZUNE_SLIDE_MS && !new_still)
+            zune_bar_back(&drawn_bands);
+        lcd_update_rect(0, status, LCD_WIDTH, LCD_HEIGHT - status);
+    } while (ms < ZUNE_SLIDE_MS);
+    cpu_boost(false);
+    /* what other threads drew meanwhile shows now */
+    if (lcd_own_updates(false))
+        lcd_update();
+    lcd_set_viewport(vp);
+}
+#endif /* UI_THEME_HAS_ZUNE */
+
 void transition_run(void)
 {
     if (!pending)
@@ -908,6 +1076,14 @@ void transition_run(void)
         sliding = false;
         return;
     }
+#ifdef UI_THEME_HAS_ZUNE
+    if (ui_theme_zune())
+    {
+        zune_run();
+        sliding = false;
+        return;
+    }
+#endif
 
     /* a list that gets wider or narrower, as Music's menu beside the panel and
        Artists, slides with all of the screen under the title, the panel too:

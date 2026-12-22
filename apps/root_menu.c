@@ -99,6 +99,7 @@
 #include "listening_history.h"
 #include "history_screen.h"
 #include "smart_mix.h"
+#include "zune_quickplay.h"
 #include "album_years.h"
 #include "list_covers.h"
 #include "artist_rows.h"
@@ -914,6 +915,14 @@ static int smart_mixes_screen(void *param)
     (void)param;
     return smart_mix_screen();
 }
+
+#ifdef HAVE_QUICKPLAY
+static int quickplay_item_screen(void *param)
+{
+    (void)param;
+    return quickplay_screen();
+}
+#endif
 #endif
 
 #ifdef HAVE_RECORDING
@@ -1369,6 +1378,9 @@ static const struct root_items items[] = {
     [GO_TO_HISTORY] = { history_screen_item, NULL, NULL },
 #endif
     [GO_TO_SMART_MIXES] = { smart_mixes_screen, NULL, NULL },
+#ifdef HAVE_QUICKPLAY
+    [GO_TO_QUICKPLAY] = { quickplay_item_screen, NULL, NULL },
+#endif
 #endif
 
 };
@@ -1443,6 +1455,10 @@ MENUITEM_RETURNVALUE(compilations_item, ID2P(LANG_COMPILATIONS),
                         GO_TO_COMPILATIONS, item_callback, Icon_Audio);
 MENUITEM_RETURNVALUE(smart_mixes_item, ID2P(LANG_SMART_MIXES),
                         GO_TO_SMART_MIXES, item_callback, Icon_Audio);
+#ifdef HAVE_QUICKPLAY
+MENUITEM_RETURNVALUE(quickplay_item, ID2P(LANG_QUICKPLAY), GO_TO_QUICKPLAY,
+                        item_callback, Icon_Audio);
+#endif
 /* Sleep and Turn Off, if Settings > Main Menu has them: each acts at once, as
    Settings > Turn Off does, and the main menu stays, to wake on */
 #ifdef HAVE_IDLE_SLEEP
@@ -1525,6 +1541,9 @@ static struct menu_table menu_table[] = {
     { "cover_flow", &cover_flow_item },
     { "search", &search_item },
     { "smart_mixes", &smart_mixes_item },
+#ifdef HAVE_QUICKPLAY
+    { "quickplay", &quickplay_item },
+#endif
     { "artists", &artists_item },
     { "albums", &albums_item },
     { "compilations", &compilations_item },
@@ -1630,7 +1649,7 @@ void root_menu_set_default(void* setting, void* defaultval)
        Music's sections after it, each there only if Settings > Main Menu has
        it (item_callback) */
 #ifdef HAVE_TAGCACHE
-    char order[] = "bookmarks, database, cover_flow, search, smart_mixes, playlists, artists, "
+    char order[] = "bookmarks, database, quickplay, cover_flow, search, smart_mixes, playlists, artists, "
                    "albums, compilations, songs, podcasts, genres, composers, "
                    "audiobooks, photos, extras, radio, settings, shuffle_songs, "
                    "shuffle, sleep, turn_off, wps";
@@ -1700,6 +1719,10 @@ static bool main_menu_has(const struct menu_item_ex *item)
 #endif
     if (item == &turn_off_root_item)
         return global_settings.main_menu_turn_off;
+#ifdef HAVE_QUICKPLAY
+    if (item == &quickplay_item)
+        return quickplay_shown();
+#endif
     if (item == &smart_mixes_item)
         return global_settings.main_menu_smart_mixes
                && tagtree_has_section(LANG_SMART_MIXES);
@@ -1816,6 +1839,7 @@ static int screen_section(int screen)
         case GO_TO_SEARCH:
         case GO_TO_HISTORY:
         case GO_TO_SMART_MIXES:
+        case GO_TO_QUICKPLAY:
 #endif
         case GO_TO_PLAYLISTS_SCREEN:
             return UI_SECTION_MUSIC;
@@ -2011,6 +2035,8 @@ static int root_menu_setup_screens(void)
         new_screen = GO_TO_DBBROWSER;
     else if (new_screen == GO_TO_SMART_MIXES) /* Music's, as Search */
         new_screen = GO_TO_DBBROWSER;
+    else if (new_screen == GO_TO_QUICKPLAY) /* the main menu's, in Zune alone */
+        new_screen = GO_TO_ROOT;
 #endif
     else if (new_screen == GO_TO_PLUGIN)
     {
@@ -4302,6 +4328,7 @@ void root_menu(void)
             case GO_TO_SEARCH: /* Menu in Now Playing comes back to it */
             case GO_TO_HISTORY:
             case GO_TO_SMART_MIXES:
+            case GO_TO_QUICKPLAY:
             case GO_TO_ARTISTS: case GO_TO_ALBUMS: case GO_TO_SONGS:
             case GO_TO_PODCASTS: case GO_TO_GENRES: case GO_TO_COMPOSERS:
             case GO_TO_AUDIOBOOKS: case GO_TO_COMPILATIONS:
