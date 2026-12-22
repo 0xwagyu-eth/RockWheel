@@ -72,8 +72,27 @@
 
 #define READWRITE_TIMEOUT 5*HZ
 
+/* The most a wait for BSY lasts: 30 s, a second short of what ATA gives a
+   power-on or a reset. A drive tried again after no answer has 15 s for all
+   its waits, still longer than the 10 s or so a disk takes to spin up. A wake
+   with both, and a transfer that ends by TRANSFER_TICKS, fit in the 50 s the
+   hang catcher gives a UI that waits for the disk (hang.h). */
+#define BSY_TIMEOUT    (30*HZ)
+#define AGAIN_TICKS    (15*HZ)
+#define TRANSFER_TICKS (45*HZ)
+
+/* how many times a soft reset waits for the drive */
+#ifdef BOOTLOADER_TRIES
+/* the bootloader's tries are what wait longer, up to a limit */
+#define SOFT_RESET_WAITS 1
+#else
+#define SOFT_RESET_WAITS 9
+#endif
+
 #ifdef HAVE_ATA_POWER_OFF
 #define ATA_POWER_OFF_TIMEOUT 2*HZ
+#define ATA_POWER_CUT_TICKS   HZ /* for the drive's supply to fall */
+#define ATA_UNWOKEN_TICKS     (120*HZ)
 #endif
 
 #if defined(HAVE_USBSTACK)
@@ -104,6 +123,12 @@ static long sleep_timeout = 5*HZ;
 static long last_disk_activity = -1;
 #ifdef HAVE_ATA_POWER_OFF
 static long power_off_tick = 0;
+/* When the power came back for a wake's second try, or 0 once a wake worked.
+   A drive that try didn't wake keeps its power, though its state says off: one
+   that takes longer after a power-on, as an SSD mending its tables, is then
+   ready for a later wake. Until it has had ATA_UNWOKEN_TICKS, a wake that
+   finds it not ready doesn't cut the power, which would start it over. */
+static long unwoken_since;
 #endif
 
 static uint8_t  multisectors; /* number of supported multisectors */
@@ -117,9 +142,9 @@ static int dma_mode = 0;
 #endif
 
 #ifdef HAVE_ATA_POWER_OFF
-static int ata_power_on(void);
+static int ata_power_on(const long *until);
 #endif
-static int perform_soft_reset(void);
+static int perform_soft_reset(int waits);
 static int set_multiple_mode(int sectors);
 static int set_features(void);
 
@@ -129,22 +154,37 @@ static inline void keep_ata_active(void)
 }
 
 #ifdef HAVE_HANG_CATCHER
-/* when the drive last began to spin up or was reset: a UI waiting on it then
-   is given longer before the hang catcher calls it hung (hang.c) */
+/* when a spin-up or a wake last began or ended, or the drive was reset: a UI
+   waiting on it then is given longer before the hang catcher calls it hung
+   (hang.c). The end is for a UI that began to wait after the start. */
 static long trouble_tick;
+/* a wake goes on: flash woken ahead of a read isn't marked ATA_SPINUP */
+static bool waking;
 
 bool ata_troubled_since(long tick)
 {
-    return ata_state == ATA_SPINUP || !TIME_BEFORE(trouble_tick, tick);
+    return ata_state == ATA_SPINUP || waking
+           || !TIME_BEFORE(trouble_tick, tick);
 }
 
 static inline void ata_troubled(void)
 {
     trouble_tick = current_tick;
 }
+
+static inline void ata_waking(bool on)
+{
+    ata_troubled();
+    waking = on;
+}
 #else
 static inline void ata_troubled(void)
 {
+}
+
+static inline void ata_waking(bool on)
+{
+    (void)on;
 }
 #endif
 
@@ -218,6 +258,7 @@ void ata_set_power_on_ms(int ms)
    tells flash from a disk if it was a read */
 static inline void spun_up(long start, bool read_from_off)
 {
+    ata_troubled();
     ata_state = ATA_ON;
     spinup_time = current_tick - start;
 #if defined(HAVE_ATA_POWER_OFF) && !defined(BOOTLOADER)
@@ -229,9 +270,9 @@ static inline void spun_up(long start, bool read_from_off)
 }
 
 #ifndef ATA_TARGET_POLLING
-static ICODE_ATTR int wait_for_bsy(void)
+static ICODE_ATTR int wait_for_bsy_ticks(long ticks)
 {
-    long timeout = current_tick + HZ*30;
+    long timeout = current_tick + ticks;
     const unsigned long begun = ata_wait_begin();
 
     do
@@ -247,6 +288,18 @@ static ICODE_ATTR int wait_for_bsy(void)
 
     counters.bsy_timeouts++;
     return 0; /* timeout */
+}
+
+static inline int wait_for_bsy(void)
+{
+    return wait_for_bsy_ticks(BSY_TIMEOUT);
+}
+
+/* until, here and below: the tick a repeated try ends by, all its waits
+   counted; NULL gives each wait BSY_TIMEOUT */
+static inline int wait_for_bsy_until(const long *until)
+{
+    return wait_for_bsy_ticks(until ? *until - current_tick : BSY_TIMEOUT);
 }
 
 static ICODE_ATTR int wait_for_rdy(void)
@@ -273,25 +326,91 @@ static ICODE_ATTR int wait_for_rdy(void)
 #else
 #define wait_for_bsy    ata_wait_for_bsy
 #define wait_for_rdy    ata_wait_for_rdy
+#define wait_for_bsy_until(until) ((void)(until), ata_wait_for_bsy())
 #endif
 
+#ifdef HAVE_ATA_POWER_OFF
+/* Whether a drive off or asleep may lose its power: one asleep has a time for
+   it, unless it can neither flush nor stand by (ata_sleepnow()). */
+static inline bool ata_may_cut(int state)
+{
+    return state == ATA_OFF || power_off_tick;
+}
+
+static inline bool ata_unwoken(void)
+{
+    return unwoken_since != 0;
+}
+
+/* after a wake that failed: it may yet be ready with the power it has */
+static bool ata_unwoken_has_time(void)
+{
+    return unwoken_since
+           && TIME_BEFORE(current_tick, unwoken_since + ATA_UNWOKEN_TICKS)
+           && (ATA_IN8(ATA_ALT_STATUS) & (STATUS_BSY|STATUS_RDY))
+              != STATUS_RDY;
+}
+
+/* A wake that failed: the drive, its modes lost with its power, counts as off
+   for the next to wake it anew, though the power is on (unwoken_since). */
+static void ata_wake_failed(int state)
+{
+    if (ata_may_cut(state))
+        ata_state = ATA_OFF;
+}
+#else
+static inline bool ata_unwoken(void)
+{
+    return false;
+}
+
+static inline void ata_wake_failed(int state)
+{
+    (void)state;
+}
+#endif
+
+/* 0, or the step that failed (perform_soft_reset(), ata_power_on()), of the
+   second try if there was one */
 static int ata_perform_wakeup(int state)
 {
-    logf("ata WAKE %ld", current_tick);
-    if (state > ATA_OFF) {
-        if (perform_soft_reset()) {
-            return -1;
-        }
-    }
-#ifdef HAVE_ATA_POWER_OFF
-    else {
-        if (ata_power_on()) {
-            return -2;
-        }
-    }
-#endif
+    int rc = 0;
 
-    return 0;
+    logf("ata WAKE %ld", current_tick);
+    ata_waking(true);
+#ifdef HAVE_ATA_POWER_OFF
+    const bool may_cut = ata_may_cut(state);
+
+    if (state > ATA_OFF)
+        rc = perform_soft_reset(may_cut ? 1 : SOFT_RESET_WAITS);
+    else
+        rc = ata_power_on(NULL);
+
+    if (rc && may_cut && !ata_unwoken_has_time()) {
+        ata_troubled();
+        counters.wakes_again++;
+        counters.wake_from_off = state == ATA_OFF;
+        counters.wake_steps[0] = rc;
+        /* after its flush as long as ata_event() waits */
+        const long flushed = power_off_tick + 1 - current_tick;
+        if (flushed > 0)
+            sleep(flushed);
+        ide_power_enable(false);
+        sleep(ATA_POWER_CUT_TICKS);
+        unwoken_since = current_tick | 1;
+        const long until = current_tick + AGAIN_TICKS;
+        rc = ata_power_on(&until);
+        counters.wake_steps[1] = rc;
+    }
+    if (!rc)
+        unwoken_since = 0;
+#else
+    if (state > ATA_OFF)
+        rc = perform_soft_reset(SOFT_RESET_WAITS);
+#endif
+    ata_waking(false);
+
+    return rc;
 }
 
 static int ata_perform_sleep(void)
@@ -409,13 +528,13 @@ int ata_flush(void)
 #define DRQ_WAIT_TICKS 2
 #define DRQ_BSY_AGAIN  8 /* looks that found BSY up again right after it cleared */
 
-static ICODE_ATTR int wait_for_start_of_transfer(void)
+static ICODE_ATTR int wait_for_start_of_transfer(const long *until)
 {
     long timeout = 0;
     bool waiting = false;
     int again = 0;
 
-    while (wait_for_bsy())
+    while (wait_for_bsy_until(until))
     {
         const int status = ATA_IN8(ATA_ALT_STATUS);
 
@@ -447,9 +566,15 @@ static ICODE_ATTR int wait_for_start_of_transfer(void)
     return 0;
 }
 
-static ICODE_ATTR int wait_for_end_of_transfer(void)
+/* after a wait that failed: whether it ran out, rather than found an error */
+static inline bool ata_still_busy(void)
 {
-    if (!wait_for_bsy())
+    return ATA_IN8(ATA_ALT_STATUS) & STATUS_BSY;
+}
+
+static ICODE_ATTR int wait_for_end_of_transfer(const long *until)
+{
+    if (!wait_for_bsy_until(until))
         return 0;
     return (ATA_IN8(ATA_ALT_STATUS) &
             (STATUS_BSY|STATUS_RDY|STATUS_DF|STATUS_DRQ|STATUS_ERR))
@@ -548,13 +673,73 @@ static ICODE_ATTR void copy_write_sectors(const unsigned char* buf,
 }
 #endif /* !ATA_OPTIMIZED_WRITING */
 
+/* What the last tries (reset_to_retry()) have had, their resets counted, less
+   an eighth of the time since. They share AGAIN_TICKS: on a disk's bad stretch
+   those of a request's parts, and of the threads that wait their turn, would
+   add up to more than the hang catcher gives. */
+static struct
+{
+    long had;   /* ticks */
+    long ended;
+} last_tries;
+
+struct tries
+{
+    long began;    /* before the wake */
+    long deadline; /* for a drive that answers, if with errors */
+    bool last;
+    long failed;   /* when the try before the last did */
+    long until;    /* the last one's end */
+};
+
+/* The drive reset after a try of a transfer that failed with error, -4 to -7;
+   true if another try is to follow. A drive that answers, if with errors, is
+   tried until the deadline. A command left unanswered uses the deadline up in
+   its one wait (10 s for INTRQ, 30 s for BSY), and a spin-up may: after such a
+   wait, a drive the reset brought back has one more try, the last. */
+static bool reset_to_retry(int error, bool waited, struct tries *t)
+{
+    const long failed = current_tick;
+    /* ready for the next command, as after its IDENTIFY's last word */
+    const bool back = perform_soft_reset(SOFT_RESET_WAITS) == 0
+                      && wait_for_rdy();
+
+    counters.retried[-error - 4]++;
+    if (TIME_BEFORE(current_tick, t->deadline))
+        return true;
+    if (!waited || !back || t->last)
+        return false;
+
+    const long forgotten = (unsigned long)(failed - last_tries.ended) / 8;
+    last_tries.had = MAX(last_tries.had - forgotten, 0);
+    last_tries.ended = failed;
+    /* with time left for the reset after it, as long as this one */
+    const long most = t->began + TRANSFER_TICKS - (current_tick - failed);
+    t->failed = failed;
+    t->until = failed + AGAIN_TICKS - last_tries.had;
+    if (TIME_AFTER(t->until, most))
+        t->until = most;
+    t->last = TIME_BEFORE(current_tick, t->until);
+    return t->last;
+}
+
+static inline void last_try_ended(const struct tries *t)
+{
+    last_tries.had = MIN(last_tries.had + current_tick - t->failed,
+                         AGAIN_TICKS);
+    last_tries.ended = current_tick;
+}
+
+/* 0, or -1 to -7 as counters.failed has them; -2 with the wake's step before
+   it (-102 for -1), so that a panic's error tells it */
 static int ata_transfer_sectors(uint64_t start,
                                 int incount,
                                 void* inbuf,
                                 int write)
 {
     int ret = 0;
-    long timeout;
+    int wake_step = 0;
+    struct tries tries = { .began = current_tick };
     int count;
     void* buf;
     long spinup_start = spinup_start;
@@ -562,7 +747,7 @@ static int ata_transfer_sectors(uint64_t start,
     const bool was_on = ata_state == ATA_ON;
     long began;
 #ifdef HAVE_ATA_DMA
-    bool usedma = false;
+    bool usedma;
 #endif
 
     if (start + incount > total_sectors) {
@@ -577,10 +762,12 @@ static int ata_transfer_sectors(uint64_t start,
     if (ata_state < ATA_ON) {
         spinup_start = current_tick;
         int state = ata_state;
-        read_from_off = state == ATA_OFF && !write;
+        read_from_off = state == ATA_OFF && !write && !ata_unwoken();
         ata_state = ATA_SPINUP;
         ata_troubled();
-        if (ata_perform_wakeup(state)) {
+        wake_step = ata_perform_wakeup(state);
+        if (wake_step) {
+            ata_wake_failed(state);
             ret = -2;
             goto error;
         }
@@ -597,24 +784,24 @@ static int ata_transfer_sectors(uint64_t start,
         goto error;
     }
 
-    /* after the wait for RDY: one of 5 s left no try, and the transfer
-       returned 0 */
-    timeout = current_tick + READWRITE_TIMEOUT;
+    /* after the wait for RDY, which alone may take longer */
+    tries.deadline = current_tick + READWRITE_TIMEOUT;
 
  retry:
-    /* back here: ret is -4 to -7, and the drive has been reset for it */
-    if (ret < 0)
-        counters.retried[-ret - 4]++;
     buf = inbuf;
     count = incount;
-    while (TIME_BEFORE(current_tick, timeout)) {
+    do {
+        const long *const until = tries.last ? &tries.until : NULL;
+
         ret = 0;
         keep_ata_active();
 
 #ifdef HAVE_ATA_DMA
-        /* If DMA is supported and parameters are ok for DMA, use it */
-        if (dma_mode && ata_dma_setup(inbuf, incount * log_sector_size, write))
-            usedma = true;
+        /* If DMA is supported and parameters are ok for DMA, use it; but PIO
+           for the try after no answer, which polls the drive's status and
+           needs no INTRQ */
+        usedma = dma_mode && !tries.last
+                 && ata_dma_setup(inbuf, incount * log_sector_size, write);
 #endif
 
 #ifdef HAVE_LBA48
@@ -665,12 +852,11 @@ static int ata_transfer_sectors(uint64_t start,
 
 #ifdef HAVE_ATA_DMA
         if (usedma) {
-            if (!ata_dma_finish())
+            if (!ata_dma_finish()) {
                 ret = -7;
-
-            if (ret != 0) {
-                perform_soft_reset();
-                goto retry;
+                if (reset_to_retry(ret, true, &tries))
+                    goto retry;
+                break;
             }
 
             if (ata_state == ATA_SPINUP)
@@ -685,7 +871,7 @@ static int ata_transfer_sectors(uint64_t start,
                 int status;
                 int error;
 
-                if (!wait_for_start_of_transfer()) {
+                if (!wait_for_start_of_transfer(until)) {
                     /* We have timed out waiting for RDY and/or DRQ, possibly
                        because the hard drive is shaking and has problems
                        reading the data. We have two options:
@@ -694,9 +880,11 @@ static int ata_transfer_sectors(uint64_t start,
 
                        We choose alternative 2.
                     */
-                    perform_soft_reset();
                     ret = -5;
-                    goto retry;
+                    if (reset_to_retry(ret, !was_on || ata_still_busy(),
+                                       &tries))
+                        goto retry;
+                    break;
                 }
 
                 if (ata_state == ATA_SPINUP)
@@ -729,12 +917,15 @@ static int ata_transfer_sectors(uint64_t start,
                     -- ATA specification
                 */
                 if ( status & (STATUS_BSY | STATUS_ERR | STATUS_DF) ) {
-                    perform_soft_reset();
                     ret = -6;
                     /* no point retrying IDNF, sector no. was invalid */
-                    if (error & ERROR_IDNF)
+                    if (error & ERROR_IDNF) {
+                        perform_soft_reset(SOFT_RESET_WAITS);
                         break;
-                    goto retry;
+                    }
+                    if (reset_to_retry(ret, !was_on, &tries))
+                        goto retry;
+                    break;
                 }
 
                 buf += sectors * log_sector_size; /* Advance one chunk of sectors */
@@ -744,19 +935,24 @@ static int ata_transfer_sectors(uint64_t start,
             }
         }
 
-        if(!ret && !wait_for_end_of_transfer()) {
+        if(!ret && !wait_for_end_of_transfer(until)) {
+            const bool unanswered = ata_still_busy();
             int error;
 
             error = ATA_IN8(ATA_ERROR);
-            perform_soft_reset();
             ret = -4;
             /* no point retrying IDNF, sector no. was invalid */
-            if (error & ERROR_IDNF)
+            if (!unanswered && (error & ERROR_IDNF)) {
+                perform_soft_reset(SOFT_RESET_WAITS);
                 break;
-            goto retry;
+            }
+            if (reset_to_retry(ret, !was_on || unanswered, &tries))
+                goto retry;
         }
-        break;
-    }
+    } while (0);
+
+    if (tries.last)
+        last_try_ended(&tries);
 
     /* not one that began with a wake */
     if (was_on) {
@@ -772,11 +968,12 @@ static int ata_transfer_sectors(uint64_t start,
         counters.failed[-ret - 1]++;
         if (ata_state == ATA_SPINUP) {
             /* bailed out before updating */
+            ata_troubled();
             ata_state = ATA_ON;
         }
     }
 
-    return ret;
+    return ret == -2 ? wake_step * 100 + ret : ret;
 }
 
 #ifndef MAX_PHYS_SECTOR_SIZE
@@ -925,9 +1122,9 @@ void ata_spin(void)
 
 /* Hardware reset protocol as specified in chapter 9.1, ATA spec draft v5 */
 #ifdef HAVE_ATA_POWER_OFF
-static int ata_hard_reset(void)
+static int ata_hard_reset(const long *until)
 #else
-static int STORAGE_INIT_ATTR ata_hard_reset(void)
+static int STORAGE_INIT_ATTR ata_hard_reset(const long *until)
 #endif
 {
     int ret;
@@ -938,7 +1135,7 @@ static int STORAGE_INIT_ATTR ata_hard_reset(void)
 
     /* state HRR2 */
     ATA_OUT8(ATA_SELECT, ata_device); /* select the right device */
-    ret = wait_for_bsy();
+    ret = wait_for_bsy_until(until);
 
     /* Massage the return code so it is 0 on success and -1 on failure */
     ret = ret?0:-1;
@@ -966,7 +1163,7 @@ static int ata_smart(uint16_t *buf, uint8_t cmd)
     ATA_OUT8(ATA_SELECT, SELECT_LBA | ata_device);
     ATA_OUT8(ATA_COMMAND, CMD_SMART);
 
-    if (!wait_for_start_of_transfer())
+    if (!wait_for_start_of_transfer(NULL))
     {
         DEBUGF("identify() - CMD failed\n");
         return -2;
@@ -990,7 +1187,7 @@ int ata_read_smart(struct ata_smart_values* smart_data, uint8_t cmd)
 
 // not putting this into STORAGE_INIT_ATTR, as ATA spec recommends to
 // re-read identify_info after soft reset. So we'll do that.
-static int identify(void)
+static int identify(const long *until)
 {
     int i;
 
@@ -1002,7 +1199,7 @@ static int identify(void)
     }
     ATA_OUT8(ATA_COMMAND, CMD_IDENTIFY);
 
-    if (!wait_for_start_of_transfer())
+    if (!wait_for_start_of_transfer(until))
     {
         DEBUGF("identify() - CMD failed\n");
         return -2;
@@ -1017,7 +1214,7 @@ static int identify(void)
     return 0;
 }
 
-static int perform_soft_reset(void)
+static int perform_soft_reset(int waits)
 {
 /* If this code is allowed to run on a Nano, the next reads from the flash will
  * time out, so we disable it. It shouldn't be necessary anyway, since the
@@ -1025,7 +1222,6 @@ static int perform_soft_reset(void)
  * last command.
  */
     int ret;
-    int retry_count;
 
     logf("ata SOFT RESET %ld", current_tick);
     ata_troubled();
@@ -1043,23 +1239,15 @@ static int perform_soft_reset(void)
     sleep(1); /* >2ms */
 
     /* This little sucker can take up to 30 seconds */
-#ifdef BOOTLOADER_TRIES
-    /* one wait: 30 s for BSY, a second short of the 31 s ATA gives a reset,
-       the reads after it waiting again; the bootloader's tries are what wait
-       longer, up to a limit */
-    retry_count = 0;
-#else
-    retry_count = 8;
-#endif
     do
     {
         ret = wait_for_rdy();
-    } while(!ret && retry_count--);
+    } while(!ret && --waits > 0);
 
     if (!ret)
         return -1;
 
-    if (identify())
+    if (identify(NULL))
         return -5;
 
     if ((ret = set_features()))
@@ -1068,7 +1256,7 @@ static int perform_soft_reset(void)
     if (set_multiple_mode(multisectors))
         return -3;
 
-    if (identify())
+    if (identify(NULL))
         return -2;
 
     if (freeze_lock())
@@ -1084,7 +1272,7 @@ int ata_soft_reset(void)
     ata_lock();
 
     if (ata_state > ATA_OFF) {
-        ret = perform_soft_reset();
+        ret = perform_soft_reset(SOFT_RESET_WAITS);
     }
 
     ata_unlock();
@@ -1092,7 +1280,7 @@ int ata_soft_reset(void)
 }
 
 #ifdef HAVE_ATA_POWER_OFF
-static int ata_power_on(void)
+static int ata_power_on(const long *until)
 {
     int rc;
 
@@ -1108,10 +1296,10 @@ static int ata_power_on(void)
      * ata_hard_reset() will shortened by the same amount), it's a good idea
      * to do this on all HDD based targets. */
 
-    if( ata_hard_reset() )
+    if( ata_hard_reset(until) )
         return -1;
 
-    if (identify())
+    if (identify(until))
         return -5;
 
     rc = set_features();
@@ -1121,7 +1309,7 @@ static int ata_power_on(void)
     if (set_multiple_mode(multisectors))
         return -3;
 
-    if (identify())
+    if (identify(until))
         return -2;
 
     if (freeze_lock())
@@ -1296,7 +1484,7 @@ static int STORAGE_INIT_ATTR init_and_check(bool hard_reset)
     {
         /* This should reset both master and slave, we don't yet know what's in */
         ata_device = 0;
-        if (ata_hard_reset())
+        if (ata_hard_reset(NULL))
             return -1;
     }
 
@@ -1358,7 +1546,7 @@ int STORAGE_INIT_ATTR ata_init(void)
             }
         }
 
-        rc = identify();
+        rc = identify(NULL);
         if (rc) {
             rc = -40 + rc;
             goto error;
@@ -1403,7 +1591,11 @@ int STORAGE_INIT_ATTR ata_init(void)
         }
 
 #ifdef MAX_PHYS_SECTOR_SIZE
+        const unsigned int unwoken = counters.failed[1];
         rc = ata_get_phys_sector_mult();
+        /* its read wakes the drive anew: failed, the modes set are lost */
+        if (!rc && counters.failed[1] != unwoken)
+            rc = -2;
         if (rc) {
             rc = -70 + rc;
             goto error;
@@ -1417,7 +1609,7 @@ int STORAGE_INIT_ATTR ata_init(void)
     if (rc)
         rc = -100 + rc;
 
-    rc = identify();
+    rc = identify(NULL);
     if (rc) {
         rc = -40 + rc;
         goto error;
@@ -1534,12 +1726,10 @@ int ata_event(long id, intptr_t data)
                 keep_ata_active();
             }
             else {
-                /* ata_power_on() turned the power on before anything that
-                   failed: taken again, the drive is off as its state says */
-                if (state == ATA_OFF)
-                    ide_power_enable(false);
                 ata_state = state;
+                ata_wake_failed(state);
             }
+            ata_troubled();
         }
         else if (data && ata_state == ATA_ON) {
             keep_ata_active();

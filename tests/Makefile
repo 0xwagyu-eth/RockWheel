@@ -45,6 +45,9 @@
 #                                against BASE's rules (ata/ref)
 #   make -C tests check-atawait  how long the ATA drivers' waits let a
 #                                thread keep the CPU, against BASE's
+#   make -C tests check-ataretry ata.c's retries, against a drive that misses
+#                                an interrupt, stays busy or doesn't wake,
+#                                once and always, and a slow one
 #   make -C tests check-mount    disk.c's mount of disk images against
 #                                BASE's, on the classic, Video and photo;
 #                                fat.c's of a volume by its FSInfo
@@ -480,6 +483,38 @@ check-atawait: $(BUILD)/atawait/test_atawait_ref \
 		> $(BUILD)/atawait/new.txt; s=$$?; \
 		grep -e FAIL -e "^new the" -e "^atawait" $(BUILD)/atawait/new.txt; \
 		exit $$s
+
+# ata.c whole, with the PortalPlayer's DMA (atawait/make_src.py takes it out of
+# ata-pp5020.c), against a drive the test plays behind its registers
+# (ataretry/include/sim.h), in the Video's configuration and in the photo's
+# and the 4G's, which have no large sectors
+ATARETRY_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -Werror \
+	-Wno-unused-function -Wno-unused-parameter $(SANITIZE) \
+	-I$(TESTS)/ataretry/include -I$(TESTS)/lib -I$(ROOT)/firmware/export
+ATARETRY_CONFIGS := video photo
+ATARETRY_DEF_photo := -DATARETRY_PHOTO
+
+$(BUILD)/ataretry/pp.c: $(TESTS)/atawait/make_src.py \
+		$(ROOT)/firmware/target/arm/pp/ata-pp5020.c
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< pp $@
+
+$(BUILD)/ataretry/test_ataretry_%: $(TESTS)/ataretry/test_ataretry.c \
+		$(BUILD)/ataretry/pp.c $(wildcard $(TESTS)/ataretry/include/*.h) \
+		$(ROOT)/firmware/drivers/ata.c $(ROOT)/firmware/drivers/ata-common.c \
+		$(ROOT)/firmware/drivers/ata_flash.c $(ROOT)/firmware/export/ata.h \
+		$(ROOT)/firmware/export/hang.h $(TESTS)/lib/check.c
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(ATARETRY_CFLAGS) $(ATARETRY_DEF_$*) \
+		-DATARETRY_LABEL=\"ataretry-$*\" \
+		-DATARETRY_ATA=\"$(ROOT)/firmware/drivers/ata.c\" \
+		-DATARETRY_PP=\"$(BUILD)/ataretry/pp.c\" \
+		$< $(ROOT)/firmware/drivers/ata_flash.c $(TESTS)/lib/check.c -o $@
+
+.PHONY: check-ataretry
+check: check-ataretry
+check-ataretry: $(foreach c,$(ATARETRY_CONFIGS),$(BUILD)/ataretry/test_ataretry_$(c))
+	@$(foreach c,$(ATARETRY_CONFIGS),$(BUILD)/ataretry/test_ataretry_$(c) &&) true
 
 # disk.c's disk_mount_all() against BASE's (mount/make_ref.py takes it out of
 # git into the build) over disk images, in the classic's, the Video's and
