@@ -529,7 +529,7 @@ struct user_settings
     int balance;    /* stereo balance: -100 - +100 -100=left  0=bal +100=right  */
     int bass;       /* bass boost/cut in decibels                               */
     int treble;     /* treble boost/cut in decibels                             */
-    int channel_config; /* Stereo, Mono, Custom, Mono left, Mono right, Karaoke */
+    int channel_config; /* Mono Audio: SOUND_CHAN_STEREO or SOUND_CHAN_MONO */
     int stereo_width; /* 0-255% */
 
 #ifdef AUDIOHW_HAVE_BASS_CUTOFF

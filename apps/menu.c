@@ -190,6 +190,7 @@ static const struct {
     { &global_settings.crossfeed_delay, LANG_HINT_CROSSFEED_DELAY },
     { &global_settings.surround_level, LANG_HINT_SURROUND },
     { &global_settings.tape_kind, LANG_HINT_ANALOG_EFFECT },
+    { &global_settings.channel_config, LANG_HINT_MONO_AUDIO },
 #ifdef HAVE_CROSSFADE
     { &global_settings.crossfade, LANG_HINT_CROSSFADE },
 #endif

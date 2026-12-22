@@ -26070,7 +26070,7 @@
 </phrase>
 <phrase>
   id: LANG_SETTINGS_STEREO
-  desc: a folder of Settings, in its Music section after Sound Check, and the title of its screen: Stereo Crossfeed, Crossfeed Delay, Surround, Analog Effect and Balance. The language's word for effects as a player's sound settings name them, the same as in LANG_EFFECTS_IN_CAR; short, a row's name
+  desc: a folder of Settings, in its Music section after Sound Check, and the title of its screen: Stereo Crossfeed, Crossfeed Delay, Surround, Analog Effect, Mono Audio and Balance. The language's word for effects as a player's sound settings name them, the same as in LANG_EFFECTS_IN_CAR; short, a row's name
   user: core
   <source>
     *: "Effects"
@@ -29121,6 +29121,34 @@
   </source>
   <dest>
     *: "Creează aici"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MONO_AUDIO
+  desc: in Settings > Effects, after Analog Effect, On or Off beside it: both channels mixed into one, the same in each ear, as an iPhone's Mono Audio in its accessibility settings; short, to fit beside On or Off
+  user: core
+  <source>
+    *: "Mono Audio"
+  </source>
+  <dest>
+    *: "Audio mono"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_MONO_AUDIO
+  desc: the hint in the band under Settings > Effects while Mono Audio is selected, in three lines at most: what the user gets from it
+  user: core
+  <source>
+    *: "Plays both channels in each ear, for listening with one earphone."
+  </source>
+  <dest>
+    *: "Ambele canale se aud în fiecare ureche, pentru ascultare cu o singură cască."
   </dest>
   <voice>
     *: ""

@@ -948,7 +948,8 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
    stock rows on its top: the sound's effects in Effects, after Volume
    Limit, the EQ and Sound Check; all of how the music plays in Playback */
 MAKE_MENU(settings_stereo, ID2P(LANG_SETTINGS_STEREO), NULL, Icon_NOICON,
-          &crossfeed, &crossfeed_delay, &surround, &tape, &balance);
+          &crossfeed, &crossfeed_delay, &surround, &tape, &mono_audio,
+          &balance);
 
 #ifdef HAVE_PITCHCONTROL
 /* music's Pitch: its values in a list, the one chosen with Select heard at

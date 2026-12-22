@@ -1175,7 +1175,6 @@ static void reset_hidden_settings(void)
 #endif
         &global_settings.replaygain_settings.preamp,
         &global_settings.replaygain_settings.noclip,
-        &global_settings.channel_config,
         &global_settings.playlist_viewer_indices,
         &global_settings.playlist_viewer_track_display,
 #ifdef HAVE_PERCEPTUAL_VOLUME

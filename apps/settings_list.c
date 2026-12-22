@@ -988,6 +988,17 @@ static void tape_changed(int value)
     dsp_change_heard_now(tape_apply);
 }
 
+static void mono_apply(void)
+{
+    sound_set_channels(global_settings.channel_config);
+}
+
+static void mono_changed(int value)
+{
+    (void)value;
+    dsp_change_heard_now(mono_apply);
+}
+
 #ifdef HAVE_CAR_SETTING
 /* In the car, heard at once, from the place heard; a .cfg's line calls it
    too, config.cfg's at boot with the jack's sink, where it changes nothing. */
@@ -1701,14 +1712,11 @@ const struct settings_list settings[] = {
 #endif /* HAVE_WM8978 */
 #endif /* AUDIOHW_HAVE_EQ */
 /* 3-d enhancement effect */
-    CHOICE_SETTING(0, channel_config, LANG_CHANNEL_CONFIGURATION,
-                   0,"channels",
-                   "stereo,mono,custom,mono left,mono right,karaoke,swap",
-                   sound_set_channels, 7,
-                   ID2P(LANG_CHANNEL_STEREO), ID2P(LANG_CHANNEL_MONO),
-                   ID2P(LANG_CHANNEL_CUSTOM), ID2P(LANG_CHANNEL_LEFT),
-                   ID2P(LANG_CHANNEL_RIGHT), ID2P(LANG_CHANNEL_KARAOKE),
-                   ID2P(LANG_CHANNEL_SWAP)),
+    /* Mono Audio: SOUND_CHAN_STEREO and SOUND_CHAN_MONO alone of Rockbox's
+       channel modes, by its names in config.cfg; another's line sets nothing */
+    CHOICE_SETTING(F_SOUNDSETTING, channel_config, LANG_MONO_AUDIO,
+                   SOUND_CHAN_STEREO, "channels", "stereo,mono", mono_changed,
+                   2, ID2P(LANG_OFF), ID2P(LANG_ON)),
     SOUND_SETTING(0, stereo_width, LANG_STEREO_WIDTH,
                   "stereo_width", SOUND_STEREO_WIDTH),
 #ifdef AUDIOHW_HAVE_DEPTH_3D
