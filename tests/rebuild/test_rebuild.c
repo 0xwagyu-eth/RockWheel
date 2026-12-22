@@ -751,6 +751,281 @@ static void songs_sorted_once(void)
     sort_count.size = 0;
 }
 
+/* A song's own picture put, of 4 by 4 pixels, its bytes' sums made of n. */
+static void own_put(uint64_t path, uint32_t n)
+{
+    static fb_data pixels[16];
+    struct bitmap bm = { .width = 4, .height = 4,
+                         .data = (unsigned char *)pixels };
+    const struct itunesdb_song_cover song = {
+        .path = path, .size = 5000, .mtime = 1000, .check = 1 + n,
+        .pic_pos = 100, .pic_size = 900, .crc = n, .adler = ~n };
+    CHECK_EQ(itunesdb_song_put(&song, &bm, ITUNESDB_COVER_SHOWN), 1);
+}
+
+static struct song_record record_of(uint64_t path)
+{
+    const int i = song_find(path);
+    CHECK(i >= 0);
+    return song_records()[i];
+}
+
+/* The songs of an album in one folder with one picture, as Cover Flow's plugin
+   gives it (pictureflow.c, make_all_songs()): the songs' entries and places,
+   in one window and in several, each gone over again, and over makings. */
+static void songs_shared(void)
+{
+    enum { N = 1100 };
+    static uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    static uint64_t paths[N];
+    uint64_t lo, hi;
+    boot();
+    for (int i = 0; i < N; i++)
+    {
+        paths[i] = ((uint64_t)i * 0x9e3779b9u + 1) << 32 | (uint32_t)i;
+        by_hash[BUCKET_OF(paths[i])]++;
+    }
+    CHECK(itunesdb_covers_begin(1, N, false, by_hash, NULL, 0) >= 0);
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+    itunesdb_covers_songs_decided();
+    /* the only window stays for the songs' making */
+    itunesdb_covers_songs_again();
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+    /* four with pictures of their own, one with none */
+    for (int i = 0; i < 4; i++)
+        own_put(paths[i], 10 + i);
+    const struct itunesdb_song_cover none = {
+        .path = paths[4], .size = 5000, .mtime = 1000, .check = 7 };
+    CHECK_EQ(itunesdb_song_put(&none, NULL, ITUNESDB_COVER_PNG), 1);
+    CHECK_EQ(itunesdb_song_kind(paths[0]), ITUNESDB_SONG_OWN);
+    CHECK_EQ(itunesdb_song_kind(paths[4]), ITUNESDB_SONG_HIDDEN);
+    CHECK_EQ(itunesdb_song_kind(paths[9]), ITUNESDB_SONG_NONE);
+    const uint16_t lead = itunesdb_song_cover_code(paths[0]);
+    CHECK(!mk.freed && !itunesdb_covers_places_due(COVERS_SLOTS_MAX));
+    /* one known, its file's part of the entry kept */
+    const struct itunesdb_song_cover known = { .path = paths[1] };
+    CHECK(itunesdb_song_share(&known, lead));
+    struct song_record r = record_of(paths[1]);
+    CHECK_EQ(COVERS_SLOT_OF(r.word), lead);
+    CHECK_EQ(r.check, 12);
+    CHECK_EQ(r.mtime, 1000);
+    CHECK_EQ(r.pic_pos, 100);
+    CHECK_EQ(r.crc, 10);
+    CHECK_EQ(itunesdb_song_kind(paths[1]), ITUNESDB_SONG_SHARED);
+    CHECK_EQ(itunesdb_song_cover_code(paths[1]), lead);
+    CHECK(mk.freed);
+    /* its place is another's only in another making */
+    const uint16_t gone = lead + 1;
+    CHECK(slot_taken(songs_used(), gone));
+    CHECK(!itunesdb_covers_places_due(COVERS_SLOTS_MAX - 10));
+    CHECK(itunesdb_covers_places_due(COVERS_SLOTS_MAX));
+    /* one not known, and none of no picture */
+    const struct itunesdb_song_cover fresh = {
+        .path = paths[5], .size = 6000, .mtime = 1001, .check = 99,
+        .pic_pos = 300 };
+    CHECK(itunesdb_song_share(&fresh, lead));
+    r = record_of(paths[5]);
+    CHECK_EQ(r.check, 99);
+    CHECK_EQ(r.pic_pos, 300);
+    CHECK_EQ(r.adler, ~10u);
+    CHECK(!itunesdb_song_share(&fresh, 0));
+    CHECK(!itunesdb_song_share(&fresh, ITUNESDB_COVER_CODE_REASON | 1));
+    CHECK(!itunesdb_song_share(&fresh, 9999));
+    const struct itunesdb_song_cover unknown = { .path = paths[8] };
+    CHECK(!itunesdb_song_share(&unknown, lead));
+    for (int i = 6; i < N; i++)
+        CHECK_EQ(itunesdb_song_put(&(struct itunesdb_song_cover){
+                                       .path = paths[i], .mtime = 1000,
+                                       .check = 1 }, NULL,
+                                   ITUNESDB_COVER_SHOWN), 1);
+    /* one with no place left is counted till it has its lead's picture */
+    mk.slots_out = true;
+    const struct itunesdb_song_cover late = {
+        .path = paths[6], .size = 5000, .mtime = 1000, .check = 5,
+        .pic_size = 900, .crc = 77, .adler = 78 };
+    CHECK_EQ(itunesdb_song_picture(&late), 1);
+    CHECK_EQ(mk.no_place, 1);
+    CHECK_EQ(itunesdb_song_kind(paths[6]), ITUNESDB_SONG_HIDDEN);
+    CHECK(itunesdb_covers_places_due(0));
+    CHECK(itunesdb_song_share(&(struct itunesdb_song_cover){
+                                  .path = paths[6] }, lead));
+    CHECK_EQ(mk.no_place, 0);
+    /* one to be made, which wasn't counted, if its file is as it was */
+    CHECK_EQ(itunesdb_song_picture(&late), 1);
+    CHECK_EQ(mk.no_place, 1);
+    CHECK(!itunesdb_song_share(&(struct itunesdb_song_cover){
+                                   .path = paths[6], .mtime = 1001 }, lead));
+    CHECK(itunesdb_song_share(&(struct itunesdb_song_cover){
+                                  .path = paths[6], .mtime = 1000 }, lead));
+    CHECK_EQ(mk.no_place, 1);
+    mk.no_place = 0;
+    CHECK(!itunesdb_covers_end(COVERS_ANEW));
+    CHECK(itunesdb_covers_stale());
+
+    /* The next, in windows of the least songs, with folders' images changed:
+       known as they were left, the place let go of free, one song gone. Gone
+       over again, none is dropped, those to be made neither. */
+    static char lend[1 << 19];
+    const size_t lend_size = making_layout(covers_pictures_room(N + 4), N - 40,
+                                           2);
+    CHECK(lend_size <= sizeof(lend));
+    refused_from = 64 * 1024;
+    CHECK(itunesdb_covers_begin(1, N, true, by_hash, lend, lend_size) >= 0);
+    refused_from = 0;
+    CHECK(!slot_taken(songs_used(), gone));
+    int windows = 0, asked[4] = { 0 };
+    do
+    {
+        CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+        for (int i = 0; i < N; i++)
+        {
+            if (i != 3 && in_window(paths[i]))
+                asked[itunesdb_song_known(paths[i], i == 5 || i == 2 ? 1001
+                                                    : 1000, ~0u)]++;
+        }
+        itunesdb_covers_songs_decided();
+    } while (hi && ++windows < 100);
+    CHECK(windows > 0);
+    CHECK_EQ(asked[1], 4);
+    CHECK_EQ(asked[0], 1);
+    CHECK_EQ(asked[2], N - 6);
+    const struct itunesdb_song_cover changed = {
+        .path = paths[2], .size = 5001, .mtime = 1001, .check = 98,
+        .pic_pos = 101, .pic_size = 900, .crc = 12, .adler = ~12u };
+    for (int pass = 0; pass < 2; pass++)
+    {
+        int shared = 0;
+        windows = 0;
+        itunesdb_covers_songs_again();
+        do
+        {
+            CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+            for (int i = 0; i < N; i++)
+                shared += in_window(paths[i])
+                          && itunesdb_song_kind(paths[i])
+                             == ITUNESDB_SONG_SHARED;
+            if (pass == 0 && in_window(paths[2]))
+            {
+                CHECK_EQ(itunesdb_song_picture(&changed), 1);
+                CHECK_EQ(itunesdb_song_kind(paths[2]), ITUNESDB_SONG_OWN);
+                CHECK(itunesdb_song_share(&changed, lead));
+            }
+            if (pass == 0 && in_window(paths[4]))
+                CHECK_EQ(itunesdb_song_known(paths[4], 1000, 0), 1);
+            if (pass == 0 && in_window(paths[7]))
+                CHECK_EQ(itunesdb_song_known(paths[7], 1000, 5), 0);
+        } while (hi && ++windows < 100);
+        CHECK_EQ(shared, 3 + pass);
+    }
+    CHECK(itunesdb_covers_round(0, 0, 0));
+    CHECK(!itunesdb_covers_end(COVERS_WHOLE));
+    uint32_t count, shown, pictures;
+    CHECK(itunesdb_covers_counts(&count, &shown, &pictures));
+    CHECK_EQ(count, N - 1);
+    CHECK_EQ(shown, 6);
+    CHECK_EQ(pictures, 1);
+    CHECK(!itunesdb_covers_stale());
+}
+
+/* The songs of an album in one folder, the first shown, "first", with the
+   picture of "lead", then on its own as the lead is gone: the picture put is
+   the song's, though the album's cover's place, taken again, held the lead's.
+   The songs' file is lost; or the lead's picture was replaced in a making left
+   before the albums. */
+enum { FIRST = 0x1234, LEAD = 0x5678, REPLACED = 0x7abc };
+
+static struct itunesdb_song_cover lead_song(uint64_t path, uint32_t n)
+{
+    return (struct itunesdb_song_cover){
+        .path = path, .size = 5000, .mtime = 1000 + n, .check = 1 + n,
+        .pic_pos = 100, .pic_size = 900, .crc = n, .adler = ~n,
+        .album = gap_key(0), .album_stamp = path == gap_key(1) ? 7 : 8 };
+}
+
+static void lead_put(uint64_t path, uint16_t fill)
+{
+    static fb_data pixels[16];
+    struct bitmap bm = { .width = 4, .height = 4,
+                         .data = (unsigned char *)pixels };
+    for (int i = 0; i < 16; i++)
+        pixels[i] = fill;
+    const struct itunesdb_song_cover song = lead_song(path, fill);
+    CHECK_EQ(itunesdb_song_picture(&song), 0);
+    CHECK_EQ(itunesdb_song_put(&song, &bm, ITUNESDB_COVER_SHOWN), 1);
+}
+
+static void lead_begin(int songs)
+{
+    static const uint32_t by_hash[ITUNESDB_COVERS_BUCKETS];
+    uint64_t lo, hi;
+    CHECK(itunesdb_covers_begin(1, songs, false, by_hash, NULL, 0) >= 0);
+    CHECK_EQ(itunesdb_covers_songs_next(&lo, &hi), 1);
+    CHECK(!lo && !hi);
+}
+
+/* The song's place, after a check of what its frame there shows. */
+static uint16_t lead_shows(uint64_t path, uint16_t fill)
+{
+    const uint16_t slot = itunesdb_song_cover_code(path);
+    CHECK(slot && slot <= COVERS_SLOTS_MAX);
+    FILE *f = fopen(host(COVERS_FRAMES), "rb");
+    uint16_t px = 0;
+    CHECK(f && !fseek(f, (long)(slot - 1) * COVER_SLOT, SEEK_SET)
+          && fread(&px, 2, 1, f) == 1);
+    if (f)
+        fclose(f);
+    CHECK_EQ(px, fill);
+    return slot;
+}
+
+static void lead_gone(bool songs_lost)
+{
+    const uint64_t first = gap_key(1), lead = gap_key(2);
+    boot();
+    lead_begin(2);
+    lead_put(lead, LEAD);
+    const uint16_t place = lead_shows(lead, LEAD);
+    const struct itunesdb_song_cover shares = lead_song(first, FIRST);
+    CHECK(itunesdb_song_share(&shares, place));
+    itunesdb_covers_songs_decided();
+    CHECK(itunesdb_covers_round(0, 0, 1));
+    CHECK_EQ(itunesdb_cover_of_code(gap_key(0), 7, place), 1);
+    CHECK(!itunesdb_covers_end(COVERS_WHOLE));
+
+    if (songs_lost)
+        CHECK_EQ(remove(host(COVERS_SONGS)), 0);
+    else
+    {
+        lead_begin(2);
+        lead_put(lead, REPLACED);
+        const uint16_t next = lead_shows(lead, REPLACED);
+        CHECK(next != place);
+        CHECK(itunesdb_song_share(&shares, next));
+        itunesdb_covers_songs_decided();
+        itunesdb_covers_end(COVERS_CUT);
+    }
+
+    lead_begin(1);
+    lead_put(first, FIRST);
+    CHECK_EQ(lead_shows(first, FIRST), place);
+    itunesdb_covers_songs_decided();
+    CHECK(itunesdb_covers_round(0, 0, 1));
+    CHECK_EQ(itunesdb_cover_of_code(gap_key(0), 7, place), 1);
+    CHECK(!itunesdb_covers_end(COVERS_WHOLE));
+}
+
+static void lead_gone_songs_lost(void)
+{
+    lead_gone(true);
+}
+
+static void lead_gone_after_cut(void)
+{
+    lead_gone(false);
+}
+
 /* Makes the songs shown from the old set in Updating Library, as Cover Flow's
    plugin does (pictureflow.c, collect_song_job()); none has a picture of its
    own here. Makes at most most; song fail's room is too small to read its
@@ -2637,6 +2912,11 @@ static const struct phase phases[] = {
     { "rounds past covers.dat's albums no longer in the database",
       rounds_gap, true },
     { "a first making's songs, sorted once", songs_sorted_once, true },
+    { "an album's songs with one picture", songs_shared, true },
+    { "the song an album's songs shared gone, the songs' file lost",
+      lead_gone_songs_lost, true },
+    { "the same, its picture replaced in a making left before the albums",
+      lead_gone_after_cut, true },
 };
 
 /* Runs a phase in a process of its own; its checks' count and failures go to

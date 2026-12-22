@@ -442,6 +442,74 @@ static void test_pictures(void)
     CHECK(covers_picture_place(small, 16, 7, 7, 1) != NULL);
 }
 
+/* The songs of a key are one group, wherever they are among the others', led
+   by the first till another is made the lead; with every place taken a new
+   key's songs are in none, and those of a group before still join it. */
+static void test_groups(void)
+{
+    enum { SONGS = 4000, KEYS = 700 };
+    static uint32_t of[SONGS];
+    enum { ROOM = 1024 };
+    static struct covers_group places[ROOM];
+    static int key_of[SONGS], first[KEYS];
+    static uint64_t keys[KEYS];
+    struct covers_groups g = { of, places, ROOM, 0 };
+    for (int k = 0; k < KEYS; k++)
+    {
+        first[k] = -1;
+        keys[k] = (uint64_t)rnd() << 33 ^ (uint64_t)rnd() << 11 ^ rnd();
+        /* some with a half alike: each half counts */
+        if (k % 7 == 6)
+            keys[k] = (keys[k] & 0xffffffff) | (keys[k - 1] >> 32 << 32);
+        if (k % 7 == 5)
+            keys[k] = (keys[k] >> 32 << 32) | (keys[k - 1] & 0xffffffff);
+    }
+    for (int i = 0; i < SONGS; i++)
+    {
+        key_of[i] = rnd() % 10 ? (int)(rnd() % KEYS) : -1;
+        if (key_of[i] < 0)
+            continue;
+        covers_group_join(&g, keys[key_of[i]], i);
+        if (first[key_of[i]] < 0)
+            first[key_of[i]] = i;
+    }
+    for (int i = 0; i < SONGS; i++)
+        CHECK_EQ(covers_group_lead(of, i),
+                 key_of[i] < 0 ? i : first[key_of[i]]);
+    /* the last of each leads it, then its first again */
+    for (int i = 0; i < SONGS; i++)
+        covers_group_set_lead(of, i);
+    static int last[KEYS];
+    for (int i = 0; i < SONGS; i++)
+        if (key_of[i] >= 0)
+            last[key_of[i]] = i;
+    for (int i = 0; i < SONGS; i++)
+        CHECK_EQ(covers_group_lead(of, i),
+                 key_of[i] < 0 ? i : last[key_of[i]]);
+    for (int k = 0; k < KEYS; k++)
+        if (first[k] >= 0)
+            covers_group_set_lead(of, first[k]);
+    for (int i = 0; i < SONGS; i++)
+        CHECK_EQ(covers_group_lead(of, i),
+                 key_of[i] < 0 ? i : first[key_of[i]]);
+
+    /* full */
+    memset(of, 0, sizeof(of));
+    memset(places, 0, sizeof(places));
+    struct covers_groups few = { of, places, 16, 0 };
+    for (int i = 0; i < 40; i++)
+        covers_group_join(&few, (uint64_t)i << 32 | (uint32_t)i * 0x9e3779b9u,
+                          i);
+    CHECK(few.count < 16 && few.count >= 12);
+    covers_group_join(&few, 0, 50);
+    CHECK_EQ(covers_group_lead(of, 50), 0);
+    CHECK_EQ(of[39], 0);
+    CHECK_EQ(covers_group_lead(of, 39), 39);
+    /* none at all */
+    covers_group_set_lead(NULL, 3);
+    CHECK_EQ(covers_group_lead(NULL, 3), 3);
+}
+
 static void test_fit(void)
 {
     int w = 240, h = 240;
@@ -830,6 +898,7 @@ int main(void)
     test_file_check();
     test_song_find();
     test_pictures();
+    test_groups();
     test_rounds();
     test_fit();
     test_area_scale();

@@ -10062,6 +10062,10 @@ enum {
                            (ITUNESDB_FINDER_LARGE) */
     SONG_OLD    = 0x10, /* shown with an old cover set aside, made of its own
                            picture or else of that (itunesdb_old_cover()) */
+    /* or how it's known, with nothing to make (enum itunesdb_song_kind) */
+    SONG_OWN    = 0x20,
+    SONG_SHARED = 0x40,
+    SONG_HIDDEN = 0x80, /* with SONG_MAKE, one left with no place before */
 };
 
 /* a song to make, by its number in the database */
@@ -10071,20 +10075,34 @@ struct song_job {
     uint8_t what;
 };
 
+/* The songs are made a pass at a time, each of all the windows, so that an
+   album's songs in a folder take one picture whatever the update looked at:
+   its lead's (covers_table.h, struct covers_groups), a song known with its own
+   if there is one, else the first to be made, else the first of those that
+   shared the picture of one gone or changed. */
+enum {
+    PASS_SHARE, /* those known, whose lead has another picture */
+    PASS_LEADS, /* the leads to be made, of their own pictures */
+    PASS_REST,  /* the others to be made; the first shown leads where the lead
+                   isn't */
+};
+
 /* The songs to make: what of each of the database's songs, by its number,
-   each looked at once, before any is made, as the core asks; then made a
-   part at a time, as many as there is room for, from the song from on, next
-   the first left to the next part, -1 for none */
+   each looked at once, before any is made, as the core asks; then those of the
+   pass a part at a time, as many as there is room for, from the song from on,
+   next the first left to the next part, -1 for none */
 struct song_jobs {
     uint8_t *what;
     uint16_t *codes;    /* itunesdb_song_cover_code() of each */
     /* each one's path's hash bucket, BUCKET_UNKNOWN until the first window
        reads its path: the windows after skip the others' unread */
     uint16_t *buckets;
+    /* the albums' songs by their folders, of[] NULL without the room for it;
+       its places only as the songs are looked at */
+    struct covers_groups groups;
     int tracks;         /* the numbers what and codes have room for */
-    int count;          /* of them to make */
     int seen;
-    int window_songs;   /* of the window */
+    int pass;
     bool aside;         /* Finder's artwork set aside (itunesdb_covers_aside()) */
     /* the window's stretch of paths' hashes, hi 0 for none above, and of
        their buckets, from b_lo below b_hi */
@@ -10097,17 +10115,103 @@ struct song_jobs {
 
 #define BUCKET_UNKNOWN 0xffff
 
-static void song_job_add(struct song_jobs *c, int idx_id, int what)
+/* Puts a song outside Finder's folder, of an album, into its group: the
+   album's songs of the folder. None of a song without an album, whose folder
+   may hold any, nor of Finder's, whose folders are of no album. */
+static void song_group(struct song_jobs *c, int idx_id, const int32_t *seek,
+                       char *path)
 {
-    c->what[idx_id] = SONG_MAKE | what;
-    c->count++;
+    if (!c->groups.of || rb->itunesdb_synced_path(path))
+        return;
+    const uint64_t album = walk_album_key(idx_id, seek, path);
+    char *const end = rb->strrchr(path, '/');
+    if (!end || !names_read.album_name[0]
+        || !rb->strcmp(names_read.album_name, UNTAGGED))
+        return;
+    *end = '\0';
+    const uint64_t folder = rb->itunesdb_path_hash(path);
+    *end = '/';
+    covers_group_join(&c->groups, album * 31 + folder, idx_id);
 }
 
-/* the song's what, of one Finder has no cover of: to make if it isn't known
+/* how the song leads its group: with its own picture, one to be made, one it
+   made before it shared another's, or not at all */
+static int song_rank(int what)
+{
+    return what == SONG_OWN ? 3 : (what & ~SONG_HIDDEN) == SONG_MAKE ? 2
+           : what == SONG_SHARED ? 1 : 0;
+}
+
+/* The song's what, as the window has it: it leads its group if it's better at
+   it than the lead so far, or as good and before it in the database */
+static void song_looked(struct song_jobs *c, int idx_id, int what)
+{
+    c->what[idx_id] = what;
+    const int lead = covers_group_lead(c->groups.of, idx_id);
+    const int rank = song_rank(what), had = song_rank(c->what[lead]);
+    if (rank > had || (rank == had && idx_id < lead))
+        covers_group_set_lead(c->groups.of, idx_id);
+}
+
+static int song_known_as(uint64_t hash)
+{
+    switch (rb->itunesdb_song_kind(hash))
+    {
+    case ITUNESDB_SONG_OWN:
+        return SONG_OWN;
+    case ITUNESDB_SONG_SHARED:
+        return SONG_SHARED;
+    case ITUNESDB_SONG_HIDDEN:
+        return SONG_HIDDEN;
+    default:
+        return 0;
+    }
+}
+
+/* another song's picture, shown, that the song is to have: its code; 0 for
+   none */
+static uint16_t song_lead_code(const struct song_jobs *c, int idx_id)
+{
+    const int lead = covers_group_lead(c->groups.of, idx_id);
+    return lead != idx_id && c->what[lead] == SONG_OWN ? c->codes[lead] : 0;
+}
+
+/* whether the pass makes the song, one of the window */
+static bool song_due(const struct song_jobs *c, int idx_id)
+{
+    const int what = c->what[idx_id];
+    if (!what || c->buckets[idx_id] < c->b_lo || c->buckets[idx_id] >= c->b_hi)
+        return false;
+    const bool grouped = c->groups.of && c->groups.of[idx_id];
+    const uint16_t code = song_lead_code(c, idx_id);
+    switch (c->pass)
+    {
+    case PASS_SHARE:
+        return !(what & SONG_MAKE) && code && code != c->codes[idx_id];
+    case PASS_LEADS:
+        return grouped && (song_rank(what) == 2 || what == SONG_SHARED)
+               && covers_group_lead(c->groups.of, idx_id) == idx_id;
+    default:
+        return (what & SONG_MAKE) || (grouped && what == SONG_SHARED && !code);
+    }
+}
+
+/* how many songs of all the windows the pass makes */
+static int songs_due(struct song_jobs *c, int pass)
+{
+    int due = 0;
+    c->pass = pass;
+    c->b_lo = 0;
+    c->b_hi = ITUNESDB_COVERS_BUCKETS;
+    for (int i = 0; i < c->tracks; i++)
+        due += song_due(c, i);
+    return due;
+}
+
+/* the song's what: to make if it's one Finder has no cover of and isn't known
    as it is */
-static void collect_song_decide(struct song_jobs *c, int idx_id,
-                                const char *path, uint64_t hash,
-                                uint32_t mtime)
+static int song_decide(const struct song_jobs *c, const char *path,
+                       uint64_t hash, uint32_t mtime)
 {
     struct itunesdb_art art;
     bool old = false;
@@ -10116,31 +10220,27 @@ static void collect_song_decide(struct song_jobs *c, int idx_id,
         && !(old = rb->itunesdb_old_cover(hash, mtime)))
     {
         /* the pane's picture of Finder's cover, if not known as it is */
-        if (rb->itunesdb_finder_large_known(hash, mtime, &art) != 1)
-            song_job_add(c, idx_id, SONG_FINDER);
-        return;
+        return rb->itunesdb_finder_large_known(hash, mtime, &art) != 1
+               ? SONG_MAKE | SONG_FINDER : 0;
     }
 #else
     if (rb->itunesdb_find_art(path, &art)
         && !(old = rb->itunesdb_old_cover(hash, mtime)))
-        return;
+        return 0;
 #endif
     /* One shown with an old cover set aside, made here as the wait for the
        computer's is over, even if known: its record has no cover of ours */
     const int known = rb->itunesdb_song_known(hash, mtime, ~0u);
     if (old)
-    {
-        song_job_add(c, idx_id, SONG_OLD);
-        return;
-    }
+        return SONG_MAKE | SONG_OLD;
     if (known == 1)
-        return;
+        return song_known_as(hash);
     /* No picture of its own for a synced song while Finder's artwork waits
        for the next sync, which writes its cover again; its record is kept. */
     if (c->aside && rb->itunesdb_synced_path(path))
     {
         rb->itunesdb_song_keep(hash);
-        return;
+        return 0;
     }
     /* nor for one whose cover that sync left out (itunesdb_song_waiting()):
        only the computer's covers, else its record is kept as it is */
@@ -10149,11 +10249,12 @@ static void collect_song_decide(struct song_jobs *c, int idx_id,
     {
         rb->itunesdb_song_keep(hash);
         if (!rb->itunesdb_inbox_offered())
-            return;
+            return 0;
         inbox = true;
     }
-    song_job_add(c, idx_id, (known == 2 ? SONG_IMAGES : 0)
-                            | (inbox ? SONG_INBOX : 0));
+    return SONG_MAKE | (known == 2 ? SONG_IMAGES : 0)
+           | (inbox ? SONG_INBOX : 0)
+           | (known == 0 ? song_known_as(hash) & SONG_HIDDEN : 0);
 }
 
 /* each song of the window, decided; its code now if it isn't to be made */
@@ -10174,22 +10275,24 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
         return;
     const uint32_t mtime = seek[tag_mtime];
     const uint64_t hash = rb->itunesdb_path_hash(path);
+    /* every song's group by the first window, which reads all paths */
+    if (bucket == BUCKET_UNKNOWN)
+        song_group(c, idx_id, seek, path);
     c->buckets[idx_id] = hash >> (64 - ITUNESDB_COVERS_BUCKET_BITS);
     if (hash < c->lo || (c->hi && hash >= c->hi))
         return;
-    c->window_songs++;
-    collect_song_decide(c, idx_id, path, hash, mtime);
-    if (!c->what[idx_id])
+    const int what = song_decide(c, path, hash, mtime);
+    if (!(what & SONG_MAKE))
         c->codes[idx_id] = rb->itunesdb_song_cover_code(hash);
+    song_looked(c, idx_id, what);
 }
 
-/* the songs to make of the part from c->from on, as many as there is room
-   for */
+/* the pass's songs of the part from c->from on, as many as there is room for */
 static void part_song_job(int idx_id, const int32_t *seek, void *data)
 {
     struct song_jobs *c = data;
-    if (idx_id < c->from || idx_id >= c->tracks || !c->what[idx_id]
-        || c->next >= 0)
+    if (idx_id < c->from || idx_id >= c->tracks || c->next >= 0
+        || !song_due(c, idx_id))
         return;
     if (c->part >= c->room)
     {
@@ -10290,10 +10393,11 @@ static bool quick_picture(const char *file, off_t pos, uint32_t size,
    pictures' bytes, and those taken from the computer's covers */
 static struct {
     long started;
-    int songs, scanned, pictures, sums, known, taken;
+    int songs, scanned, pictures, sums, known, taken, shared;
     long decode_ticks, sum_ticks, decode_most, take_ticks;
     int noted;
     int windows, parts, rounds; /* of the songs, made, and of the albums */
+    int groups;                 /* of the albums' songs by their folders */
 #ifdef ITUNESDB_FINDER_LARGE
     /* the pane's pictures of Finder's songs */
     int finder_songs, finder_pictures;
@@ -10495,12 +10599,31 @@ static int song_made(const struct song_job *job,
     return took ? took : made;
 }
 
+/* The known song given its lead's picture, no file read: false if it can't
+   be. */
+static bool share_song(const struct song_job *job, uint16_t lead_code,
+                       uint64_t *path_hash)
+{
+    static char path[MAX_PATH];
+    *path_hash = 0;
+    if (!song_path(job->track, path, sizeof(path)))
+        return false;
+    const struct itunesdb_song_cover song = {
+        .path = *path_hash = rb->itunesdb_path_hash(path),
+        .mtime = job->what & SONG_MAKE ? job->mtime : 0 };
+    const bool shared = rb->itunesdb_song_share(&song, lead_code);
+    covers_time.shared += shared;
+    return shared;
+}
+
 /* The song's cover made, of its own picture or its folder's, or known why it
-   has none: -1 for no room left on the disk, which ends the making. One whose
-   picture wasn't shown is only looked for in the computer's covers, and kept
-   as it was if they haven't it. *path_hash its path's, 0 for none read. */
-static int make_song(const struct song_job *job, void *buf, size_t buf_size,
-                     uint64_t *path_hash)
+   has none: -1 for no room left on the disk, which ends the making. One with a
+   picture of its own has its lead's instead, if lead_code isn't 0, its own not
+   read. One whose picture wasn't shown is only looked for in the computer's
+   covers, and kept as it was if they haven't it. *path_hash its path's, 0 for
+   none read. */
+static int make_song(const struct song_job *job, uint16_t lead_code, void *buf,
+                     size_t buf_size, uint64_t *path_hash)
 {
     static char path[MAX_PATH], image[MAX_PATH];
     static struct mp3entry db_tags;
@@ -10548,6 +10671,15 @@ static int make_song(const struct song_job *job, void *buf, size_t buf_size,
     song.check = rb->covers_file_check(tags->filesize,
                                        own ? tags->albumart.pos : 0,
                                        own ? tags->albumart.size : 0);
+    if (own && lead_code)
+    {
+        song.pic_pos = tags->albumart.pos;
+        if (rb->itunesdb_song_share(&song, lead_code))
+        {
+            covers_time.shared++;
+            return 1;
+        }
+    }
     song.album = song_album(job->track, path);
     song.album_stamp = text_stamp(path, 2166136261u) ^ job->mtime;
     int reason = ITUNESDB_COVER_SHOWN, made;
@@ -10768,11 +10900,38 @@ struct covers_making {
     bool held;          /* USB or switching off, answered after it */
 };
 
-/* the window's songs, a part at a time: false when cut short */
+/* What the window has of the song made: its own picture leads its group if the
+   lead has none shown. */
+static void song_done(struct song_jobs *s, int32_t track, uint64_t path_hash)
+{
+    s->codes[track] = path_hash ? rb->itunesdb_song_cover_code(path_hash) : 0;
+    s->what[track] = path_hash ? song_known_as(path_hash) : 0;
+    if (s->what[track] == SONG_OWN
+        && s->what[covers_group_lead(s->groups.of, track)] != SONG_OWN)
+        covers_group_set_lead(s->groups.of, track);
+}
+
+/* makes the pass's song: -1 for no room left on the disk */
+static int make_job(const struct song_jobs *s, const struct song_job *job,
+                    const struct covers_making *m, uint64_t *path_hash)
+{
+    const uint16_t lead_code = song_lead_code(s, job->track);
+    if (s->pass == PASS_SHARE)
+        return share_song(job, lead_code, path_hash);
+    /* one that only lacked a place: its file is read if it changed */
+    if (lead_code && (job->what & SONG_HIDDEN) && job->mtime
+        && share_song(job, lead_code, path_hash))
+        return 1;
+#ifdef ITUNESDB_FINDER_LARGE
+    if (job->what & SONG_FINDER)
+        return make_finder_song(job, m->decode, m->decode_size, path_hash);
+#endif
+    return make_song(job, lead_code, m->decode, m->decode_size, path_hash);
+}
+
+/* the pass's songs of the window, a part at a time: false when cut short */
 static bool make_songs(struct song_jobs *s, struct covers_making *m)
 {
-    if (!s->count)
-        return true;
     for (s->from = 0; s->from >= 0; s->from = s->next)
     {
         s->part = 0;
@@ -10790,64 +10949,94 @@ static bool make_songs(struct song_jobs *s, struct covers_making *m)
                                                m->songs + m->albums);
             rb->reset_poweroff_timer();
             const struct song_job *job = &s->jobs[i];
+            /* no more, one before it in the part leading its group now */
+            if (!song_due(s, job->track))
+                continue;
             /* of the song's path, as made, 0 for none read */
             uint64_t path_hash;
-#ifdef ITUNESDB_FINDER_LARGE
-            if (job->what & SONG_FINDER
-                ? make_finder_song(job, m->decode, m->decode_size,
-                                   &path_hash) < 0
-                : make_song(job, m->decode, m->decode_size, &path_hash) < 0)
-#else
-            if (make_song(job, m->decode, m->decode_size, &path_hash) < 0)
-#endif
-                /* the disk nearly full: the rest at a boot with room */
+            /* the disk nearly full: the rest at a boot with room */
+            if (make_job(s, job, m, &path_hash) < 0)
                 return false;
-            s->codes[job->track] =
-                path_hash ? rb->itunesdb_song_cover_code(path_hash) : 0;
+            song_done(s, job->track, path_hash);
             rb->yield();
         }
     }
     return true;
 }
 
-/* Makes the songs a window of the core's at a time, as many as its memory
-   holds: each song of it is decided, then those to make are made. Counts what
-   is to make in all windows, for the progress. False when cut short. */
-static bool make_song_windows(struct song_jobs *s, struct covers_making *m,
-                              int tracks)
+/* takes the next of the core's windows, as many songs as its memory holds:
+   false for a failure, which cuts the making short */
+static bool next_window(struct song_jobs *s)
 {
-    int decided = 0, to_make = 0;
-    uint64_t lo, hi;
-    int got;
-    while ((got = rb->itunesdb_covers_songs_next(&lo, &hi)) > 0)
+    if (rb->itunesdb_covers_songs_next(&s->lo, &s->hi) <= 0)
+        return false;
+    s->b_lo = s->lo >> (64 - ITUNESDB_COVERS_BUCKET_BITS);
+    s->b_hi = s->hi ? (int)(s->hi >> (64 - ITUNESDB_COVERS_BUCKET_BITS))
+                    : ITUNESDB_COVERS_BUCKETS;
+    return true;
+}
+
+/* Looks at every song, a window at a time, the last left open: what each is to
+   be made of, and its group. False when cut short. */
+static bool look_at_songs(struct song_jobs *s)
+{
+    do
     {
-        s->lo = lo;
-        s->hi = hi;
-        s->b_lo = lo >> (64 - ITUNESDB_COVERS_BUCKET_BITS);
-        s->b_hi = hi ? (int)(hi >> (64 - ITUNESDB_COVERS_BUCKET_BITS))
-                     : ITUNESDB_COVERS_BUCKETS;
-        s->count = s->window_songs = 0;
-        rb->memset(s->what, 0, s->tracks);
-        bool whole = !tcs.valid && rb->tagcache_search(&tcs, tag_filename);
-        if (whole)
-        {
-            whole = tracks_walk(collect_song_job, s);
-            rb->tagcache_search_finish(&tcs);
-        }
+        if (!next_window(s) || tcs.valid
+            || !rb->tagcache_search(&tcs, tag_filename))
+            return false;
+        names_forget();
+        const bool whole = tracks_walk(collect_song_job, s);
+        rb->tagcache_search_finish(&tcs);
         if (!whole)
             return false;
         rb->itunesdb_covers_songs_decided();
         covers_time.windows++;
-        decided += s->window_songs;
-        to_make += s->count;
-        m->songs = to_make;
-        if (decided > 0 && tracks > decided)
-            m->songs += (int)((int64_t)(tracks - decided) * to_make / decided);
-        if (!make_songs(s, m))
+    } while (s->hi);
+    return true;
+}
+
+/* makes the pass's songs, a window at a time: false when cut short */
+static bool make_pass(struct song_jobs *s, struct covers_making *m, int pass)
+{
+    const int due = songs_due(s, pass);
+    if (!due)
+        return true;
+    m->songs = MAX(m->songs, m->songs_done + due);
+    rb->itunesdb_covers_songs_again();
+    do
+    {
+        if (!next_window(s) || !make_songs(s, m))
             return false;
-    }
-    m->songs = to_make;
-    return got == 0;
+    } while (s->hi);
+    return true;
+}
+
+/* Makes the songs, every one looked at before the first is made. False when
+   cut short; *anew is set for one to be begun again at once, with the places
+   the songs let go of as they took their leads' pictures. */
+static bool make_all_songs(struct song_jobs *s, struct covers_making *m,
+                           bool *anew)
+{
+    const bool looked = look_at_songs(s);
+    /* the places' room is the jobs' from here */
+    s->groups.room = 0;
+    covers_time.groups = s->groups.count;
+    if (!looked)
+        return false;
+    /* the pictures to be made, a place each at most, and the songs' count */
+    const int leads = songs_due(s, PASS_LEADS);
+    m->songs = songs_due(s, PASS_SHARE) + songs_due(s, PASS_REST);
+    int places = leads;
+    for (int i = 0; i < s->tracks; i++)
+        places += (s->what[i] & SONG_MAKE)
+                  && !(s->groups.of && s->groups.of[i]);
+    if (!make_pass(s, m, PASS_SHARE))
+        return false;
+    *anew = rb->itunesdb_covers_places_due(places);
+    /* the songs before the one that came to lead take its picture last */
+    return !*anew && make_pass(s, m, PASS_LEADS) && make_pass(s, m, PASS_REST)
+           && make_pass(s, m, PASS_SHARE);
 }
 
 /* the round's albums, of Finder's cover or of their songs': false when cut
@@ -10882,22 +11071,58 @@ static bool make_albums(const struct cover_jobs *c, struct covers_making *m)
     return true;
 }
 
+/* then the albums, a round at a time, each collected again, as many as the
+   core has room for, a round halved while it hasn't: false when cut short */
+static bool make_all_albums(struct cover_jobs *c, struct covers_making *m)
+{
+    uint64_t from = 0;
+    do
+    {
+        if (covers_stop(&m->held) || collect_albums(c, from) < 0)
+            return false;
+        while (!rb->itunesdb_covers_round(c->from, c->to, c->count))
+        {
+            if (!jobs_halve(c))
+                return false;
+        }
+        if (!find_cover_songs(c) || !make_albums(c, m))
+            return false;
+        m->albums_done += c->count;
+        from = c->to;
+    } while (from);
+    return true;
+}
+
+/* No song in a group yet, of size bytes at of; they are found among places in
+   the room, let go of once every song was looked at. */
+static void groups_begin(struct covers_groups *g, void *of, size_t size,
+                         void *places, size_t room, int tracks)
+{
+    g->of = of;
+    g->places = places;
+    g->room = MIN(room / sizeof(*g->places), 2 * (size_t)tracks + 16);
+    g->count = 0;
+    rb->memset(of, 0, size);
+    rb->memset(places, 0, g->room * sizeof(*g->places));
+}
+
 /* Makes each song's and each album's cover once, and again when what it is
    made of changes, whatever their number: the core is given every album, and
-   every song of a window is looked at before the first is made. Menu leaves
-   the rest to the next Updating Library; USB and switching off stop it too
-   (covers_stop()). */
-static void prepare_covers(void)
+   every song is looked at before the first is made. Menu leaves the rest to
+   the next Updating Library; USB and switching off stop it too
+   (covers_stop()). True for a making to be begun again at once, for the
+   places songs let go of. */
+static bool prepare_covers(void)
 {
-    /* the songs' codes, what of each and their buckets, then the room lent
-       to the core, then the jobs, at least COVERS_JOBS_MIN of them, and the
-       decoder's */
+    /* the songs' codes, what of each, their buckets and their groups, then
+       the room lent to the core, then the jobs, at least COVERS_JOBS_MIN of
+       them, and the decoder's */
     const size_t decode_size = 0x40000;
     ALIGN_BUFFER(pf_idx.buf, pf_idx.buf_sz, sizeof(uint64_t));
     if (pf_idx.buf_sz < decode_size + COVERS_JOBS_MIN)
     {
         covers_later();
-        return;
+        return false;
     }
     char *const buf = pf_idx.buf;
     char *const decode = buf + pf_idx.buf_sz - decode_size;
@@ -10923,7 +11148,7 @@ static void prepare_covers(void)
     const size_t codes_size = ALIGN_UP(numbers * sizeof(uint16_t),
                                        sizeof(uint64_t));
     char *const buckets = buf + codes_size + ALIGN_UP(numbers, sizeof(uint64_t));
-    char *const lend = buckets + codes_size;
+    char *lend = buckets + codes_size;
     /* none for a database not ready, or more songs than the buffer has a code,
        a byte and a bucket for: cut short, for the next Updating Library */
     if (m.albums < 0 || lend + COVERS_JOBS_MIN > decode)
@@ -10932,18 +11157,33 @@ static void prepare_covers(void)
                         m.albums < 0 ? "the database not read"
                                      : "too many songs for Cover Flow's room");
         covers_later();
-        return;
+        return false;
     }
-    const size_t lend_size = decode - COVERS_JOBS_MIN - lend;
-    const int got = rb->itunesdb_covers_begin(m.albums, tracks,
-                                              rb->itunesdb_covers_images_changed(),
-                                              by_hash, lend, lend_size);
+    /* the groups go without where the making needs their room: each song has
+       its own picture then */
+    char *const groups = lend;
+    const size_t groups_size = ALIGN_UP(numbers * sizeof(uint32_t),
+                                        sizeof(uint64_t));
+    const bool images = rb->itunesdb_covers_images_changed();
+    bool grouped = groups + groups_size + COVERS_JOBS_MIN <= decode;
+    size_t lend_size;
+    int got;
+    while (true)
+    {
+        lend = grouped ? groups + groups_size : groups;
+        lend_size = decode - COVERS_JOBS_MIN - lend;
+        got = rb->itunesdb_covers_begin(m.albums, tracks, images, by_hash,
+                                        lend, lend_size);
+        if (got >= 0 || !grouped)
+            break;
+        grouped = false;
+    }
     /* without the memory for the least of it, as begin() noted: said cut
        short, for the next Updating Library */
     if (got < 0)
     {
         covers_later();
-        return;
+        return false;
     }
     char *const jobs = got ? lend + lend_size : lend;
     rb->memset(&covers_time, 0, sizeof(covers_time));
@@ -10959,38 +11199,25 @@ static void prepare_covers(void)
                            .jobs = (struct song_job *)jobs };
     s.room = (decode - jobs) / sizeof(struct song_job);
     rb->memset(s.codes, 0, codes_size);
+    rb->memset(s.what, 0, numbers);
     rb->memset(s.buckets, 0xff, codes_size);
-    bool whole = make_song_windows(&s, &m, tracks);
+    if (grouped)
+        /* the jobs' and the decoder's room isn't used yet */
+        groups_begin(&s.groups, groups, groups_size, jobs,
+                     decode + decode_size - jobs, tracks);
+    bool anew = false;
+    bool whole = make_all_songs(&s, &m, &anew);
 
-    /* then the albums, a round at a time, each collected again, as many as
-       the core has room for, a round halved while it hasn't */
     c.jobs = (struct cover_job *)jobs;
     c.room = MAX(MIN((int)((decode - jobs) / COVER_JOB_BYTES),
                      rb->itunesdb_covers_round_room()), 1);
     c.places = (int32_t *)(c.jobs + c.room);
     c.codes = s.codes;
     c.numbers = numbers;
-    for (uint64_t from = 0; whole; from = c.to)
-    {
-        if (covers_stop(&m.held) || collect_albums(&c, from) < 0)
-        {
-            whole = false;
-            break;
-        }
-        while (whole && !rb->itunesdb_covers_round(c.from, c.to, c.count))
-            whole = jobs_halve(&c);
-        if (!whole || !find_cover_songs(&c))
-        {
-            whole = false;
-            break;
-        }
-        whole = make_albums(&c, &m);
-        m.albums_done += c.count;
-        if (!c.to)
-            break;
-    }
+    whole = whole && make_all_albums(&c, &m);
     rb->library_update_covers_count(0, 0, false);
-    rb->itunesdb_covers_end(whole ? COVERS_WHOLE : COVERS_CUT);
+    anew |= rb->itunesdb_covers_end(whole ? COVERS_WHOLE
+                                    : anew ? COVERS_ANEW : COVERS_CUT);
     if (covers_time.songs || covers_time.scanned || covers_time.pictures
         || covers_time.taken)
         rb->health_note("covers: %d songs read, %d as the scan read them, "
@@ -11006,6 +11233,11 @@ static void prepare_covers(void)
                         covers_time.decode_most * 1000 / HZ,
                         (*rb->current_tick - covers_time.started) * 1000 / HZ,
                         whole ? "" : ", cut short");
+    if (covers_time.shared)
+        rb->health_note("covers: %d songs given their album's picture, one for "
+                        "each of the %d albums in a folder%s",
+                        covers_time.shared, covers_time.groups,
+                        anew ? "; begun again with the places let go of" : "");
     if (covers_time.windows > 1 || covers_time.parts > 1
         || covers_time.rounds > 1)
         rb->health_note("covers: %d songs to make in %d windows, parts %d of "
@@ -11023,6 +11255,7 @@ static void prepare_covers(void)
        or switching off, which are waited for */
     if (!m.held && covers_unshown > 0)
         show_unshown();
+    return anew;
 }
 #endif /* HAVE_TC_RAMCACHE */
 
@@ -11146,9 +11379,15 @@ static enum plugin_status prepare_album_list(void)
        the database's, not the list's */
     if (made != ERROR_USER_ABORT)
     {
-        pf_idx.buf = whole_buf;
-        pf_idx.buf_sz = buf_size;
-        prepare_covers();
+        /* begun again once for the places songs let go of at first, and once
+           for those let go of as it ended */
+        bool anew = true;
+        for (int i = 0; i < 3 && anew; i++)
+        {
+            pf_idx.buf = whole_buf;
+            pf_idx.buf_sz = buf_size;
+            anew = prepare_covers();
+        }
     }
 #endif
     return PLUGIN_OK;

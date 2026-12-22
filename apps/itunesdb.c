@@ -6192,6 +6192,10 @@ struct cover_entry {
 /* None, its picture new with every slot taken: made again by a making that
    begins with one free, rather than decoded again at every one. */
 #define SONG_NO_PLACE    0x20
+/* Its picture is its album's, another song's of its folder
+   (itunesdb_song_share()): its own, which its file has, isn't known. An older
+   firmware passes over it, the picture's slot and sums being as any song's. */
+#define SONG_SHARED      0x10
 
 struct songs_header {
     uint32_t magic;
@@ -6216,9 +6220,10 @@ struct songs_header {
        the songs and albums past its room out until the library changed. */
     uint32_t revision;
 };
-/* Of a making that takes every song and album: an older one's is made again
-   once, at the next Updating Library. */
-#define SONGS_REVISION   1
+/* 1: of a making that takes every song and album; 2: and one picture for the
+   songs of an album in a folder. An older one's is made again once, at the
+   next Updating Library, its songs known as they are. */
+#define SONGS_REVISION   2
 
 struct song_record {
     uint64_t path;      /* itunesdb_path_hash() */
@@ -6227,7 +6232,8 @@ struct song_record {
                            known, read again by the next making */
     uint32_t pic_pos;   /* where the picture is in the file, 0 for the
                            folder's image */
-    uint32_t pic_size;  /* its bytes */
+    uint32_t pic_size;  /* its bytes; with SONG_SHARED, of the picture it has,
+                           as crc and adler */
     uint32_t source;    /* the stamp of the folder's image, 0 for the song's
                            own picture or none */
     uint32_t crc, adler; /* of its bytes, as covers_crc32() and _adler32() */
@@ -11108,9 +11114,9 @@ static bool song_picture_of(uint32_t slot, struct song_picture *p)
     return found;
 }
 
-/* The cover made of the song's own picture: 1 into art; 0 none known of the
-   song; -1 none, as its file changed since, or with art->reason why its
-   picture isn't shown; -2 none, as the song has no picture. */
+/* The cover made of the song's own picture, or its album's: 1 into art; 0 none
+   known of the song; -1 none, as its file changed since, or with art->reason
+   why its picture isn't shown; -2 none, as the song has no picture. */
 static int song_cover(const struct mp3entry *id3, const char *path,
                       struct itunesdb_art *art)
 {
@@ -11442,6 +11448,9 @@ static struct {
     uint64_t lo, hi;
     bool window;
     bool decided;           /* every song of it looked at */
+    bool again;             /* the windows over again, every song looked at
+                               (itunesdb_covers_songs_again()) */
+    bool kept;              /* the only one, there still for that */
     bool songs_file;        /* COVERS_SONGS is the making's, to read */
     bool songs_ok;          /* none of its writes failed */
     /* The round: the albums' keys from from, below to (0 for none above). */
@@ -12195,6 +12204,7 @@ int itunesdb_covers_begin(int albums, int songs, bool images_changed,
     work_marked = false;
     mk.first = mk.next = 0;
     mk.window = mk.round = mk.written = false;
+    mk.again = mk.kept = false;
     albums_begin(old_albums);
     mk.slots_left = slot_left();
     mk.slots_out = !mk.slots_left;
@@ -12250,6 +12260,13 @@ static bool songs_window_end(void)
 
 int itunesdb_covers_songs_next(uint64_t *lo, uint64_t *hi)
 {
+    if (mk.kept && mk.window)
+    {
+        mk.kept = false;
+        mk.next = ITUNESDB_COVERS_BUCKETS;
+        *lo = *hi = 0;
+        return 1;
+    }
     if (!making_on() || (mk.window && !songs_window_end()))
         return -1;
     if (mk.next >= ITUNESDB_COVERS_BUCKETS)
@@ -12297,6 +12314,14 @@ int itunesdb_covers_songs_next(uint64_t *lo, uint64_t *hi)
 void itunesdb_covers_songs_decided(void)
 {
     mk.decided = mk.window;
+}
+
+void itunesdb_covers_songs_again(void)
+{
+    mk.kept = mk.window && mk.first == 0
+              && mk.next == ITUNESDB_COVERS_BUCKETS;
+    mk.again = true;
+    mk.next = 0;
 }
 
 /* Whether a song's path hash is within the window's stretch. */
@@ -12902,6 +12927,9 @@ int itunesdb_song_known(uint64_t path, uint32_t mtime, uint32_t source)
     if (i < 0)
         return 0;
     struct song_record *r = &song_records()[i];
+    /* One to be made keeps its entry till then, its picture found by its sums:
+       every window ends before the first song is made. */
+    r->word |= (uint32_t)SONG_SEEN << COVERS_FLAGS_SHIFT;
     /* One whose file the database had no time of is read again. */
     if (!r->mtime)
         return 0;
@@ -12912,9 +12940,12 @@ int itunesdb_song_known(uint64_t path, uint32_t mtime, uint32_t source)
         song_stale(r);
         return 0;
     }
+    /* One with no place is made with one free, whatever its folder has. */
+    const bool no_place = COVERS_FLAGS_OF(r->word) & SONG_NO_PLACE;
+    if (no_place && mk.slots_left && !mk.slots_out)
+        return 0;
     /* A cover of the folder's image, or none, which one may give now. */
-    if (songs_images_changed && !(COVERS_FLAGS_OF(r->word) & SONG_SEEN)
-        && (r->source || !COVERS_SLOT_OF(r->word)))
+    if (songs_images_changed && (r->source || !COVERS_SLOT_OF(r->word)))
     {
         if (source == ~0u)
             return 2;
@@ -12931,13 +12962,7 @@ int itunesdb_song_known(uint64_t path, uint32_t mtime, uint32_t source)
         r->word &= ~((uint32_t)SONG_STALE << COVERS_FLAGS_SHIFT);
         songs_changed = true;
     }
-    if (COVERS_FLAGS_OF(r->word) & SONG_NO_PLACE)
-    {
-        if (mk.slots_left && !mk.slots_out)
-            return 0;
-        mk.no_place++;
-    }
-    r->word |= (uint32_t)SONG_SEEN << COVERS_FLAGS_SHIFT;
+    mk.no_place += no_place;
     /* A picture that wasn't shown, which the computer's covers may have, is
        looked at again, and kept as it is if they haven't. One never summed, a
        PNG, is looked for by its quick key. */
@@ -12956,6 +12981,23 @@ void itunesdb_song_keep(uint64_t path)
     /* As it is, changed or not shown: not dropped at the making's end. */
     if (i >= 0)
         song_records()[i].word |= (uint32_t)SONG_SEEN << COVERS_FLAGS_SHIFT;
+}
+
+int itunesdb_song_kind(uint64_t path)
+{
+    const int i = mk.window ? song_find(path) : -1;
+    if (i < 0)
+        return ITUNESDB_SONG_NONE;
+    const struct song_record *r = &song_records()[i];
+    const uint32_t flags = COVERS_FLAGS_OF(r->word);
+    if (flags & SONG_SHARED)
+        return ITUNESDB_SONG_SHARED;
+    if (r->source || (flags & SONG_STALE))
+        return ITUNESDB_SONG_NONE;
+    if (COVERS_SLOT_OF(r->word))
+        return ITUNESDB_SONG_OWN;
+    return COVERS_REASON_OF(r->word) || (flags & SONG_NO_PLACE)
+           ? ITUNESDB_SONG_HIDDEN : ITUNESDB_SONG_NONE;
 }
 
 /* Puts the song's entry as given, with this word: in place of its old one, or
@@ -13012,9 +13054,10 @@ static void song_no_place(const struct itunesdb_song_cover *song)
         mk.no_place++;
 }
 
-/* Whether an album's cover was made of this song's picture before, in *e: its
-   slot is the song's now, the albums being as begin() took them until the
-   songs are made. */
+/* Whether the song's picture goes into its album's cover's slot, *e, which no
+   song has: the slot alone is taken, as the cover in it may be of another of
+   the album's songs, the one whose picture they shared. The albums are as
+   begin() took them until the songs are made. */
 static bool song_adopts(const struct itunesdb_song_cover *song,
                         struct cover_entry *e)
 {
@@ -13053,6 +13096,54 @@ int itunesdb_song_picture(const struct itunesdb_song_cover *song)
         song_no_place(song);
     covers_progress(false);
     return 1;
+}
+
+bool itunesdb_song_share(const struct itunesdb_song_cover *song, uint16_t code)
+{
+    const uint16_t place = mk.window && code <= COVERS_SLOTS_MAX
+                           ? slot_pictures()[code] : 0;
+    if (!place)
+        return false;
+    const struct covers_picture p = pictures()[place - 1];
+    if (!p.size || p.slot != code)
+        return false;
+    struct itunesdb_song_cover shares = *song;
+    if (!song->check)
+    {
+        const int i = song_find(song->path);
+        if (i < 0)
+            return false;
+        const struct song_record *r = &song_records()[i];
+        if (song->mtime && song->mtime != r->mtime)
+            return false;
+        shares.size = r->size;
+        shares.mtime = r->mtime;
+        shares.check = r->check;
+        shares.pic_pos = r->pic_pos;
+        /* Counted as it was looked at (itunesdb_song_known()), unless it was
+           to be made. */
+        if ((COVERS_FLAGS_OF(r->word) & SONG_NO_PLACE) && !song->mtime)
+            mk.no_place--;
+    }
+    shares.pic_size = p.size;
+    shares.crc = p.crc;
+    shares.adler = p.adler;
+    shares.source = 0;
+    const bool put = song_record_put(&shares,
+                                     COVERS_WORD(code, 0, SONG_SHARED));
+    covers_progress(false);
+    return put;
+}
+
+bool itunesdb_covers_places_due(int needed)
+{
+    if (!mk.freed || mk.no_place > 0)
+        return mk.freed;
+    int left = 0;
+    for (uint32_t slot = 1; slot <= COVERS_SLOTS_MAX; slot++)
+        left += !slot_taken(work_used(), slot)
+                && !slot_taken(songs_used(), slot);
+    return left < needed;
 }
 
 void itunesdb_song_making(const struct itunesdb_song_cover *song)
@@ -13095,51 +13186,45 @@ struct prepared {
 };
 
 /* Writes a song's picture, bm, into p's slot: its frame, slide and colour made
-   of it, or taken from pre, or with adopt only its large picture, the rest an
-   album's cover of it made before; the frame's size and the colour into p.
+   of it, or taken from pre; the frame's size and the colour into p.
    Its large picture goes into p's large place, if it has one and the picture
    is as large: else none, p->large 0, the pane showing the frame larger.
    False for the frame or slide not written. bm's pixels are changed. */
-static bool write_picture(struct bitmap *bm, bool adopt,
-                          struct covers_picture *p, const struct prepared *pre)
+static bool write_picture(struct bitmap *bm, struct covers_picture *p,
+                          const struct prepared *pre)
 {
     const uint32_t slot = p->slot;
     const int w = bm->width, h = bm->height;
-    int fw = p->width, fh = p->height;
-    bool ok = true;
+    int fw = FRAME_SIDE, fh = FRAME_SIDE;
     lock_art();
-    if (!adopt)
+    /* The frame, 200 by 200 at most, from the picture, each pixel the mean
+       of those it covers; its slide and colour from it. */
+    covers_fit(w, h, &fw, &fh);
+    const fb_data *frame = pre ? pre->frame : NULL;
+    frame_path[0] = '\0';
+    frame_buf = NULL;
+    if (!frame)
     {
-        /* The frame, 200 by 200 at most, from the picture, each pixel the mean
-           of those it covers; its slide and colour from it. */
-        fw = fh = FRAME_SIDE;
-        covers_fit(w, h, &fw, &fh);
-        const fb_data *frame = pre ? pre->frame : NULL;
-        frame_path[0] = '\0';
-        frame_buf = NULL;
-        if (!frame)
-        {
-            fb_data *made = (fb_data *)frame_raw;
-            cpu_boost(true);
-            /* A picture smaller than the frame, which the decoder didn't make
-               larger, is scaled up. */
-            if (fw <= w && fh <= h)
-                covers_area_scale((const fb_data *)bm->data, w, h, made, fw,
-                                  fh, (uint32_t *)slide_slot);
-            else
-                scale_frame((const fb_data *)bm->data, w, h, made, fw, fh,
-                            false);
-            cpu_boost(false);
-            frame = made;
-        }
-        const fb_data *slide = pre ? pre->slide : NULL;
-        if (slide)
-            p->colour = pre->colour;
-        ok = write_frame(slot, ((uint64_t)p->crc << 32) | p->adler, frame, fw,
-                         fh, slide, &p->colour);
-        p->width = fw;
-        p->height = fh;
+        fb_data *made = (fb_data *)frame_raw;
+        cpu_boost(true);
+        /* A picture smaller than the frame, which the decoder didn't make
+           larger, is scaled up. */
+        if (fw <= w && fh <= h)
+            covers_area_scale((const fb_data *)bm->data, w, h, made, fw,
+                              fh, (uint32_t *)slide_slot);
+        else
+            scale_frame((const fb_data *)bm->data, w, h, made, fw, fh,
+                        false);
+        cpu_boost(false);
+        frame = made;
     }
+    const fb_data *slide = pre ? pre->slide : NULL;
+    if (slide)
+        p->colour = pre->colour;
+    const bool ok = write_frame(slot, ((uint64_t)p->crc << 32) | p->adler,
+                                frame, fw, fh, slide, &p->colour);
+    p->width = fw;
+    p->height = fh;
     /* The large one at the size the menus' pane fits the frame to. */
     int lw = COVER_LARGE_SIDE, lh = COVER_LARGE_SIDE;
     covers_fit(fw, fh, &lw, &lh);
@@ -13208,16 +13293,10 @@ static int song_put(const struct itunesdb_song_cover *song,
             struct covers_picture made = { song->crc, song->adler,
                                            song->pic_size, 0, 0, 0, 0,
                                            COVER_COLOUR_UNKNOWN };
-            /* An album's cover made of this song before: its frame, slide and
-               colour as they are, a song's now too. */
             struct cover_entry e;
-            const bool adopt = song_adopts(song, &e);
-            if (adopt)
+            if (song_adopts(song, &e))
             {
                 made.slot = e.slot;
-                made.width = e.width;
-                made.height = e.height;
-                made.colour = e.colour;
                 slot_take(songs_used(), made.slot);
             }
             else
@@ -13235,7 +13314,7 @@ static int song_put(const struct itunesdb_song_cover *song,
                boot with room. A song put as having none would be so for
                good. */
             if (!covers_room_at(made.slot, made.large)
-                || !write_picture((struct bitmap *)bm, adopt, &made, pre))
+                || !write_picture((struct bitmap *)bm, &made, pre))
             {
                 slot_drop(songs_used(), made.slot);
                 drop_large(made.large);
@@ -14615,14 +14694,14 @@ void itunesdb_covers_later(void)
     covers_said_cut();
 }
 
-void itunesdb_covers_end(int how)
+bool itunesdb_covers_end(int how)
 {
     waiting_free();
     if (!making_on())
-        return;
-    /* The computer's are done with after every song was looked at, or for
-       want of room, which they'd take; kept for the rest of one cut short. */
-    inbox_making_over(how != COVERS_CUT || covers_no_room);
+        return false;
+    const bool anew = how == COVERS_ANEW;
+    if (anew)
+        how = COVERS_CUT;
     const bool whole = how != COVERS_CUT;
     /* The window and the round going on, the round done if every album was
        looked at; then both files marked whole, or cut short, the songs' with
@@ -14648,18 +14727,22 @@ void itunesdb_covers_end(int how)
     const bool songs_saved = covers_ok && mk.songs_ok
                              && songs_said(work_disk_sum, whole);
     const bool written = mk.written;
-    if (mk.no_place)
+    /* Those let go of are free as the next making begins. */
+    const bool places_due = whole && mk.no_place && mk.freed;
+    if (mk.no_place && !anew)
         health_note("covers: %d songs and albums with none, all %d slots "
                     "taken%s", mk.no_place, COVERS_SLOTS_MAX,
-                    whole && mk.freed ? "; some let go of, for the next boot"
-                                      : "");
-    /* Their slots as the next making begins with them, those let go of free
-       then. */
-    if (whole && mk.no_place && mk.freed)
+                    places_due ? "; some let go of, for another making" : "");
+    if (places_due)
         covers_said_cut();
+    /* The computer's are done with after every song was looked at, or for
+       want of room, which they'd take; kept for the rest of one cut short and
+       for another making. */
+    inbox_making_over((whole && !places_due) || covers_no_room);
     making_free();
     /* Before Finder's, which takes its table in memory again. */
-    itunesdb_scan_forget();
+    if (!anew && !places_due)
+        itunesdb_scan_forget();
 #ifdef ITUNESDB_FINDER_LARGE
     finder_work_end(how);
 #endif
@@ -14680,6 +14763,7 @@ void itunesdb_covers_end(int how)
 #ifdef HAVE_SYNCED_MENU_COVERS
     old_covers_end(how, songs_saved);
 #endif
+    return places_due;
 }
 
 /* Returns the large picture's place of the song's picture in our slot, 0 for
@@ -15488,6 +15572,8 @@ static bool finder_window_load(void)
             {
                 w[fw.count] = *r;
                 w[fw.count].flags &= FINDER_NO_PLACE;
+                if (mk.again)
+                    w[fw.count].flags |= FINDER_SEEN;
                 fw.count++;
             }
         }

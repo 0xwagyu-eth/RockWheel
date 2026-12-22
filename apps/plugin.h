@@ -195,7 +195,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * number. The counts of the core's and the Extras' phrases are in it too, as
  * a plugin takes its words by their numbers, and so is the database's count
  * of tags, as a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 177
+#define PLUGIN_API_REVISION 178
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1141,13 +1141,15 @@ struct plugin_api {
                                  size_t lend_size);
     int (*itunesdb_covers_songs_next)(uint64_t *lo, uint64_t *hi);
     void (*itunesdb_covers_songs_decided)(void);
+    void (*itunesdb_covers_songs_again)(void);
+    bool (*itunesdb_covers_places_due)(int needed);
     int (*itunesdb_covers_round_room)(void);
     bool (*itunesdb_covers_round)(uint64_t from, uint64_t to, int albums);
     void (*itunesdb_covers_later)(void);
     int (*itunesdb_cover_known)(uint64_t key, uint32_t stamp);
     int (*itunesdb_cover_put)(uint64_t key, uint32_t stamp,
                               const struct bitmap *bm);
-    void (*itunesdb_covers_end)(int how);
+    bool (*itunesdb_covers_end)(int how);
     bool (*itunesdb_synced_path)(const char *path);
     void (*library_update_covers_progress)(int done, int total);
     void (*itunesdb_covers_skip)(void);
@@ -1157,6 +1159,9 @@ struct plugin_api {
     uint64_t (*itunesdb_path_hash)(const char *path);
     int (*itunesdb_song_known)(uint64_t path, uint32_t mtime, uint32_t source);
     int (*itunesdb_song_picture)(const struct itunesdb_song_cover *song);
+    int (*itunesdb_song_kind)(uint64_t path);
+    bool (*itunesdb_song_share)(const struct itunesdb_song_cover *song,
+                                uint16_t code);
     void (*itunesdb_song_making)(const struct itunesdb_song_cover *song);
     int (*itunesdb_song_put)(const struct itunesdb_song_cover *song,
                              const struct bitmap *bm, int reason);

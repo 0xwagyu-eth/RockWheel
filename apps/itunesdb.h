@@ -503,18 +503,20 @@ int itunesdb_load_large_art_rows(const struct itunesdb_large_art *art,
 /* The covers of songs Finder made none for, made on Updating Library in
    Finder's forms: the 200 px frame, its slide and the large picture of each
    song's own picture, found by the song's path, one for each picture however
-   many songs have it; and one an album, for Cover Flow, the lists and the
-   album's header, found by the album. An album's key: its name and album
-   artist, as the database has them (the track's artist without one), Latin
-   letters in either case as one; or else the folder of path. */
+   many songs have it, and one for the songs of an album in one folder,
+   whatever each has (itunesdb_song_share()); and one an album, for Cover Flow,
+   the lists and the album's header, found by the album. An album's key: its
+   name and album artist, as the database has them (the track's artist without
+   one), Latin letters in either case as one; or else the folder of path. */
 struct mp3entry;
 uint64_t itunesdb_album_key(const char *album, const char *artist,
                             const char *path);
 /* The cover of the track at path with these tags: Finder's, or else the one
-   made of its own picture, or else its album's. Without the disk. A song whose
-   file has changed since its own was made (by id3's size and picture, when id3
-   is of path and read from the file) has none, rather than the old one. False
-   with art->reason set for a picture that isn't shown. */
+   made of its own picture or its album's in its folder, or else its album's.
+   Without the disk. A song whose file has changed since its own was made (by
+   id3's size and picture, when id3 is of path and read from the file) has
+   none, rather than the old one. False with art->reason set for a picture that
+   isn't shown. */
 bool itunesdb_find_track_art(const struct mp3entry *id3, const char *path,
                              struct itunesdb_art *art);
 /* An album's of ours, by what itunesdb_album_key() takes; or, for a song of
@@ -541,14 +543,16 @@ bool itunesdb_covers_stale(void);
    picture's sums to song_picture(), and, if that isn't known, song_making()
    before its decode and song_put() with the picture, ITUNESDB_LARGE_SIDE a
    side at most, or none and why. song_cover_code() of each song of the
-   window, made or known, for the albums. Then the albums, a round at a time,
-   round_room() at most: round() with the stretch of keys, from from, below to
-   (0 for none above), and how many albums of the database it has, false
-   without room for them and the file's, or for a failed read; then, for an
-   album with a song of Finder's, cover_known() and cover_put() with Finder's
-   frame, up to 200 by 200; for the others, cover_of_code() of the song whose
-   cover it takes. Every album has a round, every song a window, each once.
-   Then end(). */
+   window, made or known, for the albums. songs_again(), once every window was
+   decided, begins them over for the songs to be made a kind at a time:
+   songs_next() then gives the only one as it is, or each again, with none to
+   decide. Then the albums, a round at a time, round_room() at most: round()
+   with the stretch of keys, from from, below to (0 for none above), and how
+   many albums of the database it has, false without room for them and the
+   file's, or for a failed read; then, for an album with a song of Finder's,
+   cover_known() and cover_put() with Finder's frame, up to 200 by 200; for the
+   others, cover_of_code() of the song whose cover it takes. Every album has a
+   round once, and every song is asked for once. Then end(). */
 #define ITUNESDB_COVERS_BUCKET_BITS 12
 #define ITUNESDB_COVERS_BUCKETS     (1 << ITUNESDB_COVERS_BUCKET_BITS)
 int itunesdb_covers_begin(int albums, int songs, bool images_changed,
@@ -556,6 +560,7 @@ int itunesdb_covers_begin(int albums, int songs, bool images_changed,
                           size_t lend_size);
 int itunesdb_covers_songs_next(uint64_t *lo, uint64_t *hi);
 void itunesdb_covers_songs_decided(void);
+void itunesdb_covers_songs_again(void);
 int itunesdb_covers_round_room(void);
 bool itunesdb_covers_round(uint64_t from, uint64_t to, int albums);
 /* Finder's artwork is set aside for the next sync (Rebuild Synced Covers),
@@ -599,11 +604,11 @@ struct itunesdb_song_cover {
     uint64_t album;
     uint32_t album_stamp;
 };
-/* The song known as it is: 1 kept as it was; 0 to be made; 2 to be asked
-   again with source, the stamp of its folder's image now (0 for none), when
-   the images changed and its cover may come of one; source ~0 when not
-   known yet; 3 one whose picture wasn't shown, to be looked for in the
-   computer's covers (below) and not decoded */
+/* The song known as it is: 1 kept as it was; 0 to be made, what it had kept
+   till then; 2 to be asked again with source, the stamp of its folder's image
+   now (0 for none), when the images changed and its cover may come of one;
+   source ~0 when not known yet; 3 one whose picture wasn't shown, to be looked
+   for in the computer's covers (below) and not decoded */
 int itunesdb_song_known(uint64_t path, uint32_t mtime, uint32_t source);
 /* Keeps the song's record as it is, whatever song_known() said of it, for a
    song not made now (itunesdb_covers_aside(), itunesdb_song_waiting()). */
@@ -613,6 +618,25 @@ void itunesdb_song_keep(uint64_t path);
    decoded; -1: a decode of it was cut short twice, by a crash or a hang, and
    the song has none, as unreadable. */
 int itunesdb_song_picture(const struct itunesdb_song_cover *song);
+/* The songs of an album in one folder have one picture, one of theirs
+   (covers_table.h, struct covers_groups). song_kind() is what the window has of
+   a song known or made; song_share() gives the song the picture with that code
+   (song_cover_code()), another's: song as song_put() takes it, its picture not
+   read; or with a check of 0 one known, of which only the picture changes, and
+   with its mtime one to be made with its file as it was. False without such a
+   picture, or for a file that changed. */
+enum itunesdb_song_kind {
+    ITUNESDB_SONG_NONE,     /* no picture of its own, or its folder's image */
+    ITUNESDB_SONG_OWN,      /* its own, shown */
+    ITUNESDB_SONG_SHARED,   /* its album's, its own not looked at */
+    ITUNESDB_SONG_HIDDEN,   /* its own, not shown, or with no place left */
+};
+int itunesdb_song_kind(uint64_t path);
+bool itunesdb_song_share(const struct itunesdb_song_cover *song, uint16_t code);
+/* Whether the pictures to be made, needed of them, lack places while songs
+   have let go of some, which only another making gives out, as this one may be
+   gone back to after a reset: end() it with COVERS_ANEW and begin again. */
+bool itunesdb_covers_places_due(int needed);
 /* Called just before the song's picture is decoded. */
 void itunesdb_song_making(const struct itunesdb_song_cover *song);
 /* Puts the song's picture decoded into bm, ITUNESDB_LARGE_SIDE a side at most;
@@ -721,12 +745,15 @@ bool itunesdb_covers_room(void);
    which ends the making, the album made again at the next. */
 int itunesdb_cover_put(uint64_t key, uint32_t stamp, const struct bitmap *bm);
 /* How they end: every album and song looked at, those not being gone; cut
-   short by Menu or USB, the rest made the next time; or not all of them
-   known, those not seen kept. */
+   short by Menu or USB, the rest made the next time; not all of them known,
+   those not seen kept; or cut short to begin again at once
+   (covers_places_due()). True if another making has places for the songs and
+   albums left with none. */
 #define COVERS_CUT    0
 #define COVERS_WHOLE  1
 #define COVERS_PARTLY 2
-void itunesdb_covers_end(int how);
+#define COVERS_ANEW   3
+bool itunesdb_covers_end(int how);
 
 #ifdef IPOD_COLOR
 /* The iPod photo's slideshow (menu_slideshow.c) takes Finder's 1013 frame of

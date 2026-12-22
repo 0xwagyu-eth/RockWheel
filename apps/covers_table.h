@@ -111,6 +111,63 @@ static inline int covers_round_halve(int count, uint64_t from, uint64_t *to,
     return -1;
 }
 
+/* The songs of an album in one folder, a group, take one picture between them,
+   as each may have its own copy of it, saved apart: that of the group's lead,
+   one of them. A song is its number in the database. of[] has a word for each:
+   0 for a song in no group; the group's first number + 1; and at that first
+   COVERS_GROUP_LEAD and the lead's number + 1. The groups are found in places
+   by their keys while they're made, room of them, an eighth left free. */
+#define COVERS_GROUP_LEAD 0x80000000u
+struct covers_group {
+    uint32_t key;       /* the high half of the group's */
+    uint32_t first;     /* its first number + 1; 0 for an empty place */
+};
+struct covers_groups {
+    uint32_t *of;
+    struct covers_group *places;
+    uint32_t room, count;
+};
+
+/* Returns the lead of n's group, n itself for a song in none. */
+static inline int covers_group_lead(const uint32_t *of, int n)
+{
+    uint32_t w = of ? of[n] : 0;
+    if (w && !(w & COVERS_GROUP_LEAD))
+        w = of[w - 1];
+    return w ? (int)(w & ~COVERS_GROUP_LEAD) - 1 : n;
+}
+
+/* Makes n its group's lead, if it's in one. */
+static inline void covers_group_set_lead(uint32_t *of, int n)
+{
+    const uint32_t w = of ? of[n] : 0;
+    if (w)
+        of[w & COVERS_GROUP_LEAD ? (uint32_t)n : w - 1] = COVERS_GROUP_LEAD
+                                                          | (n + 1);
+}
+
+/* Puts n into the group of key, a new one led by n if there's none; into no
+   group with every place taken. */
+static inline void covers_group_join(struct covers_groups *g, uint64_t key,
+                                     int n)
+{
+    const uint32_t high = key >> 32;
+    if (!g->room)
+        return;
+    uint32_t i = ((uint64_t)(uint32_t)key * g->room) >> 32;
+    while (g->places[i].first && g->places[i].key != high)
+        i = i + 1 < g->room ? i + 1 : 0;
+    if (g->places[i].first)
+        g->of[n] = g->places[i].first;
+    else if (g->count < g->room - g->room / 8 - 1)
+    {
+        g->places[i].key = high;
+        g->places[i].first = n + 1;
+        g->of[n] = COVERS_GROUP_LEAD | (n + 1);
+        g->count++;
+    }
+}
+
 /* The size a frame fw by fh takes in a box *w by *h, keeping its shape, as
    itunesdb.c's art_fit() and menu_cover.c's cover_fit() have it */
 void covers_fit(int fw, int fh, int *w, int *h);
