@@ -1439,6 +1439,11 @@ struct user_settings
        ui_zune_colour (gui/ui_theme.h), Magenta the default */
     int zune_colour;
 #endif
+#ifdef BOOT_LOGO_CHOICE
+    /* Settings > Appearance > Boot Logo: one of enum boot_logo
+       (boot_logo.h), copied into rockbox.ipod for the next start */
+    int boot_logo;
+#endif
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

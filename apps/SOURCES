@@ -2,6 +2,7 @@
 logfdisp.c
 #endif
 action.c
+boot_logo.c
 #ifdef HAVE_RTC_ALARM
 alarm_menu.c
 #endif

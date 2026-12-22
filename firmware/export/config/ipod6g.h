@@ -381,6 +381,11 @@
 #define STOCK_BOOT_LOGO
 #define STOCK_BOOT_LOGO_Y 81
 
+#ifndef BOOTLOADER
+/* Settings > Appearance > Boot Logo: that logo or a pineapple (boot_logo.c) */
+#define BOOT_LOGO_CHOICE
+#endif
+
 #ifdef BOOTLOADER
 /* Keep the bootloader small: it runs from IRAM, where one of 113,984 B left
    under 5 KB free, and the installer needs unused NOR for it. So an

@@ -535,7 +535,7 @@ MAKE_MENU_DYNTEXT(theme_folder, theme_row_name, NULL, Icon_NOICON,
 
 /* Appearance, a folder of Settings: Theme's folder, its row with the
    theme's name, and what every theme has: Dark Theme, Time in Title and
-   Explicit Badge first, without a heading, then a section each for the
+   Explicit Badge and Boot Logo first, without a heading, then a section each for the
    covers, the lists and Now Playing. A section whose rows are all hidden,
    by the theme or with Album Art off, goes with them (init_menu_lists()).
    A greyscale screen, the iPod 4G's, has neither Theme nor Dark Theme, nor
@@ -545,6 +545,9 @@ MENUITEM_GROUP(appearance_group_covers, ID2P(LANG_APPEARANCE_COVERS));
 #endif
 MENUITEM_GROUP(appearance_group_lists, ID2P(LANG_APPEARANCE_LISTS));
 MENUITEM_GROUP(appearance_group_now_playing, ID2P(LANG_NOW_PLAYING));
+#ifdef BOOT_LOGO_CHOICE
+MENUITEM_SETTING(boot_logo_item, &global_settings.boot_logo, NULL);
+#endif
 MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
 #ifdef HAVE_LCD_COLOR
           &theme_folder, &dark_theme_item,
@@ -552,6 +555,9 @@ MAKE_MENU(appearance_menu, ID2P(LANG_APPEARANCE), NULL, Icon_NOICON,
           &time_in_title_item,
 #ifdef HAVE_LCD_COLOR
           &explicit_badge_item,
+#endif
+#ifdef BOOT_LOGO_CHOICE
+          &boot_logo_item,
 #endif
 #if defined(HAVE_TAGCACHE) && defined(HAVE_ALBUMART) && (LCD_DEPTH >= 16)
           &appearance_group_covers,

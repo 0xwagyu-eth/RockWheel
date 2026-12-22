@@ -84,6 +84,7 @@
 #include "lang.h"
 #include "string.h"
 #include "splash.h"
+#include "boot_logo.h"
 #include "eeprom_settings.h"
 #include "icon.h"
 #include "viewport.h"
@@ -290,6 +291,9 @@ int main(void)
 #endif
     /* no calls INIT_ATTR functions after this point anymore!
      * see definition of INIT_ATTR in config.h */
+#ifdef BOOT_LOGO_CHOICE
+    boot_logo_end();
+#endif
     CHART(">root_menu");
     restart_mark_boot_done();
     root_menu();
@@ -304,9 +308,20 @@ int show_logo_boot( void )
     lcd_set_background(LCD_BLACK);
     lcd_clear_display();
     lcd_set_background(LCD_DEFAULT_BG);
+#ifdef BOOT_LOGO_CHOICE
+    const struct bitmap *logo = boot_logo_bitmap();
+    const int x = (LCD_WIDTH - logo->width) / 2;
+    /* RockWheel's own just where its bootloader draws it */
+    const int y = logo == &bm_bootlogo ? STOCK_BOOT_LOGO_Y
+                                       : (LCD_HEIGHT - logo->height) / 2;
+    lcd_bmp(logo, x, y);
+    lcd_update();
+    boot_logo_glint(x, y);
+#else
     lcd_bmp(&bm_bootlogo, (LCD_WIDTH - BMPWIDTH_bootlogo) / 2,
             STOCK_BOOT_LOGO_Y);
     lcd_update();
+#endif
 #else
     unsigned char version[32];
     int font_h, ver_w;

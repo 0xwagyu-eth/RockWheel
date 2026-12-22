@@ -29315,3 +29315,73 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_BOOT_LOGO
+  desc: in Settings > Appearance: the picture shown while the iPod starts
+  user: core
+  <source>
+    *: "Boot Logo"
+  </source>
+  <dest>
+    *: "Boot Logo"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BOOT_LOGO_ROCKWHEEL
+  desc: a value of Boot Logo: RockWheel's own logo, a ring; a name, not translated
+  user: core
+  <source>
+    *: "RockWheel"
+  </source>
+  <dest>
+    *: "RockWheel"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BOOT_LOGO_SILVER
+  desc: a value of Boot Logo
+  user: core
+  <source>
+    *: "Silver Pineapple"
+  </source>
+  <dest>
+    *: "Silver Pineapple"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_BOOT_LOGO_RED
+  desc: a value of Boot Logo: red leaves on an orange fruit
+  user: core
+  <source>
+    *: "Red Pineapple"
+  </source>
+  <dest>
+    *: "Red Pineapple"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_BOOT_LOGO
+  desc: the explanation under Boot Logo in Settings > Appearance while it is selected
+  user: core
+  <source>
+    *: "The new logo shows the next time the iPod starts."
+  </source>
+  <dest>
+    *: "The new logo shows the next time the iPod starts."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

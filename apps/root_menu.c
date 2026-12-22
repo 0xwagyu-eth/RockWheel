@@ -91,6 +91,7 @@
 #include "disk.h"
 #include "backlight.h"
 #include "icons.h"
+#include "boot_logo.h"
 #include "free_space.h"
 #include "disk_use.h"
 #ifdef HAVE_TAGCACHE
@@ -2392,6 +2393,21 @@ static void stage_now(int *k, int *n)
 #define UPDATE_TEXT_GAP 7
 #endif
 
+#if defined(STOCK_BOOT_LOGO) && !defined(USB_IPOD_IDENTITY)
+/* the start's logo standing on the line given: the pineapples of Settings >
+   Appearance > Boot Logo are taller and leave the lines under it their room */
+static void draw_boot_logo(int bottom)
+{
+#ifdef BOOT_LOGO_CHOICE
+    const struct bitmap *logo = boot_logo_bitmap();
+    lcd_bmp(logo, (LCD_WIDTH - logo->width) / 2, bottom - logo->height);
+#else
+    lcd_bmp(&bm_bootlogo, (LCD_WIDTH - BMPWIDTH_bootlogo) / 2,
+            bottom - BMPHEIGHT_bootlogo);
+#endif
+}
+#endif
+
 /* The count shown on a stage that makes covers: by album for the
    import's slides, under Preparing Covers, and for the lists' covers; by
    song, then by album, for the covers of songs without the computer's.
@@ -2566,7 +2582,7 @@ static void library_update_show(const char *text, int percent)
         lcd_set_background(LCD_BLACK);
         lcd_clear_display();
 #ifdef STOCK_BOOT_LOGO
-        lcd_bmp(&bm_bootlogo, (LCD_WIDTH - BMPWIDTH_bootlogo) / 2, y);
+        draw_boot_logo(y + BMPHEIGHT_bootlogo);
 #endif
     }
 #ifdef STOCK_BOOT_LOGO
@@ -3056,8 +3072,7 @@ static void library_no_space_show(void)
 #ifdef STOCK_BOOT_LOGO
     int y = MIN(STOCK_BOOT_LOGO_Y + BMPHEIGHT_bootlogo + UPDATE_BAR_GAP,
                 LCD_HEIGHT - 8 - (n + 1) * h - 4);
-    lcd_bmp(&bm_bootlogo, (LCD_WIDTH - BMPWIDTH_bootlogo) / 2,
-            MIN(STOCK_BOOT_LOGO_Y, y - 10 - BMPHEIGHT_bootlogo));
+    draw_boot_logo(MIN(STOCK_BOOT_LOGO_Y + BMPHEIGHT_bootlogo, y - 10));
 #else
     int y = MIN((LCD_HEIGHT - 96) / 2 + 96 + UPDATE_BAR_GAP,
                 LCD_HEIGHT - 8 - (n + 1) * h - 4);

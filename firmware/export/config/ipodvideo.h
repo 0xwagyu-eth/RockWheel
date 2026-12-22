@@ -281,6 +281,11 @@
 #define STOCK_BOOT_LOGO
 #define STOCK_BOOT_LOGO_Y 81
 
+#ifndef BOOTLOADER
+/* Settings > Appearance > Boot Logo: that logo or a pineapple (boot_logo.c) */
+#define BOOT_LOGO_CHOICE
+#endif
+
 /* Define this if you have adjustable CPU frequency */
 #define HAVE_ADJUSTABLE_CPU_FREQ
 

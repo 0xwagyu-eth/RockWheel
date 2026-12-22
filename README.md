@@ -1,12 +1,23 @@
 > [!NOTE]
-> **This is a personal fork of [RockWheel](https://github.com/ssarkisy/RockWheel) by Sergei Sarkisian.** It is RockWheel 3.0.0 with two additions:
+> **This is a personal fork of [RockWheel](https://github.com/ssarkisy/RockWheel) by Sergei Sarkisian.** It is RockWheel 3.0.0 with three additions:
 >
 > - **A Zune theme**, light and dark, with six accent colors. Choose it in Settings › Appearance › Theme, and white or black with Dark Theme. It's for the iPod Video and iPod classic. [How it's made](themes/Zune/README.md)
+> - **Your choice of boot logo**: a silver pineapple, a red one, or RockWheel's ring. Choose it in Settings › Appearance › Boot Logo. It's for the iPod Video and iPod classic.
 > - **Finder no longer stays at "Loading…"** with a 7th-generation iPod classic on Apple's firmware 2.0.4 ([#64](https://github.com/ssarkisy/RockWheel/pull/64)).
 >
 > <img src="docs/screenshots/zune.png" width="640" alt="The Zune theme's main menu on white and on black, and its six colors">
 >
-> The downloads and the installer app linked below are the original's and don't have these. To get them, build this repository for your iPod.
+> <img src="docs/screenshots/boot-logos.png" width="640" alt="The three boot logos: a silver pineapple, a red pineapple and a ring">
+>
+> **[Download for the iPod classic](https://github.com/0xwagyu-eth/RockWheel/releases)**. Your iPod needs RockWheel 3.0 already: to install it the first time, use the original's app, linked below. Then connect the iPod and run this in Terminal, with your iPod's name in place of `IPOD`:
+>
+> ```sh
+> unzip -o ~/Downloads/rockbox-ipod6g.zip -d "/Volumes/IPOD"
+> ```
+>
+> Eject the iPod and it restarts into this version. Your music and settings stay. For the extra games, do the same with `rockbox-games-ipod6g.zip`. For an iPod Video, build this repository.
+>
+> Everything else on this page is the original's. Its app, scripts and downloads install the original version, without these additions.
 
 ![RockWheel 3.0 on iPod Video, iPod Photo and iPod classic](docs/images/banner-3.0.png)
 

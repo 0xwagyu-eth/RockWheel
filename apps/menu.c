@@ -231,6 +231,9 @@ static const struct {
     { &global_settings.classic_colour, LANG_HINT_THEME_COLOUR },
     { &global_settings.tinted_background, LANG_HINT_TINTED_BACKGROUND },
 #endif
+#ifdef BOOT_LOGO_CHOICE
+    { &global_settings.boot_logo, LANG_HINT_BOOT_LOGO },
+#endif
 #ifdef HAVE_BACKLIGHT
     { &global_settings.wake_screen, LANG_HINT_WAKE_SCREEN },
 #ifdef HAVE_LCD_SLEEP_SETTING

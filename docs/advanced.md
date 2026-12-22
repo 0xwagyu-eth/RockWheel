@@ -499,6 +499,8 @@ After you eject the iPod in Finder with the cable still in, the iPod takes its d
 
 Most batteries read within about 9% of their charge at rest. Some replacement cells with a lower middle voltage read 15 to 40% low below half. The iPod still turns itself off at the same battery voltage as before. Set Battery Capacity to your battery's capacity, especially after you've put in a new or bigger battery. RockWheel uses it to pace the percentage and to time the hour at 100% after a charge. On the iPod Photo and the iPod classic, RockWheel also uses Battery Capacity to estimate how far a load pulls the voltage down. If Battery Capacity is left at a small value with a large battery, the level can read about 5 to 7% high in use. A `battery_levels.cfg` of your own is read without this correction.
 
+**Boot Logo.** Settings › Appearance › Boot Logo chooses the logo shown while RockWheel starts: Silver Pineapple, Red Pineapple or RockWheel. The new one shows the next time the iPod starts. The iPod can't read its settings before the disk is ready, so the choice is also kept in `rockbox.ipod`. After you install a new version, the first start shows the silver pineapple and the next one shows your choice. On an iPod classic, the bootloader draws RockWheel's ring first, whatever you choose.
+
 **Turn Off After Sleep.** Settings › Sleep › Turn Off After Sleep switches a sleeping iPod off after 2, 6, 12 or 24 hours or after 2 days. It can also be set to Never. It's 24 hours at first. A low battery turns the iPod off after 10 minutes of sleep, whatever it's set to.
 
 **The clock.** When you sync with Finder, it sets the iPod's clock, as it does on a stock iPod. Otherwise, set it in Settings › Date & Time.

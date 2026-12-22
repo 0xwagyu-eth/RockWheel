@@ -98,6 +98,7 @@
 #include "brightness_strip.h"
 #include "title_time.h"
 #include "after_album.h"
+#include "boot_logo.h"
 #ifdef HAVE_CPU_OVERCLOCK
 #include "overclock.h"
 #endif
@@ -3659,6 +3660,17 @@ const struct settings_list settings[] = {
                    ID2P(LANG_COLOUR_MAGENTA), ID2P(LANG_COLOUR_ORANGE),
                    ID2P(LANG_COLOUR_BLUE), ID2P(LANG_COLOUR_LIME),
                    ID2P(LANG_COLOUR_PURPLE), ID2P(LANG_COLOUR_RED)),
+#endif
+#ifdef BOOT_LOGO_CHOICE
+    /* Settings > Appearance, after Explicit Badge: the logo at the start, in
+       the order of enum boot_logo; the choice goes into rockbox.ipod on
+       Select, not for each row passed */
+    CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, boot_logo,
+                   LANG_BOOT_LOGO, BOOT_LOGO_DEFAULT, "boot logo",
+                   "rockwheel,silver pineapple,red pineapple",
+                   boot_logo_changed, BOOT_LOGO_COUNT,
+                   ID2P(LANG_BOOT_LOGO_ROCKWHEEL),
+                   ID2P(LANG_BOOT_LOGO_SILVER), ID2P(LANG_BOOT_LOGO_RED)),
 #endif
 #ifdef HAVE_SCROBBLER
     /* Settings > Listening History > Last.fm: the plays in /.scrobbler.log,
