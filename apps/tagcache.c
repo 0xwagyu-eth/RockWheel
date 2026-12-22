@@ -14147,8 +14147,11 @@ void do_tagcache_build(const char *path[])
         retag_fds[tag] = -2;
 #endif
 #if !defined(__PCTOOL__) && defined(ITUNESDB_HAVE_ART)
-    /* the songs of a scan before, which the covers were made of */
-    itunesdb_scan_forget();
+    /* the songs of a scan before, which the covers were made of; but the
+       import's for the check after it, as the covers follow both (Updating
+       Library forgets them as it ends) */
+    if (!scan_outside)
+        itunesdb_scan_forget();
 #endif
 #ifdef TAGCACHE_READ_WATCH
     unreadable_known_load();
@@ -16369,12 +16372,24 @@ static volatile bool check_owed;
    session's wait drops it; after the session it becomes import_redo. */
 static volatile bool boot_import_posted;
 /* An import owed to the check after USB, which imports as after a sync
-   (tagcache_check_sync()): the boot's, its post dropped as above, or one of
-   any kind whose scan USB cut short. A sync's is retried anyway, as iTunesDB
-   still differs from its stamp, but a new pass over the same iTunesDB
-   (itunesdb_pass_due()) would wait for the next boot, maybe weeks away. Once
-   per import USB stopped: cleared as Q_SYNCED is taken. */
+   (tagcache_check_sync()): the boot's, its post dropped as above, Music's
+   (tagcache_import_anew()) until taken, or one of any kind whose scan USB cut
+   short. A sync's is retried anyway, as iTunesDB still differs from its
+   stamp, but a new pass over the same iTunesDB (itunesdb_pass_due()) would
+   wait for the next boot, maybe weeks away. Once per import USB stopped:
+   cleared as Q_SYNCED is taken. */
 static volatile bool import_redo;
+
+/* The import as after a sync, under the phase Updating Library follows */
+static void sync_begin(void)
+{
+    no_space = false;
+    check_owed = true;
+    set_import_phase(TAGCACHE_IMPORT_READING);
+    import_kind = TAGCACHE_IMPORT_SYNC;
+    plays_due = true; /* Q_SYNCED's first */
+    queue_post(&tagcache_queue, Q_SYNCED, 0);
+}
 
 bool tagcache_check_sync(void)
 {
@@ -16383,16 +16398,23 @@ bool tagcache_check_sync(void)
     /* what USB stopped before this check is this check's to take in */
     usb_stopped_work = false;
     /* a build restoring statistics goes on, also without iTunesDB; and an
-       import USB dropped or cut short, also without a library to check */
+       import USB dropped or cut short, also without a library to check; and
+       one with no database at all, as tagcache_init() begins it, what is left
+       of it removed as there. Not while a scan's file waits, which the next
+       boot's start commits with the boot's memory; nor once a commit put off
+       for memory dropped its files this boot, as this one's would be, until
+       USB's end lets it be tried again, songs maybe gone. */
+    const bool no_master = !db_file_exists(TAGCACHE_FILE_MASTER)
+                           && !db_file_exists(TAGCACHE_FILE_JOURNAL);
+    const bool no_database = no_master && temp_entries() <= 0
+                             && !commit_no_memory;
     if (itunesdb_changed() || import_redo
-        || (restore_pending && !(audio_status() & AUDIO_STATUS_PLAY)))
+        || ((restore_pending || no_database)
+            && !(audio_status() & AUDIO_STATUS_PLAY)))
     {
-        no_space = false;
-        check_owed = true;
-        set_import_phase(TAGCACHE_IMPORT_READING);
-        import_kind = TAGCACHE_IMPORT_SYNC;
-        plays_due = true; /* Q_SYNCED's first */
-        queue_post(&tagcache_queue, Q_SYNCED, 0);
+        if (no_master && !restore_pending)
+            remove_files();
+        sync_begin();
         return true;
     }
     if (!tc_stat.ready
@@ -16428,6 +16450,19 @@ bool tagcache_check_sync(void)
     set_import_phase(TAGCACHE_IMPORT_CHECKING);
     import_kind = TAGCACHE_IMPORT_CHECK;
     queue_post(&tagcache_queue, Q_CHECK_OUTSIDE, 0);
+    return true;
+}
+
+bool tagcache_import_anew(void)
+{
+    if (!tc_stat.initialized || import_phase != TAGCACHE_IMPORT_NONE
+        || (audio_status() & AUDIO_STATUS_PLAY))
+        return false;
+    /* as for Q_REBUILD; owed until Q_SYNCED is taken, for the check after a
+       USB session that drops its post, also with a scan's file waiting */
+    remove_files();
+    import_redo = true;
+    sync_begin();
     return true;
 }
 
@@ -17417,9 +17452,10 @@ static void tagcache_thread(void)
 #endif
                 usb_since_check = true;
                 /* No library, its making put off for want of memory and its
-                   files dropped: Music asks to make it again (root_menu.c).
-                   Here rather than in tagcache_check_sync(), which the boot
-                   calls too and would ask again after the boot's commit. */
+                   files dropped: the check after the session makes it again
+                   (tagcache_check_sync()), or Music asks to (root_menu.c).
+                   Here rather than there, as the boot calls it too and would
+                   make it again after the boot's commit. */
                 if (!tc_stat.ready && commit_no_memory
                     && !db_file_exists(TAGCACHE_FILE_MASTER))
                 {
@@ -17664,10 +17700,15 @@ void tagcache_init(void)
         }
     }
     /* a database that can't be read, or none, is made again from iTunesDB
-       as after a sync; but for one in a commit that was cut short, which the
-       thread is yet to put right */
-    if (!sync_found && itunesdb_exists()
-        && !db_file_exists(TAGCACHE_FILE_JOURNAL))
+       as after a sync; and none, without iTunesDB, of the songs outside
+       Finder's folder by the same import, what is left of it removed too: the
+       scan would take the songs in its names' file for known. But for one in
+       a commit that was cut short, which the thread is yet to put right; and,
+       without iTunesDB, for a scan's file waiting, which the thread's start
+       commits with the boot's memory (commit_put_off_for_memory()). */
+    if (!sync_found && !db_file_exists(TAGCACHE_FILE_JOURNAL)
+        && (itunesdb_exists() || (!db_file_exists(TAGCACHE_FILE_MASTER)
+                                  && temp_entries() <= 0)))
     {
         struct master_header master;
         int fd = open_master_fd(&master, false);
