@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Copies the functions of apps/settings.c that save and recover config.cfg
 and .resume.cfg into a file fstest.c includes, so the crash test runs them as
-they are, and defines HAVE_<name> for each one found; with a third argument,
-apps/file_write.c too, whole but for its #include "..." lines (fstest.c has
-the headers), after apps/file_write.h, and HAVE_FILE_WRITE:
+they are, and defines HAVE_<name> for each one found; before them, the
+prototype of settings_write_config(), which fstest.c stands in for after
+them. With a third argument, apps/file_write.c too, whole but for its
+#include "..." lines (fstest.c has the headers), after apps/file_write.h, and
+HAVE_FILE_WRITE:
 
     python3 -I extract.py ../../apps/settings.c settings_fns.c [file_write.c]
 """
@@ -12,7 +14,7 @@ import re
 import sys
 
 NAMES = ("rename_temp_file", "settings_file_whole", "settings_file_replace",
-         "settings_file_recover", "settings_save_new")
+         "settings_file_recover", "settings_save_new", "settings_save_file")
 
 
 def extract(lines, name):
@@ -44,6 +46,11 @@ def main():
         parts.append("#define HAVE_FILE_WRITE\n")
         parts.extend(without_includes(os.path.splitext(fw)[0] + ".h"))
         parts.extend(without_includes(fw))
+    at, body = extract(lines, "settings_write_config")
+    if body:
+        head = "".join(body).split("{", 1)[0].rstrip()
+        parts.append('#line %d "%s"\n' % (at + 1, src))
+        parts.append(head + ";\n")
     for name in NAMES:
         at, body = extract(lines, name)
         if body:

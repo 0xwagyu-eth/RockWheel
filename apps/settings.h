@@ -352,10 +352,10 @@ void status_save(bool force);
 void status_save_at_flush(void);
 int settings_save(void);
 /* settings_save()'s work, now, in the caller's thread, not at the disk's
-   idle: the changed settings to config.cfg.new, whole. True if written or if
-   nothing changed; false if it could not be. For overclock_boot(), which
-   clears its fault's mark only once Off is on the disk, and for
-   settings_flush_first(). */
+   idle: the changed settings to config.cfg, whole or not at all. True if
+   written or if nothing changed; false if it could not be. For
+   overclock_boot(), which clears its fault's mark only once Off is on the
+   disk, and for settings_flush_first(). */
 bool settings_save_now(void);
 /* Writes now what a settings_save() left to write, the changed settings and
    Control Center's rows, before the other writes of a power-off, USB or a

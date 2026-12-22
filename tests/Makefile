@@ -57,6 +57,10 @@
 #   make -C tests check-hang     the hang catcher's detectors, phases and holds
 #   make -C tests check-fw       file_write.c with each operation failing or
 #                                cut
+#   make -C tests check-settings config.cfg's and .resume.cfg's saves and the
+#                                boot's recovery of them, each operation
+#                                failing or cut, an earlier firmware's .new
+#                                among them
 #   make -C tests check-orders   the Songs orders' sort from a hint, and its
 #                                proof
 #   make -C tests check-bar      a bar's slider's place and the skins'
@@ -140,14 +144,15 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-noise check-history-sort \
 	check-codecs check-atawait check-fatsearch \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
-	check-hang check-fw check-orders check-bar check-iap check-iap2 \
-	check-usblog check-usbfallback check-compilations check-genres \
+	check-hang check-fw check-settings check-orders check-bar check-iap \
+	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
 	check-genres-tags check-comments check-tag-walks check-codec-walks clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_rebuild \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
-	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio \
+	$(BUILD)/test_fw $(BUILD)/test_settings $(BUILD)/test_orders \
+	$(BUILD)/test_skin_ratio \
 	$(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap2 \
 	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
@@ -157,7 +162,8 @@ check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
 	check-codecs check-atawait check-fatsearch \
 	check-compilations check-disk check-ata check-mount check-lines \
-	check-panic check-hang check-fw check-orders check-bar check-iap \
+	check-panic check-hang check-fw check-settings check-orders check-bar \
+	check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
 	check-history-sort \
 	check-comments check-tag-walks check-codec-walks
@@ -721,6 +727,32 @@ FW_RUN := $(BUILD)/fw
 check-fw: $(BUILD)/test_fw
 	@rm -rf $(FW_RUN)
 	@$(BUILD)/test_fw $(FW_RUN)
+
+# config.cfg's and .resume.cfg's saves and the boot's recovery, as
+# settings/make_src.py takes them out of apps/settings.c, with file_write.c
+# over the same failing simfs.c as check-fw's
+$(BUILD)/settings/settings_src.c: $(ROOT)/apps/settings.c \
+		$(TESTS)/settings/make_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/settings/make_src.py $@
+
+$(OBJ)/settings/test_settings_save.o: $(TESTS)/settings/test_settings_save.c \
+		$(BUILD)/settings/settings_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall \
+		-DSETTINGS_SRC=\"$(BUILD)/settings/settings_src.c\" -MMD -c $< -o $@
+
+$(BUILD)/test_settings: $(OBJ)/settings/test_settings_save.o $(OBJ)/fw/simfs.o \
+		$(OBJ)/apps/file_write.o $(OBJ)/lib/stubs.o $(OBJ)/lib/check.o \
+		$(FIRMWARE_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+SETTINGS_RUN := $(BUILD)/settings/run
+check-settings: $(BUILD)/test_settings
+	@rm -rf $(SETTINGS_RUN)
+	@$(BUILD)/test_settings $(SETTINGS_RUN)
 
 # warble, from its own configure in build/warble, with clang and ASan; only
 # the codecs the fixtures and the codec walks need, and without SDL

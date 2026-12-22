@@ -152,11 +152,9 @@ static char *debug_get_flags(uint32_t flags);
 
 #ifndef __PCTOOL__
 
-/* A save of config.cfg or .resume.cfg goes to .new, promoted at the next
-   boot if whole (settings_file_recover()): nothing is renamed while in use.
-   Most saves run on the storage thread at the disk's idle, whose 4 KB stack
-   the file system's creates and renames fill to ~1.9 KB, more with a long
-   name (storage.c). */
+/* config.cfg and .resume.cfg are FW_KEEP files (settings_save_file()). An
+   earlier firmware saved them to .new in place, raised at the next boot
+   (settings_file_recover()). */
 #define CONFIGFILE_NEW CONFIGFILE".new"
 #define RESUMEFILE_NEW RESUMEFILE".new"
 
@@ -184,12 +182,11 @@ static bool settings_file_whole(const char *path, bool ours)
     return whole;
 }
 
-/* At boot, before the file is read: promotes the last save if it is whole, as
-   fw_recover() does FW_KEEP's .new, the file before kept as .old until the
-   new one has the name. A save cut short is removed, and an empty file counts
-   as none: the .old beside it is taken if there is one (a cut's, or the copy
-   an earlier firmware kept), else none, so that a first start asks its
-   questions. */
+/* At boot, before the file is read or written: the newest whole copy takes
+   the name, as fw_recover() raises an FW_KEEP file's. An earlier firmware's
+   .new cut short is removed first, and an empty file counts as none: the
+   .old beside it is taken if there is one (a cut's, or the copy an earlier
+   firmware kept), else none, so that a first start asks its questions. */
 static void settings_file_recover(const char *file, const char *new)
 {
     if (file_exists(new) && !settings_file_whole(new, true))
@@ -764,15 +761,12 @@ static bool is_changed(const struct settings_list *setting)
     return true;
 }
 
-static bool settings_write_config(const char* filename, int options)
+/* False once a write to w failed. */
+static bool settings_write_config(struct fw *w, int options)
 {
     logf("%s\r\n", __func__);
     int i;
-    int fd;
     char value[MAX_PATH];
-    fd = open(filename,O_CREAT|O_TRUNC|O_WRONLY, 0666);
-    if (fd < 0)
-        return false;
 
     bool ok = true;
     if (options != SETTINGS_SAVE_RESUMEINFO)
@@ -780,7 +774,7 @@ static bool settings_write_config(const char* filename, int options)
         int len = snprintf(value, sizeof(value), "# .cfg file created by "
                            "rockbox %s - http://www.rockbox.org\r\n\r\n",
                            rbversion);
-        ok = write(fd, value, len) == len;
+        ok = fw_put(w, value, len);
     }
 
     for(i=0; ok && i<nb_settings; i++)
@@ -839,41 +833,46 @@ static bool settings_write_config(const char* filename, int options)
         cfg_to_string(setting, value, MAX_PATH);
         logf("Written: '%s: %s'\r\n",setting->cfg_name, value);
 
-        /* fdprintf() counts only the bytes that reached the file */
-        ok = fdprintf(fd,"%s: %s\r\n",setting->cfg_name,value) ==
-             (int)(strlen(setting->cfg_name) + strlen(value) + 4);
+        ok = fw_put(w, setting->cfg_name, strlen(setting->cfg_name))
+             && fw_put(w, ": ", 2) && fw_put(w, value, strlen(value))
+             && fw_put(w, "\r\n", 2);
     } /* for(...) */
 #ifndef __PCTOOL__
-    if (options == SETTINGS_SAVE_ALL)
+    if (options == SETTINGS_SAVE_ALL && ok)
     {
-        /* add openplugin entries to the open settings file */
-        open_plugin_export(fd);
+        /* add openplugin entries to the open settings file, which they
+           are written to directly: what w holds goes first */
+        ok = fw_flush(w);
+        if (ok)
+            open_plugin_export(w->fd);
     }
 #endif
-    return close(fd) == 0 && ok;
+    return ok;
 }
 
 /* One save at a time: a second, as the flush at a power-off or USB during the
-   storage thread's, would write the same .new over it. It waits however long
+   storage thread's, would write the same .tmp over it. It waits however long
    the first takes (a spin-up, a card's free-cluster scan), as a skipped flush
    would leave .resume.cfg older than its own changes. The writer needs nothing
    the waiter holds: the callers are threads' top levels, and the drivers don't
    wait on the storage thread. saving is set and tested with no yield between,
-   the threads being on one core. */
-static bool settings_save_new(const char *new, int options)
+   the threads being on one core. w and buf are static under it, off the
+   storage thread's 4 KB stack (storage.c), where most saves run at the
+   disk's idle. */
+static bool settings_save_file(const char *file, enum fw_policy policy,
+                               int options)
 {
     static bool saving;
+    static struct fw w;
+    static char buf[512];
     while (saving)
         sleep(1);
     saving = true;
-    /* a leftover .new under 64 KB would be overwritten in place, its old
-       tail kept until closed */
-    remove(new);
-    const bool ok = settings_write_config(new, options);
-    if (!ok)
-        remove(new);
+    const bool ok = fw_open(&w, file, policy, buf, sizeof(buf))
+                    && settings_write_config(&w, options);
+    const bool saved = fw_close(&w, ok);
     saving = false;
-    return ok;
+    return saved;
 }
 
 static void flush_global_status_callback(void)
@@ -887,7 +886,7 @@ static void flush_global_status_callback(void)
         logf("Writing system_status to disk");
 
         const int volume = global_status.volume;
-        settings_save_new(RESUMEFILE_NEW, SETTINGS_SAVE_RESUMEINFO);
+        settings_save_file(RESUMEFILE, FW_KEEP, SETTINGS_SAVE_RESUMEINFO);
         status_volume = volume;
     }
 }
@@ -900,7 +899,7 @@ static void flush_config_block_callback(void)
         DEBUGF("Writing changed user_settings to disk\n");
         logf("Writing changed user_settings to disk");
 
-        if (!settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
+        if (!settings_save_file(CONFIGFILE, FW_KEEP, SETTINGS_SAVE_CHANGED))
         {
             failed_crc = user_settings_crc;
             user_settings_crc = 0;
@@ -970,7 +969,7 @@ bool settings_save_now(void)
 {
     if (!settings_crc_changed())
         return true;
-    if (settings_save_new(CONFIGFILE_NEW, SETTINGS_SAVE_CHANGED))
+    if (settings_save_file(CONFIGFILE, FW_KEEP, SETTINGS_SAVE_CHANGED))
         return true;
     failed_crc = user_settings_crc;
     user_settings_crc = 0; /* tried again by the next save */
@@ -1058,7 +1057,9 @@ bool settings_save_config(int options)
         }
     }
 
-    if (settings_write_config(filename, options))
+    /* not FW_KEEP: the .new or .old a cut leaves would stay beside a name
+       the user chose, raised only at EQS_DIR's top (eq_files.c) */
+    if (settings_save_file(filename, FW_CACHE, options))
         splash(HZ, ID2P(LANG_SETTINGS_SAVED));
     else
         splash(HZ, ID2P(LANG_FAILED));

@@ -160,14 +160,9 @@ static bool cfg_write(const char *path, const struct cfg *c)
     return close(fd) == 0;
 }
 
-/* the save settings_save_new() writes, as cfg_save() was given it */
+/* the save settings_save_new() or settings_save_file() writes, as cfg_save()
+   was given it */
 static const struct cfg *cfg_saving;
-
-static bool settings_write_config(const char *filename, int options)
-{
-    (void)options;
-    return cfg_write(filename, cfg_saving);
-}
 
 /* file_write.c calls it; none of the volume's files is the library's. */
 void library_write_failed(void);
@@ -177,7 +172,7 @@ void library_write_failed(void)
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif
-/* settings_save_new() waits for a save under way; there is one thread here. */
+/* The settings' save waits for one under way; there is one thread here. */
 #define sleep(ticks) ((void)(ticks))
 #ifndef ARRAYLEN
 #define ARRAYLEN(a) (sizeof(a) / sizeof(*(a)))
@@ -186,6 +181,41 @@ void library_write_failed(void)
 /* the functions of apps/settings.c that save and recover the settings, and
    apps/file_write.c in a tree that has it */
 #include "settings_fns.c"
+
+#ifdef HAVE_SETTINGS_SAVE_FILE
+/* Writes as settings_write_config() does: a line in four pieces, through
+   the writer settings_save_file() opened. */
+static bool settings_write_config(struct fw *w, int options)
+{
+    (void)options;
+    const struct cfg *c = cfg_saving;
+    char value[128];
+    bool ok = true;
+    if (c->header)
+    {
+        int len = snprintf(value, sizeof value, "# .cfg file created by "
+                           "rockbox %s - http://www.rockbox.org\r\n\r\n",
+                           "fstest");
+        ok = fw_put(w, value, len);
+    }
+    for (int i = 0; ok && i < c->lines; i++)
+    {
+        char name[16];
+        snprintf(name, sizeof name, "setting %d", i);
+        snprintf(value, sizeof value, "value %d of save %d", i * 7 + c->v,
+                 c->v);
+        ok = fw_put(w, name, strlen(name)) && fw_put(w, ": ", 2)
+             && fw_put(w, value, strlen(value)) && fw_put(w, "\r\n", 2);
+    }
+    return ok;
+}
+#else
+static bool settings_write_config(const char *filename, int options)
+{
+    (void)options;
+    return cfg_write(filename, cfg_saving);
+}
+#endif
 
 static void names(const char *file, char *tmp, char *new, char *old)
 {
@@ -205,7 +235,10 @@ static bool cfg_save13(const char *file, const struct cfg *c)
 /* A save of the tree under test. */
 static bool cfg_save(const char *file, const struct cfg *c)
 {
-#ifdef HAVE_SETTINGS_SAVE_NEW
+#ifdef HAVE_SETTINGS_SAVE_FILE
+    cfg_saving = c;
+    return settings_save_file(file, FW_KEEP, 0);
+#elif defined(HAVE_SETTINGS_SAVE_NEW)
     char tmp[64], new[64], old[64];
     names(file, tmp, new, old);
     cfg_saving = c;
@@ -312,11 +345,24 @@ static bool settings_post(char *verdict, size_t max)
     return cfg_check(CONFIGFILE, saves, verdict, max);
 }
 
-/* A save waiting for the boot that promotes it. */
-static void boot_setup(void)
+/* A save before the next boot. */
+static void again_setup(void)
 {
     settings_setup();
     if (!cfg_save(CONFIGFILE, &cfg_b))
+        fail("save");
+}
+
+/* A save waiting for the boot that promotes it: where the tree's own take the
+   name at once, an earlier firmware's .new. */
+static void boot_setup(void)
+{
+    settings_setup();
+#ifdef HAVE_SETTINGS_SAVE_FILE
+    if (!cfg_save13(CONFIGFILE, &cfg_b))
+#else
+    if (!cfg_save(CONFIGFILE, &cfg_b))
+#endif
         fail("save");
 }
 
@@ -325,8 +371,9 @@ static void boot_action(void)
     cfg_boot(CONFIGFILE);
 }
 
-/* The second save before the next boot: the first goes for the second's .new,
-   so a cut may leave the one of the last boot. */
+/* The second save before the next boot. Where a save went to .new, the
+   second removed the first's, so a cut may leave the one of the last boot;
+   where it takes the name once whole, never. */
 static void again_action(void)
 {
     cfg_save(CONFIGFILE, &cfg_c);
@@ -334,7 +381,11 @@ static void again_action(void)
 
 static bool again_post(char *verdict, size_t max)
 {
+#ifdef HAVE_SETTINGS_SAVE_FILE
+    static const struct cfg *const saves[] = { &cfg_b, &cfg_c, NULL };
+#else
     static const struct cfg *const saves[] = { &cfg_a, &cfg_b, &cfg_c, NULL };
+#endif
     cfg_boot(CONFIGFILE);
     return cfg_check(CONFIGFILE, saves, verdict, max);
 }
@@ -1730,7 +1781,7 @@ static const struct scenario
 } scenarios[] =
 {
     { "settings",       settings_setup, settings_action, settings_post },
-    { "settings-again", boot_setup,     again_action,    again_post },
+    { "settings-again", again_setup,    again_action,    again_post },
     { "settings-boot",  boot_setup,     boot_action,     settings_post },
 #ifdef HAVE_SETTINGS_FILE_RECOVER
     { "settings-1.3",   settings_setup, old_action,      settings_post },
