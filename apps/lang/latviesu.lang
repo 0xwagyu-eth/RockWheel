@@ -19276,7 +19276,7 @@
 </phrase>
 <phrase>
   id: LANG_SORT_BY
-  desc: the row of the menu a held Select opens in Music > Albums, Songs, an artist's albums, their All Songs, Podcasts and Playlists, which Select switches to the list's next order; its value, as Year or Name, shows at the right end as a setting's does
+  desc: the row of the menu a held Select opens in Music > Albums, Songs, an artist's albums, their All Songs, Podcasts and Playlists, and of Cover Flow's menu, which Select switches to the list's next order; its value, as Year or Name, shows at the right end as a setting's does
   user: core
   <source>
     *: "Sort By"
@@ -19290,7 +19290,7 @@
 </phrase>
 <phrase>
   id: LANG_SORT_YEAR
-  desc: Music > Albums, Sort By: by the year the albums came out, the oldest first
+  desc: Music > Albums and Cover Flow's menu, Sort By: by the year the albums came out, the oldest first
   user: core
   <source>
     *: "Year"
@@ -19304,7 +19304,7 @@
 </phrase>
 <phrase>
   id: LANG_SORT_NAME
-  desc: Music > Albums, Sort By: by the albums' names, A to Z
+  desc: Music > Albums and Cover Flow's menu, Sort By: by the albums' names, A to Z
   user: core
   <source>
     *: "Name"

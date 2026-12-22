@@ -1577,12 +1577,22 @@ static int compare_albums (const void *a_v, const void *b_v)
 #ifdef ITUNESDB_HAVE_ART
     /* By album artist, each one's oldest first and the undated last, then by
        name, as Music's lists; or by date, oldest first, then by album artist
-       and name. The songs without an album come last. */
+       and name; or by name, then album artist, by their places in the tags'
+       files, which Updating Library sorted, as Music > Albums by Name. The
+       songs without an album come last. */
     const bool by_year = pf_cfg.sort_albums_by == SORT_BY_YEAR;
     const bool untagged_a = album_a == pf_idx.album_untagged_idx;
     const bool untagged_b = album_b == pf_idx.album_untagged_idx;
     if (untagged_a != untagged_b)
         return untagged_a ? 1 : -1;
+    if (pf_cfg.sort_albums_by == SORT_BY_NAME)
+    {
+        const struct album_data *a = a_v, *b = b_v;
+        if (a->seek != b->seek)
+            return a->seek < b->seek ? -1 : 1;
+        return (a->artist_seek > b->artist_seek)
+               - (a->artist_seek < b->artist_seek);
+    }
     if (!by_year && artist_a != artist_b)
         return artist_a < artist_b ? -1 : 1;
     const int32_t order_a = rb->album_date_order(year_a);
@@ -7422,82 +7432,89 @@ static void context_menu_cleanup(void)
 /* context_menu()'s answer for Go to Artist: Cover Flow quits, for the lists */
 #define PF_LEAVE_FOR_LISTS (-100)
 
+/* Sort By's row, its value at the right end, as in Albums. Any but Year and
+   Name, such as an older file's "artist + year", is Artist. */
+static char sort_by_row[64];
+
+static int sort_by_value(void)
+{
+    const int by = pf_cfg.sort_albums_by;
+    return by == SORT_BY_YEAR ? LANG_SORT_YEAR
+           : by == SORT_BY_NAME ? LANG_SORT_NAME : LANG_SORT_ARTIST;
+}
+
+static void sort_by_row_make(void)
+{
+    rb->snprintf(sort_by_row, sizeof(sort_by_row), "%s\t%s",
+                 rb->str(LANG_SORT_BY), rb->str(sort_by_value()));
+}
+
+/* The next in Albums' cycle: Year, Name, Artist. The covers take it as the
+   menu closes (context_menu()). */
+static void sort_by_next(struct gui_synclist *list)
+{
+    const int by = pf_cfg.sort_albums_by;
+    pf_cfg.sort_albums_by = by == SORT_BY_YEAR ? SORT_BY_NAME
+                            : by == SORT_BY_NAME ? SORT_BY_ARTIST_AND_NAME
+                            : SORT_BY_YEAR;
+    sort_by_row_make();
+    rb->gui_synclist_draw(list);
+    if (rb->global_settings->talk_menu)
+        rb->talk_id(sort_by_value(), false);
+}
+
+/* The order chosen, with the middle album's place in it: the covers may not
+   be sorted yet, nor be before Cover Flow opens again. */
+static void sort_by_save(void)
+{
+    if (cfg_file.cfg.sort_albums_by == pf_cfg.sort_albums_by)
+        return;
+    int place = 0;
+    for (int i = 0; i < pf_idx.album_ct; i++)
+        place += compare_albums(&pf_idx.album_index[i],
+                                &pf_idx.album_index[center_index]) < 0;
+    pf_cfg.last_album = place;
+    pf_config_write();
+}
+
 /* Select on the menu's last row, Cancel, works as Menu: back to Cover Flow as
-   it was (onplay_cancel_row() in Music's lists). */
+   it was (onplay_cancel_row() in Music's lists). On Sort By, the row before
+   it, it switches the value in place, the menu staying open. */
 static int context_menu_callback(int action, const struct menu_item_ex *this_item,
                                  struct gui_synclist *this_list)
 {
     (void)this_item;
-    if (action == ACTION_STD_OK && this_list
-        && rb->gui_synclist_get_sel_pos(this_list)
-           == rb->gui_synclist_get_nb_items(this_list) - 1)
-        return ACTION_STD_CANCEL;
-    return action;
+    /* USB, switching off and sleep may not come back to context_menu() */
+    if (IS_SYSEVENT(action))
+        sort_by_save();
+    if (action != ACTION_STD_OK || !this_list)
+        return action;
+    const int below = rb->gui_synclist_get_nb_items(this_list) - 1
+                      - rb->gui_synclist_get_sel_pos(this_list);
+    if (below == 1)
+    {
+        sort_by_next(this_list);
+        return ACTION_NONE;
+    }
+    return below == 0 ? ACTION_STD_CANCEL : action;
 }
 
-static int context_menu(void)
+/* the items as in Music's lists; Menu in Go to Artist's albums comes back
+   here (root_menu.c) */
+enum context_menu_row {
+    PF_PLAY_NEXT = 0,
+    PF_PLAY_LAST,
+    PF_ON_THE_GO,
+    PF_ADD_TO_PLAYLIST,
+    PF_START_MIX,
+    PF_GO_TO_ARTIST,
+    PF_SORT_BY,
+    PF_CANCEL
+};
+
+/* What the menu's row does, on the album or song the menu opened on */
+static int context_menu_act(int chosen, const char *path)
 {
-    /* the items as in Music's lists; Menu in Go to Artist's albums comes back
-       here (root_menu.c) */
-    enum {
-        PF_PLAY_NEXT = 0,
-        PF_PLAY_LAST,
-        PF_ON_THE_GO,
-        PF_ADD_TO_PLAYLIST,
-        PF_START_MIX,
-        PF_GO_TO_ARTIST,
-        PF_SORT_BY,
-        PF_CANCEL
-    };
-    /* Sort By's value shows at the right end, as in Albums */
-    static char sort_by[64];
-    rb->snprintf(sort_by, sizeof(sort_by), "%s\t%s", rb->str(LANG_SORT_BY),
-                 rb->str(pf_cfg.sort_albums_by == SORT_BY_YEAR ? LANG_SORT_YEAR
-                                                               : LANG_SORT_ARTIST));
-    /* Queueing works into a stopped list to resume, too. No Go to Artist for a
-       compilation's song with Compilations on: Artists leaves its artist
-       out. */
-    const char *path = get_track_filename(insert_whole_album ? 0 : pf_tracks.sel);
-    const bool playing = rb->playlist_queue_possible();
-    const bool go_to = rb->root_menu_go_to_later(NULL)
-        && !rb->tagtree_path_in_compilations(path);
-    const bool mix = !insert_whole_album && path && rb->song_mix_possible(path);
-
-    static const char *texts[PF_CANCEL + 1];
-    static int rows[PF_CANCEL + 1];
-    int count = 0;
-#define PF_ROW(row, text) do { rows[count] = (row); texts[count++] = (text); } while (0)
-    if (playing)
-    {
-        PF_ROW(PF_PLAY_NEXT, ID2P(LANG_PLAY_NEXT));
-        PF_ROW(PF_PLAY_LAST, ID2P(LANG_PLAY_LAST));
-    }
-    PF_ROW(PF_ON_THE_GO, ID2P(LANG_ADD_TO_ON_THE_GO));
-    PF_ROW(PF_ADD_TO_PLAYLIST, ID2P(LANG_ADD_TO_PL));
-    if (mix)
-        PF_ROW(PF_START_MIX, ID2P(LANG_START_MIX));
-    if (go_to)
-        PF_ROW(PF_GO_TO_ARTIST, ID2P(LANG_GO_TO_ARTIST));
-    PF_ROW(PF_SORT_BY, sort_by);
-    PF_ROW(PF_CANCEL, ID2P(LANG_CANCEL_0));
-#undef PF_ROW
-    static const struct menu_callback_with_desc desc =
-        { context_menu_callback, ID2P(LANG_ONPLAY_MENU_TITLE), Icon_NOICON };
-    const struct menu_item_ex menu =
-        { MT_RETURN_ID|MENU_HAS_DESC|MENU_ITEM_COUNT(count),
-          { .strings = texts }, { .callback_and_desc = &desc } };
-
-    int chosen = rb->do_menu(&menu, NULL, NULL, false);
-    if (chosen >= 0 && chosen < count)
-        chosen = rows[chosen];
-    if (chosen == PF_SORT_BY)
-    {
-        sort_albums(pf_cfg.sort_albums_by == SORT_BY_YEAR ? SORT_BY_ARTIST_AND_NAME
-                                                          : SORT_BY_YEAR, true);
-        /* written at once: USB or switching off would save nothing of it */
-        pf_config_write();
-        return 0;
-    }
     switch (chosen)
     {
         case PF_GO_TO_ARTIST:
@@ -7510,7 +7527,7 @@ static int context_menu(void)
             return PF_LEAVE_FOR_LISTS;
         case PF_START_MIX:
             /* the mix starts with the song in Now Playing, whose Menu comes
-               back to these tracks */
+               back to these tracks, or to the covers sorted anew */
 #ifdef ITUNESDB_HAVE_ART
             rest_effects(false);
 #endif
@@ -7540,6 +7557,54 @@ static int context_menu(void)
         default:
             return 0;
     }
+}
+
+static int context_menu(void)
+{
+    sort_by_row_make();
+    /* Queueing works into a stopped list to resume, too. No Go to Artist for a
+       compilation's song with Compilations on: Artists leaves its artist
+       out. */
+    const char *path = get_track_filename(insert_whole_album ? 0 : pf_tracks.sel);
+    const bool playing = rb->playlist_queue_possible();
+    const bool go_to = rb->root_menu_go_to_later(NULL)
+        && !rb->tagtree_path_in_compilations(path);
+    const bool mix = !insert_whole_album && path && rb->song_mix_possible(path);
+
+    static const char *texts[PF_CANCEL + 1];
+    static int rows[PF_CANCEL + 1];
+    int count = 0;
+#define PF_ROW(row, text) do { rows[count] = (row); texts[count++] = (text); } while (0)
+    if (playing)
+    {
+        PF_ROW(PF_PLAY_NEXT, ID2P(LANG_PLAY_NEXT));
+        PF_ROW(PF_PLAY_LAST, ID2P(LANG_PLAY_LAST));
+    }
+    PF_ROW(PF_ON_THE_GO, ID2P(LANG_ADD_TO_ON_THE_GO));
+    PF_ROW(PF_ADD_TO_PLAYLIST, ID2P(LANG_ADD_TO_PL));
+    if (mix)
+        PF_ROW(PF_START_MIX, ID2P(LANG_START_MIX));
+    if (go_to)
+        PF_ROW(PF_GO_TO_ARTIST, ID2P(LANG_GO_TO_ARTIST));
+    PF_ROW(PF_SORT_BY, sort_by_row);
+    PF_ROW(PF_CANCEL, ID2P(LANG_CANCEL_0));
+#undef PF_ROW
+    static const struct menu_callback_with_desc desc =
+        { context_menu_callback, ID2P(LANG_ONPLAY_MENU_TITLE), Icon_NOICON };
+    const struct menu_item_ex menu =
+        { MT_RETURN_ID|MENU_HAS_DESC|MENU_ITEM_COUNT(count),
+          { .strings = texts }, { .callback_and_desc = &desc } };
+
+    const int by = pf_cfg.sort_albums_by;
+    int chosen = rb->do_menu(&menu, NULL, NULL, false);
+    if (chosen >= 0 && chosen < count)
+        chosen = rows[chosen];
+    sort_by_save();
+    /* before the covers are sorted, which gives the album's tracks up */
+    const int ret = context_menu_act(chosen, path);
+    if (pf_cfg.sort_albums_by != by && ret != PLUGIN_USB_CONNECTED)
+        sort_albums(pf_cfg.sort_albums_by, true);
+    return ret;
 }
 
 
