@@ -90,6 +90,10 @@
 /* Snow Leopard: a look after Mac OS X 10.6 and its iTunes, on the same
    screens (themes/tools/make_snow_leopard_theme.py) */
 #define UI_THEME_HAS_SNOW_LEOPARD
+/* Nothing: dot-matrix words on black or pale grey and one red, after nhphuc09's
+   theme for Rockbox (themes/Nothing/README.md), on the same screens; its main
+   menu has the song playing on a card at its foot */
+#define UI_THEME_HAS_NOTHING
 #endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
@@ -107,6 +111,9 @@ enum {
 #endif
 #ifdef UI_THEME_HAS_SNOW_LEOPARD
     UI_THEME_SNOW_LEOPARD,
+#endif
+#ifdef UI_THEME_HAS_NOTHING
+    UI_THEME_NOTHING,
 #endif
     UI_THEME_COUNT
 };
@@ -825,6 +832,12 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 void ui_theme_signal_changed(void);
 /* the theme is Snow Leopard: false on a screen that hasn't it */
 bool ui_theme_snow_leopard(void);
+/* the theme is Nothing: false on a screen that hasn't it */
+bool ui_theme_nothing(void);
+/* the theme is Zune or Nothing: its glyphs, its messages and its USB and
+   charging screens are Modern's in its own colours, and its lists are lower
+   on the screen, under a taller heading */
+bool ui_theme_like_modern(void);
 /* the theme is Zune: false on a screen that hasn't it (UI_THEME_HAS_ZUNE) */
 bool ui_theme_zune(void);
 /* one of Zune's accents beside its name in the list of them */

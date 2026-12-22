@@ -66,8 +66,8 @@
 #define PLOT_X0  10
 #define PLOT_X1  309
 #ifdef UI_THEME_HAS_ZUNE
-/* lower under Zune's heading, for the band's fields to fit under it */
-#define PX_DB    (ui_theme_zune() ? 4 : 6)
+/* lower under Zune's heading and Nothing's, for the band's fields to fit under it */
+#define PX_DB    (ui_theme_like_modern() ? 4 : 6)
 #else
 #define PX_DB    6
 #endif

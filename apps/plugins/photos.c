@@ -1165,8 +1165,8 @@ static void grid_look(void)
     look.empty = GRID_EMPTY;
     look.stock = false;
     look.theme_bar = theme != UI_THEME_MODERN && theme != UI_THEME_NEO;
-#ifdef UI_THEME_HAS_ZUNE
-    if (theme == UI_THEME_ZUNE)
+#if defined(UI_THEME_HAS_ZUNE) && defined(UI_THEME_HAS_NOTHING)
+    if (theme == UI_THEME_ZUNE || theme == UI_THEME_NOTHING)
     {
         look.frame = rb->ui_colour(UI_COLOUR_ACCENT);
         look.theme_bar = false;

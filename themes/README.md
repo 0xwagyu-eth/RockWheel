@@ -147,6 +147,12 @@ pixel taller than the capitals, the others at the font's em.
   its small signs Modern's, so it is under their licence. For the 320x240 screen
   alone. `make_snow_leopard_theme.py` writes it, light and dark (see
   `Snow-Leopard/README.md`).
+- **Nothing**: by nhphuc09, under the MIT licence
+  (https://github.com/nhphuc09/rockbox-nothing-theme), fitted to RockWheel in this
+  copy of it, with a square cover. Its Dot57 fonts derive from Doto, under the SIL
+  Open Font License 1.1 (`Dot57-OFL.txt`). For the 320x240 screen alone.
+  `make_nothing_theme.py` writes its skins, light and dark (see
+  `Nothing/README.md`).
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo

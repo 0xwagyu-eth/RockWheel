@@ -2560,8 +2560,10 @@ static void draw_field(struct screen *display)
        text ends. Right to left from the other end */
     const int pad = global_settings.list_text_padding;
     const int inset = ui_metric(UI_METRIC_ROW_COVER_INSET);
-    const int covers = ROUNDED ? (inset ? inset : pad) : 6;
-    const int end = ROUNDED ? pad : 6;
+    /* Nothing's as wide as its selected row */
+    const int row = ui_theme_nothing() ? ui_metric(UI_METRIC_SELECTION_INSET_X) : 0;
+    const int covers = row ? row : ROUNDED ? (inset ? inset : pad) : 6;
+    const int end = row ? row : ROUNDED ? pad : 6;
     int x = VP_IS_RTL(&field_vp) ? end : covers;
     int w = field_vp.width - covers - end;
     int h = ROUNDED ? FIELD_HEIGHT : line + 2;
@@ -2631,9 +2633,9 @@ static void draw_field(struct screen *display)
         {
             /* the Classic family's and Neo's: the selection's darker end; in
                a dark look, where it hardly shows on the field, a lighter
-               tone of the selection's own (ui_theme_dark_caret()); Zune's,
-               whose selection is the ground, its accent */
-            display->set_foreground(ui_theme_zune() ? ui_colour(UI_COLOUR_ACCENT)
+               tone of the selection's own (ui_theme_dark_caret()); Zune's
+               and Nothing's, whose selection is a grey, their accent */
+            display->set_foreground(ui_theme_like_modern() ? ui_colour(UI_COLOUR_ACCENT)
                                     : ui_theme_dark() ? ui_theme_dark_caret(FIELD_FILL)
                                                     : (unsigned)UI_SETTINGS_SELECTOR_END);
             display->fillrect(text_x + text_w + 1, y + 3, 2, h - 6);

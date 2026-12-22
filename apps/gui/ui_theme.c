@@ -317,6 +317,10 @@ static const struct ui_cover_angle classic7g_angle = {
 #define ZUNE_ACCENT RGB(0xe7, 0x00, 0x8c)
 #endif
 
+#ifdef UI_THEME_HAS_NOTHING
+#define NOTHING_RED RGB(0xd7, 0x19, 0x21)
+#endif
+
 static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
 #ifdef UI_CLASSIC_7G
     /* Classic, Classic (7G) until it took Classic's place (the owner,
@@ -2234,6 +2238,180 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
     },
 #endif
+#ifdef UI_THEME_HAS_NOTHING
+    /* after nhphuc09's Nothing theme: its dot-matrix letters, its greys and
+       its one red, light and dark; texts under names in Inter */
+    [UI_THEME_NOTHING] = {
+        .look = {
+            {
+                .skin = "Nothing",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]              = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_GROUND]            = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_GROUP_TEXT]        = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_GROUP_BAR]         = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_VALUE]             = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_VALUE_SELECTED]    = NOTHING_RED,
+                    [UI_COLOUR_INITIAL_BOX]       = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SCROLLBAR_EDGE]    = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_SEARCH_SECOND]     = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_SEARCH_FIELD]      = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SEARCH_RULE]       = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_SEARCH_DIM]        = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_SELECTOR_START]    = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_SELECTOR_END]      = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_SELECTOR_TEXT]     = NOTHING_RED,
+                    [UI_COLOUR_QUIET]             = RGB(0x6b, 0x69, 0x6b),
+                    [UI_COLOUR_LEAD]              = RGB(0x6b, 0x69, 0x6b),
+                    [UI_COLOUR_BITRATE]           = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_HINT_TEXT]         = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_HINT_BAND]         = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_SCROLLBAR_THUMB]   = RGB(0x6b, 0x69, 0x6b),
+                    [UI_COLOUR_INITIAL_TEXT]      = NOTHING_RED,
+                    [UI_COLOUR_COVER_TILE]        = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_NOTE_TOP]          = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_NOTE_FOOT]         = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_ACCENT]            = NOTHING_RED,
+                    [UI_COLOUR_ROW_RULE]          = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_SWITCH_ON]         = NOTHING_RED,
+                    [UI_COLOUR_SWITCH_OFF]        = RGB(0xc6, 0xc7, 0xc6),
+                    [UI_COLOUR_SCROLLBAR_LINE]    = RGB(0xd6, 0xd7, 0xd6),
+                    [UI_COLOUR_LYRICS_DIM]        = RGB(0x7b, 0x79, 0x7b),
+                    [UI_COLOUR_RING_TRACK]        = RGB(0xd6, 0xd7, 0xd6),
+                    [UI_COLOUR_GROUP_RULE]        = RGB(0xd6, 0xd7, 0xd6),
+                    [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_BADGE]             = RGB(0x6b, 0x69, 0x6b),
+                },
+                .scrollbar_track = { { 0xf2, 0xf2, 0xf2 }, { 0xf2, 0xf2, 0xf2 } },
+                .initial_opacity = 16,
+            },
+            {
+                .skin = "Nothing-Dark",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]              = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_GROUND]            = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_GROUP_TEXT]        = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_GROUP_BAR]         = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_VALUE]             = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_VALUE_SELECTED]    = NOTHING_RED,
+                    [UI_COLOUR_INITIAL_BOX]       = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_SCROLLBAR_EDGE]    = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_SEARCH_SECOND]     = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_SEARCH_FIELD]      = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_SEARCH_RULE]       = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_SEARCH_DIM]        = RGB(0x4a, 0x49, 0x4a),
+                    [UI_COLOUR_SELECTOR_START]    = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_SELECTOR_END]      = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_SELECTOR_TEXT]     = NOTHING_RED,
+                    [UI_COLOUR_QUIET]             = RGB(0x8c, 0x8e, 0x8c),
+                    [UI_COLOUR_LEAD]              = RGB(0x8c, 0x8e, 0x8c),
+                    [UI_COLOUR_BITRATE]           = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_HINT_TEXT]         = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_HINT_BAND]         = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_SCROLLBAR_THUMB]   = RGB(0x8c, 0x8e, 0x8c),
+                    [UI_COLOUR_INITIAL_TEXT]      = NOTHING_RED,
+                    [UI_COLOUR_COVER_TILE]        = RGB(0x18, 0x18, 0x18),
+                    [UI_COLOUR_NOTE_TOP]          = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_NOTE_FOOT]         = RGB(0xad, 0xae, 0xad),
+                    [UI_COLOUR_ACCENT]            = NOTHING_RED,
+                    [UI_COLOUR_ROW_RULE]          = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_SWITCH_ON]         = NOTHING_RED,
+                    [UI_COLOUR_SWITCH_OFF]        = RGB(0x4a, 0x49, 0x4a),
+                    [UI_COLOUR_SCROLLBAR_LINE]    = RGB(0x39, 0x38, 0x39),
+                    [UI_COLOUR_LYRICS_DIM]        = RGB(0x7b, 0x79, 0x7b),
+                    [UI_COLOUR_RING_TRACK]        = RGB(0x29, 0x28, 0x29),
+                    [UI_COLOUR_GROUP_RULE]        = RGB(0x29, 0x28, 0x29),
+                    [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0x21, 0x20, 0x21),
+                    [UI_COLOUR_BADGE]             = RGB(0x8c, 0x8e, 0x8c),
+                },
+                .scrollbar_track = { { 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x00 } },
+                .initial_opacity = 16,
+            },
+        },
+        .list_font = "24-Dot57",
+        .selector_bevel = false,
+        .cover_colours = false,
+        .flat_cover = true,
+        .flat_bar = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/24-Dot57.fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/17-Inter-Medium-13.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/17-Inter-Medium.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/17-Inter-Medium.fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/14-Inter-SemiBold.fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/36-Dot57.fnt",
+            [UI_FONT_HEADER_NAME]   = FONT_DIR "/24-Dot57-Bold.fnt",
+        },
+        .metric = {
+            /* eight rows under the heading, five over the main menu's card */
+            [UI_METRIC_ROW_HEIGHT]           = 24,
+            [UI_METRIC_TEXT_INSET]           = 12,
+            [UI_METRIC_INITIAL_HEIGHT]       = 64,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            /* the skin's low form of its heading, over Cover Flow (%LB) */
+            [UI_METRIC_STATUS_ROWS]          = 24,
+            [UI_METRIC_PANEL_HEAD_PLAIN]     = 1,
+            [UI_METRIC_CHEVRON_MARGIN]       = 14,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 14,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 26,
+            [UI_METRIC_VALUE_GAP]            = 12,
+            [UI_METRIC_HINT_X]               = 12,
+            [UI_METRIC_HINT_TOP]             = 6,
+            [UI_METRIC_HINT_PITCH]           = 17,
+            /* 38 px, five in the list: the name's cell of 24 less the rows
+               over its accents, the second line's of 15 */
+            [UI_METRIC_NAME_PART_CUT]        = 2,
+            [UI_METRIC_SUBLINE_GAP]          = 1,
+            [UI_METRIC_NAME_TEXT_DY]         = -1,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            [UI_METRIC_ROW_COVER_GAP]        = 8,
+            /* from a cover's place (list.c COVER_EDGE_X): at 12 */
+            [UI_METRIC_ROW_COVER_INSET]      = 2,
+            [UI_METRIC_HEADER_COVER_TOP]     = 6,
+            [UI_METRIC_HEADER_COVER_GAP]     = 12,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 12,
+            [UI_METRIC_HEADER_NAME_TOP]      = 2,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 0,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 2,
+            [UI_METRIC_HEADER_FOOT]          = 6,
+            [UI_METRIC_HEADER_CENTRED]       = 1,
+            /* the card's corners, the selected row in line with it */
+            [UI_METRIC_SELECTION_RADIUS]     = 6,
+            [UI_METRIC_SELECTION_INSET_X]    = 6,
+            /* the selected name, the equalizer, About and Cover Flow in the red */
+            [UI_METRIC_SELECTION_SIGNAL]     = 1,
+            [UI_METRIC_SEARCH_RADIUS]        = 6,
+            [UI_METRIC_ROW_RIGHT]            = 14,
+            [UI_METRIC_ROW_RIGHT_GAP]        = 16,
+            [UI_METRIC_GROUP_BAR]            = 3,
+            [UI_METRIC_LEAD_COLUMN]          = 24,
+            [UI_METRIC_SUBLINE_INK]          = 1,
+            [UI_METRIC_SCROLLBAR_LINE]       = 2,
+            [UI_METRIC_SWITCHES]             = 1,
+            [UI_METRIC_ACCENT_MARKS]         = 1,
+            [UI_METRIC_LYRICS_DIM]           = 1,
+            [UI_METRIC_PLAYING_SUBLINE]      = 1,
+            [UI_METRIC_RING_TRACK]           = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            [UI_METRIC_NO_PANE]              = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+        },
+        .scrollbar_thumb = {
+            RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a),
+            RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a),
+            RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a),
+            RGB(0x5a, 0x59, 0x5a),
+        },
+    },
+#endif
 };
 
 const struct ui_theme *ui_theme_current(void)
@@ -2968,6 +3146,20 @@ bool ui_theme_snow_leopard(void)
 #endif
 }
 
+bool ui_theme_nothing(void)
+{
+#ifdef UI_THEME_HAS_NOTHING
+    return global_settings.ui_theme == UI_THEME_NOTHING;
+#else
+    return false;
+#endif
+}
+
+bool ui_theme_like_modern(void)
+{
+    return ui_theme_zune() || ui_theme_nothing();
+}
+
 bool ui_theme_zune(void)
 {
 #ifdef UI_THEME_HAS_ZUNE
@@ -3020,7 +3212,7 @@ static unsigned zune_colour(unsigned colour)
 
 unsigned ui_theme_signal(void)
 {
-    if (ui_theme_zune())
+    if (ui_theme_like_modern())
         return ui_colour(UI_COLOUR_ACCENT);
     return signal_of(global_settings.dieter_colour, ui_theme_dark());
 }
@@ -3228,7 +3420,7 @@ unsigned ui_theme_settings_value(void)
         return ui_colour(UI_COLOUR_TEXT);
 #endif
     /* quiet; the selected row's alone in the accent */
-    if (ui_theme_zune())
+    if (ui_theme_like_modern())
         return ui_colour(UI_COLOUR_VALUE);
     if (ui_metric(UI_METRIC_SELECTION_SIGNAL))
         return ui_colour(UI_COLOUR_SIGNAL);

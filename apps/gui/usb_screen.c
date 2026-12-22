@@ -417,23 +417,23 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
 
-/* the theme whose screens these are: Zune's are Modern's in its colours */
+/* the theme whose screens these are: Zune's and Nothing's are Modern's in their colours */
 static int usb_theme(void)
 {
-    return ui_theme_zune() ? UI_THEME_MODERN : global_settings.ui_theme;
+    return ui_theme_like_modern() ? UI_THEME_MODERN : global_settings.ui_theme;
 }
 
 /* the status bar's band and its hairline, as the skins have them: none in
-   Zune, the ground on itself */
+   Zune and Nothing, the ground on itself */
 static unsigned modern_bar_colour(bool dark)
 {
-    return ui_theme_zune() ? ui_colour(UI_COLOUR_GROUND) : dark ? LCD_RGBPACK(0x10, 0x10, 0x10)
+    return ui_theme_like_modern() ? ui_colour(UI_COLOUR_GROUND) : dark ? LCD_RGBPACK(0x10, 0x10, 0x10)
                                               : LCD_RGBPACK(0xf7, 0xf7, 0xf7);
 }
 
 static unsigned modern_rule_colour(bool dark)
 {
-    return ui_theme_zune() ? ui_colour(UI_COLOUR_GROUND) : dark ? LCD_RGBPACK(0x20, 0x24, 0x29)
+    return ui_theme_like_modern() ? ui_colour(UI_COLOUR_GROUND) : dark ? LCD_RGBPACK(0x20, 0x24, 0x29)
                                               : LCD_RGBPACK(0xe6, 0xe7, 0xef);
 }
 
@@ -614,7 +614,7 @@ static void modern_usb_prepare(void)
 {
     modern_usb_font = font_find(FONT_DIR "/14-Inter-SemiBold.fnt");
     /* Zune's, which its skins load */
-    if (modern_usb_font < 0 || ui_theme_zune())
+    if (modern_usb_font < 0 || ui_theme_like_modern())
         modern_usb_font = font_find(ui_font_file(UI_FONT_GROUP));
     if (modern_usb_font < 0)
         modern_usb_font = FONT_UI;
