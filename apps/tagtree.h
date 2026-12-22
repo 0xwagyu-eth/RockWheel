@@ -245,6 +245,9 @@ const char *tagtree_entry_subline(struct tree_context *c, int row, char *buf,
 const char *tagtree_album_subline(int no, int year, bool artist,
                                   const char *except, char *buf, size_t size);
 int tagtree_entry_album(struct tree_context *c, int row);
+/* the selected row is an album of music in a list of albums: its number, -1
+   for any other row */
+int tagtree_row_album(void);
 /* a person's All Songs row's albums for its collage into albums, at most max:
    how many, -1 for another row */
 int tagtree_all_songs_albums(struct tree_context *c, int row, int *albums, int max);

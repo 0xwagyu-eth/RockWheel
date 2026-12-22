@@ -75,6 +75,7 @@
 #include "lyrics.h"
 #include "list.h"
 #include "ui_theme.h"
+#include "zune_idle.h"
 #include "night_mode.h"
 #include "skin_engine/cover_palette.h"
 #include "skin_engine/rating_lamp.h"
@@ -1025,6 +1026,11 @@ static int view_wait(int wait)
     if (lyrics_thumb_due && !clock_shown
         && wps_text_page(get_wps_state()->display_mode))
         wait = MIN(wait, MAX(1, lyrics_thumb_due - current_tick));
+#ifdef UI_THEME_HAS_ZUNE
+    /* its next frame, while its words move */
+    if (clock_shown && ui_theme_zune())
+        wait = zune_idle_wait(wait);
+#endif
     return wait;
 }
 
@@ -1077,10 +1083,36 @@ static void lyrics_wake(void)
 #define IDLE_CLOCK_AFTER (60 * HZ)
 static int clock_minute, clock_level;  /* as drawn */
 
+/* Zune's idle screen (zune_idle.h) comes and goes as the clock does, with
+   these differences: a minute after the last button, the light on or out, on
+   the adapter too; from Now Playing's normal view or its large cover; and
+   with the light on, any button has Now Playing back */
+#ifdef UI_THEME_HAS_ZUNE
+static long button_last;        /* the last button in Now Playing */
+#define zune_idle() ui_theme_zune()
+
+static bool zune_idle_may(void)
+{
+    const enum wps_display_mode mode = get_wps_state()->display_mode;
+    return (audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
+           == AUDIO_STATUS_PLAY
+           && (mode == WPS_MODE_VOLUME || mode == WPS_MODE_ALBUMART);
+}
+#else
+static long button_last;
+#define zune_idle() false
+static inline bool zune_idle_may(void) { return false; }
+static inline void zune_idle_open(void) {}
+static inline void zune_idle_draw(bool whole) { (void)whole; }
+static inline int zune_idle_wait(int wait) { return wait; }
+#endif
+
 /* playing on battery, the light out by its timer (not set to Off), in a
    skin with the clock: the cheap checks first, the skin's walk last */
 static bool idle_clock_may(void)
 {
+    if (zune_idle())
+        return zune_idle_may();
     if (is_backlight_on(false)
         || (audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
            != AUDIO_STATUS_PLAY)
@@ -1125,6 +1157,14 @@ static bool idle_clock_render(bool whole)
 /* and the screen updated unless a slide holds it */
 static void idle_clock_draw(bool whole)
 {
+    if (zune_idle())
+    {
+        whole |= clock_minute < 0;
+        clock_minute = 0;
+        if (display_shows() && !transition_pending())
+            zune_idle_draw(whole);
+        return;
+    }
     if (display_shows() && idle_clock_render(whole) && !transition_pending())
         screens[SCREEN_MAIN].update();
 }
@@ -1135,7 +1175,8 @@ static void idle_clock_draw(bool whole)
 static void idle_clock_leave(void)
 {
     clock_shown = false;
-    if (display_shows())
+    button_last = current_tick;
+    if (display_shows() && !zune_idle())
     {
         idle_clock_render(true);
         transition_begin_clock(false);
@@ -1152,10 +1193,13 @@ static void idle_clock_leave(void)
    goes */
 static void idle_clock_action(int action)
 {
-    if (!clock_shown || action == ACTION_NONE || action == ACTION_UNKNOWN
+    if (action == ACTION_NONE || action == ACTION_UNKNOWN
         || action == ACTION_REDRAW || IS_SYSEVENT(action))
         return;
-    if (idle_clock_may() && action != ACTION_WPS_SEEKFWD
+    button_last = current_tick;
+    if (!clock_shown)
+        return;
+    if (idle_clock_may() && !(zune_idle() && is_backlight_on(false)) && action != ACTION_WPS_SEEKFWD
         && action != ACTION_WPS_SEEKBACK)
         clock_minute = -1;
     else
@@ -1172,11 +1216,19 @@ static bool idle_clock_follow(void)
         unsigned int count;
         if (!idle_clock_may() || !display_shows() || transition_pending()
             || TIME_BEFORE(current_tick,
-                           backlight_off_since(&count) + IDLE_CLOCK_AFTER))
+                           (zune_idle() ? button_last
+                                        : backlight_off_since(&count))
+                           + IDLE_CLOCK_AFTER))
             return false;
         clock_shown = true;
         /* Now Playing's scrolling lines would go on over it */
         screens[SCREEN_MAIN].scroll_stop();
+        if (zune_idle())
+        {
+            clock_minute = 0;
+            zune_idle_open();
+            return true;
+        }
         transition_begin_clock(true);
         idle_clock_draw(true);
         return true;
@@ -1764,6 +1816,7 @@ long gui_wps_show(void)
             restore = false;
             /* drawn whole again, the clock gone with whatever covered it */
             clock_shown = false;
+            button_last = current_tick;
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
             add_event(LCD_EVENT_ACTIVATION, wps_lcd_activation_hook);
 #endif

@@ -131,6 +131,7 @@ gui/glass.c
 gui/cover_caution.c
 gui/ui_theme.c
 gui/zune_home.c
+gui/zune_idle.c
 gui/bitmap/list.c
 gui/bitmap/list-skinned.c
 gui/option_select.c
@@ -266,6 +267,7 @@ smart_playlists.c
 smart_editor.c
 smart_mix.c
 song_mix.c
+zune_quickplay.c
 library_playlists.c
 ipod_playlists.c
 album_years.c

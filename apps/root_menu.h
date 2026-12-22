@@ -217,8 +217,9 @@ enum {
     GO_TO_AUDIOBOOKS,
     GO_TO_COMPILATIONS, /* its number is kept */
     GO_TO_HISTORY, /* Listening History, a screen of its own as Search */
-    GO_TO_SMART_MIXES, /* in Music, a screen of its own, as Search; last, as
-                          it came last */
+    GO_TO_SMART_MIXES, /* in Music, a screen of its own, as Search */
+    GO_TO_QUICKPLAY, /* Zune's, in its main menu (zune_quickplay.h); last, as
+                        it came last */
 #endif
 };
 #ifndef PLUGIN

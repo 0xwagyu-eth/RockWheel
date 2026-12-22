@@ -58,6 +58,7 @@
 #include "playlist_catalog.h"
 #ifdef HAVE_TAGCACHE
 #include "tagtree.h"
+#include "zune_quickplay.h"
 #include "library_playlists.h"
 #include "smart_mix.h"
 #include "song_mix.h"
@@ -1542,6 +1543,44 @@ static int start_mix_callback(int action, const struct menu_item_ex *this_item,
 }
 MENUITEM_FUNCTION(start_mix_item, 0, ID2P(LANG_START_MIX), start_mix,
                   start_mix_callback, Icon_NOICON);
+#ifdef HAVE_QUICKPLAY
+/* Pin to Quickplay, in Zune alone: an album of a list of albums, or a
+   playlist of Playlists; Unpin for one that is */
+static bool pin_row(int *album)
+{
+    *album = -1;
+    if (!ui_theme_zune())
+        return false;
+    if (selected_file.context == CONTEXT_ID3DB)
+        return (*album = tagtree_row_album()) >= 0;
+    return selected_file.context == CONTEXT_TREE && selected_file.path
+           && (selected_file.attr & FILE_ATTR_MASK) == FILE_ATTR_M3U;
+}
+static int pin_toggle(void)
+{
+    int album;
+    if (pin_row(&album))
+        quickplay_pin_toggle(album, selected_file.path);
+    return 0;
+}
+static int pin_callback(int action, const struct menu_item_ex *this_item,
+                        struct gui_synclist *this_list);
+MENUITEM_FUNCTION(pin_item, 0, ID2P(LANG_QUICKPLAY_PIN), pin_toggle,
+                  pin_callback, Icon_NOICON);
+MENUITEM_FUNCTION(unpin_item, 0, ID2P(LANG_QUICKPLAY_UNPIN), pin_toggle,
+                  pin_callback, Icon_NOICON);
+static int pin_callback(int action, const struct menu_item_ex *this_item,
+                        struct gui_synclist *this_list)
+{
+    (void)this_list;
+    int album;
+    if (action == ACTION_REQUEST_MENUITEM
+        && !(pin_row(&album) && quickplay_pinned(album, selected_file.path)
+                                == (this_item == &unpin_item)))
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+#endif
 /* the song playing's, its path kept: the mix may stop it */
 static bool wps_start_mix_song(void)
 {
@@ -2352,6 +2391,9 @@ MAKE_ONPLAYMENU( tree_onplay_menu, tree_menu_title,
            &add_to_playlist_item,
            &episode_played_item, &episode_unplayed_item, &book_finish_item,
            &start_mix_item,
+#ifdef HAVE_QUICKPLAY
+           &pin_item, &unpin_item,
+#endif
            &song_go_to_artist_item, &song_go_to_album_item,
            &remove_song_item,
            &smart_edit_item,

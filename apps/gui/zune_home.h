@@ -16,6 +16,7 @@
 #define ZUNE_HOME_H
 
 #include <stdbool.h>
+#include "lcd.h"
 #include "list.h"
 #include "ui_theme.h"
 
@@ -28,6 +29,9 @@ bool zune_home_list(const struct gui_synclist *list);
 void zune_home_draw(struct gui_synclist *list);
 /* the cover or the song isn't the one drawn last: draw the menu again */
 bool zune_home_changed(void);
+/* the cover of the song playing, as the menu has it, its size in *width and
+   *height; NULL for none */
+const fb_data *zune_home_cover(int *width, int *height);
 /* the covers on the disk are others now: looked for anew */
 void zune_home_forget(void);
 #endif
