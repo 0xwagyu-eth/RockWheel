@@ -88,7 +88,11 @@ void pcf50605_init(void)
     /* I/O and GPO voltage supply. ECO not allowed regarding data sheet. Defaults:
      * iPod Video = 0xf8 = 3.3V ON
      * iPod nano  = 0xf5 = 3.0V ON */
+#if defined (IPOD_VIDEO)
+    pcf50605_write(PCF5060X_IOREGC,  0xf8); /* 3.3V ON, Apple's default */
+#else
     pcf50605_write(PCF5060X_IOREGC,  0xf5); /* 3.0V ON */
+#endif
     
     /* Core voltage supply. ECO not stable, assumed due to less precision of 
      * voltage in ECO mode. DCDC2 is not relevant as this may be used for 
