@@ -119,15 +119,17 @@ int list_hint_band(struct gui_synclist *list, enum screen_type screen)
     return LIST_HINT_BAND;
 }
 
-/* The band of hints comes and goes only once the wheel has rested this long
-   after its last step, the whole list drawn again: shown and taken off at
-   each step, it would come and go as the wheel passes rows with and without
-   one. While it shows, each step has the new row's hint in it at once, and a
-   row without one leaves it there without text until the wheel rests; while
-   it doesn't, it stays off until the wheel rests on a row with a hint. Here,
-   not in struct gui_synclist, which plugins see: the list whose band waits,
-   when it's due, and the list whose band shows */
-#define HINT_DELAY (HZ * 15 / 100) /* 150 ms */
+/* The band of hints comes and goes only once the wheel has rested after its
+   last step, the whole list drawn again: shown and taken off at each step, it
+   would come and go as the wheel passes rows with and without one. It comes
+   after longer than the thumb rests between two strokes, and goes sooner, as
+   by then it is empty. While it shows, each step has the new row's hint in it
+   at once, and a row without one leaves it there without text until the wheel
+   rests; while it doesn't, it stays off until the wheel rests on a row with a
+   hint. Here, not in struct gui_synclist, which plugins see: the list whose
+   band waits, when it's due, and the list whose band shows */
+#define HINT_COME_DELAY HZ
+#define HINT_GO_DELAY (HZ * 15 / 100) /* 150 ms */
 static const struct gui_synclist *hint_waiting;
 static long hint_due;
 static const struct gui_synclist *hint_shown;
@@ -1213,7 +1215,8 @@ static void hint_wait(const struct gui_synclist *lists, int was)
     if (!lists->callback_get_hint || lists->selected_item == was)
         return;
     hint_waiting = lists;
-    hint_due = current_tick + HINT_DELAY;
+    hint_due = current_tick + (hint_shown == lists ? HINT_GO_DELAY
+                                                   : HINT_COME_DELAY);
 }
 
 void gui_synclist_skin_redraw_off(void)
