@@ -29385,3 +29385,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_SNOW_LEOPARD
+  desc: a value of Theme under Settings > Appearance: the name of a look, Mac OS X 10.6's, a proper name kept as it is
+  user: core
+  <source>
+    *: "Snow Leopard"
+  </source>
+  <dest>
+    *: "Snow Leopard"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

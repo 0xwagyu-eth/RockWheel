@@ -1199,6 +1199,17 @@ static void style_line(struct screen *display,
             display->fillrect(x, y, width - x, bar_height);
             break;
         case STYLE_DEFAULT: default:
+#ifdef HAVE_LCD_COLOR
+            if (line->stripe)
+            {
+                const unsigned fg = display->get_foreground();
+                display->set_drawmode(DRMODE_FG);
+                display->set_foreground(ui_colour(UI_COLOUR_ROW_STRIPE));
+                display->fillrect(x, y, width - x, bar_height);
+                display->set_foreground(fg);
+                break;
+            }
+#endif
             display->set_drawmode(DRMODE_BG | DRMODE_INVERSEVID);
             display->fillrect(x, y, width - x, bar_height);
             break;
@@ -1410,8 +1421,10 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
 
 static const struct glyph *glyph(int which)
 {
-    /* Zune's are Modern's */
-    const int theme = ui_theme_zune() ? UI_THEME_MODERN : global_settings.ui_theme;
+    /* Zune's are Modern's, Snow Leopard's Classic's */
+    const int theme = ui_theme_zune() ? UI_THEME_MODERN
+                      : ui_theme_snow_leopard() ? UI_THEME_CLASSIC
+                      : global_settings.ui_theme;
     return &glyphs[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC][which];
 }
 
