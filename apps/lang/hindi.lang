@@ -5847,6 +5847,20 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_SPEED
+  desc: timestretch speed; and in Now Playing's menu while a podcast or an audiobook plays, the row of its speed, with its value, as Normal or 1.5×, beside it: short
+  user: core
+  <source>
+    *: "Speed"
+  </source>
+  <dest>
+    *: "गति"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
   id: LANG_RESUME_REWIND
   desc: in playback settings menu
   user: core

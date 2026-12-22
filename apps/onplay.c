@@ -1567,38 +1567,45 @@ MENUITEM_FUNCTION(wps_start_mix_item, 0, ID2P(LANG_START_MIX), wps_start_mix,
 #endif
 
 #ifdef HAVE_PITCHCONTROL
-/* Pitch, of music: back to Now Playing with its view open there (wps.c), as
-   Brightness opens its strip. */
-static int wps_open_pitch(void)
+/* Pitch, of music, or a podcast's or an audiobook's Speed: back to Now
+   Playing with its view open there (wps.c), as Brightness opens its strip. */
+static int wps_open_speed(void)
 {
-    wps_pitch_view_ask();
+    wps_speed_view_ask();
     return GO_TO_WPS;
 }
 
-static char *pitch_item_name(int selected_item, void *data,
+static char *speed_item_name(int selected_item, void *data,
                              char *buffer, size_t buffer_len)
 {
     (void)selected_item; (void)data;
+    const int kind = audio_track_kind(audio_current_track());
+    const int *speed = speech_speed_setting(kind);
+    if (speed)
+    {
+        snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SPEED),
+                 speech_speed_name(speech_speed_percent(kind, *speed), false));
+        return buffer;
+    }
     char value[8];
     snprintf(buffer, buffer_len, "%s\t%s", str(LANG_MUSIC_PITCH),
              music_pitch_name(music_pitch_percent(), value, sizeof(value)));
     return buffer;
 }
 
-/* While music plays, in a skin with a place for the view: a podcast's or an
-   audiobook's speed is the track's view Select goes to. */
-static int pitch_item_callback(int action, const struct menu_item_ex *this_item,
+/* In a skin with a place for the view. */
+static int speed_item_callback(int action, const struct menu_item_ex *this_item,
                                struct gui_synclist *this_list)
 {
     (void)this_item; (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM && !wps_pitch_view_available())
+    if (action == ACTION_REQUEST_MENUITEM && !wps_speed_view_available())
         return ACTION_EXIT_MENUITEM;
     return action;
 }
 
-MENUITEM_FUNCTION_DYNTEXT(wps_pitch_item, MENU_FUNC_CHECK_RETVAL,
-                          wps_open_pitch, pitch_item_name,
-                          NULL, NULL, pitch_item_callback, Icon_NOICON);
+MENUITEM_FUNCTION_DYNTEXT(wps_speed_item, MENU_FUNC_CHECK_RETVAL,
+                          wps_open_speed, speed_item_name,
+                          NULL, NULL, speed_item_callback, Icon_NOICON);
 #endif
 
 MENUITEM_GROUP(wps_group_playback, ID2P(LANG_PLAYBACK));
@@ -1659,10 +1666,10 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_NOW_PLAYING),
            &add_to_playlist_item,
 #endif
 #ifdef HAVE_PITCHCONTROL
-           /* music's, not one of the rows Settings > Now Playing Menu shows
-              or not. Shuffle, Repeat and Brightness are on the Control
+           /* Pitch or Speed, not one of the rows Settings > Now Playing Menu
+              shows or not. Shuffle, Repeat and Brightness are on the Control
               Center's page 1, the other settings on its page 2 */
-           &wps_pitch_item,
+           &wps_speed_item,
 #endif
 #ifndef HAVE_HOTKEY
            &context_item_0,
@@ -1779,8 +1786,8 @@ bool onplay_wps_menu_empty(void)
     if (chapters_count(audio_current_track()))
         return false;
 #ifdef HAVE_PITCHCONTROL
-    /* nor Pitch: there while music plays */
-    if (wps_pitch_view_available())
+    /* nor Pitch and Speed: there in a skin with their view */
+    if (wps_speed_view_available())
         return false;
 #endif
     for (unsigned i = 0; i < ARRAYLEN(wps_rows); i++)

@@ -598,12 +598,13 @@ static int speed_choice_kind;
    Pitch in Now Playing in the Select cycle: the value the wheel moved it to,
    -1 until it does, the view showing the setting then.
    Heard once the wheel has been still for PITCH_HEARD_DELAY, as each change
-   has the track decoded again from where it is; saved as the view is left.
-   pitch_view_asked: the menu's row chosen, the view to open as the menu
-   returns to Now Playing (pitch_view_open()); cleared as the menu opens and as
-   Now Playing does, so that a return the row didn't lead to doesn't open it */
+   has the track decoded again from where it is; saved as the view is left */
 static int pitch_choice = -1;
-static bool pitch_unheard, pitch_unsaved, pitch_view_asked;
+static bool pitch_unheard, pitch_unsaved;
+/* The menu's Pitch or Speed chosen, the view to open as the menu returns to
+   Now Playing (speed_view_open()); cleared as the menu opens and as Now
+   Playing does, so that a return the row didn't lead to doesn't open it */
+static bool speed_view_asked;
 static long pitch_last_turn;
 #define PITCH_HEARD_DELAY (HZ/3)
 #endif
@@ -750,6 +751,8 @@ static int track_kind(const struct mp3entry *id3)
 static void set_display_mode(enum wps_display_mode mode);
 
 #ifdef HAVE_PITCHCONTROL
+static void follow_track_change(void);
+
 /* the first of the skin's viewports of its speed view, labelled "speed":
    whether it has one */
 static struct viewport *speed_viewport(void)
@@ -839,23 +842,26 @@ static void speed_apply(void)
     settings_save();
 }
 
-void wps_pitch_view_ask(void)
+void wps_speed_view_ask(void)
 {
-    pitch_view_asked = true;
+    speed_view_asked = true;
 }
 
-bool wps_pitch_view_available(void)
+bool wps_speed_view_available(void)
 {
-    return !track_kind(get_wps_state()->id3) && speed_viewport();
+    return speed_viewport() && (!track_kind(get_wps_state()->id3)
+                                || dsp_timestretch_available());
 }
 
-/* Pitch's view, asked for by Now Playing's menu as it closed */
-static void pitch_view_open(void)
+/* The speed view, asked for by Now Playing's menu as it closed */
+static void speed_view_open(void)
 {
-    if (!pitch_view_asked)
+    if (!speed_view_asked)
         return;
-    pitch_view_asked = false;
-    if (!wps_pitch_view_available())
+    speed_view_asked = false;
+    /* a change while the menu was open, which would close the view after */
+    follow_track_change();
+    if (!wps_speed_view_available())
         return;
     set_display_mode(WPS_MODE_SPEED);
 }
@@ -1738,7 +1744,7 @@ long gui_wps_show(void)
     lyrics_thumb_due = 0;
     clock_shown = false;
 #ifdef HAVE_PITCHCONTROL
-    pitch_view_asked = false;
+    speed_view_asked = false;
 #endif
     while ( 1 )
     {
@@ -1903,7 +1909,7 @@ long gui_wps_show(void)
                 if (!hotkey)
                     transition_begin(TRANSITION_FORWARD);
 #ifdef HAVE_PITCHCONTROL
-                pitch_view_asked = false;
+                speed_view_asked = false;
 #endif
                 gwps_leave_wps_as(true, !(hotkey
                     && HK_CTX_GET(0, global_settings.context_wps) == HOTKEY_COVER_FLOW));
@@ -1934,7 +1940,7 @@ long gui_wps_show(void)
 
                 night_mode_theme_changed(); /* set up again anyway */
 #ifdef HAVE_PITCHCONTROL
-                pitch_view_open();
+                speed_view_open();
 #endif
                 restore = true;
             }

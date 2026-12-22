@@ -2007,8 +2007,9 @@ static int speech_kind(const struct mp3entry *id3)
 {
     int kind = 0;
 #ifdef HAVE_TAGCACHE
-    if (id3->tagcache_idx > 0)
-        kind = tagcache_track_kind(id3->tagcache_idx - 1);
+    /* by its path as the codec starts: the buffer event that gives it its
+       entry comes later */
+    kind = tagcache_id3_kind(id3);
 #endif
     if (!kind)
     {
