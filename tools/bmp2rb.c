@@ -649,11 +649,11 @@ void generate_raw_file(const union RAWDATA *t_bitmap,
 /****************************************************************************
  * generate_packed_header()
  *
- * Outputs a 16-bit bitmap as a palette and PackBits groups over the palette
- * indices, row after row with no break between rows, as static arrays for
- * one C file to include. A group's first byte n below 128 is followed by
- * n+1 indices as they are; from 128 on, by one index that stands for n-125
- * pixels (3 to 130). The picture's colours must fit in 256
+ * Outputs a 16-bit bitmap as a palette and runs of pixels, row after row
+ * with no break between rows, as static arrays for one C file to include.
+ * Each run is a byte: its colour's index in the low 3 bits and its length
+ * less one in the high 5 (1 to 32 pixels). For line art in 8 colours at most,
+ * which has few pixels alike in a row
  ****************************************************************************/
 
 int generate_packed_header(const char *id, const char *source,
@@ -662,7 +662,7 @@ int generate_packed_header(const char *id, const char *source,
 {
     FILE *f = stdout;
     const int count = t_width * t_height;
-    unsigned short palette[256];
+    unsigned short palette[8];
     int colours = 0;
     unsigned char *index;
     int i, j, bytes = 0;
@@ -680,9 +680,9 @@ int generate_packed_header(const char *id, const char *source,
         for (j = 0; j < colours && palette[j] != pixel; j++);
         if (j == colours)
         {
-            if (colours == 256)
+            if (colours == 8)
             {
-                debugf("error - more than 256 colours for a packed bitmap\n");
+                debugf("error - more than 8 colours for a packed bitmap\n");
                 free(index);
                 return 1;
             }
@@ -692,8 +692,8 @@ int generate_packed_header(const char *id, const char *source,
     }
 
     const char *name = strrchr(source, '/');
-    fprintf(f, "/* %s, made by bmp2rb -p: a palette and PackBits groups"
-               " over its indices */\n", name ? name + 1 : source);
+    fprintf(f, "/* %s, made by bmp2rb -p: a palette and runs of its"
+               " colours */\n", name ? name + 1 : source);
     fprintf(f, "#define BMPWIDTH_%s %d\n"
                "#define BMPHEIGHT_%s %d\n", id, t_width, id, t_height);
 
@@ -708,30 +708,11 @@ int generate_packed_header(const char *id, const char *source,
     while (i < count)
     {
         int run = 1;
-        while (i + run < count && run < 130 && index[i + run] == index[i])
+        while (i + run < count && run < 32 && index[i + run] == index[i])
             run++;
-        if (run >= 3)
-        {
-            fprintf(f, "0x%02x, 0x%02x,%c", run + 125, index[i],
-                    (bytes += 2) % 12 ? ' ' : '\n');
-            i += run;
-        }
-        else
-        {
-            /* as they are, up to the next three of one index */
-            const int start = i;
-            int len = 0;
-            while (i < count && len < 128 &&
-                   !(i + 2 < count && index[i] == index[i + 1] &&
-                     index[i] == index[i + 2]))
-            {
-                i++;
-                len++;
-            }
-            fprintf(f, "0x%02x,%c", len - 1, ++bytes % 12 ? ' ' : '\n');
-            for (j = start; j < start + len; j++)
-                fprintf(f, "0x%02x,%c", index[j], ++bytes % 12 ? ' ' : '\n');
-        }
+        fprintf(f, "0x%02x,%c", (run - 1) << 3 | index[i],
+                ++bytes % 12 ? ' ' : '\n');
+        i += run;
     }
     fprintf(f, "\n};\n");
 
@@ -771,7 +752,7 @@ void print_usage(void)
            "\t-a       Show ascii picture of bitmap\n"
            "\t-b       Create bitmap struct along with pixel array\n"
            "\t-r       Generate RAW file (little-endian)\n"
-           "\t-p       Generate a palette and PackBits groups (16-bit formats\n"
+           "\t-p       Generate a palette of up to 8 and runs (16-bit formats\n"
            "\t         4 and 5) as static arrays for one C file to include\n"
            "\t-f <n>   Generate destination format n, default = 0\n"
            "\t         0  Archos recorder, Ondio, Iriver H1x0 mono\n"

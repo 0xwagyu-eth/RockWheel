@@ -57,9 +57,9 @@ endif
 	$(call PRINTS,Build bootloader file)$(MKFIRMWARE) $< $@
 
 ifeq ($(MODELNAME),ipod6g)
-# The quiet start's picture (ipod-s5l87xx.c), packed: the firmware's boot
-# logo as a palette and PackBits groups, about a quarter of its size
-$(BMPINCDIR)/bootlogo_packed.h: $(ROOTDIR)/apps/bitmaps/native/bootlogo.64x80x16.bmp $(TOOLSDIR)/bmp2rb
+# The quiet start's picture (ipod-s5l87xx.c), packed: the outline of the
+# firmware's boot logos as a palette and runs, about a sixth of its size
+$(BMPINCDIR)/bootlogo_packed.h: $(ROOTDIR)/apps/bitmaps/native/bootlogo_outline.74x104x16.bmp $(TOOLSDIR)/bmp2rb
 	$(SILENT)mkdir -p $(dir $@)
 	$(call PRINTS,BMP2RB -p $(<F))$(BMP2RB_NATIVE) -p -i bootlogo_packed $< > $@.tmp && mv $@.tmp $@
 endif

@@ -70,15 +70,16 @@
 #endif
 
 #if defined(IPOD_6G) && !defined(S5L87XX_DEVELOPMENT_BOOTLOADER)
-/* RockWheel's quiet start: the picture that Rockbox's own start then draws
-   in the same place (show_logo_boot()), so the change to it doesn't show.
+/* RockWheel's quiet start: the outline of the pineapples that Rockbox's own
+   start then draws in the same place (show_logo_boot()), silver or red by its
+   Boot Logo setting, which can't be read here before the disk is up.
    The text goes on unseen, and a problem shows it (verbose) */
 #define QUIET_BOOT
 /* without the picture the screen would stay black until Rockbox's own */
 #ifndef STOCK_BOOT_LOGO
 #error "the quiet start draws the boot logo: STOCK_BOOT_LOGO is not defined"
 #endif
-/* the same picture packed by bmp2rb -p (bootloader.make), as the bootloader
+/* the outline packed by bmp2rb -p (bootloader.make), as the bootloader
    has to stay small (config/ipod6g.h) */
 #include "bitmaps/bootlogo_packed.h"
 #endif
@@ -105,42 +106,29 @@ extern uint32_t start_loc;
 extern int line;
 
 #ifdef QUIET_BOOT
-/* The boot logo where Rockbox's start draws it, pixel for pixel as lcd_bmp()
-   draws a native picture: the transparent colour leaves the frame as it is,
-   and the replace colour takes the foreground. bmp2rb -p's groups, row after row:
-   n < 128 is n+1 indices as they are, n >= 128 one index n-125 times */
+/* The outline in the middle of the screen, where Rockbox's start draws the
+   logo. bmp2rb -p's runs, row after row: the colour in a byte's low 3 bits,
+   the pixels less one in its high 5 */
 static void draw_boot_logo(void)
 {
     const int x0 = (LCD_WIDTH - BMPWIDTH_bootlogo_packed) / 2;
+    const int y0 = (LCD_HEIGHT - BMPHEIGHT_bootlogo_packed) / 2;
     const unsigned char *src = bootlogo_packed;
-    int left = BMPWIDTH_bootlogo_packed * BMPHEIGHT_bootlogo_packed;
     int row = 0, col = 0;
-    fb_data *dst = FBADDR(x0, STOCK_BOOT_LOGO_Y);
 
-    while (left > 0)
+    while (row < BMPHEIGHT_bootlogo_packed)
     {
-        const bool repeat = *src >= 128;
-        int n = repeat ? *src++ - 125 : *src++ + 1;
-        if (n > left)
-            n = left;
-        left -= n;
-        while (n--)
+        const fb_data pixel = bootlogo_packed_palette[*src & 7];
+        int n = (*src++ >> 3) + 1;
+        while (n-- && row < BMPHEIGHT_bootlogo_packed)
         {
-            const unsigned int pixel = bootlogo_packed_palette[*src];
-            if (pixel != TRANSPARENT_COLOR)
-                *dst = pixel == REPLACEWITHFG_COLOR ? lcd_get_foreground()
-                                                    : pixel;
-            dst++;
-            if (!repeat)
-                src++;
+            *FBADDR(x0 + col, y0 + row) = pixel;
             if (++col == BMPWIDTH_bootlogo_packed)
             {
                 col = 0;
-                dst = FBADDR(x0, STOCK_BOOT_LOGO_Y + ++row);
+                row++;
             }
         }
-        if (repeat)
-            src++;
     }
 }
 #endif /* QUIET_BOOT */

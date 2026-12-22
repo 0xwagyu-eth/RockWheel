@@ -2,7 +2,7 @@
 > **This is a personal fork of [RockWheel](https://github.com/ssarkisy/RockWheel) by Sergei Sarkisian.** It is RockWheel 3.0.0 with three additions:
 >
 > - **A Zune theme**, light and dark, with six accent colors. Choose it in Settings › Appearance › Theme, and white or black with Dark Theme. It's for the iPod Video and iPod classic. [How it's made](themes/Zune/README.md)
-> - **Your choice of boot logo**: a silver pineapple, a red one, or RockWheel's ring. Choose it in Settings › Appearance › Boot Logo. It's for the iPod Video and iPod classic.
+> - **Your choice of boot logo**: a silver pineapple, a red one, or RockWheel's ring. Choose it in Settings › Appearance › Boot Logo. It's for the iPod Video and iPod classic. On the classic, this repository's bootloader starts with the pineapple's outline, which your logo then fills in.
 > - **Finder no longer stays at "Loading…"** with a 7th-generation iPod classic on Apple's firmware 2.0.4 ([#64](https://github.com/ssarkisy/RockWheel/pull/64)).
 >
 > <img src="docs/screenshots/zune.png" width="640" alt="The Zune theme's main menu on white and on black, and its six colors">
