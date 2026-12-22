@@ -1482,6 +1482,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 
     /* the rows at the end drawn as one, below */
     const int foot = list->nb_items - list->foot_rows;
+#ifdef HAVE_LCD_COLOR
+    /* every other row on the theme's stripe, by the row's number, so that a
+       stripe moves with its row; not beside the pane */
+    const bool stripes = screen == SCREEN_MAIN && ui_metric(UI_METRIC_ROW_STRIPE)
+                         && parent->width == LCD_WIDTH;
+#endif
     for (int row = MAX(start, list->block_rows); row < end && row < foot; row++)
     {
         i = row == start && pinned >= 0 ? pinned : row;
@@ -1691,6 +1697,9 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         }
 #endif
         linedes.style = style;
+#ifdef HAVE_LCD_COLOR
+        linedes.stripe = stripes && !is_selected && (i & 1);
+#endif
         /* of two lines, only the selected row's name: it's drawn in its part
            alone (line.c); none under Quick Scroll's letter */
         linedes.scroll = !initial && (is_selected || (list->scroll_all && !two_lines));
@@ -1876,6 +1885,27 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         linedes.text_dy = row_text_dy;
     }
     linedes.badge = false;
+#ifdef HAVE_LCD_COLOR
+    /* and on past the last row to the list's foot */
+    if (stripes && !list->foot_rows)
+    {
+        display->set_drawmode(DRMODE_FG);
+        display->set_foreground(ui_colour(UI_COLOUR_ROW_STRIPE));
+        for (int row = MIN(end, list->nb_items); ; row++)
+        {
+            const int n = row - start;
+            const int y = n * row_h + MIN(n, spread) + draw_offset;
+            if (y >= list_text_vp->height)
+                break;
+            if (row & 1)
+                display->fillrect(0, y, list_text_vp->width,
+                                  MIN(row_h + (n < spread), list_text_vp->height - y));
+        }
+        display->set_foreground(global_settings.fg_color);
+        display->set_drawmode(DRMODE_SOLID);
+    }
+    linedes.stripe = false;
+#endif
     /* the foot, as much of it as shows: what's below the viewport cut off */
     if (list->foot_rows && foot < end && screen == SCREEN_MAIN)
         list->callback_draw_foot(display, (foot - start) * row_h + draw_offset,

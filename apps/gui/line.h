@@ -138,6 +138,9 @@ struct line_desc {
        with it and moves left only as far as it needs (write_line()). Left
        to right only */
     bool speaker;
+    /* A row not selected on the theme's stripe (UI_COLOUR_ROW_STRIPE), not
+       the list's ground (UI_METRIC_ROW_STRIPE) */
+    bool stripe;
 };
 
 /* default initializer, can be used for static initialitation also.

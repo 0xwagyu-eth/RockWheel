@@ -142,6 +142,11 @@ pixel taller than the capitals, the others at the font's em.
   other colours, so it is under Modern's licence. For the 320x240 screen alone.
   `make_zune_theme.py` writes its skins and pictures, light and dark (see
   `Zune/README.md`).
+- **Snow Leopard**: a look after Mac OS X 10.6 and its iTunes, added in this copy
+  of RockWheel, not by its author. Its lists' skin and icons are Classic's and
+  its small signs Modern's, so it is under their licence. For the 320x240 screen
+  alone. `make_snow_leopard_theme.py` writes it, light and dark (see
+  `Snow-Leopard/README.md`).
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo
