@@ -73,6 +73,9 @@ struct mock_platform {
     uint32_t samprs[8];
 
     const char* record_override; /* returned for every DB record if set */
+
+    int attrs_acks; /* iap_platform_on_audio_attrs_ack()'s calls, the last's */
+    int attrs_ack_status;
 };
 
 static const char* mock_playlists[]  = {"Favoritas", "Rock", "Viaje"};
@@ -504,6 +507,12 @@ IAPBool iap_platform_on_acc_samprs_received(struct IAPContext* iap_ctx,
         }
     }
     return mp->sampr_calls > 0 ? iap_true : iap_false;
+}
+
+void iap_platform_on_audio_attrs_ack(struct IAPContext* iap_ctx, int status) {
+    struct mock_platform* mp = iap_ctx->platform;
+    mp->attrs_acks++;
+    mp->attrs_ack_status = status;
 }
 
 void iap_platform_dump_hex(const void* ptr, size_t size) {
@@ -1798,9 +1807,9 @@ static void test_artwork_transfer_ends(void) {
 }
 
 static void send_attrs_ack(struct IAPContext* ctx, struct mock_platform* mp,
-                           uint16_t trans_id) {
+                           uint16_t trans_id, uint8_t status) {
     struct IAPAccAckPayload ack = {
-        .status = IAPAckStatus_Success,
+        .status = status,
         .id     = IAPDigitalAudioCommandID_TrackNewAudioAttributes,
     };
     send_pkt(ctx, mp, IAPLingoID_DigitalAudio,
@@ -1831,10 +1840,22 @@ static void test_audio_attributes_ack(void) {
     complete_pending_tx(&ctx);
 
     /* an ack of other attributes leaves it waiting */
-    send_attrs_ack(&ctx, &mp, (uint16_t)(sent + 7));
+    send_attrs_ack(&ctx, &mp, (uint16_t)(sent + 7), IAPAckStatus_Success);
     CHECK(ctx.waiting_for_audio_attrs_ack);
-    send_attrs_ack(&ctx, &mp, sent);
+    CHECK_EQ(mp.attrs_acks, 0);
+    send_attrs_ack(&ctx, &mp, sent, IAPAckStatus_Success);
     CHECK(!ctx.waiting_for_audio_attrs_ack);
+    CHECK_EQ(mp.attrs_acks, 1);
+    CHECK_EQ(mp.attrs_ack_status, IAPAckStatus_Success);
+
+    /* one that refuses them ends the wait too */
+    mp.tx_count = 0;
+    CHECK(iap_select_sampr(&ctx, 48000));
+    complete_pending_tx(&ctx);
+    send_attrs_ack(&ctx, &mp, mp.tx_packets[0].trans_id, IAPAckStatus_EBadParameter);
+    CHECK(!ctx.waiting_for_audio_attrs_ack);
+    CHECK_EQ(mp.attrs_acks, 2);
+    CHECK_EQ(mp.attrs_ack_status, IAPAckStatus_EBadParameter);
 
     /* one never acked is written off after ten ticks, and the
      * notifications go out again */
@@ -1850,6 +1871,8 @@ static void test_audio_attributes_ack(void) {
     mp.tx_count = 0;
     CHECK(iap_periodic_tick(&ctx));
     CHECK(!ctx.waiting_for_audio_attrs_ack);
+    CHECK_EQ(mp.attrs_acks, 3);
+    CHECK_EQ(mp.attrs_ack_status, -1);
     CHECK_EQ(mp.tx_count, 1);
     CHECK_EQ(mp.tx_packets[0].command,
              IAPDisplayRemoteCommandID_RemoteEventNotification);

@@ -3394,6 +3394,9 @@ static void audio_finalise_track_change(void)
     bool have_info = track_list_current(0, &info);
     int track_id3_hid = have_info ? info.id3_hid : ERR_HANDLE_NOT_FOUND;
     int chapters_hid = have_info ? info.chapters_hid : ERR_HANDLE_NOT_FOUND;
+#ifdef HAVE_PLAY_FREQ
+    const bool loaded = have_info && info.audio_hid >= 0;
+#endif
 
     /* Update the current cuesheet if any and enabled */
     if (have_info)
@@ -3433,8 +3436,12 @@ static void audio_finalise_track_change(void)
     audio_playlist_track_change();
 
 #ifdef HAVE_PLAY_FREQ
-    if (filling == STATE_STOPPED)
-        audio_auto_change_frequency(id3_get(PLAYING_ID3), true);
+    /* a track left unloaded for its rate (audio_finish_load_track()) is
+       loaded even if the output has come to that rate meanwhile */
+    if (filling == STATE_STOPPED
+        && !audio_auto_change_frequency(id3_get(PLAYING_ID3), true)
+        && !loaded)
+        audio_queue_post(Q_AUDIO_REMAKE_AUDIO_BUFFER, 0);
 #endif
 }
 
@@ -3756,6 +3763,7 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         logf("%s(%lu, %lu): skipping", __func__, resume.elapsed,
              resume.offset);
 
+        const bool seeking = codec_seeking;
         halt_decoding_track(true);
 
         track_event_flags = TEF_NONE;
@@ -3772,9 +3780,9 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         if (flags & AUDIO_START_RESTART)
         {
             /* Clear out some stuff to resume the current track where it
-               left off */
+               left off; in a seek, whose offset isn't known yet, by the time */
             resume.elapsed = id3_get(PLAYING_ID3)->elapsed;
-            resume.offset = id3_get(PLAYING_ID3)->offset;
+            resume.offset = seeking ? 0 : id3_get(PLAYING_ID3)->offset;
             skip_resume_adjustments = id3_get(PLAYING_ID3)->skip_resume_adjustments;
 
             track_list_clear(TRACK_LIST_CLEAR_ALL);
@@ -4756,6 +4764,16 @@ void audio_playback_handler(struct queue_event *ev)
                 return; /* just need to change buffer state */
             break;
 
+        case Q_AUDIO_OUTPUT_RATE:
+            LOGFQUEUE("playback < Q_AUDIO_OUTPUT_RATE");
+#ifdef PLAYBACK_VOICE
+            voice_stop();
+#endif
+            audio_start_playback(NULL, AUDIO_START_RESTART | AUDIO_START_NEWBUF);
+            if (play_status == PLAY_STOPPED)
+                return; /* the next start decodes at the new rate */
+            break;
+
 #ifdef HAVE_DISK_STORAGE
         case Q_AUDIO_UPDATE_WATERMARK:
             /* buffering watermark needs updating */
@@ -5652,9 +5670,36 @@ void audio_set_crossfade(int enable)
 #endif /* HAVE_CROSSFADE */
 
 #ifdef HAVE_PLAY_FREQ
-static unsigned long audio_guess_frequency(struct mp3entry *id3)
+static bool sink_has_rate(enum pcm_sink_ids sink, unsigned long rate)
 {
-    const struct pcm_sink_caps* caps = pcm_sink_caps(pcm_current_sink());
+    const struct pcm_sink_caps* caps = pcm_sink_caps(sink);
+    for (size_t i = 0; i < caps->num_samprs; i += 1)
+    {
+        if (caps->samprs[i] == rate)
+            return true;
+    }
+    return false;
+}
+
+/* True for a car's sink that takes 44.1 kHz: the music keeps to it, whatever
+   Frequency is set to (audio_sink_rate()) */
+static bool sink_keeps_44(enum pcm_sink_ids sink)
+{
+#ifdef USB_ENABLE_IAP
+    return sink == PCM_SINK_IAP && sink_has_rate(sink, SAMPR_44);
+#else
+    (void)sink;
+    return false;
+#endif
+}
+
+static unsigned long audio_guess_frequency(const struct mp3entry *id3,
+                                           enum pcm_sink_ids sink)
+{
+    if (sink_keeps_44(sink))
+        return SAMPR_44;
+
+    const struct pcm_sink_caps* caps = pcm_sink_caps(sink);
     bool have_44 = false;
     bool have_48 = false;
     for (size_t i = 0; i < caps->num_samprs; i += 1)
@@ -5678,7 +5723,8 @@ static bool audio_auto_change_frequency(struct mp3entry *id3, bool play)
 {
     if (!valid_mp3entry(id3))
         return false;
-    unsigned long guessed_frequency = global_settings.play_frequency == 0 ? audio_guess_frequency(id3) : 0;
+    const enum pcm_sink_ids sink = pcm_current_sink();
+    unsigned long guessed_frequency = global_settings.play_frequency == 0 || sink_keeps_44(sink) ? audio_guess_frequency(id3, sink) : 0;
     if (guessed_frequency && mixer_get_frequency() != guessed_frequency)
     {
         if (!play)
@@ -5698,6 +5744,9 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
 {
     unsigned int sampr = 0;
 
+    if (sink_keeps_44(pcm_current_sink()))
+        sample_rate_hz = SAMPR_44; /* the one set waits for the car to go */
+
     const struct pcm_sink_caps* caps = pcm_sink_caps(pcm_current_sink());
     for (size_t i = 0; i < caps->num_samprs; i += 1)
     {
@@ -5712,7 +5761,7 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
     {
         if (audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
         {
-            sampr = audio_guess_frequency(audio_current_track());
+            sampr = audio_guess_frequency(audio_current_track(), pcm_current_sink());
         }
         else
         {
@@ -5729,6 +5778,44 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
     }
 }
 #endif /* HAVE_PLAY_FREQ */
+
+unsigned int audio_sink_rate(enum pcm_sink_ids sink, bool *remake)
+{
+    const unsigned int now = mixer_get_frequency();
+    const bool stopped = play_status == PLAY_STOPPED;
+    *remake = !stopped;
+#ifdef HAVE_PLAY_FREQ
+    if (stopped
+        && mixer_channel_status(PCM_MIXER_CHAN_PLAYBACK) != CHANNEL_STOPPED)
+        return now;
+#ifdef HAVE_RECORDING
+    if (pcm_is_recording())
+        return now;
+#endif
+    if (sink_keeps_44(sink))
+        return SAMPR_44;
+    const unsigned int set = global_settings.play_frequency;
+    if (set && sink_has_rate(sink, set))
+        return set;
+    /* read without its lock: a wrong one is put right as the track loads
+       again (audio_finish_load_track()) */
+    const struct mp3entry *id3 = id3_get(PLAYING_ID3);
+    if (!stopped && valid_mp3entry(id3))
+        return audio_guess_frequency(id3, sink);
+#else
+    (void)sink;
+#endif
+    return now;
+}
+
+void audio_output_rate_changed(void)
+{
+    /* at most one waits, however often a car switches (audio_ff_rewind()) */
+    queue_peek_ex(&audio_queue, NULL, QPEEK_REMOVE_EVENTS,
+                  QPEEK_FILTER1(Q_AUDIO_OUTPUT_RATE));
+    LOGFQUEUE("> audio Q_AUDIO_OUTPUT_RATE");
+    audio_queue_post(Q_AUDIO_OUTPUT_RATE, 0);
+}
 
 unsigned int playback_status(void)
 {

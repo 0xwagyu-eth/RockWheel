@@ -71,7 +71,8 @@
 #   make -C tests check-iap      libiap's lingoes against a platform the
 #                                test plays; a car's lists (lingo 4)
 #                                through platform.c, from a database the
-#                                test plays and a playlists' folder
+#                                test plays and a playlists' folder; the
+#                                audio's rate from the mixer to the car
 #   make -C tests check-iap2     iAP2's link layer and control session
 #                                against a car the test plays; the car
 #                                table's copy on the disk
@@ -159,7 +160,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap2 \
 	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
-	$(BUILD)/test_tag_walks
+	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio
 
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
@@ -1028,9 +1029,38 @@ $(BUILD)/test_iap_db: $(IAPDB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
+# The audio's rate and the car's stream: pcm.c, pcm_mixer.c and audio.c as
+# they are, with playback.c's choice of the rate (iap/make_rate_src.py)
+IAPAUDIO_SRC := $(BUILD)/iapaudio/rate_src.c
+IAPAUDIO_OBJ := $(addprefix $(OBJ)/iapaudio/,firmware/pcm.o \
+	firmware/pcm_mixer.o firmware/general.o firmware/usbstack/iap/audio.o) \
+	$(OBJ)/iapaudio/test_iap_audio.o $(OBJ)/lib/check.o \
+	$(OBJ)/lib/simfs.o $(OBJ)/firmware/common/pathfuncs.o \
+	$(OBJ)/firmware/common/strmemccpy.o
+
+$(IAPAUDIO_SRC): $(TESTS)/iap/make_rate_src.py $(ROOT)/apps/playback.c \
+		$(ROOT)/apps/misc.c $(ROOT)/firmware/usbstack/usb_iap.c
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $< $(ROOT) $@
+
+$(OBJ)/iapaudio/%.o: $(ROOT)/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -MMD -c $< -o $@
+
+$(OBJ)/iapaudio/test_iap_audio.o: $(TESTS)/iap/test_iap_audio.c $(IAPAUDIO_SRC)
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(IAPDB_CFLAGS) -DRATE_SRC=\"$(IAPAUDIO_SRC)\" -MMD -c $< -o $@
+
+$(BUILD)/test_iap_audio: $(IAPAUDIO_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
 IAPDB_RUN := $(BUILD)/iapdb/run
-check-iap: $(BUILD)/test_iap $(BUILD)/test_iap_db
+check-iap: $(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap_audio
 	@$(BUILD)/test_iap
+	@$(BUILD)/test_iap_audio
 	@rm -rf $(IAPDB_RUN)
 	@$(BUILD)/test_iap_db $(IAPDB_RUN)
 

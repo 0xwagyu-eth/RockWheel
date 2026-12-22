@@ -87,6 +87,8 @@ enum
 #endif
     /* -> audio */
     Q_AUDIO_REMAKE_AUDIO_BUFFER, /* buffer needs to be reinitialized */
+    Q_AUDIO_OUTPUT_RATE,         /* the output's rate changed under what is
+                                    decoded */
 };
 
 /* (*) If you change these, you must check audio_clear_track_notifications

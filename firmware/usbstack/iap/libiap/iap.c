@@ -1360,6 +1360,7 @@ static int32_t handle_command(struct IAPContext* ctx, uint8_t lingo, uint16_t co
                               ctx->handling_trans_id == ctx->audio_attrs_trans_id,
                           0, "ack of other attributes");
                 ctx->waiting_for_audio_attrs_ack = iap_false;
+                iap_platform_on_audio_attrs_ack(ctx, request->status);
             }
             check_ret(request->status == IAPAckStatus_Success, 0);
             return 0;

@@ -20,8 +20,17 @@
 #ifndef TESTS_IAP_DB_USB_DRV_H
 #define TESTS_IAP_DB_USB_DRV_H
 
-/* in place of firmware/export/usb_drv.h for test_iap_db: the one call
-   platform.c makes, which the test plays */
+#include <stddef.h>
+
+/* in place of firmware/export/usb_drv.h, for the calls the tests play:
+   platform.c's one (test_iap_db) and audio.c's (test_iap_audio) */
 int usb_drv_send_nonblocking(int endpoint, void *ptr, int length);
+
+typedef void (*usb_drv_batch_get_more)(const void **ptr, size_t *len);
+#define USB_BATCH_SLOTS 6
+int usb_drv_batch_init(int ep, usb_drv_batch_get_more get_more);
+int usb_drv_batch_deinit(void);
+int usb_drv_batch_start(void);
+int usb_drv_batch_stop(void);
 
 #endif

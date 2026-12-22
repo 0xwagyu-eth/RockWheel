@@ -380,8 +380,9 @@ void effects_follow_cover_flow(bool open);
    setting or the settings change; the buffered music is decoded again if the
    change is heard. Static state alone: nothing is allocated as music plays. */
 void car_effects_follow(void);
-/* At boot: has car_effects_follow() run at every sink switch from then on. */
-void car_effects_init(void);
+/* At boot: from then on every sink switch takes the rate playback wants
+   (audio_sink_rate()) and has car_effects_follow() run. */
+void car_output_init(void);
 #endif
 
 #ifdef HAVE_PITCHCONTROL

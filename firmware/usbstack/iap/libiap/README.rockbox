@@ -40,6 +40,8 @@ yet:
   it ends (a failed chunk, a records or cover request, CancelCommand, a new
   identification); TrackNewAudioAttributes waited for only once sent, its
   ack told by its transaction ID, and written off after a second
+- iap_platform_on_audio_attrs_ack(): that ack's status, or its absence, for
+  Rockbox's accessory log
 
 libiap-sync.sh refuses to overwrite this directory while it differs from
 upstream at HEAD. To update libiap, port these changes onto the new

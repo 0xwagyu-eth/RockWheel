@@ -277,6 +277,20 @@ static struct {
     int8_t   alt;
 } stream;
 
+/* The stream's requests, for the accessory log, all on the USB thread. A car
+ * may repeat them without end: STREAM_NOTES of them are noted at once, then
+ * one more for each STREAM_NOTE_EVERY that passes; all are counted, for the
+ * session's last note. */
+#define STREAM_NOTES      16
+#define STREAM_NOTE_EVERY (10 * HZ)
+static struct {
+    unsigned int  opened;
+    unsigned int  closed;
+    unsigned int  set;
+    unsigned int  left;  /* the notes it may take now */
+    unsigned long since; /* the tick left is counted from */
+} stream_log;
+
 static struct {
     int interface;
 } hid;
@@ -642,6 +656,9 @@ static int usb_iap_init_connection(void) {
         return -1;
     stream.sample_rate = 48000;
     stream.alt         = 0;
+    memset(&stream_log, 0, sizeof(stream_log));
+    stream_log.left  = STREAM_NOTES;
+    stream_log.since = current_tick;
 
     /* init audio sink */
     check_act(iap_audio_init(), return -1);
@@ -671,6 +688,41 @@ static int usb_iap_init_connection(void) {
     return 0;
 }
 
+static bool stream_may_note(void) {
+    const unsigned long more = ((unsigned long)current_tick - stream_log.since) / STREAM_NOTE_EVERY;
+    stream_log.since += more * STREAM_NOTE_EVERY;
+    stream_log.left = MIN(stream_log.left + MIN(more, STREAM_NOTES), STREAM_NOTES);
+    if(stream_log.left == 0) {
+        return false;
+    }
+    stream_log.left -= 1;
+    return true;
+}
+
+static void stream_note_alt(int alt) {
+    if(alt) {
+        stream_log.opened += 1;
+    } else {
+        stream_log.closed += 1;
+    }
+    if(stream_may_note()) {
+        acclog_note("iap stream: %s (alt %d)", alt ? "opened" : "closed", alt);
+    }
+}
+
+static void stream_note_rate(uint32_t rate) {
+    stream_log.set += 1;
+    if(!stream_may_note()) {
+        return;
+    }
+    const unsigned int ours = pcm_current_sink() == PCM_SINK_IAP ? mixer_get_frequency() : 0;
+    if(ours == 0 || ours == rate) {
+        acclog_note("iap stream: set to %lu Hz", (unsigned long)rate);
+    } else {
+        acclog_note("iap stream: set to %lu Hz, the iPod at %u", (unsigned long)rate, ours);
+    }
+}
+
 static int usb_iap_set_interface(int intf, int alt) {
     LOG("set interface interface=%d alt=%d", intf, alt);
     iap_trace_logf("iap set_if %d alt=%d", intf, alt);
@@ -685,6 +737,7 @@ static int usb_iap_set_interface(int intf, int alt) {
         ERROR("invalid alt %d", alt);
         return -1;
     }
+    stream_note_alt(alt);
     stream.alt = alt;
     return 0;
 }
@@ -721,6 +774,8 @@ static void usb_iap_disconnect(void) {
     }
     check_act(iap_audio_deinit(), );
     iap_worker_wake();
+    acclog_note("iap stream: opened %u times, closed %u, set %u; at the end alt %d, %lu Hz", stream_log.opened,
+                stream_log.closed, stream_log.set, stream.alt, (unsigned long)stream.sample_rate);
     acclog_note("iap usb: disconnected");
     LOG("disconnected");
 }
@@ -849,6 +904,7 @@ static bool control_request_if_endpoint(struct usb_ctrlrequest* req, uint8_t* re
             case USB_AS_EP_CS_SAMPLING_FREQ_CTL:
                 check_act(req->wLength == 3, goto stall);
                 uint32_t sample_rate = reqdata[0] | (reqdata[1] << 8) | (reqdata[2] << 16);
+                stream_note_rate(sample_rate);
                 check_act(iap_audio_set_sampr(sample_rate), goto stall);
                 stream.sample_rate = sample_rate;
                 LOG("audio stream sampling rate %lu", stream.sample_rate);

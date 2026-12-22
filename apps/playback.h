@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include "config.h"
+#include "pcm_sink.h"
 
 /* Including the code for fast previews is entirely optional since it
    does add two more mp3entry's - for certain targets it may be less
@@ -127,6 +128,14 @@ void audio_set_crossfade(int enable);
 #ifdef HAVE_PLAY_FREQ
 void audio_set_playback_frequency(unsigned int sample_rate_hz);
 #endif
+/* The rate a sink is to run at as it is switched to (mixer_sink_rate_cb):
+   Frequency's or the playing track's; a car's, 44.1 kHz for the whole session
+   where it takes that, as not every car follows a change. A plugin's sound
+   and a recording keep the rate they set. */
+unsigned int audio_sink_rate(enum pcm_sink_ids sink, bool *remake);
+/* The output's rate changed with its sink: what is decoded is decoded again
+   from the place heard. From any thread, waiting for none. */
+void audio_output_rate_changed(void);
 #ifdef HAVE_ALBUMART
 void set_albumart_mode(int setting);
 #endif

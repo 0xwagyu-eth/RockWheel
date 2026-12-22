@@ -2041,22 +2041,36 @@ static void car_effects_heard_now(void)
     audio_ff_rewind(id3->elapsed);
 }
 
+/* True if they changed */
+static bool car_effects_apply(void)
+{
+    return dsp_effects_bypass(output_is_car() && !global_settings.car_effects);
+}
+
 void car_effects_follow(void)
 {
-    if (dsp_effects_bypass(output_is_car() && !global_settings.car_effects))
+    if (car_effects_apply())
         car_effects_heard_now();
 }
 
-/* Runs on the thread that switched the sink (events.h). */
+/* Runs on the thread that switched the sink (events.h). At another rate all
+   is decoded again, with the effects as now set. */
 static void car_sink_changed(unsigned short id, void *data)
 {
     (void)id;
-    (void)data;
-    car_effects_follow();
+    const struct pcm_sink_change *change = data;
+    if (change->to != change->from)
+    {
+        car_effects_apply();
+        audio_output_rate_changed();
+    }
+    else
+        car_effects_follow();
 }
 
-void car_effects_init(void)
+void car_output_init(void)
 {
+    mixer_set_sink_rate_cb(audio_sink_rate);
     add_event(SYS_EVENT_PCM_SINK_CHANGED, car_sink_changed);
 }
 #endif /* HAVE_CAR_SETTING */

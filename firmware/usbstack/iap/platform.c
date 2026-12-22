@@ -2236,6 +2236,16 @@ IAPBool iap_platform_on_acc_samprs_received(struct IAPContext* iap_ctx, struct I
     return iap_true;
 }
 
+/* the ack itself is in the log as it came (iap_platform_log_packet()) */
+void iap_platform_on_audio_attrs_ack(struct IAPContext* iap_ctx, int status) {
+    (void)iap_ctx;
+    if(status < 0) {
+        acclog_note("iap: no ack of the rate announced");
+    } else if(status != IAPAckStatus_Success) {
+        acclog_note("iap: the rate announced refused, status %d", status);
+    }
+}
+
 /* ---- the extended interface's database ----------------------------- */
 
 static void db_selection_reset(struct Platform* plt) {

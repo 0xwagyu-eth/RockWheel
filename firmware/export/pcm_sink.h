@@ -65,5 +65,11 @@ enum pcm_sink_ids {
     PCM_SINK_NUM
 };
 
+/* A switch of the sink (SYS_EVENT_PCM_SINK_CHANGED): its rates, in Hz */
+struct pcm_sink_change {
+    unsigned int from; /* the old sink's */
+    unsigned int to;   /* the sink now current's */
+};
+
 /* defined in each platform pcm source */
 extern struct pcm_sink builtin_pcm_sink;

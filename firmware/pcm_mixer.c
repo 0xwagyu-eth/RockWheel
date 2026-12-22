@@ -486,19 +486,52 @@ void mixer_channel_stop(enum pcm_mixer_channel channel)
     pcm_play_unlock();
 }
 
+static mixer_sink_rate_cb sink_rate_cb;
+
+void mixer_set_sink_rate_cb(mixer_sink_rate_cb cb)
+{
+    sink_rate_cb = cb;
+}
+
 /* Switch playback sink. Every switch comes here, and is announced once
    made (SYS_EVENT_PCM_SINK_CHANGED): what's played goes on from the
-   buffer, to the new sink */
+   buffer, to the new sink. At another rate the PCM stops for it, as at
+   mixer_set_frequency(), and starts again unless it is all to be remade
+   (mixer_sink_rate_cb) */
 bool mixer_switch_sink(enum pcm_sink_ids sink)
 {
     if(pcm_current_sink() == sink)
         return true;
 
-    if(!pcm_switch_sink(sink))
+    struct pcm_sink_change change = { .from = pcm_get_frequency() };
+    bool remake = false;
+    change.to = pcm_sink_frequency(sink,
+                                   sink_rate_cb ? sink_rate_cb(sink, &remake)
+                                                : change.from);
+    const bool changed = change.to != change.from;
+    const bool playing = pcm_is_playing();
+    if(changed)
+    {
+        pcm_play_stop();
+        idle_counter = 0;
+    }
+
+    if(!pcm_switch_sink(sink, change.to))
         return false;
 
-    mixer_handle_sampr_change(SAMPR_NUM(pcm_get_frequency()));
-    send_event(SYS_EVENT_PCM_SINK_CHANGED, (void *)(intptr_t)sink);
+    if(changed)
+    {
+        mixer_handle_sampr_change(SAMPR_NUM(change.to));
+        if(playing && !remake)
+        {
+            dac_wake();
+            pcm_play_lock();
+            if(*active_channels)
+                mixer_start_pcm();
+            pcm_play_unlock();
+        }
+    }
+    send_event(SYS_EVENT_PCM_SINK_CHANGED, &change);
     return true;
 }
 
