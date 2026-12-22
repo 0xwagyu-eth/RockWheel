@@ -4,9 +4,8 @@ A look after Mac OS X 10.6 and the iTunes of its time, light and dark, for the
 320x240 screens. Its pictures are drawn by its script or are RockWheel's own:
 none are Apple's.
 
-- **Title bar**: a window's grey with its three buttons, the title in the
-  middle. The main menu's has no title beside Battery Percentage, which leaves
-  no room for one.
+- **Title bar**: a window's grey with the title in the middle, and no window
+  buttons, as nothing on an iPod could press them.
 - **Main menu**: a source list in Finder's blue grey, beside the pane, whose
   ground is an aurora.
 - **Lists**: iTunes' blue stripes, down past the last row
