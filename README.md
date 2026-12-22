@@ -1,3 +1,13 @@
+> [!NOTE]
+> **This is a personal fork of [RockWheel](https://github.com/ssarkisy/RockWheel) by Sergei Sarkisian.** It is RockWheel 3.0.0 with two additions:
+>
+> - **A Zune theme**, light and dark, with six accent colors. Choose it in Settings › Appearance › Theme, and white or black with Dark Theme. It's for the iPod Video and iPod classic. [How it's made](themes/Zune/README.md)
+> - **Finder no longer stays at "Loading…"** with a 7th-generation iPod classic on Apple's firmware 2.0.4 ([#64](https://github.com/ssarkisy/RockWheel/pull/64)).
+>
+> <img src="docs/screenshots/zune.png" width="640" alt="The Zune theme's main menu on white and on black, and its six colors">
+>
+> The downloads and the installer app linked below are the original's and don't have these. To get them, build this repository for your iPod.
+
 ![RockWheel 3.0 on iPod Video, iPod Photo and iPod classic](docs/images/banner-3.0.png)
 
 <a href="https://github.com/sponsors/ssarkisy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sponsor-dark.svg"><img src="docs/images/sponsor-light.svg" alt="Sponsor" width="104" height="32"></picture></a> <a href="https://buymeacoffee.com/sarkisian"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/coffee-dark.svg"><img src="docs/images/coffee-light.svg" alt="Buy me a coffee" width="158" height="32"></picture></a>
