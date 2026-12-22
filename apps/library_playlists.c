@@ -4828,6 +4828,19 @@ static void lp_header_open(struct gui_synclist *list)
                            Icon_Playlist);
 }
 
+/* The cursor put on a song, placed anew. On the first one, the list from its
+   top if that row shows from there: the list keeps a row under the cursor,
+   and in a theme of tall rows (Zune's) Shuffle Play over the song would have
+   the header cut for it */
+static void lp_select_song(struct gui_synclist *list, int song)
+{
+    const int row = row_of_song(song);
+    gui_synclist_select_item(list, row);
+    if (lp.header && song_of(row) == 0
+        && row < list_get_nb_lines(list, SCREEN_MAIN))
+        list->start_item[SCREEN_MAIN] = 0;
+}
+
 /* the song's file, through a search whose 728 bytes are gone by the menu */
 static bool NO_INLINE lp_song_file(int song, char *path, size_t size)
 {
@@ -4954,7 +4967,7 @@ int lp_view(const char *file, int *selection)
             }
         }
     }
-    gui_synclist_select_item(&list, row_of_song(sel));
+    lp_select_song(&list, sel);
 
     int ret = -1;
     bool redraw = true;
@@ -4973,7 +4986,7 @@ int lp_view(const char *file, int *selection)
             }
             lp_header_open(&list);
             gui_synclist_set_nb_items(&list, lp_rows());
-            gui_synclist_select_item(&list, row_of_song(song));
+            lp_select_song(&list, song);
             redraw = true;
         }
         if (redraw)
@@ -5090,7 +5103,7 @@ int lp_view(const char *file, int *selection)
                 /* on the song after it still, under the header as it is now */
                 lp_header_open(&list);
                 gui_synclist_set_nb_items(&list, lp_rows());
-                gui_synclist_select_item(&list, row_of_song(song));
+                lp_select_song(&list, song);
                 redraw = true;
                 break;
             }
