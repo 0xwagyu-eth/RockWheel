@@ -310,6 +310,13 @@ static const struct ui_cover_angle classic7g_angle = {
     }
 #endif /* UI_CLASSIC_7G */
 
+#ifdef UI_THEME_HAS_ZUNE
+/* Zune's accent as its tables, its skins and its pictures have it, light and
+   dark, the default's: a name for the one chosen, which takes its place
+   wherever a colour is asked for (zune_colour()) */
+#define ZUNE_ACCENT RGB(0xe7, 0x00, 0x8c)
+#endif
+
 static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
 #ifdef UI_CLASSIC_7G
     /* Classic, Classic (7G) until it took Classic's place (the owner,
@@ -1883,6 +1890,175 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
             RGB(0x6b, 0x69, 0x63),
         },
     },
+#ifdef UI_THEME_HAS_ZUNE
+    [UI_THEME_ZUNE] = {
+        .look = {
+            /* the accent's names are 4.4 to 1 or more on either ground */
+            {
+                .skin = "Zune",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]              = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_GROUND]            = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_GROUP_TEXT]        = RGB(0x73, 0x71, 0x73),
+                    [UI_COLOUR_GROUP_BAR]         = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_VALUE]             = RGB(0x7b, 0x79, 0x7b),
+                    [UI_COLOUR_VALUE_SELECTED]    = ZUNE_ACCENT,
+                    [UI_COLOUR_INITIAL_BOX]       = RGB(0xe7, 0xe7, 0xe7),
+                    [UI_COLOUR_SCROLLBAR_EDGE]    = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SEARCH_SECOND]     = RGB(0x73, 0x71, 0x73),
+                    [UI_COLOUR_SEARCH_FIELD]      = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_SEARCH_RULE]       = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_SEARCH_DIM]        = RGB(0xad, 0xaa, 0xad),
+                    [UI_COLOUR_SELECTOR_START]    = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SELECTOR_END]      = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SELECTOR_TEXT]     = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_QUIET]             = RGB(0x73, 0x71, 0x73),
+                    [UI_COLOUR_LEAD]              = RGB(0x7b, 0x79, 0x7b),
+                    [UI_COLOUR_BITRATE]           = RGB(0x73, 0x71, 0x73),
+                    [UI_COLOUR_HINT_TEXT]         = RGB(0x73, 0x71, 0x73),
+                    [UI_COLOUR_HINT_BAND]         = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SCROLLBAR_THUMB]   = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_INITIAL_TEXT]      = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_COVER_TILE]        = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_NOTE_TOP]          = RGB(0xad, 0xaa, 0xad),
+                    [UI_COLOUR_NOTE_FOOT]         = RGB(0xad, 0xaa, 0xad),
+                    [UI_COLOUR_ACCENT]            = ZUNE_ACCENT,
+                    [UI_COLOUR_ROW_RULE]          = RGB(0xef, 0xef, 0xef),
+                    [UI_COLOUR_SWITCH_ON]         = ZUNE_ACCENT,
+                    [UI_COLOUR_SWITCH_OFF]        = RGB(0xce, 0xcb, 0xce),
+                    [UI_COLOUR_SCROLLBAR_LINE]    = RGB(0x9c, 0x9a, 0x9c),
+                    [UI_COLOUR_LYRICS_DIM]        = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_RING_TRACK]        = RGB(0xde, 0xdb, 0xde),
+                    [UI_COLOUR_GROUP_RULE]        = RGB(0xde, 0xdf, 0xde),
+                    [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_BADGE]             = RGB(0x73, 0x71, 0x73),
+                },
+                .scrollbar_track = { { 0xff, 0xff, 0xff }, { 0xff, 0xff, 0xff } },
+                .initial_opacity = 16,
+            },
+            /* the player's own: black */
+            {
+                .skin = "Zune-Dark",
+                .backdrop = "-",
+                .colour = {
+                    [UI_COLOUR_TEXT]              = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_GROUND]            = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_GROUP_TEXT]        = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_GROUP_BAR]         = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_VALUE]             = RGB(0x6b, 0x69, 0x6b),
+                    [UI_COLOUR_VALUE_SELECTED]    = ZUNE_ACCENT,
+                    [UI_COLOUR_INITIAL_BOX]       = RGB(0x29, 0x28, 0x29),
+                    [UI_COLOUR_SCROLLBAR_EDGE]    = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_SEARCH_SECOND]     = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_SEARCH_FIELD]      = RGB(0x18, 0x18, 0x18),
+                    [UI_COLOUR_SEARCH_RULE]       = RGB(0x29, 0x28, 0x29),
+                    [UI_COLOUR_SEARCH_DIM]        = RGB(0x4a, 0x49, 0x4a),
+                    [UI_COLOUR_SELECTOR_START]    = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_SELECTOR_END]      = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_SELECTOR_TEXT]     = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_QUIET]             = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_LEAD]              = RGB(0x6b, 0x69, 0x6b),
+                    [UI_COLOUR_BITRATE]           = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_HINT_TEXT]         = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_HINT_BAND]         = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_SCROLLBAR_THUMB]   = RGB(0x84, 0x82, 0x84),
+                    [UI_COLOUR_INITIAL_TEXT]      = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_COVER_TILE]        = RGB(0x18, 0x18, 0x18),
+                    [UI_COLOUR_NOTE_TOP]          = RGB(0x4a, 0x49, 0x4a),
+                    [UI_COLOUR_NOTE_FOOT]         = RGB(0x4a, 0x49, 0x4a),
+                    [UI_COLOUR_ACCENT]            = ZUNE_ACCENT,
+                    [UI_COLOUR_ROW_RULE]          = RGB(0x18, 0x18, 0x18),
+                    [UI_COLOUR_SWITCH_ON]         = ZUNE_ACCENT,
+                    [UI_COLOUR_SWITCH_OFF]        = RGB(0x42, 0x41, 0x42),
+                    [UI_COLOUR_SCROLLBAR_LINE]    = RGB(0x5a, 0x59, 0x5a),
+                    [UI_COLOUR_LYRICS_DIM]        = RGB(0x6b, 0x69, 0x6b),
+                    [UI_COLOUR_RING_TRACK]        = RGB(0x39, 0x38, 0x39),
+                    [UI_COLOUR_GROUP_RULE]        = RGB(0x29, 0x28, 0x29),
+                    [UI_COLOUR_SETTINGS_SELECTOR] = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_BADGE]             = RGB(0x84, 0x82, 0x84),
+                },
+                .scrollbar_track = { { 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x00 } },
+                .initial_opacity = 16,
+            },
+        },
+        .list_font = "Zune-List",
+        .selector_bevel = false,
+        .cover_colours = false,
+        .flat_cover = true,
+        .flat_bar = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/Zune-List.fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/17-Inter-Medium-13.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/14-Inter-Medium.fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
+            [UI_FONT_HEADER_NAME]   = FONT_DIR "/Zune-List.fnt",
+        },
+        .metric = {
+            /* six rows under the heading, and the top of a seventh's ground */
+            [UI_METRIC_ROW_HEIGHT]           = 29,
+            [UI_METRIC_TEXT_INSET]           = 14,
+            [UI_METRIC_INITIAL_HEIGHT]       = 72,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            [UI_METRIC_STATUS_ROWS]          = 20,
+            [UI_METRIC_PANEL_HEAD_PLAIN]     = 1,
+            [UI_METRIC_CHEVRON_MARGIN]       = 12,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 14,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 14,
+            [UI_METRIC_VALUE_GAP]            = 12,
+            [UI_METRIC_HINT_X]               = 14,
+            [UI_METRIC_HINT_TOP]             = 5,
+            [UI_METRIC_HINT_PITCH]           = 17,
+            /* 42 px: the name's cell of 24, the second line's of 14 */
+            [UI_METRIC_NAME_PART_CUT]        = 0,
+            [UI_METRIC_SUBLINE_GAP]          = 4,
+            [UI_METRIC_NAME_TEXT_DY]         = 0,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            [UI_METRIC_ROW_COVER_GAP]        = 10,
+            /* from a cover's place (list.c COVER_EDGE_X): at 14 */
+            [UI_METRIC_ROW_COVER_INSET]      = 4,
+            [UI_METRIC_HEADER_COVER_TOP]     = 5,
+            [UI_METRIC_HEADER_COVER_GAP]     = 12,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 12,
+            [UI_METRIC_HEADER_NAME_TOP]      = 4,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 0,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 3,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 2,
+            [UI_METRIC_HEADER_FOOT]          = 5,
+            [UI_METRIC_HEADER_CENTRED]       = 1,
+            [UI_METRIC_SELECTION_EDGE]       = 4,
+            /* the accent for the equalizer's, About's and Cover Flow's; a
+               list's selected name is the text's (list.c) */
+            [UI_METRIC_SELECTION_SIGNAL]     = 1,
+            [UI_METRIC_ROW_RIGHT]            = 12,
+            [UI_METRIC_ROW_RIGHT_GAP]        = 16,
+            [UI_METRIC_GROUP_BAR]            = 3,
+            [UI_METRIC_LEAD_COLUMN]          = 24,
+            [UI_METRIC_SUBLINE_INK]          = 1,
+            [UI_METRIC_SCROLLBAR_LINE]       = 1,
+            [UI_METRIC_ACCENT_MARKS]         = 1,
+            [UI_METRIC_LYRICS_DIM]           = 1,
+            [UI_METRIC_PLAYING_SUBLINE]      = 1,
+            [UI_METRIC_RING_TRACK]           = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            [UI_METRIC_NO_PANE]              = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+        },
+        .scrollbar_thumb = {
+            RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a),
+            RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a),
+            RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a), RGB(0x5a, 0x59, 0x5a),
+            RGB(0x5a, 0x59, 0x5a),
+        },
+    },
+#endif
 };
 
 const struct ui_theme *ui_theme_current(void)
@@ -2606,8 +2782,60 @@ static unsigned signal_of(int colour, bool dark)
     return signal_set[colour][dark ? 1 : 0];
 }
 
+bool ui_theme_zune(void)
+{
+#ifdef UI_THEME_HAS_ZUNE
+    return global_settings.ui_theme == UI_THEME_ZUNE;
+#else
+    return false;
+#endif
+}
+
+#ifdef UI_THEME_HAS_ZUNE
+/* light and dark: on white the bright ones a tone deeper, so that they read
+   (4.4 to 1 at the least) */
+static const unsigned zune_accents[UI_ZUNE_COUNT][2] = {
+    [UI_ZUNE_MAGENTA] = { ZUNE_ACCENT, ZUNE_ACCENT },
+    [UI_ZUNE_ORANGE]  = { RGB(0xc6, 0x51, 0x00), RGB(0xff, 0x82, 0x00) },
+    [UI_ZUNE_BLUE]    = { RGB(0x00, 0x79, 0xc6), RGB(0x18, 0xa2, 0xe7) },
+    [UI_ZUNE_LIME]    = { RGB(0x5a, 0x82, 0x00), RGB(0x8c, 0xc3, 0x29) },
+    [UI_ZUNE_PURPLE]  = { RGB(0xa5, 0x00, 0xff), RGB(0xa5, 0x00, 0xff) },
+    [UI_ZUNE_RED]     = { RGB(0xe7, 0x14, 0x00), RGB(0xe7, 0x14, 0x00) },
+};
+
+unsigned ui_theme_zune_swatch(int colour, int quarter)
+{
+    (void)quarter;
+    if (colour < 0 || colour >= UI_ZUNE_COUNT)
+        colour = UI_ZUNE_DEFAULT;
+    return zune_accents[colour][global_settings.dark_theme ? 1 : 0];
+}
+
+void ui_theme_zune_changed(void)
+{
+    if (!ui_theme_zune())
+        return;
+    skin_request_full_update(CUSTOM_STATUSBAR);
+    skin_request_full_update(WPS);
+    sb_skin_force_next_update();
+    viewportmanager_theme_changed(THEME_STATUSBAR);
+}
+#endif
+
+/* a colour of the theme's, its accent the one chosen */
+static unsigned zune_colour(unsigned colour)
+{
+#ifdef UI_THEME_HAS_ZUNE
+    if (colour == ZUNE_ACCENT && ui_theme_zune())
+        return ui_theme_zune_swatch(global_settings.zune_colour, 0);
+#endif
+    return colour;
+}
+
 unsigned ui_theme_signal(void)
 {
+    if (ui_theme_zune())
+        return ui_colour(UI_COLOUR_ACCENT);
     return signal_of(global_settings.dieter_colour, ui_theme_dark());
 }
 
@@ -2662,7 +2890,7 @@ unsigned ui_colour(enum ui_colour role)
     else if (accent && (role == UI_COLOUR_SELECTOR_START || role == UI_COLOUR_SELECTOR_END))
         return accent_selector[role - UI_COLOUR_SELECTOR_START];
 #endif
-    return ui_theme_look(global_settings.dark_theme)->colour[role];
+    return zune_colour(ui_theme_look(global_settings.dark_theme)->colour[role]);
 }
 
 const unsigned *ui_theme_scrollbar_thumb(void)
@@ -2794,6 +3022,10 @@ unsigned ui_theme_accent_swatch(int colour, int quarter)
 
 bool ui_theme_accent_shown(void)
 {
+#ifdef UI_THEME_HAS_ZUNE
+    if (ui_theme_zune())
+        return global_settings.zune_colour != UI_ZUNE_DEFAULT;
+#endif
 #ifdef HAVE_ACCENT
     return accent != NULL;
 #else
@@ -2809,6 +3041,9 @@ unsigned ui_theme_settings_value(void)
     if (global_settings.ui_theme == UI_THEME_CLASSIC_5G)
         return ui_colour(UI_COLOUR_TEXT);
 #endif
+    /* quiet; the selected row's alone in the accent */
+    if (ui_theme_zune())
+        return ui_colour(UI_COLOUR_VALUE);
     if (ui_metric(UI_METRIC_SELECTION_SIGNAL))
         return ui_colour(UI_COLOUR_SIGNAL);
     return ui_colour(UI_COLOUR_ACCENT);
@@ -2916,7 +3151,7 @@ unsigned ui_theme_accent(unsigned colour, bool status)
 {
 #ifdef HAVE_ACCENT
     if (!accent)
-        return colour;
+        return zune_colour(colour);
     const unsigned hash = (colour ^ (colour >> 6) ^ (colour >> 11)) % ACCENT_SEEN
                           + (status ? ACCENT_SEEN : 0);
     if (accent_seen[hash].from != colour
@@ -2996,6 +3231,7 @@ unsigned ui_theme_skin_text(unsigned colour)
     if (accent)
         colour = ui_theme_accent(colour, false);
 #endif
+    colour = zune_colour(colour);
     if (global_settings.ui_theme == UI_THEME_DIETER
         && colour == signal_of(UI_SIGNAL_DEFAULT, global_settings.dark_theme))
         return ui_theme_signal();

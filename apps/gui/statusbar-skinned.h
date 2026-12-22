@@ -33,6 +33,7 @@ struct wps_data;
 
 char* sb_create_from_settings(enum screen_type screen);
 void sb_skin_init(void) INIT_ATTR;
+void sb_skin_choose_info_vp(enum screen_type screen, const char *name);
 struct viewport *sb_skin_get_info_vp(enum screen_type screen);
 struct viewport *sb_skin_peek_info_vp(enum screen_type screen);
 /* The lists' viewport the main screen's theme chose as last drawn, kept

@@ -115,6 +115,11 @@ to their lines. Of the ideographs' other forms these fonts have those the 24,
 17 and 14 px ones differ in. `tools/font_coverage.py` lists what each file
 has, and draws a sheet of them.
 
+Zune's two fonts are Inter Display Light, made by `tools/make_zune_fonts.sh`
+under Inter's licence: `Zune-List` in 23 px, and `Zune-Heading` in 40 px, whose
+capitals are drawn as small letters (`tools/lower_case.py`). They have Latin,
+Greek and Cyrillic alone; the other alphabets come from the firmware's Unifont.
+
 Classic (5G)'s fonts are RockWheel Sans, made by `tools/make_rockwheel_sans.sh`
 under the SIL Open Font License 1.1 (`RockWheel-Sans-OFL.txt`): PT Sans by
 ParaType with a straight l, under a name of its own, as PT Sans reserves its
@@ -132,6 +137,11 @@ pixel taller than the capitals, the others at the font's em.
 
 - **Classic**, **Classic (5G)**, **Modern**, **Neo** and **Dieter**: designed by
   Sergei Sarkisian for RockWheel.
+- **Zune**: a look after the Zune's menus, added in this copy of RockWheel, not
+  by its author. Its signs, stars, battery and radio pictures are Modern's in
+  other colours, so it is under Modern's licence. For the 320x240 screen alone.
+  `make_zune_theme.py` writes its skins and pictures, light and dark (see
+  `Zune/README.md`).
 - **iClassic Square** by Humberto Santana, derived from iLike by Alan Brito, itself
   ported from the 176x132 version by Hayden Pearce.
   https://themes.rockbox.org/index.php?themeid=1311&target=ipodvideo

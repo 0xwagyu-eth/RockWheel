@@ -29259,3 +29259,59 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_THEME_ZUNE
+  desc: a value of Theme under Settings > Appearance: the name of a look, Microsoft's player's, a proper name kept as it is
+  user: core
+  <source>
+    *: "Zune"
+  </source>
+  <dest>
+    *: "Zune"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_COLOUR_MAGENTA
+  desc: a value of Colour under Settings > Appearance > Theme in Zune
+  user: core
+  <source>
+    *: "Magenta"
+  </source>
+  <dest>
+    *: "Magenta"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_COLOUR_LIME
+  desc: a value of Colour under Settings > Appearance > Theme in Zune: a yellowish green
+  user: core
+  <source>
+    *: "Lime"
+  </source>
+  <dest>
+    *: "Lime"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ZUNE_SHUFFLE_HINT
+  desc: in Zune's main menu, the small line under Shuffle Songs while it is selected: what it does; at most 45 characters, shown in lower case
+  user: core
+  <source>
+    *: "Every song, in any order"
+  </source>
+  <dest>
+    *: "Every song, in any order"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

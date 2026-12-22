@@ -417,6 +417,26 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
 
+/* the theme whose screens these are: Zune's are Modern's in its colours */
+static int usb_theme(void)
+{
+    return ui_theme_zune() ? UI_THEME_MODERN : global_settings.ui_theme;
+}
+
+/* the status bar's band and its hairline, as the skins have them: none in
+   Zune, the ground on itself */
+static unsigned modern_bar_colour(bool dark)
+{
+    return ui_theme_zune() ? ui_colour(UI_COLOUR_GROUND) : dark ? LCD_RGBPACK(0x10, 0x10, 0x10)
+                                              : LCD_RGBPACK(0xf7, 0xf7, 0xf7);
+}
+
+static unsigned modern_rule_colour(bool dark)
+{
+    return ui_theme_zune() ? ui_colour(UI_COLOUR_GROUND) : dark ? LCD_RGBPACK(0x20, 0x24, 0x29)
+                                              : LCD_RGBPACK(0xe6, 0xe7, 0xef);
+}
+
 /* Modern's sign, its canvas's top left at x, y: a computer in the quiet
    grey, on its screen a prohibition mark in the accent or, once it may be
    unplugged, a check in the green of a switch that is on */
@@ -424,22 +444,21 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
 
 static void modern_usb_sign(struct screen *screen, int x, int y)
 {
-    const struct ui_theme_look *const look = ui_theme_look(global_settings.dark_theme);
     screen->set_drawmode(DRMODE_FG);
-    screen->set_foreground(look->colour[UI_COLOUR_QUIET]);
+    screen->set_foreground(ui_colour(UI_COLOUR_QUIET));
     lcd_alpha_bitmap_part(modern_usb_usb_alpha, 0, 0, MODERN_USB_USB_W,
                           x + MODERN_USB_USB_X, y + MODERN_USB_USB_Y,
                           MODERN_USB_USB_W, MODERN_USB_USB_H);
     if (ipod_usb_ejected)
     {
-        screen->set_foreground(look->colour[UI_COLOUR_SWITCH_ON]);
+        screen->set_foreground(ui_colour(UI_COLOUR_SWITCH_ON));
         lcd_alpha_bitmap_part(modern_usb_usb_check_alpha, 0, 0, MODERN_USB_USB_CHECK_W,
                               x + MODERN_USB_USB_CHECK_X, y + MODERN_USB_USB_CHECK_Y,
                               MODERN_USB_USB_CHECK_W, MODERN_USB_USB_CHECK_H);
     }
     else
     {
-        screen->set_foreground(look->colour[UI_COLOUR_ACCENT]);
+        screen->set_foreground(ui_colour(UI_COLOUR_ACCENT));
         lcd_alpha_bitmap_part(modern_usb_usb_stop_alpha, 0, 0, MODERN_USB_USB_STOP_W,
                               x + MODERN_USB_USB_STOP_X, y + MODERN_USB_USB_STOP_Y,
                               MODERN_USB_USB_STOP_W, MODERN_USB_USB_STOP_H);
@@ -594,6 +613,9 @@ static int modern_usb_font, modern_usb_name_x;
 static void modern_usb_prepare(void)
 {
     modern_usb_font = font_find(FONT_DIR "/14-Inter-SemiBold.fnt");
+    /* Zune's, which its skins load */
+    if (modern_usb_font < 0 || ui_theme_zune())
+        modern_usb_font = font_find(ui_font_file(UI_FONT_GROUP));
     if (modern_usb_font < 0)
         modern_usb_font = FONT_UI;
     const int right = usb_pct_left(modern_usb_font, MODERN_USB_BATTERY_X, MODERN_USB_PCT_GAP)
@@ -618,29 +640,26 @@ static void modern_usb_prepare(void)
 
 /* the ground, the bar over its hairline with the name, the battery's frame
    and Battery Percentage's level: the USB screen's and the car's */
-static void modern_usb_chrome(struct screen *screen, bool dark,
-                              const struct ui_theme_look *look)
+static void modern_usb_chrome(struct screen *screen, bool dark)
 {
     screen->set_drawmode(DRMODE_SOLID);
-    screen->set_foreground(look->colour[UI_COLOUR_GROUND]);
+    screen->set_foreground(ui_colour(UI_COLOUR_GROUND));
     screen->fillrect(0, MODERN_USB_STATUS, LCD_WIDTH, LCD_HEIGHT - MODERN_USB_STATUS);
-    screen->set_foreground(dark ? LCD_RGBPACK(0x10, 0x10, 0x10)
-                                : LCD_RGBPACK(0xf7, 0xf7, 0xf7));
+    screen->set_foreground(modern_bar_colour(dark));
     screen->fillrect(0, 0, LCD_WIDTH, MODERN_USB_STATUS);
-    screen->set_foreground(dark ? LCD_RGBPACK(0x20, 0x24, 0x29)
-                                : LCD_RGBPACK(0xe6, 0xe7, 0xef));
+    screen->set_foreground(modern_rule_colour(dark));
     screen->hline(0, LCD_WIDTH - 1, MODERN_USB_STATUS);
 
     screen->set_drawmode(DRMODE_FG);
-    screen->set_foreground(look->colour[UI_COLOUR_QUIET]);
+    screen->set_foreground(ui_colour(UI_COLOUR_QUIET));
     lcd_alpha_bitmap_part(modern_usb_battery_frame_alpha, 0, 0,
                           MODERN_USB_BATTERY_FRAME_W, MODERN_USB_BATTERY_X,
                           MODERN_USB_BATTERY_Y, MODERN_USB_BATTERY_FRAME_W,
                           MODERN_USB_BATTERY_FRAME_H);
     /* the level left of it in the name's ink, as the skins' */
     usb_pct_draw(screen, modern_usb_font, MODERN_USB_BATTERY_X - MODERN_USB_PCT_GAP,
-                 MODERN_USB_NAME_Y, look->colour[UI_COLOUR_TEXT]);
-    screen->set_foreground(look->colour[UI_COLOUR_TEXT]);
+                 MODERN_USB_NAME_Y, ui_colour(UI_COLOUR_TEXT));
+    screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(modern_usb_font);
     screen->putsxy(modern_usb_name_x, MODERN_USB_NAME_Y, modern_usb_name);
 }
@@ -648,9 +667,8 @@ static void modern_usb_chrome(struct screen *screen, bool dark,
 static void modern_usb_draw(struct screen *screen)
 {
     const bool dark = global_settings.dark_theme;
-    const struct ui_theme_look *const look = ui_theme_look(dark);
     ipod_usb_battery = ipod_battery_frame();
-    modern_usb_chrome(screen, dark, look);
+    modern_usb_chrome(screen, dark);
 
     /* the sign's three masks are of one canvas, each kept as its ink's box */
     const int ascent = font_get(IPOD_USB_WORDS_FONT)->ascent;
@@ -660,14 +678,14 @@ static void modern_usb_draw(struct screen *screen)
     const int text_y = sign_y + MODERN_USB_USB_Y + MODERN_USB_USB_H + MODERN_USB_TEXT_GAP;
     modern_usb_sign(screen, (LCD_WIDTH - MODERN_USB_SIGN_W) / 2, sign_y);
     /* the battery's charge in the green of a switch that is on */
-    screen->set_foreground(look->colour[UI_COLOUR_SWITCH_ON]);
+    screen->set_foreground(ui_colour(UI_COLOUR_SWITCH_ON));
     lcd_alpha_bitmap_part(modern_usb_battery_charge_alpha, 0,
                           ipod_usb_battery * MODERN_USB_BATTERY_CHARGE_H,
                           MODERN_USB_BATTERY_CHARGE_W, MODERN_USB_BATTERY_X,
                           MODERN_USB_BATTERY_Y, MODERN_USB_BATTERY_CHARGE_W,
                           MODERN_USB_BATTERY_CHARGE_H);
 
-    screen->set_foreground(look->colour[UI_COLOUR_TEXT]);
+    screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(IPOD_USB_WORDS_FONT);
     const char *const words = str(ipod_usb_ejected ? LANG_USB_OK_TO_DISCONNECT
                                                    : LANG_USB_DO_NOT_DISCONNECT);
@@ -779,16 +797,16 @@ static void dieter_usb_draw(struct screen *screen)
 /* a theme's own look of the screen, where it has one: Classic's is below */
 static bool theme_usb_look(void)
 {
-    return global_settings.ui_theme == UI_THEME_NEO
-        || global_settings.ui_theme == UI_THEME_MODERN
-        || global_settings.ui_theme == UI_THEME_DIETER;
+    return usb_theme() == UI_THEME_NEO
+        || usb_theme() == UI_THEME_MODERN
+        || usb_theme() == UI_THEME_DIETER;
 }
 
 static void theme_usb_draw(struct screen *screen)
 {
-    if (global_settings.ui_theme == UI_THEME_MODERN)
+    if (usb_theme() == UI_THEME_MODERN)
         modern_usb_draw(screen);
-    else if (global_settings.ui_theme == UI_THEME_DIETER)
+    else if (usb_theme() == UI_THEME_DIETER)
         dieter_usb_draw(screen);
     else
         neo_usb_draw(screen);
@@ -949,11 +967,11 @@ static void ipod_usb_prepare(void)
         }
     }
 #endif
-    if (global_settings.ui_theme == UI_THEME_NEO)
+    if (usb_theme() == UI_THEME_NEO)
         neo_usb_prepare();
-    else if (global_settings.ui_theme == UI_THEME_MODERN)
+    else if (usb_theme() == UI_THEME_MODERN)
         modern_usb_prepare();
-    else if (global_settings.ui_theme == UI_THEME_DIETER)
+    else if (usb_theme() == UI_THEME_DIETER)
         dieter_usb_prepare();
     else if (classic5g_power())
         classic5g_usb_prepare();
@@ -1427,28 +1445,26 @@ static void car_battery_fill(const unsigned char *a, int w, int h, int frame, in
 static void modern_car_bar(void)
 {
     const bool dark = global_settings.dark_theme;
-    const struct ui_theme_look *const look = ui_theme_look(dark);
     lcd_set_drawmode(DRMODE_SOLID);
-    lcd_set_foreground(look->colour[UI_COLOUR_GROUND]);
+    lcd_set_foreground(ui_colour(UI_COLOUR_GROUND));
     lcd_fillrect(CAR_CAPSULE_X, car_bar_y, CAR_CAPSULE_W, CAR_CAPSULE_H);
     car_capsule(CAR_CAPSULE_X, car_bar_y, CAR_CAPSULE_W, CAR_CAPSULE_H, CAR_CAPSULE_W,
                 dark ? LCD_RGBPACK(0x3a, 0x39, 0x3a) : LCD_RGBPACK(0xde, 0xe3, 0xe6));
     car_capsule(CAR_CAPSULE_X, car_bar_y, CAR_CAPSULE_W, CAR_CAPSULE_H,
-                (CAR_CAPSULE_W * car_percent + 50) / 100, look->colour[UI_COLOUR_ACCENT]);
+                (CAR_CAPSULE_W * car_percent + 50) / 100, ui_colour(UI_COLOUR_ACCENT));
 }
 
 /* the USB screen's chrome, its battery filled to the level, or on the
    charger the USB screen's, charging or charged, as the menus' bar has it:
    the car's screen's, Updating Library's and Not Enough Space's */
-static void modern_car_chrome(struct screen *screen, bool dark,
-                              const struct ui_theme_look *look)
+static void modern_car_chrome(struct screen *screen, bool dark)
 {
     modern_usb_prepare();
-    modern_usb_chrome(screen, dark, look);
+    modern_usb_chrome(screen, dark);
     if (charger_inserted())
     {
         screen->set_drawmode(DRMODE_FG);
-        screen->set_foreground(look->colour[UI_COLOUR_SWITCH_ON]);
+        screen->set_foreground(ui_colour(UI_COLOUR_SWITCH_ON));
         lcd_alpha_bitmap_part(modern_usb_battery_charge_alpha, 0,
                               ipod_battery_frame() * MODERN_USB_BATTERY_CHARGE_H,
                               MODERN_USB_BATTERY_CHARGE_W, MODERN_USB_BATTERY_X,
@@ -1460,14 +1476,13 @@ static void modern_car_chrome(struct screen *screen, bool dark,
     car_battery_fill(modern_usb_battery_charge_alpha, MODERN_USB_BATTERY_CHARGE_W,
                      MODERN_USB_BATTERY_CHARGE_H, 0, -1,
                      MODERN_USB_BATTERY_X, MODERN_USB_BATTERY_Y, classic_usb_level(), -1,
-                     look->colour[UI_COLOUR_TEXT]);
+                     ui_colour(UI_COLOUR_TEXT));
 }
 
 static void modern_car_draw(struct screen *screen, const struct car_words *words)
 {
     const bool dark = global_settings.dark_theme;
-    const struct ui_theme_look *const look = ui_theme_look(dark);
-    modern_car_chrome(screen, dark, look);
+    modern_car_chrome(screen, dark);
     /* the car's ink with a clear row over and under it, as its round-3b
        canvas placed it; the library's sign as it */
     const unsigned char *const sign = sign_library ? modern_lib_alpha : modern_car_alpha;
@@ -1479,16 +1494,16 @@ static void modern_car_draw(struct screen *screen, const struct car_words *words
     int car_y = top + (LCD_HEIGHT - top - block) / 2;
     car_y -= library_count_lift(car_y + block, count_font);
     screen->set_drawmode(DRMODE_FG);
-    screen->set_foreground(look->colour[UI_COLOUR_QUIET]);
+    screen->set_foreground(ui_colour(UI_COLOUR_QUIET));
     lcd_alpha_bitmap_part(sign, 0, 0, sign_w, (LCD_WIDTH - sign_w) / 2,
                           car_y + 1, sign_w, sign_h);
     const int words_y = car_y + car_h + MODERN_USB_TEXT_GAP;
-    car_words_draw(screen, words, words_y, look->colour[UI_COLOUR_TEXT]);
+    car_words_draw(screen, words, words_y, ui_colour(UI_COLOUR_TEXT));
     car_bar_y = words_y + car_words_h(words) + CAR_BAR_GAP;
     modern_car_bar();
     count_y = car_bar_y + CAR_CAPSULE_H + LIBRARY_COUNT_GAP;
-    count_ink = look->colour[UI_COLOUR_VALUE];
-    count_ground = look->colour[UI_COLOUR_GROUND];
+    count_ink = ui_colour(UI_COLOUR_VALUE);
+    count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
 /* Dieter's: the car in ink in the sign's place, the words in theirs, and
@@ -1654,7 +1669,7 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
 static void sign_screen_show(const char *text, int percent, const char *count,
                              int k, int n)
 {
-    const int theme = global_settings.ui_theme;
+    const int theme = usb_theme();
     struct screen *screen = &screens[SCREEN_MAIN];
     /* before the draw, which reads them again: one changed meanwhile draws it
        again the next time round */
@@ -1820,7 +1835,7 @@ void library_screen_bar(int percent)
 
 void library_screen_turn(void)
 {
-    const int theme = global_settings.ui_theme;
+    const int theme = usb_theme();
     if (!sign_library)
         return;
     /* the caller's viewport kept: a poll comes from the middle of its work */
@@ -1844,7 +1859,7 @@ void library_screen_count(const char *count)
     if (!sign_library)
         return;
     lcd_set_viewport(NULL);
-    const int theme = global_settings.ui_theme;
+    const int theme = usb_theme();
     if (theme == UI_THEME_MODERN || theme == UI_THEME_DIETER || theme == UI_THEME_NEO)
     {
         struct screen *screen = &screens[SCREEN_MAIN];
@@ -1871,7 +1886,7 @@ void car_screen_bar(int percent)
     if (sign_screen_again() || percent == was)
         return;
     lcd_set_viewport(NULL);
-    const int theme = global_settings.ui_theme;
+    const int theme = usb_theme();
     if (theme == UI_THEME_MODERN || theme == UI_THEME_NEO)
     {
         const int h = theme == UI_THEME_NEO ? NEO_CAR_BAR_H : CAR_CAPSULE_H;
@@ -1987,13 +2002,12 @@ static void no_space_text_draw(struct screen *screen, const struct no_space_text
    its light in the accent */
 static void modern_full_sign(int x, int y)
 {
-    const struct ui_theme_look *const look = ui_theme_look(global_settings.dark_theme);
     lcd_set_drawmode(DRMODE_FG);
-    lcd_set_foreground(look->colour[UI_COLOUR_QUIET]);
+    lcd_set_foreground(ui_colour(UI_COLOUR_QUIET));
     lcd_alpha_bitmap_part(modern_full_drive_alpha, 0, 0, MODERN_FULL_DRIVE_W,
                           x + MODERN_FULL_DRIVE_X, y + MODERN_FULL_DRIVE_Y,
                           MODERN_FULL_DRIVE_W, MODERN_FULL_DRIVE_H);
-    lcd_set_foreground(look->colour[UI_COLOUR_ACCENT]);
+    lcd_set_foreground(ui_colour(UI_COLOUR_ACCENT));
     lcd_alpha_bitmap_part(modern_full_light_alpha, 0, 0, MODERN_FULL_LIGHT_W,
                           x + MODERN_FULL_LIGHT_X, y + MODERN_FULL_LIGHT_Y,
                           MODERN_FULL_LIGHT_W, MODERN_FULL_LIGHT_H);
@@ -2005,17 +2019,16 @@ static void modern_full_draw(struct screen *screen, const struct car_words *word
                              const struct no_space_text *t)
 {
     const bool dark = global_settings.dark_theme;
-    const struct ui_theme_look *const look = ui_theme_look(dark);
-    modern_car_chrome(screen, dark, look);
+    modern_car_chrome(screen, dark);
     const int top = MODERN_USB_STATUS + 1, sign_h = MODERN_FULL_H + 2;
     const int block = sign_h + MODERN_USB_TEXT_GAP + car_words_h(words) + LIBRARY_COUNT_GAP
                       + no_space_text_h(t);
     const int sign_y = top + MAX(0, (LCD_HEIGHT - top - block) / 2);
     modern_full_sign((LCD_WIDTH - MODERN_FULL_W) / 2, sign_y + 1);
     const int words_y = sign_y + sign_h + MODERN_USB_TEXT_GAP;
-    car_words_draw(screen, words, words_y, look->colour[UI_COLOUR_TEXT]);
+    car_words_draw(screen, words, words_y, ui_colour(UI_COLOUR_TEXT));
     no_space_text_draw(screen, t, words_y + car_words_h(words) + LIBRARY_COUNT_GAP,
-                       look->colour[UI_COLOUR_VALUE]);
+                       ui_colour(UI_COLOUR_VALUE));
 }
 
 /* Neo's: the large drive in the middle of its USB sign's place, the
@@ -2069,7 +2082,7 @@ static void dieter_full_draw(struct screen *screen, const struct car_words *word
 
 void no_space_screen_show(const char *title, const char *text)
 {
-    const int theme = global_settings.ui_theme;
+    const int theme = usb_theme();
     struct screen *screen = &screens[SCREEN_MAIN];
     sign_library = false;
     sign_shown = (struct sign_shown){ title, text, 0, 0, sign_battery_now() };
@@ -2805,20 +2818,17 @@ static void charge_draw_neo(struct screen *screen)
 static void charge_draw_modern(struct screen *screen)
 {
     const bool dark = global_settings.dark_theme;
-    const struct ui_theme_look *const look = ui_theme_look(dark);
     screen->set_drawmode(DRMODE_SOLID);
-    screen->set_foreground(look->colour[UI_COLOUR_GROUND]);
+    screen->set_foreground(ui_colour(UI_COLOUR_GROUND));
     screen->fillrect(0, MODERN_USB_STATUS, LCD_WIDTH, LCD_HEIGHT - MODERN_USB_STATUS);
-    screen->set_foreground(dark ? LCD_RGBPACK(0x10, 0x10, 0x10)
-                                : LCD_RGBPACK(0xf7, 0xf7, 0xf7));
+    screen->set_foreground(modern_bar_colour(dark));
     screen->fillrect(0, 0, LCD_WIDTH, MODERN_USB_STATUS);
-    screen->set_foreground(dark ? LCD_RGBPACK(0x20, 0x24, 0x29)
-                                : LCD_RGBPACK(0xe6, 0xe7, 0xef));
+    screen->set_foreground(modern_rule_colour(dark));
     screen->hline(0, LCD_WIDTH - 1, MODERN_USB_STATUS);
     /* the state in the bar's middle, where the name is; the battery and the
        words a block as the sign and its words are (modern_usb_draw()) */
     screen->set_drawmode(DRMODE_FG);
-    screen->set_foreground(look->colour[UI_COLOUR_TEXT]);
+    screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     screen->setfont(modern_usb_font);
     int width;
     screen->getstringsize(charge_title(), &width, NULL);
@@ -2828,14 +2838,14 @@ static void charge_draw_modern(struct screen *screen)
     const int sign_y = MODERN_USB_STATUS + 1 - MODERN_USB_USB_Y
         + (ground - (MODERN_USB_USB_H + MODERN_USB_TEXT_GAP + ascent)) / 2;
     charge_battery_at(LCD_WIDTH / 2, sign_y + MODERN_USB_USB_Y + MODERN_USB_USB_H / 2,
-                      charge_level_shown(), look->colour[UI_COLOUR_GROUND],
-                      look->colour[UI_COLOUR_SWITCH_ON], look->colour[UI_COLOUR_RING_TRACK],
-                      look->colour[UI_COLOUR_QUIET]);
+                      charge_level_shown(), ui_colour(UI_COLOUR_GROUND),
+                      ui_colour(UI_COLOUR_SWITCH_ON), ui_colour(UI_COLOUR_RING_TRACK),
+                      ui_colour(UI_COLOUR_QUIET));
     if (charge_words >= 0)
     {
         const char *const words = str(charge_words);
         screen->set_drawmode(DRMODE_FG);
-        screen->set_foreground(look->colour[UI_COLOUR_TEXT]);
+        screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
         screen->setfont(IPOD_USB_WORDS_FONT);
         screen->getstringsize(words, &width, NULL);
         screen->putsxy((LCD_WIDTH - width) / 2,
@@ -2944,7 +2954,7 @@ static void charge_update(struct viewport *parent)
         return;
     struct screen *screen = &screens[SCREEN_MAIN];
     struct viewport *last_vp = screen->set_viewport(parent);
-    if (global_settings.ui_theme == UI_THEME_NEO)
+    if (usb_theme() == UI_THEME_NEO)
     {
         struct glass_box box;
         glass_box_of(GLASS_CHARGING, &box);
@@ -2977,11 +2987,11 @@ static void charge_draw(struct viewport *parent)
     charge_base = charge_level();
     charge_step = 0;
     charge_next = current_tick + CHARGE_STEP;
-    if (global_settings.ui_theme == UI_THEME_NEO)
+    if (usb_theme() == UI_THEME_NEO)
         charge_draw_neo(screen);
-    else if (global_settings.ui_theme == UI_THEME_MODERN)
+    else if (usb_theme() == UI_THEME_MODERN)
         charge_draw_modern(screen);
-    else if (global_settings.ui_theme == UI_THEME_DIETER)
+    else if (usb_theme() == UI_THEME_DIETER)
         charge_draw_dieter(screen);
     else if (classic5g_power())
         charge_draw_5g(screen);
@@ -3216,11 +3226,12 @@ static int charge_question(unsigned int seq)
 #endif
     /* the whole width, over the main menu's pane too, as a menu over Now
        Playing has it (onplay.c) */
-    const bool was_wide = menu_wide();
+    const bool was_wide = menu_wide(), was_home = menu_set_home(false);
     menu_set_wide(true);
     push_current_activity(ACTIVITY_OPTIONSELECT);
     gui_synclist_init(&lists, charge_question_name, NULL, false, 1, NULL);
     gui_synclist_set_title(&lists, str(LANG_USB_ASK_TITLE), Icon_NOICON);
+    lists.lower_case = true;
     gui_synclist_set_nb_items(&lists, 2);
     gui_synclist_select_item(&lists, 0);
     gui_synclist_draw(&lists);
@@ -3243,6 +3254,7 @@ static int charge_question(unsigned int seq)
     pop_current_activity();
     /* the screen after it, the main menu, drawn whole anyway */
     menu_set_wide_later(was_wide);
+    menu_set_home(was_home);
     FOR_NB_SCREENS(i)
         viewportmanager_theme_undo(i, false);
     return answer;

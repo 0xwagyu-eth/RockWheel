@@ -1096,6 +1096,8 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int width, int height);
 #endif
 
+#define EDGE_BAR_CUT 3
+
 static void style_line(struct screen *display,
                        int x, int y, struct line_desc *line)
 {
@@ -1165,6 +1167,25 @@ static void style_line(struct screen *display,
             selection_gradient(display, x, y, width, bar_height,
                                row*line->nlines, row*line->line + line->row_top,
                                line);
+            /* Zune's bar at the screen's edge, short of the row's top and
+               foot by EDGE_BAR_CUT, each part of the row its own part of it */
+            const int edge = ui_metric(UI_METRIC_SELECTION_EDGE);
+            /* not for the part of a row a long name scrolls in, whose
+               viewport starts further in */
+            const struct viewport *const vp = *display->current_viewport;
+            const bool rtl = VP_IS_RTL(vp);
+            if (edge && display->screen_type == SCREEN_MAIN
+                && (rtl ? vp->x + width >= LCD_WIDTH : vp->x + x <= 0))
+            {
+                const int top = MAX(EDGE_BAR_CUT - line->row_top, 0);
+                const int foot = MIN(row - EDGE_BAR_CUT - line->row_top, bar_height);
+                if (foot > top)
+                {
+                    display->set_foreground(ui_colour(UI_COLOUR_ACCENT));
+                    display->fillrect(rtl ? width - edge : x, y + top, edge,
+                                      foot - top);
+                }
+            }
             break;
         }
         case STYLE_COLORBAR:
@@ -1389,7 +1410,8 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
 
 static const struct glyph *glyph(int which)
 {
-    const int theme = global_settings.ui_theme;
+    /* Zune's are Modern's */
+    const int theme = ui_theme_zune() ? UI_THEME_MODERN : global_settings.ui_theme;
     return &glyphs[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC][which];
 }
 
@@ -2229,7 +2251,9 @@ void line_draw_subline(struct screen *display, int font, int x, int y,
     if (coloured(line, STYLE_COLORED|STYLE_COLORBAR|STYLE_GRADIENT))
     {
         colour = on_selection(line);
-        accent_colour = ui_metric(UI_METRIC_SELECTION_SIGNAL)
+        accent_colour = ui_metric(UI_METRIC_SELECTION_EDGE) ?
+                        ui_colour(UI_COLOUR_ACCENT)
+                        : ui_metric(UI_METRIC_SELECTION_SIGNAL)
                         && coloured(line, STYLE_COLORBAR|STYLE_GRADIENT) ?
                         (unsigned)global_settings.lst_color : line->text_color;
     }

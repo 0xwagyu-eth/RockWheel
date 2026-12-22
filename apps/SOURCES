@@ -129,6 +129,7 @@ gui/line.c
 gui/glass.c
 gui/cover_caution.c
 gui/ui_theme.c
+gui/zune_home.c
 gui/bitmap/list.c
 gui/bitmap/list-skinned.c
 gui/option_select.c

@@ -15,6 +15,7 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
+#include "gui/zune_home.h"
 #include "config.h"
 #include <string.h>
 #include <stdlib.h>
@@ -404,6 +405,9 @@ static bool resume_find(const char **file, struct itunesdb_art *art)
 
 void menu_cover_forget(void)
 {
+#ifdef UI_THEME_HAS_ZUNE
+    zune_home_forget();
+#endif
     menu_art.width = 0;
     resume.looked = false;
     sharp_undraw();

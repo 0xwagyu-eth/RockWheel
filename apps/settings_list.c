@@ -359,10 +359,17 @@ static const char graphic_numeric[] = "graphic,numeric";
    of enum's (ui_theme.h). Classic (7G)'s "classic 7g" reads Classic, which
    took its look (settings.c cfg_was[]) */
 #if defined(UI_THEME_HAS_CLASSIC_5G)
+#ifdef UI_THEME_HAS_ZUNE
+#define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter,zune"
+#define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
+                         ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
+                         ID2P(LANG_THEME_DIETER), ID2P(LANG_THEME_ZUNE)
+#else
 #define UI_THEME_NAMES "classic,classic 5g,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_CLASSIC_5G), \
                          ID2P(LANG_THEME_MODERN), ID2P(LANG_THEME_NEO), \
                          ID2P(LANG_THEME_DIETER)
+#endif
 #else
 #define UI_THEME_NAMES "classic,modern,neo,dieter"
 #define UI_THEME_PHRASES ID2P(LANG_THEME_CLASSIC), ID2P(LANG_THEME_MODERN), \
@@ -3643,6 +3650,16 @@ const struct settings_list settings[] = {
                    "orange,red,yellow,green", dieter_colour_changed, UI_SIGNAL_COUNT,
                    ID2P(LANG_COLOUR_ORANGE), ID2P(LANG_COLOUR_RED),
                    ID2P(LANG_COLOUR_YELLOW), ID2P(LANG_COLOUR_GREEN)),
+#ifdef UI_THEME_HAS_ZUNE
+    /* and in Zune: its accent, in the order of enum ui_zune_colour */
+    CHOICE_SETTING(F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED, zune_colour,
+                   LANG_THEME_COLOUR, UI_ZUNE_DEFAULT, "zune colour",
+                   "magenta,orange,blue,lime,purple,red", zune_colour_changed,
+                   UI_ZUNE_COUNT,
+                   ID2P(LANG_COLOUR_MAGENTA), ID2P(LANG_COLOUR_ORANGE),
+                   ID2P(LANG_COLOUR_BLUE), ID2P(LANG_COLOUR_LIME),
+                   ID2P(LANG_COLOUR_PURPLE), ID2P(LANG_COLOUR_RED)),
+#endif
 #ifdef HAVE_SCROBBLER
     /* Settings > Listening History > Last.fm: the plays in /.scrobbler.log,
        for an uploader to send to Last.fm. On unless switched off, so that

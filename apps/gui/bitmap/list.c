@@ -1112,6 +1112,41 @@ int list_row_spread(const struct gui_synclist *list, enum screen_type screen,
     return MIN(height - fit * row, fit);
 }
 
+/* a menu's row in lower case, for the letters of the languages' alphabets
+   that have cases (gui_synclist.lower_case) */
+static unsigned lower_letter(unsigned c)
+{
+    if ((c >= 'A' && c <= 'Z') || (c >= 0xc0 && c <= 0xde && c != 0xd7)
+        || (c >= 0x391 && c <= 0x3ab) || (c >= 0x410 && c <= 0x42f))
+        return c + 32;
+    if (c == 0x130)
+        return 'i';
+    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14a && c <= 0x177)
+        || (c >= 0x490 && c <= 0x4bf) || (c >= 0x1ea0 && c <= 0x1eff))
+        return c | 1;
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17e))
+        return c + (c & 1);
+    if (c >= 0x400 && c <= 0x40f)
+        return c + 80;
+    if (c >= 0x388 && c <= 0x38a)
+        return c + 37;
+    return c == 0x386 ? 0x3ac : c == 0x38c ? 0x3cc
+           : c == 0x38e || c == 0x38f ? c + 63 : c;
+}
+
+void list_lower_text(char *out, size_t size, const char *in)
+{
+    const unsigned char *text = (const unsigned char *)in;
+    char *const end = out + size - 5; /* a letter's bytes and the end */
+    while (*text && out < end)
+    {
+        ucschar_t c;
+        text = utf8decode(text, &c);
+        out = (char *)utf8encode(lower_letter(c), (unsigned char *)out);
+    }
+    *out = '\0';
+}
+
 void list_draw(struct screen *display, struct gui_synclist *list)
 {
     int start, end, item_offset, i;
@@ -1439,6 +1474,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                                   && screen == SCREEN_MAIN
                                   && ui_theme_classic_family();
 
+    /* where a row's cover starts, clear of that bar */
+#define COVER_EDGE_X 10
+    /* no band on the selected row but a bar at its edge, and the others
+       quiet (line.c style_line()) */
+    const int edge = screen == SCREEN_MAIN ? ui_metric(UI_METRIC_SELECTION_EDGE) : 0;
+
     /* the rows at the end drawn as one, below */
     const int foot = list->nb_items - list->foot_rows;
     for (int row = MAX(start, list->block_rows); row < end && row < foot; row++)
@@ -1469,6 +1510,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             line_indent++;
             entry_name++;
         }
+        char lower_buf[MAX_PATH];
+        if (edge && list->lower_case)
+        {
+            list_lower_text(lower_buf, sizeof(lower_buf), (const char *)entry_name);
+            entry_name = (unsigned char *)lower_buf;
+        }
         if (line_indent)
         {
             if (list->show_icons)
@@ -1479,7 +1526,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* the padding moves the text only, the selection stays full width;
            a list with covers has its own in a theme that names one, for its
            rows without a cover */
-        const int row_start = line_indent + indent;
+        const int row_start = line_indent + indent + (covers && edge ? COVER_EDGE_X : 0);
         line_indent = row_start + (covers && ui_metric(UI_METRIC_ROW_COVER_INSET) ?
                                    ui_metric(UI_METRIC_ROW_COVER_INSET)
                                    : global_settings.list_text_padding);
@@ -1584,7 +1631,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             /* a theme's selected name in its signal colour on the band
                (Dieter's): the name, and a setting's value beside it
                (menu_draw_value_line()); its subline keeps its tone */
-            if (ui_metric(UI_METRIC_SELECTION_SIGNAL) && (style & STYLE_GRADIENT))
+            if (ui_metric(UI_METRIC_SELECTION_SIGNAL) && !edge && (style & STYLE_GRADIENT))
                 linedes.text_color = ui_colour(UI_COLOUR_SIGNAL);
 #endif
 #ifdef HAVE_LCD_COLOR
@@ -1627,7 +1674,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
            greyscale screen has neither it nor its setting (settings.h), as
            before */
         if ((is_selected || ui_metric(UI_METRIC_CHEVRON_ALL))
-            && global_settings.list_selector_chevron
+            && !edge && global_settings.list_selector_chevron
             && !lang_is_rtl()
             && list->callback_has_children
             && list->callback_has_children(i, list->data))
@@ -1724,6 +1771,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             if (VP_IS_RTL(list_text_vp))
                 list_text_vp->x -= band;
         }
+#ifdef HAVE_LCD_COLOR
+        if (edge && !is_selected)
+            display->set_foreground(ui_colour(UI_COLOUR_QUIET));
+#endif
         if (light_group)
             draw_light_group(&list_info);
         else if (section_name)
@@ -1731,6 +1782,10 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             _default_listdraw_fn(&list_info);
         else
             callback_draw_item(&list_info);
+#ifdef HAVE_LCD_COLOR
+        if (edge && !is_selected)
+            display->set_foreground(global_settings.fg_color);
+#endif
         if (band)
         {
             list_text_vp->width -= band;

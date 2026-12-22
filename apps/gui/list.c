@@ -33,6 +33,7 @@
 #include "menu.h"
 #include "screen_access.h"
 #include "list.h"
+#include "zune_home.h"
 #include "control_center.h"
 #include "skin_engine/menu_cover.h"
 #include "scrollbar.h"
@@ -207,6 +208,10 @@ void list_init_item_height(struct gui_synclist *list, enum screen_type screen)
         line_height = font_get(vp->font)->height;
     if (list->callback_get_subline && screen == SCREEN_MAIN)
         line_height = list_two_lines_height(vp->font);
+#ifdef UI_THEME_HAS_ZUNE
+    if (screen == SCREEN_MAIN && zune_home_list(list))
+        line_height = ZUNE_HOME_ROW;
+#endif
 #ifdef HAVE_TOUCHSCREEN
     /* the 4/12 factor is designed for reasonable item size on a 160dpi screen */
     if (global_settings.list_line_padding == -1)
@@ -300,11 +305,13 @@ void gui_synclist_init(struct gui_synclist * gui_list,
         else
             gui_list->parent[i] = &parent[i];
     }
+    /* before the rows' height, which is another in Zune's main menu */
+    gui_list->data = data;
     list_init_viewports(gui_list);
     FOR_NB_SCREENS(i)
         list_init_item_height(gui_list, i);
-    gui_list->data = data;
     gui_list->scroll_all = scroll_all;
+    gui_list->lower_case = false;
     gui_list->selected_size = selected_size;
     if (selected_size != 1)
         FOR_NB_SCREENS(i)
@@ -403,6 +410,11 @@ void gui_synclist_draw(struct gui_synclist *gui_list)
     gui_list->initial_shown = false;
     FOR_NB_SCREENS(i)
     {
+#ifdef UI_THEME_HAS_ZUNE
+        if (i == SCREEN_MAIN && zune_home_list(gui_list))
+            zune_home_draw(gui_list);
+        else
+#endif
         if (!skinlist_draw(&screens[i], gui_list))
             list_draw(&screens[i], gui_list);
         skin_mark_dirty(i);

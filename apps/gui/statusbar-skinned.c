@@ -182,6 +182,23 @@ struct viewport *sb_skin_peek_info_vp(enum screen_type screen)
     return &vp->vp;
 }
 
+/* The lists' viewport by its name in the skin, NULL for the default one; as
+   it is if the skin has none of the name */
+void sb_skin_choose_info_vp(enum screen_type screen, const char *name)
+{
+    if (!sbs_loaded[screen])
+        return;
+    struct wps_data *data = skin_get_gwps(CUSTOM_STATUSBAR, screen)->data;
+    if (!name)
+        infovp_label[screen] = VP_DEFAULT_LABEL;
+    else
+    {
+        const struct skin_viewport *const vp = skin_find_item(name, SKIN_FIND_UIVP, data);
+        if (vp)
+            infovp_label[screen] = vp->label;
+    }
+}
+
 static OFFSETTYPE(char*) kept_infovp_label, kept_oldinfovp_label;
 
 void sb_skin_keep_info_vp(void)

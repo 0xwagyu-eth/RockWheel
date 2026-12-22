@@ -642,6 +642,7 @@ bool option_screen(const struct settings_list *setting,
         temp_var = oldvalue = *(bool*)setting->setting?1:0;
     }
     else return false; /* only int/bools can go here */
+    const bool was_home = menu_set_home(false);
     push_current_activity(ACTIVITY_OPTIONSELECT);
     gui_synclist_init(&lists, value_setting_get_name_cb,
                       (void*)setting, false, 1, parent);
@@ -654,15 +655,24 @@ bool option_screen(const struct settings_list *setting,
         title = P2STR(option_title);
 
     gui_synclist_set_title(&lists, title, Icon_Questionmark);
+    lists.lower_case = true;
 #if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
     if (setting->setting == &global_settings.theme_colour
         || setting->setting == &global_settings.classic_colour
+#ifdef UI_THEME_HAS_ZUNE
+        || setting->setting == &global_settings.zune_colour
+#endif
         || setting->setting == &global_settings.dieter_colour)
     {
         colour_swatch = setting->setting == &global_settings.theme_colour
                         ? ui_theme_colour_swatch
                         : setting->setting == &global_settings.classic_colour
-                        ? ui_theme_accent_swatch : ui_theme_signal_swatch;
+                        ? ui_theme_accent_swatch
+#ifdef UI_THEME_HAS_ZUNE
+                        : setting->setting == &global_settings.zune_colour
+                        ? ui_theme_zune_swatch
+#endif
+                        : ui_theme_signal_swatch;
         lists.callback_draw_item = colour_row_draw;
     }
 #endif
@@ -740,6 +750,7 @@ bool option_screen(const struct settings_list *setting,
         else if(default_event_handler(action) == SYS_USB_CONNECTED)
         {
             pop_current_activity();
+            menu_set_home(was_home);
             return true;
         }
 
@@ -757,6 +768,7 @@ bool option_screen(const struct settings_list *setting,
 
     }
     pop_current_activity();
+    menu_set_home(was_home);
     return false;
 }
 

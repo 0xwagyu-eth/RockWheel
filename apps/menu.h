@@ -173,6 +173,14 @@ const char *usb_value_hint(int value);
    theme without the pane (UI_METRIC_NO_PANE); on the iPod photo the main
    menu too with Cover Beside Menu off */
 bool menu_theme_wide(void);
+/* the screen (GO_TO_...) a row of the menu shown leads to, -1 if it is of
+   another kind */
+int menu_row_screen(const struct gui_synclist *list, int row);
+/* the main menu is the list shown, not one opened over it (%LH) */
+bool menu_home(void);
+/* and to say so: returns what it was, to put back. The lists' place is the
+   skin's "home" viewport from then on, where it has one */
+bool menu_set_home(bool on);
 void menu_set_wide(bool wide);
 /* the same, the theme drawn so when it next is: for Now Playing next, which
    has the screen without it. Drawn at once, it took 110-230 ms then. */

@@ -134,6 +134,7 @@
 #define DOTS_UP         14
 #endif
 #define COLUMN_GAP      12  /* between the legend's columns */
+#define ZUNE_BAND_H     18  /* Zune's small name over a card */
 #define ROWS_FOOT_GAP   3   /* the least between the last row and the dots */
 #define CARDS           3
 #define MAX_ROWS        17  /* a card's, or the list's all */
@@ -511,6 +512,16 @@ static int draw_band(const char *title)
     struct screen *display = &screens[SCREEN_MAIN];
     const int y0 = vp.y;
     display->set_drawmode(DRMODE_SOLID);
+#ifdef UI_THEME_HAS_ZUNE
+    /* Zune's: a group's small name in the accent, as its lists have them */
+    if (ui_theme_zune())
+    {
+        const int group = font_of(UI_FONT_GROUP);
+        text(group, ui_metric(UI_METRIC_TEXT_INSET), y0, title,
+             ui_colour(UI_COLOUR_ACCENT));
+        return y0 + ZUNE_BAND_H;
+    }
+#endif
     if (classic())
     {
         const unsigned top = dark() ? rgb(0x2a, 0x2c, 0x31) : rgb(0xf7, 0xf9, 0xfb);

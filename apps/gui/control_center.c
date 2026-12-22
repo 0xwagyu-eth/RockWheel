@@ -2813,7 +2813,7 @@ int control_center_run(int held, int context)
        drawn whole would draw again, title and all, left alone */
     viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
     gui_synclist_skin_redraw_off();
-    const bool was_wide = menu_wide();
+    const bool was_wide = menu_wide(), was_home = menu_set_home(false);
     menu_set_wide_later(true);
     menu_state_save();
 
@@ -2894,6 +2894,7 @@ int control_center_run(int held, int context)
     menu_state_restore();
     if (!was_wide)
         menu_set_wide_later(false);
+    menu_set_home(was_home);
     /* the lists' viewport beside the pane, Music's or the main menu's, which
        the theme drawn in the whole width meanwhile chose otherwise: else the
        list under it, drawn next, took the whole width, and the pane drawn

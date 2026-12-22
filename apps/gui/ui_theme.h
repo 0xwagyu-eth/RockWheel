@@ -80,6 +80,15 @@
 #define UI_CLASSIC_7G
 #endif
 
+/* Zune: a Zune's look, big light lower case words with one accent, on white
+   or, with Dark Theme, on black as the player's own
+   (themes/tools/make_zune_theme.py). For the 320x240 colour screens alone;
+   its main menu is drawn by gui/zune_home.c */
+#if defined(HAVE_LCD_COLOR) && (LCD_DEPTH == 16) \
+    && (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
+#define UI_THEME_HAS_ZUNE
+#endif
+
 /* in the order of the Theme row's values: global_settings.ui_theme, which
    plugins read, has their numbers, config.cfg their names */
 enum {
@@ -90,6 +99,9 @@ enum {
     UI_THEME_MODERN,
     UI_THEME_NEO,
     UI_THEME_DIETER,
+#ifdef UI_THEME_HAS_ZUNE
+    UI_THEME_ZUNE,
+#endif
     UI_THEME_COUNT
 };
 
@@ -534,6 +546,11 @@ enum ui_metric {
        their top (gui/bitmap/list.c), 220 px as four rows of 25 and five of
        24. 0 for rows all of one height */
     UI_METRIC_ROW_SPREAD,
+    /* Zune's lists: the selected row has no band but a bar of the accent, as
+       wide as this, at the screen's edge; its name in the selection's text
+       colour and the other rows' in UI_COLOUR_QUIET, menus' rows in lower
+       case (gui_synclist.lower_case), and no chevrons. 0 for a band */
+    UI_METRIC_SELECTION_EDGE,
     UI_METRIC_COUNT
 };
 
@@ -588,6 +605,14 @@ enum ui_signal_colour {
     UI_SIGNAL_COUNT
 };
 #define UI_SIGNAL_DEFAULT UI_SIGNAL_ORANGE
+
+/* Zune's accents, as its user chooses among them */
+enum ui_zune_colour {
+    UI_ZUNE_MAGENTA, UI_ZUNE_ORANGE, UI_ZUNE_BLUE, UI_ZUNE_LIME,
+    UI_ZUNE_PURPLE, UI_ZUNE_RED,
+    UI_ZUNE_COUNT
+};
+#define UI_ZUNE_DEFAULT UI_ZUNE_MAGENTA
 
 /* What the screen shown belongs to, as an app on a Mac: Multicolor gives each
    its own colour. The first three are the database's kinds of track
@@ -785,6 +810,12 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 /* the setting changed: the screen is to be drawn again whole, the skins
    choosing their pictures by it */
 void ui_theme_signal_changed(void);
+/* the theme is Zune: false on a screen that hasn't it (UI_THEME_HAS_ZUNE) */
+bool ui_theme_zune(void);
+/* one of Zune's accents beside its name in the list of them */
+unsigned ui_theme_zune_swatch(int colour, int quarter);
+/* its accent changed: the screen is to be drawn again whole */
+void ui_theme_zune_changed(void);
 #ifdef HAVE_CPU_OVERCLOCK
 /* Settings > Overclock's red, its name's and its hint's, on its warning too:
    Dieter's signal red, in every theme, for the look's ground, dark or light

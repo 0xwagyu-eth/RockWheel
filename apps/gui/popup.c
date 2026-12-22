@@ -601,7 +601,12 @@ static void style_make(void)
     style.yes = flat_part(C(UI_COLOUR_SELECTOR_START), NO_OUTLINE);
     style.yes_text = C(UI_COLOUR_SELECTOR_TEXT);
     style.fill = style.yes;
-    if (global_settings.ui_theme == UI_THEME_MODERN)
+    if (ui_theme_zune())
+    {
+        style.yes = style.fill = flat_part(C(UI_COLOUR_ACCENT), NO_OUTLINE);
+        style.yes_text = LCD_WHITE;
+    }
+    if (global_settings.ui_theme == UI_THEME_MODERN || ui_theme_zune())
     {
         /* the corners of Quick Scroll's box (line.c draw_initial_box());
            in the light look a card of the ground's white, which a soft

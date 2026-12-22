@@ -182,6 +182,9 @@ struct gui_synclist
     /* whether the text of the whole items of the list have to be
      * scrolled or only for the selected item */
     bool scroll_all;
+    /* a menu, whose rows a theme with UI_METRIC_SELECTION_EDGE has in lower
+       case: not names from the library, which keep theirs */
+    bool lower_case;
     int nb_items;
     int selected_item;
 
@@ -463,6 +466,8 @@ extern int list_row_spread(const struct gui_synclist *list,
    rested on a row without one. For a list with hints (list_hint_band()).
    It notes the band as shown or gone: call it only as the band is drawn */
 extern const char *list_hint_text(const struct gui_synclist *list);
+/* a text in lower case, as Zune's menus have theirs (lower_case) */
+extern void list_lower_text(char *out, size_t size, const char *text);
 /* three lines of hints and their margins in the theme's font and pitch:
    Classic's 72, less in a theme of smaller hints, which leaves a row more */
 #define LIST_HINT_BAND (ui_metric(UI_METRIC_HINT_TOP) \

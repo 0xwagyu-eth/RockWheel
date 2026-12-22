@@ -536,6 +536,16 @@ void dieter_colour_changed(int colour)
     ui_theme_signal_changed();
 }
 
+#ifdef UI_THEME_HAS_ZUNE
+void zune_colour_changed(int colour)
+{
+    (void)colour;
+    if (!settings_loaded)
+        return;
+    ui_theme_zune_changed();
+}
+#endif
+
 void night_mode_changed(bool on)
 {
     if (settings_loaded)

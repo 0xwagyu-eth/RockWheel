@@ -1434,6 +1434,11 @@ struct user_settings
        a fault at the raised clock turns it Off at the next boot */
     bool overclock;
 #endif
+#ifdef UI_THEME_HAS_ZUNE
+    /* Settings > Appearance > Theme > Colour in Zune: one of enum
+       ui_zune_colour (gui/ui_theme.h), Magenta the default */
+    int zune_colour;
+#endif
 };
 
 /* the times the hint of where Sort By is shows at most (sort_by_hints), and

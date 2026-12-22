@@ -24,6 +24,7 @@
 */
 #include <stdbool.h>
 #include <stdlib.h>
+#include "gui/zune_home.h"
 #include "config.h"
 #include "system.h"
 
@@ -126,6 +127,14 @@ static int get_menu_selection(int selected_item, const struct menu_item_ex *menu
         && (selected_item<current_subitems_count))
         return current_subitems[selected_item];
     return selected_item;
+}
+
+int menu_row_screen(const struct gui_synclist *list, int row)
+{
+    const struct menu_item_ex *const menu = list->data;
+    const struct menu_item_ex *const item =
+        menu->submenus[get_menu_selection(row, menu)];
+    return (item->flags & MENU_TYPE_MASK) == MT_RETURN_VALUE ? item->value : -1;
 }
 
 /* The settings list shows what each setting is set to, and one with few values
@@ -922,7 +931,8 @@ static bool row_is_setting(const struct gui_synclist *list, const char *text)
 {
     const char *sort_by = str(LANG_SORT_BY);
     const size_t len = strlen(sort_by);
-    return (!strncmp(text, sort_by, len) && text[len] == '\t')
+    /* in either case (gui_synclist.lower_case) */
+    return (!strncasecmp(text, sort_by, len) && text[len] == '\t')
            || menu_of_settings(list);
 }
 
@@ -1338,7 +1348,8 @@ static void draw_value_line(struct list_putlineinfo_t *info,
         end.colour = !inked ? (!setting ? VALUE_COLOUR
                                : value_as == VALUE_AS_SETTING ? set_value_colour()
                                : ui_theme_settings_value())
-                   : setting && bar ? (unsigned)info->linedes->text_color
+                   : setting && bar && !ui_metric(UI_METRIC_SELECTION_EDGE) ?
+                     (unsigned)info->linedes->text_color
                    : ui_colour(UI_COLOUR_VALUE_SELECTED);
     }
     end.text = value;
@@ -1536,6 +1547,7 @@ static int init_menu_lists(const struct menu_item_ex *menu,
     }
     title = init_title(menu, &icon, buf, buf_sz);
     gui_synclist_set_title(lists, title, icon);
+    lists->lower_case = true;
     gui_synclist_set_icon_callback(lists, global_settings.show_icons?menu_get_icon:NULL);
     gui_synclist_set_has_children_callback(lists, menu_has_children);
     if(global_settings.talk_menu)
@@ -1684,6 +1696,30 @@ bool menu_theme_wide(void)
         return true;
 #endif
     return wide || ui_metric(UI_METRIC_NO_PANE);
+}
+
+static bool home = false;
+bool menu_home(void)
+{
+    return home;
+}
+
+bool menu_set_home(bool on)
+{
+    const bool was = home;
+    if (on == was)
+        return was;
+    home = on;
+#ifdef UI_THEME_HAS_ZUNE
+    if (ui_theme_zune())
+    {
+        /* before the skin is drawn: a list made first would have the place
+           of the one before it */
+        sb_skin_choose_info_vp(SCREEN_MAIN, on ? "home" : "wide");
+        skin_request_full_update(CUSTOM_STATUSBAR);
+    }
+#endif
+    return was;
 }
 
 void menu_set_wide(bool on)
@@ -1878,6 +1914,7 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
     touchscreen_set_mode(global_settings.touch_mode);
 #endif
 
+    const bool was_home = menu_set_home(menu == &root_menu_);
     title = init_title(menu, &icon, buf, sizeof buf);
     FOR_NB_SCREENS(i)
     {
@@ -1926,6 +1963,11 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
         /* query audio status to see if it changed */
         redraw_lists = query_audio_status(&old_audio_status);
         menu_cover_memory();
+#ifdef UI_THEME_HAS_ZUNE
+        /* the song playing or its cover, behind the main menu's words */
+        if (menu == &root_menu_ && zune_home_changed())
+            redraw_lists = true;
+#endif
 #if CONFIG_TUNER
         /* the Radio Remote attached or gone: the main menu's Radio and
            Settings' Radio Region come or go at once */
@@ -2407,5 +2449,6 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
     /* the next screen draws it: drawn here it'd show for a moment before that */
     selected_panel = MENU_PANEL_NONE;
     tree_root = outer_root;
+    menu_set_home(was_home);
     return ret;
 }
