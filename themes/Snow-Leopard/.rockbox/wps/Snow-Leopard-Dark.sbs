@@ -57,22 +57,22 @@
 %Vl(moonpw,222,2,13,14,-)
 %xd(N)
 # the bar over the main menu's list
-%Vl(th,54,1,51,17,2)%Vf(e6e6e8)
+%Vl(th,6,1,99,17,2)%Vf(e6e6e8)
 %ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
-%Vl(tnh,54,1,36,17,2)%Vf(e6e6e8)
+%Vl(tnh,6,1,84,17,2)%Vf(e6e6e8)
 %ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
-%Vl(tph,54,1,19,17,2)%Vf(e6e6e8)
-
-%Vl(tpnh,54,1,4,17,2)%Vf(e6e6e8)
-
-%Vl(tkh,54,1,36,17,2)%Vf(e6e6e8)
+%Vl(tph,6,1,67,17,2)%Vf(e6e6e8)
 %ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
-%Vl(tknh,54,1,23,17,2)%Vf(e6e6e8)
-
-%Vl(tkph,54,1,4,17,2)%Vf(e6e6e8)
-
-%Vl(tkpnh,54,1,1,17,2)%Vf(e6e6e8)
-
+%Vl(tpnh,6,1,52,17,2)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkh,6,1,84,17,2)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tknh,6,1,71,17,2)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkph,6,1,52,17,2)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
+%Vl(tkpnh,6,1,39,17,2)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%?if(%Li, =, 33)<iPod|%s%Lt>>
 %Vl(bath,129,3,26,13,-)
 %?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
 %Vl(levelh,92,2,34,14,3)%Vf(e6e6e8)

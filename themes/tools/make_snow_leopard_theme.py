@@ -15,8 +15,8 @@ bar, its title in the middle, and the pane's icons painted over this theme's
 ground. Now Playing is written here; its small signs are Modern's in this
 theme's inks (make_zune_theme.py recolour()). The radio is Classic's.
 
-The window's buttons, the aurora behind the pane, the display and the bars are
-drawn here: nothing is taken from Apple's pictures.
+The aurora behind the pane, the display and the bars are drawn here: nothing is
+taken from Apple's pictures.
 
 Needs Pillow and numpy.
 """
@@ -84,29 +84,9 @@ def supersampled(w, h, draw, k=8):
 
 
 # ---- a window ------------------------------------------------------------
-BUTTONS = (('ff6a5e', 'c8281c'), ('ffd04a', 'c98d10'), ('8fdc55', '3f9a1c'))
-BUTTON_X, BUTTON_STEP, BUTTON_D = 7, 15, 11
-TITLE_X = BUTTON_X + 2 * BUTTON_STEP + BUTTON_D + 6
+TITLE_X = 6
 TITLE_LEAST = 36                # "iPod"
-
-
-def button(light, dark):
-    """one of the three, a glass bead: deep at its top, glowing at its foot, a gleam under its rim"""
-    n = BUTTON_D
-    k = 16
-    y, x = np.mgrid[0:n * k, 0:n * k].astype(float)
-    u, v = (x + .5) / (n * k) * 2 - 1, (y + .5) / (n * k) * 2 - 1
-    r = np.hypot(u, v)
-    c = lerp(hexc(dark), hexc(light), np.clip(.25 + .5 * (v + 1), 0, 1)[..., None])
-    c = lerp(c, (255, 255, 255), (.35 * np.exp(-((v - .75) / .35) ** 2 - (u / .6) ** 2))[..., None])
-    gleam = ((u / .55) ** 2 + ((v + .52) / .3) ** 2) < 1
-    c = lerp(c, (255, 255, 255), (gleam * .75)[..., None])
-    c = lerp(c, np.array(hexc(dark)) * .55, np.clip((r - .8) / .15, 0, 1)[..., None])
-    a = np.concatenate([c, ((r < 1) * 255.0)[..., None]], -1)
-    a[..., :3] *= a[..., 3:] / 255
-    a = a.reshape(n, k, n, k, 4).mean((1, 3))
-    alpha = np.maximum(a[..., 3:], 1e-6)
-    return np.concatenate([a[..., :3] * 255 / alpha, a[..., 3:]], -1).clip(0, 255).round().astype(np.uint8)
+TITLE_ROOM = 72                 # a title in the middle has this much, or it begins at TITLE_X
 
 
 def chrome(w, rows, top=None, foot=None):
@@ -120,10 +100,8 @@ def chrome(w, rows, top=None, foot=None):
 
 
 def window_top(w, rows=BAR):
-    out = chrome(w, rows)
-    for i, (light, dark) in enumerate(BUTTONS):
-        A.paste_rgba(out, button(light, dark), BUTTON_X + i * BUTTON_STEP, 4)
-    return out
+    """the title bar, without a window's buttons: nothing on an iPod could press them"""
+    return chrome(w, rows)
 
 
 # ---- the pane ------------------------------------------------------------
@@ -280,13 +258,15 @@ def np_pictures():
 
 # ---- the skins -----------------------------------------------------------
 def centred_bar(text):
-    """Classic's title bar's lines with the title in the middle of the window, clear of its buttons and of what
-    is right of it; on the main menu's half bar in the room between them, and none where that is under
-    TITLE_LEAST, as beside Battery Percentage"""
+    """Classic's title bar's lines with the title in the middle of the window, or of the main menu's half,
+    clear of what is right of it; where that leaves it under TITLE_ROOM, in all the room there is, and none
+    under TITLE_LEAST"""
     def place(m):
         label, y, w, rest = m.group(1), m.group(2), int(m.group(3)), m.group(4)
-        right, wide = 6 + w, label.endswith('w')
-        left = max(TITLE_X, W - right) if wide else TITLE_X
+        right = 6 + w
+        left = max(TITLE_X, (W if label.endswith('w') else PANE) - right)
+        if right - left < TITLE_ROOM:
+            left = TITLE_X
         room = right - left
         return '%%Vl(%s,%d,%s,%d,%s)%%Vf(%s)\n%s' % (label, left, y, max(room, 1), rest, TITLE,
                                                    '%ac' + m.group(5) if room >= TITLE_LEAST else '')
