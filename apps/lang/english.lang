@@ -29399,3 +29399,143 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUICKPLAY
+  desc: in Zune's main menu, the page of covers to play at once: pinned, played last and added last
+  user: core
+  <source>
+    *: "Quickplay"
+  </source>
+  <dest>
+    *: "Quickplay"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_PINS
+  desc: in Quickplay, the row of the albums and playlists pinned to it; short, shown in lower case
+  user: core
+  <source>
+    *: "Pins"
+  </source>
+  <dest>
+    *: "Pins"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_HISTORY
+  desc: in Quickplay, the row of the albums played last; short, shown in lower case
+  user: core
+  <source>
+    *: "History"
+  </source>
+  <dest>
+    *: "History"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_NEW
+  desc: in Quickplay, the row of the albums added last; short, shown in lower case
+  user: core
+  <source>
+    *: "New"
+  </source>
+  <dest>
+    *: "New"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_NO_PINS
+  desc: in Quickplay, in place of the covers with nothing pinned
+  user: core
+  <source>
+    *: "Hold Select on an album or a playlist to pin it"
+  </source>
+  <dest>
+    *: "Hold Select on an album or a playlist to pin it"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_PIN
+  desc: in the menu of a held Select on an album or a playlist, in Zune
+  user: core
+  <source>
+    *: "Pin to Quickplay"
+  </source>
+  <dest>
+    *: "Pin to Quickplay"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_UNPIN
+  desc: in the menu of a held Select on an album or a playlist pinned, in Zune
+  user: core
+  <source>
+    *: "Unpin from Quickplay"
+  </source>
+  <dest>
+    *: "Unpin from Quickplay"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_PINNED
+  desc: a message as an album or a playlist was pinned to Quickplay
+  user: core
+  <source>
+    *: "Pinned to Quickplay"
+  </source>
+  <dest>
+    *: "Pinned to Quickplay"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_UNPINNED
+  desc: a message as an album or a playlist was unpinned
+  user: core
+  <source>
+    *: "Unpinned"
+  </source>
+  <dest>
+    *: "Unpinned"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUICKPLAY_FULL
+  desc: a message as twelve are pinned already
+  user: core
+  <source>
+    *: "Quickplay has no room for more pins"
+  </source>
+  <dest>
+    *: "Quickplay has no room for more pins"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

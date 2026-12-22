@@ -33,6 +33,7 @@
 #include "string-extra.h"
 #include "skin_engine/skin_display.h"
 #include "skin_engine/skin_engine.h"
+#include "transition.h"
 
 #define WORD_X      12
 #define WORD_PITCH  44
@@ -86,7 +87,6 @@ bool zune_home_changed(void)
 static void find_cover(void)
 {
     const struct mp3entry *const id3 = song_playing();
-    drawn = true;
     if (!id3)
         art.song[0] = '\0';
     if (!id3 || !strcmp(art.song, id3->path))
@@ -111,6 +111,14 @@ static void find_cover(void)
         art.width = bm.width;
         art.height = bm.height;
     }
+}
+
+const fb_data *zune_home_cover(int *width, int *height)
+{
+    find_cover();
+    *width = art.width;
+    *height = art.height;
+    return art.song[0] && art.width ? art.pixels : NULL;
 }
 
 /* the cover as a square of d pixels at the viewport's right end, its middle
@@ -166,6 +174,8 @@ static bool hint(int screen, char *buf, size_t size)
     static const short settings[] = { LANG_APPEARANCE, LANG_PLAYBACK,
                                       LANG_EQUALIZER, LANG_ABOUT };
     static const short search[] = { LANG_SONGS, LANG_ARTISTS, LANG_ALBUMS };
+    static const short quickplay[] = { LANG_QUICKPLAY_PINS, LANG_QUICKPLAY_HISTORY,
+                                       LANG_QUICKPLAY_NEW };
     const short *names;
     int count;
     switch (screen)
@@ -195,6 +205,10 @@ static bool hint(int screen, char *buf, size_t size)
         case GO_TO_DBBROWSER:
             names = music;
             count = ARRAYLEN(music);
+            break;
+        case GO_TO_QUICKPLAY:
+            names = quickplay;
+            count = ARRAYLEN(quickplay);
             break;
         case GO_TO_EXTRAS:
             names = extras;
@@ -233,6 +247,7 @@ void zune_home_draw(struct gui_synclist *list)
     display->scroll_stop_viewport(parent);
     vp = *parent;
     find_cover();
+    drawn = true;
     const int list_font = vp.font;
     int word_font = font_find(FONT_DIR "/Zune-Heading.fnt");
     if (word_font < 0)
@@ -250,9 +265,11 @@ void zune_home_draw(struct gui_synclist *list)
                                                     : LCD_RGBPACK(0xa5, 0xa2, 0xa5);
     display->set_drawmode(DRMODE_FG);
     int y = WORD_CAP;
+    transition_rows_begin();
     for (int i = list->start_item[SCREEN_MAIN]; i < list->nb_items && y < vp.height; i++)
     {
         const bool selected = i == list->selected_item;
+        transition_row(vp.y + y - WORD_CAP);
         char buf[160], name[64];
         const char *const word =
             P2STR((const unsigned char *)list->callback_get_item_name(i, list->data,

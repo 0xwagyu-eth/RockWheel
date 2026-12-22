@@ -34,6 +34,7 @@
 #include "action.h"
 #include "screen_access.h"
 #include "list.h"
+#include "gui/transition.h"
 #include "control_center.h"
 #include "cover_caution.h"
 #include "scrollbar.h"
@@ -1446,6 +1447,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
 #endif
     /* the block at the top, as much of it as shows: what's above the
        viewport cut off */
+    if (screen == SCREEN_MAIN)
+    {
+        transition_rows_begin();
+        if (start < list->block_rows)
+            transition_row(list_text_vp->y);
+    }
     if (start < list->block_rows && screen == SCREEN_MAIN)
         list->callback_draw_block(display, -start * linedes.height + draw_offset,
                                   list->data);
@@ -1719,6 +1726,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
            where it is on the others, below that */
         const int extra = line < spread;
         list_info.y = line * row_h + MIN(line, spread) + extra + draw_offset;
+        if (screen == SCREEN_MAIN)
+            transition_row(list_text_vp->y + list_info.y - extra);
         list_info.is_selected = is_selected;
         list_info.item_indent = line_indent;
         list_info.line = i;

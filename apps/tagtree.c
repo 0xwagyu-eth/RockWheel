@@ -6331,6 +6331,21 @@ int tagtree_row_song(void)
                                               : first_song_of(c, entry);
 }
 
+int tagtree_row_album(void)
+{
+    struct tree_context *c = tc;
+    if (!c || c->dirlevel == 0 || c->currtable != TABLE_NAVIBROWSE || !csi
+        || !tagtree_ready() || !tagcache_is_usable()
+        || c->selected_item < c->special_entry_count
+        || c->selected_item >= c->filesindir
+        || c->currextra >= csi->tagorder_count
+        || csi->tagorder[c->currextra] != tag_album)
+        return -1;
+    const int song = tagtree_row_song();
+    return song >= 0 && tagcache_track_kind(song) == 0 ? tagtree_song_album(song)
+                                                       : -1;
+}
+
 /* The lists at that song, as Go to from a list's menu puts them: their own
    entry of the history over that list's, Menu there leaving them at the go-to's
    level (tagtree_end_go_to()). False if it isn't found */
