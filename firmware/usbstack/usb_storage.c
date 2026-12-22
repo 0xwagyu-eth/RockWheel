@@ -2357,6 +2357,35 @@ static bool ipod_xml_is_whole(void)
 }
 #endif
 
+#ifdef IPOD_6G
+/* The 7th generation's firmware 2.0.4 writes <key>OEMA</key> with 1 in its
+   description. Finder then asks the iPod to authenticate as Apple's firmware,
+   which RockWheel can't, and never takes it. Dropped in memory only; with the
+   white space after it, so that the next key keeps its own. */
+static void ipod_xml_drop_oema(void)
+{
+    static const char key[] = "<key>OEMA</key>";
+    char *at = strstr(ipod_xml, key);
+    if(!at)
+        return;
+    char *p = at + sizeof(key) - 1;
+    while(*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+        p++;
+    if(strncmp(p, "<integer>", 9))
+        return;
+    p += 9;
+    char *end = strstr(p, "</integer>");
+    if(!end || memchr(p, '<', end - p))
+        return;
+    end += 10;
+    while(*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+        end++;
+    const int len = end - at;
+    memmove(at, end, ipod_xml_size - (end - ipod_xml) + 1);
+    ipod_xml_size -= len;
+}
+#endif
+
 #ifdef IPOD_COLOR
 /* The list after key in ipod_xml, from past its
    <array> (*from) to its </array> (returned), with no list inside it; NULL
@@ -2489,6 +2518,9 @@ bool usb_storage_load_ipod_xml(void)
 #endif
 #ifdef IPOD_COLOR
         ipod_xml_add_cover_format();
+#endif
+#ifdef IPOD_6G
+        ipod_xml_drop_oema();
 #endif
     }
 
