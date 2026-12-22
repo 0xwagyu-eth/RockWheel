@@ -87,6 +87,9 @@
 #if defined(HAVE_LCD_COLOR) && (LCD_DEPTH == 16) \
     && (LCD_WIDTH == 320) && (LCD_HEIGHT == 240)
 #define UI_THEME_HAS_ZUNE
+/* Snow Leopard: a look after Mac OS X 10.6 and its iTunes, on the same
+   screens (themes/tools/make_snow_leopard_theme.py) */
+#define UI_THEME_HAS_SNOW_LEOPARD
 #endif
 
 /* in the order of the Theme row's values: global_settings.ui_theme, which
@@ -101,6 +104,9 @@ enum {
     UI_THEME_DIETER,
 #ifdef UI_THEME_HAS_ZUNE
     UI_THEME_ZUNE,
+#endif
+#ifdef UI_THEME_HAS_SNOW_LEOPARD
+    UI_THEME_SNOW_LEOPARD,
 #endif
     UI_THEME_COUNT
 };
@@ -261,6 +267,8 @@ enum ui_colour {
        UI_METRIC_SELECTION_LINES (line.c selection_gradient()) */
     UI_COLOUR_SELECTOR_TOP_LINE,
     UI_COLOUR_SELECTOR_FOOT_LINE,
+    /* every other row's ground, with UI_METRIC_ROW_STRIPE */
+    UI_COLOUR_ROW_STRIPE,
     UI_COLOUR_COUNT
 };
 
@@ -551,6 +559,10 @@ enum ui_metric {
        colour and the other rows' in UI_COLOUR_QUIET, menus' rows in lower
        case (gui_synclist.lower_case), and no chevrons. 0 for a band */
     UI_METRIC_SELECTION_EDGE,
+    /* 1: in a list across the screen every other row not selected on
+       UI_COLOUR_ROW_STRIPE, down to the list's foot past its last row, as
+       iTunes' lists: Snow Leopard's. 0 for one ground */
+    UI_METRIC_ROW_STRIPE,
     UI_METRIC_COUNT
 };
 
@@ -704,7 +716,8 @@ const struct ui_theme *ui_theme_current(void);
 /* the theme is a stock iPod's look, Classic or Classic (5G), which share
    what isn't in the table: All Songs' sections and their names' ground,
    the equalizer's layout, and the screens of About, the volume's limit,
-   the brightness and the power */
+   the brightness and the power. Snow Leopard, whose lists are laid out as
+   Classic's, takes them too */
 bool ui_theme_classic_family(void);
 /* the theme takes Classic's Colour row and its colours: Classic (5G), and
    Classic on its own blues (accent_own) */
@@ -810,6 +823,8 @@ unsigned ui_theme_signal_swatch(int colour, int quarter);
 /* the setting changed: the screen is to be drawn again whole, the skins
    choosing their pictures by it */
 void ui_theme_signal_changed(void);
+/* the theme is Snow Leopard: false on a screen that hasn't it */
+bool ui_theme_snow_leopard(void);
 /* the theme is Zune: false on a screen that hasn't it (UI_THEME_HAS_ZUNE) */
 bool ui_theme_zune(void);
 /* one of Zune's accents beside its name in the list of them */

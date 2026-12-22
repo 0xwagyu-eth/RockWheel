@@ -1,0 +1,154 @@
+# Made by themes/tools/make_snow_leopard_theme.py; not edited here.
+# Snow-Leopard-Dark: Now Playing, iTunes' display over the cover
+%wd
+%X(Now Playing.bmp)
+%Fl(2,14-Inter-Medium.fnt)
+%Fl(3,17-Inter-Bold.fnt,512)
+%Fl(4,14-Inter-Bold.fnt)
+%Fl(5,15-Inter-SemiBold.fnt)
+# the views, cycled with the centre button:
+# normal | scrubber | album art | lyrics | rating | speed
+%?mw<%?kk<%Vd(song)|%Vd(show)|%Vd(book)>%Vd(times)%Vd(pb)%?C<%Vd(art)|%Vd(noart)>%?mv(2.0)<%Vd(volume)|%Vd(place)%Vd(modes)%?kk<%?St(now playing rating)<%Vd(small)|%?rr<|%Vd(small)>|>>>|%?kk<%Vd(song)|%Vd(show)|%Vd(book)>%Vd(times)%Vd(scrub)%?C<%Vd(art)|%Vd(noart)>%Vd(place)%Vd(modes)%?kk<%?St(now playing rating)<%Vd(small)|%?rr<|%Vd(small)>|>>|%Vd(black)%?C<%Vd(bigart)|%Vd(bignote)>|%?kk<%Vd(song)|%Vd(show)|%Vd(book)>%Vd(times)%Vd(pb)%Vd(lyrics)%Vd(place)%Vd(modes)%?kk<%?St(now playing rating)<%Vd(small)|%?rr<|%Vd(small)>|>>|%?kk<%Vd(song)|%Vd(show)|%Vd(book)>%Vd(times)%Vd(pb)%?C<%Vd(art)|%Vd(noart)>%Vd(rating)|%?kk<%Vd(song)|%Vd(show)|%Vd(book)>%Vd(times)%Vd(pb)%?C<%Vd(art)|%Vd(noart)>%Vd(speed)>
+%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnw)%Vd(lkpnw)|%Vd(tpnw)>%Vd(moonpw)|%?mh<%Vd(tkpw)%Vd(lkpw)|%Vd(tpw)>>%Vd(levelw)%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>|%?nN<%?mh<%Vd(tknw)%Vd(lknw)|%Vd(tnw)>%Vd(moonw)|%?mh<%Vd(tkw)%Vd(lkw)|%Vd(tw)>>%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>%Vd(batw)
+%xl(B,Status Battery.bmp,0,0,43)
+%xK(B)
+%xl(P,Status Playing Tall.bmp,0,0,2)
+%xA(P)
+%xl(h,Status Hold.bmp,0,0)
+%xl(N,Status Night.bmp,0,0)
+%xl(rtb,Status Radio.bmp,0,0)
+%Vl(tw,55,1,210,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tnw,70,1,180,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tpw,87,1,146,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tpnw,102,1,116,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tkw,70,1,180,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tknw,83,1,154,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tkpw,102,1,116,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(tkpnw,115,1,90,17,3)%Vf(e6e6e8)
+%ac%?LK<%?cf<%cH:%cM|%?cl<1|2|3|4|5|6|7|8|9|10|11|12>:%cM %cP>|%s%Sx(Now Playing)>
+%Vl(batw,289,3,26,13,-)
+%?bp<%?bc<%?bl<%xd(Bw)|%xd(Bw)|%xd(Bx)|%xd(By)|%xd(Bz)|%xd(BA)|%xd(BB)|%xd(BC)|%xd(BD)|%xd(BE)|%xd(BF)|%xd(BG)|%xd(BH)|%xd(BI)|%xd(BJ)|%xd(BK)|%xd(BL)|%xd(BM)|%xd(BN)|%xd(BO)|%xd(BP)|%xd(BQ)|%xd(BQ)|%xd(BQ)>|%xd(Ba)>|%?bl<%xd(Bb)|%xd(Bb)|%xd(Bc)|%xd(Bd)|%xd(Be)|%xd(Bf)|%xd(Bg)|%xd(Bh)|%xd(Bi)|%xd(Bj)|%xd(Bk)|%xd(Bl)|%xd(Bm)|%xd(Bn)|%xd(Bo)|%xd(Bp)|%xd(Bq)|%xd(Br)|%xd(Bs)|%xd(Bt)|%xd(Bu)|%xd(Bv)|%xd(Bv)|%xd(Bv)>>
+%Vl(levelw,252,2,34,14,4)%Vf(e6e6e8)
+%aR%?bl<|%bl%%>
+%Vl(playw,269,1,16,16,-)
+%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>
+%Vl(playpw,237,1,16,16,-)
+%?mp<|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pa)|%xd(Pa)|%xd(Pb)|%xd(Pa)|%xd(Pb)>
+%Vl(radiow,264,3,20,14,-)
+%xd(rtb)
+%Vl(radiopw,232,3,20,14,-)
+%xd(rtb)
+%Vl(lkw,254,3,9,13,-)
+%xd(h)
+%Vl(lknw,241,3,9,13,-)
+%xd(h)
+%Vl(lkpw,222,3,9,13,-)
+%xd(h)
+%Vl(lkpnw,209,3,9,13,-)
+%xd(h)
+%Vl(moonw,254,2,13,14,-)
+%xd(N)
+%Vl(moonpw,222,2,13,14,-)
+%xd(N)
+# the display: a song's name, its artist and album; a podcast's show and date; a book's author and chapter
+%Vl(song,18,26,284,15,5)%Vf(DCEBFA)
+%s%ac%?it<%it|%fn>%iE
+%Vl(song,18,41,284,14,2)%Vf(93A3B3)
+%s%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Artist)>> — %?id<%id|%Sx(Unknown Album)>
+%Vl(show,18,26,284,15,5)%Vf(DCEBFA)
+%s%ac%?it<%it|%fn>%iE
+%Vl(show,18,41,284,14,2)%Vf(93A3B3)
+%s%ac%?id<%id|%Sx(Unknown Album)>%?kd< · %kd|>
+%Vl(book,18,26,284,15,5)%Vf(DCEBFA)
+%s%ac%?it<%it|%fn>%iE
+%Vl(book,18,41,284,14,2)%Vf(93A3B3)
+%s%ac%?ia<%ia|%?iA<%iA|%Sx(Unknown Author)>>%?kc< · %kc|>
+%Vl(times,19,54,282,14,2)%Vf(93A3B3)
+%al%pc%ar−%pr
+%xl(K,Bar Track.bmp,0,0)
+%xl(k,Diamond.bmp,0,0)
+%xl(q,Diamond On.bmp,0,0)
+%Vl(pb,56,55,208,13,-)
+%pb(6,0,196,13,Bar Fill.bmp,backdrop,K,slider,k,slidercentre)
+%Vl(scrub,56,55,208,13,-)
+%pb(6,0,196,13,Bar Fill.bmp,backdrop,K,slider,q,slidercentre)
+# the cover over its reflection, on black
+%Cl(0,0,116,116,c,c)
+%Cr(20,96)
+%Vl(art,102,81,116,136,-)
+%Cd
+%xl(O,No Cover.bmp,0,0)
+%Vl(noart,102,81,116,116,-)
+%xd(O)
+# the bar at the foot: shuffle and repeat, the place in the list, the stars
+%xl(R,Repeat.bmp,0,0,4)
+%xl(S,Shuffle.bmp,0,0,2)
+%xl(r,Repeat Off.bmp,0,0,4)
+%xl(s,Shuffle Off.bmp,0,0,2)
+%Vl(modes,10,222,17,13,-)
+%?ps<%?pa<%xd(Sb)|%xd(Sa)>|%xd(sa)>
+%Vl(modes,36,222,17,13,-)
+%?mm<%xd(ra)|%xd(Ra)|%xd(Rb)|%xd(Rc)|%xd(Rd)>
+%Vl(place,90,222,140,14,2)%Vf(e6e6e8)
+%ac%pp %Sx(of) %pe
+%xl(G,Ratings.bmp,0,0,11)
+%xl(g,Ratings RTL.bmp,0,0,11)
+%Vl(small,234,223,76,12,-)
+%?Sr<%?rr<%xd(ga)|%xd(gb)|%xd(gc)|%xd(gd)|%xd(ge)|%xd(gf)|%xd(gg)|%xd(gh)|%xd(gi)|%xd(gj)|%xd(gk)>|%?rr<%xd(Ga)|%xd(Gb)|%xd(Gc)|%xd(Gd)|%xd(Ge)|%xd(Gf)|%xd(Gg)|%xd(Gh)|%xd(Gi)|%xd(Gj)|%xd(Gk)>>
+# the volume there as the wheel turns, its lock at a limit (%nL)
+%xl(v,Volume Left.bmp,0,0)
+%xl(lk,Volume Lock.bmp,0,0)
+%xl(w,Wide Track.bmp,0,0)
+%xl(n,Knob.bmp,0,0)
+%Vl(volume,34,224,12,10,-)
+%xd(v)
+%Vl(volume,54,222,212,13,-)
+%pv(6,0,200,13,Wide Fill.bmp,backdrop,w,slider,n,slidercentre)
+%xA(Wide Fill.bmp)
+%Vl(volume,274,224,8,10,-)
+%nL(-,lk)
+# rating: five large stars there, a half star's picture over the star after them
+%xl(T,Stars.bmp,0,0,6)
+%xl(t,Stars RTL.bmp,0,0,6)
+%xl(hsl0,Half Star.bmp,0,0)
+%xl(hsr0,Half Star RTL.bmp,119,0)
+%xl(hsl1,Half Star.bmp,30,0)
+%xl(hsr1,Half Star RTL.bmp,89,0)
+%xl(hsl2,Half Star.bmp,60,0)
+%xl(hsr2,Half Star RTL.bmp,59,0)
+%xl(hsl3,Half Star.bmp,90,0)
+%xl(hsr3,Half Star RTL.bmp,29,0)
+%xl(hsl4,Half Star.bmp,120,0)
+%xl(hsr4,Half Star RTL.bmp,-1,0)
+%Vl(rating,89,218,142,22,-)
+%?Sr<%?rr<%xd(ta)|%xd(ta)%xd(hsr0)|%xd(tb)|%xd(tb)%xd(hsr1)|%xd(tc)|%xd(tc)%xd(hsr2)|%xd(td)|%xd(td)%xd(hsr3)|%xd(te)|%xd(te)%xd(hsr4)|%xd(tf)>|%?rr<%xd(Ta)|%xd(Ta)%xd(hsl0)|%xd(Tb)|%xd(Tb)%xd(hsl1)|%xd(Tc)|%xd(Tc)%xd(hsl2)|%xd(Td)|%xd(Td)%xd(hsl3)|%xd(Te)|%xd(Te)%xd(hsl4)|%xd(Tf)>>
+# the large cover on black under the title bar, and the note in its place
+%Vl(black,0,20,320,220,-)
+%dr(0,0,320,220,000000)
+%Cl(0,0,212,212,c,c)
+%Vl(bigart,54,24,212,212,-)
+%dr(0,0,212,212,000000)
+%Cd
+%Vl(bignote,102,72,116,116,-)
+%xd(O)
+# Pitch, or a podcast's or a book's speed, there: its bar between a tortoise and a hare, its value
+%xl(slower,Pitch Slower.bmp,0,0)
+%xl(faster,Pitch Faster.bmp,0,0)
+%xl(normal,Pitch Normal.bmp,0,11)
+%Vl(speed,14,225,13,9,-)
+%xd(slower)
+%Vl(speed,34,222,204,17,-)
+%kb(2,0,200,13,Wide Fill.bmp,backdrop,w,mark,normal)
+%Vl(speed,244,224,12,10,-)
+%xd(faster)
+%Vl(speed,260,222,52,14,2)%Vf(e6e6e8)
+%ar%kv
+# the lyrics, where the cover is
+%Vl(lyrics,12,80,296,136,1)%Vf(FFFFFF)%Vb(000000)

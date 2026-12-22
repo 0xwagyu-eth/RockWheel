@@ -2059,6 +2059,181 @@ static const struct ui_theme ui_themes[UI_THEME_COUNT] = {
         },
     },
 #endif
+#ifdef UI_THEME_HAS_SNOW_LEOPARD
+    /* Mac OS X 10.6 and its iTunes: the grey title bar with a window's three
+       buttons, the source list's selection between its two lines, iTunes'
+       lists on stripes, its scrollbar Aqua's, blue or in Classic's Colour,
+       which this theme takes on its own blues (accent_own); the main menu a
+       source list beside the pane. Its dark look is the graphite of the
+       time's darker applications, as 10.6 had none of its own */
+    [UI_THEME_SNOW_LEOPARD] = {
+        .look = {
+            {
+                .skin = "Snow-Leopard",
+                .backdrop = BACKDROP_DIR "/SnowLeopard_bd.bmp",
+                .colour = {
+                    [UI_COLOUR_TEXT]                 = RGB(0x00, 0x00, 0x00),
+                    [UI_COLOUR_GROUND]               = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_GROUP_TEXT]           = RGB(0x60, 0x68, 0x7a),
+                    [UI_COLOUR_GROUP_BAR]            = RGB(0xd6, 0xdd, 0xe5),
+                    [UI_COLOUR_VALUE]                = RGB(0x6b, 0x6f, 0x78),
+                    [UI_COLOUR_VALUE_SELECTED]       = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_INITIAL_BOX]          = RGB(0x20, 0x20, 0x20),
+                    [UI_COLOUR_SCROLLBAR_EDGE]       = RGB(0x8c, 0x8e, 0x8c),
+                    [UI_COLOUR_SEARCH_SECOND]        = RGB(0x6b, 0x6f, 0x78),
+                    [UI_COLOUR_SEARCH_FIELD]         = RGB(0xe6, 0xea, 0xf0),
+                    [UI_COLOUR_SEARCH_RULE]          = RGB(0xc6, 0xcc, 0xd6),
+                    [UI_COLOUR_SEARCH_DIM]           = RGB(0xb8, 0xbe, 0xc8),
+                    [UI_COLOUR_SELECTOR_START]       = RGB(0x5c, 0x93, 0xd5),
+                    [UI_COLOUR_SELECTOR_END]         = RGB(0x15, 0x53, 0xaa),
+                    [UI_COLOUR_SELECTOR_TEXT]        = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SELECTOR_TOP_LINE]    = RGB(0x45, 0x80, 0xc8),
+                    [UI_COLOUR_SELECTOR_FOOT_LINE]   = RGB(0x0f, 0x44, 0x91),
+                    [UI_COLOUR_QUIET]                = RGB(0x6b, 0x6f, 0x78),
+                    [UI_COLOUR_LEAD]                 = RGB(0x6b, 0x6f, 0x78),
+                    [UI_COLOUR_BITRATE]              = RGB(0x8c, 0x8e, 0x94),
+                    [UI_COLOUR_HINT_TEXT]            = RGB(0x39, 0x40, 0x4a),
+                    [UI_COLOUR_HINT_BAND]            = RGB(0xd6, 0xdd, 0xe5),
+                    [UI_COLOUR_HINT_RULE]            = RGB(0xa5, 0xad, 0xb8),
+                    [UI_COLOUR_SCROLLBAR_THUMB]      = RGB(0x5c, 0x93, 0xd5),
+                    [UI_COLOUR_INITIAL_TEXT]         = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_COVER_TILE]           = RGB(0xd6, 0xdd, 0xe5),
+                    [UI_COLOUR_NOTE_TOP]             = RGB(0x60, 0x68, 0x7a),
+                    [UI_COLOUR_NOTE_FOOT]            = RGB(0x60, 0x68, 0x7a),
+                    [UI_COLOUR_ACCENT]               = RGB(0x2a, 0x6f, 0xd0),
+                    [UI_COLOUR_ROW_RULE]             = RGB(0xd6, 0xdb, 0xe2),
+                    [UI_COLOUR_ROW_STRIPE]           = RGB(0xed, 0xf3, 0xfe),
+                    [UI_COLOUR_SWITCH_ON]            = RGB(0x2a, 0x6f, 0xd0),
+                    [UI_COLOUR_SWITCH_OFF]           = RGB(0xb8, 0xbe, 0xc8),
+                    [UI_COLOUR_RING_TRACK]           = RGB(0xd6, 0xdd, 0xe5),
+                    [UI_COLOUR_GROUP_RULE]           = RGB(0xa5, 0xad, 0xb8),
+                    [UI_COLOUR_LYRICS_DIM]           = RGB(0x8c, 0x8e, 0x94),
+                    [UI_COLOUR_SETTINGS_SELECTOR]    = RGB(0x15, 0x53, 0xaa),
+                    [UI_COLOUR_BADGE]                = RGB(0x6b, 0x6f, 0x78),
+                },
+                .scrollbar_track = { { 0xd0, 0xd2, 0xd6 }, { 0xf7, 0xf7, 0xf7 } },
+                .initial_opacity = 11,
+            },
+            {
+                .skin = "Snow-Leopard-Dark",
+                .backdrop = BACKDROP_DIR "/SnowLeopard_bd_dark.bmp",
+                .colour = {
+                    [UI_COLOUR_TEXT]                 = RGB(0xed, 0xed, 0xef),
+                    [UI_COLOUR_GROUND]               = RGB(0x29, 0x28, 0x29),
+                    [UI_COLOUR_GROUP_TEXT]           = RGB(0xa5, 0xa8, 0xae),
+                    [UI_COLOUR_GROUP_BAR]            = RGB(0x39, 0x38, 0x39),
+                    [UI_COLOUR_VALUE]                = RGB(0x9a, 0x9d, 0xa3),
+                    [UI_COLOUR_VALUE_SELECTED]       = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_INITIAL_BOX]          = RGB(0x5a, 0x5c, 0x64),
+                    [UI_COLOUR_SCROLLBAR_EDGE]       = RGB(0x5a, 0x5c, 0x60),
+                    [UI_COLOUR_SEARCH_SECOND]        = RGB(0x9a, 0x9d, 0xa3),
+                    [UI_COLOUR_SEARCH_FIELD]         = RGB(0x39, 0x38, 0x39),
+                    [UI_COLOUR_SEARCH_RULE]          = RGB(0x47, 0x49, 0x4d),
+                    [UI_COLOUR_SEARCH_DIM]           = RGB(0x55, 0x57, 0x5c),
+                    [UI_COLOUR_SELECTOR_START]       = RGB(0x4a, 0x7f, 0xc0),
+                    [UI_COLOUR_SELECTOR_END]         = RGB(0x12, 0x47, 0x92),
+                    [UI_COLOUR_SELECTOR_TEXT]        = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_SELECTOR_TOP_LINE]    = RGB(0x5b, 0x8c, 0xc9),
+                    [UI_COLOUR_SELECTOR_FOOT_LINE]   = RGB(0x0b, 0x33, 0x70),
+                    [UI_COLOUR_QUIET]                = RGB(0x9a, 0x9d, 0xa3),
+                    [UI_COLOUR_LEAD]                 = RGB(0x9a, 0x9d, 0xa3),
+                    [UI_COLOUR_BITRATE]              = RGB(0x8c, 0x8e, 0x94),
+                    [UI_COLOUR_HINT_TEXT]            = RGB(0xc6, 0xc9, 0xce),
+                    [UI_COLOUR_HINT_BAND]            = RGB(0x31, 0x30, 0x31),
+                    [UI_COLOUR_HINT_RULE]            = RGB(0x10, 0x10, 0x10),
+                    [UI_COLOUR_SCROLLBAR_THUMB]      = RGB(0x4a, 0x7f, 0xc0),
+                    [UI_COLOUR_INITIAL_TEXT]         = RGB(0xff, 0xff, 0xff),
+                    [UI_COLOUR_COVER_TILE]           = RGB(0x39, 0x38, 0x39),
+                    [UI_COLOUR_NOTE_TOP]             = RGB(0x9a, 0x9d, 0xa3),
+                    [UI_COLOUR_NOTE_FOOT]            = RGB(0x9a, 0x9d, 0xa3),
+                    [UI_COLOUR_ACCENT]               = RGB(0x6e, 0xa4, 0xea),
+                    [UI_COLOUR_ROW_RULE]             = RGB(0x39, 0x38, 0x39),
+                    [UI_COLOUR_ROW_STRIPE]           = RGB(0x31, 0x30, 0x31),
+                    [UI_COLOUR_SWITCH_ON]            = RGB(0x4a, 0x7f, 0xc0),
+                    [UI_COLOUR_SWITCH_OFF]           = RGB(0x55, 0x57, 0x5c),
+                    [UI_COLOUR_RING_TRACK]           = RGB(0x47, 0x49, 0x4d),
+                    [UI_COLOUR_GROUP_RULE]           = RGB(0x10, 0x10, 0x10),
+                    [UI_COLOUR_LYRICS_DIM]           = RGB(0x8c, 0x8e, 0x94),
+                    [UI_COLOUR_SETTINGS_SELECTOR]    = RGB(0x12, 0x47, 0x92),
+                    [UI_COLOUR_BADGE]                = RGB(0x9a, 0x9d, 0xa3),
+                },
+                .scrollbar_track = { { 0x1c, 0x1c, 0x1e }, { 0x3a, 0x3b, 0x3e } },
+                .initial_opacity = 13,
+            },
+        },
+        .list_font = "19-Inter-SemiBold",
+        .selector_bevel = true,
+        .cover_colours = false,
+        .flat_cover = true,
+        .flat_bar = true,
+        .pane_slideshow = true,
+        .split_slide = true,
+        .accent_own = true,
+        .font = {
+            [UI_FONT_LIST]          = FONT_DIR "/19-Inter-SemiBold.fnt",
+            [UI_FONT_HINT]          = FONT_DIR "/17-Inter-Medium-13.fnt",
+            [UI_FONT_LEAD]          = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_VALUE]         = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_SUBLINE]       = FONT_DIR "/15-Inter-Medium.fnt",
+            [UI_FONT_HEADER_ARTIST] = FONT_DIR "/17-Inter-Bold.fnt",
+            [UI_FONT_HEADER_COUNTS] = FONT_DIR "/14-Inter-Bold.fnt",
+            [UI_FONT_MENU_VALUE]    = FONT_DIR "/17-Inter-Medium-13.fnt",
+            [UI_FONT_GROUP]         = FONT_DIR "/19-Inter-SemiBold.fnt",
+            [UI_FONT_INITIAL]       = FONT_DIR "/53-Inter-Letters.fnt",
+        },
+        .metric = {
+            /* ten rows under the title bar */
+            [UI_METRIC_ROW_HEIGHT]           = 22,
+            [UI_METRIC_TEXT_INSET]           = 8,
+            [UI_METRIC_INITIAL_HEIGHT]       = 72,
+            [UI_METRIC_INITIAL_MARGIN]       = 16,
+            [UI_METRIC_STATUS_ROWS]          = 20,
+            [UI_METRIC_CHEVRON_MARGIN]       = 7,
+            [UI_METRIC_LEAD_GAP]             = 8,
+            [UI_METRIC_VALUE_MARGIN]         = 8,
+            [UI_METRIC_VALUE_MARGIN_CHEVRON] = 21,
+            [UI_METRIC_VALUE_GAP]            = 8,
+            [UI_METRIC_HINT_X]               = 8,
+            [UI_METRIC_HINT_TOP]             = 6,
+            [UI_METRIC_HINT_PITCH]           = 18,
+            [UI_METRIC_HINT_RULE]            = 2,
+            /* a row of two lines 36 px, six under the bar */
+            [UI_METRIC_NAME_PART_CUT]        = 0,
+            [UI_METRIC_SUBLINE_GAP]          = 2,
+            [UI_METRIC_NAME_TEXT_DY]         = 1,
+            [UI_METRIC_SUBLINE_TOP_DY]       = 0,
+            [UI_METRIC_ROW_COVER_GAP]        = 9,
+            [UI_METRIC_PANE_LEFT]            = 160,
+            [UI_METRIC_PANE_SHADOW]          = 60,
+            [UI_METRIC_HEADER_COVER_TOP]     = 6,
+            [UI_METRIC_HEADER_COVER_GAP]     = 10,
+            [UI_METRIC_HEADER_TEXT_MARGIN]   = 6,
+            [UI_METRIC_HEADER_NAME_TOP]      = 5,
+            [UI_METRIC_HEADER_NAME_LEADING]  = 2,
+            [UI_METRIC_HEADER_ARTIST_GAP]    = 1,
+            [UI_METRIC_HEADER_COUNTS_GAP]    = 2,
+            [UI_METRIC_HEADER_FOOT]          = 6,
+            [UI_METRIC_CHEVRON_ON_PLAY]      = 1,
+            [UI_METRIC_GROUP_BAR]            = 1,
+            [UI_METRIC_EXPLICIT_BADGE]       = 1,
+            [UI_METRIC_SELECTION_LINES]      = 1,
+            [UI_METRIC_LYRICS_DIM]           = 1,
+            [UI_METRIC_RING_TRACK]           = 1,
+            [UI_METRIC_PANE_PLAIN_COVER]     = 1,
+            [UI_METRIC_COVERFLOW_STOCK]      = 1,
+            [UI_METRIC_RADIO_7G]             = 1,
+            [UI_METRIC_ROW_STRIPE]           = 1,
+        },
+        /* Aqua's thumb: glass, lit along its left and glowing at its right */
+        .scrollbar_thumb = {
+            RGB(0x2f, 0x5f, 0xae), RGB(0x6d, 0xa3, 0xe2),
+            RGB(0xb5, 0xd4, 0xf5), RGB(0x9c, 0xc4, 0xf0),
+            RGB(0x5d, 0x9b, 0xe3), RGB(0x4f, 0x92, 0xe0),
+            RGB(0x68, 0xaa, 0xee), RGB(0x8c, 0xc8, 0xfa),
+            RGB(0x9f, 0xd8, 0xfc), RGB(0x46, 0x74, 0xb4),
+        },
+    },
+#endif
 };
 
 const struct ui_theme *ui_theme_current(void)
@@ -2073,6 +2248,7 @@ bool ui_theme_classic_family(void)
 #ifdef UI_THEME_HAS_CLASSIC_5G
            || global_settings.ui_theme == UI_THEME_CLASSIC_5G
 #endif
+           || ui_theme_snow_leopard()
            ;
 }
 
@@ -2082,6 +2258,7 @@ bool ui_theme_classic_colour(void)
 #ifdef UI_THEME_HAS_CLASSIC_5G
            || global_settings.ui_theme == UI_THEME_CLASSIC_5G
 #endif
+           || ui_theme_snow_leopard()
            ;
 }
 
@@ -2780,6 +2957,15 @@ static unsigned signal_of(int colour, bool dark)
     if (colour < 0 || colour >= UI_SIGNAL_COUNT)
         colour = UI_SIGNAL_DEFAULT;
     return signal_set[colour][dark ? 1 : 0];
+}
+
+bool ui_theme_snow_leopard(void)
+{
+#ifdef UI_THEME_HAS_SNOW_LEOPARD
+    return global_settings.ui_theme == UI_THEME_SNOW_LEOPARD;
+#else
+    return false;
+#endif
 }
 
 bool ui_theme_zune(void)
