@@ -64,6 +64,7 @@
 #include "ata_idle_notify.h"
 #include "health_log.h"
 #include "hang.h"
+#include "iap-usb.h"
 
 /* Rockbox's viewer read them a window of 200 lines at a time from the file,
    again as it scrolled past one, and looked up each title as it showed,
@@ -4207,12 +4208,23 @@ static void note_copy_source(const char *file)
                      && write(fd, "\n", 1) == 1);
 }
 
-/* The rows: its header's, the playlist's songs, none for one without songs;
-   and On-The-Go's last, as on a stock iPod: Save Playlist, Clear Playlist.
-   A song's row is the header's rows on from its place in the songs */
+/* The rows: its header's, Shuffle Play, the playlist's songs, none for one
+   without songs; and On-The-Go's last, as on a stock iPod: Save Playlist,
+   Clear Playlist. Shuffle Play is there with two songs or more. A song's
+   row is the rows above the songs on from its place in them */
+static int shuffle_rows(void)
+{
+    return lp.count > 1 ? 1 : 0;
+}
+
 static int song_of(int row)
 {
-    return row - lp.header;
+    return row - lp.header - shuffle_rows();
+}
+
+static bool is_shuffle_row(int row)
+{
+    return shuffle_rows() && row == lp.header;
 }
 
 static bool is_save_row(int row)
@@ -4238,19 +4250,23 @@ static bool is_header_row(int row, void *data)
 
 static int lp_rows(void)
 {
-    return lp.count > 0 ? lp.header + lp.count + (lp.otg ? 2 : 0) : 0;
+    return lp.count > 0 ? lp.header + shuffle_rows() + lp.count
+                          + (lp.otg ? 2 : 0) : 0;
 }
 
 /* the row of a song, or of Save Playlist after them: of the songs' rows, the
    nearest */
 static int row_of_song(int song)
 {
-    return lp.header + MAX(MIN(song, lp_rows() - lp.header - 1), 0);
+    const int first = lp.header + shuffle_rows();
+    return first + MAX(MIN(song, lp_rows() - first - 1), 0);
 }
 
 static const char *lp_name(int row, void *data, char *buf, size_t size)
 {
     (void)data;
+    if (is_shuffle_row(row))
+        return str(LANG_SHUFFLE_PLAY);
     if (is_save_row(row))
         return str(LANG_SAVE_PLAYLIST);
     if (is_clear_row(row))
@@ -4359,8 +4375,9 @@ static void lp_before_draw(struct gui_synclist *list)
     }
 }
 
-/* the playlist played by Play on its row (lp_play_file()), not from a song
-   chosen: with Shuffle on, from any of its songs, as on a stock iPod */
+/* the playlist played by Play on its row (lp_play_file()) or by Shuffle
+   Play, not from a song chosen: with Shuffle on, from any of its songs, as
+   on a stock iPod */
 static bool lp_whole;
 
 #if defined(HAVE_DIRCACHE) && defined(HAVE_TC_RAMCACHE)
@@ -4395,10 +4412,12 @@ static int32_t NO_INLINE library_names_form(const struct lp_names *names,
    song's menu is nested over */
 static bool NO_INLINE lp_play(int song)
 {
-    /* the song chosen is one sold with a lock on it: said, nothing changes */
+    /* the song chosen is one sold with a lock on it: said, nothing changes;
+       none is chosen where any of them may come first */
     char path[MAX_PATH];
     struct tagcache_search tcs;
-    if (tagcache_search(&tcs, tag_filename))
+    if (!(lp_whole && global_settings.playlist_shuffle)
+        && tagcache_search(&tcs, tag_filename))
     {
         const bool locked = tagcache_retrieve(&tcs, lp.songs[song].idx, tag_filename,
                                               path, sizeof(path))
@@ -4476,6 +4495,28 @@ static bool NO_INLINE lp_play(int song)
 #endif
     playlist_start(start, 0, 0);
     return true;
+}
+
+/* Shuffle Play: all its songs shuffled, from any of them. The setting is
+   what plays, as with Shuffle Songs in the main menu: Off turns to Songs,
+   and the others stay as chosen. False, the setting as it was, if the music
+   didn't start */
+static bool lp_play_shuffled(void)
+{
+    const int before = global_settings.playlist_shuffle;
+    if (before == SHUFFLE_OFF)
+        global_settings.playlist_shuffle = SHUFFLE_SONGS;
+    lp_whole = true;
+    const bool played = lp_play(0);
+    lp_whole = false;
+    if (!played)
+        global_settings.playlist_shuffle = before;
+    else if (before == SHUFFLE_OFF)
+    {
+        settings_save();
+        iap_on_shuffle_state(global_settings.playlist_shuffle);
+    }
+    return played;
 }
 
 bool lp_play_file(const char *file)
@@ -4958,12 +4999,15 @@ int lp_view(const char *file, int *selection)
             redraw = true;
         /* a remote's Play only plays and pauses, as tree.c has it */
         const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
-        /* Play on a song plays it, as Select, as on a stock iPod; on the one
-           playing from here it pauses and goes on, as in any list */
-        if (action == ACTION_LIST_PLAYPAUSE && !remote && lp.count > 0
-            && is_song_row(gui_synclist_get_sel_pos(&list))
-            && !(playing_from(lp.file) && gui_synclist_song_playing()
-                 == (long)lp.songs[song_of(gui_synclist_get_sel_pos(&list))].idx + 1))
+        /* Play on a song or on Shuffle Play plays it, as Select, as on a
+           stock iPod; on the song playing from here it pauses and goes on,
+           as in any list */
+        const int at = gui_synclist_get_sel_pos(&list);
+        if (action == ACTION_LIST_PLAYPAUSE && !remote
+            && (is_shuffle_row(at)
+                || (is_song_row(at)
+                    && !(playing_from(lp.file) && gui_synclist_song_playing()
+                         == (long)lp.songs[song_of(at)].idx + 1))))
             action = ACTION_STD_OK;
         if (gui_synclist_do_button(&list, &action))
             continue;
@@ -5003,6 +5047,15 @@ int lp_view(const char *file, int *selection)
                     break;
                 }
                 transition_begin(TRANSITION_FORWARD);
+                if (is_shuffle_row(row))
+                {
+                    if (lp_play_shuffled())
+                        ret = PLAYLIST_VIEWER_OK;
+                    else
+                        transition_cancel();
+                    redraw = true;
+                    break;
+                }
                 /* the song playing, of this list: to it, paused or not */
                 lp.from_this = playing_from(lp.file);
                 if (lp.from_this && gui_synclist_song_playing()

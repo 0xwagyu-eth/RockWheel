@@ -126,6 +126,8 @@ To hear an album in the middle of a playlist, hold Select on the album and choos
 
 You can create and name regular and smart playlists on the iPod. To make a smart playlist, hold Select in Playlists and choose **New Smart Playlist**. Filter by genre, artist, decade, year, date added, rating or play count. The song count updates as you go.
 
+Choose **Shuffle Play** above a playlist's songs to play all of them in random order. If Shuffle is off, this turns it on.
+
 If you give a song five stars on the iPod, it appears in your five-star smart playlist, even if you sideloaded it.
 
 ## Smart Mixes and Listening History

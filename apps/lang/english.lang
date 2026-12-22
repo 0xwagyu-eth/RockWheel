@@ -29553,3 +29553,17 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SHUFFLE_PLAY
+  desc: the first row of a playlist's songs, which plays all of them shuffled
+  user: core
+  <source>
+    *: "Shuffle Play"
+  </source>
+  <dest>
+    *: "Shuffle Play"
+  </dest>
+  <voice>
+    *: "Shuffle Play"
+  </voice>
+</phrase>
