@@ -125,6 +125,16 @@ static int iap_acc_shuffle = -1;
 static int iap_acc_repeat = -1;
 /* Set when a session ends with saved modes to restore */
 static bool iap_restore_pending = false;
+#ifdef HAVE_IDLE_SLEEP
+/* The sleep as iap_sleep_step() last saw it, polled, as a USB session may
+ * drop a queued post; and the packets handled asleep since, for the
+ * accessory log */
+static struct
+{
+    bool asleep;
+    unsigned int packets;
+} iap_sleep;
+#endif
 
 static long thread_stack[(DEFAULT_STACK_SIZE*9)/sizeof(long)];
 static struct event_queue iap_queue;
@@ -1528,6 +1538,112 @@ void iap_set_repeat(int mode, bool restore)
     }
 }
 
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+/* The supply's register as the accessory log last noted it */
+static int iap_noted_supply = -1;
+
+/* Noted here, as the power thread has no stack for the text */
+static void iap_note_supply(void)
+{
+    const int supply = accessory_supply_written();
+    if (supply < 0 || supply == iap_noted_supply)
+        return;
+    iap_noted_supply = supply;
+    acclog_note("dock supply: D2REGC1 0x%02x", supply);
+}
+#endif
+
+#ifdef HAVE_IDLE_SLEEP
+/* Drops a frame begun before the wake and, for an accessory yet to
+ * identify, starts the bit rate's hunt again: the line may have been low
+ * or noisy while asleep, the accessory's supply low. An identified one's
+ * rate stays, for the RequestIdentify. */
+static void iap_rx_resync(void)
+{
+    const int level = disable_irq_save();
+    frame_state.state = ST_SYNC;
+    iap_rxnext = iap_rxpayload;
+    restore_irq(level);
+    if (!device.lingoes)
+        iap_bitrate_set(global_settings.serial_bitrate);
+}
+
+/* At the sleep, before the Video's supply goes to ECO (powermgmt.c), as
+ * Apple's 5.5G 1.3 does: NotifyiPodStateChange's Sleep to an accessory
+ * identified with IdentifyDeviceLingoes, and EndHighPower to a transmitter.
+ * At the wake, after the supply is on again, which is RockWheel's (Apple's
+ * stays at ECO until an accessory asks): PowerOn and RequestIdentify, as
+ * Apple's sends them, so that the accessory identifies again; and
+ * BeginHighPower, RockWheel's too, as a transmitter identified by the
+ * legacy Identify gets no RequestIdentify. */
+static void iap_sleep_step(void)
+{
+    const bool asleep = powermgmt_asleep();
+    if (asleep == iap_sleep.asleep)
+        return;
+    iap_sleep.asleep = asleep;
+
+    if (asleep)
+    {
+        acclog_note("asleep");
+        if (device.do_power_notify)
+        {
+            /* NotifyiPodStateChange: Sleep */
+            IAP_TX_INIT(0x00, 0x23);
+            IAP_TX_PUT(0x03);
+            iap_send_tx();
+        }
+        if (DEVICE_LINGO_SUPPORTED(0x05))
+        {
+            /* RF Transmitter: EndHighPower */
+            IAP_TX_INIT(0x05, 0x03);
+            iap_send_tx();
+        }
+        return;
+    }
+
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+    /* the sleep's supply, which the log's ring may have lost by now: the
+     * wake's isn't noted yet (iap_periodic()) */
+    acclog_note("awake: %u packets handled asleep, dock supply was 0x%02x",
+                iap_sleep.packets, iap_noted_supply);
+#else
+    acclog_note("awake: %u packets handled asleep", iap_sleep.packets);
+#endif
+    iap_sleep.packets = 0;
+    iap_rx_resync();
+    if (device.do_power_notify)
+    {
+        /* NotifyiPodStateChange: PowerOn */
+        IAP_TX_INIT(0x00, 0x23);
+        IAP_TX_PUT(0x04);
+        iap_send_tx();
+    }
+    if (DEVICE_LINGO_SUPPORTED(0x05))
+        iap_begin_high_power();
+    /* Not in the Extended Interface: identifying again leaves it, which
+     * pauses the music the accessory may have just started from the sleep
+     * (iap_interface_state_change()) */
+    if (device.do_power_notify && interface_state != IST_EXTENDED)
+    {
+        /* RequestIdentify */
+        IAP_TX_INIT(0x00, 0x00);
+        iap_send_tx();
+    }
+}
+#endif /* HAVE_IDLE_SLEEP */
+
+void iap_begin_high_power(void)
+{
+#ifdef HAVE_IDLE_SLEEP
+    if (iap_sleep.asleep)
+        return;
+#endif
+    /* RF Transmitter: Begin transmission */
+    IAP_TX_INIT(0x05, 0x02);
+    iap_send_tx();
+}
+
 void iap_periodic(void)
 {
     static int count;
@@ -1571,6 +1687,14 @@ void iap_periodic(void)
         device.mute = false;
 
     iap_restore_modes();
+
+#ifdef HAVE_IDLE_SLEEP
+    iap_sleep_step();
+#endif
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+    /* after the sleep's step, whose wake note gives the sleep's value */
+    iap_note_supply();
+#endif
 
     /* Handle pending authentication tasks */
     switch (device.auth.state)
@@ -2274,8 +2398,15 @@ void iap_handlepkt(void)
         iap_rxlen += (length+2);
         restore_irq(level);
 
-        /* poke the poweroff timer */
-        reset_poweroff_timer();
+        /* A use while awake. Asleep it isn't: an accessory may keep
+         * talking then, and only a remote's press or the music an
+         * accessory starts wakes the iPod (powermgmt.c). */
+#ifdef HAVE_IDLE_SLEEP
+        if (powermgmt_asleep())
+            iap_sleep.packets++;
+        else
+#endif
+            reset_poweroff_timer();
     }
 }
 

@@ -153,10 +153,7 @@ void iap_handlepkt_mode0(const unsigned int len, const unsigned char *buf)
                     /* FF 55 06 00 01 05 00 02 01 F1 (mode switch) */
                     sleep(HZ/3);
                     iap_answer_usb();
-                    /* RF Transmitter: Begin transmission */
-                    IAP_TX_INIT(0x05, 0x02);
-
-                    iap_send_tx();
+                    iap_begin_high_power();
                     break;
                 }
             }
@@ -630,10 +627,7 @@ void iap_handlepkt_mode0(const unsigned int len, const unsigned char *buf)
 
                 iap_send_tx();
 
-                /* RF Transmitter: Begin transmission */
-                IAP_TX_INIT(0x05, 0x02);
-
-                iap_send_tx();
+                iap_begin_high_power();
             }
             /* Bit 6: USB Host Control */
             /* Bit 7: RF Tuner lingo */

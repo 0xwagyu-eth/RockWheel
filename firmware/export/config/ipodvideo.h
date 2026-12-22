@@ -88,6 +88,11 @@
 
 /* Define this if you can switch on/off the accessory power supply */
 #define HAVE_ACCESSORY_SUPPLY
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The supply is ECO asleep and off at the power-off, as Apple's 1.3 has it
+   (powermgmt-ipod-pcf.c) */
+#define HAVE_ACCESSORY_SUPPLY_SLEEP
+#endif
 
 /* Define this, if you can switch on/off the lineout */
 #define HAVE_LINEOUT_POWEROFF

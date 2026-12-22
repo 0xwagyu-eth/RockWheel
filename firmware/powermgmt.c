@@ -162,6 +162,18 @@ static volatile bool sleep_requested;
 static volatile bool sleep_off_requested;
 static volatile bool sleep_held;
 static volatile long sleep_held_since, sleep_held_last;
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+/* The dock's supply goes to ECO at the first step SLEEP_SUPPLY_TICKS into
+   the sleep: the iAP thread, which polls powermgmt_asleep() every 100 ms,
+   has had time to tell the accessory (iap-core.c), as Apple's 5.5G tells it
+   first. */
+#define SLEEP_SUPPLY_TICKS (HZ / 5)
+static struct
+{
+    long tick;  /* the sleep's start plus SLEEP_SUPPLY_TICKS */
+    bool due;   /* that tick has passed */
+} sleep_supply;
+#endif
 #endif
 
 #if BATTERY_CAPACITY_INC > 0
@@ -2396,11 +2408,32 @@ static void sleep_enter(bool pause, bool flush)
     sleep_since = current_tick;
     sleep_event_tick = last_event_tick;
     sleep_retry_tick = current_tick;
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+    sleep_supply.tick = current_tick + SLEEP_SUPPLY_TICKS;
+    sleep_supply.due = false;
+#endif
     /* idle_sleep_step() sets the clock at its next step */
 }
 
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+/* Asleep, at each step: ECO once the accessory was told, on while USB is in
+   (usb.c turns it on as the cable comes) */
+static void sleep_supply_step(long tick)
+{
+    if (TIME_AFTER(tick, sleep_supply.tick))
+        sleep_supply.due = true;
+    accessory_supply_set_state(sleep_supply.due && !usb_inserted()
+                               ? ACCESSORY_SUPPLY_ASLEEP
+                               : ACCESSORY_SUPPLY_AWAKE);
+}
+#endif
+
 static void sleep_wake(void)
 {
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+    /* on before the iAP thread sees the wake and tells the accessory */
+    accessory_supply_set_state(ACCESSORY_SUPPLY_AWAKE);
+#endif
 #ifdef HAVE_SLEEP_LOG
     sleep_log_woken();
 #endif
@@ -2522,6 +2555,9 @@ static void idle_sleep_step(long timeout, int audio_stat, long tick)
             sleep_wake();
             return;
         }
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+        sleep_supply_step(tick);
+#endif
 #ifdef HAVE_SLEEP_LOG
         sleep_log_step(tick);
 #endif

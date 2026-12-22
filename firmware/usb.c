@@ -707,6 +707,12 @@ static void NORETURN_ATTR usb_thread(void)
                sleep: the first press after it acts (button.c) */
             button_wake_silence(false);
 #endif
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+            /* the dock's supply on before the stack, as Apple's 5.5G turns
+               it on as its controller starts: the cable's wake of a sleep
+               comes only at the power thread's next step */
+            accessory_supply_set_state(ACCESSORY_SUPPLY_AWAKE);
+#endif
 
             if(usb_do_screendump())
             {

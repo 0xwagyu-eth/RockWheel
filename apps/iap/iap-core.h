@@ -287,6 +287,9 @@ bool iap_answer_usb(void);
  * connect has been answered, since the packet being handled came, and the
  * handler stops */
 bool iap_reply_must_stop(void);
+/* The RF Transmitter lingo's BeginHighPower, held while the iPod sleeps:
+ * its wake sends it (iap_sleep_step()) */
+void iap_begin_high_power(void);
 int iap_seek_dir(void);
 
 uint32_t iap_get_trackpos(void);

@@ -330,6 +330,21 @@ void sys_reboot(void);
 bool query_force_shutdown(void);
 #ifdef HAVE_ACCESSORY_SUPPLY
 void accessory_supply_set(bool);
+#ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
+/* The supply within the setting's: on awake, ECO asleep, off at the
+   power-off with the dock's serial pads driven low. The setting's off stays
+   off in every state. From any thread; the last call wins. */
+enum accessory_supply_state
+{
+    ACCESSORY_SUPPLY_AWAKE = 0,
+    ACCESSORY_SUPPLY_ASLEEP,
+    ACCESSORY_SUPPLY_POWEROFF,
+};
+void accessory_supply_set_state(enum accessory_supply_state state);
+/* the supply's register as last written, -1 before the first write: for
+   the accessory log, as the power thread has no stack for a note */
+int accessory_supply_written(void);
+#endif
 #endif
 #ifdef HAVE_LINEOUT_POWEROFF
 void lineout_set(bool);
