@@ -280,6 +280,23 @@
    the bus's suspend among them (usb-drv-arc.c) */
 #define USB_NO_INT_THRESHOLD
 
+/* with the disk's endpoints in use the controller's interrupts leave their
+   work, the next dTD's prime with it, to a thread, and most of them are off
+   until it is done (usb-drv-arc.c) */
+#define USB_WORK_IN_THREAD
+
+/* the end of the cable's power interrupts too, while the controller runs, and
+   is acknowledged (usb-drv-arc.c) */
+#define USB_SESSION_END_INT
+
+/* a request that comes while a bus reset waits for the USB thread, busy with
+   the disk, is answered after it (usb_core.c) */
+#define USB_KEEP_SETUP_AT_RESET
+
+/* the flush of all endpoints, a bus reset's among them, again until none has
+   anything primed (usb-drv-arc.c) */
+#define USB_FLUSH_ALL_AGAIN
+
 /* the controller and its PHY started and stopped for a connection in Apple's
    order: 100 ms from the PHY's start to the controller's reset, and the
    controller reset again before its clocks go off (usb-fw-pp502x.c,
@@ -309,6 +326,17 @@
 #define HAVE_WHEEL_POSITION
 
 #define HAVE_HARDWARE_CLICK
+
+#ifndef BOOTLOADER
+/* Two thread slots more than the 17. Made at boot: the main, second core's,
+   backlight, storage, USB, USB driver, scroll, power, database, audio,
+   buffering, codec, playlist and serial iAP threads, 14. On demand: MP3's on
+   the second core, a voice file's, the iAP worker once a car or dock over USB
+   was used, the dircache's while it builds, a plugin left running: 19 at
+   most. A thread that can't be made costs MP3 its second core or a car its
+   iAP */
+#define TARGET_EXTRA_THREADS 2
+#endif
 
 #define BOOTFILE_EXT "ipod"
 #define BOOTFILE "rockbox." BOOTFILE_EXT

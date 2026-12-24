@@ -319,6 +319,23 @@
    the bus's suspend among them (usb-drv-arc.c) */
 #define USB_NO_INT_THRESHOLD
 
+/* with the disk's endpoints in use the controller's interrupts leave their
+   work, the next dTD's prime with it, to a thread, and most of them are off
+   until it is done (usb-drv-arc.c) */
+#define USB_WORK_IN_THREAD
+
+/* the end of the cable's power interrupts too, while the controller runs, and
+   is acknowledged (usb-drv-arc.c) */
+#define USB_SESSION_END_INT
+
+/* a request that comes while a bus reset waits for the USB thread, busy with
+   the disk, is answered after it (usb_core.c) */
+#define USB_KEEP_SETUP_AT_RESET
+
+/* the flush of all endpoints, a bus reset's among them, again until none has
+   anything primed (usb-drv-arc.c) */
+#define USB_FLUSH_ALL_AGAIN
+
 /* the controller and its PHY started and stopped for a connection in Apple's
    order: 100 ms from the PHY's start to the controller's reset, and the
    controller reset again before its clocks go off (usb-fw-pp502x.c,
@@ -374,12 +391,12 @@
 #endif
 
 #ifndef BOOTLOADER
-/* Four thread slots more than the 17: those in use reach 17 in normal use,
-   the serial iAP thread made at boot among them, 18 once a car or dock over
-   USB was used (its iAP worker, usbstack/usb_iap.c) and 19 with a voice file
-   as well; a thread that can't be made costs MP3 playback, Cover Flow or USB's
-   write-behind */
-#define TARGET_EXTRA_THREADS 4
+/* Five thread slots more than the 17: those in use reach 18 in normal use,
+   the serial iAP and USB driver threads made at boot among them, 19 once a
+   car or dock over USB was used (its iAP worker, usbstack/usb_iap.c), 20 with
+   a voice file as well, and 22 at most; a thread that can't be made costs MP3
+   playback, Cover Flow or USB's write-behind */
+#define TARGET_EXTRA_THREADS 5
 #endif
 
 #define BOOTFILE_EXT "ipod"

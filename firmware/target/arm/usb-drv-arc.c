@@ -272,6 +272,9 @@
 /* OTGSC Register Bit Masks */
 #define OTGSC_B_SESSION_VALID                  (0x00000800)
 #define OTGSC_A_VBUS_VALID                     (0x00000200)
+#define OTGSC_B_SESSION_END_INT                (0x00100000) /* W1C */
+#define OTGSC_INTS                             (0x007f0000) /* W1C */
+#define OTGSC_B_SESSION_END_INT_EN             (0x10000000)
 
 #define QH_MULT_POS                            (30)
 #define QH_ZLT_SEL                             (0x20000000)
@@ -387,6 +390,11 @@ static const unsigned int pipe2mask[USB_NUM_ENDPOINTS*2] = {
 /*-------------------------------------------------------------------------*/
 static void transfer_completed(void);
 static void setup_received(void);
+static void setup_taken(void);
+#ifdef USB_WORK_IN_THREAD
+static void take_setup(void);
+static void work_thread(void);
+#endif
 static void sof_received(void);
 static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait);
 static void prepare_td(struct transfer_descriptor* td,
@@ -395,6 +403,9 @@ static void bus_reset(void);
 static void cancel_all(const char *why);
 #ifdef USB_ERROR_ENDS_TRANSFER
 static void fail_transfers(void);
+#endif
+#ifdef USB_IDLE_REPRIMES
+static void idle_second(void);
 #endif
 static void init_control_queue_heads(void);
 /*-------------------------------------------------------------------------*/
@@ -409,10 +420,51 @@ static void complete_transfer(int ep, int dir, int status, int length)
     usb_core_transfer_complete(ep, dir, status, length);
 }
 
+#ifdef USB_WORK_IN_THREAD
+/* Apple's firmware leaves an interrupt's work to its USB task: a SETUP taken
+   and a bus reset's and a transfer's interrupts left on, the others are off
+   until the task finds nothing more to do. The same here with a bulk endpoint
+   in use, which is the disk's connection. Without one an accessory may be fed
+   while music is decoded, and a thread here waits until that gives the CPU
+   up, as Apple's tasks don't: then all is done in the interrupt, as a bus
+   reset and a SOF's audio always are. So it is with the USB DAC's sound beside
+   the disk, a mode Apple's firmware hasn't: its next packet is primed at the
+   last one's end, within a millisecond.
+   Changed with interrupts off. */
+#define WORK_INTS (USBINTR_ERR_INT_EN | USBINTR_PTC_DETECT_EN | \
+                   USBINTR_DEVICE_SUSPEND) /* the same bits in USBSTS */
+static struct
+{
+    unsigned int bulk;  /* the bulk pipes in use, of pipe2mask[] */
+    unsigned int sound; /* the isochronous ones */
+    bool pending;       /* the thread's, WORK_INTS off */
+    bool transfers;     /* USBSTS_INT acknowledged since it last looked */
+    bool setup;         /* a SETUP taken and not handled */
+} work;
+static struct semaphore work_wake;
+static long work_stack[DEFAULT_STACK_SIZE/sizeof(long)];
+
+static bool thread_works(void)
+{
+    return work.bulk && !work.sound;
+}
+#endif
+
+static void usb_drv_ints_off(void)
+{
+    const int oldlevel = disable_irq_save();
+    REG_USBINTR = 0;
+#ifdef USB_WORK_IN_THREAD
+    work.pending = work.transfers = work.setup = false;
+    work.bulk = work.sound = 0;
+#endif
+    restore_irq(oldlevel);
+}
+
 static void usb_drv_stop(void)
 {
     /* disable interrupts */
-    REG_USBINTR = 0;
+    usb_drv_ints_off();
     /* stop usb controller (disconnect) */
     REG_USBCMD &= ~USBCMD_RUN;
 }
@@ -621,6 +673,15 @@ static bool usb_drv_reset(void)
     return true;
 }
 
+#ifdef USB_SESSION_END_INT
+/* the cable's end: no more than acknowledged in the interrupt, as there */
+static void set_session_end_int(bool on)
+{
+    REG_OTGSC = (REG_OTGSC & ~(OTGSC_INTS | OTGSC_B_SESSION_END_INT_EN))
+                | (on ? OTGSC_B_SESSION_END_INT_EN : 0);
+}
+#endif
+
 static void td_set_buf_ptr(struct transfer_descriptor* td, const void* ptr){
     td->buff_ptr0 = (unsigned int)ptr;
     td->buff_ptr1 = ((unsigned int)ptr & 0xfffff000) + 0x1000;
@@ -755,6 +816,12 @@ void usb_drv_startup(void)
     for(i=0;i<USB_NUM_ENDPOINTS*2;i++) {
         semaphore_init(&transfer_completion_signal[i], 1, 0);
     }
+#ifdef USB_WORK_IN_THREAD
+    semaphore_init(&work_wake, 1, 0);
+    /* the highest: none it wakes, with interrupts off, runs before it waits */
+    create_thread(work_thread, work_stack, sizeof(work_stack), 0, "usb driver"
+                  IF_PRIO(, PRIORITY_REALTIME_1) IF_COP(, CPU));
+#endif
 
     /* Fill the endpoint spec table */
     usb_drv_ep_specs[0].type[DIR_OUT] = USB_ENDPOINT_XFER_CONTROL;
@@ -838,6 +905,9 @@ void usb_drv_init(void)
     reset_pending = false;
     given_up = false;
     stopped_sending = false;
+#ifdef USB_WORK_IN_THREAD
+    work.bulk = work.sound = 0;
+#endif
     memset(&connection, 0, sizeof(connection));
 #ifdef USB_SILENT_RECONNECT
     silent = false;
@@ -862,6 +932,9 @@ void usb_drv_init(void)
 
     REG_ENDPOINTLISTADDR = (unsigned int)qh_array;
     REG_DEVICEADDR = 0;
+#ifdef USB_SESSION_END_INT
+    set_session_end_int(true);
+#endif
 
     /* enable USB interrupts */
     REG_USBINTR =
@@ -915,10 +988,13 @@ static void connection_ended(void)
 void usb_drv_exit(void)
 {
     /* before the flush: an interrupt could prime again */
-    REG_USBINTR = 0;
+    usb_drv_ints_off();
     connection_ended();
     unprime(~0u, "the flush at the stop");
     cancel_all("the flush at the stop");
+#ifdef USB_SESSION_END_INT
+    set_session_end_int(false);
+#endif
 #ifdef USB_APPLE_POWER_ORDER
     /* as Apple's firmware has it: these PHY bits off before RUN */
     outl(inl(0x70000028) & ~PHY_STOP_BITS, 0x70000028);
@@ -947,36 +1023,9 @@ void usb_drv_exit(void)
 #endif
 }
 
-void usb_drv_int(void)
+/* What the interrupts in status ask for, but a bus reset; interrupts off */
+static void handle_interrupts(unsigned int status)
 {
-    unsigned int usbintr = REG_USBINTR; /* Only watch enabled ints */
-    unsigned int status = REG_USBSTS & usbintr;
-
-    /* Reset invalidates all old completions, including the audio ring.
-     * Do not dispatch a simultaneous SOF or IOC using stale descriptors. */
-    if (status & USBSTS_RESET) {
-        connection.resets++;
-        if (bulk_done) {
-            reset_pending = true;
-            bulk_done = false;
-        }
-        REG_USBSTS = status;
-#ifdef USB_SILENT_RECONNECT
-        silent = false;
-#endif
-        bus_reset();
-        address_status = false;
-        usb_core_bus_reset();
-        return;
-    }
-
-#if 0
-    if (status & USBSTS_INT) logf("int: usb ioc");
-    if (status & USBSTS_ERR) logf("int: usb err");
-    if (status & USBSTS_PORT_CHANGE) logf("int: portchange");
-    if (status & USBSTS_RESET) logf("int: reset");
-#endif
-
     /* usb transaction interrupt */
     if (status & USBSTS_INT) {
         REG_USBSTS = USBSTS_INT;
@@ -985,6 +1034,10 @@ void usb_drv_int(void)
         if (REG_ENDPTSETUPSTAT & EPSETUP_STATUS_EP0) {
             setup_received();
         }
+#ifdef USB_WORK_IN_THREAD
+        else if (work.setup)
+            setup_taken();
+#endif
 
         if (REG_ENDPTCOMPLETE && !given_up)
             transfer_completed();
@@ -1024,6 +1077,110 @@ void usb_drv_int(void)
     }
 }
 
+#ifdef USB_WORK_IN_THREAD
+/* in the interrupt: what of status is left to do in it */
+static unsigned int leave_to_thread(unsigned int status)
+{
+    if (!thread_works() || !(status & (WORK_INTS | USBSTS_INT)))
+        return status;
+
+    REG_USBINTR &= ~WORK_INTS;
+    if (status & USBSTS_INT) {
+        REG_USBSTS = USBSTS_INT;
+        if (REG_ENDPTSETUPSTAT & EPSETUP_STATUS_EP0) {
+            take_setup();
+            REG_ENDPTFLUSH = pipe2mask[0] | pipe2mask[1];
+        }
+        work.transfers = true;
+    }
+    if (!work.pending) {
+        work.pending = true;
+        semaphore_release(&work_wake);
+    }
+    return status & ~(WORK_INTS | USBSTS_INT);
+}
+
+static void do_work(void)
+{
+    int oldlevel = disable_irq_save();
+    while (work.pending) {
+        unsigned int status = REG_USBSTS & WORK_INTS;
+        if (work.transfers)
+            status |= USBSTS_INT;
+        work.transfers = false;
+        if (status)
+            handle_interrupts(status);
+        else {
+            work.pending = false;
+            REG_USBINTR |= WORK_INTS;
+        }
+        restore_irq(oldlevel);
+        oldlevel = disable_irq_save();
+    }
+    restore_irq(oldlevel);
+}
+
+static void work_thread(void)
+{
+    while (1) {
+#ifdef USB_IDLE_REPRIMES
+        if (semaphore_wait(&work_wake, thread_works() ? HZ : TIMEOUT_BLOCK)
+                == OBJ_WAIT_TIMEDOUT) {
+            idle_second();
+            continue;
+        }
+#else
+        semaphore_wait(&work_wake, TIMEOUT_BLOCK);
+#endif
+        do_work();
+    }
+}
+#endif /* USB_WORK_IN_THREAD */
+
+void usb_drv_int(void)
+{
+    unsigned int usbintr = REG_USBINTR; /* Only watch enabled ints */
+    unsigned int status = REG_USBSTS & usbintr;
+
+#ifdef USB_SESSION_END_INT
+    if (REG_OTGSC & OTGSC_B_SESSION_END_INT)
+        REG_OTGSC = REG_OTGSC;
+#endif
+
+    /* Reset invalidates all old completions, including the audio ring.
+     * Do not dispatch a simultaneous SOF or IOC using stale descriptors. */
+    if (status & USBSTS_RESET) {
+        connection.resets++;
+        if (bulk_done) {
+            reset_pending = true;
+            bulk_done = false;
+        }
+        REG_USBSTS = status;
+#ifdef USB_SILENT_RECONNECT
+        silent = false;
+#endif
+#ifdef USB_WORK_IN_THREAD
+        work.transfers = work.setup = false;
+#endif
+        bus_reset();
+        address_status = false;
+        usb_core_bus_reset();
+        return;
+    }
+
+#if 0
+    if (status & USBSTS_INT) logf("int: usb ioc");
+    if (status & USBSTS_ERR) logf("int: usb err");
+    if (status & USBSTS_PORT_CHANGE) logf("int: portchange");
+    if (status & USBSTS_RESET) logf("int: reset");
+#endif
+
+#ifdef USB_WORK_IN_THREAD
+    status = leave_to_thread(status);
+#endif
+    handle_interrupts(status);
+}
+
 bool usb_drv_stalled(int endpoint,bool in)
 {
     if(in) {
@@ -1047,32 +1204,77 @@ static unsigned int td_left(const struct transfer_descriptor *td)
 }
 
 #ifdef USB_CLEAR_HALT_REPRIMES
-/* nothing of pipe's transfer moved yet: its first dTD in the overlay with
-   its whole length left */
-static bool td_untouched(int pipe)
-{
-    const struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
-    const struct queue_head *qh = &qh_array[pipe];
+static void td_fail(int pipe, int status);
 
-    return (first->reserved & DTD_RESERVED_IN_USE) &&
-           (first->size_ioc_sts & DTD_STATUS_ACTIVE) &&
-           qh->curr_dtd_ptr == (unsigned int)first &&
-           (qh->dtd.size_ioc_sts & DTD_STATUS_ACTIVE) &&
-           td_left(&qh->dtd) == td_length(first);
-}
-
-/* after pipe's flush: its transfer primed again from its start, unless the
-   flush let it end */
-static void td_prime_again(int pipe)
+/* pipe's dTD in the overlay, NULL if that has none of its */
+static struct transfer_descriptor *td_current(int pipe)
 {
     struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+
+    for (int i = 0; i < NUM_TDS_PER_EP; i++)
+        if (qh_array[pipe].curr_dtd_ptr == (unsigned int)&first[i])
+            return &first[i];
+    return NULL;
+}
+
+/* nothing of pipe's current dTD moved yet: its whole length left */
+static bool td_untouched(int pipe)
+{
+    const struct transfer_descriptor *td = td_current(pipe);
+    const struct queue_head *qh = &qh_array[pipe];
+
+    return td && (td->reserved & DTD_RESERVED_IN_USE) &&
+           (td->size_ioc_sts & DTD_STATUS_ACTIVE) &&
+           (qh->dtd.size_ioc_sts & DTD_STATUS_ACTIVE) &&
+           td_left(&qh->dtd) == td_length(td);
+}
+
+/* after pipe's flush: its current dTD, untouched before it, primed again,
+   unless the flush let it end. One a packet of which moved in the flush would
+   move it twice: failed */
+static void td_prime_again(int pipe)
+{
+    struct transfer_descriptor *td = td_current(pipe);
     struct queue_head *qh = &qh_array[pipe];
 
-    if (!(first->size_ioc_sts & DTD_STATUS_ACTIVE))
+    if (!td || !(td->size_ioc_sts & DTD_STATUS_ACTIVE))
         return;
-    qh->dtd.next_td_ptr = (unsigned int)first;
+    if (td_left(&qh->dtd) != td_length(td)) {
+#ifdef USB_ONE_TD_PER_PRIME
+        pieces_stop(pipe);
+#endif
+        td_fail(pipe, USB_TRANSFER_ERROR);
+        return;
+    }
+    qh->dtd.next_td_ptr = (unsigned int)td;
     qh->dtd.size_ioc_sts &= ~(QH_STATUS_HALT | QH_STATUS_ACTIVE);
     REG_ENDPTPRIME = pipe2mask[pipe];
+}
+#endif
+
+#ifdef USB_IDLE_REPRIMES
+/* The driver's thread not woken for a second: what is primed on the disk's
+   endpoints flushed and primed again, as Apple's firmware for the PP5022
+   does. A dTD begun would start over, and one still there after the flush has
+   a packet under way: both are left alone */
+static void idle_second(void)
+{
+    const int oldlevel = disable_irq_save();
+    unsigned int mask = 0;
+
+    if (thread_works() && !work.pending && !given_up) {
+        for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
+            if ((work.bulk & REG_ENDPTSTATUS & pipe2mask[p]) &&
+                td_untouched(p))
+                mask |= pipe2mask[p];
+        if (mask && flush_endpoints(mask, "an idle second's flush")) {
+            mask &= ~REG_ENDPTSTATUS;
+            for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
+                if (mask & pipe2mask[p])
+                    td_prime_again(p);
+        }
+    }
+    restore_irq(oldlevel);
 }
 #endif
 
@@ -1202,6 +1404,12 @@ static unsigned int td_errors(int pipe)
 static void fail_transfers(void)
 {
     static const char why[] = "a failed transfer's flush";
+#if CONFIG_CPU == PP5020
+    bool all = true;
+#ifdef USB_WORK_IN_THREAD
+    all = !work.sound; /* else it may be a packet of the sound's that failed */
+#endif
+#endif
 
     for (int pipe = 2; pipe < USB_NUM_ENDPOINTS*2; pipe++) {
         const unsigned int mask = pipe2mask[pipe];
@@ -1209,7 +1417,7 @@ static void fail_transfers(void)
             continue;
         if (!td_errors(pipe)
 #if CONFIG_CPU == PP5020
-            && !((REG_ENDPTSTATUS | REG_ENDPTPRIME) & mask)
+            && !(all && ((REG_ENDPTSTATUS | REG_ENDPTPRIME) & mask))
 #endif
            )
             continue;
@@ -1612,6 +1820,12 @@ static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait)
         rc = -6;
         goto pt_error;
     }
+#ifdef USB_WORK_IN_THREAD
+    if (ep_num == EP_CONTROL && work.setup) { /* an answer to the one before */
+        rc = -4;
+        goto pt_error;
+    }
+#endif
 /*
     if (send && ep_num > EP_CONTROL) {
         logf("usb: sent %d bytes", len);
@@ -1745,7 +1959,14 @@ static void cancel_all(const char *why)
 #ifdef USB_ONE_TD_PER_PRIME
     pieces_stop_mask(~0u);
 #endif
+#ifdef USB_FLUSH_ALL_AGAIN
+    /* a flush leaves an endpoint whose packet was under way */
+    if (!BOUNDED_WAIT(!flush_endpoints(~0u, why)
+                      || !(REG_ENDPTPRIME | REG_ENDPTSTATUS), ARC_WAIT_US))
+        controller_given_up(why);
+#else
     flush_endpoints(~0u, why);
+#endif
 #ifdef USB_ONE_TD_PER_PRIME
     /* a piece that ended in the flush: with its dTDs cleared below, its
        interrupt would take the transfer for one done, of no bytes */
@@ -1765,6 +1986,13 @@ void usb_drv_ep_init(const struct usb_drv_ep_alloc_ctx* ctx, int ep) {
     const int ep_num = EP_NUM(ep);
     const int ep_dir = EP_DIR(ep);
     init_endpoint(ep, ctx->type[ep_num][ep_dir], ctx->max_packet_size[ep_num][ep_dir]);
+#ifdef USB_WORK_IN_THREAD
+    const unsigned int mask = pipe2mask[ep_num * 2 + (ep_dir == DIR_IN ? 1 : 0)];
+    if (ctx->type[ep_num][ep_dir] == USB_ENDPOINT_XFER_BULK)
+        work.bulk |= mask;
+    else if (ctx->type[ep_num][ep_dir] == USB_ENDPOINT_XFER_ISOC)
+        work.sound |= mask;
+#endif
 }
 
 void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep) {
@@ -1776,6 +2004,10 @@ void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep) {
 
     unprime(pipe2mask[ep_num * 2 + (ep_dir == DIR_IN ? 1 : 0)],
             "an endpoint's flush");
+#ifdef USB_WORK_IN_THREAD
+    work.bulk &= ~pipe2mask[ep_num * 2 + (ep_dir == DIR_IN ? 1 : 0)];
+    work.sound &= ~pipe2mask[ep_num * 2 + (ep_dir == DIR_IN ? 1 : 0)];
+#endif
     if(ep_dir == DIR_IN) {
         REG_ENDPTCTRL(ep_num) &= ~EPCTRL_TX_ENABLE & ~EPCTRL_TX_TYPE;
     } else {
@@ -1804,17 +2036,32 @@ static void prepare_td(struct transfer_descriptor* td,
     }
 }
 
+static unsigned int setup_data[2];
+
+/* the controller's SETUP copied, and acknowledged */
+static void take_setup(void)
+{
+    connection.setups++;
+    setup_data[0] = qh_array[0].setup_buffer[0];
+    setup_data[1] = qh_array[0].setup_buffer[1];
+    REG_ENDPTSETUPSTAT = EPSETUP_STATUS_EP0;
+#ifdef USB_WORK_IN_THREAD
+    work.setup = true;
+#endif
+}
+
 static void setup_received(void)
 {
-    int i;
-    /* copy setup data from packet */
-    static unsigned int tmp[2];
-    connection.setups++;
-    tmp[0] = qh_array[0].setup_buffer[0];
-    tmp[1] = qh_array[0].setup_buffer[1];
+    take_setup();
+    setup_taken();
+}
 
-    /* acknowledge packet recieved */
-    REG_ENDPTSETUPSTAT = EPSETUP_STATUS_EP0;
+static void setup_taken(void)
+{
+    int i;
+#ifdef USB_WORK_IN_THREAD
+    work.setup = false;
+#endif
 
     /* A new SETUP cancels both halves of the old control transfer. Flush
      * only EP0: cancelling storage/HID here would lose unrelated traffic.
@@ -1836,7 +2083,7 @@ static void setup_received(void)
 
     usb_core_control_cancelled();
 
-    struct usb_ctrlrequest *req = (struct usb_ctrlrequest*)tmp;
+    struct usb_ctrlrequest *req = (struct usb_ctrlrequest*)setup_data;
 
     /* A new setup packet supersedes any unfinished SET_ADDRESS request. */
     pending_device_address = -1;
