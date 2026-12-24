@@ -47,8 +47,11 @@
 
 #define ROCKBOX_DIR "/.rockbox"
 
-/* lets fat.c mount a FAT32 volume smaller than the spec's minimum */
+/* lets fat.c mount a FAT32 volume smaller than the spec's minimum, and has it
+   panic at a chain longer than its file, as one failed read may leave it */
+#ifndef FAT_AS_ON_IPOD
 #define TEST_FAT
+#endif
 
 #define IBSS_ATTR
 #define IDATA_ATTR

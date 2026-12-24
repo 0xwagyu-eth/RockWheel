@@ -58,7 +58,12 @@
 #                                with folders that can't be read to their
 #                                end and with too many files for the
 #                                cache; the library check's fingerprint
-#                                of them
+#                                of them; that only a file's own entries
+#                                change, whatever stands beside them
+#   make -C tests check-badread  each operation of the file system with one
+#                                of its reads failing, whichever it is: what
+#                                it leaves is what a power cut may, and
+#                                nothing else changes
 #   make -C tests check-lines    the playlists' readers of their lines
 #                                against BASE's (lines/ref)
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -152,6 +157,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise check-history-sort \
 	check-codecs check-atawait check-fatsearch check-dircache \
+	check-badread \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-settings check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
@@ -170,6 +176,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
 	check-codecs check-atawait check-fatsearch check-dircache \
+	check-badread \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-settings check-orders check-bar \
 	check-iap \
@@ -717,6 +724,41 @@ $(BUILD)/dircache/test_dircache: $(TESTS)/dircache/test_dircache.c \
 
 check-dircache: $(BUILD)/dircache/test_dircache
 	@$(BUILD)/dircache/test_dircache $(BUILD)/dircache/volume.img
+
+# the same sources over a volume in memory where one read fails
+# (dircache/test_badread.c): fat.c without the checks fstest has in it, and a
+# sector cache that a search of the FAT fills (disk_cache.h's for 16 MB)
+BADREAD_CFLAGS := $(subst -DMEMORYSIZE=64,-DMEMORYSIZE=16 -DFAT_AS_ON_IPOD,\
+	$(DIRCACHE_CFLAGS))
+BADREAD_OBJ := $(addprefix $(OBJ)/badread/,$(addsuffix .o,dircache fat crc32 \
+	$(FSINFO_FS))) $(OBJ)/dircache/stubs-disk.o $(OBJ)/dircache/posix.o
+
+$(OBJ)/badread/%.o: $(ROOT)/firmware/common/%.c $(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(BADREAD_CFLAGS) -w -MMD \
+		-c $< -o $@
+
+$(OBJ)/dircache/stubs-disk.o: $(FSTEST)/stubs.c $(FSTEST)/host.h \
+		$(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(DIRCACHE_CFLAGS) -w -I$(FSTEST) \
+		-Dcore_alloc_ex=fstest_alloc_ex -Dcore_free=fstest_free \
+		-Dcore_pin=fstest_pin -Dcore_unpin=fstest_unpin \
+		-Dstorage_read_sectors=fstest_read_sectors \
+		-Dstorage_write_sectors=fstest_write_sectors -c $< -o $@
+
+$(BUILD)/dircache/test_badread: $(TESTS)/dircache/test_badread.c $(BADREAD_OBJ) \
+		$(OBJ)/fsinfo/host.o
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(BADREAD_CFLAGS) \
+		-Wall -Wextra -Werror -I$(TESTS)/dircache $< \
+		$(BADREAD_OBJ) $(OBJ)/fsinfo/host.o $(SANITIZE) -o $@
+
+check-badread: $(BUILD)/dircache/test_badread
+	@$(BUILD)/dircache/test_badread
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by

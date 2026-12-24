@@ -5,8 +5,10 @@
    entries, longer, going round, linked out of the volume, or on sectors that
    fail. The rest of the volume must be cached whole, a folder cut short must
    not count as whole, and what the files' interface gives must be the same,
-   the errors too, with the cache and without. Each case runs in a process of
-   its own.
+   the errors too, with the cache and without. Then the entries' numbers, by
+   which a file is written, renamed and removed: beside long entries that
+   lost their short one, a volume's label and sectors whose read failed, only
+   the file's own entries may change. Each case runs in a process of its own.
 
    test_dircache IMG [CASE]   the images go to IMG, one at a time */
 #include <stdio.h>
@@ -188,6 +190,7 @@ int storage_read_sectors(sector_t start, int count, void *buf)
             bad[i].times--;
         reads_failed++;
         current_tick += bad[i].ticks;
+        memset(buf, 0xb5, (size_t)count * 512); /* it leaves anything there */
         return -4;
     }
     const int rc = host_read(start, count, buf);
@@ -1294,6 +1297,496 @@ static int run_kept_size(int arg)
     return failures;
 }
 
+/** The entry numbers a listing gives, by which files are removed, renamed and
+    written: beside long entries left without their short one, as a cut
+    leaves them, a volume's label, and a read that failed **/
+
+/* what the folder in question holds, by its builder and by the tests since */
+static struct known
+{
+    char name[48];
+    int first, last;            /* its entries */
+    uint32_t size;
+    long cluster;
+} known[2 * SLOTS];
+static int knowns;
+
+static void know(struct folder *f, const char *name, bool shortname)
+{
+    struct known *k = &known[knowns++];
+    snprintf(k->name, sizeof k->name, "%s", name);
+    k->first = f->n;
+    k->size = 1000 + knowns;
+    k->cluster = take();
+    if (shortname)
+    {
+        char dos[12];
+        snprintf(dos, sizeof dos, "%.8s%.3s", name, name + 9);
+        put_short(slots(f, 1), dos, 0x20, k->cluster, k->size);
+    }
+    else
+        add(f, name, 0x20, k->cluster, k->size);
+    k->last = f->n - 1;
+}
+
+static void know_songs(struct folder *f, const char *what, int n)
+{
+    char name[48];
+    for (int i = 0; i < n; i++)
+    {
+        snprintf(name, sizeof name, "%s %02d - A song's name.mp3", what, i);
+        know(f, name, false);
+    }
+}
+
+/* files of one entry, up to the slot'th */
+static void shorts_to(struct folder *f, int slot)
+{
+    char name[48];
+    while (f->n < slot)
+    {
+        snprintf(name, sizeof name, "SHRT%04d.MP3", f->n);
+        know(f, name, true);
+    }
+}
+
+/* n long entries of names without their short entry: the later pieces of one,
+   or first ones, each name's only */
+static struct
+{
+    int at, n;
+    bool begins;
+    enum { NEXT_SHORT, NEXT_LONG, NEXT_LABEL, NEXT_NONE, NEXT_SPLIT } next;
+    bool to_end;    /* the folder ends with the entry after them */
+} o;
+
+static void put_orphans(struct folder *f)
+{
+    uint8_t *p = slots(f, o.n);
+    for (int i = 0; i < o.n; i++, p += 32)
+    {
+        memset(p, 'o', 32);
+        p[0] = o.begins ? 0x42 : (o.n - i - 1) % 19 + 1;
+        p[11] = 0x0f;
+        p[12] = p[26] = p[27] = 0;
+        p[13] = 0x5a;
+    }
+}
+
+/* a file whose short entry a label parts from its long ones: it has the short
+   one alone, and that name */
+static void know_split(struct folder *f)
+{
+    know(f, "next - A song's name.mp3", false);
+    struct known *k = &known[knowns - 1];
+    slots(f, 1);
+    uint8_t *p = f->slot + (size_t)(f->n - 2) * 32;
+    memcpy(p + 32, p, 32);
+    put_short(p, "A LABEL    ", 0x08, 0, 0);
+    snprintf(k->name, sizeof k->name, "%.8s.%c", (char *)p + 32, p[32 + 8]);
+    k->first = k->last = f->n - 1;
+}
+
+static void make_orphans(struct folder *root)
+{
+    knowns = 0;
+    begin(&x, root);
+    if (o.to_end)
+        know_songs(&x, "before", 14);
+    shorts_to(&x, o.at);
+    put_orphans(&x);
+    if (o.next == NEXT_SHORT)
+        know(&x, "NEXTFILE.MP3", true);
+    else if (o.next == NEXT_LABEL)
+        put_short(slots(&x, 1), "A LABEL    ", 0x08, 0, 0);
+    else if (o.next == NEXT_SPLIT)
+        know_split(&x);
+    if (o.next == NEXT_LONG || o.next == NEXT_LABEL)
+        know(&x, "next - A song's name.mp3", false);
+    if (!o.to_end)
+    {
+        know_songs(&x, "after", 8);
+        deleted_to(&x, x.n + 6);
+        know_songs(&x, "later", 12);
+    }
+    else
+    {
+        CHECK(x.n == 2 * SLOTS, "%d entries, not two clusters", x.n);
+    }
+    end(&x, root, "Inbox");
+}
+
+/* the folder's first two clusters as they are on the disk */
+static uint8_t raw_before[2 * SLOTS][32], raw_now[2 * SLOTS][32];
+
+static void read_raw(uint8_t raw[][32])
+{
+    memset(raw, 0, sizeof raw_now);
+    for (int i = 0; i < 2 && i < x.clusters; i++)
+        if (host_read(sector_of(x.cluster[i]), SPC, raw[i * SLOTS]) < 0)
+            die("host_read");
+}
+
+/* Nothing changed on the disk but the entries of the file at k, all of them
+   gone or only its short one with new text, and entries that were free */
+static void check_raw(const char *what, const struct known *k, bool gone)
+{
+    read_raw(raw_now);
+    int bad = 0, first_bad = -1;
+    for (int i = 0; i < 2 * SLOTS; i++)
+    {
+        const bool changed = memcmp(raw_before[i], raw_now[i], 32);
+        const bool was_free = !raw_before[i][0] || raw_before[i][0] == 0xe5;
+        bool ok = !changed || was_free;
+        if (k && i >= k->first && i <= k->last)
+            ok = gone ? raw_now[i][0] == 0xe5 || i > k->last
+                      : i == k->last || !changed;
+        if (!ok && !bad++)
+            first_bad = i;
+    }
+    CHECK(!bad, "%s: %d entries of other files changed or its own left, the"
+          " first at %d", what, bad, first_bad);
+    memcpy(raw_before, raw_now, sizeof raw_now);
+}
+
+/* the listing has each file once, in the folder's order, with its own size
+   and chain; goes on past an error, as many as there may be */
+static void check_known(const char *what, int errors)
+{
+    DIR *dir = opendir("/Inbox");
+    int n = 0;
+    struct dirent *e;
+    while (dir)
+    {
+        errno = 0;
+        if (!(e = readdir(dir)))
+        {
+            if (errno == EIO && errors-- > 0)
+                continue;
+            break;
+        }
+        if (is_dotdir_name(e->d_name))
+            continue;
+        const struct dirinfo i = dir_get_info(dir, e);
+        const struct known *k = &known[n++];
+        if (n > knowns || strcmp(k->name, e->d_name)
+            || k->size != (uint32_t)i.size || k->cluster != i.firstcluster)
+        {
+            CHECK(false, "%s: %s listed at place %d, not %s", what, e->d_name,
+                  n, n > knowns ? "the end" : k->name);
+            break;
+        }
+    }
+    CHECK(dir && n == knowns && errno != EIO, "%s: %d files listed, not %d",
+          what, n, knowns);
+    if (dir)
+        closedir(dir);
+}
+
+static int known_at(const char *name)
+{
+    for (int i = 0; i < knowns; i++)
+        if (!strcmp(known[i].name, name))
+            return i;
+    CHECK(false, "no %s", name);
+    return 0;
+}
+
+static const char *in_x(const char *name)
+{
+    static char path[2][80];
+    static int which;
+    which = !which;
+    snprintf(path[which], sizeof path[0], "/Inbox/%s", name);
+    return path[which];
+}
+
+/* a file is gone from where it was; under a new name in the folder it is
+   where there was room, which the listing tells */
+static void forget(int i)
+{
+    memmove(&known[i], &known[i + 1], (--knowns - i) * sizeof known[0]);
+}
+
+static void place(const char *name, uint32_t size, long cluster)
+{
+    /* its short entry is the one with its cluster, among those that were
+       free: found on the disk by the test's own eyes */
+    int slot = -1;
+    read_raw(raw_now);
+    for (int i = 0; i < 2 * SLOTS && slot < 0; i++)
+    {
+        const uint8_t *p = raw_now[i];
+        if (!p[0])
+            break;
+        const long c = p[26] | p[27] << 8 | (long)p[20] << 16
+                       | (long)p[21] << 24;
+        if (p[0] != 0xe5 && p[11] != 0x0f && c == cluster)
+            slot = i;
+    }
+    int at = 0;
+    while (at < knowns && (slot < 0 || known[at].last < slot))
+        at++;
+    memmove(&known[at + 1], &known[at], (knowns++ - at) * sizeof known[0]);
+    struct known *k = &known[at];
+    snprintf(k->name, sizeof k->name, "%s", name);
+    k->last = slot;
+    k->first = slot - ((int)strlen(name) + 12) / 13;
+    k->size = size;
+    k->cluster = cluster;
+}
+
+static long cluster_of(const char *name)
+{
+    long c = -1;
+    DIR *dir = opendir("/Inbox");
+    struct dirent *e;
+    while (dir && (e = readdir(dir)))
+        if (!strcmp(e->d_name, name))
+            c = dir_get_info(dir, e).firstcluster;
+    if (dir)
+        closedir(dir);
+    return c;
+}
+
+static void try_remove(const char *name)
+{
+    const int i = known_at(name);
+    CHECK(remove(in_x(name)) == 0, "%s not removed, errno %d", name, errno);
+    check_raw(name, &known[i], true);
+    forget(i);
+    check_known(name, 0);
+}
+
+static void try_rename(const char *name, const char *new)
+{
+    const int i = known_at(name);
+    const struct known k = known[i];
+    CHECK(rename(in_x(name), new ? in_x(new) : "/Songs/moved out.mp3") == 0,
+          "%s not renamed, errno %d", name, errno);
+    check_raw(name, &known[i], true);
+    forget(i);
+    if (new)
+        place(new, k.size, k.cluster);
+    else
+        remove("/Songs/moved out.mp3");
+    check_known(name, 0);
+}
+
+static void try_write(const char *name)
+{
+    const int i = known_at(name);
+    put_file(in_x(name), "written over");
+    check_raw(name, &known[i], false);
+    known[i].size = strlen("written over");
+    known[i].cluster = cluster_of(name);
+    check_known(name, 0);
+}
+
+static void try_make(const char *name)
+{
+    put_file(in_x(name), "a new one");
+    check_raw(name, NULL, false);
+    place(name, strlen("a new one"), cluster_of(name));
+    check_known(name, 0);
+}
+
+static void try_all(void)
+{
+    char last[48];
+    read_raw(raw_before);
+    check_known("as made", 0);
+    snprintf(last, sizeof last, "%s", known[knowns - 1].name);
+    if (o.to_end)
+    {
+        try_remove("before 03 - A song's name.mp3");
+        try_rename("before 07 - A song's name.mp3",
+                   "renamed - A song's name.mp3");
+        try_write(last);
+        try_rename(last, NULL);
+        try_make("made - A song's name.mp3");
+        try_remove("before 13 - A song's name.mp3");
+        return;
+    }
+    if (o.next != NEXT_NONE)
+    {
+        char next[48];
+        int i = 0;
+        while (known[i].first < o.at + o.n)
+            i++;
+        snprintf(next, sizeof next, "%s", known[i].name);
+        try_remove(next);
+    }
+    try_remove("after 01 - A song's name.mp3");
+    try_rename("after 03 - A song's name.mp3", "renamed - A song's name.mp3");
+    try_rename("after 05 - A song's name.mp3", NULL);
+    try_write("later 02 - A song's name.mp3");
+    try_make("made - A song's name.mp3");
+    try_remove("later 09 - A song's name.mp3");
+    try_write(last);
+}
+
+/* one disk with orphans; as the files' interface and dircache each find the
+   entries */
+static void orphans(int at, int n, bool begins, int next, bool to_end)
+{
+    const int before = failures;
+    o.at = at;
+    o.n = n;
+    o.begins = begins;
+    o.next = next;
+    o.to_end = to_end;
+    for (int cache = 0; cache < 2; cache++)
+    {
+        unmount();
+        make_disk(make_orphans);
+        fat_disk_written(0, 0x7fffffff);
+        mount_again();
+        if (cache)
+        {
+            dircache_resume();
+            CHECK(built().status == DIRCACHE_READY && whole("/Inbox") == 1,
+                  "the folder isn't cached whole");
+        }
+        try_all();
+        if (cache)
+            check_nothing_hidden(); /* suspended after it */
+        if (failures > before)
+        {
+            printf("  %d orphans at %d%s, next %d%s%s\n", n, at,
+                   begins ? ", first pieces" : "", next,
+                   to_end ? ", the folder's last" : "",
+                   cache ? ", with the cache" : "");
+            return;
+        }
+    }
+}
+
+static int run_orphans(int to_end)
+{
+    static const int counts[] = { 1, 3, 16, 17, 28 };
+    /* in a sector: its start, middle and end; in the folder's first, about
+       the cluster's edge, in the second cluster */
+    static const int at[] =
+        { 2, 3, 15, 16, 17, 23, 30, 31, 32, 40, 495, 496, 497, 503, 509, 510,
+          511, 512, 513, 520, 527, 528, 529 };
+    make_disk(NULL);
+    mount(0);
+    enable();
+    dircache_suspend();
+    int disks = 0;
+    for (size_t c = 0; c < sizeof counts / sizeof counts[0]; c++)
+        for (int begins = 0; begins < 2; begins++)
+            for (int next = NEXT_SHORT; next <= NEXT_NONE; next++)
+            {
+                if (failures > 20)
+                    return failures;
+                if (to_end)
+                {
+                    /* a short entry, a long one of 3 entries, a label before
+                       that, or none after them */
+                    static const int size[] = { 1, 3, 4, 0 };
+                    const int from = 2 * SLOTS - size[next] - counts[c];
+                    orphans(from, counts[c], begins, next, true);
+                    disks++;
+                    continue;
+                }
+                for (size_t i = 0; i < sizeof at / sizeof at[0]; i++)
+                {
+                    orphans(at[i], counts[c], begins, next, false);
+                    disks++;
+                }
+            }
+    printf("  %d disks\n", disks);
+    return failures;
+}
+
+/* a label with none before it, before a file as the root has one, and one
+   between a file's entries */
+static int run_label(int arg)
+{
+    (void)arg;
+    make_disk(NULL);
+    mount(0);
+    enable();
+    dircache_suspend();
+    for (int at = 2; at < 34; at++)
+    {
+        orphans(at, 0, false, NEXT_LABEL, false);
+        orphans(at, 0, false, NEXT_SPLIT, false);
+    }
+    return failures;
+}
+
+/* a listing that goes on after a sector's read failed once has the rest,
+   each at its own number */
+static int run_goes_on(int arg)
+{
+    (void)arg;
+    o.at = 40;
+    o.n = 0;
+    o.next = NEXT_NONE;
+    make_disk(make_orphans);
+    mount(0);
+    for (int sector = 0; sector < 7; sector++)
+    {
+        const int before = failures;
+        fail_at(x.cluster[0], sector, 1, 1, 0);
+        check_known("after a failed read", 1);
+        CHECK(!bad[bad_count - 1].times, "sector %d wasn't read", sector);
+        if (failures > before)
+            printf("  sector %d failed\n", sector);
+    }
+    return failures;
+}
+
+/* a file's sector kept in memory is still that one after another's read
+   failed: what is written beside it goes with its own bytes */
+static int run_kept_sector(int arg)
+{
+    (void)arg;
+    char text[1537], buf[1537];
+    for (size_t i = 0; i < sizeof text - 1; i++)
+        text[i] = 'a' + (i + i / 512) % 26;
+    text[sizeof text - 1] = '\0';
+    make(X_NONE);
+    put_file("/Songs/kept.txt", text);
+    long cluster = 0;
+    DIR *dir = opendir("/Songs");
+    struct dirent *e;
+    while (dir && (e = readdir(dir)))
+        if (!strcmp(e->d_name, "kept.txt"))
+            cluster = dir_get_info(dir, e).firstcluster;
+    closedir(dir);
+
+    for (int oflag = O_RDONLY; oflag <= O_RDWR; oflag += O_RDWR - O_RDONLY)
+    {
+        const int fd = open("/Songs/kept.txt", oflag);
+        CHECK(read(fd, buf, 10) == 10, "not read");
+        fail_at(cluster, 1, 1, 1, 0);
+        lseek(fd, 600, SEEK_SET);
+        CHECK(read(fd, buf, 10) < 0, "the bad sector was read");
+        lseek(fd, 10, SEEK_SET);
+        CHECK(read(fd, buf, 10) == 10 && !memcmp(buf, text + 10, 10),
+              "%.10s read, not %.10s", buf, text + 10);
+        if (oflag == O_RDWR)
+        {
+            lseek(fd, 100, SEEK_SET);
+            CHECK(write(fd, "HERE", 4) == 4, "not written");
+            memcpy(text + 100, "HERE", 4);
+        }
+        lseek(fd, 600, SEEK_SET);
+        CHECK(read(fd, buf, 10) == 10 && !memcmp(buf, text + 600, 10),
+              "%.10s read, not %.10s", buf, text + 600);
+        CHECK(close(fd) == 0, "not closed");
+    }
+    const int fd = open("/Songs/kept.txt", O_RDONLY);
+    CHECK(read(fd, buf, sizeof buf) == (ssize_t)sizeof text - 1
+          && !memcmp(buf, text, sizeof text - 1), "the file's bytes changed");
+    close(fd);
+    return failures;
+}
+
 /** Cases **/
 
 static const struct { const char *name; int (*run)(int); int arg; } cases[] =
@@ -1325,6 +1818,11 @@ static const struct { const char *name; int (*run)(int); int arg; } cases[] =
     { "change-emptied", run_change, X_EMPTIED },
     { "change-long",    run_change, X_LONG },
     { "change-sector",  run_change, X_BAD_SECTOR },
+    { "orphans",        run_orphans, 0 },
+    { "orphans-end",    run_orphans, 1 },
+    { "label",          run_label, 0 },
+    { "goes-on",        run_goes_on, 0 },
+    { "kept-sector",    run_kept_sector, 0 },
     { "under-long",     run_under,  X_LONG },
     { "under-sector",   run_under,  X_BAD_SECTOR },
 };
