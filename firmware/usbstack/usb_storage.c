@@ -718,11 +718,31 @@ static int usb_storage_get_config_descriptor(unsigned char *dest,int max_packet_
 #else
 static int usb_handle = 0;
 #endif
+#if defined(USB_DISK_NEEDS_MEMORY) && defined(USB_STATIC_ALLOC)
+#error "the buffers are static or come out of the audio buffer"
+#endif
 
 #ifdef USB_READ_IN_IRAM
 static unsigned char *iram_kept(void)
 {
     return tb.transfer_buffer + ALLOCATE_BUFFER_SIZE;
+}
+#endif
+
+#ifndef USB_STATIC_ALLOC
+/* 31 for the worst misalignment */
+#define BUFFERS_SIZE (ALLOCATE_BUFFER_SIZE + IRAM_KEPT_SIZE \
+                      + MAX_CBW_SIZE + CSW_BUFFER_SIZE + 31)
+#endif
+
+#ifdef USB_DISK_NEEDS_MEMORY
+bool usb_storage_memory(void)
+{
+    const int handle = core_alloc_ex(BUFFERS_SIZE, &buflib_ops_locked);
+    if (handle < 0)
+        return false;
+    core_free(handle);
+    return true;
 }
 #endif
 
@@ -757,12 +777,15 @@ static void start_receiving_commands(void)
     if (usb_handle > 0)
         return; /* already receiving */
 
-    // Add 31 to handle worst-case misalignment
-    usb_handle = core_alloc_ex(ALLOCATE_BUFFER_SIZE + IRAM_KEPT_SIZE
-                               + MAX_CBW_SIZE + CSW_BUFFER_SIZE + 31,
-                               &buflib_ops_locked);
-    if (usb_handle < 0)
+    usb_handle = core_alloc_ex(BUFFERS_SIZE, &buflib_ops_locked);
+    if (usb_handle < 0) {
+#ifdef USB_DISK_NEEDS_MEMORY
+        usb_storage_no_memory();
+        return;
+#else
         panicf("%s(): OOM", __func__);
+#endif
+    }
 
     buffer = core_get_data(usb_handle);
 #if defined(UNCACHED_ADDR) && CONFIG_CPU != AS3525

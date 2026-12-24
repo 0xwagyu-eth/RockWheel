@@ -112,6 +112,20 @@
 #define HAVE_USB_ASK
 #endif
 
+/* The disk's buffers come out of the audio buffer (usb_storage.c), all of
+ * which a plugin may hold: the iPod only charges then, and offers its disk as
+ * the plugin gives the memory back. Elsewhere they are static. */
+#if defined(CPU_PP502x) && defined(HAVE_USBSTACK) && defined(HAVE_USB_POWER) \
+    && defined(USB_ENABLE_STORAGE) && !defined(BOOTLOADER)
+#define USB_DISK_NEEDS_MEMORY
+#endif
+
+/* the iPod leaves the bus and comes back as something else (usb.c) */
+#if (defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)) \
+    || defined(USB_DISK_NEEDS_MEMORY)
+#define HAVE_USB_RECONNECT
+#endif
+
 /* Messages from usb_tick and thread states */
 enum
 {
@@ -139,7 +153,7 @@ enum
 #ifdef HAVE_BOOTLOADER_USB_MODE
     USB_HANDLED,             /* Bootloader status code */
 #endif
-#if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
+#ifdef HAVE_USB_RECONNECT
     USB_RECONNECT,           /* Event: data its reason (usb.c) */
 #endif
 };
@@ -291,6 +305,23 @@ void usb_release_exclusive_storage(void);
  * number: one held from an earlier connection and read during a later one
  * counts as that one's. From any thread. */
 bool usb_handover_wanted(void);
+#ifdef USB_DISK_NEEDS_MEMORY
+/* From the UI thread, at a SYS_USB_CONNECTED with a plugin that may hold all
+ * memory, before it gets ready: waits for the other threads'
+ * acknowledgements, which may give some back. True if the disk's buffers
+ * can't be had even so: the UI then neither acknowledges nor gets ready, the
+ * others get their SYS_USB_DISCONNECTED, and the iPod charges until
+ * usb_memory_freed(). */
+bool usb_handover_refused(void);
+/* A plugin gave its memory back: the disk offered, if it was refused for
+ * that in this connection. From any thread. */
+void usb_memory_freed(void);
+/* The disk, handed over, got no buffers (usb_storage.c): given back to the
+ * player, and the iPod charges. From the USB thread. */
+void usb_storage_no_memory(void);
+#else
+static inline void usb_memory_freed(void) { }
+#endif
 #ifdef USB_IPOD_IDENTITY
 bool usb_storage_ejected(void);
 /* whether the computer read or wrote a drive's blocks in the last ticks */
@@ -371,6 +402,10 @@ unsigned long usb_storage_writes(void);
 /* Bulk-Only Mass Storage Resets (class request 0xff) the computers sent,
    since boot */
 unsigned int usb_storage_bot_resets(void);
+#ifdef USB_DISK_NEEDS_MEMORY
+/* whether the disk's buffers can be had now, from any thread */
+bool usb_storage_memory(void);
+#endif
 #ifdef USB_SILENT_RECONNECT
 /* the disk's configuration set and its buffers there, on the USB thread */
 bool usb_storage_configured(void);

@@ -71,6 +71,9 @@ enum
 #ifdef USB_SILENT_RECONNECT
     USB_FALLBACK_SILENT,    /* the bus silent amid a command: kept */
 #endif
+#ifdef USB_DISK_NEEDS_MEMORY
+    USB_FALLBACK_MEMORY,    /* no memory for the disk, or again some: kept */
+#endif
 };
 
 struct usb_ctrlrequest;

@@ -1384,6 +1384,10 @@ extern unsigned char plugin_end_addr[];
 int plugin_load(const char* plugin, const void* parameter);
 /* True while a plugin's code runs, its menus included. */
 bool plugin_is_running(void);
+#ifdef USB_DISK_NEEDS_MEMORY
+/* True while a plugin, running or resident, has the audio buffer. */
+bool plugin_holds_memory(void);
+#endif
 /* True while the plugin running is a game, from the games' folder: all its
    buttons are its own, Select and Menu together too (the Control Center,
    action.c). */

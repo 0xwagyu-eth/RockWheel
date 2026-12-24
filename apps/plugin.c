@@ -1219,6 +1219,7 @@ int plugin_load(const char* plugin, const void* parameter)
             lc_close(current_plugin_handle);
             current_plugin_handle = pfn_tsr_exit = NULL;
             plugin_buffer_handle = core_free(plugin_buffer_handle);
+            usb_memory_freed();
 
             if (!reenter)
                 resume_plugin = strdupa(current_plugin);
@@ -1411,6 +1412,7 @@ int plugin_load(const char* plugin, const void* parameter)
         lc_close(current_plugin_handle);
         current_plugin_handle = NULL;
         plugin_buffer_handle = core_free(plugin_buffer_handle);
+        usb_memory_freed();
     }
 
     talk_buffer_set_policy(TALK_BUFFER_DEFAULT);
@@ -1574,8 +1576,16 @@ static void plugin_release_audio_buffer(void)
     {
         plugin_buffer_handle = core_free(plugin_buffer_handle);
         plugin_buffer_size = 0;
+        usb_memory_freed();
     }
 }
+
+#ifdef USB_DISK_NEEDS_MEMORY
+bool plugin_holds_memory(void)
+{
+    return plugin_buffer_handle > 0;
+}
+#endif
 
 /* The plugin wants to stay resident after leaving its main function, e.g.
    runs from timer or own thread. The callback is registered to later

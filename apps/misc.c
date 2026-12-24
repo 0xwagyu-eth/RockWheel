@@ -1039,6 +1039,30 @@ bool event_waits_for_operation(long event)
     }
 }
 
+#ifdef USB_DISK_NEEDS_MEMORY
+/* A SYS_USB_CONNECTED read while a plugin holds all memory, that of the disk's
+   buffers too: true if the iPod only charges until the plugin gives it back
+   (usb.h). No session then: nothing is saved or closed for one, and the
+   plugin's screen stays. */
+static bool usb_refused_for_plugin(void)
+{
+    if (!plugin_holds_memory() || !usb_handover_wanted())
+        return false;
+    /* as in a session: the other threads answer in their time */
+    hang_hold(HANG_HOLD_USB, true);
+    const bool refused = usb_handover_refused();
+    hang_hold(HANG_HOLD_USB, false);
+    if (!refused)
+        return false;
+    health_note("usb: a plugin holds all memory, the disk once it ends");
+#ifdef HAVE_TAGCACHE
+    if (tagcache_usb_stopped_work())
+        library_update_after_usb();
+#endif
+    return true;
+}
+#endif
+
 long default_event_handler_ex(long event, void (*callback)(void *), void *parameter)
 {
 #if CONFIG_PLATFORM & (PLATFORM_ANDROID)
@@ -1067,6 +1091,16 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                     callback(parameter);
                 return SYS_USB_CONNECTED;
             }
+#ifdef USB_DISK_NEEDS_MEMORY
+            /* a plugin that leaves for the cable does, and has the disk
+               offered by that */
+            if (usb_refused_for_plugin())
+            {
+                if (callback != NULL)
+                    callback(parameter);
+                return SYS_USB_CONNECTED;
+            }
+#endif
             /* A connection already over, read only after it ended: nothing on
                this thread answered it in time (a step that reads no events,
                as the boot's wait for the dircache), and the computer never had

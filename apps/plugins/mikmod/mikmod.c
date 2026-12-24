@@ -750,6 +750,11 @@ static void thread(void)
         switch (ev.id) {
             case EV_EXIT:
                 return;
+            case SYS_USB_CONNECTED:
+                /* it reads no file; the main thread leaves or stays for it */
+                rb->usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
+                ev.id = 0;
+                break;
         }
     }
 }

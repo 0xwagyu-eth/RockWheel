@@ -268,6 +268,9 @@ static void note_plain_end(int how)
 #ifdef USB_SILENT_RECONNECT
         [USB_FALLBACK_SILENT]    = "the bus silent",
 #endif
+#ifdef USB_DISK_NEEDS_MEMORY
+        [USB_FALLBACK_MEMORY]    = "no memory for the disk",
+#endif
     };
     const char *end = (unsigned)how < ARRAYLEN(ends) ? ends[how] : "ended";
     char a[16], b[16];
