@@ -21,8 +21,9 @@
 /* About's disk use (apps/disk_use.c, built here itself to reach its state):
    the count of random disks against the rule written out plainly, by its own
    walk and with the songs' bytes of the library check's (tagcache.c's, taken
-   out by make_src.py); and that no count outlives what it was made of, over
-   USB sessions, power cuts, stopped counts and removals. */
+   out by make_src.py); that no count outlives what it was made of, over USB
+   sessions, power cuts, stopped counts and removals; and that a change made
+   without RockWheel, and no other, owes the free space's (free_space.c). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,10 @@
 /* the clock goes on as it is read, for the walk's looks at go_on() */
 static long ticks;
 #define current_tick (++ticks)
+/* the changes made without RockWheel told of */
+static int outside;
+#include "free_space.h"
+#define free_space_disk_changed() (outside++)
 #include "../../apps/disk_use.c"
 #include "mv.h"
 #include "tagcache.h"
@@ -85,9 +90,10 @@ unsigned int probe_file_format(const char *filename)
     return AFMT_UNKNOWN;
 }
 
+static uint32_t itunesdb_size = 1;
 bool itunesdb_stamp(uint32_t *size, uint32_t *mtime)
 {
-    *size = 1;
+    *size = itunesdb_size;
     *mtime = 2;
     return true;
 }
@@ -235,8 +241,9 @@ static bool check_walks(void)
 /* a boot: nothing is left but the disk */
 static void boot(void)
 {
-    looked = have = owed = dirty = false;
+    looked = have = tells = owed = dirty = false;
     audio = photos = 0;
+    outside = 0;
     disk_use_songs(false, 0);
     folder.known = false;
 }
@@ -468,6 +475,121 @@ static void lives(void)
     counted_right("a file cut short");
 }
 
+/* a boot's steps, the check's walk giving the songs' bytes or not, its import
+   changing the database or not: the changes told of before the count is kept */
+static int told(bool walked, bool imported)
+{
+    boot();
+    disk_use_look();
+    if (walked)
+        CHECK(check_walks());
+    disk_use_look();
+    const int before = outside;
+    if (imported)
+    {
+        disk_use_outdated();
+        disk_use_library_changed();
+    }
+    CHECK(disk_use_count(NULL, NULL));
+    const int n = outside;
+    if (walked) /* known before the count too */
+        CHECK_EQ(before, n);
+    CHECK(disk_use_count(NULL, NULL));
+    CHECK_EQ(outside, n);
+    return n;
+}
+
+static void changes(void)
+{
+    wipe();
+    folder_at("/iPod_Control");
+    folder_at("/iPod_Control/Music");
+    folder_at("/iPod_Control/Music/F00");
+    folder_at("/Photos");
+    folder_at("/Music");
+    put("/iPod_Control/Music/F00/A.m4a", 1000);
+    put("/Music/a.mp3", 300);
+    put("/Photos/Photo Database", 50);
+    CHECK_EQ(told(true, true), 0); /* a first boot */
+
+    /* the check's walk, or the count's own after an import */
+    for (int walked = 0; walked < 2; walked++)
+    {
+        for (int imported = !walked; imported < 2; imported++)
+        {
+            char name[40];
+            snprintf(name, sizeof(name), "walked %d, imported %d", walked,
+                     imported);
+            check_case = name;
+            CHECK_EQ(told(walked, imported), 0);
+            put("/Music/b.mp3", 100 + walked * 10 + imported);
+            CHECK_EQ(told(walked, imported), 1);
+            CHECK_EQ(told(walked, imported), 0);
+            itunesdb_size++;
+            put("/iPod_Control/Music/F00/B.m4a", 200 + itunesdb_size);
+            CHECK_EQ(told(walked, imported), 1);
+            CHECK_EQ(told(walked, imported), 0);
+            put("/Photos/Photo Database", 60 + walked * 10 + imported);
+            CHECK_EQ(told(walked, imported), 1);
+            CHECK_EQ(told(walked, imported), 0);
+        }
+    }
+    check_case = NULL;
+
+    /* the library's thread at the file before the first look, and the power
+       cut before the count: the next boot tells still */
+    put("/Music/b.mp3", 1);
+    boot();
+    disk_use_outdated();
+    CHECK(check_walks());
+    boot();
+    disk_use_library_changed();
+    CHECK_EQ(told(true, false), 1);
+    itunesdb_size++;
+    boot();
+    disk_use_outdated();
+    CHECK_EQ(told(false, true), 1);
+    /* RockWheel's own such cut, with nothing changed */
+    disk_use_library_changed();
+    CHECK_EQ(told(true, false), 0);
+
+    /* RockWheel's own changes: an episode, and one after its library changed;
+       then another's again */
+    disk_use_removing("/Music/b.mp3");
+    remove("/Music/b.mp3");
+    disk_use_removed();
+    disk_use_flush();
+    CHECK_EQ(told(true, false), 0);
+    put("/Music/c.mp3", 400);
+    CHECK_EQ(told(true, false), 1);
+    disk_use_library_changed();
+    disk_use_removing("/Music/c.mp3");
+    remove("/Music/c.mp3");
+    disk_use_removed();
+    disk_use_flush();
+    CHECK_EQ(told(true, false), 0);
+    put("/Music/c.mp3", 500);
+    CHECK_EQ(told(true, false), 1);
+
+    /* a session's changes are its own, cut short or not */
+    disk_use_usb_connected();
+    put("/Music/usb.mp3", 800);
+    itunesdb_size++;
+    CHECK_EQ(told(true, true), 0);
+    usb();
+    put("/Music/usb.mp3", 900);
+    CHECK(check_walks());
+    CHECK(disk_use_count(NULL, NULL));
+    CHECK_EQ(outside, 0);
+
+    /* Finder's songs ignored count in the walk's bytes alone */
+    put("/iPod_Control/database.ignore", 0);
+    disk_use_library_changed();
+    CHECK(disk_use_count(NULL, NULL));
+    CHECK_EQ(told(true, false), 0);
+    CHECK_EQ(told(true, true), 0);
+}
+
 /* a path with its volume's name, as the check and the database have it on the
    iPod, is counted as without */
 static void volumes(void)
@@ -504,6 +626,7 @@ int main(void)
     volumes();
     random_disks();
     lives();
+    changes();
     wipe();
     char cmd[64];
     snprintf(cmd, sizeof(cmd), "rm -rf %s", root);

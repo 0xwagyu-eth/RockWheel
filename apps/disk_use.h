@@ -45,6 +45,11 @@ void disk_use_library_changed(void);
    more has none. */
 bool disk_use_counts(const char *path);
 void disk_use_songs(bool known, uint64_t bytes);
+/* Owes the free space's count (free_space.c) if the disk changed without
+   RockWheel, as in Apple's disk mode entered with the buttons: by the stamps
+   kept, or the songs' bytes given last. From the main thread, before that
+   count; disk_use_count() looks too, and at what its own walk meets. */
+void disk_use_look(void);
 /* Whether a count is owed. */
 bool disk_use_due(void);
 /* The count owed, if one is or the songs' bytes given last aren't those kept:

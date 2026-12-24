@@ -40,20 +40,26 @@
 #ifdef HAVE_TAGCACHE
 #include "itunesdb.h"
 #endif
+#include "free_space.h"
 #include "disk_use.h"
 
 /* USE_FILE keeps the count. USB removes it as it connects, so a session the
    iPod didn't see end, as one in Apple's disk mode by way of RockWheel,
-   leaves none and the next boot counts again; the library's thread does
-   before it changes the database, as a power-off can come before the count
-   (disk_use_outdated()). A change made without RockWheel, as a sync in disk
-   mode entered with the buttons, shows at boot by the stamps kept with the
-   count, by the library's check (root_menu.c) and by the songs' bytes its walk
-   met (disk_use_songs()): others than those kept, and the count is made again.
-   The iPod itself removes only episodes (tagcache_delete_track()), whose sizes
-   are taken off. After that walk the photos alone are left to count. */
+   leaves none and the next boot counts again; the library's thread says in it
+   that it is outdated before it changes the database, as a power-off can come
+   before the count (disk_use_outdated()). A change made without RockWheel, as
+   a sync in disk mode entered with the buttons, shows at boot by the stamps
+   kept with the count, by the library's check (root_menu.c) and by the songs'
+   bytes its walk met (disk_use_songs()): others than those kept, and the count
+   is made again, and with it the free space's, which the computer may have
+   left off (changed_outside()). The iPod itself removes only episodes
+   (tagcache_delete_track()), whose sizes are taken off. After that walk the
+   photos alone are left to count. */
 #define USE_FILE    ROCKBOX_DIR "/disk_use.dat"
-#define USE_MAGIC   0x32535544  /* "DUS2" */
+#define USE_MAGIC   0x32535544  /* "DUS2": the count holds */
+/* "DUSO": it doesn't, but its stamps and songs' bytes still tell a change made
+   without RockWheel. An older firmware takes it for no count. */
+#define USE_OUTDATED 0x4f535544
 #define PHOTOS_DIR  "Photos"    /* at the volume's root */
 #define PHOTO_DB    "Photo Database"
 /* Folders in folders below the root: deeper ones are Other, as are those
@@ -72,6 +78,8 @@ struct use_file
 
 static bool looked;     /* the file read, at the first call */
 static bool have;       /* audio and photos hold */
+static bool tells;      /* other songs' bytes than audio are a change made
+                           without RockWheel */
 static bool owed;
 static bool dirty;      /* a removal taken off, not written yet */
 static uint64_t audio, photos;
@@ -133,6 +141,15 @@ static void stamp_now(uint32_t stamp[4])
     photo_db_stamp(&stamp[2], &stamp[3]);
 }
 
+/* A change made without RockWheel: the free space's count is owed at each boot
+   from here on, as the file here will soon keep the disk as changed */
+static void changed_outside(const char *what)
+{
+    tells = false;
+    health_note("disk changed without RockWheel: %s", what);
+    free_space_disk_changed();
+}
+
 static void look(void)
 {
     if (looked)
@@ -141,28 +158,33 @@ static void look(void)
     struct use_file f;
     uint32_t now[4];
     const int fd = open(USE_FILE, O_RDONLY);
-    have = fd >= 0 && read(fd, &f, sizeof(f)) == sizeof(f)
-           && f.magic == USE_MAGIC;
+    const bool kept = fd >= 0 && read(fd, &f, sizeof(f)) == sizeof(f)
+                      && (f.magic == USE_MAGIC || f.magic == USE_OUTDATED);
     if (fd >= 0)
         close(fd);
-    if (have)
-    {
-        stamp_now(now);
-        have = !memcmp(now, f.stamp, sizeof(now));
-    }
-    if (have)
+    if (kept)
     {
         audio = f.audio;
         photos = f.photos;
+        tells = true;
+        stamp_now(now);
+        have = f.magic == USE_MAGIC;
+        if (memcmp(now, f.stamp, sizeof(now)))
+        {
+            have = false;
+            changed_outside(memcmp(now, f.stamp, sizeof(now[0]) * 2)
+                            ? "iTunesDB" : "the Photo Database");
+        }
     }
-    else
+    if (!have)
         owed = true;
 }
 
 /* Keeps the count for a later boot, or none if it can't be written whole. */
 static void keep(void)
 {
-    struct use_file f = { USE_MAGIC, 0, audio, photos, { 0, 0, 0, 0 } };
+    struct use_file f = { have ? USE_MAGIC : USE_OUTDATED, 0, audio, photos,
+                          { 0, 0, 0, 0 } };
     stamp_now(f.stamp);
     dirty = false;
     const int fd = open(USE_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -177,7 +199,7 @@ static void keep(void)
 void disk_use_usb_connected(void)
 {
     look();
-    have = dirty = false;
+    have = tells = dirty = false;
     remove(USE_FILE);
 }
 
@@ -188,17 +210,31 @@ void disk_use_usb_ended(void)
     owed = true;
 }
 
+/* Says in the file kept that its count doesn't hold: its stamps and bytes
+   stay, for the next boot to tell a change by them. */
 void disk_use_outdated(void)
 {
-    remove(USE_FILE);
+    uint32_t magic;
+    const int fd = open(USE_FILE, O_RDWR);
+    if (fd < 0)
+        return;
+    bool said = read(fd, &magic, sizeof(magic)) == sizeof(magic);
+    if (said && magic == USE_MAGIC)
+    {
+        magic = USE_OUTDATED;
+        said = lseek(fd, 0, SEEK_SET) == 0
+               && write(fd, &magic, sizeof(magic)) == sizeof(magic);
+    }
+    if (close(fd) != 0 || !said)
+        remove(USE_FILE);
 }
 
 void disk_use_library_changed(void)
 {
     look();
-    have = dirty = false;
+    have = false;
     owed = true;
-    remove(USE_FILE);
+    disk_use_outdated();
 }
 
 void disk_use_songs(bool known, uint64_t bytes)
@@ -392,9 +428,16 @@ static bool finder_ignored(void)
            || file_exists("/iPod_Control/Music/database.ignore");
 }
 
-bool disk_use_count(void (*progress)(unsigned long files), bool (*go_on)(void))
+void disk_use_look(void)
 {
     look();
+    if (tells && checked.known && checked.bytes != audio && !finder_ignored())
+        changed_outside("the songs' bytes by the library check");
+}
+
+bool disk_use_count(void (*progress)(unsigned long files), bool (*go_on)(void))
+{
+    disk_use_look();
     bool songs = checked.known;
     checked.known = false;
     if (!owed && !(songs && checked.bytes != audio))
@@ -434,10 +477,13 @@ bool disk_use_count(void (*progress)(unsigned long files), bool (*go_on)(void))
     if (stopped)
         return false; /* owed still, from the start the next time */
 
+    /* before the file says the songs as they are now */
+    if (tells && walk_audio != audio)
+        changed_outside("the songs' bytes");
     owed = false;
     audio = walk_audio;
     photos = walk_photos;
-    have = true;
+    have = tells = true;
     keep();
     /* in units of 1000, as About's */
     health_note("disk use counted: audio %lu MB%s, photos %lu MB, %lu files"
@@ -525,7 +571,7 @@ void disk_use_removed(void)
 {
     look();
     checked.known = false;
-    if (have && removing)
+    if ((have || tells) && removing)
     {
         audio -= MIN(audio, removing);
         dirty = true;
@@ -535,7 +581,7 @@ void disk_use_removed(void)
 
 void disk_use_flush(void)
 {
-    if (have && dirty)
+    if (dirty)
         keep();
 }
 

@@ -2894,6 +2894,7 @@ static bool library_playlists_go_on(void)
 bool library_free_recount(void)
 {
     library_busy++;
+    disk_use_look();
     free_space_recount(library_playlists_go_on);
     library_busy--;
     if (!held_event)
@@ -3343,20 +3344,21 @@ static bool library_rooms_plan(void)
 }
 
 /* Right after the library's check, while its words show, as the files are what
-   it went through too: the free space recounted if not done before an import
-   the boot began (root_menu()), once its writes are over, then About's audio
-   and photos (disk_use.c), when owed, as after USB or the library's change, or
-   when the check met other songs than those counted. After a sync or with the
-   database in RAM the check has waited for the dircache, so a folder walk
-   reads RAM, not disk. USB or power-off meanwhile are held for the steps
+   it went through too: About's audio and photos (disk_use.c), when owed, as
+   after USB or the library's change, or when the check met other songs than
+   those counted, then the free space recounted, if that count or the check
+   found the disk changed without RockWheel, or if not done before an import
+   the boot began (root_menu()), once its writes are over. After a sync or
+   with the database in RAM the check has waited for the dircache, so a folder
+   walk reads RAM, not disk. USB or power-off meanwhile are held for the steps
    after. */
 static void library_disk_counts(bool shown)
 {
     bar_shown = shown && (stage.now == STAGE_CHECK || disk_use_due());
     library_use_progress(0);
-    free_space_recount(library_playlists_go_on);
+    disk_use_count(library_use_progress, library_playlists_go_on);
     if (!held_event)
-        disk_use_count(library_use_progress, library_playlists_go_on);
+        free_space_recount(library_playlists_go_on);
     if (!held_event)
         library_bar_part(STAGE_CHECK, CHECK_SONGS, 100, 1, 1);
     bar_shown = false;
