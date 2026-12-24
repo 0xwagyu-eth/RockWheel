@@ -730,41 +730,69 @@ static int te_line(char *line, size_t size)
 
 #ifdef HAVE_DIRCACHE
 /* The dircache once it is built, and again after another build or when
-   more entries found no room: those it goes without, which are then found
-   on the disk. Its length, 0 for none. */
+   more entries found no room: those it goes without now, which are then found
+   on the disk, and those since start, before a later build too. And a folder
+   its build couldn't read to its end, on a line after it, told once the cache
+   is emptied too, as it is when a USB session's flush comes. Their length, 0
+   for none. */
 static struct
 {
+    bool written;
     long build_ticks;
     unsigned int full;
-    bool written;
+    long cut;                   /* when its last folder's scan ended early */
 } dircache_noted, dircache_seen;
 
-static int dircache_line(char *line, size_t size)
+static int dircache_cut_line(char *line, size_t size)
+{
+    const struct dircache_cut *cut = dircache_get_cut();
+    if (!cut->count || cut->tick == dircache_noted.cut)
+        return 0;
+    dircache_seen.cut = cut->tick;
+    char error[24];
+    snprintf(error, sizeof(error), "error %d", cut->error);
+    return snprintf(line, size, "%ld dircache: %u folders not read to their"
+                    " end, read from the disk instead; the last at entry %u,"
+                    " %s%s: %s\n", cut->tick / HZ, cut->count, cut->entry,
+                    cut->error == FAT_DIR_TOO_LONG ? "more than FAT allows"
+                    : cut->error == FAT_DIR_GOES_ROUND ? "its clusters go round"
+                    : error, cut->stopped ? ", the scan stopped there" : "",
+                    cut->path);
+}
+
+static int dircache_built_line(char *line, size_t size)
 {
     struct dircache_info info;
     dircache_get_info(&info);
     if (info.status != DIRCACHE_READY)
         return 0;
+    dircache_seen.written = true;
     dircache_seen.build_ticks = info.build_ticks;
-    dircache_seen.full = info.full_count;
+    dircache_seen.full = info.full_total;
     if (dircache_noted.written
         && dircache_seen.build_ticks == dircache_noted.build_ticks
         && dircache_seen.full == dircache_noted.full)
         return 0;
     return snprintf(line, size, "%ld dircache: %u entries, %lu KB used of"
                     " %lu (at most %lu), built in %ld.%ld s; entries"
-                    " without room %u\n", current_tick / HZ,
+                    " without room %u, %u since start\n",
+                    current_tick / HZ,
                     info.entry_count, (unsigned long)(info.sizeused / 1024),
                     (unsigned long)(info.size / 1024),
                     (unsigned long)(info.size_limit / 1024),
                     info.build_ticks / HZ, info.build_ticks % HZ * 10 / HZ,
-                    info.full_count);
+                    info.full_count, info.full_total);
+}
+
+static int dircache_line(char *line, size_t size)
+{
+    const int len = dircache_built_line(line, size);
+    return len + dircache_cut_line(line + len, size - len);
 }
 
 static inline void dircache_line_written(void)
 {
     dircache_noted = dircache_seen;
-    dircache_noted.written = true;
 }
 #else
 static inline int dircache_line(char *line, size_t size)
@@ -1478,7 +1506,7 @@ void health_flush(void)
        the dircache's and the tallies': static, as the stack has little to
        spare here */
     static char fat[FAT_LINE_MAX], memory[NOTE_MAX], files[NOTE_MAX],
-                fonts[NOTE_MAX], dc[NOTE_MAX], tally[NOTE_MAX], battery[192],
+                fonts[NOTE_MAX], dc[2 * NOTE_MAX], tally[NOTE_MAX], battery[192],
                 battery_boot[NOTE_MAX];
     const int drive_len = ata_line(drive, sizeof(drive));
     const int usb_len = usb_line(usb, sizeof(usb));

@@ -54,6 +54,11 @@
 #   make -C tests check-fatsearch
 #                                fat.c's search for a free cluster on a
 #                                large FAT, against BASE's
+#   make -C tests check-dircache dircache.c over the FAT driver, on images
+#                                with folders that can't be read to their
+#                                end and with too many files for the
+#                                cache; the library check's fingerprint
+#                                of them
 #   make -C tests check-lines    the playlists' readers of their lines
 #                                against BASE's (lines/ref)
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -146,7 +151,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise check-history-sort \
-	check-codecs check-atawait check-fatsearch \
+	check-codecs check-atawait check-fatsearch check-dircache \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-settings check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
@@ -164,7 +169,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
-	check-codecs check-atawait check-fatsearch \
+	check-codecs check-atawait check-fatsearch check-dircache \
 	check-compilations check-disk check-ata check-mount check-lines \
 	check-panic check-hang check-fw check-settings check-orders check-bar \
 	check-iap \
@@ -660,6 +665,58 @@ check-fatsearch: $(BUILD)/fatsearch/test_fatsearch_ref \
 		cat $(BUILD)/fatsearch/ref.txt; exit $$s
 	@$(BUILD)/fatsearch/test_fatsearch_new $(BUILD)/fatsearch/search.img \
 		$(BUILD)/fatsearch/ref.txt
+
+# dircache.c and the file system around it, built with HAVE_DIRCACHE and the
+# threads, queues and memory it asks for as the test has them
+# (dircache/include), over sparse FAT32 images of a 1 TB disk
+# (dircache/test_dircache.c); no UBSan there, as for check-mount's
+DIRCACHE_CFLAGS := $(subst -DMEMORYSIZE=32,-DMEMORYSIZE=64 -DHAVE_DIRCACHE,\
+	$(FSINFO_CFLAGS)) -fsanitize=address -fno-omit-frame-pointer
+DIRCACHE_OBJ := $(addprefix $(OBJ)/dircache/,$(addsuffix .o,dircache fat \
+	crc32 $(FSINFO_FS) stubs posix)) $(OBJ)/fsinfo/host.o
+DIRCACHE_DEPS := $(FSTEST)/stub/fstest_config.h \
+	$(wildcard $(TESTS)/dircache/include/*.h)
+
+$(OBJ)/dircache/%.o: $(ROOT)/firmware/common/%.c $(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(DIRCACHE_CFLAGS) -w -MMD \
+		-c $< -o $@
+
+# the harness's memory and disk under names of its own: the test has both
+$(OBJ)/dircache/stubs.o: $(FSTEST)/stubs.c $(FSTEST)/host.h $(DIRCACHE_DEPS)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) $(DIRCACHE_CFLAGS) -w -I$(FSTEST) \
+		-Dcore_alloc_ex=fstest_alloc_ex -Dcore_free=fstest_free \
+		-Dcore_pin=fstest_pin -Dcore_unpin=fstest_unpin \
+		-Dstorage_read_sectors=fstest_read_sectors -c $< -o $@
+
+$(OBJ)/dircache/posix.o: $(TESTS)/dircache/posix.c $(TESTS)/dircache/posix.h
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -std=gnu99 -g -O1 $(SANITIZE) -Wall -Wextra -Werror \
+		-c $< -o $@
+
+# tagcache.c's walks for the library check's fingerprint, and what it says of
+# a check with failures: from the walks' names to the identity's sum
+$(BUILD)/dircache/fp_parts.inc: $(ROOT)/apps/tagcache.c
+	@mkdir -p $(dir $@)
+	@sed -n '/^enum { FP_OUTSIDE/,/^static bool fp_identity(/p' $< \
+		| sed '$$d' > $@
+	@sed -n '/^static const char \*check_incomplete(/,/^}/p' $< >> $@
+
+$(BUILD)/dircache/test_dircache: $(TESTS)/dircache/test_dircache.c \
+		$(BUILD)/dircache/fp_parts.inc $(DIRCACHE_OBJ)
+	@mkdir -p $(dir $@)
+	@echo CC $(notdir $@)
+	@$(HOST_CC) -I$(TESTS)/dircache/include $(DIRCACHE_CFLAGS) \
+		-Wall -Wextra -Werror -I$(FSTEST) -I$(TESTS)/dircache \
+		-I$(BUILD)/dircache $< \
+		$(DIRCACHE_OBJ) $(SANITIZE) -o $@
+
+check-dircache: $(BUILD)/dircache/test_dircache
+	@$(BUILD)/dircache/test_dircache $(BUILD)/dircache/volume.img
 
 # library_playlists.c's and on_the_go.c's readers of a playlist's lines:
 # lines/test_lines.c built with BASE's files (lines/ref/, made by

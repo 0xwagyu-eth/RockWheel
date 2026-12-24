@@ -755,6 +755,10 @@ static void scan_write_failed(void)
    fingerprint from being saved, so the next boot or USB session checks again.
    Tags that make no sense are not one (read_song_tags()). */
 static unsigned int check_failures;
+/* Of them, the folders outside Finder's whose listing ended at an error. As
+   many in the fingerprint's walk (struct fp_sum) are the same ones, which a
+   later pass wouldn't get past either. */
+static unsigned int check_cut;
 
 static void check_failed(void)
 {
@@ -1153,6 +1157,18 @@ static bool unreadable_add(int fd, const char *path, int ranges,
     return true;
 }
 
+#if defined(HAVE_SYNCED_MENU_COVERS) || defined(TAGCACHE_FINGERPRINT)
+/* Finder's folder, or a path in it */
+static bool finder_path(const char *path)
+{
+#ifdef HAVE_MULTIVOLUME
+    path_strip_volume(path, &path, false);
+#endif
+    return !strncasecmp(path, "/iPod_Control", 13)
+           && IS_COMP_TERMINATOR(path[13]);
+}
+#endif
+
 #ifdef HAVE_SYNCED_MENU_COVERS
 /* Failed reads in this event's scan that may hide songs of the last sync,
    which the database keeps as they were (itunesdb_covers_old_lag()): a read
@@ -1165,16 +1181,6 @@ static struct {
     uint64_t sum;
     char first[UNREADABLE_PATH_SHOWN + sizeof("...")];
 } synced_failed;
-
-/* Finder's folder, or a path in it */
-static bool finder_path(const char *path)
-{
-#ifdef HAVE_MULTIVOLUME
-    path_strip_volume(path, &path, false);
-#endif
-    return !strncasecmp(path, "/iPod_Control", 13)
-           && IS_COMP_TERMINATOR(path[13]);
-}
 
 static void synced_failed_add(const char *path)
 {
@@ -13947,6 +13953,11 @@ static bool check_dir(const char *dirname, int add_files)
             if (errno == EIO)
             {
                 check_failed();
+#ifdef TAGCACHE_FINGERPRINT
+                /* not a root, as Finder's folder may be after the error */
+                if (!root && !finder_path(dirname))
+                    check_cut++;
+#endif
 #ifdef HAVE_SYNCED_MENU_COVERS
                 /* a root's, maybe with Finder's folder among the entries
                    after it */
@@ -14951,9 +14962,11 @@ static long temp_entries(void)
    unchanged since, its scan and passes would find nothing and are left out.
    Read from the dircache alone, nothing allocated; the simulator reads its
    host's folders. Any doubt (fp_doubt(), a folder not cached whole or too
-   deep, the cache changing under the walk, none saved) runs the check. Saved
-   with outside_images only by a check that went through or an import that
-   needed none (fp_check_end()), in FP_FILE with the unreadable songs' keys. */
+   deep, the cache changing under the walk, none saved) runs the check; but
+   not a folder outside Finder's that can't be read to its end (check_cut).
+   Saved with outside_images only by a check that went through or an import
+   that needed none (fp_check_end()), in FP_FILE with the unreadable songs'
+   keys. */
 #define FP_FILE    ROCKBOX_DIR "/library_check.dat"
 #define FP_MAGIC   0x50465752 /* "RWFP" */
 /* Raise it when the record's layout or what it sums changes. A record of
@@ -14987,6 +15000,8 @@ static bool fp_saved_other; /* the one read at boot of another format */
    its end if it goes through */
 static struct fp_record fp_pending;
 static bool fp_pending_valid;
+/* and the folders they have in part (struct fp_sum's cut) */
+static unsigned int fp_pending_cut;
 /* and the songs its walk met outside Finder's folder, as count_dir() counts
    them; -1 where it can't tell */
 static int fp_pending_songs;
@@ -15006,6 +15021,9 @@ struct fp_sum
        met, by which count_dir() leaves songs out */
     int songs;
     bool ignores;
+    /* FP_OUTSIDE's folders the dircache couldn't read to their end, summed as
+       far as it did: the check reads no more of them */
+    unsigned int cut;
     const char *doubt;  /* why it can't stand for the check, NULL if it can */
     /* FP_TAKE's: what of each entry is summed (tagcache_folder_sum()) */
     int (*take)(const char *name, bool folder, int depth);
@@ -15024,6 +15042,7 @@ static void fp_sum_init(struct fp_sum *s)
     s->files = 0;
     s->songs = 0;
     s->ignores = false;
+    s->cut = 0;
     s->doubt = NULL;
     s->take = NULL;
 }
@@ -15209,11 +15228,16 @@ static bool fp_walk(struct fp_sum *s, int mode, const char *top)
         const struct fp_info info = { dinfo.attr, dinfo.size, dinfo.time };
         if (fp_entry(s, mode, depth, path, name, &info))
         {
-            if (dircache_tree_enter(&tree) < 0)
+            const int entered = dircache_tree_enter(&tree);
+            if (entered < 0 || (entered > 0 && mode != FP_OUTSIDE))
             {
                 s->doubt = "a folder not cached whole";
                 return false;
             }
+            s->cut += entered;
+            /* what is new in it may all be past the error */
+            if (entered)
+                fp_add_u32(s, entered);
             lens[tree.depth] = dlen + 1 + nlen;
         }
         if (s->doubt)
@@ -15368,6 +15392,7 @@ static const char *fp_files_take(struct fp_record *now, bool importing)
     now->files = outside.files + finder.files;
     fp_pending = *now;
     fp_pending_songs = outside.ignores ? -1 : outside.songs;
+    fp_pending_cut = outside.cut;
     fp_pending_valid = true;
     return NULL;
 }
@@ -15782,7 +15807,7 @@ static const char *check_incomplete(bool passes)
         return "stopped by USB or a switch off";
     if (!outside_images_valid || scan_cut_short || scan_failed)
         return "its walk cut short";
-    if (check_failures)
+    if (check_failures != check_cut || check_cut != fp_pending_cut)
         return "a file or folder failed";
     if (walk_too_deep || walk_loops)
         return "folders passed over";
@@ -15809,7 +15834,7 @@ static void check_outside(void)
     synced_pass_done = false;
     usb_stopped_pass = false;
 #endif
-    check_failures = 0;
+    check_failures = check_cut = 0;
 #ifdef TAGCACHE_READ_WATCH
     check_unreadable = unreadable_kept = 0;
     unreadable_named = unreadable_names_bytes = 0;
@@ -17150,7 +17175,7 @@ static void tagcache_thread(void)
                     import_done = 0;
                 }
                 /* the scan's and the passes', for the check after it */
-                check_failures = 0;
+                check_failures = check_cut = 0;
                 /* the pass after the load, below, has a part of its bar */
                 load_pass_due = !unchanged;
 #ifdef TAGCACHE_FINGERPRINT
@@ -17262,7 +17287,8 @@ static void tagcache_thread(void)
                         fp_pending_valid = false;
                 }
                 else if (imported
-                         && fp_chain_due(!check_failures && !update_left_out
+                         && fp_chain_due(check_failures == check_cut
+                                         && !update_left_out
                                          && !walk_too_deep && !walk_loops))
                     check_outside();
 #else

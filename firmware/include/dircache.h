@@ -261,9 +261,11 @@ int dircache_tree_start(struct dircache_tree *treep, const char *path);
    it: either ends it */
 int dircache_tree_next(struct dircache_tree *treep, char *name, size_t size,
                        struct dircache_tree_info *infop);
-/* Into the folder dircache_tree_next() gave last, before the next call: 0,
-   or < 0 if it isn't a folder there any more, the walk is as deep as it
-   goes, or the folder's entries aren't all cached */
+/* Into the folder dircache_tree_next() gave last, before the next call: 0;
+   1 if its entries aren't all cached, but those are that its scan could get
+   (as of one in dircache_get_cut()), the same with each build; < 0 if it
+   isn't a folder there any more, the walk is as deep as it goes, or the
+   folder isn't scanned to its end */
 int dircache_tree_enter(struct dircache_tree *treep);
 
 
@@ -281,10 +283,31 @@ struct dircache_info
     size_t       reserve_used;   /* amount of reserve used */
     unsigned int entry_count;    /* number of cache entries */
     long         build_ticks;    /* total time used to build cache */
-    unsigned int full_count;     /* entries that found no room, since boot */
+    unsigned int full_count;     /* entries the cache goes without, as they
+                                    found no room; none once it is emptied
+                                    for a full build */
+    unsigned int full_total;     /* the same since boot, for the log */
 };
 
 void dircache_get_info(struct dircache_info *info);
+
+/* The folders the last full build couldn't read to their end, kept for the
+   log once the cache is emptied. The cache doesn't have them whole, so they
+   are read from the disk. */
+struct dircache_cut
+{
+    unsigned int count;
+    /* of the last one */
+    long         tick;       /* when; no build's is an earlier one's */
+    int          error;      /* fat_readdir()'s */
+    unsigned int entry;      /* its first not read */
+    bool         stopped;    /* the scan stopped there, the disk being slow
+                                to fail */
+    char         path[128];  /* only its end if it's longer */
+};
+
+/* copied by the caller before it yields */
+const struct dircache_cut *dircache_get_cut(void);
 #ifdef DIRCACHE_DUMPSTER
 void dircache_dump(void);
 #endif /* DIRCACHE_DUMPSTER */

@@ -2851,7 +2851,9 @@ const struct settings_list settings[] = {
 #ifdef HAVE_DIRCACHE
     /*enable dircache for all targets > 2MB of RAM by default*/
     OFFON_SETTING(F_BANFROMQS,dircache,LANG_DIRCACHE_ENABLE,true,"dircache",NULL),
-    SYSTEM_STATUS(0, dircache_size, 0, "DSZ"),
+    /* not "DSZ": 3.0.0 and older keep there the size of a cache cut short,
+       too small for a whole one */
+    SYSTEM_STATUS(0, dircache_size, 0, "DCS"),
 #endif
 
 #ifdef HAVE_TAGCACHE

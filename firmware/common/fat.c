@@ -3792,6 +3792,20 @@ fat_error:
 
 /** Directory stream functions **/
 
+/* Whether the stream's cluster is one its folder had before it. */
+static bool chain_goes_round(struct bpb *fat_bpb,
+                             const struct fat_filestr *dirstr)
+{
+    long cluster = dirstr->fatfilep->firstcluster;
+    for (long n = dirstr->clusternum; n > 0 && cluster > 0; n--)
+    {
+        if (cluster == dirstr->lastcluster)
+            return true;
+        cluster = get_next_cluster(fat_bpb, cluster);
+    }
+    return false;
+}
+
 int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
                 struct filestr_cache *cachep, struct fat_direntry *entry)
 {
@@ -3812,13 +3826,6 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
     while (1)
     {
         unsigned int direntry = ++scan->entry;
-        if (direntry >= MAX_DIRENTRIES)
-        {
-            DEBUGF("%s() - Dir is too large (entry %u)\n", __func__,
-                   direntry);
-            FAT_ERROR(-1);
-        }
-
         unsigned long sector = direntry / DIR_ENTRIES_PER_SECTOR;
         if (cachep->sector != sector)
         {
@@ -3841,6 +3848,18 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
             }
 
             cachep->sector = sector;
+
+            /* looked for each time the clusters read double: a chain that
+               goes round is found within twice the clusters it has */
+            if (dirstr->sectornum == 0 && dirstr->clusternum > 0
+                && !(dirstr->clusternum & (dirstr->clusternum - 1)))
+            {
+                struct bpb *fat_bpb = FAT_BPB(dirstr->fatfilep->volume);
+                if (!fat_bpb)
+                    FAT_ERROR(-4);
+                if (chain_goes_round(fat_bpb, dirstr))
+                    FAT_ERROR(FAT_DIR_GOES_ROUND);
+            }
         }
 
         unsigned int index = direntry % DIR_ENTRIES_PER_SECTOR;
@@ -3856,6 +3875,13 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
             lnparse.ord_max = 0;
             scan->entries = 0;
             continue; /* free entry */
+        }
+
+        if (direntry >= MAX_DIRENTRIES)
+        {
+            DEBUGF("%s() - Dir is too large (entry %u)\n", __func__,
+                   direntry);
+            FAT_ERROR(FAT_DIR_TOO_LONG);
         }
 
         ++scan->entries;
