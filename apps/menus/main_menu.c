@@ -36,6 +36,7 @@
 #include "exported_menus.h"
 #include "scrobbler.h"
 #include "listening_history.h"
+#include "history_screen.h"
 #include "tree.h"
 #include "storage.h"
 #ifdef HAVE_RECORDING
@@ -1002,8 +1003,20 @@ static int clear_listening_history(void)
         history_clear();
     return 0;
 }
+/* Not over the History screen, as from the Control Center: its totals would
+   stay as they were. */
+static int clear_history_callback(int action,
+                                  const struct menu_item_ex *this_item,
+                                  struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && history_screen_open())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
 MENUITEM_FUNCTION(clear_history_item, 0, ID2P(LANG_CLEAR_LISTENING_HISTORY),
-                  clear_listening_history, NULL, Icon_NOICON);
+                  clear_listening_history, clear_history_callback, Icon_NOICON);
 MAKE_MENU(settings_history, ID2P(LANG_LISTENING_HISTORY), NULL, Icon_NOICON,
           &listening_history_item, &lastfm_item, &clear_history_item);
 #endif

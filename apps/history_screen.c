@@ -3229,7 +3229,12 @@ static void draw_story(int story)
     display->set_background(k.ground);
     line_round_corners(display, EDGE, cy, side, side,
                        ui_metric(UI_METRIC_HEADER_COVER_RADIUS));
-    /* The texts beside it. */
+    /* The texts beside it. The lines end a dot's size above the dots, a row
+       kept for each line after. */
+    const int foot = vp.height - DOTS_UP - DOT, h = font_get(sub)->height;
+    int after = 0;
+    for (int i = 0; i < 3; i++)
+        after += t.line[i][0] != 0;
     const int x = EDGE + side + STORY_GAP, room = vp.width - x - EDGE / 2;
     int y = cy;
     if (t.name[0])
@@ -3249,16 +3254,11 @@ static void draw_story(int story)
         y += y > cy ? STORY_TOP * 2 / 3 : STORY_TOP * 2 / 3 - 1;
         put(nf, x, y - digits_dy(nf), t.number, k.ink);
         y += digits_h(nf) + (nf == big ? digits_h(nf) / 4 + 2 : 4);
-        const int uf = unit_font();
-        put(uf, x, y, fitted(t.unit, uf, room, buf, sizeof(buf)), k.ink);
-        y += font_get(uf)->height + STORY_TOP * 2 / 3 - 1;
+        const int uf = unit_font(), uh = font_get(uf)->height;
+        const int under = STORY_TOP * 2 / 3 - 1;
+        y = put_rows(t.unit, uf, x, y, room,
+                     MAX(foot - after * h - under, y + uh), k.ink) + under;
     }
-    /* The lines end a dot's size above the dots, a row kept for each line
-       after. */
-    const int foot = vp.height - DOTS_UP - DOT, h = font_get(sub)->height;
-    int after = 0;
-    for (int i = 0; i < 3; i++)
-        after += t.line[i][0] != 0;
     for (int i = 0; i < 3; i++)
     {
         if (!t.line[i][0])
@@ -3541,6 +3541,13 @@ static int run(void)
     }
 }
 
+static bool screen_open;
+
+bool history_screen_open(void)
+{
+    return screen_open;
+}
+
 void history_screen_new(void)
 {
     depth = 0;
@@ -3554,7 +3561,9 @@ int history_screen(void)
     if (!was_wide)
         menu_set_wide(true);
     push_current_activity(ACTIVITY_DATABASEBROWSER);
+    screen_open = true;
     const int ret = run();
+    screen_open = false;
     if (!was_wide)
         menu_set_wide(false);
     if (ret == GO_TO_WPS || ret == GO_TO_PREVIOUS_MUSIC)

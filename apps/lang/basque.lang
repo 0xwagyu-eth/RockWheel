@@ -23517,7 +23517,7 @@
     *: "%s since %d"
   </source>
   <dest>
-    *: "%s %d(e)tik"
+    *: "%s %d. urtetik"
   </dest>
   <voice>
     *: ""
@@ -24133,7 +24133,7 @@
     *: "Before this, last heard in %d"
   </source>
   <dest>
-    *: "Aurretik, azken aldiz %d(e)an"
+    *: "Aurretik, azken aldiz %d. urtean"
   </dest>
   <voice>
     *: ""
