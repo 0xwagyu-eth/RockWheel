@@ -1782,6 +1782,9 @@ Information for them was gathered solely by reverse-engineering Apple's firmware
 #define OPHYUNK3    (*((REG32_PTR_T)(PHYBASE + 0x18)))
 #define OPHYUNK1    (*((REG32_PTR_T)(PHYBASE + 0x1c)))
 #define OPHYUNK2    (*((REG32_PTR_T)(PHYBASE + 0x44)))
+#define OPHYUNK4    (*((REG32_PTR_T)(PHYBASE + 0x30)))
+#define OPHYUNK5    (*((REG32_PTR_T)(PHYBASE + 0x40)))
+#define OPHYUNK6    (*((REG32_PTR_T)(PHYBASE + 0x100)))
 #endif
 
 #if CONFIG_CPU==S5L8701

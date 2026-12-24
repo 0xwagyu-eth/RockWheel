@@ -335,6 +335,23 @@
 
 #define USB_READ_BUFFER_SIZE (1024*24)
 
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* USB as Apple's firmware for the iPod classic (2.0.5) does it. Each part
+   stands alone: without its define it is as in the bootloader. */
+
+/* the controller off the bus before and after its reset, and reset once more
+   at a connection's end, before its clocks go off (usb-designware.c) */
+#define USB_DW_RESET_AT_EXIT
+
+/* the PHY's own values, in Apple's order: as it starts, some 6 ms before the
+   controller's reset, around that reset, once on the bus and as it stops
+   (usb-s5l8702.c) */
+#define USB_DW_PHY_STEPS
+
+/* the FIFOs sized from the controller's own parameters (usb-designware.c) */
+#define USB_DW_FIFOS_FROM_HW
+#endif
+
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names,
    the FireWire GUID from this iPod's SysCfg as the serial number and a
    description of an iPod classic, so that Finder sees an iPod classic and

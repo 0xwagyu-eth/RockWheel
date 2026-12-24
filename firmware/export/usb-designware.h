@@ -140,6 +140,7 @@
 #define DWC_HAINT           (*((REG32_PTR_T)(OTGBASE + 0x414)))
 #define DWC_HAINTMSK        (*((REG32_PTR_T)(OTGBASE + 0x418)))
 #define DWC_HPRT            (*((REG32_PTR_T)(OTGBASE + 0x440)))
+    #define HPRT_LINES      (3<<10) /* D+ and D- high, in device mode too */
 #define DWC_HCCHAR(x)       (*((REG32_PTR_T)(OTGBASE + 0x500 + 0x20*(x))))
 #define DWC_HCSPLT(x)       (*((REG32_PTR_T)(OTGBASE + 0x504 + 0x20*(x))))
 #define DWC_HCINT(x)        (*((REG32_PTR_T)(OTGBASE + 0x508 + 0x20*(x))))
@@ -288,6 +289,16 @@ extern void usb_dw_target_disable_clocks(void);
 extern void usb_dw_target_enable_irq(void);
 extern void usb_dw_target_disable_irq(void);
 extern void usb_dw_target_clear_irq(void);
+#ifdef USB_DW_PHY_STEPS
+/* the PHY as the core leaves the bus, is reset and is back on it */
+enum usb_dw_phy_step
+{
+    USB_DW_PHY_OFF_BUS,
+    USB_DW_PHY_RESET,
+    USB_DW_PHY_ON_BUS,
+};
+extern void usb_dw_target_phy_step(enum usb_dw_phy_step step);
+#endif
 
 /* endpoint allocation */
 struct usb_drv_ep_alloc_ctx_dw

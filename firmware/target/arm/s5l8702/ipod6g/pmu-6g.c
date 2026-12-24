@@ -68,10 +68,10 @@ void pmu_ldo_on_in_standby(unsigned int ldo, int onoff)
     }
 }
 
-void pmu_ldo_set_voltage(unsigned int ldo, unsigned char voltage)
+int pmu_ldo_set_voltage(unsigned int ldo, unsigned char voltage)
 {
-    if (ldo > 6) return;
-    pmu_write(0x2d + (ldo << 1), voltage);
+    if (ldo > 6) return -1;
+    return pmu_write(0x2d + (ldo << 1), voltage);
 }
 
 void pmu_hdd_power(bool on)
@@ -432,7 +432,7 @@ void pmu_preinit(void)
         /* reset OOC shutdown register */
         PCF5063X_REG_OOCSHDWN,  0x0,
 
-        /* LDO_UNK1: 3000 mV, enabled */
+        /* LDO_USB: 3000 mV, enabled (3300 mV while USB runs) */
         PCF5063X_REG_LDO1OUT,   0x15,
         PCF5063X_REG_LDO1ENA,   0x1,
 

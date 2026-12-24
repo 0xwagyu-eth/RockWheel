@@ -196,6 +196,17 @@ void usb_drv_note_silence(void);
 bool usb_drv_gave_up(void);
 #endif
 #elif CONFIG_USBOTG == USBOTG_DESIGNWARE
+/* The driver's waits for its core, each with a limit */
+enum usb_dw_wait
+{
+    USB_DW_WAIT_RESET,          /* the core's reset */
+    USB_DW_WAIT_AHB,            /* its DMA idle */
+    USB_DW_WAIT_FIFO,           /* a FIFO's flush */
+    USB_DW_WAIT_DISABLE,        /* an endpoint's */
+    USB_DW_WAIT_OUT_NAK,        /* the NAK of every OUT endpoint in effect */
+    USB_DW_WAIT_IN_NAK,         /* an IN endpoint's */
+    USB_DW_WAITS
+};
 /* What went wrong on the bus since boot (usb-designware.c), as the ARC's */
 struct usb_drv_counters
 {
@@ -204,6 +215,15 @@ struct usb_drv_counters
     unsigned int ahb_errors;    /* the endpoints' DMA's AHB errors */
     unsigned int timeouts;      /* control transfers to the host that it
                                    didn't take in time */
+    unsigned int waits_over[USB_DW_WAITS]; /* waits at their limit, gone on
+                                              from without what they were for */
+    unsigned int hw_refused;    /* connections kept off the bus, the core not
+                                   the one its driver is set up for */
+#ifdef USB_DW_FIFOS_FROM_HW
+#define USB_DW_FIFOS 9
+    uint16_t fifos[USB_DW_FIFOS]; /* the FIFOs' words: receive, EP0, the IN
+                                     endpoints'; 0 unless sized so */
+#endif
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
 #endif

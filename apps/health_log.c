@@ -357,8 +357,14 @@ static int usb_line(char *line, size_t size)
                 c->error_ints, c->halted, c->buffer_errors, c->xact_errors,
                 c->prime_failed);
 #else
+    unsigned int waits_over = 0;
+    for (int i = 0; i < USB_DW_WAITS; i++)
+        waits_over += c->waits_over[i];
     usb_seen = c->resets + c->ahb_errors + c->timeouts + untold + bot_resets
-               + with_request;
+               + with_request + waits_over + c->hw_refused;
+#ifdef USB_DW_FIFOS_FROM_HW
+    usb_seen += c->fifos[0] != 0; /* once: what the controller told */
+#endif
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; AHB errors"
@@ -380,6 +386,24 @@ static int usb_line(char *line, size_t size)
     if (c->waits_given_up && len < (int)size)
         len += snprintf(line + len, size - len, "; controller waits given"
                         " up %u", c->waits_given_up);
+#else
+    if (waits_over && len < (int)size)
+    {
+        const unsigned int *w = c->waits_over;
+        len += snprintf(line + len, size - len, "; waits over: reset %u,"
+                        " DMA %u, FIFO %u, disable %u, OUT NAK %u, IN NAK %u",
+                        w[USB_DW_WAIT_RESET], w[USB_DW_WAIT_AHB],
+                        w[USB_DW_WAIT_FIFO], w[USB_DW_WAIT_DISABLE],
+                        w[USB_DW_WAIT_OUT_NAK], w[USB_DW_WAIT_IN_NAK]);
+    }
+    if (c->hw_refused && len < (int)size)
+        len += snprintf(line + len, size - len, "; controller refused %u",
+                        c->hw_refused);
+#ifdef USB_DW_FIFOS_FROM_HW
+    for (int i = 0; i < USB_DW_FIFOS && c->fifos[i] && len < (int)size; i++)
+        len += snprintf(line + len, size - len, i ? " %u" : "; FIFOs %u",
+                        c->fifos[i]);
+#endif
 #endif
     if (len < (int)size)
         len += snprintf(line + len, size - len, "\n");

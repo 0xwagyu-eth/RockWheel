@@ -26,6 +26,7 @@
 #include "usb-designware.h"
 
 #include "config.h"
+#include "bounded_wait.h"
 #include "cpu.h"
 #include "system.h"
 #include "kernel.h"
@@ -96,6 +97,17 @@
 #define USB_DW_DCFG_SPEED 0
 #endif
 
+/* The core's own waits, at most: Apple's limits (iPod classic 2.0.5), whose
+ * firmware goes on without what it waited for */
+#define USB_DW_WAIT_US       100
+#define USB_DW_RESET_WAIT_US 1000
+
+/* Storage receives into static buffers here (USB_STATIC_ALLOC in
+ * usb_storage.c), as EP0 does everywhere. */
+#if CONFIG_CPU == S5L8702 || CONFIG_CPU == S5L8701 || CONFIG_CPU == AS3525v2
+#define USB_DW_STATIC_STORAGE
+#endif
+
 #define GET_DTXFNUM(ep) ((DWC_DIEPCTL(ep)>>22) & 0xf)
 
 #define USB_DW_NUM_DIRS 2
@@ -121,11 +133,13 @@ struct usb_dw_ep
     uint8_t busy;
 };
 
+#ifdef LOGF_ENABLE
 static const char* const dw_dir_str[USB_DW_NUM_DIRS] =
 {
     [USB_DW_EPDIR_IN]  = "IN",
     [USB_DW_EPDIR_OUT] = "OUT",
 };
+#endif
 
 static struct usb_dw_ep usb_dw_ep_list[USB_NUM_ENDPOINTS][USB_DW_NUM_DIRS];
 
@@ -156,6 +170,28 @@ static void complete_transfer(int ep, int dir, int status, int length)
     if(ep == EP_CONTROL && address_status)
         return;
     usb_core_transfer_complete(ep, dir, status, length);
+}
+
+/* written in the interrupt or with it masked */
+static struct usb_drv_counters counters;
+
+/* cond waited for, usecs at most, then gone on from: counted (health.log) */
+#define USB_DW_WAIT(cond, usecs, wait)                                  \
+    ({  const bool _ended = BOUNDED_WAIT(cond, usecs);                  \
+        if (!_ended)                                                    \
+            counters.waits_over[wait]++;                                \
+        _ended; })
+
+/* An OUT endpoint may still be receiving, its wait over: gone on from only if
+ * its buffer is static, as its class driver frees the others next. USB audio's
+ * (usb_audio.c), the only isochronous one, is freed on every target. */
+static void usb_dw_out_not_stopped(int epnum)
+{
+#ifdef USB_DW_STATIC_STORAGE
+    if (((DWC_DOEPCTL(epnum) >> 18) & 0x3) != EPTYP_ISOCHRONOUS)
+        return;
+#endif
+    panicf("%s: OUT%d", __func__, epnum);
 }
 
 static struct usb_dw_ep *usb_dw_get_ep(int epnum, enum usb_dw_epdir epdir)
@@ -207,9 +243,9 @@ static void usb_dw_set_address(uint8_t address)
     DWC_DCFG = (DWC_DCFG & ~(0x7f0)) | DAD(address);
 }
 
-static void usb_dw_wait_for_ahb_idle(void)
+static void usb_dw_wait_for_ahb_idle(unsigned long usecs)
 {
-    while (!(DWC_GRSTCTL & AHBIDL));
+    USB_DW_WAIT(DWC_GRSTCTL & AHBIDL, usecs, USB_DW_WAIT_AHB);
 }
 
 #ifdef USB_DW_SHARED_FIFO
@@ -367,10 +403,10 @@ static void usb_dw_flush_fifo(uint32_t fflsh, int fnum)
             usb_dw_handle_rxfifo();
 #else
     /* Wait for any DMA activity to stop */
-    usb_dw_wait_for_ahb_idle();
+    usb_dw_wait_for_ahb_idle(USB_DW_WAIT_US);
 #endif
     DWC_GRSTCTL = TXFNUM(fnum) | fflsh;
-    while (DWC_GRSTCTL & fflsh);
+    USB_DW_WAIT(!(DWC_GRSTCTL & fflsh), USB_DW_WAIT_US, USB_DW_WAIT_FIFO);
     udelay(1);  /* Wait 3 PHY cycles */
 }
 
@@ -394,15 +430,24 @@ static void usb_dw_disable_ep(int epnum, enum usb_dw_epdir epdir)
 
     if (DWC_EPCTL(epnum, epdir) & EPENA)
     {
-        int tmo = 50;
         DWC_EPCTL(epnum, epdir) |= EPDIS;
-        while (DWC_EPCTL(epnum, epdir) & EPDIS)
-        {
-            if (!tmo--)
-                panicf("%s: %s%d failed!", __func__, dw_dir_str[epdir], epnum);
-            udelay(1);
-        }
+        if (!USB_DW_WAIT(!(DWC_EPCTL(epnum, epdir) & EPDIS), USB_DW_WAIT_US,
+                         USB_DW_WAIT_DISABLE)
+            && epdir == USB_DW_EPDIR_OUT)
+            usb_dw_out_not_stopped(epnum);
     }
+}
+
+static bool usb_dw_gonak_in_effect(void)
+{
+    if (DWC_GINTSTS & GOUTNAKEFF)
+        return true;
+#ifdef USB_DW_ARCH_SLAVE
+    /* Pull Rx queue until GLOBALOUTNAK token is received. */
+    if (DWC_GINTSTS & RXFLVL)
+        usb_dw_handle_rxfifo();
+#endif
+    return false;
 }
 
 static void usb_dw_gonak_effective(bool enable)
@@ -412,24 +457,16 @@ static void usb_dw_gonak_effective(bool enable)
         if (!(DWC_DCTL & GONSTS))
             DWC_DCTL |= SGONAK;
 
-        /* Wait for global IN NAK effective */
-        int tmo = 50;
-        while (~DWC_GINTSTS & GOUTNAKEFF)
-        {
-            if (!tmo--) panicf("%s: failed!", __func__);
-#ifdef USB_DW_ARCH_SLAVE
-            /* Pull Rx queue until GLOBALOUTNAK token is received. */
-            if (DWC_GINTSTS & RXFLVL)
-                usb_dw_handle_rxfifo();
-            else
-#endif
-            udelay(1);
-        }
+        /* Wait for global OUT NAK effective. Without it the endpoint's own
+         * disable, next, is what tells whether it stopped. */
+        USB_DW_WAIT(usb_dw_gonak_in_effect(), USB_DW_WAIT_US,
+                    USB_DW_WAIT_OUT_NAK);
     }
     else
     {
-        if (DWC_DCTL & GONSTS)
-            DWC_DCTL |= CGONAK;
+        /* Whatever its status says: asked for and late, it would come into
+         * effect after this and hold every OUT endpoint. */
+        DWC_DCTL |= CGONAK;
     }
 }
 
@@ -441,13 +478,10 @@ static void usb_dw_set_innak_effective(int epnum)
          * endpoint is disabled by the core (or it was already disabled)
          * then INEPNE is never raised.
          */
-        int tmo = 50;
         DWC_DIEPCTL(epnum) |= SNAK;
-        while ((DWC_DIEPCTL(epnum) & EPENA) && !(DWC_DIEPINT(epnum) & INEPNE))
-        {
-            if (!tmo--) panicf("%s: IN%d failed!", __func__, epnum);
-            udelay(1);
-        }
+        USB_DW_WAIT(!(DWC_DIEPCTL(epnum) & EPENA)
+                    || (DWC_DIEPINT(epnum) & INEPNE), USB_DW_WAIT_US,
+                    USB_DW_WAIT_IN_NAK);
     }
 }
 
@@ -468,7 +502,7 @@ static void usb_dw_ginak_effective(bool enable)
         }
 #ifndef USB_DW_ARCH_SLAVE
         /* Wait for any DMA activity to stop. */
-        usb_dw_wait_for_ahb_idle();
+        usb_dw_wait_for_ahb_idle(USB_DW_WAIT_US);
 #endif
     }
     else
@@ -822,9 +856,7 @@ static void usb_dw_abort_endpoint(int epnum, enum usb_dw_epdir epdir)
     }
 }
 
-/* written in the interrupt, and the two flags cleared by usb_dw_init() with
-   it masked */
-static struct usb_drv_counters counters;
+/* written in the interrupt, and cleared by usb_dw_init() with it masked */
 static bool bulk_done; /* a transfer other than control since the last bus reset */
 /* A bus reset after such transfers, counted only once a transfer other than
    control is done after it, as the ARC's driver counts them: the
@@ -1174,7 +1206,9 @@ static void usb_dw_irq(void)
     }
 }
 
-static void usb_dw_check_hw(void)
+/* false if the core isn't one this driver and its target's configuration are
+   made for, or doesn't answer */
+static bool usb_dw_check_hw(void)
 {
     uint32_t ghwcfg2 = DWC_GHWCFG2;
     uint32_t ghwcfg3 = DWC_GHWCFG3;
@@ -1182,14 +1216,14 @@ static void usb_dw_check_hw(void)
     const struct usb_dw_config *c = &usb_dw_config;
     int hw_numeps;
     int hw_maxtxfifos;  /* periodic or dedicated */
-    char *err;
+    const char *err;
 
     hw_numeps = ((ghwcfg2 >> 10) & 0xf) + 1;
 
     if (hw_numeps < USB_NUM_ENDPOINTS)
     {
         err = "USB_NUM_ENDPOINTS too big";
-        goto panic;
+        goto refuse;
     }
     /* HWCFG registers are not checked to detect the PHY, if an option
        is not supported then the related bits should be Read-Only. */
@@ -1197,20 +1231,20 @@ static void usb_dw_check_hw(void)
     if (DWC_GUSBCFG != c->phytype)
     {
         err = "PHY type not supported";
-        goto panic;
+        goto refuse;
     }
 #ifndef USB_DW_ARCH_SLAVE
     if (((ghwcfg2 >> 3) & 3) != 2)
     {
         err = "internal DMA not supported";
-        goto panic;
+        goto refuse;
     }
 #endif
 #ifdef USB_DW_SHARED_FIFO
     if ((ghwcfg4 >> 25) & 1)
     {
         err = "shared TxFIFO not supported";
-        goto panic;
+        goto refuse;
     }
     hw_maxtxfifos = ghwcfg4 & 0xf;
     hw_nptxqdepth = (1 << (((ghwcfg2 >> 22) & 3) + 1));
@@ -1218,7 +1252,7 @@ static void usb_dw_check_hw(void)
     if (!((ghwcfg4 >> 25) & 1))
     {
         err = "dedicated TxFIFO not supported";
-        goto panic;
+        goto refuse;
     }
     hw_maxtxfifos = (ghwcfg4 >> 26) & 0xf;
 #endif
@@ -1232,7 +1266,7 @@ static void usb_dw_check_hw(void)
     if (c->rx_fifosz + c->nptx_fifosz + c->ptx_fifosz > hw_fifomem)
     {
         err = "insufficient FIFO memory";
-        goto panic;
+        goto refuse;
     }
     n_ptxfifos = (hw_fifomem - c->rx_fifosz - c->nptx_fifosz) / c->ptx_fifosz;
     if (n_ptxfifos > hw_maxtxfifos) n_ptxfifos = hw_maxtxfifos;
@@ -1242,10 +1276,126 @@ static void usb_dw_check_hw(void)
     logf(" FIFO mem=%d rx=%d nptx=%d ptx=%dx%d", hw_fifomem,
                     c->rx_fifosz, c->nptx_fifosz, n_ptxfifos, c->ptx_fifosz);
 
-    return;
+    return true;
 
-panic:
-    panicf("%s: %s", __func__, err);
+refuse:
+    (void)err; /* without logf */
+    logf("%s: %s", __func__, err);
+    counters.hw_refused++;
+    return false;
+}
+
+#ifdef USB_DW_FIFOS_FROM_HW
+/* The FIFOs as Apple's firmware for the iPod classic (2.0.5) sizes them, in
+ * words, from what the core tells of itself: its endpoints, its memory and,
+ * right after its reset, where its FIFOs start, which Apple's takes for the
+ * most they may have. The first IN endpoint's is the largest, the others
+ * share what is left. False, nothing written, if the core's can't be sized or
+ * one would be too small for a packet: the configuration's then. */
+static bool usb_dw_set_hw_fifos(void)
+{
+    const uint32_t ghwcfg1 = DWC_GHWCFG1;
+    const uint32_t ghwcfg2 = DWC_GHWCFG2;
+    const uint32_t ghwcfg4 = DWC_GHWCFG4;
+    const uint32_t packet = 512 / 4;
+    const int eps = MIN((ghwcfg2 >> 10) & 0xf, 8);
+    const int control_eps = (ghwcfg4 >> 16) & 0xf;
+    const int max_ins = (ghwcfg4 >> 26) & 0xf;
+    uint32_t in[USB_DW_FIFOS - 2];
+    int ins = 0, outs = 0;
+
+    if (!(ghwcfg2 & (1 << 19)))
+        return false; /* of a fixed size */
+
+    for (int ep = 1; ep < eps; ep++)
+    {
+        const int dir = (ghwcfg1 >> (2 * ep)) & 3; /* 0: both, 1: IN, 2: OUT */
+        ins += dir == 0 || dir == 1;
+        outs += dir == 0 || dir == 2;
+    }
+    if (ins < 1 || ins > max_ins)
+        return false;
+
+    uint32_t left = DWC_GHWCFG3 >> 16;
+    const uint32_t rx = MIN(4U * control_eps + 2U * outs + 0x110, DWC_GRXFSIZ);
+    if (rx > left)
+        return false;
+    left -= rx;
+    const uint32_t ep0 = MIN(MIN(0x20, DWC_TX0FSIZ & 0xffff), left);
+    left -= ep0;
+    const uint32_t most = DWC_DIEPTXF(0) & 0xffff;
+    in[0] = MIN(MIN(0x200, left), most);
+    left -= in[0];
+    const uint32_t share = MIN(left / MAX(ins - 1, 1), most);
+    for (int i = 1; i < ins; i++)
+    {
+        in[i] = i < ins - 1 ? share : MIN(left, most);
+        left -= in[i];
+    }
+
+    if (rx < 2 * packet || ep0 < 64 / 4)
+        return false;
+    for (int i = 0; i < ins; i++)
+        if (in[i] < packet)
+            return false;
+
+    uint32_t start = rx + ep0;
+    DWC_GRXFSIZ = rx;
+    DWC_TX0FSIZ = (ep0 << 16) | rx;
+    for (int i = 0; i < ins; i++)
+    {
+        DWC_DIEPTXF(i) = (in[i] << 16) | start;
+        start += in[i];
+    }
+    n_ptxfifos = ins;
+
+    counters.fifos[0] = rx;
+    counters.fifos[1] = ep0;
+    for (int i = 0; i < ins; i++)
+        counters.fifos[2 + i] = in[i];
+    return true;
+}
+#endif
+
+static void usb_dw_set_fifos(void)
+{
+    const struct usb_dw_config *c = &usb_dw_config;
+
+#ifdef USB_DW_FIFOS_FROM_HW
+    if (usb_dw_set_hw_fifos())
+        return;
+#endif
+    DWC_GRXFSIZ = c->rx_fifosz;
+#ifdef USB_DW_SHARED_FIFO
+    DWC_GNPTXFSIZ = (c->nptx_fifosz << 16) | c->rx_fifosz;
+#else
+    DWC_TX0FSIZ = (c->nptx_fifosz << 16) | c->rx_fifosz;
+#endif
+    for (int i = 0; i < n_ptxfifos; i++)
+        DWC_DIEPTXF(i) = (c->ptx_fifosz << 16) |
+                        (c->nptx_fifosz + c->rx_fifosz + c->ptx_fifosz*i);
+}
+
+/* The whole core, its PHY clock on */
+static void usb_dw_reset_core(void)
+{
+#ifdef USB_DW_PHY_STEPS
+    usb_dw_target_phy_step(USB_DW_PHY_RESET);
+#endif
+#ifdef USB_DW_RESET_AT_EXIT
+    /* off the bus, both lines low once the pull-up is off */
+    DWC_DCTL = SDIS;
+    BOUNDED_WAIT(!(DWC_HPRT & HPRT_LINES), USB_DW_RESET_WAIT_US);
+#endif
+    usb_dw_wait_for_ahb_idle(USB_DW_RESET_WAIT_US);
+    DWC_GRSTCTL = CSRST;
+    USB_DW_WAIT(!(DWC_GRSTCTL & CSRST), USB_DW_RESET_WAIT_US,
+                USB_DW_WAIT_RESET);
+    usb_dw_wait_for_ahb_idle(USB_DW_RESET_WAIT_US);
+#ifdef USB_DW_RESET_AT_EXIT
+    DWC_DCTL = SDIS; /* the reset may have cleared it */
+    udelay(1000);
+#endif
 }
 
 static void usb_dw_init(void)
@@ -1283,7 +1433,12 @@ static void usb_dw_init(void)
     /* Enable PHY clocks */
     DWC_PCGCCTL = 0;
 
-    usb_dw_check_hw();
+    if (!usb_dw_check_hw())
+    {
+        /* off the bus, its interrupt masked, until the next connection */
+        DWC_DCTL = SDIS;
+        return;
+    }
 
     /* Configure PHY type (must be done before reset) */
 #ifndef USB_DW_TURNAROUND
@@ -1298,23 +1453,10 @@ static void usb_dw_init(void)
     uint32_t gusbcfg = c->phytype|TRDT(USB_DW_TURNAROUND)|USB_DW_TOUTCAL|USB_DW_FORCED_MODE;
     DWC_GUSBCFG = gusbcfg;
 
-    /* Reset the whole USB core */
     udelay(100);
-    usb_dw_wait_for_ahb_idle();
-    DWC_GRSTCTL = CSRST;
-    while (DWC_GRSTCTL & CSRST);
-    usb_dw_wait_for_ahb_idle();
+    usb_dw_reset_core();
 
-    /* Configure FIFOs */
-    DWC_GRXFSIZ = c->rx_fifosz;
-#ifdef USB_DW_SHARED_FIFO
-    DWC_GNPTXFSIZ = (c->nptx_fifosz << 16) | c->rx_fifosz;
-#else
-    DWC_TX0FSIZ = (c->nptx_fifosz << 16) | c->rx_fifosz;
-#endif
-    for (int i = 0; i < n_ptxfifos; i++)
-        DWC_DIEPTXF(i) = (c->ptx_fifosz << 16) |
-                        (c->nptx_fifosz + c->rx_fifosz + c->ptx_fifosz*i);
+    usb_dw_set_fifos();
     /*
      * According to p428 of the design guide, we need to ensure that
      * fifos are flushed before continuing.
@@ -1377,13 +1519,31 @@ static void usb_dw_init(void)
     /* Soft reconnect */
     udelay(3000);
     DWC_DCTL &= ~SDIS;
+#ifdef USB_DW_PHY_STEPS
+    usb_dw_target_phy_step(USB_DW_PHY_ON_BUS);
+#endif
 }
 
 static void usb_dw_exit(void)
 {
+#ifdef USB_DW_RESET_AT_EXIT
+    usb_dw_target_disable_irq();
+    DWC_PCGCCTL = 0; /* the boot may have left it stopped */
+    udelay(800);
+#endif
+
     /* Soft disconnect */
     DWC_DCTL = SDIS;
     udelay(10);
+#ifdef USB_DW_PHY_STEPS
+    usb_dw_target_phy_step(USB_DW_PHY_OFF_BUS);
+#endif
+
+#ifdef USB_DW_RESET_AT_EXIT
+    DWC_GINTMSK = 0;
+    DWC_GAHBCFG &= ~GINT;
+    usb_dw_reset_core();
+#endif
 
     DWC_PCGCCTL = 1; /* Stop Phy clock */
 
