@@ -122,7 +122,7 @@ static void usb_reset_controller(void)
     /* the PHY's ready bit, as in usb_drv_reset(): given up after 500 ms, the
        block still reset and switched off below */
     if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000))
-        usb_drv_wait_given_up();
+        usb_drv_wait_given_up("the PHY after a block reset");
     outl(inl(0x70000028) | 0x2, 0x70000028);
     udelay(100000);
 #ifndef USB_KEEP_XMB_RAM_CFG
@@ -168,16 +168,18 @@ static void usb_power_up(void)
         phy_pulse(0x800);
     /* the PHY's ready bit, as in usb_drv_reset() */
     if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000))
-        usb_drv_wait_given_up();
+        usb_drv_wait_given_up("the PHY at the start");
     outl(inl(0x70000028) | 0x2, 0x70000028);
     /* Apple's time for the PHY to settle, before usb_drv_reset() */
     sleep(HZ/10);
 }
 
-static void usb_power_down(void)
+static void usb_power_down(bool reset)
 {
-    /* a controller that didn't do as told is reset whole */
-    if (usb_drv_get_counters()->waits_given_up != waits_given_up)
+    /* a controller that didn't do as told, or stopped amid a send, is reset
+       whole */
+    if (reset || usb_drv_get_counters()->waits_given_up != waits_given_up
+        || usb_drv_stopped_sending())
     {
         DEV_RS |= DEV_USB0 | DEV_USB1;
         DEV_RS &= ~(DEV_USB0 | DEV_USB1);
@@ -236,6 +238,30 @@ void usb_init_device(void)
 #endif /* USB_STATUS_BY_EVENT */
 }
 
+/* after the core's exit; reset: the controller's block too, whatever its
+   state */
+static void controller_off(bool reset)
+{
+    restart_mark_usb_step(RESTART_STEP_CONTROLLER);
+    /* Disable USB devices */
+#ifdef USB_APPLE_POWER_ORDER
+    usb_power_down(reset);
+#else
+    (void)reset; /* always */
+    usb_reset_controller();
+#endif
+    restart_mark_usb_step(RESTART_STEP_OFF);
+}
+
+#ifdef USB_SILENT_RECONNECT
+void usb_leave_bus(void)
+{
+    restart_mark_usb_step(RESTART_STEP_CORE_EXIT);
+    usb_core_exit_keeping_disk();
+    controller_off(true);
+}
+#endif
+
 void usb_enable(bool on)
 {
     if (on) {
@@ -253,14 +279,7 @@ void usb_enable(bool on)
     else {
         restart_mark_usb_step(RESTART_STEP_CORE_EXIT);
         usb_core_exit();
-        restart_mark_usb_step(RESTART_STEP_CONTROLLER);
-        /* Disable USB devices */
-#ifdef USB_APPLE_POWER_ORDER
-        usb_power_down();
-#else
-        usb_reset_controller();
-#endif
-        restart_mark_usb_step(RESTART_STEP_OFF);
+        controller_off(false);
     }
 }
 

@@ -286,6 +286,41 @@ static inline void ata_line_written(void)
    off, never while it has the disk. Its length, 0 for none. */
 static unsigned int usb_noted, usb_seen;
 
+#if CONFIG_USBOTG == USBOTG_ARC
+/* A second line: which side a connection failed at (usb_drv.h) */
+static int usb_port_line(char *line, size_t size,
+                         const struct usb_drv_counters *c)
+{
+    const struct usb_drv_connection *l = &c->last;
+    char silent[112] = "";
+    if (c->silences)
+        snprintf(silent, sizeof(silent), "; silent amid a command %u, the last"
+                 " at port %08lx, primed %lx, ready %lx", c->silences,
+                 c->silent_portsc, c->silent_prime, c->silent_status);
+    return snprintf(line, size, "%ld usb port: the last connection: resets %u,"
+                    " SETUPs %u, addresses %u, suspends %u, port %08lx;"
+                    " connections with no address %u%s\n", current_tick / HZ,
+                    l->resets, l->setups, l->addresses, l->suspends, l->portsc,
+                    c->unaddressed, silent);
+}
+
+/* A third: which wait was given up first, and the controller then */
+static int usb_stuck_line(char *line, size_t size,
+                          const struct usb_drv_stuck *s)
+{
+    if (!s->registers)
+        return snprintf(line, size, "%ld usb stuck: %s, at %ld\n",
+                        current_tick / HZ, s->wait, s->tick / HZ);
+    return snprintf(line, size, "%ld usb stuck: %s, at %ld, %ld ms after the"
+                    " last transfer; status %lx, port %08lx, primed %lx,"
+                    " flushing %lx, ready %lx, complete %lx; pipe %d, dTD %d,"
+                    " token %08lx, buffer %08lx\n", current_tick / HZ,
+                    s->wait, s->tick / HZ, s->idle * (1000 / HZ), s->status,
+                    s->portsc, s->prime, s->flush, s->ready, s->complete,
+                    s->pipe, s->td, s->token, s->buffer);
+}
+#endif
+
 static int usb_line(char *line, size_t size)
 {
     const struct usb_drv_counters *c = usb_drv_get_counters();
@@ -312,7 +347,8 @@ static int usb_line(char *line, size_t size)
 #if CONFIG_USBOTG == USBOTG_ARC
     usb_seen = c->resets + c->error_ints + c->halted + c->buffer_errors
                + c->xact_errors + c->prime_failed + untold + bot_resets
-               + with_request + c->waits_given_up;
+               + with_request + c->waits_given_up + c->unaddressed
+               + c->silences;
     if (usb_seen == usb_noted)
         return 0;
     int len = snprintf(line, size, "%ld usb: resets in use %u; error"
@@ -340,14 +376,19 @@ static int usb_line(char *line, size_t size)
                         " a disk write failure untold %u", untold);
 #if CONFIG_USBOTG == USBOTG_ARC
     /* the controller's waits given up and the block reset's PHY wait (at
-       boot and unplug); at the controller's, it was left off the bus until
-       the next connection */
+       boot and unplug); at the controller's, it left the bus */
     if (c->waits_given_up && len < (int)size)
         len += snprintf(line + len, size - len, "; controller waits given"
                         " up %u", c->waits_given_up);
 #endif
     if (len < (int)size)
         len += snprintf(line + len, size - len, "\n");
+#if CONFIG_USBOTG == USBOTG_ARC
+    if (len < (int)size)
+        len += usb_port_line(line + len, size - len, c);
+    if (c->stuck.wait && len < (int)size)
+        len += usb_stuck_line(line + len, size - len, &c->stuck);
+#endif
     if (len >= (int)size) /* cut: it still ends its line */
     {
         len = size - 1;
@@ -1529,7 +1570,8 @@ void health_flush(void)
     step_times_note();
     /* the drive's line, the bus's, the FAT's, the kernel's and the clocks' go
        to the file itself, after the lines kept: they need no room among them */
-    char drive[NOTE_MAX], usb[NOTE_MAX], kernel[NOTE_MAX];
+    char drive[NOTE_MAX], kernel[NOTE_MAX];
+    static char usb[4 * NOTE_MAX]; /* room for every part of it shown */
     /* and the FAT's, the memory's, the panel's, the descriptors', the fonts',
        the dircache's and the tallies': static, as the stack has little to
        spare here */

@@ -68,6 +68,9 @@ enum
     USB_FALLBACK_CAR,       /* Car changed: the iPod's IDs, its new offer */
     USB_FALLBACK_EJECTED,   /* the disk given back after an eject: kept */
     USB_FALLBACK_SYNC,      /* Ask Every Time answered Sync: kept */
+#ifdef USB_SILENT_RECONNECT
+    USB_FALLBACK_SILENT,    /* the bus silent amid a command: kept */
+#endif
 };
 
 struct usb_ctrlrequest;

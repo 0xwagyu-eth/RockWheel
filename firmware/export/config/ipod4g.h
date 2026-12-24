@@ -219,6 +219,13 @@
 #define USB_PRODUCT_ID 0x1203
 #define HAVE_USB_HID_MOUSE
 
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* a bus gone silent amid a command of the disk's, its port shut by the
+   computer: the iPod leaves the bus and comes back, the disk staying the
+   computer's (usb.c) */
+#define USB_SILENT_RECONNECT
+#endif
+
 /* Define this if you have adjustable CPU frequency */
 #define HAVE_ADJUSTABLE_CPU_FREQ
 

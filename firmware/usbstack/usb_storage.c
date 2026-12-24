@@ -738,6 +738,18 @@ static bool receiving_commands(void)
 #endif
 }
 
+#ifdef USB_SILENT_RECONNECT
+bool usb_storage_configured(void)
+{
+    return receiving_commands();
+}
+
+bool usb_storage_command_open(void)
+{
+    return receiving_commands() && state != WAITING_FOR_COMMAND;
+}
+#endif
+
 static int usb_storage_init_connection(void)
 {
     logf("ums: set config");

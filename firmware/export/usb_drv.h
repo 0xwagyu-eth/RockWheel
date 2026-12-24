@@ -119,6 +119,37 @@ void usb_drv_set_test_mode(int mode);
 bool usb_drv_connected(void);
 
 #if CONFIG_USBOTG == USBOTG_ARC
+/* A connection as the controller saw it, from usb_drv_init() to
+   usb_drv_exit(): which side a failed one stopped at */
+struct usb_drv_connection
+{
+    unsigned int resets;        /* bus resets; the cable's end can look like
+                                   one */
+    unsigned int setups;        /* control requests come in */
+    unsigned int addresses;     /* SET_ADDRESS done, its status taken */
+    unsigned int suspends;      /* times the bus went silent */
+    unsigned long portsc;       /* PORTSC1 at its end, the PHY still on */
+};
+
+/* The first wait of the driver's given up since boot, and the controller as
+   it was then, before RUN went off */
+struct usb_drv_stuck
+{
+    const char *wait;       /* what for; NULL: none given up */
+    long tick;
+    bool registers;         /* those below read: not for the PHY's waits,
+                               which have no clock for them yet */
+    long idle;              /* ticks since the last transfer's end */
+    unsigned long status;   /* USBSTS; 0x10: its bus master met an error */
+    unsigned long portsc, prime, flush, ready, complete;
+    int pipe;               /* twice the endpoint, 1 more for IN: the first
+                               with a transfer but control, else the disk's
+                               OUT; its dTD's place in the transfer, and
+                               the dQH's copy of its token and buffer */
+    int td;
+    unsigned long token, buffer;
+};
+
 /* What went wrong on the bus since boot (usb-drv-arc.c), which nothing else
    tells: a computer that gets no answer just resets the device and goes on */
 struct usb_drv_counters
@@ -135,11 +166,32 @@ struct usb_drv_counters
     unsigned int prime_failed;  /* transfers the controller didn't take */
     unsigned int waits_given_up; /* waits for the controller or its PHY
                                     given up at their bound */
+    unsigned int unaddressed;   /* connections a computer reset or asked
+                                   something but gave no address */
+    unsigned int silences;      /* the bus silent amid a disk's command
+                                   (usb_drv_note_silence()), and at the last
+                                   one PORTSC1, ENDPTPRIME, ENDPTSTATUS */
+    unsigned long silent_portsc, silent_prime, silent_status;
+    struct usb_drv_stuck stuck;
+    struct usb_drv_connection last; /* the last one that ended */
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
 /* A wait for the controller or its PHY given up at its bound, in any
-   context: counted, and marked in a restart's record */
-void usb_drv_wait_given_up(void);
+   context: counted, named if the first, and marked in a restart's record */
+void usb_drv_wait_given_up(const char *wait);
+/* A transfer to the host was still primed as the last connection's endpoints
+   or controller stopped: its packets may have been stuck */
+bool usb_drv_stopped_sending(void);
+#ifdef USB_SILENT_RECONNECT
+/* The bus silent for so many ticks and still so, neither resumed nor reset:
+   the computer asleep, or its port shut. The controller's clocks on. */
+bool usb_drv_silent_for(long ticks);
+/* such a silence amid a disk's command, before the bus is left: counted */
+void usb_drv_note_silence(void);
+/* A wait of this connection's given up: the controller is off the bus, and
+   nothing more comes of it, until the next usb_drv_init() */
+bool usb_drv_gave_up(void);
+#endif
 #elif CONFIG_USBOTG == USBOTG_DESIGNWARE
 /* What went wrong on the bus since boot (usb-designware.c), as the ARC's */
 struct usb_drv_counters

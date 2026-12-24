@@ -78,7 +78,9 @@ enum restart_usb_phase
     RESTART_USB_HAND_BACK,   /* the disk given back after the eject */
     RESTART_USB_UNPLUG,      /* USB_EXTRACTED */
     RESTART_USB_BUS_RESET,   /* a configured connection's bus reset, its
-                                drivers' disconnect (usb_core.c) */
+                                drivers' disconnect (usb_core.c); with steps
+                                past those, a silent bus left and joined
+                                again (usb.c) */
     RESTART_USB_PHASES
 };
 

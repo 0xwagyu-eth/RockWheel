@@ -40,6 +40,9 @@
 #ifdef HAVE_USBSTACK
 #include "usb_core.h"
 #endif
+#ifdef USB_SILENT_RECONNECT
+#include "usb_drv.h"
+#endif
 #include "logf.h"
 #include "screendump.h"
 #include "powermgmt.h"
@@ -486,8 +489,30 @@ static void usb_set_host_present(bool present)
        configuration, and the watch for one that takes iAP's
        (usb_fallback.h). By Car itself: iAP is offered there too */
     usb_fallback_host(usb_car_usb_drive());
+#ifdef USB_SILENT_RECONNECT
+    if(exclusive_storage_enabled) /* kept through a silent bus */
+        usb_fallback_disk();
+#endif
 #endif
 }
+
+#if (defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)) \
+    || defined(USB_SILENT_RECONNECT)
+/* The stack just turned off: long enough for any host and hub to see the iPod
+   gone, before it shows itself again */
+static void usb_stay_off_bus(void)
+{
+    usb_set_host_present(false);
+    /* what the bus left queued belongs to the connection just ended: the
+       filter is a range, the transfers through the class drivers' notices,
+       SET_ADDRESS's, SET_CONFIG's and bus resets' with them (usb.h) */
+    while(queue_peek_ex(&usb_queue, NULL, QPEEK_REMOVE_EVENTS,
+                        QPEEK_FILTER2(USB_TRANSFER_COMPLETION,
+                                      USB_NOTIFY_CLASS_DRIVER)));
+    restart_mark_usb_step(RESTART_STEP_OFF_BUS);
+    sleep(HZ/2);
+}
+#endif
 
 #if defined(HAVE_USB_ASK) && defined(HAVE_USBSTACK)
 /* A new connection, by the cable or a soft reconnect: its host not yet
@@ -617,17 +642,7 @@ static void usb_reconnect(int why)
                            : USB_FALLBACK_SYNC);
 #endif
     usb_stack_enable(false);
-    usb_set_host_present(false);
-    /* what the bus left queued belongs to the connection just ended: the
-       filter is a range, the transfers through the class drivers' notices,
-       SET_ADDRESS's, SET_CONFIG's and bus resets' with them (usb.h) */
-    while(queue_peek_ex(&usb_queue, NULL, QPEEK_REMOVE_EVENTS,
-                        QPEEK_FILTER2(USB_TRANSFER_COMPLETION,
-                                      USB_NOTIFY_CLASS_DRIVER)));
-    /* off the bus long enough for any host and hub to see the iPod gone,
-       before it shows itself again */
-    restart_mark_usb_step(RESTART_STEP_OFF_BUS);
-    sleep(HZ/2);
+    usb_stay_off_bus();
 
     if(why != RECONNECT_CAR && why != RECONNECT_FALLBACK)
     {
@@ -641,6 +656,114 @@ static void usb_reconnect(int why)
 }
 #endif /* HAVE_USB_ASK && HAVE_USBSTACK */
 
+#ifdef USB_SILENT_RECONNECT
+/* A computer that shuts its port, as after a packet that ran past its time,
+   neither resets the iPod nor cuts its power: the bus is silent, as while the
+   computer sleeps. But no computer lets the bus rest amid a disk's command:
+   silent then for SILENT_AFTER, the iPod leaves the bus and comes back, for
+   the computer to find it anew. The disk stays the computer's, as through a
+   bus reset, and no other thread sees any of it. Between commands a silence
+   changes nothing.
+   A controller whose driver has given it up is left as silent, in any
+   connection and whatever the computer was at: its block reset, it starts
+   anew the same way.
+   Looked at after each event and each SILENT_LOOK: a post from the interrupt
+   could be lost. */
+#define SILENT_AFTER     HZ
+#define SILENT_LOOK      (HZ/2)
+#define SILENT_TRIES     3
+#define SILENT_HOST_WAIT (5*HZ)  /* for a configuration, after a try */
+#define SILENT_FORGET    (60*HZ) /* a try's, once the bus goes on after it */
+
+static struct
+{
+    int tries;
+    bool waiting;   /* since the last try, for the disk's configuration */
+    long tick;      /* the last try's */
+} silence;
+
+static void usb_silence_reconnect(void)
+{
+    restart_mark_usb_phase(RESTART_USB_BUS_RESET);
+    usb_fallback_ended(USB_FALLBACK_SILENT);
+    if(exclusive_storage_enabled)
+        usb_leave_bus();
+    else
+        usb_stack_enable(false);
+    usb_stay_off_bus();
+    usb_state = USB_POWERED;
+    usb_stack_enable(true);
+    restart_mark_usb_step(RESTART_STEP_DONE);
+}
+
+static bool usb_silence_watched(void)
+{
+    return usb_state == USB_POWERED || usb_state == USB_INSERTED;
+}
+
+static void usb_silence_look(void)
+{
+    const bool gave_up = usb_drv_gave_up();
+
+    if(!usb_silence_watched())
+    {
+        silence.tries = 0;
+        silence.waiting = false;
+        return;
+    }
+    if(!exclusive_storage_enabled)
+        silence.waiting = false; /* none to wait for */
+    if(silence.waiting)
+    {
+        if(usb_storage_configured())
+            silence.waiting = false;
+        else if(TIME_BEFORE(current_tick, silence.tick + SILENT_HOST_WAIT)
+                || (usb_host_present && !gave_up
+                    && !usb_drv_silent_for(SILENT_AFTER)))
+            return; /* a computer still at it isn't cut short */
+    }
+    if(!silence.waiting && !gave_up
+       && !(exclusive_storage_enabled && usb_storage_command_open()
+            && usb_drv_silent_for(SILENT_AFTER)))
+    {
+        if(silence.tries
+           && TIME_AFTER(current_tick, silence.tick + SILENT_FORGET))
+            silence.tries = 0;
+        return;
+    }
+    if(silence.tries >= SILENT_TRIES)
+    {
+        silence.waiting = false; /* left so until the unplug */
+        return;
+    }
+    if(usb_detect() == USB_EXTRACTED)
+        return; /* the cable out: its event is queued */
+    if(!silence.waiting && !gave_up)
+        usb_drv_note_silence();
+    silence.tries++;
+    silence.waiting = true;
+    usb_silence_reconnect();
+    silence.tick = current_tick;
+}
+#endif /* USB_SILENT_RECONNECT */
+
+#if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT)
+#define USB_THREAD_CLOCKS
+/* ticks the USB thread waits for its next event at most */
+static int usb_thread_wait(void)
+{
+    int wait = TIMEOUT_BLOCK;
+#ifdef HAVE_USB_FALLBACK
+    wait = usb_fallback_wait();
+#endif
+#ifdef USB_SILENT_RECONNECT
+    if(usb_silence_watched() && (wait == TIMEOUT_BLOCK || wait > SILENT_LOOK))
+        wait = SILENT_LOOK;
+#endif
+    return wait;
+}
+#endif
+
 /*--- General driver code ---*/
 static void NORETURN_ATTR usb_thread(void)
 {
@@ -648,9 +771,10 @@ static void NORETURN_ATTR usb_thread(void)
 
     while(1)
     {
-#ifdef HAVE_USB_FALLBACK
-        /* woken too as USB Drive's clock runs out (usb_fallback.h) */
-        queue_wait_w_tmo(&usb_queue, &ev, usb_fallback_wait());
+#ifdef USB_THREAD_CLOCKS
+        /* woken too as USB Drive's clock runs out (usb_fallback.h), and to
+           look at a silent bus */
+        queue_wait_w_tmo(&usb_queue, &ev, usb_thread_wait());
         if(ev.id != SYS_TIMEOUT)
 #else
         queue_wait(&usb_queue, &ev);
@@ -882,6 +1006,9 @@ static void NORETURN_ATTR usb_thread(void)
            connection: then the plain drive's IDs. */
         if(usb_fallback_due())
             usb_reconnect(RECONNECT_FALLBACK);
+#endif
+#ifdef USB_SILENT_RECONNECT
+        usb_silence_look();
 #endif
     } /* while */
 }

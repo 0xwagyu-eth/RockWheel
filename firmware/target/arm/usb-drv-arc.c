@@ -229,6 +229,8 @@
 /* Endpoint Flush Register */
 #define EPFLUSH_TX_OFFSET                      (0x00010000)
 #define EPFLUSH_RX_OFFSET                      (0x00000000)
+/* the endpoints' IN half of ENDPTPRIME, ENDPTFLUSH and ENDPTSTATUS */
+#define ENDPTS_IN                              (0xffff0000)
 
 /* Endpoint Setup Status bit masks */
 #define EPSETUP_STATUS_MASK                   (0x0000003F)
@@ -350,6 +352,7 @@ static int pending_device_address = -1;
 
 /* written in the interrupt and in prime_transfer() with interrupts off */
 static struct usb_drv_counters counters;
+static long done_tick; /* the last completion's */
 static bool bulk_done; /* a transfer other than control since the last bus reset */
 /* A bus reset after such transfers, counted only once a transfer other than
    control is done after it: the connection went on after it. Pulling the
@@ -357,6 +360,9 @@ static bool bulk_done; /* a transfer other than control since the last bus reset
    iPod sees the power gone, HZ/5 later: counted at once, that made one at
    the end of every clean connection */
 static bool reset_pending;
+
+/* this connection's, the counters' last once it ends */
+static struct usb_drv_connection connection;
 
 const struct usb_drv_counters *usb_drv_get_counters(void)
 {
@@ -386,6 +392,7 @@ static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait);
 static void prepare_td(struct transfer_descriptor* td,
         struct transfer_descriptor* previous_td, void *ptr, int len,int pipe);
 static void bus_reset(void);
+static void cancel_all(const char *why);
 static void init_control_queue_heads(void);
 /*-------------------------------------------------------------------------*/
 static bool address_status;
@@ -417,6 +424,38 @@ static void usb_drv_stop(void)
 
 static void release_waiters(void);
 
+#ifdef USB_SILENT_RECONNECT
+/* No packet from the host for 3 ms, since silent_since; the interrupt's */
+static volatile bool silent;
+static volatile long silent_since;
+
+/* a suspend or a port change: PORTSC1 tells whether it is silent now */
+static void silence_changed(unsigned int status)
+{
+    const bool now = REG_PORTSC1 & PORTSCX_PORT_SUSPEND;
+    if (now && (!silent || (status & USBSTS_SUSPEND)))
+        silent_since = current_tick;
+    silent = now;
+}
+
+bool usb_drv_silent_for(long ticks)
+{
+    const int oldlevel = disable_irq_save();
+    const bool is = silent && !TIME_BEFORE(current_tick, silent_since + ticks)
+                    && (REG_PORTSC1 & PORTSCX_PORT_SUSPEND);
+    restore_irq(oldlevel);
+    return is;
+}
+
+void usb_drv_note_silence(void)
+{
+    counters.silences++;
+    counters.silent_portsc = REG_PORTSC1;
+    counters.silent_prime = REG_ENDPTPRIME;
+    counters.silent_status = REG_ENDPTSTATUS;
+}
+#endif
+
 /* Since controller_given_up(), until usb_drv_init(): no wait for the
    controller (one under way in a thread ends with it), no transfer primed,
    no SOF interrupt enabled, and no SETUP, completion or SOF it reported
@@ -426,35 +465,78 @@ static void release_waiters(void);
    interrupt or a thread; volatile for a thread's wait it ends. */
 static volatile bool given_up;
 
-void usb_drv_wait_given_up(void)
+#ifdef USB_SILENT_RECONNECT
+bool usb_drv_gave_up(void)
+{
+    return given_up;
+}
+#endif
+
+void usb_drv_wait_given_up(const char *wait)
 {
     const int oldlevel = disable_irq_save();
     counters.waits_given_up++;
+    if (!counters.stuck.wait) {
+        counters.stuck.wait = wait;
+        counters.stuck.tick = current_tick;
+    }
     restore_irq(oldlevel);
     restart_mark_flag(RESTART_F_USB_GAVE_UP, true);
+}
+
+/* before a wait's give-up stops the controller; interrupts off */
+static void note_stuck(void)
+{
+    struct usb_drv_stuck *s = &counters.stuck;
+    int pipe = 2;
+
+    if (s->wait)
+        return;
+    s->registers = true;
+    s->idle = current_tick - done_tick;
+    s->status = REG_USBSTS;
+    s->portsc = REG_PORTSC1;
+    s->prime = REG_ENDPTPRIME;
+    s->flush = REG_ENDPTFLUSH;
+    s->ready = REG_ENDPTSTATUS;
+    s->complete = REG_ENDPTCOMPLETE;
+    for (int i = USB_NUM_ENDPOINTS*2 - 1; i >= 2; i--)
+        if ((s->prime | s->ready) & pipe2mask[i])
+            pipe = i;
+    const struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    const struct queue_head *qh = &qh_array[pipe];
+    s->pipe = pipe;
+    s->td = (int)(qh->curr_dtd_ptr - (unsigned int)first)
+            / (int)sizeof(*first);
+    s->token = qh->dtd.size_ioc_sts;
+    s->buffer = qh->dtd.buff_ptr0;
 }
 
 /* A wait of the controller's given up: off the bus, its interrupt off, its
    transfers' waiters let go, until usb_drv_init() (given_up). A controller
    that didn't do as told isn't left to end a transfer its driver has given
    up, nor to answer the host; the host sees the iPod leave, as at an
-   unplug, whose usb_enable(false) resets the block. Once: a second wait at
-   its bound at the same time isn't counted again. */
-static void controller_given_up(void)
+   unplug, whose usb_enable(false) resets the block: with
+   USB_SILENT_RECONNECT the USB thread's look does so with the cable in, and
+   starts anew. Once: a second wait at its bound at the same time isn't
+   counted again. */
+static void controller_given_up(const char *wait)
 {
     const int oldlevel = disable_irq_save();
     const bool already = given_up;
     given_up = true;
+    if (!already)
+        note_stuck();
     usb_drv_stop();
     release_waiters();
     restore_irq(oldlevel);
     if (!already)
-        usb_drv_wait_given_up();
+        usb_drv_wait_given_up(wait);
 }
 
-/* the endpoints in mask flushed; false, the controller given up, if they
-   weren't in ARC_WAIT_US */
-static bool flush_endpoints(unsigned int mask)
+/* the endpoints in mask flushed, for what why says; false, the controller
+   given up, if they weren't in ARC_WAIT_US */
+static bool flush_endpoints(unsigned int mask, const char *why)
 {
     if (given_up)
         return false;
@@ -467,7 +549,7 @@ static bool flush_endpoints(unsigned int mask)
     if (given_up)
         return false;
     if (!ended)
-        controller_given_up();
+        controller_given_up(why);
     return ended;
 }
 
@@ -601,6 +683,37 @@ static bool pieces_next(int pipe)
 }
 #endif /* USB_ONE_TD_PER_PRIME */
 
+/* A transfer to the host still primed as its endpoint was let go or the
+   controller stopped, since usb_drv_init() */
+static bool stopped_sending;
+
+bool usb_drv_stopped_sending(void)
+{
+    return stopped_sending;
+}
+
+/* What is primed in mask flushed, before its endpoints or RUN go off, as
+   Apple's firmware does; again while ENDPTSTATUS still has it, as a flush
+   leaves an endpoint whose packet was under way. At the bound the controller
+   is given up. */
+static void unprime(unsigned int mask, const char *why)
+{
+    if (given_up)
+        return;
+#ifdef USB_ONE_TD_PER_PRIME
+    pieces_stop_mask(mask);
+#endif
+    const unsigned int primed = (REG_ENDPTPRIME | REG_ENDPTSTATUS) & mask;
+    if (!primed)
+        return;
+    if (primed & ENDPTS_IN)
+        stopped_sending = true;
+    if (!BOUNDED_WAIT(!flush_endpoints(primed, why)
+                      || !((REG_ENDPTPRIME | REG_ENDPTSTATUS) & primed),
+                      ARC_WAIT_US))
+        controller_given_up(why);
+}
+
 #ifdef USB_NO_INT_THRESHOLD
 /* USBCMD's interrupt threshold (USBCMD_ITC_*). Interrupts off, as RUN is in
    the same register: it isn't set again after a give-up in the interrupt */
@@ -703,10 +816,15 @@ void usb_drv_init(void)
     bulk_done = false;
     reset_pending = false;
     given_up = false;
+    stopped_sending = false;
+    memset(&connection, 0, sizeof(connection));
+#ifdef USB_SILENT_RECONNECT
+    silent = false;
+#endif
     /* USB core decides */
     if (!usb_drv_reset())
     {
-        controller_given_up();
+        controller_given_up("the reset at the start");
         return;
     }
 
@@ -729,7 +847,7 @@ void usb_drv_init(void)
         USBINTR_INT_EN |
         USBINTR_ERR_INT_EN |
         USBINTR_PTC_DETECT_EN |
-#ifdef USB_NO_INT_THRESHOLD
+#if defined(USB_NO_INT_THRESHOLD) || defined(USB_SILENT_RECONNECT)
         USBINTR_DEVICE_SUSPEND |
 #endif
         USBINTR_RESET_EN;
@@ -760,10 +878,23 @@ void usb_drv_init(void)
 #endif
 }
 
+static void connection_ended(void)
+{
+    connection.portsc = REG_PORTSC1;
+    counters.last = connection;
+    /* one reset alone can be the cable's end, a charger's too */
+    if (!connection.addresses && (connection.setups || connection.resets > 1))
+        counters.unaddressed++;
+}
+
 void usb_drv_exit(void)
 {
-#ifdef USB_APPLE_POWER_ORDER
+    /* before the flush: an interrupt could prime again */
     REG_USBINTR = 0;
+    connection_ended();
+    unprime(~0u, "the flush at the stop");
+    cancel_all("the flush at the stop");
+#ifdef USB_APPLE_POWER_ORDER
     /* as Apple's firmware has it: these PHY bits off before RUN */
     outl(inl(0x70000028) & ~0x30a, 0x70000028);
 #endif
@@ -782,7 +913,7 @@ void usb_drv_exit(void)
     if (!given_up) {
         REG_USBCMD |= USBCMD_CTRL_RESET;
         if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
-            controller_given_up();
+            controller_given_up("the reset at the stop");
     }
 #endif
 }
@@ -795,11 +926,15 @@ void usb_drv_int(void)
     /* Reset invalidates all old completions, including the audio ring.
      * Do not dispatch a simultaneous SOF or IOC using stale descriptors. */
     if (status & USBSTS_RESET) {
+        connection.resets++;
         if (bulk_done) {
             reset_pending = true;
             bulk_done = false;
         }
         REG_USBSTS = status;
+#ifdef USB_SILENT_RECONNECT
+        silent = false;
+#endif
         bus_reset();
         address_status = false;
         usb_core_bus_reset();
@@ -838,9 +973,15 @@ void usb_drv_int(void)
         REG_USBSTS = USBSTS_PORT_CHANGE;
     }
 
-#ifdef USB_NO_INT_THRESHOLD
-    if (status & USBSTS_SUSPEND)
+#if defined(USB_NO_INT_THRESHOLD) || defined(USB_SILENT_RECONNECT)
+    if (status & USBSTS_SUSPEND) {
         REG_USBSTS = USBSTS_SUSPEND;
+        connection.suspends++;
+    }
+#endif
+#ifdef USB_SILENT_RECONNECT
+    if (status & (USBSTS_PORT_CHANGE | USBSTS_SUSPEND))
+        silence_changed(status);
 #endif
 
     /* sof */
@@ -973,7 +1114,7 @@ static bool clear_halt(int ep_num, bool in)
         if (p != pipe && (primed & pipe2mask[p]) && td_untouched(p))
             others |= pipe2mask[p];
 
-    if (flush_endpoints(mask | others)) {
+    if (flush_endpoints(mask | others, "a CLEAR_FEATURE's flush")) {
         REG_ENDPTCTRL(ep_num) |= in ? EPCTRL_TX_DATA_TOGGLE_RST
                                     : EPCTRL_RX_DATA_TOGGLE_RST;
         /* one done by now is the interrupt's to complete */
@@ -1067,13 +1208,18 @@ bool usb_drv_powered(void)
     return (REG_OTGSC & OTGSC_A_VBUS_VALID) ? true : false;
 }
 
-void usb_drv_reset_endpoint(int endpoint, bool send)
+static void reset_endpoint(int endpoint, bool send, const char *why)
 {
     int pipe = EP_NUM(endpoint) * 2 + (send ? 1 : 0);
 #ifdef USB_ONE_TD_PER_PRIME
     pieces_stop_mask(pipe2mask[pipe]);
 #endif
-    flush_endpoints(pipe2mask[pipe]);
+    flush_endpoints(pipe2mask[pipe], why);
+}
+
+void usb_drv_reset_endpoint(int endpoint, bool send)
+{
+    reset_endpoint(endpoint, send, "an endpoint's flush");
 }
 
 void usb_drv_set_test_mode(int mode)
@@ -1102,7 +1248,7 @@ void usb_drv_set_test_mode(int mode)
     }
     if (!usb_drv_reset())
     {
-        controller_given_up();
+        controller_given_up("a test mode's reset");
         return;
     }
     REG_USBCMD |= USBCMD_RUN;
@@ -1175,7 +1321,7 @@ static bool batch_resend_lost(unsigned int sts) {
     const unsigned int mask = pipe2mask[pipe];
     struct queue_head* const qh = &qh_array[pipe];
 
-    if (!flush_endpoints(mask))
+    if (!flush_endpoints(mask, "an audio packet's flush"))
         return false;
 
     /* buffer pointers are untouched by the controller; only rearm the token */
@@ -1278,7 +1424,7 @@ int usb_drv_batch_stop(void) {
 
     /* flush endpoint */
     const int pipe = ep_to_pipe_index(batch_ep);
-    flush_endpoints(pipe2mask[pipe]);
+    flush_endpoints(pipe2mask[pipe], "the audio's flush");
 
     return 0;
 }
@@ -1495,12 +1641,12 @@ static void release_waiters(void)
     }
 }
 
-void usb_drv_cancel_all_transfers(void)
+static void cancel_all(const char *why)
 {
 #ifdef USB_ONE_TD_PER_PRIME
     pieces_stop_mask(~0u);
 #endif
-    flush_endpoints(~0u);
+    flush_endpoints(~0u, why);
 #ifdef USB_ONE_TD_PER_PRIME
     /* a piece that ended in the flush: with its dTDs cleared below, its
        interrupt would take the transfer for one done, of no bytes */
@@ -1509,6 +1655,11 @@ void usb_drv_cancel_all_transfers(void)
 
     memset(td_array, 0, sizeof td_array);
     release_waiters();
+}
+
+void usb_drv_cancel_all_transfers(void)
+{
+    cancel_all("the core's flush");
 }
 
 void usb_drv_ep_init(const struct usb_drv_ep_alloc_ctx* ctx, int ep) {
@@ -1524,6 +1675,8 @@ void usb_drv_ep_deinit(const struct usb_drv_ep_alloc_ctx* ctx, int ep) {
 
     logf("ep deinit: %d %s", ep_num, XFER_DIR_STR(ep_dir));
 
+    unprime(pipe2mask[ep_num * 2 + (ep_dir == DIR_IN ? 1 : 0)],
+            "an endpoint's flush");
     if(ep_dir == DIR_IN) {
         REG_ENDPTCTRL(ep_num) &= ~EPCTRL_TX_ENABLE & ~EPCTRL_TX_TYPE;
     } else {
@@ -1557,6 +1710,7 @@ static void setup_received(void)
     int i;
     /* copy setup data from packet */
     static unsigned int tmp[2];
+    connection.setups++;
     tmp[0] = qh_array[0].setup_buffer[0];
     tmp[1] = qh_array[0].setup_buffer[1];
 
@@ -1566,8 +1720,8 @@ static void setup_received(void)
     /* A new SETUP cancels both halves of the old control transfer. Flush
      * only EP0: cancelling storage/HID here would lose unrelated traffic.
      * Discard its completion bits before the core primes the new request. */
-    usb_drv_reset_endpoint(EP_CONTROL, false);
-    usb_drv_reset_endpoint(EP_CONTROL, true);
+    reset_endpoint(EP_CONTROL, false, "a SETUP's flush");
+    reset_endpoint(EP_CONTROL, true, "a SETUP's flush");
     if (given_up)
         return;
     REG_ENDPTCOMPLETE = pipe2mask[0] | pipe2mask[1];
@@ -1597,6 +1751,7 @@ static void transfer_completed(void)
     int ep;
     unsigned int mask = REG_ENDPTCOMPLETE;
     REG_ENDPTCOMPLETE = mask;
+    done_tick = current_tick;
 
     for (ep=0; ep<USB_NUM_ENDPOINTS; ep++) {
         int dir;
@@ -1641,6 +1796,7 @@ static void transfer_completed(void)
                         pending_device_address << USBDEVICEADDRESS_BIT_POS;
                     usb_core_notify_set_address(pending_device_address);
                     pending_device_address = -1;
+                    connection.addresses++;
                 }
 
                 if(qh->wait) {
@@ -1696,7 +1852,7 @@ static void bus_reset(void)
         logf("usb: short reset timeout");
     }
 
-    usb_drv_cancel_all_transfers();
+    cancel_all("a bus reset's flush");
 
     if (!(REG_PORTSC1 & PORTSCX_PORT_RESET)) {
         logf("usb: slow reset!");
@@ -1726,7 +1882,7 @@ static bool handle_set_address(struct usb_ctrlrequest *req)
     /* Capture before sending; the completion IRQ writes DEVICEADDR and
      * notifies the core after the successful zero-length status packet. */
     pending_device_address = address;
-    usb_drv_cancel_all_transfers();
+    cancel_all("a SET_ADDRESS's flush");
     usb_drv_send_nonblocking(EP_CONTROL, NULL, 0);
     return true;
 }

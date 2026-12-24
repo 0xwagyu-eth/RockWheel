@@ -203,6 +203,11 @@ struct usb_transfer_completion_event_data;
 void usb_init(void) INIT_ATTR;
 /* target must implement this to enable/disable the usb transceiver/core */
 void usb_enable(bool on);
+#ifdef USB_SILENT_RECONNECT
+/* as usb_enable(false), but the disk stays the computer's, and the
+   controller's block is reset whatever its state */
+void usb_leave_bus(void);
+#endif
 /* called after host has been detected */
 void usb_attach(void);
 /* enable usb detection monitoring; before this function is called, all usb
@@ -366,6 +371,14 @@ unsigned long usb_storage_writes(void);
 /* Bulk-Only Mass Storage Resets (class request 0xff) the computers sent,
    since boot */
 unsigned int usb_storage_bot_resets(void);
+#ifdef USB_SILENT_RECONNECT
+/* the disk's configuration set and its buffers there, on the USB thread */
+bool usb_storage_configured(void);
+/* A command taken whose status the computer hasn't: it doesn't let the bus
+   rest until then, however long the disk takes. Not a write already answered
+   and still on its way to the disk. On the USB thread. */
+bool usb_storage_command_open(void);
+#endif
 #endif
 
 #if defined(HAVE_USBSTACK) && defined(USB_ENABLE_STORAGE) \

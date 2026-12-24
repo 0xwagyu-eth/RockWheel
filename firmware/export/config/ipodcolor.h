@@ -258,6 +258,13 @@
 #define USB_PRODUCT_ID 0x1204
 #define HAVE_USB_HID_MOUSE
 
+#if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* a bus gone silent amid a command of the disk's, its port shut by the
+   computer: the iPod leaves the bus and comes back, the disk staying the
+   computer's (usb.c) */
+#define USB_SILENT_RECONNECT
+#endif
+
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names and
    an iPod photo's description, so that Finder sees an iPod photo and syncs
    it, as on the iPod Video. A build with USB_ALWAYS_APPLE_DISK_MODE defined

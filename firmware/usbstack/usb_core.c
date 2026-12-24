@@ -560,7 +560,7 @@ void usb_core_init(void)
     logf("usb_core_init() finished");
 }
 
-void usb_core_exit(void)
+static void host_leaves(void)
 {
     /* the connection's requests, counted, in the accessory log */
     usb_acclog_ended();
@@ -569,11 +569,10 @@ void usb_core_exit(void)
     usb_iap2_host_new();
 #endif
     restart_mark_usb_step(RESTART_STEP_DRIVERS);
-    usb_core_do_set_config(0);
-    /* Leaving USB: give the disk back even with a bus reset pending,
-     * which made the SET_CONFIG(0) above keep it for the host. */
-    restart_mark_usb_step(RESTART_STEP_RELEASE);
-    usb_release_exclusive_storage();
+}
+
+static void driver_exit(void)
+{
     restart_mark_usb_step(RESTART_STEP_DRV_EXIT);
     if(initialized) {
         usb_drv_exit();
@@ -592,6 +591,28 @@ void usb_core_exit(void)
 #endif
     logf("usb_core_exit() finished");
 }
+
+void usb_core_exit(void)
+{
+    host_leaves();
+    usb_core_do_set_config(0);
+    /* Leaving USB: give the disk back even with a bus reset pending,
+     * which made the SET_CONFIG(0) above keep it for the host. */
+    restart_mark_usb_step(RESTART_STEP_RELEASE);
+    usb_release_exclusive_storage();
+    driver_exit();
+}
+
+#ifdef USB_SILENT_RECONNECT
+void usb_core_exit_keeping_disk(void)
+{
+    host_leaves();
+    /* as a bus reset's teardown, which keeps the disk for the host */
+    bus_reset_pending = true;
+    usb_core_do_set_config(0);
+    driver_exit();
+}
+#endif
 
 /* for sending/receiving control data */
 static uint8_t usb_control_data[256] USB_DEVBSS_ATTR;

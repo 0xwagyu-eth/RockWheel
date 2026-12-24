@@ -315,6 +315,11 @@
    controller's reset, and the controller reset again before its clocks go
    off (usb-fw-pp502x.c, usb-drv-arc.c) */
 #define USB_APPLE_POWER_ORDER
+
+/* a bus gone silent amid a command of the disk's, its port shut by the
+   computer: the iPod leaves the bus and comes back, the disk staying the
+   computer's (usb.c) */
+#define USB_SILENT_RECONNECT
 #endif
 
 /* start with a logo on black, the way the stock firmware starts, instead of

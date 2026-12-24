@@ -265,6 +265,9 @@ static void note_plain_end(int how)
         [USB_FALLBACK_CAR]       = "Car changed",
         [USB_FALLBACK_EJECTED]   = "ejected",
         [USB_FALLBACK_SYNC]      = "Sync chosen",
+#ifdef USB_SILENT_RECONNECT
+        [USB_FALLBACK_SILENT]    = "the bus silent",
+#endif
     };
     const char *end = (unsigned)how < ARRAYLEN(ends) ? ends[how] : "ended";
     char a[16], b[16];
