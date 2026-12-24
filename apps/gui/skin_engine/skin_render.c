@@ -1191,7 +1191,7 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         /* should already be the default buffer */
         struct viewport * first_vp = display->set_viewport_ex(NULL, 0);
         if ((first_vp->flags & VP_FLAG_VP_SET_CLEAN) == VP_FLAG_VP_DIRTY &&
-            get_current_activity() == ACTIVITY_WPS) /* only clear if in WPS */
+            skin_now_playing_shown()) /* only clear if in WPS */
         {
             display->clear_viewport();
         }

@@ -181,7 +181,7 @@ void wps_do_action(enum wps_do_action_type action, bool updatewps)
     enum current_activity act = get_current_activity();
 
     bool refresh = (act == ACTIVITY_FM ||
-                    act == ACTIVITY_WPS ||
+                    skin_now_playing_shown() ||
                     act == ACTIVITY_RECORDING);
 
     if (updatewps && refresh)

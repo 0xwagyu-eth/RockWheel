@@ -46,6 +46,7 @@
 #include "menu_cover.h"
 #include "hang_text.h"
 #include "gui/classic_power.h"
+#include "gui/control_center.h"
 #include "gui/lyrics.h"
 
 #define FAILSAFENAME "rockbox_failsafe"
@@ -491,6 +492,15 @@ struct viewport *skin_get_info_vp(enum skinnable_screens skin,
     return &vp->vp;
 }
 
+bool skin_now_playing_shown(void)
+{
+#ifdef HAVE_CONTROL_CENTER
+    if (control_center_shows())
+        return false;
+#endif
+    return get_current_activity() == ACTIVITY_WPS;
+}
+
 /* This is called to find out if we the screen needs a full update.
  * if true you MUST do a full update as the next call will return false */
 bool skin_do_full_update(enum skinnable_screens skin,
@@ -499,7 +509,7 @@ bool skin_do_full_update(enum skinnable_screens skin,
     struct viewport *vp = *(screens[screen].current_viewport);
 
     bool vp_is_dirty = ((vp->flags & VP_FLAG_VP_SET_CLEAN) == VP_FLAG_VP_DIRTY) &&
-                       get_current_activity() == ACTIVITY_WPS;
+                       skin_now_playing_shown();
 
     bool ret = (skins[skin][screen].needs_full_update || vp_is_dirty);
     skins[skin][screen].needs_full_update = false;
@@ -517,7 +527,7 @@ void skin_request_full_update(enum skinnable_screens skin)
 /* Request skin update for lock state change */
 void skin_request_update_locked(bool locked)
 {
-    if (get_current_activity() == ACTIVITY_WPS)
+    if (skin_now_playing_shown())
         return;
 
     sb_skin_force_next_update();

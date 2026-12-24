@@ -190,6 +190,10 @@ struct viewport *skin_get_info_vp(enum skinnable_screens skin,
                                   enum screen_type screen);
 void gui_sync_skin_init(void);
 
+/* Now Playing is the screen shown. The Control Center over it, and what opens
+   from there, run under its activity but draw on their own: the theme clearing
+   the screen as in Now Playing would wipe one that draws only on a change. */
+bool skin_now_playing_shown(void);
 bool skin_do_full_update(enum skinnable_screens skin, enum screen_type screen);
 void skin_request_full_update(enum skinnable_screens skin);
 void skin_request_update_locked(bool locked);
