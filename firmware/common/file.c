@@ -44,6 +44,14 @@
  * These functions provide a roughly POSIX-compatible file I/O API.
  */
 
+/* For a bootloader that only reads files: with no descriptor open to write,
+   the compiler and the linker leave out what only those reach, in fat.c too */
+#ifdef FILES_READ_ONLY
+#define FILES_WRITABLE false
+#else
+#define FILES_WRITABLE true
+#endif
+
 /* structure used for open file descriptors */
 static struct filestr_desc
 {
@@ -381,7 +389,8 @@ static int close_internal(struct filestr_desc *file)
     /* call only when holding WRITER lock (updates directory entries) */
     int rc;
 
-    if ((file->stream.flags & (FD_WRITE|FD_NONEXIST)) == FD_WRITE)
+    if (FILES_WRITABLE &&
+        (file->stream.flags & (FD_WRITE|FD_NONEXIST)) == FD_WRITE)
     {
         rc = fsync_internal(file);
         if (rc < 0)
@@ -526,6 +535,15 @@ static int open_internal_inner1(const char *path, int oflag,
         FILE_ERROR(EMFILE, -1);
 
     callflags &= ~FDO_MASK;
+
+    if (!FILES_WRITABLE)
+    {
+        if (oflag & (O_ACCMODE|O_CREAT|O_TRUNC))
+            FILE_ERROR(EROFS, -4);
+
+        oflag = O_RDONLY;
+        callflags &= ~FO_TRUNC;
+    }
 
     if (oflag & O_ACCMODE)
     {

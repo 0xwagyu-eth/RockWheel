@@ -167,6 +167,10 @@ SECTIONS
        stackend = .;
     } > DRAM
 
+    ASSERT(((ABSOLUTE(stackbegin) | ABSOLUTE(stackend)
+           | ABSOLUTE(cop_idlestackend) | ABSOLUTE(irq_stack)) & 7) == 0,
+           "a stack isn't aligned to 8 bytes")
+
 #if NOCACHE_BASE != 0
     .ncbss . + NOCACHE_BASE (NOLOAD):
     {

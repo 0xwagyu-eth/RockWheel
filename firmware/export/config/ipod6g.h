@@ -329,6 +329,8 @@
 #define HAVE_BOOTLOADER_USB_MODE
 #ifdef BOOTLOADER
 #define USBPOWER_BTN_IGNORE (~0)
+/* it only reads files, and has to fit in the NOR (bootloader.make) */
+#define FILES_READ_ONLY
 #endif
 
 #define USB_READ_BUFFER_SIZE (1024*24)

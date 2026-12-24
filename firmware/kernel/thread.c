@@ -210,6 +210,9 @@ static NO_INLINE void thread_stkov(struct thread_entry *thread)
                        (const char *)thread->stack + thread->stack_size,
                        thread->context.sp);
 #endif
+#ifndef HAVE_PANIC_RECORD
+    thread->stack_size = 0; /* or the panic's own yield() finds it again */
+#endif
     IF_COP( const unsigned int core = thread->core; )
     const char *name = thread->name ? thread->name : "";
     if (*name)
