@@ -311,8 +311,31 @@
    endpoint, failed (usb-drv-arc.c), and the disk answers it at once
    (usb_storage.c) */
 #define USB_CLEAR_HALT_ENDS_TRANSFER
+
+/* an error on the bus ends the disk's transfer, failed (usb-drv-arc.c), and
+   the rest of its data is halted before the answer (usb_storage.c). Needs
+   USB_CLEAR_HALT_ENDS_TRANSFER */
+#define USB_ERROR_ENDS_TRANSFER
+
+/* a disk's command that moved less data than the host asked for halts the
+   data's endpoint before the answer, one that went well too (usb_storage.c) */
+#define USB_HALT_SHORT_DATA
+
+/* the disk's next command is received once the last one's answer was taken,
+   and anything but a whole one is received again or halts both endpoints
+   (usb_storage.c). Needs USB_ERROR_ENDS_TRANSFER */
+#define USB_CBW_AFTER_CSW
+
+/* bytes from which a command's parts overlap, the disk at one while the
+   computer has the other; a shorter one's go one after the other, as by
+   Apple's firmware (usb_storage.c) */
+#define USB_OVERLAP_FROM (128*512)
 /* what is primed on the other endpoints is flushed and primed again by it */
 #define USB_CLEAR_HALT_REPRIMES
+
+/* 100 ms from a Bulk-Only reset's flush to the next command's receive and the
+   answer (usb_storage.c) */
+#define USB_BULK_RESET_WAIT
 
 /* the disk on 0x82 IN and 0x01 OUT, the endpoint directions not in use left
    off (usb_core.c, usb-drv-arc.c) */

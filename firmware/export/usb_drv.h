@@ -105,6 +105,9 @@ int usb_drv_send(int endpoint, void* ptr, int length);
 int usb_drv_send_nonblocking(int endpoint, void* ptr, int length);
 int usb_drv_recv_blocking(int endpoint, void* ptr, int length);
 int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length);
+/* the status of a disk's transfer that an error ended, not the host
+   (USB_ERROR_ENDS_TRANSFER) */
+#define USB_TRANSFER_ERROR 0x08
 /* SET_ADDRESS is owned by the driver, including its status stage. */
 static inline bool usb_drv_is_set_address(const struct usb_ctrlrequest *req)
 {

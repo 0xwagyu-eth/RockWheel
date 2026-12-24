@@ -393,6 +393,9 @@ static void prepare_td(struct transfer_descriptor* td,
         struct transfer_descriptor* previous_td, void *ptr, int len,int pipe);
 static void bus_reset(void);
 static void cancel_all(const char *why);
+#ifdef USB_ERROR_ENDS_TRANSFER
+static void fail_transfers(void);
+#endif
 static void init_control_queue_heads(void);
 /*-------------------------------------------------------------------------*/
 static bool address_status;
@@ -992,6 +995,9 @@ void usb_drv_int(void)
         REG_USBSTS = USBSTS_ERR;
         counters.error_ints++;
         logf("usb error int");
+#ifdef USB_ERROR_ENDS_TRANSFER
+        fail_transfers();
+#endif
     }
 
     /* port change */
@@ -1081,10 +1087,10 @@ static bool td_chain_retired(int pipe)
     return !(td->size_ioc_sts & DTD_STATUS_ACTIVE);
 }
 
-/* After pipe's flush, its transfer's dTDs a chain: ended as failed, with the
-   length that had moved. A dTD of it retired before the flush left a
-   completion bit, which would end it a second time */
-static void td_fail(int pipe)
+/* After pipe's flush, its transfer's dTDs a chain: ended as failed, for what
+   status says, with the length that had moved. A dTD of it retired before the
+   flush left a completion bit, which would end it a second time */
+static void td_fail(int pipe, int status)
 {
     struct queue_head *qh = &qh_array[pipe];
     struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
@@ -1100,7 +1106,7 @@ static void td_fail(int pipe)
     }
     REG_ENDPTCOMPLETE = pipe2mask[pipe];
     memset(first, 0, NUM_TDS_PER_EP * sizeof(*first));
-    qh->status = DTD_STATUS_HALTED;
+    qh->status = status;
     if (qh->wait) {
         qh->wait = 0;
         semaphore_release(&transfer_completion_signal[pipe]);
@@ -1151,7 +1157,7 @@ static bool clear_halt(int ep_num, bool in)
         /* one done by now is the interrupt's to complete */
         if (under_way && !((REG_ENDPTCOMPLETE & mask) &&
                            td_chain_retired(pipe)))
-            td_fail(pipe);
+            td_fail(pipe, DTD_STATUS_HALTED);
 #ifdef USB_CLEAR_HALT_REPRIMES
         for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
             if (others & pipe2mask[p])
@@ -1161,6 +1167,66 @@ static bool clear_halt(int ep_num, bool in)
     restore_irq(oldlevel);
     return true;
 }
+
+#ifdef USB_ERROR_ENDS_TRANSFER
+static bool pipe_is_bulk(int pipe)
+{
+    const int ep_num = pipe / 2;
+    return ep_num != EP_CONTROL &&
+           ((REG_ENDPTCTRL(ep_num) >>
+             (pipe % 2 ? EPCTRL_TX_EP_TYPE_SHIFT : EPCTRL_RX_EP_TYPE_SHIFT))
+            & 0x3) == USB_ENDPOINT_XFER_BULK;
+}
+
+/* the errors of pipe's transfer, in its dTDs or the overlay; a failed one's
+   dTDs are cleared, so none are left of an earlier transfer */
+static unsigned int td_errors(int pipe)
+{
+    const struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
+    unsigned int errors = 0;
+
+    if (!(first->reserved & DTD_RESERVED_IN_USE))
+        return 0;
+    for (int i = 0; i < NUM_TDS_PER_EP; i++) {
+        errors |= first[i].size_ioc_sts;
+        if (qh_array[pipe].curr_dtd_ptr == (unsigned int)&first[i])
+            errors |= qh_array[pipe].dtd.size_ioc_sts;
+    }
+    return errors & DTD_ERROR_MASK;
+}
+
+/* The controller's error interrupt, interrupts off: the disk's transfers end
+   as failed, their endpoints flushed, as in Apple's firmware: on the PP5020
+   all that are primed, on the PP5022 those that show an error. One that is
+   done is transfer_completed()'s to end */
+static void fail_transfers(void)
+{
+    static const char why[] = "a failed transfer's flush";
+
+    for (int pipe = 2; pipe < USB_NUM_ENDPOINTS*2; pipe++) {
+        const unsigned int mask = pipe2mask[pipe];
+        if (!pipe_is_bulk(pipe))
+            continue;
+        if (!td_errors(pipe)
+#if CONFIG_CPU == PP5020
+            && !((REG_ENDPTSTATUS | REG_ENDPTPRIME) & mask)
+#endif
+           )
+            continue;
+#ifdef USB_ONE_TD_PER_PRIME
+        pieces_stop(pipe);
+#endif
+        if (!BOUNDED_WAIT(!flush_endpoints(mask, why) ||
+                          !((REG_ENDPTPRIME | REG_ENDPTSTATUS) & mask),
+                          ARC_WAIT_US))
+            controller_given_up(why);
+        if (given_up)
+            return;
+        if (!((REG_ENDPTCOMPLETE & mask) && td_chain_retired(pipe)))
+            td_fail(pipe, USB_TRANSFER_ERROR);
+    }
+}
+#endif /* USB_ERROR_ENDS_TRANSFER */
 #endif /* USB_CLEAR_HALT_ENDS_TRANSFER */
 
 void usb_drv_stall(int endpoint, bool stall, bool in)
@@ -1798,6 +1864,9 @@ static void transfer_completed(void)
 #endif
 
                 int length=0;
+#ifdef USB_ERROR_ENDS_TRANSFER
+                unsigned int errors = 0;
+#endif
                 struct transfer_descriptor* td=&td_array[pipe*NUM_TDS_PER_EP];
                 while(td!=(struct transfer_descriptor*)DTD_NEXT_TERMINATE && td!=0)
                 {
@@ -1818,10 +1887,20 @@ static void transfer_completed(void)
                         if(td->size_ioc_sts & DTD_STATUS_TRANSACTION_ERR)
                             counters.xact_errors++;
                     }
+#ifdef USB_ERROR_ENDS_TRANSFER
+                    errors |= td->size_ioc_sts & DTD_ERROR_MASK;
+#endif
                     length += ((td->reserved & DTD_RESERVED_LENGTH_MASK) -
                         ((td->size_ioc_sts & DTD_PACKET_SIZE) >> DTD_LENGTH_BIT_POS));
                     td=(struct transfer_descriptor*) td->next_td_ptr;
                 }
+#ifdef USB_ERROR_ENDS_TRANSFER
+                if (errors && pipe_is_bulk(pipe)) {
+                    qh->status = USB_TRANSFER_ERROR;
+                    memset(&td_array[pipe*NUM_TDS_PER_EP], 0,
+                               NUM_TDS_PER_EP * sizeof(*td));
+                }
+#endif
                 if (ep == EP_CONTROL && dir == DIR_IN &&
                     pending_device_address >= 0 &&
                     qh->status == 0 && length == 0) {

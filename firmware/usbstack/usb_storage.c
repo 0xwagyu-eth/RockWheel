@@ -380,6 +380,12 @@ static struct {
     unsigned int last_result;
     unsigned int data_residue;
     bool force_unit_access; /* of a write: answered once on the disk */
+#ifdef USB_OVERLAP_FROM
+    bool overlapped; /* the disk at one part while the host has another */
+#endif
+#ifdef USB_HALT_SHORT_DATA
+    bool data_in; /* the CBW's direction */
+#endif
 } cur_cmd;
 
 static struct {
@@ -393,7 +399,14 @@ static struct {
 
 static void handle_scsi(struct command_block_wrapper* cbw);
 static void send_csw(int status);
+static void queue_csw(int status);
 static void reject_command(const struct command_block_wrapper *cbw);
+static void refuse_command(const struct command_block_wrapper *cbw,
+                           unsigned char sense_key, unsigned char asc);
+static void fail_write(void);
+#ifdef USB_ERROR_ENDS_TRANSFER
+static void fail_data_stage(bool in);
+#endif
 static void answer_no_blocks(const struct command_block_wrapper *cbw);
 static void account_data_transfer(int dir, int status, int length);
 static void send_command_result(void *data,int size);
@@ -408,6 +421,7 @@ static void fill_inquiry(IF_MD_NONVOID(int lun));
 static int fill_ipod_vpd(int page);
 #endif
 static void send_and_read_next(void);
+static void read_next(void);
 static bool ejected[NUM_DRIVES];
 static bool locked[NUM_DRIVES];
 /* WRITE commands with blocks taken in, since boot (usb_storage_writes()) */
@@ -476,7 +490,8 @@ static enum {
     RECEIVING_TIME,
 #endif
     WAITING_FOR_CSW_COMPLETION_OR_COMMAND,
-    WAITING_FOR_CSW_COMPLETION
+    WAITING_FOR_CSW_COMPLETION,
+    DROPPING_BLOCKS /* a failed write's, asked for before it failed */
 } state = WAITING_FOR_COMMAND;
 
 #if CONFIG_RTC
@@ -746,6 +761,16 @@ bool usb_storage_memory(void)
 }
 #endif
 
+static void receive_cbw(void)
+{
+#ifdef USB_CBW_AFTER_CSW
+    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer,
+                             sizeof(struct command_block_wrapper));
+#else
+    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+#endif
+}
+
 /* Sets up the buffers and primes the rx endpoint for the first command.
  * The buffers are allocated only once Rockbox has handed the storage over:
  * the host configures the device before every thread has acknowledged the
@@ -808,7 +833,7 @@ static void start_receiving_commands(void)
     ramdisk_buffer = tb.transfer_buffer + ALLOCATE_BUFFER_SIZE;
 #endif
 #endif
-    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+    receive_cbw();
 }
 
 static bool receiving_commands(void)
@@ -878,7 +903,7 @@ void usb_storage_disconnect(void)
     if (usb_handle > 0 && usb_exclusive_storage()) {
 #ifdef USB_WRITE_IN_IRAM
         /* a write's blocks still to come don't come over it */
-        if (state == RECEIVING_BLOCKS)
+        if (state == RECEIVING_BLOCKS || state == DROPPING_BLOCKS)
             usb_drv_reset_endpoint(EP_OUT, false);
 #endif
         memcpy(READ_BUFFERS, iram_kept(), IRAM_KEPT_SIZE);
@@ -899,11 +924,11 @@ unsigned int usb_storage_ends_untold(void)
 
 #ifdef USB_CLEAR_HALT_ENDS_TRANSFER
 /* A transfer the host ended, with CLEAR_FEATURE(HALT) on its endpoint
- * (failed, usb-drv-arc.c) or a Bulk-Only reset: true if this was all there
- * is to do for it. A CSW goes again, as the host reads it next, and so does
- * the receive of the next CBW. A data stage is answered with a failed CSW,
- * its sense saying who ended it; one with a sense already is left to its
- * state. */
+ * (failed, usb-drv-arc.c) or a Bulk-Only reset, or an error did: true if this
+ * was all there is to do for it. A CSW goes again, as the host reads it next,
+ * and so does the receive of the next CBW. A data stage is answered with a
+ * failed CSW, its sense saying who ended it; one with a sense already is left
+ * to its state. */
 static bool ended_by_host(int dir, int status)
 {
     if(status == 0) {
@@ -919,8 +944,17 @@ static bool ended_by_host(int dir, int status)
             if(dir == USB_DIR_IN && state != WAITING_FOR_COMMAND)
                 usb_drv_send_nonblocking(EP_IN, csw_buffer,
                         sizeof(struct command_status_wrapper));
+#ifdef USB_CBW_AFTER_CSW
+            if(dir == USB_DIR_OUT && state == WAITING_FOR_COMMAND)
+#else
             if(dir == USB_DIR_OUT && state != WAITING_FOR_CSW_COMPLETION)
-                usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+#endif
+            {
+                /* a Bulk-Only reset that came before this was told has the
+                   endpoint primed already */
+                usb_drv_reset_endpoint(EP_OUT, false);
+                receive_cbw();
+            }
             return true;
         case RECEIVING_BLOCKS:
 #ifdef WRITE_BEHIND
@@ -932,9 +966,15 @@ static bool ended_by_host(int dir, int status)
 #if CONFIG_RTC
         case RECEIVING_TIME:
 #endif
+#ifdef USB_ERROR_ENDS_TRANSFER
+            if(status == USB_TRANSFER_ERROR) {
+                fail_data_stage(dir == USB_DIR_IN);
+                return true;
+            }
+#endif
             memset(&cur_sense_data, 0, sizeof(cur_sense_data));
             cur_sense_data.sense_key = SENSE_ABORTED_COMMAND;
-            send_csw(UMS_STATUS_FAIL);
+            queue_csw(UMS_STATUS_FAIL);
             return true;
         default:
             return false;
@@ -977,10 +1017,14 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
 #ifdef WRITE_BEHIND
                     semaphore_release(&slots_free);
 #endif
+#ifdef USB_ERROR_ENDS_TRANSFER
+                    fail_data_stage(false);
+#else
                     cur_sense_data.sense_key = SENSE_MEDIUM_ERROR;
                     cur_sense_data.asc = ASC_WRITE_ERROR;
                     cur_sense_data.ascq = 0;
                     send_csw(UMS_STATUS_FAIL);
+#endif
                     break;
                 }
 
@@ -992,18 +1036,32 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 int result = USBSTOR_WRITE_SECTORS_FILTER();
                 if(result != 0) {
                     semaphore_release(&slots_free);
-                    send_csw(UMS_STATUS_FAIL);
                     cur_sense_data.sense_key=SENSE_MEDIUM_ERROR;
                     cur_sense_data.asc=ASC_WRITE_ERROR;
                     cur_sense_data.ascq=0;
+                    fail_write();
                     break;
                 }
                 queue_write(cur_cmd.lun, cur_cmd.sector,
                     MIN(WRITE_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count));
 
                 if(next_count!=0) {
+#ifdef USB_OVERLAP_FROM
+                    if(!cur_cmd.overlapped)
+                        wait_for_writes();
+#endif
                     /* the host sends more as soon as there is room */
-                    receive_block_data(write_slot(),
+                    unsigned char *const slot = write_slot();
+                    if(WRITE_ANSWERED_ON_DISK && write_error) {
+                        /* told now, not after the blocks still to come, as by
+                           Apple's firmware */
+                        semaphore_release(&slots_free);
+                        wait_for_writes();
+                        write_failed();
+                        fail_write();
+                        break;
+                    }
+                    receive_block_data(slot,
                                        MIN(WRITE_BUFFER_SIZE,next_count*cur_cmd.block_size));
                 }
                 else {
@@ -1020,8 +1078,13 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
             }
 #else
                 int next_select = !cur_cmd.data_select;
+#ifdef USB_OVERLAP_FROM
+                const bool overlapped = cur_cmd.overlapped;
+#else
+                const bool overlapped = true;
+#endif
 
-                if(next_count!=0) {
+                if(next_count!=0 && overlapped) {
                     /* Ask the host to send more, to the other buffer */
                     receive_block_data(cur_cmd.data[next_select],
                                        MIN(WRITE_BUFFER_SIZE,next_count*cur_cmd.block_size));
@@ -1044,16 +1107,22 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 }
 
                 if(result != 0) {
-                    send_csw(UMS_STATUS_FAIL);
                     cur_sense_data.sense_key=SENSE_MEDIUM_ERROR;
                     cur_sense_data.asc=ASC_WRITE_ERROR;
                     cur_sense_data.ascq=0;
+                    if(next_count!=0 && overlapped)
+                        state = DROPPING_BLOCKS;
+                    else
+                        fail_write();
                     break;
                 }
 #endif
                 if(next_count==0) {
                     send_csw(UMS_STATUS_GOOD);
                 }
+                else if(!overlapped)
+                    receive_block_data(cur_cmd.data[next_select],
+                                       MIN(WRITE_BUFFER_SIZE,next_count*cur_cmd.block_size));
 
                 /* Switch buffers for the next one */
                 cur_cmd.data_select=!cur_cmd.data_select;
@@ -1077,10 +1146,23 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 cur_sense_data.ascq=0;
             }
             break;
+        case DROPPING_BLOCKS:
+            if(status==0
+#ifdef USB_ERROR_ENDS_TRANSFER
+               || status==USB_TRANSFER_ERROR
+#endif
+              )
+                fail_write();
+            else /* ended by the host, which sends no more of them */
+                queue_csw(UMS_STATUS_FAIL);
+            break;
         case WAITING_FOR_CSW_COMPLETION_OR_COMMAND:
             if(dir==USB_DIR_IN) {
                 /* This was the CSW */
                 state = WAITING_FOR_COMMAND;
+#ifdef USB_CBW_AFTER_CSW
+                receive_cbw();
+#endif
             }
             else {
                 /* This was the command */
@@ -1093,6 +1175,16 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
             if(dir==USB_DIR_IN) {
                 logf("IN received in WAITING_FOR_COMMAND");
             }
+#ifdef USB_CBW_AFTER_CSW
+            if(length != sizeof(*cbw)) {
+                /* none: asked for again, as by Apple's firmware. Flushed
+                   first: blocks that ended just before a Bulk-Only reset
+                   come here with the next CBW's receive primed */
+                usb_drv_reset_endpoint(EP_OUT, false);
+                receive_cbw();
+                break;
+            }
+#endif
             handle_scsi(cbw);
             break;
         case WAITING_FOR_CSW_COMPLETION:
@@ -1146,6 +1238,10 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                         send_csw(UMS_STATUS_GOOD);
                 }
                 else {
+#ifdef USB_OVERLAP_FROM
+                    if(!cur_cmd.overlapped)
+                        read_next();
+#endif
                     send_and_read_next();
                 }
             }
@@ -1245,13 +1341,16 @@ static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* re
                 if(state == RECEIVING_BLOCKS)
                     semaphore_release(&slots_free); /* its receive's slot */
 #endif
-                usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+#ifdef USB_BULK_RESET_WAIT
+                sleep(HZ/10); /* Apple's, with nothing primed */
+#endif
+                receive_cbw();
             }
 #else
             if(state == WAITING_FOR_STORAGE) {
                 /* Discard the retained CBW on host reset and accept a new
                  * one; do not replay the cancelled command when ready. */
-                usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+                receive_cbw();
             }
 #endif
             state = WAITING_FOR_COMMAND;
@@ -1278,6 +1377,23 @@ static int flush_drive(void)
 #endif
 }
 
+/* the read's next part from the disk */
+static void read_next(void)
+{
+#ifdef USB_USE_RAMDISK
+    memcpy(cur_cmd.data[cur_cmd.data_select],
+            ramdisk_buffer + cur_cmd.sector*cur_cmd.block_size,
+            MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count)*cur_cmd.block_size);
+#else
+    int result = storage_read_sectors(IF_MD(cur_cmd.lun,)
+            cur_cmd.sector,
+            MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count),
+            cur_cmd.data[cur_cmd.data_select]);
+    if(cur_cmd.last_result == 0)
+        cur_cmd.last_result = result;
+#endif
+}
+
 static void send_and_read_next(void)
 {
     int result = USBSTOR_READ_SECTORS_FILTER();
@@ -1294,22 +1410,14 @@ static void send_and_read_next(void)
     cur_cmd.sector+=(READ_BUFFER_SIZE/cur_cmd.block_size);
     cur_cmd.count-=MIN(cur_cmd.count,READ_BUFFER_SIZE/cur_cmd.block_size);
 
-    if(cur_cmd.count!=0) {
+    if(cur_cmd.count!=0
+#ifdef USB_OVERLAP_FROM
+       && cur_cmd.overlapped
+#endif
+      ) {
         /* already read the next bit, so we can send it out immediately when the
          * current transfer completes.  */
-#ifdef USB_USE_RAMDISK
-        memcpy(cur_cmd.data[cur_cmd.data_select],
-                ramdisk_buffer + cur_cmd.sector*cur_cmd.block_size,
-                MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count)*cur_cmd.block_size);
-#else
-        result = storage_read_sectors(IF_MD(cur_cmd.lun,)
-                cur_cmd.sector,
-                MIN(READ_BUFFER_SIZE/cur_cmd.block_size, cur_cmd.count),
-                cur_cmd.data[cur_cmd.data_select]);
-        if(cur_cmd.last_result == 0)
-            cur_cmd.last_result = result;
-
-#endif
+        read_next();
     }
 }
 /****************************************************************************/
@@ -1323,10 +1431,18 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     bool lun_present=true;
     unsigned char lun = cbw->lun;
 
-    if(letoh32(cbw->signature) != CBW_SIGNATURE) {
+    if(letoh32(cbw->signature) != CBW_SIGNATURE
+#ifdef USB_CBW_AFTER_CSW
+       || cbw->command_length > sizeof(cbw->command_block)
+       || (cbw->flags & ~USB_DIR_IN) || lun >= storage_num_drives()
+#endif
+      ) {
         logf("ums: bad cbw signature (%x)", cbw->signature);
         usb_drv_stall(EP_IN, true,true);
         usb_drv_stall(EP_OUT, true,false);
+#ifdef USB_CBW_AFTER_CSW
+        receive_cbw(); /* behind the halt, for a host that only clears it */
+#endif
         return;
     }
     /* Clear the signature to prevent possible bugs elsewhere
@@ -1343,6 +1459,9 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     if(lun >= storage_num_drives()) {
         logf("ums: no lun %d", lun);
         cur_cmd.data_residue = letoh32(cbw->data_transfer_length);
+#ifdef USB_HALT_SHORT_DATA
+        cur_cmd.data_in = (cbw->flags & USB_DIR_IN) != 0;
+#endif
         cur_cmd.tag = cbw->tag;
         cur_cmd.cur_cmd = cbw->command_block[0];
         reject_command(cbw);
@@ -1373,6 +1492,12 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
     sector_t bcount = block_count/block_size_mult;
 
     cur_cmd.data_residue = letoh32(cbw->data_transfer_length);
+#ifdef USB_HALT_SHORT_DATA
+    cur_cmd.data_in = (cbw->flags & USB_DIR_IN) != 0;
+#endif
+#ifdef USB_OVERLAP_FROM
+    cur_cmd.overlapped = cur_cmd.data_residue >= USB_OVERLAP_FROM;
+#endif
     cur_cmd.tag = cbw->tag;
     cur_cmd.lun = lun;
     cur_cmd.cur_cmd = cbw->command_block[0];
@@ -1908,17 +2033,11 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
         case SCSI_WRITE_10:
             logf("scsi write10 %d",lun);
             if(!lun_present) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_NOT_READY;
-                cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_NOT_READY, ASC_MEDIUM_NOT_PRESENT);
                 break;
             }
             if(LUN_READONLY(lun)) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_DATA_PROTECT;
-                cur_sense_data.asc=ASC_WRITE_PROTECTED;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_DATA_PROTECT, ASC_WRITE_PROTECTED);
                 break;
             }
             cur_cmd.data[0] = WRITE_BUFFERS;
@@ -1936,10 +2055,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
 
             /* expect data */
             if((cur_cmd.sector + cur_cmd.count) > block_count) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
-                cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_ILLEGAL_REQUEST,
+                               ASC_LBA_OUT_OF_RANGE);
             }
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
@@ -1960,17 +2077,11 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
         case SCSI_WRITE_16:
             logf("scsi write16 %d",lun);
             if(!lun_present) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_NOT_READY;
-                cur_sense_data.asc=ASC_MEDIUM_NOT_PRESENT;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_NOT_READY, ASC_MEDIUM_NOT_PRESENT);
                 break;
             }
             if(LUN_READONLY(lun)) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_DATA_PROTECT;
-                cur_sense_data.asc=ASC_WRITE_PROTECTED;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_DATA_PROTECT, ASC_WRITE_PROTECTED);
                 break;
             }
             cur_cmd.data[0] = WRITE_BUFFERS;
@@ -1994,10 +2105,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
 
             /* expect data */
             if((cur_cmd.sector + cur_cmd.count) > block_count) {
-                send_csw(UMS_STATUS_FAIL);
-                cur_sense_data.sense_key=SENSE_ILLEGAL_REQUEST;
-                cur_sense_data.asc=ASC_LBA_OUT_OF_RANGE;
-                cur_sense_data.ascq=0;
+                refuse_command(cbw, SENSE_ILLEGAL_REQUEST,
+                               ASC_LBA_OUT_OF_RANGE);
             }
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
@@ -2119,7 +2228,7 @@ static void account_data_transfer(int dir, int status, int length)
 {
     bool data_in = state == SENDING_RESULT || state == SENDING_FAILED_RESULT ||
                    state == SENDING_BLOCKS;
-    bool data_out = state == RECEIVING_BLOCKS;
+    bool data_out = state == RECEIVING_BLOCKS || state == DROPPING_BLOCKS;
 #if CONFIG_RTC
     data_out |= state == RECEIVING_TIME;
 #endif
@@ -2130,10 +2239,11 @@ static void account_data_transfer(int dir, int status, int length)
 
 /* BOT cases Hi/Dn and Ho/Dn still have a data phase. Sending the CSW as
  * IN data makes the host wait for a second status that will never arrive. */
-static void reject_command(const struct command_block_wrapper *cbw)
+static void refuse_command(const struct command_block_wrapper *cbw,
+                           unsigned char sense_key, unsigned char asc)
 {
-    cur_sense_data.sense_key = SENSE_ILLEGAL_REQUEST;
-    cur_sense_data.asc = ASC_INVALID_COMMAND;
+    cur_sense_data.sense_key = sense_key;
+    cur_sense_data.asc = asc;
     cur_sense_data.ascq = 0;
     if(letoh32(cbw->data_transfer_length)) {
         bool in = (cbw->flags & USB_DIR_IN) != 0;
@@ -2143,6 +2253,36 @@ static void reject_command(const struct command_block_wrapper *cbw)
     }
     send_csw(UMS_STATUS_FAIL);
 }
+
+static void reject_command(const struct command_block_wrapper *cbw)
+{
+    refuse_command(cbw, SENSE_ILLEGAL_REQUEST, ASC_INVALID_COMMAND);
+}
+
+/* A write that failed ends, the blocks still to come halted off as in
+ * refuse_command(). With no receive under way only: the host doesn't send
+ * again what one has taken, so if that was the last of them, the halt would
+ * meet its next CBW. */
+static void fail_write(void)
+{
+    if(cur_cmd.data_residue)
+        usb_drv_stall(EP_OUT, true, false);
+    send_csw(UMS_STATUS_FAIL);
+}
+
+#ifdef USB_ERROR_ENDS_TRANSFER
+/* A data stage that an error ended or that came short, as Apple's firmware
+ * answers it: what is left of it halted, or the blocks of a write would come
+ * in as the next CBW, and the failed CSW behind the halt */
+static void fail_data_stage(bool in)
+{
+    memset(&cur_sense_data, 0, sizeof(cur_sense_data));
+    cur_sense_data.sense_key = SENSE_ABORTED_COMMAND;
+    if(cur_cmd.data_residue)
+        usb_drv_stall(in ? EP_IN : EP_OUT, true, in);
+    send_csw(UMS_STATUS_FAIL);
+}
+#endif
 
 /* A READ or WRITE of no blocks, which SCSI takes as no error: answered at
    once, a data phase the host meant halted as in reject_command(). Neither
@@ -2197,6 +2337,19 @@ static void receive_block_data(void *data,int size)
 
 static void send_csw(int status)
 {
+#ifdef USB_HALT_SHORT_DATA
+    /* less moved than the host asked for, if all went well too: its data
+       endpoint halted first, as by Apple's firmware (BOT 6.7.2, case 5). What
+       is left of a write's would come in as the next CBW */
+    if(cur_cmd.data_residue)
+        usb_drv_stall(cur_cmd.data_in ? EP_IN : EP_OUT, true, cur_cmd.data_in);
+#endif
+    queue_csw(status);
+}
+
+/* without the halt, for a host that ended the data itself */
+static void queue_csw(int status)
+{
     /* the plain drive's commands, counted for the accessory log */
     usb_fallback_scsi(cur_cmd.cur_cmd, status == UMS_STATUS_GOOD);
     csw_buffer->signature = htole32(CSW_SIGNATURE);
@@ -2208,10 +2361,12 @@ static void send_csw(int status)
             sizeof(struct command_status_wrapper));
     state = WAITING_FOR_CSW_COMPLETION_OR_COMMAND;
     //logf("CSW: %X",status);
+#ifndef USB_CBW_AFTER_CSW
     /* Already start waiting for the next command */
-    usb_drv_recv_nonblocking(EP_OUT, cbw_buffer, MAX_CBW_SIZE);
+    receive_cbw();
     /* The next completed transfer will be either the CSW one
      * or the new command */
+#endif
 
     if(status == UMS_STATUS_GOOD) {
         cur_sense_data.sense_key=0;
