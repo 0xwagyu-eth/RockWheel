@@ -45,14 +45,17 @@ void album_copyright_finder_song(uint64_t hash, uint32_t text);
 void album_copyright_finder_end(bool ok);
 
 /* The others', on the database's thread: each song's text as the scan
-   reads its tags (NULL or "" for none now), then merged into their file as
-   the scan ends, nothing allocated while music plays. The merge returns 1
-   if merged or none to merge; 0 if put off, the notes kept for the next
-   scan's end; -1 if notes were lost, whose songs no scan reads again until
-   they change: the caller then has every song's tags read again once. */
+   reads its tags (NULL or "" for none now), then closed as the scan ends,
+   whole or cut: false if notes were lost. Those written are kept for the next
+   scan, which reads the lost ones' songs again if this one's were not taken.
+   If they were, no later scan would until they change: the caller forgets the
+   notes and has every song's tags read again once. Merged into their file
+   after a whole scan, nothing allocated while music plays; put off, they are
+   kept for the next scan's end. */
 void album_copyright_scan_song(uint64_t hash, uint32_t mtime, const char *text);
-void album_copyright_scan_close(void);
-int album_copyright_scan_merge(void);
+bool album_copyright_scan_close(void);
+void album_copyright_scan_forget(void);
+void album_copyright_scan_merge(void);
 
 /* Copies a song's copyright, by the hash of its path, into buf; false for
    none. A Finder song's is found only with the iTunesDB of the file's

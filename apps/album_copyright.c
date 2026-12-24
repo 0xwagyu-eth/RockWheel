@@ -175,52 +175,91 @@ static bool scan_failed;
 
 static void scan_flush(void)
 {
-    if (scan_fd >= 0 && scan_used
+    /* none after a failed one, which can end in part of a note */
+    if (scan_fd >= 0 && scan_used && !scan_failed
         && write(scan_fd, scan_buf, scan_used) != (ssize_t)scan_used)
         scan_failed = true;
     scan_used = 0;
 }
 
+/* Counts the whole notes of the file open at fd, *end where the last of them
+   ends: part of one can follow them, as a full disk leaves it at a write or
+   at the close. False if one can't be read. */
+static bool scan_notes(int fd, uint32_t *notes, off_t *end)
+{
+    const off_t size = ffilesize(fd);
+    struct scan_note n;
+    *notes = 0;
+    *end = 0;
+    while (*end + (off_t)sizeof(n) <= size)
+    {
+        if (lseek(fd, *end, SEEK_SET) != *end
+            || read(fd, &n, sizeof(n)) != sizeof(n))
+            return false;
+        const off_t next = *end + sizeof(n) + n.len;
+        if (next > size)
+            break;
+        *end = next;
+        ++*notes;
+    }
+    return true;
+}
+
+/* Opens the notes kept from the scans before, to add to them; the part of one
+   at their end goes, as notes behind it would be misread. */
+static bool scan_open(void)
+{
+    scan_fd = open(SCAN_FILE, O_RDWR | O_CREAT | O_APPEND, 0666);
+    if (scan_fd < 0)
+        return false;
+    const off_t size = ffilesize(scan_fd);
+    uint32_t notes;
+    off_t end;
+    if (size <= SCAN_KEEP_MAX && scan_notes(scan_fd, &notes, &end)
+        && (end == size || ftruncate(scan_fd, end) == 0))
+        return true;
+    close(scan_fd);
+    scan_fd = -1;
+    return false;
+}
+
 static void scan_put(const void *data, size_t len)
 {
-    if (scan_used + len > sizeof(scan_buf))
-        scan_flush();
     memcpy(scan_buf + scan_used, data, len);
     scan_used += len;
 }
 
 void album_copyright_scan_song(uint64_t hash, uint32_t mtime, const char *text)
 {
-    /* With one note lost, all are: the merge takes none of them. */
+    /* With one note lost, no more are written (album_copyright_scan_close()). */
+    if (!scan_failed && scan_fd < 0)
+        scan_failed = !scan_open();
     if (scan_failed)
         return;
-    if (scan_fd < 0)
-    {
-        scan_fd = open(SCAN_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
-        if (scan_fd >= 0 && ffilesize(scan_fd) > SCAN_KEEP_MAX)
-        {
-            close(scan_fd);
-            scan_fd = -1;
-        }
-        if (scan_fd < 0)
-        {
-            scan_failed = true;
-            return;
-        }
-    }
     const size_t len = text ? MIN(strlen(text), ALBUM_COPYRIGHT_MAX - 1) : 0;
     const struct scan_note n = { hash, mtime, len, 0 };
+    /* each write is of whole notes */
+    if (scan_used + sizeof(n) + len > sizeof(scan_buf))
+        scan_flush();
     scan_put(&n, sizeof(n));
     if (len)
         scan_put(text, len);
 }
 
-void album_copyright_scan_close(void)
+bool album_copyright_scan_close(void)
 {
     scan_flush();
-    if (scan_fd >= 0)
-        close(scan_fd);
+    if (scan_fd >= 0 && close(scan_fd) < 0)
+        scan_failed = true;
     scan_fd = -1;
+    const bool ok = !scan_failed;
+    scan_failed = false;
+    return ok;
+}
+
+void album_copyright_scan_forget(void)
+{
+    remove(SCAN_FILE);
 }
 
 /* A note's place in the scan's file, sorted by its hash and its order
@@ -293,37 +332,26 @@ static uint32_t merge_text(const char *text)
     return last_at;
 }
 
-int album_copyright_scan_merge(void)
+void album_copyright_scan_merge(void)
 {
-    album_copyright_scan_close();
-    if (scan_failed)
-    {
-        /* A note is lost, whose song no scan reads again until it changes. */
-        remove(SCAN_FILE);
-        scan_failed = false;
-        return -1;
-    }
     const int sfd = open(SCAN_FILE, O_RDONLY);
     if (sfd < 0)
-        return 1;
+        return;
     /* No memory is taken while music plays: the next scan's end merges
        them. */
     if (audio_status() & AUDIO_STATUS_PLAY)
     {
         close(sfd);
-        return 0;
+        return;
     }
-    const off_t ssize = ffilesize(sfd);
     /* Counts the notes, then their places. */
-    uint32_t notes = 0;
-    off_t pos = 0;
+    uint32_t notes;
+    off_t pos;
     struct scan_note n;
-    while (pos + (off_t)sizeof(n) <= ssize)
+    if (!scan_notes(sfd, &notes, &pos))
     {
-        if (lseek(sfd, pos, SEEK_SET) != pos || read(sfd, &n, sizeof(n)) != sizeof(n))
-            break;
-        pos += sizeof(n) + n.len;
-        notes++;
+        close(sfd);
+        return;
     }
     const int ofd = open(FILES_FILE, O_RDONLY);
     struct copyright_header old;
@@ -335,7 +363,7 @@ int album_copyright_scan_merge(void)
             close(ofd);
         close(sfd);
         remove(SCAN_FILE);
-        return 1;
+        return;
     }
     const size_t bytes = notes * sizeof(struct scan_ref)
                          + (notes + olds) * sizeof(struct copyright_entry);
@@ -346,7 +374,7 @@ int album_copyright_scan_merge(void)
         if (ofd >= 0)
             close(ofd);
         close(sfd);
-        return 0;
+        return;
     }
     const int handle = core_alloc(bytes);
     bool ok = handle > 0;
@@ -460,7 +488,6 @@ int album_copyright_scan_merge(void)
        the next scan's end (SCAN_KEEP_MAX). */
     if (ok)
         remove(SCAN_FILE);
-    return ok ? 1 : 0;
 }
 
 bool album_copyright_find(uint64_t hash, bool finder, uint32_t mtime,

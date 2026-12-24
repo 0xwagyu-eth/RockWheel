@@ -748,6 +748,12 @@ static volatile bool no_space;
 /* the scan stopped for a failed write or no room: its files are removed */
 static bool scan_failed;
 
+/* The header the scan has written, while its own commit runs: NULL else. */
+static const struct tagcache_header *scan_header;
+/* The commit couldn't read a scan's file back: its songs aren't in and the
+   import isn't done. */
+static bool scan_dropped;
+
 static void scan_write_failed(void)
 {
     if (!scan_failed)
@@ -8132,9 +8138,9 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
                 goto error_exit;
             }
 
-            /* Read data: a negative length (int16_t) is refused too */
-            if ((unsigned long)entry.tag_length[index_type]
-                >= (unsigned long)build_idx_bufsz)
+            /* Read data: refused without its NUL, or negative (int16_t) */
+            if (entry.tag_length[index_type] <= 0
+                || entry.tag_length[index_type] >= (long)build_idx_bufsz)
             {
                 logf("too long entry!");
                 error = true;
@@ -8235,9 +8241,9 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
                 break ;
             }
 
-            /* Read data: a negative length (int16_t) is refused too */
-            if ((unsigned long)entry.tag_length[index_type]
-                >= (unsigned long)build_idx_bufsz)
+            /* Read data: refused without its NUL, or negative (int16_t) */
+            if (entry.tag_length[index_type] <= 0
+                || entry.tag_length[index_type] >= (long)build_idx_bufsz)
             {
                 logf("too long entry!");
                 logf("length=%d", entry.tag_length[index_type]);
@@ -9119,8 +9125,9 @@ static bool temp_file_whole(int tmpfd, const struct tagcache_header *h,
         {
             if (TAGCACHE_IS_NUMERIC(tag))
                 continue;
+            /* each has its NUL: 0 is a failing card's zeros */
             const long length = e.tag_length[tag];
-            if ((unsigned long)length >= (unsigned long)build_idx_bufsz
+            if (length <= 0 || length >= (long)build_idx_bufsz
                 || e.tag_offset[tag] < 0
                 || e.tag_offset[tag] > e.data_length - length)
                 return false;
@@ -9229,6 +9236,35 @@ static size_t commit_memory_need(const struct tagcache_header *h, long count,
 }
 #endif
 
+/* The scan's file opened again with the header the scan wrote, or -1: a
+   failing card can give it back wrong, or lose it, as it is written last. Read
+   again first: a write takes the rest of its sector from the disk. */
+static int scan_header_again(struct tagcache_header *tch)
+{
+    const ssize_t size = sizeof(*tch);
+    for (int tries = 0; tries < 2; tries++)
+    {
+        int fd;
+        if (tries > 0)
+        {
+            fd = open_db_fd(TAGCACHE_FILE_TEMP, O_WRONLY);
+            const bool written = fd >= 0
+                && write(fd, scan_header, size) == size && scan_sync(fd);
+            if (fd >= 0)
+                close(fd);
+            if (!written)
+                return -1;
+        }
+        fd = open_db_fd(TAGCACHE_FILE_TEMP, O_RDONLY);
+        if (fd < 0)
+            return -1;
+        if (read(fd, tch, size) == size && !memcmp(tch, scan_header, size))
+            return fd;
+        close(fd);
+    }
+    return -1;
+}
+
 static bool commit(void)
 {
     struct tagcache_header tch;
@@ -9269,6 +9305,13 @@ static bool commit(void)
 #endif /*!defined(PLUGIN)*/
     {
         tmpfd = open_db_fd(TAGCACHE_FILE_TEMP, O_RDONLY);
+        if (tmpfd < 0 && scan_header)
+        {
+            scan_dropped = true; /* or waits, for the next import to commit */
+            health_note("library commit: the scan's file not opened, errno %d",
+                        errno);
+            return false;
+        }
     }
     if (tmpfd < 0)
     {
@@ -9280,6 +9323,22 @@ static bool commit(void)
     /* Load the header. */
     len = sizeof(struct tagcache_header);
     rc = read(tmpfd, &tch, len);
+    if (scan_header && (rc != len || memcmp(&tch, scan_header, len)))
+    {
+        close(tmpfd);
+        tmpfd = scan_header_again(&tch);
+        health_note("library commit: the scan's file's header read back wrong"
+                    " (%d of %d bytes), of %ld entries: %s", rc, len,
+                    (long)scan_header->entry_count, tmpfd >= 0 ? "then right"
+                    : "dropped, for the next scan to make again");
+        if (tmpfd < 0)
+        {
+            scan_dropped = scan_header->entry_count > 0;
+            remove_scan_files();
+            return false;
+        }
+        rc = len;
+    }
     /* A checkpoint (scan_checkpoint()) leaves entries past those its header
        counts, which are skipped; a header claiming more than the file holds is
        thrown away. */
@@ -9291,6 +9350,10 @@ static bool commit(void)
                + (uint64_t)tch.entry_count * sizeof(struct temp_file_entry))
     {
         logf("incorrect tmpheader");
+        health_note("library commit: the scan's file not as written, %ld"
+                    " bytes: dropped, for the next scan to make again",
+                    (long)tmpsize);
+        scan_dropped = true;
         close(tmpfd);
         remove_scan_files();
         return false;
@@ -9303,6 +9366,7 @@ static bool commit(void)
         health_note("library commit: the scan's file damaged, of %ld entries:"
                     " dropped, for the next scan to make again",
                     (long)tch.entry_count);
+        scan_dropped = true;
         close(tmpfd);
         remove_scan_files();
         return false;
@@ -14253,9 +14317,13 @@ void do_tagcache_build(const char *path[])
 {
     struct tagcache_header header;
     bool ret;
+#ifndef __PCTOOL__
+    bool noted = true, taken = true; /* the scan's copyrights, its songs */
+#endif
 
     scan_cut_short = false;
     scan_failed = false;
+    scan_dropped = false;
 #ifndef __PCTOOL__
     for (int tag = 0; tag < TAG_COUNT; tag++)
         retag_fds[tag] = -2;
@@ -14484,13 +14552,15 @@ void do_tagcache_build(const char *path[])
     }
     compilations_due = false;
     /* The copyrights the scan read go into their file; a cut scan's are kept
-       for the next one's end. Lost notes, whose songs no scan would read
-       again, have every song's tags read once more (advisories_due). */
-    album_copyright_scan_close();
-    const int merged = ret ? album_copyright_scan_merge() : 0;
-    if (merged < 0)
-        remove_db_file(TAGCACHE_FILE_ADVISORIES);
-    else if (ret && !advisories_lost
+       for the next one's end. */
+    noted = album_copyright_scan_close();
+    /* With notes lost a cut import's file goes too, for the next one to read
+       its songs again: once committed, no scan would. */
+    if (!ret && !noted && db_file_exists(TAGCACHE_FILE_ADVISORIES))
+        scan_failed = true;
+    if (ret && noted)
+        album_copyright_scan_merge();
+    if (ret && noted && !advisories_lost
              && !db_file_exists(TAGCACHE_FILE_ADVISORIES))
     {
         const int fd = open_db_fd(TAGCACHE_FILE_ADVISORIES,
@@ -14597,12 +14667,27 @@ commit:
     if (import_phase == TAGCACHE_IMPORT_SCANNING
         || (import_phase == TAGCACHE_IMPORT_CHECKING && total_entry_count > 0))
         set_import_phase(TAGCACHE_IMPORT_SAVING);
+    scan_header = &header;
     if (scan_outside && total_entry_count == 0)
         ; /* none new, and no file made for them */
     else if (commit())
     {
         logf("tagcache built!");
     }
+#ifndef __PCTOOL__
+    else /* put off, or a swap for the next commit to finish */
+        taken = db_file_exists(TAGCACHE_FILE_TEMP)
+                || db_file_exists(TAGCACHE_FILE_JOURNAL);
+    /* Lost notes, whose songs no scan would read again, have every song's
+       tags read once more (advisories_due). Not those of a scan whose file
+       was dropped, as on a full disk: the next one reads them. */
+    if (!noted && taken)
+    {
+        album_copyright_scan_forget();
+        remove_db_file(TAGCACHE_FILE_ADVISORIES);
+    }
+#endif
+    scan_header = NULL;
 #ifdef __PCTOOL__
     free_tempbuf();
 #endif
@@ -15936,8 +16021,10 @@ static bool update_and_reload(void)
 #endif
     commit_first_build = false;
     /* a commit left for room has the import tried again, as a scan cut short;
-       so does one without a database, its files dropped for want of memory */
-    return scanned && !no_space && db_file_exists(TAGCACHE_FILE_MASTER);
+       so do a scan's file that couldn't be read back, and a commit without a
+       database, its files dropped for want of memory */
+    return scanned && !no_space && !scan_dropped
+           && db_file_exists(TAGCACHE_FILE_MASTER);
 }
 
 #ifdef TAGCACHE_FINGERPRINT
