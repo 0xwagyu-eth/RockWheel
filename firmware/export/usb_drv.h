@@ -226,6 +226,9 @@ struct usb_drv_counters
 #endif
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
+/* An endpoint still receiving: after usb_drv_reset_endpoint(), one that didn't
+   stop, whose buffer the controller may yet write to */
+bool usb_drv_receiving(int endpoint);
 #endif
 #ifdef USB_HAS_ISOCHRONOUS
 /* returns the last received frame number (the 11-bit number contained in the last SOF):

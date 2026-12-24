@@ -350,6 +350,17 @@
 
 /* the FIFOs sized from the controller's own parameters (usb-designware.c) */
 #define USB_DW_FIFOS_FROM_HW
+
+/* a write answered with its blocks still in memory, up to Apple's 6 MB of
+   them, and a thread writes them to the disk meanwhile; unlike Apple's, a
+   write that fails there fails the computer's next command (usb_storage.c) */
+#define USB_WRITE_BUFFER_SIZE (1024*32)
+#define USB_WRITE_BEHIND
+#define USB_WRITE_QUEUE_SIZE (1024*1024*6)
+
+/* a read off the disk before it is sent, not half by half with the sending;
+   one that goes on from the last reads up to so much, for the next ones too */
+#define USB_READ_AHEAD_SIZE (1024*512)
 #endif
 
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names,
@@ -409,9 +420,10 @@
 /* Six thread slots more than the 17. Made at boot: the main, backlight,
    storage, USB, scroll, power, database, audio, buffering, codec, playlist,
    serial iAP, PMU and Mikey threads, 14, and the dircache's while it builds.
+   At the first USB connection: the disk's writer (USB_WRITE_BEHIND).
    On demand: the album cover reader, Cover Flow's, a voice file's, the iAP
    worker once a car or dock over USB was used, a plugin left running: about
-   20 at most. A thread that can't be made costs playback, Cover Flow or the
+   21 at most. A thread that can't be made costs playback, Cover Flow or the
    cover's reader */
 #define TARGET_EXTRA_THREADS 6
 #endif

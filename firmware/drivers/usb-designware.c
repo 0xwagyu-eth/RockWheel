@@ -103,7 +103,8 @@
 #define USB_DW_RESET_WAIT_US 1000
 
 /* Storage receives into static buffers here (USB_STATIC_ALLOC in
- * usb_storage.c), as EP0 does everywhere. */
+ * usb_storage.c), as EP0 does everywhere, or frees its own only once its
+ * endpoint has stopped (usb_drv_receiving()). */
 #if CONFIG_CPU == S5L8702 || CONFIG_CPU == S5L8701 || CONFIG_CPU == AS3525v2
 #define USB_DW_STATIC_STORAGE
 #endif
@@ -183,7 +184,8 @@ static struct usb_drv_counters counters;
         _ended; })
 
 /* An OUT endpoint may still be receiving, its wait over: gone on from only if
- * its buffer is static, as its class driver frees the others next. USB audio's
+ * its buffer stays (USB_DW_STATIC_STORAGE), as its class driver frees the
+ * others next. USB audio's
  * (usb_audio.c), the only isochronous one, is freed on every target. */
 static void usb_dw_out_not_stopped(int epnum)
 {
@@ -1588,6 +1590,11 @@ void usb_drv_reset_endpoint(int endpoint, bool send)
     if (usb_dw_get_ep(ep, dir)->active)
         usb_dw_flush_endpoint(ep, dir);
     usb_dw_target_enable_irq();
+}
+
+bool usb_drv_receiving(int endpoint)
+{
+    return (DWC_DOEPCTL(EP_NUM(endpoint)) & EPENA) != 0;
 }
 
 bool usb_drv_stalled(int endpoint, bool in)

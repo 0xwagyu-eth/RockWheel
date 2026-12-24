@@ -997,6 +997,13 @@ static unsigned long audiobuf_refused_elapsed, audiobuf_refused_offset;
 static size_t filebuflen;
 static size_t filebuflen_most; /* since boot, for health.log */
 static size_t audiobuf_bytes;  /* the allocation's, as made or shrunk */
+#ifdef USB_WRITE_QUEUE_SIZE
+/* Shrunk while stopped, as by megabytes for the disk's session with a
+   computer: the next start makes it again, as large as it can be by then. */
+static bool audiobuf_shrunk;
+#else
+#define audiobuf_shrunk false
+#endif
 
 
 size_t audio_buffer_size(void)
@@ -1175,6 +1182,9 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
      * (now it's the total size, the call will subtract voice etc) */
     filebuflen = size;
     audiobuf_bytes = size;
+#ifdef USB_WRITE_QUEUE_SIZE
+    audiobuf_shrunk = !stopped; /* one that goes on leaves it so */
+#endif
     switch (hints & BUFLIB_SHRINK_POS_MASK)
     {
         case BUFLIB_SHRINK_POS_BACK:
@@ -1249,6 +1259,9 @@ static bool audio_reset_buffer(void)
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
     audiobuf_handle = core_alloc_maximum(&filebuflen, &ops);
     audiobuf_bytes = filebuflen;
+#ifdef USB_WRITE_QUEUE_SIZE
+    audiobuf_shrunk = false;
+#endif
 
     if (play_status == PLAY_STOPPED
         && (audiobuf_handle <= 0
@@ -3750,7 +3763,7 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         && (commit_holds
             || (!audiobuf_shrinking
                 && (buffer_state != AUDIOBUF_STATE_INITIALIZED
-                    || !pcmbuf_is_same_size())
+                    || !pcmbuf_is_same_size() || audiobuf_shrunk)
                 && !audio_reset_buffer())))
     {
         logf("%s(): no memory for the audio buffer", __func__);

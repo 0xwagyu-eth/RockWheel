@@ -106,21 +106,42 @@
  * Any other command, and the end of the connection, waits for the writes; a
  * write that failed fails the next command. */
 #define WRITE_BEHIND
+#ifdef USB_WRITE_QUEUE_SIZE
+#ifdef USB_WRITE_IN_IRAM
+#error "the writes' slots are in one place"
+#endif
+/* They wait in memory of their own, held while the disk is the computer's
+ * (take_write_queue()); where it can't be had, in the transfer buffer. */
+#define WRITE_SLOTS_MOST (USB_WRITE_QUEUE_SIZE/WRITE_BUFFER_SIZE)
+static unsigned int write_slots;
+#define WRITE_SLOTS write_slots
+static unsigned char *write_queue;
+/* the time writes the disk fails one after the other may take together before
+   the rest of the queue is given up: a disk that still answers fails one
+   within some 10 s, a dead one takes over 40 s for each */
+#define WRITE_FAILS_TIME (25*HZ)
+#define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
+#else
+#ifdef USB_WRITE_IN_IRAM
+#define WRITE_SLOTS 2
+#else
+#define WRITE_SLOTS 16
+#endif
+#define WRITE_SLOTS_MOST WRITE_SLOTS
+#define ALLOCATE_BUFFER_SIZE MAX(2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE), \
+                                 WRITE_SLOTS*WRITE_BUFFER_SIZE)
+#endif
 #ifdef USB_WRITE_IN_IRAM
 /* Apple's two halves by turns, each a write of its own to the disk while the
  * other is received, and the command answered once all are on the disk */
-#define WRITE_SLOTS 2
 #define WRITE_MERGE_MAX 0
 #define WRITE_ANSWERED_ON_DISK true
 #else
-#define WRITE_SLOTS 16
 /* sectors of one merged write: what an ATA command takes on a disk under
    128 GiB (LBA28), whose driver doesn't split a longer one */
 #define WRITE_MERGE_MAX 256
 #define WRITE_ANSWERED_ON_DISK false
 #endif
-#define ALLOCATE_BUFFER_SIZE MAX(2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE), \
-                                 WRITE_SLOTS*WRITE_BUFFER_SIZE)
 #else
 #define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
 #endif
@@ -142,6 +163,14 @@ _Static_assert(IRAM_KEPT_SIZE <= PLUGIN_IRAM_SIZE,
 #define IRAM_KEPT_SIZE 0
 #endif
 
+#ifdef USB_READ_AHEAD_SIZE
+#ifndef USB_WRITE_QUEUE_SIZE
+#error "the blocks read ahead lie at the end of the writes' memory"
+#endif
+/* what one ATA command reads of them */
+#define READ_AHEAD_PART (1024*128)
+#endif
+
 #ifdef USB_WRITE_IN_IRAM
 /* A WRITE's blocks come into the reads' halves and go to the disk from
  * there, as Apple's firmware has it: the controller's DMA and the disk's
@@ -150,6 +179,8 @@ _Static_assert(IRAM_KEPT_SIZE <= PLUGIN_IRAM_SIZE,
 #define WRITE_BUFFERS READ_BUFFERS
 _Static_assert(2*WRITE_BUFFER_SIZE <= IRAM_KEPT_SIZE,
                "the writes' halves aren't within what is kept");
+#elif defined(USB_WRITE_QUEUE_SIZE)
+#define WRITE_BUFFERS write_queue
 #else
 #define WRITE_BUFFERS tb.transfer_buffer
 #endif
@@ -380,6 +411,9 @@ static struct {
     unsigned int last_result;
     unsigned int data_residue;
     bool force_unit_access; /* of a write: answered once on the disk */
+#ifdef USB_READ_AHEAD_SIZE
+    bool goes_on; /* a read that begins where the last one ended */
+#endif
 #ifdef USB_OVERLAP_FROM
     bool overlapped; /* the disk at one part while the host has another */
 #endif
@@ -387,6 +421,17 @@ static struct {
     bool data_in; /* the CBW's direction */
 #endif
 } cur_cmd;
+
+#ifdef USB_READ_AHEAD_SIZE
+/* the blocks read from the disk and kept, for the reads that go on from
+   them: until any write, whose slots may be the same memory */
+static struct {
+    sector_t sector;
+    unsigned int count;
+    unsigned int lun;
+    sector_t next; /* where the last read ended */
+} ahead;
+#endif
 
 static struct {
     unsigned char sense_key;
@@ -421,6 +466,9 @@ static void fill_inquiry(IF_MD_NONVOID(int lun));
 static int fill_ipod_vpd(int page);
 #endif
 static void send_and_read_next(void);
+#ifdef USB_READ_AHEAD_SIZE
+static void send_ahead(void);
+#endif
 static void read_next(void);
 static bool ejected[NUM_DRIVES];
 static bool locked[NUM_DRIVES];
@@ -551,7 +599,7 @@ static struct write_job {
     unsigned int bytes;
     int lun;
     unsigned int cmd; /* the command its blocks came with */
-} write_jobs[WRITE_SLOTS];
+} write_jobs[WRITE_SLOTS_MOST];
 
 /* jobs[queued % WRITE_SLOTS] is the next to come in, jobs[done % ...] the
    next to go to the disk */
@@ -592,6 +640,9 @@ static void note_write_error(int rc, const struct write_job *j)
 
 static void writer_thread(void)
 {
+#ifdef USB_WRITE_QUEUE_SIZE
+    long failing = 0; /* how long, in ticks */
+#endif
     while (1)
     {
         semaphore_wait(&jobs_ready, TIMEOUT_BLOCK);
@@ -611,8 +662,21 @@ static void writer_thread(void)
             bytes += n->bytes;
             jobs++;
         }
+#ifdef USB_WRITE_QUEUE_SIZE
+        int rc = -1;
+        if (failing < WRITE_FAILS_TIME)
+        {
+            const long began = current_tick;
+            rc = storage_write_sectors(IF_MD(j->lun,) j->sector, count,
+                                       j->data);
+            failing = rc != 0 ? failing + (current_tick - began) : 0;
+        }
+        if (jobs_queued - jobs_done == jobs)
+            failing = 0; /* the last: what comes after it is tried again */
+#else
         int rc = storage_write_sectors(IF_MD(j->lun,) j->sector, count,
                                        j->data);
+#endif
         if (rc != 0)
             note_write_error(rc, j);
         jobs_done += jobs;
@@ -631,6 +695,9 @@ static unsigned char *next_slot(void)
 static unsigned char *write_slot(void)
 {
     semaphore_wait(&slots_free, TIMEOUT_BLOCK);
+#ifdef USB_READ_AHEAD_SIZE
+    ahead.count = 0;
+#endif
     return next_slot();
 }
 
@@ -691,8 +758,8 @@ static void usb_storage_init(void)
 #ifdef WRITE_BEHIND
     if (!writer_running)
     {
-        semaphore_init(&slots_free, WRITE_SLOTS, WRITE_SLOTS);
-        semaphore_init(&jobs_ready, WRITE_SLOTS, 0);
+        semaphore_init(&slots_free, WRITE_SLOTS_MOST, WRITE_SLOTS);
+        semaphore_init(&jobs_ready, WRITE_SLOTS_MOST, 0);
         semaphore_init(&writes_done, 1, 0);
         writer_running = create_thread(writer_thread, writer_stack,
                                        sizeof(writer_stack), 0, "usb storage"
@@ -836,6 +903,46 @@ static void start_receiving_commands(void)
     receive_cbw();
 }
 
+#ifdef USB_WRITE_QUEUE_SIZE
+static int write_queue_handle;
+
+/* The writes' memory, no write under way. Had only once Rockbox has handed the
+ * disk over, with the music stopped, as Apple's firmware takes its own then; a
+ * plugin may be holding all of it, and the transfer buffer's halves do. */
+static void take_write_queue(void)
+{
+    if (write_queue_handle <= 0 && usb_exclusive_storage())
+        write_queue_handle = core_alloc_ex(USB_WRITE_QUEUE_SIZE
+                                           + CACHEALIGN_SIZE - 1,
+                                           &buflib_ops_locked);
+    if (write_queue_handle > 0) {
+        write_queue = (void *)CACHEALIGN_UP(
+                          (uintptr_t)core_get_data(write_queue_handle));
+        write_slots = WRITE_SLOTS_MOST;
+    }
+    else {
+        write_queue = tb.transfer_buffer;
+        write_slots = ALLOCATE_BUFFER_SIZE/WRITE_BUFFER_SIZE;
+    }
+    jobs_queued = jobs_done = 0;
+    semaphore_init(&slots_free, write_slots, write_slots);
+#ifdef USB_READ_AHEAD_SIZE
+    memset(&ahead, 0, sizeof(ahead));
+#endif
+}
+
+static void free_write_queue(void)
+{
+    if (write_queue_handle <= 0)
+        return;
+    /* the next blocks may be coming into it. A receive that can't be stopped
+       keeps it for the next connection, whose start resets the controller */
+    usb_drv_reset_endpoint(EP_OUT, false);
+    if (!usb_drv_receiving(EP_OUT))
+        write_queue_handle = core_free(write_queue_handle);
+}
+#endif /* USB_WRITE_QUEUE_SIZE */
+
 static bool receiving_commands(void)
 {
 #ifdef USB_STATIC_ALLOC
@@ -864,14 +971,19 @@ static int usb_storage_init_connection(void)
 #ifdef WRITE_BEHIND
     /* slots taken for blocks a connection that ended didn't send */
     wait_for_writes();
+#ifndef USB_WRITE_QUEUE_SIZE
     jobs_queued = jobs_done = 0;
     semaphore_init(&slots_free, WRITE_SLOTS, WRITE_SLOTS);
+#endif
     write_error = 0;
 #endif
 #ifndef USB_STATIC_ALLOC
     if(usb_exclusive_storage())
 #endif
         start_receiving_commands();
+#ifdef USB_WRITE_QUEUE_SIZE
+    take_write_queue();
+#endif
 
     int i;
     for(i=0;i<storage_num_drives();i++) {
@@ -893,6 +1005,9 @@ void usb_storage_disconnect(void)
         ends_untold++;
         write_error = 0;
     }
+#endif
+#ifdef USB_WRITE_QUEUE_SIZE
+    free_write_queue();
 #endif
 #ifndef USB_STATIC_ALLOC
 #ifdef USB_READ_IN_IRAM
@@ -1237,6 +1352,11 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                     else
                         send_csw(UMS_STATUS_GOOD);
                 }
+#ifdef USB_READ_AHEAD_SIZE
+                else if(write_queue_handle > 0) {
+                    send_ahead();
+                }
+#endif
                 else {
 #ifdef USB_OVERLAP_FROM
                     if(!cur_cmd.overlapped)
@@ -1393,6 +1513,84 @@ static void read_next(void)
         cur_cmd.last_result = result;
 #endif
 }
+
+#ifdef USB_READ_AHEAD_SIZE
+static unsigned char *ahead_block(unsigned int n)
+{
+    return write_queue + USB_WRITE_QUEUE_SIZE - USB_READ_AHEAD_SIZE
+           + n * cur_cmd.block_size;
+}
+
+/* The next blocks of a read off the disk, as many as it asks for; one that
+   goes on from the last, as many as there is room for. The driver's error if
+   not even the first part came. */
+static int read_ahead(void)
+{
+    struct storage_info info;
+    storage_get_info(cur_cmd.lun, &info);
+    unsigned int want = USB_READ_AHEAD_SIZE / cur_cmd.block_size;
+    if(!cur_cmd.goes_on)
+        want = MIN(want, cur_cmd.count);
+    want = MIN(want, info.num_sectors - cur_cmd.sector);
+
+    ahead.sector = cur_cmd.sector;
+    ahead.lun = cur_cmd.lun;
+    ahead.count = 0;
+    while(ahead.count < want) {
+        /* the blocks asked for by themselves, not to fail with those after */
+        const unsigned int left = (ahead.count < cur_cmd.count
+                                   ? MIN(cur_cmd.count, want) : want)
+                                  - ahead.count;
+        const unsigned int part = MIN(left,
+                                      READ_AHEAD_PART / cur_cmd.block_size);
+        int result = USBSTOR_READ_SECTORS_FILTER();
+        if(result == 0)
+            result = storage_read_sectors(IF_MD(cur_cmd.lun,)
+                        ahead.sector + ahead.count, part,
+                        ahead_block(ahead.count));
+        if(result != 0) {
+            cur_cmd.goes_on = false;
+            ahead.next = 0; /* only what is asked for next time */
+            return ahead.count ? 0 : result;
+        }
+        ahead.count += part;
+    }
+    return 0;
+}
+
+/* A read as Apple's firmware for the iPod classic (2.0.5) does it: its blocks
+   off the disk first, then sent, all there are of them in one transfer. One
+   the disk fails ends there, the rest of its data phase halted off. */
+static void send_ahead(void)
+{
+    if((ahead.lun != cur_cmd.lun || cur_cmd.sector < ahead.sector
+        || cur_cmd.sector >= ahead.sector + ahead.count) && read_ahead()) {
+        cur_sense_data.sense_key = SENSE_MEDIUM_ERROR;
+        cur_sense_data.asc = ASC_READ_ERROR;
+        cur_sense_data.ascq = 0;
+        if(cur_cmd.data_residue)
+            usb_drv_stall(EP_IN, true, true);
+        send_csw(UMS_STATUS_FAIL);
+        return;
+    }
+
+    const unsigned int skip = cur_cmd.sector - ahead.sector;
+    const unsigned int count = MIN(cur_cmd.count, ahead.count - skip);
+    send_block_data(ahead_block(skip), count * cur_cmd.block_size);
+    cur_cmd.sector += count;
+    cur_cmd.count -= count;
+}
+
+/* the first of a READ command */
+static void start_ahead(void)
+{
+    cur_cmd.last_result = 0;
+    cur_cmd.goes_on = ahead.next == cur_cmd.sector && ahead.next
+                      && ahead.lun == cur_cmd.lun;
+    ahead.next = cur_cmd.sector + cur_cmd.count;
+    send_ahead();
+}
+#endif /* USB_READ_AHEAD_SIZE */
 
 static void send_and_read_next(void)
 {
@@ -1961,6 +2159,11 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
             }
+#ifdef USB_READ_AHEAD_SIZE
+            else if(write_queue_handle > 0) {
+                start_ahead();
+            }
+#endif
             else {
 #ifdef USB_USE_RAMDISK
                 memcpy(cur_cmd.data[cur_cmd.data_select],
@@ -2015,6 +2218,11 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
             else if(cur_cmd.count == 0) {
                 answer_no_blocks(cbw);
             }
+#ifdef USB_READ_AHEAD_SIZE
+            else if(write_queue_handle > 0) {
+                start_ahead();
+            }
+#endif
             else {
 #ifdef USB_USE_RAMDISK
                 memcpy(cur_cmd.data[cur_cmd.data_select],
@@ -2218,6 +2426,13 @@ static void usb_storage_notify_event(intptr_t data)
             start_receiving_commands();
         return;
     }
+#ifdef USB_WRITE_QUEUE_SIZE
+    if((state == WAITING_FOR_STORAGE || state == WAITING_FOR_COMMAND)
+       && usb_exclusive_storage()) {
+        wait_for_writes();
+        take_write_queue();
+    }
+#endif
     if(state == WAITING_FOR_STORAGE && usb_exclusive_storage())
         handle_scsi((struct command_block_wrapper*)cbw_buffer);
 }
