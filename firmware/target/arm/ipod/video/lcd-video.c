@@ -962,11 +962,9 @@ void lcd_awake(void)
             lcd_state.update_timeout = current_tick + BCM_LCDINIT_TIMEOUT;
 
             /* Wait for end of first LCD update, so LCD isn't white
-               when the backlight turns on: BCM_WAKE_TIMEOUT at most, the
-               wake then let go of as the tick would, and not at all for a
-               BCM given up in lcd_update(), before there was a wait to end.
-               First a signal left by an earlier wake, one given by both cores
-               at once or just after its wait, is taken back.
+               when the backlight turns on: BCM_WAKE_TIMEOUT at most, and not
+               at all if lcd_update() gave the BCM up. First take back a signal
+               left by an earlier wake.
              */
             semaphore_wait(&(lcd_state.initwakeup), TIMEOUT_NOBLOCK);
             lcd_state.waking = true;
@@ -987,7 +985,7 @@ void lcd_awake(void)
         cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
 #endif
 #ifdef HAVE_LCD_SLEEP_LOW_CLOCK
-        /* off still, and lcd_sleep() returns early for a BCM off */
+        /* here, as lcd_sleep() returns early while the BCM is off */
         if (!booted)
         {
             lcd_clock_low = true;
@@ -1013,7 +1011,7 @@ void lcd_awake_crash(void)
     if (lcd_state.display_on || flash_vmcs_length == 0)
         return;
 
-    lcd_state.waking = false; /* before a give-up, which would signal it */
+    lcd_state.waking = false; /* so that a give-up signals no semaphore */
     GPO32_VAL &= ~0x4000;
     udelay(50000);
     bcm_init(true); /* tried all the same */

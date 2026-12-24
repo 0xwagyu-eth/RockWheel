@@ -714,7 +714,7 @@ bool option_screen(const struct settings_list *setting,
 
         if (handled)
         {
-            /* setting changed; not by a redraw, as the value may be none of
+            /* setting changed; not on a redraw, as the value may be none of
                the rows' */
             if (action != ACTION_REDRAW)
             {
@@ -732,19 +732,17 @@ bool option_screen(const struct settings_list *setting,
         {
             if (action == ACTION_STD_MENU)
                 menu_request_root();
-            /* As on a stock iPod: a value seen at once while turning, as the
-               brightness is, stays, as a slider's does; a choice that wasn't made
-               with Select changes nothing. Neither says anything. A computer
-               connected is a Menu too. One changed by an accessory during
-               that session stays. */
+            /* As on a stock iPod, leaving with Menu, or as a computer is
+               connected, keeps a value seen at once while turning (live), but
+               undoes a choice not made with Select. A value changed by an
+               accessory while the computer was connected stays. */
             if (*variable != oldvalue && !live
                 && *variable == selection_to_val(setting, selected))
             {
                 *variable = oldvalue;
                 if (var_type == F_T_BOOL && !use_temp_var)
                     *(bool*)setting->setting = (oldvalue==1);
-                /* the save of an earlier change, or of the connection, may
-                   have written the value turned to */
+                /* a save meanwhile may have written the value turned to */
                 if (!use_temp_var)
                     settings_save();
             }

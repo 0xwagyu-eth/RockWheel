@@ -25,25 +25,24 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-/* A failed open or read doesn't say that a file isn't there, or ends there: a
-   disk that doesn't answer fails them too. Asked before anything of the user's
-   is removed, replaced or begun anew for want of a file. */
+/* A failed open or read doesn't mean that a file isn't there or ends there, as
+   the disk may not answer. Ask these before a file of the user's is removed,
+   replaced or begun anew for want of one. */
 
-/* After a failure, errno set to 0 before the first of the calls: the disk
-   couldn't be read, no more files could be opened, or USB took the disk with
-   the file open (ENXIO), rather than there being no such file, a short or a
-   damaged one. */
+/* After a failed call, with errno set to 0 before the first: true if the disk
+   couldn't be read, no more files could be opened or USB took the disk
+   (ENXIO), false if the file is missing, short or damaged. */
 static inline bool file_unread(void)
 {
     return errno == EIO || errno == EMFILE || errno == ENXIO;
 }
 
-/* No file or folder has the name: false if the disk couldn't be read. A
-   volume not mounted has none. */
+/* True if no file or folder has the name, or its volume isn't mounted; false
+   if there is one or the disk couldn't be read. */
 bool file_gone(const char *path);
 
-/* Whether the file can be read to its end, through buf. One that isn't there
-   can: it has nothing to lose. */
+/* Whether the file can be read to its end, through buf. True for a missing
+   one too: it has nothing to lose. */
 bool file_reads(const char *path, char *buf, size_t size);
 
 /* Our own files, whole or not at all. Each is written beside its name, to
@@ -114,10 +113,10 @@ bool fw_close(struct fw *w, bool ok);
 bool fw_end(struct fw *w);
 bool fw_place(const char *path, enum fw_policy policy, bool ok);
 
-/* An FW_KEEP file as a cut left it: put right at boot, before it is read
-   or written. A "<path>.tmp" is removed, never known whole; a "<path>.new"
-   takes the name; without one, a "<path>.old" does if the name has none.
-   False if the disk failed: the newest may still be beside the name. */
+/* Repairs what a cut left of an FW_KEEP file, at boot, before it is read or
+   written: a "<path>.tmp", maybe not whole, is removed; a "<path>.new" takes
+   the name, or else a "<path>.old" if the name has no file. False if the disk
+   failed: the newest may still be beside the name. */
 bool fw_recover(const char *path);
 /* Whether name is what a cut can leave of an FW_KEEP file in a folder, its
    name with ".tmp", ".new" or ".old" after it; file gets the name without. */

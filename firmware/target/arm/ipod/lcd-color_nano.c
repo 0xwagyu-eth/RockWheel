@@ -61,8 +61,8 @@
 #define LCD_TYPE13_ENTRY_MODE           0x03
 #define LCD_TYPE13_ENTRY_ROWS           0x0018
 #define LCD_TYPE13_ENTRY_COLUMNS        0x0230
-/* LCD2_TIMING while an update's columns go out, as Apple's firmware 1.2.1
-   sets it in each update (its osos at 0x1a0688): lcd_type 0 and 2; 1 and 3 */
+/* LCD2_TIMING while an update's columns are sent, as Apple's 1.2.1 sets it
+   (osos 0x1a0688), for lcd_type 0 and 2 and for 1 and 3 */
 #define LCD_TYPE0_TIMING                0x00060300
 #define LCD_TYPE13_TIMING               0x00030110
 #endif
@@ -95,9 +95,8 @@ static struct corelock lcd_cl SHAREDBSS_ATTR;
 static struct mutex lcd_switch_mtx;
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The whole screens' writes since boot, at CPUFREQ_MAX and CPUFREQ_NORMAL,
-   from the first column to the last pixel out, for health.log; under
-   lcd_cl */
+/* the time to send a whole screen, since boot, at CPUFREQ_MAX and
+   CPUFREQ_NORMAL, for health.log; under lcd_cl */
 static struct
 {
     uint64_t us;
@@ -159,10 +158,9 @@ static inline void lcd_unlock(void)
 #endif /* HAVE_LCD_SLEEP */
 
 #if CONFIG_LCD == LCD_IPODCOLOR
-/* The LCD bus as lcd_init_device() found it, from the flash's loader. The
-   timing is put back after each update's columns, for the video's rows, the
-   panel's power sequences and a firmware started from this one. Read on
-   either core: uncached */
+/* The LCD bus as the flash's loader set it. The timing is put back after each
+   update's columns, for the video's rows, the panel's power sequences and a
+   firmware started from this one. Uncached, as either core reads it. */
 static struct
 {
     unsigned long timing; /* LCD2_TIMING */
@@ -179,7 +177,7 @@ static inline void lcd_wait_write(void)
 #if CONFIG_LCD == LCD_IPODCOLOR
 static void lcd_set_timing(unsigned long timing)
 {
-    lcd_wait_write(); /* the bytes before it go out by the old one */
+    lcd_wait_write(); /* the bytes before it need the old timing */
     LCD2_TIMING = timing;
 }
 #endif
@@ -461,9 +459,9 @@ void lcd_get_panel_info(struct lcd_panel_info *info)
     lcd_unlock();
 }
 
-/* GPIO A0 is taken for the panel's frame signal: a type 0's rose at 60.0 Hz,
-   the rate its updates met no refresh at; the other types' isn't known. The
-   shortest time between two rises, as an interrupt delays or hides one. */
+/* The shortest time between two rises of GPIO A0, as an interrupt can delay or
+   hide one. A0 is taken for the panel's frame signal: it is one on a type 0,
+   not known on the other types. */
 unsigned long lcd_measure_refresh(void)
 {
     const unsigned long start = USEC_TIMER;
@@ -766,10 +764,9 @@ static NO_INLINE void lcd_write_column_tint(const fb_data *src, int pairs,
 }
 #endif
 
-/* The panel's region for a rectangle sent column by column, in the order the
-   panel refreshes them (LCD_TYPE0_ENTRY_COLUMNS, LCD_TYPE13_ENTRY_COLUMNS),
-   and the bus's timing for them: what Apple's firmware 1.2.1 sends before
-   each update's pixels, in its order (its osos at 0x1a0d20) */
+/* Sets the panel's region for a rectangle sent column by column and the bus's
+   timing for it: what Apple's 1.2.1 sends before an update's pixels, in the
+   same order (osos 0x1a0d20) */
 static void lcd_columns_region(int x, int y, int width, int height)
 {
     /* the panel's address of our rightmost column, the first */
@@ -814,12 +811,10 @@ static void lcd_count_whole(unsigned long us)
 }
 #endif
 
-/* Every lcd_type: the rectangle column by column, in the order the panel
-   refreshes them, as fast as the bus takes them, as Apple's firmware does.
-   Nothing ties the write to the refresh, whose rate is each panel's own. A
-   write shorter than a refresh may overtake it: the change still takes one
-   refresh, from another column on. A longer one may be overtaken, and the
-   columns left then wait for the next refresh: a cut that can be seen. */
+/* Sends the rectangle column by column, in the order the panel refreshes them,
+   as Apple's firmware does, for every lcd_type. The write isn't tied to the
+   refresh: one shorter than a refresh shows no cut, but a longer one may be
+   overtaken by it, and the columns left then show a refresh later. */
 static void lcd_update_rect_columns(int x, int y, int width, int height)
 {
     if (lcd_type & 1) {
@@ -838,12 +833,10 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
     }
 
 #if defined(HAVE_ADJUSTABLE_CPU_FREQ) && !defined(BOOTLOADER)
-    /* The bus runs at the CPU's clock, a pixel in about 24 of its cycles on a
-       type 0: a whole screen in 12 ms at 80 MHz, the clock Apple's firmware
-       keeps, but in 31 at 30, longer than a refresh. So boosted where a column
-       would take longer at this clock than a whole screen's at 80 MHz. Not
-       with the light off, nor with interrupts off (a panic's screen), nor on
-       the COP */
+    /* The bus runs at the CPU's clock, and at 30 MHz a whole screen takes
+       longer than a refresh. So boosted if a column would take longer at this
+       clock than a full one at 80 MHz, the clock Apple's firmware keeps. Not
+       with the light or interrupts off (a panic's screen), nor on the COP. */
     const bool boost = cpu_frequency != CPUFREQ_MAX &&
                        height * (CPUFREQ_MAX / 1000000) >
                        LCD_HEIGHT * (cpu_frequency / 1000000) &&
@@ -898,10 +891,8 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
         lcd_count_whole(USEC_TIMER - start);
 #endif
 
-    /* the bus's own timing, then back in the row order, also for a firmware
-       started from this one without a reset (ROLO after a USB copy, the
-       bootloader's jump): no earlier firmware sets either on these panels,
-       and their rows need both */
+    /* the loader's timing and the row order again, also for a firmware started
+       from this one without a reset: older ones set neither but need both */
     lcd_set_timing(lcd_bus.timing);
     if (lcd_type & 1)
         lcd_cmd_data(LCD_TYPE13_ENTRY_MODE, LCD_TYPE13_ENTRY_ROWS);

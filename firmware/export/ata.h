@@ -176,11 +176,10 @@ struct ata_counters
     unsigned int retried[4];  /* errors -4 to -7 in a transfer, each followed
                                  by a soft reset; -7 is DMA's wait for INTRQ
                                  timing out */
-    /* wakes, by a reset or from power off, that failed and had the power cut
-       and put back for a second try (ata.c); of the last of them, whether it
-       was from off, and the step each try failed at, 0 for a second that woke
-       the drive: -1 not ready, -5 and -2 IDENTIFY, -61 to -85 the features,
-       -3 the multiple mode, -4 the freeze lock */
+    /* Wakes that failed and were tried again after a power cut (ata.c). Of the
+       last one: whether it was from off, and the step each try failed at, 0 for
+       a second that worked: -1 not ready, -2 and -5 IDENTIFY, -61 to -85 the
+       features, -3 the multiple mode, -4 the freeze lock */
     unsigned int wakes_again;
     bool wake_from_off;
     signed char wake_steps[2];
@@ -267,8 +266,8 @@ static inline void ata_wait_done(void)
 void ata_wait_done(void);
 #endif
 
-/* a spin-up or a wake goes on, or began or ended, or the drive was reset, at
-   tick or since: the hang catcher's grace for a UI that waits on it
+/* True if a spin-up or a wake goes on, or began or ended, or the drive was
+   reset, at tick or since: the hang catcher then gives a waiting UI longer
    (HAVE_HANG_CATCHER, hang.c) */
 bool ata_troubled_since(long tick);
 

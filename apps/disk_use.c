@@ -43,21 +43,20 @@
 #include "free_space.h"
 #include "disk_use.h"
 
-/* USE_FILE keeps the count. USB removes it as it connects, so a session the
-   iPod didn't see end, as one in Apple's disk mode by way of RockWheel,
-   leaves none and the next boot counts again; the library's thread says in it
-   that it is outdated before it changes the database, as a power-off can come
-   before the count (disk_use_outdated()). A change made without RockWheel, as
-   a sync in disk mode entered with the buttons, shows at boot by the stamps
-   kept with the count, by the library's check (root_menu.c) and by the songs'
-   bytes its walk met (disk_use_songs()): others than those kept, and the count
-   is made again, and with it the free space's, which the computer may have
-   left off (changed_outside()). The iPod itself removes only episodes
-   (tagcache_delete_track()), whose sizes are taken off. After that walk the
-   photos alone are left to count. */
+/* USE_FILE keeps the count. When it doesn't hold any more:
+   - USB removes it at the connection, so that the boot after a session whose
+     end the iPod didn't see, as in Apple's disk mode, counts again;
+   - the library's thread marks it outdated before it changes the database, as
+     a power-off may come before the new count (disk_use_outdated());
+   - a change made without RockWheel, as in a disk mode entered with the
+     buttons, shows at boot by the stamps kept with the count or by the songs'
+     bytes the library check's walk met (disk_use_songs()). The free space is
+     then counted again too (changed_outside()).
+   An episode the iPod removes (tagcache_delete_track()) is just taken off.
+   After the check's walk only the photos are left to count. */
 #define USE_FILE    ROCKBOX_DIR "/disk_use.dat"
 #define USE_MAGIC   0x32535544  /* "DUS2": the count holds */
-/* "DUSO": it doesn't, but its stamps and songs' bytes still tell a change made
+/* "DUSO": outdated; its stamps and songs' bytes still tell a change made
    without RockWheel. An older firmware takes it for no count. */
 #define USE_OUTDATED 0x4f535544
 #define PHOTOS_DIR  "Photos"    /* at the volume's root */
@@ -84,8 +83,8 @@ static bool owed;
 static bool dirty;      /* a removal taken off, not written yet */
 static uint64_t audio, photos;
 
-/* the songs' bytes by the library check's walk, for the count after it alone:
-   dropped with that count, by USB and by a removal */
+/* the songs' bytes by the library check's walk, used by the next count alone;
+   USB and a removal drop them */
 static struct {
     bool known;
     uint64_t bytes;
@@ -94,9 +93,9 @@ static struct {
 /* where in the disk a folder is: its files' kind goes by it */
 enum place { ANYWHERE, IN_PHOTOS, IN_IPOD_CONTROL, IN_FINDER };
 
-/* A folder's audio, below it too, by whether the folder above it is counted:
-   its own listing says so only at its end, by a database.unignore or
-   database.ignore in it. */
+/* The audio of a folder and those below it, summed for both cases, the folder
+   above it being counted or not: whether it has a database.unignore or
+   database.ignore itself is known only at its listing's end. */
 struct audio_sum { uint64_t counted, ignored; };
 
 /* the walk's */
@@ -141,8 +140,9 @@ static void stamp_now(uint32_t stamp[4])
     photo_db_stamp(&stamp[2], &stamp[3]);
 }
 
-/* A change made without RockWheel: the free space's count is owed at each boot
-   from here on, as the file here will soon keep the disk as changed */
+/* After a change made without RockWheel: the free space's count is owed until
+   it is made (free_space_disk_changed()), as USE_FILE will soon have the
+   changed disk's stamps */
 static void changed_outside(const char *what)
 {
     tells = false;
@@ -278,7 +278,7 @@ static bool windows_bin(const char *name)
     return !strcasecmp(name, "$RECYCLE.BIN") || !strcmp(name, "RECYCLED");
 }
 
-/* What a name is by its extension: MP4 is audio but in Finder's folder. */
+/* what a name is by its extension; MP4 is audio, but not in Finder's folder */
 enum kind { NOT_AUDIO, AUDIO, MP4 };
 
 static enum kind kind_of(const char *name, const char *ext)
@@ -294,14 +294,12 @@ static enum kind kind_of(const char *name, const char *ext)
     return strcasecmp(ext, "mp4") ? AUDIO : MP4;
 }
 
-/* Whether the name is an audio file's, in Finder's folder or not: one Rockbox
-   plays, but for those as often a video or a disk image. An .mp4 in Finder's
-   folder is taken for a video, as Finder copies its AAC music as .m4a, .m4b
-   or .m4p; elsewhere it is music put there for Rockbox to play. iTunesDB's
-   media type would tell for certain, but an import doesn't keep the videos'
-   paths, so an .mp4 of sound alone in Finder's folder counts as Other. The
-   last few extensions' kinds are kept: probe_file_format() compares a name
-   with every one Rockbox plays. */
+/* Whether the name is an audio file's: one Rockbox plays, except types that are
+   as often a video or a disk image. An .mp4 is a video in Finder's folder, as
+   Finder copies AAC music as .m4a, .m4b or .m4p, and music elsewhere; so one
+   of sound alone in Finder's folder counts as Other. The kinds of the last few
+   extensions are kept, as probe_file_format() compares a name with every one
+   Rockbox plays. */
 static bool audio_name(const char *name, bool finder)
 {
     static struct { char ext[8]; enum kind kind; } last[4];
@@ -341,8 +339,8 @@ static enum place place_of(enum place outer, int depth, const char *name)
 }
 
 /* Walks the folder at path, depth folders down from the root, and returns its
-   audio. Names with a dot first other than the Mac's own (passed_over()) are
-   music as any; in iPod_Control only Finder's Music has audio. */
+   audio. Of names that begin with a dot only the Mac's own are left out
+   (passed_over()); in iPod_Control only Finder's Music has audio. */
 static struct audio_sum walk(int depth, enum place place)
 {
     struct audio_sum sum = { 0, 0 };
@@ -405,10 +403,9 @@ static struct audio_sum walk(int depth, enum place place)
     }
     closedir(dir);
     sum.counted += own;
-    /* database.ignore leaves this folder's files out, and those of the
-       folders in it, which a database.unignore takes in again. Heeded where
-       the database's scan looks for them: in /iPod_Control and
-       /iPod_Control/Music too, not in the folders of Finder's below them */
+    /* database.ignore leaves out the files of this folder and those below it, a
+       database.unignore takes them in again; heeded where the database's scan
+       heeds them, so not in Finder's folders below /iPod_Control/Music */
     if (ignore != unignore && (place == ANYWHERE || place == IN_IPOD_CONTROL
                                || (place == IN_FINDER && depth == 2)))
     {
@@ -495,8 +492,8 @@ bool disk_use_count(void (*progress)(unsigned long files), bool (*go_on)(void))
     return true;
 }
 
-/* The folder disk_use_counts() was last asked about: the check asks for the
-   files of a folder one after another. */
+/* the folder disk_use_counts() was last asked about, as the check asks for a
+   folder's files one after another */
 static struct {
     char path[MAX_PATH];
     size_t len;

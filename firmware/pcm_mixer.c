@@ -493,11 +493,10 @@ void mixer_set_sink_rate_cb(mixer_sink_rate_cb cb)
     sink_rate_cb = cb;
 }
 
-/* Switch playback sink. Every switch comes here, and is announced once
-   made (SYS_EVENT_PCM_SINK_CHANGED): what's played goes on from the
-   buffer, to the new sink. At another rate the PCM stops for it, as at
-   mixer_set_frequency(), and starts again unless it is all to be remade
-   (mixer_sink_rate_cb) */
+/* Switch playback sink. Every switch comes here and is announced once made
+   (SYS_EVENT_PCM_SINK_CHANGED). What plays goes on from the buffer. At another
+   rate the PCM stops for the switch, as in mixer_set_frequency(), and starts
+   again unless the audio is to be made again (mixer_sink_rate_cb) */
 bool mixer_switch_sink(enum pcm_sink_ids sink)
 {
     if(pcm_current_sink() == sink)

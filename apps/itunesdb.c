@@ -6192,9 +6192,9 @@ struct cover_entry {
 /* None, its picture new with every slot taken: made again by a making that
    begins with one free, rather than decoded again at every one. */
 #define SONG_NO_PLACE    0x20
-/* Its picture is its album's, another song's of its folder
-   (itunesdb_song_share()): its own, which its file has, isn't known. An older
-   firmware passes over it, the picture's slot and sums being as any song's. */
+/* Its picture is another song's of its album and folder
+   (itunesdb_song_share()), and its file's own isn't known. An older firmware
+   ignores the flag: the picture's slot and sums are as any song's. */
 #define SONG_SHARED      0x10
 
 struct songs_header {
@@ -6220,9 +6220,9 @@ struct songs_header {
        the songs and albums past its room out until the library changed. */
     uint32_t revision;
 };
-/* 1: of a making that takes every song and album; 2: and one picture for the
-   songs of an album in a folder. An older one's is made again once, at the
-   next Updating Library, its songs known as they are. */
+/* 1: every song and album is made; 2: the songs of an album in a folder share
+   a picture. With an older one a making runs once at the next Updating
+   Library, its songs still known. */
 #define SONGS_REVISION   2
 
 struct song_record {
@@ -6232,8 +6232,8 @@ struct song_record {
                            known, read again by the next making */
     uint32_t pic_pos;   /* where the picture is in the file, 0 for the
                            folder's image */
-    uint32_t pic_size;  /* its bytes; with SONG_SHARED, of the picture it has,
-                           as crc and adler */
+    uint32_t pic_size;  /* its bytes; with SONG_SHARED this, crc and adler are
+                           of the picture it has */
     uint32_t source;    /* the stamp of the folder's image, 0 for the song's
                            own picture or none */
     uint32_t crc, adler; /* of its bytes, as covers_crc32() and _adler32() */
@@ -7879,9 +7879,9 @@ static bool waiting_listed(struct waiting_reader *r, uint64_t hash)
 static void covers_said_cut(void);
 
 #ifdef HAVE_TAGCACHE
-/* The computer's artwork is about to change, maybe without the database: what
-   is made of its frames and slides, the lists' covers and those of ours of
-   albums with songs of both, is said not made first, so that the power gone
+/* Called before the computer's artwork changes, maybe without the database.
+   What is made of its frames and slides, the lists' covers and our covers of
+   albums with songs of both, is marked not made first, so that a power cut
    before Updating Library has made it leaves it to the next boot. */
 static void art_changing(void)
 {
@@ -7900,19 +7900,20 @@ static bool art_waiting(const struct track *t, struct art_image *images,
     return t->path && t->art && !find_image(images, count, t->art);
 }
 
-/* Writes the import's list of the songs waiting, while the wait holds; with
-   none left, it's over. A sync after which none of those listed before has
-   its image ends it too, as it would hold for good with a computer that
-   doesn't write them: the rest are made on the iPod then, the covers' making
-   said cut short for it. Not one after a list made with no image in ArtworkDB
-   (h.images 0), as Rebuild's own import leaves it: the old artwork goes back
-   instead (art_nothing_came()), or the wait goes on. images and count are as
-   read_images() gave them, none if it failed. aside: the old artwork is set
-   aside; with none_new, no image in ArtworkDB, the wait holds without its
-   file, as a cut before it was written leaves it. A list with no image and no
-   artwork set aside, as a cut left it after the old artwork was put back,
-   goes. It takes no memory of its own: the tracks go by their hashes, the
-   list in the same order. */
+/* Writes the import's list of the songs waiting for the computer's covers. The
+   wait ends
+   - when none is left;
+   - after a sync that brought none of those listed before, as with a computer
+     that doesn't write them: they are then made on the iPod. But if that list
+     was made with no image in ArtworkDB (h.images 0), as by Rebuild's own
+     import, the old artwork goes back instead (art_nothing_came()), or the
+     wait goes on;
+   - if the list was made with no image and no artwork is set aside, as after a
+     cut once the old artwork was put back.
+   images and count are as read_images() gave them, none if it failed. aside:
+   the old artwork is set aside; with none_new, no image in ArtworkDB, the wait
+   then holds even without its file, as after a cut before it was written.
+   No memory of its own: tracks and list are in the order of their hashes. */
 static void waiting_note(struct art_image *images, int count, bool aside,
                          bool none_new)
 {
@@ -7996,9 +7997,9 @@ static void waiting_note(struct art_image *images, int count, bool aside,
 }
 
 #ifdef HAVE_SYNCED_MENU_COVERS
-/* Whether the songs that iTunesDB gives a cover are those the wait lists, but
-   for any gone since: Finder writes iTunesDB again at a connection without a
-   sync too, with the songs' links as they were. */
+/* Whether iTunesDB gives covers to the same songs as the wait lists, but for
+   any gone since: Finder writes iTunesDB again at a connection without a sync
+   too. */
 static bool waiting_songs_same(int fd, uint32_t count)
 {
     struct waiting_reader r = { .fd = fd, .left = count };
@@ -8011,16 +8012,12 @@ static bool waiting_songs_same(int fd, uint32_t count)
     return true;
 }
 
-/* Puts the old artwork back after a sync since Rebuild Synced Covers brought
-   no cover: the import that listed the songs waiting saw no image in
-   ArtworkDB (h.images 0), ArtworkDB still lists none, and a song has come
-   with a link or lost its own; with the same songs linked, the wait goes on.
-   The old artwork, the computer's own as it left it, goes back in place of
-   the empty folder. It goes by what the folder holds, not by the file's size
-   or time: a sync that wrote a cover lists it in ArtworkDB's images and
-   writes its frames beside it, and the put back takes only a folder with
-   nothing in it but an ArtworkDB that lists none and a Mac's leavings. True
-   if it was put back. */
+/* Puts the old artwork back if a sync since Rebuild Synced Covers brought no
+   cover: there was no image in ArtworkDB when the songs waiting were listed
+   (h.images 0), there still is none, and other songs are linked to covers now.
+   With the same songs linked it may have been a connection without a sync, and
+   the wait goes on. Only a folder with nothing but an ArtworkDB that lists no
+   image and a Mac's own files is replaced. True if the artwork was put back. */
 static bool art_nothing_came(void)
 {
     struct waiting_header h;
@@ -10346,8 +10343,8 @@ static void note_slide_colour(uint32_t i, uint32_t colour)
         ((uint32_t *)core_get_data(colours_handle))[i] = colour;
 }
 
-/* The import kept no covers then: this runs before the first slide that
-   changes. */
+/* Called before the first slide that changes: the import then didn't keep the
+   covers (art_kept). */
 static void slides_changing(bool *remaking)
 {
     if (*remaking)
@@ -11153,9 +11150,9 @@ static bool song_picture_of(uint32_t slot, struct song_picture *p)
     return found;
 }
 
-/* The cover made of the song's own picture, or its album's: 1 into art; 0 none
-   known of the song; -1 none, as its file changed since, or with art->reason
-   why its picture isn't shown; -2 none, as the song has no picture. */
+/* The cover made for the song: 1 into art; 0 the song isn't known; -1 none, as
+   its file changed since or, with art->reason set, its picture isn't shown;
+   -2 none, as it has no picture. */
 static int song_cover(const struct mp3entry *id3, const char *path,
                       struct itunesdb_art *art)
 {
@@ -12730,7 +12727,7 @@ static bool covers_disk_fits(off_t grow)
     return free >= floor + grow / 1024 + 1;
 }
 
-/* The same, and Updating Library says so if there's none. */
+/* The same; if there is no room, Updating Library says so. */
 static bool covers_room_kb(off_t grow)
 {
     if (covers_disk_fits(grow))
@@ -12979,8 +12976,8 @@ int itunesdb_song_known(uint64_t path, uint32_t mtime, uint32_t source)
     if (i < 0)
         return 0;
     struct song_record *r = &song_records()[i];
-    /* One to be made keeps its entry till then, its picture found by its sums:
-       every window ends before the first song is made. */
+    /* One to be made keeps its entry until then, so that its picture can be
+       found by its sums. */
     r->word |= (uint32_t)SONG_SEEN << COVERS_FLAGS_SHIFT;
     /* One whose file the database had no time of is read again. */
     if (!r->mtime)
@@ -12992,7 +12989,7 @@ int itunesdb_song_known(uint64_t path, uint32_t mtime, uint32_t source)
         song_stale(r);
         return 0;
     }
-    /* One with no place is made with one free, whatever its folder has. */
+    /* One left without a place is made as soon as one is free. */
     const bool no_place = COVERS_FLAGS_OF(r->word) & SONG_NO_PLACE;
     if (no_place && mk.slots_left && !mk.slots_out)
         return 0;
@@ -13106,10 +13103,9 @@ static void song_no_place(const struct itunesdb_song_cover *song)
         mk.no_place++;
 }
 
-/* Whether the song's picture goes into its album's cover's slot, *e, which no
-   song has: the slot alone is taken, as the cover in it may be of another of
-   the album's songs, the one whose picture they shared. The albums are as
-   begin() took them until the songs are made. */
+/* Whether the song's picture goes into the slot of its album's cover, *e, which
+   no song has. Only the slot is taken: the cover in it may be of another song,
+   whose picture they shared. The albums are as begin() read them. */
 static bool song_adopts(const struct itunesdb_song_cover *song,
                         struct cover_entry *e)
 {
@@ -13172,8 +13168,7 @@ bool itunesdb_song_share(const struct itunesdb_song_cover *song, uint16_t code)
         shares.mtime = r->mtime;
         shares.check = r->check;
         shares.pic_pos = r->pic_pos;
-        /* Counted as it was looked at (itunesdb_song_known()), unless it was
-           to be made. */
+        /* itunesdb_song_known() counted it, unless it was to be made */
         if ((COVERS_FLAGS_OF(r->word) & SONG_NO_PLACE) && !song->mtime)
             mk.no_place--;
     }
@@ -14779,7 +14774,7 @@ bool itunesdb_covers_end(int how)
     const bool songs_saved = covers_ok && mk.songs_ok
                              && songs_said(work_disk_sum, whole);
     const bool written = mk.written;
-    /* Those let go of are free as the next making begins. */
+    /* places let go of are free only once the next making begins */
     const bool places_due = whole && mk.no_place && mk.freed;
     if (mk.no_place && !anew)
         health_note("covers: %d songs and albums with none, all %d slots "
@@ -14787,9 +14782,8 @@ bool itunesdb_covers_end(int how)
                     places_due ? "; some let go of, for another making" : "");
     if (places_due)
         covers_said_cut();
-    /* The computer's are done with after every song was looked at, or for
-       want of room, which they'd take; kept for the rest of one cut short and
-       for another making. */
+    /* The computer's covers are dropped once every song was looked at or for
+       want of room; kept for the rest of a making cut short and for another. */
     inbox_making_over((whole && !places_due) || covers_no_room);
     making_free();
     /* Before Finder's, which takes its table in memory again. */
@@ -16626,7 +16620,7 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
     else if (file_exists(ART_FILE))
     {
 #ifdef HAVE_TAGCACHE
-        /* Without it no boot knows that there was any. */
+        /* else no boot would know that there was any artwork */
         art_changing();
 #endif
         remove(ART_FILE);

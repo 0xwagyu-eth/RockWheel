@@ -500,7 +500,7 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2000124;
         DEV_EN2        = 0x00002000;
-#ifndef IPOD_COLOR /* there the boot's, as on the Video below */
+#ifndef IPOD_COLOR /* there it stays as the boot left it, as on the Video */
         CACHE_PRIORITY = 0x0000003f;
 #endif
         GPO32_VAL      = 0x20000000;
@@ -516,7 +516,7 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2000124;
         DEV_EN2        = 0x00000000;
-        /* CACHE_PRIORITY's low bits as the boot left them, as under Apple's
+        /* CACHE_PRIORITY's low bits stay as the boot left them, as in Apple's
            firmware; init_cache() adds each core's */
         GPO32_VAL     &= 0x00004000;
         DEV_INIT1      = 0x00000000;

@@ -183,17 +183,17 @@ static void complete_transfer(int ep, int dir, int status, int length)
 /* written in the interrupt or with it masked */
 static struct usb_drv_counters counters;
 
-/* cond waited for, usecs at most, then gone on from: counted (health.log) */
+/* waits for cond for usecs at most, then goes on: counted for health.log */
 #define USB_DW_WAIT(cond, usecs, wait)                                  \
     ({  const bool _ended = BOUNDED_WAIT(cond, usecs);                  \
         if (!_ended)                                                    \
             counters.waits_over[wait]++;                                \
         _ended; })
 
-/* An OUT endpoint may still be receiving, its wait over: gone on from only if
- * its buffer stays (USB_DW_STATIC_STORAGE), as its class driver frees the
- * others next. USB audio's
- * (usb_audio.c), the only isochronous one, is freed on every target. */
+/* The wait for an OUT endpoint to stop is over, and it may still be receiving.
+ * The driver goes on only if the buffer stays (USB_DW_STATIC_STORAGE), as its
+ * class driver frees the others next. USB audio (usb_audio.c), the only
+ * isochronous one, frees its buffer on every target. */
 static void usb_dw_out_not_stopped(int epnum)
 {
 #ifdef USB_DW_STATIC_STORAGE
@@ -242,8 +242,8 @@ static struct
     long since; /* tick */
 } suspend;
 
-/* The PHY's clock on again, which the endpoints' registers need, for a
-   suspended bus too: it then stays on until the next suspend. */
+/* Starts the PHY's clock again, which the endpoints' registers need. On a bus
+   still suspended it stays on until the next suspend. */
 static void usb_dw_run_phy_clock(void)
 {
     if (DWC_PCGCCTL & STOPPCLK)
@@ -496,8 +496,8 @@ static void usb_dw_gonak_effective(bool enable)
     }
     else
     {
-        /* Whatever its status says: asked for and late, it would come into
-         * effect after this and hold every OUT endpoint. */
+        /* Whatever its status says: a late NAK would take effect after this and
+         * hold every OUT endpoint. */
         DWC_DCTL |= CGONAK;
     }
 }
@@ -767,8 +767,8 @@ static void usb_dw_reset_endpoints(void)
 }
 
 #ifdef USB_DW_EP0_OWN_BUFFER
-/* of the 3 that endpoint 0 is armed for (usb_dw_ep0_recv()); its interrupt may
-   be still to come */
+/* whether a SETUP came since endpoint 0 was armed (usb_dw_ep0_recv()); its
+   interrupt may be still to come */
 static bool usb_dw_setup_came(void)
 {
     return (DWC_DOEPTSIZ(0) & STUPCNT(3)) != STUPCNT(3);
@@ -970,11 +970,11 @@ static void usb_dw_abort_endpoint(int epnum, enum usb_dw_epdir epdir)
 }
 
 #ifdef USB_HALT_HOLDS_TRANSFER
-/* A bulk endpoint's halt, set or cleared, as in Apple's firmware (iPod classic
- * 2.0.5): what is under way is taken back first, and out of its FIFO, and ends
- * failed. One asked for while the halt lasts waits for the host to clear it,
- * and stays. False for the other endpoints: HID's and USB audio's drivers
- * wouldn't start a failed transfer again. */
+/* Sets or clears a bulk endpoint's halt as Apple's firmware does (iPod classic
+ * 2.0.5): the transfer under way ends as failed first, its FIFO flushed. A
+ * transfer asked for during the halt is held until the host clears it. False
+ * for the other endpoints: HID's and USB audio's drivers wouldn't start a
+ * failed transfer again. */
 static bool usb_dw_bulk_halt(int epnum, enum usb_dw_epdir epdir, bool halt)
 {
     /* the number may be the host's */
@@ -991,10 +991,9 @@ static bool usb_dw_bulk_halt(int epnum, enum usb_dw_epdir epdir, bool halt)
 #endif
 
 #ifdef USB_DW_SUSPEND
-/* As in Apple's firmware for the iPod classic (2.0.5): the disk's endpoints
- * off with the bus, what they had under way failed, and the PHY's clock off.
- * HID's and USB audio's stay as they are: their drivers wouldn't start a
- * failed transfer again. */
+/* As in Apple's firmware for the iPod classic (2.0.5), the transfers of the
+ * disk's endpoints fail and the PHY's clock stops. HID's and USB audio's stay
+ * as they are: their drivers wouldn't start a failed transfer again. */
 static void usb_dw_suspend(void)
 {
     if (suspend.on || !(DWC_DSTS & SUSPSTS))
@@ -1522,12 +1521,13 @@ refuse:
 }
 
 #ifdef USB_DW_FIFOS_FROM_HW
-/* The FIFOs as Apple's firmware for the iPod classic (2.0.5) sizes them, in
- * words, from what the core tells of itself: its endpoints, its memory and,
- * right after its reset, where its FIFOs start, which Apple's takes for the
- * most they may have. The first IN endpoint's is the largest, the others
- * share what is left. False, nothing written, if the core's can't be sized or
- * one would be too small for a packet: the configuration's then. */
+/* Sizes the FIFOs, in words, as Apple's firmware for the iPod classic (2.0.5)
+ * does, from the core's own parameters: its endpoints, its memory and, right
+ * after its reset, its FIFOs' start addresses, which Apple's takes for the
+ * most words each may have. The first IN endpoint's is the largest, the others
+ * share the rest. False, nothing written, if the FIFOs are of a fixed size or
+ * one would be too small for a packet: the configuration's sizes are used
+ * then. */
 static bool usb_dw_set_hw_fifos(void)
 {
     const uint32_t ghwcfg1 = DWC_GHWCFG1;

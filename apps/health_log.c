@@ -292,7 +292,7 @@ static inline void ata_line_written(void)
 static unsigned int usb_noted, usb_seen;
 
 #if CONFIG_USBOTG == USBOTG_ARC
-/* A second line: which side a connection failed at (usb_drv.h) */
+/* the connection's line (struct usb_drv_connection) */
 static int usb_port_line(char *line, size_t size,
                          const struct usb_drv_counters *c)
 {
@@ -309,7 +309,7 @@ static int usb_port_line(char *line, size_t size,
                     c->unaddressed, silent);
 }
 
-/* A third: which wait was given up first, and the controller then */
+/* the line of the first wait given up (struct usb_drv_stuck) */
 static int usb_stuck_line(char *line, size_t size,
                           const struct usb_drv_stuck *s)
 {
@@ -389,8 +389,8 @@ static int usb_line(char *line, size_t size)
         len += snprintf(line + len, size - len, "; connections ended with"
                         " a disk write failure untold %u", untold);
 #if CONFIG_USBOTG == USBOTG_ARC
-    /* the controller's waits given up and the block reset's PHY wait (at
-       boot and unplug); at the controller's, it left the bus */
+    /* waits for the controller or its PHY given up; at one for the
+       controller, it left the bus */
     if (c->waits_given_up && len < (int)size)
         len += snprintf(line + len, size - len, "; controller waits given"
                         " up %u", c->waits_given_up);
@@ -757,10 +757,10 @@ static inline int memory_line(char *line, size_t size)
 #endif /* HAVE_FILE_LINES */
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The iPod Photo's panel, its bus as the boot found it, how long the whole
-   screens' writes took since boot and the panel's refresh, once a boot and
-   again after more such writes: a cut that stays comes of a write longer than
-   a refresh (lcd-color_nano.c). Its length, 0 for none. */
+/* The iPod Photo's line, once a boot and again after more whole-screen writes:
+   its panel, the bus as the boot found it, how long such writes took and the
+   panel's refresh. A write longer than a refresh leaves a cut in the picture
+   (lcd-color_nano.c). Returns its length, 0 for none. */
 static unsigned long panel_noted = -1UL, panel_seen; /* the writes' count */
 
 static int panel_line(char *line, size_t size)
@@ -835,12 +835,10 @@ static int te_line(char *line, size_t size)
 #endif
 
 #ifdef HAVE_DIRCACHE
-/* The dircache once it is built, and again after another build or when
-   more entries found no room: those it goes without now, which are then found
-   on the disk, and those since start, before a later build too. And a folder
-   its build couldn't read to its end, on a line after it, told once the cache
-   is emptied too, as it is when a USB session's flush comes. Their length, 0
-   for none. */
+/* The dircache's line, after each build and when more entries found no room:
+   how many it goes without now and since boot. On a line after it, a folder
+   its build couldn't read to its end, even once the cache is emptied, as by a
+   USB session. Returns their length, 0 for none. */
 static struct
 {
     bool written;
@@ -1193,8 +1191,8 @@ static int battery_line(char *line, size_t size)
 
 #ifdef HAVE_CHARGE_LOG
 #ifdef USB_LOGS_PLUGS
-/* What a plug met and how the data lines read there, at line + len of size;
-   returns the length after. */
+/* Adds what a plug met and its data lines at line + len of size; returns the
+   new length. */
 static int plug_text(char *line, int len, size_t size, const char *name,
                      const struct usb_plug *p)
 {
@@ -1208,10 +1206,10 @@ static int plug_text(char *line, int len, size_t size, const char *name,
 }
 #endif
 
-/* The charger's input and the charge since the last line written, when there
-   was power: how often it came and went, how often the charge began, and
-   stopped with the power still there, and their times. As the battery's
-   lines, never a flush of its own. Its length, 0 for none. */
+/* The charger's line, if there was power since the last one: how often it came
+   and went, how often the charge began, and stopped with the power there, and
+   their times. Like the battery's, never a flush of its own. Returns its
+   length, 0 for none. */
 static struct charge_log charge_noted, charge_seen;
 
 static int charge_line(char *line, size_t size)
@@ -1239,7 +1237,7 @@ static int charge_line(char *line, size_t size)
         len += snprintf(line + len, size - len, "; dips since start: under"
                         " 0.2 s %u, 0.4 s %u, 2 s %u, at 500 mA %u",
                         d->to_200ms, d->to_400ms, d->to_2s, d->fast);
-    /* the computer that reads the log is always the last */
+    /* the last plug is always that of the computer reading the log */
     struct usb_plug last, alone;
     usb_last_plugs(&last, &alone);
     len = plug_text(line, len, size, "last plug", &last);

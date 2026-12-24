@@ -72,18 +72,18 @@
 
 #define READWRITE_TIMEOUT 5*HZ
 
-/* The most a wait for BSY lasts: 30 s, a second short of what ATA gives a
-   power-on or a reset. A drive tried again after no answer has 15 s for all
-   its waits, still longer than the 10 s or so a disk takes to spin up. A wake
-   with both, and a transfer that ends by TRANSFER_TICKS, fit in the 50 s the
-   hang catcher gives a UI that waits for the disk (hang.h). */
+/* BSY_TIMEOUT: one wait for BSY; ATA gives a power-on or a reset 31 s.
+   AGAIN_TICKS: all the waits of a try after no answer; a disk spins up in some
+   10 s. TRANSFER_TICKS: a whole transfer that had such a try. A wake with one
+   and such a transfer, its wake included, each fit in the 50 s that the hang
+   catcher gives a UI waiting for the disk (hang.h). */
 #define BSY_TIMEOUT    (30*HZ)
 #define AGAIN_TICKS    (15*HZ)
 #define TRANSFER_TICKS (45*HZ)
 
 /* how many times a soft reset waits for the drive */
 #ifdef BOOTLOADER_TRIES
-/* the bootloader's tries are what wait longer, up to a limit */
+/* the bootloader waits longer by its own tries */
 #define SOFT_RESET_WAITS 1
 #else
 #define SOFT_RESET_WAITS 9
@@ -123,11 +123,10 @@ static long sleep_timeout = 5*HZ;
 static long last_disk_activity = -1;
 #ifdef HAVE_ATA_POWER_OFF
 static long power_off_tick = 0;
-/* When the power came back for a wake's second try, or 0 once a wake worked.
-   A drive that try didn't wake keeps its power, though its state says off: one
-   that takes longer after a power-on, as an SSD mending its tables, is then
-   ready for a later wake. Until it has had ATA_UNWOKEN_TICKS, a wake that
-   finds it not ready doesn't cut the power, which would start it over. */
+/* When the power came back for a wake's second try, 0 once a wake worked. If
+   that try fails too, the drive keeps its power, though its state says off: an
+   SSD mending its tables may be ready for a later wake. For ATA_UNWOKEN_TICKS
+   wakes don't cut the power, which would start it over. */
 static long unwoken_since;
 #endif
 
@@ -154,11 +153,11 @@ static inline void keep_ata_active(void)
 }
 
 #ifdef HAVE_HANG_CATCHER
-/* when a spin-up or a wake last began or ended, or the drive was reset: a UI
-   waiting on it then is given longer before the hang catcher calls it hung
-   (hang.c). The end is for a UI that began to wait after the start. */
+/* when a spin-up or a wake last began or ended, or the drive was reset: the
+   hang catcher gives a UI waiting then longer (hang.c). The end counts too, for
+   a UI that began to wait after the start. */
 static long trouble_tick;
-/* a wake goes on: flash woken ahead of a read isn't marked ATA_SPINUP */
+/* a wake goes on; ata_state isn't ATA_SPINUP when flash is woken ahead */
 static bool waking;
 
 bool ata_troubled_since(long tick)
@@ -295,8 +294,8 @@ static inline int wait_for_bsy(void)
     return wait_for_bsy_ticks(BSY_TIMEOUT);
 }
 
-/* until, here and below: the tick a repeated try ends by, all its waits
-   counted; NULL gives each wait BSY_TIMEOUT */
+/* until, here and below: the tick by which all waits of a repeated try end, or
+   NULL for BSY_TIMEOUT for each wait */
 static inline int wait_for_bsy_until(const long *until)
 {
     return wait_for_bsy_ticks(until ? *until - current_tick : BSY_TIMEOUT);
@@ -330,8 +329,9 @@ static ICODE_ATTR int wait_for_rdy(void)
 #endif
 
 #ifdef HAVE_ATA_POWER_OFF
-/* Whether a drive off or asleep may lose its power: one asleep has a time for
-   it, unless it can neither flush nor stand by (ata_sleepnow()). */
+/* Whether a drive off or asleep may lose its power. One asleep may if a
+   time was set for it (power_off_tick): never one that can neither flush nor
+   stand by (ata_sleepnow()). */
 static inline bool ata_may_cut(int state)
 {
     return state == ATA_OFF || power_off_tick;
@@ -351,8 +351,8 @@ static bool ata_unwoken_has_time(void)
               != STATUS_RDY;
 }
 
-/* A wake that failed: the drive, its modes lost with its power, counts as off
-   for the next to wake it anew, though the power is on (unwoken_since). */
+/* After a failed wake the drive counts as off, though its power is on
+   (unwoken_since): its modes are lost, and the next wake sets it up anew. */
 static void ata_wake_failed(int state)
 {
     if (ata_may_cut(state))
@@ -370,8 +370,8 @@ static inline void ata_wake_failed(int state)
 }
 #endif
 
-/* 0, or the step that failed (perform_soft_reset(), ata_power_on()), of the
-   second try if there was one */
+/* returns 0, or the step of perform_soft_reset() or ata_power_on() that failed
+   last */
 static int ata_perform_wakeup(int state)
 {
     int rc = 0;
@@ -391,7 +391,7 @@ static int ata_perform_wakeup(int state)
         counters.wakes_again++;
         counters.wake_from_off = state == ATA_OFF;
         counters.wake_steps[0] = rc;
-        /* after its flush as long as ata_event() waits */
+        /* not sooner after its flush than ata_event() cuts it */
         const long flushed = power_off_tick + 1 - current_tick;
         if (flushed > 0)
             sleep(flushed);
@@ -566,7 +566,7 @@ static ICODE_ATTR int wait_for_start_of_transfer(const long *until)
     return 0;
 }
 
-/* after a wait that failed: whether it ran out, rather than found an error */
+/* after a failed wait: true if it ran out, false if it found an error */
 static inline bool ata_still_busy(void)
 {
     return ATA_IN8(ATA_ALT_STATUS) & STATUS_BSY;
@@ -673,10 +673,10 @@ static ICODE_ATTR void copy_write_sectors(const unsigned char* buf,
 }
 #endif /* !ATA_OPTIMIZED_WRITING */
 
-/* What the last tries (reset_to_retry()) have had, their resets counted, less
-   an eighth of the time since. They share AGAIN_TICKS: on a disk's bad stretch
-   those of a request's parts, and of the threads that wait their turn, would
-   add up to more than the hang catcher gives. */
+/* The time last tries (reset_to_retry()) took, with their resets, less an
+   eighth of the time since. All share AGAIN_TICKS, as on a bad stretch of the
+   disk those of a request's parts and of waiting threads would add up to more
+   than the hang catcher gives. */
 static struct
 {
     long had;   /* ticks */
@@ -692,11 +692,11 @@ struct tries
     long until;    /* the last one's end */
 };
 
-/* The drive reset after a try of a transfer that failed with error, -4 to -7;
-   true if another try is to follow. A drive that answers, if with errors, is
-   tried until the deadline. A command left unanswered uses the deadline up in
-   its one wait (10 s for INTRQ, 30 s for BSY), and a spin-up may: after such a
-   wait, a drive the reset brought back has one more try, the last. */
+/* Resets the drive after a try that failed with error, -4 to -7; true if
+   another try is to follow. A drive that answers with errors is tried until the
+   deadline. One wait of a command without an answer (10 s for INTRQ, 30 s for
+   BSY) outlasts the deadline, and a spin-up may: then the drive has one last
+   try, if the reset brought it back. */
 static bool reset_to_retry(int error, bool waited, struct tries *t)
 {
     const long failed = current_tick;
@@ -713,7 +713,7 @@ static bool reset_to_retry(int error, bool waited, struct tries *t)
     const long forgotten = (unsigned long)(failed - last_tries.ended) / 8;
     last_tries.had = MAX(last_tries.had - forgotten, 0);
     last_tries.ended = failed;
-    /* with time left for the reset after it, as long as this one */
+    /* leaves time for a reset after it as long as this one was */
     const long most = t->began + TRANSFER_TICKS - (current_tick - failed);
     t->failed = failed;
     t->until = failed + AGAIN_TICKS - last_tries.had;
@@ -730,8 +730,8 @@ static inline void last_try_ended(const struct tries *t)
     last_tries.ended = current_tick;
 }
 
-/* 0, or -1 to -7 as counters.failed has them; -2 with the wake's step before
-   it (-102 for -1), so that a panic's error tells it */
+/* returns 0, or -1 to -7 as counters.failed has them. -2 carries the wake's
+   step for a panic's message: -102 for step -1 */
 static int ata_transfer_sectors(uint64_t start,
                                 int incount,
                                 void* inbuf,
@@ -798,10 +798,10 @@ static int ata_transfer_sectors(uint64_t start,
         keep_ata_active();
 
 #ifdef HAVE_ATA_DMA
-        /* If DMA is supported and parameters are ok for DMA, use it; but PIO
-           for the try after no answer, which polls the drive's status and
-           needs no INTRQ, and for those after a hard disk's failed DMA write,
-           as in Apple's firmware after a checksum error */
+        /* DMA if it is supported and the parameters allow it. PIO for the try
+           after no answer, as it polls the status and needs no INTRQ, and for
+           those after a hard disk's failed DMA write, as in Apple's firmware
+           after a checksum error */
         usedma = dma_mode && !tries.last && !write_by_pio
                  && ata_dma_setup(inbuf, incount * log_sector_size, write);
         if (usedma && write && !ata_disk_isssd())

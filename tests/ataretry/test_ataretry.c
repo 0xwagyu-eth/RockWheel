@@ -102,7 +102,7 @@ static struct
     /* its state */
     bool powered, spinning, dirty;
     int multiple, dma_mode;
-    enum fault state_fault;         /* the last power-on's or reset's */
+    enum fault state_fault;         /* of the last power-on or reset */
     uint8_t reg[ATA_REGS], before[ATA_REGS];
     uint8_t status, error;
     unsigned long busy_until;       /* 0 when not busy */
@@ -712,8 +712,8 @@ static void missed_interrupts(void)
         CHECK(took > 10 && took < 11);
         check_media();
 
-        /* the crash's own: a sector within a larger one, read, changed and
-           written back, the read's INTRQ missed (-71), then the write's */
+        /* a sector within a larger one is read, changed and written back; the
+           read's INTRQ is missed */
         boot("write of a part, its read's INTRQ missed", FLASH);
         drive.transfers.next[0] = kinds[k];
         CHECK_EQ(write_at(21, 1), 0);
@@ -726,8 +726,8 @@ static void missed_interrupts(void)
         CHECK(took > 10 && took < 11);
     }
 
-    /* a write's most transfers: a read and a write of the part at each end,
-       and the whole sectors between */
+    /* the most transfers a write has: a read and a write of the part at each
+       end, and the whole sectors between */
     boot("write in five, INTRQ missed in each", FLASH);
     for (int i = 0; i < 10; i += 2)
         drive.transfers.next[i] = LOST_INTRQ; /* and not in the retry after */
@@ -769,7 +769,7 @@ static void missed_interrupts(void)
     CHECK(read_at(100, 64, 0) < 0);
     CHECK_EQ(drive.dma + drive.pio, 1);
     CHECK_EQ(drive.soft_resets, 1);
-    CHECK(took > 280 && took < 281); /* the reset's 9 waits, as before */
+    CHECK(took > 280 && took < 281); /* the reset's 9 waits */
 }
 
 /* PIO's waits, as a write from an address not a word's and a read to an odd
@@ -916,7 +916,7 @@ static void slow_disks(void)
     drive.transfers.next[0] = drive.transfers.next[1]
         = drive.transfers.next[2] = ERROR;
     CHECK_EQ(read_at(100, 64, 0), 0);
-    CHECK_EQ(drive.dma, 4); /* answered with errors, it stays with DMA */
+    CHECK_EQ(drive.dma, 4); /* answered with errors, a read stays with DMA */
 }
 
 /* A last try has one limit for all its blocks, and those in a row share it */
@@ -969,7 +969,7 @@ static void slow_blocks(void)
             for (int i = 0; i < 3; i++)
                 CHECK_EQ(read_at(100 + i * 2, 2, 0) < 0, i > 0);
         CHECK(!hung);
-        /* and in time a whole one again */
+        /* after two minutes a try has its full time again */
         ui_left = -1;
         sleep(120 * HZ);
         memset(&drive.transfers, 0, sizeof(drive.transfers));
@@ -1130,7 +1130,7 @@ static void slow_wakes(void)
         CHECK_EQ(drive.power_cuts, wakes > 1);
         CHECK_EQ(write_at(200, 64), 0);
         check_media();
-        /* back to the ordinary */
+        /* the usual wake again */
         put_off();
         drive.on_us = 300000;
         CHECK_EQ(read_at(100, 64, 0), 0);

@@ -62,13 +62,12 @@
 #define CEATA_DAT_NONBUSY_TIMEOUT 5000000
 #define CEATA_MMC_RCA 1
 
-/* How long the drive may be busy, in us: Apple's limits (iPod classic 2.0.5).
-   Before a command and at each step of a transfer; and after a command without
-   data, FLUSH CACHE among them, where Apple's waits 5 s for the interrupt and
-   then 5 s more for BSY. */
+/* How long the drive may be busy, in us, from Apple's firmware (iPod classic
+   2.0.5): before a command and at each step of a transfer; and after a command
+   without data, where Apple's waits 5 s for the interrupt and 5 s for BSY. */
 #define ATA_TRANSFER_TIMEOUT 5000000
 #define ATA_NO_DATA_TIMEOUT 10000000
-#define ATA_SLOW_TICKS (2 * HZ) /* one sector's, no more tries after it */
+#define ATA_SLOW_TICKS (2 * HZ) /* a sector that took longer isn't retried */
 
 /** static, private data **/
 static uint8_t ceata_taskfile[16] STORAGE_ALIGN_ATTR;
@@ -849,7 +848,7 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer,
     }
 
     {
-        /* busy here: at a flush that ran out of time, say */
+        /* it may be busy still, as after a flush that ran out of time */
         PASS_RC(ata_wait_for_rdy(ATA_TRANSFER_TIMEOUT), 2, 0);
         ata_write_cbr(&ATA_PIO_DVR, 0);
         if (ata_lba48)
@@ -941,17 +940,16 @@ static int ata_rw_chunk(uint64_t sector, uint32_t cnt, void* buffer, bool write)
     return rc;
 }
 
-/* A chunk's error (ata_rw_chunk_internal(): its step in the low two bits,
-   the step's own code above them) as ata.c's code for the same failure: -3
-   the wait for RDY before the command, or CE-ATA's for idle or its command
-   refused; -4 the status at the end; -5 the wait for DRQ; -6 an error in the
-   status as it began; -7 the DMA's end not coming, or CE-ATA's transfer.
-   Only near ata.c's meanings, for health.log's readers: on CE-ATA every
-   transfer error is -7, "timeouts intrq" (its step's own code tells them
-   apart); -3 is reset and retried here, not counted as retried; an error
-   before DRQ is -6 here, -5 in ata.c; the bsy/rdy timeouts are waits of 3 to
-   10 s, ata.c's are 30 s and 10 s; a failed power-up a reset recovers isn't
-   counted */
+/* A chunk's error (ata_rw_chunk_internal(): its step in the low two bits, the
+   step's own code above them) as the nearest of ata.c's codes, for health.log:
+   -3  the wait for RDY before the command; on CE-ATA, for idle, or its command
+       refused
+   -4  the status at the end
+   -5  the wait for DRQ
+   -6  an error in the status before DRQ (-5 in ata.c)
+   -7  the DMA's end not coming; on CE-ATA any error of the transfer
+   The waits are of ATA_TRANSFER_TIMEOUT, where ata.c's are of 30 s and 10 s.
+   -3 is retried too, but isn't counted as retried. */
 static int ata_chunk_code(int rc)
 {
     switch (rc & 3)
@@ -1022,8 +1020,8 @@ static int ata_transfer_sectors(uint64_t sector, int count, void* buffer, int wr
                 {
                     const long tried = current_tick;
                     rc = ata_rw_chunk(sect, 1, buf, write);
-                    /* a drive that never answered, or only with an error after
-                       long tries of its own, isn't waited for again */
+                    /* a drive that never answered, or failed only after long
+                       tries of its own, isn't waited for again */
                     if (rc && TIME_AFTER(current_tick, tried + ATA_SLOW_TICKS))
                         tries = 0;
                     if (rc && ata_error_srst)

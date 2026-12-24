@@ -998,8 +998,8 @@ static size_t filebuflen;
 static size_t filebuflen_most; /* since boot, for health.log */
 static size_t audiobuf_bytes;  /* the allocation's, as made or shrunk */
 #ifdef USB_WRITE_QUEUE_SIZE
-/* Shrunk while stopped, as by megabytes for the disk's session with a
-   computer: the next start makes it again, as large as it can be by then. */
+/* shrunk while stopped, as for a computer's disk session: the next start makes
+   it again, as large as it can */
 static bool audiobuf_shrunk;
 #else
 #define audiobuf_shrunk false
@@ -1183,7 +1183,7 @@ static int shrink_callback(int handle, unsigned hints, void* start, size_t old_s
     filebuflen = size;
     audiobuf_bytes = size;
 #ifdef USB_WRITE_QUEUE_SIZE
-    audiobuf_shrunk = !stopped; /* one that goes on leaves it so */
+    audiobuf_shrunk = !stopped; /* playback that goes on keeps it small */
 #endif
     switch (hints & BUFLIB_SHRINK_POS_MASK)
     {
@@ -2020,8 +2020,8 @@ static int speech_kind(const struct mp3entry *id3)
 {
     int kind = 0;
 #ifdef HAVE_TAGCACHE
-    /* by its path as the codec starts: the buffer event that gives it its
-       entry comes later */
+    /* by its path if need be: as the codec starts it has no entry yet, which a
+       later buffer event gives it */
     kind = tagcache_id3_kind(id3);
 #endif
     if (!kind)
@@ -3119,7 +3119,7 @@ static int audio_fill_file_buffer(void)
     if (play_status == PLAY_STOPPED)
         return LOAD_TRACK_ERR_FAILED;
 
-    trigger_cpu_boost(); /* until audio_playback_handler() has none to load */
+    trigger_cpu_boost(); /* cancelled in audio_playback_handler() */
 
     /* Must reset the buffer before use if trashed or voice only - voice
        file size shouldn't have changed so we can go straight from
@@ -3449,8 +3449,8 @@ static void audio_finalise_track_change(void)
     audio_playlist_track_change();
 
 #ifdef HAVE_PLAY_FREQ
-    /* a track left unloaded for its rate (audio_finish_load_track()) is
-       loaded even if the output has come to that rate meanwhile */
+    /* load a track left unloaded for its rate (audio_finish_load_track()), even
+       if the output has that rate by now */
     if (filling == STATE_STOPPED
         && !audio_auto_change_frequency(id3_get(PLAYING_ID3), true)
         && !loaded)
@@ -3793,7 +3793,7 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
         if (flags & AUDIO_START_RESTART)
         {
             /* Clear out some stuff to resume the current track where it
-               left off; in a seek, whose offset isn't known yet, by the time */
+               left off; during a seek by the time, as the offset isn't known */
             resume.elapsed = id3_get(PLAYING_ID3)->elapsed;
             resume.offset = seeking ? 0 : id3_get(PLAYING_ID3)->offset;
             skip_resume_adjustments = id3_get(PLAYING_ID3)->skip_resume_adjustments;
@@ -4813,10 +4813,10 @@ void audio_playback_handler(struct queue_event *ev)
         /* after each message: the load it waits for may have ended */
         audio_check_complete_owed();
 
-        /* The CPU is raised to load a track, and only while one loads: a load
-           waiting for the audio before it (fill_waiting_hid) can wait paused
-           or on a full buffer, and the buffering thread raises it itself as
-           it reads. A load posted is still in the queue. */
+        /* Boosted only while a track loads or a load is still in the queue. Not
+           while one waits for the audio before it (fill_waiting_hid): that can
+           last, paused or with the buffer full, and the buffering thread boosts
+           for itself as it reads. */
         if (filling != STATE_FILLING
             || (track_list.in_progress_hid <= 0 && queue_empty(&audio_queue)))
             cancel_cpu_boost();
@@ -5699,8 +5699,8 @@ static bool sink_has_rate(enum pcm_sink_ids sink, unsigned long rate)
     return false;
 }
 
-/* True for a car's sink that takes 44.1 kHz: the music keeps to it, whatever
-   Frequency is set to (audio_sink_rate()) */
+/* True for a car that takes 44.1 kHz: music stays at it, whatever Frequency is
+   set to (audio_sink_rate()) */
 static bool sink_keeps_44(enum pcm_sink_ids sink)
 {
 #ifdef USB_ENABLE_IAP
@@ -5763,7 +5763,7 @@ void audio_set_playback_frequency(unsigned int sample_rate_hz)
     unsigned int sampr = 0;
 
     if (sink_keeps_44(pcm_current_sink()))
-        sample_rate_hz = SAMPR_44; /* the one set waits for the car to go */
+        sample_rate_hz = SAMPR_44; /* the setting applies without the car */
 
     const struct pcm_sink_caps* caps = pcm_sink_caps(pcm_current_sink());
     for (size_t i = 0; i < caps->num_samprs; i += 1)
@@ -5815,7 +5815,7 @@ unsigned int audio_sink_rate(enum pcm_sink_ids sink, bool *remake)
     const unsigned int set = global_settings.play_frequency;
     if (set && sink_has_rate(sink, set))
         return set;
-    /* read without its lock: a wrong one is put right as the track loads
+    /* read without the id3 mutex: a wrong rate is corrected as the track loads
        again (audio_finish_load_track()) */
     const struct mp3entry *id3 = id3_get(PLAYING_ID3);
     if (!stopped && valid_mp3entry(id3))

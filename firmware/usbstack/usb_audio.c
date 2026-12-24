@@ -1211,9 +1211,9 @@ static void usb_audio_disconnect(void)
 
     usb_as_playback_intf_alt = 0;
     usb_audio_stop_playback();
-    /* the endpoint stopped before its buffers go: a packet's interrupt
-       (usb_audio_fast_transfer_complete()) writes to them. After the stop, as
-       the mixer's callback primes it. */
+    /* after the mixer's stop, as its callback primes the endpoint, and before
+       the buffers go, as a packet's interrupt writes to them
+       (usb_audio_fast_transfer_complete()) */
     usb_drv_reset_endpoint(EP_ISO_OUT, false);
     usb_audio_free_buf();
     usbaudio_active = false;

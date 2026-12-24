@@ -362,18 +362,15 @@ bool tagcache_restore_finder(void);
 bool tagcache_restoring(void);
 /* main() has taken the boot's memory: a commit may have the rest. */
 void tagcache_boot_done(void);
-/* What a boot does after a sync, and USB after its session, as Rockbox's own
-   USB mode doesn't reboot: an import if iTunesDB changed, or if there is no
-   database, no scan's file waits and no music plays, else the check of the
-   songs outside Finder's folder, as copied there by hand. True when either
-   begins, which tagcache_get_import() then follows, or when the check is
-   skipped as nothing it reads changed, the caller then going on as after one
-   (show_library_update()). Called once the computer has let go of the disk. */
+/* At a boot and after USB, once the computer has let go of the disk: begins an
+   import if iTunesDB changed, or if there is no database (and no scan's file
+   waits and no music plays), else the check of the songs outside Finder's
+   folder. True if either began, which tagcache_get_import() then follows, or if
+   the check was skipped as nothing it reads changed (show_library_update()). */
 bool tagcache_check_sync(void);
-/* Music's Yes to building a database it found none of, or none it could
-   read: the import as after a sync, the old files removed first, which
-   tagcache_get_import() follows. False with another import under way or
-   music playing, which the caller stops first. */
+/* For Music's Yes, with no database or an unreadable one: removes the old files
+   and begins the import as after a sync, which tagcache_get_import() follows.
+   False with another import under way or music playing. */
 bool tagcache_import_anew(void);
 /* After a USB session, before that check: Cover Flow's slides a making left
    to finish, as USB stopping one leaves, begun under their own phase. True if

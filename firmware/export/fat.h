@@ -217,10 +217,9 @@ int fat_read_mapped(IF_MV(int volume,) unsigned long gen, sector_t sector,
 
 /** Directory stream functions **/
 struct filestr_cache;
-/* Two of fat_readdir()'s errors, all < 0; the others are a read's or a link
-   to no cluster. An entry in use past MAX_DIRENTRIES, where macOS lets a
-   folder grow, is never given; deleted ones there, as a folder keeps once
-   it's emptied, are passed over to its end. */
+/* Two of fat_readdir()'s errors; the others, < 0 too, are failed reads or bad
+   links. FAT_DIR_TOO_LONG: an entry in use past MAX_DIRENTRIES, as macOS can
+   make one; deleted ones there are passed over. */
 #define FAT_DIR_TOO_LONG   (-1)
 #define FAT_DIR_GOES_ROUND (-5) /* its clusters, on a damaged volume */
 int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,

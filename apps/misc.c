@@ -1040,15 +1040,15 @@ bool event_waits_for_operation(long event)
 }
 
 #ifdef USB_DISK_NEEDS_MEMORY
-/* A SYS_USB_CONNECTED read while a plugin holds all memory, that of the disk's
-   buffers too: true if the iPod only charges until the plugin gives it back
-   (usb.h). No session then: nothing is saved or closed for one, and the
-   plugin's screen stays. */
+/* For a SYS_USB_CONNECTED while a plugin holds all memory, the disk session's
+   buffers too: true if the iPod only charges until the plugin ends (usb.h).
+   Then there is no session, nothing is saved or closed and the plugin's screen
+   stays. */
 static bool usb_refused_for_plugin(void)
 {
     if (!plugin_holds_memory() || !usb_handover_wanted())
         return false;
-    /* as in a session: the other threads answer in their time */
+    /* waits for the other threads' answers, as in a session */
     hang_hold(HANG_HOLD_USB, true);
     const bool refused = usb_handover_refused();
     hang_hold(HANG_HOLD_USB, false);
@@ -1092,8 +1092,8 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
                 return SYS_USB_CONNECTED;
             }
 #ifdef USB_DISK_NEEDS_MEMORY
-            /* a plugin that leaves for the cable does, and has the disk
-               offered by that */
+            /* a plugin that leaves for the cable frees the memory, and the disk
+               is offered then */
             if (usb_refused_for_plugin())
             {
                 if (callback != NULL)
@@ -2075,7 +2075,7 @@ static void car_effects_heard_now(void)
     audio_ff_rewind(id3->elapsed);
 }
 
-/* True if they changed */
+/* returns true if the effects changed */
 static bool car_effects_apply(void)
 {
     return dsp_effects_bypass(output_is_car() && !global_settings.car_effects);
@@ -2087,8 +2087,8 @@ void car_effects_follow(void)
         car_effects_heard_now();
 }
 
-/* Runs on the thread that switched the sink (events.h). At another rate all
-   is decoded again, with the effects as now set. */
+/* Runs on the thread that switched the sink (events.h). At another rate the
+   music is decoded again, with the new effects. */
 static void car_sink_changed(unsigned short id, void *data)
 {
     (void)id;

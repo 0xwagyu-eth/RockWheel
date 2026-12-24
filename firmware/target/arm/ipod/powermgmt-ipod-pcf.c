@@ -115,8 +115,8 @@ int _battery_voltage(void)
 }
 
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-/* D2REGC1, the dock connector's 3.3 V: the voltage's code in bits 0-4, the
-   mode in bits 5-7 (7 on, 2 ECO, 0 off), as Apple's 5.5G 1.3 writes it */
+/* D2REGC1, the dock connector's 3.3 V, with Apple's values (5.5G 1.3): the
+   voltage's code in bits 0-4, the mode in bits 5-7 (7 on, 2 ECO, 0 off) */
 #define SUPPLY_ON  0xf8
 #define SUPPLY_ECO 0x58
 #define SUPPLY_OFF 0x18
@@ -133,8 +133,8 @@ static struct
     bool pads_low;
 } supply = { true, ACCESSORY_SUPPLY_AWAKE, -1, false };
 
-/* Low, as Apple's 5.5G leaves them for its standby: an unpowered
-   accessory's lines are then not fed from the iPod's. Else the UART's. */
+/* Low for the standby, as on Apple's 5.5G, so that they don't feed an unpowered
+   accessory; else the UART's. */
 static void dock_serial_pads(bool low)
 {
     const int level = disable_irq_save();
@@ -149,9 +149,8 @@ static void dock_serial_pads(bool low)
     restore_irq(level);
 }
 
-/* With the PMU's I2C bus locked, which its write locks again: the
-   setting's, the power thread's, USB's and the power-off's threads change
-   the state, and the last change's value stays in the register. */
+/* Under the PMU's I2C lock, which its write takes again: several threads change
+   the state, and the register has to end with the last one's value. */
 static void supply_apply(void)
 {
     const bool off = supply.state == ACCESSORY_SUPPLY_POWEROFF;

@@ -163,10 +163,9 @@ static volatile bool sleep_off_requested;
 static volatile bool sleep_held;
 static volatile long sleep_held_since, sleep_held_last;
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-/* The dock's supply goes to ECO at the first step SLEEP_SUPPLY_TICKS into
-   the sleep: the iAP thread, which polls powermgmt_asleep() every 100 ms,
-   has had time to tell the accessory (iap-core.c), as Apple's 5.5G tells it
-   first. */
+/* The dock's supply goes to ECO at the first step this long into the sleep,
+   once the iAP thread, which polls powermgmt_asleep() every 100 ms, has told
+   the accessory (iap_sleep_step()). */
 #define SLEEP_SUPPLY_TICKS (HZ / 5)
 static struct
 {
@@ -1586,8 +1585,8 @@ static void charge_log_step(void)
         charge_log.went++;
     if (charging && !was_charging)
         charge_log.began++;
-    /* The power is read at a step's start, the charge at its end: a stop is
-       the charger's own once the next step still finds the power. */
+    /* The charge is read after the power, so only a next step that still finds
+       the power tells that the charge stopped by itself. */
     if (stopping && powered)
         charge_log.stopped++;
     stopping = powered && was_charging && !charging;
@@ -2468,8 +2467,8 @@ static void sleep_enter(bool pause, bool flush)
 }
 
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-/* Asleep, at each step: ECO once the accessory was told, on while USB is in
-   (usb.c turns it on as the cable comes) */
+/* at each step asleep: the supply to ECO once the accessory was told; on while
+   USB is in, as usb.c has set it */
 static void sleep_supply_step(long tick)
 {
     if (TIME_AFTER(tick, sleep_supply.tick))

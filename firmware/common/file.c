@@ -44,8 +44,8 @@
  * These functions provide a roughly POSIX-compatible file I/O API.
  */
 
-/* For a bootloader that only reads files: with no descriptor open to write,
-   the compiler and the linker leave out what only those reach, in fat.c too */
+/* A bootloader only reads files: with no descriptor opened to write, the
+   compiler and the linker leave out the writing code, fat.c's too */
 #ifdef FILES_READ_ONLY
 #define FILES_WRITABLE false
 #else
@@ -351,8 +351,8 @@ static int fsync_internal(struct filestr_desc *file)
         }
         else if (rc2 < 0)
         {
-            /* a new sector that isn't written may have no cluster: the entry
-               counts none that the chain doesn't have */
+            /* a new sector that isn't written may have no cluster, and the
+               entry's size mustn't count one the chain lacks */
             if (cachep->flags & FSC_NEW)
                 size = MIN(size, (file_size_t)cachep->sector * sector_size);
             FILE_ERROR(ERRNO, rc2 * 10 - 1);
@@ -1226,8 +1226,8 @@ int rbfs_rename(const char *old, const char *new)
         FILE_ERROR(rc == FAT_RC_ENOSPC ? ENOSPC : EIO, rc * 10 - 7);
     }
 
-    /* told of before anything below can fail: 'old' is at its new entry, and
-       its old one is the next new file's */
+    /* before anything below can fail: 'old' is at its new entry, and its old
+       one may be the next new file's */
     fileop_onrename_internal(&oldstr, is_move ? &old_fileinfo : NULL,
                              &newinfo.parentinfo, newname);
 

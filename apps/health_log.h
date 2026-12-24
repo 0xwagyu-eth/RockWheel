@@ -135,8 +135,8 @@ void health_sleep_flush(void);
    (usb_storage_session_ended(), fat_host_marks()). */
 void health_usb_ended(void);
 
-/* At boot, once the disk has been read: adds a line of what the chip's disk
-   DMA had set before this firmware's own setting */
+/* At boot, once the disk has been read: adds a line with the disk DMA's
+   registers as they were before this firmware set them */
 #ifdef ATA_DMA_RANGE
 void health_note_set_up(void);
 #else

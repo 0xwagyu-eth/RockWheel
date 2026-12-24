@@ -1712,8 +1712,8 @@ const struct settings_list settings[] = {
 #endif /* HAVE_WM8978 */
 #endif /* AUDIOHW_HAVE_EQ */
 /* 3-d enhancement effect */
-    /* Mono Audio: SOUND_CHAN_STEREO and SOUND_CHAN_MONO alone of Rockbox's
-       channel modes, by its names in config.cfg; another's line sets nothing */
+    /* Mono Audio: of Rockbox's channel modes only stereo and mono, under its
+       names in config.cfg; a line with another mode sets nothing */
     CHOICE_SETTING(F_SOUNDSETTING, channel_config, LANG_MONO_AUDIO,
                    SOUND_CHAN_STEREO, "channels", "stereo,mono", mono_changed,
                    2, ID2P(LANG_OFF), ID2P(LANG_ON)),
@@ -2851,8 +2851,8 @@ const struct settings_list settings[] = {
 #ifdef HAVE_DIRCACHE
     /*enable dircache for all targets > 2MB of RAM by default*/
     OFFON_SETTING(F_BANFROMQS,dircache,LANG_DIRCACHE_ENABLE,true,"dircache",NULL),
-    /* not "DSZ": 3.0.0 and older keep there the size of a cache cut short,
-       too small for a whole one */
+    /* not "DSZ", where 3.0.0 and older may have left the size of a cache cut
+       short, too small for a whole one */
     SYSTEM_STATUS(0, dircache_size, 0, "DCS"),
 #endif
 

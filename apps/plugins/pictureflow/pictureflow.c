@@ -953,8 +953,8 @@ static void draw_progressbar(int step, int count, char *msg);
 static void draw_splashscreen(unsigned char * buf_tmp, size_t buf_tmp_size);
 #ifdef ITUNESDB_HAVE_ART
 static bool preparing; /* only the album list, on the boot screen */
-/* The list's own screen and bar as Cover Flow opens show once it has taken
-   LIST_SCREEN_DELAY; until then the screen it opens over stays. */
+/* as Cover Flow opens, its list's own screen and bar show only after this
+   long; until then the screen before stays */
 #define LIST_SCREEN_DELAY (HZ / 10)
 static long list_screen_at;
 static bool list_screen_shown;
@@ -1104,8 +1104,9 @@ static void pf_sort(void *base, size_t count, size_t size,
    (tagcache_prepare_shutdown()) until the power is cut. */
 static bool pf_searching, quit_pending;
 
-/* USB, power-off or a reboot come as Cover Flow, opened, makes its list: it
-   stops, and plugin_start() answers the event with the searches closed. */
+/* USB, power-off or a reboot that came while the list was made as Cover Flow
+   opened: the making stops, and plugin_start() answers the event once the
+   searches are closed. */
 static long held_event;
 
 static bool progress_cancel(int step, int count, char *msg)
@@ -1120,7 +1121,7 @@ static bool progress_cancel(int step, int count, char *msg)
                  || action == SYS_REBOOT || action == SYS_USB_CHARGE_HOST;
 #ifdef ITUNESDB_HAVE_ART
     if (preparing && action == SYS_USB_CHARGE_HOST)
-        stops = false; /* no screen of it during Updating Library */
+        stops = false; /* asked about only after Updating Library */
 #endif
     if (stops)
     {
@@ -1594,11 +1595,10 @@ static int compare_albums (const void *a_v, const void *b_v)
     int year_b = ((struct album_data *)b_v)->year;
 
 #ifdef ITUNESDB_HAVE_ART
-    /* By album artist, each one's oldest first and the undated last, then by
-       name, as Music's lists; or by date, oldest first, then by album artist
-       and name; or by name, then album artist, by their places in the tags'
-       files, which Updating Library sorted, as Music > Albums by Name. The
-       songs without an album come last. */
+    /* As Music > Albums: by album artist, date and name; by date, album artist
+       and name; or by name and album artist, by their places in the tags'
+       files, which Updating Library sorted. Oldest first, the undated after
+       them and the songs without an album last. */
     const bool by_year = pf_cfg.sort_albums_by == SORT_BY_YEAR;
     const bool untagged_a = album_a == pf_idx.album_untagged_idx;
     const bool untagged_b = album_b == pf_idx.album_untagged_idx;
@@ -2902,8 +2902,8 @@ static char* get_track_filename(const int track_index)
 
 
 
-/* the slide of the album of this name and artist, any compilations' slide of
-   the name for no artist; -1 for none */
+/* the slide of the album of this name and artist, or for no artist any
+   compilation's slide of the name; -1 for none */
 static int slide_named(const char *album, const char *artist)
 {
     for (int i = 0; i < pf_idx.album_ct; i++)
@@ -2937,9 +2937,9 @@ static int id3_get_index(struct mp3entry *id3)
         if (i >= 0)
             return i;
 
-        /* Its entry's, by its file for tags filled without one
-           (retrieve_id3()): a merged compilation's song by its album, or by
-           the names the entry has, which its file's can differ from */
+        /* else by the names in its entry, as its file's can differ, or by the
+           album alone for a merged compilation. The entry is found by the path
+           if the tags were filled without one (retrieve_id3()). */
         const long idx_id = id3->tagcache_idx > 0 ? id3->tagcache_idx - 1
                             : rb->tagcache_find_entry(id3->path);
         static char album[TAGCACHE_BUFSZ], artist[TAGCACHE_BUFSZ];
@@ -4994,16 +4994,16 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
    stop: each pixel is the mean of the four picture pixels around where it
    falls, and the rows the edges cross blend by how much they cover. Moving
    covers, and the middle one at its own size, are drawn by render_column().
-   A smooth frame is cut between its strips as a key or a cover's step of the
-   wheel comes, unless it is the last one (leave_frame()), and is drawn again
-   once the covers rest. */
+   A key or a wheel's step to the next cover cuts a smooth frame between its
+   strips, unless it is the last one (leave_frame()); it is drawn again once the
+   covers rest. */
 static bool pf_smooth;
 static bool smooth_stoppable = true;
 enum smooth_cut
 {
     SMOOTH_UNCUT,
-    SMOOTH_GIVEN_UP, /* part drawn, not shown: the key's own frame at once */
-    SMOOTH_PLAIN     /* the strips left drawn as moving covers' are, whole */
+    SMOOTH_GIVEN_UP, /* the frame isn't finished or shown: the key's is next */
+    SMOOTH_PLAIN     /* the strips left are drawn as moving covers' are */
 };
 #ifdef PF_COP_FROM
 static volatile enum smooth_cut smooth_cut SHAREDBSS_ATTR; /* the COP's too */
@@ -7479,8 +7479,8 @@ static void context_menu_cleanup(void)
 /* context_menu()'s answer for Go to Artist: Cover Flow quits, for the lists */
 #define PF_LEAVE_FOR_LISTS (-100)
 
-/* Sort By's row, its value at the right end, as in Albums. Any but Year and
-   Name, such as an older file's "artist + year", is Artist. */
+/* the row Sort By with its value at the right end. Any value but Year and Name,
+   such as an older file's "artist + year", counts as Artist. */
 static char sort_by_row[64];
 
 static int sort_by_value(void)
@@ -7496,8 +7496,8 @@ static void sort_by_row_make(void)
                  rb->str(LANG_SORT_BY), rb->str(sort_by_value()));
 }
 
-/* The next in Albums' cycle: Year, Name, Artist. The covers take it as the
-   menu closes (context_menu()). */
+/* the next of Year, Name and Artist; the covers are sorted as the menu closes
+   (context_menu()) */
 static void sort_by_next(struct gui_synclist *list)
 {
     const int by = pf_cfg.sort_albums_by;
@@ -7510,8 +7510,8 @@ static void sort_by_next(struct gui_synclist *list)
         rb->talk_id(sort_by_value(), false);
 }
 
-/* The order chosen, with the middle album's place in it: the covers may not
-   be sorted yet, nor be before Cover Flow opens again. */
+/* Saves the order chosen with the middle album's place in it, counted here as
+   the covers may not be sorted before Cover Flow opens again. */
 static void sort_by_save(void)
 {
     if (cfg_file.cfg.sort_albums_by == pf_cfg.sort_albums_by)
@@ -7524,9 +7524,9 @@ static void sort_by_save(void)
     pf_config_write();
 }
 
-/* Select on the menu's last row, Cancel, works as Menu: back to Cover Flow as
-   it was (onplay_cancel_row() in Music's lists). On Sort By, the row before
-   it, it switches the value in place, the menu staying open. */
+/* Select on the last row, Cancel, works as Menu (onplay_cancel_row() in Music's
+   lists). On the row before it, Sort By, it switches the value and the menu
+   stays open. */
 static int context_menu_callback(int action, const struct menu_item_ex *this_item,
                                  struct gui_synclist *this_list)
 {
@@ -7546,8 +7546,8 @@ static int context_menu_callback(int action, const struct menu_item_ex *this_ite
     return below == 0 ? ACTION_STD_CANCEL : action;
 }
 
-/* the items as in Music's lists; Menu in Go to Artist's albums comes back
-   here (root_menu.c) */
+/* the rows as in Music's lists; Menu in the albums Go to Artist opens comes
+   back to this menu (root_menu.c) */
 enum context_menu_row {
     PF_PLAY_NEXT = 0,
     PF_PLAY_LAST,
@@ -7559,7 +7559,7 @@ enum context_menu_row {
     PF_CANCEL
 };
 
-/* What the menu's row does, on the album or song the menu opened on */
+/* does what the row says with the album or song the menu opened on */
 static int context_menu_act(int chosen, const char *path)
 {
     switch (chosen)
@@ -7573,8 +7573,8 @@ static int context_menu_act(int chosen, const char *path)
             rb->root_menu_go_to_later(path);
             return PF_LEAVE_FOR_LISTS;
         case PF_START_MIX:
-            /* the mix starts with the song in Now Playing, whose Menu comes
-               back to these tracks, or to the covers sorted anew */
+            /* the mix opens Now Playing, whose Menu comes back to these tracks
+               or to the covers sorted anew */
 #ifdef ITUNESDB_HAVE_ART
             rest_effects(false);
 #endif
@@ -7647,7 +7647,7 @@ static int context_menu(void)
     if (chosen >= 0 && chosen < count)
         chosen = rows[chosen];
     sort_by_save();
-    /* before the covers are sorted, which gives the album's tracks up */
+    /* before the covers are sorted, as that frees the album's tracks */
     const int ret = context_menu_act(chosen, path);
     if (pf_cfg.sort_albums_by != by && ret != PLUGIN_USB_CONNECTED)
         sort_albums(pf_cfg.sort_albums_by, true);
@@ -8474,8 +8474,8 @@ static inline bool wheel_touched(void) { return false; }
 #endif /* HAVE_WHEEL_POSITION */
 
 #ifdef PF_STOCK
-/* a key, or the wheel turned a cover's clicks (watch_wheel()), since the
-   loop last looked: a smooth frame being drawn is cut for it */
+/* true if a key or a wheel's step to the next cover (watch_wheel()) came since
+   the loop last looked */
 static bool smooth_interrupted(void)
 {
     if (rb->button_queue_count() > 0)
@@ -8488,17 +8488,17 @@ static bool smooth_interrupted(void)
     return false;
 }
 
-/* Cuts the smooth frame being drawn, if it isn't yet and something came. With
-   Select or Menu down it is finished, plain: together they open the Control
-   Center, which takes the framebuffer for what is shown, and alone they act
-   only once let go or held. */
+/* Cuts the smooth frame being drawn if a key or the wheel came. With Select or
+   Menu down it is finished plain instead: alone they act only once let go or
+   held, and together they open the Control Center, which needs in the
+   framebuffer what is shown. */
 static void smooth_cut_by_key(void)
 {
     if (smooth_cut != SMOOTH_UNCUT || !smooth_interrupted())
         return;
     if (rb->button_status() & (BUTTON_SELECT | BUTTON_MENU))
     {
-        pf_boost(true); /* at rest maybe not; the loop's next turn decides */
+        pf_boost(true); /* may be off at rest; the loop's next turn decides */
         smooth_cut = SMOOTH_PLAIN;
     }
     else
@@ -8941,9 +8941,8 @@ static int pictureflow_main(void)
                 break;
         }
 #ifdef PF_STOCK
-        /* the smooth frame cut for a key or the wheel come meanwhile: given
-           up, it isn't shown, theirs at once; and drawn again once the covers
-           rest */
+        /* A smooth frame that was cut isn't shown if given up; either way it is
+           drawn again once the covers rest. */
         if (drawn && smooth_cut != SMOOTH_UNCUT)
         {
             drawn = smooth_cut == SMOOTH_PLAIN;
@@ -10140,30 +10139,30 @@ struct song_job {
     uint8_t what;
 };
 
-/* The songs are made a pass at a time, each of all the windows, so that an
-   album's songs in a folder take one picture whatever the update looked at:
-   its lead's (covers_table.h, struct covers_groups), a song known with its own
-   if there is one, else the first to be made, else the first of those that
-   shared the picture of one gone or changed. */
+/* The songs are made in passes, each over all the windows. An album's songs in
+   one folder are a group (covers_table.h, struct covers_groups) and take one
+   picture, that of its lead, whichever of them the update looked at. The lead
+   is a song known with its own picture, else the first to be made, else the
+   first that shares the picture of a song gone or changed. */
 enum {
-    PASS_SHARE, /* those known, whose lead has another picture */
-    PASS_LEADS, /* the leads to be made, of their own pictures */
-    PASS_REST,  /* the others to be made; the first shown leads where the lead
-                   isn't */
+    PASS_SHARE, /* the songs known, if their lead has another picture */
+    PASS_LEADS, /* the leads to be made, from their own pictures */
+    PASS_REST,  /* the others to be made; the first with a picture becomes the
+                   lead if the lead has none */
 };
 
-/* The songs to make: what of each of the database's songs, by its number,
-   each looked at once, before any is made, as the core asks; then those of the
-   pass a part at a time, as many as there is room for, from the song from on,
-   next the first left to the next part, -1 for none */
+/* The songs to make. what, codes and buckets have an entry for each song by its
+   number in the database, filled before any song is made, as the core requires.
+   Then jobs has a part of a pass's songs, as many as it has room for: those
+   from song from on; next is the first of the next part, -1 for none. */
 struct song_jobs {
     uint8_t *what;
     uint16_t *codes;    /* itunesdb_song_cover_code() of each */
     /* each one's path's hash bucket, BUCKET_UNKNOWN until the first window
        reads its path: the windows after skip the others' unread */
     uint16_t *buckets;
-    /* the albums' songs by their folders, of[] NULL without the room for it;
-       its places only as the songs are looked at */
+    /* of[] is NULL without the room for it; its places are used only while the
+       songs are looked at */
     struct covers_groups groups;
     int tracks;         /* the numbers what and codes have room for */
     int seen;
@@ -10180,9 +10179,8 @@ struct song_jobs {
 
 #define BUCKET_UNKNOWN 0xffff
 
-/* Puts a song outside Finder's folder, of an album, into its group: the
-   album's songs of the folder. None of a song without an album, whose folder
-   may hold any, nor of Finder's, whose folders are of no album. */
+/* Puts a song into the group of its album and folder. Not one without an album,
+   nor one in Finder's folders, which mix albums. */
 static void song_group(struct song_jobs *c, int idx_id, const int32_t *seek,
                        char *path)
 {
@@ -10199,16 +10197,16 @@ static void song_group(struct song_jobs *c, int idx_id, const int32_t *seek,
     covers_group_join(&c->groups, album * 31 + folder, idx_id);
 }
 
-/* how the song leads its group: with its own picture, one to be made, one it
-   made before it shared another's, or not at all */
+/* how good a lead the song is: 3 with its own picture, 2 to be made, 1 sharing
+   another's picture, 0 none */
 static int song_rank(int what)
 {
     return what == SONG_OWN ? 3 : (what & ~SONG_HIDDEN) == SONG_MAKE ? 2
            : what == SONG_SHARED ? 1 : 0;
 }
 
-/* The song's what, as the window has it: it leads its group if it's better at
-   it than the lead so far, or as good and before it in the database */
+/* Sets the song's what. The song becomes its group's lead if it ranks higher
+   than the lead so far, or the same and is before it in the database. */
 static void song_looked(struct song_jobs *c, int idx_id, int what)
 {
     c->what[idx_id] = what;
@@ -10233,15 +10231,14 @@ static int song_known_as(uint64_t hash)
     }
 }
 
-/* another song's picture, shown, that the song is to have: its code; 0 for
-   none */
+/* the code of the lead's picture that the song is to have; 0 for none */
 static uint16_t song_lead_code(const struct song_jobs *c, int idx_id)
 {
     const int lead = covers_group_lead(c->groups.of, idx_id);
     return lead != idx_id && c->what[lead] == SONG_OWN ? c->codes[lead] : 0;
 }
 
-/* whether the pass makes the song, one of the window */
+/* true if this pass makes the song and it is in the window */
 static bool song_due(const struct song_jobs *c, int idx_id)
 {
     const int what = c->what[idx_id];
@@ -10261,7 +10258,7 @@ static bool song_due(const struct song_jobs *c, int idx_id)
     }
 }
 
-/* how many songs of all the windows the pass makes */
+/* how many songs the pass makes in all the windows */
 static int songs_due(struct song_jobs *c, int pass)
 {
     int due = 0;
@@ -10340,7 +10337,7 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
         return;
     const uint32_t mtime = seek[tag_mtime];
     const uint64_t hash = rb->itunesdb_path_hash(path);
-    /* every song's group by the first window, which reads all paths */
+    /* only in the first window, which reads every path */
     if (bucket == BUCKET_UNKNOWN)
         song_group(c, idx_id, seek, path);
     c->buckets[idx_id] = hash >> (64 - ITUNESDB_COVERS_BUCKET_BITS);
@@ -10352,7 +10349,7 @@ static void collect_song_job(int idx_id, const int32_t *seek, void *data)
     song_looked(c, idx_id, what);
 }
 
-/* the pass's songs of the part from c->from on, as many as there is room for */
+/* collects a part of the pass's songs, from c->from on */
 static void part_song_job(int idx_id, const int32_t *seek, void *data)
 {
     struct song_jobs *c = data;
@@ -10462,7 +10459,7 @@ static struct {
     long decode_ticks, sum_ticks, decode_most, take_ticks;
     int noted;
     int windows, parts, rounds; /* of the songs, made, and of the albums */
-    int groups;                 /* of the albums' songs by their folders */
+    int groups;                 /* struct covers_groups' count */
 #ifdef ITUNESDB_FINDER_LARGE
     /* the pane's pictures of Finder's songs */
     int finder_songs, finder_pictures;
@@ -10664,8 +10661,8 @@ static int song_made(const struct song_job *job,
     return took ? took : made;
 }
 
-/* The known song given its lead's picture, no file read: false if it can't
-   be. */
+/* Gives the song its lead's picture without reading its file; false if it
+   can't. */
 static bool share_song(const struct song_job *job, uint16_t lead_code,
                        uint64_t *path_hash)
 {
@@ -10681,12 +10678,12 @@ static bool share_song(const struct song_job *job, uint16_t lead_code,
     return shared;
 }
 
-/* The song's cover made, of its own picture or its folder's, or known why it
-   has none: -1 for no room left on the disk, which ends the making. One with a
-   picture of its own has its lead's instead, if lead_code isn't 0, its own not
-   read. One whose picture wasn't shown is only looked for in the computer's
-   covers, and kept as it was if they haven't it. *path_hash its path's, 0 for
-   none read. */
+/* Makes the song's cover from its own picture or its folder's, or notes why it
+   has none. Returns -1 if the disk has no room, which ends the making.
+   - With lead_code a song with a picture of its own takes its lead's instead.
+   - A song with SONG_INBOX is only looked for in the computer's covers, and
+     stays as it is if it isn't there.
+   *path_hash is its path's hash, 0 if no path was read. */
 static int make_song(const struct song_job *job, uint16_t lead_code, void *buf,
                      size_t buf_size, uint64_t *path_hash)
 {
@@ -10965,8 +10962,8 @@ struct covers_making {
     bool held;          /* USB or switching off, answered after it */
 };
 
-/* What the window has of the song made: its own picture leads its group if the
-   lead has none shown. */
+/* After a song was made: notes what it is now. With a picture of its own it
+   becomes its group's lead if the lead has none. */
 static void song_done(struct song_jobs *s, int32_t track, uint64_t path_hash)
 {
     s->codes[track] = path_hash ? rb->itunesdb_song_cover_code(path_hash) : 0;
@@ -10976,14 +10973,14 @@ static void song_done(struct song_jobs *s, int32_t track, uint64_t path_hash)
         covers_group_set_lead(s->groups.of, track);
 }
 
-/* makes the pass's song: -1 for no room left on the disk */
+/* makes one song of the pass; -1 if the disk has no room */
 static int make_job(const struct song_jobs *s, const struct song_job *job,
                     const struct covers_making *m, uint64_t *path_hash)
 {
     const uint16_t lead_code = song_lead_code(s, job->track);
     if (s->pass == PASS_SHARE)
         return share_song(job, lead_code, path_hash);
-    /* one that only lacked a place: its file is read if it changed */
+    /* a song that only lacked a place needs no reading unless it changed */
     if (lead_code && (job->what & SONG_HIDDEN) && job->mtime
         && share_song(job, lead_code, path_hash))
         return 1;
@@ -10994,7 +10991,7 @@ static int make_job(const struct song_jobs *s, const struct song_job *job,
     return make_song(job, lead_code, m->decode, m->decode_size, path_hash);
 }
 
-/* the pass's songs of the window, a part at a time: false when cut short */
+/* makes the pass's songs in the window, a part at a time; false if cut short */
 static bool make_songs(struct song_jobs *s, struct covers_making *m)
 {
     for (s->from = 0; s->from >= 0; s->from = s->next)
@@ -11014,7 +11011,7 @@ static bool make_songs(struct song_jobs *s, struct covers_making *m)
                                                m->songs + m->albums);
             rb->reset_poweroff_timer();
             const struct song_job *job = &s->jobs[i];
-            /* no more, one before it in the part leading its group now */
+            /* not due any more if a song before it became its group's lead */
             if (!song_due(s, job->track))
                 continue;
             /* of the song's path, as made, 0 for none read */
@@ -11029,8 +11026,8 @@ static bool make_songs(struct song_jobs *s, struct covers_making *m)
     return true;
 }
 
-/* takes the next of the core's windows, as many songs as its memory holds:
-   false for a failure, which cuts the making short */
+/* takes the core's next window, as many songs as its memory holds; false on a
+   failure, which cuts the making short */
 static bool next_window(struct song_jobs *s)
 {
     if (rb->itunesdb_covers_songs_next(&s->lo, &s->hi) <= 0)
@@ -11041,8 +11038,8 @@ static bool next_window(struct song_jobs *s)
     return true;
 }
 
-/* Looks at every song, a window at a time, the last left open: what each is to
-   be made of, and its group. False when cut short. */
+/* Looks at every song, a window at a time, and sets its group and what is to be
+   made of it. Leaves the last window open. False if cut short. */
 static bool look_at_songs(struct song_jobs *s)
 {
     do
@@ -11061,7 +11058,7 @@ static bool look_at_songs(struct song_jobs *s)
     return true;
 }
 
-/* makes the pass's songs, a window at a time: false when cut short */
+/* makes the pass's songs, a window at a time; false if cut short */
 static bool make_pass(struct song_jobs *s, struct covers_making *m, int pass)
 {
     const int due = songs_due(s, pass);
@@ -11077,19 +11074,19 @@ static bool make_pass(struct song_jobs *s, struct covers_making *m, int pass)
     return true;
 }
 
-/* Makes the songs, every one looked at before the first is made. False when
-   cut short; *anew is set for one to be begun again at once, with the places
-   the songs let go of as they took their leads' pictures. */
+/* Makes the songs, after looking at every one. False if cut short; *anew is set
+   if the making is to begin again at once, as songs that took their leads'
+   pictures freed places. */
 static bool make_all_songs(struct song_jobs *s, struct covers_making *m,
                            bool *anew)
 {
     const bool looked = look_at_songs(s);
-    /* the places' room is the jobs' from here */
+    /* from here the jobs use the groups' places' memory */
     s->groups.room = 0;
     covers_time.groups = s->groups.count;
     if (!looked)
         return false;
-    /* the pictures to be made, a place each at most, and the songs' count */
+    /* each picture to be made takes one place at most */
     const int leads = songs_due(s, PASS_LEADS);
     m->songs = songs_due(s, PASS_SHARE) + songs_due(s, PASS_REST);
     int places = leads;
@@ -11099,7 +11096,7 @@ static bool make_all_songs(struct song_jobs *s, struct covers_making *m,
     if (!make_pass(s, m, PASS_SHARE))
         return false;
     *anew = rb->itunesdb_covers_places_due(places);
-    /* the songs before the one that came to lead take its picture last */
+    /* PASS_SHARE again, for songs whose group got its lead after them */
     return !*anew && make_pass(s, m, PASS_LEADS) && make_pass(s, m, PASS_REST)
            && make_pass(s, m, PASS_SHARE);
 }
@@ -11136,8 +11133,8 @@ static bool make_albums(const struct cover_jobs *c, struct covers_making *m)
     return true;
 }
 
-/* then the albums, a round at a time, each collected again, as many as the
-   core has room for, a round halved while it hasn't: false when cut short */
+/* Then makes the albums in rounds, each collected again and halved until the
+   core has room for it. False if cut short. */
 static bool make_all_albums(struct cover_jobs *c, struct covers_making *m)
 {
     uint64_t from = 0;
@@ -11158,8 +11155,8 @@ static bool make_all_albums(struct cover_jobs *c, struct covers_making *m)
     return true;
 }
 
-/* No song in a group yet, of size bytes at of; they are found among places in
-   the room, let go of once every song was looked at. */
+/* Starts with no song in a group. of has size bytes; places, room bytes, are
+   needed only until every song was looked at. */
 static void groups_begin(struct covers_groups *g, void *of, size_t size,
                          void *places, size_t room, int tracks)
 {
@@ -11171,17 +11168,15 @@ static void groups_begin(struct covers_groups *g, void *of, size_t size,
     rb->memset(places, 0, g->room * sizeof(*g->places));
 }
 
-/* Makes each song's and each album's cover once, and again when what it is
-   made of changes, whatever their number: the core is given every album, and
-   every song is looked at before the first is made. Menu leaves the rest to
-   the next Updating Library; USB and switching off stop it too
-   (covers_stop()). True for a making to be begun again at once, for the
-   places songs let go of. */
+/* Makes each song's and each album's cover once, and again if what it is made
+   of changes. Menu, USB and switching off leave the rest to the next Updating
+   Library (covers_stop()). True if it is to begin again at once, as songs freed
+   places. */
 static bool prepare_covers(void)
 {
-    /* the songs' codes, what of each, their buckets and their groups, then
-       the room lent to the core, then the jobs, at least COVERS_JOBS_MIN of
-       them, and the decoder's */
+    /* The buffer, in order: the songs' codes, what, buckets and groups; the
+       memory lent to the core; the jobs, COVERS_JOBS_MIN bytes at least; the
+       decoder's. */
     const size_t decode_size = 0x40000;
     ALIGN_BUFFER(pf_idx.buf, pf_idx.buf_sz, sizeof(uint64_t));
     if (pf_idx.buf_sz < decode_size + COVERS_JOBS_MIN)
@@ -11224,8 +11219,8 @@ static bool prepare_covers(void)
         covers_later();
         return false;
     }
-    /* the groups go without where the making needs their room: each song has
-       its own picture then */
+    /* no groups if the making needs their memory: each song then has its own
+       picture */
     char *const groups = lend;
     const size_t groups_size = ALIGN_UP(numbers * sizeof(uint32_t),
                                         sizeof(uint64_t));
@@ -11267,7 +11262,7 @@ static bool prepare_covers(void)
     rb->memset(s.what, 0, numbers);
     rb->memset(s.buckets, 0xff, codes_size);
     if (grouped)
-        /* the jobs' and the decoder's room isn't used yet */
+        /* the places use the jobs' and the decoder's memory, free until then */
         groups_begin(&s.groups, groups, groups_size, jobs,
                      decode + decode_size - jobs, tracks);
     bool anew = false;
@@ -11444,8 +11439,8 @@ static enum plugin_status prepare_album_list(void)
        the database's, not the list's */
     if (made != ERROR_USER_ABORT)
     {
-        /* begun again once for the places songs let go of at first, and once
-           for those let go of as it ended */
+        /* again at most twice, for the places songs freed at the start and at
+           the end */
         bool anew = true;
         for (int i = 0; i < 3 && anew; i++)
         {

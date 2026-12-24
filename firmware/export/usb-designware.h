@@ -292,7 +292,7 @@ extern void usb_dw_target_enable_irq(void);
 extern void usb_dw_target_disable_irq(void);
 extern void usb_dw_target_clear_irq(void);
 #ifdef USB_DW_PHY_STEPS
-/* the PHY as the core leaves the bus, is reset and is back on it */
+/* the PHY as the core leaves the bus, as it is reset and as it is back */
 enum usb_dw_phy_step
 {
     USB_DW_PHY_OFF_BUS,

@@ -336,8 +336,8 @@ void settings_load(void) INIT_ATTR;
 /* True if there were no settings to load: the iPod's first start, or after
    they were deleted. */
 bool settings_first_start(void);
-/* False if the file isn't there; without apply, as at boot, also if it couldn't
-   be read to its end. */
+/* False if the file isn't there or, without apply, as at boot, couldn't be read
+   to its end. */
 bool settings_load_config(const char* file, bool apply);
 /* True while that reads a file's lines, for whose settings string_to_cfg()
    calls the callbacks one by one: a callback that would act on the whole
@@ -353,11 +353,9 @@ void status_save(bool force);
    place, after a soon write closed them. */
 void status_save_at_flush(void);
 int settings_save(void);
-/* settings_save()'s work, now, in the caller's thread, not at the disk's
-   idle: the changed settings to config.cfg, whole or not at all. True if
-   written or if nothing changed; false if it could not be. For
-   overclock_boot(), which clears its fault's mark only once Off is on the
-   disk, and for settings_flush_first(). */
+/* settings_save()'s work done now, in the caller's thread, not at the disk's
+   idle: config.cfg is written whole or not at all. False if it couldn't be;
+   true too if nothing changed. */
 bool settings_save_now(void);
 /* Writes now what a settings_save() left to write, the changed settings and
    Control Center's rows, before the other writes of a power-off, USB or a

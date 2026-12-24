@@ -126,9 +126,8 @@ static int iap_acc_repeat = -1;
 /* Set when a session ends with saved modes to restore */
 static bool iap_restore_pending = false;
 #ifdef HAVE_IDLE_SLEEP
-/* The sleep as iap_sleep_step() last saw it, polled, as a USB session may
- * drop a queued post; and the packets handled asleep since, for the
- * accessory log */
+/* The sleep as iap_sleep_step() last saw it (polled, as a USB session may drop
+ * a queued post), and the packets handled asleep, for the accessory log */
 static struct
 {
     bool asleep;
@@ -1554,10 +1553,10 @@ static void iap_note_supply(void)
 #endif
 
 #ifdef HAVE_IDLE_SLEEP
-/* Drops a frame begun before the wake and, for an accessory yet to
- * identify, starts the bit rate's hunt again: the line may have been low
- * or noisy while asleep, the accessory's supply low. An identified one's
- * rate stays, for the RequestIdentify. */
+/* At a wake: drops a frame begun before it, as the line may have been noisy
+ * with the accessory's supply low. For an accessory yet to identify the hunt
+ * for the bit rate starts again; an identified one's stays, for the
+ * RequestIdentify. */
 static void iap_rx_resync(void)
 {
     const int level = disable_irq_save();
@@ -1568,13 +1567,12 @@ static void iap_rx_resync(void)
         iap_bitrate_set(global_settings.serial_bitrate);
 }
 
-/* At the sleep, before the Video's supply goes to ECO (powermgmt.c), as
- * Apple's 5.5G 1.3 does: NotifyiPodStateChange's Sleep to an accessory
- * identified with IdentifyDeviceLingoes, and EndHighPower to a transmitter.
- * At the wake, after the supply is on again, which is RockWheel's (Apple's
- * stays at ECO until an accessory asks): PowerOn and RequestIdentify, as
- * Apple's sends them, so that the accessory identifies again; and
- * BeginHighPower, RockWheel's too, as a transmitter identified by the
+/* Tells the accessory of a sleep and a wake, as Apple's 5.5G 1.3 does.
+ * At the sleep, before the supply goes to ECO (powermgmt.c): state Sleep to one
+ * identified by IdentifyDeviceLingoes, EndHighPower to a transmitter.
+ * At the wake: PowerOn and RequestIdentify, so that it identifies again.
+ * RockWheel's own is that the supply is on by then (Apple's stays at ECO until
+ * an accessory asks), and the BeginHighPower, as a transmitter that used the
  * legacy Identify gets no RequestIdentify. */
 static void iap_sleep_step(void)
 {
@@ -1603,8 +1601,8 @@ static void iap_sleep_step(void)
     }
 
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-    /* the sleep's supply, which the log's ring may have lost by now: the
-     * wake's isn't noted yet (iap_periodic()) */
+    /* the sleep's supply again, as the log's ring may have lost its note; the
+     * wake's is noted after this (iap_periodic()) */
     acclog_note("awake: %u packets handled asleep, dock supply was 0x%02x",
                 iap_sleep.packets, iap_noted_supply);
 #else
@@ -2398,9 +2396,9 @@ void iap_handlepkt(void)
         iap_rxlen += (length+2);
         restore_irq(level);
 
-        /* A use while awake. Asleep it isn't: an accessory may keep
-         * talking then, and only a remote's press or the music an
-         * accessory starts wakes the iPod (powermgmt.c). */
+        /* Asleep a packet is no use of the iPod: an accessory may keep talking,
+         * and only a remote's press or music it starts wakes the iPod
+         * (powermgmt.c). */
 #ifdef HAVE_IDLE_SLEEP
         if (powermgmt_asleep())
             iap_sleep.packets++;

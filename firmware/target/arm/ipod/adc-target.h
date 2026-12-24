@@ -30,7 +30,7 @@
 #define ADC_LAST ADC_ACCESSORY
 #endif
 #ifdef USB_LOOKS_FOR_ADAPTER
-#define ADC_USB_LINE (ADC_LAST + 1) /* the data line switched to it */
+#define ADC_USB_LINE (ADC_LAST + 1) /* D+ or D-, whichever is switched to it */
 #define NUM_ADC_CHANNELS (ADC_LAST + 2)
 #else
 #define NUM_ADC_CHANNELS (ADC_LAST + 1)

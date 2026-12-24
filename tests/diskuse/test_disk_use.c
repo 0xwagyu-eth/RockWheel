@@ -18,12 +18,13 @@
  *
  ****************************************************************************/
 
-/* About's disk use (apps/disk_use.c, built here itself to reach its state):
-   the count of random disks against the rule written out plainly, by its own
-   walk and with the songs' bytes of the library check's (tagcache.c's, taken
-   out by make_src.py); that no count outlives what it was made of, over USB
-   sessions, power cuts, stopped counts and removals; and that a change made
-   without RockWheel, and no other, owes the free space's (free_space.c). */
+/* About's disk use (apps/disk_use.c, included here to reach its state):
+   - the count of random disks against the rule written out plainly, by its own
+     walk and with the library check's bytes (tagcache.c, by make_src.py);
+   - no count outlives what it was made of, over USB sessions, power cuts,
+     stopped counts and removals;
+   - only a change made without RockWheel owes the free space's count
+     (free_space.c). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +55,7 @@ static int outside;
 #define TAGCACHE_STATEFILE       "database_state.tcd"
 #define SCAN_MARK_SIM_FILE       "scan_mark.dat"
 #define windows_bin check_windows_bin   /* disk_use.c has its own */
-/* what the check can't be skipped for whatever the files, nothing here */
+/* what keeps a check from being skipped whatever the files: nothing here */
 static const char *doubt;
 static const char *fp_doubt(bool importing)
 {
@@ -69,8 +70,7 @@ bool ns_volume_is_visible(int volume)
 {
     return volume == 0;
 }
-/* folders cached in part, which the walk of the simulator's folders has none
-   of */
+/* folders cached in part, which only the test makes */
 static unsigned int cut_folders;
 #include DISKUSE_SRC
 
@@ -475,8 +475,9 @@ static void lives(void)
     counted_right("a file cut short");
 }
 
-/* a boot's steps, the check's walk giving the songs' bytes or not, its import
-   changing the database or not: the changes told of before the count is kept */
+/* a boot's steps, with or without the songs' bytes from the check's walk, and
+   with or without an import that changes the database: the changes reported
+   before the count is saved */
 static int told(bool walked, bool imported)
 {
     boot();
@@ -536,8 +537,8 @@ static void changes(void)
     }
     check_case = NULL;
 
-    /* the library's thread at the file before the first look, and the power
-       cut before the count: the next boot tells still */
+    /* the library's thread marked the count outdated before the first look and
+       the power was cut before the count: the next boot still reports it */
     put("/Music/b.mp3", 1);
     boot();
     disk_use_outdated();
@@ -549,7 +550,7 @@ static void changes(void)
     boot();
     disk_use_outdated();
     CHECK_EQ(told(false, true), 1);
-    /* RockWheel's own such cut, with nothing changed */
+    /* the same with nothing changed without RockWheel */
     disk_use_library_changed();
     CHECK_EQ(told(true, false), 0);
 
@@ -590,8 +591,7 @@ static void changes(void)
     CHECK_EQ(told(true, true), 0);
 }
 
-/* a path with its volume's name, as the check and the database have it on the
-   iPod, is counted as without */
+/* a path with its volume's name, as on the iPod, counts as one without */
 static void volumes(void)
 {
     static const struct { const char *path; bool counted; } at[] = {

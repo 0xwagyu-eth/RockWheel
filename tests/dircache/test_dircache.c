@@ -1,14 +1,14 @@
 /* tests/dircache: the tree's dircache.c over its FAT driver (tools/fstest's
-   file system built with HAVE_DIRCACHE), on FAT32 images of a user's 1 TB
-   iPod Classic: 62,544,005 clusters of 16 KB. Folders whose listing can't be
-   read to its end stand between good ones: full to FAT's limit of 65536
-   entries, longer, going round, linked out of the volume, or on sectors that
-   fail. The rest of the volume must be cached whole, a folder cut short must
-   not count as whole, and what the files' interface gives must be the same,
-   the errors too, with the cache and without. Then the entries' numbers, by
-   which a file is written, renamed and removed: beside long entries that
-   lost their short one, a volume's label and sectors whose read failed, only
-   the file's own entries may change. Each case runs in a process of its own.
+   file system built with HAVE_DIRCACHE), on FAT32 images of a 1 TB disk.
+   - Among good folders stand some that can't be read to their end: at FAT's
+     limit of 65536 entries, longer, going round, linked out of the volume or on
+     sectors that fail. The rest must be cached whole, a folder cut short must
+     not count as whole, and the files' interface must give the same, errors
+     too, with the cache and without.
+   - A file is written, renamed and removed by its entries' numbers: only its
+     own entries may change, also beside long entries without their short one, a
+     volume's label or sectors whose read failed.
+   Each case runs in a process of its own.
 
    test_dircache IMG [CASE]   the images go to IMG, one at a time */
 #include <stdio.h>
@@ -601,9 +601,9 @@ static int tree_entries(int *cut)
 
 /** The cases **/
 
-/* The disk of the report: the folders before the one in question, 50 of
-   Finder's with nothing in them, and the music after it. bad is made by the
-   case, NULL for a disk without it. Folders of 8 albums of 12 songs. */
+/* A disk with 50 empty folders of Finder's, then the folder in question, then
+   the music: ARTISTS artists with 2 albums of 12 songs each. bad makes the
+   folder in question, NULL for a disk without it. */
 #define ARTISTS 40
 
 static struct folder x;        /* the folder in question, once written */
@@ -672,7 +672,7 @@ enum kind
 {
     X_NONE,
     X_PLAIN,            /* x_songs more in it */
-    X_FULL,             /* to FAT's limit, as after 15000 songs were moved out */
+    X_FULL,             /* to FAT's limit */
     X_FULL_SONG,        /* the same with a song at its very end */
     X_EMPTIED,          /* longer, but emptied: macOS never makes one short */
     X_LONG,             /* longer than FAT allows, with songs past it */

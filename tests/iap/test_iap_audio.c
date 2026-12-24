@@ -457,9 +457,9 @@ static void check_headphones_play(unsigned int rate)
     CHECK_EQ(heard.jumps, 0);
 }
 
-/* A session that starts and ends as a track of either rate plays, with any
-   list and in any order of what follows: one announcement, and no music at a
-   rate it wasn't decoded for, in the car or after it */
+/* A session that starts and ends while a track of either rate plays, with any
+   list of rates and any order of the events: one announcement, and no music at
+   a rate it wasn't decoded for, in the car or after it */
 static void test_sessions(void)
 {
     static const int things[] = { AUDIO_THREAD, OPEN, SET_44, SET_48 };
@@ -685,8 +685,8 @@ static void test_set_cur(void)
     stop();
 }
 
-/* iAP2's car is told in its own way alone, iAP1's in its own, or the log says
-   it wasn't */
+/* an iAP2 car is told the rate only by iAP2, an iAP1 car only by iAP1, and the
+   log says if it wasn't told */
 static void test_announcement(void)
 {
     check_case = "the announcement";

@@ -128,13 +128,13 @@ void audio_set_crossfade(int enable);
 #ifdef HAVE_PLAY_FREQ
 void audio_set_playback_frequency(unsigned int sample_rate_hz);
 #endif
-/* The rate a sink is to run at as it is switched to (mixer_sink_rate_cb):
-   Frequency's or the playing track's; a car's, 44.1 kHz for the whole session
-   where it takes that, as not every car follows a change. A plugin's sound
-   and a recording keep the rate they set. */
+/* The rate a sink is to start at (mixer_sink_rate_cb): the setting Frequency's,
+   or else the playing track's. A car that takes 44.1 kHz has that for the whole
+   session, as not every car follows a change. A plugin's sound and a recording
+   keep the rate they set. */
 unsigned int audio_sink_rate(enum pcm_sink_ids sink, bool *remake);
-/* The output's rate changed with its sink: what is decoded is decoded again
-   from the place heard. From any thread, waiting for none. */
+/* The output's rate changed with its sink: has the music decoded again from
+   where it is heard. From any thread; doesn't wait. */
 void audio_output_rate_changed(void);
 #ifdef HAVE_ALBUMART
 void set_albumart_mode(int setting);

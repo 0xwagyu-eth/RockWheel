@@ -141,7 +141,7 @@ static int sleep32_why(bool hold)
 {
     if (cpu_frequency != CPUFREQ_DEFAULT || get_cpu_boost_counter() != 0)
         return SLEEP32_WHY_CLOCK;
-    /* an unplug not counted yet still has USB's controller on */
+    /* until an unplug is handled USB's controller is still on */
     if (power_input_status() != POWER_INPUT_NONE || usb_inserted())
         return SLEEP32_WHY_POWER;
     if (ide_powered())

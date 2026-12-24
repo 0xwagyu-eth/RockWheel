@@ -277,10 +277,9 @@ static struct {
     int8_t   alt;
 } stream;
 
-/* The stream's requests, for the accessory log, all on the USB thread. A car
- * may repeat them without end: STREAM_NOTES of them are noted at once, then
- * one more for each STREAM_NOTE_EVERY that passes; all are counted, for the
- * session's last note. */
+/* The stream's requests, for the accessory log, all on the USB thread. As a car
+ * may repeat them without end, STREAM_NOTES are noted at once, then one per
+ * STREAM_NOTE_EVERY; the session's last note has the count of all. */
 #define STREAM_NOTES      16
 #define STREAM_NOTE_EVERY (10 * HZ)
 static struct {

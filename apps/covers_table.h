@@ -111,12 +111,14 @@ static inline int covers_round_halve(int count, uint64_t from, uint64_t *to,
     return -1;
 }
 
-/* The songs of an album in one folder, a group, take one picture between them,
-   as each may have its own copy of it, saved apart: that of the group's lead,
-   one of them. A song is its number in the database. of[] has a word for each:
-   0 for a song in no group; the group's first number + 1; and at that first
-   COVERS_GROUP_LEAD and the lead's number + 1. The groups are found in places
-   by their keys while they're made, room of them, an eighth left free. */
+/* The songs of an album in one folder are a group and share one picture, that
+   of the group's lead, as each file may have its own copy of it. A song is its
+   number in the database. of[] has a word for each:
+     0                        in no group
+     first + 1                the group's first song
+     COVERS_GROUP_LEAD | (lead + 1)   at that first song: the group's lead
+   places finds the groups by their keys while they are made; it has room
+   entries, of which an eighth stays free. */
 #define COVERS_GROUP_LEAD 0x80000000u
 struct covers_group {
     uint32_t key;       /* the high half of the group's */

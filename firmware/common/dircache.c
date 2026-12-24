@@ -269,8 +269,8 @@ static struct dircache_runinfo
     } dcrivol[NUM_VOLUMES];
 } dircache_runinfo;
 
-/* entries that found no room and the cache goes without, since it was last
-   emptied for a full build, and since boot (dircache_get_info()) */
+/* entries left out for want of room, since the last full build began and since
+   boot (dircache_get_info()) */
 static unsigned int full_count, full_total;
 
 /* folders not read to their end (dircache_get_cut()) */
@@ -1251,13 +1251,14 @@ static void process_events(void)
 }
 
 #if defined (DIRCACHE_NATIVE)
-/* a disk that takes a second to fail a read may take minutes for a scan */
+/* A read that fails after this long is a slow one. The scan stops at the
+   SAB_SLOW_MAXth, as it could take minutes. */
 #define SAB_SLOW_READ HZ
 #define SAB_SLOW_MAX  4
 
 /**
- * note the folder idx, whose scan ended at an error; get_path_sub() needs more
- * stack than the scan's thread has
+ * note the folder idx, whose scan ended at an error. Without get_path_sub(),
+ * which needs more stack than the scan's thread has
  */
 static void note_cut(int idx, int error, unsigned int entry, bool stopped)
 {
@@ -1434,15 +1435,15 @@ static void sab_process_sub(struct sab *sabp)
 
         if (error == FAT_DIR_GOES_ROUND)
         {
-            /* its entries came again under other numbers, where one would
-               stay when its file is removed: none are kept */
+            /* its files were given twice, under two numbers, and a removal
+               would leave one of them: none are kept */
             free_subentries(DCRIVOL(infop), downp);
             establish_frontier(compp->idx, FRONTIER_NEW);
         }
         else
         {
-            /* one not read to its end is never settled: what the cache
-               hasn't of it is looked for on the disk */
+            /* a folder not read to its end is never settled, so what isn't
+               cached is looked for on the disk */
             establish_frontier(compp->idx, error < 0 ? FRONTIER_ZONED :
                                                        FRONTIER_SETTLED);
         }

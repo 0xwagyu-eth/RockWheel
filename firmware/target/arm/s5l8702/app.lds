@@ -89,8 +89,8 @@ SECTIONS
         _iend = .;
     } > IRAM
 
-    /* The ARM ABI's 8 bytes, as for every stack: off them a printf reads its
-       64-bit arguments a word away */
+    /* aligned to 8 bytes by the ARM ABI: else printf misreads 64-bit
+       arguments */
     .stack (NOLOAD) :
     {
        *(.stack)
@@ -112,11 +112,10 @@ SECTIONS
        _end = .;
     } > DRAM
 
-    /* The main thread's, in DRAM, as IRAM hasn't room for its deepest paths.
-       After .bss, not before it: ROLO copies a new image over this one's load
-       span, which .bss follows, while it runs on this stack. The 4 KB below
-       hold nothing, so that an overflow, and the panic that finds it, which
-       runs on this stack too, don't write over .bss */
+    /* The main thread's stack, in DRAM, as IRAM hasn't room for its deepest
+       paths. After .bss, as ROLO copies a new image over the load span while it
+       runs on this stack. The 4 KB below are left empty, so that an overflow,
+       and the panic that finds it, don't write over .bss */
     .mainstack (NOLOAD) :
     {
        . = ALIGN(CACHEALIGN_SIZE);

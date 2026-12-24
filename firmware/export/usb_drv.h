@@ -123,7 +123,7 @@ bool usb_drv_connected(void);
 
 #if CONFIG_USBOTG == USBOTG_ARC
 /* A connection as the controller saw it, from usb_drv_init() to
-   usb_drv_exit(): which side a failed one stopped at */
+   usb_drv_exit() */
 struct usb_drv_connection
 {
     unsigned int resets;        /* bus resets; the cable's end can look like
@@ -134,14 +134,14 @@ struct usb_drv_connection
     unsigned long portsc;       /* PORTSC1 at its end, the PHY still on */
 };
 
-/* The first wait of the driver's given up since boot, and the controller as
-   it was then, before RUN went off */
+/* The driver's first wait given up since boot, and the controller's state then,
+   before RUN went off */
 struct usb_drv_stuck
 {
     const char *wait;       /* what for; NULL: none given up */
     long tick;
-    bool registers;         /* those below read: not for the PHY's waits,
-                               which have no clock for them yet */
+    bool registers;         /* whether those below were read: only if the
+                               controller was given up with the wait */
     long idle;              /* ticks since the last transfer's end */
     unsigned long status;   /* USBSTS; 0x10: its bus master met an error */
     unsigned long portsc, prime, flush, ready, complete;
@@ -186,13 +186,13 @@ void usb_drv_wait_given_up(const char *wait);
    or controller stopped: its packets may have been stuck */
 bool usb_drv_stopped_sending(void);
 #ifdef USB_SILENT_RECONNECT
-/* The bus silent for so many ticks and still so, neither resumed nor reset:
-   the computer asleep, or its port shut. The controller's clocks on. */
+/* True if the bus has been silent for at least ticks: the computer sleeps or
+   has shut the port. Needs the controller's clocks on. */
 bool usb_drv_silent_for(long ticks);
-/* such a silence amid a disk's command, before the bus is left: counted */
+/* counts such a silence amid a disk command, before the bus is left */
 void usb_drv_note_silence(void);
-/* A wait of this connection's given up: the controller is off the bus, and
-   nothing more comes of it, until the next usb_drv_init() */
+/* True if the controller was given up in this connection, not just a wait for
+   the PHY: it is off the bus until the next usb_drv_init() */
 bool usb_drv_gave_up(void);
 #endif
 #elif CONFIG_USBOTG == USBOTG_DESIGNWARE
@@ -229,17 +229,17 @@ struct usb_drv_counters
 #endif
 };
 const struct usb_drv_counters *usb_drv_get_counters(void);
-/* An endpoint still receiving: after usb_drv_reset_endpoint(), one that didn't
-   stop, whose buffer the controller may yet write to */
+/* True if the endpoint is still receiving. After usb_drv_reset_endpoint() that
+   means it didn't stop, and the controller may yet write to its buffer. */
 bool usb_drv_receiving(int endpoint);
 #ifdef USB_DW_SUSPEND
-/* the bus suspended for so many ticks and still so: true once each time */
+/* true, once for each suspend, if the bus has been suspended for ticks */
 bool usb_drv_suspended_for(long ticks);
 #endif
 #endif
 #ifdef USB_LOOKS_FOR_ADAPTER
-/* The data lines' levels: 0 both low, 3 both high, as no computer has them.
-   USB's clocks on, the PP502x's PHY awake; the controller needn't run. */
+/* The data lines' state: 0 both low, 3 both high, which no computer has. Needs
+   USB's clocks on and the PP502x's PHY awake, not the controller running. */
 int usb_drv_lines(void);
 #endif
 #ifdef USB_HAS_ISOCHRONOUS

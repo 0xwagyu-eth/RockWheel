@@ -184,12 +184,11 @@ static bool settings_file_whole(const char *path, bool ours)
     return whole;
 }
 
-/* At boot, before the file is read or written: the newest whole copy takes
-   the name, as fw_recover() raises an FW_KEEP file's. An earlier firmware's
-   .new cut short is removed first, and an empty file counts as none: the
-   .old beside it is taken if there is one (a cut's, or the copy an earlier
-   firmware kept), else none, so that a first start asks its questions.
-   False if one couldn't be read: the newest may still be beside the name. */
+/* At boot, before the file is read or written: gives the name to the newest
+   whole copy, as fw_recover() does. First an earlier firmware's .new that was
+   cut short is removed, and an empty file, so that its .old is taken or the
+   first start asks its questions. False if one couldn't be read: the newest
+   may still be beside the name. */
 static bool settings_file_recover(const char *file, const char *new)
 {
     errno = 0;
@@ -264,12 +263,11 @@ bool settings_first_start(void)
     return first_start;
 }
 
-/* config.cfg is there, but this boot couldn't read it to its end: the rest of
-   the settings are the defaults (settings_save_file()) */
+/* config.cfg is there but couldn't be read to its end at boot: the rest of the
+   settings are defaults (settings_save_file()) */
 static bool config_unread = false;
 
-/* At boot: false if the file couldn't be read to its end, also when tried
-   again. */
+/* At boot: false if the file couldn't be read to its end in three tries. */
 static bool settings_load_file(const char *file, const char *new)
 {
     for (int tries = 3; tries > 0; tries--)
@@ -867,8 +865,8 @@ static bool settings_write_config(struct fw *w, int options)
 #ifndef __PCTOOL__
     if (options == SETTINGS_SAVE_ALL && ok)
     {
-        /* add openplugin entries to the open settings file, which they
-           are written to directly: what w holds goes first */
+        /* add openplugin entries, which are written to the file directly, so
+           what w holds goes first */
         ok = fw_flush(w);
         if (ok)
             open_plugin_export(w->fd);
@@ -877,17 +875,14 @@ static bool settings_write_config(struct fw *w, int options)
     return ok;
 }
 
-/* One save at a time: a second, as the flush at a power-off or USB during the
-   storage thread's, would write the same .tmp over it. It waits however long
-   the first takes (a spin-up, a card's free-cluster scan), as a skipped flush
-   would leave .resume.cfg older than its own changes. The writer needs nothing
-   the waiter holds: the callers are threads' top levels, and the drivers don't
-   wait on the storage thread. saving is set and tested with no yield between,
-   the threads being on one core. w and buf are static under it, off the
-   storage thread's 4 KB stack (storage.c), where most saves run at the
-   disk's idle.
-   A config.cfg this boot couldn't read isn't saved over with the defaults
-   once it can be: the next boot loads it. One that still can't be is. */
+/* One save at a time, as a second would write the same .tmp: the flush at a
+   power-off or USB waits for the storage thread's, however long it takes, as a
+   skipped one would lose the last changes. The writer needs nothing the waiter
+   holds: the callers are threads' top levels, and the drivers don't wait on the
+   storage thread. saving is set and tested with no yield between, the threads
+   being on one core. w and buf are static for the storage thread's 4 KB stack.
+   A config.cfg that couldn't be read at boot but can be now isn't overwritten
+   with the defaults: the next boot loads it. One that still can't be is. */
 static bool settings_save_file(const char *file, enum fw_policy policy,
                                int options)
 {
@@ -1094,8 +1089,8 @@ bool settings_save_config(int options)
         }
     }
 
-    /* not FW_KEEP: the .new or .old a cut leaves would stay beside a name
-       the user chose, raised only at EQS_DIR's top (eq_files.c) */
+    /* not FW_KEEP, as only eq_files.c puts right what a cut leaves beside a
+       name the user chose, and only in EQS_DIR itself */
     if (settings_save_file(filename, FW_CACHE, options))
         splash(HZ, ID2P(LANG_SETTINGS_SAVED));
     else

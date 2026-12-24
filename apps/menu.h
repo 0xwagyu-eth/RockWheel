@@ -220,8 +220,9 @@ void menu_now_playing_away(bool away);
 /* For the Control Center's lists, opened inside another list's get_action()
    (control_center.c): keeps aside what this file keeps of the lists open
    (the rows the list on the screen shows, the tree, the menu over Now
-   Playing's, the panel), with no list open, until it's given back. One at a
-   time. */
+   Playing's, the panel), with no list open, until it's given back. A row
+   whose function was running isn't opened again meanwhile: do_menu() gives
+   GO_TO_ROOT. One at a time. */
 void menu_state_save(void);
 void menu_state_restore(void);
 struct gui_synclist;

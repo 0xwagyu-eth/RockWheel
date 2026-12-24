@@ -188,9 +188,9 @@ void power_off(void)
     memset((void*)0x4000c000, 0, 0xc000);
 #endif
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-    /* Off before the standby, as Apple's 5.5G turns it off 100 ms after
-       telling the accessory: iap-core.c tells it at its tick after
-       SYS_POWEROFF, within shutdown_hw()'s quarter second before this. */
+    /* The accessory was told 100 ms before or more, as by Apple's 5.5G:
+       iap-core.c does so at SYS_POWEROFF, and shutdown_hw() then waits a
+       quarter of a second. */
     accessory_supply_set_state(ACCESSORY_SUPPLY_POWEROFF);
 #endif
     pcf50605_standby_mode();

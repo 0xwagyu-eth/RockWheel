@@ -385,8 +385,8 @@ static void again_setup(void)
         fail("save");
 }
 
-/* A save waiting for the boot that promotes it: where the tree's own take the
-   name at once, an earlier firmware's .new. */
+/* a save that waits for the next boot to take the name; if the tree's saves
+   take it at once, an earlier firmware's .new */
 static void boot_setup(void)
 {
     settings_setup();
@@ -403,9 +403,9 @@ static void boot_action(void)
     cfg_boot(CONFIGFILE);
 }
 
-/* The second save before the next boot. Where a save went to .new, the
-   second removed the first's, so a cut may leave the one of the last boot;
-   where it takes the name once whole, never. */
+/* The second save before the next boot. If saves go to .new, the second removes
+   the first, so a cut may leave the last boot's file; if a whole save takes the
+   name at once, it never does. */
 static void again_action(void)
 {
     cfg_save(CONFIGFILE, &cfg_c);

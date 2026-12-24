@@ -337,60 +337,57 @@
 #define USB_READ_BUFFER_SIZE (1024*24)
 
 #if !defined(SIMULATOR) && !defined(BOOTLOADER)
-/* USB as Apple's firmware for the iPod classic (2.0.5) does it. Each part
-   stands alone: without its define it is as in the bootloader. */
+/* USB as in Apple's firmware for the iPod classic (2.0.5). Without a switch
+   that part is as in the bootloader. */
 
-/* the controller off the bus before and after its reset, and reset once more
-   at a connection's end, before its clocks go off (usb-designware.c) */
+/* the controller is off the bus around its reset, and is reset once more at a
+   connection's end, before its clocks go off (usb-designware.c) */
 #define USB_DW_RESET_AT_EXIT
 
-/* a halt set or cleared takes back what its endpoint has under way, and an
-   answer to a halted endpoint starts once the computer clears it
-   (usb-designware.c). What was taken back isn't answered, but for the next
-   command's receive (usb_storage.c) */
+/* a halt set or cleared cancels its endpoint's transfer, and an answer on a
+   halted endpoint starts once the computer clears it (usb-designware.c). A
+   cancelled transfer isn't answered, but the receive of the next command
+   starts again (usb_storage.c) */
 #define USB_HALT_HOLDS_TRANSFER
 
-/* the PHY's own values, in Apple's order: as it starts, some 6 ms before the
-   controller's reset, around that reset, once on the bus and as it stops
-   (usb-s5l8702.c) */
+/* the PHY's own values, written in Apple's order at its start, around the
+   controller's reset, once on the bus and at its stop (usb-s5l8702.c) */
 #define USB_DW_PHY_STEPS
 
 /* the FIFOs sized from the controller's own parameters (usb-designware.c) */
 #define USB_DW_FIFOS_FROM_HW
 
-/* a write answered with its blocks still in memory, up to Apple's 6 MB of
-   them, and a thread writes them to the disk meanwhile; unlike Apple's, a
-   write that fails there fails the computer's next command (usb_storage.c) */
+/* a write is answered with its blocks still in memory, up to Apple's 6 MB of
+   them, and a thread writes them to the disk; unlike with Apple's, a write
+   that fails there fails the computer's next command (usb_storage.c) */
 #define USB_WRITE_BUFFER_SIZE (1024*32)
 #define USB_WRITE_BEHIND
 #define USB_WRITE_QUEUE_SIZE (1024*1024*6)
 
-/* a read off the disk before it is sent, not half by half with the sending;
-   one that goes on from the last reads up to so much, for the next ones too */
+/* a read is all off the disk before it is sent; one that goes on from the
+   last reads up to this much, for the next ones too (usb_storage.c) */
 #define USB_READ_AHEAD_SIZE (1024*512)
 
-/* the bus suspended: the disk's endpoints and the PHY's clock off until it
-   goes on (usb-designware.c), and after a second all the computer wrote put on
-   the disk (usb.c) */
+/* while the bus is suspended the disk's endpoints and the PHY's clock are off
+   (usb-designware.c); after a second of it all the computer wrote goes to the
+   disk (usb.c) */
 #define USB_DW_SUSPEND
 
-/* a request that comes while a bus reset waits for the USB thread, with all
-   the computer wrote still to go to the disk, is answered after it
-   (usb_core.c) */
+/* a request that comes while a bus reset waits for the USB thread, busy with
+   the disk, is answered after the reset (usb_core.c) */
 #define USB_KEEP_SETUP_AT_RESET
 
-/* endpoint 0 receives into the driver's buffer alone, so that a request which
-   comes in place of a data or status stage is found there, the last of several,
-   and what came is told by its size (usb-designware.c) */
+/* endpoint 0 receives only into the driver's buffer, so that a request that
+   comes in place of a data or status stage is found there (usb-designware.c) */
 #define USB_DW_EP0_OWN_BUFFER
 
-/* the data lines looked at before USB starts: an adapter that Apple's
+/* the data lines are measured before USB starts: an adapter that Apple's
    firmware knows by them gets 500 mA at once, and USB isn't started for it
    (usb.c, usb-s5l8702.c) */
 #define USB_LOOKS_FOR_ADAPTER
 
-/* the dips of USB's power and what the last plug met, for health.log (usb.h).
-   Needs USB_LOOKS_FOR_ADAPTER */
+/* the dips of USB's power and what the last plug met are kept for health.log
+   (usb.h). Needs USB_LOOKS_FOR_ADAPTER */
 #define USB_LOGS_PLUGS
 #endif
 

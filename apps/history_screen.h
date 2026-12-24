@@ -29,8 +29,8 @@
 int history_screen(void);
 /* Makes the next opening a new one, at its first page. */
 void history_screen_new(void);
-/* In history_screen(), under another screen or not: what it shows stays as
-   read from the caches. */
+/* True while history_screen() runs, also under another screen: what it shows
+   doesn't follow the caches. */
 bool history_screen_open(void);
 
 #endif /* _HISTORY_SCREEN_H_ */

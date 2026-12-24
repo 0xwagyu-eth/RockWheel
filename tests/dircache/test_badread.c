@@ -1,13 +1,12 @@
-/* What one read that fails does to the files: each operation on a FAT32
-   volume in memory, with its nth read failing, for every n it has. Whichever
-   it is, a FAT's sector or a folder's, no other file may change, no error may
-   pass for "no such file" or a full disk, and a success must be one. What an
-   operation that failed leaves must be the state before it, the one after it
-   or one that a power cut inside it leaves too: those come from the same
-   operation cut after each of its writes. All of it is read from the volume
-   by this file's own reader. Then the file system's view must be the
-   volume's, with the folder cache and without, and the next operations in the
-   same folder must leave the others as they were.
+/* What one failed read does to the files: each operation on a FAT32 volume in
+   memory, with its nth read failing, for every n.
+   - No other file may change, no error may pass for "no such file" or a full
+     disk, and a success must be one.
+   - A failed operation must leave the state before it, the one after it or one
+     that a power cut inside it can leave (the same operation cut after each of
+     its writes), as this file's own reader finds it.
+   - The file system must then show what the volume has, with the folder cache
+     and without, and the next operations in the folder must spare the others.
 
    test_badread [CASE]   each case runs in a process of its own */
 #include <stdio.h>
@@ -146,22 +145,22 @@ void yield(void) { }
 #define END      0x0fffffffu
 #define BAD      0x0ffffff7u
 
-static uint8_t *disk, *made;                    /* as it is, as built */
+static uint8_t *disk, *made;                    /* now, and as it was built */
 
-/* its writes since it was built, to take back and to cut */
+/* the writes since the volume was built, to undo and to cut at */
 static struct { uint32_t sector, count; uint8_t *was, *is; } *log_;
 static int writes, writes_room;
 
-/* the read that fails: the nth from here (< 0: none), and with it, for the
-   rest of the operation, nothing, its sectors again or every other read */
+/* The read that fails is the nth from here (< 0: none). For the rest of the
+   operation nothing else fails, or its sectors again, or every read. */
 enum { ONCE, SECTOR, DEAD, KINDS };
 static const char *const kind_name[KINDS] = { "once", "that sector", "all on" };
 static long fail_in = -1;
 static int fail_kind;
-static uint64_t failed_first, failed_end;       /* ...the sectors */
+static uint64_t failed_first, failed_end;       /* the sectors that failed */
 static bool failing;
 static long reads, reads_failed;
-static bool failed_fat;                         /* the FAT's */
+static bool failed_fat;                         /* they were the FAT's */
 
 int storage_read_sectors(sector_t start, int count, void *buf)
 {
@@ -1032,7 +1031,7 @@ static int run_look(void)
     return rc;
 }
 
-/* the folder cache made, then each file looked for with no failure any more */
+/* the folder cache is made, then each file looked for without failures */
 static int run_cache(void)
 {
     dircache_suspend();
@@ -1296,10 +1295,9 @@ static bool changes(const struct op *o) /* the files, not only reads them */
 
 /** What it left **/
 
-/* a file that is neither the old one, a, nor the new one: each byte the old
-   one or the new one and no longer than either; as a write that stopped
-   leaves it, new ones and then old ones; or a sector was not written that
-   the write had in its hands, and the rest was */
+/* Says what a file holds that is neither the old one, a, nor the new one: new
+   bytes up to a point and then old ones, as a write that stopped leaves; new
+   ones but for one sector; a mix of both; or other bytes. */
 static const char *partly(const struct file *f, const struct file *a)
 {
     const int end = op->at + op->count;

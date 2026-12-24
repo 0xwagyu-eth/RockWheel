@@ -182,9 +182,9 @@ static void scan_flush(void)
     scan_used = 0;
 }
 
-/* Counts the whole notes of the file open at fd, *end where the last of them
-   ends: part of one can follow them, as a full disk leaves it at a write or
-   at the close. False if one can't be read. */
+/* Counts the whole notes of the file open at fd and sets *end to the end of the
+   last one: part of another may follow, as a full disk leaves it. False if one
+   can't be read. */
 static bool scan_notes(int fd, uint32_t *notes, off_t *end)
 {
     const off_t size = ffilesize(fd);
@@ -205,8 +205,8 @@ static bool scan_notes(int fd, uint32_t *notes, off_t *end)
     return true;
 }
 
-/* Opens the notes kept from the scans before, to add to them; the part of one
-   at their end goes, as notes behind it would be misread. */
+/* Opens the notes kept from earlier scans to add to them, and cuts off a part
+   of a note at their end, behind which others would be misread. */
 static bool scan_open(void)
 {
     scan_fd = open(SCAN_FILE, O_RDWR | O_CREAT | O_APPEND, 0666);

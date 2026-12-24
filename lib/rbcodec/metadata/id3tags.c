@@ -1500,9 +1500,9 @@ retry_with_limit:
 
             if( !memcmp( header, tr->tag, tr->tag_length ) ) {
 
-                /* Out of room, or a text would be cut that is whole with each
-                   item limited: the tag is read again so. Not for a Sort field
-                   or the copyright, which playback passes over: it and the
+                /* Out of room, or this text would be cut: the tag is read again
+                   with each item limited. Not for a Sort field or the
+                   copyright, which playback doesn't read: so it and the
                    database read the rest alike */
                 const bool cut = !limit_tag_size && !tr->binary
                     && framelen < totframelen

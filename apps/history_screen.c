@@ -3229,8 +3229,7 @@ static void draw_story(int story)
     display->set_background(k.ground);
     line_round_corners(display, EDGE, cy, side, side,
                        ui_metric(UI_METRIC_HEADER_COVER_RADIUS));
-    /* The texts beside it. The lines end a dot's size above the dots, a row
-       kept for each line after. */
+    /* the texts beside it, ending a dot's size above the dots */
     const int foot = vp.height - DOTS_UP - DOT, h = font_get(sub)->height;
     int after = 0;
     for (int i = 0; i < 3; i++)

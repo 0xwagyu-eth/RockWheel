@@ -114,8 +114,8 @@ void LCDFN(bidir_scroll)(int percent)
 }
 
 
-/* Draws the scrolling line s, its viewport the current one, which stays as
-   it was. Returns true if the text scrolled to the end */
+/* Draws the scrolling line s. Its viewport must be the current one and is left
+   as it was. Returns true if the text scrolled to the end */
 static bool LCDFN(scroll_draw)(struct scrollinfo *s)
 {
     int width = s->line_stringsize; /* Calculated by LCDFN puts_scroll_worker() */
@@ -193,8 +193,8 @@ static bool LCDFN(scroll_draw)(struct scrollinfo *s)
     return ended;
 }
 
-/* Sends a line's rectangle, drawn just now, to the display: of the current
-   viewport, or of the screen (whole) */
+/* Sends a line's rectangle to the display; x and y are in the current viewport
+   or, if whole, on the screen */
 static void LCDFN(scroll_update)(int x, int y, int width, int height,
                                  bool whole)
 {
@@ -283,11 +283,10 @@ static void LCDFN(scroll_worker)(bool all)
         else if (pace)
             s->start_tick += pace->ticks;
 
-        /* put the line onto the display now: once the viewport is back, as
-           the update may yield (the LCD's DMA, the other core's frame), and
-           the ui thread then draws in the current one, sets its own or stops
-           this line. Before it where either has a buffer of its own, which
-           the update reads by the current viewport, or isn't updated */
+        /* Update the display after the viewport is restored: the update may
+           yield, and the ui thread then draws in the current one, sets its own
+           or stops this line. Before it if either viewport has a buffer of its
+           own, as the update reads the current one's. */
         const struct viewport *const vp = s->vp;
         const int width = s->width, height = s->height;
         const bool after = vp->buffer == &LCDFN(framebuffer_default)

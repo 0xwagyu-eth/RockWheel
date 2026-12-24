@@ -788,9 +788,9 @@ static bool usb_drv_ep_allocate(struct usb_drv_ep_alloc_ctx* ctx, int ep, int ty
 #endif
 
 /* Whether req's endpoint is taken from the last one down: the disk's IN with
- * USB_DISK_IN_FROM_TOP, while no other driver of its configuration takes an
- * endpoint. With the PP's type match (FORCE_IO_TYPE_MATCH) that one could be
- * left with none. */
+ * USB_DISK_IN_FROM_TOP, unless another driver of its configuration takes an
+ * endpoint, which the PP's type match (FORCE_IO_TYPE_MATCH) could leave with
+ * none. */
 static bool ep_from_top(const struct usb_class_driver* driver,
                         const struct usb_class_driver_ep_allocation* req)
 {

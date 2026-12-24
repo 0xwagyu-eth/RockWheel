@@ -353,18 +353,19 @@ static struct queue_head qh_array[USB_NUM_ENDPOINTS*2]
 
 static int pending_device_address = -1;
 
-/* written in the interrupt and in prime_transfer() with interrupts off */
+/* written in the interrupt, or in a thread with interrupts off or the
+   controller stopped or silent */
 static struct usb_drv_counters counters;
 static long done_tick; /* the last completion's */
 static bool bulk_done; /* a transfer other than control since the last bus reset */
 /* A bus reset after such transfers, counted only once a transfer other than
    control is done after it: the connection went on after it. Pulling the
    cable can look like a reset to the controller, which runs on until the
-   iPod sees the power gone, HZ/5 later: counted at once, that made one at
-   the end of every clean connection */
+   iPod sees the power gone, USB_PIN_STEADY later: counted at once, that made
+   one at the end of every clean connection */
 static bool reset_pending;
 
-/* this connection's, the counters' last once it ends */
+/* this connection's; counters.last once it ends */
 static struct usb_drv_connection connection;
 
 const struct usb_drv_counters *usb_drv_get_counters(void)
@@ -421,15 +422,12 @@ static void complete_transfer(int ep, int dir, int status, int length)
 }
 
 #ifdef USB_WORK_IN_THREAD
-/* Apple's firmware leaves an interrupt's work to its USB task: a SETUP taken
-   and a bus reset's and a transfer's interrupts left on, the others are off
-   until the task finds nothing more to do. The same here with a bulk endpoint
-   in use, which is the disk's connection. Without one an accessory may be fed
-   while music is decoded, and a thread here waits until that gives the CPU
-   up, as Apple's tasks don't: then all is done in the interrupt, as a bus
-   reset and a SOF's audio always are. So it is with the USB DAC's sound beside
-   the disk, a mode Apple's firmware hasn't: its next packet is primed at the
-   last one's end, within a millisecond.
+/* As Apple's firmware does with its USB task, a thread does the interrupts'
+   work while a bulk endpoint, the disk's, is in use: the interrupt takes a
+   SETUP and handles a bus reset, and leaves WORK_INTS off until the thread
+   finds nothing more to do. Otherwise, or with the USB DAC's sound too, all is
+   done in the interrupt: a thread here waits until decoding gives the CPU up,
+   and the sound's next packet has to be primed within a millisecond.
    Changed with interrupts off. */
 #define WORK_INTS (USBINTR_ERR_INT_EN | USBINTR_PTC_DETECT_EN | \
                    USBINTR_DEVICE_SUSPEND) /* the same bits in USBSTS */
@@ -437,7 +435,7 @@ static struct
 {
     unsigned int bulk;  /* the bulk pipes in use, of pipe2mask[] */
     unsigned int sound; /* the isochronous ones */
-    bool pending;       /* the thread's, WORK_INTS off */
+    bool pending;       /* the thread has work, and WORK_INTS are off */
     bool transfers;     /* USBSTS_INT acknowledged since it last looked */
     bool setup;         /* a SETUP taken and not handled */
 } work;
@@ -480,7 +478,8 @@ static void usb_drv_stop(void)
 static void release_waiters(void);
 
 #ifdef USB_SILENT_RECONNECT
-/* No packet from the host for 3 ms, since silent_since; the interrupt's */
+/* no packet from the host for 3 ms, since silent_since; written in the
+   interrupt */
 static volatile bool silent;
 static volatile long silent_since;
 
@@ -567,14 +566,12 @@ static void note_stuck(void)
     s->buffer = qh->dtd.buff_ptr0;
 }
 
-/* A wait of the controller's given up: off the bus, its interrupt off, its
-   transfers' waiters let go, until usb_drv_init() (given_up). A controller
-   that didn't do as told isn't left to end a transfer its driver has given
-   up, nor to answer the host; the host sees the iPod leave, as at an
-   unplug, whose usb_enable(false) resets the block: with
-   USB_SILENT_RECONNECT the USB thread's look does so with the cable in, and
-   starts anew. Once: a second wait at its bound at the same time isn't
-   counted again. */
+/* A wait for the controller given up: it is taken off the bus with its
+   interrupt off, and the transfers' waiters are let go, until usb_drv_init().
+   So it can't end a transfer its driver gave up, nor answer the host, which
+   sees the iPod leave. The unplug's usb_enable(false) resets the block; with
+   USB_SILENT_RECONNECT the USB thread does so with the cable in
+   (usb_silence_look()). A second wait at its bound isn't counted. */
 static void controller_given_up(const char *wait)
 {
     const int oldlevel = disable_irq_save();
@@ -589,8 +586,8 @@ static void controller_given_up(const char *wait)
         usb_drv_wait_given_up(wait);
 }
 
-/* the endpoints in mask flushed, for what why says; false, the controller
-   given up, if they weren't in ARC_WAIT_US */
+/* flushes the endpoints in mask. False, the controller given up with why as the
+   reason, if that takes over ARC_WAIT_US */
 static bool flush_endpoints(unsigned int mask, const char *why)
 {
     if (given_up)
@@ -609,8 +606,8 @@ static bool flush_endpoints(unsigned int mask, const char *why)
 }
 
 #ifdef USB_APPLE_POWER_ORDER
-/* the PHY's bits at 0x70000028 that Apple's firmware has off at the stop. Bit
-   6 is the PP5020's alone: on from the interrupts' start, its use not known */
+/* the PHY's bits at 0x70000028 that Apple's firmware clears at the stop. Bit 6,
+   on a PP5020 only, is set as the interrupts start; its use isn't known */
 #if CONFIG_CPU == PP5020
 #define PHY_PP5020_RUN  0x40
 #define PHY_STOP_BITS   (0x302 | PHY_PP5020_RUN)
@@ -621,8 +618,8 @@ static bool flush_endpoints(unsigned int mask, const char *why)
 
 #if CONFIG_CPU == PP5022 || CONFIG_CPU == PP5024 || defined(USB_PHY_TRIM_ALWAYS)
 #define HAVE_PHY_TRIM
-/* On a CPU which identifies as a PP5022 this must be done after USB is reset.
-   false if the PHY wasn't ready after it */
+/* On a CPU which identifies as a PP5022, and on the 4G's PP5020, this must be
+   done after USB is reset. False if the PHY wasn't ready after it */
 static bool phy_trim(void)
 {
     outl(inl(0x70000060) | 0xF, 0x70000060);
@@ -646,7 +643,8 @@ static bool phy_trim(void)
 }
 #endif
 
-/* false if the controller's reset or its PHY's start didn't end */
+/* false if the controller's reset didn't end or, without USB_PHY_TRIM_ALWAYS,
+   its PHY wasn't ready after it */
 static bool usb_drv_reset(void)
 {
     int oldlevel = disable_irq_save();
@@ -667,8 +665,8 @@ static bool usb_drv_reset(void)
         return false;
 
 #ifdef USB_PHY_TRIM_ALWAYS
-    /* noted and gone on, as usb_power_up() does for the same bit; Apple's
-       firmware waits for it without a bound */
+    /* only noted, and the start goes on, as in usb_power_up() for the same
+       bit; Apple's firmware waits for it without a bound */
     if (!phy_trim())
         usb_drv_wait_given_up("the PHY after the reset");
 #elif defined(HAVE_PHY_TRIM)
@@ -679,7 +677,8 @@ static bool usb_drv_reset(void)
 }
 
 #ifdef USB_SESSION_END_INT
-/* the cable's end: no more than acknowledged in the interrupt, as there */
+/* the end of the cable's power: usb_drv_int() only acknowledges it, as Apple's
+   firmware does */
 static void set_session_end_int(bool on)
 {
     REG_OTGSC = (REG_OTGSC & ~(OTGSC_INTS | OTGSC_B_SESSION_END_INT_EN))
@@ -696,13 +695,12 @@ static void td_set_buf_ptr(struct transfer_descriptor* td, const void* ptr){
 }
 
 #ifdef USB_ONE_TD_PER_PRIME
-/* A transfer in pieces: its dTDs, primed one at a time, and the next of them
-   to prime; count 0 without one. Changed with interrupts off, and stopped
-   before every flush that ends a transfer, else the interrupt could prime
-   the next piece of one that is over */
+/* A transfer in pieces: how many dTDs it has, 0 for none, and the next to
+   prime. Changed with interrupts off, and stopped before every flush that ends
+   a transfer, or the interrupt could prime another piece of it */
 static struct { uint8_t count, next; } pieces[USB_NUM_ENDPOINTS*2];
 
-/* before the prime: the dTDs unlinked, each with its IOC */
+/* before the prime: unlinks the dTDs, each with an interrupt of its own */
 static void pieces_begin(int pipe, int count)
 {
     struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
@@ -718,7 +716,7 @@ static void pieces_begin(int pipe, int count)
     pieces[pipe].next = 1;
 }
 
-/* pipe's pieces a chain again, as transfer_completed() walks it; false if
+/* links pipe's pieces again, as transfer_completed() walks the chain; false if
    it had none */
 static bool pieces_stop(int pipe)
 {
@@ -740,9 +738,9 @@ static void pieces_stop_mask(unsigned int mask)
     restore_irq(oldlevel);
 }
 
-/* In the interrupt, a piece of pipe's complete: true while the transfer goes
-   on, its next piece primed. One that ended short or with an error ends it,
-   with nothing moved by those after it */
+/* With interrupts off, as a piece of pipe's transfer ends: primes the next one,
+   true while the transfer goes on. A piece that came short or failed ends the
+   transfer */
 static bool pieces_next(int pipe)
 {
     struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
@@ -759,7 +757,7 @@ static bool pieces_next(int pipe)
         pieces[pipe].next = next + 1;
         qh->dtd.next_td_ptr = (unsigned int)&first[next];
         qh->dtd.size_ioc_sts &= ~(QH_STATUS_HALT | QH_STATUS_ACTIVE);
-        /* not |=: that could prime another pipe again, as its prime ends */
+        /* not |=, which could prime again a pipe whose prime just ended */
         REG_ENDPTPRIME = pipe2mask[pipe];
         return true;
     }
@@ -770,8 +768,8 @@ static bool pieces_next(int pipe)
 }
 #endif /* USB_ONE_TD_PER_PRIME */
 
-/* A transfer to the host still primed as its endpoint was let go or the
-   controller stopped, since usb_drv_init() */
+/* since usb_drv_init(), a transfer to the host was still primed as its endpoint
+   was let go or the controller stopped */
 static bool stopped_sending;
 
 bool usb_drv_stopped_sending(void)
@@ -779,10 +777,9 @@ bool usb_drv_stopped_sending(void)
     return stopped_sending;
 }
 
-/* What is primed in mask flushed, before its endpoints or RUN go off, as
-   Apple's firmware does; again while ENDPTSTATUS still has it, as a flush
-   leaves an endpoint whose packet was under way. At the bound the controller
-   is given up. */
+/* Flushes what is primed in mask before its endpoints or RUN go off, as Apple's
+   firmware does, and again while ENDPTSTATUS has it: a flush leaves an endpoint
+   whose packet is under way. At the bound the controller is given up. */
 static void unprime(unsigned int mask, const char *why)
 {
     if (given_up)
@@ -802,8 +799,8 @@ static void unprime(unsigned int mask, const char *why)
 }
 
 #ifdef USB_NO_INT_THRESHOLD
-/* USBCMD's interrupt threshold (USBCMD_ITC_*). Interrupts off, as RUN is in
-   the same register: it isn't set again after a give-up in the interrupt */
+/* USBCMD's interrupt threshold (USBCMD_ITC_*). With interrupts off, as RUN is
+   in the same register and a give-up in the interrupt may clear it */
 static void set_int_threshold(unsigned int itc)
 {
     const int oldlevel = disable_irq_save();
@@ -823,7 +820,8 @@ void usb_drv_startup(void)
     }
 #ifdef USB_WORK_IN_THREAD
     semaphore_init(&work_wake, 1, 0);
-    /* the highest: none it wakes, with interrupts off, runs before it waits */
+    /* the highest priority: no thread it wakes with interrupts off may run
+       before it waits */
     create_thread(work_thread, work_stack, sizeof(work_stack), 0, "usb driver"
                   IF_PRIO(, PRIORITY_REALTIME_1) IF_COP(, CPU));
 #endif
@@ -847,8 +845,8 @@ void usb_drv_startup(void)
 #endif
 
 #ifdef USB_DISK_IN_FROM_TOP
-/* A direction left off has the type of the one in use beside it, or that
-   one's data toggle isn't defined (manual: 32.9.5.18, the caution) */
+/* An unused direction gets the type of the used one beside it, or that one's
+   data toggle isn't defined (manual: 32.9.5.18, the caution) */
 static unsigned int unused_partner_type(unsigned int ctrl, int ep_dir,
                                         int type)
 {
@@ -985,7 +983,7 @@ static void connection_ended(void)
 {
     connection.portsc = REG_PORTSC1;
     counters.last = connection;
-    /* one reset alone can be the cable's end, a charger's too */
+    /* a single reset can be the cable's end, with a charger too */
     if (!connection.addresses && (connection.setups || connection.resets > 1))
         counters.unaddressed++;
 }
@@ -1001,7 +999,7 @@ void usb_drv_exit(void)
     set_session_end_int(false);
 #endif
 #ifdef USB_APPLE_POWER_ORDER
-    /* as Apple's firmware has it: these PHY bits off before RUN */
+    /* before RUN, as in Apple's firmware */
     outl(inl(0x70000028) & ~PHY_STOP_BITS, 0x70000028);
 #endif
     usb_drv_stop();
@@ -1014,8 +1012,8 @@ void usb_drv_exit(void)
     usb_drv_int_enable(false);
 
 #ifdef USB_APPLE_POWER_ORDER
-    /* before usb_enable() takes its clocks away; one given up is reset
-       there, by its block */
+    /* before usb_enable() stops its clocks; that resets the block of a
+       controller given up */
     if (!given_up) {
         REG_USBCMD |= USBCMD_CTRL_RESET;
         if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
@@ -1028,7 +1026,7 @@ void usb_drv_exit(void)
 #endif
 }
 
-/* What the interrupts in status ask for, but a bus reset; interrupts off */
+/* handles the interrupts in status other than a bus reset; interrupts off */
 static void handle_interrupts(unsigned int status)
 {
     /* usb transaction interrupt */
@@ -1083,7 +1081,8 @@ static void handle_interrupts(unsigned int status)
 }
 
 #ifdef USB_WORK_IN_THREAD
-/* in the interrupt: what of status is left to do in it */
+/* in the interrupt: wakes the thread for its part of status, returns the
+   rest */
 static unsigned int leave_to_thread(unsigned int status)
 {
     if (!thread_works() || !(status & (WORK_INTS | USBSTS_INT)))
@@ -1211,7 +1210,7 @@ static unsigned int td_left(const struct transfer_descriptor *td)
 #ifdef USB_CLEAR_HALT_REPRIMES
 static void td_fail(int pipe, int status);
 
-/* pipe's dTD in the overlay, NULL if that has none of its */
+/* pipe's dTD that the controller is at, NULL if none of its own */
 static struct transfer_descriptor *td_current(int pipe)
 {
     struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
@@ -1234,9 +1233,9 @@ static bool td_untouched(int pipe)
            td_left(&qh->dtd) == td_length(td);
 }
 
-/* after pipe's flush: its current dTD, untouched before it, primed again,
-   unless the flush let it end. One a packet of which moved in the flush would
-   move it twice: failed */
+/* After pipe's flush: primes its current dTD, untouched before the flush, again
+   unless it ended. If a packet of it moved meanwhile, the transfer fails, as
+   that packet would move twice */
 static void td_prime_again(int pipe)
 {
     struct transfer_descriptor *td = td_current(pipe);
@@ -1258,10 +1257,10 @@ static void td_prime_again(int pipe)
 #endif
 
 #ifdef USB_IDLE_REPRIMES
-/* The driver's thread not woken for a second: what is primed on the disk's
-   endpoints flushed and primed again, as Apple's firmware for the PP5022
-   does. A dTD begun would start over, and one still there after the flush has
-   a packet under way: both are left alone */
+/* The driver's thread wasn't woken for a second: flushes what is primed on the
+   disk's endpoints and primes it again, as Apple's firmware does on a PP5022.
+   Left alone are a dTD already begun, which would start over, and one still
+   there after the flush, with a packet under way */
 static void idle_second(void)
 {
     const int oldlevel = disable_irq_save();
@@ -1294,9 +1293,9 @@ static bool td_chain_retired(int pipe)
     return !(td->size_ioc_sts & DTD_STATUS_ACTIVE);
 }
 
-/* After pipe's flush, its transfer's dTDs a chain: ended as failed, for what
-   status says, with the length that had moved. A dTD of it retired before the
-   flush left a completion bit, which would end it a second time */
+/* After pipe's flush, with its dTDs linked: ends its transfer as failed with
+   status and the length moved. The completion bit of a dTD retired before the
+   flush is cleared, or it would end the transfer a second time */
 static void td_fail(int pipe, int status)
 {
     struct queue_head *qh = &qh_array[pipe];
@@ -1322,13 +1321,13 @@ static void td_fail(int pipe, int status)
                       qh->status, length);
 }
 
-/* CLEAR_FEATURE(ENDPOINT_HALT) as Apple's firmware answers it. The halt
-   cleared, the endpoint's transfer ended as failed, the toggle reset; with
-   USB_CLEAR_HALT_REPRIMES the transfers primed on the others and not begun
-   are flushed and primed again.
-   Bulk endpoints alone: the HID and audio drivers send nothing again after
-   a failure. False for the others, left to the caller; an endpoint number
-   the controller hasn't, from the host, touches nothing. */
+/* CLEAR_FEATURE(ENDPOINT_HALT) as in Apple's firmware: clears the halt, ends
+   the endpoint's transfer as failed and resets the toggle; with
+   USB_CLEAR_HALT_REPRIMES, transfers primed on the others and not begun are
+   flushed and primed again.
+   False for an endpoint that isn't bulk, left to the caller: the HID and audio
+   drivers don't start a failed transfer again. ep_num is from the host and may
+   not exist. */
 static bool clear_halt(int ep_num, bool in)
 {
     if (ep_num >= USB_NUM_ENDPOINTS)
@@ -1385,8 +1384,8 @@ static bool pipe_is_bulk(int pipe)
             & 0x3) == USB_ENDPOINT_XFER_BULK;
 }
 
-/* the errors of pipe's transfer, in its dTDs or the overlay; a failed one's
-   dTDs are cleared, so none are left of an earlier transfer */
+/* The errors of pipe's transfer, from its dTDs and the overlay. td_fail()
+   clears the dTDs, so none are of an earlier transfer */
 static unsigned int td_errors(int pipe)
 {
     const struct transfer_descriptor *first = &td_array[pipe*NUM_TDS_PER_EP];
@@ -1402,17 +1401,17 @@ static unsigned int td_errors(int pipe)
     return errors & DTD_ERROR_MASK;
 }
 
-/* The controller's error interrupt, interrupts off: the disk's transfers end
-   as failed, their endpoints flushed, as in Apple's firmware: on the PP5020
-   all that are primed, on the PP5022 those that show an error. One that is
-   done is transfer_completed()'s to end */
+/* The controller's error interrupt, with interrupts off: flushes and fails the
+   disk's transfers as Apple's firmware does, on the PP5020 all that are primed,
+   on the PP5022 those that show an error. transfer_completed() ends one that is
+   done */
 static void fail_transfers(void)
 {
     static const char why[] = "a failed transfer's flush";
 #if CONFIG_CPU == PP5020
     bool all = true;
 #ifdef USB_WORK_IN_THREAD
-    all = !work.sound; /* else it may be a packet of the sound's that failed */
+    all = !work.sound; /* with sound, one of its packets may have failed */
 #endif
 #endif
 
@@ -1834,7 +1833,7 @@ static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait)
         goto pt_error;
     }
 #ifdef USB_WORK_IN_THREAD
-    if (ep_num == EP_CONTROL && work.setup) { /* an answer to the one before */
+    if (ep_num == EP_CONTROL && work.setup) { /* an older SETUP's answer */
         rc = -4;
         goto pt_error;
     }
@@ -1981,8 +1980,9 @@ static void cancel_all(const char *why)
     flush_endpoints(~0u, why);
 #endif
 #ifdef USB_ONE_TD_PER_PRIME
-    /* a piece that ended in the flush: with its dTDs cleared below, its
-       interrupt would take the transfer for one done, of no bytes */
+    /* Clears the completion bits: with the dTDs cleared below, the interrupt
+       of a piece that ended in the flush would take the transfer for one
+       done, of no bytes. */
     REG_ENDPTCOMPLETE = REG_ENDPTCOMPLETE;
 #endif
 

@@ -27,12 +27,12 @@ struct stubs {
     long yields;
     long reads;         /* sim_read()s */
     long read_bytes;
-    /* a disk whose reads fail with EIO (simfs.c): opens but for a new file,
-       reads and lookups, counted in disk_reads; those from the fail_at-th on,
-       from 1, 0 for none: fail_for of them, 0 for all */
+    /* Reads that fail with EIO (simfs.c). Opens of existing files, reads and
+       lookups count in disk_reads; from the fail_at-th on (from 1, 0 for none)
+       fail_for of them fail, 0 for all. */
     long disk_reads, fail_at, fail_for;
-    /* a file with a bad sector, by its number on the Mac's disk, 0 for none:
-       what is in it never reads, whatever its name */
+    /* a file that never reads, by its inode on the Mac, whatever its name; 0
+       for none */
     unsigned long long bad_file;
     time_t now;         /* get_time()'s, 0 for the Mac's */
     int write_failed;   /* library_write_failed() */

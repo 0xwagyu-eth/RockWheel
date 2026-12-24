@@ -54,8 +54,8 @@ enum restart_ui
     RESTART_UI_SAVE,         /* the place and the idle writes before ROLO */
     RESTART_UI_WAKE,         /* the panel woken for the new firmware */
     RESTART_UI_ROLO_READ,    /* rolo_load(): the file read */
-    RESTART_UI_ROLO_COP,     /* the COP asked to stop, waited for; if in vain,
-                                the disk's cache flushed */
+    RESTART_UI_ROLO_COP,     /* waiting for the COP to stop; if in vain,
+                                flushing the disk's cache */
     RESTART_UI_ROLO_FLUSH,   /* the drive's cache flushed */
     RESTART_UI_ROLO_JUMP,    /* interrupts off: the copy, the COP's second
                                 answer and the jump (struct restart_record's
@@ -136,8 +136,7 @@ enum restart_usb_step
                                          first frame (lcd_awake()) */
 /* Since the record began: */
 #define RESTART_F_USB_GAVE_UP  0x1000 /* a wait for the USB controller or its
-                                         PHY given up at its bound, the
-                                         controller left off the bus */
+                                         PHY given up at its bound */
 #define RESTART_F_BCM_GAVE_UP  0x2000 /* the Video's display processor not
                                          answering at its port: given up
                                          until its next wake */

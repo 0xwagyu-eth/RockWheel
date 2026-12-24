@@ -66,8 +66,7 @@ extern enum charger_input_state_type charger_input_state;
 
 #if CONFIG_CHARGING >= CHARGING_MONITOR && !defined(BOOTLOADER)
 /* The charger's input and the charge since boot, for health.log, as the power
-   thread finds them at its steps: a change shorter than one is missed.
-   charge_state follows charging_state(). */
+   thread's steps find them: a change shorter than a step is missed. */
 #define HAVE_CHARGE_LOG
 struct charge_log
 {
@@ -347,9 +346,9 @@ bool query_force_shutdown(void);
 #ifdef HAVE_ACCESSORY_SUPPLY
 void accessory_supply_set(bool);
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-/* The supply within the setting's: on awake, ECO asleep, off at the
-   power-off with the dock's serial pads driven low. The setting's off stays
-   off in every state. From any thread; the last call wins. */
+/* The dock's supply, if the setting has it on: on awake, ECO asleep, and off at
+   the power-off, with the dock's serial pads driven low. From any thread; the
+   last call wins. */
 enum accessory_supply_state
 {
     ACCESSORY_SUPPLY_AWAKE = 0,
@@ -357,8 +356,8 @@ enum accessory_supply_state
     ACCESSORY_SUPPLY_POWEROFF,
 };
 void accessory_supply_set_state(enum accessory_supply_state state);
-/* the supply's register as last written, -1 before the first write: for
-   the accessory log, as the power thread has no stack for a note */
+/* the supply's register as last written, -1 before the first write, for the
+   accessory log */
 int accessory_supply_written(void);
 #endif
 #endif

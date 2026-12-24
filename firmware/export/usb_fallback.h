@@ -69,10 +69,10 @@ enum
     USB_FALLBACK_EJECTED,   /* the disk given back after an eject: kept */
     USB_FALLBACK_SYNC,      /* Ask Every Time answered Sync: kept */
 #ifdef USB_SILENT_RECONNECT
-    USB_FALLBACK_SILENT,    /* the bus silent amid a command: kept */
+    USB_FALLBACK_SILENT,    /* the bus went silent amid a command: kept */
 #endif
 #ifdef USB_DISK_NEEDS_MEMORY
-    USB_FALLBACK_MEMORY,    /* no memory for the disk, or again some: kept */
+    USB_FALLBACK_MEMORY,    /* no memory for the disk, or again enough: kept */
 #endif
 };
 

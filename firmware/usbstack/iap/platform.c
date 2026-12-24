@@ -2236,7 +2236,7 @@ IAPBool iap_platform_on_acc_samprs_received(struct IAPContext* iap_ctx, struct I
     return iap_true;
 }
 
-/* the ack itself is in the log as it came (iap_platform_log_packet()) */
+/* the ack itself is logged by iap_platform_log_packet() */
 void iap_platform_on_audio_attrs_ack(struct IAPContext* iap_ctx, int status) {
     (void)iap_ctx;
     if(status < 0) {

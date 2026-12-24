@@ -653,10 +653,8 @@ static int browser(void* param)
                         static const struct text_message message={lines, 2};
                         if(gui_syncyesno_run(&message, NULL, NULL) != YESNO_YES)
                             break;
-                        /* As after a sync, the covers made after it, on
-                           Updating Library's screen; not under music, whose
-                           memory the import takes. Over or cut short by USB,
-                           it leaves the wait. */
+                        /* An import as after a sync, on Updating Library's
+                           screen. It takes the music's memory. */
                         if (audio_status() & AUDIO_STATUS_PLAY)
                             audio_stop();
                         if (tagcache_import_anew())
@@ -2123,23 +2121,19 @@ static long shown_at;
    colours. */
 static bool shown_dark;
 
-/* Updating Library's stages in run order, each with its own words, its own bar
-   from empty and its place "(k / n)" (usb_screen.c's car_words_fit()). n is
-   the stages the update can take, fixed when the screen is first drawn from
-   what is known without reading any file (stage_plan()). A stage with nothing
-   to do is skipped; k never goes back or past n. The last always runs
-   (STAGES_LAST), so a whole update ends at n of n; a one-stage screen shows no
-   count. A step that comes once a later stage is under way, or whose words
-   were shown already, shows in the stage under way with its bar held: no words
-   twice on a screen, no bar going back. An import without iTunesDB counts none
-   of Finder's stages (STAGES_FINDER), which have nothing of Finder's to do,
-   though some still pass over the songs; a step of one that comes before any
-   stage is under way shows as the next stage counted, its bar empty, so that
-   the screen begins at its first real stage. STAGE_LOAD_LATE is Loading Library
-   after the boot's slides when nothing before loaded it;
-   STAGE_CHECK is Checking Sideloaded Songs after an import or the boot's work,
-   the whole check with its commit, its load and Finder's songs in one bar,
-   then the disk's use (CHECK_SONGS). */
+/* Updating Library's stages in run order, each with its own words, a bar from
+   empty and its place "(k / n)" (usb_screen.c's car_words_fit()).
+   - n is fixed as the screen is first drawn, from what is known without reading
+     a file (stage_plan()). A stage with nothing to do is skipped; the last
+     always runs (STAGES_LAST), so a whole update ends at n of n. A one-stage
+     screen shows no count.
+   - No bar or k goes back and no words come twice: a step that comes during a
+     later stage, or whose words were shown, leaves the stage and its bar.
+   - Without iTunesDB Finder's stages (STAGES_FINDER) aren't counted. A step of
+     one before any stage shows as the next stage counted, its bar empty.
+   STAGE_LOAD_LATE is Loading Library after the boot's slides if nothing loaded
+   it before. STAGE_CHECK is the whole check after an import or the boot's work,
+   its commit and load included, then the disk's use (CHECK_SONGS). */
 enum { STAGE_PLAYS, STAGE_READ, STAGE_PLAYLISTS, STAGE_SCAN,
        STAGE_SIDELOADED, STAGE_SAVE, STAGE_LOAD, STAGE_COUNTS, STAGE_SYNCED,
        STAGE_HISTORY, STAGE_SLIDES, STAGE_LOAD_LATE, STAGE_CHECK,
@@ -2169,8 +2163,7 @@ static const int stage_words[STAGES] = {
     [STAGE_MIXES] = LANG_PREPARING_SMART_MIXES,
 };
 #define STAGE_BIT(s) (1u << (s))
-/* The stages every update ends with, the last Smart Mixes' where they have
-   covers. */
+/* the stages every update ends with, Smart Mixes' if they have covers */
 #ifdef ITUNESDB_HAVE_ART
 #define STAGES_COVERS (STAGE_BIT(STAGE_ALBUMS) | STAGE_BIT(STAGE_SONG_COVERS) \
                        | STAGE_BIT(STAGE_ROW_COVERS))
@@ -2184,8 +2177,7 @@ static const int stage_words[STAGES] = {
 #define STAGES_AFTER (STAGES_COVERS | STAGE_BIT(STAGE_YEARS) \
                       | STAGE_BIT(STAGE_SONGS) | STAGE_BIT(STAGE_LETTERS) \
                       | STAGES_LAST)
-/* A sync's exchange with Finder, which needs iTunesDB: its plays, its tracks,
-   counts, songs and the Mac's plays, and its covers' slides. */
+/* the stages that need iTunesDB */
 #define STAGES_FINDER (STAGE_BIT(STAGE_PLAYS) | STAGE_BIT(STAGE_READ) \
                        | STAGE_BIT(STAGE_COUNTS) | STAGE_BIT(STAGE_SYNCED) \
                        | STAGE_BIT(STAGE_HISTORY) | STAGE_BIT(STAGE_SLIDES))
@@ -2217,11 +2209,10 @@ static int stage_count(unsigned stages)
     return n;
 }
 
-/* Returns the stages counted as the screen is first drawn at stage first (-1
-   for the import's first step, before it is known): after the import, those
-   still to come from first on (stage.after); else those the import can take,
-   by what it began as and the settings. skip is set to those left out for
-   want of iTunesDB. */
+/* Returns the stages to count as the screen is first drawn at stage first (-1:
+   not known yet): after the import those still to come from first on
+   (stage.after), else those the import can take. Sets skip to those left out
+   for want of iTunesDB. */
 static unsigned stage_plan(int first, unsigned *skip)
 {
     const unsigned first_bit = first >= 0 ? STAGE_BIT(first) : 0;
@@ -2621,11 +2612,11 @@ static void library_update_show(const char *text, int percent)
     screen_light_hold();
 }
 
-/* Shows the screen at stage s with its bar at percent; or in the stage under
-   way, bar held, if s is not taken (stage_take()); before any, one left
-   uncounted (stage.skip) as the next counted, bar empty. With none under way,
-   as for library work outside Updating Library (library_work_shown()), under
-   Updating Library's words and no count. */
+/* Shows the screen at stage s with its bar at percent, or, if s is not taken
+   (stage_take()), at the stage under way with its bar held. Before any stage
+   one left uncounted (stage.skip) shows as the next counted, its bar empty.
+   With no stage at all, as in library_work_shown(), under Updating Library's
+   words without a count. */
 static void stage_show(int s, int percent)
 {
     if (stage.now < 0 && s >= 0 && (stage.skip & STAGE_BIT(s)))
@@ -2720,9 +2711,9 @@ static void library_letters_progress(int done, int total)
     library_update_forward(STAGE_LETTERS, done, total);
 }
 
-/* The slices of the stages below, each part's up to the end of its own, are
-   iPod Video estimates, not measures of each library. Drawn only while the
-   screen shows (bar_shown), as their work goes on without it too. */
+/* The stages below have parts, whose shares of the bar are estimates: each
+   constant is the percent where its part ends. Drawn only while the screen
+   shows (bar_shown), as the work goes on without it too. */
 static bool bar_shown;
 
 static void library_bar_part(int s, int from, int to, int done, int total)
@@ -2735,8 +2726,7 @@ static void library_bar_part(int s, int from, int to, int done, int total)
    and About's disk use. */
 enum { CHECK_SONGS = 95 };
 
-/* Of as many files as the database has songs, for a disk use counted whole:
-   those of other kinds are few beside them. */
+/* the total is the database's songs: other files are few beside them */
 static void library_use_progress(unsigned long files)
 {
     library_bar_part(STAGE_CHECK, CHECK_SONGS, 100, files,
@@ -3284,10 +3274,9 @@ static bool boot_check_owed;
 
 /* Begins that check. Returns the phase it set, NONE for none; or, if a step
    begun during the count refused it, that step's phase, the check owed again
-   after it. The free space is counted first, since its room depends on it, as
-   root_menu() does before the check at a boot without work; a USB session
-   answered meanwhile checks the library after it instead. On the screen, if
-   it shows, both are the check's from the count on. */
+   after it. The free space is counted first, as the check's room depends on it;
+   a USB session answered meanwhile checks the library after it instead. If the
+   screen shows, both show as the check. */
 static int library_boot_check(bool shown, int *done, int *total)
 {
     if (!boot_check_owed)
@@ -3343,14 +3332,11 @@ static bool library_rooms_plan(void)
     return true;
 }
 
-/* Right after the library's check, while its words show, as the files are what
-   it went through too: About's audio and photos (disk_use.c), when owed, as
-   after USB or the library's change, or when the check met other songs than
-   those counted, then the free space recounted, if that count or the check
-   found the disk changed without RockWheel, or if not done before an import
-   the boot began (root_menu()), once its writes are over. After a sync or
-   with the database in RAM the check has waited for the dircache, so a folder
-   walk reads RAM, not disk. USB or power-off meanwhile are held for the steps
+/* After the library's check, under its words: About's audio and photos
+   (disk_use.c), then the free space, each if owed. The disk use may find the
+   disk changed without RockWheel, which owes the free space, and the import's
+   writes are over by now. After the check, as that has waited for the dircache
+   and the folder walk then reads RAM. USB or power-off are held for the steps
    after. */
 static void library_disk_counts(bool shown)
 {
@@ -3364,14 +3350,13 @@ static void library_disk_counts(bool shown)
     bar_shown = false;
 }
 
-/* Smart Mixes, the last stage, as their pages are of the playlists too: the
-   table of the rows, each mix's songs and their collages of the lists' covers,
-   so the screen opens with nothing to make, or the one the last Updating
-   Library made read back if it matches the library, so at boot the rows are in
-   RAM before it first opens; the pages of the iPod's own playlists marked for
-   them, from the file the playlists' pass wrote; then the pages' mosaics, those
-   of the same albums and covers kept, nothing if the file has them all, as at a
-   boot with nothing changed. Timed if any was made. */
+/* Smart Mixes, after the playlists, as some of their pages are of those:
+   1. the table of the rows, with each mix's songs and collages: made if stale,
+      else read back, so that it is in RAM before the screen first opens;
+   2. the pages of the iPod's own playlists marked for them, from the file the
+      playlists' pass wrote;
+   3. the pages' mosaics, only those whose albums or covers changed.
+   Timed if anything was made. */
 static void library_mixes_update(bool shown, bool room)
 {
     bar_shown = shown;
@@ -3552,12 +3537,10 @@ static bool library_update_screen(const char *words)
     bool letters_stale = phase == TAGCACHE_IMPORT_NONE
                          && music_search_letters_stale();
 #ifdef ITUNESDB_HAVE_ART
-    /* Covers of songs Finder made none for: copied or synced without its
-       image, not made yet for the library as it is, or cut short by Menu or
-       USB (or marked so, as songs that waited for Finder's are made here).
-       Made by Cover Flow's plugin, without which none is made, from the
-       database in RAM or on disk; without room they wait, silently, but for
-       the computer's, dropped below. */
+    /* The covers of songs Finder made none for: due if not made for the library
+       as it is, or cut short by Menu or USB (or marked so, for songs that
+       waited for Finder's). Cover Flow's plugin makes them. Without room on the
+       disk they wait, except the computer's, dropped below. */
     const struct tagcache_stat *tc = tagcache_get_stat();
     const bool covers_stale = phase == TAGCACHE_IMPORT_NONE && tc->ready
                               && file_exists(PLUGIN_DEMOS_DIR "/pictureflow.rock")
@@ -3582,10 +3565,10 @@ static bool library_update_screen(const char *words)
     const bool list_old = false;
     const bool row_covers_stale = false;
 #endif
-    /* The stages to come, for a count first drawn after the import: the
-       lists' covers, Songs and Search's letters may go stale with the albums'
-       years, made before them; the lists' covers also with Cover Flow's
-       plugin, whose covers' end marks them (itunesdb_covers_end()). */
+    /* The stages to come, for a count first drawn after the import. The albums'
+       years, made first, may make the lists' covers, Songs and Search's letters
+       stale; so may Cover Flow's plugin the lists' covers
+       (itunesdb_covers_end()). */
     const bool years_due = !album_years_ready();
     const bool plugin_due = imported || covers_stale || list_old;
     stage.after = STAGES_LAST

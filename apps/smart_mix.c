@@ -2971,22 +2971,19 @@ enum { CELL_UNREAD, CELL_READ, CELL_NONE };
 
 /** The pages' mosaics, made at Updating Library **/
 
-/* smart_mixes_covers.dat: each mix's mosaic, its cells' pixels as a page
-   reads its covers one at a time, made at Updating Library
-   (smart_mixes_mosaics_update()), never as the pages are browsed. A page
-   reads its own in one read before first drawn, then those of the pages near
-   it, each whole and drawn once. Its head records what makes the pixels (the
-   mosaic's size and the LCD's pixels) and the library and its table of years,
-   which number the entries' albums. Each mosaic is of its mix's albums, which
-   any row of the same albums draws, and has each cell's album and cover as the
-   lists' covers keep theirs (list_covers_album_key(), list_covers_source()):
-   one of the same albums with the same covers is kept as the library or the
-   firmware changes, and only others are remade. If of another version or
-   size, damaged, of another library or with the covers changed since
-   (smart_mixes_mosaics_forget()), until Updating Library has gone through it
-   again, or without a row's albums, the page reads that mix's covers one at a
-   time. Written whole as one is made or none was usable before, else its head
-   alone over its own (mosaics_head_write()).
+/* smart_mixes_covers.dat: each mix's mosaic, made at Updating Library
+   (smart_mixes_mosaics_update()), never as the pages are browsed. A page reads
+   its own in one read before it is drawn, then those of the pages near it.
+   The head has the mosaic's size, the LCD's pixels, the library and its table
+   of years, which number the entries' albums. An entry has each cell's album
+   and cover as the lists' covers keep theirs (list_covers_album_key(),
+   list_covers_source()): a mosaic of the same albums with the same covers is
+   kept as the library or the firmware changes, and any row of the same albums
+   draws it. A page reads its covers one at a time if the file has no mosaic for
+   it, or isn't of this version, size, library and covers
+   (smart_mixes_mosaics_forget()).
+   Written whole if a mosaic is made or none was usable, else only its head
+   (mosaics_head_write()).
    Layout: the head and entries in the first MOSAICS_DATA bytes, then a slot
    of ART_SLOT bytes per mosaic, at most SM_ALL_ROWS: 674,304 bytes on the
    Video and the classic, 333,312 on the iPod photo. */
@@ -3003,8 +3000,8 @@ enum { CELL_UNREAD, CELL_READ, CELL_NONE };
 
 /* What the pixels are made by. */
 struct mosaics_key {
-    uint32_t firmware;          /* crc_32() of the writer's rbversion: 3.0.0
-                                   takes its own alone, this one any */
+    uint32_t firmware;          /* crc_32() of the writer's rbversion, which
+                                   only 3.0.0 checks */
     uint32_t side, tile;        /* MOSAIC_INSIDE, MOSAIC_TILE */
     uint32_t format;            /* MOSAICS_FORMAT */
 };

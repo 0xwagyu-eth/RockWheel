@@ -215,7 +215,7 @@ bool ata_dma_setup(void *addr, unsigned long bytes, bool write) {
 
     /* Writes only need to be word-aligned, but by default DMA
      * is not used for writing on non-SSDs as it appears to be slower,
-     * unless the target has it as Apple's firmware does.
+     * unless the target writes by DMA as Apple's firmware does.
      * Asked each time: flash can be known only once it has been read.
      */
     if (write) {

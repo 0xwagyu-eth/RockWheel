@@ -482,11 +482,9 @@ static void send_rate(unsigned long rate)
     rate_sent = rate;
 }
 
-/* Announces the sink's rate, 44.1 kHz for music and a plugin's own for its
- * sound, at each start and whenever it changes, by the tick when the link
- * is full; 44.1 kHz while unknown. The car sets the stream to it. The music
- * then resumes as at an iAP1 car's session start: at the first connection
- * and after a bus reset that paused it (iap2_player_autoplay()). */
+/* Announces the sink's rate, or 44.1 kHz while it isn't known, and the car sets
+ * the stream to it; the tick announces each change. The music then resumes as
+ * at an iAP1 car's session start (iap2_player_autoplay()). */
 static void start_audio(void)
 {
     audio_on = true;

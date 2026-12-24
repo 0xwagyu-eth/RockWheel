@@ -109,19 +109,18 @@
 #define USB_GPIO_INT_CLR     GPIO_INT_CLR(USB_GPIO)
 #define USB_GPIO_HI_INT_MASK GPIO_HI_INT_MASK(USB_GPIO)
 
-/* PP_VER1 is "22C " on a PP5022 and starts with "21" on the 5G's PP5021 and
-   "20" on a PP5020, whose PHYs Apple's firmware pulses on the 4G alone */
+/* PP_VER1 starts with "22" on a PP5022, "21" on the 5G's PP5021 and "20" on a
+   PP5020; of the last two Apple's firmware pulses only the 4G's PHY */
 static inline bool is_pp5022(void)
 {
     return ((PP_VER1 >> 16) & 0xff) == '2';
 }
 
 #ifdef USB_RAISES_DCDC1
-/* The PMU's DCDC1, by Apple's firmware on any chip but a PP5022: 2.1 V while
-   USB's clocks are on, 1.8 V without. The volts are the PCF50606's data
-   sheet's, table 21: the codes above 24 are 0.3 V apart. Only from one of the
-   two: another value would be a board Apple's rule isn't for. Its register
-   lasts through a restart. */
+/* On any chip but a PP5022 Apple's firmware has the PMU's DCDC1 at 2.1 V while
+   USB's clocks are on, else at 1.8 V (PCF50606's data sheet, table 21: codes
+   above 24 are 0.3 V apart). Any other value in the register is another
+   board's, and is left. It lasts through a restart. */
 #define DCDC1_1V8       0xf9 /* ON */
 #define DCDC1_2V1       0xfa
 #define DCDC4_AS_APPLES 0x30 /* DCDC1's current limit, 1.25 A */
@@ -196,9 +195,9 @@ static void phy_pulse(unsigned long bit)
     outl(inl(0x70000028) & ~bit, 0x70000028);
 }
 
-/* DEV_USB0 as well: Apple's firmware runs with it on, and doesn't start
-   without it (usb_reset_controller()). The other core changes DEV_INIT2 too,
-   as it sets the clock (set_cpu_frequency()), and the tick DEV_EN. */
+/* DEV_USB0 too, as Apple's firmware doesn't start without it
+   (usb_reset_controller()). Locked, as the other core changes DEV_INIT2
+   (set_cpu_frequency()) and the tick DEV_EN. */
 static void usb_clock_bits(bool on)
 {
     const int level = disable_irq_save();
@@ -217,7 +216,7 @@ static void usb_clock_bits(bool on)
     restore_irq(level);
 }
 
-/* false: the PHY didn't get ready, by the bound of usb_drv_reset()'s wait */
+/* false if the PHY didn't get ready */
 static bool usb_clocks_on(void)
 {
     usb_clock_bits(true);
@@ -251,15 +250,14 @@ static void usb_power_up(void)
 
 static void usb_power_down(bool reset)
 {
-    /* a controller that didn't do as told, or stopped amid a send, is reset
-       whole */
+    /* the block too if the driver gave a wait up or stopped amid a send */
     if (reset || usb_drv_get_counters()->waits_given_up != waits_given_up
         || usb_drv_stopped_sending())
     {
         DEV_RS |= DEV_USB0 | DEV_USB1;
         DEV_RS &= ~(DEV_USB0 | DEV_USB1);
     }
-    /* off already but at the boot, which has no usb_drv_exit() */
+    /* usb_drv_exit() has cleared it, but there is none at the boot */
     outl(inl(0x70000028) & ~0x2, 0x70000028);
     usb_clocks_off();
 #ifdef USB_RAISES_DCDC1
@@ -277,8 +275,7 @@ static void usb_power_down(bool reset)
 #define LINE_SECOND 0x400
 #endif
 
-/* on: one of them, or 0; outputs, as Apple's firmware has them from its
-   start */
+/* on: the switch to close, or 0 */
 static void switch_line(unsigned long on)
 {
     const unsigned long both = LINE_FIRST | LINE_SECOND;
@@ -295,7 +292,7 @@ static void switch_line(unsigned long on)
 #endif
 }
 
-/* The boards that have the switches, by Apple's firmware */
+/* the boards on which Apple's firmware uses the switches */
 static bool lines_measured(void)
 {
     const unsigned long board = IPOD_HW_REVISION >> 16;
@@ -314,7 +311,7 @@ static void read_lines(struct usb_lines *l)
     {
         if (inl(0x70000028) & 0x4)
             phy_pulse(0x800);
-        sleep(1); /* 5 ms, by Apple's */
+        sleep(1); /* Apple's firmware waits 5 ms */
         l->state = usb_drv_lines();
     }
     usb_clocks_off();
@@ -336,12 +333,11 @@ const struct usb_lines *usb_last_lines(void)
 }
 #endif
 
-/* An adapter of Apple's holds both lines high, its current told by the levels;
-   a computer, awake or not, pulls both low. As Apple's firmwares look, once a
-   plug counts and before USB's supply is raised (1.3's 0x2655f4, 1.2.1's
-   0x147270, 3.1.1's 0x10ed10). Only the levels of 500 mA and 1 A: what they
-   take for an adapter by the lines' state alone, on the 4G's first boards and,
-   in 1.3, at lower levels, may be loose lines. */
+/* An adapter of Apple's holds both data lines high, their levels telling its
+   current; a computer pulls both low, even asleep. Apple's firmware too looks
+   once a plug counts, before USB's supply is raised (1.3's 0x2655f4, 1.2.1's
+   0x147270, 3.1.1's 0x10ed10). Unlike it, only the levels of 500 mA and 1 A are
+   taken: high lines without them, as on the 4G's first boards, may be loose. */
 bool usb_sees_adapter(void)
 {
     struct usb_lines l = { -1, -1, -1 };
@@ -400,7 +396,7 @@ void usb_init_device(void)
 #endif /* USB_STATUS_BY_EVENT */
 }
 
-/* after the core's exit; reset: the controller's block too, whatever its
+/* After the core's exit. reset: resets the controller's block whatever its
    state */
 static void controller_off(bool reset)
 {
@@ -409,7 +405,7 @@ static void controller_off(bool reset)
 #ifdef USB_APPLE_POWER_ORDER
     usb_power_down(reset);
 #else
-    (void)reset; /* always */
+    (void)reset; /* usb_reset_controller() always resets it */
     usb_reset_controller();
 #endif
     restart_mark_usb_step(RESTART_STEP_OFF);

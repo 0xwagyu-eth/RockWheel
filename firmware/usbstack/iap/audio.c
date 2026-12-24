@@ -80,8 +80,8 @@ static void sink_set_freq(uint16_t freq) {
     }
     set_freq = freq;
     cur_freq = freq;
-    /* the rate an iAP2 car is told (DA01), and the car then sets: iAP1's
-     * packet would go out amid that link's */
+    /* an iAP2 car is told the rate by DA01, not by iAP1's packet, which would
+     * go out amid that link's */
     usb_iap2_sink_rate(samprs[freq]);
     if(usb_iap2_engaged()) {
         return;
@@ -368,7 +368,7 @@ bool iap_audio_set_sampr(uint32_t sampr) {
         }
     }
     if(freq == iap_pcm_sink.caps.num_samprs) {
-        /* another of the descriptor's, which the accessory's list lacks:
+        /* a rate of the descriptor that the accessory's own list lacks:
          * ignored, as below */
         return sampr == SAMPR_48 || sampr == SAMPR_44 || sampr == SAMPR_32;
     }

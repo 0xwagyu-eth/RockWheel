@@ -94,8 +94,8 @@
 #endif /* (CONFIG_STORAGE & STORAGE_SD) */
 #endif /* USB_WRITE_BUFFER_SIZE */
 
-/* The answer to a command has a buffer of its own, as with USB_WRITE_BEHIND
-   that to a write goes out while its blocks are still in the other one */
+/* The answer to a command has a buffer of its own: with WRITE_BEHIND a write's
+   goes out while its blocks are still in the transfer buffer */
 #define CSW_BUFFER_SIZE 32
 
 #if defined(USB_WRITE_BEHIND) && !defined(BOOTLOADER) \
@@ -116,9 +116,9 @@
 static unsigned int write_slots;
 #define WRITE_SLOTS write_slots
 static unsigned char *write_queue;
-/* the time writes the disk fails one after the other may take together before
-   the rest of the queue is given up: a disk that still answers fails one
-   within some 10 s, a dead one takes over 40 s for each */
+/* once writes that fail in a row have taken this long, the rest of the queue
+   is given up: a disk that still answers fails one within some 10 s, a dead
+   one takes over 40 s for each */
 #define WRITE_FAILS_TIME (25*HZ)
 #define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
 #else
@@ -132,8 +132,8 @@ static unsigned char *write_queue;
                                  WRITE_SLOTS*WRITE_BUFFER_SIZE)
 #endif
 #ifdef USB_WRITE_IN_IRAM
-/* Apple's two halves by turns, each a write of its own to the disk while the
- * other is received, and the command answered once all are on the disk */
+/* As in Apple's firmware: each half is a write of its own to the disk while the
+ * other is received, and the command is answered once all is on the disk */
 #define WRITE_MERGE_MAX 0
 #define WRITE_ANSWERED_ON_DISK true
 #else
@@ -147,13 +147,12 @@ static unsigned char *write_queue;
 #endif
 
 #ifdef USB_READ_IN_IRAM
-/* The iPod Video's controller (PP5022), sending from SDRAM while the disk's
- * DMA fills SDRAM, can stop amid a transfer and report no error. The PP5020
- * isn't known to. Apple's firmware sends from internal RAM on both, and so
- * does this: a READ's data comes there. That RAM is the codecs' and plugins':
- * a plugin whose menu the session began in goes on after it, so its contents
- * are kept in the session's buffer meanwhile. No interrupt of a plugin's may
- * use it while the USB screen is up. */
+/* The iPod Video's controller (PP5022) can stop amid a transfer without an
+ * error if it sends from SDRAM while the disk's DMA fills SDRAM; the PP5020
+ * isn't known to. As Apple's firmware does on both, a READ's data goes through
+ * internal RAM. That RAM is the codecs' and plugins': the session's buffer
+ * keeps its contents for a plugin that goes on after the session, and no
+ * plugin's interrupt may use it while the USB screen is up. */
 #define READ_BUFFERS ((unsigned char *)PLUGIN_IRAM_START)
 #define IRAM_KEPT_SIZE (2*READ_BUFFER_SIZE)
 _Static_assert(IRAM_KEPT_SIZE <= PLUGIN_IRAM_SIZE,
@@ -172,10 +171,8 @@ _Static_assert(IRAM_KEPT_SIZE <= PLUGIN_IRAM_SIZE,
 #endif
 
 #ifdef USB_WRITE_IN_IRAM
-/* A WRITE's blocks come into the reads' halves and go to the disk from
- * there, as Apple's firmware has it: the controller's DMA and the disk's
- * don't meet in SDRAM. No read uses them meanwhile: any other command waits
- * for the writes. */
+/* A WRITE's blocks use the reads' halves too, as in Apple's firmware. No read
+ * uses them meanwhile: any other command waits for the writes. */
 #define WRITE_BUFFERS READ_BUFFERS
 _Static_assert(2*WRITE_BUFFER_SIZE <= IRAM_KEPT_SIZE,
                "the writes' halves aren't within what is kept");
@@ -423,8 +420,8 @@ static struct {
 } cur_cmd;
 
 #ifdef USB_READ_AHEAD_SIZE
-/* the blocks read from the disk and kept, for the reads that go on from
-   them: until any write, whose slots may be the same memory */
+/* blocks read ahead for the reads that go on from the last one. Any write
+   drops them, as its slots may be the same memory */
 static struct {
     sector_t sector;
     unsigned int count;
@@ -890,8 +887,7 @@ static void start_receiving_commands(void)
     tb.transfer_buffer = cbw_buffer + MAX_CBW_SIZE + CSW_BUFFER_SIZE;
     commit_discard_dcache();
 #ifdef USB_READ_IN_IRAM
-    /* a write's answer goes out while the disk's DMA may be taking earlier
-       blocks from SDRAM (writer_thread()) */
+    /* sent from internal RAM, as the data is (READ_BUFFERS) */
     static unsigned char iram_csw_buffer[CSW_BUFFER_SIZE]
         USB_DEVBSS_ATTR __attribute__((aligned(32)));
     csw_buffer = (void *)iram_csw_buffer;
@@ -907,9 +903,9 @@ static void start_receiving_commands(void)
 #ifdef USB_WRITE_QUEUE_SIZE
 static int write_queue_handle;
 
-/* The writes' memory, no write under way. Had only once Rockbox has handed the
- * disk over, with the music stopped, as Apple's firmware takes its own then; a
- * plugin may be holding all of it, and the transfer buffer's halves do. */
+/* The writes' memory, taken with no write under way, once Rockbox has handed
+ * the disk over and the music has stopped. If a plugin holds the memory, the
+ * transfer buffer's halves have to do. */
 static void take_write_queue(void)
 {
     if (write_queue_handle <= 0 && usb_exclusive_storage())
@@ -936,8 +932,9 @@ static void free_write_queue(void)
 {
     if (write_queue_handle <= 0)
         return;
-    /* the next blocks may be coming into it. A receive that can't be stopped
-       keeps it for the next connection, whose start resets the controller */
+    /* the next blocks may be on their way into it. If the receive can't be
+       stopped, the memory is kept for the next connection, whose start resets
+       the controller */
     usb_drv_reset_endpoint(EP_OUT, false);
     if (!usb_drv_receiving(EP_OUT))
         write_queue_handle = core_free(write_queue_handle);
@@ -1012,13 +1009,12 @@ void usb_storage_disconnect(void)
 #endif
 #ifndef USB_STATIC_ALLOC
 #ifdef USB_READ_IN_IRAM
-    /* The reads are this thread's own: none is under way. The RAM is the
-       session's only while the disk is: once that is given back with the
-       session still open, to a car (usb_core_do_set_config()), it is others'
-       again, and what was kept is out of date. */
+    /* No read is under way, as this thread does them. The RAM is the session's
+       only while the disk is: after the disk was given back within the session,
+       to a car (usb_core_do_set_config()), what was kept is out of date. */
     if (usb_handle > 0 && usb_exclusive_storage()) {
 #ifdef USB_WRITE_IN_IRAM
-        /* a write's blocks still to come don't come over it */
+        /* a write's blocks still to come mustn't land in it */
         if (state == RECEIVING_BLOCKS || state == DROPPING_BLOCKS)
             usb_drv_reset_endpoint(EP_OUT, false);
 #endif
@@ -1049,12 +1045,10 @@ unsigned int usb_storage_ends_untold(void)
 }
 
 #ifdef USB_CLEAR_HALT_ENDS_TRANSFER
-/* A transfer the host ended, with CLEAR_FEATURE(HALT) on its endpoint
- * (failed, usb-drv-arc.c) or a Bulk-Only reset, or an error did: true if this
- * was all there is to do for it. A CSW goes again, as the host reads it next,
- * and so does the receive of the next CBW. A data stage is answered with a
- * failed CSW, its sense saying who ended it; one with a sense already is left
- * to its state. */
+/* A transfer that the host ended (CLEAR_FEATURE(HALT) on its endpoint or a
+ * Bulk-Only reset) or an error did (usb-drv-arc.c). True if nothing more is to
+ * be done for it. A CSW is sent again and the next CBW's receive is started
+ * again; a data stage gets a failed CSW, unless it has a sense already. */
 static bool ended_by_host(int dir, int status)
 {
     if(status == 0) {
@@ -1107,12 +1101,11 @@ static bool ended_by_host(int dir, int status)
     }
 }
 #elif defined(USB_HALT_HOLDS_TRANSFER) || defined(USB_DW_SUSPEND)
-/* A transfer the driver ended (usb-designware.c), its endpoint's halt set or
- * cleared, or the bus suspended. As in Apple's firmware for the iPod classic
- * (2.0.5) a data stage or a CSW that ended so is left unanswered, for the host
- * to time out and reset. Not so the receive of the next CBW, which starts
- * again: a Bulk-Only reset ends with CLEAR_FEATURE(HALT) on both endpoints,
- * after which Apple's takes no command until the bus is reset. */
+/* A transfer the driver ended (usb-designware.c) as its endpoint's halt was set
+ * or cleared or the bus suspended. As in Apple's firmware (iPod classic 2.0.5)
+ * a data stage or a CSW is left unanswered, for the host to time out and reset.
+ * Unlike there, the next CBW's receive starts again: a Bulk-Only reset ends
+ * with CLEAR_FEATURE(HALT) on both endpoints. */
 static bool ended_by_host(int dir, int status)
 {
     if(status == 0) {
@@ -1202,8 +1195,8 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                     /* the host sends more as soon as there is room */
                     unsigned char *const slot = write_slot();
                     if(WRITE_ANSWERED_ON_DISK && write_error) {
-                        /* told now, not after the blocks still to come, as by
-                           Apple's firmware */
+                        /* told at once, not after the blocks still to come, as
+                           in Apple's firmware */
                         semaphore_release(&slots_free);
                         wait_for_writes();
                         write_failed();
@@ -1326,9 +1319,9 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
             }
 #ifdef USB_CBW_AFTER_CSW
             if(length != sizeof(*cbw)) {
-                /* none: asked for again, as by Apple's firmware. Flushed
-                   first: blocks that ended just before a Bulk-Only reset
-                   come here with the next CBW's receive primed */
+                /* no CBW: received again, as in Apple's firmware. Flushed
+                   first, as after a Bulk-Only reset the next CBW's receive may
+                   be primed already */
                 usb_drv_reset_endpoint(EP_OUT, false);
                 receive_cbw();
                 break;
@@ -1496,7 +1489,7 @@ static bool usb_storage_control_request(struct usb_ctrlrequest* req, uint8_t* re
                     semaphore_release(&slots_free); /* its receive's slot */
 #endif
 #ifdef USB_BULK_RESET_WAIT
-                sleep(HZ/10); /* Apple's, with nothing primed */
+                sleep(HZ/10); /* as Apple's firmware, with nothing primed */
 #endif
                 receive_cbw();
             }
@@ -1555,9 +1548,9 @@ static unsigned char *ahead_block(unsigned int n)
            + n * cur_cmd.block_size;
 }
 
-/* The next blocks of a read off the disk, as many as it asks for; one that
-   goes on from the last, as many as there is room for. The driver's error if
-   not even the first part came. */
+/* Reads the next blocks of a read off the disk: as many as it asks for, or as
+   there is room for if it goes on from the last one. Returns the driver's error
+   if not even the first part came. */
 static int read_ahead(void)
 {
     struct storage_info info;
@@ -1571,7 +1564,8 @@ static int read_ahead(void)
     ahead.lun = cur_cmd.lun;
     ahead.count = 0;
     while(ahead.count < want) {
-        /* the blocks asked for by themselves, not to fail with those after */
+        /* the blocks asked for are read apart from those after them, so that a
+           bad one there doesn't fail them */
         const unsigned int left = (ahead.count < cur_cmd.count
                                    ? MIN(cur_cmd.count, want) : want)
                                   - ahead.count;
@@ -1593,8 +1587,8 @@ static int read_ahead(void)
 }
 
 /* A read as Apple's firmware for the iPod classic (2.0.5) does it: its blocks
-   off the disk first, then sent, all there are of them in one transfer. One
-   the disk fails ends there, the rest of its data phase halted off. */
+   are read off the disk, then sent in one transfer. One that the disk fails
+   ends there, the rest of its data phase halted. */
 static void send_ahead(void)
 {
     if((ahead.lun != cur_cmd.lun || cur_cmd.sector < ahead.sector
@@ -2508,10 +2502,9 @@ static void reject_command(const struct command_block_wrapper *cbw)
     refuse_command(cbw, SENSE_ILLEGAL_REQUEST, ASC_INVALID_COMMAND);
 }
 
-/* A write that failed ends, the blocks still to come halted off as in
- * refuse_command(). With no receive under way only: the host doesn't send
- * again what one has taken, so if that was the last of them, the halt would
- * meet its next CBW. */
+/* Ends a failed write, the blocks still to come halted as in refuse_command().
+ * Only with no receive under way: if that took the last blocks, the halt would
+ * meet the host's next CBW. */
 static void fail_write(void)
 {
     if(cur_cmd.data_residue)
@@ -2520,9 +2513,9 @@ static void fail_write(void)
 }
 
 #ifdef USB_ERROR_ENDS_TRANSFER
-/* A data stage that an error ended or that came short, as Apple's firmware
- * answers it: what is left of it halted, or the blocks of a write would come
- * in as the next CBW, and the failed CSW behind the halt */
+/* Answers a data stage that an error ended or that came short, as Apple's
+ * firmware does: the rest of it halted, as a write's blocks would come in as
+ * the next CBW, then the failed CSW */
 static void fail_data_stage(bool in)
 {
     memset(&cur_sense_data, 0, sizeof(cur_sense_data));
@@ -2587,9 +2580,8 @@ static void receive_block_data(void *data,int size)
 static void send_csw(int status)
 {
 #ifdef USB_HALT_SHORT_DATA
-    /* less moved than the host asked for, if all went well too: its data
-       endpoint halted first, as by Apple's firmware (BOT 6.7.2, case 5). What
-       is left of a write's would come in as the next CBW */
+    /* less moved than the host asked for, even if all went well: the data's
+       endpoint is halted first, as in Apple's firmware (BOT 6.7.2, case 5) */
     if(cur_cmd.data_residue)
         usb_drv_stall(cur_cmd.data_in ? EP_IN : EP_OUT, true, cur_cmd.data_in);
 #endif
@@ -2921,9 +2913,9 @@ static bool ipod_xml_is_whole(void)
 
 #ifdef IPOD_6G
 /* The 7th generation's firmware 2.0.4 writes <key>OEMA</key> with 1 in its
-   description. Finder then asks the iPod to authenticate as Apple's firmware,
-   which RockWheel can't, and never takes it. Dropped in memory only; with the
-   white space after it, so that the next key keeps its own. */
+   description. Finder then asks the iPod to authenticate, which RockWheel
+   can't, and never takes it. Dropped in memory only, with the white space after
+   it. */
 static void ipod_xml_drop_oema(void)
 {
     static const char key[] = "<key>OEMA</key>";

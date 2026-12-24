@@ -112,9 +112,9 @@
 #define HAVE_USB_ASK
 #endif
 
-/* The disk's buffers come out of the audio buffer (usb_storage.c), all of
- * which a plugin may hold: the iPod only charges then, and offers its disk as
- * the plugin gives the memory back. Elsewhere they are static. */
+/* The disk's buffers come out of the audio buffer (usb_storage.c). While a
+ * plugin holds all of it the iPod only charges, and offers its disk once the
+ * plugin gives the memory back. */
 #if defined(CPU_PP502x) && defined(HAVE_USBSTACK) && defined(HAVE_USB_POWER) \
     && defined(USB_ENABLE_STORAGE) && !defined(BOOTLOADER)
 #define USB_DISK_NEEDS_MEMORY
@@ -223,10 +223,10 @@ void usb_enable(bool on);
 void usb_leave_bus(void);
 #endif
 #ifdef USB_LOOKS_FOR_ADAPTER
-/* target: the data lines have the levels of an adapter to be given 500 mA.
-   With USB off, which it leaves so; from the USB thread. False if in doubt. */
+/* target: true if the data lines have the levels of an adapter that gives
+   500 mA, false if in doubt. From the USB thread, with USB off. */
 bool usb_sees_adapter(void);
-/* such an adapter is what is plugged in: USB isn't started for it */
+/* true while such an adapter is plugged in, for which USB isn't started */
 bool usb_adapter_there(void);
 /* target: what usb_sees_adapter() read, -1 where it didn't */
 struct usb_lines
@@ -238,23 +238,23 @@ struct usb_lines
 #ifdef USB_LOGS_PLUGS
 /* target: what usb_sees_adapter() read last */
 const struct usb_lines *usb_last_lines(void);
-/* the dips of USB's power since boot, by how long it was gone, and those of
-   them that began with 500 mA allowed. The power held before each and holds
-   again after it. One from 0.4 s on ends the connection, on the classic any. */
+/* The dips of USB's power since boot, by how long it was gone, and how many of
+   them began with 500 mA allowed. A dip of 0.4 s or more ends the connection,
+   on the classic any does. */
 struct usb_dips
 {
     unsigned int to_200ms, to_400ms, to_2s;
     unsigned int fast;
 };
 const struct usb_dips *usb_power_dips(void);
-/* by the target, in an interrupt or not: the power is there or gone, as often
-   as it likes for the same */
+/* Called by the target as the power comes and goes, on the PP502x in the
+   interrupt, on the classic in the PMU's thread; repeats are ignored */
 void usb_dip_note(bool there);
 #ifdef HAVE_SLEEP_32KHZ
-/* ticks of a sleep at 32 kHz just over, which current_tick missed */
+/* called after a sleep at 32 kHz, with the ticks current_tick missed */
 void usb_dip_slept(long ticks);
 #endif
-/* what the last plug met; a computer, or a car, by its first request */
+/* what a plug met: a computer or a car is known by its first request */
 enum usb_met
 {
     USB_MET_NONE,
@@ -269,8 +269,8 @@ struct usb_plug
     long ticks;        /* it was in, or is so far */
     unsigned int dips; /* in that time */
 };
-/* the last plug since boot, and the last of 5 s or more that met no computer,
-   which may be the same one: a dip doesn't end its time */
+/* the last plug since boot, and the last one of 5 s or more that met no
+   computer; they may be the same. A dip doesn't end such a plug */
 void usb_last_plugs(struct usb_plug *last, struct usb_plug *alone);
 #endif
 #else
@@ -360,18 +360,17 @@ void usb_release_exclusive_storage(void);
  * counts as that one's. From any thread. */
 bool usb_handover_wanted(void);
 #ifdef USB_DISK_NEEDS_MEMORY
-/* From the UI thread, at a SYS_USB_CONNECTED with a plugin that may hold all
- * memory, before it gets ready: waits for the other threads'
- * acknowledgements, which may give some back. True if the disk's buffers
- * can't be had even so: the UI then neither acknowledges nor gets ready, the
- * others get their SYS_USB_DISCONNECTED, and the iPod charges until
- * usb_memory_freed(). */
+/* From the UI thread at a SYS_USB_CONNECTED, before it gets ready, with a
+ * plugin that may hold all memory: waits for the other threads'
+ * acknowledgements, which may free some. True if the disk's buffers still don't
+ * fit: the UI then neither acknowledges nor gets ready, the others get
+ * SYS_USB_DISCONNECTED, and the iPod charges until usb_memory_freed(). */
 bool usb_handover_refused(void);
-/* A plugin gave its memory back: the disk offered, if it was refused for
- * that in this connection. From any thread. */
+/* A plugin gave its memory back: offers the disk if this connection was refused
+ * it for want of memory. From any thread. */
 void usb_memory_freed(void);
-/* The disk, handed over, got no buffers (usb_storage.c): given back to the
- * player, and the iPod charges. From the USB thread. */
+/* The disk was handed over but got no buffers (usb_storage.c): gives it back to
+ * the player, and the iPod charges. From the USB thread. */
 void usb_storage_no_memory(void);
 #else
 static inline void usb_memory_freed(void) { }
@@ -461,16 +460,15 @@ unsigned int usb_storage_bot_resets(void);
 bool usb_storage_memory(void);
 #endif
 #ifdef USB_DW_SUSPEND
-/* The writes still on their way and the disk's own cache written out, on the
-   USB thread. A write that fails is told with the next command. */
+/* Writes out the writes still on their way and the disk's own cache. On the USB
+   thread. A failed write fails the computer's next command. */
 void usb_storage_flush(void);
 #endif
 #ifdef USB_SILENT_RECONNECT
 /* the disk's configuration set and its buffers there, on the USB thread */
 bool usb_storage_configured(void);
-/* A command taken whose status the computer hasn't: it doesn't let the bus
-   rest until then, however long the disk takes. Not a write already answered
-   and still on its way to the disk. On the USB thread. */
+/* True while a command waits for its status: until then a computer doesn't let
+   the bus rest. A write already answered doesn't count. On the USB thread. */
 bool usb_storage_command_open(void);
 #endif
 #endif

@@ -56,8 +56,7 @@ struct usb_class_driver;
 void usb_core_init(void);
 void usb_core_exit(void);
 #ifdef USB_SILENT_RECONNECT
-/* as usb_core_exit(), but the disk stays the computer's, as through a bus
-   reset */
+/* as usb_core_exit(), but the computer keeps the disk, as after a bus reset */
 void usb_core_exit_keeping_disk(void);
 #endif
 #ifdef USB_ENABLE_IAP

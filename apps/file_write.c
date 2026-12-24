@@ -335,7 +335,7 @@ static bool recover_locked(const char *path)
     const bool named = file_exists(path);
     const bool unread = file_unread();
     const bool raise = file_exists(name_new);
-    /* which is the newest isn't known: all stay for the next time */
+    /* the newest isn't known, so all stay for the next time */
     if (unread || file_unread())
         return false;
     /* the new one was whole: it takes the name, the file before kept

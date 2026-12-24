@@ -577,10 +577,11 @@ static void connected_boot(void)
     CHECK(!file_exists(COVERS_WAITING));
 }
 
-/* After a connection too: Rebuild again puts the old covers back, a sync that
-   brings none has them put back, one that brings some leaves the others'
-   shown, and half an ArtworkDB, the cable pulled as it's written, ends
-   nothing. */
+/* After such a connection too:
+   - Rebuild again puts the old covers back;
+   - a sync that brings none has them put back;
+   - one that brings some leaves the others' old ones shown;
+   - half an ArtworkDB, as after the cable was pulled, ends nothing. */
 static void connected_put_back(void)
 {
     rebuild();
@@ -985,9 +986,9 @@ static void songs_shared(void)
     CHECK(!itunesdb_covers_end(COVERS_ANEW));
     CHECK(itunesdb_covers_stale());
 
-    /* The next, in windows of the least songs, with folders' images changed:
-       known as they were left, the place let go of free, one song gone. Gone
-       over again, none is dropped, those to be made neither. */
+    /* The next making, in the smallest windows, with folders' images changed:
+       the songs are known as they were left, the freed place is free, one song
+       is gone. A second pass over the windows drops none, nor those to make. */
     static char lend[1 << 19];
     const size_t lend_size = making_layout(covers_pictures_room(N + 4), N - 40,
                                            2);
@@ -1050,11 +1051,11 @@ static void songs_shared(void)
     CHECK(!itunesdb_covers_stale());
 }
 
-/* The songs of an album in one folder, the first shown, "first", with the
-   picture of "lead", then on its own as the lead is gone: the picture put is
-   the song's, though the album's cover's place, taken again, held the lead's.
-   The songs' file is lost; or the lead's picture was replaced in a making left
-   before the albums. */
+/* An album's songs in one folder: "first" shows the picture of "lead", then its
+   own once the lead is gone. The picture stored must be the song's, though the
+   place, the album cover's before, held the lead's. Either the songs' file is
+   lost, or the lead's picture was replaced in a making that stopped before the
+   albums. */
 enum { FIRST = 0x1234, LEAD = 0x5678, REPLACED = 0x7abc };
 
 static struct itunesdb_song_cover lead_song(uint64_t path, uint32_t n)

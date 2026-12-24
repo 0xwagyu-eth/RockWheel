@@ -594,16 +594,16 @@ static bool scrub_pending = false;
    again from where it is at each change. */
 static int speed_choice = -1;
 static int speed_choice_kind;
-/* Music's Pitch in the same view, opened from Now Playing's menu, or with
-   Pitch in Now Playing in the Select cycle: the value the wheel moved it to,
-   -1 until it does, the view showing the setting then.
-   Heard once the wheel has been still for PITCH_HEARD_DELAY, as each change
-   has the track decoded again from where it is; saved as the view is left */
+/* Music's Pitch in the same view, opened from Now Playing's menu or, with Pitch
+   in Now Playing, by Select: the value the wheel moved it to, -1 while the view
+   shows the setting. It is applied once the wheel has been still for
+   PITCH_HEARD_DELAY, as each change has the track decoded again from where it
+   is, and saved as the view is left. */
 static int pitch_choice = -1;
 static bool pitch_unheard, pitch_unsaved;
-/* The menu's Pitch or Speed chosen, the view to open as the menu returns to
-   Now Playing (speed_view_open()); cleared as the menu opens and as Now
-   Playing does, so that a return the row didn't lead to doesn't open it */
+/* Pitch or Speed was chosen in Now Playing's menu: the view opens as the menu
+   returns (speed_view_open()). Cleared as the menu or Now Playing opens, so
+   that no other return opens it. */
 static bool speed_view_asked;
 static long pitch_last_turn;
 #define PITCH_HEARD_DELAY (HZ/3)
@@ -853,13 +853,13 @@ bool wps_speed_view_available(void)
                                 || dsp_timestretch_available());
 }
 
-/* The speed view, asked for by Now Playing's menu as it closed */
+/* opens the speed view if the menu asked for it */
 static void speed_view_open(void)
 {
     if (!speed_view_asked)
         return;
     speed_view_asked = false;
-    /* a change while the menu was open, which would close the view after */
+    /* first, as a track change under the menu would close the view later */
     follow_track_change();
     if (!wps_speed_view_available())
         return;

@@ -184,8 +184,8 @@ struct fsinfo
     uint32_t freecount; /* last known free cluster count */
     uint32_t nextfree;  /* first cluster to start looking for free
                            clusters, or 0xffffffff for no hint */
-    bool partial;       /* the count is of the part of the FAT that could be
-                           read: at least so many, and never written */
+    bool partial;       /* freecount is of the readable part of the FAT: the
+                           volume has at least that many. Never written */
 };
 /* fsinfo offsets */
 #define FSINFO_SIGNATURE   0
@@ -1216,13 +1216,12 @@ static volatile unsigned long chains_gen;
 #define chains_changing() ((void)0)
 #endif /* HAVE_FILE_MAP */
 
-/* What can't be read of the FAT is an error, a negative number to the
-   callers: never the end of a chain, a free cluster, a full volume or a file
-   that isn't there. Nothing is written on the strength of it but what undoes
-   a change begun. */
+/* In all the functions below a part of the FAT that can't be read is an error,
+   a negative number: never the end of a chain, a free cluster, a full volume or
+   a missing file. After one nothing is written but to undo a change begun. */
 
-/* a count of the free clusters; one of a part of the FAT is taken only for
-   none at all */
+/* takes a count of the free clusters; one of a part of the FAT only if there is
+   none yet */
 static void take_free_count(struct bpb *fat_bpb, unsigned long free, bool whole)
 {
     if (!whole && fat_bpb->fsinfo.freecount != 0xffffffff)
@@ -1991,9 +1990,9 @@ static long find_write_cluster(struct bpb *fat_bpb, long oldcluster)
     return cluster;
 }
 
-/* the new end first: a dirty FAT sector evicted between the two then leaves
-   a cluster taken, never a link to a free one. < 0 if it isn't linked: the
-   search before may have put oldcluster's FAT sector out of the cache */
+/* The new end is written first: if only it gets to the disk, a cluster is lost,
+   but none is linked that is free. < 0 if it couldn't be linked: the search may
+   have put oldcluster's FAT sector out of the cache */
 static int link_write_cluster(struct bpb *fat_bpb, long oldcluster,
                               long cluster)
 {
@@ -2009,8 +2008,8 @@ static int link_write_cluster(struct bpb *fat_bpb, long oldcluster,
     return rc;
 }
 
-/* the cluster after oldcluster (0: a first one), taken for it if there is
-   none: 0 for a full volume, < 0 for a FAT that can't be read */
+/* the cluster after oldcluster (0: a first one), a free one taken if there is
+   none; 0 for a full volume, < 0 for a FAT that can't be read */
 static long next_write_cluster(struct bpb *fat_bpb, long oldcluster)
 {
     DEBUGF("%s(old:%lx)\n", __func__, oldcluster);
@@ -3268,7 +3267,7 @@ int fat_closewrite(struct fat_filestr *filestr, uint32_t size,
     else if (freed)
     {
         /* the file is written either way; a cluster that can't be freed is
-           left taken, by none */
+           lost */
         cache_commit(fat_bpb);
         update_fat_entry(fat_bpb, freed, 0);
     }
@@ -3560,14 +3559,13 @@ void fat_seek_to_stream(struct fat_filestr *filestr,
     filestr->eof         = filestr_seek_to->eof;
 }
 
-/* The cluster count clusters on from this one, 0 past the end of the chain,
-   or -1 if the FAT can't be read. Each FAT sector is looked up once for all
-   the steps within it, without division (this CPU has none): a file written
-   in one piece, like Finder's 500 MB artwork files, has hundreds of steps
-   per sector. A number on the way that is no cluster of the volume (a damaged
-   link, or the one passed in) is returned as it is for the caller to refuse
-   (fat_seek(), fat_map_sectors()): walking on would read its entry from the
-   second FAT or the data, another file's chain. */
+/* The cluster count clusters on from this one, 0 past the end of the chain, or
+   -1 if the FAT can't be read. A number that is no cluster of the volume (a
+   damaged link, or the one passed in) is returned for the caller to refuse
+   (fat_seek(), fat_map_sectors()), as its entry would be read from the second
+   FAT or the data. Each FAT sector is looked up once for all the steps within
+   it, hundreds for a file written in one piece, and without division, as this
+   CPU has no divider. */
 static long skip_clusters(struct bpb *fat_bpb, long cluster, long count)
 {
 #ifdef HAVE_FAT16SUPPORT
@@ -3622,9 +3620,8 @@ static long skip_clusters(struct bpb *fat_bpb, long cluster, long count)
     return cluster;
 }
 
-/* The cluster at number to of the file's chain, from cluster, which is at
-   number from; 0 past the end, -1 or a number that is no cluster as
-   skip_clusters() */
+/* The file's cluster at number to, reached from cluster, which is at number
+   from; returns as skip_clusters() does */
 static long seek_chain(struct bpb *fat_bpb, const struct fat_file *file,
                        long cluster, long from, long to)
 {
@@ -3845,8 +3842,8 @@ fat_error:
 
 /** Directory stream functions **/
 
-/* Whether the stream's cluster is one its folder had before it: 1 or 0, or
-   < 0 if the FAT can't be read. */
+/* 1 if the stream's cluster stands earlier in its folder's chain too, 0 if not,
+   < 0 if the FAT can't be read */
 static int chain_goes_round(const struct fat_filestr *dirstr)
 {
     struct bpb * const fat_bpb = FAT_BPB(dirstr->fatfilep->volume);
@@ -3888,10 +3885,10 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
         unsigned long sector = direntry / DIR_ENTRIES_PER_SECTOR;
         if (cachep->sector != sector)
         {
-            /* The stream stands right after the cached sector, whenever one
-               is cached: what moves it otherwise, or fails to fill the
-               buffer, leaves none (INVALID_SECNUM). An entry's number, by
-               which its file is written and removed, rests on that. */
+            /* While a sector is cached the stream stands right after it:
+               whatever moves the stream or fails to fill the buffer sets
+               INVALID_SECNUM. The entries' numbers, by which files are written
+               and removed, depend on that. */
             if (cachep->sector + 1 != sector)
             {
                 /* Nothing cached or sector isn't contiguous */
@@ -3913,8 +3910,8 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
 
             cachep->sector = sector;
 
-            /* looked for each time the clusters read double: a chain that
-               goes round is found within twice the clusters it has */
+            /* checked each time the clusters read double, so a chain that goes
+               round is found within twice its clusters */
             if (dirstr->sectornum == 0 && dirstr->clusternum > 0
                 && !(dirstr->clusternum & (dirstr->clusternum - 1)))
             {
@@ -3976,8 +3973,8 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
                 dc_unlock_cache();
                 cachep->sector = INVALID_SECNUM;
 
-                /* the name's beginning may be where it can't be read; the
-                   next call starts after that */
+                /* the name begins where the folder can't be read: the next call
+                   starts after that */
                 if (!ent)
                 {
                     scan->entry++;
@@ -3990,7 +3987,7 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
         }
         else if (IS_VOL_ID_ATTR(ent->attr))
         {
-            lnparse.ord_max = 0; /* ignored, and as a free entry above */
+            lnparse.ord_max = 0; /* ignored, as a free entry above */
         }
         else
         {
@@ -4016,7 +4013,8 @@ int fat_readdir(struct fat_filestr *dirstr, struct fat_dirscan_info *scan,
     } /* end while */
 
 fat_error:
-    /* one cut short elsewhere may have gone round, its entries given twice */
+    /* before another error the chain may have gone round, its entries given
+       twice */
     if (rc < 0 && rc != FAT_DIR_GOES_ROUND && chain_goes_round(dirstr) > 0)
         rc = FAT_DIR_GOES_ROUND;
 

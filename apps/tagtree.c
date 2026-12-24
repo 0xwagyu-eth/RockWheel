@@ -1368,8 +1368,8 @@ static bool read_clause(struct tagcache_search_clause *clause)
     {
         clause->numeric = true;
         clause->numeric_data = atoi(clause->str);
-        /* a merged compilation is 2 (tag_virt_compilation), 1 in a file as
-           any other */
+        /* a file has 1 for a compilation; tag_virt_compilation is 2 for a
+           merged one */
         if (clause->tag == tag_virt_compilation && clause->numeric_data == 1)
         {
             if (clause->type == clause_is)
@@ -6714,8 +6714,8 @@ int tagtree_enter(struct tree_context* c, bool is_visible)
                             int k = source-source_runtime;
                             int offset = id3_to_search_mapping[k].id3_offset;
                             char **src = (char**)((char*)id3 + offset);
-                            /* the entry's, which the search looks for and the
-                               file's can differ from */
+                            /* the entry's, as the search looks for it and the
+                               file's can differ */
                             if (!tagcache_get_string(id3->tagcache_idx - 1,
                                                      id3_to_search_mapping[k].tag,
                                                      searchstring, SEARCHSTR_SIZE)

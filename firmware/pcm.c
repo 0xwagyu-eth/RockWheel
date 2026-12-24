@@ -442,7 +442,7 @@ void pcm_play_stop(void)
 
 /**/
 
-/* samplerate's place among a sink's rates, or its default's without it */
+/* the index of samplerate among a sink's rates, or of its default without it */
 static int sampr_index(enum pcm_sink_ids sink, unsigned int samplerate)
 {
     const struct pcm_sink_caps* caps = &sinks[sink]->caps;

@@ -40,7 +40,7 @@
 #define NOCACHE_BASE     0x10000000
 
 /* The internal RAM: the core's (app-pp.lds), then the codecs' and plugins'
-   (plugin.lds), where a USB session has its reads (USB_READ_IN_IRAM) */
+   (plugin.lds), which a USB session uses too (USB_READ_IN_IRAM) */
 #define CORE_IRAM_START   0x40000000
 #define CORE_IRAM_SIZE    0xc000
 #define PLUGIN_IRAM_START (CORE_IRAM_START + CORE_IRAM_SIZE)

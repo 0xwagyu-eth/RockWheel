@@ -63,8 +63,9 @@ const struct usb_dw_config usb_dw_config =
 };
 
 #ifdef USB_DW_PHY_STEPS
-/* The registers' values, their order and the waits are those of Apple's
-   firmware for the iPod classic (2.0.5), as is OPHYUNK1 left alone. */
+/* Here and in the two functions below the registers' values, their order and
+   the waits are those of Apple's firmware for the iPod classic (2.0.5), which
+   leaves OPHYUNK1 alone too. */
 void usb_dw_target_phy_step(enum usb_dw_phy_step step)
 {
     static const uint16_t values[] =
@@ -173,15 +174,14 @@ void usb_dw_target_clear_irq()
 static int usb_status = USB_EXTRACTED;
 
 #ifdef USB_SUPPLY_RAISED
-/* 3.3 V while the controller and its PHY run, else 3.0 V as pmu_preinit()
-   sets it: Apple's firmware for the iPod classic does so (2.0.5). By I2C, so
-   not in an interrupt. */
+/* 3.3 V while the controller and its PHY run, else pmu_preinit()'s 3.0 V, as
+   in Apple's firmware (iPod classic 2.0.5). By I2C, so not in an interrupt. */
 static void usb_supply(bool on)
 {
     const unsigned char volts = on ? 0x18 : 0x15;
 
-    /* down once more if it failed: nothing else lowers it before the next
-       connection's end or a restart */
+    /* lowering is tried twice: nothing else does it before the next
+       connection's end */
     if (pmu_ldo_set_voltage(LDO_USB - 1, volts) != 0 && !on)
         pmu_ldo_set_voltage(LDO_USB - 1, volts);
 }
@@ -195,7 +195,7 @@ void usb_enable(bool on)
     if (on)
     {
         usb_supply(true);
-        sleep(HZ/100); /* Apple's has 5 ms before the PHY's start */
+        sleep(HZ/100); /* Apple's firmware waits 5 ms */
     }
 #endif
     if (on) usb_core_init();
@@ -221,7 +221,7 @@ static void read_lines(struct usb_lines *l)
 {
     clockgate_enable(CLOCKGATE_USBPHY, true);
     clockgate_enable(CLOCKGATE_USBOTG, true);
-    sleep(1); /* 5 ms, by Apple's */
+    sleep(1); /* Apple's firmware waits 5 ms */
     l->state = usb_drv_lines();
     clockgate_enable(CLOCKGATE_USBOTG, false);
     clockgate_enable(CLOCKGATE_USBPHY, false);
@@ -240,12 +240,10 @@ const struct usb_lines *usb_last_lines(void)
 }
 #endif
 
-/* An adapter of Apple's holds both lines high; a computer, awake or not, pulls
-   both low. As Apple's firmware for the iPod classic looks (2.0.5's 0x80c8eac),
-   the controller and its PHY left as their stop has them. It takes the lines'
-   state alone for an adapter; here both levels have to be over the lower limit
-   of its older iPods too, for a state read wrong not to keep a computer from
-   the disk. */
+/* An adapter of Apple's holds both data lines high; a computer pulls both low,
+   even asleep. Apple's firmware for the iPod classic goes by the lines' state
+   alone (2.0.5's 0x80c8eac). Here both levels must be over LINE_HIGH too, so
+   that a state read wrong doesn't keep a computer from the disk. */
 bool usb_sees_adapter(void)
 {
     struct usb_lines l = { -1, -1, -1 };

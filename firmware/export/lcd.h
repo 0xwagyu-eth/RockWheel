@@ -169,7 +169,7 @@ struct frame_buffer_t {
     size_t    elems;
 };
 
-/* the screens' own */
+/* the framebuffers of the screens themselves */
 extern struct frame_buffer_t lcd_framebuffer_default;
 #ifdef HAVE_REMOTE_LCD
 extern struct frame_buffer_t lcd_remote_framebuffer_default;
@@ -686,9 +686,8 @@ extern void lcd_te_rolo(void);
 #endif
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The iPod Color/Photo's panel and its bus as lcd_init_device() found them,
-   and the whole screens' writes since, for health.log (lcd-color_nano.c). The
-   simulator's stands for the test iPod's: type 0 on 0x60000. */
+/* The iPod Color/Photo's panel and its bus as lcd_init_device() found them, and
+   the time to send a whole screen, for health.log (lcd-color_nano.c) */
 struct lcd_panel_info
 {
     int type;                  /* 0 to 3 */
@@ -706,8 +705,8 @@ struct lcd_panel_info
     } whole[2];                /* at CPUFREQ_MAX, at CPUFREQ_NORMAL */
 };
 extern void lcd_get_panel_info(struct lcd_panel_info *info);
-/* The panel's refresh in us, by a signal taken for its frame's; 0 for none
-   seen. The panel on (lcd_active()); holds the thread for 70 ms. */
+/* The time of the panel's refresh in us, 0 if no frame signal was seen. Holds
+   the thread for 70 ms; the panel must be on (lcd_active()). */
 extern unsigned long lcd_measure_refresh(void);
 #endif
 

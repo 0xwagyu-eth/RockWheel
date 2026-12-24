@@ -464,17 +464,16 @@ static inline void usb_slave_mode(bool on)
 #endif /* HAVE_USBSTACK */
 
 #ifdef USB_LOGS_PLUGS
-/* the power for so long there holds: the contacts bounce at a pull and a plug.
-   On the classic, whose PMU tells no change under its own debounce, the same */
+/* power there for this long holds: the contacts bounce at a plug and a pull */
 #ifdef USB_PIN_STEADY
 #define POWER_HOLDS USB_PIN_STEADY
 #else
 #define POWER_HOLDS (2*HZ/5)
 #endif
-#define DIP_ENDS    (2*HZ) /* gone for so long: an unplug, not a dip */
+#define DIP_ENDS    (2*HZ) /* gone for this long is an unplug, not a dip */
 
-/* USB's power by its changes, the target's interrupt's too. A loss lasts from
-   a power that held to the next that holds. */
+/* USB's power, written by usb_dip_note(), on the PP502x in the interrupt. A
+   loss begins as power that held goes, and ends once power holds again. */
 static struct
 {
     bool there;
@@ -576,8 +575,8 @@ static void usb_note_time(void)
     usb_plug.dips = usb_dips_all() - usb_plug_dips;
 }
 
-/* A plug, before it's looked at. One without a computer goes on after a dip;
-   what it was till then is kept, as this may be a computer's. */
+/* At a plug, before the lines are looked at. After a dip a plug that met no
+   computer goes on, but is kept too, as this one may meet a computer. */
 static void usb_note_plug(void)
 {
     usb_plug_before = usb_plug;
@@ -590,8 +589,8 @@ static void usb_note_plug(void)
     usb_plug_tick = current_tick;
 }
 
-/* its end; no plug if the power never held in it, as when the contacts of the
-   classic's bounce for longer than its PMU hides */
+/* At an unplug. If the power never held since the plug, as when the classic's
+   contacts bounce for longer than its PMU hides, it wasn't a plug. */
 static void usb_note_unplug(void)
 {
     if(usb_plug_losses == power.losses)
@@ -600,7 +599,7 @@ static void usb_note_unplug(void)
         usb_note_time();
 }
 
-/* as told by the last look, a computer by its asking since */
+/* what the plug met, with the lines last read */
 static void usb_note_met(enum usb_met met)
 {
     usb_plug.met = met;
@@ -661,9 +660,9 @@ static void usb_set_host_present(bool present)
 }
 
 #ifdef USB_LOOKS_FOR_ADAPTER
-/* An adapter known by its data lines: usb_state stays USB_POWERED, as with one
-   that isn't, but the stack is off. Looked at again each ADAPTER_LOOK: a
-   computer that is off may have its port act as an adapter, until it's on. */
+/* An adapter known by its data lines: usb_state stays USB_POWERED, as with any
+   charger, but the stack is off. The lines are read again each ADAPTER_LOOK, as
+   the port of a computer that is off may act as an adapter until it's on. */
 #define ADAPTER_LOOK (5*HZ)
 static bool usb_adapter;
 
@@ -703,7 +702,7 @@ static void usb_stop(void)
 
 static void usb_adapter_look(void)
 {
-    /* the cable out: its event is to come, or the power only dips */
+    /* extracted: its event is to come, or the power only dips */
     if(!usb_adapter || usb_sees_adapter() || usb_detect() == USB_EXTRACTED)
         return;
     usb_adapter_set(false);
@@ -876,18 +875,15 @@ static inline int usb_reconnect_reason(int why)
     }
 }
 
-/* The bus let go as an unplug lets it go, the disk given back by that path
-   if the host had it (usb_core_exit()), and taken again a moment later, so
-   that the host enumerates the iPod anew. For Ask Every Time's Sync and the
-   hand-back after an eject: the disk then, or charge-only with no disk. For
-   Car's change with a host that has the iPod, and USB Drive's fallback to the
-   plain drive (usb_fallback.h): the mode, the charge-only screen's reason and
-   the host's count kept, so it isn't asked again; a car's session ends as at
-   an unplug. Not with the disk handed over or about to be, nor without a
-   host, but for Car's change on a plain drive whose host is quiet.
-   Without memory for the disk's buffers, charge-only from the handover, or
-   the disk itself, given back; the disk again once a plugin gives memory back,
-   and only then, so that nothing repeats it. */
+/* Leaves the bus as at an unplug, giving the disk back if the host had it
+   (usb_core_exit()), and comes back a moment later, so that the host
+   enumerates the iPod anew:
+   - as the disk, for Ask Every Time's Sync and once memory for the disk's
+     buffers is free again;
+   - charge-only, after an eject and without that memory;
+   - in the same mode, for a change of Car and USB Drive's fallback
+     (usb_fallback.h): the host isn't asked again. Not while the disk is handed
+     over, nor without a host, unless Car changes on the plain drive. */
 static void usb_reconnect(int why)
 {
     if(why == RECONNECT_HAND_BACK)
@@ -960,23 +956,18 @@ static void usb_reconnect(int why)
 #endif /* HAVE_USB_RECONNECT */
 
 #ifdef USB_SILENT_RECONNECT
-/* A computer that shuts its port, as after a packet that ran past its time,
-   neither resets the iPod nor cuts its power: the bus is silent, as while the
-   computer sleeps. But no computer lets the bus rest amid a disk's command:
-   silent then for SILENT_AFTER, the iPod leaves the bus and comes back, for
-   the computer to find it anew. The disk stays the computer's, as through a
-   bus reset, and no other thread sees any of it. Between commands a silence
-   changes nothing.
-   A controller whose driver has given it up is left as silent, in any
-   connection and whatever the computer was at: its block reset, it starts
-   anew the same way.
-   Looked at after each event and each SILENT_LOOK: a post from the interrupt
-   could be lost. */
+/* A computer that shuts the iPod's port neither resets it nor cuts its power:
+   the bus just goes silent, as while the computer sleeps. As no computer
+   sleeps amid a disk command, after SILENT_AFTER of silence in one the iPod
+   leaves the bus and comes back for the computer to find it. The disk stays the
+   computer's, as through a bus reset. A controller given up by its driver
+   (usb_drv_gave_up()) is restarted the same way, in any connection.
+   Polled each SILENT_LOOK, as a post from the interrupt could be lost. */
 #define SILENT_AFTER     HZ
 #define SILENT_LOOK      (HZ/2)
 #define SILENT_TRIES     3
-#define SILENT_HOST_WAIT (5*HZ)  /* for a configuration, after a try */
-#define SILENT_FORGET    (60*HZ) /* a try's, once the bus goes on after it */
+#define SILENT_HOST_WAIT (5*HZ)  /* after a try, for a configuration */
+#define SILENT_FORGET    (60*HZ) /* tries this old don't count */
 
 static struct
 {
@@ -1052,11 +1043,10 @@ static void usb_silence_look(void)
 #endif /* USB_SILENT_RECONNECT */
 
 #ifdef USB_DW_SUSPEND
-/* The bus suspended for a second, the computer asleep: what it wrote is all
-   put on the disk, as Apple's firmware for the iPod classic does it. That one
-   gives the disk back to the iPod too; here it stays the computer's, which has
-   it mounted still and wouldn't be told of a change on it. Looked at each
-   SUSPEND_LOOK, as a post from the interrupt could be lost. */
+/* After a second of a suspended bus all the computer wrote goes to the disk, as
+   in Apple's firmware for the iPod classic. That one also gives the disk back
+   to the iPod; here it stays the computer's, which still has it mounted. Polled
+   each SUSPEND_LOOK, as a post from the interrupt could be lost. */
 #define SUSPEND_AFTER    HZ
 #define SUSPEND_LOOK     (HZ/2)
 
@@ -1102,8 +1092,7 @@ static void NORETURN_ATTR usb_thread(void)
     while(1)
     {
 #ifdef USB_THREAD_CLOCKS
-        /* woken too as USB Drive's clock runs out (usb_fallback.h), and to
-           look at a silent bus */
+        /* a timeout for what is polled (usb_thread_wait()) */
         queue_wait_w_tmo(&usb_queue, &ev, usb_thread_wait());
         if(ev.id == SYS_TIMEOUT)
             usb_adapter_look();
@@ -1164,9 +1153,8 @@ static void NORETURN_ATTR usb_thread(void)
             button_wake_silence(false);
 #endif
 #ifdef HAVE_ACCESSORY_SUPPLY_SLEEP
-            /* the dock's supply on before the stack, as Apple's 5.5G turns
-               it on as its controller starts: the cable's wake of a sleep
-               comes only at the power thread's next step */
+            /* the dock's supply on before the stack, as on Apple's 5.5G: the
+               power thread wakes from a sleep only at its next step */
             accessory_supply_set_state(ACCESSORY_SUPPLY_AWAKE);
 #endif
 

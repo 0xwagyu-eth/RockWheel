@@ -18,11 +18,11 @@
  *
  ****************************************************************************/
 
-/* The library check's fingerprint (tagcache.c's, taken out by make_src.py)
-   over a small disk: with any folders to scan, a check that went through is
-   skipped while nothing changed, and never after a song, an image, a mark or
-   the folders to scan did, inside those folders or outside them; and none is
-   skipped or saved with a folder its walks don't enter. */
+/* The library check's fingerprint (tagcache.c, by make_src.py) over a small
+   disk, with any set of folders to scan. A check that succeeded is skipped
+   while nothing changed, never once a song, an image, a mark or the folders to
+   scan did, in those folders or outside. None is skipped or saved while there
+   is a folder its walks don't enter. */
 
 #include <stdio.h>
 #include <stdlib.h>

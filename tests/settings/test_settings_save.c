@@ -18,25 +18,17 @@
  *
  ****************************************************************************/
 
-/* config.cfg's and .resume.cfg's saves (settings_save_file()) and the boot's
-   recovery of them (settings_file_recover()), taken out of apps/settings.c
-   as they are (make_src.py), with file_write.c, on simfs.c's disk. Each file
-   operation of a save, or of the boot's recovery, in turn fails (EIO, a full
-   disk) or has the power cut before it or inside it, as tests/fw does: a
-   rename cut inside leaves the file under neither name (fat.c frees the old
-   one first), a write cut inside leaves half. After a cut nothing more
-   reaches the disk, and the next boot's recovery runs. Then the name has the
-   new save or the last whole one before it, whole: never the boot's file
-   once a later save was whole, never none once there was one, and nothing
-   beside it. An earlier firmware's .new, whole or cut at every length, is
-   raised or removed by the boot before anything else. After a failure the
-   name has the one before, a full disk is told (library_write_failed()), and
-   the next save, before any boot, is whole with nothing beside it.
-   At boot each read fails in turn, once or from there on: once, the settings
-   are loaded all the same; from there on, nothing is taken for a first start,
-   and a save before the next boot leaves a config.cfg that can be read again
-   to that boot, but isn't refused over one that can't. A sector bad for good
-   keeps none of it from ending. */
+/* config.cfg's and .resume.cfg's saves (settings_save_file()) and their
+   recovery at boot (settings_file_recover()), taken out of apps/settings.c as
+   they are (make_src.py), on simfs.c's disk. Each file operation in turn fails
+   or has the power cut before it or inside it, as in tests/fw: a rename cut
+   inside leaves neither name (fat.c frees the old one first), a write half.
+   - After a cut and the next boot's recovery the name has the new save or the
+     last whole one before it, and nothing is beside it.
+   - After a failure it has the one before, and the next save is whole.
+   - An earlier firmware's .new, cut at any length, is taken or removed first.
+   - A read that fails at boot, once or from then on, is never taken for a first
+     start, and config.cfg isn't overwritten once it can be read again. */
 
 #include "config.h"
 #include <stdio.h>
@@ -96,8 +88,8 @@ static void fd_closed(int fd)
         }
 }
 
-/* The operation's turn: true if it does nothing, errno then set; *inside
-   if the power goes as it is done. */
+/* Counts an operation. True if it is to do nothing, with errno set; *inside is
+   set if the power is cut in the middle of it. */
 static bool op_fails(bool *inside)
 {
     *inside = false;
@@ -584,10 +576,10 @@ static void each_cut(const char *file, const char *new, const struct state *st,
             run(file, new, st, s, f, at, NULL);
 }
 
-/* This firmware's first boot over an earlier firmware's .new cut at length
-   cut: whole by the boot's rule (not empty, its last byte a line break), it
-   is raised, as that firmware's boot would have; else the boot's file stays.
-   Then a save of this firmware's, cut at every operation, over it. */
+/* This firmware's first boot over an earlier firmware's .new cut at length cut.
+   If it is whole by the boot's rule (not empty, its last byte a line break) it
+   takes the name, else the boot's file stays. Then a save over the result, cut
+   at every operation. */
 static void earlier_cut(long cut, bool saves_too)
 {
     static char text[65536];
@@ -845,9 +837,9 @@ static void unread_at_boot(void)
     check_case = NULL;
 }
 
-/* A sector bad for good. In .new: the file is read, and the .new stays until
-   the next save. In config.cfg: no first start, and the next save, which
-   isn't refused, has it whole again. */
+/* A sector that never reads. In .new: the file is read, and the .new stays
+   until the next save. In config.cfg: no first start, and the next save isn't
+   refused and makes it whole. */
 static void bad_at_boot(void)
 {
     static const struct found both = { "", true, true, false, -1, -1 };
@@ -886,9 +878,9 @@ static void bad_at_boot(void)
     check_case = NULL;
 }
 
-/* Save Settings' copy (FW_CACHE): whole once it says so; a failure or a cut
-   leaves no part under the name, after a failure the file before or, if it
-   went before the rename failed, none. */
+/* Save Settings' copy (FW_CACHE) is whole if it succeeds. A failure or a cut
+   leaves no partial file under the name: the one before, or none if that was
+   removed before the rename failed. */
 static void save_copy(void)
 {
     static const char path[] = ROCKBOX_DIR "/config01.cfg";

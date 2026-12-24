@@ -1003,8 +1003,8 @@ static int clear_listening_history(void)
         history_clear();
     return 0;
 }
-/* Not over the History screen, as from the Control Center: its totals would
-   stay as they were. */
+/* not from the Control Center over the History screen, whose totals would stay
+   as they were */
 static int clear_history_callback(int action,
                                   const struct menu_item_ex *this_item,
                                   struct gui_synclist *this_list)

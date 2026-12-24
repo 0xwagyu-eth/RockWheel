@@ -230,9 +230,8 @@
 /* and for the album artist given of those marked part of a compilation
    (albumartists.due) */
 #define TAGCACHE_FILE_ALBUMARTISTS "database_albumartists.tcd"
-/* and for all their tags of MP3s a long comment had read wrong
-   (long_comments_due). A scan that read them again makes the .new one, which
-   its commit puts in place and which goes with the scan's other files. */
+/* and once for all tags of MP3s with a long comment (long_comments_due). The
+   scan that read them again writes a .new, which its commit puts in place. */
 #define TAGCACHE_FILE_LONG_COMMENTS "database_longcomments.tcd"
 #define TAGCACHE_FILE_LONG_COMMENTS_NEW "database_longcomments.new"
 
@@ -713,8 +712,8 @@ static struct {
     bool lost;
     int found;
 } albumartists;
-/* The same for MP3s with a long comment (long_comment()), after which older
-   firmware could miss or cut what the tag has (TAGCACHE_FILE_LONG_COMMENTS) */
+/* The same for MP3s with a long comment (long_comment()), whose later tags
+   older firmware could miss or cut (TAGCACHE_FILE_LONG_COMMENTS) */
 static bool long_comments_due;
 static bool db_file_exists(const char* filename);
 #endif
@@ -749,7 +748,7 @@ static volatile bool no_space;
 /* the scan stopped for a failed write or no room: its files are removed */
 static bool scan_failed;
 
-/* The header the scan has written, while its own commit runs: NULL else. */
+/* the header the scan has written, while its own commit runs; else NULL */
 static const struct tagcache_header *scan_header;
 /* The commit couldn't read a scan's file back: its songs aren't in and the
    import isn't done. */
@@ -770,9 +769,9 @@ static void scan_write_failed(void)
    fingerprint from being saved, so the next boot or USB session checks again.
    Tags that make no sense are not one (read_song_tags()). */
 static unsigned int check_failures;
-/* Of them, the folders outside Finder's whose listing ended at an error. As
-   many in the fingerprint's walk (struct fp_sum) are the same ones, which a
-   later pass wouldn't get past either. */
+/* Of them, the folders outside Finder's whose listing ended at an error. If the
+   fingerprint's walk (struct fp_sum) met as many, they are the same ones, and
+   another pass wouldn't get past them either. */
 static unsigned int check_cut;
 
 static void check_failed(void)
@@ -1536,9 +1535,8 @@ static int NO_INLINE rename_db_file(const char *from, const char *to)
    fields. */
 static void remove_scan_files(void)
 {
-    /* The list goes first: left alone, the next commit, a sort's, would take
-       it for its own (commit_replaced()). So would it the mark of the songs
-       read again. */
+    /* The list goes first: if left alone, the next commit would take it for its
+       own (commit_replaced()). The mark of the songs read again likewise. */
     remove_db_file(TAGCACHE_FILE_REPLACED);
 #ifdef TAGCACHE_SORT_FIELDS
     remove_db_file(TAGCACHE_FILE_LONG_COMMENTS_NEW);
@@ -1636,8 +1634,8 @@ static int open_tag_once(struct tagcache_header *hdr, int tag, bool write)
     return fd;
 }
 
-/* A tag's file opened, its header in hdr. One the disk couldn't read is tried
-   again before it's taken for none: songs it names would be new to a scan. */
+/* Opens a tag's file, its header into hdr. After a failed read it is tried
+   again, as without it a scan would take the songs for new ones. */
 static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
 {
     if (TAGCACHE_IS_NUMERIC(tag) || tag < 0 || tag >= TAG_COUNT)
@@ -1657,11 +1655,11 @@ static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
     return fd;
 }
 
-/* the disk couldn't read the master file as it was last opened: if the
-   database isn't ready, not for want of one */
+/* The last open of the master file failed at a read: a database that isn't
+   ready may still be there */
 static volatile bool db_unread;
-/* the master is there, or may be, but the disk couldn't read it: never taken
-   for none, which has the database made anew */
+/* the master is or may be there, but couldn't be read: never taken for a
+   missing one, which has the database made anew */
 #define MASTER_UNREAD (-100)
 
 static int open_master_fd(struct master_header *hdr, bool write)
@@ -1787,10 +1785,10 @@ static bool check_all_headers(void)
 }
 
 #if !defined(PLUGIN) && !defined(__PCTOOL__)
-/* The songs are about to go by another commit id. What Updating Library makes
-   of them says which one it is of, but for the covers and About's disk use:
-   those are said not made first, so that the power gone at any moment from
-   here on leaves them to the next boot. */
+/* Called before the commit id changes. What Updating Library makes of the songs
+   is stored with the commit id it was made of, except the covers and About's
+   disk use: these are marked not made first, so that a power cut from here on
+   leaves them to the next boot. */
 static void library_changing(void)
 {
 #ifdef ITUNESDB_HAVE_ART
@@ -4605,8 +4603,8 @@ static bool sorts_as_name(const char *name, const char *value)
     return sortkey_group(a) == sortkey_group(b) && !sortkey_compare_from(a, b);
 }
 
-/* the Sort field of a song's name for a tag, kept if it sorts otherwise, or
-   if the database may have one read wrong for the name (SORT_AS_NAME) */
+/* Keeps a song's Sort field for a tag if it sorts otherwise than its name, or
+   if the database may have a wrong one for the name (SORT_AS_NAME) */
 static void sort_scan_add(int tag, const char *name, const char *value)
 {
     if (!name || !value || !*name || !*value
@@ -4856,9 +4854,8 @@ static volatile int import_part;
    are steps of their own, except after an import or the boot's own work,
    where the whole check is one bar */
 static volatile bool check_running;
-/* and the fingerprint's walk before it, of all the folders this one goes
-   through, each to its end, met no database.ignore or .unignore: check_dir()
-   looks for none */
+/* and the fingerprint's walk before it read all of its folders to their end and
+   met no database.ignore or .unignore, so check_dir() looks for none */
 static bool check_no_ignores;
 /* import_unchanged()'s look at the files, under the load's phase; the scan
    follows if a song changed. Set before that phase, so a poll never sees the
@@ -5878,8 +5875,8 @@ static bool entry_string(const struct index_entry *idx, int tag, char *buf,
         && read_tagfile_entry_and_tag(fd, &tfe, buf, size) <= e_SUCCESS_LEN_ZERO;
 }
 
-/* the scan's room for a string of an entry (entry_string()), as long as there
-   are, with its file's padding */
+/* the scan's room for the longest string of an entry, with its file's padding
+   (entry_string()) */
 static char entry_text[TAG_MAXLEN + TAGFILE_ENTRY_CHUNK_LENGTH + 1];
 
 /* Whether the tags iTunesDB has now for the Finder song at path, unchanged
@@ -5932,9 +5929,8 @@ static int NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
            != (id3->advisory == ID3_ADVISORY_EXPLICIT) ? RETAG_MARK : RETAG_SAME;
 }
 
-/* Whether an entry's comment took over ID3V2_MAX_ITEM_SIZE bytes in its tag:
-   read with each text limited to that, it left 245 characters of UTF-16 or 495
-   bytes, less its description. */
+/* A comment that took over ID3V2_MAX_ITEM_SIZE bytes in its tag was cut to 245
+   characters of UTF-16, or 495 bytes, less its description. */
 #define LONG_COMMENT 200
 static bool long_comment(const struct index_entry *idx)
 {
@@ -5942,9 +5938,9 @@ static bool long_comment(const struct index_entry *idx)
            && strlen(entry_text) >= LONG_COMMENT;
 }
 
-/* Whether long_comments_due has the song at path, outside Finder's folder, read
-   again: whatever its entry has, as its mark or a Sort field alone may be
-   wrong */
+/* Whether the song at path, outside Finder's folder, is read again for
+   long_comments_due: any MP3 with a long comment, as its entry can look right
+   with only its mark or a Sort field wrong */
 static bool NO_INLINE long_comment_due(int idx_id, int masterfd,
                                        const char *path, int afmt)
 {
@@ -6398,9 +6394,9 @@ static void compilation_read(int idx_id, const char *path, int afmt,
         if (fd >= 0)
             close(fd);
     }
-    /* Not where the entry has another album artist, but for its case
-       (tempbuf_insert()), as of a file changed with its time kept: marked, the
-       songs are an album for each name their entries have. */
+    /* Not if the entry has another album artist (but for its case,
+       tempbuf_insert()), as for a file changed with its time kept: marked, its
+       songs would make an album for each name their entries have. */
     if (!albumartists.due || !compilation || !id3->albumartist
         || !id3->albumartist[0]
         || !get_index(masterfd, idx_id, &idx, true)
@@ -6799,10 +6795,10 @@ static unsigned name_crc(const char *str)
 }
 
 #ifdef TAGCACHE_SORT_FIELDS
-/* The Sort fields while a commit loads them, from Finder's file, the files'
-   tags kept and the scan's new ones, in this order of precedence. At the end
-   of the commit's buffer below the master file, sorted by tag and crc. One of
-   the scan's that sorts as its name does only drops the one kept. */
+/* The Sort fields while a commit loads them, by precedence: from Finder's file,
+   from the scan's tags, kept from the files' tags. SORT_AS_NAME, a field of the
+   scan's that sorts as its name does, only drops the kept one. At the end of
+   the commit's buffer below the master file, sorted by tag and crc. */
 enum { SORT_FROM_FINDER, SORT_FROM_SCAN, SORT_AS_NAME, SORT_FROM_FILES };
 struct sort_pair {
     uint32_t crc;       /* of the name, name_crc()'s */
@@ -7938,7 +7934,7 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     /* Open the index file, which contains the tag names. A sorted one is
        only read: it is written anew. */
     fd = open_tag_fd(&tch, index_type, !TAGCACHE_IS_SORTED(index_type));
-    /* not made anew without the old entries' strings */
+    /* its entries can't be made again without their strings */
     if (fd < 0 && file_unread())
         return -2;
 
@@ -9271,9 +9267,9 @@ static size_t commit_memory_need(const struct tagcache_header *h, long count,
 }
 #endif
 
-/* The scan's file opened again with the header the scan wrote, or -1: a
-   failing card can give it back wrong, or lose it, as it is written last. Read
-   again first: a write takes the rest of its sector from the disk. */
+/* Opens the scan's file again and writes its header again, or returns -1: a
+   failing card may have lost it, as it is written last. Reads it first, as a
+   write takes the rest of its sector from the disk. */
 static int scan_header_again(struct tagcache_header *tch)
 {
     const ssize_t size = sizeof(*tch);
@@ -9342,7 +9338,7 @@ static bool commit(void)
         tmpfd = open_db_fd(TAGCACHE_FILE_TEMP, O_RDONLY);
         if (tmpfd < 0 && scan_header)
         {
-            scan_dropped = true; /* or waits, for the next import to commit */
+            scan_dropped = true; /* or it waits for the next import's commit */
             health_note("library commit: the scan's file not opened, errno %d",
                         errno);
             return false;
@@ -9434,7 +9430,7 @@ static bool commit(void)
         }
     }
 
-    /* the entries there are, before anything is taken for them */
+    /* before anything is allocated for the entries */
     memset(&journal, 0, sizeof(journal));
     long count = 0;
     masterfd = open_master_fd(&tcmh, false);
@@ -9688,7 +9684,7 @@ static bool commit(void)
                 journal.size[i] = -1;
             close(fd);
         }
-        /* an undo would remove the file for one there wasn't */
+        /* an undo would remove it, as a file that wasn't there */
         if (journal.size[i] < 0 && file_unread())
         {
             close(tmpfd);
@@ -13997,17 +13993,16 @@ static bool scan_folders_set(void)
     return strcmp(global_settings.tagcache_scan_paths, PATH_ROOTSTR);
 }
 
-/* Whether the fingerprint's walk, which is the check's (check_dir()) from "/",
-   the volumes' roots, reads the file at path: each folder on the way down one
-   it goes into, as deep as it goes, and the file's name one it reads */
+/* Whether the fingerprint's walk, the check's (check_dir()) from "/", reads the
+   file at path: it enters each folder on the way and reads such names */
 static bool scan_walks_folder_of(const char *path)
 {
     const char *rest = path;
 #ifdef HAVE_MULTIVOLUME
     const int volume = path_strip_volume(path, &rest, false);
-    /* on a volume the walk's roots have, as do_tagcache_build() makes them
-       of "/": the simulator's in its volume-root mode alone. Without one's
-       name, as in a scan's folder set by hand, it's the one "/" shows. */
+    /* A volume's name has to be one of the walk's roots, which
+       do_tagcache_build() makes of "/". A path without one, as in a folder set
+       by hand, is on the volume "/" shows. */
     extern bool ns_volume_is_visible(int volume); /*rb_namespace.c*/
 #ifdef SIMULATOR
     if (sim_root_is_volume())
@@ -14376,9 +14371,9 @@ void do_tagcache_build(const char *path[])
         retag_fds[tag] = -2;
 #endif
 #if !defined(__PCTOOL__) && defined(ITUNESDB_HAVE_ART)
-    /* the songs of a scan before, which the covers were made of; but the
-       import's for the check after it, as the covers follow both (Updating
-       Library forgets them as it ends) */
+    /* forgets the songs of the last scan, but not the import's for the check
+       after it: the covers follow both, and Updating Library forgets them as it
+       ends */
     if (!scan_outside)
         itunesdb_scan_forget();
 #endif
@@ -14601,8 +14596,8 @@ void do_tagcache_build(const char *path[])
     /* The copyrights the scan read go into their file; a cut scan's are kept
        for the next one's end. */
     noted = album_copyright_scan_close();
-    /* With notes lost a cut import's file goes too, for the next one to read
-       its songs again: once committed, no scan would. */
+    /* If notes were lost, a cut import's file goes too, so that the next import
+       reads its songs again: once committed, no scan would. */
     if (!ret && !noted && db_file_exists(TAGCACHE_FILE_ADVISORIES))
         scan_failed = true;
     if (ret && noted)
@@ -14725,9 +14720,9 @@ commit:
     else /* put off, or a swap for the next commit to finish */
         taken = db_file_exists(TAGCACHE_FILE_TEMP)
                 || db_file_exists(TAGCACHE_FILE_JOURNAL);
-    /* Lost notes, whose songs no scan would read again, have every song's
-       tags read once more (advisories_due). Not those of a scan whose file
-       was dropped, as on a full disk: the next one reads them. */
+    /* Lost notes of songs that were committed: no scan would read them again,
+       so every song's tags are read once more (advisories_due). If the scan's
+       file was dropped, as on a full disk, the next scan reads its songs. */
     if (!noted && taken)
     {
         album_copyright_scan_forget();
@@ -15199,31 +15194,29 @@ static long temp_entries(void)
 
 #ifdef TAGCACHE_FINGERPRINT
 /* The library check's fingerprint. The check after a boot or USB
-   (Q_CHECK_OUTSIDE) is skipped when the fingerprint of exactly what it reads
-   equals the one saved after the last check that went through; any doubt has
-   it run. Three FNV-1a sums, each in its walk's order:
-   - outside: the check's walk (check_dir()) from "/", wherever the scan's own
-     folders are, through those it enters (scan_enters()) and no deeper: each
-     by depth and name, each file it reads (songs, cover images,
-     database.ignore and .unignore, in ignored folders too) by depth, name,
-     size and FAT time;
+   (Q_CHECK_OUTSIDE) is skipped if the fingerprint of what it reads equals the
+   one saved after the last check that went through. Three FNV-1a sums, each in
+   its walk's order:
+   - outside: the check's walk (check_dir()) from "/", whatever folders the scan
+     has: each folder it enters (scan_enters()) by depth and name, each file it
+     reads (songs, cover images, database.ignore and .unignore, in ignored
+     folders too) by depth, name, size and FAT time;
    - finder: all of Finder's folder (ITUNESDB_MUSIC_DIR) by the same;
    - identity: this firmware, FP_VERSION, the menu language's first alphabets
      and Use Sort Fields (order_stale()), the scan's folders, the database's
-     commit id, entries and data size, the size and FAT time of each of its
-     files but the statistics' and dumps', then Finder's Sort fields and
-     iTunesDB (retag_differs()). Without those two, which every sync changes,
-     it is the core identity.
-   An import whose iTunesDB lists the last import's songs and tags goes by it
-   too (import_unchanged()): with FP_AFTER_IMPORT and the files' sums and core
-   unchanged since, its scan and passes would find nothing and are left out.
-   Read from the dircache alone, nothing allocated; the simulator reads its
-   host's folders. Any doubt (fp_doubt(), a folder not cached whole or too
-   deep, the cache changing under the walk, none saved) runs the check; but
-   not a folder outside Finder's that can't be read to its end (check_cut).
-   Saved with outside_images only by a check that went through or an import
-   that needed none (fp_check_end()), in FP_FILE with the unreadable songs'
-   keys. */
+     commit id, entries and data size, the size and FAT time of its files but
+     the statistics' and dumps'; then Finder's Sort fields and iTunesDB
+     (retag_differs()), which every sync changes. Without these two it is the
+     core identity.
+   An import with the last one's songs and tags in iTunesDB leaves its scan and
+   passes out if the files' sums and the core are unchanged (FP_AFTER_IMPORT,
+   import_unchanged()).
+   Read from the dircache alone, nothing allocated. Any doubt (fp_doubt(), a
+   folder not cached whole or too deep, a cache changed under the walk, none
+   saved) runs the check, but not a folder outside Finder's that can't be read
+   to its end (check_cut).
+   Saved in FP_FILE by fp_check_end(), after a check that went through or an
+   import that needed none. */
 #define FP_FILE    ROCKBOX_DIR "/library_check.dat"
 #define FP_MAGIC   0x50465752 /* "RWFP" */
 /* Raise it when the record's layout or what it sums changes. A record of
@@ -15279,8 +15272,8 @@ struct fp_sum
        met, by which count_dir() leaves songs out */
     int songs;
     bool ignores;
-    /* FP_OUTSIDE's folders the dircache couldn't read to their end, summed as
-       far as it did: the check reads no more of them */
+    /* FP_OUTSIDE's folders that the dircache couldn't read to their end: summed
+       as far as it did, as the check reads no more of them */
     unsigned int cut;
     uint64_t audio;     /* both files' walks': disk_use_songs()'s bytes */
     const char *doubt;  /* why it can't stand for the check, NULL if it can */
@@ -15324,7 +15317,7 @@ static void fp_add_name(struct fp_sum *s, const char *name)
     fp_add(s, name, strlen(name) + 1);
 }
 
-/* A file of 2 GB or more counts as none, as dir_get_info() gives it. */
+/* A file of 2 GB or more counts as empty, as dir_get_info() has it. */
 static void fp_audio(struct fp_sum *s, const char *path, uint32_t size)
 {
     if (size <= INT32_MAX && disk_use_counts(path))
@@ -15591,9 +15584,9 @@ static bool fp_identity(struct fp_sum *s, uint64_t *core)
     return !s->doubt;
 }
 
-/* Whether the walks go through each of the scan's folders set by hand: the
-   outside one, or Finder's for iPod_Control/Music. Neither reads what is in
-   iPod_Control itself, as a database.ignore, which a scan from it heeds. */
+/* Whether the walks go through each of the scan's folders set by hand. Not for
+   iPod_Control itself, as neither walk reads what is right in it, such as a
+   database.ignore, which a scan from it heeds. */
 static bool fp_walks_folders(void)
 {
     char str[sizeof(global_settings.tagcache_scan_paths)];
@@ -15666,10 +15659,10 @@ static long fp_ms_since(unsigned long start)
     return (long)((fp_us() - start) / 1000);
 }
 
-/* The files' sums now, for the check about to run or an import's decision
-   (importing, fp_doubt()), kept for the save: NULL, or the doubt. The songs'
-   bytes go to About's count (disk_use.c), but where a database.ignore leaves
-   some out or a folder is cached in part. */
+/* Takes the files' sums now, for the check about to run or an import's decision
+   (importing, fp_doubt()), and keeps them for the save. Returns NULL, or the
+   doubt. The songs' bytes go to About's count (disk_use.c), unless a
+   database.ignore leaves some out or a folder is cached in part. */
 static const char *fp_files_take(struct fp_record *now, bool importing)
 {
     struct fp_sum outside, finder;
@@ -16074,9 +16067,9 @@ static bool update_and_reload(void)
         tagcache_commit_finalize();
 #endif
     commit_first_build = false;
-    /* a commit left for room has the import tried again, as a scan cut short;
-       so do a scan's file that couldn't be read back, and a commit without a
-       database, its files dropped for want of memory */
+    /* the import is tried again after a scan cut short, a commit left for want
+       of room, a scan's file that couldn't be read back, and a first commit
+       whose files were dropped for want of memory */
     return scanned && !no_space && !scan_dropped
            && db_file_exists(TAGCACHE_FILE_MASTER);
 }
@@ -16702,13 +16695,11 @@ static volatile bool check_owed;
    reading, which reads no events, stands before it in the queue, and the
    session's wait drops it; after the session it becomes import_redo. */
 static volatile bool boot_import_posted;
-/* An import owed to the check after USB, which imports as after a sync
-   (tagcache_check_sync()): the boot's, its post dropped as above, Music's
-   (tagcache_import_anew()) until taken, or one of any kind whose scan USB cut
-   short. A sync's is retried anyway, as iTunesDB still differs from its
-   stamp, but a new pass over the same iTunesDB (itunesdb_pass_due()) would
-   wait for the next boot, maybe weeks away. Once per import USB stopped:
-   cleared as Q_SYNCED is taken. */
+/* The check after USB owes an import (tagcache_check_sync()): the session
+   dropped the boot's or Music's post (tagcache_import_anew()), or cut a scan
+   short. A changed iTunesDB is imported anyway, by its stamp; without this a
+   new pass over the same one (itunesdb_pass_due()) would wait for the next
+   boot. Cleared as Q_SYNCED is taken. */
 static volatile bool import_redo;
 
 /* The import as after a sync, under the phase Updating Library follows */
@@ -16728,21 +16719,19 @@ bool tagcache_check_sync(void)
         return false;
     /* what USB stopped before this check is this check's to take in */
     usb_stopped_work = false;
-    /* one the disk couldn't read is looked at again, and nothing is made of
-       iTunesDB without it: Music asks */
+    /* a database that couldn't be read is tried again; without it nothing is
+       made of iTunesDB, and Music asks */
     if (!tc_stat.ready && db_unread)
     {
         tagcache_commit_finalize();
         if (db_unread)
             return false;
     }
-    /* a build restoring statistics goes on, also without iTunesDB; and an
-       import USB dropped or cut short, also without a library to check; and
-       one with no database at all, as tagcache_init() begins it, what is left
-       of it removed as there. Not while a scan's file waits, which the next
-       boot's start commits with the boot's memory; nor once a commit put off
-       for memory dropped its files this boot, as this one's would be, until
-       USB's end lets it be tried again, songs maybe gone. */
+    /* An import also begins, with or without iTunesDB, to finish a build that
+       restores statistics, to redo one that USB dropped or cut short, and if
+       there is no database at all, as in tagcache_init(). The last not while a
+       scan's file waits, which the next boot commits with more memory, nor
+       after a commit dropped its files for want of memory, until USB's end. */
     const bool no_master = db_file_gone(TAGCACHE_FILE_MASTER)
                            && db_file_gone(TAGCACHE_FILE_JOURNAL);
     const bool no_database = no_master && temp_entries() <= 0
@@ -16814,8 +16803,8 @@ bool tagcache_import_anew(void)
     if (!tc_stat.initialized || import_phase != TAGCACHE_IMPORT_NONE
         || (audio_status() & AUDIO_STATUS_PLAY))
         return false;
-    /* One the disk couldn't read is looked at again: if all of it reads now,
-       with its statistics, it's only brought up to date. */
+    /* a database that couldn't be read is tried again: if all of it reads now,
+       it is only brought up to date */
     bool keep = false;
     if (db_unread)
     {
@@ -17817,11 +17806,10 @@ static void tagcache_thread(void)
                 history_build_dropped();
 #endif
                 usb_since_check = true;
-                /* No library, its making put off for want of memory and its
-                   files dropped: the check after the session makes it again
-                   (tagcache_check_sync()), or Music asks to (root_menu.c).
-                   Here rather than there, as the boot calls it too and would
-                   make it again after the boot's commit. */
+                /* No library, as its commit was put off for want of memory and
+                   its files dropped: the check after the session makes it again
+                   (tagcache_check_sync()), or Music asks to (root_menu.c). Not
+                   cleared there, as the boot calls it too. */
                 if (!tc_stat.ready && commit_no_memory
                     && !db_file_exists(TAGCACHE_FILE_MASTER))
                 {
@@ -18053,8 +18041,8 @@ void tagcache_init(void)
     restore_read_mark();
     if (db_unread)
     {
-        /* Neither made anew nor given a sync's import: the check as the menu
-           shows or after USB, and Music's question, look at it again. */
+        /* Neither made anew nor given a sync's import: the check after this
+           boot or after USB, and Music's question, try to read it again. */
         health_note("library: the database not read, left as it is");
         sync_found = false;
     }
@@ -18078,13 +18066,12 @@ void tagcache_init(void)
             sync_found = true;
         }
     }
-    /* a database that can't be read, or none, is made again from iTunesDB
-       as after a sync; and none, without iTunesDB, of the songs outside
-       Finder's folder by the same import, what is left of it removed too: the
-       scan would take the songs in its names' file for known. But for one in
-       a commit that was cut short, which the thread is yet to put right; and,
-       without iTunesDB, for a scan's file waiting, which the thread's start
-       commits with the boot's memory (commit_put_off_for_memory()). */
+    /* No database, or, with iTunesDB, one that isn't valid: made again by a
+       sync's import, of the songs outside Finder's folder alone if there is no
+       iTunesDB. What is left of it is removed, as the scan would take the songs
+       in it for known. Not after a commit cut short, which the thread has yet
+       to put right, nor, without iTunesDB, with a scan's file waiting, which
+       the thread's start commits (commit_put_off_for_memory()). */
     if (!sync_found && !db_unread && db_file_gone(TAGCACHE_FILE_JOURNAL)
         && (itunesdb_exists() || (db_file_gone(TAGCACHE_FILE_MASTER)
                                   && temp_entries() <= 0)))

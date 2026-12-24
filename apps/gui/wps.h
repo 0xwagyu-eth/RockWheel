@@ -82,8 +82,8 @@ bool wps_wheel_is_volume(void);
    viewport afresh */
 void wps_view_redraw(void);
 #ifdef HAVE_PITCHCONTROL
-/* Now Playing's menu: back in Now Playing, the speed view opens, of music's
-   Pitch or a podcast's or an audiobook's speed, in a skin with a place for it
+/* For Now Playing's menu: as it returns, the view of music's Pitch or of a
+   podcast's or an audiobook's speed opens, if the skin has a place for it
    (wps_speed_view_available()) */
 void wps_speed_view_ask(void);
 bool wps_speed_view_available(void);

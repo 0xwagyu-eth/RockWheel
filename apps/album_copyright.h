@@ -44,14 +44,13 @@ uint32_t album_copyright_finder_text(const char *text);
 void album_copyright_finder_song(uint64_t hash, uint32_t text);
 void album_copyright_finder_end(bool ok);
 
-/* The others', on the database's thread: each song's text as the scan
-   reads its tags (NULL or "" for none now), then closed as the scan ends,
-   whole or cut: false if notes were lost. Those written are kept for the next
-   scan, which reads the lost ones' songs again if this one's were not taken.
-   If they were, no later scan would until they change: the caller forgets the
-   notes and has every song's tags read again once. Merged into their file
-   after a whole scan, nothing allocated while music plays; put off, they are
-   kept for the next scan's end. */
+/* The others', on the database's thread. _song() notes each song's text as the
+   scan reads its tags (NULL or "" for none); _close() ends the scan, whole or
+   cut, false if notes were lost. If the scan's songs were committed all the
+   same, no later scan would read them again: the caller then forgets the notes
+   and has every song's tags read once more. _merge() puts the notes into their
+   file after a whole scan. As it needs memory it doesn't while music plays, and
+   they are kept for the next scan's end. */
 void album_copyright_scan_song(uint64_t hash, uint32_t mtime, const char *text);
 bool album_copyright_scan_close(void);
 void album_copyright_scan_forget(void);

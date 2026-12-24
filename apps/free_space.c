@@ -16,15 +16,13 @@
  *
  ****************************************************************************/
 
-/* The volume's free space as the FAT has it. The file system takes FAT32's
-   free-cluster count from FSInfo at the mount, but a computer needn't keep it
-   right, so the FAT itself is counted again after each USB session (only the
-   parts the computer wrote, once a count was made since the boot), at a
-   firmware's first boot, as an older one may have left FSInfo off, and at a
-   boot that finds the disk changed without RockWheel (disk_use.c). The count
-   goes to FSInfo when the mount trusted it (fat.c's fat_recount_free()).
-   After USB it comes before the library's check, so that Not Enough Space,
-   About and the theme's disk tags and ring go by the right count. */
+/* The volume's free space as the FAT has it. The mount takes the count from
+   FSInfo, which a computer needn't keep right, so the FAT is counted again
+   - after each USB session, only the parts the computer wrote if there was a
+     count since the boot, and before the library's check, which goes by it;
+   - at a firmware's first boot;
+   - at a boot that finds the disk changed without RockWheel (disk_use.c).
+   The count goes to FSInfo if the mount trusted it (fat_recount_free()). */
 
 #include "config.h"
 #include <stdbool.h>
@@ -43,12 +41,10 @@
 #include "health_log.h"
 #include "free_space.h"
 
-/* The firmware whose count was made: a boot of another counts again, and so
-   does a boot with no file, as after a USB session whose count wasn't made:
-   one that ended in Apple's disk mode, which reboots (usb.c), or in a
-   switch-off or a reset before the count. Removed as USB connects, before the
-   main thread lets the disk go, and as a change made without RockWheel is
-   found; written after the next count. */
+/* The firmware that made the count. A boot of another one counts again, and so
+   does a boot without the file: it is removed as USB connects, before the main
+   thread lets the disk go, and as a change made without RockWheel is found, and
+   written after the next count. */
 #define MARK_FILE   ROCKBOX_DIR "/free_count.dat"
 #define MARK_MAGIC  0x46524545  /* "FREE" */
 
