@@ -540,6 +540,9 @@
 /* Second ("color") LCD bridge */
 #define LCD2_BASE           0x70008a00
 
+/* LCD2_BASE itself: the bus's timing, in fields of 4 bits; not documented */
+#define LCD2_TIMING         (*(volatile unsigned long*)(0x70008a00))
+#define LCD2_CONFIG         (*(volatile unsigned long*)(0x70008a04))
 #define LCD2_PORT           (*(volatile unsigned long*)(0x70008a0c))
 #define LCD2_BLOCK_CTRL     (*(volatile unsigned long*)(0x70008a20))
 #define LCD2_BLOCK_CONFIG   (*(volatile unsigned long*)(0x70008a24))

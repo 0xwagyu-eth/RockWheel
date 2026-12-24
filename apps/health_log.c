@@ -679,21 +679,49 @@ static inline int memory_line(char *line, size_t size)
 #endif /* HAVE_FILE_LINES */
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The iPod Photo's panel as the boot found it, on the first flush's line, as
-   the memory's: which type a report of its screen is about
-   (lcd_get_panel_info()). Its length, 0 for none. */
-static bool panel_noted;
+/* The iPod Photo's panel, its bus as the boot found it, how long the whole
+   screens' writes took since boot and the panel's refresh, once a boot and
+   again after more such writes: a cut that stays comes of a write longer than
+   a refresh (lcd-color_nano.c). Its length, 0 for none. */
+static unsigned long panel_noted = -1UL, panel_seen; /* the writes' count */
 
 static int panel_line(char *line, size_t size)
 {
-    if (panel_noted)
-        return 0;
+    static const char *const clocks[] = { "80 MHz", "30 MHz" };
+    static unsigned long refresh; /* in us */
+    static bool measured;
     struct lcd_panel_info p;
     lcd_get_panel_info(&p);
-    const int n = snprintf(line, size, "%ld lcd: panel type %d on hardware"
-                           " revision 0x%lx\n",
-                           current_tick / HZ, p.type, p.hw_revision);
-    return MIN(n, (int)size - 1);
+    panel_seen = p.whole[0].count + p.whole[1].count;
+    if (panel_seen == panel_noted)
+        return 0;
+    if (!measured && lcd_active())
+    {
+        refresh = lcd_measure_refresh();
+        measured = true;
+    }
+
+    int len = snprintf(line, size, "%ld lcd: panel type %d on hardware"
+                       " revision 0x%lx; its bus at boot 0x%08lx 0x%08lx,"
+                       " clock 0x%08lx; whole screens since boot:",
+                       current_tick / HZ, p.type, p.hw_revision, p.bus_timing,
+                       p.bus_config, p.bus_clock);
+    for (int i = 0; i < 2 && len < (int)size; i++)
+        len += snprintf(line + len, size - len, " %lu at %s in %lu us on"
+                        " average, %lu at most;", p.whole[i].count, clocks[i],
+                        p.whole[i].average_us, p.whole[i].longest_us);
+    if (len < (int)size)
+        len += refresh ? snprintf(line + len, size - len, " a refresh each"
+                                  " %lu us by GPIO A0\n", refresh)
+                       : snprintf(line + len, size - len, " %s\n", measured
+                                  ? "no refresh seen on GPIO A0"
+                                  : "the refresh not measured, the panel off");
+    if (len >= (int)size) /* cut: it still ends its line */
+    {
+        len = size - 1;
+        line[len - 1] = '\n';
+    }
+    return len;
 }
 #endif
 
@@ -1514,7 +1542,7 @@ void health_flush(void)
     const int kernel_len = kernel_line(kernel, sizeof(kernel));
     const int memory_len = memory_line(memory, sizeof(memory));
 #ifdef HAVE_LCD_PANEL_INFO
-    static char panel[64];
+    static char panel[320];
     const int panel_len = panel_line(panel, sizeof(panel));
 #else
     const char *panel = NULL;
@@ -1636,7 +1664,7 @@ void health_flush(void)
         battery_boot_noted = true;
 #ifdef HAVE_LCD_PANEL_INFO
     if (panel_len)
-        panel_noted = true;
+        panel_noted = panel_seen;
 #endif
 #ifdef HAVE_LCD_TE_SYNC
     if (te_len)

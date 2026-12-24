@@ -686,17 +686,29 @@ extern void lcd_te_rolo(void);
 #endif
 
 #ifdef HAVE_LCD_PANEL_INFO
-/* The iPod Color/Photo's panel as lcd_init_device() found it, for
-   health.log (lcd-color_nano.c). The simulator's stands for the test
-   iPod's: type 0 on 0x60000. */
+/* The iPod Color/Photo's panel and its bus as lcd_init_device() found them,
+   and the whole screens' writes since, for health.log (lcd-color_nano.c). The
+   simulator's stands for the test iPod's: type 0 on 0x60000. */
 struct lcd_panel_info
 {
     int type;                  /* 0 to 3 */
     unsigned long hw_revision; /* IPOD_HW_REVISION, which it went by: 0x60000
                                   has type 0, any other the type read from
                                   GPIO A */
+    unsigned long bus_timing;  /* LCD2_TIMING, LCD2_CONFIG and */
+    unsigned long bus_config;  /* CLCD_CLOCK_SRC (pp5020.h) */
+    unsigned long bus_clock;
+    struct
+    {
+        unsigned long count;
+        unsigned long average_us;
+        unsigned long longest_us;
+    } whole[2];                /* at CPUFREQ_MAX, at CPUFREQ_NORMAL */
 };
 extern void lcd_get_panel_info(struct lcd_panel_info *info);
+/* The panel's refresh in us, by a signal taken for its frame's; 0 for none
+   seen. The panel on (lcd_active()); holds the thread for 70 ms. */
+extern unsigned long lcd_measure_refresh(void);
 #endif
 
 #define FORMAT_TRANSPARENT 0x40000000
