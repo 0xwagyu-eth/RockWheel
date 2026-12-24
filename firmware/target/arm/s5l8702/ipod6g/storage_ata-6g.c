@@ -62,7 +62,13 @@
 #define CEATA_DAT_NONBUSY_TIMEOUT 5000000
 #define CEATA_MMC_RCA 1
 
-#define ATA_TRANSFER_TIMEOUT 2000000 /* 2 seconds */
+/* How long the drive may be busy, in us: Apple's limits (iPod classic 2.0.5).
+   Before a command and at each step of a transfer; and after a command without
+   data, FLUSH CACHE among them, where Apple's waits 5 s for the interrupt and
+   then 5 s more for BSY. */
+#define ATA_TRANSFER_TIMEOUT 5000000
+#define ATA_NO_DATA_TIMEOUT 10000000
+#define ATA_SLOW_TICKS (2 * HZ) /* one sector's, no more tries after it */
 
 /** static, private data **/
 static uint8_t ceata_taskfile[16] STORAGE_ALIGN_ATTR;
@@ -562,7 +568,7 @@ static int ata_identify(uint16_t* buf)
         ceata_taskfile[0xf] = CMD_IDENTIFY;
         PASS_RC(ceata_wait_idle(), 2, 0);
         PASS_RC(ceata_write_multiple_register(0, ceata_taskfile, 16), 2, 1);
-        PASS_RC(ceata_rw_multiple_block(false, buf, 1, CEATA_COMMAND_TIMEOUT * HZ / 1000000), 2, 2);
+        PASS_RC(ceata_rw_multiple_block(false, buf, 1, ATA_TRANSFER_TIMEOUT / (1000000 / HZ)), 2, 2);
     }
     else
     {
@@ -600,28 +606,28 @@ static int ata_set_feature(uint32_t feature, uint32_t param)
     }
     else
     {
-        PASS_RC(ata_wait_for_rdy(2000000), 2, 0);
+        PASS_RC(ata_wait_for_rdy(ATA_TRANSFER_TIMEOUT), 2, 0);
         ata_write_cbr(&ATA_PIO_DVR, 0);
         ata_write_cbr(&ATA_PIO_FED, feature);
         ata_write_cbr(&ATA_PIO_SCR, param);
         ata_write_cbr(&ATA_PIO_CSD, CMD_SET_FEATURES);
-        PASS_RC(ata_wait_for_rdy(2000000), 2, 1);
+        PASS_RC(ata_wait_for_rdy(ATA_NO_DATA_TIMEOUT), 2, 1);
     }
     return 0;
 }
 
 #ifdef HAVE_ATA_DMA
 static int udmatimes[ATA_MAX_UDMA + 1] = {
-        0x4071152,
-        0x2050d52,
+        0x5071152,
+        0x3050d52,
 #if ATA_MAX_UDMA >= 2
-        0x2030a52,
+        0x3030a52,
 #endif
 #if ATA_MAX_UDMA >= 3
-        0x1020a52,
+        0x2020a52,
 #endif
 #if ATA_MAX_UDMA >= 4
-        0x1010a52,
+        0x2010a52,
 #endif
 };
 static int mwdmatimes[ATA_MAX_MWDMA + 1] = {
@@ -655,11 +661,13 @@ static int ata_get_best_mode(unsigned short identword, int max, int modetype)
  * Configured values (in nanoseconds):
  *
  *  UDMA  ATA_UDMA_TIME  tACK  tRP    tSS   tDVS  tDVH  Tcyc   WR(MB/s)
- *  0     0x4071152      27.8  166.7  55.6  74.1  46.3  120.4  16.6
- *  1     0x2050d52      27.8  129.6  55.6  55.6  27.8   83.4  24
- *  2     0x2030a52      27.8  101.8  55.6  37    27.8   64.8  30.9
- *  3     0x1020a52      27.8  101.8  55.6  27.8  18.5   46.3  43.2
- *  4     0x1010a52      27.8  101.8  55.6  18.5  18.5   37    54
+ *  0     0x5071152      27.8  166.7  55.6  74.1  55.6  129.6  15.4
+ *  1     0x3050d52      27.8  129.6  55.6  55.6  37     92.6  21.6
+ *  2     0x3030a52      27.8  101.8  55.6  37    37     74.1  27
+ *  3     0x2020a52      27.8  101.8  55.6  27.8  27.8   55.6  36
+ *  4     0x2010a52      27.8  101.8  55.6  18.5  27.8   46.3  43.2
+ *
+ *  They are Apple's (iPod classic 2.0.5).
  *
  *  Tcyc = tDVS+tDVH
  *  WR[bytes/s] = 1/Tcyc[s] * 2[bytes]
@@ -809,7 +817,8 @@ static void ata_power_down(void)
     ata_power_cut();
 }
 
-static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bool write)
+static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer,
+                                 bool write)
 {
     if (ceata) {
         /* Despite the fact that CE-ATA specifies a minimum logical
@@ -835,12 +844,13 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bo
         ceata_taskfile[0xf] = write ? CMD_WRITE_DMA_EXT : CMD_READ_DMA_EXT;
         PASS_RC(ceata_wait_idle(), 2, 0);
         PASS_RC(ceata_write_multiple_register(0, ceata_taskfile, 16), 2, 1);
-        PASS_RC(ceata_rw_multiple_block(write, buffer, cnt, CEATA_COMMAND_TIMEOUT * HZ / 1000000), 2, 2);
+        PASS_RC(ceata_rw_multiple_block(write, buffer, cnt, ATA_TRANSFER_TIMEOUT / (1000000 / HZ)), 2, 2);
         return 0;
     }
 
     {
-        PASS_RC(ata_wait_for_rdy(100000), 2, 0);
+        /* busy here: at a flush that ran out of time, say */
+        PASS_RC(ata_wait_for_rdy(ATA_TRANSFER_TIMEOUT), 2, 0);
         ata_write_cbr(&ATA_PIO_DVR, 0);
         if (ata_lba48)
         {
@@ -893,7 +903,7 @@ static int ata_rw_chunk_internal(uint64_t sector, uint32_t cnt, void* buffer, bo
             ATA_IRQ = BITRANGE(0, 4);
             ATA_IRQ_MASK = BIT(0);
             ATA_COMMAND = BIT(0);
-            if (semaphore_wait(&ata_wakeup, ATA_TRANSFER_TIMEOUT * HZ / 1000000) == OBJ_WAIT_TIMEDOUT)
+            if (semaphore_wait(&ata_wakeup, ATA_TRANSFER_TIMEOUT / (1000000 / HZ)) == OBJ_WAIT_TIMEDOUT)
             {
                 ATA_COMMAND = BIT(1);
                 ATA_CFG &= ~(BITRANGE(2, 3) | BIT(12));
@@ -939,9 +949,9 @@ static int ata_rw_chunk(uint64_t sector, uint32_t cnt, void* buffer, bool write)
    Only near ata.c's meanings, for health.log's readers: on CE-ATA every
    transfer error is -7, "timeouts intrq" (its step's own code tells them
    apart); -3 is reset and retried here, not counted as retried; an error
-   before DRQ is -6 here, -5 in ata.c; the bsy/rdy timeouts include 0.1 s
-   waits, ata.c's are 30 s and 10 s; a failed power-up a reset recovers
-   isn't counted */
+   before DRQ is -6 here, -5 in ata.c; the bsy/rdy timeouts are waits of 3 to
+   10 s, ata.c's are 30 s and 10 s; a failed power-up a reset recovers isn't
+   counted */
 static int ata_chunk_code(int rc)
 {
     switch (rc & 3)
@@ -1010,7 +1020,12 @@ static int ata_transfer_sectors(uint64_t sector, int count, void* buffer, int wr
                 int tries = ata_retries;
                 while (tries-- && rc)
                 {
+                    const long tried = current_tick;
                     rc = ata_rw_chunk(sect, 1, buf, write);
+                    /* a drive that never answered, or only with an error after
+                       long tries of its own, isn't waited for again */
+                    if (rc && TIME_AFTER(current_tick, tried + ATA_SLOW_TICKS))
+                        tries = 0;
                     if (rc && ata_error_srst)
                     {
                         ata_count_retry(rc);
@@ -1134,11 +1149,8 @@ void ata_spindown(int seconds)
     ata_sleep_timeout = seconds * HZ;
 }
 
-/* Allow more than the usual 1s for the drive to finish writing back its
- * cache. A flush that still times out is reported, and ata_sleepnow()
- * then keeps the drive powered and retries later. */
-#define ATA_FLUSH_TIMEOUT 3000000
-
+/* A flush that times out is reported, and ata_sleepnow() then keeps the
+ * drive powered and retries later. */
 static int ata_flush_cache(void)
 {
     uint8_t cmd;
@@ -1166,10 +1178,10 @@ static int ata_flush_cache(void)
             return 0;
         }
 
-        PASS_RC(ata_wait_for_rdy(ATA_FLUSH_TIMEOUT), 2, 3);
+        PASS_RC(ata_wait_for_rdy(ATA_TRANSFER_TIMEOUT), 2, 3);
         ata_write_cbr(&ATA_PIO_DVR, 0);
         ata_write_cbr(&ATA_PIO_CSD, cmd);
-        PASS_RC(ata_wait_for_rdy(ATA_FLUSH_TIMEOUT), 2, 4);
+        PASS_RC(ata_wait_for_rdy(ATA_NO_DATA_TIMEOUT), 2, 4);
     }
 
     return 0;
@@ -1222,10 +1234,10 @@ void ata_sleepnow(void)
         } else {
             /* STANDBY IMMEDIATE writes back any cached data as well, so
              * give it the same time as a flush. */
-            if (ata_wait_for_rdy(ATA_FLUSH_TIMEOUT) == 0) {
+            if (ata_wait_for_rdy(ATA_TRANSFER_TIMEOUT) == 0) {
                 ata_write_cbr(&ATA_PIO_DVR, 0);
                 ata_write_cbr(&ATA_PIO_CSD, CMD_STANDBY_IMMEDIATE);
-                ata_wait_for_rdy(ATA_FLUSH_TIMEOUT);
+                ata_wait_for_rdy(ATA_NO_DATA_TIMEOUT);
             }
             sleep(HZ / 30);
             ATA_CONTROL = 0;
@@ -1318,7 +1330,7 @@ static int ata_smart(uint16_t* buf, uint8_t cmd)
         }
         ceata_taskfile[0x9] = cmd;
         PASS_RC(ceata_write_multiple_register(0, ceata_taskfile, 16), 3, 4);
-        PASS_RC(ceata_rw_multiple_block(false, buf, 1, CEATA_COMMAND_TIMEOUT * HZ / 1000000), 3, 5);
+        PASS_RC(ceata_rw_multiple_block(false, buf, 1, ATA_TRANSFER_TIMEOUT / (1000000 / HZ)), 3, 5);
     }
     else
     {
