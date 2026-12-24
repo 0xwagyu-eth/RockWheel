@@ -608,6 +608,13 @@ static const char *value_list_hint(int item, void *data)
     return value_hints(setting)(selection_to_val(setting, item));
 }
 
+/* a setting's value, a bool's as 0 or 1 */
+static int stored_value(const struct settings_list *setting)
+{
+    return (setting->flags & F_T_MASK) == F_T_BOOL
+           ? *(bool *)setting->setting : *(int *)setting->setting;
+}
+
 bool option_screen(const struct settings_list *setting,
                    struct viewport parent[NB_SCREENS],
                    bool use_temp_var, const unsigned char* option_title)
@@ -690,11 +697,25 @@ bool option_screen(const struct settings_list *setting,
         if (!allow_wrap)
             lists.wraparound = false;
 
-        if (list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ, /* HZ so the status bar redraws */
-                           &lists, &action))
+        const int stored = stored_value(setting);
+        const bool handled = list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ, /* HZ so the status bar redraws */
+                                            &lists, &action);
+        const int now = stored_value(setting);
+        if (now != stored)
         {
-            /* setting changed; not by a redraw, as after the Control Center,
-               where another value may have been chosen */
+            /* chosen elsewhere meanwhile, as in the Control Center over the
+               list: selected here, as if the list had been opened with it */
+            *variable = oldvalue = now;
+            val_to_selection(setting, now, &nb_items, &selected, &function);
+            gui_synclist_set_nb_items(&lists, nb_items);
+            gui_synclist_select_item(&lists, selected);
+            gui_synclist_draw(&lists);
+        }
+
+        if (handled)
+        {
+            /* setting changed; not by a redraw, as the value may be none of
+               the rows' */
             if (action != ACTION_REDRAW)
             {
                 selected = gui_synclist_get_sel_pos(&lists);
@@ -714,8 +735,8 @@ bool option_screen(const struct settings_list *setting,
             /* As on a stock iPod: a value seen at once while turning, as the
                brightness is, stays, as a slider's does; a choice that wasn't made
                with Select changes nothing. Neither says anything. A computer
-               connected is a Menu too. One chosen elsewhere meanwhile, as in
-               the Control Center over the list, stays. */
+               connected is a Menu too. One changed by an accessory during
+               that session stays. */
             if (*variable != oldvalue && !live
                 && *variable == selection_to_val(setting, selected))
             {
