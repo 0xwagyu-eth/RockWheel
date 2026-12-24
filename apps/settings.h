@@ -336,6 +336,8 @@ void settings_load(void) INIT_ATTR;
 /* True if there were no settings to load: the iPod's first start, or after
    they were deleted. */
 bool settings_first_start(void);
+/* False if the file isn't there; without apply, as at boot, also if it couldn't
+   be read to its end. */
 bool settings_load_config(const char* file, bool apply);
 /* True while that reads a file's lines, for whose settings string_to_cfg()
    calls the callbacks one by one: a callback that would act on the whole

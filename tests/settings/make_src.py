@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# The parts of apps/settings.c that save config.cfg and .resume.cfg and put
-# them right at boot, taken out of the tree as they are for tests/settings.
+# The parts of apps/settings.c that save config.cfg and .resume.cfg, put them
+# right and load them at boot, taken out of the tree as they are for
+# tests/settings.
 #
 #   python3 -I tests/settings/make_src.py <out.c>
 
@@ -34,8 +35,9 @@ settings = read('apps/settings.c')
 parts = ['/* taken out of apps/settings.c by tests/settings/make_src.py */\n']
 for name in ('CONFIGFILE_NEW', 'RESUMEFILE_NEW'):
     parts.append(define(settings, name))
+parts.append('static bool config_unread;\n')
 for name in ('settings_file_whole', 'settings_file_recover',
-             'settings_save_file'):
+             'settings_load_file', 'settings_save_file'):
     parts.append(block(settings, name))
 with open(sys.argv[1], 'w') as f:
     f.write('\n'.join(parts))

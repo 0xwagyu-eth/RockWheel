@@ -20,11 +20,21 @@
 #ifndef TESTS_STUBS_H
 #define TESTS_STUBS_H
 
+#include <time.h>
+
 /* what the stubbed firmware was asked to do (stubs.c, simfs.c) */
 struct stubs {
     long yields;
     long reads;         /* sim_read()s */
     long read_bytes;
+    /* a disk whose reads fail with EIO (simfs.c): opens but for a new file,
+       reads and lookups, counted in disk_reads; those from the fail_at-th on,
+       from 1, 0 for none: fail_for of them, 0 for all */
+    long disk_reads, fail_at, fail_for;
+    /* a file with a bad sector, by its number on the Mac's disk, 0 for none:
+       what is in it never reads, whatever its name */
+    unsigned long long bad_file;
+    time_t now;         /* get_time()'s, 0 for the Mac's */
     int write_failed;   /* library_write_failed() */
     int no_room;        /* library_no_room() */
     int health_notes;

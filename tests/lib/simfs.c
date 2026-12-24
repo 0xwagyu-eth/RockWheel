@@ -70,6 +70,17 @@ const char *simfs_path(const char *path, char *buf, size_t size)
     return buf;
 }
 
+/* a read or a lookup, which may be one the disk doesn't answer */
+static bool read_fails(void)
+{
+    const long n = ++stubs.disk_reads;
+    if (!stubs.fail_at || n < stubs.fail_at
+        || (stubs.fail_for && n >= stubs.fail_at + stubs.fail_for))
+        return false;
+    errno = EIO;
+    return true;
+}
+
 /* a new file, made on a full disk */
 static bool no_room_for(const char *name)
 {
@@ -95,6 +106,8 @@ int sim_open(const char *name, int oflag, ...)
         mode = va_arg(ap, int);
         va_end(ap);
     }
+    else if (read_fails())
+        return -1;
     return open(simfs_path(name, p, sizeof(p)), oflag, mode);
 }
 
@@ -113,6 +126,14 @@ int sim_close(int fildes)
 
 ssize_t sim_read(int fildes, void *buf, size_t nbyte)
 {
+    struct stat st;
+    if (read_fails())
+        return -1;
+    if (stubs.bad_file && !fstat(fildes, &st) && st.st_ino == stubs.bad_file)
+    {
+        errno = EIO;
+        return -1;
+    }
     const ssize_t n = read(fildes, buf, nbyte);
     stubs.reads++;
     if (n > 0)
@@ -169,6 +190,8 @@ bool sim_file_exists(const char *path)
 {
     char p[MAX_PATH * 2];
     struct stat st;
+    if (read_fails())
+        return false;
     return !stat(simfs_path(path, p, sizeof(p)), &st) && S_ISREG(st.st_mode);
 }
 
@@ -181,6 +204,8 @@ struct simfs_dir {
 
 DIR *sim_opendir(const char *dirname)
 {
+    if (read_fails())
+        return NULL;
     struct simfs_dir *d = calloc(1, sizeof(*d));
     if (!d)
         return NULL;
@@ -196,6 +221,8 @@ DIR *sim_opendir(const char *dirname)
 
 struct sim_dirent *sim_readdir(DIR *dirp)
 {
+    if (read_fails())
+        return NULL;
     struct simfs_dir *d = (struct simfs_dir *)dirp;
     struct dirent *e = readdir(d->dir);
     if (!e)
@@ -247,5 +274,7 @@ bool sim_dir_exists(const char *dirname)
 {
     char p[MAX_PATH * 2];
     struct stat st;
+    if (read_fails())
+        return false;
     return !stat(simfs_path(dirname, p, sizeof(p)), &st) && S_ISDIR(st.st_mode);
 }

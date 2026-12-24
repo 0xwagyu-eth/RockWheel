@@ -31,7 +31,12 @@
    beside it. An earlier firmware's .new, whole or cut at every length, is
    raised or removed by the boot before anything else. After a failure the
    name has the one before, a full disk is told (library_write_failed()), and
-   the next save, before any boot, is whole with nothing beside it. */
+   the next save, before any boot, is whole with nothing beside it.
+   At boot each read fails in turn, once or from there on: once, the settings
+   are loaded all the same; from there on, nothing is taken for a first start,
+   and a save before the next boot leaves a config.cfg that can be read again
+   to that boot, but isn't refused over one that can't. A sector bad for good
+   keeps none of it from ending. */
 
 #include "config.h"
 #include <stdio.h>
@@ -46,6 +51,9 @@
 #include "file.h"
 #include "rbpaths.h"
 #include "misc.h"
+#include "kernel.h"
+#include "settings.h"
+#include "health_log.h"
 #include "file_write.h"
 #include "stubs.h"
 #include "check.h"
@@ -218,6 +226,25 @@ struct save {
 static const struct save *saving;
 
 static bool settings_write_config(struct fw *w, int options);
+
+/* what the last settings_load_config() read of the file */
+static char loaded[65536];
+static size_t loaded_len;
+
+/* As apps/settings.c's at boot, for what it returns */
+bool settings_load_config(const char *file, bool apply)
+{
+    (void)apply;
+    loaded_len = 0;
+    const int fd = open(file, O_RDONLY);
+    if (fd < 0)
+        return false;
+    ssize_t n;
+    while ((n = read(fd, loaded + loaded_len, 300)) > 0)
+        loaded_len += n;
+    close(fd);
+    return n == 0;
+}
 
 #include SETTINGS_SRC
 
@@ -689,6 +716,176 @@ static void empty_file(void)
     check_case = NULL;
 }
 
+/* What a boot can find: which of ".new", the file and ".old" are there and
+   how much of each, -1 for all of it */
+static const struct found {
+    const char *name;
+    bool new, file, old;
+    long new_cut, file_cut;
+} founds[] = {
+    { "the file", false, true, false, -1, -1 },
+    { "a whole .new and the file", true, true, false, -1, -1 },
+    { "a cut .new and the file", true, true, false, 300, -1 },
+    { "a whole .new alone", true, false, false, -1, -1 },
+    { "the .old alone", false, false, true, -1, -1 },
+    { "a whole .new and the .old", true, false, true, -1, -1 },
+    { "a cut .new and the .old", true, false, true, 300, -1 },
+    { "the file and the .old", false, true, true, -1, -1 },
+    { "an empty file and the .old", false, true, true, -1, 0 },
+    { "none", false, false, false, -1, -1 },
+};
+
+static void put_found(const struct found *f)
+{
+    char old[MAX_PATH];
+    leftover(CONFIGFILE, ".old", old);
+    clear(CONFIGFILE);
+    if (f->new)
+        put_save(CONFIGFILE_NEW, &earlier_new, f->new_cut);
+    if (f->file)
+        put_save(CONFIGFILE, &boot_save, f->file_cut);
+    if (f->old)
+        put_save(old, &session_save, -1);
+}
+
+/* settings_load()'s of config.cfg; true for a first start */
+static bool load(void)
+{
+    loaded_len = 0;
+    config_unread = !settings_load_file(CONFIGFILE, CONFIGFILE_NEW);
+    return file_gone(CONFIGFILE);
+}
+
+static bool loaded_is(const struct save *s)
+{
+    static char text[65536];
+    const size_t n = s ? save_text(s, text, sizeof(text)) : 0;
+    return n == loaded_len && !memcmp(text, loaded, n);
+}
+
+static long unread_runs, unread_boots;
+
+static void fail_reads(long at, long how_many)
+{
+    stubs.disk_reads = 0;
+    stubs.fail_at = at;
+    stubs.fail_for = how_many;
+}
+
+/* The save after a boot that couldn't read config.cfg, with a disk that
+   answers again, or that still can't read the file; then the next boot. */
+static void save_after_unread(const struct save *want, bool answers)
+{
+    if (answers)
+        fail_reads(0, 0);
+    else
+        fail_reads(1, 0);
+    const bool there = want != NULL;
+    const bool said = save(CONFIGFILE, &this_save);
+    CHECK_EQ(said, !(there && answers));
+    if (said)
+        CHECK(!config_unread);
+    /* a change after it is kept like any other */
+    if (said)
+        CHECK(save(CONFIGFILE, &small_save));
+    fail_reads(0, 0);
+    CHECK_EQ(load(), false);
+    CHECK(!config_unread);
+    CHECK(loaded_is(said ? &small_save : want));
+    CHECK_EQ(leftovers(CONFIGFILE), 0);
+}
+
+static void unread_at_boot(void)
+{
+    arm(NONE, 0);
+    for (size_t i = 0; i < ARRAYLEN(founds); i++)
+    {
+        const struct found *f = &founds[i];
+        /* the newest whole one, as fw_recover() has it */
+        const struct save *want = f->new && f->new_cut < 0 ? &earlier_new
+                                  : f->file && f->file_cut < 0 ? &boot_save
+                                  : f->old ? &session_save : NULL;
+        char what[128];
+        snprintf(what, sizeof(what), "boot, %s", f->name);
+        check_case = what;
+        put_found(f);
+        fail_reads(0, 0);
+        CHECK_EQ(load(), !want);
+        CHECK(loaded_is(want) && !config_unread);
+        const long reads = stubs.disk_reads;
+        for (int once = 0; once < 2; once++)
+        for (int answers = 0; answers < 2; answers++)
+        for (long at = 1; at <= reads; at++)
+        {
+            snprintf(what, sizeof(what), "boot, %s, read %ld fails%s%s",
+                     f->name, at, once ? " once" : "",
+                     answers ? ", then the disk answers" : "");
+            check_case = what;
+            put_found(f);
+            fail_reads(at, once);
+            const bool first = load();
+            unread_runs++;
+            if (once)
+            {
+                CHECK(loaded_is(want));
+                CHECK(!config_unread);
+            }
+            if (first)
+                CHECK(!want);
+            if (!config_unread)
+                CHECK(loaded_is(want));
+            else
+            {
+                unread_boots++;
+                save_after_unread(want, answers);
+            }
+            fail_reads(0, 0);
+        }
+    }
+    check_case = NULL;
+}
+
+/* A sector bad for good. In .new: the file is read, and the .new stays until
+   the next save. In config.cfg: no first start, and the next save, which
+   isn't refused, has it whole again. */
+static void bad_at_boot(void)
+{
+    static const struct found both = { "", true, true, false, -1, -1 };
+    char p[MAX_PATH * 2];
+    struct stat st;
+    arm(NONE, 0);
+    check_case = "a bad .new";
+    put_found(&both);
+    CHECK(!stat(simfs_path(CONFIGFILE_NEW, p, sizeof(p)), &st));
+    stubs.bad_file = st.st_ino;
+    for (int boots = 0; boots < 3; boots++)
+    {
+        CHECK_EQ(load(), false);
+        CHECK(loaded_is(&boot_save) && config_unread);
+        CHECK(!stat(p, &st) && st.st_ino == stubs.bad_file);
+    }
+    CHECK(save(CONFIGFILE, &small_save));
+    CHECK_EQ(load(), false);
+    CHECK(loaded_is(&small_save) && !config_unread);
+    CHECK_EQ(leftovers(CONFIGFILE), 0);
+    check_case = "a bad config.cfg";
+    clear(CONFIGFILE);
+    put_save(CONFIGFILE, &boot_save, -1);
+    CHECK(!stat(simfs_path(CONFIGFILE, p, sizeof(p)), &st));
+    stubs.bad_file = st.st_ino;
+    for (int boots = 0; boots < 3; boots++)
+    {
+        CHECK_EQ(load(), false);
+        CHECK(config_unread);
+    }
+    CHECK(save(CONFIGFILE, &small_save));
+    CHECK_EQ(load(), false);
+    CHECK(loaded_is(&small_save) && !config_unread);
+    CHECK_EQ(leftovers(CONFIGFILE), 0);
+    stubs.bad_file = 0;
+    check_case = NULL;
+}
+
 /* Save Settings' copy (FW_CACHE): whole once it says so; a failure or a cut
    leaves no part under the name, after a failure the file before or, if it
    went before the rename failed, none. */
@@ -760,10 +957,14 @@ int main(int argc, char **argv)
     boot_cuts();
     empty_file();
     save_copy();
+    bad_at_boot();
+    unread_at_boot();
 
     printf("settings: %ld runs: %ld with a failure (%ld saved again), %ld "
            "cut; after the boot the one before %ld times, the new one %ld\n",
            runs, fail_runs, retries, cut_runs, kept_before, raised_new);
+    printf("settings: %ld boots with a read that failed, %ld of them without "
+           "the settings\n", unread_runs, unread_boots);
     clear(CONFIGFILE);
     clear(RESUMEFILE);
     rmdir(simfs_path(ROCKBOX_DIR, p, sizeof(p)));

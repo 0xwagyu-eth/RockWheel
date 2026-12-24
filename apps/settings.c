@@ -27,6 +27,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <limits.h>
+#include <errno.h>
 #include "inttypes.h"
 #include "config.h"
 #include "rbpaths.h"
@@ -95,6 +96,7 @@
 #include "scroll_engine.h"
 #include "wheel_policy.h" /* button_wheel_sensitivity() */
 #include "file_write.h"
+#include "health_log.h"
 #ifdef HAVE_GENERAL_PURPOSE_LED
 #include "led-general-purpose.h"
 #endif
@@ -186,14 +188,21 @@ static bool settings_file_whole(const char *path, bool ours)
    the name, as fw_recover() raises an FW_KEEP file's. An earlier firmware's
    .new cut short is removed first, and an empty file counts as none: the
    .old beside it is taken if there is one (a cut's, or the copy an earlier
-   firmware kept), else none, so that a first start asks its questions. */
-static void settings_file_recover(const char *file, const char *new)
+   firmware kept), else none, so that a first start asks its questions.
+   False if one couldn't be read: the newest may still be beside the name. */
+static bool settings_file_recover(const char *file, const char *new)
 {
-    if (file_exists(new) && !settings_file_whole(new, true))
+    errno = 0;
+    const bool new_cut = file_exists(new) && !settings_file_whole(new, true);
+    const bool unread = file_unread();
+    const bool empty = file_exists(file) && !settings_file_whole(file, false);
+    if (unread || file_unread())
+        return false;
+    if (new_cut)
         remove(new);
-    if (file_exists(file) && !settings_file_whole(file, false))
+    if (empty)
         remove(file);
-    fw_recover(file);
+    return fw_recover(file);
 }
 
 #endif // !__PCTOOL__
@@ -255,17 +264,34 @@ bool settings_first_start(void)
     return first_start;
 }
 
+/* config.cfg is there, but this boot couldn't read it to its end: the rest of
+   the settings are the defaults (settings_save_file()) */
+static bool config_unread = false;
+
+/* At boot: false if the file couldn't be read to its end, also when tried
+   again. */
+static bool settings_load_file(const char *file, const char *new)
+{
+    for (int tries = 3; tries > 0; tries--)
+    {
+        const bool newest = settings_file_recover(file, new);
+        errno = 0;
+        if ((settings_load_config(file, false) || !file_unread()) && newest)
+            return true;
+        sleep(HZ / 2);
+    }
+    health_note("settings: %s not read", file);
+    return false;
+}
+
 void settings_load(void)
 {
     logf("\r\n%s()\r\n", __func__);
     debug_available_settings();
 
-    settings_file_recover(RESUMEFILE, RESUMEFILE_NEW);
-    settings_file_recover(CONFIGFILE, CONFIGFILE_NEW);
-    first_start = !file_exists(CONFIGFILE);
-
-    settings_load_config(CONFIGFILE, false); /* load user_settings items */
-    settings_load_config(RESUMEFILE, false); /* load system_status items */
+    config_unread = !settings_load_file(CONFIGFILE, CONFIGFILE_NEW);
+    first_start = file_gone(CONFIGFILE);
+    settings_load_file(RESUMEFILE, RESUMEFILE_NEW); /* system_status items */
 
     /* fixed settings file has final say on user_settings AND system_status items */
     settings_load_config(FIXEDSETTINGSFILE, false);
@@ -541,7 +567,8 @@ bool settings_load_config(const char* file, bool apply)
     /* True while its lines are read (settings_loading_config()). */
     const bool outer_loading = loading_config;
     loading_config = true;
-    while (read_line(fd, line, sizeof line) > 0)
+    int got;
+    while ((got = read_line(fd, line, sizeof line)) > 0)
     {
         char *name, *value;
         if (!settings_parseline(line, &name, &value))
@@ -615,7 +642,7 @@ bool settings_load_config(const char* file, bool apply)
             audio_reload_end();
         }
     }
-    return true;
+    return apply || got >= 0;
 }
 
 /** Writing to a config file and saving settings **/
@@ -858,7 +885,9 @@ static bool settings_write_config(struct fw *w, int options)
    wait on the storage thread. saving is set and tested with no yield between,
    the threads being on one core. w and buf are static under it, off the
    storage thread's 4 KB stack (storage.c), where most saves run at the
-   disk's idle. */
+   disk's idle.
+   A config.cfg this boot couldn't read isn't saved over with the defaults
+   once it can be: the next boot loads it. One that still can't be is. */
 static bool settings_save_file(const char *file, enum fw_policy policy,
                                int options)
 {
@@ -868,9 +897,17 @@ static bool settings_save_file(const char *file, enum fw_policy policy,
     while (saving)
         sleep(1);
     saving = true;
-    const bool ok = fw_open(&w, file, policy, buf, sizeof(buf))
-                    && settings_write_config(&w, options);
-    const bool saved = fw_close(&w, ok);
+    bool saved = false;
+    if (options != SETTINGS_SAVE_CHANGED || !config_unread
+        || !settings_file_recover(CONFIGFILE, CONFIGFILE_NEW)
+        || file_gone(file) || !file_reads(file, buf, sizeof(buf)))
+    {
+        const bool ok = fw_open(&w, file, policy, buf, sizeof(buf))
+                        && settings_write_config(&w, options);
+        saved = fw_close(&w, ok);
+        if (saved && options == SETTINGS_SAVE_CHANGED)
+            config_unread = false;
+    }
     saving = false;
     return saved;
 }

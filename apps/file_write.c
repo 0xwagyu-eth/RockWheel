@@ -39,6 +39,25 @@ static char name_tmp[MAX_PATH], name_new[MAX_PATH], name_old[MAX_PATH];
 static struct mutex fw_mutex;
 static bool fw_mutex_ready;
 
+bool file_gone(const char *path)
+{
+    errno = 0;
+    return !file_exists(path) && !file_unread();
+}
+
+bool file_reads(const char *path, char *buf, size_t size)
+{
+    errno = 0;
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return !file_unread();
+    ssize_t n;
+    while ((n = read(fd, buf, size)) > 0)
+        ;
+    close(fd);
+    return n == 0;
+}
+
 static void fw_lock(void)
 {
     /* at the first use, which settings_load() makes: tested and set without
@@ -164,7 +183,7 @@ static int open_tmp(const char *path, bool quiet)
     return fd;
 }
 
-static void recover_locked(const char *path);
+static bool recover_locked(const char *path);
 
 bool fw_open(struct fw *w, const char *path, enum fw_policy policy,
              void *buf, size_t size)
@@ -307,33 +326,40 @@ static bool copy_raise(const char *from, const char *path, char *block)
     return false;
 }
 
-static void recover_locked(const char *path)
+static bool recover_locked(const char *path)
 {
     if (!fw_names(path))
-        return;
+        return true;
     remove(name_tmp);
+    errno = 0;
     const bool named = file_exists(path);
+    const bool unread = file_unread();
+    const bool raise = file_exists(name_new);
+    /* which is the newest isn't known: all stay for the next time */
+    if (unread || file_unread())
+        return false;
     /* the new one was whole: it takes the name, the file before kept
        until it has */
-    if (file_exists(name_new))
+    if (raise)
     {
         if (named || file_exists(name_old))
-            keep_raise(path);
-        else
-            copy_raise(name_new, path, name_old);
+            return keep_raise(path);
+        return copy_raise(name_new, path, name_old);
     }
-    else if (named)
+    if (named)
         remove(name_old);
     /* cut as the new one took the name: the one before */
     else if (file_exists(name_old))
-        copy_raise(name_old, path, name_new);
+        return copy_raise(name_old, path, name_new);
+    return named || !file_unread();
 }
 
-void fw_recover(const char *path)
+bool fw_recover(const char *path)
 {
     fw_lock();
-    recover_locked(path);
+    const bool ok = recover_locked(path);
     fw_unlock();
+    return ok;
 }
 
 bool fw_leftover(const char *name, char *file, size_t size)

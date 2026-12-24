@@ -172,7 +172,7 @@ static bool removable_name(const char *name)
    left is known as to be removed, and isn't put back. */
 static void aside_remove(void)
 {
-    if (file_exists(ASIDE_DB) && remove(ASIDE_DB) != 0)
+    if (!file_gone(ASIDE_DB) && remove(ASIDE_DB) != 0)
         return;
     for (int i = 0; i < ASIDE_FILES; i++)
     {
@@ -230,7 +230,7 @@ static bool covers_dir_empty_db(void)
 
 bool synced_covers_set_aside(void)
 {
-    if (file_exists(ASIDE_DB))
+    if (!file_gone(ASIDE_DB))
         return false;
     /* What a cut left of one being removed. */
     if (dir_exists(ASIDE_DIR))
@@ -265,9 +265,10 @@ bool synced_covers_set_aside(void)
    files and .DS_Store. Anything else in it is the computer's new artwork. */
 static bool covers_dir_none(void)
 {
+    errno = 0;
     DIR *dir = opendir(COVERS_DIR);
     if (!dir)
-        return true;
+        return !file_unread();
     bool none = true;
     struct dirent *entry;
     while (none && (entry = readdir(dir)))
@@ -281,7 +282,7 @@ static bool covers_dir_none(void)
                    || !strncmp(name, "._", 2) || !strcmp(name, ".DS_Store"));
     }
     closedir(dir);
-    return none;
+    return none && !file_unread();
 }
 
 /* What a Mac leaves in a folder it was shown, "._" files and .DS_Store, in
@@ -358,7 +359,7 @@ void synced_covers_boot(void)
     fw_recover_files(DESCRIPTION_DIR, kept, ARRAYLEN(kept), description_whole);
     synced_covers_describe();
 #endif
-    if (dir_exists(ASIDE_DIR) && !file_exists(ASIDE_DB))
+    if (dir_exists(ASIDE_DIR) && file_gone(ASIDE_DB))
         aside_remove();
 #ifdef HAVE_SYNCED_MENU_COVERS
     /* Set aside with no ArtworkDB in its place, as a cut or an older
@@ -366,7 +367,7 @@ void synced_covers_boot(void)
        disk, and this boot's import indexes the folder set aside unless an
        index was made since (itunesdb_art_indexed()). With none written, as
        on a full disk, no import: its index would fail too. */
-    if (file_exists(ASIDE_DB) && !file_exists(COVERS_DB))
+    if (file_exists(ASIDE_DB) && file_gone(COVERS_DB))
     {
         if (!dir_exists(COVERS_DIR) && mkdir(COVERS_DIR) != 0)
             health_note("rebuild covers: the empty Artwork folder not made");

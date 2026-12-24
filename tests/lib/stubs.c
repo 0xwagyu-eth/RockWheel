@@ -194,6 +194,13 @@ void health_note(const char *fmt, ...)
     fputc('\n', stderr);
 }
 
+/* weak: a test may have a clock of its own */
+__attribute__((weak)) struct tm *get_time(void)
+{
+    const time_t now = stubs.now ? stubs.now : time(NULL);
+    return gmtime(&now);
+}
+
 void health_tally(const char *name)
 {
     (void)name;

@@ -92,6 +92,7 @@
 #include "errno.h"
 #include "sortkey.h"
 #include "radix_sort.h"
+#include "file_write.h"
 #ifdef __PCTOOL__
 #define qsort_yielding qsort
 #endif
@@ -1608,13 +1609,10 @@ static bool commit_room(int tmpfd, long new_entries)
 #define commit_room(tmpfd, new_entries) true
 #endif
 
-static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
+static int open_tag_once(struct tagcache_header *hdr, int tag, bool write)
 {
     int fd;
     char fname[MAX_PATH];
-
-    if (TAGCACHE_IS_NUMERIC(tag) || tag < 0 || tag >= TAG_COUNT)
-        return -1;
 
     fd = open_pathfmt(fname, sizeof(fname),
                       write ? O_RDWR : O_RDONLY, "%s/" TAGCACHE_FILE_INDEX,
@@ -1623,7 +1621,6 @@ static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
     {
         logf("%s failed: tag=%d write=%d file= " TAGCACHE_FILE_INDEX,
              __func__, tag, write, tag);
-        tc_stat.ready = false;
         return fd;
     }
 
@@ -1632,7 +1629,6 @@ static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
         hdr->magic != TAGCACHE_MAGIC)
     {
         logf("header error");
-        tc_stat.ready = false;
         close(fd);
         return -2;
     }
@@ -1640,17 +1636,49 @@ static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
     return fd;
 }
 
+/* A tag's file opened, its header in hdr. One the disk couldn't read is tried
+   again before it's taken for none: songs it names would be new to a scan. */
+static int open_tag_fd(struct tagcache_header *hdr, int tag, bool write)
+{
+    if (TAGCACHE_IS_NUMERIC(tag) || tag < 0 || tag >= TAG_COUNT)
+        return -1;
+
+    int fd;
+    for (int tries = 4; ; tries--)
+    {
+        errno = 0;
+        fd = open_tag_once(hdr, tag, write);
+        if (fd >= 0 || !file_unread() || tries <= 1)
+            break;
+        sleep(HZ / 2);
+    }
+    if (fd < 0)
+        tc_stat.ready = false;
+    return fd;
+}
+
+/* the disk couldn't read the master file as it was last opened: if the
+   database isn't ready, not for want of one */
+static volatile bool db_unread;
+/* the master is there, or may be, but the disk couldn't read it: never taken
+   for none, which has the database made anew */
+#define MASTER_UNREAD (-100)
+
 static int open_master_fd(struct master_header *hdr, bool write)
 {
     int fd;
     int rc;
 
+    errno = 0;
     fd = open_db_fd(TAGCACHE_FILE_MASTER, write ? O_RDWR : O_RDONLY);
     if (fd < 0)
     {
         logf("master file open failed for R/W");
         tc_stat.ready = false;
-        return fd;
+        if (!file_unread())
+            return fd;
+        db_unread = true;
+        return MASTER_UNREAD;
     }
 
     rc = read(fd, hdr, sizeof(struct master_header));
@@ -1658,7 +1686,10 @@ static int open_master_fd(struct master_header *hdr, bool write)
     {
         logf("master file read failed");
         close(fd);
-        return -1;
+        if (rc >= 0)
+            return -1;
+        db_unread = true;
+        return MASTER_UNREAD;
     }
 
     /* Tagcache files can have either endianness. A device will always
@@ -1728,6 +1759,7 @@ static bool check_all_headers(void)
     int tag;
     int fd;
 
+    db_unread = false;
     if ( (fd = open_master_fd(&myhdr, false)) < 0)
         return false;
 
@@ -7906,6 +7938,9 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     /* Open the index file, which contains the tag names. A sorted one is
        only read: it is written anew. */
     fd = open_tag_fd(&tch, index_type, !TAGCACHE_IS_SORTED(index_type));
+    /* not made anew without the old entries' strings */
+    if (fd < 0 && file_unread())
+        return -2;
 
     /* the strings it takes in, the new and those of the old it keeps, as
        commit_tempbuf_need() counted them */
@@ -9399,6 +9434,25 @@ static bool commit(void)
         }
     }
 
+    /* the entries there are, before anything is taken for them */
+    memset(&journal, 0, sizeof(journal));
+    long count = 0;
+    masterfd = open_master_fd(&tcmh, false);
+    if (masterfd >= 0)
+    {
+        count = tcmh.tch.entry_count;
+        close(masterfd);
+    }
+    else if (masterfd != MASTER_UNREAD)
+        journal.fresh = true;
+    else
+    {
+        health_note("library commit put off: the database not read, errno %d",
+                    errno);
+        close(tmpfd);
+        return false;
+    }
+
     if (!commit_room(tmpfd, tch.entry_count))
     {
         close(tmpfd);
@@ -9434,20 +9488,6 @@ static bool commit(void)
     commit_no_memory = false;
     commit_memory_drop = false;
 
-    /* the entries there are, before anything is taken for them */
-    memset(&journal, 0, sizeof(journal));
-    long count = 0;
-    {
-        struct master_header mh;
-        int fd = open_master_fd(&mh, false);
-        if (fd >= 0)
-        {
-            count = mh.tch.entry_count;
-            close(fd);
-        }
-        else
-            journal.fresh = true;
-    }
 #ifdef TAGCACHE_COMPACT
     /* Only under Updating Library or before the menu, when no list holds an
        entry number the commit changes. */
@@ -9637,6 +9677,7 @@ static bool commit(void)
         if (TAGCACHE_IS_NUMERIC(i) || TAGCACHE_IS_SORTED(i))
             continue;
         journal.size[i] = -1;
+        errno = 0;
         int fd = open_pathfmt(build_idx_buf, build_idx_bufsz, O_RDONLY,
                               "%s/" TAGCACHE_FILE_INDEX, tc_stat.db_path, i);
         if (fd >= 0)
@@ -9646,6 +9687,12 @@ static bool commit(void)
                 != sizeof(journal.hdr[i]))
                 journal.size[i] = -1;
             close(fd);
+        }
+        /* an undo would remove the file for one there wasn't */
+        if (journal.size[i] < 0 && file_unread())
+        {
+            close(tmpfd);
+            goto commit_error;
         }
     }
     journal_written = true;
@@ -12966,7 +13013,7 @@ bool tagcache_track_read_only(int idx_id)
 
 /* the file at path isn't there, as the volume it's on says for sure: not
    one that couldn't be read */
-static bool file_gone(const char *path)
+static bool track_gone(const char *path)
 {
 #ifdef HAVE_DIRCACHE
     if (!path_volume_mounted(path))
@@ -13014,9 +13061,9 @@ bool tagcache_delete_track(int idx_id, char *path, size_t size)
         disk_use_removing(path);
     /* removed now or gone already; a remove() that failed after its
        directory entry went has it gone too */
-    ok = ok && (file_gone(path)
+    ok = ok && (track_gone(path)
                 || (!read_only_file(path)
-                    && (remove(path) == 0 || file_gone(path))));
+                    && (remove(path) == 0 || track_gone(path))));
     if (ok)
     {
         disk_use_removed();
@@ -14930,6 +14977,13 @@ void tagcache_unload_ramcache(void)
 /*
  * db_file_exists is noinline to minimize stack usage
  */
+static bool NO_INLINE db_file_gone(const char *filename)
+{
+    char buf[MAX_PATH];
+    snprintf(buf, sizeof(buf), "%s/%s", tc_stat.db_path, filename);
+    return file_gone(buf);
+}
+
 static bool NO_INLINE db_file_exists(const char* filename)
 {
     char buf[MAX_PATH];
@@ -16674,6 +16728,14 @@ bool tagcache_check_sync(void)
         return false;
     /* what USB stopped before this check is this check's to take in */
     usb_stopped_work = false;
+    /* one the disk couldn't read is looked at again, and nothing is made of
+       iTunesDB without it: Music asks */
+    if (!tc_stat.ready && db_unread)
+    {
+        tagcache_commit_finalize();
+        if (db_unread)
+            return false;
+    }
     /* a build restoring statistics goes on, also without iTunesDB; and an
        import USB dropped or cut short, also without a library to check; and
        one with no database at all, as tagcache_init() begins it, what is left
@@ -16681,8 +16743,8 @@ bool tagcache_check_sync(void)
        boot's start commits with the boot's memory; nor once a commit put off
        for memory dropped its files this boot, as this one's would be, until
        USB's end lets it be tried again, songs maybe gone. */
-    const bool no_master = !db_file_exists(TAGCACHE_FILE_MASTER)
-                           && !db_file_exists(TAGCACHE_FILE_JOURNAL);
+    const bool no_master = db_file_gone(TAGCACHE_FILE_MASTER)
+                           && db_file_gone(TAGCACHE_FILE_JOURNAL);
     const bool no_database = no_master && temp_entries() <= 0
                              && !commit_no_memory;
     if (itunesdb_changed() || import_redo
@@ -16730,14 +16792,40 @@ bool tagcache_check_sync(void)
     return true;
 }
 
+/* Each file of the database reads to its end. */
+static bool db_reads(void)
+{
+    char path[MAX_PATH], buf[1024];
+    snprintf(path, sizeof(path), "%s/" TAGCACHE_FILE_MASTER, tc_stat.db_path);
+    bool reads = file_reads(path, buf, sizeof(buf));
+    for (int tag = 0; reads && tag < TAG_COUNT; tag++)
+    {
+        if (TAGCACHE_IS_NUMERIC(tag))
+            continue;
+        snprintf(path, sizeof(path), "%s/" TAGCACHE_FILE_INDEX,
+                 tc_stat.db_path, tag);
+        reads = file_reads(path, buf, sizeof(buf));
+    }
+    return reads;
+}
+
 bool tagcache_import_anew(void)
 {
     if (!tc_stat.initialized || import_phase != TAGCACHE_IMPORT_NONE
         || (audio_status() & AUDIO_STATUS_PLAY))
         return false;
+    /* One the disk couldn't read is looked at again: if all of it reads now,
+       with its statistics, it's only brought up to date. */
+    bool keep = false;
+    if (db_unread)
+    {
+        tagcache_commit_finalize();
+        keep = tc_stat.ready && db_reads();
+    }
     /* as for Q_REBUILD; owed until Q_SYNCED is taken, for the check after a
        USB session that drops its post, also with a scan's file waiting */
-    remove_files();
+    if (!keep)
+        remove_files();
     import_redo = true;
     sync_begin();
     return true;
@@ -17946,7 +18034,13 @@ void tagcache_init(void)
                sizeof(tc_stat.db_path));
     {
         struct master_header master;
-        const int fd = open_master_fd(&master, false);
+        int fd = open_master_fd(&master, false);
+        if (fd == MASTER_UNREAD)
+        {
+            sleep(HZ);
+            db_unread = false;
+            fd = open_master_fd(&master, false);
+        }
         if (fd >= 0)
         {
             boot_commitid = master.commitid;
@@ -17957,7 +18051,14 @@ void tagcache_init(void)
        as for every song's dates, counts as a sync */
     sync_found = itunesdb_changed() || itunesdb_pass_due();
     restore_read_mark();
-    if (restore_set_aside())
+    if (db_unread)
+    {
+        /* Neither made anew nor given a sync's import: the check as the menu
+           shows or after USB, and Music's question, look at it again. */
+        health_note("library: the database not read, left as it is");
+        sync_found = false;
+    }
+    else if (restore_set_aside())
         sync_found = true;
     else if (restore_pending)
     {
@@ -17984,15 +18085,15 @@ void tagcache_init(void)
        a commit that was cut short, which the thread is yet to put right; and,
        without iTunesDB, for a scan's file waiting, which the thread's start
        commits with the boot's memory (commit_put_off_for_memory()). */
-    if (!sync_found && !db_file_exists(TAGCACHE_FILE_JOURNAL)
-        && (itunesdb_exists() || (!db_file_exists(TAGCACHE_FILE_MASTER)
+    if (!sync_found && !db_unread && db_file_gone(TAGCACHE_FILE_JOURNAL)
+        && (itunesdb_exists() || (db_file_gone(TAGCACHE_FILE_MASTER)
                                   && temp_entries() <= 0)))
     {
         struct master_header master;
         int fd = open_master_fd(&master, false);
         if (fd >= 0)
             close(fd);
-        else
+        else if (fd != MASTER_UNREAD)
         {
             remove_files();
             sync_found = true;

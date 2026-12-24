@@ -58,6 +58,7 @@
 
 #define CONFIGFILE ROCKBOX_DIR "/config.cfg"
 #define RESUMEFILE ROCKBOX_DIR "/.resume.cfg"
+#define FIXEDSETTINGSFILE ROCKBOX_DIR "/fixed.cfg"
 #define CONTROLFILE ROCKBOX_DIR "/.playlist_control"
 #define PLAYCOUNTS "/iPod_Control/iTunes/Play Counts"
 
@@ -178,8 +179,30 @@ void library_write_failed(void)
 #define ARRAYLEN(a) (sizeof(a) / sizeof(*(a)))
 #endif
 
-/* the functions of apps/settings.c that save and recover the settings, and
-   apps/file_write.c in a tree that has it */
+/* What settings_load() uses besides: nothing of it is on the disk. */
+struct { int volume; } global_status;
+#define debug_available_settings() ((void)0)
+#define settings_crc_changed() ((void)0)
+#define health_note(...) ((void)0)
+
+/* As apps/settings.c's at boot, for what it reads and returns: no setting is
+   set here. */
+bool settings_load_config(const char *file, bool apply);
+bool settings_load_config(const char *file, bool apply)
+{
+    char line[128];
+    ssize_t got;
+    int fd = open(file, O_RDONLY);
+    if (fd < 0)
+        return false;
+    while ((got = read(fd, line, sizeof line)) > 0)
+        ;
+    close(fd);
+    return apply || got >= 0;
+}
+
+/* the functions of apps/settings.c that save, recover and load the settings,
+   and apps/file_write.c in a tree that has it */
 #include "settings_fns.c"
 
 #ifdef HAVE_SETTINGS_SAVE_FILE
@@ -237,7 +260,8 @@ static bool cfg_save(const char *file, const struct cfg *c)
 {
 #ifdef HAVE_SETTINGS_SAVE_FILE
     cfg_saving = c;
-    return settings_save_file(file, FW_KEEP, 0);
+    return settings_save_file(file, FW_KEEP, strcmp(file, RESUMEFILE) ?
+                              SETTINGS_SAVE_CHANGED : SETTINGS_SAVE_RESUMEINFO);
 #elif defined(HAVE_SETTINGS_SAVE_NEW)
     char tmp[64], new[64], old[64];
     names(file, tmp, new, old);
@@ -248,9 +272,16 @@ static bool cfg_save(const char *file, const struct cfg *c)
 #endif
 }
 
-/* What settings_load() does first. */
+/* settings_load(), or in a tree before settings_load_file() what it does with
+   the file first. */
 static void cfg_boot(const char *file)
 {
+#ifdef HAVE_SETTINGS_LOAD
+    (void)file;
+    settings_load();
+    if (config_unread)
+        fail("settings_load");
+#else
     char tmp[64], new[64], old[64];
     names(file, tmp, new, old);
 #if defined(HAVE_SETTINGS_FILE_RECOVER) && !defined(HAVE_SETTINGS_FILE_REPLACE)
@@ -261,6 +292,7 @@ static void cfg_boot(const char *file)
     settings_file_recover(file, new, old);
 #else
     rename_temp_file(new, file, old);
+#endif
 #endif
 }
 
@@ -395,6 +427,42 @@ static bool again_post(char *verdict, size_t max)
 static void old_action(void)
 {
     cfg_save13(CONFIGFILE, &cfg_b);
+}
+#endif
+
+#ifdef HAVE_SETTINGS_LOAD
+/* A boot that can't read config.cfg, whose settings are then the defaults,
+   and a save of them once the disk answers again: refused, so the file stays
+   for the next boot. */
+static void unread_boot(void)
+{
+    host_bad_sector("of save 1\r");
+    settings_load();
+    if (!config_unread)
+        fail("a boot without config.cfg");
+}
+
+static void unread_action(void)
+{
+    unread_boot();
+    host_bad_sector(NULL);
+    cfg_save(CONFIGFILE, &cfg_b);
+}
+
+static bool unread_post(char *verdict, size_t max)
+{
+    static const struct cfg *const saves[] = { &cfg_a, NULL };
+    cfg_boot(CONFIGFILE);
+    return cfg_check(CONFIGFILE, saves, verdict, max);
+}
+
+/* One whose sector is bad for good: saved over. */
+static void bad_action(void)
+{
+    unread_boot();
+    if (!cfg_save(CONFIGFILE, &cfg_b))
+        fail("a save over an unreadable config.cfg");
+    host_bad_sector(NULL);
 }
 #endif
 
@@ -1785,6 +1853,10 @@ static const struct scenario
     { "settings-boot",  boot_setup,     boot_action,     settings_post },
 #ifdef HAVE_SETTINGS_FILE_RECOVER
     { "settings-1.3",   settings_setup, old_action,      settings_post },
+#endif
+#ifdef HAVE_SETTINGS_LOAD
+    { "settings-unread", settings_setup, unread_action,  unread_post },
+    { "settings-bad",   settings_setup, bad_action,      settings_post },
 #endif
     { "resume",         settings_setup, resume_action,   resume_post },
     { "playlist",       playlist_setup, playlist_action, playlist_post },
