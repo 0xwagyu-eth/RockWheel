@@ -1884,6 +1884,13 @@ void usb_drv_exit(void)
     usb_dw_exit();
 }
 
+#ifdef USB_LOOKS_FOR_ADAPTER
+int usb_drv_lines(void)
+{
+    return (DWC_HPRT & HPRT_LINES) >> 10;
+}
+#endif
+
 void INT_USB_FUNC(void)
 {
     usb_dw_irq();

@@ -237,6 +237,11 @@ bool usb_drv_receiving(int endpoint);
 bool usb_drv_suspended_for(long ticks);
 #endif
 #endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* The data lines' levels: 0 both low, 3 both high, as no computer has them.
+   USB's clocks on, the PP502x's PHY awake; the controller needn't run. */
+int usb_drv_lines(void);
+#endif
 #ifdef USB_HAS_ISOCHRONOUS
 /* returns the last received frame number (the 11-bit number contained in the last SOF):
  * - full-speed: the host sends one SOF every 1ms (so 1000 SOF/s)

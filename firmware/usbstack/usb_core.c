@@ -1774,6 +1774,8 @@ void usb_charging_enable(int state)
 
 int usb_charging_maxcurrent(void)
 {
+    if (usb_adapter_there() && usb_charging_mode != USB_CHARGING_DISABLE)
+        return 500;
     if (!initialized || usb_charging_mode == USB_CHARGING_DISABLE)
         return 100;
     if (usb_state == CONFIGURED)

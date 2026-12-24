@@ -1502,6 +1502,14 @@ int usb_drv_get_frame_number(void)
     return (REG_FRINDEX & USB_FRINDEX_MASKS) >> 3;
 }
 
+#ifdef USB_LOOKS_FOR_ADAPTER
+int usb_drv_lines(void)
+{
+    return (REG_PORTSC1 & PORTSCX_LINE_STATUS_BITS)
+            >> PORTSCX_LINE_STATUS_BIT_POS;
+}
+#endif
+
 bool usb_drv_connected(void)
 {
     return (REG_PORTSC1 &

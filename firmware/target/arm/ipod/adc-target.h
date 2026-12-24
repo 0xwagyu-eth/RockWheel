@@ -25,9 +25,15 @@
 #define ADC_UNREG_POWER ADC_BATTERY
 #if defined(IPOD_VIDEO) || defined(IPOD_NANO)
 #define ADC_4066_ISTAT 2
-#define NUM_ADC_CHANNELS 3
+#define ADC_LAST ADC_4066_ISTAT
 #else
-#define NUM_ADC_CHANNELS 2
+#define ADC_LAST ADC_ACCESSORY
+#endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+#define ADC_USB_LINE (ADC_LAST + 1) /* the data line switched to it */
+#define NUM_ADC_CHANNELS (ADC_LAST + 2)
+#else
+#define NUM_ADC_CHANNELS (ADC_LAST + 1)
 #endif
  
 /* Force a scan now */

@@ -501,6 +501,54 @@ static void usb_set_host_present(bool present)
 #endif
 }
 
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* An adapter known by its data lines: usb_state stays USB_POWERED, as with one
+   that isn't, but the stack is off. Looked at again each ADAPTER_LOOK: a
+   computer that is off may have its port act as an adapter, until it's on. */
+#define ADAPTER_LOOK (5*HZ)
+static bool usb_adapter;
+
+bool usb_adapter_there(void)
+{
+    return usb_adapter;
+}
+
+static void usb_adapter_set(bool there)
+{
+    usb_adapter = there;
+    usb_charging_maxcurrent_change(usb_charging_maxcurrent());
+}
+
+static void usb_start(void)
+{
+    if(usb_sees_adapter())
+        usb_adapter_set(true);
+    else
+        usb_stack_enable(true);
+}
+
+static void usb_stop(void)
+{
+    if(usb_adapter)
+        usb_adapter_set(false);
+    else
+        usb_stack_enable(false);
+}
+
+static void usb_adapter_look(void)
+{
+    /* the cable out: its event is to come, or the power only dips */
+    if(!usb_adapter || usb_sees_adapter() || usb_detect() == USB_EXTRACTED)
+        return;
+    usb_adapter_set(false);
+    usb_stack_enable(true);
+}
+#else
+static inline void usb_start(void) { usb_stack_enable(true); }
+static inline void usb_stop(void) { usb_stack_enable(false); }
+static inline void usb_adapter_look(void) { }
+#endif
+
 #if defined(HAVE_USB_RECONNECT) || defined(USB_SILENT_RECONNECT)
 /* The stack just turned off: long enough for any host and hub to see the iPod
    gone, before it shows itself again */
@@ -678,7 +726,8 @@ static void usb_reconnect(int why)
     if(why == RECONNECT_HAND_BACK)
         restart_mark_usb_phase(RESTART_USB_HAND_BACK);
     /* the cable out meanwhile, or the state not what was asked for by now */
-    if(usb_state != USB_INSERTED && usb_state != USB_POWERED)
+    if((usb_state != USB_INSERTED && usb_state != USB_POWERED)
+       || usb_adapter_there())
         return;
     switch(why)
     {
@@ -785,7 +834,8 @@ static void usb_silence_reconnect(void)
 
 static bool usb_silence_watched(void)
 {
-    return usb_state == USB_POWERED || usb_state == USB_INSERTED;
+    return (usb_state == USB_POWERED || usb_state == USB_INSERTED)
+           && !usb_adapter_there();
 }
 
 static void usb_silence_look(void)
@@ -851,7 +901,7 @@ static void usb_suspend_look(void)
 #endif /* USB_DW_SUSPEND */
 
 #if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT) \
-    || defined(USB_DW_SUSPEND)
+    || defined(USB_DW_SUSPEND) || defined(USB_LOOKS_FOR_ADAPTER)
 #define USB_THREAD_CLOCKS
 /* ticks the USB thread waits for its next event at most */
 static int usb_thread_wait(void)
@@ -869,6 +919,10 @@ static int usb_thread_wait(void)
        && (wait == TIMEOUT_BLOCK || wait > SUSPEND_LOOK))
         wait = SUSPEND_LOOK;
 #endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+    if(usb_adapter && (wait == TIMEOUT_BLOCK || wait > ADAPTER_LOOK))
+        wait = ADAPTER_LOOK;
+#endif
     return wait;
 }
 #endif
@@ -884,7 +938,9 @@ static void NORETURN_ATTR usb_thread(void)
         /* woken too as USB Drive's clock runs out (usb_fallback.h), and to
            look at a silent bus */
         queue_wait_w_tmo(&usb_queue, &ev, usb_thread_wait());
-        if(ev.id != SYS_TIMEOUT)
+        if(ev.id == SYS_TIMEOUT)
+            usb_adapter_look();
+        else
 #else
         queue_wait(&usb_queue, &ev);
 #endif
@@ -955,7 +1011,7 @@ static void NORETURN_ATTR usb_thread(void)
 
             usb_state = USB_POWERED;
 
-            usb_stack_enable(true);
+            usb_start();
 #ifndef BOOTLOADER
 #ifndef HAVE_USB_POWER
             int usb_mode = -1;
@@ -1045,7 +1101,7 @@ static void NORETURN_ATTR usb_thread(void)
             /* noted if the plain drive's, whose IDs go with the cable */
             usb_fallback_ended(USB_FALLBACK_UNPLUGGED);
             if(usb_state == USB_POWERED || usb_state == USB_INSERTED)
-                usb_stack_enable(false);
+                usb_stop();
 
 #ifdef IPOD_ACCESSORY_PROTOCOL
             iap_reset_state(IF_IAP_MP(0));

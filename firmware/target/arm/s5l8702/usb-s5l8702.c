@@ -36,6 +36,9 @@
 #include "pmu-target.h"
 #define USB_SUPPLY_RAISED
 #endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+#include "adc.h"
+#endif
 
 
 const struct usb_dw_config usb_dw_config =
@@ -210,6 +213,38 @@ int usb_detect(void)
 {
     return usb_status;
 }
+
+#ifdef USB_LOOKS_FOR_ADAPTER
+#define LINE_HIGH 1346 /* mV, the PP502x's 72 counts */
+
+static void read_lines(struct usb_lines *l)
+{
+    clockgate_enable(CLOCKGATE_USBPHY, true);
+    clockgate_enable(CLOCKGATE_USBOTG, true);
+    sleep(1); /* 5 ms, by Apple's */
+    l->state = usb_drv_lines();
+    clockgate_enable(CLOCKGATE_USBOTG, false);
+    clockgate_enable(CLOCKGATE_USBPHY, false);
+    if (l->state != 3)
+        return;
+    l->first = adc_read_usbdata_voltage(true);
+    l->second = adc_read_usbdata_voltage(false);
+}
+
+/* An adapter of Apple's holds both lines high; a computer, awake or not, pulls
+   both low. As Apple's firmware for the iPod classic looks (2.0.5's 0x80c8eac),
+   the controller and its PHY left as their stop has them. It takes the lines'
+   state alone for an adapter; here both levels have to be over the lower limit
+   of its older iPods too, for a state read wrong not to keep a computer from
+   the disk. */
+bool usb_sees_adapter(void)
+{
+    struct usb_lines l = { -1, -1, -1 };
+    if (usb_detect() == USB_INSERTED)
+        read_lines(&l);
+    return l.state == 3 && l.first > LINE_HIGH && l.second > LINE_HIGH;
+}
+#endif /* USB_LOOKS_FOR_ADAPTER */
 
 void usb_insert_int(void)
 {

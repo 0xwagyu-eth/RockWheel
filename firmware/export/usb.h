@@ -222,6 +222,22 @@ void usb_enable(bool on);
    controller's block is reset whatever its state */
 void usb_leave_bus(void);
 #endif
+#ifdef USB_LOOKS_FOR_ADAPTER
+/* target: the data lines have the levels of an adapter to be given 500 mA.
+   With USB off, which it leaves so; from the USB thread. False if in doubt. */
+bool usb_sees_adapter(void);
+/* such an adapter is what is plugged in: USB isn't started for it */
+bool usb_adapter_there(void);
+/* target: what usb_sees_adapter() read, -1 where it didn't */
+struct usb_lines
+{
+    int state;         /* usb_drv_lines() */
+    int first, second; /* the levels: the PP502x's in the ADC's counts of
+                          8 bits, the classic's, D+ and D-, in mV */
+};
+#else
+static inline bool usb_adapter_there(void) { return false; }
+#endif
 /* called after host has been detected */
 void usb_attach(void);
 /* enable usb detection monitoring; before this function is called, all usb

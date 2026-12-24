@@ -317,6 +317,15 @@
    computer: the iPod leaves the bus and comes back, the disk staying the
    computer's (usb.c) */
 #define USB_SILENT_RECONNECT
+
+/* the time without a change of USB's pin after which a plug or an unplug
+   counts: a shorter dip of the power ends no connection (usb-fw-pp502x.c) */
+#define USB_PIN_STEADY (2*HZ/5)
+
+/* the data lines looked at before USB starts: an adapter that Apple's
+   firmware knows by their levels gets 500 mA at once, and USB isn't started
+   for it (usb.c, usb-fw-pp502x.c). Needs USB_APPLE_POWER_ORDER */
+#define USB_LOOKS_FOR_ADAPTER
 #endif
 
 /* Define this if you have adjustable CPU frequency */

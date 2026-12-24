@@ -257,6 +257,7 @@
 #define CONFIG_I2C I2C_S5L8702
 
 #define HAVE_USB_CHARGING_ENABLE
+#define TARGET_USB_CHARGING_DEFAULT USB_CHARGING_FORCE
 
 /* The size of the flash ROM */
 #define FLASH_SIZE 0x100000
@@ -382,6 +383,11 @@
    comes in place of a data or status stage is found there, the last of several,
    and what came is told by its size (usb-designware.c) */
 #define USB_DW_EP0_OWN_BUFFER
+
+/* the data lines looked at before USB starts: an adapter that Apple's
+   firmware knows by them gets 500 mA at once, and USB isn't started for it
+   (usb.c, usb-s5l8702.c) */
+#define USB_LOOKS_FOR_ADAPTER
 #endif
 
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names,
