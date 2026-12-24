@@ -613,7 +613,7 @@ bool option_screen(const struct settings_list *setting,
                    bool use_temp_var, const unsigned char* option_title)
 {
     int action;
-    bool done = false;
+    bool done = false, usb = false;
     struct gui_synclist lists;
     int oldvalue, nb_items = 0, selected = 0, temp_var;
     int *variable;
@@ -693,26 +693,39 @@ bool option_screen(const struct settings_list *setting,
         if (list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ, /* HZ so the status bar redraws */
                            &lists, &action))
         {
-            /* setting changed */
-            selected = gui_synclist_get_sel_pos(&lists);
-            *variable = selection_to_val(setting, selected);
-            if (var_type == F_T_BOOL && !use_temp_var)
-                *(bool*)setting->setting = (*variable==1);
+            /* setting changed; not by a redraw, as after the Control Center,
+               where another value may have been chosen */
+            if (action != ACTION_REDRAW)
+            {
+                selected = gui_synclist_get_sel_pos(&lists);
+                *variable = selection_to_val(setting, selected);
+                if (var_type == F_T_BOOL && !use_temp_var)
+                    *(bool*)setting->setting = (*variable==1);
+            }
         }
         else if (action == ACTION_NONE)
             continue;
-        else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU)
+        else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU
+                 || (action != ACTION_STD_OK && action != ACTION_STD_CONTEXT
+                     && (usb = default_event_handler(action) == SYS_USB_CONNECTED)))
         {
             if (action == ACTION_STD_MENU)
                 menu_request_root();
             /* As on a stock iPod: a value seen at once while turning, as the
                brightness is, stays, as a slider's does; a choice that wasn't made
-               with Select changes nothing. Neither says anything. */
-            if (*variable != oldvalue && !live)
+               with Select changes nothing. Neither says anything. A computer
+               connected is a Menu too. One chosen elsewhere meanwhile, as in
+               the Control Center over the list, stays. */
+            if (*variable != oldvalue && !live
+                && *variable == selection_to_val(setting, selected))
             {
                 *variable = oldvalue;
                 if (var_type == F_T_BOOL && !use_temp_var)
                     *(bool*)setting->setting = (oldvalue==1);
+                /* the save of an earlier change, or of the connection, may
+                   have written the value turned to */
+                if (!use_temp_var)
+                    settings_save();
             }
             else if (*variable != oldvalue)
             {
@@ -738,11 +751,6 @@ bool option_screen(const struct settings_list *setting,
             done = true;
             cb_on_select_only = false; /* unset the flag so callback can be called */
         }
-        else if(default_event_handler(action) == SYS_USB_CONNECTED)
-        {
-            pop_current_activity();
-            return true;
-        }
 
         /* callback */
         if (!cb_on_select_only && function)
@@ -758,7 +766,7 @@ bool option_screen(const struct settings_list *setting,
 
     }
     pop_current_activity();
-    return false;
+    return usb;
 }
 
 int get_setting_info_for_bar(const struct settings_list *setting, int offset, int *count, int *val)
