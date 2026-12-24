@@ -821,6 +821,7 @@ static void init(void)
 #endif
     drive_info_init();
     crash_log_boot();
+    health_note_set_up();
     health_note_restart();
 #ifdef HAVE_CPU_OVERCLOCK
     /* A fault's mark, read at 80 MHz, the setting Off if it was On; On, the

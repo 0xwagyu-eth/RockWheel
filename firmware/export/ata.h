@@ -192,6 +192,11 @@ struct ata_counters
                                  before, each was a reset and a retry */
 };
 const struct ata_counters *ata_get_counters(void);
+#ifdef ATA_DMA_RANGE
+/* What the DMA control's bits 16-18 held before ATA_DMA_RANGE was first set
+   there (ata-pp5020.c), -1 before the first DMA */
+int ata_dma_range_at_boot(void);
+#endif
 
 #if defined(HAVE_ATA_POWER_OFF) && !defined(BOOTLOADER) && !defined(SIMULATOR)
 /* Flash that doesn't say so, known by how soon it reads after power-on (ata.c),

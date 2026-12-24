@@ -384,11 +384,16 @@
 #define HAVE_IAP_ACCESSORY_POLL
 #endif
 
-/* DMA is used only for reading on PP502x because although reads are ~8x faster
- * writes appear to be ~25% slower.
+/* On PP502x reads are ~8x faster by DMA; writes appeared to be ~25% slower,
+ * and go by it all the same, as in Apple's firmware.
  */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
+/* the disk's DMA control's bits 16-18 for each transfer (ata-pp5020.c), as
+   Apple's 1.3 has them */
+#define ATA_DMA_RANGE 3
+/* a hard disk written by DMA too, not flash alone, as by Apple's firmware */
+#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this if a programmable hotkey is mapped */

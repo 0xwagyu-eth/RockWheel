@@ -135,6 +135,14 @@ void health_sleep_flush(void);
    (usb_storage_session_ended(), fat_host_marks()). */
 void health_usb_ended(void);
 
+/* At boot, once the disk has been read: adds a line of what the chip's disk
+   DMA had set before this firmware's own setting */
+#ifdef ATA_DMA_RANGE
+void health_note_set_up(void);
+#else
+static inline void health_note_set_up(void) {}
+#endif
+
 /* At boot, after restart_mark_boot(): adds two "restart: " lines if a reset
    ended the last boot in a USB session's record (restart_mark.h): in the
    session, after its end, on the way into a new firmware or in its start, or

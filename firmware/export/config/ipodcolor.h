@@ -343,11 +343,16 @@
    dock's accessory detect here. Apple's photo firmware 1.2.1 never reads it,
    and reads an accessory's ID on input 7 (0x1477d4) */
 
-/* DMA is used only for reading on PP502x because although reads are ~8x faster
- * writes appear to be ~25% slower.
+/* On PP502x reads are ~8x faster by DMA; writes appeared to be ~25% slower,
+ * and go by it all the same, as in Apple's firmware.
  */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
+/* the disk's DMA control's bits 16-18 for each transfer (ata-pp5020.c), as
+   Apple's 1.2.1 has them */
+#define ATA_DMA_RANGE 5
+/* a hard disk written by DMA too, not flash alone, as by Apple's firmware */
+#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this, if you can switch on/off the lineout */

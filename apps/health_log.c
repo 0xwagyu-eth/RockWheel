@@ -1449,6 +1449,19 @@ static const char *restart_name(const char *const *names, unsigned int count,
     return i < count && names[i] ? names[i] : "?";
 }
 
+#endif
+
+#ifdef ATA_DMA_RANGE
+void health_note_set_up(void)
+{
+#ifdef HAVE_ATA_COUNTERS
+    health_note("disk DMA set-up: bits 16-18 were %d, now %d",
+                ata_dma_range_at_boot(), ATA_DMA_RANGE);
+#endif
+}
+#endif
+
+#ifdef HAVE_RESTART_MARK
 /* Two lines, as one would pass NOTE_MAX: where the UI's path stopped, and
    the USB thread's with what else was seen */
 void health_note_restart(void)

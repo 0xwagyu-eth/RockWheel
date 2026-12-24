@@ -56,6 +56,10 @@
 
 /* IDE DMA controller registers */
 #define IDE_DMA_CONTROL (*(volatile unsigned long *)(0xc3000400))
+/* not documented: the general DMA's DMA_INCR has its range there
+ * (DMA_INCR_RANGE, pp5020.h) */
+#define IDE_DMA_CONTROL_RANGE_POS 16
+#define IDE_DMA_CONTROL_RANGE     (7ul << IDE_DMA_CONTROL_RANGE_POS)
 #define IDE_DMA_LENGTH  (*(volatile unsigned long *)(0xc3000408))
 #define IDE_DMA_ADDR    (*(volatile unsigned long *)(0xc300040C))
 

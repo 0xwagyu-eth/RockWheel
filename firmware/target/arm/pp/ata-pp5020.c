@@ -127,6 +127,25 @@ static bool dma_boosted = false;
 
 static unsigned long dma_bytes; /* of the transfer going on, 0 for a write */
 
+#ifdef ATA_DMA_RANGE
+static int range_at_boot = -1;
+
+int ata_dma_range_at_boot(void)
+{
+    return range_at_boot;
+}
+
+static void set_dma_range(void)
+{
+    const unsigned long control = IDE_DMA_CONTROL;
+    if (range_at_boot < 0)
+        range_at_boot = (control & IDE_DMA_CONTROL_RANGE)
+                        >> IDE_DMA_CONTROL_RANGE_POS;
+    IDE_DMA_CONTROL = (control & ~IDE_DMA_CONTROL_RANGE)
+                      | ATA_DMA_RANGE << IDE_DMA_CONTROL_RANGE_POS;
+}
+#endif
+
 /* This function sets up registers for 80 Mhz.
    Ultra DMA mode 2 works at 30 Mhz.
  */
@@ -195,14 +214,17 @@ bool ata_dma_setup(void *addr, unsigned long bytes, bool write) {
         return false;
 
     /* Writes only need to be word-aligned, but by default DMA
-     * is not used for writing on non-SSDs as it appears to be slower.
+     * is not used for writing on non-SSDs as it appears to be slower,
+     * unless the target has it as Apple's firmware does.
      * Asked each time: flash can be known only once it has been read.
      */
     if (write) {
         if ((unsigned long)addr & 3)
             return false;
+#ifndef ATA_DMA_WRITES_ANY_DISK
         if (!ata_disk_isssd())
             return false;
+#endif
     }
 
 #if ATA_MAX_UDMA > 2
@@ -243,6 +265,9 @@ bool ata_dma_setup(void *addr, unsigned long bytes, bool write) {
      */
     IDE0_CFG |= IDE_CFG_INTRQ;
 
+#ifdef ATA_DMA_RANGE
+    set_dma_range();
+#endif
     IDE_DMA_CONTROL |= 2;
     IDE_DMA_LENGTH = bytes - 4;
     dma_bytes = write ? 0 : bytes;
