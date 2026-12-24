@@ -388,6 +388,10 @@
    firmware knows by them gets 500 mA at once, and USB isn't started for it
    (usb.c, usb-s5l8702.c) */
 #define USB_LOOKS_FOR_ADAPTER
+
+/* the dips of USB's power and what the last plug met, for health.log (usb.h).
+   Needs USB_LOOKS_FOR_ADAPTER */
+#define USB_LOGS_PLUGS
 #endif
 
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names,

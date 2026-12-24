@@ -231,6 +231,15 @@ static void read_lines(struct usb_lines *l)
     l->second = adc_read_usbdata_voltage(false);
 }
 
+#ifdef USB_LOGS_PLUGS
+static struct usb_lines last_lines = { -1, -1, -1 };
+
+const struct usb_lines *usb_last_lines(void)
+{
+    return &last_lines;
+}
+#endif
+
 /* An adapter of Apple's holds both lines high; a computer, awake or not, pulls
    both low. As Apple's firmware for the iPod classic looks (2.0.5's 0x80c8eac),
    the controller and its PHY left as their stop has them. It takes the lines'
@@ -242,6 +251,9 @@ bool usb_sees_adapter(void)
     struct usb_lines l = { -1, -1, -1 };
     if (usb_detect() == USB_INSERTED)
         read_lines(&l);
+#ifdef USB_LOGS_PLUGS
+    last_lines = l;
+#endif
     return l.state == 3 && l.first > LINE_HIGH && l.second > LINE_HIGH;
 }
 #endif /* USB_LOOKS_FOR_ADAPTER */
@@ -249,6 +261,9 @@ bool usb_sees_adapter(void)
 void usb_insert_int(void)
 {
     usb_status = USB_INSERTED;
+#ifdef USB_LOGS_PLUGS
+    usb_dip_note(true);
+#endif
 #ifdef USB_STATUS_BY_EVENT
     usb_status_event(USB_INSERTED);
 #endif
@@ -257,6 +272,9 @@ void usb_insert_int(void)
 void usb_remove_int(void)
 {
     usb_status = USB_EXTRACTED;
+#ifdef USB_LOGS_PLUGS
+    usb_dip_note(false);
+#endif
 #ifdef USB_STATUS_BY_EVENT
     usb_status_event(USB_EXTRACTED);
 #endif

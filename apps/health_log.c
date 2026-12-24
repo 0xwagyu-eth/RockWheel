@@ -88,6 +88,11 @@
 #define HEALTH_FILE_MAX (64 * 1024) /* set aside as the old one from this size */
 #define NOTE_MAX        256
 #define FAT_LINE_MAX    304 /* fat_line()'s two parts, each number its widest */
+#ifdef USB_LOGS_PLUGS
+#define CHARGE_LINE_MAX (2 * NOTE_MAX)
+#else
+#define CHARGE_LINE_MAX NOTE_MAX
+#endif
 
 static char notes[4096];
 static int notes_len;
@@ -1186,6 +1191,88 @@ static int battery_line(char *line, size_t size)
     return n;
 }
 
+#ifdef HAVE_CHARGE_LOG
+#ifdef USB_LOGS_PLUGS
+/* What a plug met and how the data lines read there, at line + len of size;
+   returns the length after. */
+static int plug_text(char *line, int len, size_t size, const char *name,
+                     const struct usb_plug *p)
+{
+    static const char *const met[] =
+        { "none", "adapter", "computer", "neither" };
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; %s: %s, lines %d,"
+                        " levels %d and %d", name, met[p->met],
+                        p->lines.state, p->lines.first, p->lines.second);
+    return len;
+}
+#endif
+
+/* The charger's input and the charge since the last line written, when there
+   was power: how often it came and went, how often the charge began, and
+   stopped with the power still there, and their times. As the battery's
+   lines, never a flush of its own. Its length, 0 for none. */
+static struct charge_log charge_noted, charge_seen;
+
+static int charge_line(char *line, size_t size)
+{
+    const struct charge_log *const n = &charge_noted, *const s = &charge_seen;
+    charge_seen = *powermgmt_charge_log();
+    if (s->came == n->came && s->went == n->went && s->powered == n->powered)
+        return 0;
+    int len = snprintf(line, size, "%ld charge: power came %u, went %u,"
+                       " there %lu s; charging began %u, stopped with the"
+                       " power there %u, %lu s in all", current_tick / HZ,
+                       s->came - n->came, s->went - n->went,
+                       (s->powered - n->powered) / HZ, s->began - n->began,
+                       s->stopped - n->stopped,
+                       (s->charging - n->charging) / HZ);
+#if defined(HAVE_USB_CHARGING_ENABLE) && defined(HAVE_USBSTACK)
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; 500 mA allowed %lu s",
+                        (s->fast - n->fast) / HZ);
+#endif
+#ifdef USB_LOGS_PLUGS
+    /* since boot */
+    const struct usb_dips *const d = usb_power_dips();
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "; dips since start: under"
+                        " 0.2 s %u, 0.4 s %u, 2 s %u, at 500 mA %u",
+                        d->to_200ms, d->to_400ms, d->to_2s, d->fast);
+    /* the computer that reads the log is always the last */
+    struct usb_plug last, alone;
+    usb_last_plugs(&last, &alone);
+    len = plug_text(line, len, size, "last plug", &last);
+    if (alone.met != USB_MET_NONE)
+    {
+        len = plug_text(line, len, size, "last without a computer", &alone);
+        if (len < (int)size)
+            len += snprintf(line + len, size - len, ", %ld s, dips %u",
+                            alone.ticks / HZ, alone.dips);
+    }
+#endif
+    if (len < (int)size)
+        len += snprintf(line + len, size - len, "\n");
+    return MIN(len, (int)size - 1);
+}
+
+static inline void charge_line_written(void)
+{
+    charge_noted = charge_seen;
+}
+#else
+static inline int charge_line(char *line, size_t size)
+{
+    (void)line;
+    (void)size;
+    return 0;
+}
+
+static inline void charge_line_written(void)
+{
+}
+#endif
+
 #ifdef HAVE_BATTERY_LEVEL_HOLD
 /* The level kept for the boot, on the first flush's lines once
    battery_level_restore() has run: the level, whether a power-off on a
@@ -1622,7 +1709,7 @@ void health_flush(void)
        spare here */
     static char fat[FAT_LINE_MAX], memory[NOTE_MAX], files[NOTE_MAX],
                 fonts[NOTE_MAX], dc[2 * NOTE_MAX], tally[NOTE_MAX], battery[192],
-                battery_boot[NOTE_MAX];
+                battery_boot[NOTE_MAX], charge[CHARGE_LINE_MAX];
     const int drive_len = ata_line(drive, sizeof(drive));
     const int usb_len = usb_line(usb, sizeof(usb));
     const int fat_len = fat_line(fat, sizeof(fat));
@@ -1671,6 +1758,7 @@ void health_flush(void)
     const int battery_len = battery_line(battery, sizeof(battery));
     const int battery_boot_len = battery_boot_line(battery_boot,
                                                    sizeof(battery_boot));
+    const int charge_len = charge_line(charge, sizeof(charge));
 
     int fd = open(HEALTH_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0 && ffilesize(fd) >= HEALTH_FILE_MAX)
@@ -1717,6 +1805,7 @@ void health_flush(void)
             && (!battery_len || write(fd, battery, battery_len) == battery_len)
             && (!battery_boot_len
                 || write(fd, battery_boot, battery_boot_len) == battery_boot_len)
+            && (!charge_len || write(fd, charge, charge_len) == charge_len)
             && (!sleeps_len || write(fd, sleeps, sleeps_len) == sleeps_len)
             && (!drive_len || write(fd, drive, drive_len) == drive_len)
             && (!usb_len || write(fd, usb, usb_len) == usb_len)
@@ -1749,6 +1838,8 @@ void health_flush(void)
         memory_noted = true;
     if (battery_boot_len)
         battery_boot_noted = true;
+    if (charge_len)
+        charge_line_written();
 #ifdef HAVE_LCD_PANEL_INFO
     if (panel_len)
         panel_noted = panel_seen;

@@ -235,6 +235,44 @@ struct usb_lines
     int first, second; /* the levels: the PP502x's in the ADC's counts of
                           8 bits, the classic's, D+ and D-, in mV */
 };
+#ifdef USB_LOGS_PLUGS
+/* target: what usb_sees_adapter() read last */
+const struct usb_lines *usb_last_lines(void);
+/* the dips of USB's power since boot, by how long it was gone, and those of
+   them that began with 500 mA allowed. The power held before each and holds
+   again after it. One from 0.4 s on ends the connection, on the classic any. */
+struct usb_dips
+{
+    unsigned int to_200ms, to_400ms, to_2s;
+    unsigned int fast;
+};
+const struct usb_dips *usb_power_dips(void);
+/* by the target, in an interrupt or not: the power is there or gone, as often
+   as it likes for the same */
+void usb_dip_note(bool there);
+#ifdef HAVE_SLEEP_32KHZ
+/* ticks of a sleep at 32 kHz just over, which current_tick missed */
+void usb_dip_slept(long ticks);
+#endif
+/* what the last plug met; a computer, or a car, by its first request */
+enum usb_met
+{
+    USB_MET_NONE,
+    USB_MET_ADAPTER,
+    USB_MET_COMPUTER,
+    USB_MET_NEITHER,
+};
+struct usb_plug
+{
+    enum usb_met met;
+    struct usb_lines lines;
+    long ticks;        /* it was in, or is so far */
+    unsigned int dips; /* in that time */
+};
+/* the last plug since boot, and the last of 5 s or more that met no computer,
+   which may be the same one: a dip doesn't end its time */
+void usb_last_plugs(struct usb_plug *last, struct usb_plug *alone);
+#endif
 #else
 static inline bool usb_adapter_there(void) { return false; }
 #endif

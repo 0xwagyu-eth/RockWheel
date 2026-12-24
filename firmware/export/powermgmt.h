@@ -64,6 +64,22 @@ enum charger_input_state_type
 /* tells the state of the charge input */
 extern enum charger_input_state_type charger_input_state;
 
+#if CONFIG_CHARGING >= CHARGING_MONITOR && !defined(BOOTLOADER)
+/* The charger's input and the charge since boot, for health.log, as the power
+   thread finds them at its steps: a change shorter than one is missed.
+   charge_state follows charging_state(). */
+#define HAVE_CHARGE_LOG
+struct charge_log
+{
+    unsigned int came, went;  /* the input's power, SYS_CHARGER_*'s changes */
+    unsigned int began;       /* the charge */
+    unsigned int stopped;     /* the charge, the power still there */
+    unsigned long powered, charging, fast; /* ticks with the power there, of
+                                 those charging, and of those allowed 500 mA */
+};
+const struct charge_log *powermgmt_charge_log(void);
+#endif
+
 /* Power input status saved on the power thread each loop */
 extern unsigned int power_thread_inputs;
 

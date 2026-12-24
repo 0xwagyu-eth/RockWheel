@@ -1564,6 +1564,54 @@ static inline void power_thread_step(void)
     }
 } /* power_thread_step */
 
+#ifdef HAVE_CHARGE_LOG
+static struct charge_log charge_log;
+
+const struct charge_log *powermgmt_charge_log(void)
+{
+    return &charge_log;
+}
+
+static void charge_log_step(void)
+{
+    static long last_tick;
+    static bool was_powered, was_charging, stopping;
+    const bool powered = charger_input_state >= CHARGER_PLUGGED;
+    const bool charging = charge_state > DISCHARGING;
+    const long now = current_tick;
+
+    if (powered && !was_powered)
+        charge_log.came++;
+    else if (!powered && was_powered)
+        charge_log.went++;
+    if (charging && !was_charging)
+        charge_log.began++;
+    /* The power is read at a step's start, the charge at its end: a stop is
+       the charger's own once the next step still finds the power. */
+    if (stopping && powered)
+        charge_log.stopped++;
+    stopping = powered && was_charging && !charging;
+    if (powered)
+    {
+        const long passed = was_powered ? now - last_tick : 0;
+        charge_log.powered += passed;
+        if (charging)
+            charge_log.charging += passed;
+#if defined(HAVE_USB_CHARGING_ENABLE) && defined(HAVE_USBSTACK)
+        if (usb_charging_maxcurrent() >= 500)
+            charge_log.fast += passed;
+#endif
+    }
+    last_tick = now;
+    was_powered = powered;
+    was_charging = charging;
+}
+#else
+static inline void charge_log_step(void)
+{
+}
+#endif /* HAVE_CHARGE_LOG */
+
 static void power_thread(void)
 {
     long next_power_hist;
@@ -1628,6 +1676,7 @@ static void power_thread(void)
 
         /* Perform target tasks */
         charging_algorithm_step();
+        charge_log_step();
 
         /* check if some idle or sleep timer wears off */
         handle_auto_poweroff();
@@ -2267,6 +2316,9 @@ static void sleep32_woke(const struct sleep32 *s, long before)
         sleep_since -= passed;
 #ifdef HAVE_BATTERY_LEVEL_HOLD
         level_time_passed(passed);
+#endif
+#ifdef USB_LOGS_PLUGS
+        usb_dip_slept(passed);
 #endif
     }
 #ifdef LEVEL_ISTAT

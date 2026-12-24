@@ -327,6 +327,15 @@ static void read_lines(struct usb_lines *l)
     switch_line(0);
 }
 
+#ifdef USB_LOGS_PLUGS
+static struct usb_lines last_lines = { -1, -1, -1 };
+
+const struct usb_lines *usb_last_lines(void)
+{
+    return &last_lines;
+}
+#endif
+
 /* An adapter of Apple's holds both lines high, its current told by the levels;
    a computer, awake or not, pulls both low. As Apple's firmwares look, once a
    plug counts and before USB's supply is raised (1.3's 0x2655f4, 1.2.1's
@@ -338,6 +347,9 @@ bool usb_sees_adapter(void)
     struct usb_lines l = { -1, -1, -1 };
     if (lines_measured() && usb_plugged())
         read_lines(&l);
+#ifdef USB_LOGS_PLUGS
+    last_lines = l;
+#endif
     return l.state == 3 && l.first <= 108 && l.second > 72 && l.second <= 144;
 }
 #endif /* USB_LOOKS_FOR_ADAPTER */
@@ -465,6 +477,9 @@ void usb_insert_int(void)
                                           : RESTART_F_EDGE_OUT, true);
     GPIO_WRITE_BITWISE(USB_GPIO_INT_LEV, val ^ USB_GPIO_MASK, USB_GPIO_MASK);
     USB_GPIO_INT_CLR = USB_GPIO_MASK;
+#ifdef USB_LOGS_PLUGS
+    usb_dip_note(val == USB_GPIO_VAL);
+#endif
     timeout_register(&usb_oneshot, usb_timeout_event, USB_PIN_STEADY, val);
 }
 #endif /* USB_STATUS_BY_EVENT */

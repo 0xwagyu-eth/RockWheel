@@ -326,6 +326,10 @@
    firmware knows by their levels gets 500 mA at once, and USB isn't started
    for it (usb.c, usb-fw-pp502x.c). Needs USB_APPLE_POWER_ORDER */
 #define USB_LOOKS_FOR_ADAPTER
+
+/* the dips of USB's power and what the last plug met, for health.log (usb.h).
+   Needs USB_LOOKS_FOR_ADAPTER */
+#define USB_LOGS_PLUGS
 #endif
 
 /* Define this if you have adjustable CPU frequency */

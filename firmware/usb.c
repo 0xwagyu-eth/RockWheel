@@ -463,12 +463,171 @@ static inline void usb_slave_mode(bool on)
 }
 #endif /* HAVE_USBSTACK */
 
+#ifdef USB_LOGS_PLUGS
+/* the power for so long there holds: the contacts bounce at a pull and a plug.
+   On the classic, whose PMU tells no change under its own debounce, the same */
+#ifdef USB_PIN_STEADY
+#define POWER_HOLDS USB_PIN_STEADY
+#else
+#define POWER_HOLDS (2*HZ/5)
+#endif
+#define DIP_ENDS    (2*HZ) /* gone for so long: an unplug, not a dip */
+
+/* USB's power by its changes, the target's interrupt's too. A loss lasts from
+   a power that held to the next that holds. */
+static struct
+{
+    bool there;
+    bool lost;  /* a loss not counted yet */
+    bool fast;  /* 500 mA allowed as it began */
+    long tick;  /* the last change's */
+    long gone;  /* the longest in it without the power */
+    unsigned int losses; /* since boot */
+} power;
+
+static struct usb_dips usb_dips;
+
+/* the power holds again after a loss */
+static void usb_dip_count(void)
+{
+    if(!power.lost)
+        return;
+    power.lost = false;
+    if(power.gone >= DIP_ENDS)
+        return;
+    if(power.gone < HZ/5)
+        usb_dips.to_200ms++;
+    else if(power.gone < 2*HZ/5)
+        usb_dips.to_400ms++;
+    else
+        usb_dips.to_2s++;
+    if(power.fast)
+        usb_dips.fast++;
+}
+
+const struct usb_dips *usb_power_dips(void)
+{
+    const int oldlevel = disable_irq_save();
+    if(power.there && current_tick - power.tick >= POWER_HOLDS)
+        usb_dip_count();
+    restore_irq(oldlevel);
+    return &usb_dips;
+}
+
+void usb_dip_note(bool there)
+{
+    if(there == power.there)
+        return;
+    const long ticks = current_tick - power.tick;
+    power.there = there;
+    power.tick = current_tick;
+    if(there)
+        power.gone = MAX(power.gone, ticks);
+    else if(ticks >= POWER_HOLDS)
+    {
+        usb_dip_count();
+        power.lost = true;
+        power.losses++;
+        power.fast = usb_charging_maxcurrent() >= 500;
+        power.gone = 0;
+    }
+}
+
+#ifdef HAVE_SLEEP_32KHZ
+void usb_dip_slept(long ticks)
+{
+    const int oldlevel = disable_irq_save();
+    if(power.there) /* what woke it */
+        power.gone += ticks;
+    else
+        power.tick -= ticks;
+    restore_irq(oldlevel);
+}
+#endif
+
+static struct usb_plug usb_plug = { .lines = { -1, -1, -1 } };
+static struct usb_plug usb_plug_before, usb_plug_alone;
+static long usb_plug_tick;          /* it began */
+static unsigned int usb_plug_dips, usb_plug_losses; /* all before it */
+
+static unsigned int usb_dips_all(void)
+{
+    const struct usb_dips *const d = usb_power_dips();
+    return d->to_200ms + d->to_400ms + d->to_2s;
+}
+
+static bool usb_met_no_computer(void)
+{
+    return usb_plug.met == USB_MET_ADAPTER || usb_plug.met == USB_MET_NEITHER;
+}
+
+/* sooner, a computer may not have asked yet */
+#define ALONE_AFTER (5*HZ)
+
+static bool usb_plug_is_alone(void)
+{
+    return usb_met_no_computer() && usb_plug.ticks >= ALONE_AFTER;
+}
+
+/* its time and dips up to now */
+static void usb_note_time(void)
+{
+    usb_plug.ticks = current_tick - usb_plug_tick;
+    usb_plug.dips = usb_dips_all() - usb_plug_dips;
+}
+
+/* A plug, before it's looked at. One without a computer goes on after a dip;
+   what it was till then is kept, as this may be a computer's. */
+static void usb_note_plug(void)
+{
+    usb_plug_before = usb_plug;
+    usb_plug_losses = power.losses;
+    if(usb_plug_is_alone())
+        usb_plug_alone = usb_plug;
+    if(usb_met_no_computer() && power.gone < DIP_ENDS)
+        return;
+    usb_plug_dips = usb_dips_all();
+    usb_plug_tick = current_tick;
+}
+
+/* its end; no plug if the power never held in it, as when the contacts of the
+   classic's bounce for longer than its PMU hides */
+static void usb_note_unplug(void)
+{
+    if(usb_plug_losses == power.losses)
+        usb_plug = usb_plug_before;
+    else
+        usb_note_time();
+}
+
+/* as told by the last look, a computer by its asking since */
+static void usb_note_met(enum usb_met met)
+{
+    usb_plug.met = met;
+    usb_plug.lines = *usb_last_lines();
+}
+
+void usb_last_plugs(struct usb_plug *last, struct usb_plug *alone)
+{
+    if(usb_inserted())
+        usb_note_time();
+    *last = usb_plug;
+    *alone = usb_plug_is_alone() ? usb_plug : usb_plug_alone;
+}
+#else
+#define usb_note_plug()   ((void)0)
+#define usb_note_unplug() ((void)0)
+#define usb_note_met(met) ((void)0)
+#endif
+
 static void usb_set_host_present(bool present)
 {
     if(usb_host_present == present)
         return;
 
     usb_host_present = present;
+    if(present)
+        usb_note_met(USB_MET_COMPUTER);
 
     if(!usb_host_present)
     {
@@ -516,19 +675,26 @@ bool usb_adapter_there(void)
 static void usb_adapter_set(bool there)
 {
     usb_adapter = there;
+    if(there)
+        usb_note_met(USB_MET_ADAPTER);
     usb_charging_maxcurrent_change(usb_charging_maxcurrent());
 }
 
 static void usb_start(void)
 {
+    usb_note_plug();
     if(usb_sees_adapter())
         usb_adapter_set(true);
     else
+    {
+        usb_note_met(USB_MET_NEITHER);
         usb_stack_enable(true);
+    }
 }
 
 static void usb_stop(void)
 {
+    usb_note_unplug();
     if(usb_adapter)
         usb_adapter_set(false);
     else
@@ -541,6 +707,7 @@ static void usb_adapter_look(void)
     if(!usb_adapter || usb_sees_adapter() || usb_detect() == USB_EXTRACTED)
         return;
     usb_adapter_set(false);
+    usb_note_met(USB_MET_NEITHER);
     usb_stack_enable(true);
 }
 #else
