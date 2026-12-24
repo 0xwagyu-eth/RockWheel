@@ -455,15 +455,17 @@ enum table {
 static const struct id3_to_search_mapping {
     char   *string;
     size_t id3_offset;
+    int    tag;
 } id3_to_search_mapping[] = {
-    { "",  0 },              /* offset n/a */
-    { "#directory#",  0 },   /* offset n/a */
-    { "#title#",  offsetof(struct mp3entry, title) },
-    { "#artist#", offsetof(struct mp3entry, artist) },
-    { "#album#",  offsetof(struct mp3entry, album) },
-    { "#genre#",  offsetof(struct mp3entry, genre_string) },
-    { "#composer#",  offsetof(struct mp3entry, composer) },
-    { "#albumartist#",   offsetof(struct mp3entry, albumartist) },
+    { "",  0, -1 },              /* offset n/a */
+    { "#directory#",  0, -1 },   /* offset n/a */
+    { "#title#",  offsetof(struct mp3entry, title), tag_title },
+    { "#artist#", offsetof(struct mp3entry, artist), tag_artist },
+    { "#album#",  offsetof(struct mp3entry, album), tag_album },
+    { "#genre#",  offsetof(struct mp3entry, genre_string), tag_genre },
+    { "#composer#",  offsetof(struct mp3entry, composer), tag_composer },
+    { "#albumartist#",   offsetof(struct mp3entry, albumartist),
+      tag_albumartist },
 };
 enum variables {
     var_sorttype = 100,
@@ -1366,6 +1368,15 @@ static bool read_clause(struct tagcache_search_clause *clause)
     {
         clause->numeric = true;
         clause->numeric_data = atoi(clause->str);
+        /* a merged compilation is 2 (tag_virt_compilation), 1 in a file as
+           any other */
+        if (clause->tag == tag_virt_compilation && clause->numeric_data == 1)
+        {
+            if (clause->type == clause_is)
+                clause->type = clause_gteq;
+            else if (clause->type == clause_is_not)
+                clause->type = clause_lt;
+        }
     }
     else
         clause->numeric = false;
@@ -6703,7 +6714,12 @@ int tagtree_enter(struct tree_context* c, bool is_visible)
                             int k = source-source_runtime;
                             int offset = id3_to_search_mapping[k].id3_offset;
                             char **src = (char**)((char*)id3 + offset);
-                            if (*src)
+                            /* the entry's, which the search looks for and the
+                               file's can differ from */
+                            if (!tagcache_get_string(id3->tagcache_idx - 1,
+                                                     id3_to_search_mapping[k].tag,
+                                                     searchstring, SEARCHSTR_SIZE)
+                                && *src)
                             {
                                 strmemccpy(searchstring, *src, SEARCHSTR_SIZE);
                             }

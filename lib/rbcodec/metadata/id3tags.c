@@ -1243,9 +1243,13 @@ retry_with_limit:
         lseek(fd, initial_pos, SEEK_SET);
         memset(buffer, 0, buffersize);
         *tdat = NULL;
-        /* the values joined so far are gone with the buffer */
-        if (entry->read_all_genres)
-            entry->genre_string = NULL;
+        /* the texts are read again, to other places in the buffer */
+        for (i = 0; i < TAGLIST_SIZE; i++)
+        {
+            if (taglist[i].offset)
+                *(char **)((char *)entry + taglist[i].offset) = NULL;
+        }
+        global_ff_found = false;
         chapters = 0;
         entry->embedded_chapters.source = CHAPTERS_NONE;
         entry->synced_lyrics.size = 0;
@@ -1496,7 +1500,15 @@ retry_with_limit:
 
             if( !memcmp( header, tr->tag, tr->tag_length ) ) {
 
-                if (bufferpos >= buffersize - 1)
+                /* Out of room, or a text would be cut that is whole with each
+                   item limited: the tag is read again so. Not for a Sort field
+                   or the copyright, which playback passes over: it and the
+                   database read the rest alike */
+                const bool cut = !limit_tag_size && !tr->binary
+                    && framelen < totframelen
+                    && totframelen <= ID3V2_MAX_ITEM_SIZE
+                    && tr->offset < offsetof(struct mp3entry, read_sort_fields);
+                if (cut || bufferpos >= buffersize - 1)
                 {
                     if (limit_tag_size)
                         return;

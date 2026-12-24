@@ -2879,13 +2879,28 @@ static char* get_track_filename(const int track_index)
 
 
 
+/* the slide of the album of this name and artist, any compilations' slide of
+   the name for no artist; -1 for none */
+static int slide_named(const char *album, const char *artist)
+{
+    for (int i = 0; i < pf_idx.album_ct; i++)
+    {
+        if (!rb->strcmp(get_album_name(i), album)
+            && (artist ? !rb->strcasecmp(pf_idx.artist_names
+                                         + pf_idx.album_index[i].artist_idx,
+                                         artist)
+                       : slide_compilation(i) >= 0))
+            return i;
+    }
+    return -1;
+}
+
 static int id3_get_index(struct mp3entry *id3)
 {
-    char* current_artist = UNTAGGED;
-    char* current_album  = UNTAGGED;
-
     if(id3)
     {
+        const char *current_artist = UNTAGGED;
+        const char *current_album  = UNTAGGED;
         /* we could be looking for the artist in either field */
         if(id3->albumartist && id3->albumartist[0])
             current_artist = id3->albumartist;
@@ -2895,32 +2910,29 @@ static int id3_get_index(struct mp3entry *id3)
         if (id3->album && rb->strlen(id3->album) > 0)
             current_album = id3->album;
 
-        //rb->splashf(1000, "%s, %s", current_album, current_artist);
+        int i = slide_named(current_album, current_artist);
+        if (i >= 0)
+            return i;
 
-        int i;
-        int album_idx, artist_idx;
-
-        for (i = 0; i < pf_idx.album_ct; i++ )
-        {
-            album_idx = pf_idx.album_index[i].name_idx;
-            artist_idx = pf_idx.album_index[i].artist_idx;
-
-            if(!rb->strcmp(pf_idx.album_names + album_idx, current_album) &&
-                !rb->strcasecmp(pf_idx.artist_names + artist_idx, current_artist))
-                return i;
-        }
-        /* a merged compilation's song: its compilations' slide, by its entry
-           or, for tags filled without one (retrieve_id3()), by its file */
+        /* Its entry's, by its file for tags filled without one
+           (retrieve_id3()): a merged compilation's song by its album, or by
+           the names the entry has, which its file's can differ from */
         const long idx_id = id3->tagcache_idx > 0 ? id3->tagcache_idx - 1
                             : rb->tagcache_find_entry(id3->path);
-        if (idx_id >= 0 && rb->tagcache_track_merged(idx_id))
+        static char album[TAGCACHE_BUFSZ], artist[TAGCACHE_BUFSZ];
+        if (idx_id >= 0 && rb->tagcache_search(&tcs, tag_album))
         {
-            for (i = 0; i < pf_idx.album_ct; i++)
-            {
-                if (!rb->strcmp(get_album_name(i), current_album)
-                    && slide_compilation(i) >= 0)
-                    return i;
-            }
+            const bool named =
+                rb->tagcache_retrieve(&tcs, idx_id, tag_album, album,
+                                      sizeof(album))
+                && rb->tagcache_retrieve(&tcs, idx_id, tag_albumartist, artist,
+                                         sizeof(artist));
+            rb->tagcache_search_finish(&tcs);
+            i = !named ? -1
+                : slide_named(album, rb->tagcache_track_merged(idx_id) ? NULL
+                                                                       : artist);
+            if (i >= 0)
+                return i;
         }
     }
     rb->splash(HZ/2, "Album Not Found!");

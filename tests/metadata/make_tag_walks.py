@@ -17,14 +17,15 @@
 # KIND, either express or implied.
 
 """The files test_tag_walks reads: the codecs' MP4 and MP3 fixtures, tagged
-and with chapters; MP4 atoms nested as deep as the reader goes and one more,
-and 200,000 deep; for each other reader whose walk a chunk's size
-could take back, a file that does it, and its twin that doesn't; and
-Wave64 chunks of sizes that don't step on, and a RealMedia stream header
-the walk steps over from its start; and for the readers that keep their
-strings in id3v2buf, strings as long as it: an NSFE author longer than
-what is left of it, an NESM header whose text fields have no nil, and AY
-files short and long, the long one's comment running past what is read.
+and with chapters; ID3 tags longer than the buffer for them; MP4 atoms
+nested as deep as the reader goes and one more, and 200,000 deep; for each
+other reader whose walk a chunk's size could take back, a file that does
+it, and its twin that doesn't; and Wave64 chunks of sizes that don't step
+on, and a RealMedia stream header the walk steps over from its start; and
+for the readers that keep their strings in id3v2buf, strings as long as
+it: an NSFE author longer than what is left of it, an NESM header whose
+text fields have no nil, and AY files short and long, the long one's
+comment running past what is read.
 
     make_tag_walks.py <codecs' fixtures> <out dir>
 
@@ -165,6 +166,34 @@ def id3_skipped(audio, size):
               M.id3v23_frame('TPE1', b'\x00Artist')]
     body = b''.join(frames)
     return (b'ID3\x03\x00\x00' + M.syncsafe(len(body)) + body
+            + M.mpeg_audio(audio))
+
+
+# ID3v2.3: a comment of n bytes, then the album artist, then after; the tag is
+# read again with each item limited once the tags' buffer is full, which moves
+# the album artist in it
+
+def id3_comment(audio, n, after=()):
+    frames = [M.id3v23_frame('TIT2', b'\x00Song'),
+              M.id3v23_frame('TPE1', b'\x00Artist'),
+              M.id3v23_frame('COMM', b'\x03eng\x00' + b'c' * n),
+              M.id3v23_frame('TPE2', b'\x00Various Artists'), *after]
+    body = b''.join(frames)
+    return (b'ID3\x03\x00\x00' + M.syncsafe(len(body)) + body
+            + M.mpeg_audio(audio))
+
+
+# ID3v2.2, unsynchronised: the same second reading, starting after a byte of
+# 0xff, the composer's last, with a frame whose first byte is nil
+
+def id3v22_unsynched(audio):
+    frames = [('TT2', b'\0Song'), ('TP1', b'\0Artist'),
+              ('COM', b'\0eng\0' + b'c' * 1900), ('TCM', b'\0w\xff'),
+              ('TP2', b'\x01\xff\xfe' + ('Various' * 28).encode('utf-16-le'))]
+    body = b''.join(fid.encode() + len(data).to_bytes(3, 'big') + data
+                    for fid, data in frames)
+    body = body.replace(b'\xff\xfe', b'\xff\0\xfe')
+    return (b'ID3\x02\x00\x80' + M.syncsafe(len(body)) + body
             + M.mpeg_audio(audio))
 
 
@@ -372,6 +401,13 @@ def make(fixtures, out):
     case('id3-skipped.mp3', id3_skipped(mp3, 6), 'mp3', 'reads')
     case('id3-skipped-back.mp3', id3_skipped(mp3, 0xfffffff6), 'mp3',
          'reads')
+
+    # the buffer full after the album artist, and before it
+    case('id3-comment.mp3', id3_comment(mp3, 1200, [
+        M.id3v23_frame('TCOM', b'\x00' + b'w' * 3000),
+        M.id3v23_frame('TRCK', b'\x007')]), 'mp3', 'reads')
+    case('id3-comment-full.mp3', id3_comment(mp3, 3000), 'mp3', 'reads')
+    case('id3-comment-unsync.mp3', id3v22_unsynched(mp3), 'mp3', 'reads')
 
     case('plain.aiff', aiff(), 'aiff', 'reads')
     case('back.aiff', aiff(b'junk' + struct.pack('>I', 0xfffffff8)), 'aiff',

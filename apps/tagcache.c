@@ -229,6 +229,11 @@
 /* and for the album artist given of those marked part of a compilation
    (albumartists.due) */
 #define TAGCACHE_FILE_ALBUMARTISTS "database_albumartists.tcd"
+/* and for all their tags of MP3s a long comment had read wrong
+   (long_comments_due). A scan that read them again makes the .new one, which
+   its commit puts in place and which goes with the scan's other files. */
+#define TAGCACHE_FILE_LONG_COMMENTS "database_longcomments.tcd"
+#define TAGCACHE_FILE_LONG_COMMENTS_NEW "database_longcomments.new"
 
 /* Only the firmware keeps the Sort fields and the order mark. The commit
    plugin and the PC database tool sort by the names alone and leave the
@@ -321,7 +326,7 @@ static int32_t initials_commit = -1;
    only where they don't. Songs outside Finder's folder only (Finder's have
    ITUNESDB_ALBUMARTIST); kept as FLAG_COMPILATION is. In a database made
    before the flag, its read (albumartists) sets it only on FLAG_COMPILATION
-   songs, so on other songs it says nothing. */
+   songs that have that album artist, so on other songs it says nothing. */
 #define FLAG_ALBUMARTIST 0x0100
 
 /* A TAGCACHE_FILE_REPLACED record after its magic: an entry the scan added
@@ -707,6 +712,9 @@ static struct {
     bool lost;
     int found;
 } albumartists;
+/* The same for MP3s with a long comment (long_comment()), after which older
+   firmware could miss or cut what the tag has (TAGCACHE_FILE_LONG_COMMENTS) */
+static bool long_comments_due;
 static bool db_file_exists(const char* filename);
 #endif
 
@@ -1522,8 +1530,12 @@ static int NO_INLINE rename_db_file(const char *from, const char *to)
 static void remove_scan_files(void)
 {
     /* The list goes first: left alone, the next commit, a sort's, would take
-       it for its own (commit_replaced()). */
+       it for its own (commit_replaced()). So would it the mark of the songs
+       read again. */
     remove_db_file(TAGCACHE_FILE_REPLACED);
+#ifdef TAGCACHE_SORT_FIELDS
+    remove_db_file(TAGCACHE_FILE_LONG_COMMENTS_NEW);
+#endif
     remove_db_file(TAGCACHE_FILE_TEMP);
 #ifdef TAGCACHE_SORT_FIELDS
     remove_db_file(TAGCACHE_FILE_SORT_SCAN);
@@ -1692,6 +1704,10 @@ static void remove_files(void)
     }
     /* and the pass owed over its strings (TAGCACHE_FILE_SWEEP) */
     remove_db_file(TAGCACHE_FILE_SWEEP);
+#ifdef TAGCACHE_SORT_FIELDS
+    /* a database made anew has every Sort field from the songs' tags */
+    remove_db_file(TAGCACHE_FILE_SORT);
+#endif
 #ifdef TAGCACHE_COMPACT
     remove_db_file(TAGCACHE_FILE_DEAD);
     dead_entries = 0;
@@ -4544,13 +4560,19 @@ static void sort_scan_put(const void *data, size_t len)
     sort_scan_header.crc = crc_32(data, len, sort_scan_header.crc);
 }
 
-/* the Sort field of a song's name for a tag, kept if it sorts otherwise */
+/* whether a Sort field sorts its name as the name alone does */
+static bool sorts_as_name(const char *name, const char *value)
+{
+    const char *a = sortkey_start(name, true), *b = sortkey_start(value, false);
+    return sortkey_group(a) == sortkey_group(b) && !sortkey_compare_from(a, b);
+}
+
+/* the Sort field of a song's name for a tag, kept if it sorts otherwise, or
+   if the database may have one read wrong for the name (SORT_AS_NAME) */
 static void sort_scan_add(int tag, const char *name, const char *value)
 {
-    if (!name || !value || !*name || !*value)
-        return;
-    const char *a = sortkey_start(name, true), *b = sortkey_start(value, false);
-    if (sortkey_group(a) == sortkey_group(b) && !sortkey_compare_from(a, b))
+    if (!name || !value || !*name || !*value
+        || (!long_comments_due && sorts_as_name(name, value)))
         return;
     unsigned char head[TAGCACHE_SORT_PAIR_HEAD];
     const size_t name_size = strlen(name) + 1, value_size = strlen(value) + 1;
@@ -4689,7 +4711,9 @@ static bool replaced_note(int idx_id, const struct index_entry *idx)
 static bool open_scan_temp(void)
 {
 #ifdef TAGCACHE_SORT_FIELDS
-    remove_db_file(TAGCACHE_FILE_SORT_SCAN); /* left by a scan cut short */
+    /* left by a scan cut short, or by another firmware */
+    remove_db_file(TAGCACHE_FILE_SORT_SCAN);
+    remove_db_file(TAGCACHE_FILE_LONG_COMMENTS_NEW);
 #endif
     cachefd = open_db_fd(TAGCACHE_FILE_TEMP, O_RDWR | O_CREAT | O_TRUNC);
     if (cachefd < 0)
@@ -5816,6 +5840,10 @@ static bool entry_string(const struct index_entry *idx, int tag, char *buf,
         && read_tagfile_entry_and_tag(fd, &tfe, buf, size) <= e_SUCCESS_LEN_ZERO;
 }
 
+/* the scan's room for a string of an entry (entry_string()), as long as there
+   are, with its file's padding */
+static char entry_text[TAG_MAXLEN + TAGFILE_ENTRY_CHUNK_LENGTH + 1];
+
 /* Whether the tags iTunesDB has now for the Finder song at path, unchanged
    on the disk, differ from those its entry idx_id has: its record's
    (itunesdb_has_record()), as add_tagcache() would write them, against
@@ -5828,8 +5856,6 @@ enum { RETAG_SAME, RETAG_TAGS, RETAG_MARK };
 static int NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
                                    struct mp3entry *id3)
 {
-    /* a string as long as there are, with its file's padding */
-    static char buf[TAG_MAXLEN + TAGFILE_ENTRY_CHUNK_LENGTH + 1];
     struct index_entry idx;
     struct tagcache_runtime rt;
     long date, added;
@@ -5857,8 +5883,8 @@ static int NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
            (tempbuf_insert()) has the case of one of them, and a song of
            another is added again, once, to no change; but a name all its
            songs have in another case now is taken so. */
-        if (!entry_string(&idx, tags[k], buf, sizeof(buf))
-            || strlen(buf) != len || memcmp(buf, w, len))
+        if (!entry_string(&idx, tags[k], entry_text, sizeof(entry_text))
+            || strlen(entry_text) != len || memcmp(entry_text, w, len))
             return RETAG_TAGS;
     }
     if (idx.tag_seek[tag_tracknumber] != id3->tracknum
@@ -5866,6 +5892,28 @@ static int NO_INLINE retag_differs(int idx_id, int masterfd, uint64_t hash,
         return RETAG_TAGS;
     return ((idx.flag & FLAG_EXPLICIT) != 0)
            != (id3->advisory == ID3_ADVISORY_EXPLICIT) ? RETAG_MARK : RETAG_SAME;
+}
+
+/* Whether an entry's comment took over ID3V2_MAX_ITEM_SIZE bytes in its tag:
+   read with each text limited to that, it left 245 characters of UTF-16 or 495
+   bytes, less its description. */
+#define LONG_COMMENT 200
+static bool long_comment(const struct index_entry *idx)
+{
+    return entry_string(idx, tag_comment, entry_text, sizeof(entry_text))
+           && strlen(entry_text) >= LONG_COMMENT;
+}
+
+/* Whether long_comments_due has the song at path, outside Finder's folder, read
+   again: whatever its entry has, as its mark or a Sort field alone may be
+   wrong */
+static bool NO_INLINE long_comment_due(int idx_id, int masterfd,
+                                       const char *path, int afmt)
+{
+    struct index_entry idx;
+    return long_comments_due && afmt >= AFMT_MPA_L1 && afmt <= AFMT_MPA_L3
+           && !itunesdb_synced_path(path)
+           && get_index(masterfd, idx_id, &idx, true) && long_comment(&idx);
 }
 
 /* The statistics of a file's old entry, old, for the one the scan adds
@@ -6194,18 +6242,19 @@ static void check_bar_read(void)
    The passes count the database's entries; the walk counts the songs outside
    Finder's folder the fingerprint's walk met (fp_outside_songs()), else those
    the database has there; the reads count the songs the database lacks, or all
-   that compilations_due, advisories_due or albumartists.due asks for; Finder's
-   walk counts the database's songs there. Reads past the plan, as of songs
-   changed or moved, wait at the walk's end. */
+   that compilations_due, advisories_due, albumartists.due or long_comments_due
+   asks for; Finder's walk counts the database's songs there. Reads past the
+   plan, as of songs changed or moved, wait at the walk's end. */
 static void check_bar_plan(void)
 {
     const int entries = current_tcmh.tch.entry_count;
-    int known = -1, finder = 0, compilations = 0;
+    int known = -1, finder = 0, compilations = 0, long_comments = 0;
 #ifdef HAVE_TC_RAMCACHE
     if (tc_stat.ramcache && tcramcache.hdr && ram_kinds_count > 0)
     {
         const uint8_t *kinds = ram_kinds();
         const long n = MIN(current_tcmh.tch.entry_count, ram_kinds_count);
+        const bool again = !db_file_exists(TAGCACHE_FILE_LONG_COMMENTS);
         known = 0;
         for (long i = 0; i < n; i++)
         {
@@ -6215,6 +6264,8 @@ static void check_bar_plan(void)
             {
                 known++;
                 compilations += !!(kinds[i] & RAM_KIND_COMPILATION);
+                long_comments += again
+                                 && long_comment(&tcramcache.hdr->indices[i]);
             }
             else
                 finder++;
@@ -6235,7 +6286,7 @@ static void check_bar_plan(void)
                       || !db_file_exists(TAGCACHE_FILE_ADVISORIES) ? songs
                       : (counted && known >= 0 ? MAX(songs - known, 0) : 0)
                         + (!db_file_exists(TAGCACHE_FILE_ALBUMARTISTS)
-                           ? compilations : 0);
+                           ? compilations : 0) + long_comments;
     check_walk_at = entries;
     check_synced_at = entries + songs + reads * CHECK_READ_UNITS;
     check_pass_at = check_synced_at + finder;
@@ -6247,9 +6298,9 @@ static void check_bar_plan(void)
 /* Reads once from its tags the compilation mark, explicit mark and copyright
    of a song outside Finder's folder that the database had before they were
    read (compilations_due, advisories_due), or whether a compilation song gives
-   an album artist (albumartists.due). Sets the marks in its entry on the disk
-   and in memory and notes the copyright (album_copyright_scan_song()). id3 is
-   the scan's room for the tags. */
+   the album artist its entry has (albumartists.due). Sets the marks in its
+   entry on the disk and in memory and notes the copyright
+   (album_copyright_scan_song()). id3 is the scan's room for the tags. */
 static void compilation_read(int idx_id, const char *path, int afmt,
                              struct mp3entry *id3, off_t size,
                              unsigned long mtime, int masterfd)
@@ -6309,8 +6360,14 @@ static void compilation_read(int idx_id, const char *path, int afmt,
         if (fd >= 0)
             close(fd);
     }
+    /* Not where the entry has another album artist, but for its case
+       (tempbuf_insert()), as of a file changed with its time kept: marked, the
+       songs are an album for each name their entries have. */
     if (!albumartists.due || !compilation || !id3->albumartist
-        || !id3->albumartist[0])
+        || !id3->albumartist[0]
+        || !get_index(masterfd, idx_id, &idx, true)
+        || !entry_string(&idx, tag_albumartist, entry_text, sizeof(entry_text))
+        || strncasecmp(entry_text, id3->albumartist, TAG_MAXLEN))
         return;
     if (!index_flag_set(idx_id, FLAG_ALBUMARTIST, true))
     {
@@ -6429,9 +6486,12 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
 #ifndef __PCTOOL__
             /* but to its tags in iTunesDB too, which programs other than
                Finder change and a stock iPod shows: added again with them if
-               the database's differ */
+               the database's differ. And to one older firmware may have read
+               wrong (long_comments_due). */
             const int retag = itunesdb_has_record(hash) ?
-                retag_differs(idx_id, masterfd, hash, &id3) : RETAG_SAME;
+                retag_differs(idx_id, masterfd, hash, &id3)
+                : long_comment_due(idx_id, masterfd, path, afmt) ? RETAG_TAGS
+                                                                 : RETAG_SAME;
             if (retag != RETAG_TAGS)
 #endif
             {
@@ -6600,14 +6660,15 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
     restore_apply(hash, &entry);
     /* The database's own counts stay, with plays and ratings not yet sent, for
        the same song: by dbid for a Finder song the last sync had, else by
-       length. */
+       length; and for a file outside Finder's folder that didn't change. */
     if (idx_id >= 0)
     {
         const int same = itunesdb_synced_path(path) ? itunesdb_same_song(hash)
                                                     : -1;
         if (same > 0
             || (same < 0 && known_numbers.tag_seek[tag_length]
-                            == entry.tag_offset[tag_length]))
+                            == entry.tag_offset[tag_length])
+            || (outside && (unsigned long)known_mtime == mtime))
             carry_numbers(&entry, &known_numbers);
     }
 #endif
@@ -6702,8 +6763,9 @@ static unsigned name_crc(const char *str)
 #ifdef TAGCACHE_SORT_FIELDS
 /* The Sort fields while a commit loads them, from Finder's file, the files'
    tags kept and the scan's new ones, in this order of precedence. At the end
-   of the commit's buffer below the master file, sorted by tag and crc. */
-enum { SORT_FROM_FINDER, SORT_FROM_SCAN, SORT_FROM_FILES };
+   of the commit's buffer below the master file, sorted by tag and crc. One of
+   the scan's that sorts as its name does only drops the one kept. */
+enum { SORT_FROM_FINDER, SORT_FROM_SCAN, SORT_AS_NAME, SORT_FROM_FILES };
 struct sort_pair {
     uint32_t crc;       /* of the name, name_crc()'s */
     const char *name;
@@ -8424,9 +8486,11 @@ static bool load_sort_pairs(void)
                     break;
                 if (tag < TAG_COUNT && TAGCACHE_IS_SORTED(tag))
                 {
+                    const bool same = sort_files[k].from == SORT_FROM_SCAN
+                                      && sorts_as_name(name, value);
                     sort_pairs[sort_pair_count++] = (struct sort_pair){
-                        name_crc(name), name, value, tag, sort_files[k].from,
-                        false
+                        name_crc(name), name, value, tag,
+                        same ? SORT_AS_NAME : sort_files[k].from, false
                     };
                     sort_values_size += value_size;
                 }
@@ -8463,7 +8527,7 @@ static bool write_sort_files(void)
     for (long i = 0; ok && i < sort_pair_count; i++)
     {
         const struct sort_pair *p = &sort_pairs[i];
-        if (p->from == SORT_FROM_FINDER || !p->used)
+        if (p->from == SORT_FROM_FINDER || p->from == SORT_AS_NAME || !p->used)
             continue;
         /* the first of a name, the scan's if it has one */
         bool first = true;
@@ -8696,6 +8760,8 @@ static bool commit_swap(bool *moved)
     if (rename_db_file(TAGCACHE_FILE_ORDER_NEW, TAGCACHE_FILE_ORDER) < 0
         && errno != ENOENT)
         return false;
+    rename_db_file(TAGCACHE_FILE_LONG_COMMENTS_NEW,
+                   TAGCACHE_FILE_LONG_COMMENTS);
 #endif
     remove_scan_files();
     remove_db_file(TAGCACHE_FILE_JOURNAL);
@@ -14259,6 +14325,8 @@ void do_tagcache_build(const char *path[])
         .due = filenametag_fd >= 0
                && !db_file_exists(TAGCACHE_FILE_ALBUMARTISTS),
     };
+    long_comments_due = filenametag_fd >= 0
+                        && !db_file_exists(TAGCACHE_FILE_LONG_COMMENTS);
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
     /* as after a sync over USB: a table of the filename file costs a second
        for 6800 songs, for nothing */
@@ -14440,6 +14508,17 @@ void do_tagcache_build(const char *path[])
             close(fd);
     }
     albumartists.due = false;
+    /* This one with the commit, as the songs read again are in its file */
+    if (ret && !db_file_exists(TAGCACHE_FILE_LONG_COMMENTS))
+    {
+        const int fd = open_db_fd(total_entry_count > 0
+                                  ? TAGCACHE_FILE_LONG_COMMENTS_NEW
+                                  : TAGCACHE_FILE_LONG_COMMENTS,
+                                  O_WRONLY | O_CREAT | O_TRUNC);
+        if (fd >= 0)
+            close(fd);
+    }
+    long_comments_due = false;
 #ifdef HAVE_TC_RAMCACHE
     if (compilations_found > 0 || albumartists.found > 0)
     {
@@ -16027,7 +16106,8 @@ static bool import_unchanged(void)
     if (!why && db_file_exists(names)
         && (!db_file_exists(TAGCACHE_FILE_COMPILATIONS)
             || !db_file_exists(TAGCACHE_FILE_ADVISORIES)
-            || !db_file_exists(TAGCACHE_FILE_ALBUMARTISTS)))
+            || !db_file_exists(TAGCACHE_FILE_ALBUMARTISTS)
+            || !db_file_exists(TAGCACHE_FILE_LONG_COMMENTS)))
         why = "songs to read once for their marks";
     if (why)
     {
