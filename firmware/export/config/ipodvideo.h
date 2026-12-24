@@ -274,10 +274,12 @@
 /* without a description, hand a computer over to Apple's disk mode instead */
 #define USB_APPLE_DISK_MODE
 
-/* the part of a USB write taken at a time, instead of the 24 KB ATA targets
-   get by default: of 16, 32 and 64 KB, the fastest copy onto the iPod */
+/* without USB_WRITE_IN_IRAM, the part of a USB write taken at a time instead
+   of the 24 KB ATA targets get by default: of 16, 32 and 64 KB, the fastest
+   copy onto the iPod */
 #define USB_WRITE_BUFFER_SIZE (1024*32)
-/* write the blocks of one command while the next comes in */
+/* the disk written from a thread of its own; without USB_WRITE_IN_IRAM, the
+   blocks of one command while the next comes in */
 #define USB_WRITE_BEHIND
 
 #if !defined(SIMULATOR) && !defined(BOOTLOADER)
@@ -290,9 +292,17 @@
 #define USB_KEEP_XMB_RAM_CFG
 
 /* one dTD of a bulk transfer primed at a time, the next once it is done
-   (usb-drv-arc.c), and the disk read for a computer in parts of 12 KB */
+   (usb-drv-arc.c) */
 #define USB_ONE_TD_PER_PRIME
-#define USB_READ_BUFFER_SIZE (1024*12)
+
+/* the disk read for a computer into internal RAM and sent from there, two
+   halves of 32 KB by turns (usb_storage.c) */
+#define USB_READ_IN_IRAM
+#define USB_READ_BUFFER_SIZE (1024*32)
+
+/* what a computer writes received into the same halves and written to the
+   disk from there (usb_storage.c) */
+#define USB_WRITE_IN_IRAM
 
 /* the register at 0x7000002C as the boot left it (usb-fw-pp502x.c) */
 #define USB_KEEP_7000002C

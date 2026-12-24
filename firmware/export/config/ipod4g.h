@@ -220,6 +220,15 @@
 #define HAVE_USB_HID_MOUSE
 
 #if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* the disk read for a computer into internal RAM and sent from there, two
+   halves of 24 KB by turns: all of it above the core's (usb_storage.c) */
+#define USB_READ_IN_IRAM
+#define USB_READ_BUFFER_SIZE (1024*24)
+
+/* what a computer writes received into the same halves and written to the
+   disk from there (usb_storage.c) */
+#define USB_WRITE_IN_IRAM
+
 /* a bus gone silent amid a command of the disk's, its port shut by the
    computer: the iPod leaves the bus and comes back, the disk staying the
    computer's (usb.c) */

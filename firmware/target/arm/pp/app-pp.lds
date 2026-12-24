@@ -14,8 +14,13 @@ STARTUP(target/arm/pp/crt0-pp.o)
 #define DRAMSIZE (MEMORYSIZE * 0x100000) - PLUGINSIZE - CODECSIZE
 
 #define DRAMORIG 0x00000000
+#ifdef CPU_PP502x
+#define IRAMORIG CORE_IRAM_START
+#define IRAMSIZE CORE_IRAM_SIZE
+#else
 #define IRAMORIG 0x40000000
 #define IRAMSIZE 0xc000
+#endif
 
 /* End of the audio buffer, where the codec buffer starts */
 #define ENDAUDIOADDR  (DRAMORIG + DRAMSIZE)

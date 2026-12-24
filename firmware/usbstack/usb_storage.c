@@ -77,7 +77,9 @@
 /* We don't use sizeof() here, because we *need* a multiple of 32 */
 #define MAX_CBW_SIZE 512
 
-#ifdef USB_WRITE_BUFFER_SIZE
+#ifdef USB_WRITE_IN_IRAM
+#define WRITE_BUFFER_SIZE READ_BUFFER_SIZE /* the reads' halves */
+#elif defined(USB_WRITE_BUFFER_SIZE)
 #define WRITE_BUFFER_SIZE USB_WRITE_BUFFER_SIZE
 #else
 #if (CONFIG_STORAGE & STORAGE_SD)
@@ -104,14 +106,52 @@
  * Any other command, and the end of the connection, waits for the writes; a
  * write that failed fails the next command. */
 #define WRITE_BEHIND
+#ifdef USB_WRITE_IN_IRAM
+/* Apple's two halves by turns, each a write of its own to the disk while the
+ * other is received, and the command answered once all are on the disk */
+#define WRITE_SLOTS 2
+#define WRITE_MERGE_MAX 0
+#define WRITE_ANSWERED_ON_DISK true
+#else
 #define WRITE_SLOTS 16
 /* sectors of one merged write: what an ATA command takes on a disk under
    128 GiB (LBA28), whose driver doesn't split a longer one */
 #define WRITE_MERGE_MAX 256
+#define WRITE_ANSWERED_ON_DISK false
+#endif
 #define ALLOCATE_BUFFER_SIZE MAX(2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE), \
                                  WRITE_SLOTS*WRITE_BUFFER_SIZE)
 #else
 #define ALLOCATE_BUFFER_SIZE (2*MAX(READ_BUFFER_SIZE,WRITE_BUFFER_SIZE))
+#endif
+
+#ifdef USB_READ_IN_IRAM
+/* The iPod Video's controller (PP5022), sending from SDRAM while the disk's
+ * DMA fills SDRAM, can stop amid a transfer and report no error. The PP5020
+ * isn't known to. Apple's firmware sends from internal RAM on both, and so
+ * does this: a READ's data comes there. That RAM is the codecs' and plugins':
+ * a plugin whose menu the session began in goes on after it, so its contents
+ * are kept in the session's buffer meanwhile. No interrupt of a plugin's may
+ * use it while the USB screen is up. */
+#define READ_BUFFERS ((unsigned char *)PLUGIN_IRAM_START)
+#define IRAM_KEPT_SIZE (2*READ_BUFFER_SIZE)
+_Static_assert(IRAM_KEPT_SIZE <= PLUGIN_IRAM_SIZE,
+               "the reads' halves don't fit the internal RAM above the core's");
+#else
+#define READ_BUFFERS tb.transfer_buffer
+#define IRAM_KEPT_SIZE 0
+#endif
+
+#ifdef USB_WRITE_IN_IRAM
+/* A WRITE's blocks come into the reads' halves and go to the disk from
+ * there, as Apple's firmware has it: the controller's DMA and the disk's
+ * don't meet in SDRAM. No read uses them meanwhile: any other command waits
+ * for the writes. */
+#define WRITE_BUFFERS READ_BUFFERS
+_Static_assert(2*WRITE_BUFFER_SIZE <= IRAM_KEPT_SIZE,
+               "the writes' halves aren't within what is kept");
+#else
+#define WRITE_BUFFERS tb.transfer_buffer
 #endif
 
 /* bulk-only class specific requests */
@@ -567,20 +607,23 @@ static void writer_thread(void)
     }
 }
 
+static unsigned char *next_slot(void)
+{
+    return WRITE_BUFFERS + (jobs_queued % WRITE_SLOTS) * WRITE_BUFFER_SIZE;
+}
+
 /* the buffer the next blocks come into, once the writer has one free */
 static unsigned char *write_slot(void)
 {
     semaphore_wait(&slots_free, TIMEOUT_BLOCK);
-    return tb.transfer_buffer
-           + (jobs_queued % WRITE_SLOTS) * WRITE_BUFFER_SIZE;
+    return next_slot();
 }
 
 /* the blocks that came into write_slot() to the writer */
 static void queue_write(int lun, sector_t sector, unsigned int count)
 {
     struct write_job *j = &write_jobs[jobs_queued % WRITE_SLOTS];
-    j->data = tb.transfer_buffer
-              + (jobs_queued % WRITE_SLOTS) * WRITE_BUFFER_SIZE;
+    j->data = next_slot();
     j->sector = sector;
     j->count = count;
     j->bytes = count * cur_cmd.block_size;
@@ -676,6 +719,13 @@ static int usb_storage_get_config_descriptor(unsigned char *dest,int max_packet_
 static int usb_handle = 0;
 #endif
 
+#ifdef USB_READ_IN_IRAM
+static unsigned char *iram_kept(void)
+{
+    return tb.transfer_buffer + ALLOCATE_BUFFER_SIZE;
+}
+#endif
+
 /* Sets up the buffers and primes the rx endpoint for the first command.
  * The buffers are allocated only once Rockbox has handed the storage over:
  * the host configures the device before every thread has acknowledged the
@@ -708,8 +758,9 @@ static void start_receiving_commands(void)
         return; /* already receiving */
 
     // Add 31 to handle worst-case misalignment
-    usb_handle = core_alloc_ex(ALLOCATE_BUFFER_SIZE + MAX_CBW_SIZE
-                               + CSW_BUFFER_SIZE + 31, &buflib_ops_locked);
+    usb_handle = core_alloc_ex(ALLOCATE_BUFFER_SIZE + IRAM_KEPT_SIZE
+                               + MAX_CBW_SIZE + CSW_BUFFER_SIZE + 31,
+                               &buflib_ops_locked);
     if (usb_handle < 0)
         panicf("%s(): OOM", __func__);
 
@@ -722,6 +773,14 @@ static void start_receiving_commands(void)
     csw_buffer = (void *)(cbw_buffer + MAX_CBW_SIZE);
     tb.transfer_buffer = cbw_buffer + MAX_CBW_SIZE + CSW_BUFFER_SIZE;
     commit_discard_dcache();
+#ifdef USB_READ_IN_IRAM
+    /* a write's answer goes out while the disk's DMA may be taking earlier
+       blocks from SDRAM (writer_thread()) */
+    static unsigned char iram_csw_buffer[CSW_BUFFER_SIZE]
+        USB_DEVBSS_ATTR __attribute__((aligned(32)));
+    csw_buffer = (void *)iram_csw_buffer;
+    memcpy(iram_kept(), READ_BUFFERS, IRAM_KEPT_SIZE);
+#endif
 #ifdef USB_USE_RAMDISK
     ramdisk_buffer = tb.transfer_buffer + ALLOCATE_BUFFER_SIZE;
 #endif
@@ -788,6 +847,20 @@ void usb_storage_disconnect(void)
     }
 #endif
 #ifndef USB_STATIC_ALLOC
+#ifdef USB_READ_IN_IRAM
+    /* The reads are this thread's own: none is under way. The RAM is the
+       session's only while the disk is: once that is given back with the
+       session still open, to a car (usb_core_do_set_config()), it is others'
+       again, and what was kept is out of date. */
+    if (usb_handle > 0 && usb_exclusive_storage()) {
+#ifdef USB_WRITE_IN_IRAM
+        /* a write's blocks still to come don't come over it */
+        if (state == RECEIVING_BLOCKS)
+            usb_drv_reset_endpoint(EP_OUT, false);
+#endif
+        memcpy(READ_BUFFERS, iram_kept(), IRAM_KEPT_SIZE);
+    }
+#endif
     usb_handle = core_free(usb_handle);
 #endif
 }
@@ -913,7 +986,7 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                 else {
                     /* answered with the blocks still on their way to the
                        disk, unless the host asked for them on it */
-                    if(cur_cmd.force_unit_access)
+                    if(cur_cmd.force_unit_access || WRITE_ANSWERED_ON_DISK)
                         wait_for_writes();
                     send_csw(write_failed() ? UMS_STATUS_FAIL
                                             : UMS_STATUS_GOOD);
@@ -1716,8 +1789,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.ascq=0;
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[READ_BUFFER_SIZE];
+            cur_cmd.data[0] = READ_BUFFERS;
+            cur_cmd.data[1] = &READ_BUFFERS[READ_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                 (cbw->command_block[2] << 24 |
@@ -1764,8 +1837,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.ascq=0;
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[READ_BUFFER_SIZE];
+            cur_cmd.data[0] = READ_BUFFERS;
+            cur_cmd.data[1] = &READ_BUFFERS[READ_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                  ((uint64_t)cbw->command_block[2] << 56 |
@@ -1825,8 +1898,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.ascq=0;
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[WRITE_BUFFER_SIZE];
+            cur_cmd.data[0] = WRITE_BUFFERS;
+            cur_cmd.data[1] = &WRITE_BUFFERS[WRITE_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                 (cbw->command_block[2] << 24 |
@@ -1877,8 +1950,8 @@ static void handle_scsi_ready(struct command_block_wrapper* cbw)
                 cur_sense_data.ascq=0;
                 break;
             }
-            cur_cmd.data[0] = tb.transfer_buffer;
-            cur_cmd.data[1] = &tb.transfer_buffer[WRITE_BUFFER_SIZE];
+            cur_cmd.data[0] = WRITE_BUFFERS;
+            cur_cmd.data[1] = &WRITE_BUFFERS[WRITE_BUFFER_SIZE];
             cur_cmd.data_select=0;
             cur_cmd.sector = block_size_mult *
                 ((uint64_t)cbw->command_block[2] << 56 |
