@@ -953,6 +953,11 @@ static void draw_progressbar(int step, int count, char *msg);
 static void draw_splashscreen(unsigned char * buf_tmp, size_t buf_tmp_size);
 #ifdef ITUNESDB_HAVE_ART
 static bool preparing; /* only the album list, on the boot screen */
+/* The list's own screen and bar as Cover Flow opens show once it has taken
+   LIST_SCREEN_DELAY; until then the screen it opens over stays. */
+#define LIST_SCREEN_DELAY (HZ / 10)
+static long list_screen_at;
+static bool list_screen_shown;
 #endif
 static void free_all_slide_prio(int prio);
 
@@ -1099,6 +1104,10 @@ static void pf_sort(void *base, size_t count, size_t size,
    (tagcache_prepare_shutdown()) until the power is cut. */
 static bool pf_searching, quit_pending;
 
+/* USB, power-off or a reboot come as Cover Flow, opened, makes its list: it
+   stops, and plugin_start() answers the event with the searches closed. */
+static long held_event;
+
 static bool progress_cancel(int step, int count, char *msg)
 {
     pf_yield();
@@ -1106,18 +1115,26 @@ static bool progress_cancel(int step, int count, char *msg)
             (const char*[]) {"Quit?", "Progress will be lost"}, 2};
 
     int action = rb->get_action_busy(CONTEXT_STD,TIMEOUT_NOBLOCK);
+    /* Ask Every Time's question can lead to a whole USB session */
+    bool stops = action == SYS_USB_CONNECTED || action == SYS_POWEROFF
+                 || action == SYS_REBOOT || action == SYS_USB_CHARGE_HOST;
 #ifdef ITUNESDB_HAVE_ART
-    if (preparing && (action == SYS_USB_CONNECTED || action == SYS_POWEROFF
-                      || action == SYS_REBOOT))
+    if (preparing && action == SYS_USB_CHARGE_HOST)
+        stops = false; /* no screen of it during Updating Library */
+#endif
+    if (stops)
     {
-        /* library_update_hold() answers it once Updating Library is over;
-           dropped here, USB would wait for a reconnect. */
-        rb->library_update_hold(action);
+        /* Dropped here, USB would wait for a reconnect. */
+#ifdef ITUNESDB_HAVE_ART
+        if (preparing) /* answered once Updating Library is over */
+            rb->library_update_hold(action);
+        else
+#endif
+            held_event = action;
         return true;
     }
-    else if (preparing && IS_SYSEVENT(action))
+    if (IS_SYSEVENT(action))
         rb->default_event_handler(action);
-#endif
     bool ask = action == ACTION_STD_CANCEL || action == ACTION_STD_MENU;
 #ifdef ITUNESDB_HAVE_ART
     if (ask && preparing)
@@ -1145,6 +1162,8 @@ static bool progress_cancel(int step, int count, char *msg)
 #ifdef ITUNESDB_HAVE_ART
     else if (preparing)
         rb->library_update_progress(0, 0); /* to show that it still works */
+    else if (!list_screen_shown)
+        draw_splashscreen(NULL, 0);
 #endif
 
     return false;
@@ -2490,6 +2509,10 @@ static int make_album_index(void)
     bool music_alone = false;
 
     index_stamp(&made_stamp, false);
+#ifdef ITUNESDB_HAVE_ART
+    list_screen_at = *rb->current_tick + LIST_SCREEN_DELAY;
+    list_screen_shown = false;
+#endif
     draw_splashscreen(buf, buf_size);
     ALIGN_BUFFER(buf, buf_size, sizeof(long));
 
@@ -3395,11 +3418,12 @@ static bool get_albumart_for_index_from_db(const int slide_index, char *buf,
 static void draw_splashscreen(unsigned char * buf_tmp, size_t buf_tmp_size)
 {
 #ifdef ITUNESDB_HAVE_ART
-    if (preparing)
+    if (preparing || TIME_BEFORE(*rb->current_tick, list_screen_at))
         return;
     /* a plain screen, no logo */
     (void)buf_tmp;
     (void)buf_tmp_size;
+    list_screen_shown = true;
     rb->lcd_set_background(pf_light ? LCD_WHITE : LCD_BLACK);
     rb->lcd_clear_display();
     rb->lcd_update();
@@ -3458,12 +3482,17 @@ static void draw_progressbar(int step, int count, char *msg)
     }
     /* a thin bar like the boot screen's Updating Library, without words */
     (void)msg;
+    const bool first = !list_screen_shown;
+    if (first)
+        draw_splashscreen(NULL, 0);
+    if (!list_screen_shown)
+        return;
     const int bar_w = 140, bar_h = 6;
     const int bx = (LCD_WIDTH - bar_w) / 2, by = (LCD_HEIGHT - bar_h) / 2;
     /* drawn only when it grows: a full redraw per album is slow */
     static int shown_fill = -1;
     const int fill = count > 0 ? bar_w * MIN(step, count) / count : 0;
-    if (step > 0 && fill == shown_fill)
+    if (!first && step > 0 && fill == shown_fill)
         return;
     shown_fill = fill;
     rb->lcd_set_foreground(pf_light ? LCD_RGBPACK(210, 210, 210) : LCD_RGBPACK(70, 70, 70));
@@ -4965,17 +4994,23 @@ static void render_column(const struct slide_cols *s, PFreal xs, pix_t *col,
    stop: each pixel is the mean of the four picture pixels around where it
    falls, and the rows the edges cross blend by how much they cover. Moving
    covers, and the middle one at its own size, are drawn by render_column().
-   A smooth frame is given up between its strips as a key or a cover's step of
-   the wheel comes, unless it is the last one (leave_frame()), and is drawn
-   again once the covers rest. */
+   A smooth frame is cut between its strips as a key or a cover's step of the
+   wheel comes, unless it is the last one (leave_frame()), and is drawn again
+   once the covers rest. */
 static bool pf_smooth;
 static bool smooth_stoppable = true;
+enum smooth_cut
+{
+    SMOOTH_UNCUT,
+    SMOOTH_GIVEN_UP, /* part drawn, not shown: the key's own frame at once */
+    SMOOTH_PLAIN     /* the strips left drawn as moving covers' are, whole */
+};
 #ifdef PF_COP_FROM
-static volatile bool smooth_given_up SHAREDBSS_ATTR; /* the COP stops too */
+static volatile enum smooth_cut smooth_cut SHAREDBSS_ATTR; /* the COP's too */
 #else
-static bool smooth_given_up;
+static enum smooth_cut smooth_cut;
 #endif
-static bool smooth_interrupted(void);
+static void smooth_cut_by_key(void);
 
 /* An RGB565 pixel (as ITUNESDB_HAVE_ART has it) spread with room above each
    channel, and a blend from a towards b by f in 32nds, all channels at once.
@@ -5157,7 +5192,8 @@ static void render_slide_columns(const struct slide_cols *s, struct strip *st,
     }
 
 #ifdef PF_STOCK
-    const bool smooth = pf_smooth && s->posed && s->near_eye && !s->flat;
+    const bool smooth = pf_smooth && smooth_cut != SMOOTH_PLAIN
+                        && s->posed && s->near_eye && !s->flat;
 #endif
     for (; x < x1; x++) {
 #ifdef PF_STOCK
@@ -5781,9 +5817,9 @@ static void render_strips(struct strip *st, int from, int to)
 #ifdef PF_STOCK
         if (pf_smooth && smooth_stoppable)
         {
-            if (st == &strips[0] && !smooth_given_up && smooth_interrupted())
-                smooth_given_up = true;
-            if (smooth_given_up)
+            if (st == &strips[0])
+                smooth_cut_by_key();
+            if (smooth_cut == SMOOTH_GIVEN_UP)
                 break;
         }
 #endif
@@ -5891,7 +5927,7 @@ static void add_all_slides(void)
 #ifdef PF_STOCK
     /* smooth at rest, as the covers stop */
     pf_smooth = pf_state == pf_idle;
-    smooth_given_up = false;
+    smooth_cut = SMOOTH_UNCUT;
 #endif
 
     stock_add_covers();
@@ -5938,12 +5974,11 @@ static void render_slides_now(void)
                from too */
             for (volatile int i = 0; i < 16; i++);
 #ifdef PF_STOCK
-            /* a key that comes while the COP draws a smooth frame gives up its
+            /* a key that comes while the COP draws a smooth frame cuts its
                strips too; checked every 64 rounds, far more often than a
                strip */
-            if (pf_smooth && smooth_stoppable && !smooth_given_up
-                && !(++spins & 63) && smooth_interrupted())
-                smooth_given_up = true;
+            if (pf_smooth && smooth_stoppable && !(++spins & 63))
+                smooth_cut_by_key();
 #endif
             if (TIME_AFTER(*rb->current_tick, timeout)) {
                 /* Too late: the COP isn't used again but may finish, as it may
@@ -6014,7 +6049,7 @@ static void render_all_slides(void)
     render_slides_now();
 #ifdef PF_STOCK
     /* for the health log: what the frame at rest costs */
-    if (pf_smooth && smooth_given_up)
+    if (pf_smooth && smooth_cut != SMOOTH_UNCUT)
         cf_marks.smooth_given_up++;
     else if (pf_smooth)
     {
@@ -8440,7 +8475,7 @@ static inline bool wheel_touched(void) { return false; }
 
 #ifdef PF_STOCK
 /* a key, or the wheel turned a cover's clicks (watch_wheel()), since the
-   loop last looked: a smooth frame being drawn is given up for it */
+   loop last looked: a smooth frame being drawn is cut for it */
 static bool smooth_interrupted(void)
 {
     if (rb->button_queue_count() > 0)
@@ -8451,6 +8486,23 @@ static bool smooth_interrupted(void)
         return true;
 #endif
     return false;
+}
+
+/* Cuts the smooth frame being drawn, if it isn't yet and something came. With
+   Select or Menu down it is finished, plain: together they open the Control
+   Center, which takes the framebuffer for what is shown, and alone they act
+   only once let go or held. */
+static void smooth_cut_by_key(void)
+{
+    if (smooth_cut != SMOOTH_UNCUT || !smooth_interrupted())
+        return;
+    if (rb->button_status() & (BUTTON_SELECT | BUTTON_MENU))
+    {
+        pf_boost(true); /* at rest maybe not; the loop's next turn decides */
+        smooth_cut = SMOOTH_PLAIN;
+    }
+    else
+        smooth_cut = SMOOTH_GIVEN_UP;
 }
 #endif
 
@@ -8889,12 +8941,13 @@ static int pictureflow_main(void)
                 break;
         }
 #ifdef PF_STOCK
-        /* the smooth frame given up for a key or the wheel come meanwhile:
-           not shown, theirs at once, and drawn again once the covers rest */
-        if (drawn && smooth_given_up)
+        /* the smooth frame cut for a key or the wheel come meanwhile: given
+           up, it isn't shown, theirs at once; and drawn again once the covers
+           rest */
+        if (drawn && smooth_cut != SMOOTH_UNCUT)
         {
-            smooth_given_up = false;
-            drawn = false;
+            drawn = smooth_cut == SMOOTH_PLAIN;
+            smooth_cut = SMOOTH_UNCUT;
             idle_shown = false;
             instant_update = true;
         }
@@ -11595,5 +11648,7 @@ enum plugin_status plugin_start(const void *parameter)
             ret = PLUGIN_OK;
         }
     }
+    if (held_event)
+        exit_on_usb(held_event); /* cleanup() before its screen */
     return ret;
 }
