@@ -123,6 +123,14 @@ static struct
     int fast;
     unsigned long in_time, waited, longest_wait, untimed;
 } lcd_refresh;
+
+/* Interrupts off, or GPIO0's not enabled yet: one pending, which irq_handler()
+   serves no more, would come back for ever */
+static void lcd_refresh_int_off(void)
+{
+    GPIO_CLEAR_BITWISE(GPIOA_INT_EN, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+}
 #endif
 
 #if NUM_CORES > 1 && !defined(BOOTLOADER)
@@ -435,6 +443,11 @@ void lcd_init_device(void)
     mutex_init(&lcd_switch_mtx);
 #endif
 #if CONFIG_LCD == LCD_IPODCOLOR
+#ifdef HAVE_LCD_PANEL_INFO
+    /* left pending by a firmware that started this one by ROLO; usb_init()
+       enables GPIO0's before the light comes on */
+    lcd_refresh_int_off();
+#endif
     lcd_bus.timing = LCD2_TIMING;
     lcd_bus.config = LCD2_CONFIG;
     lcd_bus.clock = CLCD_CLOCK_SRC;
@@ -484,14 +497,6 @@ void lcd_get_panel_info(struct lcd_panel_info *info)
     info->longest_wait_us = lcd_refresh.longest_wait;
     info->untimed = lcd_refresh.untimed;
     lcd_unlock();
-}
-
-/* Interrupts off: one pending, which irq_handler() serves no more, would come
-   back for ever */
-static void lcd_refresh_int_off(void)
-{
-    GPIO_CLEAR_BITWISE(GPIOA_INT_EN, REFRESH_PIN);
-    GPIOA_INT_CLR = REFRESH_PIN;
 }
 
 /* A0's interrupt, level-triggered, at each of its edges */
@@ -1200,9 +1205,14 @@ void lcd_awake_crash(void)
 /* ROLO's (rolo.c), interrupts off, just before the jump: lcd_init_device()
    sends types 1 and 3 nothing, as the flash's loader sets them up, so the
    started firmware needs them on. Powered on as for the HANG screen, also
-   from a sequence stopped midway; no light, no picture */
+   from a sequence stopped midway; no light, no picture. A0's interrupt goes
+   off on every type: pending over the jump, it would hang a firmware that
+   doesn't know it */
 void lcd_awake_rolo(void)
 {
+#ifdef HAVE_LCD_PANEL_INFO
+    lcd_refresh_int_off();
+#endif
     if (!(lcd_type & 1) || !lcd_off)
         return;
     lcd_lock();
