@@ -169,6 +169,12 @@ struct frame_buffer_t {
     size_t    elems;
 };
 
+/* the screens' own */
+extern struct frame_buffer_t lcd_framebuffer_default;
+#ifdef HAVE_REMOTE_LCD
+extern struct frame_buffer_t lcd_remote_framebuffer_default;
+#endif
+
 #define VP_FLAG_ALIGN_RIGHT  0x01
 #define VP_FLAG_ALIGN_CENTER 0x02
 

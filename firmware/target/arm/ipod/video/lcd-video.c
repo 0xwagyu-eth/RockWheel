@@ -963,19 +963,18 @@ void lcd_awake(void)
 
             /* Wait for end of first LCD update, so LCD isn't white
                when the backlight turns on: BCM_WAKE_TIMEOUT at most, the
-               wake then let go of as the tick would, and its signal, if it
-               came just after, taken back for the next wake's wait.
+               wake then let go of as the tick would, and not at all for a
+               BCM given up in lcd_update(), before there was a wait to end.
+               First a signal left by an earlier wake, one given by both cores
+               at once or just after its wait, is taken back.
              */
+            semaphore_wait(&(lcd_state.initwakeup), TIMEOUT_NOBLOCK);
             lcd_state.waking = true;
             tick_add_task(&lcd_tick);
-            if (semaphore_wait(&(lcd_state.initwakeup), BCM_WAKE_TIMEOUT)
-                == OBJ_WAIT_TIMEDOUT)
-            {
-                const int oldlevel = disable_irq_save();
+            if (lcd_state.bcm_lost
+                || semaphore_wait(&(lcd_state.initwakeup), BCM_WAKE_TIMEOUT)
+                   == OBJ_WAIT_TIMEDOUT)
                 lcd_state.waking = false;
-                restore_irq(oldlevel);
-                semaphore_wait(&(lcd_state.initwakeup), TIMEOUT_NOBLOCK);
-            }
         }
         else
         {
@@ -986,6 +985,14 @@ void lcd_awake(void)
         }
 #ifdef HAVE_CPUFREQ_TURBO
         cpu_turbo_hold(TURBO_HOLD_BCM_INIT, false);
+#endif
+#ifdef HAVE_LCD_SLEEP_LOW_CLOCK
+        /* off still, and lcd_sleep() returns early for a BCM off */
+        if (!booted)
+        {
+            lcd_clock_low = true;
+            cpu_lcd_sleep_mode(true);
+        }
 #endif
         restart_mark_flag(RESTART_F_BCM_WAKE, false);
 
@@ -1006,12 +1013,12 @@ void lcd_awake_crash(void)
     if (lcd_state.display_on || flash_vmcs_length == 0)
         return;
 
+    lcd_state.waking = false; /* before a give-up, which would signal it */
     GPO32_VAL &= ~0x4000;
     udelay(50000);
     bcm_init(true); /* tried all the same */
 
     lcd_state.state = LCD_INITIAL;
-    lcd_state.waking = false;
     lcd_state.display_on = true;
     lcd_update();
 

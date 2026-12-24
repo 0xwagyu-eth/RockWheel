@@ -54,7 +54,8 @@ enum restart_ui
     RESTART_UI_SAVE,         /* the place and the idle writes before ROLO */
     RESTART_UI_WAKE,         /* the panel woken for the new firmware */
     RESTART_UI_ROLO_READ,    /* rolo_load(): the file read */
-    RESTART_UI_ROLO_COP,     /* the COP asked to stop, waited for */
+    RESTART_UI_ROLO_COP,     /* the COP asked to stop, waited for; if in vain,
+                                the disk's cache flushed */
     RESTART_UI_ROLO_FLUSH,   /* the drive's cache flushed */
     RESTART_UI_ROLO_JUMP,    /* interrupts off: the copy, the COP's second
                                 answer and the jump (struct restart_record's
@@ -65,8 +66,8 @@ enum restart_ui
     RESTART_UI_LCD,          /* ...past its panel's init (lcd_init())... */
     RESTART_UI_LOGO,         /* ...past its first frame, the boot logo */
     RESTART_UI_ROLO_COP_RESET, /* ROLO's COP not answering, or no thread for
-                                it: nothing copied, the disk's cache flushed,
-                                then a reset in place of the jump */
+                                it: nothing copied, the disk's cache flushed
+                                before this, a reset in place of the jump */
     RESTART_UI_STEPS
 };
 
