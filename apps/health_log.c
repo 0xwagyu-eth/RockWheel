@@ -362,6 +362,9 @@ static int usb_line(char *line, size_t size)
         waits_over += c->waits_over[i];
     usb_seen = c->resets + c->ahb_errors + c->timeouts + untold + bot_resets
                + with_request + waits_over + c->hw_refused;
+#ifdef USB_DW_SUSPEND
+    usb_seen += c->suspends;
+#endif
 #ifdef USB_DW_FIFOS_FROM_HW
     usb_seen += c->fifos[0] != 0; /* once: what the controller told */
 #endif
@@ -399,6 +402,11 @@ static int usb_line(char *line, size_t size)
     if (c->hw_refused && len < (int)size)
         len += snprintf(line + len, size - len, "; controller refused %u",
                         c->hw_refused);
+#ifdef USB_DW_SUSPEND
+    if (c->suspends && len < (int)size)
+        len += snprintf(line + len, size - len, "; computer asleep %u",
+                        c->suspends);
+#endif
 #ifdef USB_DW_FIFOS_FROM_HW
     for (int i = 0; i < USB_DW_FIFOS && c->fifos[i] && len < (int)size; i++)
         len += snprintf(line + len, size - len, i ? " %u" : "; FIFOs %u",

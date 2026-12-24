@@ -465,6 +465,7 @@ static void fill_inquiry(IF_MD_NONVOID(int lun));
 #if defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
 static int fill_ipod_vpd(int page);
 #endif
+static int flush_drive(void);
 static void send_and_read_next(void);
 #ifdef USB_READ_AHEAD_SIZE
 static void send_ahead(void);
@@ -1028,6 +1029,16 @@ void usb_storage_disconnect(void)
 #endif
 }
 
+#ifdef USB_DW_SUSPEND
+void usb_storage_flush(void)
+{
+#ifdef WRITE_BEHIND
+    wait_for_writes();
+#endif
+    flush_drive();
+}
+#endif
+
 unsigned int usb_storage_ends_untold(void)
 {
 #ifdef WRITE_BEHIND
@@ -1095,6 +1106,28 @@ static bool ended_by_host(int dir, int status)
             return false;
     }
 }
+#elif defined(USB_HALT_HOLDS_TRANSFER) || defined(USB_DW_SUSPEND)
+/* A transfer the driver ended (usb-designware.c), its endpoint's halt set or
+ * cleared, or the bus suspended. As in Apple's firmware for the iPod classic
+ * (2.0.5) a data stage or a CSW that ended so is left unanswered, for the host
+ * to time out and reset. Not so the receive of the next CBW, which starts
+ * again: a Bulk-Only reset ends with CLEAR_FEATURE(HALT) on both endpoints,
+ * after which Apple's takes no command until the bus is reset. */
+static bool ended_by_host(int dir, int status)
+{
+    if(status == 0) {
+        /* done just before a Bulk-Only reset, whose request came first: no
+         * CBW has come in to run */
+        return state == WAITING_FOR_COMMAND && dir == USB_DIR_IN;
+    }
+    if(status != -1)
+        return false;
+    if(dir == USB_DIR_OUT
+       && (state == WAITING_FOR_COMMAND
+           || state == WAITING_FOR_CSW_COMPLETION_OR_COMMAND))
+        receive_cbw();
+    return true;
+}
 #endif /* USB_CLEAR_HALT_ENDS_TRANSFER */
 
 /* called by usb_core_transfer_complete() */
@@ -1110,7 +1143,8 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
     logf("transfer result for ep %d/%d %X %d", ep,dir,status, length);
 
     account_data_transfer(dir, status, length);
-#ifdef USB_CLEAR_HALT_ENDS_TRANSFER
+#if defined(USB_CLEAR_HALT_ENDS_TRANSFER) \
+    || defined(USB_HALT_HOLDS_TRANSFER) || defined(USB_DW_SUSPEND)
     if(ended_by_host(dir, status))
         return;
 #endif

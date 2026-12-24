@@ -40,7 +40,7 @@
 #ifdef HAVE_USBSTACK
 #include "usb_core.h"
 #endif
-#ifdef USB_SILENT_RECONNECT
+#if defined(USB_SILENT_RECONNECT) || defined(USB_DW_SUSPEND)
 #include "usb_drv.h"
 #endif
 #include "logf.h"
@@ -834,7 +834,24 @@ static void usb_silence_look(void)
 }
 #endif /* USB_SILENT_RECONNECT */
 
-#if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT)
+#ifdef USB_DW_SUSPEND
+/* The bus suspended for a second, the computer asleep: what it wrote is all
+   put on the disk, as Apple's firmware for the iPod classic does it. That one
+   gives the disk back to the iPod too; here it stays the computer's, which has
+   it mounted still and wouldn't be told of a change on it. Looked at each
+   SUSPEND_LOOK, as a post from the interrupt could be lost. */
+#define SUSPEND_AFTER    HZ
+#define SUSPEND_LOOK     (HZ/2)
+
+static void usb_suspend_look(void)
+{
+    if(exclusive_storage_enabled && usb_drv_suspended_for(SUSPEND_AFTER))
+        usb_storage_flush();
+}
+#endif /* USB_DW_SUSPEND */
+
+#if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT) \
+    || defined(USB_DW_SUSPEND)
 #define USB_THREAD_CLOCKS
 /* ticks the USB thread waits for its next event at most */
 static int usb_thread_wait(void)
@@ -846,6 +863,11 @@ static int usb_thread_wait(void)
 #ifdef USB_SILENT_RECONNECT
     if(usb_silence_watched() && (wait == TIMEOUT_BLOCK || wait > SILENT_LOOK))
         wait = SILENT_LOOK;
+#endif
+#ifdef USB_DW_SUSPEND
+    if(exclusive_storage_enabled
+       && (wait == TIMEOUT_BLOCK || wait > SUSPEND_LOOK))
+        wait = SUSPEND_LOOK;
 #endif
     return wait;
 }
@@ -1096,6 +1118,9 @@ static void NORETURN_ATTR usb_thread(void)
 #endif
 #ifdef USB_SILENT_RECONNECT
         usb_silence_look();
+#endif
+#ifdef USB_DW_SUSPEND
+        usb_suspend_look();
 #endif
     } /* while */
 }

@@ -219,6 +219,9 @@ struct usb_drv_counters
                                               from without what they were for */
     unsigned int hw_refused;    /* connections kept off the bus, the core not
                                    the one its driver is set up for */
+#ifdef USB_DW_SUSPEND
+    unsigned int suspends;      /* told by usb_drv_suspended_for() */
+#endif
 #ifdef USB_DW_FIFOS_FROM_HW
 #define USB_DW_FIFOS 9
     uint16_t fifos[USB_DW_FIFOS]; /* the FIFOs' words: receive, EP0, the IN
@@ -229,6 +232,10 @@ const struct usb_drv_counters *usb_drv_get_counters(void);
 /* An endpoint still receiving: after usb_drv_reset_endpoint(), one that didn't
    stop, whose buffer the controller may yet write to */
 bool usb_drv_receiving(int endpoint);
+#ifdef USB_DW_SUSPEND
+/* the bus suspended for so many ticks and still so: true once each time */
+bool usb_drv_suspended_for(long ticks);
+#endif
 #endif
 #ifdef USB_HAS_ISOCHRONOUS
 /* returns the last received frame number (the 11-bit number contained in the last SOF):

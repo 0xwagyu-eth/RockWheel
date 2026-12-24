@@ -406,6 +406,11 @@ unsigned int usb_storage_bot_resets(void);
 /* whether the disk's buffers can be had now, from any thread */
 bool usb_storage_memory(void);
 #endif
+#ifdef USB_DW_SUSPEND
+/* The writes still on their way and the disk's own cache written out, on the
+   USB thread. A write that fails is told with the next command. */
+void usb_storage_flush(void);
+#endif
 #ifdef USB_SILENT_RECONNECT
 /* the disk's configuration set and its buffers there, on the USB thread */
 bool usb_storage_configured(void);

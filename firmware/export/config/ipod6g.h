@@ -343,6 +343,12 @@
    at a connection's end, before its clocks go off (usb-designware.c) */
 #define USB_DW_RESET_AT_EXIT
 
+/* a halt set or cleared takes back what its endpoint has under way, and an
+   answer to a halted endpoint starts once the computer clears it
+   (usb-designware.c). What was taken back isn't answered, but for the next
+   command's receive (usb_storage.c) */
+#define USB_HALT_HOLDS_TRANSFER
+
 /* the PHY's own values, in Apple's order: as it starts, some 6 ms before the
    controller's reset, around that reset, once on the bus and as it stops
    (usb-s5l8702.c) */
@@ -361,6 +367,21 @@
 /* a read off the disk before it is sent, not half by half with the sending;
    one that goes on from the last reads up to so much, for the next ones too */
 #define USB_READ_AHEAD_SIZE (1024*512)
+
+/* the bus suspended: the disk's endpoints and the PHY's clock off until it
+   goes on (usb-designware.c), and after a second all the computer wrote put on
+   the disk (usb.c) */
+#define USB_DW_SUSPEND
+
+/* a request that comes while a bus reset waits for the USB thread, with all
+   the computer wrote still to go to the disk, is answered after it
+   (usb_core.c) */
+#define USB_KEEP_SETUP_AT_RESET
+
+/* endpoint 0 receives into the driver's buffer alone, so that a request which
+   comes in place of a data or status stage is found there, the last of several,
+   and what came is told by its size (usb-designware.c) */
+#define USB_DW_EP0_OWN_BUFFER
 #endif
 
 /* Rockbox's own USB mode answers as Apple's firmware does, with its names,

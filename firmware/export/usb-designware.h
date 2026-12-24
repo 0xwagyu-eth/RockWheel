@@ -167,6 +167,7 @@
     #define RWUSIG          (1<<0)
 
 #define DWC_DSTS            (*((REG32_PTR_T)(OTGBASE + 0x808)))
+    #define SUSPSTS         (1<<0)
 /* reserved */
 #define DWC_DIEPMSK         (*((REG32_PTR_T)(OTGBASE + 0x810)))
 #define DWC_DOEPMSK         (*((REG32_PTR_T)(OTGBASE + 0x814)))
@@ -246,6 +247,7 @@
 
 #define DWC_DTXFSTS(x)      (*((REG32_PTR_T)(OTGBASE + 0x918 + 0x20*(x))))
 #define DWC_PCGCCTL         (*((REG32_PTR_T)(OTGBASE + 0xe00)))
+    #define STOPPCLK        (1<<0)
 #define DWC_DFIFO(x)        (*((REG32_PTR_T)(OTGBASE + 0x1000 + 0x1000*(x))))
 
 /* Device mode registers by (epnum,epdir), d==0 -> IN */
