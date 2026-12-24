@@ -2310,13 +2310,14 @@ static const char *row_name(const struct menu_item_ex *item, char *buf, size_t s
    or GO_TO_PREVIOUS */
 static int strings_menu(const struct menu_item_ex *row, const char **strings, int n)
 {
-    static char name[64];
+    /* not static: one opens over another, page 2's over Settings' */
+    char name[64];
     row_name(row, name, sizeof(name));
-    static struct menu_callback_with_desc desc;
+    struct menu_callback_with_desc desc;
     desc.menu_callback = onplay_cancel_callback;
     desc.desc = (unsigned char *)name;
     desc.icon_id = Icon_NOICON;
-    static struct menu_item_ex m;
+    struct menu_item_ex m;
     m.flags = MT_RETURN_ID | MENU_HAS_DESC | MENU_ITEM_COUNT(n);
     m.strings = strings;
     m.callback_and_desc = &desc;
@@ -2661,11 +2662,21 @@ bool control_center_settings_context(const struct menu_item_ex *item)
     strings[1] = (const char *)ID2P(LANG_CANCEL_0);
     if (strings_menu(item, strings, 2) != 0)
         return true;
-    if (at >= 0)
+    /* page 2 as it is now: in the Control Center over this menu it may have
+       been done already, or filled */
+    const int now = row_index(item);
+    if ((at >= 0) != (now >= 0))
+        return true;
+    if (now >= 0)
     {
-        for (int i = at; i + 1 < row_count; i++)
+        for (int i = now; i + 1 < row_count; i++)
             rows[i] = rows[i + 1];
         row_count--;
+    }
+    else if (row_count >= CC_ROWS)
+    {
+        splashf(HZ * 2, "%s", str(LANG_CONTROL_CENTER_FULL));
+        return true;
     }
     else
         rows[row_count++] = item;

@@ -3660,6 +3660,15 @@ int music_search_name(const char *title, char *buf, size_t size,
        there */
     const int search_pos = strip.pos;
     const bool search_in_results = in_results;
+    /* or another name's, as with a preset renamed in the Control Center over
+       a new playlist's */
+    const struct {
+        bool naming;
+        char *text;
+        size_t max;
+        int shift;
+        const char *title;
+    } under = { naming, name_text, name_max, name_shift, name_title };
     naming = true;
     name_text = buf;
     name_max = MIN(size - 1, max_bytes);
@@ -3807,10 +3816,18 @@ int music_search_name(const char *title, char *buf, size_t size,
             redraw = true;
     }
 
-    naming = false;
+    naming = under.naming;
+    name_text = under.text;
+    name_max = under.max;
+    name_shift = under.shift;
+    name_title = under.title;
     sb_skin_force_next_update();
-    /* Search's ring again, for its screen under this one */
-    make_strip();
+    /* the ring of the screen under this one again, the other name's or
+       Search's */
+    if (naming)
+        make_name_strip();
+    else
+        make_strip();
     strip.pos = search_pos < strip.count ? search_pos : 0;
     in_results = search_in_results;
     if (!was_wide)

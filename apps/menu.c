@@ -1744,6 +1744,13 @@ void menu_now_playing_away(bool away)
 }
 
 #ifdef HAVE_CONTROL_CENTER
+/* the rows whose functions run, the innermost first */
+struct running_row {
+    const struct menu_item_ex *item;
+    const struct running_row *under;
+};
+static const struct running_row *running_rows;
+
 static struct {
     struct menu_item_ex *submenus_menu;
     uint16_t subitems[MAX_MENU_SUBITEMS];
@@ -1752,6 +1759,7 @@ static struct {
     int now_playing_away;
     enum menu_panel selected_panel;
     bool root_requested;
+    const struct running_row *running_rows;
 } kept_state;
 
 void menu_state_save(void)
@@ -1764,6 +1772,7 @@ void menu_state_save(void)
     kept_state.now_playing_away = now_playing_away;
     kept_state.selected_panel = selected_panel;
     kept_state.root_requested = root_requested;
+    kept_state.running_rows = running_rows;
     tree_root = NULL;
     now_playing_away = 0;
     selected_panel = MENU_PANEL_NONE;
@@ -1780,6 +1789,16 @@ void menu_state_restore(void)
     now_playing_away = kept_state.now_playing_away;
     selected_panel = kept_state.selected_panel;
     root_requested = kept_state.root_requested;
+    kept_state.running_rows = NULL;
+}
+
+/* Whether the row's own screen is open under the Control Center. */
+static bool row_runs_under(const struct menu_item_ex *item)
+{
+    const struct running_row *r = kept_state.running_rows;
+    while (r && r->item != item)
+        r = r->under;
+    return r != NULL;
 }
 #endif
 
@@ -2204,6 +2223,17 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
             if (!in_stringlist && temp)
             {
                 type = (temp->flags&MENU_TYPE_MASK);
+#ifdef HAVE_CONTROL_CENTER
+                /* The function keeps one state for its screen (the EQ's lists)
+                   or gives back the value it opened with (Sleep Timer), so it
+                   doesn't open over itself: the Control Center closes, as for
+                   Menu held, onto the one open. */
+                if (row_runs_under(temp))
+                {
+                    ret = GO_TO_ROOT;
+                    break;
+                }
+#endif
                 get_menu_callback(temp, &menu_callback);
                 action = menu_callback(ACTION_ENTER_MENUITEM, temp, &lists);
                 if (action == ACTION_EXIT_MENUITEM)
@@ -2227,6 +2257,10 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                 case MT_FUNCTION_CALL:
                 {
                     int return_value;
+#ifdef HAVE_CONTROL_CENTER
+                    const struct running_row row = { temp, running_rows };
+                    running_rows = &row;
+#endif
                     if (type == MT_FUNCTION_CALL_W_PARAM)
                     {
                         return_value = temp->function_param->function_w_param(
@@ -2236,6 +2270,9 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                     {
                         return_value = temp->function->function();
                     }
+#ifdef HAVE_CONTROL_CENTER
+                    running_rows = row.under;
+#endif
                     if (!(menu->flags&MENU_EXITAFTERTHISMENU) ||
                             (temp->flags&MENU_EXITAFTERTHISMENU))
                     {

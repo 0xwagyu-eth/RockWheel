@@ -1772,6 +1772,7 @@ bool set_int_ex(const unsigned char* string,
 }
 
 
+/* the rows of the list open, on its caller's stack */
 static const struct opt_items *set_option_options;
 static const char* set_option_formatter(char* buf, size_t size, int item, const char* unit)
 {
@@ -1800,6 +1801,9 @@ bool set_option(const char* string, const void* variable, enum optiontype type,
         .formatter = set_option_formatter,
         .get_talk_id = set_option_get_talk_id
     };
+    /* put back after it, for a list this one is opened over, as from the
+       Control Center */
+    const struct opt_items *const under = set_option_options;
     memset(&item, 0, sizeof(struct settings_list));
     set_option_options = options;
     item.int_setting = &data;
@@ -1810,7 +1814,9 @@ bool set_option(const char* string, const void* variable, enum optiontype type,
         temp = *(bool*)variable? 1: 0;
     else
         temp = *(int*)variable;
-    if (!option_screen(&item, NULL, false, string))
+    const bool usb = option_screen(&item, NULL, false, string);
+    set_option_options = under;
+    if (!usb)
     {
         if (type == RB_BOOL)
 
