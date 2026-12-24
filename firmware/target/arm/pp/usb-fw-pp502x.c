@@ -33,6 +33,10 @@
 #include "usb_drv.h"
 #include "restart_mark.h"
 #include "bounded_wait.h"
+#ifdef USB_RAISES_DCDC1
+#include "pcf5060x.h"
+#include "pcf50605.h"
+#endif
 
 #if defined(IPOD_4G) || defined(IPOD_COLOR) \
  || defined(IPOD_MINI) || defined(IPOD_MINI2G)
@@ -101,6 +105,35 @@
 #define USB_GPIO_INT_CLR     GPIO_INT_CLR(USB_GPIO)
 #define USB_GPIO_HI_INT_MASK GPIO_HI_INT_MASK(USB_GPIO)
 
+/* PP_VER1 is "22C " on a PP5022 and starts with "21" on the 5G's PP5021 and
+   "20" on a PP5020, whose PHYs Apple's firmware pulses on the 4G alone */
+static inline bool is_pp5022(void)
+{
+    return ((PP_VER1 >> 16) & 0xff) == '2';
+}
+
+#ifdef USB_RAISES_DCDC1
+/* The PMU's DCDC1, by Apple's firmware on any chip but a PP5022: 2.1 V while
+   USB's clocks are on, 1.8 V without. The volts are the PCF50606's data
+   sheet's, table 21: the codes above 24 are 0.3 V apart. Only from one of the
+   two: another value would be a board Apple's rule isn't for. Its register
+   lasts through a restart. */
+#define DCDC1_1V8       0xf9 /* ON */
+#define DCDC1_2V1       0xfa
+#define DCDC4_AS_APPLES 0x30 /* DCDC1's current limit, 1.25 A */
+
+static void usb_supply(bool on)
+{
+    if (is_pp5022())
+        return;
+    const int now = pcf50605_read(PCF5060X_DCDC1);
+    if (now != DCDC1_1V8 && now != DCDC1_2V1)
+        return;
+    pcf50605_write(PCF5060X_DCDC1, on ? DCDC1_2V1 : DCDC1_1V8);
+    pcf50605_write(PCF5060X_DCDC4, DCDC4_AS_APPLES);
+}
+#endif
+
 static void usb_reset_controller(void)
 {
 #ifndef USB_KEEP_7000002C
@@ -144,11 +177,13 @@ static void usb_reset_controller(void)
 /* the USB driver's waits given up before this connection */
 static unsigned int waits_given_up;
 
-/* PP_VER1 is "22C " on a PP5022 and starts with "21" on the 5G's PP5021,
-   whose PHY Apple's firmware doesn't pulse */
-static bool is_pp5022(void)
+static bool pulses_phy(void)
 {
-    return ((PP_VER1 >> 16) & 0xff) == '2';
+#ifdef USB_PHY_TRIM_ALWAYS
+    return true;
+#else
+    return is_pp5022();
+#endif
 }
 
 static void phy_pulse(unsigned long bit)
@@ -162,9 +197,12 @@ static void phy_pulse(unsigned long bit)
 static void usb_power_up(void)
 {
     waits_given_up = usb_drv_get_counters()->waits_given_up;
+#ifdef USB_RAISES_DCDC1
+    usb_supply(true);
+#endif
     DEV_INIT2 |= INIT_USB;
     DEV_EN |= DEV_USB0 | DEV_USB1;
-    if (is_pp5022())
+    if (pulses_phy())
         phy_pulse(0x800);
     /* the PHY's ready bit, as in usb_drv_reset() */
     if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, 500000))
@@ -186,13 +224,16 @@ static void usb_power_down(bool reset)
     }
     /* off already but at the boot, which has no usb_drv_exit() */
     outl(inl(0x70000028) & ~0x2, 0x70000028);
-    if (is_pp5022())
+    if (pulses_phy())
     {
         phy_pulse(0x10000);
         udelay(10);
     }
     DEV_EN &= ~(DEV_USB0 | DEV_USB1);
     DEV_INIT2 &= ~INIT_USB;
+#ifdef USB_RAISES_DCDC1
+    usb_supply(false);
+#endif
 }
 #endif /* USB_APPLE_POWER_ORDER */
 
@@ -211,6 +252,9 @@ void usb_pin_init(void)
 void usb_init_device(void)
 {
     usb_reset_controller();
+#ifdef USB_RAISES_DCDC1
+    usb_supply(false); /* a restart may have left it raised */
+#endif
 
     /* Do one-time inits (no dependency on controller) */
     usb_drv_startup();

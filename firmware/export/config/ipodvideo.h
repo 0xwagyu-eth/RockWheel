@@ -311,6 +311,8 @@
    endpoint, failed (usb-drv-arc.c), and the disk answers it at once
    (usb_storage.c) */
 #define USB_CLEAR_HALT_ENDS_TRANSFER
+/* what is primed on the other endpoints is flushed and primed again by it */
+#define USB_CLEAR_HALT_REPRIMES
 
 /* the disk on 0x82 IN and 0x01 OUT, the endpoint directions not in use left
    off (usb_core.c, usb-drv-arc.c) */

@@ -259,6 +259,18 @@
 #define HAVE_USB_HID_MOUSE
 
 #if !defined(SIMULATOR) && !defined(BOOTLOADER)
+/* The USB controller, its PHY and the memory bus set up as Apple's firmware
+   for the iPod photo (1.2.1) sets them. Each part stands alone: without its
+   define it is as on the other PP iPods. */
+
+/* XMB_RAM_CFG, the SDRAM's, as the boot left it: none of the bits the other
+   PP targets set for USB (usb-fw-pp502x.c) */
+#define USB_KEEP_XMB_RAM_CFG
+
+/* one dTD of a bulk transfer primed at a time, the next once it is done
+   (usb-drv-arc.c) */
+#define USB_ONE_TD_PER_PRIME
+
 /* the disk read for a computer into internal RAM and sent from there, two
    halves of 24 KB by turns: all of it above the core's (usb_storage.c) */
 #define USB_READ_IN_IRAM
@@ -267,6 +279,32 @@
 /* what a computer writes received into the same halves and written to the
    disk from there (usb_storage.c) */
 #define USB_WRITE_IN_IRAM
+
+/* the register at 0x7000002C as the boot left it (usb-fw-pp502x.c) */
+#define USB_KEEP_7000002C
+
+/* a computer's CLEAR_FEATURE(HALT) ends the disk's transfer primed on that
+   endpoint, failed (usb-drv-arc.c), and the disk answers it at once
+   (usb_storage.c) */
+#define USB_CLEAR_HALT_ENDS_TRANSFER
+
+/* the disk on 0x82 IN and 0x01 OUT, the endpoint directions not in use left
+   off (usb_core.c, usb-drv-arc.c) */
+#define USB_DISK_IN_FROM_TOP
+
+/* the controller's interrupts at once, not gathered for a millisecond, and
+   the bus's suspend among them (usb-drv-arc.c) */
+#define USB_NO_INT_THRESHOLD
+
+/* the controller and its PHY started and stopped for a connection in Apple's
+   order: 100 ms from the PHY's start to the controller's reset, and the
+   controller reset again before its clocks go off (usb-fw-pp502x.c,
+   usb-drv-arc.c) */
+#define USB_APPLE_POWER_ORDER
+
+/* a supply of the chip's, DCDC1, raised a step while USB's clocks are on
+   (usb-fw-pp502x.c); needs USB_APPLE_POWER_ORDER */
+#define USB_RAISES_DCDC1
 
 /* a bus gone silent amid a command of the disk's, its port shut by the
    computer: the iPod leaves the bus and comes back, the disk staying the

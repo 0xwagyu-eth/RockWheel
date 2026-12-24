@@ -553,6 +553,44 @@ static bool flush_endpoints(unsigned int mask, const char *why)
     return ended;
 }
 
+#ifdef USB_APPLE_POWER_ORDER
+/* the PHY's bits at 0x70000028 that Apple's firmware has off at the stop. Bit
+   6 is the PP5020's alone: on from the interrupts' start, its use not known */
+#if CONFIG_CPU == PP5020
+#define PHY_PP5020_RUN  0x40
+#define PHY_STOP_BITS   (0x302 | PHY_PP5020_RUN)
+#else
+#define PHY_STOP_BITS   0x30a
+#endif
+#endif
+
+#if CONFIG_CPU == PP5022 || CONFIG_CPU == PP5024 || defined(USB_PHY_TRIM_ALWAYS)
+#define HAVE_PHY_TRIM
+/* On a CPU which identifies as a PP5022 this must be done after USB is reset.
+   false if the PHY wasn't ready after it */
+static bool phy_trim(void)
+{
+    outl(inl(0x70000060) | 0xF, 0x70000060);
+    outl(inl(0x70000028) | 0x10000, 0x70000028);
+    outl(inl(0x70000028) & ~0x10000, 0x70000028);
+    outl(inl(0x70000060) & ~0x20, 0x70000060);
+    udelay(10);
+    outl(inl(0x70000060) | 0x20, 0x70000060);
+    udelay(10);
+    outl((inl(0x70000060) & ~0xF) | 4, 0x70000060);
+    udelay(10);
+    outl(inl(0x70000060) & ~0x20, 0x70000060);
+    udelay(10);
+    outl(inl(0x70000060) & ~0xF, 0x70000060);
+    udelay(10);
+    outl(inl(0x70000060) | 0x20, 0x70000060);
+    udelay(10);
+    outl(inl(0x70000028) | 0x800, 0x70000028);
+    outl(inl(0x70000028) & ~0x800, 0x70000028);
+    return BOUNDED_WAIT(inl(0x70000028) & 0x80, ARC_PHY_WAIT_US);
+}
+#endif
+
 /* false if the controller's reset or its PHY's start didn't end */
 static bool usb_drv_reset(void)
 {
@@ -573,28 +611,8 @@ static bool usb_drv_reset(void)
     if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
         return false;
 
-#if CONFIG_CPU == PP5022 || CONFIG_CPU == PP5024
-    /* On a CPU which identifies as a PP5022, this
-       initialization must be done after USB is reset.
-     */
-    outl(inl(0x70000060) | 0xF, 0x70000060);
-    outl(inl(0x70000028) | 0x10000, 0x70000028);
-    outl(inl(0x70000028) & ~0x10000, 0x70000028);
-    outl(inl(0x70000060) & ~0x20, 0x70000060);
-    udelay(10);
-    outl(inl(0x70000060) | 0x20, 0x70000060);
-    udelay(10);
-    outl((inl(0x70000060) & ~0xF) | 4, 0x70000060);
-    udelay(10);
-    outl(inl(0x70000060) & ~0x20, 0x70000060);
-    udelay(10);
-    outl(inl(0x70000060) & ~0xF, 0x70000060);
-    udelay(10);
-    outl(inl(0x70000060) | 0x20, 0x70000060);
-    udelay(10);
-    outl(inl(0x70000028) | 0x800, 0x70000028);
-    outl(inl(0x70000028) & ~0x800, 0x70000028);
-    if (!BOUNDED_WAIT(inl(0x70000028) & 0x80, ARC_PHY_WAIT_US))
+#ifdef HAVE_PHY_TRIM
+    if (!phy_trim())
         return false;
 #endif
     return true;
@@ -852,6 +870,10 @@ void usb_drv_init(void)
 #endif
         USBINTR_RESET_EN;
 
+#ifdef PHY_PP5020_RUN
+    outl(inl(0x70000028) | PHY_PP5020_RUN, 0x70000028);
+#endif
+
     usb_drv_int_enable(true);
 
     /* go go go */
@@ -896,7 +918,7 @@ void usb_drv_exit(void)
     cancel_all("the flush at the stop");
 #ifdef USB_APPLE_POWER_ORDER
     /* as Apple's firmware has it: these PHY bits off before RUN */
-    outl(inl(0x70000028) & ~0x30a, 0x70000028);
+    outl(inl(0x70000028) & ~PHY_STOP_BITS, 0x70000028);
 #endif
     usb_drv_stop();
 
@@ -914,6 +936,10 @@ void usb_drv_exit(void)
         REG_USBCMD |= USBCMD_CTRL_RESET;
         if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
             controller_given_up("the reset at the stop");
+#ifdef USB_PHY_TRIM_ALWAYS
+        else if (!phy_trim())
+            controller_given_up("the PHY at the stop");
+#endif
     }
 #endif
 }
@@ -1014,6 +1040,7 @@ static unsigned int td_left(const struct transfer_descriptor *td)
     return (td->size_ioc_sts & DTD_PACKET_SIZE) >> DTD_LENGTH_BIT_POS;
 }
 
+#ifdef USB_CLEAR_HALT_REPRIMES
 /* nothing of pipe's transfer moved yet: its first dTD in the overlay with
    its whole length left */
 static bool td_untouched(int pipe)
@@ -1041,6 +1068,7 @@ static void td_prime_again(int pipe)
     qh->dtd.size_ioc_sts &= ~(QH_STATUS_HALT | QH_STATUS_ACTIVE);
     REG_ENDPTPRIME = pipe2mask[pipe];
 }
+#endif
 
 /* the last dTD of pipe's chain retired */
 static bool td_chain_retired(int pipe)
@@ -1082,8 +1110,9 @@ static void td_fail(int pipe)
 }
 
 /* CLEAR_FEATURE(ENDPOINT_HALT) as Apple's firmware answers it. The halt
-   cleared, the endpoint's transfer ended as failed, the toggle reset; the
-   transfers primed on the others and not begun are flushed and primed again.
+   cleared, the endpoint's transfer ended as failed, the toggle reset; with
+   USB_CLEAR_HALT_REPRIMES the transfers primed on the others and not begun
+   are flushed and primed again.
    Bulk endpoints alone: the HID and audio drivers send nothing again after
    a failure. False for the others, left to the caller; an endpoint number
    the controller hasn't, from the host, touches nothing. */
@@ -1110,9 +1139,11 @@ static bool clear_halt(int ep_num, bool in)
         under_way = true;
 #endif
     unsigned int others = 0;
+#ifdef USB_CLEAR_HALT_REPRIMES
     for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
         if (p != pipe && (primed & pipe2mask[p]) && td_untouched(p))
             others |= pipe2mask[p];
+#endif
 
     if (flush_endpoints(mask | others, "a CLEAR_FEATURE's flush")) {
         REG_ENDPTCTRL(ep_num) |= in ? EPCTRL_TX_DATA_TOGGLE_RST
@@ -1121,9 +1152,11 @@ static bool clear_halt(int ep_num, bool in)
         if (under_way && !((REG_ENDPTCOMPLETE & mask) &&
                            td_chain_retired(pipe)))
             td_fail(pipe);
+#ifdef USB_CLEAR_HALT_REPRIMES
         for (int p = 2; p < USB_NUM_ENDPOINTS*2; p++)
             if (others & pipe2mask[p])
                 td_prime_again(p);
+#endif
     }
     restore_irq(oldlevel);
     return true;

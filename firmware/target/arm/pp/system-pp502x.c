@@ -500,7 +500,9 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2000124;
         DEV_EN2        = 0x00002000;
+#ifndef IPOD_COLOR /* there the boot's, as on the Video below */
         CACHE_PRIORITY = 0x0000003f;
+#endif
         GPO32_VAL      = 0x20000000;
         DEV_INIT1      = 0xdc000000;
         DEV_INIT2      = 0x40000000;
@@ -565,7 +567,7 @@ void system_init(void)
         /* set minimum startup configuration */
         DEV_EN         = 0xc2020124;
         DEV_EN2        = 0x00000000;
-        CACHE_PRIORITY = 0x0000003f;
+        /* CACHE_PRIORITY the boot's, as on the Video above */
         GPO32_VAL      = 0x02000000;
         DEV_INIT1      = 0x00000000;
         DEV_INIT2      = 0x40000000;
