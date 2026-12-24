@@ -3106,7 +3106,7 @@ static int audio_fill_file_buffer(void)
     if (play_status == PLAY_STOPPED)
         return LOAD_TRACK_ERR_FAILED;
 
-    trigger_cpu_boost();
+    trigger_cpu_boost(); /* until audio_playback_handler() has none to load */
 
     /* Must reset the buffer before use if trashed or voice only - voice
        file size shouldn't have changed so we can go straight from
@@ -4800,6 +4800,14 @@ void audio_playback_handler(struct queue_event *ev)
         /* after each message: the load it waits for may have ended */
         audio_check_complete_owed();
 
+        /* The CPU is raised to load a track, and only while one loads: a load
+           waiting for the audio before it (fill_waiting_hid) can wait paused
+           or on a full buffer, and the buffering thread raises it itself as
+           it reads. A load posted is still in the queue. */
+        if (filling != STATE_FILLING
+            || (track_list.in_progress_hid <= 0 && queue_empty(&audio_queue)))
+            cancel_cpu_boost();
+
         switch (filling)
         {
         /* Active states */
@@ -4807,8 +4815,8 @@ void audio_playback_handler(struct queue_event *ev)
         case STATE_END_OF_PLAYLIST:
             if (buf_get_watermark() == 0)
             {
-                /* End of buffering for now, let's calculate the watermark,
-                   register for a low buffer event and unboost */
+                /* End of buffering for now, let's calculate the watermark
+                   and register for a low buffer event */
                 audio_update_filebuf_watermark(0);
                 add_event_ex(BUFFER_EVENT_BUFFER_LOW, true,
                         buffer_event_buffer_low_callback, NULL);
@@ -4816,9 +4824,6 @@ void audio_playback_handler(struct queue_event *ev)
             /* Fall-through */
         case STATE_FINISHED:
         case STATE_STOPPED:
-            /* All data was buffered */
-            cancel_cpu_boost();
-            /* Fall-through */
         case STATE_FILLING:
         case STATE_ENDING:
             if (audio_pcmbuf_track_change_scan())
