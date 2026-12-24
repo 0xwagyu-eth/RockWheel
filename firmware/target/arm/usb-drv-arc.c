@@ -666,7 +666,12 @@ static bool usb_drv_reset(void)
     if (!BOUNDED_WAIT(!(REG_USBCMD & USBCMD_CTRL_RESET), ARC_WAIT_US))
         return false;
 
-#ifdef HAVE_PHY_TRIM
+#ifdef USB_PHY_TRIM_ALWAYS
+    /* noted and gone on, as usb_power_up() does for the same bit; Apple's
+       firmware waits for it without a bound */
+    if (!phy_trim())
+        usb_drv_wait_given_up("the PHY after the reset");
+#elif defined(HAVE_PHY_TRIM)
     if (!phy_trim())
         return false;
 #endif
