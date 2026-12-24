@@ -106,11 +106,11 @@ static struct
 } lcd_whole[2] SHAREDBSS_ATTR;
 
 /* The panel's refresh by the edges of GPIO A0, its frame signal: seen on a type
-   0. Apple's driver of it drives type 2 too; on types 1 and 3, where nobody
-   has seen A0, it is only told to health.log. Set by lcd_refresh_int(), with
-   the updates timed by it; the CPU's only */
+   0. Apple's driver of it drives type 2 too. On types 1 and 3 nobody has seen
+   A0: there lcd_await_refresh() relies on its period alone. Set by
+   lcd_refresh_int(), with the updates timed by it; the CPU's only */
 #define REFRESH_PIN     0x01
-#define REFRESH_MIN_US  11000
+#define REFRESH_MIN_US  9500
 #define REFRESH_MAX_US  19000
 #define REFRESH_STEADY  4   /* periods alike, in a row, before it's used */
 #define REFRESH_FAST    100 /* rises too close to be one, before A0 is left */
@@ -882,13 +882,24 @@ static void lcd_count_whole(unsigned long us)
    way, the write in less time (sent) than the refresh takes over the same
    columns (shown): so begun from shown - sent after the refresh of its first
    column up to the next one. The margins are for what isn't known: where A0's
-   edge falls against the panel's first line, and how late it was seen. */
+   edge falls against the panel's first line, and how late it was seen.
+   On types 1 and 3 that edge may fall anywhere in the frame. There the write
+   goes at the refresh's own pace and can't meet it unless both begin at once,
+   which is avoided with the edge taken as on type 0 (and as the HD66789R's
+   datasheet has its FLM). Returns the time for each column at that pace, in
+   1/16 us; 0 for as fast as the bus takes them. */
 #define REFRESH_AFTER_US  2000
 #define REFRESH_BEFORE_US 1000
 #define LCD_WHOLE_US      11700 /* a type 0's at CPUFREQ_MAX, before the first */
+/* a refresh's lines, the blank ones too, as R01 and R08 set them */
+#define LCD_TYPE1_LINES   (224 + 8)
+#define LCD_TYPE3_LINES   (224 + 6)
 
-static void lcd_await_refresh(int x, int width, int height)
+static unsigned long lcd_await_refresh(int x, int width, int height)
 {
+    const bool paced = lcd_type & 1;
+    const int lines = !paced ? LCD_WIDTH :
+                      lcd_type == 1 ? LCD_TYPE1_LINES : LCD_TYPE3_LINES;
     const int oldlevel = disable_irq_save();
     const unsigned long now = USEC_TIMER;
     const unsigned long age = now - lcd_refresh.rise;
@@ -897,49 +908,56 @@ static void lcd_await_refresh(int x, int width, int height)
     const bool steady = lcd_refresh.steady >= REFRESH_STEADY;
     restore_irq(oldlevel);
 
-    if ((lcd_type & 1) || !steady || age > 5 * REFRESH_MAX_US ||
-        cpu_frequency != CPUFREQ_MAX)
+    if (!steady || age > 5 * REFRESH_MAX_US || cpu_frequency != CPUFREQ_MAX)
     {
         lcd_refresh.untimed++;
-        return;
+        return 0;
     }
 
     const long whole = lcd_whole[0].last_us ? lcd_whole[0].last_us
                                             : LCD_WHOLE_US;
-    const long sent = whole * width / LCD_WIDTH * height / LCD_HEIGHT;
-    const long shown = period * width / LCD_WIDTH;
+    const long shown = period * width / lines;
+    const long sent = paced ? shown
+                            : whole * width / LCD_WIDTH * height / LCD_HEIGHT;
     const long first = MAX(shown - sent, 0) + REFRESH_AFTER_US;
     const long last = period - MAX(sent - shown, 0) - REFRESH_BEFORE_US;
     if (last - first < period / 3) /* flat and wide: the wait would be long */
     {
         lcd_refresh.untimed++;
-        return;
+        return 0;
     }
 
+    const unsigned long slot = paced ? (period << 4) / lines : 0;
     /* since the refresh of the first column, the right one; a frame taken to
        begin with the shorter of A0's two levels */
     long since = age - (high > period / 2 ? high : 0)
-                     - period * (LCD_WIDTH - x - width) / LCD_WIDTH;
+                     - period * (LCD_WIDTH - x - width) / lines;
     since = (since + 2 * period) % period;
     if (since >= first && since <= last)
     {
         lcd_refresh.in_time++;
-        return;
+        return slot;
     }
 
-    const unsigned long wait = first - since + (since > last ? period : 0);
+    unsigned long wait = first - since + (since > last ? period : 0);
+    if (paced)
+        /* not up to first: were the edge elsewhere and the refresh due just
+           then, each of these would be cut */
+        wait = REFRESH_AFTER_US + REFRESH_BEFORE_US;
     while (USEC_TIMER - now < wait);
     lcd_refresh.waited++;
     if (wait > lcd_refresh.longest_wait)
         lcd_refresh.longest_wait = wait;
+    return slot;
 }
 #endif
 
 /* Sends the rectangle column by column, in the order the panel refreshes them,
-   as Apple's firmware does. Unlike Apple's, on types 0 and 2 with the light on,
-   one from half the screen's height up, unless too flat for its width, begins
-   when it can't meet the refresh (lcd_await_refresh()): the columns on either
-   side of the meeting would show a refresh apart. */
+   as Apple's firmware does. Unlike Apple's, with the light on, one from half
+   the screen's height up is timed not to meet the refresh, as the columns on
+   either side of the meeting would show a refresh apart: on types 0 and 2 by
+   when it begins, unless too flat for its width, on types 1 and 3 by its pace
+   (lcd_await_refresh()). */
 static void lcd_update_rect_columns(int x, int y, int width, int height)
 {
     if (lcd_type & 1) {
@@ -970,8 +988,8 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
     if (boost)
         cpu_boost(true);
 #ifdef HAVE_LCD_PANEL_INFO
-    if (lit && height >= LCD_HEIGHT / 2)
-        lcd_await_refresh(x, width, height);
+    const unsigned long slot = lit && height >= LCD_HEIGHT / 2
+                                   ? lcd_await_refresh(x, width, height) : 0;
 #endif
 #endif
 
@@ -986,6 +1004,7 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
 #ifdef HAVE_LCD_PANEL_INFO
     const bool whole = width == LCD_WIDTH && height == LCD_HEIGHT;
     const unsigned long start = USEC_TIMER;
+    unsigned long due = start << 4;
 #endif
 
     while (width > 0) {
@@ -1006,6 +1025,13 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
             else
 #endif
             lcd_write_column(column, height / 2);
+
+#ifdef HAVE_LCD_PANEL_INFO
+            if (slot) { /* one behind its time doesn't wait */
+                due += slot;
+                while ((long)(due - (USEC_TIMER << 4)) > 0);
+            }
+#endif
         }
 
         /* transfer of the block finished */

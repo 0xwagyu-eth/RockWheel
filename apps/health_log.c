@@ -783,12 +783,13 @@ static int panel_line(char *line, size_t size)
                         p.whole[i].average_us, p.whole[i].longest_us);
     if (len < (int)size)
         len += snprintf(line + len, size - len, " %s %lu us by GPIO A0, high"
-                        " for %lu us of it; updates by it: %lu at once, %lu"
+                        " for %lu us of it; updates %s: %lu at once, %lu"
                         " after a wait, %lu us at most, %lu without it\n",
                         p.refresh_steady ? "a refresh each"
                                          : "no steady refresh, the last",
-                        p.refresh_us, p.refresh_high_us, p.in_time, p.waited,
-                        p.longest_wait_us, p.untimed);
+                        p.refresh_us, p.refresh_high_us,
+                        p.type & 1 ? "at its pace" : "by it", p.in_time,
+                        p.waited, p.longest_wait_us, p.untimed);
     if (len >= (int)size) /* cut: it still ends its line */
     {
         len = size - 1;

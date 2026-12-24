@@ -709,7 +709,8 @@ struct lcd_panel_info
     unsigned long refresh_high_us; /* the high part of it */
     /* the updates since boot of half the screen's height or more, lit: sent at
        once as they couldn't meet it, after a wait, and at once untimed: no
-       usable refresh, too flat for the width, or lcd_type 1 or 3 */
+       usable refresh, or too flat for the width. The first two on lcd_type 1
+       and 3 at the refresh's pace */
     unsigned long in_time;
     unsigned long waited;
     unsigned long longest_wait_us;
