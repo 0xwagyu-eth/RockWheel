@@ -550,6 +550,127 @@ static void no_sync_boot(void)
     check_state_a();
 }
 
+/* A connection without a sync, for which Finder writes iTunesDB again, leaves
+   state A as it is, the first song deleted too; the next sync brings them
+   all. */
+static void connected(void)
+{
+    rebuild();
+    put_file(ARTWORK_DIR "/.DS_Store", "x", 1);
+    synced_with("connect");
+    CHECK(file_exists(COVERS_WAITING));
+    check_state_a();
+    synced_with("connect-gone");
+    CHECK(file_exists(COVERS_WAITING));
+}
+
+static void connected_boot(void)
+{
+    boot();
+    CHECK(synced_covers_waiting());
+    CHECK_EQ(shown(songs[0], NULL), NONE);
+    CHECK_EQ(shown(songs[1], NULL), OLD_FILL + 1);
+    CHECK_EQ(shown(songs[2], NULL), OLD_FILL + 2);
+    synced_with("sync-all");
+    check_shown("then all", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+    CHECK(!file_exists(COVERS_WAITING));
+}
+
+/* After a connection too: Rebuild again puts the old covers back, a sync that
+   brings none has them put back, one that brings some leaves the others'
+   shown, and half an ArtworkDB, the cable pulled as it's written, ends
+   nothing. */
+static void connected_put_back(void)
+{
+    rebuild();
+    synced_with("connect");
+    import(false);
+    check_state_a();
+    CHECK(synced_covers_put_back());
+    import(false);
+    check_old_in_place();
+}
+
+static void connected_nothing_came(void)
+{
+    rebuild();
+    synced_with("connect");
+    synced_with("sync-none");
+    check_old_in_place();
+}
+
+static void connected_part_then_rest(void)
+{
+    rebuild();
+    synced_with("connect");
+    synced_with("sync-part");
+    const int fills[3] = { OLD_FILL, OLD_FILL + 1, NEW_FILL + 2 };
+    const bool aside[3] = { true, true, false };
+    check_shown("part", fills, aside);
+    CHECK_EQ(itunesdb_covers_waiting(), 2);
+    synced_with("sync-all");
+    check_shown("rest", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+}
+
+static void connected_half_db(void)
+{
+    rebuild();
+    sync_lays("connect");
+    put_file(ARTWORKDB_FILE, "mhfd\x84\0\0\0half", 12);
+    import(true);
+    check_shown("half an ArtworkDB", old_fills, all_aside);
+    CHECK(is_dir(ASIDE));
+    synced_with("sync-all");
+    check_shown("then all", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+}
+
+/* The connection's iTunesDB, taken in at the next boot. */
+static void connected_later(void)
+{
+    rebuild();
+    sync_lays("connect");
+}
+
+static void connected_later_boot(void)
+{
+    boot();
+    check_state_a();
+    CHECK(file_exists(COVERS_WAITING));
+    synced_with("sync-all");
+    check_shown("then all", new_fills, none_aside);
+    CHECK(!is_dir(ASIDE));
+}
+
+/* The wait's list gone or cut short, the connection's import lists the songs
+   anew. */
+static void connected_no_list(void)
+{
+    rebuild();
+    remove(host(COVERS_WAITING));
+    synced_with("connect");
+    CHECK(synced_covers_waiting());
+    CHECK(file_exists(COVERS_WAITING));
+    check_shown("no list", old_fills, all_aside);
+    synced_with("sync-none");
+    check_old_in_place();
+}
+
+static void connected_half_list(void)
+{
+    rebuild();
+    const long size = file_size(COVERS_WAITING);
+    CHECK(size > 8);
+    CHECK(truncate(host(COVERS_WAITING), size - 4) == 0);
+    synced_with("connect");
+    CHECK_EQ(file_size(COVERS_WAITING), size);
+    check_state_a();
+    synced_with("sync-none");
+    check_old_in_place();
+}
+
 /* P1: a sync brings no cover and leaves the Mac's files in the folder. */
 static void nothing_came(void)
 {
@@ -1122,13 +1243,14 @@ static void p1_cleared_boot(void)
     check_old_in_place();
 }
 
-/* P1 after a sync that gave two links each other's old numbers and the third
-   the empty ArtworkDB's next number, and wrote no cover. */
-static void p1_relinked(void)
+/* The same songs linked, but two to each other's old images and the third to
+   the empty ArtworkDB's next number: the wait goes on, each song showing its
+   own old cover. */
+static void relinked(void)
 {
     rebuild();
     synced_with("sync-other");
-    check_old_in_place();
+    check_state_a();
 }
 
 /* Rebuild again after that P1 hides nothing, the cleared links included; then
@@ -2760,6 +2882,16 @@ static const struct phase phases[] = {
     { "empty ArtworkDB", empty_db, true },
     { "no sync", no_sync, true },
     { "no sync: boot", no_sync_boot, false },
+    { "a connection without a sync", connected, true },
+    { "a connection without a sync: boot", connected_boot, false },
+    { "a connection, then the put back", connected_put_back, true },
+    { "a connection, then P1", connected_nothing_came, true },
+    { "a connection, then P2 and the rest", connected_part_then_rest, true },
+    { "a connection, half an ArtworkDB", connected_half_db, true },
+    { "a connection not taken in", connected_later, true },
+    { "a connection not taken in: boot", connected_later_boot, false },
+    { "a connection, no list", connected_no_list, true },
+    { "a connection, half a list", connected_half_list, true },
     { "P1 nothing came", nothing_came, true },
     { "P1 small ArtworkDB", small_db, true },
     { "P2 part then rest", part_then_rest, true },
@@ -2771,7 +2903,7 @@ static const struct phase phases[] = {
     { "a link cleared by the sync", link_cleared, true },
     { "P1, links cleared", p1_cleared, true },
     { "P1, links cleared: boot", p1_cleared_boot, false },
-    { "P1, links given to other songs", p1_relinked, true },
+    { "links given to other songs", relinked, true },
     { "Rebuild again after P1, links cleared", rebuild_after_cleared, true },
     { "a wait not listed, links cleared, put back", unlisted_cleared, true },
     { "links cleared, nothing set aside", cleared_in_place, true },

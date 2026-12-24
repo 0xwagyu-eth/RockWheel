@@ -22173,13 +22173,13 @@
 </phrase>
 <phrase>
   id: LANG_REBUILD_COVERS_RETURN
-  desc: the first line of Rebuild Synced Covers' screen when it is selected again before a sync, above LANG_REBUILD_COVERS_PUT_BACK: as the first sentence of LANG_REBUILD_COVERS_ABOUT, at the next sync the computer writes every cover again
+  desc: the first line of Rebuild Synced Covers' screen when it is selected again before a sync, above LANG_REBUILD_COVERS_PUT_BACK: the rebuild asked for before it is waiting for that sync already
   user: core
   <source>
-    *: "Your computer will make every cover again at the next sync."
+    *: "Rebuild is already waiting for the next sync."
   </source>
   <dest>
-    *: "O computador volta a fazer todas as capas na próxima sincronização."
+    *: "As novas capas já estão à espera da próxima sincronização."
   </dest>
   <voice>
     *: ""

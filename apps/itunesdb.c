@@ -7844,6 +7844,38 @@ static bool waiting_header_read(int fd, struct waiting_header *h,
     return ok;
 }
 
+/* The wait's list, read through in the order of its hashes. */
+struct waiting_reader {
+    int fd;             /* at its first hash */
+    uint32_t left;
+    int at, got;
+    uint64_t block[WAITING_BLOCK];
+};
+
+/* Whether the list has the song; the songs are asked in their hashes' order. */
+static bool waiting_listed(struct waiting_reader *r, uint64_t hash)
+{
+    for (;;)
+    {
+        if (r->at == r->got)
+        {
+            const int n = MIN(r->left, (uint32_t)WAITING_BLOCK);
+            const ssize_t size = n * sizeof(*r->block);
+            if (!n || read(r->fd, r->block, size) != size)
+            {
+                r->left = 0;
+                return false;
+            }
+            r->left -= n;
+            r->got = n;
+            r->at = 0;
+        }
+        if (r->block[r->at] >= hash)
+            return r->block[r->at] == hash;
+        r->at++;
+    }
+}
+
 static void covers_said_cut(void);
 
 #ifdef HAVE_TAGCACHE
@@ -7873,14 +7905,14 @@ static bool art_waiting(const struct track *t, struct art_image *images,
    its image ends it too, as it would hold for good with a computer that
    doesn't write them: the rest are made on the iPod then, the covers' making
    said cut short for it. Not one after a list made with no image in ArtworkDB
-   (h.images 0), as Rebuild's own import leaves it: a sync that brings none
-   after it has the old artwork put back (art_nothing_came()). images and
-   count are as read_images() gave them, none if it failed. aside: the old
-   artwork is set aside; with none_new, no image in ArtworkDB, the wait holds
-   without its file, as a cut before it was written leaves it. A list with no
-   image and no artwork set aside, as a cut left it after the old artwork was
-   put back, goes. It takes no memory of its own: the tracks go by their
-   hashes, the list in the same order. */
+   (h.images 0), as Rebuild's own import leaves it: the old artwork goes back
+   instead (art_nothing_came()), or the wait goes on. images and count are as
+   read_images() gave them, none if it failed. aside: the old artwork is set
+   aside; with none_new, no image in ArtworkDB, the wait holds without its
+   file, as a cut before it was written leaves it. A list with no image and no
+   artwork set aside, as a cut left it after the old artwork was put back,
+   goes. It takes no memory of its own: the tracks go by their hashes, the
+   list in the same order. */
 static void waiting_note(struct art_image *images, int count, bool aside,
                          bool none_new)
 {
@@ -7900,9 +7932,8 @@ static void waiting_note(struct art_image *images, int count, bool aside,
        artwork. */
     const bool synced = listed && h.images
                         && (h.db_size != db_size || h.db_mtime != db_mtime);
-    uint64_t block[WAITING_BLOCK];
-    uint32_t left = synced ? h.count : 0, waiting = 0;
-    int at = 0, got = 0;
+    struct waiting_reader r = { .fd = fd, .left = synced ? h.count : 0 };
+    uint32_t waiting = 0;
     bool brought = false;
     for (int i = 0; i < db.count; i++)
     {
@@ -7914,29 +7945,7 @@ static void waiting_note(struct art_image *images, int count, bool aside,
             waiting++;
             continue;
         }
-        /* Whether it was listed: the list is read on to its hash. */
-        while (!brought)
-        {
-            if (at == got)
-            {
-                const int n = MIN(left, (uint32_t)WAITING_BLOCK);
-                if (!n || read(fd, block, n * sizeof(uint64_t))
-                          != (ssize_t)(n * sizeof(uint64_t)))
-                {
-                    left = 0;
-                    break;
-                }
-                left -= n;
-                got = n;
-                at = 0;
-            }
-            if (block[at] >= t->st.hash)
-            {
-                brought = block[at] == t->st.hash;
-                break;
-            }
-            at++;
-        }
+        brought = brought || waiting_listed(&r, t->st.hash);
     }
     if (fd >= 0)
         close(fd);
@@ -7969,11 +7978,11 @@ static void waiting_note(struct art_image *images, int count, bool aside,
             const struct track *t = &db.tracks[db.by_hash[i]];
             if (!art_waiting(t, images, count))
                 continue;
-            block[n++] = t->st.hash;
+            r.block[n++] = t->st.hash;
         }
         if (n == WAITING_BLOCK || (i == db.count && n))
         {
-            ok = write(fd, block, n * sizeof(uint64_t))
+            ok = write(fd, r.block, n * sizeof(uint64_t))
                  == (ssize_t)(n * sizeof(uint64_t));
             n = 0;
         }
@@ -7987,14 +7996,31 @@ static void waiting_note(struct art_image *images, int count, bool aside,
 }
 
 #ifdef HAVE_SYNCED_MENU_COVERS
+/* Whether the songs that iTunesDB gives a cover are those the wait lists, but
+   for any gone since: Finder writes iTunesDB again at a connection without a
+   sync too, with the songs' links as they were. */
+static bool waiting_songs_same(int fd, uint32_t count)
+{
+    struct waiting_reader r = { .fd = fd, .left = count };
+    for (int i = 0; i < db.count; i++)
+    {
+        const struct track *t = &db.tracks[db.by_hash[i]];
+        if (t->path && waiting_listed(&r, t->st.hash) != (t->art != 0))
+            return false;
+    }
+    return true;
+}
+
 /* Puts the old artwork back after a sync since Rebuild Synced Covers brought
    no cover: the import that listed the songs waiting saw no image in
-   ArtworkDB (h.images 0), and ArtworkDB still lists none. The old artwork,
-   the computer's own as it left it, goes back in place of the empty folder.
-   It goes by what the folder holds, not by the file's size or time: a sync
-   that wrote a cover lists it in ArtworkDB's images and writes its frames
-   beside it, and the put back takes only a folder with nothing in it but an
-   ArtworkDB that lists none and a Mac's leavings. True if it was put back. */
+   ArtworkDB (h.images 0), ArtworkDB still lists none, and a song has come
+   with a link or lost its own; with the same songs linked, the wait goes on.
+   The old artwork, the computer's own as it left it, goes back in place of
+   the empty folder. It goes by what the folder holds, not by the file's size
+   or time: a sync that wrote a cover lists it in ArtworkDB's images and
+   writes its frames beside it, and the put back takes only a folder with
+   nothing in it but an ArtworkDB that lists none and a Mac's leavings. True
+   if it was put back. */
 static bool art_nothing_came(void)
 {
     struct waiting_header h;
@@ -8002,11 +8028,13 @@ static bool art_nothing_came(void)
     const int fd = open(COVERS_WAITING, O_RDONLY);
     if (fd < 0)
         return false;
-    const bool read_ok = waiting_header_read(fd, &h, &listed);
+    const bool due = waiting_header_read(fd, &h, &listed) && listed
+                     && !h.images
+                     && (h.db_size != db_size || h.db_mtime != db_mtime)
+                     && synced_covers_waiting()
+                     && !waiting_songs_same(fd, h.count);
     close(fd);
-    if (!read_ok || !listed || h.images
-        || (h.db_size == db_size && h.db_mtime == db_mtime)
-        || !synced_covers_waiting())
+    if (!due)
         return false;
     const bool back = synced_covers_put_back();
     if (back)
