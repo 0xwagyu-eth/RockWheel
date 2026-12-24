@@ -1732,6 +1732,20 @@ static bool check_all_headers(void)
     return true;
 }
 
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+/* The songs are about to go by another commit id. What Updating Library makes
+   of them says which one it is of, but for the covers and About's disk use:
+   those are said not made first, so that the power gone at any moment from
+   here on leaves them to the next boot. */
+static void library_changing(void)
+{
+#ifdef ITUNESDB_HAVE_ART
+    itunesdb_covers_later();
+#endif
+    disk_use_outdated();
+}
+#endif
+
 static bool update_master_header(void)
 {
     struct master_header myhdr;
@@ -4780,6 +4794,10 @@ static volatile int import_part;
    are steps of their own, except after an import or the boot's own work,
    where the whole check is one bar */
 static volatile bool check_running;
+/* and the fingerprint's walk before it, of all the folders this one goes
+   through, each to its end, met no database.ignore or .unignore: check_dir()
+   looks for none */
+static bool check_no_ignores;
 /* import_unchanged()'s look at the files, under the load's phase; the scan
    follows if a song changed. Set before that phase, so a poll never sees the
    phase alone, and kept until the scan's (set_import_phase()). */
@@ -9625,6 +9643,9 @@ static bool commit(void)
         if (!master_written)
             goto commit_error;
 
+#if !defined(PLUGIN) && !defined(__PCTOOL__)
+        library_changing();
+#endif
         /* all written: from here on, a reboot finishes the commit */
         journal.state = JOURNAL_SWAPPING;
         if (!write_journal(&journal))
@@ -11262,7 +11283,10 @@ bool tagcache_update_runtime(int (*update)(const char *filename,
        the albums added last. */
     const bool changed = deleted > 0 || redated;
     if (changed)
+    {
+        library_changing();
         current_tcmh.commitid++;
+    }
 
     for (int tag = 0; tag < TAG_COUNT; tag++)
     {
@@ -11482,6 +11506,7 @@ bool tagcache_history_request(void)
 
 void tagcache_raise_commitid(void)
 {
+    library_changing();
     current_tcmh.commitid++;
 #ifdef TAGCACHE_SORT_FIELDS
     if (update_master_header())
@@ -13370,6 +13395,9 @@ wend_finished:
         /* What is made from the database goes by this, as after an import
            that removed songs: the kept lists, the list of all songs, Cover
            Flow's albums. */
+#ifndef __PCTOOL__
+        library_changing();
+#endif
         current_tcmh.commitid++;
 #ifdef TAGCACHE_SORT_FIELDS
         if (update_master_header())
@@ -13785,21 +13813,30 @@ static inline void walk_leave(struct walk_trail *t)
 }
 
 #ifdef TAGCACHE_FINGERPRINT
-/* Whether the check's walk (check_dir() from the scan's roots, "/" being the
-   volumes' roots) reads the file at path: each folder on the way down one it
-   goes into, as deep as it goes, and the file's name one it reads */
+/* Whether the scan goes from folders set by hand (Select directories to scan)
+   rather than from "/" */
+static bool scan_folders_set(void)
+{
+    return strcmp(global_settings.tagcache_scan_paths, PATH_ROOTSTR);
+}
+
+/* Whether the fingerprint's walk, which is the check's (check_dir()) from "/",
+   the volumes' roots, reads the file at path: each folder on the way down one
+   it goes into, as deep as it goes, and the file's name one it reads */
 static bool scan_walks_folder_of(const char *path)
 {
     const char *rest = path;
 #ifdef HAVE_MULTIVOLUME
     const int volume = path_strip_volume(path, &rest, false);
-    /* on a volume the scan's roots have, as do_tagcache_build() makes
-       them of "/": the simulator's in its volume-root mode alone */
+    /* on a volume the walk's roots have, as do_tagcache_build() makes them
+       of "/": the simulator's in its volume-root mode alone. Without one's
+       name, as in a scan's folder set by hand, it's the one "/" shows. */
     extern bool ns_volume_is_visible(int volume); /*rb_namespace.c*/
 #ifdef SIMULATOR
     if (sim_root_is_volume())
 #endif
-    if (volume < 0 || volume >= NUM_VOLUMES || !ns_volume_is_visible(volume))
+    if (volume != ROOT_VOLUME && (volume < 0 || volume >= NUM_VOLUMES
+                                  || !ns_volume_is_visible(volume)))
         return false;
 #endif
     char prefix[MAX_PATH];
@@ -13932,7 +13969,7 @@ static bool check_dir(const char *dirname, int add_files)
        yet, each look costs 11 ms */
     int ignore = 0, unignore = 0;
 #ifndef __PCTOOL__
-    if (!itunesdb_synced_path(dirname))
+    if (!check_no_ignores && !itunesdb_synced_path(dirname))
 #endif
         check_ignore(dirname, &ignore, &unignore);
 
@@ -14261,7 +14298,7 @@ void do_tagcache_build(const char *path[])
        mode, where the roots are the iPod's (filesystem-sim.c) */
     added = !sim_root_is_volume();
 #endif
-    char volnamebuf[NUM_VOLUMES][VOL_MAX_LEN + 1];
+    char volnamebuf[NUM_VOLUMES][VOL_MAX_LEN + 2];
     /* we can just parse the root directory ('/') and get to any mounted
     * volume but we can also enumerate a volume in the root directory
     * when this occurs it leads to multiple entries since the files can
@@ -14947,16 +14984,18 @@ static long temp_entries(void)
    (Q_CHECK_OUTSIDE) is skipped when the fingerprint of exactly what it reads
    equals the one saved after the last check that went through; any doubt has
    it run. Three FNV-1a sums, each in its walk's order:
-   - outside: the check's walk (check_dir()) from the scan's roots, through the
-     folders it enters (scan_enters()) and no deeper: each folder by depth and
-     name, each file it reads (songs, cover images, database.ignore and
-     .unignore, in ignored folders too) by depth, name, size and FAT time;
+   - outside: the check's walk (check_dir()) from "/", wherever the scan's own
+     folders are, through those it enters (scan_enters()) and no deeper: each
+     by depth and name, each file it reads (songs, cover images,
+     database.ignore and .unignore, in ignored folders too) by depth, name,
+     size and FAT time;
    - finder: all of Finder's folder (ITUNESDB_MUSIC_DIR) by the same;
    - identity: this firmware, FP_VERSION, the menu language's first alphabets
-     and Use Sort Fields (order_stale()), the database's commit id, entries and
-     data size, the size and FAT time of each of its files but the statistics'
-     and dumps', then Finder's Sort fields and iTunesDB (retag_differs()).
-     Without those two, which every sync changes, it is the core identity.
+     and Use Sort Fields (order_stale()), the scan's folders, the database's
+     commit id, entries and data size, the size and FAT time of each of its
+     files but the statistics' and dumps', then Finder's Sort fields and
+     iTunesDB (retag_differs()). Without those two, which every sync changes,
+     it is the core identity.
    An import whose iTunesDB lists the last import's songs and tags goes by it
    too (import_unchanged()): with FP_AFTER_IMPORT and the files' sums and core
    unchanged since, its scan and passes would find nothing and are left out.
@@ -15005,6 +15044,7 @@ static unsigned int fp_pending_cut;
 /* and the songs its walk met outside Finder's folder, as count_dir() counts
    them; -1 where it can't tell */
 static int fp_pending_songs;
+static bool fp_pending_ignores; /* its fp_sum's */
 /* the check follows an import, and is saved with FP_AFTER_IMPORT */
 static bool fp_pending_after_import;
 
@@ -15024,6 +15064,7 @@ struct fp_sum
     /* FP_OUTSIDE's folders the dircache couldn't read to their end, summed as
        far as it did: the check reads no more of them */
     unsigned int cut;
+    uint64_t audio;     /* both files' walks': disk_use_songs()'s bytes */
     const char *doubt;  /* why it can't stand for the check, NULL if it can */
     /* FP_TAKE's: what of each entry is summed (tagcache_folder_sum()) */
     int (*take)(const char *name, bool folder, int depth);
@@ -15043,6 +15084,7 @@ static void fp_sum_init(struct fp_sum *s)
     s->songs = 0;
     s->ignores = false;
     s->cut = 0;
+    s->audio = 0;
     s->doubt = NULL;
     s->take = NULL;
 }
@@ -15062,6 +15104,13 @@ static void fp_add_u32(struct fp_sum *s, uint32_t v)
 static void fp_add_name(struct fp_sum *s, const char *name)
 {
     fp_add(s, name, strlen(name) + 1);
+}
+
+/* A file of 2 GB or more counts as none, as dir_get_info() gives it. */
+static void fp_audio(struct fp_sum *s, const char *path, uint32_t size)
+{
+    if (size <= INT32_MAX && disk_use_counts(path))
+        s->audio += size;
 }
 
 /* An entry the walk met: summed if the check reads it; true for a folder to
@@ -15092,7 +15141,10 @@ static bool fp_entry(struct fp_sum *s, int mode, int depth, const char *path,
                 break;
             }
             if (probe_file_format(name) != AFMT_UNKNOWN)
+            {
                 s->songs++;
+                fp_audio(s, path, info->size);
+            }
             else if (!strcasecmp(name, "database.ignore")
                      || !strcasecmp(name, "database.unignore"))
                 s->ignores = true;
@@ -15100,6 +15152,8 @@ static bool fp_entry(struct fp_sum *s, int mode, int depth, const char *path,
                 return false;
             break;
         case FP_FINDER:
+            if (!folder)
+                fp_audio(s, path, info->size);
             break;
         case FP_DATABASE:
             /* its files, those of the statistics and the dumps aside, which
@@ -15270,7 +15324,7 @@ static bool fp_files(struct fp_sum *outside, struct fp_sum *finder)
     }
 #endif
     extern bool ns_volume_is_visible(int volume); /*rb_namespace.c*/
-    char root[VOL_MAX_LEN + 1];
+    char root[VOL_MAX_LEN + 2];
     bool any = false;
     for (int v = 0; v < NUM_VOLUMES && !outside->doubt; v++)
     {
@@ -15305,6 +15359,7 @@ static bool fp_identity(struct fp_sum *s, uint64_t *core)
     /* only Off goes in, so On sums as before the setting existed */
     if (!sort_fields_wanted())
         fp_add_u32(s, ORDER_NAMES_ONLY);
+    fp_add_name(s, global_settings.tagcache_scan_paths);
     fp_add_u32(s, current_tcmh.commitid);
     fp_add_u32(s, current_tcmh.tch.entry_count);
     fp_add_u32(s, current_tcmh.tch.datasize);
@@ -15318,13 +15373,34 @@ static bool fp_identity(struct fp_sum *s, uint64_t *core)
     return !s->doubt;
 }
 
+/* Whether the walks go through each of the scan's folders set by hand: the
+   outside one, or Finder's for iPod_Control/Music. Neither reads what is in
+   iPod_Control itself, as a database.ignore, which a scan from it heeds. */
+static bool fp_walks_folders(void)
+{
+    char str[sizeof(global_settings.tagcache_scan_paths)];
+    char *folder[MAX_STATIC_ROOTS];
+    strmemccpy(str, global_settings.tagcache_scan_paths, sizeof(str));
+    const int n = split_string(str, ':', folder, MAX_STATIC_ROOTS);
+    for (int i = 0; i < n; i++)
+    {
+        char file[MAX_PATH];
+        if (!strcmp(folder[i], PATH_ROOTSTR))
+            continue;
+        if (snprintf(file, sizeof(file), "%s/x", folder[i]) >= (int)sizeof(file)
+            || (!itunesdb_synced_path(file) && !scan_walks_folder_of(file)))
+            return false;
+    }
+    return n > 0;
+}
+
 /* Why the check can't be skipped whatever the files, or NULL. For an import's
    decision (importing), made before its database is loaded and its counts are
    in, those are asked for at its save (fp_import_end(), fp_work_left()). */
 static const char *fp_doubt(bool importing)
 {
-    if (strcmp(global_settings.tagcache_scan_paths, PATH_ROOTSTR))
-        return "the scan's folders set by hand";
+    if (scan_folders_set() && !fp_walks_folders())
+        return "a folder to scan its walks don't enter";
     if (strcasecmp(tc_stat.db_path, ROCKBOX_DIR))
         return "the database's folder set by hand";
     if (restore_pending)
@@ -15373,12 +15449,15 @@ static long fp_ms_since(unsigned long start)
 }
 
 /* The files' sums now, for the check about to run or an import's decision
-   (importing, fp_doubt()), kept for the save: NULL, or the doubt */
+   (importing, fp_doubt()), kept for the save: NULL, or the doubt. The songs'
+   bytes go to About's count (disk_use.c), but where a database.ignore leaves
+   some out or a folder is cached in part. */
 static const char *fp_files_take(struct fp_record *now, bool importing)
 {
     struct fp_sum outside, finder;
     fp_sum_init(&outside);
     fp_sum_init(&finder);
+    disk_use_songs(false, 0);
     const char *doubt = fp_doubt(importing);
     if (!doubt && !fp_files(&outside, &finder))
         doubt = outside.doubt ? outside.doubt : finder.doubt;
@@ -15392,8 +15471,11 @@ static const char *fp_files_take(struct fp_record *now, bool importing)
     now->files = outside.files + finder.files;
     fp_pending = *now;
     fp_pending_songs = outside.ignores ? -1 : outside.songs;
+    fp_pending_ignores = outside.ignores;
     fp_pending_cut = outside.cut;
     fp_pending_valid = true;
+    if (!outside.ignores && !outside.cut)
+        disk_use_songs(true, outside.audio + finder.audio);
     return NULL;
 }
 
@@ -15408,9 +15490,10 @@ static bool fp_files_now(const char *what, struct fp_record *now)
     return !doubt;
 }
 
+/* not of folders set by hand: the walk is of the whole disk */
 static int fp_outside_songs(void)
 {
-    return fp_pending_valid ? fp_pending_songs : -1;
+    return fp_pending_valid && !scan_folders_set() ? fp_pending_songs : -1;
 }
 
 #ifdef TAGCACHE_READ_WATCH
@@ -15833,6 +15916,8 @@ static void check_outside(void)
     outside_unwalked = 0;
     synced_pass_done = false;
     usb_stopped_pass = false;
+    check_no_ignores = fp_pending_valid && !fp_pending_ignores
+                       && !fp_pending_cut && !scan_folders_set();
 #endif
     check_failures = check_cut = 0;
 #ifdef TAGCACHE_READ_WATCH
@@ -15862,7 +15947,7 @@ static void check_outside(void)
         check_synced_files();
         passes = refs && updated;
     }
-    check_skips_synced = scan_outside = false;
+    check_skips_synced = scan_outside = check_no_ignores = false;
 #ifdef TAGCACHE_READ_WATCH
     if (check_unreadable)
         health_note("library check: unreadable songs left out %u,"

@@ -2976,23 +2976,24 @@ enum { CELL_UNREAD, CELL_READ, CELL_NONE };
    (smart_mixes_mosaics_update()), never as the pages are browsed. A page
    reads its own in one read before first drawn, then those of the pages near
    it, each whole and drawn once. Its head records what makes the pixels (the
-   firmware, the mosaic's size and the LCD's pixels) and the library and its
-   table of years as table_current() does, which number the entries' albums.
-   Each mosaic is of its mix's albums, which any row of the same albums draws,
-   and has each cell's album and cover as the lists' covers keep theirs
-   (list_covers_album_key(), list_covers_source()): one of the same albums
-   with the same covers is kept as the library changes, and only others are
-   remade. If of another firmware or size, damaged, of another library or with
-   the covers changed since (smart_mixes_mosaics_forget()), until Updating
-   Library has gone through it again, or without a row's albums, the page
-   reads that mix's covers one at a time. Written whole as one is made or none
-   was usable before, else its head alone over its own (mosaics_head_write()).
+   mosaic's size and the LCD's pixels) and the library and its table of years,
+   which number the entries' albums. Each mosaic is of its mix's albums, which
+   any row of the same albums draws, and has each cell's album and cover as the
+   lists' covers keep theirs (list_covers_album_key(), list_covers_source()):
+   one of the same albums with the same covers is kept as the library or the
+   firmware changes, and only others are remade. If of another version or
+   size, damaged, of another library or with the covers changed since
+   (smart_mixes_mosaics_forget()), until Updating Library has gone through it
+   again, or without a row's albums, the page reads that mix's covers one at a
+   time. Written whole as one is made or none was usable before, else its head
+   alone over its own (mosaics_head_write()).
    Layout: the head and entries in the first MOSAICS_DATA bytes, then a slot
    of ART_SLOT bytes per mosaic, at most SM_ALL_ROWS: 674,304 bytes on the
    Video and the classic, 333,312 on the iPod photo. */
 #define MOSAICS_FILE    ROCKBOX_DIR "/smart_mixes_covers.dat"
 #define MOSAICS_MAGIC   0x534d4d43 /* "SMMC" */
-/* Raise when the head or entries change. */
+/* Raise when the head or entries change, or how a cell is drawn: another
+   firmware's mosaics of this version are taken as they are. */
 #define MOSAICS_VERSION 2
 #define MOSAICS_DATA    1536
 #define MOSAICS_FORMAT  ((uint32_t)LCD_PIXELFORMAT << 16 | LCD_DEPTH << 8 \
@@ -3002,7 +3003,8 @@ enum { CELL_UNREAD, CELL_READ, CELL_NONE };
 
 /* What the pixels are made by. */
 struct mosaics_key {
-    uint32_t firmware;          /* crc_32() of rbversion */
+    uint32_t firmware;          /* crc_32() of the writer's rbversion: 3.0.0
+                                   takes its own alone, this one any */
     uint32_t side, tile;        /* MOSAIC_INSIDE, MOSAIC_TILE */
     uint32_t format;            /* MOSAICS_FORMAT */
 };
@@ -3039,7 +3041,7 @@ _Static_assert(sizeof(struct mosaics_head)
                "the mosaics' entries past the file's head");
 _Static_assert(MOSAICS_DATA % 512 == 0, "the slots off the sectors");
 
-/* The file as a page found it: none, of another firmware or size, of another
+/* The file as a page found it: none, of another version or size, of another
    library or covers, damaged, or of the current library. */
 enum { MOSAICS_NONE, MOSAICS_STALE, MOSAICS_DAMAGED, MOSAICS_FOUND };
 /* A page found the file damaged, its head or a slot: rewritten at the next
@@ -3070,7 +3072,8 @@ static int mosaics_state(const struct mosaics_head *h,
                          const struct mosaics_key *now)
 {
     if (h->magic != MOSAICS_MAGIC || h->version != MOSAICS_VERSION
-        || memcmp(&h->key, now, sizeof(*now)))
+        || h->key.side != now->side || h->key.tile != now->tile
+        || h->key.format != now->format)
         return MOSAICS_STALE;
     const struct mosaic_entry *e = (const struct mosaic_entry *)(h + 1);
     if (h->count > SM_ALL_ROWS
@@ -3486,15 +3489,9 @@ bool smart_mixes_mosaics_update(void (*progress)(int done, int total),
     {
         if (fd >= 0)
             close(fd);
-        /* none usable: none kept */
-        const bool gone = count == 0 && fd >= 0 && !had;
-        if (gone)
-            remove(MOSAICS_FILE);
         health_note("smart mixes' covers: %d mosaics of %d kept, none made, "
                     "%s", carried, count,
-                    count > 0 ? "the file as it was"
-                    : gone ? "no page with covers, their file removed"
-                    : "no page with covers");
+                    count > 0 ? "the file as it was" : "no page with covers");
         return false;
     }
     /* else each one's cells as they are now, by what their covers are, no
@@ -3664,7 +3661,7 @@ bool smart_mixes_mosaics_update(void (*progress)(int done, int total),
         snprintf(whys_text + at, sizeof(whys_text) - at, ")");
     static const char *const file_was[] = {
         [MOSAICS_NONE] = "no file",
-        [MOSAICS_STALE] = "their file of another firmware or size",
+        [MOSAICS_STALE] = "their file of another version or size",
         [MOSAICS_DAMAGED] = "their file damaged",
     };
     health_note("smart mixes' covers: %d mosaics of %d, %d kept and %d made%s "
@@ -4116,7 +4113,7 @@ static void opening_drawn(int page)
     static const char *const file_was[] = {
         [MOSAICS_NONE] = "no file",
         [MOSAICS_STALE] = "their file of another library, covers or "
-                          "firmware",
+                          "version",
         [MOSAICS_DAMAGED] = "their file damaged",
         [MOSAICS_FOUND] = "its mosaic not in their file",
     };

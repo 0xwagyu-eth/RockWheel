@@ -32,14 +32,27 @@
 void disk_use_usb_connected(void);
 /* As the computer has let the disk go: a count is owed. */
 void disk_use_usb_ended(void);
-/* The boot's check found the library changed: a count is owed. */
+/* The library's database is about to change: the count kept is of the one
+   before. For the thread that changes it; the main thread follows with
+   disk_use_library_changed(), a count owed. */
+void disk_use_outdated(void);
 void disk_use_library_changed(void);
+/* For the library's check, whose fingerprint walks every song's file
+   (tagcache.c): disk_use_counts() says whether the file at path is counted as
+   audio, by its path as the count's own walk goes, database.ignore aside;
+   disk_use_songs() gives those files' bytes, for a count after it in the same
+   Updating Library, or none known as another walk begins. A file of 2 GB or
+   more has none. */
+bool disk_use_counts(const char *path);
+void disk_use_songs(bool known, uint64_t bytes);
 /* Whether a count is owed. */
 bool disk_use_due(void);
-/* The count owed, if one is: from the main thread, by Updating Library.
-   go_on, if any, is asked as the walk goes, and false stops it, the count
-   owed still. True once none is owed. */
-bool disk_use_count(bool (*go_on)(void));
+/* The count owed, if one is or the songs' bytes given last aren't those kept:
+   from the main thread, by Updating Library.
+   progress, if any, is given the files met, of a number not known; go_on, if
+   any, is asked as the walk goes, and false stops it, the count owed still.
+   True once none is owed. */
+bool disk_use_count(void (*progress)(unsigned long files), bool (*go_on)(void));
 /* For an audio file the iPod removes itself, an episode: disk_use_removing()
    takes its size before its remove(), disk_use_removed() takes it off the
    count after it, and disk_use_flush() writes the count once a deletion of

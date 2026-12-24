@@ -738,7 +738,9 @@ bool itunesdb_covers_counts(uint32_t *songs, uint32_t *shown,
 /* The memory of the covers' tables of albums, songs and pictures, and of the
    iPod photo's pane's songs, as they are now. */
 size_t itunesdb_covers_bytes(void);
-/* Room for a cover more, the next import's kept; else the message (misc.h). */
+/* Room for a cover more, the next import's kept; without it
+   itunesdb_covers_room() leaves the message (misc.h). */
+bool itunesdb_covers_disk_fits(void);
 bool itunesdb_covers_room(void);
 /* 1 made, 0 not, as with no place left: none, made again by a making that
    begins with a slot free; -1 for no room left on the disk or a write failed,

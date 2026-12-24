@@ -41,6 +41,8 @@
 #   make -C tests check-wheel    the click wheel's policy, and its drivers
 #                                against 1be9ae95b6's (wheel/ref)
 #   make -C tests check-disk     the "disk free, don't wake it" predicate
+#   make -C tests check-diskuse  About's disk use by its own walk and by the
+#                                library check's, and when none is kept
 #   make -C tests check-ata      what a drive's IDENTIFY says of flash,
 #                                against BASE's rules (ata/ref)
 #   make -C tests check-atawait  how long the ATA drivers' waits let a
@@ -64,6 +66,9 @@
 #                                of its reads failing, whichever it is: what
 #                                it leaves is what a power cut may, and
 #                                nothing else changes
+#   make -C tests check-libcheck the library check's fingerprint: skipped with
+#                                nothing changed, never with a song, a mark
+#                                or the folders to scan changed
 #   make -C tests check-lines    the playlists' readers of their lines
 #                                against BASE's (lines/ref)
 #   make -C tests check-panic    the crash record, its copies and their vote
@@ -154,6 +159,7 @@ FIRMWARE_OBJ := $(addprefix $(OBJ)/,$(FIRMWARE_SRC:.c=.o))
 LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	$(OBJ)/apps/file_write.o
 
+.PHONY: check-libcheck
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise check-history-sort \
 	check-codecs check-atawait check-fatsearch check-dircache \
@@ -161,7 +167,8 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-wheel check-disk check-ata check-mount check-lines check-panic \
 	check-hang check-fw check-settings check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
-	check-genres-tags check-comments check-tag-walks check-codec-walks clean
+	check-genres-tags check-comments check-tag-walks check-codec-walks \
+	check-diskuse clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_rebuild \
 	$(BUILD)/test_cover_noise \
@@ -171,8 +178,12 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_iap $(BUILD)/test_iap_db $(BUILD)/test_iap2 \
 	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
-	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio
+	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio \
+	$(BUILD)/test_disk_use
 
+all: $(BUILD)/test_libcheck
+
+check: check-libcheck
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
 	check-codecs check-atawait check-fatsearch check-dircache \
@@ -182,7 +193,7 @@ check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
 	check-history-sort \
-	check-comments check-tag-walks check-codec-walks
+	check-comments check-tag-walks check-codec-walks check-diskuse
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -308,6 +319,28 @@ $(BUILD)/test_skin_ratio: $(OBJ)/bar/test_skin_ratio.o $(OBJ)/lib/check.o
 
 check-bar: $(BUILD)/test_skin_ratio
 	@$(BUILD)/test_skin_ratio
+
+# About's disk use: test_disk_use.c builds disk_use.c itself, with the library
+# check's walk, which diskuse/make_src.py takes out of tagcache.c as it is
+$(BUILD)/diskuse/check_src.c: $(ROOT)/apps/tagcache.c \
+		$(TESTS)/diskuse/make_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/diskuse/make_src.py $< $@
+
+$(OBJ)/diskuse/test_disk_use.o: $(TESTS)/diskuse/test_disk_use.c \
+		$(ROOT)/apps/disk_use.c $(BUILD)/diskuse/check_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -DDISKUSE_SRC=\"$(BUILD)/diskuse/check_src.c\" \
+		-Wall -Wno-string-plus-int -MMD -c $< -o $@
+
+$(BUILD)/test_disk_use: $(OBJ)/diskuse/test_disk_use.o $(FIRMWARE_OBJ) \
+		$(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-diskuse: $(BUILD)/test_disk_use
+	@$(BUILD)/test_disk_use
 
 # The Songs orders' sort from the order made before, and its proof:
 # orders/make_src.py takes the parts out of apps/tagtree.c as they are
@@ -1087,6 +1120,29 @@ $(OBJ)/iap/test_iap.o: $(TESTS)/iap/test_iap.c
 $(BUILD)/test_iap: $(OBJ)/iap/test_iap.o $(IAP_LIB_OBJ) $(OBJ)/lib/check.o
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+# The library check's fingerprint, which libcheck/make_src.py takes out of
+# tagcache.c as it is
+$(BUILD)/libcheck/libcheck_src.c: $(ROOT)/apps/tagcache.c \
+		$(TESTS)/libcheck/make_src.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(TESTS)/libcheck/make_src.py $< $@
+
+$(OBJ)/libcheck/test_libcheck.o: $(TESTS)/libcheck/test_libcheck.c \
+		$(BUILD)/libcheck/libcheck_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) \
+		-DLIBCHECK_SRC=\"$(BUILD)/libcheck/libcheck_src.c\" -Wall \
+		-Wno-unused-function -MMD -c $< -o $@
+
+$(BUILD)/test_libcheck: $(OBJ)/libcheck/test_libcheck.o $(FIRMWARE_OBJ) \
+		$(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-libcheck: $(BUILD)/test_libcheck
+	@$(BUILD)/test_libcheck
 
 # A car's lists through platform.c as it is, with libiap, against
 # db_library.c's database, whose searches keep their names given once with

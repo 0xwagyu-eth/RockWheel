@@ -219,12 +219,14 @@ struct dirinfo sim_dir_get_info(DIR *dirp, struct sim_dirent *entry)
     struct dirinfo info = { 0 };
     char p[MAX_PATH * 3];
     struct stat st;
-    snprintf(p, sizeof(p), "%s/%s", d->path, entry->d_name);
+    /* without an entry, the folder itself */
+    snprintf(p, sizeof(p), "%s/%s", d->path, entry ? entry->d_name : ".");
     if (!stat(p, &st))
     {
         info.attribute = S_ISDIR(st.st_mode) ? ATTR_DIRECTORY : 0;
         info.size = st.st_size;
         info.mtime = st.st_mtime;
+        info.firstcluster = st.st_ino;
     }
     return info;
 }

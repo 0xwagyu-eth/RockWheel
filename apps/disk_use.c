@@ -44,12 +44,14 @@
 
 /* USE_FILE keeps the count. USB removes it as it connects, so a session the
    iPod didn't see end, as one in Apple's disk mode by way of RockWheel,
-   leaves none and the next boot counts again. A change made without
-   RockWheel, as a sync in disk mode entered with the buttons, shows at boot
-   by the stamps kept with the count and by the library's check (root_menu.c);
-   one neither sees, as a song replaced in a card reader, lasts until the next
-   USB session. The iPod itself removes only episodes
-   (tagcache_delete_track()), whose sizes are taken off. */
+   leaves none and the next boot counts again; the library's thread does
+   before it changes the database, as a power-off can come before the count
+   (disk_use_outdated()). A change made without RockWheel, as a sync in disk
+   mode entered with the buttons, shows at boot by the stamps kept with the
+   count, by the library's check (root_menu.c) and by the songs' bytes its walk
+   met (disk_use_songs()): others than those kept, and the count is made again.
+   The iPod itself removes only episodes (tagcache_delete_track()), whose sizes
+   are taken off. After that walk the photos alone are left to count. */
 #define USE_FILE    ROCKBOX_DIR "/disk_use.dat"
 #define USE_MAGIC   0x32535544  /* "DUS2" */
 #define PHOTOS_DIR  "Photos"    /* at the volume's root */
@@ -74,17 +76,30 @@ static bool owed;
 static bool dirty;      /* a removal taken off, not written yet */
 static uint64_t audio, photos;
 
+/* the songs' bytes by the library check's walk, for the count after it alone:
+   dropped with that count, by USB and by a removal */
+static struct {
+    bool known;
+    uint64_t bytes;
+} checked;
+
 /* where in the disk a folder is: its files' kind goes by it */
 enum place { ANYWHERE, IN_PHOTOS, IN_IPOD_CONTROL, IN_FINDER };
 
+/* A folder's audio, below it too, by whether the folder above it is counted:
+   its own listing says so only at its end, by a database.unignore or
+   database.ignore in it. */
+struct audio_sum { uint64_t counted, ignored; };
+
 /* the walk's */
 static char path[MAX_PATH];
+static void (*show_files)(unsigned long files);
 static bool (*keep_going)(void);
 static bool stopped;
 static long next_look;
 static long cluster[MAX_DEPTH + 1]; /* the folders it is in, by first cluster */
 static unsigned long files, unopened, loops;
-static uint64_t walk_audio, walk_photos;
+static uint64_t walk_photos;
 
 static uint64_t removing;   /* the size of an audio file being removed */
 
@@ -169,15 +184,27 @@ void disk_use_usb_connected(void)
 void disk_use_usb_ended(void)
 {
     look();
-    have = false;
+    have = checked.known = false;
     owed = true;
+}
+
+void disk_use_outdated(void)
+{
+    remove(USE_FILE);
 }
 
 void disk_use_library_changed(void)
 {
     look();
-    have = false;
+    have = dirty = false;
     owed = true;
+    remove(USE_FILE);
+}
+
+void disk_use_songs(bool known, uint64_t bytes)
+{
+    checked.known = known;
+    checked.bytes = bytes;
 }
 
 bool disk_use_due(void)
@@ -193,6 +220,8 @@ static void now_and_then(void)
     if (!TIME_AFTER(current_tick, next_look))
         return;
     yield();
+    if (show_files)
+        show_files(files);
     if (keep_going && !keep_going())
         stopped = true;
     next_look = current_tick + HZ / 20;
@@ -213,24 +242,54 @@ static bool windows_bin(const char *name)
     return !strcasecmp(name, "$RECYCLE.BIN") || !strcmp(name, "RECYCLED");
 }
 
+/* What a name is by its extension: MP4 is audio but in Finder's folder. */
+enum kind { NOT_AUDIO, AUDIO, MP4 };
+
+static enum kind kind_of(const char *name, const char *ext)
+{
+    static const char *const not_audio[] = { "wmv", "asf", "rm", "rmvb", "iso" };
+    if (probe_file_format(name) == AFMT_UNKNOWN)
+        return NOT_AUDIO;
+    for (size_t i = 0; i < ARRAYLEN(not_audio); i++)
+    {
+        if (!strcasecmp(ext, not_audio[i]))
+            return NOT_AUDIO;
+    }
+    return strcasecmp(ext, "mp4") ? AUDIO : MP4;
+}
+
 /* Whether the name is an audio file's, in Finder's folder or not: one Rockbox
    plays, but for those as often a video or a disk image. An .mp4 in Finder's
    folder is taken for a video, as Finder copies its AAC music as .m4a, .m4b
    or .m4p; elsewhere it is music put there for Rockbox to play. iTunesDB's
    media type would tell for certain, but an import doesn't keep the videos'
-   paths, so an .mp4 of sound alone in Finder's folder counts as Other. */
+   paths, so an .mp4 of sound alone in Finder's folder counts as Other. The
+   last few extensions' kinds are kept: probe_file_format() compares a name
+   with every one Rockbox plays. */
 static bool audio_name(const char *name, bool finder)
 {
-    static const char *const not_audio[] = { "wmv", "asf", "rm", "rmvb", "iso" };
-    if (probe_file_format(name) == AFMT_UNKNOWN)
+    static struct { char ext[8]; enum kind kind; } last[4];
+    static unsigned int next;
+    const char *ext = strrchr(name, '.');
+    if (!ext || !*++ext)
         return false;
-    const char *ext = strrchr(name, '.') + 1; /* probe_file_format() found one */
-    for (size_t i = 0; i < ARRAYLEN(not_audio); i++)
+    enum kind kind;
+    size_t i = 0;
+    while (i < ARRAYLEN(last) && strcmp(last[i].ext, ext))
+        i++;
+    if (i < ARRAYLEN(last))
+        kind = last[i].kind;
+    else
     {
-        if (!strcasecmp(ext, not_audio[i]))
-            return false;
+        kind = kind_of(name, ext);
+        if (strlen(ext) < sizeof(last[0].ext))
+        {
+            strcpy(last[next].ext, ext);
+            last[next].kind = kind;
+            next = (next + 1) % ARRAYLEN(last);
+        }
     }
-    return !finder || strcasecmp(ext, "mp4");
+    return kind == AUDIO || (kind == MP4 && !finder);
 }
 
 /* Returns a folder's place, by its name and that of the one it's in. */
@@ -245,44 +304,22 @@ static enum place place_of(enum place outer, int depth, const char *name)
     return outer;
 }
 
-/* Whether the folder at path has a file of that name. */
-static bool has_file(size_t len, const char *name)
+/* Walks the folder at path, depth folders down from the root, and returns its
+   audio. Names with a dot first other than the Mac's own (passed_over()) are
+   music as any; in iPod_Control only Finder's Music has audio. */
+static struct audio_sum walk(int depth, enum place place)
 {
-    if (len + 1 + strlen(name) >= sizeof(path))
-        return false;
-    strlcpy(path + len, len > 1 ? "/" : "", sizeof(path) - len);
-    strlcat(path, name, sizeof(path));
-    const bool found = file_exists(path);
-    path[len] = '\0';
-    return found;
-}
-
-/* Walks the folder at path, depth folders down from the root, its files
-   counted as audio if counted is. Names with a dot first other than the
-   Mac's own (passed_over()) are music as any; in iPod_Control only Finder's
-   Music has audio. */
-static void walk(int depth, enum place place, bool counted)
-{
+    struct audio_sum sum = { 0, 0 };
     DIR *dir = opendir(path);
     if (!dir)
     {
         unopened++;
-        return;
+        return sum;
     }
     const size_t len = strlen(path);
-    if (depth == 0)
-        cluster[0] = dir_get_info(dir, NULL).firstcluster;
-    /* database.ignore leaves this folder's files out, and those of the
-       folders in it, which a database.unignore takes in again. Looked for
-       as the database's scan does: in /iPod_Control and /iPod_Control/Music
-       too, not in the folders of Finder's below them, which inherit it */
-    if (place == ANYWHERE || place == IN_IPOD_CONTROL
-        || (place == IN_FINDER && depth == 2))
-    {
-        const bool ignore = has_file(len, "database.ignore");
-        if (ignore != has_file(len, "database.unignore"))
-            counted = !ignore;
-    }
+    cluster[depth] = dir_get_info(dir, NULL).firstcluster;
+    uint64_t own = 0; /* its own files' */
+    bool ignore = false, unignore = false;
     struct dirent *entry;
     while (!stopped && (entry = readdir(dir)) != NULL)
     {
@@ -309,41 +346,90 @@ static void walk(int depth, enum place place, bool counted)
                 loops++;
                 continue;
             }
-            cluster[depth + 1] = info.firstcluster;
             if (len > 1)
                 path[len] = '/';
             memcpy(path + len + (len > 1), name, name_len + 1);
-            walk(depth + 1, place_of(place, depth, name), counted);
+            const struct audio_sum in = walk(depth + 1,
+                                             place_of(place, depth, name));
+            sum.counted += in.counted;
+            sum.ignored += in.ignored;
             path[len] = '\0';
             continue;
         }
         files++;
         if (place == IN_PHOTOS)
             walk_photos += info.size;
-        else if (counted && place != IN_IPOD_CONTROL
+        else if (!strcasecmp(name, "database.ignore"))
+            ignore = true;
+        else if (!strcasecmp(name, "database.unignore"))
+            unignore = true;
+        else if (place != IN_IPOD_CONTROL
                  && audio_name(name, place == IN_FINDER))
-            walk_audio += info.size;
+            own += info.size;
     }
     closedir(dir);
+    sum.counted += own;
+    /* database.ignore leaves this folder's files out, and those of the
+       folders in it, which a database.unignore takes in again. Heeded where
+       the database's scan looks for them: in /iPod_Control and
+       /iPod_Control/Music too, not in the folders of Finder's below them */
+    if (ignore != unignore && (place == ANYWHERE || place == IN_IPOD_CONTROL
+                               || (place == IN_FINDER && depth == 2)))
+    {
+        if (ignore)
+            sum.counted = sum.ignored;
+        else
+            sum.ignored = sum.counted;
+    }
+    return sum;
 }
 
-bool disk_use_count(bool (*go_on)(void))
+/* Whether a database.ignore leaves Finder's songs out: the library check,
+   which goes by iTunesDB for them, looks for none there. */
+static bool finder_ignored(void)
+{
+    return file_exists("/iPod_Control/database.ignore")
+           || file_exists("/iPod_Control/Music/database.ignore");
+}
+
+bool disk_use_count(void (*progress)(unsigned long files), bool (*go_on)(void))
 {
     look();
-    if (!owed)
+    bool songs = checked.known;
+    checked.known = false;
+    if (!owed && !(songs && checked.bytes != audio))
         return true;
     if (go_on && !go_on())
         return false;
 
     const long start = current_tick;
+    songs = songs && !finder_ignored();
+    if (!owed)
+    {
+        if (!songs)
+            return true; /* the same but for Finder's, which don't count */
+        disk_use_library_changed();
+    }
+    show_files = progress;
     keep_going = go_on;
     stopped = false;
     next_look = current_tick + HZ / 20;
     files = unopened = loops = 0;
-    walk_audio = walk_photos = 0;
-    strcpy(path, "/");
+    walk_photos = 0;
+    uint64_t walk_audio = checked.bytes;
     cpu_boost(true);
-    walk(0, ANYWHERE, true);
+    if (songs)
+    {
+        cluster[0] = 0;
+        strcpy(path, "/" PHOTOS_DIR);
+        if (dir_exists(path))
+            walk(1, IN_PHOTOS);
+    }
+    else
+    {
+        strcpy(path, "/");
+        walk_audio = walk(0, ANYWHERE).counted;
+    }
     cpu_boost(false);
     if (stopped)
         return false; /* owed still, from the start the next time */
@@ -354,52 +440,77 @@ bool disk_use_count(bool (*go_on)(void))
     have = true;
     keep();
     /* in units of 1000, as About's */
-    health_note("disk use counted: audio %lu MB, photos %lu MB, %lu files"
+    health_note("disk use counted: audio %lu MB%s, photos %lu MB, %lu files"
                 " in %ld ms, %lu folders not opened, %lu loops",
                 (unsigned long)(audio / 1000000),
+                songs ? " by the library check" : "",
                 (unsigned long)(photos / 1000000), files,
                 (current_tick - start) * 1000 / HZ, unopened, loops);
     return true;
 }
 
-/* Whether the walk counts the file at path as audio, by its path as the walk
-   goes, but for database.ignore, which leaves no episode in the database to
-   be deleted. */
-static bool counted_as_audio(const char *path)
+/* The folder disk_use_counts() was last asked about: the check asks for the
+   files of a folder one after another. */
+static struct {
+    char path[MAX_PATH];
+    size_t len;
+    bool known;
+    bool top;       /* the root */
+    bool audio;     /* audio is counted in it */
+    bool finder;
+} folder;
+
+/* Finds what the walk makes of the folder of these len bytes, by each name on
+   the way to it. */
+static void folder_look(const char *path, size_t len)
 {
-    const char *p = path;
+    memcpy(folder.path, path, len);
+    folder.path[len] = '\0';
+    folder.len = len;
+    folder.known = true;
+    folder.audio = false;
+    const char *p = folder.path;
 #ifdef HAVE_MULTIVOLUME
-    path_strip_volume(path, &p, false);
+    /* the first volume's, by its name or without: the walk enters no other */
+    const int volume = path_strip_volume(folder.path, &p, false);
+    if (volume > 0 && volume != ROOT_VOLUME)
+        return;
 #endif
     enum place place = ANYWHERE;
     int depth = 0;
-    const char *name = NULL;
     while (*p == '/')
     {
-        name = ++p;
-        const char *end = name;
-        while (*end && *end != '/')
-            end++;
-        char folder[MAX_PATH];
-        strmemccpy(folder, name, MIN((size_t)(end - name) + 1, sizeof(folder)));
-        if (passed_over(depth, folder))
-            return false;
-        if (!*end)
-            break; /* the file's own name */
-        if (depth >= MAX_DEPTH || (depth == 0 && windows_bin(folder)))
-            return false;
-        place = place_of(place, depth, folder);
-        depth++;
-        p = end;
+        const char *start = ++p;
+        while (*p && *p != '/')
+            p++;
+        char name[MAX_PATH];
+        strmemccpy(name, start, p - start + 1);
+        if (passed_over(depth, name) || depth >= MAX_DEPTH
+            || (depth == 0 && windows_bin(name)))
+            return;
+        place = place_of(place, depth++, name);
     }
-    return name && *name && (place == ANYWHERE || place == IN_FINDER)
-           && audio_name(name, place == IN_FINDER);
+    folder.top = depth == 0;
+    folder.finder = place == IN_FINDER;
+    folder.audio = place == ANYWHERE || place == IN_FINDER;
+}
+
+bool disk_use_counts(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    const size_t len = slash ? (size_t)(slash - path) : 0;
+    if (!slash || len >= sizeof(folder.path))
+        return false;
+    if (!folder.known || len != folder.len || memcmp(path, folder.path, len))
+        folder_look(path, len);
+    return folder.audio && !passed_over(folder.top ? 0 : 1, slash + 1)
+           && audio_name(slash + 1, folder.finder);
 }
 
 void disk_use_removing(const char *path)
 {
     removing = 0;
-    if (!counted_as_audio(path))
+    if (!disk_use_counts(path))
         return;
     const int fd = open(path, O_RDONLY);
     if (fd < 0)
@@ -413,6 +524,7 @@ void disk_use_removing(const char *path)
 void disk_use_removed(void)
 {
     look();
+    checked.known = false;
     if (have && removing)
     {
         audio -= MIN(audio, removing);

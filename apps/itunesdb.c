@@ -7846,6 +7846,18 @@ static bool waiting_header_read(int fd, struct waiting_header *h,
 
 static void covers_said_cut(void);
 
+#ifdef HAVE_TAGCACHE
+/* The computer's artwork is about to change, maybe without the database: what
+   is made of its frames and slides, the lists' covers and those of ours of
+   albums with songs of both, is said not made first, so that the power gone
+   before Updating Library has made it leaves it to the next boot. */
+static void art_changing(void)
+{
+    list_covers_forget();
+    covers_said_cut();
+}
+#endif
+
 /* Whether Finder is yet to write the track's cover: one it links, by id or by
    dbid, whose image ArtworkDB hasn't, or whose frames read_image() didn't
    take. It goes by the image, not by the index: the photo's songs whose image
@@ -8265,10 +8277,9 @@ static bool write_art_index(int old_handle, uint32_t old_count,
         const bool same = old->had && old->sum == index_sum
                           && !memcmp(&old->hdr, &art_hdr, sizeof(art_hdr));
 #ifdef HAVE_TAGCACHE
-        /* The lists' covers are made again, marked before the index is in
-           place. */
+        /* Marked before the index is in place. */
         if (!same)
-            list_covers_forget();
+            art_changing();
 #endif
         /* The slides to make before the index is complete. */
         close(open(SLIDES_TODO, O_WRONLY | O_CREAT | O_TRUNC, 0666));
@@ -10307,8 +10318,8 @@ static void note_slide_colour(uint32_t i, uint32_t colour)
         ((uint32_t *)core_get_data(colours_handle))[i] = colour;
 }
 
-/* The lists' covers are made of the slides and their colours, and the import
-   kept no covers then: this runs before the first slide that changes. */
+/* The import kept no covers then: this runs before the first slide that
+   changes. */
 static void slides_changing(bool *remaking)
 {
     if (*remaking)
@@ -10316,7 +10327,7 @@ static void slides_changing(bool *remaking)
     *remaking = true;
     art_kept = false;
 #ifdef HAVE_TAGCACHE
-    list_covers_forget();
+    art_changing();
 #endif
 }
 
@@ -12681,14 +12692,20 @@ static void mark_making(uint64_t key, uint32_t stamp)
 }
 
 /* Whether the disk has room for the files to grow by this many bytes, the
-   floor kept; Updating Library says so if there's none. */
-static bool covers_room_kb(off_t grow)
+   floor kept. */
+static bool covers_disk_fits(off_t grow)
 {
     const unsigned long floor = making_on() ? covers_floor_kb
                                             : COVERS_FREE_MIN;
     sector_t free = 0;
     volume_size(IF_MV(0,) NULL, &free);
-    if (free >= floor + grow / 1024 + 1)
+    return free >= floor + grow / 1024 + 1;
+}
+
+/* The same, and Updating Library says so if there's none. */
+static bool covers_room_kb(off_t grow)
+{
+    if (covers_disk_fits(grow))
         return true;
     library_no_room();
     covers_no_room = true;
@@ -12696,9 +12713,16 @@ static bool covers_room_kb(off_t grow)
 }
 
 /* Whether there is room for one more place of each file, as a making starts. */
+#define COVERS_GROW_ONE (COVER_SLOT + SLIDE_SLOT + COVER_LARGE_SLOT)
+
+bool itunesdb_covers_disk_fits(void)
+{
+    return covers_disk_fits(COVERS_GROW_ONE);
+}
+
 bool itunesdb_covers_room(void)
 {
-    return covers_room_kb(COVER_SLOT + SLIDE_SLOT + COVER_LARGE_SLOT);
+    return covers_room_kb(COVERS_GROW_ONE);
 }
 
 /* Returns what the file grows by to hold end bytes. */
@@ -16571,8 +16595,14 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
 #endif
         )
         itunesdb_art_due();
-    else
+    else if (file_exists(ART_FILE))
+    {
+#ifdef HAVE_TAGCACHE
+        /* Without it no boot knows that there was any. */
+        art_changing();
+#endif
         remove(ART_FILE);
+    }
     remove(LARGE_FILE);
 #endif
     sort_fields_begin();
@@ -16660,7 +16690,7 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
     if (!art_placed && !art_due)
     {
 #ifdef HAVE_TAGCACHE
-        list_covers_forget();
+        art_changing();
 #endif
         remove(ART_FILE);
     }

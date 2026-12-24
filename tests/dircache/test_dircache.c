@@ -1062,6 +1062,8 @@ static bool scan_enters(const char *path, bool outside)
 }
 
 static bool outside_image(const char *path) { (void)path; return false; }
+/* About's count (apps/disk_use.c) has a test of its own */
+static bool disk_use_counts(const char *path) { (void)path; return false; }
 
 static bool usb_stopped_pass, scan_cut_short, scan_failed, walk_too_deep,
             walk_loops;
