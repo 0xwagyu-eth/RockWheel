@@ -102,7 +102,27 @@ static struct
     uint64_t us;
     unsigned long count;
     unsigned long longest_us;
+    unsigned long last_us;
 } lcd_whole[2] SHAREDBSS_ATTR;
+
+/* The panel's refresh by the edges of GPIO A0, its frame signal: seen on a type
+   0. Apple's driver of it drives type 2 too; on types 1 and 3, where nobody
+   has seen A0, it is only told to health.log. Set by lcd_refresh_int(), with
+   the updates timed by it; the CPU's only */
+#define REFRESH_PIN     0x01
+#define REFRESH_MIN_US  11000
+#define REFRESH_MAX_US  19000
+#define REFRESH_STEADY  4   /* periods alike, in a row, before it's used */
+#define REFRESH_FAST    100 /* rises too close to be one, before A0 is left */
+static struct
+{
+    unsigned long rise;   /* the last one, by USEC_TIMER */
+    unsigned long period; /* the time to it from the one before */
+    unsigned long high;   /* how long A0 stays high */
+    int steady;
+    int fast;
+    unsigned long in_time, waited, longest_wait, untimed;
+} lcd_refresh;
 #endif
 
 #if NUM_CORES > 1 && !defined(BOOTLOADER)
@@ -456,31 +476,73 @@ void lcd_get_panel_info(struct lcd_panel_info *info)
         info->whole[i].average_us = count ? lcd_whole[i].us / count : 0;
         info->whole[i].longest_us = lcd_whole[i].longest_us;
     }
+    info->refresh_steady = lcd_refresh.steady >= REFRESH_STEADY;
+    info->refresh_us = lcd_refresh.period;
+    info->refresh_high_us = lcd_refresh.high;
+    info->in_time = lcd_refresh.in_time;
+    info->waited = lcd_refresh.waited;
+    info->longest_wait_us = lcd_refresh.longest_wait;
+    info->untimed = lcd_refresh.untimed;
     lcd_unlock();
 }
 
-/* The shortest time between two rises of GPIO A0, as an interrupt can delay or
-   hide one. A0 is taken for the panel's frame signal: it is one on a type 0,
-   not known on the other types. */
-unsigned long lcd_measure_refresh(void)
+/* Interrupts off: one pending, which irq_handler() serves no more, would come
+   back for ever */
+static void lcd_refresh_int_off(void)
 {
-    const unsigned long start = USEC_TIMER;
-    unsigned long now, rise = 0, shortest = 0;
-    bool seen = false, was_high = true;
+    GPIO_CLEAR_BITWISE(GPIOA_INT_EN, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+}
 
-    while ((now = USEC_TIMER) - start < 70000) /* 2 at least from 29 Hz up */
-    {
-        const bool high = GPIOA_INPUT_VAL & 0x01;
-        if (high && !was_high)
-        {
-            if (seen && (!shortest || now - rise < shortest))
-                shortest = now - rise;
-            rise = now;
-            seen = true;
-        }
-        was_high = high;
-    }
-    return shortest;
+/* A0's interrupt, level-triggered, at each of its edges */
+void lcd_refresh_int(void)
+{
+    const unsigned long now = USEC_TIMER;
+    const unsigned long period = now - lcd_refresh.rise;
+    const bool rose = GPIOA_INT_LEV & REFRESH_PIN; /* the level waited for */
+    const bool high = GPIOA_INPUT_VAL & REFRESH_PIN;
+
+    GPIO_WRITE_BITWISE(GPIOA_INT_LEV, high ? 0 : REFRESH_PIN, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+
+    if (!rose)
+        lcd_refresh.high = period;
+    else if (!high) /* a pulse over already */
+        lcd_refresh.high = 0;
+    if (!rose && !high)
+        return;
+
+    const unsigned long change = period > lcd_refresh.period
+                                     ? period - lcd_refresh.period
+                                     : lcd_refresh.period - period;
+    if (period < REFRESH_MIN_US || period > REFRESH_MAX_US ||
+        change > period / 16)
+        lcd_refresh.steady = 0;
+    else if (++lcd_refresh.steady >= REFRESH_STEADY)
+        lcd_refresh.fast = 0;
+
+    if (period < REFRESH_MIN_US / 8 && ++lcd_refresh.fast > REFRESH_FAST)
+        lcd_refresh_int_off();
+
+    lcd_refresh.rise = now;
+    lcd_refresh.period = period;
+}
+
+/* With the light, from its thread or a crash screen */
+void lcd_refresh_watch(bool on)
+{
+    const int oldlevel = disable_irq_save();
+    lcd_refresh_int_off();
+    restore_irq(oldlevel);
+    if (!on)
+        return;
+
+    lcd_refresh.steady = 0;
+    lcd_refresh.fast = 0;
+    GPIO_SET_BITWISE(GPIOA_INT_LEV, REFRESH_PIN);
+    GPIOA_INT_CLR = REFRESH_PIN;
+    /* GPIO0's in CPU_HI_INT_EN are on for USB's detect (usb-fw-pp502x.c) */
+    GPIO_SET_BITWISE(GPIOA_INT_EN, REFRESH_PIN);
 }
 #endif
 
@@ -806,15 +868,73 @@ static void lcd_count_whole(unsigned long us)
 
     lcd_whole[i].us += us;
     lcd_whole[i].count++;
+    lcd_whole[i].last_us = us;
     if (us > lcd_whole[i].longest_us)
         lcd_whole[i].longest_us = us;
+}
+
+/* Waits until the refresh can't meet the rectangle's write. Both go the same
+   way, the write in less time (sent) than the refresh takes over the same
+   columns (shown): so begun from shown - sent after the refresh of its first
+   column up to the next one. The margins are for what isn't known: where A0's
+   edge falls against the panel's first line, and how late it was seen. */
+#define REFRESH_AFTER_US  2000
+#define REFRESH_BEFORE_US 1000
+#define LCD_WHOLE_US      11700 /* a type 0's at CPUFREQ_MAX, before the first */
+
+static void lcd_await_refresh(int x, int width, int height)
+{
+    const int oldlevel = disable_irq_save();
+    const unsigned long now = USEC_TIMER;
+    const unsigned long age = now - lcd_refresh.rise;
+    const long period = lcd_refresh.period;
+    const long high = lcd_refresh.high;
+    const bool steady = lcd_refresh.steady >= REFRESH_STEADY;
+    restore_irq(oldlevel);
+
+    if ((lcd_type & 1) || !steady || age > 5 * REFRESH_MAX_US ||
+        cpu_frequency != CPUFREQ_MAX)
+    {
+        lcd_refresh.untimed++;
+        return;
+    }
+
+    const long whole = lcd_whole[0].last_us ? lcd_whole[0].last_us
+                                            : LCD_WHOLE_US;
+    const long sent = whole * width / LCD_WIDTH * height / LCD_HEIGHT;
+    const long shown = period * width / LCD_WIDTH;
+    const long first = MAX(shown - sent, 0) + REFRESH_AFTER_US;
+    const long last = period - MAX(sent - shown, 0) - REFRESH_BEFORE_US;
+    if (last - first < period / 3) /* flat and wide: the wait would be long */
+    {
+        lcd_refresh.untimed++;
+        return;
+    }
+
+    /* since the refresh of the first column, the right one; a frame taken to
+       begin with the shorter of A0's two levels */
+    long since = age - (high > period / 2 ? high : 0)
+                     - period * (LCD_WIDTH - x - width) / LCD_WIDTH;
+    since = (since + 2 * period) % period;
+    if (since >= first && since <= last)
+    {
+        lcd_refresh.in_time++;
+        return;
+    }
+
+    const unsigned long wait = first - since + (since > last ? period : 0);
+    while (USEC_TIMER - now < wait);
+    lcd_refresh.waited++;
+    if (wait > lcd_refresh.longest_wait)
+        lcd_refresh.longest_wait = wait;
 }
 #endif
 
 /* Sends the rectangle column by column, in the order the panel refreshes them,
-   as Apple's firmware does, for every lcd_type. The write isn't tied to the
-   refresh: one shorter than a refresh shows no cut, but a longer one may be
-   overtaken by it, and the columns left then show a refresh later. */
+   as Apple's firmware does. Unlike Apple's, on types 0 and 2 with the light on,
+   one from half the screen's height up, unless too flat for its width, begins
+   when it can't meet the refresh (lcd_await_refresh()): the columns on either
+   side of the meeting would show a refresh apart. */
 static void lcd_update_rect_columns(int x, int y, int width, int height)
 {
     if (lcd_type & 1) {
@@ -837,13 +957,17 @@ static void lcd_update_rect_columns(int x, int y, int width, int height)
        longer than a refresh. So boosted if a column would take longer at this
        clock than a full one at 80 MHz, the clock Apple's firmware keeps. Not
        with the light or interrupts off (a panic's screen), nor on the COP. */
-    const bool boost = cpu_frequency != CPUFREQ_MAX &&
+    const bool lit = irq_enabled() && CURRENT_CORE == CPU &&
+                     is_backlight_on(true);
+    const bool boost = lit && cpu_frequency != CPUFREQ_MAX &&
                        height * (CPUFREQ_MAX / 1000000) >
-                       LCD_HEIGHT * (cpu_frequency / 1000000) &&
-                       irq_enabled() && CURRENT_CORE == CPU &&
-                       is_backlight_on(true);
+                       LCD_HEIGHT * (cpu_frequency / 1000000);
     if (boost)
         cpu_boost(true);
+#ifdef HAVE_LCD_PANEL_INFO
+    if (lit && height >= LCD_HEIGHT / 2)
+        lcd_await_refresh(x, width, height);
+#endif
 #endif
 
     lcd_columns_region(x, y, width, height);

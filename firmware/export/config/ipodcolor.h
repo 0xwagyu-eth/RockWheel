@@ -80,7 +80,8 @@
 #define LCD_SLEEP_TIMEOUT (-1)
 #define LCD_SLEEP_ASLEEP_ONLY
 /* The panel's type as lcd_init_device() found it, for health.log
-   (lcd_get_panel_info()) */
+   (lcd_get_panel_info()), and its refresh, which updates are timed by
+   (lcd_refresh_int()) */
 #define HAVE_LCD_PANEL_INFO
 #endif
 

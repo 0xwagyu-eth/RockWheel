@@ -88,6 +88,13 @@ void __attribute__((interrupt("IRQ"))) irq_handler(void)
             ipod_4g_button_int();
         }
 #if defined(IPOD_COLOR) || defined(IPOD_MINI2G) || defined(IPOD_4G)
+#ifdef HAVE_LCD_PANEL_INFO
+        /* apart from USB's and FireWire's below: one of those pending too
+           comes again on its own */
+        else if (GPIOA_INT_STAT & GPIOA_INT_EN & 0x01) {
+            lcd_refresh_int();
+        }
+#endif
         else if (CPU_HI_INT_STAT & GPIO0_MASK) {
             if (GPIOC_INT_STAT & 0x02)
                 firewire_insert_int();

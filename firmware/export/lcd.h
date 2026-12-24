@@ -703,11 +703,19 @@ struct lcd_panel_info
         unsigned long average_us;
         unsigned long longest_us;
     } whole[2];                /* at CPUFREQ_MAX, at CPUFREQ_NORMAL */
+    /* the panel's refresh by GPIO A0, as last seen with the light on */
+    bool refresh_steady;
+    unsigned long refresh_us;      /* from rise to rise */
+    unsigned long refresh_high_us; /* the high part of it */
+    /* the updates since boot of half the screen's height or more, lit: sent at
+       once as they couldn't meet it, after a wait, and at once untimed: no
+       usable refresh, too flat for the width, or lcd_type 1 or 3 */
+    unsigned long in_time;
+    unsigned long waited;
+    unsigned long longest_wait_us;
+    unsigned long untimed;
 };
 extern void lcd_get_panel_info(struct lcd_panel_info *info);
-/* The time of the panel's refresh in us, 0 if no frame signal was seen. Holds
-   the thread for 70 ms; the panel must be on (lcd_active()). */
-extern unsigned long lcd_measure_refresh(void);
 #endif
 
 #define FORMAT_TRANSPARENT 0x40000000

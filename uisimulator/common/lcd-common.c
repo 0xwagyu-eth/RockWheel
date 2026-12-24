@@ -146,9 +146,4 @@ void lcd_get_panel_info(struct lcd_panel_info *info)
     info->type = 0;
     info->hw_revision = 0x60000;
 }
-
-unsigned long lcd_measure_refresh(void)
-{
-    return 0;
-}
 #endif

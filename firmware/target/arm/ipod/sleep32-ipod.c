@@ -114,8 +114,9 @@ int sleep32_iram(struct sleep32_io *io);
    off asleep (lcd_sleep()) */
 #define SCREEN_ON() (!lcd_switched_off())
 /* GPIO0's (ports A-D) is on for USB's and FireWire's detects
-   (usb-fw-pp502x.c), and irq_handler() serves only theirs there: the pins
-   here are all GPIO0's, which this leaves on */
+   (usb-fw-pp502x.c), and irq_handler() serves only theirs there and the
+   panel's, off with the light (lcd_refresh_watch()): the pins here are all
+   GPIO0's, which this leaves on */
 #define HI_INT_OURS 0
 #else
 #error the pins of this iPod

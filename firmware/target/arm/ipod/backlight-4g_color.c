@@ -52,6 +52,10 @@ static void light_on(void)
     /* brightness full */
     outl(0x80000000 | (brightness << 16), 0x7000a010);
     GPIO_SET_BITWISE(GPIOB_OUTPUT_VAL, 0x08);
+#ifdef HAVE_LCD_PANEL_INFO
+    if (!enabled)
+        lcd_refresh_watch(true);
+#endif
     enabled = true;
 }
 
@@ -85,6 +89,9 @@ void backlight_hw_off(void)
 {
     outl(0x80000000, 0x7000a010);
     GPIO_CLEAR_BITWISE(GPIOB_OUTPUT_VAL, 0x08);
+#ifdef HAVE_LCD_PANEL_INFO
+    lcd_refresh_watch(false);
+#endif
     enabled = false;
 }
 

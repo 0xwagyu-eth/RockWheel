@@ -758,26 +758,19 @@ static inline int memory_line(char *line, size_t size)
 
 #ifdef HAVE_LCD_PANEL_INFO
 /* The iPod Photo's line, once a boot and again after more whole-screen writes:
-   its panel, the bus as the boot found it, how long such writes took and the
-   panel's refresh. A write longer than a refresh leaves a cut in the picture
-   (lcd-color_nano.c). Returns its length, 0 for none. */
+   its panel, the bus as the boot found it, how long such writes took, the
+   panel's refresh and the updates timed by it (lcd-color_nano.c). Returns its
+   length, 0 for none. */
 static unsigned long panel_noted = -1UL, panel_seen; /* the writes' count */
 
 static int panel_line(char *line, size_t size)
 {
     static const char *const clocks[] = { "80 MHz", "30 MHz" };
-    static unsigned long refresh; /* in us */
-    static bool measured;
     struct lcd_panel_info p;
     lcd_get_panel_info(&p);
     panel_seen = p.whole[0].count + p.whole[1].count;
     if (panel_seen == panel_noted)
         return 0;
-    if (!measured && lcd_active())
-    {
-        refresh = lcd_measure_refresh();
-        measured = true;
-    }
 
     int len = snprintf(line, size, "%ld lcd: panel type %d on hardware"
                        " revision 0x%lx; its bus at boot 0x%08lx 0x%08lx,"
@@ -789,11 +782,13 @@ static int panel_line(char *line, size_t size)
                         " average, %lu at most;", p.whole[i].count, clocks[i],
                         p.whole[i].average_us, p.whole[i].longest_us);
     if (len < (int)size)
-        len += refresh ? snprintf(line + len, size - len, " a refresh each"
-                                  " %lu us by GPIO A0\n", refresh)
-                       : snprintf(line + len, size - len, " %s\n", measured
-                                  ? "no refresh seen on GPIO A0"
-                                  : "the refresh not measured, the panel off");
+        len += snprintf(line + len, size - len, " %s %lu us by GPIO A0, high"
+                        " for %lu us of it; updates by it: %lu at once, %lu"
+                        " after a wait, %lu us at most, %lu without it\n",
+                        p.refresh_steady ? "a refresh each"
+                                         : "no steady refresh, the last",
+                        p.refresh_us, p.refresh_high_us, p.in_time, p.waited,
+                        p.longest_wait_us, p.untimed);
     if (len >= (int)size) /* cut: it still ends its line */
     {
         len = size - 1;
@@ -1714,7 +1709,7 @@ void health_flush(void)
     const int kernel_len = kernel_line(kernel, sizeof(kernel));
     const int memory_len = memory_line(memory, sizeof(memory));
 #ifdef HAVE_LCD_PANEL_INFO
-    static char panel[320];
+    static char panel[480];
     const int panel_len = panel_line(panel, sizeof(panel));
 #else
     const char *panel = NULL;
